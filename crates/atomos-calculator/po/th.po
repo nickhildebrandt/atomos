@@ -477,33 +477,6 @@ msgstr "เลขศู_นย์ต่อท้าย"
 msgid "_Group Digits"
 msgstr ""
 
-msgid "_Angle Units"
-msgstr "หน่วยมุ_ม"
-
-msgid "Radians"
-msgstr "เรเดียน"
-
-msgid "Degrees"
-msgstr "องศา"
-
-msgid "Gradians"
-msgstr "เกรเดียน"
-
-msgid "_Word Size"
-msgstr "_ขนาดเวิร์ด"
-
-msgid "8-bit"
-msgstr "8 บิต"
-
-msgid "16-bit"
-msgstr "16 บิต"
-
-msgid "32-bit"
-msgstr "32 บิต"
-
-msgid "64-bit"
-msgstr "64 บิต"
-
 msgid "Bitwise AND"
 msgstr "AND ระดับบิต"
 
@@ -615,6 +588,18 @@ msgstr "ฐานสิบ"
 msgid "Hexadecimal"
 msgstr "ฐานสิบหก"
 
+msgid "8-bit"
+msgstr "8 บิต"
+
+msgid "16-bit"
+msgstr "16 บิต"
+
+msgid "32-bit"
+msgstr "32 บิต"
+
+msgid "64-bit"
+msgstr "64 บิต"
+
 msgid "Constants"
 msgstr "ค่าคงตัว"
 
@@ -624,35 +609,32 @@ msgstr "ชื่อตัวแปร"
 msgid "Store value into existing or new variable"
 msgstr "เก็บค่าในตัวแปรที่มีอยู่แล้วหรือตัวแปรใหม่"
 
-msgid "_Basic"
-msgstr "_พื้นฐาน"
-
-msgid "_Advanced"
-msgstr "พิ_เศษ"
-
-msgid "_Financial"
-msgstr "การเ_งิน"
-
-msgid "_Programming"
-msgstr "_การเขียนโปรแกรม"
-
-msgid "_Keyboard"
-msgstr "แ_ป้นพิมพ์"
-
-msgid "_Conversion"
-msgstr "การ_แปลงหน่วย"
-
 msgid "_New Window"
 msgstr "_หน้าต่างใหม่"
+
+msgid "New _Tab"
+msgstr ""
 
 msgid "_Clear History"
 msgstr "_ล้างประวัติ"
 
+msgid "_Move to New Window"
+msgstr ""
+
+msgid "_Close"
+msgstr ""
+
 msgid "Calculator"
 msgstr "เครื่องคิดเลข"
 
-msgid "Mode Selection"
-msgstr "การเลือกโหมด"
+msgid "View"
+msgstr ""
+
+msgid "Calculate"
+msgstr ""
+
+msgid "_Keypad"
+msgstr ""
 
 msgid "Undo"
 msgstr "เรียกคืน"
@@ -665,6 +647,9 @@ msgstr "เมนูหลัก"
 
 msgid "%s"
 msgstr "%s"
+
+msgid "A worksheet holds at most %s functions: delete one first"
+msgstr ""
 
 msgid "Acres"
 msgstr "เอเคอร์"
@@ -901,6 +886,9 @@ msgstr "ฟังก์ชัน “%s” ใช้อาร์กิวเม�
 msgid "Function “%s” takes at least 2 arguments"
 msgstr "ฟังก์ชัน “%s” ใช้อาร์กิวเมนต์อย่างน้อย 2 ตัว"
 
+msgid "Function “%s” would call itself: %s"
+msgstr ""
+
 msgid "Gibibits"
 msgstr "จิบิบิต"
 
@@ -918,6 +906,9 @@ msgstr "กิกะเฮิรตซ์"
 
 msgid "Golden Ratio"
 msgstr "สัดส่วนทองคำ"
+
+msgid "Gradians"
+msgstr "เกรเดียน"
 
 msgid "Grams"
 msgstr "กรัม"
@@ -1260,6 +1251,9 @@ msgstr "มวลโปรตอน"
 
 msgid "Rack Units"
 msgstr "หน่วยแร็ค"
+
+msgid "Radians"
+msgstr "เรเดียน"
 
 msgid "Rankine"
 msgstr "องศาแรงกิน"
@@ -2086,20 +2080,36 @@ msgstr "คำนวณเลขคณิต ฟังก์ชันวิท�
 msgid "Basic"
 msgstr "พื้นฐาน"
 
-msgid "Advanced"
-msgstr "พิเศษ"
+msgid "Scientific"
+msgstr ""
 
 msgid "Financial"
 msgstr "การเงิน"
 
-msgid "Keyboard"
-msgstr "แป้นพิมพ์"
-
 msgid "Conversion"
 msgstr "การแปลงหน่วย"
 
-msgid "Start in given mode (basic, advanced, financial, programming, keyboard, conversion)"
-msgstr "เริ่มทำงานในโหมดที่ระบุไว้ (พื้นฐาน, ขั้นสูง, การเงิน, เขียนโปรแกรม, แป้นพิมพ์, การแปลงหน่วย)"
+msgid "Arithmetic and percentages"
+msgstr ""
+
+msgid "Functions, powers, logarithms and complex numbers"
+msgstr ""
+
+msgid "Bases, bitwise operations and word sizes"
+msgstr ""
+
+msgid "Interest, depreciation and payments"
+msgstr ""
+
+msgid "Units of length, area, mass, time and more"
+msgstr ""
+
+#. Translators: %d is the number of the tab in its window, such as 2.
+msgid "Worksheet %d"
+msgstr ""
+
+msgid "Start in given view (basic, scientific, programming, financial, conversion)"
+msgstr ""
 
 msgid "Solve given equation"
 msgstr "แก้สมการที่กำหนด"
@@ -2114,6 +2124,9 @@ msgstr "แสดงรุ่นของโปรแกรม"
 msgid "Angle Unit: %s"
 msgstr "หน่วยมุม: %s"
 
+msgid "Degrees"
+msgstr "องศา"
+
 #. Translators: %d is the number of bits in a word, such as 64.
 msgid "%d-bit"
 msgid_plural "%d-bit"
@@ -2123,36 +2136,21 @@ msgstr[0] "%d บิต"
 msgid "Bit %d"
 msgstr ""
 
-msgid "Close All?"
-msgstr "ปิดหน้าต่างทั้งหมดหรือไม่?"
-
-msgid "Are you sure you want to close all open windows?"
-msgstr "แน่ใจหรือไม่ว่าจะปิดหน้าต่างที่เปิดอยู่ทั้งหมด"
-
-msgid "Close _All"
-msgstr "ปิด_ทั้งหมด"
-
 msgid "The calculation failed"
 msgstr ""
 
-#. Translators: %s is the name of the file the unreadable names are kept in, such as variables.unreadable.
-msgid "Saved variables could not be read and were kept as “%s”"
+#. Translators: %s is the name of the file the unreadable windows are kept in, such as windows.unreadable.
+msgid "The windows of the last session could not be read and were kept as “%s”"
 msgstr ""
 
-#. Translators: %s is the name of the file the unreadable names are kept in, such as variables.unreadable.
-msgid "Saved functions could not be read and were kept as “%s”"
+msgid "The windows of the last session could not be read, and these windows will not be kept"
 msgstr ""
 
-msgid "Saved variables could not be read, and changes to them will not be saved"
+msgid "The windows could not be kept"
 msgstr ""
 
-msgid "Saved functions could not be read, and changes to them will not be saved"
-msgstr ""
-
-msgid "Variables could not be saved"
-msgstr ""
-
-msgid "Functions could not be saved"
+#. Translators: %s is the most tabs the windows hold, such as 256.
+msgid "The windows hold at most %s tabs: close one first"
 msgstr ""
 
 msgid "Error"
@@ -2206,8 +2204,24 @@ msgid "Open a New Window"
 msgstr "เปิดหน้าต่างใหม่"
 
 msgctxt "shortcuts dialog"
-msgid "Close Current Window"
-msgstr "ปิดหน้าต่างปัจจุบัน"
+msgid "Open a New Tab"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Close Current Tab"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Reopen the Closed Tab"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Switch to the Next Tab"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Switch to the Previous Tab"
+msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "Quit the Application"
@@ -2238,32 +2252,32 @@ msgid "Clear History"
 msgstr "ล้างประวัติ"
 
 msgctxt "shortcuts dialog"
-msgid "Switching Modes"
-msgstr "การสลับโหมด"
+msgid "Switching Views"
+msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "Switch to Basic Mode"
-msgstr "สลับไปเป็นโหมดพื้นฐาน"
+msgid "Switch to Basic View"
+msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "Switch to Advanced Mode"
-msgstr "สลับไปเป็นโหมดพิเศษ"
+msgid "Switch to Scientific View"
+msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "Switch to Financial Mode"
-msgstr "สลับไปเป็นโหมดการเงิน"
+msgid "Switch to Programming View"
+msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "Switch to Programming Mode"
-msgstr "สลับไปเป็นโหมดการเขียนโปรแกรม"
+msgid "Switch to Financial View"
+msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "Switch to Keyboard Mode"
-msgstr "สลับไปเป็นโหมดแป้นพิมพ์"
+msgid "Switch to Conversion View"
+msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "Switch to Conversion Mode"
-msgstr "สลับไปเป็นโหมดแปลงหน่วย"
+msgid "Show or Hide the Keypad"
+msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "Programming Mode"
@@ -2296,10 +2310,6 @@ msgstr "รากที่สอง (√)"
 msgctxt "shortcuts dialog"
 msgid "Pi (π)"
 msgstr "พาย (π)"
-
-msgctxt "shortcuts dialog"
-msgid "Tau (τ)"
-msgstr "เทา (τ)"
 
 msgctxt "shortcuts dialog"
 msgid "Degree (°)"
@@ -2364,12 +2374,6 @@ msgstr ""
 msgid "Conversion mode supports conversions between common units and number bases."
 msgstr ""
 
-msgid "Persistent history tape"
-msgstr ""
-
-msgid "History entries saved across sessions as (equation, answer) pairs. Written on window close. Cleared when the user clears history."
-msgstr ""
-
 msgid "Show the history"
 msgstr ""
 
@@ -2381,18 +2385,6 @@ msgstr "ความละเอียด"
 
 msgid "The number of digits displayed after the numeric point"
 msgstr "จำนวนหลักของเลขหลังจุดทศนิยม"
-
-msgid "Word size"
-msgstr "ขนาดเวิร์ด"
-
-msgid "The size of the words used in bitwise operations"
-msgstr "ขนาดของเวิร์ดที่ใช้ในการกระทำบิต"
-
-msgid "Numeric base"
-msgstr ""
-
-msgid "The numeric base"
-msgstr "ฐานเลข"
 
 msgid "Group digits"
 msgstr ""
@@ -2412,62 +2404,14 @@ msgstr "รูปแบบตัวเลข"
 msgid "The format to display numbers in"
 msgstr "รูปแบบตัวเลขที่แสดง"
 
-msgid "Angle units"
-msgstr "หน่วยมุม"
-
-msgid "The angle units to use"
-msgstr "หน่วยมุมที่ใช้"
-
 msgid "Enabled completions"
 msgstr "การเติมเต็มที่เปิดใช้"
 
 msgid "The types of completion proposals to be shown in the auto-completion list."
 msgstr "ชนิดของคำแนะนำการเติมเต็มที่จะแสดงในรายการเติมเต็มอัตโนมัติ"
 
-msgid "Button mode"
-msgstr "โหมดปุ่ม"
-
-msgid "The button mode"
-msgstr "โหมดของปุ่มกด"
-
-msgid "Unit category"
-msgstr "หมวดหมู่หน่วย"
-
-msgid "Currently selected unit category in the converter"
-msgstr "หมวดหมู่หน่วยที่เลือกปัจจุบันในเครื่องมือแปลง"
-
-msgid "Source units"
-msgstr "หน่วยต้นทาง"
-
-msgid "Currently selected source units in the converter"
-msgstr "หน่วยต้นทางที่เลือกปัจจุบันในเครื่องมือแปลง"
-
-msgid "Target units"
-msgstr "หน่วยปลายทาง"
-
-msgid "Currently selected target units in the converter"
-msgstr "หน่วยปลายทางที่เลือกปัจจุบันในเครื่องมือแปลง"
-
 msgid "Internal precision"
 msgstr "ความละเอียดภายใน"
 
 msgid "The internal precision used with the MPFR library"
 msgstr "ความละเอียดภายในที่ใช้กับไลบรารี MPFR"
-
-msgid "Window width"
-msgstr ""
-
-msgid "Width of the last closed window."
-msgstr ""
-
-msgid "Window height"
-msgstr ""
-
-msgid "Height of the last closed window."
-msgstr ""
-
-msgid "Window maximized"
-msgstr "หน้าต่างขยายแผ่"
-
-msgid "Whether the last closed window was maximized."
-msgstr "ระบุว่าหน้าต่างที่ปิดล่าสุดขยายแผ่อยู่หรือไม่"

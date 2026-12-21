@@ -408,6 +408,7 @@ fn every_message_is_listed_once_in_order() {
     for wanted in [
         text::MALFORMED_EXPRESSION,
         text::FUNCTION_RECURSION,
+        text::FUNCTION_CIRCLE,
         text::ASSIGNMENT_TO_FUNCTION,
         text::MALFORMED_NUMBER,
         text::MODULAR_INVERSE,

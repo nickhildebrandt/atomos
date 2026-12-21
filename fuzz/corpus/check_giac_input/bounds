@@ -1,0 +1,1 @@
+integrate(exp(-v0^2),v0,-infinity,+infinity)

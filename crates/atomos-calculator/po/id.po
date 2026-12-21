@@ -477,33 +477,6 @@ msgstr "Nol _Di Ekor"
 msgid "_Group Digits"
 msgstr "Kelompokkan Di_git"
 
-msgid "_Angle Units"
-msgstr "S_atuan Sudut"
-
-msgid "Radians"
-msgstr "Radian"
-
-msgid "Degrees"
-msgstr "Derajat"
-
-msgid "Gradians"
-msgstr "Gradian"
-
-msgid "_Word Size"
-msgstr "Ukuran _Word"
-
-msgid "8-bit"
-msgstr "8-bit"
-
-msgid "16-bit"
-msgstr "16-bit"
-
-msgid "32-bit"
-msgstr "32-bit"
-
-msgid "64-bit"
-msgstr "64-bit"
-
 msgid "Bitwise AND"
 msgstr "Bitwise AND"
 
@@ -615,6 +588,18 @@ msgstr "Desimal"
 msgid "Hexadecimal"
 msgstr "Heksadesimal"
 
+msgid "8-bit"
+msgstr "8-bit"
+
+msgid "16-bit"
+msgstr "16-bit"
+
+msgid "32-bit"
+msgstr "32-bit"
+
+msgid "64-bit"
+msgstr "64-bit"
+
 msgid "Constants"
 msgstr "Konstanta"
 
@@ -624,35 +609,32 @@ msgstr "Nama variabel"
 msgid "Store value into existing or new variable"
 msgstr "Simpan nilai ke variabel yang ada atau baru"
 
-msgid "_Basic"
-msgstr "_Dasar"
-
-msgid "_Advanced"
-msgstr "Tingk_at Lanjut"
-
-msgid "_Financial"
-msgstr "_Finansial"
-
-msgid "_Programming"
-msgstr "_Pemrograman"
-
-msgid "_Keyboard"
-msgstr "Papan _Ketik"
-
-msgid "_Conversion"
-msgstr "K_onversi"
-
 msgid "_New Window"
 msgstr "Je_ndela Baru"
+
+msgid "New _Tab"
+msgstr ""
 
 msgid "_Clear History"
 msgstr "_Bersihkan Riwayat"
 
+msgid "_Move to New Window"
+msgstr ""
+
+msgid "_Close"
+msgstr ""
+
 msgid "Calculator"
 msgstr "Kalkulator"
 
-msgid "Mode Selection"
-msgstr "Seleksi Mode"
+msgid "View"
+msgstr ""
+
+msgid "Calculate"
+msgstr ""
+
+msgid "_Keypad"
+msgstr ""
 
 msgid "Undo"
 msgstr "Tidak Jadi"
@@ -665,6 +647,9 @@ msgstr "Menu Utama"
 
 msgid "%s"
 msgstr "%s"
+
+msgid "A worksheet holds at most %s functions: delete one first"
+msgstr ""
 
 msgid "Acres"
 msgstr "Acre"
@@ -901,6 +886,9 @@ msgstr "Fungsi \"%s\" menerima 1 atau 2 argumen"
 msgid "Function “%s” takes at least 2 arguments"
 msgstr "Fungsi \"%s\" menerima setidaknya 2 argumen"
 
+msgid "Function “%s” would call itself: %s"
+msgstr ""
+
 msgid "Gibibits"
 msgstr "Gibibit"
 
@@ -918,6 +906,9 @@ msgstr "Gigahertz"
 
 msgid "Golden Ratio"
 msgstr "Rasio Emas"
+
+msgid "Gradians"
+msgstr "Gradian"
 
 msgid "Grams"
 msgstr "Gram"
@@ -1260,6 +1251,9 @@ msgstr "Massa Proton"
 
 msgid "Rack Units"
 msgstr "Unit Rak"
+
+msgid "Radians"
+msgstr "Radian"
 
 msgid "Rankine"
 msgstr "Rankine"
@@ -2081,20 +2075,36 @@ msgstr "Lakukan perhitungan aritmetik, ilmiah, atau keuangan"
 msgid "Basic"
 msgstr "Dasar"
 
-msgid "Advanced"
-msgstr "Tingkat Lanjut"
+msgid "Scientific"
+msgstr ""
 
 msgid "Financial"
 msgstr "Keuangan"
 
-msgid "Keyboard"
-msgstr "Papan Tik"
-
 msgid "Conversion"
 msgstr "Konversi"
 
-msgid "Start in given mode (basic, advanced, financial, programming, keyboard, conversion)"
-msgstr "Memulai dalam mode yang diberikan (dasar, lanjut, finansial, pemrogragan, papan ketik, konversi)"
+msgid "Arithmetic and percentages"
+msgstr ""
+
+msgid "Functions, powers, logarithms and complex numbers"
+msgstr ""
+
+msgid "Bases, bitwise operations and word sizes"
+msgstr ""
+
+msgid "Interest, depreciation and payments"
+msgstr ""
+
+msgid "Units of length, area, mass, time and more"
+msgstr ""
+
+#. Translators: %d is the number of the tab in its window, such as 2.
+msgid "Worksheet %d"
+msgstr ""
+
+msgid "Start in given view (basic, scientific, programming, financial, conversion)"
+msgstr ""
 
 msgid "Solve given equation"
 msgstr "Pecahkan persamaan yang diberikan"
@@ -2109,6 +2119,9 @@ msgstr "Tampilkan versi rilis"
 msgid "Angle Unit: %s"
 msgstr "Satuan Sudut: %s"
 
+msgid "Degrees"
+msgstr "Derajat"
+
 #. Translators: %d is the number of bits in a word, such as 64.
 msgid "%d-bit"
 msgid_plural "%d-bit"
@@ -2118,36 +2131,21 @@ msgstr[0] "%d-bit"
 msgid "Bit %d"
 msgstr ""
 
-msgid "Close All?"
-msgstr "Tutup Semua?"
-
-msgid "Are you sure you want to close all open windows?"
-msgstr "Apakah Anda yakin ingin menutup semua jendela yang terbuka?"
-
-msgid "Close _All"
-msgstr "Tutup Semu_a"
-
 msgid "The calculation failed"
 msgstr ""
 
-#. Translators: %s is the name of the file the unreadable names are kept in, such as variables.unreadable.
-msgid "Saved variables could not be read and were kept as “%s”"
+#. Translators: %s is the name of the file the unreadable windows are kept in, such as windows.unreadable.
+msgid "The windows of the last session could not be read and were kept as “%s”"
 msgstr ""
 
-#. Translators: %s is the name of the file the unreadable names are kept in, such as variables.unreadable.
-msgid "Saved functions could not be read and were kept as “%s”"
+msgid "The windows of the last session could not be read, and these windows will not be kept"
 msgstr ""
 
-msgid "Saved variables could not be read, and changes to them will not be saved"
+msgid "The windows could not be kept"
 msgstr ""
 
-msgid "Saved functions could not be read, and changes to them will not be saved"
-msgstr ""
-
-msgid "Variables could not be saved"
-msgstr ""
-
-msgid "Functions could not be saved"
+#. Translators: %s is the most tabs the windows hold, such as 256.
+msgid "The windows hold at most %s tabs: close one first"
 msgstr ""
 
 msgid "Error"
@@ -2201,8 +2199,24 @@ msgid "Open a New Window"
 msgstr "Buka Jendela Baru"
 
 msgctxt "shortcuts dialog"
-msgid "Close Current Window"
-msgstr "Tutup Jendela Kini"
+msgid "Open a New Tab"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Close Current Tab"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Reopen the Closed Tab"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Switch to the Next Tab"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Switch to the Previous Tab"
+msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "Quit the Application"
@@ -2233,32 +2247,32 @@ msgid "Clear History"
 msgstr "Bersihkan Riwayat"
 
 msgctxt "shortcuts dialog"
-msgid "Switching Modes"
-msgstr "Beralih Mode"
+msgid "Switching Views"
+msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "Switch to Basic Mode"
-msgstr "Beralih ke Mode Dasar"
+msgid "Switch to Basic View"
+msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "Switch to Advanced Mode"
-msgstr "Beralih ke Mode Lanjutan"
+msgid "Switch to Scientific View"
+msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "Switch to Financial Mode"
-msgstr "Beralih ke Mode Keuangan"
+msgid "Switch to Programming View"
+msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "Switch to Programming Mode"
-msgstr "Beralih ke Mode Pemrograman"
+msgid "Switch to Financial View"
+msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "Switch to Keyboard Mode"
-msgstr "Beralih ke Mode Papan Tik"
+msgid "Switch to Conversion View"
+msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "Switch to Conversion Mode"
-msgstr "Beralih ke Mode Konversi"
+msgid "Show or Hide the Keypad"
+msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "Programming Mode"
@@ -2291,10 +2305,6 @@ msgstr "Akar Kuadrat (√)"
 msgctxt "shortcuts dialog"
 msgid "Pi (π)"
 msgstr "Pi (π)"
-
-msgctxt "shortcuts dialog"
-msgid "Tau (τ)"
-msgstr "Tau (τ)"
 
 msgctxt "shortcuts dialog"
 msgid "Degree (°)"
@@ -2359,12 +2369,6 @@ msgstr "Mode pemrograman mendukung kalkulasi memakai basis yang umum (biner, okt
 msgid "Conversion mode supports conversions between common units and number bases."
 msgstr ""
 
-msgid "Persistent history tape"
-msgstr ""
-
-msgid "History entries saved across sessions as (equation, answer) pairs. Written on window close. Cleared when the user clears history."
-msgstr ""
-
 msgid "Show the history"
 msgstr ""
 
@@ -2376,18 +2380,6 @@ msgstr "Nilai akurasi"
 
 msgid "The number of digits displayed after the numeric point"
 msgstr "Jumlah digit yang ditampilkan setelah titik numerik"
-
-msgid "Word size"
-msgstr "Ukuran huruf"
-
-msgid "The size of the words used in bitwise operations"
-msgstr "Ukuran huruf yang dipakai dalam operasi \"bitwise\""
-
-msgid "Numeric base"
-msgstr "Basis numerik"
-
-msgid "The numeric base"
-msgstr "Basis numerik"
 
 msgid "Group digits"
 msgstr "Kelompokkan angka"
@@ -2407,62 +2399,14 @@ msgstr "Format angka"
 msgid "The format to display numbers in"
 msgstr "Format bilangan untuk ditampilkan"
 
-msgid "Angle units"
-msgstr "Satuan sudut"
-
-msgid "The angle units to use"
-msgstr "Satuan sudut yang hendak dipakai"
-
 msgid "Enabled completions"
 msgstr "Pelengkapan yang diaktifkan"
 
 msgid "The types of completion proposals to be shown in the auto-completion list."
 msgstr "Jenis usulan penyelesaian yang akan ditampilkan dalam daftar pelengkapan otomatis."
 
-msgid "Button mode"
-msgstr "Mode tombol"
-
-msgid "The button mode"
-msgstr "Mode tombol"
-
-msgid "Unit category"
-msgstr "Kategori unit"
-
-msgid "Currently selected unit category in the converter"
-msgstr "Kategori unit yang saat ini dipilih di konverter"
-
-msgid "Source units"
-msgstr "Satuan sumber"
-
-msgid "Currently selected source units in the converter"
-msgstr "Unit sumber yang saat ini dipilih dalam konverter"
-
-msgid "Target units"
-msgstr "Satuan target"
-
-msgid "Currently selected target units in the converter"
-msgstr "Unit target yang saat ini dipilih dalam konverter"
-
 msgid "Internal precision"
 msgstr "Presisi internal"
 
 msgid "The internal precision used with the MPFR library"
 msgstr "Presisi internal yang dipakai dengan pustaka MPFR"
-
-msgid "Window width"
-msgstr ""
-
-msgid "Width of the last closed window."
-msgstr ""
-
-msgid "Window height"
-msgstr ""
-
-msgid "Height of the last closed window."
-msgstr ""
-
-msgid "Window maximized"
-msgstr "Jendela dimaksimalkan"
-
-msgid "Whether the last closed window was maximized."
-msgstr "Apakah jendela tertutup terakhir dimaksimalkan."

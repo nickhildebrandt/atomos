@@ -1,0 +1,5 @@
+atomos-calculator windows
+window	360	616	restored	0
+sheet
+variable	x	float	2000	@Inf@	0
+variable	y	exact	65536	1/3

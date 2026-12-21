@@ -477,33 +477,6 @@ msgstr "Orqadagi nollar"
 msgid "_Group Digits"
 msgstr ""
 
-msgid "_Angle Units"
-msgstr "Burchak birliklari"
-
-msgid "Radians"
-msgstr "Radianlar"
-
-msgid "Degrees"
-msgstr "Darajalar"
-
-msgid "Gradians"
-msgstr "Graduslar"
-
-msgid "_Word Size"
-msgstr "Soʻz hajmi"
-
-msgid "8-bit"
-msgstr "8-bit"
-
-msgid "16-bit"
-msgstr "16-bit"
-
-msgid "32-bit"
-msgstr "32-bit"
-
-msgid "64-bit"
-msgstr "64-bit"
-
 msgid "Bitwise AND"
 msgstr "Bitli AND"
 
@@ -615,6 +588,18 @@ msgstr "Oʻnlik"
 msgid "Hexadecimal"
 msgstr "Oʻn oltitalik"
 
+msgid "8-bit"
+msgstr "8-bit"
+
+msgid "16-bit"
+msgstr "16-bit"
+
+msgid "32-bit"
+msgstr "32-bit"
+
+msgid "64-bit"
+msgstr "64-bit"
+
 msgid "Constants"
 msgstr "Konstantalar"
 
@@ -624,35 +609,32 @@ msgstr "Oʻzgaruvchi nomi"
 msgid "Store value into existing or new variable"
 msgstr "Qiymatni mavjud yoki yangi oʻzgaruvchiga saqlash"
 
-msgid "_Basic"
-msgstr "Asosiy"
-
-msgid "_Advanced"
-msgstr "Qoʻshimcha"
-
-msgid "_Financial"
-msgstr "Moliya"
-
-msgid "_Programming"
-msgstr "Dasturlash"
-
-msgid "_Keyboard"
-msgstr "Klaviatura"
-
-msgid "_Conversion"
-msgstr "Konvertatsiya"
-
 msgid "_New Window"
 msgstr "Yangi oyna"
+
+msgid "New _Tab"
+msgstr ""
 
 msgid "_Clear History"
 msgstr "Tarixni tozalash"
 
+msgid "_Move to New Window"
+msgstr ""
+
+msgid "_Close"
+msgstr ""
+
 msgid "Calculator"
 msgstr "Kalkulyator"
 
-msgid "Mode Selection"
-msgstr "Rejim tanlash"
+msgid "View"
+msgstr ""
+
+msgid "Calculate"
+msgstr ""
+
+msgid "_Keypad"
+msgstr ""
 
 msgid "Undo"
 msgstr "Bekor qilish"
@@ -665,6 +647,9 @@ msgstr "Asosiy Menyu"
 
 msgid "%s"
 msgstr "%s"
+
+msgid "A worksheet holds at most %s functions: delete one first"
+msgstr ""
 
 msgid "Acres"
 msgstr "Akrlar"
@@ -901,6 +886,9 @@ msgstr "\"%s\" funksiyasi 1 yoki 2 ta argument qabul qiladi"
 msgid "Function “%s” takes at least 2 arguments"
 msgstr "\"%s\" funksiyasi kamida 2 ta argumentni qabul qiladi"
 
+msgid "Function “%s” would call itself: %s"
+msgstr ""
+
 msgid "Gibibits"
 msgstr "Gibibitlar"
 
@@ -918,6 +906,9 @@ msgstr "Gigagerts"
 
 msgid "Golden Ratio"
 msgstr "Oltin nisbat"
+
+msgid "Gradians"
+msgstr "Graduslar"
 
 msgid "Grams"
 msgstr "Grammlar"
@@ -1260,6 +1251,9 @@ msgstr "Proton massasi"
 
 msgid "Rack Units"
 msgstr "Rak birliklar"
+
+msgid "Radians"
+msgstr "Radianlar"
 
 msgid "Rankine"
 msgstr "Rankine"
@@ -2080,20 +2074,36 @@ msgstr "Arifmetik, ilmiy yoki moliyaviy hisob-kitoblarni bajaring"
 msgid "Basic"
 msgstr "Asosiy"
 
-msgid "Advanced"
-msgstr "Qoʻshimcha"
+msgid "Scientific"
+msgstr ""
 
 msgid "Financial"
 msgstr "Moliya"
 
-msgid "Keyboard"
-msgstr "Klaviatura"
-
 msgid "Conversion"
 msgstr "Konvertatsiya"
 
-msgid "Start in given mode (basic, advanced, financial, programming, keyboard, conversion)"
-msgstr "Koʻrsatilgan rejimda boshlash (asosiy, qoʻshimcha, moliya, dasturlash, klaviatura, konvertatsiya)"
+msgid "Arithmetic and percentages"
+msgstr ""
+
+msgid "Functions, powers, logarithms and complex numbers"
+msgstr ""
+
+msgid "Bases, bitwise operations and word sizes"
+msgstr ""
+
+msgid "Interest, depreciation and payments"
+msgstr ""
+
+msgid "Units of length, area, mass, time and more"
+msgstr ""
+
+#. Translators: %d is the number of the tab in its window, such as 2.
+msgid "Worksheet %d"
+msgstr ""
+
+msgid "Start in given view (basic, scientific, programming, financial, conversion)"
+msgstr ""
 
 msgid "Solve given equation"
 msgstr "Berilgan tenglamani yeching"
@@ -2108,6 +2118,9 @@ msgstr "Chiqarish versiyasini koʻrsatish"
 msgid "Angle Unit: %s"
 msgstr "Burchak birligi: %s"
 
+msgid "Degrees"
+msgstr "Darajalar"
+
 #. Translators: %d is the number of bits in a word, such as 64.
 msgid "%d-bit"
 msgid_plural "%d-bit"
@@ -2117,36 +2130,21 @@ msgstr[0] "%d-bit"
 msgid "Bit %d"
 msgstr ""
 
-msgid "Close All?"
-msgstr "Hammasini yopish?"
-
-msgid "Are you sure you want to close all open windows?"
-msgstr "Barcha ochilgan oynalarni yopishni istaysizmi?"
-
-msgid "Close _All"
-msgstr "Hammasini yopish"
-
 msgid "The calculation failed"
 msgstr ""
 
-#. Translators: %s is the name of the file the unreadable names are kept in, such as variables.unreadable.
-msgid "Saved variables could not be read and were kept as “%s”"
+#. Translators: %s is the name of the file the unreadable windows are kept in, such as windows.unreadable.
+msgid "The windows of the last session could not be read and were kept as “%s”"
 msgstr ""
 
-#. Translators: %s is the name of the file the unreadable names are kept in, such as variables.unreadable.
-msgid "Saved functions could not be read and were kept as “%s”"
+msgid "The windows of the last session could not be read, and these windows will not be kept"
 msgstr ""
 
-msgid "Saved variables could not be read, and changes to them will not be saved"
+msgid "The windows could not be kept"
 msgstr ""
 
-msgid "Saved functions could not be read, and changes to them will not be saved"
-msgstr ""
-
-msgid "Variables could not be saved"
-msgstr ""
-
-msgid "Functions could not be saved"
+#. Translators: %s is the most tabs the windows hold, such as 256.
+msgid "The windows hold at most %s tabs: close one first"
 msgstr ""
 
 msgid "Error"
@@ -2200,8 +2198,24 @@ msgid "Open a New Window"
 msgstr "Yangi oyna ochish"
 
 msgctxt "shortcuts dialog"
-msgid "Close Current Window"
-msgstr "Joriy oynani yopish"
+msgid "Open a New Tab"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Close Current Tab"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Reopen the Closed Tab"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Switch to the Next Tab"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Switch to the Previous Tab"
+msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "Quit the Application"
@@ -2232,32 +2246,32 @@ msgid "Clear History"
 msgstr "Tarixni tozalash"
 
 msgctxt "shortcuts dialog"
-msgid "Switching Modes"
-msgstr "Rejimlarni almashtirish"
+msgid "Switching Views"
+msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "Switch to Basic Mode"
-msgstr "Asosiy rejimga oʻtish"
+msgid "Switch to Basic View"
+msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "Switch to Advanced Mode"
-msgstr "Qoʻshimcha rejimga oʻtish"
+msgid "Switch to Scientific View"
+msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "Switch to Financial Mode"
-msgstr "Moliya rejimiga oʻtish"
+msgid "Switch to Programming View"
+msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "Switch to Programming Mode"
-msgstr "Dasturlash rejimiga oʻtish"
+msgid "Switch to Financial View"
+msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "Switch to Keyboard Mode"
-msgstr "Klaviatura rejimiga almashtirish"
+msgid "Switch to Conversion View"
+msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "Switch to Conversion Mode"
-msgstr "Konversiya rejimiga almashtirish"
+msgid "Show or Hide the Keypad"
+msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "Programming Mode"
@@ -2290,10 +2304,6 @@ msgstr "Kvadrat ildiz (√)"
 msgctxt "shortcuts dialog"
 msgid "Pi (π)"
 msgstr "Pi (π)"
-
-msgctxt "shortcuts dialog"
-msgid "Tau (τ)"
-msgstr "Tau (τ)"
 
 msgctxt "shortcuts dialog"
 msgid "Degree (°)"
@@ -2358,12 +2368,6 @@ msgstr ""
 msgid "Conversion mode supports conversions between common units and number bases."
 msgstr ""
 
-msgid "Persistent history tape"
-msgstr ""
-
-msgid "History entries saved across sessions as (equation, answer) pairs. Written on window close. Cleared when the user clears history."
-msgstr ""
-
 msgid "Show the history"
 msgstr ""
 
@@ -2375,18 +2379,6 @@ msgstr "Aniqlik qiymati"
 
 msgid "The number of digits displayed after the numeric point"
 msgstr "Kasrdan keyin koʻrsatiladigan raqamlar soni"
-
-msgid "Word size"
-msgstr "Soʻz hajmi"
-
-msgid "The size of the words used in bitwise operations"
-msgstr "Bitlar boʻyicha amallarda ishlatiladigan soʻzlarning hajmi"
-
-msgid "Numeric base"
-msgstr ""
-
-msgid "The numeric base"
-msgstr "Sanoq tizimining turi"
 
 msgid "Group digits"
 msgstr ""
@@ -2406,62 +2398,14 @@ msgstr "Son formati"
 msgid "The format to display numbers in"
 msgstr "Sonlarni koʻrsatish uchun ishlatiladigan format"
 
-msgid "Angle units"
-msgstr "Burchak birliklari"
-
-msgid "The angle units to use"
-msgstr "Ishlatiladigan burchak birliklari"
-
 msgid "Enabled completions"
 msgstr "Faol avtomatik takliflar"
 
 msgid "The types of completion proposals to be shown in the auto-completion list."
 msgstr "Avtomatik toʻldirish roʻyxatida koʻrsatiladigan taklif turlari."
 
-msgid "Button mode"
-msgstr "Tugma rejimi"
-
-msgid "The button mode"
-msgstr "Tugma rejimi"
-
-msgid "Unit category"
-msgstr "Birlik toifasi"
-
-msgid "Currently selected unit category in the converter"
-msgstr "Konvertorda hozirda tanlangan birlik toifasi"
-
-msgid "Source units"
-msgstr "Manba birliklari"
-
-msgid "Currently selected source units in the converter"
-msgstr "Konvertorda hozirda tanlangan manba birliklari"
-
-msgid "Target units"
-msgstr "Maqsad birliklari"
-
-msgid "Currently selected target units in the converter"
-msgstr "Konvertorda hozirda tanlangan maqsad birliklari"
-
 msgid "Internal precision"
 msgstr "Ichki aniqlik"
 
 msgid "The internal precision used with the MPFR library"
 msgstr "MPFR kutubxonasi bilan ishlatiladigan ichki aniqlik"
-
-msgid "Window width"
-msgstr ""
-
-msgid "Width of the last closed window."
-msgstr ""
-
-msgid "Window height"
-msgstr ""
-
-msgid "Height of the last closed window."
-msgstr ""
-
-msgid "Window maximized"
-msgstr "Oyna maksimallashtirildi"
-
-msgid "Whether the last closed window was maximized."
-msgstr "Oxirgi yopilgan oyna maksimallashtirilganligini bildiradi."

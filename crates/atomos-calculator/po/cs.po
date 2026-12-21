@@ -477,33 +477,6 @@ msgstr "Koncové _nuly"
 msgid "_Group Digits"
 msgstr "_Skupinové číslice"
 
-msgid "_Angle Units"
-msgstr "Ú_hlové jednotky"
-
-msgid "Radians"
-msgstr "Radiány"
-
-msgid "Degrees"
-msgstr "Stupně"
-
-msgid "Gradians"
-msgstr "Gony (grady)"
-
-msgid "_Word Size"
-msgstr "_Délka slova"
-
-msgid "8-bit"
-msgstr "8 bitů"
-
-msgid "16-bit"
-msgstr "16 bitů"
-
-msgid "32-bit"
-msgstr "32 bitů"
-
-msgid "64-bit"
-msgstr "64 bitů"
-
 msgid "Bitwise AND"
 msgstr "Bitový operátor AND"
 
@@ -615,6 +588,18 @@ msgstr "Desítkový"
 msgid "Hexadecimal"
 msgstr "Šestnáctkový"
 
+msgid "8-bit"
+msgstr "8 bitů"
+
+msgid "16-bit"
+msgstr "16 bitů"
+
+msgid "32-bit"
+msgstr "32 bitů"
+
+msgid "64-bit"
+msgstr "64 bitů"
+
 msgid "Constants"
 msgstr "Konstanty"
 
@@ -624,35 +609,32 @@ msgstr "název proměnné"
 msgid "Store value into existing or new variable"
 msgstr "Uložit hodnotu do stávající nebo nové proměnné"
 
-msgid "_Basic"
-msgstr "_Základní"
-
-msgid "_Advanced"
-msgstr "P_okročilá"
-
-msgid "_Financial"
-msgstr "_Finanční"
-
-msgid "_Programming"
-msgstr "_Programátorská"
-
-msgid "_Keyboard"
-msgstr "_Klávesnice"
-
-msgid "_Conversion"
-msgstr "K_onverze"
-
 msgid "_New Window"
 msgstr "_Nové okno"
+
+msgid "New _Tab"
+msgstr ""
 
 msgid "_Clear History"
 msgstr "Vy_mazat historii"
 
+msgid "_Move to New Window"
+msgstr ""
+
+msgid "_Close"
+msgstr ""
+
 msgid "Calculator"
 msgstr "Kalkulačka"
 
-msgid "Mode Selection"
-msgstr "Výběr režimu"
+msgid "View"
+msgstr ""
+
+msgid "Calculate"
+msgstr ""
+
+msgid "_Keypad"
+msgstr ""
 
 msgid "Undo"
 msgstr "Zpět"
@@ -665,6 +647,9 @@ msgstr "Hlavní nabídka"
 
 msgid "%s"
 msgstr "%s"
+
+msgid "A worksheet holds at most %s functions: delete one first"
+msgstr ""
 
 msgid "Acres"
 msgstr "Akry"
@@ -903,6 +888,9 @@ msgstr "Funkce „%s“ vyžaduje 1, nebo 2 argumenty"
 msgid "Function “%s” takes at least 2 arguments"
 msgstr "Funkce „%s“ vyžaduje alespoň 2 argumenty"
 
+msgid "Function “%s” would call itself: %s"
+msgstr ""
+
 msgid "Gibibits"
 msgstr "Gibibity"
 
@@ -920,6 +908,9 @@ msgstr "Gigahertze"
 
 msgid "Golden Ratio"
 msgstr "Zlatý řez"
+
+msgid "Gradians"
+msgstr "Gony (grady)"
 
 msgid "Grams"
 msgstr "Gramy"
@@ -1262,6 +1253,9 @@ msgstr "Hmotnost protonu"
 
 msgid "Rack Units"
 msgstr "Rozvaděčové jednotky"
+
+msgid "Radians"
+msgstr "Radiány"
 
 msgid "Rankine"
 msgstr "Stupně Rankina"
@@ -2095,20 +2089,36 @@ msgstr "Provádějte aritmetické, vědecké i finanční výpočty"
 msgid "Basic"
 msgstr "Základní"
 
-msgid "Advanced"
-msgstr "Pokročilá"
+msgid "Scientific"
+msgstr ""
 
 msgid "Financial"
 msgstr "Finanční"
 
-msgid "Keyboard"
-msgstr "Režim klávesnice"
-
 msgid "Conversion"
 msgstr "Konverze"
 
-msgid "Start in given mode (basic, advanced, financial, programming, keyboard, conversion)"
-msgstr "Spustit v zadaném režimu (basic, advanced, financial, programming, keyboard, conversion)"
+msgid "Arithmetic and percentages"
+msgstr ""
+
+msgid "Functions, powers, logarithms and complex numbers"
+msgstr ""
+
+msgid "Bases, bitwise operations and word sizes"
+msgstr ""
+
+msgid "Interest, depreciation and payments"
+msgstr ""
+
+msgid "Units of length, area, mass, time and more"
+msgstr ""
+
+#. Translators: %d is the number of the tab in its window, such as 2.
+msgid "Worksheet %d"
+msgstr ""
+
+msgid "Start in given view (basic, scientific, programming, financial, conversion)"
+msgstr ""
 
 msgid "Solve given equation"
 msgstr "Vypočítat zadaný výraz"
@@ -2123,6 +2133,9 @@ msgstr "Zobrazit verzi vydání"
 msgid "Angle Unit: %s"
 msgstr "Jednotka úhlu: %s"
 
+msgid "Degrees"
+msgstr "Stupně"
+
 #. Translators: %d is the number of bits in a word, such as 64.
 msgid "%d-bit"
 msgid_plural "%d-bit"
@@ -2134,36 +2147,21 @@ msgstr[2] "%d bitů"
 msgid "Bit %d"
 msgstr ""
 
-msgid "Close All?"
-msgstr "Zavřít vše?"
-
-msgid "Are you sure you want to close all open windows?"
-msgstr "Opravdu chcete zavřít všechna otevřená okna?"
-
-msgid "Close _All"
-msgstr "Zavřít _vše"
-
 msgid "The calculation failed"
 msgstr ""
 
-#. Translators: %s is the name of the file the unreadable names are kept in, such as variables.unreadable.
-msgid "Saved variables could not be read and were kept as “%s”"
+#. Translators: %s is the name of the file the unreadable windows are kept in, such as windows.unreadable.
+msgid "The windows of the last session could not be read and were kept as “%s”"
 msgstr ""
 
-#. Translators: %s is the name of the file the unreadable names are kept in, such as variables.unreadable.
-msgid "Saved functions could not be read and were kept as “%s”"
+msgid "The windows of the last session could not be read, and these windows will not be kept"
 msgstr ""
 
-msgid "Saved variables could not be read, and changes to them will not be saved"
+msgid "The windows could not be kept"
 msgstr ""
 
-msgid "Saved functions could not be read, and changes to them will not be saved"
-msgstr ""
-
-msgid "Variables could not be saved"
-msgstr ""
-
-msgid "Functions could not be saved"
+#. Translators: %s is the most tabs the windows hold, such as 256.
+msgid "The windows hold at most %s tabs: close one first"
 msgstr ""
 
 msgid "Error"
@@ -2217,8 +2215,24 @@ msgid "Open a New Window"
 msgstr "Otevřít nové okno"
 
 msgctxt "shortcuts dialog"
-msgid "Close Current Window"
-msgstr "Zavřít aktuální okno"
+msgid "Open a New Tab"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Close Current Tab"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Reopen the Closed Tab"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Switch to the Next Tab"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Switch to the Previous Tab"
+msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "Quit the Application"
@@ -2249,32 +2263,32 @@ msgid "Clear History"
 msgstr "Vymazat historii"
 
 msgctxt "shortcuts dialog"
-msgid "Switching Modes"
-msgstr "Přepínání režimu"
+msgid "Switching Views"
+msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "Switch to Basic Mode"
-msgstr "Přepnout do základního režimu"
+msgid "Switch to Basic View"
+msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "Switch to Advanced Mode"
-msgstr "Přepnout do pokročilého režimu"
+msgid "Switch to Scientific View"
+msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "Switch to Financial Mode"
-msgstr "Přepnout do finančního režimu"
+msgid "Switch to Programming View"
+msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "Switch to Programming Mode"
-msgstr "Přepnout do programátorského režimu"
+msgid "Switch to Financial View"
+msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "Switch to Keyboard Mode"
-msgstr "Přepnout do klávesnicového režimu"
+msgid "Switch to Conversion View"
+msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "Switch to Conversion Mode"
-msgstr "Přepnout do režimu konverze"
+msgid "Show or Hide the Keypad"
+msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "Programming Mode"
@@ -2307,10 +2321,6 @@ msgstr "Druhá odmocnina (√)"
 msgctxt "shortcuts dialog"
 msgid "Pi (π)"
 msgstr "Pí (π)"
-
-msgctxt "shortcuts dialog"
-msgid "Tau (τ)"
-msgstr "Tau (τ)"
 
 msgctxt "shortcuts dialog"
 msgid "Degree (°)"
@@ -2375,12 +2385,6 @@ msgstr "Programátorský režim podporuje výpočty s použitím běžných sous
 msgid "Conversion mode supports conversions between common units and number bases."
 msgstr ""
 
-msgid "Persistent history tape"
-msgstr "Trvalý záznam historie"
-
-msgid "History entries saved across sessions as (equation, answer) pairs. Written on window close. Cleared when the user clears history."
-msgstr "Záznamy historie uložené napříč sezeními v párech (příklad, řešení). Zapisovány při zavření okna. Záznamy jsou smazány, když uživatel smaže historii."
-
 msgid "Show the history"
 msgstr ""
 
@@ -2392,18 +2396,6 @@ msgstr "Hodnota přesnosti"
 
 msgid "The number of digits displayed after the numeric point"
 msgstr "Počet číslic zobrazených za desetinnou čárkou"
-
-msgid "Word size"
-msgstr "Velikost slova"
-
-msgid "The size of the words used in bitwise operations"
-msgstr "Velikost slov použitých při bitových operacích"
-
-msgid "Numeric base"
-msgstr "Číselná soustava"
-
-msgid "The numeric base"
-msgstr "Číselná soustava"
 
 msgid "Group digits"
 msgstr "Skupinové číslice"
@@ -2423,62 +2415,14 @@ msgstr "Formát čísla"
 msgid "The format to display numbers in"
 msgstr "Formát, ve kterém se mají zobrazovat čísla"
 
-msgid "Angle units"
-msgstr "Úhlové jednotky"
-
-msgid "The angle units to use"
-msgstr "Úhlové jednotky, které se mají používat"
-
 msgid "Enabled completions"
 msgstr "Povolené dokončování"
 
 msgid "The types of completion proposals to be shown in the auto-completion list."
 msgstr "Typy doporučovaných dokončování, které se zobrazí v seznamu automatických dokončování."
 
-msgid "Button mode"
-msgstr "Tlačítko režimu"
-
-msgid "The button mode"
-msgstr "Tlačítko režimu"
-
-msgid "Unit category"
-msgstr "Kategorie jednotek"
-
-msgid "Currently selected unit category in the converter"
-msgstr "Aktuálně vybraná kategorie jednotek v převodníku"
-
-msgid "Source units"
-msgstr "Počáteční jednotka"
-
-msgid "Currently selected source units in the converter"
-msgstr "Aktuálně vybraná počáteční jednotka v převodníku"
-
-msgid "Target units"
-msgstr "Cílová jednotka"
-
-msgid "Currently selected target units in the converter"
-msgstr "Aktuálně vybraná cílová jednotka v převodníku"
-
 msgid "Internal precision"
 msgstr "Vnitřní přesnost"
 
 msgid "The internal precision used with the MPFR library"
 msgstr "Vnitřní přesnost použitá ve spojení s knihovnou MPFR"
-
-msgid "Window width"
-msgstr ""
-
-msgid "Width of the last closed window."
-msgstr ""
-
-msgid "Window height"
-msgstr ""
-
-msgid "Height of the last closed window."
-msgstr ""
-
-msgid "Window maximized"
-msgstr "Maximalizované okno"
-
-msgid "Whether the last closed window was maximized."
-msgstr "Zda bylo poslední zavřené okno maximalizováno."

@@ -15,7 +15,7 @@ use crate::equation::Equation;
 use crate::messages::{self, translated};
 use crate::panel;
 use crate::settings::AngleUnits;
-use crate::window::Window;
+use crate::sheet::Sheet;
 
 glib::wrapper! {
     /// The keys of the advanced mode.
@@ -25,12 +25,12 @@ glib::wrapper! {
 }
 
 impl AdvancedPanel {
-    /// The panel of a window.
+    /// The panel of a tab.
     #[must_use]
-    pub fn new(window: &Window) -> Self {
+    pub fn new(sheet: &Sheet) -> Self {
         let panel: Self = glib::Object::new();
         let imp = panel.imp();
-        let equation = window.equation();
+        let equation = sheet.equation();
         let _ = imp.equation.set(equation.clone());
         panel::left_to_right(&[
             imp.carousel.upcast_ref(),
@@ -39,8 +39,8 @@ impl AdvancedPanel {
             imp.advanced.upcast_ref(),
         ]);
         imp.basic.attach(&equation);
-        panel::home(&imp.carousel, window);
-        panel::bind_inverse(&imp.calc_inverse_modifier_button, window);
+        panel::home(&imp.carousel, sheet);
+        panel::bind_inverse(&imp.calc_inverse_modifier_button, sheet);
         let actions = gio::SimpleActionGroup::new();
         // The action's name is upstream's.
         let factorise = gio::SimpleAction::new("factorize", None);

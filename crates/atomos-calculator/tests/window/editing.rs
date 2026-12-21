@@ -8,11 +8,12 @@ use adw::prelude::*;
 use atomos_calculator::completion_provider::{self, Kind};
 use atomos_calculator::equation::{Equation, NumberMode};
 use atomos_calculator::names::Names;
-use atomos_calculator::settings::{Mode, keys as setting};
+use atomos_calculator::session::Session;
+use atomos_calculator::settings::{View, keys as setting};
 use atomos_calculator::window::Window;
 use atomos_testkit::timeout::Timeout;
 
-use super::{keyed, press, said, settled, solved, window};
+use super::{keyed, on, press, said, settled, solved, window};
 
 /// The display's text selected from `start` to `end`, the cursor at `end`.
 fn selected(equation: &atomos_calculator::equation::Equation, start: i32, end: i32) {
@@ -24,8 +25,8 @@ fn selected(equation: &atomos_calculator::equation::Equation, start: i32, end: i
 /// replaced by a typed digit; a deletion in the view deletes in the
 /// equation.
 pub(crate) fn selections() {
-    let window = window(Mode::Basic);
-    let equation = window.equation();
+    let window = window(View::Basic);
+    let equation = on(&window).equation();
     equation.set_text("123");
     selected(&equation, 0, 3);
     equation.remove_trailing_spaces();
@@ -52,8 +53,8 @@ pub(crate) fn selections() {
 
 /// The number format and the precision come from the settings.
 pub(crate) fn number_settings() {
-    let window = window(Mode::Basic);
-    let equation = window.equation();
+    let window = window(View::Basic);
+    let equation = on(&window).equation();
     let settings = window.settings();
     let mut written = Vec::new();
     for format in ["fixed", "scientific", "engineering", "automatic"] {
@@ -77,8 +78,8 @@ pub(crate) fn number_settings() {
         (2000, "7"),
         "the precision is read as a window starts, and the display kept"
     );
-    let next = Window::new(&super::registered(), &settings, &Names::detached());
-    let precise = next.equation();
+    let next = Window::new(&super::registered(), &settings, &Session::detached());
+    let precise = on(&next).equation();
     assert_eq!(precise.precision(), 2048);
     precise.set_text("1\u{f7}3");
     precise.solve();
@@ -97,8 +98,8 @@ pub(crate) fn number_settings() {
 /// An empty display solves and factorises nothing; a non-integer
 /// factorises to nothing; `=` on an answer repeats the last operation.
 pub(crate) fn nothing_and_repeated() {
-    let window = window(Mode::Basic);
-    let equation = window.equation();
+    let window = window(View::Basic);
+    let equation = on(&window).equation();
     equation.solve();
     equation.factorise();
     assert!(!equation.in_solve());
@@ -119,8 +120,8 @@ pub(crate) fn nothing_and_repeated() {
 /// A long factorisation says "Calculating", takes no second solve while
 /// it runs, and ends when the display is cleared.
 pub(crate) fn calculating() {
-    let window = window(Mode::Advanced);
-    let equation = window.equation();
+    let window = window(View::Scientific);
+    let equation = on(&window).equation();
     equation.set_text("100433627766186892221372630609062766858404681029709092356097");
     equation.factorise();
     assert!(equation.in_solve());
@@ -140,8 +141,8 @@ pub(crate) fn calculating() {
 
 /// A built-in function cannot be defined anew.
 pub(crate) fn built_in_kept() {
-    let window = window(Mode::Advanced);
-    let equation = window.equation();
+    let window = window(View::Scientific);
+    let equation = on(&window).equation();
     for name in ["sin", "Sin"] {
         equation.set_text(&format!("{name}(x)=x"));
         equation.solve();
@@ -157,8 +158,8 @@ pub(crate) fn built_in_kept() {
 /// The completion of the person's functions shows each one's definition,
 /// and its description where it has one.
 pub(crate) fn function_completions() {
-    let window = window(Mode::Advanced);
-    let equation = window.equation();
+    let window = window(View::Scientific);
+    let equation = on(&window).equation();
     for definition in ["zwice(x)=x\u{d7}2@doubles", "zwain(x)=x+2"] {
         equation.set_text(definition);
         equation.solve();
@@ -180,8 +181,8 @@ pub(crate) fn function_completions() {
 
 /// The superscript key with a selection leaves the selection as it is.
 pub(crate) fn number_mode_on_a_selection() {
-    let window = window(Mode::Basic);
-    let equation = window.equation();
+    let window = window(View::Basic);
+    let equation = on(&window).equation();
     equation.set_text("2 ");
     selected(&equation, 0, 2);
     press(
@@ -199,17 +200,20 @@ pub(crate) fn number_mode_on_a_selection() {
     window.destroy();
 }
 
-/// An equation outside a window reads no names, and keeps those it is
-/// given in itself alone.
+/// An equation outside a window keeps the names it is given in its own
+/// workspace alone.
 pub(crate) fn equation_alone() {
-    let equation = Equation::new(&Names::detached());
-    equation.load_names();
+    let equation = Equation::new(&Names::new(
+        atomos_calculator_model::equation::Settings::default(),
+    ));
     equation.set_text("solitary(x)=x+1");
     equation.solve();
     solved(&equation);
     let matched = completion_provider::matches(Kind::Function, "solit", Some(&equation));
     assert_eq!(matched.len(), 1);
-    let other = Equation::new(&Names::detached());
+    let other = Equation::new(&Names::new(
+        atomos_calculator_model::equation::Settings::default(),
+    ));
     let matched = completion_provider::matches(Kind::Function, "solit", Some(&other));
     assert_eq!(matched, Vec::<(String, String)>::new());
 }

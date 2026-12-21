@@ -1,21 +1,26 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! The preferences: the result format, the digits after the radix,
-//! trailing zeroes, digit groups, the angle unit and the word size, each
-//! written to the settings at once (GNOME Calculator 51.1's
+//! trailing zeroes and digit groups, each written to the settings at once
+//! and followed by every tab (GNOME Calculator 51.1's
 //! `MathPreferencesDialog`, `src/math-preferences.vala`; its currency rows
 //! are not ported). The result format was upstream's primary menu's radio
 //! items, which a primary menu has none of (the rulebook, R23.2); its row
 //! shows upstream's menu messages without their access keys, so that their
 //! translations apply.
+//!
+//! Upstream's angle unit and word size rows are a workspace's here, chosen
+//! in the views that use them -- the Scientific view's angle key, the
+//! Programming view's word size menu -- and kept with the workspace
+//! (roadmap M12.54): the preferences are the person's, the same in every
+//! tab.
 
 mod imp;
 
 use adw::prelude::*;
 use adw::subclass::prelude::*;
 
-use crate::equation::Equation;
-use crate::settings::{AngleUnits, NumberFormat, WORD_SIZES, keys};
+use crate::settings::{NumberFormat, keys};
 
 glib::wrapper! {
     /// The preferences dialog.
@@ -25,10 +30,9 @@ glib::wrapper! {
 }
 
 impl Preferences {
-    /// The preferences of the settings, the result format, the angle unit
-    /// and the word size through the equation, which the settings follow.
+    /// The preferences of the settings.
     #[must_use]
-    pub fn new(settings: &gio::Settings, equation: &Equation) -> Self {
+    pub fn new(settings: &gio::Settings) -> Self {
         let dialog: Self = glib::Object::new();
         let imp = dialog.imp();
         imp.number_format
@@ -36,12 +40,12 @@ impl Preferences {
                 gtk::Expression::NONE,
                 glib::closure_local!(|item: gtk::StringObject| without_access_key(&item.string())),
             )));
-        equation
-            .bind_property("number-format", &*imp.number_format, "selected")
-            .transform_to(|_, format: NumberFormat| Some(format.position()))
-            .transform_from(|_, position: u32| Some(NumberFormat::at(position)))
-            .bidirectional()
-            .sync_create()
+        settings
+            .bind(keys::NUMBER_FORMAT, &*imp.number_format, "selected")
+            .mapping(|word, _| Some(NumberFormat::of_word(word.str()?).position().to_value()))
+            .set_mapping(|position, _| {
+                Some(NumberFormat::at(position.get().ok()?).word().to_variant())
+            })
             .build();
         settings
             .bind(keys::ACCURACY, &*imp.decimals, "value")
@@ -51,20 +55,6 @@ impl Preferences {
             .build();
         settings
             .bind(keys::SHOW_THOUSANDS, &*imp.thousands_separators, "active")
-            .build();
-        equation
-            .bind_property("angle-units", &*imp.angle_units, "selected")
-            .transform_to(|_, units: AngleUnits| Some(units.position()))
-            .transform_from(|_, position: u32| Some(AngleUnits::at(position)))
-            .bidirectional()
-            .sync_create()
-            .build();
-        equation
-            .bind_property("word-size", &*imp.word_size, "selected")
-            .transform_to(|_, size: u32| Some(size_position(size)))
-            .transform_from(|_, position: u32| Some(size_at(position)))
-            .bidirectional()
-            .sync_create()
             .build();
         dialog
     }
@@ -94,21 +84,4 @@ pub fn without_access_key(label: &str) -> String {
         }
     }
     shown
-}
-
-/// The word size of a row of the list; the largest past the last.
-fn size_at(position: u32) -> u32 {
-    let index = usize::try_from(position).unwrap_or(usize::MAX);
-    let size = WORD_SIZES
-        .get(index)
-        .unwrap_or(&WORD_SIZES[WORD_SIZES.len() - 1]);
-    u32::try_from(*size).unwrap_or(64)
-}
-
-/// A word size's row in the list, the last where it is none of them.
-fn size_position(size: u32) -> u32 {
-    let position = WORD_SIZES
-        .iter()
-        .position(|known| u32::try_from(*known).ok() == Some(size));
-    u32::try_from(position.unwrap_or(WORD_SIZES.len() - 1)).unwrap_or(0)
 }

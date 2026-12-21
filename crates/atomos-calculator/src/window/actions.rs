@@ -1,0 +1,91 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! The window's actions: those of the class, installed once, and those
+//! whose state or enabled state follows the selected tab, added to each
+//! window.
+
+use adw::prelude::*;
+use adw::subclass::prelude::*;
+
+use super::Window;
+use crate::settings::View;
+
+/// What one of the window's actions does.
+type Command = fn(&Window);
+
+/// Installs the class's actions: the view and the keypad of the selected
+/// tab, pasting, a history row's insertion, and the tabs' own.
+pub(super) fn install(class: &mut <super::imp::Window as ObjectSubclass>::Class) {
+    class.install_property_action("win.view", "view");
+    class.install_property_action("win.show-keypad", "keypad");
+    class.install_action("win.paste", None, |window, _, _| window.paste());
+    // The history pane's choice: an answer to insert.
+    class.install_action(
+        "win.insert-answer",
+        Some(glib::VariantTy::STRING),
+        |window, _, answer| {
+            window.insert_answer(answer.and_then(glib::Variant::str).unwrap_or_default());
+        },
+    );
+    let tabs: [(&str, Command); 4] = [
+        ("win.new-tab", |window| {
+            window.open_tab(&atomos_calculator_model::workspace::worksheet::Worksheet::default());
+        }),
+        ("win.reopen-tab", Window::reopen_tab),
+        ("win.close-tab", Window::close_tab),
+        ("win.move-tab-to-new-window", Window::move_tab_to_new_window),
+    ];
+    for (name, act) in tabs {
+        class.install_action(name, None, move |window, _, _| act(window));
+    }
+}
+
+/// Adds the window's actions whose enabled state follows the selected tab:
+/// undo and redo where there is something to undo or redo, copy, clear and
+/// the history's toggle outside the Conversion view.
+pub(super) fn add(window: &Window) {
+    let actions: [(&str, Command); 4] = [
+        ("undo", Window::undo),
+        ("redo", Window::redo),
+        ("copy", Window::copy),
+        ("clear", Window::clear_history),
+    ];
+    for (name, act) in actions {
+        let action = gio::SimpleAction::new(name, None);
+        action.connect_activate(glib::clone!(
+            #[weak]
+            window,
+            move |_, _| act(&window)
+        ));
+        match name {
+            "undo" => window.bind_property("can-undo", &action, "enabled"),
+            "redo" => window.bind_property("can-redo", &action, "enabled"),
+            _ => window
+                .bind_property("view", &action, "enabled")
+                .transform_to(|_, view: View| Some(view != View::Conversion)),
+        }
+        .sync_create()
+        .build();
+        window.add_action(&action);
+    }
+    let split_view = &window.imp().split_view;
+    let action = gio::SimpleAction::new_stateful("show-history", None, &true.to_variant());
+    action.connect_change_state(glib::clone!(
+        #[weak]
+        window,
+        move |_, state| {
+            window.show_history(state.and_then(glib::Variant::get).unwrap_or_default());
+        }
+    ));
+    split_view
+        .bind_property("show-sidebar", &action, "state")
+        .transform_to(|_, shown: bool| Some(shown.to_variant()))
+        .sync_create()
+        .build();
+    window
+        .bind_property("view", &action, "enabled")
+        .transform_to(|_, view: View| Some(view != View::Conversion))
+        .sync_create()
+        .build();
+    window.add_action(&action);
+}

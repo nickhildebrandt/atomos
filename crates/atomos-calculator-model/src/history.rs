@@ -12,8 +12,9 @@
 //! history never holds more than [`LIMIT`], the newest kept, and so never
 //! does its tape.
 //!
-//! The tape, the settings' `history-tape`, lists the calculations oldest
-//! first, the order upstream wrote it in and every saved tape has: the
+//! The tape, a worksheet's `calculation` entries
+//! ([`crate::workspace::worksheet`]), lists the calculations oldest first,
+//! the order upstream's settings wrote it in: the
 //! history reads it with [`History::restored`] and writes it with
 //! [`History::tape`], and a history restored from its own tape is the same
 //! history.

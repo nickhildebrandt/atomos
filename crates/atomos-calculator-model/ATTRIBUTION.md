@@ -37,9 +37,9 @@ upstream writes them, and the modules it became.
 - `lib/math-function.vala` (Copyright (C) 2013 Garima Joshi) ->
   `functions::user`, `functions::builtin`.
 - `lib/function-manager.vala` (Copyright (C) 2013 Garima Joshi) ->
-  `functions`, `functions::builtin`, `store` (the functions' file).
+  `functions`, `functions::builtin`, `workspace::worksheet` (the functions' file).
 - `lib/math-variables.vala` (Copyright (C) 2008-2012 Robert Ancell) ->
-  `variables`, `store` (the variables' file).
+  `variables`, `workspace::worksheet` (the variables' file).
 - `lib/serializer.vala` (Copyright (C) 2010 Robin Sonefors; Copyright (C)
   2008-2012 Robert Ancell.) -> `serialiser`.
 - `lib/unit.vala` (Copyright (C) 2008-2012 Robert Ancell.) -> `units`,

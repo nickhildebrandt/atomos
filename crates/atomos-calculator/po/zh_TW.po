@@ -477,33 +477,6 @@ msgstr "顯示末端的 0 (_Z)"
 msgid "_Group Digits"
 msgstr "分組數字(_G)"
 
-msgid "_Angle Units"
-msgstr "角度單位(_A)"
-
-msgid "Radians"
-msgstr "弧度"
-
-msgid "Degrees"
-msgstr "度"
-
-msgid "Gradians"
-msgstr "梯度"
-
-msgid "_Word Size"
-msgstr "文字長度(_W)"
-
-msgid "8-bit"
-msgstr "8 位元"
-
-msgid "16-bit"
-msgstr "16 位元"
-
-msgid "32-bit"
-msgstr "32 位元"
-
-msgid "64-bit"
-msgstr "64 位元"
-
 msgid "Bitwise AND"
 msgstr "位元 AND 運算"
 
@@ -615,6 +588,18 @@ msgstr "十進位"
 msgid "Hexadecimal"
 msgstr "十六進位"
 
+msgid "8-bit"
+msgstr "8 位元"
+
+msgid "16-bit"
+msgstr "16 位元"
+
+msgid "32-bit"
+msgstr "32 位元"
+
+msgid "64-bit"
+msgstr "64 位元"
+
 msgid "Constants"
 msgstr "常數"
 
@@ -624,35 +609,32 @@ msgstr "變數名稱"
 msgid "Store value into existing or new variable"
 msgstr "將數值儲存至現有或新的變數"
 
-msgid "_Basic"
-msgstr "基本模式(_B)"
-
-msgid "_Advanced"
-msgstr "進階模式(_A)"
-
-msgid "_Financial"
-msgstr "財務模式(_F)"
-
-msgid "_Programming"
-msgstr "程式設計模式(_P)"
-
-msgid "_Keyboard"
-msgstr "鍵盤模式(_K)"
-
-msgid "_Conversion"
-msgstr "換算(_C)"
-
 msgid "_New Window"
 msgstr "新視窗(_N)"
+
+msgid "New _Tab"
+msgstr ""
 
 msgid "_Clear History"
 msgstr "清除紀錄(_C)"
 
+msgid "_Move to New Window"
+msgstr ""
+
+msgid "_Close"
+msgstr ""
+
 msgid "Calculator"
 msgstr "計算機"
 
-msgid "Mode Selection"
-msgstr "模式選擇"
+msgid "View"
+msgstr ""
+
+msgid "Calculate"
+msgstr ""
+
+msgid "_Keypad"
+msgstr ""
 
 msgid "Undo"
 msgstr "還原"
@@ -665,6 +647,9 @@ msgstr "主選單"
 
 msgid "%s"
 msgstr "%s"
+
+msgid "A worksheet holds at most %s functions: delete one first"
+msgstr ""
 
 msgid "Acres"
 msgstr "英畝"
@@ -901,6 +886,9 @@ msgstr "函式「%s」接受 1 或 2 個參數"
 msgid "Function “%s” takes at least 2 arguments"
 msgstr "函式「%s」至少需傳入 2 個參數"
 
+msgid "Function “%s” would call itself: %s"
+msgstr ""
+
 msgid "Gibibits"
 msgstr "Gibibits"
 
@@ -918,6 +906,9 @@ msgstr "吉赫"
 
 msgid "Golden Ratio"
 msgstr "黃金比例"
+
+msgid "Gradians"
+msgstr "梯度"
 
 msgid "Grams"
 msgstr "公克"
@@ -1260,6 +1251,9 @@ msgstr "質子質量"
 
 msgid "Rack Units"
 msgstr "機架單位"
+
+msgid "Radians"
+msgstr "弧度"
 
 msgid "Rankine"
 msgstr "蘭金溫標"
@@ -2084,20 +2078,36 @@ msgstr "進行數字、科學或財務計算"
 msgid "Basic"
 msgstr "基本模式"
 
-msgid "Advanced"
-msgstr "進階模式"
+msgid "Scientific"
+msgstr ""
 
 msgid "Financial"
 msgstr "財務模式"
 
-msgid "Keyboard"
-msgstr "鍵盤模式"
-
 msgid "Conversion"
 msgstr "換算"
 
-msgid "Start in given mode (basic, advanced, financial, programming, keyboard, conversion)"
-msgstr "以指定模式啟動（基本、進階、財務、程式設計、鍵盤、轉換）"
+msgid "Arithmetic and percentages"
+msgstr ""
+
+msgid "Functions, powers, logarithms and complex numbers"
+msgstr ""
+
+msgid "Bases, bitwise operations and word sizes"
+msgstr ""
+
+msgid "Interest, depreciation and payments"
+msgstr ""
+
+msgid "Units of length, area, mass, time and more"
+msgstr ""
+
+#. Translators: %d is the number of the tab in its window, such as 2.
+msgid "Worksheet %d"
+msgstr ""
+
+msgid "Start in given view (basic, scientific, programming, financial, conversion)"
+msgstr ""
 
 msgid "Solve given equation"
 msgstr "計算指定算式"
@@ -2112,6 +2122,9 @@ msgstr "輸出版本資訊"
 msgid "Angle Unit: %s"
 msgstr "角度單位：%s"
 
+msgid "Degrees"
+msgstr "度"
+
 #. Translators: %d is the number of bits in a word, such as 64.
 msgid "%d-bit"
 msgid_plural "%d-bit"
@@ -2121,36 +2134,21 @@ msgstr[0] "%d 位元"
 msgid "Bit %d"
 msgstr ""
 
-msgid "Close All?"
-msgstr "確定全部關閉？"
-
-msgid "Are you sure you want to close all open windows?"
-msgstr "確定關閉所有視窗？"
-
-msgid "Close _All"
-msgstr "全部關閉(_A)"
-
 msgid "The calculation failed"
 msgstr ""
 
-#. Translators: %s is the name of the file the unreadable names are kept in, such as variables.unreadable.
-msgid "Saved variables could not be read and were kept as “%s”"
+#. Translators: %s is the name of the file the unreadable windows are kept in, such as windows.unreadable.
+msgid "The windows of the last session could not be read and were kept as “%s”"
 msgstr ""
 
-#. Translators: %s is the name of the file the unreadable names are kept in, such as variables.unreadable.
-msgid "Saved functions could not be read and were kept as “%s”"
+msgid "The windows of the last session could not be read, and these windows will not be kept"
 msgstr ""
 
-msgid "Saved variables could not be read, and changes to them will not be saved"
+msgid "The windows could not be kept"
 msgstr ""
 
-msgid "Saved functions could not be read, and changes to them will not be saved"
-msgstr ""
-
-msgid "Variables could not be saved"
-msgstr ""
-
-msgid "Functions could not be saved"
+#. Translators: %s is the most tabs the windows hold, such as 256.
+msgid "The windows hold at most %s tabs: close one first"
 msgstr ""
 
 msgid "Error"
@@ -2204,8 +2202,24 @@ msgid "Open a New Window"
 msgstr "開啟新視窗"
 
 msgctxt "shortcuts dialog"
-msgid "Close Current Window"
-msgstr "關閉目前視窗"
+msgid "Open a New Tab"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Close Current Tab"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Reopen the Closed Tab"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Switch to the Next Tab"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Switch to the Previous Tab"
+msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "Quit the Application"
@@ -2236,32 +2250,32 @@ msgid "Clear History"
 msgstr "清除紀錄"
 
 msgctxt "shortcuts dialog"
-msgid "Switching Modes"
-msgstr "切換模式"
+msgid "Switching Views"
+msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "Switch to Basic Mode"
-msgstr "切換至基本模式"
+msgid "Switch to Basic View"
+msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "Switch to Advanced Mode"
-msgstr "切換至進階模式"
+msgid "Switch to Scientific View"
+msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "Switch to Financial Mode"
-msgstr "切換至財務模式"
+msgid "Switch to Programming View"
+msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "Switch to Programming Mode"
-msgstr "切換至程式設計模式"
+msgid "Switch to Financial View"
+msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "Switch to Keyboard Mode"
-msgstr "切換至鍵盤模式"
+msgid "Switch to Conversion View"
+msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "Switch to Conversion Mode"
-msgstr "切換至換算模式"
+msgid "Show or Hide the Keypad"
+msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "Programming Mode"
@@ -2294,10 +2308,6 @@ msgstr "平方根 (√)"
 msgctxt "shortcuts dialog"
 msgid "Pi (π)"
 msgstr "圓周率(π)"
-
-msgctxt "shortcuts dialog"
-msgid "Tau (τ)"
-msgstr "Tau (τ)"
 
 msgctxt "shortcuts dialog"
 msgid "Degree (°)"
@@ -2362,12 +2372,6 @@ msgstr "程式設計模式支援使用常見進制（二進制、八進制、十
 msgid "Conversion mode supports conversions between common units and number bases."
 msgstr ""
 
-msgid "Persistent history tape"
-msgstr ""
-
-msgid "History entries saved across sessions as (equation, answer) pairs. Written on window close. Cleared when the user clears history."
-msgstr ""
-
 msgid "Show the history"
 msgstr ""
 
@@ -2379,18 +2383,6 @@ msgstr "精確度數值"
 
 msgid "The number of digits displayed after the numeric point"
 msgstr "小數點後要顯示的位數"
-
-msgid "Word size"
-msgstr "字組長度"
-
-msgid "The size of the words used in bitwise operations"
-msgstr "在位元運算使用的字組大小"
-
-msgid "Numeric base"
-msgstr "數基"
-
-msgid "The numeric base"
-msgstr "數字基底"
 
 msgid "Group digits"
 msgstr "分組數字"
@@ -2410,62 +2402,14 @@ msgstr "數字格式"
 msgid "The format to display numbers in"
 msgstr "顯示數字所用的格式"
 
-msgid "Angle units"
-msgstr "角度單位"
-
-msgid "The angle units to use"
-msgstr "要使用的角度單位"
-
 msgid "Enabled completions"
 msgstr "啟用自動補齊功能"
 
 msgid "The types of completion proposals to be shown in the auto-completion list."
 msgstr "自動補齊列表中將顯示的完成建議類型。"
 
-msgid "Button mode"
-msgstr "模式按鈕"
-
-msgid "The button mode"
-msgstr "模式的按鈕"
-
-msgid "Unit category"
-msgstr "單元類別"
-
-msgid "Currently selected unit category in the converter"
-msgstr "轉換器中目前選取的單元類別"
-
-msgid "Source units"
-msgstr "來源單位"
-
-msgid "Currently selected source units in the converter"
-msgstr "轉換器中目前選取的來源單元"
-
-msgid "Target units"
-msgstr "目標單位"
-
-msgid "Currently selected target units in the converter"
-msgstr "轉換器中目前選取的目標單元"
-
 msgid "Internal precision"
 msgstr "內部精度"
 
 msgid "The internal precision used with the MPFR library"
 msgstr "MPFR 函式庫使用的內部精度"
-
-msgid "Window width"
-msgstr ""
-
-msgid "Width of the last closed window."
-msgstr ""
-
-msgid "Window height"
-msgstr ""
-
-msgid "Height of the last closed window."
-msgstr ""
-
-msgid "Window maximized"
-msgstr "視窗最大化"
-
-msgid "Whether the last closed window was maximized."
-msgstr "最後關閉的視窗是否最大化。"

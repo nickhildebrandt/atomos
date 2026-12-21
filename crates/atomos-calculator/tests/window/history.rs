@@ -10,14 +10,18 @@ use atomos_calculator::history;
 use atomos_calculator::history_entry::HistoryEntry;
 use atomos_calculator::history_item::HistoryItem;
 use atomos_calculator::history_view::HistoryView;
-use atomos_calculator::settings::{Mode, keys as setting};
+use atomos_calculator::session::Session;
+use atomos_calculator::settings::{View, keys as setting};
 use atomos_calculator::window::Window;
 use atomos_calculator_model::history::{Calculation, LIMIT, SCREENFUL};
+use atomos_calculator_model::workspace::worksheet::{KeptWindow, Worksheet};
 use atomos_desktop_testkit::{accessibility, layout, picture};
 use gtk::gdk::{Key, ModifierType};
 
 use super::converter::clipboard_text;
-use super::{descendants, golden, key_pressed, part, registered, said, settled, solved, window};
+use super::{
+    descendants, golden, key_pressed, on, part, registered, said, settled, solved, window,
+};
 
 /// A width at which the pane sits beside the keys.
 const WIDE: (i32, i32) = (1100, 700);
@@ -26,9 +30,9 @@ const WIDE: (i32, i32) = (1100, 700);
 /// keys.
 const NARROW: (i32, i32) = (600, 616);
 
-/// A window of the Calculator in a mode, laid out at a size.
-fn sized(mode: Mode, (width, height): (i32, i32)) -> Window {
-    let window = window(mode);
+/// A window of the Calculator in a view, laid out at a size.
+fn sized(view: View, (width, height): (i32, i32)) -> Window {
+    let window = window(view);
     resized(&window, (width, height));
     window
 }
@@ -44,7 +48,7 @@ fn resized(window: &Window, (width, height): (i32, i32)) {
 
 /// Solves an equation typed into the display.
 fn solve(window: &Window, text: &str) {
-    let equation = window.equation();
+    let equation = on(window).equation();
     equation.clear();
     equation.insert(text);
     equation.solve();
@@ -58,7 +62,7 @@ fn split_view(window: &Window) -> adw::OverlaySplitView {
 
 /// The pane's list.
 fn list(window: &Window) -> gtk::ListView {
-    part(&window.history_view(), "list")
+    part(&on(window).history_view(), "list")
 }
 
 /// The rows the pane shows, top first, once drawn.
@@ -82,7 +86,7 @@ fn label(entry: &HistoryEntry, identifier: &str) -> gtk::Label {
 
 /// The page the pane shows.
 fn shown_page(window: &Window) -> String {
-    part::<gtk::Stack>(&window.history_view(), "pages")
+    part::<gtk::Stack>(&on(window).history_view(), "pages")
         .visible_child_name()
         .map_or_else(String::new, String::from)
 }
@@ -120,7 +124,7 @@ fn close_menu(entry: &HistoryEntry) {
 /// tabular figures, over the equation, dimmed; the whole calculation its
 /// tooltip, read left to right.
 pub(crate) fn rows_shown() {
-    let window = sized(Mode::Basic, WIDE);
+    let window = sized(View::Basic, WIDE);
     solve(&window, "1+1");
     solve(&window, "2+3");
     let rows = shown_rows(&window);
@@ -144,14 +148,14 @@ pub(crate) fn rows_shown() {
 /// activation (a click, Enter) or Space, and gives the display the focus;
 /// the Menu key and Shift+F10 open its menu, and other keys go on.
 pub(crate) fn used() {
-    let window = sized(Mode::Basic, WIDE);
-    let equation = window.equation();
+    let window = sized(View::Basic, WIDE);
+    let equation = on(&window).equation();
     solve(&window, "6\u{d7}7");
     equation.clear();
     equation.insert("1+");
     activated(&window, 0);
     assert_eq!(equation.display(), "1+42");
-    assert!(window.display().has_focus() || window.display().focus_child().is_some());
+    assert!(on(&window).display().has_focus() || on(&window).display().focus_child().is_some());
     activated(&window, 7);
     assert_eq!(equation.display(), "1+42", "no row there, nothing inserted");
     let list = list(&window);
@@ -179,7 +183,7 @@ pub(crate) fn used() {
 /// press open it; Ctrl+C on a row with the focus copies its answer, and
 /// in the display the display's text.
 pub(crate) fn copied() {
-    let window = sized(Mode::Basic, WIDE);
+    let window = sized(View::Basic, WIDE);
     solve(&window, "6\u{d7}7");
     let row = shown_rows(&window).remove(0);
     WidgetExt::activate_action(&row, "row.copy-result", None)
@@ -248,12 +252,12 @@ pub(crate) fn copied() {
         "6\u{d7}7 = 42",
         "a row without an item copies nothing"
     );
-    window.equation().set_text("12");
+    on(&window).equation().set_text("12");
     focus_row(&row);
     WidgetExt::activate_action(&window, "win.copy", None)
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     assert_eq!(clipboard_text(), "42", "Ctrl+C on a row copies its answer");
-    window.focus_display();
+    on(&window).focus_display();
     WidgetExt::activate_action(&window, "win.copy", None)
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     assert_eq!(
@@ -262,7 +266,7 @@ pub(crate) fn copied() {
         "Ctrl+C in the display copies the display"
     );
     GtkWindowExt::set_focus(&window, None::<&gtk::Widget>);
-    window.equation().set_text("7");
+    on(&window).equation().set_text("7");
     WidgetExt::activate_action(&window, "win.copy", None)
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     assert_eq!(
@@ -277,11 +281,11 @@ pub(crate) fn copied() {
 /// whatever the case; one that keeps nothing says No Results; typing in
 /// the pane starts it, and it shows by itself beyond a screenful.
 pub(crate) fn searched() {
-    let window = sized(Mode::Basic, WIDE);
+    let window = sized(View::Basic, WIDE);
     for text in ["1+1", "sqrt(16)", "6\u{d7}7"] {
         solve(&window, text);
     }
-    let view = window.history_view();
+    let view = on(&window).history_view();
     let bar: gtk::SearchBar = part(&view, "search_bar");
     let entry: gtk::SearchEntry = part(&view, "search_entry");
     assert_eq!(
@@ -291,7 +295,7 @@ pub(crate) fn searched() {
     assert!(!bar.is_search_mode(), "three rows are no screenful");
     entry.set_text("SQRT");
     settled();
-    assert_eq!(window.history().query(), "SQRT");
+    assert_eq!(on(&window).history().query(), "SQRT");
     let shown: Vec<String> = shown_rows(&window)
         .iter()
         .map(|row| label(row, "answer_label").label().to_string())
@@ -303,19 +307,19 @@ pub(crate) fn searched() {
     entry.set_text("zzz");
     settled();
     assert_eq!(shown_page(&window), history::NO_RESULTS);
-    window.history().rewrite(&window.equation());
+    on(&window).history().rewrite(&on(&window).equation());
     assert_eq!(shown_page(&window), history::NO_RESULTS);
     entry.set_text("");
     settled();
     assert_eq!(shown_page(&window), history::LIST);
     for n in 0..SCREENFUL {
-        window.history().add(&HistoryItem::saved(
+        on(&window).history().add(&HistoryItem::saved(
             &format!("{n}\u{d7}2"),
             &(n * 2).to_string(),
         ));
     }
     settled();
-    assert!(window.history().searchable());
+    assert!(on(&window).history().searchable());
     assert!(bar.is_search_mode(), "beyond a screenful the search shows");
     window.destroy();
 }
@@ -323,10 +327,10 @@ pub(crate) fn searched() {
 /// A new window without a tape says there is no history, with the first
 /// thing to do.
 pub(crate) fn empty() {
-    let window = sized(Mode::Basic, WIDE);
-    assert!(window.history().is_empty());
+    let window = sized(View::Basic, WIDE);
+    assert!(on(&window).history().is_empty());
     assert_eq!(shown_page(&window), history::EMPTY);
-    let status = descendants(window.history_view().upcast_ref())
+    let status = descendants(on(&window).history_view().upcast_ref())
         .into_iter()
         .filter_map(|widget| widget.downcast::<adw::StatusPage>().ok())
         .find(WidgetExt::is_child_visible)
@@ -341,7 +345,7 @@ pub(crate) fn empty() {
 /// The header's toggle and F9 show and hide the pane; beside the keys, the
 /// choice is kept.
 pub(crate) fn toggled() {
-    let window = sized(Mode::Basic, WIDE);
+    let window = sized(View::Basic, WIDE);
     let split = split_view(&window);
     let settings = window.settings();
     assert!(!split.is_collapsed());
@@ -363,11 +367,7 @@ pub(crate) fn toggled() {
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     window.close();
     settled();
-    let next = Window::new(
-        &registered(),
-        &settings,
-        &atomos_calculator::names::Names::detached(),
-    );
+    let next = Window::new(&registered(), &settings, &Session::detached());
     resized(&next, WIDE);
     assert!(
         !split_view(&next).shows_sidebar(),
@@ -381,7 +381,7 @@ pub(crate) fn toggled() {
 /// and closes once a row is used; neither the width nor a toggle there
 /// writes the setting.
 pub(crate) fn narrow() {
-    let window = sized(Mode::Basic, WIDE);
+    let window = sized(View::Basic, WIDE);
     let split = split_view(&window);
     let settings = window.settings();
     solve(&window, "2+2");
@@ -409,9 +409,9 @@ pub(crate) fn narrow() {
         !settings.boolean(setting::SHOW_HISTORY),
         "a toggle over the keys writes nothing"
     );
-    window.equation().clear();
+    on(&window).equation().clear();
     activated(&window, 0);
-    assert_eq!(window.equation().display(), "4");
+    assert_eq!(on(&window).equation().display(), "4");
     assert!(!split.shows_sidebar(), "a used row closes the overlay");
     settings.reset(setting::SHOW_HISTORY);
     resized(&window, WIDE);
@@ -422,25 +422,17 @@ pub(crate) fn narrow() {
     window.destroy();
 }
 
-/// Clear History empties the pane and the saved tape; a new window shows
-/// the last closed window's tape, newest first, and a tape longer than the
-/// cap is cut to its newest rows.
+/// Clear History empties the pane and the worksheet's calculations; a tab
+/// opened on a worksheet shows its calculations, newest first, and more
+/// than the cap are cut to the newest.
 pub(crate) fn restored_and_cleared() {
-    let window = sized(Mode::Basic, WIDE);
-    let settings = window.settings();
+    let window = sized(View::Basic, WIDE);
     let tape: Vec<(String, String)> = (0..LIMIT + 5)
         .map(|n| (format!("{n}+0"), n.to_string()))
         .collect();
-    settings
-        .set_value(setting::HISTORY_TAPE, &tape.to_variant())
-        .unwrap_or_else(|error| panic!("{}", said(&error)));
-    let next = Window::new(
-        &registered(),
-        &settings,
-        &atomos_calculator::names::Names::detached(),
-    );
+    let next = with_tape(&tape);
     resized(&next, WIDE);
-    let history = next.history();
+    let history = on(&next).history();
     assert_eq!(history.len(), LIMIT);
     assert_eq!(
         history.get(0),
@@ -460,25 +452,21 @@ pub(crate) fn restored_and_cleared() {
         u32::try_from(LIMIT).unwrap_or(u32::MAX),
         "and its row"
     );
-    next.close();
-    settled();
-    let saved = settings
-        .value(setting::HISTORY_TAPE)
-        .get::<Vec<(String, String)>>()
-        .unwrap_or_default();
+    let saved = on(&next).worksheet().calculations;
+    next.destroy();
     assert_eq!(saved.len(), LIMIT);
     assert_eq!(
         saved.last().cloned(),
-        Some(("new".to_owned(), "1".to_owned())),
-        "the tape is oldest first"
+        Some(Calculation::new("new", "1")),
+        "the worksheet is oldest first"
     );
-    assert_eq!(saved[0], tape[6]);
+    assert_eq!(saved[0], Calculation::new(&tape[6].0, &tape[6].1));
     WidgetExt::activate_action(&window, "win.clear", None)
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     settled();
-    assert!(window.history().is_empty());
+    assert!(on(&window).history().is_empty());
     assert_eq!(shown_page(&window), history::EMPTY);
-    assert_eq!(settings.value(setting::HISTORY_TAPE).n_children(), 0);
+    assert_eq!(on(&window).worksheet().calculations.len(), 0);
     window.destroy();
 }
 
@@ -498,16 +486,16 @@ pub(crate) fn alone() {
 /// tree; at the smallest size, the pane over the keys fits, and its
 /// picture.
 pub(crate) fn pictures() {
-    let window = sized(Mode::Basic, WIDE);
+    let window = sized(View::Basic, WIDE);
     for text in ["1+1", "6\u{d7}7", "2^10"] {
         solve(&window, text);
     }
-    window.focus_display();
+    on(&window).focus_display();
     picture::presented(&window).unwrap_or_else(|error| panic!("{}", said(&error)));
     let drawn = picture::rendered(&window).unwrap_or_else(|error| panic!("{}", said(&error)));
     picture::compare(&drawn, &golden("history", "wide.png"))
         .unwrap_or_else(|error| panic!("{}", said(&error)));
-    let view = window.history_view();
+    let view = on(&window).history_view();
     accessibility::compare(&accessibility::tree(&view), &golden("history", "tree.txt"))
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     assert_eq!(accessibility::unnamed(&window), Vec::<String>::new());
@@ -524,19 +512,45 @@ pub(crate) fn pictures() {
     window.destroy();
 }
 
+/// A window of one tab whose worksheet holds the calculations of `tape`,
+/// oldest first, drawn at the wide size.
+fn with_tape(tape: &[(String, String)]) -> Window {
+    let kept = KeptWindow {
+        width: WIDE.0,
+        height: WIDE.1,
+        maximised: false,
+        selected: 0,
+        sheets: vec![Worksheet {
+            calculations: tape
+                .iter()
+                .map(|(equation, answer)| Calculation::new(equation, answer))
+                .collect(),
+            ..Worksheet::default()
+        }],
+    };
+    let window = Window::restored(
+        &registered(),
+        &super::fresh_settings(),
+        &Session::detached(),
+        &kept,
+    );
+    resized(&window, WIDE);
+    window
+}
+
 /// The pane's search bar.
 fn search_bar(window: &Window) -> gtk::SearchBar {
-    part(&window.history_view(), "search_bar")
+    part(&on(window).history_view(), "search_bar")
 }
 
 /// The pane's search entry.
 fn search_entry(window: &Window) -> gtk::SearchEntry {
-    part(&window.history_view(), "search_entry")
+    part(&on(window).history_view(), "search_entry")
 }
 
 /// Whether the window's focus is in the display.
 fn display_focused(window: &Window) -> bool {
-    let display = window.display().upcast::<gtk::Widget>();
+    let display = on(window).display().upcast::<gtk::Widget>();
     GtkWindowExt::focus(window).is_some_and(|focus| {
         std::iter::successors(Some(focus), gtk::Widget::parent).any(|widget| widget == display)
     })
@@ -545,7 +559,7 @@ fn display_focused(window: &Window) -> bool {
 /// Adds calculations to a window's history, as many as a screenful.
 fn screenful(window: &Window) {
     for n in 0..SCREENFUL {
-        window
+        on(window)
             .history()
             .add(&HistoryItem::saved(&format!("{n}+0"), &n.to_string()));
     }
@@ -557,9 +571,9 @@ fn screenful(window: &Window) {
 /// as a window opens, the focus is in the display, and what is typed goes
 /// there.
 pub(crate) fn focus_kept() {
-    let window = sized(Mode::Basic, WIDE);
+    let window = sized(View::Basic, WIDE);
     screenful(&window);
-    window.focus_display();
+    on(&window).focus_display();
     settled();
     assert!(
         !search_bar(&window).is_search_mode(),
@@ -574,18 +588,10 @@ pub(crate) fn focus_kept() {
         display_focused(&window),
         "the ninth solve leaves the focus in the display"
     );
-    let settings = window.settings();
     let tape: Vec<(String, String)> = (0..=SCREENFUL)
         .map(|n| (format!("{n}+0"), n.to_string()))
         .collect();
-    settings
-        .set_value(setting::HISTORY_TAPE, &tape.to_variant())
-        .unwrap_or_else(|error| panic!("{}", said(&error)));
-    let next = Window::new(
-        &registered(),
-        &settings,
-        &atomos_calculator::names::Names::detached(),
-    );
+    let next = with_tape(&tape);
     resized(&next, WIDE);
     assert!(
         search_bar(&next).is_search_mode(),
@@ -596,7 +602,6 @@ pub(crate) fn focus_kept() {
         "a window opens with the focus in the display"
     );
     next.destroy();
-    settings.reset(setting::HISTORY_TAPE);
     window.destroy();
 }
 
@@ -605,7 +610,7 @@ pub(crate) fn focus_kept() {
 /// showed goes with Escape, and Clear History hides a bar the history
 /// showed.
 pub(crate) fn escaped() {
-    let window = sized(Mode::Basic, WIDE);
+    let window = sized(View::Basic, WIDE);
     solve(&window, "1+1");
     let bar = search_bar(&window);
     let entry = search_entry(&window);
@@ -619,17 +624,17 @@ pub(crate) fn escaped() {
         !bar.is_search_mode(),
         "a short history's search goes with Escape"
     );
-    assert_eq!(window.history().query(), "");
+    assert_eq!(on(&window).history().query(), "");
     screenful(&window);
     assert!(bar.is_search_mode());
     entry.grab_focus();
     entry.set_text("4");
     settled();
-    assert_eq!(window.history().query(), "4");
+    assert_eq!(on(&window).history().query(), "4");
     entry.emit_by_name::<()>("stop-search", &[]);
     settled();
     assert!(bar.is_search_mode(), "beyond a screenful the search stays");
-    assert_eq!(window.history().query(), "", "Escape clears the query");
+    assert_eq!(on(&window).history().query(), "", "Escape clears the query");
     assert_eq!(shown_rows(&window).len(), SCREENFUL + 1);
     let focus = GtkWindowExt::focus(&window).unwrap_or_else(|| panic!("no focus"));
     assert!(focus.is_ancestor(&entry), "the focus stays in the search");
@@ -640,48 +645,50 @@ pub(crate) fn escaped() {
     window.destroy();
 }
 
-/// The conversion mode has no display to insert into: the pane hides, its
+/// The conversion view has no display to insert into: the pane hides, its
 /// toggle leaves the header, F9 and a row's insertion do nothing, and
-/// the setting is kept; the pane comes back with a mode that has a
+/// the setting is kept; the pane comes back with a view that has a
 /// display.
 pub(crate) fn hidden_while_converting() {
-    let window = sized(Mode::Basic, WIDE);
+    let window = sized(View::Basic, WIDE);
     let split = split_view(&window);
     let toggle: gtk::ToggleButton = part(&window, "history_button");
-    window.history().add(&HistoryItem::saved("6\u{d7}7", "42"));
-    assert!(!window.equation().can_undo());
-    window.set_mode(Mode::Conversion);
+    on(&window)
+        .history()
+        .add(&HistoryItem::saved("6\u{d7}7", "42"));
+    assert!(!on(&window).equation().can_undo());
+    window.set_view(View::Conversion);
     resized(&window, WIDE);
     assert!(!split.is_collapsed());
-    assert!(!split.shows_sidebar(), "no pane in the conversion mode");
-    assert!(!toggle.is_mapped(), "no toggle in the conversion mode");
+    assert!(!split.shows_sidebar(), "no pane in the conversion view");
+    assert!(!toggle.is_mapped(), "no toggle in the conversion view");
     assert!(!window.is_action_enabled("show-history"));
     let _ = WidgetExt::activate_action(&window, "win.show-history", None);
     let _ = WidgetExt::activate_action(&window, "win.insert-answer", Some(&"42".to_variant()));
     settled();
     assert!(!split.shows_sidebar(), "F9 shows no pane");
-    assert_eq!(window.equation().display(), "", "nothing inserted");
-    assert!(!window.equation().can_undo(), "no step to undo");
+    assert_eq!(on(&window).equation().display(), "", "nothing inserted");
+    assert!(!on(&window).equation().can_undo(), "no step to undo");
     assert!(
         window.settings().boolean(setting::SHOW_HISTORY),
         "the setting is kept"
     );
-    window.set_mode(Mode::Advanced);
+    window.set_view(View::Scientific);
     resized(&window, WIDE);
     assert!(split.shows_sidebar(), "back with a display");
     assert!(toggle.is_mapped());
     assert!(window.is_action_enabled("show-history"));
     activated(&window, 0);
-    assert_eq!(window.equation().display(), "42");
+    assert_eq!(on(&window).equation().display(), "42");
     window.destroy();
 }
 
 /// Copy, Paste, Undo and Redo while the search entry has the focus act on
 /// the search, not on the display.
 pub(crate) fn search_edited() {
-    let window = sized(Mode::Basic, WIDE);
+    let window = sized(View::Basic, WIDE);
     screenful(&window);
-    let equation = window.equation();
+    let equation = on(&window).equation();
     equation.set_text("12");
     equation.set_text("123");
     equation.undo();
@@ -708,17 +715,21 @@ pub(crate) fn search_edited() {
     WidgetExt::activate_action(&window, "win.paste", None)
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     super::until("the search's paste", || entry.text() == "7");
-    assert_eq!(window.equation().display(), "12", "the display is left");
+    assert_eq!(
+        on(&window).equation().display(),
+        "12",
+        "the display is left"
+    );
     WidgetExt::activate_action(&window, "win.undo", None)
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     settled();
     assert_eq!(entry.text(), "", "Ctrl+Z undoes the paste");
-    assert_eq!(window.equation().display(), "12");
+    assert_eq!(on(&window).equation().display(), "12");
     WidgetExt::activate_action(&window, "win.redo", None)
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     settled();
     assert_eq!(entry.text(), "7", "Ctrl+Shift+Z redoes it");
-    assert_eq!(window.equation().display(), "12");
+    assert_eq!(on(&window).equation().display(), "12");
     window.destroy();
 }
 
@@ -726,7 +737,7 @@ pub(crate) fn search_edited() {
 /// and widens again, and the setting stays as written; shown again, the
 /// width hides it and shows it again.
 pub(crate) fn hidden_kept() {
-    let window = sized(Mode::Basic, WIDE);
+    let window = sized(View::Basic, WIDE);
     let split = split_view(&window);
     WidgetExt::activate_action(&window, "win.show-history", None)
         .unwrap_or_else(|error| panic!("{}", said(&error)));
@@ -754,16 +765,16 @@ pub(crate) fn hidden_kept() {
 
 /// Tab reaches the toggle, the search entry and a row of the list.
 pub(crate) fn keyboard_reached() {
-    let window = sized(Mode::Basic, WIDE);
+    let window = sized(View::Basic, WIDE);
     for n in 0..=SCREENFUL {
-        window.history().add(&HistoryItem::saved(
+        on(&window).history().add(&HistoryItem::saved(
             &format!("{n}+{n}"),
             &(n * 2).to_string(),
         ));
     }
     picture::presented(&window).unwrap_or_else(|error| panic!("{}", said(&error)));
     let toggle = part::<gtk::Widget>(&window, "history_button");
-    let search = part::<gtk::Widget>(&window.history_view(), "search_entry");
+    let search = part::<gtk::Widget>(&on(&window).history_view(), "search_entry");
     let list = list(&window).upcast::<gtk::Widget>();
     let mut reached = [false; 3];
     for _ in 0..400 {

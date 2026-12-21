@@ -24,7 +24,12 @@
 //!   formulas, [`constants`], [`functions`] and [`variables`] the names an
 //!   expression may use;
 //! - [`editor`] is the display's text and its editing, [`session`] what a
-//!   solve does with it, and [`history`] the calculations a window keeps.
+//!   solve does with it, and [`history`] the calculations a tab keeps;
+//! - [`workspace`] is what a tab holds: its scope of names, the state of
+//!   its views, and the worksheet it is written as;
+//! - [`algebra`] is what is asked of the computer algebra system, Giac, in
+//!   a helper process (decision 0204), and how its answers are read and
+//!   checked.
 //!
 //! The upstream files each module ports are named in its documentation and
 //! in `ATTRIBUTION.md` beside the manifest.
@@ -32,6 +37,7 @@
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
 
+pub mod algebra;
 pub mod budget;
 pub mod constants;
 pub mod editor;
@@ -46,7 +52,7 @@ pub mod number;
 pub mod parser;
 pub mod serialiser;
 pub mod session;
-pub mod store;
 pub mod text;
 pub mod units;
 pub mod variables;
+pub mod workspace;

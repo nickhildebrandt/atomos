@@ -4,8 +4,9 @@
 //! person's names they solve with, said in what the equation asks of them.
 //!
 //! The engine's session holds the editor and the solve that may run; the
-//! person's names are the application's [`Names`], which this applies what
-//! a solve asks to change to (the engine's [`Finished`]). A financial
+//! person's names are the workspace's [`Names`], which this applies what
+//! a solve asks to change to (the engine's [`Finished`]), and a definition
+//! the scope refuses says why on the status line. A financial
 //! calculation runs as a solve does, off the main thread and cancelled by
 //! clearing. Two things the engine does not offer are made here: a status
 //! the program sets itself -- a financial calculation's failure, which the
@@ -32,8 +33,9 @@ use atomos_journal::Priority;
 
 use crate::equation::{Answer, NumberMode};
 use crate::messages;
-use crate::names::{Names, Panicked};
+use crate::names::Names;
 use crate::settings::NumberFormat;
+use crate::task::Panicked;
 
 pub(crate) use atomos_calculator_model::session::Job;
 
@@ -242,6 +244,7 @@ impl Editor {
         display.set_angle(options.angle_units);
         display.set_base(options.base);
         display.set_word_size(options.word_size);
+        self.names.set_settings(self.display().settings());
     }
 
     /// The display's number, if it holds one.
@@ -493,10 +496,8 @@ impl Editor {
             history,
             job,
         } = self.session.finish(outcome);
-        if let Some(effect) = effect {
-            self.apply(effect);
-        }
-        let answer = history.map(|entry| Answer {
+        let refused = effect.is_some_and(|effect| !self.apply(effect));
+        let answer = history.filter(|_| !refused).map(|entry| Answer {
             equation: entry.equation,
             number: entry.answer,
             base: entry.representation_base,
@@ -504,7 +505,7 @@ impl Editor {
         if job.is_none() {
             let pending = self.pending.take();
             if let (Some(name), Some(answer)) = (pending, &answer) {
-                self.apply(Effect::Assignment {
+                let _ = self.apply(Effect::Assignment {
                     name,
                     value: answer.number.clone(),
                 });
@@ -513,12 +514,22 @@ impl Editor {
         (answer, job)
     }
 
-    /// Applies what a solve or the variables popover asked to change, and
-    /// keeps it.
-    fn apply(&self, effect: Effect) {
+    /// Applies what a solve or the variables popover asked to change;
+    /// whether it was taken. A definition the scope refuses -- it would
+    /// call itself -- says why on the status line, and is no answer.
+    fn apply(&mut self, effect: Effect) -> bool {
         match effect {
-            Effect::Assignment { name, value } => self.names.assign(&name, value),
-            Effect::Definition(function) => self.names.define(function),
+            Effect::Assignment { name, value } => {
+                self.names.assign(&name, value);
+                true
+            }
+            Effect::Definition(function) => match self.names.define(function) {
+                Ok(()) => true,
+                Err(error) => {
+                    self.failure = Some(error.text);
+                    false
+                }
+            },
         }
     }
 
@@ -566,6 +577,11 @@ impl Editor {
                 self.failure = Some(Text::of(messages::CALCULATION_FAILED));
             }
         }
+    }
+
+    /// The workspace's names the editor solves with.
+    pub(crate) fn names(&self) -> Names {
+        self.names.clone()
     }
 
     /// The person's functions' definitions.
@@ -622,12 +638,6 @@ impl Editor {
     /// The equation as an evaluation reads it.
     pub(crate) fn expression(&self) -> String {
         self.display().equation()
-    }
-
-    /// Reads the person's variables and functions, the first time, which
-    /// the display's settings then parse.
-    pub(crate) fn load_names(&self) {
-        self.names.load(self.display().settings());
     }
 }
 
@@ -701,8 +711,8 @@ fn separators(written: &str) -> (char, Option<char>) {
 #[cfg(test)]
 mod tests {
     use super::{
-        Calculation, Editor, Format, Limits, Names, Number, Panicked, Serialiser, messages,
-        separators, text, write_dms, write_within,
+        Calculation, Editor, Format, Limits, Names, Number, Panicked, Serialiser, Settings,
+        messages, separators, text, write_dms, write_within,
     };
 
     #[test]
@@ -735,7 +745,7 @@ mod tests {
 
     #[test]
     fn a_panicked_solve_empties_the_display_and_says_so() {
-        let mut editor = Editor::new(Names::detached());
+        let mut editor = Editor::new(Names::new(Settings::default()));
         editor.set_text("1+1");
         let job = editor.solve();
         assert!(job.is_some() && editor.is_solving());
@@ -751,7 +761,7 @@ mod tests {
 
     #[test]
     fn a_financial_result_is_taken_only_while_awaited() {
-        let mut editor = Editor::new(Names::detached());
+        let mut editor = Editor::new(Names::new(Settings::default()));
         let precision = atomos_calculator_model::number::DEFAULT_PRECISION;
         let arguments = vec![
             Number::integer(precision, 100),
@@ -774,7 +784,7 @@ mod tests {
 
     #[test]
     fn a_paste_longer_than_an_expression_is_refused() {
-        let mut editor = Editor::new(Names::detached());
+        let mut editor = Editor::new(Names::new(Settings::default()));
         let long = "1".repeat(Limits::interactive().input_characters + 1);
         editor.place(0, None);
         editor.paste(&long);

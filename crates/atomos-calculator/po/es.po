@@ -477,33 +477,6 @@ msgstr "C_eros sobrantes"
 msgid "_Group Digits"
 msgstr "_Dígitos de grupo"
 
-msgid "_Angle Units"
-msgstr "Unidades de án_gulo"
-
-msgid "Radians"
-msgstr "Radianes"
-
-msgid "Degrees"
-msgstr "Grados"
-
-msgid "Gradians"
-msgstr "Gradianes"
-
-msgid "_Word Size"
-msgstr "Tamaño de _palabra"
-
-msgid "8-bit"
-msgstr "8-bit"
-
-msgid "16-bit"
-msgstr "16-bit"
-
-msgid "32-bit"
-msgstr "32-bit"
-
-msgid "64-bit"
-msgstr "64-bit"
-
 msgid "Bitwise AND"
 msgstr "AND bit a bit"
 
@@ -615,6 +588,18 @@ msgstr "Decimal"
 msgid "Hexadecimal"
 msgstr "Hexadecimal"
 
+msgid "8-bit"
+msgstr "8-bit"
+
+msgid "16-bit"
+msgstr "16-bit"
+
+msgid "32-bit"
+msgstr "32-bit"
+
+msgid "64-bit"
+msgstr "64-bit"
+
 msgid "Constants"
 msgstr "Constantes"
 
@@ -624,35 +609,32 @@ msgstr "Nombre de la variable"
 msgid "Store value into existing or new variable"
 msgstr "Guardar valor en una variable nueva o que ya exista"
 
-msgid "_Basic"
-msgstr "_Básico"
-
-msgid "_Advanced"
-msgstr "_Avanzado"
-
-msgid "_Financial"
-msgstr "_Financiero"
-
-msgid "_Programming"
-msgstr "_Programador"
-
-msgid "_Keyboard"
-msgstr "_Teclado"
-
-msgid "_Conversion"
-msgstr "_Conversión"
-
 msgid "_New Window"
 msgstr "_Ventana nueva"
+
+msgid "New _Tab"
+msgstr ""
 
 msgid "_Clear History"
 msgstr "_Limpiar histórico"
 
+msgid "_Move to New Window"
+msgstr ""
+
+msgid "_Close"
+msgstr ""
+
 msgid "Calculator"
 msgstr "Calculadora"
 
-msgid "Mode Selection"
-msgstr "Modo de selección"
+msgid "View"
+msgstr ""
+
+msgid "Calculate"
+msgstr ""
+
+msgid "_Keypad"
+msgstr ""
 
 msgid "Undo"
 msgstr "Deshacer"
@@ -665,6 +647,9 @@ msgstr "Menú principal"
 
 msgid "%s"
 msgstr "%s"
+
+msgid "A worksheet holds at most %s functions: delete one first"
+msgstr ""
 
 msgid "Acres"
 msgstr "Acres"
@@ -902,6 +887,9 @@ msgstr "La función «%s» toma 2 argumentos"
 msgid "Function “%s” takes at least 2 arguments"
 msgstr "La función «%s» toma al menos 2 argumentos"
 
+msgid "Function “%s” would call itself: %s"
+msgstr ""
+
 msgid "Gibibits"
 msgstr "Gibibits"
 
@@ -919,6 +907,9 @@ msgstr "Gigahertzio"
 
 msgid "Golden Ratio"
 msgstr "Proporción áurea"
+
+msgid "Gradians"
+msgstr "Gradianes"
 
 msgid "Grams"
 msgstr "Gramos"
@@ -1261,6 +1252,9 @@ msgstr "Masa del protón"
 
 msgid "Rack Units"
 msgstr "Unidades de rack"
+
+msgid "Radians"
+msgstr "Radianes"
 
 msgid "Rankine"
 msgstr "Rankine"
@@ -2087,20 +2081,36 @@ msgstr "Realice cálculos aritméticos, científicos o financieros"
 msgid "Basic"
 msgstr "Básico"
 
-msgid "Advanced"
-msgstr "Avanzado"
+msgid "Scientific"
+msgstr ""
 
 msgid "Financial"
 msgstr "Financiero"
 
-msgid "Keyboard"
-msgstr "Teclado"
-
 msgid "Conversion"
 msgstr "Conversión"
 
-msgid "Start in given mode (basic, advanced, financial, programming, keyboard, conversion)"
-msgstr "Iniciar en el modo dado (básico, avanzado, financiero, programación, teclado, conversión)"
+msgid "Arithmetic and percentages"
+msgstr ""
+
+msgid "Functions, powers, logarithms and complex numbers"
+msgstr ""
+
+msgid "Bases, bitwise operations and word sizes"
+msgstr ""
+
+msgid "Interest, depreciation and payments"
+msgstr ""
+
+msgid "Units of length, area, mass, time and more"
+msgstr ""
+
+#. Translators: %d is the number of the tab in its window, such as 2.
+msgid "Worksheet %d"
+msgstr ""
+
+msgid "Start in given view (basic, scientific, programming, financial, conversion)"
+msgstr ""
 
 msgid "Solve given equation"
 msgstr "Resolver la ecuación dada"
@@ -2115,6 +2125,9 @@ msgstr "Mostrar el número de versión"
 msgid "Angle Unit: %s"
 msgstr "Unidades de ángulo: %s"
 
+msgid "Degrees"
+msgstr "Grados"
+
 #. Translators: %d is the number of bits in a word, such as 64.
 msgid "%d-bit"
 msgid_plural "%d-bit"
@@ -2125,36 +2138,21 @@ msgstr[1] "%d-bit"
 msgid "Bit %d"
 msgstr ""
 
-msgid "Close All?"
-msgstr "¿Cerrar todo?"
-
-msgid "Are you sure you want to close all open windows?"
-msgstr "¿Seguro que quiere cerrar todas las ventanas abiertas?"
-
-msgid "Close _All"
-msgstr "Cerrar _todo"
-
 msgid "The calculation failed"
 msgstr ""
 
-#. Translators: %s is the name of the file the unreadable names are kept in, such as variables.unreadable.
-msgid "Saved variables could not be read and were kept as “%s”"
+#. Translators: %s is the name of the file the unreadable windows are kept in, such as windows.unreadable.
+msgid "The windows of the last session could not be read and were kept as “%s”"
 msgstr ""
 
-#. Translators: %s is the name of the file the unreadable names are kept in, such as variables.unreadable.
-msgid "Saved functions could not be read and were kept as “%s”"
+msgid "The windows of the last session could not be read, and these windows will not be kept"
 msgstr ""
 
-msgid "Saved variables could not be read, and changes to them will not be saved"
+msgid "The windows could not be kept"
 msgstr ""
 
-msgid "Saved functions could not be read, and changes to them will not be saved"
-msgstr ""
-
-msgid "Variables could not be saved"
-msgstr ""
-
-msgid "Functions could not be saved"
+#. Translators: %s is the most tabs the windows hold, such as 256.
+msgid "The windows hold at most %s tabs: close one first"
 msgstr ""
 
 msgid "Error"
@@ -2208,8 +2206,24 @@ msgid "Open a New Window"
 msgstr "Abrir una ventana nueva"
 
 msgctxt "shortcuts dialog"
-msgid "Close Current Window"
-msgstr "Cerrar la ventana actual"
+msgid "Open a New Tab"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Close Current Tab"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Reopen the Closed Tab"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Switch to the Next Tab"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Switch to the Previous Tab"
+msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "Quit the Application"
@@ -2240,32 +2254,32 @@ msgid "Clear History"
 msgstr "Limpiar histórico"
 
 msgctxt "shortcuts dialog"
-msgid "Switching Modes"
-msgstr "Cambiar entre modos"
+msgid "Switching Views"
+msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "Switch to Basic Mode"
-msgstr "Cambiar al modo básico"
+msgid "Switch to Basic View"
+msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "Switch to Advanced Mode"
-msgstr "Cambiar al modo avanzado"
+msgid "Switch to Scientific View"
+msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "Switch to Financial Mode"
-msgstr "Cambiar al modo financiero"
+msgid "Switch to Programming View"
+msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "Switch to Programming Mode"
-msgstr "Cambiar al modo de programación"
+msgid "Switch to Financial View"
+msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "Switch to Keyboard Mode"
-msgstr "Cambiar al modo de teclado"
+msgid "Switch to Conversion View"
+msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "Switch to Conversion Mode"
-msgstr "Cambiar al modo de conversión"
+msgid "Show or Hide the Keypad"
+msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "Programming Mode"
@@ -2298,10 +2312,6 @@ msgstr "Raíz cuadrada (√)"
 msgctxt "shortcuts dialog"
 msgid "Pi (π)"
 msgstr "Pi (π)"
-
-msgctxt "shortcuts dialog"
-msgid "Tau (τ)"
-msgstr "Tau (τ)"
 
 msgctxt "shortcuts dialog"
 msgid "Degree (°)"
@@ -2366,12 +2376,6 @@ msgstr "El modo de programación admite cálculos utilizando bases comunes (bina
 msgid "Conversion mode supports conversions between common units and number bases."
 msgstr ""
 
-msgid "Persistent history tape"
-msgstr "Cinta de historia persistente"
-
-msgid "History entries saved across sessions as (equation, answer) pairs. Written on window close. Cleared when the user clears history."
-msgstr "Entradas del histórico guardadas entre sesiones como pares (ecuación, respuesta). Escrito en el cierre de la ventana. Se elimina cuando el usuario borra el histórico."
-
 msgid "Show the history"
 msgstr ""
 
@@ -2383,18 +2387,6 @@ msgstr "Valor de precisión"
 
 msgid "The number of digits displayed after the numeric point"
 msgstr "El número de dígitos mostrados después del punto numérico"
-
-msgid "Word size"
-msgstr "Tamaño de la palabra"
-
-msgid "The size of the words used in bitwise operations"
-msgstr "El tamaño de las palabras usadas en las operaciones bit a bit"
-
-msgid "Numeric base"
-msgstr "Base numérica"
-
-msgid "The numeric base"
-msgstr "La base numérica"
 
 msgid "Group digits"
 msgstr "Dígitos de grupo"
@@ -2414,62 +2406,14 @@ msgstr "Formato numérico"
 msgid "The format to display numbers in"
 msgstr "El formato en el que mostrar los números"
 
-msgid "Angle units"
-msgstr "Unidades de ángulo"
-
-msgid "The angle units to use"
-msgstr "La unidad de ángulo que usar"
-
 msgid "Enabled completions"
 msgstr "Activar completado"
 
 msgid "The types of completion proposals to be shown in the auto-completion list."
 msgstr "Los tipos de propuestas de completado que se mostrarán en la lista de combustión automática."
 
-msgid "Button mode"
-msgstr "Modo botón"
-
-msgid "The button mode"
-msgstr "El modo botón"
-
-msgid "Unit category"
-msgstr "Categoría de unidad"
-
-msgid "Currently selected unit category in the converter"
-msgstr "Categoría de unidad seleccionada actualmente en el conversor"
-
-msgid "Source units"
-msgstr "Unidades de origen"
-
-msgid "Currently selected source units in the converter"
-msgstr "Unidades fuente seleccionadas actualmente en el conversor"
-
-msgid "Target units"
-msgstr "Unidades de destino"
-
-msgid "Currently selected target units in the converter"
-msgstr "Unidades objetivo seleccionadas actualmente en el conversor"
-
 msgid "Internal precision"
 msgstr "Precisión interna"
 
 msgid "The internal precision used with the MPFR library"
 msgstr "La precisión interna usada con la biblioteca MPRF"
-
-msgid "Window width"
-msgstr ""
-
-msgid "Width of the last closed window."
-msgstr ""
-
-msgid "Window height"
-msgstr ""
-
-msgid "Height of the last closed window."
-msgstr ""
-
-msgid "Window maximized"
-msgstr "Ventana maximizada"
-
-msgid "Whether the last closed window was maximized."
-msgstr "Indica si la última ventana cerrada estaba maximizada"

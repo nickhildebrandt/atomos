@@ -477,33 +477,6 @@ msgstr "마지막 0 개수(_Z)"
 msgid "_Group Digits"
 msgstr "숫자 모으기(_G)"
 
-msgid "_Angle Units"
-msgstr "각도 단위(_A)"
-
-msgid "Radians"
-msgstr "라디안"
-
-msgid "Degrees"
-msgstr "육십분"
-
-msgid "Gradians"
-msgstr "그라디안"
-
-msgid "_Word Size"
-msgstr "워드 크기(_W)"
-
-msgid "8-bit"
-msgstr "8-비트"
-
-msgid "16-bit"
-msgstr "16-비트"
-
-msgid "32-bit"
-msgstr "32-비트"
-
-msgid "64-bit"
-msgstr "64-비트"
-
 msgid "Bitwise AND"
 msgstr "비트단위 AND"
 
@@ -615,6 +588,18 @@ msgstr "십진수"
 msgid "Hexadecimal"
 msgstr "16진수"
 
+msgid "8-bit"
+msgstr "8-비트"
+
+msgid "16-bit"
+msgstr "16-비트"
+
+msgid "32-bit"
+msgstr "32-비트"
+
+msgid "64-bit"
+msgstr "64-비트"
+
 msgid "Constants"
 msgstr "상수"
 
@@ -624,35 +609,32 @@ msgstr "변수 이름"
 msgid "Store value into existing or new variable"
 msgstr "값을 기존 값 또는 새 값에 저장"
 
-msgid "_Basic"
-msgstr "기본(_B)"
-
-msgid "_Advanced"
-msgstr "고급(_A)"
-
-msgid "_Financial"
-msgstr "재무(_F)"
-
-msgid "_Programming"
-msgstr "프로그래밍(_P)"
-
-msgid "_Keyboard"
-msgstr "키보드(_K)"
-
-msgid "_Conversion"
-msgstr "변환(_C)"
-
 msgid "_New Window"
 msgstr "새 창(_N)"
+
+msgid "New _Tab"
+msgstr ""
 
 msgid "_Clear History"
 msgstr "실행 기록 지우기(_C)"
 
+msgid "_Move to New Window"
+msgstr ""
+
+msgid "_Close"
+msgstr ""
+
 msgid "Calculator"
 msgstr "계산기"
 
-msgid "Mode Selection"
-msgstr "모드 선택"
+msgid "View"
+msgstr ""
+
+msgid "Calculate"
+msgstr ""
+
+msgid "_Keypad"
+msgstr ""
 
 msgid "Undo"
 msgstr "실행 취소"
@@ -665,6 +647,9 @@ msgstr "주 메뉴"
 
 msgid "%s"
 msgstr "%s"
+
+msgid "A worksheet holds at most %s functions: delete one first"
+msgstr ""
 
 msgid "Acres"
 msgstr "에이커"
@@ -901,6 +886,9 @@ msgstr "“%s” 함수는 하나 또는 둘의 인자가 필요합니다"
 msgid "Function “%s” takes at least 2 arguments"
 msgstr "“%s” 함수는 최소 두개 인자가 필요합니다"
 
+msgid "Function “%s” would call itself: %s"
+msgstr ""
+
 msgid "Gibibits"
 msgstr "기비비트"
 
@@ -918,6 +906,9 @@ msgstr "기가헤르츠"
 
 msgid "Golden Ratio"
 msgstr "황금율"
+
+msgid "Gradians"
+msgstr "그라디안"
 
 msgid "Grams"
 msgstr "그램"
@@ -1260,6 +1251,9 @@ msgstr "양성자 질량"
 
 msgid "Rack Units"
 msgstr "랙 단위"
+
+msgid "Radians"
+msgstr "라디안"
 
 msgid "Rankine"
 msgstr "란씨"
@@ -2081,20 +2075,36 @@ msgstr "일반 연산, 과학, 재무용 계산을 합니다"
 msgid "Basic"
 msgstr "기본"
 
-msgid "Advanced"
-msgstr "고급"
+msgid "Scientific"
+msgstr ""
 
 msgid "Financial"
 msgstr "재무"
 
-msgid "Keyboard"
-msgstr "키보드"
-
 msgid "Conversion"
 msgstr "변환"
 
-msgid "Start in given mode (basic, advanced, financial, programming, keyboard, conversion)"
-msgstr "지정한 모드에서 시작 (basic, advanced, financial, programming, keyboard, conversion)"
+msgid "Arithmetic and percentages"
+msgstr ""
+
+msgid "Functions, powers, logarithms and complex numbers"
+msgstr ""
+
+msgid "Bases, bitwise operations and word sizes"
+msgstr ""
+
+msgid "Interest, depreciation and payments"
+msgstr ""
+
+msgid "Units of length, area, mass, time and more"
+msgstr ""
+
+#. Translators: %d is the number of the tab in its window, such as 2.
+msgid "Worksheet %d"
+msgstr ""
+
+msgid "Start in given view (basic, scientific, programming, financial, conversion)"
+msgstr ""
 
 msgid "Solve given equation"
 msgstr "주어진 방정식을 풉니다"
@@ -2109,6 +2119,9 @@ msgstr "릴리스 버전을 표시합니다"
 msgid "Angle Unit: %s"
 msgstr "각도 단위: %s"
 
+msgid "Degrees"
+msgstr "육십분"
+
 #. Translators: %d is the number of bits in a word, such as 64.
 msgid "%d-bit"
 msgid_plural "%d-bit"
@@ -2118,36 +2131,21 @@ msgstr[0] "%d-비트"
 msgid "Bit %d"
 msgstr ""
 
-msgid "Close All?"
-msgstr "모두 닫습니까?"
-
-msgid "Are you sure you want to close all open windows?"
-msgstr "정말로 열려 있는 모든 창을 닫으시겠습니까?"
-
-msgid "Close _All"
-msgstr "모두 닫기(_A)"
-
 msgid "The calculation failed"
 msgstr ""
 
-#. Translators: %s is the name of the file the unreadable names are kept in, such as variables.unreadable.
-msgid "Saved variables could not be read and were kept as “%s”"
+#. Translators: %s is the name of the file the unreadable windows are kept in, such as windows.unreadable.
+msgid "The windows of the last session could not be read and were kept as “%s”"
 msgstr ""
 
-#. Translators: %s is the name of the file the unreadable names are kept in, such as variables.unreadable.
-msgid "Saved functions could not be read and were kept as “%s”"
+msgid "The windows of the last session could not be read, and these windows will not be kept"
 msgstr ""
 
-msgid "Saved variables could not be read, and changes to them will not be saved"
+msgid "The windows could not be kept"
 msgstr ""
 
-msgid "Saved functions could not be read, and changes to them will not be saved"
-msgstr ""
-
-msgid "Variables could not be saved"
-msgstr ""
-
-msgid "Functions could not be saved"
+#. Translators: %s is the most tabs the windows hold, such as 256.
+msgid "The windows hold at most %s tabs: close one first"
 msgstr ""
 
 msgid "Error"
@@ -2201,8 +2199,24 @@ msgid "Open a New Window"
 msgstr "새 창 열기"
 
 msgctxt "shortcuts dialog"
-msgid "Close Current Window"
-msgstr "현재 창 닫기"
+msgid "Open a New Tab"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Close Current Tab"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Reopen the Closed Tab"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Switch to the Next Tab"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Switch to the Previous Tab"
+msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "Quit the Application"
@@ -2233,32 +2247,32 @@ msgid "Clear History"
 msgstr "실행 기록 지우기"
 
 msgctxt "shortcuts dialog"
-msgid "Switching Modes"
-msgstr "모드 전환"
+msgid "Switching Views"
+msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "Switch to Basic Mode"
-msgstr "기본 모드로 전환"
+msgid "Switch to Basic View"
+msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "Switch to Advanced Mode"
-msgstr "고급 모드로 전환"
+msgid "Switch to Scientific View"
+msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "Switch to Financial Mode"
-msgstr "재무 모드로 전환"
+msgid "Switch to Programming View"
+msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "Switch to Programming Mode"
-msgstr "프로그래밍 모드로 전환"
+msgid "Switch to Financial View"
+msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "Switch to Keyboard Mode"
-msgstr "키보드 모드로 전환"
+msgid "Switch to Conversion View"
+msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "Switch to Conversion Mode"
-msgstr "변환 모드로 전환"
+msgid "Show or Hide the Keypad"
+msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "Programming Mode"
@@ -2291,10 +2305,6 @@ msgstr "제곱근 (√)"
 msgctxt "shortcuts dialog"
 msgid "Pi (π)"
 msgstr "파이 (π)"
-
-msgctxt "shortcuts dialog"
-msgid "Tau (τ)"
-msgstr "타우 (τ)"
 
 msgctxt "shortcuts dialog"
 msgid "Degree (°)"
@@ -2359,12 +2369,6 @@ msgstr "프로그래밍 모드에서는 다음과 같은 기능을 지원합니�
 msgid "Conversion mode supports conversions between common units and number bases."
 msgstr ""
 
-msgid "Persistent history tape"
-msgstr "지속적인 기록 "
-
-msgid "History entries saved across sessions as (equation, answer) pairs. Written on window close. Cleared when the user clears history."
-msgstr "여러 세션에 걸쳐서 기록된 기록 항목, (수식, 답) 쌍 형식. 창을 닫을 때 기록됩니다. 사용자가 기록을 지우면 지워집니다."
-
 msgid "Show the history"
 msgstr ""
 
@@ -2376,18 +2380,6 @@ msgstr "유효 숫자"
 
 msgid "The number of digits displayed after the numeric point"
 msgstr "소수점 뒤에 표시할 숫자 개수"
-
-msgid "Word size"
-msgstr "워드 크기"
-
-msgid "The size of the words used in bitwise operations"
-msgstr "비트 처리 기능에서 사용할 워드 크기"
-
-msgid "Numeric base"
-msgstr "진법"
-
-msgid "The numeric base"
-msgstr "진법"
 
 msgid "Group digits"
 msgstr "숫자 모으기"
@@ -2407,62 +2399,14 @@ msgstr "숫자 형식"
 msgid "The format to display numbers in"
 msgstr "숫자를 표시할 형식"
 
-msgid "Angle units"
-msgstr "각도 단위"
-
-msgid "The angle units to use"
-msgstr "사용할 각도 단위"
-
 msgid "Enabled completions"
 msgstr "자동 완성 사용"
 
 msgid "The types of completion proposals to be shown in the auto-completion list."
 msgstr "자동 완성 목록에 표시할 완성 제안의 종류."
 
-msgid "Button mode"
-msgstr "단추 모드"
-
-msgid "The button mode"
-msgstr "단추 모드"
-
-msgid "Unit category"
-msgstr "단위 분류"
-
-msgid "Currently selected unit category in the converter"
-msgstr "변환기에서 현재 선택한 단위 분류"
-
-msgid "Source units"
-msgstr "원본 단위"
-
-msgid "Currently selected source units in the converter"
-msgstr "변환기에서 현재 선택한 원본 단위"
-
-msgid "Target units"
-msgstr "대상 단위"
-
-msgid "Currently selected target units in the converter"
-msgstr "변환기에서 현재 선택한 대상 단위"
-
 msgid "Internal precision"
 msgstr "내부 정밀도"
 
 msgid "The internal precision used with the MPFR library"
 msgstr "MPFR 라이브러리에 사용하는 내부 정밀도"
-
-msgid "Window width"
-msgstr ""
-
-msgid "Width of the last closed window."
-msgstr ""
-
-msgid "Window height"
-msgstr ""
-
-msgid "Height of the last closed window."
-msgstr ""
-
-msgid "Window maximized"
-msgstr "창 최대화"
-
-msgid "Whether the last closed window was maximized."
-msgstr "최근 닫은 창이 최대화되었는지 여부."

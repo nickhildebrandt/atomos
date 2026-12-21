@@ -477,33 +477,6 @@ msgstr "Achterliggende _nullen"
 msgid "_Group Digits"
 msgstr "Cijfers _groeperen"
 
-msgid "_Angle Units"
-msgstr "_Hoekeenheden"
-
-msgid "Radians"
-msgstr "Radialen"
-
-msgid "Degrees"
-msgstr "Graden"
-
-msgid "Gradians"
-msgstr "Gon"
-
-msgid "_Word Size"
-msgstr "_Woordgrootte"
-
-msgid "8-bit"
-msgstr "8-bits"
-
-msgid "16-bit"
-msgstr "16-bits"
-
-msgid "32-bit"
-msgstr "32-bits"
-
-msgid "64-bit"
-msgstr "64-bits"
-
 msgid "Bitwise AND"
 msgstr "Bitsgewijze AND"
 
@@ -615,6 +588,18 @@ msgstr "Decimaal"
 msgid "Hexadecimal"
 msgstr "Hexadecimaal"
 
+msgid "8-bit"
+msgstr "8-bits"
+
+msgid "16-bit"
+msgstr "16-bits"
+
+msgid "32-bit"
+msgstr "32-bits"
+
+msgid "64-bit"
+msgstr "64-bits"
+
 msgid "Constants"
 msgstr "Constanten"
 
@@ -624,35 +609,32 @@ msgstr "Naam van variabele"
 msgid "Store value into existing or new variable"
 msgstr "Waarde opslaan in bestaande of nieuwe variabele"
 
-msgid "_Basic"
-msgstr "_Eenvoudig"
-
-msgid "_Advanced"
-msgstr "Ge_avanceerd"
-
-msgid "_Financial"
-msgstr "_Financieel"
-
-msgid "_Programming"
-msgstr "_Programmeren"
-
-msgid "_Keyboard"
-msgstr "_Toetsenbord"
-
-msgid "_Conversion"
-msgstr "_Conversie"
-
 msgid "_New Window"
 msgstr "_Nieuw venster"
+
+msgid "New _Tab"
+msgstr ""
 
 msgid "_Clear History"
 msgstr "Ges_chiedenis wissen"
 
+msgid "_Move to New Window"
+msgstr ""
+
+msgid "_Close"
+msgstr ""
+
 msgid "Calculator"
 msgstr "Rekenmachine"
 
-msgid "Mode Selection"
-msgstr "Modusselectie"
+msgid "View"
+msgstr ""
+
+msgid "Calculate"
+msgstr ""
+
+msgid "_Keypad"
+msgstr ""
 
 msgid "Undo"
 msgstr "Ongedaan maken"
@@ -665,6 +647,9 @@ msgstr "Hoofdmenu"
 
 msgid "%s"
 msgstr "%s"
+
+msgid "A worksheet holds at most %s functions: delete one first"
+msgstr ""
 
 msgid "Acres"
 msgstr "Acre"
@@ -902,6 +887,9 @@ msgstr "Functie ‘%s’ gebruikt 1 of 2 parameters"
 msgid "Function “%s” takes at least 2 arguments"
 msgstr "Functie ‘%s’ gebruikt minstens 2 parameters"
 
+msgid "Function “%s” would call itself: %s"
+msgstr ""
+
 msgid "Gibibits"
 msgstr "Gibibits"
 
@@ -919,6 +907,9 @@ msgstr "Gigahertz"
 
 msgid "Golden Ratio"
 msgstr "Gulden snede"
+
+msgid "Gradians"
+msgstr "Gon"
 
 msgid "Grams"
 msgstr "Gram"
@@ -1261,6 +1252,9 @@ msgstr "Protonmassa"
 
 msgid "Rack Units"
 msgstr "Rekeenheden"
+
+msgid "Radians"
+msgstr "Radialen"
 
 msgid "Rankine"
 msgstr "Rankine"
@@ -2123,20 +2117,36 @@ msgstr "Voer rekenkundige, wetenschappelijke of financiële berekeningen uit"
 msgid "Basic"
 msgstr "Eenvoudig"
 
-msgid "Advanced"
-msgstr "Geavanceerd"
+msgid "Scientific"
+msgstr ""
 
 msgid "Financial"
 msgstr "Financieel"
 
-msgid "Keyboard"
-msgstr "Toetsenbord"
-
 msgid "Conversion"
 msgstr "Conversie"
 
-msgid "Start in given mode (basic, advanced, financial, programming, keyboard, conversion)"
-msgstr "Opstarten in gegeven modus (basic, advanced, financial, programming, keyboard, conversion)"
+msgid "Arithmetic and percentages"
+msgstr ""
+
+msgid "Functions, powers, logarithms and complex numbers"
+msgstr ""
+
+msgid "Bases, bitwise operations and word sizes"
+msgstr ""
+
+msgid "Interest, depreciation and payments"
+msgstr ""
+
+msgid "Units of length, area, mass, time and more"
+msgstr ""
+
+#. Translators: %d is the number of the tab in its window, such as 2.
+msgid "Worksheet %d"
+msgstr ""
+
+msgid "Start in given view (basic, scientific, programming, financial, conversion)"
+msgstr ""
 
 msgid "Solve given equation"
 msgstr "Opgegeven vergelijking oplossen"
@@ -2151,6 +2161,9 @@ msgstr "Uitgaveversie tonen"
 msgid "Angle Unit: %s"
 msgstr "Hoekeenheid: %s"
 
+msgid "Degrees"
+msgstr "Graden"
+
 #. Translators: %d is the number of bits in a word, such as 64.
 msgid "%d-bit"
 msgid_plural "%d-bit"
@@ -2161,36 +2174,21 @@ msgstr[1] "%d-bits"
 msgid "Bit %d"
 msgstr ""
 
-msgid "Close All?"
-msgstr "Alles sluiten?"
-
-msgid "Are you sure you want to close all open windows?"
-msgstr "Weet u zeker dat u alle geopende vensters wilt sluiten?"
-
-msgid "Close _All"
-msgstr "_Alles sluiten"
-
 msgid "The calculation failed"
 msgstr ""
 
-#. Translators: %s is the name of the file the unreadable names are kept in, such as variables.unreadable.
-msgid "Saved variables could not be read and were kept as “%s”"
+#. Translators: %s is the name of the file the unreadable windows are kept in, such as windows.unreadable.
+msgid "The windows of the last session could not be read and were kept as “%s”"
 msgstr ""
 
-#. Translators: %s is the name of the file the unreadable names are kept in, such as variables.unreadable.
-msgid "Saved functions could not be read and were kept as “%s”"
+msgid "The windows of the last session could not be read, and these windows will not be kept"
 msgstr ""
 
-msgid "Saved variables could not be read, and changes to them will not be saved"
+msgid "The windows could not be kept"
 msgstr ""
 
-msgid "Saved functions could not be read, and changes to them will not be saved"
-msgstr ""
-
-msgid "Variables could not be saved"
-msgstr ""
-
-msgid "Functions could not be saved"
+#. Translators: %s is the most tabs the windows hold, such as 256.
+msgid "The windows hold at most %s tabs: close one first"
 msgstr ""
 
 msgid "Error"
@@ -2244,8 +2242,24 @@ msgid "Open a New Window"
 msgstr "Een nieuw venster openen"
 
 msgctxt "shortcuts dialog"
-msgid "Close Current Window"
-msgstr "Het huidige venster sluiten"
+msgid "Open a New Tab"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Close Current Tab"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Reopen the Closed Tab"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Switch to the Next Tab"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Switch to the Previous Tab"
+msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "Quit the Application"
@@ -2276,32 +2290,32 @@ msgid "Clear History"
 msgstr "Geschiedenis wissen"
 
 msgctxt "shortcuts dialog"
-msgid "Switching Modes"
-msgstr "Omschakelen tussen modi"
+msgid "Switching Views"
+msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "Switch to Basic Mode"
-msgstr "Omschakelen naar eenvoudige modus"
+msgid "Switch to Basic View"
+msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "Switch to Advanced Mode"
-msgstr "Omschakelen naar geavanceerde modus"
+msgid "Switch to Scientific View"
+msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "Switch to Financial Mode"
-msgstr "Omschakelen naar financiële modus"
+msgid "Switch to Programming View"
+msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "Switch to Programming Mode"
-msgstr "Omschakelen naar programmeermodus"
+msgid "Switch to Financial View"
+msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "Switch to Keyboard Mode"
-msgstr "Omschakelen naar toetsenbordmodus"
+msgid "Switch to Conversion View"
+msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "Switch to Conversion Mode"
-msgstr "Omschakelen naar conversiemodus"
+msgid "Show or Hide the Keypad"
+msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "Programming Mode"
@@ -2334,10 +2348,6 @@ msgstr "Vierkantswortel (√)"
 msgctxt "shortcuts dialog"
 msgid "Pi (π)"
 msgstr "Pi (π)"
-
-msgctxt "shortcuts dialog"
-msgid "Tau (τ)"
-msgstr "Tau (τ)"
 
 msgctxt "shortcuts dialog"
 msgid "Degree (°)"
@@ -2402,12 +2412,6 @@ msgstr "Programmeermodus ondersteunt conversie tussen algemene talstelsels (bina
 msgid "Conversion mode supports conversions between common units and number bases."
 msgstr ""
 
-msgid "Persistent history tape"
-msgstr "Geschiedenisband bijhouden"
-
-msgid "History entries saved across sessions as (equation, answer) pairs. Written on window close. Cleared when the user clears history."
-msgstr "Geschiedenis wordt opgeslagen over sessies heen als paren (vergelijking, antwoord), en wordt geschreven wanneer het venster gesloten wordt. Wordt gewist wanneer de gebruiker de geschiedenis wist."
-
 msgid "Show the history"
 msgstr ""
 
@@ -2419,18 +2423,6 @@ msgstr "Nauwkeurigheidswaarde"
 
 msgid "The number of digits displayed after the numeric point"
 msgstr "Het aantal cijfers achter de komma"
-
-msgid "Word size"
-msgstr "Woordgrootte"
-
-msgid "The size of the words used in bitwise operations"
-msgstr "De lengte van de gebruikte woorden in bitsgewijze operaties"
-
-msgid "Numeric base"
-msgstr "Grondtal"
-
-msgid "The numeric base"
-msgstr "Het grondtal"
 
 msgid "Group digits"
 msgstr "Cijfers groeperen"
@@ -2450,62 +2442,14 @@ msgstr "Getalopmaak"
 msgid "The format to display numbers in"
 msgstr "De opmaak waarin getallen worden weergegeven"
 
-msgid "Angle units"
-msgstr "Hoekeenheden"
-
-msgid "The angle units to use"
-msgstr "De te gebruiken hoekeenheden"
-
 msgid "Enabled completions"
 msgstr "Aanvullingen ingeschakeld"
 
 msgid "The types of completion proposals to be shown in the auto-completion list."
 msgstr "De soorten aanvullingssuggesties om in de auto-aanvullingslijst te tonen."
 
-msgid "Button mode"
-msgstr "Knoppenmodus"
-
-msgid "The button mode"
-msgstr "De knoppenmodus"
-
-msgid "Unit category"
-msgstr "Eenheidscategorie"
-
-msgid "Currently selected unit category in the converter"
-msgstr "Huidig geselecteerde eenheidscategorie in de conversie"
-
-msgid "Source units"
-msgstr "Broneenheden"
-
-msgid "Currently selected source units in the converter"
-msgstr "Huidig geselecteerde broneenheden in de conversie"
-
-msgid "Target units"
-msgstr "Doeleenheden"
-
-msgid "Currently selected target units in the converter"
-msgstr "Huidig geselecteerde doeleenheden in de conversie"
-
 msgid "Internal precision"
 msgstr "Interne precisie"
 
 msgid "The internal precision used with the MPFR library"
 msgstr "De interne precisie gebruikt met de MPFR-bibliotheek"
-
-msgid "Window width"
-msgstr ""
-
-msgid "Width of the last closed window."
-msgstr ""
-
-msgid "Window height"
-msgstr ""
-
-msgid "Height of the last closed window."
-msgstr ""
-
-msgid "Window maximized"
-msgstr "Venster gemaximaliseerd"
-
-msgid "Whether the last closed window was maximized."
-msgstr "Of het laatst gesloten venster gemaximaliseerd was."

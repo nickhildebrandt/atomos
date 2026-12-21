@@ -91,7 +91,7 @@ impl Category {
 /// A unit of a category.
 #[derive(Debug, Clone)]
 pub struct Unit {
-    /// The identifier GSettings' `source-units` and `target-units` persist
+    /// The identifier a worksheet's `sources` and `targets` keep
     /// (`rack-unit`).
     pub identifier: &'static str,
     /// The name a person reads (`Rack Units`).

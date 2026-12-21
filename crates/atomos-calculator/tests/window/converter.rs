@@ -7,14 +7,15 @@ use std::rc::Rc;
 
 use adw::prelude::*;
 use atomos_calculator::converter::Converter;
-use atomos_calculator::settings::{Mode, NumberFormat, keys};
+use atomos_calculator::settings::{NumberFormat, View};
 use atomos_calculator::window::Window;
 use atomos_calculator_model::units;
+use atomos_calculator_model::workspace::worksheet::{Conversion, Worksheet};
 use atomos_desktop_testkit::picture;
 use gtk::gdk::{Key, ModifierType};
 use gtk::subclass::prelude::ObjectSubclassIsExt;
 
-use super::{press, settled};
+use super::{on, press, settled};
 
 /// The minus sign.
 const MINUS: &str = "\u{2212}";
@@ -98,7 +99,7 @@ fn key(entry: &gtk::TextView, keyval: Key, modifiers: ModifierType) -> bool {
 
 /// A number in thousands written with the display's separator.
 fn grouped(window: &Window, groups: &[&str]) -> String {
-    groups.join(&window.equation().thousands_separator())
+    groups.join(&on(window).equation().thousands_separator())
 }
 
 /// Activates one of the converter's own actions.
@@ -132,8 +133,8 @@ pub(crate) fn clipboard_text() -> String {
 /// A conversion window and its converter in a category, its lists on two
 /// units, its value cleared.
 fn converting(category: &str, from: &str, to: &str) -> (Window, Converter) {
-    let window = super::window(Mode::Conversion);
-    let converter = window.converter();
+    let window = super::window(View::Conversion);
+    let converter = on(&window).converter();
     converter.set_category(category);
     settled();
     choose(&converter, "from_combo", from);
@@ -156,8 +157,8 @@ fn lists(sources: &[&str], targets: &[&str]) -> (Vec<String>, Vec<String>) {
 /// A length in metres and centimetres: the category and both lists change,
 /// either way, and a category's units are kept while another is shown.
 pub(crate) fn categories_and_units() {
-    let window = super::window(Mode::Conversion);
-    let converter = window.converter();
+    let window = super::window(View::Conversion);
+    let converter = on(&window).converter();
     assert_eq!(converter.category(), "angle");
     assert_eq!(converter.chosen_units(), lists(&["degree"], &["radian"]));
     converter.set_category("length");
@@ -205,51 +206,48 @@ pub(crate) fn categories_and_units() {
     window.destroy();
 }
 
-/// The category and both units of each category are written to the
-/// settings as the window closes.
+/// The category and both units of each category are the workspace's, as
+/// its worksheet says them.
 pub(crate) fn units_written() {
     let (window, converter) = converting("length", "meter", "inch");
     converter.set_category("weight");
     settled();
     choose(&converter, "from_combo", "kilograms");
     choose(&converter, "to_combo", "pound");
-    let settings = window.settings();
-    window.close();
-    settled();
-    assert_eq!(settings.string(keys::UNIT_CATEGORY), "weight");
-    let strings =
-        |key: &str| -> Vec<String> { settings.strv(key).iter().map(ToString::to_string).collect() };
+    let conversion = on(&window).worksheet().conversion;
+    assert_eq!(conversion.category, "weight");
     assert_eq!(
-        (strings(keys::SOURCE_UNITS), strings(keys::TARGET_UNITS)),
+        (conversion.sources, conversion.targets),
         lists(
             &["degree", "kilograms", "meter"],
             &["inch", "pound", "radian"]
         )
     );
+    window.destroy();
 }
 
-/// A window opened on saved units chooses them; a saved unit no category
+/// A tab opened on a worksheet's units chooses them; a unit no category
 /// has is dropped.
 pub(crate) fn units_restored() {
-    let settings = super::fresh_settings();
-    let written = |result: Result<(), glib::BoolError>| {
-        result.unwrap_or_else(|error| panic!("{}", super::said(&error)));
+    let window = super::window(View::Conversion);
+    let worksheet = Worksheet {
+        view: atomos_calculator_model::workspace::view::View::Conversion,
+        conversion: Conversion {
+            category: "temperature".to_owned(),
+            sources: ["degree-celsius", "no-such-unit", "meter"]
+                .map(str::to_owned)
+                .to_vec(),
+            targets: vec!["degree-fahrenheit".to_owned()],
+        },
+        ..Worksheet::default()
     };
-    written(settings.set_string(keys::UNIT_CATEGORY, "temperature"));
-    written(settings.set_strv(
-        keys::SOURCE_UNITS,
-        ["degree-celsius", "no-such-unit", "meter"],
-    ));
-    written(settings.set_strv(keys::TARGET_UNITS, ["degree-fahrenheit"]));
-    let window = Window::new(
-        &super::registered(),
-        &settings,
-        &atomos_calculator::names::Names::detached(),
-    );
-    window.set_mode(Mode::Conversion);
+    window.open_tab(&worksheet);
     picture::presented(&window).unwrap_or_else(|error| panic!("{}", super::said(&error)));
     settled();
-    let converter = window.converter();
+    let converter = on(&window).converter();
+    // The restored tab shows its own view's parts, not the Basic view's.
+    assert!(converter.is_mapped(), "the converter is shown");
+    assert!(!on(&window).display().is_mapped(), "the display is not");
     assert_eq!(converter.category(), "temperature");
     assert_eq!(
         both(&converter),
@@ -417,12 +415,14 @@ pub(crate) fn keys_let_through() {
 /// clearing and swapping.
 pub(crate) fn panel_actions() {
     let (window, converter) = converting("length", "meter", "centimeter");
-    let panel = window.visible_panel().unwrap_or_else(|| panic!("no panel"));
+    let panel = on(&window)
+        .visible_panel()
+        .unwrap_or_else(|| panic!("no panel"));
     assert_eq!(
         super::part::<gtk::Button>(&panel, "calc_numeric_point_button")
             .label()
             .as_deref(),
-        Some(window.equation().radix().as_str())
+        Some(on(&window).equation().radix().as_str())
     );
     press(&window, "cal.insert-digit", Some(&1_i32.to_variant()));
     press(&window, "cal.insert-numeric-point", None);
@@ -461,10 +461,12 @@ fn page(panel: &gtk::Widget) -> String {
 }
 
 /// The mutable key follows the category and the edited entry's unit:
-/// degrees, pi, a minus or nothing; also as the mode comes back.
+/// degrees, pi, a minus or nothing; also as the view comes back.
 pub(crate) fn panel_pages() {
     let (window, converter) = converting("angle", "degree", "radian");
-    let panel = window.visible_panel().unwrap_or_else(|| panic!("no panel"));
+    let panel = on(&window)
+        .visible_panel()
+        .unwrap_or_else(|| panic!("no panel"));
     let (from_entry, to_entry) = entries(&converter);
     assert_eq!(page(&panel), "calc_dms_button");
     focus(&to_entry);
@@ -484,11 +486,11 @@ pub(crate) fn panel_pages() {
     converter.set_category("length");
     settled();
     assert_eq!(page(&panel), "calc_blank_button");
-    window.set_mode(Mode::Basic);
+    window.set_view(View::Basic);
     settled();
     converter.set_category("angle");
     settled();
-    window.set_mode(Mode::Conversion);
+    window.set_view(View::Conversion);
     settled();
     assert_eq!(page(&panel), "calc_dms_button");
     window.destroy();
@@ -498,7 +500,9 @@ pub(crate) fn panel_pages() {
 /// edited entry's base has it.
 pub(crate) fn panel_digits() {
     let (window, converter) = converting("numberbase", "2", "16");
-    let panel = window.visible_panel().unwrap_or_else(|| panic!("no panel"));
+    let panel = on(&window)
+        .visible_panel()
+        .unwrap_or_else(|| panic!("no panel"));
     let hex = super::part::<gtk::Grid>(&panel, "hex_buttons");
     let decimal = super::part::<gtk::Grid>(&panel, "dec_buttons");
     let enabled = || {
@@ -528,7 +532,7 @@ pub(crate) fn panel_digits() {
 /// zero, on either side.
 pub(crate) fn focus_moves() {
     let (window, converter) = converting("length", "kilometer", "meter");
-    window
+    on(&window)
         .equation()
         .set_number_format(NumberFormat::Scientific);
     settled();
@@ -560,7 +564,7 @@ pub(crate) fn focus_moves() {
 /// narrow no-break space.
 pub(crate) fn grouped_digits() {
     let (window, converter) = converting("numberbase", "10", "16");
-    window.equation().set_show_thousands(true);
+    on(&window).equation().set_show_thousands(true);
     settled();
     let (from_entry, to_entry) = entries(&converter);
     focus(&from_entry);
@@ -584,7 +588,7 @@ pub(crate) fn display_format() {
     let (from_entry, _) = entries(&converter);
     focus(&from_entry);
     entered(&window, "5000");
-    let equation = window.equation();
+    let equation = on(&window).equation();
     equation.set_show_thousands(true);
     equation.set_text("1");
     settled();
@@ -624,7 +628,7 @@ fn clicks(entry: &gtk::TextView) -> Vec<gtk::GestureClick> {
 /// as spaces. A secondary click opens its entry's menu.
 pub(crate) fn context_menus() {
     let (window, converter) = converting("length", "kilometer", "meter");
-    window.equation().set_show_thousands(true);
+    on(&window).equation().set_show_thousands(true);
     let (from_entry, to_entry) = entries(&converter);
     let from_menu = super::part::<gtk::PopoverMenu>(&from_entry, "from_context_menu");
     let to_menu = super::part::<gtk::PopoverMenu>(&to_entry, "to_context_menu");

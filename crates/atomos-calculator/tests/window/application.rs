@@ -10,23 +10,23 @@ use std::rc::Rc;
 
 use adw::prelude::*;
 use atomos_calculator::application;
-use atomos_calculator::names::Names;
-use atomos_calculator::settings::{Mode, keys as setting};
+use atomos_calculator::session::Session;
+use atomos_calculator::settings::View;
 use atomos_calculator::window::Window;
 use atomos_desktop_testkit::picture;
 use atomos_testkit::timeout::Timeout;
 
-use super::{fresh_settings, golden, registered, said, settled, window};
+use super::{golden, on, registered, said, settled, window};
 
 /// What a run saw of its windows.
 #[derive(Debug, Default)]
 struct Seen {
-    /// The first window's mode and display.
-    first: Option<(Mode, String)>,
+    /// The first window's view and display.
+    first: Option<(View, String)>,
+    /// The first window's tabs after a second activation.
+    tabs: usize,
     /// The windows after `app.new-window`.
     windows: usize,
-    /// The windows after the quit was cancelled.
-    cancelled: usize,
     /// The windows of an activation after every window was closed.
     reopened: usize,
 }
@@ -58,7 +58,7 @@ fn run(
     let held = application.clone();
     let body = RefCell::new(Some(body));
     // The first window is added as the activation makes it; the body runs
-    // once the activation has given it its mode and equation.
+    // once the activation has given it its view and equation.
     let handler = application.connect_window_added({
         let (overdue, guard) = (overdue.clone(), guard.clone());
         move |_, _| {
@@ -110,37 +110,30 @@ pub(crate) fn before_the_command_line() {
     assert_eq!(application.windows().len(), 0);
 }
 
-/// `--mode` and `--equation` open the window in that mode with that
-/// equation, the mode not saved; a second activation shows the same
-/// window; a new window comes from the action; quitting asks while two
-/// windows are open, and a cancel keeps them: the Calculator's `app.quit`
-/// replaced the kit's. An activation after every window closed opens one.
-/// Then, with two windows and the preferences open over the first, Ctrl+Q
-/// pressed in them asks, and "Close All" closes both windows, the
-/// preferences with theirs, and ends the application -- which a
-/// `GApplication` does once in its process.
+/// `--view` and `--equation` open the window in that view with that
+/// equation; a second activation shows the same window, without a new
+/// tab; a new window comes from the action. An activation after every window closed opens
+/// one. Then, with two windows and the preferences open over the first,
+/// Ctrl+Q pressed in them closes both windows, the preferences with
+/// theirs, and ends the application -- which a `GApplication` does once
+/// in its process. Quitting asks nothing: the session keeps the windows.
 pub(crate) fn runs() {
-    let settings = fresh_settings();
     let seen = Rc::new(RefCell::new(Seen::default()));
     let held = seen.clone();
     let (code, ended) = run(
-        &["--mode", "advanced", "--equation", "1+2"],
+        &["--view", "scientific", "--equation", "1+2"],
         move |application| {
             let window = application
                 .active_window()
                 .and_downcast::<Window>()
                 .unwrap_or_else(|| panic!("no window"));
-            held.borrow_mut().first = Some((window.mode(), window.equation().display()));
+            held.borrow_mut().first = Some((window.view(), on(&window).equation().display()));
             application.activate();
             settled();
+            held.borrow_mut().tabs = window.sheets().len();
             application.activate_action("new-window", None);
             settled();
             held.borrow_mut().windows = windows(application).len();
-            application.activate_action("quit", None);
-            settled();
-            respond(&window_of_dialog(application), "_Cancel");
-            settled();
-            held.borrow_mut().cancelled = windows(application).len();
             let kept_alive = application.hold();
             for window in windows(application) {
                 window.close();
@@ -171,7 +164,6 @@ pub(crate) fn runs() {
                 .activate_action("app.quit", None)
                 .unwrap_or_else(|error| panic!("{}", said(&error)));
             settled();
-            respond(&window_of_dialog(application), "Close _All");
         },
     );
     assert_eq!(code, glib::ExitCode::SUCCESS);
@@ -181,18 +173,13 @@ pub(crate) fn runs() {
         "the application ended with windows left"
     );
     let seen = seen.borrow();
-    assert_eq!(seen.first, Some((Mode::Advanced, "1+2".to_owned())));
+    assert_eq!(seen.first, Some((View::Scientific, "1+2".to_owned())));
+    assert_eq!(seen.tabs, 1, "an activation opens no tab");
     assert_eq!(
         seen.windows, 2,
         "the action opens a second window, activation none"
     );
-    assert_eq!(seen.cancelled, 2);
     assert_eq!(seen.reopened, 1, "an activation without a window opens one");
-    assert_eq!(
-        settings.string(setting::BUTTON_MODE),
-        "basic",
-        "the command line's mode is not saved"
-    );
 }
 
 /// Ctrl+Q with the preferences open over the only window closes them and
@@ -203,7 +190,7 @@ pub(crate) fn runs() {
 pub(crate) fn quit_over_preferences() {
     let application = registered();
     assert!(application.windows().is_empty(), "windows left");
-    let window = window(Mode::Basic);
+    let window = window(View::Basic);
     application.activate_action("preferences", None);
     settled();
     let preferences = window
@@ -219,26 +206,6 @@ pub(crate) fn quit_over_preferences() {
         application.windows().is_empty(),
         "the preferences kept their window"
     );
-}
-
-/// Answers an alert dialog as a person does, by its button `label`.
-fn respond(dialog: &adw::AlertDialog, label: &str) {
-    super::descendants(dialog.upcast_ref())
-        .into_iter()
-        .filter_map(|widget| widget.downcast::<gtk::Button>().ok())
-        .find(|button| button.label().as_deref() == Some(label))
-        .unwrap_or_else(|| panic!("no button {label}"))
-        .emit_clicked();
-}
-
-/// The alert dialog shown over the active window.
-fn window_of_dialog(application: &adw::Application) -> adw::AlertDialog {
-    application
-        .active_window()
-        .and_downcast::<adw::ApplicationWindow>()
-        .and_then(|window| window.visible_dialog())
-        .and_downcast::<adw::AlertDialog>()
-        .unwrap_or_else(|| panic!("no alert dialog"))
 }
 
 /// A directory the C library cannot take leaves the messages as written.
@@ -266,18 +233,24 @@ fn unwritable_settings() -> gio::Settings {
 /// A window whose settings take no writes still answers, and closes.
 pub(crate) fn unwritable() {
     let application = registered();
-    let window = Window::new(&application, &unwritable_settings(), &Names::detached());
+    let window = Window::new(&application, &unwritable_settings(), &Session::detached());
     picture::presented(&window).unwrap_or_else(|error| panic!("{}", said(&error)));
-    window.set_mode(Mode::Advanced);
+    window.set_view(View::Scientific);
     super::keyed(&window, "2+3=");
-    assert_eq!(window.equation().display(), "5");
+    assert_eq!(on(&window).equation().display(), "5");
+    // The history's toggle writes its setting, which is refused.
+    window.set_default_size(1100, 700);
+    picture::presented(&window).unwrap_or_else(|error| panic!("{}", said(&error)));
+    WidgetExt::activate_action(&window, "win.show-history", None)
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    settled();
     window.close();
     settled();
 }
 
 /// The basic window, drawn in a style, compared with its golden.
 fn drawn_in(topic: &str) {
-    let window = window(Mode::Basic);
+    let window = window(View::Basic);
     super::keyed(&window, "1\u{f7}0=");
     picture::presented(&window).unwrap_or_else(|error| panic!("{}", said(&error)));
     let drawn = picture::rendered(&window).unwrap_or_else(|error| panic!("{}", said(&error)));

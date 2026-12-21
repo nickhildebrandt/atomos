@@ -7,14 +7,11 @@ use std::cell::{Cell, OnceCell, RefCell};
 
 use adw::prelude::*;
 use adw::subclass::prelude::*;
+use atomos_calculator_model::workspace::worksheet::Worksheet;
 
-use crate::converter::Converter;
-use crate::display::Display;
-use crate::equation::Equation;
-use crate::history::History;
-use crate::history_view::HistoryView;
 use crate::preferences::Preferences;
-use crate::settings::Mode;
+use crate::session::Session;
+use crate::settings::View;
 
 /// The window's subclass.
 #[derive(Debug, Default, gtk::CompositeTemplate, glib::Properties)]
@@ -24,85 +21,85 @@ pub struct Window {
     /// Where a failed action is said.
     #[template_child]
     pub(super) toasts: TemplateChild<adw::ToastOverlay>,
-    /// The mode menu's button, titled with the mode.
+    /// The view picker's button, titled with the selected tab's view.
     #[template_child]
-    pub(super) menu_button: TemplateChild<gtk::MenuButton>,
+    pub(super) view_button: TemplateChild<gtk::MenuButton>,
+    /// The view picker.
+    #[template_child]
+    pub(super) view_popover: TemplateChild<gtk::Popover>,
+    /// The picker's list of views.
+    #[template_child]
+    pub(super) view_list: TemplateChild<gtk::ListBox>,
     /// The main menu's button.
     #[template_child(id = "primary_menu_button")]
     pub(super) primary_menu: TemplateChild<gtk::MenuButton>,
     /// Undo.
     #[template_child]
     pub(super) undo_button: TemplateChild<gtk::Button>,
-    /// Redo's slot in the header, which the mode shows or hides; the
-    /// compact width hides the button in it.
+    /// Redo's slot in the header, which the view shows or hides; the narrow
+    /// width hides the button in it.
     #[template_child]
     pub(super) redo_slot: TemplateChild<adw::Bin>,
-    /// The history pane's toggle, which the mode shows or hides; the
+    /// The history pane's toggle, which the view shows or hides; the
     /// compact width hides the slot it sits in.
     #[template_child]
     pub(super) history_button: TemplateChild<gtk::ToggleButton>,
-    /// The history pane beside the keys, and over them where the window is
+    /// The tab button, which opens the overview below the narrow width.
+    #[template_child]
+    pub(super) tab_button: TemplateChild<adw::TabButton>,
+    /// The tabs' bar, shown while there are two or more tabs.
+    #[template_child]
+    pub(super) tab_bar: TemplateChild<adw::TabBar>,
+    /// The overview of the tabs.
+    #[template_child]
+    pub(super) tab_overview: TemplateChild<adw::TabOverview>,
+    /// The tabs, each a [`crate::sheet::Sheet`].
+    #[template_child]
+    pub(super) tab_view: TemplateChild<adw::TabView>,
+    /// The history pane beside the tabs, and over them where the window is
     /// narrower than the two-column width.
     #[template_child]
     pub(super) split_view: TemplateChild<adw::OverlaySplitView>,
-    /// The history pane.
+    /// The history panes of the tabs, the selected tab's shown.
     #[template_child]
-    pub(super) history_view: TemplateChild<HistoryView>,
-    /// The display's card.
-    #[template_child]
-    pub(super) display_box: TemplateChild<gtk::Box>,
-    /// The display.
-    #[template_child]
-    pub(super) display: TemplateChild<Display>,
-    /// The converter, shown in the conversion mode.
-    #[template_child]
-    pub(super) converter: TemplateChild<Converter>,
-    /// The scrolled view of the panels of keys, below the display: shown
-    /// in every mode with keys.
-    #[template_child]
-    pub(super) keys: TemplateChild<gtk::ScrolledWindow>,
-    /// The panels of keys, one per mode, each made when first shown.
-    #[template_child]
-    pub(super) panel_stack: TemplateChild<gtk::Stack>,
-    /// The mode.
-    #[property(get, set = Self::set_mode, builder(Mode::Basic))]
-    pub(super) mode: Cell<Mode>,
-    /// Whether the inverse functions are shown: the inverse key, or Shift
-    /// held.
-    #[property(get, set)]
-    pub(super) inverse: Cell<bool>,
-    /// The base of the programming mode, which the settings keep.
-    #[property(get, set = Self::set_programming_base, explicit_notify, minimum = 2, maximum = 16, default = 10)]
-    pub(super) programming_base: Cell<u32>,
-    /// The window's settings.
+    pub(super) history_stack: TemplateChild<gtk::Stack>,
+    /// The selected tab's view, which the picker and the window's view keys
+    /// choose.
+    #[property(get, set = Self::set_view, explicit_notify, builder(View::Basic))]
+    pub(super) view: Cell<View>,
+    /// Whether the selected tab shows its keys, which the picker's switch
+    /// and Ctrl+Alt+K choose.
+    #[property(get, set, default = true)]
+    pub(super) keypad: Cell<bool>,
+    /// The person's preferences.
     #[property(get, set, construct_only)]
     pub(super) settings: OnceCell<gio::Settings>,
-    /// The equation the display edits.
-    #[property(get, set, construct_only)]
-    pub(super) equation: OnceCell<Equation>,
-    /// The window's history, which the pane shows.
-    pub(super) history: History,
-    /// The panels made so far, by mode.
-    pub(super) panels: RefCell<Vec<(Mode, gtk::Widget)>>,
-    /// The calculation of the history the display shows while the history
-    /// is walked, newest first; none at the walk's start.
-    pub(super) walked: Cell<Option<usize>>,
-    /// What the display held before the history was walked.
-    pub(super) saved: RefCell<Option<String>>,
-    /// Whether the history is being walked, so that the display's change
-    /// does not end the walk.
-    pub(super) walking: Cell<bool>,
-    /// Whether the next answer is to be announced.
-    pub(super) announcing: Cell<bool>,
+    /// The session that keeps the window.
+    pub(super) session: RefCell<Session>,
+    /// Whether the selected tab has something to undo.
+    #[property(get, set)]
+    pub(super) can_undo: Cell<bool>,
+    /// Whether the selected tab has something to redo.
+    #[property(get, set)]
+    pub(super) can_redo: Cell<bool>,
+    /// The bindings of the selected tab to the window's parts, undone when
+    /// another is selected.
+    pub(super) bound: RefCell<Vec<glib::Binding>>,
+    /// The handlers on the selected tab, disconnected when another is
+    /// selected.
+    pub(super) followed: RefCell<Vec<(glib::Object, glib::SignalHandlerId)>>,
+    /// The worksheets of the tabs closed in this window, the newest last,
+    /// which Shift+Ctrl+T opens again.
+    pub(super) closed: RefCell<Vec<Worksheet>>,
+    /// Whether the view is being mirrored from the selected tab, rather
+    /// than chosen: a chosen view gives the window its width.
+    pub(super) mirroring: Cell<bool>,
     /// The preferences dialog, made when first shown.
     pub(super) preferences: OnceCell<Preferences>,
-    /// Whether the mode being set came from the command line, and so is not
-    /// saved.
-    pub(super) mode_unsaved: Cell<bool>,
-    /// The height the window last took from its content, at its mode's
+    /// The height the window last took from its content, at its view's
     /// width: none until it first does, and never where it opened at a
-    /// remembered size. A window still this high has not been sized by the
-    /// person, and takes the next mode's content's height too.
+    /// kept size. A window still this high has not been sized by the
+    /// person, and takes the next view's content's height too.
     pub(super) fitted: Cell<Option<i32>>,
 }
 
@@ -113,20 +110,9 @@ impl ObjectSubclass for Window {
     type ParentType = adw::ApplicationWindow;
 
     fn class_init(class: &mut Self::Class) {
-        HistoryView::ensure_type();
-        Display::ensure_type();
-        Converter::ensure_type();
+        crate::sheet::Sheet::ensure_type();
         class.bind_template();
-        class.install_property_action("win.mode", "mode");
-        class.install_action("win.paste", None, |window, _, _| window.paste());
-        // The history pane's choice: an answer to insert.
-        class.install_action(
-            "win.insert-answer",
-            Some(glib::VariantTy::STRING),
-            |window, _, answer| {
-                window.insert_answer(answer.and_then(glib::Variant::str).unwrap_or_default());
-            },
-        );
+        super::actions::install(class);
     }
 
     fn instance_init(object: &glib::subclass::InitializingObject<Self>) {
@@ -135,18 +121,17 @@ impl ObjectSubclass for Window {
 }
 
 impl Window {
-    /// Switches the mode, from the mode menu, the keys or the command line.
-    fn set_mode(&self, mode: Mode) {
-        self.mode.set(mode);
-        self.obj().mode_changed();
-    }
-
-    /// Sets the programming mode's base, which the equation takes in that
-    /// mode; told only where it changes, so that the equation's base, bound
-    /// both ways, settles.
-    fn set_programming_base(&self, base: u32) {
-        if self.programming_base.replace(base) != base {
-            self.obj().notify_programming_base();
+    /// Switches the selected tab's view, from the picker, a view's key or
+    /// the command line.
+    fn set_view(&self, view: View) {
+        let changed = self.view.replace(view) != view;
+        let window = self.obj();
+        if !self.mirroring.get() {
+            window.view_chosen(view);
+        }
+        if changed {
+            window.view_changed();
+            window.notify_view();
         }
     }
 }
@@ -163,7 +148,7 @@ impl WidgetImpl for Window {
 
 impl WindowImpl for Window {
     fn close_request(&self) -> glib::Propagation {
-        self.obj().save();
+        self.obj().closing();
         self.parent_close_request()
     }
 }

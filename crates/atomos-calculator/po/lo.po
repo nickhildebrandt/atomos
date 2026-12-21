@@ -476,33 +476,6 @@ msgstr "ເລກ_ສູນຕໍ່ທ້າຍ"
 msgid "_Group Digits"
 msgstr ""
 
-msgid "_Angle Units"
-msgstr "_ຫົວໜ່ວຍມຸມ"
-
-msgid "Radians"
-msgstr "ເຣດຽນ"
-
-msgid "Degrees"
-msgstr "ອົງສາ"
-
-msgid "Gradians"
-msgstr "ເກຣດຽນ"
-
-msgid "_Word Size"
-msgstr "_ຂະໜາດຄຳສັບ"
-
-msgid "8-bit"
-msgstr "8-ບິດ"
-
-msgid "16-bit"
-msgstr "16-ບິດ"
-
-msgid "32-bit"
-msgstr "32-ບິດ"
-
-msgid "64-bit"
-msgstr "64-ບິດ"
-
 msgid "Bitwise AND"
 msgstr "AND ລະດັບບິດ"
 
@@ -614,6 +587,18 @@ msgstr "ຖານສິບ"
 msgid "Hexadecimal"
 msgstr "ຖານສິບຫົກ"
 
+msgid "8-bit"
+msgstr "8-ບິດ"
+
+msgid "16-bit"
+msgstr "16-ບິດ"
+
+msgid "32-bit"
+msgstr "32-ບິດ"
+
+msgid "64-bit"
+msgstr "64-ບິດ"
+
 msgid "Constants"
 msgstr "ຄ່າຄົງທີ່"
 
@@ -623,35 +608,32 @@ msgstr "ຊື່ຕົວປ່ຽນ"
 msgid "Store value into existing or new variable"
 msgstr "ເກັບຄ່າໄວ້ໃນຕົວປ່ຽນທີ່ມີຢູ່ແລ້ວ ຫຼື ຕົວປ່ຽນໃໝ່"
 
-msgid "_Basic"
-msgstr "_ພື້ນຖານ"
-
-msgid "_Advanced"
-msgstr "_ຂັ້ນສູງ"
-
-msgid "_Financial"
-msgstr "_ການເງິນ"
-
-msgid "_Programming"
-msgstr "_ຂຽນໂປຣແກຣມ"
-
-msgid "_Keyboard"
-msgstr "_ແປ້ນພິມ"
-
-msgid "_Conversion"
-msgstr "_ປ່ຽນຫົວໜ່ວຍ"
-
 msgid "_New Window"
 msgstr "_ໜ້າຕ່າງໃໝ່"
+
+msgid "New _Tab"
+msgstr ""
 
 msgid "_Clear History"
 msgstr "_ລຶບປະຫວັດ"
 
+msgid "_Move to New Window"
+msgstr ""
+
+msgid "_Close"
+msgstr ""
+
 msgid "Calculator"
 msgstr "ເຄື່ອງຄິດໄລ່"
 
-msgid "Mode Selection"
-msgstr "ການເລືອກໂໝດ"
+msgid "View"
+msgstr ""
+
+msgid "Calculate"
+msgstr ""
+
+msgid "_Keypad"
+msgstr ""
 
 msgid "Undo"
 msgstr "ຍົກເລີກ"
@@ -664,6 +646,9 @@ msgstr "ເມນູຫຼັກ"
 
 msgid "%s"
 msgstr "%s"
+
+msgid "A worksheet holds at most %s functions: delete one first"
+msgstr ""
 
 msgid "Acres"
 msgstr "ເອເຄີ"
@@ -900,6 +885,9 @@ msgstr "ຕຳລາ “%s” ຮັບ 1 ຫຼື 2 ອາກິວເມັ�
 msgid "Function “%s” takes at least 2 arguments"
 msgstr "ຕຳລາ “%s” ຮັບຢ່າງໜ້ອຍ 2 ອາກິວເມັນ"
 
+msgid "Function “%s” would call itself: %s"
+msgstr ""
+
 msgid "Gibibits"
 msgstr "ກິບິບິດ"
 
@@ -917,6 +905,9 @@ msgstr "ກິກາເຮີຣ໌ທຊ"
 
 msgid "Golden Ratio"
 msgstr "ອັດຕາສ່ວນຄຳ"
+
+msgid "Gradians"
+msgstr "ເກຣດຽນ"
 
 msgid "Grams"
 msgstr "ກຣາມ"
@@ -1259,6 +1250,9 @@ msgstr "ມວນສານໂປຣຕອນ"
 
 msgid "Rack Units"
 msgstr "ຫົວໜ່ວຍແຣັກ"
+
+msgid "Radians"
+msgstr "ເຣດຽນ"
 
 msgid "Rankine"
 msgstr "ແຣນຄິນ"
@@ -2077,20 +2071,36 @@ msgstr "ປະຕິບັດການຄຳນວນເລກຄະນິດສ
 msgid "Basic"
 msgstr "ພື້ນຖານ"
 
-msgid "Advanced"
-msgstr "ຂັ້ນສູງ"
+msgid "Scientific"
+msgstr ""
 
 msgid "Financial"
 msgstr "ການເງິນ"
 
-msgid "Keyboard"
-msgstr "ແປ້ນພິມ"
-
 msgid "Conversion"
 msgstr "ປ່ຽນຫົວໜ່ວຍ"
 
-msgid "Start in given mode (basic, advanced, financial, programming, keyboard, conversion)"
-msgstr "ເລີ່ມໃນໂໝດທີ່ກຳນົດ (ພື້ນຖານ, ຂັ້ນສູງ, ການເງິນ, ຂຽນໂປຣແກຣມ, ແປ້ນພິມ, ປ່ຽນຫົວໜ່ວຍ)"
+msgid "Arithmetic and percentages"
+msgstr ""
+
+msgid "Functions, powers, logarithms and complex numbers"
+msgstr ""
+
+msgid "Bases, bitwise operations and word sizes"
+msgstr ""
+
+msgid "Interest, depreciation and payments"
+msgstr ""
+
+msgid "Units of length, area, mass, time and more"
+msgstr ""
+
+#. Translators: %d is the number of the tab in its window, such as 2.
+msgid "Worksheet %d"
+msgstr ""
+
+msgid "Start in given view (basic, scientific, programming, financial, conversion)"
+msgstr ""
 
 msgid "Solve given equation"
 msgstr "ແກ້ສະມະການທີ່ໃຫ້ມາ"
@@ -2105,6 +2115,9 @@ msgstr "ສະແດງເວີຊັນທີ່ປ່ອຍ"
 msgid "Angle Unit: %s"
 msgstr "ຫົວໜ່ວຍມຸມ: %s"
 
+msgid "Degrees"
+msgstr "ອົງສາ"
+
 #. Translators: %d is the number of bits in a word, such as 64.
 msgid "%d-bit"
 msgid_plural "%d-bit"
@@ -2114,36 +2127,21 @@ msgstr[0] ""
 msgid "Bit %d"
 msgstr ""
 
-msgid "Close All?"
-msgstr "ປິດທັງໝົດບໍ?"
-
-msgid "Are you sure you want to close all open windows?"
-msgstr "ເຈົ້າແນ່ໃຈບໍ່ວ່າຕ້ອງການປິດໜ້າຕ່າງທີ່ເປີດຢູ່ທັງໝົດ?"
-
-msgid "Close _All"
-msgstr "ປິດ_ທັງໝົດ"
-
 msgid "The calculation failed"
 msgstr ""
 
-#. Translators: %s is the name of the file the unreadable names are kept in, such as variables.unreadable.
-msgid "Saved variables could not be read and were kept as “%s”"
+#. Translators: %s is the name of the file the unreadable windows are kept in, such as windows.unreadable.
+msgid "The windows of the last session could not be read and were kept as “%s”"
 msgstr ""
 
-#. Translators: %s is the name of the file the unreadable names are kept in, such as variables.unreadable.
-msgid "Saved functions could not be read and were kept as “%s”"
+msgid "The windows of the last session could not be read, and these windows will not be kept"
 msgstr ""
 
-msgid "Saved variables could not be read, and changes to them will not be saved"
+msgid "The windows could not be kept"
 msgstr ""
 
-msgid "Saved functions could not be read, and changes to them will not be saved"
-msgstr ""
-
-msgid "Variables could not be saved"
-msgstr ""
-
-msgid "Functions could not be saved"
+#. Translators: %s is the most tabs the windows hold, such as 256.
+msgid "The windows hold at most %s tabs: close one first"
 msgstr ""
 
 msgid "Error"
@@ -2197,8 +2195,24 @@ msgid "Open a New Window"
 msgstr "ເປີດໜ້າຕ່າງໃໝ່"
 
 msgctxt "shortcuts dialog"
-msgid "Close Current Window"
-msgstr "ປິດໜ້າຕ່າງປັດຈຸບັນ"
+msgid "Open a New Tab"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Close Current Tab"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Reopen the Closed Tab"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Switch to the Next Tab"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Switch to the Previous Tab"
+msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "Quit the Application"
@@ -2229,32 +2243,32 @@ msgid "Clear History"
 msgstr "ລຶບປະຫວັດ"
 
 msgctxt "shortcuts dialog"
-msgid "Switching Modes"
-msgstr "ການປ່ຽນໂໝດ"
+msgid "Switching Views"
+msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "Switch to Basic Mode"
-msgstr "ປ່ຽນໄປໂໝດພື້ນຖານ"
+msgid "Switch to Basic View"
+msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "Switch to Advanced Mode"
-msgstr "ປ່ຽນໄປໂໝດຂັ້ນສູງ"
+msgid "Switch to Scientific View"
+msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "Switch to Financial Mode"
-msgstr "ປ່ຽນໄປໂໝດການເງິນ"
+msgid "Switch to Programming View"
+msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "Switch to Programming Mode"
-msgstr "ປ່ຽນໄປໂໝດຂຽນໂປຣແກຣມ"
+msgid "Switch to Financial View"
+msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "Switch to Keyboard Mode"
-msgstr "ປ່ຽນໄປໂໝດແປ້ນພິມ"
+msgid "Switch to Conversion View"
+msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "Switch to Conversion Mode"
-msgstr "ປ່ຽນໄປໂໝດປ່ຽນຫົວໜ່ວຍ"
+msgid "Show or Hide the Keypad"
+msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "Programming Mode"
@@ -2287,10 +2301,6 @@ msgstr "ຮາກຂັ້ນສອງ (√)"
 msgctxt "shortcuts dialog"
 msgid "Pi (π)"
 msgstr "ພາຍ (π)"
-
-msgctxt "shortcuts dialog"
-msgid "Tau (τ)"
-msgstr "ທາວ (τ)"
 
 msgctxt "shortcuts dialog"
 msgid "Degree (°)"
@@ -2355,12 +2365,6 @@ msgstr ""
 msgid "Conversion mode supports conversions between common units and number bases."
 msgstr ""
 
-msgid "Persistent history tape"
-msgstr ""
-
-msgid "History entries saved across sessions as (equation, answer) pairs. Written on window close. Cleared when the user clears history."
-msgstr ""
-
 msgid "Show the history"
 msgstr ""
 
@@ -2372,18 +2376,6 @@ msgstr "ຄ່າຄວາມແມ່ນຍຳ"
 
 msgid "The number of digits displayed after the numeric point"
 msgstr "ຈຳນວນຕົວເລກທີ່ສະແດງຫຼັງຈຸດທົດສະນິຍົມ"
-
-msgid "Word size"
-msgstr "ຂະໜາດຄຳສັບ"
-
-msgid "The size of the words used in bitwise operations"
-msgstr "ຂະໜາດຂອງຄຳສັບທີ່ໃຊ້ໃນການດຳເນີນການລະດັບບິດ"
-
-msgid "Numeric base"
-msgstr ""
-
-msgid "The numeric base"
-msgstr "ຖານຂອງຕົວເລກ"
 
 msgid "Group digits"
 msgstr ""
@@ -2403,62 +2395,14 @@ msgstr "ຮູບແບບຕົວເລກ"
 msgid "The format to display numbers in"
 msgstr "ຮູບແບບສຳລັບການສະແດງຜົນຕົວເລກ"
 
-msgid "Angle units"
-msgstr "ຫົວໜ່ວຍມຸມ"
-
-msgid "The angle units to use"
-msgstr "ຫົວໜ່ວຍມຸມທີ່ຈະໃຊ້"
-
 msgid "Enabled completions"
 msgstr "ເປີດໃຊ້ການເຮັດໃຫ້ສົມບູນ"
 
 msgid "The types of completion proposals to be shown in the auto-completion list."
 msgstr "ປະເພດຂອງການສະເໜີແນະເພື່ອເຮັດໃຫ້ສົມບູນທີ່ຈະສະແດງໃນລາຍການເຮັດໃຫ້ສົມບູນອັດຕະໂນມັດ."
 
-msgid "Button mode"
-msgstr "ໂໝດປຸ່ມ"
-
-msgid "The button mode"
-msgstr "ໂໝດຂອງປຸ່ມ"
-
-msgid "Unit category"
-msgstr "ໝວດໝູ່ຫົວໜ່ວຍ"
-
-msgid "Currently selected unit category in the converter"
-msgstr "ໝວດໝູ່ຫົວໜ່ວຍທີ່ເລືອກໄວ້ໃນຕົວປ່ຽນຫົວໜ່ວຍ"
-
-msgid "Source units"
-msgstr "ຫົວໜ່ວຍຕົ້ນທາງ"
-
-msgid "Currently selected source units in the converter"
-msgstr "ຫົວໜ່ວຍຕົ້ນທາງທີ່ກຳລັງເລືອກໃນຕົວປ່ຽນຫົວໜ່ວຍ"
-
-msgid "Target units"
-msgstr "ຫົວໜ່ວຍປາຍທາງ"
-
-msgid "Currently selected target units in the converter"
-msgstr "ຫົວໜ່ວຍປາຍທາງທີ່ກຳລັງເລືອກໃນຕົວປ່ຽນຫົວໜ່ວຍ"
-
 msgid "Internal precision"
 msgstr "ຄວາມແມ່ນຍຳພາຍໃນ"
 
 msgid "The internal precision used with the MPFR library"
 msgstr "ຄວາມແມ່ນຍຳພາຍໃນທີ່ໃຊ້ກັບຫ້ອງສະໝຸດ MPFR"
-
-msgid "Window width"
-msgstr ""
-
-msgid "Width of the last closed window."
-msgstr ""
-
-msgid "Window height"
-msgstr ""
-
-msgid "Height of the last closed window."
-msgstr ""
-
-msgid "Window maximized"
-msgstr "ຂະຫຍາຍໜ້າຕ່າງໃຫຍ່ສຸດ"
-
-msgid "Whether the last closed window was maximized."
-msgstr "ສະແດງວ່າໜ້າຕ່າງທີ່ປິດລ່າສຸດໄດ້ຖືກຂະຫຍາຍໃຫຍ່ສຸດຫຼືບໍ່."

@@ -15,9 +15,10 @@
 //!   `Limits::interactive()`, at the program's 2000 bits, with a deadline
 //!   of half a second, and its value written; that it ends at all is
 //!   AFL's timeout to judge;
-//! - the text read as the store's files of variables and functions, where
-//!   it reads, is written and reads back to the same text, and each
-//!   variable read is written and evaluated by its name;
+//! - the text read as the file of kept windows, where it reads, is written
+//!   and reads back to the same text; each worksheet's variables read are
+//!   written and evaluated by their names, and its definitions taken into a
+//!   workspace's scope, whose call graph refuses every circle;
 //! - the bytes, read as the keys and buttons a person presses, drive the
 //!   display's editor, whose cursor, selection and spans stay within its
 //!   text.
@@ -34,9 +35,10 @@ use atomos_calculator_model::error::Kind;
 use atomos_calculator_model::functions::Functions;
 use atomos_calculator_model::number::{AngleUnit, DEFAULT_PRECISION, Number};
 use atomos_calculator_model::serialiser::{Format, Serialiser};
-use atomos_calculator_model::store;
 use atomos_calculator_model::units::Units;
 use atomos_calculator_model::variables::Variables;
+use atomos_calculator_model::workspace::worksheet;
+use atomos_calculator_model::workspace::scope::{Reading, Scope};
 
 /// The precision the runs evaluate at: below the program's 2000 bits, so a
 /// run stays fast, and above a double's, so the paths of exact and rounded
@@ -47,7 +49,7 @@ const FUZZ_PRECISION: u32 = 256;
 /// deadline ends it, as a person ends one by cancelling.
 const PROGRAM_DEADLINE: Duration = Duration::from_millis(500);
 
-/// The variables of a store's file that are written and evaluated.
+/// The variables of a worksheet that are written and evaluated.
 const STORED_VARIABLES: usize = 8;
 
 /// The settings the first byte chooses.
@@ -190,8 +192,8 @@ fn evaluate_as_the_program(selector: u8, expression: &str) {
     }
 }
 
-/// Each of the first variables a store's file holds, written and
-/// evaluated by its name, as the program shows and uses them.
+/// Each of the first variables a worksheet holds, written and evaluated by
+/// its name, as the program shows and uses them.
 fn use_stored_variables(variables: &Variables) {
     let functions = Functions::new();
     let units = Units::english();
@@ -213,31 +215,60 @@ fn use_stored_variables(variables: &Variables) {
     }
 }
 
-/// The text read as the store's files: what reads is written, and what is
-/// written reads back to the same text; the variables are used.
-fn exercise_store(text: &str) {
-    if let Ok(variables) = store::read_variables_text(text) {
-        use_stored_variables(&variables);
-        let written = store::variables_text(&variables);
-        let again = store::read_variables_text(&written);
-        assert_eq!(
-            again
-                .map(|variables| store::variables_text(&variables))
-                .ok(),
-            Some(written),
-            "variables written read back whole"
+/// The text read as the file of kept windows: what reads is written, and
+/// what is written reads back to the same text; each worksheet's variables
+/// are used, and its definitions taken into a scope.
+fn exercise_worksheets(text: &str) {
+    let Ok(windows) = worksheet::read_windows_text(text) else {
+        return;
+    };
+    let written = worksheet::windows_text(&windows);
+    let again = worksheet::read_windows_text(&written);
+    assert_eq!(
+        again.map(|windows| worksheet::windows_text(&windows)).ok(),
+        Some(written),
+        "windows written read back whole"
+    );
+    let units = Units::english();
+    let reading = Reading {
+        settings: Settings {
+            precision: FUZZ_PRECISION,
+            ..Settings::default()
+        },
+        units: &units,
+        keywords: ENGLISH_KEYWORDS,
+    };
+    for sheet in windows.iter().flat_map(|window| &window.sheets) {
+        use_stored_variables(&sheet.variables);
+        let mut scope = Scope::new();
+        scope.restore(sheet.definitions.clone(), &reading);
+        assert!(
+            scope.definitions().len() <= sheet.definitions.len(),
+            "a scope holds no definition its worksheet did not"
         );
-    }
-    if let Ok(definitions) = store::read_functions_text(text) {
-        let written = store::functions_text(&definitions);
-        let again = store::read_functions_text(&written);
-        assert_eq!(
-            again
-                .map(|definitions| store::functions_text(&definitions))
-                .ok(),
-            Some(written),
-            "functions written read back whole"
-        );
+        // No circle of calls is taken, so no call of a function parsed
+        // recurses until the call depth stops it -- where fewer functions
+        // than the depth allows are defined, so that no chain without a
+        // circle reaches it either.
+        let environment = scope.environment(&reading, None);
+        let functions = scope.functions().user_functions().count();
+        let depth = Limits::search().call_depth;
+        for function in scope
+            .functions()
+            .user_functions()
+            .take(STORED_VARIABLES)
+            .filter(|_| functions < depth)
+        {
+            let zeros = vec!["0"; function.definition().parameters.len()].join(";");
+            let call = format!("{}({zeros})", function.name());
+            let mut budget = Budget::new(Limits::search());
+            if let Err(error) = equation::evaluate(&call, &environment, None, &mut budget) {
+                assert!(
+                    error.text.message != atomos_calculator_model::text::FUNCTION_RECURSION,
+                    "{call} recursed: a circle of calls was taken"
+                );
+            }
+        }
     }
 }
 
@@ -384,7 +415,7 @@ fn exercise(data: &[u8]) {
         .spawn(move || {
             exercise_expression(selector, &text);
             evaluate_as_the_program(selector, &text);
-            exercise_store(&text);
+            exercise_worksheets(&text);
             exercise_editor(selector, &presses);
         });
     match run.map(std::thread::JoinHandle::join) {

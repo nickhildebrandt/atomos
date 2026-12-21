@@ -13,7 +13,7 @@ use adw::subclass::prelude::*;
 use atomos_calculator_model::financial::Calculation;
 
 use crate::panel;
-use crate::window::Window;
+use crate::sheet::Sheet;
 
 /// A sign or a radix alone, which a field leaves as zero, as upstream.
 const SIGN_RADIX: [&str; 7] = ["+", "-", "\u{2212}", ".", "+.", "-.", "\u{2212}."];
@@ -39,10 +39,10 @@ glib::wrapper! {
 }
 
 impl FinancialPanel {
-    /// The panel of a window.
+    /// The panel of a tab.
     #[must_use]
-    pub fn new(window: &Window) -> Self {
-        let equation = window.equation();
+    pub fn new(sheet: &Sheet) -> Self {
+        let equation = sheet.equation();
         let panel: Self = glib::Object::builder()
             .property("equation", &equation)
             .build();
@@ -55,8 +55,8 @@ impl FinancialPanel {
             imp.finc_buttons.upcast_ref(),
         ]);
         imp.basic.attach(&equation);
-        panel::home(&imp.carousel, window);
-        panel::bind_inverse(&imp.calc_inverse_modifier_button, window);
+        panel::home(&imp.carousel, sheet);
+        panel::bind_inverse(&imp.calc_inverse_modifier_button, sheet);
         for form in panel.forms() {
             panel.wire(&form);
         }

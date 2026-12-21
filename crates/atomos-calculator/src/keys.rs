@@ -10,15 +10,23 @@
 //! them.
 //!
 //! A key an action carries names the action, and the dialog shows the keys
-//! the application has for it at the time. A key the display or the window
-//! handles itself (`Escape`, `Ctrl+[`) is written out.
+//! the application has for it at the time. A key the display, the window
+//! or the tabs handle themselves (`Escape`, `Ctrl+[`, `Ctrl+Page Down`) is
+//! written out.
+//!
+//! The tabs keep libadwaita's keys but `Alt+1` to `Alt+0`, which write
+//! subscript digits here, as upstream (`Alt+0` below), and `Ctrl+Home` and
+//! `Ctrl+End` with their `Shift` forms, the display's way to its start and
+//! end: a departure from the rulebook's R23.3, whose keys are libadwaita's
+//! own. `Ctrl+T` opens a tab (R23.9), and so no longer writes tau, which
+//! the Scientific view's list of constants and the word `tau` still do.
 
 use atomos_desktop_kit::shortcuts::Shortcut;
 
 use crate::messages;
 
 /// Every key of the Calculator, in the order of the shortcuts dialog.
-pub const TABLE: [Shortcut; 41] = [
+pub const TABLE: [Shortcut; 44] = [
     Shortcut {
         section: messages::SECTION_GENERAL,
         title: messages::SHORTCUT_NEW_WINDOW,
@@ -27,9 +35,33 @@ pub const TABLE: [Shortcut; 41] = [
     },
     Shortcut {
         section: messages::SECTION_GENERAL,
-        title: messages::SHORTCUT_CLOSE_WINDOW,
-        action: Some("window.close"),
+        title: messages::SHORTCUT_NEW_TAB,
+        action: Some("win.new-tab"),
+        keys: &["<Control>t"],
+    },
+    Shortcut {
+        section: messages::SECTION_GENERAL,
+        title: messages::SHORTCUT_CLOSE_TAB,
+        action: Some("win.close-tab"),
         keys: &["<Control>w"],
+    },
+    Shortcut {
+        section: messages::SECTION_GENERAL,
+        title: messages::SHORTCUT_REOPEN_TAB,
+        action: Some("win.reopen-tab"),
+        keys: &["<Shift><Control>t"],
+    },
+    Shortcut {
+        section: messages::SECTION_GENERAL,
+        title: messages::SHORTCUT_NEXT_TAB,
+        action: None,
+        keys: &["<Control>Page_Down"],
+    },
+    Shortcut {
+        section: messages::SECTION_GENERAL,
+        title: messages::SHORTCUT_PREVIOUS_TAB,
+        action: None,
+        keys: &["<Control>Page_Up"],
     },
     Shortcut {
         section: messages::SECTION_GENERAL,
@@ -74,40 +106,40 @@ pub const TABLE: [Shortcut; 41] = [
         keys: &["<Control>Escape"],
     },
     Shortcut {
-        section: messages::SECTION_MODES,
+        section: messages::SECTION_VIEWS,
         title: messages::SHORTCUT_BASIC,
-        action: Some("win.mode::basic"),
+        action: Some("win.view::basic"),
         keys: &["<Control><Alt>b"],
     },
     Shortcut {
-        section: messages::SECTION_MODES,
-        title: messages::SHORTCUT_ADVANCED,
-        action: Some("win.mode::advanced"),
-        keys: &["<Control><Alt>a"],
+        section: messages::SECTION_VIEWS,
+        title: messages::SHORTCUT_SCIENTIFIC_VIEW,
+        action: Some("win.view::scientific"),
+        keys: &["<Control><Alt>s"],
     },
     Shortcut {
-        section: messages::SECTION_MODES,
-        title: messages::SHORTCUT_FINANCIAL,
-        action: Some("win.mode::financial"),
-        keys: &["<Control><Alt>f"],
-    },
-    Shortcut {
-        section: messages::SECTION_MODES,
+        section: messages::SECTION_VIEWS,
         title: messages::SHORTCUT_PROGRAMMING,
-        action: Some("win.mode::programming"),
+        action: Some("win.view::programming"),
         keys: &["<Control><Alt>p"],
     },
     Shortcut {
-        section: messages::SECTION_MODES,
-        title: messages::SHORTCUT_KEYBOARD,
-        action: Some("win.mode::keyboard"),
-        keys: &["<Control><Alt>k", "<Control><Alt>t"],
+        section: messages::SECTION_VIEWS,
+        title: messages::SHORTCUT_FINANCIAL,
+        action: Some("win.view::financial"),
+        keys: &["<Control><Alt>f"],
     },
     Shortcut {
-        section: messages::SECTION_MODES,
+        section: messages::SECTION_VIEWS,
         title: messages::SHORTCUT_CONVERSION,
-        action: Some("win.mode::conversion"),
+        action: Some("win.view::conversion"),
         keys: &["<Control><Alt>c"],
+    },
+    Shortcut {
+        section: messages::SECTION_VIEWS,
+        title: messages::SHORTCUT_KEYPAD,
+        action: Some("win.show-keypad"),
+        keys: &["<Control><Alt>k"],
     },
     Shortcut {
         section: messages::SECTION_PROGRAMMING,
@@ -168,12 +200,6 @@ pub const TABLE: [Shortcut; 41] = [
         title: messages::SHORTCUT_PI,
         action: None,
         keys: &["<Control>p"],
-    },
-    Shortcut {
-        section: messages::SECTION_ENTRY,
-        title: messages::SHORTCUT_TAU,
-        action: None,
-        keys: &["<Control>t"],
     },
     Shortcut {
         section: messages::SECTION_ENTRY,

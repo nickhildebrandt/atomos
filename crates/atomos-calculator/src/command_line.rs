@@ -5,19 +5,21 @@
 //! is solved as the window solves it -- the same editor, the same
 //! preferences, the same precision -- and printed as the display writes
 //! it; a failure is printed translated, and the exit code is 1. An empty
-//! expression is a malformed one, as upstream answers it. The person's
-//! variables and functions are not read, as upstream's `--solve` read
-//! none.
+//! expression is a malformed one, as upstream answers it. No workspace's
+//! variables and functions are read, as upstream's `--solve` read none, and
+//! no workspace's view settings: the angle is in degrees and words are 64
+//! bits, a new workspace's (roadmap M12.53).
 //!
 //! Upstream's second program, `gcalccmd`, is not ported: `--solve` is the
 //! command line's way to an answer.
 
+use atomos_calculator_model::equation::Settings;
 use gio::prelude::*;
 
 use crate::engine::{Editor, Options};
 use crate::messages;
 use crate::names::Names;
-use crate::settings::{self, AngleUnits, NumberFormat, keys};
+use crate::settings::{self, NumberFormat, keys};
 
 /// Why an expression has no answer.
 #[derive(Debug, thiserror::Error)]
@@ -68,10 +70,8 @@ fn options(settings: &gio::Settings) -> Options {
         accuracy: unsigned(keys::ACCURACY, 9),
         show_thousands: settings.boolean(keys::SHOW_THOUSANDS),
         show_zeroes: settings.boolean(keys::SHOW_ZEROES),
-        angle_units: settings::enumerated::<AngleUnits>(settings, keys::ANGLE_UNITS)
-            .unwrap_or_default()
-            .unit(),
-        word_size: unsigned(keys::WORD_SIZE, 64),
+        angle_units: Settings::default().angle,
+        word_size: Settings::default().word_size,
         base: 10,
         precision: unsigned(
             keys::PRECISION,
@@ -92,7 +92,7 @@ fn solved(expression: &str, options: &Options) -> Result<String, Unanswered> {
             said: messages::translated(atomos_calculator_model::text::MALFORMED_EXPRESSION),
         });
     }
-    let mut editor = Editor::new(Names::detached());
+    let mut editor = Editor::new(Names::new(Settings::default()));
     editor.set_options(options);
     editor.set_text(expression);
     let mut job = editor.solve();

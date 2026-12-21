@@ -286,6 +286,15 @@ pub const MALFORMED_NUMBER: Message = Message::new("Malformed number \u{201c}%s\
 /// than the bound, which upstream answered with a crash.
 pub const FUNCTION_RECURSION: Message =
     Message::new("Function \u{201c}%s\u{201d} recursion is too deep");
+/// A function definition that would call itself, directly or through the
+/// person's other functions, which no condition of the language could end:
+/// the function's name, and the chain of calls.
+pub const FUNCTION_CIRCLE: Message =
+    Message::new("Function \u{201c}%s\u{201d} would call itself: %s");
+/// A function defined where the workspace holds the most it may: the
+/// most.
+pub const FUNCTIONS_TOO_MANY: Message =
+    Message::new("A worksheet holds at most %s functions: delete one first");
 /// An assignment to a name that is a function.
 pub const ASSIGNMENT_TO_FUNCTION: Message =
     Message::new("\u{201c}%s\u{201d} is a function and cannot be assigned");
@@ -375,6 +384,8 @@ const ENGINE: &[Message] = &[
     UNKNOWN_VARIABLE,
     MALFORMED_NUMBER,
     FUNCTION_RECURSION,
+    FUNCTION_CIRCLE,
+    FUNCTIONS_TOO_MANY,
     ASSIGNMENT_TO_FUNCTION,
     MODULAR_INVERSE,
     OPERAND_TOO_LARGE,

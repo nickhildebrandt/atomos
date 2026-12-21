@@ -3,28 +3,28 @@
 //! The person's names: the variables and functions popovers, their lists
 //! and their checks of a new name.
 
-use std::os::unix::fs::PermissionsExt;
-use std::path::Path;
-
 use adw::prelude::*;
-use atomos_calculator::completion_provider::{self, Kind};
 use atomos_calculator::equation::Equation;
 use atomos_calculator::function_popover::FunctionPopover;
 use atomos_calculator::history_item::HistoryItem;
 use atomos_calculator::name_item::NameItem;
 use atomos_calculator::names::Names;
 use atomos_calculator::popover;
-use atomos_calculator::settings::Mode;
+use atomos_calculator::session::Session;
+use atomos_calculator::settings::View;
 use atomos_calculator::variable_popover::VariablePopover;
 use atomos_calculator::window::Window;
-use atomos_calculator_model::store::FUNCTIONS_HEADER;
+use atomos_calculator_model::functions::user::Definition;
+use atomos_calculator_model::workspace::worksheet::{KeptWindow, Worksheet};
 use atomos_desktop_testkit::picture;
 
-use super::{descendants, keyed, part, settled, solved, window};
+use super::{descendants, keyed, on, part, settled, solved, window};
 
 /// The menu button `id` of the window's panel, and its popover.
 fn popover<T: IsA<gtk::Popover>>(window: &Window, id: &str) -> T {
-    let panel = window.visible_panel().unwrap_or_else(|| panic!("no panel"));
+    let panel = on(window)
+        .visible_panel()
+        .unwrap_or_else(|| panic!("no panel"));
     descendants(&panel)
         .into_iter()
         .find(|widget| widget.buildable_id().as_deref() == Some(id))
@@ -62,8 +62,8 @@ fn texts(root: &impl IsA<gtk::Widget>) -> String {
 /// good name stores the display's number, which the list then shows, and
 /// a row inserts or deletes it.
 pub(crate) fn variable_names() {
-    let window = window(Mode::Basic);
-    let equation = window.equation();
+    let window = window(View::Basic);
+    let equation = on(&window).equation();
     let popover: VariablePopover = popover(&window, "calc_memory_button");
     popover.popup();
     settled();
@@ -130,8 +130,8 @@ pub(crate) fn variable_names() {
 /// A field of constants opens its page, whose first row goes back and
 /// whose others insert their constant.
 pub(crate) fn constants() {
-    let window = window(Mode::Basic);
-    let equation = window.equation();
+    let window = window(View::Basic);
+    let equation = on(&window).equation();
     let popover: VariablePopover = popover(&window, "calc_memory_button");
     popover.popup();
     settled();
@@ -170,8 +170,8 @@ pub(crate) fn constants() {
 /// Each bad function name is refused with its reason; a good one with its
 /// number of arguments starts the function's definition in the display.
 pub(crate) fn function_names() {
-    let window = window(Mode::Basic);
-    let equation = window.equation();
+    let window = window(View::Basic);
+    let equation = on(&window).equation();
     keyed(&window, "5");
     equation.set_text("v=5");
     equation.solve();
@@ -219,8 +219,8 @@ pub(crate) fn function_names() {
 /// A person's function: its row inserts it, its edit button puts its
 /// definition in the display, its delete button removes it.
 pub(crate) fn function_rows() {
-    let window = window(Mode::Basic);
-    let equation = window.equation();
+    let window = window(View::Basic);
+    let equation = on(&window).equation();
     equation.set_text("twice(x)=x\u{d7}2@doubles");
     equation.solve();
     solved(&equation);
@@ -260,8 +260,8 @@ pub(crate) fn function_rows() {
 /// A kind of built-in functions opens its page, whose first row goes back
 /// and whose others insert their function.
 pub(crate) fn built_in() {
-    let window = window(Mode::Basic);
-    let equation = window.equation();
+    let window = window(View::Basic);
+    let equation = on(&window).equation();
     let popover: FunctionPopover = popover(&window, "calc_function_button");
     popover.popup();
     settled();
@@ -297,7 +297,7 @@ pub(crate) fn built_in() {
 /// In a language read right to left, a row's text is set to the right.
 pub(crate) fn right_to_left() {
     gtk::Widget::set_default_direction(gtk::TextDirection::Rtl);
-    let window = window(Mode::Basic);
+    let window = window(View::Basic);
     let popover: VariablePopover = popover(&window, "calc_memory_button");
     popover.popup();
     settled();
@@ -316,8 +316,8 @@ pub(crate) fn right_to_left() {
 /// nothing; a saved row of the history keeps its answer as written when
 /// the numbers are written anew.
 pub(crate) fn stray_rows() {
-    let window = window(Mode::Basic);
-    let equation = window.equation();
+    let window = window(View::Basic);
+    let equation = on(&window).equation();
     keyed(&window, "7");
     let stray = gtk::ListBoxRow::new();
     let variables: VariablePopover = popover(&window, "calc_memory_button");
@@ -343,15 +343,17 @@ pub(crate) fn stray_rows() {
     }
     settled();
     assert_eq!(equation.display(), "7");
-    window.history().add(&HistoryItem::saved("6\u{d7}7", "42"));
+    on(&window)
+        .history()
+        .add(&HistoryItem::saved("6\u{d7}7", "42"));
     window
         .settings()
         .set_boolean(atomos_calculator::settings::keys::SHOW_THOUSANDS, true)
         .unwrap_or_else(|error| panic!("{}", super::said(&error)));
     settled();
-    window.history().rewrite(&equation);
+    on(&window).history().rewrite(&equation);
     assert_eq!(
-        window
+        on(&window)
             .history()
             .get(0)
             .map(|calculation| calculation.answer),
@@ -366,7 +368,9 @@ pub(crate) fn stray_rows() {
 
 /// A popover outside a window closes without a display to focus.
 pub(crate) fn closed_alone() {
-    let functions = FunctionPopover::new(&Equation::new(&Names::detached()));
+    let functions = FunctionPopover::new(&Equation::new(&Names::new(
+        atomos_calculator_model::equation::Settings::default(),
+    )));
     let entry: gtk::Entry = part(&functions, "name_entry");
     let add: gtk::Button = part(&functions, "add_button");
     entry.set_text("alone");
@@ -376,11 +380,21 @@ pub(crate) fn closed_alone() {
     assert!(!functions.is_visible());
 }
 
-/// A window in `mode` whose names are `names`, presented: its first frame
-/// drawn, after which the names are read.
-fn window_with(names: &Names, mode: Mode) -> Window {
-    let window = Window::new(&super::registered(), &super::fresh_settings(), names);
-    window.set_mode(mode);
+/// A window of one tab on `worksheet`, presented.
+fn window_on(worksheet: Worksheet) -> Window {
+    let kept = KeptWindow {
+        width: 360,
+        height: 616,
+        maximised: false,
+        selected: 0,
+        sheets: vec![worksheet],
+    };
+    let window = Window::restored(
+        &super::registered(),
+        &super::fresh_settings(),
+        &Session::detached(),
+        &kept,
+    );
     picture::presented(&window).unwrap_or_else(|error| panic!("{}", super::said(&error)));
     settled();
     window
@@ -388,48 +402,48 @@ fn window_with(names: &Names, mode: Mode) -> Window {
 
 /// Solves `text` in a window's display.
 fn solved_text(window: &Window, text: &str) {
-    let equation = window.equation();
+    let equation = on(window).equation();
     equation.set_text(text);
     equation.solve();
     solved(&equation);
 }
 
-/// A file's text, empty where it cannot be read.
-fn text_or_nothing(path: &Path) -> String {
-    std::fs::read_to_string(path).unwrap_or_default()
+/// A function of a worksheet.
+fn function(name: &str, expression: &str, description: &str) -> Definition {
+    Definition {
+        name: name.to_owned(),
+        parameters: vec!["x".to_owned()],
+        expression: expression.to_owned(),
+        description: description.to_owned(),
+        base: 10,
+    }
 }
 
-/// Writes a file of a test's directory.
-fn written(path: &Path, text: impl AsRef<[u8]>) {
-    std::fs::write(path, text).unwrap_or_else(|error| panic!("{}", super::said(&error)));
+/// The names of the functions the worksheet of a window's tab keeps.
+fn kept_functions(window: &Window) -> Vec<String> {
+    on(window)
+        .worksheet()
+        .definitions
+        .into_iter()
+        .map(|definition| definition.name)
+        .collect()
 }
 
-/// Sets a test directory's permissions.
-fn permitted(directory: &Path, mode: u32) {
-    std::fs::set_permissions(directory, std::fs::Permissions::from_mode(mode))
-        .unwrap_or_else(|error| panic!("{}", super::said(&error)));
-}
-
-/// Functions kept in name order are read whole: one calling another
-/// defined after it, and one whose variable is gone, which is kept as it
-/// was written, listed, written back unchanged, and defined once its
+/// A worksheet's functions are restored whole, in any order: one calling
+/// another defined after it, and one whose variable is gone, which is
+/// kept as it was written, listed, kept unchanged, and defined once its
 /// variable is.
 pub(crate) fn functions_resolved() {
-    let directory = super::scratch("names-");
-    let file = directory.path().join("functions");
-    let scaled = "scaled\t10\tx\tx\u{d7}gone\tby what is gone\n";
-    written(
-        &file,
-        format!(
-            "{FUNCTIONS_HEADER}\narea\t10\tx\tsq(x)\u{d7}3\t\norphan\t10\tx\tx\u{d7}nowhere\t\n{scaled}sq\t10\tx\tx\u{d7}x\t\n"
-        ),
-    );
-    let names = Names::kept_in(directory.path(), &super::registered());
-    let window = window_with(&names, Mode::Basic);
-    let equation = window.equation();
-    super::until("the functions are read", || {
-        !completion_provider::matches(Kind::Function, "area", Some(&equation)).is_empty()
+    let window = window_on(Worksheet {
+        definitions: vec![
+            function("area", "sq(x)\u{d7}3", ""),
+            function("orphan", "x\u{d7}nowhere", ""),
+            function("scaled", "x\u{d7}gone", "by what is gone"),
+            function("sq", "x\u{d7}x", ""),
+        ],
+        ..Worksheet::default()
     });
+    let equation = on(&window).equation();
     solved_text(&window, "area(2)");
     assert_eq!(equation.display(), "12");
     let popover: FunctionPopover = popover(&window, "calc_function_button");
@@ -450,126 +464,67 @@ pub(crate) fn functions_resolved() {
     button_of(&listed[1], "Delete").emit_clicked();
     settled();
     popover.popdown();
-    super::until("the functions are written", || {
-        !text_or_nothing(&file).contains("orphan")
-    });
-    assert!(
-        text_or_nothing(&file).contains(scaled),
-        "{}",
-        text_or_nothing(&file)
+    assert_eq!(kept_functions(&window), ["area", "scaled", "sq"]);
+    let scaled = on(&window)
+        .worksheet()
+        .definitions
+        .into_iter()
+        .find(|definition| definition.name == "scaled");
+    assert_eq!(
+        scaled,
+        Some(function("scaled", "x\u{d7}gone", "by what is gone")),
+        "a waiting function is kept as it was written"
     );
     solved_text(&window, "extra(x)=x+1");
-    super::until("a new function is written beside the waiting one", || {
-        let text = text_or_nothing(&file);
-        text.contains("extra") && text.contains(scaled)
-    });
+    assert_eq!(kept_functions(&window), ["area", "extra", "scaled", "sq"]);
     solved_text(&window, "gone=2");
     solved_text(&window, "scaled(3)");
     assert_eq!(equation.display(), "6");
     equation.set_text("5");
     equation.store("first");
     equation.store("second");
-    let variables = directory.path().join("variables");
-    super::until("both variables are written", || {
-        let text = text_or_nothing(&variables);
-        text.contains("first") && text.contains("second")
-    });
+    let variables = on(&window).worksheet().variables;
+    assert!(variables.contains("first") && variables.contains("second"));
     window.destroy();
     settled();
 }
 
-/// Two windows of the application share the person's names.
-pub(crate) fn names_shared() {
-    let directory = super::scratch("names-");
-    let names = Names::kept_in(directory.path(), &super::registered());
-    let first = window_with(&names, Mode::Basic);
-    let second = window_with(&names, Mode::Basic);
+/// Each tab is a workspace of its own: a name defined in one is unknown in
+/// another, of the same window or another; a definition that would call
+/// itself through another function is refused, and the status says the
+/// circle.
+pub(crate) fn names_apart() {
+    let first = window(View::Basic);
     solved_text(&first, "shared=5");
-    assert_eq!(second.equation().variable_names(), ["shared"]);
-    solved_text(&second, "twice(x)=2\u{d7}x");
-    solved_text(&first, "twice(shared)");
-    assert_eq!(first.equation().display(), "10");
-    super::until("the names are written", || {
-        text_or_nothing(&directory.path().join("functions")).contains("twice")
-    });
-    first.destroy();
+    solved_text(&first, "twice(x)=2\u{d7}x");
+    first.open_tab(&Worksheet::default());
+    settled();
+    assert_eq!(first.sheets().len(), 2);
+    assert_eq!(on(&first).equation().variable_names().len(), 0);
+    solved_text(&first, "twice(1)");
+    assert_ne!(on(&first).equation().display(), "2");
+    let second = window(View::Basic);
+    assert_eq!(on(&second).equation().variable_names().len(), 0);
     second.destroy();
+    let tab_view = first.tab_view();
+    tab_view.set_selected_page(&tab_view.nth_page(0));
     settled();
-}
-
-/// Files that cannot be read are renamed and kept, the person told, and
-/// the names written anew beside them.
-pub(crate) fn names_set_aside() {
-    let directory = super::scratch("names-");
-    let path = directory.path();
-    written(&path.join("variables"), "not a store\n");
-    written(&path.join("variables.unreadable"), "older\n");
-    let mut large = format!("{FUNCTIONS_HEADER}\n");
-    large.push_str(&"\n".repeat(1 << 20));
-    written(&path.join("functions"), large);
-    let names = Names::kept_in(path, &super::registered());
-    let window = window_with(&names, Mode::Basic);
-    super::toasted(&window, "\u{201c}variables.unreadable.2\u{201d}");
-    super::until("the functions are set aside", || {
-        path.join("functions.unreadable").exists()
-    });
+    solved_text(&first, "twice(shared)");
+    assert_eq!(on(&first).equation().display(), "10");
+    solved_text(&first, "half(x)=twice(x)\u{f7}4");
+    solved_text(&first, "twice(x)=half(x)");
     assert_eq!(
-        text_or_nothing(&path.join("variables.unreadable")),
-        "older\n"
+        on(&first).equation().status(),
+        "Function \u{201c}twice\u{201d} would call itself: twice \u{2192} half \u{2192} twice"
     );
+    assert_eq!(kept_functions(&first), ["half", "twice"]);
+    solved_text(&first, "twice(3)");
     assert_eq!(
-        text_or_nothing(&path.join("variables.unreadable.2")),
-        "not a store\n"
+        on(&first).equation().display(),
+        "6",
+        "the first twice stays"
     );
-    solved_text(&window, "fresh=1");
-    super::until("the variables are written anew", || {
-        text_or_nothing(&path.join("variables")).contains("fresh")
-    });
-    window.destroy();
-    settled();
-}
-
-/// Files that can neither be read nor renamed are never written over, and
-/// the person is told.
-pub(crate) fn names_refused() {
-    let directory = super::scratch("names-");
-    let path = directory.path();
-    written(&path.join("variables"), "not a store\n");
-    written(&path.join("functions"), "nor this\n");
-    permitted(path, 0o500);
-    let names = Names::kept_in(path, &super::registered());
-    let window = window_with(&names, Mode::Basic);
-    super::toasted(&window, "changes to them will not be saved");
-    solved_text(&window, "kept=1");
-    solved_text(&window, "kept_too(x)=x");
-    settled();
-    permitted(path, 0o700);
-    assert_eq!(text_or_nothing(&path.join("variables")), "not a store\n");
-    assert_eq!(text_or_nothing(&path.join("functions")), "nor this\n");
-    window.destroy();
-    settled();
-}
-
-/// Names set before the files are read are written once they are; a
-/// write that fails is said in a toast.
-pub(crate) fn names_unsaved() {
-    let directory = super::scratch("names-");
-    let path = directory.path();
-    let names = Names::kept_in(path, &super::registered());
-    let window = Window::new(&super::registered(), &super::fresh_settings(), &names);
-    let equation = window.equation();
-    equation.set_text("4");
-    equation.store("early");
-    picture::presented(&window).unwrap_or_else(|error| panic!("{}", super::said(&error)));
-    super::until("the early variable is written", || {
-        text_or_nothing(&path.join("variables")).contains("early")
-    });
-    permitted(path, 0o500);
-    solved_text(&window, "late=2");
-    super::toasted(&window, "Variables could not be saved");
-    permitted(path, 0o700);
-    assert!(!text_or_nothing(&path.join("variables")).contains("late"));
-    window.destroy();
+    first.destroy();
     settled();
 }
 

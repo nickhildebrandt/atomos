@@ -477,33 +477,6 @@ msgstr "Пратеће _нуле"
 msgid "_Group Digits"
 msgstr "_Групиши цифре"
 
-msgid "_Angle Units"
-msgstr "Јединице _углова"
-
-msgid "Radians"
-msgstr "Радијани"
-
-msgid "Degrees"
-msgstr "Степени"
-
-msgid "Gradians"
-msgstr "Градијани"
-
-msgid "_Word Size"
-msgstr "Д_ужина речи"
-
-msgid "8-bit"
-msgstr "8-бита"
-
-msgid "16-bit"
-msgstr "16-бита"
-
-msgid "32-bit"
-msgstr "32-бита"
-
-msgid "64-bit"
-msgstr "64-бита"
-
 msgid "Bitwise AND"
 msgstr "Битски И"
 
@@ -615,6 +588,18 @@ msgstr "Децимално"
 msgid "Hexadecimal"
 msgstr "Хексадецимално"
 
+msgid "8-bit"
+msgstr "8-бита"
+
+msgid "16-bit"
+msgstr "16-бита"
+
+msgid "32-bit"
+msgstr "32-бита"
+
+msgid "64-bit"
+msgstr "64-бита"
+
 msgid "Constants"
 msgstr "Константе"
 
@@ -624,35 +609,32 @@ msgstr "Назив променљиве"
 msgid "Store value into existing or new variable"
 msgstr "Сачувајте вредност у постојећу или у нову променљиву"
 
-msgid "_Basic"
-msgstr "_Основно"
-
-msgid "_Advanced"
-msgstr "_Напредно"
-
-msgid "_Financial"
-msgstr "_Финансијски"
-
-msgid "_Programming"
-msgstr "_Програмерски"
-
-msgid "_Keyboard"
-msgstr "_Тастатура"
-
-msgid "_Conversion"
-msgstr "_Конверзија"
-
 msgid "_New Window"
 msgstr "_Нови прозор"
+
+msgid "New _Tab"
+msgstr ""
 
 msgid "_Clear History"
 msgstr "О_чисти историјат"
 
+msgid "_Move to New Window"
+msgstr ""
+
+msgid "_Close"
+msgstr ""
+
 msgid "Calculator"
 msgstr "Калкулатор"
 
-msgid "Mode Selection"
-msgstr "Бирање режима"
+msgid "View"
+msgstr ""
+
+msgid "Calculate"
+msgstr ""
+
+msgid "_Keypad"
+msgstr ""
 
 msgid "Undo"
 msgstr "Опозови"
@@ -665,6 +647,9 @@ msgstr "Главни мени"
 
 msgid "%s"
 msgstr "%s"
+
+msgid "A worksheet holds at most %s functions: delete one first"
+msgstr ""
 
 msgid "Acres"
 msgstr "Акри"
@@ -904,6 +889,9 @@ msgstr "Функција „%s“ прихвата 1 или 2 аргумента
 msgid "Function “%s” takes at least 2 arguments"
 msgstr "Функција „%s“ прихвата најмање два аргумента"
 
+msgid "Function “%s” would call itself: %s"
+msgstr ""
+
 msgid "Gibibits"
 msgstr "Гибибита"
 
@@ -921,6 +909,9 @@ msgstr "Гигахерц"
 
 msgid "Golden Ratio"
 msgstr "Златни однос"
+
+msgid "Gradians"
+msgstr "Градијани"
 
 msgid "Grams"
 msgstr "Грами"
@@ -1263,6 +1254,9 @@ msgstr "Маса протона"
 
 msgid "Rack Units"
 msgstr "Монтажне јединице"
+
+msgid "Radians"
+msgstr "Радијани"
 
 msgid "Rankine"
 msgstr "Ранкини"
@@ -2102,20 +2096,36 @@ msgstr "Извршавајте аритметичке, научне или фи�
 msgid "Basic"
 msgstr "Основно"
 
-msgid "Advanced"
-msgstr "Напредно"
+msgid "Scientific"
+msgstr ""
 
 msgid "Financial"
 msgstr "Финансијски"
 
-msgid "Keyboard"
-msgstr "Тастатура"
-
 msgid "Conversion"
 msgstr "Конверзија"
 
-msgid "Start in given mode (basic, advanced, financial, programming, keyboard, conversion)"
-msgstr "Покрени у датом режиму (основни, напредни, финансијски, програмерски, режим тастатуре или режим конверзије)"
+msgid "Arithmetic and percentages"
+msgstr ""
+
+msgid "Functions, powers, logarithms and complex numbers"
+msgstr ""
+
+msgid "Bases, bitwise operations and word sizes"
+msgstr ""
+
+msgid "Interest, depreciation and payments"
+msgstr ""
+
+msgid "Units of length, area, mass, time and more"
+msgstr ""
+
+#. Translators: %d is the number of the tab in its window, such as 2.
+msgid "Worksheet %d"
+msgstr ""
+
+msgid "Start in given view (basic, scientific, programming, financial, conversion)"
+msgstr ""
 
 msgid "Solve given equation"
 msgstr "Решава дату једначину"
@@ -2130,6 +2140,9 @@ msgstr "Прикажи издање програма"
 msgid "Angle Unit: %s"
 msgstr "Јединица угла: %s"
 
+msgid "Degrees"
+msgstr "Степени"
+
 #. Translators: %d is the number of bits in a word, such as 64.
 msgid "%d-bit"
 msgid_plural "%d-bit"
@@ -2142,36 +2155,21 @@ msgstr[3] "%d-бит"
 msgid "Bit %d"
 msgstr ""
 
-msgid "Close All?"
-msgstr "Затворити све?"
-
-msgid "Are you sure you want to close all open windows?"
-msgstr "Да ли сте сигурни да желите да затворите све отворене прозоре?"
-
-msgid "Close _All"
-msgstr "З_атвори све"
-
 msgid "The calculation failed"
 msgstr ""
 
-#. Translators: %s is the name of the file the unreadable names are kept in, such as variables.unreadable.
-msgid "Saved variables could not be read and were kept as “%s”"
+#. Translators: %s is the name of the file the unreadable windows are kept in, such as windows.unreadable.
+msgid "The windows of the last session could not be read and were kept as “%s”"
 msgstr ""
 
-#. Translators: %s is the name of the file the unreadable names are kept in, such as variables.unreadable.
-msgid "Saved functions could not be read and were kept as “%s”"
+msgid "The windows of the last session could not be read, and these windows will not be kept"
 msgstr ""
 
-msgid "Saved variables could not be read, and changes to them will not be saved"
+msgid "The windows could not be kept"
 msgstr ""
 
-msgid "Saved functions could not be read, and changes to them will not be saved"
-msgstr ""
-
-msgid "Variables could not be saved"
-msgstr ""
-
-msgid "Functions could not be saved"
+#. Translators: %s is the most tabs the windows hold, such as 256.
+msgid "The windows hold at most %s tabs: close one first"
 msgstr ""
 
 msgid "Error"
@@ -2225,8 +2223,24 @@ msgid "Open a New Window"
 msgstr "Отвори нови прозор"
 
 msgctxt "shortcuts dialog"
-msgid "Close Current Window"
-msgstr "Затвори тренутни прозор"
+msgid "Open a New Tab"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Close Current Tab"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Reopen the Closed Tab"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Switch to the Next Tab"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Switch to the Previous Tab"
+msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "Quit the Application"
@@ -2257,32 +2271,32 @@ msgid "Clear History"
 msgstr "Очисти историјат"
 
 msgctxt "shortcuts dialog"
-msgid "Switching Modes"
-msgstr "Промена режима"
+msgid "Switching Views"
+msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "Switch to Basic Mode"
-msgstr "Пребаци на основни режим"
+msgid "Switch to Basic View"
+msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "Switch to Advanced Mode"
-msgstr "Пребаци на напредни режим"
+msgid "Switch to Scientific View"
+msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "Switch to Financial Mode"
-msgstr "Пребаци на финансијски режим"
+msgid "Switch to Programming View"
+msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "Switch to Programming Mode"
-msgstr "Пребаци на програмерски режим"
+msgid "Switch to Financial View"
+msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "Switch to Keyboard Mode"
-msgstr "Пребаци на режим тастатуре"
+msgid "Switch to Conversion View"
+msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "Switch to Conversion Mode"
-msgstr "Пребаци на режим конверзије"
+msgid "Show or Hide the Keypad"
+msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "Programming Mode"
@@ -2315,10 +2329,6 @@ msgstr "Квадратни корен (√)"
 msgctxt "shortcuts dialog"
 msgid "Pi (π)"
 msgstr "Пи (π)"
-
-msgctxt "shortcuts dialog"
-msgid "Tau (τ)"
-msgstr "Тау (τ)"
 
 msgctxt "shortcuts dialog"
 msgid "Degree (°)"
@@ -2383,12 +2393,6 @@ msgstr "Програмски режим подржава израчунавањ�
 msgid "Conversion mode supports conversions between common units and number bases."
 msgstr ""
 
-msgid "Persistent history tape"
-msgstr "Трајна трака историјата"
-
-msgid "History entries saved across sessions as (equation, answer) pairs. Written on window close. Cleared when the user clears history."
-msgstr "Ставке историјата сачуване преко сесија као парови (једначина, одговор). Записује се приликом затварања прозора. Брише се када корисник обрише историјат."
-
 msgid "Show the history"
 msgstr ""
 
@@ -2400,18 +2404,6 @@ msgstr "Вредност тачности"
 
 msgid "The number of digits displayed after the numeric point"
 msgstr "Број цифара приказан после децималног зареза"
-
-msgid "Word size"
-msgstr "Дужина речи"
-
-msgid "The size of the words used in bitwise operations"
-msgstr "Дужина речи која се користи за битске операције"
-
-msgid "Numeric base"
-msgstr "Бројевна основа"
-
-msgid "The numeric base"
-msgstr "Бројна основа"
 
 msgid "Group digits"
 msgstr "Груписање цифара"
@@ -2431,62 +2423,14 @@ msgstr "Запис броја"
 msgid "The format to display numbers in"
 msgstr "Запис у коме ће се приказивати бројеви"
 
-msgid "Angle units"
-msgstr "Јединице углова"
-
-msgid "The angle units to use"
-msgstr "Јединице углова за коришћење"
-
 msgid "Enabled completions"
 msgstr "Омогућена допуњавања"
 
 msgid "The types of completion proposals to be shown in the auto-completion list."
 msgstr "Врста предлога за допуњавање који се приказују у списку за самодопуњавање."
 
-msgid "Button mode"
-msgstr "Режим дугмади"
-
-msgid "The button mode"
-msgstr "Режим дугмади"
-
-msgid "Unit category"
-msgstr "Категорија јединице"
-
-msgid "Currently selected unit category in the converter"
-msgstr "Тренутно изабрана категорија јединице приликом конверзије"
-
-msgid "Source units"
-msgstr "Изворне јединице"
-
-msgid "Currently selected source units in the converter"
-msgstr "Тренутно изабране изворне јединице у претварачу"
-
-msgid "Target units"
-msgstr "Циљне јединице"
-
-msgid "Currently selected target units in the converter"
-msgstr "Тренутно изабране циљне јединице у претварачу"
-
 msgid "Internal precision"
 msgstr "Унутрашња тачност"
 
 msgid "The internal precision used with the MPFR library"
 msgstr "Унутрашња тачност коришћена са МПФР библиотеком"
-
-msgid "Window width"
-msgstr ""
-
-msgid "Width of the last closed window."
-msgstr ""
-
-msgid "Window height"
-msgstr ""
-
-msgid "Height of the last closed window."
-msgstr ""
-
-msgid "Window maximized"
-msgstr "Увећан прозор"
-
-msgid "Whether the last closed window was maximized."
-msgstr "Да ли је последњи прозор био увећан."

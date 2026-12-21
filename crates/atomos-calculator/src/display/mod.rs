@@ -350,7 +350,6 @@ impl Display {
                 Key::bracketright => Some("\u{2309}"),
                 Key::i => Some("\u{207b}\u{b9}"),
                 Key::p => Some("\u{3c0}"),
-                Key::t => Some("\u{3c4}"),
                 Key::r => Some("\u{221a}"),
                 Key::u => Some("\u{b5}"),
                 Key::minus => Some("\u{207b}"),
@@ -386,8 +385,9 @@ impl Display {
                     return true;
                 }
                 Key::Left | Key::Right => {
-                    if let Some(window) = self.root().and_downcast::<crate::window::Window>() {
-                        window.walk_history(keyval == Key::Left);
+                    let sheet = self.ancestor(crate::sheet::Sheet::static_type());
+                    if let Some(sheet) = sheet.and_downcast::<crate::sheet::Sheet>() {
+                        sheet.walk_history(keyval == Key::Left);
                     }
                     return true;
                 }
