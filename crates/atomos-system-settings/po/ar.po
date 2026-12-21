@@ -341,6 +341,32 @@ msgstr "الا_سم"
 msgid "Set by the system configuration or the organisation's identity service"
 msgstr ""
 
+msgid "No Bluetooth Found"
+msgstr "لم يعثر على بلوتوث"
+
+msgid "Plug in a dongle to use Bluetooth"
+msgstr ""
+
+msgid "Bluetooth Turned Off"
+msgstr "بلوتوث مغلق"
+
+msgid "Turn on to connect devices"
+msgstr ""
+
+msgid "Devices"
+msgstr "الأجهزة"
+
+msgid "Searching for devices…"
+msgstr ""
+
+msgctxt "Bluetooth device"
+msgid "Disconnected"
+msgstr ""
+
+msgctxt "Bluetooth device"
+msgid "Not Set Up"
+msgstr ""
+
 msgid "This setting is not available yet."
 msgstr ""
 

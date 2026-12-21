@@ -3,12 +3,11 @@
 //! The Settings on a headless display: the window held to the rulebook's
 //! interaction patterns (§23), every page as a person and a screen reader
 //! meet it, each fed by its service played in the tests' process -- the
-//! power service and the Network Manager on Varlink sockets of the test's
-//! own, PipeWire's `PulseAudio` server as a daemon of the test's own,
-//! localed, timedated and accountsservice on the run's own system bus,
-//! where their names and no others may be owned, as on a machine -- the
-//! changes
-//! a person makes asked of those services, the search, the keys, the
+//! power service, the Network Manager and the settings daemon's Bluetooth
+//! on Varlink sockets of the test's own, PipeWire's `PulseAudio` server as
+//! a daemon of the test's own, localed, timedated and accountsservice on
+//! the run's own system bus, where their names and no others may be owned,
+//! as on a machine -- the changes a person makes asked of those services, the search, the keys, the
 //! dialogs, the styles, the translations and the command line.
 //!
 //! The reference pictures and the accessibility trees are under
@@ -34,6 +33,8 @@ pub(crate) use services::{Buses, Place, Service};
 
 #[path = "window/application.rs"]
 mod application_run;
+#[path = "window/bluetooth.rs"]
+mod bluetooth;
 #[path = "window/daemon.rs"]
 mod daemon;
 #[path = "window/pages.rs"]
@@ -50,6 +51,7 @@ mod users;
 fn main() -> ExitCode {
     let mut tests = Vec::new();
     tests.extend(pages::pages_tests());
+    tests.extend(bluetooth::bluetooth_tests());
     tests.extend(sound::sound_tests());
     tests.extend(users::users_tests());
     tests.extend(search::search_tests());
@@ -147,6 +149,7 @@ pub(crate) fn nowhere(directory: &Path) -> Sources {
     Sources {
         power: directory.join("power"),
         network: directory.join("network"),
+        bluetooth: directory.join("bluetooth"),
         sound: directory.join("sound"),
         bus: gio::BusType::System,
         layouts: fixture("xkb").join("evdev.lst"),
