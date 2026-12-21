@@ -34,7 +34,9 @@
 //! A place is kept where losing it leaves somebody unprotected -- a lease
 //! another client is handed, a zone of threats no longer refused -- or
 //! where it shares the fate of what is kept beside it -- the journal
-//! shipper's cursor, which a journal kept on the pool outlives -- and
+//! shipper's cursor, which a journal kept on the pool outlives -- or
+//! where a person would have to give again, in whatever place they are,
+//! what only they can give -- Bluetooth's bonds, each a pairing -- and
 //! nowhere else: what a service makes again at its next start is
 //! [`REBUILT`]. chrony's state is that: systemd requires the mount a
 //! `StateDirectory=` is on, so a kept place would keep the clock from
@@ -68,6 +70,8 @@ pub enum Keeper {
     /// start together, which loses nothing the journal does not -- and no
     /// place is kept.
     Shipper,
+    /// BlueZ, where the machine has Bluetooth: the keys of what it paired.
+    Bluetooth,
 }
 
 /// A place a service keeps state in that outlives a start where the machine
@@ -219,8 +223,42 @@ pub const CURSOR: Place = Place {
            receiver holds every entry many times over",
 };
 
+/// BlueZ's bonds (roadmap M22.20): the keys each paired device and the
+/// machine agreed when a person paired them -- the link keys, the long-term
+/// keys and the identity resolving keys -- and the machine's own identity
+/// resolving key, by which a paired device knows it behind its private
+/// address. Lost, every headset, keyboard and mouse is a stranger at the
+/// next start: each must be paired again, in whatever place its person is,
+/// and a device that still holds the old keys is refused as one whose
+/// pairing was lost.
+pub const BONDS: Place = Place {
+    keeper: Keeper::Bluetooth,
+    path: "/var/lib/bluetooth",
+    dataset: "atomos-bluetooth",
+    unit: "bluetooth.service",
+    // bluetoothd runs as a user of its own, whose bonds they are.
+    user: crate::schema::hardware::BLUETOOTH_ACCOUNT,
+    group: crate::schema::hardware::BLUETOOTH_ACCOUNT,
+    // Debian's unit says `StateDirectoryMode=0700`: the keys are its
+    // user's alone.
+    mode: 0o700,
+    // A directory a controller, a file or two a paired device: a few KiB
+    // for a person's devices -- the least room a place keeps.
+    reservation: 16 << 20,
+    // Each paired device's record, which holds its keys -- to be there for
+    // as long as the machine runs, a moment no clock reaches: bluetoothd
+    // writes a record beside itself and renames it, so its name stays.
+    content: Some(
+        "find /var/lib/bluetooth -mindepth 3 -maxdepth 3 -name info -printf '%p 9999999999\\n'",
+    ),
+    holds: "BlueZ's bonds, the keys of every paired device",
+    lost: "every pairing, so that each headset, keyboard and mouse must be paired again -- in \
+           whatever place its person is, where anybody near may be the one that answers -- \
+           and a device that still holds the old keys is refused",
+};
+
 /// Every place of the model, in the order a machine's are said.
-pub const PLACES: [Place; 3] = [LEASES, FEEDS, CURSOR];
+pub const PLACES: [Place; 4] = [LEASES, FEEDS, CURSOR, BONDS];
 
 /// A state directory that is not a place of the model, and why.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -406,6 +444,10 @@ impl Config {
             // The cursor where the journal is kept: in memory, the two are
             // lost together.
             Keeper::Shipper => self.ships_its_journal() && self.journal_pool().is_some(),
+            Keeper::Bluetooth => self
+                .hardware
+                .iter()
+                .any(|driver| driver.value == crate::schema::hardware::Hardware::Bluetooth),
         }
     }
 
@@ -518,6 +560,34 @@ mod tests {
         let unshipped = pooled.replace("vault:\n  unlock: passphrase\n", "");
         assert_eq!(
             config("domain: office.example.com\n", &unshipped).state_places(),
+            Vec::<&super::Place>::new()
+        );
+    }
+
+    #[test]
+    fn bluez_s_bonds_are_kept_where_the_machine_has_bluetooth_and_nowhere_else() {
+        use super::BONDS;
+        // Its unit's directory, its daemon's user's alone, in the mode
+        // Debian's unit makes it.
+        assert_eq!(BONDS.directory(), "bluetooth");
+        assert!(BONDS.kept_by("bluetooth.service"));
+        assert!(!BONDS.kept_by("bluetooth.target"));
+        assert_eq!(
+            (BONDS.user, BONDS.group, BONDS.mode),
+            ("atomos-bluetoothd", "atomos-bluetoothd", 0o700)
+        );
+        assert_eq!(class("bluetooth"), Some(Class::Kept(&BONDS)));
+        let config = |source: &str| crate::recommended::on("", source).expect("the case reads");
+        let pooled = "pools:\n  - name: data\n    disks: 1\n    mirrored: false\n    \
+                      datasets:\n      - name: srv\n        path: /srv\n";
+        let with = config(&format!("hardware: [bluetooth, audio]\n{pooled}"));
+        assert_eq!(with.state_places(), [&BONDS]);
+        assert_eq!(
+            with.state_pool().map(|pool| pool.name.value.as_str()),
+            Some("data")
+        );
+        assert_eq!(
+            config(&format!("hardware: [audio]\n{pooled}")).state_places(),
             Vec::<&super::Place>::new()
         );
     }
