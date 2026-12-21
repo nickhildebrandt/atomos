@@ -342,6 +342,32 @@ msgstr "Ό_νομα"
 msgid "Set by the system configuration or the organisation's identity service"
 msgstr ""
 
+msgid "No Bluetooth Found"
+msgstr "Δεν βρέθηκε Bluetooth"
+
+msgid "Plug in a dongle to use Bluetooth"
+msgstr "Συνδέστε έναν προσαρμογέα για να χρησιμοποιήσετε το Bluetooth"
+
+msgid "Bluetooth Turned Off"
+msgstr "Το Bluetooth είναι ανενεργό"
+
+msgid "Turn on to connect devices"
+msgstr ""
+
+msgid "Devices"
+msgstr "Συσκευές"
+
+msgid "Searching for devices…"
+msgstr ""
+
+msgctxt "Bluetooth device"
+msgid "Disconnected"
+msgstr ""
+
+msgctxt "Bluetooth device"
+msgid "Not Set Up"
+msgstr ""
+
 msgid "This setting is not available yet."
 msgstr ""
 

@@ -348,6 +348,32 @@ msgstr "_Nume"
 msgid "Set by the system configuration or the organisation's identity service"
 msgstr ""
 
+msgid "No Bluetooth Found"
+msgstr "Niciun adaptor Bluetooth"
+
+msgid "Plug in a dongle to use Bluetooth"
+msgstr "Trebuie introdus un dispozitiv pentru a folosi Bluetooth-ul"
+
+msgid "Bluetooth Turned Off"
+msgstr "Bluetooth oprit"
+
+msgid "Turn on to connect devices"
+msgstr ""
+
+msgid "Devices"
+msgstr "Dispozitive"
+
+msgid "Searching for devices…"
+msgstr ""
+
+msgctxt "Bluetooth device"
+msgid "Disconnected"
+msgstr ""
+
+msgctxt "Bluetooth device"
+msgid "Not Set Up"
+msgstr ""
+
 msgid "This setting is not available yet."
 msgstr ""
 

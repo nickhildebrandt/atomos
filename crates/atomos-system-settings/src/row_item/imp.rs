@@ -12,8 +12,8 @@ use glib::subclass::prelude::*;
 #[derive(Debug, Default, glib::Properties)]
 #[properties(wrapper_type = super::RowItem)]
 pub struct RowItem {
-    /// What it is: `value`, `choice`, `toggles`, `link`, `notice`,
-    /// `level`, `picture`, `choices` or `volume`.
+    /// What it is: `value`, `choice`, `toggles`, `link`, `switch`,
+    /// `notice`, `level`, `picture`, `choices` or `volume`.
     #[property(get, set, construct_only)]
     pub(super) kind: RefCell<String>,
     /// Its title, translated, as markup.
@@ -36,7 +36,7 @@ pub struct RowItem {
     #[property(get, set, construct_only)]
     pub(super) target: RefCell<String>,
     /// The name of a toggles row's active toggle, or a choices row's entry
-    /// chosen; empty for another kind.
+    /// chosen; `true` or `false` for a switch; empty for another kind.
     #[property(get, set = Self::set_active, explicit_notify)]
     pub(super) active: RefCell<String>,
     /// A toggles row's toggles' or a choices row's entries' names, in

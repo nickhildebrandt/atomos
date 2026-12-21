@@ -341,6 +341,32 @@ msgstr "Ism"
 msgid "Set by the system configuration or the organisation's identity service"
 msgstr ""
 
+msgid "No Bluetooth Found"
+msgstr "Bluetooth topilmadi"
+
+msgid "Plug in a dongle to use Bluetooth"
+msgstr "Bluetooth-dan foydalanish uchun dongle-ni ulang"
+
+msgid "Bluetooth Turned Off"
+msgstr "Bluetooth oʻchirilgan"
+
+msgid "Turn on to connect devices"
+msgstr ""
+
+msgid "Devices"
+msgstr "Uskunalar"
+
+msgid "Searching for devices…"
+msgstr ""
+
+msgctxt "Bluetooth device"
+msgid "Disconnected"
+msgstr ""
+
+msgctxt "Bluetooth device"
+msgid "Not Set Up"
+msgstr ""
+
 msgid "This setting is not available yet."
 msgstr ""
 

@@ -2,7 +2,7 @@
 
 //! Which hardware this machine has to work with.
 //!
-//! Five coarse categories and nothing finer, because a field per chipset is a
+//! Six coarse categories and nothing finer, because a field per chipset is a
 //! field nobody can fill in without the machine in front of them — and the
 //! machine in front of them is the one thing a configuration file does not have.
 //! A category says "this machine has an AMD graphics card in it", and what that
@@ -22,10 +22,11 @@
 //! Debian: `amdgpu`, `i915`/`xe` and `nouveau` are three kernel drivers with
 //! three firmware packages behind them. (Each also has an Xorg driver, which is
 //! not installed: it would bring an X server with it, and which display server
-//! a machine runs is not a hardware question.) Audio and wireless
+//! a machine runs is not a hardware question.) Audio, wireless and Bluetooth
 //! are one each, because there the vendor is not the question — the question is
-//! whether the machine has a sound card at all, and the firmware for every
-//! wireless chipset Debian can distribute is a handful of packages.
+//! whether the machine has a sound card or a radio at all, and the firmware for
+//! every wireless or Bluetooth chipset Debian can distribute is a handful of
+//! packages.
 //!
 //! **NVIDIA means nouveau, and only nouveau** (Q-072). NVIDIA's own driver is
 //! not built and not offered: Debian builds it on the machine with DKMS, and a
@@ -73,7 +74,20 @@ pub enum Hardware {
     /// Wireless networking: the firmware for the chipsets Debian can
     /// distribute, and what the backend needs to authenticate with them.
     Wifi,
+
+    /// Bluetooth: BlueZ, confined, under a policy that pairs only with the
+    /// person's consent and is visible only when asked; the firmware for
+    /// the controllers Debian can distribute; and, beside `audio`,
+    /// `PipeWire`'s Bluetooth plugin and its codecs.
+    Bluetooth,
 }
+
+/// The user Bluetooth's daemon, `bluetoothd`, runs as where the machine
+/// has Bluetooth (roadmap M22.104): its own, not root, as `wpa_supplicant`
+/// runs as its own (decision 0243, point 9) -- the owner of BlueZ's bonds
+/// ([`crate::state::BONDS`]), of its name on the system bus, and of the
+/// devices it hands input to.
+pub const BLUETOOTH_ACCOUNT: &str = "atomos-bluetoothd";
 
 impl Hardware {
     /// The name the configuration spells it with.
@@ -85,6 +99,7 @@ impl Hardware {
             Self::NvidiaGraphics => "nvidia_graphics",
             Self::Audio => "audio",
             Self::Wifi => "wifi",
+            Self::Bluetooth => "bluetooth",
         }
     }
 
