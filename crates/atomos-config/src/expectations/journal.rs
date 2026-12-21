@@ -295,10 +295,15 @@ fn boot_kept(origin: Origin) -> Expectation {
                 "-c".to_owned(),
                 format!(
                     "mark=\"kept $(cat /proc/sys/kernel/random/uuid)\"; \
-                     echo \"$mark\" | systemd-cat -t atomos-claim && journalctl --sync && \
-                     journalctl --directory={} --boot --quiet --output=cat \
-                     --identifier=atomos-claim | grep -qxF \"$mark\"",
-                    quoted(DIRECTORY)
+                     echo \"$mark\" | systemd-cat -t atomos-claim && journalctl --sync && {}",
+                    super::reading::says_line(
+                        &format!(
+                            "--directory={} --boot --quiet --output=cat --identifier=atomos-claim",
+                            quoted(DIRECTORY)
+                        ),
+                        "\"$mark\"",
+                        super::reading::LATE
+                    )
                 ),
             ],
         },

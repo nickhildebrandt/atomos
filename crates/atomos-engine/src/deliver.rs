@@ -1065,8 +1065,9 @@ pub fn bootable(
     laid(Some(&signature))
 }
 
-/// Where the assertion daemon goes in a test image.
-const DAEMON: &str = "/usr/lib/atomos/atomos-testd";
+/// Where the assertion daemon goes in a test image: where a claim's script
+/// runs it.
+const DAEMON: &str = atomos_config::expectations::reading::TESTD;
 
 /// And the claims it answers: the daemon's own `CLAIMS`.
 const CLAIMS: &str = "/usr/lib/atomos/expectations";

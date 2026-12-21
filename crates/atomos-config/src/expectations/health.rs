@@ -193,11 +193,12 @@ fn disks() -> [Expectation; 2] {
                          [ \"$(systemctl show --property=ActiveState --value {UNIT})\" = active ] || \
                          {{ echo 'smartd does not run'; exit 1; }}; \
                          run=$(systemctl show --property=InvocationID --value {UNIT}) && \
-                         said=$(journalctl -q -o cat _SYSTEMD_INVOCATION_ID=\"$run\") && \
+                         said=$({read}) && \
                          smartctl --scan | while read -r disk _; do \
                          printf '%s\\n' \"$said\" | grep -F -e \"Device: $disk,\" -e \"Device: $disk [\" \
                          | grep -qF 'Adding to \"monitor\" list' \
-                         || {{ echo \"smartd does not watch $disk\"; exit 1; }}; done"
+                         || {{ echo \"smartd does not watch $disk\"; exit 1; }}; done",
+                        read = super::reading::read("-q -o cat _SYSTEMD_INVOCATION_ID=\"$run\""),
                     ),
                 ],
             },

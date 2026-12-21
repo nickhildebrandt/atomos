@@ -151,12 +151,12 @@ fn outlived(place: &Place) -> String {
     );
     format!(
         "now=$(cat /proc/sys/kernel/random/boot_id) || exit 1; \
-         asked=$(journalctl --quiet --output=cat --identifier=atomos-claim | \
-         sed -n {pattern} | grep -vxF \"$now\" | tail -n 1); \
+         claimed=$({read}) || exit 1; \
+         asked=$(printf '%s\\n' \"$claimed\" | sed -n {pattern} | grep -vxF \"$now\" | tail -n 1); \
          {owner} sh -c {inside} sh \"$now\" \"$asked\" || exit 1; \
-         journalctl --quiet --output=cat --identifier=atomos-claim | \
-         grep -qxF {said_now} || \
+         printf '%s\\n' \"$claimed\" | grep -qxF {said_now} || \
          {{ echo {said_now} | systemd-cat -t atomos-claim && journalctl --sync; }}",
+        read = super::reading::read("--quiet --output=cat --identifier=atomos-claim"),
         pattern = quoted(&format!("s|^{said}||p")),
         owner = as_its_owner(place),
         inside = quoted(&inside),
@@ -200,10 +200,18 @@ mod tests {
             format!("#!/bin/sh\ncat >> {}\n", journal.display()),
             0o755,
         );
+        // journald's sync, which writes nothing here; and the daemon's
+        // whole read of the journal, which is the file.
         atomos_testkit::executable::write(
             bin.join("journalctl"),
+            "#!/bin/sh\n[ \"$1\" = --sync ]\n",
+            0o755,
+        );
+        let testd = bin.join("atomos-testd");
+        atomos_testkit::executable::write(
+            &testd,
             format!(
-                "#!/bin/sh\ncase \"$1\" in --sync) exit 0;; esac\ncat {}\n",
+                "#!/bin/sh\n[ \"$1\" = read-journal ] && cat {}\n",
                 journal.display()
             ),
             0o755,
@@ -221,10 +229,12 @@ mod tests {
              exec \"$@\"\n",
             0o755,
         );
-        let script = outlived(place).replace(
-            "/proc/sys/kernel/random/boot_id",
-            &boot.display().to_string(),
-        );
+        let script = outlived(place)
+            .replace(
+                "/proc/sys/kernel/random/boot_id",
+                &boot.display().to_string(),
+            )
+            .replace(super::super::reading::TESTD, &testd.display().to_string());
         let out = Command::new("sh")
             .args(["-c", &script])
             .env(

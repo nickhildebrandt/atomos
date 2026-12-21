@@ -8,7 +8,11 @@
 //! that key's value (Q-254): `file: /srv/backup/last`, `unit: wiki.service`,
 //! `command: [/usr/lib/office/check, --quick]` -- run on the machine with no
 //! shell. `holds: false` turns any kind round, and `timeout` is a command's or a
-//! page's time limit. A kind asked from outside -- `port`, `route`, `ping`,
+//! page's time limit. Beside a `command`, `logged_by` names a unit that is
+//! to log a line with `contains` in it after the command has
+//! run -- read by the test daemon, which takes the journal's cursor before
+//! the command and waits for the line within the `timeout`; a command that
+//! reads the journal itself is refused for it. A kind asked from outside -- `port`, `route`, `ping`,
 //! `resolves`, `http`, `tls`, `ntp`, `dhcp`, `reachable`, `encrypted`, `audit`
 //! -- says the network the prober asks it from in `from`.
 //! What is measured, and the data's kinds, follow the plan
@@ -144,7 +148,15 @@ pub struct Test {
     #[serde(default)]
     pub postgres: super::removed::Removed<super::removed::Postgres>,
 
-    /// What a `file` or a page holds: a line, or a part of one.
+    /// Beside `command`: the unit that logs a line with `contains` in it
+    /// after the command has run, its journal waited for within the
+    /// test's `timeout` -- as journald reads the unit's line from its stream
+    /// after the unit has gone on.
+    #[serde(default)]
+    pub logged_by: Option<Spanned<String>>,
+
+    /// What a `file`, a page or a line `logged_by` a unit holds: a line, or a
+    /// part of one.
     #[serde(default)]
     pub contains: Option<Spanned<String>>,
     /// What a `sysctl` is set to.
@@ -325,6 +337,7 @@ impl Test {
             &self.encrypted,
             &self.audit,
             &self.latency,
+            &self.logged_by,
             &self.contains,
             &self.value,
             &self.from,
@@ -953,8 +966,14 @@ fn beside(path: &str, test: &Test) -> Result<(), Error> {
         (
             "tests.contains",
             test.contains.as_ref().map(at),
-            test.file.is_none() && test.http.is_none(),
-            "file or http",
+            test.file.is_none() && test.http.is_none() && test.logged_by.is_none(),
+            "file, http or logged_by",
+        ),
+        (
+            "tests.logged_by",
+            test.logged_by.as_ref().map(at),
+            test.command.is_none(),
+            "command",
         ),
         (
             "tests.value",
@@ -993,6 +1012,7 @@ fn beside(path: &str, test: &Test) -> Result<(), Error> {
         }
     }
     from_outside(path, test)?;
+    logged_by(path, test)?;
     if let Some(key) = &test.sysctl
         && test.value.is_none()
     {
@@ -1018,6 +1038,86 @@ fn beside(path: &str, test: &Test) -> Result<(), Error> {
             "1s to 10min: 30s, 2min",
             format!("{:?}", timeout.value.to_string()),
             "a second at least, and ten minutes at most",
+        ));
+    }
+    Ok(())
+}
+
+/// A command that reads the journal: by `logged_by` and `contains` beside
+/// it,
+/// a unit's name and the line's part, never turned round -- a line not
+/// said is no answer a wait can end -- and never by `journalctl` in the
+/// command, which read it once and raced journald for a line not read
+/// from its unit's stream yet (effect stage, 2026-12-20 and 2026-12-21),
+/// or found a file rotated under it.
+fn logged_by(path: &str, test: &Test) -> Result<(), Error> {
+    if let Some(command) = &test.command
+        && crate::expectations::reading::reads_the_journal(&command.value.join(" "))
+    {
+        return Err(invalid(
+            path,
+            at(command),
+            "tests.command",
+            "a command that reads the journal itself",
+            "logged_by beside the command, the unit that logs the line, and contains, what the \
+             line holds",
+            format!("{:?}", command.value.join(" ")),
+            "take journalctl out of the command, and write `logged_by:` and `contains:` beside it: \
+             the test daemon reads the journal whole, from before the command, and waits for \
+             the line within the test's timeout",
+        ));
+    }
+    let Some(unit) = &test.logged_by else {
+        return Ok(());
+    };
+    word(
+        path,
+        unit,
+        (
+            "tests.logged_by",
+            "a unit's name: unbound.service, atomos-feeds.service",
+        ),
+        |unit| unit.contains('.') && !unit.starts_with('.'),
+    )?;
+    // An empty needle is in every line: any line at all would hold it.
+    match &test.contains {
+        None => {
+            return Err(invalid(
+                path,
+                at(unit),
+                "tests.contains",
+                "a unit with no line to find in what it logs",
+                "contains beside logged_by: what the unit's line holds",
+                "logged_by without contains".to_owned(),
+                "write what the line the unit says after the command holds",
+            ));
+        }
+        Some(contains) if contains.value.trim().is_empty() => {
+            return Err(invalid(
+                path,
+                at(contains),
+                "tests.contains",
+                "a line of the journal that every line holds",
+                "what the unit's line holds, and not every line",
+                format!("{:?}", contains.value),
+                "write a part of the line the unit says after the command, which another line \
+                 would not hold",
+            ));
+        }
+        Some(_) => {}
+    }
+    if let Some(holds) = &test.holds
+        && !holds.value
+    {
+        return Err(invalid(
+            path,
+            at(holds),
+            "tests.holds",
+            "a line of the journal asked not to be said",
+            "holds: true, or no holds, beside logged_by",
+            "logged_by beside holds: false".to_owned(),
+            "ask for the line the unit says instead: that nothing was said is no answer a wait \
+             for it can end",
         ));
     }
     Ok(())

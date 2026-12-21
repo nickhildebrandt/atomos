@@ -11,7 +11,7 @@
 //! would give the units their keys, nothing of it is written, and each claim
 //! is said to be not built.
 
-use super::{Breaker, Check, Expectation, Level, Origin, Section, Why, quoted};
+use super::{Breaker, Check, Expectation, Level, Origin, Section, Why, quoted, reading};
 use crate::schema::Config;
 use crate::schema::backup::{
     ALLOWED_SIGNERS, Backup, DATASETS, DELEGATION_UNIT, ENDPOINT_ACCOUNT, ENDPOINT_UNIT, Holding,
@@ -114,10 +114,14 @@ fn endpoint(backup: &Backup) -> Expectation {
             "shown() {{ systemctl show --property=\"$1\" --value {ENDPOINT_UNIT}; }} && \
              [ \"$(shown ActiveState)\" = active ] && [ \"$(shown User)\" = {ENDPOINT_ACCOUNT} ] \
              && [ -z \"$(shown CapabilityBoundingSet)\" ] && \
-             ss -H -l -t -n \"sport = :{PORT}\" | grep -q . && \
-             journalctl --boot --quiet --output=cat --unit=atomos-keyring.service | grep -qF \
-             {}",
-            quoted(&format!("{ENDPOINT_UNIT} was given its credential host"))
+             ss -H -l -t -n \"sport = :{PORT}\" | grep -q . && {}",
+            reading::says(
+                "--boot --quiet --output=cat --unit=atomos-keyring.service",
+                &[&quoted(&format!(
+                    "{ENDPOINT_UNIT} was given its credential host"
+                ))],
+                reading::LATE
+            )
         )),
     }
 }
@@ -153,9 +157,11 @@ fn snapshotted(backup: &Backup, pool: &str) -> Expectation {
         id: format!("backup:snapshotted/{pool}"),
         level: Level::Three,
         origin: sent(backup),
+        // The run's lines waited for, as journald reads them from its stream
+        // after the run has ended, and read whole.
         check: script(format!(
             "systemctl start {unit} && run=$(systemctl show --property=InvocationID --value \
-             {unit}) && said=$(journalctl --quiet --output=cat \"_SYSTEMD_INVOCATION_ID=$run\") \
+             {unit}) && {said} && said=$({read}) \
              && taken=$(printf '%s\\n' \"$said\" | sed -n 's/.*@\\({SNAPSHOT_PREFIX}[0-9TZ]*\\) \
              {SNAPSHOTTED}.*/\\1/p') && [ -n \"$taken\" ] && while read -r name _; do \
              case $name in '#'*|'') continue ;; esac; \
@@ -167,10 +173,16 @@ fn snapshotted(backup: &Backup, pool: &str) -> Expectation {
              > \"$signature\" && machine=$(sed -n 's/^machine=//p' {SETTINGS}) && printf '%s\\n' \
              \"{NAMESPACE} $machine {pool}/$name@$taken $guid\" | ssh-keygen -q -Y verify -f \
              {ALLOWED_SIGNERS} -I \"$machine\" -n {NAMESPACE} -s \"$signature\" >/dev/null || exit 1; \
-             done < {DATASETS}/{pool}"
+             done < {DATASETS}/{pool}",
+            said = reading::says(RUN, &[&quoted(SNAPSHOTTED)], reading::LATE),
+            read = reading::read(RUN),
         )),
     }
 }
+
+/// The lines of the run whose invocation is `$run`, as a script asks the
+/// journal for them.
+const RUN: &str = "--quiet --output=cat \"_SYSTEMD_INVOCATION_ID=$run\"";
 
 /// What the endpoint's account may do with a pool's datasets, as the kernel
 /// holds it: send a snapshot raw, and nothing that is not -- a stream in
@@ -254,21 +266,25 @@ fn restorable(backup: &Backup, pool: &str) -> Expectation {
 
 /// The pool snapshotted twice, a second apart, its newest backups fetched
 /// back and checked as [`restorable`] has them, the check saying `said` of
-/// them, and what the fetch left released. What the check said is read
-/// from the journal after a cursor taken before it ran, once the journal
-/// has written all it was given: a run's invocation is not what its lines
-/// carry once it has ended.
+/// them, and what the fetch left released. What the check said is waited
+/// for in the journal after a cursor taken before it ran, as journald
+/// reads it from the check's stream: a run's invocation is not what its
+/// lines carry once it has ended.
 fn fetched_and_checked(pool: &str, said: &str) -> Check {
+    let after = format!(
+        "--quiet --output=cat --unit={} --after-cursor=\"$cursor\"",
+        check_unit(pool)
+    );
     script(format!(
-        "cursor=$(journalctl --quiet --show-cursor -n 1 --output=cat | \
-         sed -n 's/^-- cursor: //p') && [ -n \"$cursor\" ] && \
+        "cursor=$({cursor}) && \
          systemctl start {snapshot} && sleep 1 && systemctl start {snapshot} && \
-         systemctl start {fetch} && systemctl start {check} && journalctl --sync && \
-         said=$(journalctl --quiet --output=cat --unit={check} --after-cursor=\"$cursor\") && \
-         {{ printf '%s\\n' \"$said\" | grep -qF {} || {{ printf 'the check said: %s\\n' \
-         \"$said\" >&2; exit 1; }}; }} && systemctl start {}",
-        quoted(said),
+         systemctl start {fetch} && systemctl start {check} && \
+         {{ {said} || {{ printf 'the check said: %s\\n' \"$({read})\" >&2; exit 1; }}; }} && \
+         systemctl start {}",
         release_unit(pool),
+        cursor = reading::cursor(),
+        said = reading::says(&after, &[&quoted(said)], reading::LATE),
+        read = reading::read(&after),
         snapshot = snapshot_unit(pool),
         fetch = fetch_unit(pool),
         check = check_unit(pool),

@@ -1,0 +1,202 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! How a claim reads the journal: by the test daemon, never by `journalctl`
+//! in a script.
+//!
+//! The daemon reads `journalctl` whole -- again, where it says it left a
+//! file out, which a rotation between its listing of the journal and its
+//! opening of a file makes it do -- and waits for a line that journald has
+//! not read yet from a program's stream (`atomos-testd`'s `journal`
+//! module). A claim whose command is `journalctl` itself is read so by the
+//! daemon; a script reads the journal by the daemon's verbs, which this
+//! module writes ([`says`], [`read`], [`cursor`]). A script that ran
+//! `journalctl` to read failed on a machine that held what it claimed
+//! (effect stage, 2026-12-20 and 2026-12-21): what [`reads_the_journal`]
+//! finds, which every claim of every module is held to having none of, and
+//! an operator's test refused for (`logged_by:` is how it reads the journal).
+
+/// The test daemon, where a test image has it: what a claim's script runs
+/// to read the journal, and the program the image's unit starts.
+pub const TESTD: &str = "/usr/lib/atomos/atomos-testd";
+
+/// How long a script waits for a line a program has just written to reach
+/// the journal, in seconds: journald reads it from the program's stream
+/// after the program has gone on, or ended -- in the effect stage up to
+/// tens of milliseconds after the next command read (2026-12-20) -- and
+/// half a minute is that, and a machine loaded many times over.
+pub const LATE: u32 = 30;
+
+/// The program a script is never to read the journal with.
+const JOURNALCTL: &str = "journalctl";
+
+/// What `journalctl` does besides reading the journal: write what journald
+/// holds, move it, or take files away.
+const NOT_READING: [&str; 7] = [
+    "--sync",
+    "--flush",
+    "--rotate",
+    "--relinquish-var",
+    "--vacuum-size",
+    "--vacuum-time",
+    "--vacuum-files",
+];
+
+/// What ends a command in a script: a pipe, a list, a group or a
+/// substitution closed, a line.
+const ENDS: [char; 7] = ['|', ';', '&', ')', '}', '`', '\n'];
+
+/// What else bounds a word in a script without ending its command: a quote,
+/// an escape, a redirection, a substitution opened.
+const BOUNDS: [char; 6] = ['\'', '"', '\\', '<', '>', '('];
+
+/// Whether `script` -- a shell's script, or a command's words joined by
+/// spaces -- runs `journalctl` to read the journal: by its name or by any
+/// path, unless a word up to the end of its command writes, moves or
+/// takes away what journald holds (`--sync`, `--flush`, `--rotate`,
+/// `--relinquish-var`, `--vacuum-*`), or its words ask for the header of a
+/// file named (`--header` with `--file`), which it opens by its name
+/// without listing the journal.
+#[must_use]
+pub fn reads_the_journal(script: &str) -> bool {
+    let bound = |c: char| c.is_whitespace() || ENDS.contains(&c) || BOUNDS.contains(&c);
+    script.match_indices(JOURNALCTL).any(|(at, _)| {
+        let before = script[..at].chars().next_back();
+        let after = script[at + JOURNALCTL.len()..].chars().next();
+        // A word of its own, or a path's last part: not `read-journalctl`.
+        let named =
+            before.is_none_or(|before| before == '/' || bound(before)) && after.is_none_or(bound);
+        let command = &script[at + JOURNALCTL.len()..];
+        let command = &command[..command.find(ENDS).unwrap_or(command.len())];
+        let words: Vec<&str> = command
+            .split(|c: char| c.is_whitespace() || BOUNDS.contains(&c))
+            .filter(|word| !word.is_empty())
+            .collect();
+        let given = |verb: &str| {
+            words.iter().any(|word| {
+                *word == verb
+                    || word
+                        .strip_prefix(verb)
+                        .is_some_and(|rest| rest.starts_with('='))
+            })
+        };
+        let reads_no_list =
+            NOT_READING.iter().any(|verb| given(verb)) || (given("--header") && given("--file"));
+        named && !reads_no_list
+    })
+}
+
+/// A script's command that holds where `journalctl arguments` prints a
+/// line holding every one of `parts`, read again for `within` seconds at
+/// most -- quiet where it does, as `grep -q` is, and saying what it read
+/// where it never did. `arguments` and each part are as the shell reads
+/// them: a text quoted, as the expectations quote a word for a shell, or a
+/// variable, `"$mark"`.
+#[must_use]
+pub fn says(arguments: &str, parts: &[&str], within: u32) -> String {
+    let mut said = format!("{TESTD} journal-says --within {within}");
+    for part in parts {
+        said.push_str(" --contains ");
+        said.push_str(part);
+    }
+    format!("{said} -- {arguments}")
+}
+
+/// A script's command that holds where `journalctl arguments` prints
+/// `line`, whole, read again for `within` seconds at most: [`says`]'s, for
+/// a line that is to be exactly so, written as it is.
+#[must_use]
+pub fn says_line(arguments: &str, line: &str, within: u32) -> String {
+    format!("{TESTD} journal-says --within {within} --line {line} -- {arguments}")
+}
+
+/// A script's command that prints what `journalctl arguments` prints, read
+/// whole -- and nothing, failing, where it never was: for a substitution,
+/// `said=$(...)`, whose assignment then fails.
+#[must_use]
+pub fn read(arguments: &str) -> String {
+    format!("{TESTD} read-journal {arguments}")
+}
+
+/// A script's command that prints where the journal ends now, for a read of
+/// what came after (`--after-cursor=`).
+#[must_use]
+pub fn cursor() -> String {
+    format!("{TESTD} journal-cursor")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::reads_the_journal;
+
+    #[test]
+    fn a_script_that_runs_journalctl_to_read_is_found_however_it_names_it() {
+        for script in [
+            "journalctl --boot --unit=unbound.service | grep -qF 'rpz: applied'",
+            "said=$(journalctl --quiet --output=cat \"_SYSTEMD_INVOCATION_ID=$run\")",
+            "/usr/bin/journalctl -b -o cat",
+            "echo x | systemd-cat -t claim && journalctl --sync && journalctl --boot | grep x",
+            "{ journalctl -b; }",
+            "`journalctl -b`",
+            "journalctl",
+            "n=0; until journalctl --since=@$since | grep -qxF ok; do sleep 1; done",
+            "sh -c 'journalctl -b' | grep -q x",
+            "sh -c \"journalctl\"",
+            "journalctl>said",
+            "journalctl<&- -b",
+            "journalctl --header",
+            "journalctl --header --unit=sshd.service",
+            "journalctl --file=\"$file\" -o cat",
+            "journalctl --synced-later -b",
+        ] {
+            assert!(reads_the_journal(script), "{script}");
+        }
+    }
+
+    #[test]
+    fn journalctl_that_writes_moves_or_reads_a_named_header_and_the_daemon_s_verbs_are_not_reads() {
+        for script in [
+            "systemd-cat -t claim && journalctl --sync",
+            "journalctl --rotate; journalctl --vacuum-time=1s",
+            "journalctl --relinquish-var && journalctl --flush",
+            "journalctl --header --file=\"$file\" | grep -q sealed",
+            "journalctl --file \"$file\" --header",
+            "sh -c 'journalctl --sync'",
+            "sh -c \"journalctl --vacuum-files=1\"",
+            "/usr/lib/atomos/atomos-testd read-journal --boot",
+            "/usr/lib/atomos/atomos-testd journal-says --within 30 --contains x -- --boot",
+            "systemctl status systemd-journald",
+            "echo journalctl-like",
+            "cat /etc/journalctl.conf",
+        ] {
+            assert!(!reads_the_journal(script), "{script}");
+        }
+    }
+
+    #[test]
+    fn the_verbs_are_written_with_their_words_quoted_as_the_shell_reads_them() {
+        assert_eq!(
+            super::says(
+                "--boot --unit=unbound.service",
+                &[
+                    &super::super::quoted("rpz: applied"),
+                    &super::super::quoted("it's")
+                ],
+                30
+            ),
+            "/usr/lib/atomos/atomos-testd journal-says --within 30 --contains 'rpz: applied' \
+             --contains 'it'\\''s' -- --boot --unit=unbound.service"
+        );
+        assert_eq!(
+            super::says_line("--boot", "\"$mark\"", 0),
+            "/usr/lib/atomos/atomos-testd journal-says --within 0 --line \"$mark\" -- --boot"
+        );
+        assert_eq!(
+            super::read("--boot -o cat"),
+            "/usr/lib/atomos/atomos-testd read-journal --boot -o cat"
+        );
+        assert_eq!(
+            super::cursor(),
+            "/usr/lib/atomos/atomos-testd journal-cursor"
+        );
+    }
+}

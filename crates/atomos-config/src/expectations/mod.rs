@@ -39,6 +39,7 @@ mod networks;
 mod nss;
 mod operator_tests;
 mod packages;
+pub mod reading;
 mod services;
 mod ssh;
 mod state;

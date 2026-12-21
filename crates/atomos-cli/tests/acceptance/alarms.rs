@@ -564,7 +564,13 @@ pub(crate) fn only_the_service_asks(desktop: &Desktop) {
     );
     let refusal = desktop.line_of(
         "-u atomos-wake",
-        |line| line.contains("a connection is refused: ") && line.contains("is not in user"),
+        // The broker judges a caller by atomos-peer since the location's
+        // grants (bf8aeec82): a process outside the service's unit is in
+        // none of the units that may ask.
+        |line| {
+            line.contains("a connection is refused: ")
+                && line.contains("is in none of the units that may ask")
+        },
         Timeout::Answer.duration(),
     );
     println!("{refusal}");

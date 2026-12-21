@@ -447,6 +447,112 @@ fn an_operators_command_runs_as_written_and_runs_out_of_time_failing_either_way(
 }
 
 #[test]
+fn a_line_an_operators_unit_logs_is_read_after_the_command_by_the_daemon_and_a_command_reading_it_refused()
+ {
+    // The daemon takes the cursor, runs the command under the test's
+    // timeout and waits for the unit's line within it.
+    let check = test_claim(
+        "  - name: refused\n    command: [/usr/bin/dig, listed.example]\n    logged_by: \
+         unbound.service\n    contains: \"rpz: applied [feodo]\"\n    timeout: 2min\n",
+        "refused",
+    );
+    // A failure points at the unit that never logged the line.
+    assert_eq!(check.origin.field, "tests.logged_by");
+    assert!(matches!(check.breaker, Breaker::Unbreakable(..)));
+    let Check::CommandSucceeds { argv } = &check.check else {
+        panic!("{:?}", check.check);
+    };
+    assert_eq!(
+        argv,
+        &[
+            atomos_config::expectations::reading::TESTD,
+            "journal-after",
+            "--unit",
+            "unbound.service",
+            "--contains",
+            "rpz: applied [feodo]",
+            "--within",
+            "120",
+            "--",
+            "timeout",
+            "120",
+            "/usr/bin/dig",
+            "listed.example",
+        ]
+    );
+    // A command that reads the journal itself, however it names
+    // journalctl, is refused for `logged_by`; one that only writes it is not.
+    for (block, field, problem) in [
+        (
+            "  - name: t\n    command: [/usr/bin/sh, -c, \"journalctl -u unbound.service | grep -q \
+             rpz\"]\n",
+            "tests.command",
+            "a command that reads the journal itself",
+        ),
+        (
+            "  - name: t\n    command: [/usr/bin/journalctl, --boot]\n",
+            "tests.command",
+            "a command that reads the journal itself",
+        ),
+        (
+            "  - name: t\n    command: [/usr/bin/true]\n    logged_by: unbound.service\n",
+            "tests.contains",
+            "a unit with no line to find in what it logs",
+        ),
+        (
+            "  - name: t\n    command: [/usr/bin/true]\n    logged_by: unbound.service\n    \
+             contains: \" \"\n",
+            "tests.contains",
+            "a line of the journal that every line holds",
+        ),
+        (
+            "  - name: t\n    command: [/usr/bin/true]\n    logged_by: unbound\n    contains: x\n",
+            "tests.logged_by",
+            "not a name of that kind",
+        ),
+        (
+            "  - name: t\n    command: [/usr/bin/true]\n    logged_by: unbound.service\n    \
+             contains: x\n    holds: false\n",
+            "tests.holds",
+            "a line of the journal asked not to be said",
+        ),
+        (
+            "  - name: t\n    file: /etc/hostname\n    logged_by: unbound.service\n",
+            "tests.logged_by",
+            "a field of another kind",
+        ),
+        (
+            "  - name: t\n    unit: unbound.service\n    contains: x\n",
+            "tests.contains",
+            "a field of another kind",
+        ),
+    ] {
+        let parsed = alone(&format!("tests:\n{block}"));
+        let Err(atomos_config::error::Error::Invalid(refused)) = &parsed else {
+            panic!("{block}: {parsed:?}");
+        };
+        assert_eq!(
+            (refused.field.as_str(), refused.problem.as_str()),
+            (field, problem),
+            "{block}"
+        );
+    }
+    let refused = alone("tests:\n  - name: t\n    command: [/usr/bin/journalctl, --boot]\n");
+    let Err(atomos_config::error::Error::Invalid(refused)) = &refused else {
+        panic!("{refused:?}");
+    };
+    assert!(
+        refused
+            .remedy
+            .contains("write `logged_by:` and `contains:`"),
+        "{}",
+        refused.remedy
+    );
+    alone("tests:\n  - name: t\n    command: [/usr/bin/journalctl, --sync]\n")
+        .expect("a command that writes the journal");
+}
+
+#[test]
 fn the_ready_kinds_of_q_254_and_q_256_hold_here_as_they_hold_on_the_machine() {
     // Q-254: a group, a package of Debian's -- of a version beginning so --
     // a link and where it points, a port something listens on; Q-256: memory

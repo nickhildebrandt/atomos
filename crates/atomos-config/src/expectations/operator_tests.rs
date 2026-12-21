@@ -63,13 +63,28 @@ fn claimed(test: &Test) -> Option<Expectation> {
 )]
 fn of_itself(test: &Test, kind: Kind<'_>, not: bool) -> Option<Made> {
     Some(match kind {
-        Kind::Command(argv) => (
-            "tests.command",
-            argv.defined.line(),
-            Level::Three,
-            command(&argv.value, test.timeout_seconds(), not),
-            Breaker::Unbreakable(Why::Operators, AN_OPERATORS_COMMAND),
-        ),
+        // A logged line is what such a test claims, so a failure points at
+        // the unit that never logged it.
+        Kind::Command(argv) => match (&test.logged_by, &test.contains) {
+            (Some(unit), Some(contains)) => (
+                "tests.logged_by",
+                unit.defined.line(),
+                Level::Three,
+                journal_after(
+                    &argv.value,
+                    (&unit.value, &contains.value),
+                    test.timeout_seconds(),
+                ),
+                Breaker::Unbreakable(Why::Operators, AN_OPERATORS_COMMAND),
+            ),
+            _ => (
+                "tests.command",
+                argv.defined.line(),
+                Level::Three,
+                command(&argv.value, test.timeout_seconds(), not),
+                Breaker::Unbreakable(Why::Operators, AN_OPERATORS_COMMAND),
+            ),
+        },
         Kind::File(file, contains) => {
             let contains = contains.map(|needle| needle.value.as_str());
             (
@@ -755,6 +770,30 @@ fn command(argv: &[String], seconds: u32, not: bool) -> Check {
     ]);
     turned.extend(run);
     Check::CommandSucceeds { argv: turned }
+}
+
+/// A command, and a line of `unit`'s holding `contains` after it, asked by
+/// the test daemon (`atomos-testd journal-after`): the journal's cursor
+/// taken before the command, the command run under `timeout`, and the
+/// unit's lines after the cursor read whole until one holds it -- all of
+/// it within the test's `seconds`.
+fn journal_after(argv: &[String], (unit, contains): (&str, &str), seconds: u32) -> Check {
+    let limit = seconds.to_string();
+    let mut run = words(&[
+        super::reading::TESTD,
+        "journal-after",
+        "--unit",
+        unit,
+        "--contains",
+        contains,
+        "--within",
+        &limit,
+        "--",
+        "timeout",
+        &limit,
+    ]);
+    run.extend(argv.iter().cloned());
+    Check::CommandSucceeds { argv: run }
 }
 
 /// A script of `sh`'s, its arguments `$0` on, holding where it ends with 0

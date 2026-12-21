@@ -133,7 +133,11 @@ pub(super) fn unbuilt(config: &Config) -> Option<&'static str> {
 /// moment before; mended by the settings and the unit it had and a start
 /// anew, which keeps the address it learns then.
 fn kept(domain: &str, (field, line): (&'static str, u64)) -> Expectation {
-    let said = quoted(&format!("atomos-dyndns: {domain} is {ELSEWHERE}"));
+    let said = super::reading::says_line(
+        &format!("--boot --unit={UNIT} --output=cat --after-cursor=\"$cursor\""),
+        &quoted(&format!("atomos-dyndns: {domain} is {ELSEWHERE}")),
+        super::reading::LATE,
+    );
     let dropped = format!("/run/systemd/system/{UNIT}.d/99-atomos-broken.conf");
     Expectation {
         breaker: Breaker::Commands {
@@ -142,9 +146,9 @@ fn kept(domain: &str, (field, line): (&'static str, u64)) -> Expectation {
                  {{ grep -v -e '^interface ' -e '^address_from ' -e '^every ' {KEPT_ASIDE}; \
                  echo 'interface lo'; }} > {SETTINGS} && mkdir -p /run/systemd/system/{UNIT}.d \
                  && printf '[Service]\\nRestrictAddressFamilies=AF_NETLINK\\n' > {dropped} && \
-                 systemctl daemon-reload && since=$(date +%s) && systemctl restart {UNIT} && \
-                 n=0 && until journalctl --boot --unit={UNIT} --output=cat --since=@$since | \
-                 grep -qxF {said}; do n=$((n + 1)); test $n -lt 30 || exit 1; sleep 1; done"
+                 systemctl daemon-reload && cursor=$({cursor}) && systemctl restart {UNIT} && \
+                 {said}",
+                cursor = super::reading::cursor(),
             ),
             mends: format!(
                 "cat {KEPT_ASIDE} > {SETTINGS} && rm {KEPT_ASIDE} {dropped} && systemctl \
@@ -233,9 +237,12 @@ fn learned(name: &str, line: u64) -> Expectation {
                 "-c".to_owned(),
                 format!(
                     "a=$(ip -4 -o address show dev {name} scope global | \
-                     awk '{{print $4}}' | cut -d/ -f1 | head -n 1) && test -n \"$a\" && \
-                     {} | grep -qxF \"atomos-dyndns: the address is $a, as {name} says\"",
-                    journal().join(" ")
+                     awk '{{print $4}}' | cut -d/ -f1 | head -n 1) && test -n \"$a\" && {}",
+                    super::reading::says_line(
+                        &journal()[1..].join(" "),
+                        &format!("\"atomos-dyndns: the address is $a, as {name} says\""),
+                        super::reading::LATE
+                    )
                 ),
             ],
         },

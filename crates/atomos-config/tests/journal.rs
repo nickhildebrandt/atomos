@@ -336,14 +336,17 @@ fn what_journald_writes_now_is_claimed_found_in_the_kept_journal() {
             .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
             .expect("a directory of the test's own");
         let at = temporary.path();
+        // journald's sync, and the daemon's wait for the line in the
+        // journal on the pool: there where it is kept there.
         for (tool, script) in [
             ("systemd-cat", "cat >> \"$SAID\""),
+            ("journalctl", "[ \"$*\" = --sync ]"),
             (
-                "journalctl",
-                "case \"$*\" in --sync) ;; \
-                 '--directory=/var/log/journal --boot --quiet --output=cat \
-                 --identifier=atomos-claim') [ -n \"$KEPT\" ] && cat \"$SAID\" ;; \
-                 *) exit 2 ;; esac",
+                "atomos-testd",
+                "[ \"$1 $2 $3 $4\" = 'journal-says --within 30 --line' ] || exit 2; line=$5; \
+                 shift 5; [ \"$*\" = '-- --directory=/var/log/journal --boot --quiet \
+                 --output=cat --identifier=atomos-claim' ] || exit 2; \
+                 [ -n \"$KEPT\" ] && grep -qxF \"$line\" \"$SAID\"",
             ),
         ] {
             atomos_testkit::executable::write(
@@ -352,8 +355,13 @@ fn what_journald_writes_now_is_claimed_found_in_the_kept_journal() {
                 0o755,
             );
         }
+        let testd = at.join("atomos-testd").display().to_string();
         std::process::Command::new(&argv[0])
-            .args(&argv[1..])
+            .args(
+                argv[1..]
+                    .iter()
+                    .map(|word| word.replace(atomos_config::expectations::reading::TESTD, &testd)),
+            )
             .env("PATH", format!("{}:/usr/bin:/bin", at.display()))
             .env("SAID", at.join("said"))
             .env("KEPT", if kept_on_the_pool { "1" } else { "" })
