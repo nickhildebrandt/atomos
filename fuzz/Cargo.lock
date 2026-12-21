@@ -141,6 +141,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-bluetooth"
+version = "0.1.0"
+dependencies = [
+ "atomos-dbus",
+ "atomos-error",
+ "atomos-journal",
+ "atomos-peer",
+ "atomos-syscall",
+ "atomos-varlink",
+ "serde_json",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-brake"
 version = "0.1.0"
 dependencies = [
@@ -614,6 +628,7 @@ dependencies = [
  "atomos-archive",
  "atomos-archive-manager-model",
  "atomos-archive-reader",
+ "atomos-bluetooth",
  "atomos-brake",
  "atomos-bus",
  "atomos-cache",
@@ -1560,6 +1575,7 @@ dependencies = [
 name = "atomos-settingsd"
 version = "0.1.0"
 dependencies = [
+ "atomos-bluetooth",
  "atomos-dbus",
  "atomos-error",
  "atomos-journal",

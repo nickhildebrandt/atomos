@@ -123,7 +123,7 @@ impl PeerConnection {
     pub fn call(&mut self, call: &Message, within: Duration) -> Result<Message, Error> {
         let deadline = Deadline::after(within);
         let serial = self.wire.send(call, deadline)?;
-        self.wire.answer(serial, deadline)
+        self.wire.answer(serial, None, deadline)
     }
 
     /// The next message that came and no call took, within `within`.
