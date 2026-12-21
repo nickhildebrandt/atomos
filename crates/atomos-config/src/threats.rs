@@ -147,6 +147,10 @@ pub const REACHED: &[(&str, &str)] = &[
         "pki.goog",
         "Google Trust Services' revocation lists and OCSP",
     ),
+    (
+        "api.met.no",
+        "MET Norway's forecasts, which a desktop's forecast service asks (decision 0206)",
+    ),
 ];
 
 /// A machine's DNS threat protection.

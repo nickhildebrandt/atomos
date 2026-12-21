@@ -502,6 +502,10 @@ BREAKERS=(
     "check_modules_leave_the_record|breaker_record_moved|-|crates/atomos-modules/src is not there"
     "check_modules_leave_the_record|breaker_record_taken|-|crates/atomos-modules/src/lib.rs:2 takes the record its step is checked against"
     "check_breaker_list|breaker_list_unbroken_check|-|check_without_breakers has no breakers"
+    "check_crate_count|breaker_crate_count_manifest|-|Cargo.toml says three crates, and the workspace has two members"
+    "check_crate_count|breaker_crate_count_all|-|CONTRIBUTING.md says three crates, and the workspace has two members"
+    "check_crate_count|breaker_crate_count_table|-|CONTRIBUTING.md §5 lists one crate in its table, and the workspace has two members"
+    "check_crate_count|breaker_crate_count_growth|-|CONTRIBUTING.md, at the end of how the list grew, says three crates, and the workspace has two members"
     "check_skips_allowed|breaker_skips_allow_a_tool|-|allows a check whose tool is missing"
     "check_skips_allowed|breaker_skips_printed_by_a_test|-|crates/atomos-alpha/tests/a.rs:2 prints a skip of its own"
     "check_host_tools|breaker_host_tools_uninstalled|-|cargo-frobnicate, which ci/host-setup.sh does not install"
@@ -1263,9 +1267,10 @@ stage_commit() {
 # is read as it ships rather than transliterated. Adding a path here is a
 # visible diff.
 LANGUAGE_ALLOWLIST=("crates/atomos-config/data/iso3166.tab")
-# The Clocks' places, written as libgweather writes them (decision 0108):
-# proper names, which libgweather's catalogue looks up by those very letters.
-LANGUAGE_ALLOWLIST+=("crates/atomos-clocks-model/data/locations.tsv")
+# The desktop's places, written as libgweather writes them (decisions 0108
+# and 0206): proper names, which libgweather's catalogue looks up by those
+# very letters.
+LANGUAGE_ALLOWLIST+=("crates/atomos-places/data/locations.tsv")
 # A message catalogue is a translation by definition: atomos Desktop ships
 # every language (docs/desktop/rules.md section 9, decision 0105), so a
 # catalogue -- a desktop crate's po/<language>.po, or a test's catalogue
@@ -1447,6 +1452,7 @@ GPL_CRATES+=(atomos-sound-recorder atomos-sound-recorder-model)
 GPL_CRATES+=(atomos-archive-manager atomos-archive-manager-model)
 GPL_CRATES+=(atomos-compositor atomos-multiprecision)
 GPL_CRATES+=(atomos-text-editor atomos-text-editor-model)
+GPL_CRATES+=(atomos-places atomos-weather atomos-weather-model)
 
 # The crates of the atomos Desktop that run on GLib's main loop (§14,
 # decision 0103): the apps, their kit and their harness, which alone may be
@@ -1987,6 +1993,9 @@ check_dependency_direction() {
         # nothing else, so that every program that links no GLib -- the
         # keyring, a broker -- may reach it.
         "atomos-dbus: atomos-syscall"
+        # The weather forecasts of a desktop machine (decision 0206): MET
+        # Norway's over atomos's HTTPS, served over Varlink.
+        "atomos-forecasts: atomos-https atomos-journal atomos-syscall atomos-varlink atomos-version"
         # The confinement of the desktop's helpers (decision 0139): the
         # launcher and the layers a helper lays itself, over the kernel's
         # interface, saying a layer it could not lay as the journal reads
@@ -2059,10 +2068,20 @@ check_dependency_direction() {
         "atomos-multiprecision:"
         "atomos-calculator-model: atomos-gettext atomos-multiprecision"
         "atomos-calculator: atomos-calculator-model atomos-desktop-kit atomos-gettext atomos-journal atomos-version"
-        "atomos-clocks-model: atomos-gettext"
+        # The desktop's places, libgweather's table, its reader and its
+        # search (decisions 0108 and 0206): a leaf, which the Clocks', the
+        # Weather's and their programs read as one table.
+        "atomos-places:"
+        "atomos-clocks-model: atomos-gettext atomos-places"
         "atomos-clocks-interface: atomos-clocks-model atomos-gettext"
         "atomos-clocks-alarms: atomos-clocks-interface atomos-clocks-model atomos-gettext atomos-journal atomos-syscall atomos-textdomain atomos-version"
-        "atomos-clocks: atomos-clocks-interface atomos-clocks-model atomos-desktop-kit atomos-gettext atomos-journal atomos-version atomos-syscall"
+        "atomos-clocks: atomos-clocks-interface atomos-clocks-model atomos-desktop-kit atomos-gettext atomos-journal atomos-places atomos-version atomos-syscall"
+        # The Weather (decision 0206): its model reads the forecast
+        # service's answer and the places; the program asks the service
+        # over atomos's own Varlink, the protocol of the system layer the
+        # service belongs to.
+        "atomos-weather-model: atomos-gettext atomos-places"
+        "atomos-weather: atomos-weather-model atomos-desktop-kit atomos-gettext atomos-journal atomos-places atomos-varlink atomos-version"
         "atomos-sound-recorder-model: atomos-gettext"
         "atomos-sound-recorder: atomos-desktop-kit atomos-gettext atomos-journal atomos-sound-recorder-model atomos-version"
         # The tar and ZIP formats, read and written by atomos itself
@@ -2191,6 +2210,94 @@ breaker_direction_target() {
     printf '\n[target.%s.dependencies]\natomos-textdomain = { path = "../atomos-textdomain" }\n' "'cfg(unix)'" \
         >>"$1/crates/atomos-gettext/Cargo.toml"
     check_dependency_direction
+}
+
+# §5: the number of crates the workspace has is written three times -- the
+# first line of Cargo.toml, "All <n> crates" and the last of the list's
+# growth in CONTRIBUTING.md -- and counted once more, by the table of §5,
+# a row a crate. Each is the workspace's members, so that a crate added or
+# taken away is counted in all four or the stage fails.
+check_crate_count() {
+    ask_breakers check_crate_count || return
+    have_python "the crates counted" || return
+    local said line
+    if ! said="$(python3 -I -c '
+import re, sys, tomllib
+
+root = sys.argv[1]
+ones = "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen".split()
+tens = "twenty thirty forty fifty sixty seventy eighty ninety".split()
+words = {word: number for number, word in enumerate(ones)}
+for index, ten in enumerate(tens):
+    words[ten] = 20 + 10 * index
+    for one in range(1, 10):
+        words[f"{ten}-{ones[one]}"] = 20 + 10 * index + one
+named = {number: word for word, number in words.items()}
+
+with open(f"{root}/Cargo.toml", "rb") as manifest:
+    members = len(tomllib.load(manifest)["workspace"]["members"])
+with open(f"{root}/Cargo.toml", encoding="utf-8") as manifest:
+    first = manifest.readline()
+with open(f"{root}/CONTRIBUTING.md", encoding="utf-8") as contributing:
+    text = contributing.read()
+
+def said(where, number):
+    have = named.get(members, str(members))
+    print(f"{where} says {number} crates, and the workspace has {have} members")
+
+found = re.match(r"# The ([a-z-]+) crates of CONTRIBUTING\.md §5", first)
+if not found or words.get(found.group(1)) != members:
+    said("Cargo.toml", found.group(1) if found else "no number of")
+found = re.search(r"All ([a-z-]+) crates are created on day one", text)
+if not found or words.get(found.group(1)) != members:
+    said("CONTRIBUTING.md", found.group(1) if found else "no number of")
+found = re.search(r"then ([a-z-]+), each time deliberately", text)
+if not found or words.get(found.group(1)) != members:
+    said("CONTRIBUTING.md, at the end of how the list grew,", found.group(1) if found else "no number of")
+section = re.search(r"^## §5\b.*?(?=^## §)", text, re.M | re.S)
+rows = len(re.findall(r"^\| `atomos-[a-z0-9-]+` \|", section.group(0) if section else "", re.M))
+if rows != members:
+    listed = named.get(rows, str(rows))
+    have = named.get(members, str(members))
+    noun = "crate" if rows == 1 else "crates"
+    print(f"CONTRIBUTING.md §5 lists {listed} {noun} in its table, and the workspace has {have} members")
+' "$REPO_ROOT")"; then
+        fail "the crates could not be counted (§5)"
+        return
+    fi
+    while IFS= read -r line; do
+        [ -n "$line" ] || continue
+        fail "$line (§5)"
+        action "count the crate in all four: Cargo.toml's first line, \"All <n> crates\", the list's growth and the table of §5"
+    done <<<"$said"
+    [ -n "$said" ] || note "the workspace's crates are counted alike in Cargo.toml and CONTRIBUTING.md"
+}
+
+# A workspace of two members, written as three or listed as one: $2 the
+# manifest's number, $3 the "All" sentence's, $4 the table's second row,
+# $5 the last of the list's growth.
+crate_count_workspace() {
+    mkdir -p "$1/crates/atomos-alpha" "$1/crates/atomos-beta"
+    printf '# The %s crates of CONTRIBUTING.md §5, each added deliberately.\n[workspace]\nmembers = ["crates/atomos-alpha", "crates/atomos-beta"]\n' "$2" \
+        >"$1/Cargo.toml"
+    printf '# Contributing\n\n## §5 Crates\n\nAll %s crates are created on day one, even while empty.\n\nThe list grew from one, then %s, each time deliberately.\n\n| Crate | What |\n| --- | --- |\n| `atomos-alpha` | A |\n%s\n## §6 Next\n' \
+        "$3" "$5" "$4" >"$1/CONTRIBUTING.md"
+}
+breaker_crate_count_manifest() {
+    crate_count_workspace "$1" three two '| `atomos-beta` | B |' two
+    check_crate_count
+}
+breaker_crate_count_all() {
+    crate_count_workspace "$1" two three '| `atomos-beta` | B |' two
+    check_crate_count
+}
+breaker_crate_count_table() {
+    crate_count_workspace "$1" two two '' two
+    check_crate_count
+}
+breaker_crate_count_growth() {
+    crate_count_workspace "$1" two two '| `atomos-beta` | B |' three
+    check_crate_count
 }
 
 # §4 ("The one cryptography crate"), decision 0074: atomos-cryptography is
@@ -6013,7 +6120,7 @@ check_one_way_of_speaking() {
     # and a helper's one line, that it could not confine itself and ends
     # (decision 0139), in the one file that lays its layers -- a helper
     # links no GTK, so not the kit's.
-    local exempt='^crates/atomos-(output|tui|init|testd|keyring|dyndns|pools|update|feeds|ingress|network-manager|node|wake|clocks-alarms|location)/|^crates/atomos-desktop-kit/src/journal\.rs$|^crates/atomos-confinement/src/layers/mod\.rs$'
+    local exempt='^crates/atomos-(output|tui|init|testd|keyring|dyndns|pools|update|feeds|ingress|network-manager|node|wake|clocks-alarms|location|forecasts)/|^crates/atomos-desktop-kit/src/journal\.rs$|^crates/atomos-confinement/src/layers/mod\.rs$'
     # The compositor is a program inside an image too, which the unit that
     # runs it reads; its journal lines are written in one file, as the kit's.
     exempt="$exempt|^crates/atomos-compositor/src/journal\\.rs\$"
@@ -6107,6 +6214,7 @@ stage_contract() {
     check_property_cases
     check_test_durations
     check_executables_written_apart
+    check_crate_count
     check_released_ports
     check_uninterrupted_streams
     check_bounded_programs
@@ -8366,6 +8474,11 @@ oracle_groups() {
         # Debian's dbus-daemon and against atomos-dbus's own server side
         # (decision 0150).
         "atomos-dbus:dbus-daemon busctl gdbus dbus-send"
+        # systemd's own Varlink tool, which validates the forecast service's
+        # interface and calls the running program, and systemd's verifier,
+        # which reads its two units (decision 0206).
+        "atomos-forecasts:varlinkctl:systemd_s_varlinkctl_"
+        "atomos-forecasts:systemd-analyze:systemd_verifies_the_socket_the_service_and_the_timer"
         "atomos-desktop-kit:/usr/bin/glib-compile-schemas"
         # Debian's GNOME Calculator, whose --solve the Calculator's engine is
         # held to on the expressions both releases answer alike (decision
@@ -8376,12 +8489,19 @@ oracle_groups() {
         # test of a harness = false target, which runs whole in the crate's
         # general group and takes no filter.
         "atomos-calculator:/usr/bin/glib-compile-schemas"
-        # The tz database's own reader, which every zone of the Clocks' table
-        # of places is held to as jiff reads it (decision 0107); and
-        # libgweather's database, which the table is made from (decision
-        # 0108), a file and no program.
-        "atomos-clocks-model:/usr/bin/zdump"
-        "atomos-clocks-model:file=/usr/share/libgweather-4/Locations.xml:the_table_is_libgweather_s"
+        # The tz database's own reader, which every zone of the table of
+        # places the Clocks and the Weather read is held to as jiff reads it
+        # (decision 0107); and libgweather's database, which the table is
+        # made from (decisions 0108 and 0206), a file and no program.
+        "atomos-places:/usr/bin/zdump"
+        "atomos-places:file=/usr/share/libgweather-4/Locations.xml:the_table_is_libgweather_s"
+        # glibc's locale sources, whose LC_MEASUREMENT the Weather's units
+        # table is held to (decision 0206), files and no program.
+        "atomos-weather-model:file=/usr/share/i18n/locales/en_US:every_locale_measures_as_glibc_s_tables_say"
+        # The Weather's settings schema and its bundle of icons, compiled by
+        # GLib's compilers and held to the committed files its window tests
+        # read (decisions 0104 and 0109).
+        "atomos-weather:/usr/bin/glib-compile-schemas /usr/bin/glib-compile-resources /usr/bin/xmllint"
         # The Clocks' settings schema and their bundle of icons and sounds,
         # each compiled by GLib's compiler -- the bundle's SVG icons stripped
         # by xmllint, as its list asks -- and held to the committed file the

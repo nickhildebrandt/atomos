@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- The Weather's own in-window icons, compiled by make-resource.sh into
+     weather.gresource (decision 0109). From GNOME Weather 50.0's
+     data/icons/hicolor/scalable/status/, which upstream installed into the
+     hicolor theme: the conditions' large and small pictures, the hourly
+     view's symbol and the day parts' thermometer, under the prefix the
+     program gives IconTheme::add_resource_path. -->
+<gresources>
+  <gresource prefix="/de/ts13/atomos/Weather">
+    <file preprocess="xml-stripblanks">icons/scalable/status/temperature-symbolic.svg</file>
+    <file preprocess="xml-stripblanks">icons/scalable/status/weather-clear-large.svg</file>
+    <file preprocess="xml-stripblanks">icons/scalable/status/weather-clear-night-large.svg</file>
+    <file preprocess="xml-stripblanks">icons/scalable/status/weather-clear-night-small.svg</file>
+    <file preprocess="xml-stripblanks">icons/scalable/status/weather-clear-small.svg</file>
+    <file preprocess="xml-stripblanks">icons/scalable/status/weather-few-clouds-large.svg</file>
+    <file preprocess="xml-stripblanks">icons/scalable/status/weather-few-clouds-night-large.svg</file>
+    <file preprocess="xml-stripblanks">icons/scalable/status/weather-few-clouds-night-small.svg</file>
+    <file preprocess="xml-stripblanks">icons/scalable/status/weather-few-clouds-small.svg</file>
+    <file preprocess="xml-stripblanks">icons/scalable/status/weather-fog-large.svg</file>
+    <file preprocess="xml-stripblanks">icons/scalable/status/weather-fog-small.svg</file>
+    <file preprocess="xml-stripblanks">icons/scalable/status/weather-hourly-symbolic.svg</file>
+    <file preprocess="xml-stripblanks">icons/scalable/status/weather-overcast-large.svg</file>
+    <file preprocess="xml-stripblanks">icons/scalable/status/weather-overcast-small.svg</file>
+    <file preprocess="xml-stripblanks">icons/scalable/status/weather-showers-large.svg</file>
+    <file preprocess="xml-stripblanks">icons/scalable/status/weather-showers-scattered-large.svg</file>
+    <file preprocess="xml-stripblanks">icons/scalable/status/weather-showers-scattered-small.svg</file>
+    <file preprocess="xml-stripblanks">icons/scalable/status/weather-showers-small.svg</file>
+    <file preprocess="xml-stripblanks">icons/scalable/status/weather-snow-large.svg</file>
+    <file preprocess="xml-stripblanks">icons/scalable/status/weather-snow-small.svg</file>
+    <file preprocess="xml-stripblanks">icons/scalable/status/weather-storm-large.svg</file>
+    <file preprocess="xml-stripblanks">icons/scalable/status/weather-storm-small.svg</file>
+  </gresource>
+</gresources>

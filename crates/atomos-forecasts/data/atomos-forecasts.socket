@@ -1,0 +1,37 @@
+# The weather forecasts' socket (decision 0206): org.atomos.Forecasts, on
+# atomos's own Varlink. systemd listens, and starts atomos-forecasts.service
+# at the first connection.
+#
+# SocketMode=0666: every person's apps may ask -- the Weather app, its
+# search provider and the central search, in every session, each under its
+# own uid. What they may ask is two methods for the cell of a position, and
+# the service answers each with a forecast or why none. It sends nothing of
+# a person to MET: only the cell's centre, of two decimals. It keeps, in
+# its cache directory, readable by itself alone:
+# - each cell asked: its forecast, until seven days after the cell was
+#   last asked;
+# - for each cell, the users whose programs asked for it -- their uids,
+#   at most 16, each with when it last asked -- for a day after it last
+#   asked, so that Held, a search's call, describes a place only to a
+#   person who looked at it; forgotten then, and taken out of the file by
+#   the service's next start, which the hourly timer makes, and a run
+#   ends after an hour at most;
+# - for an hour, each cell given to a user and each cell asked of MET,
+#   which bound a user to 40 cells an hour and the machine to 60 requests;
+# - a cell's wait after a failure, until an hour after it is over, and
+#   MET's last request to wait, which names no cell.
+# Its journal names no cell and no user; only a cell's file that cannot be
+# read or written is named, by its path. It bounds every caller: 16
+# connections, 8 of one user, 4 KiB a call. The app's sandbox profile
+# names this socket and no network (R18.8).
+[Unit]
+Description=The weather forecasts' socket
+
+[Socket]
+ListenStream=/run/atomos-forecasts/org.atomos.Forecasts
+SocketMode=0666
+DirectoryMode=0755
+RemoveOnStop=yes
+
+[Install]
+WantedBy=sockets.target

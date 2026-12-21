@@ -5,7 +5,7 @@
 //! `data/ui/world-location-dialog.ui`): a search entry over the table of
 //! places, at most twelve results, one of which is chosen and added.
 //!
-//! The results are the model's ranked search (F9, F10, D32), named in the
+//! The results are `atomos-places`' ranked search (F9, F10, D32), named in the
 //! user's language. A place that has a clock already is marked and cannot
 //! be chosen a second time (F11); upstream let it be toggled and added
 //! again. Escape does not close the search bar, as upstream; it closes the
@@ -13,7 +13,7 @@
 
 mod imp;
 
-use atomos_clocks_model::locations::SEARCH_LIMIT;
+use atomos_places::SEARCH_LIMIT;
 use glib::prelude::*;
 use glib::subclass::prelude::*;
 use gtk::prelude::*;

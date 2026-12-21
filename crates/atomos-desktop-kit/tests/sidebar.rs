@@ -43,6 +43,7 @@ static PROGRAM: Program = Program {
         licence: Licence::Lgpl21OrLater,
     },
     libraries: &[],
+    sources: &[],
     manual: "desktop/sidebar-test",
     preferences: None,
     close: program::CLOSE_WINDOW,

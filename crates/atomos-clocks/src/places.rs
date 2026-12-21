@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The location table the world clocks are of: the engine's, compiled in
-//! and read once, the first time a place is looked up (after the window's
-//! first frame where no clock is kept).
+//! The location table the world clocks are of: `atomos-places`' table,
+//! compiled in and read once, the first time a place is looked up (after
+//! the window's first frame where no clock is kept).
 
-use atomos_clocks_model::locations::{Error as TableError, Place, Table};
 use atomos_desktop_kit::journal;
 use atomos_journal::Priority;
+use atomos_places::{Error as TableError, Place, Table};
 
 /// The table; none, said to the journal, where it does not read -- which
-/// the engine's tests of the committed table rule out.
+/// `atomos-places`' tests of the committed table rule out.
 #[must_use]
 pub fn table() -> Option<&'static Table> {
     read(Table::embedded())
@@ -36,7 +36,7 @@ fn read(table: Result<&'static Table, TableError>) -> Option<&'static Table> {
 
 #[cfg(test)]
 mod tests {
-    use atomos_clocks_model::locations::Table;
+    use atomos_places::Table;
 
     use super::{place, read, table};
 

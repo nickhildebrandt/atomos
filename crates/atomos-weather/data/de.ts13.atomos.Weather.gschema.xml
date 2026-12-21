@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- Ported from GNOME Weather 50.0's settings schema (data/org.gnome.Weather.gschema.xml),
+     the places kept by identifier (the porting specification, section 4). -->
+<schemalist>
+  <enum id="de.ts13.atomos.Weather.View">
+    <value value="0" nick="hourly"/>
+    <value value="1" nick="daily"/>
+  </enum>
+
+  <schema id="de.ts13.atomos.Weather" path="/de/ts13/atomos/Weather/" gettext-domain="atomos-weather">
+
+    <key name="places" type="as">
+      <default>[]</default>
+      <summary>Configured cities to show weather for</summary>
+      <description>
+        The places kept, each its identifier in the table of places, the place added last first.
+      </description>
+    </key>
+    <key name="automatic-location" type="b">
+      <default>true</default>
+      <summary>Automatic location</summary>
+      <description>
+        Whether the current location is asked of the desktop's location portal, at a city's accuracy, and its weather shown.
+      </description>
+    </key>
+    <key name="shown" type="s">
+      <default>''</default>
+      <summary>Place shown</summary>
+      <description>
+        The identifier of the place shown last; empty for the current location.
+      </description>
+    </key>
+    <key name="view" enum="de.ts13.atomos.Weather.View">
+      <default>'hourly'</default>
+      <summary>Forecast view</summary>
+      <description>The forecast shown last, hourly or daily.</description>
+    </key>
+    <key type="i" name="window-width">
+      <default>-1</default>
+      <summary>Window width</summary>
+      <description>The width of the main window.</description>
+    </key>
+    <key type="i" name="window-height">
+      <default>-1</default>
+      <summary>Window height</summary>
+      <description>The height of the main window.</description>
+    </key>
+    <key type="b" name="window-maximized">
+      <default>false</default>
+      <summary>Window maximized</summary>
+      <description>Whether or not the window is maximized.</description>
+    </key>
+  </schema>
+</schemalist>

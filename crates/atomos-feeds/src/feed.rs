@@ -462,7 +462,7 @@ impl fmt::Debug for Key {
 }
 
 /// The year and month of `now`, in seconds since 1970, in UTC: by Howard
-/// Hinnant's algorithm, the inverse of [`crate::fetch`]'s days since 1970.
+/// Hinnant's algorithm, the inverse of [`atomos_https::days_since_1970`].
 #[must_use]
 pub fn month_of(now: u64) -> (u64, u64) {
     let days = now / DAY + 719_468;

@@ -140,6 +140,7 @@ fn the_names_never_refused_are_what_the_machine_needs_each_once() {
     assert_eq!(
         names,
         [
+            "api.met.no",
             "club.example.org",
             "deb.debian.org",
             "digicert.com",

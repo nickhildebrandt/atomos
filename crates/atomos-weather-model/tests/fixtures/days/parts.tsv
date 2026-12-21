@@ -1,0 +1,6 @@
+# The parts of a day in GNOME Weather's popover: getNight, getMorning, getAfternoon and getEvening of src/misc/util.ts (50.0), and their labels in data/day-entry.ui.
+# line	part	hour	label
+131	night	2	Night
+142	morning	7	Morning
+164	afternoon	17	Afternoon
+175	evening	22	Evening

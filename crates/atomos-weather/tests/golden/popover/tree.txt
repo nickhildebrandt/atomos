@@ -1,0 +1,30 @@
+Generic GtkBox
+  SearchBox GtkSearchEntry "" [named]
+    Presentation GtkImage
+    None GtkText ""
+      Label GtkLabel "Search for a city" [named]
+  Group GtkStack
+    TabPanel GtkStackPage
+      Generic GtkScrolledWindow
+        Generic GtkViewport
+          List GtkListBox [named]
+            ListItem AtomosWeatherPlaceRow [named] [described]
+              Generic GtkBox
+                Presentation GtkImage
+                Generic GtkBox
+                  Label GtkLabel "Current Location" [named]
+                  Label GtkLabel "Not available on this computer" [named]
+                Switch GtkSwitch [named]
+                  None GtkImage
+                  None GtkImage
+                  None GtkGizmo
+            ListItem AtomosWeatherPlaceRow [named] [described]
+              Generic GtkBox
+                Generic GtkBox
+                  Label GtkLabel "Oslo" [named]
+                  Label GtkLabel "Norway" [named]
+                Presentation GtkImage
+                Button GtkButton [named]
+                  Presentation GtkImage
+    TabPanel GtkStackPage
+    TabPanel GtkStackPage

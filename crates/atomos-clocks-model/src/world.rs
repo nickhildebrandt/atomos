@@ -8,15 +8,15 @@
 //! guess at the turn of the year. Here a reading is one function of the
 //! instant, the place's zone and the local one: the time there, whether its
 //! date is the local date's, the offset in words, and the light
-//! ([`crate::sun`]).
+//! ([`atomos_places::sun`]).
 
+use atomos_places::Place;
+use atomos_places::sun::{self, SunState};
 use jiff::Timestamp;
 use jiff::civil::{Date, Time};
 use jiff::tz::TimeZone;
 
 use crate::difference::time_difference;
-use crate::locations::Place;
-use crate::sun::{self, SunState};
 use crate::text::{TOMORROW, Text, YESTERDAY};
 
 /// The local zone's offset from UTC minus the place's, in seconds, at an
@@ -75,13 +75,13 @@ pub fn read(
 
 #[cfg(test)]
 mod tests {
+    use atomos_places::sun::SunState;
+    use atomos_places::{Coordinates, Kind, Name, Place};
     use jiff::Timestamp;
     use jiff::civil::{date, time};
     use jiff::tz::{TimeZone, offset};
 
     use super::{day_label, offset as difference, read};
-    use crate::locations::{Kind, Name, Place};
-    use crate::sun::{Coordinates, SunState};
 
     #[test]
     fn the_day_is_told_by_the_dates() {

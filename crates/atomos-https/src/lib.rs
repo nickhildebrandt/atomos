@@ -42,6 +42,8 @@
 //! A server that answers 429 or 503 may ask, in its `Retry-After`, to be
 //! left alone for a while; [`retry_after`] reads it for the clients that
 //! honour one -- the threat feeds' fetcher and the build's fetch scheduler.
+//! An HTTP date read anywhere else -- an `Expires`, a `Date`, a
+//! `Last-Modified` -- is read by the same reader, [`http_date`].
 //! The agents themselves wait for nothing: a request is made when it is
 //! asked for.
 //!
@@ -71,7 +73,7 @@ use ureq::unversioned::transport::{
 use tcp::{TcpConnector, Through, deadline};
 
 pub use proxy::{Malformed, Proxies, Proxy, Unforwarded, Unreadable, Untunnelled};
-pub use retry::retry_after;
+pub use retry::{days_since_1970, http_date, retry_after};
 
 /// What an agent is configured with: `ureq`'s builder, which this crate
 /// finishes -- [`ureq::Agent::config_builder`] begins one.

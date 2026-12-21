@@ -1,0 +1,139 @@
+Window AtomosWeatherWindow [named]
+  Generic AdwDialogHost
+    Generic AdwBin
+      Generic AdwBreakpointBin
+        Group AdwToastOverlay
+          Group AdwToolbarView
+            Group GtkStack
+              TabPanel GtkStackPage
+              TabPanel GtkStackPage
+              TabPanel GtkStackPage
+                Generic GtkScrolledWindow
+                  Generic GtkViewport
+                    Group AdwClamp
+                      Generic GtkBox
+                        Generic GtkGrid
+                          Presentation GtkImage
+                          Button GtkMenuButton [named] [described]
+                            ToggleButton GtkToggleButton
+                              Generic GtkBox
+                                Group GtkGizmo
+                                  Label GtkLabel "Oslo, Norway" [named]
+                                Generic GtkBuiltinIcon
+                          Generic GtkBox
+                            Label GtkLabel "\u{2014}" [named]
+                            Label GtkLabel ""
+                          Label GtkLabel "\u{2014}" [named]
+                          Label GtkLabel "\u{2014}" [named]
+                        Generic GtkBox
+                          Group AdwPreferencesGroup
+                            Generic GtkBox
+                              Generic GtkBox
+                                List GtkListBox [named] [described]
+                                  ListItem AdwActionRow [named] [described]
+                                    Generic GtkBox
+                                      Generic GtkBox
+                                        Label GtkLabel "Wind" [named]
+                                        Label GtkLabel "\u{2014}" [named]
+                                  ListItem AdwActionRow [named] [described]
+                                    Generic GtkBox
+                                      Generic GtkBox
+                                        Label GtkLabel "Humidity" [named]
+                                        Label GtkLabel "\u{2014}" [named]
+                                  ListItem AdwActionRow [named] [described]
+                                    Generic GtkBox
+                                      Generic GtkBox
+                                        Label GtkLabel "Pressure" [named]
+                                        Label GtkLabel "\u{2014}" [named]
+                                  ListItem AdwActionRow [named] [described]
+                                    Generic GtkBox
+                                      Generic GtkBox
+                                        Label GtkLabel "Dew Point" [named]
+                                        Label GtkLabel "\u{2014}" [named]
+                          Group AdwPreferencesGroup
+                            Generic GtkBox
+                              Generic GtkBox
+                                List GtkListBox [named] [described]
+                                  ListItem AdwActionRow [named] [described]
+                                    Generic GtkBox
+                                      Generic GtkBox
+                                        Label GtkLabel "UV Index" [named]
+                                        Label GtkLabel "\u{2014}" [named]
+                                  ListItem AdwActionRow [named] [described]
+                                    Generic GtkBox
+                                      Generic GtkBox
+                                        Label GtkLabel "Fog" [named]
+                                        Label GtkLabel "\u{2014}" [named]
+                                  ListItem AdwActionRow [named] [described]
+                                    Generic GtkBox
+                                      Generic GtkBox
+                                        Label GtkLabel "Sunrise" [named]
+                                        Label GtkLabel "\u{2014}" [named]
+                                  ListItem AdwActionRow [named] [described]
+                                    Generic GtkBox
+                                      Generic GtkBox
+                                        Label GtkLabel "Sunset" [named]
+                                        Label GtkLabel "\u{2014}" [named]
+                        Generic GtkBox
+                          Label GtkLabel ""
+                          Label GtkLabel "Weather data from MET Norway, licensed under CC BY 4.0" [named]
+            Group GtkRevealer
+              Generic GtkWindowHandle
+                Generic GtkBox
+                  Group AdwHeaderBar
+                    Generic GtkWindowHandle
+                      Generic GtkCenterBox
+                        Generic AdwGizmo
+                          Generic GtkBox
+                            Button GtkButton [named]
+                              Group GtkStack
+                                TabPanel GtkStackPage
+                                  Presentation GtkImage
+                                TabPanel GtkStackPage
+                        Generic AdwBin
+                          TabList AdwViewSwitcher
+                            Tab AdwViewSwitcherButton [named]
+                              Group GtkStack
+                                TabPanel GtkStackPage
+                                  Generic GtkBox
+                                    Generic AdwIndicatorBin
+                                      Generic AdwGizmo
+                                      Generic AdwGizmo
+                                      Presentation GtkImage
+                                    Label GtkLabel "_Hourly" [named]
+                                TabPanel GtkStackPage
+                            Tab AdwViewSwitcherButton [named]
+                              Group GtkStack
+                                TabPanel GtkStackPage
+                                  Generic GtkBox
+                                    Generic AdwIndicatorBin
+                                      Generic AdwGizmo
+                                      Generic AdwGizmo
+                                      Presentation GtkImage
+                                    Label GtkLabel "_Daily" [named]
+                                TabPanel GtkStackPage
+                        Generic AdwGizmo
+                          Generic GtkBox
+                            Button GtkMenuButton [named]
+                              ToggleButton GtkToggleButton [named]
+                                Generic GtkBox
+                                  Presentation GtkImage
+                            Group GtkWindowControls
+                              Button GtkButton [named] [described]
+                                Presentation GtkImage
+                              Button GtkButton [named] [described]
+                                Presentation GtkImage
+                              Button GtkButton [named] [described]
+                                Presentation GtkImage
+                  Group AdwBanner [named]
+                    Group GtkRevealer
+                      Generic AdwGizmo
+                        Label GtkLabel "No forecast could be fetched. Check the network connection." [named]
+                        Button GtkButton "Refresh" [named]
+                          Label GtkLabel "Refresh" [named]
+            Group GtkRevealer
+              Generic GtkWindowHandle
+                Generic GtkBox
+                  Generic AdwViewSwitcherBar
+                    Generic GtkActionBar
+                      Group GtkRevealer

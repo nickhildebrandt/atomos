@@ -1,0 +1,521 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- Ported from GNOME Weather 50.0's data/day-entry.ui: a day of the
+     daily view as a row, its weekday and date, its condition, its low and
+     high with its range on the week's scale (upstream's thermometer), what
+     falls, and the popover of its four parts. -->
+<interface domain="atomos-weather">
+  <requires lib="gtk" version="4.18"/>
+  <object class="GtkPopover" id="parts_popover">
+    <style>
+      <class name="day-popover"/>
+    </style>
+    <property name="child">
+      <object class="GtkGrid">
+        <property name="row-spacing">8</property>
+        <property name="column-spacing">16</property>
+        <property name="margin-top">12</property>
+        <property name="margin-bottom">12</property>
+        <property name="margin-start">12</property>
+        <property name="margin-end">12</property>
+        <child>
+          <object class="GtkImage">
+            <property name="icon-name">temperature-symbolic</property>
+            <property name="tooltip-text" translatable="yes">Temperature</property>
+            <accessibility>
+              <property name="label" translatable="yes">Temperature</property>
+            </accessibility>
+            <layout>
+              <property name="column">2</property>
+              <property name="row">0</property>
+            </layout>
+          </object>
+        </child>
+        <child>
+          <object class="GtkImage">
+            <property name="icon-name">weather-showers-scattered-symbolic</property>
+            <property name="tooltip-text" translatable="yes">Humidity</property>
+            <accessibility>
+              <property name="label" translatable="yes">Humidity</property>
+            </accessibility>
+            <layout>
+              <property name="column">3</property>
+              <property name="row">0</property>
+            </layout>
+          </object>
+        </child>
+        <child>
+          <object class="GtkImage">
+            <property name="icon-name">weather-windy-symbolic</property>
+            <property name="tooltip-text" translatable="yes">Wind</property>
+            <accessibility>
+              <property name="label" translatable="yes">Wind</property>
+            </accessibility>
+            <layout>
+              <property name="column">4</property>
+              <property name="row">0</property>
+            </layout>
+          </object>
+        </child>
+        <child>
+          <object class="GtkLabel">
+            <property name="halign">end</property>
+            <property name="label" translatable="yes">Night</property>
+            <style>
+              <class name="caption"/>
+            </style>
+            <layout>
+              <property name="column">0</property>
+              <property name="row">1</property>
+            </layout>
+          </object>
+        </child>
+        <child>
+          <object class="GtkImage" id="night_image">
+            <property name="pixel-size">32</property>
+            <!-- Named by its condition in code (DayRow::of). -->
+            <binding name="icon-name">
+              <lookup name="night-icon" type="AtomosWeatherDayItem">
+                  <lookup name="item">AtomosWeatherDayRow</lookup>
+                </lookup>
+            </binding>
+            <layout>
+              <property name="column">1</property>
+              <property name="row">1</property>
+            </layout>
+          </object>
+        </child>
+        <child>
+          <object class="GtkLabel">
+            <property name="xalign">0</property>
+            <binding name="label">
+              <lookup name="night-temperature" type="AtomosWeatherDayItem">
+                  <lookup name="item">AtomosWeatherDayRow</lookup>
+                </lookup>
+            </binding>
+            <style>
+              <class name="numeric"/>
+            </style>
+            <layout>
+              <property name="column">2</property>
+              <property name="row">1</property>
+            </layout>
+          </object>
+        </child>
+        <child>
+          <object class="GtkLabel">
+            <property name="xalign">0</property>
+            <binding name="label">
+              <lookup name="night-humidity" type="AtomosWeatherDayItem">
+                  <lookup name="item">AtomosWeatherDayRow</lookup>
+                </lookup>
+            </binding>
+            <style>
+              <class name="numeric"/>
+            </style>
+            <layout>
+              <property name="column">3</property>
+              <property name="row">1</property>
+            </layout>
+          </object>
+        </child>
+        <child>
+          <object class="GtkLabel">
+            <property name="xalign">0</property>
+            <binding name="label">
+              <lookup name="night-wind" type="AtomosWeatherDayItem">
+                  <lookup name="item">AtomosWeatherDayRow</lookup>
+                </lookup>
+            </binding>
+            <style>
+              <class name="numeric"/>
+            </style>
+            <layout>
+              <property name="column">4</property>
+              <property name="row">1</property>
+            </layout>
+          </object>
+        </child>
+        <child>
+          <object class="GtkLabel">
+            <property name="halign">end</property>
+            <property name="label" translatable="yes">Morning</property>
+            <style>
+              <class name="caption"/>
+            </style>
+            <layout>
+              <property name="column">0</property>
+              <property name="row">2</property>
+            </layout>
+          </object>
+        </child>
+        <child>
+          <object class="GtkImage" id="morning_image">
+            <property name="pixel-size">32</property>
+            <!-- Named by its condition in code (DayRow::of). -->
+            <binding name="icon-name">
+              <lookup name="morning-icon" type="AtomosWeatherDayItem">
+                  <lookup name="item">AtomosWeatherDayRow</lookup>
+                </lookup>
+            </binding>
+            <layout>
+              <property name="column">1</property>
+              <property name="row">2</property>
+            </layout>
+          </object>
+        </child>
+        <child>
+          <object class="GtkLabel">
+            <property name="xalign">0</property>
+            <binding name="label">
+              <lookup name="morning-temperature" type="AtomosWeatherDayItem">
+                  <lookup name="item">AtomosWeatherDayRow</lookup>
+                </lookup>
+            </binding>
+            <style>
+              <class name="numeric"/>
+            </style>
+            <layout>
+              <property name="column">2</property>
+              <property name="row">2</property>
+            </layout>
+          </object>
+        </child>
+        <child>
+          <object class="GtkLabel">
+            <property name="xalign">0</property>
+            <binding name="label">
+              <lookup name="morning-humidity" type="AtomosWeatherDayItem">
+                  <lookup name="item">AtomosWeatherDayRow</lookup>
+                </lookup>
+            </binding>
+            <style>
+              <class name="numeric"/>
+            </style>
+            <layout>
+              <property name="column">3</property>
+              <property name="row">2</property>
+            </layout>
+          </object>
+        </child>
+        <child>
+          <object class="GtkLabel">
+            <property name="xalign">0</property>
+            <binding name="label">
+              <lookup name="morning-wind" type="AtomosWeatherDayItem">
+                  <lookup name="item">AtomosWeatherDayRow</lookup>
+                </lookup>
+            </binding>
+            <style>
+              <class name="numeric"/>
+            </style>
+            <layout>
+              <property name="column">4</property>
+              <property name="row">2</property>
+            </layout>
+          </object>
+        </child>
+        <child>
+          <object class="GtkLabel">
+            <property name="halign">end</property>
+            <property name="label" translatable="yes">Afternoon</property>
+            <style>
+              <class name="caption"/>
+            </style>
+            <layout>
+              <property name="column">0</property>
+              <property name="row">3</property>
+            </layout>
+          </object>
+        </child>
+        <child>
+          <object class="GtkImage" id="afternoon_image">
+            <property name="pixel-size">32</property>
+            <!-- Named by its condition in code (DayRow::of). -->
+            <binding name="icon-name">
+              <lookup name="afternoon-icon" type="AtomosWeatherDayItem">
+                  <lookup name="item">AtomosWeatherDayRow</lookup>
+                </lookup>
+            </binding>
+            <layout>
+              <property name="column">1</property>
+              <property name="row">3</property>
+            </layout>
+          </object>
+        </child>
+        <child>
+          <object class="GtkLabel">
+            <property name="xalign">0</property>
+            <binding name="label">
+              <lookup name="afternoon-temperature" type="AtomosWeatherDayItem">
+                  <lookup name="item">AtomosWeatherDayRow</lookup>
+                </lookup>
+            </binding>
+            <style>
+              <class name="numeric"/>
+            </style>
+            <layout>
+              <property name="column">2</property>
+              <property name="row">3</property>
+            </layout>
+          </object>
+        </child>
+        <child>
+          <object class="GtkLabel">
+            <property name="xalign">0</property>
+            <binding name="label">
+              <lookup name="afternoon-humidity" type="AtomosWeatherDayItem">
+                  <lookup name="item">AtomosWeatherDayRow</lookup>
+                </lookup>
+            </binding>
+            <style>
+              <class name="numeric"/>
+            </style>
+            <layout>
+              <property name="column">3</property>
+              <property name="row">3</property>
+            </layout>
+          </object>
+        </child>
+        <child>
+          <object class="GtkLabel">
+            <property name="xalign">0</property>
+            <binding name="label">
+              <lookup name="afternoon-wind" type="AtomosWeatherDayItem">
+                  <lookup name="item">AtomosWeatherDayRow</lookup>
+                </lookup>
+            </binding>
+            <style>
+              <class name="numeric"/>
+            </style>
+            <layout>
+              <property name="column">4</property>
+              <property name="row">3</property>
+            </layout>
+          </object>
+        </child>
+        <child>
+          <object class="GtkLabel">
+            <property name="halign">end</property>
+            <property name="label" translatable="yes">Evening</property>
+            <style>
+              <class name="caption"/>
+            </style>
+            <layout>
+              <property name="column">0</property>
+              <property name="row">4</property>
+            </layout>
+          </object>
+        </child>
+        <child>
+          <object class="GtkImage" id="evening_image">
+            <property name="pixel-size">32</property>
+            <!-- Named by its condition in code (DayRow::of). -->
+            <binding name="icon-name">
+              <lookup name="evening-icon" type="AtomosWeatherDayItem">
+                  <lookup name="item">AtomosWeatherDayRow</lookup>
+                </lookup>
+            </binding>
+            <layout>
+              <property name="column">1</property>
+              <property name="row">4</property>
+            </layout>
+          </object>
+        </child>
+        <child>
+          <object class="GtkLabel">
+            <property name="xalign">0</property>
+            <binding name="label">
+              <lookup name="evening-temperature" type="AtomosWeatherDayItem">
+                  <lookup name="item">AtomosWeatherDayRow</lookup>
+                </lookup>
+            </binding>
+            <style>
+              <class name="numeric"/>
+            </style>
+            <layout>
+              <property name="column">2</property>
+              <property name="row">4</property>
+            </layout>
+          </object>
+        </child>
+        <child>
+          <object class="GtkLabel">
+            <property name="xalign">0</property>
+            <binding name="label">
+              <lookup name="evening-humidity" type="AtomosWeatherDayItem">
+                  <lookup name="item">AtomosWeatherDayRow</lookup>
+                </lookup>
+            </binding>
+            <style>
+              <class name="numeric"/>
+            </style>
+            <layout>
+              <property name="column">3</property>
+              <property name="row">4</property>
+            </layout>
+          </object>
+        </child>
+        <child>
+          <object class="GtkLabel">
+            <property name="xalign">0</property>
+            <binding name="label">
+              <lookup name="evening-wind" type="AtomosWeatherDayItem">
+                  <lookup name="item">AtomosWeatherDayRow</lookup>
+                </lookup>
+            </binding>
+            <style>
+              <class name="numeric"/>
+            </style>
+            <layout>
+              <property name="column">4</property>
+              <property name="row">4</property>
+            </layout>
+          </object>
+        </child>
+      </object>
+    </property>
+  </object>
+  <template class="AtomosWeatherDayRow" parent="GtkListBoxRow">
+    <property name="activatable">True</property>
+    <!-- Activating the row, by a click or a key, opens its parts:
+         AtomosWeatherDayRow's SHOW_PARTS. -->
+    <property name="action-name">row.show-parts</property>
+    <accessibility>
+      <!-- Described by its date, condition, low and high in code
+           (DayRow::of), which the row's picture and labels show. -->
+      <relation name="labelled-by">weekday_label</relation>
+    </accessibility>
+    <property name="child">
+      <object class="GtkBox">
+        <property name="spacing">6</property>
+        <property name="margin-start">12</property>
+        <property name="margin-end">6</property>
+        <property name="margin-top">6</property>
+        <property name="margin-bottom">6</property>
+        <child>
+          <object class="GtkBox">
+            <property name="orientation">vertical</property>
+            <property name="valign">center</property>
+            <property name="width-request">40</property>
+            <child>
+              <object class="GtkLabel" id="weekday_label">
+                <property name="xalign">0</property>
+                <binding name="label">
+                  <lookup name="weekday" type="AtomosWeatherDayItem">
+                      <lookup name="item">AtomosWeatherDayRow</lookup>
+                    </lookup>
+                </binding>
+                <style>
+                  <class name="heading"/>
+                </style>
+              </object>
+            </child>
+            <child>
+              <object class="GtkLabel" id="date_label">
+                <property name="xalign">0</property>
+                <binding name="label">
+                  <lookup name="date" type="AtomosWeatherDayItem">
+                      <lookup name="item">AtomosWeatherDayRow</lookup>
+                    </lookup>
+                </binding>
+                <style>
+                  <class name="caption"/>
+                  <class name="dim-label"/>
+                </style>
+              </object>
+            </child>
+          </object>
+        </child>
+        <child>
+          <object class="GtkImage">
+            <property name="pixel-size">32</property>
+            <property name="accessible-role">presentation</property>
+            <binding name="icon-name">
+              <lookup name="icon" type="AtomosWeatherDayItem">
+                <lookup name="item">AtomosWeatherDayRow</lookup>
+              </lookup>
+            </binding>
+          </object>
+        </child>
+        <child>
+          <object class="GtkLabel" id="low_label">
+            <property name="xalign">1</property>
+            <property name="width-chars">3</property>
+            <binding name="label">
+              <lookup name="low" type="AtomosWeatherDayItem">
+                <lookup name="item">AtomosWeatherDayRow</lookup>
+              </lookup>
+            </binding>
+            <style>
+              <class name="numeric"/>
+              <class name="low-temperature-label"/>
+            </style>
+          </object>
+        </child>
+        <child>
+          <object class="AtomosWeatherRangeBar">
+            <property name="hexpand">True</property>
+            <property name="valign">center</property>
+            <binding name="low">
+              <lookup name="low-fraction" type="AtomosWeatherDayItem">
+                <lookup name="item">AtomosWeatherDayRow</lookup>
+              </lookup>
+            </binding>
+            <binding name="high">
+              <lookup name="high-fraction" type="AtomosWeatherDayItem">
+                <lookup name="item">AtomosWeatherDayRow</lookup>
+              </lookup>
+            </binding>
+          </object>
+        </child>
+        <child>
+          <object class="GtkLabel" id="high_label">
+            <property name="xalign">0</property>
+            <property name="width-chars">3</property>
+            <binding name="label">
+              <lookup name="high" type="AtomosWeatherDayItem">
+                <lookup name="item">AtomosWeatherDayRow</lookup>
+              </lookup>
+            </binding>
+            <style>
+              <class name="numeric"/>
+              <class name="high-temperature-label"/>
+            </style>
+          </object>
+        </child>
+        <child>
+          <object class="GtkLabel" id="precipitation_label">
+            <property name="xalign">1</property>
+            <property name="width-chars">5</property>
+            <binding name="label">
+              <lookup name="precipitation" type="AtomosWeatherDayItem">
+                <lookup name="item">AtomosWeatherDayRow</lookup>
+              </lookup>
+            </binding>
+            <style>
+              <class name="numeric"/>
+              <class name="caption"/>
+              <class name="precipitation"/>
+            </style>
+          </object>
+        </child>
+        <child>
+          <object class="GtkMenuButton" id="parts_button">
+            <property name="valign">center</property>
+            <property name="icon-name">view-more-symbolic</property>
+            <property name="popover">parts_popover</property>
+            <property name="tooltip-text" translatable="yes">Parts of the Day</property>
+            <accessibility>
+              <property name="label" translatable="yes">Parts of the Day</property>
+            </accessibility>
+            <style>
+              <class name="circular"/>
+              <class name="flat"/>
+            </style>
+          </object>
+        </child>
+      </object>
+    </property>
+  </template>
+</interface>

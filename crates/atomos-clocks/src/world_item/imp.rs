@@ -5,8 +5,8 @@
 
 use std::cell::{Cell, OnceCell, RefCell};
 
-use atomos_clocks_model::locations::Place;
-use atomos_clocks_model::sun::Day;
+use atomos_places::Place;
+use atomos_places::sun::Day;
 use glib::prelude::*;
 use glib::subclass::prelude::*;
 use jiff::civil::Date;

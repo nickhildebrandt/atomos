@@ -123,11 +123,12 @@ program, under the program's licence. The licence texts are in
   keeps by (context, msgid).
 
 The engine -- the clock text, the time differences, the weekdays, the
-sunrise and sunset, the alarm, timer and stopwatch state machines and the
-settings records -- is ported in the sibling crate `atomos-clocks-model`,
-which carries its own `ATTRIBUTION.md`. The table of places the world clocks
-are chosen from, taken from libgweather's `Locations.xml`, is in that crate
-too.
+alarm, timer and stopwatch state machines and the settings records -- is
+ported in the sibling crate `atomos-clocks-model`, which carries its own
+`ATTRIBUTION.md`. The table of places the world clocks are chosen from,
+taken from libgweather's `Locations.xml`, its search and the sunrise and
+sunset are in `atomos-places`, which the Weather reads too and which
+carries its own as well.
 
 ## What was left out
 

@@ -28,6 +28,9 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-calculator-model | yes | yes | yes | yes |
 | atomos-clocks | yes | yes | no -- the records it keeps are the model's to read, held by the model's property tests | yes |
 | atomos-clocks-model | yes | yes | yes | yes |
+| atomos-places | yes | yes | yes | yes |
+| atomos-weather | yes | yes | no -- the forecasts, places and searches it shows are the model's to read, held by the model's property tests | yes |
+| atomos-weather-model | yes | yes | yes | yes |
 | atomos-clocks-interface | yes | no -- what it shares is held where it is used: the service's tests on a private bus and the Clocks' window tests | yes | no -- the bytes of a file or a call are GLib's to read into a value of its type, and the records it holds the model's, fuzzed in the model's target |
 | atomos-clocks-alarms | yes | yes | no -- what follows a reading of the clocks is the model's schedule, held by its property tests across zones, daylight saving time and clocks set | no -- the records of its file and its calls are the model's to read, fuzzed in the model's target, and their bytes GLib's |
 | atomos-sound-recorder | yes | yes | no -- the one file it reads itself, the waveform cache, is the model's to read, held by the model's property tests; its media are GStreamer's to read | yes |
@@ -48,6 +51,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-gettext | yes | yes | yes | yes |
 | atomos-cyclonedx | yes | yes | yes | yes |
 | atomos-dbus | yes | yes | yes | yes |
+| atomos-varlink | yes | yes | yes | yes |
 | atomos-textdomain | yes | no -- one function over two foreign calls, held by unit tests that ask the C library back what it holds; a translation read through the binding is `atomos-desktop-kit`'s test | no -- a domain and a directory, each refused before the call or bound, a case each in its unit tests | no -- it reads nothing: it hands two strings to the C library |
 | atomos-graph | yes | yes | yes | yes |
 | atomos-graphics | yes | yes | yes | yes |
@@ -79,12 +83,12 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-testd | yes | yes | yes | yes |
 | atomos-testkit | yes | yes | yes | yes |
 | atomos-feeds | yes | yes | yes | yes |
+| atomos-forecasts | yes | yes | yes | yes |
 | atomos-network-plan | yes | yes | yes | yes |
 | atomos-network-manager | yes | yes | yes | yes |
 | atomos-location | yes | yes | yes | yes |
 | atomos-peer | yes | yes | yes | yes |
 | atomos-dhcp | no -- every module held through its public interface, by the tests of `tests/`, as the engine, the test daemon and the probe use it | yes | yes | yes |
-| atomos-varlink | yes | yes | yes | yes |
 | atomos-tui | yes | no -- the installer's interface, not built yet (V4) | no -- reads only keys | no -- reads only keys |
 | atomos-update | yes | yes | yes | yes |
 | atomos-vault | yes | yes | yes | yes |

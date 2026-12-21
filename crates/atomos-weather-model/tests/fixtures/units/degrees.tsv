@@ -1,0 +1,11 @@
+# The big number of GNOME Weather's page, src/app/city.ts:254 (50.0): '%d°'.format(Math.round(tempValue)), Math.round rounding half up.
+# The rows that write a negative number or zero depart from 50.0, which wrote a hyphen-minus and -0° (lg#145, gw#374): U+2212 MINUS SIGN, written \u2212 here, and no negative zero.
+# line	degrees Celsius	system	expected
+254	13.6	metric	14°
+254	14.5	metric	15°
+254	-2.5	metric	\u22122°
+254	-2.6	metric	\u22123°
+254	-0.4	metric	0°
+254	0	united-states	32°
+254	-17.8	united-states	0°
+254	37	united-states	99°

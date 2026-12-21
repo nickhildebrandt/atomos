@@ -216,32 +216,12 @@ pub fn unpacked(packed: &[u8]) -> Result<String, Unpacking> {
     String::from_utf8(bytes).map_err(|_| Unpacking::NoText)
 }
 
-/// The days from 1970-01-01 to a date, by Howard Hinnant's algorithm: none
-/// for a day its month does not have.
-pub(crate) fn days_since_1970(year: u64, month: u64, day: u64) -> Option<u64> {
-    let lengths = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
-    let leap = year.is_multiple_of(4) && (!year.is_multiple_of(100) || year.is_multiple_of(400));
-    let length =
-        lengths.get(usize::try_from(month).ok()?.checked_sub(1)?)? + u64::from(leap && month == 2);
-    if day == 0 || day > length {
-        return None;
-    }
-    let shifted = if month <= 2 { year - 1 } else { year };
-    let era = shifted / 400;
-    let year_of_era = shifted - era * 400;
-    let shifted_month = if month > 2 { month - 3 } else { month + 9 };
-    let day_of_year = (153 * shifted_month + 2) / 5 + day - 1;
-    let day_of_era = year_of_era * 365 + year_of_era / 4 - year_of_era / 100 + day_of_year;
-    (era * 146_097 + day_of_era).checked_sub(719_468)
-}
-
 #[cfg(test)]
 mod tests {
     use atomos_testkit::published::{Document, Published};
 
     use super::{
-        Answer, Error, LONGEST_WAIT, PATIENCE, Unpacking, configuration, days_since_1970, fetched,
-        unpacked,
+        Answer, Error, LONGEST_WAIT, PATIENCE, Unpacking, configuration, fetched, unpacked,
     };
     use crate::feed::Feed;
     use crate::kept::Kept;
@@ -428,21 +408,6 @@ mod tests {
                 .why
                 .contains("nothing was kept")
         );
-    }
-
-    #[test]
-    fn a_date_is_its_days_since_1970_and_a_day_its_month_lacks_none() {
-        assert_eq!(days_since_1970(1970, 1, 1), Some(0));
-        assert_eq!(days_since_1970(2026, 12, 1), Some(20_788));
-        assert_eq!(days_since_1970(2032, 2, 29), Some(22_704));
-        for (year, month, day) in [(2026, 2, 29), (2026, 12, 0), (2026, 4, 31), (2026, 13, 1)] {
-            assert_eq!(
-                days_since_1970(year, month, day),
-                None,
-                "{year}-{month}-{day}"
-            );
-        }
-        assert_eq!(days_since_1970(1969, 12, 31), None, "before 1970");
     }
 
     #[test]

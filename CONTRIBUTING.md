@@ -492,13 +492,13 @@ named exception of this section (Q-500).
 
 ## §5 Workspace and dependency direction
 
-All seventy-four crates are created on day one, even while empty. Cutting a grown
+All seventy-eight crates are created on day one, even while empty. Cutting a grown
 monolith into crates afterwards does not work — by the time you try, everything
 depends on everything.
 
 The list grew from twelve to thirteen, then fourteen, then sixteen, then
 seventeen, then nineteen, then twenty, then twenty-one, then twenty-two, then
-twenty-three, then twenty-six, then twenty-seven, then twenty-nine, then thirty, then thirty-one, then thirty-two, then thirty-three, then thirty-four, then thirty-five, then thirty-six, then forty-three, then forty-six, then fifty-three, then fifty-five, then fifty-seven, then fifty-nine, then sixty, then sixty-one, then sixty-two, then sixty-three, then sixty-four, then sixty-six, then sixty-seven, then seventy, then seventy-one, then seventy-two, and back to seventy-one, then seventy-two, then seventy-four, each time deliberately and with the reason written down
+twenty-three, then twenty-six, then twenty-seven, then twenty-nine, then thirty, then thirty-one, then thirty-two, then thirty-three, then thirty-four, then thirty-five, then thirty-six, then forty-three, then forty-six, then fifty-three, then fifty-five, then fifty-seven, then fifty-nine, then sixty, then sixty-one, then sixty-two, then sixty-three, then sixty-four, then sixty-six, then sixty-seven, then seventy, then seventy-one, then seventy-two, and back to seventy-one, then seventy-two, then seventy-four, then seventy-eight, each time deliberately and with the reason written down
 (`Q-015`, `Q-019`, `Q-054`,
 the owner's order of 2026-10-10 that put showing and asking each in a crate of
 its own, §6b, that of 2026-10-11 that made the template engine atomos's own,
@@ -640,6 +640,7 @@ can test.
 | `atomos-pools` | The members of a pool the machine creates at its first start (Q-370): found by the list on the ESP and their marks, on whatever carries their disks, looked at -- ZFS's labels, their checksums and whose pool they say, and the signatures of other formats -- what a creation cut short left cleared, and the GUID it was created with kept on the ESP |
 | `atomos-update` | A newer version of the machine written into its free slot (decision 0067): fetched over HTTPS by a process with the network alone, and written by one with the slot's two partitions and the ESP alone, which trusts nothing the first hands it |
 | `atomos-feeds` | The lists a machine that serves or forwards for a network fetches from the internet (decisions 0089 and 0092) -- the threat feeds and DB-IP's database of countries: fetched over HTTPS by a process with the network alone, each checked and kept at its last good version, and written as the resolver's response policy zones and the firewall's sets |
+| `atomos-forecasts` | The weather forecasts of a desktop machine (decision 0206): MET Norway's, fetched for a cell of about 2 km by the one process with the network for them, kept as long as MET says they are current, and served over Varlink to the Weather app and its search |
 | `atomos-ingress` | The XDP ingress program in front of the network stack (decision 0086): compiled by the build; loaded and pinned, and attached to each network's port, by short-lived units that alone hold CAP_BPF; told the clients that hold a lease by a service that holds no capability; and the networks Kea serves held to those it protects |
 | `atomos-network-plan` | The network plan (decision 0121): one definition of a machine's networks, links, addresses, routes, rules, sessions, wireless networks, VRRP groups and enforcement elements, the reader that holds a plan together and its writer |
 | `atomos-dhcp` | DHCPv4 and the IPv4 address a link learns (decision 0137): one codec of DHCP's messages, the IPv4 and UDP around them and ARP's packets, shared by the client, atomos-testd's server and the installer's probe; the client as a state machine that decides and does nothing; the option policy and the privacy of each network; conflict detection by the authority over an address; IPv4 link-local; and public suffixes refused as search domains |
@@ -660,7 +661,7 @@ can test.
 | `atomos-output` | How every atomos tool shows what it does: the route, its steps, the log and the summary (§6b) |
 | `atomos-tui` | Everything an atomos tool asks a person: a secret, a confirmation, and the installer's screens (§6b) |
 | `atomos-pppoe` | The provider a machine under test dials: PPPoE, PPP and the IP beyond it, run on the host by `atomos test` and the acceptance tests (Q-157) |
-| `atomos-https` | One HTTPS client over atomos-cryptography's TLS, with the machine's own trust store and no list of roots compiled in (Q-237): what `atomos-oci`, `atomos-dyndns`, `atomos-node` and `atomos-scan` ask over |
+| `atomos-https` | One HTTPS client over atomos-cryptography's TLS, with the machine's own trust store and no list of roots compiled in (Q-237): what `atomos-oci`, `atomos-dyndns`, `atomos-node`, `atomos-scan` and `atomos-forecasts` ask over |
 | `atomos-qemu` | The hypervisor a machine under test runs on: QEMU, its firmware and swtpm, where Debian installs them, the virtual PC described once and told to QEMU by one function, every machine's TPM, manufactured as a PC's, the firmware's variables with a project's Secure Boot certificate enrolled, and QMP, the protocol it is asked over, for `atomos test` and the acceptance tests |
 | `atomos-journal` | A line for the journal: its priority, named as sd-daemon(3) names them, and an error said with every cause under it; and the journal's files, read by one reader of their format, as systemd lays it out |
 | `atomos-mounts` | The kernel's mount table, `/proc/self/mountinfo`, read by one pure parser for both sides of the workspace: each mount's device, place, options and type |
@@ -680,10 +681,13 @@ can test.
 | `atomos-multiprecision` | GNU GMP, MPFR and MPC, Debian's, behind a safe interface: exact integers and fractions, and floating-point and complex numbers of any precision, correctly rounded, as the Calculator counts with them (adopted from rug) |
 | `atomos-calculator-model` | The Calculator's engine, without a screen: GNOME Calculator's language, numbers, units, functions and editing ported, every evaluation bounded in work |
 | `atomos-calculator` | The Calculator of the atomos Desktop: GNOME Calculator ported to Rust on GTK 4 and libadwaita |
-| `atomos-clocks-model` | The Clocks' engine, without a screen: GNOME Clocks' places, times, alarms, timers and stopwatch ported, the sun's elevation and every place's zone computed over the system's tz database |
+| `atomos-clocks-model` | The Clocks' engine, without a screen: GNOME Clocks' world clocks, times, alarms, timers and stopwatch ported, every place's time computed over the system's tz database |
 | `atomos-clocks-interface` | What the atomos Clocks and their alarm service share: the service's interface on the session bus, the engine's records as GVariants, and the files of a person's state |
 | `atomos-clocks-alarms` | The Clocks' alarm service of the atomos Desktop: a person's alarms and timers kept and rung with a sound and a notification while Clocks is closed, and the machine woken for them through atomos-wake |
 | `atomos-clocks` | The Clocks of the atomos Desktop: GNOME Clocks ported to Rust on GTK 4 and libadwaita |
+| `atomos-places` | The places of the atomos Desktop: libgweather's cities and named time zones compiled into a table, each with its zone and coordinates, found by a folded search, and the sun at a place, which the Clocks and the Weather read alike (decisions 0108 and 0206) |
+| `atomos-weather-model` | The Weather's engine, without a screen: GNOME Weather 50.0's days, hours, conditions, units, kept places and search ported over MET Norway's forecasts as the forecast service answers them, with the current conditions and the forecast's trends |
+| `atomos-weather` | The Weather of the atomos Desktop: GNOME Weather ported to Rust on GTK 4 and libadwaita, its forecasts from the machine's forecast service and its search provider answering from what that service holds |
 | `atomos-sound-recorder-model` | The Sound Recorder's model, without a screen: GNOME Sound Recorder's clock, ages, names, profiles, waveforms and the states of recording and playback ported, its waveform cache read and written |
 | `atomos-sound-recorder` | The Sound Recorder of the atomos Desktop: GNOME Sound Recorder ported to Rust on GTK 4, libadwaita and GStreamer |
 | `atomos-archive` | The archive formats atomos reads and writes itself: tar -- ustar, pax and GNU's, sparse files among them -- and ZIP with ZIP64, each read under one set of bounds against hostile input and written byte for byte the same from the same entries |
@@ -715,8 +719,8 @@ inherited from the workspace, each by the crate it is:
 - `atomos-modules` depends on `atomos-modulekit`, never the other way round.
 - `atomos-init`, `atomos-pools`, `atomos-update`, `atomos-feeds`, `atomos-ingress`,
   `atomos-wake`, `atomos-peer`, `atomos-location`, `atomos-testd`,
-  `atomos-vault`, `atomos-keyring`, `atomos-dyndns` and `atomos-node`
-  depend on nothing from the build side.
+  `atomos-vault`, `atomos-keyring`, `atomos-dyndns`, `atomos-node` and
+  `atomos-forecasts` depend on nothing from the build side.
   They run on the target
   system and must stay small and independently auditable.
 - `atomos-pools` depends on `atomos-init`, whose reader of a partition table
@@ -759,6 +763,20 @@ inherited from the workspace, each by the crate it is:
   and runs no executor, so that every program that links no GLib -- the
   keyring now, the bus broker with it -- speaks D-Bus through the one codec
   and the one client (decision 0150).
+- `atomos-varlink` depends on `atomos-syscall` alone, the socket's messages
+  with the descriptors beside them and the peer's credentials (decision
+  0136). The Network Manager serves over it, and its engines, the firewall's
+  writer and the agents that read the model call over it; the forecast
+  service serves over it, and the Weather calls over it (decision 0206); it
+  knows no interface but Varlink's own service interface.
+- `atomos-forecasts` depends on `atomos-https`, over which it asks MET
+  Norway, on `atomos-varlink`, over which it serves the forecasts, on
+  `atomos-syscall`, whose descriptors systemd handed it it takes, on
+  `atomos-journal` and on `atomos-version`, whose line it says to
+  `--version`; of the libraries, on `flate2` over Debian's zlib, which unpacks
+  MET's answer (decision 0206). It runs on a desktop machine, the one
+  process with the network for the weather; nothing depends on it, and the
+  Weather reads its answers through its interface alone.
 - `atomos-feeds` depends on `atomos-https`, which it fetches the feeds
   over, on `atomos-cryptography`, whose SHA-256 numbers a zone's version, on
   `atomos-journal` and on `atomos-version`; of the libraries, on `flate2`
@@ -845,11 +863,6 @@ inherited from the workspace, each by the crate it is:
   and the installer's probe speak one codec and whoever runs it inherits
   nothing through it; `atomos-testd` depends on it for the server a
   breaker or the prober stands for and the frames the prober floods with.
-- `atomos-varlink` depends on `atomos-syscall` alone, the socket's messages
-  with the descriptors beside them and the peer's credentials (decision
-  0136). The Network Manager serves over it, and its engines, the firewall's
-  writer and the agents that read the model call over it; it knows no
-  interface but Varlink's own service interface.
 - `atomos-output` and `atomos-tui` depend on nothing of this project but
   `atomos-syscall`, the terminal's calls, and -- `atomos-tui` alone --
   `atomos-cryptography`, itself on `atomos-journal` and OpenSSL, whose
@@ -1039,14 +1052,22 @@ inherited from the workspace, each by the crate it is:
   model, `atomos-<app>-model`, which depends on no GTK and on nothing of
   this project but `atomos-gettext`, whose filler puts the values into a
   message's placeholders, the Calculator's on `atomos-multiprecision`
-  too, whose numbers it counts with, and the Archive Manager's on
-  `atomos-archive`, the formats it reads and writes (decision 0135) --
+  too, whose numbers it counts with, the Archive Manager's on
+  `atomos-archive`, the formats it reads and writes (decision 0135), and
+  the Clocks' and the Weather's on `atomos-places`, the one table of
+  places they both show (decision 0206) --
   what the app knows without a screen, tested to every line and fuzzed --
   and its program, `atomos-<app>`, which may depend
   on its model, on `atomos-gettext` for the same filler, on
   `atomos-desktop-kit`, on `atomos-version`, whose identity its
   about dialog shows, and on `atomos-journal`, whose one form it says an
-  error in (§5d rule 39); no app depends on another app. The kit depends on
+  error in (§5d rule 39); an app whose data a system service of the lower
+  layer holds, on `atomos-varlink`, over which it asks it -- the Weather
+  its forecasts (decision 0206) -- and the Clocks and the Weather on
+  `atomos-places`, whose places they keep by identifier; no app depends
+  on another app. `atomos-places` depends on nothing of this project: the
+  table, its reader, its search and the sun, without GTK, licensed GPL as
+  libgweather's data is. The kit depends on
   `atomos-version`, `atomos-journal`, `atomos-textdomain` and
   `atomos-gettext` alone -- the last for the one message type every message
   of the desktop is named by (rule 28) -- and on GTK and libadwaita.

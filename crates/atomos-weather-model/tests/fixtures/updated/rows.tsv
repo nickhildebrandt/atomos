@@ -1,0 +1,16 @@
+# GNOME Weather's update time, formatUpdatedTime of src/app/city.ts:283-329 (50.0), counted from the service's fetch (F8).
+# line	seconds since the fetch	expected
+289	-30	Updated just now.
+289	0	Updated just now.
+289	59	Updated just now.
+294	60	Updated 1 minute ago.
+294	119	Updated 1 minute ago.
+294	3599	Updated 59 minutes ago.
+302	3600	Updated 1 hour ago.
+302	86399	Updated 23 hours ago.
+310	86400	Updated 1 day ago.
+310	518400	Updated 6 days ago.
+318	604800	Updated 1 week ago.
+318	2505600	Updated 4 weeks ago.
+325	2592000	Updated 1 month ago.
+325	31536000	Updated 12 months ago.

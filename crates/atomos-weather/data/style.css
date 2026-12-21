@@ -1,0 +1,97 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* Ported from GNOME Weather 50.0's data/style.css, style-dark.css and
+   style-hc.css: the place's name and temperature, the forecast card, the
+   paging buttons, and the colours of the hourly graph and the daily range
+   bars, which the widgets read from their style nodes. */
+
+.place-label {
+	font-weight: bold;
+}
+
+.temperature-label {
+	font-size: 32pt;
+	font-weight: 900;
+}
+
+.forecast-card {
+	transition: border-radius 100ms ease-out;
+}
+
+/* The hourly graph's curve and band, and its precipitation's bars. */
+hourlygraph {
+	padding: 6px 0;
+}
+
+hourlygraph .temperature-line {
+	color: rgb(246, 211, 45);
+}
+
+hourlygraph .precipitation-bar {
+	color: var(--blue-3);
+}
+
+/* The daily view's range bars, from the week's cold to its warmth. */
+rangebar .low-temperature {
+	color: var(--blue-4);
+}
+
+rangebar .high-temperature {
+	color: var(--yellow-4);
+}
+
+.low-temperature-label {
+	font-weight: bold;
+	color: var(--blue-5);
+}
+
+.high-temperature-label {
+	font-weight: bold;
+	color: #ae7b03;
+}
+
+/* Upstream's style-dark.css: the dark style, which the window marks while
+   libadwaita's style is (GTK 4.18 reads no `prefers-color-scheme`). */
+.dark hourlygraph .temperature-line {
+	color: var(--yellow-4);
+}
+
+.dark rangebar .low-temperature {
+	color: var(--blue-5);
+}
+
+.dark rangebar .high-temperature {
+	color: var(--yellow-5);
+}
+
+.dark .low-temperature-label {
+	color: var(--blue-2);
+}
+
+.dark .high-temperature-label {
+	color: var(--yellow-2);
+}
+
+/* Upstream's style-hc.css: the high-contrast style, which the window marks
+   while libadwaita's style is (GTK 4.18 reads no `prefers-contrast`). */
+.high-contrast hourlygraph .temperature-line {
+	color: var(--window-fg-color);
+}
+
+.high-contrast hourlygraph .precipitation-bar {
+	color: var(--accent-color);
+}
+
+.high-contrast .low-temperature-label,
+.high-contrast .high-temperature-label {
+	color: var(--window-fg-color);
+}
+
+button.osd.circular {
+	border-radius: 9999px;
+	min-width: 24px;
+	min-height: 24px;
+}
+
+button.osd.circular > image {
+	padding: 12px;
+}

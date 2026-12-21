@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# The Weather on the session bus, started by D-Bus activation: from its
+# desktop entry (DBusActivatable) and for the shell's search
+# (de.ts13.atomos.Weather.search-provider.ini, decision 0206 point 8).
+[D-BUS Service]
+Name=de.ts13.atomos.Weather
+Exec=/usr/bin/atomos-weather --gapplication-service

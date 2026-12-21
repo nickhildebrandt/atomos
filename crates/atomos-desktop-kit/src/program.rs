@@ -114,6 +114,30 @@ pub struct Library {
     pub package: &'static str,
 }
 
+/// Data an app shows that is another's, credited in its about dialog beside
+/// the app's own licence: the Weather's forecasts, MET Norway's under
+/// CC BY 4.0 (decision 0206).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Source {
+    /// Its owner, a proper name the dialog shows untranslated: `MET Norway`.
+    pub name: &'static str,
+    /// What the app says of it, untranslated: a message of the app's domain
+    /// whose one placeholder, `%s`, is where the licence's text is on the
+    /// machine.
+    pub notice: &'static str,
+    /// The licence's text under [`COMMON_LICENCES`], as Debian's
+    /// `base-files` names it: `CC-BY-4.0`.
+    pub licence: &'static str,
+}
+
+impl Source {
+    /// The `file://` URI of its licence's text on the machine.
+    #[must_use]
+    pub fn uri(&self) -> String {
+        format!("file://{COMMON_LICENCES}/{}", self.licence)
+    }
+}
+
 /// The libraries every app of the atomos Desktop links: GTK and
 /// libadwaita, GLib, and Graphene, whose geometry gtk-rs links directly.
 pub const TOOLKIT: [Library; 4] = [
@@ -159,6 +183,9 @@ pub struct Program {
     pub origin: Origin,
     /// The libraries it links beyond [`TOOLKIT`].
     pub libraries: &'static [Library],
+    /// The data it shows that is another's, each credited with its
+    /// licence; none for most apps.
+    pub sources: &'static [Source],
     /// Its page of the manual, from the manual's root and without the
     /// extension: `desktop/calculator` (R23.11).
     pub manual: &'static str,

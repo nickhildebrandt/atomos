@@ -484,8 +484,8 @@ Validate examples/office/gw01.atomos.yaml · 6 steps
 │               them: abuse.ch Feodo Tracker    project takes them (`threats`, line 42 of its      │
 │               (CC0 1.0, for any use)          file)                                              │
 │ exempt                                                                                           │
-│ deb.debian.org, digicert.com, dns.quad9.net, epss.empiricalsecurity.com, feodotracker.abuse.ch,  │
-│ github.com, globalsign.com, lencr.org, letsencrypt.org, nvd.nist.gov,                            │
+│ api.met.no, deb.debian.org, digicert.com, dns.quad9.net, epss.empiricalsecurity.com,             │
+│ feodotracker.abuse.ch, github.com, globalsign.com, lencr.org, letsencrypt.org, nvd.nist.gov,     │
 │ objects.githubusercontent.com, office.example.com, osv-vulnerabilities.storage.googleapis.com,   │
 │ pki.goog, ptbtime1.ptb.de, ptbtime4.ptb.de, release-assets.githubusercontent.com, sectigo.com,   │
 │ security-tracker.debian.org, snapshot.debian.org, sth1.nts.netnod.se, sth2.nts.netnod.se,        │
