@@ -2448,6 +2448,42 @@ Two rules govern them, and the second is the one that gets forgotten:
   duration whose end the test expects, or hands to the code under test, is
   its subject and stays a literal.
 
+### A test never reaches the services of the machine it runs on
+
+A test that runs on the build machine -- a unit test, an integration test, an
+oracle, the host side of an acceptance test -- never asks that machine's
+systemd, polkit or another of its system services: not to start, stop or
+restart a unit, not to read one's state. A unit started there is a developer's
+machine changed. One its systemd is merely asked about makes the test's
+answer the machine's rather than the code's. And systemd asks polkit before it
+refuses a unit that does not exist: `systemctl start
+atomos-no-such-unit.service` in a test put a password prompt on the owner's
+desktop, for a unit no machine has, every time the test ran (2026-12-17).
+
+- **What a claim or a script asks of systemd is asked of a stand-in**: a
+  `systemctl`, `journalctl` or `busctl` of the test's own, first on the
+  `PATH` the test gives the script, answering as the machine would.
+- **What only a running machine can answer is asked of one**, booted in QEMU:
+  an acceptance test, never a test of the build machine.
+- **What atomos's own D-Bus client is to speak to is a bus of the test's
+  own**, named to the code under test wherever it would speak on one:
+  `atomos-dbus` reads no environment variable and goes to the machine's
+  system bus where it is named none (decision 0150), so no guard of the
+  environment stops it.
+- **A process a test starts with an environment of its own** is given the
+  same: the headless display's (`atomos-desktop-testkit`) has a system bus
+  at a socket its runtime directory never holds.
+- **The guard:** `ci/run-all.sh` gives every program it runs -- cargo, each
+  test, what a test starts, the acceptance tests' programs -- the system bus
+  at an address where nothing listens (`DBUS_SYSTEM_BUS_ADDRESS`), over the
+  shell's. What honours it as an unprivileged user -- `systemctl`,
+  `systemd-run` without `--user`, `busctl`, libdbus, sd-bus and GIO -- is
+  refused at once, and polkit is never asked. It is no wall: a set-user-ID
+  program (`pkexec`) ignores the variable, systemd's tools run as root speak
+  to its private socket, and the journal and Varlink are no bus; those the
+  first two rules keep out, and roadmap M0.74's sandbox closes. The session
+  bus, and with it `systemd-run --user`, stays the person's.
+
 ### Unit test your operating system
 
 The owner's rule (2026-10-18), and not one to argue with: **an atomos machine

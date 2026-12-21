@@ -947,17 +947,42 @@ mod tests {
         Asked, Floored, Half, ON_THE_MACHINE, blessed, checks_fall_back_asked, floor_held,
         on_the_machine,
     };
-    use crate::schema::update::{FLOOR_INDEX, PROVEN_INDEX, Published};
+    use crate::schema::update::{FLOOR, FLOOR_INDEX, PROVEN_INDEX, Published, RAISE};
 
     /// The version the machine in these tests says it runs.
     const VERSION: &str = "20261213T0900Z";
+
+    /// How many seconds the claim of the minimum waits, in these tests, for
+    /// its half to be the day of the version that runs.
+    const FLOOR_WAITS: u32 = 1;
+
+    /// What the stand-in journal of [`floor_asked_unset`] says of the unit
+    /// that reads the minimum.
+    const FLOOR_SAID: &str = "atomos-update: the minimum version stands";
+
+    /// What the stand-in systemd of [`asked`] says failed, as `systemctl
+    /// --failed --plain --no-legend` says a unit.
+    const FAILED: &str = "ssh.service loaded failed failed";
+
+    /// `PATH` with `programs` first: the stand-ins a test gives a claim in
+    /// place of the machine's own (CONTRIBUTING §7).
+    fn first_on_the_path(programs: &Path) -> String {
+        format!(
+            "{}:{}",
+            programs.display(),
+            std::env::var("PATH").unwrap_or_default()
+        )
+    }
 
     /// What the claim of `half` -- `updates:floor` or `updates:recorded`
     /// -- says on a machine that runs `version` and whose TPM's counter
     /// answers `count` and the record beside it `record` -- nothing for an
     /// index that does not answer -- the manifest beside its UKI there where
     /// `proven` says, and the unit that reads the minimum having said
-    /// `said`: whether it held, and what it said.
+    /// `said`: whether it held, and what it said. Its systemd and its
+    /// journal are stand-ins, as a machine answers once the raise has ended
+    /// well -- never the systemd of the machine the test runs on
+    /// (CONTRIBUTING §7).
     fn floor_asked(
         (version, half): (&str, Half),
         (count, record): (Option<u64>, Option<u64>),
@@ -990,8 +1015,54 @@ mod tests {
         (proven, said): (bool, &str),
         unset: Option<(bool, &str, AtBoot)>,
     ) -> (bool, String) {
+        floor_claimed(
+            (version, half),
+            (count, record),
+            (proven, said),
+            unset,
+            true,
+        )
+    }
+
+    /// What [`floor_asked_unset`] says where the raise has ended, as
+    /// `raise_ended` says -- its systemd and its journal stand-ins, never
+    /// the systemd of the machine the test runs on (CONTRIBUTING §7): one
+    /// that has not ended is still `activating`, and the claim waits for it
+    /// to the end of its time.
+    fn floor_claimed(
+        (version, half): (&str, Half),
+        (count, record): (Option<u64>, Option<u64>),
+        (proven, said): (bool, &str),
+        unset: Option<(bool, &str, AtBoot)>,
+        raise_ended: bool,
+    ) -> (bool, String) {
         let directory = tempfile::tempdir().expect("a directory of the test's own");
         let at = directory.path();
+        let programs = at.join("programs");
+        std::fs::create_dir(&programs).expect("made");
+        let (inactive_since, state) = if raise_ended {
+            (1_000_000, "inactive")
+        } else {
+            (0, "activating")
+        };
+        atomos_testkit::executable::write(
+            programs.join("systemctl"),
+            format!(
+                "#!/bin/sh\ncase \"$*\" in\n  'show -P InactiveEnterTimestampMonotonic {RAISE}') \
+                 echo {inactive_since} ;;\n  'show -P ExecMainStartTimestampMonotonic {RAISE}') \
+                 echo 0 ;;\n  'show -P ActiveState {RAISE}') echo {state} ;;\n  'show -P Result \
+                 {RAISE}'|'show -P Result {FLOOR}') echo success ;;\n  *) exit 1 ;;\nesac\n"
+            ),
+            0o755,
+        );
+        atomos_testkit::executable::write(
+            programs.join("journalctl"),
+            format!(
+                "#!/bin/sh\n[ \"$*\" = '-b -o cat -n 2 --no-pager -u {FLOOR}' ] || exit 1\necho \
+                 '{FLOOR_SAID}'\n"
+            ),
+            0o755,
+        );
         let linux = at.join("efi/EFI/Linux");
         std::fs::create_dir_all(&linux).expect("made");
         if proven {
@@ -1049,11 +1120,12 @@ mod tests {
             recorded: &recorded,
             said: &format!("cat {}", log.display()),
             half,
-            seconds: 1,
+            seconds: FLOOR_WAITS,
             unset,
         });
         let out = Command::new(&argv[0])
             .args(&argv[1..])
+            .env("PATH", first_on_the_path(&programs))
             .output()
             .expect("timeout runs");
         let mut said = String::from_utf8_lossy(&out.stdout).into_owned();
@@ -1147,7 +1219,7 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "an oracle: needs timeout, bash, date, od, tr, cat, systemctl and journalctl, and the mechanism stage runs it"]
+    #[ignore = "an oracle: needs timeout, bash, sh, date, od, tr, cat, grep and tail, and the mechanism stage runs it"]
     fn the_floor_claim_holds_where_the_counter_is_the_day_of_the_version_that_runs() {
         // 2026-12-13 is the 347th day of 2026: the count 347, and the
         // record beside the counter the same -- each claim holding its own
@@ -1189,7 +1261,29 @@ mod tests {
                 )),
                 "{said}"
             );
+            // And what the units did, as the machine's systemd and journal
+            // say it: here, the stand-ins'.
+            assert!(
+                said.trim_end().ends_with(&format!(
+                    "{FLOOR}: success, {FLOOR_SAID} ; {RAISE}: inactive success"
+                )),
+                "{said}"
+            );
         }
+        // The raise still running, and its half not yet the day: the claim
+        // waits for it to the end of its wait, and then says so.
+        let began = std::time::Instant::now();
+        let (held, said) = floor_claimed(counter, (Some(346), Some(347)), proven, None, false);
+        assert!(!held, "{said}");
+        assert!(
+            began.elapsed() >= std::time::Duration::from_secs(u64::from(FLOOR_WAITS)),
+            "{said}"
+        );
+        assert!(
+            said.trim_end()
+                .ends_with(&format!("{RAISE}: activating success")),
+            "{said}"
+        );
         // No manifest beside the version's UKI: held where the unit said the
         // version is unproven and the minimum not anchored, whatever the
         // counter -- and where it said it of another version, said the
@@ -1230,7 +1324,7 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "an oracle: needs timeout, bash, date, od, tr, cat, grep, tail, systemctl and journalctl, and the mechanism stage runs it"]
+    #[ignore = "an oracle: needs timeout, bash, sh, date, od, tr, cat, grep and tail, and the mechanism stage runs it"]
     fn a_minimum_nothing_could_raise_holds_where_it_is_still_as_read_at_boot() {
         // Nothing the machine reaches can set its clock: the raise says so
         // and raises nothing (decision 0078: closed, not open). Each half
@@ -1318,6 +1412,12 @@ mod tests {
                 )) && told
                     .trim_end()
                     .ends_with(&format!(" and said: {}", never.trim_end())),
+                "{told}"
+            );
+            // When the raise started its command, as the machine's systemd
+            // says it: here, the stand-in's, which never started it.
+            assert!(
+                told.contains(&format!("; {RAISE} started its command at 0 us and said: ")),
                 "{told}"
             );
         }
@@ -1418,14 +1518,7 @@ mod tests {
         );
         let out = Command::new("bash")
             .args(["-c", super::CHECKS_ORDERED])
-            .env(
-                "PATH",
-                format!(
-                    "{}:{}",
-                    directory.path().display(),
-                    std::env::var("PATH").unwrap_or_default()
-                ),
-            )
+            .env("PATH", first_on_the_path(directory.path()))
             .output()
             .expect("bash runs");
         (
@@ -1557,14 +1650,7 @@ mod tests {
         atomos_testkit::executable::write(&systemctl, answers, 0o755);
         let out = Command::new("bash")
             .args(["-c", &checks_fall_back_asked()])
-            .env(
-                "PATH",
-                format!(
-                    "{}:{}",
-                    directory.path().display(),
-                    std::env::var("PATH").unwrap_or_default()
-                ),
-            )
+            .env("PATH", first_on_the_path(directory.path()))
             .output()
             .expect("bash runs");
         (
@@ -1633,8 +1719,10 @@ mod tests {
     }
 
     /// What the claim says on a machine whose `systemd-bless-boot` answers
-    /// `states` in turn -- `fails` for one that fails -- and whose ESP's
-    /// `EFI/Linux/` holds `on_the_esp`: whether it held, and what it said.
+    /// `states` in turn -- `fails` for one that fails -- whose ESP's
+    /// `EFI/Linux/` holds `on_the_esp`, and whose systemd says [`FAILED`]
+    /// failed -- a stand-in, never the systemd of the machine the test runs
+    /// on (CONTRIBUTING §7): whether it held, and what it said.
     fn asked(states: &[&str], on_the_esp: &[&str], version: bool) -> (bool, String) {
         let directory = tempfile::tempdir().expect("a directory of the test's own");
         let at = directory.path();
@@ -1662,6 +1750,14 @@ mod tests {
             ),
             0o755,
         );
+        atomos_testkit::executable::write(
+            at.join("systemctl"),
+            format!(
+                "#!/bin/sh\n[ \"$*\" = '--failed --plain --no-legend' ] || exit 1\necho \
+                 '{FAILED}'\n"
+            ),
+            0o755,
+        );
         let esp = at.join("esp");
         std::fs::create_dir_all(esp.join("EFI/Linux")).expect("an ESP");
         for name in on_the_esp {
@@ -1676,6 +1772,7 @@ mod tests {
         });
         let out = Command::new(&argv[0])
             .args(&argv[1..])
+            .env("PATH", first_on_the_path(at))
             .output()
             .expect("timeout runs");
         let mut said = String::from_utf8_lossy(&out.stdout).into_owned();
@@ -1702,12 +1799,15 @@ mod tests {
         let named = format!("atomos_{VERSION}.efi");
         let counted = format!("atomos_{VERSION}+2-1.efi");
         for (states, on_the_esp, version, says) in [
-            // A boot still counted when the wait is over.
+            // A boot still counted when the wait is over, with what failed.
             (
                 &["indeterminate"][..],
                 &[counted.as_str()][..],
                 true,
-                format!("the boot of {VERSION} is still counted after 2 s"),
+                format!(
+                    "the boot of {VERSION} is still counted after 2 s: boot-complete.target was \
+                     not reached; failed: {FAILED} "
+                ),
             ),
             // One counted and marked bad.
             (

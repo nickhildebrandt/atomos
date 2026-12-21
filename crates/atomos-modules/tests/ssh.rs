@@ -1846,7 +1846,9 @@ fn the_principal_is_claimed_where_it_is_served_and_refused_where_it_is_not() {
 #[test]
 fn the_report_says_the_machine_s_state_and_refuses_every_command() {
     // The program as the image carries it, run as sshd runs a login's shell:
-    // with no argument, the report; with `-c` and a command, refused.
+    // with no argument, the report; with `-c` and a command, refused. Its
+    // systemd is a stand-in, a machine with a unit failed -- never the
+    // systemd of the machine the test runs on (CONTRIBUTING §7).
     let image = common::build_config(&administered(Some("berlin")), &OpensshPackaging::default());
     let temporary = tempfile::Builder::new()
         .prefix("atomos-diagnose-")
@@ -1854,24 +1856,44 @@ fn the_report_says_the_machine_s_state_and_refuses_every_command() {
         .expect("a directory of the test's own");
     let program = temporary.path().join("diagnose");
     std::fs::write(&program, text(&image, DIAGNOSE)).expect("written");
+    let programs = temporary.path().join("programs");
+    std::fs::create_dir(&programs).expect("made");
+    atomos_testkit::executable::write(
+        programs.join("systemctl"),
+        "#!/bin/sh\ncase \"$*\" in\n  is-system-running) echo degraded; exit 1 ;;\n  \
+         '--failed --plain --no-legend --no-pager') echo 'ssh.service loaded failed failed \
+         OpenBSD Secure Shell server' ;;\n  *) exit 1 ;;\nesac\n",
+        0o755,
+    );
+    let path = format!(
+        "{}:{}",
+        programs.display(),
+        std::env::var("PATH").unwrap_or_default()
+    );
     let report = std::process::Command::new("sh")
         .arg(&program)
+        .env("PATH", &path)
         .output()
         .expect("sh runs");
     let said = String::from_utf8_lossy(&report.stdout);
     assert!(report.status.success(), "{said}");
-    for label in [
-        "machine", "version", "kernel", "up", "load", "memory", "state",
-    ] {
+    for label in ["machine", "version", "kernel", "up", "load", "memory"] {
         assert!(
             said.lines()
                 .any(|line| line.starts_with(&format!("{label:<8} "))),
             "{label}: {said}"
         );
     }
+    // The state systemd says, and each unit it says failed, a line each.
+    assert!(
+        said.lines().any(|line| line == "state    degraded"),
+        "{said}"
+    );
+    assert!(said.ends_with("\nfailed   ssh.service\n"), "{said}");
     let asked = std::process::Command::new("sh")
         .arg(&program)
         .args(["-c", "id"])
+        .env("PATH", &path)
         .output()
         .expect("sh runs");
     assert_eq!(asked.status.code(), Some(2));

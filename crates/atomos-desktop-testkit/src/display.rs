@@ -102,6 +102,12 @@ const SOCKET: &str = "wayland-atomos";
 /// The name of the bus's socket in the runtime directory.
 const BUS: &str = "bus";
 
+/// The name of a socket the runtime directory never holds: the system bus a
+/// process on the display is given, so that whatever it asks of the system
+/// bus -- GIO, libdbus, sd-bus -- is refused at once, never reaching the
+/// machine's systemd, polkit or another of its services (CONTRIBUTING §7).
+pub const NO_SYSTEM_BUS: &str = "no-system-bus";
+
 /// The name of the bus's configuration in the runtime directory.
 const BUS_CONFIGURATION: &str = "bus.conf";
 
@@ -312,10 +318,13 @@ impl Display {
         let under = |name: &str| runtime.join(name).into_os_string();
         let mut bus = OsString::from("unix:path=");
         bus.push(runtime.join(BUS));
+        let mut no_system_bus = OsString::from("unix:path=");
+        no_system_bus.push(runtime.join(NO_SYSTEM_BUS));
         [
             ("XDG_RUNTIME_DIR", runtime.as_os_str().to_owned()),
             ("WAYLAND_DISPLAY", SOCKET.into()),
             ("DBUS_SESSION_BUS_ADDRESS", bus),
+            ("DBUS_SYSTEM_BUS_ADDRESS", no_system_bus),
             ("GDK_BACKEND", "wayland".into()),
             // GTK's Cairo renderer draws the same pixels on every machine;
             // the GL and Vulkan ones depend on the GPU and its driver.

@@ -115,6 +115,16 @@ fn rerun_as_client(
         .env_clear()
         .env(told.0, told.1)
         .env("XDG_RUNTIME_DIR", runtime.path())
+        // A system bus at a socket the runtime directory never holds: what
+        // GTK asks of it is refused at once, never put to the machine's
+        // systemd or polkit (CONTRIBUTING §7).
+        .env(
+            "DBUS_SYSTEM_BUS_ADDRESS",
+            format!(
+                "unix:path={}",
+                runtime.path().join("no-system-bus").display()
+            ),
+        )
         .env("WAYLAND_DISPLAY", display)
         .env("GDK_BACKEND", "wayland")
         .env("GSK_RENDERER", "cairo")
