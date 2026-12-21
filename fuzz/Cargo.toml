@@ -878,8 +878,3 @@ path = "targets/read_trash_info.rs"
 [[bin]]
 name = "decode_thumbnail"
 path = "targets/decode_thumbnail.rs"
-
-# The workspace's calloop, forked by one line of its manifest (decision 0112):
-# fuzz/ resolves its own graph, so it names the fork again.
-[patch.crates-io]
-calloop = { path = "../forks/calloop" }

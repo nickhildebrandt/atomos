@@ -53,7 +53,7 @@ Measured on Debian 13 at the archive's state of 2026-12-13: OpenSSL
 | WireGuard ([wireguard](../modules/wireguard.md)) | both | the kernel | not TLS: Noise IK over X25519, no post-quantum exchange | no preshared key | unchanged; see *What is left* |
 | The test world's provider (`socat`, test side only) | server | OpenSSL 3.5 | no: socat sets P-256 as the only group, as PostgreSQL does | -- | unchanged: why the client keeps P-256 |
 | Caddy, the apps' sites | -- | -- | -- | gone with F12 | -- |
-| The Management Server (M9), Identity (the Kanidm fork, M6, on OpenSSL by Q-363), k3s, Traefik and cert-manager (decision 0047) | server | OpenSSL 3.5; Go's `crypto/tls` | -- | not built | built to this decision |
+| The Management Server (M9), Identity (Kanidm adopted, M6, Q-596; on OpenSSL by Q-363), k3s, Traefik and cert-manager (decision 0047) | server | OpenSSL 3.5; Go's `crypto/tls` | -- | not built | built to this decision |
 
 So, on 2026-12-13: **every TLS client atomos configures offers the hybrid
 from the one list**, and the two that cannot be configured are named below;

@@ -126,6 +126,7 @@ pub(crate) mod pam;
 pub(crate) mod process;
 pub(crate) mod random;
 pub(crate) mod seccomp;
+pub(crate) mod signal;
 pub(crate) mod spawn;
 pub(crate) mod system;
 pub(crate) mod termios;
@@ -233,8 +234,6 @@ unsafe impl Zeroable for libc::ucred {}
 unsafe impl Zeroable for libc::timeval {}
 // SAFETY: as above, two integers.
 unsafe impl Zeroable for libc::linger {}
-// SAFETY: as above, an array of integers.
-unsafe impl Zeroable for libc::sigset_t {}
 // SAFETY: as above, a name of bytes and a union read after the call.
 unsafe impl Zeroable for libc::ifreq {}
 // SAFETY: as above, two `in_addr`s of an integer each, and an integer.
@@ -245,6 +244,10 @@ unsafe impl Zeroable for libc::msghdr {}
 // SAFETY: as above, integers, a `seccomp_data` of integers and an array of
 // them.
 unsafe impl Zeroable for libc::seccomp_notif {}
+// SAFETY: as above, integers and an array of `u8` padding.
+unsafe impl Zeroable for libc::signalfd_siginfo {}
+// SAFETY: as above, an array of integers.
+unsafe impl Zeroable for libc::sigset_t {}
 
 #[cfg(test)]
 mod tests {

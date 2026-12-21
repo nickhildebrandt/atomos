@@ -18,7 +18,7 @@
 //! The bounds of the wire itself -- unconsumed file descriptors, objects,
 //! the buffered bytes of a client -- belong to the protocol's backend,
 //! `wayland-backend`, which this crate does not yet hold; the compositor's
-//! porting record names them as the next part of the fork.
+//! porting record names them as the next part to adopt.
 
 /// Damage rectangles one surface may gather before a commit; past it, the
 /// damage is the whole surface.

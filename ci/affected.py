@@ -52,9 +52,6 @@ EVERY = (
     "Cargo.lock",
     "rust-toolchain.toml",
     ".cargo/",
-    # Others' crates patched in for the published ones (decision 0112): what
-    # they compile into may be any crate's.
-    "forks/",
 )
 
 # A string literal of Rust's, and the macro it is the argument of, where it

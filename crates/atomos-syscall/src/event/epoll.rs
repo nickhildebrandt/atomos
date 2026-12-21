@@ -1,0 +1,351 @@
+// SPDX-License-Identifier: Apache-2.0
+//
+// The interface follows rustix 1.1.6's `event::epoll` by Dan Gohman and the
+// rustix contributors, under the Apache License 2.0 (ATTRIBUTION.md); the
+// instance always close-on-exec and the wait by epoll_pwait2(2) are
+// atomos's own.
+
+//! epoll(7): many descriptors watched at once, one call telling which of
+//! them are ready.
+//!
+//! An instance is a descriptor of its own ([`create`]); a descriptor is
+//! added to it with what it is watched for and a number of the caller's
+//! that comes back with each event ([`add`], [`modify`], [`delete`]), and
+//! [`wait`] returns the events of those ready. Registrations are
+//! level-triggered: a descriptor that stays ready is told again at every
+//! wait.
+
+use std::os::fd::{AsFd, OwnedFd};
+
+use bitflags::bitflags;
+
+use crate::time::Timespec;
+use crate::{Errno, raw};
+
+bitflags! {
+    /// `EPOLL*`: what a descriptor is watched for, and what it was ready
+    /// for.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+    pub struct EventFlags: u32 {
+        /// `EPOLLIN`: there is something to read.
+        const IN = libc::EPOLLIN as u32;
+
+        // What the kernel answers keeps every bit it set (`EPOLLHUP`,
+        // `EPOLLERR`, which it reports whether asked or not).
+        const _ = !0;
+    }
+}
+
+/// One event: what a descriptor was ready for, and the number it was added
+/// with (`struct epoll_event`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct Event {
+    /// What it is watched for, or was ready for.
+    pub flags: EventFlags,
+    /// The caller's number, handed back with each of its events.
+    pub data: u64,
+}
+
+impl Event {
+    /// The event as the kernel reads and writes it.
+    const fn raw(self) -> libc::epoll_event {
+        libc::epoll_event {
+            events: self.flags.bits(),
+            u64: self.data,
+        }
+    }
+
+    /// The event the kernel wrote.
+    const fn of(raw: libc::epoll_event) -> Self {
+        Self {
+            flags: EventFlags::from_bits_retain(raw.events),
+            data: raw.u64,
+        }
+    }
+}
+
+/// Room for the events one [`wait`] returns, reused from one wait to the
+/// next: the events of the last wait, and room for as many next time.
+#[derive(Debug)]
+pub struct Events {
+    raw: Vec<libc::epoll_event>,
+    told: usize,
+}
+
+impl Events {
+    /// Room for `capacity` events a wait, at least one.
+    #[must_use]
+    pub fn with_capacity(capacity: usize) -> Self {
+        Self {
+            raw: vec![libc::epoll_event { events: 0, u64: 0 }; capacity.max(1)],
+            told: 0,
+        }
+    }
+
+    /// The events the last wait returned, in the kernel's order.
+    pub fn iter(&self) -> impl Iterator<Item = Event> + '_ {
+        self.raw[..self.told].iter().copied().map(Event::of)
+    }
+}
+
+/// `epoll_create1(2)`: a new instance, closed when the process executes a
+/// program (`EPOLL_CLOEXEC`) -- there is no other way to make one.
+///
+/// # Errors
+///
+/// What the kernel answered: `EMFILE` where the process has as many
+/// descriptors as it may.
+pub fn create() -> Result<OwnedFd, Errno> {
+    raw::event::epoll_create1(libc::EPOLL_CLOEXEC)
+}
+
+/// `epoll_ctl(2)` with `EPOLL_CTL_ADD`: `file` watched by `epoll` for
+/// `event.flags`, its events numbered `event.data`.
+///
+/// # Errors
+///
+/// What the kernel answered: [`Errno::EXIST`] where it is watched already,
+/// [`Errno::PERM`] for a file epoll cannot watch (a regular file).
+pub fn add(epoll: impl AsFd, file: impl AsFd, event: Event) -> Result<(), Errno> {
+    let mut raw = event.raw();
+    raw::event::epoll_ctl(
+        epoll.as_fd(),
+        libc::EPOLL_CTL_ADD,
+        file.as_fd(),
+        Some(&mut raw),
+    )
+}
+
+/// `epoll_ctl(2)` with `EPOLL_CTL_MOD`: what `file` is watched for and the
+/// number its events carry, changed.
+///
+/// # Errors
+///
+/// What the kernel answered: [`Errno::NOENT`] where it is not watched.
+pub fn modify(epoll: impl AsFd, file: impl AsFd, event: Event) -> Result<(), Errno> {
+    let mut raw = event.raw();
+    raw::event::epoll_ctl(
+        epoll.as_fd(),
+        libc::EPOLL_CTL_MOD,
+        file.as_fd(),
+        Some(&mut raw),
+    )
+}
+
+/// `epoll_ctl(2)` with `EPOLL_CTL_DEL`: `file` no longer watched.
+///
+/// # Errors
+///
+/// What the kernel answered: [`Errno::NOENT`] where it is not watched.
+pub fn delete(epoll: impl AsFd, file: impl AsFd) -> Result<(), Errno> {
+    raw::event::epoll_ctl(epoll.as_fd(), libc::EPOLL_CTL_DEL, file.as_fd(), None)
+}
+
+/// `epoll_pwait2(2)`, with the thread's own signal mask: returns once a
+/// watched descriptor is ready or `timeout` has passed -- never, for
+/// `None` -- with the events of those ready in `events`, at most as many as
+/// it has room for; how many.
+///
+/// The timeout is written to the nanosecond, as `epoll_wait(2)`'s whole
+/// milliseconds are not, but the kernel may end the wait later by the
+/// thread's timer slack (prctl(2), `PR_SET_TIMERSLACK`; 50 µs by default) or
+/// a thousandth of the timeout -- a two-hundredth for a thread of positive
+/// nice value -- whichever is more, at most 100 ms: a wait that must end on
+/// time waits for a timerfd instead (measurement 0137).
+///
+/// # Errors
+///
+/// What the kernel answered: [`Errno::INTR`] where a signal came first --
+/// a handler's, or a stop and a continue, which interrupt it with no
+/// handler installed (signal(7)) -- and [`Errno::INVAL`] for a timeout out
+/// of range. `events` then holds none.
+pub fn wait(
+    epoll: impl AsFd,
+    events: &mut Events,
+    timeout: Option<&Timespec>,
+) -> Result<usize, Errno> {
+    events.told = 0;
+    let timeout = timeout.map(|timeout| timeout.raw());
+    let told = raw::event::epoll_pwait2(epoll.as_fd(), &mut events.raw, timeout.as_ref())?;
+    events.told = told;
+    Ok(told)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::io::Write as _;
+    use std::time::{Duration, Instant};
+
+    use super::{Event, EventFlags, Events};
+    use crate::Errno;
+    use crate::time::Timespec;
+
+    /// No time at all: the wait only looks.
+    const LOOK: Timespec = Timespec {
+        tv_sec: 0,
+        tv_nsec: 0,
+    };
+
+    #[test]
+    fn a_descriptor_with_something_to_read_is_told_with_its_number() {
+        let epoll = super::create().expect("an instance");
+        let (reader, mut writer) = std::io::pipe().expect("a pipe");
+        let (quiet, _quiet_writer) = std::io::pipe().expect("a pipe");
+        let watched = |data| Event {
+            flags: EventFlags::IN,
+            data,
+        };
+        super::add(&epoll, &reader, watched(7)).expect("added");
+        super::add(&epoll, &quiet, watched(8)).expect("added");
+        let mut events = Events::with_capacity(4);
+        assert_eq!(super::wait(&epoll, &mut events, Some(&LOOK)), Ok(0));
+        assert_eq!(events.iter().count(), 0);
+        writer.write_all(b"x").expect("written");
+        assert_eq!(super::wait(&epoll, &mut events, None), Ok(1));
+        assert_eq!(events.iter().collect::<Vec<_>>(), [watched(7)]);
+        // Level-triggered: still unread, told again.
+        assert_eq!(super::wait(&epoll, &mut events, Some(&LOOK)), Ok(1));
+        // Its number changed, it comes with the new one.
+        super::modify(&epoll, &reader, watched(9)).expect("modified");
+        assert_eq!(super::wait(&epoll, &mut events, Some(&LOOK)), Ok(1));
+        assert_eq!(events.iter().collect::<Vec<_>>(), [watched(9)]);
+        // Taken out, it is told no more.
+        super::delete(&epoll, &reader).expect("deleted");
+        assert_eq!(super::wait(&epoll, &mut events, Some(&LOOK)), Ok(0));
+    }
+
+    #[test]
+    fn a_hang_up_is_told_though_it_was_not_asked_for() {
+        let epoll = super::create().expect("an instance");
+        let (reader, writer) = std::io::pipe().expect("a pipe");
+        super::add(
+            &epoll,
+            &reader,
+            Event {
+                flags: EventFlags::empty(),
+                data: 1,
+            },
+        )
+        .expect("added");
+        drop(writer);
+        let mut events = Events::with_capacity(1);
+        assert_eq!(super::wait(&epoll, &mut events, Some(&LOOK)), Ok(1));
+        let told = events.iter().next().expect("one event");
+        assert_eq!(
+            told.flags,
+            EventFlags::from_bits_retain(libc::EPOLLHUP.cast_unsigned())
+        );
+    }
+
+    #[test]
+    fn a_wait_returns_no_more_events_than_it_has_room_for() {
+        let epoll = super::create().expect("an instance");
+        let mut pipes = Vec::new();
+        for data in 0..3 {
+            let (reader, mut writer) = std::io::pipe().expect("a pipe");
+            writer.write_all(b"x").expect("written");
+            super::add(
+                &epoll,
+                &reader,
+                Event {
+                    flags: EventFlags::IN,
+                    data,
+                },
+            )
+            .expect("added");
+            pipes.push((reader, writer));
+        }
+        // Room for none is room for one.
+        let mut events = Events::with_capacity(0);
+        assert_eq!(super::wait(&epoll, &mut events, None), Ok(1));
+        let mut events = Events::with_capacity(2);
+        assert_eq!(super::wait(&epoll, &mut events, None), Ok(2));
+        assert_eq!(events.iter().count(), 2);
+    }
+
+    #[test]
+    fn a_timeout_is_kept_below_a_millisecond() {
+        let epoll = super::create().expect("an instance");
+        let mut events = Events::with_capacity(1);
+        let asked = Duration::from_micros(300);
+        let timeout = Timespec {
+            tv_sec: 0,
+            tv_nsec: 300_000,
+        };
+        // The shortest of twenty waits, as a loaded machine may run a thread
+        // late after any one of them.
+        let shortest = (0..20)
+            .map(|_| {
+                let started = Instant::now();
+                assert_eq!(super::wait(&epoll, &mut events, Some(&timeout)), Ok(0));
+                let took = started.elapsed();
+                assert!(took >= asked, "{took:?}");
+                took
+            })
+            .min()
+            .expect("twenty waits");
+        // epoll_wait(2) would have waited a whole millisecond at least.
+        assert!(shortest < Duration::from_millis(1), "{shortest:?}");
+    }
+
+    #[test]
+    fn what_the_kernel_refuses_is_its_error() {
+        let epoll = super::create().expect("an instance");
+        let (reader, _writer) = std::io::pipe().expect("a pipe");
+        let watched = Event {
+            flags: EventFlags::IN,
+            data: 0,
+        };
+        assert_eq!(super::modify(&epoll, &reader, watched), Err(Errno::NOENT));
+        assert_eq!(super::delete(&epoll, &reader), Err(Errno::NOENT));
+        super::add(&epoll, &reader, watched).expect("added");
+        assert_eq!(super::add(&epoll, &reader, watched), Err(Errno::EXIST));
+        // A regular file is always ready, and epoll refuses to watch one.
+        let directory = tempfile::tempdir().expect("a directory");
+        let file = std::fs::File::create(directory.path().join("file")).expect("a file");
+        assert_eq!(super::add(&epoll, &file, watched), Err(Errno::PERM));
+        let mut events = Events::with_capacity(1);
+        let wrong = Timespec {
+            tv_sec: 0,
+            tv_nsec: -1,
+        };
+        assert_eq!(
+            super::wait(&epoll, &mut events, Some(&wrong)),
+            Err(Errno::INVAL)
+        );
+        assert_eq!(events.iter().count(), 0);
+        // A descriptor that is no instance.
+        assert_eq!(
+            super::wait(&reader, &mut events, Some(&LOOK)),
+            Err(Errno::INVAL)
+        );
+    }
+
+    #[test]
+    fn the_instance_is_closed_on_exec() {
+        let epoll = super::create().expect("an instance");
+        let flags = crate::io::fcntl_getfd(&epoll).expect("its flags");
+        assert!(flags.contains(crate::io::FdFlags::CLOEXEC), "{flags:?}");
+    }
+
+    #[test]
+    fn the_flags_and_the_event_are_the_kernel_s() {
+        use linux_raw_sys::general as kernel;
+        assert_eq!(EventFlags::IN.bits(), kernel::EPOLLIN);
+        assert_eq!(libc::EPOLLHUP.cast_unsigned(), kernel::EPOLLHUP);
+        assert_eq!(libc::EPOLL_CLOEXEC.cast_unsigned(), kernel::EPOLL_CLOEXEC);
+        assert_eq!(libc::EPOLL_CTL_ADD.cast_unsigned(), kernel::EPOLL_CTL_ADD);
+        assert_eq!(libc::EPOLL_CTL_MOD.cast_unsigned(), kernel::EPOLL_CTL_MOD);
+        assert_eq!(libc::EPOLL_CTL_DEL.cast_unsigned(), kernel::EPOLL_CTL_DEL);
+        // x86-64's event is packed: twelve bytes, its number at four.
+        assert_eq!(
+            size_of::<libc::epoll_event>(),
+            size_of::<kernel::epoll_event>()
+        );
+        assert_eq!(size_of::<libc::epoll_event>(), 12);
+        assert_eq!(
+            std::mem::offset_of!(libc::epoll_event, u64),
+            std::mem::offset_of!(kernel::epoll_event, data)
+        );
+    }
+}

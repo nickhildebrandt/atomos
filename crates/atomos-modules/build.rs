@@ -326,14 +326,10 @@ fn foundation() -> Foundation {
             foundation.pinned.push(package.pinned());
             continue;
         }
-        let Some(place) = ours
-            .get(package.name.as_str())
-            .copied()
-            .or_else(|| root.patched.get(&package.name))
-        else {
+        let Some(place) = ours.get(package.name.as_str()).copied() else {
             panic!(
-                "{LOCK}: {} is built from a path that {WORKSPACE} gives neither in \
-                 [workspace.dependencies] nor in [patch]",
+                "{LOCK}: {} is built from a path that {WORKSPACE} does not give in \
+                 [workspace.dependencies]",
                 package.name
             )
         };

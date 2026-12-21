@@ -1,0 +1,80 @@
+# Attribution
+
+This crate, the atomos compositor's event loop, is adopted code: the part of
+**calloop** 0.14.5 (repository <https://github.com/Smithay/calloop>,
+crates.io's `calloop-0.14.5.crate`, SHA-256
+`43b32313e937c8721c9d17ee9bf60699a6402b4b7c2cb6ac1bee0ffcaa4b4e5e`) that the
+compositor and atomos-wayland use, taken in, restructured and cut down, as
+decision 0149 records. calloop is named here as the origin only; the code is
+atomos's own, held to atomos's whole standard, and compatible with nothing
+upstream. Upstream is watched: `ci/adopted.py` fails the `deps` stage where
+a newer calloop release changes a file named below, or where an advisory
+names the version followed (`ci/adopted.tsv`).
+
+## Licence
+
+calloop is licensed MIT. Its notice, which must travel with every copy and
+substantial portion, is this, word for word from `LICENSE.txt` in that
+release:
+
+    Copyright (c) 2018 Victor Berger
+
+    Permission is hereby granted, free of charge, to any person obtaining a copy
+    of this software and associated documentation files (the "Software"), to deal
+    in the Software without restriction, including without limitation the rights
+    to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+    copies of the Software, and to permit persons to whom the Software is
+    furnished to do so, subject to the following conditions:
+
+    The above copyright notice and this permission notice shall be included in
+    all copies or substantial portions of the Software.
+
+    THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+    IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+    FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+    AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+    LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+    OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+    THE SOFTWARE.
+
+Its author, as its manifest names them: Elinor Berger, with the calloop
+contributors. atomos's changes are licensed Apache-2.0, atomos's own licence
+(the text is in `LICENSES/Apache-2.0.txt`); MIT permits that, and the
+notice above travels with the crate in this file. Every source file says in
+its header which part of calloop it follows and what is atomos's own.
+
+## What was taken, file by file
+
+One line per module of this crate and the upstream files it follows. Where
+calloop reached the kernel through the `polling` and `nix` crates, this
+crate calls `atomos-syscall`'s safe functions instead -- `epoll_pwait2(2)`
+for every wait, one `timerfd_create(2)` descriptor every timed wait ends by,
+`signalfd(2)` and `pthread_sigmask(3)` -- and says no `unsafe` of its own.
+
+- the crate root -- `src/lib.rs` (the crate's description; its sources
+  re-exported at the root).
+- `error` -- `src/error.rs` (one error type, its kinds atomos's own; no
+  `InsertError`: a refused source is dropped).
+- `event_loop` -- `src/loop_logic.rs`, `src/list.rs` (`EventLoop`,
+  `LoopHandle`, the places of the sources and their generations; no idle
+  callbacks, no `LoopSignal`, no `run`, no futures, no logging).
+- `poll` -- `src/sys.rs` (the epoll instance and the timers' heap; read
+  interest alone, level-triggered; the timer descriptor stays in the epoll
+  set and is armed only when the end of a wait changes, so a dispatch of a
+  ready descriptor makes two calls where calloop's made five, measurement
+  0137).
+- `source` -- `src/sources/mod.rs` (`EventSource` without metadata, an error
+  type or the extra lifecycle events; `PostAction` without `Disable`).
+- `generic` -- `src/sources/generic.rs` (no interest or mode to choose: a
+  descriptor is read, and paused by leaving the epoll set).
+- `timer` -- `src/sources/timer.rs` (`Timer` from a duration;
+  `TimeoutAction` without `ToInstant`; the heap's counter 64 bits wide).
+- `signals` -- `src/sources/signals.rs` (the signals as atomos-syscall's
+  `Signal`; the mask restored where the signalfd cannot be made).
+- `token` -- `src/token.rs` (the token laid out on 64 bits on every target;
+  the exhaustion of a registration's parts an error, not a panic).
+
+Not taken, as nothing of atomos uses them: its adapter of I/O to futures,
+its macros, its channels, its executor of futures, its ping and the
+eventfd, pipe and IOCP backends under it, and its stream and transient
+sources.

@@ -260,13 +260,9 @@ rust_sources() {
 # The second half matters: a file deleted but not yet staged is still "cached",
 # and a check that read it would open nothing and report whatever an empty file
 # lacks. That happened on the first rename.
-#
-# forks/ is left out: it holds others' crates as they published them, which
-# no rule of atomos code reaches; check_forks holds them to their upstream.
 tracked_files() {
     git -C "$REPO_ROOT" ls-files --cached --others --exclude-standard -z -- "$@" \
         | tr '\0' '\n' | sed "s|^|$REPO_ROOT/|" \
-        | sed "\|^$REPO_ROOT/forks/|d" \
         | while IFS= read -r path; do [ -f "$path" ] && printf '%s\n' "$path"; done
 }
 
@@ -555,6 +551,13 @@ BREAKERS=(
     "check_one_colour_policy|breaker_colour_through_a_member|-|clap has its color feature in a program a release ships"
     "check_one_colour_policy|breaker_colour_unlocked|-|because --locked was passed to prevent this"
     "check_one_colour_policy|breaker_colour_nothing_shipped|-|could not be read (ci/release-flags.sh): FileNotFoundError"
+    "check_published_or_adopted|breaker_sources_quoted_patch|-|Cargo.toml has a [patch] table, which no rule allows"
+    "check_published_or_adopted|breaker_sources_configured_patch|-|.cargo/config.toml has patch, which no rule allows"
+    "check_published_or_adopted|breaker_sources_outside|-|x 1.0.0 from"
+    "check_published_or_adopted|breaker_sources_no_member|-|atomos-b 0.0.0 from"
+    "check_published_or_adopted|breaker_sources_fuzz_member|-|calloop 0.14.5 from"
+    "check_tracing_without_log|breaker_tracing_with_log|-|tracing has its log feature in ./Cargo.lock"
+    "check_tracing_without_log|breaker_tracing_no_lock|-|fuzz/Cargo.lock is missing"
     "check_manual_in_a_browser|breaker_manual_browser_unbuilt|-|target/manual/check/first is not there"
     "check_manual_in_a_browser|breaker_manual_browser_stale|-|was built before this run's check, which built nothing"
     "check_sockets_out_of_reach|breaker_sockets_within_reach|LC_ALL=C|a socket's address holds a path below it"
@@ -614,7 +617,7 @@ AWAITING_BREAKERS=(
     check_dependency_docs check_derive_order check_desktop_conformance
     check_documented_examples check_documented_transcripts check_error_bindings
     check_error_causes check_error_chains check_error_impls check_error_names
-    check_executables_written_apart check_forks check_gtk_macros
+    check_executables_written_apart check_gtk_macros
     check_identifier_words check_import_groups check_item_docs
     check_licence_boundary check_licence_fence check_license_headers
     check_linked_from_debian check_long_files check_manifests
@@ -1493,7 +1496,7 @@ GPL_CRATES+=(atomos-image-viewer-model)
 # The crates of the atomos Desktop that run on GLib's main loop (§14,
 # decision 0103): the apps, their kit and their harness, which alone may be
 # async on it: every GPL crate but the compositor, which runs its own
-# calloop event loop, synchronous by decision 0112, the numbers the
+# event loop, synchronous (decisions 0112 and 0149), and the numbers the
 # Calculator counts with, which run on no loop at all (decision 0131), and
 # the Console's host service, a synchronous D-Bus service on atomos-dbus
 # (decision 0150), and so are not exempt -- so that an app added to
@@ -2223,14 +2226,17 @@ check_dependency_direction() {
         "atomos-archive-manager-model: atomos-syscall atomos-archive"
         "atomos-archive-manager: atomos-archive-manager-model atomos-desktop-kit atomos-gettext atomos-journal atomos-version"
         # The compositor (decision 0112): Mesa behind the graphics exception
-        # crate, a leaf (decision 0113); the Wayland protocol as atomos's own
-        # fork of Smithay's frontend, which says a refused connection as the
-        # journal's accepting does; and the program on both, GPL as it ports
-        # Mutter, which nothing else depends on, speaking to logind over the
-        # system bus through atomos-dbus (decision 0150).
+        # crate, a leaf (decision 0113); its event loop, calloop adopted, on
+        # the kernel's interface (decision 0149); the Wayland protocol,
+        # Smithay's frontend adopted, whose listening socket is a source of
+        # the loop and says a refused connection as the journal's accepting
+        # does; and the program on them, GPL as it ports Mutter, which
+        # nothing else depends on, speaking to logind over the system bus
+        # through atomos-dbus (decision 0150).
         "atomos-graphics:"
-        "atomos-wayland: atomos-journal atomos-syscall"
-        "atomos-compositor: atomos-graphics atomos-journal atomos-wayland atomos-syscall atomos-dbus"
+        "atomos-event-loop: atomos-syscall"
+        "atomos-wayland: atomos-event-loop atomos-journal atomos-syscall"
+        "atomos-compositor: atomos-event-loop atomos-graphics atomos-journal atomos-wayland atomos-syscall atomos-dbus"
         # A bill of materials held to CycloneDX's own JSON Schema (decision
         # 0119): on no line's right-hand side, so that it is only ever a
         # development dependency -- atomos-engine's tests hold every bill a
@@ -7423,58 +7429,164 @@ check_licence_boundary() {
     [ -f "$REPO_ROOT/LICENSES/GPL-3.0-or-later.txt" ] || fail "LICENSES/GPL-3.0-or-later.txt is missing, and ${#GPL_CRATES[@]} crate(s) are licensed under it (§11)"
 }
 
-# forks/ holds others' crates as their authors published them, but for a
-# change ci/forks.tsv records (decision 0112). No check of atomos code reads
-# them (tracked_files leaves them out); they are held to their upstream
-# instead. ci/forks.py finds every published file there, the changed ones once
-# the recorded diff is undone, and both workspaces patched to the fork.
-# calloop's change is for one thing, and that is checked as well: no tracing in
-# either graph has its `log` feature, whose fallback in every event macro is a
+# No tracing in either graph has its `log` feature: every event macro would
+# compile a fallback to `log` for a program with no tracing subscriber -- a
 # branch no test under a dispatcher runs, in every program of a workspace
-# build. A path source hides a crate from cargo audit and cargo deny, so the
-# crates the forks stand for are audited by their published names and
-# versions, a yanked, unmaintained or unsound one failing as deny.toml fails it
-# for the rest. Anything under forks/ that ci/forks.tsv does not record fails,
-# and so does a .crate in cargo's cache that is not the one the list was
-# written from.
-check_forks() {
-    have_python "the forks" || return
-    local said kind text
-    if ! said="$(python3 -I "$REPO_ROOT/ci/forks.py" check "$REPO_ROOT")"; then
-        fail "ci/forks.py could not read the forks (decision 0112)"
+# build: 41 lines of atomos-engine's were counted uncovered the day
+# calloop's manifest unified it in (decisions 0112 and 0149). No atomos
+# program installs a `log` logger, so nothing is lost.
+check_tracing_without_log() {
+    ask_breakers check_tracing_without_log || return
+    local project features
+    for project in . fuzz; do
+        if [ ! -f "$REPO_ROOT/$project/Cargo.lock" ]; then
+            fail "$project/Cargo.lock is missing: what tracing's features are cannot be said (decision 0149)"
+            continue
+        fi
+        if ! grep -qx 'name = "tracing"' "$REPO_ROOT/$project/Cargo.lock"; then
+            note "tracing is not in $project/Cargo.lock"
+            continue
+        fi
+        if ! features="$(cd "$REPO_ROOT/$project" \
+            && cargo tree --locked --offline -e features -i tracing --all-features --target all 2>&1)"; then
+            fail "cargo tree could not say the features of tracing in $project/Cargo.lock (decision 0149): $(grep -m 1 '^error' <<<"$features")"
+            continue
+        fi
+        if grep -q 'tracing feature "log"' <<<"$features"; then
+            fail "tracing has its log feature in $project/Cargo.lock (decision 0149)"
+            action "cargo tree -e features -i tracing names what asks for it; turn it off there, or adopt the crate that cannot (decision 0149)"
+        else
+            note "tracing has no log feature in $project/Cargo.lock, on every target, with every feature"
+        fi
+    done
+}
+
+# Rule 4 of §5d (decision 0149): another's code is a dependency as published
+# or adopted under crates/ -- there is no fork. ci/published-or-adopted.py
+# parses both manifests and every configuration Cargo reads for a crate put
+# in place of a registry's, in any spelling TOML allows, and refuses a
+# package of either graph built from a path that is no member of the
+# workspace; cargo deny refuses an unknown registry or git source, but not
+# a path.
+check_published_or_adopted() {
+    ask_breakers check_published_or_adopted || return
+    have_python "the sources of the crates" || return
+    local project scratch said status=0 kind text graphs=()
+    scratch="$(mktemp -d)"
+    # A graph Cargo cannot say is a finding of its own; the manifests and
+    # configurations are read all the same.
+    for project in . fuzz; do
+        if (cd "$REPO_ROOT/$project" && cargo metadata --format-version 1 --locked --offline --all-features \
+            >"$scratch/${project/./workspace}.json" 2>"$scratch/error"); then
+            graphs+=("$scratch/${project/./workspace}.json")
+        else
+            fail "cargo metadata could not say where $project/Cargo.lock's packages come from (decision 0149): $(grep -m 1 '^error' "$scratch/error")"
+            graphs+=(-)
+        fi
+    done
+    said="$(python3 -I "$PIPELINE_ROOT/ci/published-or-adopted.py" "$REPO_ROOT" "${graphs[@]}")" || status=$?
+    rm -r -- "$scratch"
+    # 1 is a finding, said in FAIL lines; anything else -- a traceback -- is a
+    # script that could not read what it holds.
+    if [ "$status" -ne 0 ] && [ "$status" -ne 1 ]; then
+        fail "ci/published-or-adopted.py could not read the sources of the crates (exit $status; decision 0149); its error is above"
         return
     fi
     while IFS=$'\t' read -r kind text; do
         case "$kind" in
             FAIL)
-                fail "$text (decision 0112)"
-                action "a fork is the published .crate unpacked, ci/forks/<crate>.diff applied, and nothing else, every file added (git add -f where its own .gitignore names it); on an update, write the version and checksum crates.io gives into ci/forks.tsv, run python3 -I ci/forks.py record . <crate>-<version>.crate, unpack it and apply the diff (decision 0112)" ;;
+                fail "$text"
+                action "depend on the crate as published, or adopt it under crates/ as a member (CONTRIBUTING §5d rule 4)" ;;
             NOTE) note "$text" ;;
         esac
     done <<<"$said"
-    local project features
-    for project in . fuzz; do
-        if ! features="$(cd "$REPO_ROOT/$project" \
-            && cargo tree --locked --offline -e features -i tracing --all-features --target all 2>&1)"; then
-            fail "cargo tree could not say the features of tracing in $project/Cargo.lock (decision 0112)"
-            continue
-        fi
-        if grep -q 'tracing feature "log"' <<<"$features"; then
-            fail "tracing has its log feature in $project/Cargo.lock (decision 0112)"
-            action "cargo tree -e features -i tracing names what asks for it; calloop is forked so that nothing does"
-        else
-            note "tracing has no log feature in $project/Cargo.lock, on every target, with every feature"
-        fi
-    done
-    local lock
-    lock="$(mktemp)"
-    if python3 -I "$REPO_ROOT/ci/forks.py" lock "$REPO_ROOT" >"$lock"; then
-        cargo_step "cargo audit (the forks' published crates)" cargo-audit \
-            cargo audit --file "$lock" --deny warnings || true
-    else
-        fail "ci/forks.py could not write the forks' published crates (decision 0112)"
+    if [ "$status" -eq 1 ] && ! grep -q '^FAIL' <<<"$said"; then
+        fail "ci/published-or-adopted.py ended in failure and said no finding (decision 0149)"
     fi
-    rm -f "$lock"
+}
+
+# The source breakers' workspace: a member, atomos-a, whose dependencies are
+# <dependencies>, a crate beside it under crates/, atomos-b, one of
+# another's elsewhere in the tree, vendored/x, a stand-in for tracing by
+# path, and the fuzz targets' own workspace. <manifest> is added to the
+# workspace's manifest, <excluded> to what it excludes, and <configuration>
+# is .cargo/config.toml's; both locks are written offline, last.
+sources_breakers_workspace() {
+    local root="$1" dependencies="$2" manifest="${3:-}" excluded="${4:-}" configuration="${5:-}"
+    mkdir -p "$root/crates/atomos-a/src" "$root/crates/atomos-b/src" "$root/crates/tracing/src" \
+        "$root/vendored/x/src" "$root/fuzz/src"
+    cp "$PIPELINE_ROOT/rust-toolchain.toml" "$root/"
+    printf '[workspace]\nresolver = "3"\nmembers = ["crates/atomos-a"]\nexclude = ["fuzz"%s]\n%s\n' \
+        "$excluded" "$manifest" >"$root/Cargo.toml"
+    if [ -n "$configuration" ]; then
+        mkdir -p "$root/.cargo"
+        printf '%s\n' "$configuration" >"$root/.cargo/config.toml"
+    fi
+    printf '[package]\nname = "tracing"\nversion = "0.1.44"\nedition = "2024"\n\n[features]\nlog = []\n' \
+        >"$root/crates/tracing/Cargo.toml"
+    : >"$root/crates/tracing/src/lib.rs"
+    printf '[package]\nname = "atomos-a"\nversion = "0.0.0"\nedition = "2024"\n\n[dependencies]\n%s\n' \
+        "$dependencies" >"$root/crates/atomos-a/Cargo.toml"
+    printf '[package]\nname = "atomos-b"\nversion = "0.0.0"\nedition = "2024"\n\n[features]\nlog = []\n' \
+        >"$root/crates/atomos-b/Cargo.toml"
+    printf '[package]\nname = "x"\nversion = "1.0.0"\nedition = "2024"\n' >"$root/vendored/x/Cargo.toml"
+    printf '[package]\nname = "atomos-fuzz"\nversion = "0.0.0"\nedition = "2024"\n\n[workspace]\n' >"$root/fuzz/Cargo.toml"
+    : >"$root/crates/atomos-a/src/lib.rs"
+    : >"$root/crates/atomos-b/src/lib.rs"
+    : >"$root/vendored/x/src/lib.rs"
+    : >"$root/fuzz/src/lib.rs"
+    (cd "$root" && cargo generate-lockfile --offline --quiet)
+    (cd "$root/fuzz" && cargo generate-lockfile --offline --quiet)
+    return 0
+}
+# A patch table, in a spelling a search for its header misses.
+breaker_sources_quoted_patch() {
+    sources_breakers_workspace "$1" '' '["patch"."crates-io"]
+x = { path = "vendored/x" }'
+    check_published_or_adopted
+}
+# A patch where Cargo reads its configuration, not its manifest.
+breaker_sources_configured_patch() {
+    sources_breakers_workspace "$1" '' '' '' '[patch.crates-io]
+x = { path = "vendored/x" }'
+    check_published_or_adopted
+}
+# Another's crate taken by its path from elsewhere in the tree: Cargo makes
+# it a member, beneath no place a member may be.
+breaker_sources_outside() {
+    sources_breakers_workspace "$1" 'x = { path = "../../vendored/x" }'
+    check_published_or_adopted
+}
+# A copy kept beneath fuzz/ and taken by its path there: Cargo makes it a
+# member of the fuzz targets' workspace, which is not the fuzz targets' own
+# package.
+breaker_sources_fuzz_member() {
+    sources_breakers_workspace "$1" ''
+    mkdir -p "$1/fuzz/vendored/calloop/src"
+    : >"$1/fuzz/vendored/calloop/src/lib.rs"
+    printf '[package]\nname = "calloop"\nversion = "0.14.5"\nedition = "2024"\n' >"$1/fuzz/vendored/calloop/Cargo.toml"
+    printf '\n[dependencies]\ncalloop = { path = "vendored/calloop" }\n' >>"$1/fuzz/Cargo.toml"
+    (cd "$1/fuzz" && cargo generate-lockfile --offline --quiet)
+    check_published_or_adopted
+}
+# A crate under crates/ that the workspace excludes: no member, so no rule
+# of a member reads it.
+breaker_sources_no_member() {
+    sources_breakers_workspace "$1" 'atomos-b = { path = "../atomos-b" }' '' ', "crates/atomos-b"'
+    check_published_or_adopted
+}
+# No lock to read: tracing's features cannot be said, and nothing said is no
+# pass.
+breaker_tracing_no_lock() {
+    sources_breakers_workspace "$1" ''
+    rm -- "$1/fuzz/Cargo.lock"
+    check_tracing_without_log
+}
+# tracing's log feature, asked by a member: a stand-in named tracing, by
+# path, so that Cargo resolves it offline.
+breaker_tracing_with_log() {
+    sources_breakers_workspace "$1" 'tracing = { path = "../tracing", features = ["log"] }'
+    check_tracing_without_log
 }
 
 # Adopted code (decision 0125): another project's code taken into a crate of
@@ -7669,7 +7781,8 @@ breaker_colour_nothing_shipped() {
 stage_deps() {
     check_manifests
     check_fuzz_lock
-    check_forks
+    check_tracing_without_log
+    check_published_or_adopted
     check_one_colour_policy
     check_adopted
     check_dependency_docs

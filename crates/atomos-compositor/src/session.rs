@@ -40,14 +40,13 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
 
+use atomos_event_loop::{EventLoop, Generic, LoopHandle, PostAction, Signals};
 use atomos_journal::Priority;
+use atomos_syscall::process::Signal;
 use atomos_wayland::geometry::{Point, Size, Transform};
 use atomos_wayland::output::{Identity, Mode, Output, State};
 use atomos_wayland::seat::KeymapFile;
 use atomos_wayland::socket::{Accepted, ListeningSocketSource};
-use calloop::generic::Generic;
-use calloop::signals::{Signal, Signals};
-use calloop::{EventLoop, Interest, LoopHandle, PostAction};
 use wayland_server::Display;
 use wayland_server::backend::ClientData;
 use wayland_server::protocol::wl_callback::WlCallback;
@@ -114,10 +113,7 @@ pub trait Screen: Debug {
     /// # Errors
     ///
     /// When a source cannot be added.
-    fn register<T: Screen + 'static>(
-        &self,
-        handle: &LoopHandle<'static, Session<T>>,
-    ) -> Result<(), Error> {
+    fn register<T: Screen + 'static>(&self, handle: &LoopHandle<Session<T>>) -> Result<(), Error> {
         let _ = handle;
         Ok(())
     }
@@ -137,7 +133,7 @@ pub enum Error {
     Kms(#[from] kms::Error),
     /// The event loop failed.
     #[error("the event loop failed")]
-    Loop(#[from] calloop::Error),
+    Loop(#[from] atomos_event_loop::Error),
     /// A file descriptor could not be duplicated or read.
     #[error("the display's file descriptor failed")]
     Io(#[from] io::Error),
@@ -157,13 +153,6 @@ pub enum Error {
     /// The monotonic clock, which every frame is timed by, did not read.
     #[error("the monotonic clock could not be read")]
     Clock(#[from] atomos_syscall::Errno),
-}
-
-impl<T> From<calloop::InsertError<T>> for Error {
-    /// A source the loop refused, its error kept and the source dropped.
-    fn from(error: calloop::InsertError<T>) -> Self {
-        Self::Loop(error.error)
-    }
 }
 
 /// A frame on its way to the screen, or a frame that drew nothing waiting
@@ -754,7 +743,7 @@ impl<S: Screen> Session<S> {
 ///
 /// When the signals cannot be blocked or their descriptor made.
 pub fn stop_signals() -> Result<Signals, Error> {
-    Ok(Signals::new(&[Signal::SIGTERM, Signal::SIGINT])?)
+    Ok(Signals::new(&[Signal::TERM, Signal::INT])?)
 }
 
 /// The event loop of `session`, with the display, `socket`, `signals`
@@ -767,33 +756,25 @@ pub fn event_loop<S: Screen + 'static>(
     session: &mut Session<S>,
     socket: ListeningSocketSource,
     signals: Signals,
-) -> Result<EventLoop<'static, Session<S>>, Error> {
-    let event_loop = EventLoop::<Session<S>>::try_new()?;
+) -> Result<EventLoop<Session<S>>, Error> {
+    let event_loop = EventLoop::<Session<S>>::new()?;
     let handle = event_loop.handle();
     let clients = session.display.backend().poll_fd().try_clone_to_owned()?;
-    handle
-        .insert_source(
-            Generic::new(clients, Interest::READ, calloop::Mode::Level),
-            |_, _, session: &mut Session<S>| {
-                session
-                    .dispatch_clients(now_us()?)
-                    .map_err(io::Error::other)?;
-                Ok(PostAction::Continue)
-            },
-        )
-        .map_err(Error::from)?;
-    handle.insert_source(socket, |accepted, (), session: &mut Session<S>| {
+    handle.insert_source(Generic::new(clients), |(), session: &mut Session<S>| {
+        session
+            .dispatch_clients(now_us()?)
+            .map_err(io::Error::other)?;
+        Ok(PostAction::Continue)
+    })?;
+    handle.insert_source(socket, |accepted, session: &mut Session<S>| {
         session.accept(accepted);
     })?;
-    handle
-        .insert_source(signals, |event, (), session: &mut Session<S>| {
-            session.stopping = true;
-            session.said.push((
-                Priority::Notice,
-                format!("stopping, as {:?} asked", event.signal()),
-            ));
-        })
-        .map_err(Error::from)?;
+    handle.insert_source(signals, |signal, session: &mut Session<S>| {
+        session.stopping = true;
+        session
+            .said
+            .push((Priority::Notice, format!("stopping, as {signal} asked")));
+    })?;
     session.screen.register(&handle)?;
     watch_seat(&handle, session)?;
     Ok(event_loop)
@@ -808,32 +789,22 @@ pub fn event_loop<S: Screen + 'static>(
 ///
 /// When a descriptor cannot be duplicated, or the loop refuses it.
 pub fn watch_seat<S: Screen + 'static>(
-    handle: &LoopHandle<'static, Session<S>>,
+    handle: &LoopHandle<Session<S>>,
     session: &Session<S>,
 ) -> Result<(), Error> {
     let Some(seat) = &session.seat else {
         return Ok(());
     };
     let devices = seat.devices.descriptor()?;
-    handle
-        .insert_source(
-            Generic::new(devices, Interest::READ, calloop::Mode::Level),
-            |_, _, session: &mut Session<S>| {
-                session.read_devices(now_us()?).map_err(io::Error::other)?;
-                Ok(PostAction::Continue)
-            },
-        )
-        .map_err(Error::from)?;
+    handle.insert_source(Generic::new(devices), |(), session: &mut Session<S>| {
+        session.read_devices(now_us()?).map_err(io::Error::other)?;
+        Ok(PostAction::Continue)
+    })?;
     let bus = seat.logind.borrow().watch()?;
-    handle
-        .insert_source(
-            Generic::new(bus, Interest::READ, calloop::Mode::Level),
-            |_, _, session: &mut Session<S>| {
-                session.read_logind(now_us()?).map_err(io::Error::other)?;
-                Ok(PostAction::Continue)
-            },
-        )
-        .map_err(Error::from)?;
+    handle.insert_source(Generic::new(bus), |(), session: &mut Session<S>| {
+        session.read_logind(now_us()?).map_err(io::Error::other)?;
+        Ok(PostAction::Continue)
+    })?;
     Ok(())
 }
 
@@ -844,7 +815,7 @@ pub fn watch_seat<S: Screen + 'static>(
 ///
 /// When the loop or a frame fails.
 pub fn turn<S: Screen>(
-    event_loop: &mut EventLoop<'static, Session<S>>,
+    event_loop: &mut EventLoop<Session<S>>,
     session: &mut Session<S>,
     longest: Duration,
 ) -> Result<(), Error> {
@@ -869,7 +840,7 @@ pub fn turn<S: Screen>(
 /// When the loop cannot be turned, or a frame fails.
 pub fn serve<S: Screen + 'static>(
     session: &mut Session<S>,
-    event_loop: &mut EventLoop<'static, Session<S>>,
+    event_loop: &mut EventLoop<Session<S>>,
     mut say: impl FnMut(Priority, &str),
 ) -> Result<(), Error> {
     while !session.is_stopping() {

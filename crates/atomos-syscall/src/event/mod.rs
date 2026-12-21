@@ -1,0 +1,187 @@
+// SPDX-License-Identifier: Apache-2.0
+//
+// The interface follows rustix 1.1.6's `event::poll` by Dan Gohman and the
+// rustix contributors, under the Apache License 2.0 (ATTRIBUTION.md).
+
+//! Waiting until a descriptor is ready: poll(2), and many at once by
+//! epoll(7) in [`epoll`].
+
+use std::marker::PhantomData;
+use std::os::fd::{AsFd, AsRawFd as _, BorrowedFd};
+
+use bitflags::bitflags;
+
+use crate::time::Timespec;
+use crate::{Errno, raw};
+
+pub mod epoll;
+
+bitflags! {
+    /// `POLL*`: what a descriptor is waited to be ready for, and what it
+    /// was.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+    pub struct PollFlags: u16 {
+        /// `POLLIN`: there is something to read.
+        const IN = libc::POLLIN as u16;
+        /// `POLLOUT`: something can be written without waiting.
+        const OUT = libc::POLLOUT as u16;
+        /// `POLLERR`: an error is pending; answered, never asked for.
+        const ERROR = libc::POLLERR as u16;
+        /// `POLLHUP`: hung up -- a pipe's writer gone, a socket shut down
+        /// both ways; answered, never asked for.
+        const HUP = libc::POLLHUP as u16;
+        /// `POLLNVAL`: the number is no open descriptor; answered, never
+        /// asked for.
+        const NVAL = libc::POLLNVAL as u16;
+        /// `POLLPRI`: something exceptional -- for a sysfs attribute, that
+        /// the kernel changed it (`sysfs_notify`), read again to wait anew.
+        const PRI = libc::POLLPRI as u16;
+
+        // What the kernel answers keeps every bit it set, the ones it says
+        // unasked (`POLLERR`, `POLLHUP`) too.
+        const _ = !0;
+    }
+}
+
+/// One descriptor waited for, `struct pollfd`, borrowed for as long as the
+/// value lives.
+#[derive(Debug, Clone, Copy)]
+pub struct PollFd<'a> {
+    raw: libc::pollfd,
+    descriptor: PhantomData<BorrowedFd<'a>>,
+}
+
+impl<'a> PollFd<'a> {
+    /// `file` waited for until it is ready for `events`.
+    #[must_use]
+    pub fn new(file: &'a impl AsFd, events: PollFlags) -> Self {
+        Self {
+            raw: libc::pollfd {
+                fd: file.as_fd().as_raw_fd(),
+                events: events.bits().cast_signed(),
+                revents: 0,
+            },
+            descriptor: PhantomData,
+        }
+    }
+
+    /// What it was ready for when [`poll`] returned: none where it timed
+    /// out.
+    #[must_use]
+    pub fn revents(&self) -> PollFlags {
+        PollFlags::from_bits_retain(self.raw.revents.cast_unsigned())
+    }
+}
+
+/// `poll(2)`: returns once one of `descriptors` is ready, or `timeout` has
+/// passed -- never, for `None`; how many are.
+///
+/// # Errors
+///
+/// What the kernel answered: [`Errno::INTR`] where a signal came first.
+pub fn poll(descriptors: &mut [PollFd<'_>], timeout: Option<&Timespec>) -> Result<usize, Errno> {
+    let timeout = timeout.map(|timeout| timeout.raw());
+    let mut raw: Vec<libc::pollfd> = descriptors
+        .iter()
+        .map(|descriptor| descriptor.raw)
+        .collect();
+    let ready = raw::event::ppoll(&mut raw, timeout.as_ref())?;
+    for (descriptor, answered) in descriptors.iter_mut().zip(raw) {
+        descriptor.raw.revents = answered.revents;
+    }
+    Ok(ready)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::io::Write as _;
+
+    use super::{PollFd, PollFlags};
+    use crate::Errno;
+    use crate::time::Timespec;
+
+    #[test]
+    fn a_descriptor_with_something_to_read_is_ready_and_one_without_times_out() {
+        let (reader, mut writer) = std::io::pipe().expect("a pipe");
+        let (quiet, _quiet_writer) = std::io::pipe().expect("a pipe");
+        let none = Timespec {
+            tv_sec: 0,
+            tv_nsec: 0,
+        };
+        let mut asked = [
+            PollFd::new(&reader, PollFlags::IN),
+            PollFd::new(&quiet, PollFlags::IN),
+        ];
+        assert_eq!(super::poll(&mut asked, Some(&none)), Ok(0));
+        assert!(asked[0].revents().is_empty());
+        writer.write_all(b"x").expect("written");
+        assert_eq!(super::poll(&mut asked, None), Ok(1));
+        assert_eq!(asked[0].revents(), PollFlags::IN);
+        assert!(asked[1].revents().is_empty());
+        // A writer gone: the reader is ready, with the hang-up said.
+        drop(writer);
+        let mut buffer = [0_u8; 1];
+        assert_eq!(crate::io::read(&reader, &mut buffer), Ok(1));
+        assert_eq!(super::poll(&mut asked[..1], None), Ok(1));
+        assert!(asked[0].revents().contains(PollFlags::HUP));
+        let wrong = Timespec {
+            tv_sec: 0,
+            tv_nsec: -1,
+        };
+        assert_eq!(super::poll(&mut asked, Some(&wrong)), Err(Errno::INVAL));
+    }
+
+    #[test]
+    fn a_descriptor_that_can_be_written_is_ready_for_it_and_a_full_one_is_not() {
+        let (reader, mut writer) = std::io::pipe().expect("a pipe");
+        let mut asked = [PollFd::new(&writer, PollFlags::OUT)];
+        assert_eq!(super::poll(&mut asked, None), Ok(1));
+        assert_eq!(asked[0].revents(), PollFlags::OUT);
+        crate::fs::fcntl_setfl(&writer, crate::fs::OFlags::NONBLOCK).expect("set");
+        while writer.write(&[0_u8; 4096]).is_ok() {}
+        let none = Timespec {
+            tv_sec: 0,
+            tv_nsec: 0,
+        };
+        let mut asked = [PollFd::new(&writer, PollFlags::OUT)];
+        assert_eq!(super::poll(&mut asked, Some(&none)), Ok(0));
+        // The reader gone: the writer is ready, with the error said unasked.
+        drop(reader);
+        assert_eq!(super::poll(&mut asked, None), Ok(1));
+        assert_eq!(
+            u32::from(asked[0].revents().bits()) & linux_raw_sys::general::POLLERR,
+            linux_raw_sys::general::POLLERR
+        );
+    }
+
+    #[test]
+    fn a_socket_shut_down_both_ways_is_hung_up() {
+        let (socket, _peer) = std::os::unix::net::UnixStream::pair().expect("a pair");
+        socket
+            .shutdown(std::net::Shutdown::Both)
+            .expect("shut down");
+        let mut asked = [PollFd::new(&socket, PollFlags::IN)];
+        assert_eq!(super::poll(&mut asked, None), Ok(1));
+        assert!(asked[0].revents().contains(PollFlags::HUP));
+        assert!(
+            !asked[0]
+                .revents()
+                .contains(PollFlags::NVAL | PollFlags::ERROR)
+        );
+    }
+
+    #[test]
+    fn the_flags_are_the_kernel_s() {
+        use linux_raw_sys::general as kernel;
+        for (ours, theirs) in [
+            (PollFlags::IN, kernel::POLLIN),
+            (PollFlags::OUT, kernel::POLLOUT),
+            (PollFlags::ERROR, kernel::POLLERR),
+            (PollFlags::HUP, kernel::POLLHUP),
+            (PollFlags::NVAL, kernel::POLLNVAL),
+            (PollFlags::PRI, kernel::POLLPRI),
+        ] {
+            assert_eq!(u32::from(ours.bits()), theirs);
+        }
+    }
+}

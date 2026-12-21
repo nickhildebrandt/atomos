@@ -1,12 +1,13 @@
 # Attribution
 
 This crate, the Wayland protocol as the atomos compositor serves it, is
-atomos's own fork of part of **Smithay** at commit
+part of **Smithay** adopted at commit
 `c132890145517efe8a114767357afa392b7862dc` (repository
 <https://github.com/Smithay/smithay>), cut down to what the atomos Desktop
-uses and restructured, as decision 0112 and
+uses and restructured, as decisions 0112 and 0149 and
 `docs/desktop/ports/compositor.md` record. Smithay is named here as the
-origin only; atomos's fork is not upstream's and is not offered back.
+origin only; the adopted code is atomos's own, is not upstream's and is
+not offered back.
 
 ## Licence
 

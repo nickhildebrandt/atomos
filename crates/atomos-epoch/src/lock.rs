@@ -21,7 +21,7 @@ pub struct Package {
     /// Its version.
     pub version: String,
     /// Where it comes from: a registry or a repository. None for a crate
-    /// built from a path -- the workspace's own, or one patched in.
+    /// built from a path, the workspace's own (decision 0149).
     pub source: Option<String>,
     /// The digest of its archive, where it comes from a registry.
     pub checksum: Option<String>,

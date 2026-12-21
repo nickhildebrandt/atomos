@@ -19,11 +19,10 @@ use std::fs::File;
 use std::io;
 use std::os::fd::{AsFd as _, OwnedFd};
 
+use atomos_event_loop::{Generic, LoopHandle, PostAction};
 use atomos_graphics::{Display, GbmTarget, Renderer, ScanoutBuffer, Size};
 use atomos_syscall::Errno;
 use atomos_syscall::drm::{self, Buffer, ConnectorId, CrtcId, Flip, FramebufferId, Mode};
-use calloop::generic::Generic;
-use calloop::{Interest, LoopHandle, PostAction};
 
 use crate::desktop::Desktop;
 use crate::paint::paint;
@@ -247,16 +246,13 @@ impl Screen for Kms {
     /// The device, whose readiness says a page flip completed.
     fn register<T: Screen + 'static>(
         &self,
-        handle: &LoopHandle<'static, Session<T>>,
+        handle: &LoopHandle<Session<T>>,
     ) -> Result<(), session::Error> {
         let device = self.card.as_fd().try_clone_to_owned()?;
-        handle.insert_source(
-            Generic::new(device, Interest::READ, calloop::Mode::Level),
-            |_, _, session: &mut Session<T>| {
-                session.flipped(now_us()?).map_err(io::Error::other)?;
-                Ok(PostAction::Continue)
-            },
-        )?;
+        handle.insert_source(Generic::new(device), |(), session: &mut Session<T>| {
+            session.flipped(now_us()?).map_err(io::Error::other)?;
+            Ok(PostAction::Continue)
+        })?;
         Ok(())
     }
 }

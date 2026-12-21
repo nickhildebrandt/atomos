@@ -1,4 +1,4 @@
-# The ninety-four crates of CONTRIBUTING.md §5, each added deliberately and
+# The ninety-five crates of CONTRIBUTING.md §5, each added deliberately and
 # with its reason written down. Cutting a grown monolith into crates afterwards
 # does not work: by the time you try, everything depends on everything.
 
@@ -64,6 +64,7 @@ members = [
     "crates/atomos-archive-manager-model",
     "crates/atomos-archive-manager",
     "crates/atomos-graphics",
+    "crates/atomos-event-loop",
     "crates/atomos-wayland",
     "crates/atomos-compositor",
     "crates/atomos-cyclonedx",
@@ -102,9 +103,7 @@ members = [
 ]
 # The fuzz targets build with AFL's instrumentation, which the rest of the tree
 # must not inherit. They are a project of their own, built by the fuzz stage.
-# forks/ holds others' crates as they published them but for a recorded change
-# (decision 0112): no member of ours, and held to its upstream instead.
-exclude = ["fuzz", "forks"]
+exclude = ["fuzz"]
 
 [workspace.package]
 edition = "2024"
@@ -137,9 +136,6 @@ bitflags = "2.13.2"
 # against Debian's libbz2 through bzip2-sys, which pkg-config finds
 # (decision 0039); not the Rust port the crate takes by default.
 bzip2 = { version = "0.6.1", default-features = false, features = ["bzip2-sys"] }
-# The compositor's event loop, on epoll, which the Wayland server
-# dispatches on (decision 0112).
-calloop = "0.14.5"
 # Without its `color` feature: atomos-output decides alone whether a
 # terminal is coloured (NO_COLOR, TERM=dumb), and `--help` and a usage
 # error are plain text -- one colour policy, and anstream, anstyle-parse,
@@ -209,8 +205,8 @@ pulldown-cmark = { version = "0.13.6", default-features = false }
 # namespaces resolved, no DTD and no entity of its own.
 quick-xml = "0.41.0"
 roff = "1.1.1"
-# rustix is no member's dependency (decision 0125): Wayland, calloop,
-# tempfile and xattr pull it in. Its floor, 1.1.6, whose fix of an unsound
+# rustix is no member's dependency (decision 0125): Wayland and tempfile
+# pull it in. Its floor, 1.1.6, whose fix of an unsound
 # call (RUSTSEC-2026-0486) no build may go without, is held over both locks
 # by the deps stage's advisories, which fail an affected version.
 serde = "1.0.228"
@@ -271,6 +267,7 @@ atomos-dyndns = { path = "crates/atomos-dyndns", version = "0.1.0" }
 atomos-escl = { path = "crates/atomos-escl", version = "0.1.0" }
 atomos-engine = { path = "crates/atomos-engine", version = "0.1.0" }
 atomos-epoch = { path = "crates/atomos-epoch", version = "0.1.0" }
+atomos-event-loop = { path = "crates/atomos-event-loop", version = "0.1.0" }
 atomos-calculator-model = { path = "crates/atomos-calculator-model", version = "0.1.0" }
 atomos-clocks-model = { path = "crates/atomos-clocks-model", version = "0.1.0" }
 atomos-clocks-interface = { path = "crates/atomos-clocks-interface", version = "0.1.0" }
@@ -416,8 +413,3 @@ opt-level = "s"
 # (lintian: unstripped-binary-or-object).
 strip = "symbols"
 
-# calloop 0.14.5 as published, but for one line of its manifest: its tracing
-# without the `log` feature, which no feature of calloop's turns off and which
-# would give every crate's tracing a log fallback (decision 0112).
-[patch.crates-io]
-calloop = { path = "forks/calloop" }

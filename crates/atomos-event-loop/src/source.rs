@@ -1,0 +1,123 @@
+// SPDX-License-Identifier: Apache-2.0
+//
+// From calloop 0.14.5's `sources` by Elinor Berger and the calloop
+// contributors, under the MIT licence (ATTRIBUTION.md); cut down to what
+// atomos's sources use.
+
+//! What a source is, and what the loop does with one after its events.
+
+use std::cell::RefCell;
+use std::io;
+
+use crate::token::{Token, TokenFactory};
+use crate::{Error, Poll};
+
+/// What a source asks of the loop once it has processed its events.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PostAction {
+    /// Nothing: it goes on as it is.
+    Continue,
+    /// It is registered again, as it changed what it waits for.
+    Reregister,
+    /// It leaves the loop.
+    Remove,
+}
+
+/// A source of events: one or more descriptors and timers registered with
+/// the loop's [`Poll`], and what is made of their readiness for the
+/// callback it was inserted with.
+///
+/// A source made of others hands each the same [`Poll`] and
+/// [`TokenFactory`], and each of its events to every part: a part tells
+/// its own by the [`Token`] it registered with.
+pub trait EventSource {
+    /// What the callback is handed.
+    type Event;
+    /// What the callback returns to the source.
+    type Ret;
+
+    /// The events of `token`, where it is one of this source's, made and
+    /// handed to `callback`.
+    ///
+    /// # Errors
+    ///
+    /// What reading the source failed with, or its callback; the loop's
+    /// dispatch returns it.
+    fn process_events<F>(&mut self, token: Token, callback: F) -> io::Result<PostAction>
+    where
+        F: FnMut(Self::Event) -> Self::Ret;
+
+    /// Its descriptors and timers registered with `poll`, each with a token
+    /// of `tokens`.
+    ///
+    /// # Errors
+    ///
+    /// What the kernel refused, or [`Error::Exhausted`].
+    fn register(&mut self, poll: &mut Poll, tokens: &mut TokenFactory) -> Result<(), Error>;
+
+    /// Registered again, as what it waits for changed; its tokens are taken
+    /// anew from `tokens`, in the same order as at its registration.
+    ///
+    /// # Errors
+    ///
+    /// What the kernel refused, or [`Error::Exhausted`].
+    fn reregister(&mut self, poll: &mut Poll, tokens: &mut TokenFactory) -> Result<(), Error>;
+
+    /// Its descriptors and timers no longer registered.
+    ///
+    /// # Errors
+    ///
+    /// What the kernel refused.
+    fn unregister(&mut self, poll: &mut Poll) -> Result<(), Error>;
+}
+
+/// A source in the loop with its callback, the data the loop's dispatch is
+/// handed passed on to it.
+pub(crate) struct Inserted<S, F> {
+    pub(crate) source: S,
+    pub(crate) callback: F,
+}
+
+/// A source in the loop, whatever its type: what the loop keeps.
+pub(crate) trait Dispatch<Data> {
+    /// The source's events of `token` handed to its callback.
+    fn process_events(&self, token: Token, data: &mut Data) -> Result<PostAction, Error>;
+
+    /// [`EventSource::register`].
+    fn register(&self, poll: &mut Poll, tokens: &mut TokenFactory) -> Result<(), Error>;
+
+    /// [`EventSource::reregister`].
+    fn reregister(&self, poll: &mut Poll, tokens: &mut TokenFactory) -> Result<(), Error>;
+
+    /// [`EventSource::unregister`].
+    fn unregister(&self, poll: &mut Poll) -> Result<(), Error>;
+}
+
+impl<Data, S, F> Dispatch<Data> for RefCell<Inserted<S, F>>
+where
+    S: EventSource,
+    F: FnMut(S::Event, &mut Data) -> S::Ret,
+{
+    fn process_events(&self, token: Token, data: &mut Data) -> Result<PostAction, Error> {
+        let mut inserted = self.try_borrow_mut().map_err(|_| Error::Busy)?;
+        let Inserted { source, callback } = &mut *inserted;
+        source
+            .process_events(token, |event| callback(event, data))
+            .map_err(Error::Source)
+    }
+
+    fn register(&self, poll: &mut Poll, tokens: &mut TokenFactory) -> Result<(), Error> {
+        let mut inserted = self.try_borrow_mut().map_err(|_| Error::Busy)?;
+        inserted.source.register(poll, tokens)
+    }
+
+    fn reregister(&self, poll: &mut Poll, tokens: &mut TokenFactory) -> Result<(), Error> {
+        let mut inserted = self.try_borrow_mut().map_err(|_| Error::Busy)?;
+        inserted.source.reregister(poll, tokens)
+    }
+
+    fn unregister(&self, poll: &mut Poll) -> Result<(), Error> {
+        let mut inserted = self.try_borrow_mut().map_err(|_| Error::Busy)?;
+        inserted.source.unregister(poll)
+    }
+}

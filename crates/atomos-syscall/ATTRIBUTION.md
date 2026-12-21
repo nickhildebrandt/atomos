@@ -51,6 +51,9 @@ in `raw`, each under a SAFETY comment that names its preconditions
 - `path` -- `src/path/arg.rs` (`Argument`, the small-buffer conversion to a C
   string; only the string and path types atomos passes).
 - `event` -- `src/event/poll.rs`, `src/backend/libc/event/poll_fd.rs`.
+- `event::epoll` -- `src/event/epoll.rs`, `src/backend/libc/event/epoll.rs`
+  (the instance always close-on-exec; the wait by `epoll_pwait2(2)`, its
+  timeout to the nanosecond: atomos's own).
 - `fs` -- `src/fs/at.rs`, `src/fs/openat2.rs`, `src/fs/makedev.rs`
   (`Directory` sealed, so that no owned descriptor is dropped before the
   call; `CWD` a value of its own, not a borrowed descriptor).
@@ -101,6 +104,9 @@ in `raw`, each under a SAFETY comment that names its preconditions
 - `drm` -- atomos's own, written from the kernel's UAPI headers
   (`drm/drm.h`, `drm/drm_mode.h`) in place of the drm crate (decision
   0157); nothing of rustix.
+- `signal` -- atomos's own: rustix has no `signalfd(2)`; the calls
+  atomos-event-loop's source of signals makes, which calloop made through
+  nix.
 - `raw` -- `src/backend/libc/conv.rs`, `src/backend/libc/fs/syscalls.rs`,
   `src/backend/libc/io/syscalls.rs`, `src/backend/libc/event/syscalls.rs`,
   `src/backend/libc/mount/syscalls.rs`, `src/backend/libc/net/syscalls.rs`,

@@ -19,11 +19,11 @@ use std::io;
 use std::os::unix::net::UnixStream;
 use std::time::Duration;
 
+use atomos_event_loop::{
+    EventSource, Generic, Poll, PostAction, TimeoutAction, Timer, Token, TokenFactory,
+};
 use atomos_journal::Priority;
 use atomos_journal::accepting::Backoff;
-use calloop::generic::Generic;
-use calloop::timer::{TimeoutAction, Timer};
-use calloop::{EventSource, Interest, Mode, Poll, PostAction, Readiness, Token, TokenFactory};
 use wayland_server::{BindError, ListeningSocket};
 
 /// What the socket hands the compositor.
@@ -81,7 +81,7 @@ impl ListeningSocketSource {
     fn of(socket: ListeningSocket, name: &str) -> Self {
         Self {
             name: name.to_owned(),
-            socket: Generic::new(socket, Interest::READ, Mode::Level),
+            socket: Generic::new(socket),
             pause: None,
             backoff: Backoff::default(),
         }
@@ -98,23 +98,23 @@ impl ListeningSocketSource {
     fn accepted(
         &mut self,
         result: io::Result<Option<UnixStream>>,
-        callback: &mut impl FnMut(Accepted, &mut ()),
+        callback: &mut impl FnMut(Accepted),
     ) -> Option<PostAction> {
         match result {
             Ok(Some(stream)) => {
                 if let Some(said) = self.backoff.accepted(&self.name) {
-                    callback(Accepted::Resumed(said), &mut ());
+                    callback(Accepted::Resumed(said));
                 }
-                callback(Accepted::Client(stream), &mut ());
+                callback(Accepted::Client(stream));
                 None
             }
             Ok(None) => Some(PostAction::Continue),
             Err(error) => {
                 let (pause, said) = self.backoff.failed(&self.name, &error);
-                callback(Accepted::Refused { pause, said }, &mut ());
+                callback(Accepted::Refused { pause, said });
                 self.pause = Some(Timer::from_duration(pause));
                 // The socket stops asking until the pause has passed.
-                self.socket.interest = Interest::EMPTY;
+                self.socket.pause();
                 Some(PostAction::Reregister)
             }
         }
@@ -123,34 +123,27 @@ impl ListeningSocketSource {
 
 impl EventSource for ListeningSocketSource {
     type Event = Accepted;
-    type Metadata = ();
     type Ret = ();
-    type Error = io::Error;
 
-    fn process_events<F>(
-        &mut self,
-        readiness: Readiness,
-        token: Token,
-        mut callback: F,
-    ) -> io::Result<PostAction>
+    fn process_events<F>(&mut self, token: Token, mut callback: F) -> io::Result<PostAction>
     where
-        F: FnMut(Self::Event, &mut Self::Metadata) -> Self::Ret,
+        F: FnMut(Accepted),
     {
         if let Some(pause) = self.pause.as_mut() {
             let mut elapsed = false;
-            pause.process_events(readiness, token, |_, ()| {
+            pause.process_events(token, |_| {
                 elapsed = true;
                 TimeoutAction::Drop
             })?;
             if elapsed {
                 self.pause = None;
-                self.socket.interest = Interest::READ;
+                self.socket.resume();
                 return Ok(PostAction::Reregister);
             }
         }
         // The socket's own source says whether the event is its own.
         let mut readable = false;
-        self.socket.process_events(readiness, token, |_, _| {
+        self.socket.process_events(token, |()| {
             readable = true;
             Ok(PostAction::Continue)
         })?;
@@ -169,7 +162,7 @@ impl EventSource for ListeningSocketSource {
         &mut self,
         poll: &mut Poll,
         token_factory: &mut TokenFactory,
-    ) -> calloop::Result<()> {
+    ) -> Result<(), atomos_event_loop::Error> {
         self.socket.register(poll, token_factory)?;
         if let Some(pause) = self.pause.as_mut() {
             pause.register(poll, token_factory)?;
@@ -181,7 +174,7 @@ impl EventSource for ListeningSocketSource {
         &mut self,
         poll: &mut Poll,
         token_factory: &mut TokenFactory,
-    ) -> calloop::Result<()> {
+    ) -> Result<(), atomos_event_loop::Error> {
         self.socket.reregister(poll, token_factory)?;
         if let Some(pause) = self.pause.as_mut() {
             pause.unregister(poll)?;
@@ -190,7 +183,7 @@ impl EventSource for ListeningSocketSource {
         Ok(())
     }
 
-    fn unregister(&mut self, poll: &mut Poll) -> calloop::Result<()> {
+    fn unregister(&mut self, poll: &mut Poll) -> Result<(), atomos_event_loop::Error> {
         self.socket.unregister(poll)?;
         if let Some(pause) = self.pause.as_mut() {
             pause.unregister(poll)?;

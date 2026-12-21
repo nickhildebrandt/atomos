@@ -298,3 +298,15 @@ crates/atomos-scand/tests/service.rs	Duration::from_millis(300)	the service's id
 crates/atomos-escl/tests/client.rs	Duration::from_millis(200)	the bound a silent scanner is held to, the test's subject
 crates/atomos-scand/tests/service.rs	Duration::from_millis(200)	the service's patience with a reader made short, the stall the test proves
 crates/atomos-scand/tests/service.rs	Duration::from_millis(100)	a browse's window made short, at a responder that never answers or a destination no browse may send to
+crates/atomos-event-loop/src/poll.rs	Duration::from_millis(500)	how far a timer's deadline lies, which a shorter timeout must end the wait before and a wait without one must reach
+crates/atomos-event-loop/src/poll.rs	Duration::from_millis(1)	a wait's timeout, which ends it before the timer's deadline
+crates/atomos-event-loop/src/poll.rs	Duration::from_millis(200)	a wait's timeout, which arms the timer descriptor that a descriptor's event then ends the wait before
+crates/atomos-event-loop/src/poll.rs	Duration::from_secs(1)	a wait's timeout, which the timer descriptor cannot be armed for
+crates/atomos-event-loop/src/timer.rs	Duration::from_secs(1)	a timer's deadline, later than the others in the heap
+crates/atomos-event-loop/src/timer.rs	Duration::from_secs(60)	the interval a timer asks to fire again after, which its next deadline is held to
+crates/atomos-event-loop/tests/interrupted.rs	Duration::from_millis(1500)	how far a timer's deadline lies, which the interrupted wait must go on to reach
+crates/atomos-event-loop/tests/interrupted.rs	Duration::from_millis(200)	how long the process is held stopped while a timer is pending
+crates/atomos-event-loop/tests/interrupted.rs	Duration::from_millis(2000)	how long the process is held stopped, past the wait's timeout, which the wait must last
+crates/atomos-event-loop/tests/interrupted.rs	Duration::from_millis(1000)	a wait's timeout, which the stop must come within and last past
+crates/atomos-syscall/src/event/epoll.rs	Duration::from_micros(300)	the timeout asked, which the wait must last
+crates/atomos-syscall/src/event/epoll.rs	Duration::from_millis(1)	the whole millisecond epoll_wait(2) would round the timeout to, which the shortest wait must stay below

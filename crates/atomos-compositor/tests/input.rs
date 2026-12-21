@@ -16,11 +16,11 @@ use atomos_compositor::headless::Headless;
 use atomos_compositor::input::Event;
 use atomos_compositor::session::{Seat, Session, watch_seat};
 use atomos_compositor::time::now_us;
+use atomos_event_loop::EventLoop;
 use atomos_journal::Priority;
 use atomos_testkit::timeout::Timeout;
 use atomos_wayland::geometry::Point;
 use atomos_wayland::seat::{AxisFrame, AxisValue};
-use calloop::EventLoop;
 use wayland_client::Proxy as _;
 use wayland_client::protocol::wl_compositor;
 use wayland_client::protocol::wl_surface::WlSurface;
@@ -1501,7 +1501,7 @@ fn the_session_leaving_the_front_cancels_the_switch_and_switches_terminals_on_it
     // Away again, through the loop's own source for the bus; the devices'
     // source is read when it is readable.
     fake.say(Say::Active(false, true));
-    let mut event_loop = EventLoop::<Session<Headless>>::try_new().expect("a loop");
+    let mut event_loop = EventLoop::<Session<Headless>>::new().expect("a loop");
     watch_seat(&event_loop.handle(), &world.session).expect("the seat watched");
     let started = std::time::Instant::now();
     let said = loop {
@@ -1528,7 +1528,7 @@ fn the_devices_are_read_when_their_descriptor_says_so() {
     let played = Rc::clone(&devices.played);
     let mut waker = devices.waker.try_clone().expect("the waker");
     let (mut world, _seated) = seated_on(seat_with(&bus, devices));
-    let mut event_loop = EventLoop::<Session<Headless>>::try_new().expect("a loop");
+    let mut event_loop = EventLoop::<Session<Headless>>::new().expect("a loop");
     watch_seat(&event_loop.handle(), &world.session).expect("the seat watched");
     event_loop
         .dispatch(Some(Duration::ZERO), &mut world.session)
@@ -1551,7 +1551,7 @@ fn the_devices_are_read_when_their_descriptor_says_so() {
 #[test]
 fn a_session_without_a_seat_has_no_seat_to_watch_or_read() {
     let (mut world, _seated) = seated();
-    let event_loop = EventLoop::<Session<Headless>>::try_new().expect("a loop");
+    let event_loop = EventLoop::<Session<Headless>>::new().expect("a loop");
     watch_seat(&event_loop.handle(), &world.session).expect("nothing to watch");
     world
         .session

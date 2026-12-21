@@ -1,7 +1,8 @@
 # 0048 -- Kanidm, the one identity
 
 **Date:** 2026-12-05 · **Status:** superseded by Q-346 and Q-347
-(2026-12-12): Kanidm is forked in full as atomos Identity, on PostgreSQL;
+(2026-12-12): Kanidm is forked in full as atomos Identity, on PostgreSQL
+(adopted, not forked: Q-596, 2026-12-20);
 administrators are authorised by [0057](0057-the-administrators-trust-model.md) ·
 **Paragraphs:** §3, §12 · [round 16](../planning/round-16.md#identity)
 

@@ -83,11 +83,14 @@ impl Gid {
     }
 }
 
-/// A signal, as signal(7) numbers it.
+/// A signal, as signal(7) numbers it: one of the standard signals and the
+/// real-time ones, 1 to 64.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Signal(i32);
 
 impl Signal {
+    /// `SIGINT`: interrupted, as by the terminal's `Ctrl-C`.
+    pub const INT: Self = Self(libc::SIGINT);
     /// `SIGKILL`: ended at once.
     pub const KILL: Self = Self(libc::SIGKILL);
     /// `SIGTERM`: asked to end.
@@ -97,8 +100,6 @@ impl Signal {
     pub const STOP: Self = Self(libc::SIGSTOP);
     /// `SIGCONT`: a stopped process continued.
     pub const CONT: Self = Self(libc::SIGCONT);
-    /// `SIGINT`: interrupted from its terminal.
-    pub const INT: Self = Self(libc::SIGINT);
     /// `SIGSYS`: a system call a seccomp filter refuses, which ends the
     /// process.
     pub const SYS: Self = Self(libc::SIGSYS);
@@ -116,6 +117,24 @@ impl Signal {
     #[must_use]
     pub const fn as_raw(self) -> i32 {
         self.0
+    }
+}
+
+impl std::fmt::Display for Signal {
+    /// Its name, as signal(7) writes it, for the signals named here; `signal
+    /// <n>` for the rest.
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let name = match *self {
+            Self::INT => "SIGINT",
+            Self::KILL => "SIGKILL",
+            Self::TERM => "SIGTERM",
+            Self::STOP => "SIGSTOP",
+            Self::CONT => "SIGCONT",
+            Self::SYS => "SIGSYS",
+            Self::XFSZ => "SIGXFSZ",
+            Self(number) => return write!(formatter, "signal {number}"),
+        };
+        formatter.write_str(name)
     }
 }
 
@@ -615,9 +634,38 @@ mod tests {
     }
 
     #[test]
+    fn a_signal_is_said_by_its_name() {
+        let said = [
+            Signal::INT,
+            Signal::KILL,
+            Signal::TERM,
+            Signal::STOP,
+            Signal::CONT,
+            Signal::SYS,
+            Signal::XFSZ,
+            Signal::from_raw(libc::SIGUSR1),
+        ]
+        .map(|signal| signal.to_string());
+        assert_eq!(
+            said,
+            [
+                "SIGINT",
+                "SIGKILL",
+                "SIGTERM",
+                "SIGSTOP",
+                "SIGCONT",
+                "SIGSYS",
+                "SIGXFSZ",
+                "signal 10"
+            ]
+        );
+    }
+
+    #[test]
     fn a_stopped_process_waits_until_it_is_continued() {
         use linux_raw_sys::general as kernel;
         for (ours, theirs) in [
+            (Signal::INT, kernel::SIGINT),
             (Signal::KILL, kernel::SIGKILL),
             (Signal::TERM, kernel::SIGTERM),
             (Signal::STOP, kernel::SIGSTOP),

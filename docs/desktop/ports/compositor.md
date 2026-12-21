@@ -1,19 +1,21 @@
-# Porting Mutter and gnome-shell 51 onto atomos's own Smithay fork
+# Porting Mutter and gnome-shell 51 onto Smithay, adopted
 
 The porting specification of the atomos Desktop's compositor
 ([the playbook](../porting.md), step 0.2). It covers:
 
 - the map of Mutter's and gnome-shell's parts onto atomos's crates;
-- what of Smithay the fork keeps, cuts or rewrites, and why;
-- the Smithay commit the fork was taken from;
+- what of Smithay the adoption keeps, cuts or rewrites, and why;
+- the Smithay commit it was adopted at;
 - the defects of Smithay and its dependencies that the research and this
-  block found, and how the fork deals with each: fixed (**F**), or left to
-  a product decision or a later block (**D**).
+  block found, and how the adopted code deals with each: fixed (**F**), or
+  left to a product decision or a later block (**D**).
 
-Its basis is the owner's decision of 2026-12-18: Smithay becomes atomos's
-own trimmed fork inside the monorepo; Mutter and gnome-shell are ported on
-top of it; the desktop looks and moves like GNOME; it is drawn on the GPU
-and always fluid; and there is no X11 session.
+Its basis is the owner's decision of 2026-12-18: Smithay is adopted into
+the monorepo as atomos's own code, trimmed (decision 0112; the owner's rule
+of 2026-12-20 calls code taken in adopted, never a fork, decision 0149);
+Mutter and gnome-shell are ported on top of it; the desktop looks and moves
+like GNOME; it is drawn on the GPU and always fluid; and there is no X11
+session.
 
 The crates' own documentation says what each module is now, and each
 `ATTRIBUTION.md` says what it ports. Where the code departs from this plan,
@@ -23,21 +25,28 @@ the code is right and this page is the record of what was planned.
 
 | Crate | Licence | What it is |
 |---|---|---|
-| `atomos-wayland` | Apache-2.0, with Smithay's MIT notice | The Wayland protocol as the compositor serves it: atomos's fork of Smithay's protocol frontend. `#![forbid(unsafe_code)]`. |
+| `atomos-wayland` | Apache-2.0, with Smithay's MIT notice | The Wayland protocol as the compositor serves it: Smithay's protocol frontend, adopted and trimmed. `#![forbid(unsafe_code)]`. |
+| `atomos-event-loop` | Apache-2.0, with calloop's MIT notice | The compositor's event loop: descriptors, timers and signals waited for on epoll, adopted from calloop 0.14.5 onto `atomos-syscall` (decision 0149). `#![forbid(unsafe_code)]`. |
 | `atomos-graphics` | Apache-2.0 | The one place atomos talks to Mesa: EGL, GLES and GBM behind a safe interface. The graphics exception of CONTRIBUTING §3, decision 0113. |
 | `atomos-compositor` | GPL-3.0-or-later | The program, and the port of Mutter and gnome-shell. `#![forbid(unsafe_code)]`. |
 
-**calloop, forked by one line of its manifest** (decision 0112, point 5).
-`forks/calloop/` is calloop 0.14.5 as crates.io serves it, but for its
-tracing without the `log` feature, which no feature of calloop's turns off,
-and which gave every crate of the workspace a log fallback in every event
-macro. `ci/forks.py` holds it to the published crate at every `deps` stage.
+**calloop, adopted** (decision 0149, which ends decision 0112's point 5).
+calloop 0.14.5 asked for tracing's `log` feature, which gave every crate of
+the workspace a log fallback in every event macro; decision 0112 carried it
+as a fork by one line of its manifest. The owner's rule of 2026-12-20 ended
+forks: `atomos-event-loop` is calloop adopted, trimmed to the `Generic`,
+timer and signal sources the compositor and `atomos-wayland` use, on
+`atomos-syscall`'s epoll, timerfd and signalfd, without tracing, and
+watched upstream through `ci/adopted.tsv`. A dispatch of a ready
+descriptor makes two system calls where calloop's made five, and its
+timers fire as early as calloop's
+(measurement 0137).
 
-**Why the fork is not GPL.** The brief put the fork "under the desktop's
+**Why the adopted code is not GPL.** The brief put it "under the desktop's
 GPL boundary". CONTRIBUTING §11 and decision 0103 make the boundary "no
 wider than the port": a crate is GPL because it ports GPL code, and nothing
-of Smithay is GPL. So the fork stays on atomos's own licence and keeps
-Smithay's MIT notice. Only `atomos-compositor`, which ports Mutter's code,
+of Smithay or calloop is GPL. So the adopted crates stay on atomos's own
+licence and keep their upstreams' MIT notices. Only `atomos-compositor`, which ports Mutter's code,
 is GPL. The boundary check (`ci/licence-boundary.py`) holds this: the GPL
 crate may link the Apache-2.0 ones, and never the other way round.
 
@@ -64,14 +73,14 @@ Line counts are of the 51.2 trees, as the desktop research measured them
 | X11 for Xwayland clients | 20,000 | Not ported until DQ-10 decides | — |
 | gnome-shell: St, `src/`, the `js/` the desktop keeps | 25,000 C, 15,000 C, about 45,000 JS | `atomos-compositor`, as the shell block decides | Not started. |
 
-## 3. Smithay: what the fork keeps, cuts and rewrites
+## 3. Smithay: what the adoption keeps, cuts and rewrites
 
 **The commit.** Smithay `master` at
 `c132890145517efe8a114767357afa392b7862dc` of 2026-12-17: 112,543 lines,
 MIT, copyright 2017 Victor Berger and Victoria Brekenfeld and the
 contributors.
 
-**How it was taken.** The fork is a rewrite along Smithay's design, not a
+**How it was taken.** The adoption is a rewrite along Smithay's design, not a
 copy. Smithay's module boundaries, its delegation of `wayland-server`'s
 dispatch to per-protocol state types, and its handler traits stay. Changed:
 
@@ -82,13 +91,13 @@ dispatch to per-protocol state types, and its handler traits stay. Changed:
   handler does not cascade.
 - Every bound of `atomos_wayland::quota` is added.
 
-The upstream modules the fork took are 11,407 lines: ten of 10,176, and
-`selection/data_device` of 1,231. The fork's source is 5,725 lines with
+The upstream modules adopted are 11,407 lines: ten of 10,176, and
+`selection/data_device` of 1,231. The adopted source is 5,725 lines with
 its unit tests, and its protocol tests another 4,730. Every source file
 names its origin in its header. These counts are of block DESK-2; block D-3 added the seat
 (`wayland/seat/`, rewritten, the table's row).
 
-| Smithay | The fork | Why |
+| Smithay | The adopted code | Why |
 |---|---|---|
 | `utils/geometry.rs`, `utils/serial.rs` | `geometry`, `serial` | **Rewritten smaller.** Whole pixels and three coordinate spaces, instead of seven number kinds; saturating arithmetic. |
 | `wayland/compositor/` | `compositor` | **Rewritten.** A typed role; a bounded, iterative surface tree; buffer offsets of merged synchronised commits summed; no transaction blockers yet (they come with explicit sync). |
@@ -106,11 +115,11 @@ names its origin in its header. These counts are of block DESK-2; block D-3 adde
 | `wayland/selection/data_device/` | `data_device` | **Rewritten, the requests alone.** `wl_data_device_manager`, sources and devices with their bounded MIME types; nothing is offered until a seat gives focus (D-10). GTK 4 does not show a window without the global. |
 | Every other protocol of `wayland/` | — | **Later**, one by one, each when the desktop needs it: dmabuf, presentation-time, viewporter, fractional scale, text input, primary selection, layer shell and others. |
 
-## 4. Defects found, and what the fork does
+## 4. Defects found, and what the adopted code does
 
 Every **F** has a test that pins it, in the crate named.
 
-| | Defect | Where | What the fork does |
+| | Defect | Where | What the adopted code does |
 |---|---|---|---|
 | F-1 | **An uninitialised read**: `get_dmabuf_formats` allocates with `with_capacity`, lets `eglQueryDmaBufModifiersEXT` fill, then calls `set_len`. llvmpipe never writes `external_only`, so Rust reads uninitialised memory (valgrind, research US-8). | Smithay `backend/egl/display.rs` | `atomos-graphics` initialises every buffer a foreign call fills (decision 0113, GR-n). |
 | F-2 | **Unbounded resources per client**: damage rectangles, region rectangles, frame callbacks (pending, and cached by synchronised subsurfaces), subsurface depth, children and tree size, pending configures, title and app id lengths. | Smithay `wayland/compositor`, `wayland/shell/xdg` | Each is bounded in `atomos_wayland::quota`. Damage past its bound becomes the whole surface. A client past a bound that cannot degrade is disconnected with `wl_display.no_memory`. The compositor bounds what it holds for a client in `desktop`: frame callbacks held for a frame, texture bytes, and the padding of a buffer's rows; and it reads only the buffers a frame shows. |
@@ -120,12 +129,12 @@ Every **F** has a test that pins it, in the crate named.
 | F-6 | **A merged synchronised commit keeps only the last buffer offset**. | Smithay `wayland/compositor/cache.rs` | Offsets are summed as commits merge; a replaced buffer that was never read is released. |
 | F-7 | **A zero-size `xdg_positioner` anchor rectangle is refused**; the protocol allows one. | Smithay `wayland/shell/xdg/handlers/positioner.rs` | Accepted; negative sizes are refused with `invalid_input`. |
 | F-8 | **Panicking hooks and global identifier sets**: `TypeId`-asserting hooks, and a process-global `HashSet` with a panic in `utils/ids.rs`. | Smithay `wayland/compositor/hooks`, `utils/ids.rs` | Neither exists: the state is typed, and no handler path panics. |
-| F-9 | **Events above a client's bound version**: `wl_output.name` and `.description` (version 4) were sent to a version-3 bind. GTK 4.18 binds version 3, and libwayland aborts it. | Found in this fork by the GTK window test; Smithay gates these. | Every event is gated by its `since` version, and the fork's tests bind every version. |
+| F-9 | **Events above a client's bound version**: `wl_output.name` and `.description` (version 4) were sent to a version-3 bind. GTK 4.18 binds version 3, and libwayland aborts it. | Found in the adopted code by the GTK window test; Smithay gates these. | Every event is gated by its `since` version, and the adopted code's tests bind every version. |
 | F-10 | **A refresh rate of zero**, which `wl_output` uses for "unknown", becomes an infinite interval cast to an integer: undefined behaviour in C. | Mutter `clutter-frame-clock.c` | `frame_clock` counts it as 60 Hz. Its arithmetic is integer throughout, rounding as `roundf` does. |
-| F-11 | **Client numbers added without bound**: a positioner's anchor, size and offset near the ends of `i32` overflowed, which with overflow checks aborts the compositor. Found in this fork by the second review. | `atomos-wayland::xdg::positioner` | Computed in `i64` and held to the ends of `i32`, with a property test over every input. |
-| F-12 | **A pool's file was never asked what it is**: any descriptor of a fitting length was taken, and its rows were read on the compositor's one loop. A file on a FUSE mount its client made unprivileged, on NFS, a FIFO or a device can make that read wait, and every client freezes with it. Smithay took any descriptor too, and maps it: its `SIGBUS` handler catches a shrink, not a wait. Found in this fork by QA's review. Shown with a fuse-overlayfs daemon stopped by `SIGSTOP`: a `pread` of its file waited until the daemon went on (over 2 s), while `fcntl(F_GET_SEALS)` on the same descriptor refused it in 15 microseconds. | `atomos-wayland::shm` | Only memory is taken. `F_GET_SEALS` is asked first: the kernel answers it from the file itself, for shmem and hugetlbfs files alone, and refuses pipes, sockets, FIFOs and devices, even on tmpfs, without asking any file system. Only then `fstatfs` (tmpfs or hugetlbfs) and `fstat` (a regular file). Anything else is `wl_shm.invalid_fd`, ending that client alone. A shrink under a read stays safe: a pool sealed with `F_SEAL_SHRINK` cannot shrink, and an unsealed one reads short and ends its client (F-4). A pool that passes but cannot be read (opened for writing alone, or memory with a hardware error) ends its client with `wl_shm.invalid_fd` at its first read, rather than being read again at every commit. What a client can still make a read cost is bounded and not a wait on any process: pages it pushed out to swap are read back from the swap device, as a mapped pool's would be. The independent security review that checked this fix found nothing a client can make wait, and confirmed by a FUSE daemon of its own, which logged every request, that `F_GET_SEALS` sends it none, while `fstatfs` and `pread` waited on it; a `pread` of a FUSE file that is never answered cannot even be killed. `pread` is kept over mapping, measured on a 1920x1080 memfd: 0.77 ms a frame (p99 0.95 ms), against 0.20 ms for a pool mapped once and 0.53 ms mapped, copied and unmapped each frame; 5 % of a 60 Hz frame at full damage, against a process-wide handler and `unsafe` (D-5). No other request hands the fork a descriptor it reads: `wl_data_offer.receive` comes only with an offer, and none is made (D-10); the seat's keymap is the compositor's own file, which it writes and clients read (D-3); no `linux-dmabuf` is served. |
+| F-11 | **Client numbers added without bound**: a positioner's anchor, size and offset near the ends of `i32` overflowed, which with overflow checks aborts the compositor. Found in the adopted code by the second review. | `atomos-wayland::xdg::positioner` | Computed in `i64` and held to the ends of `i32`, with a property test over every input. |
+| F-12 | **A pool's file was never asked what it is**: any descriptor of a fitting length was taken, and its rows were read on the compositor's one loop. A file on a FUSE mount its client made unprivileged, on NFS, a FIFO or a device can make that read wait, and every client freezes with it. Smithay took any descriptor too, and maps it: its `SIGBUS` handler catches a shrink, not a wait. Found in the adopted code by QA's review. Shown with a fuse-overlayfs daemon stopped by `SIGSTOP`: a `pread` of its file waited until the daemon went on (over 2 s), while `fcntl(F_GET_SEALS)` on the same descriptor refused it in 15 microseconds. | `atomos-wayland::shm` | Only memory is taken. `F_GET_SEALS` is asked first: the kernel answers it from the file itself, for shmem and hugetlbfs files alone, and refuses pipes, sockets, FIFOs and devices, even on tmpfs, without asking any file system. Only then `fstatfs` (tmpfs or hugetlbfs) and `fstat` (a regular file). Anything else is `wl_shm.invalid_fd`, ending that client alone. A shrink under a read stays safe: a pool sealed with `F_SEAL_SHRINK` cannot shrink, and an unsealed one reads short and ends its client (F-4). A pool that passes but cannot be read (opened for writing alone, or memory with a hardware error) ends its client with `wl_shm.invalid_fd` at its first read, rather than being read again at every commit. What a client can still make a read cost is bounded and not a wait on any process: pages it pushed out to swap are read back from the swap device, as a mapped pool's would be. The independent security review that checked this fix found nothing a client can make wait, and confirmed by a FUSE daemon of its own, which logged every request, that `F_GET_SEALS` sends it none, while `fstatfs` and `pread` waited on it; a `pread` of a FUSE file that is never answered cannot even be killed. `pread` is kept over mapping, measured on a 1920x1080 memfd: 0.77 ms a frame (p99 0.95 ms), against 0.20 ms for a pool mapped once and 0.53 ms mapped, copied and unmapped each frame; 5 % of a 60 Hz frame at full damage, against a process-wide handler and `unsafe` (D-5). No other request hands the adopted code a descriptor it reads: `wl_data_offer.receive` comes only with an offer, and none is made (D-10); the seat's keymap is the compositor's own file, which it writes and clients read (D-3); no `linux-dmabuf` is served. |
 | F-13 | **The overview's layout compares a signed gain with a signed loss**: `_isBetterScaleAndSpace` weighs a layout that gains scale but loses room (or the reverse) by `scalePower > spacePower` on the signed differences. A positive gain always beats a negative loss, so a layout is taken even when the room it loses far outweighs the scale it gains. Found by this port's unit tests. | gnome-shell `js/ui/workspace.js` | `desktop::expose::better` compares the magnitudes, as the comments upstream describe ("keep new layout only if scale gain outweighs aspect space loss"). A unit test pins both outcomes. Not reported upstream: anything public needs the owner's permission. |
-| D-1 | **wayland-backend's pure-Rust server keeps every file descriptor a client sends**, in an unbounded `in_fds` queue, until a message consumes it: a client can exhaust the compositor's descriptors with stray `SCM_RIGHTS`. It also sends no `wl_display.error` for a malformed message, and accepts unaligned sizes. | `wayland-backend` 0.3.17 `rs/socket.rs`, `rs/server_impl` | Not fixable from the fork's layer: the wire is wayland-backend's. **Decision asked:** fork wayland-backend's server side as atomos code, with a bounded descriptor queue, a fuzzed wire parser and `wl_display.error` (CONTRIBUTING §3's fork rule); or carry the risk until upstream fixes it (A-3 rules out contributing). F-3's backoff limits how far an `EMFILE` reaches meanwhile. |
+| D-1 | **wayland-backend's pure-Rust server keeps every file descriptor a client sends**, in an unbounded `in_fds` queue, until a message consumes it: a client can exhaust the compositor's descriptors with stray `SCM_RIGHTS`. It also sends no `wl_display.error` for a malformed message, and accepts unaligned sizes. | `wayland-backend` 0.3.17 `rs/socket.rs`, `rs/server_impl` | Not fixable from the adopted code's layer: the wire is wayland-backend's. **Decision asked:** adopt wayland-backend's server side as atomos code, with a bounded descriptor queue, a fuzzed wire parser and `wl_display.error` (CONTRIBUTING §5d rule 4); or carry the risk until upstream fixes it (A-3 rules out contributing). F-3's backoff limits how far an `EMFILE` reaches meanwhile. |
 | D-2 | **Object and buffer counts per client** are not bounded: a client can make objects until memory runs out. | `wayland-backend` object map | With D-1: the bound belongs where objects are made. |
 | D-3 | **No input** -- **closed** by block D-3 (decision 0116). | Smithay `input/`, `wayland/seat/` | The seat's devices through logind and libinput, keymaps by xkbcommon, `wl_seat` version 9, focus, stacking, the switcher, the session's keys, moving and popups; tested with input handed to the session as its devices would hand it (`tests/input.rs`) and a GTK 4 window that is typed into on the German layout and clicked (`tests/gtk.rs`). What stays open is D-12 to D-18. |
 | D-4 | **Every frame repaints the whole output**, and the painter allocates per frame. | `atomos-compositor::paint`, `session` | Damage tracking (FL-6) and zero allocations per frame (FL-11) come with the scene graph. |
@@ -157,7 +166,7 @@ Every **F** has a test that pins it, in the crate named.
 
 - `atomos-wayland`: unit and property tests of every module, and protocol
   tests through `wayland-client` over a socket pair. They cover every
-  protocol error the fork posts, every quota, every version gate, and the
+  protocol error the adopted code posts, every quota, every version gate, and the
   socket's `EMFILE` backoff in a child process with a lowered descriptor
   limit. A pool's file (F-12): a disk file, a pipe, a socket, a FIFO on
   tmpfs, `/dev/null` and a procfs file refused with `wl_shm.invalid_fd`,

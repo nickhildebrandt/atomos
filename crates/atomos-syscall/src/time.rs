@@ -84,6 +84,8 @@ const PROCESS_PROFILING: libc::clockid_t = !0 << 3;
 pub enum TimerfdClockId {
     /// `CLOCK_REALTIME`.
     Realtime,
+    /// `CLOCK_MONOTONIC`: the clock `std::time::Instant` reads.
+    Monotonic,
     /// `CLOCK_BOOTTIME`.
     Boottime,
     /// `CLOCK_BOOTTIME_ALARM`: the boot clock, and the machine woken from
@@ -143,6 +145,7 @@ pub fn clock_gettime(clock: ClockId) -> Result<Timespec, Errno> {
 pub fn timerfd_create(clock: TimerfdClockId, flags: TimerfdFlags) -> Result<OwnedFd, Errno> {
     let clock = match clock {
         TimerfdClockId::Realtime => libc::CLOCK_REALTIME,
+        TimerfdClockId::Monotonic => libc::CLOCK_MONOTONIC,
         TimerfdClockId::Boottime => libc::CLOCK_BOOTTIME,
         TimerfdClockId::BoottimeAlarm => libc::CLOCK_BOOTTIME_ALARM,
     };
@@ -222,7 +225,11 @@ mod tests {
 
     #[test]
     fn a_timer_s_descriptor_is_readable_once_it_expired() {
-        for clock in [TimerfdClockId::Realtime, TimerfdClockId::Boottime] {
+        for clock in [
+            TimerfdClockId::Realtime,
+            TimerfdClockId::Monotonic,
+            TimerfdClockId::Boottime,
+        ] {
             let timer =
                 super::timerfd_create(clock, TimerfdFlags::NONBLOCK | TimerfdFlags::CLOEXEC)
                     .expect("made");
