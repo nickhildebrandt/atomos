@@ -170,7 +170,7 @@ mod login {
     }
 
     #[test]
-    fn a_session_starts_in_utf_8_alone() {
+    fn a_session_starts_in_an_encoding_read_as_utf_8_alone() {
         for parameters in [
             [("client_encoding", "SJIS")],
             [("client_encoding", "LATIN1")],
@@ -185,6 +185,21 @@ mod login {
             let mut world = World::single();
             assert!(logged_in(&world.start(1, &[("client_encoding", encoding)])));
         }
+        // psql in a C locale: SQL_ASCII, which a UTF-8 database checks as
+        // UTF-8. The session is given it, and told it.
+        let mut world = World::single();
+        let said = world.start(1, &[("client_encoding", "SQL_ASCII")]);
+        assert!(logged_in(&said));
+        assert!(
+            said.iter()
+                .any(|(tag, body)| *tag == b'S'
+                    && body.as_slice() == b"client_encoding\0SQL_ASCII\0"),
+            "{said:?}"
+        );
+        assert_eq!(
+            codes(&world.ask(1, &super::query("SELECT 1"))),
+            Vec::<String>::new()
+        );
         // A setting the startup names goes over its options', as
         // PostgreSQL takes them, in either order.
         for parameters in [
@@ -216,7 +231,7 @@ mod login {
         // Opened otherwise than its pool's startup says, in a default of
         // the role's or the database's: closed as one not opened.
         let mut world = World::single();
-        world.encoding = Some("SQL_ASCII");
+        world.reports = vec![("client_encoding", "SQL_ASCII")];
         let said = world.start(1, &[]);
         assert_eq!(codes(&said), ["08006"]);
         let (_, body) = said.iter().find(|(tag, _)| *tag == b'E').unwrap();
@@ -237,6 +252,18 @@ mod login {
         );
         world.run();
         assert_eq!(world.dropped, [server]);
+        // One to a database in another encoding: there SQL_ASCII would not
+        // be read as UTF-8, nor would the catalogue's names.
+        let mut world = World::single();
+        world.reports = vec![("server_encoding", "LATIN1")];
+        let said = world.start(1, &[]);
+        assert_eq!(codes(&said), ["08006"]);
+        let (_, body) = said.iter().find(|(tag, _)| *tag == b'E').unwrap();
+        assert!(
+            body.windows(8).any(|window| window == b"\"LATIN1\""),
+            "{}",
+            String::from_utf8_lossy(body)
+        );
         // And the startup it is opened with asks for UTF-8.
         let startup = pool().startup();
         assert_eq!(startup.parameter("client_encoding"), Some("UTF8"));
@@ -302,6 +329,7 @@ mod login {
         assert_eq!(codes(&said), ["0A000"], "nor as the text of a Parse");
         for set in [
             "SET client_encoding = 'UTF8'",
+            "SET client_encoding = 'SQL_ASCII'",
             "SET NAMES DEFAULT",
             "RESET client_encoding",
         ] {
@@ -386,6 +414,19 @@ mod carried {
         assert_eq!(show(&mut world, 2, "app.tenant"), "default");
         assert_eq!(show(&mut world, 1, "work_mem"), "8MB");
         assert_eq!(show(&mut world, 1, "app.tenant"), "acme");
+        assert_eq!(world.opened, 1, "both sessions shared one connection");
+    }
+
+    #[test]
+    fn a_session_in_sql_ascii_shares_a_connection_with_one_in_utf_8() {
+        let mut world = World::single();
+        world.start(1, &[("client_encoding", "SQL_ASCII")]);
+        world.start(2, &[]);
+        for _ in 0..2 {
+            assert_eq!(show(&mut world, 1, "client_encoding"), "SQL_ASCII");
+            assert_eq!(show(&mut world, 2, "client_encoding"), "default");
+        }
+        assert!(world.closed.is_empty());
         assert_eq!(world.opened, 1, "both sessions shared one connection");
     }
 

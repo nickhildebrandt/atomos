@@ -321,7 +321,7 @@ fn postgresql_s_catalogue_is_read_whole() {
     server.stop();
 }
 
-/// Why a session's client encoding is UTF-8 alone: in SJIS the bytes 0x95
+/// Why a session's SQL is read as UTF-8 alone: in SJIS the bytes 0x95
 /// 0x5C are one character, and a string the classifier reads to its last
 /// quote ends for the server at the first, the rest of it run as SQL. And
 /// why `backslash_quote` needs nothing of the pooler: off, it refuses the
@@ -462,6 +462,44 @@ fn the_pooler_reads_no_sql_in_another_encoding() {
     owner.query("DROP VIEW settings");
 
     owner.query("ALTER ROLE CURRENT_USER RESET client_encoding");
+    server.stop();
+}
+
+/// A client in a C or POSIX locale -- `psql`'s `auto` there asks for
+/// `SQL_ASCII` -- served on a UTF-8 database: nothing converted, its bytes
+/// checked as UTF-8, so what is not UTF-8 is refused and runs nothing.
+/// Every other encoding stays refused.
+#[test]
+#[ignore = "an oracle: needs the pinned PostgreSQL 17, and unshare, and the mechanism stage runs it"]
+fn a_client_in_a_c_locale_is_served_as_utf_8() {
+    let server = Postgres::start();
+    prepared(&server);
+    let mut pooled = Pooled::new(&server);
+    let said = pooled.start_with(1, &[("client_encoding", "SQL_ASCII")]);
+    assert!(logged_in(&said), "{}", server.logs());
+    assert!(
+        said.iter()
+            .any(|(tag, body)| *tag == b'S' && body.as_slice() == b"client_encoding\0SQL_ASCII\0"),
+        "{said:?}"
+    );
+    assert_eq!(
+        values(&pooled.query(1, "SELECT 'gr\u{f6}\u{df}e'")),
+        ["gr\u{f6}\u{df}e"],
+        "UTF-8 in, UTF-8 out"
+    );
+    let hidden = frontend::write_query(b"SELECT E'\x95\\'; LISTEN hidden; -- '");
+    assert_eq!(
+        codes(&pooled.ask(1, &hidden)),
+        ["22021"],
+        "a byte that is not UTF-8 refused"
+    );
+    assert_eq!(
+        values(&pooled.query(1, "SELECT count(*) FROM pg_listening_channels()")),
+        ["0"],
+        "nothing of it ran"
+    );
+    let said = pooled.start_with(2, &[("client_encoding", "LATIN1")]);
+    assert_eq!(codes(&said), ["0A000"]);
     server.stop();
 }
 

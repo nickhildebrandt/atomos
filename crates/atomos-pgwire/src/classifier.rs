@@ -23,13 +23,13 @@
 //!   take a lock or change a setting pins the session too;
 //! - whether the statement may change the **catalogue** -- `CREATE`,
 //!   `ALTER`, `DROP` -- after which the pooler reads it again;
-//! - whether it may set a **client encoding** other than UTF-8 -- `SET
-//!   client_encoding`, `SET NAMES`, `set_config('client_encoding', …)`,
-//!   `LOCAL` or not, with any value but UTF-8's name or `DEFAULT`. The
-//!   classifier reads SQL as UTF-8 does; in another encoding a byte below
-//!   0x80 may be part of a character, and what it reads as a string the
-//!   server may read as SQL. The pooler refuses such a statement before it
-//!   runs.
+//! - whether it may set a **client encoding** a UTF-8 database reads
+//!   otherwise than UTF-8 -- `SET client_encoding`, `SET NAMES`,
+//!   `set_config('client_encoding', …)`, `LOCAL` or not, with any value but
+//!   UTF-8's name, `SQL_ASCII`'s or `DEFAULT`. The classifier reads SQL as
+//!   UTF-8 does; in another encoding a byte below 0x80 may be part of a
+//!   character, and what it reads as a string the server may read as SQL.
+//!   The pooler refuses such a statement before it runs.
 //!
 //! The classifier is conservative by construction: a function call is any
 //! name followed by `(`, and any name after a `.` -- PostgreSQL calls a
@@ -461,22 +461,37 @@ fn names_temporary(sql: &[u8], token: &Token, standard: bool) -> bool {
     }
 }
 
-/// Whether `name` is UTF-8's, as PostgreSQL reads an encoding's name:
-/// its letters and digits alone, in any case -- `UTF8`, `utf-8`,
-/// `Unicode`.
-#[must_use]
-pub fn names_utf8(name: &[u8]) -> bool {
-    let cleaned: Vec<u8> = name
-        .iter()
+/// An encoding's name as PostgreSQL compares it: its letters and digits
+/// alone, lowercase -- `UTF8`, `utf-8` and `Utf_8` are one.
+fn cleaned(name: &[u8]) -> Vec<u8> {
+    name.iter()
         .filter(|byte| byte.is_ascii_alphanumeric())
         .map(u8::to_ascii_lowercase)
-        .collect();
+        .collect()
+}
+
+/// Whether `name` is UTF-8's, as PostgreSQL reads an encoding's name:
+/// `UTF8`, `utf-8`, `Unicode`, in any case.
+#[must_use]
+pub fn names_utf8(name: &[u8]) -> bool {
+    let cleaned = cleaned(name);
     cleaned == b"utf8" || cleaned == b"unicode"
 }
 
-/// Whether the value a client encoding is set to may be other than
-/// UTF-8: anything but one name, string or `DEFAULT` -- which is the
-/// encoding the session started with -- that names UTF-8.
+/// Whether a client encoding has a UTF-8 database read SQL as the
+/// classifier does: UTF-8's own, or `SQL_ASCII` -- which converts nothing,
+/// the server checking its bytes as the database's encoding, UTF-8, and
+/// refusing any that are not. `psql` in a C or POSIX locale asks for it.
+/// The pooler serves UTF-8 databases alone.
+#[must_use]
+pub fn reads_as_utf8(name: &[u8]) -> bool {
+    names_utf8(name) || cleaned(name) == b"sqlascii"
+}
+
+/// Whether the value a client encoding is set to may be read otherwise
+/// than UTF-8: anything but `DEFAULT` -- the encoding the connection
+/// started with, which the pooler's open in UTF8 -- or one name or string
+/// that [`reads_as_utf8`].
 fn foreign(sql: &[u8], value: &[Token], standard: bool) -> bool {
     let [token] = value else {
         return true;
@@ -486,7 +501,7 @@ fn foreign(sql: &[u8], value: &[Token], standard: bool) -> bool {
     }
     !lexer::name(sql, token)
         .or_else(|| lexer::string(sql, token, standard))
-        .is_some_and(|name| names_utf8(&name))
+        .is_some_and(|name| reads_as_utf8(&name))
 }
 
 /// The forms of `SET`: `SET LOCAL` changes nothing beyond its
@@ -632,7 +647,7 @@ fn calls(sql: &[u8], tokens: &[Token], standard: bool, effects: &mut Effects) {
                             .next()
                             .unwrap_or_default();
                         let utf8 = matches!(value, [token]
-                            if lexer::string(sql, token, standard).is_some_and(|name| names_utf8(&name)));
+                            if lexer::string(sql, token, standard).is_some_and(|name| reads_as_utf8(&name)));
                         effects.foreign_encoding |= !utf8;
                     }
                     effects.settings.insert(setting);
@@ -652,7 +667,7 @@ mod tests {
 
     use proptest::prelude::{any, proptest};
 
-    use super::{Clear, Effects, Pin, classify, effects_of};
+    use super::{Clear, Effects, Pin, classify, effects_of, names_utf8, reads_as_utf8};
 
     fn of(sql: &str) -> Effects {
         effects_of(sql.as_bytes())
@@ -767,6 +782,8 @@ mod tests {
             "SET \"Client_Encoding\" = 'SJIS'",
             "SET LOCAL \"CLIENT_ENCODING\" TO 'SJIS'",
             "SET client_encoding = 'UTF8', 'x'",
+            "SET client_encoding = 'ASCII'",
+            "SET client_encoding = 'SQL_ASCII2'",
             "SET NAMES 'LATIN1'",
             "set local names sjis",
             "SELECT set_config('client_encoding', 'SJIS', false)",
@@ -781,6 +798,9 @@ mod tests {
         for sql in [
             "SET client_encoding = 'UTF8'",
             "SET client_encoding TO 'utf-8'",
+            "SET client_encoding TO 'SQL_ASCII'",
+            "SET NAMES sql_ascii",
+            "SELECT set_config('client_encoding', 'SQL_ASCII', false)",
             "SET SESSION client_encoding = Unicode",
             "SET LOCAL client_encoding TO DEFAULT",
             "SET NAMES 'Unicode'",
@@ -795,6 +815,20 @@ mod tests {
             assert!(!of(sql).foreign_encoding, "{sql}");
         }
         assert_eq!(settings("SET NAMES 'UTF8'"), ["client_encoding"]);
+    }
+
+    #[test]
+    fn sql_ascii_reads_as_utf_8_and_is_not_utf_8() {
+        for name in ["SQL_ASCII", "sql-ascii", "SqlAscii"] {
+            assert!(reads_as_utf8(name.as_bytes()), "{name}");
+            assert!(!names_utf8(name.as_bytes()), "{name}");
+        }
+        for name in ["UTF8", "utf-8", "Unicode"] {
+            assert!(reads_as_utf8(name.as_bytes()) && names_utf8(name.as_bytes()));
+        }
+        for name in ["LATIN1", "ASCII", "SJIS", ""] {
+            assert!(!reads_as_utf8(name.as_bytes()), "{name}");
+        }
     }
 
     #[test]

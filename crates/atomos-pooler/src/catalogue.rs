@@ -652,6 +652,12 @@ mod tests {
                 "sql",
                 Some("SET LOCAL client_encoding = 'UTF8'"),
             ),
+            routine(
+                4,
+                "c_locale",
+                "sql",
+                Some("SET LOCAL client_encoding = 'SQL_ASCII'"),
+            ),
         ];
         assert_eq!(sensitive(&rows), ["encoding", "names"]);
     }

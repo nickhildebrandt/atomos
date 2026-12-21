@@ -118,9 +118,10 @@ pub(crate) struct World {
     pub(crate) reads: usize,
     /// Every message the engine sent a connection, closed ones included.
     pub(crate) sent: Vec<Said>,
-    /// The client encoding a new connection reports where it is not UTF8:
-    /// a role's or a database's default.
-    pub(crate) encoding: Option<&'static str>,
+    /// What a new connection reports otherwise than the fake's opening, by
+    /// name: a client encoding a role's or a database's default sets, a
+    /// database's own encoding.
+    pub(crate) reports: Vec<(&'static str, &'static str)>,
 }
 
 impl World {
@@ -140,7 +141,7 @@ impl World {
             catalogue: Some(Vec::new()),
             reads: 0,
             sent: Vec::new(),
-            encoding: None,
+            reports: Vec::new(),
         }
     }
 
@@ -254,11 +255,9 @@ impl World {
                     self.servers
                         .insert(id, fake::Server::new(self.catalogue.clone()));
                     let mut reported = fake::Server::opening();
-                    for (name, value) in &mut reported {
-                        if let Some(encoding) = self.encoding.filter(|_| name == b"client_encoding")
-                        {
-                            *value = encoding.as_bytes().to_vec();
-                        }
+                    for (name, value) in &self.reports {
+                        reported.retain(|(said, _)| said != name.as_bytes());
+                        reported.push((name.as_bytes().to_vec(), value.as_bytes().to_vec()));
                     }
                     self.engine.server_opened(id, &pool, reported);
                 }

@@ -365,10 +365,18 @@ impl<'a> Pooled<'a> {
 
     /// A client started and logged in; what it was told.
     pub(crate) fn start(&mut self, id: u64) -> Vec<Said> {
+        self.start_with(id, &[])
+    }
+
+    /// A client started with these parameters; what it was told.
+    pub(crate) fn start_with(&mut self, id: u64, parameters: &[(&str, &str)]) -> Vec<Said> {
         let key = CancelKey::new(&[7; 32]).unwrap();
         let startup = Startup {
             version: Version::V3_2,
-            parameters: Vec::new(),
+            parameters: parameters
+                .iter()
+                .map(|(name, value)| ((*name).to_owned(), (*value).to_owned()))
+                .collect(),
         };
         self.engine.client_started(
             SessionId(id),

@@ -119,7 +119,7 @@ impl Engine {
 
     /// A reported setting: kept for the connection, and told the client
     /// where it is lent one, is logged in and has not been told this value.
-    /// A client encoding other than UTF-8 ends the session lent the
+    /// A client encoding read otherwise than UTF-8 ends the session lent the
     /// connection, and the connection with it: the encoding changed where
     /// the pooler could not see it -- a block, a function, a setting named
     /// at run time -- and nothing the session sent after it is read. In the
@@ -136,7 +136,7 @@ impl Engine {
     ) -> Option<()> {
         let server = self.servers.get_mut(&server_id)?;
         server.reported.insert(name.to_vec(), value.to_vec());
-        if name == b"client_encoding" && !classifier::names_utf8(value) {
+        if name == b"client_encoding" && !classifier::reads_as_utf8(value) {
             match server.lent {
                 Some(id) => self.end(id, "0A000", &foreign_encoding(value)),
                 None => self.drop_server(server_id),

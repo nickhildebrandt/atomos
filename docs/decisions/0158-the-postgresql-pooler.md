@@ -140,31 +140,42 @@ is judged once it is -- never pinned for good by a read that failed; a
 read that failed is asked again when the next transaction ends, not in a
 loop.
 
-**One client encoding, UTF-8.** The lexer reads SQL as UTF-8 does. In
+**SQL read as UTF-8 alone.** The lexer reads SQL as UTF-8 does. In
 another encoding the server reads the bytes otherwise: in SJIS `0x95 0x5C`
 is one character, and in `SELECT E'\x95\'; LISTEN hidden; -- '` the
 classifier reads one string to the last quote where PostgreSQL ends it at
-the first and runs the `LISTEN` (an oracle test runs it). So a session
-speaks UTF-8 alone, as the database standards' databases are:
+the first and runs the `LISTEN` (an oracle test runs it). So the pooler
+serves UTF-8 databases alone, as the database standards' databases are,
+and a session's client encoding is one the database reads as UTF-8: UTF8,
+or `SQL_ASCII`. `SQL_ASCII` converts nothing, and the server checks its
+bytes as the database's encoding, UTF-8, refusing any that are not
+(`22021`) before anything of the query runs -- so it reads exactly what the
+classifier reads; it is what `psql` asks for in a C or POSIX locale, whose
+user would otherwise have to set `PGCLIENTENCODING` (an oracle test serves
+it, and has the hidden `LISTEN` above refused). Every other encoding:
 
-- a startup or `options` that asks for another encoding is refused before
-  a connection is asked for (a setting the startup names goes over its
+- a startup or `options` that asks for one is refused before a
+  connection is asked for (a setting the startup names goes over its
   options', as PostgreSQL takes them);
-- SQL that may set another -- `SET [SESSION | LOCAL] client_encoding`,
-  quoted in any case, `SET NAMES`, `set_config('client_encoding', …)` with
-  any value but UTF-8's name or `DEFAULT`, in a query, a `Parse` or a
-  `PREPARE` -- is refused with `0A000` before it runs, nothing the session
-  sent after it read;
+- SQL that may set one -- `SET [SESSION | LOCAL] client_encoding`, quoted
+  in any case, `SET NAMES`, `set_config('client_encoding', …)` with any
+  value but UTF-8's name, `SQL_ASCII`'s or `DEFAULT`, in a query, a `Parse`
+  or a `PREPARE` -- is refused with `0A000` before it runs, nothing the
+  session sent after it read;
+- a connection to a database in another encoding is closed when it opens,
+  the sessions waiting for it told why;
 - the pooler's own connections open with `client_encoding` UTF8
   (`PoolKey::startup`), which goes over a default of the role's or the
   database's -- a role may `ALTER ROLE CURRENT_USER SET client_encoding`
-  -- and is what `RESET` and `DEFAULT` return to; a connection that
+  -- and is what `RESET` and `DEFAULT` return to: a `SQL_ASCII` session
+  that resets its encoding is in UTF8 then, read the same, where a
+  connection of its own would return to `SQL_ASCII`; a connection that
   reports another, opening or later, is closed, and the session lent it
   ended.
 
 What may set it where the classifier cannot see pins: an anonymous block;
 a function of the catalogue's that changes a setting, a `SET LOCAL
-client_encoding` in its body among them; a setting named at run time; an
+client_encoding` to an encoding not read as UTF-8 in its body among them; a setting named at run time; an
 `UPDATE` of `pg_settings`, or of a view that reads it, which PostgreSQL
 updates in its place (an oracle test sets SJIS so), and which makes the
 database opaque; a library loaded; a function called by its number. A
@@ -173,10 +184,11 @@ is read, the session kept until then. In the simple protocol and a
 fast-path call such SQL -- and any SQL while the catalogue is not current
 -- also holds what the session sends next until the answer's
 `ReadyForQuery`, before which the server reports a changed encoding, and
-any but UTF8 ends the session before the next message is read. In an extended-query cycle the
-server reports only at the `Sync`, and a change made and undone inside the
-cycle (`set_config(…, true)`) is never reported: what the cycle runs after
-it is read as the server reads it, not as the classifier does (an oracle
+any but UTF8 or `SQL_ASCII` ends the session before the next message is
+read. In an extended-query cycle the server reports only at the `Sync`,
+and a change made and undone inside the cycle (`set_config(…, true)`) is
+never reported: what the cycle runs after it is read as the server reads
+it, not as the classifier does (an oracle
 test takes an advisory lock so, hidden in a string). That is contained,
 not prevented: every way to such a change pins for the session's life --
 `DISCARD ALL` does not undo what may have run unread, a seed among it --
@@ -186,11 +198,7 @@ and DDL run so reaches the catalogue through the event trigger.
 `standard_conforming_strings` changes how a backslash reads, and the lexer
 reads SQL with a backslash both ways, taking the effects of every reading
 that lexes; `backslash_quote = off` makes the server refuse `\'` the lexer
-reads as a quote, and a refused query runs nothing. `SQL_ASCII` is refused
-like any other encoding, though on a UTF-8 database it reads the same
-bytes: accepting it would tie the client's check to each connection's
-server encoding, and a client in a C locale (`psql`'s `auto`) sets
-`PGCLIENTENCODING=UTF8`.
+reads as a quote, and a refused query runs nothing.
 
 **Pipelining stays exact.** Every message sent is answered in order, so the
 engine keeps one expected answer per message, each the client's or its own.

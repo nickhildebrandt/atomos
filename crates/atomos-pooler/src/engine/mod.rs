@@ -351,7 +351,7 @@ impl Engine {
         // The encoding the session starts in, as its startup or its options
         // ask for it.
         if let Some(encoding) = settings.get("client_encoding")
-            && !classifier::names_utf8(encoding)
+            && !classifier::reads_as_utf8(encoding)
         {
             self.refuse(id, "0A000", &foreign_encoding(encoding));
             return;
@@ -416,10 +416,12 @@ impl Engine {
     }
 
     /// A connection for `pool`, opened and authenticated, saying these
-    /// reported settings. One whose client encoding is not UTF-8 -- opened
-    /// otherwise than [`PoolKey::startup`] says -- would have SQL read
-    /// otherwise than the lexer reads it, and is closed as one that could
-    /// not be opened.
+    /// reported settings. One to a database whose encoding is not UTF-8,
+    /// or whose client encoding is not -- opened otherwise than
+    /// [`PoolKey::startup`] says -- would have SQL read otherwise than the
+    /// lexer reads it, and is closed as one that could not be opened. A
+    /// UTF-8 database is also what makes a client's `SQL_ASCII` read as
+    /// UTF-8.
     pub fn server_opened(
         &mut self,
         id: ServerId,
@@ -427,15 +429,23 @@ impl Engine {
         reported: Vec<(Vec<u8>, Vec<u8>)>,
     ) {
         let reported: BTreeMap<Vec<u8>, Vec<u8>> = reported.into_iter().collect();
-        let encoding = reported
-            .get(&b"client_encoding"[..])
-            .map_or_else(Vec::new, Clone::clone);
-        if !classifier::names_utf8(&encoding) {
+        let said = |name: &[u8]| {
+            String::from_utf8_lossy(reported.get(name).map_or(&[][..], Vec::as_slice)).into_owned()
+        };
+        let (database, client) = (said(b"server_encoding"), said(b"client_encoding"));
+        let refusal = if !classifier::names_utf8(database.as_bytes()) {
+            Some(format!(
+                "the atomos pooler serves UTF-8 databases alone, and this one is in {database:?}"
+            ))
+        } else if !classifier::names_utf8(client.as_bytes()) {
+            Some(format!(
+                "the atomos pooler's connection to the database reads SQL in {client:?}, not in UTF-8"
+            ))
+        } else {
+            None
+        };
+        if let Some(message) = refusal {
             self.actions.push_back(Action::CloseServer(id));
-            let message = format!(
-                "the atomos pooler's connection to the database reads SQL in {:?}, not in UTF-8",
-                String::from_utf8_lossy(&encoding)
-            );
             self.unopened(pool, &message);
             return;
         }
@@ -924,12 +934,12 @@ fn pooler(purpose: Purpose, expect: Expect, holds: bool) -> Expected {
     }
 }
 
-/// The refusal of a client encoding other than UTF-8, the one the
-/// classifier reads SQL in: in another, what it reads as a string the
-/// server may read as SQL.
+/// The refusal of a client encoding a UTF-8 database reads otherwise
+/// than the classifier reads SQL, as UTF-8: in another, what it reads as a
+/// string the server may read as SQL.
 pub(super) fn foreign_encoding(encoding: &[u8]) -> String {
     format!(
-        "the atomos pooler speaks UTF-8 alone, the encoding it reads SQL in, and the client's is {:?}",
+        "the atomos pooler reads SQL as UTF-8, which a client sends in UTF8 or SQL_ASCII, and the client's is {:?}",
         String::from_utf8_lossy(encoding)
     )
 }

@@ -45,7 +45,7 @@ fn exercise(data: &[u8]) {
             0 if clients.contains(&session) => {}
             0 => {
                 // A setting, or the client encoding, which the engine takes
-                // as UTF-8 alone.
+                // where a UTF-8 database reads it as UTF-8.
                 let name = if which % 3 == 2 { "client_encoding" } else { "application_name" };
                 let startup = Startup {
                     version: if which % 2 == 0 { Version::V3_0 } else { Version::V3_2 },
@@ -73,6 +73,7 @@ fn exercise(data: &[u8]) {
                     servers.insert(opened);
                     let reported = vec![
                         (b"client_encoding".to_vec(), b"UTF8".to_vec()),
+                        (b"server_encoding".to_vec(), b"UTF8".to_vec()),
                         (b"standard_conforming_strings".to_vec(), b"on".to_vec()),
                     ];
                     engine.server_opened(opened, &key, reported);

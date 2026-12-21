@@ -797,7 +797,7 @@ fn names_statement(sql: &[u8]) -> Option<(InSql, Token)> {
 /// -- `PREPARE`, `DEALLOCATE`, `EXECUTE`, `EXPLAIN EXECUTE`.
 fn refusal(sql: &[u8], effects: &Effects) -> Option<(&'static str, String)> {
     if effects.foreign_encoding {
-        let message = "the atomos pooler speaks UTF-8 alone, the encoding it reads SQL in, and the client's SQL may set another";
+        let message = "the atomos pooler reads SQL as UTF-8, which a client sends in UTF8 or SQL_ASCII, and the client's SQL may set another encoding";
         return Some(("0A000", message.to_owned()));
     }
     reserved(sql).then(|| (RESERVED_NAME, reserved_name()))

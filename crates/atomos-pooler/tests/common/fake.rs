@@ -88,6 +88,7 @@ impl Server {
         vec![
             (b"TimeZone".to_vec(), b"UTC".to_vec()),
             (b"client_encoding".to_vec(), b"UTF8".to_vec()),
+            (b"server_encoding".to_vec(), b"UTF8".to_vec()),
             (b"server_version".to_vec(), b"17.12".to_vec()),
             (b"standard_conforming_strings".to_vec(), b"on".to_vec()),
         ]
