@@ -489,3 +489,23 @@ fn what_writes_nothing_of_its_own_writes_nothing() {
         }
     }
 }
+
+#[test]
+fn the_modules_run_in_levels_each_after_what_it_names() {
+    // A level is every module whose named ones run in levels before it, in
+    // the order of the names: the library modules others write through
+    // first, then what writes through them -- the order a build's steps
+    // start from, worked out by the one dependency model's engine (decision
+    // 0159). A module that names another, or names one no longer, moves a
+    // line here: a reviewed diff.
+    let registry = atomos_modules::registry()
+        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    let mut written = String::new();
+    for (level, modules) in registry.levels().iter().enumerate() {
+        written.push_str(&(level + 1).to_string());
+        written.push_str(": ");
+        written.push_str(&modules.join(" "));
+        written.push('\n');
+    }
+    common::golden_text("the registry's levels", "registry/levels", &written);
+}

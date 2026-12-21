@@ -231,9 +231,7 @@ fn every_module_s_units_keep_state_only_where_the_state_model_knows_it() {
     let registry = atomos_modules::registry().expect("the registry");
     let (base, planning): (Vec<&str>, Vec<&str>) = registry
         .ordered()
-        .expect("ordered")
-        .iter()
-        .map(|module| module.id())
+        .map(atomos_modulekit::module::Module::id)
         .partition(|id| BASE.iter().any(|(base, _)| base == id));
     assert_eq!(
         base.len(),

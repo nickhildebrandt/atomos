@@ -667,9 +667,7 @@ fn every_module_has_its_row_and_every_test_a_row_names_is_there() {
     let registry = atomos_modules::registry().expect("the registry");
     let modules: Vec<&str> = registry
         .ordered()
-        .expect("ordered")
-        .iter()
-        .map(|module| module.id())
+        .map(atomos_modulekit::module::Module::id)
         .collect();
     let rows: Vec<&str> = ROWS.iter().map(|row| row.id).collect();
     for module in &modules {

@@ -190,7 +190,7 @@ fn a_registry_that_reads_nothing_gathers_nothing() {
     let workspace = common::directory("nothing");
     let gathered = plan::gather(
         &common::config(""),
-        &Registry::new(),
+        &Registry::new(Vec::new()).expect("no modules is a registry"),
         &Sources::new(workspace.path()),
         &Generated::unknown(),
     )
@@ -209,10 +209,8 @@ fn a_name_is_read_once_however_many_steps_read_it() {
     let workspace = common::directory("once");
     put(&workspace, "motd", "welcome\n");
 
-    let mut registry = Registry::new();
-    registry
-        .add(Box::new(Reads(vec![Need::file("motd")])))
-        .expect("one module");
+    let registry =
+        Registry::new(vec![Box::new(Reads(vec![Need::file("motd")]))]).expect("one module");
 
     let gathered = plan::gather(
         &common::config(""),
@@ -301,13 +299,11 @@ fn one_directory_read_with_and_without_its_dot_files_is_two_inputs() {
     put(&workspace, "site/index.html", "<p>hello</p>\n");
     put(&workspace, "site/.htaccess", "Deny from all\n");
     let (with, without) = (Need::tree("site", true), Need::tree("site", false));
-    let mut registry = Registry::new();
-    registry
-        .add(Box::new(Reads(vec![with.clone()])))
-        .expect("one");
-    registry
-        .add(Box::new(AlsoReads(without.clone())))
-        .expect("two");
+    let registry = Registry::new(vec![
+        Box::new(Reads(vec![with.clone()])),
+        Box::new(AlsoReads(without.clone())),
+    ])
+    .expect("two");
     let gathered = || {
         plan::gather(
             &common::config(""),

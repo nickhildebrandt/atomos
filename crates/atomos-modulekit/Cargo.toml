@@ -10,6 +10,9 @@ description = "Traits and helpers that modules are written against"
 
 [dependencies]
 atomos-config = { workspace = true }
+# The order the modules run in, and the cycles that leave none: the one
+# dependency model's engine (decision 0159).
+atomos-graph = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]

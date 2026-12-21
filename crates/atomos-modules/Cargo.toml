@@ -8,8 +8,8 @@ repository.workspace = true
 rust-version.workspace = true
 description = "The module standard library"
 # cargo-machete reads a crate's targets but not its build script, the one
-# user of atomos-epoch (§4: an ignore says why).
-metadata.cargo-machete.ignored = ["atomos-epoch"]
+# user of atomos-epoch and atomos-graph (§4: an ignore says why).
+metadata.cargo-machete.ignored = ["atomos-epoch", "atomos-graph"]
 
 [[test]]
 # Both halves in one binary: with the sentinel it *is* the inside of a sandbox,
@@ -150,6 +150,12 @@ tempfile = { workspace = true }
 
 [build-dependencies]
 atomos-epoch = { workspace = true }
+# The crates this one links and what each module's source reaches, closed
+# over by the one dependency model's engine (decision 0159).
+atomos-graph = { workspace = true }
+# An error the build script stops on, said with every cause under it (§5d
+# rule 39).
+atomos-journal = { workspace = true }
 
 [features]
 # Installing a package for real, which needs a Debian mirror. Off by default so

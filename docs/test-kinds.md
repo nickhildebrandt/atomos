@@ -44,11 +44,12 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-node | yes | yes | yes | yes |
 | atomos-engine | yes | yes | yes | yes |
 | atomos-cryptography | yes | yes | yes | yes |
-| atomos-epoch | yes | no -- three functions, held by its unit tests and by the two build scripts that use them | no -- reads files it lists, and hashes them with a published function | no -- reads only the workspace's own source |
+| atomos-epoch | yes | no -- five functions and the readings of a manifest and of the lock, held by their unit tests and by the two build scripts that use them | yes | yes |
 | atomos-gettext | yes | yes | yes | yes |
 | atomos-cyclonedx | yes | yes | yes | yes |
 | atomos-dbus | yes | yes | yes | yes |
 | atomos-textdomain | yes | no -- one function over two foreign calls, held by unit tests that ask the C library back what it holds; a translation read through the binding is `atomos-desktop-kit`'s test | no -- a domain and a directory, each refused before the call or bound, a case each in its unit tests | no -- it reads nothing: it hands two strings to the C library |
+| atomos-graph | yes | yes | yes | yes |
 | atomos-graphics | yes | yes | yes | yes |
 | atomos-multiprecision | yes | yes | yes | yes |
 | atomos-hardware | yes | no -- three readers and one comparison, held by their unit tests and by the installer's, the updater's and `atomos doctor`'s tests on a machine's kernel files laid out under a root | yes | yes |

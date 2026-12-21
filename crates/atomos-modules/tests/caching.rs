@@ -10,6 +10,7 @@
 mod common;
 
 use std::fs;
+use std::path::{Component, Path, PathBuf};
 
 use atomos_config::schema::Config;
 use atomos_engine::plan;
@@ -237,54 +238,99 @@ fn a_cache_that_cannot_be_written_is_said_rather_than_swallowed() {
     );
 }
 
-/// The atomos crates this one depends on, as its manifest names them.
-fn atomos_crates_depended_on() -> Vec<String> {
-    let manifest = fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/Cargo.toml"))
+/// The crates of the workspace this one depends on: those its manifest's
+/// `[dependencies]` name that the workspace's manifest gives a path.
+fn workspace_crates_depended_on() -> Vec<(String, String)> {
+    let section = |text: &str, header: &str| -> Vec<String> {
+        text.split(&format!("\n{header}\n"))
+            .nth(1)
+            .and_then(|after| after.split("\n[").next())
+            .unwrap_or_else(|| panic!("a {header} section"))
+            .lines()
+            .map(str::to_owned)
+            .collect()
+    };
+    let own = fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/Cargo.toml"))
         .expect("the crate's manifest");
-    let section = manifest
-        .split("\n[dependencies]\n")
-        .nth(1)
-        .and_then(|after| after.split("\n[").next())
-        .expect("a dependencies section");
-    section
-        .lines()
-        .filter_map(|line| line.split_once(" = "))
-        .map(|(name, _)| name.trim().to_owned())
-        .filter(|name| name.starts_with("atomos-"))
+    let root = fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../Cargo.toml"))
+        .expect("the workspace's manifest");
+    let places: Vec<(String, String)> = section(&root, "[workspace.dependencies]")
+        .into_iter()
+        .filter_map(|line| {
+            let (name, rest) = line.split_once(" = ")?;
+            let path = rest.split("path = \"").nth(1)?.split('"').next()?;
+            Some((name.trim().to_owned(), path.to_owned()))
+        })
+        .collect();
+    section(&own, "[dependencies]")
+        .into_iter()
+        .filter_map(|line| {
+            line.split_once(" = ")
+                .map(|(name, _)| name.trim().to_owned())
+        })
+        .filter_map(|name| places.iter().find(|(place, _)| *place == name).cloned())
         .collect()
 }
 
-/// The source trees the build script hashes into every module's epoch: the
-/// string literals of its `FOUNDATION`.
-fn foundation_hashed() -> Vec<String> {
-    let script = fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/build.rs"))
-        .expect("the build script");
-    let list = script
-        .split("const FOUNDATION: &[&str] = &[")
-        .nth(1)
-        .and_then(|after| after.split("\n];").next())
-        .expect("the FOUNDATION list");
-    list.lines()
-        .map(str::trim)
-        .filter(|line| line.starts_with('"'))
-        .map(|line| line.trim_end_matches(',').trim_matches('"').to_owned())
-        .collect()
+/// What the build script made the foundation of: the `// foundation:`
+/// lines of the file it generated, each from the workspace's root as the
+/// root manifest names places, and its `// pinned:` lines.
+fn foundation_hashed() -> (Vec<String>, Vec<String>) {
+    let generated =
+        fs::read_to_string(concat!(env!("OUT_DIR"), "/epochs.rs")).expect("the generated epochs");
+    let said = |prefix: &str| -> Vec<&str> {
+        generated
+            .lines()
+            .filter_map(|line| line.strip_prefix(prefix))
+            .collect()
+    };
+    let places = said("// foundation: ")
+        .into_iter()
+        .map(|place| {
+            Path::new(place)
+                .components()
+                .skip_while(|component| *component == Component::ParentDir)
+                .collect::<PathBuf>()
+                .display()
+                .to_string()
+        })
+        .collect();
+    let pinned = said("// pinned: ").into_iter().map(str::to_owned).collect();
+    (places, pinned)
 }
 
 #[test]
-fn every_atomos_crate_a_module_can_call_invalidates_its_cached_results() {
-    let hashed = foundation_hashed();
-    let depended = atomos_crates_depended_on();
+fn every_crate_a_module_can_call_invalidates_its_cached_results() {
+    let (places, pinned) = foundation_hashed();
+    let depended = workspace_crates_depended_on();
     assert!(
-        depended.contains(&"atomos-archive".to_owned()),
-        "the manifest read: {depended:?}"
+        depended.iter().any(|(name, _)| name == "atomos-archive"),
+        "the manifests read: {depended:?}"
     );
     let missing: Vec<&String> = depended
         .iter()
-        .filter(|name| !hashed.contains(&format!("../{name}/src")))
+        .filter(|(_, path)| !places.contains(&format!("{path}/src")))
+        .map(|(name, _)| name)
         .collect();
     assert!(
         missing.is_empty(),
-        "{missing:?} can change what a module produces and are not hashed: {hashed:?}"
+        "{missing:?} can change what a module produces and are not hashed: {places:?}"
+    );
+    // Beneath them too: atomos-graph is linked through atomos-modulekit
+    // alone, and the data atomos-config compiles in is hashed with it.
+    for (name, kind) in [("atomos-graph", "src"), ("atomos-config", "data")] {
+        let place = format!("crates/{name}/{kind}");
+        assert!(places.contains(&place), "{place}: {places:?}");
+    }
+    // A crate from a registry the modules link is pinned at its version; one
+    // only the desktop links is not, so that its new version costs the
+    // modules' cache nothing.
+    assert!(
+        pinned.iter().any(|line| line.starts_with("hex ")),
+        "{pinned:?}"
+    );
+    assert!(
+        !pinned.iter().any(|line| line.starts_with("gtk4 ")),
+        "{pinned:?}"
     );
 }

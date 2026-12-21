@@ -100,9 +100,7 @@ const TWO_USERS: &str =
     "users:\n  - name: nick\n    service: false\n  - name: ada\n    service: false\n";
 
 fn with_users(epoch: u64) -> Registry {
-    let mut registry = Registry::new();
-    registry.add(Box::new(Users { epoch })).expect("registers");
-    registry
+    Registry::new(vec![Box::new(Users { epoch })]).expect("registers")
 }
 
 fn nothing() -> Auxiliary {
@@ -169,12 +167,12 @@ fn the_same_configuration_gives_the_same_plan() {
 #[test]
 fn the_order_modules_were_registered_in_does_not_reach_the_plan() {
     let build = |ids: [&'static str; 3]| {
-        let mut registry = Registry::new();
-        for id in ids {
-            registry
-                .add(Box::new(Always { id, after: &[] }))
-                .expect("registers");
-        }
+        let registry = Registry::new(
+            ids.into_iter()
+                .map(|id| Box::new(Always { id, after: &[] }) as Box<dyn Module>)
+                .collect(),
+        )
+        .expect("registers");
         plan::derive(&common::config(""), &registry, &nothing()).expect("a plan")
     };
     assert_eq!(
@@ -185,19 +183,17 @@ fn the_order_modules_were_registered_in_does_not_reach_the_plan() {
 
 #[test]
 fn a_declared_order_decides_which_steps_come_first() {
-    let mut registry = Registry::new();
-    registry
-        .add(Box::new(Always {
+    let registry = Registry::new(vec![
+        Box::new(Always {
             id: "files",
             after: &["apt"],
-        }))
-        .expect("registers");
-    registry
-        .add(Box::new(Always {
+        }),
+        Box::new(Always {
             id: "apt",
             after: &[],
-        }))
-        .expect("registers");
+        }),
+    ])
+    .expect("registers");
 
     let plan = plan::derive(&common::config(""), &registry, &nothing()).expect("a plan");
     let order: Vec<&str> = plan.steps.iter().map(|planned| planned.module).collect();
@@ -260,16 +256,11 @@ fn a_file_a_step_reads_reaches_its_key() {
         aux.insert(Need::file("./issue"), digest(b"static"));
         assert_eq!((aux.len(), aux.is_empty()), (2, false));
 
-        let mut registry = Registry::new();
-        registry
-            .add(Box::new(Reads(vec![
-                Need::file("./motd"),
-                Need::file("./issue"),
-            ])))
-            .expect("one module");
-        registry
-            .add(Box::new(Users { epoch: 1 }))
-            .expect("and another");
+        let registry = Registry::new(vec![
+            Box::new(Reads(vec![Need::file("./motd"), Need::file("./issue")])),
+            Box::new(Users { epoch: 1 }),
+        ])
+        .expect("and another");
         plan::derive(&common::config(TWO_USERS), &registry, &aux).expect("a plan")
     };
 
@@ -291,10 +282,10 @@ fn the_order_a_module_names_what_it_reads_in_does_not_reach_the_key() {
         aux.insert(Need::file("./motd"), digest(b"hello"));
         aux.insert(Need::file("./issue"), digest(b"static"));
 
-        let mut registry = Registry::new();
-        registry
-            .add(Box::new(Reads(order.into_iter().map(Need::file).collect())))
-            .expect("one module");
+        let registry = Registry::new(vec![Box::new(Reads(
+            order.into_iter().map(Need::file).collect(),
+        ))])
+        .expect("one module");
         plan::derive(&common::config(TWO_USERS), &registry, &aux).expect("a plan")
     };
     // The keys, rather than the whole plan: the step still remembers the order
@@ -310,13 +301,11 @@ fn the_order_a_module_names_what_it_reads_in_does_not_reach_the_key() {
 fn a_step_that_reads_something_nobody_gathered_is_refused() {
     // Keying it as if it read nothing is exactly the defect auxiliary inputs
     // exist to prevent, so the plan says so instead.
-    let mut registry = Registry::new();
-    registry
-        .add(Box::new(Reads(vec![
-            Need::file("./motd"),
-            Need::file("./issue"),
-        ])))
-        .expect("one module");
+    let registry = Registry::new(vec![Box::new(Reads(vec![
+        Need::file("./motd"),
+        Need::file("./issue"),
+    ]))])
+    .expect("one module");
 
     let Err(error) = plan::derive(&common::config(TWO_USERS), &registry, &Auxiliary::new()) else {
         panic!("a step whose sources were never gathered cannot be keyed");
@@ -382,8 +371,7 @@ fn a_module_asking_for_the_same_work_twice_is_refused() {
         }
     }
 
-    let mut registry = Registry::new();
-    registry.add(Box::new(Twice)).expect("registers");
+    let registry = Registry::new(vec![Box::new(Twice)]).expect("registers");
     let Err(error) = plan::derive(&common::config(""), &registry, &nothing()) else {
         panic!("the same work twice should be refused");
     };
@@ -429,31 +417,12 @@ fn a_module_that_cannot_serve_the_configuration_says_so_by_name() {
         }
     }
 
-    let mut registry = Registry::new();
-    registry.add(Box::new(Refuses)).expect("registers");
+    let registry = Registry::new(vec![Box::new(Refuses)]).expect("registers");
     let Err(error) = plan::derive(&common::config(""), &registry, &nothing()) else {
         panic!("a module that refuses should stop the plan");
     };
     assert!(
         atomos_journal::said(&error).contains("refuses:"),
-        "{}",
-        atomos_journal::said(&error)
-    );
-}
-
-#[test]
-fn an_order_that_cannot_exist_stops_the_plan_rather_than_producing_one() {
-    let mut registry = Registry::new();
-    for (id, after) in [("a", &["b"][..]), ("b", &["a"][..])] {
-        registry
-            .add(Box::new(Always { id, after }))
-            .expect("registers");
-    }
-    let Err(error) = plan::derive(&common::config(""), &registry, &nothing()) else {
-        panic!("a cycle has no plan");
-    };
-    assert!(
-        atomos_journal::said(&error).contains("no order"),
         "{}",
         atomos_journal::said(&error)
     );
@@ -538,23 +507,21 @@ impl Module for Touching {
 
 #[test]
 fn a_step_runs_after_what_it_reads_whatever_the_names_say() {
-    let mut registry = Registry::new();
-    for module in [
-        Touching {
+    let registry = Registry::new(vec![
+        Box::new(Touching {
             id: "a-reader",
             after: &[],
             reads: &["/etc/y"],
             writes: &["/etc/x"],
-        },
-        Touching {
+        }),
+        Box::new(Touching {
             id: "z-writer",
             after: &[],
             reads: &[],
             writes: &["/etc/y"],
-        },
-    ] {
-        registry.add(Box::new(module)).expect("registers");
-    }
+        }),
+    ])
+    .expect("registers");
     let plan = plan::derive(&common::config(""), &registry, &nothing())
         .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
     let order: Vec<&str> = plan.steps.iter().map(|planned| planned.module).collect();
@@ -565,23 +532,21 @@ fn a_step_runs_after_what_it_reads_whatever_the_names_say() {
 fn declarations_that_contradict_each_other_stop_the_plan_and_say_why() {
     // The reader's module says it comes before the writer's -- through the
     // writer's `after` -- and the reader reads what the writer writes.
-    let mut registry = Registry::new();
-    for module in [
-        Touching {
+    let registry = Registry::new(vec![
+        Box::new(Touching {
             id: "reader",
             after: &[],
             reads: &["/etc/y"],
             writes: &["/etc/x"],
-        },
-        Touching {
+        }),
+        Box::new(Touching {
             id: "writer",
             after: &["reader"],
             reads: &[],
             writes: &["/etc/y"],
-        },
-    ] {
-        registry.add(Box::new(module)).expect("registers");
-    }
+        }),
+    ])
+    .expect("registers");
     let Err(error) = plan::derive(&common::config(""), &registry, &nothing()) else {
         panic!("two declarations that cannot both hold");
     };

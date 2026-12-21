@@ -521,6 +521,8 @@ dependencies = [
 name = "atomos-epoch"
 version = "0.1.0"
 dependencies = [
+ "atomos-journal",
+ "proptest",
  "tempfile",
  "thiserror",
 ]
@@ -549,6 +551,15 @@ dependencies = [
  "atomos-journal",
  "proptest",
  "tempfile",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-graph"
+version = "0.1.0"
+dependencies = [
+ "atomos-journal",
+ "proptest",
  "thiserror",
 ]
 
@@ -677,6 +688,7 @@ name = "atomos-modulekit"
 version = "0.1.0"
 dependencies = [
  "atomos-config",
+ "atomos-graph",
  "atomos-journal",
  "tempfile",
  "thiserror",
@@ -694,6 +706,7 @@ dependencies = [
  "atomos-engine",
  "atomos-epoch",
  "atomos-feeds",
+ "atomos-graph",
  "atomos-ingress",
  "atomos-init",
  "atomos-journal",

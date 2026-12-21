@@ -94,13 +94,9 @@ pub(crate) fn on(blocks: &str, source: &str) -> Config {
     atomos_config::recommended::on(blocks, source).expect("the machine assembles")
 }
 
-/// A registry of the modules given, in their order.
+/// A registry of the modules given.
 pub(crate) fn registry(modules: Vec<Box<dyn Module>>) -> Registry {
-    let mut registry = Registry::new();
-    for module in modules {
-        registry.add(module).expect("registers");
-    }
-    registry
+    Registry::new(modules).unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
 }
 
 /// A moment, as the seconds since 1970 that OpenPGP and Debian count in.

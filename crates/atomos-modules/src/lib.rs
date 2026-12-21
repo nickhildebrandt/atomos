@@ -81,54 +81,55 @@ use atomos_modulekit::registry::Registry;
 ///
 /// # Errors
 ///
-/// [`atomos_modulekit::registry::Error`] if two modules claim one name, which
-/// is a mistake in this function rather than in a configuration.
+/// [`atomos_modulekit::registry::Error`] if two modules claim one name, a
+/// module comes after one that is not here, or their `after` lists go
+/// round -- each a mistake in the modules rather than in a configuration.
 pub fn registry() -> Result<Registry, atomos_modulekit::registry::Error> {
-    let mut registry = Registry::new();
-    registry.add(Box::new(systemfile::SystemFileModule))?;
-    registry.add(Box::new(account::AccountModule))?;
-    registry.add(Box::new(apt::Apt))?;
-    registry.add(Box::new(unbound::Unbound))?;
-    registry.add(Box::new(kea::Kea))?;
-    registry.add(Box::new(drivers::Drivers))?;
-    registry.add(Box::new(systemd::SystemdUnit))?;
-    registry.add(Box::new(hostname::Hostname))?;
-    registry.add(Box::new(identity::Identity))?;
-    registry.add(Box::new(kernel::Kernel))?;
-    registry.add(Box::new(timezone::Timezone))?;
-    registry.add(Box::new(keyboard::Keyboard))?;
-    registry.add(Box::new(locale::Locale))?;
-    registry.add(Box::new(hardening::Hardening))?;
-    registry.add(Box::new(users::Users))?;
-    registry.add(Box::new(packages::Packages))?;
-    registry.add(Box::new(manuals::Manuals))?;
-    registry.add(Box::new(bus::Bus))?;
-    registry.add(Box::new(nss::Nss))?;
-    registry.add(Box::new(memory::Memory))?;
-    registry.add(Box::new(sleep::SleepModule))?;
-    registry.add(Box::new(networkmanager::NetworkManager))?;
-    registry.add(Box::new(networks::Networks))?;
-    registry.add(Box::new(firewall::Firewall))?;
-    registry.add(Box::new(ssh::Ssh))?;
-    registry.add(Box::new(wireguard::WireGuard))?;
-    registry.add(Box::new(time::Time))?;
-    registry.add(Box::new(files::Files))?;
-    registry.add(Box::new(kiosk::Kiosk))?;
-    registry.add(Box::new(desktop::Desktop))?;
-    registry.add(Box::new(storage::Storage))?;
-    registry.add(Box::new(backup::Backup))?;
-    registry.add(Box::new(health::Health))?;
-    registry.add(Box::new(journal::Journal))?;
-    registry.add(Box::new(dyndns::Dyndns))?;
-    registry.add(Box::new(telemetry::Telemetry))?;
-    registry.add(Box::new(keyring::Keyring))?;
-    registry.add(Box::new(services::Services))?;
-    registry.add(Box::new(trust::TrustModule))?;
-    registry.add(Box::new(zfs::Zfs))?;
-    registry.add(Box::new(updates::Updates))?;
-    registry.add(Box::new(threats::Threats))?;
-    registry.add(Box::new(ingress::Ingress))?;
-    Ok(registry)
+    Registry::new(vec![
+        Box::new(systemfile::SystemFileModule),
+        Box::new(account::AccountModule),
+        Box::new(apt::Apt),
+        Box::new(unbound::Unbound),
+        Box::new(kea::Kea),
+        Box::new(drivers::Drivers),
+        Box::new(systemd::SystemdUnit),
+        Box::new(hostname::Hostname),
+        Box::new(identity::Identity),
+        Box::new(kernel::Kernel),
+        Box::new(timezone::Timezone),
+        Box::new(keyboard::Keyboard),
+        Box::new(locale::Locale),
+        Box::new(hardening::Hardening),
+        Box::new(users::Users),
+        Box::new(packages::Packages),
+        Box::new(manuals::Manuals),
+        Box::new(bus::Bus),
+        Box::new(nss::Nss),
+        Box::new(memory::Memory),
+        Box::new(sleep::SleepModule),
+        Box::new(networkmanager::NetworkManager),
+        Box::new(networks::Networks),
+        Box::new(firewall::Firewall),
+        Box::new(ssh::Ssh),
+        Box::new(wireguard::WireGuard),
+        Box::new(time::Time),
+        Box::new(files::Files),
+        Box::new(kiosk::Kiosk),
+        Box::new(desktop::Desktop),
+        Box::new(storage::Storage),
+        Box::new(backup::Backup),
+        Box::new(health::Health),
+        Box::new(journal::Journal),
+        Box::new(dyndns::Dyndns),
+        Box::new(telemetry::Telemetry),
+        Box::new(keyring::Keyring),
+        Box::new(services::Services),
+        Box::new(trust::TrustModule),
+        Box::new(zfs::Zfs),
+        Box::new(updates::Updates),
+        Box::new(threats::Threats),
+        Box::new(ingress::Ingress),
+    ])
 }
 
 #[cfg(test)]
@@ -141,7 +142,7 @@ mod tests {
         // One source for both (§11c): a module that answered with a number of
         // its own would keep its cache when what it reaches changed.
         let registry = super::registry().expect("the modules");
-        for module in registry.ordered().expect("an order") {
+        for module in registry.ordered() {
             let id = module.id();
             assert_eq!(module.cache_epoch(), super::epochs::of(id), "{id}");
             assert_eq!(
@@ -188,7 +189,7 @@ mod tests {
         // module claimed by a name no unit has would name nothing.
         let registry = super::registry().expect("the modules");
         let mut decided: std::collections::BTreeMap<&str, &str> = std::collections::BTreeMap::new();
-        for module in registry.ordered().expect("an order") {
+        for module in registry.ordered() {
             for unit in module.package_units() {
                 assert!(
                     [".service", ".socket", ".timer", ".path", ".target"]
@@ -212,66 +213,6 @@ mod tests {
             assert_eq!(decided.get(unit), Some(&module), "{unit}");
         }
     }
-
-    #[test]
-    fn the_modules_are_built_in_rounds_each_after_what_it_builds_on() {
-        // A round is every module whose predecessors are placed, by name: the
-        // library modules others write through first, then what writes
-        // through them -- the order a build's steps start from.
-        let registry = super::registry().expect("the modules");
-        let order: Vec<&str> = registry
-            .ordered()
-            .expect("an order")
-            .into_iter()
-            .map(atomos_modulekit::module::Module::id)
-            .collect();
-        assert_eq!(order, ROUNDS.concat());
-    }
-
-    /// The order, as the modules' `after` lists make it, round by round.
-    const ROUNDS: &[&[&str]] = &[
-        &["account", "apt", "files", "system-file"],
-        &[
-            "bus",
-            "desktop",
-            "hardening",
-            "hostname",
-            "identity",
-            "kernel",
-            "keyring",
-            "locale",
-            "manuals",
-            "nss",
-            "packages",
-            "sleep",
-            "systemd-unit",
-            "timezone",
-            "trust",
-            "updates",
-            "users",
-            "wireguard",
-        ],
-        &[
-            "backup",
-            "drivers",
-            "dyndns",
-            "firewall",
-            "health",
-            "ingress",
-            "journal",
-            "keyboard",
-            "memory",
-            "networkmanager",
-            "services",
-            "ssh",
-            "telemetry",
-            "time",
-            "unbound",
-            "zfs",
-        ],
-        &["kea", "kiosk", "storage", "threats"],
-        &["networks"],
-    ];
 
     /// Which modules a module's source reaches: the build script's own
     /// functions, which it includes as this does.

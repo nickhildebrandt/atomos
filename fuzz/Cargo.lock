@@ -250,8 +250,10 @@ dependencies = [
  "atomos-dhcp",
  "atomos-dyndns",
  "atomos-engine",
+ "atomos-epoch",
  "atomos-feeds",
  "atomos-gettext",
+ "atomos-graph",
  "atomos-graphics",
  "atomos-hardware",
  "atomos-https",
@@ -295,6 +297,13 @@ dependencies = [
 
 [[package]]
 name = "atomos-gettext"
+version = "0.1.0"
+dependencies = [
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-graph"
 version = "0.1.0"
 dependencies = [
  "thiserror",
@@ -376,6 +385,7 @@ name = "atomos-modulekit"
 version = "0.1.0"
 dependencies = [
  "atomos-config",
+ "atomos-graph",
  "thiserror",
 ]
 
@@ -388,6 +398,7 @@ dependencies = [
  "atomos-cryptography",
  "atomos-epoch",
  "atomos-feeds",
+ "atomos-graph",
  "atomos-ingress",
  "atomos-journal",
  "atomos-modulekit",

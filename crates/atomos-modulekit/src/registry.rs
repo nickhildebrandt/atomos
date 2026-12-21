@@ -1,89 +1,166 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The set of modules a build may use.
+//! The set of modules a build may use, in the order their steps run.
 //!
 //! A registry is handed to the engine rather than discovered by it: a build
 //! that could pick up whatever happens to be linked in is a build whose
 //! contents depend on the binary rather than on the configuration.
 //!
-//! This crate knows no concrete module (§5). It knows how to hold them, how to
-//! refuse two under one name, and how to put them in an order — and nothing
-//! about what any of them does.
+//! It is made whole, from every module at once, and refused whole: two
+//! modules under one name, an `after` list that names a module that is not
+//! there, and lists that go round in a circle are each an error of making
+//! it. A registry that exists is one that has an order, so asking for the
+//! order cannot fail -- and nothing that asks for it has a failure to pass
+//! over (decision 0159).
+//!
+//! The order is the one dependency model's ([`atomos_graph`]): every module
+//! one level after the last of the modules it names, a level in the order
+//! of the names.
+//!
+//! This crate knows no concrete module (§5). It knows how to hold them, how
+//! to refuse them, and how to put them in an order -- and nothing about
+//! what any of them does.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
+
+use atomos_graph::{Builder, Relation};
 
 use crate::module::Module;
 
-/// The modules available to a build.
-#[derive(Default)]
+/// The modules available to a build, in the order their steps run.
 pub struct Registry {
-    modules: BTreeMap<&'static str, Box<dyn Module>>,
+    /// Level after level, each level in the order of the names.
+    modules: Vec<Box<dyn Module>>,
+    /// Where each module is in `modules`, by its name.
+    places: BTreeMap<&'static str, usize>,
+    /// How many modules each level holds.
+    levels: Vec<usize>,
 }
 
 impl std::fmt::Debug for Registry {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         // A module is code and has nothing to print; the useful thing is which
-        // ones are there.
+        // ones are there, in their order.
         formatter
             .debug_struct("Registry")
-            .field("modules", &self.modules.keys().collect::<Vec<_>>())
+            .field(
+                "modules",
+                &self.ordered().map(Module::id).collect::<Vec<_>>(),
+            )
             .finish()
     }
 }
 
-/// Why a registry cannot be used.
+/// A circle of `after` lists: modules each of which comes after another of
+/// them.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Cycle {
+    /// Every module caught in it, by name.
+    pub members: Vec<&'static str>,
+    /// A shortest path round it, from the first of them: each comes after
+    /// the next, and the last after the first.
+    pub path: Vec<&'static str>,
+}
+
+/// Why a registry cannot be made.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
     /// Two modules under one name.
     #[error("two modules are registered as {0:?}; one of them would never be reached")]
     Duplicate(&'static str),
 
-    /// A module wants to come after one that is not there.
+    /// A module comes after one that is not there.
     #[error(
-        "module {module:?} declares that it comes after {missing:?}, which is not registered. \
-         Either that module belongs in the build or the declaration is stale"
+        "a module declares that it comes after a module that is not registered. Either that module \
+         belongs in the build or the declaration is stale"
     )]
-    MissingPredecessor {
-        /// The module that declared it.
-        module: &'static str,
-        /// What it named.
-        missing: &'static str,
-    },
+    Unregistered(#[source] atomos_graph::Error<&'static str>),
 
     /// The declared order cannot be satisfied.
     #[error(
-        "the modules {0} each come after another of them, so there is no order that satisfies \
-         all of them. One of the declarations is wrong"
+        "the modules' after lists go round: {}. No order satisfies all of them; one declaration \
+         in each is wrong",
+        paths(.0)
     )]
-    Cycle(String),
+    Cycles(Vec<Cycle>),
+}
+
+/// Each cycle's path, in words, back to where it started.
+fn paths(cycles: &[Cycle]) -> String {
+    cycles
+        .iter()
+        .map(|cycle| match cycle.path.first() {
+            Some(&first) => {
+                let mut path = cycle.path.clone();
+                path.push(first);
+                path.join(" comes after ")
+            }
+            // A cycle made by hand, without its path: its members, then.
+            None => format!("a cycle among {}", cycle.members.join(", ")),
+        })
+        .collect::<Vec<_>>()
+        .join("; ")
 }
 
 impl Registry {
-    /// An empty registry.
-    #[must_use]
-    pub fn new() -> Self {
-        Self::default()
-    }
-
-    /// Add a module.
+    /// The registry of these modules.
     ///
     /// # Errors
     ///
-    /// [`Error::Duplicate`] if the name is taken. Silently replacing would
-    /// leave a build running code nobody asked for.
-    pub fn add(&mut self, module: Box<dyn Module>) -> Result<(), Error> {
-        let id = module.id();
-        if self.modules.contains_key(id) {
-            return Err(Error::Duplicate(id));
+    /// [`Error::Duplicate`] if two have one name: silently replacing one
+    /// would leave a build running code nobody asked for.
+    /// [`Error::Unregistered`] if a module's `after` list names one that is
+    /// not among them, and [`Error::Cycles`] if the lists go round, each
+    /// naming what is involved rather than reporting that sorting failed.
+    pub fn new(modules: Vec<Box<dyn Module>>) -> Result<Self, Error> {
+        let mut by_name: BTreeMap<&'static str, Box<dyn Module>> = BTreeMap::new();
+        for module in modules {
+            let id = module.id();
+            if by_name.insert(id, module).is_some() {
+                return Err(Error::Duplicate(id));
+            }
         }
-        self.modules.insert(id, module);
-        Ok(())
+        let mut builder = Builder::new();
+        for (&id, module) in &by_name {
+            builder.node(id);
+            for &predecessor in module.after() {
+                builder.edge(id, Relation::OrderedAfter, predecessor, "");
+            }
+        }
+        let graph = builder.build().map_err(Error::Unregistered)?;
+        let order = graph.order(Relation::orders).map_err(|error| {
+            Error::Cycles(
+                error
+                    .cycles
+                    .iter()
+                    .map(|cycle| Cycle {
+                        members: cycle.members.iter().map(|&&name| name).collect(),
+                        path: cycle.path.iter().map(|step| *step.from).collect(),
+                    })
+                    .collect(),
+            )
+        })?;
+        let levels = order.levels().iter().map(Vec::len).collect();
+        let mut modules = Vec::with_capacity(by_name.len());
+        let mut places = BTreeMap::new();
+        for node in order.iter() {
+            let id = graph[node];
+            places.insert(id, modules.len());
+            modules.extend(by_name.remove(id));
+        }
+        Ok(Self {
+            modules,
+            places,
+            levels,
+        })
     }
 
     /// The module registered under a name.
     #[must_use]
     pub fn get(&self, id: &str) -> Option<&dyn Module> {
-        self.modules.get(id).map(AsRef::as_ref)
+        self.places
+            .get(id)
+            .map(|&place| self.modules[place].as_ref())
     }
 
     /// How many there are.
@@ -101,75 +178,21 @@ impl Registry {
     /// The modules in the order their steps must run.
     ///
     /// Every module comes after the ones it named. Where the declarations
-    /// leave a choice, the name decides — so the order is the same on every
+    /// leave a choice, the name decides -- so the order is the same on every
     /// machine and in every run, which is what makes a plan comparable (§13).
-    ///
-    /// # Errors
-    ///
-    /// [`Error::MissingPredecessor`] or [`Error::Cycle`], naming what is
-    /// involved rather than reporting that sorting failed.
-    pub fn ordered(&self) -> Result<Vec<&dyn Module>, Error> {
-        for module in self.modules.values() {
-            for predecessor in module.after() {
-                if !self.modules.contains_key(predecessor) {
-                    return Err(Error::MissingPredecessor {
-                        module: module.id(),
-                        missing: predecessor,
-                    });
-                }
-            }
-        }
-
-        let mut placed: BTreeSet<&'static str> = BTreeSet::new();
-        let mut out: Vec<&dyn Module> = Vec::with_capacity(self.modules.len());
-
-        // Repeatedly take every module whose predecessors are all placed. The
-        // candidates are visited in name order, so a round places them in a
-        // fixed sequence and the result does not depend on the map's shape.
-        while out.len() < self.modules.len() {
-            let ready: Vec<&'static str> = self
-                .modules
-                .values()
-                .filter(|module| !placed.contains(module.id()))
-                .filter(|module| module.after().iter().all(|name| placed.contains(name)))
-                .map(|module| module.id())
-                .collect();
-
-            if ready.is_empty() {
-                return Err(Error::Cycle(self.on_a_cycle(&placed).join(", ")));
-            }
-            for id in ready {
-                placed.insert(id);
-                out.push(self.modules[id].as_ref());
-            }
-        }
-        Ok(out)
+    pub fn ordered(&self) -> impl ExactSizeIterator<Item = &dyn Module> {
+        self.modules.iter().map(AsRef::as_ref)
     }
 
-    /// Of the modules not yet placed, the ones on a cycle.
-    ///
-    /// Not every one of them: a module waiting only because it comes after a
-    /// cycle is not part of it, and naming it sends somebody looking in the
-    /// wrong place. So what no other waiting module waits for is taken away,
-    /// until nothing more is -- and what is left waits for itself.
-    fn on_a_cycle(&self, placed: &BTreeSet<&'static str>) -> Vec<&'static str> {
-        let mut stuck: BTreeSet<&'static str> = self
-            .modules
-            .keys()
-            .filter(|id| !placed.contains(*id))
-            .copied()
-            .collect();
-        loop {
-            let waited_for: BTreeSet<&'static str> = stuck
-                .iter()
-                .flat_map(|id| self.modules[id].after().iter().copied())
-                .filter(|name| stuck.contains(name))
-                .collect();
-            let before = stuck.len();
-            stuck.retain(|id| waited_for.contains(id));
-            if stuck.len() == before {
-                return stuck.into_iter().collect();
-            }
-        }
+    /// The order's levels by name: each module one level after the last of
+    /// the modules it names, so that a level's modules name none of each
+    /// other.
+    #[must_use]
+    pub fn levels(&self) -> Vec<Vec<&'static str>> {
+        let mut ids = self.ordered().map(Module::id);
+        self.levels
+            .iter()
+            .map(|&size| ids.by_ref().take(size).collect())
+            .collect()
     }
 }

@@ -91,24 +91,21 @@ impl Module for Touches {
 /// Two modules on one path: the first writes it, and the second does what
 /// it is told to after it.
 fn two_on_one_path(second: Touch) -> Registry {
-    let mut registry = Registry::new();
-    for module in [
-        Touches {
+    Registry::new(vec![
+        Box::new(Touches {
             id: "first",
             after: &[],
             path: "/etc/one",
             does: Touch::Write,
-        },
-        Touches {
+        }),
+        Box::new(Touches {
             id: "second",
             after: &["first"],
             path: "/etc/one",
             does: second,
-        },
-    ] {
-        registry.add(Box::new(module)).expect("registers");
-    }
-    registry
+        }),
+    ])
+    .expect("registers")
 }
 
 fn run_on(registry: &Registry, cache: &Cache) -> Result<run::Report, run::Error> {
@@ -213,16 +210,16 @@ impl Module for Yields {
 fn a_file_its_writer_says_may_be_replaced_is_written_over_without_a_refusal() {
     // Declared where the file is written (§12): the one exception to one
     // writer, and the module that would notice says so itself.
-    let mut registry = Registry::new();
-    registry.add(Box::new(Yields)).expect("registers");
-    registry
-        .add(Box::new(Touches {
+    let registry = Registry::new(vec![
+        Box::new(Yields),
+        Box::new(Touches {
             id: "second",
             after: &["yields"],
             path: "/etc/one",
             does: Touch::Write,
-        }))
-        .expect("registers");
+        }),
+    ])
+    .expect("registers");
     run_on(&registry, &Cache::none())
         .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
 }
@@ -301,8 +298,7 @@ fn a_step_whose_configuration_says_it_takes_a_file_over_may() {
 
 #[test]
 fn a_module_may_write_its_own_file_again() {
-    let mut registry = Registry::new();
-    registry.add(Box::new(Twice)).expect("registers");
+    let registry = Registry::new(vec![Box::new(Twice)]).expect("registers");
     run_on(&registry, &Cache::none())
         .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
 }
@@ -312,23 +308,21 @@ fn two_modules_putting_things_into_one_directory_are_both_accepted() {
     // A directory is where both of them put things, not a thing either of
     // them owns -- also when the second one's step comes from the cache with
     // the directory in it.
-    let mut registry = Registry::new();
-    for module in [
-        Touches {
+    let registry = Registry::new(vec![
+        Box::new(Touches {
             id: "first",
             after: &[],
             path: "/etc/shared/one",
             does: Touch::Write,
-        },
-        Touches {
+        }),
+        Box::new(Touches {
             id: "second",
             after: &["first"],
             path: "/etc/shared/two",
             does: Touch::Write,
-        },
-    ] {
-        registry.add(Box::new(module)).expect("registers");
-    }
+        }),
+    ])
+    .expect("registers");
     let temporary = tempfile::Builder::new()
         .prefix("atomos-one-dir-")
         .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
@@ -418,19 +412,16 @@ fn from_a_package() -> Vec<(String, Entry)> {
 }
 
 fn after_the_installing_one(path: &'static str) -> Registry {
-    let mut registry = Registry::new();
-    registry
-        .add(Box::new(InstallsAndWrites))
-        .expect("registers");
-    registry
-        .add(Box::new(Touches {
+    Registry::new(vec![
+        Box::new(InstallsAndWrites),
+        Box::new(Touches {
             id: "second",
             after: &["installs"],
             path,
             does: Touch::Write,
-        }))
-        .expect("registers");
-    registry
+        }),
+    ])
+    .expect("registers")
 }
 
 #[test]
@@ -508,23 +499,21 @@ fn and_a_step_from_the_cache_says_the_same() {
 fn two_modules_making_one_directory_are_both_accepted() {
     // A directory is where things go, not a thing either of them owns -- also
     // when each made it explicitly rather than by writing into it.
-    let mut registry = Registry::new();
-    for module in [
-        Touches {
+    let registry = Registry::new(vec![
+        Box::new(Touches {
             id: "first",
             after: &[],
             path: "/srv/data",
             does: Touch::MakeDirectory,
-        },
-        Touches {
+        }),
+        Box::new(Touches {
             id: "second",
             after: &["first"],
             path: "/srv/data",
             does: Touch::MakeDirectory,
-        },
-    ] {
-        registry.add(Box::new(module)).expect("registers");
-    }
+        }),
+    ])
+    .expect("registers");
     run_on(&registry, &Cache::none())
         .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
 }
@@ -572,18 +561,16 @@ impl Module for MakesItADirectory {
 
 #[test]
 fn a_file_another_module_wrote_is_not_turned_into_a_directory_either() {
-    let mut registry = Registry::new();
-    registry
-        .add(Box::new(Touches {
+    let registry = Registry::new(vec![
+        Box::new(Touches {
             id: "first",
             after: &[],
             path: "/etc/one",
             does: Touch::Write,
-        }))
-        .expect("registers");
-    registry
-        .add(Box::new(MakesItADirectory))
-        .expect("registers");
+        }),
+        Box::new(MakesItADirectory),
+    ])
+    .expect("registers");
     let error = run_on(&registry, &Cache::none()).expect_err("written over");
     assert!(
         matches!(error, run::Error::Overwrites { .. }),
@@ -595,23 +582,21 @@ fn a_file_another_module_wrote_is_not_turned_into_a_directory_either() {
 #[test]
 fn a_step_that_fails_says_which_of_the_steps_it_is() {
     // Counted from one, as a person counts them.
-    let mut registry = Registry::new();
-    for module in [
-        Touches {
+    let registry = Registry::new(vec![
+        Box::new(Touches {
             id: "first",
             after: &[],
             path: "/etc/one",
             does: Touch::Write,
-        },
-        Touches {
+        }),
+        Box::new(Touches {
             id: "second",
             after: &["first"],
             path: "/etc/one/below",
             does: Touch::Write,
-        },
-    ] {
-        registry.add(Box::new(module)).expect("registers");
-    }
+        }),
+    ])
+    .expect("registers");
     let said = run_on(&registry, &Cache::none())
         .expect_err("nothing goes below a file")
         .to_string();

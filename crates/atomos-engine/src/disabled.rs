@@ -68,7 +68,6 @@ pub fn notices(config: &Config, plan: &Plan, registry: &Registry, image: &Rootfs
     let brought = brought_by(image, &listed);
     let shipping = shipped_by(image);
     let building: BTreeSet<&str> = plan.steps.iter().map(|planned| planned.module).collect();
-    let modules = registry.ordered().unwrap_or_default();
     disabled
         .into_iter()
         .filter_map(|unit| {
@@ -83,8 +82,8 @@ pub fn notices(config: &Config, plan: &Plan, registry: &Registry, image: &Rootfs
             if installing > 1 {
                 return None;
             }
-            let runs = modules
-                .iter()
+            let runs = registry
+                .ordered()
                 .filter(|module| module.package_units().contains(&unit.as_str()));
             let mut named = None;
             for module in runs {
@@ -498,14 +497,12 @@ mod tests {
             "packages:\n  - network-manager\n  - iperf3\n",
         )
         .expect("the case reads");
-        let mut registry = Registry::new();
-        for module in [
-            Deciding("packages", &[]),
-            Deciding("drivers", &["wpa_supplicant.service"]),
-            Deciding("services", &[]),
-        ] {
-            registry.add(Box::new(module)).expect("registered");
-        }
+        let registry = Registry::new(vec![
+            Box::new(Deciding("packages", &[])),
+            Box::new(Deciding("drivers", &["wpa_supplicant.service"])),
+            Box::new(Deciding("services", &[])),
+        ])
+        .expect("registered");
         let plain = ("packages", &["iperf3", "network-manager"][..]);
         let said = |plan: &Plan, image: &Rootfs| -> Vec<String> {
             notices(&config, plan, &registry, image)

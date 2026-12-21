@@ -491,13 +491,13 @@ named exception of this section (Q-500).
 
 ## §5 Workspace and dependency direction
 
-All seventy-one crates are created on day one, even while empty. Cutting a grown
+All seventy-two crates are created on day one, even while empty. Cutting a grown
 monolith into crates afterwards does not work — by the time you try, everything
 depends on everything.
 
 The list grew from twelve to thirteen, then fourteen, then sixteen, then
 seventeen, then nineteen, then twenty, then twenty-one, then twenty-two, then
-twenty-three, then twenty-six, then twenty-seven, then twenty-nine, then thirty, then thirty-one, then thirty-two, then thirty-three, then thirty-four, then thirty-five, then thirty-six, then forty-three, then forty-six, then fifty-three, then fifty-five, then fifty-seven, then fifty-nine, then sixty, then sixty-one, then sixty-two, then sixty-three, then sixty-four, then sixty-six, then sixty-seven, then seventy, then seventy-one, then seventy-two, and back to seventy-one, each time deliberately and with the reason written down
+twenty-three, then twenty-six, then twenty-seven, then twenty-nine, then thirty, then thirty-one, then thirty-two, then thirty-three, then thirty-four, then thirty-five, then thirty-six, then forty-three, then forty-six, then fifty-three, then fifty-five, then fifty-seven, then fifty-nine, then sixty, then sixty-one, then sixty-two, then sixty-three, then sixty-four, then sixty-six, then sixty-seven, then seventy, then seventy-one, then seventy-two, and back to seventy-one, then seventy-two, each time deliberately and with the reason written down
 (`Q-015`, `Q-019`, `Q-054`,
 the owner's order of 2026-10-10 that put showing and asking each in a crate of
 its own, §6b, that of 2026-10-11 that made the template engine atomos's own,
@@ -597,7 +597,11 @@ crate of their own, the first slice of every app's confinement);
 and [decision 0156](docs/decisions/0156-simplification-audit-first-measured-cuts.md),
 which removed `atomos-installer`, a program that said it was not built yet
 and was never placed: the installer is atomos Setup (roadmap M8.24), and
-`atomos install` and `atomos installer write` are the command line's).
+`atomos install` and `atomos installer write` are the command line's);
+and [decision 0159](docs/decisions/0159-the-dependency-model-s-engine.md),
+which made the one place atomos's graphs are read -- an order with every
+cycle and why, closures, the structure function of what fails with what --
+a pure leaf every side reaches, in place of a walk written for each place).
 That is the bar: a crate is added because a responsibility is genuinely new, not
 because something was convenient to put somewhere. `atomos-dyndns` is the
 example — it could have gone into `atomos-keyring`, and did not, so that the keyring
@@ -653,7 +657,7 @@ can test.
 | `atomos-hardware` | What an image needs of a machine's hardware, at a minimum and a recommended level, as its manifest carries it; what a machine has, read from its kernel's files and its processor; what carries a disk; and the one comparison of the two the installer, the updater and `atomos doctor` make (decision 0099) |
 | `atomos-world` | The world file `atomos test` hands the prober, and the escaped, tab-separated line it shares with the claims: each kind of line and how many fields it has, written and read by one definition for both sides of the workspace |
 | `atomos-removal` | A directory taken away whole -- renamed out of its name, the rename synced, and only then removed -- and a directory's names sorted out into what such removals left and the rest, each in order (§5d rule 41) |
-| `atomos-epoch` | What the build scripts share to work out a cache epoch from source: the Rust files under a place, in a fixed order, and FNV-1a over their bytes |
+| `atomos-epoch` | What the build scripts share to work out a cache epoch from source: the files under a place, in a fixed order, the crates a manifest links and the versions the lock pins them at, and FNV-1a over their bytes |
 | `atomos-version` | The exact atomos a program is: the workspace's version and the commit it was built from, said one way by every program |
 | `atomos-revision` | The revision a build is made from, as the tooling states it from Git: the commit, whether the tree was not shown to be it, and the day it was committed, read and their form checked for the build script of atomos-version |
 | `atomos-xtask` | The workspace's own tasks, run as `cargo xtask`: the manual built and checked; the Debian packages the oracles ask pinned and laid out; never shipped |
@@ -685,6 +689,7 @@ can test.
 | `atomos-textdomain` | The C library's message domains: a domain bound to the directory its catalogues are under and its messages to UTF-8, by bindtextdomain(3) and bind_textdomain_codeset(3) behind a safe interface |
 | `atomos-text-editor-model` | The Text Editor's model, without a screen: the settings a document discovers from its modelines, its EditorConfig files and its language, and the session, drafts and recent documents kept between runs, every input bounded |
 | `atomos-text-editor` | The Text Editor of the atomos Desktop: GNOME Text Editor ported to Rust on GTK 4, libadwaita and GtkSourceView |
+| `atomos-graph` | The one dependency model's engine (decision 0159): nodes of the caller's own types, the relations atomos names, and the analyses every graph of atomos is read by -- an order in levels with every cycle and why, closures and the chain that explains each, and k-of-n structure functions with their minimal cut sets -- pure, and the same to the byte for the same graph |
 | `atomos-scan` | The vulnerability scan (round 16): the feeds it reads -- Debian's security tracker, OSV, NVD, CISA's KEV and FIRST's EPSS -- fetched over `atomos-https`, held to their digests and kept; what an image's bill of materials names matched against them; and the findings, one model for every kind a scan reports |
 
 Dependency direction is a rule the pipeline enforces, not an intention, on
@@ -941,6 +946,14 @@ inherited from the workspace, each by the crate it is:
   it (M22.3) -- and it reaches into neither: the mechanism cannot inherit
   what it confines ([decision
   0139](docs/decisions/0139-the-desktop-s-helpers-confine-themselves.md)).
+- `atomos-graph` depends on nothing of this project. It decides and does
+  nothing -- no process, no file, no clock -- and holds no vocabulary of
+  any one side's nodes: the registry orders the modules with it, the
+  modules' build script closes what each module reaches and the crates it
+  links with it, and the build, the command line and the risk analysis
+  read their graphs by it alike, so that one graph gives one answer
+  wherever it is read ([decision
+  0159](docs/decisions/0159-the-dependency-model-s-engine.md)).
 - `atomos-epoch` depends on nothing of this project, and is only ever a
   build dependency: what `atomos-engine`'s and `atomos-modules`' build scripts
   share to work out their cache epochs (§5d rule 8).
@@ -4479,9 +4492,14 @@ the cache nearly worthless; a per-module epoch invalidates only what actually
 changed.
 
 The epoch is **computed, never maintained**: at compile time, from the module's
-own source, the modules it calls, the crates underneath and the package
-version. A change to a base module therefore invalidates every module that
-calls it, and a release never serves a cache from another release. A module
+own source, the modules it calls, the crates underneath -- every crate it
+links, worked out from the lock and the manifests: of a crate of the
+workspace, its `src/` and its `data/`; of a crate from a registry, the
+version the lock pins (decision 0159) -- and the package version. A change
+to a base module therefore invalidates every module that calls it, and a
+release never serves a cache from another release. A file a crate compiles
+in from outside its `src/` and `data/` is in no epoch yet; rustc's dep-info,
+read by the repository model (research DM-c), closes that gap. A module
 that answers with a literal is refused by the `contract` stage — because a
 number somebody has to remember to raise is a number somebody eventually does
 not.
@@ -4520,7 +4538,12 @@ phases or as a list (Q-106, [the plan](docs/build/plan.md#the-order-is-worked-ou
   reads it, and the writer of a directory before what writes inside it; a step
   that runs a program — which can write anywhere — comes before every step that
   writes files, so the configuration's word is the last. A module's `after`
-  list is the fallback for what no read or write can say, and says why.
+  list is the fallback for what no read or write can say, and says why. The
+  modules' own order -- each one level after the last of those it names,
+  a level in the order of the names -- is the one dependency model's
+  (`atomos-graph`, decision 0159): a registry whose lists name a module
+  that is not there, or go round, is never made, and the circle is named
+  by its shortest way round.
 - **Real dependencies are never overridden.** Two declarations that cannot both
   hold stop the plan, naming the steps and why each waits; nothing is guessed.
 - **Where the edges leave a choice, the expensive goes first**: a step is as

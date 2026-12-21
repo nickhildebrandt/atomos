@@ -1313,7 +1313,7 @@ check_dependency_direction() {
         # refusal names (decision 0126). And where the wake broker's socket
         # and program are (decision 0138).
         "atomos-engine: atomos-config atomos-modulekit atomos-cache atomos-oci atomos-image atomos-template atomos-journal atomos-epoch atomos-cryptography atomos-world atomos-ingress atomos-hardware atomos-brake atomos-yaml atomos-syscall atomos-archive atomos-wake"
-        "atomos-modulekit: atomos-config"
+        "atomos-modulekit: atomos-config atomos-graph"
         # The vulnerability scan (round 16): its feeds kept in the store every
         # build's results are, fetched over the one HTTPS client, and Debian's
         # order of versions and a moment as a record writes it from the
@@ -1337,7 +1337,7 @@ check_dependency_direction() {
         # ustar, which dpkg reads (decision 0135). And where the wake
         # broker's socket and program are, which the desktop's units name
         # (decision 0138).
-        "atomos-modules: atomos-config atomos-modulekit atomos-oci atomos-template atomos-epoch atomos-cryptography atomos-journal atomos-feeds atomos-vault atomos-ingress atomos-yaml atomos-node atomos-archive atomos-wake"
+        "atomos-modules: atomos-config atomos-modulekit atomos-oci atomos-template atomos-epoch atomos-cryptography atomos-journal atomos-feeds atomos-vault atomos-ingress atomos-yaml atomos-node atomos-archive atomos-wake atomos-graph"
         "atomos-cache: atomos-cryptography atomos-syscall"
         # And an error made text, said with every cause under it (§5d rule
         # 39): the fetch scheduler's stop names what stopped it whole. And
@@ -1521,6 +1521,11 @@ check_dependency_direction() {
         # A directory taken away whole (§5d rule 41): the command line's kept
         # versions and test runs, and the oracles' tree. A leaf.
         "atomos-removal:"
+        # The one dependency model's engine (decision 0159): the order, its
+        # cycles, closures and the structure function, pure. A leaf the
+        # registry orders its modules with and the modules' build script
+        # closes their reach and their foundation with.
+        "atomos-graph:"
         # The decisions of atomos's own replication (decision 0127): the
         # fencing token, the Lease's belief, whom a copy is pulled from, the
         # snapshots' grid. A leaf, which decides and does nothing.

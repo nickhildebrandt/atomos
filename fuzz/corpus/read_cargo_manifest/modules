@@ -1,0 +1,165 @@
+[package]
+name = "atomos-modules"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The module standard library"
+# cargo-machete reads a crate's targets but not its build script, the one
+# user of atomos-epoch and atomos-graph (§4: an ignore says why).
+metadata.cargo-machete.ignored = ["atomos-epoch", "atomos-graph"]
+
+[[test]]
+# Both halves in one binary: with the sentinel it *is* the inside of a sandbox,
+# which the usual test harness has no way to express.
+harness = false
+name = "apt"
+# It talks to a Debian mirror: built only with the feature that says so.
+required-features = ["network"]
+
+[[test]]
+# No service starts while dpkg installs, and no image forbids one to (M15.30):
+# both halves in one binary, as the apt test, on packages of its own.
+harness = false
+name = "policy"
+
+[[test]]
+# A measurement of the sandbox under a flood of calls (M15.10), run by hand:
+# both halves in one binary, as the apt test.
+harness = false
+name = "flood"
+# Debian's packages come from a mirror, as the apt test's do.
+required-features = ["network"]
+
+[[test]]
+# A whole build with a plain package whose dependency's script makes a key:
+# both halves in one binary, as the apt test.
+harness = false
+name = "machine_unique"
+# Debian's packages come from a mirror.
+required-features = ["network"]
+
+[[test]]
+# Both halves in one binary, as the apt test: OpenZFS built for real in the
+# sandbox, against Debian's headers and OpenZFS's own release.
+harness = false
+name = "zfs_built"
+required-features = ["network"]
+
+[[test]]
+# A whole build with a plain package whose script enables a unit no module
+# claims: both halves in one binary, as the apt test.
+harness = false
+name = "package_units"
+# Debian's packages come from a mirror.
+required-features = ["network"]
+
+[dependencies]
+# The two tars of a package atomos builds itself, written as ustar
+# (decision 0056) by atomos's own writer (decision 0135).
+atomos-archive = { workspace = true }
+atomos-config = { workspace = true }
+# The key a recipe's result is kept under: the policy's (decision 0074).
+atomos-cryptography = { workspace = true }
+# The response policy zones and the fetcher's settings the threats module
+# writes, each by the writer its program reads them with (decision 0089).
+atomos-feeds = { workspace = true }
+# The XDP program's sources, compiled by the ingress module, and the
+# names its units and its program share (decision 0086).
+atomos-ingress = { workspace = true }
+# An error made text, said with every cause under it (§5d rule 39); and,
+# in the tests, a failure to accept a connection, waited out, in the page
+# the kiosk's oracle serves.
+atomos-journal = { workspace = true }
+atomos-modulekit = { workspace = true }
+# The journal shipper's settings, written by the writer its program reads
+# them with, and the credential's name its unit is given: one format
+# between the module and the program, as the threats module's is with its
+# fetcher.
+atomos-node = { workspace = true }
+atomos-template = { workspace = true }
+# The journal's sealing (Q-439): the keys its verification key is escrowed
+# to, written as the keyring's `escrow` reads them, the escrow's name and
+# the epoch's length -- one format between the module and the program, as
+# the threats module's is with its fetcher.
+atomos-vault = { workspace = true }
+# Where a value of the configuration was written, which a step's refusal
+# names (decision 0126).
+atomos-yaml = { workspace = true }
+# Bytes written as hexadecimal -- a digest, a key (decision 0053).
+hex = { workspace = true }
+# A signed kernel module compressed as Debian's are, by Debian's liblzma
+# (decision 0008): the zfs module.
+liblzma = { workspace = true }
+# The MD5 a package lists of each file, until the standard's phase 2 drops
+# the list (item 24, `ci/cryptography-dependents.tsv`).
+openssl = { workspace = true }
+# The errors of a package atomos writes (src/deb.rs), as every library's
+# are (CONTRIBUTING §5d rule 22).
+thiserror = { workspace = true }
+# What it says about itself, for whoever asks with -v: decision 0023.
+tracing = { workspace = true }
+
+[dev-dependencies]
+# The velocity brake's limits the updates module writes, read back by the
+# reader the writer reads them with (decision 0097).
+atomos-brake = { workspace = true }
+# Every choice a test leaves out written as recommended (decision 0100).
+atomos-config = { workspace = true, features = ["recommended"] }
+# The program the dyndns module writes for, whose own reader reads what the
+# module writes: the two are held together without the build linking it.
+atomos-dyndns = { workspace = true }
+atomos-engine = { workspace = true }
+# The program that reads the ARC's share the storage module carries, whose
+# own reader reads what the module writes: the two held together, as the
+# dyndns module's are.
+atomos-init = { workspace = true }
+# The libraries the keyring is linked against, which the keyring module's
+# oracle asks Debian about: held in one place with the program's own test.
+atomos-keyring = { workspace = true }
+# The network test fetches what a build gives its package steps (§15.5) the
+# way a build does: through the archive client.
+atomos-oci = { workspace = true }
+# The pairwise rows the configuration's variants are written from: the
+# harness's tool, not one of this crate's tests' own (CONTRIBUTING, further
+# obligations); and a server an oracle starts, on a port proven its own.
+atomos-testkit = { workspace = true }
+# The program the updates module writes for, whose own readers read the
+# settings and the administrators the module writes, and whose socket and
+# generator the module's units name.
+atomos-update = { workspace = true }
+# The OpenZFS recipe's key held to changing with every input, over inputs
+# no list of cases would think of.
+# Property tests of what the package facility takes back after an install,
+# over every mix of links that were there and links an install made.
+proptest = { workspace = true }
+# A router pair's members' keys, as the authority issues them for the
+# oracle of two Kea servers (decision 0128): read out of their wrapper.
+secrecy = { workspace = true }
+serde_json = { workspace = true }
+# The derivation's source, read as Rust for the strings it writes claims'
+# ids with: the module contract's reverse check, exact where a text search
+# misses ids in helpers and macros (decision 0007).
+syn = { workspace = true, features = ["full", "parsing", "visit"] }
+# A test's directory, removed when the test ends (§5d rule 31, decision
+# 0052).
+tempfile = { workspace = true }
+
+[build-dependencies]
+atomos-epoch = { workspace = true }
+# The crates this one links and what each module's source reaches, closed
+# over by the one dependency model's engine (decision 0159).
+atomos-graph = { workspace = true }
+# An error the build script stops on, said with every cause under it (§5d
+# rule 39).
+atomos-journal = { workspace = true }
+
+[features]
+# Installing a package for real, which needs a Debian mirror. Off by default so
+# that an ordinary test run needs no network.
+network = []
+
+[lints]
+workspace = true

@@ -1,0 +1,200 @@
+[package]
+name = "atomos-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "Command line that builds bootable Debian system images from one YAML file"
+homepage.workspace = true
+
+# The Debian package a release is (decision 0069), made by cargo-deb through
+# ci/release-package.sh, which writes what is generated -- the copyright file
+# from the lock, the changelog, the manual pages and the completion scripts --
+# under target/release/package first. The command line lives in
+# /usr/lib/atomos with the programs it puts into images beside it, where it
+# finds them (Q-042), and /usr/bin/atomos points to it. Those programs are files for
+# the images, not for this machine: mode 0644, so that their libraries are
+# none of the package's dependencies. The dependencies are the command
+# line's own, read from its ELF by dpkg-shlibdeps ($auto). The maintainer is
+# the project, under the one address it is reached at (F43).
+[package.metadata.deb]
+maintainer = "atomos <info@ts13.de>"
+assets = [
+    ["target/release/atomos", "usr/lib/atomos/", "755"],
+    ["target/release/atomos-dyndns", "usr/lib/atomos/", "644"],
+    ["target/release/atomos-init", "usr/lib/atomos/", "644"],
+    ["target/release/atomos-keyring", "usr/lib/atomos/", "644"],
+    ["target/release/atomos-node", "usr/lib/atomos/", "644"],
+    ["target/release/atomos-ingress", "usr/lib/atomos/", "644"],
+    ["target/release/atomos-pools", "usr/lib/atomos/", "644"],
+    ["target/release/atomos-testd", "usr/lib/atomos/", "644"],
+    ["target/release/atomos-feeds", "usr/lib/atomos/", "644"],
+    ["target/release/atomos-update", "usr/lib/atomos/", "644"],
+    { dest = "usr/bin/atomos", link_name = "../lib/atomos/atomos" },
+    ["target/release/package/copyright", "usr/share/doc/atomos/copyright", "644"],
+    ["target/release/package/changelog.Debian.gz", "usr/share/doc/atomos/changelog.Debian.gz", "644"],
+    ["target/release/package/man/*.1.gz", "usr/share/man/man1/", "644"],
+    ["target/release/package/atomos.bash", "usr/share/bash-completion/completions/atomos", "644"],
+    ["target/release/package/_atomos", "usr/share/zsh/vendor-completions/", "644"],
+    ["target/release/package/atomos.fish", "usr/share/fish/vendor_completions.d/", "644"],
+    ["../../packaging/debian/lintian-overrides", "usr/share/lintian/overrides/atomos", "644"],
+    # The atomos Manual's HTML, built beside the programs by the release
+    # step (ci/release-flags.sh's release_manual): its files under
+    # /usr/share/atomos/manual, as Debian's policy keeps a package's data
+    # out of /usr/share/doc (12.3), where its documentation is named; and
+    # beside the programs, where `atomos` looks for it to lay it into an
+    # image with a desktop session (M14.22).
+    ["target/release/manual/**/*", "usr/share/atomos/manual/", "644"],
+    { dest = "usr/share/doc/atomos/html", link_name = "../../atomos/manual" },
+    { dest = "usr/lib/atomos/manual", link_name = "../../share/atomos/manual" },
+]
+depends = "$auto"
+extended-description = """\
+atomos builds a bootable, immutable Debian 13 system image -- a router, a \
+server, a kiosk, a workstation -- from one short declarative YAML file, \
+reproducibly and without root: Debian's own packages, installed in a \
+sandbox, sealed with dm-verity and signed for Secure Boot. It tests the \
+images it builds in virtual machines against the claims their \
+configuration implies."""
+name = "atomos"
+priority = "optional"
+section = "admin"
+
+[[bin]]
+name = "atomos"
+path = "src/main.rs"
+
+[dependencies]
+anyhow = { workspace = true }
+# What `atomos brake` signs, and holds to the project (decision 0097).
+atomos-brake = { workspace = true }
+# How much a cache may keep where nothing says otherwise (Q-213).
+atomos-cache = { workspace = true }
+atomos-config = { workspace = true }
+# The cost a vault is made at, digests, randomness and base64: the policy's
+# (decision 0074).
+atomos-cryptography = { workspace = true }
+atomos-engine = { workspace = true }
+# `atomos dns why`: the feeds a machine fetches, fetched now as its fetcher
+# fetches them, read by its readers, and a name as they read one (decision
+# 0089).
+atomos-feeds = { workspace = true }
+# What an image needs of a machine's hardware and what this machine has:
+# the summary's profile, the installer's check before it writes, and
+# `atomos doctor` (Q-318).
+atomos-hardware = { workspace = true }
+# The proxy the build machine's environment names, read as the agents the
+# fetch scheduler makes take it (the owner's decision: atomos uses a proxy
+# it is given and hosts none); and the agent `atomos scan`'s tests fetch the
+# feeds with from the publisher they stand up, trusting that publisher alone.
+atomos-https = { workspace = true }
+# Where `atomos test` finds QEMU and its firmware, and what it does to a
+# machine's hypervisor to disturb it (Q-187): its cables, its reset button
+# and what a reboot does, over QMP.
+# The image `atomos test` is handed, read: what it is, and its UKI's
+# sections.
+atomos-image = { workspace = true }
+# Another system's ESP, written in place by `atomos install --beside`, and
+# the disk it goes through: atomos-init's, which PID 1 repairs the volume
+# with (§5).
+atomos-init = { workspace = true }
+# The top-level error, said with every cause under it as every program
+# says its last word (§5d rule 39).
+atomos-journal = { workspace = true }
+atomos-modulekit = { workspace = true }
+atomos-modules = { workspace = true }
+atomos-mounts = { workspace = true }
+# The days before a machine's certificate for the telemetry receiver ends
+# from which the build issues it anew, as the shipper warns of its end; and,
+# for the tests, what a machine that ships its journal sent the test's
+# receiver, read by the shipper's own reader of its requests (roadmap M7.5).
+atomos-node = { workspace = true }
+# The invocation's one fetch scheduler, shared by every build it runs
+# (PF-3).
+atomos-oci = { workspace = true }
+atomos-output = { workspace = true }
+# The machine's view of its disks (Q-370): what carries a disk `atomos
+# install` writes is read where the machine reads it again when it takes the
+# disk's member, through atomos-hardware -- one reading on both sides.
+atomos-pools = { workspace = true }
+# The provider `atomos test` stands in front of an image that dials one
+# (Q-157).
+atomos-pppoe = { workspace = true }
+atomos-qemu = { workspace = true }
+# A directory taken away whole -- a kept version, a test's run -- as `cargo
+# xtask` takes the oracles' tree away (CONTRIBUTING.md §5d rule 41).
+atomos-removal = { workspace = true }
+# `atomos scan`: the feeds, the matching and the report (round 16, M4.3).
+atomos-scan = { workspace = true }
+atomos-settings = { workspace = true }
+# The kernel's calls the standard library does not make: a disk opened
+# past the page cache and alone, its data and holes, a named pipe, the
+# effective IDs (decision 0125).
+atomos-syscall = { workspace = true }
+atomos-tui = { workspace = true }
+# The manifest `atomos publish` signs, and the push and the report, as the
+# machine reads them (decisions 0067 and 0098).
+atomos-update = { workspace = true }
+atomos-vault = { workspace = true }
+# What the program says to `--version`, as every atomos program says it
+# (decision 0068).
+atomos-version = { workspace = true }
+# A field escaped as the line the prober reads it in: the public keys a
+# test hands it (§5d rule 28).
+atomos-world = { workspace = true }
+clap = { workspace = true, features = ["derive"] }
+# Completion scripts for bash, zsh, fish, elvish and PowerShell, from the
+# parser itself: decision 0023.
+clap_complete = { workspace = true }
+# The manual pages, one a command, from the parser itself as the completion
+# scripts are, with `roff` for the sections it does not write: what
+# `atomos __manual` writes for the Debian package (decision 0071).
+clap_mangen = { workspace = true }
+# Bytes written as hexadecimal -- a digest, a key, an id: the `hex` crate
+# (decision 0053).
+hex = { workspace = true }
+roff = { workspace = true }
+secrecy = { workspace = true }
+# `atomos doctor --json`: the answer's envelope, the command's own, around
+# what atomos-hardware says of the machine (decision 0099).
+serde = { workspace = true, features = ["derive"] }
+serde_json = { workspace = true }
+# The client `atomos dns why` fetches the feeds with, as atomos-feeds makes
+# it and names it in what it takes: kept, not made, here.
+ureq = { workspace = true }
+zeroize = { workspace = true }
+
+[dev-dependencies]
+# Every choice a test leaves out written as recommended (decision 0100).
+atomos-config = { workspace = true, features = ["recommended"] }
+# The harness the acceptance test boots the example configurations with, and
+# their pairwise variants; and each command a page of the manual shows, run
+# within a deadline, what it says held to the page (`run` and `transcript`,
+# decision 0072): a development dependency only (§5d rule 3).
+atomos-testkit = { workspace = true }
+# A db key and its certificate, made for the test of the firmware that
+# enrols it, as an operator makes them (Q-163).
+openssl = { workspace = true }
+# Every order a directory may be listed in, handed to what is decided from
+# a listing (CONTRIBUTING.md §5d rule 41); and the arithmetic of I/O past
+# the page cache held for every alignment a kernel may name, not only those
+# of the disks at hand.
+proptest = { workspace = true }
+# The manual's pages read as mdBook reads them -- the CommonMark parser
+# mdBook renders with, with its extensions -- by the one reader of the
+# manual's blocks its tests share (decision 0072).
+pulldown-cmark = { workspace = true }
+# A test's directory, removed when the test ends (§5d rule 31, decision
+# 0052).
+tempfile = { workspace = true }
+
+[features]
+# The acceptance test needs QEMU, nested virtualisation and a network for the
+# packages. The `effect` stage turns this on and reports a SKIP when the host
+# cannot run it (CONTRIBUTING.md §10).
+qemu = []
+
+[lints]
+workspace = true

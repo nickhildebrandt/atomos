@@ -8,7 +8,7 @@
 use atomos_config::schema::Config;
 use atomos_modulekit::build::Build;
 use atomos_modulekit::module::{Error as ModuleError, Module};
-use atomos_modulekit::registry::{Error, Registry};
+use atomos_modulekit::registry::{Cycle, Error, Registry};
 use atomos_modulekit::step::Step;
 
 /// A module that does nothing, so the order is the only thing under test.
@@ -42,21 +42,21 @@ impl Module for Fixture {
     }
 }
 
+fn made(modules: &[(&'static str, &'static [&'static str])]) -> Result<Registry, Error> {
+    Registry::new(
+        modules
+            .iter()
+            .map(|&(id, after)| Box::new(Fixture { id, after }) as Box<dyn Module>)
+            .collect(),
+    )
+}
+
 fn registry(modules: &[(&'static str, &'static [&'static str])]) -> Registry {
-    let mut registry = Registry::new();
-    for (id, after) in modules {
-        registry
-            .add(Box::new(Fixture { id, after }))
-            .expect("a fixture registers");
-    }
-    registry
+    made(modules).unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
 }
 
 fn order(registry: &Registry) -> Vec<&'static str> {
-    let Ok(ordered) = registry.ordered() else {
-        panic!("an order exists")
-    };
-    ordered.iter().map(|module| module.id()).collect()
+    registry.ordered().map(Module::id).collect()
 }
 
 #[test]
@@ -71,7 +71,7 @@ fn a_module_comes_after_the_ones_it_named() {
 
 #[test]
 fn where_nothing_is_declared_the_name_decides() {
-    // Not the order they were added in, and not whatever a map iterates in:
+    // Not the order they were given in, and not whatever a map iterates in:
     // two runs of the same build must produce the same plan (§13).
     let forwards = registry(&[("zebra", &[]), ("apple", &[]), ("mango", &[])]);
     let backwards = registry(&[("mango", &[]), ("apple", &[]), ("zebra", &[])]);
@@ -87,21 +87,28 @@ fn a_declared_order_wins_over_the_alphabet() {
 }
 
 #[test]
-fn an_order_two_steps_long_is_respected_throughout() {
-    let registry = registry(&[("c", &["b"]), ("b", &["a"]), ("a", &[])]);
-    assert_eq!(order(&registry), ["a", "b", "c"]);
+fn a_level_is_every_module_whose_named_ones_came_before() {
+    // `late` names one of the first level and one of the second: it is one
+    // level after the later.
+    let registry = registry(&[
+        ("c", &["b"]),
+        ("b", &["a"]),
+        ("a", &[]),
+        ("free", &[]),
+        ("late", &["a", "b"]),
+    ]);
+    assert_eq!(order(&registry), ["a", "free", "b", "c", "late"]);
+    assert_eq!(
+        registry.levels(),
+        [vec!["a", "free"], vec!["b"], vec!["c", "late"]]
+    );
 }
 
 #[test]
 fn two_modules_under_one_name_are_refused() {
     // Replacing silently would leave a build running code nobody asked for.
-    let mut registry = registry(&[("files", &[])]);
-    let error = registry
-        .add(Box::new(Fixture {
-            id: "files",
-            after: &[],
-        }))
-        .expect_err("the name is taken");
+    let error =
+        made(&[("files", &[]), ("apt", &[]), ("files", &[])]).expect_err("the name is taken");
     assert!(
         matches!(error, Error::Duplicate("files")),
         "{}",
@@ -113,72 +120,107 @@ fn two_modules_under_one_name_are_refused() {
 fn coming_after_a_module_that_is_not_there_says_which_one() {
     // Either that module belongs in the build or the declaration is stale, and
     // the message has to leave both open.
-    let registry = registry(&[("files", &["apt"])]);
-    let Err(error) = registry.ordered() else {
-        panic!("apt is not registered, so there is no order");
-    };
-    let Error::MissingPredecessor { module, missing } = &error else {
+    let error =
+        made(&[("files", &["apt"])]).expect_err("apt is not registered, so there is no order");
+    let Error::Unregistered(atomos_graph::Error::Unknown { from, missing, .. }) = &error else {
         panic!(
-            "expected MissingPredecessor, got {}",
+            "expected Unregistered, got {}",
             atomos_journal::said(&error)
         );
     };
-    assert_eq!((*module, *missing), ("files", "apt"));
-    assert!(
-        error.to_string().contains("stale"),
-        "{}",
-        atomos_journal::said(&error)
+    assert_eq!((*from, *missing), ("files", "apt"));
+    assert_eq!(
+        atomos_journal::said(&error),
+        "a module declares that it comes after a module that is not registered. Either that module \
+         belongs in the build or the declaration is stale: the edge \"files comes after apt\" names \
+         apt, which is no node of the graph"
     );
 }
 
 #[test]
-fn an_order_that_cannot_exist_names_everything_caught_in_it() {
+fn an_order_that_cannot_exist_names_every_cycle_and_nothing_that_only_waits() {
     // `e` comes after the cycle and waits because of it, and `f` after `e`;
-    // neither is in it.
-    let registry = registry(&[
+    // neither is in it. `p` and `q` are a cycle of their own.
+    let error = made(&[
         ("a", &["b"]),
         ("b", &["c"]),
         ("c", &["a"]),
         ("d", &[]),
         ("e", &["a"]),
         ("f", &["e"]),
-    ]);
-    let Err(error) = registry.ordered() else {
-        panic!("a cycle has no order");
-    };
-    let Error::Cycle(stuck) = &error else {
-        panic!("expected Cycle, got {}", atomos_journal::said(&error));
+        ("p", &["q"]),
+        ("q", &["p"]),
+    ])
+    .expect_err("a cycle has no order");
+    let Error::Cycles(cycles) = &error else {
+        panic!("expected Cycles, got {}", atomos_journal::said(&error));
     };
     assert_eq!(
-        stuck, "a, b, c",
+        cycles,
+        &[
+            Cycle {
+                members: vec!["a", "b", "c"],
+                path: vec!["a", "b", "c"],
+            },
+            Cycle {
+                members: vec!["p", "q"],
+                path: vec!["p", "q"],
+            },
+        ],
         "d, e and f are not part of it and must not be named"
+    );
+    assert_eq!(
+        error.to_string(),
+        "the modules' after lists go round: a comes after b comes after c comes after a; p comes \
+         after q comes after p. No order satisfies all of them; one declaration in each is wrong"
+    );
+}
+
+#[test]
+fn a_cycle_made_without_its_path_is_said_by_its_members() {
+    // A `Cycle`'s fields are public: one made by hand may have no path, and
+    // saying it must not fail.
+    let error = Error::Cycles(vec![
+        Cycle {
+            members: vec!["a", "b"],
+            path: Vec::new(),
+        },
+        Cycle {
+            members: vec!["p", "q"],
+            path: vec!["p", "q"],
+        },
+    ]);
+    assert_eq!(
+        error.to_string(),
+        "the modules' after lists go round: a cycle among a, b; p comes after q comes after p. No \
+         order satisfies all of them; one declaration in each is wrong"
     );
 }
 
 #[test]
 fn an_empty_registry_has_an_empty_order() {
-    let registry = Registry::new();
+    let registry = registry(&[]);
     assert!(registry.is_empty());
     assert_eq!(registry.len(), 0);
-    let Ok(order) = registry.ordered() else {
-        panic!("nothing to order");
-    };
-    assert!(order.is_empty());
+    assert_eq!(order(&registry), Vec::<&str>::new());
+    assert_eq!(registry.levels(), Vec::<Vec<&str>>::new());
 }
 
 #[test]
 fn a_module_can_be_looked_up_by_name() {
-    let registry = registry(&[("files", &[])]);
+    let registry = registry(&[("files", &[]), ("apt", &[])]);
     assert_eq!(registry.get("files").map(Module::id), Some("files"));
+    assert_eq!(registry.get("apt").map(Module::id), Some("apt"));
     assert!(registry.get("nothing").is_none());
 }
 
 #[test]
-fn the_debug_rendering_says_which_modules_are_there() {
+fn the_debug_rendering_says_which_modules_are_there_in_their_order() {
     // A module is code and has nothing to print; what a reader wants from a
     // registry in a log is the list.
-    let registry = registry(&[("apt", &[]), ("files", &[])]);
-    let rendered = format!("{registry:?}");
-    assert!(rendered.contains("apt"), "{rendered}");
-    assert!(rendered.contains("files"), "{rendered}");
+    let registry = registry(&[("files", &["apt"]), ("apt", &[])]);
+    assert_eq!(
+        format!("{registry:?}"),
+        r#"Registry { modules: ["apt", "files"] }"#
+    );
 }

@@ -688,13 +688,10 @@ fn differs(found: &[ReleaseFile], recorded: &[ReleaseFile], snapshot: &Snapshot)
 }
 
 /// Every module's outside, in the order the modules run in, so that the same
-/// registry gives the same digest. A registry that cannot be ordered has
-/// already refused to plan.
+/// registry gives the same digest.
 fn upstreams_of(registry: &Registry) -> Vec<atomos_modulekit::upstream::Upstream> {
     registry
         .ordered()
-        .unwrap_or_default()
-        .into_iter()
         .filter_map(atomos_modulekit::module::Module::upstream)
         .collect()
 }

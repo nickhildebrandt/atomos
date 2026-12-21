@@ -46,6 +46,12 @@ atomos-dhcp = { path = "../crates/atomos-dhcp" }
 atomos-dbus = { path = "../crates/atomos-dbus" }
 atomos-dyndns = { path = "../crates/atomos-dyndns" }
 atomos-engine = { path = "../crates/atomos-engine" }
+# A Cargo manifest and a lock, as the modules' cache epochs read what they
+# link (`read_cargo_manifest`, `read_cargo_lock`, decision 0159).
+atomos-epoch = { path = "../crates/atomos-epoch" }
+# Any graph, every analysis of the dependency model's engine run on it
+# (`analyse_graph`, decision 0159).
+atomos-graph = { path = "../crates/atomos-graph" }
 # A machine's hardware as its kernel says it and the record of it
 # (`read_hardware`), and what an image needs of it (`read_requirements`).
 atomos-hardware = { path = "../crates/atomos-hardware" }
@@ -672,6 +678,18 @@ path = "targets/read_position.rs"
 [[bin]]
 name = "read_system_calls"
 path = "targets/read_system_calls.rs"
+
+[[bin]]
+name = "analyse_graph"
+path = "targets/analyse_graph.rs"
+
+[[bin]]
+name = "read_cargo_manifest"
+path = "targets/read_cargo_manifest.rs"
+
+[[bin]]
+name = "read_cargo_lock"
+path = "targets/read_cargo_lock.rs"
 
 # The workspace's calloop, forked by one line of its manifest (decision 0112):
 # fuzz/ resolves its own graph, so it names the fork again.
