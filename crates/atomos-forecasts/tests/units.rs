@@ -1,0 +1,145 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The service's systemd units, which the desktop module installs: the
+//! socket at the interface's path that every person's apps may reach, and
+//! the service under a user of the moment with its cache directory and the
+//! baseline of every atomos unit, and the timer that starts it hourly to
+//! forget the users who asked a day ago -- and systemd's own verifier
+//! finding all three valid, with the program built as the one they start
+//! (§7).
+
+use atomos_forecasts::cache::ASKED_FOR;
+use atomos_forecasts::interface::SOCKET;
+use atomos_forecasts::program::{SERVICE_UNIT, SOCKET_UNIT, TIMER_UNIT};
+use atomos_testkit::run::Run;
+use atomos_testkit::timeout::Timeout;
+
+/// Whether `unit` has the line `line`.
+fn has(unit: &str, line: &str) -> bool {
+    unit.lines().any(|written| written == line)
+}
+
+#[test]
+fn the_socket_listens_where_the_interface_says_for_every_person_s_apps() {
+    assert!(has(SOCKET_UNIT, &format!("ListenStream={SOCKET}")));
+    assert!(has(SOCKET_UNIT, "SocketMode=0666"));
+    assert!(has(SOCKET_UNIT, "WantedBy=sockets.target"));
+}
+
+#[test]
+fn the_service_runs_as_a_user_of_the_moment_under_the_whole_baseline() {
+    for line in [
+        "ExecStart=/usr/lib/atomos/atomos-forecasts",
+        "DynamicUser=yes",
+        "CacheDirectory=atomos-forecasts",
+        "RestrictAddressFamilies=AF_UNIX AF_INET",
+        "CapabilityBoundingSet=",
+        "PrivateDevices=yes",
+        "NoNewPrivileges=yes",
+        "ProtectSystem=strict",
+        "ProtectHome=yes",
+        "PrivateTmp=disconnected",
+        "ProtectProc=invisible",
+        "ProcSubset=pid",
+        "ProtectKernelTunables=yes",
+        "ProtectKernelModules=yes",
+        "ProtectKernelLogs=yes",
+        "ProtectControlGroups=yes",
+        "ProtectClock=yes",
+        "ProtectHostname=yes",
+        "RestrictSUIDSGID=yes",
+        "RemoveIPC=yes",
+        "RestrictRealtime=yes",
+        "RestrictNamespaces=yes",
+        "LockPersonality=yes",
+        "SystemCallArchitectures=native",
+        "SystemCallFilter=@system-service",
+        "SystemCallErrorNumber=EPERM",
+        "MemoryDenyWriteExecute=yes",
+        "UMask=0077",
+        "DevicePolicy=closed",
+    ] {
+        assert!(has(SERVICE_UNIT, line), "{line}");
+    }
+    assert!(
+        SERVICE_UNIT
+            .lines()
+            .any(|line| line.starts_with("MemoryMax="))
+    );
+    assert!(!SERVICE_UNIT.contains("AmbientCapabilities"));
+    assert!(!SERVICE_UNIT.contains("AF_INET6"));
+}
+
+#[test]
+fn the_service_may_start_a_thread_and_a_lookup_for_each_connection_and_more() {
+    let tasks: usize = SERVICE_UNIT
+        .lines()
+        .find_map(|line| line.strip_prefix("TasksMax="))
+        .expect("TasksMax")
+        .parse()
+        .expect("a number");
+    // The thread that accepts, one for each connection and one for each of
+    // their lookups -- and no more than as many again, for lookups given up
+    // on, so that the bound still bounds.
+    let connections = atomos_forecasts::program::CONNECTIONS;
+    assert!(tasks > 2 * connections, "{tasks}");
+    assert!(tasks <= 4 * connections, "{tasks}");
+}
+
+#[test]
+fn the_timer_starts_the_service_each_hour_within_a_day_of_forgetting() {
+    // The timer is the service's own name, so that it starts the service
+    // whose start forgets.
+    assert!(has(TIMER_UNIT, "OnCalendar=hourly"));
+    assert!(has(TIMER_UNIT, "WantedBy=timers.target"));
+    assert!(!TIMER_UNIT.contains("Unit="));
+    assert!(has(TIMER_UNIT, "Persistent=true"));
+    // An hour is well within the day a user stays named.
+    const { assert!(3_600 < ASKED_FOR) };
+    // The socket's description says what is kept, never that nothing is.
+    assert!(!SOCKET_UNIT.contains("holds nothing"));
+    for kept in [
+        "for a day after it",
+        "until seven days after the cell was",
+        "for an hour",
+        "names no cell and no user",
+    ] {
+        assert!(SOCKET_UNIT.contains(kept), "{kept}");
+    }
+}
+
+#[test]
+#[ignore = "an oracle: needs systemd-analyze, and the mechanism stage runs it"]
+fn systemd_verifies_the_socket_the_service_and_the_timer() {
+    let directory = tempfile::Builder::new()
+        .prefix("atomos-forecasts-units-")
+        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+        .expect("a directory of the test's own");
+    let socket = directory.path().join("atomos-forecasts.socket");
+    let service = directory.path().join("atomos-forecasts.service");
+    let timer = directory.path().join("atomos-forecasts.timer");
+    std::fs::write(&socket, SOCKET_UNIT).expect("the socket unit");
+    std::fs::write(&timer, TIMER_UNIT).expect("the timer unit");
+    // The program the unit starts is the one built: verify asks that it is
+    // there.
+    std::fs::write(
+        &service,
+        SERVICE_UNIT.replace(
+            "ExecStart=/usr/lib/atomos/atomos-forecasts",
+            &format!("ExecStart={}", env!("CARGO_BIN_EXE_atomos-forecasts")),
+        ),
+    )
+    .expect("the service unit");
+    let argv = atomos_testkit::systemd::verify(&[&socket, &service, &timer]);
+    let out = Run::new(&argv[0])
+        .args(&argv[1..])
+        .timeout(Timeout::Answer)
+        .output()
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let said = format!(
+        "{}{}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert!(out.status.success() && said.trim().is_empty(), "{said}");
+}

@@ -128,6 +128,7 @@ static CONFORMING: Program = Program {
         licence: Licence::Apache20,
     },
     libraries: &[],
+    sources: &[],
     manual: "desktop/conforming",
     preferences: None,
     close: program::CLOSE_WINDOW,

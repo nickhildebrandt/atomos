@@ -120,7 +120,7 @@ name = "atomos-clocks-model"
 version = "0.1.0"
 dependencies = [
  "atomos-gettext",
- "atomos-matching",
+ "atomos-places",
  "jiff",
  "thiserror",
 ]
@@ -367,6 +367,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-forecasts"
+version = "0.1.0"
+dependencies = [
+ "atomos-error",
+ "atomos-https",
+ "atomos-journal",
+ "atomos-syscall",
+ "atomos-syscall-process",
+ "atomos-varlink",
+ "atomos-version",
+ "flate2",
+ "serde",
+ "serde_json",
+ "thiserror",
+ "ureq",
+]
+
+[[package]]
 name = "atomos-frametrace"
 version = "0.1.0"
 dependencies = [
@@ -408,6 +426,7 @@ dependencies = [
  "atomos-feeds",
  "atomos-files-model",
  "atomos-files-thumbnailer",
+ "atomos-forecasts",
  "atomos-frametrace",
  "atomos-gettext",
  "atomos-graph",
@@ -436,6 +455,7 @@ dependencies = [
  "atomos-oci",
  "atomos-peer",
  "atomos-pgwire",
+ "atomos-places",
  "atomos-png",
  "atomos-polkit-agent-model",
  "atomos-pooler",
@@ -466,6 +486,7 @@ dependencies = [
  "atomos-vault",
  "atomos-wake",
  "atomos-wayland",
+ "atomos-weather-model",
  "atomos-yaml",
  "flate2",
  "serde",
@@ -783,6 +804,15 @@ dependencies = [
 name = "atomos-pgwire"
 version = "0.1.0"
 dependencies = [
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-places"
+version = "0.1.0"
+dependencies = [
+ "atomos-matching",
+ "jiff",
  "thiserror",
 ]
 
@@ -1170,6 +1200,18 @@ dependencies = [
  "wayland-protocols",
  "wayland-scanner",
  "wayland-server",
+]
+
+[[package]]
+name = "atomos-weather-model"
+version = "0.1.0"
+dependencies = [
+ "atomos-gettext",
+ "atomos-matching",
+ "atomos-places",
+ "jiff",
+ "serde_json",
+ "thiserror",
 ]
 
 [[package]]

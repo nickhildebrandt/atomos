@@ -10,6 +10,7 @@ feed urlhaus
 feed threatfox
 needed 9.9.9.9 a resolver the machine asks upstream
 needed 149.112.112.112 a resolver the machine asks upstream
+passed api.met.no
 passed club.example.org
 passed deb.debian.org
 passed digicert.com
@@ -331,6 +332,7 @@ $ORIGIN passthru.atomos.ts13.de.
 $TTL 300
 ; Written by atomos; changes here are replaced on the next build: change the configuration instead.
 ; The names never refused, which the build derives (decision 0089):
+; api.met.no: MET Norway's forecasts, which a desktop's forecast service asks (decision 0206)
 ; club.example.org: the instance's domain
 ; deb.debian.org: Debian's archive, which atomos builds from
 ; digicert.com: DigiCert's revocation lists and OCSP
@@ -359,8 +361,10 @@ $TTL 300
 ; urlhaus-api.abuse.ch: where abuse.ch URLhaus is fetched from
 ; usertrust.com: Sectigo's revocation lists and OCSP
 ; www.cisa.gov: CISA's catalogue of exploited vulnerabilities, which atomos scan reads
-@ SOA localhost. nobody.invalid. 651087876 3600 600 86400 300
+@ SOA localhost. nobody.invalid. 2771679287 3600 600 86400 300
 @ NS localhost.
+api.met.no CNAME rpz-passthru.
+*.api.met.no CNAME rpz-passthru.
 club.example.org CNAME rpz-passthru.
 *.club.example.org CNAME rpz-passthru.
 deb.debian.org CNAME rpz-passthru.

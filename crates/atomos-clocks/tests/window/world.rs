@@ -19,10 +19,10 @@ use atomos_clocks::world_item::WorldItem;
 use atomos_clocks::world_row::WorldRow;
 use atomos_clocks::world_standalone::WorldStandalone;
 use atomos_clocks_model::TimeZone;
-use atomos_clocks_model::locations::{Kind, Name, Place};
 use atomos_desktop_kit::window_state;
 use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::picture;
+use atomos_places::{Kind, Name, Place};
 
 use crate::{
     MINUTE, act, clock, dialog, fresh_settings, key_pressed, looks, narrowest, of_type, said,

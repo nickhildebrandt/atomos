@@ -71,6 +71,7 @@
   - [Settings](desktop/settings.md)
   - [Console](desktop/console.md)
   - [Camera](desktop/camera.md)
+  - [Weather](desktop/weather.md)
 
 # Foundations
 

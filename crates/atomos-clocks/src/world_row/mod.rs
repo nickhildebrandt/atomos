@@ -13,7 +13,7 @@
 
 mod imp;
 
-use atomos_clocks_model::sun::SunState;
+use atomos_places::sun::SunState;
 use glib::prelude::*;
 use gtk::prelude::*;
 use gtk::subclass::prelude::*;

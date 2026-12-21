@@ -31,6 +31,9 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-ci | yes | yes | yes | yes |
 | atomos-clocks | yes | yes | no -- the records it keeps are the model's to read, held by the model's property tests | yes |
 | atomos-clocks-model | yes | yes | yes | yes |
+| atomos-places | yes | yes | yes | yes |
+| atomos-weather | yes | yes | no -- the forecasts, places and searches it shows are the model's to read, held by the model's property tests | yes |
+| atomos-weather-model | yes | yes | yes | yes |
 | atomos-clocks-interface | yes | no -- what it shares is held where it is used: the service's tests on a private bus and the Clocks' window tests | yes | no -- the bytes of a file or a call are GLib's to read into a value of its type, and the records it holds the model's, fuzzed in the model's target |
 | atomos-clocks-alarms | yes | yes | no -- what follows a reading of the clocks is the model's schedule, held by its property tests across zones, daylight saving time and clocks set | no -- the records of its file and its calls are the model's to read, fuzzed in the model's target, and their bytes GLib's |
 | atomos-files | yes | yes | no -- what a person types and what a folder holds are the model's to read, held by the model's property tests and fuzz targets | yes |
@@ -107,6 +110,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-testd | yes | yes | yes | yes |
 | atomos-testkit | yes | yes | yes | yes |
 | atomos-feeds | yes | yes | yes | yes |
+| atomos-forecasts | yes | yes | yes | yes |
 | atomos-network-plan | yes | yes | yes | yes |
 | atomos-network-manager | yes | yes | yes | yes |
 | atomos-location | yes | yes | yes | yes |

@@ -1273,9 +1273,10 @@ stage_commit() {
 # is read as it ships rather than transliterated. Adding a path here is a
 # visible diff.
 LANGUAGE_ALLOWLIST=("crates/atomos-config/data/iso3166.tab")
-# The Clocks' places, written as libgweather writes them (decision 0108):
-# proper names, which libgweather's catalogue looks up by those very letters.
-LANGUAGE_ALLOWLIST+=("crates/atomos-clocks-model/data/locations.tsv")
+# The desktop's places, written as libgweather writes them (decisions 0108
+# and 0206): proper names, which libgweather's catalogue looks up by those
+# very letters.
+LANGUAGE_ALLOWLIST+=("crates/atomos-places/data/locations.tsv")
 # A message catalogue is a translation by definition: atomos Desktop ships
 # every language (docs/desktop/rules.md section 9, decision 0105), so a
 # catalogue -- a desktop crate's po/<language>.po, or a test's catalogue
@@ -1453,6 +1454,7 @@ check_toolchain() {
 # it to the manifests and to what links them (ci/licence-boundary.py).
 GPL_CRATES=(atomos-calculator atomos-calculator-model)
 GPL_CRATES+=(atomos-clocks atomos-clocks-model atomos-clocks-interface atomos-clocks-alarms)
+GPL_CRATES+=(atomos-places atomos-weather atomos-weather-model)
 GPL_CRATES+=(atomos-sound-recorder atomos-sound-recorder-model)
 GPL_CRATES+=(atomos-archive-manager atomos-archive-manager-model)
 GPL_CRATES+=(atomos-compositor atomos-multiprecision)
@@ -2143,6 +2145,9 @@ check_dependency_direction() {
         # nothing else, so that every program that links no GLib -- the
         # keyring, a broker -- may reach it.
         "atomos-dbus: atomos-syscall atomos-syscall-process"
+        # The weather forecasts of a desktop machine (decision 0206): MET
+        # Norway's over atomos's HTTPS, served over Varlink.
+        "atomos-forecasts: atomos-error atomos-https atomos-journal atomos-syscall atomos-syscall-process atomos-varlink atomos-version"
         # atomos's own D-Bus broker, its core (decision 0228): the codec it
         # reads and writes every message by, the sockets and the wait it
         # runs on, and the journal's line a refusal is said in -- reached by
@@ -2247,10 +2252,21 @@ check_dependency_direction() {
         "atomos-multiprecision:"
         "atomos-calculator-model: atomos-gettext atomos-multiprecision"
         "atomos-calculator: atomos-calculator-model atomos-desktop-kit atomos-gettext atomos-journal atomos-version atomos-error"
-        "atomos-clocks-model: atomos-gettext atomos-matching"
+        # The desktop's places, libgweather's table, its reader and its
+        # search (decisions 0108 and 0206), the search by the desktop's one
+        # matching (decision 0205): which the Clocks', the Weather's and
+        # their programs read as one table.
+        "atomos-places: atomos-matching"
+        "atomos-clocks-model: atomos-gettext atomos-places"
         "atomos-clocks-interface: atomos-clocks-model atomos-gettext"
         "atomos-clocks-alarms: atomos-clocks-interface atomos-clocks-model atomos-gettext atomos-journal atomos-syscall atomos-textdomain atomos-version atomos-error atomos-syscall-process"
-        "atomos-clocks: atomos-clocks-interface atomos-clocks-model atomos-desktop-kit atomos-gettext atomos-journal atomos-version atomos-syscall atomos-error atomos-syscall-process"
+        "atomos-clocks: atomos-clocks-interface atomos-clocks-model atomos-desktop-kit atomos-gettext atomos-journal atomos-places atomos-version atomos-syscall atomos-error atomos-syscall-process"
+        # The Weather (decision 0206): its model reads the forecast
+        # service's answer and the places; the program asks the service
+        # over atomos's own Varlink, the protocol of the system layer the
+        # service belongs to.
+        "atomos-weather-model: atomos-gettext atomos-matching atomos-places"
+        "atomos-weather: atomos-weather-model atomos-desktop-kit atomos-error atomos-gettext atomos-journal atomos-places atomos-varlink atomos-version"
         "atomos-sound-recorder-model: atomos-gettext"
         "atomos-sound-recorder: atomos-desktop-kit atomos-gettext atomos-journal atomos-sound-recorder-model atomos-version atomos-error"
         # The Image Viewer's model (M22.27 extended by the editor research):
@@ -6557,7 +6573,7 @@ check_one_way_of_speaking() {
     # and a helper's one line, that it could not confine itself and ends
     # (decision 0139), in the one file that lays its layers -- a helper
     # links no GTK, so not the kit's.
-    local exempt='^crates/atomos-(output|tui|init|testd|keyring|dyndns|login|pools|update|feeds|ingress|network-manager|node|wake|clocks-alarms|location|power|scand|console-host|search-feed|portal)/|^crates/atomos-desktop-kit/src/journal\.rs$|^crates/atomos-confinement/src/layers/mod\.rs$'
+    local exempt='^crates/atomos-(output|tui|init|testd|keyring|dyndns|login|pools|update|feeds|ingress|network-manager|node|wake|clocks-alarms|location|power|scand|console-host|search-feed|portal|forecasts)/|^crates/atomos-desktop-kit/src/journal\.rs$|^crates/atomos-confinement/src/layers/mod\.rs$'
     # The compositor is a program inside an image too, which the unit that
     # runs it reads; its journal lines are written in one file, as the kit's.
     exempt="$exempt|^crates/atomos-compositor/src/journal\\.rs\$"
@@ -10267,6 +10283,11 @@ oracle_groups() {
         # its transcript to the broker's answer byte for byte (decision
         # 0228).
         "atomos-bus:busctl gdbus dbus-send"
+        # systemd's own Varlink tool, which validates the forecast service's
+        # interface and calls the running program, and systemd's verifier,
+        # which reads its units (decision 0206).
+        "atomos-forecasts:varlinkctl:systemd_s_varlinkctl_"
+        "atomos-forecasts:systemd-analyze:systemd_verifies_the_socket_the_service_and_the_timer"
         "atomos-desktop-kit:/usr/bin/glib-compile-schemas"
         # Debian's GNOME Calculator, whose --solve the Calculator's engine is
         # held to on the expressions both releases answer alike (decision
@@ -10277,12 +10298,19 @@ oracle_groups() {
         # test of a harness = false target, which runs whole in the crate's
         # general group and takes no filter.
         "atomos-calculator:/usr/bin/glib-compile-schemas"
-        # The tz database's own reader, which every zone of the Clocks' table
-        # of places is held to as jiff reads it (decision 0107); and
-        # libgweather's database, which the table is made from (decision
-        # 0108), a file and no program.
-        "atomos-clocks-model:/usr/bin/zdump"
-        "atomos-clocks-model:file=/usr/share/libgweather-4/Locations.xml:the_table_is_libgweather_s"
+        # The tz database's own reader, which every zone of the table of
+        # places the Clocks and the Weather read is held to as jiff reads it
+        # (decision 0107); and libgweather's database, which the table is
+        # made from (decisions 0108 and 0206), a file and no program.
+        "atomos-places:/usr/bin/zdump"
+        "atomos-places:file=/usr/share/libgweather-4/Locations.xml:the_table_is_libgweather_s"
+        # glibc's locale sources, whose LC_MEASUREMENT the Weather's units
+        # table is held to (decision 0206), files and no program.
+        "atomos-weather-model:file=/usr/share/i18n/locales/en_US:every_locale_measures_as_glibc_s_tables_say"
+        # The Weather's settings schema and its bundle of icons, compiled by
+        # GLib's compilers and held to the committed files its window tests
+        # read (decisions 0104 and 0109).
+        "atomos-weather:/usr/bin/glib-compile-schemas /usr/bin/glib-compile-resources /usr/bin/xmllint"
         # The Clocks' settings schema and their bundle of icons and sounds,
         # each compiled by GLib's compiler -- the bundle's SVG icons stripped
         # by xmllint, as its list asks -- and held to the committed file the

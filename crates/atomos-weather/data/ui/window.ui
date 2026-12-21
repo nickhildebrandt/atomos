@@ -1,0 +1,733 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- Ported from GNOME Weather 50.0's data/window.ui, data/city.ui and
+     data/weather-widget.ui: the welcome page and the place's page in one
+     window, the view switcher in the header, at the bottom below the
+     narrow width, and the place's conditions, trends, forecasts, details,
+     the time of the forecast and its source. -->
+<interface domain="atomos-weather">
+  <requires lib="gtk" version="4.18"/>
+  <!-- The primary menu has only the standard group, Keyboard Shortcuts,
+       Help, About Weather, which the kit adds to it (the rulebook, R23.2):
+       upstream's temperature unit items go, as the units are the
+       system's (D1, R23.10). -->
+  <menu id="primary_menu"/>
+  <template class="AtomosWeatherWindow" parent="AdwApplicationWindow">
+    <property name="title" translatable="yes">Weather</property>
+    <property name="default-width">1050</property>
+    <property name="default-height">650</property>
+    <property name="width-request">360</property>
+    <property name="height-request">294</property>
+    <!-- Two-column width: the details' two columns reflow into one. A
+         window applies one breakpoint, the last that matches, so the
+         narrow one, after it, repeats its setter. -->
+    <child>
+      <object class="AdwBreakpoint">
+        <condition>max-width: 720sp</condition>
+        <setter object="details" property="orientation">vertical</setter>
+      </object>
+    </child>
+    <!-- Narrow width: the view switcher moves to the bottom bar. -->
+    <child>
+      <object class="AdwBreakpoint">
+        <condition>max-width: 600sp</condition>
+        <setter object="switcher_bar" property="reveal">True</setter>
+        <setter object="header_bar" property="title-widget"/>
+        <setter object="details" property="orientation">vertical</setter>
+      </object>
+    </child>
+    <property name="content">
+      <object class="AdwToastOverlay" id="toast_overlay">
+        <property name="child">
+          <object class="AdwToolbarView">
+            <child type="top">
+              <object class="AdwHeaderBar" id="header_bar">
+                <property name="title-widget">
+                  <object class="AdwViewSwitcher" id="switcher">
+                    <property name="stack">forecast_stack</property>
+                    <property name="policy">wide</property>
+                    <binding name="visible">
+                      <lookup name="place-shown">AtomosWeatherWindow</lookup>
+                    </binding>
+                  </object>
+                </property>
+                <child type="start">
+                  <object class="GtkButton" id="refresh_button">
+                    <property name="action-name">win.refresh</property>
+                    <property name="tooltip-text" translatable="yes">Refresh</property>
+                    <!-- A spinner on the button while a forecast is fetched
+                         (the rulebook's long work, decision 0206). -->
+                    <property name="child">
+                      <object class="GtkStack">
+                        <binding name="visible-child-name">
+                          <lookup name="refresh-face">AtomosWeatherWindow</lookup>
+                        </binding>
+                        <child>
+                          <object class="GtkStackPage">
+                            <property name="name">icon</property>
+                            <property name="child">
+                              <object class="GtkImage">
+                                <property name="icon-name">view-refresh-symbolic</property>
+                                <property name="accessible-role">presentation</property>
+                              </object>
+                            </property>
+                          </object>
+                        </child>
+                        <child>
+                          <object class="GtkStackPage">
+                            <property name="name">spinner</property>
+                            <property name="child">
+                              <object class="AdwSpinner">
+                                <property name="accessible-role">presentation</property>
+                              </object>
+                            </property>
+                          </object>
+                        </child>
+                      </object>
+                    </property>
+                    <binding name="visible">
+                      <lookup name="place-shown">AtomosWeatherWindow</lookup>
+                    </binding>
+                    <accessibility>
+                      <property name="label" translatable="yes">Refresh</property>
+                    </accessibility>
+                  </object>
+                </child>
+                <child type="end">
+                  <object class="GtkMenuButton" id="menu_button">
+                    <property name="menu-model">primary_menu</property>
+                    <property name="icon-name">open-menu-symbolic</property>
+                    <property name="tooltip-text" translatable="yes">Main Menu</property>
+                    <property name="primary">True</property>
+                    <accessibility>
+                      <property name="label" translatable="yes">Main Menu</property>
+                    </accessibility>
+                  </object>
+                </child>
+              </object>
+            </child>
+            <child type="top">
+              <object class="AdwBanner" id="banner">
+                <property name="button-label" translatable="yes">Refresh</property>
+                <property name="action-name">win.refresh</property>
+                <binding name="title">
+                  <lookup name="banner">AtomosWeatherWindow</lookup>
+                </binding>
+                <binding name="revealed">
+                  <lookup name="banner-shown">AtomosWeatherWindow</lookup>
+                </binding>
+              </object>
+            </child>
+            <property name="content">
+              <object class="GtkStack" id="pages">
+                <property name="transition-type">crossfade</property>
+                <child>
+                  <object class="GtkStackPage">
+                    <property name="name">welcome</property>
+                    <property name="child">
+                      <object class="AdwStatusPage" id="welcome">
+                        <property name="icon-name">de.ts13.atomos.Weather</property>
+                        <property name="title" translatable="yes">Welcome to Weather!</property>
+                        <property name="description" translatable="yes">To get started, select a location.</property>
+                        <property name="child">
+                          <object class="GtkBox">
+                            <property name="orientation">vertical</property>
+                            <property name="spacing">12</property>
+                            <property name="halign">center</property>
+                            <child>
+                              <object class="GtkMenuButton" id="search_button">
+                                <property name="label" translatable="yes">Search for a city or country</property>
+                                <property name="halign">center</property>
+                                <property name="popover">
+                                  <object class="AtomosWeatherPlacesPopover" id="welcome_popover">
+                                    <binding name="places">
+                                      <lookup name="places">AtomosWeatherWindow</lookup>
+                                    </binding>
+                                  </object>
+                                </property>
+                                <style>
+                                  <class name="pill"/>
+                                  <class name="suggested-action"/>
+                                </style>
+                              </object>
+                            </child>
+                            <child>
+                              <object class="GtkButton" id="offer_button">
+                                <property name="halign">center</property>
+                                <property name="action-name">win.show-offer</property>
+                                <binding name="label">
+                                  <lookup name="offer">AtomosWeatherWindow</lookup>
+                                </binding>
+                                <binding name="visible">
+                                  <lookup name="offered">AtomosWeatherWindow</lookup>
+                                </binding>
+                                <style>
+                                  <class name="pill"/>
+                                </style>
+                              </object>
+                            </child>
+                          </object>
+                        </property>
+                      </object>
+                    </property>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkStackPage">
+                    <property name="name">loading</property>
+                    <property name="child">
+                      <object class="AdwSpinner" id="spinner">
+                        <property name="halign">center</property>
+                        <property name="valign">center</property>
+                        <property name="width-request">32</property>
+                        <property name="height-request">32</property>
+                      </object>
+                    </property>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkStackPage">
+                    <property name="name">place</property>
+                    <property name="child">
+                      <object class="GtkScrolledWindow" id="place_scroller">
+                        <property name="hscrollbar-policy">never</property>
+                        <property name="vexpand">True</property>
+                        <property name="child">
+                          <object class="AdwClamp">
+                            <property name="maximum-size">1010</property>
+                            <property name="tightening-threshold">992</property>
+                            <property name="child">
+                              <object class="GtkBox">
+                                <property name="orientation">vertical</property>
+                                <property name="spacing">18</property>
+                                <property name="margin-start">12</property>
+                                <property name="margin-end">12</property>
+                                <property name="margin-top">18</property>
+                                <property name="margin-bottom">18</property>
+                                <child>
+                                  <object class="GtkGrid" id="conditions">
+                                    <property name="column-spacing">12</property>
+                                    <property name="row-spacing">2</property>
+                                    <child>
+                                      <object class="GtkImage" id="condition_image">
+                                        <property name="halign">start</property>
+                                        <property name="valign">center</property>
+                                        <property name="pixel-size">84</property>
+                                        <property name="accessible-role">presentation</property>
+                                        <binding name="icon-name">
+                                          <lookup name="icon" type="AtomosWeatherReport">
+                                            <lookup name="report">AtomosWeatherWindow</lookup>
+                                          </lookup>
+                                        </binding>
+                                        <style>
+                                          <class name="icon-dropshadow"/>
+                                        </style>
+                                        <layout>
+                                          <property name="column">0</property>
+                                          <property name="row">0</property>
+                                          <property name="row-span">4</property>
+                                        </layout>
+                                      </object>
+                                    </child>
+                                    <child>
+                                      <object class="GtkMenuButton" id="places_button">
+                                        <property name="halign">start</property>
+                                        <property name="valign">start</property>
+                                        <property name="always-show-arrow">True</property>
+                                        <property name="child">
+                                          <object class="GtkLabel" id="places_label">
+                                            <property name="wrap">True</property>
+                                            <property name="wrap-mode">word-char</property>
+                                            <property name="xalign">0</property>
+                                            <binding name="label">
+                                              <lookup name="place" type="AtomosWeatherReport">
+                                                <lookup name="report">AtomosWeatherWindow</lookup>
+                                              </lookup>
+                                            </binding>
+                                            <style>
+                                              <class name="place-label"/>
+                                            </style>
+                                          </object>
+                                        </property>
+                                        <property name="popover">
+                                          <object class="AtomosWeatherPlacesPopover" id="places_popover">
+                                            <binding name="places">
+                                              <lookup name="places">AtomosWeatherWindow</lookup>
+                                            </binding>
+                                          </object>
+                                        </property>
+                                        <accessibility>
+                                          <relation name="labelled-by">places_label</relation>
+                                          <property name="description" translatable="yes">Places</property>
+                                        </accessibility>
+                                        <style>
+                                          <class name="flat"/>
+                                        </style>
+                                        <layout>
+                                          <property name="column">1</property>
+                                          <property name="row">0</property>
+                                        </layout>
+                                      </object>
+                                    </child>
+                                    <child>
+                                      <object class="GtkBox">
+                                        <property name="spacing">8</property>
+                                        <property name="margin-start">9</property>
+                                        <child>
+                                          <object class="GtkLabel" id="temperature_label">
+                                            <property name="valign">baseline-fill</property>
+                                            <binding name="label">
+                                              <lookup name="temperature" type="AtomosWeatherReport">
+                                                <lookup name="report">AtomosWeatherWindow</lookup>
+                                              </lookup>
+                                            </binding>
+                                            <style>
+                                              <class name="temperature-label"/>
+                                            </style>
+                                          </object>
+                                        </child>
+                                        <child>
+                                          <object class="GtkLabel" id="apparent_label">
+                                            <property name="valign">baseline-fill</property>
+                                            <property name="wrap">True</property>
+                                            <property name="xalign">0</property>
+                                            <binding name="label">
+                                              <lookup name="apparent" type="AtomosWeatherReport">
+                                                <lookup name="report">AtomosWeatherWindow</lookup>
+                                              </lookup>
+                                            </binding>
+                                            <style>
+                                              <class name="caption"/>
+                                            </style>
+                                          </object>
+                                        </child>
+                                        <layout>
+                                          <property name="column">1</property>
+                                          <property name="row">1</property>
+                                        </layout>
+                                      </object>
+                                    </child>
+                                    <child>
+                                      <object class="GtkLabel" id="condition_label">
+                                        <property name="xalign">0</property>
+                                        <property name="wrap">True</property>
+                                        <property name="margin-start">9</property>
+                                        <binding name="label">
+                                          <lookup name="condition" type="AtomosWeatherReport">
+                                            <lookup name="report">AtomosWeatherWindow</lookup>
+                                          </lookup>
+                                        </binding>
+                                        <style>
+                                          <class name="heading"/>
+                                        </style>
+                                        <layout>
+                                          <property name="column">1</property>
+                                          <property name="row">2</property>
+                                        </layout>
+                                      </object>
+                                    </child>
+                                    <child>
+                                      <object class="GtkLabel" id="range_label">
+                                        <property name="xalign">0</property>
+                                        <property name="wrap">True</property>
+                                        <property name="margin-start">9</property>
+                                        <binding name="label">
+                                          <lookup name="range" type="AtomosWeatherReport">
+                                            <lookup name="report">AtomosWeatherWindow</lookup>
+                                          </lookup>
+                                        </binding>
+                                        <style>
+                                          <class name="dim-label"/>
+                                        </style>
+                                        <layout>
+                                          <property name="column">1</property>
+                                          <property name="row">3</property>
+                                        </layout>
+                                      </object>
+                                    </child>
+                                  </object>
+                                </child>
+                                <child>
+                                  <object class="GtkListBox" id="trends">
+                                    <property name="selection-mode">none</property>
+                                    <binding name="visible">
+                                      <lookup name="trending" type="AtomosWeatherReport">
+                                        <lookup name="report">AtomosWeatherWindow</lookup>
+                                      </lookup>
+                                    </binding>
+                                    <accessibility>
+                                      <property name="label" translatable="yes">Trends</property>
+                                    </accessibility>
+                                    <style>
+                                      <class name="boxed-list"/>
+                                    </style>
+                                  </object>
+                                </child>
+                                <child>
+                                  <!-- The empty state of a forecast without a step (R23.6):
+                                       a status page's parts, set in the page's own scroll
+                                       rather than an AdwStatusPage, which scrolls itself. -->
+                                  <object class="GtkBox" id="stepless_page">
+                                    <property name="orientation">vertical</property>
+                                    <property name="spacing">12</property>
+                                    <property name="margin-top">24</property>
+                                    <property name="margin-bottom">24</property>
+                                    <binding name="visible">
+                                      <lookup name="stepless" type="AtomosWeatherReport">
+                                        <lookup name="report">AtomosWeatherWindow</lookup>
+                                      </lookup>
+                                    </binding>
+                                    <child>
+                                      <object class="GtkImage">
+                                        <property name="icon-name">de.ts13.atomos.Weather-symbolic</property>
+                                        <property name="pixel-size">96</property>
+                                        <property name="accessible-role">presentation</property>
+                                        <style>
+                                          <class name="dim-label"/>
+                                        </style>
+                                      </object>
+                                    </child>
+                                    <child>
+                                      <object class="GtkLabel">
+                                        <property name="label" translatable="yes">No Forecast</property>
+                                        <property name="wrap">True</property>
+                                        <property name="justify">center</property>
+                                        <style>
+                                          <class name="title-2"/>
+                                        </style>
+                                      </object>
+                                    </child>
+                                    <child>
+                                      <object class="GtkLabel">
+                                        <property name="label" translatable="yes">MET Norway gives no forecast for this place at present. Try again later.</property>
+                                        <property name="wrap">True</property>
+                                        <property name="justify">center</property>
+                                      </object>
+                                    </child>
+                                  </object>
+                                </child>
+                                <child>
+                                  <object class="GtkOverlay">
+                                    <binding name="visible">
+                                      <lookup name="held" type="AtomosWeatherReport">
+                                        <lookup name="report">AtomosWeatherWindow</lookup>
+                                      </lookup>
+                                    </binding>
+                                    <property name="child">
+                                      <object class="AdwViewStack" id="forecast_stack">
+                                        <property name="vhomogeneous">False</property>
+                                        <child>
+                                          <object class="AdwViewStackPage">
+                                            <property name="name">hourly</property>
+                                            <property name="title" translatable="yes">_Hourly</property>
+                                            <property name="use-underline">True</property>
+                                            <property name="icon-name">weather-hourly-symbolic</property>
+                                            <property name="child">
+                                              <object class="GtkBox">
+                                                <property name="orientation">vertical</property>
+                                                <child>
+                                                    <object class="GtkScrolledWindow" id="hourly_scroller">
+                                                      <binding name="visible">
+                                                        <lookup name="hourly" type="AtomosWeatherReport">
+                                                          <lookup name="report">AtomosWeatherWindow</lookup>
+                                                        </lookup>
+                                                      </binding>
+                                                      <property name="vscrollbar-policy">never</property>
+                                                      <property name="hscrollbar-policy">external</property>
+                                                      <property name="overflow">hidden</property>
+                                                      <property name="min-content-width">300</property>
+                                                      <property name="child">
+                                                        <object class="GtkViewport">
+                                                          <property name="hscroll-policy">natural</property>
+                                                          <property name="vscroll-policy">natural</property>
+                                                          <property name="child">
+                                                            <object class="AtomosWeatherHourlyGraph" id="hourly_graph">
+                                                              <binding name="report">
+                                                                <lookup name="report">AtomosWeatherWindow</lookup>
+                                                              </binding>
+                                                            </object>
+                                                          </property>
+                                                        </object>
+                                                      </property>
+                                                      <style>
+                                                        <class name="card"/>
+                                                        <class name="forecast-card"/>
+                                                      </style>
+                                                    </object>
+                                                </child>
+                                                <child>
+                                                  <!-- The step in force has no hour of its own: MET's
+                                                       hourly range has ended for this forecast. -->
+                                                  <object class="GtkLabel" id="hourless_label">
+                                                    <property name="label" translatable="yes">No hourly forecast: MET gives hours for about the next two and a half days. The daily forecast goes further.</property>
+                                                    <property name="wrap">True</property>
+                                                    <property name="justify">center</property>
+                                                    <property name="margin-top">24</property>
+                                                    <property name="margin-bottom">24</property>
+                                                    <property name="margin-start">12</property>
+                                                    <property name="margin-end">12</property>
+                                                    <binding name="visible">
+                                                      <lookup name="hourless" type="AtomosWeatherReport">
+                                                        <lookup name="report">AtomosWeatherWindow</lookup>
+                                                      </lookup>
+                                                    </binding>
+                                                    <style>
+                                                      <class name="dim-label"/>
+                                                    </style>
+                                                  </object>
+                                                </child>
+                                              </object>
+                                            </property>
+                                          </object>
+                                        </child>
+                                        <child>
+                                          <object class="AdwViewStackPage">
+                                            <property name="name">daily</property>
+                                            <property name="title" translatable="yes">_Daily</property>
+                                            <property name="use-underline">True</property>
+                                            <property name="icon-name">x-office-calendar-symbolic</property>
+                                            <property name="child">
+                                              <object class="GtkListBox" id="daily_list">
+                                                <property name="selection-mode">none</property>
+                                                <property name="valign">start</property>
+                                                <accessibility>
+                                                  <property name="label" translatable="yes">Daily Forecast</property>
+                                                </accessibility>
+                                                <style>
+                                                  <class name="boxed-list"/>
+                                                </style>
+                                              </object>
+                                            </property>
+                                          </object>
+                                        </child>
+                                      </object>
+                                    </property>
+                                    <child type="overlay">
+                                      <object class="GtkButton" id="earlier_button">
+                                        <property name="halign">start</property>
+                                        <property name="valign">center</property>
+                                        <property name="margin-start">12</property>
+                                        <property name="icon-name">go-previous-symbolic</property>
+                                        <property name="action-name">win.page-earlier</property>
+                                        <property name="tooltip-text" translatable="yes">Earlier Hours</property>
+                                        <accessibility>
+                                          <property name="label" translatable="yes">Earlier Hours</property>
+                                        </accessibility>
+                                        <style>
+                                          <class name="osd"/>
+                                          <class name="circular"/>
+                                        </style>
+                                      </object>
+                                    </child>
+                                    <child type="overlay">
+                                      <object class="GtkButton" id="later_button">
+                                        <property name="halign">end</property>
+                                        <property name="valign">center</property>
+                                        <property name="margin-end">12</property>
+                                        <property name="icon-name">go-next-symbolic</property>
+                                        <property name="action-name">win.page-later</property>
+                                        <property name="tooltip-text" translatable="yes">Later Hours</property>
+                                        <accessibility>
+                                          <property name="label" translatable="yes">Later Hours</property>
+                                        </accessibility>
+                                        <style>
+                                          <class name="osd"/>
+                                          <class name="circular"/>
+                                        </style>
+                                      </object>
+                                    </child>
+                                  </object>
+                                </child>
+                                <child>
+                                  <object class="GtkBox" id="details">
+                                    <property name="spacing">12</property>
+                                    <property name="homogeneous">True</property>
+                                    <child>
+                                      <object class="AdwPreferencesGroup">
+                                        <property name="valign">start</property>
+                                        <child>
+                                          <object class="AdwActionRow">
+                                            <property name="activatable">False</property>
+                                            <property name="focusable">False</property>
+                                            <property name="title" translatable="yes">Wind</property>
+                                            <binding name="subtitle">
+                                              <lookup name="wind" type="AtomosWeatherReport">
+                                                <lookup name="report">AtomosWeatherWindow</lookup>
+                                              </lookup>
+                                            </binding>
+                                            <style>
+                                              <class name="property"/>
+                                            </style>
+                                          </object>
+                                        </child>
+                                        <child>
+                                          <object class="AdwActionRow">
+                                            <property name="activatable">False</property>
+                                            <property name="focusable">False</property>
+                                            <property name="title" translatable="yes">Humidity</property>
+                                            <binding name="subtitle">
+                                              <lookup name="humidity" type="AtomosWeatherReport">
+                                                <lookup name="report">AtomosWeatherWindow</lookup>
+                                              </lookup>
+                                            </binding>
+                                            <style>
+                                              <class name="property"/>
+                                            </style>
+                                          </object>
+                                        </child>
+                                        <child>
+                                          <object class="AdwActionRow">
+                                            <property name="activatable">False</property>
+                                            <property name="focusable">False</property>
+                                            <property name="title" translatable="yes">Pressure</property>
+                                            <binding name="subtitle">
+                                              <lookup name="pressure" type="AtomosWeatherReport">
+                                                <lookup name="report">AtomosWeatherWindow</lookup>
+                                              </lookup>
+                                            </binding>
+                                            <style>
+                                              <class name="property"/>
+                                            </style>
+                                          </object>
+                                        </child>
+                                        <child>
+                                          <object class="AdwActionRow">
+                                            <property name="activatable">False</property>
+                                            <property name="focusable">False</property>
+                                            <property name="title" translatable="yes">Dew Point</property>
+                                            <binding name="subtitle">
+                                              <lookup name="dew-point" type="AtomosWeatherReport">
+                                                <lookup name="report">AtomosWeatherWindow</lookup>
+                                              </lookup>
+                                            </binding>
+                                            <style>
+                                              <class name="property"/>
+                                            </style>
+                                          </object>
+                                        </child>
+                                      </object>
+                                    </child>
+                                    <child>
+                                      <object class="AdwPreferencesGroup">
+                                        <property name="valign">start</property>
+                                        <child>
+                                          <object class="AdwActionRow">
+                                            <property name="activatable">False</property>
+                                            <property name="focusable">False</property>
+                                            <property name="title" translatable="yes">UV Index</property>
+                                            <binding name="subtitle">
+                                              <lookup name="ultraviolet" type="AtomosWeatherReport">
+                                                <lookup name="report">AtomosWeatherWindow</lookup>
+                                              </lookup>
+                                            </binding>
+                                            <style>
+                                              <class name="property"/>
+                                            </style>
+                                          </object>
+                                        </child>
+                                        <child>
+                                          <object class="AdwActionRow">
+                                            <property name="activatable">False</property>
+                                            <property name="focusable">False</property>
+                                            <property name="title" translatable="yes">Fog</property>
+                                            <binding name="subtitle">
+                                              <lookup name="fog" type="AtomosWeatherReport">
+                                                <lookup name="report">AtomosWeatherWindow</lookup>
+                                              </lookup>
+                                            </binding>
+                                            <style>
+                                              <class name="property"/>
+                                            </style>
+                                          </object>
+                                        </child>
+                                        <child>
+                                          <object class="AdwActionRow">
+                                            <property name="activatable">False</property>
+                                            <property name="focusable">False</property>
+                                            <property name="title" translatable="yes">Sunrise</property>
+                                            <binding name="subtitle">
+                                              <lookup name="sunrise" type="AtomosWeatherReport">
+                                                <lookup name="report">AtomosWeatherWindow</lookup>
+                                              </lookup>
+                                            </binding>
+                                            <style>
+                                              <class name="property"/>
+                                            </style>
+                                          </object>
+                                        </child>
+                                        <child>
+                                          <object class="AdwActionRow">
+                                            <property name="activatable">False</property>
+                                            <property name="focusable">False</property>
+                                            <property name="title" translatable="yes">Sunset</property>
+                                            <binding name="subtitle">
+                                              <lookup name="sunset" type="AtomosWeatherReport">
+                                                <lookup name="report">AtomosWeatherWindow</lookup>
+                                              </lookup>
+                                            </binding>
+                                            <style>
+                                              <class name="property"/>
+                                            </style>
+                                          </object>
+                                        </child>
+                                      </object>
+                                    </child>
+                                  </object>
+                                </child>
+                                <child>
+                                  <object class="GtkBox">
+                                    <property name="orientation">vertical</property>
+                                    <property name="spacing">6</property>
+                                    <property name="margin-start">6</property>
+                                    <property name="margin-end">6</property>
+                                    <child>
+                                      <object class="GtkLabel" id="updated_label">
+                                        <property name="xalign">0</property>
+                                        <property name="wrap">True</property>
+                                        <binding name="label">
+                                          <lookup name="updated" type="AtomosWeatherReport">
+                                            <lookup name="report">AtomosWeatherWindow</lookup>
+                                          </lookup>
+                                        </binding>
+                                        <style>
+                                          <class name="caption"/>
+                                        </style>
+                                      </object>
+                                    </child>
+                                    <child>
+                                      <object class="GtkLabel" id="source_label">
+                                        <property name="label" translatable="yes">Weather data from MET Norway, licensed under CC BY 4.0</property>
+                                        <property name="xalign">0</property>
+                                        <property name="wrap">True</property>
+                                        <style>
+                                          <class name="dim-label"/>
+                                          <class name="caption"/>
+                                        </style>
+                                      </object>
+                                    </child>
+                                  </object>
+                                </child>
+                              </object>
+                            </property>
+                          </object>
+                        </property>
+                      </object>
+                    </property>
+                  </object>
+                </child>
+              </object>
+            </property>
+            <child type="bottom">
+              <object class="AdwViewSwitcherBar" id="switcher_bar">
+                <property name="stack">forecast_stack</property>
+                <binding name="visible">
+                  <lookup name="place-shown">AtomosWeatherWindow</lookup>
+                </binding>
+              </object>
+            </child>
+          </object>
+        </property>
+      </object>
+    </property>
+  </template>
+</interface>

@@ -4,7 +4,10 @@
 //! `Retry-After` read (RFC 9110, 10.2.3) -- seconds, or an HTTP date in
 //! any of the three forms RFC 9110 section 5.6.7 has a recipient read --
 //! for every client that honours one: a feed's fetcher and the build's
-//! fetch scheduler alike.
+//! fetch scheduler alike. The HTTP date itself is read by [`http_date`],
+//! for a client that reads one elsewhere -- `Expires`, `Date`,
+//! `Last-Modified` -- and the days since 1970 it is counted in by
+//! [`days_since_1970`], for a client that reads another kind of date.
 
 /// The months as an HTTP date names them.
 const MONTHS: [&str; 12] = [
@@ -41,10 +44,21 @@ pub fn retry_after(text: &str, now: u64) -> Option<u64> {
     if !text.is_empty() && text.bytes().all(|byte| byte.is_ascii_digit()) {
         return text.parse().ok();
     }
-    let moment = imf_fixdate(text)
+    Some(http_date(text, now)?.saturating_sub(now))
+}
+
+/// The moment the HTTP date `text` names, in seconds since 1970, read
+/// `now` seconds after 1970: any of RFC 9110 section 5.6.7's three forms,
+/// as [`retry_after`] reads them, the space around it aside -- an RFC 850
+/// date's year of two digits taken for the one within fifty years of
+/// `now`'s, as that section says. None for anything else, a number of
+/// seconds or a year before 1970 or after 9999 included.
+#[must_use]
+pub fn http_date(text: &str, now: u64) -> Option<u64> {
+    let text = text.trim();
+    imf_fixdate(text)
         .or_else(|| rfc_850(text, now))
-        .or_else(|| asctime(text))?;
-    Some(moment.saturating_sub(now))
+        .or_else(|| asctime(text))
 }
 
 /// The moment an IMF-fixdate names, `Sun, 06 Nov 1994 08:49:37 GMT`.
@@ -152,9 +166,11 @@ fn year_of(days: u64) -> u64 {
     year_of_era + era * 400 + u64::from(shifted_month >= 10)
 }
 
-/// The days from 1970-01-01 to a date, by Howard Hinnant's algorithm: none
-/// for a day its month does not have.
-fn days_since_1970(year: u64, month: u64, day: u64) -> Option<u64> {
+/// The days from 1970-01-01 to the date of `year`, `month` (1 to 12) and
+/// `day`, by Howard Hinnant's algorithm: none for a day its month does not
+/// have, or a date before 1970.
+#[must_use]
+pub fn days_since_1970(year: u64, month: u64, day: u64) -> Option<u64> {
     let lengths = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
     let leap = year.is_multiple_of(4) && (!year.is_multiple_of(100) || year.is_multiple_of(400));
     let length =
@@ -162,7 +178,13 @@ fn days_since_1970(year: u64, month: u64, day: u64) -> Option<u64> {
     if day == 0 || day > length {
         return None;
     }
-    let shifted = if month <= 2 { year - 1 } else { year };
+    // January and February count in the year before, which year 0 has
+    // none of.
+    let shifted = if month <= 2 {
+        year.checked_sub(1)?
+    } else {
+        year
+    };
     let era = shifted / 400;
     let year_of_era = shifted - era * 400;
     let shifted_month = if month > 2 { month - 3 } else { month + 9 };
@@ -175,7 +197,9 @@ fn days_since_1970(year: u64, month: u64, day: u64) -> Option<u64> {
 mod tests {
     use proptest::prelude::*;
 
-    use super::{DAYS, LONG_DAYS, MONTHS, century, retry_after, year_of};
+    use super::{
+        DAYS, LONG_DAYS, MONTHS, century, days_since_1970, http_date, retry_after, year_of,
+    };
 
     /// 2026-12-15 00:00:00 UTC.
     const DECEMBER: u64 = 1_797_292_800;
@@ -271,6 +295,50 @@ mod tests {
             retry_after("Tuesday, 15-Dec-26 00:00:00 GMT", DECEMBER - 2),
             Some(2)
         );
+    }
+
+    #[test]
+    fn an_http_date_is_its_moment_and_a_number_of_seconds_none() {
+        assert_eq!(
+            http_date(" Tue, 15 Dec 2026 00:00:00 GMT ", 0),
+            Some(DECEMBER)
+        );
+        assert_eq!(
+            http_date("Tue Dec 15 00:00:00 2026", DECEMBER),
+            Some(DECEMBER)
+        );
+        for text in ["", "0", "120", "-1", "soon"] {
+            assert_eq!(http_date(text, DECEMBER), None, "{text:?}");
+        }
+        // An RFC 850 year is read against now: `26` is 2026 in 2026 and
+        // 1926 -- before any moment here -- in 1970; `77` is 1977 in 2026
+        // and 2077 in 2050.
+        let rfc_850 = "Tuesday, 15-Dec-26 00:00:00 GMT";
+        assert_eq!(http_date(rfc_850, DECEMBER), Some(DECEMBER));
+        assert_eq!(http_date(rfc_850, 0), None);
+        let in_2050 = 2_524_608_000;
+        assert_eq!(
+            http_date("Wednesday, 15-Dec-77 00:00:00 GMT", DECEMBER),
+            Some(250_992_000)
+        );
+        assert_eq!(
+            http_date("Wednesday, 15-Dec-77 00:00:00 GMT", in_2050),
+            Some(3_406_752_000)
+        );
+    }
+
+    #[test]
+    fn a_date_is_its_days_since_1970_and_one_its_month_lacks_none() {
+        assert_eq!(days_since_1970(1970, 1, 1), Some(0));
+        assert_eq!(days_since_1970(2026, 12, 15), Some(DECEMBER / 86_400));
+        assert_eq!(days_since_1970(2000, 2, 29), Some(11_016));
+        assert_eq!(days_since_1970(2100, 2, 29), None);
+        assert_eq!(days_since_1970(2026, 0, 1), None);
+        assert_eq!(days_since_1970(2026, 13, 1), None);
+        assert_eq!(days_since_1970(2026, 12, 0), None);
+        assert_eq!(days_since_1970(1969, 12, 31), None);
+        assert_eq!(days_since_1970(0, 1, 1), None);
+        assert_eq!(days_since_1970(0, 3, 1), None);
     }
 
     /// The year, month and day of the day `days` after 1970-01-01, and its

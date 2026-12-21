@@ -1,0 +1,101 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- Ported from GNOME Weather 50.0's data/places-popover.ui: the search
+     for a city over the places kept and the current location, a result
+     list in its place while a search is typed, and "No Results" where it
+     finds none (R23.6). -->
+<interface domain="atomos-weather">
+  <requires lib="gtk" version="4.18"/>
+  <template class="AtomosWeatherPlacesPopover" parent="GtkPopover">
+    <property name="has-arrow">False</property>
+    <accessibility>
+      <property name="label" translatable="yes">World view</property>
+    </accessibility>
+    <style>
+      <class name="places-popover"/>
+    </style>
+    <property name="child">
+      <object class="GtkBox">
+        <property name="orientation">vertical</property>
+        <property name="width-request">300</property>
+        <child>
+          <object class="GtkSearchEntry" id="search_entry">
+            <property name="placeholder-text" translatable="yes">Search for a city</property>
+            <property name="margin-start">6</property>
+            <property name="margin-end">6</property>
+            <property name="margin-top">6</property>
+            <property name="margin-bottom">6</property>
+            <accessibility>
+              <property name="label" translatable="yes">Search for a city</property>
+            </accessibility>
+          </object>
+        </child>
+        <child>
+          <object class="GtkStack" id="stack">
+            <property name="vhomogeneous">False</property>
+            <child>
+              <object class="GtkStackPage">
+                <property name="name">places</property>
+                <property name="child">
+                  <object class="GtkScrolledWindow">
+                    <property name="hscrollbar-policy">never</property>
+                    <property name="propagate-natural-height">True</property>
+                    <property name="max-content-height">360</property>
+                    <property name="child">
+                      <object class="GtkListBox" id="places_list">
+                        <property name="selection-mode">none</property>
+                        <accessibility>
+                          <property name="label" translatable="yes">Places</property>
+                        </accessibility>
+                        <style>
+                          <class name="navigation-sidebar"/>
+                        </style>
+                      </object>
+                    </property>
+                  </object>
+                </property>
+              </object>
+            </child>
+            <child>
+              <object class="GtkStackPage">
+                <property name="name">results</property>
+                <property name="child">
+                  <object class="GtkScrolledWindow">
+                    <property name="hscrollbar-policy">never</property>
+                    <property name="propagate-natural-height">True</property>
+                    <property name="max-content-height">360</property>
+                    <property name="child">
+                      <object class="GtkListBox" id="results_list">
+                        <property name="selection-mode">none</property>
+                        <accessibility>
+                          <property name="label" translatable="yes">Search for a city</property>
+                        </accessibility>
+                        <style>
+                          <class name="navigation-sidebar"/>
+                        </style>
+                      </object>
+                    </property>
+                  </object>
+                </property>
+              </object>
+            </child>
+            <child>
+              <object class="GtkStackPage">
+                <property name="name">none</property>
+                <property name="child">
+                  <object class="AdwStatusPage">
+                    <property name="icon-name">edit-find-symbolic</property>
+                    <property name="title" translatable="yes">No Results</property>
+                    <style>
+                      <class name="compact"/>
+                    </style>
+                  </object>
+                </property>
+              </object>
+            </child>
+          </object>
+        </child>
+      </object>
+    </property>
+  </template>
+</interface>

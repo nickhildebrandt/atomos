@@ -7,9 +7,9 @@
 
 mod common;
 
-use atomos_clocks_model::locations::Table;
-use atomos_clocks_model::sun::SunState;
 use atomos_clocks_model::world::{day_label, offset, read};
+use atomos_places::Table;
+use atomos_places::sun::SunState;
 use jiff::civil::{date, time};
 use proptest::prelude::*;
 

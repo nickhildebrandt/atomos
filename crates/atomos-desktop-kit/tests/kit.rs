@@ -14,7 +14,7 @@ use std::process::ExitCode;
 use std::time::Instant;
 
 use adw::prelude::*;
-use atomos_desktop_kit::program::{self, Keyboard, Library, Licence, Origin, Program};
+use atomos_desktop_kit::program::{self, Keyboard, Library, Licence, Origin, Program, Source};
 use atomos_desktop_kit::shortcuts::Shortcut;
 use atomos_desktop_kit::{about, help, layout, menu, settings, toast, translation, window_state};
 use atomos_desktop_testkit::harness::{Harness, Test};
@@ -77,6 +77,11 @@ static PROGRAM: Program = Program {
     libraries: &[Library {
         name: "MPFR",
         package: "libmpfr6",
+    }],
+    sources: &[Source {
+        name: "Data Provider",
+        notice: "Data licensed under the <a href=\"%s\">Creative Commons Attribution 4.0</a>.",
+        licence: "CC-BY-4.0",
     }],
     manual: "desktop/kit-test",
     preferences: Some(preferences),
@@ -382,6 +387,8 @@ fn about_dialog() {
         "Graphene",
         "MPFR",
         "Its licences and authors are named in <a href=\"file:///usr/share/doc/libmpfr6/copyright\">its copyright file</a>.",
+        "Data Provider",
+        "Data licensed under the <a href=\"file:///usr/share/common-licenses/CC-BY-4.0\">Creative Commons Attribution 4.0</a>.",
     ] {
         assert!(
             shown.iter().any(|label| label.contains(expected)),
@@ -391,6 +398,14 @@ fn about_dialog() {
     // Every library's copyright file is where the notice points.
     for library in program::TOOLKIT.iter().chain(PROGRAM.libraries) {
         let file = about::copyright_file(library);
+        assert!(
+            Path::new(file.trim_start_matches("file://")).is_file(),
+            "{file}"
+        );
+    }
+    // And every source's licence is where its notice points.
+    for source in PROGRAM.sources {
+        let file = source.uri();
         assert!(
             Path::new(file.trim_start_matches("file://")).is_file(),
             "{file}"

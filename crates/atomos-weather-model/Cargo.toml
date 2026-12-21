@@ -1,0 +1,37 @@
+[package]
+name = "atomos-weather-model"
+version.workspace = true
+edition.workspace = true
+license = "GPL-3.0-or-later"
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The Weather's engine, without a screen: GNOME Weather 50.0's days, hours, conditions, units, kept places and search ported over MET Norway's forecasts as the forecast service answers them, with the current conditions and the forecast's trends"
+
+[dependencies]
+# The desktop's one printf-style filler of a message's placeholders, which
+# the program fills translations with too: Apache-licensed and GTK-free, so
+# the engine stays free of GTK.
+atomos-gettext = { workspace = true }
+# The desktop's one matching: the search provider matches a person's terms
+# in a place's names as the places' own search does, and ranks them by one
+# score (decision 0205).
+atomos-matching = { workspace = true }
+# The desktop's places, the Clocks' table moved (decision 0206): the kept
+# places are its identifiers.
+atomos-places = { workspace = true }
+# Instants, civil times and a place's zone: a forecast's days are split in
+# the place's own zone (decision 0107).
+jiff = { workspace = true }
+# The forecast service's answer, the parameters of a Varlink reply, as
+# atomos-varlink hands them on.
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# An error a test reports, said with every cause under it (§5d rule 39).
+atomos-error = { workspace = true }
+proptest = { workspace = true }
+
+[lints]
+workspace = true

@@ -1,0 +1,83 @@
+# The weather forecasts of a desktop machine (decision 0206): MET Norway's
+# locationforecast, fetched by this one service for a cell 2.2 to 4.5 km
+# wide around the position asked, kept as long as MET says it is current, and
+# served to the Weather app and its search. Units are MET's: degrees
+# Celsius, metres per second, millimetres, hectopascals, percent and
+# degrees of the compass. A time is seconds since the Unix epoch, UTC.
+interface org.atomos.Forecasts
+
+# What MET forecasts for a period after a step's time: its symbol --
+# MET's code as MET sends it, such as `partlycloudy_day`, lowercase words
+# joined by underscores, which may be one MET added -- and what falls in it.
+type Period (
+  hours: int,
+  symbol: string,
+  precipitation: ?float,
+  precipitation_minimum: ?float,
+  precipitation_maximum: ?float,
+  precipitation_probability: ?float,
+  thunder_probability: ?float,
+  temperature_minimum: ?float,
+  temperature_maximum: ?float
+)
+
+# One step of the forecast: the instant's values, and the periods of 1, 6
+# and 12 hours after it that MET gives, shortest first.
+type Step (
+  time: int,
+  temperature: float,
+  temperature_percentile_10: ?float,
+  temperature_percentile_90: ?float,
+  apparent_temperature: ?float,
+  wind_speed: ?float,
+  wind_speed_of_gust: ?float,
+  wind_from_direction: ?float,
+  relative_humidity: ?float,
+  air_pressure_at_sea_level: ?float,
+  cloud_area_fraction: ?float,
+  fog_area_fraction: ?float,
+  dew_point_temperature: ?float,
+  ultraviolet_index_clear_sky: ?float,
+  periods: []Period
+)
+
+# A cell's forecast: the cell's centre that MET was asked for and the
+# altitude MET gives it, when MET's model run was made, when the service
+# fetched it and until when it is current -- a time already past says it
+# could not be fetched again -- and its steps, in order of time. (Named for
+# its cell: an interface's types and methods share one namespace, and
+# `Forecast` is the method.)
+type CellForecast (
+  latitude: float,
+  longitude: float,
+  altitude: ?float,
+  updated: int,
+  fetched: int,
+  expires: int,
+  steps: []Step
+)
+
+# Why no forecast could be had: the network failed, MET throttled or
+# refused the machine, or its answer was no forecast.
+type Cause (network, throttled, refused, malformed)
+
+# The forecast of the cell the position falls in, fetched when the one
+# held has expired, and the one held where the fetch fails -- held for the
+# caller's user, who is then told it by Held.
+method Forecast(latitude: float, longitude: float) -> (forecast: CellForecast)
+
+# The forecast held for the cell the position falls in, never fetched: what
+# a search asks, so that nothing leaves the machine while a person types.
+# Told only to a user whose program asked for it with Forecast.
+method Held(latitude: float, longitude: float) -> (forecast: CellForecast)
+
+# No forecast is held for the cell that the caller's user asked for.
+error NotHeld ()
+
+# No forecast is held, and none could be fetched.
+error Unavailable (cause: Cause)
+
+# The service serves as many connections at once, of all users and of the
+# caller's, and fetches or gives as many cells an hour, of all and to the
+# caller's user, as it holds.
+error TooMany ()

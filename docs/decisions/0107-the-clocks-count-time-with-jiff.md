@@ -57,7 +57,8 @@ in (`tzdb-bundle-always` and `tzdb-bundle-platform` stay off).
 ## Consequences
 
 - An image that runs the Clocks carries `tzdata`, which every Debian system
-  installs; a zone it lacks is said by its name (`locations::UnknownZone`).
+  installs; a zone it lacks is said by its name
+  (`atomos_places::UnknownZone`, decision 0206).
 - The engine reads no clock: the program hands it the instant, the zone and
   the time since boot, which makes every test deterministic.
 - Dropping jiff would change every public signature of the engine that

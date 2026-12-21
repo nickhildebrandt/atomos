@@ -276,6 +276,9 @@ crates/atomos-testkit/src/run.rs	Duration::from_millis(6080)	a wait on the run q
 crates/atomos-testkit/src/run.rs	Duration::from_millis(2500)	a wait for block I/O, read from a stat line in hundredths of a second
 crates/atomos-testkit/src/own_time.rs	Duration::from_millis(1)	the unit the tests' spans are made of: values handed to the code, and a pause
 crates/atomos-dhcp/tests/oracle.rs	Duration::from_millis(4_750)	the earliest a renewal may come: T1 of 5 s brought forward by a twentieth at most, asserted of what Kea and the client did
+crates/atomos-forecasts/src/program.rs	Duration::from_millis(50)	how long the service lets a quiet caller or a slow reader be in the test, the bound whose end the test expects
+crates/atomos-forecasts/tests/program.rs	Duration::from_secs(1)	how long the service waits for a connection before it ends, handed to it: its end is what the test expects
+crates/atomos-weather/tests/window/behaviour.rs	Duration::from_hours(1)	an hour, the time the tests' clock is moved by, which "Updated 1 hour ago." is written from
 crates/atomos-clocks-model/tests/schedule.rs	Duration::from_hours(1)	an hour, the unit the tests move their clocks and spans by
 crates/atomos-clocks-model/tests/schedule.rs	Duration::from_secs(1)	a second, the unit the tests move their clocks and spans by
 crates/atomos-clocks-model/tests/record.rs	Duration::from_hours(1)	an hour, the unit the tests move their clocks and spans by
@@ -373,3 +376,4 @@ crates/atomos-bus/src/broker/outbox.rs	Duration::from_secs(1)	a second, which th
 crates/atomos-bus/tests/budgets.rs	Duration::from_secs(10)	the patience handed to the broker under test
 crates/atomos-bus/tests/budgets.rs	Duration::from_secs(1)	a second, which the test's own clock is moved by
 crates/atomos-bus/tests/bus.rs	Duration::from_secs(2)	the patience handed to the bus under test, which the ending is asserted to come after
+crates/atomos-forecasts/tests/program.rs	Duration::from_millis(300)	the longest run handed to the loop under test, the bound whose end the test expects

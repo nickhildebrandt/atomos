@@ -24,9 +24,9 @@ mod imp;
 use adw::prelude::*;
 use adw::subclass::prelude::*;
 use atomos_clocks_model::clock_face;
-use atomos_clocks_model::locations::Place;
 use atomos_desktop_kit::journal;
 use atomos_journal::Priority;
+use atomos_places::Place;
 
 use crate::clock::Clock;
 use crate::location_dialog::LocationDialog;
@@ -286,8 +286,8 @@ mod tests {
     use std::time::Duration;
 
     use atomos_clocks_model::locale::Words;
-    use atomos_clocks_model::locations::{Kind, Name, Place, UnknownZone};
     use atomos_clocks_model::{TimeZone, Timestamp};
+    use atomos_places::{Kind, Name, Place, UnknownZone};
 
     use super::{known, made};
     use crate::clock::Clock;

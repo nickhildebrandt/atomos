@@ -41,6 +41,7 @@ static PROGRAM: Program = Program {
         licence: Licence::Gpl2OrLater,
     },
     libraries: &[],
+    sources: &[],
     manual: "desktop/inhibit-test",
     preferences: None,
     close: program::CLOSE_WINDOW,

@@ -59,6 +59,7 @@ pub static PROGRAM: Program = Program {
         licence: Licence::Gpl3OrLater,
     },
     libraries: &LIBRARIES,
+    sources: &[],
     manual: "desktop/calculator",
     preferences: Some(preferences),
     close: program::CLOSE_WINDOW,

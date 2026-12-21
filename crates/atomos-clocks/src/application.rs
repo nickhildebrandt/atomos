@@ -53,6 +53,7 @@ pub static PROGRAM: Program = Program {
     // bells play through GTK's media backend, GStreamer, which GTK loads
     // as its own module.
     libraries: &[],
+    sources: &[],
     manual: "desktop/clocks",
     // The Clocks have no preferences: the clock format is the desktop's
     // (the rulebook, R23.10).

@@ -352,6 +352,7 @@ dependencies = [
  "atomos-error",
  "atomos-gettext",
  "atomos-journal",
+ "atomos-places",
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-testkit",
@@ -409,7 +410,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-error",
  "atomos-gettext",
- "atomos-matching",
+ "atomos-places",
  "jiff",
  "proptest",
  "thiserror",
@@ -815,6 +816,28 @@ dependencies = [
  "png",
  "tempfile",
  "zune-jpeg",
+]
+
+[[package]]
+name = "atomos-forecasts"
+version = "0.1.0"
+dependencies = [
+ "atomos-cryptography",
+ "atomos-error",
+ "atomos-https",
+ "atomos-journal",
+ "atomos-syscall",
+ "atomos-syscall-process",
+ "atomos-testkit",
+ "atomos-varlink",
+ "atomos-version",
+ "flate2",
+ "proptest",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror",
+ "ureq",
 ]
 
 [[package]]
@@ -1289,6 +1312,17 @@ dependencies = [
 name = "atomos-pgwire"
 version = "0.1.0"
 dependencies = [
+ "proptest",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-places"
+version = "0.1.0"
+dependencies = [
+ "atomos-error",
+ "atomos-matching",
+ "jiff",
  "proptest",
  "thiserror",
 ]
@@ -1952,6 +1986,44 @@ dependencies = [
  "wayland-protocols",
  "wayland-scanner",
  "wayland-server",
+]
+
+[[package]]
+name = "atomos-weather"
+version = "0.1.0"
+dependencies = [
+ "atomos-desktop-kit",
+ "atomos-desktop-testkit",
+ "atomos-error",
+ "atomos-gettext",
+ "atomos-journal",
+ "atomos-places",
+ "atomos-testkit",
+ "atomos-varlink",
+ "atomos-version",
+ "atomos-weather-model",
+ "gio",
+ "glib",
+ "gtk4",
+ "jiff",
+ "libadwaita",
+ "serde_json",
+ "tempfile",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-weather-model"
+version = "0.1.0"
+dependencies = [
+ "atomos-error",
+ "atomos-gettext",
+ "atomos-matching",
+ "atomos-places",
+ "jiff",
+ "proptest",
+ "serde_json",
+ "thiserror",
 ]
 
 [[package]]

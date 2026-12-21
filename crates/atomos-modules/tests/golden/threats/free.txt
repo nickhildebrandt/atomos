@@ -4,6 +4,7 @@
 feed feodo
 needed 9.9.9.9 a resolver the machine asks upstream
 needed 149.112.112.112 a resolver the machine asks upstream
+passed api.met.no
 passed deb.debian.org
 passed digicert.com
 passed dns.quad9.net
@@ -224,6 +225,7 @@ $ORIGIN passthru.atomos.ts13.de.
 $TTL 300
 ; Written by atomos; changes here are replaced on the next build: change the configuration instead.
 ; The names never refused, which the build derives (decision 0089):
+; api.met.no: MET Norway's forecasts, which a desktop's forecast service asks (decision 0206)
 ; deb.debian.org: Debian's archive, which atomos builds from
 ; digicert.com: DigiCert's revocation lists and OCSP
 ; dns.quad9.net: the name the resolvers prove over TLS
@@ -250,8 +252,10 @@ $TTL 300
 ; sth2.nts.netnod.se: a server the clock is kept from
 ; usertrust.com: Sectigo's revocation lists and OCSP
 ; www.cisa.gov: CISA's catalogue of exploited vulnerabilities, which atomos scan reads
-@ SOA localhost. nobody.invalid. 3119506654 3600 600 86400 300
+@ SOA localhost. nobody.invalid. 680423344 3600 600 86400 300
 @ NS localhost.
+api.met.no CNAME rpz-passthru.
+*.api.met.no CNAME rpz-passthru.
 deb.debian.org CNAME rpz-passthru.
 *.deb.debian.org CNAME rpz-passthru.
 digicert.com CNAME rpz-passthru.

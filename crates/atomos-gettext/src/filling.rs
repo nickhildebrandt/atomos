@@ -11,9 +11,17 @@
 //! The flag `I` before `d`, `i` or `u` -- glibc's request for the locale's
 //! own digits, which a Persian translation writes (`%Id`) -- is read and
 //! the value taken as it is: it is written in the reader's numbers already.
-//! `%%` is a percent sign. A placeholder with no value, or one this does not
-//! read (a width, a precision, `%f`), is left as written, so that a test sees
-//! it rather than a message that silently lost a word.
+//! `%%` is a percent sign. `%.Nf` and `%.f` (with or without `N$`) take one
+//! too: a number a message writes to a precision -- libgweather's "%.1f
+//! km/h", GNOME Weather's "Feels like %.0f°" -- which the caller hands in
+//! already written to it, as every value is. The precision is therefore
+//! the caller's, taken from the English message, and the one a translation
+//! writes is read past and never applied: a catalogue that writes "%.2f"
+//! where the English has "%.1f" shows the number to one decimal, as the
+//! caller wrote it -- the precision is a fact of the measurement, not of
+//! the language. A placeholder with no value, or one this does not read (a
+//! width, `%f` without a precision), is left as written, so that a test
+//! sees it rather than a message that silently lost a word.
 
 /// `template` with each placeholder replaced by its value, in one pass: a
 /// value is never read for placeholders itself, so text a person typed
@@ -57,14 +65,18 @@ fn placeholder<'a, S: AsRef<str>>(
     // and glibc's `I` writes it in the locale's digits (a Persian
     // catalogue's `%Id`); the value arrives written already, so either flag
     // only needs reading, and only before an integer's conversion.
-    let conversion = match &after.as_bytes()[flagged..] {
+    let flagged = match &after.as_bytes()[flagged..] {
         [b'\'' | b'I', b'd' | b'i' | b'u', ..] => flagged + 1,
         _ => flagged,
     };
-    if !matches!(
-        after[conversion..].bytes().next(),
-        Some(b's' | b'd' | b'i' | b'u')
-    ) {
+    let precision = precision(&after[flagged..]);
+    let conversion = flagged + precision;
+    let readable: &[u8] = if precision > 0 { b"f" } else { b"sdiu" };
+    if !after[conversion..]
+        .bytes()
+        .next()
+        .is_some_and(|byte| readable.contains(&byte))
+    {
         return (None, 0);
     }
     let value = match position {
@@ -77,6 +89,14 @@ fn placeholder<'a, S: AsRef<str>>(
     }
 }
 
+/// How many bytes of `after` a precision takes: a `.` and its digits, which
+/// may be none (`%.f`); none where `after` starts with no `.`.
+fn precision(after: &str) -> usize {
+    after.strip_prefix('.').map_or(0, |digits| {
+        1 + digits.bytes().take_while(u8::is_ascii_digit).count()
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use proptest::prelude::*;
@@ -85,7 +105,7 @@ mod tests {
 
     #[test]
     fn each_placeholder_takes_its_value() {
-        let rows: [(&str, &[&str], &str); 22] = [
+        let rows: [(&str, &[&str], &str); 29] = [
             (
                 "Function \u{201c}%s\u{201d} takes %d arguments",
                 &["f", "3"],
@@ -101,6 +121,17 @@ mod tests {
             ("%3$s", &["a", "b"], "%3$s"),
             ("%0$s", &["a"], "%0$s"),
             ("%5.2f and %s", &["x"], "%5.2f and x"),
+            // A precision: the value comes written to it.
+            ("Feels like %.0f\u{b0}", &["12"], "Feels like 12\u{b0}"),
+            ("%.1f km/h", &["3,4"], "3,4 km/h"),
+            ("%.f%%", &["40"], "40%"),
+            ("%2$.2f, %1$s", &["a", "1.25"], "1.25, a"),
+            // A translation's own precision is read past: the caller wrote
+            // the number to the English one.
+            ("%.3f km/h", &["3,4"], "3,4 km/h"),
+            // A precision belongs to `f` alone, and `%f` takes no value.
+            ("%.2s and %f", &["x"], "%.2s and %f"),
+            ("%.", &["x"], "%."),
             ("a lone %", &["x"], "a lone %"),
             ("%99999999999999999999$s", &["x"], "%99999999999999999999$s"),
             ("\u{e9}%s\u{e9}", &["\u{fc}"], "\u{e9}\u{fc}\u{e9}"),

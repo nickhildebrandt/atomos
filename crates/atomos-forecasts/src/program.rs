@@ -1,0 +1,692 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The program around [`crate::service::Service`]: the socket systemd hands
+//! it, a thread for each connection on it, and the end once nobody has
+//! connected for [`IDLE`], or once it served [`LONGEST_RUN`].
+//!
+//! **Each start sweeps the cache first** ([`Service::forget`]), before any
+//! call is accepted, so that nothing writes beside the sweep; the hourly
+//! timer and the longest run make a start at least once an hour.
+//!
+//! **One thread waits for connections**, in poll(2), on the socket alone;
+//! with none open it waits at most what is left of [`IDLE`] since the last
+//! ended, and then the program ends -- socket activation starts it again
+//! for the next. Past [`LONGEST_RUN`] it accepts nothing more, and ends
+//! once the connections open ended; a connection that came meanwhile waits
+//! in the socket for the next start. **Each connection is answered on a thread of its own**, at
+//! most [`CONNECTIONS`] at once and [`CONNECTIONS_A_USER`] of one user's --
+//! the user the kernel names as the socket's peer: one more, or one whose
+//! thread cannot be started, is answered `TooMany` at once and closed. A
+//! connection's calls are answered in turn, for its user; one that sends a
+//! message longer than [`crate::interface::LONGEST`], no Varlink message,
+//! or a reply, is ended, and so is one that says nothing for [`QUIET`] or
+//! does not take its reply within [`SENDING`]. A call that wants no reply
+//! is given none, and asks nothing of the service.
+
+use std::collections::BTreeMap;
+use std::convert::Infallible;
+use std::os::unix::net::{UnixListener, UnixStream};
+use std::path::PathBuf;
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
+use std::time::{Duration, Instant};
+
+use atomos_error::said;
+use atomos_journal::Priority;
+use atomos_syscall::event::{PollFd, PollFlags};
+use atomos_syscall::io::retry_on_intr;
+use atomos_syscall::time::Timespec;
+use atomos_syscall_process::Errno;
+use atomos_varlink::connection::{self, Connection, Descriptors, Filled};
+use atomos_varlink::message::Message;
+use atomos_varlink::service::Info;
+
+use crate::cache::Cache;
+use crate::fetch::Fetcher;
+use crate::interface::{self, LONGEST};
+use crate::journal::Journal;
+use crate::service::{Service, machine_clock};
+
+/// The socket unit the desktop module installs: systemd listens at
+/// [`crate::interface::SOCKET`], every person's apps may connect.
+pub const SOCKET_UNIT: &str = include_str!("../data/atomos-forecasts.socket");
+
+/// The service unit it starts: a user of the moment, its cache directory,
+/// the hardening baseline of every atomos unit and the network.
+pub const SERVICE_UNIT: &str = include_str!("../data/atomos-forecasts.service");
+
+/// The timer unit that starts it hourly, so that a user who last asked a
+/// day ago is taken out of the cache's files within the hour after.
+pub const TIMER_UNIT: &str = include_str!("../data/atomos-forecasts.timer");
+
+/// How long the program waits for a connection before it ends.
+pub const IDLE: Duration = Duration::from_secs(60);
+
+/// The longest the program serves before it ends -- accepting nothing more
+/// and letting the calls it has end -- so that the next connection, which
+/// waits in the socket systemd holds, starts it again, and that start
+/// sweeps the cache ([`Service::forget`]) however busy the socket is.
+pub const LONGEST_RUN: Duration = Duration::from_secs(3_600);
+
+/// How long a run of the program serves: until nobody connected for
+/// `idle`, and no longer than `longest`.
+#[derive(Debug, Clone, Copy)]
+pub struct Serving {
+    /// How long it waits for a connection before it ends.
+    pub idle: Duration,
+    /// The longest it serves.
+    pub longest: Duration,
+}
+
+/// How long a run of the program serves on a machine.
+pub const SERVING: Serving = Serving {
+    idle: IDLE,
+    longest: LONGEST_RUN,
+};
+
+/// The most connections answered at once.
+pub const CONNECTIONS: usize = 16;
+
+/// The most connections of one user's answered at once.
+pub const CONNECTIONS_A_USER: usize = 8;
+
+/// How long a connection may say nothing before it is ended.
+pub const QUIET: Duration = Duration::from_secs(60);
+
+/// How long a caller may take to take its reply.
+pub const SENDING: Duration = Duration::from_secs(10);
+
+/// The one socket systemd handed the process, where `pid` (`LISTEN_PID`)
+/// is the process's own, `ours`, and `count` (`LISTEN_FDS`) names one.
+#[must_use]
+pub fn handed(pid: Option<&str>, count: Option<&str>, ours: u32) -> Option<UnixListener> {
+    if pid? != ours.to_string() {
+        return None;
+    }
+    let count: usize = count?.parse().ok()?;
+    let mut handed = atomos_syscall::io::take_inherited(count).ok()?;
+    (handed.len() == 1).then(|| UnixListener::from(handed.remove(0)))
+}
+
+/// The program, on `listener`, with its cache in `cache` (systemd's
+/// `CACHE_DIRECTORY`), ended once nobody connected for `idle` ([`IDLE`]
+/// on a machine): the exit status. It asks MET itself, by the machine's
+/// clock.
+#[must_use]
+pub fn run(
+    listener: Option<UnixListener>,
+    cache: Option<PathBuf>,
+    serving: Serving,
+    journal: &Journal,
+) -> u8 {
+    let Some(listener) = listener else {
+        journal.say(
+            Priority::Error,
+            "it is started by its socket alone, and systemd handed it none",
+        );
+        return 1;
+    };
+    let Some(cache) = cache else {
+        journal.say(
+            Priority::Error,
+            "it keeps its forecasts in the cache directory systemd names, and systemd named none \
+             (CACHE_DIRECTORY)",
+        );
+        return 1;
+    };
+    let service = Service::new(
+        Cache::new(cache),
+        Fetcher::met(),
+        machine_clock(),
+        journal.clone(),
+    );
+    service.forget();
+    serve(&listener, &Arc::new(service), serving, journal);
+    0
+}
+
+/// What the program says of itself to `org.varlink.service.GetInfo`.
+fn info() -> Info {
+    Info {
+        vendor: "atomos".to_owned(),
+        product: "atomos-forecasts".to_owned(),
+        version: env!("CARGO_PKG_VERSION").to_owned(),
+        url: "https://atomos.ts13.de".to_owned(),
+        interfaces: vec![(
+            interface::INTERFACE.to_owned(),
+            interface::DESCRIPTION.to_owned(),
+        )],
+    }
+}
+
+/// `timeout` as poll(2) takes it.
+fn timespec(timeout: Duration) -> Timespec {
+    Timespec {
+        tv_sec: i64::try_from(timeout.as_secs()).unwrap_or(i64::MAX),
+        tv_nsec: i64::from(timeout.subsec_nanos()),
+    }
+}
+
+/// Whether `ready` became ready for `events` within `timeout`.
+fn ready(
+    ready: &impl std::os::fd::AsFd,
+    events: PollFlags,
+    timeout: Duration,
+) -> Result<bool, Errno> {
+    let deadline = Instant::now() + timeout;
+    let count = retry_on_intr(|| {
+        let left = timespec(deadline.saturating_duration_since(Instant::now()));
+        atomos_syscall::event::poll(&mut [PollFd::new(ready, events)], Some(&left))
+    })?;
+    Ok(count > 0)
+}
+
+/// The connections open, all and by user, and when the last of them
+/// ended.
+#[derive(Debug)]
+struct Open {
+    all: usize,
+    users: BTreeMap<u32, usize>,
+    ended: Instant,
+}
+
+/// The connections open, shared by the loop and each connection's thread,
+/// and when the run began.
+#[derive(Debug)]
+struct Opened {
+    open: Mutex<Open>,
+    closed: Condvar,
+    began: Instant,
+}
+
+impl Opened {
+    fn new() -> Self {
+        Self {
+            open: Mutex::new(Open {
+                all: 0,
+                users: BTreeMap::new(),
+                ended: Instant::now(),
+            }),
+            closed: Condvar::new(),
+            began: Instant::now(),
+        }
+    }
+
+    fn lock(&self) -> MutexGuard<'_, Open> {
+        self.open.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Once no connection is open.
+    fn drained(&self) {
+        let mut open = self.lock();
+        while open.all > 0 {
+            open = self
+                .closed
+                .wait(open)
+                .unwrap_or_else(PoisonError::into_inner);
+        }
+    }
+
+    /// A connection of `uid`'s counted, where it is within
+    /// [`CONNECTIONS`] and [`CONNECTIONS_A_USER`]: whether it was.
+    fn admitted(&self, uid: u32) -> bool {
+        let mut open = self.lock();
+        let users = open.users.get(&uid).copied().unwrap_or(0);
+        if open.all >= CONNECTIONS || users >= CONNECTIONS_A_USER {
+            return false;
+        }
+        open.all += 1;
+        open.users.insert(uid, users + 1);
+        true
+    }
+
+    /// A connection of `uid`'s ended, now.
+    fn left(&self, uid: u32) {
+        let mut open = self.lock();
+        open.ended = Instant::now();
+        open.all -= 1;
+        open.users.entry(uid).and_modify(|users| *users -= 1);
+        open.users.retain(|_, users| *users > 0);
+        self.closed.notify_all();
+    }
+
+    /// How long to wait for the next connection, ended after `idle` with
+    /// none open: none where that is over.
+    fn timeout(&self, idle: Duration) -> Option<Duration> {
+        let open = self.lock();
+        if open.all > 0 {
+            return Some(idle);
+        }
+        let left = (open.ended + idle).saturating_duration_since(Instant::now());
+        (!left.is_zero()).then_some(left)
+    }
+}
+
+/// The next connection on `listener`, or why none could be had: none once
+/// nobody connected for `serving`'s idle time, or once its longest run is
+/// over and the connections open ended.
+fn next(
+    listener: &UnixListener,
+    open: &Opened,
+    serving: Serving,
+) -> Option<std::io::Result<UnixStream>> {
+    loop {
+        let left = serving.longest.saturating_sub(open.began.elapsed());
+        if left.is_zero() {
+            open.drained();
+            return None;
+        }
+        let timeout = open.timeout(serving.idle)?.min(left);
+        // A Unix socket keeps a connection its client gave up on in its
+        // queue, so the accept after a wait that found one never waits; a
+        // failure of either is the serving loop's to say and wait out.
+        let accepted = ready(listener, PollFlags::IN, timeout)
+            .map_err(std::io::Error::from)
+            .and_then(|ready| {
+                ready
+                    .then(|| listener.accept().map(|(stream, _)| stream))
+                    .transpose()
+            });
+        if let Some(accepted) = accepted.transpose() {
+            return Some(accepted);
+        }
+    }
+}
+
+/// A thread's work: a connection's.
+type Work = Box<dyn FnOnce() + Send>;
+
+/// The thread starter of the program: a thread of its own for `work`.
+fn thread(work: Work) -> std::io::Result<()> {
+    std::thread::Builder::new()
+        .name("connection".to_owned())
+        .spawn(work)
+        .map(drop)
+}
+
+/// Serve `listener` with `service` for as long as `serving` says. A
+/// connection that could not be accepted is said in `journal`, and waited
+/// out.
+pub fn serve(listener: &UnixListener, service: &Arc<Service>, serving: Serving, journal: &Journal) {
+    let open = Arc::new(Opened::new());
+    atomos_journal::accepting::serve(
+        std::iter::from_fn(|| next(listener, &open, serving)),
+        "its socket",
+        |stream: UnixStream| {
+            admit(
+                Connection::new(stream, LONGEST, Descriptors::Refused),
+                service,
+                &open,
+                journal,
+                thread,
+            );
+        },
+        std::thread::sleep,
+        |priority, line| journal.say(priority, line),
+    );
+}
+
+/// `connection` answered on a thread `start` starts, where its user --
+/// the kernel's peer of its socket -- is within the bounds of [`Opened`];
+/// otherwise, or where no thread could be started, which is said in
+/// `journal`, answered `TooMany` and closed.
+fn admit(
+    connection: Connection,
+    service: &Arc<Service>,
+    open: &Arc<Opened>,
+    journal: &Journal,
+    start: impl FnOnce(Work) -> std::io::Result<()>,
+) {
+    let uid = match connection.peer() {
+        Ok(peer) => peer.uid,
+        Err(error) => {
+            journal.say(
+                Priority::Warning,
+                format!("a caller could not be named: {}", said(&error)),
+            );
+            return refused(connection);
+        }
+    };
+    if !open.admitted(uid) {
+        return refused(connection);
+    }
+    // The connection reaches the thread once it was started, so that one
+    // that could not be is answered here.
+    let (handing, taking) = std::sync::mpsc::sync_channel::<Connection>(1);
+    let (service, opened) = (Arc::clone(service), Arc::clone(open));
+    let started = start(Box::new(move || {
+        // The one connection handed to it: the hand is gone after it.
+        for connection in taking {
+            answered(connection, uid, &service, QUIET, SENDING);
+        }
+        opened.left(uid);
+    }));
+    match started {
+        Ok(()) => {
+            // The thread takes it unless it ended first.
+            let _ = handing.send(connection);
+        }
+        Err(error) => {
+            journal.say(
+                Priority::Warning,
+                format!("a caller's thread could not be started: {}", said(&error)),
+            );
+            open.left(uid);
+            refused(connection);
+        }
+    }
+}
+
+/// A connection past the bounds, answered `TooMany` as far as its socket
+/// takes it at once, and closed.
+fn refused(mut connection: Connection) {
+    connection.send(&interface::too_many().json(), Vec::new());
+    let _ = connection.flush();
+}
+
+/// Each call `connection` sends answered for `uid`, in turn, until it
+/// ends, breaks the protocol, is quiet for `quiet` or does not take a
+/// reply within `sending`.
+fn answered(
+    mut connection: Connection,
+    uid: u32,
+    service: &Service,
+    quiet: Duration,
+    sending: Duration,
+) {
+    let Err(Over) = conversed(&mut connection, uid, service, quiet, sending);
+}
+
+/// A connection not answered further: it ended, broke the protocol, was
+/// quiet, took no reply in time, or its socket failed -- each ends it
+/// alike, and none is said, as none is the service's failure.
+#[derive(Debug)]
+struct Over;
+
+impl From<connection::Error> for Over {
+    fn from(_: connection::Error) -> Self {
+        Self
+    }
+}
+
+/// The calls of `connection` answered for `uid`, until it is [`Over`].
+fn conversed(
+    connection: &mut Connection,
+    uid: u32,
+    service: &Service,
+    quiet: Duration,
+    sending: Duration,
+) -> Result<Infallible, Over> {
+    loop {
+        if let Some(received) = connection.received()? {
+            let Message::Call(call) = received.message else {
+                return Err(Over);
+            };
+            if call.oneway {
+                continue;
+            }
+            let reply = info().answer(&call).unwrap_or_else(|| {
+                interface::called(&call).map_or_else(
+                    |failure| failure.reply(),
+                    |request| service.answer(request, uid).reply(),
+                )
+            });
+            connection.send(&reply.json(), Vec::new());
+            sent(connection, sending)?;
+            continue;
+        }
+        match connection.fill()? {
+            Filled::Read => {}
+            Filled::Waiting => {
+                if !ready(connection, PollFlags::IN, quiet).map_err(connection::Error::Socket)? {
+                    return Err(Over);
+                }
+            }
+            Filled::Ended => return Err(Over),
+        }
+    }
+}
+
+/// What `connection` has queued sent whole within `within`.
+fn sent(connection: &mut Connection, within: Duration) -> Result<(), Over> {
+    let deadline = Instant::now() + within;
+    while !connection.flush()? {
+        let left = deadline.saturating_duration_since(Instant::now());
+        if !ready(connection, PollFlags::OUT, left).map_err(connection::Error::Socket)? {
+            return Err(Over);
+        }
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use std::io::{Read as _, Write as _};
+    use std::os::unix::net::UnixStream;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::{Arc, Mutex, PoisonError};
+    use std::time::{Duration, Instant};
+
+    use atomos_testkit::timeout::Timeout;
+    use atomos_varlink::connection::{Connection, Descriptors};
+
+    use super::{CONNECTIONS, CONNECTIONS_A_USER, Opened, Over, admit, answered, sent};
+    use crate::cache::Cache;
+    use crate::fetch::{Fetcher, configuration};
+    use crate::journal::Journal;
+    use crate::service::Service;
+
+    /// How long a test lets a quiet caller or a slow reader be.
+    const SHORT: Duration = Duration::from_millis(50);
+
+    /// A writer whose bytes a test reads back.
+    #[derive(Clone, Default)]
+    struct Said(Arc<Mutex<Vec<u8>>>);
+
+    impl std::io::Write for Said {
+        fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+            self.0
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .extend_from_slice(bytes);
+            Ok(bytes.len())
+        }
+
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+
+    impl Said {
+        fn lines(&self) -> String {
+            String::from_utf8_lossy(&self.0.lock().unwrap_or_else(PoisonError::into_inner))
+                .into_owned()
+        }
+    }
+
+    /// A service of the cache in `directory` that reaches nothing, and how
+    /// often it read its clock -- once for each call it answered.
+    fn service(directory: &std::path::Path) -> (Service, Arc<AtomicUsize>) {
+        let read = Arc::new(AtomicUsize::new(0));
+        let counting = Arc::clone(&read);
+        let service = Service::new(
+            Cache::new(directory.to_owned()),
+            Fetcher::new(atomos_https::agent(configuration()), "https://localhost:1"),
+            Arc::new(move || {
+                counting.fetch_add(1, Ordering::SeqCst);
+                1_000
+            }),
+            Journal::new(Vec::new()),
+        );
+        (service, read)
+    }
+
+    fn connection(stream: UnixStream) -> Connection {
+        Connection::new(stream, crate::interface::LONGEST, Descriptors::Refused)
+    }
+
+    #[test]
+    fn a_caller_quiet_for_too_long_is_ended_after_the_quiet_time() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let (ours, mut theirs) = UnixStream::pair().expect("a pair");
+        let (service, read) = service(directory.path());
+        let began = Instant::now();
+        answered(connection(ours), 1_000, &service, SHORT, SHORT);
+        assert!(began.elapsed() >= SHORT);
+        // Ended: its caller reads the end, and nothing was asked.
+        let mut rest = Vec::new();
+        theirs.read_to_end(&mut rest).expect("read");
+        assert_eq!(rest, Vec::<u8>::new());
+        assert_eq!(read.load(Ordering::SeqCst), 0);
+    }
+
+    #[test]
+    fn a_caller_gone_before_its_reply_is_ended_its_call_answered() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let (ours, mut theirs) = UnixStream::pair().expect("a pair");
+        theirs
+            .write_all(
+                b"{\"method\":\"org.atomos.Forecasts.Held\",\"parameters\":{\"latitude\":0,\
+                  \"longitude\":0}}\0",
+            )
+            .expect("written");
+        drop(theirs);
+        let (service, read) = service(directory.path());
+        let began = Instant::now();
+        answered(
+            connection(ours),
+            1_000,
+            &service,
+            Timeout::Answer.duration(),
+            SHORT,
+        );
+        // The call reached the service, and its end was not waited for.
+        assert_eq!(read.load(Ordering::SeqCst), 1);
+        assert!(began.elapsed() < Timeout::Answer.duration());
+    }
+
+    #[test]
+    fn a_reply_its_caller_does_not_take_in_time_is_not_sent() {
+        let (ours, theirs) = UnixStream::pair().expect("a pair");
+        let mut connection = Connection::new(ours, 16, Descriptors::Refused);
+        // More than any socket's buffer, and nobody reads it.
+        connection.send(&vec![b' '; 8 << 20], Vec::new());
+        let began = Instant::now();
+        assert!(matches!(sent(&mut connection, SHORT), Err(Over)));
+        assert!(began.elapsed() >= SHORT);
+        drop(theirs);
+        assert!(matches!(sent(&mut connection, SHORT), Err(Over)));
+        let (ours, _theirs) = UnixStream::pair().expect("a pair");
+        let mut connection = Connection::new(ours, 16, Descriptors::Refused);
+        connection.send(b"{}", Vec::new());
+        assert!(sent(&mut connection, SHORT).is_ok());
+    }
+
+    #[test]
+    fn a_reply_longer_than_the_socket_holds_is_sent_as_its_caller_takes_it() {
+        let (ours, mut theirs) = UnixStream::pair().expect("a pair");
+        let mut connection = Connection::new(ours, 16, Descriptors::Refused);
+        connection.send(&vec![b' '; 8 << 20], Vec::new());
+        let reading = std::thread::spawn(move || {
+            let mut taken = Vec::new();
+            theirs.read_to_end(&mut taken).expect("read");
+            taken.len()
+        });
+        assert!(sent(&mut connection, Timeout::Answer.duration()).is_ok());
+        drop(connection);
+        assert_eq!(reading.join().expect("read"), (8 << 20) + 1);
+    }
+
+    #[test]
+    fn connections_are_bounded_in_all_and_for_each_user() {
+        let open = Opened::new();
+        for _ in 0..CONNECTIONS_A_USER {
+            assert!(open.admitted(1_000));
+        }
+        assert!(!open.admitted(1_000));
+        for _ in 0..CONNECTIONS - CONNECTIONS_A_USER {
+            assert!(open.admitted(1_001));
+        }
+        assert!(!open.admitted(1_002));
+        open.left(1_000);
+        assert!(open.admitted(1_002));
+        assert!(!open.admitted(1_000));
+        for _ in 0..CONNECTIONS_A_USER {
+            open.left(1_001);
+        }
+        assert!(!open.lock().users.contains_key(&1_001));
+        assert_eq!(open.lock().all, CONNECTIONS - CONNECTIONS_A_USER);
+    }
+
+    /// What the caller of `theirs` was answered, to the end.
+    fn answer_of(mut theirs: UnixStream) -> String {
+        let mut answer = Vec::new();
+        theirs.read_to_end(&mut answer).expect("read");
+        String::from_utf8_lossy(&answer).into_owned()
+    }
+
+    #[test]
+    fn a_caller_whose_thread_cannot_be_started_is_answered_too_many_and_said() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let (ours, theirs) = UnixStream::pair().expect("a pair");
+        let said = Said::default();
+        let open = Arc::new(Opened::new());
+        admit(
+            connection(ours),
+            &Arc::new(service(directory.path()).0),
+            &open,
+            &Journal::new(said.clone()),
+            |_| Err(std::io::Error::from_raw_os_error(11)),
+        );
+        assert!(answer_of(theirs).contains("org.atomos.Forecasts.TooMany"));
+        said.clone().flush().expect("flushed");
+        assert_eq!(
+            said.lines(),
+            "<4>atomos-forecasts: a caller's thread could not be started: Resource temporarily \
+             unavailable (os error 11)\n"
+        );
+        assert_eq!(open.lock().all, 0);
+        assert!(open.lock().users.is_empty());
+    }
+
+    #[test]
+    fn a_caller_the_kernel_cannot_name_is_answered_too_many_and_said() {
+        let directory = tempfile::tempdir().expect("a directory");
+        // A file where a socket would be: it has no peer.
+        let file = std::fs::File::create(directory.path().join("file")).expect("a file");
+        let stream = UnixStream::from(std::os::fd::OwnedFd::from(file));
+        let said = Said::default();
+        let open = Arc::new(Opened::new());
+        admit(
+            connection(stream),
+            &Arc::new(service(directory.path()).0),
+            &open,
+            &Journal::new(said.clone()),
+            |_| panic!("no thread for a caller not named"),
+        );
+        assert!(
+            said.lines()
+                .starts_with("<4>atomos-forecasts: a caller could not be named: "),
+            "{}",
+            said.lines()
+        );
+        assert_eq!(open.lock().all, 0);
+    }
+
+    #[test]
+    fn a_caller_past_its_user_s_bound_is_answered_too_many() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let open = Arc::new(Opened::new());
+        for _ in 0..CONNECTIONS_A_USER {
+            assert!(open.admitted(atomos_syscall::process::getuid().as_raw()));
+        }
+        let (ours, theirs) = UnixStream::pair().expect("a pair");
+        admit(
+            connection(ours),
+            &Arc::new(service(directory.path()).0),
+            &open,
+            &Journal::new(Vec::new()),
+            |_| panic!("no thread past the bound"),
+        );
+        assert!(answer_of(theirs).contains("org.atomos.Forecasts.TooMany"));
+    }
+}

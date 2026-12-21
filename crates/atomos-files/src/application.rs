@@ -75,6 +75,7 @@ pub static PROGRAM: Program = Program {
     // The thumbnailer decodes with Rust decoders compiled in (decision
     // 0235): Files links no library of its own beside the desktop's.
     libraries: &[],
+    sources: &[],
     manual: "desktop/files",
     preferences: None,
     close: program::CLOSE_WINDOW,

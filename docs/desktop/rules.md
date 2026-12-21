@@ -141,9 +141,15 @@ Debian 13 is what every image is made of, and its versions are the ceiling:
 
   The model depends on `atomos-gettext` and `atomos-matching` alone of
   this project -- the latter the one way every list and search of the
-  desktop matches what is typed (decision 0205). The program depends on
-  its model, on `atomos-gettext`, on `atomos-matching`, on
-  `atomos-desktop-kit`, on `atomos-version` and on `atomos-journal`; no app
+  desktop matches what is typed (decision 0205) -- but for the named
+  exceptions of CONTRIBUTING §5 (the Clocks' and the Weather's on
+  `atomos-places`, decision 0206). The program depends on its model, on
+  `atomos-gettext`, on `atomos-matching`, on `atomos-desktop-kit`, on
+  `atomos-version` and on `atomos-journal`; the Clocks and the Weather on
+  `atomos-places`, whose places they keep by identifier; an app whose
+  data a system service holds, on `atomos-varlink` too, over which it asks
+  that service (the Weather's forecasts, decision 0206: the system layer
+  speaks Varlink); no app
   depends on another app.
   The direction table in `ci/legacy.sh` and CONTRIBUTING §5 say it, and
   the `contract` stage holds it.

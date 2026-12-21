@@ -1,0 +1,56 @@
+[package]
+name = "atomos-forecasts"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The weather forecasts of a desktop machine (decision 0206): MET Norway's, fetched for a cell of about 2 km by the one process with the network for them, kept as long as MET says they are current, and served over Varlink to the Weather app and its search"
+
+[dependencies]
+# An error said with every cause under it (§5d rule 39).
+atomos-error = { workspace = true }
+# MET's forecasts fetched over HTTPS, as every atomos program asks, on the
+# machine's own trust store (Q-237).
+atomos-https = { workspace = true }
+# A line for the journal, at its priority.
+atomos-journal = { workspace = true }
+# The socket systemd hands it, and the waits in poll(2) (decision 0125).
+atomos-syscall = { workspace = true }
+# The error number those calls fail with (decision 0200).
+atomos-syscall-process = { workspace = true }
+# Its interface, org.atomos.Forecasts, on atomos's own Varlink (decision
+# 0136; one protocol for the system layer, the owner, 2026-12-20).
+atomos-varlink = { workspace = true }
+# The line it says to `--version`, as every atomos program (decision 0068).
+atomos-version = { workspace = true }
+# MET's answer accepted packed with gzip, unpacked by Debian's zlib, linked
+# dynamically (decision 0039), as atomos-feeds unpacks DB-IP's.
+flate2 = { workspace = true }
+# MET's answer read through serde's visitor of the fields it reads, so that
+# what the reader passes over is never held.
+serde = { workspace = true }
+# MET's answer, a Varlink message's parameters and what the cache keeps are
+# JSON; a number read to the double nearest it, so that a forecast kept
+# reads back as the one written.
+serde_json = { workspace = true, features = ["float_roundtrip"] }
+thiserror = { workspace = true }
+ureq = { workspace = true }
+
+[dev-dependencies]
+# The TLS server of the publisher that answers every fetch at once, so that
+# the service's memory is measured at its worst.
+atomos-cryptography = { workspace = true }
+# What the program is linked against, how long a test waits, and the
+# publisher MET is stood for by.
+atomos-testkit = { workspace = true }
+# Its readers and the cell held to any input (§7); the afl targets are
+# fuzz/targets/read_forecasts_*.rs.
+proptest = { workspace = true }
+# A test's directory, removed when the test ends (§5d rule 31, decision
+# 0052): the socket a test's service binds, and its cache.
+tempfile = { workspace = true }
+
+[lints]
+workspace = true

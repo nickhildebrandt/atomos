@@ -69,6 +69,7 @@ pub static PROGRAM: Program = Program {
             package: "libzstd1",
         },
     ],
+    sources: &[],
     manual: "desktop/archive-manager",
     preferences: None,
     close: program::CLOSE_WINDOW,

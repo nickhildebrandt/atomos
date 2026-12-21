@@ -54,6 +54,7 @@ static PROGRAM: Program = Program {
         licence: Licence::Gpl2OrLater,
     },
     libraries: &[],
+    sources: &[],
     manual: "desktop/operations-test",
     preferences: None,
     close: program::CLOSE_WINDOW,

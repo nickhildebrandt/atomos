@@ -50,6 +50,7 @@ pub static PROGRAM: Program = Program {
         licence: Licence::Gpl3OrLater,
     },
     libraries: &LIBRARIES,
+    sources: &[],
     manual: "desktop/text-editor",
     preferences: Some(preferences),
     // A window holds several documents: Ctrl+W closes the visible one, and

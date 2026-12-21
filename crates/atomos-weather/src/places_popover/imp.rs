@@ -1,0 +1,81 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! The places popover's subclass.
+
+use std::cell::RefCell;
+
+use glib::prelude::*;
+use gtk::subclass::prelude::*;
+
+use crate::place_item::PlaceItem;
+
+/// The places popover's subclass.
+#[derive(Debug, gtk::CompositeTemplate, glib::Properties)]
+#[properties(wrapper_type = super::PlacesPopover)]
+#[template(file = "../../data/ui/places_popover.ui")]
+pub struct PlacesPopover {
+    /// The search.
+    #[template_child]
+    pub(super) search_entry: TemplateChild<gtk::SearchEntry>,
+    /// The places list, the results and "No Results".
+    #[template_child]
+    pub(super) stack: TemplateChild<gtk::Stack>,
+    /// The current location and the places kept.
+    #[template_child]
+    pub(super) places_list: TemplateChild<gtk::ListBox>,
+    /// The places found.
+    #[template_child]
+    pub(super) results_list: TemplateChild<gtk::ListBox>,
+    /// The current location's row and the places kept, the window's.
+    #[property(get, set = Self::set_places, nullable)]
+    pub(super) places: RefCell<Option<gio::ListStore>>,
+    /// The places found.
+    pub(super) results: gio::ListStore,
+}
+
+impl Default for PlacesPopover {
+    fn default() -> Self {
+        Self {
+            search_entry: TemplateChild::default(),
+            stack: TemplateChild::default(),
+            places_list: TemplateChild::default(),
+            results_list: TemplateChild::default(),
+            places: RefCell::default(),
+            results: gio::ListStore::new::<PlaceItem>(),
+        }
+    }
+}
+
+impl PlacesPopover {
+    /// Lists the places.
+    fn set_places(&self, places: Option<gio::ListStore>) {
+        self.obj().list_places(places.as_ref());
+        self.places.replace(places);
+    }
+}
+
+#[glib::object_subclass]
+impl ObjectSubclass for PlacesPopover {
+    const NAME: &'static str = "AtomosWeatherPlacesPopover";
+    type Type = super::PlacesPopover;
+    type ParentType = gtk::Popover;
+
+    fn class_init(class: &mut Self::Class) {
+        class.bind_template();
+    }
+
+    fn instance_init(object: &glib::subclass::InitializingObject<Self>) {
+        object.init_template();
+    }
+}
+
+#[glib::derived_properties]
+impl ObjectImpl for PlacesPopover {
+    fn constructed(&self) {
+        self.parent_constructed();
+        self.obj().wire();
+    }
+}
+
+impl WidgetImpl for PlacesPopover {}
+impl PopoverImpl for PlacesPopover {}

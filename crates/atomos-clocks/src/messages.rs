@@ -16,10 +16,10 @@
 //! translates it ([`place_name`], decision 0108).
 
 use atomos_clocks_interface::messages as service;
-use atomos_clocks_model::locations::{self, Name};
 use atomos_clocks_model::text::Text;
 use atomos_desktop_kit::translation;
 use atomos_gettext::Message;
+use atomos_places::Name;
 
 /// The program's translation domain.
 pub const DOMAIN: &str = "atomos-clocks";
@@ -251,7 +251,7 @@ fn lookup(message: &Message, count: Option<u64>) -> String {
 #[must_use]
 pub fn place_name(name: &Name) -> String {
     match name.context {
-        Some(context) => translation::in_context(locations::DOMAIN, context, name.english),
-        None => translation::text(locations::DOMAIN, name.english),
+        Some(context) => translation::in_context(atomos_places::DOMAIN, context, name.english),
+        None => translation::text(atomos_places::DOMAIN, name.english),
     }
 }

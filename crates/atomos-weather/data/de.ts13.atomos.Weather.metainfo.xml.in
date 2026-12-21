@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: CC0-1.0 -->
+<!-- Ported from GNOME Weather 50.0's AppStream metainfo (data/org.gnome.Weather.metainfo.xml.in.in). -->
+<component type="desktop-application">
+  <id>de.ts13.atomos.Weather</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-or-later</project_license>
+  <name>Weather</name>
+  <summary>Show weather conditions and forecast</summary>
+  <description>
+    <p>
+      A small application that allows you to monitor the current weather
+      conditions for your city, or anywhere in the world.
+    </p>
+    <p>
+      Its forecasts are MET Norway's, fetched by the machine's forecast service for an area of about two kilometres and shared by everyone on the machine; the application itself reaches no network.
+    </p>
+  </description>
+  <branding>
+    <color type="primary" scheme_preference="light">#81d2f5</color>
+    <color type="primary" scheme_preference="dark">#1a5fb4</color>
+  </branding>
+  <supports>
+    <control>keyboard</control>
+    <control>pointing</control>
+    <control>touch</control>
+  </supports>
+  <requires>
+    <display_length compare="ge">360</display_length>
+  </requires>
+  <developer id="de.ts13.atomos">
+    <name translate="no">atomos</name>
+  </developer>
+  <url type="homepage">https://atomos.ts13.de</url>
+  <url type="vcs-browser">https://github.com/nickhildebrandt/atomos</url>
+  <translation type="gettext">atomos-weather</translation>
+  <launchable type="desktop-id">de.ts13.atomos.Weather.desktop</launchable>
+  <provides>
+    <binary>atomos-weather</binary>
+    <dbus type="user">de.ts13.atomos.Weather</dbus>
+  </provides>
+  <content_rating type="oars-1.1" />
+</component>

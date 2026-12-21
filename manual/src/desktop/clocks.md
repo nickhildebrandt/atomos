@@ -17,7 +17,7 @@ With no world clock, World shows the time of the machine itself and the
 day of the week, beside **Add World Clock**.
 
 In World, press **Add World Clock**, or Ctrl+N, and type the name of a
-city. The places come from a table installed with the app, the cities of
+city, or of its state or country. The places come from a table installed with the app, the cities of
 GNOME's location database, so the search needs no network connection;
 their names are shown in your language where it has them. Choose a place
 to add its clock. Each clock shows the time there, the day where it is

@@ -1,0 +1,64 @@
+[package]
+name = "atomos-weather"
+version.workspace = true
+edition.workspace = true
+license = "GPL-3.0-or-later"
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The Weather of the atomos Desktop: GNOME Weather ported to Rust on GTK 4 and libadwaita, its forecasts from the machine's forecast service and its search provider answering from what that service holds"
+
+# The window, its pages, popovers and the search provider on a headless
+# display and a private bus: GTK on one thread, the harness's (decision
+# 0104).
+[[test]]
+name = "window"
+harness = false
+
+[dependencies]
+adw = { workspace = true }
+# The application's skeleton, translations, settings, about and shortcuts
+# dialogs every app of the atomos Desktop is built on.
+atomos-desktop-kit = { workspace = true }
+# A failure said whole, with every cause under it (§5d rule 39).
+atomos-error = { workspace = true }
+# The desktop's one message type, which the program names its messages and
+# its key table by (§5d rule 28); its catalogues' reader and writer make the
+# translations test's template and merge every catalogue with it (R9.4).
+atomos-gettext = { workspace = true }
+# A line for the journal, at its priority.
+atomos-journal = { workspace = true }
+# The places a forecast is shown for, their names' catalogue, the city
+# nearest a position and the sun's rise and set at one (decision 0206).
+atomos-places = { workspace = true }
+# The forecast service's protocol: the client the forecasts are asked with,
+# each wait bounded by its deadline (decision 0206 point 5, decision 0136).
+atomos-varlink = { workspace = true }
+# The version and commit `--version` prints (decision 0068).
+atomos-version = { workspace = true }
+# The engine: GNOME Weather 50.0's forecast, conditions, units, days, hours,
+# trends, kept places and search, without a screen.
+atomos-weather-model = { workspace = true }
+gio = { workspace = true }
+glib = { workspace = true }
+gtk = { workspace = true }
+# The instants and zones the engine is handed the time in, and the system's
+# zone the welcome page offers a city of (decision 0107).
+jiff = { workspace = true }
+# A Varlink call's parameters, and the forecast of its reply handed to the
+# engine's reader, are JSON (decision 0136).
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# The headless display, the harness, the reference pictures and the
+# accessibility trees of the UI tests (decision 0104).
+atomos-desktop-testkit = { workspace = true }
+# The bounds of the tests' waits (§5d rule 35).
+atomos-testkit = { workspace = true }
+# The directories the tests write into, the fake forecast service's socket
+# among them (§5d rule 31).
+tempfile = { workspace = true }
+
+[lints]
+workspace = true

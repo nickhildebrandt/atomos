@@ -59,6 +59,10 @@ atomos-dhcp = { path = "../crates/atomos-dhcp" }
 atomos-dbus = { path = "../crates/atomos-dbus" }
 atomos-dyndns = { path = "../crates/atomos-dyndns" }
 atomos-engine = { path = "../crates/atomos-engine" }
+# MET Norway's answer, a call to the forecast service, and what it keeps
+# (`read_forecasts_answer`, `read_forecasts_call`, `read_forecasts_kept`,
+# `read_forecasts_state`).
+atomos-forecasts = { path = "../crates/atomos-forecasts" }
 # A Cargo manifest and a lock, as the modules' cache epochs read what they
 # link (`read_cargo_manifest`, `read_cargo_lock`, decision 0159).
 atomos-epoch = { path = "../crates/atomos-epoch" }
@@ -79,7 +83,7 @@ atomos-image = { path = "../crates/atomos-image" }
 atomos-init = { path = "../crates/atomos-init" }
 atomos-jinja = { path = "../crates/atomos-jinja" }
 # The desktop's one matching, which a search for a place is held to
-# (`read_clocks_records`), and which matches any text (`match_text`,
+# (`read_places_table`), and which matches any text (`match_text`,
 # decision 0205).
 atomos-matching = { path = "../crates/atomos-matching" }
 # A journal file's header as the format reads it, which the shipper's reader
@@ -196,8 +200,8 @@ atomos-calculator-model = { path = "../crates/atomos-calculator-model" }
 # The integers, fractions and floats the Calculator's numbers are read
 # from, before GMP and MPFR read them (`read_multiprecision_numbers`).
 atomos-multiprecision = { path = "../crates/atomos-multiprecision" }
-# The Clocks' table of places, the records of alarms, timers and
-# stopwatches, and a search for a place (`read_clocks_records`).
+# The records of the Clocks' alarms, timers and stopwatches
+# (`check_clocks_records`).
 atomos-clocks-model = { path = "../crates/atomos-clocks-model" }
 # The shell's state as the compositor tells it, and the launcher entries
 # apps send its dock (`drive_shell_desktop`, `drive_launcher_entries`).
@@ -205,6 +209,12 @@ atomos-shell-model = { path = "../crates/atomos-shell-model" }
 # The notification daemon's record on disk and the markup of a body
 # (`read_notification_record`).
 atomos-notifications = { path = "../crates/atomos-notifications" }
+# The table of places the Clocks and the Weather read, and a search for a
+# place (`read_places_table`).
+atomos-places = { path = "../crates/atomos-places" }
+# The forecast service's answer as the Weather's model reads it
+# (`read_weather_forecast`).
+atomos-weather-model = { path = "../crates/atomos-weather-model" }
 # The Sound Recorder's waveform cache (`read_waveform`).
 atomos-sound-recorder-model = { path = "../crates/atomos-sound-recorder-model" }
 # The kernel's files under /proc and the accounts the System Monitor reads
@@ -716,8 +726,16 @@ name = "read_multiprecision_numbers"
 path = "targets/read_multiprecision_numbers.rs"
 
 [[bin]]
-name = "read_clocks_records"
-path = "targets/read_clocks_records.rs"
+name = "check_clocks_records"
+path = "targets/check_clocks_records.rs"
+
+[[bin]]
+name = "read_places_table"
+path = "targets/read_places_table.rs"
+
+[[bin]]
+name = "read_weather_forecast"
+path = "targets/read_weather_forecast.rs"
 
 [[bin]]
 name = "drive_shell_desktop"
@@ -902,6 +920,22 @@ path = "targets/read_session.rs"
 [[bin]]
 name = "read_position"
 path = "targets/read_position.rs"
+
+[[bin]]
+name = "read_forecasts_answer"
+path = "targets/read_forecasts_answer.rs"
+
+[[bin]]
+name = "read_forecasts_call"
+path = "targets/read_forecasts_call.rs"
+
+[[bin]]
+name = "read_forecasts_kept"
+path = "targets/read_forecasts_kept.rs"
+
+[[bin]]
+name = "read_forecasts_state"
+path = "targets/read_forecasts_state.rs"
 
 [[bin]]
 name = "read_system_calls"

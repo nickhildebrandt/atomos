@@ -78,6 +78,7 @@ pub static PROGRAM: Program = Program {
             package: "libgstreamer-plugins-base1.0-0",
         },
     ],
+    sources: &[],
     manual: "desktop/sound-recorder",
     preferences: Some(preferences::present),
     close: program::CLOSE_WINDOW,

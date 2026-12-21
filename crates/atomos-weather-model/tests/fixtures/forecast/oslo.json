@@ -1,0 +1,3080 @@
+{
+ "forecast": {
+  "altitude": 3,
+  "expires": 1797817033,
+  "fetched": 1797816664,
+  "latitude": 59.92,
+  "longitude": 10.74,
+  "steps": [
+   {
+    "air_pressure_at_sea_level": 1002.1,
+    "apparent_temperature": 2.1,
+    "cloud_area_fraction": 100.0,
+    "dew_point_temperature": 3.0,
+    "fog_area_fraction": 2.4,
+    "periods": [
+     {
+      "hours": 1,
+      "precipitation": 0.0,
+      "precipitation_maximum": 0.0,
+      "precipitation_minimum": 0.0,
+      "precipitation_probability": 0.7,
+      "symbol": "cloudy",
+      "thunder_probability": 0.1
+     },
+     {
+      "hours": 6,
+      "precipitation": 0.0,
+      "precipitation_maximum": 0.0,
+      "precipitation_minimum": 0.0,
+      "precipitation_probability": 0.0,
+      "symbol": "fog",
+      "temperature_maximum": 3.3,
+      "temperature_minimum": 2.8
+     },
+     {
+      "hours": 12,
+      "precipitation_probability": 0.6,
+      "symbol": "cloudy"
+     }
+    ],
+    "relative_humidity": 98.5,
+    "temperature": 3.4,
+    "temperature_percentile_10": 2.5,
+    "temperature_percentile_90": 4.2,
+    "time": 1797814800,
+    "ultraviolet_index_clear_sky": 0.0,
+    "wind_from_direction": 87.0,
+    "wind_speed": 1.5,
+    "wind_speed_of_gust": 2.7
+   },
+   {
+    "air_pressure_at_sea_level": 1001.7,
+    "apparent_temperature": 3.3,
+    "cloud_area_fraction": 100.0,
+    "dew_point_temperature": 2.8,
+    "fog_area_fraction": 0.2,
+    "periods": [
+     {
+      "hours": 1,
+      "precipitation": 0.0,
+      "precipitation_maximum": 0.0,
+      "precipitation_minimum": 0.0,
+      "precipitation_probability": 0.7,
+      "symbol": "cloudy",
+      "thunder_probability": 0.1
+     },
+     {
+      "hours": 6,
+      "precipitation": 0.0,
+      "precipitation_maximum": 0.0,
+      "precipitation_minimum": 0.0,
+      "precipitation_probability": 0.0,
+      "symbol": "fog",
+      "temperature_maximum": 3.2,
+      "temperature_minimum": 2.6
+     },
+     {
+      "hours": 12,
+      "precipitation_probability": 0.7,
+      "symbol": "cloudy"
+     }
+    ],
+    "relative_humidity": 97.4,
+    "temperature": 3.3,
+    "temperature_percentile_10": 2.4,
+    "temperature_percentile_90": 4.3,
+    "time": 1797818400,
+    "ultraviolet_index_clear_sky": 0.0,
+    "wind_from_direction": 38.0,
+    "wind_speed": 0.7,
+    "wind_speed_of_gust": 2.4
+   },
+   {
+    "air_pressure_at_sea_level": 1001.8,
+    "apparent_temperature": 3.2,
+    "cloud_area_fraction": 100.0,
+    "dew_point_temperature": 2.8,
+    "fog_area_fraction": 1.2,
+    "periods": [
+     {
+      "hours": 1,
+      "precipitation": 0.0,
+      "precipitation_maximum": 0.0,
+      "precipitation_minimum": 0.0,
+      "precipitation_probability": 0.0,
+      "symbol": "cloudy",
+      "thunder_probability": 0.1
+     },
+     {
+      "hours": 6,
+      "precipitation": 0.0,
+      "precipitation_maximum": 0.0,
+      "precipitation_minimum": 0.0,
+      "precipitation_probability": 0.0,
+      "symbol": "fog",
+      "temperature_maximum": 2.9,
+      "temperature_minimum": 2.5
+     },
+     {
+      "hours": 12,
+      "precipitation_probability": 0.7,
+      "symbol": "cloudy"
+     }
+    ],
+    "relative_humidity": 98.2,
+    "temperature": 3.2,
+    "temperature_percentile_10": 2.2,
+    "temperature_percentile_90": 4.2,
+    "time": 1797822000,
+    "ultraviolet_index_clear_sky": 0.0,
+    "wind_from_direction": 169.0,
+    "wind_speed": 0.8,
+    "wind_speed_of_gust": 1.4
+   },
+   {
+    "air_pressure_at_sea_level": 1001.3,
+    "apparent_temperature": 2.9,
+    "cloud_area_fraction": 100.0,
+    "dew_point_temperature": 2.7,
+    "fog_area_fraction": 97.8,
+    "periods": [
+     {
+      "hours": 1,
+      "precipitation": 0.0,
+      "precipitation_maximum": 0.0,
+      "precipitation_minimum": 0.0,
+      "precipitation_probability": 0.0,
+      "symbol": "fog",
+      "thunder_probability": 0.1
+     },
+     {
+      "hours": 6,
+      "precipitation": 0.0,
+      "precipitation_maximum": 0.0,
+      "precipitation_minimum": 0.0,
+      "precipitation_probability": 0.0,
+      "symbol": "fog",
+      "temperature_maximum": 2.9,
+      "temperature_minimum": 2.3
+     },
+     {
+      "hours": 12,
+      "precipitation_probability": 0.9,
+      "symbol": "cloudy"
+     }
+    ],
+    "relative_humidity": 99.4,
+    "temperature": 2.9,
+    "temperature_percentile_10": 1.8,
+    "temperature_percentile_90": 4.0,
+    "time": 1797825600,
+    "ultraviolet_index_clear_sky": 0.0,
+    "wind_from_direction": 147.0,
+    "wind_speed": 1.0,
+    "wind_speed_of_gust": 1.8
+   },
+   {
+    "air_pressure_at_sea_level": 1001.0,
+    "apparent_temperature": 2.9,
+    "cloud_area_fraction": 100.0,
+    "dew_point_temperature": 2.8,
+    "fog_area_fraction": 97.7,
+    "periods": [
+     {
+      "hours": 1,
+      "precipitation": 0.0,
+      "precipitation_maximum": 0.0,
+      "precipitation_minimum": 0.0,
+      "precipitation_probability": 0.0,
+      "symbol": "fog",
+      "thunder_probability": 0.1
+     },
+     {
+      "hours": 6,
+      "precipitation": 0.0,
+      "precipitation_maximum": 0.0,
+      "precipitation_minimum": 0.0,
+      "precipitation_probability": 0.0,
+      "symbol": "fog",
+      "temperature_maximum": 2.8,
+      "temperature_minimum": 2.3
+     },
+     {
+      "hours": 12,
+      "precipitation_probability": 1.5,
+      "symbol": "cloudy"
+     }
+    ],
+    "relative_humidity": 99.5,
+    "temperature": 2.9,
+    "temperature_percentile_10": 1.8,
+    "temperature_percentile_90": 4.1,
+    "time": 1797829200,
+    "ultraviolet_index_clear_sky": 0.0,
+    "wind_from_direction": 173.0,
+    "wind_speed": 0.5,
+    "wind_speed_of_gust": 1.7
+   },
+   {
+    "air_pressure_at_sea_level": 1001.0,
+    "apparent_temperature": 2.8,
+    "cloud_area_fraction": 100.0,
+    "dew_point_temperature": 2.6,
+    "fog_area_fraction": 99.6,
+    "periods": [
+     {
+      "hours": 1,
+      "precipitation": 0.0,
+      "precipitation_maximum": 0.0,
+      "precipitation_minimum": 0.0,
+      "precipitation_probability": 0.0,
+      "symbol": "fog",
+      "thunder_probability": 0.1
+     },
+     {
+      "hours": 6,
+      "precipitation": 0.0,
+      "precipitation_maximum": 0.0,
+      "precipitation_minimum": 0.0,
+      "precipitation_probability": 0.0,
+      "symbol": "fog",
+      "temperature_maximum": 2.8,
+      "temperature_minimum": 2.3
+     },
+     {
+      "hours": 12,
+      "precipitation_probability": 2.1,
+      "symbol": "cloudy"
+     }
+    ],
+    "relative_humidity": 99.1,
+    "temperature": 2.8,
+    "temperature_percentile_10": 1.6,
+    "temperature_percentile_90": 4.0,
+    "time": 1797832800,
+    "ultraviolet_index_clear_sky": 0.0,
+    "wind_from_direction": 225.0,
+    "wind_speed": 0.5,
+    "wind_speed_of_gust": 1.0
+   },
+   {
+    "air_pressure_at_sea_level": 1000.9,
+    "apparent_temperature": 2.8,
+    "cloud_area_fraction": 100.0,
+    "dew_point_temperature": 2.5,
+    "fog_area_fraction": 96.8,
+    "periods": [
+     {
+      "hours": 1,
+      "precipitation": 0.0,
+      "precipitation_maximum": 0.0,
+      "precipitation_minimum": 0.0,
+      "precipitation_probability": 0.0,
+      "symbol": "fog",
+      "thunder_probability": 0.2
+     },
+     {
+      "hours": 6,
+      "precipitation": 0.0,
+      "precipitation_maximum": 0.0,
+      "precipitation_minimum": 0.0,
+      "precipitation_probability": 0.0,
+      "symbol": "cloudy",
+      "temperature_maximum": 2.6,
+      "temperature_minimum": 2.3
+     },
+     {
+      "hours": 12,
+      "precipitation_probability": 2.8,
+      "symbol": "cloudy"
+     }
+    ],
+    "relative_humidity": 99.1,
+    "temperature": 2.8,
+    "temperature_percentile_10": 1.5,
+    "temperature_percentile_90": 4.0,
+    "time": 1797836400,
+    "ultraviolet_index_clear_sky": 0.0,
+    "wind_from_direction": 165.0,
+    "wind_speed": 0.6,
+    "wind_speed_of_gust": 1.1
+   },
+   {
+    "air_pressure_at_sea_level": 1000.8,
+    "apparent_temperature": 2.6,
+    "cloud_area_fraction": 100.0,
+    "dew_point_temperature": 2.4,
+    "fog_area_fraction": 22.9,
+    "periods": [
+     {
+      "hours": 1,
+      "precipitation": 0.0,
+      "precipitation_maximum": 0.0,
+      "precipitation_minimum": 0.0,
+      "precipitation_probability": 0.0,
+      "symbol": "cloudy",
+      "thunder_probability": 0.2
+     },
+     {
+      "hours": 6,
+      "precipitation": 0.0,
+      "precipitation_maximum": 0.0,
+      "precipitation_minimum": 0.0,
+      "precipitation_probability": 0.0,
+      "symbol": "cloudy",
+      "temperature_maximum": 2.7,
+      "temperature_minimum": 2.3
+     },
+     {
+      "hours": 12,
+      "precipitation_probability": 3.2,
+      "symbol": "cloudy"
+     }
+    ],
+    "relative_humidity": 98.9,
+    "temperature": 2.6,
+    "temperature_percentile_10": 1.3,
+    "temperature_percentile_90": 4.0,
+    "time": 1797840000,
+    "ultraviolet_index_clear_sky": 0.0,
+    "wind_from_direction": 232.0,
+    "wind_speed": 0.8,
+    "wind_speed_of_gust": 1.3
+   },
+   {
+    "air_pressure_at_sea_level": 1000.8,
+    "apparent_temperature": 2.5,
+    "cloud_area_fraction": 100.0,
+    "dew_point_temperature": 2.2,
+    "fog_area_fraction": 46.3,
+    "periods": [
+     {
+      "hours": 1,
+      "precipitation": 0.0,
+      "precipitation_maximum": 0.0,
+      "precipitation_minimum": 0.0,
+      "precipitation_probability": 0.0,
+      "symbol": "fog",
+      "thunder_probability": 0.2
+     },
+     {
+      "hours": 6,
+      "precipitation": 0.0,
+      "precipitation_maximum": 0.0,
+      "precipitation_minimum": 0.0,
+      "precipitation_probability": 0.0,
+      "symbol": "cloudy",
+      "temperature_maximum": 2.7,
+      "temperature_minimum": 2.3
+     },
+     {
+      "hours": 12,
+      "precipitation_probability": 3.5,
+      "symbol": "cloudy"
+     }
+    ],
+    "relative_humidity": 98.9,
+    "temperature": 2.5,
+    "temperature_percentile_10": 1.1,
+    "temperature_percentile_90": 3.9,
+    "time": 1797843600,
+    "ultraviolet_index_clear_sky": 0.0,
+    "wind_from_direction": 252.0,
+    "wind_speed": 1.0,
+    "wind_speed_of_gust": 1.6
+   },
+   {
+    "air_pressure_at_sea_level": 1000.8,
+    "apparent_temperature": 2.3,
+    "cloud_area_fraction": 100.0,
+    "dew_point_temperature": 2.1,
+    "fog_area_fraction": 96.0,
+    "periods": [
+     {
+      "hours": 1,
+      "precipitation": 0.0,
+      "precipitation_maximum": 0.0,
+      "precipitation_minimum": 0.0,
+      "precipitation_probability": 0.0,
+      "symbol": "fog",
+      "thunder_probability": 0.2
+     },
+     {
+      "hours": 6,
+      "precipitation": 0.0,
+      "precipitation_maximum": 0.0,
+      "precipitation_minimum": 0.0,
+      "precipitation_probability": 0.0,
+      "symbol": "cloudy",
+      "temperature_maximum": 2.8,
+      "temperature_minimum": 2.4
+     },
+     {
+      "hours": 12,
+      "precipitation_probability": 3.7,
+      "symbol": "cloudy"
+     }
+    ],
+    "relative_humidity": 99.0,
+    "temperature": 2.3,
+    "temperature_percentile_10": 0.8,
+    "temperature_percentile_90": 3.8,
+    "time": 1797847200,
+    "ultraviolet_index_clear_sky": 0.1,
+    "wind_from_direction": 209.0,
+    "wind_speed": 0.7,
+    "wind_speed_of_gust": 1.7
+   },
+   {
+    "air_pressure_at_sea_level": 1000.8,
+    "apparent_temperature": 2.4,
+    "cloud_area_fraction": 100.0,
+    "dew_point_temperature": 2.1,
+    "fog_area_fraction": 95.4,
+    "periods": [
+     {
+      "hours": 1,
+      "precipitation": 0.0,
+      "precipitation_maximum": 0.0,
+      "precipitation_minimum": 0.0,
+      "precipitation_probability": 0.0,
+      "symbol": "fog",
+      "thunder_probability": 0.2
+     },
+     {
+      "hours": 6,
+      "precipitation": 0.0,
+      "precipitation_maximum": 0.0,
+      "precipitation_minimum": 0.0,
+      "precipitation_probability": 0.0,
+      "symbol": "cloudy",
+      "temperature_maximum": 2.8,
+      "temperature_minimum": 2.5
+     },
+     {
+      "hours": 12,
+      "precipitation_probability": 3.9,
+      "symbol": "cloudy"
+     }
+    ],
+    "relative_humidity": 98.9,
+    "temperature": 2.4,
+    "temperature_percentile_10": 0.8,
+    "temperature_percentile_90": 3.9,
+    "time": 1797850800,
+    "ultraviolet_index_clear_sky": 0.1,
+    "wind_from_direction": 155.0,
+    "wind_speed": 1.1,
+    "wind_speed_of_gust": 1.8
+   },
+   {
+    "air_pressure_at_sea_level": 1000.6,
+    "apparent_temperature": 2.5,
+    "cloud_area_fraction": 100.0,
+    "dew_point_temperature": 2.1,
+    "fog_area_fraction": 17.4,
+    "periods": [
+     {
+      "hours": 1,
+      "precipitation": 0.0,
+      "precipitation_maximum": 0.0,
+      "precipitation_minimum": 0.0,
+      "precipitation_probability": 0.0,
+      "symbol": "cloudy",
+      "thunder_probability": 0.2
+     },
+     {
+      "hours": 6,
+      "precipitation": 0.0,
+      "precipitation_maximum": 0.0,
+      "precipitation_minimum": 0.0,
+      "precipitation_probability": 0.1,
+      "symbol": "cloudy",
+      "temperature_maximum": 2.8,
+      "temperature_minimum": 2.6
+     },
+     {
+      "hours": 12,
+      "precipitation_probability": 4.9,
+      "symbol": "cloudy"
+     }
+    ],
+    "relative_humidity": 98.5,
+    "temperature": 2.5,
+    "temperature_percentile_10": 1.0,
+    "temperature_percentile_90": 3.9,
+    "time": 1797854400,
+    "ultraviolet_index_clear_sky": 0.1,
+    "wind_from_direction": 175.0,
+    "wind_speed": 1.1,
+    "wind_speed_of_gust": 1.9
+   },
+   {
+    "air_pressure_at_sea_level": 1000.6,
+    "apparent_temperature": 2.6,
+    "cloud_area_fraction": 100.0,
+    "dew_point_temperature": 2.1,
+    "fog_area_fraction": 8.0,
+    "periods": [
+     {
+      "hours": 1,
+      "precipitation": 0.0,
+      "precipitation_maximum": 0.0,
+      "precipitation_minimum": 0.0,
+      "precipitation_probability": 0.0,
+      "symbol": "cloudy",
+      "thunder_probability": 0.2
+     },
+     {
+      "hours": 6,
+      "precipitation": 0.0,
+      "precipitation_maximum": 0.0,
+      "precipitation_minimum": 0.0,
+      "precipitation_probability": 0.1,
+      "symbol": "cloudy",
+      "temperature_maximum": 2.8,
+      "temperature_minimum": 2.6
+     },
+     {
+      "hours": 12,
+      "precipitation_probability": 6.8,
+      "symbol": "cloudy"
+     }
+    ],
+    "relative_humidity": 96.9,
+    "temperature": 2.6,
+    "temperature_percentile_10": 1.2,
+    "temperature_percentile_90": 4.0,
+    "time": 1797858000,
+    "ultraviolet_index_clear_sky": 0.1,
+    "wind_from_direction": 191.0,
+    "wind_speed": 0.6,
+    "wind_speed_of_gust": 1.8
+   },
+   {
+    "air_pressure_at_sea_level": 1000.8,
+    "apparent_temperature": 2.7,
+    "cloud_area_fraction": 100.0,
+    "dew_point_temperature": 2.1,
+    "fog_area_fraction": 13.7,
+    "periods": [
+     {
+      "hours": 1,
+      "precipitation": 0.0,
+      "precipitation_maximum": 0.0,
+      "precipitation_minimum": 0.0,
+      "precipitation_probability": 0.0,
+      "symbol": "cloudy",
+      "thunder_probability": 0.2
+     },
+     {
+      "hours": 6,
+      "precipitation": 0.0,
+      "precipitation_maximum": 0.0,
+      "precipitation_minimum": 0.0,
+      "precipitation_probability": 0.0,
+      "symbol": "cloudy",
+      "temperature_maximum": 2.8,
+      "temperature_minimum": 2.6
+     },
+     {
+      "hours": 12,
+      "precipitation_probability": 10.3,
+      "symbol": "cloudy"
+     }
+    ],
+    "relative_humidity": 97.0,
+    "temperature": 2.7,
+    "temperature_percentile_10": 1.3,
+    "temperature_percentile_90": 4.1,
+    "time": 1797861600,
+    "ultraviolet_index_clear_sky": 0.0,
+    "wind_from_direction": 188.0,
+    "wind_speed": 0.8,
+    "wind_speed_of_gust": 1.5
+   },
+   {
+    "air_pressure_at_sea_level": 1001.1,
+    "apparent_temperature": 2.7,
+    "cloud_area_fraction": 100.0,
+    "dew_point_temperature": 2.3,
+    "fog_area_fraction": 16.0,
+    "periods": [
+     {
+      "hours": 1,
+      "precipitation": 0.0,
+      "precipitation_maximum": 0.0,
+      "precipitation_minimum": 0.0,
+      "precipitation_probability": 0.0,
+      "symbol": "cloudy",
+      "thunder_probability": 0.2
+     },
+     {
+      "hours": 6,
+      "precipitation": 0.0,
+      "precipitation_maximum": 0.0,
+      "precipitation_minimum": 0.0,
+      "precipitation_probability": 0.0,
+      "symbol": "cloudy",
+      "temperature_maximum": 2.8,
+      "temperature_minimum": 2.6
+     },
+     {
+      "hours": 12,
+      "precipitation_probability": 18.2,
+      "symbol": "cloudy"
+     }
+    ],
+    "relative_humidity": 98.2,
+    "temperature": 2.7,
+    "temperature_percentile_10": 1.3,
+    "temperature_percentile_90": 4.1,
+    "time": 1797865200,
+    "ultraviolet_index_clear_sky": 0.0,
+    "wind_from_direction": 182.0,
+    "wind_speed": 0.6,
+    "wind_speed_of_gust": 1.5
+   },
+   {
+    "air_pressure_at_sea_level": 1001.3,
+    "apparent_temperature": 2.8,
+    "cloud_area_fraction": 100.0,
+    "dew_point_temperature": 2.5,
+    "fog_area_fraction": 15.3,
+    "periods": [
+     {
+      "hours": 1,
+      "precipitation": 0.0,
+      "precipitation_maximum": 0.0,
+      "precipitation_minimum": 0.0,
+      "precipitation_probability": 0.0,
+      "symbol": "cloudy",
+      "thunder_probability": 0.3
+     },
+     {
+      "hours": 6,
+      "precipitation": 0.0,
+      "precipitation_maximum": 0.0,
+      "precipitation_minimum": 0.0,
+      "precipitation_probability": 0.0,
+      "symbol": "cloudy",
+      "temperature_maximum": 2.9,
+      "temperature_minimum": 2.6
+     },
+     {
+      "hours": 12,
+      "precipitation_probability": 22.5,
+      "symbol": "cloudy"
+     }
+    ],
+    "relative_humidity": 98.4,
+    "temperature": 2.8,
+    "temperature_percentile_10": 1.4,
+    "temperature_percentile_90": 4.3,
+    "time": 1797868800,
+    "ultraviolet_index_clear_sky": 0.0,
+    "wind_from_direction": 175.0,
+    "wind_speed": 0.6,
+    "wind_speed_of_gust": 1.2
+   },
+   {
+    "air_pressure_at_sea_level": 1001.7,
+    "apparent_temperature": 2.8,
+    "cloud_area_fraction": 100.0,
+    "dew_point_temperature": 2.3,
+    "fog_area_fraction": 10.6,
+    "periods": [
+     {
+      "hours": 1,
+      "precipitation": 0.0,
+      "precipitation_maximum": 0.0,
+      "precipitation_minimum": 0.0,
+      "precipitation_probability": 0.0,
+      "symbol": "cloudy",
+      "thunder_probability": 0.3
+     },
+     {
+      "hours": 6,
+      "precipitation": 0.0,
+      "precipitation_maximum": 0.0,
+      "precipitation_minimum": 0.0,
+      "precipitation_probability": 0.0,
+      "symbol": "cloudy",
+      "temperature_maximum": 2.9,
+      "temperature_minimum": 2.6
+     },
+     {
+      "hours": 12,
+      "precipitation_probability": 28.4,
+      "symbol": "cloudy"
+     }
+    ],
+    "relative_humidity": 97.4,
+    "temperature": 2.8,
+    "temperature_percentile_10": 1.4,
+    "temperature_percentile_90": 4.3,
+    "time": 1797872400,
+    "ultraviolet_index_clear_sky": 0.0,
+    "wind_from_direction": 195.0,
+    "wind_speed": 0.9,
+    "wind_speed_of_gust": 1.5
+   },
+   {
+    "air_pressure_at_sea_level": 1002.2,
+    "apparent_temperature": 2.7,
+    "cloud_area_fraction": 100.0,
+    "dew_point_temperature": 2.0,
+    "fog_area_fraction": 11.4,
+    "periods": [
+     {
+      "hours": 1,
+      "precipitation": 0.0,
+      "precipitation_maximum": 0.0,
+      "precipitation_minimum": 0.0,
+      "precipitation_probability": 0.0,
+      "symbol": "cloudy",
+      "thunder_probability": 0.3
+     },
+     {
+      "hours": 6,
+      "precipitation": 0.0,
+      "precipitation_maximum": 0.0,
+      "precipitation_minimum": 0.0,
+      "precipitation_probability": 0.0,
+      "symbol": "cloudy",
+      "temperature_maximum": 2.9,
+      "temperature_minimum": 2.6
+     },
+     {
+      "hours": 12,
+      "precipitation_probability": 33.5,
+      "symbol": "cloudy"
+     }
+    ],
+    "relative_humidity": 96.3,
+    "temperature": 2.7,
+    "temperature_percentile_10": 1.2,
+    "temperature_percentile_90": 4.2,
+    "time": 1797876000,
+    "ultraviolet_index_clear_sky": 0.0,
+    "wind_from_direction": 221.0,
+    "wind_speed": 0.7,
+    "wind_speed_of_gust": 1.5
+   },
+   {
+    "air_pressure_at_sea_level": 1002.5,
+    "apparent_temperature": 2.6,
+    "cloud_area_fraction": 100.0,
+    "dew_point_temperature": 2.2,
+    "fog_area_fraction": 12.6,
+    "periods": [
+     {
+      "hours": 1,
+      "precipitation": 0.0,
+      "precipitation_maximum": 0.0,
+      "precipitation_minimum": 0.0,
+      "precipitation_probability": 0.0,
+      "symbol": "cloudy",
+      "thunder_probability": 0.2
+     },
+     {
+      "hours": 6,
+      "precipitation": 0.0,
+      "precipitation_maximum": 0.0,
+      "precipitation_minimum": 0.0,
+      "precipitation_probability": 0.4,
+      "symbol": "cloudy",
+      "temperature_maximum": 2.9,
+      "temperature_minimum": 2.7
+     },
+     {
+      "hours": 12,
+      "precipitation_probability": 39.7,
+      "symbol": "cloudy"
+     }
+    ],
+    "relative_humidity": 97.7,
+    "temperature": 2.6,
+    "temperature_percentile_10": 1.1,
+    "temperature_percentile_90": 4.2,
+    "time": 1797879600,
+    "ultraviolet_index_clear_sky": 0.0,
+    "wind_from_direction": 235.0,
+    "wind_speed": 0.6,
+    "wind_speed_of_gust": 1.2
+   },
+   {
+    "air_pressure_at_sea_level": 1002.9,
+    "apparent_temperature": 2.7,
+    "cloud_area_fraction": 99.8,
+    "dew_point_temperature": 2.3,
+    "fog_area_fraction": 13.5,
+    "periods": [
+     {
+      "hours": 1,
+      "precipitation": 0.0,
+      "precipitation_maximum": 0.0,
+      "precipitation_minimum": 0.0,
+      "precipitation_probability": 0.0,
+      "symbol": "cloudy",
+      "thunder_probability": 0.3
+     },
+     {
+      "hours": 6,
+      "precipitation": 0.0,
+      "precipitation_maximum": 0.0,
+      "precipitation_minimum": 0.0,
+      "precipitation_probability": 4.0,
+      "symbol": "cloudy",
+      "temperature_maximum": 2.9,
+      "temperature_minimum": 2.7
+     },
+     {
+      "hours": 12,
+      "precipitation_probability": 46.6,
+      "symbol": "cloudy"
+     }
+    ],
+    "relative_humidity": 98.6,
+    "temperature": 2.7,
+    "temperature_percentile_10": 1.2,
+    "temperature_percentile_90": 4.2,
+    "time": 1797883200,
+    "ultraviolet_index_clear_sky": 0.0,
+    "wind_from_direction": 277.0,
+    "wind_speed": 0.2,
+    "wind_speed_of_gust": 1.1
+   },
+   {
+    "air_pressure_at_sea_level": 1003.5,
+    "apparent_temperature": 2.8,
+    "cloud_area_fraction": 99.9,
+    "dew_point_temperature": 2.4,
+    "fog_area_fraction": 5.9,
+    "periods": [
+     {
+      "hours": 1,
+      "precipitation": 0.0,
+      "precipitation_maximum": 0.0,
+      "precipitation_minimum": 0.0,
+      "precipitation_probability": 0.0,
+      "symbol": "cloudy",
+      "thunder_probability": 0.2
+     },
+     {
+      "hours": 6,
+      "precipitation": 0.0,
+      "precipitation_maximum": 0.6,
+      "precipitation_minimum": 0.0,
+      "precipitation_probability": 12.2,
+      "symbol": "cloudy",
+      "temperature_maximum": 3.0,
+      "temperature_minimum": 2.7
+     },
+     {
+      "hours": 12,
+      "precipitation_probability": 56.4,
+      "symbol": "cloudy"
+     }
+    ],
+    "relative_humidity": 98.2,
+    "temperature": 2.8,
+    "temperature_percentile_10": 1.3,
+    "temperature_percentile_90": 4.3,
+    "time": 1797886800,
+    "ultraviolet_index_clear_sky": 0.0,
+    "wind_from_direction": 70.0,
+    "wind_speed": 0.1,
+    "wind_speed_of_gust": 0.6
+   },
+   {
+    "air_pressure_at_sea_level": 1003.7,
+    "apparent_temperature": 2.9,
+    "cloud_area_fraction": 100.0,
+    "dew_point_temperature": 2.3,
+    "fog_area_fraction": 0.0,
+    "periods": [
+     {
+      "hours": 1,
+      "precipitation": 0.0,
+      "precipitation_maximum": 0.0,
+      "precipitation_minimum": 0.0,
+      "precipitation_probability": 0.3,
+      "symbol": "cloudy",
+      "thunder_probability": 0.3
+     },
+     {
+      "hours": 6,
+      "precipitation": 0.0,
+      "precipitation_maximum": 0.6,
+      "precipitation_minimum": 0.0,
+      "precipitation_probability": 15.9,
+      "symbol": "cloudy",
+      "temperature_maximum": 3.0,
+      "temperature_minimum": 2.7
+     },
+     {
+      "hours": 12,
+      "precipitation_probability": 64.5,
+      "symbol": "cloudy"
+     }
+    ],
+    "relative_humidity": 96.5,
+    "temperature": 2.9,
+    "temperature_percentile_10": 1.3,
+    "temperature_percentile_90": 4.4,
+    "time": 1797890400,
+    "ultraviolet_index_clear_sky": 0.0,
+    "wind_from_direction": 35.0,
+    "wind_speed": 0.5,
+    "wind_speed_of_gust": 1.0
+   },
+   {
+    "air_pressure_at_sea_level": 1004.4,
+    "apparent_temperature": 2.9,
+    "cloud_area_fraction": 100.0,
+    "dew_point_temperature": 2.1,
+    "fog_area_fraction": 0.0,
+    "periods": [
+     {
+      "hours": 1,
+      "precipitation": 0.0,
+      "precipitation_maximum": 0.0,
+      "precipitation_minimum": 0.0,
+      "precipitation_probability": 2.1,
+      "symbol": "cloudy",
+      "thunder_probability": 0.2
+     },
+     {
+      "hours": 6,
+      "precipitation": 0.0,
+      "precipitation_maximum": 0.7,
+      "precipitation_minimum": 0.0,
+      "precipitation_probability": 21.3,
+      "symbol": "cloudy",
+      "temperature_maximum": 3.1,
+      "temperature_minimum": 2.7
+     },
+     {
+      "hours": 12,
+      "precipitation_probability": 65.7,
+      "symbol": "cloudy"
+     }
+    ],
+    "relative_humidity": 95.9,
+    "temperature": 2.9,
+    "temperature_percentile_10": 1.3,
+    "temperature_percentile_90": 4.4,
+    "time": 1797894000,
+    "ultraviolet_index_clear_sky": 0.0,
+    "wind_from_direction": 191.0,
+    "wind_speed": 0.4,
+    "wind_speed_of_gust": 1.1
+   },
+   {
+    "air_pressure_at_sea_level": 1004.9,
+    "apparent_temperature": 2.7,
+    "cloud_area_fraction": 100.0,
+    "dew_point_temperature": 1.8,
+    "fog_area_fraction": 0.0,
+    "periods": [
+     {
+      "hours": 1,
+      "precipitation": 0.0,
+      "precipitation_maximum": 0.0,
+      "precipitation_minimum": 0.0,
+      "precipitation_probability": 8.8,
+      "symbol": "cloudy",
+      "thunder_probability": 0.4
+     },
+     {
+      "hours": 6,
+      "precipitation": 0.0,
+      "precipitation_maximum": 0.8,
+      "precipitation_minimum": 0.0,
+      "precipitation_probability": 26.1,
+      "symbol": "cloudy",
+      "temperature_maximum": 3.2,
+      "temperature_minimum": 2.8
+     },
+     {
+      "hours": 12,
+      "precipitation_probability": 67.3,
+      "symbol": "cloudy"
+     }
+    ],
+    "relative_humidity": 94.4,
+    "temperature": 2.7,
+    "temperature_percentile_10": 1.2,
+    "temperature_percentile_90": 4.2,
+    "time": 1797897600,
+    "ultraviolet_index_clear_sky": 0.0,
+    "wind_from_direction": 234.0,
+    "wind_speed": 0.5,
+    "wind_speed_of_gust": 1.3
+   },
+   {
+    "air_pressure_at_sea_level": 1005.2,
+    "apparent_temperature": 2.8,
+    "cloud_area_fraction": 100.0,
+    "dew_point_temperature": 1.8,
+    "fog_area_fraction": 0.0,
+    "periods": [
+     {
+      "hours": 1,
+      "precipitation": 0.0,
+      "precipitation_maximum": 0.2,
+      "precipitation_minimum": 0.0,
+      "precipitation_probability": 17.5,
+      "symbol": "cloudy",
+      "thunder_probability": 0.3
+     },
+     {
+      "hours": 6,
+      "precipitation": 0.0,
+      "precipitation_maximum": 0.9,
+      "precipitation_minimum": 0.0,
+      "precipitation_probability": 29.4,
+      "symbol": "cloudy",
+      "temperature_maximum": 3.3,
+      "temperature_minimum": 2.9
+     },
+     {
+      "hours": 12,
+      "precipitation_probability": 71.8,
+      "symbol": "lightrain"
+     }
+    ],
+    "relative_humidity": 94.2,
+    "temperature": 2.8,
+    "temperature_percentile_10": 1.3,
+    "temperature_percentile_90": 4.3,
+    "time": 1797901200,
+    "ultraviolet_index_clear_sky": 0.0,
+    "wind_from_direction": 60.0,
+    "wind_speed": 0.3,
+    "wind_speed_of_gust": 0.9
+   },
+   {
+    "air_pressure_at_sea_level": 1005.7,
+    "apparent_temperature": 2.9,
+    "cloud_area_fraction": 100.0,
+    "dew_point_temperature": 2.0,
+    "fog_area_fraction": 0.0,
+    "periods": [
+     {
+      "hours": 1,
+      "precipitation": 0.0,
+      "precipitation_maximum": 0.2,
+      "precipitation_minimum": 0.0,
+      "precipitation_probability": 20.3,
+      "symbol": "cloudy",
+      "thunder_probability": 0.6
+     },
+     {
+      "hours": 6,
+      "precipitation": 0.0,
+      "precipitation_maximum": 1.0,
+      "precipitation_minimum": 0.0,
+      "precipitation_probability": 33.7,
+      "symbol": "cloudy",
+      "temperature_maximum": 3.4,
+      "temperature_minimum": 3.0
+     },
+     {
+      "hours": 12,
+      "precipitation_probability": 76.1,
+      "symbol": "lightrain"
+     }
+    ],
+    "relative_humidity": 94.8,
+    "temperature": 2.9,
+    "temperature_percentile_10": 1.5,
+    "temperature_percentile_90": 4.3,
+    "time": 1797904800,
+    "ultraviolet_index_clear_sky": 0.0,
+    "wind_from_direction": 59.0,
+    "wind_speed": 0.3,
+    "wind_speed_of_gust": 1.3
+   },
+   {
+    "air_pressure_at_sea_level": 1006.0,
+    "apparent_temperature": 1.7,
+    "cloud_area_fraction": 100.0,
+    "dew_point_temperature": 2.0,
+    "fog_area_fraction": 0.0,
+    "periods": [
+     {
+      "hours": 1,
+      "precipitation": 0.0,
+      "precipitation_maximum": 0.2,
+      "precipitation_minimum": 0.0,
+      "precipitation_probability": 16.9,
+      "symbol": "cloudy",
+      "thunder_probability": 0.6
+     },
+     {
+      "hours": 6,
+      "precipitation": 0.0,
+      "precipitation_maximum": 1.4,
+      "precipitation_minimum": 0.0,
+      "precipitation_probability": 37.6,
+      "symbol": "cloudy",
+      "temperature_maximum": 3.6,
+      "temperature_minimum": 3.0
+     },
+     {
+      "hours": 12,
+      "precipitation_probability": 77.2,
+      "symbol": "lightrain"
+     }
+    ],
+    "relative_humidity": 93.8,
+    "temperature": 3.0,
+    "temperature_percentile_10": 1.6,
+    "temperature_percentile_90": 4.4,
+    "time": 1797908400,
+    "ultraviolet_index_clear_sky": 0.0,
+    "wind_from_direction": 64.0,
+    "wind_speed": 1.5,
+    "wind_speed_of_gust": 2.5
+   },
+   {
+    "air_pressure_at_sea_level": 1006.7,
+    "apparent_temperature": 3.0,
+    "cloud_area_fraction": 100.0,
+    "dew_point_temperature": 2.2,
+    "fog_area_fraction": 0.0,
+    "periods": [
+     {
+      "hours": 1,
+      "precipitation": 0.0,
+      "precipitation_maximum": 0.2,
+      "precipitation_minimum": 0.0,
+      "precipitation_probability": 17.2,
+      "symbol": "cloudy",
+      "thunder_probability": 0.5
+     },
+     {
+      "hours": 6,
+      "precipitation": 0.0,
+      "precipitation_maximum": 1.9,
+      "precipitation_minimum": 0.0,
+      "precipitation_probability": 46.7,
+      "symbol": "cloudy",
+      "temperature_maximum": 3.8,
+      "temperature_minimum": 3.1
+     },
+     {
+      "hours": 12,
+      "precipitation_probability": 76.7,
+      "symbol": "lightrain"
+     }
+    ],
+    "relative_humidity": 95.0,
+    "temperature": 3.0,
+    "temperature_percentile_10": 1.6,
+    "temperature_percentile_90": 4.4,
+    "time": 1797912000,
+    "ultraviolet_index_clear_sky": 0.0,
+    "wind_from_direction": 13.0,
+    "wind_speed": 0.5,
+    "wind_speed_of_gust": 2.5
+   },
+   {
+    "air_pressure_at_sea_level": 1007.1,
+    "apparent_temperature": 1.1,
+    "cloud_area_fraction": 100.0,
+    "dew_point_temperature": 2.1,
+    "fog_area_fraction": 0.0,
+    "periods": [
+     {
+      "hours": 1,
+      "precipitation": 0.0,
+      "precipitation_maximum": 0.2,
+      "precipitation_minimum": 0.0,
+      "precipitation_probability": 18.0,
+      "symbol": "cloudy",
+      "thunder_probability": 0.5
+     },
+     {
+      "hours": 6,
+      "precipitation": 0.0,
+      "precipitation_maximum": 2.5,
+      "precipitation_minimum": 0.0,
+      "precipitation_probability": 49.5,
+      "symbol": "cloudy",
+      "temperature_maximum": 3.9,
+      "temperature_minimum": 3.2
+     },
+     {
+      "hours": 12,
+      "precipitation_probability": 74.8,
+      "symbol": "lightrain"
+     }
+    ],
+    "relative_humidity": 94.0,
+    "temperature": 3.1,
+    "temperature_percentile_10": 1.7,
+    "temperature_percentile_90": 4.5,
+    "time": 1797915600,
+    "ultraviolet_index_clear_sky": 0.0,
+    "wind_from_direction": 54.0,
+    "wind_speed": 2.0,
+    "wind_speed_of_gust": 3.3
+   },
+   {
+    "air_pressure_at_sea_level": 1007.7,
+    "apparent_temperature": 1.3,
+    "cloud_area_fraction": 100.0,
+    "dew_point_temperature": 2.3,
+    "fog_area_fraction": 0.0,
+    "periods": [
+     {
+      "hours": 1,
+      "precipitation": 0.0,
+      "precipitation_maximum": 0.2,
+      "precipitation_minimum": 0.0,
+      "precipitation_probability": 22.1,
+      "symbol": "cloudy",
+      "thunder_probability": 0.5
+     },
+     {
+      "hours": 6,
+      "precipitation": 0.0,
+      "precipitation_maximum": 2.9,
+      "precipitation_minimum": 0.0,
+      "precipitation_probability": 49.2,
+      "symbol": "cloudy",
+      "temperature_maximum": 4.1,
+      "temperature_minimum": 3.3
+     },
+     {
+      "hours": 12,
+      "precipitation_probability": 74.9,
+      "symbol": "lightrain"
+     }
+    ],
+    "relative_humidity": 94.4,
+    "temperature": 3.2,
+    "temperature_percentile_10": 1.8,
+    "temperature_percentile_90": 4.6,
+    "time": 1797919200,
+    "ultraviolet_index_clear_sky": 0.0,
+    "wind_from_direction": 57.0,
+    "wind_speed": 2.0,
+    "wind_speed_of_gust": 3.7
+   },
+   {
+    "air_pressure_at_sea_level": 1008.6,
+    "apparent_temperature": 1.9,
+    "cloud_area_fraction": 100.0,
+    "dew_point_temperature": 2.5,
+    "fog_area_fraction": 0.0,
+    "periods": [
+     {
+      "hours": 1,
+      "precipitation": 0.0,
+      "precipitation_maximum": 0.4,
+      "precipitation_minimum": 0.0,
+      "precipitation_probability": 24.7,
+      "symbol": "cloudy",
+      "thunder_probability": 0.3
+     },
+     {
+      "hours": 6,
+      "precipitation": 0.6,
+      "precipitation_maximum": 3.3,
+      "precipitation_minimum": 0.1,
+      "precipitation_probability": 53.2,
+      "symbol": "lightrain",
+      "temperature_maximum": 4.1,
+      "temperature_minimum": 3.4
+     },
+     {
+      "hours": 12,
+      "precipitation_probability": 74.0,
+      "symbol": "lightrain"
+     }
+    ],
+    "relative_humidity": 95.0,
+    "temperature": 3.3,
+    "temperature_percentile_10": 1.9,
+    "temperature_percentile_90": 4.8,
+    "time": 1797922800,
+    "ultraviolet_index_clear_sky": 0.0,
+    "wind_from_direction": 66.0,
+    "wind_speed": 1.6,
+    "wind_speed_of_gust": 3.4
+   },
+   {
+    "air_pressure_at_sea_level": 1009.3,
+    "apparent_temperature": 1.2,
+    "cloud_area_fraction": 100.0,
+    "dew_point_temperature": 2.7,
+    "fog_area_fraction": 0.0,
+    "periods": [
+     {
+      "hours": 1,
+      "precipitation": 0.0,
+      "precipitation_maximum": 0.6,
+      "precipitation_minimum": 0.0,
+      "precipitation_probability": 33.5,
+      "symbol": "cloudy",
+      "thunder_probability": 0.5
+     },
+     {
+      "hours": 6,
+      "precipitation": 0.7,
+      "precipitation_maximum": 3.6,
+      "precipitation_minimum": 0.2,
+      "precipitation_probability": 55.9,
+      "symbol": "lightrain",
+      "temperature_maximum": 4.2,
+      "temperature_minimum": 3.6
+     },
+     {
+      "hours": 12,
+      "precipitation_probability": 73.9,
+      "symbol": "lightrain"
+     }
+    ],
+    "relative_humidity": 95.6,
+    "temperature": 3.4,
+    "temperature_percentile_10": 1.9,
+    "temperature_percentile_90": 5.0,
+    "time": 1797926400,
+    "ultraviolet_index_clear_sky": 0.0,
+    "wind_from_direction": 62.0,
+    "wind_speed": 2.3,
+    "wind_speed_of_gust": 3.7
+   },
+   {
+    "air_pressure_at_sea_level": 1010.0,
+    "apparent_temperature": 1.8,
+    "cloud_area_fraction": 100.0,
+    "dew_point_temperature": 2.9,
+    "fog_area_fraction": 0.0,
+    "periods": [
+     {
+      "hours": 1,
+      "precipitation": 0.0,
+      "precipitation_maximum": 0.7,
+      "precipitation_minimum": 0.0,
+      "precipitation_probability": 41.9,
+      "symbol": "cloudy",
+      "thunder_probability": 0.4
+     },
+     {
+      "hours": 6,
+      "precipitation": 0.8,
+      "precipitation_maximum": 3.6,
+      "precipitation_minimum": 0.2,
+      "precipitation_probability": 62.0,
+      "symbol": "lightrain",
+      "temperature_maximum": 4.2,
+      "temperature_minimum": 3.8
+     },
+     {
+      "hours": 12,
+      "precipitation_probability": 77.9,
+      "symbol": "lightrain"
+     }
+    ],
+    "relative_humidity": 96.0,
+    "temperature": 3.6,
+    "temperature_percentile_10": 2.0,
+    "temperature_percentile_90": 5.2,
+    "time": 1797930000,
+    "ultraviolet_index_clear_sky": 0.0,
+    "wind_from_direction": 79.0,
+    "wind_speed": 1.9,
+    "wind_speed_of_gust": 4.6
+   },
+   {
+    "air_pressure_at_sea_level": 1010.4,
+    "apparent_temperature": 1.8,
+    "cloud_area_fraction": 100.0,
+    "dew_point_temperature": 2.8,
+    "fog_area_fraction": 0.0,
+    "periods": [
+     {
+      "hours": 1,
+      "precipitation": 0.0,
+      "precipitation_maximum": 0.9,
+      "precipitation_minimum": 0.0,
+      "precipitation_probability": 38.9,
+      "symbol": "cloudy",
+      "thunder_probability": 0.4
+     },
+     {
+      "hours": 6,
+      "precipitation": 0.8,
+      "precipitation_maximum": 3.4,
+      "precipitation_minimum": 0.2,
+      "precipitation_probability": 61.7,
+      "symbol": "lightrain",
+      "temperature_maximum": 4.2,
+      "temperature_minimum": 3.9
+     },
+     {
+      "hours": 12,
+      "precipitation_probability": 78.5,
+      "symbol": "lightrain"
+     }
+    ],
+    "relative_humidity": 94.2,
+    "temperature": 3.8,
+    "temperature_percentile_10": 2.2,
+    "temperature_percentile_90": 5.4,
+    "time": 1797933600,
+    "ultraviolet_index_clear_sky": 0.1,
+    "wind_from_direction": 54.0,
+    "wind_speed": 2.2,
+    "wind_speed_of_gust": 3.8
+   },
+   {
+    "air_pressure_at_sea_level": 1010.8,
+    "apparent_temperature": 1.8,
+    "cloud_area_fraction": 100.0,
+    "dew_point_temperature": 2.7,
+    "fog_area_fraction": 0.0,
+    "periods": [
+     {
+      "hours": 1,
+      "precipitation": 0.0,
+      "precipitation_maximum": 0.7,
+      "precipitation_minimum": 0.0,
+      "precipitation_probability": 39.0,
+      "symbol": "cloudy",
+      "thunder_probability": 0.5
+     },
+     {
+      "hours": 6,
+      "precipitation": 0.8,
+      "precipitation_maximum": 3.2,
+      "precipitation_minimum": 0.1,
+      "precipitation_probability": 59.9,
+      "symbol": "lightrain",
+      "temperature_maximum": 4.2,
+      "temperature_minimum": 4.1
+     },
+     {
+      "hours": 12,
+      "precipitation_probability": 79.3,
+      "symbol": "lightrain"
+     }
+    ],
+    "relative_humidity": 92.6,
+    "temperature": 3.9,
+    "temperature_percentile_10": 2.3,
+    "temperature_percentile_90": 5.6,
+    "time": 1797937200,
+    "ultraviolet_index_clear_sky": 0.1,
+    "wind_from_direction": 54.0,
+    "wind_speed": 2.3,
+    "wind_speed_of_gust": 3.7
+   },
+   {
+    "air_pressure_at_sea_level": 1011.4,
+    "apparent_temperature": 3.0,
+    "cloud_area_fraction": 100.0,
+    "dew_point_temperature": 2.9,
+    "fog_area_fraction": 0.0,
+    "periods": [
+     {
+      "hours": 1,
+      "precipitation": 0.0,
+      "precipitation_maximum": 0.7,
+      "precipitation_minimum": 0.0,
+      "precipitation_probability": 42.6,
+      "symbol": "cloudy",
+      "thunder_probability": 0.6
+     },
+     {
+      "hours": 6,
+      "precipitation": 0.7,
+      "precipitation_maximum": 2.9,
+      "precipitation_minimum": 0.1,
+      "precipitation_probability": 58.3,
+      "symbol": "lightrain",
+      "temperature_maximum": 4.2,
+      "temperature_minimum": 3.8
+     },
+     {
+      "hours": 12,
+      "precipitation_probability": 79.4,
+      "symbol": "lightrain"
+     }
+    ],
+    "relative_humidity": 93.0,
+    "temperature": 4.1,
+    "temperature_percentile_10": 2.5,
+    "temperature_percentile_90": 5.6,
+    "time": 1797940800,
+    "ultraviolet_index_clear_sky": 0.1,
+    "wind_from_direction": 62.0,
+    "wind_speed": 1.4,
+    "wind_speed_of_gust": 3.6
+   },
+   {
+    "air_pressure_at_sea_level": 1012.0,
+    "apparent_temperature": 4.1,
+    "cloud_area_fraction": 100.0,
+    "dew_point_temperature": 3.2,
+    "fog_area_fraction": 0.0,
+    "periods": [
+     {
+      "hours": 1,
+      "precipitation": 0.0,
+      "precipitation_maximum": 0.6,
+      "precipitation_minimum": 0.0,
+      "precipitation_probability": 48.8,
+      "symbol": "cloudy",
+      "thunder_probability": 0.5
+     },
+     {
+      "hours": 6,
+      "precipitation": 0.7,
+      "precipitation_maximum": 2.7,
+      "precipitation_minimum": 0.1,
+      "precipitation_probability": 56.5,
+      "symbol": "lightrain",
+      "temperature_maximum": 4.2,
+      "temperature_minimum": 3.8
+     },
+     {
+      "hours": 12,
+      "precipitation_probability": 80.5,
+      "symbol": "lightrain"
+     }
+    ],
+    "relative_humidity": 94.1,
+    "temperature": 4.1,
+    "temperature_percentile_10": 2.5,
+    "temperature_percentile_90": 5.9,
+    "time": 1797944400,
+    "ultraviolet_index_clear_sky": 0.1,
+    "wind_from_direction": 145.0,
+    "wind_speed": 0.7,
+    "wind_speed_of_gust": 2.2
+   },
+   {
+    "air_pressure_at_sea_level": 1012.3,
+    "apparent_temperature": 3.1,
+    "cloud_area_fraction": 100.0,
+    "dew_point_temperature": 3.2,
+    "fog_area_fraction": 0.0,
+    "periods": [
+     {
+      "hours": 1,
+      "precipitation": 0.0,
+      "precipitation_maximum": 0.6,
+      "precipitation_minimum": 0.0,
+      "precipitation_probability": 46.0,
+      "symbol": "cloudy",
+      "thunder_probability": 0.4
+     },
+     {
+      "hours": 6,
+      "precipitation": 0.5,
+      "precipitation_maximum": 2.6,
+      "precipitation_minimum": 0.1,
+      "precipitation_probability": 50.5,
+      "symbol": "lightrain",
+      "temperature_maximum": 4.1,
+      "temperature_minimum": 3.7
+     },
+     {
+      "hours": 12,
+      "precipitation_probability": 82.0,
+      "symbol": "lightrain"
+     }
+    ],
+    "relative_humidity": 93.8,
+    "temperature": 4.2,
+    "temperature_percentile_10": 2.5,
+    "temperature_percentile_90": 5.8,
+    "time": 1797948000,
+    "ultraviolet_index_clear_sky": 0.0,
+    "wind_from_direction": 143.0,
+    "wind_speed": 1.4,
+    "wind_speed_of_gust": 2.4
+   },
+   {
+    "air_pressure_at_sea_level": 1012.7,
+    "apparent_temperature": 4.1,
+    "cloud_area_fraction": 100.0,
+    "dew_point_temperature": 3.1,
+    "fog_area_fraction": 0.0,
+    "periods": [
+     {
+      "hours": 1,
+      "precipitation": 0.0,
+      "precipitation_maximum": 0.5,
+      "precipitation_minimum": 0.0,
+      "precipitation_probability": 39.9,
+      "symbol": "cloudy",
+      "thunder_probability": 0.4
+     },
+     {
+      "hours": 6,
+      "precipitation": 0.5,
+      "precipitation_maximum": 2.5,
+      "precipitation_minimum": 0.1,
+      "precipitation_probability": 52.7,
+      "symbol": "lightrain",
+      "temperature_maximum": 4.1,
+      "temperature_minimum": 3.7
+     },
+     {
+      "hours": 12,
+      "precipitation_probability": 82.7,
+      "symbol": "lightrain"
+     }
+    ],
+    "relative_humidity": 94.0,
+    "temperature": 4.1,
+    "temperature_percentile_10": 2.5,
+    "temperature_percentile_90": 5.7,
+    "time": 1797951600,
+    "ultraviolet_index_clear_sky": 0.0,
+    "wind_from_direction": 149.0,
+    "wind_speed": 1.2,
+    "wind_speed_of_gust": 2.4
+   },
+   {
+    "air_pressure_at_sea_level": 1013.1,
+    "apparent_temperature": 4.1,
+    "cloud_area_fraction": 100.0,
+    "dew_point_temperature": 3.2,
+    "fog_area_fraction": 0.0,
+    "periods": [
+     {
+      "hours": 1,
+      "precipitation": 0.0,
+      "precipitation_maximum": 0.5,
+      "precipitation_minimum": 0.0,
+      "precipitation_probability": 33.1,
+      "symbol": "cloudy",
+      "thunder_probability": 0.6
+     },
+     {
+      "hours": 6,
+      "precipitation": 0.5,
+      "precipitation_maximum": 2.6,
+      "precipitation_minimum": 0.1,
+      "precipitation_probability": 51.3,
+      "symbol": "lightrain",
+      "temperature_maximum": 4.1,
+      "temperature_minimum": 3.6
+     },
+     {
+      "hours": 12,
+      "precipitation_probability": 82.1,
+      "symbol": "lightrain"
+     }
+    ],
+    "relative_humidity": 94.2,
+    "temperature": 4.1,
+    "temperature_percentile_10": 2.4,
+    "temperature_percentile_90": 5.8,
+    "time": 1797955200,
+    "ultraviolet_index_clear_sky": 0.0,
+    "wind_from_direction": 179.0,
+    "wind_speed": 0.6,
+    "wind_speed_of_gust": 2.1
+   },
+   {
+    "air_pressure_at_sea_level": 1013.6,
+    "apparent_temperature": 4.1,
+    "cloud_area_fraction": 100.0,
+    "dew_point_temperature": 3.1,
+    "fog_area_fraction": 0.0,
+    "periods": [
+     {
+      "hours": 1,
+      "precipitation": 0.0,
+      "precipitation_maximum": 0.5,
+      "precipitation_minimum": 0.0,
+      "precipitation_probability": 30.8,
+      "symbol": "cloudy",
+      "thunder_probability": 0.8
+     },
+     {
+      "hours": 6,
+      "precipitation": 0.8,
+      "precipitation_maximum": 2.8,
+      "precipitation_minimum": 0.1,
+      "precipitation_probability": 54.4,
+      "symbol": "lightrain",
+      "temperature_maximum": 3.8,
+      "temperature_minimum": 3.6
+     },
+     {
+      "hours": 12,
+      "precipitation_probability": 84.1,
+      "symbol": "lightrain"
+     }
+    ],
+    "relative_humidity": 94.0,
+    "temperature": 4.1,
+    "temperature_percentile_10": 2.3,
+    "temperature_percentile_90": 5.8,
+    "time": 1797958800,
+    "ultraviolet_index_clear_sky": 0.0,
+    "wind_from_direction": 160.0,
+    "wind_speed": 1.0,
+    "wind_speed_of_gust": 1.7
+   },
+   {
+    "air_pressure_at_sea_level": 1014.0,
+    "apparent_temperature": 3.8,
+    "cloud_area_fraction": 100.0,
+    "dew_point_temperature": 2.9,
+    "fog_area_fraction": 0.0,
+    "periods": [
+     {
+      "hours": 1,
+      "precipitation": 0.0,
+      "precipitation_maximum": 0.5,
+      "precipitation_minimum": 0.0,
+      "precipitation_probability": 30.6,
+      "symbol": "cloudy",
+      "thunder_probability": 0.8
+     },
+     {
+      "hours": 6,
+      "precipitation": 0.9,
+      "precipitation_maximum": 3.0,
+      "precipitation_minimum": 0.1,
+      "precipitation_probability": 57.5,
+      "symbol": "lightrain",
+      "temperature_maximum": 3.8,
+      "temperature_minimum": 3.6
+     },
+     {
+      "hours": 12,
+      "precipitation_probability": 87.4,
+      "symbol": "lightrain"
+     }
+    ],
+    "relative_humidity": 94.8,
+    "temperature": 3.8,
+    "temperature_percentile_10": 2.1,
+    "temperature_percentile_90": 5.5,
+    "time": 1797962400,
+    "ultraviolet_index_clear_sky": 0.0,
+    "wind_from_direction": 148.0,
+    "wind_speed": 0.7,
+    "wind_speed_of_gust": 2.3
+   },
+   {
+    "air_pressure_at_sea_level": 1014.3,
+    "apparent_temperature": 3.8,
+    "cloud_area_fraction": 100.0,
+    "dew_point_temperature": 2.9,
+    "fog_area_fraction": 0.0,
+    "periods": [
+     {
+      "hours": 1,
+      "precipitation": 0.0,
+      "precipitation_maximum": 0.4,
+      "precipitation_minimum": 0.0,
+      "precipitation_probability": 28.1,
+      "symbol": "cloudy",
+      "thunder_probability": 0.8
+     },
+     {
+      "hours": 6,
+      "precipitation": 0.9,
+      "precipitation_maximum": 3.3,
+      "precipitation_minimum": 0.2,
+      "precipitation_probability": 61.0,
+      "symbol": "lightrain",
+      "temperature_maximum": 3.7,
+      "temperature_minimum": 3.6
+     }
+    ],
+    "relative_humidity": 94.3,
+    "temperature": 3.8,
+    "temperature_percentile_10": 2.1,
+    "temperature_percentile_90": 5.5,
+    "time": 1797966000,
+    "ultraviolet_index_clear_sky": 0.0,
+    "wind_from_direction": 265.0,
+    "wind_speed": 0.4,
+    "wind_speed_of_gust": 1.6
+   },
+   {
+    "air_pressure_at_sea_level": 1014.6,
+    "apparent_temperature": 3.7,
+    "cloud_area_fraction": 100.0,
+    "dew_point_temperature": 2.8,
+    "fog_area_fraction": 0.0,
+    "periods": [
+     {
+      "hours": 1,
+      "precipitation": 0.2,
+      "precipitation_maximum": 0.5,
+      "precipitation_minimum": 0.0,
+      "precipitation_probability": 37.7,
+      "symbol": "lightrain",
+      "thunder_probability": 1.0
+     },
+     {
+      "hours": 6,
+      "precipitation": 1.2,
+      "precipitation_maximum": 3.6,
+      "precipitation_minimum": 0.2,
+      "precipitation_probability": 66.0,
+      "symbol": "lightrain",
+      "temperature_maximum": 3.8,
+      "temperature_minimum": 3.6
+     }
+    ],
+    "relative_humidity": 94.6,
+    "temperature": 3.7,
+    "temperature_percentile_10": 2.0,
+    "temperature_percentile_90": 5.4,
+    "time": 1797969600,
+    "ultraviolet_index_clear_sky": 0.0,
+    "wind_from_direction": 351.0,
+    "wind_speed": 0.1,
+    "wind_speed_of_gust": 1.1
+   },
+   {
+    "air_pressure_at_sea_level": 1014.6,
+    "apparent_temperature": 3.7,
+    "cloud_area_fraction": 100.0,
+    "dew_point_temperature": 2.8,
+    "fog_area_fraction": 0.0,
+    "periods": [
+     {
+      "hours": 1,
+      "precipitation": 0.0,
+      "precipitation_maximum": 0.7,
+      "precipitation_minimum": 0.0,
+      "precipitation_probability": 36.9,
+      "symbol": "cloudy",
+      "thunder_probability": 0.8
+     },
+     {
+      "hours": 6,
+      "precipitation": 1.2,
+      "precipitation_maximum": 3.6,
+      "precipitation_minimum": 0.3,
+      "precipitation_probability": 68.6,
+      "symbol": "lightrain",
+      "temperature_maximum": 4.0,
+      "temperature_minimum": 3.6
+     }
+    ],
+    "relative_humidity": 94.8,
+    "temperature": 3.7,
+    "temperature_percentile_10": 1.9,
+    "temperature_percentile_90": 5.4,
+    "time": 1797973200,
+    "ultraviolet_index_clear_sky": 0.0,
+    "wind_from_direction": 169.0,
+    "wind_speed": 0.9,
+    "wind_speed_of_gust": 1.9
+   },
+   {
+    "air_pressure_at_sea_level": 1014.5,
+    "apparent_temperature": 3.6,
+    "cloud_area_fraction": 100.0,
+    "dew_point_temperature": 2.9,
+    "fog_area_fraction": 0.0,
+    "periods": [
+     {
+      "hours": 1,
+      "precipitation": 0.3,
+      "precipitation_maximum": 0.8,
+      "precipitation_minimum": 0.0,
+      "precipitation_probability": 43.4,
+      "symbol": "lightrain",
+      "thunder_probability": 1.3
+     },
+     {
+      "hours": 6,
+      "precipitation": 1.2,
+      "precipitation_maximum": 3.2,
+      "precipitation_minimum": 0.3,
+      "precipitation_probability": 69.4,
+      "symbol": "lightrain",
+      "temperature_maximum": 4.3,
+      "temperature_minimum": 3.6
+     }
+    ],
+    "relative_humidity": 95.6,
+    "temperature": 3.6,
+    "temperature_percentile_10": 1.7,
+    "temperature_percentile_90": 5.5,
+    "time": 1797976800,
+    "ultraviolet_index_clear_sky": 0.0,
+    "wind_from_direction": 170.0,
+    "wind_speed": 1.0,
+    "wind_speed_of_gust": 1.8
+   },
+   {
+    "air_pressure_at_sea_level": 1014.1,
+    "apparent_temperature": 2.7,
+    "cloud_area_fraction": 100.0,
+    "dew_point_temperature": 3.0,
+    "fog_area_fraction": 0.0,
+    "periods": [
+     {
+      "hours": 1,
+      "precipitation": 0.1,
+      "precipitation_maximum": 0.8,
+      "precipitation_minimum": 0.0,
+      "precipitation_probability": 42.4,
+      "symbol": "lightrain",
+      "thunder_probability": 0.9
+     },
+     {
+      "hours": 6,
+      "precipitation": 1.0,
+      "precipitation_maximum": 3.0,
+      "precipitation_minimum": 0.4,
+      "precipitation_probability": 72.1,
+      "symbol": "lightrain",
+      "temperature_maximum": 4.4,
+      "temperature_minimum": 3.6
+     }
+    ],
+    "relative_humidity": 96.0,
+    "temperature": 3.7,
+    "temperature_percentile_10": 1.7,
+    "temperature_percentile_90": 5.6,
+    "time": 1797980400,
+    "ultraviolet_index_clear_sky": 0.0,
+    "wind_from_direction": 143.0,
+    "wind_speed": 1.3,
+    "wind_speed_of_gust": 2.5
+   },
+   {
+    "air_pressure_at_sea_level": 1013.9,
+    "apparent_temperature": 2.5,
+    "cloud_area_fraction": 100.0,
+    "dew_point_temperature": 2.8,
+    "fog_area_fraction": 0.0,
+    "periods": [
+     {
+      "hours": 1,
+      "precipitation": 0.1,
+      "precipitation_maximum": 0.8,
+      "precipitation_minimum": 0.0,
+      "precipitation_probability": 54.0,
+      "symbol": "lightrain",
+      "thunder_probability": 1.1
+     },
+     {
+      "hours": 6,
+      "precipitation": 1.0,
+      "precipitation_maximum": 3.0,
+      "precipitation_minimum": 0.4,
+      "precipitation_probability": 76.0,
+      "symbol": "lightrain",
+      "temperature_maximum": 4.4,
+      "temperature_minimum": 3.6
+     },
+     {
+      "hours": 12,
+      "precipitation_probability": 58.0,
+      "symbol": "cloudy"
+     }
+    ],
+    "relative_humidity": 95.4,
+    "temperature": 3.6,
+    "temperature_percentile_10": 1.5,
+    "temperature_percentile_90": 5.6,
+    "time": 1797984000,
+    "ultraviolet_index_clear_sky": 0.0,
+    "wind_from_direction": 207.0,
+    "wind_speed": 1.4,
+    "wind_speed_of_gust": 2.6
+   },
+   {
+    "air_pressure_at_sea_level": 1013.7,
+    "apparent_temperature": 2.2,
+    "cloud_area_fraction": 100.0,
+    "dew_point_temperature": 3.0,
+    "fog_area_fraction": 0.0,
+    "periods": [
+     {
+      "hours": 1,
+      "precipitation": 0.2,
+      "precipitation_maximum": 0.8,
+      "precipitation_minimum": 0.0,
+      "precipitation_probability": 55.6,
+      "symbol": "lightrain",
+      "thunder_probability": 0.9
+     }
+    ],
+    "relative_humidity": 96.6,
+    "temperature": 3.6,
+    "temperature_percentile_10": 1.4,
+    "temperature_percentile_90": 5.7,
+    "time": 1797987600,
+    "ultraviolet_index_clear_sky": 0.0,
+    "wind_from_direction": 267.0,
+    "wind_speed": 1.6,
+    "wind_speed_of_gust": 2.6
+   },
+   {
+    "air_pressure_at_sea_level": 1013.5,
+    "apparent_temperature": 3.8,
+    "cloud_area_fraction": 100.0,
+    "dew_point_temperature": 3.3,
+    "fog_area_fraction": 0.2,
+    "periods": [
+     {
+      "hours": 1,
+      "precipitation": 0.1,
+      "precipitation_maximum": 0.5,
+      "precipitation_minimum": 0.0,
+      "precipitation_probability": 42.1,
+      "symbol": "lightrain",
+      "thunder_probability": 0.9
+     }
+    ],
+    "relative_humidity": 97.4,
+    "temperature": 3.8,
+    "temperature_percentile_10": 1.5,
+    "temperature_percentile_90": 5.9,
+    "time": 1797991200,
+    "ultraviolet_index_clear_sky": 0.0,
+    "wind_from_direction": 9.0,
+    "wind_speed": 0.4,
+    "wind_speed_of_gust": 2.6
+   },
+   {
+    "air_pressure_at_sea_level": 1013.2,
+    "apparent_temperature": 2.6,
+    "cloud_area_fraction": 100.0,
+    "dew_point_temperature": 3.4,
+    "fog_area_fraction": 0.0,
+    "periods": [
+     {
+      "hours": 1,
+      "precipitation": 0.0,
+      "precipitation_maximum": 0.4,
+      "precipitation_minimum": 0.0,
+      "precipitation_probability": 33.9,
+      "symbol": "cloudy",
+      "thunder_probability": 0.9
+     }
+    ],
+    "relative_humidity": 96.4,
+    "temperature": 4.0,
+    "temperature_percentile_10": 1.8,
+    "temperature_percentile_90": 6.0,
+    "time": 1797994800,
+    "ultraviolet_index_clear_sky": 0.0,
+    "wind_from_direction": 146.0,
+    "wind_speed": 1.6,
+    "wind_speed_of_gust": 2.6
+   },
+   {
+    "air_pressure_at_sea_level": 1012.7,
+    "apparent_temperature": 2.1,
+    "cloud_area_fraction": 100.0,
+    "dew_point_temperature": 3.7,
+    "fog_area_fraction": 0.1,
+    "periods": [
+     {
+      "hours": 1,
+      "precipitation": 0.1,
+      "precipitation_maximum": 0.5,
+      "precipitation_minimum": 0.0,
+      "precipitation_probability": 55.9,
+      "symbol": "lightrain",
+      "thunder_probability": 1.3
+     }
+    ],
+    "relative_humidity": 96.9,
+    "temperature": 4.3,
+    "temperature_percentile_10": 2.1,
+    "temperature_percentile_90": 6.2,
+    "time": 1797998400,
+    "ultraviolet_index_clear_sky": 0.0,
+    "wind_from_direction": 155.0,
+    "wind_speed": 2.3,
+    "wind_speed_of_gust": 3.8
+   },
+   {
+    "air_pressure_at_sea_level": 1012.4,
+    "apparent_temperature": 2.2,
+    "cloud_area_fraction": 100.0,
+    "dew_point_temperature": 3.7,
+    "fog_area_fraction": 0.0,
+    "periods": [
+     {
+      "hours": 1,
+      "precipitation": 0.2,
+      "precipitation_maximum": 0.8,
+      "precipitation_minimum": 0.1,
+      "precipitation_probability": 63.8,
+      "symbol": "lightrain",
+      "thunder_probability": 1.1
+     }
+    ],
+    "relative_humidity": 96.2,
+    "temperature": 4.4,
+    "temperature_percentile_10": 2.1,
+    "temperature_percentile_90": 6.3,
+    "time": 1798002000,
+    "ultraviolet_index_clear_sky": 0.0,
+    "wind_from_direction": 171.0,
+    "wind_speed": 2.5,
+    "wind_speed_of_gust": 3.9
+   },
+   {
+    "air_pressure_at_sea_level": 1012.2,
+    "apparent_temperature": 1.9,
+    "cloud_area_fraction": 100.0,
+    "dew_point_temperature": 3.2,
+    "fog_area_fraction": 0.0,
+    "periods": [
+     {
+      "hours": 6,
+      "precipitation": 0.0,
+      "precipitation_maximum": 1.0,
+      "precipitation_minimum": 0.0,
+      "precipitation_probability": 34.0,
+      "symbol": "cloudy",
+      "temperature_maximum": 4.8,
+      "temperature_minimum": 4.2
+     },
+     {
+      "hours": 12,
+      "precipitation_probability": 68.0,
+      "symbol": "lightrain"
+     }
+    ],
+    "relative_humidity": 92.5,
+    "temperature": 4.4,
+    "temperature_percentile_10": 2.2,
+    "temperature_percentile_90": 6.3,
+    "time": 1798005600,
+    "ultraviolet_index_clear_sky": 0.0,
+    "wind_from_direction": 175.0,
+    "wind_speed": 2.9,
+    "wind_speed_of_gust": 5.4
+   },
+   {
+    "air_pressure_at_sea_level": 1008.9,
+    "apparent_temperature": 0.7,
+    "cloud_area_fraction": 100.0,
+    "dew_point_temperature": 3.9,
+    "periods": [
+     {
+      "hours": 6,
+      "precipitation": 2.3,
+      "precipitation_maximum": 4.3,
+      "precipitation_minimum": 0.0,
+      "precipitation_probability": 52.0,
+      "symbol": "rain",
+      "temperature_maximum": 4.6,
+      "temperature_minimum": 3.8
+     },
+     {
+      "hours": 12,
+      "precipitation_probability": 82.0,
+      "symbol": "rain"
+     }
+    ],
+    "relative_humidity": 99.0,
+    "temperature": 4.2,
+    "temperature_percentile_10": 3.7,
+    "temperature_percentile_90": 4.7,
+    "time": 1798027200,
+    "wind_from_direction": 149.8,
+    "wind_speed": 4.2
+   },
+   {
+    "air_pressure_at_sea_level": 1005.7,
+    "apparent_temperature": 0.5,
+    "cloud_area_fraction": 100.0,
+    "dew_point_temperature": 3.6,
+    "periods": [
+     {
+      "hours": 6,
+      "precipitation": 2.4,
+      "precipitation_maximum": 4.7,
+      "precipitation_minimum": 0.1,
+      "precipitation_probability": 58.0,
+      "symbol": "rain",
+      "temperature_maximum": 4.0,
+      "temperature_minimum": 3.7
+     },
+     {
+      "hours": 12,
+      "precipitation_probability": 78.0,
+      "symbol": "lightrain"
+     }
+    ],
+    "relative_humidity": 98.9,
+    "temperature": 3.8,
+    "temperature_percentile_10": 3.3,
+    "temperature_percentile_90": 4.3,
+    "time": 1798048800,
+    "wind_from_direction": 126.9,
+    "wind_speed": 3.9
+   },
+   {
+    "air_pressure_at_sea_level": 1003.8,
+    "apparent_temperature": 0.8,
+    "cloud_area_fraction": 100.0,
+    "dew_point_temperature": 3.4,
+    "periods": [
+     {
+      "hours": 6,
+      "precipitation": 2.2,
+      "precipitation_maximum": 4.0,
+      "precipitation_minimum": 0.0,
+      "precipitation_probability": 48.0,
+      "symbol": "lightrain",
+      "temperature_maximum": 3.7,
+      "temperature_minimum": 3.2
+     },
+     {
+      "hours": 12,
+      "precipitation_probability": 52.0,
+      "symbol": "lightrain"
+     }
+    ],
+    "relative_humidity": 98.4,
+    "temperature": 3.7,
+    "temperature_percentile_10": 3.1,
+    "temperature_percentile_90": 4.9,
+    "time": 1798070400,
+    "wind_from_direction": 73.6,
+    "wind_speed": 3.2
+   },
+   {
+    "air_pressure_at_sea_level": 1005.4,
+    "apparent_temperature": 0.7,
+    "cloud_area_fraction": 100.0,
+    "dew_point_temperature": 2.7,
+    "periods": [
+     {
+      "hours": 6,
+      "precipitation": 0.0,
+      "precipitation_maximum": 0.0,
+      "precipitation_minimum": 0.0,
+      "precipitation_probability": 14.0,
+      "symbol": "cloudy",
+      "temperature_maximum": 3.7,
+      "temperature_minimum": 3.2
+     },
+     {
+      "hours": 12,
+      "precipitation_probability": 18.0,
+      "symbol": "cloudy"
+     }
+    ],
+    "relative_humidity": 97.8,
+    "temperature": 3.2,
+    "temperature_percentile_10": 2.7,
+    "temperature_percentile_90": 4.2,
+    "time": 1798092000,
+    "wind_from_direction": 34.8,
+    "wind_speed": 2.5
+   },
+   {
+    "air_pressure_at_sea_level": 1010.0,
+    "apparent_temperature": 1.6,
+    "cloud_area_fraction": 100.0,
+    "dew_point_temperature": 2.8,
+    "periods": [
+     {
+      "hours": 6,
+      "precipitation": 0.0,
+      "precipitation_maximum": 0.0,
+      "precipitation_minimum": 0.0,
+      "precipitation_probability": 8.0,
+      "symbol": "cloudy",
+      "temperature_maximum": 3.9,
+      "temperature_minimum": 3.2
+     },
+     {
+      "hours": 12,
+      "precipitation_probability": 30.0,
+      "symbol": "cloudy"
+     }
+    ],
+    "relative_humidity": 96.9,
+    "temperature": 3.3,
+    "temperature_percentile_10": 2.7,
+    "temperature_percentile_90": 4.1,
+    "time": 1798113600,
+    "wind_from_direction": 29.3,
+    "wind_speed": 1.8
+   },
+   {
+    "air_pressure_at_sea_level": 1012.9,
+    "apparent_temperature": 2.0,
+    "cloud_area_fraction": 100.0,
+    "dew_point_temperature": 2.7,
+    "periods": [
+     {
+      "hours": 6,
+      "precipitation": 0.0,
+      "precipitation_maximum": 0.0,
+      "precipitation_minimum": 0.0,
+      "precipitation_probability": 22.0,
+      "symbol": "cloudy",
+      "temperature_maximum": 3.4,
+      "temperature_minimum": 3.1
+     },
+     {
+      "hours": 12,
+      "precipitation_probability": 54.0,
+      "symbol": "lightrain"
+     }
+    ],
+    "relative_humidity": 96.9,
+    "temperature": 3.2,
+    "temperature_percentile_10": 1.9,
+    "temperature_percentile_90": 4.0,
+    "time": 1798135200,
+    "wind_from_direction": 157.7,
+    "wind_speed": 1.5
+   },
+   {
+    "air_pressure_at_sea_level": 1013.6,
+    "apparent_temperature": 1.3,
+    "cloud_area_fraction": 100.0,
+    "dew_point_temperature": 2.8,
+    "periods": [
+     {
+      "hours": 6,
+      "precipitation": 3.0,
+      "precipitation_maximum": 4.2,
+      "precipitation_minimum": 0.0,
+      "precipitation_probability": 46.0,
+      "symbol": "rain",
+      "temperature_maximum": 3.6,
+      "temperature_minimum": 3.1
+     },
+     {
+      "hours": 12,
+      "precipitation_probability": 60.0,
+      "symbol": "lightrain"
+     }
+    ],
+    "relative_humidity": 98.7,
+    "temperature": 3.1,
+    "temperature_percentile_10": 1.4,
+    "temperature_percentile_90": 5.5,
+    "time": 1798156800,
+    "wind_from_direction": 160.1,
+    "wind_speed": 1.8
+   },
+   {
+    "air_pressure_at_sea_level": 1010.3,
+    "apparent_temperature": 0.7,
+    "cloud_area_fraction": 100.0,
+    "dew_point_temperature": 3.2,
+    "periods": [
+     {
+      "hours": 6,
+      "precipitation": 0.0,
+      "precipitation_maximum": 0.7,
+      "precipitation_minimum": 0.0,
+      "precipitation_probability": 28.0,
+      "symbol": "cloudy",
+      "temperature_maximum": 5.2,
+      "temperature_minimum": 3.2
+     },
+     {
+      "hours": 12,
+      "precipitation_probability": 40.0,
+      "symbol": "cloudy"
+     }
+    ],
+    "relative_humidity": 98.4,
+    "temperature": 3.6,
+    "temperature_percentile_10": 1.7,
+    "temperature_percentile_90": 7.1,
+    "time": 1798178400,
+    "wind_from_direction": 165.8,
+    "wind_speed": 3.1
+   },
+   {
+    "air_pressure_at_sea_level": 1008.8,
+    "apparent_temperature": 1.4,
+    "cloud_area_fraction": 100.0,
+    "dew_point_temperature": 4.1,
+    "periods": [
+     {
+      "hours": 6,
+      "precipitation": 0.0,
+      "precipitation_maximum": 0.0,
+      "precipitation_minimum": 0.0,
+      "precipitation_probability": 18.0,
+      "symbol": "cloudy",
+      "temperature_maximum": 5.3,
+      "temperature_minimum": 3.7
+     },
+     {
+      "hours": 12,
+      "precipitation_probability": 38.0,
+      "symbol": "cloudy"
+     }
+    ],
+    "relative_humidity": 97.0,
+    "temperature": 4.6,
+    "temperature_percentile_10": 2.4,
+    "temperature_percentile_90": 6.5,
+    "time": 1798200000,
+    "wind_from_direction": 189.5,
+    "wind_speed": 3.9
+   },
+   {
+    "air_pressure_at_sea_level": 1007.8,
+    "apparent_temperature": 1.3,
+    "cloud_area_fraction": 100.0,
+    "dew_point_temperature": 3.8,
+    "periods": [
+     {
+      "hours": 6,
+      "precipitation": 0.0,
+      "precipitation_maximum": 0.7,
+      "precipitation_minimum": 0.0,
+      "precipitation_probability": 28.0,
+      "symbol": "cloudy",
+      "temperature_maximum": 5.1,
+      "temperature_minimum": 3.8
+     },
+     {
+      "hours": 12,
+      "precipitation_probability": 38.0,
+      "symbol": "cloudy"
+     }
+    ],
+    "relative_humidity": 97.9,
+    "temperature": 4.2,
+    "temperature_percentile_10": 2.4,
+    "temperature_percentile_90": 5.8,
+    "time": 1798221600,
+    "wind_from_direction": 194.8,
+    "wind_speed": 3.3
+   },
+   {
+    "air_pressure_at_sea_level": 1002.4,
+    "apparent_temperature": 1.6,
+    "cloud_area_fraction": 100.0,
+    "dew_point_temperature": 4.1,
+    "periods": [
+     {
+      "hours": 6,
+      "precipitation": 0.0,
+      "precipitation_maximum": 0.0,
+      "precipitation_minimum": 0.0,
+      "precipitation_probability": 26.0,
+      "symbol": "cloudy",
+      "temperature_maximum": 5.3,
+      "temperature_minimum": 4.0
+     },
+     {
+      "hours": 12,
+      "precipitation_probability": 40.0,
+      "symbol": "cloudy"
+     }
+    ],
+    "relative_humidity": 98.0,
+    "temperature": 4.4,
+    "temperature_percentile_10": 2.4,
+    "temperature_percentile_90": 7.0,
+    "time": 1798243200,
+    "wind_from_direction": 165.5,
+    "wind_speed": 3.3
+   },
+   {
+    "air_pressure_at_sea_level": 995.6,
+    "apparent_temperature": 0.6,
+    "cloud_area_fraction": 100.0,
+    "dew_point_temperature": 3.6,
+    "periods": [
+     {
+      "hours": 6,
+      "precipitation": 0.0,
+      "precipitation_maximum": 0.0,
+      "precipitation_minimum": 0.0,
+      "precipitation_probability": 26.0,
+      "symbol": "cloudy",
+      "temperature_maximum": 4.6,
+      "temperature_minimum": 3.5
+     },
+     {
+      "hours": 12,
+      "precipitation_probability": 32.0,
+      "symbol": "cloudy"
+     }
+    ],
+    "relative_humidity": 97.3,
+    "temperature": 4.0,
+    "temperature_percentile_10": 2.1,
+    "temperature_percentile_90": 7.3,
+    "time": 1798264800,
+    "wind_from_direction": 196.3,
+    "wind_speed": 4.1
+   },
+   {
+    "air_pressure_at_sea_level": 991.1,
+    "apparent_temperature": 0.8,
+    "cloud_area_fraction": 99.2,
+    "dew_point_temperature": 3.2,
+    "periods": [
+     {
+      "hours": 6,
+      "precipitation": 0.0,
+      "precipitation_maximum": 0.0,
+      "precipitation_minimum": 0.0,
+      "precipitation_probability": 22.0,
+      "symbol": "cloudy",
+      "temperature_maximum": 4.4,
+      "temperature_minimum": 2.4
+     },
+     {
+      "hours": 12,
+      "precipitation_probability": 26.0,
+      "symbol": "cloudy"
+     }
+    ],
+    "relative_humidity": 95.8,
+    "temperature": 3.9,
+    "temperature_percentile_10": 2.0,
+    "temperature_percentile_90": 6.5,
+    "time": 1798286400,
+    "wind_from_direction": 199.3,
+    "wind_speed": 3.5
+   },
+   {
+    "air_pressure_at_sea_level": 991.0,
+    "apparent_temperature": -0.4,
+    "cloud_area_fraction": 94.5,
+    "dew_point_temperature": 1.5,
+    "periods": [
+     {
+      "hours": 6,
+      "precipitation": 0.0,
+      "precipitation_maximum": 0.0,
+      "precipitation_minimum": 0.0,
+      "precipitation_probability": 12.0,
+      "symbol": "cloudy",
+      "temperature_maximum": 2.8,
+      "temperature_minimum": 1.3
+     },
+     {
+      "hours": 12,
+      "precipitation_probability": 22.0,
+      "symbol": "partlycloudy_night"
+     }
+    ],
+    "relative_humidity": 93.7,
+    "temperature": 2.5,
+    "temperature_percentile_10": 1.1,
+    "temperature_percentile_90": 4.4,
+    "time": 1798308000,
+    "wind_from_direction": 195.2,
+    "wind_speed": 2.9
+   },
+   {
+    "air_pressure_at_sea_level": 990.6,
+    "apparent_temperature": -1.4,
+    "cloud_area_fraction": 82.8,
+    "dew_point_temperature": -0.7,
+    "periods": [
+     {
+      "hours": 6,
+      "precipitation": 0.0,
+      "precipitation_maximum": 0.0,
+      "precipitation_minimum": 0.0,
+      "precipitation_probability": 10.0,
+      "symbol": "partlycloudy_night",
+      "temperature_maximum": 1.8,
+      "temperature_minimum": 1.3
+     },
+     {
+      "hours": 12,
+      "precipitation_probability": 18.0,
+      "symbol": "partlycloudy_day"
+     }
+    ],
+    "relative_humidity": 86.2,
+    "temperature": 1.6,
+    "temperature_percentile_10": 0.1,
+    "temperature_percentile_90": 3.8,
+    "time": 1798329600,
+    "wind_from_direction": 197.0,
+    "wind_speed": 2.7
+   },
+   {
+    "air_pressure_at_sea_level": 988.8,
+    "apparent_temperature": -1.5,
+    "cloud_area_fraction": 83.6,
+    "dew_point_temperature": -1.1,
+    "periods": [
+     {
+      "hours": 6,
+      "precipitation": 0.0,
+      "precipitation_maximum": 0.0,
+      "precipitation_minimum": 0.0,
+      "precipitation_probability": 12.0,
+      "symbol": "partlycloudy_day",
+      "temperature_maximum": 2.5,
+      "temperature_minimum": 1.2
+     },
+     {
+      "hours": 12,
+      "precipitation_probability": 22.0,
+      "symbol": "cloudy"
+     }
+    ],
+    "relative_humidity": 83.5,
+    "temperature": 1.6,
+    "temperature_percentile_10": -0.2,
+    "temperature_percentile_90": 4.6,
+    "time": 1798351200,
+    "wind_from_direction": 199.0,
+    "wind_speed": 2.8
+   },
+   {
+    "air_pressure_at_sea_level": 987.9,
+    "apparent_temperature": -0.3,
+    "cloud_area_fraction": 86.3,
+    "dew_point_temperature": -0.4,
+    "periods": [
+     {
+      "hours": 6,
+      "precipitation": 0.0,
+      "precipitation_maximum": 0.0,
+      "precipitation_minimum": 0.0,
+      "precipitation_probability": 12.0,
+      "symbol": "cloudy",
+      "temperature_maximum": 3.3,
+      "temperature_minimum": 1.9
+     },
+     {
+      "hours": 12,
+      "precipitation_probability": 20.0,
+      "symbol": "cloudy"
+     }
+    ],
+    "relative_humidity": 85.2,
+    "temperature": 2.0,
+    "temperature_percentile_10": 0.0,
+    "temperature_percentile_90": 5.4,
+    "time": 1798372800,
+    "wind_from_direction": 189.8,
+    "wind_speed": 2.1
+   },
+   {
+    "air_pressure_at_sea_level": 984.0,
+    "apparent_temperature": 0.5,
+    "cloud_area_fraction": 96.5,
+    "dew_point_temperature": 1.2,
+    "periods": [
+     {
+      "hours": 6,
+      "precipitation": 0.0,
+      "precipitation_maximum": 0.0,
+      "precipitation_minimum": 0.0,
+      "precipitation_probability": 14.0,
+      "symbol": "cloudy",
+      "temperature_maximum": 2.7,
+      "temperature_minimum": 1.3
+     },
+     {
+      "hours": 12,
+      "precipitation_probability": 24.0,
+      "symbol": "cloudy"
+     }
+    ],
+    "relative_humidity": 93.6,
+    "temperature": 2.3,
+    "temperature_percentile_10": -0.6,
+    "temperature_percentile_90": 4.6,
+    "time": 1798394400,
+    "wind_from_direction": 339.4,
+    "wind_speed": 1.7
+   },
+   {
+    "air_pressure_at_sea_level": 981.5,
+    "apparent_temperature": -0.9,
+    "cloud_area_fraction": 98.4,
+    "dew_point_temperature": 0.2,
+    "periods": [
+     {
+      "hours": 6,
+      "precipitation": 0.0,
+      "precipitation_maximum": 0.0,
+      "precipitation_minimum": 0.0,
+      "precipitation_probability": 12.0,
+      "symbol": "cloudy",
+      "temperature_maximum": 1.5,
+      "temperature_minimum": 0.5
+     },
+     {
+      "hours": 12,
+      "precipitation_probability": 16.0,
+      "symbol": "partlycloudy_day"
+     }
+    ],
+    "relative_humidity": 92.0,
+    "temperature": 1.5,
+    "temperature_percentile_10": -1.1,
+    "temperature_percentile_90": 4.3,
+    "time": 1798416000,
+    "wind_from_direction": 302.2,
+    "wind_speed": 2.1
+   },
+   {
+    "air_pressure_at_sea_level": 981.8,
+    "apparent_temperature": -1.7,
+    "cloud_area_fraction": 57.8,
+    "dew_point_temperature": -2.1,
+    "periods": [
+     {
+      "hours": 6,
+      "precipitation": 0.0,
+      "precipitation_maximum": 0.0,
+      "precipitation_minimum": 0.0,
+      "precipitation_probability": 10.0,
+      "symbol": "partlycloudy_day",
+      "temperature_maximum": 1.7,
+      "temperature_minimum": 0.5
+     },
+     {
+      "hours": 12,
+      "precipitation_probability": 18.0,
+      "symbol": "partlycloudy_day"
+     }
+    ],
+    "relative_humidity": 81.6,
+    "temperature": 0.9,
+    "temperature_percentile_10": -1.1,
+    "temperature_percentile_90": 3.6,
+    "time": 1798437600,
+    "wind_from_direction": 302.7,
+    "wind_speed": 2.2
+   },
+   {
+    "air_pressure_at_sea_level": 983.5,
+    "apparent_temperature": -1.5,
+    "cloud_area_fraction": 53.5,
+    "dew_point_temperature": -2.0,
+    "periods": [
+     {
+      "hours": 6,
+      "precipitation": 0.0,
+      "precipitation_maximum": 0.0,
+      "precipitation_minimum": 0.0,
+      "precipitation_probability": 12.0,
+      "symbol": "partlycloudy_day",
+      "temperature_maximum": 2.3,
+      "temperature_minimum": 0.9
+     },
+     {
+      "hours": 12,
+      "precipitation_probability": 16.0,
+      "symbol": "partlycloudy_day"
+     }
+    ],
+    "relative_humidity": 79.7,
+    "temperature": 1.3,
+    "temperature_percentile_10": -0.7,
+    "temperature_percentile_90": 4.7,
+    "time": 1798459200,
+    "wind_from_direction": 303.0,
+    "wind_speed": 2.5
+   },
+   {
+    "air_pressure_at_sea_level": 984.9,
+    "apparent_temperature": -1.7,
+    "cloud_area_fraction": 41.8,
+    "dew_point_temperature": -1.8,
+    "periods": [
+     {
+      "hours": 6,
+      "precipitation": 0.0,
+      "precipitation_maximum": 0.0,
+      "precipitation_minimum": 0.0,
+      "precipitation_probability": 12.0,
+      "symbol": "partlycloudy_night",
+      "temperature_maximum": 1.5,
+      "temperature_minimum": 0.2
+     },
+     {
+      "hours": 12,
+      "precipitation_probability": 20.0,
+      "symbol": "partlycloudy_night"
+     }
+    ],
+    "relative_humidity": 81.5,
+    "temperature": 1.2,
+    "temperature_percentile_10": -1.5,
+    "temperature_percentile_90": 3.4,
+    "time": 1798480800,
+    "wind_from_direction": 323.2,
+    "wind_speed": 2.6
+   },
+   {
+    "air_pressure_at_sea_level": 983.3,
+    "apparent_temperature": -2.4,
+    "cloud_area_fraction": 61.7,
+    "dew_point_temperature": -3.0,
+    "periods": [
+     {
+      "hours": 6,
+      "precipitation": 0.0,
+      "precipitation_maximum": 0.0,
+      "precipitation_minimum": 0.0,
+      "precipitation_probability": 12.0,
+      "symbol": "partlycloudy_night",
+      "temperature_maximum": 0.7,
+      "temperature_minimum": -0.3
+     },
+     {
+      "hours": 12,
+      "precipitation_probability": 18.0,
+      "symbol": "partlycloudy_day"
+     }
+    ],
+    "relative_humidity": 78.5,
+    "temperature": 0.5,
+    "temperature_percentile_10": -1.6,
+    "temperature_percentile_90": 2.5,
+    "time": 1798502400,
+    "wind_from_direction": 336.1,
+    "wind_speed": 2.5
+   },
+   {
+    "air_pressure_at_sea_level": 983.3,
+    "apparent_temperature": -2.2,
+    "cloud_area_fraction": 99.6,
+    "dew_point_temperature": -1.7,
+    "periods": [
+     {
+      "hours": 6,
+      "precipitation": 0.0,
+      "precipitation_maximum": 0.0,
+      "precipitation_minimum": 0.0,
+      "precipitation_probability": 12.0,
+      "symbol": "cloudy",
+      "temperature_maximum": 1.1,
+      "temperature_minimum": -0.1
+     },
+     {
+      "hours": 12,
+      "precipitation_probability": 16.0,
+      "symbol": "partlycloudy_day"
+     }
+    ],
+    "relative_humidity": 87.3,
+    "temperature": 0.4,
+    "temperature_percentile_10": -2.3,
+    "temperature_percentile_90": 2.2,
+    "time": 1798524000,
+    "wind_from_direction": 330.5,
+    "wind_speed": 2.1
+   },
+   {
+    "air_pressure_at_sea_level": 984.6,
+    "apparent_temperature": -1.3,
+    "cloud_area_fraction": 43.7,
+    "dew_point_temperature": -2.8,
+    "periods": [
+     {
+      "hours": 6,
+      "precipitation": 0.0,
+      "precipitation_maximum": 0.0,
+      "precipitation_minimum": 0.0,
+      "precipitation_probability": 10.0,
+      "symbol": "partlycloudy_day",
+      "temperature_maximum": 1.4,
+      "temperature_minimum": -0.6
+     },
+     {
+      "hours": 12,
+      "precipitation_probability": 14.0,
+      "symbol": "partlycloudy_day"
+     }
+    ],
+    "relative_humidity": 78.5,
+    "temperature": 0.7,
+    "temperature_percentile_10": -1.8,
+    "temperature_percentile_90": 2.5,
+    "time": 1798545600,
+    "wind_from_direction": 329.5,
+    "wind_speed": 1.7
+   },
+   {
+    "air_pressure_at_sea_level": 984.9,
+    "apparent_temperature": -2.9,
+    "cloud_area_fraction": 45.3,
+    "dew_point_temperature": -3.1,
+    "periods": [
+     {
+      "hours": 6,
+      "precipitation": 0.0,
+      "precipitation_maximum": 0.0,
+      "precipitation_minimum": 0.0,
+      "precipitation_probability": 8.0,
+      "symbol": "partlycloudy_night",
+      "temperature_maximum": -0.2,
+      "temperature_minimum": -1.6
+     },
+     {
+      "hours": 12,
+      "precipitation_probability": 20.0,
+      "symbol": "partlycloudy_night"
+     }
+    ],
+    "relative_humidity": 84.6,
+    "temperature": -0.6,
+    "temperature_percentile_10": -2.6,
+    "temperature_percentile_90": 2.5,
+    "time": 1798567200,
+    "wind_from_direction": 330.0,
+    "wind_speed": 1.7
+   },
+   {
+    "air_pressure_at_sea_level": 984.0,
+    "apparent_temperature": -3.5,
+    "cloud_area_fraction": 59.0,
+    "dew_point_temperature": -3.6,
+    "periods": [
+     {
+      "hours": 6,
+      "precipitation": 0.0,
+      "precipitation_maximum": 0.0,
+      "precipitation_minimum": 0.0,
+      "precipitation_probability": 12.0,
+      "symbol": "partlycloudy_night",
+      "temperature_maximum": -1.2,
+      "temperature_minimum": -2.4
+     },
+     {
+      "hours": 12,
+      "precipitation_probability": 16.0,
+      "symbol": "partlycloudy_day"
+     }
+    ],
+    "relative_humidity": 85.5,
+    "temperature": -1.2,
+    "temperature_percentile_10": -3.1,
+    "temperature_percentile_90": 1.6,
+    "time": 1798588800,
+    "wind_from_direction": 335.4,
+    "wind_speed": 1.7
+   },
+   {
+    "air_pressure_at_sea_level": 987.5,
+    "apparent_temperature": -4.3,
+    "cloud_area_fraction": 91.4,
+    "dew_point_temperature": -4.3,
+    "periods": [
+     {
+      "hours": 6,
+      "precipitation": 0.0,
+      "precipitation_maximum": 0.0,
+      "precipitation_minimum": 0.0,
+      "precipitation_probability": 12.0,
+      "symbol": "cloudy",
+      "temperature_maximum": -1.1,
+      "temperature_minimum": -2.5
+     },
+     {
+      "hours": 12,
+      "precipitation_probability": 16.0,
+      "symbol": "partlycloudy_day"
+     }
+    ],
+    "relative_humidity": 85.6,
+    "temperature": -2.0,
+    "temperature_percentile_10": -4.5,
+    "temperature_percentile_90": 1.3,
+    "time": 1798610400,
+    "wind_from_direction": 334.2,
+    "wind_speed": 1.6
+   },
+   {
+    "air_pressure_at_sea_level": 988.6,
+    "apparent_temperature": -3.1,
+    "cloud_area_fraction": 54.7,
+    "dew_point_temperature": -4.5,
+    "periods": [
+     {
+      "hours": 6,
+      "precipitation": 0.0,
+      "precipitation_maximum": 0.0,
+      "precipitation_minimum": 0.0,
+      "precipitation_probability": 10.0,
+      "symbol": "partlycloudy_day",
+      "temperature_maximum": -0.5,
+      "temperature_minimum": -1.9
+     },
+     {
+      "hours": 12,
+      "precipitation_probability": 14.0,
+      "symbol": "partlycloudy_day"
+     }
+    ],
+    "relative_humidity": 79.7,
+    "temperature": -1.2,
+    "temperature_percentile_10": -3.6,
+    "temperature_percentile_90": 1.7,
+    "time": 1798632000,
+    "wind_from_direction": 301.8,
+    "wind_speed": 1.5
+   },
+   {
+    "air_pressure_at_sea_level": 991.6,
+    "apparent_temperature": -3.8,
+    "cloud_area_fraction": 94.5,
+    "dew_point_temperature": -4.2,
+    "periods": [
+     {
+      "hours": 6,
+      "precipitation": 0.0,
+      "precipitation_maximum": 0.0,
+      "precipitation_minimum": 0.0,
+      "precipitation_probability": 8.0,
+      "symbol": "cloudy",
+      "temperature_maximum": -1.2,
+      "temperature_minimum": -2.4
+     }
+    ],
+    "relative_humidity": 85.1,
+    "temperature": -1.8,
+    "temperature_percentile_10": -4.3,
+    "temperature_percentile_90": 1.4,
+    "time": 1798653600,
+    "wind_from_direction": 335.2,
+    "wind_speed": 1.5
+   },
+   {
+    "air_pressure_at_sea_level": 994.0,
+    "apparent_temperature": -4.0,
+    "cloud_area_fraction": 52.7,
+    "dew_point_temperature": -4.6,
+    "periods": [],
+    "relative_humidity": 84.2,
+    "temperature": -2.0,
+    "temperature_percentile_10": -4.5,
+    "temperature_percentile_90": 0.8,
+    "time": 1798675200,
+    "wind_from_direction": 341.3,
+    "wind_speed": 1.5
+   }
+  ],
+  "updated": 1797812932
+ }
+}

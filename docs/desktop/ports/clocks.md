@@ -44,13 +44,13 @@ planned.
 | src/clock.vala (38) | `PanelId`, `Clock` interface (`button_mode`, `new_label`, `activate_new`, `escape_pressed`) | app `panel.rs` | a Rust enum over the four faces (R6.3: no GObject interface of our own) |
 | src/utils.vala (510) | `time_to_hms`, `get_time_difference_message`, `ceil_time_span`, `WallClock`, `Weekdays`, `Bell`, `list_model_contains` | model `clock_face.rs` (time text), `difference.rs`, `span.rs`, `weekdays.rs`; app `clock/` (wall and boot time on the kernel's timers), `zones.rs` (zones read off the main thread), `bell.rs` (the sound chooser's preview; the alarms' bell is the alarm service's) | decision 0110; F5, F6 |
 | src/cutils.c (186) | ICU duration formatting; first weekday from `nl_langinfo` | model `span.rs` (catalogue messages, no ICU); app `locale.rs` | §2.5 |
-| src/twilight.c (182) | sunrise/sunset at four corrections (the sunrise equation) | model `sun.rs` | replaced by the solar elevation (F1-F3) |
+| src/twilight.c (182) | sunrise/sunset at four corrections (the sunrise equation) | `atomos-places` `sun.rs` | replaced by the solar elevation (F1-F3) |
 | src/geocoding.vala (152) | GeoClue + geocode-glib -> nearest GWeather city | **dropped** | R1.4: no location service |
-| src/world-item.vala (451) | `World.Item`: names, sun state, sunrise/sunset labels, day label, offset, serialisation | model `world.rs`, `locations/`; app `world_item/` | |
+| src/world-item.vala (451) | `World.Item`: names, sun state, sunrise/sunset labels, day label, offset, serialisation | model `world.rs`; `atomos-places` (the place, `sun.rs`); app `world_item/` | |
 | src/world-face.vala (174), world-face.ui | list of world clocks, sorted by standard offset | app `world_face/` | F38 |
 | src/world-row.vala (98), world-row.ui | `AdwActionRow` per clock | app `world_row/` | |
 | src/world-standalone.vala (66), world-standalone.ui | one clock large, with sunrise and sunset | app `world_standalone/` | |
-| src/world-location-dialog.vala (189), -row.vala (70), .ui | the search for a city | app `location_dialog/`, `location_row/`, `location_item/`; model `locations/search.rs` | F9-F11 |
+| src/world-location-dialog.vala (189), -row.vala (70), .ui | the search for a city | app `location_dialog/`, `location_row/`, `location_item/`; `atomos-places` `search.rs` | F9-F11 |
 | src/world-shell-world-clocks.vala (82) | `org.gnome.Shell.ClocksIntegration` | **dropped** | §8 |
 | src/search-provider.vala (189) | GNOME Shell search provider | **dropped** | §8 |
 | src/alarm-item.vala (386) | `Alarm.Item`: time, days, ring time, state machine, serialisation | model `alarm.rs`, `record.rs`; app `alarm_item/` | F6, F14, F16, F19 |
@@ -168,7 +168,8 @@ libgweather's database has 9 regions, 245 countries, 254 states, 4,348
 cities and 2 named time zones. A city's zone is its own `tz-hint`, else
 its state's, else its country's; every city has one. The port takes the
 cities and the named zones, not the 4,009 weather stations, into
-`data/locations.tsv` of the model: one row per place, its English name
+`data/locations.tsv` of `atomos-places`, which the Weather reads too
+(decision 0206): one row per place, its English name
 and its message context as libgweather's catalogue knows them, its
 state's and country's, its zone and coordinates. Two rows of
 libgweather's are exact duplicates (Evreux, France; Zwolle, Netherlands)
@@ -247,10 +248,12 @@ Upstream has none. The port's:
 | Target | Kind | What |
 |---|---|---|
 | model unit tests | unit | every function of every module |
-| model `tests/*.rs` | integration and property | the formats of §2 as fixture rows; the alarm and timer state machines over time, zone changes and DST; the stopwatch's laps; search ranking and folding; the records' reading |
-| model `tests/oracle.rs` | oracle | the zones' offsets against `zdump` (tzdata); the location table regenerated from libgweather's `Locations.xml`; sunrise and sunset against the U.S. Naval Observatory's published table (fixture rows with their source) |
-| `fuzz/targets/read_clocks_records.rs` | fuzz | the records of §2.4, the world clock identifiers, and a search query |
-| app `tests/window.rs` (`harness = false`) | window | every face, page and dialog constructed, driven by actions and keys, drawn and compared, its accessibility tree held, nothing unnamed, the keyboard walk; dark, high contrast, German, text at 1.5 with no label cut off; the system clock's refusals; the alarms and timers against the alarm service itself, its library's, served in the test's process on the harness's bus on fixed clocks the tests move, and a service that cannot be reached |
+| model `tests/*.rs` | integration and property | the formats of §2 as fixture rows; the alarm and timer state machines over time, zone changes and DST; the stopwatch's laps; the records' reading |
+| `atomos-places` `tests/places.rs`, `tests/sun.rs` | integration and property | search ranking and folding; sunrise and sunset against the U.S. Naval Observatory's published table (fixture rows with their source) |
+| `atomos-places` `tests/oracle.rs` | oracle | the zones' offsets against `zdump` (tzdata); the location table regenerated from libgweather's `Locations.xml` |
+| `fuzz/targets/check_clocks_records.rs` | fuzz | the records of §2.4 |
+| `fuzz/targets/read_places_table.rs` | fuzz | the table of §2.6, the world clock identifiers, and a search query |
+| app `tests/window.rs` (`harness = false`) | window | every face, page and dialog constructed, driven by actions and keys, drawn and compared, its accessibility tree held, nothing unnamed, the keyboard walk; dark, high contrast, German, text at 1.5 with no label cut off; the system clock's refusals |
 | app unit tests | unit | the clock's timers and zone file, the zones' reading, the bell, the locale's words |
 | app `tests/translations.rs` | golden | the template made from the sources; catalogues, `LINGUAS`, `untranslated.tsv` |
 
@@ -509,15 +512,18 @@ time, the zone and the locale's words.
 - `difference`: the text of §2.2.
 - `span`: the duration of §2.5.
 - `weekdays::Weekdays`: the set of §2.3, its label and its numbers.
-- `sun`: the elevation, the state of §9 F2 (its CSS class, `SunState::word`), and a day's rise and set.
-- `locations`: the table of §2.6, its places, identifiers and the ranked,
-  folded search.
 - `world`: a place's time, offset, day ("Today", "Tomorrow",
   "Yesterday") and labels.
 - `alarm`: the alarm, its next ring in a zone, its state machine (ready,
   ringing, snoozing, missed), its conflicts; `sound::Sound`, the 22
   sounds and silence; `record`: the records of §2.4 read and written.
 - `timer`, `stopwatch`: the two state machines over boot time.
+
+The places and the sun are `atomos-places`', which the Weather reads too
+(decision 0206): at its root the table of §2.6, its places, identifiers
+and the ranked search by the desktop's one matching (decision 0205); `atomos_places::sun` the elevation, the
+state of §9 F2 (its CSS class, `SunState::word`), and a day's rise and
+set.
 
 ## 11. Against the rulebook
 

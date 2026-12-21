@@ -53,7 +53,7 @@ BUDGET_MS is a quarter of the most AFL ever chooses for an execution by
 itself (EXEC_TIMEOUT, 1000 ms, include/config.h), and holds a seed's run as
 this stage measures it, which is more than AFL's execution of it: a process
 is started, and the target does once what AFL's persistent loop does once
-for many executions -- a five-byte seed of read_clocks_records takes 31 ms.
+for many executions -- a five-byte seed of read_places_table takes 31 ms.
 And processor time is the code's work at the speed the processor gives it,
 which a loaded machine's shared caches and clocks lower: the slowest seed
 of 2026-12-21, 55 ms on a quiet build machine, took 88 to 101 ms on the

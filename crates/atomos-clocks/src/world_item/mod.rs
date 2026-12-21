@@ -15,9 +15,9 @@ mod imp;
 
 use atomos_clocks_model::TimeZone;
 use atomos_clocks_model::clock_face;
-use atomos_clocks_model::locations::Place;
-use atomos_clocks_model::sun;
 use atomos_clocks_model::world;
+use atomos_places::Place;
+use atomos_places::sun;
 use glib::prelude::*;
 use glib::subclass::prelude::*;
 

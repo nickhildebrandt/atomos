@@ -1,0 +1,42 @@
+Generic GtkBox
+  SearchBox GtkSearchEntry "Berl" [named]
+    Presentation GtkImage
+    None GtkText "Berl"
+    Presentation GtkImage
+  Group GtkStack
+    TabPanel GtkStackPage
+    TabPanel GtkStackPage
+      Generic GtkScrolledWindow
+        Generic GtkViewport
+          List GtkListBox [named]
+            ListItem AtomosWeatherPlaceRow [named] [described]
+              Generic GtkBox
+                Generic GtkBox
+                  Label GtkLabel "Berlin" [named]
+                  Label GtkLabel "Berlin, Germany" [named]
+            ListItem AtomosWeatherPlaceRow [named] [described]
+              Generic GtkBox
+                Generic GtkBox
+                  Label GtkLabel "Berlin" [named]
+                  Label GtkLabel "New Hampshire, United States" [named]
+            ListItem AtomosWeatherPlaceRow [named] [described]
+              Generic GtkBox
+                Generic GtkBox
+                  Label GtkLabel "Berlev\u{e5}g" [named]
+                  Label GtkLabel "Norway" [named]
+            ListItem AtomosWeatherPlaceRow [named] [described]
+              Generic GtkBox
+                Generic GtkBox
+                  Label GtkLabel "Uberl\u{e2}ndia" [named]
+                  Label GtkLabel "Minas Gerais, Brazil" [named]
+            ListItem AtomosWeatherPlaceRow [named] [described]
+              Generic GtkBox
+                Generic GtkBox
+                  Label GtkLabel "Cumberland" [named]
+                  Label GtkLabel "Maryland, United States" [named]
+            ListItem AtomosWeatherPlaceRow [named] [described]
+              Generic GtkBox
+                Generic GtkBox
+                  Label GtkLabel "Chamberlain" [named]
+                  Label GtkLabel "South Dakota, United States" [named]
+    TabPanel GtkStackPage

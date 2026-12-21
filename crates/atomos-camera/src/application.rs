@@ -60,6 +60,7 @@ pub static PROGRAM: Program = Program {
             package: "libgstreamer-plugins-base1.0-0",
         },
     ],
+    sources: &[],
     manual: "desktop/camera",
     preferences: None,
     close: program::CLOSE_WINDOW,

@@ -52,6 +52,7 @@ pub static PROGRAM: Program = Program {
         name: "VTE",
         package: "libvte-2.91-gtk4-0",
     }],
+    sources: &[],
     manual: "desktop/console",
     preferences: Some(preferences::present),
     close: keys::CLOSE_TAB,

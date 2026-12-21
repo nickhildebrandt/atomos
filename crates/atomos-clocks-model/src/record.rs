@@ -860,7 +860,7 @@ mod tests {
     fn a_running_timer_whose_end_lies_beyond_a_record_s_nanoseconds_is_refused() {
         // Kept in another boot, it ends in 2926 by the wall clock: further
         // off than the record's nanoseconds hold, so it could not be written
-        // back as it was read (found by the fuzz target read_clocks_records).
+        // back as it was read (found by the fuzz target check_clocks_records).
         let record = record(&[
             (
                 "id",

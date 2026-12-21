@@ -181,7 +181,7 @@ fn month(url: &str) -> Option<u64> {
             .then(|| text.parse::<u64>().ok())
             .flatten()
     };
-    let days = crate::fetch::days_since_1970(digits(year, 4)?, digits(month, 2)?, 1)?;
+    let days = atomos_https::days_since_1970(digits(year, 4)?, digits(month, 2)?, 1)?;
     Some(days * crate::feed::DAY)
 }
 

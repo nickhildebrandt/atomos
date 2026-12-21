@@ -7,9 +7,9 @@
 //! clocks are shown, the second before the results are.
 
 use atomos_clocks_model::TimeZone;
-use atomos_clocks_model::locations::{Place, UnknownZone};
 use atomos_desktop_kit::journal;
 use atomos_journal::Priority;
+use atomos_places::{Place, UnknownZone};
 
 /// A place and its zone, or why the system holds none.
 pub type Located = (&'static Place, Result<TimeZone, UnknownZone>);

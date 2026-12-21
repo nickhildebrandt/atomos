@@ -155,6 +155,10 @@ pub const REACHED: &[(&str, &str)] = &[
         "static.crates.io",
         "crates.io's crates, which the image programs are compiled from",
     ),
+    (
+        "api.met.no",
+        "MET Norway's forecasts, which a desktop's forecast service asks (decision 0206)",
+    ),
 ];
 
 /// A machine's DNS threat protection.

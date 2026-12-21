@@ -10,10 +10,10 @@ mod imp;
 
 use atomos_clocks_model::TimeZone;
 use atomos_clocks_model::difference;
-use atomos_clocks_model::locations::{Place, UnknownZone};
 use atomos_clocks_model::world;
 use atomos_desktop_kit::journal;
 use atomos_journal::Priority;
+use atomos_places::{Place, UnknownZone};
 use glib::subclass::prelude::*;
 
 use crate::clock::Clock;

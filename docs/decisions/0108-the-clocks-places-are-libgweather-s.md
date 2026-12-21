@@ -32,7 +32,7 @@ that finds "Sao Paulo" and ranks London before Barcelona for "Lon".
    code, its zone (its own `tz-hint`, else its state's, else its country's)
    and its coordinates. The weather stations are left out. The model reads
    it once, borrowing every text from the compiled file (`Table::embedded`);
-   its reader, `Table::read`, is fuzzed (`read_clocks_records`).
+   its reader, `Table::read`, is fuzzed (`read_places_table`).
 2. **A place is named by its identifier**: `<ISO country>/<state>/<name>` or
    `<ISO country>/<name>` in libgweather's English, or libgweather's code for
    a named zone (`@UTC`, `@AoE`). It is readable, stable across releases of
@@ -71,8 +71,19 @@ that finds "Sao Paulo" and ranks London before Barcelona for "Lon".
    > inside; the shorter name first). `unicode-normalization` is now that
    > crate's dependency, not the model's.
 
+   > **Amended 2026-12-22** (decision 0206; the Weather's F12, gw#285): a
+   > city's state is searched too, after its names and its country, so
+   > that "Bavaria" finds Munich in the Clocks and the Weather alike; last,
+   > so that it never pushes out of the twelve a place the other names find
+   > (a German reader's "Island" still finds Iceland's cities first).
+
 ## Consequences
 
+- **Amended 2026-12-21** (decision 0206): the table's home is
+  `atomos-places` -- the table, its reader, its search and its
+  `Coordinates`, with the sun beside them -- which the Clocks and the
+  Weather read alike; its reader is fuzzed by `read_places_table`, and its
+  `ATTRIBUTION.md` says whose the data is.
 - An image that runs the Clocks carries `libgweather-4-common` for the
   names' translations, and nothing of libgweather's library or its network
   client.

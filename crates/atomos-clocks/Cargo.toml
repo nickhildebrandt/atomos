@@ -20,8 +20,8 @@ adw = { workspace = true }
 # records' form, the files kept under the person's state directory and the
 # service's bus interface.
 atomos-clocks-interface = { workspace = true }
-# The engine: GNOME Clocks' places, times, alarms, timers and stopwatch,
-# without a screen.
+# The engine: GNOME Clocks' world clocks, times, alarms, timers and
+# stopwatch, without a screen.
 atomos-clocks-model = { workspace = true }
 # The application's skeleton, translations, settings, about and shortcuts
 # dialogs every app of the atomos Desktop is built on.
@@ -33,6 +33,9 @@ atomos-error = { workspace = true }
 atomos-gettext = { workspace = true }
 # A failure said whole, with every cause under it (§5d rule 39).
 atomos-journal = { workspace = true }
+# The places a world clock is chosen from, their names' catalogue and the
+# sun's light and day at one (decision 0206).
+atomos-places = { workspace = true }
 # The clocks' timers: timerfd on CLOCK_REALTIME with TFD_TIMER_CANCEL_ON_SET
 # for the wall clock (rules R21.1, R22.4) and on CLOCK_BOOTTIME for the
 # countdowns, which go on while the machine sleeps; and in a test, the

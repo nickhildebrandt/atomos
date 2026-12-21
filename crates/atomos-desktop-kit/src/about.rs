@@ -107,6 +107,17 @@ pub fn dialog(program: &Program) -> adw::AboutDialog {
             )),
         );
     }
+    for source in program.sources {
+        dialog.add_legal_section(
+            source.name,
+            None,
+            gtk::License::Custom,
+            Some(&notice(
+                &translation::text(program.domain, source.notice),
+                &[&source.uri()],
+            )),
+        );
+    }
     dialog
 }
 
