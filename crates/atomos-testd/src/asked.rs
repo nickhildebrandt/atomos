@@ -51,11 +51,6 @@ pub(crate) enum Command {
     /// stands for, taken off the air and put back -- a disturbance of a
     /// machine that joins a WLAN.
     Aired(bool),
-    /// `clock`: the machine's wall clock, said in seconds since the epoch;
-    /// `clock <seconds>`: the prober's set to it -- the world keeping the
-    /// time the machine does, after the long run on the virtual clock has
-    /// raced the machine's ahead of it (Q-266).
-    Clock(Option<i64>),
     /// `way <address>`: which of the machine's ways out a packet to
     /// `address` leaves by, and whether the world answers there -- asked
     /// while one way out fails and is back (Q-272, multi-WAN).
@@ -96,11 +91,9 @@ pub(crate) fn command(line: &str) -> Option<Command> {
             "break" => Some(Command::Breaking),
             "reboot" => Some(Command::Reboot),
             "full" => Some(Command::Full),
-            "clock" => Some(Command::Clock(None)),
             "tracked" => Some(Command::Tracked),
             _ => None,
         },
-        Some(("clock", seconds)) => Some(Command::Clock(Some(seconds.parse().ok()?))),
         Some(("way", address)) => Some(Command::Way(address.parse().ok()?)),
         Some(("at", rest)) => {
             let (network, address) = rest.split_once(' ')?;
@@ -213,8 +206,6 @@ mod tests {
                 Some(Command::Aired(false)),
                 Some(Command::Aired(true)),
                 Some(Command::Full),
-                Some(Command::Clock(None)),
-                Some(Command::Clock(Some(1_793_750_000))),
                 Some(Command::Way(std::net::Ipv4Addr::new(9, 9, 9, 9))),
                 Some(Command::Tracked),
             ]

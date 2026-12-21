@@ -376,7 +376,7 @@ mod tests {
         });
         let mut servers = [busybox, openssl, by_name];
         let spec = format!("T:{clear},{nothing}");
-        let argv = nmap_scanning(&["-sT"], &spec, "127.0.0.1");
+        let argv = nmap_scanning(false, &spec, "127.0.0.1", false);
         let scanned = std::process::Command::new(argv[0])
             .args(&argv[1..])
             .output()

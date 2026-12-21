@@ -511,10 +511,7 @@ fn waited_for(child: &Child, bound: Duration) -> std::io::Result<Result<(), Over
     let bound = Bound::new(child.id(), bound);
     loop {
         let rest = match bound.rest() {
-            Ok(rest) => Timespec {
-                tv_sec: i64::try_from(rest.as_secs()).unwrap_or(i64::MAX),
-                tv_nsec: i64::from(rest.subsec_nanos()),
-            },
+            Ok(rest) => Timespec::from(rest),
             Err(overrun) => return Ok(Err(overrun)),
         };
         // Readable once it ended; nothing yet where the rest has passed. A

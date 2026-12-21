@@ -19,6 +19,12 @@ pub(crate) fn clock_gettime(clock: libc::clockid_t) -> Result<libc::timespec, Er
     Ok(now)
 }
 
+/// `clock_settime(2)`.
+pub(crate) fn clock_settime(clock: libc::clockid_t, time: &libc::timespec) -> Result<(), Errno> {
+    // SAFETY: SC-4 -- the borrowed `timespec` the call reads.
+    checked(unsafe { libc::clock_settime(clock, time) }).map(drop)
+}
+
 /// `timerfd_create(2)`.
 pub(crate) fn timerfd_create(clock: libc::clockid_t, flags: i32) -> Result<OwnedFd, Errno> {
     // SAFETY: integers only; SC-5 for what it returns.

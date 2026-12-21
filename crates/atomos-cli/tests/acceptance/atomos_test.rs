@@ -127,7 +127,7 @@ pub(crate) fn atomos_test_told(
     } else {
         arguments.to_vec()
     };
-    atomos_test_run(image, at, (&arguments, typed), "real")
+    atomos_test_run(image, at, (&arguments, typed), ("real", Timeout::Scenario))
 }
 
 /// Every machine `atomos test` of `image` with `arguments` boots keyed to
@@ -167,12 +167,13 @@ fn keyed(image: &Path, arguments: &[&str]) {
 /// `atomos test` of `image`, its machine keeping the clock `clock` names
 /// (`ATOMOS_TEST_CLOCK`), with `arguments` said as they are -- what the long
 /// tier leaves out of others is the test's to leave out here -- and `typed`
-/// on its standard input: what it said, and whether it passed.
+/// on its standard input, within `within`: what it said, and whether it
+/// passed.
 pub(crate) fn atomos_test_run(
     image: &Path,
     at: &Path,
     (arguments, typed): (&[&str], &[&str]),
-    clock: &str,
+    (clock, within): (&str, Timeout),
 ) -> (String, bool) {
     shared_with_every_test(&at.join("cache"));
     keyed(image, arguments);
@@ -191,7 +192,7 @@ pub(crate) fn atomos_test_run(
                 .flat_map(|line| [*line, "\n"])
                 .collect::<String>(),
         )
-        .timeout(Timeout::Scenario)
+        .timeout(within)
         .output()
         .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
     (

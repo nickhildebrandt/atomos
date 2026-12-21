@@ -46,6 +46,10 @@ pub enum Timeout {
     /// again, dialling its provider, probing another machine, its breakers
     /// run: a quarter of an hour.
     Scenario,
+    /// A machine left to age: the long run, some eight hours of its own on
+    /// QEMU's virtual clock and every claim asked again, which took up to
+    /// 78 minutes of the host's (measurement 0120): two hours.
+    Ageing,
 }
 
 impl Timeout {
@@ -58,6 +62,7 @@ impl Timeout {
             Self::Boot => Duration::from_mins(5),
             Self::Build => Duration::from_mins(10),
             Self::Scenario => Duration::from_mins(15),
+            Self::Ageing => Duration::from_hours(2),
         }
     }
 }
@@ -82,6 +87,7 @@ mod tests {
             Timeout::Boot,
             Timeout::Build,
             Timeout::Scenario,
+            Timeout::Ageing,
         ];
         for pair in categories.windows(2) {
             assert!(pair[0].duration() < pair[1].duration(), "{pair:?}");

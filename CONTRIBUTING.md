@@ -2444,7 +2444,9 @@ Two rules govern them, and the second is the one that gets forgotten:
   minutes); `Build`, an image built from the cache the tests share and,
   installed, written -- `atomos install`, OpenZFS compiled first where the
   cache holds none (ten minutes); `Scenario`, a machine through a scenario
-  after its boot (a quarter of an hour). A timeout is a bound whose end fails the test; a
+  after its boot (a quarter of an hour); `Ageing`, a machine left to age,
+  the long run's some eight hours of its own on the virtual clock (two
+  hours). A timeout is a bound whose end fails the test; a
   duration whose end the test expects, or hands to the code under test, is
   its subject and stays a literal.
 

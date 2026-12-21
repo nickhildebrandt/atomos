@@ -12,6 +12,7 @@ use std::time::Duration;
 use atomos_journal::said;
 use atomos_test_world::Kind;
 
+use super::clock::SERVED_AT;
 use super::{Address, HANDED, INTERNET, Internet, Network, Prober, RUN, Side, Stand, itself, run};
 use crate::answer::{output_within, start};
 use crate::asked::Service;
@@ -221,6 +222,29 @@ pub(super) fn on_the_host_s_time(chronyc: &str) -> Result<(), String> {
     asked(&[chronyc, "waitsync", TRIES, "0.001", "0", "0.5"])
 }
 
+/// The world's clock kept from now on ([`super::clock`]): the machine's
+/// where the harness answers it at `port`, on the virtual clock -- the
+/// prober's own chrony stopped by `run`, which would set the prober's clock
+/// back to the host's, the prober's clock set by `setting`, and the world's
+/// answered at `socket`; and otherwise the prober's own, as without a
+/// harness's port it always was: the host's before the world's time servers
+/// serve it -- asked of `chronyc` ([`on_the_host_s_time`]) -- where the
+/// world has any (`clocks`).
+pub(super) fn timekept(
+    clocks: &[String],
+    (port, socket, setting): super::clock::Keeping,
+    (run, chronyc): (super::dhcp::Runner<'_>, &str),
+) -> Result<(), String> {
+    if let Some(port) = super::clock::opened(Path::new(port))? {
+        run(&["systemctl", "stop", "chrony.service"])?;
+        return super::clock::kept(port, Path::new(socket), setting);
+    }
+    if clocks.is_empty() {
+        return Ok(());
+    }
+    on_the_host_s_time(chronyc)
+}
+
 /// `address` on the loopback of `namespace`: where a server the world
 /// stands for answers, the prober being the way to it.
 pub(super) fn on_the_loopback(namespace: &str, address: Ipv4Addr) -> Result<(), String> {
@@ -229,6 +253,47 @@ pub(super) fn on_the_loopback(namespace: &str, address: Ipv4Addr) -> Result<(), 
         "ip", "-n", namespace, "addr", "replace", &address, "dev", "lo",
     ])
     .map(drop)
+}
+
+/// The configuration of a world's time server whose files are in `own`,
+/// serving with `certificate` and `key`: where it is `relayed`, at
+/// [`SERVED_AT`] alone, behind `serve-time`; otherwise at every address of
+/// its namespace.
+fn served(own: &Path, (certificate, key): (&Path, &Path), relayed: bool) -> String {
+    let bound = if relayed {
+        format!("bindaddress {SERVED_AT}\n")
+    } else {
+        String::new()
+    };
+    format!(
+        "local stratum 1\nallow\n{bound}ntsservercert {}\nntsserverkey {}\n\
+         ntsdumpdir {own}\npidfile {own}/chronyd.pid\nbindcmdaddress {own}/chronyd.sock\n\
+         cmdport 0\n",
+        certificate.display(),
+        key.display(),
+        own = own.display()
+    )
+}
+
+/// How `serve-time` is started in `namespace` for the world's time servers
+/// at `addresses` there (decision 0132): this program run again, what it
+/// says -- why a request went unanswered -- on the prober's console.
+pub(super) fn relayed(namespace: &str, addresses: &[Ipv4Addr]) -> Result<Vec<String>, String> {
+    let mut argv = [
+        "sh",
+        "-c",
+        "exec \"$@\" 2>/dev/console",
+        "serve-time",
+        "ip",
+        "netns",
+        "exec",
+        namespace,
+    ]
+    .map(str::to_owned)
+    .to_vec();
+    argv.extend([itself()?, "serve-time".to_owned()]);
+    argv.extend(addresses.iter().map(ToString::to_string));
+    Ok(argv)
 }
 
 /// `certified`, a certificate and after it its key, PEM, written apart
@@ -398,7 +463,10 @@ impl Prober {
     /// answering at their addresses -- the world's names' or their own --
     /// over NTS, with the certificate the run's world was handed. chronyd is
     /// the server, a namespace's own, which serves this machine's clock and
-    /// sets none.
+    /// sets none -- on the virtual clock listening at
+    /// [`super::clock::SERVED_AT`] alone, behind this daemon run again as
+    /// `serve-time`, which has the world's clock set before it hands a time
+    /// request on (decision 0132).
     pub(super) fn clocked(&mut self, clocks: &[String], certified: &str) -> Result<(), String> {
         if clocks.is_empty() {
             return Ok(());
@@ -413,6 +481,7 @@ impl Prober {
             .collect::<Result<Vec<Ipv4Addr>, String>>()?;
         let directory = Path::new(RUN).join("clock");
         let (certificate, key) = certified_apart(&directory, certified, "the world's clock")?;
+        let relaying = super::clock::on_the_machine_s(Path::new(super::clock::PORT));
         let private = |path: &Path| run(&["chmod", "0700", &path.to_string_lossy()]);
         for namespace in self.worlds() {
             for address in &addresses {
@@ -422,18 +491,8 @@ impl Prober {
             std::fs::create_dir_all(&own).map_err(|error| said(&error))?;
             private(&own)?;
             let configuration = own.join("chrony.conf");
-            std::fs::write(
-                &configuration,
-                format!(
-                    "local stratum 1\nallow\nntsservercert {}\nntsserverkey {}\n\
-                     ntsdumpdir {own}\npidfile {own}/chronyd.pid\n\
-                     bindcmdaddress {own}/chronyd.sock\ncmdport 0\n",
-                    certificate.display(),
-                    key.display(),
-                    own = own.display()
-                ),
-            )
-            .map_err(|error| said(&error))?;
+            std::fs::write(&configuration, served(&own, (&certificate, &key), relaying))
+                .map_err(|error| said(&error))?;
             self.running.push(start(&[
                 "ip",
                 "netns",
@@ -449,6 +508,12 @@ impl Prober {
                 "-l",
                 &own.join("chronyd.log").to_string_lossy(),
             ])?);
+            if relaying {
+                let relayed = relayed(&namespace, &addresses)?;
+                self.running.push(start(
+                    &relayed.iter().map(String::as_str).collect::<Vec<_>>(),
+                )?);
+            }
         }
         Ok(())
     }
@@ -993,5 +1058,128 @@ mod tests {
             "{why}"
         );
         assert!(super::on_the_host_s_time("/nonexistent/chronyc").is_err());
+    }
+
+    #[test]
+    fn the_world_s_clock_is_kept_the_machine_s_where_the_harness_answers_it() {
+        use std::cell::RefCell;
+
+        use super::timekept;
+
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let at = |name: &str| directory.path().join(name).to_string_lossy().into_owned();
+        // Leaked: the daemon's socket and port outlive the test's own names.
+        let leaked = |name: &str| -> &'static str { Box::leak(at(name).into_boxed_str()) };
+        let ran = RefCell::new(Vec::new());
+        let run = |argv: &[&str]| {
+            ran.borrow_mut().push(argv.join(" "));
+            Ok(String::new())
+        };
+        let never = |_| Err("the test sets no clock".to_owned());
+        // No port, no world's time servers: the prober's own, nothing run.
+        assert_eq!(
+            timekept(
+                &[],
+                (leaked("absent"), leaked("own.sock"), never),
+                (&run, "chronyc")
+            ),
+            Ok(())
+        );
+        assert!(ran.borrow().is_empty());
+        // No port, and time servers: the prober's own clock asked to be the
+        // host's, here of a chronyc that is not there.
+        assert!(
+            timekept(
+                &["ntp.example".to_owned()],
+                (leaked("absent"), leaked("host.sock"), never),
+                (&run, "/nonexistent/chronyc")
+            )
+            .is_err_and(|why| why.starts_with("/nonexistent/chronyc could not be run"))
+        );
+        // A port: the prober's chrony stopped, and the machine's clock kept
+        // -- here a port the harness closed at once.
+        std::fs::write(at("port"), "").expect("a port");
+        assert_eq!(
+            timekept(
+                &["ntp.example".to_owned()],
+                (leaked("port"), leaked("machine.sock"), never),
+                (&run, "/nonexistent/chronyc")
+            ),
+            Ok(())
+        );
+        assert_eq!(*ran.borrow(), ["systemctl stop chrony.service"]);
+        // A chrony that would not stop, and a port that cannot be opened.
+        let refused = |_: &[&str]| Err("refused".to_owned());
+        assert_eq!(
+            timekept(
+                &[],
+                (leaked("port"), leaked("refused.sock"), never),
+                (&refused, "chronyc")
+            ),
+            Err("refused".to_owned())
+        );
+        assert!(
+            timekept(
+                &[],
+                (leaked(""), leaked("directory.sock"), never),
+                (&run, "chronyc")
+            )
+            .is_err()
+        );
+    }
+
+    #[test]
+    fn the_world_s_time_servers_are_reached_through_this_program_run_again() {
+        let relayed = super::relayed(
+            "world-1",
+            &[
+                Ipv4Addr::new(192, 0, 2, 123),
+                Ipv4Addr::new(198, 51, 100, 7),
+            ],
+        )
+        .expect("this program");
+        let itself = super::itself().expect("this program");
+        assert_eq!(
+            relayed,
+            [
+                "sh",
+                "-c",
+                "exec \"$@\" 2>/dev/console",
+                "serve-time",
+                "ip",
+                "netns",
+                "exec",
+                "world-1",
+                &itself,
+                "serve-time",
+                "192.0.2.123",
+                "198.51.100.7",
+            ]
+        );
+    }
+
+    #[test]
+    fn an_address_is_put_on_no_namespace_that_is_not_there() {
+        assert!(
+            super::on_the_loopback("atomos-no-such-world", Ipv4Addr::new(192, 0, 2, 1)).is_err()
+        );
+    }
+
+    #[test]
+    fn a_world_s_time_server_is_bound_behind_the_relay_on_the_virtual_clock_alone() {
+        let own = Path::new("/run/atomos-probe/clock/world-1");
+        let files = (Path::new("/c.pem"), Path::new("/k.pem"));
+        let common = "ntsservercert /c.pem\nntsserverkey /k.pem\n\
+                      ntsdumpdir /run/atomos-probe/clock/world-1\n\
+                      pidfile /run/atomos-probe/clock/world-1/chronyd.pid\n\
+                      bindcmdaddress /run/atomos-probe/clock/world-1/chronyd.sock\ncmdport 0\n";
+        assert_eq!(
+            super::served(own, files, true),
+            format!("local stratum 1\nallow\nbindaddress 127.0.0.123\n{common}")
+        );
+        assert_eq!(
+            super::served(own, files, false),
+            format!("local stratum 1\nallow\n{common}")
+        );
     }
 }

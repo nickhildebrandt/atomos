@@ -6,6 +6,7 @@
 use std::net::Ipv4Addr;
 use std::time::Duration;
 
+use super::clock::emulated;
 use super::crossing::echoed;
 use super::{ECHO, Prober, run};
 use crate::answer::{Answer, output_within};
@@ -107,15 +108,31 @@ fn scan_verdict(
 /// answer is scanned at the rate given, and each port asked twice.
 const SCANNING: Duration = Duration::from_mins(6);
 
-/// How nmap is asked which ports answer: `scans` -- `-sT`, `-sU` -- of the
-/// ports `spec` names at `target`, each asked twice, its findings in the form
-/// a line each that the prober reads. Fifteen thousand a second: a machine
-/// that drops what it does not answer leaves nearly every port to be asked
-/// again, and the rate is the scan's time -- 14 s a network rather than 28 at
-/// 5,000, finding the same (measurement 0060).
-pub(super) fn nmap_scanning<'a>(scans: &[&'a str], spec: &'a str, target: &'a str) -> Vec<&'a str> {
-    let mut argv = vec!["nmap", "-n", "-Pn"];
-    argv.extend(scans);
+/// How nmap is asked which ports answer: TCP's -- on the real clock by
+/// connecting -- and UDP's too where `udp`, of the ports `spec` names at `target`, each asked twice,
+/// its findings in the form a line each that the prober reads. Fifteen
+/// thousand a second: a machine that drops what it does not answer leaves
+/// nearly every port to be asked again, and the rate is the scan's time --
+/// 14 s a network rather than 28 at 5,000, finding the same (measurement
+/// 0060).
+///
+/// Where the machine's processor is `emulated` -- the virtual clock -- each
+/// probe is waited for as [`waits`] says, and TCP's are SYNs nmap sends and
+/// hears itself (`-sS`): a probe by connecting holds a socket until it is
+/// answered or given up, and nmap watches at most 1,014 (`FD_SETSIZE` less
+/// ten), so that at two seconds each the scan ran at a thousand ports a
+/// second, three minutes a network (measurement 0120).
+pub(super) fn nmap_scanning<'a>(
+    udp: bool,
+    spec: &'a str,
+    target: &'a str,
+    emulated: bool,
+) -> Vec<&'a str> {
+    let mut argv = vec!["nmap", "-n", "-Pn", if emulated { "-sS" } else { "-sT" }];
+    argv.extend(waits(emulated));
+    if udp {
+        argv.push("-sU");
+    }
     argv.extend([
         "-p",
         spec,
@@ -130,6 +147,68 @@ pub(super) fn nmap_scanning<'a>(scans: &[&'a str], spec: &'a str, target: &'a st
         target,
     ]);
     argv
+}
+
+/// How long nmap waits for each probe's answer, on the clock the prober
+/// keeps -- the virtual clock where the machine's processor is `emulated`.
+///
+/// nmap counts each wait by `gettimeofday` alone, the prober's wall clock,
+/// which on the virtual clock is set to the machine's ([`super::clock`]):
+/// its waits are the machine's seconds. nmap learns from the first answers
+/// to give up on a probe after 100 ms, and an emulated router's answer came
+/// up to 0.75 s of the host's late -- its own work on the lan, and its QEMU
+/// paused for the world's clock -- about a second of the prober's clock,
+/// which ran some 1.4 times the host's pace while the router worked
+/// (decision 0132, item 6). So each probe is waited for two seconds at the
+/// least (`--min-rtt-timeout`), and nmap raises its first wait
+/// (`--initial-rtt-timeout`, a second by default) to it: nmap 7.95's timing
+/// report says "init 2000, min 2000". On the real clock nmap keeps its own
+/// timing.
+///
+/// What no wait on nmap's clock bounds: where the machine idles, its clock
+/// leaps, up to a minute in a second of the host's (measurement 0120), and
+/// the prober's is set to it every second -- a leap set while a probe waits
+/// ends that wait, or the whole probe, at once.
+fn waits(emulated: bool) -> &'static [&'static str] {
+    if emulated {
+        &["--min-rtt-timeout", "2s"]
+    } else {
+        &[]
+    }
+}
+
+/// How nmap is asked whether the port `number` of `protocol` answers at
+/// `target`, each probe waited for on the clock the prober keeps
+/// ([`waits`]): asked three times, by connecting for TCP's -- one port
+/// holds one socket -- and given up on after twenty seconds of nmap's
+/// clock, which hold three waits of two seconds on the virtual clock and the
+/// backing off between them.
+fn reaching(
+    protocol: &str,
+    number: u16,
+    target: Ipv4Addr,
+    emulated: bool,
+) -> Result<Vec<String>, String> {
+    let scan = match protocol {
+        "tcp" => "-sT",
+        "udp" => "-sU",
+        other => return Err(format!("{other:?} is no protocol")),
+    };
+    let mut argv = vec!["nmap", "-n", "-Pn", scan];
+    argv.extend(waits(emulated));
+    let (number, target) = (number.to_string(), target.to_string());
+    argv.extend([
+        "-p",
+        &number,
+        "--max-retries",
+        "2",
+        "--host-timeout",
+        "20s",
+        "-oG",
+        "-",
+        &target,
+    ]);
+    Ok(argv.into_iter().map(str::to_owned).collect())
 }
 
 /// The ports nmap's greppable output says are open, `tcp/22`, in order.
@@ -172,30 +251,10 @@ impl Prober {
             .split_once('/')
             .and_then(|(protocol, number)| Some((protocol, number.parse::<u16>().ok()?)))
             .ok_or_else(|| format!("{port:?} is no port"))?;
-        let scan = match protocol {
-            "tcp" => "-sT",
-            "udp" => "-sU",
-            other => return Err(format!("{other:?} is no protocol")),
-        };
-        let printed = run(&[
-            "ip",
-            "netns",
-            "exec",
-            namespace,
-            "nmap",
-            "-n",
-            "-Pn",
-            scan,
-            "-p",
-            &number.to_string(),
-            "--max-retries",
-            "2",
-            "--host-timeout",
-            "20s",
-            "-oG",
-            "-",
-            &address.to_string(),
-        ])?;
+        let reached = reaching(protocol, number, address, emulated())?;
+        let mut argv = vec!["ip", "netns", "exec", namespace];
+        argv.extend(reached.iter().map(String::as_str));
+        let printed = run(&argv)?;
         open_in(&printed, number, protocol)
     }
 
@@ -255,7 +314,7 @@ impl Prober {
         let spec = scan_spec(&listed);
         let target = address.to_string();
         let mut argv = vec!["ip", "netns", "exec", &from.namespace];
-        argv.extend(nmap_scanning(&["-sT", "-sU"], &spec, &target));
+        argv.extend(nmap_scanning(true, &spec, &target, emulated()));
         let printed = match output_within(&argv, SCANNING) {
             Ok(ran) if ran.worked => ran.printed,
             Ok(ran) => return Answer::Failed(format!("nmap failed: {}", ran.said.trim())),
@@ -276,8 +335,86 @@ impl Prober {
 
 #[cfg(test)]
 mod tests {
-    use super::{open_in, open_ports, scan_spec, scan_verdict};
+    use std::net::Ipv4Addr;
+
+    use super::{nmap_scanning, open_in, open_ports, reaching, scan_spec, scan_verdict};
     use crate::answer::Answer;
+
+    #[test]
+    fn one_port_is_asked_on_the_clock_the_prober_keeps() {
+        let target = Ipv4Addr::new(192, 168, 10, 1);
+        let asked = [
+            "-p",
+            "443",
+            "--max-retries",
+            "2",
+            "--host-timeout",
+            "20s",
+            "-oG",
+            "-",
+            "192.168.10.1",
+        ];
+        // The real clock: nmap's own timing, by connecting.
+        let real = reaching("tcp", 443, target, false).expect("TCP's");
+        assert_eq!(real[..4], ["nmap", "-n", "-Pn", "-sT"]);
+        assert_eq!(real[4..], asked);
+        // The virtual clock: by connecting still, each probe waited for two
+        // seconds at the least -- the scan's waits, for one port.
+        let emulated = reaching("tcp", 443, target, true).expect("TCP's");
+        assert_eq!(
+            emulated[..6],
+            ["nmap", "-n", "-Pn", "-sT", "--min-rtt-timeout", "2s"]
+        );
+        assert_eq!(emulated[6..], asked);
+        assert_eq!(
+            nmap_scanning(false, "T:443", "192.168.10.1", true)[4..6],
+            emulated[4..6]
+        );
+        // UDP's: waited for as TCP's are, on each clock.
+        let udp = reaching("udp", 443, target, true).expect("UDP's");
+        assert_eq!(udp[3..6], ["-sU", "--min-rtt-timeout", "2s"]);
+        assert_eq!(udp[6..], asked);
+        let udp = reaching("udp", 443, target, false).expect("UDP's");
+        assert_eq!(udp[3..], [&["-sU"][..], &asked[..]].concat());
+        assert_eq!(
+            reaching("sctp", 443, target, true),
+            Err("\"sctp\" is no protocol".to_owned())
+        );
+    }
+
+    #[test]
+    fn an_emulated_machine_is_given_two_seconds_for_each_answer_and_sent_syns() {
+        let real = nmap_scanning(false, "T:22", "192.168.10.1", false);
+        assert_eq!(
+            real,
+            [
+                "nmap",
+                "-n",
+                "-Pn",
+                "-sT",
+                "-p",
+                "T:22",
+                "--max-retries",
+                "1",
+                "--min-rate",
+                "15000",
+                "--host-timeout",
+                "5m",
+                "-oG",
+                "-",
+                "192.168.10.1"
+            ]
+        );
+        let emulated = nmap_scanning(false, "T:22", "192.168.10.1", true);
+        assert_eq!(emulated[3..6], ["-sS", "--min-rtt-timeout", "2s"]);
+        assert_eq!(emulated[6..], real[4..]);
+        // And UDP's beside, on either clock.
+        assert_eq!(
+            nmap_scanning(true, "T:22", "192.168.10.1", false)[3..5],
+            ["-sT", "-sU"]
+        );
+        assert_eq!(nmap_scanning(true, "T:22", "192.168.10.1", true)[6], "-sU");
+    }
 
     #[test]
     fn dhcp_is_never_asked_of_the_scanner() {

@@ -635,11 +635,7 @@ impl Deadline {
 /// for again with what is left where a signal interrupts the wait.
 fn ready(socket: &OwnedFd, flags: PollFlags, deadline: Deadline) -> Result<bool, Error> {
     let wait = || {
-        let left = deadline.left();
-        let timeout = Timespec {
-            tv_sec: i64::try_from(left.as_secs()).unwrap_or(i64::MAX),
-            tv_nsec: i64::from(left.subsec_nanos()),
-        };
+        let timeout = Timespec::from(deadline.left());
         atomos_syscall::event::poll(&mut [PollFd::new(socket, flags)], Some(&timeout))
     };
     // poll(2) fails only for arguments this makes right -- one descriptor

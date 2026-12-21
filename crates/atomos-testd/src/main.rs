@@ -184,11 +184,6 @@ fn main() -> ExitCode {
         asked::Command::Aired(on) => reply("air", if on { "on" } else { "off" }, radios::aired(on)),
         // Each place it writes to full, and emptied again (Q-265).
         asked::Command::Full => full::fill_each(),
-        // Its wall clock, for the world to keep the same (Q-266).
-        asked::Command::Clock(None) => println!(
-            "TESTD clock {}",
-            seconds_since_the_epoch(std::time::SystemTime::now())
-        ),
         // Which way out the world is reached by now (Q-272).
         asked::Command::Way(address) => way::tell(address),
         // How full the connection table is, around a flood (measurement
@@ -198,7 +193,6 @@ fn main() -> ExitCode {
         // while a way out is gone (Q-274).
         asked::Command::Ask(id) => asked_once(&claims, &id),
         asked::Command::Breaking
-        | asked::Command::Clock(Some(_))
         | asked::Command::At(..)
         | asked::Command::Gone(_)
         | asked::Command::Back(_) => {}
@@ -232,6 +226,9 @@ fn subcommand(arguments: &[String]) -> Option<ExitCode> {
         // Whether the kernel lays a helper's layers for a process without
         // privileges (decision 0139).
         Some("confinement") => exited("confinement", confinement::asked(rest)),
+        // The world's time servers' requests, handed on to them once the
+        // world's clock was set (decision 0132).
+        Some("serve-time") => probe::clock::serve_time(rest),
         // The ingress program run in a process of its own, which the daemon
         // stops and continues as it runs (`xdp-verdicts`).
         Some(ingress::STOPPED_RUNS) => exited(ingress::STOPPED_RUNS, ingress::stopped_runs(rest)),
@@ -257,7 +254,10 @@ fn subcommand(arguments: &[String]) -> Option<ExitCode> {
         Some("flood-discoveries") => probe::starvation::flood_discoveries(
             rest,
             probe::starvation::packet_socket,
-            &probe::starvation::STARVATION,
+            (
+                &probe::starvation::STARVATION,
+                probe::clock::counting(std::path::Path::new(probe::clock::PORT)),
+            ),
         ),
         Some("flood-syns") => probe::forged::flood_syns(
             rest,
@@ -287,13 +287,6 @@ fn exited(what: &str, came: Result<(), String>) -> ExitCode {
             ExitCode::FAILURE
         }
     }
-}
-
-/// `at` as the seconds since the Unix epoch that the world's clock is set
-/// by: none for a time before it, which no clock the world keeps is at.
-fn seconds_since_the_epoch(at: std::time::SystemTime) -> u64 {
-    at.duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |since| since.as_secs())
 }
 
 /// A line on the daemon's standard error, after the prefix `sd-daemon(3)`
@@ -863,20 +856,5 @@ mod tests {
         }
         assert!(!super::told_failing("", "dns:validates"));
         assert!(!super::told_failing(" \n", "dns:validates"));
-    }
-
-    #[test]
-    fn the_clock_is_said_in_whole_seconds_since_the_epoch_and_none_before_it() {
-        use std::time::{Duration, UNIX_EPOCH};
-
-        // Instants, not waits: the epoch and a time on either side of it.
-        let after = |seconds, nanoseconds| UNIX_EPOCH + Duration::new(seconds, nanoseconds);
-        let before = |seconds| UNIX_EPOCH - Duration::new(seconds, 0);
-        assert_eq!(
-            super::seconds_since_the_epoch(after(1_765_000_000, 999_999_999)),
-            1_765_000_000
-        );
-        assert_eq!(super::seconds_since_the_epoch(UNIX_EPOCH), 0);
-        assert_eq!(super::seconds_since_the_epoch(before(1)), 0);
     }
 }

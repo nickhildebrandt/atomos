@@ -362,10 +362,7 @@ impl Watch for Inotify {
     fn wait(&mut self, longest: Option<Duration>) -> std::io::Result<()> {
         use atomos_syscall::event::{PollFd, PollFlags, poll};
         use atomos_syscall::time::Timespec;
-        let timeout = longest.map(|longest| Timespec {
-            tv_sec: i64::try_from(longest.as_secs()).unwrap_or(i64::MAX),
-            tv_nsec: i64::from(longest.subsec_nanos()),
-        });
+        let timeout = longest.map(Timespec::from);
         let mut watched = [PollFd::new(&self.descriptor, PollFlags::IN)];
         poll(&mut watched, timeout.as_ref())?;
         // Whatever it was, the next round reads every file again: the

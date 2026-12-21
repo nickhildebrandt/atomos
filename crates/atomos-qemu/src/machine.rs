@@ -124,6 +124,12 @@ pub const SERIAL_NUMBER_LENGTH: usize = 20;
 /// (docs/boot/testd.md, "Asked on its line").
 pub const TESTD_PORT: &str = "org.atomos.testd";
 
+/// The name of the port of a prober beside a machine on the virtual clock
+/// that it reads the world's time on (docs/boot/testd.md, "The world's
+/// clock"): the time of the machine's own clock, which the harness reads
+/// from the machine's hypervisor.
+pub const CLOCK_PORT: &str = "org.atomos.clock";
+
 /// Where every file a machine's firmware is handed is found, before its
 /// name.
 const HANDED_UNDER: &str = "opt/org.atomos/";

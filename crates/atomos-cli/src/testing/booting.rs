@@ -511,7 +511,7 @@ impl Boot<'_> {
                 // under test is given them: its pools wait a minute at boot
                 // for the members its ESP lists, where none come.
                 stood_in: carried.stood_in(at, &neighbour.name, &neighbour.name)?,
-                asked: false,
+                lines: qemu::Lines::default(),
             };
             running.push(
                 machine
@@ -712,7 +712,10 @@ fn machines<'a>(
         vault,
         credentials,
         stood_in: Vec::new(),
-        asked,
+        lines: qemu::Lines {
+            asked,
+            timekeeping: None,
+        },
     };
     let prober = match prober {
         Some((disk, firmware, asking, keys)) => Some(qemu::Machine {
@@ -739,7 +742,12 @@ fn machines<'a>(
             // has answered (Q-186), and every claim it asks while the image
             // breaks it.
             stood_in: Vec::new(),
-            asked: true,
+            lines: qemu::Lines {
+                asked: true,
+                // The world's clock the image's, where no clock outside the
+                // image keeps pace with its own (decision 0132).
+                timekeeping: (image.clock == qemu::Clock::Virtual).then(|| image.monitor_in(run)),
+            },
         }),
         None => None,
     };
@@ -1159,7 +1167,7 @@ mod tests {
             clock: super::qemu::Clock::Virtual,
             vault: Some(super::qemu::Opened::Typed(&line)),
             credentials: Vec::new(),
-            asked: false,
+            lines: super::qemu::Lines::default(),
             cards: vec![Card {
                 capture: None,
                 ..image.cards[1].clone()

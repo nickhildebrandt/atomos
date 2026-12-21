@@ -2,7 +2,9 @@
 
 //! A machine's hypervisor, asked over its machine protocol, QMP, on a socket
 //! of the machine's own: the environment a test does things to (round 14,
-//! W3) -- its power button and its reset button, the cables of its cards.
+//! W3) -- its power button and its reset button, the cables of its cards --
+//! and, on the virtual clock, how far its clock is behind the host's
+//! (decision 0132).
 //!
 //! Not a QMP library: the few commands this needs, each written out, and an
 //! answer read as a line that says `return` or `error`. Nothing here asserts.
@@ -116,6 +118,15 @@ impl Qmp {
                 Err(_) => std::thread::sleep(Duration::from_millis(100)),
             }
         };
+        Self::greeted(stream)
+    }
+
+    /// QMP over `stream`, connected: greeted, and its commands enabled.
+    ///
+    /// # Errors
+    ///
+    /// The connection cannot be set up, or QEMU does not greet.
+    fn greeted(stream: UnixStream) -> Result<Self, Error> {
         let unusable = |why| Error::Unusable { why };
         stream
             .set_read_timeout(Some(Duration::from_secs(30)))
@@ -296,13 +307,89 @@ pub fn cable(socket: &Path, netdev: &str, plugged: bool) -> Result<(), Error> {
     ))
 }
 
+/// How far the machine's clock is behind its host's, in milliseconds --
+/// negative where it is ahead: QEMU's own account of a machine on its
+/// virtual clock (`x-query-jit`, its line `Host - Guest clock`), whose time
+/// leaps to its next timer whenever it idles and runs at its instructions'
+/// pace while it works (measurement 0120). None where QEMU keeps no such
+/// account: a machine whose processors are emulated on the host's clock.
+///
+/// QEMU walks every block of code it translated to answer, about 40 ms for
+/// a machine that has run a while, its other work held meanwhile: asked
+/// when a time is wanted, never in a loop of its own. Asked over `stream`,
+/// connected to its socket by the caller -- one connection, which QEMU's
+/// monitor serves one at a time.
+///
+/// # Errors
+///
+/// When QEMU cannot be asked, or refuses: a machine on KVM, which
+/// translates no code and keeps the host's clock.
+pub fn behind(stream: UnixStream) -> Result<Option<i64>, Error> {
+    Qmp::greeted(stream)?
+        .asked(r#"{"execute":"x-query-jit"}"#)
+        .map(|answer| behind_in(&answer))
+}
+
+/// The milliseconds `x-query-jit`'s `answer` says the machine's clock is
+/// behind the host's: the number after `Host - Guest clock`, before `ms`.
+fn behind_in(answer: &str) -> Option<i64> {
+    let (_, after) = answer.split_once("Host - Guest clock")?;
+    let (number, _) = after.trim_start().split_once(" ms")?;
+    number.parse().ok()
+}
+
 #[cfg(test)]
 mod tests {
     use std::io::{BufRead as _, BufReader, Write as _};
     use std::os::unix::net::UnixListener;
     use std::time::Duration;
 
-    use super::{Error, Qmp, cable, named, reset};
+    use super::{Error, Qmp, behind, behind_in, cable, named, reset};
+
+    #[test]
+    fn how_far_a_machine_s_clock_is_behind_is_read_from_qemu_s_account_of_it() {
+        // QEMU 10's answer, as a JSON line: its text's lines escaped.
+        let answer = r#"{"return": {"human-readable-text": "Accelerator settings:\nprecise single-step: no\nTranslation buffer state:\ngen code size       73207955/1073736704\n\nHost - Guest clock  -841385 ms\n"}}"#;
+        assert_eq!(behind_in(answer), Some(-841_385));
+        assert_eq!(
+            behind_in(r#"{"return": {"human-readable-text": "Host - Guest clock  37 ms\n"}}"#),
+            Some(37)
+        );
+        // No account: emulated on the host's clock, or a text that says
+        // something else where the number is.
+        assert_eq!(
+            behind_in(r#"{"return": {"human-readable-text": "Translation buffer state:\n"}}"#),
+            None
+        );
+        assert_eq!(behind_in("Host - Guest clock  soon ms"), None);
+        assert_eq!(behind_in("Host - Guest clock  12"), None);
+        // Asked of QEMU, played: greeted, negotiated, and answered.
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let socket = directory.path().join("qmp.sock");
+        let listener = UnixListener::bind(&socket).expect("bound");
+        let qemu = std::thread::spawn(move || {
+            let (stream, _) = listener.accept().expect("connected");
+            let mut writer = stream.try_clone().expect("cloned");
+            let mut reader = BufReader::new(stream);
+            writer
+                .write_all(b"{\"QMP\": {\"version\": {}}}\n")
+                .expect("greeted");
+            let mut heard = Vec::new();
+            for said in ["{\"return\": {}}\n", &format!("{answer}\n")] {
+                let mut line = String::new();
+                reader.read_line(&mut line).expect("heard");
+                heard.push(line);
+                writer.write_all(said.as_bytes()).expect("said");
+            }
+            heard
+        });
+        let stream = std::os::unix::net::UnixStream::connect(&socket).expect("connected");
+        assert_eq!(behind(stream).expect("asked"), Some(-841_385));
+        assert_eq!(
+            qemu.join().expect("QEMU's side").last().map(String::as_str),
+            Some("{\"execute\":\"x-query-jit\"}\n")
+        );
+    }
 
     #[test]
     fn a_command_is_answered_past_the_events_between_or_refused_or_left_unanswered() {

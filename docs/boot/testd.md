@@ -121,7 +121,7 @@ unescaped is part of the field it is in.
 | `leased`, `not-leased` | network, where the address is to be: `any`, or a run of addresses `first-last`; the claim is that a DHCP client on that network, busybox's, is handed an address within it by this machine -- or, `not-leased`, is handed none within it |
 | `apart` | network; the claim is that the machine under test, a class's device, and another device of its class booted beside it are answered there by the network's router as two: each found by its card, by ARP, and each address's name asked of the router (`nslookup`, its reverse) -- both answered, and not with the same name. A name is one lease's, the first to ask for it while that lease lasts, and a second device of the same name is answered by none |
 | `name-refused`, `name-held` | network, a whole name -- as the network qualifies it, or, for `lease_name_in_its_subdomain`, the public one under the instance's domain -- and the hardware addresses to ask from -- one, or two for `name-held`, each claim's its own; the claim is that a client of the prober's own, a `macvlan` card of the last address in a network namespace of its own beside the wire, asking DHCP for the name's first label (busybox's `udhcpc -x hostname:`), is not given it: fifteen seconds later the router's resolver answers it with none of that client's addresses (`dig`). `name-held` first has a client of the first address ask for it, and waits until the router answers it with that client's address; then the second asks, and the name is still the first's alone. Each client gives its lease back after (`-R`), and its namespace is taken away ([decision 0076](../decisions/0076-lease-names-read-from-kea-s-leases.md)) |
-| `exposed`, `exposed-not` | network, the network whose address of this machine is asked, the ports joined by commas or `-` for none; the claim is that nmap, from that network, finds exactly those ports answering -- every TCP port, and of UDP the ports named and the ones a scanner can tell answering -- or, `exposed-not`, none of them. DHCP's port, `udp/67`, is not scanned: a server answers a client that is not relayed at the client's port, 68, never at the port nmap's DHCPINFORM waits at (RFC 2131, 4.1), so a scanner finds every DHCP server silent. It answers where the prober stood on the network as the machine's client and the machine's server handed it an address -- told by the server identifier handed with it (RFC 2131, 4.3.1), which is to be the machine's address there, since any server on the link answers a broadcast; asked afresh in a round after the first and of a claim asked by its id -- and from any other network never. `port-open udp/67` from the network itself is asked the same way. Asked at 15,000 ports a second, each twice: fourteen seconds a scan on a machine that drops what it does not answer ([measurement 0060](../measurements/0060-every-port-from-every-network.md)) |
+| `exposed`, `exposed-not` | network, the network whose address of this machine is asked, the ports joined by commas or `-` for none; the claim is that nmap, from that network, finds exactly those ports answering -- every TCP port, and of UDP the ports named and the ones a scanner can tell answering -- or, `exposed-not`, none of them. DHCP's port, `udp/67`, is not scanned: a server answers a client that is not relayed at the client's port, 68, never at the port nmap's DHCPINFORM waits at (RFC 2131, 4.1), so a scanner finds every DHCP server silent. It answers where the prober stood on the network as the machine's client and the machine's server handed it an address -- told by the server identifier handed with it (RFC 2131, 4.3.1), which is to be the machine's address there, since any server on the link answers a broadcast; asked afresh in a round after the first and of a claim asked by its id -- and from any other network never. `port-open udp/67` from the network itself is asked the same way. Asked at 15,000 ports a second, each twice: fourteen seconds a scan on a machine that drops what it does not answer ([measurement 0060](../measurements/0060-every-port-from-every-network.md)); on the virtual clock each probe is a SYN nmap sends itself and is waited for two seconds at the least, as the emulated machine answers later than nmap would wait, nmap counts by the wall clock the prober sets to the machine's, and a probe that connects holds one of the 1,014 sockets nmap watches ([measurement 0120](../measurements/0120-the-world-keeps-the-machine-s-clock.md)) |
 | `encrypted`, `encrypted-not` | network, the network whose address of this machine is asked, `tcp/<port>`; the claim is that OpenSSL's client, from that network, makes a handshake there, whatever the certificate -- or, `encrypted-not`, connects and makes none. A port that does not answer fails either |
 | `latency`, `latency-not` | network, the network whose address of this machine is asked, `tcp/<port>`, milliseconds; the claim is that a TCP connection there, made from that network, is made within that many milliseconds -- the middle of five, each closed before the next, timed as `time-connections <address> <port>` inside the network's namespace -- or, `latency-not`, takes longer. A connection not made at all fails either |
 | `synproxied` | network, `tcp/<port>`, a window scale of 0 to 14; the claim is that a flood of forged SYNs at that port of the machine's address on the network is answered by nftables' SYN proxy, announcing that window scale, and keeps no real client out. The proxy takes a SYN only above the port's threshold -- a rule that leaves a SYN over so many a second untracked -- and below it the SYN is tracked and a listening socket answers it (`window-scaled`), so no single SYN shows the proxy: the flood does. The prober, inside the network's namespace, opens a packet socket and then, for five seconds, sends SYNs at 10,000 a second, each when it is due -- a rate fixed below what a machine under QEMU on a loaded host takes, so that a lost honest SYN is the proxy's doing, not the host's, and still about 150 times a port's threshold, 50,000 SYNs in all, six times the most a flood may leave in a table of 131,072 -- each as Linux's own client makes one -- a maximum segment size of 1460, selective acknowledgements permitted, a timestamp, and a window scale of 7, since the proxy announces neither a scale nor selective acknowledgements to a SYN without a timestamp -- from a random address that is globally reachable -- in none of the blocks of IANA's special-purpose registry, `0.0.0.0/8`, `10.0.0.0/8`, `100.64.0.0/10`, `127.0.0.0/8`, `169.254.0.0/16`, `172.16.0.0/12`, `192.0.0.0/24`, `192.0.2.0/24`, `192.88.99.2/32`, `192.168.0.0/16`, `198.18.0.0/15`, `198.51.100.0/24`, `203.0.113.0/24` and `224.0.0.0/3`, and neither its own nor the machine's -- at a random port and sequence number, while its kernel's own client connects to the port from its own address ten times, about 300 milliseconds apart, each within three seconds and closed at once. Meanwhile, and for three seconds after, a thread of its own reads the packet socket as packets come, and counts the SYN-ACKs from the machine's address and port: those whose window is 0, as the SYN proxy answers, which can take no data before the server's own connection exists -- keeping the window scale the first of them announces -- and those that offer a window, as a listening socket answers a SYN below the threshold. The answers to the forged sources reach the prober's wire, since the machine answers a source it does not know by its way out, where the prober stands; a count is a least, as a full receive buffer drops what comes after. Asked as `flood-syns <own> <address> <port>`, which says six words: the connections made, the SYNs sent, the microseconds that took, the SYN proxy's SYN-ACKs, a listening socket's, and the proxy's scale or `-`. It holds where a SYN-ACK of window 0 was seen, its scale is the claim's, ten of ten connections were made and forged SYNs were sent; it fails saying which part did not -- no SYN-ACK of window 0, so that the proxy did not answer under the flood; a scale that differs, or none, and what it was; how many of the ten connections were made; nothing sent -- and how many forged SYNs were sent in how long, and how many SYN-ACKs of the proxy's and of a listening socket's were seen. A scale that is no number of 0 to 14 is not asked. It is asked by no probe beside it: a flood fills the queues of the machine and of the wire, and what a client asked there meanwhile would fail for the flood's sake |
@@ -567,8 +567,6 @@ back dns
 air off
 air on
 full
-clock
-clock 1793750000
 way 9.9.9.9
 tracked
 ```
@@ -674,15 +672,6 @@ it took -- or after a tab why it was not filled, and the last `TESTD full
 done`. A place that is not full in five minutes is said so, emptied, and not
 filled further. It is how [the disturbance](../cli.md#disturbing-it) fills a
 machine's disk.
-
-**`clock`** says the machine's wall clock, `TESTD clock 1793750000`, in
-seconds since the epoch; **`clock <seconds>`**, told the prober, sets the
-prober's to it and says `TESTD probed clock 1793750000`, or after a tab why it
-could not. The long run (Q-266, [the plan](../planning/the-long-run.md))
-races a machine's clock on the virtual one hours ahead of the prober's, which keeps the real one; the world is set to the machine's time
-before it asks again, as a network keeps the time its machine serves -- a
-certificate the machine issued by its own is not yet valid by a clock behind
-it.
 
 **`way <address>`** says which of the machine's ways out a packet to the
 address leaves by, as the kernel routes it, and whether the world answers
@@ -937,10 +926,47 @@ TEST-NET of the documentation's, whose addresses a machine's resolver
 refuses as a rebinding; one named by its address at that address. The prober adds
 each to the loopback of the namespace, and one chronyd there — Debian's, the
 program on the machine's end too — answers for all of them with `local
-stratum 1`: the prober's clock, which is its host's, as the world's time. It
-sets none (`-x`).
+stratum 1`: the prober's clock as the world's time. It sets none (`-x`). On
+the real clock it listens at the servers' addresses itself. On the virtual
+clock it listens at `127.0.0.123` alone, behind the daemon run again as
+`serve-time`, which answers at every address of the world's time servers in
+the namespace: it hands each time request on once the world's clock is set,
+below, and each key exchange on 4460 as it is, and hands the answers back. A
+request the world's clock could not be set for is left unanswered, as a lost
+one, and said why on the prober's console: answered, it would carry a time no
+world keeps.
 
-The prober's clock is its host's only once its own chrony has made it so. It
+**The world keeps the machine's clock** (decision 0132). On the real clock the
+world's time is the prober's own, which is its host's, as the machine's is:
+the prober's QEMU has no port for it, and the daemon, finding none, keeps no
+clock, answers no socket and starts no relay, and a flood's span is read off
+the prober's monotonic clock. On
+the virtual clock no clock outside the machine keeps pace with its own, which
+leaps to its next timer whenever it idles and runs at its instructions' pace
+while it works ([measurement 0108](../measurements/0108-a-clock-no-world-keeps.md)):
+a claim judged against one is judged by the moment it is asked. There the
+world keeps the machine's time: the prober has a second port,
+`org.atomos.clock`, on which it asks `now` and a number, and `atomos test`
+answers the number and the nanoseconds since the Unix epoch -- a late answer
+to a question given up on is passed over by its number -- the host's wall
+clock less how far the
+machine's clock is behind it, as QEMU accounts for it (`x-query-jit`, its
+`Host - Guest clock`), which is the host's time when the machine started and
+the machine's own since -- or `!` and why it has none. The daemon keeps that
+clock and answers it at `/run/atomos-probe/time.sock`, to itself run again in
+a namespace. On the virtual clock it stops the prober's own chrony, which
+would follow the host's clock back, and sets the prober's clock to the
+world's at every time request `serve-time` hands on -- before chronyd reads
+its clock for it -- and every second besides: the world's time servers serve
+the machine's time to the millisecond the harness reads it at, and whatever
+else the prober judges by its clock -- a certificate's dates, a signature's
+time -- is behind the machine's by at most what the machine's clock runs in
+a second of the host's, under a second where it works and up to a minute
+where it idles
+([measurement 0120](../measurements/0120-the-world-keeps-the-machine-s-clock.md)).
+
+On the real clock the prober's clock is its host's only once its own chrony
+has made it so. It
 starts from the emulated real-time clock, which counts whole seconds, up to a
 second behind the host; chrony selects the hypervisor's clock some twelve
 seconds after it starts and slews the rest at its fastest, a twelfth of a

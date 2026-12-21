@@ -4,9 +4,10 @@
 // contributors, under the Apache License 2.0 (ATTRIBUTION.md).
 
 //! The kernel's clocks, and timers that a descriptor becomes readable at:
-//! `clock_gettime(2)` and `timerfd_create(2)`.
+//! `clock_gettime(2)`, `clock_settime(2)` and `timerfd_create(2)`.
 
 use std::os::fd::{AsFd, OwnedFd};
+use std::time::Duration;
 
 use bitflags::bitflags;
 
@@ -35,6 +36,17 @@ impl Timespec {
         Self {
             tv_sec: raw.tv_sec,
             tv_nsec: raw.tv_nsec,
+        }
+    }
+}
+
+/// A length of time as the kernel takes one: at most `i64::MAX` seconds,
+/// which no wait or timer of atomos's comes near.
+impl From<Duration> for Timespec {
+    fn from(length: Duration) -> Self {
+        Self {
+            tv_sec: i64::try_from(length.as_secs()).unwrap_or(i64::MAX),
+            tv_nsec: i64::from(length.subsec_nanos()),
         }
     }
 }
@@ -106,12 +118,29 @@ bitflags! {
 /// kernel atomos runs on (Linux 2.6.39 and later), nothing it is known to
 /// answer; said rather than taken for the epoch.
 pub fn clock_gettime(clock: ClockId) -> Result<Timespec, Errno> {
-    let clock = match clock {
+    raw::time::clock_gettime(clockid(clock)).map(Timespec::of)
+}
+
+/// `clock_settime(2)`: `clock` set to `time` -- of the three, only
+/// [`ClockId::Realtime`] may be.
+///
+/// # Errors
+///
+/// What the kernel answered: [`Errno::INVAL`] for a clock that is never set
+/// or nanoseconds out of range, [`Errno::PERM`] without `CAP_SYS_TIME` in
+/// the initial user namespace -- the wall clock is the machine's, never a
+/// namespace's.
+pub fn clock_settime(clock: ClockId, time: Timespec) -> Result<(), Errno> {
+    raw::time::clock_settime(clockid(clock), &time.raw())
+}
+
+/// The C library's number for `clock`.
+const fn clockid(clock: ClockId) -> libc::clockid_t {
+    match clock {
         ClockId::Realtime => libc::CLOCK_REALTIME,
         ClockId::Monotonic => libc::CLOCK_MONOTONIC,
         ClockId::Boottime => libc::CLOCK_BOOTTIME,
-    };
-    raw::time::clock_gettime(clock).map(Timespec::of)
+    }
 }
 
 /// `timerfd_create(2)`: a timer on a descriptor, readable once it expired.
@@ -177,6 +206,54 @@ mod tests {
         assert!(super::clock_gettime(ClockId::Monotonic).expect("read") >= monotonic);
         // Suspended or not, the boot's clock runs at least as far.
         assert!(super::clock_gettime(ClockId::Boottime).expect("read") >= monotonic);
+    }
+
+    #[test]
+    fn a_length_is_whole_seconds_and_nanoseconds_and_saturates() {
+        assert_eq!(
+            Timespec::from(Duration::new(3, 250_000_000)),
+            Timespec {
+                tv_sec: 3,
+                tv_nsec: 250_000_000,
+            }
+        );
+        assert_eq!(
+            Timespec::from(Duration::new(u64::MAX, 999_999_999)),
+            Timespec {
+                tv_sec: i64::MAX,
+                tv_nsec: 999_999_999,
+            }
+        );
+    }
+
+    #[test]
+    fn only_the_wall_clock_is_set_and_only_by_the_initial_namespace() {
+        let now = super::clock_gettime(ClockId::Realtime).expect("read");
+        for clock in [ClockId::Monotonic, ClockId::Boottime] {
+            assert_eq!(super::clock_settime(clock, now), Err(Errno::INVAL));
+        }
+        let wrong = Timespec {
+            tv_sec: now.tv_sec,
+            tv_nsec: 1_000_000_000,
+        };
+        assert_eq!(
+            super::clock_settime(ClockId::Realtime, wrong),
+            Err(Errno::INVAL)
+        );
+        // Root of a user namespace of its own, with `CAP_SYS_TIME` there,
+        // a process may still not set the machine's clock -- to the time it
+        // already says, were it allowed.
+        let status = crate::raw::process::forked(|| {
+            crate::thread::in_namespaces()
+                && crate::thread::capabilities().is_ok_and(|held| {
+                    held.effective
+                        .contains(crate::thread::CapabilitySet::SYS_TIME)
+                })
+                && super::clock_gettime(ClockId::Realtime).is_ok_and(|now| {
+                    super::clock_settime(ClockId::Realtime, now) == Err(Errno::PERM)
+                })
+        });
+        assert_eq!(status, 0);
     }
 
     #[test]

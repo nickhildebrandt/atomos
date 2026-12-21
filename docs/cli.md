@@ -1982,11 +1982,12 @@ times as long. The prober keeps the real clock, whatever is chosen: on the
 virtual one, its patience with an answer passed in a moment of the real one
 ([measurement 0077](measurements/0077-a-test-on-the-virtual-clock.md)).
 On the virtual clock no clock outside the machine keeps its time, which
-leaps while it idles: whether chrony set the clock or follows a server now,
-and the DHCP floods the prober counts against its own seconds, fail there by
-the moment they are asked -- a known failure of the long run until the world
-keeps the machine's clock
-([measurement 0108](measurements/0108-a-clock-no-world-keeps.md)).
+leaps while it idles ([measurement
+0108](measurements/0108-a-clock-no-world-keeps.md)), so the world keeps the
+machine's: the harness reads how far it is behind the host's from the
+machine's QEMU and answers the prober that time, which its time servers
+serve and a DHCP flood's budget is counted in
+([decision 0132](decisions/0132-the-world-keeps-the-machine-s-clock.md)).
 `ATOMOS_TEST_CLOCK` says `real`, as without it, or `virtual`, and anything
 else is refused.
 At the other end of every wire is [the prober](planning/the-prober.md), standing

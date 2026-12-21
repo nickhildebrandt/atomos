@@ -391,10 +391,7 @@ fn the_watched_descriptor_is_readable_when_logind_said_something() {
         &watched,
         atomos_syscall::event::PollFlags::IN,
     )];
-    let timeout = atomos_syscall::time::Timespec {
-        tv_sec: i64::try_from(ANSWER.as_secs()).expect("seconds"),
-        tv_nsec: 0,
-    };
+    let timeout = atomos_syscall::time::Timespec::from(ANSWER);
     let ready = atomos_syscall::event::poll(&mut polled, Some(&timeout)).expect("polled");
     assert_eq!(ready, 1, "the descriptor became readable");
     let read = changes(&mut logind, 1);

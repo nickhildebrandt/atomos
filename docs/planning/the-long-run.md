@@ -49,24 +49,41 @@ of renewals, rotations and leases -- and these, of the run itself:
   wrote on purpose, the memory a service holds within its `MemoryMax`;
 - no unit failed, and none restarted but those a renewal restarts.
 
-**Left: a known failure.** Eight claims are judged by a clock outside the
-machine ([measurement 0108](../measurements/0108-a-clock-no-world-keeps.md)),
-and on the virtual clock they fail by the moment they are asked, not by the
-machine. The machine's time leaps while it idles and lags while it works,
-tens of seconds against the world's between two of chrony's polls, of
-either sign, so these fail:
+**Built: the world keeps the machine's clock** ([decision
+0132](../decisions/0132-the-world-keeps-the-machine-s-clock.md)). Eight
+claims are judged by a clock outside the machine ([measurement
+0108](../measurements/0108-a-clock-no-world-keeps.md)), and on the virtual
+clock they failed by the moment they were asked, not by the machine. The
+machine's time leaps while it idles and lags while it works, tens of seconds
+against the host's between two of chrony's polls, of either sign:
 
 - whether chrony set the clock (`chronyc waitsync`): the updater's units,
   and the writer's four, which start only once the clock is set;
 - `time:synchronised`: servers that serve one clock look to chrony like
   falsetickers when its own clock leaps between two samples;
-- the DHCP floods, whose answers the prober counts against its own seconds
+- the DHCP floods, whose answers the prober counted against its own seconds
   while the machine refills its budget by its own.
 
-Every claim is still asked (Q-266): none is left out. The long run on the
-virtual clock fails on these until the world's time servers and the
-prober's counters keep the machine's clock domain rather than the host's --
-the next block, measured first.
+So the world keeps the machine's clock instead of the host's: the harness
+reads how far the machine's clock is behind the host's from its hypervisor
+and answers the prober the host's time less that, the prober sets its clock
+to it before each time request its servers answer, and counts a flood's
+answers against the machine's milliseconds it took ([measurement
+0120](../measurements/0120-the-world-keeps-the-machine-s-clock.md)). Every
+claim is still asked (Q-266): none is left out, no bound widened.
+
+It passed four times in a row on the block's code (2026-12-20 and 21), twice
+over develop 6fa85eb5c (4,172 and 4,334 s) and twice over 48891121d
+(4,300 and 4,733 s), on four build VMs: every claim held
+in both rounds, 260 of the router's and 23 of the prober's, and the relay
+left no time request unanswered. The router asked them again after 4.9 to
+6.4 hours of its own (17,658 to 22,917 s, the three runs read). On the
+virtual clock nmap scans the router with SYNs of its own and waits two
+seconds for each answer ([decision 0132](../decisions/0132-the-world-keeps-the-machine-s-clock.md),
+item 6): the trees before it failed `firewall:answers/lan` in three runs of
+eleven, the router's answers on its lan later than nmap waited. How much of
+its own time the router lives depends on the host's load: the step's "some
+eight hours" is not measured.
 
 What the machine's own clock judges is asked. Between two of chrony's starts
 that clock ran up to 2.8 hours ahead of the world's, faster than chrony
@@ -85,21 +102,23 @@ later in the long run.
   (`ATOMOS_TEST_CLOCK=virtual` moves only the machine under test, 0077): on
   the virtual one, every timeout of its own passed in a moment of the real
   one while it idled for an answer, and it found nothing answering on any
-  network. So the two clocks drift apart as the machine idles: a lease the
-  prober hands the machine is renewed by the machine's clock, early and
-  often, which is harmless; a lease the machine hands the prober runs out by
-  the machine's clock long before the prober asks again -- the long run
-  claims what the machine does with leases from a client of its own clock,
-  not the prober's.
+  network. Its timeouts keep the real clock; its calendar time is the
+  world's, the machine's (decision 0132): a lease the prober hands the
+  machine is renewed by the machine's clock, early and often, which is
+  harmless; a lease the machine hands the prober runs out by the machine's
+  clock long before the prober asks again -- the long run claims what the
+  machine does with leases from a client of its own clock, not the
+  prober's.
 - **Built: the disturbance `time`** ([`atomos test`](../cli.md#disturbing-it)),
   on a machine on the virtual clock alone: left to itself for 45 minutes of
-  the host's, and asked every claim again. Before it is, **the prober's clock
-  is set to the machine's**, which raced ahead of it: a certificate the
-  machine issued by its own clock was not yet valid by the prober's, two
-  days behind it ([measurement 0078](../measurements/0078-the-first-long-run.md)),
-  where on a network the world keeps the time its machine serves. The
-  router of the `reached` fixture: two days of its own, its intermediate
-  renewed some fifty times, every claim held again.
+  the host's, and asked every claim again. Its clock races ahead of the
+  host's, and the world keeps it all along (decision 0132): before, a
+  certificate the machine issued by its own clock was not yet valid by the
+  prober's, two days behind it ([measurement
+  0078](../measurements/0078-the-first-long-run.md)), where on a network the
+  world keeps the time its machine serves. The router of the `reached`
+  fixture: two days of its own, its intermediate renewed some fifty times,
+  every claim held again.
 - One machine a release, the next of the configuration's pairwise variants,
   as the merge tier boots one a day.
 - In the release tier, as a test of ageing of its own (P3, Q-326); its time

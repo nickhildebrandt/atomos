@@ -210,10 +210,7 @@ impl Socket {
         beside: &[PollFd<'_>],
         longest: Option<Duration>,
     ) -> Result<bool, Error> {
-        let timeout = longest.map(|longest| Timespec {
-            tv_sec: i64::try_from(longest.as_secs()).unwrap_or(i64::MAX),
-            tv_nsec: i64::from(longest.subsec_nanos()),
-        });
+        let timeout = longest.map(Timespec::from);
         let mut watched = vec![PollFd::new(&self.fd, PollFlags::IN)];
         watched.extend_from_slice(beside);
         atomos_syscall::io::retry_on_intr(|| {
