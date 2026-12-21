@@ -46,6 +46,9 @@ atomos-removal = { workspace = true }
 # A page's front matter and the terminology, YAML as every file of the
 # project is (decision 0070), read by the project's reader (decision 0126).
 atomos-yaml = { workspace = true }
+# The website's Brotli copy of each text file, beside its gzip one
+# (decision 0237).
+brotli = { workspace = true }
 clap = { workspace = true, features = ["derive"] }
 # The website's preview card and icon, written as PNG: zlib's stream and its
 # CRC, as the format asks them.

@@ -335,6 +335,109 @@ pub fn press_together(socket: &Path, keys: &[&str]) -> Result<(), Error> {
     Ok(())
 }
 
+/// The largest coordinate QMP's absolute axes take, the far edge of the
+/// screen (QEMU's `INPUT_EVENT_ABS_MAX`).
+const ABSOLUTE: u64 = 0x7fff;
+
+/// How many steps a drag moves the pointer in once it drags: a toolkit
+/// follows each as a motion of its own.
+const DRAG_STEPS: u32 = 16;
+
+/// How long the pointer rests at each step of a drag, so that the machine
+/// reads each as a motion of its own rather than one jump.
+const DRAG_PAUSE: std::time::Duration = std::time::Duration::from_millis(40);
+
+/// How far a drag first moves the pointer, at once, across: past the
+/// threshold a toolkit starts a drag at (GTK's is 8 pixels).
+const NUDGE: u32 = 24;
+
+/// How long the pointer then rests: long enough for the toolkit to ask the
+/// compositor to move its window and the compositor to start the move,
+/// which takes the pointer where it is then as where the move starts.
+const NUDGE_REST: std::time::Duration = std::time::Duration::from_millis(600);
+
+/// The pixel `at` of a screen `size` pixels big as QMP's absolute axes
+/// name it, as QEMU's own displays scale a pointer to them: each axis from
+/// 0 to [`ABSOLUTE`] across the screen.
+fn absolute(at: (u32, u32), size: (u32, u32)) -> (u64, u64) {
+    let scaled = |at: u32, size: u32| u64::from(at) * ABSOLUTE / u64::from(size.max(1));
+    (scaled(at.0, size.0), scaled(at.1, size.1))
+}
+
+/// QMP's `input-send-event` of the pointer moved to the pixel `at` of a
+/// screen `size` big.
+fn moved_to(at: (u32, u32), size: (u32, u32)) -> String {
+    let (x, y) = absolute(at, size);
+    format!(
+        r#"{{"execute":"input-send-event","arguments":{{"events":[{{"type":"abs","data":{{"axis":"x","value":{x}}}}},{{"type":"abs","data":{{"axis":"y","value":{y}}}}}]}}}}"#
+    )
+}
+
+/// QMP's `input-send-event` of the left button pressed or let go.
+fn left_button(down: bool) -> String {
+    format!(
+        r#"{{"execute":"input-send-event","arguments":{{"events":[{{"type":"btn","data":{{"down":{down},"button":"left"}}}}]}}}}"#
+    )
+}
+
+/// Move the pointer to the pixel `at` of a screen `size` pixels big, as an
+/// absolute pointing device does -- a tablet, or the VMware mouse a q35
+/// machine has -- and let it rest there; asked over `qmp`, a machine's
+/// [`monitor`](crate::qemu::Machine::monitor).
+///
+/// # Errors
+///
+/// [`Error`] when QEMU cannot be asked.
+pub fn point(qmp: &mut Qmp, at: (u32, u32), size: (u32, u32)) -> Result<(), Error> {
+    qmp.execute(&moved_to(at, size))?;
+    Ok(())
+}
+
+/// Drag with the left button whatever is at the pixel `from` of a screen
+/// `size` pixels big by `to - from`: what a person does to a window's
+/// header bar to move it. Pressed at `from`, the pointer is first nudged
+/// 24 pixels across and let rest, so that the drag starts with the
+/// pointer still and where it is known -- a compositor moves a window from
+/// where the pointer is once the toolkit asks it to, not from where the
+/// button went down -- then moved in 16 steps to `to`, nudged
+/// the same, and let go: the window moves by exactly `to - from`, however
+/// long the machine took to start the move. Asked over `qmp`, as [`point`]
+/// is.
+///
+/// # Errors
+///
+/// [`Error`] when QEMU cannot be asked.
+pub fn drag(
+    qmp: &mut Qmp,
+    from: (u32, u32),
+    to: (u32, u32),
+    size: (u32, u32),
+) -> Result<(), Error> {
+    qmp.execute(&moved_to(from, size))?;
+    std::thread::sleep(DRAG_PAUSE);
+    qmp.execute(&left_button(true))?;
+    std::thread::sleep(DRAG_PAUSE);
+    let (start, end) = (
+        (from.0.saturating_add(NUDGE), from.1),
+        (to.0.saturating_add(NUDGE), to.1),
+    );
+    qmp.execute(&moved_to(start, size))?;
+    std::thread::sleep(NUDGE_REST);
+    for step in 1..=DRAG_STEPS {
+        let between = |from: u32, to: u32| {
+            let moved = (i64::from(to) - i64::from(from)) * i64::from(step) / i64::from(DRAG_STEPS);
+            u32::try_from(i64::from(from) + moved).unwrap_or(to)
+        };
+        qmp.execute(&moved_to(
+            (between(start.0, end.0), between(start.1, end.1)),
+            size,
+        ))?;
+        std::thread::sleep(DRAG_PAUSE);
+    }
+    qmp.execute(&left_button(false))?;
+    Ok(())
+}
+
 /// A key as QMP's `send-key` takes it -- refused when it is not a name, so
 /// that nothing in it is read as more JSON.
 fn qcode(key: &str) -> Result<String, Error> {

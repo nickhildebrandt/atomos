@@ -19,7 +19,10 @@
   <p class="page__lede" data-claim="releases">atomos is a command line for Debian&nbsp;13 on amd64, delivered as a Debian package with its bill of materials and how it was built. Check both of its signatures before you install it.</p>
 
   <section aria-labelledby="release-title">
-    <h2 id="release-title">{% if release %}atomos {{ release.version }}{% else %}The release{% endif %}</h2>
+    <h2 id="release-title">{% if release %}atomos {{ release.version }}{% else %}What a release holds{% endif %}</h2>
+    {%- if not release %}
+    <p class="notice" data-claim="releases">No release is published yet. What exists today is the release key below, whose two fingerprints you can check now. A release appears on this page once a run of every test passes and an independent rebuild of it agrees, byte for byte: its package, each file with its size and SHA-256 sum, and the steps to check and install it. Until then, atomos is built from <a href="{{ site.repository }}">its source</a>.</p>
+    {%- endif %}
     {%- if release %}
     <p class="hero__actions">
       <a class="button button--primary" href="{{ release.href }}{{ release.package }}" download>Download the package</a>
@@ -49,7 +52,7 @@
 
   <section aria-labelledby="check-title">
     <h2 id="check-title">Check it, then install it</h2>
-    <p data-claim="post_quantum">A release carries two signatures of its list of sums: Ed25519, which every tool has checked for a decade, and ML-DSA-87 (FIPS&nbsp;204), which a quantum computer is not known to break. Take it only where both hold. You need OpenSSL&nbsp;3.5 or newer, which Debian&nbsp;13 has, in a directory with the release's files and both keys.</p>
+    <p data-claim="post_quantum">A release carries two signatures of its list of sums: Ed25519, which every tool has checked for a decade, and ML-DSA-87 (FIPS&nbsp;204), which a quantum computer is not known to break. Take it only where both hold. That is the release key of today; for 1.0 it is made again to sign as everything atomos signs, ML-DSA-87 and ECDSA P-384 in one composite signature (RFC&nbsp;10073), and this page then shows the new key. You need OpenSSL&nbsp;3.5 or newer, which Debian&nbsp;13 has, in a directory with the release's files and both keys.</p>
     <ol class="steps">
       <li>
         <p><strong>The keys are the release key's.</strong> Each command prints a fingerprint; they must be the two below, in this order.</p>

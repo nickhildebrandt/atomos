@@ -310,8 +310,11 @@ fn inputs(workspace: &Path, release: Option<&Path>) -> Result<Inputs, Error> {
     {
         let path = workspace.join(source);
         let bytes = std::fs::read(&path).map_err(failed("reading", &path))?;
-        let files = pictures::made(&bytes, &picture.widths)
-            .map_err(|why| Error::Malformed { path, why })?;
+        let pixels = pictures::read(source, &bytes).map_err(|why| Error::Malformed {
+            path: path.clone(),
+            why,
+        })?;
+        let files = pictures::made(&pixels, &picture.widths);
         made.insert(picture.id.clone(), files);
     }
     Ok(Inputs {
@@ -538,37 +541,124 @@ fn paragraphs(text: &str) -> Vec<Value> {
         .collect()
 }
 
-/// Every file of `public` with a gzip copy written beside it, of the kinds
-/// `serving::COMPRESSED` names, where the copy is the smaller: how many.
+/// The Brotli copy of `bytes`, as a server would send it at its best:
+/// quality 11 and a window of 4 MiB less 16 bytes (RFC 7932, 9.1), the
+/// same bytes for the same file at every build.
+fn brotli_copy(bytes: &[u8]) -> Vec<u8> {
+    let parameters = brotli::enc::BrotliEncoderParams {
+        quality: 11,
+        lgwin: 22,
+        ..brotli::enc::BrotliEncoderParams::default()
+    };
+    let mut copy = Vec::new();
+    // Reading from and writing to memory cannot fail.
+    let _ = brotli::BrotliCompress(&mut &bytes[..], &mut copy, &parameters);
+    copy
+}
+
+/// The file `path` of `public` with a gzip and a Brotli copy written
+/// beside it, each where it is the smaller: whether either is.
+fn compressed_beside(public: &Path, path: &str) -> Result<bool, Error> {
+    let file = public.join(path);
+    let bytes = std::fs::read(&file).map_err(failed("reading", &file))?;
+    // gzip's header with no name and no time, as `flate2` writes it: the
+    // same copy of the same file at every build.
+    let mut compressor = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::best());
+    // Writing to memory cannot fail.
+    let _ = compressor.write_all(&bytes);
+    let gzip = compressor.finish().unwrap_or_default();
+    let mut smaller = false;
+    for (copy, extension) in [(gzip, "gz"), (brotli_copy(&bytes), "br")] {
+        if copy.len() < bytes.len() {
+            write(&public.join(format!("{path}.{extension}")), &copy)?;
+            smaller = true;
+        }
+    }
+    Ok(smaller)
+}
+
+/// Every file of `public` with a gzip and a Brotli copy written beside it,
+/// of the kinds `serving::COMPRESSED` names, each where it is the smaller:
+/// how many files have one. The files are shared out among as many threads
+/// as the machine runs at once, the largest first -- Brotli at its best is
+/// the build's longest step -- each copy the same whichever thread makes
+/// it.
 fn compressed(public: &Path) -> Result<usize, Error> {
     let mut found = Vec::new();
     walked(public, "", &mut found)?;
-    let mut written = 0;
-    for path in found {
-        let kind = Path::new(&path)
+    found.retain(|path| {
+        let kind = Path::new(path)
             .extension()
             .and_then(|extension| extension.to_str())
             .unwrap_or_default();
-        if !serving::COMPRESSED
+        serving::COMPRESSED
             .iter()
             .any(|(extension, _)| *extension == kind)
-        {
-            continue;
+    });
+    // The largest first, so that no thread is left with one at the end.
+    found.sort_by_cached_key(|path| {
+        std::cmp::Reverse(std::fs::metadata(public.join(path)).map_or(0, |file| file.len()))
+    });
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    let written = std::sync::atomic::AtomicUsize::new(0);
+    let failed = std::sync::OnceLock::new();
+    let threads = std::thread::available_parallelism().map_or(1, std::num::NonZero::get);
+    // The threads are not joined by hand: the scope joins them, and panics
+    // on as one of them did, so that a copy left out is never counted as
+    // none to make. The first error stops every thread at its next file.
+    std::thread::scope(|scope| {
+        for _ in 0..threads {
+            scope.spawn(|| {
+                while failed.get().is_none() {
+                    let Some(path) =
+                        found.get(next.fetch_add(1, std::sync::atomic::Ordering::Relaxed))
+                    else {
+                        break;
+                    };
+                    match compressed_beside(public, path) {
+                        Ok(made) => {
+                            written
+                                .fetch_add(usize::from(made), std::sync::atomic::Ordering::Relaxed);
+                        }
+                        Err(error) => {
+                            let _ = failed.set(error);
+                        }
+                    }
+                }
+            });
         }
-        let file = public.join(&path);
-        let bytes = std::fs::read(&file).map_err(failed("reading", &file))?;
-        // gzip's header with no name and no time, as `flate2` writes it:
-        // the same copy of the same file at every build.
-        let mut compressor = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::best());
-        // Writing to memory cannot fail.
-        let _ = compressor.write_all(&bytes);
-        let copy = compressor.finish().unwrap_or_default();
-        if copy.len() < bytes.len() {
-            write(&public.join(format!("{path}.gz")), &copy)?;
-            written += 1;
-        }
-    }
-    Ok(written)
+    });
+    failed
+        .into_inner()
+        .map_or_else(|| Ok(written.into_inner()), Err)
+}
+
+/// Each of `ids`, the names of a kind of what `site.yaml` lists --
+/// `figures`, `pictures` -- that no template names as `<kind>.<id>`, said
+/// as a fault: what no page shows is not listed. (The terminals are named
+/// by a list of the start page's claims, as `terminals[name]`.)
+fn unnamed<'a>(
+    kind: &str,
+    ids: impl Iterator<Item = &'a str>,
+    templates: &BTreeMap<String, String>,
+) -> Vec<String> {
+    let named = |id: &str| {
+        let name = format!("{kind}.{id}");
+        templates.values().any(|text| {
+            text.match_indices(&name).any(|(at, _)| {
+                !text[at + name.len()..]
+                    .starts_with(|next: char| next.is_ascii_alphanumeric() || next == '_')
+            })
+        })
+    };
+    ids.filter(|id| !named(id))
+        .map(|id| {
+            format!(
+                "no page shows the {kind} entry {id}: take it out of site.yaml, or show it as \
+                 {kind}.{id}"
+            )
+        })
+        .collect()
 }
 
 /// What the page `file`, its HTML `html`, breaks of the site's own rules:
@@ -786,6 +876,7 @@ fn written(
                 "site",
                 object([
                     ("url", Value::from(url)),
+                    ("claim", Value::from(site.claim.as_str())),
                     ("description", Value::from(site.description.as_str())),
                     ("repository", Value::from(site.repository.as_str())),
                     ("files", Value::from(site.files.as_str())),
@@ -875,6 +966,10 @@ fn written(
                                 ),
                                 ("alt", Value::from(picture.alt.as_str())),
                                 (
+                                    "caption",
+                                    Value::from(picture.caption.as_deref().unwrap_or_default()),
+                                ),
+                                (
                                     "loading",
                                     Value::from(if picture.eager { "eager" } else { "lazy" }),
                                 ),
@@ -946,13 +1041,20 @@ fn written(
             "../".repeat(page.address.matches('/').count())
         };
         let shared = common(&root);
+        let title = page.title.clone().unwrap_or_else(|| {
+            site.claim
+                .strip_suffix('.')
+                .unwrap_or(&site.claim)
+                .to_owned()
+        });
+        let description = page.description.as_deref().unwrap_or(&site.description);
         let context = |body: Option<&str>| {
             let mut pairs = shared.clone();
             pairs.push((
                 "page",
                 object([
-                    ("title", Value::from(page.title.as_str())),
-                    ("description", Value::from(page.description.as_str())),
+                    ("title", Value::from(title.as_str())),
+                    ("description", Value::from(description)),
                     ("address", Value::from(page.address.as_str())),
                     ("canonical", Value::from(format!("{url}{}", page.address))),
                     ("indexed", Value::from(page.indexed)),
@@ -1025,6 +1127,16 @@ fn written(
         &made,
     );
     faults.extend(held.faults);
+    faults.extend(unnamed(
+        "figures",
+        site.figures.iter().map(|figure| figure.id.as_str()),
+        &inputs.templates,
+    ));
+    faults.extend(unnamed(
+        "pictures",
+        site.pictures.iter().map(|picture| picture.id.as_str()),
+        &inputs.templates,
+    ));
     if !faults.is_empty() {
         return Err(Error::Faults(faults));
     }
@@ -1092,7 +1204,7 @@ fn written(
         )?;
     }
     let manifest = pages::manifest(
-        &site.description,
+        &site.claim,
         (GROUND, GROUND),
         &[
             (&assets["icon-192.png"], "192x192", "image/png"),
@@ -1135,12 +1247,12 @@ fn written(
     let mut tree = BTreeMap::new();
     let mut found = Vec::new();
     walked(&public, "", &mut found)?;
-    // The gzip copies are made once the output holds, and are no file of
-    // its own.
+    // The gzip and Brotli copies are made once the output holds, and are no
+    // file of its own.
     found.retain(|path| {
         Path::new(path)
             .extension()
-            .is_none_or(|extension| extension != "gz")
+            .is_none_or(|extension| extension != "gz" && extension != "br")
     });
     for path in found {
         let file = public.join(&path);
@@ -1276,7 +1388,7 @@ pub(crate) fn build(
     summary.row([
         "Compressed",
         &format!(
-            "{} files, each with its gzip copy beside it",
+            "{} files, with a gzip and a Brotli copy beside each where smaller",
             written.compressed
         ),
     ]);
@@ -1391,11 +1503,12 @@ pub(crate) mod tests {
         put(
             root,
             "site/site.yaml",
-            "description: d\n\
+            "claim: atomos says what it is.\n\
+             description: d\n\
              repository: https://example.org/r\n\
              files: https://example.org/r/blob/main/\n\
              pages:\n\
-             \x20 - {template: index.html, address: '', title: t, description: d}\n\
+             \x20 - {template: index.html, address: ''}\n\
              \x20 - {template: about.html, address: about/, title: t, description: d}\n\
              \x20 - {template: missing.html, address: 404.html, title: t, description: d, \
              indexed: false}\n\
@@ -1408,7 +1521,8 @@ pub(crate) mod tests {
              pictures:\n\
              \x20 - {id: window, source: docs/window.png, alt: a window, widths: [2, 4], \
              eager: true}\n\
-             \x20 - {id: later, source: docs/window.png, alt: the window again, widths: [2]}\n\
+             \x20 - {id: later, source: docs/window.png, alt: the window again, widths: [2], \
+             caption: where it came from}\n\
              figures:\n\
              \x20 - {id: build, source: docs/measurements/0001-m.md, row: '| Build |', cell: 1}\n\
              claims:\n\
@@ -1426,7 +1540,8 @@ pub(crate) mod tests {
              width=\"{{ pictures.window.width }}\" height=\"{{ pictures.window.height }}\" \
              alt=\"{{ pictures.window.alt }}\" loading=\"{{ pictures.later.loading }}\">\
              <picture><source srcset=\"{{ pictures.later.webp }}\"><img src=\"{{ pictures.later.src }}\" \
-             alt=\"{{ pictures.later.alt }}\"></picture>\
+             alt=\"{{ pictures.later.alt }}\"></picture>[{{ pictures.later.caption }}|\
+             {{ pictures.window.caption }}]\
              {{ '<x>' }}{% for half in halves %} {{ half.fingerprint }}{% endfor %}\
              {{ verity.root }} {{ release.version if release else 'none' }}",
         );
@@ -1531,6 +1646,8 @@ pub(crate) mod tests {
                 && start.contains("width=\"4\" height=\"2\" alt=\"a window\" loading=\"lazy\">"),
             "{start}"
         );
+        // A caption where one is given, and none where it is not.
+        assert!(start.contains("</picture>[where it came from|]"), "{start}");
         let pictures = files(&into.join("public/assets/pictures")).expect("written");
         assert_eq!(pictures.len(), 6, "{:?}", pictures.keys());
         assert_eq!(outcome.pictures.0, 6);
@@ -1591,11 +1708,33 @@ pub(crate) mod tests {
         std::io::Read::read_to_string(&mut flate2::read::GzDecoder::new(&copy[..]), &mut plain)
             .expect("gzip");
         assert_eq!(plain, start);
-        assert!(
-            !into
-                .join("public/download/release-key-mldsa87.pem.gz")
-                .exists()
-        );
+        // And a Brotli copy, the smaller of the two.
+        let brotli = std::fs::read(into.join("public/index.html.br")).expect("written");
+        let mut unpacked = Vec::new();
+        brotli::BrotliDecompress(&mut &brotli[..], &mut unpacked).expect("Brotli");
+        assert_eq!(String::from_utf8(unpacked).expect("text"), start);
+        assert!(brotli.len() < copy.len(), "{} {}", brotli.len(), copy.len());
+        for kind in ["gz", "br"] {
+            assert!(
+                !into
+                    .join(format!("public/download/release-key-mldsa87.pem.{kind}"))
+                    .exists()
+            );
+            // A file the copy would not make smaller has none.
+            let script = assets
+                .keys()
+                .find(|file| {
+                    file.starts_with("site-")
+                        && Path::new(file)
+                            .extension()
+                            .is_some_and(|extension| extension == "js")
+                })
+                .expect("the script");
+            assert!(
+                !into.join(format!("public/assets/{script}.{kind}")).exists(),
+                "{script}.{kind}"
+            );
+        }
         for file in [
             "public/favicon.ico",
             "public/download/release-key-mldsa87.pem",
@@ -1641,7 +1780,15 @@ pub(crate) mod tests {
         let page =
             |file: &str| std::fs::read_to_string(into.join("public").join(file)).expect("a page");
         let start = page("index.html");
-        assert!(start.starts_with("<!--t||-->"), "{start}");
+        // The start page, with no title or description of its own, takes the
+        // claim, its full stop left off, and the site's description.
+        assert!(
+            start.starts_with(
+                "<!--atomos says what it is||--><title>atomos says what it is</title><meta \
+                 name=\"description\" content=\"d\">"
+            ),
+            "{start}"
+        );
         // Each terminal drawn by its partial: its title, its width, and each
         // line its kind, its mark and the rest; one with nothing the program
         // pads as wide as its widest line, a cut one ending in `…`.
@@ -1655,8 +1802,8 @@ pub(crate) mod tests {
         );
         assert!(
             start.contains(
-                "data-columns=\"24\"><i class=\"plain\">Break what x claims · 1 step</i><i \
-                 class=\"held\">✓[1/1] Break it  1.0 s</i></pre>"
+                "data-columns=\"28\"><i class=\"plain\">Break what x claims · 1 step</i><i \
+                 class=\"held\">✓[1/1] Break it</i></pre>"
             ),
             "{start}"
         );
@@ -1820,6 +1967,53 @@ pub(crate) mod tests {
                 "{faults:?}"
             );
         }
+    }
+
+    #[test]
+    fn a_copy_that_cannot_be_written_fails_the_build_naming_where_it_was_to_go() {
+        let public = tempfile::tempdir().expect("a directory of the test's own");
+        let text = "body { margin: 0 }\n".repeat(200);
+        for name in ["a.css", "b.css", "c.css"] {
+            std::fs::write(public.path().join(name), &text).expect("written");
+        }
+        // A directory where the gzip copy of one is to be written.
+        std::fs::create_dir(public.path().join("b.css.gz")).expect("made");
+        let Err(super::Error::File { doing, path, .. }) = super::compressed(public.path()) else {
+            panic!("a copy that cannot be written is refused");
+        };
+        assert_eq!(doing, "writing");
+        assert_eq!(path, public.path().join("b.css.gz"));
+    }
+
+    #[test]
+    fn what_site_yaml_lists_and_no_template_shows_is_a_fault() {
+        let templates: std::collections::BTreeMap<String, String> = [
+            (
+                "a.html".to_owned(),
+                "{{ figures.build.value }} {{ figures.builds }}".to_owned(),
+            ),
+            (
+                "b.html".to_owned(),
+                "{% if figures.shown %}{% endif %}".to_owned(),
+            ),
+        ]
+        .into_iter()
+        .collect();
+        // A name is a whole name: `figures.build` names neither `b` nor
+        // `built`, which it starts like.
+        assert_eq!(
+            super::unnamed(
+                "figures",
+                ["build", "builds", "shown", "built", "b"].into_iter(),
+                &templates
+            ),
+            [
+                "no page shows the figures entry built: take it out of site.yaml, or show it as \
+                 figures.built",
+                "no page shows the figures entry b: take it out of site.yaml, or show it as \
+                 figures.b",
+            ]
+        );
     }
 
     #[test]
@@ -2162,7 +2356,7 @@ pub(crate) mod tests {
             "site/site.yaml",
             &std::fs::read_to_string(root.join("site/site.yaml"))
                 .expect("read")
-                .replace("widths: [2]}", "widths: [500]}")
+                .replace("widths: [2],", "widths: [500],")
                 .replace("widths: [2, 4],", "widths: [1],"),
         );
         let Err(Error::Faults(faults)) = written(

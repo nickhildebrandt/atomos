@@ -241,7 +241,11 @@ main:focus {
     list-style: none;
 }
 
+/* Each link a target of at least 24 px each way (WCAG 2.2, 2.5.8), the
+   bar no taller for it. */
 .bar__links a {
+    display: inline-block;
+    padding-block: 0.3rem;
     color: var(--muted);
     font-weight: 600;
     text-decoration: none;
@@ -252,11 +256,16 @@ main:focus {
     color: var(--ink);
 }
 
-/* A phone's bar keeps the mark and the two ways on; the source is in the
-   foot. */
+/* A phone's bar keeps every way on -- the manual, the download and the
+   source -- and the mark alone to the start page, its name said by the
+   link's label and by the heading beneath. */
 @media (max-width: 26rem) {
-    .bar__links li:last-child {
+    .bar__home span {
         display: none;
+    }
+
+    .bar__links {
+        gap: 1.1rem;
     }
 }
 
@@ -712,7 +721,6 @@ main:focus {
     .console__screen,
     .console__time,
     .verity__node,
-    .verity__node rect,
     .verity__edge,
     .verity__signed,
     .tick,
@@ -1143,9 +1151,31 @@ main:focus {
     container-type: inline-size;
 }
 
+/* The tree is a grid of a column for each block and a row for each level,
+   beneath one for the signature, every row equally high: the nodes come
+   root first and each level from the left, and each spans the columns of
+   the blocks beneath it, so that each row fills whole and every node stands
+   over the middle of its two children. The edges are drawn over the same
+   grid, stretched to it (`preserveAspectRatio="none"`), in units of 80 a
+   column and 100 a row, each node 40 % of its row high -- the drawing the
+   build computes (`pages::verity`) -- so that at any width each edge ends
+   at the nodes it joins. A row is never less than 3.75rem high, so that a
+   block is never a smaller target than 24 px (WCAG 2.2, 2.5.8). */
 .verity__tree {
+    --verity-row: clamp(3.75rem, 10cqi, 4.5rem);
+    position: relative;
+    display: grid;
+    grid-template-columns: repeat(8, minmax(0, 1fr));
+    grid-template-rows: repeat(5, var(--verity-row));
+    align-items: center;
+    justify-items: center;
+}
+
+.verity__edges {
+    position: absolute;
+    inset: 0;
     width: 100%;
-    height: auto;
+    height: 100%;
     overflow: visible;
 }
 
@@ -1170,83 +1200,106 @@ main:focus {
     stroke-width: 2.5;
 }
 
+.verity__signed {
+    grid-column: 1 / -1;
+    grid-row: 1;
+    align-self: start;
+    margin: 0;
+    padding-top: calc(var(--verity-row) * 0.12);
+    color: var(--proven);
+    font-size: 0.8125rem;
+    font-weight: 650;
+    line-height: 1.2;
+    transition: opacity 420ms ease;
+}
+
 .verity__node {
-    transition: opacity 320ms ease;
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: calc(100% - 0.5rem);
+    max-width: 7.5rem;
+    height: 40%;
+    padding: 0;
+    color: var(--muted);
+    font: inherit;
+    background: var(--raised);
+    border: 1.5px solid rgb(214 228 255 / 0.3);
+    border-radius: 999px;
+    transition: opacity 320ms ease, background-color 300ms ease, border-color 300ms ease,
+        color 300ms ease;
 }
 
-.verity__node rect {
-    fill: var(--raised);
-    stroke: rgb(214 228 255 / 0.3);
-    stroke-width: 1.5;
-    transition: fill 300ms ease, stroke 300ms ease;
+.verity__node[data-level="1"] {
+    grid-column-end: span 2;
 }
 
-.verity__node--block rect {
-    stroke: var(--beam);
+.verity__node[data-level="2"] {
+    grid-column-end: span 4;
 }
 
-.verity__node--root rect {
-    fill: #10352f;
-    stroke: var(--proven);
-    stroke-width: 2;
+.verity__node--root {
+    grid-column-end: span 8;
+    max-width: 13rem;
+    color: var(--proven);
+    background: #10352f;
+    border: 2px solid var(--proven);
 }
 
 .verity__hash {
+    overflow: hidden;
+    max-width: 100%;
     font-family: var(--mono);
-    font-size: 13px;
-    text-anchor: middle;
-    fill: var(--muted);
-    transition: fill 300ms ease;
+    font-size: 0.8125rem;
+    line-height: 1;
+    white-space: nowrap;
 }
 
 .verity__node--root .verity__hash {
-    font-size: 14px;
-    fill: var(--proven);
+    font-size: 0.875rem;
 }
 
 .verity__node--block {
+    color: var(--muted);
+    border-color: var(--beam);
+    border-radius: 0.6rem;
     cursor: pointer;
 }
 
 .verity__node--block .verity__hash {
-    font-size: 11px;
+    font-size: 0.6875rem;
 }
 
-.verity__node--block:hover rect {
-    fill: var(--hull-lit);
-    stroke-width: 2.5;
+.verity__node--block:hover {
+    background: var(--hull-lit);
+    border-width: 2.5px;
 }
 
 .verity__node--block:focus-visible {
-    outline: none;
+    outline: 3px solid var(--focus);
+    outline-offset: 2px;
 }
 
-.verity__node--block:focus-visible rect {
-    stroke: var(--focus);
-    stroke-width: 3;
+.verity__node.is-changed {
+    color: var(--flare);
+    background: #3d1a22;
+    border-color: var(--flare);
 }
 
-.verity__node.is-changed rect {
-    fill: #3d1a22;
-    stroke: var(--flare);
-}
-
-.verity__node.is-changed .verity__hash {
-    fill: var(--flare);
-}
-
-.verity__signed {
-    font-size: 13px;
-    font-weight: 650;
-    text-anchor: start;
-    fill: var(--proven);
-}
-
+/* Narrow, a block shows the start of its hash, and a pair's no more than
+   fits. */
 @container (max-width: 30rem) {
-    .verity__node--block .verity__hash,
-    .verity__node--hash .verity__hash,
+    .verity__node--block .verity__hash {
+        max-width: 4ch;
+        font-size: 0.625rem;
+    }
+
+    .verity__node--hash .verity__hash {
+        font-size: 0.6875rem;
+    }
+
     .verity__signed {
-        display: none;
+        font-size: 0.75rem;
     }
 }
 
@@ -1264,19 +1317,13 @@ main:focus {
 
 .verity.is-instant .verity__node,
 .verity.is-instant .verity__edge,
-.verity.is-instant .verity__signed,
-.verity.is-instant rect {
+.verity.is-instant .verity__signed {
     transition: none;
 }
 
-.verity__node.is-computing rect {
-    fill: var(--hull-lit);
-    stroke: var(--beam);
-    stroke-width: 2.5;
-}
-
-.verity__signed {
-    transition: opacity 420ms ease;
+.verity__node.is-computing {
+    background: var(--hull-lit);
+    border-color: var(--beam);
 }
 
 .verity__status {
@@ -1296,13 +1343,10 @@ main:focus {
     border-left-color: var(--flare);
 }
 
-.verity.is-refused .verity__node--root rect {
-    fill: #3d1a22;
-    stroke: var(--flare);
-}
-
-.verity.is-refused .verity__node--root .verity__hash {
-    fill: var(--flare);
+.verity.is-refused .verity__node--root {
+    color: var(--flare);
+    background: #3d1a22;
+    border-color: var(--flare);
 }
 
 /* Secure from the firmware up: three plain lists, the layers from the
@@ -1651,9 +1695,12 @@ main:focus {
     margin: clamp(2.5rem, 6vh, 4rem) 0 0;
 }
 
+/* The desktop's screen, never wider than 60rem: taken at 1280 by 800, it
+   stays sharp on a screen of twice the density up to 40rem, and reads as a
+   screen rather than as the page. */
 .shot img {
     width: 100%;
-    max-width: 80rem;
+    max-width: 60rem;
     height: auto;
     margin-inline: auto;
     border-radius: var(--radius);
@@ -1986,6 +2033,15 @@ main:focus {
     max-width: 46rem;
     margin-top: 0.75rem;
     color: var(--muted);
+}
+
+/* What the page says of itself before anything else: no release yet. */
+.page section > .notice {
+    padding: 0.9rem 1.1rem;
+    color: var(--ink);
+    background: var(--raised);
+    border-left: 3px solid var(--beam);
+    border-radius: 0 var(--radius) var(--radius) 0;
 }
 
 .table {

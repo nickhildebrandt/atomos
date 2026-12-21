@@ -22,7 +22,11 @@ pub(super) const FILE: &str = "site.yaml";
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct Site {
-    /// What atomos is, for the structured data.
+    /// What atomos is, in one sentence: the start page's heading and
+    /// title.
+    pub(super) claim: String,
+    /// What it does, said after the claim: the description of a page that
+    /// has none of its own, and with the claim the structured data's.
     pub(super) description: String,
     /// The public repository.
     pub(super) repository: String,
@@ -54,10 +58,11 @@ pub(super) struct Page {
     /// Its address beneath the site's: empty for the start page, ending in
     /// `/` for a directory's `index.html`, or a file's name.
     pub(super) address: String,
-    /// Its title.
-    pub(super) title: String,
-    /// What a search engine shows of it.
-    pub(super) description: String,
+    /// Its title; without one, the site's claim, its full stop left off.
+    pub(super) title: Option<String>,
+    /// What a search engine shows of it; without it, the site's
+    /// description.
+    pub(super) description: Option<String>,
     /// Whether a search engine is to keep it: in the sitemap, with its
     /// canonical address.
     #[serde(default = "indexed")]
@@ -90,21 +95,24 @@ pub(super) struct Terminal {
     pub(super) about: String,
 }
 
-/// A picture of the start page: a PNG of the workspace, written at each of
-/// `widths` it is as wide as, or wider than; or one not made yet, and who
-/// makes it.
+/// A picture of the start page: a PNG of the workspace, or a QEMU test's
+/// reference picture of a machine's screen, written at each of `widths` it
+/// is as wide as, or wider than; or one not made yet, and who makes it.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct Picture {
     /// Its name in the templates, `pictures.<id>`.
     pub(super) id: String,
-    /// The PNG, from the workspace.
+    /// The PNG, or the screen (`.ppm.gz`), from the workspace.
     pub(super) source: Option<String>,
     /// Who makes it, where it is not made yet: a gap the page marks and
     /// only a draft is built with.
     pub(super) pending: Option<String>,
     /// What it shows, for a reader who does not see it.
     pub(super) alt: String,
+    /// What it is and where it comes from, said beneath it: for a screen,
+    /// the test that holds the machine to it.
+    pub(super) caption: Option<String>,
     /// The widths it is written at, in pixels, the narrowest first.
     #[serde(default)]
     pub(super) widths: Vec<u32>,
@@ -371,7 +379,8 @@ mod tests {
         std::fs::write(
             directory.path().join(FILE),
             format!(
-                "description: d\n\
+                "claim: c\n\
+                 description: d\n\
                  repository: https://example.org/r\n\
                  files: https://example.org/r/blob/main/\n\
                  pages:\n  - {{template: index.html, address: '', title: t, description: d}}\n\

@@ -5,7 +5,7 @@
 //
 // - The hero turns its claims over one at a time, each beside the console
 //   that proves it: the command typed, then what the program said, line by
-//   line, a step held as long as its time asks, shown faster. Once the
+//   line, as quickly as it is read. Once the
 //   console has played and a reader has had time to read it, the next
 //   claim follows. It waits while a pointer rests on it or it holds the
 //   focus; its tabs, its arrows and the keyboard step through the claims,
@@ -103,16 +103,11 @@
             figure.classList.add("is-done");
             next = lines.length;
         };
-        // How long a line holds the screen: a step as long as its time asks,
-        // shown faster; a step from the cache, a box's line and the rest
-        // as quickly as they are read.
-        const held = (line) => {
-            const timed = /(\d+(?:\.\d+)?) s\s*$/.exec(line.textContent);
-            if (timed) {
-                return Math.min(900, 90 + Number(timed[1]) * 45);
-            }
-            return line.classList.contains("term__line--box") ? 16 : 55;
-        };
+        // How long a line holds the screen: a box's line as quickly as a box
+        // is drawn, every other as quickly as it is read. No line is held
+        // as long as a step took: the site shows no step's time.
+        const held = (line) =>
+            line.classList.contains("term__line--box") ? 16 : 55;
         const typed = async (line, mine) => {
             const text = line.querySelector(".term__text");
             const command = commands.get(line);
@@ -405,7 +400,7 @@
         // A node's hash written in, a character at a time, as a terminal
         // writes it; lit while it is computed.
         const written = async (node, value, mine) => {
-            const text = node.querySelector("text");
+            const text = node.querySelector(".verity__hash");
             const length = node.dataset.level === String(levels - 1) ? 16 : 8;
             const differs = value !== node.dataset.hash;
             const visible = value === "changed" ? value : value.slice(0, length);
@@ -428,8 +423,8 @@
             const refused = changed.size > 0;
             tree.classList.toggle("is-refused", refused);
             status.textContent = refused
-                ? `${changed.size === 1 ? "The changed block no longer leads" : "The changed blocks no longer lead"} to the root Secure Boot signed. The machine holds every block it reads to that root: it repairs a changed one from parity where it can, and refuses to read it where it cannot.`
-                : "The root matches the signed one: every block reads as it was built.";
+                ? `Refused. ${changed.size === 1 ? "The changed block no longer leads" : "The changed blocks no longer lead"} to the root Secure Boot signed: the machine repairs a changed block from parity where it can, and refuses to read it where it cannot.`
+                : "Verified. The root matches the signed one: every block reads as it was built.";
         };
         // The tree from its blocks up, or, once built, the path a change
         // takes: only what differs from what is shown is computed again,
@@ -446,7 +441,7 @@
                     nodes.forEach((node) => {
                         node.classList.add("is-hidden");
                         node.classList.remove("is-changed", "is-computing");
-                        node.querySelector("text").textContent = "";
+                        node.querySelector(".verity__hash").textContent = "";
                     });
                     tree.querySelectorAll(".verity__edge").forEach((line) => {
                         line.classList.add("is-hidden");
@@ -516,12 +511,6 @@
                 built(shown.size === 0);
             };
             node.addEventListener("click", toggle);
-            node.addEventListener("keydown", (event) => {
-                if (event.key === "Enter" || event.key === " ") {
-                    event.preventDefault();
-                    toggle();
-                }
-            });
         }
         // Built each time it comes into view, a change undone; wholly out of
         // view, cleared for the next time. With reduced motion asked for, or

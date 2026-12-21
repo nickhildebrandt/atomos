@@ -46,70 +46,119 @@ pub(super) fn rendered(name: &str, template: &str, context: Value) -> Result<Str
     Ok(String::from_utf8_lossy(&html).into_owned())
 }
 
-/// The hash tree the start page draws: eight blocks, each the SHA-256 of
-/// its text, `atomos block <n>`, and above each pair the SHA-256 of their
-/// two digests, up to one root -- as `site.js` computes it again when a
-/// reader changes a block. Its nodes, from the blocks up, and the edges
-/// from each node to its parent.
-pub(super) fn verity() -> Value {
-    const BLOCKS: usize = 8;
-    // Each level's row on the drawing, its nodes' width, and its kind.
-    let levels: [(f64, f64, &str); 4] = [
-        (340.0, 72.0, "block"),
-        (250.0, 92.0, "hash"),
-        (160.0, 100.0, "hash"),
-        (52.0, 200.0, "root"),
-    ];
-    let mut digests: Vec<Vec<[u8; 32]>> = vec![
+/// How many blocks the start page's hash tree has: a power of two, so that
+/// every level above them pairs up whole, 8, 4, 2 and 1.
+const BLOCKS: usize = 8;
+
+/// The hash tree's drawing: the width of a block's column and the height
+/// of a row, in the units of the edges' `viewBox`, and the share of a row a
+/// node's height takes. The page lays the nodes out in a grid of a column
+/// for each block and a row for each level, beneath one for the signature,
+/// every row equally high and each node `NODE` of its row (`.verity__tree`
+/// in `site.css`); the edges are drawn over the same grid, stretched to it,
+/// so that each ends where its nodes are at any width.
+const COLUMN: f64 = 80.0;
+/// The height of a row of the drawing, in the edges' units.
+const ROW: f64 = 100.0;
+/// The share of its row a node is high.
+const NODE: f64 = 0.4;
+
+/// The SHA-256 of each block's text, `atomos block <n>`, and above each
+/// pair of digests the SHA-256 of the two, level by level up to the one
+/// root: the levels, from the blocks up.
+fn levels() -> Vec<Vec<[u8; 32]>> {
+    let mut levels: Vec<Vec<[u8; 32]>> = vec![
         (0..BLOCKS)
             .map(|block| {
                 atomos_cryptography::digest::sha256(format!("atomos block {block}").as_bytes())
             })
             .collect(),
     ];
-    while let Some(level) = digests.last().filter(|level| level.len() > 1) {
+    while let Some(level) = levels.last().filter(|level| level.len() > 1) {
         let above = level
             .chunks(2)
             .map(|pair| atomos_cryptography::digest::sha256(&pair.concat()))
             .collect();
-        digests.push(above);
+        levels.push(above);
     }
+    levels
+}
+
+/// Where the node `position` of the level `level` of a tree of `height`
+/// levels is drawn: the middle of the columns of the blocks beneath it,
+/// across, and the middle of its row, down -- the root's row beneath the
+/// signature's, the blocks' last.
+fn centre(level: usize, position: usize, height: usize) -> (f64, f64) {
+    let spanned = f64::from(1_u32 << level);
+    let across = (f64::from(u32::try_from(position).unwrap_or(0)) + 0.5) * spanned * COLUMN;
+    let row = height - level;
+    let down = (f64::from(u32::try_from(row).unwrap_or(0)) + 0.5) * ROW;
+    (across, down)
+}
+
+/// The hash tree the start page draws: eight blocks, and above each pair
+/// the hash of their two digests, up to one root -- as `site.js` computes
+/// it again when a reader changes a block. Its nodes, the root first and
+/// the blocks last, each level from the left -- the order the page's grid
+/// places them in, a row each -- and the edge from each node to its parent,
+/// a curve from the top of the one to the bottom of the other; the
+/// signature's line above the root; and the drawing's size.
+pub(super) fn verity() -> Value {
+    let levels = levels();
+    let height = levels.len();
+    let half = ROW * NODE / 2.0;
     let (mut nodes, mut edges) = (Vec::new(), Vec::new());
-    for (level, ((row, width, kind), hashes)) in levels.iter().zip(&digests).enumerate() {
-        let spacing = 640.0 / f64::from(u32::try_from(hashes.len()).unwrap_or(1));
+    for (level, hashes) in levels.iter().enumerate().rev() {
+        let kind = match level {
+            0 => "block",
+            _ if level + 1 == height => "root",
+            _ => "hash",
+        };
         for (position, digest) in hashes.iter().enumerate() {
-            let x = spacing * (f64::from(u32::try_from(position).unwrap_or(0)) + 0.5);
             nodes.push(object([
                 ("level", Value::from(level)),
                 ("position", Value::from(position)),
                 ("number", Value::from(position + 1)),
-                ("kind", Value::from(*kind)),
-                ("x", Value::from(x)),
-                ("y", Value::from(*row)),
-                ("width", Value::from(*width)),
+                ("kind", Value::from(kind)),
                 ("hash", Value::from(hex::encode(digest))),
             ]));
-            if let Some((above, _, _)) = levels.get(level + 1) {
-                let parent =
-                    spacing * 2.0 * (f64::from(u32::try_from(position / 2).unwrap_or(0)) + 0.5);
+            if level + 1 < height {
+                let (x1, y1) = centre(level, position, height);
+                let (x2, y2) = centre(level + 1, position / 2, height);
+                let (top, bottom) = (y1 - half, y2 + half);
+                let middle = f64::midpoint(top, bottom);
                 edges.push(object([
                     ("child", Value::from(format!("{level}-{position}"))),
-                    ("x1", Value::from(x)),
-                    ("y1", Value::from(row - 18.0)),
-                    ("x2", Value::from(parent)),
-                    ("y2", Value::from(above + 18.0)),
-                    ("ym", Value::from((row - 18.0 + above + 18.0) / 2.0)),
+                    (
+                        "path",
+                        Value::from(format!(
+                            "M{x1} {top} C{x1} {middle} {x2} {middle} {x2} {bottom}"
+                        )),
+                    ),
                 ]));
             }
         }
     }
-    let root = digests
+    let (across, down) = centre(height - 1, 0, height);
+    let root = levels
         .last()
         .and_then(|level| level.first())
         .map_or_else(String::new, hex::encode);
     object([
         ("nodes", Value::from(nodes)),
         ("edges", Value::from(edges)),
+        (
+            "signed",
+            Value::from(format!("M{across} {} V{}", ROW * 0.75, down - half)),
+        ),
+        (
+            "view",
+            Value::from(format!(
+                "0 0 {} {}",
+                COLUMN * f64::from(u32::try_from(BLOCKS).unwrap_or(0)),
+                ROW * f64::from(u32::try_from(height + 1).unwrap_or(0))
+            )),
+        ),
         ("root", Value::from(root)),
     ])
 }
@@ -573,12 +622,18 @@ mod tests {
     #[test]
     fn the_hash_tree_is_eight_blocks_hashed_in_pairs_to_one_root() {
         let tree = verity();
+        // The root first, then each level from the left, the blocks last:
+        // the order the page's grid places them in, a level a row.
         assert_eq!(
-            filled("{{ v.nodes|length }} {{ v.edges|length }}", tree.clone()),
-            "15 14"
+            filled(
+                "{% for n in v.nodes %}{{ n.level }}{{ n.kind[0] }}{{ n.position }} {% endfor %}",
+                tree.clone()
+            ),
+            "3r0 2h0 2h1 1h0 1h1 1h2 1h3 0b0 0b1 0b2 0b3 0b4 0b5 0b6 0b7 "
         );
+        assert_eq!(filled("{{ v.edges|length }}", tree.clone()), "14");
         // The root is the SHA-256 of its two children's digests, as site.js
-        // computes it: the last two nodes of the level below the root's.
+        // computes it, and each block the SHA-256 of its text.
         let digest = |index: usize| {
             hex::decode(filled(
                 &format!("{{{{ v.nodes[{index}].hash }}}}"),
@@ -586,25 +641,111 @@ mod tests {
             ))
             .expect("hex")
         };
-        let joined = [digest(12), digest(13)].concat();
         assert_eq!(
-            filled("{{ v.root }}", tree.clone()),
-            hex::encode(atomos_cryptography::digest::sha256(&joined))
+            filled("{{ v.root }} {{ v.nodes[0].hash }}", tree.clone()),
+            format!(
+                "{0} {0}",
+                hex::encode(atomos_cryptography::digest::sha256(
+                    &[digest(1), digest(2)].concat()
+                ))
+            )
         );
         assert_eq!(
-            filled("{{ v.nodes[14].kind }} {{ v.nodes[0].kind }}", tree.clone()),
-            "root block"
+            digest(7),
+            atomos_cryptography::digest::sha256(b"atomos block 0")
         );
         assert_eq!(
-            filled("{{ v.nodes[0].hash }}", tree.clone()),
-            hex::encode(atomos_cryptography::digest::sha256(b"atomos block 0"))
+            filled("{{ v.view }} | {{ v.signed }}", tree.clone()),
+            "0 0 640 500 | M320 75 V130"
         );
+        // An edge runs from the top of its node to the bottom of its parent,
+        // in the middle of the two nodes beneath that: the edges in the
+        // nodes' order, the root's children's first.
         assert_eq!(
             filled(
-                "{{ v.edges[0].child }} {{ v.edges[0].x1 }} {{ v.edges[0].x2 }}",
+                "{% for e in v.edges %}{% if e.child == '0-1' or e.child == '2-1' %}\
+                 {{ e.path }} | {% endif %}{% endfor %}",
                 tree
             ),
-            "0-0 40.0 80.0"
+            "M480 230 C480 200 320 200 320 170 | M120 430 C120 400 80 400 80 370 | "
+        );
+    }
+
+    #[test]
+    fn each_node_of_the_hash_tree_stands_between_its_children_a_row_above() {
+        let height = super::levels().len();
+        assert_eq!(
+            super::levels().iter().map(Vec::len).collect::<Vec<_>>(),
+            [8, 4, 2, 1]
+        );
+        for level in 1..height {
+            for position in 0..(super::BLOCKS >> level) {
+                let (across, down) = super::centre(level, position, height);
+                let (left, below) = super::centre(level - 1, 2 * position, height);
+                let (right, _) = super::centre(level - 1, 2 * position + 1, height);
+                assert!(
+                    (across - f64::midpoint(left, right)).abs() < f64::EPSILON,
+                    "{level}-{position}"
+                );
+                assert!(
+                    (below - down - super::ROW).abs() < f64::EPSILON,
+                    "{level}-{position}"
+                );
+            }
+        }
+        // The blocks fill the drawing's width, a column each, and the root
+        // stands in its middle, in the row beneath the signature's.
+        assert_eq!(super::centre(0, 7, height), (600.0, 450.0));
+        assert_eq!(super::centre(3, 0, height), (320.0, 150.0));
+    }
+
+    #[test]
+    fn the_style_sheet_lays_the_hash_tree_out_as_its_edges_are_drawn() {
+        // The rule of `selector` in the site's style sheet, from its brace
+        // to its end.
+        let sheet = include_str!("../../../../site/assets/site.css");
+        let rule = |selector: &str| {
+            let start = sheet
+                .find(&format!("\n{selector} {{\n"))
+                .unwrap_or_else(|| panic!("{selector} has a rule"));
+            let rule = &sheet[start..];
+            rule[..rule.find("\n}").expect("the rule ends")].to_owned()
+        };
+        let height = super::levels().len();
+        // A column for each block, and a row for each level beneath the
+        // signature's, as the drawing's units count them.
+        let tree = rule(".verity__tree");
+        assert!(
+            tree.contains(&format!(
+                "grid-template-columns: repeat({}, minmax(0, 1fr));",
+                super::BLOCKS
+            )),
+            "{tree}"
+        );
+        assert!(
+            tree.contains(&format!(
+                "grid-template-rows: repeat({}, var(--verity-row));",
+                height + 1
+            )),
+            "{tree}"
+        );
+        // Each node as high a share of its row as the edges end at.
+        assert!(
+            rule(".verity__node").contains(&format!("height: {}%;", super::NODE * 100.0)),
+            "the node's height"
+        );
+        // Each level above the blocks spans the columns of the blocks
+        // beneath it.
+        for level in 1..height - 1 {
+            assert!(
+                rule(&format!(".verity__node[data-level=\"{level}\"]"))
+                    .contains(&format!("grid-column-end: span {};", 1 << level)),
+                "{level}"
+            );
+        }
+        assert!(
+            rule(".verity__node--root")
+                .contains(&format!("grid-column-end: span {};", super::BLOCKS))
         );
     }
 

@@ -547,9 +547,9 @@ mod tests {
     }
 
     /// What a page says of atomos to a search engine, a preview card and the
-    /// structured data: an immutable Linux-based operating system, never
-    /// "Debian systems" -- Debian is its base, not what it is.
-    fn told_as_linux_based(page: &str) {
+    /// structured data: what builds immutable Linux systems, never "Debian
+    /// systems" -- Debian is its base, not what it is.
+    fn told_what_it_is(page: &str) {
         let told: Vec<&str> = page
             .lines()
             .filter(|line| {
@@ -626,10 +626,14 @@ mod tests {
         );
         let download = std::fs::read_to_string(built.join("download/index.html")).expect("a page");
         assert!(download.contains("0.1.0-nightly.1"), "{download}");
-        told_as_linux_based(&start);
-        told_as_linux_based(&download);
+        told_what_it_is(&start);
+        told_what_it_is(&download);
+        // Titled with the site's claim, the start page's heading.
         assert!(
-            start.contains("<title>atomos -- immutable Linux-based operating systems,"),
+            start.contains(
+                "<title>atomos builds every machine you run as a signed, tested, immutable Linux \
+                 system</title>"
+            ),
             "{start}"
         );
         assert!(
@@ -652,8 +656,10 @@ mod tests {
             (&registry, &nothing),
         )
         .expect("followed");
-        // Without a release, where it is told: the download page names the
-        // files every release holds, and says nothing of one not there.
+        // Without a release, where it is told: the download page says that
+        // none is published yet and how one comes to be there, names the
+        // files every release holds, and offers nothing to download but the
+        // key.
         let elsewhere = target.path().join("elsewhere");
         site(Some(elsewhere.clone()), None).expect("built");
         let download =
@@ -662,9 +668,11 @@ mod tests {
             download.contains("<code>atomos-&lt;version&gt;.provenance.json</code>"),
             "{download}"
         );
-        for unfinished in ["yet", "not published", "No release"] {
-            assert!(!download.contains(unfinished), "{unfinished}: {download}");
-        }
+        assert!(
+            download.contains("No release is published yet. What exists today is the release key"),
+            "{download}"
+        );
+        assert!(!download.contains("Download the package"), "{download}");
         // A site built into the manual it is built with would empty it.
         let into = site(Some(target.path().join("manual")), None).expect_err("refused");
         assert!(

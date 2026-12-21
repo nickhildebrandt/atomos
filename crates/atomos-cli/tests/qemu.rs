@@ -71,7 +71,7 @@ use acceptance::building::{
 };
 use acceptance::desktop::{
     SERVED_WITHIN, a_desktop_machine, an_alarm_opens_the_clocks, every_app_draws, its_hardware,
-    served,
+    served, two_apps_arranged,
 };
 use acceptance::kept::{
     KEPT_CLAIMS, agent_and_sshd_after, host_keys_at, kept_in_its_project, machine_id, said_times,
@@ -429,6 +429,7 @@ fn a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws() {
     nothing_failed_to_start(&said);
     every_app_draws(&machine, port, &key);
     an_alarm_opens_the_clocks(&machine, port, &key);
+    two_apps_arranged(&machine, port, &key);
     nothing_failed_to_start(&plain(&machine.said()));
     machine
         .power_off(Timeout::Boot.duration())
