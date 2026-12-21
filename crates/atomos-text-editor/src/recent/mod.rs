@@ -121,6 +121,14 @@ fn age_text(used: Option<&glib::DateTime>) -> String {
     let (Some(used), Ok(now)) = (used, glib::DateTime::now_local()) else {
         return String::new();
     };
+    age_at(used, &now)
+}
+
+/// How long before `now` a document was last used, in words: what
+/// [`Recent`]'s `age` says, with the clock passed in so that every age
+/// is held at any hour.
+#[must_use]
+pub fn age_at(used: &glib::DateTime, now: &glib::DateTime) -> String {
     let Ok(used) = used.to_local() else {
         return String::new();
     };

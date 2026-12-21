@@ -774,13 +774,24 @@ fn recent_words() {
 
     assert_eq!(age_of(0, 0).1, translated(messages::JUST_NOW));
     assert_eq!(age_of(0, 60).1, translated(messages::AN_HOUR_AGO));
-    let (used, words) = age_of(0, 91);
-    let now = glib::DateTime::now_local().unwrap_or_else(|error| panic!("{}", said(&error)));
-    if used.ymd() == now.ymd() {
-        assert_eq!(words, translated(atomos_text_editor::recent::TODAY));
-    } else {
-        assert_eq!(words, translated(messages::YESTERDAY));
-    }
+    // Earlier the same day and later than an hour ago, at a fixed noon, so
+    // that the test holds in the first hours of a day too.
+    let noon = glib::DateTime::from_local(2026, 6, 15, 12, 0, 0.0)
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    let morning = noon
+        .add_minutes(-91)
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    assert_eq!(
+        atomos_text_editor::recent::age_at(&morning, &noon),
+        translated(atomos_text_editor::recent::TODAY)
+    );
+    let night = noon
+        .add_hours(-13)
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    assert_eq!(
+        atomos_text_editor::recent::age_at(&night, &noon),
+        translated(messages::YESTERDAY)
+    );
     assert_eq!(age_of(1, 0).1, translated(messages::YESTERDAY));
     let (used, words) = age_of(3, 0);
     assert_eq!(Some(words.as_str()), used.format("%A").ok().as_deref());
