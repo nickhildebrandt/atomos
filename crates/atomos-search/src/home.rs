@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The home as the index reaches it: the home's own directory, and the
-//! datasets beneath it that the feed was granted for too -- file systems
-//! mounted beneath the home that are the person's alone (decision 0205).
+//! datasets beneath it that the feed was granted for too -- the home
+//! dataset's child datasets mounted beneath it that are the person's
+//! (decision 0205).
 //!
 //! A directory is opened by its path from the home with `openat2(2)`,
 //! beneath it (`RESOLVE_BENEATH`) and following no symbolic link

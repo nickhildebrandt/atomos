@@ -1469,6 +1469,7 @@ pub(crate) mod tests {
             point: std::path::PathBuf::from(point),
             options: Vec::new(),
             kind: "vfat".to_owned(),
+            source: format!("/dev/block/{device}").into(),
         };
         assert_eq!(in_use(&sys, &[mount("8:16", "/srv")]), Vec::<String>::new());
         assert_eq!(in_use(&sys, &[mount("8:1", "/boot/efi")]), ["/boot/efi"]);

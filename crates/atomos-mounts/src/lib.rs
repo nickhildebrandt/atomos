@@ -2,7 +2,7 @@
 
 //! The kernel's mount table, `/proc/self/mountinfo` (`proc_pid_mountinfo(5)`),
 //! read by one pure parser: each mount's device, where it is mounted, its
-//! options and its file system's type.
+//! options, its file system's type and its source.
 //!
 //! ## Why it is a crate of its own
 //!
@@ -47,6 +47,12 @@ pub struct Mount {
     pub options: Vec<String>,
     /// Its file system's type: `btrfs`, `overlay`, `vfat`.
     pub kind: String,
+    /// Its source, unescaped, as its file system names it: a device
+    /// (`/dev/nvme0n1p2`), a ZFS dataset (`tank/atomos-homes/ada`), or a
+    /// word of the mount's own (`none`, `tmpfs`) -- empty where the mount
+    /// was given none. Bytes, as a place is: a FUSE mount's source is of
+    /// its user's naming.
+    pub source: std::ffi::OsString,
 }
 
 /// Why the mount table was not read.
@@ -138,6 +144,7 @@ fn mount(line: &[u8], number: usize) -> Result<Mount, Error> {
         &unescaped(field("it ends before its file system's type")?),
         "its file system's type is not text",
     )?;
+    let source = std::ffi::OsString::from_vec(unescaped(field("it ends before its source")?));
     if device.is_empty()
         || root.as_os_str().is_empty()
         || point.as_os_str().is_empty()
@@ -152,6 +159,7 @@ fn mount(line: &[u8], number: usize) -> Result<Mount, Error> {
         point,
         options: options.split(',').map(str::to_owned).collect(),
         kind,
+        source,
     })
 }
 
@@ -207,6 +215,7 @@ mod tests {
                     point: PathBuf::from("/"),
                     options: vec!["rw".to_owned(), "relatime".to_owned()],
                     kind: "btrfs".to_owned(),
+                    source: "/dev/nvme0n1p2".into(),
                 },
                 Mount {
                     id: 30,
@@ -215,6 +224,7 @@ mod tests {
                     point: PathBuf::from("/media/stick"),
                     options: vec!["rw".to_owned(), "nosuid".to_owned()],
                     kind: "vfat".to_owned(),
+                    source: "/dev/sdb1".into(),
                 },
             ]
         );
@@ -223,13 +233,25 @@ mod tests {
     #[test]
     fn a_place_is_unescaped_and_a_backslash_before_anything_else_kept() {
         let written =
-            b"31 22 0:5 / /srv/a\\040b\\011c\\134d\\x\\9\\777\\04 rw - fuse\\040x src rw\n";
+            b"31 22 0:5 / /srv/a\\040b\\011c\\134d\\x\\9\\777\\04 rw - fuse\\040x s\\040rc rw\n";
         let mounts = read(written).expect("a table");
         assert_eq!(
             mounts[0].point.as_os_str().as_bytes(),
             b"/srv/a b\tc\\d\\x\\9\\777\\04"
         );
         assert_eq!(mounts[0].kind, "fuse x");
+        assert_eq!(mounts[0].source, "s rc");
+        // A source that is no text is its bytes, as a place is.
+        let mounts = read(b"33 22 0:7 / /srv/d rw - fuse.x \\377 rw\n").expect("a table");
+        assert_eq!(mounts[0].source.as_bytes(), b"\xff");
+    }
+
+    #[test]
+    fn a_mount_given_no_source_is_read_with_an_empty_one() {
+        // `mount -t tmpfs '' /srv/c` writes two spaces where the source is.
+        let mounts = read(b"32 22 0:6 / /srv/c rw - tmpfs  rw\n").expect("a table");
+        assert_eq!(mounts[0].source, "");
+        assert_eq!(mounts[0].kind, "tmpfs");
     }
 
     #[test]
@@ -242,7 +264,7 @@ mod tests {
 
     #[test]
     fn a_line_that_is_no_mount_is_refused_with_its_number() {
-        let refusals: [(&[u8], &str); 9] = [
+        let refusals: [(&[u8], &str); 10] = [
             (
                 b"x 1 0:5 / / rw - btrfs x rw",
                 "its identifier is no number",
@@ -255,6 +277,7 @@ mod tests {
                 b"22 1 0:5 / / rw -",
                 "it ends before its file system's type",
             ),
+            (b"22 1 0:5 / / rw - btrfs", "it ends before its source"),
             (b"22 1 \xff / / rw - btrfs x rw", "its device is not text"),
             (
                 b"22 1  / / rw - btrfs x rw",
@@ -308,21 +331,35 @@ mod tests {
         );
     }
 
+    /// `bytes` as the kernel writes a field of the table.
+    fn escaped(bytes: &[u8]) -> Vec<u8> {
+        let mut written = Vec::new();
+        for byte in bytes {
+            match byte {
+                b' ' | b'\t' | b'\n' | b'\\' => written.extend(format!("\\{byte:03o}").bytes()),
+                other => written.push(*other),
+            }
+        }
+        written
+    }
+
     proptest! {
         #[test]
-        fn a_place_escaped_as_the_kernel_escapes_it_reads_back_whole(
+        fn a_place_and_a_source_escaped_as_the_kernel_escapes_them_read_back_whole(
             place in proptest::collection::vec(any::<u8>(), 1..64),
+            source in proptest::collection::vec(any::<u8>(), 0..32),
         ) {
-            let mut escaped = Vec::new();
-            for byte in &place {
-                match byte {
-                    b' ' | b'\t' | b'\n' | b'\\' => escaped.extend(format!("\\{byte:03o}").bytes()),
-                    other => escaped.push(*other),
-                }
-            }
-            let line = [b"22 1 0:5 / ".as_slice(), &escaped, b" rw - btrfs x rw\n"].concat();
+            let line = [
+                b"22 1 0:5 / ".as_slice(),
+                &escaped(&place),
+                b" rw - zfs ",
+                &escaped(&source),
+                b" rw\n",
+            ]
+            .concat();
             let mounts = read(&line).expect("a table");
             prop_assert_eq!(mounts[0].point.as_os_str().as_bytes(), place.as_slice());
+            prop_assert_eq!(mounts[0].source.as_bytes(), source.as_slice());
         }
     }
 }

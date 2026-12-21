@@ -183,32 +183,61 @@ depends on -- a model crate may (R3.1 amended).
    descriptor, never a path, and the call made with `upgrade`; a refusal is
    one of the interface's typed errors (`NoHome`, `ExpectedUpgrade`,
    `NoDirectory`, `Foreign`, `NoMountRoot`, `Unmounted`, `Part`,
-   `Elsewhere`, `MountsUnreadable`, `Kernel`), said to the journal too, and
-   only a reply that names the datasets is a grant. The service answers
-   `org.varlink.service` as every atomos Varlink service does. The peer is
-   the kernel's `SO_PEERCRED`; the service reads its mount table only
-   after the descriptor came, and grants a feed only where the home's file
-   system is the peer's alone: a directory the peer owns, the root of a
-   mount (`STATX_ATTR_MOUNT_ROOT`), a mount of the table whose root is
-   `/` -- the whole file system, no bind mount of a part -- and whose mount
-   point, opened as the table names it without following a symbolic link
+   `NotAHome`, `Elsewhere`, `MountsUnreadable`, `Kernel`), said to the
+   journal too, and only a reply that names the datasets is a grant. The
+   service answers `org.varlink.service` as every atomos Varlink service
+   does. The peer is the kernel's `SO_PEERCRED`; the service reads its
+   mount table only after the descriptor came, and grants a feed only
+   where the home's file system is the peer's alone: a directory the peer
+   owns, the root of a mount (`STATX_ATTR_MOUNT_ROOT`), a mount of the
+   table whose root is `/` -- the whole file system, no bind mount of a
+   part -- that is **a home dataset atomos made**, and whose mount point,
+   opened as the table names it without following a symbolic link
    (`openat2(2)`, `RESOLVE_NO_SYMLINKS`), is the home's very directory
    (device and inode), so that a mount identifier reused since cannot grant
-   another file system. A person's home in atomos is a ZFS dataset of its
-   own; a home inside a shared file system is refused, since its mark would
-   tell the names of everyone's files (a Btrfs subvolume shows its part,
-   `/@`, and is refused so).
-   **The datasets beneath the home** -- a child dataset of the home's, as
-   a rule, mounted inside it -- are the person's files too, and marked with
-   it: each mount of the table that lies beneath the home's mount point,
-   is a file system of the home's own kind (a child dataset of a ZFS home
-   is ZFS), shows its file system whole, is reached there beneath the home
-   without a link as that very mount's root, and is the peer's directory.
-   One that is not -- a bind mount of a part, another's, a stick or a FUSE
-   mount, which is not even opened, so that no file system of another kind
+   another file system.
+   **A home dataset** is a ZFS file system named
+   `<pool>/atomos-homes/<name>`: the name the home module gives a person's
+   home (M6.27), under a parent no configuration can name, since a dataset
+   name beginning `atomos-` is atomos's own. The service reads the file
+   system's type and the source from the one line of the table that is the
+   home's mount, and takes ZFS alone, which names its dataset there; the
+   type is the kernel's, and a FUSE mount, whose source its user names as
+   they like, is `fuse` or `fuse.<subtype>`, never ZFS. Only root names a
+   dataset -- or an account root lets create, rename or receive one
+   (`zfs allow`), which atomos lets none beneath `atomos-homes`; a backup
+   hub receives a machine's datasets beneath a parent of its own, deeper
+   than a home's name -- and only root gives its root an owner: so the
+   name says the file system is a home, all of it the person's, and the
+   owner of its root whose -- the home module sets both, and one source of
+   truth each. A snapshot of a home (`<dataset>@<snapshot>`, mounted
+   beneath `.zfs/snapshot` as it is looked into) is no home, nor a
+   dataset beneath one.
+   Owning a mount's root says neither. A FAT or exFAT stick mapped to the
+   person, a file system another account writes too, a volume an
+   administrator handed a person by its root -- a mark of any of them
+   would tell the person the names of files they may not read, past every
+   permission beneath the root, since a mark of a whole file system is
+   checked against no directory's. Each is refused (`NotAHome`, with its
+   type and source); a Btrfs subvolume, which shows its part (`/@`), is
+   refused before that as `Part`.
+   Marks per directory are no fallback for the service: it would make
+   them with its own privilege, against which the kernel checks nothing of
+   the person's. A home that is no home dataset is the person's own
+   service's to follow, with marks per directory of a group of its own,
+   made without privilege, each checked by the kernel against the
+   person's permissions (M22.48).
+   **The datasets beneath the home** -- its child datasets, mounted inside
+   it -- are the person's files too, and marked with it: each mount of the
+   table that lies beneath the home's mount point, is a file system of the
+   home's own type and a child dataset of the home's by its name
+   (`<pool>/atomos-homes/<name>/...`), shows its file system whole, is
+   reached there beneath the home without a link as that very mount's
+   root, and is the peer's directory. One that is not -- a bind mount of a
+   part, another's, another dataset or a snapshot mounted there, a stick
+   or a FUSE mount, which is not even opened, so that no file system of another kind
    can stall the service -- is left out, and the index holds its place
-   closed. The reply names each by its path beneath
-   the home.
+   closed. The reply names each by its path beneath the home.
    **Nothing is held after the grant.** The group is made and marked with
    the capability; then the reply is sent, the service gives up every
    capability -- effective, permitted, inheritable, and so the ambient
@@ -334,14 +363,15 @@ names a mount by, and the part of its file system it shows.
   (M22.55).
 - The D-Bus side waits for `atomos-dbus` to serve calls (M22.41 builds its
   client); the provider's semantics are built and tested without it.
-- Open: the grant takes the owner of a file system's root for the owner
-  of the file system. That holds for a home atomos makes, a ZFS dataset
-  that is the person's whole, and for the datasets beneath it; a file
-  system an administrator hands a person by its root, with others'
-  directories in it, would tell that person the names made in them. The
-  units (M22.48) are to grant only the homes atomos makes -- the datasets
-  the home module creates -- and the image's claims (M22.55) to show a
-  shared one refused.
+- Closed: the grant took the owner of a file system's root for the owner
+  of the file system, so a volume handed a person by its root, with
+  others' directories in it, would have told that person the names made
+  in them. The service now grants a home dataset alone, ZFS's
+  `<pool>/atomos-homes/<name>`, and its child datasets by their names;
+  every other mount is refused as `NotAHome` (tests/grant.rs claims each,
+  a stick's and a shared dataset's among them). The home module (M6.27)
+  is to name every home so, and the image's claims (M22.55) to show a
+  shared volume refused.
 - Open: a burst of changes beneath a part left out (a build in
   `node_modules`, say) still fills the kernel's queue, since a mark of a
   whole file system sees them, and every overflow walks the home again.

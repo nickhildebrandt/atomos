@@ -3,9 +3,9 @@
 //! `atomos-search-feed`, the central search's one privileged step (decision
 //! 0205): a socket-activated service (`Accept=yes`, the connection its
 //! standard input) that holds `CAP_SYS_ADMIN` alone, answers the person's
-//! search service's `org.atomos.SearchFeed.Grant`, and, where the home's
-//! file system is the person's alone, gives up every capability and passes
-//! on the events of a fanotify group marking it and the datasets beneath it
+//! search service's `org.atomos.SearchFeed.Grant`, and, where the home is
+//! the person's home dataset, gives up every capability and passes on the
+//! events of a fanotify group marking it and its child datasets beneath it
 //! whole ([`atomos_search_feed::service`]) for as long as the connection
 //! lasts; what it refused it says to the journal and to the peer.
 

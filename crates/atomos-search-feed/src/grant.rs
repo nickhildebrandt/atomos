@@ -6,25 +6,42 @@
 //! number the person's service sends.
 //!
 //! **The home** is granted a feed only where its file system is the
-//! person's alone: a directory the caller owns, the root of a mount
+//! person's alone, since a mark of a whole file system tells the names
+//! made anywhere in it, past every permission beneath its root: a
+//! directory the caller owns, the root of a mount
 //! (`STATX_ATTR_MOUNT_ROOT`), a mount of the table that shows its file
 //! system whole -- its root `/`, no bind mount of a part of a file system
-//! that holds others' names too -- and whose place in the table, opened
-//! without following a symbolic link, is that very directory. A person's
-//! home in atomos is a ZFS dataset of its own (storage-design §7.6), which
-//! is all of it.
+//! that holds others' names too -- that is **a home dataset atomos made**,
+//! and whose place in the table, opened without following a symbolic
+//! link, is that very directory. A home dataset is a ZFS file system
+//! named `<pool>/atomos-homes/<name>`: the name the home module gives a
+//! person's home, under a parent no configuration can name, since a name
+//! beginning `atomos-` is atomos's own. Only root names a dataset -- or
+//! an account root lets create, rename or receive one (`zfs allow`),
+//! which atomos lets none beneath `atomos-homes` -- and only root gives
+//! its root an owner: so the name says the dataset is a home, and the
+//! owner of its root whose. A snapshot of a home is no home. Owning a mount's root says neither: a
+//! FAT stick mapped to the person, a file system another account writes
+//! too, a volume an administrator handed over by its root -- each is
+//! refused ([`Refusal::NotAHome`]) rather than marked whole. Both are read
+//! from the one line of the table that is the home's mount; the type is
+//! the kernel's, and a FUSE mount, whose source its user names as they
+//! like, is `fuse` or `fuse.<subtype>`, never ZFS.
 //!
 //! **The datasets beneath it** -- each file system mounted beneath the
-//! home, a child dataset of the home's as a rule -- are marked with it
-//! where each is the caller's alone by the same rules: a file system of the
-//! home's own kind, the mount's root `/`, its place reached beneath the
-//! home following no symbolic link and found to be that mount's root, and
-//! the directory the caller's. One that
-//! is not is left out, and the index holds its place closed. A dataset is
-//! named by its path beneath the home; one whose path is no UTF-8, which
-//! the protocol cannot name, is left out too.
+//! home -- are marked with it where each is the caller's alone by the same
+//! rules: a file system of the home's own kind and a child dataset of the
+//! home's by its name (`<pool>/atomos-homes/<name>/...`), the mount's root
+//! `/`, its place reached beneath the home following no symbolic link and
+//! found to be that mount's root, and the directory the caller's. One that
+//! is not -- a stick, a FUSE mount, another dataset or a snapshot mounted
+//! there -- is
+//! left out, and the index holds its place closed. A dataset is named by
+//! its path beneath the home; one whose path is no UTF-8, which the
+//! protocol cannot name, is left out too.
 
 use std::os::fd::OwnedFd;
+use std::os::unix::ffi::OsStrExt as _;
 use std::path::{Path, PathBuf};
 
 use atomos_mounts::Mount;
@@ -36,6 +53,14 @@ use atomos_varlink::message::Reply;
 use serde_json::{Map, Value, json};
 
 use crate::INTERFACE;
+
+/// The parent of every person's home dataset on a pool: the home module
+/// names a person's home `<pool>/atomos-homes/<name>`.
+pub const HOMES: &str = "atomos-homes";
+
+/// The file systems a home dataset is one of: ZFS's, which names its
+/// datasets in the mount table's source.
+const HOME_FILE_SYSTEMS: &[&str] = &["zfs"];
 
 /// Why the feed was refused, as the service's reply names it.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -75,6 +100,17 @@ pub enum Refusal {
         /// The part it shows.
         root: PathBuf,
     },
+    /// The mount is no home dataset atomos made: another file system than
+    /// ZFS, or a dataset not named as a person's home. The directory is
+    /// the caller's, but its file system may hold what is not.
+    #[error("the mount is {kind:?} from {origin:?}, no home dataset atomos made")]
+    NotAHome {
+        /// Its file system's type.
+        kind: String,
+        /// Its source, as the mount table names it, any byte that is no
+        /// text replaced.
+        origin: String,
+    },
     /// The mount's place in the table is another directory than the one
     /// passed: something is mounted over it, or the table was not the
     /// home's.
@@ -110,6 +146,7 @@ impl Refusal {
             Self::NoMountRoot => "NoMountRoot",
             Self::Unmounted { .. } => "Unmounted",
             Self::Part { .. } => "Part",
+            Self::NotAHome { .. } => "NotAHome",
             Self::Elsewhere { .. } => "Elsewhere",
             Self::MountsUnreadable => "MountsUnreadable",
             Self::Kernel(_) => "Kernel",
@@ -126,6 +163,9 @@ impl Refusal {
             Self::Foreign { owner, peer } => vec![("owner", json!(owner)), ("peer", json!(peer))],
             Self::Unmounted { id } => vec![("id", json!(id))],
             Self::Part { root } => vec![("root", json!(root.to_string_lossy()))],
+            Self::NotAHome { kind, origin } => {
+                vec![("kind", json!(kind)), ("origin", json!(origin))]
+            }
             Self::Elsewhere { point } => vec![("point", json!(point.to_string_lossy()))],
             Self::Kernel(errno) => vec![("errno", json!(errno.raw_os_error()))],
             Self::ExpectedUpgrade
@@ -171,6 +211,12 @@ impl Refusal {
             "NoMountRoot" => Some(Self::NoMountRoot),
             "Unmounted" => number("id").map(|id| Self::Unmounted { id }),
             "Part" => text("root").map(|root| Self::Part { root: root.into() }),
+            "NotAHome" => text("kind")
+                .zip(text("origin"))
+                .map(|(kind, origin)| Self::NotAHome {
+                    kind: kind.to_owned(),
+                    origin: origin.to_owned(),
+                }),
             "Elsewhere" => text("point").map(|point| Self::Elsewhere {
                 point: point.into(),
             }),
@@ -226,6 +272,12 @@ pub fn granted(peer: u32, home: &OwnedFd, mounts: &[Mount]) -> Result<Vec<Datase
             root: mount.root.clone(),
         });
     }
+    if !is_home(mount) {
+        return Err(Refusal::NotAHome {
+            kind: mount.kind.clone(),
+            origin: mount.source.to_string_lossy().into_owned(),
+        });
+    }
     // The table's place for the mount, opened as it names it: an absolute
     // path, no symbolic link followed on the way.
     let place = atomos_syscall::fs::openat2(
@@ -250,6 +302,21 @@ pub fn granted(peer: u32, home: &OwnedFd, mounts: &[Mount]) -> Result<Vec<Datase
     Ok(datasets)
 }
 
+/// Whether `mount` is a person's home dataset as the home module makes
+/// one: ZFS, named `<pool>/atomos-homes/<name>` -- a file system, no
+/// snapshot of one (`<dataset>@<snapshot>`, which ZFS mounts beneath
+/// `.zfs/snapshot` as it is looked into).
+fn is_home(mount: &Mount) -> bool {
+    let named = mount.source.as_bytes();
+    let parts = named.split(|byte| *byte == b'/').collect::<Vec<_>>();
+    HOME_FILE_SYSTEMS.contains(&mount.kind.as_str())
+        && !named.contains(&b'@')
+        && matches!(
+            parts.as_slice(),
+            [pool, homes, name] if *homes == HOMES.as_bytes() && !pool.is_empty() && !name.is_empty()
+        )
+}
+
 /// The identifier of the mount `file` is the root of; none where it is no
 /// mount's root.
 fn mount_root(file: &OwnedFd) -> Result<Option<u64>, Errno> {
@@ -263,13 +330,19 @@ fn mount_root(file: &OwnedFd) -> Result<Option<u64>, Errno> {
 
 /// The mount `mount` as a dataset of the home `home`, whose own mount is
 /// `homes`: where it lies beneath the home, is a file system of the home's
-/// kind -- a child dataset of a ZFS home's is ZFS too, and a stick or a
-/// FUSE mount beneath the home is no dataset, nor opened at all -- shows
-/// its file system whole, is reached there as that mount's root, and is
-/// the user `peer`'s.
+/// kind and a child dataset of the home's by its name -- a stick, a FUSE
+/// mount or another dataset beneath the home is none, nor opened at all
+/// -- shows its file system whole, is reached there as that mount's root,
+/// and is the user `peer`'s.
 fn dataset(peer: u32, home: &OwnedFd, homes: &Mount, mount: &Mount) -> Option<Dataset> {
     let path = mount.point.strip_prefix(&homes.point).ok()?.to_str()?;
-    if path.is_empty() || mount.kind != homes.kind || mount.root != Path::new("/") {
+    let child = mount
+        .source
+        .as_bytes()
+        .strip_prefix(homes.source.as_bytes())
+        .and_then(|name| name.strip_prefix(b"/"))
+        .is_some_and(|name| !name.is_empty() && !name.contains(&b'@'));
+    if path.is_empty() || mount.kind != homes.kind || !child || mount.root != Path::new("/") {
         return None;
     }
     let root = atomos_syscall::fs::openat2(
@@ -303,7 +376,7 @@ mod tests {
         #[test]
         fn any_reply_is_read_as_a_refusal_that_is_written_as_it(
             name in "[A-Za-z]{0,12}",
-            key in "(passed|owner|peer|id|root|point|errno)",
+            key in "(passed|owner|peer|id|root|kind|origin|point|errno)",
             number in any::<i64>(),
             text in ".{0,8}",
             as_text in any::<bool>(),
