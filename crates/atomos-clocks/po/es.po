@@ -796,7 +796,7 @@ msgid "Configured world clocks"
 msgstr "Relojes del mundo configurados"
 
 msgid "List of world clocks to show."
-msgstr ""
+msgstr "Lista de relojes del mundo que mostrar."
 
 msgid "Panel state"
 msgstr "Panel de estado"

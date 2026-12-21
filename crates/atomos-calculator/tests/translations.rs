@@ -43,7 +43,8 @@
 //! by its context and identifier, a new message added untranslated, a
 //! message no longer in the template dropped, the header kept -- writes each
 //! in the canonical form `atomos_gettext` writes, and writes `LINGUAS`. The
-//! list of untranslated messages is written by hand: it only shrinks.
+//! list of untranslated messages is written by hand: it grows only by
+//! messages new in the port, the app's own or the kit's (R9.5).
 
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};

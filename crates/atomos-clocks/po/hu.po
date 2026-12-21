@@ -797,7 +797,7 @@ msgid "Configured world clocks"
 msgstr "Beállított világórák"
 
 msgid "List of world clocks to show."
-msgstr ""
+msgstr "A megjelenítendő világórák listája."
 
 msgid "Panel state"
 msgstr "Panel állapota"

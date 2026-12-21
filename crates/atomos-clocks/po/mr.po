@@ -794,7 +794,7 @@ msgid "Configured world clocks"
 msgstr "जागतिक घड्याळी संरचीत केले"
 
 msgid "List of world clocks to show."
-msgstr ""
+msgstr "दाखवण्याजोगी जागतीक घड्याळ्यांची सूची."
 
 msgid "Panel state"
 msgstr "पॅनल स्तर"

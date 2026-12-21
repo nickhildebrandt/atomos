@@ -803,7 +803,7 @@ msgid "Configured world clocks"
 msgstr "Konfigurētie pasaules pulksteņi"
 
 msgid "List of world clocks to show."
-msgstr ""
+msgstr "Saraksts ar pasaules pulksteņiem, ko rādīt."
 
 msgid "Panel state"
 msgstr "Paneļa stāvoklis"

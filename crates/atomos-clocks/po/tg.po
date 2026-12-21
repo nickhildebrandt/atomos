@@ -794,7 +794,7 @@ msgid "Configured world clocks"
 msgstr "Соати ҷаҳони танзимшуда"
 
 msgid "List of world clocks to show."
-msgstr ""
+msgstr "Рӯйхати саоатҳои ҷаҳон барои намоиш."
 
 msgid "Panel state"
 msgstr "Вазъияти панел"

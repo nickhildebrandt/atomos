@@ -794,7 +794,7 @@ msgid "Configured world clocks"
 msgstr "Jam dunia terkonfigur"
 
 msgid "List of world clocks to show."
-msgstr ""
+msgstr "Senarai jam dunia yang ditunjukkan."
 
 msgid "Panel state"
 msgstr "Keadaan panel"

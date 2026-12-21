@@ -801,7 +801,7 @@ msgid "Configured world clocks"
 msgstr "Konfigurerade världsklockor"
 
 msgid "List of world clocks to show."
-msgstr ""
+msgstr "Lista över vilka världsklockor som ska visas."
 
 msgid "Panel state"
 msgstr "Panelläge"

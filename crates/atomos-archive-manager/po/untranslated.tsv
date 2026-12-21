@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # The messages new in the port, which File Roller 44.8's template does not have: context, identifier, why.
-# The rows follow the template's order; the list only shrinks (the rulebook, R9.5).
+# The rows follow the template's order; the list grows only by messages new in the port, the app's own or the kit's (the rulebook, R9.5).
 	Files	new in the port: the accessible name of the list of an archive's entries, which upstream left unnamed; only catalogues of upstream versions before 44.8 translate it
 	Sort by _Name	new in the port: the View Options' sort by name (the rulebook, R23.4), where upstream sorted by the list's headers alone
 	Sort by _Size	new in the port: the View Options' sort by size (the rulebook, R23.4), where upstream sorted by the list's headers alone

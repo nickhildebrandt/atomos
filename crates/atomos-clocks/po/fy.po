@@ -794,7 +794,7 @@ msgid "Configured world clocks"
 msgstr "Ynstelde wrâldklokken"
 
 msgid "List of world clocks to show."
-msgstr ""
+msgstr "List fan wrâldklokken om sjen te litten"
 
 msgid "Panel state"
 msgstr "Steat fan it paniel"

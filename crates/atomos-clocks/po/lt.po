@@ -803,7 +803,7 @@ msgid "Configured world clocks"
 msgstr "Nustatyti pasaulio laikrodžiai"
 
 msgid "List of world clocks to show."
-msgstr ""
+msgstr "Rodomų pasaulio laikrodžių sąrašas."
 
 msgid "Panel state"
 msgstr "Skydelio būsena"

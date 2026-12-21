@@ -119,7 +119,10 @@ pub const VIEW_OPTIONS: Message = Message::new("View Options");
 
 /// Every message the kit shows, each looked up in the app's own domain: an
 /// app's template lists them beside its own, so that every catalogue
-/// translates them (the desktop's rulebook, R9.4).
+/// translates them (the desktop's rulebook, R9.4). A message added here is
+/// new in every app at once: each app whose catalogues do not already
+/// translate it lists it in its `po/untranslated.tsv`, or blessing takes
+/// every language out of that app's `po/LINGUAS` (R9.5).
 pub const MESSAGES: [Message; 27] = [
     Message::new(SHORTCUTS),
     Message::new(TRANSLATOR_CREDITS),

@@ -794,7 +794,7 @@ msgid "Configured world clocks"
 msgstr "Ирхиоу адунеитә сааҭқәа"
 
 msgid "List of world clocks to show."
-msgstr ""
+msgstr "Адунеитә сааҭкәа рахьӡынҵа "
 
 msgid "Panel state"
 msgstr "Апанель аҭагылазаашьа"

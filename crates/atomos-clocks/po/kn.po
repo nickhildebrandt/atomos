@@ -794,7 +794,7 @@ msgid "Configured world clocks"
 msgstr "ಸಂರಚಿತ ಪ್ರಪಂಚದ ಗಡಿಯಾರಗಳು"
 
 msgid "List of world clocks to show."
-msgstr ""
+msgstr "ತೋರಿಸಬೇಕಿರುವ ಪ್ರಪಂಚದ ಗಡಿಯಾರಗಳು"
 
 msgid "Panel state"
 msgstr "ಪ್ಯಾನೆಲ್‌ನ ಸ್ಥಿತಿ"

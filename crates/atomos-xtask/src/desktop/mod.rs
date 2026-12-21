@@ -477,6 +477,11 @@ pub(crate) mod tests {
         assert_eq!(tree.len(), 1 + APPS.len() * 5);
     }
 
+    /// The fewest languages an app of the workspace ships: each shipped 35
+    /// to 46 when this was written (2026-12-21), so a floor under all of
+    /// them that an emptied `LINGUAS` cannot pass.
+    const FLOOR: usize = 30;
+
     #[test]
     fn the_workspace_s_own_apps_are_bundled_whole_each_catalogue_under_its_domain() {
         let crates = crates();
@@ -499,7 +504,16 @@ pub(crate) mod tests {
                     .expect("LINGUAS"),
             );
             // Every language that ships: its catalogue, and the entry's
-            // name in it. An app whose LINGUAS names none ships English.
+            // name in it. Each app ships at least FLOOR of them: how many
+            // follows the translations (the rulebook, R9), and an emptied
+            // LINGUAS -- which once shipped four apps in English alone -- is
+            // caught here as well as in the commit stage.
+            assert!(
+                shipped.len() >= FLOOR,
+                "{} ships {} languages, under {FLOOR}",
+                app.program,
+                shipped.len()
+            );
             catalogues += shipped.len();
             for language in &shipped {
                 assert!(
@@ -539,8 +553,8 @@ pub(crate) mod tests {
             }
         }
         // A language ships once its catalogue is complete (the rulebook,
-        // R9): how many do follows the translations, and some always do.
-        assert!(catalogues > 0, "{catalogues} catalogues");
+        // R9): every app's floor, over all of them.
+        assert!(catalogues >= FLOOR * APPS.len(), "{catalogues} catalogues");
     }
 
     #[test]

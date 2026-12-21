@@ -803,7 +803,7 @@ msgid "Configured world clocks"
 msgstr "Nastavené světové časy"
 
 msgid "List of world clocks to show."
-msgstr ""
+msgstr "Seznam světových časů, které se mají zobrazovat."
 
 msgid "Panel state"
 msgstr "Stav panelu"

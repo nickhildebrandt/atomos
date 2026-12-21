@@ -810,7 +810,7 @@ msgid "Configured world clocks"
 msgstr "Nastavljeni svetovni časi"
 
 msgid "List of world clocks to show."
-msgstr ""
+msgstr "Seznam svetovnih časov za prikaz."
 
 msgid "Panel state"
 msgstr "Stanje pladnja"

@@ -794,7 +794,7 @@ msgid "Configured world clocks"
 msgstr "Klockys bys selys"
 
 msgid "List of world clocks to show."
-msgstr ""
+msgstr "Rol a glockys bys dhe dhiskwedhes."
 
 msgid "Panel state"
 msgstr "Studh panel"

@@ -796,7 +796,7 @@ msgid "Configured world clocks"
 msgstr "Relòtges mondials configurats"
 
 msgid "List of world clocks to show."
-msgstr ""
+msgstr "Lista dels relòtges mondials d'afichar."
 
 msgid "Panel state"
 msgstr "Estat del panèl"

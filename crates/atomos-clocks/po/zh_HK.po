@@ -787,7 +787,7 @@ msgid "Configured world clocks"
 msgstr "設定的世界時鐘"
 
 msgid "List of world clocks to show."
-msgstr ""
+msgstr "要顯示的世界時鐘清單。"
 
 msgid "Panel state"
 msgstr "面板狀態"

@@ -794,7 +794,7 @@ msgid "Configured world clocks"
 msgstr "მორგებული მსოფლიო საათები"
 
 msgid "List of world clocks to show."
-msgstr ""
+msgstr "საჩვენებელი მსოფლიო საათების სია."
 
 msgid "Panel state"
 msgstr "პანელის მდგომარეობა"

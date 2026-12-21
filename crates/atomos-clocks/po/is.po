@@ -794,7 +794,7 @@ msgid "Configured world clocks"
 msgstr "Stilltar heimsklukkur"
 
 msgid "List of world clocks to show."
-msgstr ""
+msgstr "Listi yfir heimsklukkur sem á að birta"
 
 msgid "Panel state"
 msgstr "Staða spjalds"

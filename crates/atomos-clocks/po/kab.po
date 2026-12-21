@@ -797,7 +797,7 @@ msgid "Configured world clocks"
 msgstr "Timrilin n umaḍal yettusbadun"
 
 msgid "List of world clocks to show."
-msgstr ""
+msgstr "Tabdart n temrilin n umaḍal ara yettwaskanen."
 
 msgid "Panel state"
 msgstr "Addad n ugalis"

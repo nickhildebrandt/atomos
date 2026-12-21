@@ -796,7 +796,7 @@ msgid "Configured world clocks"
 msgstr "Ingestelde wêreldhorlosies"
 
 msgid "List of world clocks to show."
-msgstr ""
+msgstr "Lys van wêreldhorlosies om te vertoon."
 
 msgid "Panel state"
 msgstr "Paneeltoestand"

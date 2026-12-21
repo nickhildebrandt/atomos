@@ -802,7 +802,7 @@ msgid "Configured world clocks"
 msgstr "Konfigurerede verdensure"
 
 msgid "List of world clocks to show."
-msgstr ""
+msgstr "Liste af verdensure, der skal vises."
 
 msgid "Panel state"
 msgstr "Paneltilstand"

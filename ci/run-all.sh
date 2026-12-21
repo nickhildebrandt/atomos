@@ -10,7 +10,8 @@
 #   ci/run-all.sh --tier release  stage 3: every stage over the whole tree, effect included
 #   ci/run-all.sh --strict        as above, but a skipped stage is a failure
 #   ci/run-all.sh lint docs       run those stages only
-#   ci/run-all.sh commit <file>   check one commit message file (used by the hook)
+#   ci/run-all.sh commit <file>   check one commit message file against the staged change (the hook)
+#   ci/run-all.sh commit <range>  check every commit of a revision range
 #   ci/run-all.sh --list          list the stages
 #
 # Exit codes:
@@ -459,6 +460,18 @@ cargo_step() {
 BREAKERS=(
     "skip|breaker_skip_unlisted|-|no row of ci/skips-allowed.tsv allows it: the breaker's check: python3 is not installed"
     "check_one_commit_message|breaker_message_unseen|LC_ALL=C|carries an invisible formatting character"
+    "check_dropped_languages|breaker_languages_unnamed|-|drops fr from crates/atomos-alpha/po/LINGUAS"
+    "check_dropped_languages|breaker_languages_staged|LC_ALL=C|drops fr from crates/atomos-alpha/po/LINGUAS"
+    "check_dropped_languages|breaker_languages_list_removed|-|drops de fr it from crates/atomos-alpha/po/LINGUAS"
+    "check_dropped_languages|breaker_languages_named_not_dropped|-|names languages atomos-alpha does not drop: fr"
+    "check_dropped_languages|breaker_languages_other_app|-|drops fr from crates/atomos-alpha/po/LINGUAS"
+    "check_dropped_languages|breaker_languages_trailer_without_app|-|a Languages-Dropped trailer names no app's crate"
+    "check_dropped_languages|breaker_languages_unreadable|-|its languages could not be judged"
+    "check_block_commits|breaker_block_commits_range|-|subject is not a Conventional Commit"
+    "check_block_commits|breaker_block_commits_staged|-|write the trailer \"Languages-Dropped: atomos-alpha fr\""
+    "check_block_commits|breaker_block_commits_unstaged|-|crates/atomos-alpha/po/LINGUAS: a change to it is not staged"
+    "check_shipped_languages|breaker_shipped_languages_unsaid|-|atomos-beta ships none of its 1 catalogue(s), and its port document does not say why"
+    "check_shipped_languages|breaker_shipped_languages_said_stale|-|says its po/LINGUAS names no language, and it names 1"
     "check_language|breaker_language_letter|LC_ALL=C|contains non-ASCII letters"
     "check_language|breaker_language_unseen|LC_ALL=C|contains an invisible formatting character"
     "check_language|breaker_language_encoding|LC_ALL=C|is not UTF-8"
@@ -844,28 +857,396 @@ breaker_message_unseen() {
     check_one_commit_message breaker "$(printf 'fix: a subject\n\nzero\xe2\x80\x8bwidth\n')"
 }
 
+# The trailer by which a commit names the languages it takes out of an
+# app's po/LINGUAS, one trailer per app: the app's crate, then its
+# languages, as LINGUAS writes them --
+#   Languages-Dropped: atomos-calculator ab af am
+# -- in the message's closing trailer block, as git reads trailers, with
+# why in the body. A trailer, not the body's prose: a language's code is
+# often an English word ("it", "is", "as", "an", "or", "no").
+LANGUAGES_DROPPED_TRAILER="Languages-Dropped"
+
+# Whether <path> is tracked at <commit>, or in the index where <commit> is
+# empty: 0 it is, 1 it is not, 2 git could not say -- which is said on
+# standard error and never read as "not there" (§10): a tree git cannot
+# read would otherwise pass for an app removed, or a list without
+# languages.
+tracked_at() {
+    local commit="$1" path="$2" listed status=0
+    if [ -z "$commit" ]; then
+        listed="$(git -C "$REPO_ROOT" --literal-pathspecs ls-files --cached -- "$path")" || status=$?
+    else
+        listed="$(git -C "$REPO_ROOT" ls-tree --name-only "$commit" -- "$path")" || status=$?
+    fi
+    if [ "$status" -ne 0 ]; then
+        printf 'git cannot list %s at %s: it answered %d\n' "$path" "${commit:-the index}" "$status" >&2
+        return 2
+    fi
+    [ -n "$listed" ]
+}
+
+# The languages a LINGUAS names, sorted, on one line: <path> at <commit>,
+# or in the index where <commit> is empty, its comments left out; nothing
+# where the file is not there. Git's error is said, and the status is 2,
+# never a list without languages (§10).
+linguas_languages() {
+    local commit="$1" path="$2" written status=0
+    tracked_at "$commit" "$path" || { status=$?; [ "$status" -eq 1 ] && return 0; return 2; }
+    written="$(git -C "$REPO_ROOT" cat-file blob "$commit:$path")" || status=$?
+    if [ "$status" -ne 0 ]; then
+        printf 'git cannot read %s at %s: it answered %d\n' "$path" "${commit:-the index}" "$status" >&2
+        return 2
+    fi
+    sed -E 's/#.*//' <<<"$written" | tr -s '[:space:]' '\n' | sed '/^$/d' \
+        | LC_ALL=C sort -u | tr '\n' ' ' | sed 's/ $//'
+}
+
+# What a change drops from the apps' po/LINGUAS against what its message's
+# Languages-Dropped trailers name, a line a difference, tab-separated:
+#   drops <path> <languages dropped> <app> <languages named>
+#   names <crate> <languages named>    (a crate that drops none of them)
+#   unnamed <the trailer's value>      (a trailer that names no crate)
+# and nothing where they agree. The change is <before> against <after>, a
+# commit, or the index where <after> is empty. What git cannot answer is
+# said on standard error, and the status is 2: the caller fails on it, and
+# never reads a half-made list as the whole (§10). An app whose crate is
+# gone with its LINGUAS is a removal, not a drop; so is a crate renamed,
+# its LINGUAS read as the new app's -- a rename that also drops languages
+# is not seen, a case accepted for how rare a renamed app is.
+languages_unnamed() {
+    local before="$1" after="$2" message="$3"
+    local changed compared=(--cached "$before")
+    [ -z "$after" ] || compared=("$before" "$after")
+    if ! changed="$(git -C "$REPO_ROOT" diff --no-renames --name-only "${compared[@]}" -- "$LINGUAS_PATHSPEC")"; then
+        printf 'git cannot compare %s with %s\n' "$before" "${after:-the index}" >&2
+        return 2
+    fi
+    local trailers line key crate languages
+    local -A trailed=() dropping=()
+    if ! trailers="$(git -C "$REPO_ROOT" interpret-trailers --parse <<<"$message")"; then
+        printf 'git interpret-trailers cannot read the trailers\n' >&2
+        return 2
+    fi
+    while IFS= read -r line; do
+        key="${line%%:*}"
+        [ "${key,,}" = "${LANGUAGES_DROPPED_TRAILER,,}" ] || continue
+        read -r crate languages <<<"${line#*:}"
+        # A crate's name, as Cargo allows one here: an empty word would be
+        # no key of the table at all, and bash would end the list unsaid.
+        if ! [[ "$crate" =~ ^[a-z0-9][a-z0-9_-]*$ ]]; then
+            printf 'unnamed\t%s\n' "${line#*: }"
+            continue
+        fi
+        trailed["$crate"]="${trailed[$crate]:-} $languages"
+    done <<<"$trailers"
+    local path app was is dropped given status
+    while IFS= read -r path; do
+        [ -z "$path" ] && continue
+        app="${path#crates/}"
+        app="${app%%/*}"
+        status=0
+        tracked_at "$after" "crates/$app/Cargo.toml" || status=$?
+        [ "$status" -ne 2 ] || return 2
+        [ "$status" -eq 0 ] || continue
+        was="$(linguas_languages "$before" "$path")" || return 2
+        is="$(linguas_languages "$after" "$path")" || return 2
+        dropped="$(LC_ALL=C comm -23 <(tr ' ' '\n' <<<"$was") <(tr ' ' '\n' <<<"$is") | sed '/^$/d' | tr '\n' ' ' | sed 's/ $//')"
+        [ -n "$dropped" ] || continue
+        dropping["$app"]=1
+        given="$(tr -s ' ' '\n' <<<"${trailed[$app]:-}" | sed '/^$/d' | LC_ALL=C sort -u | tr '\n' ' ' | sed 's/ $//')"
+        [ "$given" = "$dropped" ] || printf 'drops\t%s\t%s\t%s\t%s\n' "$path" "$dropped" "$app" "$given"
+    done <<<"$changed"
+    for crate in "${!trailed[@]}"; do
+        [ -n "${dropping[$crate]:-}" ] || printf 'names\t%s\t%s\n' "$crate" "${trailed[$crate]# }"
+    done
+}
+
+# R9.5 of the desktop's rulebook, and §9: a change that takes languages out
+# of an app's po/LINGUAS names exactly those, in its message's
+# Languages-Dropped trailers. A message new to the port that no catalogue
+# translates empties LINGUAS when it is blessed, unless po/untranslated.tsv
+# lists it; three apps once stopped shipping any language that way, the
+# commit saying nothing of it (1513339e9). The change is the commit's
+# against its parent. For a message not yet committed (the commit-msg
+# hook) it is the index's against HEAD -- or against HEAD's parent, which
+# an amended commit will have and which the hook cannot tell apart: a
+# message exact against either passes there, and the stage judges the
+# commit itself against its parent. A change git cannot read fails: the
+# check never passes what it did not see.
+check_dropped_languages() {
+    local label="$1" message="$2" before="$3" after="$4" amended="${5:-}"
+    [ -n "$before" ] || return 0
+    local said again status=0 kind first second third fourth
+    said="$(languages_unnamed "$before" "$after" "$message")" || status=$?
+    if [ "$status" -ne 0 ]; then
+        fail "$label: its languages could not be judged: reading the change ended with status $status, git's answer above (the desktop's rulebook, R9.5; §9, §10)"
+        action "make the commits and the index readable (git fsck says what is missing) and run the stage again"
+        return
+    fi
+    [ -n "$said" ] || return 0
+    if [ -n "$amended" ] && again="$(languages_unnamed "$amended" "$after" "$message")" && [ -z "$again" ]; then
+        return 0
+    fi
+    # The named languages last: tabs are blanks to read, and an empty
+    # field between two would be skipped.
+    while IFS=$'\t' read -r kind first second third fourth; do
+        case "$kind" in
+            drops)
+                fail "$label: drops $second from $first, and its message does not name exactly those (the desktop's rulebook, R9.5; §9)"
+                note "named:    ${fourth:-nothing}"
+                action "list each message new in the port in po/untranslated.tsv and bless the translations again; or, where a language is to go, write the trailer \"$LANGUAGES_DROPPED_TRAILER: $third $second\" and say why in the body" ;;
+            names)
+                fail "$label: names languages $first does not drop: $second (the desktop's rulebook, R9.5; §9)"
+                action "a $LANGUAGES_DROPPED_TRAILER trailer names what the change takes out of LINGUAS, nothing else" ;;
+            unnamed)
+                fail "$label: a $LANGUAGES_DROPPED_TRAILER trailer names no app's crate: \"${first:-}\" (the desktop's rulebook, R9.5; §9)"
+                action "write it as \"$LANGUAGES_DROPPED_TRAILER: <the app's crate> <languages>\", one trailer per app" ;;
+        esac
+    done <<<"$said"
+}
+
+# A breaker's tree with the app atomos-alpha shipping the languages given,
+# staged.
+lay_languages() {
+    local tree="$1"
+    shift
+    mkdir -p "$tree/crates/atomos-alpha/po"
+    : >"$tree/crates/atomos-alpha/Cargo.toml"
+    printf '# SPDX-License-Identifier: GPL-3.0-or-later\n' >"$tree/crates/atomos-alpha/po/LINGUAS"
+    [ $# -eq 0 ] || printf '%s\n' "$@" >>"$tree/crates/atomos-alpha/po/LINGUAS"
+    git -C "$tree" add -A
+}
+
+# A commit in a breaker's tree, by a name of its own and no address.
+commit_laid() {
+    git -C "$1" -c user.name=breaker -c user.email= -c commit.gpgsign=false \
+        commit -q --no-verify -m "$2"
+}
+
+# The dropped languages' breakers. A drop the body names in prose alone,
+# after a drop its trailer names, which must pass: a check that refused
+# every drop would refuse that one, and say nothing of fr.
+breaker_languages_unnamed() {
+    lay_languages "$1" de fr it
+    commit_laid "$1" "feat: three languages"
+    lay_languages "$1" de fr
+    commit_laid "$1" "$(printf 'fix: it out\n\nIts catalogue is incomplete.\n\n%s: atomos-alpha it\n' "$LANGUAGES_DROPPED_TRAILER")"
+    check_dropped_languages breaker "$(git -C "$1" log -1 --format=%B)" HEAD~1 HEAD
+    [ "$FINDINGS" -eq 0 ] || return
+    lay_languages "$1" de
+    commit_laid "$1" "$(printf 'fix: fr out\n\nThe fr catalogue is incomplete.\n')"
+    check_dropped_languages breaker "$(git -C "$1" log -1 --format=%B)" HEAD~1 HEAD
+}
+# A drop staged, its message not yet committed, naming another language;
+# after HEAD amended with its own message, which must pass: against HEAD it
+# names a language the index does not drop, against HEAD's parent it is
+# exact.
+breaker_languages_staged() {
+    local named
+    named="$(printf 'fix: it out\n\n%s: atomos-alpha it\n' "$LANGUAGES_DROPPED_TRAILER")"
+    lay_languages "$1" de fr it
+    commit_laid "$1" "feat: three languages"
+    lay_languages "$1" de fr
+    commit_laid "$1" "$named"
+    check_dropped_languages breaker "$named" HEAD "" HEAD~1
+    [ "$FINDINGS" -eq 0 ] || return
+    lay_languages "$1" de
+    check_dropped_languages breaker "$named" HEAD "" HEAD~1
+}
+# LINGUAS removed while its app stays; after an app removed whole, its
+# crate with its LINGUAS, and a test's fixture list removed, which must
+# pass: a removal drops nothing, and a fixture is no app's list.
+breaker_languages_list_removed() {
+    lay_languages "$1" de fr it
+    mkdir -p "$1/crates/atomos-beta/po"
+    : >"$1/crates/atomos-beta/Cargo.toml"
+    printf 'de\nnl\n' >"$1/crates/atomos-beta/po/LINGUAS"
+    mkdir -p "$1/crates/atomos-alpha/tests/fixture/po"
+    printf 'eo\n' >"$1/crates/atomos-alpha/tests/fixture/po/LINGUAS"
+    git -C "$1" add -A
+    commit_laid "$1" "feat: two apps"
+    git -C "$1" rm -q -r crates/atomos-beta crates/atomos-alpha/tests
+    commit_laid "$1" "refactor: no beta, and no fixture"
+    check_dropped_languages breaker "$(git -C "$1" log -1 --format=%B)" HEAD~1 HEAD
+    [ "$FINDINGS" -eq 0 ] || return
+    git -C "$1" rm -q crates/atomos-alpha/po/LINGUAS
+    commit_laid "$1" "fix: no list"
+    check_dropped_languages breaker "$(git -C "$1" log -1 --format=%B)" HEAD~1 HEAD
+}
+# A drop named under another app's trailer.
+breaker_languages_other_app() {
+    lay_languages "$1" de fr
+    commit_laid "$1" "feat: two languages"
+    lay_languages "$1" de
+    commit_laid "$1" "$(printf 'fix: fr out\n\nIts catalogue is incomplete.\n\n%s: atomos-beta fr\n' "$LANGUAGES_DROPPED_TRAILER")"
+    check_dropped_languages breaker "$(git -C "$1" log -1 --format=%B)" HEAD~1 HEAD
+}
+# A trailer that names no crate, beside a drop: an empty word once ended
+# the reading unsaid, and the drop passed with it.
+breaker_languages_trailer_without_app() {
+    lay_languages "$1" de fr
+    commit_laid "$1" "feat: two languages"
+    lay_languages "$1" de
+    commit_laid "$1" "$(printf 'fix: fr out\n\nIts catalogue is incomplete.\n\n%s:\n' "$LANGUAGES_DROPPED_TRAILER")"
+    check_dropped_languages breaker "$(git -C "$1" log -1 --format=%B)" HEAD~1 HEAD
+}
+# A drop from a LINGUAS whose former content git cannot read: its object
+# gone, as from a damaged or partial clone. Read as "no list before", the
+# drop would pass.
+breaker_languages_unreadable() {
+    local object
+    lay_languages "$1" de fr it
+    commit_laid "$1" "feat: three languages"
+    lay_languages "$1" de
+    commit_laid "$1" "fix: two out"
+    object="$(git -C "$1" rev-parse HEAD~1:crates/atomos-alpha/po/LINGUAS)"
+    rm -f -- "$1/.git/objects/${object:0:2}/${object:2}"
+    check_dropped_languages breaker "$(git -C "$1" log -1 --format=%B)" HEAD~1 HEAD
+}
+# A trailer naming a language the change does not drop.
+breaker_languages_named_not_dropped() {
+    lay_languages "$1" de
+    commit_laid "$1" "feat: one language"
+    lay_languages "$1" de fr
+    commit_laid "$1" "$(printf 'feat: fr in\n\n%s: atomos-alpha fr\n' "$LANGUAGES_DROPPED_TRAILER")"
+    check_dropped_languages breaker "$(git -C "$1" log -1 --format=%B)" HEAD~1 HEAD
+}
+
+# One commit's message, and the languages it drops (§9, R9.5).
+judge_commit() {
+    local sha="$1" label="$2" message
+    message="$(git -C "$REPO_ROOT" log -1 --format='%B' "$sha")"
+    check_one_commit_message "$label" "$message"
+    check_dropped_languages "$label" "$message" "$(git -C "$REPO_ROOT" rev-parse -q --verify "$sha^")" "$sha"
+}
+
+# Every commit of a revision range, each judged by its message and the
+# languages it drops; how many, in JUDGED -- in this shell, never in a
+# command substitution, whose findings would be lost with it. A range git
+# cannot list fails, and is never read as one without commits (§10).
+JUDGED=0
+judge_commits() {
+    local range="$1" listed status=0 sha
+    JUDGED=0
+    listed="$(git -C "$REPO_ROOT" rev-list "$range")" || status=$?
+    if [ "$status" -ne 0 ]; then
+        fail "the commits of $range could not be listed: git rev-list answered $status (§9, §10)"
+        action "name a range that exists; for the tiers, a base that exists in ATOMOS_AFFECTED_BASE"
+        return 1
+    fi
+    while IFS= read -r sha; do
+        [ -z "$sha" ] && continue
+        judge_commit "$sha" "${sha:0:8}"
+        JUDGED=$((JUDGED + 1))
+    done <<<"$listed"
+}
+
+# The apps' language lists, as a pathspec: `*` one directory, never more
+# (git's own `*` crosses `/`, and would take a test's fixture for an app).
+LINGUAS_PATHSPEC=':(glob)crates/*/po/LINGUAS'
+
+# §9 and R9.5 over the block, in every tier: its own commits, those since
+# affected_base, each judged. A branch's run never judges a commit develop
+# already has, which was judged when it landed, and which a rule new since
+# would fail in every block branched from it; a clean checkout of develop
+# judges its last commit, the one the run gates, as `affected` tests it.
+# A block with no commit yet and a change in the tree has no message to
+# judge: its staged change is judged against HEAD as the commit-msg hook
+# judges it, with an empty message, so that a staged drop of languages is
+# a finding whose action names the trailer its commit is to carry; and a
+# LINGUAS changed but not staged fails, since the index is what is judged
+# and what will be committed, and blessing writes the tree.
+check_block_commits() {
+    ask_breakers check_block_commits || return
+    if ! git -C "$REPO_ROOT" rev-parse -q --verify HEAD >/dev/null; then
+        note "no commits yet"
+        return 0
+    fi
+    local base range unstaged path status=0
+    base="$(affected_base)"
+    range="$base..HEAD"
+    # The root commit, where there is no last but one.
+    if [ "$base" = HEAD~1 ] && ! git -C "$REPO_ROOT" rev-parse -q --verify HEAD~1 >/dev/null; then
+        range=HEAD
+    fi
+    judge_commits "$range" || return
+    if [ "$JUDGED" -gt 0 ]; then
+        note "$JUDGED commit(s) of the block, since $(git -C "$REPO_ROOT" rev-parse --short "$base" 2>/dev/null || printf 'the root'), judged"
+        return
+    fi
+    if [ -z "$(git -C "$REPO_ROOT" status --porcelain)" ]; then
+        note "no commit of the block since $(git -C "$REPO_ROOT" rev-parse --short "$base"), and no change"
+        return
+    fi
+    unstaged="$(git -C "$REPO_ROOT" diff --no-renames --name-only -- "$LINGUAS_PATHSPEC")" || status=$?
+    if [ "$status" -ne 0 ]; then
+        fail "the tree's lists of languages could not be compared with the index: git answered $status (§9, §10)"
+        return
+    fi
+    while IFS= read -r path; do
+        [ -z "$path" ] && continue
+        fail "$path: a change to it is not staged, and the stage judges the staged change, which is what will be committed (the desktop's rulebook, R9.5; §9)"
+        action "stage it: git add $path"
+    done <<<"$unstaged"
+    check_dropped_languages "the staged change" "" "$(git -C "$REPO_ROOT" rev-parse HEAD)" ""
+    note "no commit of the block yet: its staged change judged against HEAD, without a message"
+}
+
+# The block's breakers. Its commits since it left develop, the second
+# wrong: after one right commit on develop's wrong tip, which must pass --
+# develop's tip is not the block's. A check that judged HEAD alone would
+# pass the second; one that judged develop's tip would fail the first.
+breaker_block_commits_range() {
+    unset ATOMOS_AFFECTED_BASE
+    git -C "$1" symbolic-ref HEAD refs/heads/develop
+    lay_languages "$1" de
+    commit_laid "$1" "$(printf 'feat: one language\nwithout a blank line\n')"
+    git -C "$1" checkout -q -b block
+    lay_languages "$1" de fr
+    commit_laid "$1" "feat: fr in"
+    check_block_commits
+    [ "$FINDINGS" -eq 0 ] || return
+    lay_languages "$1" de fr it
+    commit_laid "$1" "Added it"
+    lay_languages "$1" de fr it nl
+    commit_laid "$1" "feat: nl in"
+    check_block_commits
+}
+# A block not yet committed, on develop's tip, its staged change dropping
+# a language: the finding names the trailer.
+breaker_block_commits_staged() {
+    unset ATOMOS_AFFECTED_BASE
+    git -C "$1" symbolic-ref HEAD refs/heads/develop
+    lay_languages "$1" de fr
+    commit_laid "$1" "feat: two languages"
+    lay_languages "$1" de
+    check_block_commits
+}
+
+# A block not yet committed whose LINGUAS drop is in the tree alone, as
+# blessing writes it, and not staged.
+breaker_block_commits_unstaged() {
+    unset ATOMOS_AFFECTED_BASE
+    git -C "$1" symbolic-ref HEAD refs/heads/develop
+    lay_languages "$1" de fr
+    commit_laid "$1" "feat: two languages"
+    printf 'de\n' >"$1/crates/atomos-alpha/po/LINGUAS"
+    check_block_commits
+}
+
 stage_commit() {
     ask_breakers check_one_commit_message || return
+    ask_breakers check_dropped_languages || return
     if [ $# -ge 1 ] && [ -f "$1" ]; then
         check_one_commit_message "$(basename "$1")" "$(cat "$1")"
+        check_dropped_languages "$(basename "$1")" "$(cat "$1")" \
+            "$(git -C "$REPO_ROOT" rev-parse -q --verify HEAD)" "" \
+            "$(git -C "$REPO_ROOT" rev-parse -q --verify HEAD^)"
     elif [ $# -ge 1 ]; then
-        while IFS= read -r sha; do
-            [ -z "$sha" ] && continue
-            check_one_commit_message "${sha:0:8}" "$(git log -1 --format='%B' "$sha")"
-        done < <(git rev-list "$1")
-    elif [ "$TIER" = feature ] && git rev-parse HEAD >/dev/null 2>&1; then
-        # Stage 2 reads every message of the block, as stage 1 read each.
-        local base sha
-        base="$(affected_base)"
-        while IFS= read -r sha; do
-            [ -z "$sha" ] && continue
-            check_one_commit_message "${sha:0:8}" "$(git log -1 --format='%B' "$sha")"
-        done < <(git rev-list "$base..HEAD" 2>/dev/null)
-        note "every message since $(git rev-parse --short "$base") read"
-    elif git rev-parse HEAD >/dev/null 2>&1; then
-        check_one_commit_message "HEAD" "$(git log -1 --format='%B')"
+        judge_commits "$1" || return
+        note "$JUDGED commit(s) of $1 judged"
     else
-        note "no commits yet"
+        check_block_commits
     fi
 }
 
@@ -1174,6 +1555,91 @@ check_desktop_conformance() {
     else
         note "Help opens the manual where a desktop session lays it, $kit"
     fi
+}
+
+# R9.5 of the desktop's rulebook: an app ships the languages its
+# po/LINGUAS names. Where that list names none beside catalogues, the app's
+# port document -- the one that begins "The porting specification of
+# `<app>`" -- says so, and why, in the words of SHIPPED_NONE followed by
+# the reason; and says it only while it is so. The Clocks shipped none of
+# their 83 catalogues from their port on, and nothing said it.
+SHIPPED_NONE='`po/LINGUAS` names no language:'
+check_shipped_languages() {
+    ask_breakers check_shipped_languages || return
+    local list po app catalogues languages candidate document flat apps=0 none=0 found="$FINDINGS"
+    local documents=()
+    mapfile -t documents < <(tracked_files 'docs/desktop/ports/*.md')
+    while IFS= read -r list; do
+        [ -z "$list" ] && continue
+        po="$(dirname "$list")"
+        app="$(basename "$(dirname "$po")")"
+        apps=$((apps + 1))
+        catalogues="$(tracked_files ":(glob)$(rel "$po")/*.po" | grep -c .)"
+        languages="$(sed -E 's/#.*//' "$list" | tr -s '[:space:]' '\n' | grep -c .)"
+        document=""
+        for candidate in "${documents[@]}"; do
+            if grep -qF "The porting specification of \`$app\`" "$candidate"; then
+                document="$candidate"
+                break
+            fi
+        done
+        flat=""
+        [ -z "$document" ] || flat="$(tr -s '[:space:]' ' ' <"$document")"
+        if [ "$languages" -gt 0 ]; then
+            if [[ "$flat" == *"$SHIPPED_NONE"* ]]; then
+                fail "$(rel "$document") says its po/LINGUAS names no language, and it names $languages (the desktop's rulebook, R9.5)"
+                action "take the sentence out: $app ships its languages now"
+            fi
+            continue
+        fi
+        [ "$catalogues" -gt 0 ] || continue
+        none=$((none + 1))
+        if [ -z "$document" ]; then
+            fail "$app ships none of its $catalogues catalogue(s), and no port document names it (the desktop's rulebook, R9.5)"
+            action "write its port document (the playbook, step 0.2), and say there why no language ships: \"$SHIPPED_NONE <why>\""
+        elif [[ "$flat" != *"$SHIPPED_NONE "[![:space:]]* ]]; then
+            fail "$app ships none of its $catalogues catalogue(s), and its port document does not say why (the desktop's rulebook, R9.5)"
+            action "bless the translations once each message new in the port is listed in po/untranslated.tsv; or say in $(rel "$document") why none ships: \"$SHIPPED_NONE <why>\""
+        fi
+    done < <(tracked_files "$LINGUAS_PATHSPEC")
+    [ "$FINDINGS" -gt "$found" ] || note "$apps app(s) with a LINGUAS, $none of them shipping no language, each said why"
+}
+
+# The shipped languages' breakers. An app with a catalogue and an empty
+# LINGUAS whose port document gives no reason; after another such app
+# whose document gives one, wrapped over two lines as Markdown is, and a
+# test's fixture list, which must pass -- a check that missed the wrapped
+# reason, or took the fixture for an app, would fail it, and name another
+# app.
+breaker_shipped_languages_unsaid() {
+    local app
+    mkdir -p "$1/docs/desktop/ports"
+    for app in atomos-alpha atomos-beta; do
+        mkdir -p "$1/crates/$app/po"
+        printf '# SPDX-License-Identifier: GPL-3.0-or-later\n' >"$1/crates/$app/po/LINGUAS"
+        : >"$1/crates/$app/po/de.po"
+    done
+    mkdir -p "$1/crates/atomos-alpha/tests/fixture/po"
+    : >"$1/crates/atomos-alpha/tests/fixture/po/LINGUAS"
+    : >"$1/crates/atomos-alpha/tests/fixture/po/de.po"
+    printf 'The porting specification of `atomos-alpha`.\n\n- `po/LINGUAS` names no\n  language: every catalogue is older than the port.\n' \
+        >"$1/docs/desktop/ports/alpha.md"
+    printf 'The porting specification of `atomos-beta`.\n\n- `po/LINGUAS` names no language: every catalogue is older than the port.\n' \
+        >"$1/docs/desktop/ports/beta.md"
+    check_shipped_languages
+    [ "$FINDINGS" -eq 0 ] || return
+    printf 'The porting specification of `atomos-beta`.\n\n- `po/LINGUAS` names no language:\n' \
+        >"$1/docs/desktop/ports/beta.md"
+    check_shipped_languages
+}
+# A port document that says no language ships, beside a LINGUAS naming one.
+breaker_shipped_languages_said_stale() {
+    mkdir -p "$1/crates/atomos-alpha/po" "$1/docs/desktop/ports"
+    printf 'de\n' >"$1/crates/atomos-alpha/po/LINGUAS"
+    : >"$1/crates/atomos-alpha/po/de.po"
+    printf 'The porting specification of `atomos-alpha`.\n\n`po/LINGUAS` names no language: none is complete.\n' \
+        >"$1/docs/desktop/ports/alpha.md"
+    check_shipped_languages
 }
 
 check_no_async() {
@@ -5655,6 +6121,7 @@ stage_contract() {
     check_anyhow
     check_no_async
     check_desktop_conformance
+    check_shipped_languages
     check_allow_comments
     check_dependency_direction
     check_cryptography_dependents
@@ -10300,7 +10767,8 @@ usage() {
     printf '                    Debian package, the README followed on a new Debian 13\n'
     printf '\nATOMOS_AFFECTED_BASE: what the commit and feature tiers compare with (default:\n'
     printf 'where HEAD parted from develop; on develop, HEAD for a tree with changes, else HEAD~1)\n'
-    printf '\nci/run-all.sh commit <file>   check a single commit message\n'
+    printf '\nci/run-all.sh commit <file>   check a commit message against the staged change\n'
+    printf 'ci/run-all.sh commit <range>  check every commit of a revision range\n'
     printf '\nexit: 0 all ran and passed, 2 passed with skips, 1 failed, 3 usage\n'
 }
 

@@ -796,7 +796,7 @@ msgid "Configured world clocks"
 msgstr "پیکربندی ساعت‌های جهانی"
 
 msgid "List of world clocks to show."
-msgstr ""
+msgstr "فهرست ساعت‌های جهانی برای نمایش."
 
 msgid "Panel state"
 msgstr "وضعیت تابلو"

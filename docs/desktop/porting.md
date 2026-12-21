@@ -176,6 +176,14 @@ worked example for every step.
    that translate everything but `po/untranslated.tsv`. Which languages
    ship, and how new messages get translated, is a product question.
    Raise it with the numbers.
+   - Before counting, compare each catalogue with upstream's: a message
+     upstream's catalogue translates and the port's leaves untranslated
+     was lost in step 2, and keeps the language out. The Clocks lost
+     "List of world clocks to show." in 79 languages that way, and shipped
+     none of their 83 until it was found.
+   - Where `LINGUAS` names no language, the port document says why, in the
+     words "`po/LINGUAS` names no language:" followed by the reason (rules
+     R9.5).
 
 ## 7. The window tests
 

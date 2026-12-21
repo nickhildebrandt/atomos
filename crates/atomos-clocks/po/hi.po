@@ -797,7 +797,7 @@ msgid "Configured world clocks"
 msgstr "विन्यस्त विश्व घड़ियां"
 
 msgid "List of world clocks to show."
-msgstr ""
+msgstr "दिखाने योग्य विश्व घड़ियों की सूची।"
 
 msgid "Panel state"
 msgstr "फलक स्थिति"
