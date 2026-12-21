@@ -8,14 +8,17 @@
 //! (`atomos-wayland`, decision 0112) and atomos's one graphics crate
 //! (`atomos-graphics`, decision 0113). This first part holds what shows a
 //! window: Clutter's frame clock ([`frame_clock`]), the desktop's Wayland
-//! state ([`desktop`]), its painting ([`paint`]), a headless screen
-//! ([`headless`]) and a DRM one ([`kms`]), and the session that turns them
-//! ([`session`]). The map of what follows, and of what of Mutter each part
-//! ports, is `docs/desktop/ports/compositor.md`.
+//! state ([`desktop`]), its painting ([`paint`]) through a scene that draws
+//! only what changed ([`scene`]) and a frame that checks it when asked
+//! ([`compose`]), a headless screen ([`headless`]) and a DRM one
+//! ([`kms`]), and the session that turns them ([`session`]) and counts its
+//! frames ([`statistics`]). The map of what follows, and of what of Mutter
+//! each part ports, is `docs/desktop/ports/compositor.md`.
 
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
 
+pub mod compose;
 pub mod cursor;
 pub mod desktop;
 pub mod frame_clock;
@@ -25,6 +28,8 @@ pub mod journal;
 pub mod kms;
 pub mod logind;
 pub mod paint;
+pub mod scene;
 pub mod session;
+pub mod statistics;
 pub mod time;
 pub mod timing;

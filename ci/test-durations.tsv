@@ -259,3 +259,5 @@ crates/atomos-wake/tests/serving.rs	Duration::from_millis(50)	a wake a moment ah
 crates/atomos-wake/tests/serving.rs	Duration::from_millis(20)	a wake a moment ahead, due before the service leaves
 crates/atomos-qemu/src/monitor.rs	Duration::from_secs(30)	the time an event is awaited for, an argument whose use the test is about
 crates/atomos-qemu/src/monitor.rs	Duration::from_millis(200)	a window: the event is never to come within it
+crates/atomos-cli/tests/acceptance/frames.rs	Duration::from_millis(120)	the gap between two keys measurement 0155 types, a person typing fast: the pace measured, waited by sleep
+crates/atomos-compositor/src/scene/mod.rs	Duration::from_secs(2)	the bound on comparing a frame of 50,000 elements, the test's subject: compared in n log n steps it takes milliseconds, in n squared seconds

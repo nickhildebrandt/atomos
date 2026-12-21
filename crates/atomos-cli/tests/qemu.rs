@@ -357,6 +357,38 @@ fn a_desktop_session_s_timer_wakes_the_suspended_machine_at_its_end() {
 }
 
 #[test]
+fn a_desktop_session_s_frames_drawn_by_their_damage_are_those_drawn_whole() {
+    // Roadmap M22.6: the compositor, its check switched on, holds every
+    // frame it draws by its damage to the same frame drawn whole, while the
+    // session's apps draw and a sentence is typed -- and none differs. An
+    // image without the compositor yet (M12.1) says so and has nothing to
+    // check.
+    use acceptance::alarms::a_desktop_on_a_screen;
+    use acceptance::frames::{carries_the_compositor, frames_of_a_session};
+
+    let at = workspace("frames-checked");
+    let desktop = a_desktop_on_a_screen(&at);
+    if carries_the_compositor(&desktop) {
+        frames_of_a_session(&desktop, true);
+    }
+}
+
+#[test]
+#[ignore = "a measurement: run it with --ignored when measurement 0155 is taken again"]
+fn a_desktop_session_s_frames_measured() {
+    // Measurement 0155: the same session unchecked, its frame statistics
+    // printed on lines that start with MEASURED 0155.
+    use acceptance::alarms::a_desktop_on_a_screen;
+    use acceptance::frames::{carries_the_compositor, frames_of_a_session};
+
+    let at = workspace("frames-measured");
+    let desktop = a_desktop_on_a_screen(&at);
+    if carries_the_compositor(&desktop) {
+        frames_of_a_session(&desktop, false);
+    }
+}
+
+#[test]
 fn a_desktop_session_carries_its_manual_and_opens_it_in_the_browser() {
     // What F1 opens, on the machine it opens on (M12.16): a desktop session's
     // image carries the atomos Manual's HTML at /usr/share/doc/atomos/html,

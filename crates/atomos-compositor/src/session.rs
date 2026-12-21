@@ -9,9 +9,11 @@
 //! deadline; then frames whose presentation has come are presented (their
 //! frame callbacks answered with that time, the clock told), and a frame is
 //! dispatched where the clock asks for one. A frame with nothing new to
-//! draw draws nothing: its frame callbacks are answered at the vertical
-//! blank it was for, so that a client asking for frames is paced by the
-//! display and the GPU stays idle (desktop-quality FL-5).
+//! draw draws nothing -- nothing changed, or nothing the output shows
+//! ([`Rendered::Unchanged`]): its frame callbacks are answered at the
+//! vertical blank it was for, so that a client asking for frames is paced
+//! by the display and the GPU stays idle (desktop-quality FL-5). Each
+//! frame is counted ([`crate::statistics`]).
 //!
 //! Input reaches the session as [`Event`]s: from the seat's devices,
 //! read through libinput on a session logind controls ([`Seat`]), or from
@@ -52,6 +54,7 @@ use wayland_server::Display;
 use wayland_server::backend::ClientData;
 use wayland_server::protocol::wl_callback::WlCallback;
 
+use crate::compose::Check;
 use crate::desktop::Desktop;
 use crate::frame_clock::{FrameClock, Presentation, Target};
 use crate::input::keyboard::{Keyboard, Leds};
@@ -59,6 +62,8 @@ use crate::input::libinput::Context;
 use crate::input::{self, Devices, Event, Input, Request, milliseconds};
 use crate::kms;
 use crate::logind::{self, Change, Logind, Pausing};
+use crate::scene::Painted;
+use crate::statistics::{Statistics, is_late};
 use crate::time::{callback_time, now_us};
 
 /// What a session draws on: the headless screen
@@ -76,15 +81,21 @@ pub trait Screen: Debug {
         0
     }
 
-    /// Draws `desktop`, whose refresh lasts `interval_us`, and hands it to
-    /// the display. Returns when it will be shown, where the screen knows;
-    /// `None` where a page flip will say ([`Screen::flips`]).
+    /// Draws what of `desktop` changed since the frame its buffer holds,
+    /// whose refresh lasts `interval_us`, and hands it to the display; a
+    /// frame that changed nothing on the output is neither drawn nor handed
+    /// on (rules R22.29).
     ///
     /// # Errors
     ///
     /// [`Error::Away`] when the device is another session's now, which
     /// drops the frame; any other when the renderer or the device fails.
-    fn render(&mut self, desktop: &mut Desktop, interval_us: i64) -> Result<Option<i64>, Error>;
+    fn render(&mut self, desktop: &mut Desktop, interval_us: i64) -> Result<Rendered, Error>;
+
+    /// What the last frame drawn drew.
+    fn painted(&self) -> Painted {
+        Painted::default()
+    }
 
     /// Whether the screen cannot take a frame now: one waits for its flip.
     fn is_busy(&self) -> bool {
@@ -108,6 +119,22 @@ pub trait Screen: Debug {
         let _ = active;
     }
 
+    /// Draws the whole output at the next frame: what its buffers hold is
+    /// not what the last frames drew -- the session in front meanwhile
+    /// drew there -- or is to be measured drawn whole.
+    fn invalidate(&mut self) {}
+
+    /// Switches the check of every frame drawn on or off
+    /// ([`crate::compose`]).
+    fn set_checking(&mut self, on: bool) {
+        let _ = on;
+    }
+
+    /// What the check found of the last frame drawn.
+    fn check(&self) -> Check {
+        Check::Off
+    }
+
     /// Adds the screen's own sources to the session's loop: the device
     /// whose readiness says a flip completed, where there is one.
     ///
@@ -121,6 +148,19 @@ pub trait Screen: Debug {
         let _ = handle;
         Ok(())
     }
+}
+
+/// What became of a frame a screen was asked to draw.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Rendered {
+    /// Drawn, and shown at this time, in microseconds of `CLOCK_MONOTONIC`.
+    Shown(i64),
+    /// Drawn and handed to the display: a page flip will say when it is
+    /// shown ([`Screen::flips`]).
+    Flipping,
+    /// Nothing on the output changed: nothing was drawn or handed on, and
+    /// what is shown stays.
+    Unchanged,
 }
 
 /// Why the session could not start or go on.
@@ -173,6 +213,9 @@ impl<T> From<calloop::InsertError<T>> for Error {
 struct Waiting {
     callbacks: Vec<WlCallback>,
     at_us: Option<i64>,
+    /// The vertical blank the frame clock aimed a drawn frame at, where it
+    /// aimed at one.
+    target_us: Option<i64>,
     ready_us: i64,
     drew: bool,
 }
@@ -242,6 +285,8 @@ pub struct Session<S> {
     screen: S,
     waiting: VecDeque<Waiting>,
     render_us: Option<i64>,
+    statistics: Statistics,
+    checking: bool,
     said: Vec<(Priority, String)>,
     stopping: bool,
     in_front: bool,
@@ -288,6 +333,7 @@ impl<S: Screen> Session<S> {
                 location: Point::default(),
             },
         );
+        let pixels = u64::from(screen.size().width) * u64::from(screen.size().height);
         let keymap = KeymapFile::new(keyboard.keymap_text()).map_err(Error::Keymap)?;
         let desktop = Desktop::new(&display.handle(), output, keymap);
         let mut session = Self {
@@ -299,6 +345,8 @@ impl<S: Screen> Session<S> {
             screen,
             waiting: VecDeque::new(),
             render_us: None,
+            statistics: Statistics::new(pixels),
+            checking: false,
             said: Vec::new(),
             stopping: false,
             in_front: true,
@@ -356,6 +404,12 @@ impl<S: Screen> Session<S> {
     #[must_use]
     pub const fn render_us(&self) -> Option<i64> {
         self.render_us
+    }
+
+    /// The frame statistics since the session started.
+    #[must_use]
+    pub const fn statistics(&self) -> &Statistics {
+        &self.statistics
     }
 
     /// Whether the session was asked to stop.
@@ -505,6 +559,7 @@ impl<S: Screen> Session<S> {
     fn come_to_front(&mut self, now_us: i64) -> Result<(), Error> {
         self.in_front = true;
         self.screen.set_active(true);
+        self.screen.invalidate();
         self.ask_devices(now_us, |devices| devices.resume())?;
         self.desktop.set_in_front(true, milliseconds(now_us));
         for waiting in &mut self.waiting {
@@ -671,19 +726,19 @@ impl<S: Screen> Session<S> {
         let callbacks = self.desktop.take_callbacks();
         let interval_us = self.clock.refresh_interval_us();
         if !self.desktop.is_damaged() {
-            self.clock.notify_discarded(now_us);
-            let at_us = target.presentation_time_us.unwrap_or(now_us + interval_us);
-            self.waiting.push_back(Waiting {
-                callbacks,
-                at_us: Some(at_us),
-                ready_us: 0,
-                drew: false,
-            });
+            self.unchanged(callbacks, target, now_us);
             return Ok(());
         }
         let started_us = crate::time::now_us()?;
         let at_us = match self.screen.render(&mut self.desktop, interval_us) {
-            Ok(at_us) => at_us,
+            Ok(Rendered::Shown(at_us)) => Some(at_us),
+            Ok(Rendered::Flipping) => None,
+            Ok(Rendered::Unchanged) => {
+                // What changed was nothing the output shows: answered as a
+                // frame with nothing new.
+                self.unchanged(callbacks, target, now_us);
+                return Ok(());
+            }
             Err(Error::Away) => {
                 // logind took the device before it said the session left
                 // the front: the frame is dropped, its callbacks answered
@@ -694,6 +749,7 @@ impl<S: Screen> Session<S> {
                 self.waiting.push_back(Waiting {
                     callbacks,
                     at_us: None,
+                    target_us: None,
                     ready_us: 0,
                     drew: false,
                 });
@@ -708,13 +764,75 @@ impl<S: Screen> Session<S> {
         let done_us = crate::time::now_us()?;
         self.clock.record_flip_time(done_us);
         self.render_us = Some(done_us - started_us);
+        let painted = self.screen.painted();
+        self.statistics
+            .record_drawn(done_us - started_us, painted.damaged, painted.drawn);
+        self.checked();
         self.waiting.push_back(Waiting {
             callbacks,
             at_us,
+            target_us: target.presentation_time_us.filter(|_| target.is_target),
             ready_us: done_us,
             drew: true,
         });
         Ok(())
+    }
+
+    /// What the check found of the frame just drawn, where it is on:
+    /// counted, and a difference said, with the next frame asked for, which
+    /// the screen draws whole.
+    fn checked(&mut self) {
+        let differing = match self.screen.check() {
+            Check::Off => return,
+            Check::Same => false,
+            Check::Differs { pixels, within } => {
+                self.said.push((
+                    Priority::Error,
+                    format!(
+                        "a frame drawn by its damage differs from it drawn whole in \
+                         {pixels} pixel(s), within {within}: the next is drawn whole"
+                    ),
+                ));
+                self.desktop.redraw();
+                true
+            }
+        };
+        self.statistics.record_checked(differing);
+    }
+
+    /// Switches the check of every frame drawn against it drawn whole on
+    /// or off ([`crate::compose`]), and says so.
+    pub fn set_checking(&mut self, on: bool) {
+        self.checking = on;
+        self.screen.set_checking(on);
+        let now = if on { "on" } else { "off" };
+        self.said.push((
+            Priority::Notice,
+            format!("the check of every frame against it drawn whole is {now}"),
+        ));
+    }
+
+    /// Whether the check of every frame is on.
+    #[must_use]
+    pub const fn is_checking(&self) -> bool {
+        self.checking
+    }
+
+    /// A frame with nothing new to draw: its callbacks are answered at the
+    /// vertical blank it was for, and the clock is told it was not drawn.
+    fn unchanged(&mut self, callbacks: Vec<WlCallback>, target: Target, now_us: i64) {
+        self.clock.notify_discarded(now_us);
+        self.statistics.record_unchanged();
+        let at_us = target
+            .presentation_time_us
+            .unwrap_or(now_us + self.clock.refresh_interval_us());
+        self.waiting.push_back(Waiting {
+            callbacks,
+            at_us: Some(at_us),
+            target_us: None,
+            ready_us: 0,
+            drew: false,
+        });
     }
 
     fn present(&mut self, waiting: Waiting, now_us: i64) {
@@ -724,6 +842,11 @@ impl<S: Screen> Session<S> {
             callback.done(time);
         }
         if waiting.drew {
+            let interval_us = self.clock.refresh_interval_us();
+            let late = waiting
+                .target_us
+                .is_some_and(|target_us| is_late(target_us, at_us, interval_us));
+            self.statistics.record_presented(late);
             self.clock.notify_presented(
                 &Presentation {
                     time_us: at_us,
@@ -737,20 +860,30 @@ impl<S: Screen> Session<S> {
     }
 }
 
-/// SIGTERM and SIGINT, blocked in the calling thread and read from a
-/// descriptor: made before any other thread starts -- Mesa starts its own
-/// with the screen -- so that every thread inherits the block, and neither
-/// signal can end the process by its default action.
+/// The signal that switches the check of every frame drawn against it
+/// drawn whole on, and off again ([`crate::compose`]): what the desktop's
+/// QEMU tests send the compositor, as the person whose session it is.
+pub const CHECK_SIGNAL: Signal = Signal::SIGUSR1;
+
+/// SIGTERM and SIGINT, which stop the session, and [`CHECK_SIGNAL`],
+/// blocked in the calling thread and read from a descriptor: made before
+/// any other thread starts -- Mesa starts its own with the screen -- so
+/// that every thread inherits the block, and no signal can end the process
+/// by its default action.
 ///
 /// # Errors
 ///
 /// When the signals cannot be blocked or their descriptor made.
-pub fn stop_signals() -> Result<Signals, Error> {
-    Ok(Signals::new(&[Signal::SIGTERM, Signal::SIGINT])?)
+pub fn signals() -> Result<Signals, Error> {
+    Ok(Signals::new(&[
+        Signal::SIGTERM,
+        Signal::SIGINT,
+        CHECK_SIGNAL,
+    ])?)
 }
 
 /// The event loop of `session`, with the display, `socket`, `signals`
-/// ([`stop_signals`]) and the DRM device as its sources.
+/// ([`signals`]) and the DRM device as its sources.
 ///
 /// # Errors
 ///
@@ -779,6 +912,10 @@ pub fn event_loop<S: Screen + 'static>(
     })?;
     handle
         .insert_source(signals, |event, (), session: &mut Session<S>| {
+            if event.signal() == CHECK_SIGNAL {
+                session.set_checking(!session.checking);
+                return;
+            }
             session.stopping = true;
             session.said.push((
                 Priority::Notice,
@@ -853,8 +990,8 @@ pub fn turn<S: Screen>(
 
 /// Serves Wayland on `event_loop` -- [`event_loop`]'s, whose sources
 /// include SIGTERM and SIGINT from the moment it is made -- until either
-/// asks the session to stop, saying each line with `say`. The socket is
-/// removed when the loop goes.
+/// asks the session to stop, saying each line with `say`, and last the
+/// frame statistics. The socket is removed when the loop goes.
 ///
 /// # Errors
 ///
@@ -870,6 +1007,7 @@ pub fn serve<S: Screen + 'static>(
             say(priority, &line);
         }
     }
+    say(Priority::Info, &session.statistics().said());
     Ok(())
 }
 

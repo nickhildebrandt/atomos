@@ -70,8 +70,10 @@ impl Format {
     }
 
     /// Whether the fourth byte is unused, so that a sample is opaque
-    /// whatever it holds.
-    pub(crate) const fn is_opaque(self) -> bool {
+    /// whatever it holds: what a compositor draws of it hides whatever is
+    /// beneath.
+    #[must_use]
+    pub const fn is_opaque(self) -> bool {
         matches!(self, Self::Xrgb8888 | Self::Xbgr8888)
     }
 }
@@ -103,5 +105,13 @@ mod tests {
                 .into_iter()
                 .all(|format| format.bytes_per_pixel() == 4)
         );
+    }
+
+    #[test]
+    fn only_formats_without_alpha_are_opaque() {
+        assert!(Format::Xrgb8888.is_opaque());
+        assert!(Format::Xbgr8888.is_opaque());
+        assert!(!Format::Argb8888.is_opaque());
+        assert!(!Format::Abgr8888.is_opaque());
     }
 }

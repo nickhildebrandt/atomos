@@ -143,6 +143,24 @@ impl Desktop {
 /// key the test makes, root by the key its build made; booted with every
 /// claim it makes held, and `ada` logged in for as long as the value lives.
 pub(crate) fn a_desktop_to_log_in_to(at: &Path) -> Desktop {
+    a_desktop_of(at, |hardware| hardware)
+}
+
+/// [`a_desktop_to_log_in_to`] on a screen: a VGA card for the compositor to
+/// serve on, and the processors and memory Mesa's software rasteriser
+/// draws with.
+pub(crate) fn a_desktop_on_a_screen(at: &Path) -> Desktop {
+    a_desktop_of(at, |hardware| machine::Machine {
+        memory: machine::mebibytes(3072),
+        processors: std::num::NonZeroU32::new(2).expect("two"),
+        display: machine::Display::Vga,
+        ..hardware
+    })
+}
+
+/// The desktop of [`a_desktop_to_log_in_to`], its machine's hardware as
+/// `hardware` makes it of the one it has there.
+fn a_desktop_of(at: &Path, hardware: fn(machine::Machine) -> machine::Machine) -> Desktop {
     let key = at.join("key");
     let made = Command::new("ssh-keygen")
         .args(["-q", "-t", "ed25519", "-N", "", "-C", "alarms@test", "-f"])
@@ -162,13 +180,13 @@ pub(crate) fn a_desktop_to_log_in_to(at: &Path) -> Desktop {
         Machine::start(
             &enrolled_firmware(&at.join("keys"), at),
             at,
-            &machine::Machine {
+            &hardware(machine::Machine {
                 memory: machine::mebibytes(2048),
                 disks: vec![booted_from(&started_from(at))],
                 cards: vec![card("52:54:00:00:04:03", Some(0x10), network)],
                 ports: vec![asked(at)],
                 ..described(at)
-            },
+            }),
         )
     });
     let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));

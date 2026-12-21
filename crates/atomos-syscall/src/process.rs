@@ -97,6 +97,8 @@ impl Signal {
     pub const STOP: Self = Self(libc::SIGSTOP);
     /// `SIGCONT`: a stopped process continued.
     pub const CONT: Self = Self(libc::SIGCONT);
+    /// `SIGUSR1`: the first signal left to the program to give a meaning.
+    pub const USR1: Self = Self(libc::SIGUSR1);
 
     /// The number itself.
     #[must_use]
@@ -429,6 +431,7 @@ mod tests {
             (Signal::TERM, kernel::SIGTERM),
             (Signal::STOP, kernel::SIGSTOP),
             (Signal::CONT, kernel::SIGCONT),
+            (Signal::USR1, kernel::SIGUSR1),
         ] {
             assert_eq!(ours.as_raw().cast_unsigned(), theirs);
         }
