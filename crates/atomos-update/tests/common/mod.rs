@@ -444,9 +444,14 @@ impl Machine {
     /// As [`Machine::new`], on a disk of `sector`-byte sectors, laid out in
     /// them as the installer lays such a disk out (decision 0133).
     pub(crate) fn on(b: Option<&str>, sector: sector::Size) -> Self {
+        // Under the system's temporary directory, not CARGO_TARGET_TMPDIR:
+        // the fetcher's socket is bound by its path in the machine's root,
+        // and under a worktree's target -- a long worktree name, the
+        // coverage build's directory -- that path is longer than a socket's
+        // address holds (108 bytes). The disk is sparse.
         let directory = tempfile::Builder::new()
             .prefix("atomos-update-")
-            .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+            .tempdir()
             .expect("a directory of the test's own");
         let key = PrivateKey::generate().expect("a key");
         let machine = Self {
