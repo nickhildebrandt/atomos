@@ -1,0 +1,18 @@
+# tracer: nop
+#
+# entries-in-buffer/entries-written: 9/9   #P:4
+#
+#                                _-----=> irqs-off/BH-disabled
+#                               / _----=> need-resched
+#                              | / _---=> hardirq/softirq
+#                              || / _--=> preempt-depth
+#                              ||| / _-=> migrate-disable
+#                              |||| /     delay
+#           TASK-PID     CPU#  |||||  TIMESTAMP  FUNCTION
+#              | |         |   |||||     |         |
+          <idle>-0       [000] d.h3.   182.522011: drm_vblank_event_delivered: file=0000000000000000, crtc=0, seq=9074
+          <idle>-0       [000] dNh3.   182.522015: drm_vblank_event: crtc=0, seq=9074, time=182521980394, high-prec=true
+        modetest-3353    [000] .....   182.522030: atomic_committed: (drm_ioctl_kernel+0xb0/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+        modetest-3353    [000] .....   182.522038: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x400
+        modetest-3353    [000] .....   182.522043: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff889a88abc028 framebuffer=0xffff889ab96f6840
+          <idle>-0       [000] d.h3.   182.538679: drm_vblank_event_delivered: file=0000000000000000, crtc=0, seq=9075

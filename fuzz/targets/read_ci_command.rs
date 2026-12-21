@@ -1,15 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The command lines of `cargo xtask ci` and `cargo xtask setup`, as the
-//! CI's driver reads them (decision 0200): the words a person, a hook or a
-//! script hands it, a line each. Whatever they are, `ci`'s is a run, a plan
-//! or the list, its arguments the commit stage's alone, or a usage error;
-//! `setup`'s is whether to look and the stages to set up for, never none,
-//! or a usage error; and a scope of `--for` names stages or is refused.
+//! The command lines of `cargo xtask ci`, `cargo xtask setup` and `cargo
+//! xtask frametrace`, as the CI's driver reads them (decisions 0200 and
+//! 0225): the words a person, a hook, a script or a QEMU suite hands it, a
+//! line each. Whatever they are, `ci`'s is a run, a plan or the list, its
+//! arguments the commit stage's alone, or a usage error; `setup`'s is
+//! whether to look and the stages to set up for, never none, or a usage
+//! error; a scope of `--for` names stages or is refused; and `frametrace`'s
+//! is a command of the harness whose judges are given a trace at least and
+//! whose trigger has a name a mark can carry, or a usage error.
 
+use atomos_ci::frametrace::{self, Asked, Task};
 use atomos_ci::model::Stage;
 use atomos_ci::task::{Command, read_command, read_setup};
 use atomos_ci::tools::scope;
+use atomos_frametrace::marker::Marker;
 
 /// One run: the input's lines read as each command line.
 fn exercise(data: &[u8]) {
@@ -31,6 +36,29 @@ fn exercise(data: &[u8]) {
         && let Ok(stages) = scope(first)
     {
         assert!(!stages.is_empty(), "a scope names a stage: {first:?}");
+    }
+    match frametrace::read(&words) {
+        Ok(Asked {
+            task: Task::Judge { traces, .. } | Task::Latency { traces, .. },
+            ..
+        }) => {
+            assert!(!traces.is_empty(), "a judge is given a trace");
+        }
+        Ok(Asked {
+            task:
+                Task::Mark {
+                    marker: marker @ Marker::Trigger(_),
+                    ..
+                },
+            ..
+        }) => {
+            assert_eq!(
+                marker.line().parse::<Marker>().as_ref(),
+                Ok(&marker),
+                "a trigger read is one a mark carries"
+            );
+        }
+        Ok(_) | Err(_) => {}
     }
 }
 

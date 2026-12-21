@@ -105,6 +105,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-conformance",
  "atomos-error",
+ "atomos-frametrace",
  "atomos-output",
  "atomos-syscall-process",
  "jobserver",
@@ -364,6 +365,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-frametrace"
+version = "0.1.0"
+dependencies = [
+ "atomos-output",
+ "serde",
+ "serde_json",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-fuzz"
 version = "0.0.0"
 dependencies = [
@@ -395,6 +406,7 @@ dependencies = [
  "atomos-feeds",
  "atomos-files-model",
  "atomos-files-thumbnailer",
+ "atomos-frametrace",
  "atomos-gettext",
  "atomos-graph",
  "atomos-graphics",

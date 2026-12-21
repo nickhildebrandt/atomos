@@ -274,6 +274,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-conformance",
  "atomos-error",
+ "atomos-frametrace",
  "atomos-output",
  "atomos-syscall-process",
  "atomos-testkit",
@@ -810,6 +811,18 @@ dependencies = [
  "png",
  "tempfile",
  "zune-jpeg",
+]
+
+[[package]]
+name = "atomos-frametrace"
+version = "0.1.0"
+dependencies = [
+ "atomos-error",
+ "atomos-output",
+ "proptest",
+ "serde",
+ "serde_json",
+ "thiserror",
 ]
 
 [[package]]
@@ -1773,6 +1786,8 @@ name = "atomos-xtask"
 version = "0.1.0"
 dependencies = [
  "atomos-ci",
+ "atomos-error",
+ "atomos-frametrace",
  "atomos-testkit",
  "tempfile",
 ]

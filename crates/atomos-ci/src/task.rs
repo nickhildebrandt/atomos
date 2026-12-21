@@ -13,6 +13,8 @@
 //! - `cargo xtask setup [--check] [--for <stage>[,...]]` -- the host's
 //!   tools, from `ci/tools.tsv`, of the stages named or of every stage
 //!   ([`crate::tools`]);
+//! - `cargo xtask frametrace <command> ...` -- the desktop's fluidity
+//!   harness ([`crate::frametrace`]), with the harness's own exit codes;
 //! - `cargo xtask manual ...` and `oracles ...` -- handed to
 //!   `atomos-manual-build`, which links the product the driver does not.
 
@@ -70,6 +72,7 @@ pub fn main(arguments: Vec<OsString>) -> ExitCode {
         "ci" => ci(rest),
         "judge" => judge(rest),
         "setup" => setup(rest),
+        "frametrace" => crate::frametrace::main(rest),
         "manual" | "desktop" | "site" | "oracles" => manual(&arguments),
         "help" | "--help" | "-h" => {
             atomos_output::answer(&usage());
@@ -94,6 +97,9 @@ fn usage() -> String {
          \x20 setup [--check] [--for <stage>[,...]]\n\
          \x20                    the host's tools, as ci/tools.tsv lists them: those of the stages\n\
          \x20                    or groups named (all, compile, workspace, tests), or of every stage\n\
+         \x20 frametrace <command> ...\n\
+         \x20                    the desktop's fluidity harness: a trace recorded and judged\n\
+         \x20                    (cargo xtask frametrace help; its exit codes are its own)\n\
          \x20 manual ..., desktop ..., site ..., oracles ...\n\
          \x20                    the manual, the desktop's tree, the website and the oracles'\n\
          \x20                    packages (atomos-manual-build)\n\n\

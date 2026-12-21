@@ -1,0 +1,930 @@
+# tracer: nop
+#
+# entries-in-buffer/entries-written: 918/918   #P:4
+#
+#                                _-----=> irqs-off/BH-disabled
+#                               / _----=> need-resched
+#                              | / _---=> hardirq/softirq
+#                              || / _--=> preempt-depth
+#                              ||| / _-=> migrate-disable
+#                              |||| /     delay
+#           TASK-PID     CPU#  |||||  TIMESTAMP  FUNCTION
+#              | |         |   |||||     |         |
+            bash-1255    [000] .....   120.185328: tracing_mark_write: frametrace start
+          <idle>-0       [003] d.h3.   120.194730: drm_vblank_event_delivered: file=0000000000000000, crtc=0, seq=9408
+          <idle>-0       [003] dNh3.   120.194734: drm_vblank_event: crtc=0, seq=9408, time=120194701486, high-prec=true
+        modetest-1276    [003] .....   120.194749: atomic_committed: (drm_ioctl_kernel+0xb0/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+        modetest-1276    [003] .....   120.194756: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x400
+        modetest-1276    [003] .....   120.194760: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bc80403a028 framebuffer=0xffff8bc806d12c00
+          <idle>-0       [003] d.h3.   120.211395: drm_vblank_event_delivered: file=0000000000000000, crtc=0, seq=9409
+          <idle>-0       [003] dNh3.   120.211398: drm_vblank_event: crtc=0, seq=9409, time=120211367086, high-prec=true
+        modetest-1276    [003] .....   120.211411: atomic_committed: (drm_ioctl_kernel+0xb0/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+        modetest-1276    [003] .....   120.211416: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x400
+        modetest-1276    [003] .....   120.211419: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bc80403a028 framebuffer=0xffff8bc806d12c00
+          <idle>-0       [003] d.H3.   120.228045: drm_vblank_event_delivered: file=0000000000000000, crtc=0, seq=9410
+          <idle>-0       [003] dNH3.   120.228049: drm_vblank_event: crtc=0, seq=9410, time=120228032686, high-prec=true
+        modetest-1276    [003] .....   120.228062: atomic_committed: (drm_ioctl_kernel+0xb0/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+        modetest-1276    [003] .....   120.228066: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x400
+        modetest-1276    [003] .....   120.228069: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bc80403a028 framebuffer=0xffff8bc806d12c00
+          <idle>-0       [003] d.h3.   120.244728: drm_vblank_event_delivered: file=0000000000000000, crtc=0, seq=9411
+          <idle>-0       [003] dNh3.   120.244731: drm_vblank_event: crtc=0, seq=9411, time=120244698286, high-prec=true
+        modetest-1276    [003] .....   120.244751: atomic_committed: (drm_ioctl_kernel+0xb0/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+        modetest-1276    [003] .....   120.244755: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x400
+        modetest-1276    [003] .....   120.244758: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bc80403a028 framebuffer=0xffff8bc806d12c00
+          <idle>-0       [003] d.h3.   120.261394: drm_vblank_event_delivered: file=0000000000000000, crtc=0, seq=9412
+          <idle>-0       [003] dNh3.   120.261397: drm_vblank_event: crtc=0, seq=9412, time=120261363886, high-prec=true
+        modetest-1276    [003] .....   120.261416: atomic_committed: (drm_ioctl_kernel+0xb0/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+        modetest-1276    [003] .....   120.261420: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x400
+        modetest-1276    [003] .....   120.261423: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bc80403a028 framebuffer=0xffff8bc806d12c00
+          <idle>-0       [003] d.h3.   120.278058: drm_vblank_event_delivered: file=0000000000000000, crtc=0, seq=9413
+          <idle>-0       [003] dNh3.   120.278061: drm_vblank_event: crtc=0, seq=9413, time=120278029486, high-prec=true
+        modetest-1276    [003] .....   120.278080: atomic_committed: (drm_ioctl_kernel+0xb0/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+        modetest-1276    [003] .....   120.278084: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x400
+        modetest-1276    [003] .....   120.278087: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bc80403a028 framebuffer=0xffff8bc806d12c00
+          <idle>-0       [003] d.h3.   120.294723: drm_vblank_event_delivered: file=0000000000000000, crtc=0, seq=9414
+          <idle>-0       [003] dNh3.   120.294725: drm_vblank_event: crtc=0, seq=9414, time=120294695086, high-prec=true
+        modetest-1276    [003] .....   120.294745: atomic_committed: (drm_ioctl_kernel+0xb0/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+        modetest-1276    [003] .....   120.294749: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x400
+        modetest-1276    [003] .....   120.294751: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bc80403a028 framebuffer=0xffff8bc806d12c00
+          <idle>-0       [003] d.h3.   120.311389: drm_vblank_event_delivered: file=0000000000000000, crtc=0, seq=9415
+          <idle>-0       [003] dNh3.   120.311392: drm_vblank_event: crtc=0, seq=9415, time=120311360686, high-prec=true
+        modetest-1276    [003] .....   120.311418: atomic_committed: (drm_ioctl_kernel+0xb0/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+        modetest-1276    [003] .....   120.311422: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x400
+        modetest-1276    [003] .....   120.311425: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bc80403a028 framebuffer=0xffff8bc806d12c00
+          <idle>-0       [003] d.h3.   120.328055: drm_vblank_event_delivered: file=0000000000000000, crtc=0, seq=9416
+          <idle>-0       [003] dNh3.   120.328059: drm_vblank_event: crtc=0, seq=9416, time=120328026286, high-prec=true
+        modetest-1276    [003] .....   120.328072: atomic_committed: (drm_ioctl_kernel+0xb0/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+        modetest-1276    [003] .....   120.328076: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x400
+        modetest-1276    [003] .....   120.328079: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bc80403a028 framebuffer=0xffff8bc806d12c00
+          <idle>-0       [003] d.h3.   120.344720: drm_vblank_event_delivered: file=0000000000000000, crtc=0, seq=9417
+          <idle>-0       [003] dNh3.   120.344723: drm_vblank_event: crtc=0, seq=9417, time=120344691886, high-prec=true
+        modetest-1276    [003] .....   120.344742: atomic_committed: (drm_ioctl_kernel+0xb0/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+        modetest-1276    [003] .....   120.344746: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x400
+        modetest-1276    [003] .....   120.344749: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bc80403a028 framebuffer=0xffff8bc806d12c00
+          <idle>-0       [003] d.h3.   120.361385: drm_vblank_event_delivered: file=0000000000000000, crtc=0, seq=9418
+          <idle>-0       [003] dNh3.   120.361388: drm_vblank_event: crtc=0, seq=9418, time=120361357486, high-prec=true
+        modetest-1276    [003] .....   120.361413: atomic_committed: (drm_ioctl_kernel+0xb0/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+        modetest-1276    [003] .....   120.361418: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x400
+        modetest-1276    [003] .....   120.361420: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bc80403a028 framebuffer=0xffff8bc806d12c00
+          <idle>-0       [003] d.h3.   120.378051: drm_vblank_event_delivered: file=0000000000000000, crtc=0, seq=9419
+          <idle>-0       [003] dNh3.   120.378054: drm_vblank_event: crtc=0, seq=9419, time=120378023086, high-prec=true
+        modetest-1276    [003] .....   120.378066: atomic_committed: (drm_ioctl_kernel+0xb0/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+        modetest-1276    [003] .....   120.378071: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x400
+        modetest-1276    [003] .....   120.378074: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bc80403a028 framebuffer=0xffff8bc806d12c00
+          <idle>-0       [003] d.h3.   120.394717: drm_vblank_event_delivered: file=0000000000000000, crtc=0, seq=9420
+          <idle>-0       [003] dNh3.   120.394720: drm_vblank_event: crtc=0, seq=9420, time=120394688686, high-prec=true
+        modetest-1276    [003] .....   120.394733: atomic_committed: (drm_ioctl_kernel+0xb0/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+        modetest-1276    [003] .....   120.394738: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x400
+        modetest-1276    [003] .....   120.394740: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bc80403a028 framebuffer=0xffff8bc806d12c00
+          <idle>-0       [003] d.h3.   120.411385: drm_vblank_event_delivered: file=0000000000000000, crtc=0, seq=9421
+          <idle>-0       [003] dNh3.   120.411389: drm_vblank_event: crtc=0, seq=9421, time=120411354286, high-prec=true
+        modetest-1276    [003] .....   120.411415: atomic_committed: (drm_ioctl_kernel+0xb0/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+        modetest-1276    [003] .....   120.411420: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x400
+        modetest-1276    [003] .....   120.411423: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bc80403a028 framebuffer=0xffff8bc806d12c00
+          <idle>-0       [003] d.h3.   120.428049: drm_vblank_event_delivered: file=0000000000000000, crtc=0, seq=9422
+          <idle>-0       [003] dNh3.   120.428053: drm_vblank_event: crtc=0, seq=9422, time=120428019886, high-prec=true
+        modetest-1276    [003] .....   120.428073: atomic_committed: (drm_ioctl_kernel+0xb0/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+        modetest-1276    [003] .....   120.428078: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x400
+        modetest-1276    [003] .....   120.428081: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bc80403a028 framebuffer=0xffff8bc806d12c00
+          <idle>-0       [003] d.h3.   120.444721: drm_vblank_event_delivered: file=0000000000000000, crtc=0, seq=9423
+          <idle>-0       [003] dNh3.   120.444725: drm_vblank_event: crtc=0, seq=9423, time=120444685486, high-prec=true
+        modetest-1276    [003] .....   120.444745: atomic_committed: (drm_ioctl_kernel+0xb0/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+        modetest-1276    [003] .....   120.444749: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x400
+        modetest-1276    [003] .....   120.444752: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bc80403a028 framebuffer=0xffff8bc806d12c00
+          <idle>-0       [003] d.h3.   120.461384: drm_vblank_event_delivered: file=0000000000000000, crtc=0, seq=9424
+          <idle>-0       [003] dNh3.   120.461387: drm_vblank_event: crtc=0, seq=9424, time=120461351086, high-prec=true
+        modetest-1276    [003] .....   120.461407: atomic_committed: (drm_ioctl_kernel+0xb0/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+        modetest-1276    [003] .....   120.461411: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x400
+        modetest-1276    [003] .....   120.461414: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bc80403a028 framebuffer=0xffff8bc806d12c00
+          <idle>-0       [003] d.h3.   120.478048: drm_vblank_event_delivered: file=0000000000000000, crtc=0, seq=9425
+          <idle>-0       [003] dNh3.   120.478052: drm_vblank_event: crtc=0, seq=9425, time=120478016686, high-prec=true
+        modetest-1276    [003] .....   120.478071: atomic_committed: (drm_ioctl_kernel+0xb0/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+        modetest-1276    [003] .....   120.478076: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x400
+        modetest-1276    [003] .....   120.478080: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bc80403a028 framebuffer=0xffff8bc806d12c00
+          <idle>-0       [003] d.h3.   120.494715: drm_vblank_event_delivered: file=0000000000000000, crtc=0, seq=9426
+          <idle>-0       [003] dNh3.   120.494718: drm_vblank_event: crtc=0, seq=9426, time=120494682286, high-prec=true
+        modetest-1276    [003] .....   120.494740: atomic_committed: (drm_ioctl_kernel+0xb0/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+        modetest-1276    [003] .....   120.494744: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x400
+        modetest-1276    [003] .....   120.494747: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bc80403a028 framebuffer=0xffff8bc806d12c00
+          <idle>-0       [003] d.h3.   120.511380: drm_vblank_event_delivered: file=0000000000000000, crtc=0, seq=9427
+          <idle>-0       [003] dNh3.   120.511382: drm_vblank_event: crtc=0, seq=9427, time=120511347886, high-prec=true
+        modetest-1276    [003] .....   120.511408: atomic_committed: (drm_ioctl_kernel+0xb0/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+        modetest-1276    [003] .....   120.511413: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x400
+        modetest-1276    [003] .....   120.511415: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bc80403a028 framebuffer=0xffff8bc806d12c00
+          <idle>-0       [003] d.h3.   120.528038: drm_vblank_event_delivered: file=0000000000000000, crtc=0, seq=9428
+          <idle>-0       [003] dNh3.   120.528041: drm_vblank_event: crtc=0, seq=9428, time=120528013486, high-prec=true
+        modetest-1276    [003] .....   120.528067: atomic_committed: (drm_ioctl_kernel+0xb0/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+        modetest-1276    [003] .....   120.528073: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x400
+        modetest-1276    [003] .....   120.528076: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bc80403a028 framebuffer=0xffff8bc806d12c00
+          <idle>-0       [003] d.h3.   120.544713: drm_vblank_event_delivered: file=0000000000000000, crtc=0, seq=9429
+          <idle>-0       [003] dNh3.   120.544718: drm_vblank_event: crtc=0, seq=9429, time=120544679086, high-prec=true
+        modetest-1276    [003] .....   120.544742: atomic_committed: (drm_ioctl_kernel+0xb0/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+        modetest-1276    [003] .....   120.544749: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x400
+        modetest-1276    [003] .....   120.544752: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bc80403a028 framebuffer=0xffff8bc806d12c00
+          <idle>-0       [003] d.h3.   120.561375: drm_vblank_event_delivered: file=0000000000000000, crtc=0, seq=9430
+          <idle>-0       [003] dNh3.   120.561378: drm_vblank_event: crtc=0, seq=9430, time=120561344686, high-prec=true
+        modetest-1276    [003] .....   120.561397: atomic_committed: (drm_ioctl_kernel+0xb0/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+        modetest-1276    [003] .....   120.561401: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x400
+        modetest-1276    [003] .....   120.561404: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bc80403a028 framebuffer=0xffff8bc806d12c00
+          <idle>-0       [003] d.h3.   120.578041: drm_vblank_event_delivered: file=0000000000000000, crtc=0, seq=9431
+          <idle>-0       [003] dNh3.   120.578045: drm_vblank_event: crtc=0, seq=9431, time=120578010286, high-prec=true
+        modetest-1276    [003] .....   120.578070: atomic_committed: (drm_ioctl_kernel+0xb0/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+        modetest-1276    [003] .....   120.578074: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x400
+        modetest-1276    [003] .....   120.578077: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bc80403a028 framebuffer=0xffff8bc806d12c00
+          <idle>-0       [003] d.h3.   120.594704: drm_vblank_event_delivered: file=0000000000000000, crtc=0, seq=9432
+          <idle>-0       [003] dNh3.   120.594708: drm_vblank_event: crtc=0, seq=9432, time=120594675886, high-prec=true
+        modetest-1276    [003] .....   120.594729: atomic_committed: (drm_ioctl_kernel+0xb0/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+        modetest-1276    [003] .....   120.594735: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x400
+        modetest-1276    [003] .....   120.594739: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bc80403a028 framebuffer=0xffff8bc806d12c00
+          <idle>-0       [003] d.h3.   120.611375: drm_vblank_event_delivered: file=0000000000000000, crtc=0, seq=9433
+          <idle>-0       [003] dNh3.   120.611378: drm_vblank_event: crtc=0, seq=9433, time=120611341486, high-prec=true
+        modetest-1276    [003] .....   120.611399: atomic_committed: (drm_ioctl_kernel+0xb0/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+        modetest-1276    [003] .....   120.611404: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x400
+        modetest-1276    [003] .....   120.611406: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bc80403a028 framebuffer=0xffff8bc806d12c00
+          <idle>-0       [003] d.h3.   120.628040: drm_vblank_event_delivered: file=0000000000000000, crtc=0, seq=9434
+          <idle>-0       [003] dNh3.   120.628043: drm_vblank_event: crtc=0, seq=9434, time=120628007086, high-prec=true
+        modetest-1276    [003] .....   120.628070: atomic_committed: (drm_ioctl_kernel+0xb0/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+        modetest-1276    [003] .....   120.628074: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x400
+        modetest-1276    [003] .....   120.628077: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bc80403a028 framebuffer=0xffff8bc806d12c00
+          <idle>-0       [003] d.h3.   120.644702: drm_vblank_event_delivered: file=0000000000000000, crtc=0, seq=9435
+          <idle>-0       [003] dNh3.   120.644705: drm_vblank_event: crtc=0, seq=9435, time=120644672686, high-prec=true
+        modetest-1276    [003] .....   120.644724: atomic_committed: (drm_ioctl_kernel+0xb0/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+        modetest-1276    [003] .....   120.644728: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x400
+        modetest-1276    [003] .....   120.644730: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bc80403a028 framebuffer=0xffff8bc806d12c00
+          <idle>-0       [003] d.h3.   120.661369: drm_vblank_event_delivered: file=0000000000000000, crtc=0, seq=9436
+          <idle>-0       [003] dNh3.   120.661372: drm_vblank_event: crtc=0, seq=9436, time=120661338286, high-prec=true
+        modetest-1276    [003] .....   120.661390: atomic_committed: (drm_ioctl_kernel+0xb0/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+        modetest-1276    [003] .....   120.661395: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x400
+        modetest-1276    [003] .....   120.661397: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bc80403a028 framebuffer=0xffff8bc806d12c00
+          <idle>-0       [003] d.h3.   120.678036: drm_vblank_event_delivered: file=0000000000000000, crtc=0, seq=9437
+          <idle>-0       [003] dNh3.   120.678038: drm_vblank_event: crtc=0, seq=9437, time=120678003886, high-prec=true
+        modetest-1276    [003] .....   120.678057: atomic_committed: (drm_ioctl_kernel+0xb0/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+        modetest-1276    [003] .....   120.678062: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x400
+        modetest-1276    [003] .....   120.678064: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bc80403a028 framebuffer=0xffff8bc806d12c00
+          <idle>-0       [003] d.h3.   120.694700: drm_vblank_event_delivered: file=0000000000000000, crtc=0, seq=9438
+          <idle>-0       [003] dNh3.   120.694704: drm_vblank_event: crtc=0, seq=9438, time=120694669486, high-prec=true
+        modetest-1276    [003] .....   120.694725: atomic_committed: (drm_ioctl_kernel+0xb0/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+        modetest-1276    [003] .....   120.694729: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x400
+        modetest-1276    [003] .....   120.694732: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bc80403a028 framebuffer=0xffff8bc806d12c00
+          <idle>-0       [003] d.h3.   120.711368: drm_vblank_event_delivered: file=0000000000000000, crtc=0, seq=9439
+          <idle>-0       [003] dNh3.   120.711371: drm_vblank_event: crtc=0, seq=9439, time=120711335086, high-prec=true
+        modetest-1276    [003] .....   120.711399: atomic_committed: (drm_ioctl_kernel+0xb0/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+        modetest-1276    [003] .....   120.711403: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x400
+        modetest-1276    [003] .....   120.711405: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bc80403a028 framebuffer=0xffff8bc806d12c00
+          <idle>-0       [003] d.h3.   120.728034: drm_vblank_event_delivered: file=0000000000000000, crtc=0, seq=9440
+          <idle>-0       [003] dNh3.   120.728039: drm_vblank_event: crtc=0, seq=9440, time=120728000686, high-prec=true
+        modetest-1276    [003] .....   120.728068: atomic_committed: (drm_ioctl_kernel+0xb0/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+        modetest-1276    [003] .....   120.728073: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x400
+        modetest-1276    [003] .....   120.728076: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bc80403a028 framebuffer=0xffff8bc806d12c00
+          <idle>-0       [003] d.h3.   120.744697: drm_vblank_event_delivered: file=0000000000000000, crtc=0, seq=9441
+          <idle>-0       [003] dNh3.   120.744700: drm_vblank_event: crtc=0, seq=9441, time=120744666286, high-prec=true
+        modetest-1276    [003] .....   120.744720: atomic_committed: (drm_ioctl_kernel+0xb0/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+        modetest-1276    [003] .....   120.744725: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x400
+        modetest-1276    [003] .....   120.744728: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bc80403a028 framebuffer=0xffff8bc806d12c00
+          <idle>-0       [003] d.h3.   120.761364: drm_vblank_event_delivered: file=0000000000000000, crtc=0, seq=9442
+          <idle>-0       [003] dNh3.   120.761367: drm_vblank_event: crtc=0, seq=9442, time=120761331886, high-prec=true
+        modetest-1276    [003] .....   120.761387: atomic_committed: (drm_ioctl_kernel+0xb0/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+        modetest-1276    [003] .....   120.761391: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x400
+        modetest-1276    [003] .....   120.761393: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bc80403a028 framebuffer=0xffff8bc806d12c00
+          <idle>-0       [003] d.h3.   120.778031: drm_vblank_event_delivered: file=0000000000000000, crtc=0, seq=9443
+          <idle>-0       [003] dNh3.   120.778035: drm_vblank_event: crtc=0, seq=9443, time=120777997486, high-prec=true
+        modetest-1276    [003] .....   120.778063: atomic_committed: (drm_ioctl_kernel+0xb0/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+        modetest-1276    [003] .....   120.778068: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x400
+        modetest-1276    [003] .....   120.778070: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bc80403a028 framebuffer=0xffff8bc806d12c00
+          <idle>-0       [003] d.h3.   120.794692: drm_vblank_event_delivered: file=0000000000000000, crtc=0, seq=9444
+          <idle>-0       [003] dNh3.   120.794695: drm_vblank_event: crtc=0, seq=9444, time=120794663086, high-prec=true
+        modetest-1276    [003] .....   120.794717: atomic_committed: (drm_ioctl_kernel+0xb0/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+        modetest-1276    [003] .....   120.794722: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x400
+        modetest-1276    [003] .....   120.794725: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bc80403a028 framebuffer=0xffff8bc806d12c00
+          <idle>-0       [003] d.h3.   120.811361: drm_vblank_event_delivered: file=0000000000000000, crtc=0, seq=9445
+          <idle>-0       [003] dNh3.   120.811364: drm_vblank_event: crtc=0, seq=9445, time=120811328686, high-prec=true
+        modetest-1276    [003] .....   120.811385: atomic_committed: (drm_ioctl_kernel+0xb0/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+        modetest-1276    [003] .....   120.811389: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x400
+        modetest-1276    [003] .....   120.811393: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bc80403a028 framebuffer=0xffff8bc806d12c00
+          <idle>-0       [003] d.h3.   120.828025: drm_vblank_event_delivered: file=0000000000000000, crtc=0, seq=9446
+          <idle>-0       [003] dNh3.   120.828028: drm_vblank_event: crtc=0, seq=9446, time=120827994286, high-prec=true
+        modetest-1276    [003] .....   120.828056: atomic_committed: (drm_ioctl_kernel+0xb0/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+        modetest-1276    [003] .....   120.828061: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x400
+        modetest-1276    [003] .....   120.828064: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bc80403a028 framebuffer=0xffff8bc806d12c00
+          <idle>-0       [003] d.h3.   120.844687: drm_vblank_event_delivered: file=0000000000000000, crtc=0, seq=9447
+          <idle>-0       [003] dNh3.   120.844691: drm_vblank_event: crtc=0, seq=9447, time=120844659886, high-prec=true
+        modetest-1276    [003] .....   120.844712: atomic_committed: (drm_ioctl_kernel+0xb0/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+        modetest-1276    [003] .....   120.844717: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x400
+        modetest-1276    [003] .....   120.844720: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bc80403a028 framebuffer=0xffff8bc806d12c00
+          <idle>-0       [003] d.h3.   120.861355: drm_vblank_event_delivered: file=0000000000000000, crtc=0, seq=9448
+          <idle>-0       [003] dNh3.   120.861358: drm_vblank_event: crtc=0, seq=9448, time=120861325486, high-prec=true
+        modetest-1276    [003] .....   120.861384: atomic_committed: (drm_ioctl_kernel+0xb0/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+        modetest-1276    [003] .....   120.861389: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x400
+        modetest-1276    [003] .....   120.861391: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bc80403a028 framebuffer=0xffff8bc806d12c00
+          <idle>-0       [003] d.h3.   120.878017: drm_vblank_event_delivered: file=0000000000000000, crtc=0, seq=9449
+          <idle>-0       [003] dNh3.   120.878021: drm_vblank_event: crtc=0, seq=9449, time=120877991086, high-prec=true
+        modetest-1276    [003] .....   120.878041: atomic_committed: (drm_ioctl_kernel+0xb0/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+        modetest-1276    [003] .....   120.878045: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x400
+        modetest-1276    [003] .....   120.878048: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bc80403a028 framebuffer=0xffff8bc806d12c00
+          <idle>-0       [003] d.h3.   120.894687: drm_vblank_event_delivered: file=0000000000000000, crtc=0, seq=9450
+          <idle>-0       [003] dNh3.   120.894690: drm_vblank_event: crtc=0, seq=9450, time=120894656686, high-prec=true
+        modetest-1276    [003] .....   120.894716: atomic_committed: (drm_ioctl_kernel+0xb0/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+        modetest-1276    [003] .....   120.894720: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x400
+        modetest-1276    [003] .....   120.894723: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bc80403a028 framebuffer=0xffff8bc806d12c00
+          <idle>-0       [003] d.h3.   120.911352: drm_vblank_event_delivered: file=0000000000000000, crtc=0, seq=9451
+          <idle>-0       [003] dNh3.   120.911355: drm_vblank_event: crtc=0, seq=9451, time=120911322286, high-prec=true
+        modetest-1276    [003] .....   120.911374: atomic_committed: (drm_ioctl_kernel+0xb0/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+        modetest-1276    [003] .....   120.911379: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x400
+        modetest-1276    [003] .....   120.911382: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bc80403a028 framebuffer=0xffff8bc806d12c00
+          <idle>-0       [003] d.h3.   120.928020: drm_vblank_event_delivered: file=0000000000000000, crtc=0, seq=9452
+          <idle>-0       [003] dNh3.   120.928023: drm_vblank_event: crtc=0, seq=9452, time=120927987886, high-prec=true
+        modetest-1276    [003] .....   120.928043: atomic_committed: (drm_ioctl_kernel+0xb0/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+        modetest-1276    [003] .....   120.928048: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x400
+        modetest-1276    [003] .....   120.928051: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bc80403a028 framebuffer=0xffff8bc806d12c00
+          <idle>-0       [003] d.h3.   120.944686: drm_vblank_event_delivered: file=0000000000000000, crtc=0, seq=9453
+          <idle>-0       [003] dNh3.   120.944688: drm_vblank_event: crtc=0, seq=9453, time=120944653486, high-prec=true
+        modetest-1276    [003] .....   120.944707: atomic_committed: (drm_ioctl_kernel+0xb0/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+        modetest-1276    [003] .....   120.944712: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x400
+        modetest-1276    [003] .....   120.944714: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bc80403a028 framebuffer=0xffff8bc806d12c00
+          <idle>-0       [003] d.h3.   120.961349: drm_vblank_event_delivered: file=0000000000000000, crtc=0, seq=9454
+          <idle>-0       [003] dNh3.   120.961351: drm_vblank_event: crtc=0, seq=9454, time=120961319086, high-prec=true
+        modetest-1276    [003] .....   120.961370: atomic_committed: (drm_ioctl_kernel+0xb0/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+        modetest-1276    [003] .....   120.961375: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x400
+        modetest-1276    [003] .....   120.961377: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bc80403a028 framebuffer=0xffff8bc806d12c00
+          <idle>-0       [003] d.h3.   120.978016: drm_vblank_event_delivered: file=0000000000000000, crtc=0, seq=9455
+          <idle>-0       [003] dNh3.   120.978019: drm_vblank_event: crtc=0, seq=9455, time=120977984686, high-prec=true
+        modetest-1276    [003] .....   120.978045: atomic_committed: (drm_ioctl_kernel+0xb0/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+        modetest-1276    [003] .....   120.978049: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x400
+        modetest-1276    [003] .....   120.978053: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bc80403a028 framebuffer=0xffff8bc806d12c00
+          <idle>-0       [003] d.h3.   120.994677: drm_vblank_event_delivered: file=0000000000000000, crtc=0, seq=9456
+          <idle>-0       [003] dNh3.   120.994680: drm_vblank_event: crtc=0, seq=9456, time=120994650286, high-prec=true
+        modetest-1276    [003] .....   120.994706: atomic_committed: (drm_ioctl_kernel+0xb0/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+        modetest-1276    [003] .....   120.994710: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x400
+        modetest-1276    [003] .....   120.994713: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bc80403a028 framebuffer=0xffff8bc806d12c00
+          <idle>-0       [003] d.h3.   121.011346: drm_vblank_event_delivered: file=0000000000000000, crtc=0, seq=9457
+          <idle>-0       [003] dNh3.   121.011349: drm_vblank_event: crtc=0, seq=9457, time=121011315886, high-prec=true
+        modetest-1276    [003] .....   121.011369: atomic_committed: (drm_ioctl_kernel+0xb0/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+        modetest-1276    [003] .....   121.011373: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x400
+        modetest-1276    [003] .....   121.011376: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bc80403a028 framebuffer=0xffff8bc806d12c00
+          <idle>-0       [003] d.h3.   121.028011: drm_vblank_event_delivered: file=0000000000000000, crtc=0, seq=9458
+          <idle>-0       [003] dNh3.   121.028014: drm_vblank_event: crtc=0, seq=9458, time=121027981486, high-prec=true
+        modetest-1276    [003] .....   121.028033: atomic_committed: (drm_ioctl_kernel+0xb0/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+        modetest-1276    [003] .....   121.028038: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x400
+        modetest-1276    [003] .....   121.028041: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bc80403a028 framebuffer=0xffff8bc806d12c00
+          <idle>-0       [003] d.h3.   121.044678: drm_vblank_event_delivered: file=0000000000000000, crtc=0, seq=9459
+          <idle>-0       [003] dNh3.   121.044681: drm_vblank_event: crtc=0, seq=9459, time=121044647086, high-prec=true
+        modetest-1276    [003] .....   121.044700: atomic_committed: (drm_ioctl_kernel+0xb0/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+        modetest-1276    [003] .....   121.044705: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x400
+        modetest-1276    [003] .....   121.044707: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bc80403a028 framebuffer=0xffff8bc806d12c00
+          <idle>-0       [003] d.h3.   121.061344: drm_vblank_event_delivered: file=0000000000000000, crtc=0, seq=9460
+          <idle>-0       [003] dNh3.   121.061347: drm_vblank_event: crtc=0, seq=9460, time=121061312686, high-prec=true
+        modetest-1276    [003] .....   121.061366: atomic_committed: (drm_ioctl_kernel+0xb0/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+        modetest-1276    [003] .....   121.061371: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x400
+        modetest-1276    [003] .....   121.061373: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bc80403a028 framebuffer=0xffff8bc806d12c00
+          <idle>-0       [003] d.h3.   121.078008: drm_vblank_event_delivered: file=0000000000000000, crtc=0, seq=9461
+          <idle>-0       [003] dNh3.   121.078011: drm_vblank_event: crtc=0, seq=9461, time=121077978286, high-prec=true
+        modetest-1276    [003] .....   121.078029: atomic_committed: (drm_ioctl_kernel+0xb0/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+        modetest-1276    [003] .....   121.078033: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x400
+        modetest-1276    [003] .....   121.078036: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bc80403a028 framebuffer=0xffff8bc806d12c00
+          <idle>-0       [003] d.h3.   121.094673: drm_vblank_event_delivered: file=0000000000000000, crtc=0, seq=9462
+          <idle>-0       [003] dNh3.   121.094675: drm_vblank_event: crtc=0, seq=9462, time=121094643886, high-prec=true
+        modetest-1276    [003] .....   121.094695: atomic_committed: (drm_ioctl_kernel+0xb0/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+        modetest-1276    [003] .....   121.094700: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x400
+        modetest-1276    [003] .....   121.094703: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bc80403a028 framebuffer=0xffff8bc806d12c00
+          <idle>-0       [003] d.h3.   121.111345: drm_vblank_event_delivered: file=0000000000000000, crtc=0, seq=9463
+          <idle>-0       [003] dNh3.   121.111349: drm_vblank_event: crtc=0, seq=9463, time=121111309486, high-prec=true
+        modetest-1276    [003] .....   121.111369: atomic_committed: (drm_ioctl_kernel+0xb0/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+        modetest-1276    [003] .....   121.111373: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x400
+        modetest-1276    [003] .....   121.111376: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bc80403a028 framebuffer=0xffff8bc806d12c00
+          <idle>-0       [003] d.h3.   121.128005: drm_vblank_event_delivered: file=0000000000000000, crtc=0, seq=9464
+          <idle>-0       [003] dNh3.   121.128007: drm_vblank_event: crtc=0, seq=9464, time=121127975086, high-prec=true
+        modetest-1276    [003] .....   121.128044: atomic_committed: (drm_ioctl_kernel+0xb0/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+        modetest-1276    [003] .....   121.128049: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x400
+        modetest-1276    [003] .....   121.128051: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bc80403a028 framebuffer=0xffff8bc806d12c00
+          <idle>-0       [003] d.h3.   121.144672: drm_vblank_event_delivered: file=0000000000000000, crtc=0, seq=9465
+          <idle>-0       [003] dNh3.   121.144675: drm_vblank_event: crtc=0, seq=9465, time=121144640686, high-prec=true
+        modetest-1276    [003] .....   121.144701: atomic_committed: (drm_ioctl_kernel+0xb0/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+        modetest-1276    [003] .....   121.144729: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x400
+        modetest-1276    [003] .....   121.144732: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bc80403a028 framebuffer=0xffff8bc806d12c00
+          <idle>-0       [003] d.h3.   121.161334: drm_vblank_event_delivered: file=0000000000000000, crtc=0, seq=9466
+          <idle>-0       [003] dNh3.   121.161337: drm_vblank_event: crtc=0, seq=9466, time=121161306286, high-prec=true
+        modetest-1276    [003] .....   121.161349: atomic_committed: (drm_ioctl_kernel+0xb0/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+        modetest-1276    [003] .....   121.161353: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x400
+        modetest-1276    [003] .....   121.161356: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bc80403a028 framebuffer=0xffff8bc806d12c00
+          <idle>-0       [003] d.h3.   121.178007: drm_vblank_event_delivered: file=0000000000000000, crtc=0, seq=9467
+          <idle>-0       [003] dNh3.   121.178010: drm_vblank_event: crtc=0, seq=9467, time=121177971886, high-prec=true
+        modetest-1276    [003] .....   121.178036: atomic_committed: (drm_ioctl_kernel+0xb0/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+        modetest-1276    [003] .....   121.178040: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x400
+        modetest-1276    [003] .....   121.178043: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bc80403a028 framebuffer=0xffff8bc806d12c00
+          <idle>-0       [003] d.h3.   121.194665: drm_vblank_event_delivered: file=0000000000000000, crtc=0, seq=9468
+          <idle>-0       [003] dNh3.   121.194668: drm_vblank_event: crtc=0, seq=9468, time=121194637486, high-prec=true
+        modetest-1276    [003] .....   121.194681: atomic_committed: (drm_ioctl_kernel+0xb0/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+        modetest-1276    [003] .....   121.194685: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x400
+        modetest-1276    [003] .....   121.194688: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bc80403a028 framebuffer=0xffff8bc806d12c00
+          <idle>-0       [003] d.h3.   121.211337: drm_vblank_event_delivered: file=0000000000000000, crtc=0, seq=9469
+          <idle>-0       [003] dNh3.   121.211340: drm_vblank_event: crtc=0, seq=9469, time=121211303086, high-prec=true
+        modetest-1276    [003] .....   121.211361: atomic_committed: (drm_ioctl_kernel+0xb0/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+        modetest-1276    [003] .....   121.211366: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x400
+        modetest-1276    [003] .....   121.211369: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bc80403a028 framebuffer=0xffff8bc806d12c00
+          <idle>-0       [003] d.h3.   121.227999: drm_vblank_event_delivered: file=0000000000000000, crtc=0, seq=9470
+          <idle>-0       [003] dNh3.   121.228002: drm_vblank_event: crtc=0, seq=9470, time=121227968686, high-prec=true
+        modetest-1276    [003] .....   121.228022: atomic_committed: (drm_ioctl_kernel+0xb0/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+        modetest-1276    [003] .....   121.228026: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x400
+        modetest-1276    [003] .....   121.228029: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bc80403a028 framebuffer=0xffff8bc806d12c00
+          <idle>-0       [003] d.h3.   121.244666: drm_vblank_event_delivered: file=0000000000000000, crtc=0, seq=9471
+          <idle>-0       [003] dNh3.   121.244669: drm_vblank_event: crtc=0, seq=9471, time=121244634286, high-prec=true
+        modetest-1276    [003] .....   121.244689: atomic_committed: (drm_ioctl_kernel+0xb0/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+        modetest-1276    [003] .....   121.244693: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x400
+        modetest-1276    [003] .....   121.244696: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bc80403a028 framebuffer=0xffff8bc806d12c00
+          <idle>-0       [003] d.h3.   121.261335: drm_vblank_event_delivered: file=0000000000000000, crtc=0, seq=9472
+          <idle>-0       [003] dNh3.   121.261340: drm_vblank_event: crtc=0, seq=9472, time=121261299886, high-prec=true
+        modetest-1276    [003] .....   121.261363: atomic_committed: (drm_ioctl_kernel+0xb0/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+        modetest-1276    [003] .....   121.261367: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x400
+        modetest-1276    [003] .....   121.261370: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bc80403a028 framebuffer=0xffff8bc806d12c00
+          <idle>-0       [003] d.h3.   121.277995: drm_vblank_event_delivered: file=0000000000000000, crtc=0, seq=9473
+          <idle>-0       [003] dNh3.   121.277998: drm_vblank_event: crtc=0, seq=9473, time=121277965486, high-prec=true
+        modetest-1276    [003] .....   121.278022: atomic_committed: (drm_ioctl_kernel+0xb0/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+        modetest-1276    [003] .....   121.278027: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x400
+        modetest-1276    [003] .....   121.278029: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bc80403a028 framebuffer=0xffff8bc806d12c00
+          <idle>-0       [003] d.h3.   121.294659: drm_vblank_event_delivered: file=0000000000000000, crtc=0, seq=9474
+          <idle>-0       [003] dNh3.   121.294663: drm_vblank_event: crtc=0, seq=9474, time=121294631086, high-prec=true
+        modetest-1276    [003] .....   121.294683: atomic_committed: (drm_ioctl_kernel+0xb0/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+        modetest-1276    [003] .....   121.294689: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x400
+        modetest-1276    [003] .....   121.294691: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bc80403a028 framebuffer=0xffff8bc806d12c00
+          <idle>-0       [003] d.h3.   121.311328: drm_vblank_event_delivered: file=0000000000000000, crtc=0, seq=9475
+          <idle>-0       [003] dNh3.   121.311332: drm_vblank_event: crtc=0, seq=9475, time=121311296686, high-prec=true
+        modetest-1276    [003] .....   121.311353: atomic_committed: (drm_ioctl_kernel+0xb0/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+        modetest-1276    [003] .....   121.311358: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x400
+        modetest-1276    [003] .....   121.311361: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bc80403a028 framebuffer=0xffff8bc806d12c00
+          <idle>-0       [003] d.h3.   121.327996: drm_vblank_event_delivered: file=0000000000000000, crtc=0, seq=9476
+          <idle>-0       [003] dNh3.   121.327999: drm_vblank_event: crtc=0, seq=9476, time=121327962286, high-prec=true
+        modetest-1276    [003] .....   121.328020: atomic_committed: (drm_ioctl_kernel+0xb0/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+        modetest-1276    [003] .....   121.328025: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x400
+        modetest-1276    [003] .....   121.328028: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bc80403a028 framebuffer=0xffff8bc806d12c00
+          <idle>-0       [003] d.h3.   121.344660: drm_vblank_event_delivered: file=0000000000000000, crtc=0, seq=9477
+          <idle>-0       [003] dNh3.   121.344663: drm_vblank_event: crtc=0, seq=9477, time=121344627886, high-prec=true
+        modetest-1276    [003] .....   121.344683: atomic_committed: (drm_ioctl_kernel+0xb0/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+        modetest-1276    [003] .....   121.344688: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x400
+        modetest-1276    [003] .....   121.344690: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bc80403a028 framebuffer=0xffff8bc806d12c00
+          <idle>-0       [003] d.h3.   121.361326: drm_vblank_event_delivered: file=0000000000000000, crtc=0, seq=9478
+          <idle>-0       [003] dNh3.   121.361331: drm_vblank_event: crtc=0, seq=9478, time=121361293486, high-prec=true
+        modetest-1276    [003] .....   121.361353: atomic_committed: (drm_ioctl_kernel+0xb0/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+        modetest-1276    [003] .....   121.361357: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x400
+        modetest-1276    [003] .....   121.361360: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bc80403a028 framebuffer=0xffff8bc806d12c00
+          <idle>-0       [003] d.h3.   121.377989: drm_vblank_event_delivered: file=0000000000000000, crtc=0, seq=9479
+          <idle>-0       [003] dNh3.   121.377992: drm_vblank_event: crtc=0, seq=9479, time=121377959086, high-prec=true
+        modetest-1276    [003] .....   121.378011: atomic_committed: (drm_ioctl_kernel+0xb0/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+        modetest-1276    [003] .....   121.378015: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x400
+        modetest-1276    [003] .....   121.378018: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bc80403a028 framebuffer=0xffff8bc806d12c00
+          <idle>-0       [003] d.h3.   121.394655: drm_vblank_event_delivered: file=0000000000000000, crtc=0, seq=9480
+          <idle>-0       [003] dNh3.   121.394658: drm_vblank_event: crtc=0, seq=9480, time=121394624686, high-prec=true
+        modetest-1276    [003] .....   121.394686: atomic_committed: (drm_ioctl_kernel+0xb0/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+        modetest-1276    [003] .....   121.394690: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x400
+        modetest-1276    [003] .....   121.394692: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bc80403a028 framebuffer=0xffff8bc806d12c00
+          <idle>-0       [003] d.h3.   121.411322: drm_vblank_event_delivered: file=0000000000000000, crtc=0, seq=9481
+          <idle>-0       [003] dNh3.   121.411324: drm_vblank_event: crtc=0, seq=9481, time=121411290286, high-prec=true
+        modetest-1276    [003] .....   121.411346: atomic_committed: (drm_ioctl_kernel+0xb0/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+        modetest-1276    [003] .....   121.411351: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x400
+        modetest-1276    [003] .....   121.411353: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bc80403a028 framebuffer=0xffff8bc806d12c00
+          <idle>-0       [003] d.h3.   121.427987: drm_vblank_event_delivered: file=0000000000000000, crtc=0, seq=9482
+          <idle>-0       [003] dNh3.   121.427990: drm_vblank_event: crtc=0, seq=9482, time=121427955886, high-prec=true
+        modetest-1276    [003] .....   121.428039: atomic_committed: (drm_ioctl_kernel+0xb0/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+        modetest-1276    [003] .....   121.428043: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x400
+        modetest-1276    [003] .....   121.428046: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bc80403a028 framebuffer=0xffff8bc806d12c00
+          <idle>-0       [003] d.h3.   121.444654: drm_vblank_event_delivered: file=0000000000000000, crtc=0, seq=9483
+          <idle>-0       [003] dNh3.   121.444657: drm_vblank_event: crtc=0, seq=9483, time=121444621486, high-prec=true
+        modetest-1276    [003] .....   121.444676: atomic_committed: (drm_ioctl_kernel+0xb0/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+        modetest-1276    [003] .....   121.444680: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x400
+        modetest-1276    [003] .....   121.444683: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bc80403a028 framebuffer=0xffff8bc806d12c00
+          <idle>-0       [003] d.h3.   121.461321: drm_vblank_event_delivered: file=0000000000000000, crtc=0, seq=9484
+          <idle>-0       [003] dNh3.   121.461325: drm_vblank_event: crtc=0, seq=9484, time=121461287086, high-prec=true
+        modetest-1276    [003] .....   121.461348: atomic_committed: (drm_ioctl_kernel+0xb0/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+        modetest-1276    [003] .....   121.461352: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x400
+        modetest-1276    [003] .....   121.461355: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bc80403a028 framebuffer=0xffff8bc806d12c00
+          <idle>-0       [003] d.h3.   121.477985: drm_vblank_event_delivered: file=0000000000000000, crtc=0, seq=9485
+          <idle>-0       [003] dNh3.   121.477988: drm_vblank_event: crtc=0, seq=9485, time=121477952686, high-prec=true
+        modetest-1276    [003] .....   121.478009: atomic_committed: (drm_ioctl_kernel+0xb0/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+        modetest-1276    [003] .....   121.478013: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x400
+        modetest-1276    [003] .....   121.478016: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bc80403a028 framebuffer=0xffff8bc806d12c00
+          <idle>-0       [003] d.h3.   121.494650: drm_vblank_event_delivered: file=0000000000000000, crtc=0, seq=9486
+          <idle>-0       [003] dNh3.   121.494653: drm_vblank_event: crtc=0, seq=9486, time=121494618286, high-prec=true
+        modetest-1276    [003] .....   121.494673: atomic_committed: (drm_ioctl_kernel+0xb0/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+        modetest-1276    [003] .....   121.494678: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x400
+        modetest-1276    [003] .....   121.494680: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bc80403a028 framebuffer=0xffff8bc806d12c00
+          <idle>-0       [003] d.h3.   121.511314: drm_vblank_event_delivered: file=0000000000000000, crtc=0, seq=9487
+          <idle>-0       [003] dNh3.   121.511317: drm_vblank_event: crtc=0, seq=9487, time=121511283886, high-prec=true
+        modetest-1276    [003] .....   121.511337: atomic_committed: (drm_ioctl_kernel+0xb0/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+        modetest-1276    [003] .....   121.511341: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x400
+        modetest-1276    [003] .....   121.511344: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bc80403a028 framebuffer=0xffff8bc806d12c00
+          <idle>-0       [003] d.h3.   121.527983: drm_vblank_event_delivered: file=0000000000000000, crtc=0, seq=9488
+          <idle>-0       [003] dNh3.   121.527987: drm_vblank_event: crtc=0, seq=9488, time=121527949486, high-prec=true
+        modetest-1276    [003] .....   121.528038: atomic_committed: (drm_ioctl_kernel+0xb0/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+        modetest-1276    [003] .....   121.528043: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x400
+        modetest-1276    [003] .....   121.528045: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bc80403a028 framebuffer=0xffff8bc806d12c00
+          <idle>-0       [003] d.h3.   121.544646: drm_vblank_event_delivered: file=0000000000000000, crtc=0, seq=9489
+          <idle>-0       [003] dNh3.   121.544649: drm_vblank_event: crtc=0, seq=9489, time=121544615086, high-prec=true
+        modetest-1276    [003] .....   121.544669: atomic_committed: (drm_ioctl_kernel+0xb0/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+        modetest-1276    [003] .....   121.544674: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x400
+        modetest-1276    [003] .....   121.544677: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bc80403a028 framebuffer=0xffff8bc806d12c00
+          <idle>-0       [003] d.h3.   121.561312: drm_vblank_event_delivered: file=0000000000000000, crtc=0, seq=9490
+          <idle>-0       [003] dNh3.   121.561315: drm_vblank_event: crtc=0, seq=9490, time=121561280686, high-prec=true
+        modetest-1276    [003] .....   121.561334: atomic_committed: (drm_ioctl_kernel+0xb0/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+        modetest-1276    [003] .....   121.561338: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x400
+        modetest-1276    [003] .....   121.561340: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bc80403a028 framebuffer=0xffff8bc806d12c00
+          <idle>-0       [003] d.h3.   121.577978: drm_vblank_event_delivered: file=0000000000000000, crtc=0, seq=9491
+          <idle>-0       [003] dNh3.   121.577981: drm_vblank_event: crtc=0, seq=9491, time=121577946286, high-prec=true
+        modetest-1276    [003] .....   121.578001: atomic_committed: (drm_ioctl_kernel+0xb0/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+        modetest-1276    [003] .....   121.578006: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x400
+        modetest-1276    [003] .....   121.578008: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bc80403a028 framebuffer=0xffff8bc806d12c00
+          <idle>-0       [003] d.h3.   121.594646: drm_vblank_event_delivered: file=0000000000000000, crtc=0, seq=9492
+          <idle>-0       [003] dNh3.   121.594652: drm_vblank_event: crtc=0, seq=9492, time=121594611886, high-prec=true
+        modetest-1276    [003] .....   121.594682: atomic_committed: (drm_ioctl_kernel+0xb0/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+        modetest-1276    [003] .....   121.594686: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x400
+        modetest-1276    [003] .....   121.594689: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bc80403a028 framebuffer=0xffff8bc806d12c00
+          <idle>-0       [003] d.h3.   121.611306: drm_vblank_event_delivered: file=0000000000000000, crtc=0, seq=9493
+          <idle>-0       [003] dNh3.   121.611309: drm_vblank_event: crtc=0, seq=9493, time=121611277486, high-prec=true
+        modetest-1276    [003] .....   121.611329: atomic_committed: (drm_ioctl_kernel+0xb0/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+        modetest-1276    [003] .....   121.611333: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x400
+        modetest-1276    [003] .....   121.611336: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bc80403a028 framebuffer=0xffff8bc806d12c00
+          <idle>-0       [003] d.h3.   121.627976: drm_vblank_event_delivered: file=0000000000000000, crtc=0, seq=9494
+          <idle>-0       [003] dNh3.   121.627980: drm_vblank_event: crtc=0, seq=9494, time=121627943086, high-prec=true
+        modetest-1276    [003] .....   121.628033: atomic_committed: (drm_ioctl_kernel+0xb0/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+        modetest-1276    [003] .....   121.628039: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x400
+        modetest-1276    [003] .....   121.628041: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bc80403a028 framebuffer=0xffff8bc806d12c00
+          <idle>-0       [003] d.h3.   121.644640: drm_vblank_event_delivered: file=0000000000000000, crtc=0, seq=9495
+          <idle>-0       [003] dNh3.   121.644643: drm_vblank_event: crtc=0, seq=9495, time=121644608686, high-prec=true
+        modetest-1276    [003] .....   121.644661: atomic_committed: (drm_ioctl_kernel+0xb0/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+        modetest-1276    [003] .....   121.644666: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x400
+        modetest-1276    [003] .....   121.644669: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bc80403a028 framebuffer=0xffff8bc806d12c00
+          <idle>-0       [003] d.h3.   121.661305: drm_vblank_event_delivered: file=0000000000000000, crtc=0, seq=9496
+          <idle>-0       [003] dNh3.   121.661308: drm_vblank_event: crtc=0, seq=9496, time=121661274286, high-prec=true
+        modetest-1276    [003] .....   121.661328: atomic_committed: (drm_ioctl_kernel+0xb0/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+        modetest-1276    [003] .....   121.661332: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x400
+        modetest-1276    [003] .....   121.661335: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bc80403a028 framebuffer=0xffff8bc806d12c00
+          <idle>-0       [003] d.h3.   121.677972: drm_vblank_event_delivered: file=0000000000000000, crtc=0, seq=9497
+          <idle>-0       [003] dNh3.   121.677975: drm_vblank_event: crtc=0, seq=9497, time=121677939886, high-prec=true
+        modetest-1276    [003] .....   121.677995: atomic_committed: (drm_ioctl_kernel+0xb0/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+        modetest-1276    [003] .....   121.677999: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x400
+        modetest-1276    [003] .....   121.678002: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bc80403a028 framebuffer=0xffff8bc806d12c00
+            bash-1255    [000] .....   121.687205: tracing_mark_write: frametrace trigger stall
+          <idle>-0       [003] d.h3.   121.694633: drm_vblank_event_delivered: file=0000000000000000, crtc=0, seq=9498
+          <idle>-0       [003] dNh3.   121.694638: drm_vblank_event: crtc=0, seq=9498, time=121694605486, high-prec=true
+        modetest-1276    [003] .....   121.694658: atomic_committed: (drm_ioctl_kernel+0xb0/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+          <idle>-0       [003] d.h3.   121.711299: drm_vblank_event: crtc=0, seq=9499, time=121711271086, high-prec=true
+          <idle>-0       [003] d.h3.   121.727966: drm_vblank_event: crtc=0, seq=9500, time=121727936686, high-prec=true
+          <idle>-0       [003] d.h3.   121.744636: drm_vblank_event: crtc=0, seq=9501, time=121744602286, high-prec=true
+          <idle>-0       [003] d.h3.   121.761300: drm_vblank_event: crtc=0, seq=9502, time=121761267886, high-prec=true
+          <idle>-0       [003] d.h3.   121.777964: drm_vblank_event: crtc=0, seq=9503, time=121777933486, high-prec=true
+        modetest-1276    [003] .....   121.789071: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x400
+        modetest-1276    [003] .....   121.789076: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bc80403a028 framebuffer=0xffff8bc806d12c00
+            bash-1291    [003] d.h2.   121.794619: drm_vblank_event_delivered: file=0000000000000000, crtc=0, seq=9504
+            bash-1291    [003] d.h2.   121.794630: drm_vblank_event: crtc=0, seq=9504, time=121794599086, high-prec=true
+        modetest-1276    [000] .....   121.794666: atomic_committed: (drm_ioctl_kernel+0xb0/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+        modetest-1276    [000] .....   121.794687: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x400
+        modetest-1276    [000] .....   121.794694: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bc80403a028 framebuffer=0xffff8bc806d12c00
+          <idle>-0       [003] d.h3.   121.811282: drm_vblank_event_delivered: file=0000000000000000, crtc=0, seq=9505
+          <idle>-0       [003] d.h3.   121.811294: drm_vblank_event: crtc=0, seq=9505, time=121811264686, high-prec=true
+        modetest-1276    [000] .....   121.811312: atomic_committed: (drm_ioctl_kernel+0xb0/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+        modetest-1276    [000] .....   121.811318: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x400
+        modetest-1276    [000] .....   121.811323: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bc80403a028 framebuffer=0xffff8bc806d12c00
+          <idle>-0       [003] d.h3.   121.827958: drm_vblank_event_delivered: file=0000000000000000, crtc=0, seq=9506
+          <idle>-0       [003] d.h3.   121.827970: drm_vblank_event: crtc=0, seq=9506, time=121827930286, high-prec=true
+        modetest-1276    [000] .....   121.827985: atomic_committed: (drm_ioctl_kernel+0xb0/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+        modetest-1276    [000] .....   121.827990: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x400
+        modetest-1276    [000] .....   121.827993: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bc80403a028 framebuffer=0xffff8bc806d12c00
+          <idle>-0       [003] d.h3.   121.844624: drm_vblank_event_delivered: file=0000000000000000, crtc=0, seq=9507
+          <idle>-0       [003] d.h3.   121.844636: drm_vblank_event: crtc=0, seq=9507, time=121844595886, high-prec=true
+        modetest-1276    [000] .....   121.844664: atomic_committed: (drm_ioctl_kernel+0xb0/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+        modetest-1276    [000] .....   121.844668: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x400
+        modetest-1276    [000] .....   121.844670: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bc80403a028 framebuffer=0xffff8bc806d12c00
+          <idle>-0       [003] d.h3.   121.861300: drm_vblank_event_delivered: file=0000000000000000, crtc=0, seq=9508
+          <idle>-0       [003] d.h3.   121.861314: drm_vblank_event: crtc=0, seq=9508, time=121861261486, high-prec=true
+        modetest-1276    [000] .....   121.861407: atomic_committed: (drm_ioctl_kernel+0xb0/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+        modetest-1276    [000] .....   121.861425: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x400
+        modetest-1276    [000] .....   121.861432: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bc80403a028 framebuffer=0xffff8bc806d12c00
+          <idle>-0       [003] d.h3.   121.877959: drm_vblank_event_delivered: file=0000000000000000, crtc=0, seq=9509
+          <idle>-0       [003] d.h3.   121.877971: drm_vblank_event: crtc=0, seq=9509, time=121877927086, high-prec=true
+        modetest-1276    [000] .....   121.878109: atomic_committed: (drm_ioctl_kernel+0xb0/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+        modetest-1276    [000] .....   121.878134: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x400
+        modetest-1276    [000] .....   121.878144: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bc80403a028 framebuffer=0xffff8bc806d12c00
+          <idle>-0       [003] d.h3.   121.894626: drm_vblank_event_delivered: file=0000000000000000, crtc=0, seq=9510
+          <idle>-0       [003] d.h3.   121.894638: drm_vblank_event: crtc=0, seq=9510, time=121894592686, high-prec=true
+        modetest-1276    [000] .....   121.894751: atomic_committed: (drm_ioctl_kernel+0xb0/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+        modetest-1276    [000] .....   121.894773: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x400
+        modetest-1276    [000] .....   121.894785: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bc80403a028 framebuffer=0xffff8bc806d12c00
+          <idle>-0       [003] d.h3.   121.911294: drm_vblank_event_delivered: file=0000000000000000, crtc=0, seq=9511
+          <idle>-0       [003] d.h3.   121.911306: drm_vblank_event: crtc=0, seq=9511, time=121911258286, high-prec=true
+        modetest-1276    [000] .....   121.911409: atomic_committed: (drm_ioctl_kernel+0xb0/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+        modetest-1276    [000] .....   121.911432: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x400
+        modetest-1276    [000] .....   121.911443: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bc80403a028 framebuffer=0xffff8bc806d12c00
+          <idle>-0       [003] d.h3.   121.927957: drm_vblank_event_delivered: file=0000000000000000, crtc=0, seq=9512
+          <idle>-0       [003] d.h3.   121.927970: drm_vblank_event: crtc=0, seq=9512, time=121927923886, high-prec=true
+        modetest-1276    [000] .....   121.928082: atomic_committed: (drm_ioctl_kernel+0xb0/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+        modetest-1276    [000] .....   121.928105: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x400
+        modetest-1276    [000] .....   121.928115: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bc80403a028 framebuffer=0xffff8bc806d12c00
+          <idle>-0       [003] d.h3.   121.944626: drm_vblank_event_delivered: file=0000000000000000, crtc=0, seq=9513
+          <idle>-0       [003] d.h3.   121.944640: drm_vblank_event: crtc=0, seq=9513, time=121944589486, high-prec=true
+        modetest-1276    [000] .....   121.944739: atomic_committed: (drm_ioctl_kernel+0xb0/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+        modetest-1276    [000] .....   121.944760: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x400
+        modetest-1276    [000] .....   121.944771: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bc80403a028 framebuffer=0xffff8bc806d12c00
+          <idle>-0       [003] d.h3.   121.961292: drm_vblank_event_delivered: file=0000000000000000, crtc=0, seq=9514
+          <idle>-0       [003] d.h3.   121.961304: drm_vblank_event: crtc=0, seq=9514, time=121961255086, high-prec=true
+        modetest-1276    [000] .....   121.961406: atomic_committed: (drm_ioctl_kernel+0xb0/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+        modetest-1276    [000] .....   121.961427: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x400
+        modetest-1276    [000] .....   121.961438: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bc80403a028 framebuffer=0xffff8bc806d12c00
+          <idle>-0       [003] d.h3.   121.977951: drm_vblank_event_delivered: file=0000000000000000, crtc=0, seq=9515
+          <idle>-0       [003] d.h3.   121.977963: drm_vblank_event: crtc=0, seq=9515, time=121977920686, high-prec=true
+        modetest-1276    [000] .....   121.978062: atomic_committed: (drm_ioctl_kernel+0xb0/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+        modetest-1276    [000] .....   121.978084: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x400
+        modetest-1276    [000] .....   121.978117: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bc80403a028 framebuffer=0xffff8bc806d12c00
+          <idle>-0       [003] d.h3.   121.994616: drm_vblank_event_delivered: file=0000000000000000, crtc=0, seq=9516
+          <idle>-0       [003] d.h3.   121.994628: drm_vblank_event: crtc=0, seq=9516, time=121994586286, high-prec=true
+        modetest-1276    [000] .....   121.994674: atomic_committed: (drm_ioctl_kernel+0xb0/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+        modetest-1276    [000] .....   121.994696: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x400
+        modetest-1276    [000] .....   121.994706: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bc80403a028 framebuffer=0xffff8bc806d12c00
+          <idle>-0       [003] d.h3.   122.011285: drm_vblank_event_delivered: file=0000000000000000, crtc=0, seq=9517
+          <idle>-0       [003] d.h3.   122.011299: drm_vblank_event: crtc=0, seq=9517, time=122011251886, high-prec=true
+        modetest-1276    [000] .....   122.011382: atomic_committed: (drm_ioctl_kernel+0xb0/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+        modetest-1276    [000] .....   122.011400: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x400
+        modetest-1276    [000] .....   122.011410: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bc80403a028 framebuffer=0xffff8bc806d12c00
+          <idle>-0       [003] d.h3.   122.027947: drm_vblank_event_delivered: file=0000000000000000, crtc=0, seq=9518
+          <idle>-0       [003] d.h3.   122.027959: drm_vblank_event: crtc=0, seq=9518, time=122027917486, high-prec=true
+        modetest-1276    [000] .....   122.028054: atomic_committed: (drm_ioctl_kernel+0xb0/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+        modetest-1276    [000] .....   122.028072: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x400
+        modetest-1276    [000] .....   122.028080: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bc80403a028 framebuffer=0xffff8bc806d12c00
+          <idle>-0       [003] d.h3.   122.044616: drm_vblank_event_delivered: file=0000000000000000, crtc=0, seq=9519
+          <idle>-0       [003] d.h3.   122.044629: drm_vblank_event: crtc=0, seq=9519, time=122044583086, high-prec=true
+        modetest-1276    [000] .....   122.044720: atomic_committed: (drm_ioctl_kernel+0xb0/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+        modetest-1276    [000] .....   122.044741: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x400
+        modetest-1276    [000] .....   122.044751: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bc80403a028 framebuffer=0xffff8bc806d12c00
+          <idle>-0       [003] d.h3.   122.061283: drm_vblank_event_delivered: file=0000000000000000, crtc=0, seq=9520
+          <idle>-0       [003] d.h3.   122.061295: drm_vblank_event: crtc=0, seq=9520, time=122061248686, high-prec=true
+        modetest-1276    [000] .....   122.061396: atomic_committed: (drm_ioctl_kernel+0xb0/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+        modetest-1276    [000] .....   122.061416: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x400
+        modetest-1276    [000] .....   122.061427: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bc80403a028 framebuffer=0xffff8bc806d12c00
+          <idle>-0       [003] d.h3.   122.077953: drm_vblank_event_delivered: file=0000000000000000, crtc=0, seq=9521
+          <idle>-0       [003] d.h3.   122.077965: drm_vblank_event: crtc=0, seq=9521, time=122077914286, high-prec=true
+        modetest-1276    [000] .....   122.078074: atomic_committed: (drm_ioctl_kernel+0xb0/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+        modetest-1276    [000] .....   122.078121: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x400
+        modetest-1276    [000] .....   122.078132: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bc80403a028 framebuffer=0xffff8bc806d12c00
+          <idle>-0       [003] d.h3.   122.094612: drm_vblank_event_delivered: file=0000000000000000, crtc=0, seq=9522
+          <idle>-0       [003] d.h3.   122.094625: drm_vblank_event: crtc=0, seq=9522, time=122094579886, high-prec=true
+        modetest-1276    [000] .....   122.094731: atomic_committed: (drm_ioctl_kernel+0xb0/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+        modetest-1276    [000] .....   122.094749: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x400
+        modetest-1276    [000] .....   122.094759: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bc80403a028 framebuffer=0xffff8bc806d12c00
+          <idle>-0       [003] d.h3.   122.111276: drm_vblank_event_delivered: file=0000000000000000, crtc=0, seq=9523
+          <idle>-0       [003] d.h3.   122.111287: drm_vblank_event: crtc=0, seq=9523, time=122111245486, high-prec=true
+        modetest-1276    [000] .....   122.111385: atomic_committed: (drm_ioctl_kernel+0xb0/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+        modetest-1276    [000] .....   122.111401: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x400
+        modetest-1276    [000] .....   122.111409: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bc80403a028 framebuffer=0xffff8bc806d12c00
+          <idle>-0       [003] d.h3.   122.127943: drm_vblank_event_delivered: file=0000000000000000, crtc=0, seq=9524
+          <idle>-0       [003] d.h3.   122.127955: drm_vblank_event: crtc=0, seq=9524, time=122127911086, high-prec=true
+        modetest-1276    [000] .....   122.128070: atomic_committed: (drm_ioctl_kernel+0xb0/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+        modetest-1276    [000] .....   122.128087: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x400
+        modetest-1276    [000] .....   122.128096: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bc80403a028 framebuffer=0xffff8bc806d12c00
+          <idle>-0       [003] d.h3.   122.144609: drm_vblank_event_delivered: file=0000000000000000, crtc=0, seq=9525
+          <idle>-0       [003] d.h3.   122.144621: drm_vblank_event: crtc=0, seq=9525, time=122144576686, high-prec=true
+        modetest-1276    [000] .....   122.144719: atomic_committed: (drm_ioctl_kernel+0xb0/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+        modetest-1276    [000] .....   122.144739: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x400
+        modetest-1276    [000] .....   122.144749: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bc80403a028 framebuffer=0xffff8bc806d12c00
+          <idle>-0       [003] d.h3.   122.161276: drm_vblank_event_delivered: file=0000000000000000, crtc=0, seq=9526
+          <idle>-0       [003] d.h3.   122.161288: drm_vblank_event: crtc=0, seq=9526, time=122161242286, high-prec=true
+        modetest-1276    [000] .....   122.161391: atomic_committed: (drm_ioctl_kernel+0xb0/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+        modetest-1276    [000] .....   122.161411: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x400
+        modetest-1276    [000] .....   122.161421: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bc80403a028 framebuffer=0xffff8bc806d12c00
+          <idle>-0       [003] d.h3.   122.177944: drm_vblank_event_delivered: file=0000000000000000, crtc=0, seq=9527
+          <idle>-0       [003] d.h3.   122.177957: drm_vblank_event: crtc=0, seq=9527, time=122177907886, high-prec=true
+        modetest-1276    [000] .....   122.178057: atomic_committed: (drm_ioctl_kernel+0xb0/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+        modetest-1276    [000] .....   122.178077: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x400
+        modetest-1276    [000] .....   122.178111: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bc80403a028 framebuffer=0xffff8bc806d12c00
+          <idle>-0       [003] d.h3.   122.194604: drm_vblank_event_delivered: file=0000000000000000, crtc=0, seq=9528
+          <idle>-0       [003] d.h3.   122.194617: drm_vblank_event: crtc=0, seq=9528, time=122194573486, high-prec=true
+        modetest-1276    [000] .....   122.194686: atomic_committed: (drm_ioctl_kernel+0xb0/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+        modetest-1276    [000] .....   122.194703: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x400
+        modetest-1276    [000] .....   122.194711: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bc80403a028 framebuffer=0xffff8bc806d12c00
+          <idle>-0       [003] d.h3.   122.211272: drm_vblank_event_delivered: file=0000000000000000, crtc=0, seq=9529
+          <idle>-0       [003] d.h3.   122.211284: drm_vblank_event: crtc=0, seq=9529, time=122211239086, high-prec=true
+        modetest-1276    [000] .....   122.211341: atomic_committed: (drm_ioctl_kernel+0xb0/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+        modetest-1276    [000] .....   122.211346: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x400
+        modetest-1276    [000] .....   122.211349: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bc80403a028 framebuffer=0xffff8bc806d12c00
+          <idle>-0       [003] d.h3.   122.227938: drm_vblank_event_delivered: file=0000000000000000, crtc=0, seq=9530
+          <idle>-0       [003] d.h3.   122.227950: drm_vblank_event: crtc=0, seq=9530, time=122227904686, high-prec=true
+        modetest-1276    [000] .....   122.228038: atomic_committed: (drm_ioctl_kernel+0xb0/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+        modetest-1276    [000] .....   122.228078: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x400
+        modetest-1276    [000] .....   122.228080: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bc80403a028 framebuffer=0xffff8bc806d12c00
+          <idle>-0       [003] d.h3.   122.244603: drm_vblank_event_delivered: file=0000000000000000, crtc=0, seq=9531
+          <idle>-0       [003] d.h3.   122.244616: drm_vblank_event: crtc=0, seq=9531, time=122244570286, high-prec=true
+        modetest-1276    [000] .....   122.244664: atomic_committed: (drm_ioctl_kernel+0xb0/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+        modetest-1276    [000] .....   122.244669: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x400
+        modetest-1276    [000] .....   122.244672: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bc80403a028 framebuffer=0xffff8bc806d12c00
+          <idle>-0       [003] d.h3.   122.261271: drm_vblank_event_delivered: file=0000000000000000, crtc=0, seq=9532
+          <idle>-0       [003] d.h3.   122.261284: drm_vblank_event: crtc=0, seq=9532, time=122261235886, high-prec=true
+        modetest-1276    [000] .....   122.261338: atomic_committed: (drm_ioctl_kernel+0xb0/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+        modetest-1276    [000] .....   122.261343: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x400
+        modetest-1276    [000] .....   122.261345: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bc80403a028 framebuffer=0xffff8bc806d12c00
+          <idle>-0       [003] d.h3.   122.277934: drm_vblank_event_delivered: file=0000000000000000, crtc=0, seq=9533
+          <idle>-0       [003] d.h3.   122.277946: drm_vblank_event: crtc=0, seq=9533, time=122277901486, high-prec=true
+        modetest-1276    [000] .....   122.277995: atomic_committed: (drm_ioctl_kernel+0xb0/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+        modetest-1276    [000] .....   122.278000: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x400
+        modetest-1276    [000] .....   122.278003: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bc80403a028 framebuffer=0xffff8bc806d12c00
+          <idle>-0       [003] d.h3.   122.294597: drm_vblank_event_delivered: file=0000000000000000, crtc=0, seq=9534
+          <idle>-0       [003] d.h3.   122.294609: drm_vblank_event: crtc=0, seq=9534, time=122294567086, high-prec=true
+        modetest-1276    [000] .....   122.294656: atomic_committed: (drm_ioctl_kernel+0xb0/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+        modetest-1276    [000] .....   122.294660: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x400
+        modetest-1276    [000] .....   122.294663: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bc80403a028 framebuffer=0xffff8bc806d12c00
+          <idle>-0       [003] d.h3.   122.311264: drm_vblank_event_delivered: file=0000000000000000, crtc=0, seq=9535
+          <idle>-0       [003] d.h3.   122.311275: drm_vblank_event: crtc=0, seq=9535, time=122311232686, high-prec=true
+        modetest-1276    [000] .....   122.311329: atomic_committed: (drm_ioctl_kernel+0xb0/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+        modetest-1276    [000] .....   122.311334: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x400
+        modetest-1276    [000] .....   122.311336: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bc80403a028 framebuffer=0xffff8bc806d12c00
+          <idle>-0       [003] d.h3.   122.327938: drm_vblank_event_delivered: file=0000000000000000, crtc=0, seq=9536
+          <idle>-0       [003] d.h3.   122.327952: drm_vblank_event: crtc=0, seq=9536, time=122327898286, high-prec=true
+        modetest-1276    [000] .....   122.328055: atomic_committed: (drm_ioctl_kernel+0xb0/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+        modetest-1276    [000] .....   122.328059: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x400
+        modetest-1276    [000] .....   122.328062: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bc80403a028 framebuffer=0xffff8bc806d12c00
+          <idle>-0       [003] d.h3.   122.344595: drm_vblank_event_delivered: file=0000000000000000, crtc=0, seq=9537
+          <idle>-0       [003] d.h3.   122.344607: drm_vblank_event: crtc=0, seq=9537, time=122344563886, high-prec=true
+        modetest-1276    [000] .....   122.344655: atomic_committed: (drm_ioctl_kernel+0xb0/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+        modetest-1276    [000] .....   122.344659: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x400
+        modetest-1276    [000] .....   122.344662: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bc80403a028 framebuffer=0xffff8bc806d12c00
+          <idle>-0       [003] d.h3.   122.361266: drm_vblank_event_delivered: file=0000000000000000, crtc=0, seq=9538
+          <idle>-0       [003] d.h3.   122.361279: drm_vblank_event: crtc=0, seq=9538, time=122361229486, high-prec=true
+        modetest-1276    [000] .....   122.361333: atomic_committed: (drm_ioctl_kernel+0xb0/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+        modetest-1276    [000] .....   122.361337: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x400
+        modetest-1276    [000] .....   122.361339: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bc80403a028 framebuffer=0xffff8bc806d12c00
+          <idle>-0       [003] d.h3.   122.377927: drm_vblank_event_delivered: file=0000000000000000, crtc=0, seq=9539
+          <idle>-0       [003] d.h3.   122.377939: drm_vblank_event: crtc=0, seq=9539, time=122377895086, high-prec=true
+        modetest-1276    [000] .....   122.377968: atomic_committed: (drm_ioctl_kernel+0xb0/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+        modetest-1276    [000] .....   122.377972: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x400
+        modetest-1276    [000] .....   122.377974: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bc80403a028 framebuffer=0xffff8bc806d12c00
+          <idle>-0       [003] d.h3.   122.394592: drm_vblank_event_delivered: file=0000000000000000, crtc=0, seq=9540
+          <idle>-0       [003] d.h3.   122.394604: drm_vblank_event: crtc=0, seq=9540, time=122394560686, high-prec=true
+        modetest-1276    [000] .....   122.394656: atomic_committed: (drm_ioctl_kernel+0xb0/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+        modetest-1276    [000] .....   122.394661: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x400
+        modetest-1276    [000] .....   122.394664: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bc80403a028 framebuffer=0xffff8bc806d12c00
+          <idle>-0       [003] d.h3.   122.411259: drm_vblank_event_delivered: file=0000000000000000, crtc=0, seq=9541
+          <idle>-0       [003] d.h3.   122.411271: drm_vblank_event: crtc=0, seq=9541, time=122411226286, high-prec=true
+        modetest-1276    [000] .....   122.411325: atomic_committed: (drm_ioctl_kernel+0xb0/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+        modetest-1276    [000] .....   122.411329: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x400
+        modetest-1276    [000] .....   122.411332: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bc80403a028 framebuffer=0xffff8bc806d12c00
+          <idle>-0       [003] d.h3.   122.427924: drm_vblank_event_delivered: file=0000000000000000, crtc=0, seq=9542
+          <idle>-0       [003] d.h3.   122.427936: drm_vblank_event: crtc=0, seq=9542, time=122427891886, high-prec=true
+        modetest-1276    [000] .....   122.427983: atomic_committed: (drm_ioctl_kernel+0xb0/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+        modetest-1276    [000] .....   122.427988: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x400
+        modetest-1276    [000] .....   122.427991: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bc80403a028 framebuffer=0xffff8bc806d12c00
+          <idle>-0       [003] d.h3.   122.444589: drm_vblank_event_delivered: file=0000000000000000, crtc=0, seq=9543
+          <idle>-0       [003] d.h3.   122.444601: drm_vblank_event: crtc=0, seq=9543, time=122444557486, high-prec=true
+        modetest-1276    [000] .....   122.444648: atomic_committed: (drm_ioctl_kernel+0xb0/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+        modetest-1276    [000] .....   122.444652: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x400
+        modetest-1276    [000] .....   122.444654: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bc80403a028 framebuffer=0xffff8bc806d12c00
+          <idle>-0       [003] d.h3.   122.461257: drm_vblank_event_delivered: file=0000000000000000, crtc=0, seq=9544
+          <idle>-0       [003] d.h3.   122.461269: drm_vblank_event: crtc=0, seq=9544, time=122461223086, high-prec=true
+        modetest-1276    [000] .....   122.461320: atomic_committed: (drm_ioctl_kernel+0xb0/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+        modetest-1276    [000] .....   122.461325: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x400
+        modetest-1276    [000] .....   122.461328: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bc80403a028 framebuffer=0xffff8bc806d12c00
+          <idle>-0       [003] d.h3.   122.477925: drm_vblank_event_delivered: file=0000000000000000, crtc=0, seq=9545
+          <idle>-0       [003] d.h3.   122.477938: drm_vblank_event: crtc=0, seq=9545, time=122477888686, high-prec=true
+        modetest-1276    [000] .....   122.477988: atomic_committed: (drm_ioctl_kernel+0xb0/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+        modetest-1276    [000] .....   122.477993: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x400
+        modetest-1276    [000] .....   122.477996: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bc80403a028 framebuffer=0xffff8bc806d12c00
+          <idle>-0       [003] d.h3.   122.494587: drm_vblank_event_delivered: file=0000000000000000, crtc=0, seq=9546
+          <idle>-0       [003] d.h3.   122.494600: drm_vblank_event: crtc=0, seq=9546, time=122494554286, high-prec=true
+        modetest-1276    [000] .....   122.494652: atomic_committed: (drm_ioctl_kernel+0xb0/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+        modetest-1276    [000] .....   122.494657: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x400
+        modetest-1276    [000] .....   122.494660: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bc80403a028 framebuffer=0xffff8bc806d12c00
+          <idle>-0       [003] d.h3.   122.511249: drm_vblank_event_delivered: file=0000000000000000, crtc=0, seq=9547
+          <idle>-0       [003] d.h3.   122.511262: drm_vblank_event: crtc=0, seq=9547, time=122511219886, high-prec=true
+        modetest-1276    [000] .....   122.511313: atomic_committed: (drm_ioctl_kernel+0xb0/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+        modetest-1276    [000] .....   122.511318: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x400
+        modetest-1276    [000] .....   122.511320: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bc80403a028 framebuffer=0xffff8bc806d12c00
+          <idle>-0       [003] d.h3.   122.527919: drm_vblank_event_delivered: file=0000000000000000, crtc=0, seq=9548
+          <idle>-0       [003] d.h3.   122.527932: drm_vblank_event: crtc=0, seq=9548, time=122527885486, high-prec=true
+        modetest-1276    [000] .....   122.527983: atomic_committed: (drm_ioctl_kernel+0xb0/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+        modetest-1276    [000] .....   122.527988: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x400
+        modetest-1276    [000] .....   122.527991: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bc80403a028 framebuffer=0xffff8bc806d12c00
+          <idle>-0       [003] d.h3.   122.544582: drm_vblank_event_delivered: file=0000000000000000, crtc=0, seq=9549
+          <idle>-0       [003] d.h3.   122.544593: drm_vblank_event: crtc=0, seq=9549, time=122544551086, high-prec=true
+        modetest-1276    [000] .....   122.544643: atomic_committed: (drm_ioctl_kernel+0xb0/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+        modetest-1276    [000] .....   122.544647: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x400
+        modetest-1276    [000] .....   122.544650: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bc80403a028 framebuffer=0xffff8bc806d12c00
+          <idle>-0       [003] d.h3.   122.561249: drm_vblank_event_delivered: file=0000000000000000, crtc=0, seq=9550
+          <idle>-0       [003] d.h3.   122.561261: drm_vblank_event: crtc=0, seq=9550, time=122561216686, high-prec=true
+        modetest-1276    [000] .....   122.561312: atomic_committed: (drm_ioctl_kernel+0xb0/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+        modetest-1276    [000] .....   122.561317: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x400
+        modetest-1276    [000] .....   122.561319: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bc80403a028 framebuffer=0xffff8bc806d12c00
+          <idle>-0       [003] d.h3.   122.577913: drm_vblank_event_delivered: file=0000000000000000, crtc=0, seq=9551
+          <idle>-0       [003] d.h3.   122.577925: drm_vblank_event: crtc=0, seq=9551, time=122577882286, high-prec=true
+        modetest-1276    [000] .....   122.577972: atomic_committed: (drm_ioctl_kernel+0xb0/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+        modetest-1276    [000] .....   122.577976: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x400
+        modetest-1276    [000] .....   122.577979: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bc80403a028 framebuffer=0xffff8bc806d12c00
+          <idle>-0       [003] d.h3.   122.594585: drm_vblank_event_delivered: file=0000000000000000, crtc=0, seq=9552
+          <idle>-0       [003] d.h3.   122.594599: drm_vblank_event: crtc=0, seq=9552, time=122594547886, high-prec=true
+        modetest-1276    [000] .....   122.594660: atomic_committed: (drm_ioctl_kernel+0xb0/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+        modetest-1276    [000] .....   122.594665: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x400
+        modetest-1276    [000] .....   122.594667: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bc80403a028 framebuffer=0xffff8bc806d12c00
+          <idle>-0       [003] d.h3.   122.611244: drm_vblank_event_delivered: file=0000000000000000, crtc=0, seq=9553
+          <idle>-0       [003] d.h3.   122.611256: drm_vblank_event: crtc=0, seq=9553, time=122611213486, high-prec=true
+        modetest-1276    [000] .....   122.611305: atomic_committed: (drm_ioctl_kernel+0xb0/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+        modetest-1276    [000] .....   122.611310: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x400
+        modetest-1276    [000] .....   122.611312: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bc80403a028 framebuffer=0xffff8bc806d12c00
+          <idle>-0       [003] d.h3.   122.627912: drm_vblank_event_delivered: file=0000000000000000, crtc=0, seq=9554
+          <idle>-0       [003] d.h3.   122.627924: drm_vblank_event: crtc=0, seq=9554, time=122627879086, high-prec=true
+        modetest-1276    [000] .....   122.627953: atomic_committed: (drm_ioctl_kernel+0xb0/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+        modetest-1276    [000] .....   122.627957: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x400
+        modetest-1276    [000] .....   122.627960: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bc80403a028 framebuffer=0xffff8bc806d12c00
+          <idle>-0       [003] d.h3.   122.644580: drm_vblank_event_delivered: file=0000000000000000, crtc=0, seq=9555
+          <idle>-0       [003] d.h3.   122.644593: drm_vblank_event: crtc=0, seq=9555, time=122644544686, high-prec=true
+        modetest-1276    [000] .....   122.644647: atomic_committed: (drm_ioctl_kernel+0xb0/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+        modetest-1276    [000] .....   122.644651: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x400
+        modetest-1276    [000] .....   122.644654: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bc80403a028 framebuffer=0xffff8bc806d12c00
+          <idle>-0       [003] d.h3.   122.661248: drm_vblank_event_delivered: file=0000000000000000, crtc=0, seq=9556
+          <idle>-0       [003] d.h3.   122.661262: drm_vblank_event: crtc=0, seq=9556, time=122661210286, high-prec=true
+        modetest-1276    [000] .....   122.661316: atomic_committed: (drm_ioctl_kernel+0xb0/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+        modetest-1276    [000] .....   122.661321: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x400
+        modetest-1276    [000] .....   122.661323: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bc80403a028 framebuffer=0xffff8bc806d12c00
+          <idle>-0       [003] d.h3.   122.677909: drm_vblank_event_delivered: file=0000000000000000, crtc=0, seq=9557
+          <idle>-0       [003] d.h3.   122.677921: drm_vblank_event: crtc=0, seq=9557, time=122677875886, high-prec=true
+        modetest-1276    [000] .....   122.677973: atomic_committed: (drm_ioctl_kernel+0xb0/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+        modetest-1276    [000] .....   122.677978: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x400
+        modetest-1276    [000] .....   122.677980: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bc80403a028 framebuffer=0xffff8bc806d12c00
+          <idle>-0       [003] d.h3.   122.694574: drm_vblank_event_delivered: file=0000000000000000, crtc=0, seq=9558
+          <idle>-0       [003] d.h3.   122.694588: drm_vblank_event: crtc=0, seq=9558, time=122694541486, high-prec=true
+        modetest-1276    [000] .....   122.694640: atomic_committed: (drm_ioctl_kernel+0xb0/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+        modetest-1276    [000] .....   122.694645: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x400
+        modetest-1276    [000] .....   122.694647: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bc80403a028 framebuffer=0xffff8bc806d12c00
+          <idle>-0       [003] d.h3.   122.711238: drm_vblank_event_delivered: file=0000000000000000, crtc=0, seq=9559
+          <idle>-0       [003] d.h3.   122.711250: drm_vblank_event: crtc=0, seq=9559, time=122711207086, high-prec=true
+        modetest-1276    [000] .....   122.711300: atomic_committed: (drm_ioctl_kernel+0xb0/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+        modetest-1276    [000] .....   122.711304: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x400
+        modetest-1276    [000] .....   122.711307: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bc80403a028 framebuffer=0xffff8bc806d12c00
+          <idle>-0       [003] d.h3.   122.727905: drm_vblank_event_delivered: file=0000000000000000, crtc=0, seq=9560
+          <idle>-0       [003] d.h3.   122.727917: drm_vblank_event: crtc=0, seq=9560, time=122727872686, high-prec=true
+        modetest-1276    [000] .....   122.727968: atomic_committed: (drm_ioctl_kernel+0xb0/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+        modetest-1276    [000] .....   122.727972: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x400
+        modetest-1276    [000] .....   122.727974: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bc80403a028 framebuffer=0xffff8bc806d12c00
+          <idle>-0       [003] d.h3.   122.744570: drm_vblank_event_delivered: file=0000000000000000, crtc=0, seq=9561
+          <idle>-0       [003] d.h3.   122.744582: drm_vblank_event: crtc=0, seq=9561, time=122744538286, high-prec=true
+        modetest-1276    [000] .....   122.744630: atomic_committed: (drm_ioctl_kernel+0xb0/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+        modetest-1276    [000] .....   122.744634: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x400
+        modetest-1276    [000] .....   122.744637: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bc80403a028 framebuffer=0xffff8bc806d12c00
+          <idle>-0       [003] d.h3.   122.761236: drm_vblank_event_delivered: file=0000000000000000, crtc=0, seq=9562
+          <idle>-0       [003] d.h3.   122.761248: drm_vblank_event: crtc=0, seq=9562, time=122761203886, high-prec=true
+        modetest-1276    [000] .....   122.761291: atomic_committed: (drm_ioctl_kernel+0xb0/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+        modetest-1276    [000] .....   122.761295: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x400
+        modetest-1276    [000] .....   122.761298: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bc80403a028 framebuffer=0xffff8bc806d12c00
+          <idle>-0       [003] d.h3.   122.777902: drm_vblank_event_delivered: file=0000000000000000, crtc=0, seq=9563
+          <idle>-0       [003] d.h3.   122.777914: drm_vblank_event: crtc=0, seq=9563, time=122777869486, high-prec=true
+        modetest-1276    [000] .....   122.777962: atomic_committed: (drm_ioctl_kernel+0xb0/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+        modetest-1276    [000] .....   122.777966: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x400
+        modetest-1276    [000] .....   122.777969: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bc80403a028 framebuffer=0xffff8bc806d12c00
+          <idle>-0       [003] d.h3.   122.794566: drm_vblank_event_delivered: file=0000000000000000, crtc=0, seq=9564
+          <idle>-0       [003] d.h3.   122.794578: drm_vblank_event: crtc=0, seq=9564, time=122794535086, high-prec=true
+        modetest-1276    [000] .....   122.794628: atomic_committed: (drm_ioctl_kernel+0xb0/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+        modetest-1276    [000] .....   122.794633: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x400
+        modetest-1276    [000] .....   122.794636: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bc80403a028 framebuffer=0xffff8bc806d12c00
+          <idle>-0       [003] d.h3.   122.811235: drm_vblank_event_delivered: file=0000000000000000, crtc=0, seq=9565
+          <idle>-0       [003] d.h3.   122.811247: drm_vblank_event: crtc=0, seq=9565, time=122811200686, high-prec=true
+        modetest-1276    [000] .....   122.811301: atomic_committed: (drm_ioctl_kernel+0xb0/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+        modetest-1276    [000] .....   122.811306: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x400
+        modetest-1276    [000] .....   122.811308: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bc80403a028 framebuffer=0xffff8bc806d12c00
+          <idle>-0       [003] d.h3.   122.827899: drm_vblank_event_delivered: file=0000000000000000, crtc=0, seq=9566
+          <idle>-0       [003] d.h3.   122.827911: drm_vblank_event: crtc=0, seq=9566, time=122827866286, high-prec=true
+        modetest-1276    [000] .....   122.827943: atomic_committed: (drm_ioctl_kernel+0xb0/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+        modetest-1276    [000] .....   122.827947: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x400
+        modetest-1276    [000] .....   122.827950: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bc80403a028 framebuffer=0xffff8bc806d12c00
+          <idle>-0       [003] d.h3.   122.844565: drm_vblank_event_delivered: file=0000000000000000, crtc=0, seq=9567
+          <idle>-0       [003] d.h3.   122.844577: drm_vblank_event: crtc=0, seq=9567, time=122844531886, high-prec=true
+        modetest-1276    [000] .....   122.844631: atomic_committed: (drm_ioctl_kernel+0xb0/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+        modetest-1276    [000] .....   122.844635: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x400
+        modetest-1276    [000] .....   122.844638: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bc80403a028 framebuffer=0xffff8bc806d12c00
+          <idle>-0       [003] d.h3.   122.861227: drm_vblank_event_delivered: file=0000000000000000, crtc=0, seq=9568
+          <idle>-0       [003] d.h3.   122.861238: drm_vblank_event: crtc=0, seq=9568, time=122861197486, high-prec=true
+        modetest-1276    [000] .....   122.861281: atomic_committed: (drm_ioctl_kernel+0xb0/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+        modetest-1276    [000] .....   122.861285: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x400
+        modetest-1276    [000] .....   122.861288: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bc80403a028 framebuffer=0xffff8bc806d12c00
+          <idle>-0       [003] d.h3.   122.877895: drm_vblank_event_delivered: file=0000000000000000, crtc=0, seq=9569
+          <idle>-0       [003] d.h3.   122.877907: drm_vblank_event: crtc=0, seq=9569, time=122877863086, high-prec=true
+        modetest-1276    [000] .....   122.877956: atomic_committed: (drm_ioctl_kernel+0xb0/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+        modetest-1276    [000] .....   122.877960: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x400
+        modetest-1276    [000] .....   122.877963: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bc80403a028 framebuffer=0xffff8bc806d12c00
+          <idle>-0       [003] d.h3.   122.894561: drm_vblank_event_delivered: file=0000000000000000, crtc=0, seq=9570
+          <idle>-0       [003] d.h3.   122.894573: drm_vblank_event: crtc=0, seq=9570, time=122894528686, high-prec=true
+        modetest-1276    [000] .....   122.894623: atomic_committed: (drm_ioctl_kernel+0xb0/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+        modetest-1276    [000] .....   122.894628: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x400
+        modetest-1276    [000] .....   122.894631: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bc80403a028 framebuffer=0xffff8bc806d12c00
+          <idle>-0       [003] d.h3.   122.911227: drm_vblank_event_delivered: file=0000000000000000, crtc=0, seq=9571
+          <idle>-0       [003] d.h3.   122.911239: drm_vblank_event: crtc=0, seq=9571, time=122911194286, high-prec=true
+        modetest-1276    [000] .....   122.911288: atomic_committed: (drm_ioctl_kernel+0xb0/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+        modetest-1276    [000] .....   122.911292: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x400
+        modetest-1276    [000] .....   122.911295: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bc80403a028 framebuffer=0xffff8bc806d12c00
+          <idle>-0       [003] d.h3.   122.927893: drm_vblank_event_delivered: file=0000000000000000, crtc=0, seq=9572
+          <idle>-0       [003] d.h3.   122.927906: drm_vblank_event: crtc=0, seq=9572, time=122927859886, high-prec=true
+        modetest-1276    [000] .....   122.927951: atomic_committed: (drm_ioctl_kernel+0xb0/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+        modetest-1276    [000] .....   122.927955: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x400
+        modetest-1276    [000] .....   122.927958: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bc80403a028 framebuffer=0xffff8bc806d12c00
+          <idle>-0       [003] d.h3.   122.944559: drm_vblank_event_delivered: file=0000000000000000, crtc=0, seq=9573
+          <idle>-0       [003] d.h3.   122.944572: drm_vblank_event: crtc=0, seq=9573, time=122944525486, high-prec=true
+        modetest-1276    [000] .....   122.944624: atomic_committed: (drm_ioctl_kernel+0xb0/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+        modetest-1276    [000] .....   122.944629: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x400
+        modetest-1276    [000] .....   122.944632: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bc80403a028 framebuffer=0xffff8bc806d12c00
+          <idle>-0       [003] d.h3.   122.961224: drm_vblank_event_delivered: file=0000000000000000, crtc=0, seq=9574
+          <idle>-0       [003] d.h3.   122.961236: drm_vblank_event: crtc=0, seq=9574, time=122961191086, high-prec=true
+        modetest-1276    [000] .....   122.961288: atomic_committed: (drm_ioctl_kernel+0xb0/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+        modetest-1276    [000] .....   122.961292: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x400
+        modetest-1276    [000] .....   122.961295: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bc80403a028 framebuffer=0xffff8bc806d12c00
+          <idle>-0       [003] d.h3.   122.977890: drm_vblank_event_delivered: file=0000000000000000, crtc=0, seq=9575
+          <idle>-0       [003] d.h3.   122.977902: drm_vblank_event: crtc=0, seq=9575, time=122977856686, high-prec=true
+        modetest-1276    [000] .....   122.977951: atomic_committed: (drm_ioctl_kernel+0xb0/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+        modetest-1276    [000] .....   122.977956: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x400
+        modetest-1276    [000] .....   122.977959: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bc80403a028 framebuffer=0xffff8bc806d12c00
+          <idle>-0       [003] d.h3.   122.994555: drm_vblank_event_delivered: file=0000000000000000, crtc=0, seq=9576
+          <idle>-0       [003] d.h3.   122.994567: drm_vblank_event: crtc=0, seq=9576, time=122994522286, high-prec=true
+        modetest-1276    [000] .....   122.994617: atomic_committed: (drm_ioctl_kernel+0xb0/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+        modetest-1276    [000] .....   122.994622: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x400
+        modetest-1276    [000] .....   122.994624: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bc80403a028 framebuffer=0xffff8bc806d12c00
+          <idle>-0       [003] d.h3.   123.011220: drm_vblank_event_delivered: file=0000000000000000, crtc=0, seq=9577
+          <idle>-0       [003] d.h3.   123.011233: drm_vblank_event: crtc=0, seq=9577, time=123011187886, high-prec=true
+        modetest-1276    [000] .....   123.011282: atomic_committed: (drm_ioctl_kernel+0xb0/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+        modetest-1276    [000] .....   123.011287: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x400
+        modetest-1276    [000] .....   123.011289: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bc80403a028 framebuffer=0xffff8bc806d12c00
+          <idle>-0       [003] d.h3.   123.027886: drm_vblank_event_delivered: file=0000000000000000, crtc=0, seq=9578
+          <idle>-0       [003] d.h3.   123.027899: drm_vblank_event: crtc=0, seq=9578, time=123027853486, high-prec=true
+        modetest-1276    [000] .....   123.027950: atomic_committed: (drm_ioctl_kernel+0xb0/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+        modetest-1276    [000] .....   123.027955: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x400
+        modetest-1276    [000] .....   123.027959: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bc80403a028 framebuffer=0xffff8bc806d12c00
+          <idle>-0       [003] d.h3.   123.044550: drm_vblank_event_delivered: file=0000000000000000, crtc=0, seq=9579
+          <idle>-0       [003] d.h3.   123.044562: drm_vblank_event: crtc=0, seq=9579, time=123044519086, high-prec=true
+        modetest-1276    [000] .....   123.044607: atomic_committed: (drm_ioctl_kernel+0xb0/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+        modetest-1276    [000] .....   123.044611: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x400
+        modetest-1276    [000] .....   123.044614: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bc80403a028 framebuffer=0xffff8bc806d12c00
+          <idle>-0       [003] d.h3.   123.061218: drm_vblank_event_delivered: file=0000000000000000, crtc=0, seq=9580
+          <idle>-0       [003] d.h3.   123.061230: drm_vblank_event: crtc=0, seq=9580, time=123061184686, high-prec=true
+        modetest-1276    [000] .....   123.061272: atomic_committed: (drm_ioctl_kernel+0xb0/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+        modetest-1276    [000] .....   123.061276: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x400
+        modetest-1276    [000] .....   123.061279: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bc80403a028 framebuffer=0xffff8bc806d12c00
+          <idle>-0       [003] d.h3.   123.077891: drm_vblank_event_delivered: file=0000000000000000, crtc=0, seq=9581
+          <idle>-0       [003] d.h3.   123.077905: drm_vblank_event: crtc=0, seq=9581, time=123077850286, high-prec=true
+        modetest-1276    [000] .....   123.077968: atomic_committed: (drm_ioctl_kernel+0xb0/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+        modetest-1276    [000] .....   123.077972: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x400
+        modetest-1276    [000] .....   123.077975: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bc80403a028 framebuffer=0xffff8bc806d12c00
+          <idle>-0       [003] d.h3.   123.094548: drm_vblank_event_delivered: file=0000000000000000, crtc=0, seq=9582
+          <idle>-0       [003] d.h3.   123.094559: drm_vblank_event: crtc=0, seq=9582, time=123094515886, high-prec=true
+        modetest-1276    [000] .....   123.094608: atomic_committed: (drm_ioctl_kernel+0xb0/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+        modetest-1276    [000] .....   123.094612: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x400
+        modetest-1276    [000] .....   123.094615: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bc80403a028 framebuffer=0xffff8bc806d12c00
+          <idle>-0       [003] d.h3.   123.111215: drm_vblank_event_delivered: file=0000000000000000, crtc=0, seq=9583
+          <idle>-0       [003] d.h3.   123.111228: drm_vblank_event: crtc=0, seq=9583, time=123111181486, high-prec=true
+        modetest-1276    [000] .....   123.111282: atomic_committed: (drm_ioctl_kernel+0xb0/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+        modetest-1276    [000] .....   123.111286: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x400
+        modetest-1276    [000] .....   123.111289: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bc80403a028 framebuffer=0xffff8bc806d12c00
+          <idle>-0       [003] d.h3.   123.127880: drm_vblank_event_delivered: file=0000000000000000, crtc=0, seq=9584
+          <idle>-0       [003] d.h3.   123.127892: drm_vblank_event: crtc=0, seq=9584, time=123127847086, high-prec=true
+        modetest-1276    [000] .....   123.127943: atomic_committed: (drm_ioctl_kernel+0xb0/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+        modetest-1276    [000] .....   123.127947: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x400
+        modetest-1276    [000] .....   123.127950: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bc80403a028 framebuffer=0xffff8bc806d12c00
+          <idle>-0       [003] d.h3.   123.144543: drm_vblank_event_delivered: file=0000000000000000, crtc=0, seq=9585
+          <idle>-0       [003] d.h3.   123.144555: drm_vblank_event: crtc=0, seq=9585, time=123144512686, high-prec=true
+        modetest-1276    [000] .....   123.144581: atomic_committed: (drm_ioctl_kernel+0xb0/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+        modetest-1276    [000] .....   123.144585: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x400
+        modetest-1276    [000] .....   123.144588: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bc80403a028 framebuffer=0xffff8bc806d12c00
+          <idle>-0       [003] d.h3.   123.161214: drm_vblank_event_delivered: file=0000000000000000, crtc=0, seq=9586
+          <idle>-0       [003] d.h3.   123.161227: drm_vblank_event: crtc=0, seq=9586, time=123161178286, high-prec=true
+        modetest-1276    [000] .....   123.161280: atomic_committed: (drm_ioctl_kernel+0xb0/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+        modetest-1276    [000] .....   123.161284: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x400
+        modetest-1276    [000] .....   123.161287: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bc80403a028 framebuffer=0xffff8bc806d12c00
+          <idle>-0       [003] d.h3.   123.177876: drm_vblank_event_delivered: file=0000000000000000, crtc=0, seq=9587
+          <idle>-0       [003] d.h3.   123.177887: drm_vblank_event: crtc=0, seq=9587, time=123177843886, high-prec=true
+        modetest-1276    [000] .....   123.177917: atomic_committed: (drm_ioctl_kernel+0xb0/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+        modetest-1276    [000] .....   123.177921: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x400
+        modetest-1276    [000] .....   123.177924: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bc80403a028 framebuffer=0xffff8bc806d12c00
+          <idle>-0       [003] d.h3.   123.194539: drm_vblank_event_delivered: file=0000000000000000, crtc=0, seq=9588
+          <idle>-0       [003] d.h3.   123.194551: drm_vblank_event: crtc=0, seq=9588, time=123194509486, high-prec=true
+        modetest-1276    [000] .....   123.194601: atomic_committed: (drm_ioctl_kernel+0xb0/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+        modetest-1276    [000] .....   123.194605: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x400
+        modetest-1276    [000] .....   123.194608: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bc80403a028 framebuffer=0xffff8bc806d12c00
+          <idle>-0       [003] d.h3.   123.211207: drm_vblank_event_delivered: file=0000000000000000, crtc=0, seq=9589
+          <idle>-0       [003] d.h3.   123.211219: drm_vblank_event: crtc=0, seq=9589, time=123211175086, high-prec=true
+        modetest-1276    [000] .....   123.211270: atomic_committed: (drm_ioctl_kernel+0xb0/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+        modetest-1276    [000] .....   123.211274: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x400
+        modetest-1276    [000] .....   123.211277: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bc80403a028 framebuffer=0xffff8bc806d12c00
+          <idle>-0       [003] d.h3.   123.227876: drm_vblank_event_delivered: file=0000000000000000, crtc=0, seq=9590
+          <idle>-0       [003] d.h3.   123.227889: drm_vblank_event: crtc=0, seq=9590, time=123227840686, high-prec=true
+        modetest-1276    [000] .....   123.227944: atomic_committed: (drm_ioctl_kernel+0xb0/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+        modetest-1276    [000] .....   123.227962: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x400
+        modetest-1276    [000] .....   123.227965: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bc80403a028 framebuffer=0xffff8bc806d12c00
+          <idle>-0       [003] d.h3.   123.244538: drm_vblank_event_delivered: file=0000000000000000, crtc=0, seq=9591
+          <idle>-0       [003] d.h3.   123.244550: drm_vblank_event: crtc=0, seq=9591, time=123244506286, high-prec=true
+        modetest-1276    [000] .....   123.244595: atomic_committed: (drm_ioctl_kernel+0xb0/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+        modetest-1276    [000] .....   123.244601: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x400
+        modetest-1276    [000] .....   123.244603: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bc80403a028 framebuffer=0xffff8bc806d12c00
+          <idle>-0       [003] d.h3.   123.261207: drm_vblank_event_delivered: file=0000000000000000, crtc=0, seq=9592
+          <idle>-0       [003] d.h3.   123.261220: drm_vblank_event: crtc=0, seq=9592, time=123261171886, high-prec=true
+        modetest-1276    [000] .....   123.261270: atomic_committed: (drm_ioctl_kernel+0xb0/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+        modetest-1276    [000] .....   123.261275: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x400
+        modetest-1276    [000] .....   123.261278: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bc80403a028 framebuffer=0xffff8bc806d12c00
+          <idle>-0       [003] d.h3.   123.277871: drm_vblank_event_delivered: file=0000000000000000, crtc=0, seq=9593
+          <idle>-0       [003] d.h3.   123.277883: drm_vblank_event: crtc=0, seq=9593, time=123277837486, high-prec=true
+        modetest-1276    [000] .....   123.277928: atomic_committed: (drm_ioctl_kernel+0xb0/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+        modetest-1276    [000] .....   123.277933: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x400
+        modetest-1276    [000] .....   123.277936: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bc80403a028 framebuffer=0xffff8bc806d12c00
+          <idle>-0       [003] d.h3.   123.294535: drm_vblank_event_delivered: file=0000000000000000, crtc=0, seq=9594
+          <idle>-0       [003] d.h3.   123.294547: drm_vblank_event: crtc=0, seq=9594, time=123294503086, high-prec=true
+        modetest-1276    [000] .....   123.294600: atomic_committed: (drm_ioctl_kernel+0xb0/0x100 [drm] <- drm_mode_atomic_ioctl) result=0
+        modetest-1276    [000] .....   123.294605: atomic_commit: (drm_mode_atomic_ioctl+0x4/0xdf0 [drm]) flags=0x400
+        modetest-1276    [000] .....   123.294608: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bc80403a028 framebuffer=0xffff8bc806d12c00
+            bash-1255    [000] .....   123.296396: tracing_mark_write: frametrace stop

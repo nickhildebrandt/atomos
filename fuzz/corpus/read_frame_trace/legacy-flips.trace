@@ -1,0 +1,17 @@
+# tracer: nop
+#
+# entries-in-buffer/entries-written: 543/543   #P:4
+#
+#                                _-----=> irqs-off/BH-disabled
+#                               / _----=> need-resched
+#                              | / _---=> hardirq/softirq
+#                              || / _--=> preempt-depth
+#                              ||| / _-=> migrate-disable
+#                              |||| /     delay
+#           TASK-PID     CPU#  |||||  TIMESTAMP  FUNCTION
+#              | |         |   |||||     |         |
+            bash-1972    [002] .....   107.507279: tracing_mark_write: frametrace start
+            bash-1972    [002] .....   107.507356: tracing_mark_write: frametrace trigger steady
+          <idle>-0       [002] d.h3.   107.519552: drm_vblank_event_delivered: file=000000009ec755d9, crtc=0, seq=4573
+          <idle>-0       [002] dNh3.   107.519606: drm_vblank_event: crtc=0, seq=4573, time=107519462422, high-prec=true
+        modetest-1996    [002] .....   107.519687: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff889a88abc028 framebuffer=0xffff889ab96f6540

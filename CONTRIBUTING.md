@@ -677,7 +677,12 @@ place of GeoClue: one process that holds the access points, the lookup's
 key and the true position, and hands an application only what its grant
 allows; and [decision 0216](docs/decisions/0216-a-peer-s-identity-by-its-pidfd.md),
 which made the judgment of a caller by its pidfd a crate of its own,
-`atomos-peer`, so that every service that judges one judges it one way; and [decision 0228](docs/decisions/0228-the-d-bus-broker-s-core.md), which
+`atomos-peer`, so that every service that judges one judges it one way; and
+[decision 0225](docs/decisions/0225-the-fluidity-harness.md), which made
+the fluidity harness of the atomos Desktop -- the kernel's trace of the
+display recorded, read and judged, every dropped frame counted by the
+kernel alone -- a harness of its own, never shipped, which the desktop's
+QEMU suites and a person run alike through `cargo xtask frametrace`; and [decision 0228](docs/decisions/0228-the-d-bus-broker-s-core.md), which
 made the D-Bus broker's core a crate of its own beside the codec: the
 bus's names, match rules and routing are one program's, and the codec is
 every client's; and [decision
@@ -762,8 +767,8 @@ can test.
 | `atomos-epoch` | What the build scripts share to work out a cache epoch from source: the files under a place, in a fixed order, the crates a manifest links and the versions the lock pins them at, and FNV-1a over their bytes |
 | `atomos-version` | The exact atomos a program is: the workspace's version and the commit it was built from, said one way by every program |
 | `atomos-revision` | The revision a build is made from, as the tooling states it from Git: the commit, whether the tree was not shown to be it, and the day it was committed, read and their form checked for the build script of atomos-version |
-| `atomos-xtask` | The one entry to the workspace's own tasks, run as `cargo xtask`: the CI's driver, the judge of times, the host's setup, and the manual's, the desktop's, the website's and the oracles' tasks handed to their own program; never shipped |
-| `atomos-ci` | The CI's driver, run as `cargo xtask ci`: the stages planned as jobs on the machine's measured cores and memory, the one jobserver every cargo shares, each program started supervised, each run's times kept and judged, and the host's tools checked before a job starts and set up on asking; never shipped |
+| `atomos-xtask` | The one entry to the workspace's own tasks, run as `cargo xtask`: the CI's driver, the judge of times, the host's setup, the desktop's fluidity harness, and the manual's, the desktop's, the website's and the oracles' tasks handed to their own program; never shipped |
+| `atomos-ci` | The CI's driver, run as `cargo xtask ci`: the stages planned as jobs on the machine's measured cores and memory, the one jobserver every cargo shares, each program started supervised, each run's times kept and judged, and the host's tools checked before a job starts and set up on asking; and the desktop's fluidity harness given its commands' grammar, as `cargo xtask frametrace`; never shipped |
 | `atomos-conformance` | The repository's rules as pure functions over the tree a commit holds, each read from the syntax tree of its files, each with the breakers that show it can fail |
 | `atomos-manual-build` | The atomos Manual built and checked, the atomos Desktop gathered as a release lays it, the website built with the manual, and the Debian packages the oracles ask pinned and laid out: the workspace's tasks that link the product, started by `cargo xtask` as a program of their own; never shipped |
 | `atomos-cryptography` | The one place atomos's own code chooses cryptography (decision 0074): the policy as data, and the digests, randomness, secrets, seals, password and key derivation, MACs and TLS every other crate asks it for -- with the socket TLS is made over, which every socket given a timeout is read through (§5d rule 38) |
@@ -814,6 +819,7 @@ can test.
 | `atomos-camera-model` | The Camera's model, without a screen: GNOME Camera's choice of a camera and its mode, the pictures' and videos' names and profiles, their orientation and the states of capture ported |
 | `atomos-camera` | The Camera of the atomos Desktop: GNOME Camera ported to Rust on GTK 4, libadwaita and GStreamer, reaching the camera through the Camera portal and PipeWire |
 | `atomos-scan` | The vulnerability scan (round 16): the feeds it reads -- Debian's security tracker, OSV, NVD, CISA's KEV and FIRST's EPSS -- fetched over `atomos-https`, held to their digests and kept; what an image's bill of materials names matched against them; and the findings, one model for every kind a scan reports |
+| `atomos-frametrace` | The fluidity harness of the atomos Desktop: the kernel's frame trace recorded through tracefs and read, frames, dropped frames, slack and input to latch measured from it alone, each with its noise model, runs judged valid and a batch gated, and the compositor's own frame records held to the kernel's; never shipped |
 | `atomos-system-monitor-model` | The System Monitor's model, without a screen: GNOME System Monitor's processes, resources and file systems ported, the kernel's files under /proc read by pure parsers and signals sent through a process's pidfd |
 | `atomos-system-monitor` | The System Monitor of the atomos Desktop: GNOME System Monitor ported to Rust on GTK 4 and libadwaita |
 | `atomos-system-settings-model` | The Settings' model, without a screen: GNOME Settings' panels, their search and what each page shows, made of the state the service that owns each setting reports |
@@ -1191,12 +1197,16 @@ inherited from the workspace, each by the crate it is:
 - `atomos-xtask` depends on `atomos-ci` alone, and `atomos-ci` on
   `atomos-conformance`, whose rules it runs over the index, on
   `atomos-output` and `atomos-error`, as every tool shows what it does
-  and says its last word, and on `atomos-syscall-process`, whose signals
-  it notes and sends and whose children it reaps; `atomos-conformance` is
-  a leaf. None of the three links the product, so that the driver
-  compiles in seconds after a change of it and builds while a product
-  crate does not, as the commit-msg hook needs (decisions 0059 and 0200),
-  and nothing depends on them.
+  and says its last word, on `atomos-syscall-process`, whose signals
+  it notes and sends and whose children it reaps, and on
+  `atomos-frametrace`, the desktop's fluidity harness, whose commands its
+  `frametrace` task gives their grammar (decision 0225);
+  `atomos-conformance` is a leaf. None of them links the product, so that
+  the driver compiles in seconds after a change of it and builds while a
+  product crate does not, as the commit-msg hook needs (decisions 0059 and
+  0200), and nothing depends on them. The program runs in the repository,
+  or copied into a test guest to record a trace there, never on a machine
+  atomos builds.
 - `atomos-manual-build` depends on `atomos-cli`, whose grammar the manual's command
   reference is written from and whose manual pages it holds to that grammar
   (decision 0071), on `atomos-output`, on `atomos-error`, whose one line
@@ -1217,6 +1227,18 @@ inherited from the workspace, each by the crate it is:
   hold every bill of materials a build writes to CycloneDX's own schema
   through it (decision 0119). It is a check, not the product's, and the
   direction table names it on no crate's line.
+- `atomos-frametrace` depends on `atomos-output`, through which its
+  commands say what they judged, and on nothing else of this project.
+  `atomos-ci` depends on it, whose `cargo xtask frametrace` gives its
+  commands their grammar -- every tool of the project lives in the CI
+  folder -- and nothing else does but as a development dependency: the
+  desktop's QEMU suites judge their traces with it (roadmap M22.32), and
+  no crate of a build reaches it. It reads the kernel's
+  trace of the display, never the compositor's own word, so that it judges
+  any compositor alike; the compositor's frame records are held to it, and
+  the compositor writes them by its own copy of the format, held to the
+  harness's fixtures (§5d rule 4, [decision
+  0225](docs/decisions/0225-the-fluidity-harness.md)).
 - `atomos-testkit` is the exception that proves it: **it
   holds the harness** — the QEMU driver and the pieces it boots — so it may
   depend on the crates it boots, `atomos-image` to build one and `atomos-init`
@@ -1590,6 +1612,11 @@ rule.
    timeouts it waits by (rule 35) -- and only ever a development dependency
    too (decision 0104). So is `atomos-cyclonedx`, the check of a bill of
    materials against CycloneDX's own schema (decision 0119).
+   `atomos-frametrace`, the fluidity harness, which records and judges a
+   trace, is harness too, never shipped: no crate of a build depends on
+   it, the desktop's QEMU suites only as a development dependency, and its
+   one other dependent is `atomos-ci`, the CI's driver, itself never
+   shipped, whose `cargo xtask frametrace` runs it (decision 0225).
 4. **Another's code is a dependency as published, or adopted** (decision
    0149): there is no third way -- no fork, no `[patch]` table, no copy
    kept as upstream wrote it. Code taken in is adopted: a member under

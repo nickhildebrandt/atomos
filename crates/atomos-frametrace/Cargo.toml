@@ -1,0 +1,27 @@
+[package]
+name = "atomos-frametrace"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The fluidity harness of the atomos Desktop: the kernel's frame trace recorded through tracefs and read, frames, dropped frames, slack and input to latch measured from it alone, each with its noise model, runs judged valid and a batch gated, and the compositor's own frame records held to the kernel's; never shipped"
+
+[dependencies]
+# How the harness shows what it does, as every atomos tool does (§6b).
+atomos-output = { workspace = true }
+# The compositor's frame records: a JSON object each, as its debug Varlink
+# interface serves them (desktop-quality FL-15, decision 0225).
+serde = { workspace = true, features = ["derive"] }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# A test's failure said with every cause under it (§5d rule 39).
+atomos-error = { workspace = true }
+# The statistics' properties, and the reader over every line it is handed.
+proptest = { workspace = true }
+
+[lints]
+workspace = true

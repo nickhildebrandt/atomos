@@ -2045,13 +2045,23 @@ check_dependency_direction() {
         # rules read from the index, what it does shown as every tool shows
         # it, its last word said as every program's is (§5d rule 39), and
         # its signals, its jobs' groups and its reaping made through the
-        # calls beneath atomos-syscall. No crate of the product: the
-        # commit-msg hook builds it from a tree whose product may not build
-        # (decision 0059). Nothing depends on it but cargo xtask.
-        "atomos-ci: atomos-conformance atomos-error atomos-output atomos-syscall-process"
+        # calls beneath atomos-syscall. Beside the pipeline, the desktop's
+        # fluidity harness, whose commands its `frametrace` task gives their
+        # grammar, as every tool of the project lives in the CI folder
+        # (decision 0225). No crate of the product: the commit-msg hook
+        # builds it from a tree whose product may not build (decision
+        # 0059). Nothing depends on it but cargo xtask.
+        "atomos-ci: atomos-conformance atomos-error atomos-output atomos-syscall-process atomos-frametrace"
         # The repository's rules as pure functions over a tree (decision
         # 0200): a leaf, read by the driver and by nothing shipped.
         "atomos-conformance:"
+        # The fluidity harness (decision 0225): on the right-hand side of
+        # atomos-ci's line alone, whose `frametrace` task runs it, so that
+        # no crate of a build depends on it -- the desktop's QEMU suites
+        # judge their traces with it -- and saying what it judged as every
+        # tool does. No crate of the product, so that the driver builds
+        # while the product does not.
+        "atomos-frametrace: atomos-output"
         # The workspace's tasks that link the product, never shipped
         # (decision 0070), started by cargo xtask (decision 0200): the
         # manual built from atomos-cli's grammar (decision 0071), shown as
