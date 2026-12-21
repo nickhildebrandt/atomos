@@ -522,7 +522,7 @@ fn floor_held(asked: &Floored<'_>) -> Vec<String> {
          echo \"{read_at_boot}the TPM's counter is ${{count:-unread}}, the record of the last version proven \
          beside it ${{record:-unread}}, and $IMAGE_VERSION runs, whose day is the count $want; \
          {FLOOR}: $(systemctl show -P Result {FLOOR} 2>&1), \
-         $(journalctl -b -o cat -n 2 --no-pager -u {FLOOR} 2>&1 | tr \"\\n\" \" \"); \
+         $({said} 2>&1 | tail -n 2 | tr \"\\n\" \" \"); \
          {RAISE}: $(systemctl show -P ActiveState {RAISE} 2>&1) \
          $(systemctl show -P Result {RAISE} 2>&1){why_unraised}\"; exit 1"
     );
@@ -543,7 +543,7 @@ fn floored_on_the_machine(half: Half, settable: bool) -> Check {
         "[ \"$(systemctl show -P LoadState {RAISE} 2>/dev/null)\" = loaded ] && \
          [ \"$(systemctl show -P ExecMainStartTimestampMonotonic {RAISE} 2>/dev/null)\" = 0 ]"
     );
-    let raised = format!("journalctl -b -o cat --no-pager -u {RAISE}");
+    let raised = super::reading::read(&format!("-b -o cat --no-pager -u {RAISE}"));
     let unset = (!settable).then(|| match half {
         Half::Counter => Unset {
             never_ran: &never_ran,
@@ -566,7 +566,7 @@ fn floored_on_the_machine(half: Half, settable: bool) -> Check {
             esp: "/efi",
             counted: &on_the_machine(FLOOR_INDEX),
             recorded: &on_the_machine(PROVEN_INDEX),
-            said: &format!("journalctl -b -o cat --no-pager -u {FLOOR}"),
+            said: &super::reading::read(&format!("-b -o cat --no-pager -u {FLOOR}")),
             half,
             // The raise's own timeout, and half a minute for the claim to
             // read once more after it.
@@ -956,8 +956,9 @@ mod tests {
     /// its half to be the day of the version that runs.
     const FLOOR_WAITS: u32 = 1;
 
-    /// What the stand-in journal of [`floor_asked_unset`] says of the unit
-    /// that reads the minimum.
+    /// What the unit that reads the minimum said this boot, in the tests
+    /// where it stands: its journal read as the claim reads it, the last
+    /// lines of it in what a failure says.
     const FLOOR_SAID: &str = "atomos-update: the minimum version stands";
 
     /// What the stand-in systemd of [`asked`] says failed, as `systemctl
@@ -1052,14 +1053,6 @@ mod tests {
                  echo {inactive_since} ;;\n  'show -P ExecMainStartTimestampMonotonic {RAISE}') \
                  echo 0 ;;\n  'show -P ActiveState {RAISE}') echo {state} ;;\n  'show -P Result \
                  {RAISE}'|'show -P Result {FLOOR}') echo success ;;\n  *) exit 1 ;;\nesac\n"
-            ),
-            0o755,
-        );
-        atomos_testkit::executable::write(
-            programs.join("journalctl"),
-            format!(
-                "#!/bin/sh\n[ \"$*\" = '-b -o cat -n 2 --no-pager -u {FLOOR}' ] || exit 1\necho \
-                 '{FLOOR_SAID}'\n"
             ),
             0o755,
         );
@@ -1188,13 +1181,15 @@ mod tests {
     fn the_floor_claims_read_the_tpm_until_the_raise_ended_under_its_timeout() {
         // The review of 2026-12-16 (finding 12): no wait of the claim's
         // own -- the raise's end, or its whole timeout at the most.
+        let said =
+            super::super::reading::read("-b -o cat --no-pager -u atomos-update-floor.service");
         for (half, held) in [(Half::Counter, "$count"), (Half::Record, "$record")] {
             let argv = floor_held(&Floored {
                 os_release: "/etc/os-release",
                 esp: "/efi",
                 counted: &on_the_machine(FLOOR_INDEX),
                 recorded: &on_the_machine(PROVEN_INDEX),
-                said: "journalctl -b -o cat --no-pager -u atomos-update-floor.service",
+                said: &said,
                 half,
                 seconds: 1230,
                 unset: None,
@@ -1211,7 +1206,7 @@ mod tests {
                 "systemctl -q is-failed atomos-update-floor.service",
                 "[ -z \"$ended\" ] || break",
                 "manifest=/efi/EFI/Linux/atomos_$IMAGE_VERSION.manifest",
-                "journalctl -b -o cat --no-pager -u atomos-update-floor.service",
+                &said,
             ] {
                 assert!(argv[4].contains(asked), "{asked}: {}", argv[4]);
             }
@@ -1224,7 +1219,8 @@ mod tests {
         // 2026-12-13 is the 347th day of 2026: the count 347, and the
         // record beside the counter the same -- each claim holding its own
         // half, whatever the other's.
-        let proven = (true, "");
+        let said = format!("{FLOOR_SAID}\n");
+        let proven = (true, said.as_str());
         let counter = (VERSION, Half::Counter);
         let record = (VERSION, Half::Record);
         assert_eq!(
@@ -1453,8 +1449,8 @@ mod tests {
                  loaded ] && [ \"$(systemctl show -P ExecMainStartTimestampMonotonic \
                  atomos-update-raise.service 2>/dev/null)\" = 0 ] && exit 0; ",
                 " read at boot ${read:-unread}; ",
-                "said: $(journalctl -b -o cat --no-pager -u atomos-update-raise.service 2>&1 | \
-                 grep -F 'atomos-update: ' | tail -n 1)",
+                "said: $(/usr/lib/atomos/atomos-testd read-journal -b -o cat --no-pager -u \
+                 atomos-update-raise.service 2>&1 | grep -F 'atomos-update: ' | tail -n 1)",
             ] {
                 assert!(argv[4].contains(asked), "{id}: {asked}: {}", argv[4]);
             }

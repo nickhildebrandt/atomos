@@ -1040,8 +1040,9 @@ fn pooled(target: &str, address: &str, kea: &[String]) -> Breaker {
         breaks: format!(
             "nft list ruleset > {SAVED} && nft insert rule inet atomos input iifname '\"{target}\"' \
              udp dport {DHCP} accept{stopped} && systemd-run --quiet --unit={BROKEN_DHCP} \
-             /usr/lib/atomos/atomos-testd serve-dhcp {target} {own} {offered} {prefix} \
-             /run/atomos-broken-dhcp.lease"
+             {testd} serve-dhcp {target} {own} {offered} {prefix} \
+             /run/atomos-broken-dhcp.lease",
+            testd = super::reading::TESTD,
         ),
         mends: format!(
             "{{ systemctl stop {BROKEN_DHCP} || :; }}{started} && nft flush ruleset && nft -f \

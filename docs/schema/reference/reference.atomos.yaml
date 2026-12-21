@@ -340,6 +340,18 @@ tests:
     command: [/usr/bin/true]
     # How long a program or a page has. Default: 10s.
     timeout: 30s
+  - name: intranet-restarts
+    command: [/usr/bin/systemctl, restart, intranet.service]
+    # Beside a program: a unit that then logs a line holding `contains`.
+    # The test daemon takes the journal's cursor before the program, and
+    # waits within `timeout` for the unit's line, as journald reads it from
+    # the unit after the program has gone on. A program that reads the
+    # journal itself is refused: this is how a test reads it.
+    # Default: none.
+    logged_by: intranet.service
+    # What the unit's line holds.
+    contains: "ready to serve"
+    timeout: 30s
   - name: motd-greets
     # A file is there.
     file: /etc/motd

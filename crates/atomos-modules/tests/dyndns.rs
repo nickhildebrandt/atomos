@@ -83,7 +83,7 @@ fn the_address_learned_is_asked_as_the_program_says_it() {
     // The shell's `$a` is the interface's address as the kernel answers it.
     let line = format!("atomos-dyndns: {}", read.source.learned("$a"));
     assert!(
-        argv[2].contains(&format!("grep -qxF \"{line}\"")),
+        argv[2].contains(&format!("--line \"{line}\"")),
         "{line:?} in {argv:?}"
     );
     // Behind somebody else's NAT the address is the prober's to say.
@@ -120,7 +120,7 @@ fn the_record_is_broken_by_an_address_the_program_says_it_kept() {
             "atomos-dyndns: {}",
             atomos_dyndns::kept("office.example.com", "192.0.2.200")
         );
-        assert!(breaks.contains(&format!("grep -qxF '{said}'")), "{breaks}");
+        assert!(breaks.contains(&format!("--line '{said}'")), "{breaks}");
         // Learnt from the loopback, whatever it was learnt from before.
         assert!(breaks.contains("echo 'interface lo'"), "{breaks}");
         assert!(

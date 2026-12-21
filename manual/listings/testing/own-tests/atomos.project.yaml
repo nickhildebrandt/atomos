@@ -1,0 +1,15 @@
+# office -- a project of two machines, each with tests of its own.
+
+name: office
+
+proprietary: true  # microcode, non-free firmware, patent-pool codecs; false: proprietary-left-out
+
+machines:
+  - name: wiki
+    instances: one
+  - name: gw
+    instances: one
+sites:
+  - name: office
+    timezone: UTC  # the machines' clocks: the zone they stand in
+    people: 12  # how many people work from the site

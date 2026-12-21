@@ -101,7 +101,7 @@ crates/atomos-testd/src/dhcp.rs	5
 crates/atomos-testd/src/dns.rs	7
 crates/atomos-testd/src/full.rs	35
 crates/atomos-testd/src/handshake.rs	3
-crates/atomos-testd/src/main.rs	84
+crates/atomos-testd/src/main.rs	81
 crates/atomos-testd/src/probe/audits.rs	111
 crates/atomos-testd/src/probe/crossing.rs	59
 crates/atomos-testd/src/probe/dhcp.rs	160

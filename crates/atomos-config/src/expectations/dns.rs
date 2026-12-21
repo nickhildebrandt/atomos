@@ -303,11 +303,19 @@ fn refused(config: &Config, feed: atomos_feeds::feed::Feed) -> Expectation {
             argv: vec![
                 "sh".to_owned(),
                 "-c".to_owned(),
+                // The refusal's line waited for: unbound writes it as it
+                // answers, and journald reads it from unbound's stream after.
                 format!(
                     "said=$(dig +time=3 +tries=1 {canary}) && printf '%s\\n' \"$said\" | \
                      grep -q 'status: NXDOMAIN' && printf '%s\\n' \"$said\" | grep -q \
-                     'flags: qr aa rd;' && journalctl --boot --unit={RESOLVER} --output=cat \
-                     --no-pager | grep -qF 'rpz: applied [{word}] {canary}. rpz-nxdomain'"
+                     'flags: qr aa rd;' && {}",
+                    super::reading::says(
+                        &format!("--boot --unit={RESOLVER} --output=cat"),
+                        &[&super::quoted(&format!(
+                            "rpz: applied [{word}] {canary}. rpz-nxdomain"
+                        ))],
+                        super::reading::LATE
+                    )
                 ),
             ],
         },

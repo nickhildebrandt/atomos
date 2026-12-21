@@ -52,6 +52,7 @@ mod full;
 mod handshake;
 mod hardware;
 mod ingress;
+mod journal;
 mod page;
 mod probe;
 mod provider;
@@ -230,6 +231,12 @@ fn subcommand(arguments: &[String]) -> Option<ExitCode> {
             exited("serve-page", answered)
         }
         Some("ask-time") => asking_the_time(rest),
+        // What a claim's script reads the journal by: read whole, and a line
+        // waited for (`journal`).
+        Some("journal-cursor") => journal::cursor_verb(rest),
+        Some("journal-says") => journal::says_verb(rest),
+        Some("read-journal") => journal::read_verb(rest),
+        Some("journal-after") => journal::after_verb(rest),
         // Whether the kernel lays a helper's layers for a process without
         // privileges (decision 0139).
         Some("confinement") => exited("confinement", confinement::asked(rest)),

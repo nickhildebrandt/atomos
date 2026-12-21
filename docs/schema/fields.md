@@ -209,6 +209,7 @@ row of each.
 | `tests.latency` | fact | none: a kind of test, one of which each test writes |
 | `tests.link` | fact | none: a kind of test, one of which each test writes |
 | `tests.listening` | fact | none: a kind of test, one of which each test writes |
+| `tests.logged_by` | fact | none: what a command prints is what the test asks; beside `command`, the unit that logs a line holding `contains` after it, refused without `contains` |
 | `tests.memory` | fact | none: a kind of test, one of which each test writes |
 | `tests.mount` | fact | none: a kind of test, one of which each test writes |
 | `tests.name` | identity | Refused: the test's name, which its claim carries |
@@ -422,6 +423,7 @@ row of each.
 | `tests.latency` | fact | none: a kind of test, one of which each test writes |
 | `tests.link` | fact | none: a kind of test, one of which each test writes |
 | `tests.listening` | fact | none: a kind of test, one of which each test writes |
+| `tests.logged_by` | fact | none: what a command prints is what the test asks; beside `command`, the unit that logs a line holding `contains` after it, refused without `contains` |
 | `tests.memory` | fact | none: a kind of test, one of which each test writes |
 | `tests.mount` | fact | none: a kind of test, one of which each test writes |
 | `tests.name` | identity | Refused: the test's name, which its claim carries |

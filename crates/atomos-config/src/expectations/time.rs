@@ -87,9 +87,10 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         // A socket on the port after all: the test daemon's own listener, in
         // a unit of its own.
         breaker: Breaker::Commands {
-            breaks: "systemd-run --quiet --unit=atomos-broken-cmdport \
-                     /usr/lib/atomos/atomos-testd listen 127.0.0.1 udp/323"
-                .to_owned(),
+            breaks: format!(
+                "systemd-run --quiet --unit=atomos-broken-cmdport {} listen 127.0.0.1 udp/323",
+                super::reading::TESTD
+            ),
             mends: "systemctl stop atomos-broken-cmdport.service".to_owned(),
         },
         id: "time:command_closed".to_owned(),

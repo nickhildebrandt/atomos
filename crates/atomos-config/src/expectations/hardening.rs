@@ -414,7 +414,8 @@ fn helper_layers() -> Vec<Expectation> {
                     format!(
                         "exec systemd-run --quiet --wait --pipe --collect \
                          --unit={prefix}$$.service --property=DynamicUser=yes \
-                         /usr/lib/atomos/atomos-testd confinement {layer}"
+                         {testd} confinement {layer}",
+                        testd = super::reading::TESTD,
                     ),
                 ],
             },
