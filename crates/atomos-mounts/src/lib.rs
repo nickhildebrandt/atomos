@@ -25,7 +25,7 @@ use std::os::unix::ffi::OsStringExt as _;
 use std::path::{Path, PathBuf};
 
 /// Where the kernel writes the calling process's mount table.
-const MOUNTINFO: &str = "/proc/self/mountinfo";
+pub const MOUNTINFO: &str = "/proc/self/mountinfo";
 
 /// One mount, as a line of the table says it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -74,8 +74,14 @@ pub fn table() -> Result<Vec<Mount>, Error> {
     table_at(Path::new(MOUNTINFO))
 }
 
-/// [`table`], read from `path`.
-fn table_at(path: &Path) -> Result<Vec<Mount>, Error> {
+/// [`table`], read from `path`: [`MOUNTINFO`] on a running system, a
+/// table of a test's own in a test.
+///
+/// # Errors
+///
+/// [`Error::Unreadable`] where `path` cannot be read, and
+/// [`Error::Malformed`] where it holds no mount table.
+pub fn table_at(path: &Path) -> Result<Vec<Mount>, Error> {
     let written = std::fs::read(path).map_err(|source| Error::Unreadable {
         path: path.to_path_buf(),
         source,

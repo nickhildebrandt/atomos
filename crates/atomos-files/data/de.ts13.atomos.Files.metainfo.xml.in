@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: CC0-1.0 -->
+<!-- Ported from GNOME Files 52.alpha's AppStream metainfo (data/org.gnome.Nautilus.metainfo.xml.in.in). -->
+<component type="desktop-application">
+  <id>de.ts13.atomos.Files</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-or-later</project_license>
+  <developer id="de.ts13.atomos">
+    <name translate="no">atomos</name>
+  </developer>
+  <launchable type="desktop-id">de.ts13.atomos.Files.desktop</launchable>
+  <name>Files</name>
+  <summary>Access and organize files</summary>
+  <description>
+    <p>Files is the file manager of the atomos Desktop. It provides a simple and integrated way of managing your files and browsing your file system.</p>
+  </description>
+  <url type="homepage">https://atomos.ts13.de</url>
+  <url type="vcs-browser">https://github.com/nickhildebrandt/atomos</url>
+  <provides>
+    <binary>atomos-files</binary>
+  </provides>
+  <content_rating type="oars-1.1"/>
+  <translation type="gettext">atomos-files</translation>
+  <requires>
+    <display_length compare="ge">360</display_length>
+    <internet>offline-only</internet>
+  </requires>
+  <supports>
+    <control>pointing</control>
+    <control>keyboard</control>
+    <control>touch</control>
+  </supports>
+</component>

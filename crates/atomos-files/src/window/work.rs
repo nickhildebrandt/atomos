@@ -1,0 +1,943 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! What the window does to files: copy, cut and paste, move to the trash
+//! and restore, rename and a new folder, star, undo and redo (GNOME Files
+//! 52.alpha's `src/nautilus-files-view.c` and
+//! `src/nautilus-file-operations.c`). Each is an operation of the kit's
+//! (the rulebook, R23.5; decision 0140), run off the main thread by the
+//! model, shown in the operations indicator past a second, cancellable
+//! there, and run to its end when the window closes; what it did is kept
+//! in the application's history, so that it can be undone.
+
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::{Duration, Instant};
+
+use adw::prelude::*;
+use atomos_desktop_kit::journal;
+use atomos_desktop_kit::operations::{Operation, Operations};
+use atomos_files_model::conflict::{self, Appendix};
+use atomos_files_model::location::Location;
+use atomos_files_model::messages::Text;
+use atomos_files_model::operation::{self, Bounds, Outcome, Placed, Progress, Stopped, Subject};
+use atomos_files_model::starred::Starred;
+use atomos_files_model::trash::Trash;
+use atomos_files_model::undo::{self, Kept, Record};
+use atomos_gettext::Message;
+use atomos_journal::Priority;
+
+use super::Window;
+use crate::browser::starred_file;
+use crate::item::Item;
+use crate::messages::{self, counted, filled, said, translated};
+
+/// The response of a question that declines.
+const CANCEL: &str = "cancel";
+
+/// The response of a question that agrees.
+const AGREED: &str = "agreed";
+
+/// How often an operation's progress is said at most.
+const PROGRESS_EVERY: Duration = Duration::from_millis(100);
+
+/// The MIME type that says a clipboard's files were cut, not copied, as
+/// GNOME Files writes it beside the file list.
+const CUT_FILES: &str = "x-special/gnome-copied-files";
+
+impl Window {
+    /// Puts the selection on the clipboard, `cut` or copied.
+    pub(super) fn clip(&self, cut: bool) {
+        let paths = self.selected_paths();
+        let files: Vec<gio::File> = paths.iter().map(gio::File::for_path).collect();
+        let list = gtk::gdk::FileList::from_array(&files);
+        let mut special = String::from(if cut { "cut" } else { "copy" });
+        for file in &files {
+            special.push('\n');
+            special.push_str(&file.uri());
+        }
+        let provider = gtk::gdk::ContentProvider::new_union(&[
+            gtk::gdk::ContentProvider::for_value(&list.to_value()),
+            gtk::gdk::ContentProvider::for_bytes(
+                CUT_FILES,
+                &glib::Bytes::from_owned(special.into_bytes()),
+            ),
+        ]);
+        // A clipboard of the window's display never refuses its own
+        // provider.
+        let _ = self.clipboard().set_content(Some(&provider));
+    }
+
+    /// Pastes the clipboard's files into the folder shown: moved where
+    /// they were cut, copied otherwise.
+    pub(super) fn paste(&self) {
+        let browser = self.browser();
+        let Some(folder) = browser.folder() else {
+            let reason = match browser.place() {
+                Location::Starred => messages::PASTE_INTO_STARRED,
+                Location::Recent => messages::PASTE_INTO_RECENT,
+                _ => messages::PASTE_INTO_TRASH,
+            };
+            self.toast(&translated(reason), None);
+            return;
+        };
+        let clipboard = self.clipboard();
+        glib::spawn_future_local(glib::clone!(
+            #[weak(rename_to = window)]
+            self,
+            async move {
+                let cut = cut_marked(&clipboard).await;
+                // A clipboard without files pastes nothing.
+                let Ok(value) = clipboard
+                    .read_value_future(gtk::gdk::FileList::static_type(), glib::Priority::DEFAULT)
+                    .await
+                else {
+                    return;
+                };
+                let sources: Vec<PathBuf> =
+                    value.get::<gtk::gdk::FileList>().map_or_default(|list| {
+                        list.files().iter().filter_map(gio::File::path).collect()
+                    });
+                if !sources.is_empty() {
+                    window.transfer(sources, folder, cut);
+                }
+            }
+        ));
+    }
+
+    /// Copies or moves `sources` into `destination`, as an operation.
+    pub(crate) fn transfer(&self, sources: Vec<PathBuf>, destination: PathBuf, cut: bool) {
+        let target = display_name(&destination);
+        let title = match sources.as_slice() {
+            [one] => filled(
+                if cut {
+                    messages::MOVING
+                } else {
+                    messages::COPYING
+                },
+                &[&display_name(one), &target],
+            ),
+            many => counted(
+                if cut {
+                    messages::MOVING_COUNTED
+                } else {
+                    messages::COPYING_COUNTED
+                },
+                count(many.len()),
+                &[&target],
+            ),
+        };
+        let history = self.history();
+        self.run(
+            &title,
+            Outcome::default(),
+            move |cancel, progress| {
+                let first = translated(conflict::COPY);
+                let nth = translated(conflict::NTH_COPY);
+                let appendix = Appendix {
+                    first: &first,
+                    nth: &nth,
+                };
+                let (result, kind) = if cut {
+                    let moved = operation::move_to(
+                        &sources,
+                        &destination,
+                        &Bounds::DEFAULT,
+                        cancel,
+                        progress,
+                    );
+                    (moved, operation::Operation::Move)
+                } else {
+                    let copied = operation::copy(
+                        &sources,
+                        &destination,
+                        &appendix,
+                        &Bounds::DEFAULT,
+                        cancel,
+                        progress,
+                    );
+                    (copied, operation::Operation::Copy)
+                };
+                if cut {
+                    let placed = result.as_ref().map_or_else(
+                        |stopped| stopped.outcome.placed.as_slice(),
+                        |outcome| outcome.placed.as_slice(),
+                    );
+                    stars_moved(placed);
+                }
+                match result {
+                    Ok(outcome) => Finished::whole(outcome),
+                    Err(Stopped { outcome, error }) => {
+                        let item = sources
+                            .first()
+                            .map_or_default(|source| display_name(source));
+                        let subject = Subject {
+                            item: &item,
+                            name: &item,
+                            folder: &target,
+                        };
+                        Finished::short(outcome, operation_failure(&error, kind, &subject))
+                    }
+                }
+            },
+            move |window, outcome| {
+                if outcome.placed.is_empty() {
+                    return;
+                }
+                let placed: Vec<PathBuf> = outcome
+                    .placed
+                    .iter()
+                    .map(|placed| placed.to.clone())
+                    .collect();
+                history.record(if cut {
+                    Record::Moved(outcome.placed)
+                } else {
+                    Record::Copied(outcome.placed)
+                });
+                if let Some(window) = window {
+                    window.select_paths(&placed);
+                }
+            },
+        );
+    }
+
+    /// Moves the selection to the trash, said in a toast with Undo.
+    pub(super) fn trash(&self) {
+        let items = self.selected();
+        let paths: Vec<PathBuf> = items.iter().map(Item::path).collect();
+        let title = match items.as_slice() {
+            [one] => filled(messages::TRASHING, &[&one.name()]),
+            many => counted(messages::TRASHING_COUNTED, count(many.len()), &[]),
+        };
+        let history = self.history();
+        let trash = Trash::home(&glib::user_data_dir());
+        self.run(
+            &title,
+            Vec::new(),
+            move |cancel, progress| {
+                let now = civil_now();
+                let total = paths.len();
+                let mut trashed = Vec::with_capacity(total);
+                for path in &paths {
+                    if cancel.load(Ordering::Relaxed) {
+                        return Finished::short(trashed, String::new());
+                    }
+                    match trash.put(path, &now) {
+                        Ok(put) => trashed.push(put),
+                        Err(error) => return Finished::short(trashed, said(&error.text())),
+                    }
+                    progress(&Progress {
+                        bytes: 0,
+                        total_bytes: 0,
+                        items: trashed.len(),
+                        total_items: total,
+                    });
+                }
+                Finished::whole(trashed)
+            },
+            move |window, trashed| {
+                let toast = match trashed.as_slice() {
+                    [] => return,
+                    [one] => filled(messages::MOVED_TO_TRASH, &[&display_name(&one.original)]),
+                    many => counted(messages::MOVED_TO_TRASH_COUNTED, count(many.len()), &[]),
+                };
+                history.record(Record::Trashed(trashed));
+                if let Some(window) = window {
+                    window.toast(&toast, Some((&translated(messages::UNDO), "win.undo")));
+                }
+            },
+        );
+    }
+
+    /// Restores the selection of the trash to where it was.
+    pub(super) fn restore(&self) {
+        let paths = self.selected_paths();
+        let trash = Trash::home(&glib::user_data_dir());
+        let title = match paths.as_slice() {
+            [one] => filled(messages::RESTORING, &[&display_name(one)]),
+            many => counted(messages::RESTORING_COUNTED, count(many.len()), &[]),
+        };
+        self.run(
+            &title,
+            Vec::new(),
+            move |cancel, _| {
+                let contents = match trash.list(crate::browser::TRASH_ITEMS) {
+                    Ok(contents) => contents,
+                    Err(error) => return Finished::short(Vec::new(), said(&error.text())),
+                };
+                let mut restored = Vec::new();
+                for entry in contents
+                    .entries
+                    .iter()
+                    .filter(|entry| paths.contains(&entry.file))
+                {
+                    if cancel.load(Ordering::Relaxed) {
+                        return Finished::short(restored, String::new());
+                    }
+                    match trash.restore_entry(entry) {
+                        Ok(path) => restored.push(path),
+                        Err(error) => return Finished::short(restored, said(&error.text())),
+                    }
+                }
+                Finished::whole(restored)
+            },
+            |window, _| reread(window.as_ref()),
+        );
+    }
+
+    /// Deletes the selection of the trash for good, once the person agrees.
+    pub(super) fn delete(&self) {
+        let paths = self.selected_paths();
+        let names: Vec<String> = self.selected().iter().map(Item::name).collect();
+        let heading = match names.as_slice() {
+            [one] => filled(messages::PERMANENTLY_DELETE, &[one]),
+            many => counted(messages::PERMANENTLY_DELETE_COUNTED, count(many.len()), &[]),
+        };
+        let title = match names.as_slice() {
+            [one] => filled(messages::DELETING, &[one]),
+            many => counted(messages::DELETING_COUNTED, count(many.len()), &[]),
+        };
+        let then = move |window: &Self| {
+            let trash = Trash::home(&glib::user_data_dir());
+            window.run(
+                &title,
+                (),
+                move |cancel, _| {
+                    let contents = match trash.list(crate::browser::TRASH_ITEMS) {
+                        Ok(contents) => contents,
+                        Err(error) => return Finished::short((), said(&error.text())),
+                    };
+                    for entry in contents
+                        .entries
+                        .iter()
+                        .filter(|entry| paths.contains(&entry.file))
+                    {
+                        if cancel.load(Ordering::Relaxed) {
+                            return Finished::short((), String::new());
+                        }
+                        if let Err(error) = trash.delete(entry) {
+                            return Finished::short((), said(&error.text()));
+                        }
+                    }
+                    Finished::whole(())
+                },
+                |window, ()| reread(window.as_ref()),
+            );
+        };
+        self.confirmed(
+            &heading,
+            messages::CANNOT_BE_RESTORED,
+            messages::DELETE,
+            then,
+            || {},
+        );
+    }
+
+    /// Empties the trash, once the person agrees; what was put in it can
+    /// no longer be undone.
+    pub(super) fn empty_trash(&self) {
+        let heading = translated(messages::EMPTY_TRASH_HEADING);
+        let then = |window: &Self| {
+            let trash = Trash::home(&glib::user_data_dir());
+            let history = window.history();
+            // What was put in the trash can no longer be undone once the
+            // trash is empty; an emptying stopped short leaves it undoable.
+            window.run(
+                &translated(messages::EMPTYING_TRASH),
+                false,
+                move |cancel, _| match trash.empty(cancel) {
+                    Ok(_) => Finished::whole(true),
+                    Err(error) => Finished::short(false, said(&error.text())),
+                },
+                move |window, emptied| {
+                    if emptied {
+                        history.trash_emptied();
+                    }
+                    reread(window.as_ref());
+                },
+            );
+        };
+        self.confirmed(
+            &heading,
+            messages::EMPTY_TRASH_BODY,
+            messages::EMPTY_TRASH_RESPONSE,
+            then,
+            || {},
+        );
+    }
+
+    /// Asks the person whether to do what `heading` asks, which `body`
+    /// says more of; `then` runs where they answer `response`, `otherwise`
+    /// where they decline -- by Cancel, Escape or closing the question.
+    fn confirmed(
+        &self,
+        heading: &str,
+        body: Message,
+        response: Message,
+        then: impl FnOnce(&Self) + 'static,
+        otherwise: impl FnOnce() + 'static,
+    ) {
+        let dialog = adw::AlertDialog::new(Some(heading), Some(&translated(body)));
+        dialog.add_response(CANCEL, &translated(messages::CANCEL));
+        dialog.add_response(AGREED, &translated(response));
+        dialog.set_response_appearance(AGREED, adw::ResponseAppearance::Destructive);
+        dialog.set_default_response(Some(AGREED));
+        dialog.set_close_response(CANCEL);
+        let answered = std::cell::Cell::new(Some((then, otherwise)));
+        dialog.connect_response(
+            None,
+            glib::clone!(
+                #[weak(rename_to = window)]
+                self,
+                move |_, answer| {
+                    if let Some((then, otherwise)) = answered.take() {
+                        if answer == AGREED {
+                            then(&window);
+                        } else {
+                            otherwise();
+                        }
+                    }
+                }
+            ),
+        );
+        dialog.present(Some(self));
+    }
+
+    /// Renames the file at `path` to `name`, kept in the history.
+    pub(crate) fn rename_to(&self, path: PathBuf, name: String) {
+        let history = self.history();
+        let title = display_name(&path);
+        self.run(
+            &title.clone(),
+            None,
+            move |_, _| match operation::rename(&path, &name) {
+                Ok(to) => {
+                    let placed = Placed { from: path, to };
+                    stars_moved(std::slice::from_ref(&placed));
+                    Finished::whole(Some(placed))
+                }
+                Err(error) => {
+                    let folder = path.parent().map_or_default(display_name);
+                    let subject = Subject {
+                        item: &title,
+                        name: &name,
+                        folder: &folder,
+                    };
+                    Finished::short(
+                        None,
+                        operation_failure(&error, operation::Operation::Rename, &subject),
+                    )
+                }
+            },
+            move |window, placed| {
+                let Some(placed) = placed else {
+                    return;
+                };
+                let to = placed.to.clone();
+                history.record(Record::Renamed(placed));
+                if let Some(window) = window {
+                    window.select_paths(&[to]);
+                }
+            },
+        );
+    }
+
+    /// Makes the folder `name` in the folder shown, kept in the history.
+    pub(crate) fn create_folder(&self, name: String) {
+        let Some(parent) = self.browser().folder() else {
+            return;
+        };
+        let history = self.history();
+        self.run(
+            &name.clone(),
+            None,
+            move |_, _| match operation::create_folder(&parent, &name) {
+                Ok(made) => Finished::whole(Some(made)),
+                Err(error) => {
+                    let folder = display_name(&parent);
+                    let subject = Subject {
+                        item: &name,
+                        name: &name,
+                        folder: &folder,
+                    };
+                    Finished::short(
+                        None,
+                        operation_failure(&error, operation::Operation::CreateFolder, &subject),
+                    )
+                }
+            },
+            move |window, made| {
+                let Some(made) = made else {
+                    return;
+                };
+                history.record(Record::CreatedFolder(made.clone()));
+                if let Some(window) = window {
+                    window.select_paths(&[made]);
+                }
+            },
+        );
+    }
+
+    /// Stars or unstars the selection; unstarring in Starred says so in a
+    /// toast.
+    pub(super) fn star(&self, starred: bool) {
+        let items = self.selected();
+        let file = starred_file();
+        let paths: Vec<PathBuf> = items.iter().map(Item::path).collect();
+        let in_starred = matches!(self.browser().place(), Location::Starred);
+        let toast = match items.as_slice() {
+            [one] => filled(messages::UNSTARRED, &[&one.name()]),
+            many => counted(messages::UNSTARRED_COUNTED, count(many.len()), &[]),
+        };
+        glib::spawn_future_local(glib::clone!(
+            #[weak(rename_to = window)]
+            self,
+            async move {
+                let saved = gio::spawn_blocking(move || {
+                    Starred::change(&file, |kept| {
+                        for path in paths {
+                            if starred {
+                                kept.star(&path);
+                            } else {
+                                kept.unstar(&path);
+                            }
+                        }
+                    })
+                })
+                .await;
+                match starring_failure(saved) {
+                    None => {
+                        for item in &items {
+                            item.set_starred(starred);
+                        }
+                        super::actions::enabled(&window);
+                        if in_starred && !starred {
+                            window.toast(&toast, None);
+                            window.browser().reload();
+                        }
+                    }
+                    Some(why) => window.toast(&why, None),
+                }
+            }
+        ));
+    }
+
+    /// Undoes what was done last. What the undo deletes for good is asked
+    /// first: a copy's copies, as upstream asks it, and a folder made that
+    /// holds something when it is undone. An empty folder made is deleted
+    /// unasked, off the main thread, in the one step that refuses a folder
+    /// holding something: what is saved into it meanwhile is asked of.
+    pub(super) fn undo(&self, record: Record) {
+        match &record {
+            Record::Copied(placed) => {
+                let heading = match placed.as_slice() {
+                    [one] => filled(messages::PERMANENTLY_DELETE, &[&display_name(&one.to)]),
+                    many => counted(messages::PERMANENTLY_DELETE_COUNTED, count(many.len()), &[]),
+                };
+                self.undo_asked(&heading, record);
+            }
+            _ => self.undoing(record, false),
+        }
+    }
+
+    /// Asks `heading` before `record`, taken from the history, is undone,
+    /// deleting for good what it deletes; declined, it stays to be undone.
+    fn undo_asked(&self, heading: &str, record: Record) {
+        let history = self.history();
+        let declined = Kept {
+            done: None,
+            remaining: Some(record.clone()),
+        };
+        self.confirmed(
+            heading,
+            messages::CANNOT_BE_RESTORED,
+            messages::DELETE,
+            move |window| window.undoing(record, true),
+            move || history.undone(Err(declined)),
+        );
+    }
+
+    /// Undoes `record`, taken from the history, where the person `agreed`
+    /// to delete for good what it deletes. A folder made that holds
+    /// something, undone unasked, is asked of; its window closed, it stays
+    /// to be undone.
+    fn undoing(&self, record: Record, agreed: bool) {
+        let history = self.history();
+        let title = labelled(&record, false);
+        let trash = Trash::home(&glib::user_data_dir());
+        self.run(
+            &title,
+            Undone::Ended(Err(Kept::default())),
+            move |cancel, progress| {
+                undo_concluded(undo::undo(&record, &trash, agreed, cancel, progress))
+            },
+            move |window, undone| match (window, undone) {
+                (_, Undone::Ended(ended)) => history.undone(ended),
+                (Some(window), Undone::NotEmpty(folder)) => window.undo_asked(
+                    &filled(messages::PERMANENTLY_DELETE, &[&display_name(&folder)]),
+                    Record::CreatedFolder(folder),
+                ),
+                (None, Undone::NotEmpty(folder)) => history.undone(Err(Kept {
+                    done: None,
+                    remaining: Some(Record::CreatedFolder(folder)),
+                })),
+            },
+        );
+    }
+
+    /// Redoes what was undone last.
+    pub(super) fn redo(&self, record: Record) {
+        let history = self.history();
+        let title = labelled(&record, true);
+        let trash = Trash::home(&glib::user_data_dir());
+        self.run(
+            &title,
+            Err(Kept::default()),
+            move |cancel, progress| {
+                let first = translated(conflict::COPY);
+                let nth = translated(conflict::NTH_COPY);
+                let appendix = Appendix {
+                    first: &first,
+                    nth: &nth,
+                };
+                let now = civil_now();
+                concluded(
+                    undo::redo(&record, &trash, &now, &appendix, cancel, progress),
+                    false,
+                )
+            },
+            move |_, ended| history.redone(ended),
+        );
+    }
+
+    /// Runs `work` off the main thread as an operation titled `title`;
+    /// `done` is told what it did on the main thread, with the window where
+    /// it is still open -- `nothing` where the work panicked. Why it
+    /// stopped short is said in the indicator and a toast; a cancel only
+    /// in the indicator.
+    fn run<T, W, D>(&self, title: &str, nothing: T, work: W, done: D)
+    where
+        T: Send + 'static,
+        W: FnOnce(&AtomicBool, &mut dyn FnMut(&Progress)) -> Finished<T> + Send + 'static,
+        D: FnOnce(Option<Window>, T) + 'static,
+    {
+        // A window of Files is shown by Files's application, which the kit
+        // made with its operations.
+        let _ = self
+            .application()
+            .as_ref()
+            .and_then(Operations::of)
+            .map(|operations| self.started(operations.start(title), nothing, work, done));
+    }
+
+    /// Runs `work` as [`run`](Self::run) says, as the started `operation`.
+    fn started<T, W, D>(&self, operation: Operation, nothing: T, work: W, done: D)
+    where
+        T: Send + 'static,
+        W: FnOnce(&AtomicBool, &mut dyn FnMut(&Progress)) -> Finished<T> + Send + 'static,
+        D: FnOnce(Option<Window>, T) + 'static,
+    {
+        let cancel = Arc::new(AtomicBool::new(false));
+        operation.cancellable().connect_cancelled(glib::clone!(
+            #[strong]
+            cancel,
+            move |_| cancel.store(true, Ordering::Relaxed)
+        ));
+        let reporter = glib::SendWeakRef::from(operation.downgrade());
+        let context = glib::MainContext::default();
+        let window = self.downgrade();
+        let flag = Arc::clone(&cancel);
+        glib::spawn_future_local(async move {
+            let answer = gio::spawn_blocking(move || {
+                let mut said = Instant::now();
+                let mut progress = |progress: &Progress| {
+                    if said.elapsed() < PROGRESS_EVERY {
+                        return;
+                    }
+                    said = Instant::now();
+                    let fraction = fraction(progress);
+                    let reporter = reporter.clone();
+                    // Said where the operation is still there to say it.
+                    context.invoke(move || {
+                        let _ = reporter
+                            .upgrade()
+                            .inspect(|operation| operation.progress(fraction));
+                    });
+                };
+                work(&flag, &mut progress)
+            })
+            .await;
+            let finished = joined(answer, nothing);
+            let window = window.upgrade();
+            match &finished.failure {
+                None => operation.finish(),
+                Some(_) if cancel.load(Ordering::Relaxed) => operation.cancelled(),
+                Some(why) => {
+                    operation.fail(why);
+                    if let Some(window) = &window {
+                        window.toast(why, None);
+                    }
+                }
+            }
+            done(window, finished.done);
+        });
+    }
+}
+
+/// Carries the stars of what moved, each from where it was to where it
+/// is, and of the files below a folder moved
+/// (`nautilus_tag_manager_update_moved_uris`). The move stands where the
+/// list cannot be read or written; the journal says why.
+pub(crate) fn stars_moved(placed: &[Placed]) {
+    let carried = Starred::change(&starred_file(), |kept| {
+        for moved in placed {
+            kept.moved(&moved.from, &moved.to);
+        }
+    });
+    if let Err(error) = carried {
+        journal::failed(
+            Priority::Warning,
+            "the stars could not follow the files moved",
+            &error,
+        );
+    }
+}
+
+/// Reads the place `window` shows again, where it is still open.
+fn reread(window: Option<&Window>) {
+    if let Some(window) = window {
+        window.browser().reload();
+    }
+}
+
+/// What an operation's work came to: what it did, which its end is told,
+/// and why it stopped short, said, where it did.
+#[derive(Debug)]
+struct Finished<T> {
+    /// What it did.
+    done: T,
+    /// Why it stopped short, in the person's words; empty for a cancel.
+    failure: Option<String>,
+}
+
+impl<T> Finished<T> {
+    /// Work done whole.
+    const fn whole(done: T) -> Self {
+        Self {
+            done,
+            failure: None,
+        }
+    }
+
+    /// Work that stopped short after `done`, for the reason `why`.
+    const fn short(done: T, why: String) -> Self {
+        Self {
+            done,
+            failure: Some(why),
+        }
+    }
+}
+
+/// What an undo came to, for the window.
+#[derive(Debug)]
+enum Undone {
+    /// It ended, as the history keeps it ([`concluded`]).
+    Ended(Result<Record, Kept>),
+    /// The folder made, undone unasked, holds something now: deleting it
+    /// for good with everything in it is asked first.
+    NotEmpty(PathBuf),
+}
+
+/// What work on GIO's pool came to, as `gio::spawn_blocking` answers it:
+/// the work's own end, or `nothing` and a failure where it panicked
+/// (R12.2).
+fn joined<T>(answer: std::thread::Result<Finished<T>>, nothing: T) -> Finished<T> {
+    answer.unwrap_or_else(|_| Finished::short(nothing, translated(messages::WORK_FAILED)))
+}
+
+/// Why starring failed, in the person's words; nothing where it was done.
+fn starring_failure(
+    answer: std::thread::Result<Result<(), atomos_files_model::starred::Error>>,
+) -> Option<String> {
+    match answer {
+        Ok(Ok(())) => None,
+        Ok(Err(error)) => Some(said(&Text::with(
+            atomos_files_model::messages::UNHANDLED_ERROR,
+            &[&atomos_journal::said(&error)],
+        ))),
+        Err(_) => Some(translated(messages::WORK_FAILED)),
+    }
+}
+
+/// Why `error` stopped an operation of `kind` on `subject`, in the
+/// person's words: what upstream says under its heading, where it says
+/// more, or the heading (the indicator names the operation).
+fn operation_failure(
+    error: &operation::Error,
+    kind: operation::Operation,
+    subject: &Subject<'_>,
+) -> String {
+    let (heading, detail) = error.texts(kind, subject);
+    match detail {
+        Some(detail) => said(&detail),
+        None => said(&heading),
+    }
+}
+
+/// The title of the operation that undoes `record`, or redoes it where
+/// `redo`: the menu item's label, without its access key.
+fn labelled(record: &Record, redo: bool) -> String {
+    counted(undo::label(record, redo), count(record.count()), &[]).replacen('_', "", 1)
+}
+
+/// What an undo, where `back`, or a redo that `ended` so came to, for the
+/// history: the record that reverses it, or what the history keeps of it
+/// where it stopped short, and why in the person's words where the system
+/// refused. The stars of what it moved, whole or in part, follow the files.
+fn concluded(ended: Result<Record, undo::Stopped>, back: bool) -> Finished<Result<Record, Kept>> {
+    let moves = undo::done(&ended).map_or_default(|done| done.moves(back));
+    if !moves.is_empty() {
+        stars_moved(&moves);
+    }
+    match ended {
+        Ok(record) => Finished::whole(Ok(record)),
+        Err(stopped) => {
+            let (kept, error) = stopped.kept();
+            Finished::short(Err(kept), error.map_or_default(|error| said(&error.text())))
+        }
+    }
+}
+
+/// What an undo that `ended` so came to, as [`concluded`] says; a folder
+/// made, undone unasked, that holds something is handed back to be asked
+/// of.
+fn undo_concluded(ended: Result<Record, undo::Stopped>) -> Finished<Undone> {
+    match ended {
+        Err(undo::Stopped {
+            cause: undo::Cause::NotEmpty { folder },
+            ..
+        }) => Finished::whole(Undone::NotEmpty(folder)),
+        ended => {
+            let Finished { done, failure } = concluded(ended, true);
+            Finished {
+                done: Undone::Ended(done),
+                failure,
+            }
+        }
+    }
+}
+
+/// How far `progress` is: by bytes where they are known, by items
+/// otherwise.
+fn fraction(progress: &Progress) -> f64 {
+    let (done, total) = if progress.total_bytes > 0 {
+        (progress.bytes, progress.total_bytes)
+    } else {
+        (count(progress.items), count(progress.total_items))
+    };
+    if total == 0 {
+        0.0
+    } else {
+        // Counts far below 2^52 are exact as `f64`.
+        #[expect(clippy::cast_precision_loss, reason = "a fraction for a pie")]
+        let fraction = done as f64 / total as f64;
+        fraction
+    }
+}
+
+/// A count as the messages count.
+fn count(count: usize) -> u64 {
+    u64::try_from(count).unwrap_or(u64::MAX)
+}
+
+/// The local time now, as the trash specification writes a deletion;
+/// the epoch's where GLib cannot tell it.
+fn civil_now() -> jiff::civil::DateTime {
+    let now = glib::DateTime::now_local().ok();
+    now.and_then(|now| {
+        let part = |value: i32| i8::try_from(value).ok();
+        jiff::civil::DateTime::new(
+            i16::try_from(now.year()).ok()?,
+            part(now.month())?,
+            part(now.day_of_month())?,
+            part(now.hour())?,
+            part(now.minute())?,
+            part(now.second())?,
+            0,
+        )
+        .ok()
+    })
+    .unwrap_or_default()
+}
+
+/// The name a person reads of `path`.
+fn display_name(path: &Path) -> String {
+    path.file_name().map_or_else(
+        || path.to_string_lossy().into_owned(),
+        |name| name.to_string_lossy().into_owned(),
+    )
+}
+
+/// Whether the clipboard's GNOME Files mark says its files were cut.
+async fn cut_marked(clipboard: &gtk::gdk::Clipboard) -> bool {
+    let Ok((stream, _)) = clipboard
+        .read_future(&[CUT_FILES], glib::Priority::DEFAULT)
+        .await
+    else {
+        return false;
+    };
+    stream
+        .read_bytes_future(16, glib::Priority::DEFAULT)
+        .await
+        .is_ok_and(|bytes| bytes.starts_with(b"cut"))
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::Path;
+
+    use atomos_files_model::operation::Progress;
+
+    use super::{Finished, civil_now, display_name, fraction, joined, starring_failure};
+
+    /// How far an operation is: by bytes where they are known, by items
+    /// otherwise, nothing of nothing.
+    #[test]
+    fn a_fraction_is_by_bytes_then_by_items() {
+        let progress = |bytes, total_bytes, items, total_items| Progress {
+            bytes,
+            total_bytes,
+            items,
+            total_items,
+        };
+        assert!((fraction(&progress(1, 4, 9, 10)) - 0.25).abs() < f64::EPSILON);
+        assert!((fraction(&progress(0, 0, 1, 2)) - 0.5).abs() < f64::EPSILON);
+        assert!(fraction(&progress(0, 0, 0, 0)).abs() < f64::EPSILON);
+    }
+
+    /// A path's name, and the root's whole path where it has none.
+    #[test]
+    fn a_name_is_the_last_part_of_a_path() {
+        assert_eq!(display_name(Path::new("/srv/report.txt")), "report.txt");
+        assert_eq!(display_name(Path::new("/")), "/");
+    }
+
+    /// The local time now is a time of this era.
+    #[test]
+    fn the_time_now_is_read() {
+        assert!(civil_now().year() >= 2024);
+    }
+
+    /// The work's end is handed on as it is; a panic is said as a failure
+    /// of its own, with nothing done.
+    #[test]
+    fn a_panic_of_the_work_is_said_as_a_failure() {
+        let whole = joined(Ok(Finished::whole(3)), 0);
+        assert_eq!((whole.done, whole.failure), (3, None));
+        let panicked = joined::<u8>(Err(Box::new("lost")), 0);
+        assert_eq!(panicked.done, 0);
+        assert!(panicked.failure.is_some_and(|why| !why.is_empty()));
+        assert_eq!(starring_failure(Ok(Ok(()))), None);
+        assert!(starring_failure(Err(Box::new("lost"))).is_some());
+    }
+}

@@ -49,7 +49,18 @@ fn placeholder<'a, S: AsRef<str>>(
     let position = (digits > 0 && after[digits..].starts_with('$'))
         .then(|| after[..digits].parse::<usize>().ok())
         .flatten();
-    let conversion = position.map_or(0, |_| digits + 1);
+    let mut conversion = position.map_or(0, |_| digits + 1);
+    // printf's `'` flag groups a number's thousands; the value arrives
+    // written already, so the flag only needs reading (GNOME Files's
+    // `%'d`).
+    if after[conversion..].starts_with('\'')
+        && matches!(
+            after[conversion + 1..].bytes().next(),
+            Some(b'd' | b'i' | b'u')
+        )
+    {
+        conversion += 1;
+    }
     if !matches!(
         after[conversion..].bytes().next(),
         Some(b's' | b'd' | b'i' | b'u')
@@ -74,7 +85,7 @@ mod tests {
 
     #[test]
     fn each_placeholder_takes_its_value() {
-        let rows: [(&str, &[&str], &str); 14] = [
+        let rows: [(&str, &[&str], &str); 17] = [
             (
                 "Function \u{201c}%s\u{201d} takes %d arguments",
                 &["f", "3"],
@@ -93,6 +104,9 @@ mod tests {
             ("a lone %", &["x"], "a lone %"),
             ("%99999999999999999999$s", &["x"], "%99999999999999999999$s"),
             ("\u{e9}%s\u{e9}", &["\u{fc}"], "\u{e9}\u{fc}\u{e9}"),
+            ("Copying %'d files", &["1,024"], "Copying 1,024 files"),
+            ("%2$'d of %1$s", &["a", "3"], "3 of a"),
+            ("%'s", &["x"], "%'s"),
         ];
         for (template, values, expected) in rows {
             assert_eq!(filled(template, values), expected, "{template}");

@@ -1,0 +1,840 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-files\n"
+"PO-Revision-Date: 2026-10-13 17:12+0200\n"
+"Last-Translator: Ekaterine Papava\n"
+"Language-Team: Georgian\n"
+"Language: ka\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "New _Window"
+msgstr "ახალი _ფანჯარა"
+
+msgid "_Undo"
+msgstr "_დაბრუნება"
+
+msgid "_Redo"
+msgstr "_გამეორება"
+
+msgid "_List View"
+msgstr ""
+
+msgid "_Grid View"
+msgstr ""
+
+#. Translators: a menu item in a group of sorting options in a toolbar menu, with criterions such as "A-Z" or "Last Modified".
+msgctxt "menu item"
+msgid "Sort"
+msgstr "დალაგება"
+
+#. This is used to sort by name in the toolbar view menu
+msgctxt "Sort Criterion"
+msgid "_A-Z"
+msgstr "_A-Z"
+
+#. This is used to sort by name, in descending order in the toolbar view menu
+msgctxt "Sort Criterion"
+msgid "_Z-A"
+msgstr "_Z-A"
+
+msgid "Last _Modified"
+msgstr "ბოლო ცვლილება"
+
+msgid "_First Modified"
+msgstr "პირველი ცვლილება"
+
+msgid "_Size"
+msgstr "ზომა"
+
+msgid "_Type"
+msgstr "_ტიპი"
+
+msgid "Show _Hidden Files"
+msgstr "_ფარული ფაილების ჩვენება"
+
+msgid "_Open"
+msgstr "_გახსნა"
+
+msgid "Cu_t"
+msgstr "ამო_ჭრა"
+
+msgid "_Copy"
+msgstr "კოპირება"
+
+msgid "Rena_me…"
+msgstr "გადარქმევა…"
+
+msgid "Mo_ve to Trash"
+msgstr "სანაგვე ყუთში გადატანა"
+
+msgid "Restore From Tras_h"
+msgstr "აღდგენა ნაგვის _ყუთიდან"
+
+msgid "_Delete Permanently…"
+msgstr "_სამუდამოდ წაშლა…"
+
+msgid "_Star"
+msgstr ""
+
+msgid "Un_star"
+msgstr ""
+
+msgid "New _Folder…"
+msgstr "_ახალი საქაღალდე…"
+
+msgid "_Paste"
+msgstr "_ჩასმა"
+
+msgid "Select _All"
+msgstr "ყველაფრის _მონიშვნა"
+
+msgid "Empty _Trash…"
+msgstr "სა_ნაგვე ყუთის დაცარიელება…"
+
+msgid "Files"
+msgstr "ფაილები"
+
+msgid "Main Menu"
+msgstr "მთავარი მენიუ"
+
+msgid "Show Sidebar"
+msgstr "გვერდითა ზოლის ჩვენება"
+
+msgid "Back"
+msgstr "უკან"
+
+msgid "Forward"
+msgstr "წინ"
+
+msgid "New Folder"
+msgstr "ახალი საქაღალდე"
+
+msgid "List View"
+msgstr "სიისებრი ხედი"
+
+msgid "Only the first results are shown. Search a smaller folder to see every match."
+msgstr ""
+
+msgid "_Empty Trash…"
+msgstr "_ნაგვის ყუთის დაცარიელება…"
+
+msgid "Content View"
+msgstr "სარჩევი ხედი"
+
+msgid "Name"
+msgstr "სახელი"
+
+msgid "Size"
+msgstr "ზომა"
+
+msgid "Location"
+msgstr ""
+
+msgid "Modified"
+msgstr "შეცვლილია"
+
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgid "translator-credits"
+msgstr "თარგმანი-შესრულებულია"
+
+msgid "_Preferences"
+msgstr "_მორგება"
+
+msgid "_Keyboard Shortcuts"
+msgstr "კლავიატურის მალსახმობები"
+
+msgid "_Help"
+msgstr "_დახმარება"
+
+msgid "Part of the atomos Desktop."
+msgstr ""
+
+#. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
+msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
+msgstr ""
+
+#. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
+msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
+msgstr ""
+
+#. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
+msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
+msgstr ""
+
+#. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
+msgid "Authors of %s"
+msgstr ""
+
+msgid "GNU General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU General Public License, version 3 or later"
+msgstr ""
+
+msgid "GNU Library General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 2.1 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 3 or later"
+msgstr ""
+
+msgid "Apache License, Version 2.0"
+msgstr ""
+
+msgid "The manual is not installed"
+msgstr ""
+
+msgid "The manual could not be opened"
+msgstr ""
+
+msgid "Operations"
+msgstr ""
+
+msgid "Cancel"
+msgstr "გაუქმება"
+
+msgid "Finished"
+msgstr ""
+
+msgid "Cancelled"
+msgstr "გაუქმებულია"
+
+#. Translators: %d is how many operations ended while no window of the app was open
+msgid "%d operation has ended"
+msgid_plural "%d operations have ended"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "Operations are running"
+msgstr ""
+
+msgid "Search"
+msgstr "ძებნა"
+
+msgid "View Options"
+msgstr "პარამეტრების ნახვა"
+
+msgid "Access and organize files"
+msgstr "ფაილებზე წვდომა და დალაგება"
+
+msgid "_About Files"
+msgstr "ფაილების შესახებ"
+
+msgid "Show the version of the program."
+msgstr "პროგრამის ვერსიის ჩვენება."
+
+msgid "[URI…]"
+msgstr "[URI]"
+
+msgid "Home"
+msgstr "სახლი"
+
+msgid "Open Personal Folder"
+msgstr "პირადი საქაღალდის გახსნა"
+
+msgid "Recent"
+msgstr "Ბოლო"
+
+msgid "Recent Files"
+msgstr "უახლესი ფაილები"
+
+msgid "Starred"
+msgstr "ვარსკვლავდასმული"
+
+msgid "Starred Files"
+msgstr "ვარსკვლავდასმული ფაილები"
+
+msgid "Trash"
+msgstr "ნაგვის ყუთი"
+
+msgid "Open Trash"
+msgstr "ნაგვის ყუთის გახსნა"
+
+msgid "Operating System"
+msgstr "ოპერაციული სისტემა"
+
+msgid "_Folder Name"
+msgstr "_საქაღალდის სახელი"
+
+msgid "_Create"
+msgstr "შექმნა"
+
+msgid "Rename File"
+msgstr "ფაილის გადარქმევა"
+
+msgid "Rename Folder"
+msgstr "საქაღალდის სახელის შეცვლა"
+
+msgid "New Filename"
+msgstr "ახალი ფაილის სახელი"
+
+msgid "_Rename"
+msgstr "სახელის შეცვლა"
+
+msgid "Folder is Empty"
+msgstr "საქაღალდე ცარიელია"
+
+msgid "No Results Found"
+msgstr "შედეგების გარეშე"
+
+msgid "Trash is Empty"
+msgstr "ნაგვის ყუთი ცარიელია"
+
+msgid "No Starred Files"
+msgstr "ვარსკვლავდასმული ფაილების გარეშე"
+
+msgid "No Recent Files"
+msgstr "უკანასკნელი ფაილების გარეშე"
+
+msgid "Loading…"
+msgstr "იტვირთება…"
+
+msgid "Searching…"
+msgstr "ძებნა…"
+
+#. Translators: only one item has been changed and %s is its name.
+msgid "“%s” moved to trash"
+msgstr "\"%s\" გადატანილია სანაგვე ყუთში"
+
+#. Translators: %d is a number of files.
+msgid "%d file moved to trash"
+msgid_plural "%d files moved to trash"
+msgstr[0] "%d ფაილი გადატანილია სანაგვე ყუთში"
+msgstr[1] "%d ფაილი გადატანილია სანაგვე ყუთში"
+
+#. Translators: only one item has been changed and %s is its name.
+msgid "“%s” unstarred"
+msgstr "“%s” ვარკსვლავი მოიხსნა"
+
+#. Translators: %d is a number of files.
+msgid "%d file unstarred"
+msgid_plural "%d files unstarred"
+msgstr[0] "%d ფაილს ვარკსვლავი მოეხსნა"
+msgstr[1] "%d ფაილს ვარკსვლავი მოეხსნა"
+
+msgid "Undo"
+msgstr "გაუქმება"
+
+#. Translators: the first %s is the name of a file, the second the name of the folder it goes to.
+msgid "Copying “%s” to “%s”"
+msgstr "კოპირება: “%s”-დან “%s”-ში"
+
+#. Translators: %d is a number of files, %s the name of the folder they go to.
+msgid "Copying %'d file to “%s”"
+msgid_plural "Copying %'d files to “%s”"
+msgstr[0] "%'d ფაილის კოპირება \"%s\"-ში"
+msgstr[1] "%'d ფაილის კოპირება \"%s\"-ში"
+
+#. Translators: the first %s is the name of a file, the second the name of the folder it goes to.
+msgid "Moving “%s” to “%s”"
+msgstr "გადატანა: “%s”-დან “%s”-ში"
+
+#. Translators: %d is a number of files, %s the name of the folder they go to.
+msgid "Moving %'d file to “%s”"
+msgid_plural "Moving %'d files to “%s”"
+msgstr[0] "გადამაქვს %'d ფაილი \"%s\"-ში"
+msgstr[1] "გადამაქვს %'d ფაილი \"%s\"-ში"
+
+#. Translators: %s is the name of a file or folder.
+msgid "Trashing “%s”"
+msgstr "“%s”-ის ნაგავში გადატანა"
+
+#. Translators: %d is a number of files.
+msgid "Trashing %'d file"
+msgid_plural "Trashing %'d files"
+msgstr[0] "მიმდინარეობს %'d ფაილის ნაგავში გადაყრა"
+msgstr[1] "მიმდინარეობს %'d ფაილის ნაგავში გადაყრა"
+
+#. Translators: %s is the name of a file or folder.
+msgid "Could Not Display “%s”"
+msgstr "\"%s\"-ის ჩვენება შეუძლებელია"
+
+#. Translators: %s is a type of file, such as PNG image.
+msgid "There is no app installed for “%s” files"
+msgstr "ამ ტიპის (%s) ფაილის გახსნისთვის საჭირო პროგრამა ვერ მოიძებნა"
+
+#. Translators: %s is the name of a file or folder.
+msgid "Unable to access “%s”"
+msgstr "\"%s\"-სთან წვდომის შეცდომა"
+
+msgid "Cannot paste files into Starred"
+msgstr "ვარსკვლავიანში ფაილებს ვერ ჩასვამთ"
+
+msgid "Cannot paste files into Recent"
+msgstr "უახლესებში ფაილებს ვერ ჩასვამთ"
+
+msgid "Cannot paste files into Trash"
+msgstr "ნაგვის ყუთში ფაილებს ვერ ჩასვამთ"
+
+#. Translators: %s is the name of a file or folder.
+msgid "Restoring “%s”"
+msgstr ""
+
+#. Translators: %d is a number of files.
+msgid "Restoring %'d file"
+msgid_plural "Restoring %'d files"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "The operation could not be finished."
+msgstr ""
+
+#. Translators: %s is the name of a file or folder.
+msgid "Permanently Delete “%s”?"
+msgstr "წავშალო სამუდამოდ \"%s\"?"
+
+#. Translators: %d is a number of files.
+msgid "Permanently Delete %'d Selected Item?"
+msgid_plural "Permanently Delete %'d Selected Items?"
+msgstr[0] "ნამდვილად გნებავთ მონიშნული %'d ელემენტის სამუდამოდ წაშლა ?"
+msgstr[1] "ნამდვილად გნებავთ მონიშნული %'d ელემენტის სამუდამოდ წაშლა ?"
+
+msgid "Permanently deleted items can not be restored"
+msgstr "სამუდამოდ წაშლილი ელემენტების აღდგენა შეუძლებელია"
+
+msgid "_Delete"
+msgstr "სამუ_დამოდ წაშლა"
+
+msgid "_Cancel"
+msgstr "_გაუქმება"
+
+msgid "Empty Trash?"
+msgstr "დავაცარიელო ნაგვის ყუთი?"
+
+msgid "All items in the Trash will be permanently deleted"
+msgstr "ნაგვის ყუთში არსებული ელემენტები სამუდამოდ წაიშლება"
+
+msgid "Empty _Trash"
+msgstr "სა_ნაგვე ყუთის დაცარიელება"
+
+msgid "Emptying Trash"
+msgstr "სანაგვე ყუთის დაცარიელება"
+
+#. Translators: %s is the name of a file or folder.
+msgid "Deleting “%s”"
+msgstr "\"%s\"-ის წაშლა"
+
+#. Translators: %d is a number of files.
+msgid "Deleting %'d file"
+msgid_plural "Deleting %'d files"
+msgstr[0] "იშლება %'d ფაილი"
+msgstr[1] "იშლება %'d ფაილი"
+
+msgctxt "shortcuts dialog"
+msgid "App"
+msgstr "აპი"
+
+msgctxt "shortcuts dialog"
+msgid "Actions"
+msgstr "ქმედებები"
+
+msgctxt "shortcuts dialog"
+msgid "View"
+msgstr "ხედი"
+
+msgctxt "shortcuts dialog"
+msgid "Select"
+msgstr "არჩევა"
+
+msgctxt "shortcuts dialog"
+msgid "Navigation"
+msgstr "ნავიგაცია"
+
+msgctxt "shortcuts dialog"
+msgid "Search"
+msgstr "ძებნა"
+
+msgctxt "shortcuts dialog"
+msgid "Windows & Tabs"
+msgstr "ფანჯრები და ჩანართები"
+
+msgctxt "shortcuts dialog"
+msgid "Open"
+msgstr "გახსნა"
+
+msgctxt "shortcuts dialog"
+msgid "Open Context Menu"
+msgstr "კონტექსტური მენიუს გახსნა"
+
+msgctxt "shortcuts dialog"
+msgid "Create Folder"
+msgstr "საქაღალდის შექმნა"
+
+msgctxt "shortcuts dialog"
+msgid "Cut"
+msgstr "ამოჭრა"
+
+msgctxt "shortcuts dialog"
+msgid "Copy"
+msgstr "კოპირება"
+
+msgctxt "shortcuts dialog"
+msgid "Paste"
+msgstr "ჩასმა"
+
+msgctxt "shortcuts dialog"
+msgid "Rename"
+msgstr "სახელის გადარქმევა"
+
+msgctxt "shortcuts dialog"
+msgid "Undo"
+msgstr "გაუქმება"
+
+msgctxt "shortcuts dialog"
+msgid "Redo"
+msgstr "გამეორება"
+
+msgctxt "shortcuts dialog"
+msgid "Move to Trash"
+msgstr "ნაგვის ყუთში გადატანა"
+
+msgctxt "shortcuts dialog"
+msgid "List View"
+msgstr "სიის ხედი"
+
+msgctxt "shortcuts dialog"
+msgid "Grid View"
+msgstr "ბადის ხედი"
+
+msgctxt "shortcuts dialog"
+msgid "Refresh View"
+msgstr "ხედის განახლება"
+
+msgctxt "shortcuts dialog"
+msgid "Show/Hide Hidden Files"
+msgstr "დამალული ფაილების ჩვენება/დამალვა"
+
+msgctxt "shortcuts dialog"
+msgid "Show/Hide Sidebar"
+msgstr "გვერდითი ზოლის ჩვენება/დამალვა"
+
+msgctxt "shortcuts dialog"
+msgid "Select All"
+msgstr "ყველას მონიშვნა"
+
+msgctxt "shortcuts dialog"
+msgid "Go Back"
+msgstr "უკან დაბრუნება"
+
+msgctxt "shortcuts dialog"
+msgid "Go Forward"
+msgstr "წინ გადასვლა"
+
+msgctxt "shortcuts dialog"
+msgid "Go Up"
+msgstr "ასვლა"
+
+msgctxt "shortcuts dialog"
+msgid "Go to Home Folder"
+msgstr "საწყის საქაღალდეზე გადასვლა"
+
+msgctxt "shortcuts dialog"
+msgid "Enter Location"
+msgstr "შეიყვანეთ მდებარეობა"
+
+msgctxt "shortcuts dialog"
+msgid "Location Bar With Root Location"
+msgstr "მდებარეობის ზოლი ძირითადი მდებარეობით"
+
+msgctxt "shortcuts dialog"
+msgid "Location Bar With Home Location"
+msgstr "მდებარეობის ზოლი საწყისი მდებარეობით"
+
+msgctxt "shortcuts dialog"
+msgid "Search Current Folder"
+msgstr "ძებნა მიმდინარე საქაღალდეში"
+
+msgctxt "shortcuts dialog"
+msgid "New Window"
+msgstr "ახალი ფანჯარა"
+
+msgctxt "shortcuts dialog"
+msgid "Close Window or Tab"
+msgstr "ფანჯრის ან ჩანართის დახურვა"
+
+msgctxt "shortcuts dialog"
+msgid "Shortcuts"
+msgstr "მალსახმობები"
+
+msgctxt "shortcuts dialog"
+msgid "Show Help"
+msgstr "დახმარების ჩვენება"
+
+msgctxt "shortcuts dialog"
+msgid "Quit"
+msgstr "გასვლა"
+
+msgctxt "shortcuts dialog"
+msgid "Main Menu"
+msgstr ""
+
+msgid "File names cannot contain “/”"
+msgstr "ფაილის სახელი არ შეიძლება, \"/\"-ს შეიცავდეს"
+
+msgid "Folder names cannot contain “/”"
+msgstr "საქაღალდის სახელი არ შეიძლება, \"/\"-ს შეიცავდეს"
+
+msgid "A file cannot be called “.” or “..”"
+msgstr "ფაილს არ შეიძლება, \"..\", ან \",\" ერქვას"
+
+msgid "A folder cannot be called “.” or “..”"
+msgstr "საქაღალდეს არ შეიძლება \"..\", ან \",\" ერქვას"
+
+msgid "File name is too long"
+msgstr "ფაილის სახელი ძალიან გრძელია"
+
+msgid "Folder name is too long"
+msgstr "საქაღალდის სახელი ძალიან გრძელია"
+
+msgid "Files with “.” at the beginning of their name are hidden"
+msgstr "ფაილები, რომლის სახელიც \".\"-ით იწყება, დამალულია"
+
+msgid "Folders with “.” at the beginning of their name are hidden"
+msgstr "საქაღალდეები, რომლის სახელიც \".\"-ით იწყება, დამალულია"
+
+msgid "A file with that name already exists"
+msgstr "ფაილი ამ სახელით უკვე არსებობს"
+
+msgid "A folder with that name already exists"
+msgstr "საქაღალდე ამ სახელით უკვე არსებობს"
+
+msgid "Oops! Something went wrong."
+msgstr "რაღაც არასწორად ხდება."
+
+msgid "Unable to find “%s”. Please check the spelling and try again."
+msgstr "\"%s\"-ის პოვნა შეუძლებელია. გადაამოწმეთ მართლწერა და კიდევ სცადეთ."
+
+msgid "Unable to find the requested file. Please check the spelling and try again."
+msgstr "მოთხოვნილი ფაილის მოძებნა შეუძლებელია. გადაამოწმეთ მართლწერა და თავიდან სცადეთ."
+
+msgid "This location doesn’t appear to be a folder."
+msgstr "მისამართი საქაღალდეს არ წარმოადგენს."
+
+msgid "Don’t have permission to access the requested location."
+msgstr "მოთხოვნილ მდებარეობასთან წვდომა არ გაგაჩნიათ."
+
+msgid "“%s” locations are not supported."
+msgstr "“%s” მდებარეობები მხარდაუჭერელია."
+
+msgid "Unable to handle this kind of location."
+msgstr "ამ ტიპის ადგილზე შესვლა არ შემიძლია."
+
+msgid "Unhandled error message: %s"
+msgstr "დაუმუშავებელი შეცდომის შეტყობინება: %s"
+
+msgctxt "Noun"
+msgid "Copy"
+msgstr "კოპირება"
+
+msgctxt "Noun"
+msgid "Copy %zu"
+msgstr "%zu-ის კოპირება"
+
+msgid "Failed to Copy Files"
+msgstr ""
+
+msgid "Failed to Move Files"
+msgstr ""
+
+msgid "Folder Cannot Be Copied Into Itself"
+msgstr ""
+
+msgid "Folder Cannot Be Moved Into Itself"
+msgstr ""
+
+msgid "The destination folder is inside the source folder."
+msgstr "დანიშნულების საქაღალდე წყარო საქაღალდეში მდებარეობს."
+
+msgid "There was an error copying the file into %s."
+msgstr "შეცდომა ფაილის ასლის %s-ში გადატანისას."
+
+msgid "There was an error moving the file into %s."
+msgstr "შეცდომა %s-ში ფაილების გადატანისას."
+
+msgid "Failed to Delete Files"
+msgstr ""
+
+msgid "%s"
+msgstr ""
+
+msgid "The item could not be renamed."
+msgstr "შეუძლებელია ელემენტის გადარქმევა."
+
+msgid "The name “%s” is already used in this location. Please use a different name."
+msgstr "მოცემულ საქაღალდეში, დასახელება \"%s\" უკვე გამოიყენება. აირჩიეთ სხვა სახელი."
+
+msgid "There is no “%s” in this location. Perhaps it was just moved or deleted?"
+msgstr "ელემენტი \"%s\" ვერ მოიძებნა. შესაძლოა რომ გადატანილი იქნა სხვა მდებარეობაში ან სულაც წაიშალა?"
+
+msgid "You do not have the permissions necessary to rename “%s”."
+msgstr "თქვენ არ გაგაჩნიათ საკმარისი უფლებები \"%s\"-ის გადარქმევისთვის."
+
+msgid "The name “%s” is not valid. Please use a different name."
+msgstr "სახელი \"%s\" მიუღებელია. გთხოვთ გამოიყენოთ სხვა სახელი."
+
+msgid "The name “%s” is too long. Please use a different name."
+msgstr "სახელი \"%s\" ძალიან გრძელია. გთხოვთ გამოიყენოთ სხვა სახელი."
+
+msgid "Could not rename “%s” because a process is using it. If it's open in another application, close it before renaming it."
+msgstr "\"%s\"-ის სახელის გადარქმევა შეუძლებელია, იმიტომ, რომ მას პროცესი იყენებს. თუ ის სხვა აპლიკაციაში გაქვთ ღია, ფაილის სახელის გადარქმევამდე დახურეთ ის."
+
+msgid "Sorry, could not rename “%s” to “%s”: %s"
+msgstr "უკაცრავად, გადარქმევა \"%s\" დან \"%s\" ზე შეუძლებელია: %s"
+
+msgid "Failed to Create Directory “%s”"
+msgstr ""
+
+msgid "There was an error creating the directory in %s."
+msgstr "შეცდომა საქაღალდის %s-ში შექმნისას."
+
+msgid "Failed to Move Files to Trash"
+msgstr ""
+
+msgid "The item cannot be restored from trash"
+msgstr "ელემენტის ნაგვიდან აღდგენა შეუძლებელია"
+
+msgid "Could not determine original location of “%s” "
+msgstr "შეუძლებელია \"%s\"-ის თავდაპირველი მდებარეობის მიღება "
+
+msgid "_Undo Copy"
+msgstr "კოპირების გაუქმება"
+
+msgid "_Redo Copy"
+msgstr "_კოპირების გამეორება"
+
+msgid "_Undo Copy %d item"
+msgid_plural "_Undo Copy %d items"
+msgstr[0] "%d ელემენტის კოპირების _გაუქმება"
+msgstr[1] "%d ელემენტის კოპირების _გაუქმება"
+
+msgid "_Redo Copy %d item"
+msgid_plural "_Redo Copy %d items"
+msgstr[0] "%d ელემენტის თავიდან კოპირება"
+msgstr[1] "%d ელემენტის თავიდან კოპირება"
+
+msgid "_Undo Duplicate"
+msgstr "დუპლიკატის _გაუქმება"
+
+msgid "_Redo Duplicate"
+msgstr "_დუპლიკატის გამეორება"
+
+msgid "_Undo Duplicate %d item"
+msgid_plural "_Undo Duplicate %d items"
+msgstr[0] "%d ელემენტის ასლის _გაუქმება"
+msgstr[1] "%d ელემენტის ასლის _გაუქმება"
+
+msgid "_Redo Duplicate %d item"
+msgid_plural "_Redo Duplicate %d items"
+msgstr[0] "%d ფაილის დუპლიკაციის გამეო_რება"
+msgstr[1] "%d ფაილის დუპლიკაციის გამეო_რება"
+
+msgid "_Undo Move"
+msgstr "გადატანის გაუქმება"
+
+msgid "_Redo Move"
+msgstr "_გადატანის გამეორება"
+
+msgid "_Undo Move %d item"
+msgid_plural "_Undo Move %d items"
+msgstr[0] "%d ელემენტ_ის გადატანის დაბრუნება"
+msgstr[1] "%d ელემენტ_ის გადატანის დაბრუნება"
+
+msgid "_Redo Move %d item"
+msgid_plural "_Redo Move %d items"
+msgstr[0] "%d ელემენტის გადატანის _გამეორება"
+msgstr[1] "%d ელემენტის გადატანის _გამეორება"
+
+msgid "_Undo Rename"
+msgstr "გადარქმევის _დაბრუნება"
+
+msgid "_Redo Rename"
+msgstr "გადარქმევის _გამეორება"
+
+msgid "_Undo Trash"
+msgstr "სანაგვე ყუთიდან ამოღება"
+
+msgid "_Redo Trash"
+msgstr "სანაგვე ყუთში გადატანის გამეორება"
+
+msgid "_Undo Create Folder"
+msgstr "საქაღალდის შექმნის გაუქმება"
+
+msgid "_Redo Create Folder"
+msgstr "საქაღალდის შექმნის დაბრუნება"
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "folder;manager;explore;disk;filesystem;"
+msgstr ""
+
+msgid "New Window"
+msgstr "ახალი ფანჯარა"
+
+msgid "Files is the file manager of the atomos Desktop. It provides a simple and integrated way of managing your files and browsing your file system."
+msgstr ""
+
+msgid "Default folder viewer"
+msgstr "საქაღალდის ნაგულისხმევი მნახველი"
+
+msgid "When a folder is visited this viewer is used."
+msgstr ""
+
+msgid "Default sort order"
+msgstr "ნაგულისხმევი დახარისხების მიმდევრობა"
+
+msgid "The default sort-order for viewed items."
+msgstr ""
+
+msgid "Reverse sort order in new windows"
+msgstr "ახალ ფანჯარაში დახარისხების მიმდევრობის შებრუნებაშებრუნება"
+
+msgid "If true, files in new windows will be sorted in reverse order. I.e., if sorted by name, then instead of sorting the files from “a” to “z”, they will be sorted from “z” to “a”; if sorted by size, instead of being incrementally they will be sorted decrementally."
+msgstr "თუ ჩართულია, ახალ ფანჯრებში ფაილები უკუღმა დალაგდება. ანუ, თუ დაალაგებთ სახელით, დალაგება \"z\"-დან \"a\"-მდე მოხდება. თუ დაალაგებთ ზომის მიხედვით, ისინი ზრდადობის მაგიერ კლებადობის მიხედვით დალაგდება."
+
+msgid "Show hidden files"
+msgstr ""
+
+msgid "Whether files and folders whose names start with a dot, or that a folder's “.hidden” file names, are shown."
+msgstr ""
+
+msgid "Show thumbnails"
+msgstr ""
+
+msgid "Whether an image is shown by a thumbnail of itself rather than by its type's icon. Images are decoded by a confined helper."
+msgstr ""
+
+msgid "Maximum image size for thumbnailing"
+msgstr "გენერირებადი ესკიზების მაქსიმალური ზომა"
+
+msgid "Images over this size (in megabytes) won’t be thumbnailed. The purpose of this setting is to avoid thumbnailing large images that may take a long time to load or use lots of memory."
+msgstr "გამოსახულებებისთვის, რომლიც ზომაც (მეგაბაიტებში) მითითებულ მნიშვნელობაზე დიდია, მინიატურა არ შეიქმნება. ამ პარამეტრის დანიშნულებაა, დიდი ფაილების მინიატურები შექმნა თავიდან აიცილოს, რადგან მას ბევრი მეხსიერება და დრო დასჭირდება."
+
+msgid "Show the sidebar"
+msgstr ""
+
+msgid "If set to true, the sidebar is shown in new windows."
+msgstr ""
+
+msgid "Window width"
+msgstr ""
+
+msgid "The width of the main window, kept when it closes."
+msgstr ""
+
+msgid "Window height"
+msgstr ""
+
+msgid "The height of the main window, kept when it closes."
+msgstr ""
+
+msgid "Whether the navigation window should be maximized"
+msgstr "უნდა იყოს თუ არა ნავიგაციის ფანჯარა მაქსიმალურად გაშლილი"
+
+msgid "Whether the navigation window should be maximized by default."
+msgstr "უნდა იყოს თუ არა ნავიგაციის ფანჯარა მაქსიმალურად გაშლილი."

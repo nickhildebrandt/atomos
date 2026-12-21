@@ -1,0 +1,825 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-files\n"
+"PO-Revision-Date: 2025-10-09 14:42+0630\n"
+"Last-Translator: ဇေယျာလွင်\n"
+"Language-Team: Burmese\n"
+"Language: my\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+
+msgid "New _Window"
+msgstr "_ဝင်းဒိုးအသစ်"
+
+msgid "_Undo"
+msgstr "_ချေ"
+
+msgid "_Redo"
+msgstr "_ပြန်လုပ်"
+
+msgid "_List View"
+msgstr ""
+
+msgid "_Grid View"
+msgstr ""
+
+#. Translators: a menu item in a group of sorting options in a toolbar menu, with criterions such as "A-Z" or "Last Modified".
+msgctxt "menu item"
+msgid "Sort"
+msgstr "စီ"
+
+#. This is used to sort by name in the toolbar view menu
+msgctxt "Sort Criterion"
+msgid "_A-Z"
+msgstr "_က-အ"
+
+#. This is used to sort by name, in descending order in the toolbar view menu
+msgctxt "Sort Criterion"
+msgid "_Z-A"
+msgstr "_အ-က"
+
+msgid "Last _Modified"
+msgstr "နောက်ဆုံး_မွမ်းမံခဲ့သော"
+
+msgid "_First Modified"
+msgstr "ပထမ_ဆုံးမွမ်းမံခဲ့သော"
+
+msgid "_Size"
+msgstr "အ_ရွယ်အစား"
+
+msgid "_Type"
+msgstr "အမျိုးအ_စား"
+
+msgid "Show _Hidden Files"
+msgstr "_ဖွက်ထားသောဖိုင်များပြမည်"
+
+msgid "_Open"
+msgstr "_ဖွင့်"
+
+msgid "Cu_t"
+msgstr "ဖြ_တ်ယူ"
+
+msgid "_Copy"
+msgstr "_ကူးယူ"
+
+msgid "Rena_me…"
+msgstr "အမ_ည်ပြောင်း…"
+
+msgid "Mo_ve to Trash"
+msgstr "_V အမှိုက်ပုံးထဲထည့်ပါ"
+
+msgid "Restore From Tras_h"
+msgstr ""
+
+msgid "_Delete Permanently…"
+msgstr "အပြီး_ဖျက်မည်…"
+
+msgid "_Star"
+msgstr ""
+
+msgid "Un_star"
+msgstr ""
+
+msgid "New _Folder…"
+msgstr "ဖိုင်_တွဲအသစ်…"
+
+msgid "_Paste"
+msgstr "_ပွားထည့်"
+
+msgid "Select _All"
+msgstr "_A အားလုံး ရွေးချယ်"
+
+msgid "Empty _Trash…"
+msgstr "အ_မှိုက်ပုံးရှင်းမည်"
+
+msgid "Files"
+msgstr "ဖိုင်"
+
+msgid "Main Menu"
+msgstr "ပင်မမီနူး"
+
+msgid "Show Sidebar"
+msgstr "ဘေးတန်းပြမည်"
+
+msgid "Back"
+msgstr "နောက်သို့"
+
+msgid "Forward"
+msgstr "ရှေ့သို့"
+
+msgid "New Folder"
+msgstr "ဖိုင်တွဲအသစ်"
+
+msgid "List View"
+msgstr "စာစဉ်မြင်ကွင်း"
+
+msgid "Only the first results are shown. Search a smaller folder to see every match."
+msgstr ""
+
+msgid "_Empty Trash…"
+msgstr "အမှိုက်ပုံး_ရှင်းမည်…"
+
+msgid "Content View"
+msgstr "အကြောင်းအရာမြင်ကွင်း"
+
+msgid "Name"
+msgstr "အမည်"
+
+msgid "Size"
+msgstr "အရွယ်အစား"
+
+msgid "Location"
+msgstr ""
+
+msgid "Modified"
+msgstr "ပြင်ထားသောရက်စွဲ"
+
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgid "translator-credits"
+msgstr "ဇေယျာလွင် <zyl.pol.mm@zohomail.com>"
+
+msgid "_Preferences"
+msgstr "_လိုလားချက်များ"
+
+msgid "_Keyboard Shortcuts"
+msgstr "ကီး_ဘုတ်ဖြတ်လမ်းခလုတ်များ"
+
+msgid "_Help"
+msgstr "အကူအ_ညီ"
+
+msgid "Part of the atomos Desktop."
+msgstr ""
+
+#. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
+msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
+msgstr ""
+
+#. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
+msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
+msgstr ""
+
+#. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
+msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
+msgstr ""
+
+#. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
+msgid "Authors of %s"
+msgstr ""
+
+msgid "GNU General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU General Public License, version 3 or later"
+msgstr ""
+
+msgid "GNU Library General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 2.1 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 3 or later"
+msgstr ""
+
+msgid "Apache License, Version 2.0"
+msgstr ""
+
+msgid "The manual is not installed"
+msgstr ""
+
+msgid "The manual could not be opened"
+msgstr ""
+
+msgid "Operations"
+msgstr ""
+
+msgid "Cancel"
+msgstr "ပယ်ဖျက်"
+
+msgid "Finished"
+msgstr ""
+
+msgid "Cancelled"
+msgstr "ပယ်ဖျက်လိုက်သည်"
+
+#. Translators: %d is how many operations ended while no window of the app was open
+msgid "%d operation has ended"
+msgid_plural "%d operations have ended"
+msgstr[0] ""
+
+msgid "Operations are running"
+msgstr ""
+
+msgid "Search"
+msgstr "ရှာဖွေရေး"
+
+msgid "View Options"
+msgstr "မြင်ကွင်းဆိုင်ရာရွေးချယ်ချက်များ"
+
+msgid "Access and organize files"
+msgstr "ဖိုင်များစီမံရန်"
+
+msgid "_About Files"
+msgstr "ဖိုင်မန်နေဂျာအကြော_င်း"
+
+msgid "Show the version of the program."
+msgstr "ပရိုဂရမ်၏ဗားရှင်း ပြမည်"
+
+msgid "[URI…]"
+msgstr "[URI…]"
+
+msgid "Home"
+msgstr "အိမ်"
+
+msgid "Open Personal Folder"
+msgstr "တစ်ကိုယ်ရည်ဖိုင်တွဲဖွင့်မည်"
+
+msgid "Recent"
+msgstr "လတ်တလော"
+
+msgid "Recent Files"
+msgstr "လတ်တလောဖိုင်များ"
+
+msgid "Starred"
+msgstr "ကြယ်တပ်ထားသော"
+
+msgid "Starred Files"
+msgstr "ကြယ်တပ်ထားသောဖိုင်များ"
+
+msgid "Trash"
+msgstr "အမှိုက်ပုံး"
+
+msgid "Open Trash"
+msgstr "အမှိုက်ပုံးဖွင့်မည်"
+
+msgid "Operating System"
+msgstr "မောင်းနှင်စနစ်"
+
+msgid "_Folder Name"
+msgstr "_ဖိုင်တွဲအမည်"
+
+msgid "_Create"
+msgstr "ဖန်_တီး"
+
+msgid "Rename File"
+msgstr "ဖိုင်အမည်ပြောင်း"
+
+msgid "Rename Folder"
+msgstr "ဖိုင်တွဲအမည်ပြောင်း"
+
+msgid "New Filename"
+msgstr "ဖိုင်အမည်အသစ်"
+
+msgid "_Rename"
+msgstr "အမည်_ပြောင်း"
+
+msgid "Folder is Empty"
+msgstr "ဖိုင်တွဲအလွတ်"
+
+msgid "No Results Found"
+msgstr "ရှာမတွေ့ပါ"
+
+msgid "Trash is Empty"
+msgstr "အမှိုက်ပုံးအလွတ်"
+
+msgid "No Starred Files"
+msgstr "ကြယ်တပ်ဖိုင်များမရှိပါ"
+
+msgid "No Recent Files"
+msgstr "လတ်တလောဖိုင်များမရှိပါ"
+
+msgid "Loading…"
+msgstr "တွန်းတင်နေသည်…"
+
+msgid "Searching…"
+msgstr "ရှာနေသည်…"
+
+#. Translators: only one item has been changed and %s is its name.
+msgid "“%s” moved to trash"
+msgstr "“%s” ကို အမှိုက်ပုံးသို့ ရွှေ့ထားသည်"
+
+#. Translators: %d is a number of files.
+msgid "%d file moved to trash"
+msgid_plural "%d files moved to trash"
+msgstr[0] "ဖိုင်%dခုကို အမှိုက်ပုံးသို့ ရွှေ့ပြီးပါပြီ"
+
+#. Translators: only one item has been changed and %s is its name.
+msgid "“%s” unstarred"
+msgstr "“%s” ကြယ်ဖြုတ်ပြီးပြီ"
+
+#. Translators: %d is a number of files.
+msgid "%d file unstarred"
+msgid_plural "%d files unstarred"
+msgstr[0] "ဖိုင်%dခု ကြယ်ဖြုတ်ပြီးပြီ"
+
+msgid "Undo"
+msgstr "ချေ"
+
+#. Translators: the first %s is the name of a file, the second the name of the folder it goes to.
+msgid "Copying “%s” to “%s”"
+msgstr "“%s” ကို “%s” သို့ ကူးယူနေသည်"
+
+#. Translators: %d is a number of files, %s the name of the folder they go to.
+msgid "Copying %'d file to “%s”"
+msgid_plural "Copying %'d files to “%s”"
+msgstr[0] "ဖိုင်%'dဖိုင်ကို “%s”သို့ ကူးယူနေသည်"
+
+#. Translators: the first %s is the name of a file, the second the name of the folder it goes to.
+msgid "Moving “%s” to “%s”"
+msgstr "“%s”ကို “%s”သို့ ရွှေ့နေသည်"
+
+#. Translators: %d is a number of files, %s the name of the folder they go to.
+msgid "Moving %'d file to “%s”"
+msgid_plural "Moving %'d files to “%s”"
+msgstr[0] "ဖိုင်%'dဖိုင်ကို “%s”သို့ ရွှေ့နေသည်"
+
+#. Translators: %s is the name of a file or folder.
+msgid "Trashing “%s”"
+msgstr "“%s”ကို အမှိုက်ပုံးထဲ ပစ်နေသည်"
+
+#. Translators: %d is a number of files.
+msgid "Trashing %'d file"
+msgid_plural "Trashing %'d files"
+msgstr[0] "ဖိုင် %'dဖိုင် အမှိုက်ပုံးထဲ ပစ်နေသည်"
+
+#. Translators: %s is the name of a file or folder.
+msgid "Could Not Display “%s”"
+msgstr "“%s” ကို မပြနိုင်ခဲ့ပါ"
+
+#. Translators: %s is a type of file, such as PNG image.
+msgid "There is no app installed for “%s” files"
+msgstr "“%s” ဖိုင်များအတွက် ထည့်သွင်းထားသည့် အပ်မရှိပါ"
+
+#. Translators: %s is the name of a file or folder.
+msgid "Unable to access “%s”"
+msgstr "“%s” ကို ရယူအသုံးမပြုနိုင်ခဲ့ပါ"
+
+msgid "Cannot paste files into Starred"
+msgstr "ကြယ်တပ်နေရာသို့ ဖိုင်များ ကူးထည့်၍မရပါ"
+
+msgid "Cannot paste files into Recent"
+msgstr "လတ်တလောနေရာသို့ ဖိုင်များ ကူးထည့်၍မရပါ"
+
+msgid "Cannot paste files into Trash"
+msgstr "အမှိုက်ပုံးသို့ ဖိုင်များ ကူးထည့်၍မရပါ"
+
+#. Translators: %s is the name of a file or folder.
+msgid "Restoring “%s”"
+msgstr ""
+
+#. Translators: %d is a number of files.
+msgid "Restoring %'d file"
+msgid_plural "Restoring %'d files"
+msgstr[0] ""
+
+msgid "The operation could not be finished."
+msgstr ""
+
+#. Translators: %s is the name of a file or folder.
+msgid "Permanently Delete “%s”?"
+msgstr "“%s”ကို အပြီးဖျက်ပစ်မှာလား"
+
+#. Translators: %d is a number of files.
+msgid "Permanently Delete %'d Selected Item?"
+msgid_plural "Permanently Delete %'d Selected Items?"
+msgstr[0] "ရွေးချယ်ထားသောအိုင်တမ် %'d ခုကို အပြီးဖျက်ပစ်မှာလား"
+
+msgid "Permanently deleted items can not be restored"
+msgstr "အပြီးဖျက်လိုက်သောအိုင်တမ်းများကို ပြန်ရယူ၍မရနိုင်ပါ"
+
+msgid "_Delete"
+msgstr "_ဖျက်"
+
+msgid "_Cancel"
+msgstr "_ပယ်ဖျက်"
+
+msgid "Empty Trash?"
+msgstr "အမှိုက်ပုံးရှင်းမှာလား"
+
+msgid "All items in the Trash will be permanently deleted"
+msgstr "အမှိုက်ပုံးထဲကဖိုင်များအားလုံး အပြီးဖျက်ပစ်မည်"
+
+msgid "Empty _Trash"
+msgstr "အမှိုက်_ပုံးရှင်းမည်"
+
+msgid "Emptying Trash"
+msgstr "အမှိုက်ပုံးရှင်းနေသည်"
+
+#. Translators: %s is the name of a file or folder.
+msgid "Deleting “%s”"
+msgstr "“%s”ကိုဖျက်နေသည်"
+
+#. Translators: %d is a number of files.
+msgid "Deleting %'d file"
+msgid_plural "Deleting %'d files"
+msgstr[0] "ဖိုင် %'d ခု ဖျက်နေသည်"
+
+msgctxt "shortcuts dialog"
+msgid "App"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Actions"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "View"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Select"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Navigation"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Search"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Windows & Tabs"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Open"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Open Context Menu"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Create Folder"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Cut"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Copy"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Paste"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Rename"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Undo"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Redo"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Move to Trash"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "List View"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Grid View"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Refresh View"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Show/Hide Hidden Files"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Show/Hide Sidebar"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Select All"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Go Back"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Go Forward"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Go Up"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Go to Home Folder"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Enter Location"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Location Bar With Root Location"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Location Bar With Home Location"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Search Current Folder"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "New Window"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Close Window or Tab"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Shortcuts"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Show Help"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Quit"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Main Menu"
+msgstr ""
+
+msgid "File names cannot contain “/”"
+msgstr "ဖိုင်အမည်များတွင် \"/\" ပါဝင်ခွင့်မပြုပါ"
+
+msgid "Folder names cannot contain “/”"
+msgstr "ဖိုင်တွဲအမည်များတွင် \"/\" ပါဝင်ခွင့်မပြုပါ"
+
+msgid "A file cannot be called “.” or “..”"
+msgstr ""
+
+msgid "A folder cannot be called “.” or “..”"
+msgstr ""
+
+msgid "File name is too long"
+msgstr "အမည်ရှည်လွန်းသည်"
+
+msgid "Folder name is too long"
+msgstr "ဖိုင်တွဲအမည် ရှည်လွန်းသည်။"
+
+msgid "Files with “.” at the beginning of their name are hidden"
+msgstr "“.” နှင့်စသော အမည်ရှိသည့် ဖိုင်များကို ဖွက်ထားမည်ဖြစ်သည်"
+
+msgid "Folders with “.” at the beginning of their name are hidden"
+msgstr "“.” နှင့်စသော အမည်ရှိသည့် ဖိုင်တွဲများကို ဖွက်ထားမည်ဖြစ်သည်"
+
+msgid "A file with that name already exists"
+msgstr "အမည်တူဖိုင်ရှိနှင့်ပြီးဖြစ်သည်"
+
+msgid "A folder with that name already exists"
+msgstr "အမည်တူဖိုင်တွဲတစ်ခု ရှိနှင့်ပြီးဖြစ်သည်"
+
+msgid "Oops! Something went wrong."
+msgstr "စိတ်မကောင်းပါဘူး။ တစ်ခုခု မှားယွင်းသွားပြီ။"
+
+msgid "Unable to find “%s”. Please check the spelling and try again."
+msgstr "“%s”ကို ရှာမတွေ့ပါ။ သတ်ပုံစစ်ဆေးပြီး ပြန်ကြိုးစားကြည့်ပါ။"
+
+msgid "Unable to find the requested file. Please check the spelling and try again."
+msgstr "တောင်းခံထားသောဖိုင်လ်ကို ရှာမတွေ့ပါ။ သတ်ပုံစစ်ဆေးပြီး ပြန်ကြိုးစားကြည့်ပါ။"
+
+msgid "This location doesn’t appear to be a folder."
+msgstr "ဤနေရာသည် ဖိုင်တွဲမဟုတ်ပါ"
+
+msgid "Don’t have permission to access the requested location."
+msgstr "တောင်းဆိုထားသောတည်နေရာကို အသုံးပြုရန် ခွင့်ပြုချက်မရှိပါ။"
+
+msgid "“%s” locations are not supported."
+msgstr "“%s” တည်နေရာများကို မထောက်ပံ့ထားပါ။"
+
+msgid "Unable to handle this kind of location."
+msgstr "ဤနေရာမျိုးကို မကိုင်တွယ်နိုင်ပါ"
+
+msgid "Unhandled error message: %s"
+msgstr "မကိုင်တွယ်ရသေးသောမှားယွင်းမှုမှတ်စာ- %s"
+
+msgctxt "Noun"
+msgid "Copy"
+msgstr "မိတ္တူ"
+
+msgctxt "Noun"
+msgid "Copy %zu"
+msgstr "မိတ္တူ %zu"
+
+msgid "Failed to Copy Files"
+msgstr ""
+
+msgid "Failed to Move Files"
+msgstr ""
+
+msgid "Folder Cannot Be Copied Into Itself"
+msgstr ""
+
+msgid "Folder Cannot Be Moved Into Itself"
+msgstr ""
+
+msgid "The destination folder is inside the source folder."
+msgstr "ဦးတည်ဖိုင်တွဲသည် ဇစ်မြစ်ဖိုင်တွဲအတွင်းထဲဖြစ်နေသည်"
+
+msgid "There was an error copying the file into %s."
+msgstr "%s ထဲသို့ ဖိုင်ကူးနေစဉ် အမှားဖြစ်ပေါ်။"
+
+msgid "There was an error moving the file into %s."
+msgstr "ဖိုင်ကို “%s”ထဲသို့ ရွှေ့နေစဉ်အမှားဖြစ်ပေါ်။"
+
+msgid "Failed to Delete Files"
+msgstr ""
+
+msgid "%s"
+msgstr ""
+
+msgid "The item could not be renamed."
+msgstr "အိုင်တမ်ကို အမည်ပြောင်းမရပါ။"
+
+msgid "The name “%s” is already used in this location. Please use a different name."
+msgstr "“%s” အမည်ကို ဤတည်နေရာတွင် အသုံးပြုပြီးဖြစ်သည်။ နောက်အမည်တစ်မျိုးအသုံးပြုပါ။"
+
+msgid "There is no “%s” in this location. Perhaps it was just moved or deleted?"
+msgstr "“%s”သည် ဤတည်နေရာတွင် မရှိပါ။ ၎င်းကို ရွှေ့ပြောင်းထားခြင်း သို့မဟုတ် ဖျက်ထားခြင်း ဖြစ်လိမ့်မည်။"
+
+msgid "You do not have the permissions necessary to rename “%s”."
+msgstr "“%s” ကို အမည်ပြောင်းရန် သင်၌ ခွင့်ပြုချက်မရှိပါ။"
+
+msgid "The name “%s” is not valid. Please use a different name."
+msgstr "“%s” အမည်သည် မမှန်ကန်ပါ။ နောက်အမည်တစ်မျိုးအသုံးပြုပါ။"
+
+msgid "The name “%s” is too long. Please use a different name."
+msgstr "“%s” အမည်သည် ရှည်လွန်းသည်။ နောက်အမည်တစ်မျိုးအသုံးပြုပါ။"
+
+msgid "Could not rename “%s” because a process is using it. If it's open in another application, close it before renaming it."
+msgstr "လုပ်ငန်းစဉ်တစ်ခုတွင် အသုံးပြုနေသောကြောင့် ၎င်းကို “%s” အမည်ပြောင်း၍မရပါ။ အခြားအက်ပလီကေးရှင်းတွင်ဖွင့်ပါက အမည်မပြောင်းမီ ၎င်းကိုပိတ်ပါ။"
+
+msgid "Sorry, could not rename “%s” to “%s”: %s"
+msgstr "စိတ်မကောင်းပါဘူ။ “%s”ကို “%s”သို့ အမည်မပြောင်းနိုင်ခဲ့ပါ - %s"
+
+msgid "Failed to Create Directory “%s”"
+msgstr ""
+
+msgid "There was an error creating the directory in %s."
+msgstr "ဖိုင်တွဲကို %sတွင် ဖန်တီးနေစဉ်မှားယွင်းမှုဖြစ်ပေါ်။"
+
+msgid "Failed to Move Files to Trash"
+msgstr ""
+
+msgid "The item cannot be restored from trash"
+msgstr "အမှိုက်ပုံးမှ ပြန်လည်၍မဆည်ယူနိုင်ပါ။"
+
+msgid "Could not determine original location of “%s” "
+msgstr "“%s”၏မူလတည်နေရာကို မဆုံးဖြတ်နိုင်ပါ "
+
+msgid "_Undo Copy"
+msgstr "ကူးယူမှု _ချေရန်"
+
+msgid "_Redo Copy"
+msgstr "ကူးယူမှု _ပြန်လုပ်မည်"
+
+msgid "_Undo Copy %d item"
+msgid_plural "_Undo Copy %d items"
+msgstr[0] "အိုင်တမ် %dခု ကူးယူမှု_ချေမည်"
+
+msgid "_Redo Copy %d item"
+msgid_plural "_Redo Copy %d items"
+msgstr[0] "အိုင်တမ် %dခု ကူးယူမှု _ပြန်လုပ်မည်"
+
+msgid "_Undo Duplicate"
+msgstr "ပုံတူးပွားမှု _ချေရန်"
+
+msgid "_Redo Duplicate"
+msgstr "ပုံတူပွားမှု _ပြန်လုပ်"
+
+msgid "_Undo Duplicate %d item"
+msgid_plural "_Undo Duplicate %d items"
+msgstr[0] "အိုင်တမ်%dခု ပုံတူပွားမှု _ချေမည်"
+
+msgid "_Redo Duplicate %d item"
+msgid_plural "_Redo Duplicate %d items"
+msgstr[0] "အိုင်တမ်%dခု ပုံတူပွားမှု _ပြန်လုပ်မည်"
+
+msgid "_Undo Move"
+msgstr "ရွှေ့ယူခြင်း _ချေရန်"
+
+msgid "_Redo Move"
+msgstr "ရွှေ့ပြောင်းမှု _ပြန်လုပ်မည်"
+
+msgid "_Undo Move %d item"
+msgid_plural "_Undo Move %d items"
+msgstr[0] "အိုင်တမ် %dခု ရွှေ့ပြောင်းမှု_ချေမည်"
+
+msgid "_Redo Move %d item"
+msgid_plural "_Redo Move %d items"
+msgstr[0] "အိုင်တမ် %dခု ရွှေ့ပြောင်းမှု _ပြန်လုပ်မည်"
+
+msgid "_Undo Rename"
+msgstr "အမည်ပြောင်းမှု_ချေရန်"
+
+msgid "_Redo Rename"
+msgstr "အမည်ပြောင်း_ပြန်လုပ်"
+
+msgid "_Undo Trash"
+msgstr "အမှိုက်ပစ်ခြင်း_ချေရန်"
+
+msgid "_Redo Trash"
+msgstr "အမှိုက်ပစ်ခြင်း_ပြန်လုပ်"
+
+msgid "_Undo Create Folder"
+msgstr "ဖိုင်တွဲဖန်တီးမှု _ချေရန်"
+
+msgid "_Redo Create Folder"
+msgstr "ဖိုင်တွဲဖန်တီးမှု_ပြန်လုပ်"
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "folder;manager;explore;disk;filesystem;"
+msgstr ""
+
+msgid "New Window"
+msgstr "ဝင်းဒိုးအသစ်"
+
+msgid "Files is the file manager of the atomos Desktop. It provides a simple and integrated way of managing your files and browsing your file system."
+msgstr ""
+
+msgid "Default folder viewer"
+msgstr "မူလဖိုင်တွဲမြင်ကွင်း"
+
+msgid "When a folder is visited this viewer is used."
+msgstr ""
+
+msgid "Default sort order"
+msgstr "မူလစီသည့်အစဉ်"
+
+msgid "The default sort-order for viewed items."
+msgstr ""
+
+msgid "Reverse sort order in new windows"
+msgstr "စီသောအစဉ်ကို ဝင်းဒိုးအသစ်များတွင် ပြောင်းပြန်လုပ်မည်"
+
+msgid "If true, files in new windows will be sorted in reverse order. I.e., if sorted by name, then instead of sorting the files from “a” to “z”, they will be sorted from “z” to “a”; if sorted by size, instead of being incrementally they will be sorted decrementally."
+msgstr "အမှန်ခြစ်ထားပါက ဝင်းဒိုးအသစ်များတွင် ဖိုင်များကို ပြောင်းပြန်အစဉ်ဖြင့် စီထားမည်။ ဥပမာအားဖြင့် \"က\"မှ\"အ\"သို့ စီထားပါက \"အ\"မှ\"က\"သို့ ပြန်စီမည်။"
+
+msgid "Show hidden files"
+msgstr ""
+
+msgid "Whether files and folders whose names start with a dot, or that a folder's “.hidden” file names, are shown."
+msgstr ""
+
+msgid "Show thumbnails"
+msgstr ""
+
+msgid "Whether an image is shown by a thumbnail of itself rather than by its type's icon. Images are decoded by a confined helper."
+msgstr ""
+
+msgid "Maximum image size for thumbnailing"
+msgstr "ဖိုင်ပုံရိပ်အသေးပြုလုပ်ရန်အတွက် ပုံရိပ်အရွယ်အစားအကြီးဆုံး"
+
+msgid "Images over this size (in megabytes) won’t be thumbnailed. The purpose of this setting is to avoid thumbnailing large images that may take a long time to load or use lots of memory."
+msgstr "ဤအရွယ်အစား (မီဂါဘိုက်ဖြင့်)ကို ကျော်လွန်သောပုံရိပ်များကို ပုံရိပ်အသေးဖန်တီး၍ပြမည်မဟုတ်ပါ။"
+
+msgid "Show the sidebar"
+msgstr ""
+
+msgid "If set to true, the sidebar is shown in new windows."
+msgstr ""
+
+msgid "Window width"
+msgstr ""
+
+msgid "The width of the main window, kept when it closes."
+msgstr ""
+
+msgid "Window height"
+msgstr ""
+
+msgid "The height of the main window, kept when it closes."
+msgstr ""
+
+msgid "Whether the navigation window should be maximized"
+msgstr "မူအရ လမ်းညွှန်ဝင်းဒိုးကို အကျယ်ဆုံးထားသင့်၊ မထားသင့်"
+
+msgid "Whether the navigation window should be maximized by default."
+msgstr "လမ်းညွှန်ဝင်းဒိုးကို မူအရ အကျယ်ဆုံးဖြစ်အောင် လုပ်၊ မလုပ်။"

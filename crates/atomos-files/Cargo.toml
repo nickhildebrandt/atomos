@@ -1,0 +1,55 @@
+[package]
+name = "atomos-files"
+version.workspace = true
+edition.workspace = true
+license = "GPL-3.0-or-later"
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "Files of the atomos Desktop: GNOME Files ported to Rust on GTK 4 and libadwaita"
+
+[[test]]
+name = "window"
+harness = false
+
+[dependencies]
+adw = { workspace = true }
+# The application's skeleton, its sidebar, path bar, view options and
+# operations indicator, translations, settings, about and shortcuts dialogs
+# every app of the atomos Desktop is built on.
+atomos-desktop-kit = { workspace = true }
+# The engine: folders listed, searched, and files copied, moved, renamed
+# and trashed, without a screen.
+atomos-files-model = { workspace = true }
+# The desktop's one message type, and its one way of filling a translated
+# message's placeholders, upstream's printf style (`%s`, `%d`), so that
+# every translation taken over from GNOME Files fills as it was written.
+atomos-gettext = { workspace = true }
+# A failure said whole, with every cause under it (§5d rule 39).
+atomos-journal = { workspace = true }
+# The version and commit `--version` prints (decision 0068).
+atomos-version = { workspace = true }
+gio = { workspace = true }
+# A desktop entry's keys -- its `Exec`, its icon -- which GIO reads for
+# the app a file opens with.
+gio-unix = { workspace = true }
+glib = { workspace = true }
+gtk = { workspace = true }
+# The local time a file is put in the trash, as the trash specification
+# writes it.
+jiff = { workspace = true }
+
+[dev-dependencies]
+# The headless display the window tests draw on (decision 0104).
+atomos-desktop-testkit = { workspace = true }
+# The thumbnailer's work, which the window tests' own program does when
+# it is started under the thumbnailer's name, confined as the thumbnailer
+# confines itself: the thumbnails the windows draw are the helper's.
+atomos-files-thumbnailer = { workspace = true }
+# How long a test waits for the main loop (§5d rule 35).
+atomos-testkit = { workspace = true }
+# The folders a test browses, made and removed with it.
+tempfile = { workspace = true }
+
+[lints]
+workspace = true

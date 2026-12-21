@@ -1,0 +1,853 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-files\n"
+"PO-Revision-Date: 2026-05-20 19:41+0200\n"
+"Last-Translator: Kristjan SCHMIDT\n"
+"Language-Team: Esperanto\n"
+"Language: eo\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "New _Window"
+msgstr "Nova _fenestro"
+
+msgid "_Undo"
+msgstr "_Malfari"
+
+msgid "_Redo"
+msgstr "_Refari"
+
+msgid "_List View"
+msgstr ""
+
+msgid "_Grid View"
+msgstr ""
+
+#. Translators: a menu item in a group of sorting options in a toolbar menu, with criterions such as "A-Z" or "Last Modified".
+msgctxt "menu item"
+msgid "Sort"
+msgstr "Ordigi"
+
+#. This is used to sort by name in the toolbar view menu
+msgctxt "Sort Criterion"
+msgid "_A-Z"
+msgstr "_A-Z"
+
+#. This is used to sort by name, in descending order in the toolbar view menu
+msgctxt "Sort Criterion"
+msgid "_Z-A"
+msgstr "_Z-A"
+
+msgid "Last _Modified"
+msgstr "Laste _modifite"
+
+msgid "_First Modified"
+msgstr "_Dato de unua modifo"
+
+msgid "_Size"
+msgstr "_Grando"
+
+msgid "_Type"
+msgstr "_Tipo"
+
+msgid "Show _Hidden Files"
+msgstr "Montri _kaŝitajn dosierojn"
+
+msgid "_Open"
+msgstr "_Malfermi"
+
+msgid "Cu_t"
+msgstr "El_tondi"
+
+msgid "_Copy"
+msgstr "_Kopii"
+
+msgid "Rena_me…"
+msgstr "_Alinomi…"
+
+msgid "Mo_ve to Trash"
+msgstr "Mo_vi rubujen"
+
+msgid "Restore From Tras_h"
+msgstr ""
+
+msgid "_Delete Permanently…"
+msgstr "_Daŭre forigi…"
+
+msgid "_Star"
+msgstr ""
+
+msgid "Un_star"
+msgstr ""
+
+msgid "New _Folder…"
+msgstr "Nova _dosierujo…"
+
+msgid "_Paste"
+msgstr "_Alglui"
+
+msgid "Select _All"
+msgstr "Elekti ĉ_ion"
+
+msgid "Empty _Trash…"
+msgstr "Malplenigi _rubujon…"
+
+msgid "Files"
+msgstr "Dosieroj"
+
+msgid "Main Menu"
+msgstr "Ĉefa menuo"
+
+msgid "Show Sidebar"
+msgstr "Montri flankan breton"
+
+msgid "Back"
+msgstr "Reen"
+
+msgid "Forward"
+msgstr "Antaŭen"
+
+msgid "New Folder"
+msgstr "Nova dosierujo"
+
+msgid "List View"
+msgstr "Lista vido"
+
+msgid "Only the first results are shown. Search a smaller folder to see every match."
+msgstr ""
+
+msgid "_Empty Trash…"
+msgstr "_Malplenigi rubujon…"
+
+msgid "Content View"
+msgstr "Enhava vido"
+
+msgid "Name"
+msgstr "Nomo"
+
+msgid "Size"
+msgstr "Grando"
+
+msgid "Location"
+msgstr ""
+
+msgid "Modified"
+msgstr "Modifita"
+
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgid "translator-credits"
+msgstr ""
+"Ed GLEZ\n"
+"Antono VASILJEV\n"
+"Kristjan SCHMIDT\n"
+"Tiffany ANTOPOLSKI\n"
+"Ryan LORTIE, Aisano\n"
+"Baptiste DARTHENAY\n"
+"Diego SOUZA\n"
+"Johano\n"
+"Michael MORONI\n"
+"Patrick (Petriko) OUDEJANS\n"
+"Sergio Ĥlutĉin\n"
+"Carmen Bianca BAKKER\n"
+"Tirifto"
+
+msgid "_Preferences"
+msgstr "_Agordoj"
+
+msgid "_Keyboard Shortcuts"
+msgstr "_Klavkombinoj"
+
+msgid "_Help"
+msgstr "_Helpo"
+
+msgid "Part of the atomos Desktop."
+msgstr ""
+
+#. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
+msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
+msgstr ""
+
+#. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
+msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
+msgstr ""
+
+#. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
+msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
+msgstr ""
+
+#. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
+msgid "Authors of %s"
+msgstr ""
+
+msgid "GNU General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU General Public License, version 3 or later"
+msgstr ""
+
+msgid "GNU Library General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 2.1 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 3 or later"
+msgstr ""
+
+msgid "Apache License, Version 2.0"
+msgstr ""
+
+msgid "The manual is not installed"
+msgstr ""
+
+msgid "The manual could not be opened"
+msgstr ""
+
+msgid "Operations"
+msgstr ""
+
+msgid "Cancel"
+msgstr "Nuligi"
+
+msgid "Finished"
+msgstr ""
+
+msgid "Cancelled"
+msgstr "Nuligita"
+
+#. Translators: %d is how many operations ended while no window of the app was open
+msgid "%d operation has ended"
+msgid_plural "%d operations have ended"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "Operations are running"
+msgstr ""
+
+msgid "Search"
+msgstr "Serĉi"
+
+msgid "View Options"
+msgstr "Vidaj agordoj"
+
+msgid "Access and organize files"
+msgstr "Atingi kaj organizi dosierojn"
+
+msgid "_About Files"
+msgstr "_Pri Dosieroj"
+
+msgid "Show the version of the program."
+msgstr "Montri la version de la programo."
+
+msgid "[URI…]"
+msgstr "[URI…]"
+
+msgid "Home"
+msgstr "Hejmo"
+
+msgid "Open Personal Folder"
+msgstr "Malfermi personan dosierujon"
+
+msgid "Recent"
+msgstr "Lastatempaj"
+
+msgid "Recent Files"
+msgstr "Lastatempaj dosieroj"
+
+msgid "Starred"
+msgstr "Steligita"
+
+msgid "Starred Files"
+msgstr "Steligitaj dosieroj"
+
+msgid "Trash"
+msgstr "Rubujo"
+
+msgid "Open Trash"
+msgstr "Malfermi rubujon"
+
+msgid "Operating System"
+msgstr "Operaciumo"
+
+msgid "_Folder Name"
+msgstr "_Dosieruja nomo"
+
+msgid "_Create"
+msgstr "_Krei"
+
+msgid "Rename File"
+msgstr "Alinomi dosieron"
+
+msgid "Rename Folder"
+msgstr "Alinomi dosierujon"
+
+msgid "New Filename"
+msgstr "Nova dosiernomo"
+
+msgid "_Rename"
+msgstr "_Alinomi"
+
+msgid "Folder is Empty"
+msgstr "Dosierujo estas malplena"
+
+msgid "No Results Found"
+msgstr "Ne trovis rezultojn"
+
+msgid "Trash is Empty"
+msgstr "Rubujo estas malplena"
+
+msgid "No Starred Files"
+msgstr "Neniuj steligitaj dosieroj"
+
+msgid "No Recent Files"
+msgstr "Neniuj lastaj dosieroj"
+
+msgid "Loading…"
+msgstr "Ŝarĝado…"
+
+msgid "Searching…"
+msgstr "Serĉado…"
+
+#. Translators: only one item has been changed and %s is its name.
+msgid "“%s” moved to trash"
+msgstr "“%s” movita al rubujo"
+
+#. Translators: %d is a number of files.
+msgid "%d file moved to trash"
+msgid_plural "%d files moved to trash"
+msgstr[0] "%d dosiero movita al rubujo"
+msgstr[1] "%d dosieroj movitaj al rubujo"
+
+#. Translators: only one item has been changed and %s is its name.
+msgid "“%s” unstarred"
+msgstr "“%s” malsteligita"
+
+#. Translators: %d is a number of files.
+msgid "%d file unstarred"
+msgid_plural "%d files unstarred"
+msgstr[0] "Malsteligis %d dosieron"
+msgstr[1] "Malsteligis %d dosierojn"
+
+msgid "Undo"
+msgstr "Malfari"
+
+#. Translators: the first %s is the name of a file, the second the name of the folder it goes to.
+msgid "Copying “%s” to “%s”"
+msgstr "Kopiado de “%s” al “%s”"
+
+#. Translators: %d is a number of files, %s the name of the folder they go to.
+msgid "Copying %'d file to “%s”"
+msgid_plural "Copying %'d files to “%s”"
+msgstr[0] "Kopiado de %'d dosiero al “%s”"
+msgstr[1] "Kopiado de %'d dosieroj al “%s”"
+
+#. Translators: the first %s is the name of a file, the second the name of the folder it goes to.
+msgid "Moving “%s” to “%s”"
+msgstr "Movado de “%s” al “%s”"
+
+#. Translators: %d is a number of files, %s the name of the folder they go to.
+msgid "Moving %'d file to “%s”"
+msgid_plural "Moving %'d files to “%s”"
+msgstr[0] "Movado de %'d dosiero al “%s”"
+msgstr[1] "Movado de %'d dosieroj al “%s”"
+
+#. Translators: %s is the name of a file or folder.
+msgid "Trashing “%s”"
+msgstr "Movado rubejen de “%s”"
+
+#. Translators: %d is a number of files.
+msgid "Trashing %'d file"
+msgid_plural "Trashing %'d files"
+msgstr[0] "Rubujenigo de %'d dosiero"
+msgstr[1] "Rubujenigo de %'d dosieroj"
+
+#. Translators: %s is the name of a file or folder.
+msgid "Could Not Display “%s”"
+msgstr "Ne eblas montri “%s”"
+
+#. Translators: %s is a type of file, such as PNG image.
+msgid "There is no app installed for “%s” files"
+msgstr "Neniu aplikaĵo instalita por dosieroj de tipo “%s”"
+
+#. Translators: %s is the name of a file or folder.
+msgid "Unable to access “%s”"
+msgstr "Ne eblas atingi “%s”"
+
+msgid "Cannot paste files into Starred"
+msgstr "Ne eblas alglui dosierojn en Stelitaj"
+
+msgid "Cannot paste files into Recent"
+msgstr "Ne eblas alglui dosierojn en Lastatempaj"
+
+msgid "Cannot paste files into Trash"
+msgstr "Ne eblas alglui dosierojn en Rubujo"
+
+#. Translators: %s is the name of a file or folder.
+msgid "Restoring “%s”"
+msgstr ""
+
+#. Translators: %d is a number of files.
+msgid "Restoring %'d file"
+msgid_plural "Restoring %'d files"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "The operation could not be finished."
+msgstr ""
+
+#. Translators: %s is the name of a file or folder.
+msgid "Permanently Delete “%s”?"
+msgstr "Ĉu definitive forigi “%s”?"
+
+#. Translators: %d is a number of files.
+msgid "Permanently Delete %'d Selected Item?"
+msgid_plural "Permanently Delete %'d Selected Items?"
+msgstr[0] "Ĉu definitive forigi %'d elektitan eron?"
+msgstr[1] "Ĉu definitive forigi %'d elektitajn erojn?"
+
+msgid "Permanently deleted items can not be restored"
+msgstr "Definitive forigitajn erojn ne eblas restaŭri"
+
+msgid "_Delete"
+msgstr "_Forigi"
+
+msgid "_Cancel"
+msgstr "_Nuligi"
+
+msgid "Empty Trash?"
+msgstr "Ĉu malplenigi rubujon?"
+
+msgid "All items in the Trash will be permanently deleted"
+msgstr "Ĉiuj elementoj de la rubujo estos definitive forigitaj"
+
+msgid "Empty _Trash"
+msgstr "Malplenigi _rubujon"
+
+msgid "Emptying Trash"
+msgstr "Malplenigado de la rubujo"
+
+#. Translators: %s is the name of a file or folder.
+msgid "Deleting “%s”"
+msgstr "Forigado de “%s”"
+
+#. Translators: %d is a number of files.
+msgid "Deleting %'d file"
+msgid_plural "Deleting %'d files"
+msgstr[0] "Forigado de %'d dosiero"
+msgstr[1] "Forigado de %'d dosieroj"
+
+msgctxt "shortcuts dialog"
+msgid "App"
+msgstr "Apliko"
+
+msgctxt "shortcuts dialog"
+msgid "Actions"
+msgstr "Agoj"
+
+msgctxt "shortcuts dialog"
+msgid "View"
+msgstr "Vido"
+
+msgctxt "shortcuts dialog"
+msgid "Select"
+msgstr "Elekti"
+
+msgctxt "shortcuts dialog"
+msgid "Navigation"
+msgstr "Navigado"
+
+msgctxt "shortcuts dialog"
+msgid "Search"
+msgstr "Serĉi"
+
+msgctxt "shortcuts dialog"
+msgid "Windows & Tabs"
+msgstr "Fenestroj kaj Langetoj"
+
+msgctxt "shortcuts dialog"
+msgid "Open"
+msgstr "Malfermi"
+
+msgctxt "shortcuts dialog"
+msgid "Open Context Menu"
+msgstr "Malfermi kuntekstan menuon"
+
+msgctxt "shortcuts dialog"
+msgid "Create Folder"
+msgstr "Krei dosierujon"
+
+msgctxt "shortcuts dialog"
+msgid "Cut"
+msgstr "Eltondi"
+
+msgctxt "shortcuts dialog"
+msgid "Copy"
+msgstr "Kopii"
+
+msgctxt "shortcuts dialog"
+msgid "Paste"
+msgstr "Alglui"
+
+msgctxt "shortcuts dialog"
+msgid "Rename"
+msgstr "Alinomi"
+
+msgctxt "shortcuts dialog"
+msgid "Undo"
+msgstr "Malfari"
+
+msgctxt "shortcuts dialog"
+msgid "Redo"
+msgstr "Refari"
+
+msgctxt "shortcuts dialog"
+msgid "Move to Trash"
+msgstr "Movi al rubujo"
+
+msgctxt "shortcuts dialog"
+msgid "List View"
+msgstr "Lista vido"
+
+msgctxt "shortcuts dialog"
+msgid "Grid View"
+msgstr "Krada vido"
+
+msgctxt "shortcuts dialog"
+msgid "Refresh View"
+msgstr "Aktualigi rigardon"
+
+msgctxt "shortcuts dialog"
+msgid "Show/Hide Hidden Files"
+msgstr "Montri/kaŝi kaŝitajn dosierojn"
+
+msgctxt "shortcuts dialog"
+msgid "Show/Hide Sidebar"
+msgstr "Montri/kaŝi flankbreton"
+
+msgctxt "shortcuts dialog"
+msgid "Select All"
+msgstr "Elekti ĉion"
+
+msgctxt "shortcuts dialog"
+msgid "Go Back"
+msgstr "Reen"
+
+msgctxt "shortcuts dialog"
+msgid "Go Forward"
+msgstr "Antaŭen"
+
+msgctxt "shortcuts dialog"
+msgid "Go Up"
+msgstr "Iri supren"
+
+msgctxt "shortcuts dialog"
+msgid "Go to Home Folder"
+msgstr "Iri al hejma dosierujo"
+
+msgctxt "shortcuts dialog"
+msgid "Enter Location"
+msgstr "Enigi lokon"
+
+msgctxt "shortcuts dialog"
+msgid "Location Bar With Root Location"
+msgstr "Lokobreto kun radika loko"
+
+msgctxt "shortcuts dialog"
+msgid "Location Bar With Home Location"
+msgstr "Lokobreto kun hejma loko"
+
+msgctxt "shortcuts dialog"
+msgid "Search Current Folder"
+msgstr "Serĉi en aktuala dosierujo"
+
+msgctxt "shortcuts dialog"
+msgid "New Window"
+msgstr "Nova fenestro"
+
+msgctxt "shortcuts dialog"
+msgid "Close Window or Tab"
+msgstr "Fermi fenestron aŭ langeton"
+
+msgctxt "shortcuts dialog"
+msgid "Shortcuts"
+msgstr "Klavkombinoj"
+
+msgctxt "shortcuts dialog"
+msgid "Show Help"
+msgstr "Montri helpon"
+
+msgctxt "shortcuts dialog"
+msgid "Quit"
+msgstr "Ĉesi"
+
+msgctxt "shortcuts dialog"
+msgid "Main Menu"
+msgstr ""
+
+msgid "File names cannot contain “/”"
+msgstr "Dosiernomoj ne povas enhavi “/”"
+
+msgid "Folder names cannot contain “/”"
+msgstr "Dosierujnomoj ne povas enhavi “/”"
+
+msgid "A file cannot be called “.” or “..”"
+msgstr "Ne eblas nomi dosieron “.” aŭ “..”"
+
+msgid "A folder cannot be called “.” or “..”"
+msgstr "Ne eblas nomi dosierujon “.” aŭ “..”"
+
+msgid "File name is too long"
+msgstr "Dosiernomo estas tro longa"
+
+msgid "Folder name is too long"
+msgstr "Dosieruja nomo estas tro longa"
+
+msgid "Files with “.” at the beginning of their name are hidden"
+msgstr "Dosieroj kun “.” komence de sia nomo estas kaŝitaj"
+
+msgid "Folders with “.” at the beginning of their name are hidden"
+msgstr "Dosierujoj kun “.” komence de sia nomo estas kaŝitaj"
+
+msgid "A file with that name already exists"
+msgstr "Dosiero kun tiu nomo jam ekzistas"
+
+msgid "A folder with that name already exists"
+msgstr "Dosierujo kun tiu nomo jam ekzistas"
+
+msgid "Oops! Something went wrong."
+msgstr "Ups! Io fiaskis."
+
+msgid "Unable to find “%s”. Please check the spelling and try again."
+msgstr "Ne eblas trovi “%s”. Bonvolu kontroli la literumon kaj provi denove."
+
+msgid "Unable to find the requested file. Please check the spelling and try again."
+msgstr "Ne eblas trovi la petitan dosieron. Bonvolu kontroli vian literumadon kaj klopodu denove."
+
+msgid "This location doesn’t appear to be a folder."
+msgstr "Tiu loko ne ŝajnas esti dosierujo."
+
+msgid "Don’t have permission to access the requested location."
+msgstr "Vi ne havas permeson por atingi la petitan lokon."
+
+msgid "“%s” locations are not supported."
+msgstr "“%s” lokoj ne subtenas."
+
+msgid "Unable to handle this kind of location."
+msgstr "Ne eblas trakti ĉi tian lokon."
+
+msgid "Unhandled error message: %s"
+msgstr "Netraktita erarmesaĝo: %s"
+
+msgctxt "Noun"
+msgid "Copy"
+msgstr "Kopio"
+
+msgctxt "Noun"
+msgid "Copy %zu"
+msgstr "Kopio %zu"
+
+msgid "Failed to Copy Files"
+msgstr ""
+
+msgid "Failed to Move Files"
+msgstr ""
+
+msgid "Folder Cannot Be Copied Into Itself"
+msgstr ""
+
+msgid "Folder Cannot Be Moved Into Itself"
+msgstr ""
+
+msgid "The destination folder is inside the source folder."
+msgstr "La destina dosierujo estas interne de la fonta dosierujo."
+
+msgid "There was an error copying the file into %s."
+msgstr "Okazis eraro dum kopiado de la dosiero en na %s."
+
+msgid "There was an error moving the file into %s."
+msgstr "Okazis eraro dum movo de la dosiero en na %s."
+
+msgid "Failed to Delete Files"
+msgstr ""
+
+msgid "%s"
+msgstr ""
+
+msgid "The item could not be renamed."
+msgstr "La elemento ne povas esti alinomita."
+
+msgid "The name “%s” is already used in this location. Please use a different name."
+msgstr "La nomo “%s” jam estas uzata en ĉi tiu loko. Bonvolu uzi alian nomon."
+
+msgid "There is no “%s” in this location. Perhaps it was just moved or deleted?"
+msgstr "Ne ekzistas “%s” en ĉi tiu loko. Ĉu eble ĝi ĵus estis movita aŭ forigita?"
+
+msgid "You do not have the permissions necessary to rename “%s”."
+msgstr "Vi ne havas la bezonatan permeson por alinomi “%s”."
+
+msgid "The name “%s” is not valid. Please use a different name."
+msgstr "La nomo “%s” ne validas. Bonvolu uzi alian nomon."
+
+msgid "The name “%s” is too long. Please use a different name."
+msgstr "La nomo “%s” estas tro longa. Bonvolu uzi alian nomon."
+
+msgid "Could not rename “%s” because a process is using it. If it's open in another application, close it before renaming it."
+msgstr "Ne eblis alinomi “%s” ĉar procezo uzas ĝin. Se ĝi estas malfermita en alia aplikaĵo, fermu ĝin antaŭ ol alinomi ĝin."
+
+msgid "Sorry, could not rename “%s” to “%s”: %s"
+msgstr "Bedaŭrinde ne eblis alinomi na “%s” al “%s”: %s"
+
+msgid "Failed to Create Directory “%s”"
+msgstr ""
+
+msgid "There was an error creating the directory in %s."
+msgstr "Okazis eraro dum kreo de la dosierujo en %s."
+
+msgid "Failed to Move Files to Trash"
+msgstr ""
+
+msgid "The item cannot be restored from trash"
+msgstr "La ero ne restaŭrebla el rubujo"
+
+msgid "Could not determine original location of “%s” "
+msgstr "Ne eblis determini la originan lokon de “%s” "
+
+msgid "_Undo Copy"
+msgstr "_Malfari kopion"
+
+msgid "_Redo Copy"
+msgstr "_Refari kopion"
+
+msgid "_Undo Copy %d item"
+msgid_plural "_Undo Copy %d items"
+msgstr[0] "_Malfari kopion de %d ero"
+msgstr[1] "_Malfari kopion de %d eroj"
+
+msgid "_Redo Copy %d item"
+msgid_plural "_Redo Copy %d items"
+msgstr[0] "_Refari kopion de %d ero"
+msgstr[1] "_Refari kopion de %d eroj"
+
+msgid "_Undo Duplicate"
+msgstr "_Malfari duobligon"
+
+msgid "_Redo Duplicate"
+msgstr "_Refari duobligon"
+
+msgid "_Undo Duplicate %d item"
+msgid_plural "_Undo Duplicate %d items"
+msgstr[0] "_Malfari duobligon de %d elemento"
+msgstr[1] "_Malfari duobligon de %d elementoj"
+
+msgid "_Redo Duplicate %d item"
+msgid_plural "_Redo Duplicate %d items"
+msgstr[0] "_Refari duobligon de %d elemento"
+msgstr[1] "_Refari duobligon de %d elementoj"
+
+msgid "_Undo Move"
+msgstr "_Malfari movon"
+
+msgid "_Redo Move"
+msgstr "_Refari movon"
+
+msgid "_Undo Move %d item"
+msgid_plural "_Undo Move %d items"
+msgstr[0] "_Malfari la movon de %d ero"
+msgstr[1] "_Malfari la movojn de %d eroj"
+
+msgid "_Redo Move %d item"
+msgid_plural "_Redo Move %d items"
+msgstr[0] "_Refari la movon de %d ero"
+msgstr[1] "_Refari la movojn de %d eroj"
+
+msgid "_Undo Rename"
+msgstr "_Malfari alinomadon"
+
+msgid "_Redo Rename"
+msgstr "_Refari alinomadon"
+
+msgid "_Undo Trash"
+msgstr "_Malfari rubejenigadon"
+
+msgid "_Redo Trash"
+msgstr "_Refari rubejenigadon"
+
+msgid "_Undo Create Folder"
+msgstr "_Malfari kreon de dosierujo"
+
+msgid "_Redo Create Folder"
+msgstr "_Refari kreon de dosierujo"
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "folder;manager;explore;disk;filesystem;"
+msgstr ""
+
+msgid "New Window"
+msgstr "Nova fenestro"
+
+msgid "Files is the file manager of the atomos Desktop. It provides a simple and integrated way of managing your files and browsing your file system."
+msgstr ""
+
+msgid "Default folder viewer"
+msgstr "Implicita dosiera vidilo"
+
+msgid "When a folder is visited this viewer is used."
+msgstr ""
+
+msgid "Default sort order"
+msgstr "Implicita ordiga ordo"
+
+msgid "The default sort-order for viewed items."
+msgstr ""
+
+msgid "Reverse sort order in new windows"
+msgstr "Renversas ordigan ordon en novaj fenestroj"
+
+msgid "If true, files in new windows will be sorted in reverse order. I.e., if sorted by name, then instead of sorting the files from “a” to “z”, they will be sorted from “z” to “a”; if sorted by size, instead of being incrementally they will be sorted decrementally."
+msgstr "Se vera, dosieroj en novaj fenestroj estos ordigataj renverse. Ekz., se ordigataj laŭ nomo, tiam anstataŭ ordigi la dosierojn de “a” al “z”, ili estos ordigataj de “z” al “a”; se ordigataj laŭ grando, anstataŭ kreskante ili estos ordigataj malkreskante."
+
+msgid "Show hidden files"
+msgstr ""
+
+msgid "Whether files and folders whose names start with a dot, or that a folder's “.hidden” file names, are shown."
+msgstr ""
+
+msgid "Show thumbnails"
+msgstr ""
+
+msgid "Whether an image is shown by a thumbnail of itself rather than by its type's icon. Images are decoded by a confined helper."
+msgstr ""
+
+msgid "Maximum image size for thumbnailing"
+msgstr "Maksimuma bilda grando por bildetado"
+
+msgid "Images over this size (in megabytes) won’t be thumbnailed. The purpose of this setting is to avoid thumbnailing large images that may take a long time to load or use lots of memory."
+msgstr "Bildoj super tiu grando (en bajtoj) ne estos bildetigitaj. La celo de tiu agordo estas eviti bildetigi grandajn bildojn kiuj bezonos longan tempon por ŝargiĝi kaj uzas multan memoron."
+
+msgid "Show the sidebar"
+msgstr ""
+
+msgid "If set to true, the sidebar is shown in new windows."
+msgstr ""
+
+msgid "Window width"
+msgstr ""
+
+msgid "The width of the main window, kept when it closes."
+msgstr ""
+
+msgid "Window height"
+msgstr ""
+
+msgid "The height of the main window, kept when it closes."
+msgstr ""
+
+msgid "Whether the navigation window should be maximized"
+msgstr "Ĉu la naviga fenestro estu maksimumigita"
+
+msgid "Whether the navigation window should be maximized by default."
+msgstr "Ĉu la naviga fenestro estu implcite maksimumigita."

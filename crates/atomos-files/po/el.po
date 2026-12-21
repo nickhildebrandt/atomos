@@ -1,0 +1,855 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-files\n"
+"PO-Revision-Date: 2026-10-03 13:32+0300\n"
+"Last-Translator: Efstathios Iosifidis\n"
+"Language-Team: Greek\n"
+"Language: el\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "New _Window"
+msgstr "Νέο παρά_θυρο"
+
+msgid "_Undo"
+msgstr "_Αναίρεση"
+
+msgid "_Redo"
+msgstr "Α_κύρωση αναίρεσης"
+
+msgid "_List View"
+msgstr ""
+
+msgid "_Grid View"
+msgstr ""
+
+#. Translators: a menu item in a group of sorting options in a toolbar menu, with criterions such as "A-Z" or "Last Modified".
+msgctxt "menu item"
+msgid "Sort"
+msgstr "Ταξινόμηση"
+
+#. This is used to sort by name in the toolbar view menu
+msgctxt "Sort Criterion"
+msgid "_A-Z"
+msgstr "_Α-Ω"
+
+#. This is used to sort by name, in descending order in the toolbar view menu
+msgctxt "Sort Criterion"
+msgid "_Z-A"
+msgstr "_Ω-Α"
+
+msgid "Last _Modified"
+msgstr "Τελευταία _τροποποιημένο"
+
+msgid "_First Modified"
+msgstr "_Αρχικά τροποποιημένο"
+
+msgid "_Size"
+msgstr "Μέγε_θος"
+
+msgid "_Type"
+msgstr "_Τύπος"
+
+msgid "Show _Hidden Files"
+msgstr "Εμφάνιση _κρυφών αρχείων"
+
+msgid "_Open"
+msgstr "Άν_οιγμα"
+
+msgid "Cu_t"
+msgstr "Απο_κοπή"
+
+msgid "_Copy"
+msgstr "_Αντιγραφή"
+
+msgid "Rena_me…"
+msgstr "Μετονο_μασία…"
+
+msgid "Mo_ve to Trash"
+msgstr "Μετακίνηση στα απο_ρρίμματα"
+
+msgid "Restore From Tras_h"
+msgstr ""
+
+msgid "_Delete Permanently…"
+msgstr "Οριστική _διαγραφή…"
+
+msgid "_Star"
+msgstr ""
+
+msgid "Un_star"
+msgstr ""
+
+msgid "New _Folder…"
+msgstr "Νέος _φάκελος…"
+
+msgid "_Paste"
+msgstr "_Επικόλληση"
+
+msgid "Select _All"
+msgstr "Επιλογή ό_λων"
+
+msgid "Empty _Trash…"
+msgstr "Άδειασμα α_πορριμμάτων…"
+
+msgid "Files"
+msgstr "Αρχεία"
+
+msgid "Main Menu"
+msgstr "Κυρίως μενού"
+
+msgid "Show Sidebar"
+msgstr "Εμφάνιση πλευρικής στήλης"
+
+msgid "Back"
+msgstr "Πίσω"
+
+msgid "Forward"
+msgstr "Μπροστά"
+
+msgid "New Folder"
+msgstr "Νέος φάκελος"
+
+msgid "List View"
+msgstr "Προβολή λίστας"
+
+msgid "Only the first results are shown. Search a smaller folder to see every match."
+msgstr ""
+
+msgid "_Empty Trash…"
+msgstr "Άδειασμα _απορριμμάτων…"
+
+msgid "Content View"
+msgstr "Προβολή περιεχομένου"
+
+msgid "Name"
+msgstr "Όνομα"
+
+msgid "Size"
+msgstr "Μέγεθος"
+
+msgid "Location"
+msgstr ""
+
+msgid "Modified"
+msgstr "Τροποποιήθηκε"
+
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgid "translator-credits"
+msgstr ""
+"Ελληνική μεταφραστική ομάδα GNOME\n"
+" Δημήτρης Σπίγγος <dmtrs32@gmail.com>\n"
+" Συμεών (σίμος) Ξενιτέλλης <simos@gnome.org>\n"
+" Κώστας Παπαδήμας <pkst@gnome.org>\n"
+" Πιέρρος Παπαδέας <ppapadeas@gmail.com>\n"
+" Τζένη Πετούμενου <epetoumenou@gmail.gr>\n"
+" Μάριος Ζηντίλης <m.zindilis@dmajor.org>\n"
+" Ευστάθιος Ιωσηφίδης <iosifidis@opensuse.org>\n"
+" Μαρία Μαυρίδου <mavridou@gmail.com>\n"
+" Θάνος Τρυφωνίδης <tomtryf@gmail.com>\n"
+" Κοσμάς Μαρτακίδης <kosmmartak@gmail.com>\n"
+" Φουντουκιά (Hazel) Λεβέντη <hazeltwink@gmail.com>\n"
+"\n"
+"Για περισσότερες πληροφορίες, επισκεφθείτε τη σελίδα\n"
+"http://gnome.gr/"
+
+msgid "_Preferences"
+msgstr "_Προτιμήσεις"
+
+msgid "_Keyboard Shortcuts"
+msgstr "Συντομεύσεις _πληκτρολογίου"
+
+msgid "_Help"
+msgstr "_Βοήθεια"
+
+msgid "Part of the atomos Desktop."
+msgstr ""
+
+#. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
+msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
+msgstr ""
+
+#. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
+msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
+msgstr ""
+
+#. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
+msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
+msgstr ""
+
+#. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
+msgid "Authors of %s"
+msgstr ""
+
+msgid "GNU General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU General Public License, version 3 or later"
+msgstr ""
+
+msgid "GNU Library General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 2.1 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 3 or later"
+msgstr ""
+
+msgid "Apache License, Version 2.0"
+msgstr ""
+
+msgid "The manual is not installed"
+msgstr ""
+
+msgid "The manual could not be opened"
+msgstr ""
+
+msgid "Operations"
+msgstr ""
+
+msgid "Cancel"
+msgstr "Ακύρωση"
+
+msgid "Finished"
+msgstr ""
+
+msgid "Cancelled"
+msgstr "Ακυρώθηκε"
+
+#. Translators: %d is how many operations ended while no window of the app was open
+msgid "%d operation has ended"
+msgid_plural "%d operations have ended"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "Operations are running"
+msgstr ""
+
+msgid "Search"
+msgstr "Αναζήτηση"
+
+msgid "View Options"
+msgstr "Εμφάνιση επιλογών"
+
+msgid "Access and organize files"
+msgstr "Προσπελάστε και οργανώστε αρχεία"
+
+msgid "_About Files"
+msgstr "Π_ερί του Αρχεία"
+
+msgid "Show the version of the program."
+msgstr "Εμφάνιση της έκδοσης του προγράμματος."
+
+msgid "[URI…]"
+msgstr "[URI…]"
+
+msgid "Home"
+msgstr "Προσωπικός φάκελος"
+
+msgid "Open Personal Folder"
+msgstr "Άνοιγμα του προσωπικού σας φακέλου"
+
+msgid "Recent"
+msgstr "Πρόσφατα"
+
+msgid "Recent Files"
+msgstr "Πρόσφατα αρχεία"
+
+msgid "Starred"
+msgstr "Επισημάνθηκαν"
+
+msgid "Starred Files"
+msgstr "Επισημασμένα αρχεία"
+
+msgid "Trash"
+msgstr "Απορρίμματα"
+
+msgid "Open Trash"
+msgstr "Άνοιγμα των απορριμμάτων"
+
+msgid "Operating System"
+msgstr "Λειτουργικό σύστημα"
+
+msgid "_Folder Name"
+msgstr "Όνομα _φακέλου"
+
+msgid "_Create"
+msgstr "_Δημιουργία"
+
+msgid "Rename File"
+msgstr "Μετονομασία αρχείου"
+
+msgid "Rename Folder"
+msgstr "Μετονομασία φακέλου"
+
+msgid "New Filename"
+msgstr "Νέο όνομα αρχείου"
+
+msgid "_Rename"
+msgstr "Με_τονομασία"
+
+msgid "Folder is Empty"
+msgstr "Ο φάκελος είναι κενός"
+
+msgid "No Results Found"
+msgstr "Δε βρέθηκαν αποτελέσματα"
+
+msgid "Trash is Empty"
+msgstr "Τα απορρίμματα είναι άδεια"
+
+msgid "No Starred Files"
+msgstr "Κανένα επισημασμένο αρχείο"
+
+msgid "No Recent Files"
+msgstr "Κανένα πρόσφατο αρχείο"
+
+msgid "Loading…"
+msgstr "Φόρτωση…"
+
+msgid "Searching…"
+msgstr "Αναζήτηση…"
+
+#. Translators: only one item has been changed and %s is its name.
+msgid "“%s” moved to trash"
+msgstr "Το «%s» μετακινήθηκε στον κάδο απορριμμάτων"
+
+#. Translators: %d is a number of files.
+msgid "%d file moved to trash"
+msgid_plural "%d files moved to trash"
+msgstr[0] "%d αρχείο μετακινήθηκε στον κάδο απορριμμάτων"
+msgstr[1] "%d αρχεία μετακινήθηκαν στον κάδο απορριμμάτων"
+
+#. Translators: only one item has been changed and %s is its name.
+msgid "“%s” unstarred"
+msgstr "Το «%s»  αφαιρέθηκε από τα αγαπημένα"
+
+#. Translators: %d is a number of files.
+msgid "%d file unstarred"
+msgid_plural "%d files unstarred"
+msgstr[0] "%d αρχείο αφαιρέθηκε από τα αγαπημένα"
+msgstr[1] "%d αρχεία αφαιρέθηκαν από τα αγαπημένα"
+
+msgid "Undo"
+msgstr "Αναίρεση"
+
+#. Translators: the first %s is the name of a file, the second the name of the folder it goes to.
+msgid "Copying “%s” to “%s”"
+msgstr "Αντιγραφή του «%s» στο «%s»"
+
+#. Translators: %d is a number of files, %s the name of the folder they go to.
+msgid "Copying %'d file to “%s”"
+msgid_plural "Copying %'d files to “%s”"
+msgstr[0] "Αντιγράφεται %'d αρχείο στο «%s»"
+msgstr[1] "Αντιγράφονται %'d αρχεία στο «%s»"
+
+#. Translators: the first %s is the name of a file, the second the name of the folder it goes to.
+msgid "Moving “%s” to “%s”"
+msgstr "Μετακίνηση του «%s» στο «%s»"
+
+#. Translators: %d is a number of files, %s the name of the folder they go to.
+msgid "Moving %'d file to “%s”"
+msgid_plural "Moving %'d files to “%s”"
+msgstr[0] "Μετακινείται %'d αρχείο στο «%s»"
+msgstr[1] "Μετακινούνται %'d αρχεία στο «%s»"
+
+#. Translators: %s is the name of a file or folder.
+msgid "Trashing “%s”"
+msgstr "Απορρίπτεται το «%s»"
+
+#. Translators: %d is a number of files.
+msgid "Trashing %'d file"
+msgid_plural "Trashing %'d files"
+msgstr[0] "Απορρίπτεται %'d αρχείο"
+msgstr[1] "Απορρίπτονται %'d αρχεία"
+
+#. Translators: %s is the name of a file or folder.
+msgid "Could Not Display “%s”"
+msgstr "Αδύνατη η εμφάνιση του «%s»"
+
+#. Translators: %s is a type of file, such as PNG image.
+msgid "There is no app installed for “%s” files"
+msgstr "Δεν υπάρχει εγκατεστημένη εφαρμογή για αρχεία «%s»"
+
+#. Translators: %s is the name of a file or folder.
+msgid "Unable to access “%s”"
+msgstr "Αδυναμία πρόσβασης στο “%s”"
+
+msgid "Cannot paste files into Starred"
+msgstr "Αδυναμία επικόλλησης αρχείων στα Επισημασμένα"
+
+msgid "Cannot paste files into Recent"
+msgstr "Αδυναμία επικόλλησης αρχείων στα Πρόσφατα"
+
+msgid "Cannot paste files into Trash"
+msgstr "Αδυναμία επικόλλησης αρχείων στα Απορρίματα"
+
+#. Translators: %s is the name of a file or folder.
+msgid "Restoring “%s”"
+msgstr ""
+
+#. Translators: %d is a number of files.
+msgid "Restoring %'d file"
+msgid_plural "Restoring %'d files"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "The operation could not be finished."
+msgstr ""
+
+#. Translators: %s is the name of a file or folder.
+msgid "Permanently Delete “%s”?"
+msgstr "Οριστική διαγραφή «%s»;"
+
+#. Translators: %d is a number of files.
+msgid "Permanently Delete %'d Selected Item?"
+msgid_plural "Permanently Delete %'d Selected Items?"
+msgstr[0] "Οριστική διαγραφή του %'d επιλεγμένου αντικείμενου;"
+msgstr[1] "Οριστική διαγραφή των %'d επιλεγμένων αντικείμενων;"
+
+msgid "Permanently deleted items can not be restored"
+msgstr "Τα οριστικά διαγραμμένα αντικείμενα δε μπορούν να αποκατασταθούν"
+
+msgid "_Delete"
+msgstr "_Διαγραφή"
+
+msgid "_Cancel"
+msgstr "_Ακύρωση"
+
+msgid "Empty Trash?"
+msgstr "Άδειασμα απορριμάτων;"
+
+msgid "All items in the Trash will be permanently deleted"
+msgstr "Όλα τα αντικείμενα στα απορρίμματα θα διαγραφούν οριστικά"
+
+msgid "Empty _Trash"
+msgstr "Άδειασμα α_πορριμμάτων"
+
+msgid "Emptying Trash"
+msgstr "Άδειασμα των απορριμμάτων"
+
+#. Translators: %s is the name of a file or folder.
+msgid "Deleting “%s”"
+msgstr "Διαγράφεται το «%s»"
+
+#. Translators: %d is a number of files.
+msgid "Deleting %'d file"
+msgid_plural "Deleting %'d files"
+msgstr[0] "Διαγράφεται %'d αρχείο"
+msgstr[1] "Διαγράφονται %'d αρχεία"
+
+msgctxt "shortcuts dialog"
+msgid "App"
+msgstr "Εφαρμογή"
+
+msgctxt "shortcuts dialog"
+msgid "Actions"
+msgstr "Ενέργειες"
+
+msgctxt "shortcuts dialog"
+msgid "View"
+msgstr "Προβολή"
+
+msgctxt "shortcuts dialog"
+msgid "Select"
+msgstr "Επιλογή"
+
+msgctxt "shortcuts dialog"
+msgid "Navigation"
+msgstr "Περιήγηση"
+
+msgctxt "shortcuts dialog"
+msgid "Search"
+msgstr "Αναζήτηση"
+
+msgctxt "shortcuts dialog"
+msgid "Windows & Tabs"
+msgstr "Παράθυρα & καρτέλες"
+
+msgctxt "shortcuts dialog"
+msgid "Open"
+msgstr "Άνοιγμα"
+
+msgctxt "shortcuts dialog"
+msgid "Open Context Menu"
+msgstr "Άνοιγμα μενού περιβάλλοντος"
+
+msgctxt "shortcuts dialog"
+msgid "Create Folder"
+msgstr "Δημιουργία φακέλου"
+
+msgctxt "shortcuts dialog"
+msgid "Cut"
+msgstr "Αποκοπή"
+
+msgctxt "shortcuts dialog"
+msgid "Copy"
+msgstr "Αντιγραφή"
+
+msgctxt "shortcuts dialog"
+msgid "Paste"
+msgstr "Επικόλληση"
+
+msgctxt "shortcuts dialog"
+msgid "Rename"
+msgstr "Μετονομασία"
+
+msgctxt "shortcuts dialog"
+msgid "Undo"
+msgstr "Αναίρεση"
+
+msgctxt "shortcuts dialog"
+msgid "Redo"
+msgstr "Επανάληψη"
+
+msgctxt "shortcuts dialog"
+msgid "Move to Trash"
+msgstr "Μετακίνηση στα απορρίμματα"
+
+msgctxt "shortcuts dialog"
+msgid "List View"
+msgstr "Προβολή λίστας"
+
+msgctxt "shortcuts dialog"
+msgid "Grid View"
+msgstr "Προβολή πλέγματος"
+
+msgctxt "shortcuts dialog"
+msgid "Refresh View"
+msgstr "Ανανέωση προβολής"
+
+msgctxt "shortcuts dialog"
+msgid "Show/Hide Hidden Files"
+msgstr "Εμφάνιση/απόκρυψη κρυφών αρχείων"
+
+msgctxt "shortcuts dialog"
+msgid "Show/Hide Sidebar"
+msgstr "Εμφάνιση/απόκρυψη πλευρικής στήλης"
+
+msgctxt "shortcuts dialog"
+msgid "Select All"
+msgstr "Επιλογή όλων"
+
+msgctxt "shortcuts dialog"
+msgid "Go Back"
+msgstr "Μετάβαση πίσω"
+
+msgctxt "shortcuts dialog"
+msgid "Go Forward"
+msgstr "Μετάβαση εμπρός"
+
+msgctxt "shortcuts dialog"
+msgid "Go Up"
+msgstr "Μετάβαση πάνω"
+
+msgctxt "shortcuts dialog"
+msgid "Go to Home Folder"
+msgstr "Μετάβαση στον προσωπικό φάκελο"
+
+msgctxt "shortcuts dialog"
+msgid "Enter Location"
+msgstr "Εισαγωγή τοποθεσίας"
+
+msgctxt "shortcuts dialog"
+msgid "Location Bar With Root Location"
+msgstr "Γραμμή τοποθεσίας με τον ριζικό κατάλογο"
+
+msgctxt "shortcuts dialog"
+msgid "Location Bar With Home Location"
+msgstr "Γραμμή τοποθεσίας με τον προσωπικό φάκελο"
+
+msgctxt "shortcuts dialog"
+msgid "Search Current Folder"
+msgstr "Αναζήτηση στον τρέχοντα φάκελο"
+
+msgctxt "shortcuts dialog"
+msgid "New Window"
+msgstr "Νέο παράθυρο"
+
+msgctxt "shortcuts dialog"
+msgid "Close Window or Tab"
+msgstr "Κλείσιμο παραθύρου ή καρτέλας"
+
+msgctxt "shortcuts dialog"
+msgid "Shortcuts"
+msgstr "Συντομεύσεις"
+
+msgctxt "shortcuts dialog"
+msgid "Show Help"
+msgstr "Εμφάνιση βοήθειας"
+
+msgctxt "shortcuts dialog"
+msgid "Quit"
+msgstr "Έξοδος"
+
+msgctxt "shortcuts dialog"
+msgid "Main Menu"
+msgstr ""
+
+msgid "File names cannot contain “/”"
+msgstr "Τα ονόματα αρχείων δεν μπορούν να περιέχουν «/»"
+
+msgid "Folder names cannot contain “/”"
+msgstr "Τα ονόματα των φακέλων δεν μπορεί να περιέχουν το «/»"
+
+msgid "A file cannot be called “.” or “..”"
+msgstr "Ένα αρχείο δεν μπορεί να ονομαστεί «.» ή «..»"
+
+msgid "A folder cannot be called “.” or “..”"
+msgstr "Ένας φάκελος δεν μπορεί να ονομαστεί «.» ή «..»"
+
+msgid "File name is too long"
+msgstr "Το όνομα αρχείου είναι πολύ μεγάλο"
+
+msgid "Folder name is too long"
+msgstr "Το όνομα φακέλου είναι πολύ μεγάλο"
+
+msgid "Files with “.” at the beginning of their name are hidden"
+msgstr "Αρχεία που το όνομά τους ξεκινάει με «.» , είναι κρυφά"
+
+msgid "Folders with “.” at the beginning of their name are hidden"
+msgstr "Φάκελοι που το όνομά τους ξεκινάει με «.» , είναι κρυφά"
+
+msgid "A file with that name already exists"
+msgstr "Υπάρχει ήδη ένα αρχείο με το ίδιο όνομα"
+
+msgid "A folder with that name already exists"
+msgstr "Υπάρχει ήδη ένας φάκελος με το ίδιο όνομα"
+
+msgid "Oops! Something went wrong."
+msgstr "Ωχ όχι! Κάτι πήγε στραβά."
+
+msgid "Unable to find “%s”. Please check the spelling and try again."
+msgstr "Αδύνατη η εύρεση του «%s». Παρακαλούμε, ελέγξτε την ορθογραφία και προσπαθήστε ξανά."
+
+msgid "Unable to find the requested file. Please check the spelling and try again."
+msgstr "Αδύνατη η εύρεση του ζητούμενου αρχείου. Παρακαλούμε, ελέγξτε την ορθογραφία και προσπαθήστε ξανά."
+
+msgid "This location doesn’t appear to be a folder."
+msgstr "Η τοποθεσία δεν φαίνεται να είναι φάκελος."
+
+msgid "Don’t have permission to access the requested location."
+msgstr "Δεν έχετε δικαίωμα πρόσβασης στη ζητούμενη τοποθεσία."
+
+msgid "“%s” locations are not supported."
+msgstr "Δεν υποστηρίζονται οι τοποθεσίες «%s»."
+
+msgid "Unable to handle this kind of location."
+msgstr "Αδύνατος ο χειρισμός τέτοιου είδους τοποθεσιών."
+
+msgid "Unhandled error message: %s"
+msgstr "Μη διαχειρίσιμο μήνυμα σφάλματος: %s"
+
+msgctxt "Noun"
+msgid "Copy"
+msgstr "Αντιγραφή"
+
+msgctxt "Noun"
+msgid "Copy %zu"
+msgstr "Αντιγραφή %zu"
+
+msgid "Failed to Copy Files"
+msgstr ""
+
+msgid "Failed to Move Files"
+msgstr ""
+
+msgid "Folder Cannot Be Copied Into Itself"
+msgstr ""
+
+msgid "Folder Cannot Be Moved Into Itself"
+msgstr ""
+
+msgid "The destination folder is inside the source folder."
+msgstr "Ο φάκελος προορισμού βρίσκεται μέσα στο φάκελο προέλευσης."
+
+msgid "There was an error copying the file into %s."
+msgstr "Παρουσιάστηκε σφάλμα κατά την αντιγραφή του αρχείου στο %s."
+
+msgid "There was an error moving the file into %s."
+msgstr "Παρουσιάστηκε σφάλμα κατά τη μετακίνηση του αρχείου στο %s."
+
+msgid "Failed to Delete Files"
+msgstr ""
+
+msgid "%s"
+msgstr ""
+
+msgid "The item could not be renamed."
+msgstr "Αδύνατη η μετονομασία του αντικειμένου."
+
+msgid "The name “%s” is already used in this location. Please use a different name."
+msgstr "Το όνομα «%s» χρησιμοποιείται ήδη σε αυτήν την θέση. Παρακαλούμε, χρησιμοποιήστε άλλο όνομα."
+
+msgid "There is no “%s” in this location. Perhaps it was just moved or deleted?"
+msgstr "Δεν υπάρχει «%s» σε αυτήν τη θέση. Ίσως μόλις μεταφέρθηκε ή διαγράφηκε;"
+
+msgid "You do not have the permissions necessary to rename “%s”."
+msgstr "Δεν έχετε τα κατάλληλα δικαιώματα για να μετονομάσετε το «%s»."
+
+msgid "The name “%s” is not valid. Please use a different name."
+msgstr "Το όνομα «%s» δεν είναι έγκυρο. Παρακαλούμε, δοκιμάστε άλλο όνομα."
+
+msgid "The name “%s” is too long. Please use a different name."
+msgstr "Το όνομα «%s» είναι υπερβολικά μεγάλο. Παρακαλούμε, δοκιμάστε άλλο όνομα."
+
+msgid "Could not rename “%s” because a process is using it. If it's open in another application, close it before renaming it."
+msgstr "Δεν ήταν δυνατή η μετονομασία του «%s» επειδή το χρησιμοποιεί μια διεργασία. Αν είναι ανοιχτή σε άλλη εφαρμογή, κλείστε την πριν τη μετονομάσετε."
+
+msgid "Sorry, could not rename “%s” to “%s”: %s"
+msgstr "Συγγνώμη, αδυναμία μετονομασίας του «%s» σε «%s»: %s"
+
+msgid "Failed to Create Directory “%s”"
+msgstr ""
+
+msgid "There was an error creating the directory in %s."
+msgstr "Παρουσιάστηκε σφάλμα κατά τη δημιουργία του καταλόγου στο %s."
+
+msgid "Failed to Move Files to Trash"
+msgstr ""
+
+msgid "The item cannot be restored from trash"
+msgstr "Αδύνατη η αποκατάσταση του αντικειμένου από τα απορρίμματα"
+
+msgid "Could not determine original location of “%s” "
+msgstr "Δε βρέθηκε η αρχική θέση του «%s» "
+
+msgid "_Undo Copy"
+msgstr "Αναί_ρεση αντιγραφής"
+
+msgid "_Redo Copy"
+msgstr "Επανάλη_ψη αντιγραφής"
+
+msgid "_Undo Copy %d item"
+msgid_plural "_Undo Copy %d items"
+msgstr[0] "Αναί_ρεση αντιγραφής %d αντικειμένου"
+msgstr[1] "Αναί_ρεση αντιγραφής %d αντικειμένων"
+
+msgid "_Redo Copy %d item"
+msgid_plural "_Redo Copy %d items"
+msgstr[0] "Επανάλη_ψη αντιγραφής %d αντικειμένου"
+msgstr[1] "Επανάλη_ψη αντιγραφής %d αντικειμένων"
+
+msgid "_Undo Duplicate"
+msgstr "_Αναίρεση δημιουργίας διπλότυπου"
+
+msgid "_Redo Duplicate"
+msgstr "_Επανάληψη δημιουργίας διπλότυπου"
+
+msgid "_Undo Duplicate %d item"
+msgid_plural "_Undo Duplicate %d items"
+msgstr[0] "_Αναίρεση δημιουργίας %d διπλότυπου αντικειμένου"
+msgstr[1] "_Αναίρεση δημιουργίας %d διπλότυπων αντικειμένων"
+
+msgid "_Redo Duplicate %d item"
+msgid_plural "_Redo Duplicate %d items"
+msgstr[0] "_Επανάληψη δημιουργίας %d διπλότυπου αντικειμένου"
+msgstr[1] "_Επανάληψη δημιουργίας %d διπλότυπων αντικειμένων"
+
+msgid "_Undo Move"
+msgstr "_Αναίρεση μετακίνησης"
+
+msgid "_Redo Move"
+msgstr "Επανά_ληψη μετακίνησης"
+
+msgid "_Undo Move %d item"
+msgid_plural "_Undo Move %d items"
+msgstr[0] "Α_ναίρεση μετακίνησης %d αντικειμένου"
+msgstr[1] "Α_ναίρεση μετακίνησης %d αντικειμένων"
+
+msgid "_Redo Move %d item"
+msgid_plural "_Redo Move %d items"
+msgstr[0] "Ε_πανάληψη μετακίνησης %d αντικειμένου"
+msgstr[1] "Ε_πανάληψη μετακίνησης %d αντικειμένων"
+
+msgid "_Undo Rename"
+msgstr "_Αναίρεση μετονομασίας"
+
+msgid "_Redo Rename"
+msgstr "_Επανάληψη μετονομασίας"
+
+msgid "_Undo Trash"
+msgstr "_Αναίρεση απορριμμάτων"
+
+msgid "_Redo Trash"
+msgstr "_Επανάληψη απορριμμάτων"
+
+msgid "_Undo Create Folder"
+msgstr "Α_ναίρεση δημιουργίας φακέλου"
+
+msgid "_Redo Create Folder"
+msgstr "Επα_νάληψη δημιουργίας φακέλου"
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "folder;manager;explore;disk;filesystem;"
+msgstr ""
+
+msgid "New Window"
+msgstr "Νέο παράθυρο"
+
+msgid "Files is the file manager of the atomos Desktop. It provides a simple and integrated way of managing your files and browsing your file system."
+msgstr ""
+
+msgid "Default folder viewer"
+msgstr "Προεπιλεγμένη προβολή φακέλων"
+
+msgid "When a folder is visited this viewer is used."
+msgstr ""
+
+msgid "Default sort order"
+msgstr "Προεπιλεγμένη σειρά ταξινόμησης"
+
+msgid "The default sort-order for viewed items."
+msgstr ""
+
+msgid "Reverse sort order in new windows"
+msgstr "Αντίστροφη σειρά ταξινόμησης στα νέα παράθυρα"
+
+msgid "If true, files in new windows will be sorted in reverse order. I.e., if sorted by name, then instead of sorting the files from “a” to “z”, they will be sorted from “z” to “a”; if sorted by size, instead of being incrementally they will be sorted decrementally."
+msgstr "Αν οριστεί σε αληθές, τα αρχεία στα νέα παράθυρα θα ταξινομούνται σε αντίστροφη σειρά. Π.χ. στην ταξινόμηση κατά όνομα αντί για ταξινόμηση από το «α» στο «ω», θα γίνεται ταξινόμηση από το «ω» στο «α»· στην ταξινόμηση κατά μέγεθος η ταξινόμηση θα είναι φθίνουσα και όχι αύξουσα."
+
+msgid "Show hidden files"
+msgstr ""
+
+msgid "Whether files and folders whose names start with a dot, or that a folder's “.hidden” file names, are shown."
+msgstr ""
+
+msgid "Show thumbnails"
+msgstr ""
+
+msgid "Whether an image is shown by a thumbnail of itself rather than by its type's icon. Images are decoded by a confined helper."
+msgstr ""
+
+msgid "Maximum image size for thumbnailing"
+msgstr "Μέγιστο μέγεθος εικόνων για μικρογραφίες"
+
+msgid "Images over this size (in megabytes) won’t be thumbnailed. The purpose of this setting is to avoid thumbnailing large images that may take a long time to load or use lots of memory."
+msgstr "Δε θα γίνεται μικρογραφία σε εικόνες πάνω από αυτό το μέγεθος (σε megabytes). Ο σκοπός αυτής της ρύθμισης είναι να αποφευχθεί η προεπισκόπηση μεγάλων εικόνων που θα καθυστερούν να φορτώσουν και θα χρησιμοποιούν πολλή μνήμη."
+
+msgid "Show the sidebar"
+msgstr ""
+
+msgid "If set to true, the sidebar is shown in new windows."
+msgstr ""
+
+msgid "Window width"
+msgstr ""
+
+msgid "The width of the main window, kept when it closes."
+msgstr ""
+
+msgid "Window height"
+msgstr ""
+
+msgid "The height of the main window, kept when it closes."
+msgstr ""
+
+msgid "Whether the navigation window should be maximized"
+msgstr "Αν το παράθυρο περιήγησης θα έπρεπε να είναι μεγιστοποιημένο"
+
+msgid "Whether the navigation window should be maximized by default."
+msgstr "Αν το παράθυρο περιήγησης θα είναι μεγιστοποιημένο ως προεπιλογή."

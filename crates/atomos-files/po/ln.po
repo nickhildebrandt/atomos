@@ -1,0 +1,840 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-files\n"
+"PO-Revision-Date: 2016-05-09 11:54+0100\n"
+"Last-Translator: renemanasse\n"
+"Language-Team: Lingala\n"
+"Language: ln\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n > 1);\n"
+
+msgid "New _Window"
+msgstr "Lininisa _mosusu"
+
+msgid "_Undo"
+msgstr ""
+
+msgid "_Redo"
+msgstr ""
+
+msgid "_List View"
+msgstr ""
+
+msgid "_Grid View"
+msgstr ""
+
+#. Translators: a menu item in a group of sorting options in a toolbar menu, with criterions such as "A-Z" or "Last Modified".
+msgctxt "menu item"
+msgid "Sort"
+msgstr ""
+
+#. This is used to sort by name in the toolbar view menu
+msgctxt "Sort Criterion"
+msgid "_A-Z"
+msgstr ""
+
+#. This is used to sort by name, in descending order in the toolbar view menu
+msgctxt "Sort Criterion"
+msgid "_Z-A"
+msgstr ""
+
+msgid "Last _Modified"
+msgstr "Kobongisa ya _suka"
+
+msgid "_First Modified"
+msgstr ""
+
+msgid "_Size"
+msgstr "_Bonene"
+
+msgid "_Type"
+msgstr "_Lolenge"
+
+msgid "Show _Hidden Files"
+msgstr "Monisa ba fisyé ebombami"
+
+msgid "_Open"
+msgstr "_Fungola"
+
+msgid "Cu_t"
+msgstr "_Kata"
+
+msgid "_Copy"
+msgstr "_Kopi"
+
+msgid "Rena_me…"
+msgstr ""
+
+msgid "Mo_ve to Trash"
+msgstr "Me_ma na ekundé"
+
+msgid "Restore From Tras_h"
+msgstr ""
+
+msgid "_Delete Permanently…"
+msgstr ""
+
+msgid "_Star"
+msgstr ""
+
+msgid "Un_star"
+msgstr ""
+
+msgid "New _Folder…"
+msgstr ""
+
+msgid "_Paste"
+msgstr "_Bamba"
+
+msgid "Select _All"
+msgstr "Mpona _Nyonso"
+
+msgid "Empty _Trash…"
+msgstr ""
+
+msgid "Files"
+msgstr "Ba Fisyé"
+
+msgid "Main Menu"
+msgstr ""
+
+msgid "Show Sidebar"
+msgstr ""
+
+msgid "Back"
+msgstr ""
+
+msgid "Forward"
+msgstr ""
+
+msgid "New Folder"
+msgstr "Dosyé ya nsika"
+
+msgid "List View"
+msgstr "Monisa liste"
+
+msgid "Only the first results are shown. Search a smaller folder to see every match."
+msgstr ""
+
+msgid "_Empty Trash…"
+msgstr ""
+
+msgid "Content View"
+msgstr "Monisa eloko ya kati"
+
+msgid "Name"
+msgstr "nkómbó"
+
+msgid "Size"
+msgstr "Bonɛ́nɛ"
+
+msgid "Location"
+msgstr "Esíká"
+
+msgid "Modified"
+msgstr "ebóngolámí"
+
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgid "translator-credits"
+msgstr "Ba litomba ya bobongolisi"
+
+msgid "_Preferences"
+msgstr ""
+
+msgid "_Keyboard Shortcuts"
+msgstr "_Likútelo ya ekomelo"
+
+msgid "_Help"
+msgstr "_Lisungi"
+
+msgid "Part of the atomos Desktop."
+msgstr ""
+
+#. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
+msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
+msgstr ""
+
+#. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
+msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
+msgstr ""
+
+#. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
+msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
+msgstr ""
+
+#. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
+msgid "Authors of %s"
+msgstr ""
+
+msgid "GNU General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU General Public License, version 3 or later"
+msgstr ""
+
+msgid "GNU Library General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 2.1 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 3 or later"
+msgstr ""
+
+msgid "Apache License, Version 2.0"
+msgstr ""
+
+msgid "The manual is not installed"
+msgstr ""
+
+msgid "The manual could not be opened"
+msgstr ""
+
+msgid "Operations"
+msgstr ""
+
+msgid "Cancel"
+msgstr "Koboma"
+
+msgid "Finished"
+msgstr ""
+
+msgid "Cancelled"
+msgstr "Ebómámí"
+
+#. Translators: %d is how many operations ended while no window of the app was open
+msgid "%d operation has ended"
+msgid_plural "%d operations have ended"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "Operations are running"
+msgstr ""
+
+msgid "Search"
+msgstr "Boluki"
+
+msgid "View Options"
+msgstr ""
+
+msgid "Access and organize files"
+msgstr "Koyíngela mpe kobɔngisa ya kásá"
+
+msgid "_About Files"
+msgstr ""
+
+msgid "Show the version of the program."
+msgstr "Lakisa versió ya programi."
+
+msgid "[URI…]"
+msgstr ""
+
+msgid "Home"
+msgstr "Yambo"
+
+msgid "Open Personal Folder"
+msgstr ""
+
+msgid "Recent"
+msgstr ""
+
+msgid "Recent Files"
+msgstr ""
+
+msgid "Starred"
+msgstr ""
+
+msgid "Starred Files"
+msgstr ""
+
+msgid "Trash"
+msgstr "Ekundé"
+
+msgid "Open Trash"
+msgstr ""
+
+msgid "Operating System"
+msgstr ""
+
+msgid "_Folder Name"
+msgstr ""
+
+msgid "_Create"
+msgstr ""
+
+msgid "Rename File"
+msgstr ""
+
+msgid "Rename Folder"
+msgstr ""
+
+msgid "New Filename"
+msgstr ""
+
+msgid "_Rename"
+msgstr "_Nkómbó mosúsu"
+
+msgid "Folder is Empty"
+msgstr "Dosyé eza pamba"
+
+msgid "No Results Found"
+msgstr "Eyano epesami te"
+
+msgid "Trash is Empty"
+msgstr ""
+
+msgid "No Starred Files"
+msgstr ""
+
+msgid "No Recent Files"
+msgstr ""
+
+msgid "Loading…"
+msgstr "Botómbisi..."
+
+msgid "Searching…"
+msgstr "Boluki..."
+
+#. Translators: only one item has been changed and %s is its name.
+msgid "“%s” moved to trash"
+msgstr ""
+
+#. Translators: %d is a number of files.
+msgid "%d file moved to trash"
+msgid_plural "%d files moved to trash"
+msgstr[0] ""
+msgstr[1] ""
+
+#. Translators: only one item has been changed and %s is its name.
+msgid "“%s” unstarred"
+msgstr ""
+
+#. Translators: %d is a number of files.
+msgid "%d file unstarred"
+msgid_plural "%d files unstarred"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "Undo"
+msgstr "Bwákisa"
+
+#. Translators: the first %s is the name of a file, the second the name of the folder it goes to.
+msgid "Copying “%s” to “%s”"
+msgstr ""
+
+#. Translators: %d is a number of files, %s the name of the folder they go to.
+msgid "Copying %'d file to “%s”"
+msgid_plural "Copying %'d files to “%s”"
+msgstr[0] ""
+msgstr[1] ""
+
+#. Translators: the first %s is the name of a file, the second the name of the folder it goes to.
+msgid "Moving “%s” to “%s”"
+msgstr ""
+
+#. Translators: %d is a number of files, %s the name of the folder they go to.
+msgid "Moving %'d file to “%s”"
+msgid_plural "Moving %'d files to “%s”"
+msgstr[0] ""
+msgstr[1] ""
+
+#. Translators: %s is the name of a file or folder.
+msgid "Trashing “%s”"
+msgstr ""
+
+#. Translators: %d is a number of files.
+msgid "Trashing %'d file"
+msgid_plural "Trashing %'d files"
+msgstr[0] "Botieyi ya fisyé %'d na ekúndé"
+msgstr[1] "Botieyi ya ba fisyé %'d na ekúndé"
+
+#. Translators: %s is the name of a file or folder.
+msgid "Could Not Display “%s”"
+msgstr ""
+
+#. Translators: %s is a type of file, such as PNG image.
+msgid "There is no app installed for “%s” files"
+msgstr ""
+
+#. Translators: %s is the name of a file or folder.
+msgid "Unable to access “%s”"
+msgstr "Okokí tɛ̂ koyíngela na “%s”"
+
+msgid "Cannot paste files into Starred"
+msgstr ""
+
+msgid "Cannot paste files into Recent"
+msgstr ""
+
+msgid "Cannot paste files into Trash"
+msgstr ""
+
+#. Translators: %s is the name of a file or folder.
+msgid "Restoring “%s”"
+msgstr ""
+
+#. Translators: %d is a number of files.
+msgid "Restoring %'d file"
+msgid_plural "Restoring %'d files"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "The operation could not be finished."
+msgstr ""
+
+#. Translators: %s is the name of a file or folder.
+msgid "Permanently Delete “%s”?"
+msgstr ""
+
+#. Translators: %d is a number of files.
+msgid "Permanently Delete %'d Selected Item?"
+msgid_plural "Permanently Delete %'d Selected Items?"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "Permanently deleted items can not be restored"
+msgstr ""
+
+msgid "_Delete"
+msgstr "_Limwisa"
+
+msgid "_Cancel"
+msgstr "_Boma"
+
+msgid "Empty Trash?"
+msgstr ""
+
+msgid "All items in the Trash will be permanently deleted"
+msgstr ""
+
+msgid "Empty _Trash"
+msgstr "Tika ekundé _Mpamba"
+
+msgid "Emptying Trash"
+msgstr "Bolimuisi na ekundé"
+
+#. Translators: %s is the name of a file or folder.
+msgid "Deleting “%s”"
+msgstr ""
+
+#. Translators: %d is a number of files.
+msgid "Deleting %'d file"
+msgid_plural "Deleting %'d files"
+msgstr[0] "Fisyé %'d ezo límuísáma"
+msgstr[1] "Ba fisyé %'d ezo límuísáma"
+
+msgctxt "shortcuts dialog"
+msgid "App"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Actions"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "View"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Select"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Navigation"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Search"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Windows & Tabs"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Open"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Open Context Menu"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Create Folder"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Cut"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Copy"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Paste"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Rename"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Undo"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Redo"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Move to Trash"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "List View"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Grid View"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Refresh View"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Show/Hide Hidden Files"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Show/Hide Sidebar"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Select All"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Go Back"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Go Forward"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Go Up"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Go to Home Folder"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Enter Location"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Location Bar With Root Location"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Location Bar With Home Location"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Search Current Folder"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "New Window"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Close Window or Tab"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Shortcuts"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Show Help"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Quit"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Main Menu"
+msgstr ""
+
+msgid "File names cannot contain “/”"
+msgstr ""
+
+msgid "Folder names cannot contain “/”"
+msgstr ""
+
+msgid "A file cannot be called “.” or “..”"
+msgstr ""
+
+msgid "A folder cannot be called “.” or “..”"
+msgstr ""
+
+msgid "File name is too long"
+msgstr ""
+
+msgid "Folder name is too long"
+msgstr ""
+
+msgid "Files with “.” at the beginning of their name are hidden"
+msgstr ""
+
+msgid "Folders with “.” at the beginning of their name are hidden"
+msgstr ""
+
+msgid "A file with that name already exists"
+msgstr ""
+
+msgid "A folder with that name already exists"
+msgstr ""
+
+msgid "Oops! Something went wrong."
+msgstr "Oohhh! eloko ya mabe ezalaki."
+
+msgid "Unable to find “%s”. Please check the spelling and try again."
+msgstr ""
+
+msgid "Unable to find the requested file. Please check the spelling and try again."
+msgstr "Makoki te ya kokuta fisyé oyo osengi.Tala soki okomi sembo mpe meka lisusu."
+
+msgid "This location doesn’t appear to be a folder."
+msgstr ""
+
+msgid "Don’t have permission to access the requested location."
+msgstr ""
+
+msgid "“%s” locations are not supported."
+msgstr "“%s” ekoki te kofanda na esika."
+
+msgid "Unable to handle this kind of location."
+msgstr "Kozanga makoki ya kosalela esika oyo"
+
+msgid "Unhandled error message: %s"
+msgstr "Libungi na ko salisa:%s"
+
+msgctxt "Noun"
+msgid "Copy"
+msgstr ""
+
+msgctxt "Noun"
+msgid "Copy %zu"
+msgstr ""
+
+msgid "Failed to Copy Files"
+msgstr ""
+
+msgid "Failed to Move Files"
+msgstr ""
+
+msgid "Folder Cannot Be Copied Into Itself"
+msgstr ""
+
+msgid "Folder Cannot Be Moved Into Itself"
+msgstr ""
+
+msgid "The destination folder is inside the source folder."
+msgstr "Dosyé ya etindamelo ezali na nkati ya dosyé ya ebandeli."
+
+msgid "There was an error copying the file into %s."
+msgstr ""
+
+msgid "There was an error moving the file into %s."
+msgstr ""
+
+msgid "Failed to Delete Files"
+msgstr ""
+
+msgid "%s"
+msgstr ""
+
+msgid "The item could not be renamed."
+msgstr "Nkombo oyo ekoki te kobalusama."
+
+msgid "The name “%s” is already used in this location. Please use a different name."
+msgstr "Nkombo “%s” ezali na nkati ya esika ozali.Mpesa nkombo mosusu."
+
+msgid "There is no “%s” in this location. Perhaps it was just moved or deleted?"
+msgstr "“%s” ezali te na esika ozali.Ntango mosusu ememami esika mosusu tobalimuisi?"
+
+msgid "You do not have the permissions necessary to rename “%s”."
+msgstr "Ozali te na ndingisa esengami mpo na kobongola nkombo “%s”."
+
+msgid "The name “%s” is not valid. Please use a different name."
+msgstr "Nkombo “%s” ekoki kopesama te. Luka nkombo mosusu."
+
+msgid "The name “%s” is too long. Please use a different name."
+msgstr "Nkombo “%s” eleki molayi.Mpesa nkombo mosusu."
+
+msgid "Could not rename “%s” because a process is using it. If it's open in another application, close it before renaming it."
+msgstr ""
+
+msgid "Sorry, could not rename “%s” to “%s”: %s"
+msgstr "Bolimbisi,ekoki te kobalusa nkombo “%s” na “%s”: %s"
+
+msgid "Failed to Create Directory “%s”"
+msgstr ""
+
+msgid "There was an error creating the directory in %s."
+msgstr ""
+
+msgid "Failed to Move Files to Trash"
+msgstr ""
+
+msgid "The item cannot be restored from trash"
+msgstr "Kozongisa eloko ya ekundé ekoki kosalema te"
+
+msgid "Could not determine original location of “%s” "
+msgstr "Kozanga boyebi ya esika ya ebandeli ya  “%s” "
+
+msgid "_Undo Copy"
+msgstr "_Bwakisa kopi"
+
+msgid "_Redo Copy"
+msgstr "_Zongela kopi"
+
+msgid "_Undo Copy %d item"
+msgid_plural "_Undo Copy %d items"
+msgstr[0] "_Bwakisa kopi ya eloko %d"
+msgstr[1] "_Bwakisa kopi ya biloko %d"
+
+msgid "_Redo Copy %d item"
+msgid_plural "_Redo Copy %d items"
+msgstr[0] "_Zongela kopi ya eloko %d"
+msgstr[1] "_Zongela kopi ya biloko %d"
+
+msgid "_Undo Duplicate"
+msgstr "_Bwakisa diplikata"
+
+msgid "_Redo Duplicate"
+msgstr "_Zongela diplikata"
+
+msgid "_Undo Duplicate %d item"
+msgid_plural "_Undo Duplicate %d items"
+msgstr[0] "_Bwakisa eloko %d oyo eza diplike"
+msgstr[1] "_Bwakisa biloko %d oyo eza diplike"
+
+msgid "_Redo Duplicate %d item"
+msgid_plural "_Redo Duplicate %d items"
+msgstr[0] "_Zongela eloko %d oyo eza diplike"
+msgstr[1] "_Zoongela Biloko %d oyo eza diplike"
+
+msgid "_Undo Move"
+msgstr "_Bwakisa Kenda"
+
+msgid "_Redo Move"
+msgstr "_Zóngela Kende"
+
+msgid "_Undo Move %d item"
+msgid_plural "_Undo Move %d items"
+msgstr[0] "_Bwákisa kendisa eloko oyo %d "
+msgstr[1] "_Bwákisa mema biloko oyo %d "
+
+msgid "_Redo Move %d item"
+msgid_plural "_Redo Move %d items"
+msgstr[0] "_Zóngela Mema eloko oyo %d"
+msgstr[1] "_Zóngela Mema biloko oyo %d "
+
+msgid "_Undo Rename"
+msgstr "_Bwakisa bopesi nkombo mosusu"
+
+msgid "_Redo Rename"
+msgstr "_Zongela bopesi nkombo mosusu"
+
+msgid "_Undo Trash"
+msgstr "_Bwakisa ekundé"
+
+msgid "_Redo Trash"
+msgstr "_Zongela ekundé"
+
+msgid "_Undo Create Folder"
+msgstr "_Bwakisa bokeli dosyé"
+
+msgid "_Redo Create Folder"
+msgstr "_Zongela bokeli dosyé"
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "folder;manager;explore;disk;filesystem;"
+msgstr "dosíye;moyángeli;motálitali;disiki;fisyé ya sistɛ́mɛ;"
+
+msgid "New Window"
+msgstr "Lininísa ya sika"
+
+msgid "Files is the file manager of the atomos Desktop. It provides a simple and integrated way of managing your files and browsing your file system."
+msgstr ""
+
+msgid "Default folder viewer"
+msgstr "Komonisa dosyé na ntango ya bozangi"
+
+msgid "When a folder is visited this viewer is used."
+msgstr ""
+
+msgid "Default sort order"
+msgstr "Molongo mwa boponi na bozangi"
+
+msgid "The default sort-order for viewed items."
+msgstr ""
+
+msgid "Reverse sort order in new windows"
+msgstr "Bongola molongo ya maponi na maninisa ya nsika"
+
+msgid "If true, files in new windows will be sorted in reverse order. I.e., if sorted by name, then instead of sorting the files from “a” to “z”, they will be sorted from “z” to “a”; if sorted by size, instead of being incrementally they will be sorted decrementally."
+msgstr ""
+
+msgid "Show hidden files"
+msgstr ""
+
+msgid "Whether files and folders whose names start with a dot, or that a folder's “.hidden” file names, are shown."
+msgstr ""
+
+msgid "Show thumbnails"
+msgstr ""
+
+msgid "Whether an image is shown by a thumbnail of itself rather than by its type's icon. Images are decoded by a confined helper."
+msgstr ""
+
+msgid "Maximum image size for thumbnailing"
+msgstr "Bonene ya suka ya bilili ya mike"
+
+msgid "Images over this size (in megabytes) won’t be thumbnailed. The purpose of this setting is to avoid thumbnailing large images that may take a long time to load or use lots of memory."
+msgstr ""
+
+msgid "Show the sidebar"
+msgstr ""
+
+msgid "If set to true, the sidebar is shown in new windows."
+msgstr ""
+
+msgid "Window width"
+msgstr ""
+
+msgid "The width of the main window, kept when it closes."
+msgstr ""
+
+msgid "Window height"
+msgstr ""
+
+msgid "The height of the main window, kept when it closes."
+msgstr ""
+
+msgid "Whether the navigation window should be maximized"
+msgstr "Ezala na botamboli kati ya lininisa ekoki kozala kongangolama"
+
+msgid "Whether the navigation window should be maximized by default."
+msgstr "Ezala na botamboli kati ya lininisa ekoki kozala kongangolama na ndenge ya bozangi."

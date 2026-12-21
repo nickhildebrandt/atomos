@@ -1,0 +1,847 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-files\n"
+"PO-Revision-Date: 2026-12-04 17:45+0000\n"
+"Last-Translator: Xavi Ivars\n"
+"Language-Team: Catalan\n"
+"Language: ca@valencia\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=n != 1;\n"
+
+msgid "New _Window"
+msgstr "_Finestra nova"
+
+msgid "_Undo"
+msgstr "_Desfés"
+
+msgid "_Redo"
+msgstr "_Refés"
+
+msgid "_List View"
+msgstr ""
+
+msgid "_Grid View"
+msgstr ""
+
+#. Translators: a menu item in a group of sorting options in a toolbar menu, with criterions such as "A-Z" or "Last Modified".
+msgctxt "menu item"
+msgid "Sort"
+msgstr "Ordena"
+
+#. This is used to sort by name in the toolbar view menu
+msgctxt "Sort Criterion"
+msgid "_A-Z"
+msgstr "_A-Z"
+
+#. This is used to sort by name, in descending order in the toolbar view menu
+msgctxt "Sort Criterion"
+msgid "_Z-A"
+msgstr "_Z-A"
+
+msgid "Last _Modified"
+msgstr "_Modificat per darrer colp"
+
+msgid "_First Modified"
+msgstr "M_odificat per primer colp"
+
+msgid "_Size"
+msgstr "_Mida"
+
+msgid "_Type"
+msgstr "_Tipus"
+
+msgid "Show _Hidden Files"
+msgstr "_Mostra els fitxers ocults"
+
+msgid "_Open"
+msgstr "_Obri"
+
+msgid "Cu_t"
+msgstr "_Retalla"
+
+msgid "_Copy"
+msgstr "_Copia"
+
+msgid "Rena_me…"
+msgstr "_Canvia el nom…"
+
+msgid "Mo_ve to Trash"
+msgstr "Mo_u a la paperera"
+
+msgid "Restore From Tras_h"
+msgstr ""
+
+msgid "_Delete Permanently…"
+msgstr "_Suprimeix definitivament…"
+
+msgid "_Star"
+msgstr ""
+
+msgid "Un_star"
+msgstr ""
+
+msgid "New _Folder…"
+msgstr "_Carpeta nova…"
+
+msgid "_Paste"
+msgstr "_Enganxa"
+
+msgid "Select _All"
+msgstr "Selecciona-ho _tot"
+
+msgid "Empty _Trash…"
+msgstr "Buida la _paperera…"
+
+msgid "Files"
+msgstr "Fitxers"
+
+msgid "Main Menu"
+msgstr "Menú principal"
+
+msgid "Show Sidebar"
+msgstr "Mostra la barra lateral"
+
+msgid "Back"
+msgstr "Arrere"
+
+msgid "Forward"
+msgstr "Avant"
+
+msgid "New Folder"
+msgstr "Carpeta nova"
+
+msgid "List View"
+msgstr "Visualització de llista"
+
+msgid "Only the first results are shown. Search a smaller folder to see every match."
+msgstr ""
+
+msgid "_Empty Trash…"
+msgstr "_Buida la paperera…"
+
+msgid "Content View"
+msgstr "Visualització de contingut"
+
+msgid "Name"
+msgstr "Nom"
+
+msgid "Size"
+msgstr "Mida"
+
+msgid "Location"
+msgstr ""
+
+msgid "Modified"
+msgstr "Modificat"
+
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgid "translator-credits"
+msgstr ""
+"Valentín Trilles <vtrilles@yahoo.es>\n"
+"Aleix Badia i Bosch <abadia@ica.es>\n"
+"Jordi Mallach <jordi@sindominio.net>\n"
+"Joan Duran <jodufi@gmail.com>\n"
+"Jordi Mas i Hernàndez <jmas@softcatala.org>\n"
+"Victor Dargallo <victordargallo@disroot.org>\n"
+"Xavi Ivars <xavi.ivars@gmail.com>"
+
+msgid "_Preferences"
+msgstr "_Preferències"
+
+msgid "_Keyboard Shortcuts"
+msgstr "Dreceres de _teclat"
+
+msgid "_Help"
+msgstr "A_juda"
+
+msgid "Part of the atomos Desktop."
+msgstr ""
+
+#. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
+msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
+msgstr ""
+
+#. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
+msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
+msgstr ""
+
+#. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
+msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
+msgstr ""
+
+#. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
+msgid "Authors of %s"
+msgstr ""
+
+msgid "GNU General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU General Public License, version 3 or later"
+msgstr ""
+
+msgid "GNU Library General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 2.1 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 3 or later"
+msgstr ""
+
+msgid "Apache License, Version 2.0"
+msgstr ""
+
+msgid "The manual is not installed"
+msgstr ""
+
+msgid "The manual could not be opened"
+msgstr ""
+
+msgid "Operations"
+msgstr ""
+
+msgid "Cancel"
+msgstr "Cancel·la"
+
+msgid "Finished"
+msgstr ""
+
+msgid "Cancelled"
+msgstr "Cancel·lat"
+
+#. Translators: %d is how many operations ended while no window of the app was open
+msgid "%d operation has ended"
+msgid_plural "%d operations have ended"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "Operations are running"
+msgstr ""
+
+msgid "Search"
+msgstr "Cerca"
+
+msgid "View Options"
+msgstr "Opcions de la vista"
+
+msgid "Access and organize files"
+msgstr "Organitzeu i accediu a fitxers"
+
+msgid "_About Files"
+msgstr "_Quant al Fitxers"
+
+msgid "Show the version of the program."
+msgstr "Mostra la versió del programa."
+
+msgid "[URI…]"
+msgstr "[URI…]"
+
+msgid "Home"
+msgstr "Carpeta de l'usuari"
+
+msgid "Open Personal Folder"
+msgstr "Obri la carpeta personal"
+
+msgid "Recent"
+msgstr "Recent"
+
+msgid "Recent Files"
+msgstr "Fitxers utilitzats recentment"
+
+msgid "Starred"
+msgstr "Destacat"
+
+msgid "Starred Files"
+msgstr "Fitxers destacats"
+
+msgid "Trash"
+msgstr "Paperera"
+
+msgid "Open Trash"
+msgstr "Obri la paperera"
+
+msgid "Operating System"
+msgstr "Sistema operatiu"
+
+msgid "_Folder Name"
+msgstr "_Nom de la carpeta"
+
+msgid "_Create"
+msgstr "_Crea"
+
+msgid "Rename File"
+msgstr "Canvia el nom del fitxer"
+
+msgid "Rename Folder"
+msgstr "Canvia el nom de la carpeta"
+
+msgid "New Filename"
+msgstr "Nom de fitxer nou"
+
+msgid "_Rename"
+msgstr "_Canvia el nom"
+
+msgid "Folder is Empty"
+msgstr "La carpeta és buida"
+
+msgid "No Results Found"
+msgstr "No s'ha trobat cap resultat"
+
+msgid "Trash is Empty"
+msgstr "La paperera és buida"
+
+msgid "No Starred Files"
+msgstr "No hi ha fitxers destacats"
+
+msgid "No Recent Files"
+msgstr "No hi ha fitxers utilitzats recentment"
+
+msgid "Loading…"
+msgstr "S'està carregant…"
+
+msgid "Searching…"
+msgstr "S'està cercant…"
+
+#. Translators: only one item has been changed and %s is its name.
+msgid "“%s” moved to trash"
+msgstr "«%s» s'ha mogut a la paperera"
+
+#. Translators: %d is a number of files.
+msgid "%d file moved to trash"
+msgid_plural "%d files moved to trash"
+msgstr[0] "S'ha enviat %d fitxer a la paperera"
+msgstr[1] "S'han enviat %d fitxers a la paperera"
+
+#. Translators: only one item has been changed and %s is its name.
+msgid "“%s” unstarred"
+msgstr "«%s» desmarcats com a destacat"
+
+#. Translators: %d is a number of files.
+msgid "%d file unstarred"
+msgid_plural "%d files unstarred"
+msgstr[0] "%d fitxer desmarcat com a destacat"
+msgstr[1] "%d fitxers desmarcats com a destacats"
+
+msgid "Undo"
+msgstr "Desfés"
+
+#. Translators: the first %s is the name of a file, the second the name of the folder it goes to.
+msgid "Copying “%s” to “%s”"
+msgstr "S'està copiant «%s» a «%s»"
+
+#. Translators: %d is a number of files, %s the name of the folder they go to.
+msgid "Copying %'d file to “%s”"
+msgid_plural "Copying %'d files to “%s”"
+msgstr[0] "S'està copiant %'d fitxer a «%s»"
+msgstr[1] "S'estan copiant %'d fitxers a «%s»"
+
+#. Translators: the first %s is the name of a file, the second the name of the folder it goes to.
+msgid "Moving “%s” to “%s”"
+msgstr "S'està movent «%s» a «%s»"
+
+#. Translators: %d is a number of files, %s the name of the folder they go to.
+msgid "Moving %'d file to “%s”"
+msgid_plural "Moving %'d files to “%s”"
+msgstr[0] "S'està movent %'d fitxer a «%s»"
+msgstr[1] "S'estan movent %'d fitxers a «%s»"
+
+#. Translators: %s is the name of a file or folder.
+msgid "Trashing “%s”"
+msgstr "S'està enviant a la paperera «%s»"
+
+#. Translators: %d is a number of files.
+msgid "Trashing %'d file"
+msgid_plural "Trashing %'d files"
+msgstr[0] "S'està enviant a la paperera %'d fitxer"
+msgstr[1] "S'estan enviant a la paperera %'d fitxers"
+
+#. Translators: %s is the name of a file or folder.
+msgid "Could Not Display “%s”"
+msgstr "No s'ha pogut mostrar «%s»"
+
+#. Translators: %s is a type of file, such as PNG image.
+msgid "There is no app installed for “%s” files"
+msgstr "No hi ha cap aplicació instal·lada per als fitxers «%s»"
+
+#. Translators: %s is the name of a file or folder.
+msgid "Unable to access “%s”"
+msgstr "No s'ha pogut accedir a «%s»"
+
+msgid "Cannot paste files into Starred"
+msgstr "No es poden enganxar fitxers als Destacats"
+
+msgid "Cannot paste files into Recent"
+msgstr "No es poden enganxar fitxers als Recents"
+
+msgid "Cannot paste files into Trash"
+msgstr "No es poden enganxar fitxers a la Paperera"
+
+#. Translators: %s is the name of a file or folder.
+msgid "Restoring “%s”"
+msgstr ""
+
+#. Translators: %d is a number of files.
+msgid "Restoring %'d file"
+msgid_plural "Restoring %'d files"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "The operation could not be finished."
+msgstr ""
+
+#. Translators: %s is the name of a file or folder.
+msgid "Permanently Delete “%s”?"
+msgstr "Es vol suprimir permanentment «%s»?"
+
+#. Translators: %d is a number of files.
+msgid "Permanently Delete %'d Selected Item?"
+msgid_plural "Permanently Delete %'d Selected Items?"
+msgstr[0] "Es vol suprimir permanentment %'d element seleccionat?"
+msgstr[1] "Es vol suprimir permanentment %'d elements seleccionats?"
+
+msgid "Permanently deleted items can not be restored"
+msgstr "Els elements suprimits permanentment no es poden recuperar"
+
+msgid "_Delete"
+msgstr "_Suprimeix"
+
+msgid "_Cancel"
+msgstr "_Cancel·la"
+
+msgid "Empty Trash?"
+msgstr "Voleu buidar la paperera?"
+
+msgid "All items in the Trash will be permanently deleted"
+msgstr "Se suprimiran de forma permanent tots els elements de la paperera"
+
+msgid "Empty _Trash"
+msgstr "Buida la _paperera"
+
+msgid "Emptying Trash"
+msgstr "S'està buidant la paperera"
+
+#. Translators: %s is the name of a file or folder.
+msgid "Deleting “%s”"
+msgstr "S'està suprimint «%s»"
+
+#. Translators: %d is a number of files.
+msgid "Deleting %'d file"
+msgid_plural "Deleting %'d files"
+msgstr[0] "S'està suprimint %'d fitxer"
+msgstr[1] "S'estan suprimint %'d fitxers"
+
+msgctxt "shortcuts dialog"
+msgid "App"
+msgstr "Aplicació"
+
+msgctxt "shortcuts dialog"
+msgid "Actions"
+msgstr "Accions"
+
+msgctxt "shortcuts dialog"
+msgid "View"
+msgstr "Visualització"
+
+msgctxt "shortcuts dialog"
+msgid "Select"
+msgstr "Selecciona"
+
+msgctxt "shortcuts dialog"
+msgid "Navigation"
+msgstr "Navegació"
+
+msgctxt "shortcuts dialog"
+msgid "Search"
+msgstr "Cerca"
+
+msgctxt "shortcuts dialog"
+msgid "Windows & Tabs"
+msgstr "Finestres i pestanyes"
+
+msgctxt "shortcuts dialog"
+msgid "Open"
+msgstr "Obri"
+
+msgctxt "shortcuts dialog"
+msgid "Open Context Menu"
+msgstr "Obri el menú contextual"
+
+msgctxt "shortcuts dialog"
+msgid "Create Folder"
+msgstr "Crea una carpeta"
+
+msgctxt "shortcuts dialog"
+msgid "Cut"
+msgstr "Retalla"
+
+msgctxt "shortcuts dialog"
+msgid "Copy"
+msgstr "Còpia"
+
+msgctxt "shortcuts dialog"
+msgid "Paste"
+msgstr "Enganxa"
+
+msgctxt "shortcuts dialog"
+msgid "Rename"
+msgstr "Canvia el nom"
+
+msgctxt "shortcuts dialog"
+msgid "Undo"
+msgstr "Desfés"
+
+msgctxt "shortcuts dialog"
+msgid "Redo"
+msgstr "Refés"
+
+msgctxt "shortcuts dialog"
+msgid "Move to Trash"
+msgstr "Mou a la paperera"
+
+msgctxt "shortcuts dialog"
+msgid "List View"
+msgstr "Visualització de llista"
+
+msgctxt "shortcuts dialog"
+msgid "Grid View"
+msgstr "Vista de graella"
+
+msgctxt "shortcuts dialog"
+msgid "Refresh View"
+msgstr "Actualitza la visualització"
+
+msgctxt "shortcuts dialog"
+msgid "Show/Hide Hidden Files"
+msgstr "Mostra/amaga els fitxers ocults"
+
+msgctxt "shortcuts dialog"
+msgid "Show/Hide Sidebar"
+msgstr "Mostra/amaga la barra lateral"
+
+msgctxt "shortcuts dialog"
+msgid "Select All"
+msgstr "Selecciona-ho tot"
+
+msgctxt "shortcuts dialog"
+msgid "Go Back"
+msgstr "Ves arrere"
+
+msgctxt "shortcuts dialog"
+msgid "Go Forward"
+msgstr "Ves avant"
+
+msgctxt "shortcuts dialog"
+msgid "Go Up"
+msgstr "Ves amunt"
+
+msgctxt "shortcuts dialog"
+msgid "Go to Home Folder"
+msgstr "Ves a la carpeta d'usuari"
+
+msgctxt "shortcuts dialog"
+msgid "Enter Location"
+msgstr "Introduïu la ubicació"
+
+msgctxt "shortcuts dialog"
+msgid "Location Bar With Root Location"
+msgstr "Barra d'ubicacions amb la ubicació arrel"
+
+msgctxt "shortcuts dialog"
+msgid "Location Bar With Home Location"
+msgstr "Barra d'ubicacions amb la carpeta d'usuari"
+
+msgctxt "shortcuts dialog"
+msgid "Search Current Folder"
+msgstr "Cerca a la carpeta actual"
+
+msgctxt "shortcuts dialog"
+msgid "New Window"
+msgstr "Finestra nova"
+
+msgctxt "shortcuts dialog"
+msgid "Close Window or Tab"
+msgstr "Tanca la finestra o la pestanya"
+
+msgctxt "shortcuts dialog"
+msgid "Shortcuts"
+msgstr "Dreceres"
+
+msgctxt "shortcuts dialog"
+msgid "Show Help"
+msgstr "Mostra l'ajuda"
+
+msgctxt "shortcuts dialog"
+msgid "Quit"
+msgstr "Ix"
+
+msgctxt "shortcuts dialog"
+msgid "Main Menu"
+msgstr ""
+
+msgid "File names cannot contain “/”"
+msgstr "Els noms de fitxers no poden contindre «/»"
+
+msgid "Folder names cannot contain “/”"
+msgstr "Els noms de carpetes no poden contindre «/»"
+
+msgid "A file cannot be called “.” or “..”"
+msgstr "Un fitxer no es pot anomenar «.» o «..»"
+
+msgid "A folder cannot be called “.” or “..”"
+msgstr "Una carpeta no es pot anomenar «.» o «..»"
+
+msgid "File name is too long"
+msgstr "El nom de fitxer és massa llarg"
+
+msgid "Folder name is too long"
+msgstr "El nom de la carpeta és massa llarg"
+
+msgid "Files with “.” at the beginning of their name are hidden"
+msgstr "Els fitxers amb un «.» a l'inici del seu nom s'amaguen"
+
+msgid "Folders with “.” at the beginning of their name are hidden"
+msgstr "Les carpetes amb un «.» a l'inici del seu nom s'amaguen"
+
+msgid "A file with that name already exists"
+msgstr "Ja existeix un fitxer amb el mateix nom"
+
+msgid "A folder with that name already exists"
+msgstr "Ja existeix una carpeta amb el mateix nom"
+
+msgid "Oops! Something went wrong."
+msgstr "Alguna cosa no ha funcionat correctament."
+
+msgid "Unable to find “%s”. Please check the spelling and try again."
+msgstr "No s'ha pogut trobar «%s». Comproveu que està ben escrit i torneu-ho a provar."
+
+msgid "Unable to find the requested file. Please check the spelling and try again."
+msgstr "No s'ha pogut trobar el fitxer sol·licitat. Comproveu que està ben escrit i torneu-ho a intentar."
+
+msgid "This location doesn’t appear to be a folder."
+msgstr "Esta ubicació no sembla que siga una carpeta."
+
+msgid "Don’t have permission to access the requested location."
+msgstr "No teniu permís per a accedir a la ubicació sol·licitada."
+
+msgid "“%s” locations are not supported."
+msgstr "No s'admeten les ubicacions «%s»."
+
+msgid "Unable to handle this kind of location."
+msgstr "No s'ha pogut gestionar este tipus d'ubicació."
+
+msgid "Unhandled error message: %s"
+msgstr "Missatge d'error no gestionat: %s"
+
+msgctxt "Noun"
+msgid "Copy"
+msgstr "Còpia"
+
+msgctxt "Noun"
+msgid "Copy %zu"
+msgstr "Còpia %zu"
+
+msgid "Failed to Copy Files"
+msgstr ""
+
+msgid "Failed to Move Files"
+msgstr ""
+
+msgid "Folder Cannot Be Copied Into Itself"
+msgstr ""
+
+msgid "Folder Cannot Be Moved Into Itself"
+msgstr ""
+
+msgid "The destination folder is inside the source folder."
+msgstr "La carpeta destí és dins la carpeta origen."
+
+msgid "There was an error copying the file into %s."
+msgstr "S'ha produït un error en copiar el fitxer a %s."
+
+msgid "There was an error moving the file into %s."
+msgstr "S'ha produït un error en moure el fitxer a %s."
+
+msgid "Failed to Delete Files"
+msgstr ""
+
+msgid "%s"
+msgstr ""
+
+msgid "The item could not be renamed."
+msgstr "No s'ha pogut canviar el nom de l'element."
+
+msgid "The name “%s” is already used in this location. Please use a different name."
+msgstr "En esta carpeta ja hi ha un «%s». Utilitzeu un altre nom."
+
+msgid "There is no “%s” in this location. Perhaps it was just moved or deleted?"
+msgstr "En esta ubicació no hi ha cap «%s». Podria ser que s'haguera acabat de moure o suprimir?"
+
+msgid "You do not have the permissions necessary to rename “%s”."
+msgstr "No teniu el permís necessari per a canviar el nom de «%s»."
+
+msgid "The name “%s” is not valid. Please use a different name."
+msgstr "El nom «%s» no és vàlid. Utilitzeu-ne un altre."
+
+msgid "The name “%s” is too long. Please use a different name."
+msgstr "El nom «%s» és massa llarg. Utilitzeu-ne un altre."
+
+msgid "Could not rename “%s” because a process is using it. If it's open in another application, close it before renaming it."
+msgstr "No s'ha pogut canviar el nom de «%s» perquè un procés l'està utilitzant. Si s'obri en una altra aplicació, tanqueu-la abans de canviar-ne el nom."
+
+msgid "Sorry, could not rename “%s” to “%s”: %s"
+msgstr "No s'ha pogut canviar el nom de «%s» a «%s»: %s"
+
+msgid "Failed to Create Directory “%s”"
+msgstr ""
+
+msgid "There was an error creating the directory in %s."
+msgstr "S'ha produït un error en crear el directori a %s."
+
+msgid "Failed to Move Files to Trash"
+msgstr ""
+
+msgid "The item cannot be restored from trash"
+msgstr "No es pot restaurar l'element des de la paperera"
+
+msgid "Could not determine original location of “%s” "
+msgstr "No s'ha pogut determinar la ubicació original de «%s» "
+
+msgid "_Undo Copy"
+msgstr "_Desfés la còpia"
+
+msgid "_Redo Copy"
+msgstr "_Refés la còpia"
+
+msgid "_Undo Copy %d item"
+msgid_plural "_Undo Copy %d items"
+msgstr[0] "_Desfés la còpia d'%d element"
+msgstr[1] "_Desfés la còpia de %d elements"
+
+msgid "_Redo Copy %d item"
+msgid_plural "_Redo Copy %d items"
+msgstr[0] "_Refés la còpia d'%d element"
+msgstr[1] "_Refés la còpia de %d elements"
+
+msgid "_Undo Duplicate"
+msgstr "_Desfés el duplicat"
+
+msgid "_Redo Duplicate"
+msgstr "_Refés el duplicat"
+
+msgid "_Undo Duplicate %d item"
+msgid_plural "_Undo Duplicate %d items"
+msgstr[0] "_Desfés la duplicació d'%d element"
+msgstr[1] "_Desfés la duplicació de %d elements"
+
+msgid "_Redo Duplicate %d item"
+msgid_plural "_Redo Duplicate %d items"
+msgstr[0] "_Refés la duplicació d'%d element"
+msgstr[1] "_Refés la duplicació de %d elements"
+
+msgid "_Undo Move"
+msgstr "_Desfés el moviment"
+
+msgid "_Redo Move"
+msgstr "_Refés el moviment"
+
+msgid "_Undo Move %d item"
+msgid_plural "_Undo Move %d items"
+msgstr[0] "_Desfés el moviment d'%d element"
+msgstr[1] "_Desfés el moviment de %d elements"
+
+msgid "_Redo Move %d item"
+msgid_plural "_Redo Move %d items"
+msgstr[0] "_Refés el moviment d'%d element"
+msgstr[1] "_Refés el moviment de %d elements"
+
+msgid "_Undo Rename"
+msgstr "_Desfés el canvi de nom"
+
+msgid "_Redo Rename"
+msgstr "_Refés el canvi de nom"
+
+msgid "_Undo Trash"
+msgstr "_Desfés el moviment a la paperera"
+
+msgid "_Redo Trash"
+msgstr "_Refés el moviment a la paperera"
+
+msgid "_Undo Create Folder"
+msgstr "_Desfés la creació d'una carpeta"
+
+msgid "_Redo Create Folder"
+msgstr "_Refés la creació d'una carpeta"
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "folder;manager;explore;disk;filesystem;"
+msgstr ""
+
+msgid "New Window"
+msgstr "Finestra nova"
+
+msgid "Files is the file manager of the atomos Desktop. It provides a simple and integrated way of managing your files and browsing your file system."
+msgstr ""
+
+msgid "Default folder viewer"
+msgstr "Visualitzador de carpetes per defecte"
+
+msgid "When a folder is visited this viewer is used."
+msgstr ""
+
+msgid "Default sort order"
+msgstr "Criteri d'ordenació per defecte"
+
+msgid "The default sort-order for viewed items."
+msgstr ""
+
+msgid "Reverse sort order in new windows"
+msgstr "Inverteix el criteri d'ordenació a les finestres noves"
+
+msgid "If true, files in new windows will be sorted in reverse order. I.e., if sorted by name, then instead of sorting the files from “a” to “z”, they will be sorted from “z” to “a”; if sorted by size, instead of being incrementally they will be sorted decrementally."
+msgstr "Si s'estableix a true (cert), els fitxers de les finestres noves s'ordenaran a la inversa. És a dir, si es fa una ordenació per nom, els fitxers, en comptes d'ordenar-se de la «a» a la «z», s'ordenaran de la «z» a la «a»; si es fa per mida, en comptes d'ordenar-se ascendentment s'ordenaran descendentment."
+
+msgid "Show hidden files"
+msgstr ""
+
+msgid "Whether files and folders whose names start with a dot, or that a folder's “.hidden” file names, are shown."
+msgstr ""
+
+msgid "Show thumbnails"
+msgstr ""
+
+msgid "Whether an image is shown by a thumbnail of itself rather than by its type's icon. Images are decoded by a confined helper."
+msgstr ""
+
+msgid "Maximum image size for thumbnailing"
+msgstr "Mida màxima de les imatges a miniaturitzar"
+
+msgid "Images over this size (in megabytes) won’t be thumbnailed. The purpose of this setting is to avoid thumbnailing large images that may take a long time to load or use lots of memory."
+msgstr "No es faran miniatures de les imatges d'una mida (en megabytes) superior a esta. La finalitat d'este paràmetre és evitar la creació de miniatures d'imatges grans que podrien trigar molt, o consumir massa memòria."
+
+msgid "Show the sidebar"
+msgstr ""
+
+msgid "If set to true, the sidebar is shown in new windows."
+msgstr ""
+
+msgid "Window width"
+msgstr ""
+
+msgid "The width of the main window, kept when it closes."
+msgstr ""
+
+msgid "Window height"
+msgstr ""
+
+msgid "The height of the main window, kept when it closes."
+msgstr ""
+
+msgid "Whether the navigation window should be maximized"
+msgstr "Si la finestra de navegació s'hauria de maximitzar"
+
+msgid "Whether the navigation window should be maximized by default."
+msgstr "Si la finestra de navegació s'hauria de maximitzar per defecte."

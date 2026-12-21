@@ -1,0 +1,1796 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! What the window does to files, run as a person runs it: copied, cut and
+//! pasted, put in the trash and restored, renamed and made in the name
+//! dialog, starred and unstarred, each undone and redone through the
+//! application's history; what fails said in a toast, what is cancelled
+//! said by nothing; files opened with their apps, started by a user
+//! manager of the test's own on its private bus; and the thumbnails the
+//! thumbnailer makes, a few at a time.
+
+use std::cell::RefCell;
+use std::path::{Path, PathBuf};
+use std::rc::Rc;
+
+use adw::prelude::*;
+use atomos_desktop_kit::operations::Operations;
+use atomos_desktop_testkit::harness::Test;
+use atomos_files::browser::{State, starred_file};
+use atomos_files::history::History;
+use atomos_files::item::Item;
+use atomos_files::launcher;
+use atomos_files::name_dialog::NameDialog;
+use atomos_files::settings::keys as setting;
+use atomos_files::thumbnails;
+use atomos_files::window::Window;
+use atomos_files_model::launch;
+use atomos_files_model::location::Location;
+use atomos_files_model::starred::Starred;
+use atomos_files_model::thumbnail;
+use atomos_testkit::timeout::Timeout;
+
+use super::{
+    AtHome, act, descendants, dialog, dismissed, enabled, history, image, loaded, names, part,
+    registered, said, scratch, select, settled, toasted, until, went, window_at, window_in,
+};
+
+/// The tests of this module.
+pub(crate) fn operation_tests() -> Vec<Test> {
+    vec![
+        Test::new(
+            "operations_copy_and_move_through_the_clipboard_and_are_undone",
+            clipboard,
+        ),
+        Test::new(
+            "operations_read_only_the_clipboard_s_files",
+            clipboard_contents,
+        ),
+        Test::new("operations_move_to_the_trash_and_restore_from_it", trash),
+        Test::new(
+            "operations_name_a_new_folder_and_rename_and_are_undone",
+            named,
+        ),
+        Test::new(
+            "operations_undo_a_new_folder_unasked_only_while_it_is_empty",
+            unlisted_folder,
+        ),
+        Test::new("operations_name_dialog_judges_what_is_typed", judged),
+        Test::new("operations_rename_selects_the_stem", stem),
+        Test::new("operations_disabled_actions_do_nothing", disabled),
+        Test::new("operations_rename_outlives_a_reload", reloaded_rename),
+        Test::new(
+            "operations_a_closed_window_leaves_no_handler_behind",
+            let_go,
+        ),
+        Test::new(
+            "operations_rename_judges_names_in_the_file_s_own_folder",
+            own_folder,
+        ),
+        Test::new("operations_star_and_unstar_files", starred),
+        Test::new("operations_that_fail_say_why_in_a_toast", failures),
+        Test::new(
+            "operations_that_fail_later_say_why_in_a_toast",
+            later_failures,
+        ),
+        Test::new("operations_cancelled_end_without_a_word", cancelled),
+        Test::new("operations_open_files_with_their_apps_as_units", opened),
+        Test::new("operations_make_thumbnails_a_few_at_a_time", thumbnails),
+        Test::new(
+            "operations_make_no_thumbnail_where_none_is_asked",
+            no_thumbnails,
+        ),
+        Test::new("operations_history_offers_what_it_holds", history_offers),
+        Test::new("operations_end_after_their_window_closes", outliving),
+        Test::new(
+            "operations_on_the_trash_fail_or_are_cancelled",
+            trash_failures,
+        ),
+    ]
+}
+
+/// The operations of Files's application.
+fn operations() -> Operations {
+    Operations::of(&registered()).unwrap_or_else(|| panic!("no operations"))
+}
+
+/// Runs the main context until no operation runs.
+#[track_caller]
+fn ended() {
+    let operations = operations();
+    until("the operations end", || !operations.holds());
+}
+
+/// Runs the main context until `window` lists `name`, or no longer does
+/// where `listed` is false.
+#[track_caller]
+fn listing(window: &Window, name: &str, listed: bool) {
+    let deadline = std::time::Instant::now() + Timeout::Answer.duration();
+    while names(window).iter().any(|shown| shown == name) != listed {
+        assert!(
+            std::time::Instant::now() < deadline,
+            "{name} listed: {listed} did not happen in time; listed: {:?} in {:?}",
+            names(window),
+            window.browser().place()
+        );
+        settled();
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+}
+
+/// Selects `chosen` once the window lists them all.
+#[track_caller]
+fn chosen(window: &Window, chosen: &[&str]) {
+    for name in chosen {
+        listing(window, name, true);
+    }
+    select(window, chosen);
+}
+
+/// Copies or cuts `chosen` in `window` to the clipboard, goes to
+/// `destination` and pastes them there; waits until `placed` is there and
+/// the operation has ended.
+#[track_caller]
+fn pasted(window: &Window, chosen_names: &[&str], cut: bool, destination: &Path, placed: &[&str]) {
+    chosen(window, chosen_names);
+    act(window, if cut { "win.cut" } else { "win.copy" }, None);
+    went(window, Location::Folder(destination.to_path_buf()));
+    act(window, "win.paste", None);
+    until("the paste places its files", || {
+        placed.iter().all(|name| destination.join(name).exists())
+    });
+    ended();
+}
+
+/// Undoes what was done last, and waits until it is undone.
+#[track_caller]
+fn undone(window: &Window) {
+    assert!(enabled(window, "win.undo"));
+    act(window, "win.undo", None);
+    ended();
+    until("the undo ends", || !window.history().busy());
+}
+
+/// Redoes what was undone last, and waits until it is redone.
+#[track_caller]
+fn redone(window: &Window) {
+    assert!(enabled(window, "win.redo"));
+    act(window, "win.redo", None);
+    ended();
+    until("the redo ends", || !window.history().busy());
+}
+
+/// The question `window` asks now: its heading, once it asks one.
+#[track_caller]
+fn asked(window: &Window) -> adw::AlertDialog {
+    dialog::<adw::AlertDialog>(window)
+}
+
+/// Answers the question `window` asks with the response `id`, and waits
+/// until it is gone.
+#[track_caller]
+fn answered(window: &Window, id: &str) {
+    let shown = asked(window);
+    let label = shown.response_label(id);
+    descendants(shown.upcast_ref())
+        .into_iter()
+        .filter_map(|widget| widget.downcast::<gtk::Button>().ok())
+        .find(|button| button.label().as_deref() == Some(label.as_str()))
+        .unwrap_or_else(|| panic!("no button {label}"))
+        .emit_clicked();
+    until("the question closes", || window.visible_dialog().is_none());
+}
+
+/// The project at home, the home trash emptied first: what earlier tests
+/// put in it is not this test's.
+fn project_with_empty_trash() -> AtHome {
+    let _ = std::fs::remove_dir_all(glib::user_data_dir().join("Trash"));
+    AtHome::project()
+}
+
+/// Copied in the folder and to another, cut to a third: each in its place,
+/// undone and redone.
+fn clipboard() {
+    let project = AtHome::project();
+    let folder = project.path().to_path_buf();
+    let window = window_in(&folder);
+    // A copy in its own folder is a duplicate.
+    pasted(
+        &window,
+        &["notes.txt"],
+        false,
+        &folder,
+        &["notes (Copy).txt"],
+    );
+    assert!(folder.join("notes (Copy).txt").is_file());
+    listing(&window, "notes (Copy).txt", true);
+    // A copy's undo deletes for good: asked first; declined, it stays to
+    // be undone, by Cancel or by closing the question.
+    act(&window, "win.undo", None);
+    let question = asked(&window);
+    assert_eq!(
+        question.heading().as_deref(),
+        Some("Permanently Delete \u{201c}notes (Copy).txt\u{201d}?")
+    );
+    assert_eq!(
+        question.body(),
+        "Permanently deleted items can not be restored"
+    );
+    answered(&window, "cancel");
+    assert!(folder.join("notes (Copy).txt").is_file());
+    assert!(enabled(&window, "win.undo"));
+    act(&window, "win.undo", None);
+    asked(&window).close();
+    until("the question closes", || window.visible_dialog().is_none());
+    assert!(enabled(&window, "win.undo"));
+    act(&window, "win.undo", None);
+    answered(&window, "agreed");
+    ended();
+    until("the undo ends", || !window.history().busy());
+    assert!(!folder.join("notes (Copy).txt").exists());
+    assert!(window.history().can_redo());
+    redone(&window);
+    assert!(folder.join("notes (Copy).txt").is_file());
+    // Two files to another folder.
+    went(&window, Location::Folder(folder.clone()));
+    pasted(
+        &window,
+        &["notes.txt", "data.bin"],
+        false,
+        &folder.join("src"),
+        &["notes.txt", "data.bin"],
+    );
+    assert!(folder.join("src/notes.txt").is_file());
+    assert!(folder.join("src/data.bin").is_file());
+    assert!(
+        folder.join("notes.txt").is_file(),
+        "a copy leaves its source"
+    );
+    // Two copies' undo asks of both.
+    act(&window, "win.undo", None);
+    assert_eq!(
+        asked(&window).heading().as_deref(),
+        Some("Permanently Delete 2 Selected Items?")
+    );
+    answered(&window, "agreed");
+    ended();
+    until("the undo ends", || !window.history().busy());
+    assert!(!folder.join("src/notes.txt").exists());
+    assert!(!folder.join("src/data.bin").exists());
+    // Cut and pasted: moved, then moved back by the undo and again by
+    // the redo.
+    went(&window, Location::Folder(folder.clone()));
+    pasted(
+        &window,
+        &["Zebra.txt"],
+        true,
+        &folder.join("docs"),
+        &["Zebra.txt"],
+    );
+    assert!(folder.join("docs/Zebra.txt").is_file());
+    assert!(!folder.join("Zebra.txt").exists());
+    listing(&window, "Zebra.txt", true);
+    undone(&window);
+    assert!(folder.join("Zebra.txt").is_file());
+    assert!(!folder.join("docs/Zebra.txt").exists());
+    redone(&window);
+    assert!(folder.join("docs/Zebra.txt").is_file());
+    // Two cut and pasted: both moved.
+    went(&window, Location::Folder(folder.clone()));
+    pasted(
+        &window,
+        &["notes.txt", "data.bin"],
+        true,
+        &folder.join("docs"),
+        &["notes.txt", "data.bin"],
+    );
+    assert!(!folder.join("notes.txt").exists());
+    assert!(!folder.join("data.bin").exists());
+    window.destroy();
+}
+
+/// The clipboard as others leave it: files without the cut mark are
+/// copied; text, or files that are no paths, paste nothing.
+fn clipboard_contents() {
+    let project = AtHome::project();
+    let folder = project.path().to_path_buf();
+    let window = window_in(&folder);
+    let clipboard = window.clipboard();
+    let offered = |files: &[gio::File]| {
+        let list = gtk::gdk::FileList::from_array(files);
+        let _ = clipboard.set_content(Some(&gtk::gdk::ContentProvider::for_value(
+            &list.to_value(),
+        )));
+        settled();
+    };
+    // Files without GNOME Files's mark: copied.
+    offered(&[gio::File::for_path(folder.join("notes.txt"))]);
+    went(&window, Location::Folder(folder.join("src")));
+    act(&window, "win.paste", None);
+    until("the copy is done", || {
+        folder.join("src/notes.txt").is_file()
+    });
+    ended();
+    assert!(folder.join("notes.txt").is_file());
+    // Files that are no paths: nothing.
+    let history = window.history();
+    while history.take_undo().is_some() {}
+    offered(&[gio::File::for_uri("trash:///nothing")]);
+    act(&window, "win.paste", None);
+    settled();
+    assert!(!operations().holds());
+    assert!(!history.can_undo());
+    // Text: nothing.
+    clipboard.set_text("notes.txt");
+    settled();
+    act(&window, "win.paste", None);
+    settled();
+    assert!(!operations().holds());
+    assert!(!history.can_undo());
+    // Nothing on the clipboard: nothing.
+    let _ = clipboard.set_content(None::<&gtk::gdk::ContentProvider>);
+    settled();
+    act(&window, "win.paste", None);
+    settled();
+    assert!(!operations().holds());
+    assert!(!history.can_undo());
+    // A place that is no folder refuses, and says why.
+    for (place, why) in [
+        (Location::Starred, "Cannot paste files into Starred"),
+        (Location::Recent, "Cannot paste files into Recent"),
+        (Location::Trash, "Cannot paste files into Trash"),
+    ] {
+        went(&window, place);
+        assert!(enabled(&window, "win.paste"));
+        act(&window, "win.paste", None);
+        toasted(&window, why);
+    }
+    window.destroy();
+}
+
+/// Presses the button of the toast `window` shows.
+#[track_caller]
+fn toast_button(window: &Window, label: &str) {
+    let button = descendants(window.upcast_ref())
+        .into_iter()
+        .filter_map(|widget| widget.downcast::<gtk::Button>().ok())
+        .find(|button| button.label().as_deref() == Some(label))
+        .unwrap_or_else(|| panic!("no toast button {label}"));
+    button.emit_clicked();
+    settled();
+}
+
+/// One file and two to the trash, each said; the one taken back by the
+/// toast's Undo, the two restored from the Trash, and a trash undone and
+/// redone.
+fn trash() {
+    let project = project_with_empty_trash();
+    let folder = project.path().to_path_buf();
+    let window = window_in(&folder);
+    chosen(&window, &["notes.txt"]);
+    act(&window, "win.trash", None);
+    ended();
+    toasted(&window, "\u{201c}notes.txt\u{201d} moved to trash");
+    assert!(!folder.join("notes.txt").exists());
+    toast_button(&window, "Undo");
+    ended();
+    until("the undo ends", || !window.history().busy());
+    assert!(folder.join("notes.txt").is_file());
+    // Two, restored from the Trash.
+    chosen(&window, &["notes.txt", "data.bin"]);
+    act(&window, "win.trash", None);
+    ended();
+    toasted(&window, "2 files moved to trash");
+    assert!(!folder.join("data.bin").exists());
+    went(&window, Location::Trash);
+    listing(&window, "notes.txt", true);
+    assert!(!enabled(&window, "win.trash"));
+    assert!(!enabled(&window, "win.copy"));
+    chosen(&window, &["notes.txt", "data.bin"]);
+    assert!(enabled(&window, "win.restore"));
+    act(&window, "win.restore", None);
+    ended();
+    assert!(folder.join("notes.txt").is_file());
+    assert!(folder.join("data.bin").is_file());
+    listing(&window, "notes.txt", false);
+    // One restored alone.
+    went(&window, Location::Folder(folder.clone()));
+    chosen(&window, &["Zebra.txt"]);
+    act(&window, "win.trash", None);
+    ended();
+    went(&window, Location::Trash);
+    chosen(&window, &["Zebra.txt"]);
+    act(&window, "win.restore", None);
+    ended();
+    assert!(folder.join("Zebra.txt").is_file());
+    // A trash undone, then redone.
+    went(&window, Location::Folder(folder.clone()));
+    chosen(&window, &["data.bin"]);
+    act(&window, "win.trash", None);
+    ended();
+    undone(&window);
+    assert!(folder.join("data.bin").is_file());
+    redone(&window);
+    assert!(!folder.join("data.bin").exists());
+    // Deleted for good from the Trash, one and then two, once agreed.
+    for name in ["notes.txt", "Zebra.txt"] {
+        chosen(&window, &[name]);
+        act(&window, "win.trash", None);
+        ended();
+    }
+    went(&window, Location::Trash);
+    let banner: adw::Banner = part(&window, "trash_banner");
+    until("the banner shows", || banner.is_revealed());
+    assert!(enabled(&window, "win.empty-trash"));
+    chosen(&window, &["data.bin"]);
+    assert!(enabled(&window, "win.delete"));
+    act(&window, "win.delete", None);
+    assert_eq!(
+        asked(&window).heading().as_deref(),
+        Some("Permanently Delete \u{201c}data.bin\u{201d}?")
+    );
+    answered(&window, "cancel");
+    listing(&window, "data.bin", true);
+    chosen(&window, &["data.bin"]);
+    act(&window, "win.delete", None);
+    answered(&window, "agreed");
+    ended();
+    listing(&window, "data.bin", false);
+    chosen(&window, &["notes.txt", "Zebra.txt"]);
+    act(&window, "win.delete", None);
+    assert_eq!(
+        asked(&window).heading().as_deref(),
+        Some("Permanently Delete 2 Selected Items?")
+    );
+    answered(&window, "agreed");
+    ended();
+    listing(&window, "notes.txt", false);
+    assert!(!folder.join("notes.txt").exists());
+    // Emptied, once agreed: what was trashed can no longer be undone.
+    went(&window, Location::Folder(folder.clone()));
+    chosen(&window, &["docs"]);
+    act(&window, "win.trash", None);
+    ended();
+    assert!(enabled(&window, "win.undo"));
+    went(&window, Location::Trash);
+    listing(&window, "docs", true);
+    act(&window, "win.empty-trash", None);
+    let question = asked(&window);
+    assert_eq!(question.heading().as_deref(), Some("Empty Trash?"));
+    answered(&window, "cancel");
+    listing(&window, "docs", true);
+    act(&window, "win.empty-trash", None);
+    answered(&window, "agreed");
+    ended();
+    until("the trash is empty", || {
+        window.browser().state() == State::Empty
+    });
+    assert!(!banner.is_revealed());
+    assert!(!enabled(&window, "win.empty-trash"));
+    assert!(!enabled(&window, "win.undo"));
+    window.destroy();
+}
+
+/// The name dialog `window` shows: its entry and its button.
+#[track_caller]
+fn name_dialog(window: &Window) -> (NameDialog, adw::EntryRow, gtk::Button) {
+    let shown: NameDialog = dialog(window);
+    let entry: adw::EntryRow = part(&shown, "name_entry");
+    let button: gtk::Button = part(&shown, "accept_button");
+    (shown, entry, button)
+}
+
+/// A new folder named and made, then renamed; both undone and redone.
+fn named() {
+    let project = AtHome::project();
+    let folder = project.path().to_path_buf();
+    let window = window_in(&folder);
+    act(&window, "win.new-folder", None);
+    let (shown, entry, _) = name_dialog(&window);
+    assert_eq!(shown.title(), "New Folder");
+    entry.set_text("  Reports ");
+    settled();
+    assert_eq!(shown.name(), "Reports");
+    entry.emit_by_name::<()>("entry-activated", &[]);
+    until("the dialog closes", || window.visible_dialog().is_none());
+    ended();
+    assert!(folder.join("Reports").is_dir());
+    listing(&window, "Reports", true);
+    // Empty, it is deleted unasked.
+    undone(&window);
+    assert!(window.visible_dialog().is_none());
+    assert!(!folder.join("Reports").exists());
+    redone(&window);
+    assert!(folder.join("Reports").is_dir());
+    // Renamed by the button, starred first: the star follows the file
+    // through the rename, its undo and its redo.
+    listing(&window, "Reports", true);
+    chosen(&window, &["notes.txt"]);
+    act(&window, "win.star", None);
+    until("starred to be renamed", || {
+        window.selected().iter().all(Item::starred)
+    });
+    let stars =
+        || Starred::load(&starred_file()).unwrap_or_else(|error| panic!("{}", said(&error)));
+    act(&window, "win.rename", None);
+    let (shown, entry, button) = name_dialog(&window);
+    assert_eq!(shown.title(), "Rename File");
+    assert_eq!(entry.text(), "notes.txt");
+    entry.set_text("memo.txt");
+    settled();
+    assert!(button.is_sensitive());
+    // Pressed twice as it closes: renamed once.
+    button.emit_clicked();
+    button.emit_clicked();
+    ended();
+    assert!(folder.join("memo.txt").is_file());
+    assert!(!folder.join("notes.txt").exists());
+    assert!(stars().contains(&folder.join("memo.txt")));
+    undone(&window);
+    assert!(folder.join("notes.txt").is_file());
+    assert!(stars().contains(&folder.join("notes.txt")));
+    assert!(!stars().contains(&folder.join("memo.txt")));
+    redone(&window);
+    assert!(folder.join("memo.txt").is_file());
+    assert!(stars().contains(&folder.join("memo.txt")));
+    assert!(!stars().contains(&folder.join("notes.txt")));
+    // The renamed file deleted elsewhere: its undo fails and is dropped,
+    // and the next undo reaches the folder made before it.
+    std::fs::remove_file(folder.join("memo.txt"))
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    act(&window, "win.undo", None);
+    ended();
+    until("the undo ends", || !window.history().busy());
+    assert!(!window.history().can_redo());
+    // The folder made, holding a file since: asked first; declined, it
+    // stays with its file, to be undone; agreed, it is gone.
+    std::fs::write(folder.join("Reports/saved.txt"), "kept")
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    act(&window, "win.undo", None);
+    assert_eq!(
+        asked(&window).heading().as_deref(),
+        Some("Permanently Delete \u{201c}Reports\u{201d}?")
+    );
+    answered(&window, "cancel");
+    assert!(folder.join("Reports/saved.txt").is_file());
+    assert!(enabled(&window, "win.undo"));
+    act(&window, "win.undo", None);
+    answered(&window, "agreed");
+    ended();
+    until("the undo ends", || !window.history().busy());
+    assert!(!folder.join("Reports").exists());
+    assert!(window.history().can_redo());
+    window.destroy();
+}
+
+/// A folder made is undone unasked only while it is empty, removed in one
+/// step off the main thread: one holding a file saved since, closed to
+/// listing so that nothing can read what it holds first, is asked of;
+/// declined, both stay. Its window closed while the undo runs, it stays to
+/// be undone; agreed, it goes with its file.
+fn unlisted_folder() {
+    let project = AtHome::project();
+    let folder = project.path().to_path_buf();
+    let window = window_in(&folder);
+    act(&window, "win.new-folder", None);
+    let (_, entry, _) = name_dialog(&window);
+    entry.set_text("Drafts");
+    settled();
+    entry.emit_by_name::<()>("entry-activated", &[]);
+    until("the dialog closes", || window.visible_dialog().is_none());
+    ended();
+    let made = folder.join("Drafts");
+    assert!(made.is_dir());
+    let permitted = |mode| {
+        std::fs::set_permissions(&made, std::os::unix::fs::PermissionsExt::from_mode(mode))
+            .unwrap_or_else(|error| panic!("{}", said(&error)));
+    };
+    std::fs::write(made.join("late.txt"), "late")
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    permitted(0o300);
+    act(&window, "win.undo", None);
+    assert_eq!(
+        asked(&window).heading().as_deref(),
+        Some("Permanently Delete \u{201c}Drafts\u{201d}?")
+    );
+    answered(&window, "cancel");
+    assert!(made.join("late.txt").is_file());
+    assert!(enabled(&window, "win.undo"));
+    let history = window.history();
+    WidgetExt::activate_action(&window, "win.undo", None)
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    closed(window);
+    ended();
+    until("the undo ends", || !history.busy());
+    let kept = history.take_undo();
+    assert_eq!(
+        kept,
+        Some(atomos_files_model::undo::Record::CreatedFolder(
+            made.clone()
+        ))
+    );
+    assert!(made.join("late.txt").is_file());
+    permitted(0o755);
+    let window = window_in(&folder);
+    if let Some(record) = kept {
+        window.history().record(record);
+    }
+    act(&window, "win.undo", None);
+    answered(&window, "agreed");
+    ended();
+    until("the undo ends", || !window.history().busy());
+    assert!(!made.exists());
+    window.destroy();
+}
+
+/// What the dialog says of a name as it is typed; the stem selected, by
+/// characters; a folder's rename; a name refused is not accepted, and a
+/// dialog closed names nothing.
+fn judged() {
+    let project = AtHome::project();
+    let folder = project.path().to_path_buf();
+    std::fs::write(folder.join("\u{fc}ber.tar.gz"), "")
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    let window = window_in(&folder);
+    chosen(&window, &["\u{fc}ber.tar.gz"]);
+    act(&window, "win.rename", None);
+    let (shown, entry, button) = name_dialog(&window);
+    let feedback: gtk::Label = part(&shown, "feedback");
+    let revealer: gtk::Revealer = part(&shown, "feedback_revealer");
+    for (typed, said_text, acceptable, wrong) in [
+        (
+            "a/b",
+            "File names cannot contain \u{201c}/\u{201d}",
+            false,
+            true,
+        ),
+        (
+            "..",
+            "A file cannot be called \u{201c}.\u{201d} or \u{201c}..\u{201d}",
+            false,
+            true,
+        ),
+        (
+            "notes.txt",
+            "A file with that name already exists",
+            false,
+            true,
+        ),
+        (
+            "docs",
+            "A folder with that name already exists",
+            false,
+            true,
+        ),
+        (
+            ".secret",
+            "Files with \u{201c}.\u{201d} at the beginning of their name are hidden",
+            true,
+            false,
+        ),
+        ("plain.txt", "", true, false),
+    ] {
+        entry.set_text(typed);
+        settled();
+        assert_eq!(feedback.label(), said_text, "{typed}");
+        assert_eq!(revealer.reveals_child(), !said_text.is_empty(), "{typed}");
+        assert_eq!(button.is_sensitive(), acceptable, "{typed}");
+        assert_eq!(entry.has_css_class("warning"), wrong, "{typed}");
+    }
+    // Enter on a name refused leaves the dialog open.
+    entry.set_text("a/b");
+    settled();
+    entry.emit_by_name::<()>("entry-activated", &[]);
+    settled();
+    assert!(window.visible_dialog().is_some());
+    // Closed: nothing renamed.
+    dismissed(&window);
+    ended();
+    assert!(folder.join("\u{fc}ber.tar.gz").is_file());
+    assert!(!window.history().can_undo());
+    // A folder's rename says so.
+    chosen(&window, &["docs"]);
+    act(&window, "win.rename", None);
+    let (shown, _, _) = name_dialog(&window);
+    assert_eq!(shown.title(), "Rename Folder");
+    dismissed(&window);
+    window.destroy();
+}
+
+/// Starred and unstarred, one and two; unstarred in Starred, said; the
+/// starred files' record unreadable, said. A star follows its file
+/// renamed and moved, and a rename stands where the record cannot follow;
+/// nothing outside the home folder is starred.
+fn starred() {
+    let project = AtHome::project();
+    let folder = project.path().to_path_buf();
+    let window = window_in(&folder);
+    chosen(&window, &["notes.txt"]);
+    assert!(enabled(&window, "win.star"));
+    assert!(!enabled(&window, "win.unstar"));
+    act(&window, "win.star", None);
+    until("the file is starred", || {
+        window.selected().iter().all(Item::starred)
+    });
+    assert!(!enabled(&window, "win.star"));
+    assert!(enabled(&window, "win.unstar"));
+    chosen(&window, &["data.bin", "Zebra.txt"]);
+    act(&window, "win.star", None);
+    until("the files are starred", || {
+        window.selected().iter().all(Item::starred)
+    });
+    went(&window, Location::Starred);
+    listing(&window, "notes.txt", true);
+    chosen(&window, &["notes.txt"]);
+    act(&window, "win.unstar", None);
+    toasted(&window, "\u{201c}notes.txt\u{201d} unstarred");
+    listing(&window, "notes.txt", false);
+    chosen(&window, &["data.bin", "Zebra.txt"]);
+    act(&window, "win.unstar", None);
+    toasted(&window, "2 files unstarred");
+    listing(&window, "data.bin", false);
+    // Unstarred outside Starred: no word.
+    went(&window, Location::Folder(folder.clone()));
+    chosen(&window, &["notes.txt"]);
+    act(&window, "win.star", None);
+    until("starred again", || {
+        window.selected().iter().all(Item::starred)
+    });
+    act(&window, "win.unstar", None);
+    until("unstarred again", || {
+        !window.selected().iter().any(Item::starred)
+    });
+    // The record made unreadable: a folder where its file goes.
+    let record = starred_file();
+    let _ = std::fs::remove_file(&record);
+    std::fs::create_dir_all(&record).unwrap_or_else(|error| panic!("{}", said(&error)));
+    act(&window, "win.star", None);
+    toasted(&window, "Unhandled error message: ");
+    assert!(!window.selected().iter().any(Item::starred));
+    std::fs::remove_dir(&record).unwrap_or_else(|error| panic!("{}", said(&error)));
+    // Renamed, then moved: the star goes with the file.
+    chosen(&window, &["notes.txt"]);
+    act(&window, "win.star", None);
+    until("starred to be renamed", || {
+        window.selected().iter().all(Item::starred)
+    });
+    renamed(&window, "memo.txt");
+    let stars = || Starred::load(&record).unwrap_or_else(|error| panic!("{}", said(&error)));
+    assert!(stars().contains(&folder.join("memo.txt")));
+    assert!(!stars().contains(&folder.join("notes.txt")));
+    let docs = folder.join("docs");
+    pasted(&window, &["memo.txt"], true, &docs, &["memo.txt"]);
+    ended();
+    assert!(stars().contains(&docs.join("memo.txt")));
+    // The record unreadable: the rename stands all the same.
+    std::fs::remove_file(&record).unwrap_or_else(|error| panic!("{}", said(&error)));
+    std::fs::create_dir_all(&record).unwrap_or_else(|error| panic!("{}", said(&error)));
+    chosen(&window, &["memo.txt"]);
+    renamed(&window, "kept.txt");
+    assert!(docs.join("kept.txt").is_file());
+    std::fs::remove_dir(&record).unwrap_or_else(|error| panic!("{}", said(&error)));
+    window.destroy();
+    // Outside the home folder, nothing is starred.
+    let outside = scratch("files-outside-home");
+    std::fs::write(outside.path().join("file.txt"), "")
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    let elsewhere = window_in(outside.path());
+    chosen(&elsewhere, &["file.txt"]);
+    assert!(enabled(&elsewhere, "win.copy"));
+    assert!(!enabled(&elsewhere, "win.star"));
+    elsewhere.destroy();
+}
+
+/// Renames the one file chosen in `window` to `name` through the name
+/// dialog, and waits for the rename to end.
+#[track_caller]
+fn renamed(window: &Window, name: &str) {
+    act(window, "win.rename", None);
+    let (_, entry, button) = name_dialog(window);
+    entry.set_text(name);
+    settled();
+    button.emit_clicked();
+    ended();
+}
+
+/// Each operation that fails says why: a folder copied into itself, a
+/// name taken meanwhile, a file gone before it is put in the trash; a new
+/// folder asked for a place that is no folder any more makes nothing.
+fn failures() {
+    let project = project_with_empty_trash();
+    let folder = project.path().to_path_buf();
+    let window = window_in(&folder);
+    // Into itself.
+    pasted(&window, &["docs"], false, &folder.join("docs"), &[]);
+    toasted(
+        &window,
+        "The destination folder is inside the source folder.",
+    );
+    ended();
+    assert!(!window.history().can_undo());
+    // Moved into itself: the same, and nothing moved.
+    went(&window, Location::Folder(folder.clone()));
+    pasted(&window, &["docs"], true, &folder.join("docs"), &[]);
+    toasted(
+        &window,
+        "The destination folder is inside the source folder.",
+    );
+    ended();
+    assert!(!window.history().can_undo());
+    assert!(folder.join("docs").is_dir());
+    // A name taken after the dialog judged it free.
+    went(&window, Location::Folder(folder.clone()));
+    chosen(&window, &["notes.txt"]);
+    act(&window, "win.rename", None);
+    let (_, entry, button) = name_dialog(&window);
+    entry.set_text("later.txt");
+    settled();
+    std::fs::write(folder.join("later.txt"), "").unwrap_or_else(|error| panic!("{}", said(&error)));
+    button.emit_clicked();
+    ended();
+    toasted(
+        &window,
+        "The name \u{201c}later.txt\u{201d} is already used in this location.",
+    );
+    assert!(folder.join("notes.txt").is_file());
+    act(&window, "win.new-folder", None);
+    let (_, entry, button) = name_dialog(&window);
+    entry.set_text("Taken");
+    settled();
+    std::fs::create_dir(folder.join("Taken")).unwrap_or_else(|error| panic!("{}", said(&error)));
+    button.emit_clicked();
+    ended();
+    toasted(
+        &window,
+        "There was an error creating the directory in project.",
+    );
+    // A new folder asked in a folder, given once the window shows Starred.
+    act(&window, "win.new-folder", None);
+    let (_, entry, button) = name_dialog(&window);
+    entry.set_text("Nowhere");
+    settled();
+    went(&window, Location::Starred);
+    button.emit_clicked();
+    settled();
+    assert!(!operations().holds());
+    assert!(!folder.join("Nowhere").exists());
+    // A file gone before it is put in the trash.
+    went(&window, Location::Folder(folder.clone()));
+    chosen(&window, &["data.bin"]);
+    std::fs::remove_file(folder.join("data.bin"))
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    let toasts: gtk::Widget = part(&window, "toasts");
+    cleared(&toasts);
+    act(&window, "win.trash", None);
+    ended();
+    assert!(!window.history().can_undo());
+    until("the trash's failure is said", || {
+        !toasts_said(&toasts).is_empty()
+    });
+    window.destroy();
+}
+
+/// What fails at the trash and in the history says why: a place taken
+/// back before a restore, a trash unreadable, a rename's undo and a
+/// trash's redo whose files are gone.
+fn later_failures() {
+    let project = project_with_empty_trash();
+    let folder = project.path().to_path_buf();
+    let window = window_in(&folder);
+    let toasts: gtk::Widget = part(&window, "toasts");
+    // A place taken back before the restore.
+    chosen(&window, &["Zebra.txt"]);
+    act(&window, "win.trash", None);
+    ended();
+    std::fs::write(folder.join("Zebra.txt"), "again")
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    went(&window, Location::Trash);
+    chosen(&window, &["Zebra.txt"]);
+    act(&window, "win.restore", None);
+    ended();
+    assert_eq!(
+        std::fs::read_to_string(folder.join("Zebra.txt")).unwrap_or_default(),
+        "again"
+    );
+    listing(&window, "Zebra.txt", true);
+    // The trash unreadable: neither restored nor deleted, and said.
+    went(&window, Location::Folder(folder.clone()));
+    chosen(&window, &["notes.txt"]);
+    act(&window, "win.trash", None);
+    ended();
+    went(&window, Location::Trash);
+    chosen(&window, &["notes.txt"]);
+    let info = glib::user_data_dir().join("Trash/info");
+    let broken = || {
+        std::fs::remove_dir_all(&info).unwrap_or_else(|error| panic!("{}", said(&error)));
+        std::fs::write(&info, "").unwrap_or_else(|error| panic!("{}", said(&error)));
+    };
+    let mended = || {
+        std::fs::remove_file(&info).unwrap_or_else(|error| panic!("{}", said(&error)));
+        std::fs::create_dir(&info).unwrap_or_else(|error| panic!("{}", said(&error)));
+    };
+    broken();
+    cleared(&toasts);
+    act(&window, "win.delete", None);
+    answered(&window, "agreed");
+    ended();
+    until("the deletion's failure is said", || {
+        !toasts_said(&toasts).is_empty()
+    });
+    mended();
+    went(&window, Location::Folder(folder.clone()));
+    went(&window, Location::Trash);
+    chosen(&window, &["notes.txt"]);
+    broken();
+    cleared(&toasts);
+    act(&window, "win.restore", None);
+    ended();
+    until("the restore's failure is said", || {
+        !toasts_said(&toasts).is_empty()
+    });
+    mended();
+    let trashed = glib::user_data_dir().join("Trash/files/notes.txt");
+    std::fs::rename(&trashed, folder.join("notes.txt"))
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    // A rename whose file is gone, undone.
+    went(&window, Location::Folder(folder.clone()));
+    chosen(&window, &["notes.txt"]);
+    act(&window, "win.rename", None);
+    let (_, entry, button) = name_dialog(&window);
+    entry.set_text("gone.txt");
+    settled();
+    button.emit_clicked();
+    ended();
+    std::fs::remove_file(folder.join("gone.txt"))
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    act(&window, "win.undo", None);
+    ended();
+    until("the undo ends", || !window.history().busy());
+    assert!(!folder.join("notes.txt").exists());
+    // A trash whose file is gone, redone.
+    std::fs::write(folder.join("short.txt"), "").unwrap_or_else(|error| panic!("{}", said(&error)));
+    chosen(&window, &["short.txt"]);
+    act(&window, "win.trash", None);
+    ended();
+    undone(&window);
+    std::fs::remove_file(folder.join("short.txt"))
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    act(&window, "win.redo", None);
+    ended();
+    until("the redo ends", || !window.history().busy());
+    window.destroy();
+}
+
+/// Copies, trashes and restores cancelled as they run end without a toast
+/// and leave no copy half made.
+fn cancelled() {
+    let project = project_with_empty_trash();
+    let folder = project.path().to_path_buf();
+    let many = folder.join("many");
+    std::fs::create_dir(&many).unwrap_or_else(|error| panic!("{}", said(&error)));
+    for index in 0..3000 {
+        std::fs::write(many.join(format!("{index:04}.txt")), "x".repeat(4096))
+            .unwrap_or_else(|error| panic!("{}", said(&error)));
+    }
+    let window = window_in(&folder);
+    let toasts: gtk::Widget = part(&window, "toasts");
+    let said_nothing = || toasts_said(&toasts).is_empty();
+    // A copy of a folder of many files.
+    chosen(&window, &["many"]);
+    act(&window, "win.copy", None);
+    act(&window, "win.paste", None);
+    until("the copy runs", || operations().holds());
+    operations().cancel_all();
+    ended();
+    assert!(!folder.join("many (Copy)").exists());
+    assert!(said_nothing(), "{:?}", toasts_said(&toasts));
+    // Many files to the trash: cancelled as soon as it starts.
+    went(&window, Location::Folder(many.clone()));
+    until("the files are listed", || names(&window).len() == 3000);
+    act(&window, "win.select-all", None);
+    WidgetExt::activate_action(&window, "win.trash", None)
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    operations().cancel_all();
+    ended();
+    let left = std::fs::read_dir(&many).map_or(0, Iterator::count);
+    assert!(left > 0, "the trash was cancelled before its end");
+    // And back from the Trash: cancelled as it starts. The trash given
+    // what is restored first, whole.
+    let few = folder.join("few");
+    std::fs::create_dir(&few).unwrap_or_else(|error| panic!("{}", said(&error)));
+    for index in 0..300 {
+        std::fs::write(few.join(format!("{index:03}.txt")), "x")
+            .unwrap_or_else(|error| panic!("{}", said(&error)));
+    }
+    went(&window, Location::Folder(few.clone()));
+    until("the few are listed", || names(&window).len() == 300);
+    act(&window, "win.select-all", None);
+    act(&window, "win.trash", None);
+    ended();
+    assert_eq!(std::fs::read_dir(&few).map_or(1, Iterator::count), 0);
+    went(&window, Location::Trash);
+    until("the trash is listed", || {
+        window.browser().state() == State::Items
+    });
+    act(&window, "win.select-all", None);
+    WidgetExt::activate_action(&window, "win.restore", None)
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    operations().cancel_all();
+    ended();
+    let back = std::fs::read_dir(&few).map_or(0, Iterator::count);
+    assert!(
+        back < 300,
+        "the restore was cancelled before its end: {back}"
+    );
+    window.destroy();
+}
+
+/// Dismisses every toast `toasts` shows, and runs the main context until
+/// none is left: a toast said next is then told apart from an earlier one
+/// of the same words.
+#[track_caller]
+fn cleared(toasts: &gtk::Widget) {
+    toasts
+        .downcast_ref::<adw::ToastOverlay>()
+        .unwrap_or_else(|| panic!("the toasts are no toast overlay"))
+        .dismiss_all();
+    until("the toasts are gone", || toasts_said(toasts).is_empty());
+}
+
+/// What the toasts under `toasts` say: the labels of its toasts shown.
+fn toasts_said(toasts: &gtk::Widget) -> Vec<String> {
+    descendants(toasts)
+        .into_iter()
+        .filter(|widget| widget.type_().name() == "AdwToastWidget")
+        .flat_map(|toast| descendants(&toast))
+        .filter_map(|widget| widget.downcast::<gtk::Label>().ok())
+        .filter(WidgetExt::is_mapped)
+        .map(|label| label.label().to_string())
+        .collect()
+}
+
+/// The user manager of the test's own: `org.freedesktop.systemd1` on the
+/// private bus, which records the units it is asked to start.
+#[derive(Debug, Clone, Default)]
+struct Manager(Rc<RefCell<Vec<glib::Variant>>>);
+
+/// The manager's interface, as far as the launcher calls it.
+const MANAGER_XML: &str = r#"<node>
+  <interface name="org.freedesktop.systemd1.Manager">
+    <method name="StartTransientUnit">
+      <arg type="s" direction="in"/>
+      <arg type="s" direction="in"/>
+      <arg type="a(sv)" direction="in"/>
+      <arg type="a(sa(sv))" direction="in"/>
+      <arg type="o" direction="out"/>
+    </method>
+  </interface>
+</node>"#;
+
+/// The manager served on the session bus, until it is dropped.
+struct Served {
+    /// The connection it is served on.
+    connection: gio::DBusConnection,
+    /// Its object's registration.
+    registration: Option<gio::RegistrationId>,
+    /// Its name's.
+    owner: Option<gio::OwnerId>,
+}
+
+impl Drop for Served {
+    fn drop(&mut self) {
+        if let Some(registration) = self.registration.take() {
+            let _ = self.connection.unregister_object(registration);
+        }
+        if let Some(owner) = self.owner.take() {
+            gio::bus_unown_name(owner);
+        }
+    }
+}
+
+impl Manager {
+    /// The manager, serving on the session bus once its name is its own.
+    fn served() -> (Self, Served) {
+        let connection = gio::bus_get_sync(gio::BusType::Session, gio::Cancellable::NONE)
+            .unwrap_or_else(|error| panic!("{}", said(&error)));
+        let manager = Self::default();
+        let node = gio::DBusNodeInfo::for_xml(MANAGER_XML)
+            .unwrap_or_else(|error| panic!("{}", said(&error)));
+        let info = node
+            .lookup_interface(launcher::MANAGER)
+            .unwrap_or_else(|| panic!("the interface"));
+        let kept = manager.clone();
+        let registration = connection
+            .register_object(launcher::MANAGER_PATH, &info)
+            .method_call(move |_, _, _, _, _, parameters, invocation| {
+                kept.0.borrow_mut().push(parameters);
+                let path = glib::variant::ObjectPath::try_from(
+                    "/org/freedesktop/systemd1/job/1".to_owned(),
+                )
+                .unwrap_or_else(|error| panic!("{}", said(&error)));
+                invocation.return_value(Some(&(path,).to_variant()));
+            })
+            .build()
+            .unwrap_or_else(|error| panic!("{}", said(&error)));
+        let acquired = Rc::new(std::cell::Cell::new(false));
+        let owner = gio::bus_own_name_on_connection(
+            &connection,
+            launcher::SYSTEMD,
+            gio::BusNameOwnerFlags::NONE,
+            glib::clone!(
+                #[strong]
+                acquired,
+                move |_, _| acquired.set(true)
+            ),
+            |_, _| {},
+        );
+        until("the manager's name is its own", || acquired.get());
+        let served = Served {
+            connection,
+            registration: Some(registration),
+            owner: Some(owner),
+        };
+        (manager, served)
+    }
+
+    /// The units asked for so far.
+    fn asked(&self) -> Vec<glib::Variant> {
+        self.0.borrow().clone()
+    }
+}
+
+/// The apps of the types the test opens: a text viewer, an app that names
+/// no command, and nothing for the rest; each the person's default. GIO
+/// lists no app whose command it cannot find, so the viewer's is one every
+/// machine has; the test's user manager never starts it.
+fn apps() {
+    let data = glib::user_data_dir().join("applications");
+    std::fs::create_dir_all(&data).unwrap_or_else(|error| panic!("{}", said(&error)));
+    std::fs::write(
+        data.join("de.ts13.atomos.Viewer.desktop"),
+        "[Desktop Entry]\nType=Application\nName=Viewer\nIcon=viewer\n\
+         Exec=/usr/bin/true --open %f\nMimeType=text/plain;\n",
+    )
+    .unwrap_or_else(|error| panic!("{}", said(&error)));
+    std::fs::write(
+        data.join("de.ts13.atomos.Bus-Only.desktop"),
+        "[Desktop Entry]\nType=Application\nName=Bus Only\nDBusActivatable=true\n\
+         MimeType=text/markdown;\n",
+    )
+    .unwrap_or_else(|error| panic!("{}", said(&error)));
+    let config = glib::user_config_dir();
+    std::fs::create_dir_all(&config).unwrap_or_else(|error| panic!("{}", said(&error)));
+    std::fs::write(
+        config.join("mimeapps.list"),
+        "[Default Applications]\ntext/plain=de.ts13.atomos.Viewer.desktop\n\
+         text/markdown=de.ts13.atomos.Bus-Only.desktop\n",
+    )
+    .unwrap_or_else(|error| panic!("{}", said(&error)));
+    let found = || {
+        (
+            gio::AppInfo::default_for_type("text/plain", false).and_then(|app| app.id()),
+            gio::AppInfo::default_for_type("text/markdown", false).and_then(|app| app.id()),
+        )
+    };
+    let deadline = std::time::Instant::now() + Timeout::Answer.duration();
+    loop {
+        let (plain, markdown) = found();
+        if plain.as_deref() == Some("de.ts13.atomos.Viewer.desktop") && markdown.is_some() {
+            break;
+        }
+        assert!(
+            std::time::Instant::now() < deadline,
+            "GIO knows the apps: {plain:?} {markdown:?} {:?}",
+            gio::AppInfo::all()
+                .iter()
+                .map(AppInfoExt::id)
+                .collect::<Vec<_>>()
+        );
+        settled();
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+}
+
+/// A folder opened goes there; a file without an app, or whose app names
+/// no command, is said; one whose manager is not there is said; one
+/// opened is started as a unit of its app's in `app.slice`.
+fn opened() {
+    apps();
+    let project = AtHome::project();
+    let folder = project.path().to_path_buf();
+    std::fs::write(folder.join("read.md"), "# Read\n")
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    let window = window_in(&folder);
+    chosen(&window, &["docs"]);
+    act(&window, "win.open", None);
+    loaded(&window);
+    assert_eq!(
+        window.browser().place(),
+        Location::Folder(folder.join("docs"))
+    );
+    went(&window, Location::Folder(folder.clone()));
+    chosen(&window, &["data.bin"]);
+    act(&window, "win.open", None);
+    toasted(&window, "There is no app installed for");
+    chosen(&window, &["read.md"]);
+    act(&window, "win.open", None);
+    toasted(&window, "Could Not Display \u{201c}read.md\u{201d}");
+    // No manager on the bus.
+    chosen(&window, &["Zebra.txt"]);
+    act(&window, "win.open", None);
+    toasted(&window, "Could Not Display \u{201c}Zebra.txt\u{201d}");
+    // The recent files' list names its writer, by the program's name and
+    // command, which GTK takes from the program's arguments where it runs
+    // as itself.
+    if glib::prgname().is_none() {
+        glib::set_prgname(Some("atomos-files"));
+    }
+    if glib::application_name().is_none() {
+        glib::set_application_name("Files");
+    }
+    // The manager there.
+    let (manager, served) = Manager::served();
+    chosen(&window, &["notes.txt"]);
+    act(&window, "win.open", None);
+    until("the unit is asked for", || !manager.asked().is_empty());
+    let asked = manager.asked();
+    let call = &asked[0];
+    let unit = call.child_value(0).str().unwrap_or_default().to_owned();
+    let prefix = launch::unit_name("de.ts13.atomos.Viewer", 0);
+    let prefix = &prefix[..=prefix.find('@').unwrap_or(0)];
+    assert!(unit.starts_with(prefix), "{unit}");
+    assert!(unit.ends_with(".service"), "{unit}");
+    assert_eq!(call.child_value(1).str(), Some("fail"));
+    let properties: Vec<(String, glib::Variant)> = call.child_value(2).get().unwrap_or_default();
+    let property = |name: &str| {
+        properties.iter().find(|(key, _)| key == name).map_or_else(
+            || panic!("no {name} in {properties:?}"),
+            |(_, value)| value.clone(),
+        )
+    };
+    assert_eq!(property("Slice").str(), Some(launcher::SLICE));
+    assert_eq!(property("Description").str(), Some("Viewer"));
+    assert_eq!(property("Type").str(), Some("exec"));
+    let path = folder.join("notes.txt").to_string_lossy().into_owned();
+    let exec: Vec<(String, Vec<String>, bool)> = property("ExecStart").get().unwrap_or_default();
+    assert_eq!(
+        exec,
+        [(
+            "/usr/bin/true".to_owned(),
+            vec!["/usr/bin/true".to_owned(), "--open".to_owned(), path],
+            false
+        )]
+    );
+    let environment: Vec<String> = property("Environment").get().unwrap_or_default();
+    assert!(
+        environment
+            .iter()
+            .any(|entry| entry.starts_with("WAYLAND_DISPLAY=")),
+        "{environment:?}"
+    );
+    assert_eq!(
+        property("WorkingDirectory").str().map(PathBuf::from),
+        Some(glib::home_dir())
+    );
+    // The file is recent now.
+    let uri = gio::File::for_path(folder.join("notes.txt")).uri();
+    until("the file is recent", || {
+        gtk::RecentManager::default().has_item(&uri)
+    });
+    drop(served);
+    // The activation token goes with the display's.
+    assert_eq!(
+        launcher::environment(Some("token"))
+            .last()
+            .map(String::as_str),
+        Some("XDG_ACTIVATION_TOKEN=token")
+    );
+    assert!(
+        !launcher::environment(Some(""))
+            .iter()
+            .any(|entry| entry.starts_with("XDG_ACTIVATION_TOKEN"))
+    );
+    window.destroy();
+}
+
+/// Whether every item of `window` whose name starts with `prefix` has a
+/// thumbnail.
+fn all_thumbnailed(window: &Window, prefix: &str) -> bool {
+    shown_items(window)
+        .iter()
+        .filter(|item| item.name().starts_with(prefix))
+        .all(|item| item.thumbnail().is_some())
+}
+
+/// The items `window` shows.
+fn shown_items(window: &Window) -> Vec<Item> {
+    let items = window.browser().items();
+    (0..items.n_items())
+        .filter_map(|position| items.item(position).and_downcast::<Item>())
+        .collect()
+}
+
+/// How many thumbnailers run: the children of this process, every
+/// thumbnailer started by one of its threads.
+fn helpers_running() -> usize {
+    std::fs::read_dir("/proc/self/task")
+        .unwrap_or_else(|error| panic!("{}", said(&error)))
+        .flatten()
+        .filter_map(|task| std::fs::read_to_string(task.path().join("children")).ok())
+        .map(|children| children.split_whitespace().count())
+        .sum()
+}
+
+/// Thumbnails of many pictures, two made at a time; a picture that does
+/// not decode keeps its icon; a thumbnail made is not asked again; items
+/// left before their turn are skipped.
+fn thumbnails() {
+    let project = AtHome::project();
+    let folder = project.path().to_path_buf();
+    let pictures = folder.join("pictures");
+    std::fs::create_dir(&pictures).unwrap_or_else(|error| panic!("{}", said(&error)));
+    std::fs::write(
+        pictures.join("a-broken.png"),
+        b"\x89PNG\r\n\x1a\nnot a picture",
+    )
+    .unwrap_or_else(|error| panic!("{}", said(&error)));
+    for index in 0..6 {
+        image(&pictures.join(format!("b-{index}.png")), 40 + index, 30);
+    }
+    let window = window_in(&pictures);
+    until("the pictures have thumbnails", || {
+        all_thumbnailed(&window, "b-")
+    });
+    let shown = shown_items(&window);
+    let thumbnail = shown
+        .iter()
+        .find(|item| item.name() == "b-5.png")
+        .and_then(Item::thumbnail)
+        .unwrap_or_else(|| panic!("no thumbnail"));
+    assert_eq!(
+        (thumbnail.intrinsic_width(), thumbnail.intrinsic_height()),
+        (45, 30)
+    );
+    let broken = shown
+        .iter()
+        .find(|item| item.name() == "a-broken.png")
+        .unwrap_or_else(|| panic!("no broken picture"));
+    // Its thumbnailer has ended, refusing it: it keeps its icon.
+    until("no thumbnailer runs", || helpers_running() == 0);
+    assert!(broken.thumbnail().is_none());
+    assert!(
+        thumbnail::make(
+            &super::thumbnailer_path(),
+            &pictures.join("a-broken.png"),
+            thumbnail::size_for_scale(1),
+            thumbnails::WITHIN
+        )
+        .is_err()
+    );
+    // Sorted again: the items come back with their thumbnails, not asked
+    // again.
+    act(&window, "win.sort", Some(&("name", true).to_variant()));
+    assert_eq!(
+        names(&window).last().map(String::as_str),
+        Some("a-broken.png")
+    );
+    assert!(all_thumbnailed(&window, "b-"));
+    // Many pictures, left at once: those waiting are skipped.
+    let more = folder.join("more");
+    std::fs::create_dir(&more).unwrap_or_else(|error| panic!("{}", said(&error)));
+    for index in 0..12 {
+        image(&more.join(format!("c-{index:02}.png")), 20, 20);
+    }
+    went(&window, Location::Folder(more));
+    went(&window, Location::Folder(folder.clone()));
+    until("no thumbnailer runs", || helpers_running() == 0);
+    assert_eq!(window.browser().place(), Location::Folder(folder.clone()));
+    window.destroy();
+}
+
+/// No thumbnail where the setting says none, nor of a picture larger
+/// than the limit.
+fn no_thumbnails() {
+    let project = AtHome::project();
+    let folder = project.path().to_path_buf();
+    image(&folder.join("picture.png"), 32, 32);
+    for (key, value) in [
+        (setting::THUMBNAILS, false.to_variant()),
+        (setting::THUMBNAIL_LIMIT, 0_u64.to_variant()),
+    ] {
+        let window = window_at(Location::Folder(folder.clone()), |settings| {
+            let _ = settings.set_value(key, &value);
+        });
+        listing(&window, "picture.png", true);
+        // An item is asked for as it is listed, and a thumbnailer started
+        // then: none was.
+        settled();
+        assert_eq!(helpers_running(), 0, "{key}");
+        assert!(!all_thumbnailed(&window, "picture"), "{key}");
+        window.destroy();
+    }
+}
+
+/// The history offers an undo and a redo as it holds them, and none while
+/// one runs; a fresh history offers nothing.
+fn history_offers() {
+    use atomos_files_model::undo::Kept;
+
+    let fresh = History::default();
+    assert!(!fresh.can_undo());
+    assert!(!fresh.can_redo());
+    assert!(fresh.take_undo().is_none());
+    assert!(fresh.take_redo().is_none());
+    assert!(!fresh.busy());
+    let project = project_with_empty_trash();
+    let folder = project.path().to_path_buf();
+    let window = window_in(&folder);
+    assert!(!enabled(&window, "win.undo"));
+    assert!(!enabled(&window, "win.redo"));
+    let shared = history();
+    assert_eq!(window.history(), shared);
+    chosen(&window, &["notes.txt"]);
+    act(&window, "win.trash", None);
+    ended();
+    assert!(enabled(&window, "win.undo"));
+    assert!(!enabled(&window, "win.redo"));
+    let taken = shared
+        .take_undo()
+        .unwrap_or_else(|| panic!("nothing to undo"));
+    assert!(shared.busy());
+    assert!(!enabled(&window, "win.undo"));
+    // Cancelled: what it did not reach stays to be undone.
+    shared.undone(Err(Kept {
+        done: None,
+        remaining: Some(taken),
+    }));
+    assert!(!shared.busy());
+    assert!(enabled(&window, "win.undo"));
+    let taken = shared
+        .take_undo()
+        .unwrap_or_else(|| panic!("nothing to undo"));
+    // Failed having done nothing: dropped.
+    shared.undone(Err(Kept::default()));
+    assert!(!enabled(&window, "win.undo"));
+    assert!(!enabled(&window, "win.redo"));
+    shared.record(taken);
+    undone(&window);
+    assert!(enabled(&window, "win.redo"));
+    let again = shared
+        .take_redo()
+        .unwrap_or_else(|| panic!("nothing to redo"));
+    shared.redone(Err(Kept {
+        done: None,
+        remaining: Some(again),
+    }));
+    assert!(enabled(&window, "win.redo"));
+    let again = shared
+        .take_redo()
+        .unwrap_or_else(|| panic!("nothing to redo"));
+    // Stopped part way: a redo's part done is undone, an undo's redone.
+    shared.redone(Err(Kept {
+        done: Some(again),
+        remaining: None,
+    }));
+    assert!(!enabled(&window, "win.redo"));
+    assert!(enabled(&window, "win.undo"));
+    let taken = shared
+        .take_undo()
+        .unwrap_or_else(|| panic!("nothing to undo"));
+    shared.undone(Err(Kept {
+        done: Some(taken),
+        remaining: None,
+    }));
+    assert!(!enabled(&window, "win.undo"));
+    assert!(enabled(&window, "win.redo"));
+    let _ = shared.take_redo();
+    shared.redone(Err(Kept::default()));
+    assert!(!enabled(&window, "win.redo"));
+    assert!(!enabled(&window, "win.undo"));
+    window.destroy();
+}
+
+/// `count` files of a few kilobytes in the folder `folder`, made.
+fn filled_with(folder: &Path, count: usize) {
+    std::fs::create_dir_all(folder).unwrap_or_else(|error| panic!("{}", said(&error)));
+    for index in 0..count {
+        std::fs::write(folder.join(format!("{index:04}.txt")), "x".repeat(4096))
+            .unwrap_or_else(|error| panic!("{}", said(&error)));
+    }
+}
+
+/// Closes `window` and lets go of it, so that what it started ends
+/// without it.
+fn closed(window: Window) {
+    window.destroy();
+    drop(window);
+    settled();
+}
+
+/// Each operation runs to its end once its window has closed (decision
+/// 0140): a long copy, its progress said; a trash; a rename and a new
+/// folder; a failure said nowhere; a restore and a deletion that read no
+/// view again.
+fn outliving() {
+    let project = project_with_empty_trash();
+    let folder = project.path().to_path_buf();
+    filled_with(&folder.join("many"), 3000);
+    // A copy of many files, long enough to say how far it is.
+    let window = window_in(&folder.join("many"));
+    until("the files are listed", || names(&window).len() == 3000);
+    act(&window, "win.select-all", None);
+    act(&window, "win.copy", None);
+    std::fs::create_dir(folder.join("copies")).unwrap_or_else(|error| panic!("{}", said(&error)));
+    went(&window, Location::Folder(folder.join("copies")));
+    act(&window, "win.paste", None);
+    // The copy runs: it writes into the folder, under hidden names first.
+    let copies = folder.join("copies");
+    until("the copy writes", || {
+        std::fs::read_dir(&copies).map_or(0, Iterator::count) > 0
+    });
+    assert!(operations().holds());
+    closed(window);
+    ended();
+    assert_eq!(
+        std::fs::read_dir(folder.join("copies")).map_or(0, Iterator::count),
+        3000
+    );
+    // A trash.
+    let window = window_in(&folder);
+    chosen(&window, &["data.bin"]);
+    WidgetExt::activate_action(&window, "win.trash", None)
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    closed(window);
+    ended();
+    assert!(!folder.join("data.bin").exists());
+    // A rename, a new folder, and a rename that fails.
+    for (action, select, typed, taken) in [
+        ("win.rename", Some("notes.txt"), "renamed.txt", false),
+        ("win.new-folder", None, "Made", false),
+        ("win.rename", Some("Zebra.txt"), "taken.txt", true),
+    ] {
+        let window = window_in(&folder);
+        if let Some(name) = select {
+            chosen(&window, &[name]);
+        }
+        act(&window, action, None);
+        let (_, entry, button) = name_dialog(&window);
+        entry.set_text(typed);
+        settled();
+        if taken {
+            // Taken after the dialog judged it free.
+            std::fs::write(folder.join(typed), "")
+                .unwrap_or_else(|error| panic!("{}", said(&error)));
+        }
+        button.emit_clicked();
+        closed(window);
+        ended();
+        assert!(folder.join(typed).exists());
+    }
+    assert!(
+        folder.join("Zebra.txt").is_file(),
+        "the failed rename left it"
+    );
+    // A restore and a deletion.
+    for (action, gone) in [("win.restore", false), ("win.delete", true)] {
+        let window = window_in(&folder);
+        chosen(&window, &["renamed.txt"]);
+        act(&window, "win.trash", None);
+        ended();
+        went(&window, Location::Trash);
+        chosen(&window, &["renamed.txt"]);
+        act(&window, action, None);
+        if gone {
+            let shown = asked(&window);
+            let label = shown.response_label("agreed");
+            let button = descendants(shown.upcast_ref())
+                .into_iter()
+                .filter_map(|widget| widget.downcast::<gtk::Button>().ok())
+                .find(|button| button.label().as_deref() == Some(label.as_str()))
+                .unwrap_or_else(|| panic!("no button {label}"));
+            button.emit_clicked();
+        }
+        closed(window);
+        ended();
+        assert_eq!(folder.join("renamed.txt").exists(), !gone, "{action}");
+    }
+}
+
+/// A trash whose folder lies deeper than a deletion reaches: neither the
+/// deletion nor the emptying gets through it, and both say so, the
+/// trashing still undoable; a deletion cancelled as it starts deletes
+/// nothing.
+fn trash_failures() {
+    let project = project_with_empty_trash();
+    let folder = project.path().to_path_buf();
+    filled_with(&folder.join("many"), 200);
+    let window = window_in(&folder.join("many"));
+    until("the files are listed", || names(&window).len() == 200);
+    act(&window, "win.select-all", None);
+    act(&window, "win.trash", None);
+    ended();
+    went(&window, Location::Trash);
+    until("the trash is listed", || names(&window).len() == 200);
+    // Cancelled as it starts, before its first file: nothing deleted.
+    let operations = operations();
+    let cancelling = operations.connect_notify_local(Some("count"), |operations, _| {
+        operations.cancel_all();
+    });
+    act(&window, "win.select-all", None);
+    act(&window, "win.delete", None);
+    answered(&window, "agreed");
+    ended();
+    operations.disconnect(cancelling);
+    let files = glib::user_data_dir().join("Trash/files");
+    assert_eq!(std::fs::read_dir(&files).map_or(0, Iterator::count), 200);
+    // A folder deeper than the bounds of a deletion.
+    let mut deep = files.join("deep");
+    for _ in 0..300 {
+        deep.push("d");
+    }
+    std::fs::create_dir_all(&deep).unwrap_or_else(|error| panic!("{}", said(&error)));
+    act(&window, "win.reload", None);
+    listing(&window, "deep", true);
+    let toasts: gtk::Widget = part(&window, "toasts");
+    chosen(&window, &["deep"]);
+    cleared(&toasts);
+    act(&window, "win.delete", None);
+    answered(&window, "agreed");
+    ended();
+    until("the deletion's failure is said", || {
+        !toasts_said(&toasts).is_empty()
+    });
+    assert!(files.join("deep").is_dir());
+    // The failed deletion rereads the trash; emptying is offered again
+    // once the trash is listed.
+    until("the trash is listed again", || {
+        enabled(&window, "win.empty-trash")
+    });
+    cleared(&toasts);
+    act(&window, "win.empty-trash", None);
+    answered(&window, "agreed");
+    ended();
+    until("the emptying's failure is said", || {
+        !toasts_said(&toasts).is_empty()
+    });
+    assert!(files.join("deep").is_dir());
+    // Stopped short, the emptying leaves the trashing undoable.
+    assert!(enabled(&window, "win.undo"));
+    window.destroy();
+    let _ = std::fs::remove_dir_all(glib::user_data_dir().join("Trash"));
+}
+
+/// A rename asked while the folder is read again renames the file all the
+/// same: the dialog names the file, not the item listed when it opened.
+fn reloaded_rename() {
+    let project = AtHome::project();
+    let folder = project.path().to_path_buf();
+    let window = window_in(&folder);
+    chosen(&window, &["notes.txt"]);
+    act(&window, "win.rename", None);
+    let (_, entry, button) = name_dialog(&window);
+    act(&window, "win.reload", None);
+    loaded(&window);
+    entry.set_text("memo.txt");
+    settled();
+    button.emit_clicked();
+    ended();
+    assert!(folder.join("memo.txt").is_file());
+    assert!(!folder.join("notes.txt").exists());
+    window.destroy();
+}
+
+/// An action off does nothing asked: a rename with two files chosen, an
+/// undo and a redo with nothing to undo or redo -- nor where it is asked
+/// all the same, nor an item activated past the last.
+fn disabled() {
+    let project = AtHome::project();
+    let folder = project.path().to_path_buf();
+    let window = window_in(&folder);
+    chosen(&window, &["notes.txt", "Zebra.txt"]);
+    for action in ["win.rename", "win.undo", "win.redo"] {
+        assert!(!enabled(&window, action), "{action}");
+        act(&window, action, None);
+    }
+    assert!(window.visible_dialog().is_none());
+    assert!(!operations().holds());
+    assert!(folder.join("notes.txt").is_file());
+    // Asked though they cannot apply, as an enablement gone stale would
+    // ask them: still nothing.
+    for action in ["win.rename", "win.undo", "win.redo"] {
+        window.action_set_enabled(action, true);
+        act(&window, action, None);
+    }
+    let grid: gtk::GridView = part(&window, "grid");
+    let past = window.browser().items().n_items();
+    grid.emit_by_name::<()>("activate", &[&past]);
+    settled();
+    assert!(window.visible_dialog().is_none());
+    assert!(!operations().holds());
+    assert!(folder.join("notes.txt").is_file());
+    assert_eq!(window.browser().place(), Location::Folder(folder.clone()));
+    window.destroy();
+}
+
+/// A window closed leaves no handler on what outlives it: the history the
+/// windows share, and the mount table's monitor.
+fn let_go() {
+    let project = AtHome::project();
+    let shared = history();
+    let window = window_in(project.path());
+    let monitor = gio_unix::MountMonitor::get();
+    let held = || {
+        (
+            pending(shared.upcast_ref(), "notify", Some("can-undo")),
+            pending(monitor.upcast_ref(), "mounts-changed", None),
+        )
+    };
+    assert_eq!(held(), (true, true));
+    window.destroy();
+    // Its last reference let go, the window is disposed.
+    drop(window);
+    settled();
+    assert_eq!(held(), (false, false));
+}
+
+/// Whether `object` has a handler for `signal`, of `detail` where given.
+fn pending(object: &glib::Object, signal: &str, detail: Option<&str>) -> bool {
+    let id = glib::subclass::SignalId::lookup(signal, object.type_())
+        .unwrap_or_else(|| panic!("{} has no signal {signal}", object.type_()));
+    glib::signal::signal_has_handler_pending(object, id, detail.map(glib::Quark::from_str), true)
+}
+
+/// A rename in Starred, which lists files of several folders, judges a
+/// name taken only by the items of the renamed file's own folder.
+fn own_folder() {
+    let project = AtHome::project();
+    let folder = project.path().to_path_buf();
+    let elsewhere = folder.join("docs").join("memo.txt");
+    std::fs::write(&elsewhere, "").unwrap_or_else(|error| panic!("{}", said(&error)));
+    let record = starred_file();
+    let mut stars = Starred::default();
+    for path in [
+        folder.join("notes.txt"),
+        folder.join("Zebra.txt"),
+        elsewhere,
+    ] {
+        stars.star(&path);
+    }
+    stars
+        .save(&record)
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    let window = window_at(Location::Starred, |_| ());
+    chosen(&window, &["notes.txt"]);
+    act(&window, "win.rename", None);
+    let (_, entry, button) = name_dialog(&window);
+    // Another folder's name is free here.
+    entry.set_text("memo.txt");
+    settled();
+    assert!(button.is_sensitive());
+    // A name of the same folder is taken.
+    entry.set_text("Zebra.txt");
+    settled();
+    assert!(!button.is_sensitive());
+    dismissed(&window);
+    window.destroy();
+    std::fs::remove_file(&record).unwrap_or_else(|error| panic!("{}", said(&error)));
+}
+
+/// A rename offers the name with its stem selected, before the whole
+/// extension, counted in characters.
+fn stem() {
+    let project = AtHome::project();
+    let folder = project.path().to_path_buf();
+    std::fs::write(folder.join("\u{fc}ber.tar.gz"), "")
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    let window = window_in(&folder);
+    chosen(&window, &["\u{fc}ber.tar.gz"]);
+    act(&window, "win.rename", None);
+    let (_, entry, _) = name_dialog(&window);
+    // The stem, before the whole extension, by characters: five bytes,
+    // four characters.
+    until("the stem is selected", || {
+        entry.selection_bounds() == Some((0, 4))
+    });
+    dismissed(&window);
+    window.destroy();
+}

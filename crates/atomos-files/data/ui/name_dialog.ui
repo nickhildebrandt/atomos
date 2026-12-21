@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- GNOME Files 52.alpha's New Folder dialog (src/resources/ui/nautilus-new-folder-dialog.blp), -->
+<!-- which renaming shares here in place of upstream's popover (src/resources/ui/ -->
+<!-- nautilus-rename-file-popover.blp): one name asked the one way. Its texts are the code's, -->
+<!-- as each use words them. -->
+<interface domain="atomos-files">
+  <requires lib="gtk" version="4.18"/>
+  <template class="AtomosFilesNameDialog" parent="AdwDialog">
+    <property name="content-width">450</property>
+    <property name="focus-widget">name_entry</property>
+    <property name="child">
+      <object class="AdwToolbarView">
+        <child type="top">
+          <object class="AdwHeaderBar"/>
+        </child>
+        <property name="content">
+          <object class="AdwPreferencesPage">
+            <child>
+              <object class="AdwPreferencesGroup">
+                <child>
+                  <object class="AdwEntryRow" id="name_entry">
+                    <property name="use-underline">true</property>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkRevealer" id="feedback_revealer">
+                    <property name="transition-type">crossfade</property>
+                    <property name="child">
+                      <object class="GtkLabel" id="feedback">
+                        <property name="margin-top">6</property>
+                        <property name="xalign">0</property>
+                        <property name="wrap">true</property>
+                        <style>
+                          <class name="warning"/>
+                          <class name="caption"/>
+                        </style>
+                      </object>
+                    </property>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkButton" id="accept_button">
+                    <property name="use-underline">true</property>
+                    <property name="margin-top">6</property>
+                    <property name="halign">center</property>
+                    <property name="sensitive">false</property>
+                    <style>
+                      <class name="pill"/>
+                      <class name="suggested-action"/>
+                    </style>
+                  </object>
+                </child>
+              </object>
+            </child>
+          </object>
+        </property>
+      </object>
+    </property>
+  </template>
+</interface>

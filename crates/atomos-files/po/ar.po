@@ -1,0 +1,911 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-files\n"
+"PO-Revision-Date: 2026-07-30 20:24+0300\n"
+"Last-Translator: Khalid Abu Shawarib\n"
+"Language-Team: Arabic\n"
+"Language: ar\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=6; plural= n==0 ? 0 : n==1 ? 1 : n==2 ? 2 : n%100>=3 && n%100<=10 ? 3 : n%100>=11 && n%100<=99 ? 4 : 5;\n"
+
+msgid "New _Window"
+msgstr "نافذة _جديدة"
+
+msgid "_Undo"
+msgstr "_تراجع"
+
+msgid "_Redo"
+msgstr "أ_عد"
+
+msgid "_List View"
+msgstr ""
+
+msgid "_Grid View"
+msgstr ""
+
+#. Translators: a menu item in a group of sorting options in a toolbar menu, with criterions such as "A-Z" or "Last Modified".
+msgctxt "menu item"
+msgid "Sort"
+msgstr "رتّب"
+
+#. This is used to sort by name in the toolbar view menu
+msgctxt "Sort Criterion"
+msgid "_A-Z"
+msgstr "_أ-ي"
+
+#. This is used to sort by name, in descending order in the toolbar view menu
+msgctxt "Sort Criterion"
+msgid "_Z-A"
+msgstr "_ي-أ"
+
+msgid "Last _Modified"
+msgstr "آخر _تعديل"
+
+msgid "_First Modified"
+msgstr "أ_ول تعديل"
+
+msgid "_Size"
+msgstr "ال_حجم"
+
+msgid "_Type"
+msgstr "ال_نوع"
+
+msgid "Show _Hidden Files"
+msgstr "أظهر الملفات ال_مخفيّة"
+
+msgid "_Open"
+msgstr "ا_فتح"
+
+msgid "Cu_t"
+msgstr "ق_ص"
+
+msgid "_Copy"
+msgstr "ان_سخ"
+
+msgid "Rena_me…"
+msgstr "غيّر الا_سم…"
+
+msgid "Mo_ve to Trash"
+msgstr "ا_نقل إلى المهملات"
+
+msgid "Restore From Tras_h"
+msgstr ""
+
+msgid "_Delete Permanently…"
+msgstr "اح_ذف نهائيا…"
+
+msgid "_Star"
+msgstr ""
+
+msgid "Un_star"
+msgstr ""
+
+msgid "New _Folder…"
+msgstr "_مجلد جديد…"
+
+msgid "_Paste"
+msgstr "أل_صق"
+
+msgid "Select _All"
+msgstr "حدِّد ال_كل"
+
+msgid "Empty _Trash…"
+msgstr "أفرغ ال_مهملات"
+
+msgid "Files"
+msgstr "الملفات"
+
+msgid "Main Menu"
+msgstr "القائمة الرئيسية"
+
+msgid "Show Sidebar"
+msgstr "أظهر الشريط الجانبي"
+
+msgid "Back"
+msgstr "إلى الخلف"
+
+msgid "Forward"
+msgstr "إلى الأمام"
+
+msgid "New Folder"
+msgstr "مجلّد جديد"
+
+msgid "List View"
+msgstr "منظور القائمة"
+
+msgid "Only the first results are shown. Search a smaller folder to see every match."
+msgstr ""
+
+msgid "_Empty Trash…"
+msgstr "أ_فرغ المهملات…"
+
+msgid "Content View"
+msgstr "عرض المحتوى"
+
+msgid "Name"
+msgstr "الاسم"
+
+msgid "Size"
+msgstr "الحجم"
+
+msgid "Location"
+msgstr ""
+
+msgid "Modified"
+msgstr "آخر تعديل"
+
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgid "translator-credits"
+msgstr ""
+"فريق عربآيز للترجمة http://www.arabeyes.org:\n"
+"خالد أبوشوارب <khalid.shawarib@gmail.com>\n"
+"عرفات المديني <lumina@silverpen.de>\n"
+"جهاد عفيفي <djihed@gmail.com>\n"
+"خالد حسني <khaledhosny@eglug.org>\n"
+"صهيب عفيفي <sohaibafifi@gmail.com>\n"
+"أبو منال <aboumanal@gmail.com>\n"
+"عبد المنعم كوكة <abdelmonam.kouka@ubuntume.com>\n"
+"أنس عفيف عماد <anas.e87@gmail.com>\n"
+"إبراهيم سعيد <ibraheem5000@gmail.com>\n"
+"عبد الرحيم قيطوني <a.kitouni@gmail.com>"
+
+msgid "_Preferences"
+msgstr "ال_تفضيلات"
+
+msgid "_Keyboard Shortcuts"
+msgstr "ا_ختصارات لوحة المفاتيح"
+
+msgid "_Help"
+msgstr "م_ساعدة"
+
+msgid "Part of the atomos Desktop."
+msgstr ""
+
+#. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
+msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
+msgstr ""
+
+#. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
+msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
+msgstr ""
+
+#. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
+msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
+msgstr ""
+
+#. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
+msgid "Authors of %s"
+msgstr ""
+
+msgid "GNU General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU General Public License, version 3 or later"
+msgstr ""
+
+msgid "GNU Library General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 2.1 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 3 or later"
+msgstr ""
+
+msgid "Apache License, Version 2.0"
+msgstr ""
+
+msgid "The manual is not installed"
+msgstr ""
+
+msgid "The manual could not be opened"
+msgstr ""
+
+msgid "Operations"
+msgstr ""
+
+msgid "Cancel"
+msgstr "ألغِ"
+
+msgid "Finished"
+msgstr ""
+
+msgid "Cancelled"
+msgstr "أُلغِيَ"
+
+#. Translators: %d is how many operations ended while no window of the app was open
+msgid "%d operation has ended"
+msgid_plural "%d operations have ended"
+msgstr[0] ""
+msgstr[1] ""
+msgstr[2] ""
+msgstr[3] ""
+msgstr[4] ""
+msgstr[5] ""
+
+msgid "Operations are running"
+msgstr ""
+
+msgid "Search"
+msgstr "ابحث"
+
+msgid "View Options"
+msgstr "خيارات المنظور"
+
+msgid "Access and organize files"
+msgstr "نظم الملفات وصِل إليها"
+
+msgid "_About Files"
+msgstr "_عنْ الملفات"
+
+msgid "Show the version of the program."
+msgstr "اعرض إصدارة البرنامج."
+
+msgid "[URI…]"
+msgstr "[عنوان...]"
+
+msgid "Home"
+msgstr "المنزل"
+
+msgid "Open Personal Folder"
+msgstr "افتح مجلّدك الشخصي"
+
+msgid "Recent"
+msgstr "الحديثة"
+
+msgid "Recent Files"
+msgstr "الملفات الحديثة"
+
+msgid "Starred"
+msgstr "عليه نجمة"
+
+msgid "Starred Files"
+msgstr "المفات الموضوع عليها نجمة"
+
+msgid "Trash"
+msgstr "المهملات"
+
+msgid "Open Trash"
+msgstr "افتح المهملات"
+
+msgid "Operating System"
+msgstr "نظام التشغيل"
+
+msgid "_Folder Name"
+msgstr "اسم الم_جلد"
+
+msgid "_Create"
+msgstr "أن_شئ"
+
+msgid "Rename File"
+msgstr "غيّر اسم ملف"
+
+msgid "Rename Folder"
+msgstr "غيّر اسم مجلد"
+
+msgid "New Filename"
+msgstr "اسم ملف جديد"
+
+msgid "_Rename"
+msgstr "غيّر الا_سم"
+
+msgid "Folder is Empty"
+msgstr "المجلد فارغ"
+
+msgid "No Results Found"
+msgstr "لا توجد نتائج"
+
+msgid "Trash is Empty"
+msgstr "المهملات فارغة"
+
+msgid "No Starred Files"
+msgstr "لا توجد ملفات عليها نجمة"
+
+msgid "No Recent Files"
+msgstr "لا توجد ملفات حديثة"
+
+msgid "Loading…"
+msgstr "يُحمّل…"
+
+msgid "Searching…"
+msgstr "يبحث…"
+
+#. Translators: only one item has been changed and %s is its name.
+msgid "“%s” moved to trash"
+msgstr "نُقِل «%s» إلى المُهملات"
+
+#. Translators: %d is a number of files.
+msgid "%d file moved to trash"
+msgid_plural "%d files moved to trash"
+msgstr[0] "لم تقل أي ملفات إلى المهملات"
+msgstr[1] "نقل ملف واحد إلى المهملات"
+msgstr[2] "نقل ملفين إلى المهملات"
+msgstr[3] "نقل %I'd ملفات إلى المهملات"
+msgstr[4] "نقل %I'd ملفًا إلى المهملات"
+msgstr[5] "نقل %I'd ملف إلى المهملات"
+
+#. Translators: only one item has been changed and %s is its name.
+msgid "“%s” unstarred"
+msgstr "‏«%s» أزيلت عنهم النجمة"
+
+#. Translators: %d is a number of files.
+msgid "%d file unstarred"
+msgid_plural "%d files unstarred"
+msgstr[0] "لم تزيل النجمة عن أي ملفات"
+msgstr[1] "أزيلت النجمة عن ملف واحد"
+msgstr[2] "أزيلت النجمة عن ملفين"
+msgstr[3] "أزيلت النجمة عن %d ملفات"
+msgstr[4] "أزيلت النجمة عن %d ملف"
+msgstr[5] "أزيلت النجمة عن %d ملف"
+
+msgid "Undo"
+msgstr "تراجع"
+
+#. Translators: the first %s is the name of a file, the second the name of the folder it goes to.
+msgid "Copying “%s” to “%s”"
+msgstr "ينسخ «%s» إلى «%s»"
+
+#. Translators: %d is a number of files, %s the name of the folder they go to.
+msgid "Copying %'d file to “%s”"
+msgid_plural "Copying %'d files to “%s”"
+msgstr[0] "لا ينسخ أي ملفات %'d إلى «%s»"
+msgstr[1] "ينسخ ملف %'d إلى «%s»"
+msgstr[2] "ينسخ ملفين %'d إلى «%s»"
+msgstr[3] "ينسخ %'d ملفات إلى «%s»"
+msgstr[4] "ينسخ %'d ملفًا إلى «%s»"
+msgstr[5] "ينسخ %'d ملف إلى «%s»"
+
+#. Translators: the first %s is the name of a file, the second the name of the folder it goes to.
+msgid "Moving “%s” to “%s”"
+msgstr "ينقل «%s» إلى «%s»"
+
+#. Translators: %d is a number of files, %s the name of the folder they go to.
+msgid "Moving %'d file to “%s”"
+msgid_plural "Moving %'d files to “%s”"
+msgstr[0] "لا ينقل أي ملفات %'d إلى «%s»"
+msgstr[1] "ينقل ملف %'d إلى «%s»"
+msgstr[2] "ينقل ملفين %'d إلى «%s»"
+msgstr[3] "ينقل %'d ملفات إلى «%s»"
+msgstr[4] "ينقل %'d ملفًا إلى «%s»"
+msgstr[5] "ينقل %'d ملف إلى «%s»"
+
+#. Translators: %s is the name of a file or folder.
+msgid "Trashing “%s”"
+msgstr "يرسل «%s» إلى المهملات"
+
+#. Translators: %d is a number of files.
+msgid "Trashing %'d file"
+msgid_plural "Trashing %'d files"
+msgstr[0] "لا يرسل أي ملفات إلى المهملات"
+msgstr[1] "يرسل ملف واحد إلى المهملات"
+msgstr[2] "يرسل ملفين إلى المهملات"
+msgstr[3] "يرسل %'d ملفات إلى المهملات"
+msgstr[4] "يرسل %'d ملفًا إلى المهملات"
+msgstr[5] "يرسل %'d ملف إلى المهملات"
+
+#. Translators: %s is the name of a file or folder.
+msgid "Could Not Display “%s”"
+msgstr "تعذّر عرض «%s»"
+
+#. Translators: %s is a type of file, such as PNG image.
+msgid "There is no app installed for “%s” files"
+msgstr "لا يوجد تطبيق مثبت لملفات «%s»"
+
+#. Translators: %s is the name of a file or folder.
+msgid "Unable to access “%s”"
+msgstr "تعذّر الوصول إلى «%s»"
+
+msgid "Cannot paste files into Starred"
+msgstr "لا يمكن لصق الملفات في موقع الملفات التي عليها نجمة"
+
+msgid "Cannot paste files into Recent"
+msgstr "لا يمكن لصق الملفات في الحديثة"
+
+msgid "Cannot paste files into Trash"
+msgstr "لا يمكن لصق الملفات في المهملات"
+
+#. Translators: %s is the name of a file or folder.
+msgid "Restoring “%s”"
+msgstr ""
+
+#. Translators: %d is a number of files.
+msgid "Restoring %'d file"
+msgid_plural "Restoring %'d files"
+msgstr[0] ""
+msgstr[1] ""
+msgstr[2] ""
+msgstr[3] ""
+msgstr[4] ""
+msgstr[5] ""
+
+msgid "The operation could not be finished."
+msgstr ""
+
+#. Translators: %s is the name of a file or folder.
+msgid "Permanently Delete “%s”?"
+msgstr "أأحذف «%s» نهائيًا؟"
+
+#. Translators: %d is a number of files.
+msgid "Permanently Delete %'d Selected Item?"
+msgid_plural "Permanently Delete %'d Selected Items?"
+msgstr[0] "أأحذف العنصر المختار نهائيًّا؟"
+msgstr[1] "أأحذف العنصر المختار نهائيًّا؟"
+msgstr[2] "أأحذف العنصرين المختارَين نهائيًّا؟"
+msgstr[3] "أأحذف العناصر %I'd المختارة نهائيًا؟"
+msgstr[4] "أأحذف العناصر %I'd المختارة نهائيًا؟"
+msgstr[5] "أأحذف العناصر %I'd المختارة نهائيًا؟"
+
+msgid "Permanently deleted items can not be restored"
+msgstr "لا يمكن استعادة العناصر المحذوفة نهائيًا"
+
+msgid "_Delete"
+msgstr "ا_حذف"
+
+msgid "_Cancel"
+msgstr "أ_لغِ"
+
+msgid "Empty Trash?"
+msgstr "أأفرغ المهملات؟"
+
+msgid "All items in the Trash will be permanently deleted"
+msgstr "ستحذف كل العناصر الموجودة في المهملات نهائيا."
+
+msgid "Empty _Trash"
+msgstr "أفرغ ال_مهملات"
+
+msgid "Emptying Trash"
+msgstr "إفراغ المهملات"
+
+#. Translators: %s is the name of a file or folder.
+msgid "Deleting “%s”"
+msgstr "يحذف «%s»"
+
+#. Translators: %d is a number of files.
+msgid "Deleting %'d file"
+msgid_plural "Deleting %'d files"
+msgstr[0] "لا يحذف أي ملفات"
+msgstr[1] "يحذف ملف واحد"
+msgstr[2] "يحذف ملفين"
+msgstr[3] "يحذف %'d ملفات"
+msgstr[4] "يحذف %'d ملفًا"
+msgstr[5] "يحذف %'d ملف"
+
+msgctxt "shortcuts dialog"
+msgid "App"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Actions"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "View"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Select"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Navigation"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Search"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Windows & Tabs"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Open"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Open Context Menu"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Create Folder"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Cut"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Copy"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Paste"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Rename"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Undo"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Redo"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Move to Trash"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "List View"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Grid View"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Refresh View"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Show/Hide Hidden Files"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Show/Hide Sidebar"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Select All"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Go Back"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Go Forward"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Go Up"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Go to Home Folder"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Enter Location"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Location Bar With Root Location"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Location Bar With Home Location"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Search Current Folder"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "New Window"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Close Window or Tab"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Shortcuts"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Show Help"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Quit"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Main Menu"
+msgstr ""
+
+msgid "File names cannot contain “/”"
+msgstr "لا يمكن أن تحتوي أسماء الملفات على «/»"
+
+msgid "Folder names cannot contain “/”"
+msgstr "لا يمكن أن تحتوي أسماء المجلّدات على «/»"
+
+msgid "A file cannot be called “.” or “..”"
+msgstr ""
+
+msgid "A folder cannot be called “.” or “..”"
+msgstr ""
+
+msgid "File name is too long"
+msgstr "اسم الملف طويل"
+
+msgid "Folder name is too long"
+msgstr "اسم المجلّد طويل"
+
+msgid "Files with “.” at the beginning of their name are hidden"
+msgstr "الملف الذي يبدأ اسمه برمز «.» يصبح خفيا"
+
+msgid "Folders with “.” at the beginning of their name are hidden"
+msgstr "المجلد الذي يبدأ اسمه برمز «.» يصبح خفيا"
+
+msgid "A file with that name already exists"
+msgstr "يوجد ملف بهذا الاسم مسبقًا"
+
+msgid "A folder with that name already exists"
+msgstr "يوجد مجلّد بهذا الاسم مسبقًا"
+
+msgid "Oops! Something went wrong."
+msgstr "آسف! حدثت مشكلة ما."
+
+msgid "Unable to find “%s”. Please check the spelling and try again."
+msgstr "تعذّر العثور على «%s». رجاءً تأكد من الإملاء ثم أعِد المحاولة."
+
+msgid "Unable to find the requested file. Please check the spelling and try again."
+msgstr "تعذّر العثور على الملف المطلوب. رجاء تأكد من الإملاء ثم أعِد المحاولة."
+
+msgid "This location doesn’t appear to be a folder."
+msgstr "المكان ليس مجلدا."
+
+msgid "Don’t have permission to access the requested location."
+msgstr "لا تملك الصلاحيات الكافية للوصول إلى المكان المطلوب."
+
+msgid "“%s” locations are not supported."
+msgstr "أماكن «%s» غير مدعومة."
+
+msgid "Unable to handle this kind of location."
+msgstr "تعذّر معالجة هذا النوع من الأماكن."
+
+msgid "Unhandled error message: %s"
+msgstr "رسالة عُطل غير معروفة: %s"
+
+msgctxt "Noun"
+msgid "Copy"
+msgstr "نسخة"
+
+msgctxt "Noun"
+msgid "Copy %zu"
+msgstr "نسخة %zu"
+
+msgid "Failed to Copy Files"
+msgstr ""
+
+msgid "Failed to Move Files"
+msgstr ""
+
+msgid "Folder Cannot Be Copied Into Itself"
+msgstr ""
+
+msgid "Folder Cannot Be Moved Into Itself"
+msgstr ""
+
+msgid "The destination folder is inside the source folder."
+msgstr "المجلد الوِجهة داخل المجلد المصدر."
+
+msgid "There was an error copying the file into %s."
+msgstr "حدث خطأ أثناء نسخ الملف إلى %s."
+
+msgid "There was an error moving the file into %s."
+msgstr "حدث خطأ عند نقل الملف إلى %s."
+
+msgid "Failed to Delete Files"
+msgstr ""
+
+msgid "%s"
+msgstr ""
+
+msgid "The item could not be renamed."
+msgstr "تعذّر تغيير اسم العنصر."
+
+msgid "The name “%s” is already used in this location. Please use a different name."
+msgstr "الاسم «%s» مستخدم في هذا المكان حاليا. فضلا استخدم اسما آخر."
+
+msgid "There is no “%s” in this location. Perhaps it was just moved or deleted?"
+msgstr "‏«%s» غير موجود في هذا المكان. رُبّما نقل أو حذف؟"
+
+msgid "You do not have the permissions necessary to rename “%s”."
+msgstr "لا تملك التصاريح الكافية لتغيير اسم «%s»."
+
+msgid "The name “%s” is not valid. Please use a different name."
+msgstr "الاسم «%s» غير صالح. رجاء استخدم اسما آخر."
+
+msgid "The name “%s” is too long. Please use a different name."
+msgstr "الاسم «%s» طويل جدا. رجاء استخدم اسما آخر."
+
+msgid "Could not rename “%s” because a process is using it. If it's open in another application, close it before renaming it."
+msgstr "لا يمكن تغيير اسم «%s» لأن هناك عملية تستخدمه. إذا كان مفتوحًا في تطبيقٍ آخر فأغلقه قبل تغيير الاسم."
+
+msgid "Sorry, could not rename “%s” to “%s”: %s"
+msgstr "عفوا، تعذّر تغيير اسم «%s» إلى «%s»:‏ %s"
+
+msgid "Failed to Create Directory “%s”"
+msgstr ""
+
+msgid "There was an error creating the directory in %s."
+msgstr "حدث خطأ عند إنشاء المجلد في %s."
+
+msgid "Failed to Move Files to Trash"
+msgstr ""
+
+msgid "The item cannot be restored from trash"
+msgstr "تعذّر استعادة العنصر إلى المهملات"
+
+msgid "Could not determine original location of “%s” "
+msgstr "تعذّر تحديد مكان «%s» الأصلي "
+
+msgid "_Undo Copy"
+msgstr "_تراجع عن النسخ"
+
+msgid "_Redo Copy"
+msgstr "أ_عد النسخ"
+
+msgid "_Undo Copy %d item"
+msgid_plural "_Undo Copy %d items"
+msgstr[0] "_تراجع عن نسخ %Id عنصر"
+msgstr[1] "_تراجع عن نسخ عنصر واحد"
+msgstr[2] "_تراجع عن نسخ عنصرين"
+msgstr[3] "_تراجع عن نسخ %Id عناصر"
+msgstr[4] "_تراجع عن نسخ %Id عنصرًا"
+msgstr[5] "_تراجع عن نسخ %Id عنصر"
+
+msgid "_Redo Copy %d item"
+msgid_plural "_Redo Copy %d items"
+msgstr[0] "أ_عد نسخ %Id عنصر"
+msgstr[1] "أ_عد نسخ عنصر واحد"
+msgstr[2] "أ_عد نسخ عنصرين"
+msgstr[3] "أ_عد نسخ %Id عناصر"
+msgstr[4] "أ_عد نسخ %Id عنصرًا"
+msgstr[5] "أ_عد نسخ %Id عنصر"
+
+msgid "_Undo Duplicate"
+msgstr "_تراجع عن التكرار"
+
+msgid "_Redo Duplicate"
+msgstr "أعِ_د التكرار"
+
+msgid "_Undo Duplicate %d item"
+msgid_plural "_Undo Duplicate %d items"
+msgstr[0] "_تراجع عن تكرار %Id عنصر"
+msgstr[1] "_تراجع عن مُضاعفة عنصر واحد"
+msgstr[2] "_تراجع عن مُضاعفة عنصرين"
+msgstr[3] "_تراجع عن مُضاعفة %Id عناصر"
+msgstr[4] "_تراجع عن مُضاعفة %Id عنصرا"
+msgstr[5] "_تراجع عن مُضاعفة %Id عنصر"
+
+msgid "_Redo Duplicate %d item"
+msgid_plural "_Redo Duplicate %d items"
+msgstr[0] "أ_عد تكرار %Id عنصر"
+msgstr[1] "أ_عد مُضاعفة عنصر واحد"
+msgstr[2] "أ_عد مُضاعفة عنصرين"
+msgstr[3] "أ_عد مُضاعفة %Id عناصر"
+msgstr[4] "أ_عد مُضاعفة %Id عنصرا"
+msgstr[5] "أ_عد مُضاعفة %Id عنصر"
+
+msgid "_Undo Move"
+msgstr "_تراجع عن النقل"
+
+msgid "_Redo Move"
+msgstr "أ_عد النقل"
+
+msgid "_Undo Move %d item"
+msgid_plural "_Undo Move %d items"
+msgstr[0] "_تراجع عن نقل %Id عنصر"
+msgstr[1] "_تراجع عن نقل عنصر واحد"
+msgstr[2] "_تراجع عن نقل عنصرين"
+msgstr[3] "_تراجع عن نقل %Id عناصر"
+msgstr[4] "_تراجع عن نقل %Id عنصرا"
+msgstr[5] "_تراجع عن نقل %Id عنصر"
+
+msgid "_Redo Move %d item"
+msgid_plural "_Redo Move %d items"
+msgstr[0] "أ_عد نقل %Id عنصر"
+msgstr[1] "أ_عد نقل عنصر واحد"
+msgstr[2] "أ_عد نقل عنصرين"
+msgstr[3] "أ_عد نقل %Id عناصر"
+msgstr[4] "أ_عد نقل %Id عنصرا"
+msgstr[5] "أ_عد نقل %Id عنصر"
+
+msgid "_Undo Rename"
+msgstr "_تراجع عن تغيير الاسم"
+
+msgid "_Redo Rename"
+msgstr "أ_عد تغيير الاسم"
+
+msgid "_Undo Trash"
+msgstr "_تراجع عن النقل للمُهملات"
+
+msgid "_Redo Trash"
+msgstr "أ_عد النقل للمُهملات"
+
+msgid "_Undo Create Folder"
+msgstr "_تراجع عن إنشاء مجلد"
+
+msgid "_Redo Create Folder"
+msgstr "أ_عد إنشاء مجلد"
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "folder;manager;explore;disk;filesystem;"
+msgstr ""
+
+msgid "New Window"
+msgstr "نافذة جديدة"
+
+msgid "Files is the file manager of the atomos Desktop. It provides a simple and integrated way of managing your files and browsing your file system."
+msgstr ""
+
+msgid "Default folder viewer"
+msgstr "عارض المجلدات المبدئي"
+
+msgid "When a folder is visited this viewer is used."
+msgstr ""
+
+msgid "Default sort order"
+msgstr "ترتيب التصنيف المبدئي"
+
+msgid "The default sort-order for viewed items."
+msgstr ""
+
+msgid "Reverse sort order in new windows"
+msgstr "اقلب ترتيب التصنيف في النوافذ الجديدة"
+
+msgid "If true, files in new windows will be sorted in reverse order. I.e., if sorted by name, then instead of sorting the files from “a” to “z”, they will be sorted from “z” to “a”; if sorted by size, instead of being incrementally they will be sorted decrementally."
+msgstr "إذا ضبط كصحيح، سترتب الملفات في النوافذ الجديدة بالإتجاه المعاكس. مثلا، عند الترتيب حسب الاسم سترتب الملفات من \"ي\" إلى \"ا\" عوض أن ترتّب من \"ا\" إلى \"ي\". إذا رتبت بحسب الحجم فسترتب تنازليتا عوضا عن أن ترتب تصاعديا."
+
+msgid "Show hidden files"
+msgstr ""
+
+msgid "Whether files and folders whose names start with a dot, or that a folder's “.hidden” file names, are shown."
+msgstr ""
+
+msgid "Show thumbnails"
+msgstr ""
+
+msgid "Whether an image is shown by a thumbnail of itself rather than by its type's icon. Images are decoded by a confined helper."
+msgstr ""
+
+msgid "Maximum image size for thumbnailing"
+msgstr "حجم الصور الأقصى لعرض المُصّغرات"
+
+msgid "Images over this size (in megabytes) won’t be thumbnailed. The purpose of this setting is to avoid thumbnailing large images that may take a long time to load or use lots of memory."
+msgstr "لن تُصنع مُصّغرات لصور أكبر من هذا الحجم (بالميغابايت). هدف هذا الإعداد تجنب صنع مُصّغرات للصور الكبيرة التي قد تستغرق وقتا طويلا لتحميلها أو قد تستهلك الكثير من الذاكرة."
+
+msgid "Show the sidebar"
+msgstr ""
+
+msgid "If set to true, the sidebar is shown in new windows."
+msgstr ""
+
+msgid "Window width"
+msgstr ""
+
+msgid "The width of the main window, kept when it closes."
+msgstr ""
+
+msgid "Window height"
+msgstr ""
+
+msgid "The height of the main window, kept when it closes."
+msgstr ""
+
+msgid "Whether the navigation window should be maximized"
+msgstr "ما إذا وجب أن تكون نافذة الإبحار مكبّرة"
+
+msgid "Whether the navigation window should be maximized by default."
+msgstr "ما إذا وجب أن تكون نافذة الإبحار مكبّرة مبدئيا."

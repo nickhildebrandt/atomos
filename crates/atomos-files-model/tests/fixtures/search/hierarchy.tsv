@@ -1,0 +1,14 @@
+# The tree upstream's simple search engine is tested on: search_hierarchy
+# of test/test-utilities.c (GNOME Files 52), "%s" filled with "simple" as
+# test/displayless/test-nautilus-search-engine-simple.c fills it, searched
+# for "engine_simple". A row: the path, a slash at the end for a folder, a
+# tab, whether a search finds it at depth 0 (the folder's own entries, as
+# the upstream test runs it and expects 3 hits at its line 70) and at any
+# depth (the port's own expectation), a tab, upstream's line.
+engine_simple	yes yes	test-utilities.c:320
+engine_simple_directory/	yes yes	test-utilities.c:322
+engine_simple_directory/simple_child	no no	test-utilities.c:323
+engine_simple_second_directory/	yes yes	test-utilities.c:325
+engine_simple_second_directory/engine_simple_child	no yes	test-utilities.c:326
+simple_directory/	no no	test-utilities.c:328
+simple_directory/engine_simple_child	no yes	test-utilities.c:329

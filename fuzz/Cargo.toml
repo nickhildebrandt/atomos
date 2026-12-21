@@ -46,6 +46,10 @@ atomos-dhcp = { path = "../crates/atomos-dhcp" }
 atomos-dbus = { path = "../crates/atomos-dbus" }
 atomos-dyndns = { path = "../crates/atomos-dyndns" }
 atomos-engine = { path = "../crates/atomos-engine" }
+atomos-files-model = { path = "../crates/atomos-files-model" }
+# An image Files must not trust, decoded by the thumbnailer's Rust decoders
+# (`decode_thumbnail`).
+atomos-files-thumbnailer = { path = "../crates/atomos-files-thumbnailer" }
 # A machine's hardware as its kernel says it and the record of it
 # (`read_hardware`), and what an image needs of it (`read_requirements`).
 atomos-hardware = { path = "../crates/atomos-hardware" }
@@ -667,6 +671,34 @@ path = "targets/read_position.rs"
 [[bin]]
 name = "read_system_calls"
 path = "targets/read_system_calls.rs"
+
+[[bin]]
+name = "read_location"
+path = "targets/read_location.rs"
+
+[[bin]]
+name = "read_starred"
+path = "targets/read_starred.rs"
+
+[[bin]]
+name = "read_desktop_exec"
+path = "targets/read_desktop_exec.rs"
+
+[[bin]]
+name = "scan_hidden_names"
+path = "targets/scan_hidden_names.rs"
+
+[[bin]]
+name = "read_thumbnail"
+path = "targets/read_thumbnail.rs"
+
+[[bin]]
+name = "read_trash_info"
+path = "targets/read_trash_info.rs"
+
+[[bin]]
+name = "decode_thumbnail"
+path = "targets/decode_thumbnail.rs"
 
 # The workspace's calloop, forked by one line of its manifest (decision 0112):
 # fuzz/ resolves its own graph, so it names the fork again.

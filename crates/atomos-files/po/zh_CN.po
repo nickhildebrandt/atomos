@@ -1,0 +1,848 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-files\n"
+"PO-Revision-Date: 2026-08-07 07:09+0800\n"
+"Last-Translator: lumingzh\n"
+"Language-Team: Chinese China\n"
+"Language: zh_CN\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+
+msgid "New _Window"
+msgstr "新建窗口(_W)"
+
+msgid "_Undo"
+msgstr "撤消(_U)"
+
+msgid "_Redo"
+msgstr "重做(_R)"
+
+msgid "_List View"
+msgstr ""
+
+msgid "_Grid View"
+msgstr ""
+
+#. Translators: a menu item in a group of sorting options in a toolbar menu, with criterions such as "A-Z" or "Last Modified".
+msgctxt "menu item"
+msgid "Sort"
+msgstr "排序"
+
+#. This is used to sort by name in the toolbar view menu
+msgctxt "Sort Criterion"
+msgid "_A-Z"
+msgstr "_A-Z"
+
+#. This is used to sort by name, in descending order in the toolbar view menu
+msgctxt "Sort Criterion"
+msgid "_Z-A"
+msgstr "_Z-A"
+
+msgid "Last _Modified"
+msgstr "最后修改(_M)"
+
+msgid "_First Modified"
+msgstr "最初修改(_F)"
+
+msgid "_Size"
+msgstr "大小(_S)"
+
+msgid "_Type"
+msgstr "类型(_T)"
+
+msgid "Show _Hidden Files"
+msgstr "显示隐藏文件(_H)"
+
+msgid "_Open"
+msgstr "打开(_O)"
+
+msgid "Cu_t"
+msgstr "剪切(_T)"
+
+msgid "_Copy"
+msgstr "复制(_C)"
+
+msgid "Rena_me…"
+msgstr "重命名(_M)…"
+
+msgid "Mo_ve to Trash"
+msgstr "移动到回收站(_V)"
+
+msgid "Restore From Tras_h"
+msgstr ""
+
+msgid "_Delete Permanently…"
+msgstr "永久删除(_D)…"
+
+msgid "_Star"
+msgstr ""
+
+msgid "Un_star"
+msgstr ""
+
+msgid "New _Folder…"
+msgstr "新建文件夹(_F)…"
+
+msgid "_Paste"
+msgstr "粘贴(_P)"
+
+msgid "Select _All"
+msgstr "全选(_A)"
+
+msgid "Empty _Trash…"
+msgstr "清空回收站(_T)…"
+
+msgid "Files"
+msgstr "文件"
+
+msgid "Main Menu"
+msgstr "主菜单"
+
+msgid "Show Sidebar"
+msgstr "显示侧边栏"
+
+msgid "Back"
+msgstr "后退"
+
+msgid "Forward"
+msgstr "前进"
+
+msgid "New Folder"
+msgstr "新建文件夹"
+
+msgid "List View"
+msgstr "列表视图"
+
+msgid "Only the first results are shown. Search a smaller folder to see every match."
+msgstr ""
+
+msgid "_Empty Trash…"
+msgstr "清空回收站(_E)…"
+
+msgid "Content View"
+msgstr "内容视图"
+
+msgid "Name"
+msgstr "名称"
+
+msgid "Size"
+msgstr "大小"
+
+msgid "Location"
+msgstr ""
+
+msgid "Modified"
+msgstr "修改时间"
+
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgid "translator-credits"
+msgstr ""
+"Wang Jian <lark@linux.net.cn>\n"
+"Sarah Smith <sarahs@redhat.com>\n"
+"Funda Wang <fundawang@linux.net.cn>\n"
+"Richard Ma <richard.ma.19850509@gmail.com>\n"
+"Xhacker Liu <liu.dongyuan@gmail.com>\n"
+"朱涛 <bill_zt@sina.com>\n"
+"Lele Long <schemacs@gmail.com>\n"
+"YunQiang Su <wzssyqa@gmail.com>\n"
+"Aron Xu <happyaron.xu@gmail.com>\n"
+"Cheng Lu <chenglu1990@gmail.com>\n"
+"Wylmer Wang <wantinghard@gmail.com>\n"
+"eternalhui <www.eternalhui@gmail.com>\n"
+"Tong Hui <tonghuix@gmail.com>\n"
+"Mingye Wang <arthur2e5@gmail.com>\n"
+"Mingcong Bai <jeffbai@aosc.xyz>\n"
+"xcffl <xcffl@outlook.com>\n"
+"Dingzhonghen <wsxy162@gmail.com>\n"
+"Yuchen Guo <egyc@live.com>\n"
+"lumingzh <lumingzh@qq.com>\n"
+"Weiyi Xu <xuweiyi0923@gmail.com>\n"
+"Victor_Trista <ljlzjzm@hotmail.com>\n"
+"Eni <enigma@petalmail.com>\n"
+"Luke Na <narukeu@outlook.com>"
+
+msgid "_Preferences"
+msgstr "首选项(_P)"
+
+msgid "_Keyboard Shortcuts"
+msgstr "键盘快捷键(_K)"
+
+msgid "_Help"
+msgstr "帮助(_H)"
+
+msgid "Part of the atomos Desktop."
+msgstr ""
+
+#. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
+msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
+msgstr ""
+
+#. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
+msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
+msgstr ""
+
+#. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
+msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
+msgstr ""
+
+#. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
+msgid "Authors of %s"
+msgstr ""
+
+msgid "GNU General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU General Public License, version 3 or later"
+msgstr ""
+
+msgid "GNU Library General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 2.1 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 3 or later"
+msgstr ""
+
+msgid "Apache License, Version 2.0"
+msgstr ""
+
+msgid "The manual is not installed"
+msgstr ""
+
+msgid "The manual could not be opened"
+msgstr ""
+
+msgid "Operations"
+msgstr ""
+
+msgid "Cancel"
+msgstr "取消"
+
+msgid "Finished"
+msgstr ""
+
+msgid "Cancelled"
+msgstr "已取消"
+
+#. Translators: %d is how many operations ended while no window of the app was open
+msgid "%d operation has ended"
+msgid_plural "%d operations have ended"
+msgstr[0] ""
+
+msgid "Operations are running"
+msgstr ""
+
+msgid "Search"
+msgstr "搜索"
+
+msgid "View Options"
+msgstr "视图选项"
+
+msgid "Access and organize files"
+msgstr "访问和组织文件"
+
+msgid "_About Files"
+msgstr "关于文件(_A)"
+
+msgid "Show the version of the program."
+msgstr "显示程序的版本。"
+
+msgid "[URI…]"
+msgstr "[URI…]"
+
+msgid "Home"
+msgstr "主文件夹"
+
+msgid "Open Personal Folder"
+msgstr "打开个人文件夹"
+
+msgid "Recent"
+msgstr "最近"
+
+msgid "Recent Files"
+msgstr "最近的文件"
+
+msgid "Starred"
+msgstr "收藏"
+
+msgid "Starred Files"
+msgstr "星标的文件"
+
+msgid "Trash"
+msgstr "回收站"
+
+msgid "Open Trash"
+msgstr "打开回收站"
+
+msgid "Operating System"
+msgstr "操作系统"
+
+msgid "_Folder Name"
+msgstr "文件夹名(_F)"
+
+msgid "_Create"
+msgstr "创建(_C)"
+
+msgid "Rename File"
+msgstr "重命名文件"
+
+msgid "Rename Folder"
+msgstr "重命名文件夹"
+
+msgid "New Filename"
+msgstr "新文件名"
+
+msgid "_Rename"
+msgstr "重命名(_R)"
+
+msgid "Folder is Empty"
+msgstr "文件夹为空"
+
+msgid "No Results Found"
+msgstr "未找到结果"
+
+msgid "Trash is Empty"
+msgstr "回收站为空"
+
+msgid "No Starred Files"
+msgstr "无收藏文件"
+
+msgid "No Recent Files"
+msgstr "无最近文件"
+
+msgid "Loading…"
+msgstr "正在加载…"
+
+msgid "Searching…"
+msgstr "正在搜索…"
+
+#. Translators: only one item has been changed and %s is its name.
+msgid "“%s” moved to trash"
+msgstr "已将“%s”移至回收站"
+
+#. Translators: %d is a number of files.
+msgid "%d file moved to trash"
+msgid_plural "%d files moved to trash"
+msgstr[0] "已将 %d 个文件移至回收站"
+
+#. Translators: only one item has been changed and %s is its name.
+msgid "“%s” unstarred"
+msgstr "已取消收藏“%s”"
+
+#. Translators: %d is a number of files.
+msgid "%d file unstarred"
+msgid_plural "%d files unstarred"
+msgstr[0] "已取消收藏 %d 个文件"
+
+msgid "Undo"
+msgstr "撤消"
+
+#. Translators: the first %s is the name of a file, the second the name of the folder it goes to.
+msgid "Copying “%s” to “%s”"
+msgstr "正在复制“%s”到“%s”"
+
+#. Translators: %d is a number of files, %s the name of the folder they go to.
+msgid "Copying %'d file to “%s”"
+msgid_plural "Copying %'d files to “%s”"
+msgstr[0] "正在复制 %'d 个文件到“%s”"
+
+#. Translators: the first %s is the name of a file, the second the name of the folder it goes to.
+msgid "Moving “%s” to “%s”"
+msgstr "正在移动“%s”到“%s”"
+
+#. Translators: %d is a number of files, %s the name of the folder they go to.
+msgid "Moving %'d file to “%s”"
+msgid_plural "Moving %'d files to “%s”"
+msgstr[0] "正在移动 %'d 个文件到“%s”"
+
+#. Translators: %s is the name of a file or folder.
+msgid "Trashing “%s”"
+msgstr "正在回收“%s”"
+
+#. Translators: %d is a number of files.
+msgid "Trashing %'d file"
+msgid_plural "Trashing %'d files"
+msgstr[0] "正在回收 %'d 个文件"
+
+#. Translators: %s is the name of a file or folder.
+msgid "Could Not Display “%s”"
+msgstr "无法显示“%s”"
+
+#. Translators: %s is a type of file, such as PNG image.
+msgid "There is no app installed for “%s” files"
+msgstr "没有能处理“%s”文件的应用"
+
+#. Translators: %s is the name of a file or folder.
+msgid "Unable to access “%s”"
+msgstr "无法访问“%s”"
+
+msgid "Cannot paste files into Starred"
+msgstr "无法粘贴文件至收藏"
+
+msgid "Cannot paste files into Recent"
+msgstr "无法粘贴文件至最近"
+
+msgid "Cannot paste files into Trash"
+msgstr "无法粘贴文件至回收站"
+
+#. Translators: %s is the name of a file or folder.
+msgid "Restoring “%s”"
+msgstr ""
+
+#. Translators: %d is a number of files.
+msgid "Restoring %'d file"
+msgid_plural "Restoring %'d files"
+msgstr[0] ""
+
+msgid "The operation could not be finished."
+msgstr ""
+
+#. Translators: %s is the name of a file or folder.
+msgid "Permanently Delete “%s”?"
+msgstr "永久删除“%s”？"
+
+#. Translators: %d is a number of files.
+msgid "Permanently Delete %'d Selected Item?"
+msgid_plural "Permanently Delete %'d Selected Items?"
+msgstr[0] "要永久删除这 %'d 个选中项吗？"
+
+msgid "Permanently deleted items can not be restored"
+msgstr "永久删除的项目无法恢复"
+
+msgid "_Delete"
+msgstr "删除(_D)"
+
+msgid "_Cancel"
+msgstr "取消(_C)"
+
+msgid "Empty Trash?"
+msgstr "清空回收站？"
+
+msgid "All items in the Trash will be permanently deleted"
+msgstr "回收站中的所有项目将被永久删除"
+
+msgid "Empty _Trash"
+msgstr "清空回收站(_T)"
+
+msgid "Emptying Trash"
+msgstr "正在清空回收站"
+
+#. Translators: %s is the name of a file or folder.
+msgid "Deleting “%s”"
+msgstr "正在删除“%s”"
+
+#. Translators: %d is a number of files.
+msgid "Deleting %'d file"
+msgid_plural "Deleting %'d files"
+msgstr[0] "正在删除 %'d 个文件"
+
+msgctxt "shortcuts dialog"
+msgid "App"
+msgstr "应用"
+
+msgctxt "shortcuts dialog"
+msgid "Actions"
+msgstr "动作"
+
+msgctxt "shortcuts dialog"
+msgid "View"
+msgstr "视图"
+
+msgctxt "shortcuts dialog"
+msgid "Select"
+msgstr "选择"
+
+msgctxt "shortcuts dialog"
+msgid "Navigation"
+msgstr "导航"
+
+msgctxt "shortcuts dialog"
+msgid "Search"
+msgstr "搜索"
+
+msgctxt "shortcuts dialog"
+msgid "Windows & Tabs"
+msgstr "窗口与标签页"
+
+msgctxt "shortcuts dialog"
+msgid "Open"
+msgstr "打开"
+
+msgctxt "shortcuts dialog"
+msgid "Open Context Menu"
+msgstr "打开上下文菜单"
+
+msgctxt "shortcuts dialog"
+msgid "Create Folder"
+msgstr "新建文件夹"
+
+msgctxt "shortcuts dialog"
+msgid "Cut"
+msgstr "剪切"
+
+msgctxt "shortcuts dialog"
+msgid "Copy"
+msgstr "复制"
+
+msgctxt "shortcuts dialog"
+msgid "Paste"
+msgstr "粘贴"
+
+msgctxt "shortcuts dialog"
+msgid "Rename"
+msgstr "重命名"
+
+msgctxt "shortcuts dialog"
+msgid "Undo"
+msgstr "撤消"
+
+msgctxt "shortcuts dialog"
+msgid "Redo"
+msgstr "重做"
+
+msgctxt "shortcuts dialog"
+msgid "Move to Trash"
+msgstr "移至回收站"
+
+msgctxt "shortcuts dialog"
+msgid "List View"
+msgstr "列表视图"
+
+msgctxt "shortcuts dialog"
+msgid "Grid View"
+msgstr "网格视图"
+
+msgctxt "shortcuts dialog"
+msgid "Refresh View"
+msgstr "刷新视图"
+
+msgctxt "shortcuts dialog"
+msgid "Show/Hide Hidden Files"
+msgstr "显示/隐藏隐藏文件"
+
+msgctxt "shortcuts dialog"
+msgid "Show/Hide Sidebar"
+msgstr "显示/隐藏侧边栏"
+
+msgctxt "shortcuts dialog"
+msgid "Select All"
+msgstr "全选"
+
+msgctxt "shortcuts dialog"
+msgid "Go Back"
+msgstr "后退"
+
+msgctxt "shortcuts dialog"
+msgid "Go Forward"
+msgstr "前进"
+
+msgctxt "shortcuts dialog"
+msgid "Go Up"
+msgstr "上级"
+
+msgctxt "shortcuts dialog"
+msgid "Go to Home Folder"
+msgstr "前往主文件夹"
+
+msgctxt "shortcuts dialog"
+msgid "Enter Location"
+msgstr "输入位置"
+
+msgctxt "shortcuts dialog"
+msgid "Location Bar With Root Location"
+msgstr "以根目录作为位置栏起点"
+
+msgctxt "shortcuts dialog"
+msgid "Location Bar With Home Location"
+msgstr "以主目录作为位置栏起点"
+
+msgctxt "shortcuts dialog"
+msgid "Search Current Folder"
+msgstr "搜索当前文件夹"
+
+msgctxt "shortcuts dialog"
+msgid "New Window"
+msgstr "新建窗口"
+
+msgctxt "shortcuts dialog"
+msgid "Close Window or Tab"
+msgstr "关闭窗口或标签页"
+
+msgctxt "shortcuts dialog"
+msgid "Shortcuts"
+msgstr "快捷键"
+
+msgctxt "shortcuts dialog"
+msgid "Show Help"
+msgstr "显示帮助"
+
+msgctxt "shortcuts dialog"
+msgid "Quit"
+msgstr "退出"
+
+msgctxt "shortcuts dialog"
+msgid "Main Menu"
+msgstr ""
+
+msgid "File names cannot contain “/”"
+msgstr "文件名中不能包含“/”"
+
+msgid "Folder names cannot contain “/”"
+msgstr "文件夹名中不能包含“/”"
+
+msgid "A file cannot be called “.” or “..”"
+msgstr "文件不能命名为“.”或“..”"
+
+msgid "A folder cannot be called “.” or “..”"
+msgstr "文件夹不能命名为“.”或“..”"
+
+msgid "File name is too long"
+msgstr "文件名过长"
+
+msgid "Folder name is too long"
+msgstr "文件夹名过长"
+
+msgid "Files with “.” at the beginning of their name are hidden"
+msgstr "文件名以“.”为首将被隐藏"
+
+msgid "Folders with “.” at the beginning of their name are hidden"
+msgstr "文件夹名以“.”为首将被隐藏"
+
+msgid "A file with that name already exists"
+msgstr "同名文件已存在"
+
+msgid "A folder with that name already exists"
+msgstr "同名文件夹已存在"
+
+msgid "Oops! Something went wrong."
+msgstr "出错了。"
+
+msgid "Unable to find “%s”. Please check the spelling and try again."
+msgstr "无法找到“%s”。请检查拼写后重试。"
+
+msgid "Unable to find the requested file. Please check the spelling and try again."
+msgstr "无法找到请求的文件。请检查拼写后重试。"
+
+msgid "This location doesn’t appear to be a folder."
+msgstr "该位置似乎不是文件夹。"
+
+msgid "Don’t have permission to access the requested location."
+msgstr "没有访问请求位置的权限。"
+
+msgid "“%s” locations are not supported."
+msgstr "不支持“%s”位置。"
+
+msgid "Unable to handle this kind of location."
+msgstr "这类位置无法处理。"
+
+msgid "Unhandled error message: %s"
+msgstr "无法处理的错误消息：%s"
+
+msgctxt "Noun"
+msgid "Copy"
+msgstr "副本"
+
+msgctxt "Noun"
+msgid "Copy %zu"
+msgstr "副本 %zu"
+
+msgid "Failed to Copy Files"
+msgstr ""
+
+msgid "Failed to Move Files"
+msgstr ""
+
+msgid "Folder Cannot Be Copied Into Itself"
+msgstr ""
+
+msgid "Folder Cannot Be Moved Into Itself"
+msgstr ""
+
+msgid "The destination folder is inside the source folder."
+msgstr "目标文件夹位于源文件夹内。"
+
+msgid "There was an error copying the file into %s."
+msgstr "将文件复制到 %s 时出错。"
+
+msgid "There was an error moving the file into %s."
+msgstr "将文件移动到 %s 时出错。"
+
+msgid "Failed to Delete Files"
+msgstr ""
+
+msgid "%s"
+msgstr ""
+
+msgid "The item could not be renamed."
+msgstr "无法重命名项目。"
+
+msgid "The name “%s” is already used in this location. Please use a different name."
+msgstr "此位置中已经有名称为“%s”的项目。请使用其他名称。"
+
+msgid "There is no “%s” in this location. Perhaps it was just moved or deleted?"
+msgstr "此位置没有“%s”。也许它刚被移动或删除？"
+
+msgid "You do not have the permissions necessary to rename “%s”."
+msgstr "没有重命名“%s”所需的权限。"
+
+msgid "The name “%s” is not valid. Please use a different name."
+msgstr "名称“%s”无效。请换个名称。"
+
+msgid "The name “%s” is too long. Please use a different name."
+msgstr "名称“%s”太长。请换个名称。"
+
+msgid "Could not rename “%s” because a process is using it. If it's open in another application, close it before renaming it."
+msgstr "无法重命名“%s”，因为有进程正在使用它。如果它被其他应用打开，请在重命名前将其关闭。"
+
+msgid "Sorry, could not rename “%s” to “%s”: %s"
+msgstr "抱歉，无法将“%s”重命名为“%s”：%s"
+
+msgid "Failed to Create Directory “%s”"
+msgstr ""
+
+msgid "There was an error creating the directory in %s."
+msgstr "在 %s 中新建目录时出错。"
+
+msgid "Failed to Move Files to Trash"
+msgstr ""
+
+msgid "The item cannot be restored from trash"
+msgstr "该项目无法从回收站中恢复"
+
+msgid "Could not determine original location of “%s” "
+msgstr "无法确定“%s”的原始位置 "
+
+msgid "_Undo Copy"
+msgstr "撤消复制(_U)"
+
+msgid "_Redo Copy"
+msgstr "重做复制(_R)"
+
+msgid "_Undo Copy %d item"
+msgid_plural "_Undo Copy %d items"
+msgstr[0] "撤消复制 %d 个项目(_U)"
+
+msgid "_Redo Copy %d item"
+msgid_plural "_Redo Copy %d items"
+msgstr[0] "重做复制 %d 个项目(_R)"
+
+msgid "_Undo Duplicate"
+msgstr "撤消制作副本(_U)"
+
+msgid "_Redo Duplicate"
+msgstr "重做制作副本(_R)"
+
+msgid "_Undo Duplicate %d item"
+msgid_plural "_Undo Duplicate %d items"
+msgstr[0] "撤消为 %d 个项目制作副本(_U)"
+
+msgid "_Redo Duplicate %d item"
+msgid_plural "_Redo Duplicate %d items"
+msgstr[0] "重做为 %d 个项目制作副本(_R)"
+
+msgid "_Undo Move"
+msgstr "撤消移动(_U)"
+
+msgid "_Redo Move"
+msgstr "重做移动(_R)"
+
+msgid "_Undo Move %d item"
+msgid_plural "_Undo Move %d items"
+msgstr[0] "撤消移动 %d 个项目(_U)"
+
+msgid "_Redo Move %d item"
+msgid_plural "_Redo Move %d items"
+msgstr[0] "重做移动 %d 个项目(_R)"
+
+msgid "_Undo Rename"
+msgstr "撤消重命名(_U)"
+
+msgid "_Redo Rename"
+msgstr "重做重命名(_R)"
+
+msgid "_Undo Trash"
+msgstr "撤消回收(_U)"
+
+msgid "_Redo Trash"
+msgstr "重做回收(_R)"
+
+msgid "_Undo Create Folder"
+msgstr "撤消新建文件夹(_U)"
+
+msgid "_Redo Create Folder"
+msgstr "重做新建文件夹(_R)"
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "folder;manager;explore;disk;filesystem;"
+msgstr ""
+
+msgid "New Window"
+msgstr "新建窗口"
+
+msgid "Files is the file manager of the atomos Desktop. It provides a simple and integrated way of managing your files and browsing your file system."
+msgstr ""
+
+msgid "Default folder viewer"
+msgstr "默认文件夹视图"
+
+msgid "When a folder is visited this viewer is used."
+msgstr ""
+
+msgid "Default sort order"
+msgstr "默认排序方式"
+
+msgid "The default sort-order for viewed items."
+msgstr ""
+
+msgid "Reverse sort order in new windows"
+msgstr "在新窗口中逆向排序"
+
+msgid "If true, files in new windows will be sorted in reverse order. I.e., if sorted by name, then instead of sorting the files from “a” to “z”, they will be sorted from “z” to “a”; if sorted by size, instead of being incrementally they will be sorted decrementally."
+msgstr "如果为 true，新窗口中的文件将逆向排序。即如果是按照名称排序的话，会将“z”排在最前面，将“a”排在最后面；如果是按照大小排序的话，会将最大的文件排在最前面，将最小的文件排在最后面。"
+
+msgid "Show hidden files"
+msgstr ""
+
+msgid "Whether files and folders whose names start with a dot, or that a folder's “.hidden” file names, are shown."
+msgstr ""
+
+msgid "Show thumbnails"
+msgstr ""
+
+msgid "Whether an image is shown by a thumbnail of itself rather than by its type's icon. Images are decoded by a confined helper."
+msgstr ""
+
+msgid "Maximum image size for thumbnailing"
+msgstr "缩略图的最大尺寸"
+
+msgid "Images over this size (in megabytes) won’t be thumbnailed. The purpose of this setting is to avoid thumbnailing large images that may take a long time to load or use lots of memory."
+msgstr "大于此大小（以兆字节计）的图像将不会生成缩略图。此设置的目的是避免为处理大图像的缩略图而消耗过多时间用来加载以及占用过多内存。"
+
+msgid "Show the sidebar"
+msgstr ""
+
+msgid "If set to true, the sidebar is shown in new windows."
+msgstr ""
+
+msgid "Window width"
+msgstr ""
+
+msgid "The width of the main window, kept when it closes."
+msgstr ""
+
+msgid "Window height"
+msgstr ""
+
+msgid "The height of the main window, kept when it closes."
+msgstr ""
+
+msgid "Whether the navigation window should be maximized"
+msgstr "是否最大化导航窗口"
+
+msgid "Whether the navigation window should be maximized by default."
+msgstr "是否默认最大化导航窗口。"

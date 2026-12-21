@@ -1055,6 +1055,7 @@ GPL_CRATES+=(atomos-sound-recorder atomos-sound-recorder-model)
 GPL_CRATES+=(atomos-archive-manager atomos-archive-manager-model)
 GPL_CRATES+=(atomos-compositor atomos-multiprecision)
 GPL_CRATES+=(atomos-text-editor atomos-text-editor-model)
+GPL_CRATES+=(atomos-files atomos-files-model atomos-files-thumbnailer)
 
 # The crates of the atomos Desktop that run on GLib's main loop (§14,
 # decision 0103): the apps, their kit and their harness, which alone may be
@@ -1599,6 +1600,15 @@ check_dependency_direction() {
         # kernel's interface, which opens an .editorconfig file without waiting.
         "atomos-text-editor-model:"
         "atomos-text-editor: atomos-text-editor-model atomos-desktop-kit atomos-gettext atomos-journal atomos-syscall atomos-version"
+        # Files: the model on the kernel's interface, which its operations
+        # write through, and on the helpers' launcher, which starts the one
+        # helper it allows -- the thumbnailer, which decodes an image it
+        # must not trust (decision 0139); the helper on the model, whose
+        # protocol it speaks, and on the confinement it lays; the program
+        # GPL as it ports GNOME Files, on the desktop kit.
+        "atomos-files-model: atomos-confinement atomos-gettext atomos-mounts atomos-syscall"
+        "atomos-files-thumbnailer: atomos-confinement atomos-files-model"
+        "atomos-files: atomos-files-model atomos-desktop-kit atomos-gettext atomos-journal atomos-version"
     )
     # The edges as Cargo reads them (D6): a dependency renamed with
     # `package =`, one under [target.'cfg(...)'.dependencies], one inherited
@@ -2392,7 +2402,9 @@ check_no_external_commands() {
     # under another -- `use std::process::{Stdio, Command as C}` -- or a
     # glob of the module is read from the use declarations themselves
     # (rust_imports), whatever lines they span.
-    local pattern='process::Command|process::Child|Command::new|\bexec(v|vp|ve|vpe|l|lp|le)\b|\bfexecve\b|posix_spawn|\blibc::(system|popen)\b|\bpidfd_spawn\b'
+    # A word whole: `process::ChildStatus`, a child's end as atomos-syscall
+    # says it, starts nothing.
+    local pattern='process::Command\b|process::Child\b|Command::new|\bexec(v|vp|ve|vpe|l|lp|le)\b|\bfexecve\b|posix_spawn|\blibc::(system|popen)\b|\bpidfd_spawn\b'
     local starters='std::process::(Command|Child|\*)|std::os::unix::process::(CommandExt|\*)|libc::(system|popen|exec[a-z]*|fexecve|posix_spawn[a-z_]*|\*)'
     # The handover is not an invocation. §3 forbids a build depending on another
     # program being installed; `atomos-init` is PID 1 on the target and its last
@@ -8082,6 +8094,9 @@ oracle_groups() {
         # The JUnit report atomos test writes, read by Python's XML parser as
         # a CI's reader reads it.
         "atomos-cli:python3:python_s_xml_reader"
+        # The Files' settings schema, compiled by GLib's compiler, held to
+        # the committed fixture its window tests open settings from.
+        "atomos-files:/usr/bin/glib-compile-schemas"
     )
 }
 

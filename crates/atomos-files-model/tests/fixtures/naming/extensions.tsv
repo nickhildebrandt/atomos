@@ -1,0 +1,27 @@
+# Where a name's extension starts: nautilus_filename_get_extension of GNOME
+# Files 52 (src/nautilus-filename-utilities.c), which naming::extension_start
+# ports. A row: the name, a tab, the extension, a tab, where the row comes
+# from -- upstream's test/displayless/test-filename-utilities.c and its line,
+# or "port" for a row the port adds from upstream's code. No row departs.
+abc		test-filename-utilities.c:9
+abcdef		test-filename-utilities.c:10
+abc.def	.def	test-filename-utilities.c:11
+abc.def ghi		test-filename-utilities.c:12
+abc.def.ghi	.ghi	test-filename-utilities.c:13
+abc.def.ghi	.ghi	test-filename-utilities.c:18
+abcdefghi		test-filename-utilities.c:22
+abc.gz	.gz	test-filename-utilities.c:30
+abc.def.gz	.gz	test-filename-utilities.c:31
+abc.tar.gz	.tar.gz	test-filename-utilities.c:32
+.bashrc		port
+.foo.txt	.txt	port
+.tar.gz	.gz	port
+a.tar.gz	.tar.gz	port
+x.tar	.tar	port
+a.		port
+...		port
+foo...txt	.txt	port
+foo...		port
+a.b c		port
+		port
+.		port

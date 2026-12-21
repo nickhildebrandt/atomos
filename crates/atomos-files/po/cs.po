@@ -1,0 +1,870 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-files\n"
+"PO-Revision-Date: 2026-12-16 19:24+0100\n"
+"Last-Translator: Patrik Sivek\n"
+"Language-Team: Czech\n"
+"Language: cs\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=3; plural=(n==1) ? 0 : (n>=2 && n<=4) ? 1 : 2;\n"
+
+msgid "New _Window"
+msgstr "Nové o_kno"
+
+msgid "_Undo"
+msgstr "_Zpět"
+
+msgid "_Redo"
+msgstr "Zno_vu"
+
+msgid "_List View"
+msgstr ""
+
+msgid "_Grid View"
+msgstr ""
+
+#. Translators: a menu item in a group of sorting options in a toolbar menu, with criterions such as "A-Z" or "Last Modified".
+msgctxt "menu item"
+msgid "Sort"
+msgstr "Řadit podle"
+
+#. This is used to sort by name in the toolbar view menu
+msgctxt "Sort Criterion"
+msgid "_A-Z"
+msgstr "_A-Ž"
+
+#. This is used to sort by name, in descending order in the toolbar view menu
+msgctxt "Sort Criterion"
+msgid "_Z-A"
+msgstr "_Ž-A"
+
+msgid "Last _Modified"
+msgstr "Naposledy z_měněno"
+
+msgid "_First Modified"
+msgstr "_Poprvé změněno"
+
+msgid "_Size"
+msgstr "Veliko_st"
+
+msgid "_Type"
+msgstr "_Typ"
+
+msgid "Show _Hidden Files"
+msgstr "Zobrazovat _skryté soubory"
+
+msgid "_Open"
+msgstr "_Otevřít"
+
+msgid "Cu_t"
+msgstr "_Vyjmout"
+
+msgid "_Copy"
+msgstr "_Kopírovat"
+
+msgid "Rena_me…"
+msgstr "Přej_menovat…"
+
+msgid "Mo_ve to Trash"
+msgstr "Pře_sunout do koše"
+
+msgid "Restore From Tras_h"
+msgstr "O_bnovit z koše"
+
+msgid "_Delete Permanently…"
+msgstr "_Smazat trvale…"
+
+msgid "_Star"
+msgstr ""
+
+msgid "Un_star"
+msgstr ""
+
+msgid "New _Folder…"
+msgstr "Nová _složka…"
+
+msgid "_Paste"
+msgstr "V_ložit"
+
+msgid "Select _All"
+msgstr "Vybr_at vše"
+
+msgid "Empty _Trash…"
+msgstr "Vyprázdnit _koš…"
+
+msgid "Files"
+msgstr "Soubory"
+
+msgid "Main Menu"
+msgstr "Hlavní nabídka"
+
+msgid "Show Sidebar"
+msgstr "Zobrazovat postranní panel"
+
+msgid "Back"
+msgstr "Zpět"
+
+msgid "Forward"
+msgstr "Vpřed"
+
+msgid "New Folder"
+msgstr "Nová složka"
+
+msgid "List View"
+msgstr "Seznamové zobrazení"
+
+msgid "Only the first results are shown. Search a smaller folder to see every match."
+msgstr ""
+
+msgid "_Empty Trash…"
+msgstr "_Vyprázdnit koš…"
+
+msgid "Content View"
+msgstr "Zobrazení obsahu"
+
+msgid "Name"
+msgstr "Název"
+
+msgid "Size"
+msgstr "Velikost"
+
+msgid "Location"
+msgstr ""
+
+msgid "Modified"
+msgstr "Změněno"
+
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgid "translator-credits"
+msgstr ""
+"Michal Bukovjan <bukm@centrum.cz>\n"
+"Miloslav Trmač <mitr@volny.cz>\n"
+"Jakub Friedl <jfriedl@suse.cz>\n"
+"Petr Tomeš <ptomes@gmail.com>\n"
+"Lukáš Novotný <lukasnov@cvs.gnome.org>\n"
+"Kamil Páral <ripper42@gmail.com>\n"
+"Petr Kovář <pknbe@volny.cz>\n"
+"Lucas Lommer <llommer@svn.gnome.org>\n"
+"Tomas Bzatek <tbzatek@redhat.com>\n"
+"Marek Černocký <marek@manet.cz>\n"
+"Adam Matoušek <adamatousek@gmail.com>\n"
+"Vojtěch Perník <translations@pervoj.cz>\n"
+"Daniel Rusek <mail@asciiwolf.com>\n"
+"Dagobert Janota <janotadag@gmail.com>\n"
+"Patrik Sivek <patriksivek@gnome.org>"
+
+msgid "_Preferences"
+msgstr "_Předvolby"
+
+msgid "_Keyboard Shortcuts"
+msgstr "_Klávesové zkratky"
+
+msgid "_Help"
+msgstr "_Nápověda"
+
+msgid "Part of the atomos Desktop."
+msgstr ""
+
+#. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
+msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
+msgstr ""
+
+#. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
+msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
+msgstr ""
+
+#. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
+msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
+msgstr ""
+
+#. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
+msgid "Authors of %s"
+msgstr ""
+
+msgid "GNU General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU General Public License, version 3 or later"
+msgstr ""
+
+msgid "GNU Library General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 2.1 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 3 or later"
+msgstr ""
+
+msgid "Apache License, Version 2.0"
+msgstr ""
+
+msgid "The manual is not installed"
+msgstr ""
+
+msgid "The manual could not be opened"
+msgstr ""
+
+msgid "Operations"
+msgstr ""
+
+msgid "Cancel"
+msgstr "Zrušit"
+
+msgid "Finished"
+msgstr ""
+
+msgid "Cancelled"
+msgstr "Zrušeno"
+
+#. Translators: %d is how many operations ended while no window of the app was open
+msgid "%d operation has ended"
+msgid_plural "%d operations have ended"
+msgstr[0] ""
+msgstr[1] ""
+msgstr[2] ""
+
+msgid "Operations are running"
+msgstr ""
+
+msgid "Search"
+msgstr "Hledat"
+
+msgid "View Options"
+msgstr "Volby zobrazení"
+
+msgid "Access and organize files"
+msgstr "Přístup k souborům a jejich správa"
+
+msgid "_About Files"
+msgstr "O _aplikaci Soubory"
+
+msgid "Show the version of the program."
+msgstr "Zobrazit verzi programu."
+
+msgid "[URI…]"
+msgstr "[URI…]"
+
+msgid "Home"
+msgstr "Domů"
+
+msgid "Open Personal Folder"
+msgstr "Otevřít osobní složku"
+
+msgid "Recent"
+msgstr "Nedávné"
+
+msgid "Recent Files"
+msgstr "Nedávné soubory"
+
+msgid "Starred"
+msgstr "Oblíbené"
+
+msgid "Starred Files"
+msgstr "Oblíbené soubory"
+
+msgid "Trash"
+msgstr "Koš"
+
+msgid "Open Trash"
+msgstr "Otevřít koš"
+
+msgid "Operating System"
+msgstr "Operační systém"
+
+msgid "_Folder Name"
+msgstr "_Název složky"
+
+msgid "_Create"
+msgstr "_Vytvořit"
+
+msgid "Rename File"
+msgstr "Přejmenovat soubor"
+
+msgid "Rename Folder"
+msgstr "Přejmenovat složku"
+
+msgid "New Filename"
+msgstr "Nový název souboru"
+
+msgid "_Rename"
+msgstr "Přej_menovat"
+
+msgid "Folder is Empty"
+msgstr "Složka je prázdná"
+
+msgid "No Results Found"
+msgstr "Nenalezeny žádné výsledky"
+
+msgid "Trash is Empty"
+msgstr "Koš je prázdný"
+
+msgid "No Starred Files"
+msgstr "Žádné oblíbené soubory"
+
+msgid "No Recent Files"
+msgstr "Žádné nedávné soubory"
+
+msgid "Loading…"
+msgstr "Načítá se…"
+
+msgid "Searching…"
+msgstr "Hledá se…"
+
+#. Translators: only one item has been changed and %s is its name.
+msgid "“%s” moved to trash"
+msgstr "„%s“ byl přesunut do koše"
+
+#. Translators: %d is a number of files.
+msgid "%d file moved to trash"
+msgid_plural "%d files moved to trash"
+msgstr[0] "%d soubor byl přesunut do koše"
+msgstr[1] "%d soubory byly přesunuty do koše"
+msgstr[2] "%d souborů bylo přesunuto do koše"
+
+#. Translators: only one item has been changed and %s is its name.
+msgid "“%s” unstarred"
+msgstr "„%s“ byl odebrán z oblíbených"
+
+#. Translators: %d is a number of files.
+msgid "%d file unstarred"
+msgid_plural "%d files unstarred"
+msgstr[0] "Z oblíbených byl odebrán %d soubor"
+msgstr[1] "Z oblíbených byly odebrány %d soubory"
+msgstr[2] "Z oblíbených bylo odebráno %d souborů"
+
+msgid "Undo"
+msgstr "Zpět"
+
+#. Translators: the first %s is the name of a file, the second the name of the folder it goes to.
+msgid "Copying “%s” to “%s”"
+msgstr "Kopíruje se „%s“ do „%s“"
+
+#. Translators: %d is a number of files, %s the name of the folder they go to.
+msgid "Copying %'d file to “%s”"
+msgid_plural "Copying %'d files to “%s”"
+msgstr[0] "Kopíruje se %'d soubor do „%s“"
+msgstr[1] "Kopírují se %'d soubory do „%s“"
+msgstr[2] "Kopíruje se %'d souborů do „%s“"
+
+#. Translators: the first %s is the name of a file, the second the name of the folder it goes to.
+msgid "Moving “%s” to “%s”"
+msgstr "Přesouvá se „%s“ do „%s“"
+
+#. Translators: %d is a number of files, %s the name of the folder they go to.
+msgid "Moving %'d file to “%s”"
+msgid_plural "Moving %'d files to “%s”"
+msgstr[0] "Přesouvá se %'d soubor do „%s“"
+msgstr[1] "Přesouvají se %'d soubory do „%s“"
+msgstr[2] "Přesouvá se %'d souborů do „%s“"
+
+#. Translators: %s is the name of a file or folder.
+msgid "Trashing “%s”"
+msgstr "Vyhazuje se „%s“ do koše"
+
+#. Translators: %d is a number of files.
+msgid "Trashing %'d file"
+msgid_plural "Trashing %'d files"
+msgstr[0] "Vyhazuje se %'d soubor do koše"
+msgstr[1] "Vyhazují se %'d soubory do koše"
+msgstr[2] "Vyhazuje se %'d souborů do koše"
+
+#. Translators: %s is the name of a file or folder.
+msgid "Could Not Display “%s”"
+msgstr "Nelze zobrazit „%s“."
+
+#. Translators: %s is a type of file, such as PNG image.
+msgid "There is no app installed for “%s” files"
+msgstr "Pro soubory typu „%s“ není instalována vhodná aplikace"
+
+#. Translators: %s is the name of a file or folder.
+msgid "Unable to access “%s”"
+msgstr "Nelze přistupovat k „%s“"
+
+msgid "Cannot paste files into Starred"
+msgstr "Nelze vložit soubory do Oblíbených"
+
+msgid "Cannot paste files into Recent"
+msgstr "Nelze vložit soubory do Nedávných"
+
+msgid "Cannot paste files into Trash"
+msgstr "Nelze vložit soubory do Koše"
+
+#. Translators: %s is the name of a file or folder.
+msgid "Restoring “%s”"
+msgstr ""
+
+#. Translators: %d is a number of files.
+msgid "Restoring %'d file"
+msgid_plural "Restoring %'d files"
+msgstr[0] ""
+msgstr[1] ""
+msgstr[2] ""
+
+msgid "The operation could not be finished."
+msgstr ""
+
+#. Translators: %s is the name of a file or folder.
+msgid "Permanently Delete “%s”?"
+msgstr "Trvale smazat „%s“?"
+
+#. Translators: %d is a number of files.
+msgid "Permanently Delete %'d Selected Item?"
+msgid_plural "Permanently Delete %'d Selected Items?"
+msgstr[0] "Trvale smazat %'d vybranou položku?"
+msgstr[1] "Trvale smazat %'d vybrané položky?"
+msgstr[2] "Trvale smazat %'d vybraných položek?"
+
+msgid "Permanently deleted items can not be restored"
+msgstr "Trvale smazané položky nelze obnovit"
+
+msgid "_Delete"
+msgstr "_Smazat"
+
+msgid "_Cancel"
+msgstr "_Zrušit"
+
+msgid "Empty Trash?"
+msgstr "Vyprázdnit koš?"
+
+msgid "All items in the Trash will be permanently deleted"
+msgstr "Všechny položky v koši budou trvale smazány"
+
+msgid "Empty _Trash"
+msgstr "Vyprázdnit _koš"
+
+msgid "Emptying Trash"
+msgstr "Vysypává se koš"
+
+#. Translators: %s is the name of a file or folder.
+msgid "Deleting “%s”"
+msgstr "Maže se „%s“"
+
+#. Translators: %d is a number of files.
+msgid "Deleting %'d file"
+msgid_plural "Deleting %'d files"
+msgstr[0] "Maže se %'d soubor"
+msgstr[1] "Mažou se %'d soubory"
+msgstr[2] "Maže se %'d souborů"
+
+msgctxt "shortcuts dialog"
+msgid "App"
+msgstr "Aplikace"
+
+msgctxt "shortcuts dialog"
+msgid "Actions"
+msgstr "Akce"
+
+msgctxt "shortcuts dialog"
+msgid "View"
+msgstr "Zobrazení"
+
+msgctxt "shortcuts dialog"
+msgid "Select"
+msgstr "Výběr"
+
+msgctxt "shortcuts dialog"
+msgid "Navigation"
+msgstr "Navigace"
+
+msgctxt "shortcuts dialog"
+msgid "Search"
+msgstr "Hledání"
+
+msgctxt "shortcuts dialog"
+msgid "Windows & Tabs"
+msgstr "Okna a karty"
+
+msgctxt "shortcuts dialog"
+msgid "Open"
+msgstr "Otevřít"
+
+msgctxt "shortcuts dialog"
+msgid "Open Context Menu"
+msgstr "Otevřít kontextovou nabídku"
+
+msgctxt "shortcuts dialog"
+msgid "Create Folder"
+msgstr "Vytvořit složku"
+
+msgctxt "shortcuts dialog"
+msgid "Cut"
+msgstr "Vyjmout"
+
+msgctxt "shortcuts dialog"
+msgid "Copy"
+msgstr "Kopírovat"
+
+msgctxt "shortcuts dialog"
+msgid "Paste"
+msgstr "Vložit"
+
+msgctxt "shortcuts dialog"
+msgid "Rename"
+msgstr "Přejmenovat"
+
+msgctxt "shortcuts dialog"
+msgid "Undo"
+msgstr "Zpět"
+
+msgctxt "shortcuts dialog"
+msgid "Redo"
+msgstr "Znovu"
+
+msgctxt "shortcuts dialog"
+msgid "Move to Trash"
+msgstr "Přesunout do koše"
+
+msgctxt "shortcuts dialog"
+msgid "List View"
+msgstr "Zobrazit seznam"
+
+msgctxt "shortcuts dialog"
+msgid "Grid View"
+msgstr "Zobrazit mřížku"
+
+msgctxt "shortcuts dialog"
+msgid "Refresh View"
+msgstr "Aktualizovat zobrazení"
+
+msgctxt "shortcuts dialog"
+msgid "Show/Hide Hidden Files"
+msgstr "Zobrazit/skrýt skryté soubory"
+
+msgctxt "shortcuts dialog"
+msgid "Show/Hide Sidebar"
+msgstr "Zobrazit/skrýt postranní panel"
+
+msgctxt "shortcuts dialog"
+msgid "Select All"
+msgstr "Vybrat vše"
+
+msgctxt "shortcuts dialog"
+msgid "Go Back"
+msgstr "Přejít zpět"
+
+msgctxt "shortcuts dialog"
+msgid "Go Forward"
+msgstr "Přejít vpřed"
+
+msgctxt "shortcuts dialog"
+msgid "Go Up"
+msgstr "Přejít výš"
+
+msgctxt "shortcuts dialog"
+msgid "Go to Home Folder"
+msgstr "Přejít do domovské složky"
+
+msgctxt "shortcuts dialog"
+msgid "Enter Location"
+msgstr "Zadat umístění"
+
+msgctxt "shortcuts dialog"
+msgid "Location Bar With Root Location"
+msgstr "Adresní lišta s kořenovým umístěním"
+
+msgctxt "shortcuts dialog"
+msgid "Location Bar With Home Location"
+msgstr "Adresní lišta s domovským umístěním"
+
+msgctxt "shortcuts dialog"
+msgid "Search Current Folder"
+msgstr "Prohledávat aktuální složku"
+
+msgctxt "shortcuts dialog"
+msgid "New Window"
+msgstr "Nové okno"
+
+msgctxt "shortcuts dialog"
+msgid "Close Window or Tab"
+msgstr "Zavřít okno či kartu"
+
+msgctxt "shortcuts dialog"
+msgid "Shortcuts"
+msgstr "Klávesové zkratky"
+
+msgctxt "shortcuts dialog"
+msgid "Show Help"
+msgstr "Zobrazit nápovědu"
+
+msgctxt "shortcuts dialog"
+msgid "Quit"
+msgstr "Ukončit"
+
+msgctxt "shortcuts dialog"
+msgid "Main Menu"
+msgstr ""
+
+msgid "File names cannot contain “/”"
+msgstr "Název souboru nemůže obsahovat „/“"
+
+msgid "Folder names cannot contain “/”"
+msgstr "Název složky nemůže obsahovat „/“"
+
+msgid "A file cannot be called “.” or “..”"
+msgstr "Soubor se nemůže nazývat „.“ nebo „..“"
+
+msgid "A folder cannot be called “.” or “..”"
+msgstr "Složka se nemůže nazývat „.“ nebo „..“"
+
+msgid "File name is too long"
+msgstr "Název souboru je příliš dlouhý"
+
+msgid "Folder name is too long"
+msgstr "Název složky je příliš dlouhý"
+
+msgid "Files with “.” at the beginning of their name are hidden"
+msgstr "Soubor s „.“ na začátku svého názvu je skrytý"
+
+msgid "Folders with “.” at the beginning of their name are hidden"
+msgstr "Složka s „.“ na začátku svého názvu je skrytá"
+
+msgid "A file with that name already exists"
+msgstr "Soubor s tímto názvem již existuje"
+
+msgid "A folder with that name already exists"
+msgstr "Složka se stejným názvem již existuje"
+
+msgid "Oops! Something went wrong."
+msgstr "Jejda! Někde došlo k chybě."
+
+msgid "Unable to find “%s”. Please check the spelling and try again."
+msgstr "„%s“ se nezdařilo najít. Zkontrolujte si prosím překlepy a zkuste to znovu."
+
+msgid "Unable to find the requested file. Please check the spelling and try again."
+msgstr "Požadovaný soubor se nezdařilo najít. Zkontrolujte si prosím překlepy a zkuste to znovu."
+
+msgid "This location doesn’t appear to be a folder."
+msgstr "Toto umístění se nezdá být složkou."
+
+msgid "Don’t have permission to access the requested location."
+msgstr "Nemáte oprávnění přistupovat k požadovanému místění."
+
+msgid "“%s” locations are not supported."
+msgstr "Umístění typu „%s“ není podporováno."
+
+msgid "Unable to handle this kind of location."
+msgstr "Nelze obsloužit tento druh umístění."
+
+msgid "Unhandled error message: %s"
+msgstr "Neobsloužené chybové hlášení: %s"
+
+msgctxt "Noun"
+msgid "Copy"
+msgstr "Kopie"
+
+msgctxt "Noun"
+msgid "Copy %zu"
+msgstr "Kopie %zu"
+
+msgid "Failed to Copy Files"
+msgstr "Selhalo kopírování souborů"
+
+msgid "Failed to Move Files"
+msgstr "Selhalo přesunutí souborů"
+
+msgid "Folder Cannot Be Copied Into Itself"
+msgstr "Nelze zkopírovat složku samu do sebe"
+
+msgid "Folder Cannot Be Moved Into Itself"
+msgstr "Nelze přesunout složku samu do sebe"
+
+msgid "The destination folder is inside the source folder."
+msgstr "Cílové umístění je uvnitř zdrojové složky."
+
+msgid "There was an error copying the file into %s."
+msgstr "Při kopírování souboru do %s došlo k chybě."
+
+msgid "There was an error moving the file into %s."
+msgstr "Při přesunu souboru do %s došlo k chybě."
+
+msgid "Failed to Delete Files"
+msgstr "Selhalo smazání souborů"
+
+msgid "%s"
+msgstr ""
+
+msgid "The item could not be renamed."
+msgstr "Položka nemohla být přejmenována."
+
+msgid "The name “%s” is already used in this location. Please use a different name."
+msgstr "Název „%s“ je na tomto umístění již použit. Použijte prosím jiný název."
+
+msgid "There is no “%s” in this location. Perhaps it was just moved or deleted?"
+msgstr "„%s“ v tomto umístění neexistuje. Možná byl právě přesunut či smazán?"
+
+msgid "You do not have the permissions necessary to rename “%s”."
+msgstr "Nemáte oprávnění potřebná k přejmenování „%s“."
+
+msgid "The name “%s” is not valid. Please use a different name."
+msgstr "Název „%s“ není platný. Použijte prosím jiný název."
+
+msgid "The name “%s” is too long. Please use a different name."
+msgstr "Název „%s“ je příliš dlouhý. Použijte prosím jiný název."
+
+msgid "Could not rename “%s” because a process is using it. If it's open in another application, close it before renaming it."
+msgstr "Nezdařilo se přejmenovat „%s“, protože jej používá nějaký proces. Pokud jej máte otevřený v jiné aplikaci, tak jej nejprve zavřete."
+
+msgid "Sorry, could not rename “%s” to “%s”: %s"
+msgstr "Promiňte, nelze přejmenovat „%s“ na „%s“: %s"
+
+msgid "Failed to Create Directory “%s”"
+msgstr "Selhalo vytváření složky „%s“"
+
+msgid "There was an error creating the directory in %s."
+msgstr "Při vytváření složky v %s došlo k chybě."
+
+msgid "Failed to Move Files to Trash"
+msgstr "Selhalo přesunutí souborů do koše"
+
+msgid "The item cannot be restored from trash"
+msgstr "Soubor nelze z koše obnovit"
+
+msgid "Could not determine original location of “%s” "
+msgstr "Nelze zjistit původní umístění „%s“ "
+
+msgid "_Undo Copy"
+msgstr "Vrátit _zpět kopírování"
+
+msgid "_Redo Copy"
+msgstr "Zn_ovu kopírovat"
+
+msgid "_Undo Copy %d item"
+msgid_plural "_Undo Copy %d items"
+msgstr[0] "Vrátit _zpět zkopírování %d položky"
+msgstr[1] "Vrátit _zpět zkopírování %d položek"
+msgstr[2] "Vrátit _zpět zkopírování %d položek"
+
+msgid "_Redo Copy %d item"
+msgid_plural "_Redo Copy %d items"
+msgstr[0] "Zn_ovu zkopírovat %d položku"
+msgstr[1] "Zn_ovu zkopírovat %d položky"
+msgstr[2] "Zn_ovu zkopírovat %d položek"
+
+msgid "_Undo Duplicate"
+msgstr "Vrátit _zpět zdvojení"
+
+msgid "_Redo Duplicate"
+msgstr "Zn_ovu zdvojit"
+
+msgid "_Undo Duplicate %d item"
+msgid_plural "_Undo Duplicate %d items"
+msgstr[0] "Vrátit _zpět zdvojení %d položky"
+msgstr[1] "Vrátit _zpět zdvojení %d položek"
+msgstr[2] "Vrátit _zpět zdvojení %d položek"
+
+msgid "_Redo Duplicate %d item"
+msgid_plural "_Redo Duplicate %d items"
+msgstr[0] "Zn_ovu zdvojit %d položku"
+msgstr[1] "Zn_ovu zdvojit %d položky"
+msgstr[2] "Zn_ovu zdvojit %d položek"
+
+msgid "_Undo Move"
+msgstr "Vrátit _zpět přesun"
+
+msgid "_Redo Move"
+msgstr "Zn_ovu přesunou"
+
+msgid "_Undo Move %d item"
+msgid_plural "_Undo Move %d items"
+msgstr[0] "Vrátit _zpět přesun %d položky"
+msgstr[1] "Vrátit _zpět přesun %d položek"
+msgstr[2] "Vrátit _zpět přesun %d položek"
+
+msgid "_Redo Move %d item"
+msgid_plural "_Redo Move %d items"
+msgstr[0] "Zn_ovu přesunout %d položku"
+msgstr[1] "Zn_ovu přesunout %d položky"
+msgstr[2] "Zn_ovu přesunout %d položek"
+
+msgid "_Undo Rename"
+msgstr "Vrátit _zpět přejmenování"
+
+msgid "_Redo Rename"
+msgstr "Zn_ovu přejmenovat"
+
+msgid "_Undo Trash"
+msgstr "_Vrátit zpět přesun do koše"
+
+msgid "_Redo Trash"
+msgstr "Zn_ovu přesunout do koše"
+
+msgid "_Undo Create Folder"
+msgstr "Vrátit _zpět vytvoření složky"
+
+msgid "_Redo Create Folder"
+msgstr "Zn_ovu vytvořit složku"
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "folder;manager;explore;disk;filesystem;"
+msgstr ""
+
+msgid "New Window"
+msgstr "Nové okno"
+
+msgid "Files is the file manager of the atomos Desktop. It provides a simple and integrated way of managing your files and browsing your file system."
+msgstr ""
+
+msgid "Default folder viewer"
+msgstr "Výchozí zobrazení složek"
+
+msgid "When a folder is visited this viewer is used."
+msgstr "Při návštěvě složky se používá toto zobrazení."
+
+msgid "Default sort order"
+msgstr "Výchozí pořadí řazení"
+
+msgid "The default sort-order for viewed items."
+msgstr "Výchozí řazení pro zobrazované položky."
+
+msgid "Reverse sort order in new windows"
+msgstr "Obrátit pořadí řazení v nových oknech"
+
+msgid "If true, files in new windows will be sorted in reverse order. I.e., if sorted by name, then instead of sorting the files from “a” to “z”, they will be sorted from “z” to “a”; if sorted by size, instead of being incrementally they will be sorted decrementally."
+msgstr "Je-li zapnuto, budou soubory v nových oknech řazeny v obráceném pořadí, tj. jsou-li řazeny podle názvu, tak budou místo řazení od „a“ do „z“ řazeny od „z“ do „a“; jsou-li řazeny podle velikosti, budou místo vzestupného řazení řazeny sestupně."
+
+msgid "Show hidden files"
+msgstr ""
+
+msgid "Whether files and folders whose names start with a dot, or that a folder's “.hidden” file names, are shown."
+msgstr ""
+
+msgid "Show thumbnails"
+msgstr ""
+
+msgid "Whether an image is shown by a thumbnail of itself rather than by its type's icon. Images are decoded by a confined helper."
+msgstr ""
+
+msgid "Maximum image size for thumbnailing"
+msgstr "Maximální velikost obrázku pro miniatury"
+
+msgid "Images over this size (in megabytes) won’t be thumbnailed. The purpose of this setting is to avoid thumbnailing large images that may take a long time to load or use lots of memory."
+msgstr "Pro obrázky nad tuto velikost (v megabajtech) nebudou vytvářeny miniatury. Účel tohoto nastavení je vyhnout se vytváření miniatur velkých obrázků, které se mohou dlouho načítat a zabrat hodně paměti."
+
+msgid "Show the sidebar"
+msgstr ""
+
+msgid "If set to true, the sidebar is shown in new windows."
+msgstr ""
+
+msgid "Window width"
+msgstr ""
+
+msgid "The width of the main window, kept when it closes."
+msgstr ""
+
+msgid "Window height"
+msgstr ""
+
+msgid "The height of the main window, kept when it closes."
+msgstr ""
+
+msgid "Whether the navigation window should be maximized"
+msgstr "Zda by mělo být navigační okno maximalizováno"
+
+msgid "Whether the navigation window should be maximized by default."
+msgstr "Zda by navigační okno mělo být ve výchozím maximalizované."

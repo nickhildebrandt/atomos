@@ -400,7 +400,13 @@ fn a_desktop_session_carries_its_manual_and_opens_it_in_the_browser() {
     // read back as the daemon said it: what a page loads, its search index,
     // and what text/html opens in.
     let pages = atomos_config::schema::desktop::pages();
-    for page in ["calculator", "clocks", "sound-recorder", "archive-manager"] {
+    for page in [
+        "calculator",
+        "clocks",
+        "sound-recorder",
+        "archive-manager",
+        "files",
+    ] {
         assert!(
             pages.contains(&format!("desktop/{page}.html")),
             "the manual's desktop part has no page for the {page}: {pages:?}"

@@ -1,0 +1,855 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-files\n"
+"PO-Revision-Date: 2026-08-20 22:40+0530\n"
+"Last-Translator: Prasanta Hembram\n"
+"Language-Team: Santali\n"
+"Language: sat\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=3; plural=n==1 ? 0 : n==2 ? 1 : 2;\n"
+
+msgid "New _Window"
+msgstr "ᱱᱟᱶᱟ _ᱡᱟᱨᱞᱟ"
+
+msgid "_Undo"
+msgstr "_ᱟᱹᱪᱩᱨ ᱢᱮ"
+
+msgid "_Redo"
+msgstr "_ᱫᱚᱦᱲᱟ ᱠᱚᱨᱟᱣ"
+
+msgid "_List View"
+msgstr ""
+
+msgid "_Grid View"
+msgstr ""
+
+#. Translators: a menu item in a group of sorting options in a toolbar menu, with criterions such as "A-Z" or "Last Modified".
+msgctxt "menu item"
+msgid "Sort"
+msgstr "ᱵᱟᱪᱷᱟᱣ ᱢᱮ"
+
+#. This is used to sort by name in the toolbar view menu
+msgctxt "Sort Criterion"
+msgid "_A-Z"
+msgstr "_ᱚ-ᱷ"
+
+#. This is used to sort by name, in descending order in the toolbar view menu
+msgctxt "Sort Criterion"
+msgid "_Z-A"
+msgstr "_ᱷ-ᱚ"
+
+msgid "Last _Modified"
+msgstr "ᱢᱩᱪᱟᱹᱫ _ᱥᱚᱫᱚᱨ ᱟᱠᱟᱱ"
+
+msgid "_First Modified"
+msgstr "_ᱯᱩᱭᱞᱩ ᱥᱚᱫᱚᱨ"
+
+msgid "_Size"
+msgstr "_ᱜᱚᱲᱦᱚᱱ"
+
+msgid "_Type"
+msgstr "_ᱯᱨᱚᱠᱟᱨ"
+
+msgid "Show _Hidden Files"
+msgstr "ᱩᱫᱩᱜ ᱢᱮ _ᱩᱠᱩ ᱟᱠᱟᱱ ᱨᱮᱫᱽ ᱠᱚ"
+
+msgid "_Open"
+msgstr "ᱠᱷᱩᱞᱟᱹ"
+
+msgid "Cu_t"
+msgstr "_ᱜᱮᱫᱽ"
+
+msgid "_Copy"
+msgstr "_ᱱᱚᱠᱚᱞ"
+
+msgid "Rena_me…"
+msgstr "_ᱧᱩᱛᱩᱢ ᱵᱚᱫᱚᱞ..."
+
+msgid "Mo_ve to Trash"
+msgstr "ᱡᱚᱵᱽᱨᱟ ᱨᱮ ᱥᱟᱦᱟᱣ ᱢᱮ"
+
+msgid "Restore From Tras_h"
+msgstr ""
+
+msgid "_Delete Permanently…"
+msgstr "_ᱥᱟᱹᱢᱟᱹᱭ ᱞᱟᱹᱜᱤᱫ ᱰᱤᱞᱤᱴ ᱢᱮ..."
+
+msgid "_Star"
+msgstr ""
+
+msgid "Un_star"
+msgstr ""
+
+msgid "New _Folder…"
+msgstr "ᱱᱟᱶᱟ _ᱯᱚᱴᱚᱢ..."
+
+msgid "_Paste"
+msgstr "_ᱞᱟᱴᱷᱟ"
+
+msgid "Select _All"
+msgstr "_ᱡᱷᱚᱛᱚ ᱵᱟᱪᱷᱟᱣ ᱢᱮ"
+
+msgid "Empty _Trash…"
+msgstr "ᱠᱷᱟᱹᱞᱤ _ᱡᱚᱵᱽᱨᱟ..."
+
+msgid "Files"
+msgstr "ᱨᱮᱫᱽ ᱠᱚ"
+
+msgid "Main Menu"
+msgstr "ᱢᱩᱬᱩᱛ ᱢᱮᱱᱩ"
+
+msgid "Show Sidebar"
+msgstr "ᱥᱟᱭᱤᱰᱵᱟᱨ ᱩᱫᱩᱜ ᱢᱮ"
+
+msgid "Back"
+msgstr "ᱛᱟᱭᱟᱢ"
+
+msgid "Forward"
+msgstr "ᱞᱟᱦᱟ"
+
+msgid "New Folder"
+msgstr "ᱱᱟᱶᱟ ᱯᱚᱴᱚᱢ"
+
+msgid "List View"
+msgstr "ᱛᱟᱞᱠᱟ ᱧᱮᱞ"
+
+msgid "Only the first results are shown. Search a smaller folder to see every match."
+msgstr ""
+
+msgid "_Empty Trash…"
+msgstr "_ᱠᱷᱟᱹᱞᱤ ᱡᱚᱵᱽᱨᱟ..."
+
+msgid "Content View"
+msgstr "ᱡᱤᱱᱤᱥ ᱧᱮᱞ"
+
+msgid "Name"
+msgstr "ᱧᱩᱛᱩᱢ"
+
+msgid "Size"
+msgstr "ᱢᱟᱯ"
+
+msgid "Location"
+msgstr ""
+
+msgid "Modified"
+msgstr "ᱥᱚᱫᱚᱨ ᱟᱠᱟᱱ"
+
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgid "translator-credits"
+msgstr "ᱛᱚᱨᱡᱚᱢᱟ-ᱠᱨᱮᱰᱤᱴ"
+
+msgid "_Preferences"
+msgstr "_ᱠᱩᱥᱤᱭᱟᱜᱠᱚ"
+
+msgid "_Keyboard Shortcuts"
+msgstr "ᱠᱟᱹᱴᱷᱤ ᱵᱚᱰ ᱠᱷᱟᱴᱚᱢᱟᱪᱷᱟᱠᱚ"
+
+msgid "_Help"
+msgstr "_ᱜᱚᱲᱚ"
+
+msgid "Part of the atomos Desktop."
+msgstr ""
+
+#. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
+msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
+msgstr ""
+
+#. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
+msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
+msgstr ""
+
+#. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
+msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
+msgstr ""
+
+#. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
+msgid "Authors of %s"
+msgstr ""
+
+msgid "GNU General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU General Public License, version 3 or later"
+msgstr ""
+
+msgid "GNU Library General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 2.1 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 3 or later"
+msgstr ""
+
+msgid "Apache License, Version 2.0"
+msgstr ""
+
+msgid "The manual is not installed"
+msgstr ""
+
+msgid "The manual could not be opened"
+msgstr ""
+
+msgid "Operations"
+msgstr ""
+
+msgid "Cancel"
+msgstr "ᱵᱟᱹᱰᱨᱟᱹ"
+
+msgid "Finished"
+msgstr ""
+
+msgid "Cancelled"
+msgstr "ᱵᱟᱝ ᱦᱩᱭ ᱟᱠᱟᱱᱟ"
+
+#. Translators: %d is how many operations ended while no window of the app was open
+msgid "%d operation has ended"
+msgid_plural "%d operations have ended"
+msgstr[0] ""
+msgstr[1] ""
+msgstr[2] ""
+
+msgid "Operations are running"
+msgstr ""
+
+msgid "Search"
+msgstr "ᱥᱮᱸᱫᱽᱨᱟ"
+
+msgid "View Options"
+msgstr "ᱟᱯᱱᱟᱨ ᱢᱚᱱᱮ ᱛᱮᱭᱟᱜ ᱠᱚ ᱧᱮᱞ ᱢᱮ"
+
+msgid "Access and organize files"
+msgstr "ᱨᱮᱫᱽ ᱠᱚ ᱨᱟᱭᱟᱜ ᱟᱫᱮᱨ ᱟᱨ ᱥᱟᱯᱲᱟᱣ"
+
+msgid "_About Files"
+msgstr "_ᱨᱮᱫᱽ ᱠᱚ ᱵᱟᱨᱮᱛᱮ"
+
+msgid "Show the version of the program."
+msgstr "ᱯᱨᱚᱜᱽᱨᱟᱢ ᱨᱮᱭᱟᱜ ᱵᱷᱟᱨᱥᱚᱱ ᱩᱫᱩᱜ ᱢᱮ᱾"
+
+msgid "[URI…]"
+msgstr "[URI...]"
+
+msgid "Home"
+msgstr "ᱚᱲᱟᱜ"
+
+msgid "Open Personal Folder"
+msgstr "ᱯᱟᱨᱥᱚᱱᱟᱞ ᱯᱚᱴᱚᱢ ᱡᱷᱤᱡᱽ ᱢᱮ"
+
+msgid "Recent"
+msgstr "ᱱᱮᱛᱟᱨ ᱜᱮ"
+
+msgid "Recent Files"
+msgstr "ᱱᱮᱛᱟᱨ ᱨᱮᱫᱽ ᱠᱚ"
+
+msgid "Starred"
+msgstr "ᱤᱯᱤᱞ ᱟᱠᱟᱱ"
+
+msgid "Starred Files"
+msgstr "ᱥᱴᱟᱨ ᱟᱠᱟᱱ ᱨᱮᱫᱽ ᱠᱚ"
+
+msgid "Trash"
+msgstr "ᱡᱚᱵᱽᱨᱟ"
+
+msgid "Open Trash"
+msgstr "ᱡᱚᱵᱽᱨᱟ ᱡᱷᱤᱡᱽ ᱢᱮ"
+
+msgid "Operating System"
+msgstr "ᱚᱯᱨᱮᱴᱤᱝ ᱥᱤᱥᱴᱚᱢ"
+
+msgid "_Folder Name"
+msgstr "_ᱯᱚᱴᱚᱢ ᱧᱩᱛᱩᱢ"
+
+msgid "_Create"
+msgstr "_ᱵᱮᱱᱟᱣ"
+
+msgid "Rename File"
+msgstr "ᱨᱮᱫᱽ ᱨᱮᱭᱟᱜ ᱧᱩᱛᱩᱢ ᱵᱚᱫᱚᱞ ᱢᱮ"
+
+msgid "Rename Folder"
+msgstr "ᱯᱚᱴᱚᱢ ᱨᱮᱭᱟᱜ ᱧᱩᱛᱩᱢ ᱵᱚᱫᱚᱞ"
+
+msgid "New Filename"
+msgstr "ᱱᱟᱶᱟ ᱨᱮᱫᱽ ᱧᱩᱛᱩᱢ"
+
+msgid "_Rename"
+msgstr "_ᱧᱩᱛᱩᱢ ᱟᱨᱩ ᱢᱮ"
+
+msgid "Folder is Empty"
+msgstr "ᱨᱮᱫᱽ ᱠᱷᱟᱹᱞᱤ ᱜᱮᱭᱟ"
+
+msgid "No Results Found"
+msgstr "ᱪᱮᱫ ᱛᱮᱞᱟ ᱵᱟᱝ ᱧᱟᱢ ᱞᱮᱱᱟ"
+
+msgid "Trash is Empty"
+msgstr "ᱡᱚᱵᱽᱨᱟ ᱠᱷᱟᱹᱞᱤ ᱜᱮᱭᱟ"
+
+msgid "No Starred Files"
+msgstr "ᱥᱴᱟᱨ ᱟᱠᱟᱱ ᱨᱮᱫᱽ ᱠᱚ ᱵᱟᱹᱱᱩᱜᱼᱟ"
+
+msgid "No Recent Files"
+msgstr "ᱱᱮᱛᱟᱨ ᱨᱮᱫᱽ ᱠᱚ ᱵᱟᱹᱱᱩᱜᱼᱟ"
+
+msgid "Loading…"
+msgstr "ᱞᱟᱫᱮᱜ ᱠᱟᱱᱟ..."
+
+msgid "Searching…"
+msgstr "ᱥᱮᱸᱫᱽᱨᱟ..."
+
+#. Translators: only one item has been changed and %s is its name.
+msgid "“%s” moved to trash"
+msgstr "“%s” ᱡᱚᱵᱽᱨᱟ ᱨᱮ ᱚᱪᱚᱜ ᱟᱠᱟᱱᱟ"
+
+#. Translators: %d is a number of files.
+msgid "%d file moved to trash"
+msgid_plural "%d files moved to trash"
+msgstr[0] "%d ᱨᱮᱫᱽ ᱫᱚ ᱡᱚᱵᱽᱨᱟ ᱨᱮ ᱩᱪᱟᱹᱲ ᱮᱱᱟ"
+msgstr[1] "%d ᱨᱮᱫᱽ ᱠᱤᱱ ᱫᱚ ᱡᱚᱵᱽᱨᱟ ᱨᱮ ᱩᱪᱟᱹᱲ ᱮᱱᱟ"
+msgstr[2] "%d ᱨᱮᱫᱽ ᱠᱚ ᱫᱚ ᱡᱚᱵᱽᱨᱟ ᱨᱮ ᱩᱪᱟᱹᱲ ᱮᱱᱟ"
+
+#. Translators: only one item has been changed and %s is its name.
+msgid "“%s” unstarred"
+msgstr "“%s” ᱵᱤᱱ ᱤᱯᱤᱞ"
+
+#. Translators: %d is a number of files.
+msgid "%d file unstarred"
+msgid_plural "%d files unstarred"
+msgstr[0] "%d ᱨᱮᱫᱽ ᱵᱤᱱ ᱤᱯᱤᱞ ᱮᱱᱟ"
+msgstr[1] "%d ᱨᱮᱫᱽ ᱠᱤᱱ ᱵᱤᱱ ᱤᱯᱤᱞ ᱮᱱᱟ"
+msgstr[2] "%d ᱨᱮᱫᱽ ᱠᱚ ᱵᱤᱱᱟᱹ ᱤᱯᱤᱞ ᱮᱱᱟ"
+
+msgid "Undo"
+msgstr "ᱩᱞᱴᱟᱹ"
+
+#. Translators: the first %s is the name of a file, the second the name of the folder it goes to.
+msgid "Copying “%s” to “%s”"
+msgstr "“%s” ᱠᱷᱚᱱ “%s” ᱨᱮ ᱱᱚᱠᱚᱞᱚᱜ ᱠᱟᱱᱟ"
+
+#. Translators: %d is a number of files, %s the name of the folder they go to.
+msgid "Copying %'d file to “%s”"
+msgid_plural "Copying %'d files to “%s”"
+msgstr[0] "%'d ᱨᱮᱫᱽ “%s” ᱨᱮ ᱱᱚᱠᱚᱞ ᱦᱩᱭᱩᱜ ᱠᱟᱱᱟ"
+msgstr[1] "%'d ᱨᱮᱫᱽ ᱠᱤᱱ “%s” ᱨᱮ ᱱᱚᱠᱚᱞ ᱦᱩᱭᱩᱜ ᱠᱟᱱᱟ"
+msgstr[2] "%'d ᱨᱮᱫᱽ ᱠᱚ “%s” ᱨᱮ ᱱᱚᱠᱚᱞ ᱦᱩᱭᱩᱜ ᱠᱟᱱᱟ"
+
+#. Translators: the first %s is the name of a file, the second the name of the folder it goes to.
+msgid "Moving “%s” to “%s”"
+msgstr "“%s” ᱠᱷᱚᱱ “%s” ᱚᱪᱚᱜᱚᱜ ᱠᱟᱱᱟ"
+
+#. Translators: %d is a number of files, %s the name of the folder they go to.
+msgid "Moving %'d file to “%s”"
+msgid_plural "Moving %'d files to “%s”"
+msgstr[0] "%'d ᱨᱮᱫᱽ “%s” ᱨᱮ ᱩᱪᱟᱹᱲᱚᱜ ᱠᱟᱱᱟ"
+msgstr[1] "%'d ᱨᱮᱫᱽ ᱠᱤᱱ “%s” ᱨᱮ ᱩᱪᱟᱹᱲᱚᱜ ᱠᱟᱱᱟᱢ"
+msgstr[2] "%'d ᱨᱮᱫᱽ ᱠᱚ “%s” ᱨᱮ ᱩᱪᱟᱹᱲᱚᱜ ᱠᱟᱱᱟᱢ"
+
+#. Translators: %s is the name of a file or folder.
+msgid "Trashing “%s”"
+msgstr "ᱴᱨᱮᱥᱤᱝ “%s”"
+
+#. Translators: %d is a number of files.
+msgid "Trashing %'d file"
+msgid_plural "Trashing %'d files"
+msgstr[0] "%'d ᱨᱮᱫᱽ ᱡᱚᱵᱽᱨᱟ ᱴᱷᱮᱱ ᱜᱤᱰᱤᱜ ᱠᱟᱱᱟ"
+msgstr[1] "%'d ᱨᱮᱫᱽ ᱠᱤᱱ ᱡᱚᱵᱽᱨᱟ ᱴᱷᱮᱱ ᱜᱤᱰᱤᱜ ᱠᱟᱱᱟ"
+msgstr[2] "%'d ᱨᱮᱫᱽ ᱠᱚ ᱡᱚᱵᱽᱨᱟ ᱴᱷᱮᱱ ᱜᱤᱰᱤᱜ ᱠᱟᱱᱟ"
+
+#. Translators: %s is the name of a file or folder.
+msgid "Could Not Display “%s”"
+msgstr "“%s” ᱵᱟᱝ ᱩᱫᱩᱜ ᱫᱟᱲᱮᱭᱟᱜᱼᱟ"
+
+#. Translators: %s is a type of file, such as PNG image.
+msgid "There is no app installed for “%s” files"
+msgstr "“%s” ᱨᱮᱫᱽ ᱠᱚ ᱞᱟᱹᱜᱤᱫ ᱪᱮᱫ ᱮᱯ ᱦᱚᱸ ᱵᱟᱝ ᱵᱚᱦᱟᱞ ᱟᱠᱟᱱᱟ"
+
+#. Translators: %s is the name of a file or folder.
+msgid "Unable to access “%s”"
+msgstr "“%s” ᱟᱫᱮᱨ ᱵᱟᱝ ᱫᱟᱲᱮᱭᱟᱜ ᱠᱟᱱᱟ"
+
+msgid "Cannot paste files into Starred"
+msgstr "ᱥᱴᱟᱨᱰ ᱨᱮ ᱨᱮᱫᱽ ᱠᱚ ᱵᱟᱝ ᱯᱮᱥᱴ ᱫᱟᱲᱮᱭᱟᱜᱼᱟ"
+
+msgid "Cannot paste files into Recent"
+msgstr "ᱱᱮᱛᱟᱨ ᱨᱮ ᱨᱮᱫᱽ ᱠᱚ ᱵᱟᱝ ᱯᱮᱥᱴ ᱫᱟᱲᱮᱭᱟᱜᱼᱟ"
+
+msgid "Cannot paste files into Trash"
+msgstr "ᱴᱨᱟᱥ ᱨᱮ ᱨᱮᱫᱽ ᱠᱚ ᱵᱟᱝ ᱯᱮᱥᱴ ᱫᱟᱲᱮᱭᱟᱜᱼᱟ"
+
+#. Translators: %s is the name of a file or folder.
+msgid "Restoring “%s”"
+msgstr ""
+
+#. Translators: %d is a number of files.
+msgid "Restoring %'d file"
+msgid_plural "Restoring %'d files"
+msgstr[0] ""
+msgstr[1] ""
+msgstr[2] ""
+
+msgid "The operation could not be finished."
+msgstr ""
+
+#. Translators: %s is the name of a file or folder.
+msgid "Permanently Delete “%s”?"
+msgstr "“%s” ᱫᱚ ᱜᱟᱹᱫᱤ ᱞᱮᱠᱟᱛᱮ ᱢᱮᱴᱟᱣ ᱟ ᱥᱮ ?"
+
+#. Translators: %d is a number of files.
+msgid "Permanently Delete %'d Selected Item?"
+msgid_plural "Permanently Delete %'d Selected Items?"
+msgstr[0] "ᱵᱟᱪᱷᱟᱣ ᱠᱟᱱ %'d ᱡᱤᱱᱤᱥ ᱡᱟᱣ ᱞᱮᱠᱟᱛᱮ ᱢᱮᱴᱟᱣ ᱟ ᱥᱮ ?"
+msgstr[1] "ᱵᱟᱪᱷᱟᱣ ᱠᱟᱱ %'d ᱡᱤᱱᱤᱥ ᱠᱤᱱ ᱡᱟᱣ ᱞᱮᱠᱟᱛᱮ ᱢᱮᱴᱟᱣ ᱟ ᱥᱮ?"
+msgstr[2] "ᱵᱟᱪᱷᱟᱣ ᱠᱟᱱ %'d ᱡᱤᱱᱤᱥ ᱠᱚ ᱡᱟᱣ ᱞᱮᱠᱟᱛᱮ ᱢᱮᱴᱟᱣ ᱟ ᱥᱮ?"
+
+msgid "Permanently deleted items can not be restored"
+msgstr "ᱥᱮᱢᱟᱭ ᱞᱟᱹᱜᱤᱫ ᱢᱮᱴᱟᱣ ᱟᱠᱟᱱ ᱡᱤᱱᱤᱥ ᱠᱚ ᱫᱚ ᱵᱟᱝ ᱫᱚᱦᱚ ᱫᱟᱲᱮᱭᱟᱜᱼᱟ"
+
+msgid "_Delete"
+msgstr "_ᱢᱮᱴᱟᱣ"
+
+msgid "_Cancel"
+msgstr "ᱵᱟᱹᱰᱨᱟᱹ"
+
+msgid "Empty Trash?"
+msgstr "ᱠᱷᱟᱹᱞᱤ ᱡᱚᱵᱽᱨᱟ?"
+
+msgid "All items in the Trash will be permanently deleted"
+msgstr "ᱡᱚᱵᱽᱨᱟ ᱨᱮ ᱢᱮᱱᱟᱜ ᱡᱷᱚᱛᱚ ᱡᱤᱱᱤᱥ ᱜᱮ ᱥᱟᱹᱢᱩᱫᱽ ᱞᱟᱹᱜᱤᱫ ᱢᱮᱴᱟᱣ ᱪᱟᱵᱟᱜᱼᱟ"
+
+msgid "Empty _Trash"
+msgstr "ᱠᱷᱟᱹᱞᱤ _ᱡᱚᱵᱽᱨᱟ"
+
+msgid "Emptying Trash"
+msgstr "ᱡᱚᱵᱽᱨᱟ ᱠᱷᱟᱹᱞᱤ ᱮᱫᱟᱭ"
+
+#. Translators: %s is the name of a file or folder.
+msgid "Deleting “%s”"
+msgstr "“%s” ᱢᱮᱴᱟᱣ ᱦᱩᱭᱩᱜ ᱠᱟᱱᱟ"
+
+#. Translators: %d is a number of files.
+msgid "Deleting %'d file"
+msgid_plural "Deleting %'d files"
+msgstr[0] "%'d ᱨᱮᱫᱽ ᱢᱮᱴᱟᱣ ᱦᱩᱭᱩᱜ ᱠᱟᱱᱟ"
+msgstr[1] "%'d ᱨᱮᱫᱽ ᱠᱤᱱ ᱢᱮᱴᱟᱣ ᱦᱩᱭᱩᱜ ᱠᱟᱱᱟ"
+msgstr[2] "%'d ᱨᱮᱫᱽ ᱠᱚ ᱢᱮᱴᱟᱣ ᱦᱩᱭᱩᱜ ᱠᱟᱱᱟ"
+
+msgctxt "shortcuts dialog"
+msgid "App"
+msgstr "ᱮᱯ"
+
+msgctxt "shortcuts dialog"
+msgid "Actions"
+msgstr "ᱠᱟᱹᱢᱤ ᱠᱚ"
+
+msgctxt "shortcuts dialog"
+msgid "View"
+msgstr "ᱧᱮᱞ ᱢᱮ"
+
+msgctxt "shortcuts dialog"
+msgid "Select"
+msgstr "ᱵᱟᱪᱷᱟᱣ ᱢᱮ"
+
+msgctxt "shortcuts dialog"
+msgid "Navigation"
+msgstr "ᱱᱮᱵᱷᱤᱜᱮᱥᱚᱱ"
+
+msgctxt "shortcuts dialog"
+msgid "Search"
+msgstr "ᱥᱮᱸᱫᱽᱨᱟ"
+
+msgctxt "shortcuts dialog"
+msgid "Windows & Tabs"
+msgstr "ᱣᱤᱱᱰᱚᱡᱽ ᱟᱨ ᱴᱮᱵᱽ"
+
+msgctxt "shortcuts dialog"
+msgid "Open"
+msgstr "ᱠᱷᱩᱞᱟᱹ"
+
+msgctxt "shortcuts dialog"
+msgid "Open Context Menu"
+msgstr "ᱠᱚᱱᱴᱮᱠᱥ ᱢᱮᱱᱩ ᱡᱷᱤᱡᱽ ᱢᱮ"
+
+msgctxt "shortcuts dialog"
+msgid "Create Folder"
+msgstr "ᱯᱚᱴᱚᱢ ᱵᱮᱱᱟᱣ ᱢᱮ"
+
+msgctxt "shortcuts dialog"
+msgid "Cut"
+msgstr "ᱜᱮᱫᱽ ᱢᱮ"
+
+msgctxt "shortcuts dialog"
+msgid "Copy"
+msgstr "ᱱᱚᱠᱚᱞ ᱢᱮ"
+
+msgctxt "shortcuts dialog"
+msgid "Paste"
+msgstr "ᱞᱟᱴᱷᱟ"
+
+msgctxt "shortcuts dialog"
+msgid "Rename"
+msgstr "ᱧᱩᱛᱩᱢ ᱵᱚᱫᱚᱞ"
+
+msgctxt "shortcuts dialog"
+msgid "Undo"
+msgstr "ᱩᱞᱴᱟᱹ"
+
+msgctxt "shortcuts dialog"
+msgid "Redo"
+msgstr "ᱫᱚᱦᱲᱟ ᱠᱚᱨᱟᱣ"
+
+msgctxt "shortcuts dialog"
+msgid "Move to Trash"
+msgstr "ᱡᱚᱵᱽᱨᱟ ᱨᱮ ᱥᱮᱱ ᱢᱮ"
+
+msgctxt "shortcuts dialog"
+msgid "List View"
+msgstr "ᱛᱟᱞᱠᱟ ᱧᱮᱞ"
+
+msgctxt "shortcuts dialog"
+msgid "Grid View"
+msgstr "ᱜᱽᱨᱤᱰ ᱧᱮᱞ"
+
+msgctxt "shortcuts dialog"
+msgid "Refresh View"
+msgstr "ᱨᱤᱯᱷᱨᱮᱥ ᱧᱮᱞ"
+
+msgctxt "shortcuts dialog"
+msgid "Show/Hide Hidden Files"
+msgstr "ᱩᱠᱩ ᱟᱠᱟᱱ ᱨᱮᱫᱽ ᱠᱚ ᱩᱫᱩᱜ/ᱩᱠᱩᱭ ᱢᱮ"
+
+msgctxt "shortcuts dialog"
+msgid "Show/Hide Sidebar"
+msgstr "ᱥᱟᱭᱤᱰᱵᱟᱨ ᱩᱫᱩᱜ/ᱩᱠᱩᱭ ᱢᱮ"
+
+msgctxt "shortcuts dialog"
+msgid "Select All"
+msgstr "ᱥᱟᱱᱟᱢ ᱵᱟᱪᱷᱟᱣ ᱢᱮ"
+
+msgctxt "shortcuts dialog"
+msgid "Go Back"
+msgstr "ᱨᱩᱣᱟᱹᱲᱚᱜ ᱢᱮ"
+
+msgctxt "shortcuts dialog"
+msgid "Go Forward"
+msgstr "ᱞᱟᱦᱟ ᱥᱮᱱᱚᱜ ᱢᱮ"
+
+msgctxt "shortcuts dialog"
+msgid "Go Up"
+msgstr "ᱪᱮᱛᱟᱱ ᱥᱮᱱᱚᱜ ᱢᱮ"
+
+msgctxt "shortcuts dialog"
+msgid "Go to Home Folder"
+msgstr "ᱚᱲᱟᱜ ᱨᱮᱭᱟᱜ ᱨᱮᱫᱽ ᱨᱮ ᱪᱟᱞᱟᱜ ᱢᱮ"
+
+msgctxt "shortcuts dialog"
+msgid "Enter Location"
+msgstr "ᱴᱷᱟᱶ ᱟᱫᱮᱨ ᱢᱮ"
+
+msgctxt "shortcuts dialog"
+msgid "Location Bar With Root Location"
+msgstr "ᱨᱩᱴ ᱴᱷᱟᱶ ᱥᱟᱶ ᱴᱷᱟᱶ ᱵᱟᱨ"
+
+msgctxt "shortcuts dialog"
+msgid "Location Bar With Home Location"
+msgstr "ᱚᱲᱟᱜ ᱴᱷᱟᱶ ᱥᱟᱶ ᱴᱷᱟᱶ ᱵᱟᱨ"
+
+msgctxt "shortcuts dialog"
+msgid "Search Current Folder"
+msgstr "ᱱᱤᱛᱚᱜ ᱯᱚᱴᱚᱢ ᱥᱮᱸᱫᱽᱨᱟᱭ ᱢᱮ"
+
+msgctxt "shortcuts dialog"
+msgid "New Window"
+msgstr "ᱱᱟᱶᱟ ᱡᱟᱨᱞᱟ"
+
+msgctxt "shortcuts dialog"
+msgid "Close Window or Tab"
+msgstr "ᱡᱟᱨᱞᱟ ᱵᱚᱱᱫᱚ ᱢᱮ ᱵᱟᱝᱠᱷᱟᱱ ᱴᱮᱵᱽ"
+
+msgctxt "shortcuts dialog"
+msgid "Shortcuts"
+msgstr "ᱥᱚᱴᱠᱟᱴ"
+
+msgctxt "shortcuts dialog"
+msgid "Show Help"
+msgstr "ᱜᱚᱲᱚ ᱫᱮᱠᱷᱟᱣᱢᱮ"
+
+msgctxt "shortcuts dialog"
+msgid "Quit"
+msgstr "ᱵᱟᱹᱜᱤ ᱢᱮ"
+
+msgctxt "shortcuts dialog"
+msgid "Main Menu"
+msgstr ""
+
+msgid "File names cannot contain “/”"
+msgstr "ᱨᱮᱫᱽ ᱠᱚ ᱧᱩᱛᱩᱢ ᱨᱮ “/” ᱵᱟᱝ ᱛᱟᱦᱮᱸ ᱫᱟᱲᱮᱭᱟᱜᱼᱟ"
+
+msgid "Folder names cannot contain “/”"
+msgstr "ᱯᱚᱴᱚᱢ ᱧᱩᱛᱩᱢ ᱨᱮ “/” ᱵᱟᱝ ᱛᱟᱦᱮᱸ ᱫᱟᱲᱮᱭᱟᱜᱼᱟ"
+
+msgid "A file cannot be called “.” or “..”"
+msgstr "ᱢᱤᱫ ᱨᱮᱫᱽ ᱵᱟᱝ ᱦᱚᱦᱚ ᱫᱟᱲᱮᱭᱟᱜᱼᱟ “.” ᱟᱨᱵᱟᱝ “..”"
+
+msgid "A folder cannot be called “.” or “..”"
+msgstr "ᱢᱤᱫ ᱨᱮᱫᱽ ᱵᱟᱝ ᱦᱚᱦᱚ ᱫᱟᱲᱮᱭᱟᱜᱼᱟ “.” ᱟᱨᱵᱟᱝ “..”"
+
+msgid "File name is too long"
+msgstr "ᱨᱮᱫᱽ ᱧᱩᱛᱩᱢ ᱟᱹᱰᱤ ᱡᱮᱞᱮᱝ ᱜᱮᱭᱟ"
+
+msgid "Folder name is too long"
+msgstr "ᱯᱚᱴᱚᱢ ᱧᱩᱛᱩᱢ ᱟᱹᱰᱤ ᱡᱮᱞᱮᱝ ᱜᱮᱭᱟ"
+
+msgid "Files with “.” at the beginning of their name are hidden"
+msgstr "ᱨᱮᱫᱽ ᱠᱚ ᱥᱟᱶ “.” ᱩᱱᱠᱩᱣᱟᱜ ᱧᱩᱛᱩᱢ ᱮᱛᱚᱦᱚᱵ ᱨᱮ ᱩᱠᱩ ᱟᱠᱟᱱᱟ"
+
+msgid "Folders with “.” at the beginning of their name are hidden"
+msgstr "ᱯᱚᱴᱚᱢᱠᱚ ᱠᱚ ᱥᱟᱶ “.” ᱩᱱᱠᱩᱣᱟᱜ ᱧᱩᱛᱩᱢ ᱮᱛᱚᱦᱚᱵ ᱨᱮ ᱩᱠᱩ ᱟᱠᱟᱱᱟ"
+
+msgid "A file with that name already exists"
+msgstr "ᱚᱱᱟ ᱧᱩᱛᱩᱢ ᱥᱟᱶ ᱢᱤᱫ ᱨᱮᱫᱽ ᱞᱟᱦᱟ ᱠᱷᱚᱱ ᱜᱮ ᱢᱮᱱᱟᱜᱼᱟ"
+
+msgid "A folder with that name already exists"
+msgstr "ᱚᱱᱟ ᱧᱩᱛᱩᱢ ᱥᱟᱶ ᱢᱤᱫ ᱨᱮᱫᱽ ᱞᱟᱦᱟ ᱠᱷᱚᱱ ᱜᱮ ᱢᱮᱱᱟᱜᱼᱟ"
+
+msgid "Oops! Something went wrong."
+msgstr "ᱮᱦᱮ! ᱡᱟᱦᱟᱱᱟᱜ ᱜᱮ ᱵᱟᱹᱲᱤᱡ ᱪᱟᱞᱟᱣ ᱮᱱᱟ ᱾"
+
+msgid "Unable to find “%s”. Please check the spelling and try again."
+msgstr "“%s” ᱵᱟᱝ ᱧᱟᱢ ᱫᱟᱲᱮᱭᱟᱜ ᱠᱟᱱᱟ ᱾ ᱫᱟᱭᱟ ᱠᱟᱛᱮ ᱵᱟᱱᱟᱱ ᱧᱮᱞ ᱢᱮ ᱟᱨ ᱫᱚᱦᱲᱟ ᱠᱩᱨᱩᱢᱩᱴᱩᱭ ᱢᱮ ᱾"
+
+msgid "Unable to find the requested file. Please check the spelling and try again."
+msgstr "ᱟᱨᱫᱟᱥ ᱟᱠᱟᱱ ᱨᱮᱫ ᱵᱟᱝ ᱧᱟᱢ ᱫᱟᱲᱮᱭᱟᱜ ᱠᱟᱱᱟ ᱾ ᱫᱟᱭᱟ ᱠᱟᱛᱮ ᱵᱟᱱᱟᱱ ᱧᱮᱞ ᱢᱮ ᱟᱨ ᱫᱚᱦᱲᱟ ᱠᱩᱨᱩᱢᱩᱴᱩᱭ ᱢᱮ ᱾"
+
+msgid "This location doesn’t appear to be a folder."
+msgstr "ᱱᱚᱶᱟ ᱴᱷᱟᱶ ᱫᱚ ᱨᱮᱫᱽ ᱞᱮᱠᱟ ᱵᱟᱝ ᱧᱮᱞᱚᱜ ᱠᱟᱱᱟ ᱾"
+
+msgid "Don’t have permission to access the requested location."
+msgstr "ᱟᱨᱫᱟᱥ ᱟᱠᱟᱱ ᱴᱷᱟᱶ ᱥᱮᱱᱚᱜ ᱨᱮᱭᱟᱜ ᱟᱹᱭᱫᱟᱹᱨ ᱵᱟᱹᱱᱩᱜᱼᱟ ᱾"
+
+msgid "“%s” locations are not supported."
+msgstr "“%s” ᱴᱷᱟᱶ ᱠᱚ ᱵᱟᱝ ᱥᱟᱯᱚᱨᱴ ᱮᱫᱟ᱾"
+
+msgid "Unable to handle this kind of location."
+msgstr "ᱱᱚᱝᱠᱟᱱ ᱴᱷᱟᱶ ᱵᱟᱝ ᱥᱟᱢᱵᱽᱲᱟᱣ ᱫᱟᱲᱮᱭᱟᱜ ᱠᱟᱱᱟ ᱾"
+
+msgid "Unhandled error message: %s"
+msgstr "ᱵᱟᱝ ᱥᱟᱢᱵᱽᱲᱟᱣ ᱦᱩᱰᱟᱹᱜ ᱠᱷᱚᱵᱚᱨ: %s"
+
+msgctxt "Noun"
+msgid "Copy"
+msgstr "ᱱᱚᱠᱚᱞ"
+
+msgctxt "Noun"
+msgid "Copy %zu"
+msgstr "%zu ᱱᱚᱠᱚᱞ ᱢᱮ"
+
+msgid "Failed to Copy Files"
+msgstr ""
+
+msgid "Failed to Move Files"
+msgstr ""
+
+msgid "Folder Cannot Be Copied Into Itself"
+msgstr ""
+
+msgid "Folder Cannot Be Moved Into Itself"
+msgstr ""
+
+msgid "The destination folder is inside the source folder."
+msgstr "ᱴᱷᱟᱶ ᱯᱚᱴᱚᱢ ᱫᱚ ᱥᱚᱨᱥ ᱯᱚᱴᱚᱢ ᱵᱷᱤᱛᱨᱭ ᱨᱮ ᱢᱮᱱᱟᱜᱼᱟ ᱾"
+
+msgid "There was an error copying the file into %s."
+msgstr "ᱨᱮᱫᱽ %s ᱨᱮ ᱱᱚᱠᱚᱞ ᱨᱮ ᱦᱩᱰᱟᱹᱜ ᱛᱟᱦᱮᱸ ᱠᱟᱱᱟ ᱾"
+
+msgid "There was an error moving the file into %s."
+msgstr "ᱨᱮᱫᱽ %s ᱨᱮ ᱚᱪᱚᱜ ᱨᱮ ᱦᱩᱰᱟᱹᱜ ᱛᱟᱦᱮᱸ ᱠᱟᱱᱟ ᱾"
+
+msgid "Failed to Delete Files"
+msgstr ""
+
+msgid "%s"
+msgstr ""
+
+msgid "The item could not be renamed."
+msgstr "ᱡᱤᱱᱤᱥ ᱨᱮᱭᱟᱜ ᱧᱩᱛᱩᱢ ᱵᱟᱝ ᱵᱚᱫᱚᱞ ᱫᱟᱲᱮᱭᱟᱜᱼᱟ᱾"
+
+msgid "The name “%s” is already used in this location. Please use a different name."
+msgstr "ᱱᱚᱣᱟ ᱴᱷᱟᱶ ᱨᱮ ᱧᱩᱛᱩᱢ “%s” ᱞᱟᱦᱟ ᱠᱷᱚᱱ ᱜᱮ ᱵᱮᱵᱷᱟᱨ ᱦᱩᱭ ᱟᱠᱟᱱᱟ ᱾ ᱫᱟᱭᱟ ᱠᱟᱛᱮ ᱡᱩᱫᱟᱹ ᱡᱩᱫᱟᱹ ᱧᱩᱛᱩᱢ ᱵᱮᱭᱚᱦᱟᱨ ᱢᱮ ᱾"
+
+msgid "There is no “%s” in this location. Perhaps it was just moved or deleted?"
+msgstr "ᱱᱚᱣᱟ ᱴᱷᱟᱶ ᱨᱮ “%s” ᱵᱟᱹᱱᱩᱜᱼᱟ ᱾ ᱯᱟᱞᱮᱱ ᱱᱚᱣᱟ ᱫᱚ ᱱᱤᱛ ᱜᱮ ᱚᱪᱚᱜ ᱟᱠᱟᱱᱟ ᱥᱮ ᱢᱮᱴᱟᱣ ᱟᱠᱟᱱᱟ?"
+
+msgid "You do not have the permissions necessary to rename “%s”."
+msgstr "ᱟᱢ ᱴᱷᱮᱱ “%s” ᱧᱩᱛᱩᱢ ᱵᱚᱫᱚᱞ ᱞᱟᱹᱜᱤᱫ ᱞᱟᱹᱠᱛᱤᱭᱟᱱ ᱟᱹᱭᱫᱟᱹᱨ ᱵᱟᱹᱱᱩᱜᱼᱟ᱾"
+
+msgid "The name “%s” is not valid. Please use a different name."
+msgstr "ᱧᱩᱛᱩᱢ “%s” ᱫᱚ ᱵᱟᱝ ᱴᱷᱤᱠ ᱟ ᱾ ᱫᱟᱭᱟ ᱠᱟᱛᱮ ᱡᱩᱫᱟᱹ ᱡᱩᱫᱟᱹ ᱧᱩᱛᱩᱢ ᱵᱮᱭᱚᱦᱟᱨ ᱢᱮ ᱾"
+
+msgid "The name “%s” is too long. Please use a different name."
+msgstr "ᱧᱩᱛᱩᱢ “%s” ᱟᱹᱰᱤ ᱡᱮᱞᱮᱝ ᱜᱮᱭᱟ ᱾ ᱫᱟᱭᱟ ᱠᱟᱛᱮ ᱡᱩᱫᱟᱹ ᱡᱩᱫᱟᱹ ᱧᱩᱛᱩᱢ ᱵᱮᱭᱚᱦᱟᱨ ᱢᱮ ᱾"
+
+msgid "Could not rename “%s” because a process is using it. If it's open in another application, close it before renaming it."
+msgstr "“%s” ᱧᱩᱛᱩᱢ ᱵᱟᱝ ᱵᱚᱫᱚᱞ ᱫᱟᱲᱮᱭᱟᱜᱼᱟ ᱪᱮᱫᱟᱜ ᱥᱮ ᱢᱤᱫ ᱯᱨᱚᱥᱮᱥ ᱱᱚᱣᱟ ᱵᱮᱵᱷᱟᱨ ᱮᱫᱟᱭ ᱾ ᱡᱩᱫᱤ ᱱᱚᱣᱟ ᱮᱴᱟᱜ ᱮᱯᱞᱤᱠᱮᱥᱚᱱ ᱨᱮ ᱡᱷᱤᱡ ᱢᱮᱱᱟᱜᱼᱟ, ᱧᱩᱛᱩᱢ ᱵᱚᱫᱚᱞ ᱞᱟᱦᱟᱨᱮ ᱵᱚᱱᱫᱚᱭ ᱢᱮ ᱾"
+
+msgid "Sorry, could not rename “%s” to “%s”: %s"
+msgstr "ᱤᱠᱟᱹ ᱠᱟᱹᱧ ᱢᱮ, ᱧᱩᱛᱩᱢ ᱵᱟᱝ ᱵᱚᱫᱚᱞ ᱫᱟᱲᱮᱭᱟᱜᱼᱟ “%s” ᱠᱷᱚᱱ “%s”: %s"
+
+msgid "Failed to Create Directory “%s”"
+msgstr ""
+
+msgid "There was an error creating the directory in %s."
+msgstr "%s ᱨᱮ ᱰᱟᱭᱨᱮᱠᱴᱚᱨᱤ ᱵᱮᱱᱟᱣ ᱨᱮ ᱦᱩᱰᱟᱹᱜ ᱛᱟᱦᱮᱸ ᱠᱟᱱᱟ ᱾"
+
+msgid "Failed to Move Files to Trash"
+msgstr ""
+
+msgid "The item cannot be restored from trash"
+msgstr "ᱡᱤᱱᱤᱥ ᱫᱚ ᱡᱚᱵᱽᱨᱟ ᱠᱷᱚᱱ ᱵᱟᱝ ᱫᱚᱦᱚ ᱫᱟᱲᱮᱭᱟᱜᱼᱟ"
+
+msgid "Could not determine original location of “%s” "
+msgstr "“%s” ᱨᱮᱭᱟᱜ ᱟᱥᱚᱞ ᱴᱷᱟᱶ ᱵᱟᱝ ᱴᱷᱟᱹᱣᱠᱟᱹ ᱫᱟᱲᱮᱭᱟᱜ ᱠᱟᱱᱟ "
+
+msgid "_Undo Copy"
+msgstr "_ᱱᱚᱠᱚᱞ ᱩᱞᱴᱟᱹᱭ ᱢᱮ"
+
+msgid "_Redo Copy"
+msgstr "_ᱫᱚᱦᱲᱟ ᱱᱚᱠᱚᱞ ᱢᱮ"
+
+msgid "_Undo Copy %d item"
+msgid_plural "_Undo Copy %d items"
+msgstr[0] "%d ᱡᱤᱱᱤᱥ ᱱᱚᱠᱚᱞ _ᱨᱩᱣᱟᱹᱲ ᱟᱹᱜᱩᱭ ᱢᱮ"
+msgstr[1] "%d ᱡᱤᱱᱤᱥ ᱠᱤᱱ ᱱᱚᱠᱚᱞ _ᱨᱩᱣᱟᱹᱲ ᱟᱹᱜᱩᱭ ᱢᱮ"
+msgstr[2] "%d ᱡᱤᱱᱤᱥ ᱠᱚ ᱱᱚᱠᱚᱞ _ᱨᱩᱣᱟᱹᱲ ᱟᱹᱜᱩᱭ ᱢᱮ"
+
+msgid "_Redo Copy %d item"
+msgid_plural "_Redo Copy %d items"
+msgstr[0] "%d ᱡᱤᱱᱤᱥ ᱱᱚᱠᱚᱞ _ᱩᱞᱴᱟᱹᱭ ᱢᱮ"
+msgstr[1] "%d ᱡᱤᱱᱤᱥ ᱠᱚ ᱱᱚᱠᱚᱞ _ᱩᱞᱴᱟᱹᱭ ᱢᱮ"
+msgstr[2] "%d ᱡᱤᱱᱤᱥ ᱠᱚ ᱱᱚᱠᱚᱞ _ᱩᱞᱴᱟᱹᱭ ᱢᱮ"
+
+msgid "_Undo Duplicate"
+msgstr "_ᱰᱚᱵᱚᱞ ᱩᱞᱴᱟᱹᱭ ᱢᱮ"
+
+msgid "_Redo Duplicate"
+msgstr "_ᱰᱚᱵᱚᱞ ᱫᱚᱦᱲᱟ ᱠᱚᱨᱟᱣ ᱢᱮ"
+
+msgid "_Undo Duplicate %d item"
+msgid_plural "_Undo Duplicate %d items"
+msgstr[0] "%d ᱡᱤᱱᱤᱥ ᱰᱚᱵᱚᱞ _ᱩᱞᱴᱟᱹᱣ ᱢᱮ"
+msgstr[1] "%d ᱡᱤᱱᱤᱥ ᱠᱤᱱ ᱰᱚᱵᱚᱞ _ᱩᱞᱴᱟᱹᱣ ᱢᱮ"
+msgstr[2] "%d ᱡᱤᱱᱤᱥ ᱠᱚ ᱰᱚᱵᱚᱞ _ᱩᱞᱴᱟᱹᱣ ᱢᱮ"
+
+msgid "_Redo Duplicate %d item"
+msgid_plural "_Redo Duplicate %d items"
+msgstr[0] "%d ᱡᱤᱱᱤᱥ ᱰᱚᱵᱚᱞ ᱫᱚᱦᱲᱟ ᱛᱮ ᱠᱚᱨᱟᱣ ᱢᱮ"
+msgstr[1] "%d ᱡᱤᱱᱤᱥ ᱠᱤᱱ ᱰᱚᱵᱚᱞ ᱫᱚᱦᱲᱟ ᱛᱮ ᱠᱚᱨᱟᱣ ᱢᱮ"
+msgstr[2] "%d ᱡᱤᱱᱤᱥ ᱠᱚ ᱰᱚᱵᱚᱞ ᱫᱚᱦᱲᱟ ᱛᱮ ᱠᱚᱨᱟᱣ ᱢᱮ"
+
+msgid "_Undo Move"
+msgstr "_ᱩᱞᱟᱹᱴ ᱩᱪᱟᱹᱲ"
+
+msgid "_Redo Move"
+msgstr "_ᱫᱚᱦᱲᱟ ᱩᱪᱟᱹᱲ"
+
+msgid "_Undo Move %d item"
+msgid_plural "_Undo Move %d items"
+msgstr[0] "%d ᱡᱤᱱᱤᱥ ᱩᱪᱟᱹᱲ _ᱩᱞᱴᱟᱹᱣ ᱢᱮ"
+msgstr[1] "%d ᱡᱤᱱᱤᱥ ᱩᱪᱟᱹᱲ ᱠᱤᱱ _ᱩᱞᱴᱟᱹᱣ ᱢᱮ"
+msgstr[2] "%d ᱡᱤᱱᱤᱥ ᱩᱪᱟᱹᱲ ᱠᱚ _ᱩᱞᱴᱟᱹᱣ ᱢᱮ"
+
+msgid "_Redo Move %d item"
+msgid_plural "_Redo Move %d items"
+msgstr[0] "%d ᱡᱤᱱᱤᱥ _ᱫᱚᱦᱲᱟ ᱩᱪᱟᱹᱲ ᱢᱮ "
+msgstr[1] "%d ᱡᱤᱱᱤᱥ ᱠᱚ _ᱫᱚᱦᱲᱟ ᱩᱪᱟᱹᱲ ᱢᱮ "
+msgstr[2] "%d ᱡᱤᱱᱤᱥ ᱠᱚ _ᱫᱚᱦᱲᱟ ᱩᱪᱟᱹᱲ ᱢᱮ "
+
+msgid "_Undo Rename"
+msgstr "_ᱧᱩᱛᱩᱢ ᱫᱚᱦᱲᱟ ᱟᱹᱨᱩ ᱩᱞᱴᱟᱹᱣ ᱢᱮ"
+
+msgid "_Redo Rename"
+msgstr "_ᱫᱚᱦᱲᱟ ᱧᱩᱛᱩᱢ ᱟᱹᱨᱩ ᱢᱮ"
+
+msgid "_Undo Trash"
+msgstr "ᱡᱚᱵᱽᱨᱟ ᱵᱟᱝ ᱢᱮ"
+
+msgid "_Redo Trash"
+msgstr "ᱡᱚᱵᱽᱨᱟ ᱫᱚᱦᱲᱟ ᱛᱮ"
+
+msgid "_Undo Create Folder"
+msgstr "ᱯᱚᱴᱚᱢ ᱵᱮᱱᱟᱣ ᱩᱞᱴᱟᱹᱣ ᱢᱮ"
+
+msgid "_Redo Create Folder"
+msgstr "_ᱫᱚᱦᱲᱟ ᱛᱮ ᱨᱮᱫᱽ ᱵᱮᱱᱟᱣ ᱢᱮ"
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "folder;manager;explore;disk;filesystem;"
+msgstr ""
+
+msgid "New Window"
+msgstr "ᱱᱟᱶᱟ ᱡᱟᱨᱞᱟ"
+
+msgid "Files is the file manager of the atomos Desktop. It provides a simple and integrated way of managing your files and browsing your file system."
+msgstr ""
+
+msgid "Default folder viewer"
+msgstr "ᱢᱩᱞ ᱯᱷᱮᱰᱟᱛ ᱨᱮᱫᱽ ᱧᱮᱞᱤᱭᱟᱹ"
+
+msgid "When a folder is visited this viewer is used."
+msgstr ""
+
+msgid "Default sort order"
+msgstr "ᱢᱩᱞ ᱯᱷᱮᱰᱟᱛ ᱥᱚᱨᱴ ᱚᱰᱟᱨ"
+
+msgid "The default sort-order for viewed items."
+msgstr ""
+
+msgid "Reverse sort order in new windows"
+msgstr "ᱱᱟᱶᱟ ᱣᱤᱱᱰᱚᱣ ᱠᱚ ᱨᱮ ᱩᱞᱴᱟᱹ ᱥᱚᱨᱴ ᱚᱰᱟᱨ"
+
+msgid "If true, files in new windows will be sorted in reverse order. I.e., if sorted by name, then instead of sorting the files from “a” to “z”, they will be sorted from “z” to “a”; if sorted by size, instead of being incrementally they will be sorted decrementally."
+msgstr "ᱡᱩᱫᱤ ᱥᱟᱹᱨᱤ ᱠᱟᱱᱟ, ᱱᱟᱶᱟ ᱣᱤᱱᱰᱚᱣ ᱨᱮᱭᱟᱜ ᱨᱮᱫᱽ ᱠᱚ ᱩᱞᱴᱟᱹ ᱞᱮᱠᱟᱛᱮ ᱵᱟᱪᱷᱟᱣ ᱦᱩᱭᱩᱜᱼᱟ ᱾ ᱢᱮᱱᱠᱷᱟᱱ, ᱡᱩᱫᱤ ᱧᱩᱛᱩᱢ ᱛᱮ ᱵᱟᱪᱷᱟᱣ ᱞᱮᱱᱠᱷᱟᱱ, ᱯᱷᱟᱭᱤᱞ ᱠᱚ “a” ᱠᱷᱚᱱ “z” ᱦᱟᱹᱵᱤᱡ ᱵᱟᱪᱷᱟᱣ ᱵᱚᱫᱚᱞ ᱛᱮ, “z” ᱠᱷᱚᱱ “a” ᱦᱟᱹᱵᱤᱡ ᱵᱟᱪᱷᱟᱣ ᱦᱩᱭᱩᱜ-ᱟ; ᱡᱩᱫᱤ ᱜᱚᱲᱦᱚᱱ ᱞᱮᱠᱟᱛᱮ ᱵᱟᱪᱷᱟᱣ ᱞᱮᱠᱷᱟᱱ, ᱵᱟᱲᱛᱤ ᱵᱚᱫᱚᱞ ᱛᱮ ᱠᱚᱢ ᱞᱮᱠᱟᱛᱮ ᱵᱟᱪᱷᱟᱣ ᱦᱩᱭᱩᱜᱼᱟ ᱾"
+
+msgid "Show hidden files"
+msgstr ""
+
+msgid "Whether files and folders whose names start with a dot, or that a folder's “.hidden” file names, are shown."
+msgstr ""
+
+msgid "Show thumbnails"
+msgstr ""
+
+msgid "Whether an image is shown by a thumbnail of itself rather than by its type's icon. Images are decoded by a confined helper."
+msgstr ""
+
+msgid "Maximum image size for thumbnailing"
+msgstr "ᱛᱷᱟᱢᱱᱮᱭᱞᱤᱝ ᱞᱟᱹᱜᱤᱫ ᱰᱷᱮᱨ ᱪᱤᱛᱟᱹᱨ ᱜᱚᱲᱦᱚᱱ"
+
+msgid "Images over this size (in megabytes) won’t be thumbnailed. The purpose of this setting is to avoid thumbnailing large images that may take a long time to load or use lots of memory."
+msgstr "ᱱᱚᱣᱟ ᱜᱚᱲᱦᱚᱱ ᱠᱷᱚᱱ ᱵᱟᱹᱲᱛᱤ ᱪᱤᱛᱟᱹᱨ (ᱢᱮᱜᱟᱵᱟᱭᱤᱴ ᱨᱮ) ᱫᱚ ᱛᱷᱟᱢᱱᱮᱞ ᱵᱟᱝ ᱦᱩᱭᱩᱜᱼᱟ ᱾ ᱱᱚᱣᱟ ᱥᱟᱡᱟᱣ ᱨᱮᱭᱟᱜ ᱡᱚᱥ ᱫᱚ ᱢᱟᱨᱟᱝ ᱪᱤᱛᱟᱹᱨ ᱠᱚ ᱛᱷᱟᱢᱵᱱᱮᱞ ᱠᱷᱚᱱ ᱥᱟᱦᱟᱨ ᱨᱮ ᱛᱟᱦᱮᱱ ᱠᱟᱱᱟ ᱡᱟᱦᱟᱸ ᱫᱚ ᱟᱹᱰᱤ ᱜᱟᱱ ᱢᱮᱢᱚᱨᱤ ᱞᱳᱰ ᱥᱮ ᱵᱮᱵᱷᱟᱨ ᱨᱮ ᱟᱹᱰᱤ ᱚᱠᱛᱚ ᱞᱟᱜᱟᱣ ᱫᱟᱲᱮᱭᱟᱜᱼᱟ ᱾"
+
+msgid "Show the sidebar"
+msgstr ""
+
+msgid "If set to true, the sidebar is shown in new windows."
+msgstr ""
+
+msgid "Window width"
+msgstr ""
+
+msgid "The width of the main window, kept when it closes."
+msgstr ""
+
+msgid "Window height"
+msgstr ""
+
+msgid "The height of the main window, kept when it closes."
+msgstr ""
+
+msgid "Whether the navigation window should be maximized"
+msgstr "ᱪᱮᱫ ᱱᱮᱵᱷᱤᱜᱮᱥᱚᱱ ᱣᱤᱱᱰᱚ ᱰᱷᱮᱨᱚᱜ ᱞᱟᱹᱠᱛᱤ ᱠᱟᱱᱟ"
+
+msgid "Whether the navigation window should be maximized by default."
+msgstr "ᱪᱮᱫ ᱱᱮᱵᱷᱤᱜᱮᱥᱚᱱ ᱣᱤᱱᱰᱚ ᱫᱚ ᱢᱩᱞ ᱯᱷᱮᱰᱟᱛ ᱞᱮᱠᱟᱛᱮ ᱰᱷᱮᱨᱚᱜ ᱞᱟᱹᱠᱛᱤ ᱠᱟᱱᱟ ᱥᱮ ᱵᱟᱝᱟ ᱾"

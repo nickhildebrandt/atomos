@@ -1,0 +1,848 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-files\n"
+"PO-Revision-Date: 2022-11-14 16:42+0100\n"
+"Last-Translator: Bogi\n"
+"Language-Team: Faroese\n"
+"Language: fo\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "New _Window"
+msgstr ""
+
+msgid "_Undo"
+msgstr "_Angra"
+
+msgid "_Redo"
+msgstr "_Ger umaftur"
+
+msgid "_List View"
+msgstr ""
+
+msgid "_Grid View"
+msgstr ""
+
+#. Translators: a menu item in a group of sorting options in a toolbar menu, with criterions such as "A-Z" or "Last Modified".
+msgctxt "menu item"
+msgid "Sort"
+msgstr "Raðan"
+
+#. This is used to sort by name in the toolbar view menu
+msgctxt "Sort Criterion"
+msgid "_A-Z"
+msgstr "_A-Ø"
+
+#. This is used to sort by name, in descending order in the toolbar view menu
+msgctxt "Sort Criterion"
+msgid "_Z-A"
+msgstr "_Ø-A"
+
+msgid "Last _Modified"
+msgstr "_Seinast broytt"
+
+msgid "_First Modified"
+msgstr "_Fyrst broytt"
+
+msgid "_Size"
+msgstr "_Stødd"
+
+msgid "_Type"
+msgstr "S_lag"
+
+msgid "Show _Hidden Files"
+msgstr "Vís _fjaldar fílur"
+
+msgid "_Open"
+msgstr "_Opna"
+
+msgid "Cu_t"
+msgstr "Kli_pp"
+
+msgid "_Copy"
+msgstr "_Avrita"
+
+msgid "Rena_me…"
+msgstr "_Nýnevn …"
+
+msgid "Mo_ve to Trash"
+msgstr "Fly_t í ruskílatið"
+
+msgid "Restore From Tras_h"
+msgstr ""
+
+msgid "_Delete Permanently…"
+msgstr "Strika ævin_liga…"
+
+msgid "_Star"
+msgstr ""
+
+msgid "Un_star"
+msgstr ""
+
+msgid "New _Folder…"
+msgstr "Ný_ggj skjátta…"
+
+msgid "_Paste"
+msgstr "Set _inn"
+
+msgid "Select _All"
+msgstr "Vel _Alt"
+
+msgid "Empty _Trash…"
+msgstr ""
+
+msgid "Files"
+msgstr "Fílur"
+
+msgid "Main Menu"
+msgstr "Høvuðsvalmynd"
+
+msgid "Show Sidebar"
+msgstr ""
+
+msgid "Back"
+msgstr "Aftur"
+
+msgid "Forward"
+msgstr "Fram"
+
+msgid "New Folder"
+msgstr "Stovna skjáttu"
+
+msgid "List View"
+msgstr "Listasýning"
+
+msgid "Only the first results are shown. Search a smaller folder to see every match."
+msgstr ""
+
+msgid "_Empty Trash…"
+msgstr ""
+
+msgid "Content View"
+msgstr "Innihaldssýning"
+
+msgid "Name"
+msgstr "Navn"
+
+msgid "Size"
+msgstr "Stødd"
+
+msgid "Location"
+msgstr "Atsetur"
+
+msgid "Modified"
+msgstr "Broytt"
+
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgid "translator-credits"
+msgstr ""
+"Launchpad Contributions:\n"
+"  Bogi https://launchpad.net/~boginw\n"
+"  Jógvan Olsen https://launchpad.net/~jeggy\n"
+"  Magnus Olsen https://launchpad.net/~mucilago-8\n"
+"  jakupl https://launchpad.net/~jakuplutzen\n"
+"Talgilt Føroyskt:\n"
+"  Heimasíða: https://umset.fo\n"
+"  T-postur: <samband@umset.fo@umset.fo>"
+
+msgid "_Preferences"
+msgstr "_Stillingar"
+
+msgid "_Keyboard Shortcuts"
+msgstr "_Knappaborðssnarvegir"
+
+msgid "_Help"
+msgstr "_Hjálp"
+
+msgid "Part of the atomos Desktop."
+msgstr ""
+
+#. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
+msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
+msgstr ""
+
+#. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
+msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
+msgstr ""
+
+#. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
+msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
+msgstr ""
+
+#. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
+msgid "Authors of %s"
+msgstr ""
+
+msgid "GNU General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU General Public License, version 3 or later"
+msgstr ""
+
+msgid "GNU Library General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 2.1 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 3 or later"
+msgstr ""
+
+msgid "Apache License, Version 2.0"
+msgstr ""
+
+msgid "The manual is not installed"
+msgstr ""
+
+msgid "The manual could not be opened"
+msgstr ""
+
+msgid "Operations"
+msgstr ""
+
+msgid "Cancel"
+msgstr "Angra"
+
+msgid "Finished"
+msgstr ""
+
+msgid "Cancelled"
+msgstr ""
+
+#. Translators: %d is how many operations ended while no window of the app was open
+msgid "%d operation has ended"
+msgid_plural "%d operations have ended"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "Operations are running"
+msgstr ""
+
+msgid "Search"
+msgstr "Leita"
+
+msgid "View Options"
+msgstr "Sýnsvalmøguleikar"
+
+msgid "Access and organize files"
+msgstr "Far til og skipa fílur"
+
+msgid "_About Files"
+msgstr "_Um Fílur"
+
+msgid "Show the version of the program."
+msgstr "Vís útgavuna av forritinum."
+
+msgid "[URI…]"
+msgstr "[URI …]"
+
+msgid "Home"
+msgstr "Heim"
+
+msgid "Open Personal Folder"
+msgstr ""
+
+msgid "Recent"
+msgstr "Seinastu"
+
+msgid "Recent Files"
+msgstr ""
+
+msgid "Starred"
+msgstr "Stjørnumerkt"
+
+msgid "Starred Files"
+msgstr ""
+
+msgid "Trash"
+msgstr "Ruskílat"
+
+msgid "Open Trash"
+msgstr ""
+
+msgid "Operating System"
+msgstr "Stýrikervi"
+
+msgid "_Folder Name"
+msgstr ""
+
+msgid "_Create"
+msgstr ""
+
+msgid "Rename File"
+msgstr "Nýnevn fílu"
+
+msgid "Rename Folder"
+msgstr "Nýnevn skjáttu"
+
+msgid "New Filename"
+msgstr "Nýtt fílunavn"
+
+msgid "_Rename"
+msgstr "_Nýnevn"
+
+msgid "Folder is Empty"
+msgstr "Skjáttan er tóm"
+
+msgid "No Results Found"
+msgstr "Eingi úrslit funnin"
+
+msgid "Trash is Empty"
+msgstr "Ruskílatið er tómt"
+
+msgid "No Starred Files"
+msgstr "Ongar stjørnumerktar fílur"
+
+msgid "No Recent Files"
+msgstr "Ongar seinastu fílur"
+
+msgid "Loading…"
+msgstr "Tekur inn…"
+
+msgid "Searching…"
+msgstr "Leitar…"
+
+#. Translators: only one item has been changed and %s is its name.
+msgid "“%s” moved to trash"
+msgstr "“%s” koyrt í ruskílatið"
+
+#. Translators: %d is a number of files.
+msgid "%d file moved to trash"
+msgid_plural "%d files moved to trash"
+msgstr[0] ""
+msgstr[1] ""
+
+#. Translators: only one item has been changed and %s is its name.
+msgid "“%s” unstarred"
+msgstr "Stjørnumerking tikin av “%s”"
+
+#. Translators: %d is a number of files.
+msgid "%d file unstarred"
+msgid_plural "%d files unstarred"
+msgstr[0] "Stjørnumerkng tikin av %d fíli"
+msgstr[1] "Stjørnumerkng tikin av %d fílum"
+
+msgid "Undo"
+msgstr "Angra"
+
+#. Translators: the first %s is the name of a file, the second the name of the folder it goes to.
+msgid "Copying “%s” to “%s”"
+msgstr "Avritar “%s” til “%s”"
+
+#. Translators: %d is a number of files, %s the name of the folder they go to.
+msgid "Copying %'d file to “%s”"
+msgid_plural "Copying %'d files to “%s”"
+msgstr[0] "Avritar %'d fílu til “%s”"
+msgstr[1] "Avritar %'d fílur til “%s”"
+
+#. Translators: the first %s is the name of a file, the second the name of the folder it goes to.
+msgid "Moving “%s” to “%s”"
+msgstr "Flytur “%s” til “%s”"
+
+#. Translators: %d is a number of files, %s the name of the folder they go to.
+msgid "Moving %'d file to “%s”"
+msgid_plural "Moving %'d files to “%s”"
+msgstr[0] "Flytur %'d fílu til “%s”"
+msgstr[1] "Flytur %'d fílur til “%s”"
+
+#. Translators: %s is the name of a file or folder.
+msgid "Trashing “%s”"
+msgstr "Koyrur “%s” í rúskílatið"
+
+#. Translators: %d is a number of files.
+msgid "Trashing %'d file"
+msgid_plural "Trashing %'d files"
+msgstr[0] "Koyrur %'d fílu í ruskílatið"
+msgstr[1] "Koyrur %'d fílur í ruskílatið"
+
+#. Translators: %s is the name of a file or folder.
+msgid "Could Not Display “%s”"
+msgstr "Kundi ikki vísa “%s”"
+
+#. Translators: %s is a type of file, such as PNG image.
+msgid "There is no app installed for “%s” files"
+msgstr ""
+
+#. Translators: %s is the name of a file or folder.
+msgid "Unable to access “%s”"
+msgstr "Gekk ikki at fáa atgongd til “%s”"
+
+msgid "Cannot paste files into Starred"
+msgstr ""
+
+msgid "Cannot paste files into Recent"
+msgstr ""
+
+msgid "Cannot paste files into Trash"
+msgstr ""
+
+#. Translators: %s is the name of a file or folder.
+msgid "Restoring “%s”"
+msgstr ""
+
+#. Translators: %d is a number of files.
+msgid "Restoring %'d file"
+msgid_plural "Restoring %'d files"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "The operation could not be finished."
+msgstr ""
+
+#. Translators: %s is the name of a file or folder.
+msgid "Permanently Delete “%s”?"
+msgstr ""
+
+#. Translators: %d is a number of files.
+msgid "Permanently Delete %'d Selected Item?"
+msgid_plural "Permanently Delete %'d Selected Items?"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "Permanently deleted items can not be restored"
+msgstr ""
+
+msgid "_Delete"
+msgstr "_Strika"
+
+msgid "_Cancel"
+msgstr "A_ngra"
+
+msgid "Empty Trash?"
+msgstr ""
+
+msgid "All items in the Trash will be permanently deleted"
+msgstr ""
+
+msgid "Empty _Trash"
+msgstr "Tøm _ruskílatið"
+
+msgid "Emptying Trash"
+msgstr "Tømir ruskílatið"
+
+#. Translators: %s is the name of a file or folder.
+msgid "Deleting “%s”"
+msgstr "Strikar “%s”"
+
+#. Translators: %d is a number of files.
+msgid "Deleting %'d file"
+msgid_plural "Deleting %'d files"
+msgstr[0] "Strikar %'d fílu"
+msgstr[1] "Strikar %'d fílur"
+
+msgctxt "shortcuts dialog"
+msgid "App"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Actions"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "View"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Select"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Navigation"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Search"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Windows & Tabs"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Open"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Open Context Menu"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Create Folder"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Cut"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Copy"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Paste"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Rename"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Undo"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Redo"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Move to Trash"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "List View"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Grid View"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Refresh View"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Show/Hide Hidden Files"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Show/Hide Sidebar"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Select All"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Go Back"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Go Forward"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Go Up"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Go to Home Folder"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Enter Location"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Location Bar With Root Location"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Location Bar With Home Location"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Search Current Folder"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "New Window"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Close Window or Tab"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Shortcuts"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Show Help"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Quit"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Main Menu"
+msgstr ""
+
+msgid "File names cannot contain “/”"
+msgstr ""
+
+msgid "Folder names cannot contain “/”"
+msgstr ""
+
+msgid "A file cannot be called “.” or “..”"
+msgstr ""
+
+msgid "A folder cannot be called “.” or “..”"
+msgstr ""
+
+msgid "File name is too long"
+msgstr ""
+
+msgid "Folder name is too long"
+msgstr ""
+
+msgid "Files with “.” at the beginning of their name are hidden"
+msgstr ""
+
+msgid "Folders with “.” at the beginning of their name are hidden"
+msgstr ""
+
+msgid "A file with that name already exists"
+msgstr ""
+
+msgid "A folder with that name already exists"
+msgstr ""
+
+msgid "Oops! Something went wrong."
+msgstr "Ups! Okkurt gekk gali."
+
+msgid "Unable to find “%s”. Please check the spelling and try again."
+msgstr "Kundi ikki finna “%s”. Vinarliga kanna um tað er rætt stava og royn aftur."
+
+msgid "Unable to find the requested file. Please check the spelling and try again."
+msgstr "Kundi ikki finna eftirspurdu fílu. Vinarliga kanna um tað er rætt stava og royn aftur."
+
+msgid "This location doesn’t appear to be a folder."
+msgstr "Hetta atsetrið sær ikki út til at vera ein skjátta."
+
+msgid "Don’t have permission to access the requested location."
+msgstr "Tú hevur ikki tær neyðugu heimildirnar til at vitja eftirspurda atsetur."
+
+msgid "“%s” locations are not supported."
+msgstr "“%s”-atsetur eru ikki styðjaðar."
+
+msgid "Unable to handle this kind of location."
+msgstr "Kann ikki handfara slík atsetur."
+
+msgid "Unhandled error message: %s"
+msgstr "Villa, ið ikki varð avgreidd, við villuboðunum: %s"
+
+msgctxt "Noun"
+msgid "Copy"
+msgstr ""
+
+msgctxt "Noun"
+msgid "Copy %zu"
+msgstr ""
+
+msgid "Failed to Copy Files"
+msgstr ""
+
+msgid "Failed to Move Files"
+msgstr ""
+
+msgid "Folder Cannot Be Copied Into Itself"
+msgstr ""
+
+msgid "Folder Cannot Be Moved Into Itself"
+msgstr ""
+
+msgid "The destination folder is inside the source folder."
+msgstr "Málsskjáttan er inni í kelduskjáttuni."
+
+msgid "There was an error copying the file into %s."
+msgstr "Ein villa íkom undir avriting av fíluni inn í %s."
+
+msgid "There was an error moving the file into %s."
+msgstr "Ein villa íkom, undir flyting av fíluni, inn í %s."
+
+msgid "Failed to Delete Files"
+msgstr ""
+
+msgid "%s"
+msgstr ""
+
+msgid "The item could not be renamed."
+msgstr "Luturin kundi ikki nýnevnast."
+
+msgid "The name “%s” is already used in this location. Please use a different name."
+msgstr "Navnið “%s” er longu í nýtslu á hesum atsetrinum. Vinarliga nýt eitt annað navn."
+
+msgid "There is no “%s” in this location. Perhaps it was just moved or deleted?"
+msgstr "Har er einki “%s” á hesum atsetrinum. Kanska er tað vorið flutt ella strikað?"
+
+msgid "You do not have the permissions necessary to rename “%s”."
+msgstr "Tú hevur ikki tær neyðugu heimildirnar til at nýnevna “%s”."
+
+msgid "The name “%s” is not valid. Please use a different name."
+msgstr "Navnið “%s” er ógilt. Vinarliga nýt eitt annað navn."
+
+msgid "The name “%s” is too long. Please use a different name."
+msgstr "Navnið “%s” er ov langt. Vinarliga nýt eitt annað navn."
+
+msgid "Could not rename “%s” because a process is using it. If it's open in another application, close it before renaming it."
+msgstr ""
+
+msgid "Sorry, could not rename “%s” to “%s”: %s"
+msgstr "Tíverri, bar ikki til at nýnevna “%s” til “%s”: %s"
+
+msgid "Failed to Create Directory “%s”"
+msgstr ""
+
+msgid "There was an error creating the directory in %s."
+msgstr "Ein villa íkom undir stovning av skjáttuni í %s."
+
+msgid "Failed to Move Files to Trash"
+msgstr ""
+
+msgid "The item cannot be restored from trash"
+msgstr "Luturin kundi ikki endurstovnast úr ruskílatinum"
+
+msgid "Could not determine original location of “%s” "
+msgstr "Kundi ikki avgera hvør upprunaliga aseturin á “%s” er "
+
+msgid "_Undo Copy"
+msgstr "_Angra Avrita"
+
+msgid "_Redo Copy"
+msgstr "_Endurtak Avrita"
+
+msgid "_Undo Copy %d item"
+msgid_plural "_Undo Copy %d items"
+msgstr[0] "_Angra Avrita %d lut"
+msgstr[1] "_Angra Avrita %d lutir"
+
+msgid "_Redo Copy %d item"
+msgid_plural "_Redo Copy %d items"
+msgstr[0] "_Endurtak Avrita %d lut"
+msgstr[1] "_Endurtak Avrita %d lutir"
+
+msgid "_Undo Duplicate"
+msgstr "_Angra Tvífalda"
+
+msgid "_Redo Duplicate"
+msgstr "_Endurtak Tvífalda"
+
+msgid "_Undo Duplicate %d item"
+msgid_plural "_Undo Duplicate %d items"
+msgstr[0] "_Angra Tvífalda %d lut"
+msgstr[1] "_Angra Tvífalda %d lutir"
+
+msgid "_Redo Duplicate %d item"
+msgid_plural "_Redo Duplicate %d items"
+msgstr[0] "_Endurtak Tvífalda %d lut"
+msgstr[1] "_Endurtak Tvífalda %d lutir"
+
+msgid "_Undo Move"
+msgstr "_Angra flyting"
+
+msgid "_Redo Move"
+msgstr "Ger flyting _umaftur"
+
+msgid "_Undo Move %d item"
+msgid_plural "_Undo Move %d items"
+msgstr[0] "Angra _Flyt %d lut"
+msgstr[1] "Angra _Flyt %d lutir"
+
+msgid "_Redo Move %d item"
+msgid_plural "_Redo Move %d items"
+msgstr[0] "_Endurtak Flyt %d lut"
+msgstr[1] "_Endurtak Flyt %d lutir"
+
+msgid "_Undo Rename"
+msgstr "_Angra Nýnevn"
+
+msgid "_Redo Rename"
+msgstr "_Endurtak Nýnevn"
+
+msgid "_Undo Trash"
+msgstr "_Angra Flyt í ruskílatið"
+
+msgid "_Redo Trash"
+msgstr "_Endurtak Flyt í ruskílatið"
+
+msgid "_Undo Create Folder"
+msgstr "_Angra Stovna skjáttu"
+
+msgid "_Redo Create Folder"
+msgstr "_Endurtak Stovna skjáttu"
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "folder;manager;explore;disk;filesystem;"
+msgstr ""
+
+msgid "New Window"
+msgstr "Nýggjan glugga"
+
+msgid "Files is the file manager of the atomos Desktop. It provides a simple and integrated way of managing your files and browsing your file system."
+msgstr ""
+
+msgid "Default folder viewer"
+msgstr "Undanvaldi skjáttusýnari"
+
+msgid "When a folder is visited this viewer is used."
+msgstr ""
+
+msgid "Default sort order"
+msgstr "Forsett raðfylgja"
+
+msgid "The default sort-order for viewed items."
+msgstr ""
+
+msgid "Reverse sort order in new windows"
+msgstr "Vend raðfylgju øvut í nýggjum gluggum"
+
+msgid "If true, files in new windows will be sorted in reverse order. I.e., if sorted by name, then instead of sorting the files from “a” to “z”, they will be sorted from “z” to “a”; if sorted by size, instead of being incrementally they will be sorted decrementally."
+msgstr "Um sett til \"true\" verða fílur í nýggjum gluggum raðaðar í øvutari raðfylgju. T.d. tá ið raða verur eftir navni, verða fílurnar raðaðar frá “ø” til “a”, í staðin fyri frá “a” til “ø”; tá ið raða verur eftir stødd verða fílurnar raðaðar hækkandi, í staðin fyri lækkandi."
+
+msgid "Show hidden files"
+msgstr ""
+
+msgid "Whether files and folders whose names start with a dot, or that a folder's “.hidden” file names, are shown."
+msgstr ""
+
+msgid "Show thumbnails"
+msgstr ""
+
+msgid "Whether an image is shown by a thumbnail of itself rather than by its type's icon. Images are decoded by a confined helper."
+msgstr ""
+
+msgid "Maximum image size for thumbnailing"
+msgstr "Hámark fyri myndarstødd til smámyndarframleiðslu"
+
+msgid "Images over this size (in megabytes) won’t be thumbnailed. The purpose of this setting is to avoid thumbnailing large images that may take a long time to load or use lots of memory."
+msgstr "Myndir ið eru størri enn hetta (í megabýtum) fáa ikki framleitt smámynd. Endamáli við hesum er at sleppa undan at framleiða smámyndir fyri stórar myndir sum kunnu taka langa tíð at taka inn ella brúka nógv minni."
+
+msgid "Show the sidebar"
+msgstr ""
+
+msgid "If set to true, the sidebar is shown in new windows."
+msgstr ""
+
+msgid "Window width"
+msgstr ""
+
+msgid "The width of the main window, kept when it closes."
+msgstr ""
+
+msgid "Window height"
+msgstr ""
+
+msgid "The height of the main window, kept when it closes."
+msgstr ""
+
+msgid "Whether the navigation window should be maximized"
+msgstr "Um stýrigluggin skal verða mestaður"
+
+msgid "Whether the navigation window should be maximized by default."
+msgstr "Um kagagluggin skal verða mestaður sum standari."

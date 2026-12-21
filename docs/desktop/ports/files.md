@@ -1,0 +1,755 @@
+# Porting GNOME Files 52.alpha
+
+The porting specification of `atomos-files`, `atomos-files-model` and
+`atomos-files-thumbnailer` ([the playbook](../porting.md), step 0.2), first
+slice: browsing (roadmap M22.23). It holds the map of upstream's files to
+Rust modules, the locations and file formats the port reads and writes,
+the window, its actions and keys, the settings, the command line, the tests
+and the translations, and the list of upstream's bugs and weaknesses the
+port fixes (**F**) or leaves to a product decision (**D**). It was written
+from GNOME Files (Nautilus) main at commit `a471b1be` (2026-12-19, version
+52.alpha), its issues and its tests, while the slice was built; the crates'
+own documentation says what each module is now, and `ATTRIBUTION.md` beside
+each manifest what it ports. Where the port departs from this plan, the
+crate's documentation is right and this page is the record of what was
+planned.
+
+`src/x.c:N` refers to `a471b1be`. Issues are
+`https://gitlab.gnome.org/GNOME/nautilus/-/issues/N`, merge requests
+`.../merge_requests/N` (written `!N`), read 2026-12-21 (478 open).
+
+## 1. Architecture map
+
+### 1.1 Upstream structure
+
+- One program, `nautilus`, of 100,468 lines of C in 120 files in `src/`,
+  on GTK 4 and libadwaita, its interface in Blueprint
+  (`src/resources/ui/*.blp`, 34 files, since !1922) and three menu files
+  (`src/resources/menu/`). Beside it: an extension library
+  (`libnautilus-extension/`), a D-Bus service for other programs
+  (`org.freedesktop.FileManager1`, `org.gnome.Nautilus.FileOperations2`),
+  a GNOME Shell search provider, the file chooser portal's back end
+  (`nautilus-file-chooser.c`, `nautilus-portal.c`) and an autorun helper.
+- Files are reached through GIO and gvfs: every location is a `GFile`, a
+  folder a `NautilusDirectory` filled by `nautilus-directory-async.c`
+  (4,225 lines), a file a `NautilusFile` (`src/nautilus-file.c`, 8,750
+  lines) that holds what GIO said of it and decides its sort, its size and
+  date strings, whether it is hidden and whether it gets a thumbnail.
+- The window is three classes: `NautilusWindow` (`nautilus-window.c`,
+  1,740 lines; the sidebar, the tabs, the undo menu and toasts),
+  `NautilusWindowSlot` (`nautilus-window-slot.c`, 2,998; one tab: its
+  location, history and search) and `NautilusFilesView`
+  (`nautilus-files-view.c`, 9,262; the view's actions, menus, empty states
+  and file operations), over the grid and list views
+  (`nautilus-list-base.c`, `nautilus-grid-view.c`, `nautilus-list-view.c`).
+- File operations are `nautilus-file-operations.c` (8,114 lines): copy,
+  move, duplicate, link, trash, delete, new folder and file, extract and
+  compress, as GIO jobs with conflict dialogs; their undo is
+  `nautilus-file-undo-operations.c` (2,715) under a single-slot manager
+  (`nautilus-file-undo-manager.c`).
+- Search runs three providers together (`nautilus-search-engine.c`): the
+  loaded folder (`-model.c`), the TinySPARQL indexer (`-localsearch.c`)
+  and a recursive crawler (`-simple.c`, 244 lines). Starred files are
+  kept in TinySPARQL (`nautilus-tag-manager.c`).
+- Thumbnails are made by gnome-desktop's thumbnail factory, which runs the
+  thumbnailers of `/usr/share/thumbnailers/` under bubblewrap, and read
+  through glycin (`nautilus-thumbnails.c`, `nautilus-image.c`).
+
+### 1.2 File -> Rust module map
+
+`model` is `atomos-files-model`, `program` is `atomos-files`, `helper` is
+`atomos-files-thumbnailer`.
+
+| Upstream file (lines) | Content | Rust target | Notes |
+|---|---|---|---|
+| nautilus-directory-async.c (4225), nautilus-directory.c (1685), nautilus-file.c (8750) | a folder's entries, each entry's information, hidden and backup names | model `listing` (`read`, `entry`, `hidden_names`) | bounded, in the order of the names' bytes |
+| nautilus-file.c (`nautilus_file_compare_for_sort`), GLib's `g_utf8_collate_key_for_filename` | sorting | model `order` (`compare`, `NameKey`) | a total order (F15) |
+| nautilus-location-entry.c (783), GIO's `g_file_parse_name`, `g_filename_from_uri`, `g_filename_to_uri` | a typed location | model `location` (`read`, `uri`, `file_uri`) | two F (F16) |
+| nautilus-filename-validator.c (538), nautilus-filename-utilities.c (505) | a typed name judged; a name's extension | model `naming` (`judge`, `stem`, `extension_start`) | |
+| nautilus-filename-utilities.c, nautilus-file-operations.c (`get_unique_target_file`) | the name of a copy and of a duplicate | model `conflict` (`keep_both`, `duplicate`) | no conflict dialog (D8) |
+| nautilus-file-operations.c (8114) | copy, move, rename, new folder, delete | model `operation` (`copy`, `move_to`, `rename`, `create_folder`, `delete`) | nothing replaced (F6, F7) |
+| GIO's `g_local_file_trash` (`gio/glocalfile.c`), the Trash Specification 1.0 | the home trash | model `trash` (`Trash`, `Info`) | home trash only (D4) |
+| nautilus-file-undo-operations.c (2715), nautilus-file-undo-manager.c (276) | undo and redo | model `undo` (`Record`, `History`, `label`); program `history/` (ViewModel) | a bounded stack (F11) |
+| nautilus-search-engine-simple.c (244), nautilus-file-utilities.c (`nautilus_iterate_directory_recursive`), nautilus-query.c (583), nautilus-search-hit.c (409) | search of a folder and below it | model `search` (`Query`, `search`, relevance) | bounded (F12); one file system (D7) |
+| nautilus-search-engine.c (412), -model.c, -localsearch.c | the providers run together | the crawler alone | no indexer (§8) |
+| nautilus-tag-manager.c (871), nautilus-starred-directory.c | starred files | model `starred` (`Starred`, `starrable`) | a file of its own (D3) |
+| GIO's `g_unix_mount_guess_should_display` (`gio/gunixmounts.c`), nautilus-sidebar.c's mounts | the drives the sidebar lists | model `drives` (`shown`, `current`, `SYSTEM_KINDS`) over `atomos-mounts` | mounted file systems only |
+| nautilus-mime-actions.c (2341), nautilus-program-choosing.c (308), GIO's `gio/gdesktopappinfo.c` | a file opened with its default app | model `launch` (`command_line`, `unit_name`); program `launcher.rs` | an app a unit of its own (F4) |
+| nautilus-thumbnails.c (840), nautilus-image.c (879), nautilus-file.c (`nautilus_file_should_show_thumbnail`) | which files get a thumbnail, at what size; the thumbnail made | model `thumbnail` (policy, protocol, `make`); program `thumbnails.rs` (queue), `icon/`; helper `lib.rs`, `main.rs` | a confined helper of atomos's own (F5) |
+| (none) | every message the model returns | model `messages` | upstream's msgids |
+| nautilus-application.c (1367), nautilus-main.c | the application, its options, its windows | program `application.rs` | D-Bus services dropped (§8) |
+| nautilus-window.c (1740), nautilus-window-slot.c (2998), nautilus-toolbar.c (644), nautilus-files-view.c (9262), nautilus-window.blp, nautilus-toolbar.blp, nautilus-view-controls.blp, nautilus-files-view.blp, nautilus-toolbar-view-menu.ui, nautilus-files-view-context-menus.ui | the window, its header, views, menus and actions | program `window/` (`mod.rs`, `imp.rs`, `actions.rs`, `work.rs`), template `data/ui/window.ui`; every widget and GObject type a folder of its own, `mod.rs` and `imp.rs` (R3.5) | no tabs (§8) |
+| nautilus-window-slot.c, nautilus-directory.c, nautilus-search-engine.c | the place shown, its items, history and search | program `browser/` (ViewModel, R4.2) | |
+| nautilus-view-item.c (273), nautilus-file.c | one item of a view | program `item/` | |
+| nautilus-grid-cell.c (549), nautilus-name-cell.c (537) | an item's picture | program `icon/` | |
+| nautilus-date-utilities.c (718) | dates | program `format.rs` | no ICU (D9) |
+| nautilus-sidebar.c (3818), nautilus-sidebar-row.c, nautilus-trash-monitor.c | the places sidebar | program `places.rs` on the kit's sidebar (K9, R2.3) | Home, Recent, Starred, the person's folders, Trash, drives |
+| nautilus-pathbar.c (1405), nautilus-location-entry.c, nautilus-history-controls.c, nautilus-query-editor.c | crumbs, location entry, back and forward, search entry | the kit's `location::PathBar` in the content header; Back and Forward beside it | as the Archive Manager has it (M12.18) |
+| nautilus-new-folder-dialog.c (119), nautilus-rename-file-popover.c (304), their `.blp` | New Folder and Rename | program `name_dialog/`, `data/ui/name_dialog.ui` (`AdwDialog`) | rename in a dialog (D2) |
+| nautilus-clipboard.c (327) | `x-special/gnome-copied-files` | program `window/work.rs` (written beside a `GdkFileList`) | |
+| nautilus-progress-indicator.c (499), nautilus-progress-info*.c | the operations indicator | the kit's `operations` (decision 0140) | |
+| shortcuts-dialog.blp | shortcuts dialog | program `keys.rs`, the kit's `shortcuts::dialog` | |
+| style.css (397) | grid and list spacing, thumbnail frame, hidden items' opacity | `data/style.css` (the grid's cell) | the rest libadwaita's own |
+| data/org.gnome.nautilus.gschema.xml (249) | settings | `data/de.ts13.atomos.Files.gschema.xml`, program `settings.rs` | §4 |
+| data/org.gnome.Nautilus.desktop.in.in, .metainfo.xml.in.in, data/icons/ | desktop entry, metainfo, icons | `data/de.ts13.atomos.Files.desktop.in`, `.metainfo.xml.in`, `data/icons/` | |
+
+## 2. Locations and file formats
+
+Files reads few formats of its own; what it reads and writes is the
+person's file system and four small formats beside it.
+
+- **Locations** (model `location`). The path bar's entry takes what
+  upstream's `text_to_location` takes: `~` and `~/...` (the home folder and
+  below it), an absolute path, a `file:` URI of this machine
+  (`localhost` or no host), percent-decoded, its query and fragment
+  dropped, a path relative to the folder shown, and `recent:`, `starred:`
+  and `trash:` with or without `//` and `/` after them. Paths are made
+  absolute and lexical (`.` removed, `..` taking out the component before
+  it, none above the root), without asking the file system, as GIO
+  resolves no link either. A location is written as a URI as
+  `g_filename_to_uri` writes one.
+- **A folder's entries** (model `listing`). Read with the information
+  upstream asks GIO for: kind (folder, file, link and whether it leads to a
+  folder, special file), size, modification time and whether it is hidden.
+  A link is followed for its size, time and kind, and is itself where it
+  leads nowhere. Hidden is GIO's `standard::is-hidden` or
+  `standard::is-backup`, as upstream takes them together
+  (`src/nautilus-file.c:2367-2375`): a leading dot, a name the folder's
+  `.hidden` file lists (one name a line, bounded), or a trailing `~`. At
+  most a million entries, in the order of their names' bytes.
+- **The trash** (model `trash`): the freedesktop.org Trash Specification
+  1.0's home trash, `$XDG_DATA_HOME/Trash`, with `files/` and `info/`; a
+  `.trashinfo` file of `[Trash Info]`, `Path=` (percent-encoded, absolute)
+  and `DeletionDate=` (`YYYY-MM-DDThh:mm:ss`, local time). Written as GIO
+  writes it: the information file first, under a free name in `info/`
+  with `O_EXCL`, written whole and synced, then the file renamed into
+  `files/` under the same name, never over what is there; a name already
+  taken becomes `name.2.ext` and on (GIO's `get_unique_filename`). Read by
+  a reader fuzzed as the others are.
+- **The starred files** (model `starred`):
+  `$XDG_DATA_HOME/atomos-files/starred`, one `file:` URI a line, in the
+  order of the paths, bounded in lines and length, written beside itself,
+  synced and renamed over the old (D3).
+- **Desktop entries' `Exec` key** (model `launch`): the Desktop Entry
+  Specification's quoting, escaping and field codes, expanded as GLib's
+  `expand_application_parameters` expands them for upstream (§3.5).
+- **The thumbnailer's protocol** (model `thumbnail`): a request of a magic
+  number and the size asked for, an answer of the magic, a status and, for
+  a thumbnail, its width, height, stride and rows of straight-alpha RGBA
+  pixels; every length bounded before it is multiplied, the reader total
+  and fuzzed (§3.6).
+- **Images**: PNG and JPEG, decoded in the helper by `png` and `zune-jpeg`,
+  the memory-safe Rust decoders glycin's loaders use (decision 0235; D11).
+  No C decoder reads an untrusted image (R22.16).
+
+## 3. Windows and dialogs
+
+### 3.1 The window
+
+`AdwApplicationWindow`, 890 x 550 by its template (upstream's
+`initial-size`), then as large as it last closed, maximised if it was (the
+kit's `window_state`, R23.13), never smaller than 360 x 294 (R23.7). Its
+content is an `AdwToastOverlay` over an `AdwOverlaySplitView` (sidebar
+20 % of the width, at least 180 px), laid out as the desktop's apps of
+locations are (R23.1, R23.4, R23.5):
+
+- **the sidebar**, the kit's (K9, `AdwSidebar`'s shape, R2.3), under a
+  header bar titled "Files" that holds the primary menu, with the
+  operations indicator in its sidebar placement at its bottom. Two
+  sections: Home, Recent, Starred, the person's own folders that exist and
+  are not the home folder itself (Documents, Downloads, Music, Pictures,
+  Videos, each named as its folder is), Trash; then the drives mounted
+  (§3.7). The item of the place shown is selected -- the place itself, or
+  the deepest drive or folder it lies in. Shown by default
+  (`start-with-sidebar`), toggled by `win.show-sidebar` (F9); collapsed,
+  hidden and in its page mode below 600sp, an item chosen there giving the
+  content its place back;
+- **its content header**: at the start the sidebar's toggle, Back,
+  Forward and **New Folder** (`folder-new-symbolic`, `win.new-folder`,
+  D1); in the centre the kit's path bar, whose root crumb is "Home" with
+  `user-home-symbolic` below the home folder and "Operating System" with
+  `drive-harddisk-symbolic` elsewhere, or the view's own name and icon in
+  Recent, Starred and Trash; at the end, while the sidebar is hidden, the
+  primary menu with a header indicator inside it, then the View Options and
+  the view button, upstream's split button's own half: "List View"
+  (`view-list-symbolic`) in the grid and "Grid View" (`view-grid-symbolic`)
+  in the list;
+- **an `AdwBanner`** over a search that stopped at its bounds: "Only the
+  first results are shown. Search a smaller folder to see every match."
+  (new; F12);
+- **the views**, a `GtkStack` of the grid (`GtkGridView`, cells 112 px
+  wide, the name in at most 16 characters a line), the list
+  (`GtkColumnView`: Name, Size, Location, Modified; Location only where a
+  view lists files of many folders -- Recent, Starred, Trash and a search),
+  a loading page and an empty page. The grid is the default
+  (`default-folder-viewer` `icon-view`, upstream's);
+- **the breakpoints** (R23.7): at `max-width: 720sp` the list shows the
+  name column alone, with Location, Size and Modified in a dimmed line
+  under each name, as Files's narrow list has them; at `600sp` the sidebar
+  collapses and hides; at `400sp` Back, Forward and New Folder go, their
+  keys staying. Upstream collapses at 682sp, moves Back, Forward and the
+  view controls into a bottom bar there, and hides its tab bar;
+- **the View Options** (the kit's `location::ViewOptions`): the section
+  "Sort" (context "menu item") of upstream's `sort_section` -- "_A-Z",
+  "_Z-A" (context "Sort Criterion"), "Last _Modified", "_First Modified",
+  "_Size", "_Type" (`win.sort`, `(sb)` targets as upstream's `view.sort`) --
+  and "Show _Hidden Files" (`win.show-hidden-files`, Ctrl+H). Upstream's
+  Icon Size row, "_Visible Columns…" and "Captions…" are not ported yet
+  (zoom: §8); "Last _Trashed", "Recency" and "Relevance" go with the sorts
+  of the trash, Recent and search, which the port does not have (D15);
+- **search** is the path bar's (R23.4): Ctrl+F, or typing while a view has
+  the focus, turns it into a search entry; it lists the files whose names
+  hold every word typed, case aside, in the folder shown and below it, each
+  with its location, batch by batch as they are found; Ctrl+L turns the
+  path bar into the location entry, and `/` and `~` open it holding `/` and
+  `~/`; Escape returns the crumbs;
+- **empty and failed places** (R23.6) are a status page in the view:
+  "Folder is Empty", "Trash is Empty", "No Starred Files", "No Recent
+  Files", "No Results Found", and for a place that could not be read
+  "Unable to access “%s”" with upstream's "Unable to find the requested
+  file. Please check the spelling and try again." under it (F18). A read
+  that runs past a second shows "Loading…" or "Searching…" (R22.11);
+- **long work** is the kit's: every copy, move, trash, restore, rename,
+  new folder, undo and redo runs as an `Operation` of the application,
+  shown in the indicator after a second with its progress and Cancel, and
+  runs on when its window closes, the application held (decision 0140);
+- **results** are toasts in the overlay, a newer one replacing the one
+  shown: "“%s” moved to trash" or "%d file(s) moved to trash" with "Undo"
+  (`win.undo`), "“%s” unstarred" or "%d file(s) unstarred" in Starred, and
+  every failure as "%s: %s" -- what failed and why.
+
+Context menus, on a secondary click, Shift+F10 or the Menu key: on a
+selection -- "_Open", "Cu_t", "_Copy", "Rena_me…", "Mo_ve to Trash",
+"_Restore From Trash" (in the trash), "_Star", "Un_star", each hidden where
+it does not apply; on the background -- "New _Folder…", "_Paste",
+"Select _All". Upstream's other items wait for their rows (§8).
+
+Main menu: "New _Window" · "_Undo", "_Redo" · then the kit's standard
+group, added when the window is realized: Keyboard Shortcuts, Help, About
+Files (R23.2). Upstream's New Tab and Show All Tabs go with tabs (§8), and
+Preferences with its dialog: no setting of this slice is one a person
+changes across sessions beyond the View Options (R23.10). Upstream's Undo
+and Redo items name what they undo ("_Undo Move"); the port's say "_Undo"
+and "_Redo" and the operation they start carries the name (D14). Help
+opens this app's page of the manual installed on the machine (R23.11).
+
+### 3.2 Actions and keys
+
+| Action | Key | Upstream |
+|---|---|---|
+| app.new-window | Ctrl+N | `app.clone-window` (application.c:729-730); the window opens on the place of the active one |
+| app.help | F1 | the kit's: the local manual's page (R23.11) |
+| app.quit | Ctrl+Q | the kit's |
+| app.shortcuts | Ctrl+? | the kit's; shortcuts-dialog.blp |
+| app.about | -- | the kit's about dialog (R23.12) |
+| (the primary menu) | F10 | GTK's, on the menu button marked `primary`; upstream's F10 opens the path bar's "Current Folder Menu" (window.c:1121) |
+| window.close | Ctrl+W | `win.close-current-view` (window.c:1114) |
+| win.undo, win.redo | Ctrl+Z, Shift+Ctrl+Z | window.c:1116-1117 |
+| win.show-sidebar | F9 | `win.toggle-sidebar` (window.c:1123), which upstream enables only while the sidebar is collapsed |
+| win.view::list-view, win.view::icon-view | Ctrl+1, Ctrl+2 | `slot.files-view-mode` (window-slot.c:1300-1305) |
+| win.toggle-view | -- | `slot.files-view-mode-toggle`, the view button |
+| win.reload | F5, Ctrl+R | `slot.reload` (window-slot.c:1314) |
+| win.show-hidden-files | Ctrl+H | `view.show-hidden-files` (files-view.c:9041) |
+| win.sort | -- | `view.sort`, the View Options |
+| win.back, win.forward | Alt+Left, Alt+Right | `slot.back`, `slot.forward` (window-slot.c:1205-1218) |
+| win.up | Alt+Up | `slot.up` (window-slot.c:1316) |
+| win.home | Alt+Home | `slot.open-location` home (window-slot.c:1306-1308) |
+| win.edit-location | Ctrl+L | `toolbar.edit-location` (toolbar.c:286) |
+| (the location entry at `/` and at `~/`) | `/`, `~` | `toolbar.prompt-root-location`, `toolbar.prompt-home-location` (toolbar.c:287-289); the port binds neither `KP_Divide` nor `dead_tilde` yet |
+| win.search | Ctrl+F | `slot.focus-search` (window-slot.c:1312) |
+| win.new-folder | Shift+Ctrl+N | `view.new-folder` (files-view.c:9048) |
+| win.open | Return, Ctrl+O (in a view) | `view.open-with-default-application` (files-view.c:8901, 8905) |
+| win.context-menu | Shift+F10, Menu (in a view) | `view.popup-menu` (files-view.c:8899-8900) |
+| win.cut, win.copy, win.paste | Ctrl+X, Ctrl+C, Ctrl+V (in a view) | `view.cut`, `view.copy`, `view.paste` (files-view.c:8917-8920) |
+| win.rename | F2 (in a view) | `view.rename` (files-view.c:8898) |
+| win.trash | Delete (in a view) | `view.move-to-trash` (files-view.c:8890) |
+| win.select-all | Ctrl+A (in a view) | `view.select-all` (files-view.c:8908) |
+| win.restore, win.star, win.unstar | -- | `view.restore-from-trash`, `view.star`, `view.unstar` |
+
+The keys "in a view" are bound to the grid and the list alone
+(`keys::VIEW_KEYS`), as upstream binds them to its view, so that a text
+entry keeps its own meaning of them. Escape is the path bar's, ending its
+search or its location entry. Not ported with this slice: tabs and their
+keys (Ctrl+T, Shift+Ctrl+T, Shift+Ctrl+O, Alt+1 to Alt+9,
+Shift+Ctrl+Page Up and Down), zoom (Ctrl+plus, Ctrl+minus, Ctrl+0), Search
+Everywhere (Shift+Ctrl+F), bookmarks (Ctrl+D), Preferences (Ctrl+comma),
+properties (Ctrl+I, Alt+Return), links (Ctrl+M, Shift+Ctrl+M), delete
+permanently (Shift+Delete), select by pattern (Ctrl+S), invert selection
+(Shift+Ctrl+I), open in a new tab or window (Ctrl+Return, Shift+Return),
+open the item's location (Ctrl+Alt+O), Open in Console (Ctrl+period),
+quick preview (space), and the mouse's back and forward buttons.
+
+### 3.3 Dialogs
+
+- **New Folder** (`AdwDialog`, "New Folder"): `AdwEntryRow` "_Folder
+  Name", a revealed feedback line, "_Create" pressable only for a name
+  that may be given; upstream's dialog and its validator's checks (§3.4).
+- **Rename** (the same dialog, "Rename File" or "Rename Folder", the entry
+  "New Filename", "_Rename"): the name shown with upstream's first
+  selection -- a file's name without its extension, `.tar.gz` kept
+  together, a folder's whole -- where upstream shows a popover at the item
+  (D2). Rename is offered for one item, outside the trash.
+- **Permanently Delete** (upstream's `confirm_delete_directly`: "Permanently
+  Delete “%s”?" or "Permanently Delete %'d Selected Items?", "Permanently
+  deleted items can not be restored", "_Cancel" and a destructive
+  "_Delete"): asked before Delete Permanently in the trash and before an
+  undo of a copy, which deletes the copies.
+- **Empty Trash?** ("All items in the Trash will be permanently deleted",
+  "Empty _Trash"): asked by the trash's banner button, "_Empty Trash…",
+  and by the trash's background menu item, "Empty _Trash…".
+- Everything else is a toast (§3.1); upstream's conflict dialog and its
+  load failure dialog are not in this slice (D8, F18).
+
+### 3.4 Names
+
+`naming::judge` takes the typed text without leading and trailing white
+space (`nautilus_filename_strip`) and refuses it, in this order, as
+`src/nautilus-filename-validator.c:120-160` does: empty (no word), a `/`
+("Folder names cannot contain “/”" / "File names cannot contain “/”"),
+`.` or `..` ("A folder cannot be called “.” or “..”" / "A file ..."),
+longer than 255 bytes ("Folder name is too long" / "File name is too
+long"); a name that passes and starts with a dot is taken with a warning
+("Folders with “.” at the beginning of their name are hidden" / "Files
+..."); a name another item of the folder has is refused in the words of
+that item's kind ("A folder with that name already exists" / "A file
+..."), judged against the items listed, never by a read of the disk, as
+upstream judges it. An error marks the entry invalid for assistive
+technologies as well as with the `warning` style (F21).
+
+### 3.5 Opening a file
+
+Return, Ctrl+O or a double click (activation) on a folder opens it in the
+window; on files, each with its type's default app
+(`gio::AppInfo::default_for_type`, the GIO resolution upstream uses, over
+`mimeapps.list`). The app's desktop entry's `Exec` key is expanded by
+`launch::command_line` as GLib expands it for upstream: each field code's
+value quoted for the shell; `%f` and `%F` by paths, `%u` and `%U` by paths
+as well unless the URI has a fragment, as GLib hands them; `%i` by `--icon`
+and the icon, `%c` by the app's name, `%k` by the desktop file, `%%` by
+`%`, every other code -- the deprecated `%d %D %n %N %v %m` among them --
+by nothing; a line that takes no file is handed one at its end, as GLib
+and KDE do; the text split as `g_shell_parse_argv` splits it; one line for
+`%F` or `%U`, one a file otherwise. Each line is started as a transient
+service of the person's systemd user manager
+(`org.freedesktop.systemd1.Manager.StartTransientUnit` on the session bus):
+
+- named `app-atomos-<id>@<instance>.service` (`launch::unit_name`): the
+  app's id, its desktop file's name without `.desktop`, escaped as
+  `systemd-escape` escapes a string, and 64 random bits in hexadecimal --
+  the Desktop Entry Specification's systemd integration
+  (`app-<launcher>-<ApplicationID>@<RANDOM>.service`);
+- in `app.slice` (R22.46), `Type=exec`, `ExitType=cgroup`,
+  `CollectMode=inactive-or-failed`, the home folder as its working folder,
+  and an environment of `WAYLAND_DISPLAY`, `DISPLAY` and the
+  `XDG_ACTIVATION_TOKEN` of the window's launch context, so that the app's
+  window may take the focus;
+- each file opened is added to the recent files (`GtkRecentManager`), as
+  upstream adds it.
+
+No file is ever run: an executable is opened with the app its type has, or
+said to have none ("There is no app installed for “%s” files"); a
+failure to start says "Could Not Display “%s”". Upstream launches a binary
+directly (`src/nautilus-mime-actions.c:1636-1662`) and groups the files of
+one app into one launch (D5, D13, F3, F4).
+
+### 3.6 Thumbnails
+
+As upstream's `nautilus_file_should_show_thumbnail`: a file of a type the
+helper decodes -- PNG and JPEG, by Rust's `png` and `zune-jpeg` -- no
+larger than `thumbnail-limit` megabytes (50, upstream's default) nor than
+the helper reads (64 MiB), while `show-image-thumbnails` is on. The
+program's queue starts at most two helpers at once, off the main thread,
+asks each for a thumbnail whose longest side is the Thumbnail Managing
+Standard's *large*, 256 pixels, or *x-large* or *xx-large* for the largest
+scale factor of the monitors, as upstream's `get_thumbnail_scale`, gives each five seconds, and skips an item no
+longer shown when its turn comes.
+
+The helper, `/usr/libexec/atomos/atomos-files-thumbnailer`, is a program
+of the image's own (decision 0139), started through `atomos-confinement`'s
+launcher with exactly three descriptors: 0 the image, opened read-only by
+Files and checked to be a regular file within the size, 1 its end of a
+stream socket, 2 Files's standard error; its environment holds nothing of
+Files's. Before it reads a byte of the image it takes its descriptors and
+confines itself (its decoders are compiled in, so nothing is loaded from a
+file afterwards):
+limits (an address space of 1.25 GiB, no file grown, eight descriptors,
+four seconds of processor time, the parent-death signal), no new
+privileges and no dump, a Landlock domain that grants no right to any
+path or port (ABI 6), and a seccomp allow-list of the calls its reference
+work traced (`data/system-calls`). An image that declares more than 2^27
+pixels is refused before its pixels are allocated. The picture is reduced
+by an alpha-weighted box filter of at most sixteen samples a pixel, so the
+work grows with the thumbnail and not with the picture, and a photo's EXIF
+orientation is applied, as GdkPixbuf applied it. A JPEG is decoded
+strictly and a PNG cut short is refused, where GdkPixbuf showed what it
+could read (decision 0235). Whatever the image does to the
+decoder, it does it in a process that can open nothing and reach nobody;
+Files sees a refusal or a helper that ended.
+
+### 3.7 Drives
+
+The sidebar's second section lists the file systems mounted where a person
+reaches them -- below `/media` (one level, or two where the second is the
+person's name, as udisks mounts), below `/run/media/<person>`, or below the
+home folder, never the home folder itself nor a file system of the
+system's own (`drives::SYSTEM_KINDS`, GIO's `is_system_fs_type`) -- as
+GIO's `g_unix_mount_guess_should_display` decides it, each named for the
+last part of where it is mounted. The table is read by `atomos-mounts`
+off the main thread and read again when GIO's mount monitor says it
+changed. Unmounting and ejecting, drives not yet mounted, network
+locations and cloud accounts are later rows (§8).
+
+### 3.8 CSS
+
+`data/style.css` holds the grid's cell from upstream's `style.css`
+(radius 12 px, padding 6 px) and the label's margin. Upstream's list
+padding, thumbnail frame and checkerboard, and the hidden items' opacity
+of 0.55 are not ported; the views are libadwaita's own, the path bar, the
+View Options, the sidebar and the indicator the kit's.
+
+## 4. Settings
+
+Schema `de.ts13.atomos.Files` at `/de/ts13/atomos/Files/`, `gettext-domain`
+`atomos-files`, one flat schema as the Calculator's (rules §8), upstream's
+summaries and descriptions kept where the key is upstream's.
+
+| Key | Type | Default | Upstream |
+|---|---|---|---|
+| default-folder-viewer | enum list-view, icon-view | icon-view | `preferences`; written when the view button or Ctrl+1 / Ctrl+2 changes it, as upstream writes it (`window-slot.c:1057-1062`) |
+| default-sort-order | enum name, size, type, date_modified | name | `preferences`; upstream's `date_accessed`, `date_created` and `starred` are not offered |
+| default-sort-in-reverse-order | b | false | `preferences` |
+| show-hidden | b | false | upstream's foreign `org.gtk.gtk4.Settings.FileChooser` `show-hidden`, shared with GTK's file chooser; here Files's own (R8.1) |
+| show-image-thumbnails | b | true | `preferences`, an enum `always`, `local-only`, `never` there (default `local-only`); a switch here, since this slice shows no remote location |
+| thumbnail-limit | t | 50 | `preferences`, megabytes of 1,000,000 bytes |
+| start-with-sidebar | b | true | new: whether the sidebar shows, written as it is shown or hidden by hand on a wide window, never where the narrow width collapsed it |
+| window-width, window-height | i | 890, 550 | `window-state` `initial-size` `(ii)`; written by the kit (R23.13) |
+| window-maximized | b | false | `window-state` `maximized`; written by the kit |
+
+Every View Option is written the moment it changes (R8.3). Not ported with
+this slice (the keys go with the features they serve):
+`always-use-location-entry`, `recursive-search`, `search-filter-time-type`,
+`show-delete-permanently`, `show-create-link`,
+`show-directory-item-counts`, `click-policy`, the mouse buttons' three
+keys, `open-folder-on-dnd-hover`, `fts-enabled`, `date-time-format`, the
+compression, icon-view and list-view schemas, `initial-size-file-chooser`,
+and the per-folder sort and columns upstream keeps in GIO's `metadata::`
+attributes.
+
+## 5. The command line
+
+Upstream's options (`src/nautilus-application.c:875-908`), kept:
+
+| Option | Meaning |
+|---|---|
+| `--version` | the version, printed |
+| `URI…` | each folder opened in a window of its own; `file:` URIs and paths |
+
+One process serves every window: a second start hands its folders to the
+first over the session bus (`GApplication`, `HANDLES_OPEN`). The settings
+are opened before anything else, so that a missing schema is said on the
+command line and the program ends. Dropped: `--new-window` (every folder
+named opens a window of its own already), `--quit`, `--select`, and the
+hidden `--browser`, `--geometry`, `--no-default-window` and
+`--no-desktop`. The desktop entry's `Exec` is `atomos-files %U`.
+
+## 6. Tests
+
+| Upstream | Port |
+|---|---|
+| `test/displayless/test-filename-utilities.c` (186 lines) | model `tests/naming.rs` with `tests/fixtures/naming/extensions.tsv`, every extension row; `tests/conflict.rs` with `tests/fixtures/conflict/names.tsv`, the copy and conflict names |
+| `test/displayless/test-nautilus-search-engine-simple.c` (73), `test/test-utilities.c`'s `search_hierarchy` | model `tests/search.rs` with `tests/fixtures/search/hierarchy.tsv`, upstream's tree |
+| `test/displayless/test-file-operations-copy-files.c` (1012), `-move-files.c` (712), `-rename.c` (170), `-trash-or-delete.c` (913) | model tests of `operation`, `trash` and `undo`, with property tests of copy, move and conflicts |
+| `test/display/test-files-view.c` (1322), `test-window-slot.c` (90), `test-sidebar.c` (53), `test-thumbnails.c` (562) | program `tests/window.rs` |
+| `test/displayless/test-file-operations-archive.c`, `-link.c`, `-permissions.c`, `test-bookmarks.c`, `test-scripts-monitor.c`, `test-file-metadata.c`, `test-nautilus-search-engine-localsearch.c`, `test/display/test-portal-file-chooser.c`, `test-properties.c` | with the features they test (§8) |
+
+The port adds:
+
+- model: a test file per topic -- `listing` (every kind of entry, links
+  as GIO follows them, the three hidden rules, bounds, cancel, every
+  error, the same listing in any order of creation), `order` (GLib's
+  filename collation key, every sort key, the laws of a total order),
+  `location` and `launch` (each row GLib 2.84 answers for the same input,
+  read through python-gi on Debian 13, the port's departures said),
+  `naming`, `search` (the walk's order, links, hidden entries, file
+  systems, every bound, relevance), `starred`, `drives` (mount tables as
+  the kernel writes them), `thumbnail` (the policy and the protocol, every
+  malformation), `messages` (every message listed once, as upstream
+  wrote it); property tests where a law exists;
+- fuzz targets: `read_location`, `read_starred`, `read_desktop_exec`,
+  `scan_hidden_names` and `read_thumbnail` (`fuzz/targets/`), each with
+  its corpus;
+- helper: `tests/thumbnails.rs` (thumbnails made end to end through
+  `thumbnail::make`, every format and size, every refusal, the client's
+  deadline against programs of the test's in the helper's place) and
+  `tests/confined.rs` (`harness = false`: the list of system calls traced
+  again from the reference work, and a breaker for each layer with its
+  control -- the attack run under the layer that refuses it and, without
+  that layer, succeeding; rules R22.52);
+- program: the window tests (`tests/window.rs`, `harness = false`, on a
+  headless display) -- the places walked, the views, the search, every
+  operation run and undone, the trash, the starred files, files opened
+  with their apps, the thumbnails, the settings, the translations and the
+  command line; reference pictures and accessibility trees under
+  `tests/golden/<topic>/` -- and the translations test.
+
+## 7. Translations
+
+- Upstream's domain `nautilus`: 124 catalogues in `po/`, 124 languages in
+  `po/LINGUAS`.
+- The port's domain is `atomos-files`, its 124 catalogues imported from
+  upstream. Its template is made by `tests/translations.rs` from the
+  interface definitions, the program's `messages.rs`, the model's
+  messages, the kit's messages, the desktop entry, the metainfo and the
+  schema; each catalogue takes upstream's translations by context and
+  identifier (R9.4).
+- Messages that go with what is not ported -- tabs, bookmarks, the
+  network view, properties, batch rename, compression and extraction,
+  the conflict dialog, Preferences, search filters, the D-Bus services,
+  the portal, the extensions -- are not in the template.
+- The messages new in the port are the rows of `po/untranslated.tsv`, each
+  with why: among them "_Restore From Trash", "_Star" and "Un_star" with
+  access keys of their own, the search's incomplete banner, the column
+  title "Location" and the kit's messages. `po/LINGUAS` names the
+  languages complete but for those, and is the translations test's to
+  hold (R9.5).
+
+## 8. What is dropped, and why
+
+Deferred to later parts of roadmap row M22.23, or to the rows named:
+
+| Not in this slice | Where it goes |
+|---|---|
+| Disk usage (baobab) and the read-only parts of Disks | M22.23, later slices |
+| Archives opened as folders, Extract, Compress | the desktop-unification rows (M12.32) |
+| Writing an image to a drive; burning CD, DVD and Blu-ray; a bootable stick from a Windows ISO | M12.38, M12.42, M12.43 |
+| Tabs, the tab overview and their menus | M22.23, later slices (R23.3) |
+| Zoom (the Icon Size row, Ctrl+plus and Ctrl+minus) | M22.23, later slices |
+| Bookmarks, Other Locations and the network view, cloud accounts | M22.23, later slices |
+| Unmount, eject, drives not yet mounted | the udisks host-access profile of M22.23 |
+| The trash of each mounted file system (`.Trash-$uid`, `.Trash/$uid`) | M22.23, later slices (D4) |
+| The conflict dialog: Replace, Merge, Skip, apply to all | M22.23, later slices (D8) |
+| The thumbnail disk cache (`$XDG_CACHE_HOME/thumbnails/`) | M22.23, later slices (D11) |
+| glycin's loaders for formats beyond PNG and JPEG | with M22.27 (D11) |
+| Quick preview on the space bar, in its own sandboxed process | M22.23, later slices |
+| Open in Console | M22.23, later slices |
+| Relative date words ("Today", "Yesterday", "3 days ago") through ICU | M22.23, later slices (D9) |
+
+Dropped:
+
+| Dropped | Why |
+|---|---|
+| gvfs and its back ends (SMB, SFTP, MTP, Google Drive) | the row: no gvfs network back ends |
+| The indexer (TinySPARQL, localsearch): full-text search, Search Everywhere, the search filter popover, Recent by the indexer | the row: no indexer; search is the folder's own crawler |
+| Tags beyond the star | the row: no tags |
+| Extensions (`libnautilus-extension`, Python, scripts) | the row: no extensions; an app runs no plug-in (§3) |
+| `org.freedesktop.FileManager1`, `org.gnome.Nautilus.FileOperations2`, the Shell search provider | R14.2's GDBus amendment is pending; no client of them on the atomos Desktop yet |
+| The file chooser portal's back end | the desktop's portal is another row's |
+| The autorun helper (`nautilus-autorun-software`) | runs programs from media |
+| Running a program by activation, "Run as a Program" | F3, D13 |
+| `--quit`, `--select`, `--new-window`, the hidden options | §5 |
+| The Mallard help (`docs/`), the Devel icon, the screenshots | the manual's page replaces the help (R23.11) |
+
+## 9. Improvement list
+
+Legend: **F** = fixed without asking (a bug; no visible design change),
+**D** = a person would see it; upstream's behaviour is kept, or the port's
+named, until it is decided -- each a decision for the owner. Numbers in
+brackets are upstream issues.
+
+### 9.1 Security
+
+1. **F** Emptying the trash followed links an attacker could plant: a
+   crafted removable medium made upstream delete files elsewhere
+   (CVE-2026-111802, fixed by !2179 on removable devices). Port: `Trash`,
+   `files/` and `info/` are opened through no link, and every name in them
+   is reached, read and removed from its folder's descriptor, a folder
+   emptied name by name, through no link (`trash::Trash::empty`,
+   `delete`), which the window's Empty Trash and Delete Permanently run.
+2. **F** A copy follows what a name became meanwhile: every name of a copy
+   or move is reached from its folder's open descriptor through no link,
+   so a link swapped in during a copy is copied as a link, never what it
+   names; the set-user-ID, set-group-ID and sticky bits, owners and
+   extended attributes are not kept.
+3. **F** Activating an executable binary runs it, its working folder the
+   folder shown (`src/nautilus-mime-actions.c:1636-1662`, `LAUNCH`) [#443]:
+   no file is ever run; an executable is opened with the app its type has,
+   or said to have none (D13).
+4. **F** An app is started as a child of Files with Files's environment
+   (`g_app_info_launch`, `src/nautilus-program-choosing.c:198-230`): each
+   app runs as a transient unit of the user manager in `app.slice`, no
+   process of Files's, accounted and limited as its own, with an
+   environment of the display and its activation token alone (§3.5).
+5. **F** Thumbnails decode an image in the file manager's reach: upstream
+   runs gnome-desktop's thumbnailers under bubblewrap and reads their
+   output through glycin, its can-thumbnail check blocking on the main
+   thread (#4017). Port: one helper per image, handed the image as a
+   descriptor, confined before it reads a byte (§3.6); its answer bounded
+   before it is read and its reader fuzzed; a helper past its five seconds
+   is ended.
+6. **F** A name appearing between the check and the act is replaced:
+   upstream's validator judges the loaded model and GIO renames after a
+   look. Port: a rename is `renameat2(2)` with `RENAME_NOREPLACE`, a new
+   folder `mkdirat(2)`, a copy's name given by a rename that replaces
+   nothing, so what appears meanwhile is never replaced (F7).
+
+### 9.2 Correctness
+
+7. **F** A copy cancelled, failed or cut off by a power loss leaves half a
+   file under its final name, and a folder fills while it is copied: each
+   file or folder named in a copy is written under a hidden name in the
+   folder it goes to (`.atomos-files-<token>-<n>.partial`) and given its
+   own name only once it is whole and on the disk -- one `syncfs(2)` a
+   batch, each file's own `fsync(2)` on FUSE, the folder's names synced
+   after. A cancel or an error removes the hidden copies; the data is
+   copied by `copy_file_range(2)` in chunks of 8 MiB, the cancel flag read
+   between them.
+8. **F** A move across file systems removes the source before the copy is
+   safe: the source is removed only once the copy has its name and that
+   name is on the disk; a folder is never copied or moved into itself.
+   Only what was copied is removed, each entry checked to be the one read:
+   what came, changed or was replaced after its copy stays, as do the
+   pipes, sockets and devices a copy passes over, and a folder holding any
+   of them is kept (upstream deletes each file after its copy, and a
+   folder only once empty).
+9. **F** Undoing a move puts every file into the first file's folder
+   [#828] (`src/nautilus-file-undo-operations.c:668-678`): each file goes
+   back to the folder it came from, under its name there where that is
+   free.
+10. **F** Undoing a trash looks the trash through for an entry of the path
+    deleted within two seconds of the time noted [#3086]
+    (`src/nautilus-file-undo-operations.c:1752-1812`), and moves onto an
+    existing file silently: the entry put in the trash is recorded and
+    restored by itself, never over what is at its place; its information
+    file is read again first, and an entry whose name the trash has given
+    to another file since -- another place, another deletion date -- is
+    refused, never restored in its stead.
+11. **F** One operation can be undone [#2005]: a stack of the last 32
+    (`undo::DEPTH`), a new record clearing what could be redone. An undo or
+    redo stopped part way hands what it did to the other side, to be redone
+    or undone; cancelled, it keeps what it did not reach, to be tried
+    again; failed, it drops it, as upstream drops an undo that failed, so
+    that one that can never succeed does not bar every older one. Undoing
+    a new folder that holds files since asks first, as undoing a copy
+    does.
+12. **F** A search has no bound on its results and no end [#4141, #3452]:
+    at most 10,000 hits, 64 folders deep, 30 seconds, and a bound on the
+    folders it holds to walk next; a search cut short says so in a banner,
+    where upstream gave no sign.
+13. **F** Toggling hidden files reloads every folder and flashes the empty
+    page [#164, #3758] (`src/nautilus-files-view.c:2478-2492`): hidden is
+    a filter of the view's model, applied without a read.
+14. **F** A folder's listing depends on the order the kernel lists it in,
+    and is unbounded: a million entries at most, in the order of their
+    names' bytes, so that what is returned is the same on every machine.
+15. **F** Sorting is not a total order: equal entries fall in any order
+    [#4004]. Port: equal entries by name, two names that read alike by
+    their bytes; folders first in every key, as GTK 4's default has it
+    (!2164).
+16. **F** (found in the port's location reader) A lone `~` typed in the
+    entry names a folder `~` below the current one, where GIO's own
+    `g_file_parse_name` takes it for home: it names home. Two leading
+    slashes, which GLib keeps, are one: on Linux they are the root, and two
+    spellings of one folder would be two locations.
+17. **F** Every read of a folder, the trash, Recent, Starred or a search
+    runs off the main thread (R12.4) and listens to the flag the next
+    place, query or reload raises (R12.3); a result for a place no longer
+    shown is dropped [#3067, #3374]. A folder shown is watched and read
+    again 250 ms after its changes settle (R22.4) [#4029].
+18. **F** A place that cannot be read is a modal dialog, then a jump to
+    another place, and the view says "Folder is Empty" [#3528, #3831]
+    (`src/nautilus-window-slot.c:1675-1785`): the view stays on the place
+    and its status page says it could not be reached.
+19. **F** Opening and searching keep a person waiting in silence: a read
+    past a second shows "Loading…" or "Searching…", and what a search
+    found so far is listed batch by batch, 64 hits a batch.
+20. **F** Starring is lost where the indexer is not running or its
+    database is rebuilt: starred files are a small file of Files's own,
+    which follows a file moved or renamed, as upstream's tag manager does
+    (D3).
+
+### 9.3 Interface
+
+21. **F** The validator's state persists after the dialog closes and its
+    error is shown by colour alone [#3960, #4374]: the dialog is made anew
+    each time, and an error marks the entry `AccessibleInvalidState` as
+    well as with the `warning` style.
+22. **F** Upstream's grid shows a search's hits without where they are
+    [#3292]: the list's Location column and the narrow list's line under
+    each name show the folder of each item in a search, Recent, Starred
+    and the trash.
+23. **F** Every icon button carries a tooltip and an accessible label
+    (rules §11).
+24. **F** Progress is upstream's own indicator, toasts and dialogs: the
+    kit's operations indicator, the same in every app (R23.5, decision
+    0140).
+25. **F** A star stays where its file was renamed or moved from: Files
+    carries it with the file, through undo and redo too
+    (`nautilus_tag_manager_update_moved_uris`); only what lies below the
+    home folder is offered a star.
+26. **F** A `.hidden` that is a pipe, or a link, holds a listing or
+    follows the link: it is opened without following a link and without
+    waiting, and read only where it is a regular file (a departure from
+    GIO, which follows the link).
+27. **F** Emptying the trash removes the information file of a file another
+    program is putting in it at that moment: each file goes with its own
+    information file only; an emptying stopped short leaves what was put
+    in the trash undoable.
+
+### 9.4 For a decision
+
+Each keeps upstream's behaviour, or is what the port does now, until it is
+decided.
+
+| # | Item | Upstream | Port now | Recommendation |
+|---|---|---|---|---|
+| D1 | New Folder button | at the header's end, shown only in the file chooser (`nautilus-toolbar.blp:106-112`) | at the content header's start (R23.1's creation actions), hidden below 400sp | keep the port's |
+| D2 | Rename | a popover at the item, its entry 30 to 50 characters wide [#46, #2962] | an `AdwDialog` shared with New Folder: GTK's list views give no item's place to point a popover at | keep the dialog |
+| D3 | Where starred files are kept | TinySPARQL | `$XDG_DATA_HOME/atomos-files/starred`, one URI a line | keep the file; no indexer |
+| D4 | A file on another file system than the home trash | its own file system's `.Trash-$uid`, or "can't be put in the trash. Do you want to delete it immediately?" | refused with a reason of its own | the per-mount trash in a later slice; never an offer to delete at once |
+| D5 | Several files of one app | one launch with all files (`%F`/`%U`), grouped per app (`src/nautilus-mime-actions.c:1514-1626`); more than five asks "Are you sure you want to open all files?" | one launch a file, each its own unit | group per app as upstream, one unit per command line; ask above five |
+| D6 | Accents in search | case folded, accents not: a plain "e" finds an "e" with an acute accent, but not the other way round [#2264] | the same | fold both sides (NFKD, combining marks dropped, case folded) |
+| D7 | Search across file systems | in its default mode, enters any folder not on a remote file system | enters no folder on another file system (`st_dev`): a search of the home folder does not walk a disk mounted below it | keep the port's |
+| D8 | A name taken where a file is copied or moved | the conflict dialog: Replace (the default since !2147), Merge, Skip, Rename [#603] | keeps both, the newcomer named `name (2).ext`; nothing replaced | the dialog in a later slice, Keep Both its default |
+| D9 | Dates | ICU's relative words ("Today", "Yesterday", "3 days ago") and `date-time-format` | GLib's locale formats: the time today, day and month this year, the date before | ICU's words in a later slice |
+| D10 | A folder's Size | its item count ("%'u items") | empty; a size sort orders folders by name | the count in a later slice |
+| D11 | Thumbnails | every type a thumbnailer serves, cached in `$XDG_CACHE_HOME/thumbnails/` at a size by the monitors' scale | PNG and JPEG, at the monitors' scale's size, made again each time a folder is shown | the disk cache and glycin's formats (M22.27) |
+| D12 | Typing in a view | starts a search (!2176) [#1157 asks type-ahead] | the same | keep; type-ahead is #1157's open question |
+| D13 | Executables | text opens in its app, a binary is run, "Run as a Program" runs in a terminal | nothing is run | never run by activation; an explicit Run with its folder shown, if ever |
+| D14 | The Undo and Redo items | name what they undo ("_Undo Move 3 items") | "_Undo", "_Redo"; the operation is named in the indicator | name them, as upstream |
+| D15 | The sorts of the trash, Recent and search | by date trashed, recency and relevance, forced | the View Options' sort, as in a folder | upstream's forced sorts |
+| D16 | The sidebar's person's folders | Home, Recent, Starred, (Desktop), Network, Trash, then bookmarks, which hold the person's folders | Home, Recent, Starred, the person's folders as fixed items, Trash, then drives | bookmarks, a later row of the port |
+| D17 | Undoing a copy | deletes the copies for good after "Permanently Delete…?" [#4219] | asks as upstream asks, then deletes them for good; declined, the copy stays to be undone | kept |
+| D18 | Restoring from the trash | undoable ("_Undo Restore From Trash") [#2526 asks a toast] | not recorded in the history | record it, with a toast naming where it went |
+
+### 9.5 Against the rulebook's later rules
+
+| Rule | State |
+|---|---|
+| R16.3, R22.9 budgets | not measured yet: to be measured against GNOME Files as the Calculator's were |
+| R20.3, R22.12 fluidity | no fluidity harness exists yet |
+| R22.14, R22.15 sandbox | the thumbnailer is confined by decision 0139's layers; Files itself waits for M22.3 |
+
+## 10. Interaction review
+
+The window held to the rulebook's §23 and to upstream main's layout at
+`a471b1be`, as built in this slice. The test kit's checks
+(`menu::violations`, `keys::violations`, `layout::fits`,
+`operations::violations`, `location::violations`, `sidebar::violations`)
+are the window tests' to hold.
+
+| Topic | Now | Against §23 |
+|---|---|---|
+| Header bar | the content's header: start, the sidebar's toggle, Back, Forward and New Folder; centre, the kit's path bar; end, from the outside in, the primary menu and the operations indicator (both only while the sidebar is hidden), the View Options and the view button. The sidebar's header holds "Files" and the primary menu, its bottom the indicator | kept (R23.1). **Departure** from upstream: New Folder is shown, at the start (D1); upstream's "Search Current Folder" toggle is the path bar's search |
+| Sidebar | the kit's K9 sidebar: Home, Recent, Starred, the person's folders, Trash; then the drives mounted; the place shown selected; collapsed and in its page mode below 600sp | kept (R2.3, R23.1, R23.7). **Departure**: the person's folders as fixed items (D16), and no bookmarks yet |
+| Primary menu | New Window · Undo, Redo · the kit's Keyboard Shortcuts, Help, About Files: three groups, six items, every item with an access key, no Quit, no setting | kept (R23.2). **Departure**: no New Tab or Show All Tabs (no tabs), no Preferences (nothing to set yet, R23.10) |
+| Keys | one table (`src/keys.rs`) of the kit's type, the kit's common keys in it, F10 GTK's; the view's keys bound to the views alone | kept (R7.3, R23.9). **Departure**: F10 opens the primary menu, where upstream's opens the Current Folder Menu |
+| Breakpoints | `720sp` the list's columns fold into a line under the name; `600sp` the sidebar collapses; `400sp` Back, Forward and New Folder go, their keys staying; 360 x 294 the smallest size | kept (R23.7). Upstream's single breakpoint at 682sp and its bottom action bar are the desktop's three widths |
+| Search | the path bar's: Ctrl+F or typing in a view; Escape returns the crumbs; a banner where the search was cut short; "No Results Found" where it found nothing | kept (R23.4, R23.6) |
+| View options | the kit's View Options: upstream's six sorts and Show Hidden Files; the view button beside them, upstream's split button's own half | kept (R23.4). Zoom, Visible Columns and Captions wait for their slice |
+| Long work | every operation a kit `Operation`, in the indicator with its progress and Cancel, running on when its window closes; trash said in a toast with Undo | kept (R23.5, decision 0140). Not built: upstream's "Open Folder" toast after a copy or move |
+| Empty state | a status page per place: folder, trash, Starred, Recent, search, and a place that could not be read | kept (R23.6) |
+| Help | F1 and the menu's Help open `desktop/files` of the manual installed on the machine | kept (R23.11) |
+| About | the kit's dialog: GNOME Files 52.alpha, "© 1999–2026 The Files Authors", The GNOME Project as its developers, as its about dialog lists them (`src/nautilus-window.c:1680-1720`), GPL-3.0-or-later; no library of its own beside the desktop's, its thumbnailer's decoders compiled in (decision 0235) | kept (R23.12) |
+| Preferences | none in this slice | kept (R23.10) |
+| Window state | the kit's `window_state`; whether the sidebar shows written as it is changed by hand on a wide window | kept (R23.13, R8.3) |
+| Tabs | none; a window a place | R23.3: tabs are a later slice of M22.23 |

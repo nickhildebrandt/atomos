@@ -33,6 +33,11 @@ pub struct PathBar {
     /// Where the app is: absolute, its components joined by `/`.
     #[property(get, set = Self::set_location, explicit_notify)]
     pub(super) location: RefCell<String>,
+    /// The text the location entry opens with, where it is not the
+    /// location: Files's crumbs start at "Home", while its entry holds
+    /// the folder's whole path. Empty means the location.
+    #[property(get, set)]
+    pub(super) typed_location: RefCell<String>,
     /// What is searched: empty unless the mode is the search.
     #[property(get, set = Self::set_query, explicit_notify)]
     pub(super) query: RefCell<String>,
@@ -68,6 +73,7 @@ impl Default for PathBar {
             root_label: RefCell::default(),
             root_icon_name: RefCell::new("folder-symbolic".to_owned()),
             location: RefCell::new("/".to_owned()),
+            typed_location: RefCell::default(),
             query: RefCell::default(),
             mode: Cell::default(),
             stack: TemplateChild::default(),
@@ -264,7 +270,12 @@ impl PathBar {
             return;
         }
         if mode == Mode::Location {
-            let location = self.location.borrow().clone();
+            let typed = self.typed_location.borrow().clone();
+            let location = if typed.is_empty() {
+                self.location.borrow().clone()
+            } else {
+                typed
+            };
             self.location_entry.set_text(&location);
         }
         self.stack.set_visible_child_name(mode.page());

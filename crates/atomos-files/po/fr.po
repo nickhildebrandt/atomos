@@ -1,0 +1,862 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-files\n"
+"PO-Revision-Date: 2026-09-01 10:02+0200\n"
+"Last-Translator: Alice Biseuil\n"
+"Language-Team: French\n"
+"Language: fr\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n > 1);\n"
+
+msgid "New _Window"
+msgstr "_Nouvelle fenêtre"
+
+msgid "_Undo"
+msgstr "Ann_uler"
+
+msgid "_Redo"
+msgstr "Ré_tablir"
+
+msgid "_List View"
+msgstr ""
+
+msgid "_Grid View"
+msgstr ""
+
+#. Translators: a menu item in a group of sorting options in a toolbar menu, with criterions such as "A-Z" or "Last Modified".
+msgctxt "menu item"
+msgid "Sort"
+msgstr "Trier"
+
+#. This is used to sort by name in the toolbar view menu
+msgctxt "Sort Criterion"
+msgid "_A-Z"
+msgstr "_A-Z"
+
+#. This is used to sort by name, in descending order in the toolbar view menu
+msgctxt "Sort Criterion"
+msgid "_Z-A"
+msgstr "_Z-A"
+
+msgid "Last _Modified"
+msgstr "Dernière _modification"
+
+msgid "_First Modified"
+msgstr "_Première modification"
+
+msgid "_Size"
+msgstr "T_aille"
+
+msgid "_Type"
+msgstr "_Type"
+
+msgid "Show _Hidden Files"
+msgstr "Afficher les fichiers _cachés"
+
+msgid "_Open"
+msgstr "_Ouvrir"
+
+msgid "Cu_t"
+msgstr "_Couper"
+
+msgid "_Copy"
+msgstr "Co_pier"
+
+msgid "Rena_me…"
+msgstr "Reno_mmer…"
+
+msgid "Mo_ve to Trash"
+msgstr "_Mettre à la corbeille"
+
+msgid "Restore From Tras_h"
+msgstr ""
+
+msgid "_Delete Permanently…"
+msgstr "_Supprimer définitivement…"
+
+msgid "_Star"
+msgstr ""
+
+msgid "Un_star"
+msgstr ""
+
+msgid "New _Folder…"
+msgstr "_Nouveau dossier…"
+
+msgid "_Paste"
+msgstr "C_oller"
+
+msgid "Select _All"
+msgstr "_Tout sélectionner"
+
+msgid "Empty _Trash…"
+msgstr "_Vider la corbeille…"
+
+msgid "Files"
+msgstr "Fichiers"
+
+msgid "Main Menu"
+msgstr "Menu principal"
+
+msgid "Show Sidebar"
+msgstr "Afficher le panneau latéral"
+
+msgid "Back"
+msgstr "En arrière"
+
+msgid "Forward"
+msgstr "En avant"
+
+msgid "New Folder"
+msgstr "Nouveau dossier"
+
+msgid "List View"
+msgstr "Vue en liste"
+
+msgid "Only the first results are shown. Search a smaller folder to see every match."
+msgstr ""
+
+msgid "_Empty Trash…"
+msgstr "_Vider la corbeille…"
+
+msgid "Content View"
+msgstr "Vue du contenu"
+
+msgid "Name"
+msgstr "Nom"
+
+msgid "Size"
+msgstr "Taille"
+
+msgid "Location"
+msgstr ""
+
+msgid "Modified"
+msgstr "Dernière modification"
+
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgid "translator-credits"
+msgstr ""
+"Stéphane Raimbault <stephane.raimbault@gmail.com>\n"
+"Jean-Michel Ardantz <jmardantz@ifrance.com>\n"
+"Christophe Merlet <redfox@redfoxcenter.org>\n"
+"Christophe Fergeau <teuf@users.sourceforge.net>\n"
+"Sébastien Bacher <seb128@debian.org>\n"
+"Vincent Carriere <carriere_vincent@yahoo.fr>\n"
+"Laurent Richard <laurent.richard@ael.be>\n"
+"Jonathan Ernst <jonathan@ernstfamily.ch>\n"
+"Christophe Bliard <christophe.bliard@trux.info>\n"
+"Robert-André Mauchin <zebob.m@pengzone.org>\n"
+"Bruno Brouard <annoa.b@gmail.com>\n"
+"Claude Paroz <claude@2xlibre.net>\n"
+"Gérard Baylard <Géodebay@gmail.com>\n"
+"Alexandre Franke <afranke@gnome.org>\n"
+"Alain Lojewski <allomervan@gmail.com>\n"
+"Charles Monzat <charles.monzat@free.fr>\n"
+"Simon Elst <kirmaha@duck.com>\n"
+"Vincent Chatelain <vinchatl_gnome@proton.me>\n"
+"Julien Humbert <julroy67@gmail.com>\n"
+"Guillaume Bernard <associations@guillaume-bernard.fr>\n"
+"Lucien Ouoba <luiz01luciano04@gmail.com>\n"
+"Alice Biseuil <alice.biseuil@protonmail.com>"
+
+msgid "_Preferences"
+msgstr "_Préférences"
+
+msgid "_Keyboard Shortcuts"
+msgstr "_Raccourcis clavier"
+
+msgid "_Help"
+msgstr "Aid_e"
+
+msgid "Part of the atomos Desktop."
+msgstr ""
+
+#. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
+msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
+msgstr ""
+
+#. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
+msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
+msgstr ""
+
+#. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
+msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
+msgstr ""
+
+#. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
+msgid "Authors of %s"
+msgstr ""
+
+msgid "GNU General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU General Public License, version 3 or later"
+msgstr ""
+
+msgid "GNU Library General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 2.1 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 3 or later"
+msgstr ""
+
+msgid "Apache License, Version 2.0"
+msgstr ""
+
+msgid "The manual is not installed"
+msgstr ""
+
+msgid "The manual could not be opened"
+msgstr ""
+
+msgid "Operations"
+msgstr ""
+
+msgid "Cancel"
+msgstr "Annuler"
+
+msgid "Finished"
+msgstr ""
+
+msgid "Cancelled"
+msgstr "Annulé"
+
+#. Translators: %d is how many operations ended while no window of the app was open
+msgid "%d operation has ended"
+msgid_plural "%d operations have ended"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "Operations are running"
+msgstr ""
+
+msgid "Search"
+msgstr "Recherche"
+
+msgid "View Options"
+msgstr "Options d’affichage"
+
+msgid "Access and organize files"
+msgstr "Accéder aux fichiers et les organiser"
+
+msgid "_About Files"
+msgstr "À _propos de Fichiers"
+
+msgid "Show the version of the program."
+msgstr "Affiche la version du programme."
+
+msgid "[URI…]"
+msgstr "[URI…]"
+
+msgid "Home"
+msgstr "Dossier personnel"
+
+msgid "Open Personal Folder"
+msgstr "Ouvrir le dossier personnel"
+
+msgid "Recent"
+msgstr "Récents"
+
+msgid "Recent Files"
+msgstr "Fichiers récents"
+
+msgid "Starred"
+msgstr "Favoris"
+
+msgid "Starred Files"
+msgstr "Fichiers favoris"
+
+msgid "Trash"
+msgstr "Corbeille"
+
+msgid "Open Trash"
+msgstr "Ouvrir la corbeille"
+
+msgid "Operating System"
+msgstr "Système d’exploitation"
+
+msgid "_Folder Name"
+msgstr "Nom du _dossier"
+
+msgid "_Create"
+msgstr "_Créer"
+
+msgid "Rename File"
+msgstr "Renommer le fichier"
+
+msgid "Rename Folder"
+msgstr "Renommer le dossier"
+
+msgid "New Filename"
+msgstr "Nouveau nom du fichier"
+
+msgid "_Rename"
+msgstr "_Renommer"
+
+msgid "Folder is Empty"
+msgstr "Le dossier est vide"
+
+msgid "No Results Found"
+msgstr "Aucun résultat trouvé"
+
+msgid "Trash is Empty"
+msgstr "La corbeille est vide"
+
+msgid "No Starred Files"
+msgstr "Aucun fichier favori"
+
+msgid "No Recent Files"
+msgstr "Aucun fichier récent"
+
+msgid "Loading…"
+msgstr "Chargement…"
+
+msgid "Searching…"
+msgstr "Recherche…"
+
+#. Translators: only one item has been changed and %s is its name.
+msgid "“%s” moved to trash"
+msgstr "« %s » placé dans la corbeille"
+
+#. Translators: %d is a number of files.
+msgid "%d file moved to trash"
+msgid_plural "%d files moved to trash"
+msgstr[0] "%d fichier placé dans la corbeille"
+msgstr[1] "%d fichiers placés dans la corbeille"
+
+#. Translators: only one item has been changed and %s is its name.
+msgid "“%s” unstarred"
+msgstr "« %s » est démarqué"
+
+#. Translators: %d is a number of files.
+msgid "%d file unstarred"
+msgid_plural "%d files unstarred"
+msgstr[0] "%d fichier démarqué"
+msgstr[1] "%d fichiers démarqués"
+
+msgid "Undo"
+msgstr "Annuler"
+
+#. Translators: the first %s is the name of a file, the second the name of the folder it goes to.
+msgid "Copying “%s” to “%s”"
+msgstr "Copie de « %s » vers « %s »"
+
+#. Translators: %d is a number of files, %s the name of the folder they go to.
+msgid "Copying %'d file to “%s”"
+msgid_plural "Copying %'d files to “%s”"
+msgstr[0] "Copie de %'d fichier vers « %s »"
+msgstr[1] "Copie de %'d fichiers vers « %s »"
+
+#. Translators: the first %s is the name of a file, the second the name of the folder it goes to.
+msgid "Moving “%s” to “%s”"
+msgstr "Déplacement de « %s » vers « %s »"
+
+#. Translators: %d is a number of files, %s the name of the folder they go to.
+msgid "Moving %'d file to “%s”"
+msgid_plural "Moving %'d files to “%s”"
+msgstr[0] "Déplacement de %'d fichier vers « %s »"
+msgstr[1] "Déplacement de %'d fichiers vers « %s »"
+
+#. Translators: %s is the name of a file or folder.
+msgid "Trashing “%s”"
+msgstr "Déplacement de « %s » vers la corbeille"
+
+#. Translators: %d is a number of files.
+msgid "Trashing %'d file"
+msgid_plural "Trashing %'d files"
+msgstr[0] "Déplacement de %'d fichier vers la corbeille"
+msgstr[1] "Déplacement de %'d fichiers vers la corbeille"
+
+#. Translators: %s is the name of a file or folder.
+msgid "Could Not Display “%s”"
+msgstr "Impossible d’afficher « %s »"
+
+#. Translators: %s is a type of file, such as PNG image.
+msgid "There is no app installed for “%s” files"
+msgstr "Aucune application n’est installée pour les fichiers « %s »"
+
+#. Translators: %s is the name of a file or folder.
+msgid "Unable to access “%s”"
+msgstr "Impossible d’accéder à « %s »"
+
+msgid "Cannot paste files into Starred"
+msgstr "Impossible de coller les fichiers dans les Favoris"
+
+msgid "Cannot paste files into Recent"
+msgstr "Impossible de coller les fichiers dans les Récents"
+
+msgid "Cannot paste files into Trash"
+msgstr "Impossible de coller les fichiers dans la corbeille"
+
+#. Translators: %s is the name of a file or folder.
+msgid "Restoring “%s”"
+msgstr ""
+
+#. Translators: %d is a number of files.
+msgid "Restoring %'d file"
+msgid_plural "Restoring %'d files"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "The operation could not be finished."
+msgstr ""
+
+#. Translators: %s is the name of a file or folder.
+msgid "Permanently Delete “%s”?"
+msgstr "Supprimer définitivement « %s » ?"
+
+#. Translators: %d is a number of files.
+msgid "Permanently Delete %'d Selected Item?"
+msgid_plural "Permanently Delete %'d Selected Items?"
+msgstr[0] "Supprimer définitivement l’élément sélectionné ?"
+msgstr[1] "Supprimer définitivement les %'d éléments sélectionnés ?"
+
+msgid "Permanently deleted items can not be restored"
+msgstr "Les éléments définitivement supprimés ne peuvent pas être restaurés"
+
+msgid "_Delete"
+msgstr "_Supprimer"
+
+msgid "_Cancel"
+msgstr "A_nnuler"
+
+msgid "Empty Trash?"
+msgstr "Vider la corbeille ?"
+
+msgid "All items in the Trash will be permanently deleted"
+msgstr "Tous les éléments de la corbeille seront définitivement supprimés"
+
+msgid "Empty _Trash"
+msgstr "_Vider la corbeille"
+
+msgid "Emptying Trash"
+msgstr "Vidage de la corbeille"
+
+#. Translators: %s is the name of a file or folder.
+msgid "Deleting “%s”"
+msgstr "Suppression de « %s »"
+
+#. Translators: %d is a number of files.
+msgid "Deleting %'d file"
+msgid_plural "Deleting %'d files"
+msgstr[0] "Suppression de %'d fichier"
+msgstr[1] "Suppression de %'d fichiers"
+
+msgctxt "shortcuts dialog"
+msgid "App"
+msgstr "Application"
+
+msgctxt "shortcuts dialog"
+msgid "Actions"
+msgstr "Actions"
+
+msgctxt "shortcuts dialog"
+msgid "View"
+msgstr "Vue"
+
+msgctxt "shortcuts dialog"
+msgid "Select"
+msgstr "Sélectionner"
+
+msgctxt "shortcuts dialog"
+msgid "Navigation"
+msgstr "Navigation"
+
+msgctxt "shortcuts dialog"
+msgid "Search"
+msgstr "Recherche"
+
+msgctxt "shortcuts dialog"
+msgid "Windows & Tabs"
+msgstr "Fenêtres et onglets"
+
+msgctxt "shortcuts dialog"
+msgid "Open"
+msgstr "Ouvrir"
+
+msgctxt "shortcuts dialog"
+msgid "Open Context Menu"
+msgstr "Ouvrir le menu contextuel"
+
+msgctxt "shortcuts dialog"
+msgid "Create Folder"
+msgstr "Créer un dossier"
+
+msgctxt "shortcuts dialog"
+msgid "Cut"
+msgstr "Couper"
+
+msgctxt "shortcuts dialog"
+msgid "Copy"
+msgstr "Copier"
+
+msgctxt "shortcuts dialog"
+msgid "Paste"
+msgstr "Coller"
+
+msgctxt "shortcuts dialog"
+msgid "Rename"
+msgstr "Renommer"
+
+msgctxt "shortcuts dialog"
+msgid "Undo"
+msgstr "Annuler"
+
+msgctxt "shortcuts dialog"
+msgid "Redo"
+msgstr "Rétablir"
+
+msgctxt "shortcuts dialog"
+msgid "Move to Trash"
+msgstr "Mettre à la corbeille"
+
+msgctxt "shortcuts dialog"
+msgid "List View"
+msgstr "Vue en liste"
+
+msgctxt "shortcuts dialog"
+msgid "Grid View"
+msgstr "Vue en grille"
+
+msgctxt "shortcuts dialog"
+msgid "Refresh View"
+msgstr "Actualiser la vue"
+
+msgctxt "shortcuts dialog"
+msgid "Show/Hide Hidden Files"
+msgstr "Afficher ou masquer les fichiers cachés"
+
+msgctxt "shortcuts dialog"
+msgid "Show/Hide Sidebar"
+msgstr "Afficher ou masquer le panneau latéral"
+
+msgctxt "shortcuts dialog"
+msgid "Select All"
+msgstr "Tout sélectionner"
+
+msgctxt "shortcuts dialog"
+msgid "Go Back"
+msgstr "Revenir en arrière"
+
+msgctxt "shortcuts dialog"
+msgid "Go Forward"
+msgstr "Avancer"
+
+msgctxt "shortcuts dialog"
+msgid "Go Up"
+msgstr "Remonter"
+
+msgctxt "shortcuts dialog"
+msgid "Go to Home Folder"
+msgstr "Aller au Dossier personnel"
+
+msgctxt "shortcuts dialog"
+msgid "Enter Location"
+msgstr "Saisir l’emplacement"
+
+msgctxt "shortcuts dialog"
+msgid "Location Bar With Root Location"
+msgstr "Barre d’emplacement avec l’emplacement racine"
+
+msgctxt "shortcuts dialog"
+msgid "Location Bar With Home Location"
+msgstr "Barre d’emplacement avec le Dossier personnel"
+
+msgctxt "shortcuts dialog"
+msgid "Search Current Folder"
+msgstr "Rechercher dans le dossier actuel"
+
+msgctxt "shortcuts dialog"
+msgid "New Window"
+msgstr "Nouvelle fenêtre"
+
+msgctxt "shortcuts dialog"
+msgid "Close Window or Tab"
+msgstr "Fermer la fenêtre ou l’onglet"
+
+msgctxt "shortcuts dialog"
+msgid "Shortcuts"
+msgstr "Raccourcis"
+
+msgctxt "shortcuts dialog"
+msgid "Show Help"
+msgstr "Afficher l’aide"
+
+msgctxt "shortcuts dialog"
+msgid "Quit"
+msgstr "Quitter"
+
+msgctxt "shortcuts dialog"
+msgid "Main Menu"
+msgstr ""
+
+msgid "File names cannot contain “/”"
+msgstr "Les noms de fichiers ne peuvent pas contenir « / »"
+
+msgid "Folder names cannot contain “/”"
+msgstr "Les noms de dossiers ne peuvent pas contenir « / »"
+
+msgid "A file cannot be called “.” or “..”"
+msgstr "Impossible de nommer un fichier « . » ou « .. »"
+
+msgid "A folder cannot be called “.” or “..”"
+msgstr "Impossible de nommer un dossier « . » ou « .. »"
+
+msgid "File name is too long"
+msgstr "Le nom du fichier est trop long"
+
+msgid "Folder name is too long"
+msgstr "Le nom du dossier est trop long"
+
+msgid "Files with “.” at the beginning of their name are hidden"
+msgstr "Les fichiers dont le nom débute par « . » sont masqués"
+
+msgid "Folders with “.” at the beginning of their name are hidden"
+msgstr "Les dossiers dont le nom débute par « . » sont masqués"
+
+msgid "A file with that name already exists"
+msgstr "Un fichier portant ce nom existe déjà"
+
+msgid "A folder with that name already exists"
+msgstr "Un dossier portant ce nom existe déjà"
+
+msgid "Oops! Something went wrong."
+msgstr "Oups ! Quelque chose s’est mal passé."
+
+msgid "Unable to find “%s”. Please check the spelling and try again."
+msgstr "Impossible de trouver « %s ». Vérifiez l’orthographe et essayez à nouveau."
+
+msgid "Unable to find the requested file. Please check the spelling and try again."
+msgstr "Impossible de trouver le fichier demandé. Vérifiez l’orthographe et essayez à nouveau."
+
+msgid "This location doesn’t appear to be a folder."
+msgstr "Cet emplacement n’est pas un dossier."
+
+msgid "Don’t have permission to access the requested location."
+msgstr "Vous n’avez pas la permission d’accéder au dossier demandé."
+
+msgid "“%s” locations are not supported."
+msgstr "Les emplacements %s ne sont pas pris en charge."
+
+msgid "Unable to handle this kind of location."
+msgstr "Impossible de gérer ce type d’emplacement."
+
+msgid "Unhandled error message: %s"
+msgstr "Message d’erreur non géré : %s"
+
+msgctxt "Noun"
+msgid "Copy"
+msgstr "Copie"
+
+msgctxt "Noun"
+msgid "Copy %zu"
+msgstr "Copie %zu"
+
+msgid "Failed to Copy Files"
+msgstr ""
+
+msgid "Failed to Move Files"
+msgstr ""
+
+msgid "Folder Cannot Be Copied Into Itself"
+msgstr ""
+
+msgid "Folder Cannot Be Moved Into Itself"
+msgstr ""
+
+msgid "The destination folder is inside the source folder."
+msgstr "Le dossier de destination se trouve à l’intérieur du dossier source."
+
+msgid "There was an error copying the file into %s."
+msgstr "Erreur lors de la copie du fichier dans %s."
+
+msgid "There was an error moving the file into %s."
+msgstr "Erreur lors du déplacement du fichier dans %s."
+
+msgid "Failed to Delete Files"
+msgstr ""
+
+msgid "%s"
+msgstr ""
+
+msgid "The item could not be renamed."
+msgstr "Impossible de renommer l’élément."
+
+msgid "The name “%s” is already used in this location. Please use a different name."
+msgstr "Le nom « %s » est déjà utilisé dans cet emplacement. Veuillez utiliser un nom différent."
+
+msgid "There is no “%s” in this location. Perhaps it was just moved or deleted?"
+msgstr "Il n’y a pas de « %s » dans cet emplacement. Peut-être vient-il juste d’être déplacé ou supprimé ?"
+
+msgid "You do not have the permissions necessary to rename “%s”."
+msgstr "Vous n’avez pas les permissions nécessaires pour renommer « %s »."
+
+msgid "The name “%s” is not valid. Please use a different name."
+msgstr "Le nom « %s » n’est pas valide. Veuillez utiliser un nom différent."
+
+msgid "The name “%s” is too long. Please use a different name."
+msgstr "Le nom « %s » est trop long. Veuillez utiliser un nom différent."
+
+msgid "Could not rename “%s” because a process is using it. If it's open in another application, close it before renaming it."
+msgstr "Impossible de renommer « %s » parce qu’un processus l’utilise. S’il est ouvert dans une autre application, veuillez le fermer avant de renommer."
+
+msgid "Sorry, could not rename “%s” to “%s”: %s"
+msgstr "Désolé, impossible de renommer « %s » en « %s » : %s"
+
+msgid "Failed to Create Directory “%s”"
+msgstr ""
+
+msgid "There was an error creating the directory in %s."
+msgstr "Erreur lors de la création du répertoire dans %s."
+
+msgid "Failed to Move Files to Trash"
+msgstr ""
+
+msgid "The item cannot be restored from trash"
+msgstr "Impossible de restaurer l’élément depuis la corbeille"
+
+msgid "Could not determine original location of “%s” "
+msgstr "Impossible de déterminer l’emplacement d’origine de « %s » "
+
+msgid "_Undo Copy"
+msgstr "Ann_uler la copie"
+
+msgid "_Redo Copy"
+msgstr "_Refaire la copie"
+
+msgid "_Undo Copy %d item"
+msgid_plural "_Undo Copy %d items"
+msgstr[0] "Ann_uler la copie de %d élément"
+msgstr[1] "Ann_uler la copie de %d éléments"
+
+msgid "_Redo Copy %d item"
+msgid_plural "_Redo Copy %d items"
+msgstr[0] "_Refaire la copie de %d élément"
+msgstr[1] "_Refaire la copie de %d éléments"
+
+msgid "_Undo Duplicate"
+msgstr "Ann_uler la duplication"
+
+msgid "_Redo Duplicate"
+msgstr "_Rétablir la duplication"
+
+msgid "_Undo Duplicate %d item"
+msgid_plural "_Undo Duplicate %d items"
+msgstr[0] "Ann_uler la duplication de %d élément"
+msgstr[1] "Ann_uler la duplication de %d éléments"
+
+msgid "_Redo Duplicate %d item"
+msgid_plural "_Redo Duplicate %d items"
+msgstr[0] "_Rétablir la duplication de %d élément"
+msgstr[1] "_Rétablir la duplication de %d éléments"
+
+msgid "_Undo Move"
+msgstr "Ann_uler le déplacement"
+
+msgid "_Redo Move"
+msgstr "_Rétablir le déplacement"
+
+msgid "_Undo Move %d item"
+msgid_plural "_Undo Move %d items"
+msgstr[0] "Ann_uler le déplacement de %d élément"
+msgstr[1] "Ann_uler le déplacement de %d éléments"
+
+msgid "_Redo Move %d item"
+msgid_plural "_Redo Move %d items"
+msgstr[0] "_Rétablir le déplacement de %d élément"
+msgstr[1] "_Rétablir le déplacement de %d éléments"
+
+msgid "_Undo Rename"
+msgstr "Ann_uler le renommage"
+
+msgid "_Redo Rename"
+msgstr "_Rétablir le renommage"
+
+msgid "_Undo Trash"
+msgstr "Ann_uler la mise à la corbeille"
+
+msgid "_Redo Trash"
+msgstr "_Rétablir la mise à la corbeille"
+
+msgid "_Undo Create Folder"
+msgstr "Ann_uler la création du dossier"
+
+msgid "_Redo Create Folder"
+msgstr "_Rétablir la création du dossier"
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "folder;manager;explore;disk;filesystem;"
+msgstr ""
+
+msgid "New Window"
+msgstr "Nouvelle fenêtre"
+
+msgid "Files is the file manager of the atomos Desktop. It provides a simple and integrated way of managing your files and browsing your file system."
+msgstr ""
+
+msgid "Default folder viewer"
+msgstr "Visionneur de dossiers par défaut"
+
+msgid "When a folder is visited this viewer is used."
+msgstr ""
+
+msgid "Default sort order"
+msgstr "Ordre de tri par défaut"
+
+msgid "The default sort-order for viewed items."
+msgstr ""
+
+msgid "Reverse sort order in new windows"
+msgstr "Inverser l’ordre de tri dans les nouvelles fenêtres"
+
+msgid "If true, files in new windows will be sorted in reverse order. I.e., if sorted by name, then instead of sorting the files from “a” to “z”, they will be sorted from “z” to “a”; if sorted by size, instead of being incrementally they will be sorted decrementally."
+msgstr "Si vrai (coché), les fichiers dans les nouvelles fenêtres sont triés dans l’ordre inverse. C’est-à-dire, s’ils sont triés par nom, ils sont classés de « z » à « a » au lieu d’être classés de « a » à « z ». S’ils sont triés par taille, ils sont classés par ordre de taille décroissante au lieu de l’être par ordre de taille croissante."
+
+msgid "Show hidden files"
+msgstr ""
+
+msgid "Whether files and folders whose names start with a dot, or that a folder's “.hidden” file names, are shown."
+msgstr ""
+
+msgid "Show thumbnails"
+msgstr ""
+
+msgid "Whether an image is shown by a thumbnail of itself rather than by its type's icon. Images are decoded by a confined helper."
+msgstr ""
+
+msgid "Maximum image size for thumbnailing"
+msgstr "Taille d’image maximale pour la mise en vignettes"
+
+msgid "Images over this size (in megabytes) won’t be thumbnailed. The purpose of this setting is to avoid thumbnailing large images that may take a long time to load or use lots of memory."
+msgstr "Les images plus grandes que cette taille (en méga-octets) ne sont pas mises en vignette. L’objectif de ce paramètre est d’éviter la mise en vignette d’images trop grandes qui seraient trop longues à charger ou utiliseraient trop de mémoire."
+
+msgid "Show the sidebar"
+msgstr ""
+
+msgid "If set to true, the sidebar is shown in new windows."
+msgstr ""
+
+msgid "Window width"
+msgstr ""
+
+msgid "The width of the main window, kept when it closes."
+msgstr ""
+
+msgid "Window height"
+msgstr ""
+
+msgid "The height of the main window, kept when it closes."
+msgstr ""
+
+msgid "Whether the navigation window should be maximized"
+msgstr "Indique si la fenêtre de navigation doit être maximisée"
+
+msgid "Whether the navigation window should be maximized by default."
+msgstr "Indique si la fenêtre de navigation doit être maximisée par défaut."

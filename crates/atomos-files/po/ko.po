@@ -1,0 +1,828 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-files\n"
+"PO-Revision-Date: 2026-08-30 16:12+0900\n"
+"Last-Translator: Changwoo Ryu\n"
+"Language-Team: GNOME Korea\n"
+"Language: ko\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+
+msgid "New _Window"
+msgstr "새 창(_W)"
+
+msgid "_Undo"
+msgstr "실행 취소(_U)"
+
+msgid "_Redo"
+msgstr "다시 실행(_R)"
+
+msgid "_List View"
+msgstr ""
+
+msgid "_Grid View"
+msgstr ""
+
+#. Translators: a menu item in a group of sorting options in a toolbar menu, with criterions such as "A-Z" or "Last Modified".
+msgctxt "menu item"
+msgid "Sort"
+msgstr "정렬"
+
+#. This is used to sort by name in the toolbar view menu
+msgctxt "Sort Criterion"
+msgid "_A-Z"
+msgstr "_A-Z"
+
+#. This is used to sort by name, in descending order in the toolbar view menu
+msgctxt "Sort Criterion"
+msgid "_Z-A"
+msgstr "_Z-A"
+
+msgid "Last _Modified"
+msgstr "최근 수정한 시각(_M)"
+
+msgid "_First Modified"
+msgstr "처음 수정한 시각(_F)"
+
+msgid "_Size"
+msgstr "크기(_S)"
+
+msgid "_Type"
+msgstr "형식(_T)"
+
+msgid "Show _Hidden Files"
+msgstr "숨긴 파일 표시(_H)"
+
+msgid "_Open"
+msgstr "열기(_O)"
+
+msgid "Cu_t"
+msgstr "잘라내기(_T)"
+
+msgid "_Copy"
+msgstr "복사(_C)"
+
+msgid "Rena_me…"
+msgstr "이름 바꾸기(_M)…"
+
+msgid "Mo_ve to Trash"
+msgstr "휴지통에 버리기(_V)"
+
+msgid "Restore From Tras_h"
+msgstr ""
+
+msgid "_Delete Permanently…"
+msgstr "영구히 삭제(_D)…"
+
+msgid "_Star"
+msgstr ""
+
+msgid "Un_star"
+msgstr ""
+
+msgid "New _Folder…"
+msgstr "새 폴더(_F)…"
+
+msgid "_Paste"
+msgstr "붙여넣기(_P)"
+
+msgid "Select _All"
+msgstr "모두 선택(_A)"
+
+msgid "Empty _Trash…"
+msgstr "휴지통 비우기(_T)…"
+
+msgid "Files"
+msgstr "파일"
+
+msgid "Main Menu"
+msgstr "주 메뉴"
+
+msgid "Show Sidebar"
+msgstr "가장자리 창 표시"
+
+msgid "Back"
+msgstr "뒤로"
+
+msgid "Forward"
+msgstr "앞으로"
+
+msgid "New Folder"
+msgstr "새 폴더"
+
+msgid "List View"
+msgstr "목록 보기"
+
+msgid "Only the first results are shown. Search a smaller folder to see every match."
+msgstr ""
+
+msgid "_Empty Trash…"
+msgstr "휴지통 비우기(_E)…"
+
+msgid "Content View"
+msgstr "내용 보기 프로그램"
+
+msgid "Name"
+msgstr "이름"
+
+msgid "Size"
+msgstr "크기"
+
+msgid "Location"
+msgstr ""
+
+msgid "Modified"
+msgstr "수정 시각"
+
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgid "translator-credits"
+msgstr ""
+"차영호 <ganadist at gmail dot com>\n"
+"류창우 <cwryu@debian.org>\n"
+"조성호 <darkcircle.0426@gmail.com>"
+
+msgid "_Preferences"
+msgstr "기본 설정(_P)"
+
+msgid "_Keyboard Shortcuts"
+msgstr "키보드 바로 가기(_K)"
+
+msgid "_Help"
+msgstr "도움말(_H)"
+
+msgid "Part of the atomos Desktop."
+msgstr ""
+
+#. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
+msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
+msgstr ""
+
+#. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
+msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
+msgstr ""
+
+#. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
+msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
+msgstr ""
+
+#. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
+msgid "Authors of %s"
+msgstr ""
+
+msgid "GNU General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU General Public License, version 3 or later"
+msgstr ""
+
+msgid "GNU Library General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 2.1 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 3 or later"
+msgstr ""
+
+msgid "Apache License, Version 2.0"
+msgstr ""
+
+msgid "The manual is not installed"
+msgstr ""
+
+msgid "The manual could not be opened"
+msgstr ""
+
+msgid "Operations"
+msgstr ""
+
+msgid "Cancel"
+msgstr "취소"
+
+msgid "Finished"
+msgstr ""
+
+msgid "Cancelled"
+msgstr "취소함"
+
+#. Translators: %d is how many operations ended while no window of the app was open
+msgid "%d operation has ended"
+msgid_plural "%d operations have ended"
+msgstr[0] ""
+
+msgid "Operations are running"
+msgstr ""
+
+msgid "Search"
+msgstr "검색"
+
+msgid "View Options"
+msgstr "뷰 옵션"
+
+msgid "Access and organize files"
+msgstr "파일 조작 및 정리"
+
+msgid "_About Files"
+msgstr "파일 정보(_A)"
+
+msgid "Show the version of the program."
+msgstr "프로그램의 버전을 표시합니다."
+
+msgid "[URI…]"
+msgstr "[URI…]"
+
+msgid "Home"
+msgstr "내 폴더"
+
+msgid "Open Personal Folder"
+msgstr "개인 폴더 열기"
+
+msgid "Recent"
+msgstr "최근"
+
+msgid "Recent Files"
+msgstr "최근 파일"
+
+msgid "Starred"
+msgstr "별표"
+
+msgid "Starred Files"
+msgstr "별표 붙은 파일"
+
+msgid "Trash"
+msgstr "휴지통"
+
+msgid "Open Trash"
+msgstr "휴지통 열기"
+
+msgid "Operating System"
+msgstr "운영체제"
+
+msgid "_Folder Name"
+msgstr "폴더 이름(_F)"
+
+msgid "_Create"
+msgstr "만들기(_C)"
+
+msgid "Rename File"
+msgstr "파일 이름 바꾸기"
+
+msgid "Rename Folder"
+msgstr "폴더 이름 바꾸기"
+
+msgid "New Filename"
+msgstr "새 파일 이름"
+
+msgid "_Rename"
+msgstr "이름 바꾸기(_R)"
+
+msgid "Folder is Empty"
+msgstr "폴더가 비었습니다"
+
+msgid "No Results Found"
+msgstr "결과가 없습니다"
+
+msgid "Trash is Empty"
+msgstr "휴지통이 비었습니다"
+
+msgid "No Starred Files"
+msgstr "별표 붙은 파일 없음"
+
+msgid "No Recent Files"
+msgstr "최근 파일 없음"
+
+msgid "Loading…"
+msgstr "읽는 중…"
+
+msgid "Searching…"
+msgstr "검색하는 중…"
+
+#. Translators: only one item has been changed and %s is its name.
+msgid "“%s” moved to trash"
+msgstr "“%s” 휴지통으로 이동"
+
+#. Translators: %d is a number of files.
+msgid "%d file moved to trash"
+msgid_plural "%d files moved to trash"
+msgstr[0] "파일 %d개 휴지통으로 이동"
+
+#. Translators: only one item has been changed and %s is its name.
+msgid "“%s” unstarred"
+msgstr "“%s” 별표 뗐습니다"
+
+#. Translators: %d is a number of files.
+msgid "%d file unstarred"
+msgid_plural "%d files unstarred"
+msgstr[0] "파일 %d개 별표 뗐습니다"
+
+msgid "Undo"
+msgstr "취소"
+
+#. Translators: the first %s is the name of a file, the second the name of the folder it goes to.
+msgid "Copying “%s” to “%s”"
+msgstr "“%s”을(를) “%s”(으)로 복사중"
+
+#. Translators: %d is a number of files, %s the name of the folder they go to.
+msgid "Copying %'d file to “%s”"
+msgid_plural "Copying %'d files to “%s”"
+msgstr[0] "파일 %'d개 “%s”(으)로 복사 중"
+
+#. Translators: the first %s is the name of a file, the second the name of the folder it goes to.
+msgid "Moving “%s” to “%s”"
+msgstr "“%s”을(를) “%s”(으)로 이동중"
+
+#. Translators: %d is a number of files, %s the name of the folder they go to.
+msgid "Moving %'d file to “%s”"
+msgid_plural "Moving %'d files to “%s”"
+msgstr[0] "파일 %'d개 “%s”(으)로 옮기는 중"
+
+#. Translators: %s is the name of a file or folder.
+msgid "Trashing “%s”"
+msgstr "“%s” 휴지통 버리는 중"
+
+#. Translators: %d is a number of files.
+msgid "Trashing %'d file"
+msgid_plural "Trashing %'d files"
+msgstr[0] "파일 %'d개 휴지통 버리는 중"
+
+#. Translators: %s is the name of a file or folder.
+msgid "Could Not Display “%s”"
+msgstr "“%s”을(를) 표시할 수 없습니다"
+
+#. Translators: %s is a type of file, such as PNG image.
+msgid "There is no app installed for “%s” files"
+msgstr "“%s” 파일에 대해 동작하는 앱을 설치하지 않았습니다"
+
+#. Translators: %s is the name of a file or folder.
+msgid "Unable to access “%s”"
+msgstr "“%s”에 접근할 수 없습니다"
+
+msgid "Cannot paste files into Starred"
+msgstr "파일을 별표 목록에 붙여넣을 수 없습니다"
+
+msgid "Cannot paste files into Recent"
+msgstr "파일을 최근 목록에 붙여넣을 수 없습니다"
+
+msgid "Cannot paste files into Trash"
+msgstr "파일을 휴지통에 붙여넣을 수 없습니다"
+
+#. Translators: %s is the name of a file or folder.
+msgid "Restoring “%s”"
+msgstr ""
+
+#. Translators: %d is a number of files.
+msgid "Restoring %'d file"
+msgid_plural "Restoring %'d files"
+msgstr[0] ""
+
+msgid "The operation could not be finished."
+msgstr ""
+
+#. Translators: %s is the name of a file or folder.
+msgid "Permanently Delete “%s”?"
+msgstr "“%s” 항목을 완전히 삭제할까요?"
+
+#. Translators: %d is a number of files.
+msgid "Permanently Delete %'d Selected Item?"
+msgid_plural "Permanently Delete %'d Selected Items?"
+msgstr[0] "선택한 항목 %'d개를 완전히 삭제하시겠습니까?"
+
+msgid "Permanently deleted items can not be restored"
+msgstr "완전히 삭제한 항목은 휴지통에서 되살릴 수 없습니다"
+
+msgid "_Delete"
+msgstr "삭제(_D)"
+
+msgid "_Cancel"
+msgstr "취소(_C)"
+
+msgid "Empty Trash?"
+msgstr "휴지통을 비울까요?"
+
+msgid "All items in the Trash will be permanently deleted"
+msgstr "휴지통의 모든 항목을 완전히 삭제합니다"
+
+msgid "Empty _Trash"
+msgstr "휴지통 비우기(_T)"
+
+msgid "Emptying Trash"
+msgstr "휴지통 비우는 중"
+
+#. Translators: %s is the name of a file or folder.
+msgid "Deleting “%s”"
+msgstr "“%s” 삭제중"
+
+#. Translators: %d is a number of files.
+msgid "Deleting %'d file"
+msgid_plural "Deleting %'d files"
+msgstr[0] "파일 %'d개 삭제중"
+
+msgctxt "shortcuts dialog"
+msgid "App"
+msgstr "앱"
+
+msgctxt "shortcuts dialog"
+msgid "Actions"
+msgstr "동작"
+
+msgctxt "shortcuts dialog"
+msgid "View"
+msgstr "보기"
+
+msgctxt "shortcuts dialog"
+msgid "Select"
+msgstr "선택"
+
+msgctxt "shortcuts dialog"
+msgid "Navigation"
+msgstr "찾아보기"
+
+msgctxt "shortcuts dialog"
+msgid "Search"
+msgstr "검색"
+
+msgctxt "shortcuts dialog"
+msgid "Windows & Tabs"
+msgstr "창 또는 탭 닫기"
+
+msgctxt "shortcuts dialog"
+msgid "Open"
+msgstr "열기"
+
+msgctxt "shortcuts dialog"
+msgid "Open Context Menu"
+msgstr "컨텍스트 메뉴 열기"
+
+msgctxt "shortcuts dialog"
+msgid "Create Folder"
+msgstr "폴더 만들기"
+
+msgctxt "shortcuts dialog"
+msgid "Cut"
+msgstr "잘라내기"
+
+msgctxt "shortcuts dialog"
+msgid "Copy"
+msgstr "사본"
+
+msgctxt "shortcuts dialog"
+msgid "Paste"
+msgstr "붙여넣기"
+
+msgctxt "shortcuts dialog"
+msgid "Rename"
+msgstr "이름 바꾸기"
+
+msgctxt "shortcuts dialog"
+msgid "Undo"
+msgstr "취소"
+
+msgctxt "shortcuts dialog"
+msgid "Redo"
+msgstr "다시 실행"
+
+msgctxt "shortcuts dialog"
+msgid "Move to Trash"
+msgstr "휴지통에 버리기"
+
+msgctxt "shortcuts dialog"
+msgid "List View"
+msgstr "목록 보기"
+
+msgctxt "shortcuts dialog"
+msgid "Grid View"
+msgstr "격자 보기"
+
+msgctxt "shortcuts dialog"
+msgid "Refresh View"
+msgstr "뷰 새로 고침"
+
+msgctxt "shortcuts dialog"
+msgid "Show/Hide Hidden Files"
+msgstr "숨긴 파일 보이기/숨기기"
+
+msgctxt "shortcuts dialog"
+msgid "Show/Hide Sidebar"
+msgstr "가장자리 창 보이기/숨기기"
+
+msgctxt "shortcuts dialog"
+msgid "Select All"
+msgstr "모두 선택"
+
+msgctxt "shortcuts dialog"
+msgid "Go Back"
+msgstr "뒤로 이동"
+
+msgctxt "shortcuts dialog"
+msgid "Go Forward"
+msgstr "앞으로 이동"
+
+msgctxt "shortcuts dialog"
+msgid "Go Up"
+msgstr "위로 이동"
+
+msgctxt "shortcuts dialog"
+msgid "Go to Home Folder"
+msgstr "내 폴더로 이동"
+
+msgctxt "shortcuts dialog"
+msgid "Enter Location"
+msgstr "위치 입력"
+
+msgctxt "shortcuts dialog"
+msgid "Location Bar With Root Location"
+msgstr "위치 표시줄에 루트 위치"
+
+msgctxt "shortcuts dialog"
+msgid "Location Bar With Home Location"
+msgstr "위치 표시줄에 내 폴더 위치"
+
+msgctxt "shortcuts dialog"
+msgid "Search Current Folder"
+msgstr "현재 폴더 검색"
+
+msgctxt "shortcuts dialog"
+msgid "New Window"
+msgstr "새 창"
+
+msgctxt "shortcuts dialog"
+msgid "Close Window or Tab"
+msgstr "창 또는 탭 닫기"
+
+msgctxt "shortcuts dialog"
+msgid "Shortcuts"
+msgstr "바로 가기"
+
+msgctxt "shortcuts dialog"
+msgid "Show Help"
+msgstr "도움말 표시"
+
+msgctxt "shortcuts dialog"
+msgid "Quit"
+msgstr "끝내기"
+
+msgctxt "shortcuts dialog"
+msgid "Main Menu"
+msgstr ""
+
+msgid "File names cannot contain “/”"
+msgstr "파일 이름에는 “/”가 들어갈 수 없습니다"
+
+msgid "Folder names cannot contain “/”"
+msgstr "폴더 이름에는 “/”가 들어갈 수 없습니다"
+
+msgid "A file cannot be called “.” or “..”"
+msgstr "파일 이름은 “.”이나 “..”이 될 수 없습니다"
+
+msgid "A folder cannot be called “.” or “..”"
+msgstr "폴더 이름은 “.”이나 “..”이 될 수 없습니다"
+
+msgid "File name is too long"
+msgstr "파일 이름이 너무 깁니다"
+
+msgid "Folder name is too long"
+msgstr "폴더 이름이 너무 깁니다"
+
+msgid "Files with “.” at the beginning of their name are hidden"
+msgstr "파일 이름이 “.”으로 시작하면 파일이 숨겨집니다"
+
+msgid "Folders with “.” at the beginning of their name are hidden"
+msgstr "폴더 이름이 “.”으로 시작하면 폴더가 숨겨집니다"
+
+msgid "A file with that name already exists"
+msgstr "같은 이름의 파일이 이미 있습니다"
+
+msgid "A folder with that name already exists"
+msgstr "같은 이름의 폴더가 이미 있습니다"
+
+msgid "Oops! Something went wrong."
+msgstr "이런! 뭔가 잘못되었습니다."
+
+msgid "Unable to find “%s”. Please check the spelling and try again."
+msgstr "“%s”을(를) 찾을 수 없습니다. 철자가 맞는지 확인하고 다시 시도하십시오."
+
+msgid "Unable to find the requested file. Please check the spelling and try again."
+msgstr "요청한 파일을 찾을 수 없습니다. 철자가 맞는지 확인하고 다시 시도하십시오."
+
+msgid "This location doesn’t appear to be a folder."
+msgstr "이 위치는 폴더로 보이지 않습니다."
+
+msgid "Don’t have permission to access the requested location."
+msgstr "요청할 위치에 접근하기 위한 권한이 없습니다."
+
+msgid "“%s” locations are not supported."
+msgstr "“%s” 위치를 지원하지 않습니다."
+
+msgid "Unable to handle this kind of location."
+msgstr "이 종류의 위치를 다룰 수 없습니다."
+
+msgid "Unhandled error message: %s"
+msgstr "처리하지 못한 오류 메시지: %s"
+
+msgctxt "Noun"
+msgid "Copy"
+msgstr "사본"
+
+msgctxt "Noun"
+msgid "Copy %zu"
+msgstr "사본 %zu"
+
+msgid "Failed to Copy Files"
+msgstr ""
+
+msgid "Failed to Move Files"
+msgstr ""
+
+msgid "Folder Cannot Be Copied Into Itself"
+msgstr ""
+
+msgid "Folder Cannot Be Moved Into Itself"
+msgstr ""
+
+msgid "The destination folder is inside the source folder."
+msgstr "대상 폴더가 원본 폴더 안에 들어 있습니다."
+
+msgid "There was an error copying the file into %s."
+msgstr "파일을 %s(으)로 복사하는 데 오류가 발생했습니다."
+
+msgid "There was an error moving the file into %s."
+msgstr "파일을 %s(으)로 옮기는 데 오류가 발생했습니다."
+
+msgid "Failed to Delete Files"
+msgstr ""
+
+msgid "%s"
+msgstr ""
+
+msgid "The item could not be renamed."
+msgstr "항목의 이름을 바꿀 수 없습니다."
+
+msgid "The name “%s” is already used in this location. Please use a different name."
+msgstr " “%s” 이름을 이미 이 위치에서 사용하고 있습니다. 다른 이름을 사용하십시오."
+
+msgid "There is no “%s” in this location. Perhaps it was just moved or deleted?"
+msgstr "이 위치에 “%s”이(가) 없습니다. 옮겨지거나 지워지지 않았습니까?"
+
+msgid "You do not have the permissions necessary to rename “%s”."
+msgstr "“%s”의 이름을 바꾸기 위한 권한이 없습니다."
+
+msgid "The name “%s” is not valid. Please use a different name."
+msgstr "“%s” 이름은 올바르지 않습니다. 다른 이름을 사용하십시오."
+
+msgid "The name “%s” is too long. Please use a different name."
+msgstr "“%s” 이름은 너무 깁니다. 다른 이름을 사용하십시오."
+
+msgid "Could not rename “%s” because a process is using it. If it's open in another application, close it before renaming it."
+msgstr "사용 중인 프로세스가 있어서 “%s” 파일의 이름을 바꿀 수 없습니다. 파일이 다른 앱에서 열려 있으면, 먼저 그 파일을 닫은 다음 이름을 바꾸십시오."
+
+msgid "Sorry, could not rename “%s” to “%s”: %s"
+msgstr "죄송하지만, “%s”의 이름을 “%s”(으)로 바꾸지 못합니다: %s"
+
+msgid "Failed to Create Directory “%s”"
+msgstr ""
+
+msgid "There was an error creating the directory in %s."
+msgstr "%s 안에 디렉터리를 만드는 데 오류가 발생했습니다."
+
+msgid "Failed to Move Files to Trash"
+msgstr ""
+
+msgid "The item cannot be restored from trash"
+msgstr "항목을 휴지통에서 되살릴 수 없습니다"
+
+msgid "Could not determine original location of “%s” "
+msgstr "“%s”의 원래 위치를 결정할 수 없습니다"
+
+msgid "_Undo Copy"
+msgstr "복사 취소(_U)"
+
+msgid "_Redo Copy"
+msgstr "복사 다시 실행(_R)"
+
+msgid "_Undo Copy %d item"
+msgid_plural "_Undo Copy %d items"
+msgstr[0] "항목 %d개 복사 취소(_U)"
+
+msgid "_Redo Copy %d item"
+msgid_plural "_Redo Copy %d items"
+msgstr[0] "항목 %d개 복사 다시 실행(_R)"
+
+msgid "_Undo Duplicate"
+msgstr "복제 취소(_U)"
+
+msgid "_Redo Duplicate"
+msgstr "복제 다시 실행(_R)"
+
+msgid "_Undo Duplicate %d item"
+msgid_plural "_Undo Duplicate %d items"
+msgstr[0] "항목 %d개 복제 취소(_U)"
+
+msgid "_Redo Duplicate %d item"
+msgid_plural "_Redo Duplicate %d items"
+msgstr[0] "항목 %d개 복제 다시 실행(_R)"
+
+msgid "_Undo Move"
+msgstr "이동 취소(_U)"
+
+msgid "_Redo Move"
+msgstr "이동 다시 실행(_R)"
+
+msgid "_Undo Move %d item"
+msgid_plural "_Undo Move %d items"
+msgstr[0] "항목 %d개를 이동 취소(_U)"
+
+msgid "_Redo Move %d item"
+msgid_plural "_Redo Move %d items"
+msgstr[0] "항목 %d개를 이동 다시 실행(_R)"
+
+msgid "_Undo Rename"
+msgstr "이름 바꾸기 취소(_U)"
+
+msgid "_Redo Rename"
+msgstr "이름 바꾸기 다시 실행(_R)"
+
+msgid "_Undo Trash"
+msgstr "버리기 취소(_U)"
+
+msgid "_Redo Trash"
+msgstr "버리기 다시 실행(_R)"
+
+msgid "_Undo Create Folder"
+msgstr "폴더 만들기 취소(_U)"
+
+msgid "_Redo Create Folder"
+msgstr "폴더 만들기 다시 실행(_R)"
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "folder;manager;explore;disk;filesystem;"
+msgstr ""
+
+msgid "New Window"
+msgstr "새 창"
+
+msgid "Files is the file manager of the atomos Desktop. It provides a simple and integrated way of managing your files and browsing your file system."
+msgstr ""
+
+msgid "Default folder viewer"
+msgstr "기본 폴더 뷰어"
+
+msgid "When a folder is visited this viewer is used."
+msgstr ""
+
+msgid "Default sort order"
+msgstr "기본 정렬 순서"
+
+msgid "The default sort-order for viewed items."
+msgstr ""
+
+msgid "Reverse sort order in new windows"
+msgstr "새 창에서 정렬 순서 거꾸로"
+
+msgid "If true, files in new windows will be sorted in reverse order. I.e., if sorted by name, then instead of sorting the files from “a” to “z”, they will be sorted from “z” to “a”; if sorted by size, instead of being incrementally they will be sorted decrementally."
+msgstr "참이면, 새 창에서 파일을 반대로 정렬합니다. 즉, 이름으로 정렬할 경우에 “a”부터 “z” 순서로 정렬하는 게 아니라 “z”에서 “a” 순서로 정렬합니다. 크기 순서대로 정렬하면 오름차 순이 아니라 내림차 순으로 정렬합니다."
+
+msgid "Show hidden files"
+msgstr ""
+
+msgid "Whether files and folders whose names start with a dot, or that a folder's “.hidden” file names, are shown."
+msgstr ""
+
+msgid "Show thumbnails"
+msgstr ""
+
+msgid "Whether an image is shown by a thumbnail of itself rather than by its type's icon. Images are decoded by a confined helper."
+msgstr ""
+
+msgid "Maximum image size for thumbnailing"
+msgstr "썸네일을 만들 이미지의 최대 크기"
+
+msgid "Images over this size (in megabytes) won’t be thumbnailed. The purpose of this setting is to avoid thumbnailing large images that may take a long time to load or use lots of memory."
+msgstr "이 크기(메가바이트 단위)보다 큰 이미지는 썸네일을 만들지 않습니다. 이 설정의 목적은 큰 이미지를 썸네일로 만들면 시간이 많이 걸리고 메모리를 많이 쓰기 때문입니다."
+
+msgid "Show the sidebar"
+msgstr ""
+
+msgid "If set to true, the sidebar is shown in new windows."
+msgstr ""
+
+msgid "Window width"
+msgstr ""
+
+msgid "The width of the main window, kept when it closes."
+msgstr ""
+
+msgid "Window height"
+msgstr ""
+
+msgid "The height of the main window, kept when it closes."
+msgstr ""
+
+msgid "Whether the navigation window should be maximized"
+msgstr "찾아보기 창을 최대화할지 여부"
+
+msgid "Whether the navigation window should be maximized by default."
+msgstr "찾아보기 창을 기본으로 최대화할지 여부."

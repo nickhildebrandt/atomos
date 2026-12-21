@@ -1,0 +1,861 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-files\n"
+"PO-Revision-Date: 2026-08-26 22:55+0300\n"
+"Last-Translator: Aurimas Černius\n"
+"Language-Team: Lietuvių\n"
+"Language: lt\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && (n%100<10 || n%100>=20) ? 1 : 2);\n"
+
+msgid "New _Window"
+msgstr "Naujas _langas"
+
+msgid "_Undo"
+msgstr "_Atšaukti"
+
+msgid "_Redo"
+msgstr "Paka_rtoti"
+
+msgid "_List View"
+msgstr ""
+
+msgid "_Grid View"
+msgstr ""
+
+#. Translators: a menu item in a group of sorting options in a toolbar menu, with criterions such as "A-Z" or "Last Modified".
+msgctxt "menu item"
+msgid "Sort"
+msgstr "Rikiuoti"
+
+#. This is used to sort by name in the toolbar view menu
+msgctxt "Sort Criterion"
+msgid "_A-Z"
+msgstr "_A-Z"
+
+#. This is used to sort by name, in descending order in the toolbar view menu
+msgctxt "Sort Criterion"
+msgid "_Z-A"
+msgstr "_Z-A"
+
+msgid "Last _Modified"
+msgstr "Paskutinis _keitimas"
+
+msgid "_First Modified"
+msgstr "_Pirmas pakeitimas"
+
+msgid "_Size"
+msgstr "_Dydis"
+
+msgid "_Type"
+msgstr "_Tipas"
+
+msgid "Show _Hidden Files"
+msgstr "Rodyti pa_slėptus failus"
+
+msgid "_Open"
+msgstr "_Atverti"
+
+msgid "Cu_t"
+msgstr "Iški_rpti"
+
+msgid "_Copy"
+msgstr "_Kopijuoti"
+
+msgid "Rena_me…"
+msgstr "Pervadi_nti…"
+
+msgid "Mo_ve to Trash"
+msgstr "Perke_lti į šiukšlinę"
+
+msgid "Restore From Tras_h"
+msgstr ""
+
+msgid "_Delete Permanently…"
+msgstr "_Ištrinti negrįžtamai…"
+
+msgid "_Star"
+msgstr ""
+
+msgid "Un_star"
+msgstr ""
+
+msgid "New _Folder…"
+msgstr "Naujas a_plankas…"
+
+msgid "_Paste"
+msgstr "Į_dėti"
+
+msgid "Select _All"
+msgstr "Pažymėti _viską"
+
+msgid "Empty _Trash…"
+msgstr "Iš_valyti šiukšlinę…"
+
+msgid "Files"
+msgstr "Failai"
+
+msgid "Main Menu"
+msgstr "Pagrindinis meniu"
+
+msgid "Show Sidebar"
+msgstr "Rodyti šoninę juostą"
+
+msgid "Back"
+msgstr "Atgal"
+
+msgid "Forward"
+msgstr "Pirmyn"
+
+msgid "New Folder"
+msgstr "Naujas aplankas"
+
+msgid "List View"
+msgstr "Sąrašo vaizdas"
+
+msgid "Only the first results are shown. Search a smaller folder to see every match."
+msgstr ""
+
+msgid "_Empty Trash…"
+msgstr "Iš_valyti šiukšlinę…"
+
+msgid "Content View"
+msgstr "Turinio vaizdas"
+
+msgid "Name"
+msgstr "Pavadinimas"
+
+msgid "Size"
+msgstr "Dydis"
+
+msgid "Location"
+msgstr ""
+
+msgid "Modified"
+msgstr "Pakeistas"
+
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgid "translator-credits"
+msgstr ""
+"Žygimantas Beručka <zygis@gnome.org>,\n"
+"Justina Klingaitė <justina.klingaite@gmail.com>,\n"
+"Mantas Kriaučiūnas <mantas@akl.lt>,\n"
+"Eglė Girinaitė <egle@akl.lt>,\n"
+"Gediminas Paulauskas <menesis@chatsubo.lt>,\n"
+"Aurimas Černius <aurimas.cernius@mailo.com>"
+
+msgid "_Preferences"
+msgstr "_Nustatymai"
+
+msgid "_Keyboard Shortcuts"
+msgstr "_Klaviatūros trumpiniai"
+
+msgid "_Help"
+msgstr "_Žinynas"
+
+msgid "Part of the atomos Desktop."
+msgstr ""
+
+#. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
+msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
+msgstr ""
+
+#. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
+msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
+msgstr ""
+
+#. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
+msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
+msgstr ""
+
+#. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
+msgid "Authors of %s"
+msgstr ""
+
+msgid "GNU General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU General Public License, version 3 or later"
+msgstr ""
+
+msgid "GNU Library General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 2.1 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 3 or later"
+msgstr ""
+
+msgid "Apache License, Version 2.0"
+msgstr ""
+
+msgid "The manual is not installed"
+msgstr ""
+
+msgid "The manual could not be opened"
+msgstr ""
+
+msgid "Operations"
+msgstr ""
+
+msgid "Cancel"
+msgstr "Atsisakyti"
+
+msgid "Finished"
+msgstr ""
+
+msgid "Cancelled"
+msgstr "Atsisakyta"
+
+#. Translators: %d is how many operations ended while no window of the app was open
+msgid "%d operation has ended"
+msgid_plural "%d operations have ended"
+msgstr[0] ""
+msgstr[1] ""
+msgstr[2] ""
+
+msgid "Operations are running"
+msgstr ""
+
+msgid "Search"
+msgstr "Ieškoti"
+
+msgid "View Options"
+msgstr "Rodymo parinktys"
+
+msgid "Access and organize files"
+msgstr "Atverti ir tvarkyti failus"
+
+msgid "_About Files"
+msgstr "_Apie failus"
+
+msgid "Show the version of the program."
+msgstr "Rodyti programos versiją."
+
+msgid "[URI…]"
+msgstr "[URI…]"
+
+msgid "Home"
+msgstr "Namai"
+
+msgid "Open Personal Folder"
+msgstr "Atverti asmeninį aplanką"
+
+msgid "Recent"
+msgstr "Neseni"
+
+msgid "Recent Files"
+msgstr "Neseniai naudoti failai"
+
+msgid "Starred"
+msgstr "Su žvaigždute"
+
+msgid "Starred Files"
+msgstr "Failai su žvaigždute"
+
+msgid "Trash"
+msgstr "Šiukšlinė"
+
+msgid "Open Trash"
+msgstr "Atverti šiukšlinę"
+
+msgid "Operating System"
+msgstr "Operacinė sistema"
+
+msgid "_Folder Name"
+msgstr "_Aplanko pavadinimas"
+
+msgid "_Create"
+msgstr "Su_kurti"
+
+msgid "Rename File"
+msgstr "Pervadinti failą"
+
+msgid "Rename Folder"
+msgstr "Pervadinti aplanką"
+
+msgid "New Filename"
+msgstr "Naujo failo pavadinimas"
+
+msgid "_Rename"
+msgstr "Pe_rvadinti"
+
+msgid "Folder is Empty"
+msgstr "Aplankas yra tuščias"
+
+msgid "No Results Found"
+msgstr "Nerasta rezultatų"
+
+msgid "Trash is Empty"
+msgstr "Šiukšlinė yra tuščia"
+
+msgid "No Starred Files"
+msgstr "Nėra failų su žvaigždute"
+
+msgid "No Recent Files"
+msgstr "Nėra nesenų failų"
+
+msgid "Loading…"
+msgstr "Įkeliama…"
+
+msgid "Searching…"
+msgstr "Ieškoma…"
+
+#. Translators: only one item has been changed and %s is its name.
+msgid "“%s” moved to trash"
+msgstr "„%s“ perkeltas į šiukšlinę"
+
+#. Translators: %d is a number of files.
+msgid "%d file moved to trash"
+msgid_plural "%d files moved to trash"
+msgstr[0] "%d failas perkeltas į šiukšlinę"
+msgstr[1] "%d failai perkelti į šiukšlinę"
+msgstr[2] "%d failų perkelta į šiukšlinę"
+
+#. Translators: only one item has been changed and %s is its name.
+msgid "“%s” unstarred"
+msgstr "nuimta žvaigždutė „%s“"
+
+#. Translators: %d is a number of files.
+msgid "%d file unstarred"
+msgid_plural "%d files unstarred"
+msgstr[0] "Nuimta žvaigždutė nuo %d failo"
+msgstr[1] "Nuimta žvaigždutė nuo %d failų"
+msgstr[2] "Nuimta žvaigždutė nuo %d failų"
+
+msgid "Undo"
+msgstr "Atšaukti"
+
+#. Translators: the first %s is the name of a file, the second the name of the folder it goes to.
+msgid "Copying “%s” to “%s”"
+msgstr "Kopijuojama „%s“ į „%s“."
+
+#. Translators: %d is a number of files, %s the name of the folder they go to.
+msgid "Copying %'d file to “%s”"
+msgid_plural "Copying %'d files to “%s”"
+msgstr[0] "Kopijuojamas %'d failas į „%s“"
+msgstr[1] "Kopijuojami %'d failai į „%s“"
+msgstr[2] "Kopijuojama %'d failų į „%s“"
+
+#. Translators: the first %s is the name of a file, the second the name of the folder it goes to.
+msgid "Moving “%s” to “%s”"
+msgstr "Perkeliama „%s“ į „%s“."
+
+#. Translators: %d is a number of files, %s the name of the folder they go to.
+msgid "Moving %'d file to “%s”"
+msgid_plural "Moving %'d files to “%s”"
+msgstr[0] "Perkeliamas %'d failas į „%s“"
+msgstr[1] "Perkeliami %'d failai į „%s“"
+msgstr[2] "Perkeliama %'d failų į „%s“"
+
+#. Translators: %s is the name of a file or folder.
+msgid "Trashing “%s”"
+msgstr "Išmetamas „%s“"
+
+#. Translators: %d is a number of files.
+msgid "Trashing %'d file"
+msgid_plural "Trashing %'d files"
+msgstr[0] "Išmetamas %'d failas"
+msgstr[1] "Išmetami %'d failai"
+msgstr[2] "Išmetama %'d failų"
+
+#. Translators: %s is the name of a file or folder.
+msgid "Could Not Display “%s”"
+msgstr "Nepavyko parodyti „%s“"
+
+#. Translators: %s is a type of file, such as PNG image.
+msgid "There is no app installed for “%s” files"
+msgstr "Neįdiegta programa „%s“ failams"
+
+#. Translators: %s is the name of a file or folder.
+msgid "Unable to access “%s”"
+msgstr "Nepavyko pasiekti „%s“"
+
+msgid "Cannot paste files into Starred"
+msgstr "Negalima įdėti failų į pažymėtus žvaigždute"
+
+msgid "Cannot paste files into Recent"
+msgstr "Negalima įdėti failų į neseniai naudotus"
+
+msgid "Cannot paste files into Trash"
+msgstr "Negalima įdėti failų į šiukšlinę"
+
+#. Translators: %s is the name of a file or folder.
+msgid "Restoring “%s”"
+msgstr ""
+
+#. Translators: %d is a number of files.
+msgid "Restoring %'d file"
+msgid_plural "Restoring %'d files"
+msgstr[0] ""
+msgstr[1] ""
+msgstr[2] ""
+
+msgid "The operation could not be finished."
+msgstr ""
+
+#. Translators: %s is the name of a file or folder.
+msgid "Permanently Delete “%s”?"
+msgstr "Negrįžtamai ištrinti „%s“?"
+
+#. Translators: %d is a number of files.
+msgid "Permanently Delete %'d Selected Item?"
+msgid_plural "Permanently Delete %'d Selected Items?"
+msgstr[0] "Negrįžtamai ištrinti %'d pažymėtą elementą?"
+msgstr[1] "Negrįžtamai ištrinti %'d pažymėtus elementus?"
+msgstr[2] "Negrįžtamai ištrinti %'d pažymėtų elementų?"
+
+msgid "Permanently deleted items can not be restored"
+msgstr "Negrįžtamai ištrintų elementų negalima atstatyti iš šiukšlinės"
+
+msgid "_Delete"
+msgstr "Iš_trinti"
+
+msgid "_Cancel"
+msgstr "_Atsisakyti"
+
+msgid "Empty Trash?"
+msgstr "Išvalyti šiukšlinę?"
+
+msgid "All items in the Trash will be permanently deleted"
+msgstr "Visi elementai iš šiukšlinės bus negrįžtamai ištrinti"
+
+msgid "Empty _Trash"
+msgstr "Iš_valyti šiukšlinę"
+
+msgid "Emptying Trash"
+msgstr "Išvaloma šiukšlinė"
+
+#. Translators: %s is the name of a file or folder.
+msgid "Deleting “%s”"
+msgstr "Trinamas „%s“"
+
+#. Translators: %d is a number of files.
+msgid "Deleting %'d file"
+msgid_plural "Deleting %'d files"
+msgstr[0] "Trinamas %'d failas"
+msgstr[1] "Trinami %'d failai"
+msgstr[2] "Trinama %'d failų"
+
+msgctxt "shortcuts dialog"
+msgid "App"
+msgstr "Programa"
+
+msgctxt "shortcuts dialog"
+msgid "Actions"
+msgstr "Veiksmai"
+
+msgctxt "shortcuts dialog"
+msgid "View"
+msgstr "Rodinys"
+
+msgctxt "shortcuts dialog"
+msgid "Select"
+msgstr "Pažymėti"
+
+msgctxt "shortcuts dialog"
+msgid "Navigation"
+msgstr "Naršymas"
+
+msgctxt "shortcuts dialog"
+msgid "Search"
+msgstr "Ieškoti"
+
+msgctxt "shortcuts dialog"
+msgid "Windows & Tabs"
+msgstr "Langai ir kortelės"
+
+msgctxt "shortcuts dialog"
+msgid "Open"
+msgstr "Atverti"
+
+msgctxt "shortcuts dialog"
+msgid "Open Context Menu"
+msgstr "Atverti kontekstinį meniu"
+
+msgctxt "shortcuts dialog"
+msgid "Create Folder"
+msgstr "Sukurti aplanką"
+
+msgctxt "shortcuts dialog"
+msgid "Cut"
+msgstr "Iškirpti"
+
+msgctxt "shortcuts dialog"
+msgid "Copy"
+msgstr "Kopijuoti"
+
+msgctxt "shortcuts dialog"
+msgid "Paste"
+msgstr "Įdėti"
+
+msgctxt "shortcuts dialog"
+msgid "Rename"
+msgstr "Pervadinti"
+
+msgctxt "shortcuts dialog"
+msgid "Undo"
+msgstr "Atšaukti"
+
+msgctxt "shortcuts dialog"
+msgid "Redo"
+msgstr "Pakartoti"
+
+msgctxt "shortcuts dialog"
+msgid "Move to Trash"
+msgstr "Perkelti į šiukšlinę"
+
+msgctxt "shortcuts dialog"
+msgid "List View"
+msgstr "Sąrašo rodinys"
+
+msgctxt "shortcuts dialog"
+msgid "Grid View"
+msgstr "Tinklelio rodinys"
+
+msgctxt "shortcuts dialog"
+msgid "Refresh View"
+msgstr "Atnaujinti rodinį"
+
+msgctxt "shortcuts dialog"
+msgid "Show/Hide Hidden Files"
+msgstr "Rodyti/slėpti paslėptus failus"
+
+msgctxt "shortcuts dialog"
+msgid "Show/Hide Sidebar"
+msgstr "Rodyti/slėpti šoninę juostą"
+
+msgctxt "shortcuts dialog"
+msgid "Select All"
+msgstr "Pažymėti viską"
+
+msgctxt "shortcuts dialog"
+msgid "Go Back"
+msgstr "Eiti atgal"
+
+msgctxt "shortcuts dialog"
+msgid "Go Forward"
+msgstr "Eiti pirmyn"
+
+msgctxt "shortcuts dialog"
+msgid "Go Up"
+msgstr "Eiti aukštyn"
+
+msgctxt "shortcuts dialog"
+msgid "Go to Home Folder"
+msgstr "Eiti į namų aplanką"
+
+msgctxt "shortcuts dialog"
+msgid "Enter Location"
+msgstr "Įveskite vietą"
+
+msgctxt "shortcuts dialog"
+msgid "Location Bar With Root Location"
+msgstr "Vietos juosta su šaknimi"
+
+msgctxt "shortcuts dialog"
+msgid "Location Bar With Home Location"
+msgstr "Vietos juosta su namų vieta"
+
+msgctxt "shortcuts dialog"
+msgid "Search Current Folder"
+msgstr "Ieškoti dabartiniame aplanke"
+
+msgctxt "shortcuts dialog"
+msgid "New Window"
+msgstr "Naujas langas"
+
+msgctxt "shortcuts dialog"
+msgid "Close Window or Tab"
+msgstr "Užverti langą ar kortelę"
+
+msgctxt "shortcuts dialog"
+msgid "Shortcuts"
+msgstr "Trumpiniai"
+
+msgctxt "shortcuts dialog"
+msgid "Show Help"
+msgstr "Rodyti žinyną"
+
+msgctxt "shortcuts dialog"
+msgid "Quit"
+msgstr "Išeiti"
+
+msgctxt "shortcuts dialog"
+msgid "Main Menu"
+msgstr ""
+
+msgid "File names cannot contain “/”"
+msgstr "Failų pavadinimuose negali būti „/“"
+
+msgid "Folder names cannot contain “/”"
+msgstr "Aplankų pavadinimuose negali būti „/“"
+
+msgid "A file cannot be called “.” or “..”"
+msgstr "Failas negali vadintis „.“ arba „..“"
+
+msgid "A folder cannot be called “.” or “..”"
+msgstr "Aplankas negali vadintis „.“ arba „..“"
+
+msgid "File name is too long"
+msgstr "Failo pavadinimas yra per ilgas"
+
+msgid "Folder name is too long"
+msgstr "Aplanko pavadinimas yra per ilgas"
+
+msgid "Files with “.” at the beginning of their name are hidden"
+msgstr "Failai, kurių pavadinimai prasideda „.“, yra slepiami"
+
+msgid "Folders with “.” at the beginning of their name are hidden"
+msgstr "Aplankai, kurių pavadinimai prasideda „.“, yra slepiami"
+
+msgid "A file with that name already exists"
+msgstr "Failas tuo pačiu vardu jau yra"
+
+msgid "A folder with that name already exists"
+msgstr "Aplankas tuo pačiu vardu jau yra"
+
+msgid "Oops! Something went wrong."
+msgstr "Oi! Atsitiko kažkas negero."
+
+msgid "Unable to find “%s”. Please check the spelling and try again."
+msgstr "Nepavyko rasti „%s“. Patikrinkite rašybą ir bandykite vėl."
+
+msgid "Unable to find the requested file. Please check the spelling and try again."
+msgstr "Nepavyko rasti prašomo failo. Patikrinkite rašybą ir bandykite vėl."
+
+msgid "This location doesn’t appear to be a folder."
+msgstr "Ši vieta yra ne aplankas."
+
+msgid "Don’t have permission to access the requested location."
+msgstr "Neturite teisių prieiti prašomos vietos."
+
+msgid "“%s” locations are not supported."
+msgstr "„%s“ vietos nepalaikomos."
+
+msgid "Unable to handle this kind of location."
+msgstr "Nepavyko apdoroti šio tipo vietos."
+
+msgid "Unhandled error message: %s"
+msgstr "Neapdorotos klaidos pranešimas: %s"
+
+msgctxt "Noun"
+msgid "Copy"
+msgstr "Kopijuoti"
+
+msgctxt "Noun"
+msgid "Copy %zu"
+msgstr "Kopijuoti %zu"
+
+msgid "Failed to Copy Files"
+msgstr ""
+
+msgid "Failed to Move Files"
+msgstr ""
+
+msgid "Folder Cannot Be Copied Into Itself"
+msgstr ""
+
+msgid "Folder Cannot Be Moved Into Itself"
+msgstr ""
+
+msgid "The destination folder is inside the source folder."
+msgstr "Šis paskirties aplankas yra šaltinio aplanke."
+
+msgid "There was an error copying the file into %s."
+msgstr "Klaida kopijuojant failą į %s."
+
+msgid "There was an error moving the file into %s."
+msgstr "Klaida perkeliant failą į %s."
+
+msgid "Failed to Delete Files"
+msgstr ""
+
+msgid "%s"
+msgstr ""
+
+msgid "The item could not be renamed."
+msgstr "Nepavyko pervadinti elemento."
+
+msgid "The name “%s” is already used in this location. Please use a different name."
+msgstr "Pavadinimas „%s“ jau naudojamas šioje vietoje. Pasirinkite kitokį pavadinimą."
+
+msgid "There is no “%s” in this location. Perhaps it was just moved or deleted?"
+msgstr "Šioje vietoje nėra „%s“. Galbūt jis neseniai buvo perkeltas arba ištrintas?"
+
+msgid "You do not have the permissions necessary to rename “%s”."
+msgstr "Neturite teisių, reikalingų pervadinti „%s“."
+
+msgid "The name “%s” is not valid. Please use a different name."
+msgstr "Pavadinimas „%s“ netinkamas. Naudokite kitą pavadinimą."
+
+msgid "The name “%s” is too long. Please use a different name."
+msgstr "Pavadinimas „%s“ per ilgas. Naudokite kitą pavadinimą."
+
+msgid "Could not rename “%s” because a process is using it. If it's open in another application, close it before renaming it."
+msgstr "Nepavyko pervadinti „%s“, nes jį naudoja kitas procesas. Jei jis atvertas kita programa, užverkite prie pervadindami."
+
+msgid "Sorry, could not rename “%s” to “%s”: %s"
+msgstr "Nepavyko pervadinti „%s“ į „%s“: %s"
+
+msgid "Failed to Create Directory “%s”"
+msgstr ""
+
+msgid "There was an error creating the directory in %s."
+msgstr "Klaida kuriant aplanką vietoje %s."
+
+msgid "Failed to Move Files to Trash"
+msgstr ""
+
+msgid "The item cannot be restored from trash"
+msgstr "Šio elemento negalima atstatyti iš šiukšlinės"
+
+msgid "Could not determine original location of “%s” "
+msgstr "Nepavyko nustatyti originalios „%s“ vietos "
+
+msgid "_Undo Copy"
+msgstr "_Atšaukti nukopijavimą"
+
+msgid "_Redo Copy"
+msgstr "Paka_rtoti kopijavimą"
+
+msgid "_Undo Copy %d item"
+msgid_plural "_Undo Copy %d items"
+msgstr[0] "_Atšaukti %d elemento nukopijavimą"
+msgstr[1] "_Atšaukti %d elementų nukopijavimą"
+msgstr[2] "_Atšaukti %d elementų nukopijavimą"
+
+msgid "_Redo Copy %d item"
+msgid_plural "_Redo Copy %d items"
+msgstr[0] "Paka_rtoti %d elemento nukopijavimą"
+msgstr[1] "Paka_rtoti %d elementų nukopijavimą"
+msgstr[2] "Paka_rtoti %d elementų nukopijavimą"
+
+msgid "_Undo Duplicate"
+msgstr "_Atšaukti dubliavimą"
+
+msgid "_Redo Duplicate"
+msgstr "Paka_rtoti dubliavimą"
+
+msgid "_Undo Duplicate %d item"
+msgid_plural "_Undo Duplicate %d items"
+msgstr[0] "_Atšaukti %d elemento kopijos sukūrimą"
+msgstr[1] "_Atšaukti %d elementų kopijų sukūrimą"
+msgstr[2] "_Atšaukti %d elementų kopijų sukūrimą"
+
+msgid "_Redo Duplicate %d item"
+msgid_plural "_Redo Duplicate %d items"
+msgstr[0] "Paka_rtoti %d elemento kopijos sukūrimą"
+msgstr[1] "Paka_rtoti %d elementų kopijų sukūrimą"
+msgstr[2] "Paka_rtoti %d elementų kopijų sukūrimą"
+
+msgid "_Undo Move"
+msgstr "_Atšaukti perkėlimą"
+
+msgid "_Redo Move"
+msgstr "Paka_rtoti perkėlimą"
+
+msgid "_Undo Move %d item"
+msgid_plural "_Undo Move %d items"
+msgstr[0] "Atšaukti %d elemento perkėlimą"
+msgstr[1] "Atšaukti %d elementų perkėlimą"
+msgstr[2] "Atšaukti %d elementų perkėlimą"
+
+msgid "_Redo Move %d item"
+msgid_plural "_Redo Move %d items"
+msgstr[0] "Paka_rtoti %d elemento perkėlimą"
+msgstr[1] "Paka_rtoti %d elementų perkėlimą"
+msgstr[2] "Paka_rtoti %d elementų perkėlimą"
+
+msgid "_Undo Rename"
+msgstr "_Atšaukti pervadinimą"
+
+msgid "_Redo Rename"
+msgstr "Paka_rtoti pervadinimą"
+
+msgid "_Undo Trash"
+msgstr "_Atšaukti perkėlimą į šiukšlinę"
+
+msgid "_Redo Trash"
+msgstr "Paka_rtoti perkėlimą į šiukšlinę"
+
+msgid "_Undo Create Folder"
+msgstr "_Atšaukti aplanko sukūrimą"
+
+msgid "_Redo Create Folder"
+msgstr "Paka_rtoti aplanko sukūrimą"
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "folder;manager;explore;disk;filesystem;"
+msgstr ""
+
+msgid "New Window"
+msgstr "Naujas langas"
+
+msgid "Files is the file manager of the atomos Desktop. It provides a simple and integrated way of managing your files and browsing your file system."
+msgstr ""
+
+msgid "Default folder viewer"
+msgstr "Numatytoji aplankų peržiūros programa"
+
+msgid "When a folder is visited this viewer is used."
+msgstr ""
+
+msgid "Default sort order"
+msgstr "Numatytoji rikiavimo tvarka"
+
+msgid "The default sort-order for viewed items."
+msgstr ""
+
+msgid "Reverse sort order in new windows"
+msgstr "Atvirkštine rikiavimo tvarka naujuose languose"
+
+msgid "If true, files in new windows will be sorted in reverse order. I.e., if sorted by name, then instead of sorting the files from “a” to “z”, they will be sorted from “z” to “a”; if sorted by size, instead of being incrementally they will be sorted decrementally."
+msgstr "Jei reikšmė teigiama, elementai naujuose languose įprastai rikiuojami atvirkštine tvarka. Pvz., jei rikiuojama pagal pavadinimą, tai vietoj rikiavimo nuo „a“ iki „ž“ bus rikiuojama nuo „ž“ iki „a“; jei rikiuojama pagal dydį, vietoj didėjančios tvarkos bus naudojama mažėjanti."
+
+msgid "Show hidden files"
+msgstr ""
+
+msgid "Whether files and folders whose names start with a dot, or that a folder's “.hidden” file names, are shown."
+msgstr ""
+
+msgid "Show thumbnails"
+msgstr ""
+
+msgid "Whether an image is shown by a thumbnail of itself rather than by its type's icon. Images are decoded by a confined helper."
+msgstr ""
+
+msgid "Maximum image size for thumbnailing"
+msgstr "Maksimalus paveikslėlio dydis miniatiūrų kūrimui"
+
+msgid "Images over this size (in megabytes) won’t be thumbnailed. The purpose of this setting is to avoid thumbnailing large images that may take a long time to load or use lots of memory."
+msgstr "Paveikslėliams, didesniems už šį dydį, nebus kuriamos miniatiūros. Šio nustatymo tikslas yra išvengti didelių paveikslėlių miniatiūrų kūrimo, kas gali ilgai užtrukti ir naudoti daug atminties."
+
+msgid "Show the sidebar"
+msgstr ""
+
+msgid "If set to true, the sidebar is shown in new windows."
+msgstr ""
+
+msgid "Window width"
+msgstr ""
+
+msgid "The width of the main window, kept when it closes."
+msgstr ""
+
+msgid "Window height"
+msgstr ""
+
+msgid "The height of the main window, kept when it closes."
+msgstr ""
+
+msgid "Whether the navigation window should be maximized"
+msgstr "Ar naršymo langas turėtų būti išdidintas"
+
+msgid "Whether the navigation window should be maximized by default."
+msgstr "Ar naršymo langas turi būti numatytai išdidintas."

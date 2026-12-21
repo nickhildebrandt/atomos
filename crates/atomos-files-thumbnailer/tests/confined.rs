@@ -1,0 +1,492 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! The thumbnailer's list of system calls, the trace of its reference work,
+//! and what its confinement refuses (decision 0139, rules R22.52).
+//!
+//! The helper of these tests is this binary itself, started as the probe:
+//! its `main` takes its descriptors as the
+//! thumbnailer does, lays the layers it is told -- the thumbnailer's own
+//! (`atomos_files_thumbnailer::confine`), the same with a list of every call
+//! for the trace, or some of them -- and then does the thumbnailer's work
+//! (`atomos_files_thumbnailer::serve`) or an attack, says what came of it
+//! on its channel and waits there until the test ends it. Each breaker runs
+//! its attack under the layer that refuses it and, as its control, without
+//! that layer, where it succeeds.
+//!
+//! The list is `data/system-calls`, compiled into the thumbnailer:
+//! `ATOMOS_BLESS=1` writes it again from the trace of the reference work,
+//! and a call the work starts to make that the list does not hold fails
+//! [`the_list_is_the_trace_of_the_work`] until it is.
+
+mod common;
+
+use std::collections::BTreeSet;
+use std::ffi::{OsStr, OsString};
+use std::io::{Read as _, Write as _};
+use std::os::fd::{AsFd as _, BorrowedFd, RawFd};
+use std::os::unix::net::UnixStream;
+use std::path::PathBuf;
+
+use atomos_confinement::launch::{Helper, Program};
+use atomos_confinement::layers::{
+    self, Confinement, forbid_privileges, limit_resources, restrict_access, restrict_system_calls,
+};
+use atomos_confinement::system_calls::{AllowList, Entry, REFUSED};
+use atomos_confinement::trace;
+use atomos_files_model::thumbnail::{self, Answer, Refusal, Request};
+use atomos_files_thumbnailer::{LIMITS, given, serve, system_calls};
+use atomos_syscall::process::{ChildStatus, Signal};
+use atomos_syscall::seccomp::SystemCall;
+use atomos_testkit::timeout::Timeout;
+use libtest_mimic::{Arguments, Failed, Trial};
+
+use common::images;
+
+/// The first argument that makes this binary the probe.
+const PROBE: &str = "probe";
+
+/// The list's file, which a blessed run writes.
+const LIST_FILE: &str = "data/system-calls";
+
+/// The size the reference work asks for.
+const SIZE: u32 = 256;
+
+fn main() {
+    let arguments: Vec<String> = std::env::args().collect();
+    if arguments.get(1).map(String::as_str) == Some(PROBE) {
+        probe(&arguments[2..]);
+    }
+    let tests = vec![
+        Trial::test(
+            "the_list_is_the_trace_of_the_work",
+            the_list_is_the_trace_of_the_work,
+        ),
+        Trial::test(
+            "landlock_refuses_the_helper_a_file_and_without_it_the_file_opens",
+            landlock_refuses_the_helper_a_file_and_without_it_the_file_opens,
+        ),
+        Trial::test(
+            "the_filter_ends_the_helper_at_a_call_off_its_list_and_without_it_the_call_runs",
+            the_filter_ends_the_helper_at_a_call_off_its_list_and_without_it_the_call_runs,
+        ),
+        Trial::test(
+            "the_helper_ends_at_its_processor_time_and_without_the_limit_goes_on",
+            the_helper_ends_at_its_processor_time_and_without_the_limit_goes_on,
+        ),
+    ];
+    libtest_mimic::run(&Arguments::from_args(), tests).exit();
+}
+
+// ---------------------------------------------------------------------------
+// The probe: the thumbnailer, in this binary.
+// ---------------------------------------------------------------------------
+
+/// The probe's work: `arguments` are the layers -- `helper` (the
+/// thumbnailer's own), `traced` (its limits, and a list of every call), or
+/// some of `limits`, `privileges`, `access` and `calls` (its list) -- and
+/// what to do: `work` (the thumbnailer's), `ready` (say so), `open` (a
+/// file) or `spin` (until that many seconds of processor time are used).
+/// Never returns: it waits on its channel until it is ended.
+fn probe(arguments: &[String]) -> ! {
+    let argument = |at: usize| arguments.get(at).map_or("", String::as_str);
+    let Ok(mut given) = given() else {
+        std::process::exit(90)
+    };
+    let said = match lay(argument(0)) {
+        Err(error) => Some(format!("layer {}", atomos_journal::said(&error))),
+        Ok(()) => match argument(1) {
+            "work" => {
+                serve(&mut given.image, &mut given.channel);
+                None
+            }
+            "ready" => Some("ok".to_owned()),
+            "open" => Some(match std::fs::File::open("/etc/hostname") {
+                Ok(_) => "ok".to_owned(),
+                Err(error) => format!("refused {}", error.raw_os_error().unwrap_or(-1)),
+            }),
+            "spin" => {
+                let seconds: u64 = argument(2).parse().unwrap_or(0);
+                let mut turns = 0_u64;
+                while processor_seconds() < seconds {
+                    turns = std::hint::black_box(turns.wrapping_add(1));
+                }
+                Some("ok".to_owned())
+            }
+            other => Some(format!("unknown action {other:?}")),
+        },
+    };
+    if let Some(said) = said {
+        let _ = given.channel.write_all(format!("{said}\n").as_bytes());
+    }
+    loop {
+        if matches!(given.channel.read(&mut [0; 1]), Ok(0) | Err(_)) {
+            std::process::exit(0);
+        }
+    }
+}
+
+/// The layers named, laid in their order.
+fn lay(layers: &str) -> Result<(), layers::Error> {
+    match layers {
+        "helper" => {
+            atomos_files_thumbnailer::confine();
+            Ok(())
+        }
+        "traced" => {
+            layers::confine(&Confinement {
+                limits: LIMITS,
+                system_calls: &every_call(),
+            });
+            Ok(())
+        }
+        some => {
+            let named: Vec<&str> = some.split(',').collect();
+            if named.contains(&"limits") {
+                limit_resources(&LIMITS)?;
+            }
+            if named.contains(&"privileges") {
+                forbid_privileges()?;
+            }
+            if named.contains(&"access") {
+                restrict_access()?;
+            }
+            if named.contains(&"calls") {
+                restrict_system_calls(&system_calls())?;
+            }
+            Ok(())
+        }
+    }
+}
+
+/// A list of every call Linux 6.12 knows but those no helper may make: the
+/// list of the run the thumbnailer's list is traced from.
+fn every_call() -> AllowList {
+    AllowList::of(
+        (0..=u32::from(u16::MAX))
+            .filter_map(SystemCall::from_number)
+            .filter(|call| REFUSED.iter().all(|&(name, _)| name != call.word()))
+            .map(|call| Entry { call, reason: None }),
+    )
+}
+
+/// The processor time the probe has used, in whole seconds: its user and
+/// system time from `/proc/self/stat`, in the kernel's ticks of a hundredth
+/// of a second.
+fn processor_seconds() -> u64 {
+    let stat = std::fs::read_to_string("/proc/self/stat").unwrap_or_default();
+    let after = stat.rsplit_once(") ").map_or("", |(_, after)| after);
+    let ticks: u64 = after
+        .split(' ')
+        .skip(11)
+        .take(2)
+        .filter_map(|field| field.parse::<u64>().ok())
+        .sum();
+    ticks / 100
+}
+
+// ---------------------------------------------------------------------------
+// The test's side.
+// ---------------------------------------------------------------------------
+
+/// The probe's environment: nothing of the test's but where a measurement
+/// of coverage counts it (LLVM's continuous mode, decision 0139).
+fn environment() -> Vec<OsString> {
+    std::env::var_os("LLVM_PROFILE_FILE")
+        .map(|file| {
+            let mut variable = OsString::from("LLVM_PROFILE_FILE=");
+            variable.push(file);
+            variable
+        })
+        .into_iter()
+        .collect()
+}
+
+/// This binary, as the probe's program.
+fn this_binary() -> PathBuf {
+    std::env::current_exe()
+        .unwrap_or_else(|error| panic!("this test's binary: {}", atomos_journal::said(&error)))
+}
+
+/// The probe's arguments and descriptors: `arguments` after its first, its
+/// channel as descriptor 1, the test's standard error as 2, and `image`
+/// as 0 where there is one.
+struct Started<'a> {
+    arguments: Vec<&'a OsStr>,
+    theirs: &'a UnixStream,
+    image: Option<&'a std::fs::File>,
+    standard_error: std::io::Stderr,
+    environment: Vec<OsString>,
+}
+
+impl<'a> Started<'a> {
+    fn of(
+        arguments: &'a [&'a str],
+        theirs: &'a UnixStream,
+        image: Option<&'a std::fs::File>,
+    ) -> Self {
+        let mut all: Vec<&OsStr> = vec![OsStr::new(PROBE)];
+        all.extend(arguments.iter().map(OsStr::new));
+        Self {
+            arguments: all,
+            theirs,
+            image,
+            standard_error: std::io::stderr(),
+            environment: environment(),
+        }
+    }
+
+    fn with<T>(&self, then: impl FnOnce(&Program<'_>) -> T) -> T {
+        let environment: Vec<&OsStr> = self.environment.iter().map(OsString::as_os_str).collect();
+        let mut descriptors: Vec<(BorrowedFd<'_>, RawFd)> =
+            vec![(self.theirs.as_fd(), 1), (self.standard_error.as_fd(), 2)];
+        descriptors.extend(self.image.map(|image| (image.as_fd(), 0)));
+        let binary = this_binary();
+        then(&Program {
+            path: &binary,
+            arguments: &self.arguments,
+            descriptors: &descriptors,
+            environment: &environment,
+        })
+    }
+}
+
+/// A probe started with `arguments`, its channel the test's.
+struct Probe {
+    helper: Helper,
+    channel: UnixStream,
+}
+
+impl Probe {
+    fn start(arguments: &[&str]) -> Self {
+        let (channel, theirs) = UnixStream::pair().expect("a channel");
+        let helper = Started::of(arguments, &theirs, None)
+            .with(Helper::start)
+            .unwrap_or_else(|error| panic!("the probe: {}", atomos_journal::said(&error)));
+        Self { helper, channel }
+    }
+
+    /// What it said, within the strictest timeout: `None` where it ended
+    /// without a word.
+    fn said(&mut self) -> Option<String> {
+        let mut channel = self.channel.try_clone().expect("a copy");
+        let (sender, receiver) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let mut line = Vec::new();
+            let mut byte = [0_u8; 1];
+            while matches!(channel.read(&mut byte), Ok(1)) && byte[0] != b'\n' {
+                line.push(byte[0]);
+            }
+            let _ = sender
+                .send((!line.is_empty()).then(|| String::from_utf8_lossy(&line).into_owned()));
+        });
+        let Ok(said) = receiver.recv_timeout(Timeout::Answer.duration()) else {
+            let ended = self.helper.end();
+            panic!(
+                "the probe said nothing within {:?}: {ended:?}",
+                Timeout::Answer.duration()
+            )
+        };
+        said
+    }
+
+    /// How it ended: by itself within the strictest timeout, or by the
+    /// test's `SIGKILL`.
+    fn ended(mut self) -> ChildStatus {
+        match self.helper.wait_within(Timeout::Answer.duration()) {
+            Ok(Some(status)) => status,
+            Ok(None) => self.helper.end().expect("ended"),
+            Err(error) => panic!("the probe: {}", atomos_journal::said(&error)),
+        }
+    }
+}
+
+/// The probe run with `arguments` to its end: what it said, and how it
+/// ended -- ended by the test once it said it, unless it ended first.
+fn run(arguments: &[&str]) -> (Option<String>, ChildStatus) {
+    let mut probe = Probe::start(arguments);
+    let said = probe.said();
+    probe.helper.end().expect("ended");
+    (said, probe.ended())
+}
+
+/// The whole answer the thumbnailer writes on `channel`, or what came
+/// before it closed.
+fn answer_on(channel: &mut UnixStream) -> Vec<u8> {
+    let mut answer = Vec::new();
+    let mut byte = [0_u8; 1];
+    loop {
+        match thumbnail::answer_length(&answer) {
+            Ok(Some(length)) if length <= answer.len() => return answer,
+            Err(_) => return answer,
+            _ => {}
+        }
+        match channel.read(&mut byte) {
+            Ok(1) => answer.push(byte[0]),
+            _ => return answer,
+        }
+    }
+}
+
+/// The reference work: each image the thumbnailer is handed, and what it
+/// answers -- a thumbnail of each format, one at the limit of pixels, and
+/// a refusal of each kind the work reaches.
+fn reference() -> Vec<(&'static str, Vec<u8>, Option<Refusal>)> {
+    let png = images::png(1600, 1200);
+    let jpeg = images::jpeg(1600, 1200);
+    vec![
+        ("a PNG", png.clone(), None),
+        ("a JPEG", jpeg.clone(), None),
+        (
+            "a PNG at the limit of pixels",
+            images::grey_png(16384, 8192),
+            None,
+        ),
+        (
+            "a PNG cut short",
+            images::cut(&png, png.len() / 2),
+            Some(Refusal::Corrupt),
+        ),
+        (
+            "a PNG with a broken header",
+            images::broken(&png),
+            Some(Refusal::Corrupt),
+        ),
+        (
+            "a JPEG of too many pixels",
+            images::declaring(&jpeg, 60000, 60000),
+            Some(Refusal::TooManyPixels),
+        ),
+        (
+            "a GIF",
+            b"GIF89a\x01\x00\x01\x00".to_vec(),
+            Some(Refusal::Unsupported),
+        ),
+    ]
+}
+
+/// The calls the probe made once confined, doing the work on `image`;
+/// what it answered.
+fn traced_work(image: &std::fs::File) -> Result<(Vec<SystemCall>, Vec<u8>), Failed> {
+    let (mut channel, theirs) = UnixStream::pair().expect("a channel");
+    let mut traced = Started::of(&["traced", "work"], &theirs, Some(image))
+        .with(trace::traced)
+        .map_err(|error| atomos_journal::said(&error))?;
+    drop(theirs);
+    channel
+        .write_all(&Request::new(SIZE).expect("a size").bytes())
+        .expect("the request");
+    let answer = answer_on(&mut channel);
+    let _ = traced.helper().end();
+    let trace = traced
+        .finish(Timeout::Answer.duration())
+        .map_err(|error| atomos_journal::said(&error))?;
+    let after = trace
+        .after_confinement()
+        .map_err(|error| atomos_journal::said(&error))?;
+    if after.is_empty() || trace.numbers().len() <= after.len() {
+        return Err(format!("no confinement in the trace: {:?}", trace.numbers()).into());
+    }
+    Ok((after, answer))
+}
+
+fn the_list_is_the_trace_of_the_work() -> Result<(), Failed> {
+    let directory = tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory");
+    let mut made = BTreeSet::new();
+    for (what, bytes, refused) in reference() {
+        let path = directory.path().join("image");
+        std::fs::write(&path, &bytes).expect("the image written");
+        let image = std::fs::File::open(&path).expect("the image opened");
+        let (after, answer) = traced_work(&image)?;
+        let answered = thumbnail::read(&answer);
+        let expected = match (&answered, refused) {
+            (Ok(Answer::Made(_)), None) => true,
+            (Ok(Answer::Refused(refusal)), Some(expected)) => *refusal == expected,
+            _ => false,
+        };
+        if !expected {
+            let answered = answered.map(|answer| match answer {
+                Answer::Made(made) => format!("a thumbnail of {} by {}", made.width, made.height),
+                Answer::Refused(refusal) => refusal.to_string(),
+            });
+            return Err(format!("{what}: answered {answered:?}, not {refused:?}").into());
+        }
+        made.extend(after);
+    }
+    let made: Vec<SystemCall> = made.into_iter().collect();
+    let list = AllowList::read(atomos_files_thumbnailer::SYSTEM_CALLS)
+        .map_err(|error| atomos_journal::said(&error))?;
+    let comparison = list.compared(&made);
+    if comparison.agrees() {
+        return Ok(());
+    }
+    if std::env::var_os("ATOMOS_BLESS").is_some() {
+        let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(LIST_FILE);
+        std::fs::write(&path, list.regenerated(&made).to_string()).expect("written");
+        return Ok(());
+    }
+    Err(format!(
+        "the thumbnailer's work made calls its list does not hold: {:?}; and the list holds \
+         calls it no longer made: {:?}; ATOMOS_BLESS=1 writes {LIST_FILE} from the trace",
+        comparison
+            .new
+            .iter()
+            .map(|call| call.word())
+            .collect::<Vec<_>>(),
+        comparison
+            .unused
+            .iter()
+            .map(|call| call.word())
+            .collect::<Vec<_>>(),
+    )
+    .into())
+}
+
+fn landlock_refuses_the_helper_a_file_and_without_it_the_file_opens() -> Result<(), Failed> {
+    let (said, _) = run(&["privileges,access", "open"]);
+    if said.as_deref() != Some("refused 13") {
+        return Err(format!("a file opened under Landlock: {said:?}").into());
+    }
+    let (said, _) = run(&["limits,privileges", "open"]);
+    if said.as_deref() != Some("ok") {
+        return Err(format!("a file opened without Landlock: {said:?}").into());
+    }
+    Ok(())
+}
+
+fn the_filter_ends_the_helper_at_a_call_off_its_list_and_without_it_the_call_runs()
+-> Result<(), Failed> {
+    for layers in ["privileges,calls", "helper"] {
+        let (said, ended) = run(&[layers, "open"]);
+        if said.is_some() || ended != ChildStatus::Killed(Signal::SYS) {
+            return Err(format!("a file opened under {layers}: {said:?}, {ended:?}").into());
+        }
+        // The control of the end: under the same layers the probe reaches
+        // its action and speaks, so that the end above is the call's.
+        let (said, ended) = run(&[layers, "ready"]);
+        if said.as_deref() != Some("ok") || ended != ChildStatus::Killed(Signal::KILL) {
+            return Err(format!("the probe ready under {layers}: {said:?}, {ended:?}").into());
+        }
+    }
+    // The control: without the filter the call is made -- and Landlock
+    // refuses it, which is no end.
+    let (said, ended) = run(&["limits,privileges,access", "open"]);
+    if said.as_deref() != Some("refused 13") || ended != ChildStatus::Killed(Signal::KILL) {
+        return Err(format!("a file opened without the filter: {said:?}, {ended:?}").into());
+    }
+    Ok(())
+}
+
+fn the_helper_ends_at_its_processor_time_and_without_the_limit_goes_on() -> Result<(), Failed> {
+    let beyond = (LIMITS.processor_seconds + 1).to_string();
+    let mut probe = Probe::start(&["limits", "spin", &beyond]);
+    let said = probe.said();
+    let ended = probe.ended();
+    if said.is_some() || ended != ChildStatus::Killed(Signal::KILL) {
+        return Err(format!("a helper beyond its time: {said:?}, {ended:?}").into());
+    }
+    let (said, _) = run(&["privileges", "spin", &beyond]);
+    if said.as_deref() != Some("ok") {
+        return Err(format!("the control without the limit said {said:?}").into());
+    }
+    Ok(())
+}

@@ -1,0 +1,876 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-files\n"
+"PO-Revision-Date: 2026-08-09 09:56+0300\n"
+"Last-Translator: Yaron Shahrabani\n"
+"Language-Team: Hebrew\n"
+"Language: he\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=4; plural=(n==1 ? 0 : n==2 ? 1 : n>10 && n%10==0 ? 2 : 3);\n"
+
+msgid "New _Window"
+msgstr "_חלון חדש"
+
+msgid "_Undo"
+msgstr "_ביטול"
+
+msgid "_Redo"
+msgstr "ביצוע מ_חדש"
+
+msgid "_List View"
+msgstr ""
+
+msgid "_Grid View"
+msgstr ""
+
+#. Translators: a menu item in a group of sorting options in a toolbar menu, with criterions such as "A-Z" or "Last Modified".
+msgctxt "menu item"
+msgid "Sort"
+msgstr "מיון"
+
+#. This is used to sort by name in the toolbar view menu
+msgctxt "Sort Criterion"
+msgid "_A-Z"
+msgstr "_A-Z"
+
+#. This is used to sort by name, in descending order in the toolbar view menu
+msgctxt "Sort Criterion"
+msgid "_Z-A"
+msgstr "_Z-A"
+
+msgid "Last _Modified"
+msgstr "_שונה לאחרונה"
+
+msgid "_First Modified"
+msgstr "_שונה לפני זמן רב"
+
+msgid "_Size"
+msgstr "_גודל"
+
+msgid "_Type"
+msgstr "_סוג"
+
+msgid "Show _Hidden Files"
+msgstr "הצגת קבצים _נסתרים"
+
+msgid "_Open"
+msgstr "_פתיחה"
+
+msgid "Cu_t"
+msgstr "_גזירה"
+
+msgid "_Copy"
+msgstr "ה_עתקה"
+
+msgid "Rena_me…"
+msgstr "_שינוי שם…"
+
+msgid "Mo_ve to Trash"
+msgstr "ה_עברה לאשפה"
+
+msgid "Restore From Tras_h"
+msgstr ""
+
+msgid "_Delete Permanently…"
+msgstr "מחיקה _לצמיתות…"
+
+msgid "_Star"
+msgstr ""
+
+msgid "Un_star"
+msgstr ""
+
+msgid "New _Folder…"
+msgstr "_תיקייה חדשה…"
+
+msgid "_Paste"
+msgstr "ה_דבקה"
+
+msgid "Select _All"
+msgstr "בחירת _הכול"
+
+msgid "Empty _Trash…"
+msgstr "פינוי ה_אשפה…"
+
+msgid "Files"
+msgstr "קבצים"
+
+msgid "Main Menu"
+msgstr "תפריט ראשי"
+
+msgid "Show Sidebar"
+msgstr "הצגת סרגל הצד"
+
+msgid "Back"
+msgstr "אחורה"
+
+msgid "Forward"
+msgstr "קדימה"
+
+msgid "New Folder"
+msgstr "תיקייה חדשה"
+
+msgid "List View"
+msgstr "תצוגת רשימה"
+
+msgid "Only the first results are shown. Search a smaller folder to see every match."
+msgstr ""
+
+msgid "_Empty Trash…"
+msgstr "_פינוי האשפה…"
+
+msgid "Content View"
+msgstr "תצוגה נוכחית"
+
+msgid "Name"
+msgstr "שם"
+
+msgid "Size"
+msgstr "גודל"
+
+msgid "Location"
+msgstr ""
+
+msgid "Modified"
+msgstr "מועד שינוי"
+
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgid "translator-credits"
+msgstr ""
+"גיל אשר <dolfin@rpg.org.il>\n"
+"יאיר הרשקוביץ <yairhr@gmail.com>\n"
+"‏מארק קרפיבנר <mark125@gmail.com>\n"
+"Yaron Shahrabani <sh.yaron@gmail.com>\n"
+"יוסף אור בוצ׳קו <yoseforb@gmail.com>\n"
+"מיזם תרגום GNOME לעברית https://l10n.gnome.org/teams/he/"
+
+msgid "_Preferences"
+msgstr "ה_עדפות"
+
+msgid "_Keyboard Shortcuts"
+msgstr "צירופי מ_קשים"
+
+msgid "_Help"
+msgstr "ע_זרה"
+
+msgid "Part of the atomos Desktop."
+msgstr ""
+
+#. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
+msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
+msgstr ""
+
+#. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
+msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
+msgstr ""
+
+#. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
+msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
+msgstr ""
+
+#. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
+msgid "Authors of %s"
+msgstr ""
+
+msgid "GNU General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU General Public License, version 3 or later"
+msgstr ""
+
+msgid "GNU Library General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 2.1 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 3 or later"
+msgstr ""
+
+msgid "Apache License, Version 2.0"
+msgstr ""
+
+msgid "The manual is not installed"
+msgstr ""
+
+msgid "The manual could not be opened"
+msgstr ""
+
+msgid "Operations"
+msgstr ""
+
+msgid "Cancel"
+msgstr "ביטול"
+
+msgid "Finished"
+msgstr ""
+
+msgid "Cancelled"
+msgstr "בוטל"
+
+#. Translators: %d is how many operations ended while no window of the app was open
+msgid "%d operation has ended"
+msgid_plural "%d operations have ended"
+msgstr[0] ""
+msgstr[1] ""
+msgstr[2] ""
+msgstr[3] ""
+
+msgid "Operations are running"
+msgstr ""
+
+msgid "Search"
+msgstr "חיפוש"
+
+msgid "View Options"
+msgstr "אפשרויות תצוגה"
+
+msgid "Access and organize files"
+msgstr "גישה לקבצים וארגונם"
+
+msgid "_About Files"
+msgstr "_על אודות קבצים"
+
+msgid "Show the version of the program."
+msgstr "Show the version of the progam."
+
+msgid "[URI…]"
+msgstr "[URI…]"
+
+msgid "Home"
+msgstr "בית"
+
+msgid "Open Personal Folder"
+msgstr "פתיחת התיקייה הפרטית שלך"
+
+msgid "Recent"
+msgstr "בשימוש לאחרונה"
+
+msgid "Recent Files"
+msgstr "קבצים אחרונים"
+
+msgid "Starred"
+msgstr "מסומן בכוכב"
+
+msgid "Starred Files"
+msgstr "קבצים מסומנים בכוכב"
+
+msgid "Trash"
+msgstr "אשפה"
+
+msgid "Open Trash"
+msgstr "פתיחת האשפה"
+
+msgid "Operating System"
+msgstr "מערכת הפעלה"
+
+msgid "_Folder Name"
+msgstr "שם _תיקייה"
+
+msgid "_Create"
+msgstr "_יצירה"
+
+msgid "Rename File"
+msgstr "שינוי שם לקובץ"
+
+msgid "Rename Folder"
+msgstr "שינוי שם לתיקייה"
+
+msgid "New Filename"
+msgstr "שם קובץ חדש"
+
+msgid "_Rename"
+msgstr "_שינוי שם"
+
+msgid "Folder is Empty"
+msgstr "תיקייה זו ריקה"
+
+msgid "No Results Found"
+msgstr "לא נמצאו תוצאות"
+
+msgid "Trash is Empty"
+msgstr "האשפה ריקה"
+
+msgid "No Starred Files"
+msgstr "אין קבצים מסומנים בכוכב"
+
+msgid "No Recent Files"
+msgstr "אין קבצים אחרונים"
+
+msgid "Loading…"
+msgstr "בטעינה…"
+
+msgid "Searching…"
+msgstr "מתבצע חיפוש…"
+
+#. Translators: only one item has been changed and %s is its name.
+msgid "“%s” moved to trash"
+msgstr "‏„%s” הועבר לאשפה"
+
+#. Translators: %d is a number of files.
+msgid "%d file moved to trash"
+msgid_plural "%d files moved to trash"
+msgstr[0] "קובץ אחד הועבר לאשפה"
+msgstr[1] "שני קבצים הועבר לאשפה"
+msgstr[2] "‏%d קבצים הועברו לאשפה"
+msgstr[3] "‏%d קבצים הועברו לאשפה"
+
+#. Translators: only one item has been changed and %s is its name.
+msgid "“%s” unstarred"
+msgstr "בוטל סימון הפריט „%s” בכוכב"
+
+#. Translators: %d is a number of files.
+msgid "%d file unstarred"
+msgid_plural "%d files unstarred"
+msgstr[0] "הוסר כוכב מפריט אחד"
+msgstr[1] "הוסר כוכב משני פריטים"
+msgstr[2] "הוסר כוכב מ־%d פריטים"
+msgstr[3] "הוסר כוכב מ־%d פריטים"
+
+msgid "Undo"
+msgstr "ביטול"
+
+#. Translators: the first %s is the name of a file, the second the name of the folder it goes to.
+msgid "Copying “%s” to “%s”"
+msgstr "‏„%s” בהעתקה אל „%s”"
+
+#. Translators: %d is a number of files, %s the name of the folder they go to.
+msgid "Copying %'d file to “%s”"
+msgid_plural "Copying %'d files to “%s”"
+msgstr[0] "קובץ אחד (%'d) מועתק אל „%s”"
+msgstr[1] "‫%'d קבצים מועתקים אל „%s”"
+msgstr[2] "‫%'d קבצים מועתקים אל „%s”"
+msgstr[3] "‏%'d קבצים מועתקים אל „%s”"
+
+#. Translators: the first %s is the name of a file, the second the name of the folder it goes to.
+msgid "Moving “%s” to “%s”"
+msgstr "‏„%s” מועבר אל „%s”"
+
+#. Translators: %d is a number of files, %s the name of the folder they go to.
+msgid "Moving %'d file to “%s”"
+msgid_plural "Moving %'d files to “%s”"
+msgstr[0] "קובץ אחד (%'d) מועבר אל „%s”"
+msgstr[1] "שני (%'d) קבצים מועברים אל „%s”"
+msgstr[2] "‏%'d קבצים מועברים אל „%s”"
+msgstr[3] "‏%'d קבצים מועברים אל „%s”"
+
+#. Translators: %s is the name of a file or folder.
+msgid "Trashing “%s”"
+msgstr "‏„%s” מועבר לאשפה"
+
+#. Translators: %d is a number of files.
+msgid "Trashing %'d file"
+msgid_plural "Trashing %'d files"
+msgstr[0] "קובץ אחד מועבר לאשפה"
+msgstr[1] "‫%'d קבצים מועברים לאשפה"
+msgstr[2] "‫%'d קבצים מועברים לאשפה"
+msgstr[3] "‫%'d קבצים מועברים לאשפה"
+
+#. Translators: %s is the name of a file or folder.
+msgid "Could Not Display “%s”"
+msgstr "לא ניתן להציג את „%s”"
+
+#. Translators: %s is a type of file, such as PNG image.
+msgid "There is no app installed for “%s” files"
+msgstr "לא מותקן יישום עבור קובצי „%s”"
+
+#. Translators: %s is the name of a file or folder.
+msgid "Unable to access “%s”"
+msgstr "לא ניתן לגשת אל „%s”"
+
+msgid "Cannot paste files into Starred"
+msgstr "לא ניתן להדביק קבצים לתיקיית מסומן בכוכב"
+
+msgid "Cannot paste files into Recent"
+msgstr "לא ניתן להדביק קבצים לתיקיית בשימוש לאחרונה"
+
+msgid "Cannot paste files into Trash"
+msgstr "לא ניתן להדביק קבצים לתיקיית אשפה"
+
+#. Translators: %s is the name of a file or folder.
+msgid "Restoring “%s”"
+msgstr ""
+
+#. Translators: %d is a number of files.
+msgid "Restoring %'d file"
+msgid_plural "Restoring %'d files"
+msgstr[0] ""
+msgstr[1] ""
+msgstr[2] ""
+msgstr[3] ""
+
+msgid "The operation could not be finished."
+msgstr ""
+
+#. Translators: %s is the name of a file or folder.
+msgid "Permanently Delete “%s”?"
+msgstr "למחוק את „%s” לצמיתות?"
+
+#. Translators: %d is a number of files.
+msgid "Permanently Delete %'d Selected Item?"
+msgid_plural "Permanently Delete %'d Selected Items?"
+msgstr[0] "למחוק את הפריט שנבחר לצמיתות?"
+msgstr[1] "למחוק את שני הפריטים שנבחרו לצמיתות?"
+msgstr[2] "למחוק את ‫%'d הפריטים שנבחרו לצמיתות?"
+msgstr[3] "למחוק את ‫‫‫%'d הפריטים שנבחרו לצמיתות?"
+
+msgid "Permanently deleted items can not be restored"
+msgstr "לא ניתן לשחזר פריטים שנמחקו לצמיתות"
+
+msgid "_Delete"
+msgstr "_מחיקה"
+
+msgid "_Cancel"
+msgstr "_ביטול"
+
+msgid "Empty Trash?"
+msgstr "לרוקן את האשפה?"
+
+msgid "All items in the Trash will be permanently deleted"
+msgstr "כל פריטי האשפה ימחקו לצמיתות"
+
+msgid "Empty _Trash"
+msgstr "פינוי ה_אשפה"
+
+msgid "Emptying Trash"
+msgstr "האשפה מתרוקנת"
+
+#. Translators: %s is the name of a file or folder.
+msgid "Deleting “%s”"
+msgstr "‏„%s” במחיקה"
+
+#. Translators: %d is a number of files.
+msgid "Deleting %'d file"
+msgid_plural "Deleting %'d files"
+msgstr[0] "קובץ אחד במחיקה"
+msgstr[1] "שני קבצים במחיקה"
+msgstr[2] "‫%'d קבצים במחיקה"
+msgstr[3] "‫%'d קבצים במחיקה"
+
+msgctxt "shortcuts dialog"
+msgid "App"
+msgstr "יישום"
+
+msgctxt "shortcuts dialog"
+msgid "Actions"
+msgstr "פעולות"
+
+msgctxt "shortcuts dialog"
+msgid "View"
+msgstr "תצוגה"
+
+msgctxt "shortcuts dialog"
+msgid "Select"
+msgstr "בחירה"
+
+msgctxt "shortcuts dialog"
+msgid "Navigation"
+msgstr "ניווט"
+
+msgctxt "shortcuts dialog"
+msgid "Search"
+msgstr "חיפוש"
+
+msgctxt "shortcuts dialog"
+msgid "Windows & Tabs"
+msgstr "חלונות ולשוניות"
+
+msgctxt "shortcuts dialog"
+msgid "Open"
+msgstr "פתיחה"
+
+msgctxt "shortcuts dialog"
+msgid "Open Context Menu"
+msgstr "פתיחת תפריט ההקשר"
+
+msgctxt "shortcuts dialog"
+msgid "Create Folder"
+msgstr "יצירת תיקייה"
+
+msgctxt "shortcuts dialog"
+msgid "Cut"
+msgstr "גזירה"
+
+msgctxt "shortcuts dialog"
+msgid "Copy"
+msgstr "העתקה"
+
+msgctxt "shortcuts dialog"
+msgid "Paste"
+msgstr "הדבקה"
+
+msgctxt "shortcuts dialog"
+msgid "Rename"
+msgstr "שינוי שם"
+
+msgctxt "shortcuts dialog"
+msgid "Undo"
+msgstr "ביטול"
+
+msgctxt "shortcuts dialog"
+msgid "Redo"
+msgstr "ביצוע חוזר"
+
+msgctxt "shortcuts dialog"
+msgid "Move to Trash"
+msgstr "העברה לאשפה"
+
+msgctxt "shortcuts dialog"
+msgid "List View"
+msgstr "תצוגת רשימה"
+
+msgctxt "shortcuts dialog"
+msgid "Grid View"
+msgstr "תצוגת רשת"
+
+msgctxt "shortcuts dialog"
+msgid "Refresh View"
+msgstr "ריענון התצוגה"
+
+msgctxt "shortcuts dialog"
+msgid "Show/Hide Hidden Files"
+msgstr "הצגת/הסתרת קבצים מוסתרים"
+
+msgctxt "shortcuts dialog"
+msgid "Show/Hide Sidebar"
+msgstr "הצגת/הסתרת סרגל צד"
+
+msgctxt "shortcuts dialog"
+msgid "Select All"
+msgstr "בחירה בהכול"
+
+msgctxt "shortcuts dialog"
+msgid "Go Back"
+msgstr "אחורה"
+
+msgctxt "shortcuts dialog"
+msgid "Go Forward"
+msgstr "קדימה"
+
+msgctxt "shortcuts dialog"
+msgid "Go Up"
+msgstr "למעלה"
+
+msgctxt "shortcuts dialog"
+msgid "Go to Home Folder"
+msgstr "מעבר לתיקיית הבית"
+
+msgctxt "shortcuts dialog"
+msgid "Enter Location"
+msgstr "כתיבת מקום"
+
+msgctxt "shortcuts dialog"
+msgid "Location Bar With Root Location"
+msgstr "שורת המקום עם מקום השורש /"
+
+msgctxt "shortcuts dialog"
+msgid "Location Bar With Home Location"
+msgstr "שורת המקום עם מקום הבית"
+
+msgctxt "shortcuts dialog"
+msgid "Search Current Folder"
+msgstr "חיפוש בתיקייה הנוכחית"
+
+msgctxt "shortcuts dialog"
+msgid "New Window"
+msgstr "חלון חדש"
+
+msgctxt "shortcuts dialog"
+msgid "Close Window or Tab"
+msgstr "סגירת חלון או לשונית"
+
+msgctxt "shortcuts dialog"
+msgid "Shortcuts"
+msgstr "צירופי מקשים"
+
+msgctxt "shortcuts dialog"
+msgid "Show Help"
+msgstr "הצגת עזרה"
+
+msgctxt "shortcuts dialog"
+msgid "Quit"
+msgstr "יציאה"
+
+msgctxt "shortcuts dialog"
+msgid "Main Menu"
+msgstr ""
+
+msgid "File names cannot contain “/”"
+msgstr "שם קובץ לא יכול להכיל „/”"
+
+msgid "Folder names cannot contain “/”"
+msgstr "שם תיקייה לא יכול להכיל „/”"
+
+msgid "A file cannot be called “.” or “..”"
+msgstr "אי אפשר לקרוא לקובץ „.” או „..”"
+
+msgid "A folder cannot be called “.” or “..”"
+msgstr "אי אפשר לקרוא לתיקייה „.” או „..”"
+
+msgid "File name is too long"
+msgstr "שם הקובץ ארוך מדי"
+
+msgid "Folder name is too long"
+msgstr "שם התיקייה ארוך מדי"
+
+msgid "Files with “.” at the beginning of their name are hidden"
+msgstr "קבצים שמתחילים ב־„.” יוסתרו"
+
+msgid "Folders with “.” at the beginning of their name are hidden"
+msgstr "תיקייות עם „.” בתחילת שמן תוסתרנה"
+
+msgid "A file with that name already exists"
+msgstr "כבר קיים קובץ בשם זה"
+
+msgid "A folder with that name already exists"
+msgstr "כבר קיימת תיקייה בשם זה"
+
+msgid "Oops! Something went wrong."
+msgstr "אופס! משהו השתבש."
+
+msgid "Unable to find “%s”. Please check the spelling and try again."
+msgstr "לא ניתן למצוא את „%s”. נא לבדוק את האיות ולנסות שוב."
+
+msgid "Unable to find the requested file. Please check the spelling and try again."
+msgstr "לא ניתן למצוא את הקובץ המבוקש. נא לבדוק את האיות ולנסות שוב."
+
+msgid "This location doesn’t appear to be a folder."
+msgstr "מסתבר כי מיקום זה אינו תיקייה."
+
+msgid "Don’t have permission to access the requested location."
+msgstr "אין לך הרשאות גישה למיקום הנדרש."
+
+msgid "“%s” locations are not supported."
+msgstr "מיקומי „%s” אינם נתמכים."
+
+msgid "Unable to handle this kind of location."
+msgstr "אין אפשרות לטפל במיקום מסוג זה."
+
+msgid "Unhandled error message: %s"
+msgstr "הודעת שגיאה בלתי מטופלת: %s"
+
+msgctxt "Noun"
+msgid "Copy"
+msgstr "העתקה"
+
+msgctxt "Noun"
+msgid "Copy %zu"
+msgstr "עותק %zu"
+
+msgid "Failed to Copy Files"
+msgstr ""
+
+msgid "Failed to Move Files"
+msgstr ""
+
+msgid "Folder Cannot Be Copied Into Itself"
+msgstr ""
+
+msgid "Folder Cannot Be Moved Into Itself"
+msgstr ""
+
+msgid "The destination folder is inside the source folder."
+msgstr "תיקיית היעד היא בתוך תיקיית המקור."
+
+msgid "There was an error copying the file into %s."
+msgstr "ארעה שגיאה בהעתקת הקובץ אל %s."
+
+msgid "There was an error moving the file into %s."
+msgstr "ארעה שגיאה בהעברת הקובץ אל %s."
+
+msgid "Failed to Delete Files"
+msgstr ""
+
+msgid "%s"
+msgstr ""
+
+msgid "The item could not be renamed."
+msgstr "לא ניתן לשנות את שם הפריט."
+
+msgid "The name “%s” is already used in this location. Please use a different name."
+msgstr "השם „%s” כבר נמצא בשימוש בתיקייה הזו. נא לבחור שם אחר."
+
+msgid "There is no “%s” in this location. Perhaps it was just moved or deleted?"
+msgstr "אין „%s” בתיקייה הזו. אולי הוא הועבר או נמחק?"
+
+msgid "You do not have the permissions necessary to rename “%s”."
+msgstr "אין לך את ההרשאות הדרושות לשינוי השם של „%s”."
+
+msgid "The name “%s” is not valid. Please use a different name."
+msgstr "השם „%s” אינו תקני. נא להשתמש בשם אחר."
+
+msgid "The name “%s” is too long. Please use a different name."
+msgstr "השם „%s” ארוך מדי. נא להשתמש בשם אחר."
+
+msgid "Could not rename “%s” because a process is using it. If it's open in another application, close it before renaming it."
+msgstr "לא ניתן לשנות את השם של „%s” כיוון שיש תהליך המשתמש בו. אם הוא פתוח ביישם אחר, יש לסגור אותו לפני שינוי השם."
+
+msgid "Sorry, could not rename “%s” to “%s”: %s"
+msgstr "לא ניתן לשנות את השם של „%s” ל־„%s”, עמך הסליחה: ‏%s"
+
+msgid "Failed to Create Directory “%s”"
+msgstr ""
+
+msgid "There was an error creating the directory in %s."
+msgstr "ארעה שגיאה ביצירת התיקייה תחת %s."
+
+msgid "Failed to Move Files to Trash"
+msgstr ""
+
+msgid "The item cannot be restored from trash"
+msgstr "לא ניתן לשחזר את הפריט מהאשפה"
+
+msgid "Could not determine original location of “%s” "
+msgstr "לא ניתן לזהות את המיקום המקורי של „%s” "
+
+msgid "_Undo Copy"
+msgstr "_ביטול העתקה"
+
+msgid "_Redo Copy"
+msgstr "העתקה מ_חדש"
+
+msgid "_Undo Copy %d item"
+msgid_plural "_Undo Copy %d items"
+msgstr[0] "_ביטול העתקת הפריט"
+msgstr[1] "_ביטול העתקת שני פריטים"
+msgstr[2] "_ביטול העתקת %d פריטים"
+msgstr[3] "_ביטול העתקת %d פריטים"
+
+msgid "_Redo Copy %d item"
+msgid_plural "_Redo Copy %d items"
+msgstr[0] "ה_עתקת הפריט שוב"
+msgstr[1] "ה_עתקת שני פריטים שוב"
+msgstr[2] "ה_עתקת %d פריטים שוב"
+msgstr[3] "ה_עתקת %d פריטים שוב"
+
+msgid "_Undo Duplicate"
+msgstr "_ביטול השכפול"
+
+msgid "_Redo Duplicate"
+msgstr "שכפול מ_חדש"
+
+msgid "_Undo Duplicate %d item"
+msgid_plural "_Undo Duplicate %d items"
+msgstr[0] "_ביטול שכפול קובץ"
+msgstr[1] "_ביטול שכפולם של שני קבצים"
+msgstr[2] "_ביטול שכפולם של %d קבצים"
+msgstr[3] "_ביטול שכפולם של %d קבצים"
+
+msgid "_Redo Duplicate %d item"
+msgid_plural "_Redo Duplicate %d items"
+msgstr[0] "_שכפול פריט אחד שוב"
+msgstr[1] "_שכפול שני פריטים שוב"
+msgstr[2] "_שכפול %d פריטים שוב"
+msgstr[3] "_שכפול %d פריטים שוב"
+
+msgid "_Undo Move"
+msgstr "_ביטול ההעברה"
+
+msgid "_Redo Move"
+msgstr "ביצוע ההעברה _שוב"
+
+msgid "_Undo Move %d item"
+msgid_plural "_Undo Move %d items"
+msgstr[0] "_ביטול העברה של פריט אחד"
+msgstr[1] "_ביטול העברה של שני פריטים"
+msgstr[2] "_ביטול העברה של %d פריטים"
+msgstr[3] "_ביטול העברה של %d פריטים"
+
+msgid "_Redo Move %d item"
+msgid_plural "_Redo Move %d items"
+msgstr[0] "ה_עברת הפריט שוב"
+msgstr[1] "ה_עברת %d פריטים שוב"
+msgstr[2] "ה_עברת %d פריטים שוב"
+msgstr[3] "ה_עברת %d פריטים שוב"
+
+msgid "_Undo Rename"
+msgstr "_ביטול שינוי שם"
+
+msgid "_Redo Rename"
+msgstr "_שינוי שם שוב"
+
+msgid "_Undo Trash"
+msgstr "ביטול העברה ל_אשפה"
+
+msgid "_Redo Trash"
+msgstr "ה_עברה לאשפה שוב"
+
+msgid "_Undo Create Folder"
+msgstr "_ביטול יצירת תיקייה"
+
+msgid "_Redo Create Folder"
+msgstr "_יצירת תיקייה שוב"
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "folder;manager;explore;disk;filesystem;"
+msgstr ""
+
+msgid "New Window"
+msgstr "חלון חדש"
+
+msgid "Files is the file manager of the atomos Desktop. It provides a simple and integrated way of managing your files and browsing your file system."
+msgstr ""
+
+msgid "Default folder viewer"
+msgstr "Default folder viewer"
+
+msgid "When a folder is visited this viewer is used."
+msgstr ""
+
+msgid "Default sort order"
+msgstr "Default sort order"
+
+msgid "The default sort-order for viewed items."
+msgstr ""
+
+msgid "Reverse sort order in new windows"
+msgstr "Reverse sort order in new windows"
+
+msgid "If true, files in new windows will be sorted in reverse order. I.e., if sorted by name, then instead of sorting the files from “a” to “z”, they will be sorted from “z” to “a”; if sorted by size, instead of being incrementally they will be sorted decrementally."
+msgstr "If true, files in new windows will be sorted in reverse order. I.e., if sorted by name, then instead of sorting the files from “a” to “z”, they will be sorted from “z” to “a”; if sorted by size, instead of being incrementally they will be sorted decrementally."
+
+msgid "Show hidden files"
+msgstr ""
+
+msgid "Whether files and folders whose names start with a dot, or that a folder's “.hidden” file names, are shown."
+msgstr ""
+
+msgid "Show thumbnails"
+msgstr ""
+
+msgid "Whether an image is shown by a thumbnail of itself rather than by its type's icon. Images are decoded by a confined helper."
+msgstr ""
+
+msgid "Maximum image size for thumbnailing"
+msgstr "Maximum image size for thumbnailing"
+
+msgid "Images over this size (in megabytes) won’t be thumbnailed. The purpose of this setting is to avoid thumbnailing large images that may take a long time to load or use lots of memory."
+msgstr "Images over this size (in megabytes) won't be thumbnailed. The purpose of this setting is to avoid thumbnailing large images that may take a long time to load or use lots of memory."
+
+msgid "Show the sidebar"
+msgstr ""
+
+msgid "If set to true, the sidebar is shown in new windows."
+msgstr ""
+
+msgid "Window width"
+msgstr ""
+
+msgid "The width of the main window, kept when it closes."
+msgstr ""
+
+msgid "Window height"
+msgstr ""
+
+msgid "The height of the main window, kept when it closes."
+msgstr ""
+
+msgid "Whether the navigation window should be maximized"
+msgstr "Whether the navigation window should be maximized"
+
+msgid "Whether the navigation window should be maximized by default."
+msgstr "Whether the navigation window should be maximized by default."

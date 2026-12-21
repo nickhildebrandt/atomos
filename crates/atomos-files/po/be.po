@@ -1,0 +1,860 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-files\n"
+"PO-Revision-Date: 2026-08-10 00:09+0300\n"
+"Last-Translator: Yuras Shumovich\n"
+"Language-Team: Belarusian\n"
+"Language: be\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2);\n"
+
+msgid "New _Window"
+msgstr "Новае _акно"
+
+msgid "_Undo"
+msgstr "_Адрабіць"
+
+msgid "_Redo"
+msgstr "_Паўтарыць адробленае"
+
+msgid "_List View"
+msgstr ""
+
+msgid "_Grid View"
+msgstr ""
+
+#. Translators: a menu item in a group of sorting options in a toolbar menu, with criterions such as "A-Z" or "Last Modified".
+msgctxt "menu item"
+msgid "Sort"
+msgstr "Сартаванне"
+
+#. This is used to sort by name in the toolbar view menu
+msgctxt "Sort Criterion"
+msgid "_A-Z"
+msgstr "_А-Я"
+
+#. This is used to sort by name, in descending order in the toolbar view menu
+msgctxt "Sort Criterion"
+msgid "_Z-A"
+msgstr "_Я-А"
+
+msgid "Last _Modified"
+msgstr "Апошняе з_мяненне"
+
+msgid "_First Modified"
+msgstr "_Першае змяненне"
+
+msgid "_Size"
+msgstr "_Памер"
+
+msgid "_Type"
+msgstr "_Тып"
+
+msgid "Show _Hidden Files"
+msgstr "Паказваць с_хаваныя файлы"
+
+msgid "_Open"
+msgstr "_Адкрыць"
+
+msgid "Cu_t"
+msgstr "_Выразаць"
+
+msgid "_Copy"
+msgstr "С_капіяваць"
+
+msgid "Rena_me…"
+msgstr "Перайме_наваць…"
+
+msgid "Mo_ve to Trash"
+msgstr "_Выкінуць у сметніцу"
+
+msgid "Restore From Tras_h"
+msgstr ""
+
+msgid "_Delete Permanently…"
+msgstr "Выдаліць _незваротна…"
+
+msgid "_Star"
+msgstr ""
+
+msgid "Un_star"
+msgstr ""
+
+msgid "New _Folder…"
+msgstr "Новая _папка…"
+
+msgid "_Paste"
+msgstr "_Уставіць"
+
+msgid "Select _All"
+msgstr "Вы_лучыць усё"
+
+msgid "Empty _Trash…"
+msgstr "_Ачысціць сметніцу…"
+
+msgid "Files"
+msgstr "Файлы"
+
+msgid "Main Menu"
+msgstr "Галоўнае меню"
+
+msgid "Show Sidebar"
+msgstr "Паказаць бакавую панэль"
+
+msgid "Back"
+msgstr "Назад"
+
+msgid "Forward"
+msgstr "Наперад"
+
+msgid "New Folder"
+msgstr "Новая папка"
+
+msgid "List View"
+msgstr "Рэжым спіса"
+
+msgid "Only the first results are shown. Search a smaller folder to see every match."
+msgstr ""
+
+msgid "_Empty Trash…"
+msgstr "_Ачысціць сметніцу…"
+
+msgid "Content View"
+msgstr "Прагляд змесціва"
+
+msgid "Name"
+msgstr "Назва"
+
+msgid "Size"
+msgstr "Памер"
+
+msgid "Location"
+msgstr ""
+
+msgid "Modified"
+msgstr "Зменена"
+
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgid "translator-credits"
+msgstr ""
+"Віталь Хілько <vk@altlinux.ru>, 2002, 2003, 2005\n"
+"Алесь Няхайчык <nab@mail.by>, 2003, 2004\n"
+"Ігар Грачышка <ihar.hrachyshka@gmail.com>, 2006, 2011-2012\n"
+"Юрась Шумовіч <shumovichy@gmail.com>, 2017-2018\n"
+"Аляксандр Клюеў <katoshrodingera@protonmail.ch>, 2026"
+
+msgid "_Preferences"
+msgstr "_Параметры"
+
+msgid "_Keyboard Shortcuts"
+msgstr "_Спалучэнні клавіш"
+
+msgid "_Help"
+msgstr "_Даведка"
+
+msgid "Part of the atomos Desktop."
+msgstr ""
+
+#. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
+msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
+msgstr ""
+
+#. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
+msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
+msgstr ""
+
+#. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
+msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
+msgstr ""
+
+#. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
+msgid "Authors of %s"
+msgstr ""
+
+msgid "GNU General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU General Public License, version 3 or later"
+msgstr ""
+
+msgid "GNU Library General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 2.1 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 3 or later"
+msgstr ""
+
+msgid "Apache License, Version 2.0"
+msgstr ""
+
+msgid "The manual is not installed"
+msgstr ""
+
+msgid "The manual could not be opened"
+msgstr ""
+
+msgid "Operations"
+msgstr ""
+
+msgid "Cancel"
+msgstr "Скасаваць"
+
+msgid "Finished"
+msgstr ""
+
+msgid "Cancelled"
+msgstr "Скасаваны"
+
+#. Translators: %d is how many operations ended while no window of the app was open
+msgid "%d operation has ended"
+msgid_plural "%d operations have ended"
+msgstr[0] ""
+msgstr[1] ""
+msgstr[2] ""
+
+msgid "Operations are running"
+msgstr ""
+
+msgid "Search"
+msgstr "Пошук"
+
+msgid "View Options"
+msgstr "Параметры прагляду"
+
+msgid "Access and organize files"
+msgstr "Доступ і кіраванне файламі"
+
+msgid "_About Files"
+msgstr "_Пра Файлы"
+
+msgid "Show the version of the program."
+msgstr "Паказаць нумар версіі праграмы."
+
+msgid "[URI…]"
+msgstr "[URI...]"
+
+msgid "Home"
+msgstr "Хатняя папка"
+
+msgid "Open Personal Folder"
+msgstr "Адкрыць асабістую папку"
+
+msgid "Recent"
+msgstr "Нядаўнія"
+
+msgid "Recent Files"
+msgstr "Нядаўнія файлы"
+
+msgid "Starred"
+msgstr "Абраныя"
+
+msgid "Starred Files"
+msgstr "Абраныя файлы"
+
+msgid "Trash"
+msgstr "Сметніца"
+
+msgid "Open Trash"
+msgstr "Адкрыць сметніцу"
+
+msgid "Operating System"
+msgstr "Аперацыйная сістэма"
+
+msgid "_Folder Name"
+msgstr "_Назва папкі"
+
+msgid "_Create"
+msgstr "С_тварыць"
+
+msgid "Rename File"
+msgstr "Перайменаваць файл"
+
+msgid "Rename Folder"
+msgstr "Перайменаваць папку"
+
+msgid "New Filename"
+msgstr "Новая назва файла"
+
+msgid "_Rename"
+msgstr "Перайме_наваць"
+
+msgid "Folder is Empty"
+msgstr "Папка пустая"
+
+msgid "No Results Found"
+msgstr "Нічога не знойдзена"
+
+msgid "Trash is Empty"
+msgstr "Сметніца пустая"
+
+msgid "No Starred Files"
+msgstr "Няма абраных файлаў"
+
+msgid "No Recent Files"
+msgstr "Няма нядаўніх файлаў"
+
+msgid "Loading…"
+msgstr "Чытанне…"
+
+msgid "Searching…"
+msgstr "Пошук…"
+
+#. Translators: only one item has been changed and %s is its name.
+msgid "“%s” moved to trash"
+msgstr "«%s» перамешчаны ў сметніцу"
+
+#. Translators: %d is a number of files.
+msgid "%d file moved to trash"
+msgid_plural "%d files moved to trash"
+msgstr[0] "%d файл перамешчаны ў сметніцу"
+msgstr[1] "%d файлы перамешчана ў сметніцу"
+msgstr[2] "%d файлаў перамешчана ў сметніцу"
+
+#. Translators: only one item has been changed and %s is its name.
+msgid "“%s” unstarred"
+msgstr "«%s» выдалены з абранага"
+
+#. Translators: %d is a number of files.
+msgid "%d file unstarred"
+msgid_plural "%d files unstarred"
+msgstr[0] "%d файл выдалены з абранага"
+msgstr[1] "%d файла выдалена з абранага"
+msgstr[2] "%d файлаў выдалена з абранага"
+
+msgid "Undo"
+msgstr "Адрабіць"
+
+#. Translators: the first %s is the name of a file, the second the name of the folder it goes to.
+msgid "Copying “%s” to “%s”"
+msgstr "Капіяванне «%s» у «%s»"
+
+#. Translators: %d is a number of files, %s the name of the folder they go to.
+msgid "Copying %'d file to “%s”"
+msgid_plural "Copying %'d files to “%s”"
+msgstr[0] "Капіяванне %'d файла ў «%s»"
+msgstr[1] "Капіяванне %'d файлаў у «%s»"
+msgstr[2] "Капіяванне %'d файлаў у «%s»"
+
+#. Translators: the first %s is the name of a file, the second the name of the folder it goes to.
+msgid "Moving “%s” to “%s”"
+msgstr "Перамяшчэнне «%s» у «%s»"
+
+#. Translators: %d is a number of files, %s the name of the folder they go to.
+msgid "Moving %'d file to “%s”"
+msgid_plural "Moving %'d files to “%s”"
+msgstr[0] "Перамяшчэнне %'d файла ў «%s»"
+msgstr[1] "Перамяшчэнне %'d файлаў у «%s»"
+msgstr[2] "Перамяшчэнне %'d файлаў у «%s»"
+
+#. Translators: %s is the name of a file or folder.
+msgid "Trashing “%s”"
+msgstr "Перамяшчэнне ў сметніцу «%s»"
+
+#. Translators: %d is a number of files.
+msgid "Trashing %'d file"
+msgid_plural "Trashing %'d files"
+msgstr[0] "Перамяшчэнне ў сметніцу %'d файла"
+msgstr[1] "Перамяшчэнне ў сметніцу %'d файлаў"
+msgstr[2] "Перамяшчэнне ў сметніцу %'d файлаў"
+
+#. Translators: %s is the name of a file or folder.
+msgid "Could Not Display “%s”"
+msgstr "Не ўдалося паказаць «%s»"
+
+#. Translators: %s is a type of file, such as PNG image.
+msgid "There is no app installed for “%s” files"
+msgstr "Для працы з файламі «%s» не ўсталявана праграм"
+
+#. Translators: %s is the name of a file or folder.
+msgid "Unable to access “%s”"
+msgstr "Немагчыма атрымаць доступ да «%s»"
+
+msgid "Cannot paste files into Starred"
+msgstr "Не ўдалося ўставіць файлы ў Абраныя"
+
+msgid "Cannot paste files into Recent"
+msgstr "Не ўдалося ўставіць файлы ў Нядаўнія"
+
+msgid "Cannot paste files into Trash"
+msgstr "Не ўдалося ўставіць файлы ў Сметніцу"
+
+#. Translators: %s is the name of a file or folder.
+msgid "Restoring “%s”"
+msgstr ""
+
+#. Translators: %d is a number of files.
+msgid "Restoring %'d file"
+msgid_plural "Restoring %'d files"
+msgstr[0] ""
+msgstr[1] ""
+msgstr[2] ""
+
+msgid "The operation could not be finished."
+msgstr ""
+
+#. Translators: %s is the name of a file or folder.
+msgid "Permanently Delete “%s”?"
+msgstr "Незваротна выдаліць «%s»?"
+
+#. Translators: %d is a number of files.
+msgid "Permanently Delete %'d Selected Item?"
+msgid_plural "Permanently Delete %'d Selected Items?"
+msgstr[0] "Незваротна выдаліць %'d вылучаны элемент?"
+msgstr[1] "Незваротна выдаліць %'d вылучаныя элементы?"
+msgstr[2] "Незваротна выдаліць %'d вылучаных элементаў?"
+
+msgid "Permanently deleted items can not be restored"
+msgstr "Незваротна выдаленыя элементы немагчыма аднавіць"
+
+msgid "_Delete"
+msgstr "_Выдаліць"
+
+msgid "_Cancel"
+msgstr "_Скасаваць"
+
+msgid "Empty Trash?"
+msgstr "Ачысціць сметніцу?"
+
+msgid "All items in the Trash will be permanently deleted"
+msgstr "Усё змесціва сметніцы будзе незваротна выдалена"
+
+msgid "Empty _Trash"
+msgstr "А_чысціць сметніцу"
+
+msgid "Emptying Trash"
+msgstr "Ачыстка сметніцы"
+
+#. Translators: %s is the name of a file or folder.
+msgid "Deleting “%s”"
+msgstr "Выдаленне «%s»"
+
+#. Translators: %d is a number of files.
+msgid "Deleting %'d file"
+msgid_plural "Deleting %'d files"
+msgstr[0] "Выдаленне %'d файла"
+msgstr[1] "Выдаленне %'d файлаў"
+msgstr[2] "Выдаленне %'d файлаў"
+
+msgctxt "shortcuts dialog"
+msgid "App"
+msgstr "Праграма"
+
+msgctxt "shortcuts dialog"
+msgid "Actions"
+msgstr "Дзеянні"
+
+msgctxt "shortcuts dialog"
+msgid "View"
+msgstr "Прагляд"
+
+msgctxt "shortcuts dialog"
+msgid "Select"
+msgstr "Выбраць"
+
+msgctxt "shortcuts dialog"
+msgid "Navigation"
+msgstr "Навігацыя"
+
+msgctxt "shortcuts dialog"
+msgid "Search"
+msgstr "Пошук"
+
+msgctxt "shortcuts dialog"
+msgid "Windows & Tabs"
+msgstr "Вокны і ўкладкі"
+
+msgctxt "shortcuts dialog"
+msgid "Open"
+msgstr "Адкрыць"
+
+msgctxt "shortcuts dialog"
+msgid "Open Context Menu"
+msgstr "Адкрыць кантэкстнае меню"
+
+msgctxt "shortcuts dialog"
+msgid "Create Folder"
+msgstr "Стварыць папку"
+
+msgctxt "shortcuts dialog"
+msgid "Cut"
+msgstr "Выразаць"
+
+msgctxt "shortcuts dialog"
+msgid "Copy"
+msgstr "Скапіяваць"
+
+msgctxt "shortcuts dialog"
+msgid "Paste"
+msgstr "Уставіць"
+
+msgctxt "shortcuts dialog"
+msgid "Rename"
+msgstr "Перайменаваць"
+
+msgctxt "shortcuts dialog"
+msgid "Undo"
+msgstr "Адрабіць"
+
+msgctxt "shortcuts dialog"
+msgid "Redo"
+msgstr "Паўтарыць адробленае"
+
+msgctxt "shortcuts dialog"
+msgid "Move to Trash"
+msgstr "Перамясціць у сметніцу"
+
+msgctxt "shortcuts dialog"
+msgid "List View"
+msgstr "Рэжым спіса"
+
+msgctxt "shortcuts dialog"
+msgid "Grid View"
+msgstr "Рэжым сеткі"
+
+msgctxt "shortcuts dialog"
+msgid "Refresh View"
+msgstr "Абнавіць вобласць прагляду"
+
+msgctxt "shortcuts dialog"
+msgid "Show/Hide Hidden Files"
+msgstr "Паказаць/схаваць схаваныя файлы"
+
+msgctxt "shortcuts dialog"
+msgid "Show/Hide Sidebar"
+msgstr "Паказаць/схаваць бакавую панэль"
+
+msgctxt "shortcuts dialog"
+msgid "Select All"
+msgstr "Вылучыць усё"
+
+msgctxt "shortcuts dialog"
+msgid "Go Back"
+msgstr "Назад"
+
+msgctxt "shortcuts dialog"
+msgid "Go Forward"
+msgstr "Наперад"
+
+msgctxt "shortcuts dialog"
+msgid "Go Up"
+msgstr "Уверх"
+
+msgctxt "shortcuts dialog"
+msgid "Go to Home Folder"
+msgstr "Перайсці ў хатнюю папку"
+
+msgctxt "shortcuts dialog"
+msgid "Enter Location"
+msgstr "Увесці размяшчэнне"
+
+msgctxt "shortcuts dialog"
+msgid "Location Bar With Root Location"
+msgstr "Адрасны радок з каранёвым каталогам"
+
+msgctxt "shortcuts dialog"
+msgid "Location Bar With Home Location"
+msgstr "Адрасны радок з хатняй папкай"
+
+msgctxt "shortcuts dialog"
+msgid "Search Current Folder"
+msgstr "Пошук у бягучай папцы"
+
+msgctxt "shortcuts dialog"
+msgid "New Window"
+msgstr "Новае акно"
+
+msgctxt "shortcuts dialog"
+msgid "Close Window or Tab"
+msgstr "Закрыць акно або ўкладку"
+
+msgctxt "shortcuts dialog"
+msgid "Shortcuts"
+msgstr "Спалучэнні клавіш"
+
+msgctxt "shortcuts dialog"
+msgid "Show Help"
+msgstr "Паказаць даведку"
+
+msgctxt "shortcuts dialog"
+msgid "Quit"
+msgstr "Выйсці"
+
+msgctxt "shortcuts dialog"
+msgid "Main Menu"
+msgstr ""
+
+msgid "File names cannot contain “/”"
+msgstr "Назва файла не можа змяшчаць «/»"
+
+msgid "Folder names cannot contain “/”"
+msgstr "Назва папкі не можа змяшчаць «/»"
+
+msgid "A file cannot be called “.” or “..”"
+msgstr "Файл не можа называцца «.» або «..»"
+
+msgid "A folder cannot be called “.” or “..”"
+msgstr "Папка не можа называцца «.» або «..»"
+
+msgid "File name is too long"
+msgstr "Назва файла занадта доўгая"
+
+msgid "Folder name is too long"
+msgstr "Назва папкі занадта доўгая"
+
+msgid "Files with “.” at the beginning of their name are hidden"
+msgstr "Файлы, назва якіх пачынаецца з «.», з'яўляюцца схаванымі"
+
+msgid "Folders with “.” at the beginning of their name are hidden"
+msgstr "Папкі, назва якіх пачынаецца з «.», з'яўляюцца схаванымі"
+
+msgid "A file with that name already exists"
+msgstr "Файл з такой назвай ужо існуе"
+
+msgid "A folder with that name already exists"
+msgstr "Папка з такой назвай ужо існуе"
+
+msgid "Oops! Something went wrong."
+msgstr "Вой! Штосьці пайшло не так."
+
+msgid "Unable to find “%s”. Please check the spelling and try again."
+msgstr "Не ўдалося знайсці «%s». Праверце правільнасць напісання і паўтарыце спробу."
+
+msgid "Unable to find the requested file. Please check the spelling and try again."
+msgstr "Не ўдалося знайсці запатрабаваны файл. Праверце правільнасць яго напісання і паўтарыце спробу."
+
+msgid "This location doesn’t appear to be a folder."
+msgstr "Гэтае месца не з'яўляецца папкай."
+
+msgid "Don’t have permission to access the requested location."
+msgstr "Вы не маеце дазволу на доступ да запатрабаванага месца."
+
+msgid "“%s” locations are not supported."
+msgstr "Адрасы «%s» не падтрымліваюцца."
+
+msgid "Unable to handle this kind of location."
+msgstr "Не ўдалося апрацаваць такі від месца."
+
+msgid "Unhandled error message: %s"
+msgstr "Тэкст неапрацаванай памылкі: %s"
+
+msgctxt "Noun"
+msgid "Copy"
+msgstr "копія"
+
+msgctxt "Noun"
+msgid "Copy %zu"
+msgstr "копія %zu"
+
+msgid "Failed to Copy Files"
+msgstr ""
+
+msgid "Failed to Move Files"
+msgstr ""
+
+msgid "Folder Cannot Be Copied Into Itself"
+msgstr ""
+
+msgid "Folder Cannot Be Moved Into Itself"
+msgstr ""
+
+msgid "The destination folder is inside the source folder."
+msgstr "Папка прызначэння знаходзіцца ўнутры зыходнай папкі."
+
+msgid "There was an error copying the file into %s."
+msgstr "Узнікла памылка капіявання файла ў %s."
+
+msgid "There was an error moving the file into %s."
+msgstr "Узнікла памылка перамяшчэння файла ў %s."
+
+msgid "Failed to Delete Files"
+msgstr ""
+
+msgid "%s"
+msgstr ""
+
+msgid "The item could not be renamed."
+msgstr "Не ўдалося перайменаваць элемент."
+
+msgid "The name “%s” is already used in this location. Please use a different name."
+msgstr "Назва «%s» ужо выкарыстоўваецца ў гэтым размяшчэнні. Выберыце іншую назву."
+
+msgid "There is no “%s” in this location. Perhaps it was just moved or deleted?"
+msgstr "У гэтым размяшчэнні адсутнічае «%s». Можа яго толькі што перамясцілі або выдалілі?"
+
+msgid "You do not have the permissions necessary to rename “%s”."
+msgstr "Вы не маеце дазволу на змяненне назвы «%s»."
+
+msgid "The name “%s” is not valid. Please use a different name."
+msgstr "Назва «%s» хібная. Выберыце іншую назву."
+
+msgid "The name “%s” is too long. Please use a different name."
+msgstr "Назва «%s» занадта доўгая. Выберыце іншую назву."
+
+msgid "Could not rename “%s” because a process is using it. If it's open in another application, close it before renaming it."
+msgstr "Не ўдалося перайменаваць аб'ект «%s», бо ён выкарыстоўваецца нейкім працэсам. Калі аб'ект адкрыты ў іншай праграме, закрыйце яе перад перайменаваннем."
+
+msgid "Sorry, could not rename “%s” to “%s”: %s"
+msgstr "На жаль, не ўдалося перайменаваць «%s» у «%s»: %s"
+
+msgid "Failed to Create Directory “%s”"
+msgstr ""
+
+msgid "There was an error creating the directory in %s."
+msgstr "Узнікла памылка стварэння каталога ў %s."
+
+msgid "Failed to Move Files to Trash"
+msgstr ""
+
+msgid "The item cannot be restored from trash"
+msgstr "Не ўдалося аднавіць элемент са сметніцы"
+
+msgid "Could not determine original location of “%s” "
+msgstr "Не ўдалося вызначыць зыходнае размяшчэнне «%s» "
+
+msgid "_Undo Copy"
+msgstr "_Адрабіць капіяванне"
+
+msgid "_Redo Copy"
+msgstr "_Паўтарыць капіяванне"
+
+msgid "_Undo Copy %d item"
+msgid_plural "_Undo Copy %d items"
+msgstr[0] "_Адрабіць капіяванне %d элемента"
+msgstr[1] "_Адрабіць капіяванне %d элементаў"
+msgstr[2] "_Адрабіць капіяванне %d элементаў"
+
+msgid "_Redo Copy %d item"
+msgid_plural "_Redo Copy %d items"
+msgstr[0] "_Паўтарыць капіяванне %d элемента"
+msgstr[1] "_Паўтарыць капіяванне %d элементаў"
+msgstr[2] "_Паўтарыць капіяванне %d элементаў"
+
+msgid "_Undo Duplicate"
+msgstr "_Адрабіць стварэнне дубліката"
+
+msgid "_Redo Duplicate"
+msgstr "_Паўтарыць стварэнне дубліката"
+
+msgid "_Undo Duplicate %d item"
+msgid_plural "_Undo Duplicate %d items"
+msgstr[0] "_Адрабіць стварэнне дубліката для %d элемента"
+msgstr[1] "_Адрабіць стварэнне дублікатаў для %d элементаў"
+msgstr[2] "_Адрабіць стварэнне дублікатаў для %d элементаў"
+
+msgid "_Redo Duplicate %d item"
+msgid_plural "_Redo Duplicate %d items"
+msgstr[0] "_Паўтарыць стварэнне дубліката для %d элемента"
+msgstr[1] "_Паўтарыць стварэнне дублікатаў для %d элементаў"
+msgstr[2] "_Паўтарыць стварэнне дублікатаў для %d элементаў"
+
+msgid "_Undo Move"
+msgstr "_Адрабіць перамяшчэнне"
+
+msgid "_Redo Move"
+msgstr "_Паўтарыць перамяшчэнне"
+
+msgid "_Undo Move %d item"
+msgid_plural "_Undo Move %d items"
+msgstr[0] "_Адрабіць перамяшчэнне %d элемента"
+msgstr[1] "_Адрабіць перамяшчэнне %d элементаў"
+msgstr[2] "_Адрабіць перамяшчэнне %d элементаў"
+
+msgid "_Redo Move %d item"
+msgid_plural "_Redo Move %d items"
+msgstr[0] "_Паўтарыць перамяшчэнне %d элемента"
+msgstr[1] "_Паўтарыць перамяшчэнне %d элементаў"
+msgstr[2] "_Паўтарыць перамяшчэнне %d элементаў"
+
+msgid "_Undo Rename"
+msgstr "_Адрабіць перайменаванне"
+
+msgid "_Redo Rename"
+msgstr "_Паўтарыць перайменаванне"
+
+msgid "_Undo Trash"
+msgstr "_Адрабіць выкіданне ў сметніцу"
+
+msgid "_Redo Trash"
+msgstr "_Паўтарыць выкіданне ў сметніцу"
+
+msgid "_Undo Create Folder"
+msgstr "_Адрабіць стварэнне папкі"
+
+msgid "_Redo Create Folder"
+msgstr "_Паўтарыць стварэнне папкі"
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "folder;manager;explore;disk;filesystem;"
+msgstr ""
+
+msgid "New Window"
+msgstr "Новае акно"
+
+msgid "Files is the file manager of the atomos Desktop. It provides a simple and integrated way of managing your files and browsing your file system."
+msgstr ""
+
+msgid "Default folder viewer"
+msgstr "Прадвызначаны рэжым прагляду папак"
+
+msgid "When a folder is visited this viewer is used."
+msgstr ""
+
+msgid "Default sort order"
+msgstr "Прадвызначаны парадак сартавання"
+
+msgid "The default sort-order for viewed items."
+msgstr ""
+
+msgid "Reverse sort order in new windows"
+msgstr "Адваротны парадак сартавання ў новых вокнах"
+
+msgid "If true, files in new windows will be sorted in reverse order. I.e., if sorted by name, then instead of sorting the files from “a” to “z”, they will be sorted from “z” to “a”; if sorted by size, instead of being incrementally they will be sorted decrementally."
+msgstr "Калі «true», файлы ў новых вокнах будуць адсартаваны ў адваротным парадку. Напрыклад, пры сартаванні паводле назвы, замест сартавання ад «а» да «я» файлы будуць упарадкаваны ад «я» да «а». Пры сартаванні паводле памеру, замест упарадкавання паводле павелічэння памеру, яны будуць адсартаваныя паводле памяншэння."
+
+msgid "Show hidden files"
+msgstr ""
+
+msgid "Whether files and folders whose names start with a dot, or that a folder's “.hidden” file names, are shown."
+msgstr ""
+
+msgid "Show thumbnails"
+msgstr ""
+
+msgid "Whether an image is shown by a thumbnail of itself rather than by its type's icon. Images are decoded by a confined helper."
+msgstr ""
+
+msgid "Maximum image size for thumbnailing"
+msgstr "Максімальны памер відарыса для мініяцюр"
+
+msgid "Images over this size (in megabytes) won’t be thumbnailed. The purpose of this setting is to avoid thumbnailing large images that may take a long time to load or use lots of memory."
+msgstr "Відарысы з памерам, большым за вызначаны (у мегабайтах), не будуць мець мініяцюр. Мэта гэтай налады — пазбегнуць стварэння мініяцюр для вялізных відарысаў, што можа празмерна запавольваць загрузку і павялічваць выкарыстанне памяці."
+
+msgid "Show the sidebar"
+msgstr ""
+
+msgid "If set to true, the sidebar is shown in new windows."
+msgstr ""
+
+msgid "Window width"
+msgstr ""
+
+msgid "The width of the main window, kept when it closes."
+msgstr ""
+
+msgid "Window height"
+msgstr ""
+
+msgid "The height of the main window, kept when it closes."
+msgstr ""
+
+msgid "Whether the navigation window should be maximized"
+msgstr "Ці трэба разгортваць навігацыйнае акно"
+
+msgid "Whether the navigation window should be maximized by default."
+msgstr "Ці трэба прадвызначана разгортваць навігацыйнае акно."

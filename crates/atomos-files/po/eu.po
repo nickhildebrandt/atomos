@@ -1,0 +1,840 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-files\n"
+"PO-Revision-Date: 2026-12-14 22:53+0100\n"
+"Last-Translator: Asier Saratsua Garmendia\n"
+"Language-Team: Basque\n"
+"Language: eu\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "New _Window"
+msgstr "Leiho _berria"
+
+msgid "_Undo"
+msgstr "_Desegin"
+
+msgid "_Redo"
+msgstr "_Berregin"
+
+msgid "_List View"
+msgstr ""
+
+msgid "_Grid View"
+msgstr ""
+
+#. Translators: a menu item in a group of sorting options in a toolbar menu, with criterions such as "A-Z" or "Last Modified".
+msgctxt "menu item"
+msgid "Sort"
+msgstr "Ordenatu"
+
+#. This is used to sort by name in the toolbar view menu
+msgctxt "Sort Criterion"
+msgid "_A-Z"
+msgstr "_A-Z"
+
+#. This is used to sort by name, in descending order in the toolbar view menu
+msgctxt "Sort Criterion"
+msgid "_Z-A"
+msgstr "_Z-A"
+
+msgid "Last _Modified"
+msgstr "A_zkena aldatuak"
+
+msgid "_First Modified"
+msgstr "_Lehena aldatuak"
+
+msgid "_Size"
+msgstr "_Tamaina"
+
+msgid "_Type"
+msgstr "_Mota"
+
+msgid "Show _Hidden Files"
+msgstr "Erakutsi fitxategi _ezkutuak"
+
+msgid "_Open"
+msgstr "_Ireki"
+
+msgid "Cu_t"
+msgstr "_Ebaki"
+
+msgid "_Copy"
+msgstr "_Kopiatu"
+
+msgid "Rena_me…"
+msgstr "Aldatu _izena…"
+
+msgid "Mo_ve to Trash"
+msgstr "_Bota zakarrontzira"
+
+msgid "Restore From Tras_h"
+msgstr ""
+
+msgid "_Delete Permanently…"
+msgstr "_Ezabatu behin betiko…"
+
+msgid "_Star"
+msgstr ""
+
+msgid "Un_star"
+msgstr ""
+
+msgid "New _Folder…"
+msgstr "_Karpeta berria…"
+
+msgid "_Paste"
+msgstr "_Itsatsi"
+
+msgid "Select _All"
+msgstr "Hautatu _dena"
+
+msgid "Empty _Trash…"
+msgstr "Hustu _zakarrontzia…"
+
+msgid "Files"
+msgstr "Fitxategiak"
+
+msgid "Main Menu"
+msgstr "Menu nagusia"
+
+msgid "Show Sidebar"
+msgstr "Erakutsi alboko barra"
+
+msgid "Back"
+msgstr "Atzera"
+
+msgid "Forward"
+msgstr "Aurrera"
+
+msgid "New Folder"
+msgstr "Karpeta berria"
+
+msgid "List View"
+msgstr "Zerrenda-ikuspegia"
+
+msgid "Only the first results are shown. Search a smaller folder to see every match."
+msgstr ""
+
+msgid "_Empty Trash…"
+msgstr "Hustu _zakarrontzia…"
+
+msgid "Content View"
+msgstr "Eduki-ikuspegia"
+
+msgid "Name"
+msgstr "Izena"
+
+msgid "Size"
+msgstr "Tamaina"
+
+msgid "Location"
+msgstr ""
+
+msgid "Modified"
+msgstr "Aldatze-data"
+
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgid "translator-credits"
+msgstr "Asier Sarasua Garmendia <asiersarasua@ni.eus>"
+
+msgid "_Preferences"
+msgstr "_Hobespenak"
+
+msgid "_Keyboard Shortcuts"
+msgstr "Las_ter-teklak"
+
+msgid "_Help"
+msgstr "_Laguntza"
+
+msgid "Part of the atomos Desktop."
+msgstr ""
+
+#. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
+msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
+msgstr ""
+
+#. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
+msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
+msgstr ""
+
+#. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
+msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
+msgstr ""
+
+#. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
+msgid "Authors of %s"
+msgstr ""
+
+msgid "GNU General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU General Public License, version 3 or later"
+msgstr ""
+
+msgid "GNU Library General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 2.1 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 3 or later"
+msgstr ""
+
+msgid "Apache License, Version 2.0"
+msgstr ""
+
+msgid "The manual is not installed"
+msgstr ""
+
+msgid "The manual could not be opened"
+msgstr ""
+
+msgid "Operations"
+msgstr ""
+
+msgid "Cancel"
+msgstr "Utzi"
+
+msgid "Finished"
+msgstr ""
+
+msgid "Cancelled"
+msgstr "Bertan behera utzita"
+
+#. Translators: %d is how many operations ended while no window of the app was open
+msgid "%d operation has ended"
+msgid_plural "%d operations have ended"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "Operations are running"
+msgstr ""
+
+msgid "Search"
+msgstr "Bilatu"
+
+msgid "View Options"
+msgstr "Ikusteko aukerak"
+
+msgid "Access and organize files"
+msgstr "Atzitu eta antolatu fitxategiak"
+
+msgid "_About Files"
+msgstr "Fitxategiei _buruz"
+
+msgid "Show the version of the program."
+msgstr "Erakutsi programaren bertsioa."
+
+msgid "[URI…]"
+msgstr "[URIa…]"
+
+msgid "Home"
+msgstr "Karpeta nagusia"
+
+msgid "Open Personal Folder"
+msgstr "Ireki karpeta pertsonala"
+
+msgid "Recent"
+msgstr "Azken aldikoa"
+
+msgid "Recent Files"
+msgstr "Azken fitxategiak"
+
+msgid "Starred"
+msgstr "Izarduna"
+
+msgid "Starred Files"
+msgstr "Izardun fitxategiak"
+
+msgid "Trash"
+msgstr "Zakarrontzia"
+
+msgid "Open Trash"
+msgstr "Ireki zakarrontzia"
+
+msgid "Operating System"
+msgstr "Sistema eragilea"
+
+msgid "_Folder Name"
+msgstr "_Karpetaren izena"
+
+msgid "_Create"
+msgstr "_Sortu"
+
+msgid "Rename File"
+msgstr "Aldatu fitxategiaren izena"
+
+msgid "Rename Folder"
+msgstr "Aldatu karpetaren izena"
+
+msgid "New Filename"
+msgstr "Fitxategi-izen berria"
+
+msgid "_Rename"
+msgstr "_Aldatu izena"
+
+msgid "Folder is Empty"
+msgstr "Karpeta hutsik dago"
+
+msgid "No Results Found"
+msgstr "Ez da emaitzarik aurkitu"
+
+msgid "Trash is Empty"
+msgstr "Zakarrontzia hutsik dago"
+
+msgid "No Starred Files"
+msgstr "Ez dago izardun fitxategirik"
+
+msgid "No Recent Files"
+msgstr "Ez dago azken aldiko fitxategirik"
+
+msgid "Loading…"
+msgstr "Kargatzen…"
+
+msgid "Searching…"
+msgstr "Bilatzen…"
+
+#. Translators: only one item has been changed and %s is its name.
+msgid "“%s” moved to trash"
+msgstr "“%s” zakarrontzira eraman da"
+
+#. Translators: %d is a number of files.
+msgid "%d file moved to trash"
+msgid_plural "%d files moved to trash"
+msgstr[0] "Fitxategi %d zakarrontzira eraman da"
+msgstr[1] "%d fitxategi zakarrontzira eraman dira"
+
+#. Translators: only one item has been changed and %s is its name.
+msgid "“%s” unstarred"
+msgstr "\"%s” izarra kendu zaio"
+
+#. Translators: %d is a number of files.
+msgid "%d file unstarred"
+msgid_plural "%d files unstarred"
+msgstr[0] "Fitxategi %di izarra kendu zaio"
+msgstr[1] "%d fitxategiri izarra kendu zaie"
+
+msgid "Undo"
+msgstr "Desegin"
+
+#. Translators: the first %s is the name of a file, the second the name of the folder it goes to.
+msgid "Copying “%s” to “%s”"
+msgstr "“%s” hemen kopiatzen: “%s”"
+
+#. Translators: %d is a number of files, %s the name of the folder they go to.
+msgid "Copying %'d file to “%s”"
+msgid_plural "Copying %'d files to “%s”"
+msgstr[0] "Fitxategi %'d “%s”(e)n kopiatzen"
+msgstr[1] "%'d fitxategi “%s”(e)n kopiatzen"
+
+#. Translators: the first %s is the name of a file, the second the name of the folder it goes to.
+msgid "Moving “%s” to “%s”"
+msgstr "“%s” hona eramaten: “%s”"
+
+#. Translators: %d is a number of files, %s the name of the folder they go to.
+msgid "Moving %'d file to “%s”"
+msgid_plural "Moving %'d files to “%s”"
+msgstr[0] "Fitxategi %'d “%s”(e)ra eramaten"
+msgstr[1] "%'d fitxategi “%s”(e)ra eramaten"
+
+#. Translators: %s is the name of a file or folder.
+msgid "Trashing “%s”"
+msgstr "“%s” zakarrontzira botatzen"
+
+#. Translators: %d is a number of files.
+msgid "Trashing %'d file"
+msgid_plural "Trashing %'d files"
+msgstr[0] "Fitxategi %'d zakarrontzira botatzen"
+msgstr[1] "%'d fitxategi zakarrontzira botatzen"
+
+#. Translators: %s is the name of a file or folder.
+msgid "Could Not Display “%s”"
+msgstr "Ezin izan da “%s” bistaratu"
+
+#. Translators: %s is a type of file, such as PNG image.
+msgid "There is no app installed for “%s” files"
+msgstr "Ez dago aplikaziorik instalatuta “%s” fitxategientzako"
+
+#. Translators: %s is the name of a file or folder.
+msgid "Unable to access “%s”"
+msgstr "Ezin da “%s” atzitu"
+
+msgid "Cannot paste files into Starred"
+msgstr "Ezin dira fitxategiak itsatsi izardunetan"
+
+msgid "Cannot paste files into Recent"
+msgstr "Ezin dira fitxategiak itsatsi azken aldikoetan"
+
+msgid "Cannot paste files into Trash"
+msgstr "Ezin dira fitxategiak itsatsi zakarrontzian"
+
+#. Translators: %s is the name of a file or folder.
+msgid "Restoring “%s”"
+msgstr ""
+
+#. Translators: %d is a number of files.
+msgid "Restoring %'d file"
+msgid_plural "Restoring %'d files"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "The operation could not be finished."
+msgstr ""
+
+#. Translators: %s is the name of a file or folder.
+msgid "Permanently Delete “%s”?"
+msgstr "\"%s\" betiko ezabatu?"
+
+#. Translators: %d is a number of files.
+msgid "Permanently Delete %'d Selected Item?"
+msgid_plural "Permanently Delete %'d Selected Items?"
+msgstr[0] "Ziur zaude hautatutako elementu %'d betiko ezabatu nahi duzula?"
+msgstr[1] "Ziur zaude hautatutako %'d elementuak betiko ezabatu nahi dituzula?"
+
+msgid "Permanently deleted items can not be restored"
+msgstr "Betiko ezabatutako elementuak ezin dira leheneratu"
+
+msgid "_Delete"
+msgstr "Ez_abatu"
+
+msgid "_Cancel"
+msgstr "_Utzi"
+
+msgid "Empty Trash?"
+msgstr "Hustu zakarrontzia?"
+
+msgid "All items in the Trash will be permanently deleted"
+msgstr "Zakarrontziko elementu guztiak betiko ezabatuko dira"
+
+msgid "Empty _Trash"
+msgstr "Hustu _zakarrontzia"
+
+msgid "Emptying Trash"
+msgstr "Zakarrontzia husten"
+
+#. Translators: %s is the name of a file or folder.
+msgid "Deleting “%s”"
+msgstr "“%s” ezabatzen"
+
+#. Translators: %d is a number of files.
+msgid "Deleting %'d file"
+msgid_plural "Deleting %'d files"
+msgstr[0] "Fitxategi %'d ezabatzen"
+msgstr[1] "%'d fitxategi ezabatzen"
+
+msgctxt "shortcuts dialog"
+msgid "App"
+msgstr "Aplikazioa"
+
+msgctxt "shortcuts dialog"
+msgid "Actions"
+msgstr "Ekintzak"
+
+msgctxt "shortcuts dialog"
+msgid "View"
+msgstr "Ikusi"
+
+msgctxt "shortcuts dialog"
+msgid "Select"
+msgstr "Hautatu"
+
+msgctxt "shortcuts dialog"
+msgid "Navigation"
+msgstr "Nabigazioa"
+
+msgctxt "shortcuts dialog"
+msgid "Search"
+msgstr "Bilatu"
+
+msgctxt "shortcuts dialog"
+msgid "Windows & Tabs"
+msgstr "Leihoak eta fitxak"
+
+msgctxt "shortcuts dialog"
+msgid "Open"
+msgstr "Ireki"
+
+msgctxt "shortcuts dialog"
+msgid "Open Context Menu"
+msgstr "Ireki laster-menua"
+
+msgctxt "shortcuts dialog"
+msgid "Create Folder"
+msgstr "Sortu karpeta"
+
+msgctxt "shortcuts dialog"
+msgid "Cut"
+msgstr "Ebaki"
+
+msgctxt "shortcuts dialog"
+msgid "Copy"
+msgstr "Kopiatu"
+
+msgctxt "shortcuts dialog"
+msgid "Paste"
+msgstr "Itsatsi"
+
+msgctxt "shortcuts dialog"
+msgid "Rename"
+msgstr "Aldatu izena"
+
+msgctxt "shortcuts dialog"
+msgid "Undo"
+msgstr "Desegin"
+
+msgctxt "shortcuts dialog"
+msgid "Redo"
+msgstr "Berregin"
+
+msgctxt "shortcuts dialog"
+msgid "Move to Trash"
+msgstr "Bota zakarrontzira"
+
+msgctxt "shortcuts dialog"
+msgid "List View"
+msgstr "Zerrenda-ikuspegia"
+
+msgctxt "shortcuts dialog"
+msgid "Grid View"
+msgstr "Sareta-ikuspegia"
+
+msgctxt "shortcuts dialog"
+msgid "Refresh View"
+msgstr "Freskatu ikuspegia"
+
+msgctxt "shortcuts dialog"
+msgid "Show/Hide Hidden Files"
+msgstr "Erakutsi/ezkutatu ezkutuko fitxategiak"
+
+msgctxt "shortcuts dialog"
+msgid "Show/Hide Sidebar"
+msgstr "Erakutsi/ezkutatu alboko barra"
+
+msgctxt "shortcuts dialog"
+msgid "Select All"
+msgstr "Hautatu dena"
+
+msgctxt "shortcuts dialog"
+msgid "Go Back"
+msgstr "Joan atzera"
+
+msgctxt "shortcuts dialog"
+msgid "Go Forward"
+msgstr "Joan aurrera"
+
+msgctxt "shortcuts dialog"
+msgid "Go Up"
+msgstr "Joan gora"
+
+msgctxt "shortcuts dialog"
+msgid "Go to Home Folder"
+msgstr "Joan karpeta nagusira"
+
+msgctxt "shortcuts dialog"
+msgid "Enter Location"
+msgstr "Sartu kokalekua"
+
+msgctxt "shortcuts dialog"
+msgid "Location Bar With Root Location"
+msgstr "Kokaleku-barra erroarekin"
+
+msgctxt "shortcuts dialog"
+msgid "Location Bar With Home Location"
+msgstr "Kokaleku-barra karpeta nagusiarekin"
+
+msgctxt "shortcuts dialog"
+msgid "Search Current Folder"
+msgstr "Bilatu uneko karpetan"
+
+msgctxt "shortcuts dialog"
+msgid "New Window"
+msgstr "Leiho berria"
+
+msgctxt "shortcuts dialog"
+msgid "Close Window or Tab"
+msgstr "Itxi leihoa edo fitxa"
+
+msgctxt "shortcuts dialog"
+msgid "Shortcuts"
+msgstr "Lasterbideak"
+
+msgctxt "shortcuts dialog"
+msgid "Show Help"
+msgstr "Erakutsi laguntza"
+
+msgctxt "shortcuts dialog"
+msgid "Quit"
+msgstr "Irten"
+
+msgctxt "shortcuts dialog"
+msgid "Main Menu"
+msgstr ""
+
+msgid "File names cannot contain “/”"
+msgstr "Fitxategi-izenak ezin du '/' karaktererik eduki"
+
+msgid "Folder names cannot contain “/”"
+msgstr "Karpeta-izenak ezin du '/' karaktererik eduki"
+
+msgid "A file cannot be called “.” or “..”"
+msgstr "Fitxategia ezin da  “.” edo  “..” gisa izendatu"
+
+msgid "A folder cannot be called “.” or “..”"
+msgstr "Karpeta ezin da  “.” edo  “..” gisa izendatu"
+
+msgid "File name is too long"
+msgstr "Fitxategi-izena luzeegia da"
+
+msgid "Folder name is too long"
+msgstr "Karpetaren izena luzeegia da"
+
+msgid "Files with “.” at the beginning of their name are hidden"
+msgstr "Izenaren hasieran \".\" duten fitxategiak ezkutuan daude"
+
+msgid "Folders with “.” at the beginning of their name are hidden"
+msgstr "Izenaren hasieran \".\" duten karpetak ezkutuan daude"
+
+msgid "A file with that name already exists"
+msgstr "Izen hori duen fitxategia badago lehendik ere"
+
+msgid "A folder with that name already exists"
+msgstr "Direktorio hori badago lehendik ere"
+
+msgid "Oops! Something went wrong."
+msgstr "Eeeepaaa! Zerbait gaizki irten da."
+
+msgid "Unable to find “%s”. Please check the spelling and try again."
+msgstr "Ez da “%s” aurkitu. Egiaztatu ortografia eta saiatu berriro."
+
+msgid "Unable to find the requested file. Please check the spelling and try again."
+msgstr "Ez da eskatutako fitxategia aurkitu. Egiaztatu ortografia eta saiatu berriro."
+
+msgid "This location doesn’t appear to be a folder."
+msgstr "Ez dirudi kokaleku hau karpeta bat denik."
+
+msgid "Don’t have permission to access the requested location."
+msgstr "Ez duzu eskatutako kokalekua atzitzeko baimenik."
+
+msgid "“%s” locations are not supported."
+msgstr "“%s” helbideak ez daude onartuta."
+
+msgid "Unable to handle this kind of location."
+msgstr "Ezin da honelako helbiderik kudeatu."
+
+msgid "Unhandled error message: %s"
+msgstr "Kudeatu gabeko errorea: %s"
+
+msgctxt "Noun"
+msgid "Copy"
+msgstr "Kopia"
+
+msgctxt "Noun"
+msgid "Copy %zu"
+msgstr "Kopiatu %zu"
+
+msgid "Failed to Copy Files"
+msgstr ""
+
+msgid "Failed to Move Files"
+msgstr ""
+
+msgid "Folder Cannot Be Copied Into Itself"
+msgstr ""
+
+msgid "Folder Cannot Be Moved Into Itself"
+msgstr ""
+
+msgid "The destination folder is inside the source folder."
+msgstr "Helburuko karpeta iturburuaren barruan kokatuta dago."
+
+msgid "There was an error copying the file into %s."
+msgstr "Errorea gertatu da fitxategia “%s”(e)n kopiatzean."
+
+msgid "There was an error moving the file into %s."
+msgstr "Errorea gertatu da fitxategia “%s”(e)ra eramatean."
+
+msgid "Failed to Delete Files"
+msgstr ""
+
+msgid "%s"
+msgstr ""
+
+msgid "The item could not be renamed."
+msgstr "Ezin izan da elementua berrizendatu."
+
+msgid "The name “%s” is already used in this location. Please use a different name."
+msgstr "“%s” izena jadanik erabiltzen ari da kokaleku honetan. Erabili beste izen bat."
+
+msgid "There is no “%s” in this location. Perhaps it was just moved or deleted?"
+msgstr "“%s” ez dago kokaleku honetan. Agian ezabatu edo lekuz aldatu da?"
+
+msgid "You do not have the permissions necessary to rename “%s”."
+msgstr "Ez duzu behar adina baimenik “%s”(r)i izena aldatzeko."
+
+msgid "The name “%s” is not valid. Please use a different name."
+msgstr "“%s” ez da baliozko izena. Erabili beste izen bat."
+
+msgid "The name “%s” is too long. Please use a different name."
+msgstr "“%s” izena luzeegia da. Erabili beste izen bat."
+
+msgid "Could not rename “%s” because a process is using it. If it's open in another application, close it before renaming it."
+msgstr "“%s” ezin da izenez aldatu prozesu bat hura erabiltzen ari delako. Beste aplikazio batean dago irekita, itxi aplikazio hori izenez aldatu baino lehen."
+
+msgid "Sorry, could not rename “%s” to “%s”: %s"
+msgstr "Ezin izan da “%s” izenaren ordez “%s” ipini: %s"
+
+msgid "Failed to Create Directory “%s”"
+msgstr ""
+
+msgid "There was an error creating the directory in %s."
+msgstr "Errorea gertatu da direktorioa sortzean “%s”(e)n."
+
+msgid "Failed to Move Files to Trash"
+msgstr ""
+
+msgid "The item cannot be restored from trash"
+msgstr "Ezin da elementua zakarrontzitik berreskuratu"
+
+msgid "Could not determine original location of “%s” "
+msgstr "Ezin izan da “%s”(r)en jatorrizko kokalekua zehaztu "
+
+msgid "_Undo Copy"
+msgstr "_Desegin kopiatzea"
+
+msgid "_Redo Copy"
+msgstr "_Berregin kopiatzea"
+
+msgid "_Undo Copy %d item"
+msgid_plural "_Undo Copy %d items"
+msgstr[0] "_Desegin elementu %d kopiatzea"
+msgstr[1] "_Desegin %d elementu kopiatzea"
+
+msgid "_Redo Copy %d item"
+msgid_plural "_Redo Copy %d items"
+msgstr[0] "_Berregin elementu %d kopiatzea"
+msgstr[1] "_Berregin %d elementu kopiatzea"
+
+msgid "_Undo Duplicate"
+msgstr "_Desegin bikoiztea"
+
+msgid "_Redo Duplicate"
+msgstr "_Berregin bikoiztea"
+
+msgid "_Undo Duplicate %d item"
+msgid_plural "_Undo Duplicate %d items"
+msgstr[0] "_Desegin elementu %d bikoiztea"
+msgstr[1] "_Desegin %d elementu bikoiztea"
+
+msgid "_Redo Duplicate %d item"
+msgid_plural "_Redo Duplicate %d items"
+msgstr[0] "_Berregin elementu %d bikoiztea"
+msgstr[1] "_Berregin %d elementu bikoiztea"
+
+msgid "_Undo Move"
+msgstr "_Desegin lekuz aldatzea"
+
+msgid "_Redo Move"
+msgstr "_Berregin lekuz aldatzea"
+
+msgid "_Undo Move %d item"
+msgid_plural "_Undo Move %d items"
+msgstr[0] "_Desegin elementu %d lekuz aldatzea"
+msgstr[1] "_Desegin %d elementu lekuz aldatzea"
+
+msgid "_Redo Move %d item"
+msgid_plural "_Redo Move %d items"
+msgstr[0] "_Berregin elementu %d lekuz aldatzea"
+msgstr[1] "_Berregin %d elementu lekuz aldatzea"
+
+msgid "_Undo Rename"
+msgstr "_Desegin izena aldatzea"
+
+msgid "_Redo Rename"
+msgstr "_Berregin izena aldatzea"
+
+msgid "_Undo Trash"
+msgstr "_Desegin zakarrontzia"
+
+msgid "_Redo Trash"
+msgstr "_Berregin zakarrontzira"
+
+msgid "_Undo Create Folder"
+msgstr "_Desegin karpeta sortzea"
+
+msgid "_Redo Create Folder"
+msgstr "_Berregin karpeta sortzea"
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "folder;manager;explore;disk;filesystem;"
+msgstr ""
+
+msgid "New Window"
+msgstr "Leiho berria"
+
+msgid "Files is the file manager of the atomos Desktop. It provides a simple and integrated way of managing your files and browsing your file system."
+msgstr ""
+
+msgid "Default folder viewer"
+msgstr "Karpeta-ikustaile lehenetsia"
+
+msgid "When a folder is visited this viewer is used."
+msgstr ""
+
+msgid "Default sort order"
+msgstr "Ordena lehenetsia"
+
+msgid "The default sort-order for viewed items."
+msgstr ""
+
+msgid "Reverse sort order in new windows"
+msgstr "Alderantzikatu leiho berrien ordena"
+
+msgid "If true, files in new windows will be sorted in reverse order. I.e., if sorted by name, then instead of sorting the files from “a” to “z”, they will be sorted from “z” to “a”; if sorted by size, instead of being incrementally they will be sorted decrementally."
+msgstr "Egia bada, leiho berrietako fitxategiak alderantzizko ordenan erakutsiko dira. Adibidez, izenaren arabera ordenatuta badaude, “a” -> “z” ordena erabili ordez “z” -> “a” ordena erabiliko dute;  tamainaren arabera ordenatuta badaude, handienetik txikienera ordenatuko dira."
+
+msgid "Show hidden files"
+msgstr ""
+
+msgid "Whether files and folders whose names start with a dot, or that a folder's “.hidden” file names, are shown."
+msgstr ""
+
+msgid "Show thumbnails"
+msgstr ""
+
+msgid "Whether an image is shown by a thumbnail of itself rather than by its type's icon. Images are decoded by a confined helper."
+msgstr ""
+
+msgid "Maximum image size for thumbnailing"
+msgstr "Koadro txikian sartzeko irudiaren gehieneko tamaina"
+
+msgid "Images over this size (in megabytes) won’t be thumbnailed. The purpose of this setting is to avoid thumbnailing large images that may take a long time to load or use lots of memory."
+msgstr "Tamaina hau baina handiagoak diren irudiak (megabyte-etan) ez dira koadro txikietan bihurtuko. Ezarpen honen xedea da irudi handien koadro txikiak saihestea, denbora edo memoria asko behar baitezakete kargatzeko."
+
+msgid "Show the sidebar"
+msgstr ""
+
+msgid "If set to true, the sidebar is shown in new windows."
+msgstr ""
+
+msgid "Window width"
+msgstr ""
+
+msgid "The width of the main window, kept when it closes."
+msgstr ""
+
+msgid "Window height"
+msgstr ""
+
+msgid "The height of the main window, kept when it closes."
+msgstr ""
+
+msgid "Whether the navigation window should be maximized"
+msgstr "Nabigazio-leihoa maximizatu behar den edo ez"
+
+msgid "Whether the navigation window should be maximized by default."
+msgstr "Nabigazio-leihoa lehenespenez maximizatu behar den edo ez."

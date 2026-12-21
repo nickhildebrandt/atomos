@@ -1,0 +1,825 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-files\n"
+"PO-Revision-Date: 2025-06-25 15:50+0700\n"
+"Last-Translator: Phan Quang Khánh\n"
+"Language-Team: Vietnamese\n"
+"Language: vi\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+
+msgid "New _Window"
+msgstr "Cửa _sổ mới"
+
+msgid "_Undo"
+msgstr "_Hoàn lại"
+
+msgid "_Redo"
+msgstr "_Làm lại"
+
+msgid "_List View"
+msgstr ""
+
+msgid "_Grid View"
+msgstr ""
+
+#. Translators: a menu item in a group of sorting options in a toolbar menu, with criterions such as "A-Z" or "Last Modified".
+msgctxt "menu item"
+msgid "Sort"
+msgstr "Sắp xếp"
+
+#. This is used to sort by name in the toolbar view menu
+msgctxt "Sort Criterion"
+msgid "_A-Z"
+msgstr "_A-Z"
+
+#. This is used to sort by name, in descending order in the toolbar view menu
+msgctxt "Sort Criterion"
+msgid "_Z-A"
+msgstr "_Z-A"
+
+msgid "Last _Modified"
+msgstr "Lần _sửa cuối"
+
+msgid "_First Modified"
+msgstr "Lần sửa đầ_u"
+
+msgid "_Size"
+msgstr "_Cỡ"
+
+msgid "_Type"
+msgstr "_Kiểu"
+
+msgid "Show _Hidden Files"
+msgstr "Hiện tập tin ẩ_n"
+
+msgid "_Open"
+msgstr "_Mở"
+
+msgid "Cu_t"
+msgstr "Cắ_t"
+
+msgid "_Copy"
+msgstr "_Sao chép"
+
+msgid "Rena_me…"
+msgstr "Đổ_i tên…"
+
+msgid "Mo_ve to Trash"
+msgstr "Cho _vào “Thùng rác”"
+
+msgid "Restore From Tras_h"
+msgstr ""
+
+msgid "_Delete Permanently…"
+msgstr "_Xóa vĩnh viễn…"
+
+msgid "_Star"
+msgstr ""
+
+msgid "Un_star"
+msgstr ""
+
+msgid "New _Folder…"
+msgstr "Thư _mục mới…"
+
+msgid "_Paste"
+msgstr "_Dán"
+
+msgid "Select _All"
+msgstr "Chọn _tất cả"
+
+msgid "Empty _Trash…"
+msgstr "Đổ rác đi…"
+
+msgid "Files"
+msgstr "Tập tin"
+
+msgid "Main Menu"
+msgstr "Trình đơn chính"
+
+msgid "Show Sidebar"
+msgstr "Hiển thị khung bên"
+
+msgid "Back"
+msgstr "Kế trước"
+
+msgid "Forward"
+msgstr "Kế tiếp"
+
+msgid "New Folder"
+msgstr "Thư mục mới"
+
+msgid "List View"
+msgstr "Xem kiểu liệt kê"
+
+msgid "Only the first results are shown. Search a smaller folder to see every match."
+msgstr ""
+
+msgid "_Empty Trash…"
+msgstr "Dọn Thùng rác…"
+
+msgid "Content View"
+msgstr "Xem nội dung"
+
+msgid "Name"
+msgstr "Tên"
+
+msgid "Size"
+msgstr "Kích cỡ"
+
+msgid "Location"
+msgstr ""
+
+msgid "Modified"
+msgstr "Đã sửa đổi"
+
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgid "translator-credits"
+msgstr "Nhóm Việt hóa GNOME <gnome-vi-list@gnome.org>"
+
+msgid "_Preferences"
+msgstr "Tù_y chỉnh"
+
+msgid "_Keyboard Shortcuts"
+msgstr "_Phím tắt"
+
+msgid "_Help"
+msgstr "Trợ g_iúp"
+
+msgid "Part of the atomos Desktop."
+msgstr ""
+
+#. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
+msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
+msgstr ""
+
+#. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
+msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
+msgstr ""
+
+#. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
+msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
+msgstr ""
+
+#. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
+msgid "Authors of %s"
+msgstr ""
+
+msgid "GNU General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU General Public License, version 3 or later"
+msgstr ""
+
+msgid "GNU Library General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 2.1 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 3 or later"
+msgstr ""
+
+msgid "Apache License, Version 2.0"
+msgstr ""
+
+msgid "The manual is not installed"
+msgstr ""
+
+msgid "The manual could not be opened"
+msgstr ""
+
+msgid "Operations"
+msgstr ""
+
+msgid "Cancel"
+msgstr "Hủy"
+
+msgid "Finished"
+msgstr ""
+
+msgid "Cancelled"
+msgstr "Đã hủy"
+
+#. Translators: %d is how many operations ended while no window of the app was open
+msgid "%d operation has ended"
+msgid_plural "%d operations have ended"
+msgstr[0] ""
+
+msgid "Operations are running"
+msgstr ""
+
+msgid "Search"
+msgstr "Tìm kiếm"
+
+msgid "View Options"
+msgstr "Tùy chọn hiển thị"
+
+msgid "Access and organize files"
+msgstr "Truy cập và sắp xếp tập tin"
+
+msgid "_About Files"
+msgstr "_Giới thiệu"
+
+msgid "Show the version of the program."
+msgstr "Hiển thị phiên bản của chương trình."
+
+msgid "[URI…]"
+msgstr "[URI…]"
+
+msgid "Home"
+msgstr "Thư mục riêng"
+
+msgid "Open Personal Folder"
+msgstr "Mở thư mục cá nhân"
+
+msgid "Recent"
+msgstr "Mới dùng"
+
+msgid "Recent Files"
+msgstr "Tập tin gần đây"
+
+msgid "Starred"
+msgstr "Được đánh sao"
+
+msgid "Starred Files"
+msgstr "Tập tin được đánh sao"
+
+msgid "Trash"
+msgstr "Thùng rác"
+
+msgid "Open Trash"
+msgstr "Mở thùng rác"
+
+msgid "Operating System"
+msgstr "Hệ điều hành"
+
+msgid "_Folder Name"
+msgstr "Tên thư mục"
+
+msgid "_Create"
+msgstr "Tạo"
+
+msgid "Rename File"
+msgstr "Đổi tên tập tin"
+
+msgid "Rename Folder"
+msgstr "Đổi tên thư mục"
+
+msgid "New Filename"
+msgstr "Tên tập tin mới"
+
+msgid "_Rename"
+msgstr "Đổ_i tên"
+
+msgid "Folder is Empty"
+msgstr "Thư mục trống rỗng"
+
+msgid "No Results Found"
+msgstr "Không tìm thấy kết quả nào"
+
+msgid "Trash is Empty"
+msgstr "Thùng rác trống rỗng"
+
+msgid "No Starred Files"
+msgstr "Không có tập tin nào được đánh sao"
+
+msgid "No Recent Files"
+msgstr "Không có tập tin mới dùng nào"
+
+msgid "Loading…"
+msgstr "Đang tải…"
+
+msgid "Searching…"
+msgstr "Tìm kiếm…"
+
+#. Translators: only one item has been changed and %s is its name.
+msgid "“%s” moved to trash"
+msgstr "Đã chuyển “%s” vào thùng rác"
+
+#. Translators: %d is a number of files.
+msgid "%d file moved to trash"
+msgid_plural "%d files moved to trash"
+msgstr[0] "%d tập tin đã được cho vào thùng rác"
+
+#. Translators: only one item has been changed and %s is its name.
+msgid "“%s” unstarred"
+msgstr "Đã bỏ sao “%s”"
+
+#. Translators: %d is a number of files.
+msgid "%d file unstarred"
+msgid_plural "%d files unstarred"
+msgstr[0] "Đã bỏ sao %d tập tin"
+
+msgid "Undo"
+msgstr "Hoàn tác"
+
+#. Translators: the first %s is the name of a file, the second the name of the folder it goes to.
+msgid "Copying “%s” to “%s”"
+msgstr "Đang chép “%s” đến “%s”"
+
+#. Translators: %d is a number of files, %s the name of the folder they go to.
+msgid "Copying %'d file to “%s”"
+msgid_plural "Copying %'d files to “%s”"
+msgstr[0] "Đang chép %'d tập tin sang “%s”"
+
+#. Translators: the first %s is the name of a file, the second the name of the folder it goes to.
+msgid "Moving “%s” to “%s”"
+msgstr "Đang chuyển “%s” sang “%s”"
+
+#. Translators: %d is a number of files, %s the name of the folder they go to.
+msgid "Moving %'d file to “%s”"
+msgid_plural "Moving %'d files to “%s”"
+msgstr[0] "Đang chuyển %'d tập tin sang “%s”"
+
+#. Translators: %s is the name of a file or folder.
+msgid "Trashing “%s”"
+msgstr "Đang cho “%s” vào thùng rác"
+
+#. Translators: %d is a number of files.
+msgid "Trashing %'d file"
+msgid_plural "Trashing %'d files"
+msgstr[0] "Đang cho %'d tập tin vào thùng rác"
+
+#. Translators: %s is the name of a file or folder.
+msgid "Could Not Display “%s”"
+msgstr "Không thể hiển thị “%s”"
+
+#. Translators: %s is a type of file, such as PNG image.
+msgid "There is no app installed for “%s” files"
+msgstr "Không có ứng dụng nào được cài đặt để xử lý tập tin “%s”"
+
+#. Translators: %s is the name of a file or folder.
+msgid "Unable to access “%s”"
+msgstr "Không thể truy cập “%s”"
+
+msgid "Cannot paste files into Starred"
+msgstr "Không thể dán tập tin vào mục Đã đánh sao"
+
+msgid "Cannot paste files into Recent"
+msgstr "Không thể dán tập tin vào mục Gần đây"
+
+msgid "Cannot paste files into Trash"
+msgstr "Không thể dán tập tin vào Thùng rác"
+
+#. Translators: %s is the name of a file or folder.
+msgid "Restoring “%s”"
+msgstr ""
+
+#. Translators: %d is a number of files.
+msgid "Restoring %'d file"
+msgid_plural "Restoring %'d files"
+msgstr[0] ""
+
+msgid "The operation could not be finished."
+msgstr ""
+
+#. Translators: %s is the name of a file or folder.
+msgid "Permanently Delete “%s”?"
+msgstr "Xóa vĩnh viễn “%s”>"
+
+#. Translators: %d is a number of files.
+msgid "Permanently Delete %'d Selected Item?"
+msgid_plural "Permanently Delete %'d Selected Items?"
+msgstr[0] "Chắc chắn xóa vĩnh viễn %'d mục đã chọn?"
+
+msgid "Permanently deleted items can not be restored"
+msgstr "Các mục đã xoá vĩnh viễn không thể khôi phục"
+
+msgid "_Delete"
+msgstr "_Xóa"
+
+msgid "_Cancel"
+msgstr "_Hủy"
+
+msgid "Empty Trash?"
+msgstr "Dọn thùng rác?"
+
+msgid "All items in the Trash will be permanently deleted"
+msgstr "Mọi thứ trong thùng rác sẽ bị xóa vĩnh viễn"
+
+msgid "Empty _Trash"
+msgstr "Đổ _rác"
+
+msgid "Emptying Trash"
+msgstr "Đang làm trống thùng rác"
+
+#. Translators: %s is the name of a file or folder.
+msgid "Deleting “%s”"
+msgstr "Đang xóa “%s”"
+
+#. Translators: %d is a number of files.
+msgid "Deleting %'d file"
+msgid_plural "Deleting %'d files"
+msgstr[0] "Đang xóa %'d tập tin"
+
+msgctxt "shortcuts dialog"
+msgid "App"
+msgstr "Ứng dụng"
+
+msgctxt "shortcuts dialog"
+msgid "Actions"
+msgstr "Hành động"
+
+msgctxt "shortcuts dialog"
+msgid "View"
+msgstr "Xem"
+
+msgctxt "shortcuts dialog"
+msgid "Select"
+msgstr "Chọn"
+
+msgctxt "shortcuts dialog"
+msgid "Navigation"
+msgstr "Điều hướng"
+
+msgctxt "shortcuts dialog"
+msgid "Search"
+msgstr "Tìm kiếm"
+
+msgctxt "shortcuts dialog"
+msgid "Windows & Tabs"
+msgstr "Cửa sổ và thẻ"
+
+msgctxt "shortcuts dialog"
+msgid "Open"
+msgstr "Mở"
+
+msgctxt "shortcuts dialog"
+msgid "Open Context Menu"
+msgstr "Mở trình đơn ngữ cảnh"
+
+msgctxt "shortcuts dialog"
+msgid "Create Folder"
+msgstr "Tạo thư mục"
+
+msgctxt "shortcuts dialog"
+msgid "Cut"
+msgstr "Cắt"
+
+msgctxt "shortcuts dialog"
+msgid "Copy"
+msgstr "Sao chép"
+
+msgctxt "shortcuts dialog"
+msgid "Paste"
+msgstr "Dán"
+
+msgctxt "shortcuts dialog"
+msgid "Rename"
+msgstr "Đổi tên"
+
+msgctxt "shortcuts dialog"
+msgid "Undo"
+msgstr "Hoàn tác"
+
+msgctxt "shortcuts dialog"
+msgid "Redo"
+msgstr "Làm lại"
+
+msgctxt "shortcuts dialog"
+msgid "Move to Trash"
+msgstr "Cho _vào Thùng rác"
+
+msgctxt "shortcuts dialog"
+msgid "List View"
+msgstr "Xem kiểu danh sách"
+
+msgctxt "shortcuts dialog"
+msgid "Grid View"
+msgstr "Xem kiểu lưới"
+
+msgctxt "shortcuts dialog"
+msgid "Refresh View"
+msgstr "Làm mới"
+
+msgctxt "shortcuts dialog"
+msgid "Show/Hide Hidden Files"
+msgstr "Hiện/ẩn các tập tin ẩn"
+
+msgctxt "shortcuts dialog"
+msgid "Show/Hide Sidebar"
+msgstr "Hiện/ẩn khung bên"
+
+msgctxt "shortcuts dialog"
+msgid "Select All"
+msgstr "Chọn tất cả"
+
+msgctxt "shortcuts dialog"
+msgid "Go Back"
+msgstr "Về trước"
+
+msgctxt "shortcuts dialog"
+msgid "Go Forward"
+msgstr "Đi tiếp"
+
+msgctxt "shortcuts dialog"
+msgid "Go Up"
+msgstr "Đi lên"
+
+msgctxt "shortcuts dialog"
+msgid "Go to Home Folder"
+msgstr "Đến thư mục riêng"
+
+msgctxt "shortcuts dialog"
+msgid "Enter Location"
+msgstr "Nhập vị trí"
+
+msgctxt "shortcuts dialog"
+msgid "Location Bar With Root Location"
+msgstr "Thanh vị trí với vị trí gốc"
+
+msgctxt "shortcuts dialog"
+msgid "Location Bar With Home Location"
+msgstr "Thanh vị trí với vị trí thư mục riêng"
+
+msgctxt "shortcuts dialog"
+msgid "Search Current Folder"
+msgstr "Tìm kiếm trong thư mục hiện tại"
+
+msgctxt "shortcuts dialog"
+msgid "New Window"
+msgstr "Cửa sổ mới"
+
+msgctxt "shortcuts dialog"
+msgid "Close Window or Tab"
+msgstr "Đóng cửa sổ hoặc thẻ"
+
+msgctxt "shortcuts dialog"
+msgid "Shortcuts"
+msgstr "Phím tắt"
+
+msgctxt "shortcuts dialog"
+msgid "Show Help"
+msgstr "Hiển thị trợ giúp"
+
+msgctxt "shortcuts dialog"
+msgid "Quit"
+msgstr "Thoát"
+
+msgctxt "shortcuts dialog"
+msgid "Main Menu"
+msgstr ""
+
+msgid "File names cannot contain “/”"
+msgstr "Tên tập tin không được phép chứa ký tự “/”"
+
+msgid "Folder names cannot contain “/”"
+msgstr "Tên thư mục không được phép chứa ký tự “/”"
+
+msgid "A file cannot be called “.” or “..”"
+msgstr "Một tập tin không được phép đặt tên là “.” hoặc “..”"
+
+msgid "A folder cannot be called “.” or “..”"
+msgstr "Một thư mục không được phép gọi là “.” hoặc “..”"
+
+msgid "File name is too long"
+msgstr "Tên tập tin quá dài"
+
+msgid "Folder name is too long"
+msgstr "Tên thư mục là quá dài"
+
+msgid "Files with “.” at the beginning of their name are hidden"
+msgstr "Tập tin có dấu “.” ở đầu tên sẽ bị ẩn đi."
+
+msgid "Folders with “.” at the beginning of their name are hidden"
+msgstr "Thư mục có dấu “.” ở đầu tên sẽ bị ẩn đi"
+
+msgid "A file with that name already exists"
+msgstr "Đã có tập tin trùng tên"
+
+msgid "A folder with that name already exists"
+msgstr "Đã có thư mục trùng tên"
+
+msgid "Oops! Something went wrong."
+msgstr "Á! Có cái gì đó sai."
+
+msgid "Unable to find “%s”. Please check the spelling and try again."
+msgstr "Không tìm thấy “%s”. Hãy kiểm tra lại lỗi chính tả và thử lại một lần nữa."
+
+msgid "Unable to find the requested file. Please check the spelling and try again."
+msgstr "Không tìm thấy tập tin yêu cầu. Hãy kiểm tra lại lỗi chính tả và thử lại một lần nữa."
+
+msgid "This location doesn’t appear to be a folder."
+msgstr "Địa chỉ này có vẻ không phải là thư mục."
+
+msgid "Don’t have permission to access the requested location."
+msgstr "Bạn không có quyền truy cập đến thư mục yêu cầu."
+
+msgid "“%s” locations are not supported."
+msgstr "Không hỗ trợ vị trí “%s”."
+
+msgid "Unable to handle this kind of location."
+msgstr "Không thể xử lý kiểu vị trí này."
+
+msgid "Unhandled error message: %s"
+msgstr "Thông báo lỗi không được xử lý: %s"
+
+msgctxt "Noun"
+msgid "Copy"
+msgstr "Sao chép"
+
+msgctxt "Noun"
+msgid "Copy %zu"
+msgstr "Sao chép %zu"
+
+msgid "Failed to Copy Files"
+msgstr ""
+
+msgid "Failed to Move Files"
+msgstr ""
+
+msgid "Folder Cannot Be Copied Into Itself"
+msgstr ""
+
+msgid "Folder Cannot Be Moved Into Itself"
+msgstr ""
+
+msgid "The destination folder is inside the source folder."
+msgstr "Thư mục đích nằm bên trong thư mục nguồn."
+
+msgid "There was an error copying the file into %s."
+msgstr "Gặp lỗi khi sao chép tập tin vào %s."
+
+msgid "There was an error moving the file into %s."
+msgstr "Gặp lỗi khi di chuyển tập tin vào %s."
+
+msgid "Failed to Delete Files"
+msgstr ""
+
+msgid "%s"
+msgstr ""
+
+msgid "The item could not be renamed."
+msgstr "Không thể đổi tên mục tin."
+
+msgid "The name “%s” is already used in this location. Please use a different name."
+msgstr "Tên “%s” đã được dùng trong thư mục này. Hãy dùng tên khác."
+
+msgid "There is no “%s” in this location. Perhaps it was just moved or deleted?"
+msgstr "Không có “%s” trong thư mục này. Có lẽ nó vừa bị chuyển hoặc xóa đi?"
+
+msgid "You do not have the permissions necessary to rename “%s”."
+msgstr "Bạn không có đủ quyền cần thiết để đổi tên của “%s”."
+
+msgid "The name “%s” is not valid. Please use a different name."
+msgstr "Tên “%s” không hợp lệ. Hãy dùng một tên khác."
+
+msgid "The name “%s” is too long. Please use a different name."
+msgstr "Tên “%s” quá dài. Vui lòng dùng tên khác."
+
+msgid "Could not rename “%s” because a process is using it. If it's open in another application, close it before renaming it."
+msgstr "Không thể đổi tên “%s” vì một tiến trình đang sử dụng nó. Nếu nó đang mở trong một ứng dụng khác, hãy đóng nó trước khi đổi tên nó."
+
+msgid "Sorry, could not rename “%s” to “%s”: %s"
+msgstr "Rất tiếc, không thể đổi tên “%s” thành “%s”: %s"
+
+msgid "Failed to Create Directory “%s”"
+msgstr ""
+
+msgid "There was an error creating the directory in %s."
+msgstr "Gặp lỗi khi tạo thư mục trong %s."
+
+msgid "Failed to Move Files to Trash"
+msgstr ""
+
+msgid "The item cannot be restored from trash"
+msgstr "Không thể khôi phục mục được chọn từ thùng rác"
+
+msgid "Could not determine original location of “%s” "
+msgstr "Không thể xác định vị trí gốc của “%s” "
+
+msgid "_Undo Copy"
+msgstr "_Hoàn lại chép"
+
+msgid "_Redo Copy"
+msgstr "_Làm lại chép"
+
+msgid "_Undo Copy %d item"
+msgid_plural "_Undo Copy %d items"
+msgstr[0] "_Hoàn lại chép %d mục"
+
+msgid "_Redo Copy %d item"
+msgid_plural "_Redo Copy %d items"
+msgstr[0] "_Làm lại chép %d mục"
+
+msgid "_Undo Duplicate"
+msgstr "_Hoàn lại nhân đôi"
+
+msgid "_Redo Duplicate"
+msgstr "_Làm lại nhân đôi"
+
+msgid "_Undo Duplicate %d item"
+msgid_plural "_Undo Duplicate %d items"
+msgstr[0] "_Hoàn lại nhân đôi %d mục"
+
+msgid "_Redo Duplicate %d item"
+msgid_plural "_Redo Duplicate %d items"
+msgstr[0] "_Làm lại nhân đôi %d mục"
+
+msgid "_Undo Move"
+msgstr "_Hoàn lại di chuyển"
+
+msgid "_Redo Move"
+msgstr "_Làm lại di chuyển"
+
+msgid "_Undo Move %d item"
+msgid_plural "_Undo Move %d items"
+msgstr[0] "_Hoàn lại việc chuyển %d mục"
+
+msgid "_Redo Move %d item"
+msgid_plural "_Redo Move %d items"
+msgstr[0] "_Làm lại việc chuyển %d mục"
+
+msgid "_Undo Rename"
+msgstr "_Hoàn lại đổi tên"
+
+msgid "_Redo Rename"
+msgstr "_Làm lại đổi tên"
+
+msgid "_Undo Trash"
+msgstr "_Hoàn lại cho vào thùng rác"
+
+msgid "_Redo Trash"
+msgstr "_Làm lại cho vào thùng rác"
+
+msgid "_Undo Create Folder"
+msgstr "_Hoàn lại tạo thư mục mới"
+
+msgid "_Redo Create Folder"
+msgstr "_Làm lại tạo thư mục mới"
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "folder;manager;explore;disk;filesystem;"
+msgstr ""
+
+msgid "New Window"
+msgstr "Cửa sổ mới"
+
+msgid "Files is the file manager of the atomos Desktop. It provides a simple and integrated way of managing your files and browsing your file system."
+msgstr ""
+
+msgid "Default folder viewer"
+msgstr "Kiểu trình bày thư mục mặc định"
+
+msgid "When a folder is visited this viewer is used."
+msgstr ""
+
+msgid "Default sort order"
+msgstr "Thứ tự sắp xếp mặc định"
+
+msgid "The default sort-order for viewed items."
+msgstr ""
+
+msgid "Reverse sort order in new windows"
+msgstr "Đảo lại thứ tự sắp xếp trong cửa sổ mới"
+
+msgid "If true, files in new windows will be sorted in reverse order. I.e., if sorted by name, then instead of sorting the files from “a” to “z”, they will be sorted from “z” to “a”; if sorted by size, instead of being incrementally they will be sorted decrementally."
+msgstr "Nếu đúng, tập tin với những cửa sổ mới sẽ được sắp xếp theo thứ tự ngược. Vd: nếu sắp theo tên thì sắp từ “z” đến “a” thay vì từ “a” đến “z”; nếu sắp theo kích cỡ, sắp theo thứ tự giảm thay vì tăng."
+
+msgid "Show hidden files"
+msgstr ""
+
+msgid "Whether files and folders whose names start with a dot, or that a folder's “.hidden” file names, are shown."
+msgstr ""
+
+msgid "Show thumbnails"
+msgstr ""
+
+msgid "Whether an image is shown by a thumbnail of itself rather than by its type's icon. Images are decoded by a confined helper."
+msgstr ""
+
+msgid "Maximum image size for thumbnailing"
+msgstr "Kích cỡ ảnh tối đa để tạo ảnh xem truớc"
+
+msgid "Images over this size (in megabytes) won’t be thumbnailed. The purpose of this setting is to avoid thumbnailing large images that may take a long time to load or use lots of memory."
+msgstr "Ảnh lớn hơn kích cỡ này (tính bằng megabyte) sẽ không được tạo ảnh dạng thu nhỏ. Mục đích của cài đặt này là tránh phải tạo ảnh dạng thu nhỏ cho những tập tin có kích thước lớn làm mất nhiều thời gian để tải và dùng nhiều bộ nhớ."
+
+msgid "Show the sidebar"
+msgstr ""
+
+msgid "If set to true, the sidebar is shown in new windows."
+msgstr ""
+
+msgid "Window width"
+msgstr ""
+
+msgid "The width of the main window, kept when it closes."
+msgstr ""
+
+msgid "Window height"
+msgstr ""
+
+msgid "The height of the main window, kept when it closes."
+msgstr ""
+
+msgid "Whether the navigation window should be maximized"
+msgstr "Có để cửa sổ điều hướng phóng to hết cỡ không"
+
+msgid "Whether the navigation window should be maximized by default."
+msgstr "Có mặc định phóng to cửa sổ không."

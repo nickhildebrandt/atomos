@@ -1,0 +1,66 @@
+# The name of a copy: nautilus_filename_for_copy and
+# nautilus_filename_for_conflict of GNOME Files 52 (src/nautilus-filename-
+# utilities.c), each with an increment of one and no length bound, which
+# conflict::for_copy and conflict::for_conflict port. A row: the function
+# (copy, copy-folder for a folder's name, conflict), a tab, the name, a tab,
+# the name made, a tab, where the row comes from -- upstream's
+# test/displayless/test-filename-utilities.c and its line, or "port" for a
+# row the port adds from upstream's code, the C library's sscanf(3) read as
+# upstream reads with it. No row departs.
+copy	(Copy)	(Copy) (Copy)	test-filename-utilities.c:46
+copy	foo	foo (Copy)	test-filename-utilities.c:47
+copy	.bashrc	.bashrc (Copy)	test-filename-utilities.c:48
+copy	.foo.txt	.foo (Copy).txt	test-filename-utilities.c:49
+copy	foo foo	foo foo (Copy)	test-filename-utilities.c:50
+copy	foo.txt	foo (Copy).txt	test-filename-utilities.c:51
+copy	foo foo.txt	foo foo (Copy).txt	test-filename-utilities.c:52
+copy	foo foo.txt txt	foo foo.txt txt (Copy)	test-filename-utilities.c:53
+copy	foo...txt	foo.. (Copy).txt	test-filename-utilities.c:54
+copy	foo...	foo... (Copy)	test-filename-utilities.c:55
+copy	foo (Copy)	foo (Copy 2)	test-filename-utilities.c:58
+copy	foo (Copy bar)	foo (Copy bar) (Copy)	test-filename-utilities.c:59
+copy	foo. (Copy)	foo. (Copy 2)	test-filename-utilities.c:60
+copy	foo (Copy).txt	foo (Copy 2).txt	test-filename-utilities.c:61
+copy	foo (Copy bar).txt	foo (Copy bar) (Copy).txt	test-filename-utilities.c:62
+copy	foo (Copy 2)	foo (Copy 3)	test-filename-utilities.c:65
+copy	foo (Copy bar 2)	foo (Copy bar 2) (Copy)	test-filename-utilities.c:66
+copy	foo (Copy 2 bar)	foo (Copy 2 bar) (Copy)	test-filename-utilities.c:67
+copy	foo (Copy 2).txt	foo (Copy 3).txt	test-filename-utilities.c:68
+copy	foo foo (Copy 2).txt	foo foo (Copy 3).txt	test-filename-utilities.c:69
+copy	foo (Copy 13)	foo (Copy 14)	test-filename-utilities.c:70
+copy-folder	dir.with.dots	dir.with.dots (Copy)	test-filename-utilities.c:84
+copy-folder	dir (Copy).dir	dir (Copy).dir (Copy)	test-filename-utilities.c:85
+conflict	foo	foo (2)	test-filename-utilities.c:99
+conflict	.bashrc	.bashrc (2)	test-filename-utilities.c:100
+conflict	.foo.txt	.foo (2).txt	test-filename-utilities.c:101
+conflict	foo foo	foo foo (2)	test-filename-utilities.c:102
+conflict	foo.txt	foo (2).txt	test-filename-utilities.c:103
+conflict	foo foo.txt	foo foo (2).txt	test-filename-utilities.c:104
+conflict	foo foo.txt txt	foo foo.txt txt (2)	test-filename-utilities.c:105
+conflict	foo...txt	foo.. (2).txt	test-filename-utilities.c:106
+conflict	foo...	foo... (2)	test-filename-utilities.c:107
+conflict	foo. (2)	foo. (3)	test-filename-utilities.c:108
+conflict	foo (2)	foo (3)	test-filename-utilities.c:109
+conflict	foo (2a)	foo (2a) (2)	test-filename-utilities.c:110
+conflict	foo (b2)	foo (b2) (2)	test-filename-utilities.c:111
+conflict	foo (2).txt	foo (3).txt	test-filename-utilities.c:112
+conflict	foo (2)	foo (3)	test-filename-utilities.c:113
+conflict	foo (2).txt	foo (3).txt	test-filename-utilities.c:114
+conflict	foo foo (2).txt	foo foo (3).txt	test-filename-utilities.c:115
+conflict	foo (13)	foo (14)	test-filename-utilities.c:116
+copy	foo (Co).txt	foo (Copy 2).txt	port
+copy	foo (Copy03)	foo (Copy 4)	port
+copy	foo (Copy 03)	foo (Copy 03) (Copy)	port
+copy	ab ()	ab (Copy 2)	port
+copy	a ()	a () (Copy)	port
+copy	 (Copy)	 (Copy) (Copy)	port
+copy	a.tar.gz	a (Copy).tar.gz	port
+copy-folder	a.tar.gz	a.tar.gz (Copy)	port
+conflict	foo (0)	foo (2)	port
+conflict	foo (1)	foo (2)	port
+conflict	foo (02)	foo (02) (2)	port
+conflict	foo ( 2)	foo ( 2) (2)	port
+conflict	foo (+2)	foo (+2) (2)	port
+conflict	foo (18446744073709551615)	foo (2)	port
+conflict	foo (99999999999999999999)	foo (2)	port
+conflict	a.tar.gz	a (2).tar.gz	port

@@ -1,0 +1,865 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-files\n"
+"PO-Revision-Date: 2026-04-21 11:48+0200\n"
+"Last-Translator: Dušan Kazik\n"
+"Language-Team: Slovak\n"
+"Language: sk\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=3; plural=(n==1) ? 1 : (n>=2 && n<=4) ? 2 : 0;\n"
+
+msgid "New _Window"
+msgstr "Nové _okno"
+
+msgid "_Undo"
+msgstr "_Späť"
+
+msgid "_Redo"
+msgstr "_Zopakovať"
+
+msgid "_List View"
+msgstr ""
+
+msgid "_Grid View"
+msgstr ""
+
+#. Translators: a menu item in a group of sorting options in a toolbar menu, with criterions such as "A-Z" or "Last Modified".
+msgctxt "menu item"
+msgid "Sort"
+msgstr "Usporiadať"
+
+#. This is used to sort by name in the toolbar view menu
+msgctxt "Sort Criterion"
+msgid "_A-Z"
+msgstr "_A-Z"
+
+#. This is used to sort by name, in descending order in the toolbar view menu
+msgctxt "Sort Criterion"
+msgid "_Z-A"
+msgstr "_Z-A"
+
+msgid "Last _Modified"
+msgstr "Posledná z_mena"
+
+msgid "_First Modified"
+msgstr "Prvá zmen_a"
+
+msgid "_Size"
+msgstr "V_eľkosť"
+
+msgid "_Type"
+msgstr "_Typ"
+
+msgid "Show _Hidden Files"
+msgstr "Zobraziť _skryté súbory"
+
+msgid "_Open"
+msgstr "_Otvoriť"
+
+msgid "Cu_t"
+msgstr "Vys_trihnúť"
+
+msgid "_Copy"
+msgstr "_Kopírovať"
+
+msgid "Rena_me…"
+msgstr "Pre_menovať…"
+
+msgid "Mo_ve to Trash"
+msgstr "Presunúť do _koša"
+
+msgid "Restore From Tras_h"
+msgstr ""
+
+msgid "_Delete Permanently…"
+msgstr "Trvale o_dstrániť…"
+
+msgid "_Star"
+msgstr ""
+
+msgid "Un_star"
+msgstr ""
+
+msgid "New _Folder…"
+msgstr "Nový _priečinok…"
+
+msgid "_Paste"
+msgstr "_Vložiť"
+
+msgid "Select _All"
+msgstr "Vybr_ať všetko"
+
+msgid "Empty _Trash…"
+msgstr "Vyprázdniť _kôš…"
+
+msgid "Files"
+msgstr "Súbory"
+
+msgid "Main Menu"
+msgstr "Hlavná ponuka"
+
+msgid "Show Sidebar"
+msgstr "Zobraziť bočný panel"
+
+msgid "Back"
+msgstr "Späť"
+
+msgid "Forward"
+msgstr "Dopredu"
+
+msgid "New Folder"
+msgstr "Nový priečinok"
+
+msgid "List View"
+msgstr "Zobrazenie zoznamu"
+
+msgid "Only the first results are shown. Search a smaller folder to see every match."
+msgstr ""
+
+msgid "_Empty Trash…"
+msgstr "_Vyprázdniť kôš…"
+
+msgid "Content View"
+msgstr "Zobrazenie obsahu"
+
+msgid "Name"
+msgstr "Názov"
+
+msgid "Size"
+msgstr "Veľkosť"
+
+msgid "Location"
+msgstr ""
+
+msgid "Modified"
+msgstr "Zmenený"
+
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgid "translator-credits"
+msgstr ""
+"Stanislav Višňovský\n"
+"Marcel Telka <marcel@telka.sk>\n"
+"Menšie úpravy: Peter Tuhársky <tuharsky@misbb.sk>\n"
+"Revízia: Pavol Šimo <palo.simo@gmail.com>\n"
+"Ivan Masár <helix84@centrum.sk>\n"
+"Revízia: Peter Mráz <etkinator@gmail.com>\n"
+"Dušan Kazik <prescott66@gmail.com>\n"
+"Peter Vágner <pvdeejay@gmail.com>\n"
+"Matej Mrenica <matejm98mthw@gmail.com>\n"
+"Jose Riha <jose1711@gmail.com>"
+
+msgid "_Preferences"
+msgstr "_Predvoľby"
+
+msgid "_Keyboard Shortcuts"
+msgstr "_Klávesové skratky"
+
+msgid "_Help"
+msgstr "_Pomocník"
+
+msgid "Part of the atomos Desktop."
+msgstr ""
+
+#. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
+msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
+msgstr ""
+
+#. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
+msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
+msgstr ""
+
+#. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
+msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
+msgstr ""
+
+#. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
+msgid "Authors of %s"
+msgstr ""
+
+msgid "GNU General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU General Public License, version 3 or later"
+msgstr ""
+
+msgid "GNU Library General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 2.1 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 3 or later"
+msgstr ""
+
+msgid "Apache License, Version 2.0"
+msgstr ""
+
+msgid "The manual is not installed"
+msgstr ""
+
+msgid "The manual could not be opened"
+msgstr ""
+
+msgid "Operations"
+msgstr ""
+
+msgid "Cancel"
+msgstr "Zrušiť"
+
+msgid "Finished"
+msgstr ""
+
+msgid "Cancelled"
+msgstr "Zrušené"
+
+#. Translators: %d is how many operations ended while no window of the app was open
+msgid "%d operation has ended"
+msgid_plural "%d operations have ended"
+msgstr[0] ""
+msgstr[1] ""
+msgstr[2] ""
+
+msgid "Operations are running"
+msgstr ""
+
+msgid "Search"
+msgstr "Vyhľadať"
+
+msgid "View Options"
+msgstr "Voľby zobrazenia"
+
+msgid "Access and organize files"
+msgstr "Pristupuje k súborom a organizuje ich"
+
+msgid "_About Files"
+msgstr "_O aplikácii Súbory"
+
+msgid "Show the version of the program."
+msgstr "Zobrazí verziu programu."
+
+msgid "[URI…]"
+msgstr "[URI…]"
+
+msgid "Home"
+msgstr "Domov"
+
+msgid "Open Personal Folder"
+msgstr "Otvoriť osobný priečinok"
+
+msgid "Recent"
+msgstr "Nedávne"
+
+msgid "Recent Files"
+msgstr "Nedávne súbory"
+
+msgid "Starred"
+msgstr "Označené hviezdičkou"
+
+msgid "Starred Files"
+msgstr "Súbory označené hviezdičkou"
+
+msgid "Trash"
+msgstr "Kôš"
+
+msgid "Open Trash"
+msgstr "Otvoriť kôš"
+
+msgid "Operating System"
+msgstr "Operačný systém"
+
+msgid "_Folder Name"
+msgstr "Názov _priečinka"
+
+msgid "_Create"
+msgstr "_Vytvoriť"
+
+msgid "Rename File"
+msgstr "Premenovanie súboru"
+
+msgid "Rename Folder"
+msgstr "Premenovanie priečinka"
+
+msgid "New Filename"
+msgstr "Nový názov súboru"
+
+msgid "_Rename"
+msgstr "P_remenovať"
+
+msgid "Folder is Empty"
+msgstr "Priečinok je prázdny"
+
+msgid "No Results Found"
+msgstr "Nenašli sa žiadne výsledky"
+
+msgid "Trash is Empty"
+msgstr "Kôš je prázdny"
+
+msgid "No Starred Files"
+msgstr "Žiadne súbory označené hviezdičkou"
+
+msgid "No Recent Files"
+msgstr "Žiadne nedávne súbory"
+
+msgid "Loading…"
+msgstr "Načítava sa…"
+
+msgid "Searching…"
+msgstr "Hľadá sa…"
+
+#. Translators: only one item has been changed and %s is its name.
+msgid "“%s” moved to trash"
+msgstr "Súbor „%s“ bol presunutý do koša"
+
+#. Translators: %d is a number of files.
+msgid "%d file moved to trash"
+msgid_plural "%d files moved to trash"
+msgstr[0] "%d súborov bolo presunutých do koša"
+msgstr[1] "%d súbor bol presunutý do koša"
+msgstr[2] "%d súbory boli presunuté do koša"
+
+#. Translators: only one item has been changed and %s is its name.
+msgid "“%s” unstarred"
+msgstr "Zrušené označenie hviezdičkou položky „%s“"
+
+#. Translators: %d is a number of files.
+msgid "%d file unstarred"
+msgid_plural "%d files unstarred"
+msgstr[0] "%d súborom zrušené označenie hviezdičkou"
+msgstr[1] "%d súboru zrušené označenie hviezdičkou"
+msgstr[2] "%d súborom zrušené označenie hviezdičkou"
+
+msgid "Undo"
+msgstr "Vrátiť"
+
+#. Translators: the first %s is the name of a file, the second the name of the folder it goes to.
+msgid "Copying “%s” to “%s”"
+msgstr "Kopíruje sa „%s“ do „%s“"
+
+#. Translators: %d is a number of files, %s the name of the folder they go to.
+msgid "Copying %'d file to “%s”"
+msgid_plural "Copying %'d files to “%s”"
+msgstr[0] "Kopíruje sa %'d súborov do „%s“"
+msgstr[1] "Kopíruje sa %'d súbor do „%s“"
+msgstr[2] "Kopírujú sa %'d súbory do „%s“"
+
+#. Translators: the first %s is the name of a file, the second the name of the folder it goes to.
+msgid "Moving “%s” to “%s”"
+msgstr "Presúva sa „%s“ do „%s“"
+
+#. Translators: %d is a number of files, %s the name of the folder they go to.
+msgid "Moving %'d file to “%s”"
+msgid_plural "Moving %'d files to “%s”"
+msgstr[0] "Presúva sa %'d súborov do „%s“"
+msgstr[1] "Presúva sa %'d súbor do „%s“"
+msgstr[2] "Presúvajú sa %'d súbory do „%s“"
+
+#. Translators: %s is the name of a file or folder.
+msgid "Trashing “%s”"
+msgstr "„%s“ sa vyhadzuje do koša"
+
+#. Translators: %d is a number of files.
+msgid "Trashing %'d file"
+msgid_plural "Trashing %'d files"
+msgstr[0] "%'d súborov sa vyhadzuje do koša"
+msgstr[1] "%'d súbor sa vyhadzuje do koša"
+msgstr[2] "%'d súbory sa vyhadzujú do koša"
+
+#. Translators: %s is the name of a file or folder.
+msgid "Could Not Display “%s”"
+msgstr "Nepodarilo sa zobraziť „%s“"
+
+#. Translators: %s is a type of file, such as PNG image.
+msgid "There is no app installed for “%s” files"
+msgstr "Pre súbory „%s“ nie je nainštalovaná žiadna aplikácia"
+
+#. Translators: %s is the name of a file or folder.
+msgid "Unable to access “%s”"
+msgstr "Nepodarilo sa získať prístup k „%s“"
+
+msgid "Cannot paste files into Starred"
+msgstr "Nie je možné vložiť súbory do Označené hviezdičkou"
+
+msgid "Cannot paste files into Recent"
+msgstr "Nie je možné vložiť súbory do Nedávnych"
+
+msgid "Cannot paste files into Trash"
+msgstr "Nie je možné vložiť súbory do koša"
+
+#. Translators: %s is the name of a file or folder.
+msgid "Restoring “%s”"
+msgstr ""
+
+#. Translators: %d is a number of files.
+msgid "Restoring %'d file"
+msgid_plural "Restoring %'d files"
+msgstr[0] ""
+msgstr[1] ""
+msgstr[2] ""
+
+msgid "The operation could not be finished."
+msgstr ""
+
+#. Translators: %s is the name of a file or folder.
+msgid "Permanently Delete “%s”?"
+msgstr "Trvalo odstrániť „%s“?"
+
+#. Translators: %d is a number of files.
+msgid "Permanently Delete %'d Selected Item?"
+msgid_plural "Permanently Delete %'d Selected Items?"
+msgstr[0] "Ste si istý, že chcete trvale odstrániť %'d vybraných položiek?"
+msgstr[1] "Ste si istý, že chcete trvale odstrániť %'d vybranú položku?"
+msgstr[2] "Ste si istý, že chcete trvale odstrániť %'d vybrané položky?"
+
+msgid "Permanently deleted items can not be restored"
+msgstr "Trvalo odstránené položky nie je možné obnoviť z koša"
+
+msgid "_Delete"
+msgstr "O_dstrániť"
+
+msgid "_Cancel"
+msgstr "_Zrušiť"
+
+msgid "Empty Trash?"
+msgstr "Vyprázdniť kôš?"
+
+msgid "All items in the Trash will be permanently deleted"
+msgstr "Všetky položky v koši budú trvale odstránené"
+
+msgid "Empty _Trash"
+msgstr "Vyprázdniť _kôš"
+
+msgid "Emptying Trash"
+msgstr "Vyprázdňuje sa kôš"
+
+#. Translators: %s is the name of a file or folder.
+msgid "Deleting “%s”"
+msgstr "„%s“ sa odstraňuje"
+
+#. Translators: %d is a number of files.
+msgid "Deleting %'d file"
+msgid_plural "Deleting %'d files"
+msgstr[0] "Odstraňuje sa %'d súborov"
+msgstr[1] "Odstraňuje sa %'d súbor"
+msgstr[2] "Odstraňujú sa %'d súbory"
+
+msgctxt "shortcuts dialog"
+msgid "App"
+msgstr "Aplikácia"
+
+msgctxt "shortcuts dialog"
+msgid "Actions"
+msgstr "Akcie"
+
+msgctxt "shortcuts dialog"
+msgid "View"
+msgstr "Zobrazenie"
+
+msgctxt "shortcuts dialog"
+msgid "Select"
+msgstr "Vybrať"
+
+msgctxt "shortcuts dialog"
+msgid "Navigation"
+msgstr "Navigácia"
+
+msgctxt "shortcuts dialog"
+msgid "Search"
+msgstr "Vyhľadať"
+
+msgctxt "shortcuts dialog"
+msgid "Windows & Tabs"
+msgstr "Okná a karty"
+
+msgctxt "shortcuts dialog"
+msgid "Open"
+msgstr "Otvoriť"
+
+msgctxt "shortcuts dialog"
+msgid "Open Context Menu"
+msgstr "Otvoriť kontextovú ponuku"
+
+msgctxt "shortcuts dialog"
+msgid "Create Folder"
+msgstr "Vytvoriť priečinok"
+
+msgctxt "shortcuts dialog"
+msgid "Cut"
+msgstr "Vystrihnúť"
+
+msgctxt "shortcuts dialog"
+msgid "Copy"
+msgstr "Kopírovať"
+
+msgctxt "shortcuts dialog"
+msgid "Paste"
+msgstr "Vložiť"
+
+msgctxt "shortcuts dialog"
+msgid "Rename"
+msgstr "Premenovať"
+
+msgctxt "shortcuts dialog"
+msgid "Undo"
+msgstr "Vrátiť"
+
+msgctxt "shortcuts dialog"
+msgid "Redo"
+msgstr "Zopakovať"
+
+msgctxt "shortcuts dialog"
+msgid "Move to Trash"
+msgstr "Presunúť do koša"
+
+msgctxt "shortcuts dialog"
+msgid "List View"
+msgstr "Zobrazenie zoznamu"
+
+msgctxt "shortcuts dialog"
+msgid "Grid View"
+msgstr "Zobrazenie mriežky"
+
+msgctxt "shortcuts dialog"
+msgid "Refresh View"
+msgstr "Obnoviť zobrazenie"
+
+msgctxt "shortcuts dialog"
+msgid "Show/Hide Hidden Files"
+msgstr "Zobraziť/skryť skryté súbory"
+
+msgctxt "shortcuts dialog"
+msgid "Show/Hide Sidebar"
+msgstr "Zobraziť/skryť postranný panel"
+
+msgctxt "shortcuts dialog"
+msgid "Select All"
+msgstr "Vybrať všetko"
+
+msgctxt "shortcuts dialog"
+msgid "Go Back"
+msgstr "Prejsť späť"
+
+msgctxt "shortcuts dialog"
+msgid "Go Forward"
+msgstr "Prejsť dopredu"
+
+msgctxt "shortcuts dialog"
+msgid "Go Up"
+msgstr "Prejsť nahor"
+
+msgctxt "shortcuts dialog"
+msgid "Go to Home Folder"
+msgstr "Prejsť do domovského priečinku"
+
+msgctxt "shortcuts dialog"
+msgid "Enter Location"
+msgstr "Zadať umiestnenie"
+
+msgctxt "shortcuts dialog"
+msgid "Location Bar With Root Location"
+msgstr "Lišta umiestnenia s koreňovým umiestnením"
+
+msgctxt "shortcuts dialog"
+msgid "Location Bar With Home Location"
+msgstr "Lišta umiestnenia s domovským umiestnením"
+
+msgctxt "shortcuts dialog"
+msgid "Search Current Folder"
+msgstr "Prehľadať aktuálny priečinok"
+
+msgctxt "shortcuts dialog"
+msgid "New Window"
+msgstr "Nové okno"
+
+msgctxt "shortcuts dialog"
+msgid "Close Window or Tab"
+msgstr "Zavrieť okno alebo kartu"
+
+msgctxt "shortcuts dialog"
+msgid "Shortcuts"
+msgstr "Klávesové skratky"
+
+msgctxt "shortcuts dialog"
+msgid "Show Help"
+msgstr "Zobraziť pomocníka"
+
+msgctxt "shortcuts dialog"
+msgid "Quit"
+msgstr "Ukončiť"
+
+msgctxt "shortcuts dialog"
+msgid "Main Menu"
+msgstr ""
+
+msgid "File names cannot contain “/”"
+msgstr "Názvy súborov nemôžu obsahovať znak „/“"
+
+msgid "Folder names cannot contain “/”"
+msgstr "Názvy priečinkov nemôžu obsahovať znak „/“"
+
+msgid "A file cannot be called “.” or “..”"
+msgstr ""
+
+msgid "A folder cannot be called “.” or “..”"
+msgstr ""
+
+msgid "File name is too long"
+msgstr "Názov súboru je príliš dlhý"
+
+msgid "Folder name is too long"
+msgstr "Názov priečinka je príliš dlhý"
+
+msgid "Files with “.” at the beginning of their name are hidden"
+msgstr "Súbory s názvami začínajúcimi znakom „.“ sú skryté"
+
+msgid "Folders with “.” at the beginning of their name are hidden"
+msgstr "Priečinky s názvami začínajúcimi znakom „.“ sú skryté"
+
+msgid "A file with that name already exists"
+msgstr "Súbor s takým názvom už existuje"
+
+msgid "A folder with that name already exists"
+msgstr "Priečinok s takým názvom už existuje"
+
+msgid "Oops! Something went wrong."
+msgstr "Ups! Niečo sa pokazilo."
+
+msgid "Unable to find “%s”. Please check the spelling and try again."
+msgstr "Nepodarilo sa nájsť súbor „%s“. Prosím, skontrolujte preklepy a skúste to znovu."
+
+msgid "Unable to find the requested file. Please check the spelling and try again."
+msgstr "Nepodarilo sa nájsť požadovaný súbor. Prosím, skontrolujte preklepy a skúste to znovu."
+
+msgid "This location doesn’t appear to be a folder."
+msgstr "Zdá sa, že toto umiestnenie nie je priečinkom."
+
+msgid "Don’t have permission to access the requested location."
+msgstr "Nemáte oprávnenia na prístup do cieľového umiestnenia."
+
+msgid "“%s” locations are not supported."
+msgstr "Umiestnenia „%s“ nie sú podporované."
+
+msgid "Unable to handle this kind of location."
+msgstr "Nautilus nedokáže pracovať s týmto typom umiestnenia."
+
+msgid "Unhandled error message: %s"
+msgstr "Neobslúžená chybová správa: %s"
+
+msgctxt "Noun"
+msgid "Copy"
+msgstr "Kópia"
+
+msgctxt "Noun"
+msgid "Copy %zu"
+msgstr "Kópia %zu"
+
+msgid "Failed to Copy Files"
+msgstr ""
+
+msgid "Failed to Move Files"
+msgstr ""
+
+msgid "Folder Cannot Be Copied Into Itself"
+msgstr ""
+
+msgid "Folder Cannot Be Moved Into Itself"
+msgstr ""
+
+msgid "The destination folder is inside the source folder."
+msgstr "Cieľový priečinok je vo vnútri zdrojového priečinka."
+
+msgid "There was an error copying the file into %s."
+msgstr "Nastala chyba pri kopírovaní súboru do %s."
+
+msgid "There was an error moving the file into %s."
+msgstr "Nastala chyba pri presúvaní súboru do %s."
+
+msgid "Failed to Delete Files"
+msgstr ""
+
+msgid "%s"
+msgstr ""
+
+msgid "The item could not be renamed."
+msgstr "Položku sa nepodarilo premenovať."
+
+msgid "The name “%s” is already used in this location. Please use a different name."
+msgstr "Názov „%s“ už je v tomto priečinku použitý. Prosím, vyberte iný názov."
+
+msgid "There is no “%s” in this location. Perhaps it was just moved or deleted?"
+msgstr "„%s“ sa v tomto priečinku nenachádza. Možno bol práve presunutý alebo odstránený?"
+
+msgid "You do not have the permissions necessary to rename “%s”."
+msgstr "Nemáte potrebné oprávnenia na premenovanie „%s“."
+
+msgid "The name “%s” is not valid. Please use a different name."
+msgstr "Názov „%s“ nie je platný. Prosím, vyberte iný názov."
+
+msgid "The name “%s” is too long. Please use a different name."
+msgstr "Názov „%s“ je príliš dlhý. Prosím, použite iný názov."
+
+msgid "Could not rename “%s” because a process is using it. If it's open in another application, close it before renaming it."
+msgstr "Nepodarilo sa premenovať súbor „%s“, pretože je využívaný procesom. Ak je otvorený v inej aplikácii, zavrite ju pred jeho premenovaním."
+
+msgid "Sorry, could not rename “%s” to “%s”: %s"
+msgstr "Prepáčte, nepodarilo sa premenovať „%s“ na „%s“: %s"
+
+msgid "Failed to Create Directory “%s”"
+msgstr ""
+
+msgid "There was an error creating the directory in %s."
+msgstr "Nastala chyba pri vytváraní adresára v „%s“."
+
+msgid "Failed to Move Files to Trash"
+msgstr ""
+
+msgid "The item cannot be restored from trash"
+msgstr "Položku nie je možné obnoviť z koša"
+
+msgid "Could not determine original location of “%s” "
+msgstr "Nepodarilo sa určiť pôvodné umiestnenie pre „%s“ "
+
+msgid "_Undo Copy"
+msgstr "_Vrátiť kopírovanie"
+
+msgid "_Redo Copy"
+msgstr "_Zopakovať kopírovanie"
+
+msgid "_Undo Copy %d item"
+msgid_plural "_Undo Copy %d items"
+msgstr[0] "_Vrátiť skopírovanie %d položiek"
+msgstr[1] "_Vrátiť skopírovanie %d položky"
+msgstr[2] "_Vrátiť skopírovanie %d položiek"
+
+msgid "_Redo Copy %d item"
+msgid_plural "_Redo Copy %d items"
+msgstr[0] "_Zopakovať skopírovanie %d položiek"
+msgstr[1] "_Zopakovať skopírovanie %d položky"
+msgstr[2] "_Zopakovať skopírovanie %d položiek"
+
+msgid "_Undo Duplicate"
+msgstr "_Vrátiť duplikovanie"
+
+msgid "_Redo Duplicate"
+msgstr "_Zopakovať duplikovanie"
+
+msgid "_Undo Duplicate %d item"
+msgid_plural "_Undo Duplicate %d items"
+msgstr[0] "_Vrátiť zduplikovanie %d položiek"
+msgstr[1] "_Vrátiť zduplikovanie %d položky"
+msgstr[2] "_Vrátiť zduplikovanie %d položiek"
+
+msgid "_Redo Duplicate %d item"
+msgid_plural "_Redo Duplicate %d items"
+msgstr[0] "_Zopakovať zduplikovanie %d položiek"
+msgstr[1] "_Zopakovať zduplikovanie %d položky"
+msgstr[2] "_Zopakovať zduplikovanie %d položiek"
+
+msgid "_Undo Move"
+msgstr "_Vrátiť presunutie"
+
+msgid "_Redo Move"
+msgstr "_Zopakovať presunutie"
+
+msgid "_Undo Move %d item"
+msgid_plural "_Undo Move %d items"
+msgstr[0] "_Vrátiť presunutie %d položiek"
+msgstr[1] "_Vrátiť presunutie %d položky"
+msgstr[2] "_Vrátiť presunutie %d položiek"
+
+msgid "_Redo Move %d item"
+msgid_plural "_Redo Move %d items"
+msgstr[0] "_Zopakovať presunutie %d položiek"
+msgstr[1] "_Zopakovať presunutie %d položky"
+msgstr[2] "_Zopakovať presunutie %d položiek"
+
+msgid "_Undo Rename"
+msgstr "_Vrátiť premenovanie"
+
+msgid "_Redo Rename"
+msgstr "_Zopakovať premenovanie"
+
+msgid "_Undo Trash"
+msgstr "_Vrátiť presunutie do koša"
+
+msgid "_Redo Trash"
+msgstr "_Zopakovať presunutie do koša"
+
+msgid "_Undo Create Folder"
+msgstr "_Vrátiť vytvorenie priečinka"
+
+msgid "_Redo Create Folder"
+msgstr "_Zopakovať vytvorenie priečinka"
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "folder;manager;explore;disk;filesystem;"
+msgstr ""
+
+msgid "New Window"
+msgstr "Nové okno"
+
+msgid "Files is the file manager of the atomos Desktop. It provides a simple and integrated way of managing your files and browsing your file system."
+msgstr ""
+
+msgid "Default folder viewer"
+msgstr "Predvolený prehliadač priečinkov"
+
+msgid "When a folder is visited this viewer is used."
+msgstr ""
+
+msgid "Default sort order"
+msgstr "Predvolené zoradenie"
+
+msgid "The default sort-order for viewed items."
+msgstr ""
+
+msgid "Reverse sort order in new windows"
+msgstr "Opačné zoradenie v nových oknách"
+
+msgid "If true, files in new windows will be sorted in reverse order. I.e., if sorted by name, then instead of sorting the files from “a” to “z”, they will be sorted from “z” to “a”; if sorted by size, instead of being incrementally they will be sorted decrementally."
+msgstr "Ak je voľba nastavená na hodnotu „true“, súbory v nových oknách budú zoradené opačne, takže pri zoradení podľa názvu budú od „z“ po „a“, pri zoradení podľa veľkosti budú triedené zostupne."
+
+msgid "Show hidden files"
+msgstr ""
+
+msgid "Whether files and folders whose names start with a dot, or that a folder's “.hidden” file names, are shown."
+msgstr ""
+
+msgid "Show thumbnails"
+msgstr ""
+
+msgid "Whether an image is shown by a thumbnail of itself rather than by its type's icon. Images are decoded by a confined helper."
+msgstr ""
+
+msgid "Maximum image size for thumbnailing"
+msgstr "Maximálna veľkosť obrázka pri tvorbe miniatúr"
+
+msgid "Images over this size (in megabytes) won’t be thumbnailed. The purpose of this setting is to avoid thumbnailing large images that may take a long time to load or use lots of memory."
+msgstr "Pre obrázky väčšie ako táto veľkosť (v megabajtoch) nebude vytvorená miniatúra. Cieľom je zabrániť vytváraniu miniatúr veľkých obrázkov, ktoré vyžadujú veľa pamäte a ich načítanie trvá dlho."
+
+msgid "Show the sidebar"
+msgstr ""
+
+msgid "If set to true, the sidebar is shown in new windows."
+msgstr ""
+
+msgid "Window width"
+msgstr ""
+
+msgid "The width of the main window, kept when it closes."
+msgstr ""
+
+msgid "Window height"
+msgstr ""
+
+msgid "The height of the main window, kept when it closes."
+msgstr ""
+
+msgid "Whether the navigation window should be maximized"
+msgstr "Určuje, či má byť navigačné okno maximalizované"
+
+msgid "Whether the navigation window should be maximized by default."
+msgstr "Určuje, či má byť navigačné okno predvolene maximalizované."

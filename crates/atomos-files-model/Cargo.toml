@@ -1,0 +1,45 @@
+[package]
+name = "atomos-files-model"
+version.workspace = true
+edition.workspace = true
+license = "GPL-3.0-or-later"
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "Files's model, without a screen: folders listed and sorted, locations read, names checked, a folder searched, files copied, moved, renamed and put in the trash with undo, starred files, an app's command line, and the thumbnailer's protocol, every input bounded"
+
+[dependencies]
+# The thumbnailer started with an explicit map of descriptors, waited for
+# with a deadline and ended with its value (decision 0139).
+atomos-confinement = { workspace = true }
+# The one message type of the desktop: what the model says, by upstream's
+# identifiers (decision 0105).
+atomos-gettext = { workspace = true }
+# The kernel's mount table, whose mounts a person reached are the
+# sidebar's drives.
+atomos-mounts = { workspace = true }
+# A name given without replacing what is there (renameat2(2)'s
+# RENAME_NOREPLACE), and the descriptors the thumbnailer is handed.
+atomos-syscall = { workspace = true }
+# The local time a file was put in the trash, as the trash specification
+# writes it.
+jiff = { workspace = true }
+# A copy written beside its destination and given its name only once it is
+# whole, so that a cancelled or crashed copy never leaves half a file under
+# the name.
+tempfile = { workspace = true }
+thiserror = { workspace = true }
+# A name searched for as a person types it: accents and case folded away,
+# as GNOME Files matches.
+unicode-normalization = { workspace = true }
+
+[dev-dependencies]
+# An error a test reports, said with every cause under it (§5d rule 39).
+atomos-journal = { workspace = true }
+# How long a test waits for a listing read on a thread of its own: the
+# categories every test of atomos waits by (§5d rule 35).
+atomos-testkit = { workspace = true }
+proptest = { workspace = true }
+
+[lints]
+workspace = true
