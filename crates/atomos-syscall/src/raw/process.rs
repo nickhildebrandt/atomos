@@ -88,6 +88,36 @@ pub(crate) fn waitid(pid: u32, options: i32) -> Result<(), Errno> {
     checked(unsafe { libc::waitid(libc::P_PID, pid, &raw mut information, options) }).map(drop)
 }
 
+/// What `waitid(2)` said of a child: its ID -- nought where it has not
+/// ended and `WNOHANG` was asked -- how it ended (`CLD_*`) and its status:
+/// the code it exited with, or the signal that ended it.
+pub(crate) struct Waited {
+    /// `si_pid`.
+    pub(crate) pid: i32,
+    /// `si_code`.
+    pub(crate) code: i32,
+    /// `si_status`.
+    pub(crate) status: i32,
+}
+
+/// `waitid(2)` for the child a pidfd names (`P_PIDFD`).
+pub(crate) fn waitid_pidfd(process: BorrowedFd<'_>, options: i32) -> Result<Waited, Errno> {
+    let mut information: libc::siginfo_t = zeroed();
+    let id = libc::id_t::try_from(process.as_raw_fd()).map_err(|_| Errno::BADF)?;
+    // SAFETY: SC-2 for the pidfd; SC-4 -- a `siginfo_t` the call writes,
+    // all zero before, so that its ID is nought where no child was waited.
+    checked(unsafe { libc::waitid(libc::P_PIDFD, id, &raw mut information, options) })?;
+    // SAFETY: SC-4 -- the call succeeded, so the union holds the child's
+    // fields `SIGCHLD` carries, or noughts where none ended; integers,
+    // valid for any bits.
+    let (pid, status) = unsafe { (information.si_pid(), information.si_status()) };
+    Ok(Waited {
+        pid,
+        code: information.si_code,
+        status,
+    })
+}
+
 /// `umask(2)`.
 pub(crate) fn umask(mask: u32) -> u32 {
     // SAFETY: an integer; it cannot fail.

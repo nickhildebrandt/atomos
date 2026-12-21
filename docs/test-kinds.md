@@ -34,6 +34,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-desktop-testkit | yes | yes | no -- test machinery, reads what its own runs draw and write | no -- likewise |
 | atomos-cli | yes | yes | yes | no -- its arguments are clap's to read |
 | atomos-config | yes | yes | yes | yes |
+| atomos-confinement | yes | yes | yes | yes |
 | atomos-dyndns | yes | yes | yes | yes |
 | atomos-node | yes | yes | yes | yes |
 | atomos-engine | yes | yes | yes | yes |

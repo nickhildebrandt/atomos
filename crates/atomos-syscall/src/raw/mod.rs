@@ -56,6 +56,19 @@
 //! - **SC-9** A vector of pointers the C library reads (`execv`'s
 //!   arguments) ends with a null pointer, and each pointer before it is a
 //!   string of SC-1.
+//! - **SC-10** A seccomp filter is made of the instructions
+//!   `seccomp::Instruction` makes, and of no other: loads of the call's
+//!   number and architecture, jumps on constants, and returns of the
+//!   actions `seccomp::Action` names. No program returns a value it
+//!   computed, nor an error of nought, which would make a call seem to
+//!   succeed that never ran -- a `mmap` answered with address nought; a
+//!   call the filter lets through runs, or ends the process. A notified
+//!   call is answered by letting it run, never with a value of ours.
+//! - **SC-11** An object of the C library's that an `_init` function
+//!   initialises (`posix_spawn_file_actions_t`, `posix_spawnattr_t`) is
+//!   owned by one value from that call on, used only while it lives, and
+//!   destroyed once, by its `Drop`; its error is the number the function
+//!   returns, never `errno`.
 
 // The one place the crate lifts the lint, and the reason §3 names this
 // module.
@@ -72,9 +85,12 @@ use crate::Errno;
 pub(crate) mod event;
 pub(crate) mod fs;
 pub(crate) mod io;
+pub(crate) mod landlock;
 pub(crate) mod mount;
 pub(crate) mod net;
 pub(crate) mod process;
+pub(crate) mod seccomp;
+pub(crate) mod spawn;
 pub(crate) mod system;
 pub(crate) mod termios;
 pub(crate) mod thread;
@@ -173,6 +189,11 @@ unsafe impl Zeroable for libc::timeval {}
 unsafe impl Zeroable for libc::linger {}
 // SAFETY: as above, a name of bytes and a union read after the call.
 unsafe impl Zeroable for libc::ifreq {}
+// SAFETY: as above, integers, a `seccomp_data` of integers and an array of
+// them.
+unsafe impl Zeroable for libc::seccomp_notif {}
+// SAFETY: as above, an array of integers.
+unsafe impl Zeroable for libc::sigset_t {}
 
 #[cfg(test)]
 mod tests {

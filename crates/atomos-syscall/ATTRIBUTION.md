@@ -44,7 +44,7 @@ One line per module of this crate and the upstream files it follows. Where
 rustix's code reached the kernel through its own raw system calls, this
 crate calls the C library instead, and every `unsafe` block of the crate is
 in `raw`, each under a SAFETY comment that names its preconditions
-(`SC-1` to `SC-9` in `raw/mod.rs`).
+(`SC-1` to `SC-11` in `raw/mod.rs`).
 
 - `errno` -- `src/io/errno.rs`, `src/backend/libc/io/errno.rs` (a newtype
   over the number; only the constants atomos names).
@@ -89,6 +89,13 @@ in `raw`, each under a SAFETY comment that names its preconditions
   `src/clockid.rs`.
 - `system` -- `src/system.rs` (`sethostname`; the rest atomos's own).
 - `device_mapper` -- atomos's own, from atomos-init's system calls.
+- `landlock`, `seccomp` with its table of the calls' numbers, and `spawn`
+  -- atomos's own, with no upstream file: rustix has no Landlock, no
+  seccomp and starts no program (decision 0139); their calls are in
+  `raw`'s modules of the same names. `process`'s wait by a pidfd, its
+  dump flag and its limits of memory, a file's size and a dump, and
+  `thread`'s ID are atomos's own beside the files `process` and `thread`
+  follow.
 - `raw` -- `src/backend/libc/conv.rs`, `src/backend/libc/fs/syscalls.rs`,
   `src/backend/libc/io/syscalls.rs`, `src/backend/libc/event/syscalls.rs`,
   `src/backend/libc/mount/syscalls.rs`, `src/backend/libc/net/syscalls.rs`,

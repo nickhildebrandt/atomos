@@ -213,10 +213,13 @@ mod coverage {
     }
 
     /// The record's name, as the programs' process standing in `/dev` reaches
-    /// the place for it.
+    /// the place for it -- written as the process ends, not counted into as
+    /// it runs: LLVM's continuous mode (`%c`, decision 0139) maps the record
+    /// as a process starts, and this one starts where the place is not yet
+    /// there.
     pub(super) fn as_the_runner_writes_it() -> Option<std::ffi::OsString> {
         let path = std::env::var_os(super::PROFILE)?;
-        let name = Path::new(&path).file_name()?;
+        let name = Path::new(&path).file_name()?.to_str()?.replace("%c", "");
         Some(Path::new("/dev").join(PLACE).join(name).into_os_string())
     }
 

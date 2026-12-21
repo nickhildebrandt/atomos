@@ -97,6 +97,18 @@ impl Signal {
     pub const STOP: Self = Self(libc::SIGSTOP);
     /// `SIGCONT`: a stopped process continued.
     pub const CONT: Self = Self(libc::SIGCONT);
+    /// `SIGSYS`: a system call a seccomp filter refuses, which ends the
+    /// process.
+    pub const SYS: Self = Self(libc::SIGSYS);
+    /// `SIGXFSZ`: a file written beyond the process's limit of a file's
+    /// size, which ends the process.
+    pub const XFSZ: Self = Self(libc::SIGXFSZ);
+
+    /// The signal of a number the kernel said.
+    #[must_use]
+    pub const fn from_raw(raw: i32) -> Self {
+        Self(raw)
+    }
 
     /// The number itself.
     #[must_use]
@@ -130,7 +142,20 @@ bitflags! {
         /// `WNOWAIT`: left to be waited for again; the child stays a zombie
         /// until it is.
         const NOWAIT = libc::WNOWAIT as u32;
+        /// `WNOHANG`: returns at once where the child has not ended.
+        const NOHANG = libc::WNOHANG as u32;
     }
+}
+
+/// How a child ended, as [`waitid_pidfd`] says it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum ChildStatus {
+    /// It exited with this code (`CLD_EXITED`).
+    Exited(i32),
+    /// A signal ended it (`CLD_KILLED`).
+    Killed(Signal),
+    /// A signal ended it, and the kernel dumped its memory (`CLD_DUMPED`).
+    Dumped(Signal),
 }
 
 /// A resource a process's use of is limited.
@@ -138,6 +163,16 @@ bitflags! {
 pub enum Resource {
     /// `RLIMIT_NOFILE`: the descriptors it may have open.
     Nofile,
+    /// `RLIMIT_AS`: the bytes of its address space.
+    AddressSpace,
+    /// `RLIMIT_FSIZE`: the bytes it may make a file grow to; one written
+    /// beyond them ends it with [`Signal::XFSZ`].
+    FileSize,
+    /// `RLIMIT_CORE`: the bytes of a dump of its memory; nought for none.
+    Core,
+    /// `RLIMIT_CPU`: the seconds of processor time it may use; the soft
+    /// limit reached sends `SIGXCPU`, the hard one [`Signal::KILL`].
+    ProcessorTime,
 }
 
 impl Resource {
@@ -145,6 +180,10 @@ impl Resource {
     const fn raw(self) -> libc::__rlimit_resource_t {
         match self {
             Self::Nofile => libc::RLIMIT_NOFILE,
+            Self::AddressSpace => libc::RLIMIT_AS,
+            Self::FileSize => libc::RLIMIT_FSIZE,
+            Self::Core => libc::RLIMIT_CORE,
+            Self::ProcessorTime => libc::RLIMIT_CPU,
         }
     }
 }
@@ -273,6 +312,89 @@ pub fn waitid(child: WaitId, options: WaitIdOptions) -> Result<(), Errno> {
     raw::process::waitid(pid.0.get().cast_unsigned(), options.bits().cast_signed())
 }
 
+/// `waitid(2)` for the child a pidfd names (`P_PIDFD`): how it ended, or
+/// `None` where it has not and `options` holds [`WaitIdOptions::NOHANG`].
+///
+/// # Errors
+///
+/// What the kernel answered: [`Errno::INTR`] where a signal came first;
+/// [`Errno::CHILD`] for a process that is not this one's child, or one
+/// already waited for. [`Errno::INVAL`] for a status the kernel never says.
+pub fn waitid_pidfd(
+    process: impl AsFd,
+    options: WaitIdOptions,
+) -> Result<Option<ChildStatus>, Errno> {
+    let waited = raw::process::waitid_pidfd(process.as_fd(), options.bits().cast_signed())?;
+    if waited.pid == 0 {
+        return Ok(None);
+    }
+    ended(waited.code, waited.status).map(Some)
+}
+
+/// How a child ended, by the `si_code` and `si_status` of its wait: a
+/// code for a stop or a continuation -- which a wait for an end never
+/// gives -- is [`Errno::INVAL`].
+fn ended(code: i32, status: i32) -> Result<ChildStatus, Errno> {
+    match code {
+        libc::CLD_EXITED => Ok(ChildStatus::Exited(status)),
+        libc::CLD_KILLED => Ok(ChildStatus::Killed(Signal(status))),
+        libc::CLD_DUMPED => Ok(ChildStatus::Dumped(Signal(status))),
+        _ => Err(Errno::INVAL),
+    }
+}
+
+/// `prctl(PR_GET_DUMPABLE)`: whether the process may be dumped, and traced
+/// by another of its user.
+///
+/// # Errors
+///
+/// What the kernel answered, which for this question is nothing it is known
+/// to answer.
+pub fn dumpable() -> Result<bool, Errno> {
+    raw::thread::prctl(libc::PR_GET_DUMPABLE, 0).map(|set| set == 1)
+}
+
+/// `prctl(PR_SET_DUMPABLE)`: whether the process may be dumped, and traced
+/// by another of its user. Not dumpable, no core of its memory is written,
+/// no other process of its user may trace it or read its memory, and its
+/// `/proc/<pid>` is root's. Executing a program sets it again.
+///
+/// # Errors
+///
+/// What the kernel answered.
+pub fn set_dumpable(dumpable: bool) -> Result<(), Errno> {
+    raw::thread::prctl(libc::PR_SET_DUMPABLE, u64::from(dumpable)).map(drop)
+}
+
+/// `prctl(PR_SET_PDEATHSIG)`: `signal` sent to this process when the
+/// thread that started it ends -- the thread, not its process: a process
+/// started from a thread that ends before it is sent the signal then --
+/// or none. Kept across `execve` but for a program that raises its
+/// privileges; a child of this process's does not inherit it.
+///
+/// # Errors
+///
+/// [`Errno::INVAL`] for a number no signal has.
+pub fn set_parent_process_death_signal(signal: Option<Signal>) -> Result<(), Errno> {
+    let number = signal.map_or(0, Signal::as_raw);
+    raw::thread::prctl(
+        libc::PR_SET_PDEATHSIG,
+        libc::c_ulong::try_from(number).map_err(|_| Errno::INVAL)?,
+    )
+    .map(drop)
+}
+
+/// `prctl(PR_GET_PDEATHSIG)`: the signal the end of the thread that started
+/// this process sends it, if any.
+///
+/// # Errors
+///
+/// What the kernel answered, which for this question is nothing it is known
+/// to answer.
+pub fn parent_process_death_signal() -> Result<Option<Signal>, Errno> {
+    raw::thread::parent_process_death_signal().map(|number| (number != 0).then_some(Signal(number)))
+}
+
 /// `umask(2)`: the mask of the permissions new files are made without set;
 /// the one before.
 #[must_use = "the mask before is what a caller puts back"]
@@ -367,10 +489,13 @@ mod tests {
     use std::os::unix::process::ExitStatusExt as _;
     use std::process::Command;
 
-    use super::{Pid, PidfdFlags, Resource, Rlimit, Signal, WaitId, WaitIdOptions};
+    use super::{
+        ChildStatus, Pid, PidfdFlags, Resource, Rlimit, Signal, WaitId, WaitIdOptions, waitid_pidfd,
+    };
     use crate::Errno;
     use crate::fs::Mode;
     use crate::raw::process::forked;
+    use crate::spawn::pidfd_spawn;
 
     #[test]
     fn the_ids_are_the_process_s_own() {
@@ -517,7 +642,7 @@ mod tests {
         );
         assert_eq!(
             super::waitid(WaitId::Pid(pid), WaitIdOptions::EXITED),
-            Err(Errno::from_raw_os_error(libc::ECHILD))
+            Err(Errno::CHILD)
         );
         assert_eq!(
             super::pidfd_open(pid, PidfdFlags::NONBLOCK).map(drop),
@@ -633,5 +758,143 @@ mod tests {
             matches!(pivoted, Err(Errno::PERM | Errno::NOENT)),
             "{pivoted:?}"
         );
+    }
+
+    #[test]
+    fn a_child_is_waited_for_by_its_pidfd_however_it_ended() {
+        let exited =
+            pidfd_spawn(c"/bin/sh", &[c"sh", c"-c", c"exit 7"], &[], &[]).expect("started");
+        assert_eq!(
+            waitid_pidfd(&exited, WaitIdOptions::EXITED),
+            Ok(Some(ChildStatus::Exited(7)))
+        );
+        // Waited for once: it is no child any more.
+        assert_eq!(
+            waitid_pidfd(&exited, WaitIdOptions::EXITED),
+            Err(Errno::CHILD)
+        );
+        let waiting = pidfd_spawn(c"/bin/sleep", &[c"sleep", c"60"], &[], &[]).expect("started");
+        assert_eq!(
+            waitid_pidfd(&waiting, WaitIdOptions::EXITED | WaitIdOptions::NOHANG),
+            Ok(None)
+        );
+        super::pidfd_send_signal(&waiting, Signal::KILL).expect("killed");
+        assert_eq!(
+            waitid_pidfd(&waiting, WaitIdOptions::EXITED),
+            Ok(Some(ChildStatus::Killed(Signal::KILL)))
+        );
+    }
+
+    #[test]
+    fn a_signal_is_the_kernel_s_number_for_it() {
+        use linux_raw_sys::general as kernel;
+        assert_eq!(Signal::SYS.as_raw().cast_unsigned(), kernel::SIGSYS);
+        assert_eq!(Signal::XFSZ.as_raw().cast_unsigned(), kernel::SIGXFSZ);
+        assert_eq!(Signal::from_raw(libc::SIGKILL), Signal::KILL);
+    }
+
+    #[test]
+    fn a_process_made_undumpable_says_so_and_its_proc_entry_is_root_s() {
+        use linux_raw_sys::prctl as kernel;
+        assert_eq!(
+            libc::PR_GET_DUMPABLE.cast_unsigned(),
+            kernel::PR_GET_DUMPABLE
+        );
+        assert_eq!(
+            libc::PR_SET_DUMPABLE.cast_unsigned(),
+            kernel::PR_SET_DUMPABLE
+        );
+        let status = forked(|| {
+            super::dumpable() == Ok(true)
+                && super::set_dumpable(false).is_ok()
+                && super::dumpable() == Ok(false)
+                // Its own /proc entry is root's now.
+                && std::fs::metadata("/proc/self/fd").is_ok_and(|status| {
+                    use std::os::unix::fs::MetadataExt as _;
+                    status.uid() == 0
+                })
+        });
+        assert_eq!(status, 0);
+    }
+
+    #[test]
+    fn the_signal_a_parent_s_end_sends_is_set_and_taken_away() {
+        use linux_raw_sys::prctl as kernel;
+        assert_eq!(
+            libc::PR_SET_PDEATHSIG.cast_unsigned(),
+            kernel::PR_SET_PDEATHSIG
+        );
+        assert_eq!(
+            libc::PR_GET_PDEATHSIG.cast_unsigned(),
+            kernel::PR_GET_PDEATHSIG
+        );
+        let status = forked(|| {
+            super::parent_process_death_signal() == Ok(None)
+                && super::set_parent_process_death_signal(Some(Signal::KILL)).is_ok()
+                && super::parent_process_death_signal() == Ok(Some(Signal::KILL))
+                && super::set_parent_process_death_signal(None).is_ok()
+                && super::parent_process_death_signal() == Ok(None)
+                // No signal has these numbers.
+                && super::set_parent_process_death_signal(Some(Signal::from_raw(-1)))
+                    == Err(Errno::INVAL)
+                && super::set_parent_process_death_signal(Some(Signal::from_raw(99)))
+                    == Err(Errno::INVAL)
+        });
+        assert_eq!(status, 0);
+    }
+
+    #[test]
+    fn a_wait_s_code_says_how_a_child_ended_and_a_stop_is_no_end() {
+        // Every end the kernel says, without a dump needing to be written:
+        // where a child is dumped is the machine's, its limit and its
+        // `core_pattern`, not the test's.
+        assert_eq!(
+            super::ended(libc::CLD_EXITED, 3),
+            Ok(ChildStatus::Exited(3))
+        );
+        assert_eq!(
+            super::ended(libc::CLD_KILLED, libc::SIGKILL),
+            Ok(ChildStatus::Killed(Signal::KILL))
+        );
+        assert_eq!(
+            super::ended(libc::CLD_DUMPED, libc::SIGQUIT),
+            Ok(ChildStatus::Dumped(Signal::from_raw(libc::SIGQUIT)))
+        );
+        assert_eq!(super::ended(libc::CLD_STOPPED, 19), Err(Errno::INVAL));
+        assert_eq!(super::ended(libc::CLD_CONTINUED, 18), Err(Errno::INVAL));
+    }
+
+    #[test]
+    fn the_limits_of_memory_a_file_a_dump_and_processor_time_are_lowered() {
+        use linux_raw_sys::general as kernel;
+        for (resource, number) in [
+            (Resource::AddressSpace, kernel::RLIMIT_AS),
+            (Resource::FileSize, kernel::RLIMIT_FSIZE),
+            (Resource::Core, kernel::RLIMIT_CORE),
+            (Resource::Nofile, kernel::RLIMIT_NOFILE),
+            (Resource::ProcessorTime, kernel::RLIMIT_CPU),
+        ] {
+            assert_eq!(resource.raw(), number, "{resource:?}");
+        }
+        // A file's limit lowered, not to nought: an instrumented child
+        // writes its coverage counters as it ends, and nought would end it
+        // by `SIGXFSZ` there. atomos-confinement's breakers show nought.
+        let status = forked(|| {
+            [
+                (Resource::AddressSpace, 1 << 40),
+                (Resource::FileSize, 1 << 40),
+                (Resource::Core, 0),
+                (Resource::ProcessorTime, 3600),
+            ]
+            .into_iter()
+            .all(|(resource, bytes)| {
+                let limit = Rlimit {
+                    current: Some(bytes),
+                    maximum: Some(bytes),
+                };
+                super::setrlimit(resource, limit).is_ok() && super::getrlimit(resource) == Ok(limit)
+            })
+        });
+        assert_eq!(status, 0);
     }
 }

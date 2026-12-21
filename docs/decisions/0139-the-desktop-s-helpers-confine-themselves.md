@@ -1,0 +1,357 @@
+# 0139 -- The desktop's helpers: started by one primitive with an explicit map of descriptors, confined by themselves, their system calls traced
+
+**Date:** 2026-12-20 · **Status:** accepted (the owner's decision of
+2026-12-20 on the archive reader, Q8: the new formats wait for the
+mechanism, built early; roadmap M12.24) · **Paragraphs:** §3, §5, §7 ·
+**Amends:** [0125](0125-atomos-syscall.md) (the preconditions SC-10 and
+SC-11, and the crate's first calls of its own beyond rustix's) · **Settled:**
+[Q-541](../QUESTIONS.md), by the coordinator under the owner's standing
+rules (2026-12-20)
+
+## Context
+
+The atomos Desktop's apps parse what they must not trust: an archive a
+download brought, an image, a document. The owner decided on 2026-12-20
+that archives are read in a process of their own -- one per open archive,
+able to reach nothing but the archive it is handed -- and that the new
+formats wait for the desktop's mechanism of confined helpers rather than
+for an exception that would let an app start a sibling binary
+(desktop-unification §5.4, Q8). The mechanism is the first slice of the
+per-app confinement of roadmap M22.3, never a second one beside it.
+
+Three things stood in the way:
+
+- **CONTRIBUTING §3 forbids external commands**, and the research found
+  that the most secure designs of the desktop -- a supervisor starting the
+  image's own programs, a sandbox helper executing its program -- read as
+  forbidden without an explicit clause (desktop-quality §13, row 7).
+- **There was no safe way to start a program with exactly the descriptors
+  it is given.** The standard library's `Command` copies every descriptor
+  the parent has not marked close-on-exec -- a C library's, a GTK app's --
+  and starts the child with the parent's environment; `pre_exec` is
+  `unsafe` and runs in a forked copy of a threaded process (US-20).
+- **`atomos-syscall` had no Landlock, no seccomp and no spawn**, and
+  `libc` declares neither Landlock's constants nor glibc 2.39's
+  `pidfd_spawn(3)`.
+
+## Decision
+
+**A helper is a program of the image's own, started by its parent through
+one primitive with an explicit map of descriptors, that confines itself in
+four layers before it reads a byte of its work, or ends; its list of system
+calls is the trace of its work, and never names a call of one refused set.**
+The mechanism is a crate of its own, `atomos-confinement`, over
+`atomos-syscall` and the journal's leaf.
+
+### The name
+
+The crate was first called `atomos-sandbox`. That word is taken: the
+engine's build sandbox owns it (§15.4, §15.5, `atomos-engine/src/sandbox`,
+its thread named `atomos-sandbox`), and roadmap M3.96 plans a crate of that
+name for it -- one concept, one word (§5d rule 14). The crate is named for
+what it holds (rule 28): *confinement*, the established term since Lampson's
+confinement problem (1973) for keeping a program from passing on what it
+was given, and the word M22.3's row already uses for the same mechanism --
+"per-app confinement". Its module of layers is `layers`, its function
+`confine`.
+
+### Starting a helper
+
+1. **`atomos-syscall::spawn::pidfd_spawn`**, the C library's
+   `pidfd_spawn(3)` (glibc 2.39; Debian 13 has 2.41): `posix_spawn(3)`'s
+   child -- `clone3` with `CLONE_VM | CLONE_VFORK | CLONE_PIDFD`, the C
+   library's own careful path between fork and exec -- answering a pidfd.
+   No `PATH` is searched; the environment is the caller's, whole.
+2. **The map of descriptors is the child's whole table.** The parent hands
+   `(source, number)` pairs; the child's file actions first copy every
+   source to a free number above the highest target -- one that is no
+   source, so that no copy overwrites a source another still needs: a map
+   that swaps 3 and 4 is right -- then each to its number, close every
+   number below the highest that is not one of them, and close every number
+   above it (`close_range`). The staging numbers are counted from the
+   targets, never from the sources: a GTK app holding hundreds of
+   descriptors near its soft `RLIMIT_NOFILE` hands one of them as number 3
+   all the same, where staging above the highest source would answer
+   `EBADF`. A descriptor the
+   parent left open across `exec` -- a library's, without close-on-exec --
+   never reaches the helper. A property test holds the actions against a
+   model of the kernel's table for every map.
+3. **The child starts clean**: no signal blocked, every signal's action the
+   default (`POSIX_SPAWN_SETSIGMASK | POSIX_SPAWN_SETSIGDEF`).
+4. **`atomos-confinement::launch::Helper`** has the launcher's starting
+   thread -- made the first time a helper is asked for, the parent of every
+   helper -- start the file at an absolute path
+   -- a relative one is refused before anything runs -- with the
+   environment its parent writes whole (`Program::environment`, `NAME=value`
+   entries; nothing of the parent's is passed on) and its path as its name, holds the pidfd, waits for it
+   with a deadline (`waitid(P_PIDFD)`, `poll` on the pidfd; a deadline past
+   what the clock can hold is no deadline, never a panic), and ends it by
+   `SIGKILL`. Dropped, it ends its helper and waits for it: none outlives
+   the value that started it, none is left a zombie.
+5. **The clause** (CONTRIBUTING §3): a helper is no external command, the
+   primitive is defined in two files and called from one, the launcher, and
+   the `contract` stage refuses `pidfd_spawn` anywhere else, with `Command`
+   and the `exec` family still refused in the launcher.
+
+### The layers a helper lays
+
+`confinement::confine`, first thing in the helper's `main`, while it has
+one thread -- it counts them and refuses a process with another, since
+Landlock and seccomp confine the thread that asks and those it starts after,
+never one already running:
+
+1. **Limits**, soft and hard alike: the address space (the reader's decoder
+   budget, 1 GiB, and a margin), a file's size (nought: a write into a
+   given file ends the helper with `SIGXFSZ`), the descriptors (eight), a
+   dump's size nought, and **processor time** (`RLIMIT_CPU`: the kernel
+   ends a helper at its hard limit with `SIGKILL`) -- and the **parent-death
+   signal**, `SIGKILL` (`PR_SET_PDEATHSIG`). A helper stuck computing on
+   hostile input ends at its budget; one whose parent crashed ends with the
+   thread that started it, rather than computing on until it reads an end
+   of file it never reaches. The kernel sends the signal when the *thread*
+   that created the child ends, not its process, so the launcher starts
+   every helper from one thread of its own that lives as long as the
+   process: a GTK app that asks from a pool's thread, which the pool
+   retires seconds later, keeps its helper, and the helper ends with its
+   parent process. A tracing run starts its helper from its own starting
+   thread, under the tracer's filter, which waits until the trace is
+   finished.
+2. **No new privileges, and no dump**: `no_new_privs`, which the next two
+   layers need unprivileged; and `PR_SET_DUMPABLE` 0, beyond the roadmap's
+   row -- no other process of the user may trace the helper or read its
+   memory (what it decoded, a password it was handed for an encrypted
+   archive), its `/proc` entry is root's, and no core of hostile data is
+   written.
+3. **Landlock**, ABI 6 or refused -- never confined by less than ABI 6's
+   rights: a domain that handles every right of a file, binding and
+   connecting TCP, and scopes abstract Unix sockets and signals, and grants
+   none. The helper opens and makes no file, executes nothing, binds or
+   connects no TCP port, reaches no abstract socket and signals nobody
+   outside. What ABI 6 does not handle, Landlock lets through: UDP, a
+   Unix socket connected by its path, a file's metadata read by `stat`,
+   `readlink` or `chdir` -- and a right a later ABI adds, which this
+   domain does not ask for. The seccomp list stops those: they are calls
+   no helper's list holds unless its trace shows them.
+4. **seccomp, last**, so that the layers' own calls need not be on the
+   list: the helper's allow-list compiled to a classic BPF program -- a
+   call of any architecture but x86-64, or of x32's ABI, ends the process;
+   so does any call not listed; a listed call runs, and so does
+   `restart_syscall`, listed or not, which the kernel itself has a helper
+   make to go on with a wait after it was stopped and continued or its
+   cgroup frozen and thawed (a session suspended); no trace shows it until
+   that happens. The answer depends on
+   the call's number alone, so the kernel's action cache decides each
+   allowed call once and the filter costs nothing after. The default is
+   `SECCOMP_RET_KILL_PROCESS`, as desktop-unification §5.4 has it for the
+   reader: a helper that strays is ended, its parent sees `SIGSYS`.
+
+Each layer is a public function, so that a breaker can lay every layer but
+the one whose attack it shows succeeding (rules R22.52); a helper calls
+`confine` and nothing else. **`confine` returns nothing:** where a layer
+cannot be laid -- a second thread, a kernel below ABI 6, a limit refused --
+it says why to the journal (priority critical) and ends the process with
+exit 71 (`EX_OSERR`). No caller can ignore an error and go on to its work
+unconfined, and the parent sees a helper that ended rather than one that
+works.
+
+The breakers, each with its control -- the same attack with the layer left
+out, which succeeds:
+
+- the x32 and foreign-architecture branches of the filter, by real calls:
+  a hand-built 64-bit program that makes x32's `getpid` (`0x40000027`) and
+  a 32-bit one that makes i386's `exit` by `int 0x80`, each executed under
+  the filter and ended by `SIGSYS`, each exiting 0 without it; the
+  helper's own architecture runs;
+- the dump-off and undumpable layers, by the attack they stop: a process of
+  the same user opens the helper's `/proc/<pid>/mem` and
+  `/proc/<pid>/environ` -- refused with `EACCES` when the layers are laid,
+  opened when they are left out;
+- the parent-death signal: a helper asked for from a thread that ends at
+  once works on; one whose parent process ends without ending it -- its
+  own end of the channel held by the helper too, so that no end of file
+  tells it -- ends, and without the signal lives on;
+- processor time: a helper that computes ends with `SIGKILL` at its limit,
+  and without the limit finishes;
+- the failure path: a helper with a second thread ends with 71 and never
+  says its first word; with one thread it works.
+
+Three of them need a host that lets the control succeed, and say so by
+name where it does not: 32-bit programs run (`ia32_emulation`), Yama's
+`ptrace_scope` 0 or 1, and the test started without `no_new_privs`. The
+project's hosts are such; atomos's own images are not, by their
+hardening, which is why these run on the hosts and the image is held by
+its claims (below).
+
+**A confined helper does not end by itself.** It says it is done on its
+channel and waits; its parent ends it. Whatever runs at a process's exit
+may open a file -- an instrumented build's profiler writing its counters --
+which the filter would end it for with `SIGSYS` in place of its status.
+
+### The list, from the trace
+
+A helper's list is a text file compiled into it: a call by its manual
+page's name on each line, the margin -- a call the trace need not show --
+with its reason after a `#` (`system_calls::AllowList::read`, fuzzed as
+`read_system_calls`). It is **made from a trace, never written by hand**, and **one refused set
+is the project-wide rule over every list** (`system_calls::REFUSED`, each
+call with its reason): the calls that run another program (`execve`,
+`execveat`), reach another process (`ptrace`, `process_vm_readv` and
+`writev`, `pidfd_getfd`), mount or change a namespace (`mount`, the new
+mount API, `pivot_root`, `chroot`, `setns`, `unshare`), load into the
+kernel (`bpf`, `init_module`, `kexec_load`, `perf_event_open`), make a
+process or a thread (`clone`, `clone3`: a helper works on one thread, and
+`clone3`'s flags, namespaces among them, are in memory no filter reads),
+change the segment table (`modify_ldt`), reach another process's memory or
+objects (`process_madvise`, `move_pages`, `migrate_pages`, `kcmp`), reach the
+kernel's key store (`keyctl`, `add_key`, `request_key`), open a file by its
+handle, change the personality, or are the surfaces most of the kernel's
+exploits have gone through and seccomp cannot see into (`io_uring_*`,
+`userfaultfd`). A list that names one does not read, so a trace that shows
+one fails its helper's tests rather than allowing it. And however a list
+was made -- read, made in code, made again from a trace -- the layer that
+installs its filter refuses one that names such a call, before anything is
+installed (`layers::restrict_system_calls`), so that the rule holds by the
+type, not by a reading of the source (CONTRIBUTING §3). A tracing run's list
+is every call but the refused ones; a test that must see the filter judge
+an executed program installs its own filter through `atomos-syscall`.
+
+- `trace::traced` starts the helper from a thread of the tracer's own that
+  first put itself under a seccomp filter answering every call
+  `SECCOMP_RET_USER_NOTIF`; the helper inherits it, and a second thread
+  receives every call it makes, notes it and lets it run
+  (`SECCOMP_USER_NOTIF_FLAG_CONTINUE`). The helper is not changed -- no
+  mode, no switch, no `ptrace` -- and needs no privilege; the trace is its
+  every call from its first in the child on.
+- Filters stack and the stricter answer wins, so a run with the helper's
+  own list sees only allowed calls; the list is therefore made from a
+  *tracing run*, the helper confined with a list of every call, and the
+  part after its last `seccomp` call is what its list must hold.
+- A helper's test traces its reference work and compares: a call the work
+  made that the list lacks fails the test (`ATOMOS_BLESS=1` writes the
+  list again), and so does a call of the list without a reason that the
+  work no longer makes. A second test runs the work under the list itself,
+  where a new call would end it. The trace also holds `confine`'s order:
+  the threads counted, five limits, three `prctl`s (the parent-death
+  signal, `no_new_privs`, no dump), Landlock's ABI asked and its domain
+  made and entered, the filter.
+
+The probe of the crate's tests -- a reader in small: a request read, an
+8 MiB window filled, an answer written -- makes four calls once confined:
+`mmap`, `munmap`, `recvfrom`, `sendto`.
+
+### What `atomos-syscall` gained (amends 0125)
+
+`spawn::pidfd_spawn`; `landlock` (the ABI, a ruleset, `restrict_self`);
+`seccomp` (the filter installed, with or without a listener, a
+notification received and let run, the instructions a filter is made of,
+and the table of Linux 6.12's 375 calls of x86-64 by name and number, held
+to `linux-raw-sys`); `process::waitid_pidfd` with `ChildStatus`,
+`set_dumpable` and `dumpable`, the limits of memory, a file's size, a
+dump and processor time, `set_parent_process_death_signal` and
+`parent_process_death_signal`; `thread::gettid`; `Errno::CHILD`. Two preconditions join SC-1 to
+SC-9:
+
+- **SC-10**: a filter is made of the instructions `seccomp::Instruction`
+  makes -- loads of the call's number and architecture, jumps on constants,
+  returns of `Allow`, `KillProcess` or `Notify` -- and of no other, so that
+  no filter can make a call seem to succeed that never ran (`RET_ERRNO`
+  with nought, or a returned accumulator, would answer `mmap` with address
+  nought); a notified call is answered only by letting it run.
+- **SC-11**: an object of the C library's that an `_init` function
+  initialises is owned by one value from then on and destroyed once by its
+  `Drop`; its error is the number the function returns, never `errno`.
+  The spawn is therefore the one raw function that makes more than one
+  call through the C library -- its file actions and attributes built
+  before the call that starts the child -- and §3 names it so.
+
+Every call is held by a test against the running kernel: the success path
+and its refusals (`EACCES` without `no_new_privs`, `EINVAL` for a program
+that jumps out of itself, `EBUSY` for a second listener, `EINPROGRESS` or `ENOENT` for a
+notification answered twice (which of the two is the scheduler's), `ENOMSG` for a ruleset that handles nothing,
+`EBADFD` for a descriptor that is no ruleset), constants and layouts held to
+`linux-raw-sys` 0.12.1 (its `landlock`, `prctl` and `ptrace` features for the
+tests).
+
+### On the image
+
+Two claims every image carries ask the running kernel for the layers only
+it lays, by a process as unprivileged as a helper -- `atomos-testd
+confinement`, run by `systemd-run` in a transient unit of a user of its own
+(`DynamicUser=yes`: no capability, `no_new_privs`):
+`hardening:confinement/landlock`, that `landlock_create_ruleset` asked for
+the version answers 6 or later, and `hardening:confinement/seccomp`, that
+the process installs a seccomp filter. A process that holds a capability is
+refused, its install proving nothing of a helper's. Neither layer can be
+taken from a running kernel, so each breaker takes the call from the
+claim's process -- a drop-in over its units by their prefix (each run is a
+unit of a name of its own), `SystemCallFilter=~<call>` with `EPERM`, which is what a kernel without the layer would leave a helper --
+and takes it away again. The QEMU test that answers and breaks every claim
+of an image (`atomos_test_answers_every_claim_an_image_carries_and_fails_on_an_untrue_one`)
+asks both. The tracing run itself stays on the build hosts (their Debian 13
+kernel and C library are the image's); the claims are what holds the image
+to the same kernel facts, not a trace in its place.
+
+### Coverage
+
+The confined process cannot open a file, so a profile written at its exit
+is lost, and a helper ended by `SIGKILL` writes none. The coverage stage
+therefore measures in LLVM's continuous mode (`%c` in `LLVM_PROFILE_FILE`,
+with `-runtime-counter-relocation`, which Linux needs): every process maps
+its profile before `main` and counts into the mapping, so `confine`'s lines
+and its failure path are counted like any other. There is no coverage
+exception for this crate.
+
+## Measured
+
+[Measurement 0128](../measurements/0128-the-start-of-a-helper.md): the four
+layers take 54 µs at the median and 61 µs at the 95th percentile in a
+release build on the development host (52 µs and 63 µs on the build VM),
+against desktop-quality SE-3's budget of 3 ms at the 95th percentile; a
+helper is started, confined and has said its first word 0.55 ms after its
+parent asked (0.66 ms on the build VM). The budget is a gate in the crate's
+tests: the 95th percentile of 40 confinements at most 3 ms.
+
+## Alternatives
+
+- **An exception for the app to start its own sibling binary** (Q8 b):
+  refused by the owner -- the first of its kind and soon redundant.
+- **`Command` with `pre_exec`**: `unsafe`, a forked copy of a threaded
+  process, and every descriptor not marked close-on-exec inherited.
+- **`clone3` and `execve` of atomos's own**: the C library already does it,
+  carefully, in `posix_spawn`; a second implementation of the most delicate
+  code between fork and exec buys nothing.
+- **A deny-list filter, or `SECCOMP_RET_ERRNO`**: a deny-list lets through
+  every call nobody thought of (glycin's, desktop-unification §5.4); an
+  error lets a compromised helper probe the kernel at leisure.
+- **The trace by `ptrace`, by the audit log, or by `SECCOMP_RET_LOG`**:
+  `ptrace` needs `unsafe` and changes the traced process's timing; the
+  audit log and `RET_LOG` need root to read and are rate-limited, so a trace
+  could silently lose a call. The listener loses none and needs nothing.
+- **The trace in QEMU in place of claims on the image** (rules R22.15's
+  words): refused (Q-541) -- a trace on the build hosts says nothing of the
+  image's kernel. The trace runs on the hosts, which have the image's
+  kernel and C library, and the image's own kernel is held to the two
+  layers by the claims above; a helper's QEMU test traces it in the image
+  as well once one ships (M12.26).
+- **A coverage exception for `confine`**: refused (Q-541); continuous mode
+  counts the confined process instead.
+- **`confine` returning its error to the caller**: a `let _ =` would run
+  the work unconfined. A helper that cannot confine itself has nothing
+  else to do.
+- **The layers in a namespace sandbox now** (user, mount, PID, network
+  namespaces, a tmpfs root): M22.3's, for apps that need a file system
+  view; a helper with no path at all needs none of it, and Landlock without
+  paths and seccomp without `open*` are stronger than a view.
+
+## Consequences
+
+- The archive reader (M12.26) is a helper crate: it confines itself by
+  `confine` with the reader's limits and its traced list, and its parent
+  starts it through `launch`.
+- M22.3 builds every app's confinement on this crate: the same launcher,
+  the same layers, the namespaces and the per-app profiles added.
+- Every process of the coverage stage counts in continuous mode, which
+  costs each counter one indirection through the bias the runtime sets.
+- `atomos-testd` depends on this crate for the Landlock ABI a helper
+  needs, and starts no helper.
+- The name `atomos-sandbox` stays the engine's (M3.96).

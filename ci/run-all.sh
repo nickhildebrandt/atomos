@@ -798,8 +798,10 @@ check_dependency_direction() {
         # connection, waited out and said as every program that serves a
         # socket does. And the XDP program's loader and frames' layout, which
         # it asks the kernel's verdicts and the attached program's tag with,
-        # and the statements Kea's start reads (decision 0086).
-        "atomos-testd: atomos-cryptography atomos-journal atomos-mounts atomos-version atomos-world atomos-ingress atomos-hardware atomos-syscall"
+        # and the statements Kea's start reads (decision 0086). And the
+        # Landlock ABI a helper needs, which the kernel is held to (decision
+        # 0139).
+        "atomos-testd: atomos-cryptography atomos-confinement atomos-journal atomos-mounts atomos-version atomos-world atomos-ingress atomos-hardware atomos-syscall"
         # And an error made text, said with every cause under it (§5d rule
         # 39): a leaf both sides reach.
         "atomos-vault: atomos-cryptography atomos-journal"
@@ -894,6 +896,11 @@ check_dependency_direction() {
         # code makes them (§3, §15.1). A leaf any crate may reach, PID 1's
         # among them, depending on nothing of this project.
         "atomos-syscall:"
+        # The confinement of the desktop's helpers (decision 0139): the
+        # launcher and the layers a helper lays itself, over the kernel's
+        # interface, saying a layer it could not lay as the journal reads
+        # it -- a leaf -- and nothing else of this project.
+        "atomos-confinement: atomos-journal atomos-syscall"
         # What both sides of §5 need and no crate both may reach holds (§5d
         # rule 28): a journal line's priority and an error said as one line,
         # the kernel's mount table, read, and the world file a test hands the
@@ -1699,7 +1706,7 @@ check_no_external_commands() {
     #
     # Tests are exempt: a test runs on our machines and may invoke a reference
     # implementation as an oracle. A build runs on the operator's and may not.
-    local pattern='process::Command|process::Child|Command::new|\bexec(v|vp|ve|vpe|l|lp|le)\b|\bfexecve\b|posix_spawn'
+    local pattern='process::Command|process::Child|Command::new|\bexec(v|vp|ve|vpe|l|lp|le)\b|\bfexecve\b|posix_spawn|\bpidfd_spawn\b'
     # The handover is not an invocation. §3 forbids a build depending on another
     # program being installed; `atomos-init` is PID 1 on the target and its last
     # act is to *become* the real init -- no child, no PATH lookup, and nothing
@@ -1713,6 +1720,24 @@ check_no_external_commands() {
     # the family. Three paths, so widening them is a visible diff here.
     local handover_paths=" crates/atomos-init/src/sys.rs crates/atomos-syscall/src/process.rs crates/atomos-syscall/src/raw/process.rs "
     local handover_pattern='process::Command|process::Child|Command::new|\bexec(vp|ve|vpe|l|lp|le)\b|\bfexecve\b|posix_spawn'
+
+    # The desktop's helpers (§3's clause for the sandbox helper, decision
+    # 0139). A helper is not an external command: it is a program of the
+    # image's own, started by its absolute path to do one piece of work in
+    # a confinement it lays itself, and nothing on the machine is hoped for.
+    # Its start is one primitive -- atomos-syscall's `pidfd_spawn`, the C
+    # library's pidfd_spawn(3) with an explicit map of descriptors and the
+    # caller's environment, no PATH -- defined in two files and called from
+    # one, atomos-confinement's launcher, where Command and the exec family stay
+    # refused. Any other file that calls it is refused as one that runs a
+    # command; the two that define it keep every other ban. Three paths,
+    # so widening them is a visible diff here. A crate reaches the launcher
+    # only through a row of the direction table that names atomos-confinement
+    # (§5), which is a visible diff of its own.
+    local spawn_paths=" crates/atomos-syscall/src/spawn.rs crates/atomos-syscall/src/raw/spawn.rs "
+    local spawn_pattern='process::Command|process::Child|Command::new|\bexec(v|vp|ve|vpe|l|lp|le)\b|\bfexecve\b'
+    local launcher_path="crates/atomos-confinement/src/launch.rs"
+    local launcher_pattern='process::Command|process::Child|Command::new|\bexec(v|vp|ve|vpe|l|lp|le)\b|\bfexecve\b|posix_spawn'
 
     # The sandbox is the other side of the same distinction (§3, §14, §15.4,
     # §15.5). What it starts is not a program the build hopes is installed: it
@@ -1783,6 +1808,18 @@ check_no_external_commands() {
     local desktop_display_path="crates/atomos-desktop-testkit/src/display.rs"
     local desktop_programs='Command::new\(SETPRIV\)'
 
+    # The seccomp table of Linux's system calls (decision 0139): each line
+    # a name and its number, `execve` and `execveat` among them as data a
+    # filter is made of, invoking nothing. Its entries alone are let pass,
+    # by their exact form; anything else in the file is held to the rule.
+    # One path and one form. And the set of calls no helper's list may name,
+    # `execve` and `execveat` first among them: a name alone on its line,
+    # its reason on the next.
+    local system_call_table_path="crates/atomos-syscall/src/seccomp/table.rs"
+    local system_call_entry='^[[:space:]]*\("[a-z0-9_]+", [0-9]+\),$'
+    local refused_calls_path="crates/atomos-confinement/src/system_calls.rs"
+    local refused_call_entry='^[[:space:]]*"[a-z0-9_]+",$'
+
     local testing_path="crates/atomos-cli/src/testing/qemu.rs"
     local testing_programs='Command::new\((QEMU|SWTPM|SWTPM_SETUP)\)'
 
@@ -1795,6 +1832,8 @@ check_no_external_commands() {
         build_paths=$((build_paths + 1))
         local applies="$pattern"
         case "$handover_paths" in *" $relpath "*) applies="$handover_pattern" ;; esac
+        case "$spawn_paths" in *" $relpath "*) applies="$spawn_pattern" ;; esac
+        [ "$relpath" = "$launcher_path" ] && applies="$launcher_pattern"
         [ "$relpath" = "$sandbox_path" ] && continue
         [ "$relpath" = "$harness_path" ] && continue
         [ "$relpath" = "$writer_path" ] && continue
@@ -1808,6 +1847,12 @@ check_no_external_commands() {
             # nothing else there.
             if [ "$relpath" = "$testing_path" ]; then
                 printf '%s' "$text" | grep -E "$testing_programs" >/dev/null && continue
+            fi
+            if [ "$relpath" = "$system_call_table_path" ]; then
+                printf '%s' "$text" | grep -qE "$system_call_entry" && continue
+            fi
+            if [ "$relpath" = "$refused_calls_path" ]; then
+                printf '%s' "$text" | grep -qE "$refused_call_entry" && continue
             fi
             if [ "$relpath" = "$desktop_display_path" ]; then
                 printf '%s' "$text" | grep -E "$desktop_programs" >/dev/null && continue
@@ -4517,8 +4562,11 @@ check_one_way_of_speaking() {
     # the inside of the build sandbox says to the build that started it, which
     # that build says as a warning.
     # And the atomos Desktop's one journal line (§5d rule 27): every app
-    # inside an image says it through the kit's `journal::say`, one file.
-    local exempt='^crates/atomos-(output|tui|init|testd|keyring|dyndns|pools|update|feeds|ingress|network-manager|node)/|^crates/atomos-desktop-kit/src/journal\.rs$'
+    # inside an image says it through the kit's `journal::say`, one file;
+    # and a helper's one line, that it could not confine itself and ends
+    # (decision 0139), in the one file that lays its layers -- a helper
+    # links no GTK, so not the kit's.
+    local exempt='^crates/atomos-(output|tui|init|testd|keyring|dyndns|pools|update|feeds|ingress|network-manager|node)/|^crates/atomos-desktop-kit/src/journal\.rs$|^crates/atomos-confinement/src/layers/mod\.rs$'
     # The compositor is a program inside an image too, which the unit that
     # runs it reads; its journal lines are written in one file, as the kit's.
     exempt="$exempt|^crates/atomos-compositor/src/journal\\.rs\$"
@@ -7587,6 +7635,17 @@ PYEOF
 #
 # The environment is cargo-llvm-cov's own for running the build outside
 # it (`show-env`), so cargo itself is run and says what it linked.
+#
+# The counters are LLVM's continuous mode (`%c`, decision 0139): each
+# program maps its profile before `main` and counts into the mapping, so a
+# process counts whatever it runs whether or not it ever writes a file --
+# a helper confined so that it can open nothing and is ended by `SIGKILL`,
+# a forked child that leaves by `_exit`. On Linux that mode needs the
+# counters reached through a bias the runtime sets as it maps them
+# (`-runtime-counter-relocation`), added to the flags cargo-llvm-cov gives
+# the workspace's crates; separated as its own are, by a unit separator.
+# cargo's fingerprints do not see those flags, so the build directory a
+# measurement is handed is one no build without them wrote (coverage).
 coverage_measure() {
     local step="$1" workspace="$2" build="$3" run="$4"
     shift 4
@@ -7597,7 +7656,8 @@ coverage_measure() {
         export CARGO_TARGET_DIR="$build"
         shown="$(cargo llvm-cov show-env --export-prefix)" || exit
         eval "$shown"
-        export LLVM_PROFILE_FILE="$run/atomos-%p-%m.profraw"
+        export __CARGO_LLVM_COV_RUSTC_WRAPPER_RUSTFLAGS="$__CARGO_LLVM_COV_RUSTC_WRAPPER_RUSTFLAGS"$'\x1f'"-C"$'\x1f'"llvm-args=-runtime-counter-relocation"
+        export LLVM_PROFILE_FILE="$run/atomos-%p-%m%c.profraw"
         cargo test --workspace --tests --no-run --message-format=json-render-diagnostics \
             >"$run/messages.json" || exit
         coverage_programs "$run/messages.json" >"$run/programs" || exit
@@ -7768,7 +7828,13 @@ stage_coverage() {
     local measured lcov
     measured="$(mktemp)"
     lcov="$(mktemp)"
-    local build="$REPO_ROOT/target/llvm-cov-target"
+    # The build directory is named for its counters: cargo-llvm-cov hands
+    # its flags to rustc through its wrapper, which cargo's fingerprints do
+    # not see, so a unit built before continuous mode (decision 0139) would
+    # be kept, its counters out of reach of the runtime's bias, and every
+    # line of its crate read as uncovered (stage 2, 2026-12-20). A flag of
+    # the measurement changed is a directory of its own, built whole once.
+    local build="$REPO_ROOT/target/llvm-cov-continuous"
     local run="$build/measured"
     if ! coverage_measure "coverage's tests" "$REPO_ROOT" "$build" "$run" "${without_properties[@]}" >"$measured" 2>&1 \
         || ! coverage_report "$REPO_ROOT" "$run" "$lcov" "$build" >>"$measured" 2>&1; then

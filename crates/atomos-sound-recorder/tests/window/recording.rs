@@ -166,9 +166,12 @@ fn cancelled() {
     act(&window, "recorder.cancel", None);
     respond(&alert(&window), "Delete");
     finished(&window);
-    let left = std::fs::read_dir(places.recordings()).map_or(0, Iterator::count);
-    assert_eq!(left, 0, "the cancelled recording is deleted");
-    assert_eq!(window.page(), "empty");
+    // Deleted once its file was made: a cancel that came while it was being
+    // made ends the capture as it begins, after the recorder is idle.
+    until("the cancelled recording is deleted", || {
+        std::fs::read_dir(places.recordings()).map_or(0, Iterator::count) == 0
+    });
+    until("the empty page shows", || window.page() == "empty");
     window.destroy();
 }
 

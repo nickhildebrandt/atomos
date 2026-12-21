@@ -4,14 +4,14 @@
 // contributors, under the Apache License 2.0 (ATTRIBUTION.md); `unshare`
 // safe by its flags is atomos's own (decision 0125).
 
-//! The calling thread: the namespaces it leaves, its capabilities and their
-//! bounding set, its `no_new_privs` bit, its name and its groups.
+//! The calling thread: its ID, the namespaces it leaves, its capabilities
+//! and their bounding set, its `no_new_privs` bit, its name and its groups.
 
 use std::ffi::CStr;
 
 use bitflags::bitflags;
 
-use crate::process::Gid;
+use crate::process::{Gid, Pid};
 use crate::{Errno, raw};
 
 bitflags! {
@@ -159,6 +159,17 @@ pub fn remove_capability_from_bounding_set(capability: CapabilitySet) -> Result<
         u64::from(capability.bits().trailing_zeros()),
     )
     .map(drop)
+}
+
+/// `gettid(2)`: the calling thread's ID, the process's for its first
+/// thread.
+///
+/// # Errors
+///
+/// [`Errno::INVAL`] for an ID no thread has, which the kernel never
+/// answers and no `Pid` holds.
+pub fn gettid() -> Result<Pid, Errno> {
+    Pid::from_raw(raw::thread::gettid()).ok_or(Errno::INVAL)
 }
 
 /// `prctl(PR_GET_NO_NEW_PRIVS)`: whether the thread may gain no privileges
@@ -388,5 +399,16 @@ mod tests {
         ] {
             assert_eq!(ours.bits(), 1 << theirs);
         }
+    }
+
+    #[test]
+    fn a_thread_s_id_is_its_own_and_the_first_s_the_process_s() {
+        let main = super::gettid().expect("its ID");
+        let other = std::thread::spawn(|| super::gettid().expect("its ID"))
+            .join()
+            .expect("the thread ended");
+        assert_ne!(main, other);
+        let status = forked(|| super::gettid() == crate::process::getpid());
+        assert_eq!(status, 0);
     }
 }

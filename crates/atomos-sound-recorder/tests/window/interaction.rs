@@ -320,7 +320,12 @@ fn recorder_keys() {
         .unwrap_or_else(|| panic!("no alert dialog"));
     respond(&dialog, "Delete");
     finished(&window);
-    assert_eq!(window.page(), "empty");
+    // Deleted once its file was made, which may be after the recorder is
+    // idle; the list then shows nothing.
+    until("the cancelled recording is deleted", || {
+        std::fs::read_dir(places.recordings()).map_or(0, Iterator::count) == 0
+    });
+    until("the empty page shows", || window.page() == "empty");
     window.destroy();
 }
 

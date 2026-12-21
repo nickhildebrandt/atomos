@@ -71,6 +71,14 @@ pub enum Malformed {
         /// The key.
         key: String,
     },
+    /// A value that holds a control character -- a carriage return among
+    /// them, which a line read back would lose at its end -- that no address
+    /// or directory holds.
+    #[error("line {line}: a value holds a control character")]
+    Control {
+        /// Its number, from one.
+        line: usize,
+    },
     /// A key said twice.
     #[error("line {line}: {key} is said twice")]
     Twice {
@@ -117,6 +125,9 @@ impl Settings {
             let (key, value) = line
                 .split_once(' ')
                 .ok_or(Malformed::Unpaired { line: line_number })?;
+            if value.chars().any(char::is_control) {
+                return Err(Malformed::Control { line: line_number });
+            }
             let place = match key {
                 "to" => &mut to,
                 "journal" => &mut journal,
@@ -204,6 +215,16 @@ mod tests {
                     key: "from".to_owned(),
                 },
                 "line 2: \"from\" is no setting of the shipper's",
+            ),
+            (
+                "to https://a\r\r\njournal /var/log/journal",
+                Malformed::Control { line: 1 },
+                "line 1: a value holds a control character",
+            ),
+            (
+                "to https://a\njournal /var/log/journal\t",
+                Malformed::Control { line: 2 },
+                "line 2: a value holds a control character",
             ),
             (
                 "to https://a\nto https://b",

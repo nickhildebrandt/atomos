@@ -1,0 +1,2 @@
+mmap
+execve # to run a program of its own

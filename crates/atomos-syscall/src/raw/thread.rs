@@ -48,14 +48,32 @@ pub(crate) fn capset(data: &CapabilityData) -> Result<(), Errno> {
         .map(drop)
 }
 
+/// `gettid(2)`.
+pub(crate) fn gettid() -> i32 {
+    // SAFETY: no argument; it cannot fail.
+    unsafe { libc::gettid() }
+}
+
 /// `prctl(2)` with integer arguments alone: the bounding set, the
-/// `no_new_privs` bit.
+/// `no_new_privs` bit, whether the process may be dumped, the signal its
+/// parent's end sends it.
 pub(crate) fn prctl(option: libc::c_int, argument: libc::c_ulong) -> Result<libc::c_int, Errno> {
     // SAFETY: the options this crate passes (`PR_CAPBSET_DROP`,
-    // `PR_GET_NO_NEW_PRIVS`, `PR_SET_NO_NEW_PRIVS`) take integers, and the
-    // unused arguments are nought as each requires; none reads or writes
-    // memory of ours.
+    // `PR_GET_NO_NEW_PRIVS`, `PR_SET_NO_NEW_PRIVS`, `PR_GET_DUMPABLE`,
+    // `PR_SET_DUMPABLE`, `PR_SET_PDEATHSIG`) take integers, and the unused
+    // arguments are nought as each requires; none reads or writes memory of
+    // ours.
     checked(unsafe { libc::prctl(option, argument, 0_u64, 0_u64, 0_u64) })
+}
+
+/// `prctl(PR_GET_PDEATHSIG)`: the signal the end of the thread that
+/// started this process sends it, nought for none.
+pub(crate) fn parent_process_death_signal() -> Result<libc::c_int, Errno> {
+    let mut signal: libc::c_int = 0;
+    // SAFETY: SC-1 -- the kernel writes one `int` through the pointer, to a
+    // local that outlives the call.
+    checked(unsafe { libc::prctl(libc::PR_GET_PDEATHSIG, &raw mut signal, 0_u64, 0_u64, 0_u64) })?;
+    Ok(signal)
 }
 
 /// `prctl(PR_SET_NAME)`.

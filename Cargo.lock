@@ -319,6 +319,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-confinement"
+version = "0.1.0"
+dependencies = [
+ "atomos-journal",
+ "atomos-syscall",
+ "atomos-testkit",
+ "libtest-mimic",
+ "proptest",
+ "tempfile",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-cryptography"
 version = "0.1.0"
 dependencies = [
@@ -902,6 +915,7 @@ name = "atomos-testd"
 version = "0.1.0"
 dependencies = [
  "atomos-config",
+ "atomos-confinement",
  "atomos-cryptography",
  "atomos-dyndns",
  "atomos-engine",
