@@ -119,6 +119,9 @@ atomos-update = { path = "../crates/atomos-update" }
 # A Varlink message, a call or a reply (`read_varlink_message`).
 atomos-varlink = { path = "../crates/atomos-varlink" }
 atomos-vault = { path = "../crates/atomos-vault" }
+# A VRRP advertisement as a member hears it (`read_vrrp_advertisement`), and
+# a member's virtual routers driven over their life (`drive_vrrp_router`).
+atomos-vrrp = { path = "../crates/atomos-vrrp" }
 # The world file the prober is handed, as both its readers read it
 # (`read_world`).
 atomos-world = { path = "../crates/atomos-world" }
@@ -543,6 +546,14 @@ path = "targets/read_socket_address.rs"
 [[bin]]
 name = "read_yaml"
 path = "targets/read_yaml.rs"
+
+[[bin]]
+name = "read_vrrp_advertisement"
+path = "targets/read_vrrp_advertisement.rs"
+
+[[bin]]
+name = "drive_vrrp_router"
+path = "targets/drive_vrrp_router.rs"
 
 # The workspace's calloop, forked by one line of its manifest (decision 0112):
 # fuzz/ resolves its own graph, so it names the fork again.

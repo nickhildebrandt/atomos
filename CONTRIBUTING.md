@@ -425,13 +425,13 @@ on GnuTLS, and the kiosk's Chromium, on its bundled BoringSSL (decision
 
 ## §5 Workspace and dependency direction
 
-All sixty-two crates are created on day one, even while empty. Cutting a grown
+All sixty-three crates are created on day one, even while empty. Cutting a grown
 monolith into crates afterwards does not work — by the time you try, everything
 depends on everything.
 
 The list grew from twelve to thirteen, then fourteen, then sixteen, then
 seventeen, then nineteen, then twenty, then twenty-one, then twenty-two, then
-twenty-three, then twenty-six, then twenty-seven, then twenty-nine, then thirty, then thirty-one, then thirty-two, then thirty-three, then thirty-four, then thirty-five, then thirty-six, then forty-three, then forty-six, then fifty-three, then fifty-five, then fifty-seven, then fifty-nine, then sixty, then sixty-one, then sixty-two, each time deliberately and with the reason written down
+twenty-three, then twenty-six, then twenty-seven, then twenty-nine, then thirty, then thirty-one, then thirty-two, then thirty-three, then thirty-four, then thirty-five, then thirty-six, then forty-three, then forty-six, then fifty-three, then fifty-five, then fifty-seven, then fifty-nine, then sixty, then sixty-one, then sixty-two, then sixty-three, each time deliberately and with the reason written down
 (`Q-015`, `Q-019`, `Q-054`,
 the owner's order of 2026-10-10 that put showing and asking each in a crate of
 its own, §6b, that of 2026-10-11 that made the template engine atomos's own,
@@ -507,7 +507,11 @@ GNU GMP, MPFR and MPC, its `unsafe` held to one module (§3); and [decision
 0136](docs/decisions/0136-varlink-synchronous-for-the-network-manager-s-model.md),
 which made Varlink -- the protocol the Network Manager serves its model
 over and its engines, the firewall's writer and the agents call it by -- a
-leaf of its own that none of them owns).
+leaf of its own that none of them owns; and [decision
+0151](docs/decisions/0151-vrrp-a-state-machine-of-atomos-s-own.md), which
+made VRRP 3 -- the reader of what anyone on a router pair's link sends,
+and the decision of which member holds the pair's addresses -- a leaf
+the link's engine and the reconciler share, in place of keepalived).
 That is the bar: a crate is added because a responsibility is genuinely new, not
 because something was convenient to put somewhere. `atomos-dyndns` is the
 example — it could have gone into `atomos-keyring`, and did not, so that the keyring
@@ -540,6 +544,7 @@ interface in the same crate as a file format is a crate nobody can test.
 | `atomos-ingress` | The XDP ingress program in front of the network stack (decision 0086): compiled by the build; loaded and pinned, and attached to each network's port, by short-lived units that alone hold CAP_BPF; told the clients that hold a lease by a service that holds no capability; and the networks Kea serves held to those it protects |
 | `atomos-network-plan` | The network plan (decision 0121): one definition of a machine's networks, links, addresses, routes, rules, sessions, wireless networks, VRRP groups and enforcement elements, the reader that holds a plan together and its writer |
 | `atomos-network-manager` | The atomos Network Manager (decision 0121): the one writer of a machine's links, their addresses, routes and rules, driving the kernel towards the network plan over route netlink, telling systemd when it holds it, and serving its model over Varlink -- a stream of whole objects, the facts agents tell and the enforcement they ask for, each made in one transaction (decision 0136) |
+| `atomos-vrrp` | VRRP version 3 for IPv4 (decision 0151): its advertisement read and written with the IPv4 packet around it, the one reader of what anyone on a link sends; a member's virtual routers as one state machine that decides and does nothing, RFC 9568's with two ways and a member's eligibility; the virtual MAC address and the gratuitous ARP an active member announces with |
 | `atomos-varlink` | Varlink, synchronous (decision 0136): its messages read and written, a connection over a Unix stream socket that passes descriptors beside its messages, a client that waits by its deadline, and the service interface every Varlink service answers |
 | `atomos-testd` | Assertion daemon running inside the guest |
 | `atomos-vault` | Secrets, keys and TPM sealing |
@@ -676,6 +681,12 @@ Dependency direction is a rule the pipeline enforces, not an intention:
   serves its model (decision 0136). It runs on the target, the one writer of
   a machine's links, their addresses, routes and rules, and nothing from the
   build side reaches it.
+- `atomos-vrrp` depends on nothing of this project. It decides and does
+  nothing -- no socket, no clock, no address written (decision 0151) --,
+  so that the engine that hears a router pair's link, the reconciler that
+  holds the decision and writes the addresses, and a test that stands for
+  a stranger on the link speak one codec and one state machine, and
+  whoever runs it inherits nothing through it.
 - `atomos-varlink` depends on `atomos-syscall` alone, the socket's messages
   with the descriptors beside them and the peer's credentials (decision
   0136). The Network Manager serves over it, and its engines, the firewall's
@@ -1978,6 +1989,7 @@ asking is mandatory:
 | An ESP another system made, atomos's files written into it | `fsck.fat -n` finds nothing wrong, and `mtype` reads atomos's files and the other system's as they are |
 | The firmware's boot entry atomos writes beside another system (decision 0061) | `efibootdump` decodes it as naming atomos's loader on its ESP, and it matches the entry `efibootmgr` writes for the same loader byte for byte |
 | The DHCP server a breaker or the prober stands for in a test (`atomos-testd serve-dhcp`) | busybox's `udhcpc` in a network namespace of its own, alone and beside a way out with a default route, is handed the lease on its own network |
+| VRRP's advertisement and the gratuitous ARP of an active member ([decision 0151](docs/decisions/0151-vrrp-a-state-machine-of-atomos-s-own.md)) | Wireshark's dissector, `tshark`, reads the advertisement as written -- version, id, priority, interval, addresses -- and holds its checksum over the IPv4 pseudo-header good and a spoilt one bad, and reads the announcement as a gratuitous request from the virtual MAC address; and on the wire, two members' routers and a stranger in network namespaces of the test's own (`tests/lab.rs`): a stranger's and forged advertisements moving neither member, a lost way splitting no brain, a leaving member handing over within the skew, its advertisements read by tshark off the bridge as sent from the virtual MAC address and that address learnt on the new member's port. keepalived, Debian's, as the peer of another implementation, a measurement run by hand (measurement 0139) |
 | A qcow2 disk | `qemu-img check`, `info` and `convert` — no fault in the file, and the disk it describes holds exactly what was written |
 | A whole virtual machine's disk | `qemu-img`, `partx` and `mtype` together — firmware and a kernel would read it the way it was meant |
 | A reference table copied into the tree (tzdata's) | The build machine's own copy — the one in the tree has not drifted |

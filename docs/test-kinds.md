@@ -73,6 +73,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-network-plan | yes | yes | yes | yes |
 | atomos-network-manager | yes | yes | yes | yes |
 | atomos-varlink | yes | yes | yes | yes |
+| atomos-vrrp | no -- every module held through its public interface, by the tests of `tests/`, as the engine, the reconciler and the lab use it | yes | yes | yes |
 | atomos-tui | yes | no -- the installer's interface, not built yet (V4) | no -- reads only keys | no -- reads only keys |
 | atomos-update | yes | yes | yes | yes |
 | atomos-vault | yes | yes | yes | yes |

@@ -1,0 +1,35 @@
+[package]
+name = "atomos-vrrp"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "VRRP version 3 for IPv4 (decision 0151): its advertisement read and written with the IPv4 packet around it, the one reader of what anyone on a link sends; a member's virtual routers as one state machine that decides and does nothing, RFC 9568's with two ways and a member's eligibility; the virtual MAC address and the gratuitous ARP an active member announces with"
+
+[dependencies]
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# The lab's stranger reads its raw socket with a deadline through
+# `Uninterrupted`, which a signal never ends (§5d rule 38).
+atomos-cryptography = { workspace = true }
+# An error said with every cause under it (§5d rule 39).
+atomos-journal = { workspace = true }
+# How long a lab test waits: the harness's categories (§7).
+atomos-testkit = { workspace = true }
+# The virtual MAC address written as tshark and `bridge` write it: bytes as
+# hexadecimal in one place (decision 0053).
+hex = { workspace = true }
+# The codec and the router held to their laws over any input (§7); the afl
+# targets are fuzz/targets/read_vrrp_advertisement.rs and
+# drive_vrrp_router.rs.
+proptest = { workspace = true }
+# The lab's sockets: VRRP's raw sockets on a member's links, one joined to
+# the group and one sending, through the virtual router's macvlan link on
+# the shared link.
+socket2 = { workspace = true, features = ["all"] }
+
+[lints]
+workspace = true

@@ -243,6 +243,7 @@ dependencies = [
  "atomos-update",
  "atomos-varlink",
  "atomos-vault",
+ "atomos-vrrp",
  "atomos-wayland",
  "atomos-world",
  "atomos-yaml",
@@ -591,6 +592,13 @@ version = "0.1.0"
 dependencies = [
  "atomos-journal",
  "atomos-revision",
+]
+
+[[package]]
+name = "atomos-vrrp"
+version = "0.1.0"
+dependencies = [
+ "thiserror",
 ]
 
 [[package]]

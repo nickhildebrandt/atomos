@@ -450,9 +450,12 @@ fn wlans(plan: &Plan, links: &BTreeMap<&InterfaceName, &Link>) -> Result<(), Err
     Ok(())
 }
 
-/// Each VRRP group once on its link, within RFC 9568's numbers.
+/// Each VRRP group's id once among the member's groups, within RFC 9568's
+/// numbers, all of them with the member's one priority and preemption
+/// delay, and each virtual address once and none of the machine's own.
 fn vrrp(plan: &Plan, links: &BTreeMap<&InterfaceName, &Link>) -> Result<(), Error> {
     let mut seen = BTreeSet::new();
+    let mut held = BTreeSet::new();
     for group in &plan.vrrp {
         let what = || format!("the VRRP group {} on {}", group.id, group.link);
         if !links.contains_key(&group.link) {
@@ -464,17 +467,29 @@ fn vrrp(plan: &Plan, links: &BTreeMap<&InterfaceName, &Link>) -> Result<(), Erro
         if !seen.insert((&group.link, group.id)) {
             return Err(Error::Twice { what: what() });
         }
+        if plan
+            .vrrp
+            .iter()
+            .any(|other| other.id == group.id && other.link != group.link)
+        {
+            return Err(Error::Unbounded {
+                what: what(),
+                why: "a virtual router's id is once among a member's groups, which the link of \
+                      the pair's own carries together (decision 0151)",
+            });
+        }
         if group.id == 0 {
             return Err(Error::Unbounded {
                 what: what(),
                 why: "a virtual router's id is 1 to 255",
             });
         }
-        if group.priority == 0 || group.priority == 255 {
+        if !(2..=254).contains(&group.priority) {
             return Err(Error::Unbounded {
                 what: what(),
-                why: "a backup's priority is 1 to 254: 0 is a master's leaving, 255 the owner \
-                      of the addresses (RFC 9568, section 5.2.4)",
+                why: "a member's priority is 2 to 254: 0 is an active router's leaving, 1 an \
+                      ineligible member's (decision 0151), 255 the owner of the addresses (RFC \
+                      9568, section 5.2.4)",
             });
         }
         if group.addresses.is_empty() {
@@ -482,6 +497,47 @@ fn vrrp(plan: &Plan, links: &BTreeMap<&InterfaceName, &Link>) -> Result<(), Erro
                 what: what(),
                 why: "a group holds one address at least",
             });
+        }
+        if plan
+            .vrrp
+            .first()
+            .is_some_and(|first| first.priority != group.priority)
+        {
+            return Err(Error::Unbounded {
+                what: what(),
+                why: "a member's groups move together and share its one priority (decision 0151)",
+            });
+        }
+        if plan
+            .vrrp
+            .first()
+            .is_some_and(|first| first.preemption_delay != group.preemption_delay)
+        {
+            return Err(Error::Unbounded {
+                what: what(),
+                why: "a member's groups move together and share its one preemption delay \
+                      (decision 0151)",
+            });
+        }
+        for address in &group.addresses {
+            let what = || format!("the virtual address {address} of {}", what());
+            if plan
+                .addresses
+                .iter()
+                .any(|own| own.link == group.link && own.local.address() == address.address())
+            {
+                return Err(Error::Unbounded {
+                    what: what(),
+                    why: "a virtual address is none of the machine's own on its link: the active \
+                          member would hold it twice, and the backup one its partner holds",
+                });
+            }
+            if !held.insert(address.address()) {
+                return Err(Error::Unbounded {
+                    what: what(),
+                    why: "a virtual address belongs to one virtual router, once",
+                });
+            }
         }
     }
     Ok(())
