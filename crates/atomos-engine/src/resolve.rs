@@ -257,7 +257,7 @@ impl Candidate<'_> {
             version: self.version.to_owned(),
             architecture: self.architecture.to_owned(),
             file: Wanted {
-                url: self.entry.url.clone(),
+                path: self.entry.path.clone(),
                 file: file_name(self.name, self.version, self.architecture),
                 size: self.entry.size,
             },
@@ -694,7 +694,7 @@ mod tests {
         let table = derived(index.as_bytes()).expect("an index");
         Catalogue::of(
             std::str::from_utf8(&table).expect("text"),
-            "http://archive",
+            "archive",
             Some(crate::index::Component::Main),
         )
         .expect("a catalogue")

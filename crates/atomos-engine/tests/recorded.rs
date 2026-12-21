@@ -14,6 +14,7 @@ mod common;
 use std::time::Duration;
 
 use atomos_engine::manifest::{Archive, Package};
+use atomos_engine::mirror::Mirrors;
 use atomos_engine::recorded::{self, Origin, Recorded, Refusal};
 use atomos_engine::store::Cache;
 use atomos_engine::upstream::{self, Asked, ReleaseFile};
@@ -42,7 +43,7 @@ fn heard(recorded: &Recorded, trixie: &'static str) -> Result<(upstream::Heard, 
         Some(recorded),
         (&with_debian(), &Cache::none()),
         true,
-        &snapshot(trixie),
+        (&snapshot(trixie), &Mirrors::network()),
         common::moment(1_900_000_000),
         &common::patience(Duration::ZERO),
     )
@@ -103,7 +104,7 @@ fn a_build_from_a_record_takes_the_archive_as_it_was_from_snapshot_debian_org() 
     assert_eq!(
         origin
             .fetch(
-                "http://deb.debian.org/debian/pool/main/v/vim/vim.deb",
+                "debian/pool/main/v/vim/vim.deb",
                 &snapshot("trixie.InRelease")
             )
             .ok(),
@@ -114,9 +115,9 @@ fn a_build_from_a_record_takes_the_archive_as_it_was_from_snapshot_debian_org() 
 
 #[test]
 fn a_record_a_snapshot_says_otherwise_of_is_refused_naming_the_line() {
-    // Recorded from a trixie whose index changed since: the import the
-    // record's date leads to holds another index under that name.
-    let recorded = record_of(&answered("trixie-updates.InRelease"), Vec::new());
+    // Recorded from trixie before its point release: the import the
+    // record's date leads to holds the index after it under that name.
+    let recorded = record_of(&answered("trixie-2026-07-11.InRelease"), Vec::new());
     let refused = heard(&recorded, "trixie.InRelease")
         .expect_err("another state")
         .0;
@@ -127,9 +128,9 @@ fn a_record_a_snapshot_says_otherwise_of_is_refused_naming_the_line() {
              main/binary-amd64/Packages \
              4f2c68d67001d595fbd343f6dbad44468953a51c4d9dec3a4803249f6e295940 56620099` where the \
              record says `{TRIXIE} main/binary-amd64/Packages \
-             a855cb0d5a041e97b7e449de8de7c233ef6207f10c7ba62df6a77a887a461f13 15274`: that is not \
-             the state it names",
-            import("debian", "20261007T090000Z")
+             be70297f6ea499e8ef0bd93906719298c795bc3dc4ce72560f13e6c9836bfedb 56561288`: that is \
+             not the state it names",
+            import("debian", "20260912T093000Z")
         )
     );
 }
@@ -178,12 +179,12 @@ fn a_release_file_asked_for_and_not_recorded_or_recorded_and_not_asked_for_is_re
     );
     let mut more = releases.clone();
     more.push(ReleaseFile {
-        url: "http://deb.debian.org/debian/dists/trixie-updates/InRelease".to_owned(),
+        path: "debian/dists/trixie-updates/InRelease".to_owned(),
         ..releases[0].clone()
     });
     assert_eq!(
         recall(&[0; 32], &more),
-        "the record names http://deb.debian.org/debian/dists/trixie-updates/InRelease, which \
+        "the record names debian/dists/trixie-updates/InRelease, which \
          this build does not ask for: the modules are not those it was built with"
     );
 }
@@ -199,13 +200,16 @@ fn a_snapshot_that_does_not_verify_or_cannot_be_asked_is_refused() {
         Some(&recorded),
         (&with_debian(), &Cache::none()),
         true,
-        &|url: &str| {
-            Err(atomos_oci::fetch::Error::Unfetched {
-                url: url.to_owned(),
-                why: "offline".to_owned(),
-            }
-            .into())
-        },
+        (
+            &|url: &str| {
+                Err(atomos_oci::fetch::Error::Unfetched {
+                    url: url.to_owned(),
+                    why: "offline".to_owned(),
+                }
+                .into())
+            },
+            &Mirrors::network(),
+        ),
         common::then(),
         &common::patience(Duration::ZERO),
     )
@@ -227,7 +231,7 @@ fn a_record_and_a_build_that_disagree_on_installing_anything_are_refused() {
             Some(recorded),
             around,
             installs,
-            &unasked,
+            (&unasked, &Mirrors::network()),
             common::then(),
             &common::patience(Duration::ZERO),
         )
@@ -250,23 +254,67 @@ fn a_record_and_a_build_that_disagree_on_installing_anything_are_refused() {
         Some(&nothing),
         around,
         false,
-        &unasked,
+        (&unasked, &Mirrors::network()),
         common::then(),
         &common::patience(Duration::ZERO),
     )
     .expect("nothing");
-    assert_eq!((heard.asked, origin), (Asked::Nothing, Origin::Archive));
+    assert_eq!(
+        (heard.asked, origin),
+        (Asked::Nothing, Origin::Archive(Mirrors::network()))
+    );
     // A build from no record asks the archive as it is now.
     let (heard, origin) = recorded::heard(
         None,
         around,
         false,
-        &unasked,
+        (&unasked, &Mirrors::network()),
         common::then(),
         &common::patience(Duration::ZERO),
     )
     .expect("asked");
-    assert_eq!((heard.asked, origin), (Asked::Nothing, Origin::Archive));
+    assert_eq!(
+        (heard.asked, origin),
+        (Asked::Nothing, Origin::Archive(Mirrors::network()))
+    );
+}
+
+#[test]
+fn a_build_from_no_record_asks_the_archive_now_where_the_builder_s_mirror_is() {
+    let mirrors = Mirrors::network().only("debian", "http://mirror.example/debian");
+    let asked = std::sync::Mutex::new(Vec::new());
+    let fetch = |url: &str| -> Result<Vec<u8>, upstream::Unfetched> {
+        asked.lock().expect("unpoisoned").push(url.to_owned());
+        match url {
+            "http://mirror.example/debian/dists/trixie/InRelease" => {
+                Ok(common::fixture("openpgp", "trixie.InRelease"))
+            }
+            "http://deb.debian.org/debian-security/dists/trixie-security/InRelease" => {
+                Ok(common::fixture("openpgp", "trixie-security.InRelease"))
+            }
+            other => Err(not_found(other)),
+        }
+    };
+    let (heard, origin) = recorded::heard(
+        None,
+        (&with_debian(), &Cache::none()),
+        true,
+        (&fetch, &mirrors),
+        common::then(),
+        &common::patience(Duration::ZERO),
+    )
+    .expect("asked");
+    assert_eq!(heard.asked, answered("trixie.InRelease"));
+    assert_eq!(origin, Origin::Archive(mirrors));
+    let mut asked = asked.into_inner().expect("unpoisoned");
+    asked.sort();
+    assert_eq!(
+        asked,
+        [
+            "http://deb.debian.org/debian-security/dists/trixie-security/InRelease",
+            "http://mirror.example/debian/dists/trixie/InRelease",
+        ]
+    );
 }
 
 #[test]
@@ -278,7 +326,7 @@ fn a_package_missing_from_every_import_is_refused_naming_each() {
             version: "1".to_owned(),
             architecture: "amd64".to_owned(),
             sha256: Some("e".repeat(64)),
-            url: Some("http://deb.debian.org/debian/pool/main/e/emacs/emacs.deb".to_owned()),
+            path: Some("debian/pool/main/e/emacs/emacs.deb".to_owned()),
             built_from: None,
             source: None,
             built_using: Vec::new(),
@@ -290,7 +338,7 @@ fn a_package_missing_from_every_import_is_refused_naming_each() {
     let given = recorded::Taken::new(Some(&recorded), &origin, &download);
     let directory = common::directory("nowhere");
     let wanted = atomos_oci::fetch::Wanted {
-        sources: vec!["http://deb.debian.org/debian/pool/main/e/emacs/emacs.deb".to_owned()],
+        sources: vec!["debian/pool/main/e/emacs/emacs.deb".to_owned()],
         sha256: "e".repeat(64),
         size: 9,
         into: directory.path().join(format!("{}.deb", "e".repeat(64))),
@@ -317,13 +365,16 @@ fn a_release_file_no_import_answers_with_is_refused_naming_each() {
         Some(&recorded),
         (&with_debian(), &Cache::none()),
         true,
-        &|url: &str| {
-            if url.ends_with("/InRelease") {
-                Err(not_found(url))
-            } else {
-                served(url)
-            }
-        },
+        (
+            &|url: &str| {
+                if url.ends_with("/InRelease") {
+                    Err(not_found(url))
+                } else {
+                    served(url)
+                }
+            },
+            &Mirrors::network(),
+        ),
         common::moment(1_900_000_000),
         &common::patience(Duration::ZERO),
     )

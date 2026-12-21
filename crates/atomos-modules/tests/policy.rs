@@ -37,8 +37,8 @@ const SENTINEL: &str = "__sandbox";
 /// The static busybox the root is made of.
 const BUSYBOX: &str = "/usr/bin/busybox";
 
-/// Where the test's archive is, as its index names it.
-const ARCHIVE: &str = "http://archive.invalid/debian";
+/// The test's archive, by its name below the root of Debian's archives.
+const ARCHIVE: &str = "debian";
 
 /// `invoke-rc.d`, as far as a maintainer script here asks it: the policy
 /// first, as Debian's does, and a service it allows written down as
@@ -184,8 +184,8 @@ fn every_claim(work: &Path) -> (usize, usize) {
     let catalogue = Catalogue::of(&table, ARCHIVE, Some(atomos_engine::index::Component::Main))
         .expect("a table");
     let universe = atomos_engine::resolve::Universe::of(&catalogue);
-    let fetch = |url: &str, _: u64| -> Result<Vec<u8>, Unfetched> {
-        Ok(files.get(url).cloned().unwrap_or_default())
+    let fetch = |path: &str, _: u64| -> Result<Vec<u8>, Unfetched> {
+        Ok(files.get(path).cloned().unwrap_or_default())
     };
     // What the packages handed over are noted in: a build's, with no cache.
     let noted = atomos_engine::store::Cache::none();

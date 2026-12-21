@@ -10,7 +10,9 @@
 //! each file a module downloads from a publisher that signs nothing by its
 //! name, address, SHA-256 and size ([`atomos_modulekit::download`]), and
 //! each package by its name, version, architecture, SHA-256, size and
-//! address -- each with the images that take it, the root's packages among
+//! path below the root of Debian's archives -- never an address: which
+//! host serves an archive is the build machine's (decision 0155) -- each
+//! with the images that take it, the root's packages among
 //! them, since every image is laid from Debian's packages (Q-375).
 //!
 //! - **A build takes it by default.** The archive is the state it names --
@@ -45,6 +47,7 @@ use atomos_modulekit::registry::Registry;
 use atomos_modulekit::rootfs::Rootfs;
 
 use crate::index::Catalogue;
+use crate::mirror::Mirrors;
 use crate::recorded::{Origin, Recorded};
 use crate::snapshot::Patience;
 use crate::store::Cache;
@@ -115,6 +118,13 @@ pub enum Malformed {
     /// hyphens.
     #[error("a download's name that is not lower-case letters, digits and hyphens")]
     Name,
+    /// A release file's or a package's path that is none below the root of
+    /// Debian's archives: an address, or a path that leaves it.
+    #[error(
+        "a path that is none below the root of Debian's archives: an address, or one that \
+         leaves it (decision 0155)"
+    )]
+    Path,
     /// A download's address that is not HTTPS.
     #[error("a download's address that is not https://")]
     Address,
@@ -143,9 +153,9 @@ pub struct Pinned {
     pub sha256: String,
     /// The size of its `.deb`, in bytes.
     pub size: u64,
-    /// Where its `.deb` is in the archive: the archive's root and its path in
-    /// the archive's pool.
-    pub url: String,
+    /// Where its `.deb` is, by its path below the root of Debian's
+    /// archives, the archive's name first: `debian/pool/main/v/vim/...`.
+    pub path: String,
     /// The images of the project that install it, by their machines' names.
     pub images: BTreeSet<String>,
 }
@@ -158,8 +168,8 @@ impl Pinned {
 
     /// The same package and file, whichever images install it.
     fn same_file(&self, other: &Self) -> bool {
-        (self.key(), &self.sha256, self.size, &self.url)
-            == (other.key(), &other.sha256, other.size, &other.url)
+        (self.key(), &self.sha256, self.size, &self.path)
+            == (other.key(), &other.sha256, other.size, &other.path)
     }
 
     /// It, as a refusal names it.
@@ -363,7 +373,7 @@ impl Lock {
             if let Some(kept) = earlier
                 .releases
                 .iter()
-                .find(|kept| kept.url == release.url && kept.lines() == release.lines())
+                .find(|kept| kept.path == release.path && kept.lines() == release.lines())
             {
                 release.clone_from(kept);
             }
@@ -383,7 +393,7 @@ impl Lock {
             line(&["archive", &hex::encode(state)]);
         }
         for release in &self.releases {
-            line(&["release", &release.url, &release.date.to_string()]);
+            line(&["release", &release.path, &release.date.to_string()]);
             for index in &release.indexes {
                 match (&index.sha256, index.size) {
                     (Some(sha256), Some(size)) => {
@@ -414,7 +424,7 @@ impl Lock {
                 &package.architecture,
                 &package.sha256,
                 &size,
-                &package.url,
+                &package.path,
             ];
             words.extend(package.images.iter().map(String::as_str));
             line(&words);
@@ -459,7 +469,7 @@ impl Lock {
         // A package of one name and architecture gone and come at another
         // version is one upgraded.
         for after in new {
-            let from_security = security.iter().any(|root| under(&after.url, root));
+            let from_security = security.iter().any(|root| under(&after.path, root));
             let Some(at) = gone.iter().position(|before| {
                 (&before.name, &before.architecture) == (&after.name, &after.architecture)
             }) else {
@@ -563,7 +573,7 @@ fn download_changes(earlier: &[Download], later: &[Download]) -> DownloadChanges
 /// What changed between two lock lists.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Changes {
-    /// Each release file, by its address, whose state is another -- or that
+    /// Each release file, by its path, whose state is another -- or that
     /// one of the two does not name.
     pub moved: Vec<String>,
     /// Each package pinned at another version.
@@ -594,14 +604,14 @@ impl Changes {
     }
 }
 
-/// The address of each release file of `earlier` and `later` whose state is
+/// The path of each release file of `earlier` and `later` whose state is
 /// another in the other, or that the other does not name: in the order of
 /// `later`, then those `earlier` alone names.
 fn moved(earlier: &[ReleaseFile], later: &[ReleaseFile]) -> Vec<String> {
     let differs = |one: &ReleaseFile, others: &[ReleaseFile]| {
         !others
             .iter()
-            .any(|other| other.url == one.url && other.lines() == one.lines())
+            .any(|other| other.path == one.path && other.lines() == one.lines())
     };
     later
         .iter()
@@ -609,33 +619,33 @@ fn moved(earlier: &[ReleaseFile], later: &[ReleaseFile]) -> Vec<String> {
         .chain(
             earlier
                 .iter()
-                .filter(|release| !later.iter().any(|other| other.url == release.url)),
+                .filter(|release| !later.iter().any(|other| other.path == release.path)),
         )
-        .map(|release| release.url.clone())
+        .map(|release| release.path.clone())
         .collect()
 }
 
-/// The suite of the release file at `url`: `trixie-security` of
-/// `http://deb.debian.org/debian-security/dists/trixie-security/InRelease`.
-fn suite(url: &str) -> Option<&str> {
-    url.strip_suffix("/InRelease")?
+/// The suite of the release file at `path`: `trixie-security` of
+/// `debian-security/dists/trixie-security/InRelease`.
+fn suite(path: &str) -> Option<&str> {
+    path.strip_suffix("/InRelease")?
         .rsplit_once("/dists/")
         .map(|(_, suite)| suite)
 }
 
-/// The roots of the archives whose release files are a security suite's:
-/// `http://deb.debian.org/debian-security`.
+/// The archives whose release files are a security suite's, by their names:
+/// `debian-security`.
 fn security_roots(releases: &[ReleaseFile]) -> Vec<&str> {
     releases
         .iter()
-        .filter(|release| suite(&release.url).is_some_and(|suite| suite.ends_with("-security")))
-        .filter_map(|release| release.url.rsplit_once("/dists/").map(|(root, _)| root))
+        .filter(|release| suite(&release.path).is_some_and(|suite| suite.ends_with("-security")))
+        .filter_map(|release| release.path.rsplit_once("/dists/").map(|(root, _)| root))
         .collect()
 }
 
-/// Whether `url` is a file of the archive whose root is `root`.
-fn under(url: &str, root: &str) -> bool {
-    url.strip_prefix(root)
+/// Whether `path` is a file of the archive `root`.
+fn under(path: &str, root: &str) -> bool {
+    path.strip_prefix(root)
         .is_some_and(|rest| rest.starts_with('/'))
 }
 
@@ -733,8 +743,8 @@ fn took(
                     .to_owned(),
             );
         }
-        ["release", url, date] => lock.releases.push(ReleaseFile {
-            url: (*url).to_owned(),
+        ["release", path, date] => lock.releases.push(ReleaseFile {
+            path: archived(path).ok_or(malformed(Malformed::Path))?.to_owned(),
             date: date.parse().map_err(|_| malformed(Malformed::Number))?,
             indexes: Vec::new(),
             snapshot: None,
@@ -769,7 +779,7 @@ fn took(
             architecture,
             hash,
             size,
-            url,
+            path,
             images @ ..,
         ] if !images.is_empty() => {
             let package = Pinned {
@@ -778,7 +788,7 @@ fn took(
                 architecture: (*architecture).to_owned(),
                 sha256: sha256(hash).ok_or(malformed(Malformed::Digest))?.to_owned(),
                 size: size.parse().map_err(|_| malformed(Malformed::Number))?,
-                url: (*url).to_owned(),
+                path: archived(path).ok_or(malformed(Malformed::Path))?.to_owned(),
                 images: images.iter().map(|image| (*image).to_owned()).collect(),
             };
             // Sorted, each once: what [`Lock::text`] writes.
@@ -828,6 +838,12 @@ fn plain(word: &str) -> bool {
         && !word
             .chars()
             .any(|character| character.is_whitespace() || character.is_control())
+}
+
+/// `word`, where it is a path below the root of Debian's archives
+/// ([`crate::mirror::is_path`]).
+fn archived(word: &str) -> Option<&str> {
+    crate::mirror::is_path(word).then_some(word)
 }
 
 /// `word`, where it is a SHA-256: sixty-four lower-case hexadecimal digits.
@@ -919,7 +935,7 @@ pub fn heard(
     (recorded, locking): (Option<&Recorded>, Option<&Locking>),
     (registry, cache): (&Registry, &Cache),
     installs: bool,
-    fetch: Fetch<'_>,
+    (fetch, mirrors): (Fetch<'_>, &Mirrors),
     now: SystemTime,
     patience: &Patience,
 ) -> Result<(Heard, Origin, Option<Warning>), crate::build::Error> {
@@ -930,7 +946,7 @@ pub fn heard(
                 recorded,
                 (registry, cache),
                 installs,
-                fetch,
+                (fetch, mirrors),
                 now,
                 patience,
             )?;
@@ -940,8 +956,8 @@ pub fn heard(
     let Some(state) = locking.lock.state() else {
         return match locking.mode {
             Mode::Kept => Ok((
-                upstream::ask(registry, cache, true, fetch, now),
-                Origin::Archive,
+                mirrors.ask((registry, cache), true, fetch, now),
+                Origin::Archive(mirrors.clone()),
                 None,
             )),
             Mode::Held => Err(Unlocked(
@@ -952,9 +968,9 @@ pub fn heard(
             .into()),
         };
     };
-    let asked = upstream::ask(registry, cache, true, fetch, now);
+    let asked = mirrors.ask((registry, cache), true, fetch, now);
     if asked.asked.state() == Some(state) {
-        return Ok((asked, Origin::Archive, None));
+        return Ok((asked, Origin::Archive(mirrors.clone()), None));
     }
     let said = behind(&locking.lock, &asked.asked);
     let (heard, snapshot) =
@@ -966,7 +982,7 @@ pub fn heard(
                 ))
             },
         )?;
-    Ok((heard, Origin::Pinned(snapshot), said))
+    Ok((heard, Origin::Pinned(mirrors.clone(), snapshot), said))
 }
 
 /// What a build of a lock list the archive has moved on from has to say
@@ -982,7 +998,7 @@ pub fn behind(lock: &Lock, asked: &Asked) -> Option<Warning> {
         return None;
     };
     let moved = moved(&lock.releases, releases);
-    let suites: Vec<&str> = moved.iter().filter_map(|url| suite(url)).collect();
+    let suites: Vec<&str> = moved.iter().filter_map(|path| suite(path)).collect();
     let security = suites.iter().any(|suite| suite.ends_with("-security"));
     let what = if security {
         "security updates published since are not in this image"
@@ -1034,7 +1050,7 @@ pub fn held(
                 .map_or(0, |entry| entry.size);
             Some(Pinned {
                 sha256: package.sha256?,
-                url: package.url?,
+                path: package.path?,
                 size,
                 name: package.name,
                 version: package.version,
@@ -1108,33 +1124,24 @@ mod tests {
     }
 
     #[test]
-    fn a_release_file_s_suite_and_an_archive_s_files_are_found_by_address() {
+    fn a_release_file_s_suite_and_an_archive_s_files_are_found_by_path() {
         assert_eq!(
-            suite("http://deb.debian.org/debian-security/dists/trixie-security/InRelease"),
+            suite("debian-security/dists/trixie-security/InRelease"),
             Some("trixie-security")
         );
-        assert_eq!(
-            suite("http://deb.debian.org/debian/dists/trixie/Release"),
-            None
-        );
-        assert_eq!(suite("http://deb.debian.org/InRelease"), None);
+        assert_eq!(suite("debian/dists/trixie/Release"), None);
+        assert_eq!(suite("InRelease"), None);
         assert!(under(
-            "http://deb.debian.org/debian-security/pool/updates/a.deb",
-            "http://deb.debian.org/debian-security"
+            "debian-security/pool/updates/a.deb",
+            "debian-security"
         ));
-        assert!(!under(
-            "http://deb.debian.org/debian-securityx/a.deb",
-            "http://deb.debian.org/debian-security"
-        ));
-        assert!(!under(
-            "http://elsewhere/a.deb",
-            "http://deb.debian.org/debian"
-        ));
+        assert!(!under("debian-securityx/a.deb", "debian-security"));
+        assert!(!under("elsewhere/a.deb", "debian"));
     }
 
     fn release() -> ReleaseFile {
         ReleaseFile {
-            url: "http://deb.debian.org/debian/dists/trixie/InRelease".to_owned(),
+            path: "debian/dists/trixie/InRelease".to_owned(),
             date: 1_795_252_544,
             indexes: vec![Named {
                 path: "main/binary-amd64/Packages".to_owned(),
@@ -1169,7 +1176,7 @@ mod tests {
             architecture: "amd64".to_owned(),
             sha256: "1".repeat(64),
             size: 7,
-            url: "http://deb.debian.org/debian/pool/main/v/vim/vim.deb".to_owned(),
+            path: "debian/pool/main/v/vim/vim.deb".to_owned(),
             images: BTreeSet::from([image.to_owned()]),
         };
         let lock = Lock::of(Vec::new(), vec![package("gw"), package("nas")]);
@@ -1182,6 +1189,52 @@ mod tests {
     }
 
     #[test]
+    fn an_address_where_a_path_belongs_is_refused_by_its_line() {
+        let lock = Lock::of(
+            vec![release()],
+            vec![Pinned {
+                name: "vim".to_owned(),
+                version: "2:9.1".to_owned(),
+                architecture: "amd64".to_owned(),
+                sha256: "1".repeat(64),
+                size: 7,
+                path: "debian/pool/main/v/vim/vim.deb".to_owned(),
+                images: BTreeSet::from(["gw".to_owned()]),
+            }],
+        );
+        let written = lock.text();
+        assert_eq!(read(&written), Ok(lock));
+        // A lock list that names a host where its paths belong -- one
+        // written before decision 0155 -- is refused at its line, never
+        // fetched from a host built of it.
+        for (from, to) in [
+            (" debian/pool/", " http://deb.debian.org/debian/pool/"),
+            ("release debian/", "release http://deb.debian.org/debian/"),
+            (" debian/pool/main", " debian/../pool/main"),
+        ] {
+            let addressed = written.replace(from, to);
+            let line = addressed
+                .lines()
+                .position(|line| line.contains(to.trim()))
+                .expect("the line changed")
+                + 1;
+            assert_eq!(
+                read(&addressed),
+                Err(Error::Malformed {
+                    line,
+                    why: super::Malformed::Path
+                }),
+                "{to}"
+            );
+        }
+        assert!(
+            super::Malformed::Path.to_string().contains("decision 0155"),
+            "{}",
+            super::Malformed::Path
+        );
+    }
+
+    #[test]
     fn a_line_after_the_last_or_one_short_is_not_as_atomos_writes_it() {
         let lock = Lock::of(
             Vec::new(),
@@ -1191,7 +1244,7 @@ mod tests {
                 architecture: "amd64".to_owned(),
                 sha256: "1".repeat(64),
                 size: 7,
-                url: "http://deb.debian.org/debian/pool/main/v/vim/vim.deb".to_owned(),
+                path: "debian/pool/main/v/vim/vim.deb".to_owned(),
                 images: BTreeSet::from(["gw".to_owned()]),
             }],
         );

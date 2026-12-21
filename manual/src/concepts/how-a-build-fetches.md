@@ -244,6 +244,67 @@ that takes no connection, is asked again as any lost transfer is, and its
 failure names the proxy rather than the host asked for. The build's
 summary names the proxy, never its credentials.
 
+## Which mirror
+
+Every file of Debian's archives is named by its path below their root --
+`debian/dists/trixie/InRelease`, `debian-security/pool/...` -- in the lock
+list, the build's record and the cache's keys, never by a host's address.
+Which host serves the file is the build machine's business, not the
+project's: every byte is held to the SHA-256 that Debian's signed index
+gives it, so a mirror changes nothing in the image, and which mirror is
+near depends on where the build machine stands.
+
+- **A mirror the build machine names** is asked, and nothing else for that
+  archive: `--mirror debian=http://mirror.internal/debian` on `atomos
+  build`, `atomos test` and `atomos lock update`, or the same words in
+  `ATOMOS_MIRROR`. This is for a builder behind a firewall or without the
+  internet. An address carries no credentials, query or fragment, because
+  a build's log names where it fetched from. The build refuses an address
+  that has any of them, and its refusal shows each as `***`.
+- **Otherwise the build races.** It asks Debian's content delivery network,
+  `deb.debian.org`, and the official mirror of the build machine's country,
+  `ftp.<country>.debian.org`, for trixie's signed release file at the same
+  time; the country is the one the machine's time zone belongs to. The first
+  complete answer whose signature holds, which is trixie's and no other
+  suite's, and which is as new as `deb.debian.org`'s answer and the release
+  file the machine last verified, wins. A mirror that answers first waits
+  for the network's answer, because only its date shows whether the mirror
+  is behind. Asking several servers at once and taking the first good
+  answer is the idea of *Happy Eyeballs* (RFC 8305), applied to a file the
+  build fetches anyway. A machine whose time zone belongs to no country,
+  such as `Etc/UTC` on a cloud machine, takes `deb.debian.org`.
+- **The winner is remembered** in the build cache for a week. It is raced
+  again sooner when a build fetched 16 MiB or more from it at less than half
+  the speed it was first measured at, or when a release file it serves is
+  refused; that build then fetches from `deb.debian.org`, which also serves
+  any file the winner lacks and any index it serves wrong.
+
+A mirror can do two things to a build without breaking a signature, and
+atomos limits both:
+
+- **Rollback and substitution.** It can serve an older release file, or
+  another suite's: Debian's keys sign every suite, so `sid`'s release file
+  verifies at trixie's path. No answer is taken when it is older than one
+  the build machine has already verified, or when it names another suite
+  than its path; The Update Framework calls the first a *rollback attack*.
+  The build then uses the newer answer it remembers, and says so. A build
+  told `--fresh` uses no remembered answer, but it is held to the newest
+  one all the same. If it has no other answer, it reaches no archive
+  state, and a build that installs packages stops.
+- **Freezing.** It can stop following Debian and keep serving what it had.
+  The damage is bounded, not ruled out. A race never picks a mirror behind
+  trixie's last point release, because trixie's release file is held to
+  the network's; that file changes only at a point release, so a mirror
+  that froze since then can still win. What it can then withhold is
+  `trixie-updates`, whose release file expires a week after it was signed
+  (its `Valid-Until`): from then on the build takes the network's. Security
+  updates come from `deb.debian.org` whichever mirror won.
+
+What no mirror holds is the archive as it was. A lock list or a record
+naming a state the archive has moved on from is fetched from
+`snapshot.debian.org`, whichever mirror the machine names. The summary's
+`Archive` row says which mirror the build took, and why.
+
 ## What is not fetched ahead
 
 Two kinds of download are fetched when their step needs them, not ahead:

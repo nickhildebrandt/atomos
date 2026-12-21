@@ -23,6 +23,7 @@ use atomos_cache::collection::{Collected, GRACE, Policy};
 use atomos_cache::roots::{Anchor, Registration, Root, Roots};
 use atomos_engine::build::{self, Built, Delivery};
 use atomos_engine::lock::{Lock, Locking, Mode};
+use atomos_engine::mirror::choice::Setting;
 use atomos_engine::progress::{Ended, Progress};
 use atomos_engine::sandbox::Sandbox;
 use atomos_engine::store::Cache;
@@ -34,7 +35,9 @@ use atomos_modulekit::rootfs::{Content, Entry};
 use atomos_modulekit::sources::Sources;
 
 use common::modules::Writes;
-use common::offline::{GREETING, INSTALLING, Installs, LAYING, RESCUE, ROOT, Seen, Served};
+use common::offline::{
+    ARCHIVE, GREETING, INSTALLING, Installs, LAYING, RESCUE, ROOT, Seen, Served,
+};
 
 /// What this binary answers to when it is the inside rather than the test.
 const SENTINEL: &str = "__sandbox";
@@ -251,7 +254,6 @@ fn a_whole_build(work: &Path, cache: &Cache, asked: Building) -> Outcome {
     let mut modules: Vec<Box<dyn Module>> = Vec::new();
     if let Some(names) = asked.names {
         modules.push(Box::new(Installs {
-            root: asked.root,
             components: asked.components,
             names,
             reference: asked.reference,
@@ -287,7 +289,13 @@ fn a_whole_build(work: &Path, cache: &Cache, asked: Building) -> Outcome {
             lock: asked.lock,
             image: "gw".to_owned(),
             mode: asked.mode,
-        }));
+        }))
+        // The test archive is this build machine's mirror of Debian's, the
+        // only place it is asked (decision 0155).
+        .reaching(Setting {
+            named: [(ARCHIVE.to_owned(), asked.root)].into(),
+            raced: None,
+        });
     let stages = prepared.stages(&config).names().to_vec();
     let watching = Watching::default();
     let written = work.join(format!("written-{}", asked.named));
@@ -498,10 +506,7 @@ fn installs_and_says(work: &Path) {
     };
     assert_eq!(source, "the test archive");
     assert_eq!(releases.len(), 1);
-    assert_eq!(
-        releases[0].url,
-        format!("{}/dists/trixie/InRelease", served.root())
-    );
+    assert_eq!(releases[0].path, "debian/dists/trixie/InRelease");
 
     // What the image holds: every package with its checksum.
     installed_the_root_and_the_greeting(built);
@@ -543,11 +548,11 @@ fn installs_and_says(work: &Path) {
         .collect();
     wanted.sort_unstable();
     assert_eq!(pinned, wanted);
-    let at = |package: &common::offline::Package| format!("{}/{}", served.root(), package.file);
+    let at = |package: &common::offline::Package| format!("{ARCHIVE}/{}", package.file);
     assert!(
         lock.pinned_for("gw")
-            .any(|package| package.url == at(&GREETING)),
-        "by the address the index names"
+            .any(|package| package.path == at(&GREETING)),
+        "by the path the index names, below the root of Debian's archives"
     );
 
     // The file a machine starts from, written where it was asked to be, and
@@ -682,10 +687,7 @@ fn held_to_too_little(work: &Path) {
     };
     let said = atomos_journal::said(&error);
     assert!(
-        said.contains(&format!(
-            "not as locked: the programs want {}/pool/main/",
-            served.root()
-        )),
+        said.contains("not as locked: the programs want debian/pool/main/"),
         "{said}"
     );
     assert!(

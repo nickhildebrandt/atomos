@@ -261,3 +261,17 @@ crates/atomos-wake/tests/serving.rs	Duration::from_millis(50)	a wake a moment ah
 crates/atomos-wake/tests/serving.rs	Duration::from_millis(20)	a wake a moment ahead, due before the service leaves
 crates/atomos-qemu/src/monitor.rs	Duration::from_secs(30)	the time an event is awaited for, an argument whose use the test is about
 crates/atomos-qemu/src/monitor.rs	Duration::from_millis(200)	a window: the event is never to come within it
+crates/atomos-engine/src/mirror/choice.rs	Duration::from_millis(50)	a candidate's delay, and the least the winner's answer took
+crates/atomos-engine/src/mirror/choice.rs	Duration::from_secs(5)	the slow candidate's delay, more than the winner's answer took
+crates/atomos-engine/src/mirror/choice.rs	Duration::from_secs(2)	a candidate slower than its race; the transfer time a throughput is computed over
+crates/atomos-engine/src/mirror/choice.rs	Duration::from_millis(20)	the race's own bound, handed to it, which the slow candidate loses by
+crates/atomos-engine/src/mirror/choice.rs	Duration::from_hours(500_000)	a moment a winner was raced at, 2027-01-15 08:00 UTC
+crates/atomos-engine/src/mirror/choice.rs	Duration::from_secs(1)	a second either side of the week a winner stands for
+crates/atomos-engine/src/mirror/choice.rs	Duration::from_hours(490_620)	a moment a race was won at, 2025-12-20 12:00 UTC, which the choice says
+crates/atomos-engine/src/mirror/choice.rs	Duration::from_millis(130)	how long the winner's answer took, which the choice says
+crates/atomos-engine/src/mirror/choice.rs	Duration::from_micros(1)	the least busy time a throughput is computed over
+crates/atomos-engine/tests/mirror.rs	Duration::from_millis(300)	the network's delay, within which the nearer mirror answers
+crates/atomos-engine/tests/mirror.rs	Duration::from_hours(24)	a day after the race, within the week its winner stands for
+crates/atomos-engine/tests/mirror.rs	Duration::from_millis(100)	the network's delay, before which a forged answer comes
+crates/atomos-engine/src/mirror/choice.rs	Duration::from_millis(300)	the network's delay, before which a mirror's answer waits for it
+crates/atomos-engine/src/mirror/choice.rs	Duration::from_millis(200)	the race's own bound, which the network's slower answer misses

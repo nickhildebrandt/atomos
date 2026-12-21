@@ -38,12 +38,30 @@ use crate::openpgp::{Keyring, verify};
 use crate::snapshot::{Patience, Snapshot};
 use crate::store::{Cache, Remembered, Unstored};
 
-/// How a build fetches a file the archive publishes: the invocation's fetch
+/// How a build fetches a file by its address: the invocation's fetch
 /// scheduler for a real one ([`atomos_oci::fetch::Fetcher::bytes`]), a
 /// fixture for a test. Answers the bytes, or why there are none -- from
 /// several threads at once, since files that do not depend on each other
 /// are asked at once (§13).
 pub type Fetch<'a> = &'a (dyn Fn(&str) -> Result<Vec<u8>, Unfetched> + Sync);
+
+/// How a build takes a file of Debian's archives by its path below their
+/// root (decision 0155): from the build machine's mirror and Debian's
+/// network ([`crate::mirror::Mirrors::fetched`]), or from the imports of
+/// snapshot.debian.org a state is in. The same answer as [`Fetch`]'s.
+pub type Files<'a> = &'a (dyn Fn(&str) -> Result<Vec<u8>, Unfetched> + Sync);
+
+/// What the bytes of a file of Debian's archives must be for a place's
+/// answer to be taken: an index's, the size and SHA-256 its verified release
+/// file names.
+pub type Check<'a> = &'a dyn Fn(&[u8]) -> bool;
+
+/// How a build takes a file of Debian's archives whose bytes are known
+/// before it is fetched -- an index -- by its path below their root: from
+/// the first place whose answer the [`Check`] holds, the next asked where
+/// one's does not ([`crate::recorded::Origin::checked`]). The same answer
+/// as [`Files`]'s.
+pub type Checked<'a> = &'a (dyn Fn(&str, Check<'_>) -> Result<Vec<u8>, Unfetched> + Sync);
 
 /// Why a file the archive publishes could not be had.
 #[derive(Debug, thiserror::Error)]
@@ -51,25 +69,17 @@ pub enum Unfetched {
     /// The archive, or snapshot.debian.org, did not serve it.
     #[error(transparent)]
     Archive(#[from] atomos_oci::fetch::Error),
-    /// A file apt keeps in its lists could not be read.
-    #[error("{url}: {why}")]
-    Unkept {
-        /// The address it was fetched from.
-        url: String,
-        /// What reading it said.
-        why: std::io::Error,
-    },
     /// It cannot be had as the record names it.
     #[error(transparent)]
     Snapshot(#[from] Box<crate::snapshot::Error>),
     /// The programs want a package the record does not name.
     #[error(
-        "not as recorded: the programs want {url}, which the record does not name among its \
+        "not as recorded: the programs want {path}, which the record does not name among its \
          packages"
     )]
     Unrecorded {
-        /// The package's address.
-        url: String,
+        /// The package's path below the root of Debian's archives.
+        path: String,
     },
 }
 
@@ -92,50 +102,83 @@ pub enum Error {
         why: crate::openpgp::Error,
     },
     /// A release file larger than one is.
-    #[error("{url} is {size} bytes, past what a release file is")]
+    #[error("{path} is {size} bytes, past what a release file is")]
     TooLarge {
-        /// Its address.
-        url: String,
+        /// Its path below the root of Debian's archives.
+        path: String,
         /// Its size.
         size: usize,
     },
     /// A release file that does not verify.
-    #[error("{url}: {why}")]
+    #[error("{path}: {why}")]
     Unverified {
-        /// Its address.
-        url: String,
+        /// Its path below the root of Debian's archives.
+        path: String,
         /// What verifying it said.
         why: crate::openpgp::Error,
     },
     /// A release file without a date that reads.
-    #[error("{url} has no date that reads as one")]
+    #[error("{path} has no date that reads as one")]
     Undated {
-        /// Its address.
-        url: String,
+        /// Its path below the root of Debian's archives.
+        path: String,
     },
     /// A release file dated after the moment it is verified as of.
-    #[error("{url} is dated {}, which has not come yet", crate::moment::readable(*date))]
+    #[error("{path} is dated {}, which has not come yet", crate::moment::readable(*date))]
     NotYet {
-        /// Its address.
-        url: String,
+        /// Its path below the root of Debian's archives.
+        path: String,
         /// Its date.
         date: SystemTime,
     },
     /// A release file whose `Valid-Until` does not read.
-    #[error("{url} says it is good until a date that does not read")]
+    #[error("{path} says it is good until a date that does not read")]
     UnreadableUntil {
-        /// Its address.
-        url: String,
+        /// Its path below the root of Debian's archives.
+        path: String,
+    },
+    /// A release file older than the one this build machine verified of it
+    /// before: a mirror behind the archive, or one rolling it back (decision
+    /// 0155) -- never taken over the newer one.
+    #[error(
+        "{path} is dated {}, older than the one this build machine verified before, dated {}: a \
+         mirror behind the archive, or one rolling it back",
+        crate::moment::readable(*date),
+        crate::moment::readable(*verified)
+    )]
+    Older {
+        /// Its path below the root of Debian's archives.
+        path: String,
+        /// Its date.
+        date: SystemTime,
+        /// The date of the one verified before.
+        verified: SystemTime,
+    },
+    /// A release file of another suite than its path names: one of
+    /// Debian's other suites, signed by the same keys, served in its place
+    /// -- what a mirror or anyone on its path can do without touching a
+    /// signature, and what apt refuses as well (decision 0155).
+    #[error(
+        "{path} is the release file of {said}, not of {suite}: another suite's, served in its \
+         place"
+    )]
+    OtherSuite {
+        /// Its path below the root of Debian's archives.
+        path: String,
+        /// The suite its path names.
+        suite: String,
+        /// The suite it says it is of: its `Codename`, else its `Suite`.
+        said: String,
     },
     /// A release file served past its `Valid-Until`.
     #[error(
-        "{url} was good until {} and is served still: a mirror that stopped following the \
+        "{path} was good until {} and is served still: a mirror that stopped following the \
          archive",
         crate::moment::readable(*until)
     )]
     Expired {
-        /// Its address.
-        url: String,
+        /// Its path below the root of Debian's archives.
+        path: String,
         /// When it stopped being good.
         until: SystemTime,
     },
@@ -144,21 +187,21 @@ pub enum Error {
     Index(#[from] crate::index::Error),
     /// The build asks for a release file the record does not name.
     #[error(
-        "this build asks for {url}, which the record does not name: the modules are not those \
+        "this build asks for {path}, which the record does not name: the modules are not those \
          it was built with"
     )]
     Unrecorded {
-        /// The release file's address.
-        url: String,
+        /// The release file's path below the root of Debian's archives.
+        path: String,
     },
     /// The record names a release file the build does not ask for.
     #[error(
-        "the record names {url}, which this build does not ask for: the modules are not those \
+        "the record names {path}, which this build does not ask for: the modules are not those \
          it was built with"
     )]
     Unasked {
-        /// The release file's address.
-        url: String,
+        /// The release file's path below the root of Debian's archives.
+        path: String,
     },
     /// The imports of snapshot.debian.org the record's files are in could not
     /// be found.
@@ -172,12 +215,12 @@ pub enum Error {
     },
     /// A release file says otherwise than the record's.
     #[error(
-        "{url}, as snapshot.debian.org keeps it at {at}, says `{said}` where the record says \
+        "{path}, as snapshot.debian.org keeps it at {at}, says `{said}` where the record says \
          `{named}`: that is not the state it names"
     )]
     Differs {
-        /// Its address.
-        url: String,
+        /// Its path below the root of Debian's archives.
+        path: String,
         /// Where snapshot.debian.org keeps it.
         at: String,
         /// The line it says.
@@ -343,20 +386,45 @@ pub struct Heard {
     /// package's checksum (Q-084): this answer's, or the remembered one's;
     /// none when there is neither.
     pub indexes: Vec<Index>,
+    /// The release files, by path, whose answer came and was refused -- of
+    /// another suite, not signed, expired, older than this build machine
+    /// verified before: the answering mirror's doing, where a file that
+    /// could not be fetched may be the line's. None where the archive
+    /// answered.
+    pub refused: Vec<String>,
+}
+
+/// Why the archive gave no answer this build can take: each release file's
+/// refusal, and the paths of those whose answer came and was refused
+/// ([`Heard::refused`]).
+#[derive(Debug, Default)]
+struct Unanswered {
+    errors: Vec<Error>,
+    refused: Vec<String>,
+}
+
+impl Unanswered {
+    /// `error`, the refusal of the release file at `path`.
+    fn add(&mut self, path: &str, error: Error) {
+        if !matches!(error, Error::Unfetched(_)) {
+            self.refused.push(path.to_owned());
+        }
+        self.errors.push(error);
+    }
 }
 
 /// One release file as a build verified it: what of it the archive's state
 /// is the digest of, and so an input of the build (Q-328).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ReleaseFile {
-    /// Its address in the archive:
-    /// `http://deb.debian.org/debian/dists/trixie/InRelease`.
-    pub url: String,
+    /// Its path below the root of Debian's archives, never an address
+    /// (decision 0155): `debian/dists/trixie/InRelease`.
+    pub path: String,
     /// Its own date, in seconds since the epoch: when it was signed.
     pub date: u64,
     /// Each index the module reads of it, as it names it.
     pub indexes: Vec<Named>,
-    /// Where it was taken from, where that was not its address: the import
+    /// Where it was taken from, where that was not its archive: the import
     /// of snapshot.debian.org a build from a record took it from.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub snapshot: Option<String>,
@@ -382,22 +450,22 @@ impl ReleaseFile {
     /// another.
     #[must_use]
     pub fn lines(&self) -> Vec<String> {
-        let url = &self.url;
+        let path = &self.path;
         self.indexes
             .iter()
             .map(|index| match (&index.sha256, index.size) {
-                (Some(hash), Some(size)) => format!("{url} {} {hash} {size}", index.path),
-                _ => format!("{url} {} absent", index.path),
+                (Some(hash), Some(size)) => format!("{path} {} {hash} {size}", index.path),
+                _ => format!("{path} {} absent", index.path),
             })
-            .chain(own(url).then(|| format!("{url} Date {}", self.date)))
+            .chain(own(path).then(|| format!("{path} Date {}", self.date)))
             .collect()
     }
 }
 
-/// Whether the release file at `url` is the release's own suite's --
+/// Whether the release file at `path` is the release's own suite's --
 /// `dists/trixie` -- whose date is the moment (Q-277).
-fn own(url: &str) -> bool {
-    url.strip_suffix("/InRelease")
+fn own(path: &str) -> bool {
+    path.strip_suffix("/InRelease")
         .and_then(|dists| dists.rsplit_once("/dists/"))
         .is_some_and(|(_, suite)| suite == atomos_config::debian::RELEASE)
 }
@@ -420,7 +488,7 @@ pub fn state_of(releases: &[ReleaseFile]) -> [u8; 32] {
 fn moment_of(releases: &[ReleaseFile]) -> Option<u64> {
     releases
         .iter()
-        .filter(|release| own(&release.url))
+        .filter(|release| own(&release.path))
         .map(|release| release.date)
         .max()
 }
@@ -432,29 +500,41 @@ fn moment_of(releases: &[ReleaseFile]) -> Option<u64> {
 struct Moments {
     now: SystemTime,
     taken: BTreeMap<String, SystemTime>,
+    /// The date of each release file, by its path, that it is to be no
+    /// older than ([`Floor`]).
+    floor: Floor,
 }
 
+/// The date of each release file, by its path, that a release file asked
+/// of the archive as it is now is to be no older than: the one this build
+/// machine verified before -- a newer file never given up for an older one
+/// a mirror serves, which TUF names a rollback.
+pub(crate) type Floor = BTreeMap<String, u64>;
+
 impl Moments {
-    /// Every release file as of now.
-    fn now(now: SystemTime) -> Self {
+    /// Every release file as of now, no older than `floor` says.
+    fn now(now: SystemTime, floor: Floor) -> Self {
         Self {
             now,
             taken: BTreeMap::new(),
+            floor,
         }
     }
 
-    /// What the release file at `url` is verified as of.
-    fn of(&self, url: &str) -> SystemTime {
-        self.taken.get(url).copied().unwrap_or(self.now)
+    /// What the release file at `path` is verified as of.
+    fn of(&self, path: &str) -> SystemTime {
+        self.taken.get(path).copied().unwrap_or(self.now)
     }
 }
 
 /// What release files said: each as verified, and the indexes they name --
 /// each file verified before anything was read of it.
 #[derive(Debug, Default)]
-struct Said {
-    releases: Vec<ReleaseFile>,
-    indexes: Vec<Index>,
+pub(crate) struct Said {
+    /// Each release file, as verified.
+    pub(crate) releases: Vec<ReleaseFile>,
+    /// The indexes they name.
+    pub(crate) indexes: Vec<Index>,
 }
 
 impl Said {
@@ -464,31 +544,30 @@ impl Said {
     }
 }
 
-/// The state every upstream is in, from the release files `fetch` gives: the
+/// The state every upstream is in, from the release files `files` gives: the
 /// digest of what each says, in the order the modules run -- and what they
 /// said -- or why one of them could not be read.
 fn digest(
     upstreams: &[atomos_modulekit::upstream::Upstream],
-    fetch: Fetch<'_>,
+    files: Files<'_>,
     at: &Moments,
-) -> Result<([u8; 32], Said), Vec<Error>> {
-    let mut refused = Vec::new();
+) -> Result<([u8; 32], Said), Unanswered> {
+    let mut unanswered = Unanswered::default();
     let mut said = Said::default();
     for upstream in upstreams {
-        let heard = upstream
-            .asking
-            .as_ref()
-            .map_err(|why| Error::Undescribed { why: why.clone() })
-            .and_then(|archive| said_by(archive, fetch, at));
-        match heard {
-            Ok(one) => said.add(one),
-            Err(error) => refused.push(error),
+        match &upstream.asking {
+            Ok(archive) => said_by(archive, files, at, &mut unanswered)
+                .into_iter()
+                .for_each(|one| said.add(one)),
+            Err(why) => unanswered
+                .errors
+                .push(Error::Undescribed { why: why.clone() }),
         }
     }
-    if refused.is_empty() {
+    if unanswered.errors.is_empty() {
         Ok((state_of(&said.releases), said))
     } else {
-        Err(refused)
+        Err(unanswered)
     }
 }
 
@@ -497,8 +576,9 @@ fn digest(
 ///
 /// `installs` is whether any step of the plan installs packages: when none
 /// does, nothing is asked at all. Each archive's signed release files are
-/// fetched with `fetch` and checked against the keys its module carries, as
-/// of `now`; a state is made only from files that verified (§13). Answers as
+/// taken by their paths from `files` and checked against the keys its
+/// module carries, as of `now`; a state is made only from files that
+/// verified (§13). Answers as
 /// well what could not be kept for a later build -- an answer the cache
 /// refused to remember -- which costs that later build its fallback and is
 /// said rather than swallowed (§6a).
@@ -507,13 +587,14 @@ pub fn ask(
     registry: &Registry,
     cache: &Cache,
     installs: bool,
-    fetch: Fetch<'_>,
+    files: Files<'_>,
     now: SystemTime,
 ) -> Heard {
     let nothing = || Heard {
         asked: Asked::Nothing,
         unkept: None,
         indexes: Vec::new(),
+        refused: Vec::new(),
     };
     if !installs {
         return nothing();
@@ -524,7 +605,8 @@ pub fn ask(
     }
 
     let source = source_of(&upstreams);
-    let refused = match digest(&upstreams, fetch, &Moments::now(now)) {
+    let at = Moments::now(now, floor(registry, cache));
+    let unanswered = match digest(&upstreams, files, &at) {
         Ok((state, Said { releases, indexes })) => {
             // Kept for a later build that cannot ask; a cache that cannot keep it
             // costs that later build its fallback, not this one anything.
@@ -551,12 +633,14 @@ pub fn ask(
                 },
                 unkept,
                 indexes,
+                refused: Vec::new(),
             };
         }
-        Err(refused) => refused,
+        Err(unanswered) => unanswered,
     };
 
-    let why = said(&refused);
+    let why = said(&unanswered.errors);
+    let refused = unanswered.refused;
     match cache.remembered(&source) {
         // With the indexes that answer named: what was read of them is in the
         // store, and says the same now as it did then.
@@ -575,11 +659,13 @@ pub fn ask(
             },
             unkept: None,
             indexes,
+            refused,
         },
         None => Heard {
             asked: Asked::Unknown { source, why },
             unkept: None,
             indexes: Vec::new(),
+            refused,
         },
     }
 }
@@ -611,28 +697,28 @@ pub fn recall(
     let asked: Vec<&str> = upstreams
         .iter()
         .filter_map(|upstream| upstream.asking.as_ref().ok())
-        .flat_map(|archive| archive.releases.iter().map(|release| release.url.as_str()))
+        .flat_map(|archive| archive.releases.iter().map(|release| release.path.as_str()))
         .collect();
-    if let Some(url) = asked
+    if let Some(path) = asked
         .iter()
-        .find(|url| !recorded.iter().any(|release| release.url == **url))
+        .find(|path| !recorded.iter().any(|release| release.path == **path))
     {
         return Err(Error::Unrecorded {
-            url: (*url).to_owned(),
+            path: (*path).to_owned(),
         });
     }
     if let Some(release) = recorded
         .iter()
-        .find(|release| !asked.contains(&release.url.as_str()))
+        .find(|release| !asked.contains(&release.path.as_str()))
     {
         return Err(Error::Unasked {
-            url: release.url.clone(),
+            path: release.path.clone(),
         });
     }
     let snapshot = Snapshot::locate(recorded, fetch, patience)?;
-    let taken = |url: &str| {
+    let taken = |path: &str| {
         snapshot
-            .fetch(url, fetch)
+            .fetch(path, fetch)
             .map_err(|error| Unfetched::from(Box::new(error)))
     };
     let at = Moments {
@@ -640,9 +726,13 @@ pub fn recall(
         // which nothing Debian signed is valid at.
         now: SystemTime::UNIX_EPOCH,
         taken: snapshot.moments(),
+        // An earlier state is what a record names.
+        floor: Floor::new(),
     };
     let (found, mut said) =
-        digest(&upstreams, &taken, &at).map_err(|refused| Error::Refused { refused })?;
+        digest(&upstreams, &taken, &at).map_err(|unanswered| Error::Refused {
+            refused: unanswered.errors,
+        })?;
     if found != *state {
         return Err(
             differs(&said.releases, recorded, &snapshot).unwrap_or_else(|| Error::OtherState {
@@ -652,7 +742,7 @@ pub fn recall(
         );
     }
     for release in &mut said.releases {
-        release.snapshot = snapshot.release(&release.url);
+        release.snapshot = snapshot.release(&release.path);
     }
     Ok((
         Heard {
@@ -663,24 +753,25 @@ pub fn recall(
             },
             unkept: None,
             indexes: said.indexes,
+            refused: Vec::new(),
         },
         snapshot,
     ))
 }
 
 /// The first line a release file found says otherwise than the record's of
-/// the same address, said with where it was found.
+/// the same path, said with where it was found.
 fn differs(found: &[ReleaseFile], recorded: &[ReleaseFile], snapshot: &Snapshot) -> Option<Error> {
     found.iter().find_map(|release| {
-        let wanted = recorded.iter().find(|wanted| wanted.url == release.url)?;
+        let wanted = recorded.iter().find(|wanted| wanted.path == release.path)?;
         let (said, named) = release
             .lines()
             .into_iter()
             .zip(wanted.lines())
             .find(|(said, named)| said != named)?;
         Some(Error::Differs {
-            url: release.url.clone(),
-            at: snapshot.release(&release.url).unwrap_or_default(),
+            path: release.path.clone(),
+            at: snapshot.release(&release.path).unwrap_or_default(),
             said,
             named,
         })
@@ -696,6 +787,44 @@ fn upstreams_of(registry: &Registry) -> Vec<atomos_modulekit::upstream::Upstream
         .collect()
 }
 
+/// The date of each release file the answer `cache` remembers for the
+/// modules of `registry` names, as it was verified then: what an answer of
+/// the archive as it is now is to be no older than ([`held_to`]); none where
+/// it remembers none.
+pub(crate) fn floor(registry: &Registry, cache: &Cache) -> Floor {
+    cache
+        .verified(&source_of(&upstreams_of(registry)))
+        .map_or_else(Floor::new, |remembered| {
+            remembered
+                .releases
+                .into_iter()
+                .map(|release| (release.path, release.date))
+                .collect()
+        })
+}
+
+/// `said`, one release file verified, where it is no older than `floor`
+/// names the one of its path.
+///
+/// # Errors
+///
+/// [`Error::Older`], for one older.
+pub(crate) fn held_to(said: Said, floor: &Floor) -> Result<Said, Error> {
+    for release in &said.releases {
+        if let Some(&verified) = floor.get(&release.path)
+            && release.date < verified
+        {
+            let moment = |seconds| SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(seconds);
+            return Err(Error::Older {
+                path: release.path.clone(),
+                date: moment(release.date),
+                verified: moment(verified),
+            });
+        }
+    }
+    Ok(said)
+}
+
 /// What is asked, in words: each outside's, between semicolons.
 fn source_of(upstreams: &[atomos_modulekit::upstream::Upstream]) -> String {
     upstreams
@@ -705,17 +834,54 @@ fn source_of(upstreams: &[atomos_modulekit::upstream::Upstream]) -> String {
         .join("; ")
 }
 
+/// Whether the release file at `path`, which says it is of the suite
+/// `codename` by its code name and `suite` by its suite's name, is of the
+/// suite its path names. Debian's keys sign every suite: sid's file
+/// verifies at trixie's path as well as trixie's does. Held, as apt holds
+/// it, by either name.
+///
+/// # Errors
+///
+/// [`Error::OtherSuite`], for one of another suite.
+fn of_its_suite(path: &str, codename: Option<&str>, suite: Option<&str>) -> Result<(), Error> {
+    let named = suite_of(path);
+    if codename == Some(named) || suite == Some(named) {
+        return Ok(());
+    }
+    Err(Error::OtherSuite {
+        path: path.to_owned(),
+        suite: named.to_owned(),
+        said: codename.or(suite).unwrap_or("no suite").to_owned(),
+    })
+}
+
+/// The suite the release file at `path` is of, as its path names it:
+/// `trixie-updates` of `debian/dists/trixie-updates/InRelease`; none -- the
+/// empty name, which no file says -- for a path that names none.
+fn suite_of(path: &str) -> &str {
+    path.strip_suffix("/InRelease")
+        .and_then(|dists| dists.rsplit_once("/dists/"))
+        .map_or("", |(_, suite)| suite)
+}
+
 /// The largest release file fetched: Debian's are a few hundred kilobytes.
 pub const LARGEST_RELEASE: u64 = 16 << 20;
 
-/// What the archive's release files say: each one's address and, for each
+/// What the archive's release files say: each one's path and, for each
 /// index that counts, its hash and size as the verified file names them --
-/// or that it names none. And those indexes, to read later.
-fn said_by(archive: &Archive, fetch: Fetch<'_>, at: &Moments) -> Result<Said, Error> {
+/// or that it names none. And those indexes, to read later. None where any
+/// gave no answer, each such refusal added to `unanswered`.
+fn said_by(
+    archive: &Archive,
+    files: Files<'_>,
+    at: &Moments,
+    unanswered: &mut Unanswered,
+) -> Option<Said> {
     let mut keyring = Keyring::default();
-    keyring
-        .read(&archive.keyring)
-        .map_err(|why| Error::Keyring { why })?;
+    if let Err(why) = keyring.read(&archive.keyring) {
+        unanswered.errors.push(Error::Keyring { why });
+        return None;
+    }
     // At once, each on a thread of its own: they do not depend on each
     // other, and in turn they cost a round trip each (the performance
     // research of 2026-12-17, §9 rank 4). The three at once that once
@@ -727,7 +893,10 @@ fn said_by(archive: &Archive, fetch: Fetch<'_>, at: &Moments) -> Result<Said, Er
             .iter()
             .map(|release| {
                 let keyring = &keyring;
-                scope.spawn(move || one(release, keyring, fetch, at.of(&release.url)))
+                scope.spawn(move || {
+                    one(release, keyring, files, at.of(&release.path))
+                        .and_then(|said| held_to(said, &at.floor))
+                })
             })
             .collect();
         asked
@@ -740,29 +909,50 @@ fn said_by(archive: &Archive, fetch: Fetch<'_>, at: &Moments) -> Result<Said, Er
             .collect()
     });
     let mut all = Said::default();
-    for one in said {
-        all.add(one?);
+    let before = unanswered.errors.len();
+    for (release, one) in archive.releases.iter().zip(said) {
+        match one {
+            Ok(one) => all.add(one),
+            Err(error) => unanswered.add(&release.path, error),
+        }
     }
-    Ok(all)
+    (unanswered.errors.len() == before).then_some(all)
 }
 
-/// One release file: fetched, verified, held to its own dates, and read.
+/// One release file: fetched, then [`verified`].
 fn one(
     release: &Release,
     keyring: &Keyring,
-    fetch: Fetch<'_>,
+    files: Files<'_>,
     now: SystemTime,
 ) -> Result<Said, Error> {
-    let url = &release.url;
-    let bytes = fetch(url)?;
+    verified(release, keyring, &files(&release.path)?, now)
+}
+
+/// One release file's `bytes`, as wherever they came from served them:
+/// verified against `keyring` as of `now`, held to their own dates, and
+/// read -- the file as a build takes it, and its indexes.
+///
+/// # Errors
+///
+/// A file larger than a release file is, one that does not verify, one
+/// without a date that reads, one dated after `now`, one past its
+/// `Valid-Until`, and one of another suite than its path names.
+pub(crate) fn verified(
+    release: &Release,
+    keyring: &Keyring,
+    bytes: &[u8],
+    now: SystemTime,
+) -> Result<Said, Error> {
+    let path = &release.path;
     if bytes.len() as u64 > LARGEST_RELEASE {
         return Err(Error::TooLarge {
-            url: url.clone(),
+            path: path.clone(),
             size: bytes.len(),
         });
     }
-    let verified = verify(keyring, &bytes, now).map_err(|why| Error::Unverified {
-        url: url.clone(),
+    let verified = verify(keyring, bytes, now).map_err(|why| Error::Unverified {
+        path: path.clone(),
         why,
     })?;
     let field = |name: &str| {
@@ -780,26 +970,28 @@ fn one(
     let skew = std::time::Duration::from_secs(u64::from(crate::openpgp::SKEW));
     let date = field("Date")
         .and_then(crate::moment::of_release)
-        .ok_or_else(|| Error::Undated { url: url.clone() })?;
+        .ok_or_else(|| Error::Undated { path: path.clone() })?;
     let seconds = date
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |since| since.as_secs());
     if date > now + skew {
         return Err(Error::NotYet {
-            url: url.clone(),
+            path: path.clone(),
             date,
         });
     }
     if let Some(until) = field("Valid-Until") {
         let until = crate::moment::of_release(until)
-            .ok_or_else(|| Error::UnreadableUntil { url: url.clone() })?;
+            .ok_or_else(|| Error::UnreadableUntil { path: path.clone() })?;
         if until <= now {
             return Err(Error::Expired {
-                url: url.clone(),
+                path: path.clone(),
                 until,
             });
         }
     }
+
+    of_its_suite(path, field("Codename"), field("Suite"))?;
 
     // The SHA256 section: an indented line each, hash, size, path.
     let hashes: Vec<(&str, u64, &str)> = verified
@@ -814,9 +1006,9 @@ fn one(
             Some((hash, size, fields.next()?))
         })
         .collect();
-    let named = |path: &str| hashes.iter().find(|(_, _, named)| *named == path);
+    let named = |index: &str| hashes.iter().find(|(_, _, named)| *named == index);
     let verified = ReleaseFile {
-        url: url.clone(),
+        path: path.clone(),
         date: seconds,
         indexes: release
             .indexes
@@ -831,7 +1023,7 @@ fn one(
     };
     // Each index in its xz form as well, which is the one fetched: the only
     // form every suite offers.
-    let dists = url.strip_suffix("/InRelease").unwrap_or(url);
+    let dists = path.strip_suffix("/InRelease").unwrap_or(path);
     let archive = dists
         .rsplit_once("/dists/")
         .map_or(dists, |(archive, _)| archive);

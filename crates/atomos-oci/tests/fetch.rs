@@ -149,6 +149,16 @@ fn files_asked_for_ahead_arrive_at_once_each_kept_by_its_hash_and_once() {
         totals.peak >= 2 && totals.busy > Duration::ZERO,
         "{totals:?}"
     );
+    // What the one host carried, counted under its scheme and authority,
+    // and the same through a sibling's eyes and the scheduler's: the
+    // throughput a mirror is judged by.
+    let carried = fetcher.carried();
+    assert_eq!(carried.keys().cloned().collect::<Vec<_>>(), [host.url("")]);
+    let from_the_host = carried.values().next().expect("one host");
+    assert_eq!(from_the_host.bytes, totals.bytes);
+    assert!(from_the_host.busy > Duration::ZERO, "{from_the_host:?}");
+    assert_eq!(fetcher.sibling().carried(), carried);
+    assert_eq!(scheduler.carried(), carried);
     // Each kept under its hash, nothing beside it.
     let expected: Vec<(String, Vec<u8>)> = {
         let mut expected: Vec<_> = contents
@@ -1799,6 +1809,35 @@ fn a_partial_file_that_cannot_be_written_is_said_with_its_path() {
         Err(Error::Io { path, .. }) if path == partial
     ));
     assert!(!one.into.exists(), "nothing kept");
+}
+
+#[test]
+fn a_place_that_serves_other_bytes_hands_the_file_to_the_next() {
+    // A raced mirror serving a corrupted package: refused by its hash, and
+    // the network behind it asked for the whole file.
+    let (mirror, network) = (Hosted::start(), Hosted::start());
+    let cache = directory();
+    let content = bytes(50, 3_000);
+    mirror.host("/pool/a.deb", bytes(51, 3_000), Fault::default());
+    network.host("/pool/a.deb", content.clone(), Fault::default());
+    let one = wanted(
+        &[mirror.url("/pool/a.deb"), network.url("/pool/a.deb")],
+        cache.path(),
+        &content,
+    );
+    let fetcher = Scheduler::new(quick()).fetcher();
+    assert_eq!(had(&fetcher, &one), content);
+    assert_eq!(mirror.heard().len(), 1);
+    assert_eq!(network.heard().len(), 1);
+    // At the last place, the end: other bytes everywhere, each named.
+    let cache = directory();
+    let nowhere = wanted(&[mirror.url("/pool/a.deb")], cache.path(), &content);
+    let error = fetcher.have(&nowhere).expect_err("other bytes");
+    assert!(
+        matches!(&error, Error::NotNamed { url, .. } if url.ends_with("/pool/a.deb")),
+        "{}",
+        atomos_journal::said(&error)
+    );
 }
 
 #[test]

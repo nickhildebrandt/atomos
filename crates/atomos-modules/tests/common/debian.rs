@@ -28,9 +28,9 @@ impl Debian {
     /// The archive the package module names, asked now.
     pub(crate) fn asked() -> Self {
         let client = atomos_oci::fetch::Fetcher::default();
-        let fetch = |url: &str| {
+        let fetch = |path: &str| {
             client
-                .bytes(url, 64 << 20)
+                .bytes(&atomos_engine::mirror::address(path), 64 << 20)
                 .map_err(atomos_engine::upstream::Unfetched::from)
         };
         let registry = atomos_modules::registry().expect("it registers");
@@ -42,8 +42,9 @@ impl Debian {
             &fetch,
             std::time::SystemTime::now(),
         );
+        let checked = |path: &str, _: atomos_engine::upstream::Check<'_>| fetch(path);
         let (catalogue, _) =
-            atomos_engine::index::read(&heard.indexes, &cache, &fetch).expect("the indexes");
+            atomos_engine::index::read(&heard.indexes, &cache, &checked).expect("the indexes");
         Self {
             catalogue,
             epoch: heard.asked.epoch(),
@@ -51,9 +52,12 @@ impl Debian {
         }
     }
 
-    /// A package's file, at `url`, of `size` bytes.
-    pub(crate) fn fetch(&self, url: &str, size: u64) -> Result<Vec<u8>, Unfetched> {
-        self.client.bytes(url, size).map_err(Unfetched::from)
+    /// A package's file, at `path` below the root of Debian's archives, of
+    /// `size` bytes, from Debian's network.
+    pub(crate) fn fetch(&self, path: &str, size: u64) -> Result<Vec<u8>, Unfetched> {
+        self.client
+            .bytes(&atomos_engine::mirror::address(path), size)
+            .map_err(Unfetched::from)
     }
 }
 

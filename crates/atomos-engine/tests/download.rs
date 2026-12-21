@@ -201,6 +201,9 @@ fn locking(lock: Lock, mode: Mode) -> Locking {
 
 #[test]
 fn a_download_the_lock_list_pins_is_taken_as_it_is_and_nothing_is_asked() {
+    // Listened to before anything is resolved: what the build says of a pin
+    // is this test's to see, not left to another test's listening first.
+    atomos_testkit::heard::listen();
     let published = Published::start();
     let wanted = countries(&published, 1 << 20);
     let (_, plan) = planned(wanted, wanted.name);
@@ -237,6 +240,17 @@ fn a_download_the_lock_list_pins_is_taken_as_it_is_and_nothing_is_asked() {
     .expect("taken");
     assert_eq!(pins["dbip-country-lite"], pin);
     assert_eq!(published.heard(), [], "nothing asked of the publisher");
+    // And said, at debug, with where the lock list pins it.
+    let said = format!(
+        "the download dbip-country-lite: {}, as the lock list pins it",
+        pin.url
+    );
+    assert!(
+        atomos_testkit::heard::heard()
+            .iter()
+            .any(|(level, line)| *level == tracing::Level::DEBUG && *line == said),
+        "{said}"
+    );
 }
 
 #[test]

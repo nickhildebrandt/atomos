@@ -64,6 +64,17 @@ fn a_zone_several_countries_keep_names_none() {
 }
 
 #[test]
+fn a_zone_or_a_link_stands_for_one_country_where_one_owns_it() {
+    // zone.tab, link zones among them: Copenhagen keeps Berlin's clocks, and
+    // stands for Denmark all the same.
+    assert_eq!(country::of_zone_alone("Europe/Copenhagen"), Some("DK"));
+    assert_eq!(country::of_zone_alone("Europe/Berlin"), Some("DE"));
+    assert_eq!(country::of_zone_alone("Europe/London"), Some("GB"));
+    assert_eq!(country::of_zone_alone("Etc/UTC"), None);
+    assert_eq!(country::of_zone_alone("Mars/Olympus_Mons"), None);
+}
+
+#[test]
 fn a_radio_at_a_site_whose_zone_does_not_settle_its_country_is_refused() {
     for zone in ["Europe/Berlin", "UTC"] {
         let blocks = format!("sites:\n  - name: here\n    timezone: {zone}\n");
@@ -183,6 +194,11 @@ fn the_tzdata_tables_are_what_tzdata_says() {
             include_str!("../data/iso3166.tab"),
             "/usr/share/zoneinfo/iso3166.tab",
             2,
+        ),
+        (
+            include_str!("../data/zone.tab"),
+            "/usr/share/zoneinfo/zone.tab",
+            3,
         ),
     ] {
         let theirs = std::fs::read_to_string(theirs).expect("the machine's tzdata");

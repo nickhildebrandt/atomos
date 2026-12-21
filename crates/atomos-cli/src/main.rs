@@ -389,8 +389,10 @@ fn test(arguments: &TestArguments, yes: bool, output: &Output) -> Result<()> {
         file,
         leave_out,
         unbroken,
+        mirror,
         ..
     } = arguments;
+    crate::fetching::reach_by(mirror)?;
     // One asker for the command: the project's vault's passphrase, asked
     // once for every machine it builds.
     let asking = vault::Asking::new(yes);
@@ -681,6 +683,7 @@ fn built(asked: &Command, yes: bool, output: &Output) -> Result<()> {
         init,
         cache,
         cache_size,
+        mirror,
         keys,
         settings,
         fresh,
@@ -706,6 +709,7 @@ fn built(asked: &Command, yes: bool, output: &Output) -> Result<()> {
     else {
         anyhow::bail!("atomos build was not asked for");
     };
+    crate::fetching::reach_by(mirror)?;
     let reading::Located {
         places, reminders, ..
     } = reading::located(config.as_deref())?;

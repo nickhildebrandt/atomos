@@ -15,6 +15,7 @@
 use std::collections::BTreeMap;
 use std::collections::BTreeSet;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Mutex, PoisonError};
 
 use atomos_modulekit::build::Build;
 use atomos_modulekit::download::{Download as Downloading, Downloads};
@@ -355,6 +356,19 @@ struct Watched<'a> {
     environment: Option<Unadmitted<'a>>,
     /// The downloads of the step, as the plan pinned them.
     downloads: &'a [Downloading],
+    /// What the step took from the archive, as it took it.
+    took: Mutex<Took>,
+}
+
+/// What a step took from the archive: what its result is held to, and kept
+/// under (decision 0208).
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+struct Took {
+    /// The SHA-256 of each package handed to its programs.
+    handed: BTreeSet<String>,
+    /// The names each environment it built in was chosen from, in the order
+    /// it asked.
+    environments: Vec<Vec<String>>,
 }
 
 /// A sandbox an environment is built in: the image's, given what the build
@@ -441,10 +455,18 @@ impl Watched<'_> {
 }
 
 impl Facility for Watched<'_> {
+    /// The facility's, the names noted: what the step's result is kept
+    /// under beyond, once they are chosen again.
     fn packages(&self, names: &[String]) -> Result<Vec<Package>, Refusal> {
         self.recipes()?;
         let supplies = self.supplied.supplied()?;
-        crate::facility::packages(supplies.catalogue, supplies.universe, names)
+        let packages = crate::facility::packages(supplies.catalogue, supplies.universe, names)?;
+        self.took
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .environments
+            .push(names.to_vec());
+        Ok(packages)
     }
 
     fn holds_only(&self, environment: &Rootfs, named: &[Package]) -> Result<(), Refusal> {
@@ -543,8 +565,22 @@ impl Sandbox for Watched<'_> {
         self.supplied.ask(image, command, environment)
     }
 
+    /// The supplied sandbox's, each package handed over noted by the hash
+    /// the index this build verified names: what the step is held to.
     fn fetch(&self, wanted: &[Wanted]) -> Result<(), Refusal> {
-        self.supplied.fetch(wanted)
+        self.supplied.fetch(wanted)?;
+        if let Some(supplies) = self.supplied.supplies {
+            let handed = wanted
+                .iter()
+                .filter_map(|one| supplies.catalogue.at(&one.path))
+                .map(|entry| entry.sha256.clone());
+            self.took
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .handed
+                .extend(handed);
+        }
+        Ok(())
     }
 
     fn running(&self, with: &mut dyn FnMut(&[u32])) {
@@ -637,25 +673,24 @@ impl Sandbox for Supplied<'_> {
         let packages = wanted
             .iter()
             .map(|one| {
-                let url = unquoted(&one.url)
-                    .ok_or_else(|| refused(format!("{} is not an address", one.url)))?;
-                let entry = supplies.catalogue.at(&url).ok_or_else(|| {
+                let path = &one.path;
+                let entry = supplies.catalogue.at(path).ok_or_else(|| {
                     refused(format!(
-                        "the programs want {url}, which no index this build verified names"
+                        "the programs want {path}, which no index this build verified names"
                     ))
                 })?;
                 if let Some(admitted) = supplies.admitted
                     && !admitted.sha256.contains(&entry.sha256)
                 {
                     return Err(refused(format!(
-                        "not as locked: the programs want {url}, which the lock list does not pin \
+                        "not as locked: the programs want {path}, which the lock list does not pin \
                          for {}: a build held to it installs nothing else. `atomos build` \
                          without --locked adds it to the lock list",
                         admitted.image
                     )));
                 }
                 Ok(crate::pool::Package {
-                    url,
+                    path: path.clone(),
                     file: one.file.clone(),
                     sha256: entry.sha256.clone(),
                     size: one.size,
@@ -768,22 +803,57 @@ impl Packages for Supplied<'_> {
     }
 }
 
-/// An address as apt prints it, its `%xx` escapes undone -- as the index
-/// names the file.
-fn unquoted(url: &str) -> Option<String> {
-    let mut bytes = Vec::with_capacity(url.len());
-    let mut rest = url.as_bytes();
-    while let Some((&byte, after)) = rest.split_first() {
-        if byte == b'%' {
-            let hex = after.get(..2)?;
-            bytes.push(u8::from_str_radix(std::str::from_utf8(hex).ok()?, 16).ok()?);
-            rest = &after[2..];
-        } else {
-            bytes.push(byte);
-            rest = after;
-        }
+/// The result in `image` of a step of `module` kept in `cache` under
+/// `stored` ([`stored_at`]) -- for one that builds from source, beyond it
+/// under the environments it built in, as `supplies`' indexes choose them,
+/// and what it `took` of them noted -- or why it is not: none where it was
+/// not to be kept, nor from a step that was `unplanned` on.
+fn kept(
+    cache: &Cache,
+    (stored, unplanned): (Option<crate::keys::Key>, Option<&str>),
+    (module, supplies, took): (
+        &dyn atomos_modulekit::module::Module,
+        Option<&Supplies<'_>>,
+        &Took,
+    ),
+    (image, changes, references): (
+        &Rootfs,
+        (&BTreeSet<String>, &BTreeSet<String>),
+        &BTreeSet<atomos_cache::usage::Reference>,
+    ),
+) -> Result<(), crate::store::Error> {
+    if let Some(why) = unplanned {
+        return Err(crate::store::Error::Unplanned {
+            why: why.to_owned(),
+        });
     }
-    String::from_utf8(bytes).ok()
+    let stored = stored.ok_or(crate::store::Error::Unstated)?;
+    if !module.builds_from_source() {
+        return cache.keep(&stored, image, changes, references);
+    }
+    let address = supplies
+        .and_then(|supplies| built_in(stored, &took.environments, supplies))
+        .ok_or_else(|| crate::store::Error::Unplanned {
+            why: "the environments it built in cannot be chosen again".to_owned(),
+        })?;
+    cache.keep(&address, image, changes, references)?;
+    cache.remember_environments(&stored, &took.environments)
+}
+
+/// Why the step at `position`, handed the packages `handed`, is not kept
+/// under the packages it was `chosen` to install: none where each it was
+/// handed is one of those, or it is kept under no choice. One chosen and
+/// not handed -- a step that asks for fewer than it declares, as the
+/// hardware it runs for says -- only keys it finer than it needs.
+fn unchosen(
+    chosen: Option<&BTreeSet<String>>,
+    handed: &BTreeSet<String>,
+    position: usize,
+) -> Option<String> {
+    let unchosen = handed.difference(chosen?).count();
+    (unchosen > 0).then(|| {
+        format!("step {position} was handed {unchosen} package(s) it was not chosen to install")
+    })
 }
 
 /// What a step did, against what it declared (Q-106).
@@ -871,7 +941,7 @@ fn ran(
     sources: &Sources,
     (sandbox, supplies): (&dyn Sandbox, Option<&Supplies<'_>>),
     written: &Written,
-) -> Result<(BTreeSet<String>, BTreeSet<String>), Error> {
+) -> Result<(BTreeSet<String>, BTreeSet<String>, Took), Error> {
     let Planned { step, module, .. } = planned;
     // What was read before the step is nobody's step's.
     image.take_looked_at();
@@ -886,6 +956,7 @@ fn ran(
             },
         }),
         downloads: &step.downloads,
+        took: Mutex::default(),
     };
     let mut build = Build {
         image,
@@ -902,13 +973,18 @@ fn ran(
             declared: step.declared.clone().map(Box::new),
             source,
         })?;
-    held_to_the_rules(
+    let (changed, by_module) = held_to_the_rules(
         step,
         module,
         image,
         written,
         watched.used.load(Ordering::Relaxed),
-    )
+    )?;
+    let took = watched
+        .took
+        .into_inner()
+        .unwrap_or_else(PoisonError::into_inner);
+    Ok((changed, by_module, took))
 }
 
 /// What a step that ran changed -- all of it, and what its module wrote itself
@@ -1016,9 +1092,11 @@ fn signed_by(
 }
 
 /// Where the result of a step of `module` under `key` is kept, if anywhere:
-/// past the packages, under the archive's state as well; for a step that
-/// signs what it installs, under the key that signed it too -- a result
-/// signed with one key is never served to a build with another.
+/// past the packages, under what it and the steps before it install as
+/// well (decision 0208); for a step that signs what it installs, under the
+/// key that signed it too -- a result signed with one key is never served
+/// to a build with another. A step that builds from source is kept beyond
+/// this under the environments it built in ([`built_in`]).
 fn stored_at(
     cache: &Cache,
     key: &crate::keys::Key,
@@ -1032,6 +1110,44 @@ fn stored_at(
             Some(signer) => stored.beyond(&signer),
             None => stored,
         })
+}
+
+/// Where the result of a step of `module` kept under `stored` ([`stored_at`])
+/// is served from: there, for a step that builds from nothing; for one that
+/// builds from source, beyond it under the environments it built in, as the
+/// facility chooses their packages from this build's indexes -- a result
+/// built with a compiler that has had an update since is never served.
+fn served_at(
+    cache: &Cache,
+    stored: crate::keys::Key,
+    module: &dyn atomos_modulekit::module::Module,
+    supplies: Option<&Supplies<'_>>,
+) -> Option<crate::keys::Key> {
+    if !module.builds_from_source() {
+        return Some(stored);
+    }
+    built_in(stored, &cache.environments(&stored)?, supplies?)
+}
+
+/// `stored`, beyond the environments chosen from `environments`' names, as
+/// the facility chooses their packages from `supplies`' indexes: none where
+/// one cannot be chosen.
+fn built_in(
+    stored: crate::keys::Key,
+    environments: &[Vec<String>],
+    supplies: &Supplies<'_>,
+) -> Option<crate::keys::Key> {
+    let lines = environments
+        .iter()
+        .map(|names| {
+            crate::facility::packages(supplies.catalogue, supplies.universe, names)
+                .ok()
+                .map(|packages| packages.iter().map(Package::line).collect::<Vec<_>>())
+        })
+        .collect::<Option<Vec<_>>>()?;
+    Some(stored.beyond(&crate::installed::environments(
+        lines.iter().map(Vec::as_slice),
+    )))
 }
 
 /// The first step of `plan` that will run rather than come from `cache`,
@@ -1054,7 +1170,8 @@ pub fn first_to_run(
                 return true;
             };
             !stored_at(cache, &planned.key, past_packages, implementation, supplies)
-                .is_some_and(|stored| cache.holds(&stored))
+                .and_then(|stored| served_at(cache, stored, implementation, supplies))
+                .is_some_and(|served| cache.holds(&served))
         })
         .unwrap_or(plan.steps.len())
 }
@@ -1118,6 +1235,10 @@ pub fn watched(
     // on, and a package step that ran again ran against the archive as it is
     // now, so the tree after it is not the one the later results were made on.
     let mut installed_afresh = false;
+    // Why no result is kept from a step on, once one was handed other
+    // packages than it was chosen to install: its key, and every later
+    // step's, names a tree it was not built on (decision 0208).
+    let mut unplanned: Option<String> = None;
     for (index, planned) in plan.steps.iter().enumerate() {
         let position = index + 1;
         progress.began(index);
@@ -1137,13 +1258,14 @@ pub fn watched(
             });
         };
         let stored = stored_at(cache, key, past_packages, implementation, supplies);
+        let served = stored.and_then(|stored| served_at(cache, stored, implementation, supplies));
 
         // Asked before the module is, because a step whose result is known is
         // a step whose module is never called at all.
-        let restored = match &stored {
-            Some(stored) if !installed_afresh => {
+        let restored = match &served {
+            Some(served) if !installed_afresh => {
                 cache
-                    .restore(stored, image)
+                    .restore(served, image)
                     .map_err(|stopped| Error::Restore {
                         position,
                         total,
@@ -1185,7 +1307,7 @@ pub fn watched(
         // What the step uses while it runs is what its result is made of:
         // kept beside it, so that it stays as long as the result does.
         let scope = cache.scope();
-        let (changed, by_module) = ran(
+        let (changed, by_module, took) = ran(
             implementation,
             planned,
             (position, total),
@@ -1197,9 +1319,13 @@ pub fn watched(
         let references = scope.ended();
         installed_afresh |= *installs;
         written.wrote(module, &by_module);
-        let kept = stored.map_or(Err(crate::store::Error::Unstated), |stored| {
-            cache.keep(&stored, image, (&changed, &by_module), &references)
-        });
+        unplanned = unplanned.or_else(|| unchosen(cache.chosen_for(key), &took.handed, position));
+        let kept = kept(
+            cache,
+            (stored, unplanned.as_deref()),
+            (implementation, supplies, &took),
+            (image, (&changed, &by_module), &references),
+        );
         // Kept with the step's layer first, so that a step from the cache
         // notes them again.
         report.noted(image);
@@ -1229,14 +1355,15 @@ pub fn watched(
 mod tests {
     //! What a build gives its steps' programs in place of a network (§15.5).
 
-    use std::collections::BTreeMap;
+    use std::collections::{BTreeMap, BTreeSet};
+    use std::fmt::Write as _;
     use std::sync::Mutex;
     use std::sync::atomic::{AtomicBool, Ordering};
 
     use atomos_modulekit::rootfs::Rootfs;
     use atomos_modulekit::sandbox::{Refusal, Sandbox, Wanted};
 
-    use super::{SOURCE_DATE_EPOCH, Supplied, Supplies, Watched, unquoted};
+    use super::{SOURCE_DATE_EPOCH, Supplied, Supplies, Watched};
     use crate::index::Catalogue;
     use crate::manifest::digest;
 
@@ -1352,6 +1479,7 @@ mod tests {
             used: AtomicBool::new(false),
             environment: None,
             downloads: &[],
+            took: Mutex::default(),
         };
         let mut image = Rootfs::new();
         let asking = watched();
@@ -1448,7 +1576,7 @@ mod tests {
                 "libc6\t2.41-12+deb13u4\tamd64\t{}\tpool/main/g/glibc/libc6_2.41-12+deb13u4_amd64.deb\t0\t0\t\t\t\tno\t\t\t\t\n",
                 digest(DEB)
             ),
-            "http://archive/debian",
+            "debian",
             Some(crate::index::Component::Main),
         )
         .expect("a kept table")
@@ -1456,8 +1584,7 @@ mod tests {
 
     fn wanted() -> Wanted {
         Wanted {
-            url: "http://archive/debian/pool/main/g/glibc/libc6_2.41-12%2bdeb13u4_amd64.deb"
-                .to_owned(),
+            path: "debian/pool/main/g/glibc/libc6_2.41-12+deb13u4_amd64.deb".to_owned(),
             file: "libc6_2.41-12+deb13u4_amd64.deb".to_owned(),
             size: DEB.len() as u64,
         }
@@ -1505,12 +1632,13 @@ mod tests {
             std::fs::read(at.join(format!("pool/{}.deb", digest(DEB)))).expect("kept"),
             DEB
         );
-        // By the address the index names, `+` and all, and no larger than apt said.
+        // By the path the index names, `+` and all -- the build's fetcher
+        // places it ([`crate::recorded::Taken`]) -- and no larger than
+        // the programs said.
         assert_eq!(
             asked.lock().expect("held by nobody").as_slice(),
             [(
-                "http://archive/debian/pool/main/g/glibc/libc6_2.41-12+deb13u4_amd64.deb"
-                    .to_owned(),
+                "debian/pool/main/g/glibc/libc6_2.41-12+deb13u4_amd64.deb".to_owned(),
                 DEB.len() as u64
             )]
         );
@@ -1625,12 +1753,12 @@ mod tests {
         }
         // A file no index this build verified names.
         let elsewhere = Wanted {
-            url: "http://elsewhere/evil.deb".to_owned(),
+            path: "elsewhere/evil.deb".to_owned(),
             ..wanted()
         };
         assert!(
             refused(DEB, elsewhere).contains("which no index this build verified names"),
-            "another address"
+            "another path"
         );
         assert!(
             !at.join("archives/libc6_2.41-12+deb13u4_amd64.deb").exists(),
@@ -1658,7 +1786,7 @@ mod tests {
     }
 
     #[test]
-    fn a_fetch_with_nowhere_to_put_the_file_or_no_address_is_refused_and_says_why() {
+    fn a_fetch_with_nowhere_to_put_the_file_is_refused_and_says_why() {
         use std::os::unix::fs::PermissionsExt;
         let catalogue = catalogue();
         let fetch =
@@ -1697,13 +1825,6 @@ mod tests {
         assert!(said.contains("archives: "), "{said}");
         std::fs::remove_file(at.join("archives")).expect("taken away");
         std::fs::create_dir(at.join("archives")).expect("a directory again");
-        // An address apt could not have meant.
-        let broken = Wanted {
-            url: "http://archive/debian/%zz".to_owned(),
-            ..wanted()
-        };
-        let said = refused(&Keeping(at.to_path_buf()), broken);
-        assert!(said.contains("is not an address"), "{said}");
         // A directory nothing may be written into: the file it would have
         // been is named.
         let archives = at.join("archives");
@@ -1875,15 +1996,218 @@ mod tests {
         assert!(said(unsupplied.extract(&mut Rootfs::new(), &[])).contains(nothing));
     }
 
-    #[test]
-    fn an_address_apt_quoted_is_the_one_the_index_names() {
-        assert_eq!(
-            unquoted("http://a/libc6_2.41-12%2bdeb13u4_amd64.deb").as_deref(),
-            Some("http://a/libc6_2.41-12+deb13u4_amd64.deb")
-        );
-        assert_eq!(unquoted("http://a/b%3A1").as_deref(), Some("http://a/b:1"));
-        for broken in ["http://a/%", "http://a/%2", "http://a/%zz", "http://a/%ff"] {
-            assert_eq!(unquoted(broken), None, "{broken}");
+    /// A module whose one step hands its programs the package at `path`, as
+    /// a step that installs it would -- and one after it.
+    struct Handing {
+        id: &'static str,
+        path: Option<&'static str>,
+        after: &'static [&'static str],
+    }
+
+    impl atomos_modulekit::module::Module for Handing {
+        fn id(&self) -> &'static str {
+            self.id
         }
+        fn cache_epoch(&self) -> u64 {
+            1
+        }
+        fn installs_packages(&self) -> bool {
+            self.path.is_some()
+        }
+        fn after(&self) -> &'static [&'static str] {
+            self.after
+        }
+        fn steps(
+            &self,
+            _: &atomos_config::schema::Config,
+            _: &atomos_modulekit::material::Generated,
+        ) -> Result<Vec<atomos_modulekit::step::Step>, atomos_modulekit::module::Error> {
+            Ok(vec![
+                atomos_modulekit::step::Step::new(
+                    self.id,
+                    format!("step of {}", self.id),
+                    atomos_modulekit::limit::Limit::minutes(1),
+                )
+                .writes_anything(),
+            ])
+        }
+        fn run(
+            &self,
+            _: &atomos_modulekit::step::Step,
+            build: &mut atomos_modulekit::build::Build<'_>,
+        ) -> Result<(), atomos_modulekit::module::Error> {
+            if let Some(path) = self.path {
+                build
+                    .sandbox
+                    .fetch(&[Wanted {
+                        path: path.to_owned(),
+                        file: "handed.deb".to_owned(),
+                        size: 1,
+                    }])
+                    .expect("handed");
+            }
+            // A program run, as a step that installs runs dpkg.
+            build
+                .sandbox
+                .run(build.image, &[vec!["true".to_owned()]], &BTreeMap::new())
+                .expect("ran");
+            build
+                .image
+                .write(&format!("/{}", self.id), b"ran", 0o644)
+                .expect("written");
+            Ok(())
+        }
+    }
+
+    /// What a build of a step handing `handed`, and one after it, keeps,
+    /// its cache keeping each under what the resolver chose -- libc6, the
+    /// one package of the root: each step's summary that was not kept, and
+    /// why.
+    fn kept_handing(handed: &'static str) -> Vec<(String, String)> {
+        let temporary = directory("handing");
+        let at = temporary.path();
+        let table = [
+            ("libc6", b"l".as_slice(), "required"),
+            ("vim", b"v", "optional"),
+        ]
+        .iter()
+        .fold(String::new(), |mut table, (name, bytes, priority)| {
+            let sha256 = digest(bytes);
+            let _ = writeln!(
+                table,
+                "{name}\t1\tamd64\t{sha256}\tpool/main/{name}.deb\t1\t0\t\t\t\tno\t{priority}\t\t\t"
+            );
+            table
+        });
+        let catalogue = Catalogue::of(&table, "debian", Some(crate::index::Component::Main))
+            .expect("a kept table");
+        let universe = crate::resolve::Universe::of(&catalogue);
+        let fetch = |path: &str, _: u64| -> Result<Vec<u8>, crate::upstream::Unfetched> {
+            Ok(if path.ends_with("libc6.deb") {
+                b"l".to_vec()
+            } else {
+                b"v".to_vec()
+            })
+        };
+        let registry = atomos_modulekit::registry::Registry::new(vec![
+            Box::new(Handing {
+                id: "handing",
+                path: Some(handed),
+                after: &[],
+            }),
+            Box::new(Handing {
+                id: "later",
+                path: None,
+                after: &["handing"],
+            }),
+        ])
+        .expect("registers");
+        let config =
+            atomos_config::recommended::alone("gw.atomos.yaml", "gw", "").expect("it reads");
+        let plan = crate::plan::derive(&config, &registry, &crate::plan::Auxiliary::new())
+            .expect("a plan");
+        let installed =
+            crate::installed::Installed::of(&plan, (&catalogue, &universe), Some(1_796_774_400));
+        let cache = crate::store::Cache::at(at.join("cache"))
+            .expect("a cache")
+            .installing(Some(installed));
+        let report = super::watched(
+            &plan,
+            &registry,
+            &mut Rootfs::new(),
+            &atomos_modulekit::sources::Sources::new("/nonexistent"),
+            (
+                &Keeping(at.to_path_buf()),
+                Some(&Supplies {
+                    catalogue: &catalogue,
+                    universe: &universe,
+                    fetch: &fetch,
+                    epoch: Some(1_796_774_400),
+                    admitted: None,
+                    recipes: None,
+                    downloads: None,
+                    usage: &atomos_cache::usage::Usage::new(),
+                }),
+            ),
+            &cache,
+            &crate::progress::Silent,
+        )
+        .expect("built");
+        report
+            .unstored
+            .into_iter()
+            .map(|unstored| (unstored.summary, unstored.why))
+            .collect()
+    }
+
+    #[test]
+    fn a_step_handed_what_it_was_chosen_to_install_is_kept_under_it() {
+        assert_eq!(
+            kept_handing("debian/pool/main/libc6.deb"),
+            Vec::<(String, String)>::new()
+        );
+    }
+
+    #[test]
+    fn a_step_handed_another_package_than_it_was_chosen_to_install_keeps_nothing_from_it_on() {
+        // Kept under libc6, it would be served to a build whose libc6 is the
+        // same and whose step installs anything at all (decision 0208).
+        let why = "step 1 was handed 1 package(s) it was not chosen to install: kept under the \
+                   packages it was chosen to install, it would be served for what it did not \
+                   install (decision 0208)";
+        assert_eq!(
+            kept_handing("debian/pool/main/vim.deb"),
+            [
+                ("step of handing".to_owned(), why.to_owned()),
+                ("step of later".to_owned(), why.to_owned()),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_step_is_held_to_being_handed_nothing_it_was_not_chosen_to_install() {
+        let handed = BTreeSet::from(["a".to_owned()]);
+        let chosen = BTreeSet::from(["a".to_owned(), "b".to_owned()]);
+        assert_eq!(
+            super::unchosen(None, &handed, 3),
+            None,
+            "kept under no choice"
+        );
+        assert_eq!(super::unchosen(Some(&handed), &handed, 3), None);
+        assert_eq!(
+            super::unchosen(Some(&chosen), &handed, 3),
+            None,
+            "fewer than chosen keys it finer than it needs"
+        );
+        assert_eq!(
+            super::unchosen(Some(&BTreeSet::new()), &chosen, 3).as_deref(),
+            Some("step 3 was handed 2 package(s) it was not chosen to install")
+        );
+    }
+
+    #[test]
+    fn a_step_built_in_an_environment_the_archive_no_longer_names_is_kept_under_nothing() {
+        let catalogue = catalogue();
+        let fetch = |url: &str, _: u64| -> Result<Vec<u8>, crate::upstream::Unfetched> {
+            panic!("{url} fetched")
+        };
+        let supplies = Supplies {
+            catalogue: &catalogue,
+            universe: &crate::resolve::Universe::of(&catalogue),
+            fetch: &fetch,
+            epoch: None,
+            admitted: None,
+            recipes: None,
+            downloads: None,
+            usage: &atomos_cache::usage::Usage::new(),
+        };
+        let root = crate::keys::Key::root();
+        assert_eq!(
+            super::built_in(root, &[vec!["absent".to_owned()]], &supplies),
+            None
+        );
+        let none = super::built_in(root, &[], &supplies).expect("no environment at all");
+        assert_ne!(none, root, "how many environments is in the key");
+        assert_eq!(super::built_in(root, &[], &supplies), Some(none));
     }
 }

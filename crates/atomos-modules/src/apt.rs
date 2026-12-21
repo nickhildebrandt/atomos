@@ -104,12 +104,14 @@ pub const ID: &str = "apt";
 /// -- one index for both answers, and a refusal that names the package.
 const COMPONENTS: &str = "main contrib non-free non-free-firmware";
 
-/// Where the packages come from.
-const MIRROR: &str = "http://deb.debian.org/debian";
+/// The archive the packages come from, by its name below the root of
+/// Debian's archives -- the name deb.debian.org and snapshot.debian.org give
+/// it. Which host serves it is the build machine's to say (decision 0155).
+const ARCHIVE: &str = "debian";
 
-/// And where the security updates do, which is a different archive rather than
-/// a suite of the first one.
-const SECURITY: &str = "http://deb.debian.org/debian-security";
+/// And the one the security updates do, which is a different archive rather
+/// than a suite of the first one.
+const SECURITY: &str = "debian-security";
 
 /// The keys the archive is checked against: Debian's archive keyring, as the
 /// `debian-archive-keyring` package of the release ships it, carried by this
@@ -1233,7 +1235,7 @@ impl Module for Apt {
             .map(|component| format!("{component}/binary-amd64/Packages"))
             .collect();
         let release = |archive: &str, suite: String| Release {
-            url: format!("{archive}/dists/{suite}/InRelease"),
+            path: format!("{archive}/dists/{suite}/InRelease"),
             indexes: indexes.clone(),
         };
         Some(Upstream {
@@ -1243,8 +1245,8 @@ impl Module for Apt {
             asking: Ok(Archive {
                 keyring: KEYRING.to_vec(),
                 releases: vec![
-                    release(MIRROR, suite.to_owned()),
-                    release(MIRROR, format!("{suite}-updates")),
+                    release(ARCHIVE, suite.to_owned()),
+                    release(ARCHIVE, format!("{suite}-updates")),
                     release(SECURITY, format!("{suite}-security")),
                 ],
             }),

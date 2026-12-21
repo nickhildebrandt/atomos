@@ -74,6 +74,9 @@ pub struct Assembled {
     pub material: Material,
     /// What this build fetched, for its summary.
     pub fetched: atomos_oci::fetch::Totals,
+    /// Where it reached Debian's archives, and why (decision 0155): none
+    /// for a build that asked no archive as it is now.
+    pub reached: Option<crate::mirror::choice::Chosen>,
 }
 
 /// What a build did.
@@ -123,6 +126,10 @@ pub struct Built {
     /// transfer was in flight -- and, of the invocation's scheduler it
     /// shares, the most connections at once.
     pub fetched: atomos_oci::fetch::Totals,
+    /// Where it reached Debian's archives, and why: the build machine's
+    /// mirror, as it named it or a race chose it (decision 0155) -- none
+    /// for a build that asked no archive as it is now.
+    pub reached: Option<crate::mirror::choice::Chosen>,
 }
 
 /// What can go wrong building.
@@ -523,6 +530,9 @@ pub struct Prepared {
     /// its builds share: one of a scheduler of the build's own where none is
     /// given.
     pub(crate) fetcher: Option<atomos_oci::fetch::Fetcher>,
+    /// What the build machine says of where it reaches Debian's archives:
+    /// nothing, Debian's network unraced, where none is given.
+    pub(crate) reaching: crate::mirror::choice::Setting,
 }
 
 impl Prepared {
@@ -548,6 +558,17 @@ impl Prepared {
     pub fn fetching(self, fetcher: atomos_oci::fetch::Fetcher) -> Self {
         Self {
             fetcher: Some(fetcher),
+            ..self
+        }
+    }
+
+    /// The same build, reaching Debian's archives as the build machine's
+    /// `setting` says: the mirrors it names, and whether the one it does
+    /// not is raced, and among which countries' mirrors (decision 0155).
+    #[must_use]
+    pub fn reaching(self, setting: crate::mirror::choice::Setting) -> Self {
+        Self {
+            reaching: setting,
             ..self
         }
     }
@@ -603,6 +624,7 @@ pub fn prepare(
         recorded: None,
         locking: None,
         fetcher: None,
+        reaching: crate::mirror::choice::Setting::default(),
     })
 }
 
@@ -794,6 +816,7 @@ fn held(
         outputs: files,
         lock: assembled.lock,
         fetched: assembled.fetched,
+        reached: assembled.reached,
     })
 }
 
@@ -1745,6 +1768,7 @@ fn assembled(
         material,
         plan,
         aux,
+        reaching,
         ..
     } = prepared;
     let from_source = builds_from_source(&plan, registry);
@@ -1760,22 +1784,13 @@ fn assembled(
     // does install (Q-079).
     let mut rootfs = Rootfs::new();
     let fetch = crate::supply::files_from(&fetcher);
-    let mut supply = crate::supply::supplied(
-        (recorded.as_ref(), locking.as_ref()),
-        (registry, cache),
-        &plan,
-        &fetch,
-        (
-            progress,
-            crate::supply::Stages {
-                release: at.release,
-                indexes: at.indexes,
-            },
-        ),
-    )?;
+    let taken = (recorded.as_ref(), locking.as_ref());
+    let reach: (upstream::Fetch<'_>, _, _) = (&fetch, &reaching, &fetcher);
+    let mut supply =
+        crate::supply::supplied(taken, (registry, cache), &plan, reach, (progress, at))?;
     // From where this build takes what it installs: the archive, or the
     // imports of snapshot.debian.org a record's state is in.
-    let fetch = |url: &str| supply.origin.fetch(url, &fetch);
+    let files = |path: &str| supply.origin.fetch(path, &fetch);
     // What the resolver reads of the indexes: each package's one candidate.
     let universe = crate::resolve::Universe::of(&supply.catalogue);
     let root = root_names(&universe);
@@ -1785,17 +1800,15 @@ fn assembled(
     // they have.
     consent::ahead(config, &plan, (&supply.catalogue, &universe))?;
     let (rescue, no_rescue, rescue_unkept) = progress::stage(progress, at.rescue, || {
-        Ok::<_, Error>(rescue_shell(&supply.catalogue, cache, &fetch))
+        Ok::<_, Error>(rescue_shell(&supply.catalogue, cache, &files))
     })?;
     supply.unkept.extend(rescue_unkept);
-    let cache = match supply.upstream {
-        Asked::Nothing => cache.clone(),
-        _ => cache.beyond(supply.upstream.state()),
-    };
     let downloaded = crate::supply::downloads_from(&fetcher);
-    let fetching = crate::download::Fetching::new(&cache, (&downloaded, &fetcher));
+    let fetching = crate::download::Fetching::new(cache, (&downloaded, &fetcher));
     let taken = (locking.as_ref(), &fetching);
     let (plan, pins) = pinned((config, registry), (plan, aux), taken, at, progress)?;
+    // Each result kept under what it installs (decision 0208).
+    let cache = supply.installing(cache, &plan, &universe);
     let admitted = crate::lock::admitted(locking.as_ref());
     // What a step that builds from source is given besides (decision 0056):
     // the store, the db key, and its sources fetched over HTTPS as the
@@ -1833,6 +1846,11 @@ fn assembled(
     let shipped = (&supply.catalogue, rescue.as_ref());
     let lock = crate::lock::held(locking.as_ref(), tree, shipped, (&supply.upstream, &pins))?;
     tracing::info!("{}", steps_said(&report, started.elapsed()));
+    // What the mirror carried this build, against what it was first
+    // measured at: a mirror that slowed is raced again next time.
+    if let Some(chosen) = &supply.chosen {
+        crate::mirror::choice::judged(&cache, chosen, &fetcher.carried());
+    }
     // What this build could not keep before its steps ran goes with what its
     // steps could not keep: one list, said in one place.
     report.unstored.splice(0..0, supply.unkept);
@@ -1859,6 +1877,7 @@ fn assembled(
         rootfs,
         material,
         fetched: fetcher.totals(),
+        reached: supply.chosen,
     })
 }
 
@@ -1944,13 +1963,13 @@ fn of_the_configuration(config: &Config) -> Vec<Warning> {
 fn rescue_shell(
     catalogue: &crate::index::Catalogue,
     cache: &Cache,
-    fetch: upstream::Fetch<'_>,
+    files: upstream::Files<'_>,
 ) -> (
     Option<crate::rescue::Shell>,
     Option<Warning>,
     Option<crate::store::Unstored>,
 ) {
-    match crate::rescue::shell(catalogue, cache, fetch) {
+    match crate::rescue::shell(catalogue, cache, files) {
         Ok((shell, unkept)) => (Some(shell), None, unkept),
         Err(error) => (
             None,
@@ -2134,7 +2153,7 @@ mod tests {
                 "zlib1g\t1:1.3-2\tamd64\taa\tpool/z.deb\t3145728\t0\t\t\t\tno\t\t\t\t\n\
                  base-files\t13.8\tamd64\tbb\tpool/b.deb\t2097152\t0\t\t\t\tno\t\t\t\t\n\
                  vim\t2:9.1\tamd64\tcc\tpool/v.deb\t1048576\t0\t\t\t\tno\t\t\t\t\n",
-                "http://archive/debian",
+                "debian",
                 Some(crate::index::Component::Main),
             )
             .expect("a kept table");
@@ -2789,7 +2808,7 @@ mod tests {
                 version: "1".to_owned(),
                 architecture: "amd64".to_owned(),
                 sha256: sha256.map(str::to_owned),
-                url: None,
+                path: None,
                 built_from: None,
                 source: None,
                 built_using: Vec::new(),

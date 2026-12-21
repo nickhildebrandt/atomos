@@ -19,8 +19,9 @@ use atomos_modulekit::registry::Registry;
 use crate::build::Error;
 use crate::index::Catalogue;
 use crate::lock::Locking;
+use crate::mirror::choice::{Chosen, Owned, Setting};
 use crate::plan::Plan;
-use crate::progress::{self, Progress};
+use crate::progress::{self, At, Progress};
 use crate::recorded::{Origin, Recorded};
 use crate::snapshot::Patience;
 use crate::store::{Cache, Unstored};
@@ -35,6 +36,9 @@ const FETCHED_AT_MOST: u64 = 64 << 20;
 pub(crate) struct Supply {
     /// What was heard of the archive: its answer and the state it is in.
     pub(crate) upstream: Asked,
+    /// Where the build machine reaches Debian's archives, and why: none for
+    /// a build that asks no archive as it is now.
+    pub(crate) chosen: Option<Chosen>,
     /// Where its indexes and packages are taken from.
     pub(crate) origin: Origin,
     /// What the verified indexes say of each package.
@@ -47,19 +51,13 @@ pub(crate) struct Supply {
     pub(crate) unkept: Vec<Unstored>,
 }
 
-/// Where each stage of [`supplied`] is among its caller's stages.
-#[derive(Debug, Clone, Copy)]
-pub(crate) struct Stages {
-    /// The archive's release files asked.
-    pub(crate) release: usize,
-    /// Its indexes read.
-    pub(crate) indexes: usize,
-}
-
 /// What `plan` installs is installed from: the archive heard as `taken` -- an
 /// earlier build's record, the lock list -- says, or as it is now, from
-/// `fetch`, and its indexes read; each a stage `progress` hears of, at
-/// `at`.
+/// `fetch` where the build machine reaches it as `reaching` says -- raced
+/// among the candidates, each asked by a sibling of `fetcher`
+/// ([`raced_from`]), where it is to be, and only for a build that asks the
+/// archive ([`crate::mirror::choice`]) -- and its indexes read; each a
+/// stage `progress` hears of, at its place in `at`.
 ///
 /// # Errors
 ///
@@ -70,22 +68,41 @@ pub(crate) fn supplied(
     taken: (Option<&Recorded>, Option<&Locking>),
     (registry, cache): (&Registry, &Cache),
     plan: &Plan,
-    fetch: Fetch<'_>,
-    (progress, at): (&dyn Progress, Stages),
+    (fetch, reaching, fetcher): (Fetch<'_>, &Setting, &atomos_oci::fetch::Fetcher),
+    (progress, at): (&dyn Progress, &At),
 ) -> Result<Supply, Error> {
-    let (heard, origin, behind) = progress::stage(progress, at.release, || {
-        crate::lock::heard(
-            taken,
-            (registry, cache),
-            plan.installs(),
-            fetch,
-            SystemTime::now(),
-            &Patience::default(),
-        )
+    let racing = raced_from(fetcher);
+    let (heard, origin, behind, chosen) = progress::stage(progress, at.release, || {
+        // Raced only where the archive is asked as it is now: a build from
+        // a record takes snapshot.debian.org's imports alone.
+        let asks = plan.installs() && taken.0.is_none();
+        let setting = Setting {
+            raced: reaching.raced.clone().filter(|_| asks),
+            ..reaching.clone()
+        };
+        let now = SystemTime::now();
+        let chosen = crate::mirror::choice::chosen(&setting, (registry, cache), &racing, now);
+        if asks {
+            tracing::info!("Debian's archive: {chosen}");
+        }
+        let hear = |mirrors: &crate::mirror::Mirrors| {
+            crate::lock::heard(
+                taken,
+                (registry, cache),
+                plan.installs(),
+                (fetch, mirrors),
+                now,
+                &Patience::default(),
+            )
+        };
+        let (heard, (origin, behind), chosen) = behind_the_winner(chosen, cache, |mirrors| {
+            hear(mirrors).map(|(heard, origin, behind)| (heard, (origin, behind)))
+        })?;
+        Ok::<_, Error>((heard, origin, behind, asks.then_some(chosen)))
     })?;
     // From where this takes what it installs: the archive, or the imports
     // of snapshot.debian.org a record's or a lock list's state is in.
-    let taken = |url: &str| origin.fetch(url, fetch);
+    let taken = |path: &str, check: upstream::Check<'_>| origin.checked(path, fetch, check);
     let mut unkept: Vec<Unstored> = heard.unkept.into_iter().collect();
     let (catalogue, unread, index_unkept) = progress::stage(progress, at.indexes, || {
         catalogue((&heard.indexes, &heard.asked), cache, &taken, plan)
@@ -93,12 +110,66 @@ pub(crate) fn supplied(
     unkept.extend(index_unkept);
     Ok(Supply {
         upstream: heard.asked,
+        chosen,
         origin,
         catalogue,
         behind,
         unread,
         unkept,
     })
+}
+
+impl Supply {
+    /// `cache`, for a build whose steps from the first that installs
+    /// packages on are kept under what each and the steps before it install
+    /// from these indexes, as `universe` resolves them, after the moment the
+    /// programs stamp (decision 0208): the final plan's keys, the downloads
+    /// pinned. A build that asks no archive keeps every step under its key.
+    pub(crate) fn installing(
+        &self,
+        cache: &Cache,
+        plan: &Plan,
+        universe: &crate::resolve::Universe<'_>,
+    ) -> Cache {
+        match self.upstream {
+            Asked::Nothing => cache.clone(),
+            _ => cache.installing(self.upstream.state().map(|_| {
+                crate::installed::Installed::of(
+                    plan,
+                    (&self.catalogue, universe),
+                    self.upstream.epoch(),
+                )
+            })),
+        }
+    }
+}
+
+/// What the archive said, heard by `hear` where `chosen` reaches it -- and,
+/// where that was a race's winner whose answer for a file of its own
+/// archive was refused -- another suite's, older than this build machine
+/// verified before, unsigned, expired ([`upstream::Heard::refused`]) --
+/// heard again from Debian's network, which stands behind every raced
+/// mirror, the winner given up in `cache` ([`Chosen::given_up`], decision
+/// 0155). A refusal of another archive's file is not the winner's doing,
+/// nor is a file nobody could fetch: the network stood behind it already
+/// ([`crate::mirror::Mirrors::fetched`]), and a build machine that reaches
+/// neither is not helped by asking again.
+fn behind_the_winner<T>(
+    chosen: Chosen,
+    cache: &Cache,
+    hear: impl Fn(&crate::mirror::Mirrors) -> Result<(upstream::Heard, T), Error>,
+) -> Result<(upstream::Heard, T, Chosen), Error> {
+    let (heard, rest) = hear(&chosen.mirrors)?;
+    let Some(refused) = heard.refused.iter().find(|path| {
+        chosen.is_raced() && crate::mirror::archive_of(path) == crate::mirror::choice::RACED
+    }) else {
+        return Ok((heard, rest, chosen));
+    };
+    tracing::debug!("the race's winner: its {refused} was refused");
+    let given_up = chosen.given_up(cache);
+    tracing::info!("Debian's archive: {given_up}");
+    let (heard, rest) = hear(&given_up.mirrors)?;
+    Ok((heard, rest, given_up))
 }
 
 /// The archive's other files -- its release files, its indexes -- fetched
@@ -113,6 +184,19 @@ pub(crate) fn files_from(
             .bytes(url, FETCHED_AT_MOST)
             .map_err(upstream::Unfetched::from)
     }
+}
+
+/// What a race of the archive's mirrors asks each candidate by: a fetcher
+/// of `fetcher`'s scheduler of the race's own, which the candidates' threads
+/// share and outlive the race with -- the release file each is asked for,
+/// up to what one is.
+fn raced_from(fetcher: &atomos_oci::fetch::Fetcher) -> Owned {
+    let sibling = fetcher.sibling();
+    std::sync::Arc::new(move |url: &str| {
+        sibling
+            .bytes(url, upstream::LARGEST_RELEASE)
+            .map_err(upstream::Unfetched::from)
+    })
 }
 
 /// A small file no hash names yet, whose consumer reads it whole -- a
@@ -147,7 +231,7 @@ pub(crate) fn ahead(
             wanted.entry(entry.sha256.clone()).or_insert_with(|| {
                 (
                     crate::pool::Package {
-                        url: entry.url.clone(),
+                        path: entry.path.clone(),
                         file: one.file.file.clone(),
                         sha256: entry.sha256.clone(),
                         size: entry.size,
@@ -214,7 +298,7 @@ fn provided<'c>(catalogue: &'c Catalogue, chosen: &atomos_modulekit::packages::C
 fn catalogue(
     (indexes, asked): (&[crate::index::Index], &Asked),
     cache: &Cache,
-    fetch: Fetch<'_>,
+    fetch: upstream::Checked<'_>,
     plan: &Plan,
 ) -> Result<(Catalogue, Option<Warning>, Vec<Unstored>), Error> {
     let (catalogue, unkept) = match crate::index::read(indexes, cache, fetch) {
@@ -280,7 +364,7 @@ mod tests {
     use atomos_modulekit::limit::Limit;
     use atomos_modulekit::step::Step;
 
-    use super::{ahead, catalogue, nothing_named, unread};
+    use super::{ahead, behind_the_winner, catalogue, nothing_named, unread};
     use crate::index::{Catalogue, Index};
     use crate::keys::Key;
     use crate::plan::{Plan, Planned};
@@ -328,14 +412,14 @@ mod tests {
     #[test]
     fn indexes_that_cannot_be_had_and_an_archive_that_named_none_end_a_build_that_installs() {
         let installs = plan(&["dash"]);
-        let unserved = |url: &str| -> Result<Vec<u8>, Unfetched> {
+        let unserved = |url: &str, _: crate::upstream::Check<'_>| -> Result<Vec<u8>, Unfetched> {
             Err(Unfetched::Unrecorded {
-                url: url.to_owned(),
+                path: url.to_owned(),
             })
         };
         let index = Index {
-            archive: "http://archive".to_owned(),
-            dists: "http://archive/dists/trixie".to_owned(),
+            archive: "archive".to_owned(),
+            dists: "archive/dists/trixie".to_owned(),
             path: "main/binary-amd64/Packages".to_owned(),
             sha256: format!("{:064x}", 1),
             size: 1,
@@ -388,12 +472,8 @@ mod tests {
             row("libcurl", "", "no", 40),
         ]
         .concat();
-        let catalogue = Catalogue::of(
-            &table,
-            "http://archive",
-            Some(crate::index::Component::Main),
-        )
-        .expect("a kept table");
+        let catalogue = Catalogue::of(&table, "archive", Some(crate::index::Component::Main))
+            .expect("a kept table");
         let universe = crate::resolve::Universe::of(&catalogue);
         let step = |names: &[&str]| Planned {
             step: Step::new("apt", "packages", Limit::minutes(2)).installs(names.to_vec()),
@@ -454,10 +534,163 @@ mod tests {
         // place to ask it of.
         let fewer = Catalogue::of(
             &row("dash", "", "no", 20),
-            "http://archive",
+            "archive",
             Some(crate::index::Component::Main),
         )
         .expect("a kept table");
         assert_eq!(files(&fewer), ["dash_1_amd64.deb"]);
+    }
+
+    /// What the archive said, as the tests of the winner hear it: answered,
+    /// or the last answer standing in, the answers for `refused` refused.
+    fn heard(answered: bool, refused: &[&str]) -> crate::upstream::Heard {
+        let asked = if answered {
+            Asked::Answered {
+                source: "Debian's archive".to_owned(),
+                state: [1; 32],
+                releases: Vec::new(),
+            }
+        } else {
+            Asked::Remembered {
+                source: "Debian's archive".to_owned(),
+                state: [1; 32],
+                releases: Vec::new(),
+                since: std::time::SystemTime::UNIX_EPOCH,
+                why: "older than the one this build machine verified before".to_owned(),
+            }
+        };
+        crate::upstream::Heard {
+            asked,
+            unkept: None,
+            indexes: Vec::new(),
+            refused: refused.iter().map(|path| (*path).to_owned()).collect(),
+        }
+    }
+
+    /// The release's own release file, as the winner serves it.
+    const TRIXIE: &str = "debian/dists/trixie/InRelease";
+
+    #[test]
+    fn a_race_s_winner_that_gives_no_answer_to_take_is_given_up_for_debian_s_network() {
+        use crate::mirror::Mirrors;
+        use crate::mirror::choice::{Chosen, How, Kept};
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let cache = Cache::at(directory.path()).expect("a cache");
+        let mirror = "http://ftp.de.debian.org/debian";
+        cache
+            .remember_mirror(
+                "debian",
+                &Kept {
+                    base: mirror.to_owned(),
+                    raced: 1_791_450_000,
+                    throughput: 0,
+                },
+            )
+            .expect("kept");
+        let won = || Chosen {
+            mirrors: Mirrors::network().with("debian", mirror),
+            how: How::Remembered {
+                raced: std::time::SystemTime::UNIX_EPOCH,
+            },
+        };
+        let asked = std::sync::Mutex::new(Vec::new());
+        // The winner answers nothing to take; the network does.
+        let hear = |mirrors: &Mirrors| {
+            let base = mirrors.base("debian");
+            asked.lock().expect("held by nobody").push(base.clone());
+            let answered = base != mirror;
+            Ok((heard(answered, if answered { &[] } else { &[TRIXIE] }), ()))
+        };
+        let (heard_now, (), chosen) = behind_the_winner(won(), &cache, hear).expect("heard");
+        assert!(matches!(heard_now.asked, Asked::Answered { .. }));
+        assert_eq!(chosen.mirrors, Mirrors::network());
+        assert_eq!(
+            chosen.how,
+            How::GivenUp {
+                mirror: mirror.to_owned()
+            }
+        );
+        assert_eq!(
+            *asked.lock().expect("held by nobody"),
+            [mirror, "http://deb.debian.org/debian"]
+        );
+        assert_eq!(
+            cache.mirror("debian").expect("kept").raced,
+            0,
+            "raced again next"
+        );
+        assert_eq!(
+            chosen.to_string(),
+            "http://deb.debian.org/debian: http://ftp.de.debian.org/debian gave no answer this \
+             build machine can take, and is raced again at the next build"
+        );
+
+        // A winner that answers is kept; and so is a mirror the builder
+        // named, or the network, which nothing stands behind.
+        let answering = |_: &Mirrors| Ok((heard(true, &[]), ()));
+        let (_, (), kept) = behind_the_winner(won(), &cache, answering).expect("heard");
+        assert_eq!(kept, won());
+        let silent = |_: &Mirrors| Ok((heard(false, &[TRIXIE]), ()));
+        for alone in [
+            Chosen {
+                mirrors: Mirrors::network().only("debian", mirror),
+                how: How::Named,
+            },
+            Chosen {
+                mirrors: Mirrors::network(),
+                how: How::Raced {
+                    candidates: 2,
+                    took: std::time::Duration::ZERO,
+                },
+            },
+        ] {
+            let (heard_now, (), chosen) =
+                behind_the_winner(alone.clone(), &cache, silent).expect("heard");
+            assert!(matches!(heard_now.asked, Asked::Remembered { .. }));
+            assert_eq!(chosen, alone);
+        }
+        // A cache that keeps nothing gives the winner up all the same.
+        let (_, (), chosen) = behind_the_winner(won(), &Cache::none(), silent).expect("heard");
+        assert_eq!(chosen.mirrors, Mirrors::network());
+    }
+
+    #[test]
+    fn a_winner_is_kept_where_another_archive_failed_or_nothing_could_be_fetched() {
+        use crate::mirror::Mirrors;
+        use crate::mirror::choice::{Chosen, How, Kept};
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let cache = Cache::at(directory.path()).expect("a cache");
+        let mirror = "http://ftp.de.debian.org/debian";
+        let kept = Kept {
+            base: mirror.to_owned(),
+            raced: 1_791_450_000,
+            throughput: 0,
+        };
+        cache.remember_mirror("debian", &kept).expect("kept");
+        let won = Chosen {
+            mirrors: Mirrors::network().with("debian", mirror),
+            how: How::Remembered {
+                raced: std::time::SystemTime::UNIX_EPOCH,
+            },
+        };
+        // The security archive's file refused -- Debian's network serves it,
+        // not the winner -- and a build machine that could fetch nothing at
+        // all: neither is the winner's doing, and neither is asked again.
+        for refused in [
+            &["debian-security/dists/trixie-security/InRelease"][..],
+            &[][..],
+        ] {
+            let asked = std::sync::Mutex::new(0);
+            let hear = |_: &Mirrors| {
+                *asked.lock().expect("held by nobody") += 1;
+                Ok((heard(false, refused), ()))
+            };
+            let (heard_now, (), chosen) =
+                behind_the_winner(won.clone(), &cache, hear).expect("heard");
+            assert!(matches!(heard_now.asked, Asked::Remembered { .. }));
+            assert_eq!(chosen, won, "{refused:?}");
+            assert_eq!(*asked.lock().expect("held by nobody"), 1, "{refused:?}");
+            assert_eq!(cache.mirror("debian"), Some(kept.clone()), "{refused:?}");
+        }
     }
 }

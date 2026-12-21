@@ -40,6 +40,10 @@ use atomos_testkit::timeout::Timeout;
 /// The kernel the root holds, as `uname -r` would say it.
 pub(crate) const KERNEL: &str = "6.12.0-atomos-amd64";
 
+/// The archive the test archive stands in for, by its name below the root
+/// of Debian's archives.
+pub(crate) const ARCHIVE: &str = "debian";
+
 /// The suite the test archive publishes.
 const SUITE: &str = "dists/trixie";
 
@@ -146,7 +150,7 @@ impl Served {
         }
     }
 
-    /// The archive's root, as a release file's address starts.
+    /// The archive's root: the address its `dists` and `pool` are under.
     pub(crate) fn root(&self) -> String {
         format!("http://{}", self.address)
     }
@@ -219,13 +223,13 @@ fn answer(mut connection: TcpStream, root: &Path) -> std::io::Result<Option<Stri
 }
 
 /// The package module, as far as a build is concerned: it says what it
-/// installs from -- the test archive at `root`, the components named -- and
+/// installs from -- the test archive, by the path of Debian's own archive,
+/// which the build machine names [`Served`] its mirror of, the
+/// components named -- and
 /// its two steps lay the root and install the packages named, each chosen
 /// and fetched by the extractor and installed by dpkg in the sandbox, as
 /// `atomos_modules::apt` does it.
 pub(crate) struct Installs {
-    /// The test archive's root.
-    pub(crate) root: String,
     /// The components of the suite it reads the indexes of.
     pub(crate) components: &'static [&'static str],
     /// What its second step installs, by name.
@@ -368,7 +372,7 @@ impl Module for Installs {
             asking: Ok(Archive {
                 keyring: signer(),
                 releases: vec![Release {
-                    url: format!("{}/{SUITE}/InRelease", self.root),
+                    path: format!("{ARCHIVE}/{SUITE}/InRelease"),
                     indexes: self
                         .components
                         .iter()

@@ -93,7 +93,7 @@ fn measure() -> ExitCode {
     )
     .expect("a sandbox of its own");
     let debian = common::debian::Debian::asked();
-    let packages = |url: &str, size: u64| debian.fetch(url, size);
+    let packages = |path: &str, size: u64| debian.fetch(path, size);
     let universe = atomos_engine::resolve::Universe::of(&debian.catalogue);
     // What the packages handed over are noted in: a build's, with no cache.
     let noted = atomos_engine::store::Cache::none();

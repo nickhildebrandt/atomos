@@ -39,19 +39,19 @@ pub const ENDING: &str = ".deb";
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
     /// It could not be fetched.
-    #[error("{url} could not be fetched")]
+    #[error("{path} could not be fetched")]
     Unfetched {
-        /// Where it was asked for.
-        url: String,
+        /// Its path below the root of Debian's archives.
+        path: String,
         /// Why not.
         #[source]
         source: Unfetched,
     },
     /// What was fetched is not the file the verified index names.
-    #[error("{url} is not the file the index this build verified names")]
+    #[error("{path} is not the file the index this build verified names")]
     NotNamed {
-        /// Where it was fetched from.
-        url: String,
+        /// Its path below the root of Debian's archives.
+        path: String,
     },
     /// What was asked for is not a package the pool can keep or hand over:
     /// its hash or the name apt looks for it under cannot be a file's name.
@@ -82,8 +82,10 @@ pub enum Error {
 /// this build verified names it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Package {
-    /// Where the archive has it.
-    pub url: String,
+    /// Where the archive has it, by its path below the root of Debian's
+    /// archives: what the build's fetcher ([`crate::recorded::Taken`])
+    /// turns into the places it is asked from.
+    pub path: String,
     /// The name apt looks for it under in its archives.
     pub file: String,
     /// The SHA-256 of its `.deb`, in lower-case hexadecimal.
@@ -207,7 +209,7 @@ pub fn wanted(packages: &[Package], directory: &Path, need: u32) -> Vec<Wanted> 
         .iter()
         .filter(|package| nameable(package))
         .map(|package| Wanted {
-            sources: vec![package.url.clone()],
+            sources: vec![package.path.clone()],
             sha256: package.sha256.clone(),
             size: package.size,
             into: directory.join(format!("{}{ENDING}", package.sha256)),
@@ -267,10 +269,10 @@ impl Pool {
         for (package, one) in packages.iter().zip(&wanted) {
             let mut file = fetcher.have(one).map_err(|source| match source {
                 Unfetched::Archive(atomos_oci::fetch::Error::NotNamed { .. }) => Error::NotNamed {
-                    url: package.url.clone(),
+                    path: package.path.clone(),
                 },
                 source => Error::Unfetched {
-                    url: package.url.clone(),
+                    path: package.path.clone(),
                     source,
                 },
             })?;
@@ -396,7 +398,7 @@ mod tests {
 
     fn package(name: &str, bytes: &[u8]) -> Package {
         Package {
-            url: format!("http://archive/debian/pool/main/{name}_1_amd64.deb"),
+            path: format!("debian/pool/main/{name}_1_amd64.deb"),
             file: format!("{name}_1_amd64.deb"),
             sha256: digest(bytes),
             size: bytes.len() as u64,
@@ -415,7 +417,7 @@ mod tests {
             Self {
                 served: packages
                     .iter()
-                    .map(|(package, bytes)| (package.url.clone(), bytes.to_vec()))
+                    .map(|(package, bytes)| (package.path.clone(), bytes.to_vec()))
                     .collect(),
                 asked: Mutex::new(Vec::new()),
             }
@@ -431,7 +433,7 @@ mod tests {
                 .find(|(served, _)| served == url)
                 .map(|(_, bytes)| bytes.clone())
                 .ok_or_else(|| Unfetched::Unrecorded {
-                    url: url.to_owned(),
+                    path: url.to_owned(),
                 })
         }
 
@@ -493,7 +495,7 @@ mod tests {
                 }
             );
         }
-        assert_eq!(archive.asked(), std::slice::from_ref(&libc.url));
+        assert_eq!(archive.asked(), std::slice::from_ref(&libc.path));
         // The very file the first fetch kept, not one put in its place again:
         // only its time is marked, so that what was used last goes last from
         // a full cache (Q-213).
@@ -570,8 +572,10 @@ mod tests {
             .map(|(index, bytes)| {
                 let path = format!("/debian/pool/main/p{index}_1_amd64.deb");
                 host.host(&path, bytes.clone(), Fault::default());
+                // The scheduler itself fetches, with no build's places
+                // between: the path it is handed is where it asks.
                 Package {
-                    url: host.url(&path),
+                    path: host.url(&path),
                     ..package(&format!("p{index}"), bytes)
                 }
             })
@@ -622,7 +626,7 @@ mod tests {
         };
         let said = refused(&[good.clone(), forged.clone(), missing.clone()]);
         assert!(
-            matches!(&said, Error::NotNamed { url } if *url == forged.url),
+            matches!(&said, Error::NotNamed { path } if *path == forged.path),
             "{said:?}"
         );
         assert!(said.to_string().contains("is not the file the index"));
@@ -630,12 +634,12 @@ mod tests {
         assert!(!archives.join(&forged.file).exists());
         let said = refused(std::slice::from_ref(&missing));
         assert!(
-            matches!(&said, Error::Unfetched { url, .. } if *url == missing.url),
+            matches!(&said, Error::Unfetched { path, .. } if *path == missing.path),
             "{said:?}"
         );
         assert_eq!(
             said.to_string(),
-            format!("{} could not be fetched", missing.url)
+            format!("{} could not be fetched", missing.path)
         );
         // As large as named, and other bytes.
         let short = Package {
@@ -688,12 +692,12 @@ mod tests {
         // A place that fails otherwise is the answer: the next is not asked.
         let broken = |url: &str, _: u64| -> Result<Vec<u8>, Unfetched> {
             Err(Unfetched::Unrecorded {
-                url: url.to_owned(),
+                path: url.to_owned(),
             })
         };
         assert!(matches!(
             broken.have(&wanted),
-            Err(Unfetched::Unrecorded { url }) if url == "http://first/gone"
+            Err(Unfetched::Unrecorded { path }) if path == "http://first/gone"
         ));
     }
 
@@ -762,7 +766,7 @@ mod tests {
             .hand_over(std::slice::from_ref(&good), &download, &archives)
             .expect_err("refused");
         assert!(
-            matches!(&said, Error::Unfetched { url, .. } if *url == good.url),
+            matches!(&said, Error::Unfetched { path, .. } if *path == good.path),
             "{said:?}"
         );
         assert!(

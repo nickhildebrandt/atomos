@@ -78,16 +78,17 @@ pub struct Cache {
     lease: Option<Arc<Lease>>,
 }
 
-/// The state of the outside a build installs from, as far as the cache needs
-/// it (Q-079).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// What a step's result depends on beyond its key, from the archive a build
+/// installs from, as far as the cache needs it (Q-079, decision 0208).
+#[derive(Debug, Clone, PartialEq, Eq)]
 enum Beyond {
     /// Nothing was asked: nothing in this build installs from anywhere, or no
     /// module says where from. Every result is kept under its key alone.
     Nothing,
-    /// The state it was in, from an answer that was checked — or the last such
-    /// answer, when this build's question was not answered.
-    State([u8; 32]),
+    /// What each step installs, as the indexes of an answer that was checked
+    /// say -- or of the last such answer, when this build's question was not
+    /// answered.
+    Installed(Arc<crate::installed::Installed>),
     /// Asked, and no state is known, now or from before.
     Unknown,
 }
@@ -125,6 +126,17 @@ pub enum Error {
     /// another state.
     #[error("it depends on the state of the archive, which this build could not learn (Q-079)")]
     Unstated,
+    /// A step whose programs were handed other packages than it was chosen
+    /// to install, or one after it: kept under what it was chosen for, it
+    /// would be served for what it did not install (decision 0208).
+    #[error(
+        "{why}: kept under the packages it was chosen to install, it would be served for what \
+         it did not install (decision 0208)"
+    )]
+    Unplanned {
+        /// What differed.
+        why: String,
+    },
     /// Compressed blocks the store did not take.
     #[error(
         "{count} compressed block(s) could not be kept, so the next build compresses them again"
@@ -239,18 +251,21 @@ impl Cache {
         self.lease.is_some()
     }
 
-    /// The same cache, for a build whose steps from the first one that installs
-    /// packages depend on the state of the archive (Q-079).
+    /// The same cache, for a build whose steps from the first one that
+    /// installs packages depend on what they install (Q-079, decision 0208):
+    /// each kept under the chain [`crate::installed::Installed`] gives it.
     ///
-    /// `None` when that state is not known, now or from an earlier answer:
-    /// those steps then neither come from the cache nor go into it, because a
-    /// result kept without its state would be served whatever the state became.
-    /// Steps before the first one that installs are not affected either way —
-    /// their results do not depend on the archive.
+    /// `None` when the archive's state is not known, now or from an earlier
+    /// answer: those steps then neither come from the cache nor go into it,
+    /// because a result kept without what it installs would be served
+    /// whatever that became. Steps before the first one that installs are not
+    /// affected either way -- their results do not depend on the archive.
     #[must_use]
-    pub fn beyond(&self, state: Option<[u8; 32]>) -> Self {
+    pub fn installing(&self, installed: Option<crate::installed::Installed>) -> Self {
         Self {
-            beyond: state.map_or(Beyond::Unknown, Beyond::State),
+            beyond: installed.map_or(Beyond::Unknown, |installed| {
+                Beyond::Installed(Arc::new(installed))
+            }),
             ..self.clone()
         }
     }
@@ -259,15 +274,61 @@ impl Cache {
     /// or served at all.
     ///
     /// `past_packages` is whether this step is the first one that installs
-    /// packages or comes after it — the chain of keys means everything after a
+    /// packages or comes after it -- the chain of keys means everything after a
     /// step that installed different packages is built on a different tree.
     #[must_use]
     pub fn stored_under(&self, key: &Key, past_packages: bool) -> Option<Key> {
-        match (past_packages, self.beyond) {
+        match (past_packages, &self.beyond) {
             (false, _) | (true, Beyond::Nothing) => Some(*key),
-            (true, Beyond::State(state)) => Some(key.beyond(&state)),
+            (true, Beyond::Installed(installed)) => installed
+                .digest(key)
+                .map(|installed| key.beyond(&installed)),
             (true, Beyond::Unknown) => None,
         }
+    }
+
+    /// The SHA-256 of each package the step keyed `key` was chosen to
+    /// install, where its result is kept under what it installs.
+    #[must_use]
+    pub fn chosen_for(&self, key: &Key) -> Option<&BTreeSet<String>> {
+        match &self.beyond {
+            Beyond::Installed(installed) => installed.own(key),
+            Beyond::Nothing | Beyond::Unknown => None,
+        }
+    }
+
+    /// The environments a step that builds from source and is kept under
+    /// `stored` built in, each by the names its packages were chosen from
+    /// ([`crate::facility::packages`]): what its result is kept under
+    /// beyond, once they are chosen again ([`crate::installed::environments`]).
+    #[must_use]
+    pub fn environments(&self, stored: &Key) -> Option<Vec<Vec<String>>> {
+        if !self.serves {
+            return None;
+        }
+        let under = environments_under(stored);
+        let bytes = self.steps.as_ref()?.get(&under).ok()??;
+        serde_json::from_slice(opened(&under, &bytes)?).ok()
+    }
+
+    /// Keep the environments a step kept under `stored` built in.
+    ///
+    /// # Errors
+    ///
+    /// The message the cache gave. Never fatal: the step runs again next
+    /// time.
+    pub fn remember_environments(
+        &self,
+        stored: &Key,
+        environments: &[Vec<String>],
+    ) -> Result<(), Error> {
+        let Some(store) = &self.steps else {
+            return Ok(());
+        };
+        let under = environments_under(stored);
+        // Strings: nothing in them can fail to serialise.
+        let record = serde_json::to_vec(environments).unwrap_or_default();
+        kept_in(store, &under, &sealed(&under, &record))
     }
 
     /// Whether a result is taken from it: not for a build told to be fresh,
@@ -280,12 +341,22 @@ impl Cache {
     /// The last checked answer about an outside, if there was one.
     ///
     /// A miss for anything that is not a whole, sealed record, like every other
-    /// entry; and nothing at all for a build with no cache.
+    /// entry; and nothing at all for a build with no cache, or a fresh one.
     #[must_use]
     pub fn remembered(&self, source: &str) -> Option<Remembered> {
         if !self.serves {
             return None;
         }
+        self.verified(source)
+    }
+
+    /// The same, for a fresh build too: what this build machine verified
+    /// before, read to hold a new answer to it and never handed out as one
+    /// ([`crate::upstream::floor`]). A fresh build distrusts what it finds
+    /// as an answer, and still takes nothing older than this machine
+    /// verified (decision 0155): a floor only ever refuses more.
+    #[must_use]
+    pub(crate) fn verified(&self, source: &str) -> Option<Remembered> {
         let under = remembered_under(source);
         let bytes = self.steps.as_ref()?.get(&under).ok()??;
         let record = opened(&under, &bytes)?;
@@ -336,6 +407,42 @@ impl Cache {
             record.push(b'\n');
         }
         let under = remembered_under(source);
+        kept_in(store, &under, &sealed(&under, &record))
+    }
+
+    /// The mirror this build machine's last race chose for the archive
+    /// `archive`, as it was kept ([`crate::mirror::choice`]); nothing where
+    /// none is, and for a build that is not served from the cache.
+    ///
+    /// A fact of the build machine's, kept beside its results: a wrong one
+    /// costs a build a slower mirror, never another byte -- every file is
+    /// held to its hash.
+    #[must_use]
+    pub fn mirror(&self, archive: &str) -> Option<crate::mirror::choice::Kept> {
+        if !self.serves {
+            return None;
+        }
+        let under = mirror_under(archive);
+        let bytes = self.steps.as_ref()?.get(&under).ok()??;
+        serde_json::from_slice(opened(&under, &bytes)?).ok()
+    }
+
+    /// Keep the mirror a race chose for the archive `archive`.
+    ///
+    /// # Errors
+    ///
+    /// The message the cache gave. Never fatal: the next build races again.
+    pub fn remember_mirror(
+        &self,
+        archive: &str,
+        kept: &crate::mirror::choice::Kept,
+    ) -> Result<(), Error> {
+        let Some(store) = &self.steps else {
+            return Ok(());
+        };
+        let under = mirror_under(archive);
+        // Strings and numbers: nothing in it can fail to serialise.
+        let record = serde_json::to_vec(kept).unwrap_or_default();
         kept_in(store, &under, &sealed(&under, &record))
     }
 
@@ -927,6 +1034,18 @@ fn remembered_under(source: &str) -> String {
     ])
 }
 
+/// Where the environments a step kept under `stored` built in are named: its
+/// own domain and that name.
+fn environments_under(stored: &Key) -> String {
+    named(&[b"atomos step built in the environments", stored.bytes()])
+}
+
+/// Where the mirror a race chose for an archive is kept: its own domain and
+/// the archive's name.
+fn mirror_under(archive: &str) -> String {
+    named(&[b"atomos mirror raced for", archive.as_bytes()])
+}
+
 /// Where a registry's token address is kept: its own domain, the registry and
 /// the repository, because a token is for one repository.
 fn token_source_under(registry: &str, repository: &str) -> String {
@@ -980,6 +1099,27 @@ mod tests {
             .expect("kept");
         let remembered = cache.remembered("the archive");
         assert_eq!(remembered, None);
+    }
+
+    #[test]
+    fn a_fresh_cache_hands_out_no_answer_and_still_knows_what_was_verified() {
+        let temporary = tempfile::Builder::new()
+            .prefix("atomos-verified-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let cache = Cache::at(temporary.path()).expect("a cache");
+        let answer = super::Remembered {
+            state: [7; 32],
+            releases: Vec::new(),
+            since: std::time::UNIX_EPOCH,
+            indexes: Vec::new(),
+        };
+        cache.remember("the archive", &answer).expect("kept");
+        let fresh = cache.clone().fresh();
+        assert_eq!(fresh.remembered("the archive"), None);
+        assert_eq!(fresh.verified("the archive"), Some(answer.clone()));
+        assert_eq!(cache.remembered("the archive"), Some(answer));
+        assert_eq!(Cache::none().verified("the archive"), None);
     }
 
     #[test]

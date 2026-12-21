@@ -270,8 +270,12 @@ fn run(
             let workspace = plain(&source.join(".."));
             match what {
                 OraclesTask::Pin => {
-                    let lock =
-                        oracles::pin(&workspace, registry, download, std::time::SystemTime::now())?;
+                    let lock = oracles::pin(
+                        &workspace,
+                        registry,
+                        (download, &oracles::mirrors()?),
+                        std::time::SystemTime::now(),
+                    )?;
                     output.note(&format!(
                         "{} pins {} packages",
                         oracles::LOCK,
@@ -284,7 +288,7 @@ fn run(
                             .clone()
                             .unwrap_or_else(|| workspace.join(oracles::LOCK)),
                         &into.clone().unwrap_or_else(|| target.join(oracles::LAID)),
-                        download,
+                        (download, &oracles::mirrors()?),
                     )?;
                     atomos_output::say!("{}", laid.display());
                 }

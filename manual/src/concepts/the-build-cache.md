@@ -13,6 +13,24 @@ boots. All of it is kept in one cache on the build machine,
 fills its disk, and a build service runs for months, so atomos keeps its
 cache in bounds by itself, at every build, and nobody has to clean it up.
 
+## A step kept under what it installs
+
+A step's result is kept under a key: what the configuration asks of the
+step, the code that runs it, and the steps before it. From the first step
+that installs Debian packages on, the key also holds exactly what the step
+and every step before it install -- each package by name, version,
+architecture and SHA-256 -- and the moment the programs stamp into what
+they write. The build works this out before the first step runs, from the
+archive's signed indexes, as its own resolver chooses the packages.
+
+So a security update to a package the image installs runs the step that
+installs it, and every step after it, again; an update to a package the
+image does not install runs nothing. A step that builds from source, such
+as OpenZFS's, is also kept under the packages it was compiled with: a new
+compiler builds it again. A step that is handed a package it was not chosen
+to install keeps nothing, so a result is never served for packages it was
+not built with.
+
 ## Reachability, not age
 
 atomos keeps what is still used, however old it is, and takes what is not,

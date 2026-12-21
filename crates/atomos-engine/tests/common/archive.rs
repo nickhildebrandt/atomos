@@ -13,10 +13,14 @@ use atomos_modulekit::registry::Registry;
 use atomos_modulekit::step::Step;
 use atomos_modulekit::upstream::{Release, Upstream};
 
-/// Where the fixtures' release files are, in Debian's archives.
-pub(crate) const TRIXIE: &str = "http://deb.debian.org/debian/dists/trixie/InRelease";
-pub(crate) const SECURITY: &str =
-    "http://deb.debian.org/debian-security/dists/trixie-security/InRelease";
+/// Where the fixtures' release files are, by their paths below the root of
+/// Debian's archives.
+pub(crate) const TRIXIE: &str = "debian/dists/trixie/InRelease";
+pub(crate) const SECURITY: &str = "debian-security/dists/trixie-security/InRelease";
+
+/// Debian's network as a build that names no mirror asks it, the root each
+/// path is below: what a fetch strips to find the path asked.
+pub(crate) const NETWORK: &str = "http://deb.debian.org/";
 
 /// A module that installs from Debian's archive, as the apt module does: its
 /// own release and the security suite, one index of each.
@@ -48,8 +52,8 @@ impl Module for Debian {
         Ok(())
     }
     fn upstream(&self) -> Option<Upstream> {
-        let release = |url: &str| Release {
-            url: url.to_owned(),
+        let release = |path: &str| Release {
+            path: path.to_owned(),
             indexes: vec![
                 "main/binary-amd64/Packages".to_owned(),
                 // Named by no release file: said to be absent, and in the state as such.

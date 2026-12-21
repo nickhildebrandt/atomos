@@ -60,18 +60,27 @@ and its security suite, and Debian's archive keyring, which it carries — and
 the engine fetches each, **checks its signature against that
 keyring** ([decision 0024](../decisions/0024-a-verifier-of-our-own.md)), refuses
 one past its `Valid-Until` or dated in the future, and makes a digest of the
-hashes it names for every component's package index. The results of the first
-package step and of every step after it are kept under that state as well. When the archive
-changes, those steps run again; the ones before the first package step do not.
-In every image the first package step is the [package module's
+hashes it names for every component's package index. **The results of the
+first package step and of every step after it are kept under exactly what they
+install** ([decision 0208](../decisions/0208-package-steps-keyed-by-what-they-install.md)):
+the resolver chooses every step's packages from those indexes before the first
+runs, and each step is kept under a chain -- the moment the programs stamp
+(Q-277), then, step by step, every package each installs by name, version,
+architecture and SHA-256. An update to anything a step installs runs that step
+and every one after it again; an update to anything else runs nothing, and the
+ones before the first package step never run for the archive. A step handed
+other packages than it was chosen to install keeps nothing from it on; a step
+that builds from source is kept under the packages of the environments it built
+in as well. In every image the first package step is the [package module's
 own](../modules/apt.md): the root laid from Debian's essential and required
-packages at that state (Q-375) -- so a build at the same state takes the root
-from the cache with the rest, and a new state lays it again.
+packages (Q-375) -- so a build whose root's packages are the same takes it from
+the cache with the rest, and an update to one of them lays it again.
 
 **For a machine of a project the state is the lock list's** (stage 2 of
 [the packages](packages.md#the-projects-lock-list)): the archive is still
 asked, and where it has moved on, the build takes the state its lock list
-names from snapshot.debian.org and keys its steps under that. An identical
+names from snapshot.debian.org and keys its steps under what that state's
+indexes say each installs. An identical
 lock list is identical inputs; a security update reaches the image when
 `atomos lock update` raises the lock list, and the build says
 [`lock-behind-archive`](../warnings/lock-behind-archive.md) until then.
@@ -125,7 +134,8 @@ that is not the chain's: the recipe's own inputs, and nothing else. For
 OpenZFS ([the zfs module](../modules/zfs.md)) that is the module's epoch, the
 release and its SHA-256, the kernel's release, and every package of the build
 environment by name, version, architecture and checksum. So a step whose own
-key changed -- an earlier step's result, the archive's state, the db key it
+key changed -- an earlier step's result, a package it or an earlier step
+installs, the db key it
 signs with -- runs again and still takes the module from the store: what was
 compiled once for a kernel is compiled once, whoever signs it and whatever
 else changed in the image. The step's own result is kept under the db

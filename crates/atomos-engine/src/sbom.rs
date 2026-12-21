@@ -241,9 +241,12 @@ fn installed(
         Some(_) => (None, "atomos"),
         None => (Some(Supplier { name: "Debian" }), "debian"),
     };
-    let distribution = package.url.iter().map(|url| ExternalReference {
+    // Debian's own address of the file, whichever mirror the build machine
+    // fetched it from: the bill names where it is published, and is the
+    // same on every builder (decision 0155).
+    let distribution = package.path.iter().map(|path| ExternalReference {
         kind: "distribution",
-        url: url.clone(),
+        url: crate::mirror::address(path),
     });
     let source = package.built_from.iter().map(|url| ExternalReference {
         kind: "source-distribution",

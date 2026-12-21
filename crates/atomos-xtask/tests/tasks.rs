@@ -173,24 +173,28 @@ fn the_oracles_are_laid_out_from_the_network_and_the_path_said() {
     let deb = std::fs::read(GREETING).expect("the test archive's package");
     std::fs::write(pool.join("greeting.deb"), &deb).expect("written");
     let server = atomos_testkit::served::Served::start(&pool);
-    let at = |name: &str| format!("http://{}/{name}", server.address());
-    let pinned = |url: String| atomos_engine::lock::Pinned {
+    // The server is this machine's mirror of Debian's archive, the only
+    // place a package is asked (decision 0155).
+    let mirror = format!("debian=http://{}", server.address());
+    let at = |name: &str| format!("debian/{name}");
+    let pinned = |path: String| atomos_engine::lock::Pinned {
         name: "greeting".to_owned(),
         version: "2.0-1".to_owned(),
         architecture: "amd64".to_owned(),
         sha256: hex::encode(atomos_cryptography::digest::sha256(&deb)),
         size: u64::try_from(deb.len()).expect("a size"),
-        url,
+        path,
         images: ["oracles".to_owned()].into(),
     };
-    let listed = |name: &str, url: String| {
+    let listed = |name: &str, path: String| {
         let lock = directory.path().join(name);
-        let text = atomos_engine::lock::Lock::of(Vec::new(), vec![pinned(url)]).text();
+        let text = atomos_engine::lock::Lock::of(Vec::new(), vec![pinned(path)]).text();
         std::fs::write(&lock, text).expect("written");
         lock
     };
-    let lay = |lock: &Path| {
+    let lay = |lock: &Path, mirror: &str| {
         Run::new(XTASK)
+            .env("ATOMOS_MIRROR", mirror)
             .args([
                 "oracles".as_ref(),
                 "lay".as_ref(),
@@ -202,7 +206,7 @@ fn the_oracles_are_laid_out_from_the_network_and_the_path_said() {
             .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
     };
 
-    let ran = lay(&listed("served.lock", at("greeting.deb")));
+    let ran = lay(&listed("served.lock", at("greeting.deb")), &mirror);
     assert!(
         ran.status.success(),
         "{}",
@@ -217,11 +221,26 @@ fn the_oracles_are_laid_out_from_the_network_and_the_path_said() {
 
     // A package the network does not have, nor snapshot.debian.org for a
     // list that names no state of Debian's archive.
-    let ran = lay(&listed("gone.lock", at("gone.deb")));
+    let ran = lay(&listed("gone.lock", at("gone.deb")), &mirror);
     assert_eq!(ran.status.code(), Some(1));
     let said = String::from_utf8_lossy(&ran.stderr);
     assert!(
-        said.contains("greeting 2.0-1, at ") && said.contains("snapshot.debian.org"),
+        said.contains("greeting 2.0-1, at debian/gone.deb: ")
+            && said.contains("snapshot.debian.org"),
         "{said}"
     );
+
+    // A mirror the machine names that does not read is refused, by the
+    // variable's name, before anything is asked.
+    let ran = lay(
+        &listed("named.lock", at("greeting.deb")),
+        "debian=ftp://mirror",
+    );
+    assert_eq!(ran.status.code(), Some(1));
+    let said = String::from_utf8_lossy(&ran.stderr);
+    assert!(
+        said.contains("ATOMOS_MIRROR: `ftp://mirror` is no mirror's address"),
+        "{said}"
+    );
+    assert_eq!(server.fetched("greeting.deb"), 1, "nothing asked again");
 }

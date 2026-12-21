@@ -21,12 +21,87 @@
 use std::ffi::OsString;
 use std::sync::OnceLock;
 
-use anyhow::{Result, anyhow};
+use anyhow::{Result, anyhow, bail};
+use atomos_engine::mirror::choice::{self, Setting};
 use atomos_https::Proxy;
 use atomos_oci::fetch::{Fetcher, Scheduler, Settings, Totals};
 
 /// The one scheduler, made when the first build asks for it.
 static SHARED: OnceLock<Scheduler> = OnceLock::new();
+
+/// Where the invocation reaches Debian's archives, once it is said.
+static REACHING: OnceLock<Setting> = OnceLock::new();
+
+/// Where every build of the invocation reaches Debian's archives (decision
+/// 0155): the mirrors `said` names -- the command's `--mirror`s -- or
+/// `ATOMOS_MIRROR`'s where it names none, each archive named taken from
+/// there; the release's archive, where neither names it, raced among
+/// Debian's network and the official mirror of the build machine's time
+/// zone's country. The first word of an invocation stands.
+///
+/// # Errors
+///
+/// A word of either that does not read, naming where it was said.
+pub(crate) fn reach_by(said: &[String]) -> Result<()> {
+    let setting = setting_from(
+        said,
+        std::env::var_os(choice::VARIABLE),
+        choice::countries_of_host(),
+    )?;
+    // A second command of one invocation says nothing new.
+    let _ = REACHING.set(setting);
+    Ok(())
+}
+
+/// Where the invocation's builds reach Debian's archives: as
+/// [`reach_by`] was told, or the environment alone says where nothing was.
+///
+/// # Errors
+///
+/// As [`reach_by`].
+pub(crate) fn reaching() -> Result<Setting> {
+    if REACHING.get().is_none() {
+        reach_by(&[])?;
+    }
+    Ok(REACHING.get().cloned().unwrap_or_default())
+}
+
+/// The setting `said` -- or, where it is empty, the variable's `variable`
+/// -- names, the release's archive raced among `countries`' mirrors where
+/// neither names it.
+fn setting_from(
+    said: &[String],
+    variable: Option<OsString>,
+    countries: Vec<String>,
+) -> Result<Setting> {
+    let named = if said.is_empty() {
+        match variable {
+            Some(text) => {
+                // Named, not echoed: what the refusal shows of a word is
+                // the reader's to say, credentials withheld.
+                choice::read(&text.to_string_lossy()).map_err(|error| {
+                    anyhow!("{}: {}", choice::VARIABLE, atomos_journal::said(&error))
+                })?
+            }
+            None => std::collections::BTreeMap::new(),
+        }
+    } else {
+        // Each one archive and its address, read here rather than by clap,
+        // which would repeat a value it refuses whole -- credentials and all.
+        if said.iter().any(|one| one.split_whitespace().count() != 1) {
+            bail!(
+                "--mirror: each is one `<archive>=<address>`: name each archive with a --mirror \
+                 of its own"
+            );
+        }
+        choice::read(&said.join(" "))
+            .map_err(|error| anyhow!("--mirror: {}", atomos_journal::said(&error)))?
+    };
+    Ok(Setting {
+        named,
+        raced: Some(countries),
+    })
+}
 
 /// A fetcher of a build's own, of the invocation's fetch scheduler: made
 /// from the environment the first time one is asked for.
@@ -124,7 +199,7 @@ mod tests {
     use std::collections::BTreeMap;
     use std::ffi::OsString;
 
-    use super::{Settings, said, settings_from, shared, summary};
+    use super::{Settings, reaching, said, setting_from, settings_from, shared, summary};
 
     fn environment(pairs: &[(&str, &str)]) -> impl Fn(&str) -> Option<OsString> {
         let map: BTreeMap<String, OsString> = pairs
@@ -272,5 +347,128 @@ mod tests {
             summary(nothing).split(';').next(),
             Some("nothing, every file at hand")
         );
+    }
+
+    #[test]
+    fn the_command_s_mirrors_stand_over_the_variable_s_and_the_rest_is_raced() {
+        let germany = || vec!["DE".to_owned()];
+        let variable = Some(OsString::from("debian=http://variable.example/debian"));
+        let said = ["debian-security=http://said.example/debian-security".to_owned()];
+        let setting = setting_from(&said, variable.clone(), germany()).expect("read");
+        assert_eq!(
+            setting.named,
+            BTreeMap::from([(
+                "debian-security".to_owned(),
+                "http://said.example/debian-security".to_owned()
+            )])
+        );
+        assert_eq!(setting.raced, Some(germany()));
+        let setting = setting_from(&[], variable, germany()).expect("read");
+        assert_eq!(
+            setting.named,
+            BTreeMap::from([(
+                "debian".to_owned(),
+                "http://variable.example/debian".to_owned()
+            )])
+        );
+        let setting = setting_from(&[], None, Vec::new()).expect("read");
+        assert!(setting.named.is_empty());
+        assert_eq!(
+            setting.raced,
+            Some(Vec::new()),
+            "raced among the network alone"
+        );
+    }
+
+    #[test]
+    fn a_mirror_that_does_not_read_is_refused_naming_where_it_was_said() {
+        let refused =
+            setting_from(&[], Some(OsString::from("debian")), Vec::new()).expect_err("unpaired");
+        assert_eq!(
+            atomos_journal::said(refused.as_ref()),
+            "ATOMOS_MIRROR: `debian` is no `<archive>=<address>`: \
+             `debian=http://mirror.example/debian`"
+        );
+        let refused =
+            setting_from(&["debian=ftp://x".to_owned()], None, Vec::new()).expect_err("no address");
+        let said = atomos_journal::said(refused.as_ref());
+        assert!(
+            said.starts_with("--mirror: `ftp://x` is no mirror's address"),
+            "{said}"
+        );
+        // One archive and its address to each, and an archive Debian's.
+        let refused = |said: &[&str]| {
+            let said: Vec<String> = said.iter().map(|one| (*one).to_owned()).collect();
+            let refused = setting_from(&said, None, Vec::new()).expect_err("refused");
+            atomos_journal::said(refused.as_ref())
+        };
+        let not_one = "--mirror: each is one `<archive>=<address>`: name each archive with a \
+                       --mirror of its own";
+        assert_eq!(
+            refused(&["debian=http://a.example/debian debian-security=http://b.example/s"]),
+            not_one
+        );
+        assert_eq!(refused(&[""]), not_one);
+        assert_eq!(
+            refused(&["ubuntu=http://x.example"]),
+            "--mirror: `ubuntu` is none of Debian's archives atomos installs from: debian, \
+             debian-security"
+        );
+        assert_eq!(
+            refused(&[
+                "debian=http://a.example/debian",
+                "debian=http://b.example/debian"
+            ]),
+            "--mirror: the archive `debian` is named twice"
+        );
+        let setting = setting_from(
+            &[" debian=http://ftp.de.debian.org/debian ".to_owned()],
+            None,
+            Vec::new(),
+        )
+        .expect("read");
+        assert_eq!(
+            setting.named,
+            BTreeMap::from([(
+                "debian".to_owned(),
+                "http://ftp.de.debian.org/debian".to_owned()
+            )])
+        );
+        // What the command line refuses, it refuses here, and does not
+        // repeat: clap takes any value.
+        let secret = "debian=https://user:secret@mirror.example/debian";
+        let parsed = <atomos_cli::arguments::Cli as clap::Parser>::try_parse_from([
+            "atomos", "build", "--mirror", secret,
+        ]);
+        assert!(parsed.is_ok(), "{parsed:?}");
+        let said = refused(&[secret]);
+        assert!(!said.contains("secret"), "{said}");
+        // Whatever the variable holds besides is not shown.
+        let refused = setting_from(
+            &[],
+            Some(OsString::from(
+                "debian-security=http://mirror.example/ds debian=http://u:secret@m.example/d",
+            )),
+            Vec::new(),
+        )
+        .expect_err("credentials");
+        assert_eq!(
+            atomos_journal::said(refused.as_ref()),
+            "ATOMOS_MIRROR: `http://***` is no mirror's address: `http://` or \
+             `https://`, a host, and the path the archive is under, with no credentials, query \
+             or fragment"
+        );
+    }
+
+    #[test]
+    fn an_invocation_told_nothing_reaches_as_its_environment_says() {
+        let expected = setting_from(
+            &[],
+            std::env::var_os(atomos_engine::mirror::choice::VARIABLE),
+            atomos_engine::mirror::choice::countries_of_host(),
+        )
+        .expect("this machine's setting reads");
+        assert_eq!(reaching().expect("it reads"), expected);
+        assert_eq!(reaching().expect("kept"), expected);
     }
 }

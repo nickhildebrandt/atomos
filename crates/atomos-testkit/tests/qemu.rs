@@ -61,6 +61,7 @@ use std::io::Cursor;
 use std::path::{Path, PathBuf};
 
 use atomos_engine::index::{Catalogue, Entry as Indexed};
+use atomos_engine::mirror::address;
 use atomos_engine::store::Cache;
 use atomos_engine::upstream::{Asked, Unfetched};
 use atomos_image::initramfs::{Content as Entry, Initramfs};
@@ -247,13 +248,18 @@ struct Debian {
     catalogue: Catalogue,
 }
 
+/// The file at `path` below Debian's archives' root, from their network: `most` bytes at most.
+fn file(client: &Fetcher, path: &str, most: u64) -> Result<Vec<u8>, Unfetched> {
+    client.bytes(&address(path), most).map_err(Unfetched::from)
+}
+
 impl Debian {
     /// The archive as it is now, or -- where it cannot be asked -- as it was
     /// when it last answered here, which is said.
     fn asked(root: &Path) -> Self {
         let client = Fetcher::default();
         let store = Cache::at(root.join("store")).expect("a store for what the archive said");
-        let fetch = |url: &str| client.bytes(url, FETCHED).map_err(Unfetched::from);
+        let fetch = |path: &str| file(&client, path, FETCHED);
         let heard = atomos_engine::upstream::ask(
             &atomos_modules::registry().expect("the modules register"),
             &store,
@@ -272,6 +278,7 @@ impl Debian {
             ),
             Asked::Nothing | Asked::Answered { .. } | Asked::Recorded { .. } => {}
         }
+        let fetch = |path: &str, _: atomos_engine::upstream::Check<'_>| fetch(path);
         let (catalogue, _) = atomos_engine::index::read(&heard.indexes, &store, &fetch)
             .expect("the indexes the release files name");
         Self {
@@ -301,23 +308,18 @@ impl Debian {
     ) -> BTreeMap<String, Vec<u8>> {
         let package = self.newest(name);
         kept(&root.join(role), &package.sha256, wanted, || {
-            let deb = self
-                .client
-                .bytes(&package.url, package.size)
-                .unwrap_or_else(|error| {
-                    panic!("{}: {}", package.url, atomos_journal::said(&error))
-                });
+            let path = &package.path;
+            let deb = file(&self.client, path, package.size)
+                .unwrap_or_else(|error| panic!("{path}: {}", atomos_journal::said(&error)));
             assert_eq!(
                 deb.len() as u64,
                 package.size,
-                "{} is not the size the index names",
-                package.url
+                "{path} is not the size the index names",
             );
             let digest = Digest::read(&format!("sha256:{}", package.sha256))
                 .expect("the index names a digest");
-            let deb = verified(&digest, deb).unwrap_or_else(|error| {
-                panic!("{}: {}", package.url, atomos_journal::said(&error))
-            });
+            let deb = verified(&digest, deb)
+                .unwrap_or_else(|error| panic!("{path}: {}", atomos_journal::said(&error)));
             taken(&deb, wanted)
         })
     }
@@ -325,7 +327,7 @@ impl Debian {
     /// A static `busybox`: the newest `busybox-static`, kept in the store
     /// by its hash, as a build takes its rescue shell.
     fn busybox(&self) -> Vec<u8> {
-        let fetch = |url: &str| self.client.bytes(url, FETCHED).map_err(Unfetched::from);
+        let fetch = |path: &str| file(&self.client, path, FETCHED);
         atomos_engine::rescue::shell(&self.catalogue, &self.store, &fetch)
             .expect("a static busybox")
             .0

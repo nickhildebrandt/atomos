@@ -19,7 +19,7 @@ use atomos_archive::tar;
 use crate::index::Catalogue;
 use crate::manifest::{Package, built_using, source};
 use crate::store::{Cache, Unstored};
-use crate::upstream::{Fetch, Unfetched};
+use crate::upstream::{Files, Unfetched};
 
 /// Why the initramfs carries no rescue shell.
 #[derive(Debug, thiserror::Error)]
@@ -31,16 +31,16 @@ pub enum Error {
     #[error(transparent)]
     Unfetched(#[from] Unfetched),
     /// What was fetched is not the package the index names.
-    #[error("{url} is not the package the archive's index names")]
+    #[error("{path} is not the package the archive's index names")]
     NotNamed {
-        /// Where it was fetched from.
-        url: String,
+        /// Its path below the root of Debian's archives.
+        path: String,
     },
     /// The package holds no program that can be used.
-    #[error("{url}")]
+    #[error("{path}")]
     Unusable {
-        /// Where it was fetched from.
-        url: String,
+        /// Its path below the root of Debian's archives.
+        path: String,
         /// Why not.
         #[source]
         why: Unusable,
@@ -115,7 +115,7 @@ pub struct Shell {
 pub fn shell(
     catalogue: &Catalogue,
     cache: &Cache,
-    fetch: Fetch<'_>,
+    files: Files<'_>,
 ) -> Result<(Shell, Option<Unstored>), Error> {
     let (version, entry) = catalogue
         .newest(PACKAGE, ARCHITECTURE)
@@ -125,7 +125,7 @@ pub fn shell(
         version: version.to_owned(),
         architecture: ARCHITECTURE.to_owned(),
         sha256: Some(entry.sha256.clone()),
-        url: Some(entry.url.clone()),
+        path: Some(entry.path.clone()),
         built_from: None,
         // As the index names them: what a vulnerability of the rescue shell
         // is filed against -- `busybox` at its own version, which a
@@ -142,14 +142,14 @@ pub fn shell(
     if let Some(program) = cache.rescue_shell(&entry.sha256) {
         return Ok((Shell { program, package }, None));
     }
-    let deb = fetch(&entry.url)?;
+    let deb = files(&entry.path)?;
     if hex::encode(atomos_cryptography::digest::sha256(&deb)) != entry.sha256 {
         return Err(Error::NotNamed {
-            url: entry.url.clone(),
+            path: entry.path.clone(),
         });
     }
     let program = program(&deb).map_err(|why| Error::Unusable {
-        url: entry.url.clone(),
+        path: entry.path.clone(),
         why,
     })?;
     // A store that cannot keep it costs the next build a download; the build
@@ -288,7 +288,7 @@ mod tests {
         assert!(program(&dynamic).is_err_and(|error| error.to_string().contains("not a static")));
     }
 
-    const ARCHIVE: &str = "http://archive/debian";
+    const ARCHIVE: &str = "debian";
     const FILE: &str = "pool/main/b/busybox/busybox-static_1.37.0-6_amd64.deb";
 
     /// What a verified index says of `busybox-static`: its `.deb` is `deb`.
@@ -333,7 +333,7 @@ mod tests {
         let (first, unkept) = shell(&catalogue(&deb), &cache, &fetch).expect("a shell");
         assert_eq!(first.program, busybox);
         assert_eq!(first.package.version, "1:1.37.0-6+b9");
-        assert_eq!(first.package.url.as_deref(), Some(url.as_str()));
+        assert_eq!(first.package.path.as_deref(), Some(url.as_str()));
         // Its source as the index names it, not the binary-only upload's
         // version, and the C library linked into it.
         let named =

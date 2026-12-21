@@ -11,7 +11,9 @@
 mod common;
 
 use atomos_engine::index::{self, Index};
+use atomos_engine::mirror::Mirrors;
 use atomos_engine::store::Cache;
+use atomos_engine::upstream::Check;
 
 use common::sha256;
 
@@ -22,8 +24,8 @@ fn named() -> Index {
         common::fixture("index", "Packages.xz"),
     );
     Index {
-        archive: "http://deb.debian.org/debian".to_owned(),
-        dists: "http://deb.debian.org/debian/dists/trixie".to_owned(),
+        archive: "debian".to_owned(),
+        dists: "debian/dists/trixie".to_owned(),
         path: "main/binary-amd64/Packages".to_owned(),
         sha256: sha256(&plain),
         size: plain.len() as u64,
@@ -33,16 +35,16 @@ fn named() -> Index {
 }
 
 /// The archive, serving the compressed index by its hash and nothing else.
-fn served(url: &str) -> Result<Vec<u8>, atomos_engine::upstream::Unfetched> {
+fn served(path: &str, _: Check<'_>) -> Result<Vec<u8>, atomos_engine::upstream::Unfetched> {
     let wanted = format!(
-        "http://deb.debian.org/debian/dists/trixie/main/binary-amd64/by-hash/SHA256/{}",
+        "debian/dists/trixie/main/binary-amd64/by-hash/SHA256/{}",
         named().xz_sha256
     );
-    if url == wanted {
+    if path == wanted {
         Ok(common::fixture("index", "Packages.xz"))
     } else {
         Err(atomos_oci::fetch::Error::Refused {
-            url: url.to_owned(),
+            url: path.to_owned(),
             status: 404,
         }
         .into())
@@ -62,10 +64,42 @@ fn an_index_fetched_by_its_hash_names_each_packages_checksum_and_file() {
         "015be740d6236ad114582dea500c1d907f29e16d6db00566378b3e0bb4b6ac3a"
     );
     assert_eq!(
-        zlib.url,
-        "http://deb.debian.org/debian/pool/main/z/zlib/zlib1g_1.3.dfsg+really1.3.1-1+b1_amd64.deb"
+        zlib.path,
+        "debian/pool/main/z/zlib/zlib1g_1.3.dfsg+really1.3.1-1+b1_amd64.deb"
     );
     assert!(catalogue.names("base-files"));
+}
+
+#[test]
+fn an_index_a_raced_mirror_serves_wrong_is_taken_from_debian_s_network() {
+    // The race's winner serves other bytes under the index's hash: passed
+    // over for the network, which stands behind it, rather than the build
+    // refused for the mirror's doing. A mirror the builder named stands
+    // alone, and its wrong bytes are refused.
+    let fetch = |url: &str| -> Result<Vec<u8>, atomos_engine::upstream::Unfetched> {
+        match url.strip_prefix("http://deb.debian.org/") {
+            Some(path) => served(path, &|_| true),
+            None => Ok(b"not the index".to_vec()),
+        }
+    };
+    let origin = |mirrors| atomos_engine::recorded::Origin::Archive(mirrors);
+    let raced = origin(Mirrors::network().with("debian", "http://mirror.example/debian"));
+    let checked = |path: &str, check: Check<'_>| raced.checked(path, &fetch, check);
+    let catalogue = index::read(&[named()], &Cache::none(), &checked)
+        .expect("read")
+        .0;
+    assert!(catalogue.names("zlib1g"));
+    let named_alone = origin(Mirrors::network().only("debian", "http://mirror.example/debian"));
+    let alone = |path: &str, check: Check<'_>| named_alone.checked(path, &fetch, check);
+    let refused = index::read(&[named()], &Cache::none(), &alone).expect_err("refused");
+    assert_eq!(
+        atomos_journal::said(&refused),
+        format!(
+            "debian/dists/trixie/main/binary-amd64/by-hash/SHA256/{} is not the file its release \
+             file names",
+            named().xz_sha256
+        )
+    );
 }
 
 #[test]
@@ -74,7 +108,7 @@ fn an_index_that_is_not_what_its_release_file_names_is_not_read() {
     // hash: the compressed form does not match.
     let mut wrong = named();
     wrong.xz_sha256 = "0".repeat(64);
-    let fetch = |_: &str| Ok(common::fixture("index", "Packages.xz"));
+    let fetch = |_: &str, _: Check<'_>| Ok(common::fixture("index", "Packages.xz"));
     assert!(index::read(&[wrong], &Cache::none(), &fetch).is_err());
 
     // It unpacks, to something else than the release file names.
@@ -94,12 +128,12 @@ fn an_index_that_is_not_what_its_release_file_names_is_not_read() {
 #[test]
 fn two_suites_indexes_of_the_same_bytes_are_fetched_once_and_each_read() {
     let asked = std::sync::Mutex::new(0);
-    let counted = |url: &str| {
+    let counted = |url: &str, check: Check<'_>| {
         *asked.lock().expect("held by nobody") += 1;
-        served(url)
+        served(url, check)
     };
     let twin = Index {
-        archive: "http://deb.debian.org/twin".to_owned(),
+        archive: "twin".to_owned(),
         ..named()
     };
     let catalogue = index::read(&[named(), twin], &Cache::none(), &counted)
@@ -113,9 +147,10 @@ fn two_suites_indexes_of_the_same_bytes_are_fetched_once_and_each_read() {
 fn a_fetch_that_panics_on_its_thread_is_the_reads_own_panic() {
     // Each index is read on a thread of its own; the thread's panic is
     // carried to the caller as it was, never lost as an index unread.
-    let panicking = |_: &str| -> Result<Vec<u8>, atomos_engine::upstream::Unfetched> {
-        panic!("the fetch broke down")
-    };
+    let panicking =
+        |_: &str, _: Check<'_>| -> Result<Vec<u8>, atomos_engine::upstream::Unfetched> {
+            panic!("the fetch broke down")
+        };
     let panic = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         index::read(&[named()], &Cache::none(), &panicking)
     }))
@@ -133,9 +168,10 @@ fn an_index_read_once_is_read_from_the_store_after() {
     let cache = Cache::at(directory).expect("a cache");
     let (_, unkept) = index::read(&[named()], &cache, &served).expect("fetched and kept");
     assert!(unkept.is_empty(), "{unkept:?}");
-    let nothing = |url: &str| -> Result<Vec<u8>, atomos_engine::upstream::Unfetched> {
-        panic!("fetched again: {url}")
-    };
+    let nothing =
+        |url: &str, _: Check<'_>| -> Result<Vec<u8>, atomos_engine::upstream::Unfetched> {
+            panic!("fetched again: {url}")
+        };
     let (again, _) = index::read(&[named()], &cache, &nothing).expect("from the store");
     assert!(again.names("zlib1g"));
 }
@@ -241,10 +277,7 @@ fn record() -> atomos_engine::manifest::Manifest {
                 version: "1:1.37.0-6+b9".to_owned(),
                 architecture: "amd64".to_owned(),
                 sha256: Some("cd".repeat(32)),
-                url: Some(
-                    "http://deb.debian.org/debian/pool/main/b/busybox/busybox-static.deb"
-                        .to_owned(),
-                ),
+                path: Some("debian/pool/main/b/busybox/busybox-static.deb".to_owned()),
                 built_from: None,
                 source: Some(atomos_engine::manifest::Source {
                     name: "busybox".to_owned(),
@@ -281,7 +314,7 @@ fn the_record_names_a_packages_checksum_where_the_index_does() {
         .iter()
         .find(|package| package.name == "libstdc++6")
         .expect("listed");
-    assert_eq!((other.sha256.as_ref(), other.url.as_ref()), (None, None));
+    assert_eq!((other.sha256.as_ref(), other.path.as_ref()), (None, None));
 }
 
 #[test]
@@ -543,7 +576,7 @@ fn the_sbom_is_valid_cyclonedx() {
     record.outputs.clear();
     for package in &mut record.packages {
         package.sha256 = None;
-        package.url = None;
+        package.path = None;
     }
     let bare: serde_json::Value =
         serde_json::from_str(&atomos_engine::sbom::cyclonedx(&record)).expect("JSON");

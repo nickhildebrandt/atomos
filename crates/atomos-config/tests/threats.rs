@@ -833,6 +833,15 @@ fn a_free_feed_left_out_is_a_risk_the_project_acknowledges() {
     );
 }
 
+/// Hosts the code base names, as templates, that a build machine races and
+/// never needs: the official mirror of Debian's archive of the machine's own
+/// country, `ftp.<country>.debian.org`, raced against deb.debian.org, which
+/// is passed and a candidate of every race and stands behind the winner. A
+/// mirror a feed refuses loses the race and cuts nobody off (decision 0155).
+fn raced_and_never_needed(host: &str) -> bool {
+    host == "ftp.{}.debian.org"
+}
+
 /// Hosts the code base names in an address that no machine reaches: names
 /// RFC 2606 and 6761 keep for examples and tests, the loopback, the feeds'
 /// terms and DB-IP's own page, which a message names and nothing fetches;
@@ -903,7 +912,11 @@ fn hosts_in_the_code_base() -> Vec<(String, String)> {
                     }
                     let host: String = line[index + 3..]
                         .chars()
-                        .take_while(|c| c.is_ascii_alphanumeric() || *c == '.' || *c == '-')
+                        // A template's placeholder is part of the host
+                        // it names: `ftp.{}.debian.org` is not `ftp.`.
+                        .take_while(|c| {
+                            c.is_ascii_alphanumeric() || ['.', '-', '{', '}'].contains(c)
+                        })
                         .collect::<String>()
                         .to_ascii_lowercase();
                     if !host.is_empty() {
@@ -948,11 +961,17 @@ fn every_host_atomos_reaches_is_never_refused() {
     );
     let unpassed: Vec<&(String, String)> = found
         .iter()
-        .filter(|(host, _)| !reached_by_nobody(host) && !never_refused(host))
+        .filter(|(host, _)| {
+            !reached_by_nobody(host) && !raced_and_never_needed(host) && !never_refused(host)
+        })
         .collect();
     assert!(unpassed.is_empty(), "reached and refusable: {unpassed:?}");
     assert!(reached_by_nobody("www.example.com"));
     assert!(reached_by_nobody("mirror"));
     assert!(reached_by_nobody("router.local"));
     assert!(!reached_by_nobody("deb.debian.org"));
+    assert!(
+        found.iter().any(|(host, _)| raced_and_never_needed(host)),
+        "the race's template is read whole: {found:?}"
+    );
 }

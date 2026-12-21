@@ -358,6 +358,10 @@ name = "read_lock"
 path = "targets/read_lock.rs"
 
 [[bin]]
+name = "read_mirror_setting"
+path = "targets/read_mirror_setting.rs"
+
+[[bin]]
 name = "read_administrator_key"
 path = "targets/read_administrator_key.rs"
 

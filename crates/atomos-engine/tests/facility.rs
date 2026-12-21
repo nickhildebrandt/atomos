@@ -154,7 +154,7 @@ fn an_environment_is_debian_s_root_and_what_its_packages_need_from_the_lock_list
     .concat();
     let catalogue = Catalogue::of(
         &table,
-        "http://deb.debian.org/debian",
+        "debian",
         Some(atomos_engine::index::Component::Main),
     )
     .expect("a table");
@@ -631,7 +631,7 @@ fn bench() -> Bench {
         directory,
         catalogue: Catalogue::of(
             &table,
-            "http://deb.debian.org/debian",
+            "debian",
             Some(atomos_engine::index::Component::Main),
         )
         .expect("a table"),
@@ -842,4 +842,85 @@ fn a_build_whose_every_step_is_kept_still_reaches_the_recipe_s_result() {
     assert_eq!(ran, 0, "every step from the cache");
     assert_eq!(said(), Vec::<String>::new(), "no recipe ran");
     assert_eq!(recipe(&second), 1, "and its result reached: {second:?}");
+}
+
+#[test]
+fn an_update_to_a_package_of_the_environment_a_step_built_in_builds_it_again() {
+    // Decision 0208: a step that builds from source is kept under the
+    // packages of each environment it built in, as the facility chooses
+    // them from this build's indexes -- a compiler with an update since is
+    // never served the result the old one built; one without is.
+    let _alone = ONE_AT_A_TIME
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let Bench {
+        registry,
+        plan,
+        directory,
+        catalogue,
+    } = bench();
+    let fetched = |_: &str, _: u64| -> Result<Vec<u8>, Unfetched> { Ok(Vec::new()) };
+    let (key, certificate) = db_key();
+    let signer = atomos_engine::secure_boot::Signer::new(&key, &certificate).expect("a signer");
+    let build = |catalogue: &Catalogue| {
+        let cache = Cache::at(directory.path()).expect("a store");
+        let recipes = Recipes::new(&cache, &signer, (&fetched, &fetched));
+        let universe = Universe::of(catalogue);
+        let report = atomos_engine::run::watched(
+            &plan,
+            &registry,
+            &mut Rootfs::new(),
+            &atomos_modulekit::sources::Sources::new("/nonexistent"),
+            (
+                &Asked,
+                Some(&atomos_engine::run::Supplies {
+                    catalogue,
+                    universe: &universe,
+                    fetch: &fetched,
+                    epoch: Some(1_796_256_000),
+                    admitted: None,
+                    recipes: Some(&recipes),
+                    downloads: None,
+                    usage: cache.usage(),
+                }),
+            ),
+            &cache,
+            &atomos_engine::progress::Silent,
+        )
+        .expect("built");
+        assert_eq!(report.unstored, Vec::new(), "every result kept");
+        report.ran.len()
+    };
+    said();
+    assert_eq!(build(&catalogue), 1, "built");
+    assert_eq!(build(&catalogue), 0, "the same environment: from the cache");
+    // An update to a package nothing installs moves nothing.
+    let unrelated = Catalogue::of(
+        &[
+            line("make", "4.4.1-2", "amd64", "libc6", OPTIONAL),
+            line("libc6", "2.41-12", "amd64", "", REQUIRED),
+            line("base-files", "13.8", "amd64", "", ("", "yes", "required")),
+            line("vim", "2:9.1.1-1", "amd64", "", OPTIONAL),
+        ]
+        .concat(),
+        "debian",
+        Some(atomos_engine::index::Component::Main),
+    )
+    .expect("a table");
+    assert_eq!(build(&unrelated), 0, "nothing it built with changed");
+    // make, which it built with, had an update.
+    let updated = Catalogue::of(
+        &[
+            line("make", "4.4.1-3", "amd64", "libc6", OPTIONAL),
+            line("libc6", "2.41-12", "amd64", "", REQUIRED),
+            line("base-files", "13.8", "amd64", "", ("", "yes", "required")),
+        ]
+        .concat(),
+        "debian",
+        Some(atomos_engine::index::Component::Main),
+    )
+    .expect("a table");
+    assert_eq!(build(&updated), 1, "built again with the new make");
+    assert_eq!(build(&updated), 0, "and kept under it");
+    let _ = said();
 }

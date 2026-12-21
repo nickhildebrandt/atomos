@@ -38,10 +38,11 @@ use serde::Deserialize;
 use serde::de::IgnoredAny;
 
 use crate::manifest::{Archive, Package, Variable};
+use crate::mirror::Mirrors;
 use crate::plan::Plan;
 use crate::snapshot::{Patience, Snapshot};
 use crate::store::Cache;
-use crate::upstream::{self, Fetch, Heard, ReleaseFile, Unfetched};
+use crate::upstream::{self, Check, Fetch, Heard, ReleaseFile, Unfetched};
 use crate::variables::Filled;
 
 /// Why a build cannot take its inputs as the record says, naming the input.
@@ -282,12 +283,12 @@ impl Recorded {
         Ok(())
     }
 
-    /// Whether the record names the package whose file is at `url`.
-    fn names(&self, url: &str) -> bool {
+    /// Whether the record names the package whose file is at `path`.
+    fn names(&self, path: &str) -> bool {
         self.packages
             .iter()
             .chain(&self.initramfs)
-            .any(|package| package.url.as_deref() == Some(url))
+            .any(|package| package.path.as_deref() == Some(path))
     }
 
     /// Whether the image holds the packages the record names, and the
@@ -411,8 +412,8 @@ pub fn held(
 /// list's, where the archive no longer has a file of it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Origin {
-    /// The archive, as it is now.
-    Archive,
+    /// The archive, as it is now, from where the build machine reaches it.
+    Archive(Mirrors),
     /// The archive as it was, for a build from a record.
     Snapshot(Snapshot),
     /// The archive as it was, for a build of a lock list whose state the
@@ -422,47 +423,74 @@ pub enum Origin {
     /// index by its hash for a while -- and else from snapshot.debian.org.
     /// What either serves is held to the hash it has to have by whoever
     /// asked, as every file is.
-    Pinned(Snapshot),
+    Pinned(Mirrors, Snapshot),
 }
 
 impl Origin {
-    /// Where the file the archive keeps at `url` is taken from, in the
-    /// order it is asked: the archive; snapshot.debian.org's imports; or
-    /// the archive first and the imports after it.
+    /// Where the file at `path` below the root of Debian's archives is
+    /// taken from, in the order it is asked: the build machine's mirror
+    /// and Debian's network ([`Mirrors::places`]); snapshot.debian.org's
+    /// imports; or the archive first and the imports after it.
     #[must_use]
-    pub fn addresses(&self, url: &str) -> Vec<String> {
+    pub fn addresses(&self, path: &str) -> Vec<String> {
         match self {
-            Self::Archive => vec![url.to_owned()],
-            Self::Snapshot(taken) => taken.addresses(url),
-            Self::Pinned(taken) => std::iter::once(url.to_owned())
-                .chain(taken.addresses(url))
+            Self::Archive(mirrors) => mirrors.places(path),
+            Self::Snapshot(taken) => taken.addresses(path),
+            Self::Pinned(mirrors, taken) => mirrors
+                .places(path)
+                .into_iter()
+                .chain(taken.addresses(path))
                 .collect(),
         }
     }
 
-    /// The file the archive keeps at `url`, from where this build takes it.
+    /// The file at `path`, from where this build takes it, each place
+    /// asked by `fetch`.
     ///
     /// # Errors
     ///
     /// Why it could not be had: for a lock list's state, why
     /// snapshot.debian.org could not give it, the archive not having it
     /// being why it was asked.
-    pub fn fetch(&self, url: &str, fetch: Fetch<'_>) -> Result<Vec<u8>, Unfetched> {
+    pub fn fetch(&self, path: &str, fetch: Fetch<'_>) -> Result<Vec<u8>, Unfetched> {
+        self.checked(path, fetch, &|_| true)
+    }
+
+    /// The file at `path`, from where this build takes it, each place
+    /// asked by `fetch` until one's answer `check` holds
+    /// ([`Mirrors::checked`]): for a lock list's state, snapshot.debian.org
+    /// where the archive's does not. The last place's answer as it came
+    /// where none held, for whoever asked to say why not.
+    ///
+    /// # Errors
+    ///
+    /// As [`fetch`](Self::fetch).
+    pub fn checked(
+        &self,
+        path: &str,
+        fetch: Fetch<'_>,
+        check: Check<'_>,
+    ) -> Result<Vec<u8>, Unfetched> {
         let snapshot = |snapshot: &Snapshot| {
             snapshot
-                .fetch(url, fetch)
+                .fetch(path, fetch)
                 .map_err(|error| Unfetched::from(Box::new(error)))
         };
         match self {
-            Self::Archive => fetch(url),
+            Self::Archive(mirrors) => mirrors.checked(path, fetch, check),
             Self::Snapshot(taken) => snapshot(taken),
-            Self::Pinned(taken) => fetch(url).or_else(|missing| {
-                tracing::debug!(
-                    "{url}: {}; from snapshot.debian.org",
-                    atomos_journal::said(&missing)
-                );
-                snapshot(taken)
-            }),
+            Self::Pinned(mirrors, taken) => match mirrors.checked(path, fetch, check) {
+                Ok(bytes) if check(&bytes) => Ok(bytes),
+                Ok(other) => {
+                    tracing::debug!("{path}: other bytes; from snapshot.debian.org");
+                    snapshot(taken).or(Ok(other))
+                }
+                Err(missing) => {
+                    let said = atomos_journal::said(&missing);
+                    tracing::debug!("{path}: {said}; from snapshot.debian.org");
+                    snapshot(taken)
+                }
+            },
         }
     }
 }
@@ -482,16 +510,17 @@ pub fn heard(
     recorded: Option<&Recorded>,
     (registry, cache): (&Registry, &Cache),
     installs: bool,
-    fetch: Fetch<'_>,
+    (fetch, mirrors): (Fetch<'_>, &Mirrors),
     now: SystemTime,
     patience: &Patience,
 ) -> Result<(Heard, Origin), Refusal> {
-    let asked = |installs| upstream::ask(registry, cache, installs, fetch, now);
+    let asked = |installs| mirrors.ask((registry, cache), installs, fetch, now);
+    let archive = || Origin::Archive(mirrors.clone());
     let Some(recorded) = recorded else {
-        return Ok((asked(installs), Origin::Archive));
+        return Ok((asked(installs), archive()));
     };
     match (recorded.state()?, installs) {
-        (None, false) => Ok((asked(false), Origin::Archive)),
+        (None, false) => Ok((asked(false), archive())),
         (None, true) => Err(Refusal(
             "this build installs packages, and the record names no state of the archive: its \
              build installed none"
@@ -548,20 +577,21 @@ impl<'a> Taken<'a> {
         }
     }
 
-    /// `wanted`, fetched from the places the build takes its file from: the
-    /// archive's address, or snapshot.debian.org's.
+    /// `wanted`, named by its path ([`crate::pool::wanted`]), fetched from
+    /// the places the build takes its file from: the build machine's
+    /// mirror and Debian's network, or snapshot.debian.org's imports.
     fn placed(&self, wanted: &Wanted) -> Result<Wanted, Unfetched> {
-        let url = wanted.sources.first().map_or("", String::as_str);
-        if self.recorded.is_some_and(|recorded| !recorded.names(url)) {
+        let path = wanted.sources.first().map_or("", String::as_str);
+        if self.recorded.is_some_and(|recorded| !recorded.names(path)) {
             return Err(Unfetched::Unrecorded {
-                url: url.to_owned(),
+                path: path.to_owned(),
             });
         }
-        let sources = self.origin.addresses(url);
+        let sources = self.origin.addresses(path);
         if sources.is_empty() {
             return Err(Unfetched::from(Box::new(
                 crate::snapshot::Error::Unrecorded {
-                    url: url.to_owned(),
+                    path: path.to_owned(),
                 },
             )));
         }
@@ -618,13 +648,14 @@ mod tests {
     use super::{ATOMOS, Origin, Recorded, Refusal, Step, Taken, unhex, warning};
     use crate::keys::Key;
     use crate::manifest::{Archive, Package, Variable};
+    use crate::mirror::Mirrors;
     use crate::plan::{self, Plan};
     use crate::upstream::{Named, ReleaseFile, state_of};
     use crate::variables::Filled;
 
     fn release() -> ReleaseFile {
         ReleaseFile {
-            url: "http://deb.debian.org/debian/dists/trixie/InRelease".to_owned(),
+            path: "debian/dists/trixie/InRelease".to_owned(),
             date: 1_795_252_544,
             indexes: vec![Named {
                 path: "main/binary-amd64/Packages".to_owned(),
@@ -641,7 +672,7 @@ mod tests {
             version: "1.0-1".to_owned(),
             architecture: "amd64".to_owned(),
             sha256: Some(sha256.repeat(64)),
-            url: Some(format!("http://deb.debian.org/debian/pool/main/{name}.deb")),
+            path: Some(format!("debian/pool/main/{name}.deb")),
             built_from: None,
             // As dpkg's status names it where it names no source: the
             // package's own, which the image's reading gives it too.
@@ -1033,7 +1064,7 @@ mod tests {
                 "vim\t1.0-1\tamd64\t{}\tpool/main/vim.deb\t1\t1\t\t\t\tno\t\t\t\t\n",
                 "1".repeat(64)
             ),
-            "http://deb.debian.org/debian",
+            "debian",
             Some(crate::index::Component::Main),
         )
         .expect("a catalogue");
@@ -1081,7 +1112,7 @@ mod tests {
         let source = "https://example.org/zfs-1.0.tar.gz";
         let recorded = Recorded {
             packages: vec![Package {
-                url: None,
+                path: None,
                 built_from: Some(source.to_owned()),
                 ..package("atomos-openzfs", "a")
             }],
@@ -1133,11 +1164,12 @@ mod tests {
         }
     }
 
-    /// The package at `url`, its bytes `vim`, wanted into `directory`.
-    fn wanted(url: &str, directory: &std::path::Path) -> Wanted {
+    /// The package at `path`, its bytes `vim`, wanted into `directory`, as
+    /// the pool names it ([`crate::pool::wanted`]).
+    fn wanted(path: &str, directory: &std::path::Path) -> Wanted {
         let sha256 = crate::manifest::digest(b"vim");
         Wanted {
-            sources: vec![url.to_owned()],
+            sources: vec![path.to_owned()],
             into: directory.join(format!("{sha256}.deb")),
             sha256,
             size: 3,
@@ -1150,10 +1182,10 @@ mod tests {
         let recorded = recorded();
         let directory = tempfile::tempdir().expect("a directory of the test's own");
         let noting = Noting::default();
-        let origin = Origin::Archive;
+        let origin = Origin::Archive(Mirrors::network());
         let given = Taken::new(Some(&recorded), &origin, &noting);
-        let vim = "http://deb.debian.org/debian/pool/main/vim.deb";
-        let emacs = "http://deb.debian.org/debian/pool/main/emacs.deb";
+        let vim = "debian/pool/main/vim.deb";
+        let emacs = "debian/pool/main/emacs.deb";
         let mut file = crate::pool::Fetcher::have(&given, &wanted(vim, directory.path()))
             .expect("a package the record names");
         let mut read = String::new();
@@ -1164,9 +1196,8 @@ mod tests {
                 .map_err(|error| error.to_string())
                 .err(),
             Some(
-                "not as recorded: the programs want \
-                 http://deb.debian.org/debian/pool/main/emacs.deb, which the record does not \
-                 name among its packages"
+                "not as recorded: the programs want debian/pool/main/emacs.deb, which the \
+                 record does not name among its packages"
                     .to_owned()
             )
         );
@@ -1180,27 +1211,46 @@ mod tests {
         );
         assert_eq!(
             *noting.ahead.lock().expect("held by nobody"),
-            [vec![vim.to_owned()]]
+            [vec![crate::mirror::address(vim)]]
         );
         // A build from no record is given whatever the verified index names.
         let any = Taken::new(None, &origin, &noting);
         assert!(crate::pool::Fetcher::have(&any, &wanted(emacs, directory.path())).is_ok());
         assert!(
-            format!("{any:?}").starts_with("Taken { origin: Archive"),
+            format!("{any:?}").starts_with("Taken { origin: Archive(Mirrors"),
             "{any:?}"
         );
     }
 
     #[test]
     fn a_package_is_asked_of_every_place_the_build_takes_it_from_in_order() {
-        let vim = "http://deb.debian.org/debian/pool/main/vim.deb";
+        let vim = "debian/pool/main/vim.deb";
+        let network = crate::mirror::address(vim);
         let none = crate::snapshot::Snapshot::default();
-        assert_eq!(Origin::Archive.addresses(vim), [vim]);
+        assert_eq!(
+            Origin::Archive(Mirrors::network()).addresses(vim),
+            std::slice::from_ref(&network)
+        );
+        // The build machine's mirror first, and Debian's network behind it.
+        let mirrored = Mirrors::network().with("debian", "http://mirror.example/debian");
+        assert_eq!(
+            Origin::Archive(mirrored.clone()).addresses(vim),
+            [
+                "http://mirror.example/debian/pool/main/vim.deb".to_owned(),
+                network.clone()
+            ]
+        );
         // A state no import of snapshot.debian.org holds: the archive alone
         // where it is pinned, and nowhere for a build from a record -- said
         // before anything is asked.
-        let pinned = Origin::Pinned(none.clone());
-        assert_eq!(pinned.addresses(vim), [vim]);
+        let pinned = Origin::Pinned(mirrored, none.clone());
+        assert_eq!(
+            pinned.addresses(vim),
+            [
+                "http://mirror.example/debian/pool/main/vim.deb".to_owned(),
+                network
+            ]
+        );
         let snapshot = Origin::Snapshot(none);
         assert_eq!(snapshot.addresses(vim), Vec::<String>::new());
         let directory = tempfile::tempdir().expect("a directory of the test's own");

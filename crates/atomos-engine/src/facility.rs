@@ -428,7 +428,7 @@ mod tests {
         let table = crate::index::derived(index.as_bytes()).expect("an index");
         let root = Catalogue::of(
             std::str::from_utf8(&table).expect("text"),
-            "http://archive",
+            "archive",
             Some(crate::index::Component::Main),
         )
         .expect("a catalogue");

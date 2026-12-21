@@ -268,7 +268,7 @@ mod tests {
             (row("stranger", "", ""), None),
         ] {
             catalogue
-                .add(table.as_bytes(), "http://archive", component)
+                .add(table.as_bytes(), "archive", component)
                 .expect("a table");
         }
         catalogue
@@ -288,7 +288,7 @@ mod tests {
             version: "1".to_owned(),
             architecture: "amd64".to_owned(),
             sha256: None,
-            url: None,
+            path: None,
             built_from: None,
             source: None,
             built_using: Vec::new(),

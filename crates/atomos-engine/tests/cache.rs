@@ -1078,3 +1078,47 @@ fn a_kept_result_read_through_the_tar_reader_is_named_by_the_reader_too() {
         }
     }
 }
+
+#[test]
+fn the_environments_a_step_built_in_come_back_under_its_result_s_name_alone() {
+    let workspace = common::directory("environments");
+    let cache = cache_at(&workspace);
+    let stored = key();
+    let built_in = vec![
+        vec!["gcc".to_owned(), "make".to_owned()],
+        vec!["linux-headers-amd64".to_owned()],
+    ];
+    assert_eq!(cache.environments(&stored), None, "nothing kept yet");
+    cache
+        .remember_environments(&stored, &built_in)
+        .expect("kept");
+    assert_eq!(cache.environments(&stored), Some(built_in.clone()));
+    assert_eq!(cache.environments(&crate_key(b"another step")), None);
+    // A build told to be fresh takes nothing from the cache, this neither.
+    assert_eq!(cache.clone().fresh().environments(&stored), None);
+    // And one with no cache keeps nothing, and is not refused for it.
+    Cache::none()
+        .remember_environments(&stored, &built_in)
+        .expect("nowhere to keep it");
+    assert_eq!(Cache::none().environments(&stored), None);
+}
+
+#[test]
+fn the_mirror_a_race_chose_comes_back_by_its_archive_and_not_to_a_fresh_build() {
+    let workspace = common::directory("mirror");
+    let cache = cache_at(&workspace);
+    let kept = atomos_engine::mirror::choice::Kept {
+        base: "http://ftp.de.debian.org/debian".to_owned(),
+        raced: 1_791_450_000,
+        throughput: 12 << 20,
+    };
+    assert_eq!(cache.mirror("debian"), None);
+    cache.remember_mirror("debian", &kept).expect("kept");
+    assert_eq!(cache.mirror("debian"), Some(kept.clone()));
+    assert_eq!(cache.mirror("debian-security"), None);
+    assert_eq!(cache.clone().fresh().mirror("debian"), None);
+    Cache::none()
+        .remember_mirror("debian", &kept)
+        .expect("nowhere to keep it");
+    assert_eq!(Cache::none().mirror("debian"), None);
+}

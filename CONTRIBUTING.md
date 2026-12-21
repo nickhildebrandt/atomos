@@ -4617,9 +4617,12 @@ them** ([decision
 the extractor fetches every package the lock list names, in parallel, holds
 each to the SHA-256 the signed index names, keeps it in the content-addressed
 cache (Q-307) and lays out what dpkg starts from; no apt runs, in the build or
-in the image. The list's archive state is an input of every step that
-installs packages, so exactly those steps run again when the list is raised
-and nothing else does.
+in the image. What each step installs from the list's state -- every
+package by name, version, architecture and SHA-256, after the moment the
+programs stamp -- is an input of that step and every one after it, so
+exactly the steps whose packages, or an earlier step's, the raised list
+changed run again and nothing else does ([decision
+0208](docs/decisions/0208-package-steps-keyed-by-what-they-install.md)).
 
 The extractor resolves what a step installs itself
 ([`atomos_engine::resolve`](crates/atomos-engine/src/resolve.rs)): Debian's

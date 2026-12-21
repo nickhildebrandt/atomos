@@ -305,7 +305,7 @@ fn recorded(assembled: &Assembled) -> String {
         .find(|package| package.name == "atomos-openzfs")
         .expect("recorded");
     assert!(
-        ours.url.is_none()
+        ours.path.is_none()
             && ours
                 .built_from
                 .as_ref()

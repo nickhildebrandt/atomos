@@ -23,17 +23,19 @@ fn the_archive_is_the_release_atomos_builds_its_updates_and_its_security_suite()
     );
     let archive = upstream.asking.expect("something to ask");
     assert_eq!(archive.keyring, KEYRING, "the keyring atomos carries");
-    let urls: Vec<&str> = archive
+    // Each by its path below the root of Debian's archives: which host
+    // serves it is the build machine's (decision 0155).
+    let paths: Vec<&str> = archive
         .releases
         .iter()
-        .map(|release| release.url.as_str())
+        .map(|release| release.path.as_str())
         .collect();
     assert_eq!(
-        urls,
+        paths,
         [
-            "http://deb.debian.org/debian/dists/trixie/InRelease",
-            "http://deb.debian.org/debian/dists/trixie-updates/InRelease",
-            "http://deb.debian.org/debian-security/dists/trixie-security/InRelease",
+            "debian/dists/trixie/InRelease",
+            "debian/dists/trixie-updates/InRelease",
+            "debian-security/dists/trixie-security/InRelease",
         ]
     );
     for release in &archive.releases {

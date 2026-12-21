@@ -416,7 +416,9 @@ fn raise(
         desktop,
         cache,
         cache_size,
+        mirror,
     } = what;
+    crate::fetching::reach_by(mirror)?;
     let project = crate::reading::found(config.as_deref())?;
     let places = crate::reading::places(Some(&project))?;
     let path = kept_beside(&project);
@@ -651,7 +653,7 @@ mod tests {
             architecture: "amd64".to_owned(),
             sha256: "1".repeat(64),
             size: 7,
-            url: format!("http://deb.debian.org/debian/pool/main/v/vim_{version}.deb"),
+            path: format!("debian/pool/main/v/vim_{version}.deb"),
             images: images.iter().map(|image| (*image).to_owned()).collect(),
         }
     }
@@ -880,7 +882,7 @@ mod tests {
 
         let changes = Changes {
             moved: vec![
-                "http://deb.debian.org/debian-security/dists/trixie-security/InRelease".to_owned(),
+                "debian-security/dists/trixie-security/InRelease".to_owned(),
                 "elsewhere".to_owned(),
             ],
             upgraded: vec![
@@ -1074,6 +1076,7 @@ mod tests {
             desktop: None,
             cache: Some(at.join(cache)),
             cache_size: None,
+            mirror: Vec::new(),
         }
     }
 

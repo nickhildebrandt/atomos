@@ -91,13 +91,13 @@ the lines that changed:
 
 ```text
 archive <the archive's state, as the record names it>
-release http://deb.debian.org/debian/dists/trixie/InRelease <its Date>
+release debian/dists/trixie/InRelease <its Date>
 index main/binary-amd64/Packages <sha256> <size>
 index main/binary-hurd-amd64/Packages absent
-release http://deb.debian.org/debian-security/dists/trixie-security/InRelease <its Date>
+release debian-security/dists/trixie-security/InRelease <its Date>
 index ...
 download <name> <address> <sha256> <size> <image>...
-package <name> <version> <architecture> <sha256> <size> <address> <image>...
+package <name> <version> <architecture> <sha256> <size> <path> <image>...
 ```
 
 - **The archive's state** is the one the record names (Q-328): each index
@@ -106,9 +106,16 @@ package <name> <version> <architecture> <sha256> <size> <address> <image>...
   security suite is signed again every day, naming the same indexes -- so a
   lock list whose suites only were signed again is unchanged.
 - **Each package** the union of the machines installs, with the images
-  that install it: its address in the archive, not only its pool path, says
-  whether it came from the security archive. The root's packages are
-  packages like any other.
+  that install it: its path below the root of Debian's archives, the
+  archive's name first, says whether it came from the security archive.
+  The root's packages are packages like any other.
+- **Paths, never addresses** ([decision
+  0155](../decisions/0155-the-archive-mirror-is-the-builder-s.md)): which
+  host serves the archive is the build machine's -- the mirror it names in
+  `--mirror` or `ATOMOS_MIRROR`, or the fastest of a race it ran -- and every
+  byte is held to the signed index's hash, so a lock list written behind one
+  mirror builds the same behind any other. A line that names an address
+  where a path belongs is refused.
 - **Each download** a module's step takes from a publisher that signs
   nothing, by the name the module gives it, with the images whose steps
   download it ([below](#a-download-pinned-in-the-lock-list)).

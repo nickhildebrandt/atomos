@@ -557,7 +557,8 @@ fn ready(
     })?;
     // The invocation's one fetch scheduler, which every build of it shares.
     let prepared = as_recorded(prepared, recorded.zip(record), (&display, &read), route)?
-        .fetching(crate::fetching::shared()?);
+        .fetching(crate::fetching::shared()?)
+        .reaching(crate::fetching::reaching()?);
     Ok(Ready {
         display,
         read,
@@ -1214,6 +1215,9 @@ fn summary(
     summary.row(["Cache", &crate::cache::said(collected)]);
     summary.row(["Packages", &packages_said(built)]);
     summary.row(["Fetched", &crate::fetching::summary(built.fetched)]);
+    if let Some(reached) = &built.reached {
+        summary.row(["Archive", &reached.to_string()]);
+    }
     summary.row([
         "Root filesystem",
         &format!("{} paths, {}", built.entries, sized(built.root)),
@@ -1964,6 +1968,7 @@ mod tests {
             },
             outputs: Vec::new(),
             lock: None,
+            reached: None,
         }
     }
 
@@ -2018,23 +2023,37 @@ mod tests {
             },
             ..atomos_cache::collection::Collected::default()
         };
-        let said = format!(
-            "{:?}",
-            super::summary(
-                &display,
-                &named,
-                &read,
-                (&built(), Some(&collected)),
-                std::path::Path::new("keys"),
-                &route,
+        let said_of = |built: &Built| {
+            format!(
+                "{:?}",
+                super::summary(
+                    &display,
+                    &named,
+                    &read,
+                    (built, Some(&collected)),
+                    std::path::Path::new("keys"),
+                    &route,
+                )
             )
-        );
+        };
+        let mirrored = "http://mirror.example/debian, as the build machine names it";
+        let mut built = built();
+        // A build that reached no archive says nothing of where it would have.
+        let said = said_of(&built);
+        assert!(!said.contains("Archive"), "{said}");
+        built.reached = Some(atomos_engine::mirror::choice::Chosen {
+            mirrors: atomos_engine::mirror::Mirrors::network()
+                .only("debian", "http://mirror.example/debian"),
+            how: atomos_engine::mirror::choice::How::Named,
+        });
+        let said = said_of(&built);
         for row in [
             "Build complete",
             "trixie, the one this atomos builds on",
             "1 run, 1 from the cache",
             "3.0 MiB freed: 3 entries nothing uses; 0 B kept",
             "signed with the db key in keys",
+            mirrored,
             "Files",
         ] {
             assert!(said.contains(row), "{row:?} in {said}");

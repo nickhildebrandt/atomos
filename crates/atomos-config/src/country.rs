@@ -29,8 +29,8 @@
 //!
 //! ## Where the tables come from
 //!
-//! tzdata's `zone1970.tab` -- without its fourth column, the comments -- and
-//! `iso3166.tab`, copied into this crate, because
+//! tzdata's `zone1970.tab` and `zone.tab` -- without their fourth column,
+//! the comments -- and `iso3166.tab`, copied into this crate, because
 //! this crate reaches no file at run time and a table that is data is a
 //! table a test can compare. An oracle holds them against the build
 //! machine's own tzdata, so a country that changes is found rather than
@@ -44,6 +44,10 @@ const ZONES: &str = include_str!("../data/zone1970.tab");
 
 /// tzdata's list of country codes.
 const COUNTRIES: &str = include_str!("../data/iso3166.tab");
+
+/// tzdata's zone-to-country table: the one country each zone, or each link
+/// tzdata keeps for a country's clocks, stands for.
+const ZONE_COUNTRIES: &str = include_str!("../data/zone.tab");
 
 /// Every other name tzdata's zoneinfo has: the zones no country owns, and the
 /// names it keeps as links to others.
@@ -119,6 +123,26 @@ pub fn tzdata_release() -> &'static str {
         .lines()
         .find_map(|line| line.strip_prefix("# version "))
         .unwrap_or("of unknown release")
+}
+
+/// The one country the zone `zone` stands for, as `zone.tab` names it --
+/// `DK` for `Europe/Copenhagen`, a link to Berlin's clocks that
+/// `zone1970.tab` does not name: where a machine most likely stands, for a
+/// choice that may be wrong at no cost, such as the build machine's nearest
+/// mirror. None for a zone no country owns, `Etc/UTC` among them. Radio law
+/// does not ask this: a link says where the person who set it is, not which
+/// clocks the zone keeps ([`of`]).
+#[must_use]
+pub fn of_zone_alone(zone: &str) -> Option<&'static str> {
+    ZONE_COUNTRIES
+        .lines()
+        .filter(|line| !line.starts_with('#'))
+        .find_map(|line| {
+            let mut fields = line.split('\t');
+            let code = fields.next()?;
+            let _coordinates = fields.next()?;
+            (fields.next()? == zone).then_some(code)
+        })
 }
 
 /// The countries that keep a zone's clocks, as `zone1970.tab` names them:

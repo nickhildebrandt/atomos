@@ -316,6 +316,16 @@ impl Totals {
     }
 }
 
+/// What a scheduler carried from one host.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Carried {
+    /// How many bytes arrived from it, every range and every resumed
+    /// transfer counted.
+    pub bytes: u64,
+    /// How long some transfer of it was in flight, all told.
+    pub busy: Duration,
+}
+
 /// How many redirects a request follows, at most.
 pub const REDIRECTS: u32 = 5;
 
@@ -378,6 +388,13 @@ impl Scheduler {
     #[must_use]
     pub fn totals(&self) -> Totals {
         self.inner.totals()
+    }
+
+    /// What it carried from each host so far, by host -- `http://host` --
+    /// for every build of it: a line's throughput, as a mirror's is judged.
+    #[must_use]
+    pub fn carried(&self) -> BTreeMap<String, Carried> {
+        self.inner.carried()
     }
 
     /// How many connections each host is given now, by host.
@@ -556,6 +573,25 @@ impl Fetcher {
         }
     }
 
+    /// Another fetcher of the same scheduler: one a thread owns, whose
+    /// connections are counted with this one's host's, through the same
+    /// proxies -- each candidate of a mirror's race asked on its own
+    /// thread, the race not waiting for the slowest.
+    #[must_use]
+    pub fn sibling(&self) -> Self {
+        Scheduler {
+            inner: Arc::clone(&self.inner),
+        }
+        .fetcher()
+    }
+
+    /// What its scheduler carried from each host so far, by host, for
+    /// every build of it ([`Scheduler::carried`]).
+    #[must_use]
+    pub fn carried(&self) -> BTreeMap<String, Carried> {
+        self.inner.carried()
+    }
+
     /// What the scheduler did since this fetcher was made: for a build's
     /// summary, the files and bytes of every build of the invocation that
     /// fetched meanwhile among them.
@@ -605,6 +641,10 @@ struct Lane {
     moved: Instant,
     /// The longest one attempt of a transfer begun on it may take.
     longest: Duration,
+    /// What it carried, and how long some transfer of it was in flight.
+    carried: Carried,
+    /// Since when some transfer of it has been in flight.
+    busy_since: Option<Instant>,
 }
 
 /// One range of one file, waiting for a connection.
@@ -766,6 +806,20 @@ impl Inner {
         self.state.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
+    fn carried(&self) -> BTreeMap<String, Carried> {
+        self.lock()
+            .lanes
+            .iter()
+            .map(|(host, lane)| {
+                let mut carried = lane.carried;
+                if let Some(since) = lane.busy_since {
+                    carried.busy += since.elapsed();
+                }
+                (host.clone(), carried)
+            })
+            .collect()
+    }
+
     fn totals(&self) -> Totals {
         let state = self.lock();
         let mut totals = state.totals;
@@ -808,6 +862,8 @@ impl Inner {
                 controller,
                 ranges: true,
                 moved: now,
+                carried: Carried::default(),
+                busy_since: None,
                 longest: Duration::ZERO,
             }
         })
@@ -951,6 +1007,7 @@ impl Inner {
             };
             let job = lane.queue.swap_remove(index);
             lane.active += 1;
+            lane.busy_since.get_or_insert(now);
             let agent = lane.agent.clone();
             state.in_flight += 1;
             state.totals.peak = state.totals.peak.max(state.in_flight);
@@ -1054,6 +1111,11 @@ impl Inner {
         let lane = self.lane(&mut state.lanes, host);
         lane.active -= 1;
         lane.moved = Instant::now();
+        if lane.active == 0
+            && let Some(since) = lane.busy_since.take()
+        {
+            lane.carried.busy += since.elapsed();
+        }
         Self::landed(state);
     }
 
@@ -1289,7 +1351,8 @@ impl Inner {
     }
 
     /// Whether the file came out as named: kept, or -- for one that went on
-    /// from an earlier transfer -- fetched once more from its first byte.
+    /// from an earlier transfer -- fetched once more from its first byte, or
+    /// else asked of its next place.
     fn verified(self: &Arc<Self>, state: &mut State, sha256: &str, kept: Hashed, url: &str) {
         let Some(entry) = state.files.get_mut(sha256) else {
             return;
@@ -1320,7 +1383,14 @@ impl Inner {
             url: url.to_owned(),
             why: format!("its SHA-256 is {found}, not {sha256}"),
         };
-        self.failed(state, sha256, error);
+        // Its bytes are gone, and are no place's: the next place, where there
+        // is one, is asked for the whole file -- a mirror that serves other
+        // bytes is not the place behind it.
+        for part in &mut entry.parts {
+            part.state = PartState::Unasked;
+        }
+        entry.refetched = false;
+        self.next_source(state, sha256, error);
     }
 
     /// The file's next place, with what is in its partial files kept --
@@ -1492,6 +1562,7 @@ impl Inner {
             let lane = self.lane(&mut state.lanes, host);
             if lane.active < lane.controller.bound() {
                 lane.active += 1;
+                lane.busy_since.get_or_insert_with(Instant::now);
                 lane.longest = lane.longest.max(budget);
                 let agent = lane.agent.clone();
                 state.in_flight += 1;
@@ -1545,7 +1616,9 @@ impl Inner {
         if let Some(entry) = sha256.and_then(|sha256| state.files.get_mut(sha256)) {
             entry.moved = now;
         }
-        self.lane(&mut state.lanes, host).moved = now;
+        let lane = self.lane(&mut state.lanes, host);
+        lane.moved = now;
+        lane.carried.bytes += bytes;
     }
 
     /// A transfer of `host`'s begun at `started` ended as `ending`: judged
@@ -1634,8 +1707,10 @@ fn nameable(wanted: &Wanted) -> bool {
         && !wanted.sources.is_empty()
 }
 
-/// The host of `url` with its scheme and port: what a queue is kept for.
-fn host_of(url: &str) -> String {
+/// The host of `url` with its scheme and port: what a queue is kept for,
+/// and what [`Scheduler::carried`] counts under.
+#[must_use]
+pub fn host_of(url: &str) -> String {
     let (scheme, rest) = url.split_once("://").unwrap_or(("http", url));
     let authority = rest.split('/').next().unwrap_or(rest);
     format!("{scheme}://{authority}")
@@ -1860,6 +1935,20 @@ mod tests {
         let inner = scheduler(Settings::default());
         inner.lock().busy_since = Instant::now().checked_sub(BUSY_PAUSE);
         assert!(inner.totals().busy >= BUSY_PAUSE);
+    }
+
+    #[test]
+    fn a_host_s_carried_counts_its_transfer_still_in_flight_as_busy() {
+        let inner = scheduler(Settings::default());
+        {
+            let mut state = inner.lock();
+            let lane = inner.lane(&mut state.lanes, HOST);
+            lane.carried.bytes = 7;
+            lane.busy_since = Instant::now().checked_sub(BUSY_PAUSE);
+        }
+        let carried = &inner.carried()[HOST];
+        assert_eq!(carried.bytes, 7);
+        assert!(carried.busy >= BUSY_PAUSE, "{carried:?}");
     }
 
     #[test]

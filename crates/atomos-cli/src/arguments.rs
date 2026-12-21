@@ -316,6 +316,19 @@ pub enum Command {
         #[arg(long, value_parser = a_cache_size)]
         cache_size: Option<u64>,
 
+        /// Where the build machine reaches one of Debian's archives,
+        /// `<archive>=<address>`: `debian=http://ftp.de.debian.org/debian`,
+        /// once for each archive it names, the only place it is asked.
+        /// Defaults to `ATOMOS_MIRROR`, the same words between spaces, which
+        /// a `--mirror` replaces whole. The release's archive
+        /// named nowhere is taken from the first of Debian's network and the
+        /// official mirror of the time zone's country to answer as new as the
+        /// network does, as this machine's last race found within a week
+        /// (decision 0155); every
+        /// byte is held to the signed index whichever serves it.
+        #[arg(long, value_name = "ARCHIVE=ADDRESS")]
+        mirror: Vec<String>,
+
         /// Where the cryptographic material this build produces is kept, and
         /// read from again so that an update keeps the machine's identity.
         /// Defaults to the machine's own directory in the project's keys,
@@ -1273,6 +1286,19 @@ pub struct TestArguments {
     #[arg(long, value_parser = a_cache_size)]
     pub cache_size: Option<u64>,
 
+    /// Where the build machine reaches one of Debian's archives,
+    /// `<archive>=<address>`: `debian=http://ftp.de.debian.org/debian`,
+    /// once for each archive it names, the only place it is asked.
+    /// Defaults to `ATOMOS_MIRROR`, the same words between spaces, which
+    /// a `--mirror` replaces whole. The release's archive
+    /// named nowhere is taken from the first of Debian's network and the
+    /// official mirror of the time zone's country to answer as new as the
+    /// network does, as this machine's last race found within a week
+    /// (decision 0155); every
+    /// byte is held to the signed index whichever serves it.
+    #[arg(long, value_name = "ARCHIVE=ADDRESS")]
+    pub mirror: Vec<String>,
+
     /// The init the prober is built with. Defaults to `atomos-init`
     /// beside this program.
     #[arg(long)]
@@ -1678,6 +1704,19 @@ pub enum Pins {
         /// to no cap (Q-213).
         #[arg(long, value_parser = a_cache_size)]
         cache_size: Option<u64>,
+
+        /// Where the build machine reaches one of Debian's archives,
+        /// `<archive>=<address>`: `debian=http://ftp.de.debian.org/debian`,
+        /// once for each archive it names, the only place it is asked.
+        /// Defaults to `ATOMOS_MIRROR`, the same words between spaces, which
+        /// a `--mirror` replaces whole. The release's archive
+        /// named nowhere is taken from the first of Debian's network and the
+        /// official mirror of the time zone's country to answer as new as the
+        /// network does, as this machine's last race found within a week
+        /// (decision 0155); every
+        /// byte is held to the signed index whichever serves it.
+        #[arg(long, value_name = "ARCHIVE=ADDRESS")]
+        mirror: Vec<String>,
     },
 }
 

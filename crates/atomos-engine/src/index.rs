@@ -23,7 +23,7 @@ use std::io::Read as _;
 use atomos_modulekit::step::Step;
 
 use crate::store::{Cache, Unstored};
-use crate::upstream::{Fetch, Unfetched};
+use crate::upstream::{Checked, Unfetched};
 
 /// Why an index could not be had.
 #[derive(Debug, thiserror::Error)]
@@ -32,10 +32,10 @@ pub enum Error {
     #[error(transparent)]
     Unfetched(#[from] Unfetched),
     /// What was fetched is not the file the release file names.
-    #[error("{url} is not the file its release file names")]
+    #[error("{path} is not the file its release file names")]
     NotNamed {
-        /// Where it was fetched from.
-        url: String,
+        /// Its path below the root of Debian's archives.
+        path: String,
     },
     /// Its release file says it is larger unpacked than an index is.
     #[error("{dists}/{path} is {size} bytes unpacked, past what an index is")]
@@ -48,18 +48,18 @@ pub enum Error {
         size: u64,
     },
     /// It does not unpack.
-    #[error("{url} does not unpack: {why}")]
+    #[error("{path} does not unpack: {why}")]
     Unpacking {
-        /// Where it was fetched from.
-        url: String,
+        /// Its path below the root of Debian's archives.
+        path: String,
         /// What unpacking it said.
         why: std::io::Error,
     },
     /// It unpacks to other bytes than the release file names.
-    #[error("{url} unpacks to something other than the index its release file names")]
+    #[error("{path} unpacks to something other than the index its release file names")]
     UnpacksOtherwise {
-        /// Where it was fetched from.
-        url: String,
+        /// Its path below the root of Debian's archives.
+        path: String,
     },
     /// It unpacks, and is not an index.
     #[error("{dists}/{path}: {why}")]
@@ -110,10 +110,11 @@ pub enum Malformed {
 /// One package index a verified release file names.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Index {
-    /// The archive's root, which a package's file is under:
-    /// `http://deb.debian.org/debian`.
+    /// The archive, by its name below the root of Debian's archives, which a
+    /// package's file is under: `debian` (decision 0155).
     pub archive: String,
-    /// Where the release file named it from: `<archive>/dists/<suite>`.
+    /// Where the release file named it from, by its path:
+    /// `<archive>/dists/<suite>`.
     pub dists: String,
     /// Its path there: `main/binary-amd64/Packages`.
     pub path: String,
@@ -167,8 +168,9 @@ impl Index {
 pub struct Entry {
     /// The SHA-256 of its `.deb`.
     pub sha256: String,
-    /// Where the `.deb` is.
-    pub url: String,
+    /// Where the `.deb` is, by its path below the root of Debian's archives:
+    /// `debian/pool/main/v/vim/vim_9.1.1230-2_amd64.deb`.
+    pub path: String,
     /// The size of its `.deb`, in bytes; nought where the index does not say.
     pub size: u64,
     /// What it takes unpacked, in kibibytes (`Installed-Size`); nought where
@@ -290,10 +292,10 @@ impl Catalogue {
             })
     }
 
-    /// The package whose file is at `url`, if an index names one there.
+    /// The package whose file is at `path`, if an index names one there.
     #[must_use]
-    pub fn at(&self, url: &str) -> Option<&Entry> {
-        self.at.get(url).and_then(|key| self.entries.get(key))
+    pub fn at(&self, path: &str) -> Option<&Entry> {
+        self.at.get(path).and_then(|key| self.entries.get(key))
     }
 
     /// The newest version of a package any index names for this
@@ -457,7 +459,7 @@ type Table = (Vec<u8>, Option<Unstored>);
 pub fn read(
     indexes: &[Index],
     cache: &Cache,
-    fetch: Fetch<'_>,
+    files: Checked<'_>,
 ) -> Result<(Catalogue, Vec<Unstored>), Error> {
     // Every index at once, each fetched and unpacked on a thread of its
     // own: the main suite's takes 0.7 s to unpack, and the others need not
@@ -473,7 +475,7 @@ pub fn read(
     let tables: Vec<Result<Table, Error>> = std::thread::scope(|scope| {
         let reading: Vec<_> = distinct
             .iter()
-            .map(|index| scope.spawn(move || table(index, cache, fetch)))
+            .map(|index| scope.spawn(move || table(index, cache, files)))
             .collect();
         reading
             .into_iter()
@@ -509,11 +511,11 @@ pub fn read(
 
 /// What is kept of one index: from the store, or fetched, read and kept --
 /// and, where the store could not keep it, why, for the build to say.
-fn table(index: &Index, cache: &Cache, fetch: Fetch<'_>) -> Result<Table, Error> {
+fn table(index: &Index, cache: &Cache, files: Checked<'_>) -> Result<Table, Error> {
     if let Some(table) = cache.index_table(&index.sha256) {
         return Ok((table, None));
     }
-    let table = derived(&unpacked(index, fetch)?).map_err(|why| Error::NotAnIndex {
+    let table = derived(&unpacked(index, files)?).map_err(|why| Error::NotAnIndex {
         dists: index.dists.clone(),
         path: index.path.clone(),
         why,
@@ -531,23 +533,23 @@ fn table(index: &Index, cache: &Cache, fetch: Fetch<'_>) -> Result<Table, Error>
 }
 
 /// An index in its xz form, fetched by its hash and held to it: the bytes the
-/// verified release file names.
+/// verified release file names, from the first place that serves them.
 ///
 /// # Errors
 ///
-/// Why it could not be had: not fetched, or not those bytes.
-pub fn compressed(index: &Index, fetch: Fetch<'_>) -> Result<Vec<u8>, Error> {
+/// Why it could not be had: not fetched, or not those bytes anywhere.
+pub fn compressed(index: &Index, files: Checked<'_>) -> Result<Vec<u8>, Error> {
     let directory = index
         .path
         .rsplit_once('/')
         .map_or("", |(directory, _)| directory);
-    let url = format!(
+    let path = format!(
         "{}/{directory}/by-hash/SHA256/{}",
         index.dists, index.xz_sha256
     );
-    let compressed = fetch(&url)?;
+    let compressed = files(&path, &|bytes| index.is_compressed(bytes))?;
     if !index.is_compressed(&compressed) {
-        return Err(Error::NotNamed { url });
+        return Err(Error::NotNamed { path });
     }
     Ok(compressed)
 }
@@ -562,9 +564,9 @@ impl Index {
 }
 
 /// An index, fetched by its hash and held to it before and after unpacking.
-fn unpacked(index: &Index, fetch: Fetch<'_>) -> Result<Vec<u8>, Error> {
-    let compressed = compressed(index, fetch)?;
-    let url = format!("{}/{}.xz", index.dists, index.path);
+fn unpacked(index: &Index, files: Checked<'_>) -> Result<Vec<u8>, Error> {
+    let compressed = compressed(index, files)?;
+    let path = format!("{}/{}.xz", index.dists, index.path);
     if index.size > LARGEST {
         return Err(Error::TooLarge {
             dists: index.dists.clone(),
@@ -577,10 +579,10 @@ fn unpacked(index: &Index, fetch: Fetch<'_>) -> Result<Vec<u8>, Error> {
         .take(index.size + 1)
         .read_to_end(&mut unpacked)
     {
-        return Err(Error::Unpacking { url, why: error });
+        return Err(Error::Unpacking { path, why: error });
     }
     if unpacked.len() as u64 != index.size || crate::manifest::digest(&unpacked) != index.sha256 {
-        return Err(Error::UnpacksOtherwise { url });
+        return Err(Error::UnpacksOtherwise { path });
     }
     Ok(unpacked)
 }
@@ -742,14 +744,14 @@ impl Catalogue {
                 (*version).to_owned(),
                 (*architecture).to_owned(),
             );
-            let url = format!("{archive}/{file}");
+            let path = format!("{archive}/{file}");
             if !self.entries.contains_key(&key) {
-                self.at.insert(url.clone(), key.clone());
+                self.at.insert(path.clone(), key.clone());
                 self.entries.insert(
                     key,
                     Entry {
                         sha256: (*sha256).to_owned(),
-                        url,
+                        path,
                         size,
                         installed,
                         pre_depends: (*pre_depends).to_owned(),
@@ -809,6 +811,7 @@ mod tests {
     };
     use crate::manifest::digest;
     use crate::store::Cache;
+    use crate::upstream::Check;
 
     #[test]
     fn an_index_says_the_component_it_lists_by_its_path() {
@@ -878,13 +881,13 @@ mod tests {
         catalogue
             .add(
                 &derived(index).expect("an index"),
-                "http://deb.debian.org/debian",
+                "debian",
                 Some(Component::Main),
             )
             .expect("a table");
         let (version, entry) = catalogue.newest("busybox-static", "amd64").expect("named");
         assert_eq!(version, "1:1.37.0-6+deb13u1");
-        assert!(entry.url.ends_with("new.deb"), "{}", entry.url);
+        assert!(entry.path.ends_with("new.deb"), "{}", entry.path);
         assert_eq!(catalogue.newest("busybox", "amd64"), None);
     }
 
@@ -901,11 +904,7 @@ mod tests {
         let table = derived(index).expect("an index");
         let mut catalogue = Catalogue::default();
         catalogue
-            .add(
-                &table,
-                "http://deb.debian.org/debian",
-                Some(Component::Main),
-            )
+            .add(&table, "debian", Some(Component::Main))
             .expect("a table");
         let busybox = catalogue
             .entry("busybox", "1:1.37.0-6+b9", "amd64")
@@ -914,10 +913,7 @@ mod tests {
             busybox.sha256,
             "abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789"
         );
-        assert_eq!(
-            busybox.url,
-            "http://deb.debian.org/debian/pool/main/b/busybox/b.deb"
-        );
+        assert_eq!(busybox.path, "debian/pool/main/b/busybox/b.deb");
         assert_eq!(
             (
                 busybox.source.as_str(),
@@ -963,7 +959,7 @@ mod tests {
         .expect("an index");
         let catalogue = Catalogue::of(
             std::str::from_utf8(&table).expect("text"),
-            "http://archive",
+            "archive",
             Some(Component::Main),
         )
         .expect("read back");
@@ -998,7 +994,7 @@ mod tests {
         catalogue
             .add(
                 &derived(index).expect("an index"),
-                "http://x",
+                "x",
                 Some(Component::Main),
             )
             .expect("a table");
@@ -1035,7 +1031,7 @@ mod tests {
         catalogue
             .add(
                 &derived(index).expect("an index"),
-                "http://x",
+                "x",
                 Some(Component::Main),
             )
             .expect("a table");
@@ -1098,7 +1094,7 @@ mod tests {
         catalogue
             .add(
                 format!("{line}{line}").as_bytes(),
-                "http://x",
+                "x",
                 Some(Component::Main),
             )
             .expect("a table");
@@ -1114,12 +1110,12 @@ mod tests {
         );
     }
 
-    /// The index of the archive at `http://x` whose xz form is `compressed`,
+    /// The index of the archive `x` whose xz form is `compressed`,
     /// said to be `size` bytes unpacked.
     fn index_of(compressed: &[u8], size: u64) -> Index {
         Index {
-            archive: "http://x".to_owned(),
-            dists: "http://x/dists/trixie".to_owned(),
+            archive: "x".to_owned(),
+            dists: "x/dists/trixie".to_owned(),
             path: "main/binary-amd64/Packages".to_owned(),
             sha256: digest(b"the unpacked index"),
             size,
@@ -1133,7 +1129,7 @@ mod tests {
         // The bytes the release file names, which are not xz: refused for
         // their size before they are unpacked, or for what they are.
         let named = b"not xz at all".to_vec();
-        let fetch = |_: &str| Ok(named.clone());
+        let fetch = |_: &str, _: Check<'_>| Ok(named.clone());
         let large = read(&[index_of(&named, LARGEST + 1)], &Cache::none(), &fetch);
         assert!(large.is_err_and(|error| error.to_string().contains("past what an index is")));
         let not_xz = read(&[index_of(&named, 10)], &Cache::none(), &fetch);
@@ -1152,7 +1148,9 @@ mod tests {
             sha256: digest(named_part),
             ..index_of(&longer, named_part.len() as u64)
         };
-        let past = read(&[index], &Cache::none(), &|_: &str| Ok(longer.clone()));
+        let past = read(&[index], &Cache::none(), &|_: &str, _: Check<'_>| {
+            Ok(longer.clone())
+        });
         assert!(
             past.as_ref()
                 .is_err_and(|error| error.to_string().contains("unpacks to something other")),
@@ -1168,10 +1166,10 @@ mod tests {
             sha256: digest(unpacked),
             ..index_of(&xz, unpacked.len() as u64)
         };
-        let unread = read(&[index], &Cache::none(), &|_: &str| Ok(xz.clone()));
-        assert!(
-            unread.is_err_and(|error| error.to_string().starts_with("http://x/dists/trixie/main/"))
-        );
+        let unread = read(&[index], &Cache::none(), &|_: &str, _: Check<'_>| {
+            Ok(xz.clone())
+        });
+        assert!(unread.is_err_and(|error| error.to_string().starts_with("x/dists/trixie/main/")));
         // Kept in the store by its hash: read from there, nothing fetched.
         let temporary = tempfile::Builder::new()
             .prefix("atomos-index-kept-")
@@ -1186,9 +1184,9 @@ mod tests {
                 b"a\t1\tall\t00\ta.deb\t100\t10\t\t\t\tno\t\t\t\t\n",
             )
             .expect("kept");
-        let nowhere = |url: &str| {
+        let nowhere = |path: &str, _: Check<'_>| {
             Err(atomos_oci::fetch::Error::Unfetched {
-                url: url.to_owned(),
+                url: path.to_owned(),
                 why: "nothing is fetched".to_owned(),
             }
             .into())
@@ -1204,14 +1202,7 @@ mod tests {
         let row = |size: &str, installed: &str, essential: &str| {
             format!("a\t1\tall\t00\ta.deb\t{size}\t{installed}\t\t\t\t{essential}\t\t\t\t\n")
         };
-        assert!(
-            Catalogue::of(
-                &row("100", "10", "yes"),
-                "http://archive",
-                Some(Component::Main)
-            )
-            .is_ok()
-        );
+        assert!(Catalogue::of(&row("100", "10", "yes"), "archive", Some(Component::Main)).is_ok());
         for (table, wrong) in [
             (row("many", "10", "no"), "a size that is no number"),
             (
@@ -1223,7 +1214,7 @@ mod tests {
         ] {
             assert!(
                 matches!(
-                    Catalogue::of(&table, "http://archive", Some(Component::Main)),
+                    Catalogue::of(&table, "archive", Some(Component::Main)),
                     Err(Malformed::KeptNotATable)
                 ),
                 "{wrong}"
