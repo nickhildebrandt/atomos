@@ -61,6 +61,7 @@ use std::process::ExitCode;
 use std::sync::{Arc, Mutex, RwLock};
 
 use atomos_cryptography::password::Cost;
+use atomos_cryptography::secret::SecretBox;
 use atomos_journal::Priority;
 use atomos_keyring::credentials::{self, TABLES};
 use atomos_keyring::periods::Periods;
@@ -68,7 +69,6 @@ use atomos_keyring::runtime::{self, Kept, MARKS, Place};
 use atomos_keyring::secrets::{self, TABLE};
 use atomos_keyring::{VAULT, early, escrow, give, issue, keep, networkmanager, peer, say, watch};
 use atomos_vault::Vault;
-use secrecy::SecretBox;
 
 /// Where the answer to a question for the passphrase comes to: the keyring's
 /// runtime directory, which only root may enter -- and its sockets.
@@ -629,11 +629,11 @@ mod tests {
     use std::process::ExitCode;
     use std::sync::Mutex;
 
+    use atomos_cryptography::secret::{SecretBox, SecretString};
     use atomos_keyring::early;
     use atomos_keyring::runtime::{self, Place};
     use atomos_testkit::timeout::Timeout;
     use atomos_vault::{EarlyKey, Vault};
-    use secrecy::{ExposeSecret, SecretBox};
 
     use super::{
         ASKED, Cost, Failure, asked, by_passphrase, early_at_boot, early_given, early_giving,
@@ -851,7 +851,7 @@ mod tests {
         )
         .expect("opened");
         assert_eq!(
-            giving.passphrase.as_ref().map(ExposeSecret::expose_secret),
+            giving.passphrase.as_ref().map(SecretString::expose_secret),
             Some("right")
         );
         // A credential that does not open it is never asked again.
@@ -899,7 +899,7 @@ mod tests {
         let playing = crate::ask::tests::agent(questions.clone(), vec![b"+right\0".to_vec()]);
         let answer = asked(&questions, &private).expect("asked");
         assert_eq!(
-            answer.as_ref().map(ExposeSecret::expose_secret),
+            answer.as_ref().map(SecretString::expose_secret),
             Some("right")
         );
         let question = playing.join().expect("the agent");

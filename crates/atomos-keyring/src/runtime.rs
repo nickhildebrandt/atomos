@@ -14,8 +14,8 @@ use std::io::Write as _;
 use std::os::unix::fs::OpenOptionsExt as _;
 use std::path::{Path, PathBuf};
 
+use atomos_cryptography::secret::SecretBox;
 use atomos_vault::{Runtime, RuntimeKey, Vault};
-use secrecy::SecretBox;
 
 /// The runtime vault's file, in its directory on the pool.
 pub const FILE: &str = "vault";

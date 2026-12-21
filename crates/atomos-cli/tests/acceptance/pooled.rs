@@ -9,12 +9,12 @@
 
 use std::path::{Path, PathBuf};
 
+use atomos_cryptography::secret::SecretBox;
 use atomos_qemu::machine;
 use atomos_testkit::qemu::{Machine, asked, booted_from, card, credential, described, plain};
 use atomos_testkit::timeout::Timeout;
 use atomos_vault::administrator::PrivateKey;
 use atomos_vault::sealing::{self, ESCROW};
-use secrecy::SecretBox;
 
 use super::booted::{every_claim_it_makes_about_itself, tail};
 use super::building::{
@@ -218,9 +218,8 @@ pub(crate) fn seals_its_journal_against_a_changed_file(at: &Path) {
         let words: Vec<String> = command.iter().map(|word| format!("'{word}'")).collect();
         logged_in_as("root", port, &root, &words.join(" "))
     };
-    let written = |key: &sealing::VerificationKey| -> String {
-        secrecy::ExposeSecret::expose_secret(key.written()).to_string()
-    };
+    let written =
+        |key: &sealing::VerificationKey| -> String { key.written().expose_secret().to_string() };
     let (passed, answered) = ran(verification(&written(&key), &named));
     assert!(passed, "the sealed journal did not verify:\n{answered}");
     for file in &named {

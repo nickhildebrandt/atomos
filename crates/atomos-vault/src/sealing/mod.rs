@@ -61,10 +61,9 @@ mod verification;
 use std::path::Path;
 use std::time::{Duration, SystemTime};
 
-use atomos_cryptography::secret;
+use atomos_cryptography::secret::{self, SecretBox};
 use atomos_journal::file::State;
-use secrecy::zeroize::Zeroizing;
-use secrecy::{ExposeSecret as _, SecretBox};
+use zeroize::Zeroizing;
 
 use crate::administrator::{self, PrivateKey, PublicKey};
 use crate::format::Error;
@@ -623,7 +622,7 @@ mod tests {
         pub(in crate::sealing) fn epochs() -> Epochs {
             let key = key();
             Epochs::new(
-                super::super::seed_of(secrecy::ExposeSecret::expose_secret(key.written())),
+                super::super::seed_of(key.written().expose_secret()),
                 key.start * key.interval,
                 key.interval,
             )
@@ -828,8 +827,6 @@ mod tests {
     use std::path::Path;
     use std::time::{Duration, SystemTime};
 
-    use secrecy::ExposeSecret as _;
-
     use super::{
         ENTRY, Malformed, Refused, Unverified, Verdict, VerificationKey, active_stream, digest,
         escrowed, opened, recipients, recipients_written,
@@ -956,7 +953,7 @@ mod tests {
         other
             .put(
                 ENTRY,
-                &secrecy::SecretBox::new(Box::new(b"not a key".to_vec())),
+                &atomos_cryptography::secret::SecretBox::new(Box::new(b"not a key".to_vec())),
             )
             .expect("put");
         let written = other.written().expect("written");
@@ -967,7 +964,10 @@ mod tests {
         };
         assert!(what.contains("not a verification key"), "{what}");
         other
-            .put(ENTRY, &secrecy::SecretBox::new(Box::new(vec![0xff, 0xfe])))
+            .put(
+                ENTRY,
+                &atomos_cryptography::secret::SecretBox::new(Box::new(vec![0xff, 0xfe])),
+            )
             .expect("put");
         let written = other.written().expect("written");
         assert!(matches!(

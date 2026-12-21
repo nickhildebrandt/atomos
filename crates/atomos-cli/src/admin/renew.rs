@@ -34,10 +34,10 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Context as _, Result};
 use atomos_config::edit::Replacement;
+use atomos_cryptography::secret::SecretBox;
 use atomos_output::{Output, Summary};
 use atomos_vault::administrator::{self, Administrator, PrivateKey, PublicKey};
 use atomos_vault::project;
-use secrecy::{ExposeSecret as _, SecretBox};
 
 use super::{
     PRIVATE, READABLE, Recipient, Undoing, admitted_in, applied, directory_of, file_name,
@@ -634,9 +634,9 @@ fn said(
 mod tests {
     use std::path::Path;
 
+    use atomos_cryptography::secret::SecretBox;
     use atomos_vault::administrator::PrivateKey;
     use atomos_vault::project::Vault;
-    use secrecy::{ExposeSecret as _, SecretBox};
 
     use super::{alike, beside, opened_beside};
 

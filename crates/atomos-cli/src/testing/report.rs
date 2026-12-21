@@ -638,10 +638,11 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "an oracle: needs python3, and the mechanism stage runs it"]
-    fn python_s_xml_reader_reads_the_junit_report_as_it_was_meant() {
-        // What a CI's reader finds in it: Python's own XML parser, asked for
-        // the counts and every case's outcome.
+    #[ignore = "an oracle: needs xmllint, and the mechanism stage runs it"]
+    fn xmllint_reads_the_junit_report_as_it_was_meant() {
+        // What a CI's reader finds in it: libxml2, the reference parser,
+        // holds it to be well-formed XML, and its XPath asks for the counts,
+        // every case's outcome and a message given back as it was written.
         let mut claims = answered_claims();
         claims.push(Claim {
             id: "odd:text".to_owned(),
@@ -655,40 +656,79 @@ mod tests {
             .tempfile()
             .expect("a file of the test's own");
         std::fs::write(file.path(), &report).expect("written");
-        let out = std::process::Command::new("python3")
-            .arg("-c")
-            .arg(
-                "import sys, xml.etree.ElementTree as t\n\
-                 root = t.parse(sys.argv[1]).getroot()\n\
-                 suite = root.find('testsuite')\n\
-                 print(suite.get('tests'), suite.get('failures'), suite.get('skipped'))\n\
-                 for case in suite:\n\
-                 \x20   kind = 'failure' if case.find('failure') is not None else \
-                 'skipped' if case.find('skipped') is not None else 'held'\n\
-                 \x20   print(case.get('classname'), case.get('name'), kind)\n\
-                 print(repr(suite[-1].find('failure').get('message')))\n",
-            )
-            .arg(file.path())
-            .output()
-            .expect("python3 runs");
-        let said = String::from_utf8_lossy(&out.stdout).into_owned();
+        let well_formed = |path: &std::path::Path| {
+            std::process::Command::new("xmllint")
+                .arg("--noout")
+                .arg(path)
+                .output()
+                .expect("xmllint runs")
+        };
+        let read = well_formed(file.path());
         assert!(
-            out.status.success(),
-            "{}",
-            String::from_utf8_lossy(&out.stderr)
+            read.status.success() && read.stderr.is_empty(),
+            "{}\n{report}",
+            String::from_utf8_lossy(&read.stderr)
         );
-        let lines: Vec<&str> = said.lines().collect();
-        assert_eq!(lines[0], "8 3 2", "{said}");
-        assert!(lines.contains(&"dns dns:reaches/9.9.9.9 failure"), "{said}");
+        // The breaker: the same report with one ampersand left unescaped is
+        // refused, so a reader that took anything would not pass for this one.
+        assert!(report.contains("&amp;"), "{report}");
+        let broken = tempfile::Builder::new()
+            .prefix("atomos-junit-broken-")
+            .suffix(".xml")
+            .tempfile()
+            .expect("a file of the test's own");
+        std::fs::write(broken.path(), report.replacen("&amp;", "&", 1)).expect("written");
+        let refused = well_formed(broken.path());
         assert!(
-            lines.contains(&"system system:hostname/live held"),
-            "{said}"
+            !refused.status.success() && !refused.stderr.is_empty(),
+            "{refused:?}"
         );
-        assert!(lines.contains(&"vault vault:sealed skipped"), "{said}");
+        let asked = |expression: &str| {
+            let out = std::process::Command::new("xmllint")
+                .arg("--xpath")
+                .arg(expression)
+                .arg(file.path())
+                .output()
+                .expect("xmllint runs");
+            assert!(
+                out.status.success(),
+                "{expression}: {}",
+                String::from_utf8_lossy(&out.stderr)
+            );
+            String::from_utf8(out.stdout)
+                .expect("UTF-8, as the report declares")
+                .trim_end_matches('\n')
+                .to_owned()
+        };
+        let suite = "/testsuites/testsuite";
         assert_eq!(
-            lines.last().copied(),
-            Some("'<&\"\\'>\\t\u{fffd}\u{fffd} caf\u{e9}'"),
-            "{said}"
+            asked(&format!(
+                "concat({suite}/@tests, ' ', {suite}/@failures, ' ', {suite}/@skipped)"
+            )),
+            "8 3 2"
+        );
+        assert_eq!(asked(&format!("count({suite}/testcase)")), "8");
+        assert_eq!(asked(&format!("count({suite}/testcase[failure])")), "3");
+        assert_eq!(asked(&format!("count({suite}/testcase[skipped])")), "2");
+        let outcome = |classname: &str, name: &str, kind: &str| {
+            asked(&format!(
+                "count({suite}/testcase[@classname='{classname}' and @name='{name}']/{kind})"
+            ))
+        };
+        assert_eq!(outcome("dns", "dns:reaches/9.9.9.9", "failure"), "1");
+        assert_eq!(outcome("vault", "vault:sealed", "skipped"), "1");
+        assert_eq!(
+            asked(&format!(
+                "count({suite}/testcase[@classname='system' and \
+                 @name='system:hostname/live'][not(*)])"
+            )),
+            "1"
+        );
+        assert_eq!(
+            asked(&format!(
+                "string({suite}/testcase[last()]/failure/@message)"
+            )),
+            "<&\"'>\t\u{fffd}\u{fffd} caf\u{e9}"
         );
     }
 

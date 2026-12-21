@@ -2,8 +2,8 @@
 
 **Date:** 2026-12-05 · **Status:** accepted, not built; the host command
 line and its release superseded by
-[0069](0069-a-debian-package-for-debian-13.md) (2026-12-13): no musl, no
-vendored libraries, no archive or installer, but a `.deb` for Debian 13; what
+[0069](0069-a-debian-package-for-debian-13.md) (2026-12-13): no static
+program, no vendored libraries, no archive or installer, but a `.deb` for Debian 13; what
 it says of the image programs stands ·
 **Paragraphs:** §3, §4, §5 · [round 16](../planning/round-16.md#releases);
 supersedes [0039](0039-linked-against-debian.md) for the host command line
@@ -20,8 +20,8 @@ install on any Linux with one command (round 16).
 
 ## Decision
 
-- **The host `atomos` binary is static, for `x86_64-unknown-linux-musl`.**
-  OpenSSL, zstd, xz, zlib and jemalloc are built from source and linked in
+- **The host `atomos` binary is static.** *(Superseded by 0069: it is built
+  for the GNU target against Debian 13's libraries, as 0039 says.)* OpenSSL, zstd, xz, zlib and jemalloc are built from source and linked in
   through their crates' vendored features (`openssl-src` and its peers).
   OpenSSL stays the one cryptography library ([0040](0040-openssl-everywhere.md));
   rustls is not reopened.

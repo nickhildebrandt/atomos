@@ -9,7 +9,6 @@
 //! and the rest of it as it was; and neither the judgement nor the refusal
 //! ever says the proxy's credentials.
 
-use atomos_cryptography::ExposeSecret as _;
 use atomos_https::{Proxy, Unforwarded};
 
 /// The proxy every input is judged against, with credentials that must

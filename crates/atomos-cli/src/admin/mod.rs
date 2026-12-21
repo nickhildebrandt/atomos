@@ -40,7 +40,6 @@ use atomos_output::{Output, Summary};
 use atomos_vault::administrator::rights::Grants;
 use atomos_vault::administrator::{self, Administrator, Appointment, Day, PrivateKey, PublicKey};
 use atomos_vault::project;
-use secrecy::ExposeSecret as _;
 
 use crate::vault::{self, Asking};
 

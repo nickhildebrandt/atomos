@@ -366,7 +366,6 @@ fn wired(members: &[(Config, Rootfs); 2]) -> String {
 /// pair's own, which no member is.
 fn failover_credentials(at: &std::path::Path, stranger: Option<&str>) {
     use atomos_vault::authority::Root;
-    use secrecy::ExposeSecret as _;
 
     let now = std::time::SystemTime::now();
     let pair = Root::made("office pair gw", "office.example.com", now).expect("a root");

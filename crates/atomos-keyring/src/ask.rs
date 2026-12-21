@@ -15,7 +15,7 @@ use std::io;
 use std::os::unix::net::UnixDatagram;
 use std::path::{Path, PathBuf};
 
-use secrecy::SecretBox;
+use atomos_cryptography::secret::SecretBox;
 use zeroize::Zeroizing;
 
 /// Where systemd's password agents look for questions.
@@ -112,8 +112,6 @@ pub(crate) mod tests {
     use std::os::unix::net::UnixDatagram;
     use std::path::PathBuf;
     use std::time::Duration;
-
-    use secrecy::ExposeSecret as _;
 
     use super::{Answer, ask, one_line};
 

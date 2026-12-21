@@ -52,10 +52,6 @@ atomos-yaml = { workspace = true }
 # The journal of a write of several files names each file and its digests
 # in hexadecimal, a path holding any byte (decision 0101, "Written whole").
 hex = { workspace = true }
-# The editor's journal key in a box that wipes it and prints nothing of it:
-# the cryptography crate's secret type, filled where it lives (decision
-# 0101, "Written whole"; decision 0074).
-secrecy = { workspace = true }
 serde = { workspace = true, features = ["derive"] }
 thiserror = { workspace = true }
 

@@ -15,6 +15,7 @@ use std::path::Path;
 use std::sync::{Arc, Mutex, RwLock};
 
 use atomos_cryptography::password::Cost;
+use atomos_cryptography::secret::SecretBox;
 use atomos_cryptography::tls::Uninterrupted;
 use atomos_keyring::credentials::Table;
 use atomos_keyring::early::{self, Giving};
@@ -24,7 +25,6 @@ use atomos_keyring::keep::{self, Keeper};
 use atomos_keyring::runtime::{self, Kept, Place};
 use atomos_testkit::timeout::Timeout;
 use atomos_vault::{EarlyKey, Runtime, Vault};
-use secrecy::{ExposeSecret as _, SecretBox};
 
 /// A vault with one entry, at the floor's cost.
 fn a_vault() -> Vault {

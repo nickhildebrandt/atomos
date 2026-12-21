@@ -23,12 +23,12 @@ use std::path::Path;
 
 use anyhow::{Context as _, Result};
 use atomos_config::edit::{Operation, Path as At, Replacement, Scalar, Value};
+use atomos_cryptography::secret::SecretString;
 use atomos_output::{Output, Summary};
 use atomos_vault::administrator::{
     Acknowledgement, PrivateKey, PublicKey, Recovery, RecoveryKey, RecoveryUse, Rotation, covered,
 };
 use atomos_vault::project;
-use secrecy::ExposeSecret as _;
 
 use super::{
     ADMITTING, PRIVATE, READABLE, RECOVERY, Undoing, acting, admitted_in, admittee, appended,
@@ -391,14 +391,13 @@ pub(crate) fn admitted(
 /// otherwise.
 pub(crate) fn typed(file: Option<&Path>, asking: &Asking) -> Result<RecoveryKey> {
     let written = if let Some(file) = file {
-        secrecy::SecretString::from(
+        SecretString::from(
             std::fs::read_to_string(file)
                 .with_context(|| format!("reading the recovery key from {}", file.display()))?,
         )
     } else {
         asking.ready(&[TYPED])?;
-        let asked = Asking::secret(TYPED)?;
-        secrecy::SecretString::from(asked.expose_secret().to_owned())
+        Asking::secret(TYPED)?
     };
     RecoveryKey::read(written.expose_secret()).context("reading the recovery key")
 }

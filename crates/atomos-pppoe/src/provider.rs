@@ -8,8 +8,8 @@
 use std::net::Ipv4Addr;
 use std::sync::PoisonError;
 
+use atomos_cryptography::secret::SecretBox;
 use openssl::hash::{MessageDigest, hash};
-use secrecy::{ExposeSecret as _, SecretBox};
 
 use crate::frame::{
     control, control_packet, ethernet, ethernet_frame, header, option, options, pap, pppoe,
@@ -567,8 +567,8 @@ fn session_frame(to: [u8; 6], session: u16, ppp: &[u8]) -> Vec<u8> {
 mod tests {
     use std::net::Ipv4Addr;
 
+    use atomos_cryptography::secret::SecretBox;
     use openssl::hash::{MessageDigest, hash};
-    use secrecy::SecretBox;
 
     use super::{
         AC_NAME, CHALLENGE, CHAP, CHAP_MD5, CONFIGURE_ACK, CONFIGURE_NAK, CONFIGURE_REJECT,

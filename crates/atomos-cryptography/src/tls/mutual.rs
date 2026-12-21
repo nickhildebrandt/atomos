@@ -45,11 +45,11 @@ use openssl::ssl::{
 };
 use openssl::x509::X509StoreContextRef;
 use openssl::x509::store::X509StoreBuilder;
-use secrecy::{ExposeSecret as _, SecretString};
 
 use super::admission::{self, Admission, Admitted, Credential, Refusal};
 use super::{Error, Stream, unmade, unmet};
 use crate::policy;
+use crate::secret::SecretString;
 
 /// The key a machine's receiver answers with: what its project makes for it
 /// and keeps in its vault.
@@ -376,11 +376,11 @@ mod tests {
 
     use atomos_testkit::timeout::Timeout;
     use openssl::ssl::{SslConnector, SslMethod, SslVerifyMode, SslVersion};
-    use secrecy::{SecretBox, SecretString};
 
     use super::super::admission::{self, Admission, Admitted, Asked, Credential, Refusal};
     use super::super::{Error, Uninterrupted, hello};
     use super::{Identity, Pin, Pinned, Receiver, now};
+    use crate::secret::{SecretBox, SecretString};
 
     /// The administrator `seed`'s key, as a seed, and its public half.
     fn administrator(seed: u8) -> (SecretBox<[u8; 32]>, [u8; 32]) {
@@ -771,7 +771,7 @@ mod tests {
         let (receiver, key, _) = receiver();
         let said = format!("{receiver:?}");
         assert!(said.starts_with("Receiver { pin: Pin(SHA256:"), "{said}");
-        assert!(!said.contains(&secrecy::ExposeSecret::expose_secret(&key)[30..60]));
+        assert!(!said.contains(&key.expose_secret()[30..60]));
         // A machine's name no certificate can hold makes no receiver.
         let long = Receiver::new(&"a".repeat(65), &key, Vec::new(), Vec::new())
             .map(|_| ())

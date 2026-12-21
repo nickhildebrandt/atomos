@@ -10,10 +10,10 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+use atomos_cryptography::secret::SecretBox;
 use atomos_vault::administrator::{
     Administrator, Commit, Day, Error, PrivateKey, PublicKey, Signature,
 };
-use secrecy::{ExposeSecret as _, SecretBox};
 
 fn fixture(name: &str) -> Vec<u8> {
     std::fs::read(

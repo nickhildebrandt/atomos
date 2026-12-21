@@ -23,9 +23,6 @@ atomos-vault = { workspace = true }
 # What the program says to `--version`, as every atomos program says it
 # (decision 0068).
 atomos-version = { workspace = true }
-# The passphrase, from whoever gives it, held as the vault holds its keys:
-# never printed by accident, wiped when it goes (decision 0012).
-secrecy = { workspace = true }
 thiserror = { workspace = true }
 # The buffers a passphrase passes through on its way in, wiped as well.
 zeroize = { workspace = true }

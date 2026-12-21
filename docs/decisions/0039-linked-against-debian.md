@@ -16,8 +16,8 @@ the owner's rule of 2026-10-18 (CONTRIBUTING §3), Q-192, Q-203
 Until now atomos compiled the C it needed into its programs: libzstd from
 `zstd-sys`'s bundled sources, jemalloc from `tikv-jemalloc-sys`'s, `ring`'s
 assembly and C, and the four programs that go into an image — `atomos-init`,
-`atomos-testd`, `atomos-keyring`, `atomos-dyndns` — static against musl, so
-that each carried its own C library. Every one of those copies is a copy
+`atomos-testd`, `atomos-keyring`, `atomos-dyndns` — static, so that each
+carried a C library of its own. Every one of those copies is a copy
 Debian's security updates do not reach: a flaw in libzstd is fixed in Debian
 the day it is announced, and in atomos only when somebody notices, bumps a
 crate and builds again.
@@ -33,7 +33,7 @@ libraries Debian ships, as shared objects:**
 
 | Library | Debian package | Through | Was |
 | --- | --- | --- | --- |
-| The C library and the dynamic loader | `libc6` | the target | musl, static, for the image's programs |
+| The C library and the dynamic loader | `libc6` | the target | a static C library, for the image's programs |
 | libzstd | `libzstd1` (`libzstd-dev`) | `zstd`, feature `pkg-config` | `zstd-sys`'s bundled sources |
 | liblzma | `liblzma5` (`liblzma-dev`) | `liblzma`, which asks `pkg-config` | `lzma-rust2`, in Rust |
 | zlib | `zlib1g` (`zlib1g-dev`) | `flate2`, feature `zlib` | `miniz_oxide`, in Rust |
@@ -66,10 +66,13 @@ libraries Debian ships, as shared objects:**
 
 - **Static, as before**: one file that runs anywhere — and a copy of every
   library that Debian's updates never touch. Ruled out by the rule.
-- **Static against musl for `atomos-init` alone**, which runs before the root
-  is mounted: the one place a static program is simplest. Ruled out by the
+- **Static for `atomos-init` alone**, which runs before the root is
+  mounted: the one place a static program is simplest. Ruled out by the
   same rule — the owner wrote "everywhere" — and unnecessary: the loader and
-  the C library are two files the image has anyway.
+  the C library are two files the image has anyway. Asked again as the
+  simplification audit's E1 -- glibc's static-pie, 1.57 MB less in every
+  UKI's initramfs -- and kept out by the owner on 2026-12-20: the rule
+  stands ([0156](0156-simplification-audit-first-measured-cuts.md)).
 
 ## What it costs
 

@@ -38,9 +38,8 @@ use std::os::unix::fs::{
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use atomos_cryptography::secret::{self, KEY};
+use atomos_cryptography::secret::{self, KEY, SecretBox};
 use atomos_cryptography::{random, seal};
-use secrecy::{ExposeSecret as _, SecretBox};
 
 use super::Error;
 
@@ -366,7 +365,6 @@ mod tests {
     use std::path::{Path, PathBuf};
 
     use atomos_testkit::timeout::Timeout;
-    use secrecy::ExposeSecret as _;
 
     use super::{JournalKey, Keyring, Refusal, checked};
     use crate::edit::Error;

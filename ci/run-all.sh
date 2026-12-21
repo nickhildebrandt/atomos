@@ -501,6 +501,11 @@ BREAKERS=(
     "check_api_standard|breaker_api_standard_moved|-|docs/api/standard.md is not there"
     "check_manual_style|breaker_manual_style_moved|-|manual/.vale.ini is not there"
     "check_manual|breaker_manual_moved|-|manual/book.toml is not there"
+    "check_one_colour_policy|breaker_colour_by_default|-|clap has its color feature in a program a release ships"
+    "check_one_colour_policy|breaker_colour_renamed|-|clap has its color feature in a program a release ships"
+    "check_one_colour_policy|breaker_colour_through_a_member|-|clap has its color feature in a program a release ships"
+    "check_one_colour_policy|breaker_colour_unlocked|-|because --locked was passed to prevent this"
+    "check_one_colour_policy|breaker_colour_nothing_shipped|-|could not be read (ci/release-flags.sh): FileNotFoundError"
 )
 
 ask_breakers() {
@@ -1450,9 +1455,6 @@ check_dependency_direction() {
         # daemon's server and the installer's probe. It decides and does
         # nothing, and says an error with its causes as every crate does.
         "atomos-dhcp: atomos-journal"
-        # §5 lets the installer depend on atomos-settings and atomos-tui too;
-        # it links neither, and the edge is added here when it does.
-        "atomos-installer: atomos-output atomos-version"
         # The workspace's own tasks, never shipped (decision 0070): the
         # manual built from atomos-cli's grammar (decision 0071), shown as
         # every tool shows what it does, and its last word said as every
@@ -1483,11 +1485,12 @@ check_dependency_direction() {
         # process, a file or the network through.
         "atomos-yaml:"
         # How every tool shows what it does, and how every tool asks (§6b):
-        # leaves but for the kernel's interface (a terminal's size, its echo),
-        # so that every tool can use them and none of them can reach into
-        # what it shows.
+        # leaves but for the kernel's interface (a terminal's size, its echo)
+        # and, for the asking, the box a typed secret is kept in (decision
+        # 0156), so that every tool can use them and none of them can reach
+        # into what it shows.
         "atomos-output: atomos-syscall"
-        "atomos-tui: atomos-syscall"
+        "atomos-tui: atomos-syscall atomos-cryptography"
         # The kernel's interface (decision 0125): every system call atomos
         # makes beyond the standard library's, and the one crate whose unsafe
         # code makes them (§3, §15.1). A leaf any crate may reach, PID 1's
@@ -6421,10 +6424,106 @@ for name in sorted(fuzz.keys() & workspace.keys()):
     done <<<"$found"
 }
 
+# Decision 0156: clap without its colour in every program a release ships,
+# so that atomos-output's NO_COLOR and TERM=dumb are the one colour policy
+# and `--help` is plain text. A test build may unify it back -- libtest-mimic
+# asks for clap's defaults, and a test's output is no terminal -- so the
+# graph held is the shipped programs' alone, as a release builds them. The
+# list is read by the pipeline's own reader from the tree's manifests, and
+# the features by Cargo's resolver, so that a renamed dependency or one
+# reached through another crate is seen as Cargo sees it.
+check_one_colour_policy() {
+    ask_breakers check_one_colour_policy || return
+    local shipped package packages=() features
+    # shellcheck source=ci/release-flags.sh
+    . "$PIPELINE_ROOT/ci/release-flags.sh"
+    if ! shipped="$(release_programs "$REPO_ROOT" 2>&1)"; then
+        fail "one colour policy: the programs a release ships could not be read (ci/release-flags.sh): $(tail -n 1 <<<"$shipped")"
+        return
+    fi
+    while read -r package _; do
+        packages+=(-p "$package")
+    done <<<"$shipped"
+    if ! features="$(cd "$REPO_ROOT" && cargo tree --locked --offline "${packages[@]}" \
+        -e normal,build,features -i clap_builder --target x86_64-unknown-linux-gnu 2>&1)"; then
+        fail "cargo tree could not say clap's features in the programs a release ships (decision 0156): $(grep -m 1 '^error' <<<"$features")"
+        note "$(tail -n 5 <<<"$features")"
+        return
+    fi
+    if grep -q 'clap_builder feature "color"' <<<"$features"; then
+        fail "clap has its color feature in a program a release ships (decision 0156)"
+        action "cargo tree -e features -i clap_builder names what asks for it; atomos-output alone decides whether a terminal is coloured"
+    else
+        note "clap has no color feature in the programs a release ships: atomos-output's is the one colour policy"
+    fi
+}
+
+# The colour policy's breakers' workspace: the program a release ships,
+# `atomos` of atomos-cli, and stand-ins for clap and clap_builder by path --
+# clap's `color` on by default and handed to clap_builder's, as the real
+# crates have it -- so that Cargo resolves the features offline with
+# nothing fetched, by the toolchain the project pins. <dependencies> are
+# atomos-cli's; a library member, atomos-grammar, takes <grammar's> where
+# they are given. The lock is written where <locked> is 1.
+colour_breakers_workspace() {
+    local root="$1" dependencies="$2" grammar="${3:-}" locked="${4:-1}" crate
+    mkdir -p "$root/stand-ins/clap/src" "$root/stand-ins/clap_builder/src" "$root/crates/atomos-cli/src"
+    cp "$PIPELINE_ROOT/rust-toolchain.toml" "$root/"
+    printf '[workspace]\nresolver = "3"\nmembers = ["crates/*", "stand-ins/*"]\n' >"$root/Cargo.toml"
+    printf '[package]\nname = "clap_builder"\nversion = "4.6.7"\nedition = "2024"\n\n[features]\ncolor = []\n' \
+        >"$root/stand-ins/clap_builder/Cargo.toml"
+    printf '[package]\nname = "clap"\nversion = "4.6.7"\nedition = "2024"\n\n[dependencies]\nclap_builder = { path = "../clap_builder" }\n\n[features]\ndefault = ["color"]\ncolor = ["clap_builder/color"]\n' \
+        >"$root/stand-ins/clap/Cargo.toml"
+    printf '[package]\nname = "atomos-cli"\nversion = "0.0.0"\nedition = "2024"\n\n[[bin]]\nname = "atomos"\npath = "src/main.rs"\n\n[package.metadata.deb]\nassets = [["target/release/atomos", "usr/bin/", "755"]]\n\n[dependencies]\n%s\n' \
+        "$dependencies" >"$root/crates/atomos-cli/Cargo.toml"
+    printf 'fn main() {}\n' >"$root/crates/atomos-cli/src/main.rs"
+    if [ -n "$grammar" ]; then
+        mkdir -p "$root/crates/atomos-grammar/src"
+        printf '[package]\nname = "atomos-grammar"\nversion = "0.0.0"\nedition = "2024"\n\n[dependencies]\n%s\n' \
+            "$grammar" >"$root/crates/atomos-grammar/Cargo.toml"
+    fi
+    for crate in "$root"/stand-ins/*/src "$root"/crates/atomos-grammar/src; do
+        [ -d "$crate" ] && : >"$crate/lib.rs"
+    done
+    [ "$locked" = 1 ] && (cd "$root" && cargo generate-lockfile --offline --quiet)
+    return 0
+}
+# clap as it comes, its default features and with them `color`.
+breaker_colour_by_default() {
+    colour_breakers_workspace "$1" 'clap = { path = "../../stand-ins/clap" }'
+    check_one_colour_policy
+}
+# The feature asked by name, under another name for the crate.
+breaker_colour_renamed() {
+    colour_breakers_workspace "$1" \
+        'arguments = { package = "clap", path = "../../stand-ins/clap", default-features = false, features = ["color"] }'
+    check_one_colour_policy
+}
+# The program's own clap without it, and a library it links asking for it:
+# Cargo unifies the two, and the program is built with the colour.
+breaker_colour_through_a_member() {
+    colour_breakers_workspace "$1" \
+        'clap = { path = "../../stand-ins/clap", default-features = false }
+atomos-grammar = { path = "../atomos-grammar" }' \
+        'clap = { path = "../../stand-ins/clap", default-features = false, features = ["color"] }'
+    check_one_colour_policy
+}
+# A workspace whose lock was never written: Cargo cannot say, and nothing
+# said is no pass.
+breaker_colour_unlocked() {
+    colour_breakers_workspace "$1" 'clap = { path = "../../stand-ins/clap", default-features = false }' "" 0
+    check_one_colour_policy
+}
+# No manifest says what a release ships.
+breaker_colour_nothing_shipped() {
+    check_one_colour_policy
+}
+
 stage_deps() {
     check_manifests
     check_fuzz_lock
     check_forks
+    check_one_colour_policy
     check_adopted
     check_dependency_docs
     check_linked_from_debian
@@ -7071,17 +7170,13 @@ check_documented_transcripts() {
 #
 # The programs asked are the ones a release ships, ci/release-flags.sh's one
 # list, but those that take no --version -- each named here with why, and
-# held to be on the list -- and with those a release carries elsewhere, each
-# named with where.
+# held to be on the list.
 check_version_identity() {
     local pattern="$REPO_ROOT/ci/release-identity.ere"
     # Shipped, and asked nothing: PID 1's arguments are the kernel's, and it
     # never exits; it says the same line as the first it writes to the
     # journal (atomos-init's identity()).
     local -A unasked=([atomos-init]="PID 1, whose arguments are the kernel's")
-    # Not in the Debian package, and asked all the same: the installer the
-    # installer stick boots carries.
-    local -A elsewhere=([atomos-installer]="atomos-installer")
     local shipped package program programs=() packages=()
     # shellcheck source=ci/release-flags.sh
     . "$REPO_ROOT/ci/release-flags.sh"
@@ -7101,10 +7196,6 @@ check_version_identity() {
         programs+=("$program")
         packages+=(-p "$package")
     done <<<"$shipped"
-    for program in "${!elsewhere[@]}"; do
-        programs+=("$program")
-        packages+=(-p "${elsewhere[$program]}")
-    done
     if [ -z "${ATOMOS_COMMIT:-}" ] || [ -z "${ATOMOS_COMMIT_DATE:-}" ]; then
         fail "version identity: the run stated no revision (state_the_revision, decision 0068)"
         return
@@ -8031,9 +8122,9 @@ oracle_groups() {
         # Every template the engine's cases record, rendered again by Jinja2
         # itself: Debian's python3-jinja2 (decision 0030).
         "atomos-jinja:python3/jinja2"
-        # The JUnit report atomos test writes, read by Python's XML parser as
-        # a CI's reader reads it.
-        "atomos-cli:python3:python_s_xml_reader"
+        # The JUnit report atomos test writes, read by libxml2's xmllint as
+        # a CI's reader reads it (decision 0156).
+        "atomos-cli:/usr/bin/xmllint:xmllint_reads_the_junit_report"
     )
 }
 

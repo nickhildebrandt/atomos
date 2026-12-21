@@ -55,7 +55,7 @@ use std::fmt;
 use std::net::{IpAddr, Ipv6Addr};
 use std::sync::Arc;
 
-use atomos_cryptography::{ExposeSecret as _, SecretBox};
+use atomos_cryptography::secret::SecretBox;
 
 /// A proxy: where it is, who it takes a request from, and what is not
 /// asked through it.
@@ -817,7 +817,6 @@ impl Untunnelled {
 
 #[cfg(test)]
 mod tests {
-    use atomos_cryptography::ExposeSecret as _;
     use proptest::prelude::*;
 
     use super::{Malformed, Proxies, Proxy, Unforwarded, Unreadable, Untunnelled, ended, status};

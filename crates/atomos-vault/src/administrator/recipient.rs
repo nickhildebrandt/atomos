@@ -12,10 +12,10 @@
 //! public points, encrypts the vault's key. Only the holder of the private
 //! half agrees the same secret.
 
+use atomos_cryptography::secret::SecretBox;
 use openssl::derive::Deriver;
 use openssl::pkey::{Id, PKey, Private};
 use openssl::symm::Cipher;
-use secrecy::{ExposeSecret as _, SecretBox};
 
 use super::key::{PrivateKey, PublicKey};
 use super::{Error, unusable};
@@ -96,7 +96,8 @@ pub(crate) fn unwrap(holder: &PrivateKey, stanza: &Stanza) -> Option<SecretBox<[
     if opened.expose_secret().len() != KEY {
         return None;
     }
-    secrecy::ExposeSecretMut::expose_secret_mut(&mut key).copy_from_slice(opened.expose_secret());
+    key.expose_secret_mut()
+        .copy_from_slice(opened.expose_secret());
     Some(key)
 }
 
@@ -128,7 +129,7 @@ fn wrapping_key(
         Some(LABEL),
         openssl::kdf::HkdfMode::ExtractAndExpand,
         None,
-        secrecy::ExposeSecretMut::expose_secret_mut(&mut tweak),
+        tweak.expose_secret_mut(),
     )?;
     let tweak = PKey::private_key_from_raw_bytes(tweak.expose_secret(), Id::X25519)?;
     let tweaked = agreed(&tweak, shared.expose_secret())?;
@@ -142,14 +143,14 @@ fn wrapping_key(
         Some(LABEL),
         openssl::kdf::HkdfMode::ExtractAndExpand,
         None,
-        secrecy::ExposeSecretMut::expose_secret_mut(&mut key),
+        key.expose_secret_mut(),
     )?;
     Ok(key)
 }
 
 #[cfg(test)]
 mod tests {
-    use secrecy::{ExposeSecret as _, SecretBox};
+    use atomos_cryptography::secret::SecretBox;
 
     use super::{KEY, Stanza, unwrap, wrap, wrapped};
     use crate::administrator::PrivateKey;

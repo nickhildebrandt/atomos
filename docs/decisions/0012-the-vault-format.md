@@ -114,7 +114,7 @@ input like any other.
 | --- | --- | --- |
 | `argon2` | The key derivation decision 0001 fixed | RustCrypto's, pure Rust, and the only maintained implementation with PHC parsing |
 | `chacha20poly1305` | Reading a vault sealed before Q-236, to seal it again | RustCrypto's XChaCha20-Poly1305, which sealed every vault until 2026-10-28. Sealing is OpenSSL's AES-256-GCM-SIV (decision 0040). *Removed 2026-12-20 with the read, by [0082](0082-no-compatibility-before-1-0.md)* |
-| `secrecy` | Keys in memory | Named by the master prompt. A key that cannot be printed by accident |
+| `secrecy` | Keys in memory | Named by the master prompt. A key that cannot be printed by accident. *Folded 2026-12-20 into `atomos_cryptography::secret::SecretBox`, atomos's own box over `zeroize`, by [0156](0156-simplification-audit-first-measured-cuts.md)* |
 | `zeroize` | The same | Named by the master prompt. Memory that does not keep a copy |
 | `rustix` | `getrandom(2)` for salts and nonces | **Already in this workspace** (decision 0011), so no second version of anything comes with it |
 | `base64ct` | The encoding in the file | Already under `argon2`, so it is one crate rather than a second; and its encoding is constant-time, which is the property one wants around key material |

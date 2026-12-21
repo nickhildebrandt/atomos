@@ -13,11 +13,11 @@
 //! encrypts with it. The structure is DER written here field by field --
 //! OpenSSL's own writer offers PBKDF2 alone -- and OpenSSL reads it back.
 
+use atomos_cryptography::secret::{SecretBox, SecretString};
 use openssl::bn::{BigNum, BigNumContext};
 use openssl::pkey::{Id, PKey, Private};
 use openssl::sign::{Signer, Verifier};
 use openssl::symm::Cipher;
-use secrecy::{ExposeSecret as _, SecretBox, SecretString};
 
 use super::wire::{Reader, put_string};
 use super::{Error, unusable};
@@ -261,7 +261,7 @@ impl PrivateKey {
                 what: "the key's seed is not an Ed25519 seed's length".to_owned(),
             })?;
         let mut seed = SecretBox::new(Box::new([0u8; ED25519]));
-        secrecy::ExposeSecretMut::expose_secret_mut(&mut seed).copy_from_slice(held);
+        seed.expose_secret_mut().copy_from_slice(held);
         Ok(seed)
     }
 
@@ -320,7 +320,7 @@ impl PrivateKey {
             SCRYPT_R,
             SCRYPT_P,
             SCRYPT_MEMORY,
-            secrecy::ExposeSecretMut::expose_secret_mut(&mut derived),
+            derived.expose_secret_mut(),
         )
         .map_err(unusable("the key could not be derived from the passphrase"))?;
         let plain = SecretBox::new(Box::new(
@@ -466,9 +466,9 @@ fn unsalted(error: atomos_cryptography::random::Unavailable) -> Error {
 
 #[cfg(test)]
 mod tests {
+    use atomos_cryptography::secret::SecretBox;
     use openssl::derive::Deriver;
     use openssl::pkey::{Id, PKey};
-    use secrecy::{ExposeSecret as _, SecretBox};
 
     use super::{PrivateKey, PublicKey, unsalted};
     use crate::administrator::Error;

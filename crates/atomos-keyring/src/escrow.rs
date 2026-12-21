@@ -257,7 +257,6 @@ mod tests {
 
     use atomos_vault::administrator::PrivateKey;
     use atomos_vault::sealing::{self, ESCROW, SEALING_KEY};
-    use secrecy::ExposeSecret as _;
 
     use super::{Error, escrow, withdraw};
 

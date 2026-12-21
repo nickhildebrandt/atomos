@@ -40,7 +40,7 @@ check.
 | --- | --- |
 | A finished image is one file | The UKI: kernel, initramfs, root filesystem and command line in one `.efi` the firmware loads ([the UKI](../output/uki.md)) |
 | The machine's bindings are a file | [`atomos-settings`](../settings.md): the name, the wiring, the disks, how the vault opens |
-| The program that binds a machine | `atomos-installer`, its own crate, with the terminal interface — and §7's rule that it confirms every binding live |
+| The program that binds a machine | atomos Setup (roadmap M8.24; the `atomos-installer` stub removed by decision 0156), with the terminal interface — and §7's rule that it confirms every binding live |
 | An image can be booted and asked | [`atomos-testd`](../boot/testd.md) answers the claims a configuration produced, on the machine |
 
 ## The steps
@@ -82,8 +82,8 @@ Two questions this step has to answer, and both are design rather than typing:
   installer mounts — which is not one file any more, and "one file a machine
   boots" is a property this project has defended everywhere else.
 - **What the live system is.** It is an atomos image like any other — the same
-  kernel, the same init, the same read-only root — with `atomos-installer` as
-  what it runs instead of a machine's services. Which makes it the first image
+  kernel, the same init, the same read-only root — with the installer (atomos
+  Setup, M8.24) as what it runs instead of a machine's services. Which makes it the first image
   built from something other than an operator's YAML, and that is worth saying
   out loud rather than discovering.
 

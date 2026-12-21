@@ -39,7 +39,6 @@ use openssl::x509::extension::{
     BasicConstraints, ExtendedKeyUsage, KeyUsage, SubjectAlternativeName,
 };
 use openssl::x509::{X509, X509NameBuilder, X509Ref};
-use secrecy::ExposeSecret as _;
 
 use crate::secret;
 
@@ -332,9 +331,8 @@ fn after(one: &Asn1TimeRef, other: &Asn1TimeRef) -> Result<bool, openssl::error:
 
 #[cfg(test)]
 mod tests {
-    use secrecy::SecretBox;
-
     use super::{Admission, Admitted, Asked, LONGEST, Refusal, issued, judged};
+    use crate::secret::SecretBox;
 
     /// An administrator's key, its seed `seed` repeated, and its public
     /// half.

@@ -16,13 +16,13 @@ mod common;
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::Path;
 
+use atomos_cryptography::secret::SecretBox;
 use atomos_testkit::sealed::{
     ACTIVE, ARCHIVED, RESTARTED, TAG_FAILED, UNSEALED, VERIFICATION_KEY, final_seal_cut,
     put_away_empty,
 };
 use atomos_vault::administrator::PrivateKey;
 use atomos_vault::sealing::{self, VerificationKey};
-use secrecy::SecretBox;
 
 use common::{Workspace, administrator_key, exited_as, says_whole};
 
@@ -52,7 +52,7 @@ fn journal_copied(at: &Path, files: &[(&str, &[u8])]) -> String {
     let written = holder
         .written(&SecretBox::from(Box::<str>::from(PHRASE)))
         .expect("written");
-    std::fs::write(&key_file, secrecy::ExposeSecret::expose_secret(&written)).expect("the key");
+    std::fs::write(&key_file, written.expose_secret()).expect("the key");
     std::fs::set_permissions(&key_file, std::fs::Permissions::from_mode(0o600)).expect("its own");
     let copy = at.join("copy");
     std::fs::create_dir_all(&copy).expect("a copy");

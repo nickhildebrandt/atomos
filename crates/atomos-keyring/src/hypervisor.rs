@@ -11,7 +11,7 @@ use std::fs;
 use std::io;
 use std::path::Path;
 
-use secrecy::SecretBox;
+use atomos_cryptography::secret::SecretBox;
 use zeroize::Zeroizing;
 
 /// The credential's name, as the configuration's summary says it (Q-123).
@@ -58,8 +58,6 @@ pub(crate) fn passphrase(directory: Option<&Path>) -> Result<SecretBox<str>, Mis
 #[cfg(test)]
 mod tests {
     use std::{fs, io};
-
-    use secrecy::ExposeSecret as _;
 
     use super::{Missing, NAME, passphrase};
 

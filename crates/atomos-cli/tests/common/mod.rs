@@ -92,7 +92,7 @@ pub(crate) const PHRASE: &str = "a passphrase for a test";
 pub(crate) fn opened(file: &Path) -> atomos_vault::administrator::PrivateKey {
     atomos_vault::administrator::PrivateKey::read(
         &std::fs::read_to_string(file).expect("the key"),
-        &secrecy::SecretBox::new(Box::from(PHRASE)),
+        &atomos_cryptography::secret::SecretBox::new(Box::from(PHRASE)),
     )
     .expect("it opens")
 }

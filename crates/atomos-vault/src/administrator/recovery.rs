@@ -28,7 +28,7 @@
 //! Why Bech32m rather than BIP-39's words or base32 with a digest after it is
 //! argued in [decision 0060](../../../../docs/decisions/0060-the-administrators-keys.md).
 
-use secrecy::{ExposeSecret as _, SecretString};
+use atomos_cryptography::secret::SecretString;
 
 use super::key::ED25519;
 use super::{ADMISSION, Administrator, Appointment, Day, Error, PrivateKey, PublicKey, Signature};
@@ -459,7 +459,7 @@ impl Acknowledgement {
 /// finds mistakes, written to its specification and held to its test
 /// vectors.
 mod bech32m {
-    use secrecy::{ExposeSecret as _, SecretBox, SecretString};
+    use atomos_cryptography::secret::{SecretBox, SecretString};
 
     use super::{ED25519, Error};
 
@@ -627,7 +627,8 @@ mod bech32m {
             bits += 5;
             if bits >= 8 {
                 bits -= 8;
-                let byte = secrecy::ExposeSecretMut::expose_secret_mut(&mut seed)
+                let byte = seed
+                    .expose_secret_mut()
                     .get_mut(filled)
                     .ok_or_else(refused)?;
                 *byte = u8::try_from((accumulated >> bits) & 0xff).unwrap_or(0);
@@ -655,8 +656,6 @@ mod bech32m {
 
 #[cfg(test)]
 mod tests {
-    use secrecy::ExposeSecret as _;
-
     use super::{Acknowledgement, Recovery, RecoveryKey, RecoveryUse, Rotation, covered};
     use crate::administrator::rights::Grants;
     use crate::administrator::{Administrator, Appointment, Error, PrivateKey, Signature};
@@ -1036,8 +1035,6 @@ mod tests {
     mod bech32m {
         //! The encoding on its own, held to BIP-350's vectors.
 
-        use secrecy::ExposeSecret as _;
-
         use super::super::bech32m::{bytes, decoded, encoded, ordinal, regrouped};
 
         #[test]
@@ -1146,7 +1143,6 @@ mod tests {
         //! makes of it (§7: every parser boundary).
 
         use proptest::prelude::*;
-        use secrecy::ExposeSecret as _;
 
         use super::super::{RecoveryKey, bech32m};
         use crate::administrator::PrivateKey;

@@ -16,10 +16,10 @@ atomos-journal = { workspace = true }
 # for those `ci/cryptography-dependents.tsv` names with the row of the
 # phase-2 plan that moves them here.
 openssl = { workspace = true }
-# A key leaves no copy behind when it goes, and cannot be printed by
-# accident (§4a: secrets in memory).
-secrecy = { workspace = true }
 thiserror = { workspace = true }
+# A secret's memory wiped when it goes, by volatile writes the compiler
+# keeps: what `secret::SecretBox` is built on (decision 0156).
+zeroize = { workspace = true }
 
 [dev-dependencies]
 # How long a test waits, and the TLS fixtures several crates' tests share:

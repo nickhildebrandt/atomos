@@ -43,7 +43,9 @@ pub(crate) fn its_provider(at: &Path, proof: Proof) -> Concentrator {
         at,
         Terms {
             account: "atomos".to_owned(),
-            password: secrecy::SecretBox::new(Box::from(&b"the ISP's password"[..])),
+            password: atomos_cryptography::secret::SecretBox::new(Box::from(
+                &b"the ISP's password"[..],
+            )),
             proof,
             beyond: false,
         },

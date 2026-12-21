@@ -237,7 +237,6 @@ dependencies = [
  "proptest",
  "pulldown-cmark",
  "roff",
- "secrecy",
  "serde",
  "serde_json",
  "tempfile",
@@ -359,7 +358,6 @@ dependencies = [
  "hex",
  "indoc",
  "proptest",
- "secrecy",
  "serde",
  "serde_json",
  "tempfile",
@@ -375,9 +373,9 @@ dependencies = [
  "hex",
  "openssl",
  "proptest",
- "secrecy",
  "tempfile",
  "thiserror",
+ "zeroize",
 ]
 
 [[package]]
@@ -626,15 +624,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "atomos-installer"
-version = "0.1.0"
-dependencies = [
- "atomos-output",
- "atomos-testkit",
- "atomos-version",
-]
-
-[[package]]
 name = "atomos-jinja"
 version = "0.1.0"
 dependencies = [
@@ -665,7 +654,6 @@ dependencies = [
  "atomos-version",
  "openssl",
  "proptest",
- "secrecy",
  "tempfile",
  "thiserror",
  "zeroize",
@@ -710,7 +698,6 @@ dependencies = [
  "liblzma",
  "openssl",
  "proptest",
- "secrecy",
  "serde_json",
  "syn 3.0.10",
  "tempfile",
@@ -843,7 +830,6 @@ dependencies = [
  "atomos-testkit",
  "openssl",
  "proptest",
- "secrecy",
  "tempfile",
 ]
 
@@ -1074,8 +1060,8 @@ dependencies = [
 name = "atomos-tui"
 version = "0.1.0"
 dependencies = [
+ "atomos-cryptography",
  "atomos-syscall",
- "secrecy",
  "thiserror",
  "zeroize",
 ]
@@ -1124,9 +1110,9 @@ dependencies = [
  "hex",
  "openssl",
  "proptest",
- "secrecy",
  "tempfile",
  "thiserror",
+ "zeroize",
 ]
 
 [[package]]
@@ -3301,15 +3287,6 @@ name = "scopeguard"
 version = "1.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "94143f37725109f92c262ed2cf5e59bce7498c01bcc1502d7b9afe439a4e9f49"
-
-[[package]]
-name = "secrecy"
-version = "0.10.3"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e891af845473308773346dc847b2c23ee78fe442e0472ac50e22a18a93d3ae5a"
-dependencies = [
- "zeroize",
-]
 
 [[package]]
 name = "serde"

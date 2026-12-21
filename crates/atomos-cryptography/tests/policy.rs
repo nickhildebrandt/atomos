@@ -146,7 +146,7 @@ fn a_held_row_says_what_the_profile_its_code_reads_says() {
 fn the_code_does_what_its_profile_says() {
     // A seal is a nonce, the sealed bytes and a tag, of the profile's
     // lengths, under a key of its cipher's.
-    let key = secrecy::SecretBox::new(Box::new([1; secret::KEY]));
+    let key = secret::SecretBox::new(Box::new([1; secret::KEY]));
     let sealed = seal::seal(&key, b"plain", b"about").expect("sealed");
     assert_eq!(sealed.len(), policy::SEAL.nonce + 5 + policy::SEAL.tag);
     assert_eq!(policy::SEAL.aead.key(), secret::KEY);

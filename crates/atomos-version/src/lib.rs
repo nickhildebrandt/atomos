@@ -5,9 +5,9 @@
 //! ([decision 0068](../../../docs/decisions/0068-every-program-names-its-commit.md)).
 //!
 //! `atomos --version` and each program beside it -- `atomos-testd`,
-//! `atomos-keyring`, `atomos-dyndns`, `atomos-pools`, `atomos-installer`,
-//! `atomos-update`, and `atomos-init` in the first line it writes to the
-//! journal -- say the same line, through [`Identity`]:
+//! `atomos-keyring`, `atomos-dyndns`, `atomos-pools`, `atomos-update`, and
+//! `atomos-init` in the first line it writes to the journal -- say the same
+//! line, through [`Identity`]:
 //!
 //! ```text
 //! atomos 0.1.0 (7d6ca9a5fba5136ca01cf9e01841ccc61f334bbf 2026-12-13)

@@ -8,10 +8,8 @@
 //! Moved here from the vault (decision 0074), byte for byte: a passphrase
 //! gives the key it gave.
 
-use secrecy::{ExposeSecret as _, SecretBox};
-
 use crate::policy;
-use crate::secret::{KEY, Key};
+use crate::secret::{KEY, Key, SecretBox};
 
 /// The derivation's name, as a PHC string writes it.
 pub const PHC_NAME: &str = "argon2id";
@@ -207,9 +205,8 @@ fn argon2id(passphrase: &SecretBox<str>, cost: Cost, salt: &[u8]) -> Result<Key,
 
 #[cfg(test)]
 mod tests {
-    use secrecy::{ExposeSecret as _, SecretBox};
-
     use super::{Cost, Error, SALT, Salt, argon2id, derive};
+    use crate::secret::SecretBox;
 
     fn phrase(text: &str) -> SecretBox<str> {
         SecretBox::new(Box::from(text))

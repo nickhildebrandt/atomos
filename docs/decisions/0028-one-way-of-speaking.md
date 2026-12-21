@@ -66,7 +66,9 @@ Both on the libraries the ecosystem uses for exactly this: **`indicatif`** for
 the drawing and **`console`** for widths, colour and whether a stream is a
 terminal (console-rs's pair, the one most Rust command lines draw with), and
 **`tracing-subscriber`**'s registry for receiving the log. `atomos-tui` rests on
-`rustix` for the terminal's echo, `secrecy` and `zeroize`. *Alternative:*
+`rustix` for the terminal's echo, `secrecy` and `zeroize` (since
+[0156](0156-simplification-audit-first-measured-cuts.md), `atomos-cryptography`'s
+`SecretBox` in place of `secrecy`). *Alternative:*
 drawing with `\r` ourselves — a terminal library's worth of edge cases; or
 `ratatui` now, which is the installer's when it comes and more than a prompt
 needs.

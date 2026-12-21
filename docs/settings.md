@@ -54,10 +54,10 @@ or two parsers drift and the difference is a machine that does not come up
 (§5, Q-054).
 
 `atomos-settings` therefore depends on **nothing** of this project: whoever may
-read the settings may not inherit half the build through them. The tool with the
-terminal interface is a second crate, `atomos-installer`, because a program with
-a person in front of it in the same crate as a file format is a crate nobody can
-test.
+read the settings may not inherit half the build through them. The program
+with the terminal interface, atomos Setup (roadmap M8.24), is not in this crate,
+because a program with a person in front of it in the same crate as a file
+format is a crate nobody can test.
 
 ## No secret, ever
 
