@@ -82,6 +82,12 @@ pub const UNREADABLE: Message = Message::new("The forecast received could not be
 /// The banner where the service serves, or has fetched, as much as it
 /// holds.
 pub const TOO_MANY: Message = Message::new("Too many forecasts were asked for. Try again later.");
+
+/// The banner where the forecast service could not read or keep its own
+/// state, and so gives nothing for a while.
+pub const NOT_WORKING: Message =
+    Message::new("The forecast service is not working for now. Try again later.");
+
 /// The banner over a forecast that is no longer current.
 pub const STALE: Message =
     Message::new("This forecast is out of date: no newer one could be fetched");
@@ -140,6 +146,9 @@ pub fn failure(error: &forecasts::Error) -> Message {
             } => REFUSED,
             forecast::Error::TooMany => TOO_MANY,
             forecast::Error::Unavailable {
+                cause: Cause::State,
+            } => NOT_WORKING,
+            forecast::Error::Unavailable {
                 cause: Cause::Malformed,
             }
             | forecast::Error::Undeclared { .. }
@@ -174,6 +183,7 @@ pub fn all() -> Vec<Message> {
         REFUSED,
         UNREADABLE,
         TOO_MANY,
+        NOT_WORKING,
         STALE,
         POLAR_DAY,
         POLAR_NIGHT,
@@ -268,8 +278,8 @@ mod tests {
     use atomos_weather_model::text::Text;
 
     use super::{
-        NO_ANSWER, NO_NETWORK, NO_SERVICE, OFFER, REFUSED, SUMMARY, TOO_MANY, UNREADABLE, all,
-        failure, note, place_name, text, translated,
+        NO_ANSWER, NO_NETWORK, NO_SERVICE, NOT_WORKING, OFFER, REFUSED, SUMMARY, TOO_MANY,
+        UNREADABLE, all, failure, note, place_name, text, translated,
     };
     use crate::forecasts::Error;
 
@@ -297,6 +307,7 @@ mod tests {
         assert_eq!(unavailable(Cause::Throttled), REFUSED);
         assert_eq!(unavailable(Cause::Refused), REFUSED);
         assert_eq!(unavailable(Cause::Malformed), UNREADABLE);
+        assert_eq!(unavailable(Cause::State), NOT_WORKING);
         assert_eq!(answered(forecast::Error::TooMany), TOO_MANY);
         assert_eq!(
             answered(forecast::Error::Undeclared {

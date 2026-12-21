@@ -522,6 +522,9 @@ msgstr ""
 msgid "Too many forecasts were asked for. Try again later."
 msgstr ""
 
+msgid "The forecast service is not working for now. Try again later."
+msgstr ""
+
 msgid "This forecast is out of date: no newer one could be fetched"
 msgstr ""
 

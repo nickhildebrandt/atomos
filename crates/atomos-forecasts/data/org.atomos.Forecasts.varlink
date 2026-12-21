@@ -58,8 +58,10 @@ type CellForecast (
 )
 
 # Why no forecast could be had: the network failed, MET throttled or
-# refused the machine, or its answer was no forecast.
-type Cause (network, throttled, refused, malformed)
+# refused the machine, its answer was no forecast, or the service could not
+# read or keep its own state, which its limits are kept in -- it then gives
+# no cell and asks MET nothing until it can.
+type Cause (network, throttled, refused, malformed, state)
 
 # The forecast of the cell the position falls in, fetched when the one
 # held has expired, and the one held where the fetch fails -- held for the

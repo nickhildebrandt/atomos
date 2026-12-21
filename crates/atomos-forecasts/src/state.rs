@@ -5,8 +5,9 @@
 //! and socket activation starts it again -- does not lift it (decision
 //! 0206, point 4): MET's last request to wait, the cells asked of MET in
 //! the last hour, the cells each user was given in the last hour, the
-//! cells not to be asked again before a moment, and when a deprecated
-//! product was last said.
+//! cells not to be asked again before a moment, when a deprecated
+//! product was last said, and until when no cell is given, after a start
+//! found no state that reads.
 //!
 //! Written as JSON by [`State::json`] and read back by [`read`], bounded:
 //! at most [`crate::cache::CELLS`] entries in each list, each a cell's
@@ -70,6 +71,10 @@ pub struct State {
     pub waits: Vec<Wait>,
     /// When the journal was last told that MET deprecated the product.
     pub deprecation_said: Option<i64>,
+    /// Until when no cell is given and MET is asked nothing: the hour after
+    /// a start found the state kept unreadable, whose lists and waits it
+    /// cannot know (decision 0206, point 4).
+    pub closed_until: Option<i64>,
 }
 
 /// The entry of `cell`: its position, and `fields` beside it.
@@ -131,6 +136,9 @@ impl State {
         object.insert("waits".to_owned(), Value::Array(waits));
         if let Some(said) = self.deprecation_said {
             object.insert("deprecation_said".to_owned(), Value::from(said));
+        }
+        if let Some(until) = self.closed_until {
+            object.insert("closed_until".to_owned(), Value::from(until));
         }
         Value::Object(object).to_string().into_bytes()
     }
@@ -259,7 +267,15 @@ pub fn read(input: &[u8]) -> Result<State, Error> {
     let value: Value = serde_json::from_slice(input).map_err(Error::Json)?;
     let root = object(&value, "state")?;
     if let Some(key) = root.keys().find(|key| {
-        !["backoff", "fetched", "asked", "waits", "deprecation_said"].contains(&key.as_str())
+        ![
+            "backoff",
+            "fetched",
+            "asked",
+            "waits",
+            "deprecation_said",
+            "closed_until",
+        ]
+        .contains(&key.as_str())
     }) {
         return Err(invalid(&format!("state.{key}"), "is no field of the state"));
     }
@@ -271,6 +287,10 @@ pub fn read(input: &[u8]) -> Result<State, Error> {
         deprecation_said: root
             .get("deprecation_said")
             .map(|value| moment(value, "state.deprecation_said"))
+            .transpose()?,
+        closed_until: root
+            .get("closed_until")
+            .map(|value| moment(value, "state.closed_until"))
             .transpose()?,
     })
 }
@@ -315,6 +335,7 @@ mod tests {
                 },
             ],
             deprecation_said: Some(1_797_800_000),
+            closed_until: Some(1_797_820_000),
         }
     }
 
@@ -333,7 +354,7 @@ mod tests {
     #[test]
     fn a_value_that_breaks_a_bound_is_refused_by_where_it_is() {
         let base = || -> Value { serde_json::from_slice(&state().json()).expect("JSON") };
-        let cases: [(&str, Option<Value>, &str); 18] = [
+        let cases: [(&str, Option<Value>, &str); 19] = [
             ("", Some(json!(1)), "state is no object"),
             (
                 "/extra",
@@ -396,6 +417,11 @@ mod tests {
                 Some(json!("today")),
                 "state.deprecation_said is no moment since 1970",
             ),
+            (
+                "/closed_until",
+                Some(json!(-5)),
+                "state.closed_until is no moment since 1970",
+            ),
         ];
         for (pointer, to, said) in cases {
             assert_eq!(refused(&changed(base(), pointer, to)), said, "{pointer}");
@@ -450,6 +476,7 @@ mod tests {
                 256
             ],
             deprecation_said: Some(i64::MAX),
+            closed_until: Some(i64::MAX),
         };
         let written = full.json();
         assert!(written.len() <= LARGEST, "{}", written.len());
@@ -464,6 +491,7 @@ mod tests {
             asked in proptest::collection::vec((-90.0_f64..=90.0, -180.0_f64..=180.0, any::<u32>(), 0_i64..4_000_000_000), 0..60),
             waits in proptest::collection::vec((-90.0_f64..=90.0, -180.0_f64..=180.0, 0_i64..4_000_000_000, any::<u32>(), any::<bool>()), 0..60),
             said in proptest::option::of(0_i64..4_000_000_000),
+            closed in proptest::option::of(0_i64..4_000_000_000),
         ) {
             let cell = |latitude, longitude| Cell::of(latitude, longitude).expect("a cell");
             let state = State {
@@ -486,6 +514,7 @@ mod tests {
                     })
                     .collect(),
                 deprecation_said: said,
+                closed_until: closed,
             };
             prop_assert_eq!(read(&state.json()).expect("read back"), state);
         }

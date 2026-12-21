@@ -67,6 +67,9 @@ pub enum Cause {
     Refused,
     /// MET's answer was no forecast.
     Malformed,
+    /// The service could not read or keep its own state, which its limits
+    /// are kept in: it gives no cell and asks MET nothing until it can.
+    State,
 }
 
 impl Cause {
@@ -78,6 +81,7 @@ impl Cause {
             Self::Throttled => "throttled",
             Self::Refused => "refused",
             Self::Malformed => "malformed",
+            Self::State => "state",
         }
     }
 }
@@ -328,6 +332,7 @@ mod tests {
             (Cause::Throttled, "throttled"),
             (Cause::Refused, "refused"),
             (Cause::Malformed, "malformed"),
+            (Cause::State, "state"),
         ] {
             assert_eq!(cause.word(), word);
             assert!(DESCRIPTION.contains(word), "{word}");
@@ -344,7 +349,7 @@ mod tests {
             "error NotHeld ()",
             "error Unavailable (cause: Cause)",
             "error TooMany ()",
-            "type Cause (network, throttled, refused, malformed)",
+            "type Cause (network, throttled, refused, malformed, state)",
         ] {
             assert!(DESCRIPTION.contains(member), "{member}");
         }

@@ -16,10 +16,13 @@
 #   person who looked at it; forgotten then, and taken out of the file by
 #   the service's next start, which the hourly timer makes, and a run
 #   ends after an hour at most;
-# - for an hour, each cell given to a user and each cell asked of MET,
-#   which bound a user to 40 cells an hour and the machine to 60 requests;
+# - for an hour, each cell given to a user -- by Forecast or by Held -- and
+#   each cell asked of MET, which bound a user to 40 cells an hour and the
+#   machine to 60 requests;
 # - a cell's wait after a failure, until an hour after it is over, and
-#   MET's last request to wait, which names no cell.
+#   MET's last request to wait, which names no cell;
+# - after a start that found these unreadable, the hour until which it
+#   gives no cell and asks MET nothing, rather than lift a limit.
 # Its journal names no cell and no user; only a cell's file that cannot be
 # read or written is named, by its path. It bounds every caller: 16
 # connections, 8 of one user, 4 KiB a call. The app's sandbox profile
