@@ -1,15 +1,19 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! One frame of the desktop drawn: the background, then every window's
+//! One frame of the desktop as the scene's elements: every window's
 //! surfaces bottom to top, the popups, the overview's colours and the place
 //! a dragged window would go, and the pointer's image last -- what Mutter's
-//! stage paint does, with its cursor drawn by the GPU, before its effects,
-//! shadows and damage tracking (`docs/desktop/ports/compositor.md`).
+//! stage paints, with its cursor drawn by the GPU -- over the background.
+//! What of them a frame draws is the scene's to find ([`crate::scene`]):
+//! only what changed since the frame its buffer holds, and nothing hidden
+//! under an opaque window. Effects and shadows come with the shell
+//! (`docs/desktop/ports/compositor.md`).
 
-use atomos_graphics::{Colour, Frame, Rect, Size};
+use atomos_graphics::{Colour, Rect, Size};
 use atomos_wayland::geometry::{Logical, Rectangle};
 
 use crate::desktop::{Desktop, Drawn};
+use crate::scene::{Content, Element};
 
 /// What shows where no window is, until the shell draws a background:
 /// `#241f31`, the darkest colour of GNOME's default background.
@@ -20,27 +24,47 @@ pub const BACKGROUND: Colour = Colour {
     alpha: 1.0,
 };
 
-/// Draws `desktop` on `frame`, an output of `size`, all of it.
-pub fn paint(desktop: &Desktop, frame: &mut Frame<'_>, size: Size) {
-    let whole = [Rect::of(size)];
-    frame.clear(BACKGROUND, &whole);
-    for drawn in desktop.visible() {
-        match drawn {
+/// `desktop`'s elements on an output of `size`, bottom to top.
+#[must_use]
+pub fn elements(desktop: &Desktop, size: Size) -> Vec<Element<'_>> {
+    let whole = Rect::of(size);
+    let mut elements: Vec<Element<'_>> = desktop
+        .visible()
+        .map(|drawn| match drawn {
             Drawn::Texture {
                 texture,
                 source,
                 place,
                 shown,
-            } => frame.draw(texture, source, rect(place), 1.0, &[rect(shown)]),
+            } => Element {
+                content: Content::Texture { texture, source },
+                destination: rect(place),
+                clip: rect(shown),
+                alpha: 1.0,
+            },
             Drawn::Fill {
                 rect: place,
                 colour,
-            } => frame.fill(rect(place), colour, &whole),
-        }
-    }
+            } => Element {
+                content: Content::Fill(colour),
+                destination: rect(place),
+                clip: whole,
+                alpha: 1.0,
+            },
+        })
+        .collect();
     if let Some((texture, place)) = desktop.cursor() {
-        frame.draw(texture, Rect::of(texture.size()), rect(place), 1.0, &whole);
+        elements.push(Element {
+            content: Content::Texture {
+                texture,
+                source: Rect::of(texture.size()),
+            },
+            destination: rect(place),
+            clip: whole,
+            alpha: 1.0,
+        });
     }
+    elements
 }
 
 /// A logical rectangle in the output's pixels, at scale 1.

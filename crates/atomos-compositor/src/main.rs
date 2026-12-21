@@ -12,7 +12,9 @@
 //! Wayland on the first
 //! free `wayland-N` under `$XDG_RUNTIME_DIR`, and names it in its line
 //! `<6>serving wayland-N on ...`, said once it is ready and stops cleanly
-//! on SIGTERM or SIGINT. Its lines go to its standard error, as
+//! on SIGTERM or SIGINT. SIGUSR1 switches the check of every frame drawn
+//! by its damage against it drawn whole on, and off again
+//! (`atomos_compositor::compose`). Its lines go to its standard error, as
 //! `sd-daemon(3)` prefixes them (`journal`); Mesa may write its own lines
 //! there before it.
 
@@ -91,7 +93,7 @@ fn main() -> ExitCode {
 fn run() -> Result<(), Error> {
     let asked = asked(std::env::args().skip(1))?;
     // Before the screen, whose driver starts threads of its own.
-    let signals = session::stop_signals()?;
+    let signals = session::signals()?;
     let keyboard = machine_keyboard()?;
     match asked {
         Asked::Headless => {

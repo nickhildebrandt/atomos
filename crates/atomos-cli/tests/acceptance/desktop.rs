@@ -174,7 +174,7 @@ fn kernel_time(line: &str) -> Option<Duration> {
 
 /// Runs `script` as `ada`, in a login of hers, and fails saying `what`
 /// where it fails.
-fn as_ada(port: u16, key: &Path, script: &str, what: &str) -> String {
+pub(crate) fn as_ada(port: u16, key: &Path, script: &str, what: &str) -> String {
     let (ran, said) = logged_in(port, key, script);
     assert!(ran, "{what}: {said}");
     said

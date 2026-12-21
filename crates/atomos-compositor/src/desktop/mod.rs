@@ -349,8 +349,10 @@ impl Desktop {
         self.damaged
     }
 
-    /// Draws the whole screen anew at the next frame: what it showed is
-    /// gone, as when the session comes to the front again.
+    /// Takes the screen as changed at the next frame, as when the session
+    /// comes to the front again; what is drawn is the screen's scene's to
+    /// find, and a screen whose buffers another session had draws them
+    /// whole (`Screen::invalidate`).
     pub fn redraw(&mut self) {
         self.damaged = true;
     }

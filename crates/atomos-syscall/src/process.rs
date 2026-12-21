@@ -104,6 +104,9 @@ impl Signal {
     /// size, which ends the process.
     pub const XFSZ: Self = Self(libc::SIGXFSZ);
 
+    /// `SIGUSR1`: the first signal left to the program to give a meaning.
+    pub const USR1: Self = Self(libc::SIGUSR1);
+
     /// The signal of a number the kernel said.
     #[must_use]
     pub const fn from_raw(raw: i32) -> Self {
@@ -554,6 +557,7 @@ mod tests {
             (Signal::TERM, kernel::SIGTERM),
             (Signal::STOP, kernel::SIGSTOP),
             (Signal::CONT, kernel::SIGCONT),
+            (Signal::USR1, kernel::SIGUSR1),
         ] {
             assert_eq!(ours.as_raw().cast_unsigned(), theirs);
         }

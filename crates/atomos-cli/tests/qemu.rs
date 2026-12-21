@@ -368,6 +368,32 @@ fn a_desktop_session_s_timer_wakes_the_suspended_machine_at_its_end() {
 }
 
 #[test]
+fn a_desktop_session_s_frames_drawn_by_their_damage_are_those_drawn_whole() {
+    // Roadmap M22.6: the compositor, its check switched on, holds every
+    // frame it draws by its damage to the same frame drawn whole, while the
+    // session's apps draw and a sentence is typed -- and none differs.
+    use acceptance::desktop::a_desktop_machine;
+    use acceptance::frames::frames_of_a_session;
+
+    let at = workspace("frames-checked");
+    let (machine, port, key) = a_desktop_machine(&at);
+    frames_of_a_session(&machine, port, &key, true);
+}
+
+#[test]
+#[ignore = "a measurement: run it with --ignored when measurement 0155 is taken again"]
+fn a_desktop_session_s_frames_measured() {
+    // Measurement 0155: the same session unchecked, its frame statistics
+    // printed on lines that start with MEASURED 0155.
+    use acceptance::desktop::a_desktop_machine;
+    use acceptance::frames::frames_of_a_session;
+
+    let at = workspace("frames-measured");
+    let (machine, port, key) = a_desktop_machine(&at);
+    frames_of_a_session(&machine, port, &key, false);
+}
+
+#[test]
 fn a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws() {
     // A desktop machine as its person finds it (M12.1): under Secure Boot,
     // straight into ada's session -- the session's unit logs her in on the
