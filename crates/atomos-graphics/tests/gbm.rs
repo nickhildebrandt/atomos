@@ -196,3 +196,60 @@ fn a_gbm_display_torn_down_leaves_its_thread_free_for_the_next_renderer_gr_1() {
         assert!(pixels.chunks(4).all(|pixel| pixel == [0, 255, 0, 255]));
     }
 }
+
+#[test]
+#[ignore = "a measurement: run it with --ignored when a render node is at /dev/dri/renderD128"]
+fn a_back_buffer_says_how_many_frames_ago_it_was_drawn() {
+    // What a compositor drawing only its damage reads before each frame: a
+    // buffer never drawn into is of age 0, the whole frame to be drawn; once
+    // the swap chain turns, each back buffer holds the frame its age names.
+    let Some(display) = gbm_display() else {
+        return;
+    };
+    let mut renderer = Renderer::new(&display).expect("a renderer");
+    if renderer.name().starts_with("llvmpipe") {
+        return;
+    }
+    let size = Size {
+        width: 64,
+        height: 32,
+    };
+    let mut target = GbmTarget::new(&renderer, size).expect("the GBM surface");
+    let mut ages = Vec::new();
+    let mut shown: Option<ScanoutBuffer> = None;
+    for _ in 0..8 {
+        ages.push(target.buffer_age(&mut renderer).expect("the age"));
+        let mut frame = target.frame(&mut renderer).expect("a frame");
+        frame.clear(Colour::BLACK, &[Rect::of(size)]);
+        frame.finish().expect("the frame");
+        // One buffer on the screen at a time: the one before goes back, as
+        // a completed flip gives it back.
+        shown = Some(target.present().expect("the buffer for scanout"));
+    }
+    // Every buffer held for scanout: the question would choose one, and is
+    // refused before EGL is asked.
+    let mut held: Vec<ScanoutBuffer> = shown.into_iter().collect();
+    while let Ok(mut frame) = target.frame(&mut renderer) {
+        frame.clear(Colour::BLACK, &[Rect::of(size)]);
+        frame.finish().expect("the frame");
+        held.push(target.present().expect("the buffer for scanout"));
+    }
+    assert!(matches!(
+        target.buffer_age(&mut renderer),
+        Err(Error::NoFreeBuffer)
+    ));
+    drop(held);
+    eprintln!("the back buffers' ages, frame by frame: {ages:?}");
+    assert_eq!(ages.first(), Some(&0), "a buffer never drawn into");
+    let steady = ages.last().copied().expect("eight ages");
+    assert!(
+        (2..=4).contains(&steady),
+        "a swap chain of two to four buffers: {ages:?}"
+    );
+    // Another renderer is told nothing of this one's surface (GR-3).
+    let mut other = Renderer::new(&display).expect("another renderer");
+    assert!(matches!(
+        target.buffer_age(&mut other),
+        Err(Error::Foreign { what: "GBM target" })
+    ));
+}

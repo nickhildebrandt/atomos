@@ -18,7 +18,9 @@
 //! on SIGTERM or SIGINT. Before it, it says what a failure in one client's
 //! request ends: that client alone, built to unwind as the
 //! `release-compositor` profile builds it, or, as a warning, the whole
-//! compositor where it was built to abort. It serves its privileged
+//! compositor where it was built to abort. SIGUSR1 switches the check of
+//! every frame drawn by its damage against it drawn whole on, and off
+//! again (`atomos_compositor::compose`). It serves its privileged
 //! interfaces on the session's bus, `DBUS_SESSION_BUS_ADDRESS`, where there
 //! is one (`interfaces`). Its lines go to its standard error, as
 //! `sd-daemon(3)` prefixes them (`journal`); Mesa may write its own lines
@@ -142,7 +144,7 @@ fn run() -> Result<(), Error> {
         std::env::var("DBUS_SESSION_BUS_ADDRESS").ok(),
     )?;
     // Before the screen, whose driver starts threads of its own.
-    let signals = session::stop_signals()?;
+    let signals = session::signals()?;
     let serving = Serving {
         signals,
         keyboard: machine_keyboard()?,
@@ -181,8 +183,8 @@ fn machine_keyboard() -> Result<Keyboard, Error> {
 
 /// What every screen is served with, whichever the command line asked for.
 struct Serving {
-    /// SIGTERM and SIGINT, blocked before the screen's driver starts its
-    /// threads.
+    /// SIGTERM, SIGINT and the check's SIGUSR1, blocked before the screen's
+    /// driver starts its threads.
     signals: Signals,
     /// The machine's keyboard layout.
     keyboard: Keyboard,

@@ -5,6 +5,8 @@
 
 mod common;
 
+use atomos_compositor::scene::Painted;
+use atomos_compositor::session::Screen as _;
 use atomos_compositor::time::{callback_time, now_us};
 
 use common::world::{HEIGHT, WIDTH, World, background, near};
@@ -235,6 +237,145 @@ fn a_new_buffer_without_damage_keeps_the_pixels_shown() {
         world.pixel(160, 120)
     );
     assert_eq!(world.told.released, 2);
+}
+
+#[test]
+fn a_commit_that_changes_nothing_shown_is_answered_and_not_drawn() {
+    let mut world = World::new(60_000);
+    let handle = world.handle();
+    let window = world.window();
+    let first = world.buffer(50, 50, 0xff00_00ff);
+    window.surface.attach(Some(&first), 0, 0);
+    window.surface.damage_buffer(0, 0, 50, 50);
+    let _frame = window.surface.frame(&handle, ());
+    window.surface.commit();
+    world.until(|told| told.done.len() == 1, "the first frame");
+    let drawn = world.session.statistics().drawn();
+    // A buffer of the same size and no damage: nothing on the output
+    // changed, so nothing is drawn or presented, and the frame callback is
+    // answered all the same.
+    let second = world.buffer(50, 50, 0xffff_ffff);
+    window.surface.attach(Some(&second), 0, 0);
+    let _frame = window.surface.frame(&handle, ());
+    window.surface.commit();
+    world.until(|told| told.done.len() == 2, "the second frame");
+    assert_eq!(world.session.statistics().drawn(), drawn);
+    assert!(world.session.statistics().unchanged() >= 1);
+    assert_eq!(world.session.screen().painted(), Painted::default());
+}
+
+#[test]
+fn one_pixel_changed_on_a_full_hd_screen_repaints_that_pixel_alone() {
+    // The damage bench of roadmap M22.6: a 1-pixel change repaints at most
+    // 1 % of 1080p -- here exactly the pixel, from the client's damage
+    // through the upload and the scene to the frame.
+    let mut world = World::sized(1920, 1080, 60_000);
+    let handle = world.handle();
+    let window = world.window();
+    let first = world.buffer(800, 600, 0xff00_00ff);
+    window.surface.attach(Some(&first), 0, 0);
+    window.surface.damage_buffer(0, 0, 800, 600);
+    let _frame = window.surface.frame(&handle, ());
+    window.surface.commit();
+    world.until(|told| told.done.len() == 1, "the first frame");
+    let before = world.session.statistics().clone();
+    let second = world.buffer(800, 600, 0xffff_0000);
+    window.surface.attach(Some(&second), 0, 0);
+    window.surface.damage_buffer(100, 100, 1, 1);
+    let _frame = window.surface.frame(&handle, ());
+    window.surface.commit();
+    world.until(|told| told.done.len() == 2, "the second frame");
+    let painted = world.session.screen().painted();
+    assert_eq!(painted.damaged, 1, "{painted:?}");
+    assert!(painted.damaged * 100 <= 1920 * 1080);
+    // The window, translucent by its format, over the background; the
+    // pointer, in the middle of the screen, is elsewhere.
+    assert_eq!(painted.drawn, 2, "{painted:?}");
+    assert_eq!(painted.elements, 1, "{painted:?}");
+    // The window's corner is at (560, 240): the pixel changed, its
+    // neighbour kept.
+    let pixels = world.session.screen().read().expect("the screen read back");
+    let at = |x: usize, y: usize| -> [u8; 4] {
+        pixels[(y * 1920 + x) * 4..][..4]
+            .try_into()
+            .expect("four bytes")
+    };
+    assert!(near(at(660, 340), [0xff, 0, 0, 0xff]), "{:?}", at(660, 340));
+    assert!(near(at(661, 340), [0, 0, 0xff, 0xff]), "{:?}", at(661, 340));
+    assert!(near(at(660, 341), [0, 0, 0xff, 0xff]), "{:?}", at(660, 341));
+    let statistics = world.session.statistics();
+    assert_eq!(statistics.drawn(), before.drawn() + 1);
+    assert_eq!(statistics.damaged_pixels(), before.damaged_pixels() + 1);
+    assert_eq!(statistics.drawn_pixels(), before.drawn_pixels() + 2);
+}
+
+#[test]
+fn a_headless_screen_told_to_draw_whole_repaints_every_pixel() {
+    let mut world = World::new(60_000);
+    let handle = world.handle();
+    let window = world.window();
+    let first = world.buffer(50, 50, 0xff00_00ff);
+    window.surface.attach(Some(&first), 0, 0);
+    window.surface.damage_buffer(0, 0, 50, 50);
+    let _frame = window.surface.frame(&handle, ());
+    window.surface.commit();
+    world.until(|told| told.done.len() == 1, "the first frame");
+    let second = world.buffer(50, 50, 0xff00_ff00);
+    window.surface.attach(Some(&second), 0, 0);
+    window.surface.damage_buffer(0, 0, 1, 1);
+    let _frame = window.surface.frame(&handle, ());
+    window.surface.commit();
+    world.session.screen().invalidate();
+    world.until(|told| told.done.len() == 2, "the second frame");
+    assert_eq!(
+        world.session.screen().painted().damaged,
+        u64::from(WIDTH * HEIGHT)
+    );
+    // Drawn whole, it shows what it showed, and the pixel changed.
+    assert!(
+        near(world.pixel(135, 95), [0, 0xff, 0, 0xff]),
+        "{:?}",
+        world.pixel(135, 95)
+    );
+    assert!(
+        near(world.pixel(136, 95), [0, 0, 0xff, 0xff]),
+        "{:?}",
+        world.pixel(136, 95)
+    );
+    assert!(near(world.pixel(0, 0), background()));
+}
+
+#[test]
+fn checked_frame_by_frame_a_headless_session_draws_what_it_draws_whole() {
+    // The check the desktop's QEMU tests switch on, on the headless
+    // screen: windows shown, changed in a pixel, overlapping, moved under
+    // one another and gone -- every frame drawn by its damage is held to
+    // it drawn whole, and none differs.
+    let mut world = World::new(60_000);
+    world.session.set_checking(true);
+    let handle = world.handle();
+    let below = world.shown(50, 40, 0xff00_00ff);
+    let above = world.shown(30, 30, 0x8000_ff00);
+    let frames = world.told.done.len();
+    let changed = world.buffer(50, 40, 0xffff_0000);
+    below.surface.attach(Some(&changed), 0, 0);
+    below.surface.damage_buffer(10, 10, 1, 1);
+    let _frame = below.surface.frame(&handle, ());
+    below.surface.commit();
+    world.until(|told| told.done.len() > frames, "the changed frame");
+    let frames = world.told.done.len();
+    above.surface.attach(None, 0, 0);
+    let _frame = below.surface.frame(&handle, ());
+    above.surface.commit();
+    below.surface.commit();
+    world.until(|told| told.done.len() > frames, "the frame without it");
+    let statistics = world.session.statistics();
+    assert!(statistics.checked() >= 4, "{}", statistics.said());
+    assert_eq!(statistics.differing(), 0, "{}", statistics.said());
+    assert_eq!(
+        world.session.screen().check(),
+        atomos_compositor::compose::Check::Same
+    );
 }
 
 #[test]
@@ -835,4 +976,71 @@ fn frame_times_on_the_headless_renderer() {
         times[times.len() - 1]
     );
     assert_eq!(times.len(), FRAMES);
+}
+
+/// Measurement 0155, its headless half: one 800x600 window on 1920x1080,
+/// each frame changing what a typed line changes -- a band of 200x20
+/// pixels -- drawn as damage tracking draws it and, for comparison, drawn
+/// whole; and the whole window changed; the pointer still.
+/// Prints each case's drawing times and the share of the output drawn;
+/// asserts only that every frame was measured and that the band's frames
+/// drew no more than the band and its background.
+#[test]
+#[ignore = "a measurement: run it with --ignored when measurement 0155 is taken again, alone, in a release build"]
+fn frame_times_of_small_changes_on_the_headless_renderer() {
+    const WARM_UP: usize = 60;
+    const FRAMES: usize = 600;
+    let mut world = World::sized(1920, 1080, 60_000);
+    let handle = world.handle();
+    let window = world.window();
+    let buffers = [
+        world.buffer(800, 600, 0xff20_4060),
+        world.buffer(800, 600, 0xff60_4020),
+    ];
+    let mut done = 0;
+    // Each case: what the client damages, at (x, y) of its buffer, of a
+    // width and height, and whether the screen is told to draw whole.
+    let cases = [
+        ("a band of 200x20", (100, 100, 200, 20), false),
+        ("a band of 200x20, drawn whole", (100, 100, 200, 20), true),
+        ("the whole window", (0, 0, 800, 600), false),
+    ];
+    for (case, band, whole) in cases {
+        let mut times = Vec::with_capacity(FRAMES);
+        let mut drawn = 0;
+        for frame in 0..WARM_UP + FRAMES {
+            window.surface.attach(Some(&buffers[frame % 2]), 0, 0);
+            window.surface.damage_buffer(band.0, band.1, band.2, band.3);
+            let _frame = window.surface.frame(&handle, ());
+            window.surface.commit();
+            if whole {
+                world.session.screen().invalidate();
+            }
+            done += 1;
+            world.until(|told| told.done.len() >= done, "a frame");
+            if frame >= WARM_UP {
+                times.push(world.session.render_us().expect("a frame drawn"));
+                drawn += world.session.screen().painted().drawn;
+            }
+        }
+        times.sort_unstable();
+        let at = |share: usize| times[(times.len() - 1) * share / 100];
+        let share = u64::try_from(FRAMES).expect("a count") * 1920 * 1080;
+        println!(
+            "renderer {:?}, {case}: {} frames, drawing in microseconds: \
+             p50 {}, p90 {}, p99 {}, max {}; drawn {:.3} % of the output a frame",
+            world.session.screen().renderer_name(),
+            times.len(),
+            at(50),
+            at(90),
+            at(99),
+            times[times.len() - 1],
+            f64::from(u32::try_from(drawn * 100_000 / share).expect("a share")) / 1000.0
+        );
+        assert_eq!(times.len(), FRAMES);
+        if band.2 == 200 && !whole {
+            let most = u64::try_from(FRAMES).expect("a count") * 200 * 20 * 2;
+            assert!(drawn <= most, "{drawn} pixels drawn");
+        }
+    }
 }
