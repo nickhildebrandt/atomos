@@ -740,6 +740,16 @@ pub const NOT_VARIED: &[(&str, &str)] = &[
         "written beside every pool as recommended, half: the ARC's own tests vary it",
     ),
     (
+        "location",
+        "the project's lookup, taken from it as it is assembled, never written by a machine's \
+         file: the location service's own tests vary the lookups and the key (decision 0201)",
+    ),
+    (
+        "position",
+        "the site's or the room's position, taken from the project as the machine is \
+         assembled: atomos-config's location tests vary which one a machine gets (decision 0201)",
+    ),
+    (
         "project_acknowledge",
         "taken from the project's acknowledgements as it is assembled, never written",
     ),

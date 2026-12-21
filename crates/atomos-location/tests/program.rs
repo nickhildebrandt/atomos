@@ -1,0 +1,1116 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The program around the service, on a socket of the test's own: a
+//! session given its position coarsened or exact by its grant, the uses
+//! told to their watchers at each change, a lookup made on a thread and its
+//! answer given, a failed one said by its host, the service interface
+//! answered, a call it refuses answered with why, a caller that is no
+//! process of a logged-in person's unit that may call refused as it
+//! connects, a caller that breaks the protocol or reads no more ended, the bounds held, the offset moved on to
+//! the hour and kept, and the end once nobody asked for the idle time; and
+//! what it is started with -- settings, the key, the kept offset -- read,
+//! or why not said.
+
+use std::os::unix::net::{UnixListener, UnixStream};
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::thread::JoinHandle;
+use std::time::{Duration, SystemTime};
+
+use atomos_journal::accepting::FIRST_PAUSE;
+use atomos_journal::said;
+use atomos_location::access_point::AccessPoint;
+use atomos_location::asking;
+use atomos_location::coarsening::Offset;
+use atomos_location::interface::{INTERFACE, TOO_MANY};
+use atomos_location::lookup::{Answer, Query, request};
+use atomos_location::position::Position;
+use atomos_location::program::{
+    CONNECTIONS, Look, Places, Running, SLICE, SOCKET, credential, hour_of, kept_offset, run, serve,
+};
+use atomos_location::service::{SESSIONS, Service, WATCHERS};
+use atomos_location::settings::{Caller, Lookup, Method, Service as Chosen, Settings};
+use atomos_peer::{Roots, UserUnit, group_of};
+use atomos_testkit::peers::{own_uid, written};
+use atomos_testkit::timeout::Timeout;
+use atomos_varlink::client::Client;
+use atomos_varlink::connection::Error as Broken;
+use atomos_varlink::message::{Call, Reply};
+use serde_json::{Map, Value, json};
+
+/// How long the loop waits for a connection before it ends, here.
+const IDLE: Duration = Duration::from_secs(1);
+
+/// The unit the tests' callers run in: this process, as the files under a
+/// test's directory say.
+const CALLER: &str = "atomos-portal.service";
+
+/// The site the tests' machine stands at.
+fn site() -> Position {
+    Position::new(52.52, 13.405, 100.0).expect("a place")
+}
+
+/// The position of the tests' timezone.
+fn zone() -> Position {
+    Position::new(52.5, 13.3667, 500_000.0).expect("a place")
+}
+
+/// Settings with `lookup`, `site` and `zone`.
+fn settings(lookup: bool, site: Option<Position>, zone: Option<Position>) -> Settings {
+    Settings {
+        lookup: lookup.then(|| Lookup {
+            service: Chosen::BeaconDb,
+            url: "https://api.example.net/v1/geolocate".to_owned(),
+        }),
+        callers: vec![caller(CALLER, &[Method::Watch, Method::Uses])],
+        site,
+        zone,
+    }
+}
+
+/// `unit`, which may call `methods`.
+fn caller(unit: &str, methods: &[Method]) -> Caller {
+    Caller {
+        unit: unit.to_owned(),
+        methods: methods.to_vec(),
+    }
+}
+
+/// Roots under `directory` that say this process runs in [`CALLER`] of a
+/// person in logind's `state`.
+fn peers(directory: &Path, state: Option<&str>) -> Roots {
+    let uid = own_uid();
+    let group = group_of(
+        uid,
+        &UserUnit {
+            slice: SLICE,
+            name: CALLER,
+        },
+    );
+    let written = written(directory, (uid, std::process::id()), &[&group], state);
+    Roots {
+        groups: written.groups,
+        users: written.users,
+    }
+}
+
+/// Some access points around, three of an office.
+fn around() -> Vec<AccessPoint> {
+    (1..=3)
+        .map(|last| AccessPoint {
+            bssid: [0x00, 0x1a, 0x2b, 0x3c, 0x4d, last],
+            ssid: b"office".to_vec(),
+            signal: -60,
+            age: Duration::ZERO,
+            hotspot: false,
+        })
+        .collect()
+}
+
+/// The offset of this hour.
+fn offset() -> Offset {
+    Offset::drawn(hour_of(SystemTime::now()), [7; 16])
+}
+
+/// The loop, serving on a socket of a directory of its own.
+struct Served {
+    directory: tempfile::TempDir,
+    socket: PathBuf,
+    first: Option<Client>,
+    thread: JoinHandle<(u8, String)>,
+}
+
+impl Served {
+    /// The loop with `service`, `look` and the offset kept at `kept`
+    /// (the directory's own where none), and one client connected before
+    /// it starts -- so that it does not end before the test calls; this
+    /// process a caller of a person logged in.
+    fn start(service: Service, look: Option<Look>, kept: Option<PathBuf>) -> Self {
+        Self::judging(
+            service,
+            (look, kept),
+            &[caller(CALLER, &[Method::Watch, Method::Uses])],
+            Some("active"),
+        )
+    }
+
+    /// [`Served::start`], the callers `callers` and this process's person
+    /// in logind's `state`.
+    fn judging(
+        service: Service,
+        (look, kept): (Option<Look>, Option<PathBuf>),
+        callers: &[Caller],
+        state: Option<&str>,
+    ) -> Self {
+        let directory = tempfile::tempdir().expect("a directory");
+        let socket = directory.path().join("socket");
+        let listener = UnixListener::bind(&socket).expect("the socket");
+        let first = Client::connect(&socket, 1 << 16).expect("the first client");
+        let running = Running {
+            offset: kept.unwrap_or_else(|| directory.path().join("offset")),
+            look,
+            idle: IDLE,
+            callers: callers.to_vec(),
+            peers: peers(directory.path(), state),
+        };
+        assert!(format!("{running:?}").starts_with("Running { offset: "));
+        let thread = std::thread::spawn(move || {
+            let mut journal = Vec::new();
+            let code = serve(&listener, service, &running, &mut journal);
+            (code, String::from_utf8(journal).expect("words"))
+        });
+        Self {
+            directory,
+            socket,
+            first: Some(first),
+            thread,
+        }
+    }
+
+    /// Another client.
+    fn client(&self) -> Client {
+        Client::connect(&self.socket, 1 << 16).expect("a client")
+    }
+
+    /// The client connected first.
+    fn first(&mut self) -> Client {
+        self.first.take().expect("the first client, once")
+    }
+
+    /// The loop's end once every client is gone: its status and what it
+    /// said.
+    fn ended(mut self) -> (u8, String, tempfile::TempDir) {
+        drop(self.first.take());
+        let (code, said) = self.thread.join().expect("the loop");
+        (code, said, self.directory)
+    }
+}
+
+/// A call of `method` on the location interface with `parameters`,
+/// answered with more where `more`.
+fn call(method: &str, parameters: &Value, more: bool) -> Call {
+    let Value::Object(parameters) = parameters.clone() else {
+        panic!("an object");
+    };
+    Call {
+        method: format!("{INTERFACE}.{method}"),
+        parameters,
+        more,
+        ..Call::default()
+    }
+}
+
+/// A session of `application` with `grant` and `accuracy`.
+fn watch(application: &str, grant: &str, accuracy: &str) -> Call {
+    call(
+        "Watch",
+        &json!({
+            "application": application,
+            "grant": grant,
+            "accuracy": accuracy,
+            "distance": 0,
+            "interval": 0,
+        }),
+        true,
+    )
+}
+
+/// `call` sent and its first reply.
+fn asked(client: &mut Client, call: &Call) -> Reply {
+    client
+        .call(call, Vec::new(), Timeout::Answer.duration())
+        .expect("a reply")
+        .reply
+}
+
+/// The next reply on `client`.
+fn next(client: &mut Client) -> Reply {
+    client
+        .receive(Timeout::Answer.duration())
+        .expect("a reply")
+        .reply
+}
+
+/// A fix's position and its source, which a coarsened one does not say.
+fn fix(reply: &Reply) -> (Position, Option<String>) {
+    let fix = &reply.parameters["fix"];
+    let number = |name: &str| fix[name].as_f64().expect("a number");
+    (
+        Position::new(number("latitude"), number("longitude"), number("radius")).expect("a place"),
+        fix.get("source")
+            .map(|source| source.as_str().expect("a source").to_owned()),
+    )
+}
+
+/// A uses reply's applications.
+fn uses(reply: &Reply) -> Vec<String> {
+    reply.parameters["uses"]
+        .as_array()
+        .expect("uses")
+        .iter()
+        .map(|using| {
+            format!(
+                "{} {} {}",
+                using["application"].as_str().expect("a name"),
+                using["grant"].as_str().expect("a grant"),
+                using["accuracy"].as_str().expect("an accuracy")
+            )
+        })
+        .collect()
+}
+
+#[test]
+fn a_session_is_given_the_site_coarsened_for_an_approximate_grant_and_exact_for_a_precise_one() {
+    let mut served = Served::start(
+        Service::new(settings(false, Some(site()), None), offset()),
+        None,
+        None,
+    );
+    let mut approximate = served.first();
+    let reply = asked(
+        &mut approximate,
+        &watch("org.example.Weather", "approximate", "exact"),
+    );
+    assert!(reply.continues && reply.error.is_none(), "{reply:?}");
+    let (given, source) = fix(&reply);
+    // Neither where it came from nor when: that would tell when another
+    // application's precise lookup was made.
+    assert_eq!(source, None);
+    assert_eq!(reply.parameters["fix"].get("age"), None);
+    // A city's worth: within the grid's reach, its radius widened to say so.
+    assert!(given.radius() > 2_000.0, "{given}");
+    assert!(given.distance(&site()) < 2_000.0 * 2.5, "{given}");
+    let mut precise = served.client();
+    let reply = asked(&mut precise, &watch("org.example.Maps", "precise", "exact"));
+    assert_eq!(fix(&reply), (site(), Some("site".to_owned())));
+    assert_eq!(reply.parameters["fix"]["age"], json!(0));
+    drop((approximate, precise));
+    let (code, said, _directory) = served.ended();
+    assert_eq!(code, 0, "{said}");
+    assert!(
+        said.contains("<6>atomos-location: org.example.Weather asks where the machine is\n"),
+        "{said}"
+    );
+    assert!(
+        said.contains("<6>atomos-location: org.example.Maps asks where the machine is\n"),
+        "{said}"
+    );
+}
+
+#[test]
+fn the_uses_are_told_to_their_watchers_at_every_change() {
+    let mut served = Served::start(
+        Service::new(settings(false, Some(site()), None), offset()),
+        None,
+        None,
+    );
+    let mut watcher = served.first();
+    let reply = asked(&mut watcher, &call("Uses", &json!({}), true));
+    assert!(reply.continues, "{reply:?}");
+    assert_eq!(uses(&reply), Vec::<String>::new());
+    let mut session = served.client();
+    asked(
+        &mut session,
+        &watch("org.example.Maps", "approximate", "street"),
+    );
+    assert_eq!(
+        uses(&next(&mut watcher)),
+        ["org.example.Maps approximate city"]
+    );
+    drop(session);
+    assert_eq!(uses(&next(&mut watcher)), Vec::<String>::new());
+    drop(watcher);
+    assert_eq!(served.ended().0, 0);
+}
+
+#[test]
+fn the_service_interface_is_answered_and_a_call_that_wants_no_reply_is_given_none() {
+    let mut served = Served::start(
+        Service::new(settings(false, None, None), offset()),
+        None,
+        None,
+    );
+    let mut client = served.first();
+    // Neither of these is answered: the next reply is GetInfo's.
+    let mut quiet = watch("org.example.Maps", "precise", "exact");
+    quiet.oneway = true;
+    client
+        .send(&quiet, Vec::new(), Timeout::Answer.duration())
+        .expect("sent");
+    let quiet = Call {
+        method: "org.varlink.service.GetInfo".to_owned(),
+        oneway: true,
+        ..Call::default()
+    };
+    client
+        .send(&quiet, Vec::new(), Timeout::Answer.duration())
+        .expect("sent");
+    let info = asked(
+        &mut client,
+        &Call {
+            method: "org.varlink.service.GetInfo".to_owned(),
+            ..Call::default()
+        },
+    );
+    assert_eq!(info.parameters["product"], json!("atomos-location"));
+    assert_eq!(
+        info.parameters["interfaces"],
+        json!(["org.varlink.service", INTERFACE])
+    );
+    let description = asked(
+        &mut client,
+        &Call {
+            method: "org.varlink.service.GetInterfaceDescription".to_owned(),
+            parameters: Map::from_iter([("interface".to_owned(), json!(INTERFACE))]),
+            ..Call::default()
+        },
+    );
+    assert_eq!(
+        description.parameters["description"],
+        json!(atomos_location::interface::DESCRIPTION)
+    );
+    // The connection still calls: the oneway Watch opened no session.
+    let refused = asked(&mut client, &call("Watch", &json!({}), false));
+    assert_eq!(
+        refused.error.as_deref(),
+        Some("org.varlink.service.InvalidParameter")
+    );
+    let refused = asked(&mut client, &call("Uses", &json!({}), false));
+    assert_eq!(
+        refused.error.as_deref(),
+        Some("org.varlink.service.ExpectedMore")
+    );
+    let refused = asked(&mut client, &call("Where", &json!({}), true));
+    assert_eq!(
+        refused.error.as_deref(),
+        Some("org.varlink.service.MethodNotFound")
+    );
+    drop(client);
+    assert_eq!(served.ended().0, 0);
+}
+
+#[test]
+fn a_lookup_is_made_on_a_thread_and_its_answer_given() {
+    let asked_of = Arc::new(AtomicUsize::new(0));
+    let counted = Arc::clone(&asked_of);
+    let look: Look = Arc::new(move |body: &[u8]| {
+        assert_eq!(body, request(Query::Address));
+        counted.fetch_add(1, Ordering::SeqCst);
+        Ok(Answer::Found {
+            position: Position::new(48.8566, 2.3522, 5_000.0).expect("a place"),
+            by_address: true,
+        })
+    });
+    // A machine the project places nowhere: no site, no timezone.
+    let mut served = Served::start(
+        Service::new(settings(true, None, None), offset()),
+        Some(look),
+        None,
+    );
+    let mut session = served.first();
+    let reply = asked(&mut session, &watch("org.example.Maps", "precise", "exact"));
+    let (given, source) = fix(&reply);
+    assert_eq!(source.as_deref(), Some("address"));
+    assert_eq!(
+        (given.latitude(), given.longitude(), given.radius()),
+        (48.8566, 2.3522, 5_000.0)
+    );
+    // A second session is given what the first's lookup found, unasked.
+    let mut other = served.client();
+    assert_eq!(
+        fix(&asked(
+            &mut other,
+            &watch("org.example.Weather", "precise", "exact")
+        ))
+        .1
+        .as_deref(),
+        Some("address")
+    );
+    drop((session, other));
+    assert_eq!(served.ended().0, 0);
+    assert_eq!(asked_of.load(Ordering::SeqCst), 1);
+}
+
+#[test]
+fn the_access_points_are_asked_of_for_a_precise_grant_and_an_answer_by_the_address_is_none() {
+    let asked_of = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let heard = Arc::clone(&asked_of);
+    let look: Look = Arc::new(move |body: &[u8]| {
+        let wireless = String::from_utf8_lossy(body).contains("wifiAccessPoints");
+        heard.lock().expect("the list").push(wireless);
+        Ok(Answer::Found {
+            position: Position::new(48.8566, 2.3522, 5_000.0).expect("a place"),
+            by_address: true,
+        })
+    });
+    let mut service = Service::new(settings(true, None, None), offset());
+    service.seen(around());
+    let mut served = Served::start(service, Some(look), None);
+    let mut session = served.first();
+    // The access points first; the service found the address alone, which
+    // is no wireless fix: the address is asked as itself, and given.
+    let reply = asked(&mut session, &watch("org.example.Maps", "precise", "exact"));
+    assert_eq!(fix(&reply).1.as_deref(), Some("address"));
+    drop(session);
+    assert_eq!(served.ended().0, 0);
+    assert_eq!(*asked_of.lock().expect("the list"), [true, false]);
+}
+
+#[test]
+fn a_failed_lookup_is_said_by_its_host_and_the_zone_given() {
+    let look: Look = Arc::new(|_: &[u8]| {
+        Err(asking::Error::Status {
+            host: "api.example.net".to_owned(),
+            status: 503,
+        })
+    });
+    let mut service = Service::new(settings(true, None, Some(zone())), offset());
+    service.seen(around());
+    let mut served = Served::start(service, Some(look), None);
+    let mut session = served.first();
+    let reply = asked(&mut session, &watch("org.example.Maps", "precise", "exact"));
+    assert_eq!(fix(&reply), (zone(), Some("zone".to_owned())));
+    drop(session);
+    let (code, said, _directory) = served.ended();
+    assert_eq!(code, 0);
+    assert!(
+        said.contains(
+            "<4>atomos-location: a lookup failed: api.example.net answered with HTTP 503\n"
+        ),
+        "{said}"
+    );
+}
+
+#[test]
+fn a_lookup_asked_of_no_service_is_said_and_found_nothing() {
+    let mut service = Service::new(settings(true, None, Some(zone())), offset());
+    service.seen(around());
+    let mut served = Served::start(service, None, None);
+    let mut session = served.first();
+    let reply = asked(&mut session, &watch("org.example.Maps", "precise", "exact"));
+    assert_eq!(fix(&reply).1.as_deref(), Some("zone"));
+    drop(session);
+    let (code, said, _directory) = served.ended();
+    assert_eq!(code, 0);
+    assert!(
+        said.contains("<3>atomos-location: a lookup was asked of no service\n"),
+        "{said}"
+    );
+}
+
+#[test]
+fn a_caller_that_is_no_process_of_a_logged_in_person_s_caller_is_refused_as_it_connects() {
+    // This process runs in the portal's unit of a person logged in; the
+    // service lets the shell's call, the person is closing, or nobody may
+    // call: each connection is closed before a byte of it is read, and the
+    // refusal said.
+    let outside = format!(
+        "process {} of user {} is in none of the units that may ask",
+        std::process::id(),
+        own_uid()
+    );
+    for (callers, state, refusal) in [
+        (
+            vec![caller("atomos-shell.service", &[Method::Uses])],
+            Some("active"),
+            outside.clone(),
+        ),
+        (
+            vec![caller(CALLER, &[Method::Watch])],
+            Some("closing"),
+            format!("user {} is not logged in: logind says closing", own_uid()),
+        ),
+        (Vec::new(), Some("active"), outside.clone()),
+    ] {
+        let mut served = Served::judging(
+            Service::new(settings(false, Some(site()), None), offset()),
+            (None, None),
+            &callers,
+            state,
+        );
+        let mut impostor = served.first();
+        let ended = impostor.call(
+            &watch("org.example.Maps", "precise", "exact"),
+            Vec::new(),
+            Timeout::Answer.duration(),
+        );
+        assert!(ended.is_err(), "{callers:?} {state:?}: answered {ended:?}");
+        drop(impostor);
+        let (code, said, _directory) = served.ended();
+        assert_eq!(code, 0, "{said}");
+        assert!(
+            said.contains(&format!(
+                "<4>atomos-location: a connection is refused, 1 so far: {refusal}\n"
+            )),
+            "{said}"
+        );
+        assert!(!said.contains("asks where the machine is"), "{said}");
+    }
+}
+
+#[test]
+fn refusals_are_said_at_the_first_the_second_the_fourth_and_on() {
+    let mut served = Served::judging(
+        Service::new(settings(false, Some(site()), None), offset()),
+        (None, None),
+        &[],
+        Some("active"),
+    );
+    drop(served.first());
+    for _ in 0..4 {
+        let mut impostor = served.client();
+        assert!(
+            impostor
+                .call(
+                    &watch("org.example.Maps", "precise", "exact"),
+                    Vec::new(),
+                    Timeout::Answer.duration(),
+                )
+                .is_err()
+        );
+    }
+    let (code, said, _directory) = served.ended();
+    assert_eq!(code, 0, "{said}");
+    let counted: Vec<&str> = said
+        .lines()
+        .filter_map(|line| line.strip_prefix("<4>atomos-location: a connection is refused, "))
+        .map(|rest| rest.split_once(" so far").map_or(rest, |(count, _)| count))
+        .collect();
+    assert_eq!(counted, ["1", "2", "4"], "{said}");
+}
+
+#[test]
+fn a_unit_calls_what_it_may_and_is_denied_the_rest() {
+    // The shell's: the uses, and no session.
+    let mut served = Served::judging(
+        Service::new(settings(false, Some(site()), None), offset()),
+        (None, None),
+        &[caller(CALLER, &[Method::Uses])],
+        Some("active"),
+    );
+    let mut shell = served.first();
+    let denied = asked(&mut shell, &watch("org.example.Maps", "precise", "exact"));
+    assert_eq!(
+        denied.error.as_deref(),
+        Some("org.varlink.service.PermissionDenied")
+    );
+    let reply = asked(&mut shell, &call("Uses", &json!({}), true));
+    assert!(reply.continues && reply.error.is_none(), "{reply:?}");
+    drop(shell);
+    assert_eq!(served.ended().0, 0);
+    // The portal's: sessions, and not the uses.
+    let mut served = Served::judging(
+        Service::new(settings(false, Some(site()), None), offset()),
+        (None, None),
+        &[caller(CALLER, &[Method::Watch])],
+        Some("active"),
+    );
+    let mut portal = served.first();
+    let denied = asked(&mut portal, &call("Uses", &json!({}), true));
+    assert_eq!(
+        denied.error.as_deref(),
+        Some("org.varlink.service.PermissionDenied")
+    );
+    let reply = asked(&mut portal, &watch("org.example.Maps", "precise", "exact"));
+    assert_eq!(fix(&reply).1.as_deref(), Some("site"));
+    drop(portal);
+    assert_eq!(served.ended().0, 0);
+}
+
+#[test]
+fn a_connection_that_cannot_be_accepted_is_waited_out_and_said() {
+    let directory = tempfile::tempdir().expect("a directory");
+    let path = directory.path().join("socket");
+    // Bound and not listening: ready to poll(2) and refused by accept(2),
+    // until it listens.
+    let listener = UnixListener::from(
+        atomos_syscall::net::socket(
+            atomos_syscall::net::AddressFamily::UNIX,
+            atomos_syscall::net::SocketType::STREAM,
+            None,
+        )
+        .expect("a socket"),
+    );
+    atomos_syscall::net::bind(
+        &listener,
+        &atomos_syscall::net::SocketAddrUnix::new(&path).expect("an address"),
+    )
+    .expect("bound");
+    let running = Running {
+        offset: directory.path().join("offset"),
+        look: None,
+        idle: IDLE,
+        callers: vec![caller(CALLER, &[Method::Watch, Method::Uses])],
+        peers: peers(directory.path(), Some("active")),
+    };
+    let serving = listener.try_clone().expect("the socket twice");
+    // The journal is a pipe, read as the loop says it: the socket listens
+    // once the first failure is said, not after a guessed while.
+    let (journal, mut written) = std::io::pipe().expect("a pipe");
+    let thread = std::thread::spawn(move || {
+        serve(
+            &serving,
+            Service::new(settings(false, Some(site()), None), offset()),
+            &running,
+            &mut written,
+        )
+    });
+    let mut journal = std::io::BufReader::new(journal);
+    let mut said = String::new();
+    let mut read_until = |words: &str| {
+        while !said.contains(words) {
+            let read = std::io::BufRead::read_line(&mut journal, &mut said).expect("the journal");
+            assert_ne!(read, 0, "the loop ended first: {said}");
+        }
+        std::time::Instant::now()
+    };
+    // The first failure and the second, said as they come: the loop waited
+    // the first pause between them rather than asking again at once. The
+    // third is not said, the fourth is.
+    let first = read_until("1 time(s) in a row");
+    let second = read_until("2 time(s) in a row");
+    let waited = second.duration_since(first);
+    assert!(waited >= FIRST_PAUSE, "{waited:?}");
+    read_until("4 time(s) in a row");
+    assert!(!said.contains("3 time(s) in a row"), "{said}");
+    let (mut journal, mut said) = (journal, said);
+    atomos_syscall::net::listen(&listener, 8).expect("listening");
+    let mut client = Client::connect(&path, 1 << 16).expect("a client");
+    let info = asked(
+        &mut client,
+        &Call {
+            method: "org.varlink.service.GetInfo".to_owned(),
+            ..Call::default()
+        },
+    );
+    assert_eq!(info.parameters["product"], json!("atomos-location"));
+    drop(client);
+    let code = thread.join().expect("the loop");
+    std::io::Read::read_to_string(&mut journal, &mut said).expect("the journal");
+    assert_eq!(code, 0, "{said}");
+    assert!(
+        said.contains(&format!(
+            "<4>atomos-location: {SOCKET}: a connection could not be accepted, 1 time(s) in a \
+             row: "
+        )),
+        "{said}"
+    );
+    assert!(
+        said.contains(&format!(
+            "<6>atomos-location: {SOCKET}: accepting again, after "
+        )),
+        "{said}"
+    );
+}
+
+#[test]
+fn a_session_of_no_connection_is_given_nothing() {
+    let mut service = Service::new(settings(false, Some(site()), None), offset());
+    let Ok(atomos_location::interface::Request::Watch(session)) =
+        atomos_location::interface::called(&watch("org.example.Gone", "precise", "exact"))
+    else {
+        panic!("a session");
+    };
+    service.watch(1_000, own_uid(), session).expect("a session");
+    let mut served = Served::start(service, None, None);
+    let mut watcher = served.first();
+    let reply = asked(&mut watcher, &call("Uses", &json!({}), true));
+    assert_eq!(uses(&reply), ["org.example.Gone precise exact"]);
+    drop(watcher);
+    assert_eq!(served.ended().0, 0);
+}
+
+#[test]
+fn a_caller_that_breaks_the_protocol_or_reads_no_more_is_ended() {
+    use std::io::Write as _;
+    let mut served = Served::start(
+        Service::new(settings(false, Some(site()), None), offset()),
+        None,
+        None,
+    );
+    let mut watcher = served.first();
+    asked(&mut watcher, &call("Uses", &json!({}), true));
+    // A session that calls again while it is answered.
+    let mut session = served.client();
+    asked(&mut session, &watch("org.example.Maps", "precise", "exact"));
+    assert_eq!(
+        uses(&next(&mut watcher)),
+        ["org.example.Maps precise exact"]
+    );
+    session
+        .send(
+            &call("Uses", &json!({}), true),
+            Vec::new(),
+            Timeout::Answer.duration(),
+        )
+        .expect("sent");
+    assert!(matches!(
+        session.receive(Timeout::Answer.duration()),
+        Err(Broken::Ended)
+    ));
+    assert_eq!(uses(&next(&mut watcher)), Vec::<String>::new());
+    // A reply where calls are answered, and what is no message.
+    for sent in [&br#"{"parameters":{}}"#[..], b"{"] {
+        let mut stream = UnixStream::connect(&served.socket).expect("a connection");
+        stream.write_all(sent).expect("sent");
+        stream.write_all(&[0]).expect("its end");
+        let mut client = Client::over(stream, 1 << 16);
+        assert!(matches!(
+            client.receive(Timeout::Answer.duration()),
+            Err(Broken::Ended)
+        ));
+    }
+    // A session whose caller reads nothing more: ended as its first fix
+    // cannot be sent, which the watcher sees as the use gone again.
+    let stream = UnixStream::connect(&served.socket).expect("a connection");
+    stream
+        .shutdown(std::net::Shutdown::Read)
+        .expect("its reading ended");
+    let mut deaf = Client::over(stream, 1 << 16);
+    deaf.send(
+        &watch("org.example.Deaf", "precise", "exact"),
+        Vec::new(),
+        Timeout::Answer.duration(),
+    )
+    .expect("sent");
+    assert_eq!(
+        uses(&next(&mut watcher)),
+        ["org.example.Deaf precise exact"]
+    );
+    assert_eq!(uses(&next(&mut watcher)), Vec::<String>::new());
+    drop((watcher, deaf));
+    let (code, said, _directory) = served.ended();
+    assert_eq!(code, 0);
+    assert!(
+        said.contains("org.example.Deaf asks where the machine is"),
+        "{said}"
+    );
+}
+
+#[test]
+fn a_watcher_that_reads_slowly_holds_nobody_back_and_one_that_reads_nothing_is_ended() {
+    let mut served = Served::start(
+        Service::new(settings(false, Some(site()), None), offset()),
+        None,
+        None,
+    );
+    let mut slow = served.first();
+    asked(&mut slow, &call("Uses", &json!({}), true));
+    // Every session given its fix at once, while the uses -- some 600 KiB
+    // of them, more than the socket holds -- wait for the watcher.
+    let name = |index: usize| format!("org.example.{index:0>240}");
+    let mut sessions: Vec<Client> = (0..SESSIONS)
+        .map(|index| {
+            let mut session = served.client();
+            assert_eq!(
+                fix(&asked(
+                    &mut session,
+                    &watch(&name(index), "precise", "exact")
+                ))
+                .1
+                .as_deref(),
+                Some("site")
+            );
+            session
+        })
+        .collect();
+    for index in 0..SESSIONS {
+        assert_eq!(uses(&next(&mut slow)).len(), index + 1);
+    }
+    // A watcher that reads nothing, while sessions come and go: ended
+    // once more than the program keeps for it waits.
+    let mut deaf = served.client();
+    asked(&mut deaf, &call("Uses", &json!({}), true));
+    drop(slow);
+    for _ in 0..4 {
+        sessions.clear();
+        sessions = (0..SESSIONS)
+            .map(|index| {
+                let mut session = served.client();
+                asked(&mut session, &watch(&name(index), "precise", "exact"));
+                session
+            })
+            .collect();
+    }
+    let ended = loop {
+        match deaf.receive(Timeout::Answer.duration()) {
+            Ok(_) => {}
+            Err(error) => break error,
+        }
+    };
+    assert!(matches!(ended, Broken::Ended), "{ended:?}");
+    drop((sessions, deaf));
+    assert_eq!(served.ended().0, 0);
+}
+
+#[test]
+fn the_service_holds_its_bounds_and_says_too_many() {
+    let mut served = Served::start(
+        Service::new(settings(false, Some(site()), None), offset()),
+        None,
+        None,
+    );
+    let mut held = vec![served.first()];
+    let first = held.first_mut().expect("the first");
+    asked(first, &call("Uses", &json!({}), true));
+    for _ in 1..WATCHERS {
+        let mut watcher = served.client();
+        asked(&mut watcher, &call("Uses", &json!({}), true));
+        held.push(watcher);
+    }
+    let mut one_more = served.client();
+    let refused = asked(&mut one_more, &call("Uses", &json!({}), true));
+    assert_eq!(refused.error.as_deref(), Some(TOO_MANY));
+    held.push(one_more);
+    for _ in 0..SESSIONS {
+        let mut session = served.client();
+        asked(&mut session, &watch("org.example.Maps", "precise", "exact"));
+        held.push(session);
+    }
+    let mut one_more = served.client();
+    let refused = asked(
+        &mut one_more,
+        &watch("org.example.Maps", "precise", "exact"),
+    );
+    assert_eq!(refused.error.as_deref(), Some(TOO_MANY));
+    held.push(one_more);
+    let info = Call {
+        method: "org.varlink.service.GetInfo".to_owned(),
+        ..Call::default()
+    };
+    while held.len() < CONNECTIONS {
+        let mut client = served.client();
+        asked(&mut client, &info);
+        held.push(client);
+    }
+    // One connection more is closed at once.
+    let mut refused = served.client();
+    assert!(
+        refused
+            .call(&info, Vec::new(), Timeout::Answer.duration())
+            .is_err()
+    );
+    drop((held, refused));
+    assert_eq!(served.ended().0, 0);
+}
+
+#[test]
+fn the_offset_is_moved_on_to_the_hour_and_kept_or_the_loop_ends() {
+    let stale = Offset::drawn(0, [7; 16]);
+    let served = Served::start(Service::new(settings(false, None, None), stale), None, None);
+    let (code, said, directory) = served.ended();
+    assert_eq!(code, 0, "{said}");
+    let kept = std::fs::read_to_string(directory.path().join("offset")).expect("the kept offset");
+    let kept = Offset::read(&kept).expect("an offset");
+    assert_eq!(kept.hour(), hour_of(SystemTime::now()));
+    // Where it cannot be kept, the loop ends: no answer is given with an
+    // offset it may draw afresh at its next start.
+    let nowhere = PathBuf::from("/nonexistent/atomos-location/offset");
+    let served = Served::start(
+        Service::new(settings(false, None, None), stale),
+        None,
+        Some(nowhere),
+    );
+    let (code, said, _directory) = served.ended();
+    assert_eq!(code, 1);
+    assert!(
+        said.starts_with("<3>atomos-location: the offset could not be moved on: "),
+        "{said}"
+    );
+}
+
+/// The places of a directory of the test's own, `settings` written, and
+/// this process a caller of a person logged in.
+fn places(directory: &Path, settings: &str, key: Option<&str>) -> Places {
+    std::fs::write(directory.join("location"), settings).expect("the settings");
+    let credentials = key.map(|key| {
+        let credentials = directory.join("credentials");
+        std::fs::create_dir(&credentials).expect("the credentials");
+        std::fs::write(credentials.join(atomos_location::CREDENTIAL), key).expect("the key");
+        credentials
+    });
+    Places {
+        settings: directory.join("location"),
+        offset: directory.join("offset"),
+        credentials,
+        peers: peers(directory, Some("active")),
+    }
+}
+
+/// `run` on a socket in `directory` with `places`, one client calling
+/// `GetInfo` where it starts: its status and what it said.
+fn ran(directory: &Path, places: &Places) -> (u8, String) {
+    let socket = directory.join("socket");
+    let listener = UnixListener::bind(&socket).expect("the socket");
+    let mut client = Client::connect(&socket, 1 << 16).expect("a client");
+    let places = places.clone();
+    let thread = std::thread::spawn(move || {
+        let mut journal = Vec::new();
+        let code = run(Some(listener), &places, IDLE, &mut journal);
+        (code, String::from_utf8(journal).expect("words"))
+    });
+    // A program that ended at its start ends the connection unanswered.
+    let _ = client.call(
+        &Call {
+            method: "org.varlink.service.GetInfo".to_owned(),
+            ..Call::default()
+        },
+        Vec::new(),
+        Timeout::Answer.duration(),
+    );
+    drop(client);
+    thread.join().expect("the program")
+}
+
+#[test]
+fn the_program_starts_with_its_settings_key_and_offset_or_says_why_not() {
+    let directory = tempfile::tempdir().expect("a directory");
+    let mut journal = Vec::new();
+    let machine = Places::machine();
+    assert_eq!(machine.settings, PathBuf::from("/etc/atomos/location"));
+    assert_eq!(machine.peers, Roots::machine());
+    assert_eq!(run(None, &machine, IDLE, &mut journal), 1);
+    assert_eq!(
+        String::from_utf8(journal).expect("words"),
+        "<3>atomos-location: it is started by its socket alone, and systemd handed it none\n"
+    );
+    // Free of a key, its site known.
+    let beacondb = places(
+        directory.path(),
+        "service beacondb\nurl https://api.beacondb.net/v1/geolocate\nsite 52.52 13.405 100\n",
+        None,
+    );
+    let (code, said) = ran(directory.path(), &beacondb);
+    assert_eq!(code, 0, "{said}");
+    assert!(
+        said.starts_with("<6>atomos-location: looks positions up with beacondb at "),
+        "{said}"
+    );
+    assert!(Offset::read(&std::fs::read_to_string(&beacondb.offset).expect("kept")).is_ok());
+    std::fs::remove_file(directory.path().join("socket")).expect("the socket gone");
+    // Keyed, and handed its key.
+    let google = places(
+        directory.path(),
+        "service google\nurl https://www.googleapis.com/geolocation/v1/geolocate\n",
+        Some("a-key\n"),
+    );
+    let (code, said) = ran(directory.path(), &google);
+    assert_eq!(code, 0, "{said}");
+    std::fs::remove_file(directory.path().join("socket")).expect("the socket gone");
+    // Keyed, and handed none.
+    let unkeyed = Places {
+        credentials: None,
+        ..google.clone()
+    };
+    let (code, said) = ran(directory.path(), &unkeyed);
+    assert_eq!(code, 1);
+    assert!(said.ends_with("<3>atomos-location: the service is asked with a key, and systemd handed no credential key\n"), "{said}");
+    std::fs::remove_file(directory.path().join("socket")).expect("the socket gone");
+    // Settings that are not there, and that do not read.
+    let missing = Places {
+        settings: directory.path().join("missing"),
+        ..unkeyed.clone()
+    };
+    let (code, said) = ran(directory.path(), &missing);
+    assert_eq!(code, 1);
+    assert!(said.contains("missing could not be read: "), "{said}");
+    std::fs::remove_file(directory.path().join("socket")).expect("the socket gone");
+    let unread = places(directory.path(), "lookup everywhere\n", None);
+    let (code, said) = ran(directory.path(), &unread);
+    assert_eq!(code, 1);
+    assert!(
+        said.starts_with(&format!(
+            "<3>atomos-location: {} could not be read: ",
+            unread.settings.display()
+        )),
+        "{said}"
+    );
+    std::fs::remove_file(directory.path().join("socket")).expect("the socket gone");
+    // An offset that cannot be kept.
+    let unkept = Places {
+        offset: directory.path().join("nowhere").join("offset"),
+        ..places(directory.path(), "site 52.52 13.405 100\n", None)
+    };
+    let (code, said) = ran(directory.path(), &unkept);
+    assert_eq!(code, 1);
+    assert!(
+        said.contains("<3>atomos-location: the offset could not be kept at "),
+        "{said}"
+    );
+}
+
+#[test]
+fn the_key_is_its_credential_s_line_and_nothing_a_query_would_change() {
+    let directory = tempfile::tempdir().expect("a directory");
+    let path = directory.path().join(atomos_location::CREDENTIAL);
+    let with = |key: &str| {
+        std::fs::write(&path, key).expect("the key");
+        credential(Some(directory.path())).map_err(|unkeyed| said(&unkeyed))
+    };
+    assert_eq!(with("AIza-Sy_0\n"), Ok("AIza-Sy_0".to_owned()));
+    assert_eq!(with("plain"), Ok("plain".to_owned()));
+    assert_eq!(with(&"k".repeat(256)), Ok("k".repeat(256)));
+    // Said with the file's name alone, never with what it holds.
+    let refusal = format!(
+        "{} is no key a service is asked with: letters, digits, - and _ alone, at most 256 of \
+         them",
+        path.display()
+    );
+    for refused in ["", "\n", "a b", "a&b=c", "a\n\n", &"k".repeat(257)] {
+        assert_eq!(with(refused), Err(refusal.clone()), "{refused:?}");
+    }
+    std::fs::remove_file(&path).expect("the key gone");
+    let unread = said(&credential(Some(directory.path())).expect_err("none"));
+    assert!(
+        unread.starts_with(&format!("{} could not be read: ", path.display())),
+        "{unread}"
+    );
+    assert_eq!(
+        credential(None).map_err(|unkeyed| said(&unkeyed)),
+        Err("the service is asked with a key, and systemd handed no credential key".to_owned())
+    );
+}
+
+#[test]
+fn the_offset_is_kept_across_starts_and_drawn_afresh_only_where_none_reads() {
+    let directory = tempfile::tempdir().expect("a directory");
+    let path = directory.path().join("offset");
+    let mut journal = Vec::new();
+    // None kept: drawn, and kept readable by the service alone.
+    let first = kept_offset(&path, 100, &mut journal).expect("drawn");
+    assert_eq!(first.hour(), 100);
+    let mode = std::os::unix::fs::PermissionsExt::mode(
+        &std::fs::metadata(&path).expect("kept").permissions(),
+    );
+    assert_eq!(mode & 0o777, 0o600);
+    assert_eq!(String::from_utf8_lossy(&journal), "");
+    // Kept: the same in the same hour, moved on in a later one.
+    assert_eq!(kept_offset(&path, 100, &mut journal).expect("kept"), first);
+    let later = kept_offset(&path, 103, &mut journal).expect("moved on");
+    assert_eq!(later.hour(), 103);
+    assert_ne!(later, first);
+    assert_eq!(String::from_utf8_lossy(&journal), "");
+    // What does not read: drawn afresh, and said.
+    std::fs::write(&path, "north 1\n").expect("broken");
+    let fresh = kept_offset(&path, 104, &mut journal).expect("drawn afresh");
+    assert_eq!(fresh.hour(), 104);
+    let said = String::from_utf8(journal).expect("words");
+    assert!(
+        said.starts_with("<4>atomos-location: the kept offset is drawn afresh: "),
+        "{said}"
+    );
+    // What cannot be read at all: refused.
+    let mut journal = Vec::new();
+    assert!(kept_offset(directory.path(), 104, &mut journal).is_err());
+}
+
+#[test]
+fn the_hour_is_counted_from_1970() {
+    assert_eq!(hour_of(SystemTime::UNIX_EPOCH), 0);
+    assert_eq!(
+        hour_of(SystemTime::UNIX_EPOCH + Duration::from_secs(7_199)),
+        1
+    );
+    assert_eq!(hour_of(SystemTime::UNIX_EPOCH - Duration::from_secs(1)), 0);
+}

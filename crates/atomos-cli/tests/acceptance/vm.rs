@@ -31,6 +31,16 @@ pub(crate) fn in_its_project(at: &Path, example: &str) {
     std::fs::copy(&project, at.join(atomos_config::project::FILE)).expect("the project");
 }
 
+/// The project in `at` given its choice of whom a desktop asks where it is
+/// (decision 0201): nobody, for a machine whose test is not about where it
+/// is -- a project with a desktop session writes the choice, or is refused.
+pub(crate) fn looked_up_by_nobody(at: &Path) {
+    let project = at.join(atomos_config::project::FILE);
+    let mut blocks = std::fs::read_to_string(&project).expect("the project");
+    blocks.push_str("location:\n  lookup: none\n");
+    std::fs::write(&project, blocks).expect("the project's choice");
+}
+
 /// The fixture or example project whose machine's file is `machine` --
 /// its path below the crate -- copied into `at`, the machine's file as
 /// `changed` makes it of the fixture's own. Answers the machine's file,

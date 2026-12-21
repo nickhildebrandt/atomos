@@ -37,6 +37,7 @@ pub mod linked;
 pub mod listening;
 pub mod oracle;
 pub mod pairwise;
+pub mod peers;
 pub mod prefaced;
 pub mod published;
 pub mod qemu;

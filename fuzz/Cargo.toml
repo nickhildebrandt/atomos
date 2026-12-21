@@ -88,6 +88,9 @@ atomos-node = { path = "../crates/atomos-node" }
 # (`read_content_range`), and an answer to a part of a file as it judges it
 # (`judge_partial_answer`).
 atomos-oci = { path = "../crates/atomos-oci" }
+# The files a peer is judged by: a control group's processes, a pidfd's
+# information and logind's record of a person (`read_wake_request`).
+atomos-peer = { path = "../crates/atomos-peer" }
 atomos-pools = { path = "../crates/atomos-pools" }
 atomos-pppoe = { path = "../crates/atomos-pppoe" }
 atomos-qemu = { path = "../crates/atomos-qemu" }
@@ -154,9 +157,13 @@ atomos-text-editor-model = { path = "../crates/atomos-text-editor-model" }
 atomos-update = { path = "../crates/atomos-update" }
 # A Varlink message, a call or a reply (`read_varlink_message`).
 atomos-varlink = { path = "../crates/atomos-varlink" }
+# The location service's calls, a geolocation service's answer, its
+# settings and the offset it keeps (`read_location_call`,
+# `read_location_answer`, `read_location_settings`, `read_location_offset`).
+atomos-location = { path = "../crates/atomos-location" }
 atomos-vault = { path = "../crates/atomos-vault" }
-# A record on the wake broker's socket, and the files it judges who
-# connected by (`read_wake_request`, decision 0138).
+# A record on the wake broker's socket (`read_wake_request`, decision
+# 0138).
 atomos-wake = { path = "../crates/atomos-wake" }
 # The world file the prober is handed, as both its readers read it
 # (`read_world`).
@@ -690,6 +697,22 @@ path = "targets/read_cargo_manifest.rs"
 [[bin]]
 name = "read_cargo_lock"
 path = "targets/read_cargo_lock.rs"
+
+[[bin]]
+name = "read_location_call"
+path = "targets/read_location_call.rs"
+
+[[bin]]
+name = "read_location_answer"
+path = "targets/read_location_answer.rs"
+
+[[bin]]
+name = "read_location_settings"
+path = "targets/read_location_settings.rs"
+
+[[bin]]
+name = "read_location_offset"
+path = "targets/read_location_offset.rs"
 
 # The workspace's calloop, forked by one line of its manifest (decision 0112):
 # fuzz/ resolves its own graph, so it names the fork again.

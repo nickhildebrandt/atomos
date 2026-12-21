@@ -261,3 +261,19 @@ crates/atomos-wake/tests/serving.rs	Duration::from_millis(50)	a wake a moment ah
 crates/atomos-wake/tests/serving.rs	Duration::from_millis(20)	a wake a moment ahead, due before the service leaves
 crates/atomos-qemu/src/monitor.rs	Duration::from_secs(30)	the time an event is awaited for, an argument whose use the test is about
 crates/atomos-qemu/src/monitor.rs	Duration::from_millis(200)	a window: the event is never to come within it
+crates/atomos-location/src/access_point.rs	Duration::from_secs(1)	a sighting's age, the subject: one second old is sent, past the longest age is not
+crates/atomos-location/src/access_point.rs	Duration::from_secs(9)	a sighting's age, the subject: the older of two of one address, which the younger replaces
+crates/atomos-location/src/lookup.rs	Duration::from_millis(1500)	a sighting's age, the subject: written in whole milliseconds into the request
+crates/atomos-location/src/program.rs	Duration::from_secs(1)	the idle time a Running is built with in a unit test, never waited: the uses are only sent
+crates/atomos-location/src/ranking.rs	Duration::from_secs(1)	a lookup's age past its freshness, the subject: one second too old is asked again
+crates/atomos-location/src/ranking.rs	Duration::from_secs(3_600)	the hour an answer holds, the subject: the constant held to its value
+crates/atomos-location/src/ranking.rs	Duration::from_secs(60)	the minute an answer holds at least, the subject: the constant held to its value
+crates/atomos-location/src/service.rs	Duration::from_secs(5)	a moment the service is stepped at, the subject: within a session's interval
+crates/atomos-location/src/service.rs	Duration::from_secs(7)	a moment the service is stepped at, the subject: a lookup's answer seven seconds old
+crates/atomos-location/src/service.rs	Duration::from_secs(10)	a moment the service is stepped at and an interval's end, the subject
+crates/atomos-location/src/service.rs	Duration::from_secs(20)	the time the service computes until a held session's interval ends, the subject
+crates/atomos-location/src/service.rs	Duration::from_secs(30)	a moment the service is stepped at, the subject: a session's interval of thirty seconds ended
+crates/atomos-location/src/service.rs	Duration::from_secs(600)	a moment the service is stepped at, the subject: ten minutes on, within an answer's hour
+crates/atomos-location/tests/oracle.rs	Duration::from_secs(5)	the idle time handed to the loop, after which it ends: long enough for varlinkctl to connect between its calls
+crates/atomos-location/tests/program.rs	Duration::from_secs(1)	the idle time handed to the loop, after which it ends, and a second before 1970 the hour is counted from
+crates/atomos-location/tests/program.rs	Duration::from_secs(7_199)	a moment the hour is counted at, the subject: the last second of the second hour

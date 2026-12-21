@@ -299,6 +299,12 @@ entries! {
     /// An acknowledgement of a warning this configuration does not raise.
     ACKNOWLEDGED_BUT_NOT_RAISED = "acknowledged-but-not-raised", Sense, false, false,
         "A warning is acknowledged that nothing raises";
+    /// `location.lookup: google` on a machine with a desktop session: the
+    /// Geolocation API's terms allow its positions to be shown on Google's
+    /// maps alone, and a desktop's applications show them on any (decision
+    /// 0201, the owner's P-1).
+    LOCATION_ON_GOOGLE_MAPS_ONLY = "location-on-google-maps-only", Sense, true, false,
+        "Google's terms allow the positions it finds on Google's maps alone";
     /// An encrypted pool whose keys are in a vault a TPM opens, which only
     /// the installer seals (M8.4).
     UNBUILT_STORAGE_POOLS = "unbuilt-storage-pools", Unbuilt, true, false,

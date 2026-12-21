@@ -64,7 +64,10 @@
 //! every wait has an end a person can tell, within a gate's own.
 //!
 //! A program a test starts itself, to drive it while it runs, is waited
-//! for to its end the same way by [`ended`].
+//! for to its end the same way by [`ended`]. One such program is the test's
+//! own binary, run for one test of it ([`test_started`]) and handed back
+//! unwaited: its end is the test's to see before it is reaped, as a zombie
+//! whose pidfd is readable and whose number nobody else has yet.
 //!
 //! What it does not cover: a process that leaves the group -- a `setsid`, a
 //! daemon's double fork -- is not ended with it; the run still ends at its
@@ -81,7 +84,7 @@ use std::ffi::OsStr;
 use std::io::{PipeReader, PipeWriter, Write};
 use std::os::unix::process::CommandExt as _;
 use std::path::Path;
-use std::process::{Child, Command, Output};
+use std::process::{Child, Command, Output, Stdio};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::time::{Duration, Instant};
 
@@ -492,6 +495,28 @@ pub fn ended(child: &Child, within: Timeout) -> std::io::Result<bool> {
     ended_within(child, within.duration()).map(|ended| ended.is_ok())
 }
 
+/// This test binary started for the test `test` alone, with `variable` set
+/// to `value`, saying nothing -- its standard output and error discarded --
+/// and handed back unwaited: the test, finding the variable set, does its
+/// part and ends. Its end is its caller's to wait for, by [`ended`], and
+/// its status to take.
+///
+/// # Errors
+///
+/// Where the binary cannot be named or started.
+pub fn test_started(
+    test: &str,
+    variable: &str,
+    value: impl AsRef<OsStr>,
+) -> std::io::Result<Child> {
+    Command::new(std::env::current_exe()?)
+        .args(["--exact", test, "--test-threads=1"])
+        .env(variable, value)
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+}
+
 /// [`ended`] within `bound` of its own time, saying how a program that did
 /// not end overran.
 pub(crate) fn ended_within(child: &Child, bound: Duration) -> std::io::Result<Result<(), Overrun>> {
@@ -739,9 +764,13 @@ mod tests {
 
     use super::{
         Accounting, Error, Heard, Overrun, Run, ceiling, ended, ended_within, stat_field,
-        waited_for_a_processor,
+        test_started, waited_for_a_processor,
     };
     use crate::timeout::Timeout;
+
+    /// The variable that makes this test binary's child end with the status
+    /// it says.
+    const CHILD: &str = "ATOMOS_TESTKIT_RUN_CHILD";
 
     /// A shell running `script`, which names no program but the shell's
     /// own commands unless it says so.
@@ -1006,6 +1035,31 @@ mod tests {
             .expect("true runs");
         assert!(ended(&child, Timeout::Answer).expect("waited for"));
         assert!(child.wait().expect("its status").success());
+    }
+
+    /// The child's part: end with the status its variable says.
+    #[test]
+    fn a_started_child_ends_with_the_status_its_variable_says() {
+        if let Some(status) = std::env::var_os(CHILD) {
+            let status = status.to_str().and_then(|status| status.parse().ok());
+            std::process::exit(status.expect("a status"));
+        }
+    }
+
+    #[test]
+    fn a_test_started_alone_is_handed_back_unwaited_with_its_variable() {
+        let mut child = test_started(
+            "run::tests::a_started_child_ends_with_the_status_its_variable_says",
+            CHILD,
+            "7",
+        )
+        .expect("started");
+        assert!(ended(&child, Timeout::Start).expect("waited for"));
+        // Ended and not yet reaped: a zombie, its status still to take.
+        let pid = child.id().to_string();
+        assert!(has_ended(&pid));
+        assert!(Path::new("/proc").join(&pid).exists(), "reaped already");
+        assert_eq!(child.wait().expect("its status").code(), Some(7));
     }
 
     #[test]

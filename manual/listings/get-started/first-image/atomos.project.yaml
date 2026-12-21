@@ -18,6 +18,12 @@ sites:
 # the decoders Mesa carries: a weakening, proprietary-left-out.
 proprietary: true
 
+# Whom a desktop's applications have the machine's position looked up
+# with, as a person grants it: beacondb, free and keyless; google, with
+# the project's key; none asks nobody. A project with a desktop chooses.
+# location:
+#   lookup: beacondb
+
 # Every network, once: a machine says only that it is on one.
 # networks:
 #   - name: uplink

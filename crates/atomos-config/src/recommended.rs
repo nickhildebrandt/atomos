@@ -128,6 +128,21 @@ fn file(files: &mut [(usize, String, MachineFile)], index: usize) -> Option<&mut
         .map(|(_, _, file)| file)
 }
 
+/// The project's `location.lookup` written as `lookup`: in its block where
+/// one is written, with a key, and in a block of its own where none is -- a
+/// service recommended takes no key.
+fn chosen_location(project: &mut Project, lookup: crate::schema::location::Lookup) {
+    match project.location.as_mut() {
+        Some(written) => written.value.lookup = Some(nowhere(lookup)),
+        None => {
+            project.location = Some(nowhere(crate::schema::location::Location {
+                lookup: Some(nowhere(lookup)),
+                key: None,
+            }));
+        }
+    }
+}
+
 /// One missing choice written as recommended.
 fn written(project: &mut Project, files: &mut [(usize, String, MachineFile)], fill: Fill) {
     let days = |days: u64| Some(nowhere(Duration::of_days(days)));
@@ -186,8 +201,11 @@ fn written(project: &mut Project, files: &mut [(usize, String, MachineFile)], fi
             name: nowhere(name),
             timezone: nowhere(timezone),
             country: None,
+            position: None,
+            rooms: Vec::new(),
         }),
         Fill::Proprietary(taken) => project.proprietary = Some(nowhere(taken)),
+        Fill::Location(lookup) => chosen_location(project, lookup),
         Fill::TimeServers(servers) => {
             project.time = Some(nowhere(crate::schema::time::Time {
                 servers: servers.into_iter().map(nowhere).collect(),

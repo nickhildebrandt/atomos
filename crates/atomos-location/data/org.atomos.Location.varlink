@@ -1,0 +1,56 @@
+# The atomos location service (decision 0201): where the machine is, for
+# the applications a person granted it. Its socket is its group's, which
+# the desktop's portal and shell are given, and each connection is judged
+# by its peer's pidfd as it is accepted (decision 0216): a process of a
+# logged-in person, in the unit of that person's the service lets call --
+# the portal Watch, which asks the person and says which application asks;
+# the shell Uses. Within one person that is a hurdle, not a boundary: an
+# application is kept from the socket by its confinement.
+interface org.atomos.Location
+
+# A level of accuracy, coarsest first: the portal's 0 to 5.
+type Accuracy (none, country, city, neighbourhood, street, exact)
+
+# What a person granted an application: a city's worth, coarsened, or the
+# position as exactly as a source says it.
+type Grant (approximate, precise)
+
+# Where a position came from: the access points around, looked up; the
+# room's or site's position the project writes; the public address, looked
+# up; the site's timezone, as tzdata places it.
+type Source (wireless, site, address, zone)
+
+# A position: degrees on WGS 84, the radius in metres the true place is
+# within; and for a position not coarsened alone, where it came from and
+# how many seconds ago it was found. A coarsened position says neither.
+type Fix (
+  latitude: float,
+  longitude: float,
+  radius: float,
+  source: ?Source,
+  age: ?int
+)
+
+# An application using the position, and what it is given.
+type Use (application: string, grant: Grant, accuracy: Accuracy)
+
+# One application's session: called with `more`, it is answered with a fix
+# each time the position the application may know moves by `distance`
+# metres or more, at most once in `interval` seconds, until the caller
+# ends the connection. A level above what the grant allows is given what
+# it allows. No reply comes while no source knows a position.
+method Watch(
+  application: string,
+  grant: Grant,
+  accuracy: Accuracy,
+  distance: int,
+  interval: int
+) -> (fix: Fix)
+
+# Who uses the position now; called with `more`, answered again at every
+# change, until the caller ends the connection.
+method Uses() -> (uses: []Use)
+
+# The service serves as many sessions, or watchers of its uses, as it
+# holds.
+error TooMany ()
