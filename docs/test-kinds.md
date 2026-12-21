@@ -90,6 +90,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-vault | yes | yes | yes | yes |
 | atomos-version | yes | no -- three constants and a line, held by its unit tests and by every program's own test of what it says to `--version` | no -- reads nothing; the revision stated is read by `atomos-revision`, which has them | no -- reads nothing |
 | atomos-wake | yes | yes | yes | yes |
+| atomos-portal | yes | yes | yes | yes |
 | atomos-wayland | yes | yes | yes | yes |
 | atomos-xtask | yes | yes | yes | no -- reads only the repository's own manual and the grammar compiled into it, never what a user hands it; its readers are held by property tests |
 | atomos-yaml | yes | yes | yes | yes |

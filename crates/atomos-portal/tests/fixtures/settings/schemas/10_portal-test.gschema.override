@@ -1,0 +1,3 @@
+# A default for the desktop atomos names, as a vendor's override gives one.
+[org.gnome.desktop.wm.preferences:atomos]
+button-layout='appmenu:minimize,close'

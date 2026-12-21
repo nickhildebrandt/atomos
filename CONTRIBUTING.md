@@ -492,13 +492,13 @@ named exception of this section (Q-500).
 
 ## §5 Workspace and dependency direction
 
-All seventy-four crates are created on day one, even while empty. Cutting a grown
+All seventy-five crates are created on day one, even while empty. Cutting a grown
 monolith into crates afterwards does not work — by the time you try, everything
 depends on everything.
 
 The list grew from twelve to thirteen, then fourteen, then sixteen, then
 seventeen, then nineteen, then twenty, then twenty-one, then twenty-two, then
-twenty-three, then twenty-six, then twenty-seven, then twenty-nine, then thirty, then thirty-one, then thirty-two, then thirty-three, then thirty-four, then thirty-five, then thirty-six, then forty-three, then forty-six, then fifty-three, then fifty-five, then fifty-seven, then fifty-nine, then sixty, then sixty-one, then sixty-two, then sixty-three, then sixty-four, then sixty-six, then sixty-seven, then seventy, then seventy-one, then seventy-two, and back to seventy-one, then seventy-two, then seventy-four, each time deliberately and with the reason written down
+twenty-three, then twenty-six, then twenty-seven, then twenty-nine, then thirty, then thirty-one, then thirty-two, then thirty-three, then thirty-four, then thirty-five, then thirty-six, then forty-three, then forty-six, then fifty-three, then fifty-five, then fifty-seven, then fifty-nine, then sixty, then sixty-one, then sixty-two, then sixty-three, then sixty-four, then sixty-six, then sixty-seven, then seventy, then seventy-one, then seventy-two, and back to seventy-one, then seventy-two, then seventy-four, then seventy-five, each time deliberately and with the reason written down
 (`Q-015`, `Q-019`, `Q-054`,
 the owner's order of 2026-10-10 that put showing and asking each in a crate of
 its own, §6b, that of 2026-10-11 that made the template engine atomos's own,
@@ -609,7 +609,11 @@ place of GeoClue: one process that holds the access points, the lookup's
 key and the true position, and hands an application only what its grant
 allows; and [decision 0216](docs/decisions/0216-a-peer-s-identity-by-its-pidfd.md),
 which made the judgment of a caller by its pidfd a crate of its own,
-`atomos-peer`, so that every service that judges one judges it one way).
+`atomos-peer`, so that every service that judges one judges it one way;
+and [decision 0227](docs/decisions/0227-the-portal-front-end-is-atomos-s-own.md),
+which made the portal front end atomos's own, `atomos-portal`: one program
+on the person's bus that tells each caller by the unit it runs in, and
+serves the person's settings without GLib).
 That is the bar: a crate is added because a responsibility is genuinely new, not
 because something was convenient to put somewhere. `atomos-dyndns` is the
 example — it could have gone into `atomos-keyring`, and did not, so that the keyring
@@ -691,6 +695,7 @@ can test.
 | `atomos-archive-manager` | The Archive Manager of the atomos Desktop: GNOME's File Roller ported to Rust on GTK 4 and libadwaita |
 | `atomos-syscall` | The kernel's interface as atomos calls it: every system call atomos makes beyond the standard library's, safe to call, and the one crate whose unsafe code makes them |
 | `atomos-dbus` | The D-Bus protocol as atomos speaks it: types and signatures, marshalling and validation in both byte orders, messages, names, match rules, SASL EXTERNAL and bus addresses, and a synchronous client for the programs that link no GLib (decision 0150) |
+| `atomos-portal` | atomos's own portal front end (decision 0227): org.freedesktop.portal.Desktop on the person's session bus, each caller told by the unit it runs in, the Settings portal read from dconf without GLib and the Trash portal by descriptor |
 | `atomos-confinement` | The confinement of the atomos Desktop's helpers: a helper started with an explicit map of descriptors, the layers it confines itself by before its work -- limits, no new privileges, a Landlock domain without paths and a seccomp allow-list -- and the trace its allow-list is made from |
 | `atomos-graphics` | The one place atomos talks to Mesa: EGL displays and contexts, GLES textures, frames and their pixels read back, and GBM surfaces for scanout, behind a safe interface |
 | `atomos-wayland` | The Wayland protocol as the atomos compositor serves it: atomos's own trimmed fork of Smithay's protocol frontend |
@@ -714,8 +719,8 @@ inherited from the workspace, each by the crate it is:
   impossible.
 - `atomos-modules` depends on `atomos-modulekit`, never the other way round.
 - `atomos-init`, `atomos-pools`, `atomos-update`, `atomos-feeds`, `atomos-ingress`,
-  `atomos-wake`, `atomos-peer`, `atomos-location`, `atomos-testd`,
-  `atomos-vault`, `atomos-keyring`, `atomos-dyndns` and `atomos-node`
+  `atomos-wake`, `atomos-peer`, `atomos-location`, `atomos-portal`,
+  `atomos-testd`, `atomos-vault`, `atomos-keyring`, `atomos-dyndns` and `atomos-node`
   depend on nothing from the build side.
   They run on the target
   system and must stay small and independently auditable.
@@ -759,6 +764,16 @@ inherited from the workspace, each by the crate it is:
   and runs no executor, so that every program that links no GLib -- the
   keyring now, the bus broker with it -- speaks D-Bus through the one codec
   and the one client (decision 0150).
+- `atomos-portal` depends on `atomos-dbus`, the session's bus it serves
+  on and asks who a caller is, on `atomos-peer`, which reads the unit a
+  caller's pidfd runs in, on `atomos-syscall`, whose descriptors, `openat2`
+  and `renameat2` move a file to the trash, and on `atomos-journal` and
+  `atomos-version`, as every program of atomos does; of the libraries, on
+  `hex`, which escapes a path, and `jiff`, the local time a trashed file's
+  record says (decision 0227). It runs on the target, a user service of
+  the person's in `session.slice`, and links no GLib: it reads dconf's
+  databases and the compiled schemas itself. None of the atomos Desktop's
+  GTK crates is its, and it starts no program.
 - `atomos-feeds` depends on `atomos-https`, which it fetches the feeds
   over, on `atomos-cryptography`, whose SHA-256 numbers a zone's version, on
   `atomos-journal` and on `atomos-version`; of the libraries, on `flate2`
@@ -1464,7 +1479,7 @@ only shrinks: four files that read another crate's source as source), and a
     A crate whose modules are its vocabulary has `pub` modules and at its root
     only what `lib.rs` defines: archive, config, confinement, cryptography,
     dyndns, engine, hardware, image, init, keyring, location, modulekit,
-    modules, oci, peer, qemu, scan, testkit. A crate with
+    modules, oci, peer, portal, qemu, scan, testkit. A crate with
     a small surface keeps its modules private behind the root: jinja, output,
     settings, template. A crate may have a module of each kind -- pppoe's
     `frame` and vault's `authority` are `pub` beside a

@@ -882,6 +882,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-portal"
+version = "0.1.0"
+dependencies = [
+ "atomos-dbus",
+ "atomos-journal",
+ "atomos-peer",
+ "atomos-syscall",
+ "atomos-testkit",
+ "atomos-version",
+ "hex",
+ "jiff",
+ "proptest",
+ "tempfile",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-pppoe"
 version = "0.1.0"
 dependencies = [

@@ -151,8 +151,14 @@ fn the_page_is_claimed_shown_by_a_browser_of_the_account_s_with_its_address() {
     // has the name it was started by.
     let chromium = at.join("chromium");
     std::os::unix::fs::symlink("/bin/sh", &chromium).expect("a program called chromium");
+    // It waits on its standard input, which the test holds, with no
+    // process of its own: alive until the test is done however long the
+    // claim's scans of /proc take -- a shell's process per process of the
+    // machine's, past 30 s on a gate's machine running a whole tier --
+    // and gone, all of it, once killed.
     let mut browser = std::process::Command::new(&chromium)
-        .args(["-c", "sleep 30; :", url])
+        .args(["-c", "read -r line; :", url])
+        .stdin(std::process::Stdio::piped())
         .spawn()
         .expect("it runs");
     // Until the copy has its own name in /proc, which it has once it runs.
@@ -200,10 +206,12 @@ fn an_application_is_found_by_its_program_behind_an_interpreter_and_with_a_space
         .expect("a directory of the test's own");
     let at = temporary.path();
     let script = at.join("run.sh");
-    std::fs::write(&script, "sleep 30\n").expect("a script");
+    // Waiting on its standard input, as the browser above.
+    std::fs::write(&script, "read -r line\n").expect("a script");
     let script = script.to_str().expect("text").to_owned();
     let mut running = std::process::Command::new("/bin/sh")
         .arg(&script)
+        .stdin(std::process::Stdio::piped())
         .spawn()
         .expect("it runs");
     std::thread::sleep(std::time::Duration::from_millis(200));

@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- The enumerations of the portal's test schemas: written for the tests,
+     with the names and the numbers GNOME's own schemas give them, which
+     the Settings portal's answers depend on. -->
+<schemalist>
+  <enum id="de.ts13.atomos.PortalTest.ColorScheme">
+    <value nick="default" value="0"/>
+    <value nick="prefer-dark" value="1"/>
+    <value nick="prefer-light" value="2"/>
+  </enum>
+  <enum id="de.ts13.atomos.PortalTest.AccentColor">
+    <value nick="blue" value="0"/>
+    <value nick="teal" value="1"/>
+    <value nick="purple" value="7"/>
+  </enum>
+  <enum id="de.ts13.atomos.PortalTest.ClockFormat">
+    <value nick="24h" value="0"/>
+    <value nick="12h" value="1"/>
+  </enum>
+</schemalist>

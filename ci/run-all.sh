@@ -1987,6 +1987,11 @@ check_dependency_direction() {
         # nothing else, so that every program that links no GLib -- the
         # keyring, a broker -- may reach it.
         "atomos-dbus: atomos-syscall"
+        # The portal front end (decision 0227): the session's bus it serves
+        # on, the unit a caller runs in read by its pidfd, the kernel's
+        # descriptors a file is trashed by, and the journal and the version
+        # every program has -- nothing from the build side, no GLib.
+        "atomos-portal: atomos-dbus atomos-journal atomos-peer atomos-syscall atomos-version"
         # The confinement of the desktop's helpers (decision 0139): the
         # launcher and the layers a helper lays itself, over the kernel's
         # interface, saying a layer it could not lay as the journal reads
@@ -6013,7 +6018,7 @@ check_one_way_of_speaking() {
     # and a helper's one line, that it could not confine itself and ends
     # (decision 0139), in the one file that lays its layers -- a helper
     # links no GTK, so not the kit's.
-    local exempt='^crates/atomos-(output|tui|init|testd|keyring|dyndns|pools|update|feeds|ingress|network-manager|node|wake|clocks-alarms|location)/|^crates/atomos-desktop-kit/src/journal\.rs$|^crates/atomos-confinement/src/layers/mod\.rs$'
+    local exempt='^crates/atomos-(output|tui|init|testd|keyring|dyndns|pools|update|feeds|ingress|network-manager|node|wake|clocks-alarms|location|portal)/|^crates/atomos-desktop-kit/src/journal\.rs$|^crates/atomos-confinement/src/layers/mod\.rs$'
     # The compositor is a program inside an image too, which the unit that
     # runs it reads; its journal lines are written in one file, as the kit's.
     exempt="$exempt|^crates/atomos-compositor/src/journal\\.rs\$"
@@ -8367,6 +8372,10 @@ oracle_groups() {
         # (decision 0150).
         "atomos-dbus:dbus-daemon busctl gdbus dbus-send"
         "atomos-desktop-kit:/usr/bin/glib-compile-schemas"
+        # GSettings itself over GLib's dconf back end, which every key the
+        # portal reads from a person's dconf database is held to (decision
+        # 0227).
+        "atomos-portal:/usr/bin/gsettings"
         # Debian's GNOME Calculator, whose --solve the Calculator's engine is
         # held to on the expressions both releases answer alike (decision
         # 0106).

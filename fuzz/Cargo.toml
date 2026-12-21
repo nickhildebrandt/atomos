@@ -89,9 +89,15 @@ atomos-node = { path = "../crates/atomos-node" }
 # (`judge_partial_answer`).
 atomos-oci = { path = "../crates/atomos-oci" }
 # The files a peer is judged by: a control group's processes, a pidfd's
-# information and logind's record of a person (`read_wake_request`).
+# information and logind's record of a person (`read_wake_request`); and
+# where a process runs in a person's service manager, read from its group
+# file (`read_portal_input`, decision 0227).
 atomos-peer = { path = "../crates/atomos-peer" }
 atomos-pools = { path = "../crates/atomos-pools" }
+# The portal front end's readers of the person's settings: GVariant, GVDB,
+# dconf's profile and the compiled schemas (`read_portal_input`, decision
+# 0227).
+atomos-portal = { path = "../crates/atomos-portal" }
 atomos-pppoe = { path = "../crates/atomos-pppoe" }
 atomos-qemu = { path = "../crates/atomos-qemu" }
 # A replicated volume's generation, its fencing token
@@ -713,6 +719,10 @@ path = "targets/read_location_settings.rs"
 [[bin]]
 name = "read_location_offset"
 path = "targets/read_location_offset.rs"
+
+[[bin]]
+name = "read_portal_input"
+path = "targets/read_portal_input.rs"
 
 # The workspace's calloop, forked by one line of its manifest (decision 0112):
 # fuzz/ resolves its own graph, so it names the fork again.

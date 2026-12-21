@@ -273,6 +273,7 @@ dependencies = [
  "atomos-oci",
  "atomos-peer",
  "atomos-pools",
+ "atomos-portal",
  "atomos-pppoe",
  "atomos-qemu",
  "atomos-replication",
@@ -526,6 +527,20 @@ dependencies = [
  "atomos-journal",
  "atomos-syscall",
  "atomos-version",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-portal"
+version = "0.1.0"
+dependencies = [
+ "atomos-dbus",
+ "atomos-journal",
+ "atomos-peer",
+ "atomos-syscall",
+ "atomos-version",
+ "hex",
+ "jiff",
  "thiserror",
 ]
 
