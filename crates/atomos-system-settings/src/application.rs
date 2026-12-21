@@ -1,0 +1,214 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! The application: what the Settings are, their command line and their
+//! window (upstream's `CcApplication`, `shell/cc-application.c`). Its
+//! actions are the kit's: `app.quit`, `app.about`, `app.shortcuts` and
+//! `app.help`, with their keys and the primary menu's standard group (the
+//! rulebook, R7.1 and R23.2).
+//!
+//! The Settings are unique, as upstream: a second launch shows the window
+//! of the first, at the panel its command line names -- the way the shell's
+//! quick settings open a panel, as `gnome-control-center wifi` does.
+//!
+//! The command line is upstream's, less what the port has no use for:
+//! `--version`, `--list` (the panels' names), `--search` and the panel to
+//! show. Upstream's `--verbose` raises its own log levels; atomos's
+//! programs say what they say to the journal at its levels, and the
+//! journal filters (CONTRIBUTING §12d). A panel it does not know is said on
+//! the command line, where upstream logged a warning and showed the last
+//! panel.
+
+use std::path::Path;
+
+use adw::prelude::*;
+use atomos_desktop_kit::program::{self, Licence, Origin, Program};
+use atomos_desktop_kit::{journal, settings, translation, window_state};
+use atomos_journal::Priority;
+use atomos_system_settings_model::panel::{ALL, Panel};
+
+use crate::keys;
+use crate::messages::{self, DOMAIN, translated};
+use crate::resources;
+use crate::settings::{DESKTOP_INTERFACE, SCHEMA, keys as settings_keys};
+use crate::sources::Sources;
+use crate::window::Window;
+
+/// The Settings.
+pub static PROGRAM: Program = Program {
+    identifier: SCHEMA,
+    name: messages::SETTINGS.identifier,
+    summary: messages::SUMMARY.identifier,
+    about: messages::ABOUT.identifier,
+    domain: DOMAIN,
+    stylesheet: include_str!("../data/style.css"),
+    licence: Licence::Gpl3OrLater,
+    origin: Origin {
+        project: "GNOME Settings",
+        version: "52.alpha (6363126)",
+        // As upstream's about dialog (`shell/cc-application.c`) states it:
+        // "© 1998", and the metainfo's developer, "The GNOME Project",
+        // whom it names as its authors.
+        copyright: "Copyright 1998 The GNOME Project",
+        authors: &["The GNOME Project"],
+        licence: Licence::Gpl2OrLater,
+    },
+    libraries: &[],
+    manual: "desktop/settings",
+    preferences: None,
+    close: program::CLOSE_WINDOW,
+    keys: &keys::TABLE,
+};
+
+/// Runs the Settings with the process's arguments, and returns its exit
+/// code.
+#[must_use]
+pub fn run() -> glib::ExitCode {
+    translate_from(Path::new(program::LOCALE_DIRECTORY));
+    application(Sources::machine()).run()
+}
+
+/// Binds the Settings' messages to the catalogues under `directory`.
+/// Where the binding is refused, the journal says so and the messages stay
+/// English.
+pub fn translate_from(directory: &Path) {
+    if let Err(error) = translation::bind(DOMAIN, directory) {
+        journal::failed(
+            Priority::Warning,
+            "the translations could not be bound",
+            &error,
+        );
+    }
+}
+
+/// The Settings' application, its options and actions in place, its pages
+/// fed from `sources`.
+#[must_use]
+pub fn application(sources: Sources) -> adw::Application {
+    let application = program::application(&PROGRAM, gio::ApplicationFlags::HANDLES_COMMAND_LINE);
+    application.add_main_option(
+        "version",
+        glib::Char::from(0),
+        glib::OptionFlags::NONE,
+        glib::OptionArg::None,
+        &translated(messages::OPTION_VERSION),
+        None,
+    );
+    application.add_main_option(
+        "list",
+        glib::Char::from(b'l'),
+        glib::OptionFlags::NONE,
+        glib::OptionArg::None,
+        &translated(messages::OPTION_LIST),
+        None,
+    );
+    application.add_main_option(
+        "search",
+        glib::Char::from(b's'),
+        glib::OptionFlags::NONE,
+        glib::OptionArg::String,
+        &translated(messages::OPTION_SEARCH),
+        Some("SEARCH"),
+    );
+    application.add_main_option(
+        glib::OPTION_REMAINING,
+        glib::Char::from(0),
+        glib::OptionFlags::NONE,
+        glib::OptionArg::StringArray,
+        &translated(messages::OPTION_PANEL),
+        Some("[PANEL]"),
+    );
+    application.connect_handle_local_options(|_, options| local_options(options));
+    application.connect_startup(|_| {
+        resources::registered(resources::register());
+        resources::icons();
+    });
+    application
+        .connect_command_line(move |application, line| commanded(application, line, &sources));
+    application
+}
+
+/// What the options ask before the application starts: the version, or
+/// the panels' names; or a window, for which the panel named is checked
+/// here, so that a word the program does not know is said where the
+/// command was given.
+fn local_options(options: &glib::VariantDict) -> std::ops::ControlFlow<glib::ExitCode> {
+    if options.contains("version") {
+        glib::g_print!("atomos-system-settings {}\n", atomos_version::STATED);
+        return std::ops::ControlFlow::Break(glib::ExitCode::SUCCESS);
+    }
+    if options.contains("list") {
+        for panel in ALL {
+            glib::g_print!("{}\n", panel.word());
+        }
+        return std::ops::ControlFlow::Break(glib::ExitCode::SUCCESS);
+    }
+    if let Some(word) = named(options).filter(|word| Panel::named(word).is_none()) {
+        glib::g_printerr!(
+            "{}\n",
+            atomos_gettext::filled(&translated(messages::UNKNOWN_PANEL), &[word])
+        );
+        return std::ops::ControlFlow::Break(glib::ExitCode::FAILURE);
+    }
+    std::ops::ControlFlow::Continue(())
+}
+
+/// The panel the command line names, where it names one.
+fn named(options: &glib::VariantDict) -> Option<String> {
+    options
+        .lookup::<Vec<String>>(glib::OPTION_REMAINING)
+        .ok()
+        .flatten()
+        .and_then(|words| words.into_iter().next())
+}
+
+/// The command line, in the primary instance: the window shown, at the
+/// panel it names, searching what it asks; or, where the settings a window
+/// needs are not installed, which of them is missing, said on the command
+/// line it came from.
+fn commanded(
+    application: &adw::Application,
+    line: &gio::ApplicationCommandLine,
+    sources: &Sources,
+) -> glib::ExitCode {
+    let window = match window(application, sources) {
+        Ok(window) => window,
+        Err(error) => {
+            line.printerr_literal(&format!("{}\n", atomos_journal::said(&error)));
+            return glib::ExitCode::FAILURE;
+        }
+    };
+    let options = line.options_dict();
+    if let Some(panel) = named(&options).as_deref().and_then(Panel::named) {
+        window.show_panel(panel);
+    }
+    if let Ok(Some(query)) = options.lookup::<String>("search") {
+        window.search(&query);
+    }
+    window.present();
+    glib::ExitCode::SUCCESS
+}
+
+/// The window, made where none is open: at the panel shown last, its size
+/// the one it last closed in, with the Settings' own settings and the
+/// desktop's interface settings, whose clock format the Date & Time page
+/// chooses -- both installed with the desktop.
+///
+/// # Errors
+///
+/// [`settings::Error`] where either is not installed.
+fn window(application: &adw::Application, sources: &Sources) -> Result<Window, settings::Error> {
+    if let Some(window) = application.active_window().and_downcast::<Window>() {
+        return Ok(window);
+    }
+    let own = settings::open(SCHEMA)?;
+    let interface = settings::open(DESKTOP_INTERFACE)?;
+    let window = Window::new(application, &own, &interface, sources.clone());
+    crate::settings::remembered(window_state::remember(&window, &own));
+    // Upstream opens at Wi-Fi where no panel was shown before; here at the
+    // first panel that shows the machine, Network where it answers.
+    match Panel::named(&own.string(settings_keys::LAST_PANEL)) {
+        Some(last) => window.opened_at(last),
+        None => window.opened_at_first(),
+    }
+    Ok(window)
+}

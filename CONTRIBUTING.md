@@ -492,13 +492,13 @@ named exception of this section (Q-500).
 
 ## §5 Workspace and dependency direction
 
-All eighty crates are created on day one, even while empty. Cutting a grown
+All eighty-two crates are created on day one, even while empty. Cutting a grown
 monolith into crates afterwards does not work — by the time you try, everything
 depends on everything.
 
 The list grew from twelve to thirteen, then fourteen, then sixteen, then
 seventeen, then nineteen, then twenty, then twenty-one, then twenty-two, then
-twenty-three, then twenty-six, then twenty-seven, then twenty-nine, then thirty, then thirty-one, then thirty-two, then thirty-three, then thirty-four, then thirty-five, then thirty-six, then forty-three, then forty-six, then fifty-three, then fifty-five, then fifty-seven, then fifty-nine, then sixty, then sixty-one, then sixty-two, then sixty-three, then sixty-four, then sixty-six, then sixty-seven, then seventy, then seventy-one, then seventy-two, and back to seventy-one, then seventy-two, then seventy-four, then seventy-five, then seventy-seven, then seventy-eight, then eighty, each time deliberately and with the reason written down
+twenty-three, then twenty-six, then twenty-seven, then twenty-nine, then thirty, then thirty-one, then thirty-two, then thirty-three, then thirty-four, then thirty-five, then thirty-six, then forty-three, then forty-six, then fifty-three, then fifty-five, then fifty-seven, then fifty-nine, then sixty, then sixty-one, then sixty-two, then sixty-three, then sixty-four, then sixty-six, then sixty-seven, then seventy, then seventy-one, then seventy-two, and back to seventy-one, then seventy-two, then seventy-four, then seventy-five, then seventy-seven, then seventy-eight, then eighty, then eighty-two for the Settings and their model (decision 0217), each time deliberately and with the reason written down
 (`Q-015`, `Q-019`, `Q-054`,
 the owner's order of 2026-10-10 that put showing and asking each in a crate of
 its own, §6b, that of 2026-10-11 that made the template engine atomos's own,
@@ -721,6 +721,8 @@ can test.
 | `atomos-scan` | The vulnerability scan (round 16): the feeds it reads -- Debian's security tracker, OSV, NVD, CISA's KEV and FIRST's EPSS -- fetched over `atomos-https`, held to their digests and kept; what an image's bill of materials names matched against them; and the findings, one model for every kind a scan reports |
 | `atomos-system-monitor-model` | The System Monitor's model, without a screen: GNOME System Monitor's processes, resources and file systems ported, the kernel's files under /proc read by pure parsers and signals sent through a process's pidfd |
 | `atomos-system-monitor` | The System Monitor of the atomos Desktop: GNOME System Monitor ported to Rust on GTK 4 and libadwaita |
+| `atomos-system-settings-model` | The Settings' model, without a screen: GNOME Settings' panels, their search and what each page shows, made of the state the service that owns each setting reports |
+| `atomos-system-settings` | The Settings of the atomos Desktop: GNOME Settings ported to Rust on GTK 4 and libadwaita, each page read and written through the service that owns its setting |
 
 Dependency direction is a rule the pipeline enforces, not an intention, on
 every edge a manifest declares as Cargo reads it (`cargo metadata`): one

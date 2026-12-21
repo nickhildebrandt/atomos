@@ -1,0 +1,514 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: gnome-control-center main\n"
+"Report-Msgid-Bugs-To: https://gitlab.gnome.org/GNOME/gnome-control-center/issues\n"
+"POT-Creation-Date: 2026-08-13 08:48+0000\n"
+"PO-Revision-Date: 2026-08-16 11:01+0900\n"
+"Last-Translator: 小山田 純 <oyamadajun@outlook.jp>\n"
+"Language-Team: Japanese <https://l10n.gnome.org/teams/ja/>\n"
+"Language: ja\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+
+msgid "Settings"
+msgstr "設定"
+
+#. Translators: this is a verb.
+msgid "Search"
+msgstr "検索"
+
+msgid "Main Menu"
+msgstr "メインメニュー"
+
+msgid "Search settings"
+msgstr "設定を検索"
+
+msgid "Wi-Fi"
+msgstr "Wi-Fi"
+
+msgid "Control how you connect to Wi-Fi networks"
+msgstr "Wi-Fi ネットワークへの接続方法を設定します"
+
+msgid "Network;Wireless;Wi-Fi;Wifi;IP;LAN;Broadband;DNS;Hotspot;"
+msgstr "Network;Wireless;Wi-Fi;Wifi;IP;LAN;Broadband;DNS;Hotspot;ネットワーク;無線;ワイヤレス;ブロードバンド;ホットスポット;"
+
+msgid "Network"
+msgstr "ネットワーク"
+
+msgid "Control how you connect to the Internet"
+msgstr "ネットワークへの接続方法を設定します"
+
+msgid "Network;IP;LAN;Proxy;WAN;Broadband;Modem;Bluetooth;vpn;DNS;"
+msgstr "Network;IP;LAN;Proxy;WAN;Broadband;Modem;Bluetooth;vpn;DNS;ネットワーク;インターネット;有線;プロキシー;プロキシ;ブロードバンド;モデム;ブルートゥース;VPN;ドメイン名;ドメインネームサーバー;"
+
+msgid "Bluetooth"
+msgstr "Bluetooth"
+
+msgid "Turn Bluetooth on and off and connect your devices"
+msgstr "Bluetooth のオン/オフやデバイスへの接続を行います"
+
+msgid "share;sharing;bluetooth;obex;"
+msgstr "share;sharing;bluetooth;obex;共有;シェアリング;ブルートゥース;オベックス;きょうゆう;しぇありんぐ;ぶるーとぅーす;kyouyuu;syearingu;buru-tolu-su;obekkusu;"
+
+msgid "Displays"
+msgstr "ディスプレイ"
+
+msgid "Choose how to use connected monitors and projectors"
+msgstr ""
+
+msgid "Panel;Projector;xrandr;Screen;Resolution;Refresh;Monitor;"
+msgstr ""
+
+msgid "Sound"
+msgstr "サウンド"
+
+msgid "Change sound levels, inputs, outputs, and alert sounds"
+msgstr "サウンドレベルや入力、出力、警告音を設定します"
+
+msgid "Card;Microphone;Volume;Fade;Balance;Bluetooth;Headset;Audio;Output;Input;"
+msgstr "Card;Microphone;Volume;Fade;Balance;Bluetooth;Headset;Audio;Output;Input;カード;マイク;音量;フェード;バランス;ブルートゥース;ヘッドセット;オーディオ;Sound;サウンド;アウトプット;インプット;"
+
+msgid "Power"
+msgstr "電源"
+
+msgid "View your battery status and change power saving settings"
+msgstr "バッテリー状態の表示、省電力の設定をします"
+
+msgid "Power;Sleep;Suspend;Hibernate;Battery;Brightness;Dim;Blank;Monitor;DPMS;Idle;Energy;"
+msgstr "Power;Sleep;Suspend;Hibernate;Battery;Brightness;Dim;Blank;Monitor;DPMS;Idle;Energy;電源;スリープ;サスペンド;ハイバネート;バッテリー;明るさ;ブランクスクリーン;モニター;画面;ディスプレイ;アイドル;待機;電力;エネルギー;"
+
+msgid "Keyboard"
+msgstr "キーボード"
+
+msgid "Change keyboard shortcuts and set your typing preferences, keyboard layouts and input sources"
+msgstr "キーボードショートカットや入力設定 (キーボードレイアウトや入力ソース) の変更を行います"
+
+msgid "Shortcut;Workspace;Window;Resize;Zoom;Contrast;Input;Source;Lock;Volume;Hotkey;Compose;Character;"
+msgstr "Shortcut;Workspace;Window;Resize;Zoom;Contrast;Input;Source;Lock;Volume;Hotkey;Compose;Character;ショートカット;ワークスペース;ウィンドウ;リサイズ;サイズ変更;ズーム;コントラスト;入力;インプット;ソース;ロック;ボリューム;音量;ホットキー;コンポーズ;キャラクター;文字;"
+
+msgid "System"
+msgstr "システム"
+
+msgid "Language and time settings, system information"
+msgstr "言語と時刻の設定、システム情報"
+
+msgid "device;system;information;details;hostname;memory;processor;version;software;operating;os;model;language;region;country;formats;numbers;units;clock;timezone;date;location;remote;desktop;rdp;vnc;ssh;"
+msgstr "device;system;information;details;hostname;memory;processor;version;software;operating;os;model;language;region;country;formats;numbers;units;clock;timezone;date;location;remote;desktop;rdp;vnc;ssh;デバイス;システム;情報;詳細;ホスト名;メモリ;プロセッサー;バージョン;ソフトウェア;オペレーティング;OS;モデル;言語;地域;国;フォーマット;数値;単位;時計;タイムゾーン;日付;ロケーション;位置情報;リモート;デスクトップ;"
+
+msgid "Date & Time"
+msgstr "日付と時刻"
+
+msgid "Change the date and time, including time zone"
+msgstr "日付、時刻、タイムゾーンを変更します"
+
+msgid "Clock;Timezone;Location;"
+msgstr "Clock;Timezone;Location;時計;日付;時刻;時間;日時;タイムゾーン;場所;とけい;ひづけ;ひずけ;じこく;じかん;にちじ;たいむぞーん;tokei:hiduke;hizuke;jikoku;zikoku;jikann;zikann;nitiji;nitizi;taimuzo-nn;"
+
+msgid "Users"
+msgstr "ユーザー"
+
+msgid "Add or remove users and change your password"
+msgstr "ユーザーの追加と削除、パスワードの変更を行います"
+
+msgid "Login;Name;Fingerprint;Avatar;Logo;Face;Password;Parental;Restrictions;Usage;Kid;Child;"
+msgstr "Login;Name;Fingerprint;Avatar;Logo;Face;Password;Parental;Restrictions;Usage;Kid;Child;ログイン;名前;指紋;アバター;ロゴ;顔;パスワード;ペアレンタル;制限;使用量;使用制限;使用上限;子供;"
+
+msgid "About"
+msgstr "このシステムについて"
+
+msgid "View information about your system"
+msgstr "システム情報を表示します"
+
+msgid "device;system;information;hostname;memory;processor;version;default;application;preferred;cd;dvd;usb;audio;video;disc;removable;media;autorun;winver;"
+msgstr "device;system;information;hostname;memory;processor;version;default;application;preferred;cd;dvd;usb;audio;video;disc;removable;media;autorun;winver;デバイス;システム;情報;ホスト名;メモリ;プロセッサ;バージョン;デフォルト;アプリケーション;設定;オーディオ;音声;音楽;ミュージック;ビデオ;動画;ディスク;リムーバブルメディア;媒体;自動起動;オートラン;Details;詳細;ホスト名;バージョン;"
+
+msgid "Battery Level"
+msgstr "バッテリーレベル"
+
+msgid "Battery"
+msgstr "バッテリー"
+
+#. Translators: This is the battery charge level percentage (e.g. 50%). This could be localized to account for local Percent sign formatting guidelines.
+msgid "%d %%"
+msgstr "%d %%"
+
+msgid "Charging"
+msgstr "充電中"
+
+msgid "Discharging"
+msgstr "放電中"
+
+msgid "Fully charged"
+msgstr "フル充電"
+
+msgid "Not charging"
+msgstr "充電していません"
+
+msgid "Power Mode"
+msgstr "電源モード"
+
+msgctxt "Power profile"
+msgid "P_erformance"
+msgstr "パフォーマンス(_E)"
+
+msgid "High performance and power usage"
+msgstr "高いパフォーマンスと消費電力です"
+
+msgctxt "Power profile"
+msgid "Ba_lanced"
+msgstr "バランス(_L)"
+
+msgid "Standard performance and power usage"
+msgstr "標準的なパフォーマンスと消費電力です"
+
+msgctxt "Power profile"
+msgid "P_ower Saver"
+msgstr "省電力(_O)"
+
+msgid "Reduced performance and power usage"
+msgstr "パフォーマンスと消費電力を抑えます"
+
+msgid "Performance mode temporarily disabled due to high operating temperature"
+msgstr "動作温度が高いため、パフォーマンスモードを一時的に無効にしました"
+
+msgid "Lap detected: performance mode temporarily unavailable. Move the device to a stable surface to restore."
+msgstr "膝上での使用を検出: パフォーマンスモードが一時的に利用できません。デバイスを安定した場所に移動すると元に戻ります。"
+
+msgid "Performance mode temporarily disabled"
+msgstr "パフォーマンスモードが一時的に無効になりました"
+
+msgid "Power saver enabled due to low battery. Previous mode will be restored when battery is charged."
+msgstr "バッテリー残量低下により省電力モードを有効にしました。バッテリーが充電されると以前のモードに戻ります。"
+
+#. Translators: "%s" is an application name
+msgid "Power Saver mode activated by “%s”"
+msgstr "“%s” によって省電力モードがアクティブになりました"
+
+#. Translators: "%s" is an application name
+msgid "Performance mode activated by “%s”"
+msgstr "“%s” によってパフォーマンスモードがアクティブになりました"
+
+msgid "Wired"
+msgstr "有線"
+
+msgid "These networks are part of the system configuration and change with a new version of it."
+msgstr ""
+
+msgid "No wired network is configured."
+msgstr ""
+
+msgid "Connected"
+msgstr "接続済み"
+
+msgid "Connecting"
+msgstr "接続中"
+
+msgid "Disabled"
+msgstr "無効"
+
+msgid "Status unknown"
+msgstr "ステータス不明"
+
+msgid "Unavailable"
+msgstr "利用不可"
+
+msgid "Unmanaged"
+msgstr "管理対象外"
+
+msgid "Connection failed"
+msgstr "接続失敗"
+
+msgid "_Date &amp; Time"
+msgstr "日付と時刻(_D)"
+
+msgid "Time zone and clock settings"
+msgstr "タイムゾーンと時計の設定"
+
+msgid "_Users"
+msgstr "ユーザー(_U)"
+
+msgid "Add and remove accounts, change password"
+msgstr "アカウントの追加と削除、パスワードの変更"
+
+msgid "_About"
+msgstr "このシステムについて(_A)"
+
+msgid "Hardware details and software versions"
+msgstr "ハードウェアの詳細とソフトウェアのバージョン"
+
+msgid "Software Information"
+msgstr "ソフトウェア情報"
+
+msgid "Operating System Name"
+msgstr "オペレーティングシステムの名前"
+
+msgid "Operating System Build"
+msgstr "オペレーティングシステムのビルド"
+
+msgid "Date &amp; _Time"
+msgstr "日付と時刻(_T)"
+
+msgid "Time Z_one"
+msgstr "タイムゾーン(_O)"
+
+msgid "Set by the system configuration"
+msgstr ""
+
+msgid "Time _Format"
+msgstr "時刻形式(_F)"
+
+msgid "_24-hour"
+msgstr "24時制(_2)"
+
+msgid "AM / _PM"
+msgstr "午前 / 午後(_P)"
+
+#. Translators: This is the full date and time format used in 12-hour mode.
+msgid "%e %B %Y, %l:%M %p"
+msgstr "%Y年%B%-e日 %p %I:%M"
+
+#. Translators: This is the full date and time format used in 24-hour mode.
+msgid "%e %B %Y, %R"
+msgstr "%Y年%B%-e日 %H:%M"
+
+msgid "Input Sources"
+msgstr "入力ソース"
+
+msgid "The keyboard layouts are part of the system configuration."
+msgstr ""
+
+msgid "This setting is not available yet."
+msgstr ""
+
+msgid "The service that owns this setting does not answer."
+msgstr ""
+
+msgid "The service that owns this setting does not let this account read it."
+msgstr ""
+
+msgid "Keyboard Shortcuts"
+msgstr "キーボードショートカット"
+
+msgid "translator-credits"
+msgstr ""
+"Yukihiro Nakai <Nakai@abricot.co.jp>\n"
+"Eiichiro ITANI <emu@ceres.dti.ne.jp>\n"
+"Kusano Takayuki https://bsky.app/profile/tkusano.jp\n"
+"Japanese Translation Team https://l10n.gnome.org/teams/ja/\n"
+"Akira TAGOH <tagoh@gnome.gr.jp>\n"
+"KAMAGASAKO Masatoshi <emerald@gnome.gr.jp>\n"
+"Takeshi AIHANA <takeshi.aihana@gmail.com>\n"
+"Satoru SATOH <ss@gnome.gr.jp>\n"
+"Hiyoko Torisaki <torisaki.hiyoko@gmail.com>\n"
+"Hideki Yamane (Debian-JP) <henrich@debian.or.jp>\n"
+"Shushi Kurose <md81bird@hitaki.net>\n"
+"Yasumichi Akahoshi <yasumichi@vinelinux.org>\n"
+"Jiro Matsuzawa <jmatsuzawa@gnome.org>\n"
+"GEN SAKASHITA <>\n"
+"Takashi Sakamoto <>\n"
+"Kiyotaka NISHIBORI <ml.nishibori.kiyotaka@gmail.com>\n"
+"Hideki Yamnane <henrich@debian.org>\n"
+"Noriko Mizumoto <noriko@fedoraproject.org>\n"
+"Koichi Akabe <vbkaisetsu@debian.or.jp>\n"
+"Kentaro KAZUHAMA <kazken3@gmail.com>\n"
+"Ikuya Awashiro <ikuya@fruitsbasket.info>\n"
+"Hajime Taira <htaira@redhat.com>\n"
+"TakashiUshikoshi <adoredirectg59@gmail.com>\n"
+"Shinichirou Yamada <yamada_strong_yamada_nice_64bit@yahoo.co.jp>\n"
+"Kenichi Ito <ken.i54k@gmail.com>\n"
+"sicklylife <translation@sicklylife.jp>\n"
+"sujiniku <sujinikusityuu@gmail.com>\n"
+"小山田 純 <oyamadajun@outlook.jp>\n"
+"Seiji Iizuka <seiji@iizuka.dev>\n"
+"Makoto Sakaguchi <ycco34vx@gmail.com>\n"
+"Ryo Nakano <ryonakaknock3@gmail.com>"
+
+msgid "_Preferences"
+msgstr ""
+
+msgid "_Keyboard Shortcuts"
+msgstr "キーボードショートカット(_K)"
+
+msgid "_Help"
+msgstr "ヘルプ(_H)"
+
+msgid "Part of the atomos Desktop."
+msgstr ""
+
+#. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
+msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
+msgstr ""
+
+#. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
+msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
+msgstr ""
+
+#. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
+msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
+msgstr ""
+
+#. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
+msgid "Authors of %s"
+msgstr ""
+
+msgid "GNU General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU General Public License, version 3 or later"
+msgstr ""
+
+msgid "GNU Library General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 2.1 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 3 or later"
+msgstr ""
+
+msgid "Apache License, Version 2.0"
+msgstr ""
+
+msgid "The manual is not installed"
+msgstr ""
+
+msgid "The manual could not be opened"
+msgstr ""
+
+msgid "Operations"
+msgstr ""
+
+msgid "Cancel"
+msgstr "キャンセル"
+
+msgid "Finished"
+msgstr ""
+
+msgid "Cancelled"
+msgstr ""
+
+#. Translators: %d is how many operations ended while no window of the app was open
+msgid "%d operation has ended"
+msgid_plural "%d operations have ended"
+msgstr[0] ""
+
+msgid "Operations are running"
+msgstr ""
+
+msgid "Operation Still Running"
+msgid_plural "Operations Still Running"
+msgstr[0] ""
+
+msgid "It can keep running after the window closes, and a notification tells when it has ended."
+msgid_plural "They can keep running after the window closes, and a notification tells when they have ended."
+msgstr[0] ""
+
+msgid "_Keep Running"
+msgstr ""
+
+msgid "_Cancel Operation"
+msgid_plural "_Cancel Operations"
+msgstr[0] ""
+
+msgid "_Back"
+msgstr ""
+
+msgid "Location"
+msgstr "場所"
+
+msgid "View Options"
+msgstr ""
+
+msgid "Configure your system"
+msgstr ""
+
+msgid "_About Settings"
+msgstr "“設定”について(_A)"
+
+msgid "Display version number"
+msgstr "バージョン番号を表示する"
+
+msgid "List possible panel names and exit"
+msgstr "利用可能なパネル名をリスト表示して終了する"
+
+msgid "Search for the string"
+msgstr "キーワードで検索する"
+
+msgid "Panel to display"
+msgstr "表示するパネル"
+
+#. Translators: %s is the panel name the command line gave.
+msgid "There is no panel named “%s”."
+msgstr ""
+
+msgid "The setting could not be changed"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "General"
+msgstr "全般"
+
+msgctxt "shortcuts dialog"
+msgid "Panels"
+msgstr "パネル"
+
+msgctxt "shortcuts dialog"
+msgid "Search"
+msgstr "検索"
+
+msgctxt "shortcuts dialog"
+msgid "Quit"
+msgstr "終了する"
+
+msgctxt "shortcuts dialog"
+msgid "Show help"
+msgstr "ヘルプを表示する"
+
+msgctxt "shortcuts dialog"
+msgid "Keyboard shortcuts"
+msgstr "キーボードショートカット"
+
+msgctxt "shortcuts dialog"
+msgid "Go back to previous panel"
+msgstr "前の画面に戻る"
+
+msgctxt "shortcuts dialog"
+msgid "Cancel search"
+msgstr "検索を中止する"
+
+msgctxt "shortcuts dialog"
+msgid "Close window"
+msgstr ""
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "Preferences;Settings;"
+msgstr "Preferences;Settings;設定;せってい;settei;"
+
+msgid "Settings is the primary interface for configuring your system."
+msgstr "“設定”はシステム設定用のプライマリインターフェースです。"
+
+msgid "The identifier for the last Settings panel to be opened"
+msgstr "最後に開いた“設定”パネルの識別子"
+
+msgid "The identifier for the last Settings panel to be opened. Unrecognised values will be ignored and the Network panel selected."
+msgstr ""
+
+msgid "Window width"
+msgstr ""
+
+msgid "The width of the main window when it was last closed, not maximised; -1 where it was never closed."
+msgstr ""
+
+msgid "Window height"
+msgstr ""
+
+msgid "The height of the main window when it was last closed, not maximised; -1 where it was never closed."
+msgstr ""
+
+msgid "Window maximized"
+msgstr ""
+
+msgid "Whether the main window was maximised when it was last closed."
+msgstr ""

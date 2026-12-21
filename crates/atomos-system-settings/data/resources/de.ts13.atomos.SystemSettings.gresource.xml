@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- The Settings' own in-window icons, compiled by make-resource.sh into
+     settings.gresource (decision 0109): GNOME Settings 52.alpha's panel icons
+     (panels/*/icons/), under the prefix the program gives
+     IconTheme::add_resource_path, by upstream's names. -->
+<gresources>
+  <gresource prefix="/de/ts13/atomos/SystemSettings">
+    <file preprocess="xml-stripblanks">icons/scalable/apps/org.gnome.Settings-about-symbolic.svg</file>
+    <file preprocess="xml-stripblanks">icons/scalable/apps/org.gnome.Settings-bluetooth-symbolic.svg</file>
+    <file preprocess="xml-stripblanks">icons/scalable/apps/org.gnome.Settings-display-symbolic.svg</file>
+    <file preprocess="xml-stripblanks">icons/scalable/apps/org.gnome.Settings-keyboard-symbolic.svg</file>
+    <file preprocess="xml-stripblanks">icons/scalable/apps/org.gnome.Settings-network-symbolic.svg</file>
+    <file preprocess="xml-stripblanks">icons/scalable/apps/org.gnome.Settings-power-symbolic.svg</file>
+    <file preprocess="xml-stripblanks">icons/scalable/apps/org.gnome.Settings-sound-symbolic.svg</file>
+    <file preprocess="xml-stripblanks">icons/scalable/apps/org.gnome.Settings-system-symbolic.svg</file>
+    <file preprocess="xml-stripblanks">icons/scalable/apps/org.gnome.Settings-time-symbolic.svg</file>
+    <file preprocess="xml-stripblanks">icons/scalable/apps/org.gnome.Settings-users-symbolic.svg</file>
+  </gresource>
+</gresources>

@@ -1,0 +1,490 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: gnome-control-center\n"
+"Report-Msgid-Bugs-To: https://gitlab.gnome.org/GNOME/gnome-control-center/issues\n"
+"POT-Creation-Date: 2026-08-18 13:26+0000\n"
+"PO-Revision-Date: 2026-08-18 19:14+0300\n"
+"Last-Translator: Jiri Grönroos <jiri.gronroos+l10n@iki.fi>\n"
+"Language-Team: suomi <lokalisointi-lista@googlegroups.com>\n"
+"Language: fi\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+"X-Generator: Poedit 3.9\n"
+"X-POT-Import-Date: 2012-03-07 10:37:43+0000\n"
+"X-Project-Style: gnome\n"
+
+msgid "Settings"
+msgstr "Asetukset"
+
+#. Translators: this is a verb.
+msgid "Search"
+msgstr "Haku"
+
+msgid "Main Menu"
+msgstr "Päävalikko"
+
+msgid "Search settings"
+msgstr "Etsi asetuksia"
+
+msgid "Wi-Fi"
+msgstr "Wi-Fi"
+
+msgid "Control how you connect to Wi-Fi networks"
+msgstr "Määritä miten Wi-Fi-verkkoihin otetaan yhteys"
+
+msgid "Network;Wireless;Wi-Fi;Wifi;IP;LAN;Broadband;DNS;Hotspot;"
+msgstr "Network;Wireless;Wi-Fi;Wifi;IP;LAN;Broadband;DNS;Hotspot;verkko;langaton;laajakaista;nimipalvelu;tukiasema;"
+
+msgid "Network"
+msgstr "Verkko"
+
+msgid "Control how you connect to the Internet"
+msgstr "Hallitse internetyhteyden asetuksia"
+
+msgid "Network;IP;LAN;Proxy;WAN;Broadband;Modem;Bluetooth;vpn;DNS;"
+msgstr "Network;IP;LAN;Proxy;WAN;Broadband;Modem;Bluetooth;vpn;DNS;lähiverkko;välityspalvelin;laajakaista;modeemi;erillisverkko;nimipalvelu;"
+
+msgid "Bluetooth"
+msgstr "Bluetooth"
+
+msgid "Turn Bluetooth on and off and connect your devices"
+msgstr "Kytke Bluetooth päälle tai pois ja yhdistä laitteita"
+
+msgid "share;sharing;bluetooth;obex;"
+msgstr "share;sharing;bluetooth;obex;jakaminen;jaot;"
+
+msgid "Displays"
+msgstr "Näytöt"
+
+msgid "Choose how to use connected monitors and projectors"
+msgstr ""
+
+msgid "Panel;Projector;xrandr;Screen;Resolution;Refresh;Monitor;"
+msgstr ""
+
+msgid "Sound"
+msgstr "Ääni"
+
+msgid "Change sound levels, inputs, outputs, and alert sounds"
+msgstr "Muuta äänenvoimakkuutta, sisään- ja ulostuloja sekä äänitapahtumia"
+
+msgid "Card;Microphone;Volume;Fade;Balance;Bluetooth;Headset;Audio;Output;Input;"
+msgstr "Kortti;mikrofoni;äänenvoimakkuus;häivytys;tasapaino;Bluetooth;kuulokkeet;headset;Audio;Card;Microphone;Volume;Fade;Balance;Bluetooth;Headset;Audio;Output;Input;"
+
+msgid "Power"
+msgstr "Virranhallinta"
+
+msgid "View your battery status and change power saving settings"
+msgstr "Tarkkaile akkusi tilaa ja muuta virransäästöasetuksia"
+
+msgid "Power;Sleep;Suspend;Hibernate;Battery;Brightness;Dim;Blank;Monitor;DPMS;Idle;Energy;"
+msgstr "Power;Sleep;Suspend;Hibernate;Battery;Brightness;Dim;Blank;Monitor;DPMS;Idle;Energy;virta;uni;valmiustila;lepotila;akku;kirkkaus;himmennys;tyhjä;näyttö;jouten;virransäästö;virranhallinta;"
+
+msgid "Keyboard"
+msgstr "Näppäimistö"
+
+msgid "Change keyboard shortcuts and set your typing preferences, keyboard layouts and input sources"
+msgstr "Muuta näppäimistön pikanäppäimiä ja aseta kirjoitusasetuksesi, näppäimistöasettelut ja syötelähteet"
+
+msgid "Shortcut;Workspace;Window;Resize;Zoom;Contrast;Input;Source;Lock;Volume;Hotkey;Compose;Character;"
+msgstr "Shortcut;Workspace;Window;Resize;Zoom;Contrast;Input;Source;Lock;Volume;Hotkey;Compose;Character;pikanäppäin;työtila;ikkuna;muuta kokoa;lähennä;syöte;lähde;kontrasti;suurennus;lukitus;merkki;"
+
+msgid "System"
+msgstr "Järjestelmä"
+
+msgid "Language and time settings, system information"
+msgstr "Kieli- ja aika-asetukset, järjestelmän tiedot"
+
+msgid "device;system;information;details;hostname;memory;processor;version;software;operating;os;model;language;region;country;formats;numbers;units;clock;timezone;date;location;remote;desktop;rdp;vnc;ssh;"
+msgstr "device;system;information;details;hostname;memory;processor;version;software;operating;os;model;language;region;country;formats;numbers;units;clock;timezone;date;location;remote;desktop;rdp;vnc;ssh;laite;järjestelmä;tiedot;konenimi;muisti;prosessori;suoritin;versio;ohjelmisto;käyttöjärjestelmä;malli;kieli;alue;maa;muotoilut;numerot;yksiköt;kello;aikavyöhyke;päiväys;sijainti;etä;työpöytä;"
+
+msgid "Date & Time"
+msgstr "Päivä ja aika"
+
+msgid "Change the date and time, including time zone"
+msgstr "Vaihda aikaa, päivää tai aikavyöhykettä"
+
+msgid "Clock;Timezone;Location;"
+msgstr "Clock;Timezone;Location;Kello;Aikavyöhyke;Sijainti;"
+
+msgid "Users"
+msgstr "Käyttäjät"
+
+msgid "Add or remove users and change your password"
+msgstr "Lisää tai poista käyttäjiä, vaihda salasanasi"
+
+msgid "Login;Name;Fingerprint;Avatar;Logo;Face;Password;Parental;Restrictions;Usage;Kid;Child;"
+msgstr "Login;Name;Fingerprint;Avatar;Logo;Face;Password;Parental;Restrictions;Usage;Kid;Child;kirjautuminen;nimi;sormenjälki;profiilikuva;naama;kasvot;salasana;vanhemmille;rajoitukset;käyttö;lapsi;"
+
+msgid "About"
+msgstr "Tietoja"
+
+msgid "View information about your system"
+msgstr "Katsele järjestelmän tietoja"
+
+msgid "device;system;information;hostname;memory;processor;version;default;application;preferred;cd;dvd;usb;audio;video;disc;removable;media;autorun;winver;"
+msgstr "device;system;information;hostname;memory;processor;version;default;application;preferred;cd;dvd;usb;audio;video;disc;removable;media;autorun;winver;laite;järjestelmä;tiedot;isäntänimi;konenimi;laitenimi;muisti;prosessori;suoritin;versio;oletus;sovellus;ensisijainen;ääni;levy;irrotettava;poistettava;automaattikäynnistys;"
+
+msgid "Battery Level"
+msgstr "Akun taso"
+
+msgid "Battery"
+msgstr "Akku"
+
+#. Translators: This is the battery charge level percentage (e.g. 50%). This could be localized to account for local Percent sign formatting guidelines.
+msgid "%d %%"
+msgstr "%d %%"
+
+msgid "Charging"
+msgstr "Latautuu"
+
+msgid "Discharging"
+msgstr "Purkautuu"
+
+msgid "Fully charged"
+msgstr "Ladattu täyteen"
+
+msgid "Not charging"
+msgstr "Ei lataudu"
+
+msgid "Power Mode"
+msgstr "Tehotila"
+
+msgctxt "Power profile"
+msgid "P_erformance"
+msgstr "_Suorituskyky"
+
+msgid "High performance and power usage"
+msgstr "Korkea suorituskyky ja virrankäyttö"
+
+msgctxt "Power profile"
+msgid "Ba_lanced"
+msgstr "_Tasapainotettu"
+
+msgid "Standard performance and power usage"
+msgstr "Normaali suorituskyky ja virrankäyttö"
+
+msgctxt "Power profile"
+msgid "P_ower Saver"
+msgstr "_Virransäästö"
+
+msgid "Reduced performance and power usage"
+msgstr "Alennettu suorituskyky ja virrankäyttö"
+
+msgid "Performance mode temporarily disabled due to high operating temperature"
+msgstr "Suorituskykytila on poistettu väliaikaisesti käytöstä korkean käyntilämpötilan vuoksi"
+
+msgid "Lap detected: performance mode temporarily unavailable. Move the device to a stable surface to restore."
+msgstr "Syli havaittu: suorituskykytila väliaikaisesti ei saatavilla. Siirrä laite tasaiselle alustalle palauttaaksesi suorituskykytilan."
+
+msgid "Performance mode temporarily disabled"
+msgstr "Suorituskykytila väliaikaisesti pois käytöstä"
+
+msgid "Power saver enabled due to low battery. Previous mode will be restored when battery is charged."
+msgstr "Virransäästö otettu käyttöön, koska akun lataus on vähissä. Aiempi tila palautetaan, kun akkua on ladattu riittävästi."
+
+#. Translators: "%s" is an application name
+msgid "Power Saver mode activated by “%s”"
+msgstr "Virransäästötilan aktivoinut “%s”"
+
+#. Translators: "%s" is an application name
+msgid "Performance mode activated by “%s”"
+msgstr "Suorituskykytilan aktivoinut “%s”"
+
+msgid "Wired"
+msgstr "Kiinteä"
+
+msgid "These networks are part of the system configuration and change with a new version of it."
+msgstr ""
+
+msgid "No wired network is configured."
+msgstr ""
+
+msgid "Connected"
+msgstr "Yhdistetty"
+
+msgid "Connecting"
+msgstr "Yhdistetään"
+
+msgid "Disabled"
+msgstr "Ei käytössä"
+
+msgid "Status unknown"
+msgstr "Tuntematon tila"
+
+msgid "Unavailable"
+msgstr "Ei saatavilla"
+
+msgid "Unmanaged"
+msgstr "Hallitsematon"
+
+msgid "Connection failed"
+msgstr "Yhteys epäonnistui"
+
+msgid "_Date &amp; Time"
+msgstr "Päivä ja aika"
+
+msgid "Time zone and clock settings"
+msgstr "Aikavyöhykkeen ja kellon asetukset"
+
+msgid "_Users"
+msgstr "_Käyttäjät"
+
+msgid "Add and remove accounts, change password"
+msgstr "Lisää ja poista käyttäjätilejä, vaihda salasana"
+
+msgid "_About"
+msgstr "_Tietoja"
+
+msgid "Hardware details and software versions"
+msgstr "Laitteistotiedot ja ohjelmistoversiot"
+
+msgid "Software Information"
+msgstr "Ohjelmistotiedot"
+
+msgid "Operating System Name"
+msgstr "Käyttöjärjestelmän nimi"
+
+msgid "Operating System Build"
+msgstr "Käyttöjärjestelmän koontiversio"
+
+msgid "Date &amp; _Time"
+msgstr "Päivä _ja aika"
+
+msgid "Time Z_one"
+msgstr "Aikav_yöhyke"
+
+msgid "Set by the system configuration"
+msgstr ""
+
+msgid "Time _Format"
+msgstr "Ajan _muoto"
+
+msgid "_24-hour"
+msgstr "_24 tuntia"
+
+msgid "AM / _PM"
+msgstr "AM / _PM"
+
+#. Translators: This is the full date and time format used in 12-hour mode.
+msgid "%e %B %Y, %l:%M %p"
+msgstr "%e. %Bta %Y, %l:%M %p"
+
+#. Translators: This is the full date and time format used in 24-hour mode.
+msgid "%e %B %Y, %R"
+msgstr "%e. %Bta %Y, %H.%M"
+
+msgid "Input Sources"
+msgstr "Syötelähteet"
+
+msgid "The keyboard layouts are part of the system configuration."
+msgstr ""
+
+msgid "This setting is not available yet."
+msgstr ""
+
+msgid "The service that owns this setting does not answer."
+msgstr ""
+
+msgid "The service that owns this setting does not let this account read it."
+msgstr ""
+
+msgid "Keyboard Shortcuts"
+msgstr "Pikanäppäimet"
+
+msgid "translator-credits"
+msgstr "Jiri Grönroos"
+
+msgid "_Preferences"
+msgstr ""
+
+msgid "_Keyboard Shortcuts"
+msgstr "_Pikanäppäimet"
+
+msgid "_Help"
+msgstr "_Ohje"
+
+msgid "Part of the atomos Desktop."
+msgstr ""
+
+#. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
+msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
+msgstr ""
+
+#. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
+msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
+msgstr ""
+
+#. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
+msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
+msgstr ""
+
+#. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
+msgid "Authors of %s"
+msgstr ""
+
+msgid "GNU General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU General Public License, version 3 or later"
+msgstr ""
+
+msgid "GNU Library General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 2.1 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 3 or later"
+msgstr ""
+
+msgid "Apache License, Version 2.0"
+msgstr ""
+
+msgid "The manual is not installed"
+msgstr ""
+
+msgid "The manual could not be opened"
+msgstr ""
+
+msgid "Operations"
+msgstr ""
+
+msgid "Cancel"
+msgstr "Peru"
+
+msgid "Finished"
+msgstr ""
+
+msgid "Cancelled"
+msgstr ""
+
+#. Translators: %d is how many operations ended while no window of the app was open
+msgid "%d operation has ended"
+msgid_plural "%d operations have ended"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "Operations are running"
+msgstr ""
+
+msgid "Operation Still Running"
+msgid_plural "Operations Still Running"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "It can keep running after the window closes, and a notification tells when it has ended."
+msgid_plural "They can keep running after the window closes, and a notification tells when they have ended."
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "_Keep Running"
+msgstr ""
+
+msgid "_Cancel Operation"
+msgid_plural "_Cancel Operations"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "_Back"
+msgstr ""
+
+msgid "Location"
+msgstr "Sijainti"
+
+msgid "View Options"
+msgstr ""
+
+msgid "Configure your system"
+msgstr ""
+
+msgid "_About Settings"
+msgstr "_Tietoja - Asetukset"
+
+msgid "Display version number"
+msgstr "Näytä versionumero"
+
+msgid "List possible panel names and exit"
+msgstr "Näytä mahdolliset paneelinimet ja lopeta"
+
+msgid "Search for the string"
+msgstr "Etsi merkkijonoa"
+
+msgid "Panel to display"
+msgstr "Näytettävä paneeli"
+
+#. Translators: %s is the panel name the command line gave.
+msgid "There is no panel named “%s”."
+msgstr ""
+
+msgid "The setting could not be changed"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "General"
+msgstr "Yleiset"
+
+msgctxt "shortcuts dialog"
+msgid "Panels"
+msgstr "Paneelit"
+
+msgctxt "shortcuts dialog"
+msgid "Search"
+msgstr "Etsi"
+
+msgctxt "shortcuts dialog"
+msgid "Quit"
+msgstr "Lopeta"
+
+msgctxt "shortcuts dialog"
+msgid "Show help"
+msgstr "Näytä ohje"
+
+msgctxt "shortcuts dialog"
+msgid "Keyboard shortcuts"
+msgstr "Pikanäppäimet"
+
+msgctxt "shortcuts dialog"
+msgid "Go back to previous panel"
+msgstr "Siirry takaisin edelliseen paneeliin"
+
+msgctxt "shortcuts dialog"
+msgid "Cancel search"
+msgstr "Peru haku"
+
+msgctxt "shortcuts dialog"
+msgid "Close window"
+msgstr ""
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "Preferences;Settings;"
+msgstr "Ominaisuudet;Asetukset;Preferences;Settings;"
+
+msgid "Settings is the primary interface for configuring your system."
+msgstr "Asetukset on ensisijainen käyttöliittymä järjestelmäsi asetusten määrittämiseen."
+
+msgid "The identifier for the last Settings panel to be opened"
+msgstr "Viimeksi avattavan asetuspaneelin tunniste"
+
+msgid "The identifier for the last Settings panel to be opened. Unrecognised values will be ignored and the Network panel selected."
+msgstr ""
+
+msgid "Window width"
+msgstr ""
+
+msgid "The width of the main window when it was last closed, not maximised; -1 where it was never closed."
+msgstr ""
+
+msgid "Window height"
+msgstr ""
+
+msgid "The height of the main window when it was last closed, not maximised; -1 where it was never closed."
+msgstr ""
+
+msgid "Window maximized"
+msgstr ""
+
+msgid "Whether the main window was maximised when it was last closed."
+msgstr ""

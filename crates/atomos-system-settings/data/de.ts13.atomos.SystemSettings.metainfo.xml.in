@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: CC0-1.0 -->
+<!-- Copyright 2015 Richard Hughes and contributors -->
+<!-- Ported from GNOME Settings' AppStream metainfo (shell/appdata/, 52.alpha); its summary -->
+<!-- named GNOME's desktop, and is the port's here (the rulebook, R1.1). -->
+<component type="desktop-application">
+  <id>de.ts13.atomos.SystemSettings</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-or-later</project_license>
+  <name>Settings</name>
+  <summary>Configure your system</summary>
+  <description>
+    <p>
+      Settings is the primary interface for configuring your system.
+    </p>
+  </description>
+  <supports>
+    <control>keyboard</control>
+    <control>pointing</control>
+    <control>touch</control>
+  </supports>
+  <requires>
+    <display_length compare="ge">360</display_length>
+  </requires>
+  <developer id="de.ts13.atomos">
+    <name translate="no">atomos</name>
+  </developer>
+  <url type="homepage">https://atomos.ts13.de</url>
+  <url type="vcs-browser">https://github.com/nickhildebrandt/atomos</url>
+  <translation type="gettext">atomos-system-settings</translation>
+  <launchable type="desktop-id">de.ts13.atomos.SystemSettings.desktop</launchable>
+  <provides>
+    <binary>atomos-system-settings</binary>
+  </provides>
+  <content_rating type="oars-1.1" />
+  <custom>
+    <value key="Purism::form_factor">mobile</value>
+  </custom>
+</component>

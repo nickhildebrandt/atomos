@@ -1,0 +1,491 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: gnome-control-center-2.0 trunk\n"
+"Report-Msgid-Bugs-To: https://gitlab.gnome.org/GNOME/gnome-control-center/issues\n"
+"POT-Creation-Date: 2025-10-08 10:14+0000\n"
+"PO-Revision-Date: 2025-10-13 17:32+0500\n"
+"Last-Translator: Baxrom Raxmatov <https://t.me/bahrom04>\n"
+"Language-Team: Uzbek\n"
+"Language: uz\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+"X-Generator: Poedit 3.5\n"
+
+msgid "Settings"
+msgstr "Sozlamalar"
+
+#. Translators: this is a verb.
+msgid "Search"
+msgstr "Qidirish"
+
+msgid "Main Menu"
+msgstr "Asosiy menyu"
+
+msgid "Search settings"
+msgstr "Qidiruv sozlamalari"
+
+msgid "Wi-Fi"
+msgstr "Wi-fi"
+
+msgid "Control how you connect to Wi-Fi networks"
+msgstr "Wi-Fi tarmoqlariga qanday ulanishingizni boshqaring"
+
+msgid "Network;Wireless;Wi-Fi;Wifi;IP;LAN;Broadband;DNS;Hotspot;"
+msgstr "Tarmoq; Simsiz; Wi-Fi; Wifi; IP; LAN; Keng polosali; DNS; Hotspot;"
+
+msgid "Network"
+msgstr "Tarmoq"
+
+msgid "Control how you connect to the Internet"
+msgstr "Internetga qanday ulanishingizni boshqaring"
+
+msgid "Network;IP;LAN;Proxy;WAN;Broadband;Modem;Bluetooth;vpn;DNS;"
+msgstr "Tarmoq; IP; LAN; Proksi; WAN; Keng polosali; Modem; Bluetooth; vpn; DNS;"
+
+msgid "Bluetooth"
+msgstr "Bluetooth"
+
+msgid "Turn Bluetooth on and off and connect your devices"
+msgstr "Bluetoothʼni yoqing va oʻchiring va qurilmalaringizni ulang"
+
+msgid "share;sharing;bluetooth;obex;"
+msgstr "almashish;almashish;bluetooth;obex;"
+
+msgid "Displays"
+msgstr "Displeylar"
+
+msgid "Choose how to use connected monitors and projectors"
+msgstr ""
+
+msgid "Panel;Projector;xrandr;Screen;Resolution;Refresh;Monitor;"
+msgstr ""
+
+msgid "Sound"
+msgstr "Tovush"
+
+msgid "Change sound levels, inputs, outputs, and alert sounds"
+msgstr "Ovoz darajalari, kirishlar, chiqishlar va ogohlantirish tovushlarini oʻzgartiring"
+
+msgid "Card;Microphone;Volume;Fade;Balance;Bluetooth;Headset;Audio;Output;Input;"
+msgstr "Karta;Mikrofon;Ovoz balandligi;Oʻchirish;Balans;Bluetooth;Eshitish vositasi;Audio;Chiqish;Kirish;"
+
+msgid "Power"
+msgstr "Quvvat"
+
+msgid "View your battery status and change power saving settings"
+msgstr "Batareya holatini koʻring va quvvat tejash sozlamalarini oʻzgartiring"
+
+msgid "Power;Sleep;Suspend;Hibernate;Battery;Brightness;Dim;Blank;Monitor;DPMS;Idle;Energy;"
+msgstr "Quvvat; Kutish; Toʻxtatib turish; Kutish; Batareya; Yorqinlik; Xiralik; Boʻsh; Monitor; DPMS; Boʻsh; Energiya;"
+
+msgid "Keyboard"
+msgstr "Klaviatura"
+
+msgid "Change keyboard shortcuts and set your typing preferences, keyboard layouts and input sources"
+msgstr "Klaviatura yorliqlarini oʻzgartiring va yozish afzalliklarini, klaviatura tartibini va kiritish manbalarini oʻrnating"
+
+msgid "Shortcut;Workspace;Window;Resize;Zoom;Contrast;Input;Source;Lock;Volume;Hotkey;Compose;Character;"
+msgstr "Yorliq;Ish maydoni;Oyna;Oʻlchamini oʻzgartirish;Kichinlashtirish;Kontrast;Kirish;Manba;Bloklash;Ovoz balandligi;Hotkey;Tuzish;Belgi;"
+
+msgid "System"
+msgstr "Tizim"
+
+msgid "Language and time settings, system information"
+msgstr "Til va vaqt sozlamalari, tizim ma'lumotlari"
+
+msgid "device;system;information;details;hostname;memory;processor;version;software;operating;os;model;language;region;country;formats;numbers;units;clock;timezone;date;location;remote;desktop;rdp;vnc;ssh;"
+msgstr "qurilma;tizim;ma'lumotlar;tafsilotlar;xost nomi;xotira;protsessor;versiya;dasturiy ta'minot;operatsion;OS;model;til;mintaqa;mamlakat;formatlar;raqamlar;birliklar;soat;vaqt zonasi;sana;joy;masofadagi;desktop;rdp;vnc;ssh;"
+
+msgid "Date & Time"
+msgstr "Sana & Vaqt"
+
+msgid "Change the date and time, including time zone"
+msgstr "Sana va vaqtni, shu jumladan vaqt mintaqasini oʻzgartiring"
+
+msgid "Clock;Timezone;Location;"
+msgstr "Soat; Vaqt mintaqasi; Joylashuv;"
+
+msgid "Users"
+msgstr "Foydalanuvchilar"
+
+msgid "Add or remove users and change your password"
+msgstr "Foydalanuvchilarni qoʻshing yoki oʻchiring va parolingizni oʻzgartiring"
+
+msgid "Login;Name;Fingerprint;Avatar;Logo;Face;Password;Parental;Restrictions;Usage;Kid;Child;"
+msgstr "Kirish;Ism;Barmoq izi;Avatar;Logo;Yuz;Parol;Ota-ona;Cheklovlar;Foydalanish;Bola;Bola;"
+
+msgid "About"
+msgstr "Haqida"
+
+msgid "View information about your system"
+msgstr "Tizimingiz haqidagi ma'lumotlarni koʻring"
+
+msgid "device;system;information;hostname;memory;processor;version;default;application;preferred;cd;dvd;usb;audio;video;disc;removable;media;autorun;winver;"
+msgstr ""
+
+msgid "Battery Level"
+msgstr "Batareya darajasi"
+
+msgid "Battery"
+msgstr "Batareya"
+
+#. Translators: This is the battery charge level percentage (e.g. 50%). This could be localized to account for local Percent sign formatting guidelines.
+msgid "%d %%"
+msgstr "%d %%"
+
+msgid "Charging"
+msgstr "Zaryadlanmoqda"
+
+msgid "Discharging"
+msgstr "Boʻshatish"
+
+msgid "Fully charged"
+msgstr "Toʻliq zaryadlangan"
+
+msgid "Not charging"
+msgstr "Zaryadlanmayapti"
+
+msgid "Power Mode"
+msgstr "Quvvat rejimi"
+
+#, fuzzy
+msgctxt "Power profile"
+msgid "P_erformance"
+msgstr "P_erformance"
+
+msgid "High performance and power usage"
+msgstr "Yuqori unumdorlik va quvvat sarfi"
+
+msgctxt "Power profile"
+msgid "Ba_lanced"
+msgstr "Muvozanatli"
+
+msgid "Standard performance and power usage"
+msgstr "Standart ishlash va quvvat sarfi"
+
+msgctxt "Power profile"
+msgid "P_ower Saver"
+msgstr "Quvvatni tejash"
+
+msgid "Reduced performance and power usage"
+msgstr "Ishlash va quvvat sarfini kamaytirish"
+
+msgid "Performance mode temporarily disabled due to high operating temperature"
+msgstr "Ishlash rejimi yuqori ish harorati tufayli vaqtincha oʻchirilgan"
+
+msgid "Lap detected: performance mode temporarily unavailable. Move the device to a stable surface to restore."
+msgstr "Tur aniqlandi: ishlash rejimi vaqtincha ishlamaydi. Qayta tiklash uchun qurilmani barqaror yuzaga suring."
+
+msgid "Performance mode temporarily disabled"
+msgstr "Ishlash rejimi vaqtincha oʻchirilgan"
+
+msgid "Power saver enabled due to low battery. Previous mode will be restored when battery is charged."
+msgstr "Batareya quvvati kamligi tufayli quvvat tejash funksiyasi yoqildi. Batareya zaryadlanganda avvalgi rejim tiklanadi."
+
+#. Translators: "%s" is an application name
+msgid "Power Saver mode activated by “%s”"
+msgstr "Quvvat tejash rejimi “%s” tomonidan faollashtirilgan"
+
+#. Translators: "%s" is an application name
+msgid "Performance mode activated by “%s”"
+msgstr "Ishlash rejimi “%s” tomonidan faollashtirilgan"
+
+msgid "Wired"
+msgstr "Simli"
+
+msgid "These networks are part of the system configuration and change with a new version of it."
+msgstr ""
+
+msgid "No wired network is configured."
+msgstr ""
+
+msgid "Connected"
+msgstr "%d Ulandi"
+
+msgid "Connecting"
+msgstr "Ulanmoqda"
+
+msgid "Disabled"
+msgstr "Oʻchirilgan"
+
+msgid "Status unknown"
+msgstr "Holati noma'lum"
+
+msgid "Unavailable"
+msgstr "DBus mavjud emas"
+
+msgid "Unmanaged"
+msgstr "Boshqarilmagan"
+
+msgid "Connection failed"
+msgstr "Ulanish amalga oshmadi"
+
+msgid "_Date &amp; Time"
+msgstr "_Sana &amp; Vaqt"
+
+msgid "Time zone and clock settings"
+msgstr "Vaqt mintaqasi va soat sozlamalari"
+
+msgid "_Users"
+msgstr "_Foydalanuvchilar"
+
+msgid "Add and remove accounts, change password"
+msgstr "Hisoblarni qoʻshish va oʻchirish, parolni oʻzgartirish"
+
+msgid "_About"
+msgstr "_Qurilma haqida"
+
+msgid "Hardware details and software versions"
+msgstr "Uskuna tafsilotlari va dasturiy ta'minot versiyalari"
+
+msgid "Software Information"
+msgstr "Dasturiy ta'minot haqida ma'lumot"
+
+msgid "Operating System Name"
+msgstr ""
+
+msgid "Operating System Build"
+msgstr ""
+
+msgid "Date &amp; _Time"
+msgstr "Sana &amp; _Vaqt"
+
+msgid "Time Z_one"
+msgstr "Vaqt z_onasi"
+
+msgid "Set by the system configuration"
+msgstr ""
+
+msgid "Time _Format"
+msgstr "Vaqt _formati"
+
+msgid "_24-hour"
+msgstr "_24 soat"
+
+msgid "AM / _PM"
+msgstr "AM / _PM"
+
+#. Translators: This is the full date and time format used in 12-hour mode.
+msgid "%e %B %Y, %l:%M %p"
+msgstr "%e %B %Y, %l:%M %p"
+
+#. Translators: This is the full date and time format used in 24-hour mode.
+msgid "%e %B %Y, %R"
+msgstr "%e %B %Y, %R"
+
+msgid "Input Sources"
+msgstr "Kirish manbalari"
+
+msgid "The keyboard layouts are part of the system configuration."
+msgstr ""
+
+msgid "This setting is not available yet."
+msgstr ""
+
+msgid "The service that owns this setting does not answer."
+msgstr ""
+
+msgid "The service that owns this setting does not let this account read it."
+msgstr ""
+
+msgid "Keyboard Shortcuts"
+msgstr "Klaviatura yorliqlari"
+
+msgid "translator-credits"
+msgstr ""
+"Nurali Abdurahmonov <mavnur@gmail.com>\n"
+"Baxrom Raxmatov"
+
+msgid "_Preferences"
+msgstr ""
+
+msgid "_Keyboard Shortcuts"
+msgstr "Klaviatura yorliqlari"
+
+msgid "_Help"
+msgstr "Yordam"
+
+msgid "Part of the atomos Desktop."
+msgstr ""
+
+#. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
+msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
+msgstr ""
+
+#. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
+msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
+msgstr ""
+
+#. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
+msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
+msgstr ""
+
+#. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
+msgid "Authors of %s"
+msgstr ""
+
+msgid "GNU General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU General Public License, version 3 or later"
+msgstr ""
+
+msgid "GNU Library General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 2.1 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 3 or later"
+msgstr ""
+
+msgid "Apache License, Version 2.0"
+msgstr ""
+
+msgid "The manual is not installed"
+msgstr ""
+
+msgid "The manual could not be opened"
+msgstr ""
+
+msgid "Operations"
+msgstr ""
+
+msgid "Cancel"
+msgstr "Bekor qilish"
+
+msgid "Finished"
+msgstr ""
+
+msgid "Cancelled"
+msgstr ""
+
+#. Translators: %d is how many operations ended while no window of the app was open
+msgid "%d operation has ended"
+msgid_plural "%d operations have ended"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "Operations are running"
+msgstr ""
+
+msgid "Operation Still Running"
+msgid_plural "Operations Still Running"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "It can keep running after the window closes, and a notification tells when it has ended."
+msgid_plural "They can keep running after the window closes, and a notification tells when they have ended."
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "_Keep Running"
+msgstr ""
+
+msgid "_Cancel Operation"
+msgid_plural "_Cancel Operations"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "_Back"
+msgstr ""
+
+msgid "Location"
+msgstr "Joylashuvi"
+
+msgid "View Options"
+msgstr ""
+
+msgid "Configure your system"
+msgstr ""
+
+msgid "_About Settings"
+msgstr "Sozlamalar haqida"
+
+msgid "Display version number"
+msgstr "Versiya raqamini koʻrsatish"
+
+msgid "List possible panel names and exit"
+msgstr "Mumkin panel nomlarini sanab chiqing va chiqing"
+
+msgid "Search for the string"
+msgstr "Stringni qidiring"
+
+msgid "Panel to display"
+msgstr "Koʻrsatish uchun panel"
+
+#. Translators: %s is the panel name the command line gave.
+msgid "There is no panel named “%s”."
+msgstr ""
+
+msgid "The setting could not be changed"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "General"
+msgstr "Umumiy"
+
+msgctxt "shortcuts dialog"
+msgid "Panels"
+msgstr "Panellar"
+
+msgctxt "shortcuts dialog"
+msgid "Search"
+msgstr "Qidirish"
+
+msgctxt "shortcuts dialog"
+msgid "Quit"
+msgstr "Chiqish"
+
+msgctxt "shortcuts dialog"
+msgid "Show help"
+msgstr "Yordam koʻrsatish"
+
+msgctxt "shortcuts dialog"
+msgid "Keyboard shortcuts"
+msgstr "Klaviatura yorliqlari"
+
+msgctxt "shortcuts dialog"
+msgid "Go back to previous panel"
+msgstr "Oldingi panelga qayting"
+
+msgctxt "shortcuts dialog"
+msgid "Cancel search"
+msgstr "Qidiruvni bekor qilish"
+
+msgctxt "shortcuts dialog"
+msgid "Close window"
+msgstr ""
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "Preferences;Settings;"
+msgstr "Afzalliklar; Sozlamalar;"
+
+msgid "Settings is the primary interface for configuring your system."
+msgstr "Sozlamalar tizimingizni sozlash uchun asosiy interfeysdir."
+
+msgid "The identifier for the last Settings panel to be opened"
+msgstr "Oxirgi ochiladigan Sozlamalar paneli uchun identifikator"
+
+msgid "The identifier for the last Settings panel to be opened. Unrecognised values will be ignored and the Network panel selected."
+msgstr ""
+
+msgid "Window width"
+msgstr ""
+
+msgid "The width of the main window when it was last closed, not maximised; -1 where it was never closed."
+msgstr ""
+
+msgid "Window height"
+msgstr ""
+
+msgid "The height of the main window when it was last closed, not maximised; -1 where it was never closed."
+msgstr ""
+
+msgid "Window maximized"
+msgstr ""
+
+msgid "Whether the main window was maximised when it was last closed."
+msgstr ""

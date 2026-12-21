@@ -1,0 +1,96 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- GNOME Settings' window (shell/cc-window.blp, 52.alpha): the panels in a sidebar -->
+<!-- with the search above them and the primary menu in its header, and each panel's -->
+<!-- page in a navigation view beside it, its subpages pushed over it. The sidebar is -->
+<!-- the kit's (the rulebook, R2.3) in place of upstream's CcPanelList; it collapses at -->
+<!-- the desktop's narrow width, 600sp (R23.12), where upstream's breakpoint is 550sp, -->
+<!-- and becomes a page of boxed lists there. -->
+<interface domain="atomos-system-settings">
+  <requires lib="gtk" version="4.18"/>
+  <!-- The standard group, Keyboard Shortcuts, Help and About Settings, is the kit's, -->
+  <!-- added when the window is realized (the rulebook, R23.2): upstream's menu holds -->
+  <!-- nothing else. -->
+  <menu id="main_menu"/>
+  <template class="AtomosSystemSettingsWindow" parent="AdwApplicationWindow">
+    <property name="default-width">980</property>
+    <property name="default-height">640</property>
+    <property name="width-request">360</property>
+    <property name="height-request">294</property>
+    <child>
+      <object class="AdwBreakpoint">
+        <condition>max-width: 600sp</condition>
+        <setter object="split_view" property="collapsed">True</setter>
+        <setter object="sidebar" property="mode">page</setter>
+      </object>
+    </child>
+    <property name="content">
+      <object class="AdwToastOverlay" id="toasts">
+        <property name="child">
+          <object class="AdwNavigationSplitView" id="split_view">
+            <property name="sidebar">
+              <object class="AdwNavigationPage">
+                <property name="title" translatable="yes">Settings</property>
+                <property name="child">
+                  <object class="AdwToolbarView">
+                    <child type="top">
+                      <object class="AdwHeaderBar">
+                        <child type="start">
+                          <object class="GtkToggleButton" id="search_button">
+                            <property name="icon-name">edit-find-symbolic</property>
+                            <!-- Translators: this is a verb. -->
+                            <property name="tooltip-text" translatable="yes">Search</property>
+                            <accessibility>
+                              <property name="label" translatable="yes">Search</property>
+                            </accessibility>
+                          </object>
+                        </child>
+                        <child type="end">
+                          <object class="GtkMenuButton" id="menu_button">
+                            <property name="icon-name">open-menu-symbolic</property>
+                            <property name="menu-model">main_menu</property>
+                            <property name="primary">true</property>
+                            <property name="tooltip-text" translatable="yes">Main Menu</property>
+                            <accessibility>
+                              <property name="label" translatable="yes">Main Menu</property>
+                            </accessibility>
+                          </object>
+                        </child>
+                      </object>
+                    </child>
+                    <child type="top">
+                      <object class="GtkSearchBar" id="search_bar">
+                        <property name="child">
+                          <object class="GtkSearchEntry" id="search_entry">
+                            <property name="hexpand">true</property>
+                            <property name="placeholder-text" translatable="yes">Search settings</property>
+                          </object>
+                        </property>
+                      </object>
+                    </child>
+                    <property name="content">
+                      <object class="GtkScrolledWindow">
+                        <property name="hscrollbar-policy">never</property>
+                        <property name="child">
+                          <object class="AtomosKitSidebar" id="sidebar"/>
+                        </property>
+                      </object>
+                    </property>
+                  </object>
+                </property>
+              </object>
+            </property>
+            <property name="content">
+              <object class="AdwNavigationPage">
+                <property name="title" translatable="yes">Settings</property>
+                <property name="child">
+                  <object class="AdwNavigationView" id="navigation"/>
+                </property>
+              </object>
+            </property>
+          </object>
+        </property>
+      </object>
+    </property>
+  </template>
+</interface>

@@ -1,0 +1,491 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: amberol\n"
+"Report-Msgid-Bugs-To: https://gitlab.gnome.org/GNOME/gnome-control-center/issues\n"
+"POT-Creation-Date: 2026-11-23 10:02+0000\n"
+"PO-Revision-Date: 2026-11-23 14:07+0330\n"
+"Last-Translator: Danial Behzadi <dani.behzi@ubuntu.com>\n"
+"Language-Team: Farsi\n"
+"Language: fa\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n > 1);\n"
+"X-Generator: Poedit 3.6\n"
+
+msgid "Settings"
+msgstr "تنظیمات"
+
+#. Translators: this is a verb.
+msgid "Search"
+msgstr "جست‌وجو"
+
+msgid "Main Menu"
+msgstr "فهرست اصلی"
+
+msgid "Search settings"
+msgstr "جست‌وجوی تنظیمات"
+
+msgid "Wi-Fi"
+msgstr "وای‌فای"
+
+msgid "Control how you connect to Wi-Fi networks"
+msgstr "واپایش شیوهٔ وصل شدن به شبکه‌های وای‌فای"
+
+msgid "Network;Wireless;Wi-Fi;Wifi;IP;LAN;Broadband;DNS;Hotspot;"
+msgstr "Network;Wireless;Wi-Fi;Wifi;IP;LAN;Broadband;DNS;Hotspot;شبکه;بی سیم;وای فای;آی پی;لن;پروکسی;پهن‌باند;دی ان اس;ساناد;هات اسپات;"
+
+msgid "Network"
+msgstr "شبکه"
+
+msgid "Control how you connect to the Internet"
+msgstr "واپایش شیوهٔ وصل شدن به اینترنت"
+
+msgid "Network;IP;LAN;Proxy;WAN;Broadband;Modem;Bluetooth;vpn;DNS;"
+msgstr "Network;IP;LAN;Proxy;WAN;Broadband;Modem;Bluetooth;vpn;DNS;شبکه;آی پی;لن;پیشکار;پروکسی;ون;پهن‌باند;مودم;بلوتوث;وی پی ان;دی ان اس;ساناد;"
+
+msgid "Bluetooth"
+msgstr "بلوتوث"
+
+msgid "Turn Bluetooth on and off and connect your devices"
+msgstr "بلوتوث را روشن و خاموش کرده و به افزاره‌هایتان وصل شوید"
+
+msgid "share;sharing;bluetooth;obex;"
+msgstr "share;sharing;bluetooth;obex;اشتراک;هم‌رسانی;بلوتوث;هم‌رسانی;"
+
+msgid "Displays"
+msgstr "نمایشگرها"
+
+msgid "Choose how to use connected monitors and projectors"
+msgstr ""
+
+msgid "Panel;Projector;xrandr;Screen;Resolution;Refresh;Monitor;"
+msgstr ""
+
+msgid "Sound"
+msgstr "صدا"
+
+msgid "Change sound levels, inputs, outputs, and alert sounds"
+msgstr "تغییر بلندی صدا، ورودی‌ها، خروجی‌ها و رویدادهای صوتی"
+
+msgid "Card;Microphone;Volume;Fade;Balance;Bluetooth;Headset;Audio;Output;Input;"
+msgstr "Card;Microphone;Volume;Fade;Balance;Bluetooth;Headset;Audio;Output;Input;کارت;صدابَر;بلندی صدا;محوی;تعادل;بالانس;بلوتوث;گوشی;صوت;صدا;ورودی;خروجی;"
+
+msgid "Power"
+msgstr "نیرو"
+
+msgid "View your battery status and change power saving settings"
+msgstr "دیدن وضعیت باتری و دگرگونی تنظیمات ذخیرهٔ نیرو"
+
+msgid "Power;Sleep;Suspend;Hibernate;Battery;Brightness;Dim;Blank;Monitor;DPMS;Idle;Energy;"
+msgstr "Power;Sleep;Suspend;Hibernate;Battery;Brightness;Dim;Blank;Monitor;DPMS;Idle;Energy;نیرو;انرژی;خواب;تعلیق;باتری;روشنایی;تاریکی;نمایشگر;مانیتور;مونیتور;صفحه;"
+
+msgid "Keyboard"
+msgstr "صفحه‌کلید"
+
+msgid "Change keyboard shortcuts and set your typing preferences, keyboard layouts and input sources"
+msgstr "دگرگونی میان‌برهای صفحه‌کلید و تنظیم ترجیحات نوشتن، چینش‌های صفحه‌کلید و منبع‌های ورودیتان"
+
+msgid "Shortcut;Workspace;Window;Resize;Zoom;Contrast;Input;Source;Lock;Volume;Hotkey;Compose;Character;"
+msgstr "Shortcut;Workspace;Window;Resize;Zoom;Contrast;Input;Source;Lock;Volume;Hotkey;Compose;Character;میانبر;میان‌بر;فضای کاری;پنجره;اندازه;بزرگ‌نمایی;تضاد;ورودی;منبع;قفل;صدا;"
+
+msgid "System"
+msgstr "سامانه"
+
+msgid "Language and time settings, system information"
+msgstr "تنظیمات زمان و زبان، اطَلاعات سامانه"
+
+msgid "device;system;information;details;hostname;memory;processor;version;software;operating;os;model;language;region;country;formats;numbers;units;clock;timezone;date;location;remote;desktop;rdp;vnc;ssh;"
+msgstr "device;system;information;details;hostname;memory;processor;version;software;operating;os;model;language;region;country;formats;numbers;units;clock;timezone;date;location;remote;desktop;rdp;vnc;ssh;دستگاه;افزاره;سیستم;سامانه;اطّلاعات;جزییات;نام دامنه;حافظه;پردازشگر;نگارش;نسخه;نرم‌افزار;سیستم‌عامل;مدل;زبان;ناحیه;کشور;قالب‌ها;اعداد;واحدها;ساعت;منطقه زمانی;تاریخ;مکان;دوردست;میزکار;پوسته;"
+
+msgid "Date & Time"
+msgstr "تاریخ و زمان"
+
+msgid "Change the date and time, including time zone"
+msgstr "دگرگونی تاریخ و زمان، از جمله منطقهٔ زمانی"
+
+msgid "Clock;Timezone;Location;"
+msgstr "سایت;منطقهٔ زمانی;مکان;"
+
+msgid "Users"
+msgstr "کاربران"
+
+msgid "Add or remove users and change your password"
+msgstr "افزودن یا برداشتن کاربران و دگرگونی گذرواژه‌تان"
+
+msgid "Login;Name;Fingerprint;Avatar;Logo;Face;Password;Parental;Restrictions;Usage;Kid;Child;"
+msgstr "Login;Name;Fingerprint;Avatar;Logo;Face;Password;Parental;Restrictions;Usage;Kid;Child;ورود;نام;اثر انگشت;چهرک;آواتار;لوگو;نشنان;صورت;گذرواژه;رمز;محدودیت;والدین;استفاده;بچه;کودک;"
+
+msgid "About"
+msgstr "درباره"
+
+msgid "View information about your system"
+msgstr "دیدن اطّلاعات دربارهٔ سامانه‌تان"
+
+msgid "device;system;information;hostname;memory;processor;version;default;application;preferred;cd;dvd;usb;audio;video;disc;removable;media;autorun;winver;"
+msgstr "device;system;information;hostname;memory;processor;version;default;application;preferred;cd;dvd;usb;audio;video;disc;removable;media;autorun;winver;افزاره;دستگاه;سامانه;سیستم;اطلاعات;اطّلاعات;میزبان;حافظه;پردازنده;نگارش;نسخه;پیشفرض;پیش‌گزیده;برنامه;ترجیحی;سی‌دی;دی‌وی‌دی;یواس‌بی;صدا;صوت;تصویر;ویدیو;ویدئو;دیسک;برداشتنی;جدا;رسانه;اجرا;خودکار;"
+
+msgid "Battery Level"
+msgstr "سطح باتری"
+
+msgid "Battery"
+msgstr "باتری"
+
+#. Translators: This is the battery charge level percentage (e.g. 50%). This could be localized to account for local Percent sign formatting guidelines.
+msgid "%d %%"
+msgstr "‏⁦%Id٪⁩"
+
+msgid "Charging"
+msgstr "در حال شارژ شدن"
+
+msgid "Discharging"
+msgstr "در حال تخلیه"
+
+msgid "Fully charged"
+msgstr "شارژ کامل"
+
+msgid "Not charging"
+msgstr "شارژ نمی‌شود"
+
+msgid "Power Mode"
+msgstr "حالت نیرو"
+
+msgctxt "Power profile"
+msgid "P_erformance"
+msgstr "_کارایی"
+
+msgid "High performance and power usage"
+msgstr "استفاده از نیرو و کارایی زیاد"
+
+msgctxt "Power profile"
+msgid "Ba_lanced"
+msgstr "_تعادل"
+
+msgid "Standard performance and power usage"
+msgstr "استفاده از نیرو و کارایی استاندارد"
+
+msgctxt "Power profile"
+msgid "P_ower Saver"
+msgstr "_ذخیرهٔ نیرو"
+
+msgid "Reduced performance and power usage"
+msgstr "استفاده از نیرو و کارایی کاهش‌یافته"
+
+msgid "Performance mode temporarily disabled due to high operating temperature"
+msgstr "حالت کارایی به خاطر دمای عملیاتی زیاد، به صورت موقّتی از کار افتاده"
+
+msgid "Lap detected: performance mode temporarily unavailable. Move the device to a stable surface to restore."
+msgstr "روی زانو: حالت کارایی به صورت موقّتی موجود نیست. برای بازیابی، افزاره را به سطحی پایدار جابه‌جا کنید."
+
+msgid "Performance mode temporarily disabled"
+msgstr "حالت کارایی به صورت موقّتی از کار افتاده"
+
+msgid "Power saver enabled due to low battery. Previous mode will be restored when battery is charged."
+msgstr "ذخیره‌ساز نیرو به خاطر باتری کم به کار افتاد. هنگامی که باتری به قدر کافی شارژ شد حالت پیشین برخواهد گشت."
+
+#. Translators: "%s" is an application name
+msgid "Power Saver mode activated by “%s”"
+msgstr "حالت ذخیرهٔ نیرو به دست «%s» فعّال شد"
+
+#. Translators: "%s" is an application name
+msgid "Performance mode activated by “%s”"
+msgstr "حالت کارایی به دست «%s» فعّال شد"
+
+msgid "Wired"
+msgstr "سیمی"
+
+msgid "These networks are part of the system configuration and change with a new version of it."
+msgstr ""
+
+msgid "No wired network is configured."
+msgstr ""
+
+msgid "Connected"
+msgstr "وصل شده"
+
+msgid "Connecting"
+msgstr "در حال وصل شدن"
+
+msgid "Disabled"
+msgstr "از کار افتاده"
+
+msgid "Status unknown"
+msgstr "وضعیت ناشناس"
+
+msgid "Unavailable"
+msgstr "ناموجود"
+
+msgid "Unmanaged"
+msgstr "مدیریت نشده"
+
+msgid "Connection failed"
+msgstr "اتّصال شکست خورد"
+
+msgid "_Date &amp; Time"
+msgstr "_تاریخ و زمان"
+
+msgid "Time zone and clock settings"
+msgstr "تنظیمات ساعت و منطقهٔ زمانی"
+
+msgid "_Users"
+msgstr "_کاربران"
+
+msgid "Add and remove accounts, change password"
+msgstr "افزودن و برداشتن حساب‌های کاربری، دگرگونی گذرواژه"
+
+msgid "_About"
+msgstr "_درباره"
+
+msgid "Hardware details and software versions"
+msgstr "نگارش نرم‌افزارها و جزییات سخت‌افزاری"
+
+msgid "Software Information"
+msgstr "اطّلاعات نرم‌افزاری"
+
+msgid "Operating System Name"
+msgstr "نام سیستم‌عامل"
+
+msgid "Operating System Build"
+msgstr "ساخت سیستم‌عامل"
+
+msgid "Date &amp; _Time"
+msgstr "تاریخ و _زمان"
+
+msgid "Time Z_one"
+msgstr "منطقه ز_مانی"
+
+msgid "Set by the system configuration"
+msgstr ""
+
+msgid "Time _Format"
+msgstr "_قالب زمان"
+
+msgid "_24-hour"
+msgstr "_۲۴ ساعته"
+
+msgid "AM / _PM"
+msgstr "_صبح / عصر"
+
+#. Translators: This is the full date and time format used in 12-hour mode.
+msgid "%e %B %Y, %l:%M %p"
+msgstr "%Oe %B %OY، ⁦%Ol:%OM⁩ %p"
+
+#. Translators: This is the full date and time format used in 24-hour mode.
+msgid "%e %B %Y, %R"
+msgstr "%Oe %B %OY، ⁦%OH:%OM⁩"
+
+msgid "Input Sources"
+msgstr "منابع ورودی"
+
+msgid "The keyboard layouts are part of the system configuration."
+msgstr ""
+
+msgid "This setting is not available yet."
+msgstr ""
+
+msgid "The service that owns this setting does not answer."
+msgstr ""
+
+msgid "The service that owns this setting does not let this account read it."
+msgstr ""
+
+msgid "Keyboard Shortcuts"
+msgstr "میان‌برهای صفحه‌کلید"
+
+msgid "translator-credits"
+msgstr ""
+"دانیال بهزادی <dani.behzi@ubuntu.com>\n"
+"سید حسین موسوی فرد <shmf.mousavi1385@gmail.com>\n"
+"سید اسحاق مقیم شهیدانی <eshagh094@gmail.com>"
+
+msgid "_Preferences"
+msgstr ""
+
+msgid "_Keyboard Shortcuts"
+msgstr "_میان‌برهای صفحه‌کلید"
+
+msgid "_Help"
+msgstr "_راهنما"
+
+msgid "Part of the atomos Desktop."
+msgstr ""
+
+#. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
+msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
+msgstr ""
+
+#. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
+msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
+msgstr ""
+
+#. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
+msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
+msgstr ""
+
+#. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
+msgid "Authors of %s"
+msgstr ""
+
+msgid "GNU General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU General Public License, version 3 or later"
+msgstr ""
+
+msgid "GNU Library General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 2.1 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 3 or later"
+msgstr ""
+
+msgid "Apache License, Version 2.0"
+msgstr ""
+
+msgid "The manual is not installed"
+msgstr ""
+
+msgid "The manual could not be opened"
+msgstr ""
+
+msgid "Operations"
+msgstr ""
+
+msgid "Cancel"
+msgstr "لغو"
+
+msgid "Finished"
+msgstr ""
+
+msgid "Cancelled"
+msgstr ""
+
+#. Translators: %d is how many operations ended while no window of the app was open
+msgid "%d operation has ended"
+msgid_plural "%d operations have ended"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "Operations are running"
+msgstr ""
+
+msgid "Operation Still Running"
+msgid_plural "Operations Still Running"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "It can keep running after the window closes, and a notification tells when it has ended."
+msgid_plural "They can keep running after the window closes, and a notification tells when they have ended."
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "_Keep Running"
+msgstr ""
+
+msgid "_Cancel Operation"
+msgid_plural "_Cancel Operations"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "_Back"
+msgstr ""
+
+msgid "Location"
+msgstr "مکان"
+
+msgid "View Options"
+msgstr ""
+
+msgid "Configure your system"
+msgstr ""
+
+msgid "_About Settings"
+msgstr "_دربارهٔ تنظیمات"
+
+msgid "Display version number"
+msgstr "نمایش شمارهٔ نگارش"
+
+msgid "List possible panel names and exit"
+msgstr "نام تابلوهای ممکن را فهرست کن و خارج شو"
+
+msgid "Search for the string"
+msgstr "جست‌وجو برای رشته"
+
+msgid "Panel to display"
+msgstr "تابلو برای نمایش"
+
+#. Translators: %s is the panel name the command line gave.
+msgid "There is no panel named “%s”."
+msgstr ""
+
+msgid "The setting could not be changed"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "General"
+msgstr "عمومی"
+
+msgctxt "shortcuts dialog"
+msgid "Panels"
+msgstr "تابلوها"
+
+msgctxt "shortcuts dialog"
+msgid "Search"
+msgstr "جست‌وجو"
+
+msgctxt "shortcuts dialog"
+msgid "Quit"
+msgstr "خروج"
+
+msgctxt "shortcuts dialog"
+msgid "Show help"
+msgstr "نمایش راهنما"
+
+msgctxt "shortcuts dialog"
+msgid "Keyboard shortcuts"
+msgstr "میان‌برهای صفحه‌کلید"
+
+msgctxt "shortcuts dialog"
+msgid "Go back to previous panel"
+msgstr "برگشت به تابلوی پیشین"
+
+msgctxt "shortcuts dialog"
+msgid "Cancel search"
+msgstr "لغو جست‌وجو"
+
+msgctxt "shortcuts dialog"
+msgid "Close window"
+msgstr ""
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "Preferences;Settings;"
+msgstr "Preferences;Settings;ترجیحات;تنظیمات;"
+
+msgid "Settings is the primary interface for configuring your system."
+msgstr "تنظیمات، واسط اصلی برای پیکربندی سامانه‌تان است."
+
+msgid "The identifier for the last Settings panel to be opened"
+msgstr "برگشت به تابلوی پیشین"
+
+msgid "The identifier for the last Settings panel to be opened. Unrecognised values will be ignored and the Network panel selected."
+msgstr ""
+
+msgid "Window width"
+msgstr ""
+
+msgid "The width of the main window when it was last closed, not maximised; -1 where it was never closed."
+msgstr ""
+
+msgid "Window height"
+msgstr ""
+
+msgid "The height of the main window when it was last closed, not maximised; -1 where it was never closed."
+msgstr ""
+
+msgid "Window maximized"
+msgstr ""
+
+msgid "Whether the main window was maximised when it was last closed."
+msgstr ""

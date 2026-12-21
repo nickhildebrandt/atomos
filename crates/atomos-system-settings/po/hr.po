@@ -1,0 +1,493 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: gnome-control-center 2.0\n"
+"Report-Msgid-Bugs-To: https://gitlab.gnome.org/GNOME/gnome-control-center/issues\n"
+"POT-Creation-Date: 2022-09-23 17:15+0000\n"
+"PO-Revision-Date: 2022-10-01 18:42+0200\n"
+"Last-Translator: gogo <trebelnik2@gmail.com>\n"
+"Language-Team: Croatian <lokalizacija@linux.hr>\n"
+"Language: hr\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=3; plural=n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2;\n"
+"X-Launchpad-Export-Date: 2016-10-09 11:56+0000\n"
+"X-Generator: Poedit 3.1.1\n"
+
+msgid "Settings"
+msgstr "Postavke"
+
+#. Translators: this is a verb.
+msgid "Search"
+msgstr "Pretraga"
+
+msgid "Main Menu"
+msgstr ""
+
+msgid "Search settings"
+msgstr ""
+
+msgid "Wi-Fi"
+msgstr "Bežična mreža"
+
+msgid "Control how you connect to Wi-Fi networks"
+msgstr "Upravljajte načinom povezivanja na bežične mreže"
+
+msgid "Network;Wireless;Wi-Fi;Wifi;IP;LAN;Broadband;DNS;Hotspot;"
+msgstr "Mreža;Bežično;Bežična mreža;IP;Žično;Širokopojasni internet;DNS;Pristupna točka;"
+
+msgid "Network"
+msgstr "Mreža"
+
+msgid "Control how you connect to the Internet"
+msgstr "Upravljajte načinom povezivanja na Internet"
+
+msgid "Network;IP;LAN;Proxy;WAN;Broadband;Modem;Bluetooth;vpn;DNS;"
+msgstr "Mreža;Bežično;IP;Žično;Proxy;WAN;Širokopojasni internet;Modem;Bluetooth;vpn;DNS;"
+
+msgid "Bluetooth"
+msgstr "Bluetooth"
+
+msgid "Turn Bluetooth on and off and connect your devices"
+msgstr "Uključite ili isključite Bluetooth i povežite svoje uređaje"
+
+msgid "share;sharing;bluetooth;obex;"
+msgstr "dijeli;dijeljenje;bluetooth;obex;"
+
+msgid "Displays"
+msgstr "Zasloni"
+
+msgid "Choose how to use connected monitors and projectors"
+msgstr "Odaberite kako koristiti monitore i projektore"
+
+msgid "Panel;Projector;xrandr;Screen;Resolution;Refresh;Monitor;"
+msgstr ""
+
+msgid "Sound"
+msgstr "Zvuk"
+
+msgid "Change sound levels, inputs, outputs, and alert sounds"
+msgstr "Promijenite glasnoću zvuka, ulaze, izlaze i zvukove upozorenja"
+
+msgid "Card;Microphone;Volume;Fade;Balance;Bluetooth;Headset;Audio;Output;Input;"
+msgstr "Kartica;Mikrofon;Glasnoća zvuka;Isčezni;Uravnoteženje;Bluetooth;Slušalice s mikrofonom;Zvuk;Izlaz;Ulaz;"
+
+msgid "Power"
+msgstr "Energija"
+
+msgid "View your battery status and change power saving settings"
+msgstr "Pogledajte svoje stanje baterije i promijenite postavke štednje energije"
+
+msgid "Power;Sleep;Suspend;Hibernate;Battery;Brightness;Dim;Blank;Monitor;DPMS;Idle;Energy;"
+msgstr "Energija;Spavanje;Suspenzija;Hibernacija;Baterija;Svjetlina;Zatamnjenje;Tamno;Zaslon;DPMS;Mirovanje;Energija;"
+
+msgid "Keyboard"
+msgstr "Tipkovnica"
+
+msgid "Change keyboard shortcuts and set your typing preferences, keyboard layouts and input sources"
+msgstr "Promijenite prečace tipkovnice i postavite osobitosti tipkanja, raspored tipkovnice i izvore unosa"
+
+msgid "Shortcut;Workspace;Window;Resize;Zoom;Contrast;Input;Source;Lock;Volume;Hotkey;Compose;Character;"
+msgstr ""
+
+msgid "System"
+msgstr "Sustav"
+
+msgid "Language and time settings, system information"
+msgstr ""
+
+msgid "device;system;information;details;hostname;memory;processor;version;software;operating;os;model;language;region;country;formats;numbers;units;clock;timezone;date;location;remote;desktop;rdp;vnc;ssh;"
+msgstr ""
+
+msgid "Date & Time"
+msgstr "Datum i vrijeme"
+
+msgid "Change the date and time, including time zone"
+msgstr "Promijenite datum i vrijeme, uključujući vremensku zonu"
+
+msgid "Clock;Timezone;Location;"
+msgstr "Sat;vremenska zona;lokacija;"
+
+msgid "Users"
+msgstr "Korisnici"
+
+msgid "Add or remove users and change your password"
+msgstr "Dodajte ili uklonite korisnike i promijenite svoju lozinku"
+
+msgid "Login;Name;Fingerprint;Avatar;Logo;Face;Password;Parental;Restrictions;Usage;Kid;Child;"
+msgstr ""
+
+msgid "About"
+msgstr "O sustavu"
+
+msgid "View information about your system"
+msgstr "Prikaži informacije ovog sustava"
+
+msgid "device;system;information;hostname;memory;processor;version;default;application;preferred;cd;dvd;usb;audio;video;disc;removable;media;autorun;winver;"
+msgstr ""
+
+msgid "Battery Level"
+msgstr ""
+
+msgid "Battery"
+msgstr "Baterija"
+
+#. Translators: This is the battery charge level percentage (e.g. 50%). This could be localized to account for local Percent sign formatting guidelines.
+msgid "%d %%"
+msgstr ""
+
+msgid "Charging"
+msgstr "Punjenje"
+
+msgid "Discharging"
+msgstr "Pražnjenje"
+
+msgid "Fully charged"
+msgstr "Potpuno napunjeno"
+
+msgid "Not charging"
+msgstr "Ne puni se"
+
+msgid "Power Mode"
+msgstr "Način rada energije"
+
+msgctxt "Power profile"
+msgid "P_erformance"
+msgstr ""
+
+msgid "High performance and power usage"
+msgstr ""
+
+msgctxt "Power profile"
+msgid "Ba_lanced"
+msgstr ""
+
+msgid "Standard performance and power usage"
+msgstr ""
+
+msgctxt "Power profile"
+msgid "P_ower Saver"
+msgstr ""
+
+msgid "Reduced performance and power usage"
+msgstr ""
+
+msgid "Performance mode temporarily disabled due to high operating temperature"
+msgstr ""
+
+msgid "Lap detected: performance mode temporarily unavailable. Move the device to a stable surface to restore."
+msgstr "Preklop otkriven: performanse način rada je privremeno nedostupan. Premjestite uređaj na stabilnu površinu za obnavljanje."
+
+msgid "Performance mode temporarily disabled"
+msgstr ""
+
+msgid "Power saver enabled due to low battery. Previous mode will be restored when battery is charged."
+msgstr ""
+
+#. Translators: "%s" is an application name
+msgid "Power Saver mode activated by “%s”"
+msgstr ""
+
+#. Translators: "%s" is an application name
+msgid "Performance mode activated by “%s”"
+msgstr ""
+
+msgid "Wired"
+msgstr "Žična mreža"
+
+msgid "These networks are part of the system configuration and change with a new version of it."
+msgstr ""
+
+msgid "No wired network is configured."
+msgstr ""
+
+msgid "Connected"
+msgstr "Povezano"
+
+msgid "Connecting"
+msgstr "Povezivanje"
+
+msgid "Disabled"
+msgstr "Onemogućen"
+
+msgid "Status unknown"
+msgstr "Nepoznato stanje"
+
+msgid "Unavailable"
+msgstr "Nedostupno"
+
+msgid "Unmanaged"
+msgstr "Neupravljano"
+
+msgid "Connection failed"
+msgstr "Neuspješno povezivanje"
+
+msgid "_Date &amp; Time"
+msgstr ""
+
+msgid "Time zone and clock settings"
+msgstr ""
+
+msgid "_Users"
+msgstr ""
+
+msgid "Add and remove accounts, change password"
+msgstr ""
+
+msgid "_About"
+msgstr ""
+
+msgid "Hardware details and software versions"
+msgstr ""
+
+msgid "Software Information"
+msgstr ""
+
+msgid "Operating System Name"
+msgstr ""
+
+msgid "Operating System Build"
+msgstr ""
+
+msgid "Date &amp; _Time"
+msgstr "Datum i _vrijeme"
+
+msgid "Time Z_one"
+msgstr "Vremenska z_ona"
+
+msgid "Set by the system configuration"
+msgstr ""
+
+msgid "Time _Format"
+msgstr "Format _vremena"
+
+msgid "_24-hour"
+msgstr ""
+
+msgid "AM / _PM"
+msgstr ""
+
+#. Translators: This is the full date and time format used in 12-hour mode.
+msgid "%e %B %Y, %l:%M %p"
+msgstr "%e %B %Y, %l:%M %p"
+
+#. Translators: This is the full date and time format used in 24-hour mode.
+msgid "%e %B %Y, %R"
+msgstr "%e %B %Y, %R"
+
+msgid "Input Sources"
+msgstr "Način unosa"
+
+msgid "The keyboard layouts are part of the system configuration."
+msgstr ""
+
+msgid "This setting is not available yet."
+msgstr ""
+
+msgid "The service that owns this setting does not answer."
+msgstr ""
+
+msgid "The service that owns this setting does not let this account read it."
+msgstr ""
+
+msgid "Keyboard Shortcuts"
+msgstr "Prečaci tipkovnice"
+
+msgid "translator-credits"
+msgstr ""
+
+msgid "_Preferences"
+msgstr ""
+
+msgid "_Keyboard Shortcuts"
+msgstr ""
+
+msgid "_Help"
+msgstr ""
+
+msgid "Part of the atomos Desktop."
+msgstr ""
+
+#. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
+msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
+msgstr ""
+
+#. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
+msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
+msgstr ""
+
+#. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
+msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
+msgstr ""
+
+#. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
+msgid "Authors of %s"
+msgstr ""
+
+msgid "GNU General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU General Public License, version 3 or later"
+msgstr ""
+
+msgid "GNU Library General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 2.1 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 3 or later"
+msgstr ""
+
+msgid "Apache License, Version 2.0"
+msgstr ""
+
+msgid "The manual is not installed"
+msgstr ""
+
+msgid "The manual could not be opened"
+msgstr ""
+
+msgid "Operations"
+msgstr ""
+
+msgid "Cancel"
+msgstr "Odustani"
+
+msgid "Finished"
+msgstr ""
+
+msgid "Cancelled"
+msgstr ""
+
+#. Translators: %d is how many operations ended while no window of the app was open
+msgid "%d operation has ended"
+msgid_plural "%d operations have ended"
+msgstr[0] ""
+msgstr[1] ""
+msgstr[2] ""
+
+msgid "Operations are running"
+msgstr ""
+
+msgid "Operation Still Running"
+msgid_plural "Operations Still Running"
+msgstr[0] ""
+msgstr[1] ""
+msgstr[2] ""
+
+msgid "It can keep running after the window closes, and a notification tells when it has ended."
+msgid_plural "They can keep running after the window closes, and a notification tells when they have ended."
+msgstr[0] ""
+msgstr[1] ""
+msgstr[2] ""
+
+msgid "_Keep Running"
+msgstr ""
+
+msgid "_Cancel Operation"
+msgid_plural "_Cancel Operations"
+msgstr[0] ""
+msgstr[1] ""
+msgstr[2] ""
+
+msgid "_Back"
+msgstr ""
+
+msgid "Location"
+msgstr "Lokacija"
+
+msgid "View Options"
+msgstr ""
+
+msgid "Configure your system"
+msgstr ""
+
+msgid "_About Settings"
+msgstr ""
+
+msgid "Display version number"
+msgstr "Prikaži broj inačice"
+
+msgid "List possible panel names and exit"
+msgstr "Prikaži moguće nazive panela i izađi"
+
+msgid "Search for the string"
+msgstr "Pretraživanje niza"
+
+msgid "Panel to display"
+msgstr "Panel za prikaz"
+
+#. Translators: %s is the panel name the command line gave.
+msgid "There is no panel named “%s”."
+msgstr ""
+
+msgid "The setting could not be changed"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "General"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Panels"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Search"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Quit"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Show help"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Keyboard shortcuts"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Go back to previous panel"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Cancel search"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Close window"
+msgstr ""
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "Preferences;Settings;"
+msgstr "Osobitosti;Postavke;"
+
+msgid "Settings is the primary interface for configuring your system."
+msgstr "Postavke su glavno sučelje za podešavanje vašeg sustava."
+
+msgid "The identifier for the last Settings panel to be opened"
+msgstr "Identifikator za posljednji panel postavki koji treba biti otvoren"
+
+msgid "The identifier for the last Settings panel to be opened. Unrecognised values will be ignored and the Network panel selected."
+msgstr ""
+
+msgid "Window width"
+msgstr ""
+
+msgid "The width of the main window when it was last closed, not maximised; -1 where it was never closed."
+msgstr ""
+
+msgid "Window height"
+msgstr ""
+
+msgid "The height of the main window when it was last closed, not maximised; -1 where it was never closed."
+msgstr ""
+
+msgid "Window maximized"
+msgstr ""
+
+msgid "Whether the main window was maximised when it was last closed."
+msgstr ""

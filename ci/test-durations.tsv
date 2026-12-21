@@ -281,3 +281,4 @@ crates/atomos-location/tests/program.rs	Duration::from_secs(7_199)	a moment the 
 crates/atomos-power/tests/service.rs	Duration::from_millis(50)	how often the service looks at the supplies again on battery, which the test shortens from a minute to see a change no announcement brought
 crates/atomos-power/tests/service.rs	Duration::from_millis(10)	the first wait before a setting that did not read back is written again, which the test shortens from a second
 crates/atomos-power/tests/service.rs	Duration::from_millis(20)	the longest wait before writing again, which the test shortens from an hour to see the waits doubled and capped
+crates/atomos-system-settings/tests/window/pages.rs	Duration::from_millis(200)	the deadline a test gives a service that is to stay silent: the test is about what the page says when it passes

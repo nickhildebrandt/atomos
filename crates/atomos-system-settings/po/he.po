@@ -1,0 +1,504 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: gnome-control-center.HEAD.he\n"
+"Report-Msgid-Bugs-To: https://gitlab.gnome.org/GNOME/gnome-control-center/issues\n"
+"POT-Creation-Date: 2026-08-18 13:26+0000\n"
+"PO-Revision-Date: 2026-08-21 13:31+0300\n"
+"Last-Translator: Yosef Or Boczko <yoseforb@gmail.com>\n"
+"Language-Team: Hebrew\n"
+"Language: he\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=4; plural=(n==1 ? 0 : n==2 ? 1 : n>10 && n%10==0 ? 2 : 3)\n"
+"X-Generator: Gtranslator 50.0\n"
+
+msgid "Settings"
+msgstr "הגדרות"
+
+#. Translators: this is a verb.
+msgid "Search"
+msgstr "חיפוש"
+
+msgid "Main Menu"
+msgstr "תפריט ראשי"
+
+msgid "Search settings"
+msgstr "חיפוש הגדרות"
+
+msgid "Wi-Fi"
+msgstr "רשת אלחוטית"
+
+msgid "Control how you connect to Wi-Fi networks"
+msgstr "שליטה באופן החיבור לרשת האלחוטית"
+
+msgid "Network;Wireless;Wi-Fi;Wifi;IP;LAN;Broadband;DNS;Hotspot;"
+msgstr "רשת;אלחוטי;אלחוטית;וייפיי;IP;רשת מקומית;מתווך;פרוקסי;אינטרנט;רשת רחבה;רוחב פס;מודם;בלוטות׳;DNS;נקודת גישה;נקודה חמה;"
+
+msgid "Network"
+msgstr "רשת"
+
+msgid "Control how you connect to the Internet"
+msgstr "שליטה באופן החיבור לאינטרנט"
+
+msgid "Network;IP;LAN;Proxy;WAN;Broadband;Modem;Bluetooth;vpn;DNS;"
+msgstr "רשת;אלחוטי;אלחוטית;וייפיי;IP;רשת מקומית;מתווך;פרוקסי;אינטרנט;רשת רחבה;רוחב פס;מודם;בלוטות׳;DNS;vpn;Bluetooth;"
+
+msgid "Bluetooth"
+msgstr "בלוטות'"
+
+msgid "Turn Bluetooth on and off and connect your devices"
+msgstr "הפעלה וכיבוי של הבלוטות' והתחברות להתקנים שלך"
+
+msgid "share;sharing;bluetooth;obex;"
+msgstr "שיתוף;לשתף;Bluetooth;obex;בלוטות';"
+
+msgid "Displays"
+msgstr "צגים"
+
+msgid "Choose how to use connected monitors and projectors"
+msgstr ""
+
+msgid "Panel;Projector;xrandr;Screen;Resolution;Refresh;Monitor;"
+msgstr ""
+
+msgid "Sound"
+msgstr "צליל"
+
+msgid "Change sound levels, inputs, outputs, and alert sounds"
+msgstr "שינוי עצמת השמע, קלט, פלט וצלילי התראה"
+
+msgid "Card;Microphone;Volume;Fade;Balance;Bluetooth;Headset;Audio;Output;Input;"
+msgstr "כרטיס;מיקרופון;עצמת שמע;ווליום;איזון;בלוטות׳;Bluetooth;אזניות;אוזניות;שמע;קלט;פלט;"
+
+msgid "Power"
+msgstr "צריכת חשמל"
+
+msgid "View your battery status and change power saving settings"
+msgstr "הצגת מצב הסוללה שלך ושינוי הגדרות חיסכון בחשמל"
+
+msgid "Power;Sleep;Suspend;Hibernate;Battery;Brightness;Dim;Blank;Monitor;DPMS;Idle;Energy;"
+msgstr "צריכת חשמל;שינה;השהיה;תרדמת;סוללה;בהירות;עמעום;החשכה;ריק;צג;בהמתנה;המתנה;אנרגיה;"
+
+msgid "Keyboard"
+msgstr "מקלדת"
+
+msgid "Change keyboard shortcuts and set your typing preferences, keyboard layouts and input sources"
+msgstr "החלפת קיצורי המקשים שלך והגדרת העדפות ההקלדה, פריסות המקלדת ומקורות הקלט"
+
+msgid "Shortcut;Workspace;Window;Resize;Zoom;Contrast;Input;Source;Lock;Volume;Hotkey;Compose;Character;"
+msgstr "צירופי מקשים;קיצורי מקשים;מרחב עבודה;חלון;חלונות;שינוי גודל;הגדלה;ניגודיות;קלט;מקור;נעילה;עצמה;מקש חם;Compose;תו;"
+
+msgid "System"
+msgstr "מערכת"
+
+msgid "Language and time settings, system information"
+msgstr "הגדרות שפה וזמן, מידע על המערכת"
+
+msgid "device;system;information;details;hostname;memory;processor;version;software;operating;os;model;language;region;country;formats;numbers;units;clock;timezone;date;location;remote;desktop;rdp;vnc;ssh;"
+msgstr "התקן;מערכת;מידע;פרטים;שם מארח;שם;מארח;זכרון;זיכרון;מעבד;גרסה;תכנה;תוכנה;מערכת הפעלה;מודל;שפה;אזור;מדינה;תבנית;תבניות;פורמט;פורמטים;מספרים;יחידות;שעה;שעון;אזור זמן;איזור זמן;תאריך;מיקום;מקום;מרוחק;מרחוק;רחוק;שולחן עבודה;rdp;vnc;ssh;"
+
+msgid "Date & Time"
+msgstr "תאריך ושעה"
+
+msgid "Change the date and time, including time zone"
+msgstr "החלפת השעה והתאריך לרבות אזור הזמן"
+
+msgid "Clock;Timezone;Location;"
+msgstr "שעון;אזור זמן;מיקום;"
+
+msgid "Users"
+msgstr "משתמשים"
+
+msgid "Add or remove users and change your password"
+msgstr "הוספה או הסרה של משתמשים והחלפת הססמה שלך"
+
+msgid "Login;Name;Fingerprint;Avatar;Logo;Face;Password;Parental;Restrictions;Usage;Kid;Child;"
+msgstr "כניסה;התחברות;שם משתמש;שם;טביעת אצבע;טביעות אצבע;תמונת משתמש;תמונה ייצוגית;לוגו;פנים;ססמה;סיסמה;סיסמא;ססמא;בקרת הורים;זמן מסך;מגבלות יישומים;הגבלות;מגבלות אינטרנט;הגבלות אינטרנט;שימוש;מגבלת שימוש;הגבלת שימוש;ילד;ילדים;ילדות;ילדה;בן;בת;"
+
+msgid "About"
+msgstr "אודות"
+
+msgid "View information about your system"
+msgstr "צפייה בפרטים על המערכת שלך"
+
+msgid "device;system;information;hostname;memory;processor;version;default;application;preferred;cd;dvd;usb;audio;video;disc;removable;media;autorun;winver;"
+msgstr "יישום;flatpak;הרשאה;הרשאות;הגדרה;הגדרות;ברירת מחדל;ברירת מחדל;העדפה;מדיה;הרצה אוטומטית;הפעלה אוטומטית;התקן;מערכת;העדפה;מועדף;דיסק;תקליטור;DVD;USB;שמע;אודיו;חוזי;וידאו;נשלף;נתיק;מדיה;הרצה אוטומטית;הפעלה אוטומטית;גרסת חלונות;גרסת וינדוס;גרסה;גירסה;גרסאות;גירסאות;גרסות;גירסות;"
+
+msgid "Battery Level"
+msgstr "רמת טעינת סוללה"
+
+msgid "Battery"
+msgstr "סוללה"
+
+#. Translators: This is the battery charge level percentage (e.g. 50%). This could be localized to account for local Percent sign formatting guidelines.
+msgid "%d %%"
+msgstr "%d %%"
+
+msgid "Charging"
+msgstr "בטעינה"
+
+msgid "Discharging"
+msgstr "בפריקה"
+
+msgid "Fully charged"
+msgstr "בטעינה מלאה"
+
+msgid "Not charging"
+msgstr "לא בטעינה"
+
+msgid "Power Mode"
+msgstr "מצב כיבוי"
+
+msgctxt "Power profile"
+msgid "P_erformance"
+msgstr "_ביצועים"
+
+msgid "High performance and power usage"
+msgstr "ביצועים גבוהים וצריכת חשמל מוגברת"
+
+msgctxt "Power profile"
+msgid "Ba_lanced"
+msgstr "_מאוזן"
+
+msgid "Standard performance and power usage"
+msgstr "ביצועים רגילים וצריכת חשמל רגילה"
+
+msgctxt "Power profile"
+msgid "P_ower Saver"
+msgstr "חיסכון ב_חשמל"
+
+msgid "Reduced performance and power usage"
+msgstr "ביצועים מופחתים וצריכת חשמל חסכונית"
+
+msgid "Performance mode temporarily disabled due to high operating temperature"
+msgstr "מצב הביצועים הושבת זמנית עקב טמפרטורה גבוהה בזמן הפעילות"
+
+msgid "Lap detected: performance mode temporarily unavailable. Move the device to a stable surface to restore."
+msgstr "זוהו ירכיים: מצב הביצועים אינו זמין באופן זמני. יש להעביר את המכשיר למשטח יציב כדי לשחזר את המצב הקודם."
+
+msgid "Performance mode temporarily disabled"
+msgstr "מצב הביצועים מושבת זמנית"
+
+msgid "Power saver enabled due to low battery. Previous mode will be restored when battery is charged."
+msgstr "חיסכון בחשמל הופעל עקב סוללה חלשה. המצב הקודם ישוחזר כאשר הסוללה תיטען באופן מספק."
+
+#. Translators: "%s" is an application name
+msgid "Power Saver mode activated by “%s”"
+msgstr "מצב החיסכון בחשמל הופעל על ידי „%s”"
+
+#. Translators: "%s" is an application name
+msgid "Performance mode activated by “%s”"
+msgstr "מצב הביצועים הופעל על ידי „%s”"
+
+msgid "Wired"
+msgstr "קווי"
+
+msgid "These networks are part of the system configuration and change with a new version of it."
+msgstr ""
+
+msgid "No wired network is configured."
+msgstr ""
+
+msgid "Connected"
+msgstr "מחובר"
+
+msgid "Connecting"
+msgstr "בהתחברות"
+
+msgid "Disabled"
+msgstr "מושבת"
+
+msgid "Status unknown"
+msgstr "המצב אינו ידוע"
+
+msgid "Unavailable"
+msgstr "לא זמין"
+
+msgid "Unmanaged"
+msgstr "לא מנוהל"
+
+msgid "Connection failed"
+msgstr "החיבור נכשל"
+
+msgid "_Date &amp; Time"
+msgstr "_תאריך ושעה"
+
+msgid "Time zone and clock settings"
+msgstr "הגדרות שעה ואזור זמן"
+
+msgid "_Users"
+msgstr "_משתמשים"
+
+msgid "Add and remove accounts, change password"
+msgstr "הוספה והסרת משתמשים, שינוי ססמה"
+
+msgid "_About"
+msgstr "_אודות"
+
+msgid "Hardware details and software versions"
+msgstr "מידע על החומרה וגרסות התכנה"
+
+msgid "Software Information"
+msgstr "מידע על התכנה"
+
+msgid "Operating System Name"
+msgstr "שם מערכת הפעלה"
+
+msgid "Operating System Build"
+msgstr "בניית מערכת הפעלה"
+
+msgid "Date &amp; _Time"
+msgstr "תאריך ו_שעה"
+
+msgid "Time Z_one"
+msgstr "_אזור זמן"
+
+msgid "Set by the system configuration"
+msgstr ""
+
+msgid "Time _Format"
+msgstr "_תבנית זמן"
+
+msgid "_24-hour"
+msgstr "24 _שעות"
+
+msgid "AM / _PM"
+msgstr "AM / _PM"
+
+#. Translators: This is the full date and time format used in 12-hour mode.
+msgid "%e %B %Y, %l:%M %p"
+msgstr "%e ב%B %Y, %l:%M %p"
+
+#. Translators: This is the full date and time format used in 24-hour mode.
+msgid "%e %B %Y, %R"
+msgstr "%e ב%B %Y, %R"
+
+msgid "Input Sources"
+msgstr "מקורות הקלט"
+
+msgid "The keyboard layouts are part of the system configuration."
+msgstr ""
+
+msgid "This setting is not available yet."
+msgstr ""
+
+msgid "The service that owns this setting does not answer."
+msgstr ""
+
+msgid "The service that owns this setting does not let this account read it."
+msgstr ""
+
+msgid "Keyboard Shortcuts"
+msgstr "צירופי מקשים"
+
+msgid "translator-credits"
+msgstr ""
+"יאיר הרשקוביץ <yairhr@gmail.com>\n"
+"‏מארק קרפיבנר <mark125@gmail.com>\n"
+"‏Omri Strumza https://launchpad.net/~blueomega\n"
+"‏Yaniv Abir https://launchpad.net/~yanivabir\n"
+"‏Yaron Shahrabani https://launchpad.net/~sh-yaron\n"
+"‏ליאל פרידמן <lielft@ubuntu.com>\n"
+"יוסף אור בוצ׳קו <yoseforb@gmail.com>\n"
+"מיזם תרגום GNOME לעברית https://l10n.gnome.org/teams/he/"
+
+msgid "_Preferences"
+msgstr ""
+
+msgid "_Keyboard Shortcuts"
+msgstr "_צירופי מקשים"
+
+msgid "_Help"
+msgstr "_עזרה"
+
+msgid "Part of the atomos Desktop."
+msgstr ""
+
+#. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
+msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
+msgstr ""
+
+#. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
+msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
+msgstr ""
+
+#. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
+msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
+msgstr ""
+
+#. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
+msgid "Authors of %s"
+msgstr ""
+
+msgid "GNU General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU General Public License, version 3 or later"
+msgstr ""
+
+msgid "GNU Library General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 2.1 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 3 or later"
+msgstr ""
+
+msgid "Apache License, Version 2.0"
+msgstr ""
+
+msgid "The manual is not installed"
+msgstr ""
+
+msgid "The manual could not be opened"
+msgstr ""
+
+msgid "Operations"
+msgstr ""
+
+msgid "Cancel"
+msgstr "ביטול"
+
+msgid "Finished"
+msgstr ""
+
+msgid "Cancelled"
+msgstr ""
+
+#. Translators: %d is how many operations ended while no window of the app was open
+msgid "%d operation has ended"
+msgid_plural "%d operations have ended"
+msgstr[0] ""
+msgstr[1] ""
+msgstr[2] ""
+msgstr[3] ""
+
+msgid "Operations are running"
+msgstr ""
+
+msgid "Operation Still Running"
+msgid_plural "Operations Still Running"
+msgstr[0] ""
+msgstr[1] ""
+msgstr[2] ""
+msgstr[3] ""
+
+msgid "It can keep running after the window closes, and a notification tells when it has ended."
+msgid_plural "They can keep running after the window closes, and a notification tells when they have ended."
+msgstr[0] ""
+msgstr[1] ""
+msgstr[2] ""
+msgstr[3] ""
+
+msgid "_Keep Running"
+msgstr ""
+
+msgid "_Cancel Operation"
+msgid_plural "_Cancel Operations"
+msgstr[0] ""
+msgstr[1] ""
+msgstr[2] ""
+msgstr[3] ""
+
+msgid "_Back"
+msgstr ""
+
+msgid "Location"
+msgstr "מיקום"
+
+msgid "View Options"
+msgstr ""
+
+msgid "Configure your system"
+msgstr ""
+
+msgid "_About Settings"
+msgstr "_על אודות ההגדרות"
+
+msgid "Display version number"
+msgstr "הצגת מספר הגרסה"
+
+msgid "List possible panel names and exit"
+msgstr "הצגת שמות הלוחות האפשריים ואז לצאת"
+
+msgid "Search for the string"
+msgstr "חיפוש אחר מחרוזת"
+
+msgid "Panel to display"
+msgstr "לוח להצגה"
+
+#. Translators: %s is the panel name the command line gave.
+msgid "There is no panel named “%s”."
+msgstr ""
+
+msgid "The setting could not be changed"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "General"
+msgstr "כללי"
+
+msgctxt "shortcuts dialog"
+msgid "Panels"
+msgstr "לוחות"
+
+msgctxt "shortcuts dialog"
+msgid "Search"
+msgstr "חיפוש"
+
+msgctxt "shortcuts dialog"
+msgid "Quit"
+msgstr "יציאה"
+
+msgctxt "shortcuts dialog"
+msgid "Show help"
+msgstr "הצגת עזרה"
+
+msgctxt "shortcuts dialog"
+msgid "Keyboard shortcuts"
+msgstr "צירופי מקשים"
+
+msgctxt "shortcuts dialog"
+msgid "Go back to previous panel"
+msgstr "חזרה ללוח הקודם"
+
+msgctxt "shortcuts dialog"
+msgid "Cancel search"
+msgstr "ביטול החיפוש"
+
+msgctxt "shortcuts dialog"
+msgid "Close window"
+msgstr ""
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "Preferences;Settings;"
+msgstr "העדפות;הגדרות;"
+
+msgid "Settings is the primary interface for configuring your system."
+msgstr "הגדרות הוא הממשק העיקרי להגדיר את המערכת שלך."
+
+msgid "The identifier for the last Settings panel to be opened"
+msgstr "The identifier for the last Settings panel to be opened"
+
+msgid "The identifier for the last Settings panel to be opened. Unrecognised values will be ignored and the Network panel selected."
+msgstr ""
+
+msgid "Window width"
+msgstr ""
+
+msgid "The width of the main window when it was last closed, not maximised; -1 where it was never closed."
+msgstr ""
+
+msgid "Window height"
+msgstr ""
+
+msgid "The height of the main window when it was last closed, not maximised; -1 where it was never closed."
+msgstr ""
+
+msgid "Window maximized"
+msgstr ""
+
+msgid "Whether the main window was maximised when it was last closed."
+msgstr ""

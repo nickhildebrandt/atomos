@@ -1,4 +1,4 @@
-# The eighty crates of CONTRIBUTING.md §5, each added deliberately and
+# The eighty-two crates of CONTRIBUTING.md §5, each added deliberately and
 # with its reason written down. Cutting a grown monolith into crates afterwards
 # does not work: by the time you try, everything depends on everything.
 
@@ -85,6 +85,8 @@ members = [
     "crates/atomos-system-monitor-model",
     "crates/atomos-system-monitor",
     "crates/atomos-power",
+    "crates/atomos-system-settings-model",
+    "crates/atomos-system-settings",
 ]
 # The fuzz targets build with AFL's instrumentation, which the rest of the tree
 # must not inherit. They are a project of their own, built by the fuzz stage.
@@ -246,6 +248,7 @@ atomos-clocks-model = { path = "crates/atomos-clocks-model", version = "0.1.0" }
 atomos-clocks-interface = { path = "crates/atomos-clocks-interface", version = "0.1.0" }
 atomos-clocks-alarms = { path = "crates/atomos-clocks-alarms", version = "0.1.0" }
 atomos-sound-recorder-model = { path = "crates/atomos-sound-recorder-model", version = "0.1.0" }
+atomos-system-settings-model = { path = "crates/atomos-system-settings-model", version = "0.1.0" }
 atomos-archive-manager-model = { path = "crates/atomos-archive-manager-model", version = "0.1.0" }
 atomos-dbus = { path = "crates/atomos-dbus", version = "0.1.0" }
 atomos-desktop-kit = { path = "crates/atomos-desktop-kit", version = "0.1.0" }

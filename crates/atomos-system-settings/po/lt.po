@@ -1,0 +1,494 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: gnome-control-center master\n"
+"Report-Msgid-Bugs-To: https://gitlab.gnome.org/GNOME/gnome-control-center/issues\n"
+"POT-Creation-Date: 2026-08-18 13:26+0000\n"
+"PO-Revision-Date: 2026-08-22 15:50+0300\n"
+"Last-Translator: Aurimas Černius <aurimas.cernius@mailo.com>\n"
+"Language-Team: Lietuvių <gnome-lt@lists.akl.lt>\n"
+"Language: lt\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && (n%100<10 || n%100>=20) ? 1 : 2);\n"
+"X-Generator: Poedit 3.9\n"
+"X-Poedit-SourceCharset: utf-8\n"
+"X-Project-Style: gnome\n"
+
+msgid "Settings"
+msgstr "Nustatymai"
+
+#. Translators: this is a verb.
+msgid "Search"
+msgstr "Paieška"
+
+msgid "Main Menu"
+msgstr "Pagrindinis meniu"
+
+msgid "Search settings"
+msgstr "Ieškoti nuostatų"
+
+msgid "Wi-Fi"
+msgstr "Belaidis"
+
+msgid "Control how you connect to Wi-Fi networks"
+msgstr "Valdykite, kaip jungiatės prie belaidžių tinklų"
+
+msgid "Network;Wireless;Wi-Fi;Wifi;IP;LAN;Broadband;DNS;Hotspot;"
+msgstr "Tinklas;Belaidis;Wi-Fi;Wifi;IP;LAN;Plačiajuostis;DNS;Hotspot;"
+
+msgid "Network"
+msgstr "Tinklas"
+
+msgid "Control how you connect to the Internet"
+msgstr "Valdykite, kaip jungiatės prie interneto"
+
+msgid "Network;IP;LAN;Proxy;WAN;Broadband;Modem;Bluetooth;vpn;DNS;"
+msgstr "Tinklas;IP;LAN;Proxy;WAN;Plačiajuostis;Modemas;Bluetooth;vpn;DNS;"
+
+msgid "Bluetooth"
+msgstr "Bluetooth"
+
+msgid "Turn Bluetooth on and off and connect your devices"
+msgstr "Įjunkite arba išjunkite Bluetooth ir junkitės prie savo įrenginių"
+
+msgid "share;sharing;bluetooth;obex;"
+msgstr "dalinimasis;dalytis;bendrinti;bluetooth;obex;"
+
+msgid "Displays"
+msgstr "Ekranai"
+
+msgid "Choose how to use connected monitors and projectors"
+msgstr ""
+
+msgid "Panel;Projector;xrandr;Screen;Resolution;Refresh;Monitor;"
+msgstr ""
+
+msgid "Sound"
+msgstr "Garsas"
+
+msgid "Change sound levels, inputs, outputs, and alert sounds"
+msgstr "Keisti garso garsumą, įvedimą ir įvykių garsus"
+
+msgid "Card;Microphone;Volume;Fade;Balance;Bluetooth;Headset;Audio;Output;Input;"
+msgstr "Kortelė;Mikrofonas;Garsumas;Silpnėjimas;Balansas;Bluetooth;Ausinės;Garsas;Išvestis;Įvestis;"
+
+msgid "Power"
+msgstr "Energija"
+
+msgid "View your battery status and change power saving settings"
+msgstr "Rodyti baterijos būseną ir keisti energijos taupymo nustatymus"
+
+msgid "Power;Sleep;Suspend;Hibernate;Battery;Brightness;Dim;Blank;Monitor;DPMS;Idle;Energy;"
+msgstr "Energija;Miegoti;Pristabdyti;Užmigdyti;Akumuliatorius;šviesumas;Pritemdyti;Tuščias;Monitorius;DPMS;Laisva;"
+
+msgid "Keyboard"
+msgstr "Klaviatūra"
+
+msgid "Change keyboard shortcuts and set your typing preferences, keyboard layouts and input sources"
+msgstr "Keisti klaviatūros trumpinius bei nustatyti rašymo nuostatas, klaviatūrų išdėstymus bei įvesties šaltinius"
+
+msgid "Shortcut;Workspace;Window;Resize;Zoom;Contrast;Input;Source;Lock;Volume;Hotkey;Compose;Character;"
+msgstr "Trumpinys;Darbo sritis;Langas;Dydžio keitimas;Mastelis;Kontrastas;Įvestis;Šaltinis;Rakinimas;Garsas;Karštasis klavišas;Rašymas;Simbolis;"
+
+msgid "System"
+msgstr "Sistema"
+
+msgid "Language and time settings, system information"
+msgstr "Kalbos ir laiko nuostatos, sistemos informacija"
+
+msgid "device;system;information;details;hostname;memory;processor;version;software;operating;os;model;language;region;country;formats;numbers;units;clock;timezone;date;location;remote;desktop;rdp;vnc;ssh;"
+msgstr "įrenginys;sistema;informacija;detalės;pavadinimas;atmintis;procesorius;versija;programa;operacinė;os;modelis;kalba;regionas;šalis;formatai;skaičiai;vienetai;laikrodis;juosta;data;vietovė;nuotolinis;darbastalis;vnc;ssh;"
+
+msgid "Date & Time"
+msgstr "Data ir laikas"
+
+msgid "Change the date and time, including time zone"
+msgstr "Keiskite datą ir laiką, įskaitant laiko juostą"
+
+msgid "Clock;Timezone;Location;"
+msgstr "Laikrodis;Laiko juosta;Vietovė;"
+
+msgid "Users"
+msgstr "Naudotojai"
+
+msgid "Add or remove users and change your password"
+msgstr "Pridėti arba šalinti naudotojus bei keiskite savo slaptažodį"
+
+msgid "Login;Name;Fingerprint;Avatar;Logo;Face;Password;Parental;Restrictions;Usage;Kid;Child;"
+msgstr "Prisijungimas;Pavadinimas;Piršto atspaudas;Atvaizdas;Logo;Veidas;Slaptažodis;Tėvų kontrolė;Ribojimai;Naudojimas;Vaikas;Vaikai;"
+
+msgid "About"
+msgstr "Apie"
+
+msgid "View information about your system"
+msgstr "Rodyti informaciją apie sistemą"
+
+msgid "device;system;information;hostname;memory;processor;version;default;application;preferred;cd;dvd;usb;audio;video;disc;removable;media;autorun;winver;"
+msgstr "įrenginys;sistema;informacija;pavadinimas;atmintis;procesorius;versija;numatyta;programa;pageidaujama;cd;dvd;usb;audio;video;diskas;išimama;laikmena;automatinis;paleidimas;winver;"
+
+msgid "Battery Level"
+msgstr "Baterijos lygis"
+
+msgid "Battery"
+msgstr "Akumuliatorius"
+
+#. Translators: This is the battery charge level percentage (e.g. 50%). This could be localized to account for local Percent sign formatting guidelines.
+msgid "%d %%"
+msgstr "%d %%"
+
+msgid "Charging"
+msgstr "Įkraunama"
+
+msgid "Discharging"
+msgstr "Įšsikrauna"
+
+msgid "Fully charged"
+msgstr "Pilnai įkrautas"
+
+msgid "Not charging"
+msgstr "Nekraunamas"
+
+msgid "Power Mode"
+msgstr "Galinga veiksena"
+
+msgctxt "Power profile"
+msgid "P_erformance"
+msgstr "_Našumas"
+
+msgid "High performance and power usage"
+msgstr "Didelis našumas ir energijos suvartojimas"
+
+msgctxt "Power profile"
+msgid "Ba_lanced"
+msgstr "Ba_lansuotas"
+
+msgid "Standard performance and power usage"
+msgstr "Standartinis našumas ir energijos suvartojimas"
+
+msgctxt "Power profile"
+msgid "P_ower Saver"
+msgstr "Energij_os taupymas"
+
+msgid "Reduced performance and power usage"
+msgstr "Sumažinta galia ir energijos suvartojimas"
+
+msgid "Performance mode temporarily disabled due to high operating temperature"
+msgstr "Našumo veiksena laikinai išjungta dėl didelės temperatūros"
+
+msgid "Lap detected: performance mode temporarily unavailable. Move the device to a stable surface to restore."
+msgstr "Aptikti keliai: našumo veiksena laikinai išjungta. Perkelkite įrenginį ant stabilaus paviršiaus, jei norite atstatyti."
+
+msgid "Performance mode temporarily disabled"
+msgstr "Našumo veiksena laikinai išjungta"
+
+msgid "Power saver enabled due to low battery. Previous mode will be restored when battery is charged."
+msgstr "Našumo veiksena išjungta nes senka baterija. Ankstesnė veiksena bus atstatyta, kai baterija bus pakankamai įkrauta."
+
+#. Translators: "%s" is an application name
+msgid "Power Saver mode activated by “%s”"
+msgstr "Energijos taupymo veikseną įjungė „%s“."
+
+#. Translators: "%s" is an application name
+msgid "Performance mode activated by “%s”"
+msgstr "Našumo veikseną įjungė „%s“."
+
+msgid "Wired"
+msgstr "Laidinis"
+
+msgid "These networks are part of the system configuration and change with a new version of it."
+msgstr ""
+
+msgid "No wired network is configured."
+msgstr ""
+
+msgid "Connected"
+msgstr "Prisijungta"
+
+msgid "Connecting"
+msgstr "Jungiamasi"
+
+msgid "Disabled"
+msgstr "Išjungta"
+
+msgid "Status unknown"
+msgstr "Būsena nežinoma"
+
+msgid "Unavailable"
+msgstr "Nepasiekiamas"
+
+msgid "Unmanaged"
+msgstr "Netvarkomas"
+
+msgid "Connection failed"
+msgstr "Prisijungti nepavyko"
+
+msgid "_Date &amp; Time"
+msgstr "_Data ir laikas"
+
+msgid "Time zone and clock settings"
+msgstr "Laiko juosta ir laikrodžio nuostatos"
+
+msgid "_Users"
+msgstr "Na_udotojai"
+
+msgid "Add and remove accounts, change password"
+msgstr "Pridėti arba šalinti naudotojus bei keisti slaptažodžius"
+
+msgid "_About"
+msgstr "_Apie"
+
+msgid "Hardware details and software versions"
+msgstr "Aparatinės įrangos informacija bei programinės įrangos versijos"
+
+msgid "Software Information"
+msgstr "Programinės įrangos informaciją"
+
+msgid "Operating System Name"
+msgstr "Operacinės sistemos pavadinimas"
+
+msgid "Operating System Build"
+msgstr "Operacinės sistemos kūrimas"
+
+msgid "Date &amp; _Time"
+msgstr "Da_ta ir laikas"
+
+msgid "Time Z_one"
+msgstr "Laiko ju_osta"
+
+msgid "Set by the system configuration"
+msgstr ""
+
+msgid "Time _Format"
+msgstr "Laiko _formatas"
+
+msgid "_24-hour"
+msgstr "_24 valandų"
+
+msgid "AM / _PM"
+msgstr "Diena / _Naktis"
+
+#. Translators: This is the full date and time format used in 12-hour mode.
+msgid "%e %B %Y, %l:%M %p"
+msgstr "%Y %B %d, %l:%M %p"
+
+#. Translators: This is the full date and time format used in 24-hour mode.
+msgid "%e %B %Y, %R"
+msgstr "%Y %B %d, %R"
+
+msgid "Input Sources"
+msgstr "Įvesties šaltiniai"
+
+msgid "The keyboard layouts are part of the system configuration."
+msgstr ""
+
+msgid "This setting is not available yet."
+msgstr ""
+
+msgid "The service that owns this setting does not answer."
+msgstr ""
+
+msgid "The service that owns this setting does not let this account read it."
+msgstr ""
+
+msgid "Keyboard Shortcuts"
+msgstr "Klaviatūros trumpiniai"
+
+msgid "translator-credits"
+msgstr "Aurimas Černius <aurimas.cernius@mailo.com>"
+
+msgid "_Preferences"
+msgstr ""
+
+msgid "_Keyboard Shortcuts"
+msgstr "_Klaviatūros trumpiniai"
+
+msgid "_Help"
+msgstr "_Pagalba"
+
+msgid "Part of the atomos Desktop."
+msgstr ""
+
+#. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
+msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
+msgstr ""
+
+#. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
+msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
+msgstr ""
+
+#. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
+msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
+msgstr ""
+
+#. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
+msgid "Authors of %s"
+msgstr ""
+
+msgid "GNU General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU General Public License, version 3 or later"
+msgstr ""
+
+msgid "GNU Library General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 2.1 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 3 or later"
+msgstr ""
+
+msgid "Apache License, Version 2.0"
+msgstr ""
+
+msgid "The manual is not installed"
+msgstr ""
+
+msgid "The manual could not be opened"
+msgstr ""
+
+msgid "Operations"
+msgstr ""
+
+msgid "Cancel"
+msgstr "Atsisakyti"
+
+msgid "Finished"
+msgstr ""
+
+msgid "Cancelled"
+msgstr ""
+
+#. Translators: %d is how many operations ended while no window of the app was open
+msgid "%d operation has ended"
+msgid_plural "%d operations have ended"
+msgstr[0] ""
+msgstr[1] ""
+msgstr[2] ""
+
+msgid "Operations are running"
+msgstr ""
+
+msgid "Operation Still Running"
+msgid_plural "Operations Still Running"
+msgstr[0] ""
+msgstr[1] ""
+msgstr[2] ""
+
+msgid "It can keep running after the window closes, and a notification tells when it has ended."
+msgid_plural "They can keep running after the window closes, and a notification tells when they have ended."
+msgstr[0] ""
+msgstr[1] ""
+msgstr[2] ""
+
+msgid "_Keep Running"
+msgstr ""
+
+msgid "_Cancel Operation"
+msgid_plural "_Cancel Operations"
+msgstr[0] ""
+msgstr[1] ""
+msgstr[2] ""
+
+msgid "_Back"
+msgstr ""
+
+msgid "Location"
+msgstr "Vieta"
+
+msgid "View Options"
+msgstr ""
+
+msgid "Configure your system"
+msgstr ""
+
+msgid "_About Settings"
+msgstr "_Apie Nustatymus"
+
+msgid "Display version number"
+msgstr "Rodyti versijos numerį"
+
+msgid "List possible panel names and exit"
+msgstr "Išvardinti galimus skydelių pavadinimus ir išeiti"
+
+msgid "Search for the string"
+msgstr "Ieškoti eilutės"
+
+msgid "Panel to display"
+msgstr "Rodomas skydelis"
+
+#. Translators: %s is the panel name the command line gave.
+msgid "There is no panel named “%s”."
+msgstr ""
+
+msgid "The setting could not be changed"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "General"
+msgstr "Esmė"
+
+msgctxt "shortcuts dialog"
+msgid "Panels"
+msgstr "Skydeliai"
+
+msgctxt "shortcuts dialog"
+msgid "Search"
+msgstr "Paieška"
+
+msgctxt "shortcuts dialog"
+msgid "Quit"
+msgstr "Išeiti"
+
+msgctxt "shortcuts dialog"
+msgid "Show help"
+msgstr "Rodyti žinyną"
+
+msgctxt "shortcuts dialog"
+msgid "Keyboard shortcuts"
+msgstr "Klaviatūros trumpiniai"
+
+msgctxt "shortcuts dialog"
+msgid "Go back to previous panel"
+msgstr "Grįžti į ankstesnį skydelį"
+
+msgctxt "shortcuts dialog"
+msgid "Cancel search"
+msgstr "Atsisakyti paieškos"
+
+msgctxt "shortcuts dialog"
+msgid "Close window"
+msgstr ""
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "Preferences;Settings;"
+msgstr "Nuostatos;Nustatymai;"
+
+msgid "Settings is the primary interface for configuring your system."
+msgstr "Nustatymai yra pirminė sąsaja jūsų sistemos konfigūravimui."
+
+msgid "The identifier for the last Settings panel to be opened"
+msgstr "Paskutinio atverto Nustatymų skydelio identifikatorius"
+
+msgid "The identifier for the last Settings panel to be opened. Unrecognised values will be ignored and the Network panel selected."
+msgstr ""
+
+msgid "Window width"
+msgstr ""
+
+msgid "The width of the main window when it was last closed, not maximised; -1 where it was never closed."
+msgstr ""
+
+msgid "Window height"
+msgstr ""
+
+msgid "The height of the main window when it was last closed, not maximised; -1 where it was never closed."
+msgstr ""
+
+msgid "Window maximized"
+msgstr ""
+
+msgid "Whether the main window was maximised when it was last closed."
+msgstr ""

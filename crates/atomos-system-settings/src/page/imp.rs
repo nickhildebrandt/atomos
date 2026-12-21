@@ -1,0 +1,66 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! The page's subclass: its template's children, the view it shows and
+//! the rows of each of its groups.
+
+use std::cell::RefCell;
+
+use adw::subclass::prelude::*;
+use atomos_system_settings_model::view::View;
+
+/// The page's subclass.
+#[derive(Debug, Default, gtk::CompositeTemplate)]
+#[template(file = "../../data/ui/page.ui")]
+pub struct Page {
+    /// Its groups' page or its status.
+    #[template_child]
+    pub(super) stack: TemplateChild<gtk::Stack>,
+    /// Where its groups are.
+    #[template_child]
+    pub(super) groups: TemplateChild<adw::PreferencesPage>,
+    /// Its status.
+    #[template_child]
+    pub(super) status: TemplateChild<adw::StatusPage>,
+    /// The view shown.
+    pub(super) view: RefCell<View>,
+    /// The groups shown, each with the items of its rows.
+    pub(super) shown: RefCell<Vec<(adw::PreferencesGroup, gio::ListStore)>>,
+    /// What feeds the page and lives as long as it: a service's proxy.
+    pub(super) kept: RefCell<Vec<glib::Object>>,
+    /// The tasks that feed it, ended with it (the rulebook, R12.3).
+    pub(super) tasks: RefCell<Vec<glib::JoinHandle<()>>>,
+    /// The handlers it connected to what outlives it, the desktop's
+    /// settings, disconnected with it.
+    pub(super) watched: RefCell<Vec<(glib::Object, glib::SignalHandlerId)>>,
+}
+
+#[glib::object_subclass]
+impl ObjectSubclass for Page {
+    const NAME: &'static str = "AtomosSystemSettingsPage";
+    type Type = super::Page;
+    type ParentType = adw::NavigationPage;
+
+    fn class_init(class: &mut Self::Class) {
+        class.bind_template();
+    }
+
+    fn instance_init(object: &glib::subclass::InitializingObject<Self>) {
+        object.init_template();
+    }
+}
+
+impl ObjectImpl for Page {
+    /// `view-shown`: a view was shown, the page's first or a new one (the
+    /// navigation page's own `shown` says the page came into view).
+    fn signals() -> &'static [glib::subclass::Signal] {
+        static SIGNALS: std::sync::OnceLock<Vec<glib::subclass::Signal>> =
+            std::sync::OnceLock::new();
+        SIGNALS.get_or_init(|| vec![glib::subclass::Signal::builder("view-shown").build()])
+    }
+
+    fn dispose(&self) {
+        self.obj().stop();
+    }
+}
+impl WidgetImpl for Page {}
+impl NavigationPageImpl for Page {}

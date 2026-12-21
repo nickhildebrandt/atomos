@@ -296,6 +296,7 @@ dependencies = [
  "atomos-sound-recorder-model",
  "atomos-syscall",
  "atomos-system-monitor-model",
+ "atomos-system-settings-model",
  "atomos-template",
  "atomos-test-world",
  "atomos-testd",
@@ -660,6 +661,17 @@ dependencies = [
  "atomos-mounts",
  "atomos-syscall",
  "thiserror",
+]
+
+[[package]]
+name = "atomos-system-settings-model"
+version = "0.1.0"
+dependencies = [
+ "atomos-gettext",
+ "serde",
+ "serde_json",
+ "thiserror",
+ "unicode-normalization",
 ]
 
 [[package]]

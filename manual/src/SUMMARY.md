@@ -66,6 +66,7 @@
   - [Archive Manager](desktop/archive-manager.md)
   - [Text Editor](desktop/text-editor.md)
   - [System Monitor](desktop/system-monitor.md)
+  - [Settings](desktop/settings.md)
 
 # Foundations
 

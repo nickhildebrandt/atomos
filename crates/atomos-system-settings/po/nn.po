@@ -1,0 +1,494 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: nn\n"
+"Report-Msgid-Bugs-To: https://gitlab.gnome.org/GNOME/gnome-control-center/issues\n"
+"POT-Creation-Date: 2026-09-11 11:48+0000\n"
+"PO-Revision-Date: 2026-08-06 11:59+0200\n"
+"Last-Translator: Bjørn Mørkedal <gnome@morkedal.com>\n"
+"Language-Team: Norwegian Nynorsk <nn@li.org>\n"
+"Language: nn\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+"X-DL-VCS-Web: https://gitlab.gnome.org/GNOME/gnome-control-center/\n"
+"X-DL-Lang: nn\n"
+"X-DL-Module: gnome-control-center\n"
+"X-DL-Branch: main\n"
+"X-DL-Domain: po\n"
+"X-DL-State: None\n"
+"X-Generator: Gtranslator 50.0\n"
+
+msgid "Settings"
+msgstr "Innstillingar"
+
+#. Translators: this is a verb.
+msgid "Search"
+msgstr "Søk"
+
+msgid "Main Menu"
+msgstr "Hovudmeny"
+
+msgid "Search settings"
+msgstr "Søk i innstillingar"
+
+msgid "Wi-Fi"
+msgstr "Wi‑Fi"
+
+msgid "Control how you connect to Wi-Fi networks"
+msgstr "Styr korleis du koplar til Wi‑Fi-nettverk"
+
+msgid "Network;Wireless;Wi-Fi;Wifi;IP;LAN;Broadband;DNS;Hotspot;"
+msgstr "Nettverk;Trådlaus;Wi‑Fi;Wifi;IP;LAN;Breiband;DNS;Sone;"
+
+msgid "Network"
+msgstr "Nettverk"
+
+msgid "Control how you connect to the Internet"
+msgstr "Styr korleis du koplar til Internett"
+
+msgid "Network;IP;LAN;Proxy;WAN;Broadband;Modem;Bluetooth;vpn;DNS;"
+msgstr "Nettverk;IP;LAN;Mellomtenar;WAN;Breiband;Modem;Bluetooth;vpn;DNS;"
+
+msgid "Bluetooth"
+msgstr "Blåtann"
+
+msgid "Turn Bluetooth on and off and connect your devices"
+msgstr "Slå blåtann av og på og kople til einingane dine"
+
+msgid "share;sharing;bluetooth;obex;"
+msgstr "deling;bluetooth;blåtann;obex;"
+
+msgid "Displays"
+msgstr "Skjermar"
+
+msgid "Choose how to use connected monitors and projectors"
+msgstr ""
+
+msgid "Panel;Projector;xrandr;Screen;Resolution;Refresh;Monitor;"
+msgstr ""
+
+msgid "Sound"
+msgstr "Lyd"
+
+msgid "Change sound levels, inputs, outputs, and alert sounds"
+msgstr "Endra lydnivå, inn- og utlyd, og varsellydar"
+
+msgid "Card;Microphone;Volume;Fade;Balance;Bluetooth;Headset;Audio;Output;Input;"
+msgstr "Kort;Mikrofon;Volum;Overgang;Balanse;Bluetooth;Headset;Lyd;Utlyd;Innlyd;"
+
+msgid "Power"
+msgstr "Straum"
+
+msgid "View your battery status and change power saving settings"
+msgstr "Vis batteristatus og endra straumsparingsinnstillingar"
+
+msgid "Power;Sleep;Suspend;Hibernate;Battery;Brightness;Dim;Blank;Monitor;DPMS;Idle;Energy;"
+msgstr "Straum;Kvile;Suspend;Dvale;Batteri;Lysstyrke;Demp;Sløkk;Skjerm;DPMS;Inaktiv;Energi;"
+
+msgid "Keyboard"
+msgstr "Tastatur"
+
+msgid "Change keyboard shortcuts and set your typing preferences, keyboard layouts and input sources"
+msgstr "Endra tastatursnarvegar og set opp skriveinnstillingar, tastaturoppsett og inndatakjelder"
+
+msgid "Shortcut;Workspace;Window;Resize;Zoom;Contrast;Input;Source;Lock;Volume;Hotkey;Compose;Character;"
+msgstr "Snarveg;Arbeidsområde;Vindauge;Endra storleik;Zoom;Kontrast;Inndata;Kjelde;Lås;Volum;Hurtigtast;Compose;Teikn;"
+
+msgid "System"
+msgstr "System"
+
+msgid "Language and time settings, system information"
+msgstr "Språk- og tidsinnstillingar, systeminformasjon"
+
+msgid "device;system;information;details;hostname;memory;processor;version;software;operating;os;model;language;region;country;formats;numbers;units;clock;timezone;date;location;remote;desktop;rdp;vnc;ssh;"
+msgstr "eining;system;informasjon;detaljar;vertsnamn;minne;prosessor;versjon;programvare;operativ;os;modell;språk;region;land;format;tal;einingar;klokke;tidssone;dato;stad;fjern;skrivebord;rdp;vnc;ssh;"
+
+msgid "Date & Time"
+msgstr "Dato og klokkeslett"
+
+msgid "Change the date and time, including time zone"
+msgstr "Endra dato og klokkeslett, inkludert tidssone"
+
+msgid "Clock;Timezone;Location;"
+msgstr "Klokke;Tidssone;Stad;"
+
+msgid "Users"
+msgstr "Brukarar"
+
+msgid "Add or remove users and change your password"
+msgstr "Legg til eller fjern brukarar og endra passordet ditt"
+
+msgid "Login;Name;Fingerprint;Avatar;Logo;Face;Password;Parental;Restrictions;Usage;Kid;Child;"
+msgstr "Innlogging;Namn;Fingeravtrykk;Avatar;Logo;Ansikt;Passord;Foreldre;Avgrensingar;Bruk;Barn;Unge;"
+
+msgid "About"
+msgstr "Om"
+
+msgid "View information about your system"
+msgstr "Vis informasjon om systemet ditt"
+
+msgid "device;system;information;hostname;memory;processor;version;default;application;preferred;cd;dvd;usb;audio;video;disc;removable;media;autorun;winver;"
+msgstr "eining;system;informasjon;vertsnamn;minne;prosessor;versjon;standard;program;føretrekt;cd;dvd;usb;lyd;video;plate;flyttbar;medium;autokøyring;"
+
+msgid "Battery Level"
+msgstr "Batterinivå"
+
+msgid "Battery"
+msgstr "Batteri"
+
+#. Translators: This is the battery charge level percentage (e.g. 50%). This could be localized to account for local Percent sign formatting guidelines.
+msgid "%d %%"
+msgstr "%d %%"
+
+msgid "Charging"
+msgstr "Ladar"
+
+msgid "Discharging"
+msgstr "Vert utlada"
+
+msgid "Fully charged"
+msgstr "Fullada"
+
+msgid "Not charging"
+msgstr "Ladar ikkje"
+
+msgid "Power Mode"
+msgstr "Straummodus"
+
+msgctxt "Power profile"
+msgid "P_erformance"
+msgstr "Y_ting"
+
+msgid "High performance and power usage"
+msgstr "Høg yting og straumbruk"
+
+msgctxt "Power profile"
+msgid "Ba_lanced"
+msgstr "Ba_lansert"
+
+msgid "Standard performance and power usage"
+msgstr "Standard yting og straumbruk"
+
+msgctxt "Power profile"
+msgid "P_ower Saver"
+msgstr "S_traumsparing"
+
+msgid "Reduced performance and power usage"
+msgstr "Redusert yting og straumbruk"
+
+msgid "Performance mode temporarily disabled due to high operating temperature"
+msgstr "Ytingsmodus mellombels slått av på grunn av høg driftstemperatur"
+
+msgid "Lap detected: performance mode temporarily unavailable. Move the device to a stable surface to restore."
+msgstr "Fann fangbruk: ytingsmodus mellombels utilgjengeleg. Flytt eininga til ei stabil flate for å gjenoppretta."
+
+msgid "Performance mode temporarily disabled"
+msgstr "Ytingsmodus mellombels slått av"
+
+msgid "Power saver enabled due to low battery. Previous mode will be restored when battery is charged."
+msgstr "Straumsparing slått på grunna lågt batterinivå. Førre modus vert gjenoppretta når batteriet er lada."
+
+#. Translators: "%s" is an application name
+msgid "Power Saver mode activated by “%s”"
+msgstr "Straumsparingsmodus aktivert av «%s»"
+
+#. Translators: "%s" is an application name
+msgid "Performance mode activated by “%s”"
+msgstr "Ytingsmodus aktivert av «%s»"
+
+msgid "Wired"
+msgstr "Kabla"
+
+msgid "These networks are part of the system configuration and change with a new version of it."
+msgstr ""
+
+msgid "No wired network is configured."
+msgstr ""
+
+msgid "Connected"
+msgstr "Tilkopla"
+
+msgid "Connecting"
+msgstr "Koplar til"
+
+msgid "Disabled"
+msgstr "Deaktivert"
+
+msgid "Status unknown"
+msgstr "Status ukjend"
+
+msgid "Unavailable"
+msgstr "Utilgjengeleg"
+
+msgid "Unmanaged"
+msgstr "Ikkje handtert"
+
+msgid "Connection failed"
+msgstr "Tilkopling feila"
+
+msgid "_Date &amp; Time"
+msgstr "_Dato og klokkeslett"
+
+msgid "Time zone and clock settings"
+msgstr "Tidssone og klokkeinnstillingar"
+
+msgid "_Users"
+msgstr "_Brukarar"
+
+msgid "Add and remove accounts, change password"
+msgstr "Legg til og fjern kontoar, endra passord"
+
+msgid "_About"
+msgstr "_Om"
+
+msgid "Hardware details and software versions"
+msgstr "Maskinvaredetaljar og programvareversjonar"
+
+msgid "Software Information"
+msgstr "Programvareinformasjon"
+
+msgid "Operating System Name"
+msgstr "Namn på operativsystemet"
+
+msgid "Operating System Build"
+msgstr "Bygg av operativsystemet"
+
+msgid "Date &amp; _Time"
+msgstr "Dato og _klokkeslett"
+
+msgid "Time Z_one"
+msgstr "Tids_sone"
+
+msgid "Set by the system configuration"
+msgstr ""
+
+msgid "Time _Format"
+msgstr "Tids_format"
+
+msgid "_24-hour"
+msgstr "_24-timars"
+
+msgid "AM / _PM"
+msgstr "AM / _PM"
+
+#. Translators: This is the full date and time format used in 12-hour mode.
+msgid "%e %B %Y, %l:%M %p"
+msgstr "%e. %B %Y, %l:%M %p"
+
+#. Translators: This is the full date and time format used in 24-hour mode.
+msgid "%e %B %Y, %R"
+msgstr "%e. %B %Y, %R"
+
+msgid "Input Sources"
+msgstr "Inndatakjelder"
+
+msgid "The keyboard layouts are part of the system configuration."
+msgstr ""
+
+msgid "This setting is not available yet."
+msgstr ""
+
+msgid "The service that owns this setting does not answer."
+msgstr ""
+
+msgid "The service that owns this setting does not let this account read it."
+msgstr ""
+
+msgid "Keyboard Shortcuts"
+msgstr "Tastatursnarvegar"
+
+msgid "translator-credits"
+msgstr "Omsetjarar: Bjørn Mørkedal"
+
+msgid "_Preferences"
+msgstr ""
+
+msgid "_Keyboard Shortcuts"
+msgstr "_Tastatursnarvegar"
+
+msgid "_Help"
+msgstr "_Hjelp"
+
+msgid "Part of the atomos Desktop."
+msgstr ""
+
+#. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
+msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
+msgstr ""
+
+#. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
+msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
+msgstr ""
+
+#. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
+msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
+msgstr ""
+
+#. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
+msgid "Authors of %s"
+msgstr ""
+
+msgid "GNU General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU General Public License, version 3 or later"
+msgstr ""
+
+msgid "GNU Library General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 2.1 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 3 or later"
+msgstr ""
+
+msgid "Apache License, Version 2.0"
+msgstr ""
+
+msgid "The manual is not installed"
+msgstr ""
+
+msgid "The manual could not be opened"
+msgstr ""
+
+msgid "Operations"
+msgstr ""
+
+msgid "Cancel"
+msgstr "Avbryt"
+
+msgid "Finished"
+msgstr ""
+
+msgid "Cancelled"
+msgstr ""
+
+#. Translators: %d is how many operations ended while no window of the app was open
+msgid "%d operation has ended"
+msgid_plural "%d operations have ended"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "Operations are running"
+msgstr ""
+
+msgid "Operation Still Running"
+msgid_plural "Operations Still Running"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "It can keep running after the window closes, and a notification tells when it has ended."
+msgid_plural "They can keep running after the window closes, and a notification tells when they have ended."
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "_Keep Running"
+msgstr ""
+
+msgid "_Cancel Operation"
+msgid_plural "_Cancel Operations"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "_Back"
+msgstr ""
+
+msgid "Location"
+msgstr "Stad"
+
+msgid "View Options"
+msgstr ""
+
+msgid "Configure your system"
+msgstr ""
+
+msgid "_About Settings"
+msgstr "_Om Innstillingar"
+
+msgid "Display version number"
+msgstr "Vis versjonsnummer"
+
+msgid "List possible panel names and exit"
+msgstr "List opp moglege panelnamn og avslutt"
+
+msgid "Search for the string"
+msgstr "Søk etter teksten"
+
+msgid "Panel to display"
+msgstr "Panel som skal visast"
+
+#. Translators: %s is the panel name the command line gave.
+msgid "There is no panel named “%s”."
+msgstr ""
+
+msgid "The setting could not be changed"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "General"
+msgstr "Generelt"
+
+msgctxt "shortcuts dialog"
+msgid "Panels"
+msgstr "Panel"
+
+msgctxt "shortcuts dialog"
+msgid "Search"
+msgstr "Søk"
+
+msgctxt "shortcuts dialog"
+msgid "Quit"
+msgstr "Avslutt"
+
+msgctxt "shortcuts dialog"
+msgid "Show help"
+msgstr "Vis hjelp"
+
+msgctxt "shortcuts dialog"
+msgid "Keyboard shortcuts"
+msgstr "Tastatursnarvegar"
+
+msgctxt "shortcuts dialog"
+msgid "Go back to previous panel"
+msgstr "Gå tilbake til førre panel"
+
+msgctxt "shortcuts dialog"
+msgid "Cancel search"
+msgstr "Avbryt søk"
+
+msgctxt "shortcuts dialog"
+msgid "Close window"
+msgstr ""
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "Preferences;Settings;"
+msgstr "Innstillingar;Val;"
+
+msgid "Settings is the primary interface for configuring your system."
+msgstr "Innstillingar er hovudgrensesnittet for å setja opp systemet ditt."
+
+msgid "The identifier for the last Settings panel to be opened"
+msgstr "Identifikatoren for det siste innstillingspanelet som vart opna"
+
+msgid "The identifier for the last Settings panel to be opened. Unrecognised values will be ignored and the Network panel selected."
+msgstr ""
+
+msgid "Window width"
+msgstr ""
+
+msgid "The width of the main window when it was last closed, not maximised; -1 where it was never closed."
+msgstr ""
+
+msgid "Window height"
+msgstr ""
+
+msgid "The height of the main window when it was last closed, not maximised; -1 where it was never closed."
+msgstr ""
+
+msgid "Window maximized"
+msgstr ""
+
+msgid "Whether the main window was maximised when it was last closed."
+msgstr ""

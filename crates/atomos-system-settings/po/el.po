@@ -1,0 +1,493 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: el\n"
+"Report-Msgid-Bugs-To: https://gitlab.gnome.org/GNOME/gnome-control-center/issues\n"
+"POT-Creation-Date: 2026-09-11 11:48+0000\n"
+"PO-Revision-Date: 2026-10-03 13:43+0300\n"
+"Last-Translator: Efstathios Iosifidis <eiosifidis@gmail.com>\n"
+"Language-Team: Greek, Modern (1453-) <gnome-el-list@gnome.org>\n"
+"Language: el\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+"X-Generator: Poedit 3.9\n"
+"X-Poedit-SourceCharset: utf-8\n"
+"X-Project-Style: gnome\n"
+
+msgid "Settings"
+msgstr "Ρυθμίσεις"
+
+#. Translators: this is a verb.
+msgid "Search"
+msgstr "Αναζήτηση"
+
+msgid "Main Menu"
+msgstr "Κύριο μενού"
+
+msgid "Search settings"
+msgstr "Αναζήτηση ρυθμίσεων"
+
+msgid "Wi-Fi"
+msgstr "Wi-Fi"
+
+msgid "Control how you connect to Wi-Fi networks"
+msgstr "Ελέγξτε τον τρόπο σύνδεσης με τα ασύρματα δίκτυα"
+
+msgid "Network;Wireless;Wi-Fi;Wifi;IP;LAN;Broadband;DNS;Hotspot;"
+msgstr "Δίκτυο;Ασύρματο;Ευρυζωνική σύνδεση;Σημείο πρόσβασης;Network;Wireless;Wi-Fi;Wifi;IP;LAN;Broadband;DNS;Hotspot;"
+
+msgid "Network"
+msgstr "Δίκτυο"
+
+msgid "Control how you connect to the Internet"
+msgstr "Ελέγξτε τον τρόπο σύνδεσης στο διαδίκτυο"
+
+msgid "Network;IP;LAN;Proxy;WAN;Broadband;Modem;Bluetooth;vpn;DNS;"
+msgstr "Δίκτυο;Διακομιστής μεσολάβησης;Ευρυζωνική σύνδεση;Μόντεμ;Network;IP;LAN;Proxy;WAN;Broadband;Modem;Bluetooth;vpn;DNS;"
+
+msgid "Bluetooth"
+msgstr "Bluetooth"
+
+msgid "Turn Bluetooth on and off and connect your devices"
+msgstr "(Απ)ενεργοποιήστε το Bluetooth και συνδεθείτε με τις συσκευές σας"
+
+msgid "share;sharing;bluetooth;obex;"
+msgstr "διαμοιρασμός;κοινή;χρήση;κοινοποίηση;κοινόχρηστο;share;sharing;bluetooth;obex;"
+
+msgid "Displays"
+msgstr "Οθόνες"
+
+msgid "Choose how to use connected monitors and projectors"
+msgstr ""
+
+msgid "Panel;Projector;xrandr;Screen;Resolution;Refresh;Monitor;"
+msgstr ""
+
+msgid "Sound"
+msgstr "Ήχος"
+
+msgid "Change sound levels, inputs, outputs, and alert sounds"
+msgstr "Αλλάξτε τα επίπεδα έντασης, τις εισόδους, τις εξόδους και τις ηχητικές ειδοποιήσεις"
+
+msgid "Card;Microphone;Volume;Fade;Balance;Bluetooth;Headset;Audio;Output;Input;"
+msgstr "Κάρτα;Μικρόφωνο;Ένταση;Εξασθένηση;Ισοστάθμιση;Ακουστικά;Είσοδος;Έξοδο;Ήχος;Card;Microphone;Volume;Fade;Balance;Bluetooth;Headset;Audio;Output;Input;"
+
+msgid "Power"
+msgstr "Ενέργεια"
+
+msgid "View your battery status and change power saving settings"
+msgstr "Δείτε την κατάσταση της μπαταρίας σας και αλλάξτε τις ρυθμίσεις εξοικονόμησης ενέργειας"
+
+msgid "Power;Sleep;Suspend;Hibernate;Battery;Brightness;Dim;Blank;Monitor;DPMS;Idle;Energy;"
+msgstr "Ισχύς;Ενέργεια;Ύπνωση;Αναστολή;Αδρανοποίηση;Μπαταρία;Φωτεινότητα;Μείωση;Απενεργοποίηση;Οθόνη;Αδράνεια;Power;Sleep;Suspend;Hibernate;Battery;Brightness;Dim;Blank;Monitor;DPMS;Idle;Energy;"
+
+msgid "Keyboard"
+msgstr "Πληκτρολόγιο"
+
+msgid "Change keyboard shortcuts and set your typing preferences, keyboard layouts and input sources"
+msgstr "Αλλάξτε τις συντομεύσεις πληκτρολογίου και ορίστε τις προτιμήσεις πληκτρολόγησης, τις διατάξεις πληκτρολογίου και τις πηγές εισόδου"
+
+msgid "Shortcut;Workspace;Window;Resize;Zoom;Contrast;Input;Source;Lock;Volume;Hotkey;Compose;Character;"
+msgstr "Συντόμευση;Χώρος;εργασίας;Παράθυρο;Αλλαγή;μεγέθους;Εστίαση;Αντίθεση;Εισαγωγή;Πηγή;Κλείδωμα;Ένταση;Σύνθεση;Χαρακτήρας;Shortcut;Workspace;Window;Resize;Zoom;Contrast;Input;Source;Lock;Volume;Hotkey;Compose;Character;"
+
+msgid "System"
+msgstr "Σύστημα"
+
+msgid "Language and time settings, system information"
+msgstr "Ρυθμίσεις γλώσσας και ώρας, πληροφορίες συστήματος"
+
+msgid "device;system;information;details;hostname;memory;processor;version;software;operating;os;model;language;region;country;formats;numbers;units;clock;timezone;date;location;remote;desktop;rdp;vnc;ssh;"
+msgstr "συσκευή;σύστημα;πληροφορίες;λεπτομέρειες;όνομα υπολογιστή;μνήμη;επεξεργαστής;έκδοση;λογισμικό;λειτουργικό;μοντέλο;περιοχή;γλώσσα;χώρα;μορφές;αριθμοί;μονάδες;ρολόι;ζώνη ώρας;ημερομηνία;τοποθεσία;απομακρυσμένη επιφάνεια εργασίας;device;system;information;details;hostname;memory;processor;version;software;operating;os;model;language;region;country;formats;numbers;units;clock;timezone;date;location;remote;desktop;rdp;vnc;ssh;"
+
+msgid "Date & Time"
+msgstr "Ημερομηνία και ώρα"
+
+msgid "Change the date and time, including time zone"
+msgstr "Αλλάξτε την ημερομηνία και ώρα, καθώς και τη ζώνης ώρας"
+
+msgid "Clock;Timezone;Location;"
+msgstr "Ρολόι;Ζώνη ώρας;Τοποθεσία;Clock;Timezone;Location;"
+
+msgid "Users"
+msgstr "Χρήστες"
+
+msgid "Add or remove users and change your password"
+msgstr "Προσθέστε ή διαγράψτε χρήστες και αλλάξτε τον κωδικό πρόσβασής σας"
+
+msgid "Login;Name;Fingerprint;Avatar;Logo;Face;Password;Parental;Restrictions;Usage;Kid;Child;"
+msgstr "Σύνδεση;Είσοδος;Όνομα;Δακτυλικό;Αποτύπωμα;Εικόνα;Άβαταρ;Λογότυπο;Κωδικός;πρόσβασης;Συνθηματικό;Γονικός;Περιορισμοί;Χρήση;Παιδί;Login;Name;Fingerprint;Avatar;Logo;Face;Password;Parental;Restrictions;Usage;Kid;Child;"
+
+msgid "About"
+msgstr "Πληροφορίες"
+
+msgid "View information about your system"
+msgstr "Δείτε πληροφορίες για το σύστημα σας"
+
+msgid "device;system;information;hostname;memory;processor;version;default;application;preferred;cd;dvd;usb;audio;video;disc;removable;media;autorun;winver;"
+msgstr "συσκευή;σύστημα;πληροφορίες;όνομα υπολογιστή;μνήμη;επεξεργαστής;έκδοση;προεπιλογή;εφαρμογή;προτιμώμενη;cd;dvd;usb;ήχος;βίντεο;δίσκος;αφαιρούμενα;μέσα;αυτόματη εκτέλεση;winver;device;system;information;hostname;memory;processor;version;default;application;preferred;cd;dvd;usb;audio;video;disc;removable;media;autorun;winver;"
+
+msgid "Battery Level"
+msgstr "Επίπεδο μπαταρίας"
+
+msgid "Battery"
+msgstr "Μπαταρία"
+
+#. Translators: This is the battery charge level percentage (e.g. 50%). This could be localized to account for local Percent sign formatting guidelines.
+msgid "%d %%"
+msgstr "%d %%"
+
+msgid "Charging"
+msgstr "Φορτίζεται"
+
+msgid "Discharging"
+msgstr "Αποφορτίζεται"
+
+msgid "Fully charged"
+msgstr "Πλήρης φόρτιση"
+
+msgid "Not charging"
+msgstr "Δεν φορτίζεται"
+
+msgid "Power Mode"
+msgstr "Λειτουργία ενέργειας"
+
+msgctxt "Power profile"
+msgid "P_erformance"
+msgstr "Επι_δόσεις"
+
+msgid "High performance and power usage"
+msgstr "Υψηλές επιδόσεις και κατανάλωση ενέργειας"
+
+msgctxt "Power profile"
+msgid "Ba_lanced"
+msgstr "Ισο_ρροπημένο"
+
+msgid "Standard performance and power usage"
+msgstr "Τυπικές επιδόσεις και κατανάλωση ενέργειας"
+
+msgctxt "Power profile"
+msgid "P_ower Saver"
+msgstr "Εξοικονόμηση ενέργειας"
+
+msgid "Reduced performance and power usage"
+msgstr "Μειωμένες επιδόσεις και κατανάλωση ενέργειας"
+
+msgid "Performance mode temporarily disabled due to high operating temperature"
+msgstr "Η λειτουργία επιδόσεων απενεργοποιήθηκε προσωρινά λόγω υψηλής θερμοκρασίας"
+
+msgid "Lap detected: performance mode temporarily unavailable. Move the device to a stable surface to restore."
+msgstr "Ανιχνεύτηκε χρήση στο γόνατο: η λειτουργία επιδόσεων δεν είναι διαθέσιμη προσωρινά. Μετακινήστε τη συσκευή σε μια σταθερή επιφάνεια για επαναφορά στην προηγούμενη λειτουργία."
+
+msgid "Performance mode temporarily disabled"
+msgstr "Προσωρινή απενεργοποίηση λειτουργίας επιδόσεων"
+
+msgid "Power saver enabled due to low battery. Previous mode will be restored when battery is charged."
+msgstr "Η εξοικονόμηση ενέργειας ενεργοποιήθηκε λόγω χαμηλού επιπέδου μπαταρίας. Θα γίνει επαναφορά της προηγούμενης λειτουργίας μόλις φορτιστεί η μπαταρία."
+
+#. Translators: "%s" is an application name
+msgid "Power Saver mode activated by “%s”"
+msgstr "Η λειτουργία εξοικονόμησης ενέργειας ενεργοποιήθηκε από την εφαρμογή «%s»"
+
+#. Translators: "%s" is an application name
+msgid "Performance mode activated by “%s”"
+msgstr "Η λειτουργία επιδόσεων ενεργοποιήθηκε από την εφαρμογή «%s»"
+
+msgid "Wired"
+msgstr "Ενσύρματη σύνδεση"
+
+msgid "These networks are part of the system configuration and change with a new version of it."
+msgstr ""
+
+msgid "No wired network is configured."
+msgstr ""
+
+msgid "Connected"
+msgstr "Συνδεδεμένο"
+
+msgid "Connecting"
+msgstr "Σύνδεση"
+
+msgid "Disabled"
+msgstr "Απενεργοποιήθηκε"
+
+msgid "Status unknown"
+msgstr "Άγνωστη κατάσταση"
+
+msgid "Unavailable"
+msgstr "Μη διαθέσιμο"
+
+msgid "Unmanaged"
+msgstr "Χωρίς διαχείριση"
+
+msgid "Connection failed"
+msgstr "Αποτυχία σύνδεσης"
+
+msgid "_Date &amp; Time"
+msgstr "_Ημερομηνία και ώρα"
+
+msgid "Time zone and clock settings"
+msgstr "Ρυθμίσεις ζώνης ώρας και ρολογιού"
+
+msgid "_Users"
+msgstr "_Χρήστες"
+
+msgid "Add and remove accounts, change password"
+msgstr "Προσθήκη και κατάργηση λογαριασμών, αλλαγή κωδικού πρόσβασης"
+
+msgid "_About"
+msgstr "_Πληροφορίες"
+
+msgid "Hardware details and software versions"
+msgstr "Λεπτομέρειες υλικού και εκδόσεις λογισμικού"
+
+msgid "Software Information"
+msgstr "Πληροφορίες λογισμικού"
+
+msgid "Operating System Name"
+msgstr "Όνομα λειτουργικού συστήματος"
+
+msgid "Operating System Build"
+msgstr "Έκδοση δομής λειτουργικού συστήματος"
+
+msgid "Date &amp; _Time"
+msgstr "Ημερομηνία και ώ_ρα"
+
+msgid "Time Z_one"
+msgstr "Ζώ_νη ώρας"
+
+msgid "Set by the system configuration"
+msgstr ""
+
+msgid "Time _Format"
+msgstr "_Μορφή ώρας"
+
+msgid "_24-hour"
+msgstr "_24ωρη"
+
+msgid "AM / _PM"
+msgstr "Π_Μ/ΜΜ"
+
+#. Translators: This is the full date and time format used in 12-hour mode.
+msgid "%e %B %Y, %l:%M %p"
+msgstr "%e %B %Y, %l:%M %p"
+
+#. Translators: This is the full date and time format used in 24-hour mode.
+msgid "%e %B %Y, %R"
+msgstr "%e %B %Y, %R"
+
+msgid "Input Sources"
+msgstr "Πηγές εισόδου"
+
+msgid "The keyboard layouts are part of the system configuration."
+msgstr ""
+
+msgid "This setting is not available yet."
+msgstr ""
+
+msgid "The service that owns this setting does not answer."
+msgstr ""
+
+msgid "The service that owns this setting does not let this account read it."
+msgstr ""
+
+msgid "Keyboard Shortcuts"
+msgstr "Συντομεύσεις πληκτρολογίου"
+
+msgid "translator-credits"
+msgstr ""
+"Ομάδα ελληνικής μετάφρασης GNOME\n"
+" Ευστάθιος Ιωσηφίδης <iosifidis@opensuse.org>\n"
+" Δημήτριος Σπέντζος <jimspentzos2000@gmail.com>"
+
+msgid "_Preferences"
+msgstr ""
+
+msgid "_Keyboard Shortcuts"
+msgstr "Συντομεύσεις _πληκτρολογίου"
+
+msgid "_Help"
+msgstr "_Βοήθεια"
+
+msgid "Part of the atomos Desktop."
+msgstr ""
+
+#. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
+msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
+msgstr ""
+
+#. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
+msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
+msgstr ""
+
+#. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
+msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
+msgstr ""
+
+#. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
+msgid "Authors of %s"
+msgstr ""
+
+msgid "GNU General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU General Public License, version 3 or later"
+msgstr ""
+
+msgid "GNU Library General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 2.1 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 3 or later"
+msgstr ""
+
+msgid "Apache License, Version 2.0"
+msgstr ""
+
+msgid "The manual is not installed"
+msgstr ""
+
+msgid "The manual could not be opened"
+msgstr ""
+
+msgid "Operations"
+msgstr ""
+
+msgid "Cancel"
+msgstr "Ακύρωση"
+
+msgid "Finished"
+msgstr ""
+
+msgid "Cancelled"
+msgstr ""
+
+#. Translators: %d is how many operations ended while no window of the app was open
+msgid "%d operation has ended"
+msgid_plural "%d operations have ended"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "Operations are running"
+msgstr ""
+
+msgid "Operation Still Running"
+msgid_plural "Operations Still Running"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "It can keep running after the window closes, and a notification tells when it has ended."
+msgid_plural "They can keep running after the window closes, and a notification tells when they have ended."
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "_Keep Running"
+msgstr ""
+
+msgid "_Cancel Operation"
+msgid_plural "_Cancel Operations"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "_Back"
+msgstr ""
+
+msgid "Location"
+msgstr "Τοποθεσία"
+
+msgid "View Options"
+msgstr ""
+
+msgid "Configure your system"
+msgstr ""
+
+msgid "_About Settings"
+msgstr "_Σχετικά με τις Ρυθμίσεις"
+
+msgid "Display version number"
+msgstr "Προβολή αριθμού έκδοσης"
+
+msgid "List possible panel names and exit"
+msgstr "Παράθεση των πιθανών ονομάτων περιοχών και έξοδος"
+
+msgid "Search for the string"
+msgstr "Αναζήτηση συμβολοσειράς"
+
+msgid "Panel to display"
+msgstr "Περιοχή προς εμφάνιση"
+
+#. Translators: %s is the panel name the command line gave.
+msgid "There is no panel named “%s”."
+msgstr ""
+
+msgid "The setting could not be changed"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "General"
+msgstr "Γενικά"
+
+msgctxt "shortcuts dialog"
+msgid "Panels"
+msgstr "Περιοχές"
+
+msgctxt "shortcuts dialog"
+msgid "Search"
+msgstr "Αναζήτηση"
+
+msgctxt "shortcuts dialog"
+msgid "Quit"
+msgstr "Έξοδος"
+
+msgctxt "shortcuts dialog"
+msgid "Show help"
+msgstr "Εμφάνιση βοήθειας"
+
+msgctxt "shortcuts dialog"
+msgid "Keyboard shortcuts"
+msgstr "Συντομεύσεις πληκτρολογίου"
+
+msgctxt "shortcuts dialog"
+msgid "Go back to previous panel"
+msgstr "Επιστροφή στην προηγούμενη προβολή"
+
+msgctxt "shortcuts dialog"
+msgid "Cancel search"
+msgstr "Ακύρωση αναζήτησης"
+
+msgctxt "shortcuts dialog"
+msgid "Close window"
+msgstr ""
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "Preferences;Settings;"
+msgstr "Προτιμήσεις;Ρυθμίσεις;Preferences;Settings;"
+
+msgid "Settings is the primary interface for configuring your system."
+msgstr "Οι Ρυθμίσεις είναι το κύριο περιβάλλον για τη διαμόρφωση του συστήματός σας."
+
+msgid "The identifier for the last Settings panel to be opened"
+msgstr "Το αναγνωριστικό της τελευταίας περιοχής των Ρυθμίσεων που θα ανοίξει"
+
+msgid "The identifier for the last Settings panel to be opened. Unrecognised values will be ignored and the Network panel selected."
+msgstr ""
+
+msgid "Window width"
+msgstr ""
+
+msgid "The width of the main window when it was last closed, not maximised; -1 where it was never closed."
+msgstr ""
+
+msgid "Window height"
+msgstr ""
+
+msgid "The height of the main window when it was last closed, not maximised; -1 where it was never closed."
+msgstr ""
+
+msgid "Window maximized"
+msgstr ""
+
+msgid "Whether the main window was maximised when it was last closed."
+msgstr ""

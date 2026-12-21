@@ -1,0 +1,487 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: gnome-control-center\n"
+"Report-Msgid-Bugs-To: https://gitlab.gnome.org/GNOME/gnome-control-center/issues\n"
+"POT-Creation-Date: 2026-11-23 13:46+0000\n"
+"PO-Revision-Date: 2026-12-02 23:38+0900\n"
+"Last-Translator: Changwoo Ryu <cwryu@debian.org>\n"
+"Language-Team: GNOME Korea <gnome-kr@googlegroups.com>\n"
+"Language: ko\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+"X-Generator: Poedit 1.5.3\n"
+
+msgid "Settings"
+msgstr "설정"
+
+#. Translators: this is a verb.
+msgid "Search"
+msgstr "검색"
+
+msgid "Main Menu"
+msgstr "주 메뉴"
+
+msgid "Search settings"
+msgstr "설정 검색"
+
+msgid "Wi-Fi"
+msgstr "와이파이"
+
+msgid "Control how you connect to Wi-Fi networks"
+msgstr "어떻게 와이파이 네트워크에 연결할지 정합니다"
+
+msgid "Network;Wireless;Wi-Fi;Wifi;IP;LAN;Broadband;DNS;Hotspot;"
+msgstr "Network;네트워크;Wireless;무선;Wi-Fi;Wifi;와이파이;IP;LAN;Broadband;브로드밴드;DNS;네임서버;Hotspot;핫스팟;"
+
+msgid "Network"
+msgstr "네트워크"
+
+msgid "Control how you connect to the Internet"
+msgstr "어떻게 인터넷에 연결할지 정합니다"
+
+msgid "Network;IP;LAN;Proxy;WAN;Broadband;Modem;Bluetooth;vpn;DNS;"
+msgstr "Network;네트워크;IP;LAN;랜;Proxy;프록시;WAN;인터넷;Broadband;브로드밴드;Modem;모뎀;Bluetooth;블루투스;vpn;가상사설망;DNS;네임서버;"
+
+msgid "Bluetooth"
+msgstr "블루투스"
+
+msgid "Turn Bluetooth on and off and connect your devices"
+msgstr "블루투스를 켜거나 끄고 블루투스 장치에 연결합니다"
+
+msgid "share;sharing;bluetooth;obex;"
+msgstr "share;sharing;공유;bluetooth;블루투스;obex;"
+
+msgid "Displays"
+msgstr "디스플레이"
+
+msgid "Choose how to use connected monitors and projectors"
+msgstr ""
+
+msgid "Panel;Projector;xrandr;Screen;Resolution;Refresh;Monitor;"
+msgstr ""
+
+msgid "Sound"
+msgstr "소리"
+
+msgid "Change sound levels, inputs, outputs, and alert sounds"
+msgstr "사운드 음량과, 입력, 출력, 경고음을 바꿉니다"
+
+msgid "Card;Microphone;Volume;Fade;Balance;Bluetooth;Headset;Audio;Output;Input;"
+msgstr "Card;카드;Microphone;마이크;Volume;볼륨;음량;Fade;페이드;Balance;균형;밸런스;Bluetooth;블루투스;Headset;헤드셋;Audio;오디오;Output;출력;Input;입력;"
+
+msgid "Power"
+msgstr "전원"
+
+msgid "View your battery status and change power saving settings"
+msgstr "배터리 상태를 보고 절전 설정을 바꿉니다"
+
+msgid "Power;Sleep;Suspend;Hibernate;Battery;Brightness;Dim;Blank;Monitor;DPMS;Idle;Energy;"
+msgstr "Power;전원;Sleep;절전;Suspend;대기 모드;Hibernate;최대 절전;Battery;배터리;Brightness;밝기;Dim;어둡게;Blank;Monitor;모니터;DPMS;Idle;입력;Energy;에너지;절약;"
+
+msgid "Keyboard"
+msgstr "키보드"
+
+msgid "Change keyboard shortcuts and set your typing preferences, keyboard layouts and input sources"
+msgstr "키보드 바로 가기를 바꾸고 키보드 타이핑, 키보드 배치, 입력 소스를 설정합니다."
+
+msgid "Shortcut;Workspace;Window;Resize;Zoom;Contrast;Input;Source;Lock;Volume;Hotkey;Compose;Character;"
+msgstr "Shortcut;바로;가기;단축키;Workspace;작업;공간;Window;창;윈도우;Resize;Zoom;크기;조정;줌;Contrast;대비;고대비;Input;입력;Source;Lock;잠금;잠그기;Volume;볼륨;소리;음량;Hotkey;핫키;Compose;조합;Character;문자;"
+
+msgid "System"
+msgstr "시스템"
+
+msgid "Language and time settings, system information"
+msgstr "언어 및 시각 설정, 시스템 정보"
+
+msgid "device;system;information;details;hostname;memory;processor;version;software;operating;os;model;language;region;country;formats;numbers;units;clock;timezone;date;location;remote;desktop;rdp;vnc;ssh;"
+msgstr "device;장치;system;시스템;information;정보;details;자세히;hostname;호스트;이름;memory;메모리;processor;프로세서;version;버전;software;소프트웨어;operating;os;운영체제;model;모델;language;언어;region;지역;country;국가;나라;formats;형식;numbers;숫자;번호;units;단위;clock;시계;timezone;표준;시간대;타임존;date;날짜;location;위치;remote;원격;desktop;데스크톱;rdp;vnc;ssh;"
+
+msgid "Date & Time"
+msgstr "날짜 및 시각"
+
+msgid "Change the date and time, including time zone"
+msgstr "날짜와 시각(표준 시간대 포함)을 바꿉니다"
+
+msgid "Clock;Timezone;Location;"
+msgstr "Clock;시계;Timezone;표준;시간대;타임존;Location;위치;"
+
+msgid "Users"
+msgstr "사용자"
+
+msgid "Add or remove users and change your password"
+msgstr "사용자 추가/제거 및 비밀번호 바꾸기"
+
+msgid "Login;Name;Fingerprint;Avatar;Logo;Face;Password;Parental;Restrictions;Usage;Kid;Child;"
+msgstr "Login;로그인;Name;이름;Fingerprint;지문;Avatar;아바타;Logo;로고;Face;얼굴;Password;암호;비밀 번호;비밀번호;Parental;부모;Restrictions;보호;제한;제약;Usage;사용;Kid;자녀;Child;아이;어린이;"
+
+msgid "About"
+msgstr "정보"
+
+msgid "View information about your system"
+msgstr "시스템의 정보를 봅니다"
+
+msgid "device;system;information;hostname;memory;processor;version;default;application;preferred;cd;dvd;usb;audio;video;disc;removable;media;autorun;winver;"
+msgstr "device;장치;system;시스템;information;정보;hostname;호스트;이름;memory;메모리;processor;프로세서;version;버전;default;기본값;application;응용 프로그램;preferred;우선;cd;dvd;usb;audio;오디오;video;비디오;disc;디스크;removable;이동식;media;미디어;autorun;자동;실행;winver;"
+
+msgid "Battery Level"
+msgstr "배터리 단계"
+
+msgid "Battery"
+msgstr "배터리"
+
+#. Translators: This is the battery charge level percentage (e.g. 50%). This could be localized to account for local Percent sign formatting guidelines.
+msgid "%d %%"
+msgstr "%d%%"
+
+msgid "Charging"
+msgstr "충전 중"
+
+msgid "Discharging"
+msgstr "방전 중"
+
+msgid "Fully charged"
+msgstr "완전 충전"
+
+msgid "Not charging"
+msgstr "충전 중 아님"
+
+msgid "Power Mode"
+msgstr "전원 모드"
+
+msgctxt "Power profile"
+msgid "P_erformance"
+msgstr "성능(_E)"
+
+msgid "High performance and power usage"
+msgstr "높은 성능 및 전력 사용"
+
+msgctxt "Power profile"
+msgid "Ba_lanced"
+msgstr "균형(_L)"
+
+msgid "Standard performance and power usage"
+msgstr "표준 성능 및 전력 사용"
+
+msgctxt "Power profile"
+msgid "P_ower Saver"
+msgstr "전기 절약(_O)"
+
+msgid "Reduced performance and power usage"
+msgstr "줄어든 성능 및 전력 사용"
+
+msgid "Performance mode temporarily disabled due to high operating temperature"
+msgstr "동작 온도가 높아 성능 모드를 임시로 사용하지 않습니다"
+
+msgid "Lap detected: performance mode temporarily unavailable. Move the device to a stable surface to restore."
+msgstr "무릎 감지: 성능 모드를 임시로 사용할 수 없습니다. 성능 모드를 다시 사용하려면 안정된 바닥으로 옮기십시오."
+
+msgid "Performance mode temporarily disabled"
+msgstr "성능 모드를 임시로 사용하지 않습니다"
+
+msgid "Power saver enabled due to low battery. Previous mode will be restored when battery is charged."
+msgstr "배터리가 부족해 전기 절약 모드를 사용합니다. 배터리가 충전되면 이전 모드가 복구됩니다."
+
+#. Translators: "%s" is an application name
+msgid "Power Saver mode activated by “%s”"
+msgstr "전기 절약 모드를 “%s”에서 활성화했습니다"
+
+#. Translators: "%s" is an application name
+msgid "Performance mode activated by “%s”"
+msgstr "성능 모드를 “%s”에서 활성화했습니다"
+
+msgid "Wired"
+msgstr "유선"
+
+msgid "These networks are part of the system configuration and change with a new version of it."
+msgstr ""
+
+msgid "No wired network is configured."
+msgstr ""
+
+msgid "Connected"
+msgstr "연결됨"
+
+msgid "Connecting"
+msgstr "연결 중"
+
+msgid "Disabled"
+msgstr "사용 않음"
+
+msgid "Status unknown"
+msgstr "상태 알 수 없음"
+
+msgid "Unavailable"
+msgstr "사용할 수 없음"
+
+msgid "Unmanaged"
+msgstr "관리 안 됨"
+
+msgid "Connection failed"
+msgstr "연결 실패"
+
+msgid "_Date &amp; Time"
+msgstr "날짜 및 시각(_D)"
+
+msgid "Time zone and clock settings"
+msgstr "표준 시간대 및 시각 설정"
+
+msgid "_Users"
+msgstr "사용자(_U)"
+
+msgid "Add and remove accounts, change password"
+msgstr "계정 추가 및 제거, 비밀번호 바꾸기"
+
+msgid "_About"
+msgstr "정보(_A)"
+
+msgid "Hardware details and software versions"
+msgstr "하드웨어 자세히 및 소프트웨어 버전"
+
+msgid "Software Information"
+msgstr "소프트웨어 정보"
+
+msgid "Operating System Name"
+msgstr "운영체제 이름"
+
+msgid "Operating System Build"
+msgstr "운영체제 빌드"
+
+msgid "Date &amp; _Time"
+msgstr "날짜 및 시각(_T)"
+
+msgid "Time Z_one"
+msgstr "표준 시간대(_O)"
+
+msgid "Set by the system configuration"
+msgstr ""
+
+msgid "Time _Format"
+msgstr "시각 형식(_F)"
+
+msgid "_24-hour"
+msgstr "24시간(_2)"
+
+msgid "AM / _PM"
+msgstr "오전 / 오후(_P)"
+
+#. Translators: This is the full date and time format used in 12-hour mode.
+msgid "%e %B %Y, %l:%M %p"
+msgstr "%Y년 %B %e일, %p %l:%M"
+
+#. Translators: This is the full date and time format used in 24-hour mode.
+msgid "%e %B %Y, %R"
+msgstr "%Y년 %B %e일, %R"
+
+msgid "Input Sources"
+msgstr "입력 소스"
+
+msgid "The keyboard layouts are part of the system configuration."
+msgstr ""
+
+msgid "This setting is not available yet."
+msgstr ""
+
+msgid "The service that owns this setting does not answer."
+msgstr ""
+
+msgid "The service that owns this setting does not let this account read it."
+msgstr ""
+
+msgid "Keyboard Shortcuts"
+msgstr "키보드 바로 가기"
+
+msgid "translator-credits"
+msgstr ""
+"Young-Ho Cha <ganadist@chollian.net>\n"
+"Seong-ho Cho <darkcircle.0426@gmail.com>\n"
+"Changwoo Ryu <cwryu@debian.org>"
+
+msgid "_Preferences"
+msgstr ""
+
+msgid "_Keyboard Shortcuts"
+msgstr "키보드 바로 가기(_K)"
+
+msgid "_Help"
+msgstr "도움말(_H)"
+
+msgid "Part of the atomos Desktop."
+msgstr ""
+
+#. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
+msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
+msgstr ""
+
+#. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
+msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
+msgstr ""
+
+#. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
+msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
+msgstr ""
+
+#. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
+msgid "Authors of %s"
+msgstr ""
+
+msgid "GNU General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU General Public License, version 3 or later"
+msgstr ""
+
+msgid "GNU Library General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 2.1 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 3 or later"
+msgstr ""
+
+msgid "Apache License, Version 2.0"
+msgstr ""
+
+msgid "The manual is not installed"
+msgstr ""
+
+msgid "The manual could not be opened"
+msgstr ""
+
+msgid "Operations"
+msgstr ""
+
+msgid "Cancel"
+msgstr "취소"
+
+msgid "Finished"
+msgstr ""
+
+msgid "Cancelled"
+msgstr ""
+
+#. Translators: %d is how many operations ended while no window of the app was open
+msgid "%d operation has ended"
+msgid_plural "%d operations have ended"
+msgstr[0] ""
+
+msgid "Operations are running"
+msgstr ""
+
+msgid "Operation Still Running"
+msgid_plural "Operations Still Running"
+msgstr[0] ""
+
+msgid "It can keep running after the window closes, and a notification tells when it has ended."
+msgid_plural "They can keep running after the window closes, and a notification tells when they have ended."
+msgstr[0] ""
+
+msgid "_Keep Running"
+msgstr ""
+
+msgid "_Cancel Operation"
+msgid_plural "_Cancel Operations"
+msgstr[0] ""
+
+msgid "_Back"
+msgstr ""
+
+msgid "Location"
+msgstr "위치"
+
+msgid "View Options"
+msgstr ""
+
+msgid "Configure your system"
+msgstr ""
+
+msgid "_About Settings"
+msgstr "설정 정보(_A)"
+
+msgid "Display version number"
+msgstr "버전 번호를 표시합니다"
+
+msgid "List possible panel names and exit"
+msgstr "패널 이름 목록을 표시하고 끝냅니다"
+
+msgid "Search for the string"
+msgstr "문자열을 검색합니다"
+
+msgid "Panel to display"
+msgstr "표시할 패널"
+
+#. Translators: %s is the panel name the command line gave.
+msgid "There is no panel named “%s”."
+msgstr ""
+
+msgid "The setting could not be changed"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "General"
+msgstr "일반"
+
+msgctxt "shortcuts dialog"
+msgid "Panels"
+msgstr "패널"
+
+msgctxt "shortcuts dialog"
+msgid "Search"
+msgstr "검색"
+
+msgctxt "shortcuts dialog"
+msgid "Quit"
+msgstr "끝내기"
+
+msgctxt "shortcuts dialog"
+msgid "Show help"
+msgstr "도움말 표시"
+
+msgctxt "shortcuts dialog"
+msgid "Keyboard shortcuts"
+msgstr "키보드 바로 가기"
+
+msgctxt "shortcuts dialog"
+msgid "Go back to previous panel"
+msgstr "이전 창으로 돌아가기"
+
+msgctxt "shortcuts dialog"
+msgid "Cancel search"
+msgstr "검색 취소"
+
+msgctxt "shortcuts dialog"
+msgid "Close window"
+msgstr ""
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "Preferences;Settings;"
+msgstr "Preferences;기본 설정;Settings;설정;"
+
+msgid "Settings is the primary interface for configuring your system."
+msgstr "설정은 시스템을 설정하는 주요 인터페이스 프로그램입니다."
+
+msgid "The identifier for the last Settings panel to be opened"
+msgstr "마지막 설정 패널을 연 아이디"
+
+msgid "The identifier for the last Settings panel to be opened. Unrecognised values will be ignored and the Network panel selected."
+msgstr ""
+
+msgid "Window width"
+msgstr ""
+
+msgid "The width of the main window when it was last closed, not maximised; -1 where it was never closed."
+msgstr ""
+
+msgid "Window height"
+msgstr ""
+
+msgid "The height of the main window when it was last closed, not maximised; -1 where it was never closed."
+msgstr ""
+
+msgid "Window maximized"
+msgstr ""
+
+msgid "Whether the main window was maximised when it was last closed."
+msgstr ""

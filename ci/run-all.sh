@@ -1484,6 +1484,7 @@ GPL_CRATES+=(atomos-archive-manager atomos-archive-manager-model)
 GPL_CRATES+=(atomos-compositor atomos-multiprecision)
 GPL_CRATES+=(atomos-text-editor atomos-text-editor-model)
 GPL_CRATES+=(atomos-system-monitor atomos-system-monitor-model)
+GPL_CRATES+=(atomos-system-settings atomos-system-settings-model)
 
 # The crates of the atomos Desktop that run on GLib's main loop (§14,
 # decision 0103): the apps, their kit and their harness, which alone may be
@@ -2221,6 +2222,14 @@ check_dependency_direction() {
         # ports GNOME System Monitor.
         "atomos-system-monitor-model: atomos-gettext atomos-mounts atomos-syscall"
         "atomos-system-monitor: atomos-system-monitor-model atomos-desktop-kit atomos-gettext atomos-journal atomos-version"
+        # The Settings (decision 0217): the model on nothing of this project
+        # but the catalogues' leaf; the program on its model, the kit and the
+        # same leaves, and on the Varlink message alone, which it speaks
+        # with the system services that own its settings -- the power
+        # service and the Network Manager -- over GIO's sockets on the main
+        # loop.
+        "atomos-system-settings-model: atomos-gettext"
+        "atomos-system-settings: atomos-desktop-kit atomos-gettext atomos-journal atomos-system-settings-model atomos-varlink atomos-version"
     )
     # The edges as Cargo reads them (D6): a dependency renamed with
     # `package =`, one under [target.'cfg(...)'.dependencies], one inherited
@@ -9667,6 +9676,9 @@ oracle_groups() {
         "atomos-sound-recorder:/usr/bin/glib-compile-schemas"
         # The Archive Manager's schema alike.
         "atomos-archive-manager:/usr/bin/glib-compile-schemas"
+        # The Settings' schema and their bundle of panel icons, as the
+        # Clocks'.
+        "atomos-system-settings:/usr/bin/glib-compile-schemas /usr/bin/glib-compile-resources /usr/bin/xmllint"
         # GNU tar and Info-ZIP's unzip, which read what the Archive
         # Manager's engine writes, and GNU tar's archives, which it reads
         # (decision 0114): File Roller itself lists and extracts nothing

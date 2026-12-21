@@ -72,6 +72,8 @@ exceptions = [
     { crate = "atomos-text-editor-model", allow = ["GPL-3.0-or-later"] },
     { crate = "atomos-system-monitor", allow = ["GPL-3.0-or-later"] },
     { crate = "atomos-system-monitor-model", allow = ["GPL-3.0-or-later"] },
+    { crate = "atomos-system-settings", allow = ["GPL-3.0-or-later"] },
+    { crate = "atomos-system-settings-model", allow = ["GPL-3.0-or-later"] },
     { crate = "atomos-fuzz", allow = ["GPL-3.0-or-later"] },
 ]
 

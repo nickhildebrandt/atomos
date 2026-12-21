@@ -1,0 +1,491 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: gnome-control-center gnome-49\n"
+"Report-Msgid-Bugs-To: https://gitlab.gnome.org/GNOME/gnome-control-center/issues\n"
+"POT-Creation-Date: 2026-10-01 13:28+0000\n"
+"PO-Revision-Date: 2026-10-01 21:31+0700\n"
+"Last-Translator: Ega Natha <ega8642@gmail.com>\n"
+"Language-Team: Indonesian\n"
+"Language: id\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+"X-Generator: Gtranslator 50.0\n"
+
+msgid "Settings"
+msgstr "Pengaturan"
+
+#. Translators: this is a verb.
+msgid "Search"
+msgstr "Cari"
+
+msgid "Main Menu"
+msgstr "Menu Utama"
+
+msgid "Search settings"
+msgstr "Cari pengaturan"
+
+msgid "Wi-Fi"
+msgstr "Wi-Fi"
+
+msgid "Control how you connect to Wi-Fi networks"
+msgstr "Kendalikan bagaimana Anda menyambung ke jaringan Wi-Fi"
+
+msgid "Network;Wireless;Wi-Fi;Wifi;IP;LAN;Broadband;DNS;Hotspot;"
+msgstr "Jaringan;Nirkabel;Wi-Fi;Wifi;IP;LAN;Broadband;DNS;Hotspot;"
+
+msgid "Network"
+msgstr "Jaringan"
+
+msgid "Control how you connect to the Internet"
+msgstr "Kendalikan bagaimana Anda menyambung ke Internet"
+
+msgid "Network;IP;LAN;Proxy;WAN;Broadband;Modem;Bluetooth;vpn;DNS;"
+msgstr "Jaringan;IP;LAN;Proksi;WAN;Broadband;Modem;Bluetooth;vpn;DNS;"
+
+msgid "Bluetooth"
+msgstr "Bluetooth"
+
+msgid "Turn Bluetooth on and off and connect your devices"
+msgstr "Nyalakan dan matikan Bluetooth dan sambungkan perangkat Anda"
+
+msgid "share;sharing;bluetooth;obex;"
+msgstr "berbagi;bluetooth;obex;bersama;"
+
+msgid "Displays"
+msgstr "Layar"
+
+msgid "Choose how to use connected monitors and projectors"
+msgstr ""
+
+msgid "Panel;Projector;xrandr;Screen;Resolution;Refresh;Monitor;"
+msgstr ""
+
+msgid "Sound"
+msgstr "Suara"
+
+msgid "Change sound levels, inputs, outputs, and alert sounds"
+msgstr "Mengubah aras suara, masukan, keluaran, dan suara peringatan"
+
+msgid "Card;Microphone;Volume;Fade;Balance;Bluetooth;Headset;Audio;Output;Input;"
+msgstr "Kartu;Mikrofon;Volume;Fade;Balans;Bluetooth;Headset;Audio;Keluaran;Masukan;"
+
+msgid "Power"
+msgstr "Daya"
+
+msgid "View your battery status and change power saving settings"
+msgstr "Tilik status baterai Anda dan ubah pengaturan penghematan daya"
+
+msgid "Power;Sleep;Suspend;Hibernate;Battery;Brightness;Dim;Blank;Monitor;DPMS;Idle;Energy;"
+msgstr "Daya;Tidur;Suspensi;Hibernasi;Baterai;Kecerahan;Redup;Kosong;Monitor;DPMS;Menganggur;Energi;"
+
+msgid "Keyboard"
+msgstr "Papan Ketik"
+
+msgid "Change keyboard shortcuts and set your typing preferences, keyboard layouts and input sources"
+msgstr "Ubah pintasan papan tik dan atur preferensi pengetikan, tata letak papan tik, dan sumber masukan"
+
+msgid "Shortcut;Workspace;Window;Resize;Zoom;Contrast;Input;Source;Lock;Volume;Hotkey;Compose;Character;"
+msgstr "Pintasan;Ruang Kerja;Jendela;Ubah Ukuran;Zum;Kontras;Masukan;Sumber;Kunci;Volume;Tombol Pintas;Compose;Karakter;"
+
+msgid "System"
+msgstr "Sistem"
+
+msgid "Language and time settings, system information"
+msgstr "Pengaturan bahasa dan waktu, informasi sistem"
+
+msgid "device;system;information;details;hostname;memory;processor;version;software;operating;os;model;language;region;country;formats;numbers;units;clock;timezone;date;location;remote;desktop;rdp;vnc;ssh;"
+msgstr "perangkat;sistem;informasi;rincian;nama host;memori;prosesor;versi;perangkat lunak;operasi;os;so;model;bahasa;wilayah;negara;format;angka;unit;satuan;jam;zona waktu;tanggal;lokasi;jarak jauh;desktop;rdp;vnc;ssh;"
+
+msgid "Date & Time"
+msgstr "Tanggal & Waktu"
+
+msgid "Change the date and time, including time zone"
+msgstr "Ubah tanggal dan waktu, termasuk zona waktu"
+
+msgid "Clock;Timezone;Location;"
+msgstr "Jam;Zona Waktu;Lokasi;"
+
+msgid "Users"
+msgstr "Pengguna"
+
+msgid "Add or remove users and change your password"
+msgstr "Tambah atau hapus pengguna dan ubah kata sandi Anda"
+
+msgid "Login;Name;Fingerprint;Avatar;Logo;Face;Password;Parental;Restrictions;Usage;Kid;Child;"
+msgstr "Log Masuk;Nama;Sidik Jari;Avatar;Logo;Muka;Kata Sandi;Orangtua;Restriksi;Penggunaan;Anak;"
+
+msgid "About"
+msgstr "Tentang"
+
+msgid "View information about your system"
+msgstr "Tilik informasi tentang sistem Anda"
+
+msgid "device;system;information;hostname;memory;processor;version;default;application;preferred;cd;dvd;usb;audio;video;disc;removable;media;autorun;winver;"
+msgstr "perangkat;sistem;informasi;nama host;memori;prosesor;versi;baku;aplikasi;disukai;cd;dvd;usb;audio;video;cakram;lepas pasang;media;autorun;winver;"
+
+msgid "Battery Level"
+msgstr "Tingkat Baterai"
+
+msgid "Battery"
+msgstr "Baterai"
+
+#. Translators: This is the battery charge level percentage (e.g. 50%). This could be localized to account for local Percent sign formatting guidelines.
+msgid "%d %%"
+msgstr "%d %%"
+
+msgid "Charging"
+msgstr "Mengisi"
+
+msgid "Discharging"
+msgstr "Mengosongkan"
+
+msgid "Fully charged"
+msgstr "Terisi penuh"
+
+msgid "Not charging"
+msgstr "Tidak Mengisi"
+
+msgid "Power Mode"
+msgstr "Mode Daya"
+
+msgctxt "Power profile"
+msgid "P_erformance"
+msgstr "Kin_erja"
+
+msgid "High performance and power usage"
+msgstr "Penggunaan daya dan kinerja tinggi"
+
+msgctxt "Power profile"
+msgid "Ba_lanced"
+msgstr "Seim_bang"
+
+msgid "Standard performance and power usage"
+msgstr "Penggunaan daya dan kinerja standar"
+
+msgctxt "Power profile"
+msgid "P_ower Saver"
+msgstr "Peng_hemat Daya"
+
+msgid "Reduced performance and power usage"
+msgstr "Penggunaan daya dan kinerja yang dikurangi"
+
+msgid "Performance mode temporarily disabled due to high operating temperature"
+msgstr "Mode kinerja dinonaktifkan sementara karena suhu pengoperasian yang tinggi"
+
+msgid "Lap detected: performance mode temporarily unavailable. Move the device to a stable surface to restore."
+msgstr "Putaran terdeteksi: mode kinerja untuk sementara tidak tersedia. Pindahkan perangkat ke permukaan yang stabil untuk memulihkan."
+
+msgid "Performance mode temporarily disabled"
+msgstr "Mode kinerja dinonaktifkan untuk sementara"
+
+msgid "Power saver enabled due to low battery. Previous mode will be restored when battery is charged."
+msgstr "Penghemat daya diaktifkan karena baterai lemah. Mode sebelumnya akan dipulihkan ketika baterai terisi cukup."
+
+#. Translators: "%s" is an application name
+msgid "Power Saver mode activated by “%s”"
+msgstr "Mode Penghemat Daya diaktifkan oleh \"%s\""
+
+#. Translators: "%s" is an application name
+msgid "Performance mode activated by “%s”"
+msgstr "Mode kinerja diaktifkan oleh \"%s\""
+
+msgid "Wired"
+msgstr "Kabel"
+
+msgid "These networks are part of the system configuration and change with a new version of it."
+msgstr ""
+
+msgid "No wired network is configured."
+msgstr ""
+
+msgid "Connected"
+msgstr "Tersambung"
+
+msgid "Connecting"
+msgstr "Menyambung"
+
+msgid "Disabled"
+msgstr "Dimatikan"
+
+msgid "Status unknown"
+msgstr "Status tak diketahui"
+
+msgid "Unavailable"
+msgstr "Tak tersedia"
+
+msgid "Unmanaged"
+msgstr "Tak dikelola"
+
+msgid "Connection failed"
+msgstr "Koneksi gagal"
+
+msgid "_Date &amp; Time"
+msgstr "Tanggal &amp; _Waktu"
+
+msgid "Time zone and clock settings"
+msgstr "Pengaturan zona waktu dan jam"
+
+msgid "_Users"
+msgstr "Pengg_una"
+
+msgid "Add and remove accounts, change password"
+msgstr "Tambah atau hapus akun, ubah kata sandi"
+
+msgid "_About"
+msgstr "Tent_ang"
+
+msgid "Hardware details and software versions"
+msgstr "Detail perangkat keras dan versi perangkat lunak"
+
+msgid "Software Information"
+msgstr "Informasi Perangkat Lunak"
+
+msgid "Operating System Name"
+msgstr "Nama Sistem Operasi"
+
+msgid "Operating System Build"
+msgstr "Build Sistem Operasi"
+
+msgid "Date &amp; _Time"
+msgstr "Tanggal &amp; Waktu"
+
+msgid "Time Z_one"
+msgstr "Z_ona Waktu"
+
+msgid "Set by the system configuration"
+msgstr ""
+
+msgid "Time _Format"
+msgstr "_Format Waktu"
+
+msgid "_24-hour"
+msgstr "_24 jam"
+
+msgid "AM / _PM"
+msgstr "AM / _PM"
+
+#. Translators: This is the full date and time format used in 12-hour mode.
+msgid "%e %B %Y, %l:%M %p"
+msgstr "%e %B %Y, %l:%M %p"
+
+#. Translators: This is the full date and time format used in 24-hour mode.
+msgid "%e %B %Y, %R"
+msgstr "%e %B %Y, %R"
+
+msgid "Input Sources"
+msgstr "Sumber Masukan"
+
+msgid "The keyboard layouts are part of the system configuration."
+msgstr ""
+
+msgid "This setting is not available yet."
+msgstr ""
+
+msgid "The service that owns this setting does not answer."
+msgstr ""
+
+msgid "The service that owns this setting does not let this account read it."
+msgstr ""
+
+msgid "Keyboard Shortcuts"
+msgstr "Tombol Pintas"
+
+msgid "translator-credits"
+msgstr ""
+"Mohammad DAMT <mdamt@bisnisweb.com>, 2003, 2004, 2005.\n"
+"Ahmad Riza H Nst <rizahnst@gnome.org>, 2006.\n"
+"Dirgita <dirgitadevina@yahoo.co.id>, 2010, 2012, 2014.\n"
+"Andika Triwidada <andika@gmail.com>, 2009-2017, 2021, 2023-2026.\n"
+"Kukuh Syafaat <kukuhsyafaat@gnome.org>, 2017-2023.\n"
+"Sofyan Sugianto <ssugianto@gnome.org>, 2020\n"
+"Ega Natha <ega8642@gmail.com>, 2026"
+
+msgid "_Preferences"
+msgstr ""
+
+msgid "_Keyboard Shortcuts"
+msgstr "Pintasan Papan _Ketik"
+
+msgid "_Help"
+msgstr "Ba_ntuan"
+
+msgid "Part of the atomos Desktop."
+msgstr ""
+
+#. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
+msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
+msgstr ""
+
+#. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
+msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
+msgstr ""
+
+#. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
+msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
+msgstr ""
+
+#. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
+msgid "Authors of %s"
+msgstr ""
+
+msgid "GNU General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU General Public License, version 3 or later"
+msgstr ""
+
+msgid "GNU Library General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 2.1 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 3 or later"
+msgstr ""
+
+msgid "Apache License, Version 2.0"
+msgstr ""
+
+msgid "The manual is not installed"
+msgstr ""
+
+msgid "The manual could not be opened"
+msgstr ""
+
+msgid "Operations"
+msgstr ""
+
+msgid "Cancel"
+msgstr "Batal"
+
+msgid "Finished"
+msgstr ""
+
+msgid "Cancelled"
+msgstr ""
+
+#. Translators: %d is how many operations ended while no window of the app was open
+msgid "%d operation has ended"
+msgid_plural "%d operations have ended"
+msgstr[0] ""
+
+msgid "Operations are running"
+msgstr ""
+
+msgid "Operation Still Running"
+msgid_plural "Operations Still Running"
+msgstr[0] ""
+
+msgid "It can keep running after the window closes, and a notification tells when it has ended."
+msgid_plural "They can keep running after the window closes, and a notification tells when they have ended."
+msgstr[0] ""
+
+msgid "_Keep Running"
+msgstr ""
+
+msgid "_Cancel Operation"
+msgid_plural "_Cancel Operations"
+msgstr[0] ""
+
+msgid "_Back"
+msgstr ""
+
+msgid "Location"
+msgstr "Lokasi"
+
+msgid "View Options"
+msgstr ""
+
+msgid "Configure your system"
+msgstr ""
+
+msgid "_About Settings"
+msgstr "Tent_ang Pengaturan"
+
+msgid "Display version number"
+msgstr "Tampilkan nomor versi"
+
+msgid "List possible panel names and exit"
+msgstr "Tampilkan daftar nama panel yang mungkin dan keluar"
+
+msgid "Search for the string"
+msgstr "Cari string"
+
+msgid "Panel to display"
+msgstr "Panel yang hendak ditampilkan"
+
+#. Translators: %s is the panel name the command line gave.
+msgid "There is no panel named “%s”."
+msgstr ""
+
+msgid "The setting could not be changed"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "General"
+msgstr "Umum"
+
+msgctxt "shortcuts dialog"
+msgid "Panels"
+msgstr "Panel"
+
+msgctxt "shortcuts dialog"
+msgid "Search"
+msgstr "Cari"
+
+msgctxt "shortcuts dialog"
+msgid "Quit"
+msgstr "Keluar"
+
+msgctxt "shortcuts dialog"
+msgid "Show help"
+msgstr "Tampilkan bantuan"
+
+msgctxt "shortcuts dialog"
+msgid "Keyboard shortcuts"
+msgstr "Pintasan papan tik"
+
+msgctxt "shortcuts dialog"
+msgid "Go back to previous panel"
+msgstr "Kembali ke panel sebelumnya"
+
+msgctxt "shortcuts dialog"
+msgid "Cancel search"
+msgstr "Batalkan pencarian"
+
+msgctxt "shortcuts dialog"
+msgid "Close window"
+msgstr ""
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "Preferences;Settings;"
+msgstr "Preferensi;Pengaturan;"
+
+msgid "Settings is the primary interface for configuring your system."
+msgstr "Pengaturan adalah antarmuka utama untuk mengkonfigurasi sistem Anda."
+
+msgid "The identifier for the last Settings panel to be opened"
+msgstr "Pengenal panel Pengaturan terakhir akan dibuka"
+
+msgid "The identifier for the last Settings panel to be opened. Unrecognised values will be ignored and the Network panel selected."
+msgstr ""
+
+msgid "Window width"
+msgstr ""
+
+msgid "The width of the main window when it was last closed, not maximised; -1 where it was never closed."
+msgstr ""
+
+msgid "Window height"
+msgstr ""
+
+msgid "The height of the main window when it was last closed, not maximised; -1 where it was never closed."
+msgstr ""
+
+msgid "Window maximized"
+msgstr ""
+
+msgid "Whether the main window was maximised when it was last closed."
+msgstr ""

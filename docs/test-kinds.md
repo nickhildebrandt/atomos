@@ -37,6 +37,8 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-text-editor-model | yes | yes | yes | yes |
 | atomos-system-monitor | yes | yes | no -- what the kernel hands it is the model's to read, held by the model's property tests and fuzz target | yes |
 | atomos-system-monitor-model | yes | yes | yes | yes |
+| atomos-system-settings | yes | yes | no -- what the services and the machine's files hand it is the model's to read, held by the model's property tests and fuzz target | yes |
+| atomos-system-settings-model | yes | yes | yes | yes |
 | atomos-desktop-kit | yes | yes | yes | no -- it reads nothing a person or a file hands it: its schemas are GLib's to read, its catalogues the C library's |
 | atomos-desktop-testkit | yes | yes | no -- test machinery, reads what its own runs draw and write | no -- likewise |
 | atomos-cli | yes | yes | yes | no -- its arguments are clap's to read |

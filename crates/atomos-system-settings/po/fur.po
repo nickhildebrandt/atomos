@@ -1,0 +1,489 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: gnome-control-center master\n"
+"Report-Msgid-Bugs-To: https://gitlab.gnome.org/GNOME/gnome-control-center/issues\n"
+"POT-Creation-Date: 2025-07-05 05:47+0000\n"
+"PO-Revision-Date: 2025-07-06 10:05+0200\n"
+"Last-Translator: Fabio T. <f.t.public@gmail.com>\n"
+"Language-Team: Friulian <f.t.public@gmail.com>\n"
+"Language: fur\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+"X-Editor: HaiPO 2.0 beta\n"
+"X-Generator: Poedit 3.6\n"
+
+msgid "Settings"
+msgstr "Impostazions"
+
+#. Translators: this is a verb.
+msgid "Search"
+msgstr "Cîr"
+
+msgid "Main Menu"
+msgstr "Menù principâl"
+
+msgid "Search settings"
+msgstr "Impostazions di ricercje"
+
+msgid "Wi-Fi"
+msgstr "Wi-Fi"
+
+msgid "Control how you connect to Wi-Fi networks"
+msgstr "Controle cemût conetiti aes rêts Wi-Fi"
+
+msgid "Network;Wireless;Wi-Fi;Wifi;IP;LAN;Broadband;DNS;Hotspot;"
+msgstr "Rêt;Network;Wireless;Cence fîl;Wi-Fi;Wifi;IP;LAN;Broadband;Bande largje;DNS;Hotspot;"
+
+msgid "Network"
+msgstr "Rêt"
+
+msgid "Control how you connect to the Internet"
+msgstr "Controle cemût conetiti a Internet"
+
+msgid "Network;IP;LAN;Proxy;WAN;Broadband;Modem;Bluetooth;vpn;DNS;"
+msgstr "Rêt;Network;IP;LAN;Proxy;WAN;Broadband;Bande largje;Modem;Bluetooth;vpn;DNS;"
+
+msgid "Bluetooth"
+msgstr "Bluetooth"
+
+msgid "Turn Bluetooth on and off and connect your devices"
+msgstr "Impie e distude il Bluetooth e conet i tiei dispositîfs"
+
+msgid "share;sharing;bluetooth;obex;"
+msgstr "condividi;condivision;bluetooth;obex;"
+
+msgid "Displays"
+msgstr "Visôrs"
+
+msgid "Choose how to use connected monitors and projectors"
+msgstr ""
+
+msgid "Panel;Projector;xrandr;Screen;Resolution;Refresh;Monitor;"
+msgstr ""
+
+msgid "Sound"
+msgstr "Audio"
+
+msgid "Change sound levels, inputs, outputs, and alert sounds"
+msgstr "Comede i nivei dal audio, i ingrès, lis jessudis e i suns di alerte"
+
+msgid "Card;Microphone;Volume;Fade;Balance;Bluetooth;Headset;Audio;Output;Input;"
+msgstr "Schede;Microfon;Volum;Sfantâ;Belançament;Bluetooth;Auricolâr;Scufis;Sun;Jessude;Jentrade;Ingrès;"
+
+msgid "Power"
+msgstr "Alimentazion"
+
+msgid "View your battery status and change power saving settings"
+msgstr "Mostre il stât de batarie e cambie lis impostazions di sparagn energjetic"
+
+msgid "Power;Sleep;Suspend;Hibernate;Battery;Brightness;Dim;Blank;Monitor;DPMS;Idle;Energy;"
+msgstr "Alimentazion;Sleep;Sospension;Ibernazion;Batarie;Luminositât;Visôr;Dim;DPMS;Scûr;Vueit;Monitor;Inatîf;Energjie;"
+
+msgid "Keyboard"
+msgstr "Tastiere"
+
+msgid "Change keyboard shortcuts and set your typing preferences, keyboard layouts and input sources"
+msgstr "Cambie lis scurtis di tastiere e stabilìs lis preferencis di digjitazion, disposizions di tastiere e sorzints input"
+
+msgid "Shortcut;Workspace;Window;Resize;Zoom;Contrast;Input;Source;Lock;Volume;Hotkey;Compose;Character;"
+msgstr "Scurte;Spazi di lavôr;Barcon;Ridimensione;Cambiâ dimension;Ingrandiment;Contrast;Input;Jentrade;Sorzint;Bloche;Volum;Hotkey;Tast rapit;Compon;Caratar;"
+
+msgid "System"
+msgstr "Sisteme"
+
+msgid "Language and time settings, system information"
+msgstr "Impostazions di lenghe e ore, informazions di sisteme"
+
+msgid "device;system;information;details;hostname;memory;processor;version;software;operating;os;model;language;region;country;formats;numbers;units;clock;timezone;date;location;remote;desktop;rdp;vnc;ssh;"
+msgstr "dispositîf;sisteme;informazions;detais;non;host;memorie;processôr;version;software;operatîf;so;model;lenghe;regjon;paîs;formâts;numars;unitâts;orloi;fûs orari;date;posizion;lontan;scritori;rdp;vnc;ssh;"
+
+msgid "Date & Time"
+msgstr "Da­te­ ­e­ ­o­re"
+
+msgid "Change the date and time, including time zone"
+msgstr "Cambie date e ore, cussì ancje il fûs orari"
+
+msgid "Clock;Timezone;Location;"
+msgstr "Orloi;Ore;Timp;Date;Fûs;Posizion;Orari;"
+
+msgid "Users"
+msgstr "Utents"
+
+msgid "Add or remove users and change your password"
+msgstr "Zonte o gjave utents e cambie la tô password"
+
+msgid "Login;Name;Fingerprint;Avatar;Logo;Face;Password;Parental;Restrictions;Usage;Kid;Child;"
+msgstr "Login;Acès;Non;Impront;Digjitâl,Avatar;Logo;Muse;Password;Parentâi;Limitazions;Utilizazion;Frut;Fi;"
+
+msgid "About"
+msgstr "Informazions"
+
+msgid "View information about your system"
+msgstr "Mostre informazions su chest sisteme"
+
+msgid "device;system;information;hostname;memory;processor;version;default;application;preferred;cd;dvd;usb;audio;video;disc;removable;media;autorun;winver;"
+msgstr ""
+
+msgid "Battery Level"
+msgstr "Nivel batarie"
+
+msgid "Battery"
+msgstr "Batarie"
+
+#. Translators: This is the battery charge level percentage (e.g. 50%). This could be localized to account for local Percent sign formatting guidelines.
+msgid "%d %%"
+msgstr "%d %%"
+
+msgid "Charging"
+msgstr "In cjarie"
+
+msgid "Discharging"
+msgstr "In scjarie"
+
+msgid "Fully charged"
+msgstr "Cjarie"
+
+msgid "Not charging"
+msgstr "Nol sta cjariant"
+
+msgid "Power Mode"
+msgstr "Modalitât potence"
+
+msgctxt "Power profile"
+msgid "P_erformance"
+msgstr "Pr_estazions"
+
+msgid "High performance and power usage"
+msgstr "Prestazions elevadis e consum energjetic"
+
+msgctxt "Power profile"
+msgid "Ba_lanced"
+msgstr "Be_lançât"
+
+msgid "Standard performance and power usage"
+msgstr "Prestazions e consum energjetic normâi"
+
+msgctxt "Power profile"
+msgid "P_ower Saver"
+msgstr "Sparagn _energjetic"
+
+msgid "Reduced performance and power usage"
+msgstr "Prestazions e consum energjetic ridots"
+
+msgid "Performance mode temporarily disabled due to high operating temperature"
+msgstr "Modalitât prestazions disabilitade in mût temporani par vie de temperadure di lavôr elevade"
+
+msgid "Lap detected: performance mode temporarily unavailable. Move the device to a stable surface to restore."
+msgstr "Portatil rilevât: modalitât prestazions no disponibile in mût temporani. Sposte il dispositîf suntune superficie stabile par ripristinâ."
+
+msgid "Performance mode temporarily disabled"
+msgstr "Modalitât prestazions disabilitade in mût temporani"
+
+msgid "Power saver enabled due to low battery. Previous mode will be restored when battery is charged."
+msgstr "Sparagn energjetic ativât par vie che la batarie e je scjarie. La modalitât precedente e vignarà ripristinade cuant che la batarie e vignarà cjamade."
+
+#. Translators: "%s" is an application name
+msgid "Power Saver mode activated by “%s”"
+msgstr "Modalitât sparagn energjetic ativade di “%s”"
+
+#. Translators: "%s" is an application name
+msgid "Performance mode activated by “%s”"
+msgstr "Modalitât prestazions ativade di “%s”"
+
+msgid "Wired"
+msgstr "Fîl"
+
+msgid "These networks are part of the system configuration and change with a new version of it."
+msgstr ""
+
+msgid "No wired network is configured."
+msgstr ""
+
+msgid "Connected"
+msgstr "Tacât"
+
+msgid "Connecting"
+msgstr "Daûr a coneti"
+
+msgid "Disabled"
+msgstr "Disativât"
+
+msgid "Status unknown"
+msgstr "Stât no cognossût"
+
+msgid "Unavailable"
+msgstr "No disponibil"
+
+msgid "Unmanaged"
+msgstr "No gjestît"
+
+msgid "Connection failed"
+msgstr "Conession falide"
+
+msgid "_Date &amp; Time"
+msgstr "_Date e ore"
+
+msgid "Time zone and clock settings"
+msgstr "Impostazions di fûs orari­ e orloi"
+
+msgid "_Users"
+msgstr "_Utents"
+
+msgid "Add and remove accounts, change password"
+msgstr "Zontâ e gjavâ accounts, cambiâ la password"
+
+msgid "_About"
+msgstr "_Informazions"
+
+msgid "Hardware details and software versions"
+msgstr "Detais hardware e versions software"
+
+msgid "Software Information"
+msgstr "Informazions sul software"
+
+msgid "Operating System Name"
+msgstr ""
+
+msgid "Operating System Build"
+msgstr ""
+
+msgid "Date &amp; _Time"
+msgstr "Da_te e ore"
+
+msgid "Time Z_one"
+msgstr "Fûs _orari"
+
+msgid "Set by the system configuration"
+msgstr ""
+
+msgid "Time _Format"
+msgstr "F_ormât ore"
+
+msgid "_24-hour"
+msgstr "_24 oris"
+
+msgid "AM / _PM"
+msgstr "AM / _PM"
+
+#. Translators: This is the full date and time format used in 12-hour mode.
+msgid "%e %B %Y, %l:%M %p"
+msgstr "%e %B %Y, %I:%M %p"
+
+#. Translators: This is the full date and time format used in 24-hour mode.
+msgid "%e %B %Y, %R"
+msgstr "%e %B %Y, %H:%M"
+
+msgid "Input Sources"
+msgstr "Sorzints Input"
+
+msgid "The keyboard layouts are part of the system configuration."
+msgstr ""
+
+msgid "This setting is not available yet."
+msgstr ""
+
+msgid "The service that owns this setting does not answer."
+msgstr ""
+
+msgid "The service that owns this setting does not let this account read it."
+msgstr ""
+
+msgid "Keyboard Shortcuts"
+msgstr "Scurte di tastiere"
+
+msgid "translator-credits"
+msgstr "Fabio Tomat <f.t.public@gmail.com>, 2025"
+
+msgid "_Preferences"
+msgstr ""
+
+msgid "_Keyboard Shortcuts"
+msgstr "_Scurtis di tastiere"
+
+msgid "_Help"
+msgstr "_Jutori"
+
+msgid "Part of the atomos Desktop."
+msgstr ""
+
+#. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
+msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
+msgstr ""
+
+#. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
+msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
+msgstr ""
+
+#. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
+msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
+msgstr ""
+
+#. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
+msgid "Authors of %s"
+msgstr ""
+
+msgid "GNU General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU General Public License, version 3 or later"
+msgstr ""
+
+msgid "GNU Library General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 2.1 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 3 or later"
+msgstr ""
+
+msgid "Apache License, Version 2.0"
+msgstr ""
+
+msgid "The manual is not installed"
+msgstr ""
+
+msgid "The manual could not be opened"
+msgstr ""
+
+msgid "Operations"
+msgstr ""
+
+msgid "Cancel"
+msgstr "Anule"
+
+msgid "Finished"
+msgstr ""
+
+msgid "Cancelled"
+msgstr ""
+
+#. Translators: %d is how many operations ended while no window of the app was open
+msgid "%d operation has ended"
+msgid_plural "%d operations have ended"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "Operations are running"
+msgstr ""
+
+msgid "Operation Still Running"
+msgid_plural "Operations Still Running"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "It can keep running after the window closes, and a notification tells when it has ended."
+msgid_plural "They can keep running after the window closes, and a notification tells when they have ended."
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "_Keep Running"
+msgstr ""
+
+msgid "_Cancel Operation"
+msgid_plural "_Cancel Operations"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "_Back"
+msgstr ""
+
+msgid "Location"
+msgstr "Colocazion"
+
+msgid "View Options"
+msgstr ""
+
+msgid "Configure your system"
+msgstr ""
+
+msgid "_About Settings"
+msgstr "Impostazions di _Informazions"
+
+msgid "Display version number"
+msgstr "Mostre numar version"
+
+msgid "List possible panel names and exit"
+msgstr "Liste i nons dai panei disponibii e jes"
+
+msgid "Search for the string"
+msgstr "Cîr la stringhe"
+
+msgid "Panel to display"
+msgstr "Panel di mostrâ"
+
+#. Translators: %s is the panel name the command line gave.
+msgid "There is no panel named “%s”."
+msgstr ""
+
+msgid "The setting could not be changed"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "General"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Panels"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Search"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Quit"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Show help"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Keyboard shortcuts"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Go back to previous panel"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Cancel search"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Close window"
+msgstr ""
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "Preferences;Settings;"
+msgstr "Preferencis;Impostazions;"
+
+msgid "Settings is the primary interface for configuring your system."
+msgstr "Impostazions e je la interface principâl par configurâ il sisteme."
+
+msgid "The identifier for the last Settings panel to be opened"
+msgstr "L'identificadôr pal ultin panel di Impostazions di vierzi"
+
+msgid "The identifier for the last Settings panel to be opened. Unrecognised values will be ignored and the Network panel selected."
+msgstr ""
+
+msgid "Window width"
+msgstr ""
+
+msgid "The width of the main window when it was last closed, not maximised; -1 where it was never closed."
+msgstr ""
+
+msgid "Window height"
+msgstr ""
+
+msgid "The height of the main window when it was last closed, not maximised; -1 where it was never closed."
+msgstr ""
+
+msgid "Window maximized"
+msgstr ""
+
+msgid "Whether the main window was maximised when it was last closed."
+msgstr ""

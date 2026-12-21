@@ -1,0 +1,73 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! The Settings' model, without a screen: GNOME Settings' panels and their
+//! search, and what each page of the first slice (roadmap M22.18) shows,
+//! made of the state the one service that owns each setting reports
+//! (decision 0217).
+//!
+//! A page is a function from its service's state to a [`view::View`] --
+//! groups of rows, each a value, a choice, toggles, a link, a notice or a
+//! level -- which the program draws with one page widget; what a person
+//! changes goes back to the owning service through the window's actions,
+//! never into a file of another program's (the rulebook, R1.4).
+//!
+//! - [`panel`]: the panels, their categories, icons and search, and which
+//!   wait for their service's interface;
+//! - [`power`]: the battery and the power modes, from `org.atomos.Power`;
+//! - [`network`]: the wired networks, from the atomos Network Manager's
+//!   model stream;
+//! - [`system`]: System's rows and its About subpage;
+//! - [`datetime`]: the date, the time zone and the clock format;
+//! - [`keyboard`]: the machine's layouts, named by XKB's list;
+//! - [`waiting`]: the page of a panel that waits;
+//! - [`text`] and [`view`]: what a page says and shows.
+//!
+//! [`messages`] lists every message the crate can return, which the
+//! program's translation template is made from.
+
+#![forbid(unsafe_code)]
+#![warn(missing_docs)]
+
+pub mod datetime;
+pub mod keyboard;
+pub mod network;
+pub mod panel;
+pub mod power;
+pub mod system;
+pub mod text;
+pub mod view;
+pub mod waiting;
+
+use atomos_gettext::Message;
+
+/// Every message the crate can return, in the order of its modules: the
+/// panels', then each page's; no two places share one.
+#[must_use]
+pub fn messages() -> Vec<Message> {
+    let mut all: Vec<Message> = Vec::new();
+    for panel in panel::ALL {
+        all.extend([panel.title(), panel.description(), panel.keywords()]);
+    }
+    all.extend(power::all());
+    all.extend(network::all());
+    all.extend(system::all());
+    all.extend(datetime::all());
+    all.extend(keyboard::all());
+    all.extend([waiting::NOT_YET, waiting::UNREACHABLE, waiting::DENIED]);
+    all
+}
+
+#[cfg(test)]
+mod tests {
+    use super::messages;
+
+    #[test]
+    fn every_message_is_listed_once() {
+        let all = messages();
+        for (index, message) in all.iter().enumerate() {
+            assert!(!all[index + 1..].contains(message), "{message:?} twice");
+        }
+        // The panels' 33, then the pages' 20, 10, 9, 8, 2 and 3.
+        assert_eq!(all.len(), 85);
+    }
+}

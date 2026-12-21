@@ -1,0 +1,161 @@
+# 0217 -- atomos-system-settings and its page-to-service map
+
+**Date:** 2026-12-21 · **Status:** accepted (decided in the block of
+roadmap M22.18 and reported; the scope of the Network Manager's
+subscription is open, below; the review's round of 2026-12-21 settled the
+slice with rows M22.75 to M22.78, Sound and Displays next) · roadmap
+M22.18, M22.20, M22.75, M22.76, M22.77, M22.78, M22.124, M22.125,
+M22.128, M22.129, M21.35 · Q-043 · port record: [`docs/desktop/ports/settings.md`](../desktop/ports/settings.md)
+
+## Context
+
+The atomos Desktop needs the Settings a laptop is used with daily: its
+networks, its battery and power mode, its keyboard, its date and time,
+what system it runs. GNOME Settings (gnome-control-center) is the app the
+desktop ports (decision 0103), but most of what it shows belongs to a
+service of the machine, and GNOME Settings speaks to GNOME's: to
+NetworkManager, UPower and power-profiles-daemon, to Mutter's display
+configuration, to PulseAudio's and BlueZ's interfaces, to timedated and
+localed, and it writes several of them -- profiles of NetworkManager, the
+time zone, the input sources -- where atomos's own services, or its
+configuration, own them.
+
+Three facts of atomos shape the port:
+
+- **Each setting has one owner** (one way, no relocation). The power mode
+  is the atomos power service's, `org.atomos.Power` on Varlink (decision
+  0202); the networks are the atomos Network Manager's, which shows the
+  networks the system configuration declares and, as decided for its
+  first form, changes none of them; the time zone and the keyboard layouts
+  are the system configuration's, set when an image is built and changed
+  with a new version of it; there is no manual time.
+- **One protocol a layer.** System services speak Varlink, the desktop
+  speaks D-Bus; a desktop program that needs a system service speaks that
+  service's own protocol. Interfaces of other projects the machine runs --
+  systemd's localed -- stay theirs, D-Bus, read through GDBus as every
+  GLib program reads them (decision 0150). What the C library already
+  knows is asked of it, not of a service (Q-043): the time zone is
+  `/etc/localtime`, the link the system configuration writes.
+- **Night Light is not part of the desktop** (the rulebook, R1.6).
+
+## Decision
+
+1. **The crates** are `atomos-system-settings-model` and
+   `atomos-system-settings`. `atomos-settings` is taken by the machine's
+   own settings; "system settings" is the name the program has in its
+   desktop entry's category and in the manual, and the program's binary is
+   `atomos-system-settings`, its application ID
+   `de.ts13.atomos.SystemSettings`.
+2. **Each page reads, and where its owner allows writes, through the one
+   service that owns its setting, and never writes a file:**
+
+   | Page | Owner | Interface | What the page does |
+   | --- | --- | --- | --- |
+   | Wi-Fi | the Network Manager's wireless part (M21.31) | Varlink | waits: row M22.77 |
+   | Network | the atomos Network Manager | `org.atomos.NetworkManager`, `Subscribe` of the kinds `network` and `link` | shows the wired networks the configuration declares, their state and addresses; changes nothing. A link's `up` is the plan's word, administratively up, not a carrier: a link held down says "Disabled", one being written towards the plan "Connecting", one up whose network is not configured "Status unknown" -- "Cable unplugged" waits for the carrier in the link model (M21.35) |
+   | Bluetooth | a Bluetooth service of atomos | -- | waits: row M22.20 |
+   | Displays | the compositor | `de.ts13.atomos.Compositor.Displays`, stated below | waits: row M22.76 |
+   | Sound | PipeWire | -- | waits: row M22.75 |
+   | Power | the atomos power service | `org.atomos.Power`: `Subscribe`, `SetProfile` | shows the battery and the power modes, and sets the mode chosen |
+   | Keyboard | the system configuration, as localed reports it | `org.freedesktop.locale1`, read; XKB's `evdev.lst` for the names (English until M22.129) | shows the layouts; keeps them while localed, idle, has left the bus, and reads them again as it comes back |
+   | Date & Time | the system configuration, as the C library reads it; the clock format the person's | `/etc/localtime` through GLib's local zone (Q-043); `org.gnome.desktop.interface` `clock-format` | shows the date, the time and the zone; sets the person's clock format; the time's synchronisation waits: row M22.128 |
+   | Users | the service that owns a person's name and picture | -- | waits: row M22.78 |
+   | About | the machine's own statement | `/etc/os-release`'s `PRETTY_NAME` and `IMAGE_VERSION`, as upstream reads it | shows the system's name and its image's version, not the Settings' own build, which an update of the desktop alone would change |
+
+   A page that waits says so, "This setting is not available yet.", and
+   its row names the work that brings it. A page whose service does not
+   answer -- no socket, or no reply within ten seconds -- says "The
+   service that owns this setting does not answer."; one whose service
+   refuses the account (Varlink's `PermissionDenied`) says "The service
+   that owns this setting does not let this account read it.". Either
+   follows the service again, two seconds after the first failure and
+   twice as long after each further one, up to once a minute, so that a
+   page shows the service's state soon after it starts and a service that
+   stays away is not asked without end. A mode the power service refuses,
+   or does not answer within the ten seconds, is said in a toast and the
+   mode in force is chosen again.
+
+   **The first panel.** Where no panel was shown before, the window opens
+   at the first panel that shows the machine: Network where its service
+   answers; where its page says its service refuses the account or does
+   not answer, the next panel whose service is there to read -- Power,
+   then Keyboard, then System -- each passed as its page says the same.
+   A panel reached so is not remembered as the one last shown, so that
+   each start tries Network again until it answers; a person showing a
+   panel ends the search, and that panel is remembered.
+
+   **The Displays interface (row M22.76).** The compositor serves it on
+   the session's bus as atomos's own, under the compositor's name
+   `de.ts13.atomos.Compositor` and object `/de/ts13/atomos/Compositor`,
+   each call judged by the caller's pidfd against the units allowed --
+   here the Settings' own, `app-de.ts13.atomos.SystemSettings.service` --
+   as the compositor's privileged interfaces are (the portals' lane,
+   M22.10, M22.82). No GNOME name with other semantics:
+   `de.ts13.atomos.Compositor.Displays` has
+   - `State() -> (u serial, a((ssss)a(siid)) monitors, a(iidub a(ss)) layout)`:
+     each connected monitor by its connector, vendor, product and serial
+     number, with its modes -- each its name, width, height and refresh
+     rate -- and the logical layout: each logical monitor's position,
+     scale, transform, whether it is the primary one, and its monitors by
+     connector with the mode each shows -- as Mutter's `GetCurrentState`
+     states them, without its properties of GNOME's own;
+   - `Apply(u serial, u how, a(iidub a(ss)) layout)`, `how` one of verify,
+     temporary or persistent, refused where `serial` is no longer the
+     state's; a temporary layout goes back by itself after twenty seconds
+     unless applied persistently, as upstream's "Keep Changes?" asks;
+   - the signal `Changed()`, after which `State` is asked again.
+   The persistent layout is the compositor's to keep, per set of monitors,
+   as Mutter keeps `monitors.xml`; the Settings write no file of it.
+3. **The model decides, the program draws.** Every page is a function from
+   its owner's state to a view -- groups of rows, each row a value, a
+   choice, a toggle group, a link, a notice or a level -- tested without a
+   display; the program draws every view with one page widget of
+   libadwaita's boxed lists, updating a row in place when only its values
+   change, so that its focus is kept.
+4. **Varlink on the main loop.** The program speaks Varlink over GIO's
+   sockets on GLib's main loop (the rulebook, R12.1), each message read
+   and written by `atomos-varlink`, a reply bounded to one mebibyte; a
+   stream that ends, a service that restarts under another lineage, or a
+   Network Manager that asks for `ResyncRequired`, is subscribed to again.
+   A page's feeds end with its window: the window stops each page as it
+   closes, so that no reply, timer or signal reaches a page no longer
+   shown. XKB's list of layouts is read in parts on the main loop, bounded
+   to one mebibyte.
+5. **Upstream's words, upstream's translations.** The messages are
+   upstream's wherever upstream has the words, so that its 113 catalogues
+   apply; the port's own are listed in `po/untranslated.tsv` with their
+   reason. Displays' description and keywords drop Night Light's.
+
+## Open
+
+- **Who may follow the networks.** The Network Manager's scope lets an
+  account not listed for it call only `Configured`; the Network page
+  subscribes to `network` and `link`, which the person at the seat cannot
+  until the scope lets the seat's person read those kinds -- the same
+  links and addresses any process reads from the kernel's netlink -- or
+  M21.31 gives the desktop its own read. Until then the page says that its
+  service does not let this account read it, and the window's first panel
+  is the next that shows the machine. A product question, asked in the
+  block's report and left open by the review's round.
+- The Power page needs the power service of decision 0202 on the machine;
+  until that lands it shows that its service does not answer.
+
+## Consequences
+
+- No page of the Settings writes a configuration file, and none changes
+  what the system configuration owns: the time zone, the keyboard layouts
+  and the wired networks are shown, with a line saying they are the
+  system configuration's.
+- A new page is a model function, its owner's interface and a row in this
+  table; the page widget, the search and the sidebar need nothing new.
+- The Settings are an app of every desktop session (M22.124): in the
+  desktop's bundle, started by the person's session as every app is, and
+  held to its picture on a booted desktop machine.
+- The helpers this port copies -- the menu button's name, the settings
+  action a window removes as it goes, the translations' test -- are the
+  kit's and its test kit's to hold once (M22.125).
+- The program needs the desktop's own settings, `org.gnome.desktop.interface`
+  of gsettings-desktop-schemas, which every desktop image carries, beside
+  its own: without either it says which is missing where it was started,
+  and fails, rather than opening a Date & Time page that cannot keep the
+  person's clock format.

@@ -1,0 +1,7 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* From GNOME Settings' shell/style.css (52.alpha), what the port's pages use: a
+   level bar of a battery's row keeps its width beside the percentage. */
+
+row levelbar {
+  min-width: 120px;
+}

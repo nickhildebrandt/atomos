@@ -142,7 +142,8 @@ release_desktop_programs() {
         'atomos-calculator usr/bin' \
         'atomos-clocks usr/bin' \
         'atomos-sound-recorder usr/bin' \
-        'atomos-archive-manager usr/bin'
+        'atomos-archive-manager usr/bin' \
+        'atomos-system-settings usr/bin'
 }
 
 # The atomos Desktop as an image with a desktop session carries it, built

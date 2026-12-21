@@ -1,0 +1,31 @@
+[package]
+name = "atomos-system-settings-model"
+version.workspace = true
+edition.workspace = true
+license = "GPL-3.0-or-later"
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The Settings' model, without a screen: GNOME Settings' panels, their search and what each page shows, made of the state the service that owns each setting reports"
+
+[dependencies]
+# The desktop's one message type and its one printf-style filler of a
+# message's placeholders, which the program names and fills translations
+# with too: Apache-licensed and GTK-free, so the model stays free of GTK.
+atomos-gettext = { workspace = true }
+# A service's state as its Varlink interface sends it, read into the
+# model's own types (decision 0136: a Varlink message is a JSON object).
+serde = { workspace = true, features = ["derive"] }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+# Unicode's compatibility decomposition, which the search folds a panel's
+# name with, as GNOME Settings folds it (`cc_util_normalize_casefold_and_unaccent`).
+unicode-normalization = { workspace = true }
+
+[dev-dependencies]
+# An error a test reports, said with every cause under it (§5d rule 39).
+atomos-journal = { workspace = true }
+proptest = { workspace = true }
+
+[lints]
+workspace = true

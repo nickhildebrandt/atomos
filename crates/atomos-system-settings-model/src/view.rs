@@ -1,0 +1,298 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! What a page shows, without a screen: its groups of rows, each row's
+//! title, subtitle and kind (decision 0217).
+//!
+//! GNOME Settings writes each panel as widgets of its own. Most of what
+//! the atomos Desktop's Settings shows is state another service owns --
+//! a power profile, a network, a time zone -- which the page shows and,
+//! where the service allows, changes through it. So a page here is a
+//! function from the service's state to a [`View`], tested without a
+//! display, and the program draws every view with one page widget: a group
+//! is GNOME's `AdwPreferencesGroup` of boxed-list rows, and a row's
+//! [`Kind`] is the row GNOME Settings uses for it. A row's `key` keeps it
+//! the same row across views, so that the program updates it in place, its
+//! focus kept, when only its values change.
+
+use atomos_gettext::Message;
+
+use crate::text::Text;
+
+/// A page: its groups, in order, or the status it shows in their place.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct View {
+    /// The groups.
+    pub groups: Vec<Group>,
+    /// A status shown in the groups' place: `AdwStatusPage`'s icon, title
+    /// and description.
+    pub status: Option<Status>,
+}
+
+/// A page's status, shown where it has nothing else to show.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Status {
+    /// Its icon: a name of the icon theme's.
+    pub icon: &'static str,
+    /// Its title.
+    pub title: Text,
+    /// The sentence under it.
+    pub description: Text,
+}
+
+/// A group of rows, with its title and description where it has them.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Group {
+    /// What names the group among the page's.
+    pub key: &'static str,
+    /// Its title.
+    pub title: Option<Text>,
+    /// The sentence under its title.
+    pub description: Option<Text>,
+    /// Its rows, in order.
+    pub rows: Vec<Row>,
+}
+
+/// A row of a group.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Row {
+    /// What names the row among the group's.
+    pub key: String,
+    /// Its title, with a mnemonic where upstream's has one.
+    pub title: Text,
+    /// The line under its title.
+    pub subtitle: Option<Text>,
+    /// The icon before its title: a name of the icon theme's.
+    pub icon: Option<&'static str>,
+    /// What it is.
+    pub kind: Kind,
+}
+
+/// What a row is.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Kind {
+    /// A value, read only, shown at the row's end where there is one.
+    Value(Option<Text>),
+    /// One of several choices, a radio button: chosen where `action`'s
+    /// state is `target`, which activating the row asks for.
+    Choice {
+        /// The window's stateful action.
+        action: &'static str,
+        /// The state the row stands for.
+        target: String,
+    },
+    /// A toggle group at the row's end, libadwaita's `AdwToggleGroup`: one
+    /// of `toggles` active, the one `active` names, choosing another
+    /// activating `action` with its name.
+    Toggles {
+        /// The window's stateful action.
+        action: &'static str,
+        /// The toggles, in order.
+        toggles: Vec<Toggle>,
+        /// The name of the toggle active.
+        active: String,
+    },
+    /// A row that leads on: activating it activates `action` with
+    /// `target`.
+    Link {
+        /// The window's action.
+        action: &'static str,
+        /// What it is activated with.
+        target: String,
+    },
+    /// A notice, with its information icon: GNOME Settings'
+    /// `CcPowerProfileInfoRow`.
+    Notice,
+    /// A level, in percent, and its text: a battery's, as `CcBatteryRow`
+    /// shows it.
+    Level {
+        /// The level, from 0 to 100.
+        level: u8,
+        /// The percentage said beside it.
+        text: Text,
+    },
+}
+
+/// A toggle of a [`Kind::Toggles`] row.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Toggle {
+    /// Its name: the state it stands for.
+    pub name: String,
+    /// Its label, with its access key: always one of the program's
+    /// messages.
+    pub label: Message,
+}
+
+impl View {
+    /// The row `key` of the group `group`, where there is one.
+    #[must_use]
+    pub fn row(&self, group: &str, key: &str) -> Option<&Row> {
+        self.groups
+            .iter()
+            .find(|candidate| candidate.key == group)
+            .and_then(|found| found.rows.iter().find(|row| row.key == key))
+    }
+
+    /// Whether `other` has the same groups and rows, by their keys and
+    /// kinds' shape -- all but a value, a level and the toggle active,
+    /// which change in place -- so that it is drawn by changing those.
+    #[must_use]
+    pub fn same_shape(&self, other: &Self) -> bool {
+        self.status == other.status
+            && self.groups.len() == other.groups.len()
+            && self.groups.iter().zip(&other.groups).all(|(mine, theirs)| {
+                mine.key == theirs.key
+                    && mine.rows.len() == theirs.rows.len()
+                    && mine.rows.iter().zip(&theirs.rows).all(|(row, other)| {
+                        row.key == other.key
+                            && match (&row.kind, &other.kind) {
+                                (Kind::Value(_), Kind::Value(_))
+                                | (Kind::Notice, Kind::Notice)
+                                | (Kind::Level { .. }, Kind::Level { .. }) => true,
+                                (
+                                    Kind::Toggles {
+                                        action, toggles, ..
+                                    },
+                                    Kind::Toggles {
+                                        action: others_action,
+                                        toggles: others,
+                                        ..
+                                    },
+                                ) => action == others_action && toggles == others,
+                                (kind, other) => kind == other,
+                            }
+                    })
+            })
+    }
+}
+
+impl Row {
+    /// A row of `kind` titled `title`, without a subtitle or an icon.
+    #[must_use]
+    pub fn new(key: &str, title: Text, kind: Kind) -> Self {
+        Self {
+            key: key.to_owned(),
+            title,
+            subtitle: None,
+            icon: None,
+            kind,
+        }
+    }
+
+    /// The row, with `subtitle` under its title.
+    #[must_use]
+    pub fn under(mut self, subtitle: Text) -> Self {
+        self.subtitle = Some(subtitle);
+        self
+    }
+
+    /// The row, with `icon` before its title.
+    #[must_use]
+    pub fn with_icon(mut self, icon: &'static str) -> Self {
+        self.icon = Some(icon);
+        self
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use atomos_gettext::Message;
+
+    use super::{Group, Kind, Row, Status, Toggle, View};
+    use crate::text::Text;
+
+    fn view(keys: &[&str], kind: &Kind) -> View {
+        View {
+            groups: vec![Group {
+                key: "group",
+                title: None,
+                description: None,
+                rows: keys
+                    .iter()
+                    .map(|key| Row::new(key, Text::verbatim(key), kind.clone()))
+                    .collect(),
+            }],
+            status: None,
+        }
+    }
+
+    #[test]
+    fn a_row_is_found_by_its_group_and_key() {
+        let shown = view(&["a", "b"], &Kind::Notice);
+        assert_eq!(
+            shown.row("group", "b").map(|row| row.title.to_string()),
+            Some(String::from("b"))
+        );
+        assert_eq!(shown.row("group", "c"), None);
+        assert_eq!(shown.row("other", "a"), None);
+    }
+
+    #[test]
+    fn values_alone_changed_keep_the_shape() {
+        let before = view(&["a", "b"], &Kind::Value(None));
+        let mut after = before.clone();
+        after.groups[0].rows[0].kind = Kind::Value(Some(Text::verbatim("x")));
+        after.groups[0].rows[1] = after.groups[0].rows[1]
+            .clone()
+            .under(Text::of(Message::new("Charging")))
+            .with_icon("battery-symbolic");
+        assert!(before.same_shape(&after));
+    }
+
+    #[test]
+    fn rows_keys_or_kinds_changed_change_the_shape() {
+        let before = view(&["a", "b"], &Kind::Value(None));
+        assert!(!before.same_shape(&view(&["a"], &Kind::Value(None))));
+        assert!(!before.same_shape(&view(&["a", "c"], &Kind::Value(None))));
+        assert!(!before.same_shape(&view(&["a", "b"], &Kind::Notice)));
+        assert!(!before.same_shape(&View::default()));
+        let status = View {
+            status: Some(Status {
+                icon: "x-symbolic",
+                title: Text::verbatim("x"),
+                description: Text::verbatim("y"),
+            }),
+            ..View::default()
+        };
+        assert!(!status.same_shape(&View::default()));
+        assert!(status.same_shape(&status.clone()));
+        let mut renamed = before.clone();
+        renamed.groups[0].key = "other";
+        assert!(!before.same_shape(&renamed));
+    }
+
+    #[test]
+    fn toggles_keep_the_shape_only_with_the_same_toggles() {
+        let toggles = |names: &[&str], active: &str| Kind::Toggles {
+            action: "win.x",
+            toggles: names
+                .iter()
+                .map(|name| Toggle {
+                    name: (*name).to_owned(),
+                    label: Message::new("_Toggle"),
+                })
+                .collect(),
+            active: active.to_owned(),
+        };
+        let before = view(&["a"], &toggles(&["p", "q"], "p"));
+        assert!(before.same_shape(&view(&["a"], &toggles(&["p", "q"], "q"))));
+        assert!(!before.same_shape(&view(&["a"], &toggles(&["p"], "p"))));
+        assert!(!before.same_shape(&view(&["a"], &Kind::Notice)));
+    }
+
+    #[test]
+    fn choices_and_links_keep_the_shape_only_with_the_same_targets() {
+        let choice = |target: &str| Kind::Choice {
+            action: "win.x",
+            target: target.to_owned(),
+        };
+        let link = |target: &str| Kind::Link {
+            action: "win.y",
+            target: target.to_owned(),
+        };
+        assert!(view(&["a"], &choice("p")).same_shape(&view(&["a"], &choice("p"))));
+        assert!(!view(&["a"], &choice("p")).same_shape(&view(&["a"], &choice("q"))));
+        assert!(view(&["a"], &link("p")).same_shape(&view(&["a"], &link("p"))));
+        assert!(!view(&["a"], &link("p")).same_shape(&view(&["a"], &link("q"))));
+        assert!(!view(&["a"], &choice("p")).same_shape(&view(&["a"], &link("p"))));
+    }
+}
