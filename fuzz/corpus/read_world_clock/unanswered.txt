@@ -1,0 +1,1 @@
+7 !QEMU keeps no account of how far the machine's clock is behind the host's

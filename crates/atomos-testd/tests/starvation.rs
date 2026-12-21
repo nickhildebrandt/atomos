@@ -11,7 +11,9 @@
 //! counts the offers and the acknowledgements. No program stands in front
 //! of this server, so it acknowledges what it can of the flood: far more
 //! leases than the gateway's XDP program lets the newcomers take, which is
-//! what the claim tells apart. This machine's kernel loads no BPF program
+//! what the claim tells apart. The flood counts what it was answered over
+//! the prober's monotonic clock, as on the real clock (decision 0132). This
+//! machine's kernel loads no BPF program
 //! for an unprivileged user; the program's own verdicts under a flood of
 //! 300,000 made-up sources are the booted machine's (`xdp-verdicts`).
 
@@ -101,12 +103,15 @@ fn flooded_in(manner: &str) {
         .split(' ')
         .map(|number| number.parse().expect("a count"))
         .collect();
-    let [sent, offers, leases] = counted[..] else {
-        panic!("{manner}: not three counts: {last:?}");
+    let [sent, offers, leases, lived] = counted[..] else {
+        panic!("{manner}: not four counts: {last:?}");
     };
     // Ten seconds of 2,500 addresses a second, each twice, paced: most of
     // them sent.
     assert!(sent > 40_000, "{manner}: {last}");
+    // Counted over the flood's ten seconds and the two after it, by the
+    // prober's monotonic clock.
+    assert!(lived >= 12_000, "{manner}: {last}");
     // A server nothing stands in front of offers and acknowledges far more
     // than the newcomers' budgets let through, and no answer is counted
     // twice.

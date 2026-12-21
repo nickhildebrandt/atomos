@@ -178,6 +178,8 @@ mod tests {
             "fanotify_init",
             "fanotify_mark",
             "name_to_handle_at",
+            // the wall clock set (decision 0132).
+            "clock_settime",
         ];
         assert_eq!(unsafe_sites(), 211 + added.len() + since.len());
     }

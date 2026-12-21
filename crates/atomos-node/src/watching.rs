@@ -95,10 +95,7 @@ impl Watch {
     /// Where the instance cannot be waited on, or the directory made
     /// meanwhile cannot be watched.
     pub fn waited(&mut self, longest: Duration) -> std::io::Result<bool> {
-        let timeout = Timespec {
-            tv_sec: i64::try_from(longest.as_secs()).unwrap_or(i64::MAX),
-            tv_nsec: i64::from(longest.subsec_nanos()),
-        };
+        let timeout = Timespec::from(longest);
         let mut watched = [PollFd::new(&self.descriptor, PollFlags::IN)];
         let ready = atomos_syscall::event::poll(&mut watched, Some(&timeout))?;
         // Whatever it was, the next round reads every file again: the

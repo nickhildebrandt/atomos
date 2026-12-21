@@ -257,37 +257,12 @@ pub(crate) fn disturbed(
 }
 
 /// The long run: `image` left to itself for [`LIVED`], and then asked every
-/// claim again -- the prober's clock set to the image's first, which raced
-/// ahead of it: on a network, the world keeps the time the machine serves,
-/// and a certificate the machine issued by its own is not yet valid by a
-/// clock hours behind it, as the first long run found.
-fn lived(image: &mut Running, prober: Option<&mut Running>) -> Result<()> {
+/// claim again -- the world keeping its clock all along, as the prober
+/// keeps the machine's time on the virtual clock (decision 0132).
+fn lived(image: &mut Running) -> Result<()> {
     std::thread::sleep(LIVED);
-    if let Some(prober) = prober {
-        // Each daemon's line as the console has it: after the kernel's time
-        // and the daemon's name.
-        let said = image.told("clock", TOLD, |line| clock_said(line).is_some())?;
-        let seconds = clock_said(&said).unwrap_or_default();
-        let set = prober.told(&format!("clock {seconds}"), TOLD, |line| {
-            line.contains("TESTD probed clock ")
-        })?;
-        if let Some((_, why)) = set.split_once('\t') {
-            anyhow::bail!("the prober's clock was not set to the machine's: {why}");
-        }
-    }
     image.tell("ask")
 }
-
-/// The seconds a machine's daemon said its clock is at, in a line of its
-/// console's: `[  168570.78] atomos-testd[687]: TESTD clock 1793745069`.
-fn clock_said(line: &str) -> Option<&str> {
-    let (_, seconds) = line.split_once("TESTD clock ")?;
-    let seconds = seconds.trim();
-    seconds.parse::<u64>().ok().map(|_| seconds)
-}
-
-/// How long a daemon has to answer what it is told about its clock.
-const TOLD: Duration = Duration::from_mins(1);
 
 /// One disturbance, and the rounds after it.
 fn once(
@@ -306,7 +281,7 @@ fn once(
         .collect();
     let mut took = None;
     match what {
-        Disturbance::Time => lived(image, machines.prober.as_deref_mut())?,
+        Disturbance::Time => lived(image)?,
         Disturbance::Uplink => {
             took = Some(failing_over::failed_over(
                 image,
@@ -615,16 +590,6 @@ mod tests {
     use atomos_output::Summary;
 
     use super::{Disturbance, Disturbed, LeftOut, World, summary};
-
-    #[test]
-    fn a_machine_s_clock_is_read_out_of_its_console_s_line() {
-        assert_eq!(
-            super::clock_said("[  168570.784151] atomos-testd[687]: TESTD clock 1793745069\r"),
-            Some("1793745069")
-        );
-        assert_eq!(super::clock_said("TESTD clock soon"), None);
-        assert_eq!(super::clock_said("TESTD probed clock 5"), None);
-    }
 
     #[test]
     fn a_place_the_daemon_could_not_fill_is_said_with_why() {

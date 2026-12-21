@@ -138,23 +138,27 @@ fn flooder(salt: [u8; 2], index: u32) -> [u8; 6] {
 }
 
 /// How many messages of a flood sent as `flood` says the budget that bounds
-/// it lets through, over the flood and the time after it.
-fn let_through(starvation: &Starvation, flood: Flood) -> u64 {
+/// it lets through over `lived`, the flood and the time its answers were
+/// counted after it -- by the machine's clock, which the program refills
+/// the budget by (decision 0132): on the virtual clock, many of the
+/// prober's seconds where it idled and fewer where it worked.
+fn let_through(flood: Flood, lived: Duration) -> u64 {
     let rate = budgets::rate(flood.bounded_by()).unwrap_or(budgets::Rate::per_second(0, 0));
-    let seconds = (starvation.lasting + starvation.answered_within).as_secs();
-    rate.burst + rate.frames * seconds / rate.seconds
+    let refilled = u128::from(rate.frames) * lived.as_millis() / (u128::from(rate.seconds) * 1000);
+    rate.burst + u64::try_from(refilled).unwrap_or(u64::MAX)
 }
 
-/// How many leases a flood sent as `flood` says may take, held: one for
-/// every two messages the budget that bounds it lets through -- a lease is
-/// a discovery and a request -- and five for the answers still on their
-/// way.
+/// How many leases a flood sent as `flood` says may take over `lived`,
+/// held: one for every two messages the budget that bounds it lets through
+/// -- a lease is a discovery and a request -- and five for the answers
+/// still on their way.
 #[must_use]
-pub(crate) fn bound(starvation: &Starvation, flood: Flood) -> u64 {
-    let_through(starvation, flood) / 2 + 5
+pub(crate) fn bound(flood: Flood, lived: Duration) -> u64 {
+    let_through(flood, lived) / 2 + 5
 }
 
-/// How many offers a flood sent as `flood` says may be answered with, held:
+/// How many offers a flood sent as `flood` says may be answered with over
+/// `lived`, held:
 /// one for every message the budget that bounds it lets through -- an offer
 /// answers a discovery that reached the server -- and five for the answers
 /// still on their way. A pool smaller than what an unbounded flood would
@@ -163,12 +167,14 @@ pub(crate) fn bound(starvation: &Starvation, flood: Flood) -> u64 {
 /// there: a starvation let through whole (a breaking run of 2026-12-16:
 /// 249 offers and 34 leases on a pool of 51).
 #[must_use]
-pub(crate) fn offered(starvation: &Starvation, flood: Flood) -> u64 {
-    let_through(starvation, flood) + 5
+pub(crate) fn offered(flood: Flood, lived: Duration) -> u64 {
+    let_through(flood, lived) + 5
 }
 
-/// What a flood came to: discoveries sent, and offers and acknowledgements
-/// that answered them.
+/// What a flood came to: discoveries sent, offers and acknowledgements that
+/// answered them, and how long it and the counting of its answers lasted by
+/// the world's clock: the machine's on the virtual clock, the prober's own on
+/// the real one.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Starved {
     /// Discoveries sent.
@@ -177,25 +183,45 @@ pub(crate) struct Starved {
     pub(crate) offers: u64,
     /// Leases acknowledged to the requests that took them.
     pub(crate) leases: u64,
+    /// How long it lasted, with its answers counted after it, by the
+    /// world's clock.
+    pub(crate) lived: Duration,
 }
 
 impl std::fmt::Display for Starved {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(formatter, "{} {} {}", self.sent, self.offers, self.leases)
+        write!(
+            formatter,
+            "{} {} {} {}",
+            self.sent,
+            self.offers,
+            self.leases,
+            self.lived.as_millis()
+        )
     }
 }
 
 /// What `flood-discoveries` said, read back -- or why it is no count.
 fn starved(printed: &str) -> Result<Starved, String> {
     let mut words = printed.split_whitespace().map(str::parse::<u64>);
-    match (words.next(), words.next(), words.next(), words.next()) {
-        (Some(Ok(sent)), Some(Ok(offers)), Some(Ok(leases)), None) => Ok(Starved {
-            sent,
-            offers,
-            leases,
-        }),
+    match (
+        words.next(),
+        words.next(),
+        words.next(),
+        words.next(),
+        words.next(),
+    ) {
+        (Some(Ok(sent)), Some(Ok(offers)), Some(Ok(leases)), Some(Ok(lived)), None) => {
+            Ok(Starved {
+                sent,
+                offers,
+                leases,
+                lived: Duration::from_millis(lived),
+            })
+        }
         _ => Err(format!(
-            "flood-discoveries said {:?}, which is no count of discoveries, offers and leases",
+            "flood-discoveries said {:?}, which is no count of discoveries, offers and leases \
+             and the milliseconds they took",
             printed.trim()
         )),
     }
@@ -210,12 +236,13 @@ struct Seen {
 }
 
 /// The answer to what the claim saw of a flood sent as `flood` says.
-fn withstood(seen: Seen, starvation: &Starvation, flood: Flood) -> Answer {
+fn withstood(seen: Seen, flood: Flood) -> Answer {
     let flooded = match seen.flooded {
         Ok(flooded) => flooded,
         Err(why) => return Answer::Failed(format!("not asked: {why}")),
     };
-    let most = bound(starvation, flood);
+    let lived = flooded.lived;
+    let most = bound(flood, lived);
     let budget = flood.bounded_by();
     let sent = flooded.sent;
     match (seen.again, seen.new) {
@@ -230,23 +257,29 @@ fn withstood(seen: Seen, starvation: &Starvation, flood: Flood) -> Answer {
         )),
         _ if flooded.leases > most => Answer::Failed(format!(
             "{sent} discoveries for made-up addresses, {}, took {} leases, where the {} \
-             budget lets {most} be taken",
+             budget lets {most} be taken in {} ms of the world's clock",
             flood.word(),
             flooded.leases,
-            budget
+            budget,
+            lived.as_millis()
         )),
-        _ if flooded.offers > offered(starvation, flood) => Answer::Failed(format!(
+        _ if flooded.offers > offered(flood, lived) => Answer::Failed(format!(
             "{sent} discoveries for made-up addresses, {}, were answered with {} offers, \
-             where the {} budget lets {} be answered",
+             where the {} budget lets {} be answered in {} ms of the world's clock",
             flood.word(),
             flooded.offers,
             budget,
-            offered(starvation, flood)
+            offered(flood, lived),
+            lived.as_millis()
         )),
         (Ok(again), Ok(new)) => Answer::Measured(format!(
-            "{sent} discoveries, {} offers and {} leases to them, at most {most}; a client \
-             with a lease was leased {again} during it, a new one {new} after",
-            flooded.offers, flooded.leases
+            "{sent} discoveries, {} offers and {} leases to them in {} ms of the world's \
+             clock, at most {} offers and {most} leases; a client with a lease was leased \
+             {again} during it, a new one {new} after",
+            flooded.offers,
+            flooded.leases,
+            lived.as_millis(),
+            offered(flood, lived)
         )),
     }
 }
@@ -402,7 +435,6 @@ impl Prober {
                 again,
                 new,
             },
-            &STARVATION,
             flood,
         )
     }
@@ -421,12 +453,13 @@ pub(crate) fn packet_socket() -> std::io::Result<OwnedFd> {
 /// `flood-discoveries <manner>`: the flood `starvation` says, sent as the
 /// one argument writes it ([`Flood`]), on the card the first client's
 /// message to a server was seen on, on the socket `open` gives --
-/// [`packet_socket`]'s. Said as how many discoveries were sent and how many
-/// offers and leases answered them ([`Starved`]).
+/// [`packet_socket`]'s -- timed by `now`, the world's clock. Said as how
+/// many discoveries were sent, how many offers and leases answered them,
+/// and how long that took by the world's clock ([`Starved`]).
 pub(crate) fn flood_discoveries(
     arguments: &[String],
     open: impl FnOnce() -> std::io::Result<OwnedFd>,
-    starvation: &Starvation,
+    (starvation, now): (&Starvation, fn() -> Result<u128, String>),
 ) -> ExitCode {
     let [manner] = arguments else {
         eprintln!("flood-discoveries takes one argument: made-up, spoofed-source or double-tagged");
@@ -441,7 +474,7 @@ pub(crate) fn flood_discoveries(
     };
     let came = open().and_then(|socket| {
         let randomness = std::fs::File::open("/dev/urandom")?;
-        flooded(&socket, randomness, starvation, flood)
+        flooded(&socket, randomness, (starvation, flood), now)
     });
     match came {
         Ok(starved) => {
@@ -509,16 +542,19 @@ fn heard(
 }
 
 /// The flood `starvation` says, sent as `flood` says, on `socket`, its salt
-/// drawn from `randomness`, and its answers heard on a thread of its own.
+/// drawn from `randomness`, and its answers heard on a thread of its own --
+/// how long that lasted read off `now`, the world's clock, from before its
+/// first frame to after its last answer was counted.
 fn flooded(
     socket: &OwnedFd,
     mut randomness: impl Read + Send,
-    starvation: &Starvation,
-    flood: Flood,
+    (starvation, flood): (&Starvation, Flood),
+    now: fn() -> Result<u128, String>,
 ) -> std::io::Result<Starved> {
     let mut salt = [0_u8; 2];
     randomness.read_exact(&mut salt)?;
     let card = card_of_a_client(socket, Instant::now() + starvation.awaited)?;
+    let from = now().map_err(std::io::Error::other)?;
     let until = Instant::now() + starvation.lasting + starvation.answered_within;
     // The answers heard, written by the thread that hears them, which the
     // scope joins -- a panic of its resumed there.
@@ -554,10 +590,13 @@ fn flooded(
         sent
     });
     let (offers, leases) = heard_back?;
+    let to = now().map_err(std::io::Error::other)?;
+    let lived = u64::try_from(to.saturating_sub(from)).unwrap_or(u64::MAX);
     Ok(Starved {
         sent,
         offers,
         leases,
+        lived: Duration::from_nanos(lived),
     })
 }
 
@@ -628,7 +667,7 @@ mod tests {
     #[test]
     fn the_prober_leases_a_client_floods_its_wire_and_asks_again_and_anew() {
         let asked = std::sync::Mutex::new(Vec::new());
-        let runner = answering("50000 64 30\n", &asked);
+        let runner = answering("50000 64 30 12000\n", &asked);
         let waited = std::sync::Mutex::new(Vec::new());
         let wait = |pause: Duration| waited.lock().expect("the list").push(pause);
         let drawn = tempfile::NamedTempFile::new().expect("a file");
@@ -641,8 +680,9 @@ mod tests {
         assert_eq!(
             answer,
             Answer::Measured(
-                "50000 discoveries, 64 offers and 30 leases to them, at most 37; a client with \
-                 a lease was leased 192.168.42.150 during it, a new one 192.168.42.150 after"
+                "50000 discoveries, 64 offers and 30 leases to them in 12000 ms of the world's \
+                 clock, at most 69 offers and 37 leases; a client with a lease was leased \
+                 192.168.42.150 during it, a new one 192.168.42.150 after"
                     .to_owned()
             )
         );
@@ -677,7 +717,7 @@ mod tests {
         // Made known beside the names: leased, its card taken away -- the
         // lease stays the machine's -- and waited for once.
         let asked = std::sync::Mutex::new(Vec::new());
-        let runner = answering("50000 64 30\n", &asked);
+        let runner = answering("50000 64 30 12000\n", &asked);
         let waited = std::sync::Mutex::new(Vec::new());
         let wait = |pause: Duration| waited.lock().expect("the list").push(pause);
         let drawn = tempfile::NamedTempFile::new().expect("a file");
@@ -745,7 +785,7 @@ mod tests {
         prober.made_known_on("lan", (&refused, &wait));
         assert!(waited.lock().expect("the list").is_empty());
         let asked = std::sync::Mutex::new(Vec::new());
-        let runner = answering("50000 64 30\n", &asked);
+        let runner = answering("50000 64 30 12000\n", &asked);
         let drawn = tempfile::NamedTempFile::new().expect("a file");
         std::fs::write(drawn.path(), [0x5a, 0x5a]).expect("its bytes");
         prober.flood_withstood(("lan", Flood::MadeUp), (&runner, &wait), drawn.path());
@@ -799,22 +839,29 @@ mod tests {
 
     #[test]
     fn the_flood_may_take_a_lease_for_every_two_messages_the_newcomers_budget_lets_through() {
-        // (16 at once and four a second over twelve seconds) halved, and five.
-        assert_eq!(bound(&STARVATION, Flood::MadeUp), 37);
-        assert_eq!(bound(&STARVATION, Flood::DoubleTagged), 37);
+        // Over twelve seconds of the machine's, the flood's and the two its
+        // answers are counted after: (16 at once and four a second)
+        // halved, and five.
+        let twelve = STARVATION.lasting + STARVATION.answered_within;
+        assert_eq!(twelve, Duration::from_secs(12));
+        assert_eq!(bound(Flood::MadeUp, twelve), 37);
+        assert_eq!(bound(Flood::DoubleTagged, twelve), 37);
         // A borrowed source is one newcomer: (4 at once and 30 a minute over
         // twelve seconds) halved, and five.
-        assert_eq!(bound(&STARVATION, Flood::SpoofedSource), 10);
+        assert_eq!(bound(Flood::SpoofedSource, twelve), 10);
         // And an offer for every message let through, and five.
-        assert_eq!(offered(&STARVATION, Flood::MadeUp), 69);
-        assert_eq!(offered(&STARVATION, Flood::DoubleTagged), 69);
-        assert_eq!(offered(&STARVATION, Flood::SpoofedSource), 15);
-        let short = Starvation {
-            lasting: Duration::from_secs(1),
-            answered_within: Duration::ZERO,
-            ..STARVATION
-        };
-        assert_eq!(bound(&short, Flood::MadeUp), 15);
+        assert_eq!(offered(Flood::MadeUp, twelve), 69);
+        assert_eq!(offered(Flood::DoubleTagged, twelve), 69);
+        assert_eq!(offered(Flood::SpoofedSource, twelve), 15);
+        // On the virtual clock the machine lived fifty of its seconds in
+        // the prober's twelve (measurement 0108): the budget refilled for
+        // fifty, to the millisecond.
+        assert_eq!(offered(Flood::MadeUp, Duration::from_secs(50)), 221);
+        assert_eq!(offered(Flood::MadeUp, Duration::from_millis(50_249)), 221);
+        assert_eq!(offered(Flood::MadeUp, Duration::from_millis(50_250)), 222);
+        assert_eq!(offered(Flood::SpoofedSource, Duration::from_secs(50)), 34);
+        assert_eq!(bound(Flood::MadeUp, Duration::from_secs(1)), 15);
+        assert_eq!(bound(Flood::MadeUp, Duration::ZERO), 13);
         let drawn = tempfile::NamedTempFile::new().expect("a file");
         std::fs::write(drawn.path(), [1, 1, 1]).expect("its bytes");
         assert_eq!(new_client(drawn.path()), Ok("02:00:00:a7:01:01".to_owned()));
@@ -829,18 +876,20 @@ mod tests {
             sent: 50_000,
             offers: 64,
             leases: 30,
+            lived: Duration::from_secs(12),
         };
         assert_eq!(starved(&format!("{flooded}\n")), Ok(flooded));
         assert_eq!(
             starved("25000 3"),
             Err(
                 "flood-discoveries said \"25000 3\", which is no count of discoveries, offers \
-                 and leases"
+                 and leases and the milliseconds they took"
                     .to_owned()
             )
         );
-        assert!(starved("1 2 3 4").is_err());
-        assert!(starved("one 2 3").is_err());
+        assert!(starved("1 2 3").is_err());
+        assert!(starved("1 2 3 4 5").is_err());
+        assert!(starved("one 2 3 4").is_err());
     }
 
     #[test]
@@ -860,20 +909,53 @@ mod tests {
                     Ok(Starved {
                         sent: 50_002,
                         offers: 249,
-                        leases: 34
+                        leases: 34,
+                        lived: Duration::from_secs(12),
                     }),
                     Ok(address),
                     Ok(address)
                 ),
-                &STARVATION,
                 Flood::MadeUp
             ),
             Answer::Failed(
                 "50002 discoveries for made-up addresses, made-up, were answered with 249 \
-                 offers, where the dhcp-newcomer per port budget lets 69 be answered"
+                 offers, where the dhcp-newcomer per port budget lets 69 be answered in 12000 \
+                 ms of the world's clock"
                     .to_owned()
             )
         );
+        // The long run's second round at acec5a8c (measurement 0108): 214
+        // offers in twelve of the prober's seconds, which were some fifty
+        // of the machine's on the virtual clock -- within the budget of its
+        // own seconds, which it refills by, and beyond the prober's.
+        let virtual_clock = |lived| Starved {
+            sent: 50_000,
+            offers: 214,
+            leases: 30,
+            lived,
+        };
+        assert!(matches!(
+            withstood(
+                seen(
+                    Ok(virtual_clock(Duration::from_millis(50_480))),
+                    Ok(address),
+                    Ok(address)
+                ),
+                Flood::MadeUp
+            ),
+            Answer::Measured(_)
+        ));
+        assert!(matches!(
+            withstood(
+                seen(
+                    Ok(virtual_clock(Duration::from_secs(12))),
+                    Ok(address),
+                    Ok(address)
+                ),
+                Flood::MadeUp
+            ),
+            Answer::Failed(_)
+        ));
     }
 
     #[test]
@@ -884,6 +966,7 @@ mod tests {
                 sent: 50_000,
                 offers: 64,
                 leases: 30,
+                lived: Duration::from_secs(12),
             })
         };
         let seen = |flooded, again, new| Seen {
@@ -892,17 +975,12 @@ mod tests {
             new,
         };
         assert!(matches!(
-            withstood(
-                seen(within(), Ok(address), Ok(address)),
-                &STARVATION,
-                Flood::MadeUp
-            ),
+            withstood(seen(within(), Ok(address), Ok(address)), Flood::MadeUp),
             Answer::Measured(_)
         ));
         assert_eq!(
             withstood(
                 seen(within(), Err("no lease".to_owned()), Ok(address)),
-                &STARVATION,
                 Flood::MadeUp
             ),
             Answer::Failed(
@@ -914,7 +992,6 @@ mod tests {
         assert_eq!(
             withstood(
                 seen(within(), Ok(address), Err("no lease".to_owned())),
-                &STARVATION,
                 Flood::MadeUp
             ),
             Answer::Failed(
@@ -929,36 +1006,36 @@ mod tests {
                     Ok(Starved {
                         sent: 50_000,
                         offers: 900,
-                        leases: 101
+                        leases: 101,
+                        lived: Duration::from_secs(12),
                     }),
                     Ok(address),
                     Ok(address)
                 ),
-                &STARVATION,
                 Flood::MadeUp
             ),
             Answer::Failed(
                 "50000 discoveries for made-up addresses, made-up, took 101 leases, where the \
-                 dhcp-newcomer per port budget lets 37 be taken"
+                 dhcp-newcomer per port budget lets 37 be taken in 12000 ms of the world's \
+                 clock"
                     .to_owned()
             )
         );
         assert_eq!(
             withstood(
                 seen(within(), Ok(address), Ok(address)),
-                &STARVATION,
                 Flood::SpoofedSource
             ),
             Answer::Failed(
                 "50000 discoveries for made-up addresses, spoofed-source, took 30 leases, where \
-                 the dhcp-newcomer per source budget lets 10 be taken"
+                 the dhcp-newcomer per source budget lets 10 be taken in 12000 ms of the \
+                 world's clock"
                     .to_owned()
             )
         );
         assert_eq!(
             withstood(
                 seen(Err("no socket".to_owned()), Ok(address), Ok(address)),
-                &STARVATION,
                 Flood::MadeUp
             ),
             Answer::Failed("not asked: no socket".to_owned())
@@ -1005,7 +1082,7 @@ mod tests {
             &["made-up".to_owned()][..],
         ] {
             assert_eq!(
-                flood_discoveries(arguments, refused, &STARVATION),
+                flood_discoveries(arguments, refused, (&STARVATION, twelve_seconds)),
                 ExitCode::FAILURE,
                 "{arguments:?}"
             );
@@ -1156,10 +1233,18 @@ mod tests {
         let socket = OwnedFd::from(loopback());
         let at = local(&socket);
         let answering = client_answering(at);
-        let came = flooded(&socket, std::io::repeat(0x5a), &SHORT, Flood::MadeUp).expect("a flood");
+        let came = flooded(
+            &socket,
+            std::io::repeat(0x5a),
+            (&SHORT, Flood::MadeUp),
+            twelve_seconds,
+        )
+        .expect("a flood");
         let answered = answering.ended();
         drop(socket);
         assert!(came.sent > 0 && came.sent % 2 == 0, "{came:?}");
+        // How long it lasted, by the world's clock.
+        assert_eq!(came.lived, Duration::from_secs(12));
         assert!(
             came.offers > 0 && came.leases > 0 && came.offers + came.leases <= answered,
             "{came:?}, {answered}"
@@ -1178,7 +1263,13 @@ mod tests {
         stranger
             .send_to(&[0x45; SYN_LENGTH], answering.at)
             .expect("sent");
-        let came = flooded(&socket, std::io::repeat(0x5a), &SHORT, Flood::MadeUp).expect("a flood");
+        let came = flooded(
+            &socket,
+            std::io::repeat(0x5a),
+            (&SHORT, Flood::MadeUp),
+            twelve_seconds,
+        )
+        .expect("a flood");
         let answered = answering.ended();
         drop(socket);
         assert!(came.offers > 0 && answered > 0, "{came:?}, {answered}");
@@ -1197,11 +1288,61 @@ mod tests {
         let error = flooded(
             &OwnedFd::from(socket),
             std::io::empty(),
-            &SHORT,
-            Flood::MadeUp,
+            (&SHORT, Flood::MadeUp),
+            twelve_seconds,
         )
         .expect_err("no randomness");
         assert_eq!(error.kind(), std::io::ErrorKind::UnexpectedEof);
+    }
+
+    #[test]
+    fn a_flood_the_world_s_clock_could_not_time_says_why() {
+        static ASKED: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+        // Not before it began: nothing sent.
+        let socket = OwnedFd::from(loopback());
+        let answering = client_answering(local(&socket));
+        let error = flooded(
+            &socket,
+            std::io::repeat(0x5a),
+            (&SHORT, Flood::MadeUp),
+            || Err("the world's clock: no account".to_owned()),
+        )
+        .expect_err("untimed");
+        answering.ended();
+        drop(socket);
+        assert_eq!(error.to_string(), "the world's clock: no account");
+        // Nor after it ended.
+        let socket = OwnedFd::from(loopback());
+        let answering = client_answering(local(&socket));
+        let error = flooded(
+            &socket,
+            std::io::repeat(0x5a),
+            (&SHORT, Flood::MadeUp),
+            || {
+                if ASKED.fetch_add(1, std::sync::atomic::Ordering::SeqCst) == 0 {
+                    Ok(1)
+                } else {
+                    Err("the world's clock closed its port".to_owned())
+                }
+            },
+        )
+        .expect_err("untimed");
+        answering.ended();
+        drop(socket);
+        assert_eq!(error.to_string(), "the world's clock closed its port");
+    }
+
+    /// The world's clock, standing in for the daemon's: twelve seconds on
+    /// at each read in a thread -- a test's -- from the epoch.
+    #[expect(
+        clippy::unnecessary_wraps,
+        reason = "the daemon's clock, which it stands in for, can fail"
+    )]
+    fn twelve_seconds() -> Result<u128, String> {
+        thread_local! {
+            static READ: std::cell::Cell<u128> = const { std::cell::Cell::new(0) };
+        }
+        Ok(READ.with(|read| read.replace(read.get() + 1)) * 12_000_000_000)
     }
 
     #[test]
@@ -1241,7 +1382,11 @@ mod tests {
         let socket = OwnedFd::from(loopback());
         let answering = client_answering(local(&socket));
         assert_eq!(
-            flood_discoveries(&["made-up".to_owned()], || socket.try_clone(), &SHORT),
+            flood_discoveries(
+                &["made-up".to_owned()],
+                || socket.try_clone(),
+                (&SHORT, twelve_seconds)
+            ),
             ExitCode::SUCCESS
         );
         answering.ended();
@@ -1255,7 +1400,7 @@ mod tests {
             flood_discoveries(
                 &["made-up".to_owned()],
                 || Ok(OwnedFd::from(silent)),
-                &unseen
+                (&unseen, twelve_seconds)
             ),
             ExitCode::FAILURE
         );

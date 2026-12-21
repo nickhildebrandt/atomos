@@ -25,6 +25,7 @@
 
 mod arrival;
 mod audits;
+pub(crate) mod clock;
 pub(crate) mod crossing;
 mod dhcp;
 pub(crate) mod forged;
@@ -1036,16 +1037,6 @@ pub(crate) fn run_handed(handed: &Handed) -> bool {
             }
             crate::asked::Command::Back(service) => {
                 said_served("back", service, prober.served(service, true));
-                return;
-            }
-            // The world's clock set to the machine's, which the long run
-            // raced ahead (Q-266): what it asks of what the machine issued
-            // is asked by the time the machine issued it by.
-            crate::asked::Command::Clock(Some(seconds)) => {
-                match run(&["date", "-u", "-s", &format!("@{seconds}")]) {
-                    Ok(_) => println!("TESTD probed clock {seconds}"),
-                    Err(why) => println!("TESTD probed clock {seconds}\t{why}"),
-                }
                 return;
             }
             crate::asked::Command::Ask(id) => id,
