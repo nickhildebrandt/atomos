@@ -521,6 +521,13 @@ fn read(rootfs: &Rootfs, path: &str) -> String {
         .map_or_default(|bytes| String::from_utf8_lossy(bytes).into_owned())
 }
 
+/// The user id of the account `name` in the image: `None` where it has
+/// none.
+#[must_use]
+pub fn uid(rootfs: &Rootfs, name: &str) -> Option<u32> {
+    field(&read(rootfs, PASSWD), name, 2).and_then(|uid| uid.parse().ok())
+}
+
 /// The `index`th field of the line whose first field is `name`.
 fn field<'a>(file: &'a str, name: &str, index: usize) -> Option<&'a str> {
     file.lines()

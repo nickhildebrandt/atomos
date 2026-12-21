@@ -759,6 +759,12 @@ inherited from the workspace, each by the crate it is:
   and runs no executor, so that every program that links no GLib -- the
   keyring now, the bus broker with it -- speaks D-Bus through the one codec
   and the one client (decision 0150).
+- `atomos-compositor` depends on `atomos-graphics`, which it draws through,
+  `atomos-wayland`, whose protocol it serves, `atomos-journal` and
+  `atomos-syscall`; on `atomos-dbus`, which it speaks to logind and to the
+  session's bus through; and on `atomos-peer`, by which it judges every
+  caller of its privileged interfaces by the pidfd the bus hands over
+  (decision 0219).
 - `atomos-feeds` depends on `atomos-https`, which it fetches the feeds
   over, on `atomos-cryptography`, whose SHA-256 numbers a zone's version, on
   `atomos-journal` and on `atomos-version`; of the libraries, on `flate2`

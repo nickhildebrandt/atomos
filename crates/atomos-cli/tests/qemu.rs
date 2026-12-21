@@ -70,7 +70,8 @@ use acceptance::building::{
     the_keys_of, wire,
 };
 use acceptance::desktop::{
-    SERVED_WITHIN, a_desktop_machine, every_app_draws, its_hardware, served,
+    SERVED_WITHIN, a_desktop_machine, every_app_draws, its_hardware,
+    only_the_portal_takes_a_picture, served,
 };
 use acceptance::kept::{
     KEPT_CLAIMS, agent_and_sshd_after, host_keys_at, kept_in_its_project, machine_id, said_times,
@@ -437,6 +438,28 @@ fn a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws() {
         its_hardware(&at, Network::User { forwards: vec![] }),
         &at,
     );
+}
+
+#[test]
+fn a_desktop_machine_s_compositor_takes_a_picture_for_the_portal_s_installed_unit_alone() {
+    // Decision 0219 on the machine itself, on KMS: the compositor serves its
+    // privileged interfaces on ada's bus, the person's own -- its socket
+    // bound into the session's confinement -- and says so. A call of ada's
+    // from a login is refused, as is the portal's name from a unit file in
+    // her home; the portal's unit, laid under /usr by root (a stand-in until
+    // M22.42), is given its picture, drawn anew between two frames, and the
+    // area taken flashes on the screen and is gone.
+    let at = workspace("built-capture");
+    let (mut machine, port, key) = a_desktop_machine(&at);
+    let after = served(&machine);
+    println!("the compositor served {after:?} after the kernel started");
+    let pictures = Path::new(env!("CARGO_TARGET_TMPDIR")).join("qemu-capture");
+    only_the_portal_takes_a_picture(&machine, port, (&key, &at.join("keys/ssh-root")), &pictures);
+    println!("the pictures of the screen are in {}", pictures.display());
+    nothing_failed_to_start(&plain(&machine.said()));
+    machine
+        .power_off(Timeout::Boot.duration())
+        .unwrap_or_else(|why| panic!("{why}"));
 }
 
 // --- a kiosk ------------------------------------------------------------------

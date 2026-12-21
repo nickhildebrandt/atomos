@@ -5,28 +5,9 @@
 
 mod common;
 
-use atomos_compositor::paint::BACKGROUND;
 use atomos_compositor::time::{callback_time, now_us};
 
-use common::world::{HEIGHT, WIDTH, World};
-
-/// The background as the screen holds it, RGBA: `#241f31`.
-fn background() -> [u8; 4] {
-    let byte = |channel: f32| {
-        (0..=255_u8).find(|byte| (f32::from(*byte) / 255.0 - channel).abs() < 0.5 / 255.0)
-    };
-    [
-        byte(BACKGROUND.red).expect("a byte"),
-        byte(BACKGROUND.green).expect("a byte"),
-        byte(BACKGROUND.blue).expect("a byte"),
-        255,
-    ]
-}
-
-/// Whether two pixels differ by at most one in every channel.
-fn near(one: [u8; 4], other: [u8; 4]) -> bool {
-    one.iter().zip(other).all(|(a, b)| a.abs_diff(b) <= 1)
-}
+use common::world::{HEIGHT, WIDTH, World, background, near};
 
 #[test]
 fn a_window_is_configured_with_the_output_as_its_bounds() {

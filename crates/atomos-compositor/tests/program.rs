@@ -5,11 +5,14 @@
 
 mod common;
 
+use std::ffi::OsStr;
 use std::io::{BufRead as _, BufReader, Read as _};
 use std::os::unix::net::UnixStream;
 use std::process::{ChildStderr, Command, Stdio};
 use std::time::Duration;
 
+use atomos_dbus::connection::Connection;
+use atomos_dbus::message::Message;
 use atomos_syscall::process::{Pid, Resource, Rlimit, Signal, getrlimit, kill_process, prlimit};
 use atomos_testkit::run::{self, Run};
 use atomos_testkit::timeout::Timeout;
@@ -28,6 +31,7 @@ fn refused_on(bus: &str, arguments: &[&str]) -> (Option<i32>, String) {
     let output = Run::new(PROGRAM)
         .args(arguments)
         .env_remove("XDG_RUNTIME_DIR")
+        .env_remove("DBUS_SESSION_BUS_ADDRESS")
         .env("DBUS_SYSTEM_BUS_ADDRESS", bus)
         .env("XDG_SESSION_ID", "31")
         .output()
@@ -132,14 +136,16 @@ fn started() -> Started {
     started_with(&[])
 }
 
-/// The program started headless, its environment's `variables` set.
-fn started_with(variables: &[(&str, &std::path::Path)]) -> Started {
+/// The program started headless, its environment's `variables` set: no
+/// session's bus but one they name, so that no test reaches the machine's.
+fn started_with(variables: &[(&str, &OsStr)]) -> Started {
     // Shallow (§5d rule 31): the program binds its display's socket by its
     // path in the runtime directory.
     let runtime = atomos_testkit::shallow::directory("compositor").expect("a runtime directory");
     let mut child = Command::new(PROGRAM)
         .arg("--headless")
         .env("XDG_RUNTIME_DIR", runtime.path())
+        .env_remove("DBUS_SESSION_BUS_ADDRESS")
         .envs(variables.iter().copied())
         .stderr(Stdio::piped())
         .spawn()
@@ -280,7 +286,7 @@ fn sigterm_as_soon_as_it_serves_stops_it_cleanly_every_time() {
 #[test]
 fn a_cursor_theme_without_the_pointer_s_image_is_said_and_the_program_serves() {
     let empty = tempfile::tempdir().expect("a directory of no themes");
-    let program = started_with(&[("XCURSOR_PATH", empty.path())]);
+    let program = started_with(&[("XCURSOR_PATH", empty.path().as_os_str())]);
     // Stopped first, so that a failed check leaves no program running.
     let before = program.before.clone();
     let (succeeded, said, _runtime) = stopped(program);
@@ -292,4 +298,66 @@ fn a_cursor_theme_without_the_pointer_s_image_is_said_and_the_program_serves() {
         ),
         "{said}"
     );
+}
+
+#[test]
+fn without_a_session_bus_the_interfaces_are_not_served_and_that_is_said() {
+    let program = started();
+    let before = program.before.clone();
+    let (succeeded, said, _runtime) = stopped(program);
+    assert!(succeeded, "{said}");
+    assert!(
+        before.contains(
+            "<5>no session bus (DBUS_SESSION_BUS_ADDRESS): the privileged interfaces are not served\n"
+        ),
+        "{before}"
+    );
+}
+
+/// Reads `started`'s lines until one starts with `start`, and gives it
+/// back: what the program says on its own time, after it serves.
+fn said_later(started: &mut Started, start: &str) -> String {
+    let mut line = String::new();
+    loop {
+        line.clear();
+        let read = started.lines.read_line(&mut line).expect("its lines");
+        assert!(read > 0, "it ended before it said {start:?}");
+        if line.starts_with(start) {
+            return line;
+        }
+    }
+}
+
+#[test]
+fn a_session_bus_that_cannot_be_reached_is_said_and_the_program_serves() {
+    let mut program = started_with(&[("DBUS_SESSION_BUS_ADDRESS", OsStr::new(NO_BUS))]);
+    let line = said_later(&mut program, "<4>");
+    let (succeeded, said, _runtime) = stopped(program);
+    assert!(succeeded, "{said}");
+    assert!(
+        line.starts_with("<4>the privileged interfaces are not served: the session's bus failed"),
+        "{line}"
+    );
+}
+
+#[test]
+fn on_a_session_bus_the_program_holds_its_name_and_answers() {
+    let bus = Bus::start();
+    let mut program = started_with(&[("DBUS_SESSION_BUS_ADDRESS", OsStr::new(&bus.address))]);
+    let line = said_later(&mut program, "<6>the privileged interfaces");
+    assert_eq!(
+        line,
+        "<6>the privileged interfaces are served as de.ts13.atomos.Compositor on the session's bus\n"
+    );
+    // Its object answers: a ping, through the program's own loop.
+    let mut client =
+        Connection::open(&bus.address, Timeout::Answer.duration()).expect("a connection");
+    let ping = Message::method_call("/de/ts13/atomos/Compositor", "Ping")
+        .and_then(|call| call.with_interface("org.freedesktop.DBus.Peer"))
+        .and_then(|call| call.with_destination("de.ts13.atomos.Compositor"))
+        .expect("a call");
+    let answered = client.call(&ping, Timeout::Answer.duration());
+    let (succeeded, said, _runtime) = stopped(program);
+    assert!(succeeded, "{said}");
+    assert!(answered.is_ok(), "{answered:?}");
 }

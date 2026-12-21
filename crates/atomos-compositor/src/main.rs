@@ -12,7 +12,9 @@
 //! Wayland on the first
 //! free `wayland-N` under `$XDG_RUNTIME_DIR`, and names it in its line
 //! `<6>serving wayland-N on ...`, said once it is ready and stops cleanly
-//! on SIGTERM or SIGINT. Its lines go to its standard error, as
+//! on SIGTERM or SIGINT. It serves its privileged interfaces on the
+//! session's bus, `DBUS_SESSION_BUS_ADDRESS`, where there is one
+//! (`interfaces`). Its lines go to its standard error, as
 //! `sd-daemon(3)` prefixes them (`journal`); Mesa may write its own lines
 //! there before it.
 
@@ -26,6 +28,8 @@ use atomos_compositor::frame_clock::FALLBACK_REFRESH_MILLIHERTZ;
 use atomos_compositor::headless::Headless;
 use atomos_compositor::input::keyboard::{self, Keyboard};
 use atomos_compositor::input::layout;
+use atomos_compositor::interfaces;
+use atomos_compositor::interfaces::callers::Callers;
 use atomos_compositor::journal::say;
 use atomos_compositor::kms::{self, Kms};
 use atomos_compositor::logind::{self, Logind};
@@ -33,6 +37,7 @@ use atomos_compositor::session::{self, Screen, Seat, Session};
 use atomos_compositor::time::now_us;
 use atomos_journal::Priority;
 use atomos_wayland::socket::ListeningSocketSource;
+use calloop::LoopHandle;
 use calloop::signals::Signals;
 
 /// What the command line asked for.
@@ -138,6 +143,10 @@ fn serve<S: Screen + 'static>(
     // The loop first: from here SIGTERM and SIGINT are its own, and stop the
     // compositor cleanly, socket removed, however soon they come.
     let mut event_loop = session::event_loop(&mut session, socket, signals)?;
+    serve_interfaces(
+        &event_loop.handle(),
+        std::env::var("DBUS_SESSION_BUS_ADDRESS").ok(),
+    )?;
     // Said at once: what starts the compositor waits for this line.
     say(
         Priority::Info,
@@ -148,6 +157,25 @@ fn serve<S: Screen + 'static>(
         ),
     );
     session::serve(&mut session, &mut event_loop, say)?;
+    Ok(())
+}
+
+/// Serves the privileged interfaces on the session's bus at `address`, in
+/// the loop of `handle`, once a thread of their own opened them. Without a
+/// bus -- a headless run outside a session -- the compositor runs without
+/// them, and says so.
+fn serve_interfaces<S: Screen + 'static>(
+    handle: &LoopHandle<'static, Session<S>>,
+    address: Option<String>,
+) -> Result<(), Error> {
+    let Some(address) = address else {
+        say(
+            Priority::Notice,
+            "no session bus (DBUS_SESSION_BUS_ADDRESS): the privileged interfaces are not served",
+        );
+        return Ok(());
+    };
+    interfaces::start(handle, address, Callers::machine(), say)?;
     Ok(())
 }
 

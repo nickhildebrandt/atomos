@@ -20,7 +20,7 @@ After=getty@tty1.service systemd-user-sessions.service
 
 [Service]
 Type=simple
-ExecStart=/usr/bin/env XDG_RUNTIME_DIR=/run/atomos-desktop /usr/lib/atomos/atomos-compositor
+ExecStart=/usr/bin/env XDG_RUNTIME_DIR=/run/atomos-desktop DBUS_SESSION_BUS_ADDRESS=unix:path=/run/atomos-desktop/bus /usr/lib/atomos/atomos-compositor
 Restart=always
 User=ada
 Group=ada
@@ -47,6 +47,7 @@ CapabilityBoundingSet=
 DeviceAllow=/dev/tty1 rw
 PrivateDevices=yes
 BindPaths=/dev/tty1
+BindReadOnlyPaths=-/run/user/36398/bus:/run/atomos-desktop/bus
 NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes

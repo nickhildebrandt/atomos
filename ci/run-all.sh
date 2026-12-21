@@ -2077,7 +2077,7 @@ check_dependency_direction() {
         # system bus through atomos-dbus (decision 0150).
         "atomos-graphics:"
         "atomos-wayland: atomos-journal atomos-syscall"
-        "atomos-compositor: atomos-graphics atomos-journal atomos-wayland atomos-syscall atomos-dbus"
+        "atomos-compositor: atomos-graphics atomos-journal atomos-wayland atomos-syscall atomos-dbus atomos-peer"
         # A bill of materials held to CycloneDX's own JSON Schema (decision
         # 0119): on no line's right-hand side, so that it is only ever a
         # development dependency -- atomos-engine's tests hold every bill a

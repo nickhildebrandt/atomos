@@ -40,6 +40,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
 
+use atomos_graphics::Renderer;
 use atomos_journal::Priority;
 use atomos_wayland::geometry::{Point, Size, Transform};
 use atomos_wayland::output::{Identity, Mode, Output, State};
@@ -52,6 +53,7 @@ use wayland_server::Display;
 use wayland_server::backend::ClientData;
 use wayland_server::protocol::wl_callback::WlCallback;
 
+use crate::capture::{self, Asked, FLASH_US, Flash, Picture};
 use crate::desktop::Desktop;
 use crate::frame_clock::{FrameClock, Presentation, Target};
 use crate::input::keyboard::{Keyboard, Leds};
@@ -69,6 +71,10 @@ pub trait Screen: Debug {
 
     /// Its refresh rate, in millihertz.
     fn refresh_millihertz(&self) -> u32;
+
+    /// The renderer it draws with: what a capture draws its picture with
+    /// too ([`Session::capture`]).
+    fn renderer(&mut self) -> &mut Renderer;
 
     /// How long its vertical blank lasts, in microseconds: the frame
     /// clock's deadlines end where it begins. 0 where there is none.
@@ -246,6 +252,10 @@ pub struct Session<S> {
     stopping: bool,
     in_front: bool,
     leds: Leds,
+    /// The last capture's flash, while it shows.
+    flash: Option<Flash>,
+    /// When the last capture was taken.
+    captured_us: Option<i64>,
 }
 
 impl<S: Screen> Session<S> {
@@ -303,6 +313,8 @@ impl<S: Screen> Session<S> {
             stopping: false,
             in_front: true,
             leds: Leds::default(),
+            flash: None,
+            captured_us: None,
         };
         session.take_seat(now_us()?)?;
         Ok(session)
@@ -598,6 +610,42 @@ impl<S: Screen> Session<S> {
         }
     }
 
+    /// A picture of the desktop as `asked` -- the whole output or an area
+    /// of it, the pointer in it or not -- taken at `now_us` and shown to
+    /// the person by its flash, which the next frames draw
+    /// ([`crate::capture`]). Captures are [`FLASH_US`] apart.
+    ///
+    /// # Errors
+    ///
+    /// [`capture::Error`]: the session not in front of its seat, an area
+    /// not wholly on the output, the last capture too recent, or the
+    /// renderer failing.
+    pub fn capture(&mut self, asked: Asked, now_us: i64) -> Result<Picture, capture::Error> {
+        if !self.in_front {
+            return Err(capture::Error::Away);
+        }
+        let size = self.screen.size();
+        let area = capture::area(asked.area, size)?;
+        if let Some(since_us) = self
+            .captured_us
+            .map(|captured_us| now_us.saturating_sub(captured_us))
+            .filter(|since_us| *since_us < FLASH_US)
+        {
+            return Err(capture::Error::TooSoon { since_us });
+        }
+        let picture = capture::take(
+            self.screen.renderer(),
+            &mut self.desktop,
+            size,
+            area,
+            asked.cursor,
+        )?;
+        self.captured_us = Some(now_us);
+        self.flash = Some(Flash::new(area, now_us));
+        self.clock.schedule_update(now_us);
+        Ok(picture)
+    }
+
     /// Sends every client what was queued for it.
     pub fn flush(&mut self) {
         // A client whose socket is full or gone is disconnected by the
@@ -670,12 +718,20 @@ impl<S: Screen> Session<S> {
     fn frame(&mut self, target: Target, now_us: i64) -> Result<(), Error> {
         let callbacks = self.desktop.take_callbacks();
         let interval_us = self.clock.refresh_interval_us();
+        // A capture's flash, as it shows when this frame is presented.
+        let presented_us = target.presentation_time_us.unwrap_or(now_us + interval_us);
+        let flash = self
+            .flash
+            .and_then(|flash| Some((flash.area(), flash.colour(presented_us)?)));
+        if flash.is_none() {
+            self.flash = None;
+        }
+        self.desktop.set_flash(flash);
         if !self.desktop.is_damaged() {
             self.clock.notify_discarded(now_us);
-            let at_us = target.presentation_time_us.unwrap_or(now_us + interval_us);
             self.waiting.push_back(Waiting {
                 callbacks,
-                at_us: Some(at_us),
+                at_us: Some(presented_us),
                 ready_us: 0,
                 drew: false,
             });
@@ -733,6 +789,10 @@ impl<S: Screen> Session<S> {
                 },
                 now_us,
             );
+        }
+        // A flash that shows asks for the frames that ease it out.
+        if self.flash.is_some() {
+            self.clock.schedule_update(now_us);
         }
     }
 }

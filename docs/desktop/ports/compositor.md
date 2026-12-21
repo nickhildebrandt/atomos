@@ -60,6 +60,7 @@ Line counts are of the 51.2 trees, as the desktop research measured them
 | Compositor: window actors, shaped textures, effects, drag and drop | 16,000 | `atomos-compositor` | Not started beyond the painter. |
 | Monitor configuration (`monitors.xml`, EDID, DisplayConfig) | 15,000 | `atomos-compositor` | Not started. |
 | Screen cast, remote desktop, input capture | 16,000 | `atomos-compositor`, and PipeWire buffers in `atomos-graphics` | Not started. |
+| gnome-shell's screenshot service and flash (`js/ui/screenshot.js`: `ScreenshotService`, `Flashspot`, main) | 600 of 3,500 JS | `atomos-compositor::interfaces`, `atomos-compositor::capture` | **Ported and changed** (decision 0219): `de.ts13.atomos.Compositor.Screenshot` on the session's bus through `atomos-dbus`, its callers judged by the pidfd the bus hands over instead of `DBusSenderChecker`'s bus names, the picture handed over as a sealed memfd of raw pixels instead of a PNG written to the caller's path, the flash unconditional and captures spaced by it, `_checkArea`'s rule kept. Not yet: the screenshot UI and `InteractiveScreenshot` (M22.13), `PickColor`, `ScreenshotWindow` (with M22.82's window list). |
 | Colour management, mtk, backend core | 17,500 | `atomos-compositor`, `atomos-graphics` | Not started. |
 | X11 for Xwayland clients | 20,000 | Not ported until DQ-10 decides | — |
 | gnome-shell: St, `src/`, the `js/` the desktop keeps | 25,000 C, 15,000 C, about 45,000 JS | `atomos-compositor`, as the shell block decides | Not started. |
@@ -184,6 +185,26 @@ Every **F** has a test that pins it, in the crate named.
     lowered descriptor limit, and a clean stop on `SIGTERM` that removes
     the socket, however soon after the line naming the socket it comes
     (the signals are blocked before Mesa starts a thread).
+  - The privileged interfaces (decision 0219) on a `dbus-daemon` of the
+    test's own, which hands over the test process's pidfd: a picture of
+    the screen equal to what it shows, without the pointer where asked, an
+    area; its flash on the screen and its end; a caller outside the units
+    denied and said; with a person's manager of the test's own, a unit
+    transient, read from the home or changed by a drop-in there denied, no
+    manager denied, a forged answer to the manager's question passed over
+    (the bus shown to pass such answers on), a caller that left its unit
+    while the manager was asked refused, and a judgment past 1 s refused,
+    its late answer with it; an area off the screen and a capture
+    too soon refused; one call judged per sender and at most 16 at once;
+    the standard errors and introspection; the name held once; a bus that
+    ends ending the interfaces in the session's loop, and nothing of them
+    left in it, started on their own thread or not; their end letting go
+    of the name at once, a copy of their socket held or not. The program: no
+    session bus said, an unreachable one said, and its name held and
+    answering. In QEMU, on KMS, the laptop's desktop image: the serving
+    line, a call from a login refused, the portal's name from the home
+    refused, and the portal's installed unit given its picture, its flash
+    caught on the screen.
   - A GTK 4 window, shown by a client process, read back.
   - The mode arithmetic of KMS (`timing`): refresh rate and the vertical
     blank's length, as Mutter reckons them.

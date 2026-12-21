@@ -1,0 +1,35 @@
+<!-- The compositor's privileged interfaces (roadmap M22.10, decision 0219),
+     answered only to the units allowed, each caller judged by its pidfd. -->
+<node>
+  <interface name="org.freedesktop.DBus.Introspectable">
+    <method name="Introspect">
+      <arg name="xml_data" type="s" direction="out"/>
+    </method>
+  </interface>
+  <interface name="org.freedesktop.DBus.Peer">
+    <method name="Ping"/>
+  </interface>
+  <!-- A picture of the screen, or of an area wholly on it: width by height
+       pixels of four bytes each, red, green, blue and alpha (the DRM format
+       ABGR8888), rows from the top, none padded, in a memory file sealed
+       against any change. Every picture is shown to the person by a flash;
+       captures are half a second apart. -->
+  <interface name="de.ts13.atomos.Compositor.Screenshot">
+    <method name="Screen">
+      <arg name="cursor" type="b" direction="in"/>
+      <arg name="picture_width" type="u" direction="out"/>
+      <arg name="picture_height" type="u" direction="out"/>
+      <arg name="pixels" type="h" direction="out"/>
+    </method>
+    <method name="Area">
+      <arg name="x" type="i" direction="in"/>
+      <arg name="y" type="i" direction="in"/>
+      <arg name="width" type="u" direction="in"/>
+      <arg name="height" type="u" direction="in"/>
+      <arg name="cursor" type="b" direction="in"/>
+      <arg name="picture_width" type="u" direction="out"/>
+      <arg name="picture_height" type="u" direction="out"/>
+      <arg name="pixels" type="h" direction="out"/>
+    </method>
+  </interface>
+</node>

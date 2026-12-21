@@ -76,6 +76,10 @@ impl Screen for Headless {
         self.refresh_millihertz
     }
 
+    fn renderer(&mut self) -> &mut Renderer {
+        &mut self.renderer
+    }
+
     /// Draws `desktop` and waits until the GPU is done, so that the time
     /// this takes is the frame's whole cost; it is shown at the first
     /// vertical blank after, and never two frames at one.

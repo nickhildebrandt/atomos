@@ -533,6 +533,7 @@ fn unit(shown: &Shown<'_>) -> Service {
         } else {
             Screen::NodesBound
         },
+        bus: None,
     });
     service.directories.state.push(STATE.to_owned());
     // Not on the layer underneath: the file system of its own it is bounded

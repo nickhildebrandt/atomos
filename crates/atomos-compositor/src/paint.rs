@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! One frame of the desktop drawn: the background, then every window's
-//! surfaces bottom to top, the popups, and the pointer's image last --
+//! surfaces bottom to top, the popups, a capture's flash, and the
+//! pointer's image last --
 //! what Mutter's stage paint does, with its cursor drawn by the GPU, before its
 //! effects, shadows and damage tracking, which come with the shell
 //! (`docs/desktop/ports/compositor.md`).
@@ -20,8 +21,21 @@ pub const BACKGROUND: Colour = Colour {
     alpha: 1.0,
 };
 
-/// Draws `desktop` on `frame`, an output of `size`, all of it.
+/// Draws `desktop` on `frame`, an output of `size`, all of it: the scene,
+/// a capture's flash over it where one shows, and the pointer.
 pub fn paint(desktop: &Desktop, frame: &mut Frame<'_>, size: Size) {
+    scene(desktop, frame, size);
+    if let Some((area, colour)) = desktop.flash() {
+        frame.fill(area, colour, &[area]);
+    }
+    cursor(desktop, frame, size);
+}
+
+/// Draws the background and every window's surfaces of `desktop` on
+/// `frame`, an output of `size`: what a frame shows but the pointer and
+/// the compositor's own indicators, and what a capture takes
+/// ([`crate::capture`]).
+pub fn scene(desktop: &Desktop, frame: &mut Frame<'_>, size: Size) {
     let whole = [Rect::of(size)];
     frame.clear(BACKGROUND, &whole);
     for (texture, place, shown) in desktop.visible() {
@@ -33,7 +47,13 @@ pub fn paint(desktop: &Desktop, frame: &mut Frame<'_>, size: Size) {
             &[rect(shown)],
         );
     }
+}
+
+/// Draws the pointer's image of `desktop`, where it shows one, on `frame`,
+/// an output of `size`.
+pub fn cursor(desktop: &Desktop, frame: &mut Frame<'_>, size: Size) {
     if let Some((texture, place)) = desktop.cursor() {
+        let whole = [Rect::of(size)];
         frame.draw(texture, Rect::of(texture.size()), rect(place), 1.0, &whole);
     }
 }
