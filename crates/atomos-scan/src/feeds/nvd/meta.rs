@@ -2,13 +2,18 @@
 
 //! The file NVD writes beside each feed, `<feed>.meta`: lines of
 //! `key:value` saying when the feed last changed, how large it is unpacked,
-//! and its SHA-256 unpacked -- what a feed fetched is held to.
+//! and its SHA-256 unpacked -- what a feed fetched is held to. The
+//! `.meta` of NVD's feed of recent changes says when NVD last published at
+//! all ([`crate::feeds::Dating::NewestPublication`]).
+
+use std::time::SystemTime;
 
 /// What a feed's `.meta` file says of it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Meta {
-    /// When the feed last changed, as NVD writes it.
-    pub modified: String,
+    /// When the feed last changed, as NVD's `lastModifiedDate` says it, in
+    /// NVD's zone: `2026-12-10T03:04:12-05:00`.
+    pub modified: SystemTime,
     /// How large the feed is, unpacked.
     pub size: u64,
     /// Its SHA-256, unpacked, in lowercase hexadecimal.
@@ -25,7 +30,8 @@ pub struct Unsaid(pub &'static str);
 /// # Errors
 ///
 /// [`Unsaid`], for a file that does not say the feed's modification, size
-/// or SHA-256 -- or says one in a form it is not.
+/// or SHA-256 -- or says one in a form it is not: a modification RFC 3339
+/// does not read among them.
 pub fn read(input: &str) -> Result<Meta, Unsaid> {
     let field = |name: &'static str| {
         input
@@ -40,7 +46,8 @@ pub fn read(input: &str) -> Result<Meta, Unsaid> {
         return Err(Unsaid("sha256"));
     }
     Ok(Meta {
-        modified: field("lastModifiedDate")?.to_owned(),
+        modified: crate::feeds::instant(field("lastModifiedDate")?)
+            .ok_or(Unsaid("lastModifiedDate"))?,
         size: field("size")?.parse().map_err(|_| Unsaid("size"))?,
         sha256,
     })
@@ -48,6 +55,8 @@ pub fn read(input: &str) -> Result<Meta, Unsaid> {
 
 #[cfg(test)]
 mod tests {
+    use std::time::{Duration, UNIX_EPOCH};
+
     use proptest::prelude::{any, proptest};
 
     use super::{Unsaid, read};
@@ -59,13 +68,18 @@ mod tests {
              gzSize:25226378\r\nsha256:8CEED23274C2C1AB207B6CFFCF13A71C2105D9331E8FF25C053BDBF85238224E\r\n",
         )
         .expect("a meta file");
-        assert_eq!(said.modified, "2026-12-10T03:04:12-05:00");
+        // 08:04:12 in UTC.
+        assert_eq!(
+            said.modified,
+            UNIX_EPOCH + Duration::from_secs(1_796_889_852)
+        );
         assert_eq!(said.size, 294_863_771);
         assert_eq!(
             said.sha256,
             "8ceed23274c2c1ab207b6cffcf13a71c2105d9331e8ff25c053bdbf85238224e"
         );
-        let whole = "lastModifiedDate:x\nsize:1\nsha256:".to_owned() + &"a".repeat(64);
+        let whole =
+            "lastModifiedDate:2026-12-10T03:04:12Z\nsize:1\nsha256:".to_owned() + &"a".repeat(64);
         assert!(read(&whole).is_ok());
         for (broken, unsaid) in [
             (
@@ -73,7 +87,12 @@ mod tests {
                 "lastModifiedDate",
             ),
             (
-                "lastModifiedDate:x\nsize:many\nsha256:".to_owned() + &"a".repeat(64),
+                "lastModifiedDate:x\nsize:1\nsha256:".to_owned() + &"a".repeat(64),
+                "lastModifiedDate",
+            ),
+            (
+                "lastModifiedDate:2026-12-10T03:04:12Z\nsize:many\nsha256:".to_owned()
+                    + &"a".repeat(64),
                 "size",
             ),
             (

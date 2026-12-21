@@ -388,9 +388,11 @@ entries! {
     NOT_ASSESSED = "not-assessed", Scan, false, false,
         "Part of an image could not be assessed for vulnerabilities";
     /// A feed older than a scan takes as today's knowledge: the feeds of an
-    /// earlier report, taken again (decision 0075).
+    /// earlier report, taken again (decision 0075), or a feed frozen at its
+    /// source, its content older than its publisher ever leaves it
+    /// (decision 0147).
     FEEDS_OUT_OF_DATE = "feeds-out-of-date", Scan, false, false,
-        "The scan's feeds are older than a day";
+        "The scan's feeds are not current";
     /// A unit a plain package's script enabled, left disabled: a plain
     /// package brings programs, and a service runs only through a module
     /// (Q-398).

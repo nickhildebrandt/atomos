@@ -99,12 +99,41 @@ fn scanned(at: &Path, arguments: &[&str]) -> (Option<i32>, String, String) {
     )
 }
 
+/// The feeds whose document says the moment it is of in its content: the
+/// test publisher writes each anew as of the moment it publishes it, so
+/// that its digest and its size change from run to run.
+const DATED_INSIDE: [&str; 3] = ["osv-debian-13", "cisa-kev", "first-epss"];
+
 /// A report as it was answered, with what changes from run to run -- when
-/// each feed was fetched, the publisher's port -- written as words.
+/// each feed was fetched, the moment its content is of, its publisher's
+/// date, the publisher's port, and the digest and size of a document dated
+/// inside -- written as words.
 fn steady(report: &str) -> String {
     let value: serde_json::Value = serde_json::from_str(report).expect("JSON");
     let mut steady = report.to_owned();
     for feed in value["result"]["feeds"].as_array().expect("its feeds") {
+        for (key, said) in [
+            ("dated", "<when its content is of>"),
+            ("modified", "<its publisher's date>"),
+        ] {
+            if let Some(moment) = feed[key].as_str() {
+                steady = steady.replace(
+                    &format!("\"{key}\": \"{moment}\""),
+                    &format!("\"{key}\": \"{said}\""),
+                );
+            }
+        }
+        if DATED_INSIDE.contains(&feed["feed"].as_str().expect("its name")) {
+            let sha256 = feed["sha256"].as_str().expect("its digest");
+            let at = steady.find(sha256).expect("its digest, written");
+            let (before, after) = steady.split_at(at);
+            let after = after.replacen(sha256, "<as published then>", 1).replacen(
+                &format!("\"size\": {},", feed["size"]),
+                "\"size\": \"<as published then>\",",
+                1,
+            );
+            steady = format!("{before}{after}");
+        }
         let fetched = feed["fetched"].as_str().expect("when");
         steady = steady.replace(fetched, "<when it was fetched>");
         steady = steady.replace(
@@ -248,8 +277,12 @@ fn an_image_with_a_finding_that_holds_it_back_is_reported_and_exits_four() {
     // its own: the fixtures' export.
     let row = report_line(&tables, "debian-security-tracker");
     let digest = hex::encode(atomos_cryptography::digest::sha256(&tracker));
-    let fetched = row.strip_suffix(&format!(" {digest}")).unwrap_or_default();
+    let moments = row.strip_suffix(&format!(" {digest}")).unwrap_or_default();
+    // When it was fetched, and the moment its content is of: its
+    // publisher's Last-Modified, as it published the export.
+    let (fetched, dated) = moments.split_once(' ').unwrap_or_default();
     assert!(fetched.len() == 20 && fetched.ends_with('Z'), "{row}");
+    assert!(dated.len() == 20 && dated.ends_with('Z'), "{row}");
 }
 
 #[test]
@@ -370,7 +403,9 @@ fn feeds_no_fetch_here_confirmed_leave_no_verdict() {
     published.publish(
         "/kev.json",
         atomos_testkit::published::Document {
-            body: b"{\"catalogVersion\": \"1\", \"vulnerabilities\": []}".to_vec(),
+            body: b"{\"catalogVersion\": \"1\", \"dateReleased\": \"2026-12-12T20:00:00Z\", \
+                \"vulnerabilities\": []}"
+                .to_vec(),
             ..atomos_testkit::published::Document::default()
         },
     );

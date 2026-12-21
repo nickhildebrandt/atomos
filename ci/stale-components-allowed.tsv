@@ -74,8 +74,6 @@ fuzz/corpus/read_https_head/ok.txt	caddy	Server: caddy	an input of the fuzz corp
 CONTRIBUTING.md	caddy	made Caddy the one ACME client	§12f's history: the rule of 2026-10-18, and what replaced it
 CONTRIBUTING.md	caddy	Caddy went with the apps (F12, 2026-12-08)	§12f's history: the rule of 2026-10-18, and what replaced it
 docs/boot/testd.md	caddy	Ninety, set for Caddy's certificates, went with Caddy.	history: the settling time once set for Caddy's certificates, and why it went
-docs/cli.md	caddy	86 findings, held by caddy	a scan recorded on 2026-12-14 against the live feeds, of a bill of materials that named Caddy then; recorded again with the next real run
-docs/cli.md	caddy	caddy 2.6.2-12 12 findings, held by caddy	a scan recorded on 2026-12-14 against the live feeds, of a bill of materials that named Caddy then; recorded again with the next real run
 docs/cli.md	podman	rootless Podman works there	a comparison: where rootless containers work, the sandbox works
 docs/cli.md	podman	(Docker's default one does, Podman's does not)	a comparison: which runtimes' seccomp profiles allow what the sandbox needs
 docs/modules/journal.md	caddy	Caddy, PostgreSQL, Podman and its containers	the dated record of the check of 2026-10-23, what it read then

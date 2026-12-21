@@ -14,7 +14,8 @@
 //! OSV publishes an ecosystem's records as one ZIP archive, `all.zip`, a
 //! JSON file each, read by atomos's own reader (decision 0135) within
 //! [`bounds`]: no record larger than [`LARGEST`], no more than [`ALL`]
-//! together, no central directory larger than [`DIRECTORY`].
+//! together, no central directory larger than [`DIRECTORY`]. The archive of
+//! an ecosystem is read for one release's records by [`archive`].
 
 use std::cmp::Ordering;
 
@@ -26,12 +27,12 @@ use serde::Deserialize;
 pub const LARGEST: u64 = 64 << 20;
 
 /// The most every entry of OSV's archive may inflate to, all of them
-/// together: Debian 13's thirty thousand records are some hundred and
-/// fifty megabytes.
+/// together: Debian's eighty-two thousand records, every release's, are
+/// 321 megabytes (measurement 0135).
 pub const ALL: u64 = 2 << 30;
 
-/// The largest central directory of OSV's archive read: Debian 13's is
-/// three megabytes.
+/// The largest central directory of OSV's archive read: Debian's, every
+/// release's, is under six megabytes (measurement 0135).
 pub const DIRECTORY: u64 = 256 << 20;
 
 /// The bounds OSV's archive of an ecosystem is read within: [`LARGEST`],
@@ -45,6 +46,8 @@ pub fn bounds() -> Limits {
         ..Limits::default()
     }
 }
+
+pub mod archive;
 
 /// One OSV record.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
@@ -63,6 +66,12 @@ pub struct Record {
     /// `DEBIAN-CVE-2024-6387` -- is about.
     #[serde(default)]
     pub upstream: Vec<String>,
+    /// When it last changed, RFC 3339, as the schema requires every record
+    /// to say: the newest of a release's records says how current the
+    /// archive is for it, and a record of the release that says none is
+    /// refused there ([`archive::read`]). Read where it is given: a record
+    /// of another release is not this scan's to judge.
+    pub modified: Option<String>,
     /// When it was withdrawn, where it was: a record that no longer holds.
     pub withdrawn: Option<String>,
     /// Its one line, where it has one.
@@ -310,6 +319,7 @@ mod tests {
         let record = read(RECORD.as_bytes()).expect("a record");
         assert_eq!(record.id, "CVE-2024-6387");
         assert_eq!(record.related, ["DSA-5724-1", "USN-6859-1"]);
+        assert_eq!(record.modified.as_deref(), Some("2024-09-18T03:26:40Z"));
         assert!(
             record.aliases.is_empty()
                 && record.upstream.is_empty()
@@ -319,7 +329,8 @@ mod tests {
         // OSV's record of Debian's advisory, as its archive of Debian 13
         // holds it: the CVEs it is about are its `upstream`.
         let advisory = read(
-            br#"{"id": "DSA-5724-1", "upstream": ["CVE-2024-6387", "DEBIAN-CVE-2024-6387"],
+            br#"{"id": "DSA-5724-1", "modified": "2024-07-01T13:00:00Z",
+                 "upstream": ["CVE-2024-6387", "DEBIAN-CVE-2024-6387"],
                  "affected": []}"#,
         )
         .expect("an advisory");
@@ -343,7 +354,8 @@ mod tests {
         // OSV's CVE-2016-0701, in its archive of Debian 13: a repository by
         // its commits, no package named.
         let unnamed = read(
-            br#"{"id": "CVE-2016-0701", "affected": [{"ranges": [{"type": "GIT",
+            br#"{"id": "CVE-2016-0701", "modified": "2024-07-01T13:00:00Z",
+                 "affected": [{"ranges": [{"type": "GIT",
                 "repo": "https://github.com/openssl/openssl", "events": [{"introduced": "0"}]}]}]}"#,
         )
         .expect("a record of commits");
@@ -352,6 +364,10 @@ mod tests {
             "matching no ecosystem"
         );
         let refused = read(b"{\"affected\": []}").expect_err("no identifier");
+        // A record that says no moment reads: whether it may is the
+        // archive's to judge, by the release it is of.
+        let undated = read(br#"{"id": "CVE-1", "affected": []}"#).expect("a record");
+        assert_eq!(undated.modified, None);
         assert!(
             refused
                 .to_string()

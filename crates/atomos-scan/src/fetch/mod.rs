@@ -18,9 +18,10 @@
 //! as it arrives and read as it is parsed, never held whole in memory, and
 //! held to that digest each time it is read. What the last fetch took of
 //! each feed is kept beside: what the next fetch asks whether it still is.
-//! And when each document was last confirmed current by its publisher:
-//! how old a report's feeds are is this machine's knowledge, never the
-//! report's word.
+//! And what this machine knows of each document ([`Taken`]): when its
+//! publisher last confirmed it current, and the moment its content is of,
+//! read as it is taken ([`Feed::dating`]) -- how old a report's feeds are
+//! is this machine's knowledge, never the report's word.
 //!
 //! **Taken again** exactly as an earlier report names them
 //! ([`Taking::Pinned`]), by their digests, nothing fetched: the same images
@@ -39,6 +40,7 @@ use std::time::{Duration, SystemTime};
 
 use atomos_cache::Store;
 use atomos_cache::usage::Usage;
+use serde::{Deserialize, Serialize};
 
 use self::arrival::{Received, Unreceived};
 use crate::feeds::nvd::{self, Assessment, Scored};
@@ -71,6 +73,8 @@ pub enum Taking {
 /// A feed as it was taken.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Taken {
+    /// The feed.
+    pub feed: Feed,
     /// What a report names of it.
     pub kept: Kept,
     /// Whether it is what was kept already: unchanged at its publisher, or
@@ -81,6 +85,26 @@ pub struct Taken {
     /// fetch here took it or found it unchanged -- none where no fetch here
     /// ever did.
     pub confirmed: Option<SystemTime>,
+    /// The moment its content is of, as [`Feed::dating`] says where it is
+    /// read, as this machine read it when its publisher last confirmed it:
+    /// none where its content says no credible one, where no fetch here
+    /// ever took it, or where a fetch took it unread -- [`Keeper::take`]
+    /// alone, which reads nothing; [`Keeper::feeds`] and
+    /// [`Keeper::assessments`] read what they take.
+    pub dated: Option<SystemTime>,
+}
+
+/// What this machine knows of a feed's document, kept under the feed's
+/// name and the document's digest ([`known_key`]): when its publisher last
+/// confirmed it current, as RFC 3339 says the moment, and the moment the
+/// feed's content is of, where it says one. By the feed as well as the
+/// digest: one archive of OSV's is the document of every release of its
+/// ecosystem, each release's content of a moment of its own.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+struct Known {
+    confirmed: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    dated: Option<String>,
 }
 
 /// Why a feed could not be taken.
@@ -223,24 +247,50 @@ impl Keeper {
             .and_then(|bytes| serde_json::from_slice(&bytes).ok())
     }
 
-    /// When the document of digest `sha256` was last confirmed current by
-    /// its publisher, as a fetch here found it.
-    fn confirmed(&self, sha256: &str) -> Option<SystemTime> {
-        let said = self.store.get(&confirmed_key(sha256)).ok()??;
-        atomos_engine::moment::of_recorded(std::str::from_utf8(&said).ok()?)
+    /// What this machine knows of `feed`'s document of digest `sha256`:
+    /// when a fetch here last found it current, and the moment the feed's
+    /// content is of -- none of either where no fetch here took it.
+    fn known(&self, feed: &str, sha256: &str) -> (Option<SystemTime>, Option<SystemTime>) {
+        let known = self
+            .store
+            .get(&known_key(feed, sha256))
+            .ok()
+            .flatten()
+            .and_then(|bytes| serde_json::from_slice::<Known>(&bytes).ok());
+        known.map_or((None, None), |known| {
+            (
+                atomos_engine::moment::of_recorded(&known.confirmed),
+                known
+                    .dated
+                    .as_deref()
+                    .and_then(atomos_engine::moment::of_recorded),
+            )
+        })
     }
 
-    /// `kept`, just fetched or found unchanged, remembered as the latest
-    /// of `feed` and as confirmed current now. Each under a key of its
-    /// own, written whole: two scans at once in one cache, in one process
-    /// or two, lose nothing of each other's.
+    /// `kept`, just fetched or found unchanged, remembered as the latest of
+    /// `feed`: what the next fetch asks whether it still is. Under a key of
+    /// its own, written whole, as every record here: two scans at once in
+    /// one cache, in one process or two, lose nothing of each other's.
     fn remembered(&self, feed: &Feed, kept: &Kept) -> Result<(), Error> {
         // Strings and numbers: it serialises.
         let text = serde_json::to_vec(kept).unwrap_or_default();
-        self.store.put(&latest_key(feed), &text)?;
+        Ok(self.store.put(&latest_key(feed), &text)?)
+    }
+
+    /// `taken`, just fetched or found unchanged and read, remembered as
+    /// confirmed current when it was fetched, its content of the moment it
+    /// says.
+    fn confirmed(&self, taken: &Taken) -> Result<(), Error> {
+        let known = Known {
+            confirmed: taken.kept.fetched.clone(),
+            dated: taken.kept.dated.clone(),
+        };
+        // Strings: it serialises.
+        let text = serde_json::to_vec(&known).unwrap_or_default();
         Ok(self
             .store
-            .put(&confirmed_key(&kept.sha256), kept.fetched.as_bytes())?)
+            .put(&known_key(&taken.kept.feed, &taken.kept.sha256), &text)?)
     }
 
     /// `feed`, taken as `taking` says.
@@ -253,15 +303,20 @@ impl Keeper {
         match taking {
             Taking::Pinned(pinned) => {
                 let name = feed.to_string();
-                let kept = pinned
+                let mut kept = pinned
                     .iter()
                     .find(|kept| kept.feed == name)
                     .cloned()
                     .ok_or(Error::Unpinned { feed: name })?;
+                // This machine's knowledge, never the report's word.
+                let (confirmed, dated) = self.known(&kept.feed, &kept.sha256);
+                kept.dated = dated.map(atomos_engine::moment::recorded);
                 Ok(Taken {
-                    confirmed: self.confirmed(&kept.sha256),
+                    feed: feed.clone(),
                     kept,
                     current: true,
+                    confirmed,
+                    dated,
                 })
             }
             Taking::Live => {
@@ -275,23 +330,39 @@ impl Keeper {
         }
     }
 
-    /// `feed`, taken as `taking` says, and its document read by `read`: a
-    /// document found unchanged at its publisher and not as it was kept is
-    /// fetched again, whole, and read again.
+    /// `feed`, taken as `taking` says, and its document read by `read`,
+    /// which says too the moment its content is of: a document found
+    /// unchanged at its publisher and not as it was kept is fetched again,
+    /// whole, and read again. A document fetched, or found unchanged, and
+    /// read is remembered as confirmed current, of the moment it says where
+    /// that is credible ([`crate::feeds::credible`]); one taken again is of
+    /// the moment this machine remembers, whatever it says.
     fn read<T>(
         &self,
         feed: &Feed,
         taking: &Taking,
-        read: impl Fn(&Taken) -> Result<T, Error>,
+        read: impl Fn(&Taken) -> Result<(T, Option<SystemTime>), Error>,
     ) -> Result<(T, Taken), Error> {
         let taken = self.take(feed, taking)?;
-        match read(&taken) {
+        let ((value, dated), mut taken) = match read(&taken) {
             Err(Error::Unkept { .. }) if *taking == Taking::Live && taken.current => {
                 let again = self.fetched(feed, None)?;
-                Ok((read(&again)?, again))
+                (read(&again)?, again)
             }
-            read => Ok((read?, taken)),
+            read => (read?, taken),
+        };
+        if *taking == Taking::Live {
+            // To the second, as a report says it and as it is remembered.
+            taken.kept.dated = crate::feeds::credible(dated, SystemTime::now())
+                .map(atomos_engine::moment::recorded);
+            taken.dated = taken
+                .kept
+                .dated
+                .as_deref()
+                .and_then(atomos_engine::moment::of_recorded);
+            self.confirmed(&taken)?;
         }
+        Ok((value, taken))
     }
 
     /// `feed`, fetched -- asked whether it changed since `last` -- kept,
@@ -304,9 +375,11 @@ impl Keeper {
         // To the second, as a report says it and as it is remembered.
         kept.fetched = atomos_engine::moment::recorded(SystemTime::now());
         let taken = Taken {
+            feed: feed.clone(),
             confirmed: atomos_engine::moment::of_recorded(&kept.fetched),
             kept,
             current,
+            dated: None,
         };
         self.remembered(feed, &taken.kept)?;
         Ok(taken)
@@ -406,10 +479,11 @@ impl Keeper {
                 url,
                 sha256,
                 size,
-                // Said once it is taken.
+                // Said once it is taken, and once it is read.
                 fetched: String::new(),
                 modified,
                 entity_tag,
+                dated: None,
             }));
         }
     }
@@ -466,10 +540,12 @@ impl Keeper {
         })
     }
 
-    /// The tracker and OSV's records of `ecosystem`, each of the source
-    /// packages `wanted` alone, CISA's catalogue and FIRST's scores, taken
-    /// as `taking` says -- the four at once, none waiting for another --
-    /// and read as they stream from the store.
+    /// The tracker and OSV's records of `ecosystem` -- a release's,
+    /// `Debian:13`, from OSV's archive of every release's -- each of the
+    /// source packages `wanted` alone, CISA's catalogue and FIRST's scores,
+    /// taken as `taking` says -- the four at once, none waiting for another
+    /// -- and read as they stream from the store, each dated as
+    /// [`Feed::dating`] says.
     ///
     /// # Errors
     ///
@@ -484,27 +560,47 @@ impl Keeper {
         let (tracker, osv, kev, epss) = std::thread::scope(|scope| {
             let osv = scope.spawn(|| {
                 self.read(&osv, taking, |taken| {
-                    document::records(&self.store, &taken.kept, ecosystem, wanted)
+                    let release = document::records(
+                        &self.store,
+                        &taken.kept,
+                        ecosystem,
+                        wanted,
+                        SystemTime::now(),
+                    )?;
+                    Ok((release.records, release.newest))
                 })
             });
             let kev = scope.spawn(|| {
                 self.read(&Feed::Kev, taking, |taken| {
-                    document::parsed(&self.store, &taken.kept, Form::Json, |input| {
-                        kev::read(input)
-                    })
+                    let catalogue =
+                        document::parsed(&self.store, &taken.kept, Form::Json, |input| {
+                            kev::read(input)
+                        })?;
+                    let released = catalogue.released;
+                    Ok((catalogue, Some(released)))
                 })
             });
             let epss = scope.spawn(|| {
                 self.read(&Feed::Epss, taking, |taken| {
-                    document::parsed(&self.store, &taken.kept, Form::Gzip, |input| {
+                    let scores = document::parsed(&self.store, &taken.kept, Form::Gzip, |input| {
                         epss::read(input)
-                    })
+                    })?;
+                    let moment = scores.scored;
+                    Ok((scores, Some(moment)))
                 })
             });
+            // Its export says no date of its own: its publisher's
+            // Last-Modified, as a fetch here received it.
             let tracker = self.read(&Feed::Tracker, taking, |taken| {
-                document::parsed(&self.store, &taken.kept, Form::Json, |input| {
+                let tracker = document::parsed(&self.store, &taken.kept, Form::Json, |input| {
                     tracker::read(input, wanted)
-                })
+                })?;
+                let modified = taken
+                    .kept
+                    .modified
+                    .as_deref()
+                    .and_then(crate::feeds::of_http_date);
+                Ok((tracker, modified))
             });
             (tracker, joined(osv), joined(kev), joined(epss))
         });
@@ -524,7 +620,8 @@ impl Keeper {
     }
 
     /// NVD's assessments of each CVE of `wanted`, from the feed of each of
-    /// its years -- four years at once -- and each feed as it was taken.
+    /// its years -- four years at once -- and each feed as it was taken,
+    /// dated by NVD's newest publication, which a fetch asks of NVD once.
     ///
     /// # Errors
     ///
@@ -536,13 +633,17 @@ impl Keeper {
         taking: &Taking,
     ) -> Result<Assessed, Error> {
         let years: Vec<u16> = years.iter().copied().collect();
+        let published = match taking {
+            Taking::Live if !years.is_empty() => Some(self.newest_publication()?),
+            _ => None,
+        };
         let mut assessed = BTreeMap::new();
         let mut taken = Vec::new();
         for batch in years.chunks(AT_ONCE) {
             let done: Vec<Result<(Vec<Scored>, Taken), Error>> = std::thread::scope(|scope| {
                 let running: Vec<_> = batch
                     .iter()
-                    .map(|year| scope.spawn(move || self.scored(*year, taking)))
+                    .map(|year| scope.spawn(move || self.scored(*year, taking, published)))
                     .collect();
                 running.into_iter().map(joined).collect()
             });
@@ -560,9 +661,24 @@ impl Keeper {
         Ok((assessed, taken))
     }
 
+    /// When NVD last published, as the `.meta` of its feed of recent
+    /// changes says: rewritten every two hours, it says whether NVD still
+    /// publishes, which a year's own feed, changed only when a CVE of that
+    /// year is, cannot ([`crate::feeds::Dating::NewestPublication`]).
+    fn newest_publication(&self) -> Result<SystemTime, Error> {
+        let modified = format!("{}/nvdcve-2.0-modified.json.gz", self.addresses.nvd);
+        Ok(self.meta("nvd-modified", &modified)?.modified)
+    }
+
     /// What NVD's feed of `year` says of every CVE of it: kept under its
-    /// digest, or read from it and kept.
-    fn scored(&self, year: u16, taking: &Taking) -> Result<(Vec<Scored>, Taken), Error> {
+    /// digest, or read from it and kept; of the moment NVD last `published`
+    /// where a fetch asked it.
+    fn scored(
+        &self,
+        year: u16,
+        taking: &Taking,
+        published: Option<SystemTime>,
+    ) -> Result<(Vec<Scored>, Taken), Error> {
         self.read(&Feed::Nvd(year), taking, |taken| {
             let reduced = reduced(&taken.kept.sha256);
             if let Some(scored) = self
@@ -570,7 +686,7 @@ impl Keeper {
                 .get(&reduced)?
                 .and_then(|bytes| serde_json::from_slice::<Vec<Scored>>(&bytes).ok())
             {
-                return Ok(scored);
+                return Ok((scored, published));
             }
             let scored = document::parsed(&self.store, &taken.kept, Form::Gzip, |input| {
                 nvd::read(input)
@@ -578,7 +694,7 @@ impl Keeper {
             // Strings, numbers and booleans: it serialises.
             self.store
                 .put(&reduced, &serde_json::to_vec(&scored).unwrap_or_default())?;
-            Ok(scored)
+            Ok((scored, published))
         })
     }
 }
@@ -603,10 +719,10 @@ fn latest_key(feed: &Feed) -> String {
     sha256(format!("atomos scan: the latest of {feed}").as_bytes())
 }
 
-/// The key when the document of digest `sha256` was last confirmed current
-/// is kept under.
-fn confirmed_key(sha256: &str) -> String {
-    self::sha256(format!("atomos scan: {sha256} confirmed current").as_bytes())
+/// The key what this machine knows of `feed`'s document of digest `sha256`
+/// is kept under ([`Known`]).
+fn known_key(feed: &str, sha256: &str) -> String {
+    self::sha256(format!("atomos scan: what is known of {feed} as {sha256}").as_bytes())
 }
 
 /// The key NVD's assessments of the feed of digest `sha256` are kept under,
@@ -617,8 +733,8 @@ pub fn reduced(sha256: &str) -> String {
 }
 
 /// Every entry of a scan's store the feeds `pinned` are kept under --
-/// each document, when it was confirmed current, and NVD's assessments of
-/// it reduced -- as references of the machine's cache: what a root of the
+/// each document, what is known of it, and NVD's assessments of it
+/// reduced -- as references of the machine's cache: what a root of the
 /// report that names them reaches (`atomos cache keep`).
 #[must_use]
 pub fn references(pinned: &[Kept]) -> std::collections::BTreeSet<atomos_cache::usage::Reference> {
@@ -628,7 +744,7 @@ pub fn references(pinned: &[Kept]) -> std::collections::BTreeSet<atomos_cache::u
         .flat_map(|kept| {
             [
                 kept.sha256.clone(),
-                confirmed_key(&kept.sha256),
+                known_key(&kept.feed, &kept.sha256),
                 reduced(&kept.sha256),
             ]
         })
@@ -644,7 +760,7 @@ fn sha256(bytes: &[u8]) -> String {
 #[cfg(test)]
 mod tests {
     use super::arrival::Unreceived;
-    use super::{Error, Keeper, confirmed_key, joined, reduced, references, sha256};
+    use super::{Error, Keeper, joined, known_key, reduced, references, sha256};
     use crate::feeds::{Addresses, Feed, Kept};
 
     #[test]
@@ -657,6 +773,7 @@ mod tests {
             fetched: "2026-12-15T09:00:00Z".to_owned(),
             modified: None,
             entity_tag: None,
+            dated: None,
         };
         let reached: Vec<String> = references(std::slice::from_ref(&kept))
             .into_iter()
@@ -667,7 +784,7 @@ mod tests {
             .collect();
         let mut expected = vec![
             kept.sha256.clone(),
-            confirmed_key(&kept.sha256),
+            known_key(&kept.feed, &kept.sha256),
             reduced(&kept.sha256),
         ];
         expected.sort();

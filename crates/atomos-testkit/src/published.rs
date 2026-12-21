@@ -21,6 +21,7 @@ use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::thread::JoinHandle;
+use std::time::SystemTime;
 
 use atomos_cryptography::tls::{Server, Uninterrupted};
 
@@ -120,21 +121,53 @@ impl Published {
         }
     }
 
-    /// The feeds of `atomos scan`'s fixtures in `directory` --
-    /// `crates/atomos-scan/data/feeds`, whose `make-fixtures.py`
-    /// says what each holds -- each published as its publisher publishes
-    /// it: the tracker at `/tracker/data/json`, gzip-encoded where a request
-    /// takes it; OSV's records of Debian 13 at `/osv/Debian:13/all.zip`;
-    /// NVD's feed of each of [`YEARS`] and its `.meta` under `/nvd/`; CISA's
-    /// catalogue at `/kev.json`, dated and untagged; FIRST's current scores
-    /// at `/epss/current.csv.gz`, a redirect to the day's. Every other is
-    /// tagged.
+    /// The feeds of `atomos scan`'s fixtures in `directory`, current now
+    /// ([`Published::feeds_at`]).
     ///
     /// # Panics
     ///
     /// If a fixture cannot be read.
     #[must_use]
     pub fn feeds(directory: &Path) -> Self {
+        Self::feeds_at(directory, SystemTime::now())
+    }
+
+    /// The feeds of `atomos scan`'s fixtures in `directory` --
+    /// `crates/atomos-scan/data/feeds`, whose `make-fixtures.py`
+    /// says what each holds -- each published as its publisher publishes
+    /// it, current at `at`, truncated to the second: the tracker at
+    /// `/tracker/data/json`, gzip-encoded where a request takes it, its
+    /// `Last-Modified` `at`; OSV's archive of Debian's records at
+    /// `/osv/Debian/all.zip`, the fixtures' records and one modified `at`;
+    /// NVD's feed of each of
+    /// [`YEARS`] and its `.meta` under `/nvd/`, and the `.meta` of its feed
+    /// of recent changes, last modified `at`; CISA's catalogue at
+    /// `/kev.json`, released `at`, dated and untagged; FIRST's current scores
+    /// at `/epss/current.csv.gz`, a redirect to the day's, scored `at`.
+    /// Every other is tagged.
+    ///
+    /// A live publisher's content is current: what each says of when it is
+    /// of is `at`, so that a scan judges the fixtures by their content as it
+    /// judges the publishers'.
+    ///
+    /// # Panics
+    ///
+    /// If a fixture cannot be read, or is not of its form.
+    #[must_use]
+    pub fn feeds_at(directory: &Path, at: SystemTime) -> Self {
+        // To the second it is in, never the next: a moment of the past.
+        let at = jiff::Timestamp::try_from(at)
+            .expect("a moment after 1970")
+            .round(
+                jiff::TimestampRound::new()
+                    .smallest(jiff::Unit::Second)
+                    .mode(jiff::RoundMode::Trunc),
+            )
+            .expect("truncated");
+        let moment = SystemTime::try_from(at).expect("a moment after 1970");
+        let http = jiff::fmt::rfc2822::DateTimePrinter::new()
+            .timestamp_to_rfc9110_string(&at)
+            .expect("a moment an HTTP date writes");
         let fixture = |name: &str| std::fs::read(directory.join(name)).expect("a fixture");
         let tagged = |body: Vec<u8>, tag: &str| Document {
             body,
@@ -146,12 +179,13 @@ impl Published {
             "/tracker/data/json",
             Document {
                 gzip: Some(fixture("tracker.json.gz")),
+                modified: Some(http.clone()),
                 ..tagged(fixture("tracker.json"), "tracker-1")
             },
         );
         published.publish(
-            "/osv/Debian:13/all.zip",
-            tagged(fixture("osv-debian-13.zip"), "osv-1"),
+            "/osv/Debian/all.zip",
+            tagged(osv_archive(directory, moment), "osv-1"),
         );
         for year in YEARS {
             published.publish(
@@ -169,25 +203,57 @@ impl Published {
                 },
             );
         }
+        // As NVD writes it: in its own zone.
+        let eastern = at.to_zoned_datetime(jiff::tz::TimeZone::fixed(jiff::tz::offset(-5)));
         published.publish(
-            "/kev.json",
+            "/nvd/nvdcve-2.0-modified.meta",
             Document {
-                body: fixture("kev.json"),
-                modified: Some("Fri, 11 Dec 2026 20:18:40 GMT".to_owned()),
+                body: format!(
+                    "lastModifiedDate:{}\r\nsize:1\r\nzipSize:1\r\ngzSize:1\r\nsha256:{}\r\n",
+                    eastern.strftime("%Y-%m-%dT%H:%M:%S%:z"),
+                    "0".repeat(64)
+                )
+                .into_bytes(),
                 ..Document::default()
             },
         );
+        // Released `at`: the fixture's one release, written anew.
+        let catalogue = String::from_utf8(fixture("kev.json")).expect("the catalogue");
+        let released = "\"dateReleased\": \"2026-12-11T20:18:40.5654Z\"";
+        assert!(catalogue.contains(released), "the fixture's release");
+        let catalogue = catalogue.replace(released, &format!("\"dateReleased\": \"{at}\""));
+        published.publish(
+            "/kev.json",
+            Document {
+                body: catalogue.into_bytes(),
+                modified: Some(http),
+                ..Document::default()
+            },
+        );
+        let day = at.strftime("%Y-%m-%d");
         published.publish(
             "/epss/current.csv.gz",
             Document {
                 status: Some(302),
-                location: Some("/epss/epss_scores-2026-12-13.csv.gz".to_owned()),
+                location: Some(format!("/epss/epss_scores-{day}.csv.gz")),
                 ..Document::default()
             },
         );
+        let mut scores = String::new();
+        flate2::read::GzDecoder::new(fixture("epss.csv.gz").as_slice())
+            .read_to_string(&mut scores)
+            .expect("the scores");
+        let (first, rest) = scores.split_once('\n').expect("a first line");
+        let model = first
+            .split(',')
+            .find(|pair| pair.starts_with("#model_version:"))
+            .expect("the model");
         published.publish(
-            "/epss/epss_scores-2026-12-13.csv.gz",
-            tagged(fixture("epss.csv.gz"), "epss-1"),
+            &format!("/epss/epss_scores-{day}.csv.gz"),
+            tagged(
+                gzipped(format!("{model},score_date:{at}\n{rest}").as_bytes()),
+                "epss-1",
+            ),
         );
         published
     }
@@ -198,6 +264,16 @@ impl Published {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .insert(path.to_owned(), document);
+    }
+
+    /// What `path` publishes, where it publishes anything.
+    #[must_use]
+    pub fn document(&self, path: &str) -> Option<Document> {
+        self.documents
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(path)
+            .cloned()
     }
 
     /// The address of `path`: `https://localhost:<port><path>`.
@@ -220,6 +296,87 @@ impl Published {
             .unwrap_or_else(PoisonError::into_inner)
             .clone()
     }
+}
+
+/// OSV's archive of Debian's records as it is published at `at`: the
+/// records of the fixtures in `directory`, each a file of `osv-debian/` --
+/// every Debian release's, as OSV's one archive of Debian holds them -- and
+/// OSV's record of the issue the tracker took up last, modified at `at`, of
+/// a package of Debian 13 an image of the fixtures does not hold: a live
+/// archive's newest record is hours old, and the fixtures' are of the past.
+/// Each file under its name, in the order of the names.
+///
+/// # Panics
+///
+/// If the fixtures' records cannot be read.
+fn osv_archive(directory: &Path, at: SystemTime) -> Vec<u8> {
+    let at = jiff::Timestamp::try_from(at).expect("a moment after 1970");
+    let mut files: Vec<(String, Vec<u8>)> = std::fs::read_dir(directory.join("osv-debian"))
+        .expect("the fixture's records")
+        .map(|entry| {
+            let path = entry.expect("a record").path();
+            let name = path
+                .file_name()
+                .and_then(|name| name.to_str())
+                .expect("a record's name")
+                .to_owned();
+            (name, std::fs::read(&path).expect("a record"))
+        })
+        .collect();
+    files.push((
+        "DEBIAN-CVE-2026-7.json".to_owned(),
+        format!(
+            concat!(
+                r#"{{"id": "DEBIAN-CVE-2026-7", "schema_version": "1.6.0", "modified": "{}", "#,
+                r#""details": "Taken up by the tracker last.", "#,
+                r#""affected": [{{"package": {{"name": "nginx", "ecosystem": "Debian:13"}}, "#,
+                r#""ranges": [{{"type": "ECOSYSTEM", "events": [{{"introduced": "0"}}]}}]}}]}}"#
+            ),
+            at
+        )
+        .into_bytes(),
+    ));
+    files.sort();
+    archive(&files)
+}
+
+/// A ZIP archive of `files`, as OSV's publisher writes one, by atomos's
+/// own writer (decision 0135): each file deflated, and every second one
+/// stored, so that a reader meets both.
+///
+/// # Panics
+///
+/// If the writer refuses a file: a name ZIP cannot hold.
+#[must_use]
+pub fn archive(files: &[(String, Vec<u8>)]) -> Vec<u8> {
+    use atomos_archive::zip::{Header, Method, Writer};
+    let mut writer = Writer::new(std::io::Cursor::new(Vec::new())).expect("a writer");
+    for (index, (name, bytes)) in files.iter().enumerate() {
+        let method = if index % 2 == 0 {
+            Method::Deflated
+        } else {
+            Method::Stored
+        };
+        let size = u64::try_from(bytes.len()).expect("a file's size");
+        writer
+            .put(
+                &Header {
+                    method,
+                    ..Header::file(name)
+                },
+                &mut bytes.as_slice(),
+                size,
+            )
+            .expect("written");
+    }
+    writer.finish().expect("finished").into_inner()
+}
+
+/// `bytes`, gzip-compressed.
+fn gzipped(bytes: &[u8]) -> Vec<u8> {
+    let mut encoder = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::best());
+    encoder.write_all(bytes).expect("compressed");
+    encoder.finish().expect("compressed")
 }
 
 impl Drop for Published {

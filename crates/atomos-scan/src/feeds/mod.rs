@@ -6,7 +6,7 @@
 //! | Feed | What it says | Its form |
 //! | --- | --- | --- |
 //! | [`Feed::Tracker`] | What each issue means for each Debian source package and release | JSON, served gzip-encoded |
-//! | [`Feed::Osv`] | Every OSV record of one ecosystem: Debian 13's | a ZIP archive of JSON records |
+//! | [`Feed::Osv`] | OSV's records of one release, from its ecosystem's archive of every release's | a ZIP archive of JSON records |
 //! | [`Feed::Nvd`] | The CVSS assessments of one year's CVEs | gzip of JSON, its `.meta` beside it |
 //! | [`Feed::Kev`] | The CVEs known to be exploited in the wild | JSON |
 //! | [`Feed::Epss`] | Every CVE's probability of exploitation | gzip of CSV |
@@ -16,8 +16,16 @@
 //! file says, and every one kept under its own SHA-256 -- named in a scan's
 //! report, so that a scan can be made again from exactly the same feeds
 //! ([`Kept`]).
+//!
+//! **Current is judged by the content, not by the fetch.** A fetch, or a
+//! `304 Not Modified`, shows a document reachable, not current: OSV stopped
+//! writing `Debian:13/all.zip` on 2024-10-04 and went on serving it. So each
+//! feed's content is dated by what it says of itself where its form says
+//! anything ([`Feed::dating`]) and held to how long its publisher is known
+//! to leave it unchanged ([`Feed::freshness_lifetime`], measurement 0135).
 
 use std::fmt;
+use std::time::{Duration, SystemTime};
 
 use serde::{Deserialize, Serialize};
 
@@ -32,7 +40,11 @@ pub mod tracker;
 pub enum Feed {
     /// Debian's security tracker's export.
     Tracker,
-    /// OSV's records of one ecosystem, by OSV's name for it: `Debian:13`.
+    /// OSV's records of one release, by OSV's name of its ecosystem:
+    /// `Debian:13`. Fetched from the archive OSV files every release of the
+    /// ecosystem under, `Debian/all.zip` -- it stopped writing an archive
+    /// of a release alone, `Debian:13/all.zip`, on 2024-10-04 -- and read
+    /// for the release's records: one archive, one feed a release.
     Osv(String),
     /// NVD's feed of one year's CVEs.
     Nvd(u16),
@@ -59,7 +71,8 @@ pub enum Form {
 pub struct Addresses {
     /// The tracker's export.
     pub tracker: String,
-    /// OSV's bucket, to which an ecosystem's `/<ecosystem>/all.zip` is added.
+    /// OSV's bucket, to which an ecosystem's `/<ecosystem>/all.zip` is
+    /// added: `/Debian/all.zip`.
     pub osv: String,
     /// NVD's feeds of version 2.0, to which `/nvdcve-2.0-<year>.json.gz`
     /// and `.meta` are added.
@@ -83,13 +96,84 @@ impl Default for Addresses {
     }
 }
 
+/// Where a feed's content says how current it is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Dating {
+    /// Nowhere in it: its publisher's `Last-Modified`, as a fetch here
+    /// received it. Debian's tracker's export, a map of packages, carries
+    /// no date of its own.
+    LastModified,
+    /// The newest `modified` of the records of the release's ecosystem:
+    /// OSV's archive, every record of which says when it last changed.
+    NewestRecord,
+    /// The catalogue's `dateReleased`.
+    Released,
+    /// The `score_date` its first line names.
+    ScoreDate,
+    /// NVD's newest publication: the `lastModifiedDate` of its feed of
+    /// recent changes, rewritten every two hours. A year's own feed changes
+    /// only when a CVE of that year does -- 2002's last on 2026-11-12 -- so
+    /// its own date says how old that year is, not whether NVD still
+    /// publishes.
+    NewestPublication,
+}
+
+impl fmt::Display for Dating {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(match self {
+            Self::LastModified => "its publisher's Last-Modified",
+            Self::NewestRecord => "the newest modified of the release's records",
+            Self::Released => "its dateReleased",
+            Self::ScoreDate => "its score_date",
+            Self::NewestPublication => "NVD's newest publication",
+        })
+    }
+}
+
 impl Feed {
+    /// Where its content says how current it is.
+    #[must_use]
+    pub fn dating(&self) -> Dating {
+        match self {
+            Self::Tracker => Dating::LastModified,
+            Self::Osv(_) => Dating::NewestRecord,
+            Self::Nvd(_) => Dating::NewestPublication,
+            Self::Kev => Dating::Released,
+            Self::Epss => Dating::ScoreDate,
+        }
+    }
+
+    /// How old its content may be and still be current: the longest its
+    /// publisher was measured to leave it unchanged (measurement 0135). The
+    /// tracker changed at least every 13 hours in the 77 days measured, OSV
+    /// rewrites Debian's records every three, FIRST scores every day and NVD
+    /// rewrites its recent changes every two hours: two days each, with
+    /// room. CISA releases its catalogue only when it adds to it or mends
+    /// it, went 18 days without at the longest since 2022 and 26 in its
+    /// first winter: three weeks, a trade between the two (decision 0147).
+    #[must_use]
+    pub fn freshness_lifetime(&self) -> Duration {
+        match self {
+            Self::Tracker | Self::Osv(_) | Self::Nvd(_) | Self::Epss => {
+                Duration::from_hours(2 * 24)
+            }
+            Self::Kev => Duration::from_hours(21 * 24),
+        }
+    }
+
     /// Where it is fetched from, of `addresses`.
     #[must_use]
     pub fn url(&self, addresses: &Addresses) -> String {
         match self {
             Self::Tracker => addresses.tracker.clone(),
-            Self::Osv(ecosystem) => format!("{}/{ecosystem}/all.zip", addresses.osv),
+            // The ecosystem's archive, where OSV files every release's
+            // records (<https://google.github.io/osv.dev/data/>).
+            Self::Osv(ecosystem) => {
+                let base = ecosystem
+                    .split_once(':')
+                    .map_or(ecosystem.as_str(), |(base, _)| base);
+                format!("{}/{base}/all.zip", addresses.osv)
+            }
             Self::Nvd(year) => format!("{}/nvdcve-2.0-{year}.json.gz", addresses.nvd),
             Self::Kev => addresses.kev.clone(),
             Self::Epss => addresses.epss.clone(),
@@ -129,13 +213,11 @@ impl fmt::Display for Feed {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Tracker => formatter.write_str("debian-security-tracker"),
-            Self::Osv(ecosystem) => {
-                write!(
-                    formatter,
-                    "osv-{}",
-                    ecosystem.to_ascii_lowercase().replace(':', "-")
-                )
-            }
+            Self::Osv(ecosystem) => write!(
+                formatter,
+                "osv-{}",
+                ecosystem.to_ascii_lowercase().replace(':', "-")
+            ),
             Self::Nvd(year) => write!(formatter, "nvd-{year}"),
             Self::Kev => formatter.write_str("cisa-kev"),
             Self::Epss => formatter.write_str("first-epss"),
@@ -166,11 +248,136 @@ pub struct Kept {
     /// what the next fetch asks whether it still is.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub entity_tag: Option<String>,
+    /// The moment its content is of, RFC 3339 in UTC, as [`Feed::dating`]
+    /// says where it is read, where it says one: what a scan judges how
+    /// current it is by. A report's word on it is never taken: a scan reads
+    /// it from this machine's record of the document ([`crate::fetch`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dated: Option<String>,
+}
+
+/// The moment an RFC 3339 date-time names, at any offset and to any
+/// fraction of a second: OSV's `2026-12-20T18:00:07.062642614Z`, CISA's
+/// `2026-12-18T19:46:51.5617Z`, NVD's `2026-12-20T12:00:07-05:00`. Read by
+/// jiff, which takes RFC 9557's extension of it as well -- a time zone
+/// named in brackets after the offset -- the offset still deciding the
+/// moment. None for anything else, a date-time of no offset among it.
+#[must_use]
+pub fn instant(text: &str) -> Option<SystemTime> {
+    let timestamp: jiff::Timestamp = text.trim().parse().ok()?;
+    SystemTime::try_from(timestamp).ok()
+}
+
+/// How far past this machine's clock the moment a feed's content says it
+/// is of may lie and still be credible: the publisher's clock and this
+/// machine's disagree, by seconds where both keep time.
+/// Beyond it the moment is no moment -- a publisher's clock gone wrong, or
+/// a date written to make a frozen feed look current -- and dates nothing
+/// ([`credible`]).
+pub const SKEW: Duration = Duration::from_hours(1);
+
+/// `dated`, the moment a feed's content says it is of, where it is credible
+/// at `now` by this machine's clock: no later than [`SKEW`] past it.
+#[must_use]
+pub fn credible(dated: Option<SystemTime>, now: SystemTime) -> Option<SystemTime> {
+    dated.filter(|dated| *dated <= now + SKEW)
+}
+
+/// The moment an HTTP date names (RFC 9110, 5.6.7): `Sun, 20 Dec 2026
+/// 17:44:58 GMT`, as a `Last-Modified` writes it -- the IMF-fixdate every
+/// sender must write. None for anything else, the obsolete RFC 850 and
+/// asctime forms among it: a feed dated by one is undated (decision
+/// 0147).
+#[must_use]
+pub fn of_http_date(text: &str) -> Option<SystemTime> {
+    static READER: jiff::fmt::rfc2822::DateTimeParser = jiff::fmt::rfc2822::DateTimeParser::new();
+    let timestamp = READER.parse_timestamp(text.trim()).ok()?;
+    SystemTime::try_from(timestamp).ok()
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{Addresses, Feed, Form};
+    use std::time::{Duration, UNIX_EPOCH};
+
+    use super::{Addresses, Dating, Feed, Form, SKEW, credible, instant, of_http_date};
+
+    #[test]
+    fn each_feed_is_dated_where_its_content_says_and_held_to_its_publishers_lifetime() {
+        let day = Duration::from_hours(24);
+        for (feed, dating, said, lifetime) in [
+            (
+                Feed::Tracker,
+                Dating::LastModified,
+                "its publisher's Last-Modified",
+                day * 2,
+            ),
+            (
+                Feed::Osv("Debian:13".to_owned()),
+                Dating::NewestRecord,
+                "the newest modified of the release's records",
+                day * 2,
+            ),
+            (
+                Feed::Nvd(2002),
+                Dating::NewestPublication,
+                "NVD's newest publication",
+                day * 2,
+            ),
+            (Feed::Kev, Dating::Released, "its dateReleased", day * 21),
+            (Feed::Epss, Dating::ScoreDate, "its score_date", day * 2),
+        ] {
+            assert_eq!(feed.dating(), dating, "{feed}");
+            assert_eq!(dating.to_string(), said);
+            assert_eq!(feed.freshness_lifetime(), lifetime, "{feed}");
+        }
+    }
+
+    #[test]
+    fn a_moment_is_read_as_each_publisher_writes_one_and_nothing_else() {
+        // 2026-12-20T18:00:07Z, as OSV, NVD and HTTP write it.
+        let moment = UNIX_EPOCH + Duration::from_secs(1_797_789_607);
+        assert_eq!(
+            instant("2026-12-20T18:00:07.062642614Z"),
+            Some(moment + Duration::from_nanos(62_642_614))
+        );
+        assert_eq!(instant(" 2026-12-20T13:00:07-05:00\r"), Some(moment));
+        assert_eq!(of_http_date("Sun, 20 Dec 2026 18:00:07 GMT"), Some(moment));
+        for unread in [
+            "",
+            "yesterday",
+            "2026-12-20",
+            "2026-12-20T18:00:07",
+            "2026-13-01T00:00:00Z",
+        ] {
+            assert_eq!(instant(unread), None, "{unread:?}");
+        }
+        for unread in ["", "2026-12-20T18:00:07Z", "Sun, 32 Dec 2026 18:00:07 GMT"] {
+            assert_eq!(of_http_date(unread), None, "{unread:?}");
+        }
+    }
+
+    #[test]
+    fn a_moment_past_its_receipt_by_more_than_clocks_disagree_dates_nothing() {
+        let received = UNIX_EPOCH + Duration::from_secs(1_797_789_607);
+        for credible_moment in [
+            received - Duration::from_hours(24),
+            received,
+            received + SKEW,
+        ] {
+            assert_eq!(
+                credible(Some(credible_moment), received),
+                Some(credible_moment)
+            );
+        }
+        let ahead = received + SKEW + Duration::from_secs(1);
+        assert_eq!(credible(Some(ahead), received), None);
+        assert_eq!(credible(None, received), None);
+        // RFC 9557's time zone in brackets: the offset decides the moment.
+        assert_eq!(
+            instant("2026-12-20T19:00:07+01:00[Europe/Berlin]"),
+            Some(received)
+        );
+    }
 
     #[test]
     fn every_feed_has_its_publishers_address_its_form_and_a_name_read_back() {
@@ -185,7 +392,7 @@ mod tests {
             (
                 Feed::Osv("Debian:13".to_owned()),
                 "osv-debian-13",
-                "https://osv-vulnerabilities.storage.googleapis.com/Debian:13/all.zip",
+                "https://osv-vulnerabilities.storage.googleapis.com/Debian/all.zip",
                 Form::Zip,
             ),
             (
@@ -212,8 +419,14 @@ mod tests {
             assert_eq!(feed.form(), form);
             assert_eq!(Feed::named(name), Some(feed));
         }
+        // Every release of an ecosystem from the ecosystem's one archive.
+        assert_eq!(
+            Feed::Osv("Debian:12".to_owned()).url(&addresses),
+            Feed::Osv("Debian:13".to_owned()).url(&addresses)
+        );
         for unknown in [
             "nvd-year",
+            "osv-debian",
             "osv-debian-",
             "osv-debian-x",
             "osv-alpine-3",

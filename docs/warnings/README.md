@@ -181,7 +181,7 @@ reason at every build, as every acknowledged warning is. They are marked
 | [`not-tested`](not-tested.md) | the test | The image was built and not tested | no |
 | [`prober-doubts-itself`](prober-doubts-itself.md) | the test | The prober's claims about itself did not all hold | no |
 | [`not-assessed`](not-assessed.md) | the scan | Part of an image could not be assessed for vulnerabilities | no |
-| [`feeds-out-of-date`](feeds-out-of-date.md) | the scan | The scan's feeds are older than a day | no |
+| [`feeds-out-of-date`](feeds-out-of-date.md) | the scan | The scan's feeds are not current | no |
 | [`package-unit-disabled`](package-unit-disabled.md) | notice | A package's unit is left disabled: a service runs only through a module | no |
 | [`feeds-reproduced`](feeds-reproduced.md) | notice | The scan took the feeds an earlier report names, and fetched none | no |
 | [`write-finished`](write-finished.md) | notice | A write of several files that a crash cut short was finished | no |

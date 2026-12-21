@@ -2,14 +2,19 @@
 
 //! What a scan holds of the images it was given, and what it says beside
 //! its report: whether every image was assessed, against feeds its
-//! publishers confirmed current within a day, and whether anything found
-//! holds an image back.
+//! publishers confirmed current within a day and whose content is current,
+//! and whether anything found holds an image back.
 //!
 //! A scan holds **no verdict** where it could not assess what it exists to
 //! assess -- any of an image's packages, or anything of an image at all --
-//! or where its feeds are older than [`AGE`]: a report of what was
-//! known then. That is a result of its own, never a pass: a pipeline that
-//! gates on the scan is not let through by what was never looked at, nor
+//! or where its feeds are old: confirmed by their publishers longer ago than
+//! [`AGE`], a report of what was known then; or of content older than its
+//! publisher ever leaves it ([`Feed::freshness_lifetime`]) -- a feed frozen
+//! at its source, however recently it was fetched, since a fetch or a `304
+//! Not Modified` shows a document reachable, not current (claim
+//! `scan:feed_content_age`). That is a result of its own, never a pass: a
+//! pipeline that gates on the scan is not let through by what was never
+//! looked at, nor
 //! by an old report's feeds handed to `--feeds` (decision 0075). A finding
 //! that holds an image back stands above it.
 
@@ -17,6 +22,7 @@ use std::time::{Duration, SystemTime};
 
 use atomos_config::warnings::{self, Warning};
 
+use crate::feeds::Feed;
 use crate::fetch::Taken;
 use crate::matching::Reason;
 use crate::report::{Image, Report};
@@ -63,6 +69,9 @@ pub fn judged(report: &Report, taken: &[Taken], now: SystemTime) -> Judged {
         warnings.push(said);
         incomplete = true;
     }
+    let frozen = frozen(taken);
+    incomplete |= !frozen.is_empty();
+    warnings.extend(frozen);
     let verdict = if report.blocking() > 0 {
         Verdict::Vulnerable
     } else if incomplete {
@@ -162,16 +171,13 @@ fn out_of_date(taken: &[Taken], now: SystemTime) -> Option<Warning> {
         .filter(|took| aged(took).is_none_or(|age| age > AGE))
         .max_by_key(|took| aged(took).unwrap_or(Duration::MAX))?;
     let text = match oldest.confirmed {
-        Some(confirmed) => {
-            let days = aged(oldest).unwrap_or_default().as_secs() / 86_400;
-            format!(
-                "{} was last confirmed current by its publisher {}, {days} {} ago: the report \
-                 is of what was known then",
-                oldest.kept.feed,
-                atomos_engine::moment::recorded(confirmed),
-                if days == 1 { "day" } else { "days" }
-            )
-        }
+        Some(confirmed) => format!(
+            "{} was last confirmed current by its publisher {}, {} ago: the report is of what \
+             was known then",
+            oldest.kept.feed,
+            atomos_engine::moment::recorded(confirmed),
+            ago(aged(oldest).unwrap_or_default())
+        ),
         None => format!(
             "{} of SHA-256 {} was never fetched here: how current it is cannot be told",
             oldest.kept.feed, oldest.kept.sha256
@@ -180,12 +186,111 @@ fn out_of_date(taken: &[Taken], now: SystemTime) -> Option<Warning> {
     Some(Warning::new(&warnings::FEEDS_OUT_OF_DATE, text))
 }
 
+/// `age`, as a person says how long ago: in whole hours below three days,
+/// where a day either way is half the age, and in whole days from there.
+fn ago(age: Duration) -> String {
+    let hours = age.as_secs() / 3_600;
+    match hours {
+        1 => "1 hour".to_owned(),
+        0 | 2..72 => format!("{hours} hours"),
+        _ => format!("{} days", hours / 24),
+    }
+}
+
+/// The warnings that feeds of `taken` are frozen at their source: content
+/// older than its publisher ever leaves it ([`Feed::freshness_lifetime`])
+/// at the moment its publisher confirmed it, or of no credible moment --
+/// however recently it was fetched. Measured at the confirmation, not at the
+/// judgement: a report's feeds taken again days later are old, which
+/// [`out_of_date`] says once, not frozen. One warning a cause: NVD's years
+/// are dated by one witness, its newest publication, so they are said in
+/// one. None for a feed no fetch here took, which [`out_of_date`] says.
+fn frozen(taken: &[Taken]) -> Vec<Warning> {
+    let (years, others): (Vec<&Taken>, Vec<&Taken>) = taken
+        .iter()
+        .partition(|took| matches!(took.feed, Feed::Nvd(_)));
+    let mut said: Vec<Warning> = others
+        .into_iter()
+        .filter_map(|took| frozen_as(took, &format!("{}'s content is", took.kept.feed)))
+        .collect();
+    // The years of no credible moment apart from those merely old: each
+    // group is said in the words of its own case.
+    let (undated, old): (Vec<&Taken>, Vec<&Taken>) = years
+        .into_iter()
+        .filter(|took| frozen_as(took, "").is_some())
+        .partition(|took| took.dated.is_none());
+    for group in [undated, old] {
+        said.extend(years_frozen(&group));
+    }
+    said
+}
+
+/// The one warning of `years`, NVD's year feeds frozen alike: by the name
+/// of one, or as NVD's years from the first to the last.
+fn years_frozen(years: &[&Taken]) -> Option<Warning> {
+    match years {
+        [] => None,
+        [one] => frozen_as(one, &format!("{}'s content is", one.kept.feed)),
+        [first, .., last] => frozen_as(
+            first,
+            &format!(
+                "the content of NVD's {} year feeds, {} to {}, is",
+                years.len(),
+                first.kept.feed,
+                last.kept.feed
+            ),
+        ),
+    }
+}
+
+/// The warning that `took` is frozen at its source, said of `subject`.
+fn frozen_as(took: &Taken, subject: &str) -> Option<Warning> {
+    let confirmed = took.confirmed?;
+    let dating = took.feed.dating();
+    let Some(dated) = took.dated else {
+        return Some(Warning::new(
+            &warnings::FEEDS_OUT_OF_DATE,
+            format!(
+                "{subject} of no credible moment by {dating}: how current it is cannot be told"
+            ),
+        ));
+    };
+    let age = confirmed.duration_since(dated).unwrap_or_default();
+    let lifetime = took.feed.freshness_lifetime();
+    (age > lifetime).then(|| {
+        Warning::new(
+            &warnings::FEEDS_OUT_OF_DATE,
+            format!(
+                "{subject} of {} by {dating}, {} before its publisher confirmed it {}: older \
+                 than the {} days {} is ever left unchanged, it is frozen at its source -- the \
+                 report is of what was known then",
+                atomos_engine::moment::recorded(dated),
+                ago(age),
+                atomos_engine::moment::recorded(confirmed),
+                lifetime.as_secs() / 86_400,
+                publisher(&took.feed),
+            ),
+        )
+    })
+}
+
+/// Whose `feed` is, as a person names it.
+fn publisher(feed: &Feed) -> &'static str {
+    match feed {
+        Feed::Tracker => "Debian's tracker",
+        Feed::Osv(_) => "OSV's archive",
+        Feed::Nvd(_) => "NVD",
+        Feed::Kev => "CISA's catalogue",
+        Feed::Epss => "FIRST's scoring",
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::time::{Duration, SystemTime};
 
     use super::{AGE, Verdict, judged};
-    use crate::feeds::Kept;
+    use crate::feeds::{Feed, Kept};
     use crate::fetch::Taken;
     use crate::finding::{Affected, Severity, Status, Vulnerability};
     use crate::matching::{Reason, Unassessed};
@@ -237,8 +342,11 @@ mod tests {
         }
     }
 
+    /// `feed` as a scan took it, confirmed current by its publisher at
+    /// `confirmed`, its content of that moment too.
     fn taken(feed: &str, confirmed: Option<SystemTime>) -> Taken {
         Taken {
+            feed: Feed::named(feed).expect("a feed"),
             kept: Kept {
                 feed: feed.to_owned(),
                 url: String::new(),
@@ -247,9 +355,20 @@ mod tests {
                 fetched: String::new(),
                 modified: None,
                 entity_tag: None,
+                dated: None,
             },
             current: true,
             confirmed,
+            dated: confirmed,
+        }
+    }
+
+    /// `feed` as a scan took it, confirmed current at `confirmed`, its
+    /// content of `dated`.
+    fn dated(feed: &str, confirmed: SystemTime, dated: Option<SystemTime>) -> Taken {
+        Taken {
+            dated,
+            ..taken(feed, Some(confirmed))
         }
     }
 
@@ -419,7 +538,17 @@ mod tests {
             &[taken("cisa-kev", Some(now - day - Duration::from_secs(60)))],
             now,
         );
-        assert!(said(&one)[0].contains(", 1 day ago"), "{:?}", said(&one));
+        assert!(said(&one)[0].contains(", 24 hours ago"), "{:?}", said(&one));
+        // In hours below three days, where a day either way is half the age.
+        for (age, said) in [
+            (Duration::from_secs(3_599), "0 hours"),
+            (Duration::from_hours(1), "1 hour"),
+            (Duration::from_hours(71), "71 hours"),
+            (Duration::from_hours(72), "3 days"),
+            (Duration::from_hours(47 + 24 * 3), "4 days"),
+        ] {
+            assert_eq!(super::ago(age), said);
+        }
         let never = judged(
             &report(vec![image(1, &[], &[])]),
             &[
@@ -440,5 +569,206 @@ mod tests {
         // A critical finding stands above old feeds.
         let vulnerable = judged(&report(vec![image(1, &[], &[critical()])]), &feeds, now);
         assert_eq!(vulnerable.verdict, Verdict::Vulnerable);
+    }
+
+    /// The claim `scan:feed_content_age`: a feed whose content is older
+    /// than its publisher ever leaves it gives no verdict, however recently
+    /// it was fetched -- OSV's archive of Debian 13 as it was served,
+    /// fetched a minute ago and last changed on 2024-10-04. Its negative
+    /// counterpart: content within that is a verdict. And its breaker, the
+    /// age taken from the fetch alone, which lets the frozen archive pass.
+    #[test]
+    fn scan_feed_content_age_a_feed_frozen_at_its_source_holds_no_verdict_however_fetched() {
+        let now = SystemTime::UNIX_EPOCH + Duration::from_secs(1_797_789_607);
+        let fetched = now - Duration::from_secs(60);
+        let frozen_since = SystemTime::UNIX_EPOCH + Duration::from_secs(1_728_057_204);
+        let clean = || report(vec![image(3, &[], &[])]);
+        let frozen = dated("osv-debian-13", fetched, Some(frozen_since));
+        let claim = judged(&clean(), std::slice::from_ref(&frozen), now);
+        assert_eq!(claim.verdict, Verdict::Incomplete);
+        assert_eq!(
+            said(&claim),
+            [
+                "feeds-out-of-date osv-debian-13's content is of 2024-10-04T15:53:24Z by the \
+                 newest modified of the release's records, 807 days before its publisher \
+                 confirmed it 2026-12-20T17:59:07Z: older than the 2 days OSV's archive is ever \
+                 left unchanged, it is frozen at its source -- the report is of what was known \
+                 then"
+            ]
+        );
+        // The negative counterpart: content of three hours ago, a verdict.
+        let current = dated(
+            "osv-debian-13",
+            fetched,
+            Some(now - Duration::from_hours(3)),
+        );
+        let holds = judged(&clean(), std::slice::from_ref(&current), now);
+        assert_eq!((holds.verdict, holds.warnings.len()), (Verdict::Holds, 0));
+        // The breaker: the age taken from the fetch alone -- the archive
+        // dated by when it was fetched -- and the frozen archive passes.
+        let broken = Taken {
+            dated: frozen.confirmed,
+            ..frozen
+        };
+        assert_eq!(
+            judged(&clean(), &[broken], now).verdict,
+            Verdict::Holds,
+            "the flaw the claim exists to catch"
+        );
+    }
+
+    #[test]
+    fn each_feed_is_held_to_its_own_publishers_freshness_lifetime() {
+        let now = SystemTime::UNIX_EPOCH + Duration::from_secs(1_797_789_607);
+        let day = Duration::from_hours(24);
+        let clean = || report(vec![image(3, &[], &[])]);
+        // CISA's catalogue goes weeks without a release: twenty days old is
+        // current, twenty-two is not.
+        for (feed, current, frozen) in [
+            ("cisa-kev", day * 20, day * 22),
+            ("debian-security-tracker", day, day * 3),
+            ("first-epss", day, day * 3),
+            ("nvd-2002", day, day * 3),
+        ] {
+            let fresh = judged(&clean(), &[dated(feed, now, Some(now - current))], now);
+            assert_eq!(fresh.verdict, Verdict::Holds, "{feed}");
+            let old = judged(&clean(), &[dated(feed, now, Some(now - frozen))], now);
+            assert_eq!(old.verdict, Verdict::Incomplete, "{feed}");
+        }
+        let kev = judged(
+            &clean(),
+            &[dated("cisa-kev", now, Some(now - day * 22))],
+            now,
+        );
+        assert!(
+            said(&kev)[0].contains(
+                " by its dateReleased, 22 days before its publisher confirmed it \
+                 2026-12-20T18:00:07Z: older than the 21 days CISA's catalogue is ever left"
+            ),
+            "{:?}",
+            said(&kev)
+        );
+        let nvd = judged(
+            &clean(),
+            &[dated("nvd-2002", now, Some(now - day * 3))],
+            now,
+        );
+        assert!(
+            said(&nvd)[0].contains("by NVD's newest publication")
+                && said(&nvd)[0].contains("the 2 days NVD is ever left unchanged"),
+            "{:?}",
+            said(&nvd)
+        );
+        // A moment ahead of the clock is no age at all.
+        let ahead = judged(&clean(), &[dated("first-epss", now, Some(now + day))], now);
+        assert_eq!(ahead.verdict, Verdict::Holds);
+        // Each feed frozen is said, after the oldest confirmation.
+        let both = judged(
+            &clean(),
+            &[
+                dated("debian-security-tracker", now, Some(now - day * 3)),
+                taken("cisa-kev", Some(now - day * 2)),
+                dated("first-epss", now, Some(now - day * 4)),
+            ],
+            now,
+        );
+        let ids: Vec<String> = said(&both)
+            .iter()
+            .map(|text| {
+                text.split_whitespace()
+                    .nth(1)
+                    .unwrap_or_default()
+                    .to_owned()
+            })
+            .collect();
+        assert_eq!(
+            ids,
+            ["cisa-kev", "debian-security-tracker's", "first-epss's"]
+        );
+        assert!(said(&both)[2].contains("FIRST's scoring is ever left"));
+    }
+
+    #[test]
+    fn a_cause_is_said_once_however_many_feeds_it_reaches() {
+        let confirmed = SystemTime::UNIX_EPOCH + Duration::from_secs(1_797_789_607);
+        let day = Duration::from_hours(24);
+        let clean = || report(vec![image(3, &[], &[])]);
+        // Current feeds taken again three days on, as `--feeds` takes a
+        // report's: the report is old, said once -- nothing is frozen.
+        let current: Vec<Taken> = [
+            "debian-security-tracker",
+            "osv-debian-13",
+            "cisa-kev",
+            "first-epss",
+            "nvd-2004",
+            "nvd-2005",
+            "nvd-2026",
+        ]
+        .into_iter()
+        .map(|feed| dated(feed, confirmed, Some(confirmed - Duration::from_hours(3))))
+        .collect();
+        let again = judged(&clean(), &current, confirmed + day * 3);
+        assert_eq!(again.verdict, Verdict::Incomplete);
+        assert_eq!(said(&again).len(), 1, "{:?}", said(&again));
+        assert!(said(&again)[0].contains("was last confirmed current by its publisher"));
+        // NVD's years, dated by one witness gone quiet: one warning for all.
+        let years: Vec<Taken> = ["nvd-2004", "nvd-2005", "nvd-2026"]
+            .into_iter()
+            .map(|feed| dated(feed, confirmed, Some(confirmed - day * 3)))
+            .collect();
+        let quiet = judged(&clean(), &years, confirmed);
+        assert_eq!(
+            said(&quiet),
+            [
+                "feeds-out-of-date the content of NVD's 3 year feeds, nvd-2004 to nvd-2026, is of \
+                 2026-12-17T18:00:07Z by NVD's newest publication, 3 days before its publisher \
+                 confirmed it 2026-12-20T18:00:07Z: older than the 2 days NVD is ever left \
+                 unchanged, it is frozen at its source -- the report is of what was known then"
+            ]
+        );
+        // A year of no credible moment beside them is said apart, in its
+        // own words.
+        let mut mixed = years.clone();
+        mixed.push(dated("nvd-2027", confirmed, None));
+        let mixed = said(&judged(&clean(), &mixed, confirmed));
+        assert_eq!(mixed.len(), 2, "{mixed:?}");
+        assert!(
+            mixed[0].starts_with(
+                "feeds-out-of-date nvd-2027's content is of no credible moment by NVD's newest \
+                 publication"
+            ),
+            "{mixed:?}"
+        );
+        assert!(mixed[1].contains("NVD's 3 year feeds, nvd-2004 to nvd-2026"));
+        // And one year alone, by its name.
+        let one = judged(&clean(), &years[..1], confirmed);
+        assert!(
+            said(&one)[0].starts_with("feeds-out-of-date nvd-2004's content is of "),
+            "{:?}",
+            said(&one)
+        );
+    }
+
+    #[test]
+    fn content_that_says_no_moment_it_is_of_holds_no_verdict() {
+        let now = SystemTime::UNIX_EPOCH + Duration::from_secs(1_797_789_607);
+        let clean = || report(vec![image(3, &[], &[])]);
+        let undated = judged(
+            &clean(),
+            &[dated("debian-security-tracker", now, None)],
+            now,
+        );
+        assert_eq!(undated.verdict, Verdict::Incomplete);
+        assert_eq!(
+            said(&undated),
+            [
+                "feeds-out-of-date debian-security-tracker's content is of no credible moment by \
+                 its publisher's Last-Modified: how current it is cannot be told"
+            ]
+        );
+        // Never fetched here: said once, as never fetched.
+        let never = judged(&clean(), &[taken("osv-debian-13", None)], now);
+        assert_eq!(never.warnings.len(), 1);
+        assert!(said(&never)[0].contains("was never fetched here"));
     }
 }

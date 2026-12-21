@@ -3,7 +3,10 @@
 //! The real feeds, fetched from their publishers over the network: what the
 //! scan reads of each still reads as each publisher writes it today -- the
 //! test that found OSV's records of commits alone, FIRST's scientific
-//! notation and NVD's SSVC decisions beside its CVSS.
+//! notation and NVD's SSVC decisions beside its CVSS -- and each is current
+//! by what its content says, within the freshness lifetime measurement 0135
+//! gives its publisher: a publisher that stops writing a path, as OSV did
+//! `Debian:13/all.zip` on 2024-10-04, fails it.
 //!
 //! Behind the `network` feature, because it fetches some hundreds of
 //! megabytes from five publishers: `cargo test -p atomos-scan --features
@@ -12,9 +15,29 @@
 #![cfg(feature = "network")]
 
 use std::collections::BTreeSet;
+use std::time::SystemTime;
 
 use atomos_scan::feeds::Addresses;
-use atomos_scan::fetch::{Keeper, Taking};
+use atomos_scan::fetch::{Keeper, Taken, Taking};
+
+/// That `taken` is current by its content: dated, and no older than its
+/// publisher is ever left unchanged.
+fn current(taken: &[Taken]) {
+    let now = SystemTime::now();
+    for took in taken {
+        let dated = took
+            .dated
+            .unwrap_or_else(|| panic!("{} says no moment its content is of", took.kept.feed));
+        let age = now.duration_since(dated).unwrap_or_default();
+        assert!(
+            age <= took.feed.freshness_lifetime(),
+            "{} is of {:?}, {} hours old",
+            took.kept.feed,
+            took.kept.dated,
+            age.as_secs() / 3600
+        );
+    }
+}
 
 /// The real feeds, from their publishers: what the scan reads of each still
 /// reads. Run with `--features network`.
@@ -36,7 +59,8 @@ fn the_publishers_feeds_are_fetched_and_read_as_they_are_today() {
     assert!(feeds.records.len() > 100);
     assert!(feeds.catalogue.entries.contains_key("CVE-2021-44228"));
     assert!(feeds.scores.scores.len() > 100_000);
-    let (assessed, _) = keeper
+    current(&feeds.taken);
+    let (assessed, assessing) = keeper
         .assessments(
             &BTreeSet::from(["CVE-2024-6387".to_owned()]),
             &BTreeSet::from([2024]),
@@ -44,4 +68,5 @@ fn the_publishers_feeds_are_fetched_and_read_as_they_are_today() {
         )
         .expect("NVD's assessments");
     assert!(assessed.contains_key("CVE-2024-6387"));
+    current(&assessing);
 }

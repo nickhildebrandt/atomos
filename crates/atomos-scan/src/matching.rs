@@ -884,20 +884,23 @@ mod tests {
             // The same as the tracker's: named beside it, with its advisory.
             record(
                 r#"
-                  {"id": "CVE-2024-6387", "related": ["DSA-5724-1", "USN-6859-1"],
+                  {"id": "CVE-2024-6387", "modified": "2026-01-01T00:00:00Z",
+                   "related": ["DSA-5724-1", "USN-6859-1"],
                     "affected": [{"package": {"ecosystem": "Debian:13", "name": "openssh"},
                     "ranges": [{"type": "ECOSYSTEM", "events": [{"introduced": "0"}, {"fixed": "1:9.7p1-7"}]}]}]}"#,
             ),
             // Assessed by the tracker as not there: the tracker's word stands.
             record(
                 r#"
-                  {"id": "CVE-2023-1", "affected": [{"package": {"ecosystem": "Debian:13", "name": "openssh"},
+                  {"id": "CVE-2023-1", "modified": "2026-01-01T00:00:00Z",
+                   "affected": [{"package": {"ecosystem": "Debian:13", "name": "openssh"},
                     "ranges": [{"type": "ECOSYSTEM", "events": [{"introduced": "0"}]}]}]}"#,
             ),
             // The tracker's own record under OSV's name, by its alias.
             record(
                 r#"
-                  {"id": "DEBIAN-CVE-2025-9", "aliases": ["CVE-2025-9"], "summary": "new",
+                  {"id": "DEBIAN-CVE-2025-9", "modified": "2026-01-01T00:00:00Z",
+                   "aliases": ["CVE-2025-9"], "summary": "new",
                     "affected": [{"package": {"ecosystem": "Debian:13", "name": "openssh"},
                     "ranges": [{"type": "ECOSYSTEM", "events": [{"introduced": "0"}, {"fixed": "1:9.9p1-1"}]}]},
                     {"package": {"ecosystem": "Debian:12", "name": "openssh"}, "versions": ["1:9.2p1-2"]}]}"#,
@@ -906,23 +909,27 @@ mod tests {
             // one withdrawn.
             record(
                 r#"
-                  {"id": "CVE-2025-10", "details": "open", "affected": [{"package":
+                  {"id": "CVE-2025-10", "modified": "2026-01-01T00:00:00Z",
+                   "details": "open", "affected": [{"package":
                     {"ecosystem": "Debian:13", "name": "openssh"}, "versions": ["1:9.2p1-2"]}]}"#,
             ),
             record(
                 r#"
-                  {"id": "GHSA-1", "affected": [{"package": {"ecosystem": "Debian:13", "name": "openssh"},
+                  {"id": "GHSA-1", "modified": "2026-01-01T00:00:00Z",
+                   "affected": [{"package": {"ecosystem": "Debian:13", "name": "openssh"},
                     "versions": ["1:9.2p1-2"]}, {"package": {"ecosystem": "Debian:13", "name": "zlib"}}]}"#,
             ),
             record(
                 r#"
-                  {"id": "CVE-2025-11", "withdrawn": "2025-01-01T00:00:00Z", "affected": [{"package":
+                  {"id": "CVE-2025-11", "modified": "2026-01-01T00:00:00Z",
+                   "withdrawn": "2025-01-01T00:00:00Z", "affected": [{"package":
                     {"ecosystem": "Debian:13", "name": "openssh"}, "versions": ["1:9.2p1-2"]}]}"#,
             ),
             // Fixed below the version held.
             record(
                 r#"
-                  {"id": "CVE-2020-1", "affected": [{"package": {"ecosystem": "Debian:13", "name": "openssh"},
+                  {"id": "CVE-2020-1", "modified": "2026-01-01T00:00:00Z",
+                   "affected": [{"package": {"ecosystem": "Debian:13", "name": "openssh"},
                     "ranges": [{"type": "ECOSYSTEM", "events": [{"introduced": "0"}, {"fixed": "1:8.0p1-1"}]}]}]}"#,
             ),
             // Debian's advisory and OSV's record of the tracker's, as OSV's
@@ -930,13 +937,15 @@ mod tests {
             // `upstream`, and each is the tracker's finding, not one more.
             record(
                 r#"
-                  {"id": "DSA-5724-1", "upstream": ["CVE-2024-6387", "DEBIAN-CVE-2024-6387"],
+                  {"id": "DSA-5724-1", "modified": "2026-01-01T00:00:00Z",
+                   "upstream": ["CVE-2024-6387", "DEBIAN-CVE-2024-6387"],
                     "affected": [{"package": {"ecosystem": "Debian:13", "name": "openssh"},
                     "ranges": [{"type": "ECOSYSTEM", "events": [{"introduced": "0"}, {"fixed": "1:9.7p1-7"}]}]}]}"#,
             ),
             record(
                 r#"
-                  {"id": "DEBIAN-CVE-2024-6387", "upstream": ["CVE-2024-6387"],
+                  {"id": "DEBIAN-CVE-2024-6387", "modified": "2026-01-01T00:00:00Z",
+                   "upstream": ["CVE-2024-6387"],
                     "affected": [{"package": {"ecosystem": "Debian:13", "name": "openssh"},
                     "ranges": [{"type": "ECOSYSTEM", "events": [{"introduced": "0"}, {"fixed": "1:9.7p1-7"}]}]}]}"#,
             ),
@@ -944,7 +953,8 @@ mod tests {
             // not know -- found under its CVE, the advisory its other name.
             record(
                 r#"
-                  {"id": "DSA-9999-1", "upstream": ["CVE-2023-2", "CVE-2025-12"], "summary": "two",
+                  {"id": "DSA-9999-1", "modified": "2026-01-01T00:00:00Z",
+                   "upstream": ["CVE-2023-2", "CVE-2025-12"], "summary": "two",
                     "affected": [{"package": {"ecosystem": "Debian:13", "name": "openssh"},
                     "ranges": [{"type": "ECOSYSTEM", "events": [{"introduced": "0"}, {"fixed": "1:9.9p1-1"}]}]}]}"#,
             ),
@@ -953,7 +963,8 @@ mod tests {
             // it.
             record(
                 r#"
-                  {"id": "CVE-2008-3844", "affected": [{"package": {"ecosystem": "Debian:13", "name": "openssh"},
+                  {"id": "CVE-2008-3844", "modified": "2026-01-01T00:00:00Z",
+                   "affected": [{"package": {"ecosystem": "Debian:13", "name": "openssh"},
                     "ranges": [{"type": "ECOSYSTEM", "events": [{"introduced": "0"}, {"fixed": "1:9.0p1-1"}]}]}]}"#,
             ),
         ]
@@ -1045,7 +1056,8 @@ mod tests {
         let zfs = |id: &str, events: &str, versions: &str| {
             record(&format!(
                 concat!(
-                    "{{\"id\": \"{}\", \"affected\": [{{\"package\": ",
+                    "{{\"id\": \"{}\", \"modified\": \"2026-01-01T00:00:00Z\", ",
+                    "\"affected\": [{{\"package\": ",
                     "{{\"ecosystem\": \"Debian:13\", \"name\": \"zfs-linux\"}}, ",
                     "\"ranges\": [{{\"type\": \"ECOSYSTEM\", \"events\": {}}}], ",
                     "\"versions\": {}}}]}}"
@@ -1181,6 +1193,7 @@ mod tests {
         .into();
         let catalogue = Catalogue {
             version: "1".to_owned(),
+            released: std::time::UNIX_EPOCH,
             entries: [(
                 "CVE-2024-6387".to_owned(),
                 Exploited {
@@ -1197,7 +1210,7 @@ mod tests {
         };
         let scores = Scores {
             model: "v".to_owned(),
-            scored: "d".to_owned(),
+            scored: std::time::SystemTime::UNIX_EPOCH,
             scores: [
                 ("CVE-2008-3844".to_owned(), likely(5)),
                 ("CVE-2024-6387".to_owned(), likely(90_000)),

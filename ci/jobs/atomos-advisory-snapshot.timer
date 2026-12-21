@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: Apache-2.0
+# The advisory snapshot's schedule: every six hours, and at once after a
+# start that missed one, so that the 24 hours a copy is current are never
+# reached by a machine that is up (CONTRIBUTING section 10, "The advisory
+# snapshot, a portable job").
+[Unit]
+Description=Refresh the local RustSec advisory snapshot of the atomos CI
+
+[Timer]
+OnCalendar=00/6:00
+RandomizedDelaySec=15min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

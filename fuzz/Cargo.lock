@@ -546,6 +546,7 @@ dependencies = [
  "atomos-journal",
  "flate2",
  "hex",
+ "jiff",
  "serde",
  "serde_json",
  "thiserror",
@@ -616,11 +617,14 @@ dependencies = [
 name = "atomos-testkit"
 version = "0.1.0"
 dependencies = [
+ "atomos-archive",
  "atomos-cryptography",
  "atomos-image",
  "atomos-journal",
  "atomos-qemu",
  "atomos-syscall",
+ "flate2",
+ "jiff",
  "thiserror",
  "tracing",
 ]

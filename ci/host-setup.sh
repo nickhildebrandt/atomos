@@ -117,6 +117,14 @@ runuser -l "$who" -c \
      && cargo install --locked cargo-afl --version 0.18.2 \
      && cargo afl config --build"
 
+# The local advisory snapshot the deps stage judges against, refreshed now
+# and by its timer from here on, at least daily (CONTRIBUTING §10, "The
+# advisory snapshot, a portable job"): stages 1 and 2 never fetch it.
+runuser -l "$who" -c \
+    "cd $(printf '%q' "$checkout") \
+     && python3 -I ci/advisory-snapshot.py refresh \
+     && python3 -I ci/advisory-snapshot.py install"
+
 # Vale, which Debian does not package, at the version and hash the manual's
 # style check is pinned to (decision 0073).
 bash "$(dirname "$0")/install-vale.sh" /usr/local

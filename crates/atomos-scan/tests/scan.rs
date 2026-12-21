@@ -12,6 +12,7 @@
 mod common;
 
 use std::collections::BTreeSet;
+use std::time::{Duration, SystemTime};
 
 use atomos_scan::feeds::kev::Exploited;
 use atomos_scan::fetch::{Taken, Taking};
@@ -19,8 +20,9 @@ use atomos_scan::finding::Vulnerability;
 use atomos_scan::report::{self, Report};
 use atomos_scan::scanning::{self, ECOSYSTEM, Error, Scanned};
 use atomos_scan::verdict::{self, Verdict};
+use atomos_testkit::published::Published;
 
-use common::{fixture, keeper, published};
+use common::{fixture, fixtures, keeper, published};
 
 /// The report of the scan of `bills` -- each named and read -- against the
 /// fixtures' feeds, kept in `directory`, taken as `taking` says; and every
@@ -119,7 +121,8 @@ fn an_images_vulnerabilities_are_found_judged_and_ordered_as_the_feeds_say() {
         "most severe first; fixed at exactly the version held, or never in trixie, not there; \
          Debian's advisory and OSV's record of the tracker's not again; high and exploited in \
          the wild holding back; OpenZFS, which atomos built, as Debian's zfs-linux, fixed in \
-         its next release"
+         its next release; Debian 12's fix of CVE-2026-8 and its advisory of openssl not read \
+         as trixie's"
     );
     assert_eq!(image.counts.blocking, 2);
     assert_eq!(report.blocking(), 2);
@@ -224,7 +227,121 @@ fn a_finding_carries_what_every_feed_says_of_it() {
     let later = std::time::SystemTime::now() + verdict::AGE * 2;
     let judged = verdict::judged(&again, &taken, later);
     assert_eq!(judged.verdict, Verdict::Vulnerable);
-    assert_eq!(judged.warnings[0].id(), "feeds-out-of-date");
+    // One warning of the cause, the report's age -- not one a feed that its
+    // content is older than its publisher leaves it: nothing is frozen.
+    let feeds: Vec<&str> = judged
+        .warnings
+        .iter()
+        .filter(|warning| warning.id() == "feeds-out-of-date")
+        .map(|warning| warning.text.as_str())
+        .collect();
+    assert_eq!(feeds.len(), 1, "{feeds:?}");
+    assert!(
+        feeds[0].contains("was last confirmed current by its publisher"),
+        "{feeds:?}"
+    );
+}
+
+/// The claim `scan:feed_content_age`, end to end: publishers that went on
+/// serving what they last wrote on 2024-10-04 -- as OSV served its archive
+/// of Debian 13 -- fetched now, and found unchanged a moment later, hold
+/// the scan of an image without a finding to no verdict, each feed said.
+#[test]
+fn feeds_frozen_at_their_source_hold_no_verdict_however_recently_fetched() {
+    let directory = tempfile::tempdir().expect("a directory");
+    let frozen_since = SystemTime::UNIX_EPOCH + Duration::from_secs(1_728_057_204);
+    let published = Published::feeds_at(&fixtures(), frozen_since);
+    let keeper = keeper(directory.path(), &published);
+    // zlib alone: its one issue never in trixie, nothing found.
+    let zlib = BTreeSet::from(["zlib".to_owned()]);
+    let bill = Scanned::read("gw.cdx.json", &fixture("gw.cdx.json")).expect("a bill");
+    for fetch in ["fetched", "found unchanged"] {
+        let feeds = keeper
+            .feeds(ECOSYSTEM, &zlib, &Taking::Live)
+            .expect("the feeds");
+        let (assessments, assessing) = keeper
+            .assessments(&BTreeSet::new(), &BTreeSet::from([2024]), &Taking::Live)
+            .expect("NVD's feed");
+        let mut report = scanning::reported(
+            std::slice::from_ref(&bill),
+            vec![Vec::new()],
+            (&assessments, &assessing),
+            &feeds,
+        );
+        report.images[0].unassessed.clear();
+        let taken: Vec<Taken> = feeds.taken.into_iter().chain(assessing).collect();
+        assert!(
+            taken
+                .iter()
+                .all(|took| took.current == (fetch == "found unchanged")),
+            "{fetch}: as said"
+        );
+        assert!(
+            taken
+                .iter()
+                .all(|took| took.confirmed.is_some_and(|at| at > frozen_since)),
+            "{fetch}: confirmed current now"
+        );
+        let judged = verdict::judged(&report, &taken, SystemTime::now());
+        assert_eq!(judged.verdict, Verdict::Incomplete, "{fetch}");
+        let frozen: Vec<&str> = judged
+            .warnings
+            .iter()
+            .map(|warning| {
+                assert_eq!(warning.id(), "feeds-out-of-date");
+                warning.text.split('\'').next().unwrap_or_default()
+            })
+            .collect();
+        assert_eq!(
+            frozen,
+            [
+                "debian-security-tracker",
+                "osv-debian-13",
+                "cisa-kev",
+                "first-epss",
+                "nvd-2024"
+            ],
+            "{fetch}"
+        );
+        assert!(
+            judged.warnings.iter().all(|warning| warning
+                .text
+                .contains("is ever left unchanged, it is frozen at its source")),
+            "{fetch}: {:?}",
+            judged.warnings
+        );
+        // The breaker: the same feeds aged by the fetch alone -- each of the
+        // moment it was confirmed -- hold a verdict, the frozen source
+        // unseen.
+        let by_the_fetch: Vec<Taken> = taken
+            .into_iter()
+            .map(|mut took| {
+                took.dated = took.confirmed;
+                took
+            })
+            .collect();
+        let unseen = verdict::judged(&report, &by_the_fetch, SystemTime::now());
+        assert_eq!(
+            (unseen.verdict, unseen.warnings.len()),
+            (Verdict::Holds, 0),
+            "{fetch}"
+        );
+    }
+    // The same publishers, current: a verdict.
+    let current = Published::feeds(&fixtures());
+    let fresh = common::keeper(directory.path(), &current)
+        .feeds(ECOSYSTEM, &zlib, &Taking::Live)
+        .expect("the feeds, current");
+    let report = scanning::reported(
+        std::slice::from_ref(&bill),
+        vec![Vec::new()],
+        (&std::collections::BTreeMap::new(), &[]),
+        &fresh,
+    );
+    let mut report = report;
+    report.images[0].unassessed.clear();
+    let judged = verdict::judged(&report, &fresh.taken, SystemTime::now());
+    assert_eq!((judged.verdict, judged.warnings.len()), (Verdict::Holds, 0));
 }
 
 #[test]

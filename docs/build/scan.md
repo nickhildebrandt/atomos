@@ -6,7 +6,8 @@ NVD, CISA's catalogue of known exploited vulnerabilities (KEV) and FIRST's
 scores of exploitation (EPSS). It runs where images are built, never on a
 device (round 16), and reads nothing of the image but its bill. The command
 is [in the command line's page](../cli.md#atomos-scan---bill-of-materials-file);
-the choices, [decision 0075](../decisions/0075-the-vulnerability-scan.md).
+the choices, [decision 0075](../decisions/0075-the-vulnerability-scan.md) and,
+for how current a feed is, [decision 0147](../decisions/0147-a-feed-is-current-by-its-content.md).
 
 ## What is matched
 
@@ -64,7 +65,7 @@ built from, or one of no upstream the scan knows, is not assessed.
 | Feed | What the scan takes of it |
 | --- | --- |
 | Debian's security tracker | For the image's release, trixie: each issue of each source, resolved at a version (fixable above it, not there at it or below, never there at `0`), open, or not yet looked at; its urgency, its scope, and why Debian plans no advisory. **It decides** |
-| OSV, `Debian:13` | Each record's versions and ranges, by the OSV schema's rules and dpkg's order of versions -- for an issue the tracker does not assess for that package. A record is taken as the CVE it is about: Debian's advisory (`DSA-5724-1`) and OSV's record of the tracker's (`DEBIAN-CVE-2024-6387`) name theirs as `upstream`, so that each is one finding with the tracker's, never one more. Where OSV says the version held is affected too, it is named as a source beside the tracker; its advisories are the finding's `aliases` |
+| OSV, its archive of Debian | The records of the image's release, `Debian:13`, of OSV's one archive of every Debian release's (`Debian/all.zip`, below): each record's versions and ranges for that release alone, by the OSV schema's rules and dpkg's order of versions -- for an issue the tracker does not assess for that package. A record is taken as the CVE it is about: Debian's advisory (`DSA-5724-1`) and OSV's record of the tracker's (`DEBIAN-CVE-2024-6387`) name theirs as `upstream`, so that each is one finding with the tracker's, never one more. Where OSV says the version held is affected too, it is named as a source beside the tracker; its advisories are the finding's `aliases` |
 | NVD | Each CVE's CVSS assessments: of the newest CVSS version any is made in, NVD's own, else the numbering authority's. Only the years the findings name are fetched; NVD's first feed, of 2002, holds the CVEs of 1999 to 2001 too |
 | CISA's KEV | Whether, and since when, a CVE is known to be exploited in the wild |
 | FIRST's EPSS | The probability that a CVE is exploited within thirty days, and its percentile |
@@ -88,9 +89,13 @@ reason, is roadmap M4.6.
   upstream the scan knows, a component of an ecosystem no feed covers yet;
 - a feed is older than a day: confirmed current by its publisher, as a fetch
   on this machine found it, more than a day before -- or never fetched here
-  at all ([`feeds-out-of-date`](../warnings/feeds-out-of-date.md)).
+  at all ([`feeds-out-of-date`](../warnings/feeds-out-of-date.md));
+- a feed is frozen at its source: its content older, when its publisher
+  confirmed it, than the publisher ever leaves it, however recently it was
+  fetched, or saying no credible moment it is of
+  ([below](#how-current-a-feed-is), the same warning).
 
-A finding that holds an image back stands above both: 4.
+A finding that holds an image back stands above all three: 4.
 
 | Exit | Meaning |
 | --- | --- |
@@ -130,12 +135,75 @@ the packages it matches, not the size of the feeds.
 There is no offline mode: round 16 rules out an offline database, and a
 scan of whatever the last fetch left would be one under another name. How
 current a reproduction's feeds are is this machine's knowledge -- when a
-fetch here last found each current -- never the report's word, so that a
-report handed over cannot make old feeds look new; older than a day, the
-scan holds no verdict on today.
+fetch here last found each current, and the moment its content was of then
+-- never the report's word, so that a report handed over cannot make old
+feeds look new; older than a day, the scan holds no verdict on today.
+
+### OSV's archive of Debian
+
+OSV publishes every record of an ecosystem in one archive under the
+ecosystem's name, `Debian/all.zip`: every Debian release's, eighty-two
+thousand records, 94 MB fetched and 321 MB inflated. It stopped writing an
+archive of a release alone in 2024 and went on serving the last one --
+`Debian:13/all.zip`, last modified on 2024-10-04 -- which the scan read
+until decision 0147 and took for current. A record names the release in
+each package it affects, often several releases each with its own fix, so
+the scan keeps the records that affect a package of the image's release
+(`Debian:13`) among those it holds, and holds each to that release's
+versions alone: Debian 12's fix is never read as trixie's. Twenty packages
+of a router have 22,486 records in the live archive and had 6,397 in the
+frozen one ([measurement 0135](../measurements/0135-how-current-each-feed-is.md)).
+
+### How current a feed is
+
+A fetch, or a `304 Not Modified`, shows a document reachable, not current:
+a publisher that stops writing a path and keeps serving it answers every
+fetch. So a feed is held to two questions, and both must hold: did a fetch
+here confirm it within a day, and is its **content** current -- dated by
+what it says of itself, and no older than its publisher ever leaves it,
+its freshness lifetime:
+
+| Feed | Its content's moment | Freshness lifetime |
+| --- | --- | --- |
+| Debian's tracker | its `Last-Modified`, as a fetch here received it: the export says no date of its own | 2 days |
+| OSV's archive | the newest `modified` of the release's records, wanted or not | 2 days |
+| CISA's KEV | its `dateReleased` | 21 days |
+| FIRST's EPSS | the `score_date` its first line names | 2 days |
+| NVD | NVD's newest publication: the `lastModifiedDate` of its feed of recent changes, rewritten every two hours, asked once by a scan that fetches -- a year's own feed changes only with its year's CVEs | 2 days |
+
+The lifetimes are the longest each publisher was seen to leave its
+content, with room for four of them ([measurement
+0135](../measurements/0135-how-current-each-feed-is.md)): the tracker
+changed at least every 13 hours, OSV rewrites Debian's records every
+three, FIRST missed no day in a year, NVD rewrites its recent changes
+every two hours; CISA releases its catalogue only when it adds to it, went
+18 days without at the longest since 2022 and 26 in its first winter, so
+its three weeks are a trade, not room. A feed past its lifetime, or one
+whose content says no credible moment -- an archive with no record of the
+release, an export without a `Last-Modified`, a moment more than an hour
+past this machine's clock -- holds the scan to no verdict, each said by
+its own [`feeds-out-of-date`](../warnings/feeds-out-of-date.md), with what
+its content says and when its publisher last confirmed it; NVD's years,
+dated by one witness, are said in one. The age is the content's when its
+publisher confirmed it, so that a report's feeds taken again days later
+are said once to be old, not each to be frozen. The moment is recorded on
+this machine with the confirmation, under the feed and the document's
+digest: a reproduction is judged by it, never by the report's `dated`. An
+OSV record or a CISA catalogue that says no moment, as RFC 3339 writes
+one, does not read; an OSV record more than an hour ahead is passed over
+in finding the release's newest; a record of another release is that
+release's scan's to judge.
+
+The claim is `scan:feed_content_age`: a feed frozen at its source holds no
+verdict however recently it was fetched. Its negative counterpart holds a
+verdict on content three hours old; its breaker takes the age from the
+fetch alone -- each feed dated by when it was confirmed -- and the frozen
+feeds pass, which the claim's tests fail on. It is tested in `verdict`'s
+unit tests and end to end against a publisher frozen at 2024-10-04
+(`tests/scan.rs`), fetched and then found unchanged.
 
 The first scan fetches some hundreds of megabytes: the tracker's export is
-a hundred unpacked, OSV's archive forty, and an NVD year up to six hundred
+a hundred unpacked, OSV's archive ninety-four, and an NVD year up to six hundred
 unpacked; what NVD says of each CVE is kept reduced, a few megabytes a year.
 
 ## The report
@@ -144,8 +212,9 @@ unpacked; what NVD says of each CVE is kept reduced, a few megabytes a year.
 "result": ..., "warnings": [...]}`, the form roadmap M3.19 gives every
 command -- the `warnings` what the scan said beside it, each `id` and
 `text`, as a build's record keeps them. Its `result` names the `feeds` --
-each by `feed`, `url`, `sha256`, `size`, `fetched`, and the `modified` and
-`entity_tag` its publisher said -- and each of the `images`: its
+each by `feed`, `url`, `sha256`, `size`, `fetched`, the `modified` and
+`entity_tag` its publisher said, and `dated`, the moment its content is of
+as this machine knows it -- and each of the `images`: its
 `bill_of_materials`, the `image` and its `sha256`, the `release`, how many
 source packages were `assessed`, the `counts` of each severity and of those
 that fail the scan (`blocking`), the `vulnerabilities` and what is
@@ -156,7 +225,7 @@ that fail the scan (`blocking`), the `vulnerabilities` and what is
 | --- | --- |
 | `id` | Its CVE, or OSV's name where it has none |
 | `aliases` | Debian's advisories and other names of it |
-| `package` | The source package: its `ecosystem` (OSV's name, `Debian:13`), `name`, `version`, `binaries` and `carried_by`; and `upstream`, the project, where the image holds an upstream release in a package atomos built (`OpenZFS`), its `version` then upstream's |
+| `package` | The source package: its `ecosystem` (OSV's name of the release, `Debian:13`), `name`, `version`, `binaries` and `carried_by`; and `upstream`, the project, where the image holds an upstream release in a package atomos built (`OpenZFS`), its `version` then upstream's |
 | `status` | `fixable`, `unfixed` or `undetermined` |
 | `fixed` | The version that fixes it, where one does: for an upstream release, the release |
 | `severity` | `critical`, `high`, `medium`, `low`, `negligible` or `unknown` |
