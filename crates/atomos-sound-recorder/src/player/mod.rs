@@ -171,7 +171,10 @@ impl Player {
         Ok(playbin)
     }
 
-    /// The playbin, made the first time.
+    /// The playbin, made the first time. Its bus is watched on the
+    /// thread's default context where it is made, as `GStreamer`'s bus
+    /// watch is: in the application, GTK's main context, whose loop hears
+    /// it.
     fn playbin(&self) -> Result<gstreamer::Element, Error> {
         if let Some(playbin) = self.imp().playbin.borrow().as_ref() {
             return Ok(playbin.clone());
@@ -296,6 +299,11 @@ fn named(
 
 #[cfg(test)]
 mod tests {
+    use std::cell::Cell;
+    use std::rc::Rc;
+
+    use glib::subclass::prelude::*;
+    use gstreamer::message;
     use gstreamer::prelude::*;
 
     #[test]
@@ -328,5 +336,187 @@ mod tests {
         decoder
             .set_state(gstreamer::State::Null)
             .expect("stopped again");
+    }
+
+    /// Runs `test`, `GStreamer` started, with a main context of its own as
+    /// the thread's default, where the player watches its bus. The tests run
+    /// side by side: on the process's default context, two of them made
+    /// their watch at once and one found the context held by the other (52
+    /// runs of 3,000 with eight threads, 2026-12-21), and another test's
+    /// `block_on` there could have dispatched a player's watch on its own
+    /// thread, or taken the message a test waits for.
+    fn on_a_context_of_its_own(test: impl FnOnce()) {
+        gstreamer::init().unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        glib::MainContext::new()
+            .with_thread_default(test)
+            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    }
+
+    /// A sink that plays nothing, for a player no test hears.
+    fn silent() -> Result<gstreamer::Element, glib::BoolError> {
+        gstreamer::ElementFactory::make("fakesink").build()
+    }
+
+    /// Each message of the playbin's bus is heard as it says, handed to the
+    /// player directly: a played recording's bus delivers them only while
+    /// the test still iterates the main context, which a busy machine's
+    /// timing decides (measurement 0133: three of these lines went
+    /// uncovered in one run of five at a load of 70 to 95).
+    #[test]
+    fn each_message_of_the_bus_is_heard_as_it_says() {
+        on_a_context_of_its_own(|| {
+            let player = super::Player::new(crate::devices::Devices {
+                source: crate::devices::microphone,
+                sink: silent,
+                provider: "",
+            });
+            let playbin = player.playbin().expect("the playbin");
+            let failed = Rc::new(Cell::new(0));
+            player.connect_failed({
+                let failed = Rc::clone(&failed);
+                move |_| failed.set(failed.get() + 1)
+            });
+            let changed = |source: &gstreamer::Element, current| {
+                message::StateChanged::builder(
+                    gstreamer::State::Paused,
+                    current,
+                    gstreamer::State::VoidPending,
+                )
+                .src(source)
+                .build()
+            };
+            // The playbin's own state is the player's; an element's within it
+            // is not.
+            player.received(&changed(&playbin, gstreamer::State::Playing));
+            assert!(player.playing());
+            let sink = silent().expect("a sink");
+            player.received(&changed(&sink, gstreamer::State::Paused));
+            assert!(player.playing());
+            player.received(&changed(&playbin, gstreamer::State::Paused));
+            assert!(!player.playing());
+            // Ready: the seek that waited for it waits no more (that it is
+            // made, a_seek_that_waited_is_made_once_the_recording_is_ready).
+            player.imp().pending.set(Some(1_000_000));
+            player.received(&message::AsyncDone::new(None));
+            assert_eq!(player.imp().pending.get(), None);
+            // A message no arm hears changes nothing.
+            player.received(&message::Buffering::new(50));
+            assert_eq!((player.playing(), failed.get()), (false, 0));
+            // The end of the recording stops it.
+            player.received(&changed(&playbin, gstreamer::State::Playing));
+            player.imp().pending.set(Some(1));
+            player.received(&message::Eos::new());
+            assert_eq!(
+                (player.playing(), player.imp().pending.get(), failed.get()),
+                (false, None, 0)
+            );
+            // A failure stops it, is kept with GStreamer's details, and said.
+            player.received(&changed(&playbin, gstreamer::State::Playing));
+            player.received(
+                &message::Error::builder(gstreamer::CoreError::Failed, "the stream broke")
+                    .debug("the details")
+                    .src(&playbin)
+                    .build(),
+            );
+            assert_eq!((player.playing(), failed.get()), (false, 1));
+            match player.take_failure() {
+                Some(super::Error::Stream { debug, source }) => {
+                    assert_eq!(
+                        (debug.as_deref(), source.message()),
+                        (Some("the details"), "the stream broke")
+                    );
+                }
+                other => panic!("the failure kept was {other:?}"),
+            }
+        });
+    }
+
+    /// A recording of `tenths` tenths of a second in `directory`, made as
+    /// the window's tests make theirs.
+    fn recorded(directory: &std::path::Path, tenths: u32) -> std::path::PathBuf {
+        let path = directory.join("recorded.ogg");
+        let pipeline = gstreamer::parse::launch(&format!(
+            "audiotestsrc num-buffers={tenths} samplesperbuffer=4410 volume=0.5 \
+             ! audio/x-raw,rate=44100,channels=1 ! audioconvert ! vorbisenc ! oggmux \
+             ! filesink name=sink"
+        ))
+        .expect("the recording's pipeline")
+        .downcast::<gstreamer::Bin>()
+        .expect("a bin");
+        pipeline
+            .by_name("sink")
+            .expect("its sink")
+            .set_property("location", &path);
+        pipeline
+            .set_state(gstreamer::State::Playing)
+            .expect("recording");
+        let ended = settled(
+            &pipeline.bus().expect("its bus"),
+            gstreamer::MessageType::Eos,
+        );
+        assert_eq!(ended.type_(), gstreamer::MessageType::Eos, "{ended:?}");
+        pipeline.set_state(gstreamer::State::Null).expect("stopped");
+        path
+    }
+
+    /// The next message of `kind` on `bus`, or the error before it, within
+    /// an answer's bound.
+    fn settled(bus: &gstreamer::Bus, kind: gstreamer::MessageType) -> gstreamer::Message {
+        bus.timed_pop_filtered(
+            gstreamer::ClockTime::from_seconds(
+                atomos_testkit::timeout::Timeout::Answer
+                    .duration()
+                    .as_secs(),
+            ),
+            &[kind, gstreamer::MessageType::Error],
+        )
+        .unwrap_or_else(|| panic!("no {kind:?} within an answer's bound"))
+    }
+
+    /// Ready, the player makes the seek that waited for the recording --
+    /// the playbin stands where it sought -- and none where none waits.
+    #[test]
+    fn a_seek_that_waited_is_made_once_the_recording_is_ready() {
+        on_a_context_of_its_own(|| {
+            let directory = tempfile::tempdir().expect("a directory of the test's own");
+            let path = recorded(directory.path(), 20);
+            let player = super::Player::new(crate::devices::Devices {
+                source: crate::devices::microphone,
+                sink: silent,
+                provider: "",
+            });
+            let playbin = player.playbin().expect("the playbin");
+            playbin.set_property("uri", glib::filename_to_uri(&path, None).expect("its URI"));
+            let bus = playbin.bus().expect("its bus");
+            playbin
+                .set_state(gstreamer::State::Paused)
+                .expect("prerolling");
+            let ready = settled(&bus, gstreamer::MessageType::AsyncDone);
+            assert_eq!(
+                ready.type_(),
+                gstreamer::MessageType::AsyncDone,
+                "{ready:?}"
+            );
+            let position = || {
+                playbin
+                    .query_position::<gstreamer::ClockTime>()
+                    .map(gstreamer::ClockTime::nseconds)
+            };
+            player.imp().pending.set(Some(1_200_000_000));
+            player.received(&ready);
+            let sought = settled(&bus, gstreamer::MessageType::AsyncDone);
+            assert_eq!(
+                sought.type_(),
+                gstreamer::MessageType::AsyncDone,
+                "{sought:?}"
+            );
+            assert_eq!(
+                (player.imp().pending.get(), position()),
+                (None, Some(1_200_000_000))
+            );
+            player.received(&sought);
+            assert_eq!(position(), Some(1_200_000_000));
+            playbin.set_state(gstreamer::State::Null).expect("stopped");
+        });
     }
 }

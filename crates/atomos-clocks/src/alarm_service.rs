@@ -170,12 +170,17 @@ impl AlarmService {
             let read = gio::File::for_path(files::BOOT_ID)
                 .load_contents_future()
                 .await;
-            let boot = read.ok().and_then(|(bytes, _)| files::boot(&bytes));
-            if let (Some(inner), Some(boot)) = (weak.upgrade(), boot) {
-                inner.boot.replace(boot);
-                Self { inner }.told();
-            }
+            Self::booted(&weak, read.ok().and_then(|(bytes, _)| files::boot(&bytes)));
         });
+    }
+
+    /// The boot's identity read, for a client that may be gone since it
+    /// asked: kept, and the listeners told, where it is not.
+    fn booted(client: &Weak<Inner>, boot: Option<String>) {
+        if let (Some(inner), Some(boot)) = (client.upgrade(), boot) {
+            inner.boot.replace(boot);
+            Self { inner }.told();
+        }
     }
 
     /// Asks the service for every alarm and timer.
@@ -432,5 +437,6 @@ mod tests {
         AlarmService::heard(&gone, &().to_variant());
         AlarmService::reread(&gone);
         AlarmService::failed_for(&gone, true, "nothing to say it to");
+        AlarmService::booted(&gone, Some("a boot".to_owned()));
     }
 }
