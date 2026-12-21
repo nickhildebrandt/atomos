@@ -48,6 +48,7 @@
 #![warn(missing_docs)]
 
 pub mod device_mapper;
+pub mod drm;
 mod errno;
 pub mod event;
 pub mod fs;

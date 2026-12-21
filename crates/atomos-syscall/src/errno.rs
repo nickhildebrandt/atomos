@@ -51,6 +51,9 @@ impl Errno {
     pub const NODEV: Self = Self(libc::ENODEV);
     /// `ENOENT`: no such file or directory.
     pub const NOENT: Self = Self(libc::ENOENT);
+    /// `ENOSPC`: no space left; for a mode set or a page flip, a
+    /// framebuffer smaller than the mode.
+    pub const NOSPC: Self = Self(libc::ENOSPC);
     /// `ENOSYS`: the kernel has no such call.
     pub const NOSYS: Self = Self(libc::ENOSYS);
     /// `ENOTDIR`: not a directory.
@@ -154,6 +157,7 @@ mod tests {
             (Errno::NODATA, kernel::ENODATA),
             (Errno::NODEV, kernel::ENODEV),
             (Errno::NOENT, kernel::ENOENT),
+            (Errno::NOSPC, kernel::ENOSPC),
             (Errno::NOSYS, kernel::ENOSYS),
             (Errno::NOTDIR, kernel::ENOTDIR),
             (Errno::NOTEMPTY, kernel::ENOTEMPTY),

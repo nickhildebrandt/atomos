@@ -9,7 +9,8 @@
 [0110](0110-the-clocks-clock-is-the-kernel-s-timers.md) and
 [0114](0114-the-archive-manager-reads-archives-in-rust.md), and atomos-init's
 own syscall module, whose `execv` [0009](0009-exec-is-not-an-invocation.md)
-grants
+grants · **Amended:** by [decision
+0157](0157-kernel-mode-setting-through-atomos-syscall.md), the `drm` module
 
 ## Context
 
@@ -95,7 +96,9 @@ that makes a system call depends on it, PID 1 among them.
      never as a C structure;
    - SC-7, an `ioctl` takes only a request the crate names, with the
      argument that request is defined with, a buffer bounded by its header
-     checked first;
+     checked first -- and, for a structure that carries arrays by their
+     address and count (DRM's, added by decision 0157), each address and
+     count set from one slice borrowed for the call;
    - SC-8, no argument can ask a call to invalidate another thread's
      memory or descriptors (`unshare` cannot be told `CLONE_FILES`, and a
      flag set holding a bit the crate does not name -- `from_bits_retain` --
@@ -183,11 +186,17 @@ that makes a system call depends on it, PID 1 among them.
 
 ## Consequences
 
-- `rustix` leaves atomos's manifests, not its locks: drm, drm-ffi, polling,
-  tempfile, wayland-backend, wayland-client, wayland-server, xattr and the
-  calloop fork still pull rustix 1 into `Cargo.lock`, and the same without
-  wayland-client into `fuzz/Cargo.lock`. That code
-  is theirs, audited as every dependency is.
+- `rustix` leaves atomos's manifests, not its locks: polling, tempfile,
+  wayland-backend, wayland-client, wayland-server, xattr and the calloop
+  fork still pull rustix 1 into `Cargo.lock`, and the same without
+  wayland-client into `fuzz/Cargo.lock` (drm and drm-ffi did too, until
+  decision 0157). That code is theirs, audited as every dependency is.
+- *Amended by decision 0157*: the crate gains `drm`, kernel mode
+  setting -- 25 public functions and methods more, seven raw calls, seven
+  `unsafe` blocks in them, and two more for the tests' dumb buffers behind
+  the `kms` feature. Its structures are the kernel's, declared by hand
+  (SC-4 says so now) and held to `drm/drm_mode.h`; its parser of DRM
+  events is the fuzz target `read_drm_events`.
 - `bitflags` 2 becomes a direct dependency: the flag sets the calls take,
   as rustix declares them, already in the build under rustix and gtk-rs.
 - `linux-raw-sys` 0.12.1 becomes a development dependency: the kernel's

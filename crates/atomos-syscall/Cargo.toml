@@ -30,5 +30,13 @@ proptest = { workspace = true }
 # 0052).
 tempfile = { workspace = true }
 
+[features]
+# The tests that need a KMS device of their own: a vkms card, in a machine
+# whose kernel has the vkms driver loaded and no other DRM master on it --
+# a guest, never a build machine, as measurement 0143 ran them (decision
+# 0157; roadmap M22.31 makes them a gate). Off by default, as every test
+# that needs something outside the machine is (§5d rule 33).
+kms = []
+
 [lints]
 workspace = true

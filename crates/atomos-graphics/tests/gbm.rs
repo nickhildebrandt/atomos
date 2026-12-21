@@ -133,15 +133,12 @@ fn a_scanout_buffer_outlives_its_target_and_goes_back_to_its_surface_gr_10_gr_13
     assert_eq!((buffer.width(), buffer.height()), (64, 32));
     assert!(buffer.stride() >= 64 * 4);
     assert_eq!(buffer.format() as u32, u32::from_le_bytes(*b"XR24"));
-    eprintln!("the scanout buffer's modifier: {:#x}", buffer.modifier());
     // GR-13: GBM's GEM handle of the buffer, the same each time it is
     // asked, while the buffer lives.
     let handle = buffer.handle();
     assert_ne!(handle, 0);
     assert_eq!(buffer.handle(), handle);
-    let dmabuf = buffer.fd().expect("the dmabuf");
     drop(buffer);
-    drop(dmabuf);
     drop(renderer);
 }
 

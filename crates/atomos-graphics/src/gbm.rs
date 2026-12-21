@@ -21,7 +21,6 @@
 use std::env;
 use std::ffi::OsStr;
 use std::fs::File;
-use std::io;
 use std::os::fd::OwnedFd;
 use std::os::unix::fs::MetadataExt as _;
 use std::rc::Rc;
@@ -298,8 +297,9 @@ impl GbmTarget {
 }
 
 /// A buffer of a [`GbmTarget`] locked for scanout by [`GbmTarget::present`]:
-/// a KMS backend imports its dmabuf ([`ScanoutBuffer::fd`]) as a
-/// framebuffer and holds it until the flip that replaces it has completed.
+/// a KMS backend makes a framebuffer of its handle on the device
+/// ([`ScanoutBuffer::handle`]) and holds it until the flip that replaces it
+/// has completed.
 /// It goes back to its surface when dropped, which it keeps alive until
 /// then, even past its target (GR-10). It is `!Send`, as the surface is
 /// its context's.
@@ -317,15 +317,6 @@ pub struct ScanoutBuffer {
 }
 
 impl ScanoutBuffer {
-    /// The buffer's dmabuf, a descriptor of its own.
-    ///
-    /// # Errors
-    ///
-    /// When GBM cannot export it.
-    pub fn fd(&self) -> Result<OwnedFd, io::Error> {
-        self.buffer.fd().map_err(io::Error::other)
-    }
-
     /// Its width in pixels.
     #[must_use]
     pub fn width(&self) -> u32 {
@@ -356,12 +347,6 @@ impl ScanoutBuffer {
     #[must_use]
     pub fn handle(&self) -> u32 {
         raw::buffer_handle(&self.buffer)
-    }
-
-    /// Its DRM format modifier.
-    #[must_use]
-    pub fn modifier(&self) -> u64 {
-        self.buffer.modifier().into()
     }
 }
 

@@ -34,10 +34,12 @@
 //!   check before it is used.
 //! - **SC-4** A structure the kernel reads or writes is a value of the C
 //!   type the call is declared with -- `libc`'s, for a call glibc wraps, the
-//!   kernel's layout for one made through `syscall(2)` -- borrowed for the
-//!   call; one the kernel only writes starts all zero, which is a valid
-//!   value of every such type here (integers and arrays of them), and is
-//!   read only after the call succeeded.
+//!   kernel's layout for one made through `syscall(2)` or for an `ioctl`
+//!   whose structure glibc does not declare (DRM's, declared in `raw::drm`
+//!   field for field and held to the kernel's header by `drm`'s tests) --
+//!   borrowed for the call; one the kernel only writes starts all zero,
+//!   which is a valid value of every such type here (integers and arrays of
+//!   them), and is read only after the call succeeded.
 //! - **SC-5** A descriptor the kernel returns, or writes as an option's
 //!   value (`SO_PEERPIDFD`), is owned by an
 //!   [`OwnedFd`](std::os::fd::OwnedFd) from the moment it is checked
@@ -50,6 +52,10 @@
 //! - **SC-7** An `ioctl` is made only with a request this crate names, and
 //!   handed the argument that request is defined with: a value of its type,
 //!   or a buffer whose length the request's own header bounds, checked first.
+//!   Where that type carries arrays by their address and a count beside it
+//!   (DRM's), each address and its count are set from one slice, borrowed
+//!   for the call -- mutably where the kernel writes it -- so that the kernel
+//!   reads or writes no element past it.
 //! - **SC-8** A call that would make another thread's memory or
 //!   descriptors invalid has no argument that asks it: `unshare` cannot be
 //!   told `CLONE_FILES`, and no call here unmaps memory or closes a
@@ -102,6 +108,7 @@ use std::os::fd::{FromRawFd as _, OwnedFd};
 
 use crate::Errno;
 
+pub(crate) mod drm;
 pub(crate) mod event;
 pub(crate) mod fs;
 pub(crate) mod io;
