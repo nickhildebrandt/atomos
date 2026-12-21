@@ -9,7 +9,8 @@
 //! word, [`prefaced`]. And an [`executable`] a test puts in place, written
 //! so that starting it is never refused as busy. And a server a test starts,
 //! proven to be [`listening`] on a port of its own, by the [`sockets`] the
-//! kernel lists on the port. And documents
+//! kernel lists on the port. And the [`processes`] a test's process
+//! started, and theirs, by which a test finds its own. And documents
 //! [`published`] over HTTPS, as a feed's publisher publishes them. And
 //! Debian's programs an oracle test asks, laid over the machine's own:
 //! [`oracle`]. And whether the client's end of a TCP connection is
@@ -38,6 +39,7 @@ pub mod listening;
 pub mod oracle;
 pub mod pairwise;
 pub mod prefaced;
+pub mod processes;
 pub mod published;
 pub mod qemu;
 pub mod received;

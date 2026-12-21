@@ -1823,6 +1823,22 @@ groups, both by `ci/source-order.py`, whose `derives --fix` and `imports
     connections a client holds are counted by its descriptors
     (`atomos_testkit::hosted`, Q-536). Two tests failed so, a run in
     hundreds, in three lanes' gates on 2026-12-20.
+43. **A test knows what is its own by how it came to be, never by what
+    it carries.** A build machine runs several gates at once, each the
+    same tests: a process found among every process of the machine by
+    what it carries -- a word on its command line, a path -- is another
+    run's as often as this one's. A test finds the processes it started
+    by descent (`atomos_testkit::processes::descendants`, the kernel's
+    list of each task's children), never by a listing of `/proc`; a
+    program that leaves its parent behind (a daemon's double fork) is no
+    descendant, and is told the port or the file it was handed instead. A
+    port is the server's as the kernel says it is (rule 37), and traffic
+    that could reach another's goes in a network namespace of the test's
+    own. A mark a test looks for carries the name of the run's own
+    directory too, as a second guard. The sandbox's test took another
+    gate's held program for its own and left its own held: two cases
+    failed 10 runs in 10 on a build machine where another gate's run held
+    (2026-12-21).
 
 **Enforcement:** `disallowed-methods` in `clippy.toml` for `std::env::temp_dir`
 everywhere -- a unit test makes its directory with `tempfile` too, and code
@@ -1931,7 +1947,9 @@ path is beyond a reading of the source, and review holds a new place. Rule
 reaches, which hand it its entries in every order, and by the tests of
 each place that takes a directory away whole, which stop its removal part
 of the way; whether the order of a listing reaches a result is beyond a
-reading of the source.
+reading of the source. Rule 43 is held by review: whether a test's reading
+of `/proc` finds a process by what it carries is beyond a reading of the
+source.
 
 ### The glossary
 

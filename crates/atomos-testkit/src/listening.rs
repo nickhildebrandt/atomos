@@ -442,7 +442,7 @@ pub(crate) fn stop(process: u32) -> bool {
     }
     // Listed before any is signalled: a child of a process that has ended
     // is no longer listed as its.
-    let started = descendants(Path::new("/proc"), process);
+    let started = crate::processes::descendants(process);
     let signalled = |pid: u32| {
         i32::try_from(pid)
             .ok()
@@ -454,34 +454,6 @@ pub(crate) fn stop(process: u32) -> bool {
         signalled(pid);
     }
     took
-}
-
-/// The processes `process` started, and theirs, as the kernel under `proc`
-/// lists each task's children (`task/<tid>/children`). A task whose list
-/// cannot be read has none; a number listed twice is taken once.
-fn descendants(proc: &Path, process: u32) -> Vec<u32> {
-    let mut found = Vec::new();
-    let mut next = vec![process];
-    while let Some(parent) = next.pop() {
-        let Ok(tasks) = std::fs::read_dir(proc.join(parent.to_string()).join("task")) else {
-            continue;
-        };
-        for task in tasks.flatten() {
-            let Ok(children) = std::fs::read_to_string(task.path().join("children")) else {
-                continue;
-            };
-            for child in children
-                .split_whitespace()
-                .filter_map(|pid| pid.parse().ok())
-            {
-                if child != process && !found.contains(&child) {
-                    found.push(child);
-                    next.push(child);
-                }
-            }
-        }
-    }
-    found
 }
 
 /// What the kernel says of `process` and `port` (the module's proof), at
@@ -589,9 +561,9 @@ mod tests {
     use proptest::prelude::{prop_assert, prop_assert_eq, proptest};
 
     use super::{
-        DISCARD, Holding, KERNEL_RANGE, NotListening, Transport, UNPRIVILEGED, candidate,
-        descendants, drawn, drawn_by, ended, exit_status, holding, refusing, refusing_datagrams,
-        started, started_by, stop, zombie_or_dead,
+        DISCARD, Holding, KERNEL_RANGE, NotListening, Transport, UNPRIVILEGED, candidate, drawn,
+        drawn_by, ended, exit_status, holding, refusing, refusing_datagrams, started, started_by,
+        stop, zombie_or_dead,
     };
     use crate::sockets::{Socket, bound};
     use crate::timeout::Timeout;
@@ -1446,7 +1418,7 @@ mod tests {
             .expect("sh runs");
         let until = std::time::Instant::now() + Timeout::Answer.duration();
         let started = loop {
-            let started = descendants(Path::new("/proc"), shell.id());
+            let started = crate::processes::descendants(shell.id());
             if !started.is_empty() {
                 break started;
             }
@@ -1464,28 +1436,6 @@ mod tests {
         assert!(!stop(std::process::id()), "the test's own process");
         assert!(!stop(NO_PROCESS), "no process has it");
         assert!(!stop(u32::MAX), "no process id is that large");
-    }
-
-    #[test]
-    fn descendants_are_each_task_s_children_taken_once_and_unreadable_ones_none() {
-        let temporary = tempfile::tempdir().expect("a directory of the test's own");
-        let proc = temporary.path();
-        let children = |pid: u32, task: u32, listed: &str| {
-            let task = proc.join(format!("{pid}/task/{task}"));
-            std::fs::create_dir_all(&task).expect("a task");
-            std::fs::write(task.join("children"), listed).expect("its children");
-        };
-        // Two threads of 1, a grandchild 3, a child listed twice, and a
-        // number that would make a cycle back to 1.
-        children(1, 1, "2 ");
-        children(1, 5, "4 2");
-        children(2, 2, "3 1 x");
-        // A task whose list is no file.
-        std::fs::create_dir_all(proc.join("4/task/4/children")).expect("a directory");
-        let mut found = descendants(proc, 1);
-        found.sort_unstable();
-        assert_eq!(found, [2, 3, 4]);
-        assert_eq!(descendants(proc, 9), Vec::<u32>::new());
     }
 
     #[test]
