@@ -48,7 +48,16 @@ fn main() -> ExitCode {
             missing_reference,
         ),
         Test::new("a_widget_never_drawn_draws_nothing", nothing_drawn),
+        Test::new(
+            "a_shown_box_without_content_draws_nothing",
+            nothing_of_its_own,
+        ),
+        Test::new(
+            "a_widget_changed_after_its_window_settled_is_drawn_as_it_is_now",
+            changed_after_settling,
+        ),
         Test::new("a_window_given_no_time_has_not_settled", unsettled),
+        Test::new("a_widget_given_no_time_is_not_drawn", unpainted),
         Test::new("blessing_writes_the_reference", blessing),
         Test::new("the_tree_names_each_accessible_and_what_it_shows", tree),
         Test::new("a_control_without_a_name_is_found", unnamed),
@@ -209,6 +218,56 @@ fn nothing_drawn() {
         .map(|_| "drawn")
         .expect_err("never drawn");
     assert!(matches!(empty, picture::Error::Empty), "{empty:?}");
+}
+
+/// A box shown without children or style draws nothing in the frame that
+/// draws it.
+fn nothing_of_its_own() {
+    let empty = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    empty.set_size_request(20, 20);
+    let window = shown(&empty);
+    let nothing = picture::rendered(&empty)
+        .map(|_| "drawn")
+        .expect_err("a box draws nothing");
+    window.destroy();
+    assert!(matches!(nothing, picture::Error::Empty), "{nothing:?}");
+}
+
+/// A widget that queues a draw after its window settled -- as a source the
+/// main loop runs between two frames does -- drops the render nodes the
+/// last frame left, its own and its window's; the window is still drawn,
+/// as it is now: a picture taken between frames was nothing.
+fn changed_after_settling() {
+    let text = gtk::Label::new(Some("atomos"));
+    let window = shown(&text);
+    text.queue_draw();
+    let drawn = picture::rendered(&window)
+        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    picture::compare(&drawn, &golden("picture", "label.png"))
+        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    text.set_text("at0mos");
+    let changed = picture::rendered(&window)
+        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    window.destroy();
+    assert_eq!(
+        picture::difference(&changed, &label("at0mos")),
+        Some(picture::Difference::default())
+    );
+}
+
+/// A widget shown is drawn again for its picture, and no frame comes
+/// within no time.
+fn unpainted() {
+    let window = shown(&gtk::Label::new(Some("atomos")));
+    let unpainted = picture::rendered_within(&window, Duration::ZERO)
+        .map(|_| "drawn")
+        .expect_err("no time");
+    window.destroy();
+    assert!(
+        matches!(unpainted, picture::Error::Unpainted(_)),
+        "{unpainted:?}"
+    );
+    assert!(atomos_journal::said(&unpainted).contains("no frame drew the widget"));
 }
 
 fn unsettled() {

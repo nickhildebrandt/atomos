@@ -14,7 +14,9 @@
 //! one machine; the tolerance admits the last bit of antialiasing a
 //! processor's SIMD unit rounds differently, and nothing a person sees.
 
+use std::cell::Cell;
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use atomos_testkit::timeout::Timeout;
@@ -31,6 +33,9 @@ pub enum Error {
     /// The window did not settle in time.
     #[error("the window did not settle within {0:?}")]
     Undrawn(Duration),
+    /// No frame drew the widget in time.
+    #[error("no frame drew the widget within {0:?}")]
+    Unpainted(Duration),
     /// The widget drew nothing: it is hidden, has no size, or is drawn as
     /// part of another -- a dialog, by its window.
     #[error(
@@ -100,16 +105,14 @@ pub enum Unwritten {
 /// the same again. A frame lays out what the one before showed -- a
 /// dialog's content is drawn in the frame after the dialog -- so the
 /// window is drawn until two frames in a row draw the same. Before each
-/// frame is compared, what the main loop has ready runs. Without that, the
-/// Text Editor's windows were drawn empty now and then on a loaded machine
-/// -- "the widget drew nothing of its own", the window mapped at 800 by
-/// 600 -- 6 runs of 240; with it, none of 408 (the flake hunt, 2026-12-21,
-/// measurement 0154). Why is not known. The reading that an idle source
-/// queuing a new layout (the Text Editor sets its view's overscroll from
-/// each new size in one) was outrun by frames due back to back, and GTK
-/// drew no widget whose allocation was not current, was not caught in a
-/// log, and a test that stopped this process right after the frame that
-/// queued such a source did not bring it about: the counts alone hold it.
+/// frame is compared, what the main loop has ready runs: a frame is due at
+/// GDK's redraw priority, above an idle's, so on a loaded machine frames
+/// came back to back while an idle a layout had queued still waited, and
+/// two equal frames were taken for a settled window with a change still to
+/// come. The Text Editor sets its view's overscroll from each new size in
+/// such an idle: its bottom margin was 12 when the window was taken as
+/// settled, and 415 one turn of the main loop later (measurements 0154 and
+/// 0170).
 ///
 /// # Errors
 ///
@@ -152,35 +155,66 @@ pub fn presented_within(window: &impl IsA<gtk::Window>, bound: Duration) -> Resu
 /// Draws `window` again and runs the main loop until its clock has
 /// painted the frame, or the deadline has passed; whether it painted.
 fn painted(window: &gtk::Window, clock: &gdk::FrameClock, deadline: Instant) -> bool {
-    let done = std::rc::Rc::new(std::cell::Cell::new(false));
+    let done = Rc::new(Cell::new(false));
     let handler = clock.connect_after_paint({
-        let done = done.clone();
+        let done = Rc::clone(&done);
         move |_| done.set(true)
     });
     window.queue_draw();
-    // A tick that wakes the loop, so that an iteration that would wait
-    // for an event waits no longer than this.
-    let tick = glib::timeout_add_local(Duration::from_millis(10), || glib::ControlFlow::Continue);
-    let context = glib::MainContext::default();
-    while !done.get() && Instant::now() < deadline {
-        context.iteration(true);
-    }
-    tick.remove();
+    ran_until(deadline, || done.get());
     clock.disconnect(handler);
     done.get()
 }
 
-/// The widget as GTK draws it, at its allocated size.
+/// Runs the main loop until `done`, or the deadline has passed.
+fn ran_until(deadline: Instant, done: impl Fn() -> bool) {
+    // A tick that wakes the loop, so that an iteration that would wait
+    // for an event waits no longer than this.
+    let tick = glib::timeout_add_local(Duration::from_millis(10), || glib::ControlFlow::Continue);
+    let context = glib::MainContext::default();
+    while !done() && Instant::now() < deadline {
+        context.iteration(true);
+    }
+    tick.remove();
+}
+
+/// The widget as GTK draws it now, at the size it was drawn: the widget is
+/// drawn again, and the main loop runs until a frame has drawn it. So it
+/// must not be called from a frame clock's callback, whose frame cannot
+/// end before it returns.
+///
+/// GTK keeps a widget's picture as the render node of the frame that drew
+/// it last, and drops that node, the widget's and every ancestor's, as
+/// soon as anything in it queues a draw. A picture taken between frames
+/// was therefore nothing whenever the main loop had run a source that
+/// queued one since the last frame: the Text Editor's windows, "the widget
+/// drew nothing of its own" on a loaded machine, after its view's
+/// overscroll was set in an idle (measurement 0170). A widget's paintable
+/// is told of each picture a frame draws, and keeps it until the next.
 ///
 /// # Errors
 ///
-/// When the widget draws nothing, or the renderer cannot be started.
+/// When the widget draws nothing, no frame draws it within
+/// [`Timeout::Answer`], or the renderer cannot be started.
 pub fn rendered(widget: &impl IsA<gtk::Widget>) -> Result<gdk::Texture, Error> {
+    rendered_within(widget, Timeout::Answer.duration())
+}
+
+/// [`rendered`], within `bound`.
+///
+/// # Errors
+///
+/// When the widget draws nothing, no frame draws it within `bound`, or the
+/// renderer cannot be started.
+pub fn rendered_within(
+    widget: &impl IsA<gtk::Widget>,
+    bound: Duration,
+) -> Result<gdk::Texture, Error> {
     let widget = widget.as_ref();
-    let (width, height) = (widget.width(), widget.height());
-    let paintable = gtk::WidgetPaintable::new(Some(widget));
+    let drawn = drawn(widget, bound)?;
+    let (width, height) = (drawn.intrinsic_width(), drawn.intrinsic_height());
     let snapshot = gtk::Snapshot::new();
-    paintable.snapshot(&snapshot, f64::from(width), f64::from(height));
+    drawn.snapshot(&snapshot, f64::from(width), f64::from(height));
     let node = snapshot.to_node().ok_or(Error::Empty)?;
     let renderer = gsk::CairoRenderer::new();
     renderer
@@ -194,6 +228,32 @@ pub fn rendered(widget: &impl IsA<gtk::Widget>) -> Result<gdk::Texture, Error> {
     let texture = renderer.render_texture(&node, Some(&viewport));
     renderer.unrealize();
     Ok(texture)
+}
+
+/// Draws `widget` again and runs the main loop until a frame has drawn it,
+/// within `bound`: a paintable holding the picture that frame drew.
+fn drawn(widget: &gtk::Widget, bound: Duration) -> Result<gtk::WidgetPaintable, Error> {
+    // A widget not mapped is drawn in no frame.
+    if !widget.is_mapped() {
+        return Err(Error::Empty);
+    }
+    // The frame that draws the widget hands its picture to the widget's
+    // paintables, which then invalidate their contents: an after-paint
+    // alone would not tell whether the frame drew the widget's surface.
+    let paintable = gtk::WidgetPaintable::new(Some(widget));
+    let told = Rc::new(Cell::new(false));
+    let handler = paintable.connect_invalidate_contents({
+        let told = Rc::clone(&told);
+        move |_| told.set(true)
+    });
+    widget.queue_draw();
+    ran_until(Instant::now() + bound, || told.get());
+    paintable.disconnect(handler);
+    if told.get() {
+        Ok(paintable)
+    } else {
+        Err(Error::Unpainted(bound))
+    }
 }
 
 /// Holds a picture to its reference, or, with `ATOMOS_BLESS=1`, writes it as
