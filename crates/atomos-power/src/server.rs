@@ -1,0 +1,493 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The service's socket (decision 0202): its connections accepted, their
+//! calls read by [`crate::interface`] and answered from the policy, a
+//! person's choice and a program's hold handed to it where
+//! [`crate::seat`] permits the caller, and each new state sent to the
+//! subscribers.
+//!
+//! **A hold lasts as long as its call.** `HoldProfile` is answered once
+//! with `continues` when the hold is placed, and the call stays open: the
+//! hold ends when its connection ends -- the program exited or crashed,
+//! and nothing is left held for it, as a logind inhibitor's descriptor
+//! ends with its holder -- or when a person's choice ends it, which its
+//! call is told by its last reply.
+//!
+//! **One call at a time.** A connection's calls are answered in order;
+//! while it holds a stream -- a subscription or a hold -- the next is not
+//! read. A call that changes the policy is the round's last: every call
+//! after it, of any connection, waits for the next round, and is answered
+//! with the state the change made. A connection whose peer sends what is no call, a message longer
+//! than [`LONGEST`], or descriptors, is ended.
+//!
+//! **Bounds.** At most [`CONNECTIONS`] connections at once and
+//! [`PER_USER`] of one user's, [`CALLS`] calls of a connection read in a
+//! round, and a subscriber more than [`QUEUE`] bytes behind is cut off,
+//! never waited for.
+
+use std::collections::BTreeMap;
+use std::io;
+use std::os::fd::{AsFd, BorrowedFd};
+use std::os::unix::fs::PermissionsExt as _;
+use std::os::unix::net::UnixListener;
+use std::path::Path;
+
+use atomos_journal::{Priority, said};
+use atomos_syscall::event::PollFlags;
+use atomos_varlink::connection::{Connection, Descriptors, Filled};
+use atomos_varlink::message::{Message, Reply};
+use atomos_varlink::service::{Failure, Info};
+use serde_json::Map;
+
+use crate::interface::{self, Called, DESCRIPTION, INTERFACE, LONGEST, Request, State, refusal};
+use crate::policy::{Hold, Policy};
+use crate::seat::Seat;
+
+/// The most connections held at once.
+pub const CONNECTIONS: usize = 64;
+
+/// The most connections of one user's held at once.
+pub const PER_USER: usize = 16;
+
+/// The most calls of one connection read in a round.
+pub const CALLS: usize = 16;
+
+/// How many bytes a subscriber may be behind before it is cut off.
+pub const QUEUE: usize = 64 * 1024;
+
+/// A stream a connection's last call holds open.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Stream {
+    /// The state, at every change.
+    Subscribed,
+    /// A hold, placed.
+    Holding,
+}
+
+/// One connection.
+#[derive(Debug)]
+struct Caller {
+    connection: Connection,
+    uid: u32,
+    stream: Option<Stream>,
+}
+
+impl Caller {
+    /// Whether its next call may be read: no stream open, and what it was
+    /// sent read but for [`QUEUE`] bytes -- one that calls and never reads
+    /// its answers is read no further, until what it sends ahead ends it.
+    fn idle(&self) -> bool {
+        self.stream.is_none() && self.connection.queued() < QUEUE
+    }
+
+    /// `reply` queued, the last to its call unless `continues`.
+    fn reply(&mut self, mut reply: Reply, continues: bool) {
+        reply.continues = continues;
+        self.connection.send(&reply.json(), Vec::new());
+    }
+}
+
+/// The service interface's answer of the power service's.
+fn info() -> Info {
+    Info {
+        vendor: "atomos".to_owned(),
+        product: "atomos-power".to_owned(),
+        version: atomos_version::STATED.to_owned(),
+        url: env!("CARGO_PKG_REPOSITORY").to_owned(),
+        interfaces: vec![(INTERFACE.to_owned(), DESCRIPTION.to_owned())],
+    }
+}
+
+/// Why a connection could not be taken or went on no further.
+#[derive(Debug, thiserror::Error)]
+enum Error {
+    /// A connection could not be accepted.
+    #[error("a connection could not be accepted")]
+    Accept(#[source] io::Error),
+    /// The connection failed.
+    #[error("the connection failed")]
+    Connection(#[from] atomos_varlink::connection::Error),
+    /// The peer sent a reply where calls are answered.
+    #[error("it sent a reply where calls are answered")]
+    Reply,
+}
+
+/// The next connection `listener` has waiting, taken, and the user on its
+/// other end, as the kernel says it; none where none waits.
+fn taken(listener: &UnixListener) -> Result<Option<(u32, Connection)>, Error> {
+    let stream = match listener.accept() {
+        Ok((stream, _)) => stream,
+        Err(error) if error.kind() == io::ErrorKind::WouldBlock => return Ok(None),
+        Err(error) => return Err(Error::Accept(error)),
+    };
+    let connection = Connection::new(stream, LONGEST, Descriptors::Refused);
+    let peer = connection.peer()?;
+    Ok(Some((peer.uid, connection)))
+}
+
+/// What one round reads and changes besides the connection it reads.
+struct Round<'a> {
+    policy: &'a mut Policy,
+    state: &'a State,
+    seat: &'a Seat,
+    /// What the round's calls did to the policy.
+    served: Served,
+    /// The holds a choice ended, by their calls.
+    ended: Vec<u64>,
+    notes: &'a mut Vec<(Priority, String)>,
+}
+
+/// What came on connection `id`, read, and each call it may make now
+/// answered; whether the connection is still open.
+fn read(id: u64, caller: &mut Caller, round: &mut Round<'_>) -> Result<bool, Error> {
+    let mut calls = 0;
+    loop {
+        if calls == CALLS || round.served.changed {
+            return Ok(true);
+        }
+        if caller.idle()
+            && let Some(received) = caller.connection.received()?
+        {
+            calls += 1;
+            let Message::Call(call) = received.message else {
+                return Err(Error::Reply);
+            };
+            match interface::called(&call) {
+                Ok(incoming) => dispatch(id, caller, incoming, round),
+                Err(failure) if call.oneway => round.notes.push((
+                    Priority::Notice,
+                    format!(
+                        "a call of uid {} was refused: {}",
+                        caller.uid,
+                        said(&failure)
+                    ),
+                )),
+                Err(failure) => caller.reply(failure.reply(), false),
+            }
+            continue;
+        }
+        match caller.connection.fill()? {
+            Filled::Read => {}
+            Filled::Waiting => return Ok(true),
+            Filled::Ended => return Ok(false),
+        }
+    }
+}
+
+/// One call of connection `id`, answered.
+fn dispatch(id: u64, caller: &mut Caller, incoming: Called, round: &mut Round<'_>) {
+    let Called {
+        request,
+        more,
+        oneway,
+    } = incoming;
+    let reply = match request {
+        Request::Service(call) => info().answer(&call),
+        Request::State => Some(round.state.wire()),
+        Request::Subscribe => {
+            if more {
+                caller.stream = Some(Stream::Subscribed);
+            }
+            let mut reply = round.state.wire();
+            reply.continues = more;
+            Some(reply)
+        }
+        Request::SetProfile(_) | Request::HoldProfile { .. } if !round.seat.permits(caller.uid) => {
+            Some(Failure::PermissionDenied.reply())
+        }
+        Request::SetProfile(profile) => Some(match round.policy.choose(profile) {
+            Err(refused) => refusal(refused),
+            Ok(ended) => {
+                round.served.changed = true;
+                round.served.chose = true;
+                round.ended.extend(ended);
+                Reply::new(Map::new())
+            }
+        }),
+        Request::HoldProfile {
+            profile,
+            application,
+            reason,
+        } => {
+            let hold = Hold {
+                profile,
+                application,
+                reason,
+                uid: caller.uid,
+            };
+            Some(if let Err(refused) = round.policy.hold(id, hold) {
+                refusal(refused)
+            } else {
+                round.served.changed = true;
+                caller.stream = Some(Stream::Holding);
+                let mut reply = Reply::new(Map::new());
+                reply.continues = true;
+                reply
+            })
+        }
+    };
+    if let Some(reply) = reply.filter(|_| !oneway) {
+        let continues = reply.continues;
+        caller.reply(reply, continues);
+    }
+}
+
+/// What a round's calls did to the policy.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Served {
+    /// Whether a call changed it: a choice or a hold. No further call is
+    /// read in the round, so that each is answered with every change
+    /// before it.
+    pub changed: bool,
+    /// Whether a person chose a profile.
+    pub chose: bool,
+}
+
+/// The socket and its connections.
+#[derive(Debug)]
+pub struct Server {
+    listener: UnixListener,
+    callers: BTreeMap<u64, Caller>,
+    next: u64,
+    /// The connection read first in the next round: the one after the
+    /// last that changed the policy, so that no connection's calls keep
+    /// another's from being read.
+    first: u64,
+    /// The state last sent to the subscribers.
+    published: Option<State>,
+    /// What happened that the journal is to hear.
+    notes: Vec<(Priority, String)>,
+}
+
+impl Server {
+    /// The socket bound at `path`, mode 0666: anyone may read the state,
+    /// and the seat decides who may change it.
+    ///
+    /// # Errors
+    ///
+    /// Where it cannot be bound or made not to wait.
+    pub fn bind(path: &Path) -> io::Result<Self> {
+        // A socket a stop left behind is replaced: nothing listens on it.
+        match std::fs::remove_file(path) {
+            Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error),
+            _ => {}
+        }
+        let listener = UnixListener::bind(path)?;
+        std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o666))?;
+        Self::listening(listener)
+    }
+
+    /// The socket `listener` listens on.
+    ///
+    /// # Errors
+    ///
+    /// Where it cannot be made not to wait.
+    pub fn listening(listener: UnixListener) -> io::Result<Self> {
+        listener.set_nonblocking(true)?;
+        Ok(Self {
+            listener,
+            callers: BTreeMap::new(),
+            next: 0,
+            first: 0,
+            published: None,
+            notes: Vec::new(),
+        })
+    }
+
+    /// The descriptors to wait on, and for what: the socket for a
+    /// connection, each connection for what it sends, and each with bytes
+    /// queued for room to send them.
+    #[must_use]
+    pub fn watched(&self) -> Vec<(BorrowedFd<'_>, PollFlags)> {
+        let mut watched = vec![(self.listener.as_fd(), PollFlags::IN)];
+        for caller in self.callers.values() {
+            let mut events = PollFlags::IN;
+            if caller.connection.queued() > 0 {
+                events |= PollFlags::OUT;
+            }
+            watched.push((caller.connection.as_fd(), events));
+        }
+        watched
+    }
+
+    /// What happened that the journal is to hear, since the last call.
+    pub fn notes(&mut self) -> Vec<(Priority, String)> {
+        std::mem::take(&mut self.notes)
+    }
+
+    /// New connections taken, every call that came read and answered,
+    /// choices and holds handed to `policy` where `seat` permits their
+    /// caller, and the holds of connections that ended released; what the
+    /// calls did. `state` is what a call that reads it is told.
+    pub fn serve(&mut self, policy: &mut Policy, state: &State, seat: &Seat) -> Served {
+        self.accept(seat);
+        let mut round = Round {
+            policy,
+            state,
+            seat,
+            served: Served::default(),
+            ended: Vec::new(),
+            notes: &mut self.notes,
+        };
+        let mut gone = BTreeMap::new();
+        // From the first of the round, around to the one before it.
+        let (after, before): (Vec<_>, Vec<_>) = self
+            .callers
+            .iter_mut()
+            .partition(|(id, _)| **id >= self.first);
+        for (id, caller) in after.into_iter().chain(before) {
+            match read(*id, caller, &mut round) {
+                Ok(true) => {}
+                Ok(false) => {
+                    gone.insert(*id, None);
+                }
+                Err(error) => {
+                    gone.insert(*id, Some(said(&error)));
+                }
+            }
+            // A change ends the round: the next caller is read once the
+            // state it would be told is the changed one.
+            if round.served.changed {
+                self.first = *id + 1;
+                break;
+            }
+        }
+        let (served, ended) = (round.served, round.ended);
+        self.ended(&ended);
+        for id in self.end(&gone) {
+            policy.release(id);
+        }
+        served
+    }
+
+    /// The holds a choice ended, by their calls: each call told by its last
+    /// reply.
+    pub fn ended(&mut self, ended: &[u64]) {
+        for (id, caller) in &mut self.callers {
+            if ended.contains(id) {
+                caller.stream = None;
+                caller.reply(Reply::new(Map::new()), false);
+            }
+        }
+    }
+
+    /// Every connection waiting, taken: those past [`PER_USER`] of their
+    /// user's, and those past [`CONNECTIONS`] together but of root and the
+    /// user `seat` says is in front, are ended at once -- nobody else's
+    /// connections keep the person from the machine's power.
+    fn accept(&mut self, seat: &Seat) {
+        loop {
+            let (uid, connection) = match taken(&self.listener) {
+                Ok(Some(taken)) => taken,
+                Ok(None) => return,
+                Err(error) => {
+                    self.notes.push((Priority::Error, said(&error)));
+                    return;
+                }
+            };
+            let own = self
+                .callers
+                .values()
+                .filter(|caller| caller.uid == uid)
+                .count();
+            if own >= PER_USER || (self.callers.len() >= CONNECTIONS && !seat.permits(uid)) {
+                self.notes.push((
+                    Priority::Warning,
+                    format!(
+                        "a connection of uid {uid} was ended at once: {} are held, {own} of them its user's",
+                        self.callers.len()
+                    ),
+                ));
+                continue;
+            }
+            self.next += 1;
+            self.callers.insert(
+                self.next,
+                Caller {
+                    connection,
+                    uid,
+                    stream: None,
+                },
+            );
+        }
+    }
+
+    /// Whether a connection may make a call it has sent whole: the next
+    /// round is then made at once, without waiting.
+    #[must_use]
+    pub fn ready(&self) -> bool {
+        self.callers
+            .values()
+            .any(|caller| caller.idle() && caller.connection.holds_message())
+    }
+
+    /// `state` sent to every subscriber, where it differs from the state
+    /// last sent; a subscriber too far behind is cut off.
+    pub fn publish(&mut self, state: &State) {
+        if self.published.as_ref() == Some(state) {
+            return;
+        }
+        self.published = Some(state.clone());
+        let reply = state.wire();
+        let length = reply.json().len();
+        let mut behind = BTreeMap::new();
+        for (id, caller) in &mut self.callers {
+            if caller.stream != Some(Stream::Subscribed) {
+                continue;
+            }
+            if caller.connection.queued() + length > QUEUE {
+                behind.insert(
+                    *id,
+                    Some(format!("its subscriber was more than {QUEUE} bytes behind")),
+                );
+                continue;
+            }
+            caller.reply(reply.clone(), true);
+        }
+        self.end(&behind);
+    }
+
+    /// What is queued sent as far as each socket takes it; the holds of
+    /// connections whose socket failed, which are ended.
+    pub fn flush(&mut self) -> Vec<u64> {
+        let failed = self
+            .callers
+            .iter_mut()
+            .filter_map(|(id, caller)| {
+                caller
+                    .connection
+                    .flush()
+                    .err()
+                    .map(|error| (*id, Some(said(&error))))
+            })
+            .collect();
+        self.end(&failed)
+    }
+
+    /// The connections of `ended` ended, each said with why where it has
+    /// one -- one whose peer hung up has nothing to say; those that held a
+    /// profile.
+    fn end(&mut self, ended: &BTreeMap<u64, Option<String>>) -> Vec<u64> {
+        let (gone, kept): (BTreeMap<u64, Caller>, BTreeMap<u64, Caller>) =
+            std::mem::take(&mut self.callers)
+                .into_iter()
+                .partition(|(id, _)| ended.contains_key(id));
+        self.callers = kept;
+        let mut holding = Vec::new();
+        for (id, mut caller) in gone {
+            // A peer that sent its call and closed its side is sent what
+            // waits for it, as far as its socket takes it now.
+            let _ = caller.connection.flush();
+            if let Some(Some(why)) = ended.get(&id) {
+                self.notes.push((
+                    Priority::Notice,
+                    format!("a connection of uid {} was ended: {why}", caller.uid),
+                ));
+            }
+            if caller.stream == Some(Stream::Holding) {
+                holding.push(id);
+            }
+        }
+        holding
+    }
+}

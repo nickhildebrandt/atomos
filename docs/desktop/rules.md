@@ -922,9 +922,15 @@ the shell's or Settings' block before it lands, in the kind named.)*
     battery) still shows, as in GNOME.
   - It survives a log-out and a restart.
 - **R21.4 Power management.**
-  - Power profiles through Debian's power-profiles-daemon
-    (`org.freedesktop.UPower.PowerProfiles`), in Settings, and in the top
-    bar (DQ-20 (Q-616, the research's recommendation, in the coordinator's disposition of 2026-12-20); SP-19).
+  - Power profiles through atomos's own power service
+    (`org.atomos.Power`, decision 0202, which replaces SP-19's
+    power-profiles-daemon), in Settings, and in the top bar, with why
+    performance is held back and who holds a profile (DQ-20 (Q-616, the
+    research's recommendation, in the coordinator's disposition of
+    2026-12-20); M12.51). On battery at 20 % or less it holds power-saver
+    until mains (P-5); the one notification is the settings daemon's low
+    battery warning, which says power-saver is on (M22.19), not a second
+    one of the shell's.
   - Battery: charge, state and time left in the top bar and Settings from
     UPower; warnings at low and critical levels; the critical action is
     UPower's; the charge limit where the firmware offers one.

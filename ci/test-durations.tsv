@@ -278,3 +278,6 @@ crates/atomos-location/src/service.rs	Duration::from_secs(600)	a moment the serv
 crates/atomos-location/tests/oracle.rs	Duration::from_secs(5)	the idle time handed to the loop, after which it ends: long enough for varlinkctl to connect between its calls
 crates/atomos-location/tests/program.rs	Duration::from_secs(1)	the idle time handed to the loop, after which it ends, and a second before 1970 the hour is counted from
 crates/atomos-location/tests/program.rs	Duration::from_secs(7_199)	a moment the hour is counted at, the subject: the last second of the second hour
+crates/atomos-power/tests/service.rs	Duration::from_millis(50)	how often the service looks at the supplies again on battery, which the test shortens from a minute to see a change no announcement brought
+crates/atomos-power/tests/service.rs	Duration::from_millis(10)	the first wait before a setting that did not read back is written again, which the test shortens from a second
+crates/atomos-power/tests/service.rs	Duration::from_millis(20)	the longest wait before writing again, which the test shortens from an hour to see the waits doubled and capped

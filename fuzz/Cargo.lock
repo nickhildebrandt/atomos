@@ -284,6 +284,7 @@ dependencies = [
  "atomos-oci",
  "atomos-peer",
  "atomos-pools",
+ "atomos-power",
  "atomos-pppoe",
  "atomos-qemu",
  "atomos-replication",
@@ -538,6 +539,18 @@ dependencies = [
  "atomos-journal",
  "atomos-syscall",
  "atomos-version",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-power"
+version = "0.1.0"
+dependencies = [
+ "atomos-journal",
+ "atomos-syscall",
+ "atomos-varlink",
+ "atomos-version",
+ "serde_json",
  "thiserror",
 ]
 

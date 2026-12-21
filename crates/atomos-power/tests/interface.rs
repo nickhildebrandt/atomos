@@ -1,0 +1,212 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The calls of `org.atomos.Power`, read before anything acts on them
+//! (decision 0202): each method into its request, every parameter held to
+//! its type and its bounds, and every other message refused with the
+//! protocol's error.
+
+use atomos_power::interface::{
+    APPLICATION, Called, DESCRIPTION, Error, INTERFACE, REASON, Request, State, read,
+};
+use atomos_power::machine::Degraded;
+use atomos_power::policy::Policy;
+use atomos_power::profile::Profile;
+use atomos_power::supply::{Battery, Supply};
+use atomos_varlink::service::Failure;
+use proptest::prelude::*;
+use serde_json::json;
+
+/// The request `message` reads as, or why it is refused.
+fn refusal(message: &str) -> Failure {
+    match read(message.as_bytes()) {
+        Err(Error::Refused(failure)) => failure,
+        other => panic!("{message} was not refused: {other:?}"),
+    }
+}
+
+#[test]
+fn each_method_is_read_into_its_request() {
+    assert_eq!(
+        read(br#"{"method":"org.atomos.Power.GetState"}"#).ok(),
+        Some(Called {
+            request: Request::State,
+            more: false,
+            oneway: false
+        })
+    );
+    assert_eq!(
+        read(br#"{"method":"org.atomos.Power.Subscribe","more":true}"#)
+            .ok()
+            .map(|called| (called.request, called.more)),
+        Some((Request::Subscribe, true))
+    );
+    assert_eq!(
+        read(br#"{"method":"org.atomos.Power.SetProfile","parameters":{"profile":"power-saver"},"oneway":true}"#)
+            .ok()
+            .map(|called| (called.request, called.oneway)),
+        Some((Request::SetProfile(Profile::PowerSaver), true))
+    );
+    assert_eq!(
+        read(
+            br#"{"method":"org.atomos.Power.HoldProfile","more":true,"parameters":{"profile":"performance","application":"org.gnome.Builder","reason":"building"}}"#
+        )
+        .ok()
+        .map(|called| called.request),
+        Some(Request::HoldProfile {
+            profile: Profile::Performance,
+            application: "org.gnome.Builder".to_owned(),
+            reason: "building".to_owned()
+        })
+    );
+    assert!(matches!(
+        read(br#"{"method":"org.varlink.service.GetInfo"}"#).map(|called| called.request),
+        Ok(Request::Service(_))
+    ));
+}
+
+#[test]
+fn every_other_message_is_refused_with_the_protocol_s_error() {
+    assert_eq!(
+        refusal(r#"{"method":"org.atomos.Power.GetState","parameters":{"x":1}}"#),
+        Failure::InvalidParameter("x".to_owned())
+    );
+    assert_eq!(
+        refusal(r#"{"method":"org.atomos.Power.Subscribe","parameters":{"x":1}}"#),
+        Failure::InvalidParameter("x".to_owned())
+    );
+    assert_eq!(
+        refusal(r#"{"method":"org.atomos.Power.SetProfile","parameters":{"profile":"turbo"}}"#),
+        Failure::InvalidParameter("profile".to_owned())
+    );
+    assert_eq!(
+        refusal(r#"{"method":"org.atomos.Power.SetProfile","parameters":{"profile":3}}"#),
+        Failure::InvalidParameter("profile".to_owned())
+    );
+    assert_eq!(
+        refusal(
+            r#"{"method":"org.atomos.Power.HoldProfile","parameters":{"profile":"performance","application":"a","reason":"b"}}"#
+        ),
+        Failure::ExpectedMore
+    );
+    assert_eq!(
+        refusal(
+            r#"{"method":"org.atomos.Power.HoldProfile","more":true,"parameters":{"profile":"performance","application":"a b","reason":"b"}}"#
+        ),
+        Failure::InvalidParameter("application".to_owned())
+    );
+    assert_eq!(
+        refusal(
+            r#"{"method":"org.atomos.Power.HoldProfile","more":true,"parameters":{"profile":"performance","application":"a","reason":""}}"#
+        ),
+        Failure::InvalidParameter("reason".to_owned())
+    );
+    assert_eq!(
+        refusal(r#"{"method":"org.atomos.Power.Overclock"}"#),
+        Failure::MethodNotFound("org.atomos.Power.Overclock".to_owned())
+    );
+    assert_eq!(
+        refusal(r#"{"method":"org.example.Other.Call"}"#),
+        Failure::InterfaceNotFound("org.example.Other".to_owned())
+    );
+    assert_eq!(
+        refusal(r#"{"method":"org.atomos.Power.GetState","upgrade":true}"#),
+        Failure::InvalidParameter("upgrade".to_owned())
+    );
+    assert_eq!(
+        refusal(r#"{"method":"org.atomos.Power.Subscribe","more":true,"oneway":true}"#),
+        Failure::InvalidParameter("more".to_owned())
+    );
+    let reply = read(br#"{"parameters":{}}"#);
+    assert!(matches!(reply, Err(Error::Reply)));
+    assert_eq!(
+        reply.map_or_else(|error| atomos_journal::said(&error), |_| String::new()),
+        "a reply came where calls are answered"
+    );
+    let garbage = read(b"profile");
+    assert!(matches!(garbage, Err(Error::Message(_))));
+    assert!(
+        garbage
+            .map_or_else(|error| atomos_journal::said(&error), |_| String::new())
+            .starts_with("the message could not be read: ")
+    );
+    assert_eq!(
+        atomos_journal::said(&Error::Refused(Failure::ExpectedMore)),
+        "the call is refused: org.varlink.service.ExpectedMore"
+    );
+}
+
+#[test]
+fn the_description_names_the_interface_and_every_method_it_answers() {
+    assert!(DESCRIPTION.contains(&format!("interface {INTERFACE}\n")));
+    for method in ["GetState", "Subscribe", "SetProfile", "HoldProfile"] {
+        assert!(
+            DESCRIPTION.contains(&format!("method {method}(")),
+            "{method}"
+        );
+    }
+    for name in ["ProfileNotOffered", "ProfileNotHeld"] {
+        assert!(DESCRIPTION.contains(&format!("error {name} (")), "{name}");
+    }
+}
+
+#[test]
+fn a_battery_of_unknown_charge_and_a_held_back_performance_are_carried() {
+    let policy = Policy::new(
+        Profile::Balanced,
+        Vec::new(),
+        Supply {
+            mains: true,
+            battery: Some(Battery {
+                percent: None,
+                charging: false,
+            }),
+        },
+    );
+    let state = State::of(&policy, &[Degraded::Lap, Degraded::Heat], &[], true);
+    assert_eq!(
+        state.0,
+        json!({
+            "defaults": true,
+            "profile": "balanced",
+            "chosen": "balanced",
+            "profiles": [],
+            "holds": [],
+            "lowBattery": false,
+            "degraded": ["lap-detected", "high-operating-temperature"],
+            "mains": true,
+            "battery": {"charging": false},
+            "unmet": [],
+        })
+    );
+    let reply = state.wire();
+    assert_eq!(reply.parameters["state"], state.0);
+    assert!(!reply.continues);
+}
+
+proptest! {
+    #[test]
+    fn a_hold_is_read_only_within_its_bounds(
+        application in "[A-Za-z0-9._ -]{0,300}",
+        reason in "\\PC{0,300}",
+    ) {
+        let message = json!({
+            "method": "org.atomos.Power.HoldProfile",
+            "more": true,
+            "parameters": {"profile": "power-saver", "application": application, "reason": reason},
+        })
+        .to_string();
+        match read(message.as_bytes()) {
+            Ok(Called { request: Request::HoldProfile { application: read_application, reason: read_reason, .. }, .. }) => {
+                prop_assert!(!read_application.is_empty() && read_application.len() <= APPLICATION);
+                prop_assert!(!read_application.contains(' '));
+                prop_assert!(!read_reason.is_empty() && read_reason.len() <= REASON);
+                prop_assert_eq!(read_application, application);
+                prop_assert_eq!(read_reason, reason);
+            }
+            Err(Error::Refused(Failure::InvalidParameter(parameter))) => {
+                prop_assert!(parameter == "application" || parameter == "reason");
+            }
+            other => prop_assert!(false, "{other:?}"),
+        }
+    }
+}

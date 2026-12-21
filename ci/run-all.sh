@@ -525,6 +525,10 @@ BREAKERS=(
     "check_manual_in_a_browser|breaker_manual_browser_unbuilt|-|target/manual/check/first is not there"
     "check_manual_in_a_browser|breaker_manual_browser_stale|-|was built before this run's check, which built nothing"
     "check_sockets_out_of_reach|breaker_sockets_within_reach|LC_ALL=C|a socket's address holds a path below it"
+    "check_one_power_writer|breaker_power_writer_code|-|crates/atomos-alpha/src/lib.rs:2 names a power setting's file"
+    "check_one_power_writer|breaker_power_writer_script|-|image/tune.sh:2 names a power setting's file"
+    "check_one_power_writer|breaker_power_writer_rule|-|image/50-governor.rules:1 names a power setting's file"
+    "check_one_power_writer|breaker_power_writer_beside|-|crates/atomos-powertop/src/lib.rs:1 names a power setting's file"
 )
 
 ask_breakers() {
@@ -1925,6 +1929,11 @@ check_dependency_direction() {
         # interface. A leaf but for the kernel's interface, which every
         # Varlink service and client of atomos's may reach.
         "atomos-varlink: atomos-syscall"
+        # The power service (decision 0202): what it says and systemd told,
+        # the kernel's announcements of its devices and its loop's poll, the
+        # interface it serves over Varlink, and its version; nothing from the
+        # build side.
+        "atomos-power: atomos-journal atomos-syscall atomos-varlink atomos-version"
         # DHCPv4 and the IPv4 address a link learns (decision 0137): the
         # codec, the client, the option policy, conflict detection and
         # link-local, shared by the Network Manager's engines, the test
@@ -4677,6 +4686,58 @@ check_parser_names() {
 # this check names none of them itself. A source that must is on
 # ci/qemu-command-lines.tsv with why; an entry that names none any more
 # fails, so that the list only shrinks.
+check_one_power_writer() {
+    # Decision 0202: atomos-power is the one writer of the processor's and
+    # the firmware's power settings -- two writers overwrite each other, as
+    # TLP's own FAQ says of TLP and power-profiles-daemon. No other source
+    # names their files; a reader goes through atomos_power::machine.
+    ask_breakers check_one_power_writer || return
+    local own="crates/atomos-power/"
+    local said='scaling_governor|scaling_(min|max)_freq|energy_performance_preference|energy_perf_bias|cpufreq/boost|platform_profile|intel_pstate/no_turbo|amd_pstate_lowest_nonlinear_freq'
+    local file relpath line text inspected=0 found
+    while IFS= read -r file; do
+        relpath="$(rel "$file")"
+        case "$relpath" in "$own"*|ci/run-all.sh) continue ;; esac
+        inspected=$((inspected + 1))
+        found="$(grep -nE "$said" "$file" || true)"
+        [ -z "$found" ] && continue
+        while IFS=: read -r line text; do
+            fail "$relpath:$line names a power setting's file, which $own alone writes and reads (decision 0202)"
+            note "  $(printf '%s' "$text" | sed 's/^[[:space:]]*//' | cut -c1-70)"
+        done <<<"$found"
+        action "ask org.atomos.Power for the profile, or read the knobs through atomos_power::machine; a second writer overwrites the first"
+    done < <(tracked_files '*.rs' '*.sh' '*.py' '*.yaml' '*.yml' '*.toml' '*.service' '*.conf' '*.rules' '*.tsv')
+    note "$inspected source(s) name no power setting's file but $own (decision 0202)"
+}
+
+# The one power writer's breakers: a second writer in each kind of source a
+# writer could hide in -- a crate's code, a script, a udev rule that sets an
+# attribute as a device comes -- and one in a crate whose name only begins
+# as the power service's does, which its exemption must not cover.
+breaker_power_writer_code() {
+    mkdir -p "$1/crates/atomos-alpha/src"
+    printf 'pub fn f() {\n    let _ = std::fs::write("/sys/firmware/acpi/platform_profile", "low-power");\n}\n' \
+        >"$1/crates/atomos-alpha/src/lib.rs"
+    check_one_power_writer
+}
+breaker_power_writer_script() {
+    mkdir -p "$1/image"
+    printf '#!/bin/sh\necho power > /sys/devices/system/cpu/cpufreq/policy0/energy_performance_preference\n' \
+        >"$1/image/tune.sh"
+    check_one_power_writer
+}
+breaker_power_writer_rule() {
+    mkdir -p "$1/image"
+    printf 'ACTION=="add", SUBSYSTEM=="cpu", ATTR{cpufreq/scaling_governor}="performance"\n' \
+        >"$1/image/50-governor.rules"
+    check_one_power_writer
+}
+breaker_power_writer_beside() {
+    mkdir -p "$1/crates/atomos-powertop/src"
+    printf 'pub const BIAS: &str = "power/energy_perf_bias";\n' >"$1/crates/atomos-powertop/src/lib.rs"
+    check_one_power_writer
+}
+
 check_one_hypervisor_command_line() {
     local listed="$REPO_ROOT/ci/qemu-command-lines.tsv"
     local own="crates/atomos-qemu/src/machine.rs"
@@ -6024,7 +6085,7 @@ check_one_way_of_speaking() {
     # and a helper's one line, that it could not confine itself and ends
     # (decision 0139), in the one file that lays its layers -- a helper
     # links no GTK, so not the kit's.
-    local exempt='^crates/atomos-(output|tui|init|testd|keyring|dyndns|pools|update|feeds|ingress|network-manager|node|wake|clocks-alarms|location)/|^crates/atomos-desktop-kit/src/journal\.rs$|^crates/atomos-confinement/src/layers/mod\.rs$'
+    local exempt='^crates/atomos-(output|tui|init|testd|keyring|dyndns|pools|update|feeds|ingress|network-manager|node|wake|clocks-alarms|location|power)/|^crates/atomos-desktop-kit/src/journal\.rs$|^crates/atomos-confinement/src/layers/mod\.rs$'
     # The compositor is a program inside an image too, which the unit that
     # runs it reads; its journal lines are written in one file, as the kit's.
     exempt="$exempt|^crates/atomos-compositor/src/journal\\.rs\$"
@@ -6128,6 +6189,7 @@ stage_contract() {
     check_parser_names
     check_long_files
     check_one_hypervisor_command_line
+    check_one_power_writer
     check_public_surfaces
     check_data_places
     check_module_docs
