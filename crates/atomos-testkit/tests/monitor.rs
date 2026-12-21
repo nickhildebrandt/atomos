@@ -200,3 +200,38 @@ fn keys_are_pressed_one_by_one_or_together_and_a_screen_is_read() {
         )]
     );
 }
+
+#[test]
+fn a_pointer_is_moved_and_a_drag_made_as_an_absolute_pointing_device_does() {
+    let fake = Fake::start("pointer");
+    let moved = |x: u32, y: u32| {
+        format!(
+            r#"{{"execute":"input-send-event","arguments":{{"events":[{{"type":"abs","data":{{"axis":"x","value":{x}}}}},{{"type":"abs","data":{{"axis":"y","value":{y}}}}}]}}}}"#
+        )
+    };
+    let button = |down: bool| {
+        format!(
+            r#"{{"execute":"input-send-event","arguments":{{"events":[{{"type":"btn","data":{{"down":{down},"button":"left"}}}}]}}}}"#
+        )
+    };
+    let mut qmp = monitor::Qmp::connect(&fake.socket).expect("QMP");
+    // Each axis from 0 to 0x7fff across the screen: the far corner is the
+    // largest value, the middle half of it.
+    screen::point(&mut qmp, (1280, 800), (1280, 800)).expect("pointed");
+    screen::point(&mut qmp, (640, 400), (1280, 800)).expect("pointed");
+    assert_eq!(fake.commands(), [moved(32767, 32767), moved(16383, 16383)]);
+
+    // Pressed where it starts, nudged 24 pixels across and let rest, moved
+    // in 16 steps to where it ends, nudged the same, and let go: whatever
+    // it drags moves by exactly the difference.
+    screen::drag(&mut qmp, (320, 80), (160, 400), (1280, 800)).expect("dragged");
+    let commands = fake.commands();
+    assert_eq!(commands.len(), 20, "{commands:#?}");
+    assert_eq!(
+        commands[..3],
+        [moved(8191, 3276), button(true), moved(8806, 3276)]
+    );
+    // Half way: (344 + 184) / 2 across, (80 + 400) / 2 down.
+    assert_eq!(commands[10], moved(6758, 9830));
+    assert_eq!(commands[18..], [moved(4710, 16383), button(false)]);
+}

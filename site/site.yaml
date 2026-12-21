@@ -3,9 +3,16 @@
 # and the claims it makes, each with the roadmap rows and decisions it rests
 # on. The manual build reads this file; `cargo xtask site build` says how.
 
-# What atomos is, in the words its structured data (JSON-LD) gives search
-# engines.
-description: "atomos builds each machine of a project as an immutable, signed Linux-based operating system image from one declarative YAML file, on Debian 13 as its base, and boots it beside a test machine that checks every claim its configuration makes before it is delivered."
+# What atomos is, said once: the start page's heading, and, its full stop
+# left off, the start page's title -- in a search engine's results, a
+# browser's tab and a shared link's preview alike.
+claim: atomos builds every machine you run as a signed, tested, immutable Linux system.
+
+# What it does, said after the claim: the start page's description, for a
+# search engine and a shared link's preview; and, after the claim, the
+# words of the structured data (JSON-LD). The web app manifest says the
+# claim alone.
+description: "Describe a machine in one YAML file. atomos builds it from Debian 13, proves every claim the file makes in a VM, and updates it with automatic rollback."
 
 # The public repository, and where a file of it is shown: each figure links
 # to the measurement it is read from, each claim's rows to the roadmap.
@@ -15,16 +22,16 @@ files: https://github.com/nickhildebrandt/atomos/blob/main/
 # The pages: each a template of `templates/`, set into `templates/layout.html`,
 # written to its address beneath the site's, which the build is given
 # (`--url`; `download/` is `download/index.html`). A page that is not `indexed` is left out of the
-# sitemap and asks search engines not to keep it.
+# sitemap and asks search engines not to keep it. A page with no `title` is
+# titled with the claim, and one with no `description` described by the
+# site's: the start page, which says both.
 pages:
   - template: index.html
     address: ""
-    title: atomos -- immutable Linux-based operating systems, signed and proven before they run
-    description: "Describe every machine in one YAML file. atomos builds each as a signed, read-only Linux-based system image, proves it in a virtual machine against every claim the file makes, and updates it with rollback."
   - template: download.html
     address: download/
     title: Download atomos
-    description: "The latest atomos release for Debian 13 on amd64, its SHA-256 sums and how to check both of its signatures, Ed25519 and ML-DSA-87, before installing it."
+    description: "Where atomos is released for Debian 13 on amd64: the release key, each release's SHA-256 sums, and how to check its signatures before installing it."
   - template: missing.html
     address: 404.html
     title: Page not found -- atomos
@@ -45,8 +52,10 @@ missing: 404.html
 # documentation, whose tests hold it to what the program says: from the
 # line that is `command` to the line before the first that starts with
 # `until`, then `…`, or to the end of its block. What the transcript does
-# not hold to a value (`[..]`), such as the time a step took, is left out,
-# and the boxes and the steps' times are drawn as wide as what they hold.
+# not hold to a value (`[..]`) is shown as `…`; the time a step took is
+# left out, written or not, as one run's times on one machine are no
+# claim; and the boxes and the steps' `cached` and `failed` are drawn as
+# wide as what they hold.
 # `title` is what the terminal's bar says, `about` what it shows, for a
 # reader who does not see it.
 terminals:
@@ -69,7 +78,7 @@ terminals:
   - id: build
     source: docs/cli.md
     command: $ atomos build examples/office/gw01.atomos.yaml --output gw.efi
-    until: "├─ Decisions"
+    until: "│ Steps "
     title: "atomos build"
     about: "every step from the configuration to a signed image"
   - id: test
@@ -92,10 +101,21 @@ terminals:
 # it is as wide as, the browser taking the one the screen needs, and loaded
 # only as the reader scrolls to it. A picture not made yet says only who
 # makes it, `pending`, and what it is to show: the page marks it as a gap,
-# and only a draft is built with one (`--draft`). None yet: the desktop
-# strip shows the atomos Desktop as it runs once a capture with its shell
-# exists (roadmap M14.48), and stands without a picture until then.
-pictures: []
+# and only a draft is built with one (`--draft`). No mock-up, ever: the
+# desktop is the screen of a machine as a QEMU test holds it to its
+# reference picture at every run -- the atomos Desktop booted under Secure
+# Boot into its person's session, two apps moved by their header bars
+# (`two_apps_arranged` in crates/atomos-cli/tests/acceptance/desktop.rs) --
+# so that a desktop drawn otherwise fails the test until its picture, and
+# with it this one, is taken again (ATOMOS_BLESS=1). First taken
+# 2026-12-21 on atomos-build7, of develop ab8cff17 with the website's
+# second round (roadmap M14.48).
+pictures:
+  - id: desktop
+    source: crates/atomos-cli/tests/golden/desktop/arranged.ppm.gz
+    alt: "The atomos Desktop on a 1280 by 800 screen: the Clocks app open on its Alarms page, with no alarm set yet, and the Calculator above its right edge, showing 42, on the compositor's dark background, the pointer resting in the corner."
+    caption: "The atomos Desktop, as a VM shows it at every run of its test: the compositor, the Clocks and the Calculator, each moved by its header bar."
+    widths: [640, 960, 1280]
 
 # Figures, read from a measurement at every build, so that a page never
 # shows a number the measurement does not hold. A figure is found one of two
@@ -131,38 +151,13 @@ figures:
     source: docs/measurements/0063-the-kernels-command-line.md
     row: "| systemd's part |"
     cell: 2
-  - id: image_runner
-    source: docs/measurements/0092-erofs-or-squashfs.md
-    row: "| **squashfs, zstd 15, 128 KiB -- atomos's writer** |"
-    cell: 1
   - id: image_gateway
     source: docs/measurements/0092-erofs-or-squashfs.md
     row: "| **squashfs, zstd 15, 128 KiB -- atomos's writer** |"
     cell: 2
-  - id: image_files
-    source: docs/measurements/0092-erofs-or-squashfs.md
-    row: "| **squashfs, zstd 15, 128 KiB -- atomos's writer** |"
-    cell: 3
-  - id: image_kiosk
-    source: docs/measurements/0092-erofs-or-squashfs.md
-    row: "| **squashfs, zstd 15, 128 KiB -- atomos's writer** |"
-    cell: 4
-  - id: image_laptop
-    source: docs/measurements/0092-erofs-or-squashfs.md
-    row: "| **squashfs, zstd 15, 128 KiB -- atomos's writer** |"
-    cell: 5
-  - id: kernel_image
-    source: docs/measurements/0092-erofs-or-squashfs.md
-    between: ["a UKI without the system is ", ","]
   - id: reproducible_entries
     source: docs/measurements/0086-subordinate-ids.md
     between: ["of its ", " entries."]
-  - id: vault_seconds
-    source: docs/measurements/0071-the-vault-at-128-mib.md
-    between: ["**Answer:** **", " seconds, and"]
-  - id: vault_memory
-    source: docs/measurements/0071-the-vault-at-128-mib.md
-    between: [" seconds, and ", ".**"]
   - id: replication_runs
     source: docs/measurements/0113-the-replication-model-check.md
     between: ["hold over **", " runs**"]
@@ -172,28 +167,9 @@ figures:
   - id: syn_flood
     source: docs/measurements/0097-floods-forgeries-and-the-connection-table.md
     between: ["**Answer:** **", " forged SYNs"]
-  - id: journal_epochs
-    source: docs/measurements/0098-what-a-journal-s-verification-costs.md
-    between: ["Ninety days of one-minute epochs (", ")"]
-  - id: journal_span
-    source: docs/measurements/0098-what-a-journal-s-verification-costs.md
-    between: ["| File (49,632 bytes) | ", " of 1-min epochs |"]
-  - id: journal_chain
-    source: docs/measurements/0098-what-a-journal-s-verification-costs.md
-    row: "| 1 |"
-    cell: 4
-  - id: journal_files_time
-    source: docs/measurements/0098-what-a-journal-s-verification-costs.md
-    between: ["of journal files take about ", ". The master"]
-  - id: journal_files_size
-    source: docs/measurements/0098-what-a-journal-s-verification-costs.md
-    between: ["byte, ", " of journal files take"]
   - id: mutants
     source: docs/measurements/0062-mutants-of-the-core.md
     between: ["**Answer:** **", " mutants of the core"]
-  - id: mutant_files
-    source: docs/measurements/0062-mutants-of-the-core.md
-    between: ["mutants of the core's ", " files in"]
   - id: yaml_speed
     source: docs/measurements/0111-atomos-yaml.md
     between: ["alike, and ", " times as fast"]
@@ -201,14 +177,6 @@ figures:
     source: docs/measurements/0044-dyndns.md
     between: ["**Answer:** **", " resident"]
 
-  - id: write_image
-    source: docs/measurements/0028-writing-an-image.md
-    row: "| `atomos write-image --yes runner.img copy.img` |"
-    cell: 1
-  - id: write_dd
-    source: docs/measurements/0028-writing-an-image.md
-    row: "| `dd if=runner.img of=copy.img bs=4M conv=sparse,fsync` |"
-    cell: 1
   - id: forwarding
     source: docs/measurements/0043-firewall.md
     between: ["bottleneck here.** ", " is what QEMU"]
@@ -233,27 +201,12 @@ figures:
   - id: smartd_after
     source: docs/measurements/0079-smartd-confined.md
     between: ["the confined one ", ".**"]
-  - id: zed_before
-    source: docs/measurements/0088-zed-confined.md
-    between: ["scores OpenZFS's unit ", " and the confined"]
-  - id: zed_after
-    source: docs/measurements/0088-zed-confined.md
-    between: ["the confined one ", ".**"]
-  - id: mutants_survived
-    source: docs/measurements/0062-mutants-of-the-core.md
-    between: ["survived** -- ", ". Most were"]
-  - id: replication_time
-    source: docs/measurements/0113-the-replication-model-check.md
-    between: ["The test target takes **", "** of"]
   - id: ha_standby
     source: docs/measurements/0114-a-router-pair-s-dhcp-failover.md
     between: ["new clients served by the standby ", " after the kill"]
   - id: ha_alone
     source: docs/measurements/0114-a-router-pair-s-dhcp-failover.md
     between: ["alone after ", ". Without the client count"]
-  - id: yaml_throughput
-    source: docs/measurements/0111-atomos-yaml.md
-    between: ["corpus reads at ", " against 27-29 MB/s"]
   - id: squashfs_atomos
     source: docs/measurements/0004-squashfs-writer-against-mksquashfs.md
     between: ["same tree in ", " against `mksquashfs`'s"]
@@ -328,8 +281,10 @@ claims:
       - 0067-atomos-writes-its-own-updates
       - 0098-versions-pushed-without-a-management-server
   - id: scan
-    rows: [M4.3]
-    decisions: [0075-the-vulnerability-scan]
+    rows: [M4.3, M4.82]
+    decisions:
+      - 0075-the-vulnerability-scan
+      - 0162-one-software-advisory-step
   - id: gateways
     rows: [M5.4, M5.6, M5.53, M5.55, M4.55]
     decisions:
@@ -344,7 +299,7 @@ claims:
     rows: [M8.24, M8.6, M8.15]
     decisions: [0133-the-installer-lays-out-the-disk-s-own-sectors]
   - id: desktop
-    rows: [M22.5, M22.3, M12.12, M12.13]
+    rows: [M22.5, M22.3, M22.12, M22.13, M12.12, M12.13]
     decisions:
       - 0103-the-desktop-s-licence-boundary
       - 0104-gtk-4-and-libadwaita-through-gtk-rs
@@ -355,7 +310,7 @@ claims:
     rows: [M21.1, M21.27]
     decisions: [0121-the-network-manager-speaks-route-netlink-itself]
   - id: releases
-    rows: [M2.4, M2.9]
+    rows: [M2.4, M2.9, M2.14]
     decisions:
       - 0069-a-debian-package-for-debian-13
       - 0115-a-release-is-signed-only-where-an-independent-rebuild-agrees
@@ -386,7 +341,7 @@ claims:
     rows: [M13.1]
     decisions: [0049-modules-as-webassembly-components]
   - id: post_quantum
-    rows: [M4.12, M2.9]
+    rows: [M4.12, M2.9, M2.12, M4.16]
     decisions: [0066-post-quantum-key-exchange]
   - id: hardened
     rows: [M4.76]

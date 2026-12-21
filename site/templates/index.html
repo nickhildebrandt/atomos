@@ -17,12 +17,12 @@
     ("file", "One file", "build", "declare", "One file in. A signed system out.", "build", "Describe a machine in YAML. atomos builds it from Debian 13's signed packages, read-only, and signs it with your project's own keys."),
     ("refused", "Refused", "refused", "declare", "Written wrong? Nothing is built.", "yaml", "atomos checks the whole file before it builds anything, and names the line, the column and what would have worked."),
     ("tested", "Tested", "test", "tested", "Every claim tested before it ships.", "tested", "Each image boots in a VM beside a prober that asks everything its file claims, from inside and from every network. Then each claim is broken, to prove the test can fail."),
-    ("updates", "Updates", "publish", "updates", "Updates that cannot break a machine.", "management_plane", "A new version is signed, pushed over mutual TLS and kept only once it proves itself on the machine. If it does not, the machine goes back by itself."),
+    ("updates", "Updates", "publish", "updates", "Updates that cannot break a machine.", "management_plane", "A new version is signed, delivered over mutual TLS and kept only once it proves itself on the machine. If it does not, the machine goes back by itself."),
     ("project", "Project", "studio", "declare", "A whole network, as one project.", "declare", "Gateways, servers and desktops in one project. Each machine is told what the others are to it, and you see what the internet can reach."),
-    ("keys", "Keys", "init", "administrators", "Your own keys, from the first command.", "verified_boot", "atomos init makes the project's Secure Boot keys, its TPM policy key, an administrator key that expires and a recovery key. There are no passwords.")] %}
+    ("keys", "Keys", "init", "administrators", "Your own keys, from the first command.", "verified_boot", "atomos init makes the project's Secure Boot keys, the first machine's TPM policy key, an administrator key that expires and a recovery key. Administrators hold keys, never passwords.")] %}
   <div class="strip__inner hero" data-claims>
     <div class="hero__text">
-      <h1 id="hero-title" class="hero__title">atomos builds every machine you run as a signed, tested, immutable Linux system.</h1>
+      <h1 id="hero-title" class="hero__title">{{ site.claim }}</h1>
       <div class="claims" id="claims" aria-roledescription="carousel" aria-label="What atomos does">
         {%- for id, tab, terminal, claim, line, more, sub in claims %}
         <div class="claim{{ ' is-current' if loop.first else '' }}" id="claim-{{ id }}" role="tabpanel" aria-roledescription="slide" aria-label="{{ loop.index }} of {{ claims|length }}: {{ tab }}" data-slide>
@@ -32,10 +32,10 @@
         {%- endfor %}
       </div>
       <p class="hero__actions">
-        <a class="button button--primary" href="{{ root }}download/">Download atomos</a>
+        <a class="button button--primary" href="{{ root }}download/">{% if release %}Download atomos{% else %}Get atomos{% endif %}</a>
         <a class="button" href="{{ root }}manual/" target="_blank" rel="noopener">Read the manual<span class="visually-hidden"> (opens in a new tab)</span></a>
       </p>
-      <p class="hero__trust" data-claim="hardened">Free software under the Apache License 2.0, written in Rust: {{ facts.safe_crates }} of its {{ facts.crates }} crates forbid unsafe code.</p>
+      <p class="hero__trust" data-claim="hardened">Free software, written in Rust: {{ facts.safe_crates }} of its {{ facts.crates }} crates forbid unsafe code. Apache License 2.0, and the GPL 3.0 or later for the desktop's ports of GNOME.</p>
     </div>
     <div class="console">
       <div class="console__bar">
@@ -104,11 +104,10 @@
         <svg class="minor__bars" viewBox="0 0 100 10" preserveAspectRatio="none" aria-hidden="true"><rect class="figure__bar" width="100" height="3.5" rx="1.75"/><rect class="figure__track figure__track--other" y="6.5" width="{{ (figures.ssh_x25519.number / figures.ssh_mlkem.number * 100)|round(2) }}" height="3.5" rx="1.75"/></svg>
         <p class="figure__note">where X25519 alone takes {{ figures.ssh_x25519.value }} <a class="source" href="{{ figures.ssh_mlkem.href }}">measurement {{ figures.ssh_mlkem.measurement }}, {{ figures.ssh_mlkem.date }}</a></p>
       </li>
-      <li class="minor__item" data-claim="build">
-        <p class="minor__value"><span data-count>{{ figures.write_image.amount }}</span><span class="figure__unit">{{ figures.write_image.unit }}</span></p>
-        <p class="minor__label">to write a sparse system image</p>
-        <svg class="minor__bars" viewBox="0 0 100 10" preserveAspectRatio="none" aria-hidden="true"><rect class="figure__bar" width="{{ [figures.write_image.number / figures.write_dd.number * 100, 1.5]|max|round(2) }}" height="3.5" rx="1.75"/><rect class="figure__track figure__track--other" y="6.5" width="100" height="3.5" rx="1.75"/></svg>
-        <p class="figure__note">where dd takes {{ figures.write_dd.value }} <a class="source" href="{{ figures.write_image.href }}">measurement {{ figures.write_image.measurement }}, {{ figures.write_image.date }}</a></p>
+      <li class="minor__item" data-claim="cluster">
+        <p class="minor__value"><span data-count>{{ figures.replication_runs.amount }}</span></p>
+        <p class="minor__label">runs of a replicated volume's rules, three machines in a model check, every one held</p>
+        <p class="figure__note">under {{ figures.replication_schedules.value }} fault schedules: partitions, freezes, hung agents, stale reads <a class="source" href="{{ figures.replication_runs.href }}">measurement {{ figures.replication_runs.measurement }}, {{ figures.replication_runs.date }}</a></p>
       </li>
       <li class="minor__item" data-claim="gateways">
         <p class="minor__value"><span data-count>{{ figures.image_gateway.amount }}</span><span class="figure__unit">MB</span></p>
@@ -117,7 +116,7 @@
       </li>
       <li class="minor__item" data-claim="tested">
         <p class="minor__value"><span data-count>{{ figures.mutants.amount }}</span></p>
-        <p class="minor__label">mutants of the core, each caught by the tests</p>
+        <p class="minor__label">mutants of the core tried against the tests, each one they missed answered by a test, or set aside with the reason no test can tell it</p>
         <p class="figure__note"><a class="source" href="{{ figures.mutants.href }}">measurement {{ figures.mutants.measurement }}, {{ figures.mutants.date }}</a></p>
       </li>
     </ul>
@@ -130,12 +129,12 @@
       <h2 id="flow-title" class="strip__title">From one file to a running machine. Every step checked.</h2>
       <ol class="flow">
         {%- set stations = [
-          ("declare", "Describe", "One file per machine, one for the project. Hardening, journal and limits are not options."),
+          ("declare", "Describe", "One file per machine, one for the project. Protections are the default and never written; one is weakened only in writing, with its reason."),
           ("build", "Build", "Debian 13's own packages, signature-checked, installed in an unprivileged sandbox. No package manager ships."),
           ("reproducible", "Repeat", "The same sources give the same bytes: " ~ figures.reproducible_entries.value ~ " paths, identical."),
           ("verified_boot", "Sign", "Kernel, command line and root hash in one image, signed with the project's own Secure Boot keys."),
           ("tested", "Prove", "Booted in a VM beside a prober that asks every claim, then breaks each to show it can fail."),
-          ("install", "Deliver", "As a VM's disk, or by the installer, which lays out the disks and seals the vault to the TPM."),
+          ("install", "Deliver", "By the installer, onto a machine's disks or as a VM's disk, the vault sealed to the TPM."),
           ("updates", "Update", "Written to the free slot, kept only once it proves itself; otherwise back, by itself.")] %}
         {%- for claim, name, line in stations %}
         <li class="flow__station" data-claim="{{ claim }}">
@@ -157,24 +156,24 @@
       <p class="strip__hint">Select a block to change it.</p>
     </div>
     <figure class="verity" data-claim="verified_boot" data-verity data-signed="{{ verity.root }}">
-      <svg class="verity__tree" viewBox="0 0 640 400" role="group" aria-labelledby="verity-caption">
-        <g class="verity__edges" aria-hidden="true">
+      <div class="verity__tree" role="group" aria-labelledby="verity-caption">
+        <svg class="verity__edges" viewBox="{{ verity.view }}" preserveAspectRatio="none" aria-hidden="true" focusable="false">
           {%- for edge in verity.edges %}
-          <path class="verity__edge" data-edge="{{ edge.child }}" pathLength="1" d="M{{ edge.x1 }} {{ edge.y1 }} C{{ edge.x1 }} {{ edge.ym }} {{ edge.x2 }} {{ edge.ym }} {{ edge.x2 }} {{ edge.y2 }}"/>
+          <path class="verity__edge" data-edge="{{ edge.child }}" pathLength="1" vector-effect="non-scaling-stroke" d="{{ edge.path }}"/>
           {%- endfor %}
-          <path class="verity__edge verity__edge--signed" d="M320 34 V6"/>
-        </g>
-        <text class="verity__signed" x="332" y="18">signed with the kernel</text>
+          <path class="verity__edge verity__edge--signed" vector-effect="non-scaling-stroke" d="{{ verity.signed }}"/>
+        </svg>
+        <p class="verity__signed" aria-hidden="true">signed with the kernel</p>
         {%- for node in verity.nodes %}
-        <g class="verity__node verity__node--{{ node.kind }}" data-node data-level="{{ node.level }}" data-position="{{ node.position }}" data-hash="{{ node.hash }}"
-           {%- if node.kind == "block" %} role="button" tabindex="0" aria-pressed="false" aria-label="Block {{ node.number }}: change one byte of it"{% else %} aria-hidden="true"{% endif %}>
-          <rect x="{{ node.x - node.width / 2 }}" y="{{ node.y - 18 }}" width="{{ node.width }}" height="36" rx="{{ 10 if node.kind == 'block' else 18 }}"/>
-          <text x="{{ node.x }}" y="{{ node.y + 5 }}" class="verity__hash">{{ node.hash[:8] if node.kind != "root" else node.hash[:16] }}</text>
-        </g>
+        {%- if node.kind == "block" %}
+        <button type="button" class="verity__node verity__node--block" data-node data-level="{{ node.level }}" data-position="{{ node.position }}" data-hash="{{ node.hash }}" aria-pressed="false" aria-label="Block {{ node.number }}: change one byte of it"><span class="verity__hash">{{ node.hash[:8] }}</span></button>
+        {%- else %}
+        <span class="verity__node verity__node--{{ node.kind }}" data-node data-level="{{ node.level }}" data-position="{{ node.position }}" data-hash="{{ node.hash }}" aria-hidden="true"><span class="verity__hash">{{ node.hash[:16] if node.kind == "root" else node.hash[:8] }}</span></span>
+        {%- endif %}
         {%- endfor %}
-      </svg>
-      <figcaption id="verity-caption" class="visually-hidden">A hash tree: eight blocks of the system at the bottom, their hashes paired up to one root hash at the top, which is signed with the kernel.</figcaption>
-      <p class="verity__status" role="status" aria-live="polite" data-verity-status>The root matches the signed one: every block reads as it was built.</p>
+      </div>
+      <figcaption id="verity-caption" class="visually-hidden">A hash tree: eight blocks of the system at the bottom, each pair of their hashes hashed again, four, then two, then one root hash at the top, which is signed with the kernel. Each block is a button that changes one byte of it.</figcaption>
+      <p class="verity__status" role="status" aria-live="polite" data-verity-status>Verified. The root matches the signed one: every block reads as it was built.</p>
     </figure>
   </div>
 </section>
@@ -190,8 +189,8 @@
         <h3 class="secure__title">From the firmware up</h3>
         <ol class="ticks">
           {%- for claim, name, line, standard in [
-            ("verified_boot", "UEFI Secure Boot", "Nothing unsigned starts: the firmware holds the project's own key.", "UEFI Secure Boot, a db key per project"),
-            ("vault", "TPM 2.0", "The vault opens only on what was signed, in " ~ figures.vault_seconds.value ~ " s.", "TCG TPM 2.0, a signed PCR policy"),
+            ("verified_boot", "UEFI Secure Boot", "Nothing unsigned starts: the firmware holds the project's own key.", "UEFI Secure Boot, the project's own keys in db"),
+            ("vault", "TPM 2.0", "The vault opens only on what was signed, and with a PIN too where anyone can reach the machine.", "TCG TPM 2.0, a signed PCR policy"),
             ("verified_boot", "Signed kernel image", "Kernel, command line and the system's root hash: one signed file.", "Unified Kernel Image, UAPI Group"),
             ("verified_boot", "dm-verity", "A read-only system, every block checked as it is read.", "dm-verity, a SHA-256 hash tree"),
             ("hardened", "Sandboxed services", "The disk monitor's exposure from " ~ figures.smartd_before.value ~ " to " ~ figures.smartd_after.value ~ ".", "systemd's sandboxing"),
@@ -205,7 +204,7 @@
         <ul class="ticks">
           {%- for claim, name, line in [
             ("administrators", "Keys, not passwords.", "Personal keys that expire, a recovery key, a fixed catalogue of rights."),
-            ("post_quantum", "Post-quantum now.", "ML-KEM beside X25519 on every TLS connection; releases signed with Ed25519 and ML-DSA-87."),
+            ("post_quantum", "Post-quantum now.", "Hybrid ML-KEM offered first on every TLS connection it opens, and agreed first by every server whose software can; releases and updates signed with ML-DSA-87 beside a classical signature, both required."),
             ("brake", "A brake on mass changes.", "Critical acts count against a limit, and past it wait for four eyes."),
             ("authority", "Its own certificate authority.", "One offline root per project; issuing keys born in a TPM; ACME for services."),
             ("scan", "Known vulnerabilities, named.", "Each image's bill of materials is scanned before it is delivered."),
@@ -221,7 +220,7 @@
           <li class="tick">{{ check|safe }}<span class="tick__text">{{ norm }}</span></li>
           {%- endfor %}
         </ul>
-        <p class="secure__note">Each control is mapped to what implements it. Following a norm is no certificate: an organisation is certified, never a tool.</p>
+        <p class="secure__note">Each control is mapped to what implements it. Following a norm is no certificate: an organisation is certified, never a tool. A manufacturer's duties under the Cyber Resilience Act are those of whoever sells a product built on atomos, which is free software offered as it is.</p>
       </div>
     </div>
   </div>
@@ -261,29 +260,29 @@
     <div class="desktop__head">
       <div>
         <h2 id="desktop-title" class="strip__title">A desktop of its own.</h2>
-        <p class="strip__lead" data-claim="desktop">Its own compositor, and every app confined in a sandbox of its own: GNOME's design language, ported to Rust. The shell's dock, overview and search are still being built.</p>
+        <p class="strip__lead" data-claim="desktop">Its own compositor and shell, a dock that holds every app, and every app confined as tightly as its work allows: GNOME's design language, ported to Rust.</p>
       </div>
       <dl class="desktop__figures">
         <div data-claim="compositor">
-          <dt>to Sound Recorder's first frame, where GNOME's own takes {{ figures.recorder_upstream.value }} <a class="source" href="{{ figures.recorder_port.href }}">measurement {{ figures.recorder_port.measurement }}, {{ figures.recorder_port.date }}</a></dt>
+          <dt>to Sound Recorder's first frame from a cold start, where GNOME's own takes {{ figures.recorder_upstream.value }} <a class="source" href="{{ figures.recorder_port.href }}">measurement {{ figures.recorder_port.measurement }}, {{ figures.recorder_port.date }}</a></dt>
           <dd><span data-count>{{ figures.recorder_port.amount }}</span><span class="desktop__unit">{{ figures.recorder_port.unit }}</span></dd>
         </div>
         <div data-claim="desktop">
           {%- set size = figures.desktop_image %}
-          <dt>a whole desktop image as delivered, signed system and kernel, measured while the desktop is still being built{% if size.pending %} <span class="pending">to be measured: {{ size.pending }}</span>{% else %} <a class="source" href="{{ size.href }}">measurement {{ size.measurement }}, {{ size.date }}</a>{% endif %}</dt>
+          <dt>a whole desktop image as delivered, signed system and kernel{% if size.pending %} <span class="pending">to be measured: {{ size.pending }}</span>{% else %} <a class="source" href="{{ size.href }}">measurement {{ size.measurement }}, {{ size.date }}</a>{% endif %}</dt>
           <dd>{% if size.pending %}<span class="pending__gap"><span aria-hidden="true">—</span><span class="visually-hidden">not yet measured</span></span>{% else %}<span data-count>{{ size.amount }}</span><span class="desktop__unit">{{ size.unit }}</span>{% endif %}</dd>
         </div>
       </dl>
     </div>
     {#- The apps of the atomos Desktop so far, each GNOME's own ported to
-        Rust; and the desktop as it runs, once a capture with its shell is
-        among the pictures. #}
+        Rust; and the desktop as it runs, the screen its test holds it to. #}
     <ul class="apps" data-claim="desktop">
       {%- for name, upstream in [
         ("Clocks", "GNOME Clocks"),
         ("Sound Recorder", "GNOME Sound Recorder"),
         ("Calculator", "GNOME Calculator"),
-        ("Archive Manager", "GNOME's File Roller")] %}
+        ("Archive Manager", "GNOME's File Roller"),
+        ("Text Editor", "GNOME Text Editor")] %}
       <li><strong>{{ name }}</strong> from {{ upstream }}, on GTK 4 and libadwaita</li>
       {%- endfor %}
     </ul>
@@ -291,13 +290,13 @@
     {%- set screen = pictures.desktop %}
     <figure class="shot">
       <picture>
-        <source type="image/webp" srcset="{{ screen.webp }}" sizes="(min-width: 84rem) 80rem, 92vw">
-        <img src="{{ screen.src }}" srcset="{{ screen.srcset }}" sizes="(min-width: 84rem) 80rem, 92vw" width="{{ screen.width }}" height="{{ screen.height }}" alt="{{ screen.alt }}" loading="{{ screen.loading }}" decoding="async">
+        <source type="image/webp" srcset="{{ screen.webp }}" sizes="(min-width: 66rem) 60rem, 92vw">
+        <img src="{{ screen.src }}" srcset="{{ screen.srcset }}" sizes="(min-width: 66rem) 60rem, 92vw" width="{{ screen.width }}" height="{{ screen.height }}" alt="{{ screen.alt }}" loading="{{ screen.loading }}" decoding="async">
       </picture>
-      <figcaption>The atomos Desktop as it ran in a VM.</figcaption>
+      <figcaption>{{ screen.caption }}</figcaption>
     </figure>
     {%- endif %}
-    <p class="desktop__facts" data-claim="compositor">The compositor's slowest frames in its hardest scene: {{ figures.compositor_p99.value }}, inside a budget of {{ figures.compositor_budget.value }}. <a class="source" href="{{ figures.compositor_p99.href }}">measurement {{ figures.compositor_p99.measurement }}, {{ figures.compositor_p99.date }}</a></p>
+    <p class="desktop__facts" data-claim="compositor">The compositor draws 99 frames in 100 of its hardest scene within {{ figures.compositor_p99.value }}, inside a budget of {{ figures.compositor_budget.value }}. <a class="source" href="{{ figures.compositor_p99.href }}">measurement {{ figures.compositor_p99.measurement }}, {{ figures.compositor_p99.date }}</a></p>
   </div>
 </section>
 
@@ -308,7 +307,7 @@
       <p class="strip__lead" data-claim="router_pair">A gateway can be a pair that shares its leases, with no database and no cluster. Stop one, or cut the line between them.</p>
       <ul class="owns">
         <li data-claim="network_manager"><strong>Its own network manager</strong>, speaking route netlink itself, in place of NetworkManager and pppd.</li>
-        <li data-claim="own_protocols"><strong>Its own VRRPv3 and DHCP client</strong>, with RFC 7844's privacy rules.</li>
+        <li data-claim="own_protocols"><strong>Its own VRRPv3 and DHCP client</strong>, with RFC 7844's privacy on networks not its own.</li>
         <li data-claim="gateways"><strong>Gateways</strong>: Kea and Unbound, threat feeds, IP reputation, XDP limits before the stack.</li>
       </ul>
     </div>
@@ -338,9 +337,9 @@
       <li data-claim="storage"><strong>Storage</strong> ZFS on every disk that keeps data; backups from snapshots to a second site</li>
       <li data-claim="virtual_machines"><strong>Virtual machines</strong> on KubeVirt, run as the cluster runs pods</li>
       <li data-claim="desktop"><strong>Desktops</strong> the atomos Desktop, every app confined</li>
-      <li data-claim="kiosk"><strong>Kiosks</strong> one page, full screen, nothing calling home</li>
+      <li data-claim="kiosk"><strong>Kiosks</strong> one page, full screen, and nowhere else to go</li>
       <li data-claim="identity"><strong>Identity</strong> atomos Identity, from Kanidm: single sign-on by OIDC, offline on a laptop</li>
-      <li data-claim="observability"><strong>Logs and metrics</strong> every journal sealed, shipped over OpenTelemetry with mutual TLS</li>
+      <li data-claim="observability"><strong>Logs and metrics</strong> journals sealed where they are kept, shipped over OpenTelemetry with mutual TLS</li>
       <li data-claim="management_plane"><strong>A whole fleet</strong> the Management Plane builds, tests, signs and publishes each version</li>
       <li data-claim="components"><strong>Modules of your own</strong> WebAssembly components, sandboxed and pinned by hash</li>
     </ul>
@@ -354,7 +353,7 @@
     {%- set compared = [
       ("yaml", "YAML reader", figures.yaml_speed.value ~ "×", "the speed of the reader it replaced", none, none, figures.yaml_speed),
       ("build", "squashfs writer", figures.squashfs_atomos.value, "where mksquashfs takes " ~ figures.squashfs_upstream.value, figures.squashfs_atomos, figures.squashfs_upstream, figures.squashfs_atomos),
-      ("journal", "Journal verifier", figures.journal_file.value|replace(" us", " µs"), "where journalctl takes " ~ figures.journalctl_file.value, none, none, figures.journal_file),
+      ("journal", "Journal verifier", figures.journal_file.value|replace(" us", " µs"), "to check a journal file, where journalctl takes " ~ figures.journalctl_file.value ~ ", most of it starting", none, none, figures.journal_file),
       ("cyclonedx", "Bill-of-materials checker", figures.cyclonedx_agree.value, "of " ~ figures.cyclonedx_documents.value ~ " documents judged as the reference judges them", none, none, figures.cyclonedx_agree),
       (none, "Dynamic DNS daemon", figures.dyndns_memory.value, "resident; a new address followed within " ~ figures.dyndns_follow.value, none, none, figures.dyndns_memory)] %}
     <ul class="tools">
@@ -378,9 +377,9 @@
   <div class="strip__inner split">
     <div class="split__text">
       <h2 id="start-title" class="strip__title">Start with one file.</h2>
-      <p class="strip__lead" data-claim="releases">A release is a Debian package for Debian 13, with its bill of materials and its provenance, checked by two signatures.</p>
+      <p class="strip__lead" data-claim="releases">A release is a Debian package for Debian 13, with its bill of materials and its provenance, checked by its signatures, post-quantum ML-DSA-87 among them.</p>
       <p class="hero__actions">
-        <a class="button button--primary" href="{{ root }}download/">Download atomos</a>
+        <a class="button button--primary" href="{{ root }}download/">{% if release %}Download atomos{% else %}Get atomos{% endif %}</a>
         <a class="button" href="{{ root }}manual/" target="_blank" rel="noopener">Read the manual<span class="visually-hidden"> (opens in a new tab)</span></a>
       </p>
       <p class="start__manual" data-claim="manual">The manual's {{ facts.manual_pages }} pages explain the standards beneath every feature, every example in them run by the tests.</p>

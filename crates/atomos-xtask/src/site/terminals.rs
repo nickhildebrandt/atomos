@@ -3,10 +3,12 @@
 //! The start page's terminals: transcripts cut from the documentation,
 //! whose tests hold every one to what the program says, so that a terminal
 //! never shows what atomos does not. A transcript is shown as it is
-//! written, but for two things a terminal of a page's width needs: what
-//! the tests leave open (`[..]`) is shown as left out, and the boxes and
-//! the steps' times the program pads to a wide terminal are drawn as wide
-//! as what they hold.
+//! written, but for three things: what the tests leave open (`[..]`) is
+//! shown as left out; a step's time is left out, as a transcript's times
+//! are one run's on one machine, which no test holds -- the site's times
+//! are its measured figures, each with its source; and the boxes and the
+//! steps' `cached` and `failed` the program pads to a wide terminal are
+//! drawn as wide as what they hold.
 
 use atomos_jinja::Value;
 
@@ -15,8 +17,9 @@ use super::pages::object;
 /// The lines of `text`, a page of the documentation, from the line that is
 /// `command` to the one before the first line after it that starts with
 /// `until`, then `…` for the rest, or to the end of its block: each as a
-/// terminal shows it, the time a step took that the transcript leaves open
-/// as `[..] s` taken out, and anything else it leaves open shown as `…`.
+/// terminal shows it, the time a step took taken out, whether the
+/// transcript says it or leaves it open as `[..] s`, and anything else it
+/// leaves open shown as `…`.
 pub(super) fn cut(text: &str, command: &str, until: Option<&str>) -> Option<Vec<String>> {
     let mut lines = text.lines().skip_while(|line| *line != command);
     let first = lines.next()?;
@@ -29,15 +32,32 @@ pub(super) fn cut(text: &str, command: &str, until: Option<&str>) -> Option<Vec<
         if line.starts_with("```") {
             return until.is_none().then_some(shown);
         }
-        shown.push(
-            line.replace("failed after [..] s", "failed")
-                .replace(" [..] s", "")
-                .replace("[..]", "…")
-                .trim_end()
-                .to_owned(),
-        );
+        let line = line
+            .replace("failed after [..] s", "failed")
+            .replace(" [..] s", "")
+            .replace("[..]", "…");
+        shown.push(untimed(&line).trim_end().to_owned());
     }
     None
+}
+
+/// `line` without the time a step took, where it is a step's line that
+/// ends in one, padded off from its words: `1.5 s`, `3 min 40 s`.
+fn untimed(line: &str) -> &str {
+    let Some((words, time)) = line.rsplit_once("  ") else {
+        return line;
+    };
+    let seconds = time.trim().strip_suffix(" s").is_some_and(|time| {
+        time.split(' ').all(|part| {
+            part == "min"
+                || !part.is_empty() && part.chars().all(|c| c.is_ascii_digit() || c == '.')
+        })
+    });
+    if seconds && !words.trim().is_empty() {
+        words
+    } else {
+        line
+    }
 }
 
 /// The corners and sides a box is drawn with: its first line's, a line of
@@ -46,8 +66,8 @@ const SIDES: [(char, char); 4] = [('┌', '┐'), ('│', '│'), ('├', '┤')
 
 /// `line` split where the program pads it: a box's line into its side,
 /// what it holds and its other side; a step's line into its words and the
-/// time it took, or `cached` or `failed` in its place. A line of neither
-/// is `None`.
+/// word the program pads beside it, `cached` or `failed`. A line of
+/// neither is `None`.
 fn padded(line: &str) -> Option<Padded<'_>> {
     let first = line.chars().next()?;
     let last = line.chars().next_back()?;
@@ -65,19 +85,11 @@ fn padded(line: &str) -> Option<Padded<'_>> {
             rule,
         });
     }
-    let (words, time) = line.rsplit_once("  ")?;
-    let time = time.trim_start();
-    let timed = matches!(time, "cached" | "failed")
-        || time.ends_with(" s")
-            && time.trim_end_matches(" s").split(' ').all(|part| {
-                part == "min"
-                    || part
-                        .chars()
-                        .all(|digit| digit.is_ascii_digit() || digit == '.')
-            });
-    (timed && !words.trim().is_empty()).then(|| Padded::Step {
+    let (words, said) = line.rsplit_once("  ")?;
+    let said = said.trim_start();
+    (matches!(said, "cached" | "failed") && !words.trim().is_empty()).then(|| Padded::Step {
         words: words.trim_end(),
-        time,
+        said,
     })
 }
 
@@ -92,17 +104,17 @@ enum Padded<'a> {
         /// Whether it is drawn of `─`, a box's first or last line or a rule.
         rule: bool,
     },
-    /// A step and the time it took.
+    /// A step, and what the program pads beside it.
     Step {
         /// The step.
         words: &'a str,
-        /// The time.
-        time: &'a str,
+        /// `cached` or `failed`.
+        said: &'a str,
     },
 }
 
-/// `lines` with every box and every step's time drawn as wide as the
-/// widest of them needs, rather than as the program pads them to its
+/// `lines` with every box and every step's `cached` or `failed` drawn as
+/// wide as the widest of them needs, rather than as the program pads them to its
 /// terminal; and that width, in characters -- where nothing is padded, the
 /// widest line's.
 pub(super) fn narrowed(lines: &[String]) -> (Vec<String>, usize) {
@@ -111,7 +123,7 @@ pub(super) fn narrowed(lines: &[String]) -> (Vec<String>, usize) {
         .iter()
         .filter_map(|line| match padded(line)? {
             Padded::Box { held, rule, .. } => Some(width(held) + 2 + usize::from(!rule)),
-            Padded::Step { words, time } => Some(width(words) + 2 + width(time)),
+            Padded::Step { words, said } => Some(width(words) + 2 + width(said)),
         })
         .max()
         .or_else(|| lines.iter().map(|line| width(line)).max())
@@ -128,10 +140,10 @@ pub(super) fn narrowed(lines: &[String]) -> (Vec<String>, usize) {
                 let room = columns - 2 - width(held);
                 format!("{first}{held}{}{last}", fill.to_string().repeat(room))
             }
-            Some(Padded::Step { words, time }) => {
+            Some(Padded::Step { words, said }) => {
                 format!(
-                    "{words}{}{time}",
-                    " ".repeat(columns - width(words) - width(time))
+                    "{words}{}{said}",
+                    " ".repeat(columns - width(words) - width(said))
                 )
             }
             None => line.clone(),
@@ -207,7 +219,10 @@ mod tests {
     fn a_transcript_is_cut_from_its_command_to_the_line_it_stops_before_or_its_blocks_end() {
         let page = "Text.\n\n```\n$ atomos validate x\n ✓ [1/2] Read [..] s\n\
                     note: it was not reached: [..]\n   [2/2] Check   failed after [..] s\n\
-                    │ threats  │\n```\n";
+                    \x20✓ [3/4] Sign it                0.0 s\n ✓ [4/4] Lay it      3 min 40 s\n\
+                    \x20✓ [5/4] Took  a while\n ✓ [6/4] Wait  ages s\n│ threats  │\n```\n";
+        // A step's time is taken out, said or left open; what is no time
+        // stays.
         assert_eq!(
             cut(page, "$ atomos validate x", Some("│ threats")).expect("found"),
             [
@@ -215,13 +230,18 @@ mod tests {
                 " ✓ [1/2] Read",
                 "note: it was not reached: …",
                 "   [2/2] Check   failed",
+                " ✓ [3/4] Sign it",
+                " ✓ [4/4] Lay it",
+                " ✓ [5/4] Took  a while",
+                " ✓ [6/4] Wait  ages s",
                 "…"
             ]
         );
         assert_eq!(
-            cut(page, "$ atomos validate x", None).expect("found")[4],
+            cut(page, "$ atomos validate x", None).expect("found")[8],
             "│ threats  │"
         );
+        assert_eq!(super::untimed("  1.5 s"), "  1.5 s");
         assert_eq!(cut(page, "$ atomos test", Some("│ threats")), None);
         assert_eq!(cut(page, "$ atomos validate x", Some("│ nothing")), None);
         assert_eq!(cut("$ a\nb", "$ a", Some("c")), None);
@@ -232,8 +252,7 @@ mod tests {
     fn boxes_and_steps_are_drawn_as_wide_as_the_widest_of_them_needs() {
         let lines: Vec<String> = [
             "$ atomos build",
-            " ✓ [1/2] Read                                         0.0 s",
-            " ✓ [2/2] Sign it                                  3 min 40 s",
+            " ✓ [2/2] Sign it                                     failed",
             " ✓ [3/4] Lay it                                        cached",
             "   [4/4] Check                                         failed",
             "note: a line the program does not pad stays as it is, however long",
@@ -247,29 +266,28 @@ mod tests {
         .map(str::to_owned)
         .to_vec();
         let (drawn, columns) = narrowed(&lines);
-        // The second step is the widest: 16 characters, two spaces and its
-        // 10 of time.
-        assert_eq!(columns, 28);
+        // The first step is the widest: 16 characters, two spaces and its
+        // 6 of `failed`.
+        assert_eq!(columns, 24);
         assert_eq!(
             drawn,
             [
                 "$ atomos build".to_owned(),
-                format!(" ✓ [1/2] Read{}0.0 s", " ".repeat(10)),
-                " ✓ [2/2] Sign it  3 min 40 s".to_owned(),
-                format!(" ✓ [3/4] Lay it{}cached", " ".repeat(7)),
-                format!("   [4/4] Check{}failed", " ".repeat(8)),
+                " ✓ [2/2] Sign it  failed".to_owned(),
+                format!(" ✓ [3/4] Lay it{}cached", " ".repeat(3)),
+                format!("   [4/4] Check{}failed", " ".repeat(4)),
                 "note: a line the program does not pad stays as it is, however long".to_owned(),
-                format!("┌─ Built {}┐", "─".repeat(18)),
-                format!("│ Image  gw.efi{}│", " ".repeat(12)),
-                format!("├─ Next {}┤", "─".repeat(19)),
-                format!("└{}┘", "─".repeat(26)),
+                format!("┌─ Built {}┐", "─".repeat(14)),
+                format!("│ Image  gw.efi{}│", " ".repeat(8)),
+                format!("├─ Next {}┤", "─".repeat(15)),
+                format!("└{}┘", "─".repeat(22)),
                 "│".to_owned(),
                 "Took  a while".to_owned(),
             ]
         );
         let shown = shown(&lines);
         let item = |value: &Value, key: Value| value.get_item(&key).expect("there");
-        assert_eq!(item(&shown, Value::from("columns")), Value::from(28));
+        assert_eq!(item(&shown, Value::from("columns")), Value::from(24));
         let first = item(&item(&shown, Value::from("lines")), Value::from(0));
         assert_eq!(item(&first, Value::from("kind")), Value::from("command"));
         assert_eq!(item(&first, Value::from("mark")), Value::from("$"));

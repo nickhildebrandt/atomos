@@ -47,12 +47,12 @@
 {%- set application = {
   "@type": "SoftwareApplication",
   "name": "atomos",
-  "description": site.description,
+  "description": site.claim ~ " " ~ site.description,
   "url": site.url,
   "applicationCategory": "DeveloperApplication",
   "applicationSubCategory": "Operating system image builder",
   "operatingSystem": "Debian 13 (trixie), amd64",
-  "license": "https://www.apache.org/licenses/LICENSE-2.0",
+  "license": ["https://www.apache.org/licenses/LICENSE-2.0", "https://www.gnu.org/licenses/gpl-3.0.html"],
   "downloadUrl": site.url ~ "download/",
   "softwareHelp": site.url ~ "manual/",
   "image": site.url ~ assets['card.png'],
@@ -69,7 +69,7 @@
       "name": "atomos",
       "codeRepository": site.repository,
       "programmingLanguage": "Rust",
-      "license": "https://www.apache.org/licenses/LICENSE-2.0"
+      "license": ["https://www.apache.org/licenses/LICENSE-2.0", "https://www.gnu.org/licenses/gpl-3.0.html"]
     },
     {
       "@type": "Organization",
@@ -110,7 +110,7 @@
 <footer class="foot">
   <div class="foot__inner">
     <p class="foot__mark"><img src="{{ root }}{{ assets['mark.svg'] }}" width="20" height="20" alt=""> atomos{% if release %} {{ release.version }}{% endif %}</p>
-    <p>Free software under the Apache License 2.0. <a href="{{ site.repository }}">The source</a>, every decision and every measurement are public.</p>
+    <p>Free software: the Apache License 2.0, and the GPL 3.0 or later for the desktop's ports of GNOME. <a href="{{ site.repository }}">The source</a>, every decision and every measurement are public.</p>
     <p>This site sets no cookies and loads nothing from any other site. <a href="{{ root }}impressum/"{% if page.address == "impressum/" %} aria-current="page"{% endif %}>Impressum</a></p>
   </div>
 </footer>

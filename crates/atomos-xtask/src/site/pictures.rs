@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The site's pictures, made at the build: a screenshot or a window's
-//! golden picture of the workspace, read as PNG, made as narrow as each
+//! golden picture of the workspace, read as PNG -- or a machine's screen as
+//! a QEMU test holds it to its reference, a binary PPM compressed by gzip,
+//! as QEMU's `screendump` writes it -- made as narrow as each
 //! width a page offers it at, and written as PNG again -- the preview card
 //! and the icon too. A picture is made smaller in linear light, each pixel
 //! weighed by its opacity, as a camera would have taken it smaller: an
@@ -401,14 +403,88 @@ pub(super) fn resized(pixels: &Pixels, width: u32) -> Pixels {
     }
 }
 
-/// The picture of `file` at each of `widths` it is wider than, and as it
-/// is at the first it is not wider than, after which none is made: each
-/// its width, its height and its PNG file.
-pub(super) fn made(file: &[u8], widths: &[u32]) -> Result<Vec<Made>, String> {
-    let pixels = decoded(file)?;
+/// What a QEMU test's reference picture of a screen ends in: a binary
+/// PPM, compressed by gzip (`atomos_testkit::screen::held_to`).
+pub(super) const SCREEN: &str = ".ppm.gz";
+
+/// The picture of the screen `file`, a binary PPM compressed by gzip as a
+/// QEMU test holds a screen to it -- `P6`, its width and height, the
+/// largest value 255, then three bytes a pixel, row after row -- or why it
+/// is none.
+fn screen(file: &[u8]) -> Result<Pixels, String> {
+    let mut ppm = Vec::new();
+    flate2::read::GzDecoder::new(file)
+        .read_to_end(&mut ppm)
+        .map_err(|error| format!("it does not inflate: {}", atomos_journal::said(&error)))?;
+    // The header's four fields, each ended by one byte of white space.
+    let mut fields = Vec::new();
+    let mut at = 0;
+    while fields.len() < 4 {
+        let start = at;
+        while ppm.get(at).is_some_and(|byte| !byte.is_ascii_whitespace()) {
+            at += 1;
+        }
+        if at == start || at >= ppm.len() {
+            return Err("its header ends before its four fields".to_owned());
+        }
+        fields.push(String::from_utf8_lossy(&ppm[start..at]).into_owned());
+        at += 1;
+    }
+    let number = |field: &str| {
+        field
+            .parse::<u32>()
+            .ok()
+            .filter(|number| (1..=LARGEST).contains(number))
+    };
+    let (Some(width), Some(height)) = (number(&fields[1]), number(&fields[2])) else {
+        return Err(format!(
+            "it is {} by {} pixels, and a picture of the site is 1 to {LARGEST} each way",
+            fields[1], fields[2]
+        ));
+    };
+    if fields[0] != "P6" || fields[3] != "255" {
+        return Err(format!(
+            "it is {} with a largest value of {}, and a screen is a binary PPM of eight bits \
+             a channel, P6 and 255",
+            fields[0], fields[3]
+        ));
+    }
+    let pixels = &ppm[at..];
+    if pixels.len() != width as usize * height as usize * 3 {
+        return Err(format!(
+            "its pixels are {} bytes, and its header says {}",
+            pixels.len(),
+            width as usize * height as usize * 3
+        ));
+    }
+    Ok(Pixels {
+        width,
+        height,
+        rgba: pixels
+            .chunks(3)
+            .flat_map(|pixel| [pixel[0], pixel[1], pixel[2], u8::MAX])
+            .collect(),
+    })
+}
+
+/// The picture of `file`, named `name`: a screen as a QEMU test holds it
+/// to its reference, where its name ends in [`SCREEN`], and otherwise a PNG
+/// file.
+pub(super) fn read(name: &str, file: &[u8]) -> Result<Pixels, String> {
+    if name.ends_with(SCREEN) {
+        screen(file)
+    } else {
+        decoded(file)
+    }
+}
+
+/// The picture `pixels` at each of `widths` it is wider than, and as it is
+/// at the first it is not wider than, after which none is made: each its
+/// width, its height and its PNG file.
+pub(super) fn made(pixels: &Pixels, widths: &[u32]) -> Vec<Made> {
     let mut made = Vec::new();
     for width in widths {
-        let picture = resized(&pixels, *width);
+        let picture = resized(pixels, *width);
         let whole = picture.width == pixels.width;
         made.push(Made {
             width: picture.width,
@@ -420,7 +496,7 @@ pub(super) fn made(file: &[u8], widths: &[u32]) -> Result<Vec<Made>, String> {
             break;
         }
     }
-    Ok(made)
+    made
 }
 
 /// `pixels` as a lossless WebP file, without their opacity where every
@@ -729,14 +805,74 @@ pub(super) mod tests {
             height: 4,
             rgba: [40, 90, 200, 255].repeat(32),
         };
-        let made = made(&encoded(&wide), &[2, 4, 8, 16, 32]).expect("made");
+        let made = made(&wide, &[2, 4, 8, 16, 32]);
         let sizes: Vec<(u32, u32)> = made.iter().map(|made| (made.width, made.height)).collect();
         assert_eq!(sizes, [(2, 1), (4, 2), (8, 4)]);
         assert_eq!(decoded(&made[2].png), Ok(wide.clone()));
         assert_eq!(unpacked(&made[2].webp), wide);
         assert_eq!(
-            super::made(b"no PNG", &[1]),
+            super::read("a.png", b"no PNG"),
             Err("it does not start as a PNG file does".to_owned())
         );
+    }
+
+    /// `bytes` compressed by gzip.
+    fn gzipped(bytes: &[u8]) -> Vec<u8> {
+        let mut compressor =
+            flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
+        compressor.write_all(bytes).expect("in memory");
+        compressor.finish().expect("in memory")
+    }
+
+    #[test]
+    fn a_screen_a_qemu_test_holds_is_read_as_its_reference_is_written() {
+        // Two pixels, as QEMU's `screendump` writes them and the test's
+        // reference keeps them, compressed.
+        let mut ppm = b"P6\n2 1\n255\n".to_vec();
+        ppm.extend([10, 20, 30, 250, 251, 252]);
+        assert_eq!(
+            super::read("golden/screen.ppm.gz", &gzipped(&ppm)),
+            Ok(Pixels {
+                width: 2,
+                height: 1,
+                rgba: vec![10, 20, 30, 255, 250, 251, 252, 255],
+            })
+        );
+        for (wrong, why) in [
+            (
+                b"P6\n2 1\n255\n\x01".to_vec(),
+                "its pixels are 1 bytes, and its header says 6",
+            ),
+            (
+                b"P6\n2 1".to_vec(),
+                "its header ends before its four fields",
+            ),
+            (
+                b"P6\n\n2 1 255\n".to_vec(),
+                "its header ends before its four fields",
+            ),
+            (
+                b"P6 0 1 255\n".to_vec(),
+                "it is 0 by 1 pixels, and a picture of the site is 1 to 8192 each way",
+            ),
+            (
+                b"P3 1 1 255\n".to_vec(),
+                "it is P3 with a largest value of 255, and a screen is a binary PPM of eight \
+                 bits a channel, P6 and 255",
+            ),
+            (
+                b"P6 1 1 65535\n".to_vec(),
+                "it is P6 with a largest value of 65535, and a screen is a binary PPM of eight \
+                 bits a channel, P6 and 255",
+            ),
+        ] {
+            assert_eq!(
+                super::read("s.ppm.gz", &gzipped(&wrong)),
+                Err(why.to_owned()),
+                "{wrong:?}"
+            );
+        }
+        let why = super::read("s.ppm.gz", b"no gzip").expect_err("refused");
+        assert!(why.starts_with("it does not inflate: "), "{why}");
     }
 }

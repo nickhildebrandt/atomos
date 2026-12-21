@@ -113,6 +113,10 @@ aya = { version = "0.16.0", default-features = false }
 aya-obj = { version = "0.6.0", default-features = false }
 # The flag sets atomos-syscall's calls take (decision 0125).
 bitflags = "2.13.2"
+# The website's Brotli copies of its text files, beside the gzip ones
+# (decision 0237): the pure-Rust encoder with its standard library
+# support, its one default, named so that no other feature comes with it.
+brotli = { version = "9.1.6", default-features = false, features = ["std"] }
 # bzip2 for the Archive Manager's .bz2 and .tar.bz2 (decision 0114), linked
 # against Debian's libbz2 through bzip2-sys, which pkg-config finds
 # (decision 0039); not the Rust port the crate takes by default.
@@ -341,6 +345,13 @@ opt-level = 3
 # minutes ([measurement 0113](docs/measurements/0113-the-replication-model-check.md)).
 # Its overflow checks stay on, as a debug build has them.
 [profile.dev.package.atomos-replication]
+opt-level = 3
+
+# The website's Brotli copies at quality 11 (decision 0237), 12.9 MB of text
+# with the manual: the encoder unoptimised made them in 79 seconds of the
+# site's build; optimised, the same files' largest four, 5.8 MB, in 8.3 s,
+# and the build shares the files out among the cores.
+[profile.dev.package.brotli]
 opt-level = 3
 
 # What is compiled is what is optimised, not how long compiling takes. Fat LTO

@@ -282,6 +282,120 @@ pub(crate) fn every_app_draws(machine: &Machine, port: u16, key: &Path) {
     }
 }
 
+/// The screen's size, as the compositor serves it ([`SERVING`]).
+const SCREEN: (u32, u32) = (1280, 800);
+
+/// An app as [`two_apps_arranged`] places it: started, the keys pressed
+/// together once it draws, then dragged by its header bar from `from` to
+/// `to` on the screen.
+struct Arranged {
+    /// Its application identifier, the name of its unit.
+    identifier: &'static str,
+    /// The keys pressed together once it draws, or none.
+    keys: &'static [&'static str],
+    /// Where its header bar is taken.
+    from: (u32, u32),
+    /// Where it is let go.
+    to: (u32, u32),
+}
+
+/// Two apps as a person arranges them by their header bars, which the
+/// website shows (roadmap M14.48): the Clocks on their Alarms page moved
+/// left, the Calculator moved right and down over the Clocks' corner with
+/// 6 x 7 worked out in it, the pointer let rest on the background. The
+/// compositor moves a window by its header bar, stacks the one used last
+/// above the other with its shadow, and draws both where they were left;
+/// the screen is held to its reference picture -- the one picture of the
+/// desktop the site shows, so that it is never other than what the machine
+/// draws. Every app is stopped before, as [`every_app_draws`] leaves them.
+pub(crate) fn two_apps_arranged(machine: &Machine, port: u16, key: &Path) {
+    let mut before = settled(machine, "no app on the screen");
+    // Each app started, drawn, then dragged by an empty part of its header
+    // bar -- the Clocks' between its + button and its tabs, the
+    // Calculator's between its back button and its mode -- by as much as
+    // `to` is from `from`.
+    let apps = [
+        Arranged {
+            identifier: "de.ts13.atomos.Clocks",
+            keys: &["alt", "2"],
+            from: (320, 78),
+            to: (200, 78),
+        },
+        Arranged {
+            identifier: "de.ts13.atomos.Calculator",
+            keys: &[],
+            from: (540, 236),
+            to: (916, 276),
+        },
+    ];
+    for Arranged {
+        identifier,
+        keys,
+        from,
+        to,
+    } in apps
+    {
+        as_ada(
+            port,
+            key,
+            &format!("systemctl --user start app-{identifier}.service"),
+            &format!("{identifier} could not be started"),
+        );
+        let deadline = Instant::now() + Timeout::Boot.duration();
+        let mut drawn = loop {
+            let shown = settled(machine, identifier);
+            if shown != before {
+                break shown;
+            }
+            assert!(
+                Instant::now() < deadline,
+                "{identifier} drew no window\n{}",
+                tail(&plain(&machine.said()))
+            );
+            std::thread::sleep(Duration::from_secs(1));
+        };
+        if !keys.is_empty() {
+            machine
+                .press_together(keys)
+                .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            drawn = settled(machine, identifier);
+        }
+        // QMP takes one client at a time: asked anew for each, as each
+        // picture of the screen is.
+        atomos_testkit::screen::drag(&mut machine.monitor().expect("QMP"), from, to, SCREEN)
+            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        let moved = settled(machine, identifier);
+        // Compared by count, so that a failure names no million pixels.
+        assert_ne!(
+            moved.differing(&drawn, 0),
+            Some(0),
+            "{identifier} did not move when dragged"
+        );
+        before = moved;
+    }
+    machine
+        .press(&["6", "kp_multiply", "7", "kp_enter"])
+        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    atomos_testkit::screen::point(&mut machine.monitor().expect("QMP"), (1220, 760), SCREEN)
+        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    let arranged = settled(machine, "the two apps");
+    let reference = Path::new(env!("CARGO_MANIFEST_DIR")).join(ARRANGED);
+    let differing = atomos_testkit::screen::held_to(&arranged, &reference, SLACK)
+        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    println!("the two apps arranged: {differing:?} pixel(s) differ from the reference");
+    assert_eq!(
+        differing,
+        Some(0),
+        "the two apps arranged are drawn other than {}: look at the screen with \
+         ATOMOS_BLESS=1, and keep it where it is meant",
+        reference.display()
+    );
+}
+
+/// The reference picture of [`two_apps_arranged`], from the crate: the
+/// picture of the atomos Desktop the website shows (`site/site.yaml`).
+const ARRANGED: &str = "tests/golden/desktop/arranged.ppm.gz";
+
 #[test]
 fn a_console_line_s_stamp_is_the_kernel_s_time() {
     assert_eq!(

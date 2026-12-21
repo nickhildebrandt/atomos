@@ -9,8 +9,8 @@
 //!
 //! The table is written in the three forms the common servers read -- an
 //! `.htaccess` for Apache, `_headers` for Netlify and Cloudflare Pages, an
-//! include for nginx -- with each server's own way to send a file's gzip
-//! copy beside it, and `README-DEPLOY.txt` saying which form belongs to
+//! include for nginx -- with each server's own way to send a file's Brotli
+//! or gzip copy beside it, and `README-DEPLOY.txt` saying which form belongs to
 //! which server and what to upload.
 
 use std::fmt::Write as _;
@@ -41,8 +41,8 @@ const KEPT: &str = "public, max-age=31536000, immutable";
 /// the server answers that nothing changed where nothing did.
 const ASKED: &str = "no-cache";
 
-/// The text files the build writes a gzip copy of, by extension, and the
-/// media type each is sent as.
+/// The text files the build writes a gzip and a Brotli copy of, by
+/// extension, and the media type each is sent as.
 pub(super) const COMPRESSED: [(&str, &str); 7] = [
     ("html", "text/html; charset=utf-8"),
     ("css", "text/css; charset=utf-8"),
@@ -103,15 +103,16 @@ impl Served<'_> {
 
 /// The `.htaccess` of the site's root, for Apache with `mod_rewrite` and
 /// `mod_headers`: HTTPS alone, the page of an address that has none, the
-/// media types an older server lacks, a file's gzip copy where the browser
-/// takes one, the headers, and how long each file is kept.
+/// media types an older server lacks, a file's Brotli copy where the
+/// browser takes one and its gzip copy where it takes that, the headers,
+/// and how long each file is kept.
 pub(super) fn htaccess(served: &Served<'_>) -> String {
     let path = served.path;
     let mut text = format!(
         "# Written by `cargo xtask site build` (CONTRIBUTING §8b), for Apache 2.4 with\n\
          # mod_rewrite and mod_headers: every response's headers, the page of an\n\
-         # address that has none, the gzip copy the build wrote beside each text file,\n\
-         # and how long each file is kept. Regenerated with the site.\n\
+         # address that has none, the Brotli or gzip copy the build wrote beside each\n\
+         # text file, and how long each file is kept. Regenerated with the site.\n\
          \n\
          ErrorDocument 404 {path}{}\n\
          Options -Indexes\n\
@@ -119,6 +120,11 @@ pub(super) fn htaccess(served: &Served<'_>) -> String {
          AddType application/manifest+json .webmanifest\n\
          AddType font/woff2 .woff2\n\
          AddType image/webp .webp\n\
+         # Debian's mime.conf names .br the Breton language: a Brotli copy is no page\n\
+         # in Breton.\n\
+         <IfModule mod_mime.c>\n\
+         \x20 RemoveLanguage .br\n\
+         </IfModule>\n\
          \n\
          <FilesMatch \"^(\\.ht|_headers$)\">\n\
          \x20 Require all denied\n\
@@ -128,22 +134,31 @@ pub(super) fn htaccess(served: &Served<'_>) -> String {
          \x20 RewriteEngine On\n\
          \x20 RewriteCond %{{HTTPS}} !=on\n\
          \x20 RewriteRule ^ https://%{{HTTP_HOST}}%{{REQUEST_URI}} [R=301,L]\n\
+         \x20 RewriteCond %{{HTTP:Accept-Encoding}} br\n\
+         \x20 RewriteCond %{{REQUEST_FILENAME}}.br -s\n\
+         \x20 RewriteRule ^(.+)$ $1.br [L]\n\
          \x20 RewriteCond %{{HTTP:Accept-Encoding}} gzip\n\
          \x20 RewriteCond %{{REQUEST_FILENAME}}.gz -s\n\
          \x20 RewriteRule ^(.+)$ $1.gz [L]\n",
         served.missing
     );
     for (extension, kind) in COMPRESSED {
-        let _ = writeln!(
-            text,
-            "  RewriteRule \\.{extension}\\.gz$ - [T={},E=no-gzip:1]",
-            kind.split(';').next().unwrap_or(kind)
-        );
+        for copy in ["br", "gz"] {
+            let _ = writeln!(
+                text,
+                "  RewriteRule \\.{extension}\\.{copy}$ - [T={},E=no-brotli:1,E=no-gzip:1]",
+                kind.split(';').next().unwrap_or(kind)
+            );
+        }
     }
     text.push_str(
         "</IfModule>\n\
          \n\
          <IfModule mod_headers.c>\n\
+         \x20 <FilesMatch \"\\.br$\">\n\
+         \x20   Header set Content-Encoding br\n\
+         \x20   Header append Vary Accept-Encoding\n\
+         \x20 </FilesMatch>\n\
          \x20 <FilesMatch \"\\.gz$\">\n\
          \x20   Header set Content-Encoding gzip\n\
          \x20   Header append Vary Accept-Encoding\n\
@@ -182,7 +197,7 @@ pub(super) fn manual_htaccess(served: &Served<'_>) -> String {
 /// `_headers`, for Netlify and Cloudflare Pages, which join the values of
 /// every rule a path matches: each header is therefore said by the rules of
 /// one kind of path alone -- the site's pages, the manual's, the assets --
-/// and the host's own gzip and Brotli take the place of the copies.
+/// and the host's own Brotli and gzip take the place of the copies.
 pub(super) fn headers_file(served: &Served<'_>) -> String {
     let path = served.path;
     let mut text = format!(
@@ -233,8 +248,9 @@ fn nginx_headers(policy: &str, cache: &str) -> String {
 
 /// An include for nginx's `server` block that answers the site over TLS,
 /// its `root` the directory `public/` is copied into: the index, the page
-/// of an address that has none, the gzip copies, and each kind of path's
-/// headers.
+/// of an address that has none, the Brotli and gzip copies -- the former
+/// through the `brotli_static` of `ngx_brotli`, Debian's
+/// `libnginx-mod-http-brotli-static` -- and each kind of path's headers.
 pub(super) fn nginx(served: &Served<'_>) -> String {
     let path = served.path;
     format!(
@@ -246,7 +262,9 @@ pub(super) fn nginx(served: &Served<'_>) -> String {
          \n\
          index index.html;\n\
          error_page 404 {path}{missing};\n\
+         brotli_static on;\n\
          gzip_static on;\n\
+         gzip_vary on;\n\
          charset utf-8;\n\
          charset_types text/plain text/css text/javascript application/javascript application/xml \
          image/svg+xml application/manifest+json;\n\
@@ -299,41 +317,6 @@ pub(super) struct Built<'a> {
 /// upload, which file of the headers belongs to which server, which hosts
 /// fit, and what is still to be done before the site is published.
 pub(super) fn readme(served: &Served<'_>, built: &Built<'_>) -> String {
-    let mut gaps = Vec::new();
-    if built.url.1 {
-        gaps.push(format!(
-            "The site is built for the placeholder address {}: build it again with\n\
-             \x20 --url and the address it is published at.",
-            built.url.0
-        ));
-    }
-    if !built.impressum {
-        gaps.push(
-            "There is no Impressum, which section 5 of the German Digitale-Dienste-Gesetz\n\
-             \x20 asks of a site published from Germany: the page impressum/ says so. Build again with --impressum and a text file\n\
-             \x20 of the publisher's details, kept outside the repository; the release build\n\
-             \x20 refuses to go without one."
-                .to_owned(),
-        );
-    }
-    if built.date.is_none() {
-        gaps.push(
-            "The build is dated by no day, so it holds no .well-known/security.txt: build\n\
-             \x20 it with --date, as ci/site.sh does."
-                .to_owned(),
-        );
-    }
-    for (what, by) in &built.pending {
-        gaps.push(format!("The {what} is a gap, still to come: {by}."));
-    }
-    let gaps = if gaps.is_empty() {
-        "None: the build is complete.\n".to_owned()
-    } else {
-        gaps.iter().fold(String::new(), |mut text, gap| {
-            let _ = writeln!(text, "- {gap}");
-            text
-        })
-    };
     format!(
         "atomos website -- how to deploy this build\n\
          ==========================================\n\
@@ -358,8 +341,92 @@ pub(super) fn readme(served: &Served<'_>, built: &Built<'_>) -> String {
          was built for, at a host's root or in a directory of it. An upload replaces\n\
          the last one: assets are named by their digests, and a browser asks for a\n\
          page again at every visit, so no page it shows names an asset the upload\n\
-         took away. Next to each text file is its gzip copy (.gz), which a server\n\
-         sends to a browser that takes gzip.\n\
+         took away. Next to a text file are its Brotli copy (.br) and its gzip copy\n\
+         (.gz), each where it is the smaller, which a server sends to a browser that\n\
+         takes them, Brotli first.\n\
+         \n\
+         {given}",
+        url = built.url.0,
+        date = built.date.unwrap_or("not dated"),
+        release = built
+            .release
+            .unwrap_or("none: the download page says none is published yet, and offers the key"),
+        gaps = gaps(built),
+        beneath = served.beneath(),
+        given = GIVEN,
+    )
+}
+
+/// What is still to be done before `built` is published, each a line of
+/// its own, or that nothing is.
+fn gaps(built: &Built<'_>) -> String {
+    let mut gaps = Vec::new();
+    if built.url.1 {
+        gaps.push(format!(
+            "The site is built for the placeholder address {}: build it again with\n\
+             \x20 --url and the address it is published at.",
+            built.url.0
+        ));
+    }
+    if !built.impressum {
+        gaps.push(
+            "There is no Impressum, which section 5 of the German Digitale-Dienste-Gesetz\n\
+             \x20 asks of a site published from Germany: the page impressum/ says so. Build\n\
+             \x20 again with --impressum and a text file of the publisher's details, kept\n\
+             \x20 outside the repository; the release build refuses to go without one."
+                .to_owned(),
+        );
+    }
+    if built.date.is_none() {
+        gaps.push(
+            "The build is dated by no day, so it holds no .well-known/security.txt: build\n\
+             \x20 it with --date, as ci/site.sh does."
+                .to_owned(),
+        );
+    }
+    for (what, by) in &built.pending {
+        gaps.push(format!("The {what} is a gap, still to come: {by}."));
+    }
+    if gaps.is_empty() {
+        "None: the build is complete.\n".to_owned()
+    } else {
+        gaps.iter().fold(String::new(), |mut text, gap| {
+            let _ = writeln!(text, "- {gap}");
+            text
+        })
+    }
+}
+
+/// The part of `README-DEPLOY.txt` every build says alike: what a build is
+/// given, the headers each server is handed, and the hosts that fit.
+const GIVEN: &str = "What a build is given\n\
+         ---------------------\n\
+         ci/site.sh builds the manual's diagrams, the manual and the site in one\n\
+         command, and hands every argument to `cargo xtask site build`:\n\
+         \n\
+         - --url <address>: where the site is published, https:// and ending in /;\n\
+         \x20 the canonical addresses, the sitemap, the preview card and security.txt\n\
+         \x20 name it. Without it the build is for https://atomos.invalid/.\n\
+         - --impressum <file>: the Impressum, section 5 of the German\n\
+         \x20 Digitale-Dienste-Gesetz -- the publisher's name, postal address and a way\n\
+         \x20 to reach them quickly. A text file kept outside the repository, written by\n\
+         \x20 the publisher: each line a line of the page impressum/, a blank line\n\
+         \x20 between paragraphs, nothing else read from it. Without it the page says it\n\
+         \x20 is not filled in, and --release refuses to build.\n\
+         - --release <directory>: the release the download page offers, as the release\n\
+         \x20 step leaves it signed (docs/releases.md): SHA256SUMS, its two signatures,\n\
+         \x20 and the five files it lists, of one version. Each file is held to its sum\n\
+         \x20 and copied beneath releases/<version>/; the page names the package, every\n\
+         \x20 file's size and sum, and the install steps by the release's own names --\n\
+         \x20 nothing on the page is edited by hand. Without it the page says that no\n\
+         \x20 release is published yet and offers the release key alone.\n\
+         - --draft: a figure or picture still to come shown as its gap, to look at;\n\
+         \x20 never to publish.\n\
+         \n\
+         The release step is to publish a release by building the site with it and\n\
+         uploading public/ as above:\n\
+         \n\
+         \x20 ci/site.sh --url <address> --impressum <file> --release <directory>\n\
          \n\
          Headers, by server\n\
          ------------------\n\
@@ -371,23 +438,17 @@ pub(super) fn readme(served: &Served<'_>, built: &Built<'_>) -> String {
          - Apache 2.4: public/.htaccess and public/manual/.htaccess, already in place;\n\
          \x20 the server needs mod_rewrite and mod_headers, and AllowOverride All.\n\
          - Netlify, Cloudflare Pages: public/_headers, already in place; they\n\
-         \x20 compress on their own and ignore the .gz copies.\n\
+         \x20 compress on their own and ignore the .br and .gz copies.\n\
          - nginx: nginx.conf, included in the server block that answers the site\n\
-         \x20 over TLS, its root the directory public/ is copied into.\n\
+         \x20 over TLS, its root the directory public/ is copied into. Its\n\
+         \x20 brotli_static needs ngx_brotli's module, Debian's\n\
+         \x20 libnginx-mod-http-brotli-static; without it, nginx refuses the line.\n\
          \n\
          Hosts that fit are those that send headers of the site's choosing: a\n\
          server of the project's own with nginx, Apache web space, Netlify\n\
          and Cloudflare Pages. GitHub Pages does not: it sends no header but its own,\n\
          so the policy would be the pages' <meta> alone and frames would not be\n\
-         refused.\n",
-        url = built.url.0,
-        date = built.date.unwrap_or("not dated"),
-        release = built
-            .release
-            .unwrap_or("none: the download page names the files a release holds"),
-        beneath = served.beneath(),
-    )
-}
+         refused.\n";
 
 #[cfg(test)]
 mod tests {
@@ -415,7 +476,25 @@ mod tests {
         let apache = htaccess(&served);
         assert!(apache.contains("ErrorDocument 404 /atomos/404.html\n"));
         assert!(apache.contains("RewriteCond %{HTTPS} !=on"));
-        assert!(apache.contains("  RewriteRule \\.css\\.gz$ - [T=text/css,E=no-gzip:1]\n"));
+        // The Brotli copy first, where the browser takes it, then gzip's;
+        // each sent as its file's type, and never compressed again.
+        let brotli = apache
+            .find("RewriteCond %{HTTP:Accept-Encoding} br\n")
+            .expect("br");
+        let gzip = apache
+            .find("RewriteCond %{HTTP:Accept-Encoding} gzip\n")
+            .expect("gzip");
+        assert!(brotli < gzip, "{apache}");
+        for copy in ["br", "gz"] {
+            assert!(apache.contains(&format!(
+                "  RewriteRule \\.css\\.{copy}$ - [T=text/css,E=no-brotli:1,E=no-gzip:1]\n"
+            )));
+        }
+        assert!(apache.contains("    Header set Content-Encoding br\n"));
+        // And no language of its own: Debian's mime.conf reads `.br` as
+        // Breton's.
+        assert!(apache.contains("<IfModule mod_mime.c>\n  RemoveLanguage .br\n</IfModule>\n"));
+        assert!(apache.contains("    Header set Content-Encoding gzip\n"));
         assert!(apache.contains(
             "  Header always set Content-Security-Policy \"default-src 'none'; \
              frame-ancestors 'none'\"\n"
@@ -443,6 +522,9 @@ mod tests {
         let nginx = nginx(&served);
         assert!(nginx.contains("https://example.org/atomos/ over TLS"));
         assert!(nginx.contains("error_page 404 /atomos/404.html;\n"));
+        // Either copy is sent with `Vary: Accept-Encoding`, so that a cache
+        // between keeps them apart.
+        assert!(nginx.contains("brotli_static on;\ngzip_static on;\ngzip_vary on;\n"));
         assert!(nginx.contains("location ^~ /atomos/assets/ {\n"));
         assert!(nginx.contains("location = /atomos/manual/.htaccess { return 404; }"));
         assert_eq!(
@@ -492,6 +574,18 @@ mod tests {
         assert!(complete.contains("None: the build is complete.\n"));
         assert!(complete.contains("Release:  0.1.0\n"));
         assert!(complete.contains("into the web server's root. Every"));
+        // Every build says what it is given, the Impressum and a release's
+        // drop-in among it, whatever it was given this time.
+        for readme in [&lacking, &complete] {
+            for said in [
+                "- --impressum <file>: the Impressum, section 5 of the German\n",
+                "  ci/site.sh --url <address> --impressum <file> --release <directory>\n",
+                "Release:  ",
+            ] {
+                assert!(readme.contains(said), "{said}: {readme}");
+            }
+        }
+        assert!(lacking.contains("Release:  none: the download page says none is published yet"));
     }
 
     #[test]

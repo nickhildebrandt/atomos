@@ -2917,8 +2917,8 @@ manual `cargo xtask manual build` built (`--manual`, by default
 `target/manual/html`) rather than building it again. It is written in
 English alone (the owner, 2026-12-20).
 
-- **One output, ready to upload.** `ci/site.sh` builds the manual and then
-  the site into `target/site/` (`--into` names another directory). Its
+- **One output, ready to upload.** `ci/site.sh` renders the manual's
+  diagrams, builds the manual and then the site into `target/site/` (`--into` names another directory). Its
   `public/` is uploaded whole into a web server's root, or a directory of
   it: the start page, the download page, the Impressum, the page of an
   address that has none, the manual beneath `manual/` (but mdBook's own
@@ -2926,8 +2926,8 @@ English alone (the owner, 2026-12-20).
   beneath `releases/<version>/`, `sitemap.xml`, `robots.txt`,
   `manifest.webmanifest`, `favicon.ico`, `.well-known/security.txt`
   (RFC 9116, its contact the repository's private advisories, expiring 364
-  days after the build's day), and a gzip copy beside every text file where
-  it is the smaller. Every link is relative to its page, but the page of an
+  days after the build's day), and a gzip and a Brotli copy beside every
+  text file, each where it is the smaller (decision 0237). Every link is relative to its page, but the page of an
   address that has none, whose links are from the site's root on its
   server. Beside `public/` are `README-DEPLOY.txt` -- what to upload, which
   file of headers belongs to which server, which hosts fit, and what is
@@ -2979,11 +2979,14 @@ English alone (the owner, 2026-12-20).
   as a marked gap, and only a draft is built with one.
 - **Every terminal and every picture is made at the build.** A terminal on
   a page is a transcript of the manual's, cut by the build from the command
-  `site.yaml` names to a line it names or its block's end, the times the
-  manual leaves open shown as left open, and drawn by
-  `site/templates/terminal.html`; none is typed by hand. A picture is a
-  screenshot in `site/pictures/` or an app's golden window picture, read as
-  PNG and made at each width `site.yaml` offers it at, in linear light,
+  `site.yaml` names to a line it names or its block's end, what the
+  manual leaves open shown as left open, no step's time shown (one run's
+  times on one machine are no claim; a time the site states is a measured
+  figure), and drawn by `site/templates/terminal.html`; none is typed by
+  hand. A picture is a screenshot in `site/pictures/`, an app's golden
+  window picture (PNG), or a screen a QEMU test holds to its golden picture
+  (`.ppm.gz`), with its alt text and caption; no mock-up, ever. Each is
+  made at each width `site.yaml` offers it at, in linear light,
   written as PNG and as lossless WebP (decision 0070), the WebP offered
   first. The typefaces are subsets of Debian's packages, served from the
   site, their licences and the subsetting in `site/fonts/`.
@@ -3001,8 +3004,12 @@ English alone (the owner, 2026-12-20).
   owner decides when the site is published.
 - **A release is offered as its sums describe it.** `--release
   <directory>` puts a release on the download page, which describes the
-  release as it is and never as one to come: built without one, it names
-  the files every release holds. A release is held to its own
+  release as it is and never as one to come: built without one, it says
+  that no release is published yet, how one comes to be there, and the
+  files every release holds, and offers the release key alone. The release
+  step is to publish a release by building the site with the directory it
+  signed (roadmap M14.47), so that nothing on the page is edited by hand.
+  A release is held to its own
   `SHA256SUMS`, which lists exactly its five files -- the package, the bill
   of materials, the provenance, `INSTALL.txt` and `CHECKS.txt` -- of one
   version, the bill of materials', a semantic version that names one
