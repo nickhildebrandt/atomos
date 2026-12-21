@@ -706,6 +706,18 @@ fn the_machine_s_places_are_the_environment_s_or_the_conventions() {
     );
     assert!(places.compositor.is_none());
     assert_eq!(places.uid, 1000);
+    // Bluetooth's socket in the daemon's own directory there, its callers
+    // read in `/proc`; with no runtime directory, none.
+    assert_eq!(
+        places.bluetooth,
+        Some(atomos_settingsd::bluetooth::Place {
+            socket: std::path::PathBuf::from(
+                "/run/user/1000/atomos-settingsd/org.atomos.Bluetooth"
+            ),
+            processes: std::path::PathBuf::from("/proc"),
+        })
+    );
+    assert_eq!(Places::of(1000, named).expect("named").bluetooth, None);
     let escaped = Places::of(1000, runtime("/run/a user,1")).expect("named");
     assert_eq!(escaped.session_bus, "unix:path=/run/a%20user%2c1/bus");
     // Neither names it, or a directory that is no absolute path: no guess.

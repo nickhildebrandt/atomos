@@ -883,7 +883,12 @@ which made every evidence path of atomos -- the brake's decisions, the
 journal's checkpoints, the project's acts, backups' provenance, the
 transparency log -- a log of one engine, `atomos-ledger`, with one store,
 one signature and one verifier, where each executor had begun a chain of
-its own.
+its own;
+and [decision 0226](docs/decisions/0226-bluetooth-pairs-only-at-the-person-s-word.md),
+which made Bluetooth as the desktop asks BlueZ for it -- the model of its
+objects, the pairing agent that answers the person's consent alone, and the
+client Settings and the shell share -- a crate of its own over
+`atomos-dbus`, which neither a program nor the protocol's crate owns.
 That is the bar: a crate is added because a responsibility is genuinely new, not
 because something was convenient to put somewhere. `atomos-dyndns` is the
 example — it could have gone into `atomos-keyring`, and did not, so that the keyring
@@ -1005,6 +1010,7 @@ can test.
 | `atomos-archive-reader` | The helper that reads an archive for the Archive Manager: its format told, its entries listed and decoded in a confinement it lays before it reads a byte, and answered over a channel of fixed messages |
 | `atomos-syscall` | The kernel's interface as atomos calls it: every system call atomos makes beyond the standard library's, safe to call, and the one crate whose unsafe code makes them |
 | `atomos-dbus` | The D-Bus protocol as atomos speaks it: types and signatures, marshalling and validation in both byte orders, messages, names, match rules, SASL EXTERNAL and bus addresses, and a synchronous client for the programs that link no GLib (decision 0150) |
+| `atomos-bluetooth` | Bluetooth as the atomos Desktop asks BlueZ for it: adapters and devices read from BlueZ's objects on the system bus and kept current, a radio switched, a machine made discoverable for a bounded time, devices found, paired only with the person's consent, connected and forgotten, over atomos-dbus, and served to Settings and the shell over Varlink |
 | `atomos-bus` | atomos's own D-Bus broker, its core: one bus's connections, names and their queues, match rules, every message routed and checked in full, the bus's own interface, file descriptors, monitoring and credentials (decision 0228); who may own which name, and each connection's budget (decision 0240) |
 | `atomos-portal` | atomos's own portal front end (decision 0227): org.freedesktop.portal.Desktop on the person's session bus, each caller told by the unit it runs in, the Settings portal read from dconf without GLib and the Trash portal by descriptor |
 | `atomos-confinement` | The confinement of the atomos Desktop's helpers: a helper started with an explicit map of descriptors, the layers it confines itself by before its work -- limits, no new privileges, a Landlock domain without paths and a seccomp allow-list -- and the trace its allow-list is made from |
@@ -1024,7 +1030,7 @@ can test.
 | `atomos-shell-interface` | What the atomos Desktop's shell and its providers share: the live items' and the date menu's interfaces on the session bus, their items as GVariants both ways, and a provider's list served on its connection |
 | `atomos-shell` | The atomos Desktop's shell: gnome-shell's top bar, activities overview, dock and window switcher, each a GTK 4 process the compositor starts |
 | `atomos-notifications` | The atomos Desktop's notification daemon: both notification interfaces served without GTK, Do Not Disturb and the unread count kept on disk |
-| `atomos-settingsd` | The settings daemon of the atomos Desktop: a person's session's power -- the panel's brightness, the dim, lock, dark display and suspend of an absence with logind's inhibitors honoured, the lid and the battery's warnings -- ported from gnome-settings-daemon |
+| `atomos-settingsd` | The settings daemon of the atomos Desktop: a person's session's power -- the panel's brightness, the dim, lock, dark display and suspend of an absence with logind's inhibitors honoured, the lid and the battery's warnings -- ported from gnome-settings-daemon, and Bluetooth hosted for Settings and the shell |
 | `atomos-cyclonedx` | A bill of materials held to CycloneDX's own JSON Schema: the schema as CycloneDX published it, pinned by its hashes, and the part of JSON Schema draft 7 it uses, every other keyword refused |
 | `atomos-report-oracles` | The reports of atomos test held to their formats' own specifications: CTRF 0.4's normative schema written out, CTRF Stream's lifecycle and TAP 14's grammar, each reader held to its specification's own examples |
 | `atomos-textdomain` | The C library's message domains: a domain bound to the directory its catalogues are under and its messages to UTF-8, by bindtextdomain(3) and bind_textdomain_codeset(3) behind a safe interface |
@@ -1147,6 +1153,17 @@ inherited from the workspace, each by the crate it is:
   and runs no executor, so that every program that links no GLib -- the
   keyring now, the bus broker with it -- speaks D-Bus through the one codec
   and the one client (decision 0150).
+- `atomos-bluetooth` depends on `atomos-dbus`, over which it asks BlueZ
+  and answers as its pairing agent, on `atomos-varlink`, over which the
+  settings daemon serves that one client and its one agent to Settings and
+  the shell (`org.atomos.Bluetooth`), on `atomos-syscall` for the flags of
+  the descriptors the daemon waits on, on `atomos-error`, which says an
+  error whole, on `atomos-journal` for the priority the journal hears
+  it at, and on `atomos-peer`, by which it names who connected and the
+  unit of the person's manager its process runs in -- Settings' alone may
+  pair (decision 0216). It holds no `unsafe` and links no GLib: the GTK programs
+  speak D-Bus through GDBus (decision 0150), and reach Bluetooth through
+  the daemon (decision 0226); nothing of the build side reads it.
 - `atomos-bus` depends on `atomos-dbus`, whose codec reads and writes every
   message it routes, on `atomos-syscall` and `atomos-syscall-process`,
   whose sockets, credentials and wait it runs on and whose error number
@@ -1863,7 +1880,9 @@ inherited from the workspace, each by the crate it is:
   on `atomos-syscall`, whose `poll(2)` and timer it waits on, on
   `atomos-syscall-process` and `atomos-error`, the error numbers and the
   failures it says, on `atomos-wayland-protocols`, ext-idle-notify-v1's
-  client side, and on `atomos-journal` and `atomos-version`; it speaks
+  client side, on `atomos-bluetooth`, BlueZ's one client and pairing
+  agent of the session and the service it hosts for Settings and the shell
+  (decision 0226), and on `atomos-journal` and `atomos-version`; it speaks
   the power service's interface by its own client, depending on no crate
   of the power service's -- its tests do, to hold that client to the
   service's own replies --, and nothing depends on it.

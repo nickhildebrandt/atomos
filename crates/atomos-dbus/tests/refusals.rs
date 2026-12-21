@@ -375,6 +375,67 @@ fn a_stranger_s_flood_during_a_call_is_discarded_where_only_some_senders_are_kep
 }
 
 #[test]
+fn a_call_to_a_unique_name_is_answered_by_that_connection_or_the_bus_alone() {
+    let answer = |asked: &Message, sender: &str, said: &str| {
+        Message::method_return(asked)
+            .and_then(|answer| answer.with_sender(sender))
+            .and_then(|answer| answer.with_body(vec![Value::from(said)]))
+            .expect("an answer")
+    };
+    let fake = Fake::serve(move |peer| {
+        peer.authenticate(true);
+        peer.welcome();
+        // A stranger's answer of the call's serial, and then the callee's.
+        let asked = peer.message();
+        peer.send(&answer(&asked, ":1.99", "forged"));
+        peer.send(&answer(&asked, ":1.7", "answered"));
+        // The bus's own, where the callee is gone.
+        let asked = peer.message();
+        peer.send(
+            &Message::error(&asked, "org.freedesktop.DBus.Error.ServiceUnknown", "gone")
+                .and_then(|error| error.with_sender("org.freedesktop.DBus"))
+                .expect("an error"),
+        );
+        // A call to a well-known name: whoever holds it answers.
+        let asked = peer.message();
+        peer.send(&answer(&asked, ":1.42", "held"));
+    });
+    let mut connection = opened(&fake);
+    let to = |destination: &str| {
+        Message::method_call("/a", "Ask")
+            .and_then(|call| call.with_destination(destination))
+            .expect("a call")
+    };
+    let said = |answer: Message| {
+        answer.body().expect("a body")[0]
+            .string()
+            .map(str::to_owned)
+    };
+    let answered = connection.call(&to(":1.7"), PATIENCE).expect("answered");
+    assert_eq!(said(answered).as_deref(), Some("answered"));
+    // The forged answer is no message of anybody's either: nothing is kept.
+    assert!(
+        connection
+            .receive(Duration::ZERO)
+            .expect("received")
+            .is_none()
+    );
+    let refused = connection
+        .call(&to(":1.8"), PATIENCE)
+        .expect_err("refused by the bus");
+    assert!(
+        matches!(&refused, Error::Refused { name, .. } if name == "org.freedesktop.DBus.Error.ServiceUnknown"),
+        "{}",
+        atomos_error::said(&refused)
+    );
+    let answered = connection
+        .call(&to("org.atomos.Asked"), PATIENCE)
+        .expect("answered");
+    assert_eq!(said(answered).as_deref(), Some("held"));
+    fake.ended();
+}
+
+#[test]
 fn descriptors_that_come_during_a_call_past_their_bound_are_let_go() {
     let fake = Fake::serve(|peer| {
         peer.authenticate(true);

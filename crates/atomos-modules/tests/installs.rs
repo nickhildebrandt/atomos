@@ -168,7 +168,7 @@ fn so_does_every_branch_the_examples_do_not_reach() {
             "networks:\n  - name: office\n    internet: none\nsites:\n  - name: here\n    \
              timezone: Europe/Paris\n    country: FR\n",
             "locale: fr_FR.UTF-8\n\
-             hardware: [amd_graphics, intel_graphics, nvidia_graphics, audio, wifi]\n\
+             hardware: [amd_graphics, intel_graphics, nvidia_graphics, audio, wifi, bluetooth]\n\
              networks:\n  - network: office\n",
         ),
     ] {
