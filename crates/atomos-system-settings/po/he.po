@@ -340,6 +340,32 @@ msgstr "_שם"
 msgid "Set by the system configuration or the organisation's identity service"
 msgstr ""
 
+msgid "No Bluetooth Found"
+msgstr "לא נמצא מתאם בלוטות'"
+
+msgid "Plug in a dongle to use Bluetooth"
+msgstr "יש לחבר מתאם על מנת להשתמש בבלוטות’"
+
+msgid "Bluetooth Turned Off"
+msgstr "התקן הבלוטות' כבוי"
+
+msgid "Turn on to connect devices"
+msgstr ""
+
+msgid "Devices"
+msgstr "התקנים"
+
+msgid "Searching for devices…"
+msgstr ""
+
+msgctxt "Bluetooth device"
+msgid "Disconnected"
+msgstr ""
+
+msgctxt "Bluetooth device"
+msgid "Not Set Up"
+msgstr ""
+
 msgid "This setting is not available yet."
 msgstr ""
 

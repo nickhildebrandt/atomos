@@ -11,6 +11,10 @@
 	Not synchronised	new in the port (decision 0241): the clock not synchronised, as timedated reports the kernel's word, where upstream had a switch
 	The keyboard layouts are part of the system configuration.	new in the port (decision 0217): the layouts are the system configuration's and only read here, where upstream added and removed input sources
 	Set by the system configuration or the organisation's identity service	new in the port (decision 0241): a person's name is the configuration's or Identity's and only read here, where upstream edited it
+	Turn on to connect devices	new in the port (decision 0226): the Bluetooth radio off; upstream's says "… and receive file transfers", which atomos does not serve
+	Searching for devices…	new in the port (decision 0226): the search while the Bluetooth page is open, gnome-bluetooth's words, whose catalogues are not upstream's
+Bluetooth device	Disconnected	new in the port (decision 0226): a paired Bluetooth device not connected, gnome-bluetooth's words, whose catalogues are not upstream's
+Bluetooth device	Not Set Up	new in the port (decision 0226): a Bluetooth device not paired, gnome-bluetooth's words, whose catalogues are not upstream's
 	This setting is not available yet.	new in the port (decision 0217): a page whose owning service is not built yet, which upstream does not have
 	The service that owns this setting does not answer.	new in the port (decision 0217): a page whose owning service does not answer, where upstream's panels went blank
 	The service that owns this setting does not let this account read it.	new in the port (decision 0217): a page whose owning service refuses the account, where upstream's panels went blank
