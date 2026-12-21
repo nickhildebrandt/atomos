@@ -335,11 +335,17 @@ pub enum Drawn<'a> {
 
 impl Desktop {
     /// The globals made on `display`, `output` shown to clients, and a seat
-    /// whose keyboard has `keymap`. The pointer shows the theme's cursor
-    /// ([`cursor::load`]); where it cannot be had, that is said, and the
-    /// pointer shows only what clients set.
+    /// whose keyboard has `keymap`. The pointer shows `cursor`, the theme's
+    /// cursor as [`cursor::load`] read it: the caller reads it, once for
+    /// as many desktops as it makes; where it could not be had, that is
+    /// said, and the pointer shows only what clients set.
     #[must_use]
-    pub fn new(display: &DisplayHandle, output: Output, keymap: KeymapFile) -> Self {
+    pub fn new(
+        display: &DisplayHandle,
+        output: Output,
+        keymap: KeymapFile,
+        cursor: Result<cursor::Image, cursor::Error>,
+    ) -> Self {
         let serials = Arc::new(SerialCounter::new());
         let _output = output.create_global::<Self>(display);
         let _compositor = CompositorState::new::<Self>(display).compositor_global();
@@ -348,7 +354,7 @@ impl Desktop {
         // selection is offered once the clipboard is served (D-10).
         let _data_device = DataDeviceState::new::<Self>(display).global();
         let mut said = Vec::new();
-        let image = cursor::load()
+        let image = cursor
             .map_err(|error| {
                 said.push((
                     Priority::Warning,

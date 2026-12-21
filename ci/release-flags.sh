@@ -160,54 +160,89 @@ release_manual() {
 }
 
 # The atomos Desktop's programs, one a line: the package that builds it --
-# the program's name -- and the directory, under the image's root, the
-# desktop's tree lays it in. Its internal programs -- the compositor, the
-# broker that wakes the machine, the Clocks' alarm service and the Secret
-# Service -- in
-# usr/lib/atomos, and every app of the kit in usr/bin, as
-# atomos_config::schema::desktop's INTERNAL_PROGRAMS and APPS place them
-# (atomos-manual-build's tests hold this list to them). Built by the effect
-# stage and asked for again by the release step with the programs a release
-# ships, with the same flags; never programs of /usr/lib/atomos on the
+# the program's name --, the directory, under the image's root, the
+# desktop's tree lays it in, and the cargo profile it is built with. Its
+# internal programs -- the compositor, the broker that wakes the machine,
+# the Clocks' alarm service and the Secret Service -- in usr/lib/atomos,
+# and every app of the kit in usr/bin, as atomos_config::schema::desktop's
+# INTERNAL_PROGRAMS and APPS place them (atomos-manual-build's tests hold
+# this list, and the compositor's profile, to them). Every one with
+# release, but the compositor: release-compositor, release that unwinds, so
+# that a client whose request fails a handler is ended alone and every
+# other client goes on (the workspace's Cargo.toml, roadmap M22.8) -- a
+# panic strategy is a profile's, never a package's, and every other program
+# keeps release's abort. Those of release the effect stage builds and the
+# release step asks for again with the programs a release ships, with the
+# same flags; those of another profile release_desktop builds
+# (release_desktop_profiles). Never programs of /usr/lib/atomos on the
 # machine that builds, but what release_desktop gathers for the images.
 release_desktop_programs() {
     printf '%s\n' \
-        'atomos-compositor usr/lib/atomos' \
-        'atomos-wake usr/lib/atomos' \
-        'atomos-clocks-alarms usr/lib/atomos' \
-        'atomos-secret-service usr/lib/atomos' \
-        'atomos-text-editor usr/bin' \
-        'atomos-calculator usr/bin' \
-        'atomos-clocks usr/bin' \
-        'atomos-sound-recorder usr/bin' \
-        'atomos-archive-manager usr/bin' \
-        'atomos-system-settings usr/bin'
+        'atomos-compositor usr/lib/atomos release-compositor' \
+        'atomos-wake usr/lib/atomos release' \
+        'atomos-clocks-alarms usr/lib/atomos release' \
+        'atomos-secret-service usr/lib/atomos release' \
+        'atomos-text-editor usr/bin release' \
+        'atomos-calculator usr/bin release' \
+        'atomos-clocks usr/bin release' \
+        'atomos-sound-recorder usr/bin release' \
+        'atomos-archive-manager usr/bin release' \
+        'atomos-system-settings usr/bin release'
+}
+
+# The desktop's programs of a profile other than release, one profile a
+# line: the profile, then a `-p` and the package of each program built with
+# it -- the cargo arguments that build them, which release_desktop builds
+# them with, and the machines' coverage too, for measuring.
+release_desktop_profiles() {
+    local program profile
+    local -A packages=()
+    while read -r program _ profile; do
+        [ "$profile" = release ] || packages[$profile]+=" -p $program"
+    done < <(release_desktop_programs)
+    for profile in "${!packages[@]}"; do
+        printf '%s%s\n' "$profile" "${packages[$profile]}"
+    done
 }
 
 # The atomos Desktop as an image with a desktop session carries it, built
 # into <target>/release/desktop: a tree rooted as the image is, beside the
 # programs, where `atomos` looks for it to lay it into the image, and where
-# the release step takes it into the Debian package from (M12.1). The
-# atomos-manual-build the effect stage built gathers the programs release_desktop_
-# programs names from <target>/release -- refusing, said, where one is not
+# the release step takes it into the Debian package from (M12.1). First
+# cargo builds the programs of the profiles the release's own build does
+# not make (release_desktop_profiles), into <target>/<profile>, with the
+# cargo arguments given after the target directory -- the release's,
+# release_build_config's, from the effect stage and the release step, which
+# finds them built, and none where the revision comes from the environment
+# -- in the checkout it is called in. Then the atomos-manual-build the
+# effect stage built gathers every program release_desktop_programs names
+# from the directory of its profile -- refusing, said, where one is not
 # built -- with each app's desktop entry, message catalogues, icons and
 # settings schema; then GLib's compiler compiles the schemas, the one
 # program the tree needs (§3), into the directory GLib is told of by
 # GSETTINGS_SCHEMA_DIR on the machine (atomos_config::schema::desktop::
-# SCHEMAS, held to this path by atomos-manual-build's tests). Nothing is
-# compiled here. The checkout is the one atomos-manual-build was built from, which it reads
-# the apps' data from; the function takes only where that build is.
+# SCHEMAS, held to this path by atomos-manual-build's tests). The checkout
+# is the one atomos-manual-build was built from, which it reads the apps'
+# data from.
 #
-#   . ci/release-flags.sh; release_desktop <target directory>
+#   . ci/release-flags.sh; release_desktop <target directory> [<cargo argument>...]
 #
 # What it says goes to standard error. Exit 0: built; otherwise what failed
 # is said above.
 release_desktop() {
-    local target="$1" into="$1/release/desktop" schemas
+    local target="$1" into="$1/release/desktop" schemas profile packages
     [ -x "$target/release/atomos-manual-build" ] || {
         echo "release_desktop: $target/release/atomos-manual-build is not built: the effect stage builds it with the programs" >&2
         return 1
     }
+    while read -r profile packages; do
+        # shellcheck disable=SC2086 # the packages' arguments, a word each
+        CARGO_TARGET_DIR="$target" cargo build --quiet --locked "${@:2}" \
+            --profile "$profile" $packages >&2 || {
+            echo "release_desktop: cargo could not build the desktop's programs of the $profile profile" >&2
+            return 1
+        }
+    done < <(release_desktop_profiles)
     CARGO_TARGET_DIR="$target" "$target/release/atomos-manual-build" desktop build \
         --into "$into" >&2 || return 1
     schemas="$into/usr/share/atomos/desktop/schemas"

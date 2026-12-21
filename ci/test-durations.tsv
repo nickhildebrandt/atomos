@@ -88,6 +88,7 @@ crates/atomos-output/src/look.rs	Duration::from_millis(4_250)	a value the code u
 crates/atomos-output/src/look.rs	Duration::from_millis(59_940)	a value the code under test writes
 crates/atomos-output/src/look.rs	Duration::from_secs(187)	a value the code under test writes
 crates/atomos-provider-simulator/tests/concentrator.rs	Duration::from_millis(300)	a window: nothing is to come back within it
+crates/atomos-syscall/src/time.rs	Duration::from_millis(1)	the processor time a worker spins for until another thread sees its clock run; the test's subject
 crates/atomos-testd/src/answer.rs	Duration::from_secs(1)	a limit handed to the code under test
 crates/atomos-testd/src/answer.rs	Duration::from_secs(10)	the claim: a command past its limit is stopped within it
 crates/atomos-testd/src/answer.rs	Duration::from_secs(130)	a value the code under test answers
@@ -399,3 +400,9 @@ crates/atomos-settingsd/tests/common/peer.rs	Duration::from_millis(5)	a pause: h
 crates/atomos-settingsd/tests/daemon.rs	Duration::from_millis(100)	half the watchdog's time handed to the daemon, shorter than the machine's minute: the beat its pings are counted against
 crates/atomos-settingsd/tests/service.rs	Duration::from_millis(50)	how often the power service looks at the supplies again on battery, which the test shortens from a minute to see the adapter plugged in
 crates/atomos-system-settings/tests/pulse.rs	Duration::from_millis(500)	the wait a test lets pass, its subject: a halted sound server answers nothing within it, and the request sent is answered once it goes on
+crates/atomos-wayland/src/clients/deadline.rs	Duration::from_millis(5)	the processor time of a dispatch the test keeps busy far below its budget, which the deadline says it used; the test's subject
+crates/atomos-wayland/src/clients/deadline.rs	Duration::from_millis(50)	the processor time of a dispatch the test keeps busy past it, so that the deadline shuts its socket; the test's subject
+crates/atomos-wayland/src/clients/deadline.rs	Duration::from_millis(20)	a budget whose time passes, in one test with the dispatch held still and the socket kept, in the other with no dispatch and the deadline's thread asleep after; the tests' subject
+crates/atomos-wayland/src/clients/mod.rs	Duration::from_millis(301)	the processor time a client used within the window, which the line of its ending says; the test's subject
+crates/atomos-wayland/src/clients/spent.rs	Duration::from_millis(100)	the processor time of one dispatch added to a window, summed span by span; the tests' subject
+crates/atomos-wayland/tests/clients.rs	Duration::from_micros(100)	the processor time one request costs the test's compositor where a test makes it costly, far more than writing it costs the client; the tests' subject

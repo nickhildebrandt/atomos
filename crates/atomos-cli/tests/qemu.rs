@@ -92,8 +92,8 @@ use acceptance::building::{
     signed_as_built, signing_keys, started_from, wire,
 };
 use acceptance::desktop::{
-    SERVED_WITHIN, a_desktop_machine, an_alarm_opens_the_clocks, every_app_draws, its_hardware,
-    served, two_apps_arranged,
+    SERVED_WITHIN, a_desktop_machine, an_alarm_opens_the_clocks, every_app_draws,
+    hostile_clients_end_alone, its_hardware, served, two_apps_arranged,
 };
 use acceptance::help::the_manual_and_its_browser_answered;
 use acceptance::kept::{
@@ -392,7 +392,10 @@ fn a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws() {
     // and the portal's installed unit given its picture, which flashes. The
     // Settings' Sound page shows the machine's sound card (M22.75). Booted
     // once more, each claim is broken: a page moved aside, the browser's
-    // program moved aside.
+    // program moved aside. And before the apps draw, hostile clients of the
+    // compositor (M22.8): one that floods it and one past its objects, each
+    // ended alone, the compositor built to unwind serving on with the apps
+    // on the screen -- every app then still running and drawing its picture.
     let at = workspace("built-desktop");
     let (mut machine, port, key) = a_desktop_machine(&at);
     let after = served(&machine);
@@ -406,6 +409,7 @@ fn a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws() {
     the_manual_and_its_browser_answered(&said);
     every_claim_it_makes_about_itself(&said, &[], 30);
     nothing_failed_to_start(&said);
+    hostile_clients_end_alone(&machine, port, &key, &at);
     every_app_draws(&machine, port, &key);
     an_alarm_opens_the_clocks(&machine, port, &key);
     two_apps_arranged(&machine, port, &key);

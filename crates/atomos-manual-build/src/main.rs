@@ -135,10 +135,11 @@ enum OraclesTask {
 #[derive(Debug, Subcommand)]
 enum DesktopTask {
     /// Gather the desktop's internal programs -- the compositor, the wake
-    /// broker and the alarm service -- and the kit's apps, as the target
-    /// directory's `release` holds them, with the apps' desktop entries,
-    /// message catalogues, icons and settings schemas, into a tree rooted
-    /// as the image is.
+    /// broker, the alarm service and the Secret Service -- and the kit's
+    /// apps from the target directory -- the compositor from
+    /// `release-compositor`, every other from `release` -- with the apps'
+    /// desktop entries, message catalogues, icons and settings schemas,
+    /// into a tree rooted as the image is.
     Build {
         /// The directory the tree goes into. Defaults to
         /// `target/release/desktop`, beside the programs, where `atomos`
@@ -357,7 +358,6 @@ fn run(
         Task::Desktop { what } => match what {
             DesktopTask::Build { into } => desktop::build(
                 &plain(&source.join("..")),
-                &target.join("release"),
                 &into
                     .clone()
                     .unwrap_or_else(|| target.join("release/desktop")),
@@ -509,9 +509,7 @@ mod tests {
     fn the_desktop_is_built_beside_the_release_s_programs_or_where_it_is_told() {
         use std::os::unix::fs::PermissionsExt as _;
 
-        let target = tempfile::tempdir().expect("a directory of the test's own");
-        let programs = desktop::tests::programs();
-        std::fs::rename(programs.path(), target.path().join("release")).expect("moved");
+        let target = desktop::tests::programs();
         let source = plain(Path::new(manual::SOURCE));
         let output = Output::new(false);
         let registry = oracles::tests::registry(false);

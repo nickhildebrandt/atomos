@@ -15,10 +15,16 @@
 //! `wl_display.no_memory` or the protocol's own error, and never the
 //! compositor.
 //!
-//! The bounds of the wire itself -- unconsumed file descriptors, objects,
-//! the buffered bytes of a client -- belong to the protocol's backend,
-//! `wayland-backend`, which this crate does not yet hold; the compositor's
-//! porting record names them as the next part to adopt.
+//! Two bounds of the wire are held from outside the protocol's backend,
+//! `wayland-backend`, by [`crate::clients`]: the objects a client holds
+//! ([`OBJECTS`]) and the processor time its dispatches may use, one and
+//! all within a window ([`DISPATCH_TIME`], [`DISPATCH_WINDOW`]). The
+//! backend itself bounds what it buffers for a client: 4 KiB of events
+//! beyond the socket's own buffer, as libwayland does, past which the
+//! client is disconnected. The file descriptors a
+//! client sends and no message consumes are not bounded (the porting
+//! record's D-1); that waits for the backend to become atomos's own
+//! (roadmap M22.5).
 
 /// Damage rectangles one surface may gather before a commit; past it, the
 /// damage is the whole surface.
@@ -105,6 +111,49 @@ pub const INPUT_POPUPS: usize = 8;
 /// Virtual keyboards one client may make: an input method makes one a
 /// seat.
 pub const VIRTUAL_KEYBOARDS: usize = 4;
+
+/// Objects one client may hold -- every object of its connection the
+/// backend keeps, those it made and those the compositor made for it;
+/// past it, the client is ended with `wl_display.no_memory`
+/// ([`crate::clients`]). The backend bounds none, and its map of a client's
+/// objects grows to the highest id the client used: a client making
+/// regions in a loop grew the compositor without end (D-2). GTK 4 holds a
+/// few hundred; a browser a few thousand.
+pub const OBJECTS: usize = 65_536;
+
+/// The processor time one dispatch of a client's requests may use before
+/// its socket is shut for reading and the client ends, and that all its
+/// dispatches together may use within [`DISPATCH_WINDOW`]
+/// ([`crate::clients`]): the backend reads a client until its socket is
+/// empty, so a client that never stops writing would hold the compositor's
+/// one thread for ever, and one that writes in bursts would hold it at each.
+///
+/// Derived from what a person sees: 250 ms is fifteen frames at 60 Hz, a
+/// stall a person notices -- a response within about 100 ms reads as
+/// immediate, one past a second loses their attention -- and the longest
+/// freeze one client may cause, once in a window. And from what a client
+/// needs: a full socket buffer of requests, about 7,500, was handled in
+/// 1.6 ms of a release build and 15 ms of a debug build (the porting
+/// record's F-14), so the bound is above a hundred times what a client not
+/// at fault uses in a dispatch; the pixels of its buffers are read at the
+/// frame, not in its dispatches. It counts the processor's time, not the
+/// time that passes, so a compositor held still by the machine's load uses
+/// none of it and ends no client that is not at fault; a client that is
+/// holds the others' frames for this much of the processor's time, longer
+/// in wall time on a loaded machine.
+pub const DISPATCH_TIME: std::time::Duration = std::time::Duration::from_millis(250);
+
+/// The window over which a client's dispatches together may use
+/// [`DISPATCH_TIME`] of the processor ([`crate::clients`]). Derived: with
+/// the budget once in two seconds, a client in bursts takes at most an
+/// eighth of the compositor's thread on average and never more than
+/// fifteen frames in a row, so the desktop keeps at least 105 of every 120
+/// frames at 60 Hz. A longer window would let a client that is not at
+/// fault -- one that resizes, say, in several large dispatches -- add up
+/// to the budget; a shorter one lets bursts spaced past it go on. A
+/// connection made anew starts a window of its own (the porting record's
+/// F-14).
+pub const DISPATCH_WINDOW: std::time::Duration = std::time::Duration::from_secs(2);
 
 /// The text `text` cut to at most `bytes`, at a character's boundary.
 pub(crate) fn cut(mut text: String, bytes: usize) -> String {

@@ -15,9 +15,12 @@
 //! Wayland on the first
 //! free `wayland-N` under `$XDG_RUNTIME_DIR`, and names it in its line
 //! `<6>serving wayland-N on ...`, said once it is ready and stops cleanly
-//! on SIGTERM or SIGINT. It serves its privileged interfaces on the
-//! session's bus, `DBUS_SESSION_BUS_ADDRESS`, where there is one
-//! (`interfaces`). Its lines go to its standard error, as
+//! on SIGTERM or SIGINT. Before it, it says what a failure in one client's
+//! request ends: that client alone, built to unwind as the
+//! `release-compositor` profile builds it, or, as a warning, the whole
+//! compositor where it was built to abort. It serves its privileged
+//! interfaces on the session's bus, `DBUS_SESSION_BUS_ADDRESS`, where there
+//! is one (`interfaces`). Its lines go to its standard error, as
 //! `sd-daemon(3)` prefixes them (`journal`); Mesa may write its own lines
 //! there before it.
 
@@ -114,7 +117,26 @@ fn main() -> ExitCode {
     }
 }
 
+/// What a failure in one client's request ends, as the build decides it:
+/// built to unwind -- the `release-compositor` profile, and every test's
+/// build -- the compositor catches it and ends that client alone
+/// (`atomos_wayland::clients`); built to abort, as the workspace's
+/// `release` profile is, the process ends with every client.
+const ISOLATION: (Priority, &str) = if cfg!(panic = "unwind") {
+    (
+        Priority::Info,
+        "a failure in one client's request ends that client alone: built to unwind",
+    )
+} else {
+    (
+        Priority::Warning,
+        "a failure in one client's request ends the compositor: built to abort, not with the \
+         release-compositor profile",
+    )
+};
+
 fn run() -> Result<(), Error> {
+    say(ISOLATION.0, ISOLATION.1);
     let asked = asked(
         std::env::args().skip(1),
         std::env::var("DBUS_SESSION_BUS_ADDRESS").ok(),

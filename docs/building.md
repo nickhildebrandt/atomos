@@ -186,10 +186,12 @@ and the release step packs:
     packages=()
     while read -r package _; do packages+=(-p "$package"); done <<<"$shipped"
     while read -r package; do packages+=(-p "$package"); done < <(release_tools)
-    while read -r package _; do packages+=(-p "$package"); done < <(release_desktop_programs)
+    while read -r package _ profile; do
+        if [ "$profile" = release ]; then packages+=(-p "$package"); fi
+    done < <(release_desktop_programs)
     cargo build --locked --release "${release_config[@]}" "${packages[@]}"
     release_manual "$PWD" "$PWD/target"
-    release_desktop "$PWD/target"
+    release_desktop "$PWD/target" "${release_config[@]}"
 )
 ```
 
@@ -206,14 +208,21 @@ for every image with a desktop session, whose apps' Help opens it
 `release_desktop_programs` names the atomos Desktop's programs, each with
 the directory it goes in -- its internal programs
 (`atomos_config::schema::desktop::INTERNAL_PROGRAMS`: the compositor, the
-wake broker `atomos-wake` and the Clocks' alarm service
-`atomos-clocks-alarms`) in `usr/lib/atomos`, and every app of the kit in
-`usr/bin` -- built the same way; `release_desktop` gathers them with
-`atomos-manual-build desktop build` into `target/release/desktop`, a tree rooted
-as an image is, with each app's desktop entry with its translations
-merged in as `msgfmt --desktop` merges them, its message catalogues, its
-icons and its settings schema, all written by atomos's own code (decision
-0105); then GLib's `glib-compile-schemas` compiles the
+wake broker `atomos-wake`, the Clocks' alarm service `atomos-clocks-alarms`
+and the Secret Service `atomos-secret-service`) in `usr/lib/atomos`, and every app of the kit in
+`usr/bin` -- and the cargo profile it is built with: `release`, built the
+same way, for every one but the compositor, which is built with
+`release-compositor`, `release` that unwinds, so that a client whose
+request fails a handler is ended alone while every other client goes on
+(the program says so at its start, before its serving line); a panic strategy is a profile's,
+never a package's, and every other program keeps `release`'s abort.
+`release_desktop` builds the compositor with the flags it is given, then
+gathers them all with `atomos-manual-build desktop build` into
+`target/release/desktop`, a tree rooted as an image is, with each app's
+desktop entry with its translations merged in as `msgfmt --desktop`
+merges them, its message catalogues, its icons and its settings schema,
+all written by atomos's own code (decision 0105); then GLib's
+`glib-compile-schemas` compiles the
 schemas, the one program the tree needs. `atomos` lays the tree into every
 image with a desktop session, and the release step packs it into
 `/usr/lib/atomos/desktop`.

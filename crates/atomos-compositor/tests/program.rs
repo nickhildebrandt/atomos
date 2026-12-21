@@ -6,7 +6,7 @@
 mod common;
 
 use std::ffi::OsStr;
-use std::io::{BufRead as _, BufReader, Read as _};
+use std::io::{BufRead as _, BufReader, Read as _, Write as _};
 use std::os::unix::net::UnixStream;
 use std::process::{ChildStderr, Command, Stdio};
 use std::time::Duration;
@@ -17,6 +17,8 @@ use atomos_syscall::process::{Resource, Rlimit, getrlimit, prlimit};
 use atomos_syscall_process::process::{Pid, Signal, kill_process};
 use atomos_testkit::run::{self, Run};
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit::wire;
+use atomos_wayland::{clients, quota};
 
 use common::logind::{Bus, FakeLogind, Keeping};
 
@@ -122,7 +124,7 @@ fn without_a_runtime_directory_no_socket_is_bound() {
 
 /// The program started headless in a runtime directory of its own.
 struct Started {
-    child: std::process::Child,
+    child: Killed,
     runtime: tempfile::TempDir,
     /// The socket's name, as its serving line says it.
     name: String,
@@ -132,6 +134,19 @@ struct Started {
     before: String,
     /// The lines it says after it.
     lines: BufReader<ChildStderr>,
+}
+
+/// A child that is killed and waited for when it goes, unless it was
+/// waited for before: a test that fails leaves no program behind, holding
+/// the test's output open.
+struct Killed(std::process::Child);
+
+impl Drop for Killed {
+    fn drop(&mut self) {
+        // A child already waited for is not signalled again.
+        let _killed = self.0.kill();
+        let _waited = self.0.wait();
+    }
 }
 
 fn started() -> Started {
@@ -176,7 +191,7 @@ fn started_on(arguments: &[&OsStr], variables: &[(&str, &OsStr)]) -> Started {
         .unwrap_or_default()
         .to_owned();
     Started {
-        child,
+        child: Killed(child),
         runtime,
         name,
         serving: serving.trim_end().to_owned(),
@@ -188,23 +203,21 @@ fn started_on(arguments: &[&OsStr], variables: &[(&str, &OsStr)]) -> Started {
 /// Sends SIGTERM to the program and waits for its end: whether it
 /// succeeded, what it said after its first line, and its runtime
 /// directory, kept to be looked into.
-fn stopped(started: Started) -> (bool, String, tempfile::TempDir) {
-    let Started {
-        mut child,
-        mut lines,
-        runtime,
-        ..
-    } = started;
+fn stopped(mut started: Started) -> (bool, String, tempfile::TempDir) {
+    let child = &mut started.child.0;
     let pid = Pid::from_raw(i32::try_from(child.id()).expect("a pid")).expect("a pid");
     kill_process(pid, Signal::TERM).expect("SIGTERM sent");
     assert!(
-        run::ended(&child, Timeout::Answer).expect("its end waited for"),
+        run::ended(child, Timeout::Answer).expect("its end waited for"),
         "the program did not stop"
     );
     let status = child.wait().expect("its status");
     let mut said = String::new();
-    lines.read_to_string(&mut said).expect("its lines read");
-    (status.success(), said, runtime)
+    started
+        .lines
+        .read_to_string(&mut said)
+        .expect("its lines read");
+    (status.success(), said, started.runtime)
 }
 
 #[test]
@@ -212,7 +225,7 @@ fn a_refused_connection_pauses_the_socket_and_is_served_once_descriptors_are_fre
     let program = started();
     let name = program.name.clone();
     let socket = program.runtime.path().join(&name);
-    let id = program.child.id();
+    let id = program.child.0.id();
     let pid = Pid::from_raw(i32::try_from(id).expect("a pid")).expect("a pid");
     // Room for exactly the descriptors it holds: the next accept fails
     // with EMFILE.
@@ -409,6 +422,210 @@ fn a_session_bus_that_cannot_be_reached_is_said_and_the_program_serves() {
     );
 }
 
+/// A raw client of the program at `socket`: connected, its registry asked
+/// for as id 2 and the round trip's callback answered; the global
+/// `wl_compositor` bound as id 3, the callback's id free again.
+fn hostile(socket: &std::path::Path) -> UnixStream {
+    let mut client = UnixStream::connect(socket).expect("a connection");
+    client
+        .write_all(&[wire::get_registry(2), wire::sync(3)].concat())
+        .expect("written");
+    let since = std::time::Instant::now();
+    let mut heard = Vec::new();
+    while !heard
+        .iter()
+        .any(|event: &wire::Event| (event.object, event.opcode) == (wire::DISPLAY, 1))
+    {
+        assert!(
+            since.elapsed() < Timeout::Answer.duration(),
+            "no answer: {heard:?}"
+        );
+        std::thread::yield_now();
+        heard.extend(wire::read_events(&mut client).expect("its events"));
+    }
+    let (name, _, _) = wire::globals(&heard, 2)
+        .into_iter()
+        .find(|(_, interface, _)| interface == "wl_compositor")
+        .expect("a compositor announced");
+    client
+        .write_all(&wire::bind(2, name, "wl_compositor", 4, 3))
+        .expect("written");
+    client
+}
+
+/// Asks `client` for a `wl_display.sync` on the new object `callback`,
+/// and waits for its answer: `None`, or the `wl_display.error` it was told
+/// first.
+fn round_trip_error(client: &mut UnixStream, callback: u32) -> Option<(u32, String)> {
+    // Written in vain once the client was ended; the error is still read.
+    let _asked = client.write_all(&wire::sync(callback));
+    let since = std::time::Instant::now();
+    loop {
+        let heard = wire::read_events(client).expect("its events");
+        if let Some(told) = wire::error(&heard) {
+            return Some(told);
+        }
+        if heard
+            .iter()
+            .any(|event| (event.object, event.opcode) == (callback, 0))
+        {
+            return None;
+        }
+        assert!(since.elapsed() < Timeout::Answer.duration(), "no answer");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+}
+
+/// The processor time the main thread of the process `process` used, the
+/// compositor's thread that dispatches its clients: the first field of
+/// `/proc/<pid>/schedstat`, in nanoseconds.
+fn processor_time(process: u32) -> Duration {
+    let read =
+        std::fs::read_to_string(format!("/proc/{process}/schedstat")).expect("its schedstat");
+    Duration::from_nanos(
+        read.split_whitespace()
+            .next()
+            .and_then(|nanoseconds| nanoseconds.parse().ok())
+            .expect("its run time"),
+    )
+}
+
+/// The pid of the tests' process, which every client of theirs is.
+fn this_process() -> i32 {
+    i32::try_from(std::process::id()).expect("a pid")
+}
+
+#[test]
+fn a_client_that_never_stops_writing_is_disconnected_and_the_others_go_on() {
+    let program = started();
+    let socket = program.runtime.path().join(&program.name);
+    let well = wayland_client::Connection::from_socket(
+        UnixStream::connect(&socket).expect("a connection"),
+    )
+    .expect("a client");
+    let mut queue = well.new_event_queue::<()>();
+    queue.roundtrip(&mut ()).expect("served");
+    // A surface, and a region of a thousand rectangles set as its opaque
+    // region without end: each request makes the compositor copy the
+    // region, which costs it far more than writing the request costs the
+    // client, so the socket never runs empty and one dispatch uses the
+    // budget even on a loaded machine. None is ever answered.
+    let mut client = hostile(&socket);
+    let mut made = wire::message(3, 0, &[4]);
+    made.extend(wire::message(3, 1, &[5]));
+    for rectangle in 0..1000 {
+        made.extend(wire::message(5, 1, &[rectangle * 2, 0, 1, 1]));
+    }
+    client.write_all(&made).expect("written");
+    let opaque = wire::message(4, 4, &[5]).repeat(256);
+    let writer = std::thread::spawn(move || {
+        loop {
+            if let Err(error) = client.write_all(&opaque) {
+                return error.kind();
+            }
+        }
+    });
+    let since = std::time::Instant::now();
+    while !writer.is_finished() {
+        assert!(
+            since.elapsed() < Timeout::Answer.duration(),
+            "never disconnected"
+        );
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert_eq!(
+        writer.join().expect("the writer"),
+        std::io::ErrorKind::BrokenPipe
+    );
+    queue
+        .roundtrip(&mut ())
+        .expect("the other client still served");
+    let (succeeded, said, _runtime) = stopped(program);
+    assert!(succeeded, "{said}");
+    // Ended by the deadline of one dispatch, or -- where a loaded machine
+    // let its socket run empty between dispatches -- by its window.
+    let ended = format!(
+        "<4>the client of process {} was disconnected: it kept the compositor reading its \
+         requests for ",
+        this_process()
+    );
+    assert!(
+        said.lines().any(|line| line.starts_with(&ended)
+            && (line.ends_with("250 ms of processor time, the most one dispatch may use")
+                || line.ends_with("past the 250 ms a client may use in that time"))),
+        "{said}"
+    );
+}
+
+#[test]
+fn a_client_past_its_objects_is_told_no_memory_and_the_others_go_on() {
+    let program = started();
+    let socket = program.runtime.path().join(&program.name);
+    let well = wayland_client::Connection::from_socket(
+        UnixStream::connect(&socket).expect("a connection"),
+    )
+    .expect("a client");
+    let mut queue = well.new_event_queue::<()>();
+    queue.roundtrip(&mut ()).expect("served");
+    // wl_display, the registry, the compositor, a surface and the regions:
+    // the bound filled, a socket buffer's worth at a time, each answered
+    // before the next, so that no dispatch comes near the deadline; paced
+    // by the compositor's processor time, so that the client is not taken
+    // for one that hogs it.
+    let compositor = program.child.0.id();
+    let mut busy = processor_time(compositor);
+    let mut client = hostile(&socket);
+    client
+        .write_all(&wire::message(3, 0, &[4]))
+        .expect("written");
+    let regions = u32::try_from(quota::OBJECTS - 4).expect("ids");
+    let ids: Vec<u32> = (5..5 + regions).collect();
+    for chunk in ids.chunks(clients::RECOUNT) {
+        let made: Vec<u8> = chunk
+            .iter()
+            .flat_map(|id| wire::message(3, 1, &[*id]))
+            .collect();
+        client.write_all(&made).expect("written");
+        let callback = chunk.last().expect("a region") + 1;
+        assert_eq!(round_trip_error(&mut client, callback), None);
+        if processor_time(compositor).saturating_sub(busy) >= quota::DISPATCH_TIME / 4 {
+            std::thread::sleep(quota::DISPATCH_WINDOW);
+            busy = processor_time(compositor);
+        }
+    }
+    // Messages enough that the client is counted again, each of which
+    // makes nothing and gathers nothing: `wl_surface.set_buffer_scale`.
+    let counted = wire::message(4, 8, &[1]).repeat(clients::RECOUNT);
+    client.write_all(&counted).expect("written");
+    assert_eq!(round_trip_error(&mut client, 5 + regions), None);
+    // One region more is past the bound.
+    let mut past = wire::message(3, 1, &[5 + regions]);
+    past.extend(&counted);
+    client.write_all(&past).expect("written");
+    assert_eq!(
+        round_trip_error(&mut client, 6 + regions),
+        Some((
+            2,
+            "the client holds more objects than the compositor keeps for one".to_owned()
+        ))
+    );
+    queue
+        .roundtrip(&mut ())
+        .expect("the other client still served");
+    let (succeeded, said, _runtime) = stopped(program);
+    assert!(succeeded, "{said}");
+    assert!(
+        said.contains(&format!(
+            "<4>the client of process {} was disconnected: it held {} objects, past the {} a \
+             client may\n",
+            this_process(),
+            quota::OBJECTS + 1,
+            quota::OBJECTS
+        )),
+        "{said}"
+    );
+}
+
 #[test]
 fn on_a_session_bus_the_program_holds_its_name_and_answers() {
     let bus = Bus::start("compositor-interfaces");
@@ -429,4 +646,34 @@ fn on_a_session_bus_the_program_holds_its_name_and_answers() {
     let (succeeded, said, _runtime) = stopped(program);
     assert!(succeeded, "{said}");
     assert!(answered.is_ok(), "{answered:?}");
+}
+
+#[test]
+fn the_program_says_a_client_s_failure_ends_that_client_alone() {
+    // The tests' build unwinds, as the release-compositor profile does.
+    let program = started();
+    let before = program.before.clone();
+    let (succeeded, said, _runtime) = stopped(program);
+    assert!(succeeded, "{said}");
+    assert!(
+        before.contains(
+            "<6>a failure in one client's request ends that client alone: built to unwind\n"
+        ),
+        "{before}"
+    );
+}
+
+#[test]
+fn the_release_compositor_profile_is_the_release_one_unwinding() {
+    let manifest =
+        std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../Cargo.toml"))
+            .expect("the workspace's manifest");
+    let profile: Vec<&str> = manifest
+        .lines()
+        .skip_while(|line| *line != "[profile.release-compositor]")
+        .skip(1)
+        .take_while(|line| !line.starts_with('['))
+        .filter(|line| !line.is_empty() && !line.starts_with('#'))
+        .collect();
+    assert_eq!(profile, ["inherits = \"release\"", "panic = \"unwind\""]);
 }

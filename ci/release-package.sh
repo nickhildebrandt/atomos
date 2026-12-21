@@ -126,23 +126,27 @@ shipped="$(release_programs "$REPO_ROOT")" || {
     exit 1
 }
 PROGRAMS=()
-packages=()
+declare -A packages=([release]="")
 while read -r program _; do
     PROGRAMS+=("$program")
-    packages+=(-p "$program")
+    packages[release]+=" -p $program"
 done <<<"$shipped"
 # And the tools the release is made with, as the effect stage builds them;
-# and the atomos Desktop's programs, which the package carries in the tree
-# release_desktop gathers, and whose crates the copyright file names.
+# and the atomos Desktop's programs, each with its profile, as
+# release_desktop builds them -- the package carries them in the tree it
+# gathers, and the copyright file names their crates.
 while read -r tool; do
-    packages+=(-p "$tool")
+    packages[release]+=" -p $tool"
 done < <(release_tools)
-while read -r program _; do
+while read -r program _ profile; do
     PROGRAMS+=("$program")
-    packages+=(-p "$program")
+    packages[$profile]+=" -p $program"
 done < <(release_desktop_programs)
-compiled="$(cargo build --quiet --locked --release --message-format=json-render-diagnostics \
-    "${release_config[@]}" "${packages[@]}" | python3 -I -c '
+compiled=""
+for profile in "${!packages[@]}"; do
+    # shellcheck disable=SC2086 # the packages' arguments, a word each
+    anew="$(cargo build --quiet --locked --profile "$profile" --message-format=json-render-diagnostics \
+        "${release_config[@]}" ${packages[$profile]} | python3 -I -c '
 import json, sys
 names = set()
 for line in sys.stdin:
@@ -150,9 +154,11 @@ for line in sys.stdin:
     if message.get("reason") == "compiler-artifact" and not message["fresh"]:
         names.add(message["target"]["name"])
 print(" ".join(sorted(names)))')" || {
-    echo "release-package: cargo could not build the programs" >&2
-    exit 1
-}
+        echo "release-package: cargo could not build the programs of the $profile profile" >&2
+        exit 1
+    }
+    compiled="${compiled:+$compiled${anew:+ }}$anew"
+done
 if [ "$compile" -eq 0 ] && [ -n "$compiled" ]; then
     echo "release-package: cargo compiled $compiled anew: the package would hold programs the effect stage did not test" >&2
     exit 1
@@ -210,7 +216,7 @@ release_manual "$REPO_ROOT" "$target" || {
 
 # The atomos Desktop, gathered beside the programs as every image with a
 # desktop session takes it.
-release_desktop "$target" || {
+release_desktop "$target" "${release_config[@]}" || {
     echo "release-package: the desktop could not be gathered" >&2
     exit 1
 }

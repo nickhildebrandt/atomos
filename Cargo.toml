@@ -519,3 +519,13 @@ opt-level = "s"
 # (lintian: unstripped-binary-or-object).
 strip = "symbols"
 
+# The compositor as the images ship it: the release profile, but unwinding.
+# A failure in a handler of one client's request is caught where that
+# client's requests are dispatched, and ends that client alone
+# (atomos_wayland::clients, rules R22.32, roadmap M22.8); aborting, as every
+# other program does, it would end the desktop with every window on it. Only
+# atomos-compositor is built with it -- `panic` cannot be set per package --
+# and the program says at its start which way it was built.
+[profile.release-compositor]
+inherits = "release"
+panic = "unwind"

@@ -193,6 +193,10 @@ atomos-peer = { workspace = true }
 # within a deadline, what it says held to the page (`run` and `transcript`,
 # decision 0072): a development dependency only (§5d rule 3).
 atomos-testkit = { workspace = true }
+# The compositor's bounds the desktop's acceptance holds hostile clients
+# to: the objects a client may hold, how often they are counted, and the
+# window a client's processor time is summed over (roadmap M22.8).
+atomos-wayland = { workspace = true }
 # A db key and its certificate, made for the test of the firmware that
 # enrols it, as an operator makes them (Q-163).
 openssl = { workspace = true }

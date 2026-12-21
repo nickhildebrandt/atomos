@@ -511,6 +511,7 @@ dependencies = [
  "atomos-vault",
  "atomos-wake",
  "atomos-wayland",
+ "atomos-wayland-protocols",
  "atomos-wayland-scanner",
  "atomos-weather-model",
  "atomos-xml",
@@ -519,6 +520,7 @@ dependencies = [
  "serde",
  "serde_json",
  "syn 3.0.10",
+ "wayland-server",
 ]
 
 [[package]]

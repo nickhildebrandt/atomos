@@ -12376,13 +12376,16 @@ coverage_breaker_source() {
 # The arguments cargo builds the programs a release ships with, and the
 # tools a release is made with, the way they ship (ci/release-flags.sh):
 # into RELEASE_ARGUMENTS -- the release's `--config` pairs and a `-p` for
-# each program -- and RELEASE_SHIPPED, release_programs' lines. With
+# each program -- RELEASE_CONFIG, the pairs alone, which release_desktop
+# builds the desktop's programs of other profiles with, and RELEASE_SHIPPED,
+# release_programs' lines. With
 # `unmapped`, all but the pair of the target's flags, which remaps the
 # source paths: a build for measuring names its lines where the checkout
 # is. Where they cannot be made, `who` -- the stage that asks -- says why.
 release_arguments() {
-    local who="$1" unmapped="${2:-}" configured line pending="" program
+    local who="$1" unmapped="${2:-}" configured line pending="" program profile
     RELEASE_ARGUMENTS=()
+    RELEASE_CONFIG=()
     # shellcheck source=ci/release-flags.sh
     . "$REPO_ROOT/ci/release-flags.sh"
     if ! configured="$(release_build_config "$REPO_ROOT")"; then
@@ -12393,12 +12396,13 @@ release_arguments() {
         if [ "$line" = --config ]; then
             pending="$line"
         elif [ -n "$pending" ]; then
-            [ -n "$unmapped" ] && [[ "$line" == target.* ]] || RELEASE_ARGUMENTS+=("$pending" "$line")
+            [ -n "$unmapped" ] && [[ "$line" == target.* ]] || RELEASE_CONFIG+=("$pending" "$line")
             pending=""
         else
-            RELEASE_ARGUMENTS+=("$line")
+            RELEASE_CONFIG+=("$line")
         fi
     done <<<"$configured"
+    RELEASE_ARGUMENTS=("${RELEASE_CONFIG[@]}")
     if ! RELEASE_SHIPPED="$(release_programs "$REPO_ROOT")" || [ -z "$RELEASE_SHIPPED" ]; then
         fail "$who: the programs a release ships could not be read from crates/atomos-cli/Cargo.toml"
         action "every asset of [package.metadata.deb] under target/release/ names a program of the workspace"
@@ -12407,9 +12411,12 @@ release_arguments() {
     while read -r program _; do RELEASE_ARGUMENTS+=(-p "$program"); done <<<"$RELEASE_SHIPPED"
     # And the tools a release is made with, which the release step asks
     # cargo for again as it asks for the programs; and the atomos Desktop's
-    # programs, which release_desktop gathers into the tree beside them.
+    # programs of the release profile, which release_desktop gathers into
+    # the tree beside them -- it builds those of another profile itself.
     while read -r program; do RELEASE_ARGUMENTS+=(-p "$program"); done < <(release_tools)
-    while read -r program _; do RELEASE_ARGUMENTS+=(-p "$program"); done < <(release_desktop_programs)
+    while read -r program _ profile; do
+        if [ "$profile" = release ]; then RELEASE_ARGUMENTS+=(-p "$program"); fi
+    done < <(release_desktop_programs)
 }
 
 # The machines' part of the release tier's measurement (M0.101), in the
@@ -12493,6 +12500,14 @@ coverage_machines() {
         export __CARGO_LLVM_COV_RUSTC_WRAPPER_RUSTFLAGS="$__CARGO_LLVM_COV_RUSTC_WRAPPER_RUSTFLAGS"$'\x1f'"-C"$'\x1f'"llvm-args=-runtime-counter-relocation"
         cargo build --quiet "${RELEASE_ARGUMENTS[@]}" --release \
             --message-format=json-render-diagnostics >"$machines/programs.json" || exit
+        # The desktop's programs of another profile -- the compositor, which
+        # unwinds -- measured as well, with the arguments release_desktop
+        # builds them with below, which finds them built.
+        while read -r profile packages; do
+            # shellcheck disable=SC2086 # the packages' arguments, a word each
+            cargo build --quiet --locked "${RELEASE_CONFIG[@]}" --profile "$profile" $packages \
+                --message-format=json-render-diagnostics >>"$machines/programs.json" || exit
+        done < <(release_desktop_profiles)
         for target in "${order[@]}"; do
             asked="${target%%/*}/qemu"
             grep -q '^network = ' "$REPO_ROOT/crates/${target%%/*}/Cargo.toml" && asked+=",${target%%/*}/network"
@@ -12512,7 +12527,7 @@ coverage_machines() {
         fail "the machines' coverage: the atomos Manual could not be built beside the programs"
         return 1
     fi
-    if ! release_desktop "$build" >>"$said" 2>&1; then
+    if ! release_desktop "$build" "${RELEASE_CONFIG[@]}" >>"$said" 2>&1; then
         cat -- "$said" >&2
         fail "the machines' coverage: the atomos Desktop could not be gathered beside the programs"
         return 1
@@ -13052,10 +13067,11 @@ stage_effect() {
         return
     fi
     # And the atomos Desktop beside them, which `atomos` lays into an image
-    # with a desktop session, as a release lays it (M12.1).
-    if ! release_desktop "$REPO_ROOT/target"; then
-        fail "L3-L4 tests: the atomos Desktop could not be gathered beside the programs (above)"
-        action "ci/release-flags.sh's release_desktop says what failed: a program not built, a catalogue, or GLib's schema compiler"
+    # with a desktop session, as a release lays it (M12.1): its programs of
+    # another profile built with the same flags, the compositor unwinding.
+    if ! release_desktop "$REPO_ROOT/target" "${RELEASE_CONFIG[@]}"; then
+        fail "L3-L4 tests: the atomos Desktop could not be built and gathered beside the programs (above)"
+        action "ci/release-flags.sh's release_desktop says what failed: cargo's build, a program not built, a catalogue, or GLib's schema compiler"
         return
     fi
 

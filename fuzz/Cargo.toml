@@ -173,7 +173,8 @@ atomos-settingsd = { path = "../crates/atomos-settingsd" }
 # A directory's entries as getdents64(2) writes them, a socket's address as
 # the kernel writes it, the events a read of a DRM device returns, and
 # fanotify(7)'s events (`read_directory_entries`, `read_socket_address`,
-# `read_drm_events`, `read_fanotify_events`).
+# `read_drm_events`, `read_fanotify_events`); and the memory files and
+# sends of the client `drive_compositor` drives.
 atomos-syscall = { path = "../crates/atomos-syscall" }
 atomos-template = { path = "../crates/atomos-template" }
 # The world file the prober is handed, as both its readers read it
@@ -279,7 +280,8 @@ atomos-graphics = { path = "../crates/atomos-graphics" }
 atomos-wayland = { path = "../crates/atomos-wayland" }
 # The machine's keyboard layout, its input devices' keys and the theme's
 # pointer image, as the compositor reads them (`read_keyboard_layout`,
-# `read_key_capabilities`, `read_cursor`).
+# `read_key_capabilities`, `read_cursor`); and the compositor's desktop,
+# driven by a client's requests (`drive_compositor`).
 atomos-compositor = { path = "../crates/atomos-compositor" }
 # A Wayland protocol's XML, read and generated as the protocols' checked-in
 # code is (`read_wayland_protocol`, roadmap M22.74).
@@ -287,6 +289,11 @@ atomos-wayland-scanner = { path = "../crates/atomos-wayland-scanner" }
 # Each file generated from it parsed again, as rustc would read it: the
 # generator hands on no code that is no Rust (`read_wayland_protocol`).
 syn = { version = "3.0.6", default-features = false, features = ["full", "parsing"] }
+# The display `drive_compositor` serves its client on, and the interfaces
+# it makes the client's requests of: the compositor's own, the checked-in
+# code of `atomos-wayland-protocols` (roadmap M22.74).
+atomos-wayland-protocols = { path = "../crates/atomos-wayland-protocols", default-features = false, features = ["server"] }
+wayland-server = "0.31.14"
 # A document's modelines and EditorConfig files, and the Text Editor's
 # session file, and the places a person names (`scan_modeline`,
 # `read_editorconfig`, `read_session`, `read_position`).
@@ -1187,3 +1194,7 @@ path = "targets/read_openraster_svg.rs"
 [[bin]]
 name = "read_xml"
 path = "targets/read_xml.rs"
+
+[[bin]]
+name = "drive_compositor"
+path = "targets/drive_compositor.rs"

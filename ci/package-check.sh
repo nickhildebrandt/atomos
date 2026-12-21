@@ -85,12 +85,13 @@ PROGRAMS=()
 while read -r _ program; do PROGRAMS+=("$program"); done <<<"$shipped"
 # And the atomos Desktop's, which the package carries in its tree at
 # /usr/lib/atomos/desktop (release_desktop), each in the one directory the
-# list places it in.
+# list places it in, built with its profile.
 DESKTOP=()
-declare -A placed
-while read -r program place; do
+declare -A placed built_with
+while read -r program place profile; do
     DESKTOP+=("$program")
     placed[$program]="$place"
+    built_with[$program]="$profile"
 done < <(release_desktop_programs)
 
 say() { printf '  %s\n' "$*"; }
@@ -149,11 +150,12 @@ for program in "${PROGRAMS[@]}"; do
     tested[$program]="$(sha256sum "$target/release/$program" | cut -d' ' -f1)"
 done
 for program in "${DESKTOP[@]}"; do
-    [ -f "$target/release/$program" ] || {
-        echo "package-check: $target/release/$program is not built: the package's desktop is made of the effect stage's programs" >&2
+    built="$target/${built_with[$program]}/$program"
+    [ -f "$built" ] || {
+        echo "package-check: $built is not built: the package's desktop is made of the effect stage's programs" >&2
         exit 2
     }
-    tested[$program]="$(sha256sum "$target/release/$program" | cut -d' ' -f1)"
+    tested[$program]="$(sha256sum "$built" | cut -d' ' -f1)"
 done
 if ! timeout 10 bash -c 'exec 3<>/dev/tcp/deb.debian.org/80' 2>/dev/null; then
     echo "package-check: deb.debian.org is not reachable, and the machine is made from it" >&2
