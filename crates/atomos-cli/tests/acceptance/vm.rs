@@ -225,7 +225,7 @@ pub(crate) fn broken_again(file: &Path, like: machine::Machine, at: &Path) {
         &breaking,
         &signed_as_built(
             at,
-            atomos_engine::deliver::tested(
+            &atomos_engine::deliver::tested(
                 &atomos_image::read::image(file)
                     .unwrap_or_else(|why| panic!("the disk: {why}"))
                     .uki,
@@ -372,7 +372,7 @@ pub(crate) fn written_in_each_format_and_booted(at: &Path, sector: atomos_image:
     built(at, &configuration.display().to_string(), false, None);
     let fitted = signed_as_built(
         at,
-        atomos_engine::deliver::tested(
+        &atomos_engine::deliver::tested(
             &std::fs::read(output(at, "efi")).expect("the UKI"),
             &std::fs::read(shipped("atomos-testd")).expect("the daemon"),
             atomos_engine::deliver::TestParts::default(),

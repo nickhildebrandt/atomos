@@ -101,7 +101,18 @@ installs: `src/boot/stub.c`, `src/boot/pe.c`, `src/boot/measure.c`,
   configures a network without default dependencies -- systemd-networkd's,
   were an image to carry it -- waits for it too; and a claim on the booted
   machine that PCR 11 no longer holds the signed value by the time the
-  claims are asked, and that PCR 12 holds noughts.
+  claims are asked, and that PCR 12 holds noughts. *(Built 2026-12-21 with
+  the first such unit, the SSH host key's where no vault keeps it:
+  `atomos_modules::systemd::hold_the_pcr_barrier`, which refuses a step that
+  does not install `TPM_STACK` with it, and the claim
+  `ssh:sealed_moment_closed`, which asks systemd's manager whether it took
+  the halt and the order, and reads `sysinit` in systemd's record of its
+  measurements, `/run/log/systemd/tpm2-measure.log`. Debian's `systemd`
+  opens the TPM Software Stack only when it needs it and only suggests it:
+  without `libtss2-*` installed `systemd-pcrextend --graceful` measures
+  nothing and succeeds, so the barrier holds only in an image that carries
+  them -- today the one whose SSH host key is sealed, and every published
+  image, through `tpm2-tools`.)*
 - **Sealed to PCR 7 and PCR 12 too**, by their values, beside the signed
   PCR 11. PCR 7: a db with another key in it, or Secure Boot off, opens
   nothing; a firmware update that changes it is a machine opened by its
@@ -150,7 +161,12 @@ installs: `src/boot/stub.c`, `src/boot/pe.c`, `src/boot/measure.c`,
 - **A test image carries none**: `atomos_engine::deliver::tested` leaves both
   sections out, as it leaves the db key's signature, so that nothing a test
   makes opens what a machine sealed. A test that boots the TPM path signs a
-  policy with a key of its run's own (M20.4).
+  policy with a key of its run's own (M20.4). *(Built 2026-12-21, with the
+  SSH host key sealed to the TPM: `atomos_engine::deliver::with_policy` lays
+  the test image out again with a run's key's policy as it is signed --
+  `atomos test` a key made for the run, the acceptance tests the PCR policy
+  key the test made for its build -- so every test image boots the TPM
+  path a machine boots.)*
 - **Sealing**, on the machine: `systemd-creds encrypt
   --with-key=tpm2-with-public-key --tpm2-public-key-pcrs=11
   --tpm2-pcrs=7+12`, the public key the one `atomos-init` handed on, PCR 12

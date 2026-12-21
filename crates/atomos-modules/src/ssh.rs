@@ -44,8 +44,8 @@
 //!   answering on one socket under `/run` that only root reaches -- any root
 //!   process not confined, `sshd` among them. What this narrows is the
 //!   disclosure of `sshd`'s memory, not of files: root reads the agent's
-//!   credential directory, and on a machine without a pool the key in
-//!   `/etc/ssh` as well (`docs/modules/ssh.md`). `sshd` is told the public half
+//!   credential directory, and on a machine whose vault keeps no key the
+//!   key in `/etc/ssh` as well (`docs/modules/ssh.md`). `sshd` is told the public half
 //!   alone (`HostKey`) and where the agent answers (`HostKeyAgent`,
 //!   OpenSSH's own option), and each connection's monitor asks the agent to
 //!   sign its key exchange -- before the login and at every new exchange of
@@ -61,10 +61,15 @@
 //!   keyring for it whenever the agent starts, into the agent's own
 //!   credential directory, in memory (`LoadCredential=`). The unit that
 //!   makes keys asks whether the vault holds one, so it is made once. A
-//!   machine with no pool keeps nothing (Q-114), makes its key anew at every
-//!   boot in `/etc/ssh`, and systemd reads it from there for the agent: one
-//!   way of signing on every machine. Debian's unit runs under the baseline
-//!   every unit of atomos's carries, by a drop-in as well.
+//!   machine whose vault keeps none -- one with no pool, or whose vault
+//!   nothing opens at boot yet -- keeps it sealed to its TPM, on the ESP it
+//!   booted from (decision 0065): opened into `/etc/ssh` before
+//!   `sysinit.target` at every boot, or made there and sealed on a boot that
+//!   has none, and systemd reads it from there for the agent. One way of
+//!   signing on every machine, and on none a host key that changes at every
+//!   boot -- which would teach its administrators to accept a changed key,
+//!   the one warning SSH has against an impostor. Debian's unit runs under
+//!   the baseline every unit of atomos's carries, by a drop-in as well.
 //!
 //!   That unit asks `ConditionFirstBoot`, which is a question about the
 //!   *machine*, and the question here is about the *keys*: this image ships
@@ -116,7 +121,8 @@ use std::fmt::Write as _;
 
 use atomos_config::expectations::{
     SSH_AUTHORISED_KEYS, SSH_CIPHERS, SSH_DIAGNOSTICS_PROGRAM, SSH_HOST_KEY, SSH_HOST_KEY_AGENT,
-    SSH_HOST_KEY_AGENT_SOCKET, SSH_KEX, SSH_MACS, authorised_keys,
+    SSH_HOST_KEY_AGENT_SOCKET, SSH_HOST_KEY_DIRECTORY, SSH_HOST_KEY_OPEN, SSH_HOST_KEY_SEAL,
+    SSH_HOST_KEY_SEALED, SSH_KEX, SSH_MACS, authorised_keys,
 };
 use atomos_config::schema::{Config, at};
 use atomos_modulekit::build::Build;
@@ -130,7 +136,8 @@ use atomos_vault::administrator::rights::Principal;
 use crate::account::{self, Account};
 use crate::apt::{self, Request};
 use crate::systemd::{
-    self, Changed, Conditions, Daemon, Kind, Limits, Network, Restart, Service, Stopped,
+    self, Changed, Checked, Conditions, Daemon, Device, Kind, Limits, Network, Output, Restart,
+    Root, Service, Stopped, User,
 };
 use crate::systemfile::{self, SystemFile};
 
@@ -168,14 +175,75 @@ const MADE: &str = "/etc/ssh/ssh_host_ed25519_key";
 /// of the keyring's.
 const TABLE: &str = "/etc/atomos/credentials.d/ssh";
 
+/// Where a host key opened from the TPM is written before it is put in
+/// place, so that a key half written is never taken for one.
+const OPENED: &str = "/etc/ssh/ssh_host_ed25519_key.opened";
+
+/// Where a host key sealed to the TPM is written on the ESP before it takes
+/// the sealed key's name: an eight-and-three name beside it.
+const SEALING: &str = "/efi/EFI/atomos/ssh/host.new";
+
+/// Where the sealed key a new one replaced is set aside: the last one, an
+/// eight-and-three name as the others.
+const REPLACED: &str = "/efi/EFI/atomos/ssh/host.old";
+
+/// The unit that makes the sealed key's directory ([`directory_of_the_sealed_key`]).
+const SSH_HOST_KEY_DIRECTORY_UNIT: &str = "atomos-ssh-host-key-directory";
+
+/// The ESP's directory of atomos's, where `atomos-init` keeps the machine ID
+/// and the sealed key's directory is made.
+const ESP_DIRECTORY: &str = "/efi/EFI/atomos";
+
+/// systemd's units that reach the TPM before `sysinit.target` as the opening
+/// unit does, which it starts after: each measures into a PCR -- the machine
+/// ID, a file system -- or makes the storage root key, and a PCR measured
+/// while `systemd-creds` holds a policy session open fails that session
+/// (`TPM_RC_PCR_CHANGED`, 0x128), which it starts again a bounded number of
+/// times -- 30 in systemd 257 (`RETRY_UNSEAL_MAX`). A booted machine showed
+/// it: PCR 15 measured in the middle of the opening, which then took 3
+/// seconds and six sessions. Ordered after them, the opening on the emulated
+/// TPM still starts its session again three or four times, with no
+/// measurement systemd records -- a cause not yet found, well inside the 30.
+const EARLY_TPM_UNITS: [&str; 4] = [
+    "systemd-tpm2-setup-early.service",
+    "systemd-tpm2-setup.service",
+    "systemd-pcrmachine.service",
+    "systemd-pcrfs-root.service",
+];
+
+/// Where `atomos-init` hands systemd the image's signed PCR policy
+/// (decision 0065): the public key a secret is sealed to, and the
+/// signature that opens it.
+const POLICY_KEY: &str = "/run/systemd/tpm2-pcr-public-key.pem";
+
+/// The signature of PCR 11 as the image leaves it, which opens what is
+/// sealed to [`POLICY_KEY`].
+const POLICY_SIGNATURE: &str = "/run/systemd/tpm2-pcr-signature.json";
+
+/// How long opening or sealing the host key may take: one TPM operation
+/// each, which a TPM does in well under a second.
+const SEALING_LIMIT: &str = "1min";
+
+/// What the server step installs: the server, and where the machine's
+/// vault keeps no host key what systemd seals it to the TPM with.
+fn packages(config: &Config) -> Vec<&'static str> {
+    let sealed = config
+        .runtime_vault_pool()
+        .is_none()
+        .then_some(systemd::TPM_STACK);
+    std::iter::once(PACKAGE)
+        .chain(sealed.into_iter().flatten().copied())
+        .collect()
+}
+
 /// What a step says of where its host key comes from, by whether the
-/// machine keeps one: the server step's input, so that a machine that starts
-/// keeping its key is built again.
+/// machine keeps it in its vault: the server step's input, so that a machine
+/// that starts keeping its key there is built again.
 fn host_key(config: &Config) -> &'static str {
     if config.runtime_vault_pool().is_some() {
         "kept in the vault"
     } else {
-        "made at every boot"
+        "sealed to the TPM"
     }
 }
 
@@ -344,7 +412,7 @@ impl Module for Ssh {
         let mut steps = vec![
             apt::installing(
                 Step::new(ID, "Install OpenSSH server", crate::limits::INSTALLS),
-                [PACKAGE],
+                packages(config),
             )
             .with("host_key", host_key(config))
             .declared("ssh.users", Some(at(&ssh.users))),
@@ -398,7 +466,7 @@ impl Module for Ssh {
         }
         let Some(allowed) = step.inputs.get("users") else {
             let kept = step.inputs.get("host_key").map(String::as_str) == Some("kept in the vault");
-            return install_the_server(build, kept);
+            return install_the_server(build, step, kept);
         };
 
         let mut contents = String::with_capacity(DECIDED.len() * 48);
@@ -535,15 +603,18 @@ done
 /// The server -- its host keys, which its script made in the sandbox, taken
 /// out by the package facility -- the unit that makes a machine's own key --
 /// Ed25519 alone -- on its first boot, confined, and the agent that holds it
-/// for `sshd`; where the machine keeps it (Q-128), the same unit handing it
-/// to the keyring, and the agent given it from there.
-fn install_the_server(build: &mut Build<'_>, kept: bool) -> Result<(), Error> {
-    apt::install(build, &Request::of([PACKAGE])?)?;
+/// for `sshd`; where the machine's vault keeps it (Q-128), the same unit
+/// handing it to the keyring, and the agent given it from there; where it
+/// does not, the key sealed to the TPM and opened from it (decision 0065).
+fn install_the_server(build: &mut Build<'_>, step: &Step, kept: bool) -> Result<(), Error> {
+    apt::install(build, &Request::declared(step)?)?;
     make_the_key(build.image, kept)?;
     systemd::enable(build.image, KEYGEN, UNIT)?;
     hold_the_key(build.image, kept)?;
     if kept {
         keep_the_key(build.image)?;
+    } else {
+        seal_the_key(build.image, step)?;
     }
     systemd::enable(build.image, UNIT, "multi-user.target")?;
     // The way its administrators reach the machine: a version without it is
@@ -552,9 +623,9 @@ fn install_the_server(build: &mut Build<'_>, kept: bool) -> Result<(), Error> {
 }
 
 /// Debian's unit that makes the host key, as this image runs it: on a boot
-/// that has none -- where the machine keeps it, one whose vault holds none --
-/// Ed25519 alone, saying whether the key lasts, handing it over where it does,
-/// and under the baseline.
+/// that has none -- one whose vault holds none, or whose TPM opened none --
+/// Ed25519 alone, saying what keeps the key, handing it to the vault where
+/// that does, and under the baseline.
 fn make_the_key(image: &mut Rootfs, kept: bool) -> Result<(), Error> {
     use atomos_config::schema::vault::{KEPT, PROGRAM};
     let held = format!("!{KEPT}/{ED25519}");
@@ -602,12 +673,12 @@ fn make_the_key(image: &mut Rootfs, kept: bool) -> Result<(), Error> {
                 "Ed25519 alone (Q-128): whatever a machine makes is as strong as it can",
                 "be, and Debian's `ssh-keygen -A` makes RSA and ECDSA keys beside it. What",
                 "systemd says when it has made one, on the console and in the journal, is",
-                "whether the key outlives this boot (Q-049).",
+                "what keeps the key from one boot to the next.",
             ],
             description: Some(if kept {
                 "Make this machine's SSH host key, which its vault keeps"
             } else {
-                "Make this machine's SSH host key, which lasts until it stops"
+                "Make this machine's SSH host key, which its TPM keeps"
             }),
             requires: &[],
             // Asked only once the keyring has said whether the vault holds one,
@@ -656,8 +727,9 @@ fn make_the_key(image: &mut Rootfs, kept: bool) -> Result<(), Error> {
 /// An `ssh-agent` of its own, as a user of the moment that owns nothing that
 /// outlasts it: the key is its credential, which systemd reads into the
 /// unit's own credential directory as it starts it -- from the keyring where
-/// the machine keeps the key, from where Debian's unit made it where the
-/// machine does not -- in memory, and gone when the unit stops. The agent
+/// the machine's vault keeps the key, from `/etc/ssh` where it does not, into
+/// which the key the TPM keeps is opened or Debian's unit made one -- in
+/// memory, and gone when the unit stops. The agent
 /// binds its socket before it forks, so the unit is up once the program
 /// systemd started has exited; then the key is added to it, and its public
 /// half written beside the name `sshd` is told. The socket is the agent's
@@ -718,8 +790,9 @@ fn hold_the_key(image: &mut Rootfs, kept: bool) -> Result<(), Error> {
             unswapped: true,
             ..Limits::default()
         },
-        // Once the key exists: made this boot, or -- where the machine keeps
-        // it -- held by the keyring.
+        // Once the key exists: opened from the TPM before `sysinit.target`
+        // or made this boot, or -- where the vault keeps it -- held by the
+        // keyring.
         after: if kept {
             vec!["atomos-keyring.service".to_owned(), KEYGEN.to_owned()]
         } else {
@@ -772,3 +845,222 @@ fn keep_the_key(image: &mut Rootfs) -> Result<(), Error> {
         .write(TABLE, table.as_bytes(), 0o600)
         .map_err(|error| Error::tree(ID, "the table of the host key", error))
 }
+
+/// The host key of a machine whose vault keeps none, sealed to its TPM and
+/// kept on the ESP it booted from, beside its machine ID (decision 0065).
+///
+/// Two units of atomos's own, each as root ([`Root::HostKey`]) with the TPM
+/// alone of the devices, no socket and no capability:
+///
+/// - **One opens it**, at every boot that finds it sealed: before
+///   `sysinit.target`, the one moment the image's signed PCR policy opens
+///   what is sealed to it (decision 0065), `systemd-creds` opens it into
+///   `/etc/ssh`, under a name of its own first and then under the key's, so
+///   that Debian's unit finds a key and makes none. One that does not open
+///   -- another TPM, another Secure Boot state, a command line from outside
+///   the image -- fails, said on the console, and the machine makes a new
+///   key, which the other unit seals in its place.
+/// - **The other seals one made at this boot**: once Debian's unit has made
+///   it, which leaves the public half beside it and an opened key does not,
+///   `systemd-creds` seals it to the image's policy key for PCR 11 and to
+///   PCR 7 and PCR 12 by their values -- PCR 12 read as noughts first, and
+///   the sealing refused where it is not -- under a name of its own on the
+///   ESP, synced before it takes the sealed key's name, the key it replaces
+///   set aside as `ssh/host.old`, the ESP synced again; the public half is
+///   taken away. A machine with no TPM, or whose ESP is not mounted, fails
+///   it at every boot, said on the console: its key lasts until it stops.
+///
+/// With them decision 0065's barrier, as the first units that open a sealed
+/// secret bring it ([`systemd::hold_the_pcr_barrier`]). The host key agent
+/// is given the key from `/etc/ssh`, as it is read there for the whole boot
+/// (`docs/modules/ssh.md`).
+fn seal_the_key(image: &mut Rootfs, step: &Step) -> Result<(), Error> {
+    let name = format!("--name={ED25519}");
+    let mut open = opening(&name);
+    let mut seal = sealing(&name);
+    let mut directory = directory_of_the_sealed_key();
+    for unit in [&mut open, &mut seal, &mut directory] {
+        unit.kind = Kind::Standing;
+        unit.restart = Restart::Never;
+        unit.user = User::Root(Root::HostKey);
+        // Why a key is not kept leaves the machine as it is said.
+        unit.standard_error = Output::JournalAndConsole;
+        unit.limits.time = Some(SEALING_LIMIT.to_owned());
+    }
+    // The TPM for the two that reach it; the one that makes the directory
+    // reaches no device.
+    for unit in [&mut open, &mut seal] {
+        unit.devices = vec![Device::Tpm];
+        unit.groups = vec![systemd::TPM_GROUP.to_owned()];
+    }
+    systemd::install(image, &directory)?;
+    systemd::install(image, &open)?;
+    systemd::install(image, &seal)?;
+    systemd::hold_the_pcr_barrier(image, step)
+}
+
+/// The unit that opens the sealed host key, named to `systemd-creds` as
+/// `name`, before `sysinit.target` ([`seal_the_key`]).
+fn opening(name: &str) -> Service {
+    let mut open = Service::new(
+        SSH_HOST_KEY_OPEN,
+        "Open this machine's SSH host key, which its TPM keeps",
+    )
+    .running(&[
+        "/usr/bin/systemd-creds",
+        "decrypt",
+        name,
+        &format!("--tpm2-signature={POLICY_SIGNATURE}"),
+        SSH_HOST_KEY_SEALED,
+        OPENED,
+    ])
+    .wanted_by("sysinit.target");
+    open.start_after = vec![vec![
+        "/usr/bin/mv".to_owned(),
+        "-T".to_owned(),
+        OPENED.to_owned(),
+        MADE.to_owned(),
+    ]];
+    open.stop_after = vec![vec![
+        "/usr/bin/rm".to_owned(),
+        "-f".to_owned(),
+        OPENED.to_owned(),
+    ]];
+    open.writable = vec!["/etc/ssh".to_owned()];
+    open.early = true;
+    // Before the moment the signed policy is signed for ends, which
+    // `systemd-pcrphase-sysinit.service` ends after `sysinit.target`, and
+    // before Debian's unit asks whether there is a key.
+    open.after = std::iter::once("tpm2.target")
+        .chain(EARLY_TPM_UNITS.iter().copied())
+        .map(str::to_owned)
+        .collect();
+    open.before = vec!["sysinit.target".to_owned(), KEYGEN.to_owned()];
+    open.conditions = vec![(
+        "ConditionPathExists".to_owned(),
+        Checked::Literal(SSH_HOST_KEY_SEALED.to_owned()),
+    )];
+    open
+}
+
+/// The unit that seals a host key made at this boot, named to
+/// `systemd-creds` as `name` ([`seal_the_key`]).
+fn sealing(name: &str) -> Service {
+    let mut seal = Service::new(
+        SSH_HOST_KEY_SEAL,
+        "Seal this machine's SSH host key to its TPM, which keeps it",
+    )
+    .running(&[
+        "/usr/bin/systemd-creds",
+        "encrypt",
+        name,
+        "--with-key=tpm2-with-public-key",
+        &format!("--tpm2-public-key={POLICY_KEY}"),
+        "--tpm2-public-key-pcrs=11",
+        "--tpm2-pcrs=7+12",
+        MADE,
+        SEALING,
+    ])
+    .wanted_by(UNIT);
+    seal.start_before = vec![
+        vec![
+            "/bin/sh".to_owned(),
+            "-c".to_owned(),
+            UNCONFIGURED.to_owned(),
+        ],
+        // What a sealing cut short left, which `systemd-creds` would not
+        // write over.
+        vec![
+            "/usr/bin/rm".to_owned(),
+            "-f".to_owned(),
+            SEALING.to_owned(),
+        ],
+    ];
+    seal.start_after = vec![
+        // On the disk before it takes the sealed key's name: FAT renames
+        // nothing atomically, and a rename cut short must find the new key
+        // written.
+        vec![
+            "/usr/bin/sync".to_owned(),
+            "-f".to_owned(),
+            SEALING.to_owned(),
+        ],
+        // The key it replaces set aside, not lost: a key that did not open
+        // for a passing reason is the machine's identity still, and an
+        // administrator moves it back. Only the first: a key set aside is
+        // never written over, so that opens that fail again and again keep
+        // the machine's first identity; the administrator takes it away
+        // where the change was real.
+        vec!["/bin/sh".to_owned(), "-c".to_owned(), set_aside()],
+        vec![
+            "/usr/bin/mv".to_owned(),
+            "-T".to_owned(),
+            SEALING.to_owned(),
+            SSH_HOST_KEY_SEALED.to_owned(),
+        ],
+        vec![
+            "/usr/bin/sync".to_owned(),
+            "-f".to_owned(),
+            SSH_HOST_KEY_SEALED.to_owned(),
+        ],
+        vec!["/usr/bin/rm".to_owned(), format!("{MADE}.pub")],
+    ];
+    seal.writable = vec!["/etc/ssh".to_owned(), SSH_HOST_KEY_DIRECTORY.to_owned()];
+    seal.after = vec![
+        KEYGEN.to_owned(),
+        "tpm2.target".to_owned(),
+        format!("{SSH_HOST_KEY_DIRECTORY_UNIT}.service"),
+    ];
+    // Its directory there before its sandbox is: `ReadWritePaths=` names it.
+    seal.requires = vec![format!("{SSH_HOST_KEY_DIRECTORY_UNIT}.service")];
+    // A key made at this boot: Debian's unit writes its public half beside
+    // it, and a key opened from the TPM has none.
+    seal.conditions = vec![(
+        "ConditionPathExists".to_owned(),
+        Checked::Literal(format!("{MADE}.pub")),
+    )];
+    seal
+}
+
+/// The unit that makes [`SSH_HOST_KEY_DIRECTORY`] on an ESP that has none:
+/// the one program that may write the ESP's atomos directory, and it runs
+/// `mkdir` alone -- so that the unit that seals, which reads the key and
+/// speaks to the TPM, writes that directory and nothing beside it, the
+/// machine ID least of all. Once in a machine's life, as the ESP keeps it.
+fn directory_of_the_sealed_key() -> Service {
+    let mut directory = Service::new(
+        SSH_HOST_KEY_DIRECTORY_UNIT,
+        "Make the directory of the ESP this machine's sealed SSH host key is kept in",
+    )
+    .running(&["/usr/bin/mkdir", SSH_HOST_KEY_DIRECTORY]);
+    directory.writable = vec![ESP_DIRECTORY.to_owned()];
+    directory.conditions = vec![(
+        "ConditionPathIsDirectory".to_owned(),
+        Checked::Literal(format!("!{SSH_HOST_KEY_DIRECTORY}")),
+    )];
+    directory
+}
+
+/// How the sealing unit sets aside the sealed key a new one replaces: into
+/// [`REPLACED`], where nothing is there yet -- the first key replaced is
+/// kept, and the sealed key every later sealing replaces is written over.
+fn set_aside() -> String {
+    format!(
+        "test ! -e {SSH_HOST_KEY_SEALED} || test -e {REPLACED} || /usr/bin/mv -T \
+         {SSH_HOST_KEY_SEALED} {REPLACED}"
+    )
+}
+
+/// Whether PCR 12 holds noughts, as an atomos boot leaves it: a boot that
+/// configured the kernel from outside the image -- a signed add-on's command
+/// line, a credential from the ESP, a command line where Secure Boot is off
+/// -- measured something there, and nothing is sealed to it (decision 0065).
+/// Said, with the value, where it does not; and where the machine has no
+/// TPM.
+const UNCONFIGURED: &str = "pcr=/sys/class/tpm/tpm0/pcr-sha256/12; \
+     test -r \"$pcr\" || { echo 'this machine has no TPM to seal its SSH host key to: the key \
+     lasts until it stops' >&2; exit 1; }; \
+     value=$(cat \"$pcr\") || exit 1; \
+     case $value in *[!0]*) echo \"PCR 12 holds $value, not noughts: this boot configured the \
+     kernel from outside its image, and the SSH host key is not sealed to it (decision 0065): it \
+     lasts until the machine stops\" >&2; exit 1 ;; esac";

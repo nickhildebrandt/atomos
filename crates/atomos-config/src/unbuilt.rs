@@ -105,17 +105,6 @@ pub fn derive(config: &Config) -> Vec<Unbuilt> {
             },
         });
     }
-    // A machine with a pool keeps its host key in the vault's runtime half,
-    // which the keyring that opens the vault at boot keeps (Q-128).
-    if config.keeps_its_host_key() && config.runtime_vault_pool().is_none() {
-        out.push(Unbuilt {
-            entry: &warnings::UNBUILT_SSH_HOST_KEY,
-            about: "ssh: host key",
-            instead: "it is kept in the vault, which is not opened at boot: a TPM opens what \
-                      the installer seals to it, and the installer is not built -- until then \
-                      the machine makes a new host key at every boot",
-        });
-    }
     out.extend(receiver(config));
     // A journal kept on a pool is sealed where the keyring escrows its
     // verification key to somebody (Q-439).

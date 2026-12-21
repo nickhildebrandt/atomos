@@ -45,12 +45,7 @@ fn each_unbuilt_part_is_named_when_it_is_declared() {
             .into_iter()
             .map(|part| part.about)
             .collect::<Vec<_>>(),
-        [
-            "networks",
-            "vault: references",
-            "ssh: host key",
-            "journal: sealing"
-        ]
+        ["networks", "vault: references", "journal: sealing"]
     );
 }
 
@@ -138,10 +133,11 @@ fn a_tpm_s_vault_keeps_the_root_of_a_served_clock_and_says_it_is_plain_ntp_until
 }
 
 #[test]
-fn a_host_key_is_kept_only_where_the_vault_opens_at_boot() {
+fn a_host_key_is_kept_however_the_vault_opens() {
     // SSH and a pool: the key is kept in the vault's runtime half, which the
-    // keyring that opens the vault keeps (Q-128). Where a TPM opens it, nothing
-    // does yet, and the machine makes a new key at every boot.
+    // keyring that opens the vault keeps (Q-128). Where a TPM opens the
+    // vault, which nothing does yet, the key is sealed to the TPM instead and
+    // kept on the ESP (decision 0065): nothing of SSH is left unbuilt.
     let with = |machine: &str| {
         let size = if machine.starts_with("target: vm") {
             "    capacity: 1GiB\n"
@@ -176,7 +172,7 @@ fn a_host_key_is_kept_only_where_the_vault_opens_at_boot() {
     // A TPM is an installation's.
     assert_eq!(
         with("vault:\n  unlock: tpm\n"),
-        ["networks", "ssh: host key", "journal: sealing"]
+        ["networks", "journal: sealing"]
     );
 }
 

@@ -691,11 +691,15 @@ fn the_server_is_a_step_of_its_own_and_lets_nobody_in_by_itself() {
     let mut image = common::image();
     atomos_modules::ssh::Ssh
         .run(
+            // What the plan gives the step of a machine whose vault keeps
+            // no host key: the server, and the stack its key is sealed with.
             &Step::new(
                 "ssh",
                 "install the ssh server",
                 atomos_modulekit::limit::Limit::minutes(1),
-            ),
+            )
+            .installs(["openssh-server"])
+            .installs(atomos_modules::systemd::TPM_STACK.iter().copied()),
             &mut Build {
                 image: &mut image,
                 sources: &common::nothing_to_read(),
@@ -792,31 +796,34 @@ fn the_unit_that_makes_the_key_runs_under_the_baseline() {
 }
 
 #[test]
-fn a_machine_that_keeps_nothing_signs_with_the_key_this_boot_made() {
-    // No pool: nothing outlives a boot, the host key included (Q-114). The
-    // key Debian's unit makes is the one the agent is given, read by systemd
-    // from where it was made, and nothing hands it to the keyring.
-    let image = common::build_on(PROJECT, GRANTED, &OpensshPackaging::default());
+fn a_machine_whose_vault_keeps_no_key_seals_it_to_its_tpm() {
+    // No pool, so no vault keeps the key (Q-114): it is sealed to the TPM and
+    // kept on the ESP (decision 0065). Opened into /etc/ssh before
+    // sysinit.target at every boot that finds it sealed, or made there by
+    // Debian's unit and sealed once made; the agent is given it from
+    // /etc/ssh, and nothing hands it to the keyring.
+    let sandbox = OpensshPackaging::default();
+    let image = common::build_on(PROJECT, GRANTED, &sandbox);
     assert!(!image.exists(TABLE));
-    assert!(
-        text(&image, AGENT)
-            .contains("\nLoadCredential=ssh_host_ed25519_key:/etc/ssh/ssh_host_ed25519_key\n"),
-        "{}",
-        text(&image, AGENT)
-    );
-    assert!(
-        text(&image, AGENT).contains("\nAfter=sshd-keygen.service\n"),
-        "{}",
-        text(&image, AGENT)
-    );
+    // With what systemd reaches a TPM through, which Debian's systemd only
+    // suggests: without it `systemd-creds` sees no TPM where there is one.
+    let asked = sandbox.asked.lock().expect("nothing else holds it").clone();
+    for library in TPM_LIBRARIES {
+        assert!(asked.contains(&library.to_owned()), "{library}: {asked:?}");
+    }
+    let agent = text(&image, AGENT);
+    for line in [
+        "\nLoadCredential=ssh_host_ed25519_key:/etc/ssh/ssh_host_ed25519_key\n",
+        "\nAfter=sshd-keygen.service\n",
+    ] {
+        assert!(agent.contains(line), "{line:?}: {agent}");
+    }
     let made = text(&image, MAKES);
     assert!(!made.contains("atomos-keyring"), "{made}");
     assert!(!made.contains("ExecStartPost"), "{made}");
-    // And says so at every boot, where systemd says it has made it (Q-049).
+    // And says what keeps it, where systemd says it has made one.
     assert!(
-        made.contains(
-            "\nDescription=Make this machine's SSH host key, which lasts until it stops\n"
-        ),
+        made.contains("\nDescription=Make this machine's SSH host key, which its TPM keeps\n"),
         "{made}"
     );
     let asked = text(
@@ -824,14 +831,226 @@ fn a_machine_that_keeps_nothing_signs_with_the_key_this_boot_made() {
         "/etc/systemd/system/sshd-keygen.service.d/10-atomos.conf",
     );
     assert!(!asked.contains("/run/atomos-keyring/"), "{asked}");
+
+    // Opened before sysinit.target, the moment the image's signed PCR policy
+    // opens what is sealed to it, and before Debian's unit asks for a key:
+    // under a name of its own, then the key's -- and the half-written one
+    // taken away however the unit ended.
+    let open = text(&image, OPEN);
+    for line in [
+        "\nDescription=Open this machine's SSH host key, which its TPM keeps\n",
+        "\nDefaultDependencies=no\n",
+        // After every unit of systemd's that reaches the TPM early: a PCR
+        // measured during its policy session fails the session.
+        "\nAfter=tpm2.target systemd-tpm2-setup-early.service systemd-tpm2-setup.service \
+         systemd-pcrmachine.service systemd-pcrfs-root.service\n",
+        "\nBefore=sysinit.target sshd-keygen.service\n",
+        "\nConditionPathExists=/efi/EFI/atomos/ssh/host.tpm\n",
+        "\nType=oneshot\n",
+        "\nRemainAfterExit=yes\n",
+        "\nExecStart=/usr/bin/systemd-creds decrypt --name=ssh_host_ed25519_key \
+         --tpm2-signature=/run/systemd/tpm2-pcr-signature.json /efi/EFI/atomos/ssh/host.tpm \
+         /etc/ssh/ssh_host_ed25519_key.opened\n",
+        "\nExecStartPost=/usr/bin/mv -T /etc/ssh/ssh_host_ed25519_key.opened \
+         /etc/ssh/ssh_host_ed25519_key\n",
+        "\nExecStopPost=/usr/bin/rm -f /etc/ssh/ssh_host_ed25519_key.opened\n",
+        "\nReadWritePaths=/etc/ssh\n",
+        "\nWantedBy=sysinit.target\n",
+    ] {
+        assert!(open.contains(line), "{line:?}: {open}");
+    }
+    assert!(image.exists(&format!(
+        "/etc/systemd/system/sysinit.target.wants/{OPEN_UNIT}"
+    )));
+
+    let seal = text(&image, SEAL);
+    // Both as root, for the key and its sealed copy are root's, with the TPM
+    // alone of the devices, no socket and no capability, each said on the
+    // console where it fails.
+    for unit in [&open, &seal] {
+        for line in [
+            "\nUser=root\n",
+            "\nPrivatePIDs=yes\n",
+            "\nDeviceAllow=/dev/tpmrm0 rw\n",
+            "\nSupplementaryGroups=tss\n",
+            "\nDevicePolicy=closed\n",
+            "\nRestrictAddressFamilies=none\n",
+            "\nPrivateNetwork=yes\n",
+            "\nCapabilityBoundingSet=\n",
+            "\nStandardError=journal+console\n",
+            "\nTimeoutStartSec=1min\n",
+            "\nProtectSystem=strict\n",
+        ] {
+            assert!(unit.contains(line), "{line:?}: {unit}");
+        }
+    }
 }
+
+#[test]
+fn a_key_made_at_this_boot_is_sealed_in_its_order_and_the_barrier_holds() {
+    let image = common::build_on(PROJECT, GRANTED, &OpensshPackaging::default());
+    let seal = text(&image, SEAL);
+    // Sealed once Debian's unit has made one -- which leaves its public half
+    // beside it, and an opened key does not -- to the image's policy key for
+    // PCR 11 and to PCR 7 and PCR 12, PCR 12 read as noughts first; under a
+    // name of its own on the ESP, what a sealing cut short left taken away
+    // first, synced before it takes the sealed key's name, the key it
+    // replaces set aside, the ESP synced again, and the public half taken
+    // away -- in that order.
+    for line in [
+        "\nDescription=Seal this machine's SSH host key to its TPM, which keeps it\n",
+        "\nAfter=sshd-keygen.service tpm2.target atomos-ssh-host-key-directory.service\n",
+        // Its directory made first, by a unit that writes nothing else.
+        "\nRequires=atomos-ssh-host-key-directory.service\n",
+        "\nConditionPathExists=/etc/ssh/ssh_host_ed25519_key.pub\n",
+        "\nExecStart=/usr/bin/systemd-creds encrypt --name=ssh_host_ed25519_key \
+         --with-key=tpm2-with-public-key \
+         --tpm2-public-key=/run/systemd/tpm2-pcr-public-key.pem --tpm2-public-key-pcrs=11 \
+         --tpm2-pcrs=7+12 /etc/ssh/ssh_host_ed25519_key /efi/EFI/atomos/ssh/host.new\n",
+        "\nExecStartPre=/usr/bin/rm -f /efi/EFI/atomos/ssh/host.new\n",
+        // Its own directory of the ESP alone, never the machine ID beside it.
+        "\nReadWritePaths=/etc/ssh /efi/EFI/atomos/ssh\n",
+        "\nWantedBy=ssh.service\n",
+    ] {
+        assert!(seal.contains(line), "{line:?}: {seal}");
+    }
+    assert_eq!(
+        seal.lines()
+            .filter(|line| line.starts_with("ExecStartPost="))
+            .collect::<Vec<_>>(),
+        [
+            "ExecStartPost=/usr/bin/sync -f /efi/EFI/atomos/ssh/host.new",
+            "ExecStartPost=/bin/sh -c \"test ! -e /efi/EFI/atomos/ssh/host.tpm || test -e \
+             /efi/EFI/atomos/ssh/host.old || /usr/bin/mv -T /efi/EFI/atomos/ssh/host.tpm \
+             /efi/EFI/atomos/ssh/host.old\"",
+            "ExecStartPost=/usr/bin/mv -T /efi/EFI/atomos/ssh/host.new \
+             /efi/EFI/atomos/ssh/host.tpm",
+            "ExecStartPost=/usr/bin/sync -f /efi/EFI/atomos/ssh/host.tpm",
+            "ExecStartPost=/usr/bin/rm /etc/ssh/ssh_host_ed25519_key.pub",
+        ]
+    );
+    assert!(seal.contains("\nExecStartPre=/bin/sh -c "), "{seal}");
+    assert!(seal.contains("pcr-sha256/12"), "{seal}");
+    assert!(!seal.contains("DefaultDependencies=no"), "{seal}");
+    assert!(image.exists(&format!(
+        "/etc/systemd/system/ssh.service.wants/{SEAL_UNIT}"
+    )));
+
+    // Decision 0065's barrier, with the first unit that opens a sealed
+    // secret: the measurement that ends the moment holds, or the machine
+    // stops, before any network.
+    let barrier = text(&image, BARRIER);
+    for line in ["\nFailureAction=halt\n", "\nBefore=network-pre.target\n"] {
+        assert!(barrier.contains(line), "{line:?}: {barrier}");
+    }
+    // The sealed key's directory, made where the ESP has none by a unit
+    // that runs `mkdir` alone, the one that may write the ESP's atomos
+    // directory: the sealing unit writes its own directory and not the
+    // machine ID beside it.
+    let directory = text(&image, DIRECTORY);
+    for line in [
+        "\nConditionPathIsDirectory=!/efi/EFI/atomos/ssh\n",
+        "\nExecStart=/usr/bin/mkdir /efi/EFI/atomos/ssh\n",
+        "\nReadWritePaths=/efi/EFI/atomos\n",
+        "\nUser=root\n",
+        "\nDevicePolicy=closed\n",
+        "\nCapabilityBoundingSet=\n",
+        "\nPrivateNetwork=yes\n",
+    ] {
+        assert!(directory.contains(line), "{line:?}: {directory}");
+    }
+    assert!(!directory.contains("DeviceAllow="), "{directory}");
+}
+
+#[test]
+fn a_key_set_aside_is_the_first_one_replaced_and_never_written_over() {
+    // The sealing unit's step that sets the replaced key aside, run on an
+    // ESP of the test's own: the sealed key moved aside where nothing is
+    // set aside yet, and left to be written over where something is -- so
+    // the machine's first identity outlives opens that fail again and again.
+    let image = common::build_on(PROJECT, GRANTED, &OpensshPackaging::default());
+    let seal = text(&image, SEAL);
+    let line = seal
+        .lines()
+        .find(|line| line.starts_with("ExecStartPost=/bin/sh -c "))
+        .expect("the step that sets aside");
+    let script = line
+        .trim_start_matches("ExecStartPost=/bin/sh -c \"")
+        .trim_end_matches('"');
+    let temporary = tempfile::Builder::new()
+        .prefix("atomos-ssh-aside-")
+        .tempdir()
+        .expect("a directory of the test's own");
+    let esp = temporary.path();
+    let ran = |sealed: Option<&str>, aside: Option<&str>| {
+        for (name, content) in [("host.tpm", sealed), ("host.old", aside)] {
+            let file = esp.join(name);
+            match content {
+                Some(content) => std::fs::write(&file, content).expect("written"),
+                None => {
+                    let _ = std::fs::remove_file(&file);
+                }
+            }
+        }
+        let status = std::process::Command::new("/bin/sh")
+            .arg("-c")
+            .arg(script.replace("/efi/EFI/atomos/ssh", &esp.display().to_string()))
+            .status()
+            .expect("sh runs");
+        assert!(status.success());
+        let read = |name: &str| std::fs::read_to_string(esp.join(name)).ok();
+        (read("host.tpm"), read("host.old"))
+    };
+    // The first replaced: set aside.
+    assert_eq!(ran(Some("first"), None), (None, Some("first".to_owned())));
+    // A later one: the first kept, the later left in place to be written
+    // over by the new key.
+    assert_eq!(
+        ran(Some("second"), Some("first")),
+        (Some("second".to_owned()), Some("first".to_owned()))
+    );
+    // Nothing sealed yet: nothing to set aside.
+    assert_eq!(ran(None, None), (None, None));
+}
+
+/// What systemd opens to reach a TPM, which a machine that seals its host
+/// key to one is given.
+const TPM_LIBRARIES: [&str; 4] = [
+    "libtss2-esys-3.0.2-0t64",
+    "libtss2-rc0t64",
+    "libtss2-mu-4.0.1-0t64",
+    "libtss2-tcti-device0t64",
+];
+
+/// The drop-in that holds decision 0065's barrier.
+const BARRIER: &str = "/etc/systemd/system/systemd-pcrphase-sysinit.service.d/10-atomos.conf";
+
+/// The unit that opens the host key the TPM keeps.
+const OPEN_UNIT: &str = "atomos-ssh-host-key-open.service";
+/// The unit that seals a host key made at this boot to the TPM.
+const SEAL_UNIT: &str = "atomos-ssh-host-key-seal.service";
+/// [`OPEN_UNIT`]'s file.
+const OPEN: &str = "/etc/systemd/system/atomos-ssh-host-key-open.service";
+/// [`SEAL_UNIT`]'s file.
+const SEAL: &str = "/etc/systemd/system/atomos-ssh-host-key-seal.service";
+/// The file of the unit that makes the sealed key's directory.
+const DIRECTORY: &str = "/etc/systemd/system/atomos-ssh-host-key-directory.service";
 
 #[test]
 fn a_machine_with_a_pool_makes_its_key_once_and_hands_it_to_the_vault() {
     // The first boot makes it and hands it to the keyring, which keeps it on the
     // pool and takes it from /etc/ssh; every boot after finds it held and
     // makes none.
-    let image = common::build_on(PROJECT, &keeping(), &OpensshPackaging::default());
+    let sandbox = OpensshPackaging::default();
+    let image = common::build_on(PROJECT, &keeping(), &sandbox);
+    let asked = sandbox.asked.lock().expect("nothing else holds it").clone();
+    assert!(
+        TPM_LIBRARIES
+            .iter()
+            .all(|library| !asked.contains(&(*library).to_owned())),
+        "nothing seals the key to a TPM: {asked:?}"
+    );
+    assert!(!image.exists(BARRIER), "nothing opens a sealed secret");
 
     let asked = text(
         &image,
@@ -862,6 +1081,9 @@ fn a_machine_with_a_pool_makes_its_key_once_and_hands_it_to_the_vault() {
         ),
         "{made}"
     );
+
+    // Nothing of it sealed to the TPM: the vault keeps it.
+    assert!(!image.exists(OPEN) && !image.exists(SEAL));
 
     // The keyring keeps what the table lets it keep, and from that unit alone.
     let table = image.entry(TABLE).expect("the table");
@@ -1618,6 +1840,53 @@ fn systemd_analyze_scores_the_host_key_agent_under_its_ceiling() {
             .unwrap_or_default();
         assert!(out.status.success(), "over {AGENT_EXPOSURE}: {score}");
         eprintln!("{score}");
+    }
+}
+
+/// The most `systemd-analyze security` may score each unit of the sealed
+/// host key at, in tenths: root, with the TPM alone of the devices or none,
+/// no socket, no capability and nothing written but `/etc/ssh`, the sealed
+/// key's directory, or the ESP's directory of atomos's to make it. Each
+/// scores 1.3 (systemd 257): what is left is root
+/// itself, the TPM and the baseline's own. 1.7 leaves the room a systemd
+/// update moving a weight needs without letting a lost directive through.
+const SEALING_EXPOSURE: u32 = 17;
+
+#[test]
+#[ignore = "an oracle: needs systemd-analyze, and the mechanism stage runs it"]
+fn systemd_analyze_scores_the_units_of_the_sealed_host_key_under_their_ceiling() {
+    let image = common::build_on(PROJECT, GRANTED, &OpensshPackaging::default());
+    for (unit, file) in [
+        (OPEN_UNIT, OPEN),
+        (SEAL_UNIT, SEAL),
+        ("atomos-ssh-host-key-directory.service", DIRECTORY),
+    ] {
+        let temporary = tempfile::Builder::new()
+            .prefix("atomos-ssh-sealed-")
+            .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+            .expect("a directory of the call's own");
+        let root = temporary.path();
+        std::fs::create_dir_all(root.join(&file[1..]).parent().expect("a directory"))
+            .expect("made");
+        std::fs::write(root.join(&file[1..]), text(&image, file)).expect("written");
+        let out = std::process::Command::new("systemd-analyze")
+            .arg("security")
+            .arg("--offline=true")
+            .arg(format!("--root={}", root.display()))
+            .arg(format!("--threshold={SEALING_EXPOSURE}"))
+            .arg(unit)
+            .output()
+            .expect("systemd-analyze runs");
+        let said = String::from_utf8_lossy(&out.stdout).into_owned();
+        let score = said
+            .lines()
+            .find(|line| line.contains("Overall exposure level"))
+            .unwrap_or_default();
+        assert!(
+            out.status.success(),
+            "{unit}: over {SEALING_EXPOSURE}: {score}\n{said}"
+        );
+        eprintln!("{unit}: {score}");
     }
 }
 

@@ -29,7 +29,11 @@ fn need(config: &Config) -> Option<(&'static str, crate::error::Location, String
             format!("vault:{} is read from the vault at boot", first.entry),
         ));
     }
-    if let Some(ssh) = config.ssh.as_ref().filter(|_| config.keeps_its_host_key()) {
+    if let Some(ssh) = config
+        .ssh
+        .as_ref()
+        .filter(|_| config.needs_a_vault_for_its_host_key())
+    {
         return Some((
             "ssh",
             location(&ssh.users),

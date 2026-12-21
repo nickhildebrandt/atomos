@@ -255,8 +255,9 @@ never does, so `atomos-init` copies both, read-only, to the new root's
 the initramfs (`atomos_init::policy`), as systemd's own `tmpfiles.d` line
 does in an initramfs of systemd's. There `systemd-creds` and the service
 manager find them: the signature that opens what is sealed to the key, and
-the key a secret is sealed to. Both or neither -- an image fitted for a test
-carries neither, and that is said at the notice level; one without the
+the key a secret is sealed to. Both or neither -- an image that carries
+neither is said at the notice level (a test's carries a policy of the run's
+own, decision 0065); one without the
 other, or one that cannot be copied, is said as a warning and stops
 nothing: what is sealed to the policy does not open then, and says so where
 it is asked.

@@ -484,7 +484,7 @@ fn version_built_braked(
     };
     let image = signed_as_built(
         at,
-        fitting(
+        &fitting(
             &std::fs::read(output(at, "efi")).expect("the UKI"),
             &std::fs::read(shipped("atomos-testd")).expect("the daemon"),
             parts,
