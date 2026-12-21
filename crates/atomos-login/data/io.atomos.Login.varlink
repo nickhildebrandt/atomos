@@ -1,0 +1,59 @@
+# The login daemon of the atomos Desktop: who may log in at the machine's
+# screen, and whether a person is who they say. The greeter lists the people
+# and logs one in; a session's lock screen asks only for its own person.
+interface io.atomos.Login
+
+# A person who may log in here: the account, and the name shown.
+type Person (account: string, name: string)
+
+# A line PAM's modules say on the way, shown and not answered.
+type Note (kind: (error, information), text: string)
+
+# What PAM's modules ask: a password (secret) or a visible answer.
+type Prompt (style: (secret, visible), text: string)
+
+# How far an authentication is: the notes said since the last step, and the
+# prompt to answer; no prompt means the person is authenticated.
+type Step (notes: []Note, prompt: ?Prompt)
+
+# The people of this machine. The greeter alone may ask.
+method ListPeople() -> (people: []Person)
+
+# Starts authenticating the account: the greeter names one; a lock screen
+# names none, or its own person, and is asked for that person only.
+method Begin(account: ?string) -> (step: Step)
+
+# Answers the prompt of the last step.
+method Answer(answer: string) -> (step: Step)
+
+# Ends the authentication under way.
+method Cancel() -> ()
+
+# Starts the session of the person the greeter authenticated.
+method StartSession() -> ()
+
+# The caller is not the greeter, nor a lock screen of a session.
+error NotPermitted ()
+
+# No person of this machine has the account.
+error NoSuchPerson (account: string)
+
+# PAM said no; the notes are what its modules said.
+error AuthenticationFailed (notes: []Note)
+
+# Too many failed attempts on this machine: the next is taken in so many
+# seconds.
+error LockedOut (seconds: int)
+
+# What the authentication needs could not be reached, or it took too long:
+# it failed closed.
+error Unavailable ()
+
+# An answer or a cancel without an authentication under way.
+error NotAuthenticating ()
+
+# A session asked for before the person was authenticated.
+error NotAuthenticated ()
+
+# systemd did not take the session's start.
+error SessionFailed ()

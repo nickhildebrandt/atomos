@@ -210,12 +210,14 @@ dependencies = [
  "atomos-image",
  "atomos-init",
  "atomos-journal",
+ "atomos-login",
  "atomos-modulekit",
  "atomos-modules",
  "atomos-mounts",
  "atomos-node",
  "atomos-oci",
  "atomos-output",
+ "atomos-peer",
  "atomos-pools",
  "atomos-pppoe",
  "atomos-qemu",
@@ -705,6 +707,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-login"
+version = "0.1.0"
+dependencies = [
+ "atomos-cryptography",
+ "atomos-dbus",
+ "atomos-journal",
+ "atomos-peer",
+ "atomos-syscall",
+ "atomos-testkit",
+ "atomos-varlink",
+ "atomos-version",
+ "proptest",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror",
+ "zeroize",
+]
+
+[[package]]
 name = "atomos-modulekit"
 version = "0.1.0"
 dependencies = [
@@ -1008,6 +1030,7 @@ dependencies = [
  "proptest",
  "tempfile",
  "thiserror",
+ "zeroize",
 ]
 
 [[package]]

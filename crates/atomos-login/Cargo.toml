@@ -1,0 +1,47 @@
+[package]
+name = "atomos-login"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The login daemon of the atomos Desktop: who may log in at the machine's screen, PAM's verdict on a password, the lockout, and the person's session started"
+
+[dependencies]
+# Every read and write of a connection bounded by its silence and made
+# again where a signal interrupts it (§5d rule 38).
+atomos-cryptography = { workspace = true }
+# systemd asked over the system bus to start a person's session: atomos's
+# own client, synchronous (decision 0150).
+atomos-dbus = { workspace = true }
+# A failure said whole, with every cause under it (§5d rule 39).
+atomos-journal = { workspace = true }
+# Who is at the other end of the socket: the process by its pidfd, judged
+# by the logind session it belongs to (decision 0216).
+atomos-peer = { workspace = true }
+# PAM's transactions (DQ-12), and the clock the lockout counts by.
+atomos-syscall = { workspace = true }
+# Varlink (decision 0136): the messages read and written, and
+# `org.varlink.service` answered.
+atomos-varlink = { workspace = true }
+# What the program says to `--version` (decision 0068).
+atomos-version = { workspace = true }
+# The interface's types as its parameters, JSON (the Varlink specification).
+serde = { workspace = true, features = ["derive"] }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+# A password on its way from the greeter to PAM, wiped when it goes.
+zeroize = { workspace = true }
+
+[dev-dependencies]
+# What the program is linked against (decision 0039), and the categories
+# a test waits by (§5d rule 35).
+atomos-testkit = { workspace = true }
+# A parser's properties (§7).
+proptest = { workspace = true }
+# A test's directory, removed when the test ends (§5d rule 31).
+tempfile = { workspace = true }
+
+[lints]
+workspace = true

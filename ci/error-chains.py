@@ -402,8 +402,14 @@ INCIDENT = (
 )
 
 # The crates a secret passes through: the vault, the keyring that holds it
-# open, and the client that signs an update with a credential from it.
-SECRET_CRATES = ("crates/atomos-vault/src/", "crates/atomos-keyring/src/", "crates/atomos-dyndns/src/")
+# open, the client that signs an update with a credential from it, and the
+# login daemon a person's password passes through to PAM.
+SECRET_CRATES = (
+    "crates/atomos-vault/src/",
+    "crates/atomos-keyring/src/",
+    "crates/atomos-dyndns/src/",
+    "crates/atomos-login/src/",
+)
 DERIVED = re.compile(r"#\s*\[\s*derive\s*\([^)]*\b(?:thiserror\s*::\s*)?Error\b[^)]*\)\s*\]")
 CAUSE = re.compile(r"#\s*\[\s*(?:source|from)\s*\]\s*(?:[a-z_][a-z0-9_]*\s*:(?!:)\s*)?|\bsource\s*:(?!:)\s*")
 ADMITTED = re.compile(r"(?:std\s*::\s*)?io\s*::\s*Error|(?:crate|super|self|atomos_[a-z_]+)\s*::.*")

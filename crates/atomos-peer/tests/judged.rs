@@ -17,7 +17,8 @@ use std::path::{Path, PathBuf};
 
 use atomos_journal::said;
 use atomos_peer::{
-    Refusal, Roots, UserUnit, group_of, judged, judged_pidfd, judged_process, user_of,
+    InSession, Refusal, Roots, SessionKind, UserUnit, group_of, judged, judged_pidfd,
+    judged_process, judged_session, judged_session_process, user_of,
 };
 use atomos_syscall::net::{AddressFamily, SocketAddrUnix, SocketType};
 use atomos_syscall::process::{Pid, PidfdFlags};
@@ -88,6 +89,7 @@ impl Place {
         Roots {
             groups: written.groups,
             users: written.users,
+            sessions: written.sessions,
         }
     }
 }
@@ -340,4 +342,80 @@ fn a_descriptor_that_is_no_pidfd_names_no_process() {
     let file = std::fs::File::open("/dev/null").expect("a file");
     let refusal = judged_pidfd(&file, uid, &roots, &[ASKING]).expect_err("refused");
     assert!(matches!(refusal, Refusal::Unnamed(_)), "{}", said(&refusal));
+}
+
+/// The session kind the tests allow.
+const DESKTOP: SessionKind<'static> = SessionKind {
+    class: "user",
+    service: "atomos-desktop",
+};
+
+/// Writes, under `roots`, logind's record of session `c1` of `uid`, of
+/// [`DESKTOP`]'s kind, led by `leader`, its scope holding `leader`.
+fn in_a_session(roots: &Roots, uid: u32, leader: u32) {
+    std::fs::write(
+        roots.sessions.join("c1"),
+        format!(
+            "UID={uid}\nCLASS=user\nSERVICE=atomos-desktop\nSCOPE=session-c1.scope\n\
+             LEADER={leader}\nSTATE=active\n"
+        ),
+    )
+    .expect("a record");
+    let scope = roots
+        .groups
+        .join(format!("user.slice/user-{uid}.slice/session-c1.scope"));
+    std::fs::create_dir_all(&scope).expect("a scope");
+    std::fs::write(scope.join("cgroup.procs"), format!("{leader}\n")).expect("its processes");
+}
+
+#[test]
+fn a_peer_that_leads_a_session_allowed_passes_as_its_leader() {
+    let place = Place::new();
+    let uid = own_uid();
+    let roots = place.roots(uid, std::process::id(), &ASKING, Some("active"));
+    let (ours, _theirs) = UnixStream::pair().expect("a pair");
+    // The control: in no session yet, it is refused.
+    assert!(matches!(
+        judged_session(&ours, uid, &roots, &[DESKTOP]),
+        Err(Refusal::Sessionless { .. })
+    ));
+    in_a_session(&roots, uid, std::process::id());
+    assert_eq!(
+        judged_session(&ours, uid, &roots, &[DESKTOP]).ok(),
+        Some(InSession {
+            kind: 0,
+            id: "c1".to_owned(),
+            leader: true
+        })
+    );
+    // A descriptor that is no socket names nobody.
+    let file = std::fs::File::open("/dev/null").expect("a file");
+    assert!(matches!(
+        judged_session(&file, uid, &roots, &[DESKTOP]),
+        Err(Refusal::Untold(_))
+    ));
+}
+
+#[test]
+fn a_session_s_process_that_connected_and_ended_is_refused_though_its_number_passes() {
+    let place = Place::new();
+    let listener = place.listening();
+    let uid = own_uid();
+    let mut child = test_started(CONNECTING, CHILD, place.socket()).expect("started");
+    let pid = child.id();
+    assert!(
+        ended(&child, Timeout::Start).expect("waited for"),
+        "the child ended"
+    );
+    assert!(waiting(&listener), "the child connected");
+    let roots = place.roots(uid, pid, &ASKING, Some("active"));
+    in_a_session(&roots, uid, pid);
+    // The control: by its number, the process leads the session allowed.
+    assert!(judged_session_process(uid, pid, &roots, &[DESKTOP]).is_ok());
+    let accepted = atomos_syscall::net::accept(&listener).expect("the child's connection");
+    assert_eq!(
+        judged_session(&accepted, uid, &roots, &[DESKTOP]).map_err(|refusal| said(&refusal)),
+        Err("the process that connected ended while it was judged".to_owned())
+    );
+    assert!(child.wait().expect("waited for").success());
 }

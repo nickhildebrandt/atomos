@@ -1,0 +1,708 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The daemon's socket, served: each connection identified as it is
+//! accepted (`caller`), a thread of its own for the greeter's and a lock
+//! screen's, and nothing at all for anybody else's -- the connection is
+//! closed at once, holds no place and gets no answer, so that no other
+//! process can fill the places the greeter needs.
+//!
+//! A connection is a conversation of calls (`protocol`), one at a time:
+//! the greeter lists the people, begins an authentication, answers its
+//! prompts, and starts the session of the person authenticated; a lock
+//! screen begins and answers for its own person and learns whether the
+//! answer was right. Every attempt is counted by the machine's lockout,
+//! whoever makes it.
+
+use std::io::{Read as _, Write as _};
+use std::os::unix::net::{UnixListener, UnixStream};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::{Duration, Instant};
+
+use atomos_cryptography::tls::Uninterrupted;
+use atomos_journal::Priority;
+use atomos_peer::Roots;
+use zeroize::Zeroizing;
+
+use crate::authentication::{self, Authentication, Event, Outcome};
+use crate::caller::{self, Caller};
+use crate::lockout::{Lockout, Place};
+use crate::people::{self, Account};
+use crate::protocol::{self, Call, Error, Method, Reply, Step, Unreadable};
+use crate::say;
+use crate::session::Sessions;
+
+/// The most connections served at once: the greeter's and lock screens',
+/// with room for a restart of either while the old connection closes. The
+/// last of them is kept for the greeter.
+pub const MOST_CONNECTIONS: usize = 8;
+
+/// The bytes read from a connection at a time.
+const CHUNK: usize = 4096;
+
+/// How the daemon tells who a connection is from.
+pub type Identify = dyn Fn(&UnixStream, &[Account], Option<u32>) -> Caller + Send + Sync;
+
+/// What the daemon serves with.
+pub struct Daemon {
+    /// The accounts file, `/etc/passwd`, read at each connection.
+    pub passwd: PathBuf,
+    /// The PAM stacks' directory: `None` for `/etc/pam.d`, a test's
+    /// otherwise.
+    pub confdir: Option<PathBuf>,
+    /// The machine's lockout.
+    pub lockout: Mutex<Lockout>,
+    /// What starts a session.
+    pub sessions: Box<dyn Sessions + Send + Sync>,
+    /// The time now, in seconds since the epoch.
+    pub clock: fn() -> u64,
+    /// How long a person's answer is waited for.
+    pub answer_within: Duration,
+    /// How long PAM's next step is waited for.
+    pub step_within: Duration,
+    /// Who a connection is.
+    pub identify: Box<Identify>,
+    /// The connections served now.
+    pub served: AtomicUsize,
+    /// The transactions whose threads run now.
+    pub running: Arc<AtomicUsize>,
+}
+
+impl std::fmt::Debug for Daemon {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("Daemon")
+            .field("passwd", &self.passwd)
+            .field("confdir", &self.confdir)
+            .finish_non_exhaustive()
+    }
+}
+
+/// How often a refused connection is said: once a minute at most, so that
+/// a process that connects again and again does not fill the journal.
+const HUSHED_FOR: Duration = Duration::from_secs(60);
+
+/// When a line of one kind was last said, and how many were passed over
+/// since: such lines said at most once a minute.
+#[derive(Debug, Default)]
+pub struct Hush {
+    /// The last line's time, and the lines passed over since.
+    last: Mutex<Option<(Instant, u64)>>,
+}
+
+impl Hush {
+    /// Whether a line may be said at `now`: what to say after it of the
+    /// lines passed over since the last; `None` where it is passed over
+    /// itself.
+    fn heard(&self, now: Instant) -> Option<String> {
+        let mut last = self.last.lock().unwrap_or_else(PoisonError::into_inner);
+        let passed = match *last {
+            Some((when, ref mut passed)) if now.duration_since(when) < HUSHED_FOR => {
+                *passed += 1;
+                return None;
+            }
+            Some((_, passed)) => passed,
+            None => 0,
+        };
+        *last = Some((now, 0));
+        Some(if passed > 0 {
+            format!(" ({passed} more since the last line)")
+        } else {
+            String::new()
+        })
+    }
+}
+
+/// Who `stream`'s process is, as the kernel and logind say, judged under
+/// `roots` -- the machine's, [`Roots::machine`], but in a test: the user it
+/// ran as, and the session of one of [`caller::SESSIONS`] it is in
+/// (`atomos_peer::judged_session`), as `caller::of` reads them. A process
+/// that cannot be judged -- in no session answered, ended while it was
+/// judged, outside the daemon's PID namespace -- is nobody it answers, and
+/// why is said, as `hush` lets it: once a minute, with how many more were
+/// refused.
+#[must_use]
+pub fn identified(
+    stream: &UnixStream,
+    people: &[Account],
+    greeter: Option<u32>,
+    roots: &Roots,
+    hush: &Hush,
+) -> Caller {
+    let judged = atomos_peer::user_of(stream).and_then(|uid| {
+        atomos_peer::judged_session(stream, uid, roots, &caller::SESSIONS).map(|found| (uid, found))
+    });
+    match judged {
+        Ok((uid, found)) => caller::of(&found, uid, greeter, people),
+        Err(refusal) => {
+            if let Some(more) = hush.heard(Instant::now()) {
+                say!(
+                    Priority::Info,
+                    "a connection is not answered: {}{more}",
+                    atomos_journal::said(&refusal)
+                );
+            }
+            Caller::Other
+        }
+    }
+}
+
+/// The persons of `passwd`, and the greeter's account's uid.
+fn accounts(passwd: &Path) -> (Vec<Account>, Option<u32>) {
+    let text = std::fs::read_to_string(passwd).unwrap_or_default();
+    let greeter = text.lines().find_map(|line| {
+        let mut fields = line.split(':');
+        (fields.next() == Some(caller::GREETER_ACCOUNT))
+            .then(|| fields.nth(1).and_then(|uid| uid.parse().ok()))
+            .flatten()
+    });
+    (people::read(&text), greeter)
+}
+
+/// Serves `listener` for as long as the daemon runs.
+///
+/// A connection the kernel could not hand over is passed by: `accept`
+/// fails only for one its client aborted, or where the process has no
+/// descriptor left, which [`MOST_CONNECTIONS`] keeps it far from.
+pub fn serve(listener: &UnixListener, daemon: &Arc<Daemon>) {
+    for stream in listener.incoming().flatten() {
+        let (people, greeter) = accounts(&daemon.passwd);
+        let caller = (daemon.identify)(&stream, &people, greeter);
+        if caller == Caller::Other {
+            continue;
+        }
+        // The last place is the greeter's alone: lock screens that hold
+        // every other never keep the machine's screen from its greeter.
+        let most = if caller == Caller::Greeter {
+            MOST_CONNECTIONS
+        } else {
+            MOST_CONNECTIONS - 1
+        };
+        if daemon.served.fetch_add(1, Ordering::SeqCst) >= most {
+            daemon.served.fetch_sub(1, Ordering::SeqCst);
+            say!(
+                Priority::Warning,
+                "a connection of {} refused: {most} are served already",
+                caller.who()
+            );
+            continue;
+        }
+        let serving = Arc::clone(daemon);
+        let spawned = std::thread::Builder::new()
+            .name("connection".to_owned())
+            .spawn(move || {
+                Connection {
+                    daemon: &serving,
+                    caller,
+                    people,
+                    state: State::Idle,
+                }
+                .serve(&stream);
+                serving.served.fetch_sub(1, Ordering::SeqCst);
+            });
+        // A thread that could not be made ends the connection, which the
+        // closure owned, and gives its place back.
+        daemon
+            .served
+            .fetch_sub(usize::from(spawned.is_err()), Ordering::SeqCst);
+    }
+}
+
+/// A connection's frames, read into a buffer that is wiped when it goes:
+/// it is made large enough at the start never to move -- a buffer that
+/// grows leaves its old bytes behind, unwiped -- and holds what came after
+/// a frame's NUL for the next.
+struct Frames<'stream> {
+    /// The connection.
+    stream: Uninterrupted<&'stream UnixStream>,
+    /// What came and is not yet a frame.
+    pending: Zeroizing<Vec<u8>>,
+}
+
+impl<'stream> Frames<'stream> {
+    /// Frames of `stream`.
+    fn of(stream: Uninterrupted<&'stream UnixStream>) -> Self {
+        Self {
+            stream,
+            pending: Zeroizing::new(Vec::with_capacity(protocol::LONGEST + CHUNK)),
+        }
+    }
+
+    /// The next frame: the bytes before the NUL, wiped when they go; `None`
+    /// at the end of the stream, after the connection's silence outlasted
+    /// its timeout, or where no NUL comes within [`protocol::LONGEST`]
+    /// bytes.
+    fn next(&mut self) -> Option<Zeroizing<Vec<u8>>> {
+        loop {
+            if let Some(end) = self.pending.iter().position(|&byte| byte == 0) {
+                // A NUL that came in the same read as the bytes past the
+                // longest still ends a frame too long.
+                if end >= protocol::LONGEST {
+                    return None;
+                }
+                let frame = Zeroizing::new(self.pending[..end].to_vec());
+                self.pending.drain(..=end);
+                return Some(frame);
+            }
+            if self.pending.len() >= protocol::LONGEST {
+                return None;
+            }
+            let filled = self.pending.len();
+            self.pending.resize(filled + CHUNK, 0);
+            // An end, a silence past the timeout and an error all end the
+            // connection.
+            let count = self.stream.read(&mut self.pending[filled..]).unwrap_or(0);
+            self.pending.truncate(filled + count);
+            if count == 0 {
+                return None;
+            }
+        }
+    }
+}
+
+/// Where a connection's authentication is. Between two calls no place of
+/// the lockout's is held: a place is taken by an answer and given back, or
+/// kept as a failure, before the call that handed it is answered.
+enum State {
+    /// None under way.
+    Idle,
+    /// Under way, for the account.
+    Asking {
+        /// The transaction.
+        authentication: Authentication,
+        /// The account.
+        account: String,
+    },
+    /// The greeter's person is authenticated.
+    Authenticated {
+        /// The account.
+        account: String,
+    },
+}
+
+/// One connection, served.
+struct Connection<'daemon> {
+    daemon: &'daemon Daemon,
+    caller: Caller,
+    people: Vec<Account>,
+    state: State,
+}
+
+impl Connection<'_> {
+    /// Serves the connection to its end; an authentication under way ends
+    /// with it, as its transaction's answers are dropped.
+    fn serve(mut self, stream: &UnixStream) {
+        // A connection silent longer than a person is given to answer, and
+        // PAM to judge it, is ended: no client holds a place by saying
+        // nothing. Within it, an answer too late for its prompt is still
+        // told so.
+        // Read and written through `Uninterrupted` (§5d rule 38): a stop and
+        // a continue -- a debugger, the cgroup's freezer -- never end a
+        // connection, only its silence does.
+        let silence = self.daemon.answer_within + self.daemon.step_within;
+        let mut frames = Frames::of(Uninterrupted::new(stream, silence));
+        let mut writer = Uninterrupted::new(stream, silence);
+        while let Some(frame) = frames.next() {
+            let reply = match protocol::read(&frame) {
+                Err(Unreadable::Malformed) => break,
+                Err(Unreadable::Refused(failure)) => Some(Reply::Varlink(failure.reply())),
+                Ok(Call { method, oneway }) => {
+                    let reply = self.answer(method);
+                    (!oneway).then_some(reply)
+                }
+            };
+            drop(frame);
+            if let Some(reply) = reply
+                && writer.write_all(&protocol::write(&reply)).is_err()
+            {
+                break;
+            }
+        }
+    }
+
+    /// The lockout, held.
+    fn lockout(&self) -> std::sync::MutexGuard<'_, Lockout> {
+        self.daemon
+            .lockout
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// The failure counted for the answer handed at `taken` taken back: it
+    /// spent no guess.
+    fn refund(&self, taken: u64) {
+        let written = self.lockout().refund(taken);
+        if let Err(error) = written {
+            say!(Priority::Error, "{}", atomos_journal::said(&error));
+        }
+    }
+
+    /// Who the caller is, for the journal.
+    fn who(&self) -> &'static str {
+        self.caller.who()
+    }
+
+    /// The reply to a call.
+    fn answer(&mut self, method: Method) -> Reply {
+        match method {
+            Method::Service(reply) => Reply::Varlink(reply),
+            Method::ListPeople => match self.caller {
+                Caller::Greeter => Reply::People(
+                    self.people
+                        .iter()
+                        .map(|account| account.person.clone())
+                        .collect(),
+                ),
+                Caller::Session { .. } | Caller::Other => Reply::Error(Error::NotPermitted),
+            },
+            Method::Begin { account } => self.begin(account),
+            Method::Answer { answer } => self.answered(answer),
+            Method::Cancel => match std::mem::replace(&mut self.state, State::Idle) {
+                State::Idle => Reply::Error(Error::NotAuthenticating),
+                State::Asking { .. } | State::Authenticated { .. } => Reply::Done,
+            },
+            Method::StartSession => self.start(),
+        }
+    }
+
+    /// `Begin`: the account checked against the caller, the lockout asked,
+    /// the transaction begun -- one under way before given up.
+    fn begin(&mut self, account: Option<String>) -> Reply {
+        let account = match (&self.caller, account) {
+            (Caller::Greeter, Some(account)) => account,
+            (Caller::Session { account }, None) => account.clone(),
+            (Caller::Session { account: own }, Some(account)) if *own == account => account,
+            _ => return Reply::Error(Error::NotPermitted),
+        };
+        if !self
+            .people
+            .iter()
+            .any(|person| person.person.account == account)
+        {
+            return Reply::Error(Error::NoSuchPerson { account });
+        }
+        self.state = State::Idle;
+        let now = (self.daemon.clock)();
+        if let Some(seconds) = self.lockout().waits(now) {
+            return self.locked_out(&account, seconds);
+        }
+        let begun = Authentication::begin(
+            &account,
+            self.caller.account(),
+            self.daemon.confdir.clone(),
+            self.daemon.answer_within,
+            &self.daemon.running,
+        );
+        let Some(authentication) = begun else {
+            say!(
+                Priority::Warning,
+                "{} asked to authenticate {account}: {} transactions run already",
+                self.who(),
+                authentication::MOST_RUNNING
+            );
+            return Reply::Error(Error::Unavailable);
+        };
+        self.after(authentication, account, None)
+    }
+
+    /// The machine is locked out for `seconds`: said, and the caller told.
+    fn locked_out(&self, account: &str, seconds: u64) -> Reply {
+        say!(
+            Priority::Notice,
+            "{} asked to authenticate {account}: locked out for {seconds} s",
+            self.who()
+        );
+        Reply::Error(Error::LockedOut { seconds })
+    }
+
+    /// `Answer`: a place of the lockout's taken, the answer handed to the
+    /// transaction, and its next step. Refused for a lockout, the
+    /// transaction is given up.
+    fn answered(&mut self, answer: Zeroizing<String>) -> Reply {
+        let State::Asking {
+            authentication,
+            account,
+        } = std::mem::replace(&mut self.state, State::Idle)
+        else {
+            return Reply::Error(Error::NotAuthenticating);
+        };
+        let now = (self.daemon.clock)();
+        let place = self.lockout().begin(now);
+        let taken = match place {
+            Ok(Place::Taken(taken)) => taken,
+            Ok(Place::Waits(seconds)) => return self.locked_out(&account, seconds),
+            Err(unkept) => {
+                // A guess that could not be counted is not made.
+                say!(Priority::Error, "{}", atomos_journal::said(&unkept));
+                return Reply::Error(Error::Unavailable);
+            }
+        };
+        if !authentication.answer(answer) {
+            self.refund(taken);
+            return Reply::Error(Error::Unavailable);
+        }
+        self.after(authentication, account, Some(taken))
+    }
+
+    /// The transaction's next step, as the reply. Where an answer was
+    /// handed, its failure counted at `judged`, a verdict that is no wrong
+    /// guess takes it back; a wrong guess keeps it, and so does a verdict
+    /// that never comes -- the guess may have been judged.
+    fn after(
+        &mut self,
+        authentication: Authentication,
+        account: String,
+        judged: Option<u64>,
+    ) -> Reply {
+        let next = authentication.next(self.daemon.step_within);
+        let spent = matches!(
+            next,
+            Ok(Event::Ended {
+                outcome: Outcome::Guessed(_),
+                ..
+            }) | Err(_)
+        );
+        if let Some(taken) = judged.filter(|_| !spent) {
+            self.refund(taken);
+        }
+        match next {
+            Ok(Event::Asked { notes, prompt }) => {
+                self.state = State::Asking {
+                    authentication,
+                    account,
+                };
+                Reply::Step(Step {
+                    notes,
+                    prompt: Some(prompt),
+                })
+            }
+            Ok(Event::Ended { notes, outcome }) => self.ended(account, notes, outcome),
+            Err(_) => Reply::Error(Error::Unavailable),
+        }
+    }
+
+    /// The transaction ended: said, and the greeter's person authenticated
+    /// where it succeeded.
+    fn ended(&mut self, account: String, notes: Vec<protocol::Note>, outcome: Outcome) -> Reply {
+        say!(
+            Priority::Notice,
+            "{} asked to authenticate {account}: {}",
+            self.who(),
+            authentication::said(outcome)
+        );
+        match outcome {
+            Outcome::Authenticated => {
+                if self.caller == Caller::Greeter {
+                    self.state = State::Authenticated { account };
+                }
+                Reply::Step(Step {
+                    notes,
+                    prompt: None,
+                })
+            }
+            Outcome::Guessed(_) | Outcome::Refused(_) => {
+                Reply::Error(Error::AuthenticationFailed { notes })
+            }
+            Outcome::Unavailable(_) => Reply::Error(Error::Unavailable),
+        }
+    }
+
+    /// `StartSession`: the greeter's authenticated person's session.
+    fn start(&mut self) -> Reply {
+        if self.caller != Caller::Greeter {
+            return Reply::Error(Error::NotPermitted);
+        }
+        let State::Authenticated { account } = &self.state else {
+            return Reply::Error(Error::NotAuthenticated);
+        };
+        let account = account.clone();
+        self.state = State::Idle;
+        match self.daemon.sessions.start(&account) {
+            Ok(()) => {
+                say!(Priority::Notice, "the session of {account} is started");
+                Reply::Done
+            }
+            Err(error) => {
+                say!(
+                    Priority::Error,
+                    "the session of {account} could not be started: {}",
+                    atomos_journal::said(&error)
+                );
+                Reply::Error(Error::SessionFailed)
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::os::unix::net::UnixStream;
+    use std::path::Path;
+
+    use atomos_peer::Roots;
+
+    use super::{CHUNK, Frames, HUSHED_FOR, Hush, accounts, identified};
+    use crate::caller::Caller;
+    use crate::people::Account;
+    use crate::protocol::Person;
+
+    /// Roots under `at` in which this test's own process leads session
+    /// `c1` of `class` opened through `service` -- or, `leading` unset, is
+    /// a process the session started.
+    fn sessioned(at: &Path, class: &str, service: &str, leading: bool) -> Roots {
+        let uid = atomos_syscall::process::getuid().as_raw();
+        let pid = std::process::id();
+        let roots = Roots {
+            groups: at.join("cgroup"),
+            users: at.join("users"),
+            sessions: at.join("sessions"),
+        };
+        let scope = roots
+            .groups
+            .join(format!("user.slice/user-{uid}.slice/session-c1.scope"));
+        std::fs::create_dir_all(&scope).expect("a scope");
+        std::fs::create_dir_all(&roots.sessions).expect("logind's sessions");
+        std::fs::write(scope.join("cgroup.procs"), format!("1\n{pid}\n")).expect("its processes");
+        let leader = if leading { pid } else { 1 };
+        std::fs::write(
+            roots.sessions.join("c1"),
+            format!(
+                "UID={uid}\nCLASS={class}\nSERVICE={service}\nSCOPE=session-c1.scope\n\
+                 LEADER={leader}\nSTATE=active\n"
+            ),
+        )
+        .expect("a record");
+        roots
+    }
+
+    #[test]
+    fn a_line_of_a_kind_is_said_once_a_minute_with_how_many_were_not() {
+        let hush = Hush::default();
+        let start = std::time::Instant::now();
+        assert_eq!(hush.heard(start), Some(String::new()));
+        // Within the minute: passed over, and counted.
+        for second in 1..=3 {
+            assert_eq!(
+                hush.heard(start + std::time::Duration::from_secs(second)),
+                None
+            );
+        }
+        // A minute later: said, with the three passed over.
+        let later = start + HUSHED_FOR;
+        assert_eq!(
+            hush.heard(later).as_deref(),
+            Some(" (3 more since the last line)")
+        );
+        assert_eq!(hush.heard(later + HUSHED_FOR), Some(String::new()));
+    }
+
+    #[test]
+    fn a_frame_is_no_longer_than_the_longest_however_the_reads_fell() {
+        use std::io::Write as _;
+        // A call padded with spaces, its NUL one byte past the longest. The
+        // reads fall where a first short one left them: the read that
+        // passes the longest brings the NUL with it.
+        let call = br#"{"method":"io.atomos.Login.Cancel"}"#;
+        let short = 100;
+        let mut sent = vec![b' '; crate::protocol::LONGEST - short];
+        sent[..call.len()].copy_from_slice(call);
+        sent.push(0);
+        sent.extend_from_slice(&[b' '; CHUNK]);
+        let (mut client, daemon) = UnixStream::pair().expect("a pair");
+        client.write_all(&sent).expect("sent");
+        drop(client);
+        let within = atomos_testkit::timeout::Timeout::Answer.duration();
+        let mut frames = Frames::of(atomos_cryptography::tls::Uninterrupted::new(
+            &daemon, within,
+        ));
+        frames.pending.extend_from_slice(&vec![b' '; short]);
+        assert!(frames.next().is_none());
+        // One byte shorter, the same call is a frame.
+        let (mut client, daemon) = UnixStream::pair().expect("a pair");
+        client.write_all(&sent[1..]).expect("sent");
+        drop(client);
+        let mut frames = Frames::of(atomos_cryptography::tls::Uninterrupted::new(
+            &daemon, within,
+        ));
+        frames.pending.extend_from_slice(&vec![b' '; short]);
+        let frame = frames.next().expect("a frame");
+        assert_eq!(frame.len(), crate::protocol::LONGEST - 1);
+    }
+
+    #[test]
+    fn a_session_s_leader_is_the_greeter_or_a_lock_screen_and_nobody_else_is() {
+        // This test's own process, at both ends of a socket pair, judged by
+        // its pidfd against sessions written for it.
+        let (one, _other) = UnixStream::pair().expect("a pair");
+        let uid = atomos_syscall::process::getuid().as_raw();
+        let me = [Account {
+            person: Person {
+                account: "me".to_owned(),
+                name: "Me".to_owned(),
+            },
+            uid,
+        }];
+        let at = tempfile::tempdir().expect("a directory");
+        let hush = Hush::default();
+        let roots = sessioned(&at.path().join("1"), "greeter", "atomos-greeter", true);
+        assert_eq!(
+            identified(&one, &me, Some(uid), &roots, &hush),
+            Caller::Greeter
+        );
+        let roots = sessioned(&at.path().join("2"), "user", "atomos-desktop", true);
+        assert_eq!(
+            identified(&one, &me, Some(uid), &roots, &hush),
+            Caller::Session {
+                account: "me".to_owned()
+            }
+        );
+        // A process the desktop's session started -- a role on its own, an
+        // input method, an app -- and a session of another PAM service.
+        let roots = sessioned(&at.path().join("3"), "user", "atomos-desktop", false);
+        assert_eq!(
+            identified(&one, &me, Some(uid), &roots, &hush),
+            Caller::Other
+        );
+        let roots = sessioned(&at.path().join("4"), "user", "login", true);
+        assert_eq!(
+            identified(&one, &me, Some(uid), &roots, &hush),
+            Caller::Other
+        );
+        // A session of a class nobody answers; and a descriptor the kernel
+        // names nobody by.
+        let nowhere = at.path().join("5");
+        assert_eq!(
+            identified(
+                &one,
+                &me,
+                Some(uid),
+                &sessioned(&nowhere, "x", "y", true),
+                &hush
+            ),
+            Caller::Other
+        );
+        let file = std::fs::File::open("/dev/null").expect("a file");
+        let stream = UnixStream::from(std::os::fd::OwnedFd::from(file));
+        assert_eq!(
+            identified(&stream, &me, Some(uid), &roots, &hush),
+            Caller::Other
+        );
+    }
+
+    #[test]
+    fn the_greeter_s_account_is_found_beside_the_persons() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let passwd = directory.path().join("passwd");
+        std::fs::write(
+            &passwd,
+            "atomos-greeter:x:990:990::/nonexistent:/usr/sbin/nologin\n\
+             alice:x:1000:1000::/home/alice:/bin/bash\n",
+        )
+        .expect("written");
+        let (people, greeter) = accounts(&passwd);
+        assert_eq!(people.len(), 1);
+        assert_eq!(greeter, Some(990));
+        assert_eq!(accounts(&directory.path().join("none")), (Vec::new(), None));
+    }
+}

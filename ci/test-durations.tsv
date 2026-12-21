@@ -68,6 +68,11 @@ crates/atomos-https/src/tcp.rs	Duration::from_secs(2)	the least the last of four
 crates/atomos-https/src/tcp.rs	Duration::from_secs(3)	the time to connect the shares are made of, which no connection waits
 crates/atomos-keyring/tests/runtime.rs	Duration::from_secs(1)	a time computed with: a second before the epoch
 crates/atomos-keyring/tests/runtime.rs	Duration::from_hours(365 * 24)	how much earlier one authority was made than the other, so that it ends first
+crates/atomos-login/tests/daemon.rs	Duration::from_millis(500)	the bound under test: how long the daemon waits for PAM's next step, which a module sleeping three seconds outlasts
+crates/atomos-login/tests/daemon.rs	Duration::from_millis(100)	the bound under test: how long a connection may say nothing, an answer's time and a step's, which the test outwaits by reading until the daemon closes it
+crates/atomos-login/tests/daemon.rs	Duration::from_millis(50)	the bound under test: how long the daemon waits for PAM's next step, short so that the most transactions are left running behind a module sleeping three seconds
+crates/atomos-login/tests/daemon.rs	Duration::from_millis(200)	the bound under test: how long the daemon waits for a person's answer, which the test's pause of a second outlasts
+crates/atomos-login/src/authentication.rs	Duration::from_millis(10)	the bound under test: how long the conversation waits for an answer, and the transaction for a step, that never comes
 crates/atomos-keyring/tests/watch.rs	Duration::from_hours(3)	how far a clock ran ahead of the time it is set back to, a moment the watch is told
 crates/atomos-keyring/tests/watch.rs	Duration::from_mins(1)	the watch's next look, a moment it is told
 crates/atomos-keyring/src/keep.rs	Duration::from_millis(50)	the bound under test, which a keyring that never reads or answers outlasts

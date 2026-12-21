@@ -18,10 +18,10 @@ use super::vm::in_its_project;
 use crate::common::fixtures::edited;
 
 /// The kiosk example: an installed machine that shows one page.
-const KIOSK_CONFIGURATION: &str = "../../examples/lobby/kiosk01.atomos.yaml";
+pub(crate) const KIOSK_CONFIGURATION: &str = "../../examples/lobby/kiosk01.atomos.yaml";
 
 /// The page the example shows, which the test serves in its place.
-const KIOSK_PAGE: &str = "https://intranet.example.com/lobby";
+pub(crate) const KIOSK_PAGE: &str = "https://intranet.example.com/lobby";
 
 /// What the test serves instead: a page whose colour is the answer.
 pub(crate) const PAGE: &str = include_str!("../fixtures/kiosk/kiosk.html");

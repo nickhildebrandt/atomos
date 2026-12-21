@@ -76,6 +76,7 @@ fn callers_of(directory: &Path) -> Roots {
     Roots {
         groups: at.groups,
         users: at.users,
+        sessions: at.sessions,
     }
 }
 

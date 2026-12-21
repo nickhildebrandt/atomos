@@ -10,7 +10,7 @@
 use std::ffi::CStr;
 use std::os::fd::{AsRawFd as _, BorrowedFd, OwnedFd};
 
-use super::{checked, checked_long, owned_long, zeroed};
+use super::{checked, checked_long, owned_long, returned, zeroed};
 use crate::Errno;
 
 /// `getuid(2)`.
@@ -165,6 +165,38 @@ pub(crate) fn execv(path: &CStr, arguments: &[&CStr]) -> Errno {
     // which outlive the call. The call replaces the process or returns.
     unsafe { libc::execv(path.as_ptr(), vector.as_ptr()) };
     Errno::last()
+}
+
+/// `sigemptyset(3)`, then `sigaddset(3)` of each of `signals`: a set of
+/// signals, made by calls whose precondition -- a set the first
+/// initialised -- is theirs together.
+pub(crate) fn signal_set(signals: &[i32]) -> Result<libc::sigset_t, Errno> {
+    let mut set: libc::sigset_t = zeroed();
+    // SAFETY: SC-4 -- a set of this function's own, borrowed for the call,
+    // which initialises it.
+    checked(unsafe { libc::sigemptyset(&raw mut set) })?;
+    for &signal in signals {
+        // SAFETY: SC-4 -- the set `sigemptyset` initialised; the C library
+        // refuses a number that is no signal.
+        checked(unsafe { libc::sigaddset(&raw mut set, signal) })?;
+    }
+    Ok(set)
+}
+
+/// `pthread_sigmask(3)` with `SIG_BLOCK`: the calling thread's mask
+/// widened by `set`, and inherited by every thread it starts after.
+pub(crate) fn block(set: &libc::sigset_t) -> Result<(), Errno> {
+    // SAFETY: SC-4 -- an initialised set the call reads; no old mask asked.
+    returned(unsafe { libc::pthread_sigmask(libc::SIG_BLOCK, set, std::ptr::null_mut()) })
+}
+
+/// `sigwait(3)`: the next of `set`'s signals pending, taken.
+pub(crate) fn sigwait(set: &libc::sigset_t) -> Result<i32, Errno> {
+    let mut signal: libc::c_int = 0;
+    // SAFETY: SC-4 -- an initialised set the call reads, and an integer it
+    // writes the signal to.
+    returned(unsafe { libc::sigwait(set, &raw mut signal) })?;
+    Ok(signal)
 }
 
 /// A test's child: `child` run in a process forked from this one, which

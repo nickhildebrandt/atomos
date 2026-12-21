@@ -1,0 +1,194 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The program: its command line, the socket it binds and opens to every
+//! account, a connection of a process that is neither the greeter nor a
+//! lock screen closed unanswered, and its end on SIGTERM.
+
+use std::io::{BufRead as _, BufReader, Read as _, Write as _};
+use std::os::unix::fs::PermissionsExt as _;
+use std::os::unix::net::{UnixDatagram, UnixStream};
+use std::process::{Command, Stdio};
+use std::sync::mpsc;
+
+use atomos_cryptography::tls::Uninterrupted;
+use atomos_syscall::process::{Pid, Signal, kill_process};
+use atomos_testkit::run::{self, Run};
+use atomos_testkit::timeout::Timeout;
+
+const PROGRAM: &str = env!("CARGO_BIN_EXE_atomos-login");
+
+/// What the failures file is when the program starts.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Failures {
+    /// None yet: no failure at all.
+    Missing,
+    /// Something that is no list of times: locked out, and written anew.
+    Broken,
+    /// A directory where the file belongs: locked out, and not to be
+    /// written anew.
+    Directory,
+}
+
+#[test]
+fn it_serves_closes_on_anybody_else_and_ends_on_sigterm() {
+    for failures in [Failures::Missing, Failures::Broken, Failures::Directory] {
+        served(failures);
+    }
+}
+
+/// The program started with `failures`, connected to and ended.
+fn served(failures: Failures) {
+    let directory = tempfile::Builder::new()
+        .prefix("atomos-login-")
+        .tempdir()
+        .expect("a directory");
+    let socket = directory.path().join("socket");
+    let kept = directory.path().join("failures");
+    // A stale socket of an earlier run is taken away.
+    std::fs::write(&socket, "stale").expect("stale");
+    match failures {
+        Failures::Missing => {}
+        Failures::Broken => std::fs::write(&kept, "not a time\n").expect("broken"),
+        Failures::Directory => std::fs::create_dir(&kept).expect("a directory"),
+    }
+    // systemd's side of the readiness protocol, the test's.
+    let notified = UnixDatagram::bind(directory.path().join("notify")).expect("bound");
+    let mut child = Command::new(PROGRAM)
+        .arg("--socket")
+        .arg(&socket)
+        .arg("--failures")
+        .arg(&kept)
+        .env("NOTIFY_SOCKET", directory.path().join("notify"))
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("started");
+    let stderr = child.stderr.take().expect("its standard error");
+    let (lines, said) = mpsc::channel();
+    std::thread::spawn(move || {
+        for line in BufReader::new(stderr).lines() {
+            let _ = lines.send(line.expect("a line"));
+        }
+    });
+    if failures != Failures::Missing {
+        let first = said
+            .recv_timeout(Timeout::Start.duration())
+            .expect("a line");
+        let (priority, end) = if failures == Failures::Broken {
+            (4, "locked out for the window, and written anew so")
+        } else {
+            (3, "Is a directory (os error 21)")
+        };
+        assert!(
+            first.starts_with(&format!(
+                "<{priority}>atomos-login: the failed attempts in "
+            )) && first.ends_with(end),
+            "{first}"
+        );
+    }
+    let serving = said
+        .recv_timeout(Timeout::Start.duration())
+        .expect("a line");
+    assert_eq!(
+        serving,
+        format!(
+            "<6>atomos-login: serving io.atomos.Login on {}",
+            socket.display()
+        )
+    );
+    // Ready once serving, and not before.
+    let mut ready = [0; 64];
+    let count = Uninterrupted::new(&notified, Timeout::Start.duration())
+        .received(|socket| socket.recv(&mut ready))
+        .expect("told");
+    assert_eq!(&ready[..count], b"READY=1");
+    let mode = std::fs::metadata(&socket)
+        .expect("bound")
+        .permissions()
+        .mode();
+    assert_eq!(mode & 0o777, 0o666);
+    // This test is no greeter and no lock screen: closed, unanswered, each
+    // time it connects.
+    for _ in 0..3 {
+        let mut stream = UnixStream::connect(&socket).expect("connected");
+        stream
+            .set_read_timeout(Some(Timeout::Answer.duration()))
+            .expect("a timeout");
+        let _ = stream.write_all(b"{\"method\":\"io.atomos.Login.ListPeople\"}\0");
+        let mut answer = Vec::new();
+        let _ = stream.read_to_end(&mut answer);
+        assert_eq!(answer, Vec::<u8>::new());
+    }
+    // And why, as logind's sessions say it: this test leads none answered.
+    // Said once, not three times: the next line is the daemon's last.
+    let why = said
+        .recv_timeout(Timeout::Answer.duration())
+        .expect("a line");
+    assert!(
+        why.starts_with("<6>atomos-login: a connection is not answered: process ")
+            && why.ends_with(" is in none of the sessions that may ask"),
+        "{why}"
+    );
+    let pid = Pid::from_child(child.id()).expect("its id");
+    kill_process(pid, Signal::TERM).expect("signalled");
+    assert!(
+        run::ended(&child, Timeout::Answer).expect("waited for"),
+        "it did not end"
+    );
+    let status = child.wait().expect("reaped");
+    assert!(status.success(), "{status:?}");
+    let ending = said
+        .recv_timeout(Timeout::Answer.duration())
+        .expect("a line");
+    assert_eq!(ending, "<6>atomos-login: ending on signal 15");
+}
+
+#[test]
+fn a_command_line_not_as_it_is_to_be_is_refused() {
+    for arguments in [
+        &[][..],
+        &["--socket", "/a"][..],
+        &["--failures", "/a", "--socket", "/b"][..],
+    ] {
+        let out = Run::new(PROGRAM)
+            .args(arguments)
+            .output()
+            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        assert_eq!(out.status.code(), Some(1), "{arguments:?}");
+        assert_eq!(
+            String::from_utf8_lossy(&out.stderr),
+            "<3>atomos-login: usage: atomos-login --socket PATH --failures PATH\n"
+        );
+    }
+}
+
+#[test]
+fn a_socket_that_cannot_be_bound_is_said() {
+    let directory = tempfile::tempdir().expect("a directory");
+    // A directory with something in it where the socket belongs, and a
+    // directory that is not there.
+    std::fs::create_dir(directory.path().join("taken")).expect("made");
+    std::fs::write(directory.path().join("taken").join("x"), "").expect("made");
+    for socket in [
+        directory.path().join("taken"),
+        directory.path().join("missing").join("socket"),
+    ] {
+        let out = Run::new(PROGRAM)
+            .args([
+                "--socket".as_ref(),
+                socket.as_os_str(),
+                "--failures".as_ref(),
+                directory.path().join("failures").as_os_str(),
+            ])
+            .output()
+            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        assert_eq!(out.status.code(), Some(1));
+        let said = String::from_utf8_lossy(&out.stderr);
+        assert!(
+            said.starts_with(&format!(
+                "<3>atomos-login: the socket {} could not be bound",
+                socket.display()
+            )),
+            "{said}"
+        );
+    }
+}

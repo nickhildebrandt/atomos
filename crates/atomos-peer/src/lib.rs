@@ -50,6 +50,7 @@
 pub mod fdinfo;
 pub mod logind;
 pub mod members;
+pub mod session;
 
 use std::os::fd::{AsFd, AsRawFd as _};
 use std::path::{Path, PathBuf};
@@ -69,6 +70,9 @@ pub struct Roots {
     /// logind's records of the people, `/run/systemd/users`: `<uid>` under
     /// it.
     pub users: PathBuf,
+    /// logind's records of the sessions, `/run/systemd/sessions`: `<id>`
+    /// under it.
+    pub sessions: PathBuf,
 }
 
 impl Roots {
@@ -78,6 +82,7 @@ impl Roots {
         Self {
             groups: PathBuf::from("/sys/fs/cgroup"),
             users: PathBuf::from("/run/systemd/users"),
+            sessions: PathBuf::from("/run/systemd/sessions"),
         }
     }
 }
@@ -94,6 +99,28 @@ pub struct UserUnit<'a> {
     pub slice: &'a str,
     /// The unit's name, as `atomos-clocks-alarms.service`.
     pub name: &'a str,
+}
+
+/// A kind of logind session a service lets ask it: of `class`, opened
+/// through the PAM service `service` (a system unit's `PAMName=`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SessionKind<'a> {
+    /// The session's class, as `user` or `greeter`.
+    pub class: &'a str,
+    /// The PAM service it was opened through, as `atomos-desktop`.
+    pub service: &'a str,
+}
+
+/// A process found in a session that may ask.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct InSession {
+    /// The kind, by its index in the kinds allowed.
+    pub kind: usize,
+    /// The session's ID, the name of logind's record.
+    pub id: String,
+    /// Whether the process is the session's leader: the one that opened it
+    /// -- a system unit's main process -- rather than one it started.
+    pub leader: bool,
 }
 
 /// Why a connection is not answered.
@@ -152,6 +179,14 @@ pub enum Refusal {
     /// The process is in none of the units allowed of the person's manager.
     #[error("process {pid} of user {uid} is in none of the units that may ask")]
     Outside {
+        /// The process.
+        pid: u32,
+        /// Its user.
+        uid: u32,
+    },
+    /// The process is in none of the sessions allowed of its user.
+    #[error("process {pid} of user {uid} is in none of the sessions that may ask")]
+    Sessionless {
         /// The process.
         pid: u32,
         /// Its user.
@@ -225,11 +260,43 @@ pub fn judged_pidfd(
     allowed: &[UserUnit<'_>],
 ) -> Result<usize, Refusal> {
     named(allowed)?;
+    alive(pidfd, |pid| listed(uid, pid, roots, allowed))
+}
+
+/// Whether the process at the other end of `stream`, running as `uid`, is
+/// one of a logind session of a kind `allowed`, and of which: named by its
+/// pidfd, judged under `roots` ([`judged_session_process`]), and still
+/// there -- [`judged`] for a system service's caller that a session's
+/// scope holds rather than a unit.
+///
+/// # Errors
+///
+/// As [`judged_session_process`]'s; [`Refusal::Untold`] where the kernel
+/// cannot name the process, [`Refusal::Unnamed`] where its pidfd names
+/// none, [`Refusal::Gone`] where it ended while it was judged.
+pub fn judged_session(
+    stream: &impl AsFd,
+    uid: u32,
+    roots: &Roots,
+    allowed: &[SessionKind<'_>],
+) -> Result<InSession, Refusal> {
+    let pidfd = atomos_syscall::net::sockopt::socket_peerpidfd(stream).map_err(untold)?;
+    alive(&pidfd, |pid| {
+        judged_session_process(uid, pid, roots, allowed)
+    })
+}
+
+/// What `judged` says of the process `pidfd` names, where that process is
+/// still there once it is said: the pidfd is readable once its process
+/// ended, and what was judged was the process that connected only if it is
+/// there now.
+fn alive<T>(
+    pidfd: &impl AsFd,
+    judged: impl FnOnce(u32) -> Result<T, Refusal>,
+) -> Result<T, Refusal> {
     let text = read(&Path::new("/proc/self/fdinfo").join(pidfd.as_fd().as_raw_fd().to_string()))?;
     let pid = fdinfo::read(&text).map_err(Refusal::Unnamed)?;
-    let unit = listed(uid, pid, roots, allowed)?;
-    // The pidfd is readable once its process ended: what was judged was the
-    // process that connected only if it is still there now.
+    let verdict = judged(pid)?;
     let mut watched = [PollFd::new(pidfd, PollFlags::IN)];
     let nought = Timespec {
         tv_sec: 0,
@@ -237,10 +304,93 @@ pub fn judged_pidfd(
     };
     atomos_syscall::event::poll(&mut watched, Some(&nought)).map_err(untold)?;
     if watched[0].revents().is_empty() {
-        Ok(unit)
+        Ok(verdict)
     } else {
         Err(Refusal::Gone)
     }
+}
+
+/// Whether process `pid`, running as user `uid`, is one of a logind session
+/// of a kind `allowed`, and of which, as the files under `roots` say: a
+/// session of `uid`'s whose class and PAM service are a kind allowed, that
+/// is open (online or active), and whose scope's `cgroup.procs` lists the
+/// process --
+/// everyone's to read, as logind's records are, so that the service sees
+/// no other user's `/proc`. The sessions are read in the order of their
+/// IDs; the kind is the first allowed that the session is. Whether the
+/// process is the session's leader is said, for the service to ask: the
+/// leader is the system unit's main process, any other the processes it
+/// started. A record that cannot be read, or does not read, is passed
+/// over: it holds no process that may ask, and refuses no other.
+///
+/// # Errors
+///
+/// [`Refusal::Unreadable`] for the records' directory or a scope's
+/// processes that cannot be read, [`Refusal::Unlisted`] for a scope's processes that do not read, and
+/// [`Refusal::Sessionless`] for a process in none of the sessions allowed.
+pub fn judged_session_process(
+    uid: u32,
+    pid: u32,
+    roots: &Roots,
+    allowed: &[SessionKind<'_>],
+) -> Result<InSession, Refusal> {
+    let mut ids = match std::fs::read_dir(&roots.sessions) {
+        Ok(entries) => entries
+            .map(|entry| entry.map(|entry| entry.file_name().to_string_lossy().into_owned()))
+            .collect::<Result<Vec<String>, std::io::Error>>(),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(Vec::new()),
+        Err(error) => Err(error),
+    }
+    .map_err(|source| Refusal::Unreadable {
+        path: roots.sessions.clone(),
+        source,
+    })?;
+    // A session's record is its ID alone; `<id>.ref` beside it is its
+    // FIFO, which nobody reads.
+    ids.retain(|id| !id.contains('.'));
+    ids.sort_unstable();
+    for id in ids {
+        // A record gone since the directory was read is a session closed;
+        // one that cannot be read, or does not read, is passed over: it
+        // holds no process that may ask, and it refuses nobody else.
+        let Ok(Some(text)) = present(read(&roots.sessions.join(&id))) else {
+            continue;
+        };
+        let Ok(record) = session::read(&text) else {
+            continue;
+        };
+        let kind = allowed
+            .iter()
+            .position(|kind| kind.class == record.class && kind.service == record.service);
+        let Some(kind) = kind.filter(|_| record.uid == uid) else {
+            continue;
+        };
+        // Only an open session's processes may ask: an opening one's are
+        // not all in place yet, a closing one's are on their way out; one
+        // without a scope holds none.
+        let group = match record.group() {
+            Some(group) if record.state.open() => group,
+            _ => continue,
+        };
+        let group = roots
+            .groups
+            .join(group.trim_start_matches('/'))
+            .join("cgroup.procs");
+        let listed = present(read(&group))?.unwrap_or_default();
+        let members = members::read(&listed).map_err(|source| Refusal::Unlisted {
+            uid,
+            unit: record.scope.clone().unwrap_or_default(),
+            source,
+        })?;
+        if members.contains(&pid) {
+            return Ok(InSession {
+                kind,
+                id,
+                leader: record.leader == pid,
+            });
+        }
+    }
+    Err(Refusal::Sessionless { pid, uid })
 }
 
 /// Whether process `pid`, running as user `uid`, may ask, and as which
@@ -352,7 +502,10 @@ mod tests {
     use atomos_testkit::peers::written;
 
     use super::logind::State;
-    use super::{Refusal, Roots, UserUnit, group_of, judged_process};
+    use super::{
+        InSession, Refusal, Roots, SessionKind, UserUnit, group_of, judged_process,
+        judged_session_process,
+    };
 
     /// The unit the tests allow, of the desktop's infrastructure.
     const ASKING: UserUnit<'static> = UserUnit {
@@ -374,6 +527,7 @@ mod tests {
         Roots {
             groups: written.groups,
             users: written.users,
+            sessions: written.sessions,
         }
     }
 
@@ -382,6 +536,7 @@ mod tests {
         let machine = Roots::machine();
         assert_eq!(machine.groups, Path::new("/sys/fs/cgroup"));
         assert_eq!(machine.users, Path::new("/run/systemd/users"));
+        assert_eq!(machine.sessions, Path::new("/run/systemd/sessions"));
     }
 
     #[test]
@@ -667,5 +822,177 @@ mod tests {
             said(&Refusal::Gone),
             "the process that connected ended while it was judged"
         );
+    }
+
+    /// The desktop's sessions, the kind the tests allow first.
+    const DESKTOP: SessionKind<'static> = SessionKind {
+        class: "user",
+        service: "atomos-desktop",
+    };
+
+    /// The greeter's, the second.
+    const GREETER: SessionKind<'static> = SessionKind {
+        class: "greeter",
+        service: "atomos-greeter",
+    };
+
+    /// Roots of a test, anew at `at`, with no session yet.
+    fn sessioned(at: &Path) -> Roots {
+        rooted(at, Some("active"), &[])
+    }
+
+    /// Writes logind's record of session `id` -- `record` with its scope
+    /// `session-<id>.scope` -- and the scope's processes `procs`.
+    fn session(roots: &Roots, id: &str, uid: u32, record: &str, procs: &str) {
+        std::fs::write(
+            roots.sessions.join(id),
+            format!("UID={uid}\nSCOPE=session-{id}.scope\n{record}"),
+        )
+        .expect("a record");
+        let scope = roots
+            .groups
+            .join(format!("user.slice/user-{uid}.slice/session-{id}.scope"));
+        std::fs::create_dir_all(&scope).expect("a scope");
+        std::fs::write(scope.join("cgroup.procs"), procs).expect("its processes");
+    }
+
+    /// A record of the desktop's kind led by process 42, in `state`.
+    fn desktop(state: &str) -> String {
+        format!("CLASS=user\nSERVICE=atomos-desktop\nLEADER=42\nSTATE={state}\n")
+    }
+
+    #[test]
+    fn a_session_s_leader_and_its_other_processes_are_found_and_told_apart() {
+        let at = tempfile::tempdir().expect("a directory");
+        let roots = sessioned(at.path());
+        session(&roots, "c1", 1000, &desktop("active"), "42\n43\n");
+        // Its FIFO beside it is no record; the person's service manager's
+        // session beside it, which logind writes without a scope (the DQ-3
+        // spike), holds no process.
+        std::fs::write(roots.sessions.join("c1.ref"), "").expect("a FIFO's place");
+        std::fs::write(
+            roots.sessions.join("1"),
+            "UID=1000\nCLASS=manager-early\nSERVICE=atomos-desktop\nLEADER=42\nSTATE=online\n",
+        )
+        .expect("a record");
+        let found = |pid| judged_session_process(1000, pid, &roots, &[GREETER, DESKTOP]).ok();
+        let expected = |leader| {
+            Some(InSession {
+                kind: 1,
+                id: "c1".to_owned(),
+                leader,
+            })
+        };
+        assert_eq!(found(42), expected(true));
+        assert_eq!(found(43), expected(false));
+        // An online session, not in the foreground, is one too.
+        session(&roots, "c1", 1000, &desktop("online"), "42\n");
+        assert_eq!(found(42), expected(true));
+    }
+
+    #[test]
+    fn a_process_of_no_session_allowed_is_refused_and_said() {
+        let at = tempfile::tempdir().expect("a directory");
+        let at = at.path().join("roots");
+        let refused = |roots: &Roots| {
+            judged_session_process(1000, 42, roots, &[DESKTOP]).map_err(|refusal| said(&refusal))
+        };
+        let sessionless =
+            Err("process 42 of user 1000 is in none of the sessions that may ask".to_owned());
+        // No session at all, and no directory of them.
+        let roots = sessioned(&at);
+        assert_eq!(refused(&roots), sessionless);
+        std::fs::remove_dir(&roots.sessions).expect("removed");
+        assert_eq!(refused(&roots), sessionless);
+        // Of another person; of another class; of another PAM service;
+        // opening or closing; and one whose scope holds others only, or that has no
+        // scope's group at all.
+        let others = [
+            ("1001", desktop("active"), "42\n"),
+            (
+                "1000",
+                "CLASS=greeter\nSERVICE=atomos-desktop\nLEADER=42\nSTATE=active\n".to_owned(),
+                "42\n",
+            ),
+            (
+                "1000",
+                "CLASS=user\nSERVICE=login\nLEADER=42\nSTATE=active\n".to_owned(),
+                "42\n",
+            ),
+            ("1000", desktop("opening"), "42\n"),
+            ("1000", desktop("closing"), "42\n"),
+            ("1000", desktop("active"), "7\n"),
+        ];
+        for (uid, record, procs) in others {
+            let roots = sessioned(&at);
+            session(&roots, "3", uid.parse().expect("a user"), &record, procs);
+            assert_eq!(refused(&roots), sessionless, "{uid} {record}");
+            // The control: as the desktop's session of person 1000 holding
+            // the process, it passes.
+            session(&roots, "3", 1000, &desktop("active"), "42\n");
+            assert!(refused(&roots).is_ok(), "{uid} {record}");
+        }
+        let roots = sessioned(&at);
+        std::fs::write(
+            roots.sessions.join("4"),
+            format!("UID=1000\nSCOPE=session-4.scope\n{}", desktop("active")),
+        )
+        .expect("a record");
+        assert_eq!(refused(&roots), sessionless);
+        // A record gone between the directory's reading and its own -- a
+        // link to nothing, here -- is a session closed.
+        let roots = sessioned(&at);
+        std::os::unix::fs::symlink(at.join("nothing"), roots.sessions.join("5")).expect("a link");
+        assert_eq!(refused(&roots), sessionless);
+    }
+
+    #[test]
+    fn a_record_that_does_not_read_refuses_none_but_its_own() {
+        let at = tempfile::tempdir().expect("a directory");
+        let roots = sessioned(at.path());
+        let found = |pid| judged_session_process(1000, pid, &roots, &[DESKTOP]).ok();
+        // Beside the desktop's session c3: a record that does not read, one
+        // in a state logind does not write, and one that is no file -- each
+        // read before c3, none of them refusing its leader.
+        session(&roots, "c3", 1000, &desktop("active"), "42\n");
+        std::fs::write(roots.sessions.join("c1"), "UID=1000\n").expect("a record");
+        session(&roots, "c2", 1000, &desktop("dormant"), "43\n");
+        std::fs::create_dir(roots.sessions.join("c0")).expect("a directory");
+        let c3 = Some(InSession {
+            kind: 0,
+            id: "c3".to_owned(),
+            leader: true,
+        });
+        assert_eq!(found(42), c3);
+        // The malformed session's own process is in no session that may ask.
+        assert_eq!(found(43), None);
+    }
+
+    #[test]
+    fn what_does_not_read_is_refused_and_said_whole() {
+        let at = tempfile::tempdir().expect("a directory");
+        let at = at.path().join("roots");
+        let refused = |roots: &Roots| {
+            judged_session_process(1000, 42, roots, &[DESKTOP]).map_err(|refusal| said(&refusal))
+        };
+        // A scope's processes that do not read.
+        let roots = sessioned(&at);
+        session(&roots, "c1", 1000, &desktop("active"), "forty-two\n");
+        assert_eq!(
+            refused(&roots),
+            Err(
+                "the processes of user 1000's session-c1.scope do not read: the line \
+                 \"forty-two\" of the group's processes is no process ID"
+                    .to_owned()
+            )
+        );
+        // A directory of records that is none.
+        let roots = sessioned(&at);
+        std::fs::remove_dir(&roots.sessions).expect("removed");
+        std::fs::write(&roots.sessions, "").expect("a file");
+        assert!(matches!(
+            judged_session_process(1000, 42, &roots, &[DESKTOP]),
+            Err(Refusal::Unreadable { .. })
+        ));
     }
 }

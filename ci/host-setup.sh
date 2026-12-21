@@ -62,12 +62,13 @@ who=${SUDO_USER:?run it through sudo, so it knows whose machine it is}
 # kernel's UAPI headers (linux-libc-dev), which atomos-syscall's DRM layout
 # tests hold its declarations to (decision 0157). The Public Suffix List,
 # whose suffixes atomos-dhcp refuses as search domains, read by its tests as
-# an image reads it (decision 0137).
+# an image reads it (decision 0137). Linux-PAM, which the login daemon
+# authenticates through (DQ-12), to link against.
 env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
     libgtk-4-dev libadwaita-1-dev libgtksourceview-5-dev \
     libmpfr-dev libmpc-dev libgmp-dev \
     libegl-dev libgles-dev libgbm-dev libegl-mesa0 libgl1-mesa-dri valgrind \
-    libinput-dev libudev-dev libxkbcommon-dev xkb-data linux-libc-dev \
+    libinput-dev libudev-dev libxkbcommon-dev xkb-data linux-libc-dev libpam0g-dev \
     weston dbus-daemon fonts-dejavu-core adwaita-icon-theme \
     gettext libglib2.0-bin libxml2-utils gnome-calculator \
     libssl-dev liblzma-dev libzstd-dev zlib1g-dev \

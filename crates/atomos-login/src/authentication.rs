@@ -1,0 +1,555 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! One authentication: a PAM transaction of the service [`SERVICE`] for one
+//! account, on a thread of its own -- a transaction belongs to the thread
+//! that started it, and its modules block while they wait for an answer or
+//! delay a failure -- talked to over two channels: the steps it reaches,
+//! and the answers to its prompts.
+//!
+//! The transaction authenticates (`pam_authenticate`), then checks the
+//! account (`pam_acct_mgmt`); a password that has expired is refused, with
+//! what the module says of it, and not changed here: `pam_unix` writes the
+//! shadow file only as root, which the daemon is not. Then it holds PAM to the account it was
+//! started for: a module that changed `PAM_USER` fails the authentication,
+//! so that a session only ever starts as the person who was asked for.
+//!
+//! It fails closed, always (desktop-quality SE-24): an answer that does not
+//! come within the time given, a conversation abandoned, a style of message
+//! PAM's standard does not define, or a module that cannot reach what it
+//! needs (`PAM_AUTHINFO_UNAVAIL`) each end it without success.
+//!
+//! A transaction given up runs on until its module returns: a client that
+//! begins anew while a module still blocks leaves a thread behind. At most
+//! [`MOST_RUNNING`] run at once; a further one is not begun.
+//!
+//! A helper a module starts -- `unix_chkpwd`, a program of `pam_exec`'s --
+//! inherits the thread's signal mask, the daemon's, in which `SIGTERM` and
+//! `SIGINT` are blocked for the main thread to wait for: when the daemon
+//! is stopped, such a helper is ended by the `SIGKILL` systemd sends what
+//! is left of the unit.
+
+use std::cell::RefCell;
+use std::path::{Path, PathBuf};
+use std::rc::Rc;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, SyncSender};
+use std::time::Duration;
+
+use atomos_syscall::pam::{Answer, Conversation, Flags, Item, Message, Pam, Status, Style};
+use zeroize::Zeroizing;
+
+use crate::protocol::{Note, NoteKind, Prompt, PromptStyle};
+
+/// The PAM service: `/etc/pam.d/atomos-login`.
+pub const SERVICE: &str = "atomos-login";
+
+/// The most transactions whose threads run at once: one for each
+/// connection served.
+pub const MOST_RUNNING: usize = crate::server::MOST_CONNECTIONS;
+
+/// A transaction's place among those running, given back when its thread
+/// ends -- or, never made, with the closure that owned it.
+struct Running(Arc<AtomicUsize>);
+
+impl Running {
+    /// A place among `running`, where one of [`MOST_RUNNING`] is free.
+    fn taken(running: &Arc<AtomicUsize>) -> Option<Self> {
+        if running.fetch_add(1, Ordering::SeqCst) >= MOST_RUNNING {
+            running.fetch_sub(1, Ordering::SeqCst);
+            return None;
+        }
+        Some(Self(Arc::clone(running)))
+    }
+}
+
+impl Drop for Running {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, Ordering::SeqCst);
+    }
+}
+
+/// How an authentication ended.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Outcome {
+    /// The person is who the account is, and may log in now.
+    Authenticated,
+    /// A guess failed: a wrong password, or a module's own limit reached.
+    /// It counts against the lockout.
+    Guessed(Status),
+    /// The account may not log in now -- expired, refused, a new password
+    /// refused, or `PAM_USER` changed by a module. No guess was spent.
+    Refused(Status),
+    /// It failed for a reason of the system's, or the conversation was
+    /// abandoned: it failed closed, and no guess was spent.
+    Unavailable(Status),
+}
+
+impl Outcome {
+    /// The outcome of what the transaction ended with.
+    fn of(ended: Result<(), Status>) -> Self {
+        match ended {
+            Ok(()) => Self::Authenticated,
+            Err(
+                status @ (Status::AUTH_ERR
+                | Status::USER_UNKNOWN
+                | Status::MAXTRIES
+                | Status::CRED_INSUFFICIENT),
+            ) => Self::Guessed(status),
+            Err(
+                status @ (Status::ACCT_EXPIRED
+                | Status::PERM_DENIED
+                | Status::AUTHTOK_ERR
+                | Status::NEW_AUTHTOK_REQD),
+            ) => Self::Refused(status),
+            Err(status) => Self::Unavailable(status),
+        }
+    }
+}
+
+/// A step the transaction reached.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Event {
+    /// A module asks: the notes said before, and the prompt.
+    Asked {
+        /// What the modules said since the last step.
+        notes: Vec<Note>,
+        /// What they ask.
+        prompt: Prompt,
+    },
+    /// The transaction ended.
+    Ended {
+        /// What the modules said since the last step.
+        notes: Vec<Note>,
+        /// How it ended.
+        outcome: Outcome,
+    },
+}
+
+/// The conversation of the transaction's thread: notes gathered, each
+/// prompt sent as a step and its answer awaited.
+struct Bridge {
+    /// The notes said since the last step, shared with the thread, which
+    /// sends what is left when the transaction ends.
+    notes: Rc<RefCell<Vec<Note>>>,
+    /// Where the steps go.
+    events: Sender<Event>,
+    /// Where the answers come from.
+    answers: Receiver<Zeroizing<String>>,
+    /// How long an answer is waited for.
+    within: Duration,
+    /// Whether a round has failed: every later one fails too.
+    failed: bool,
+}
+
+impl Conversation for Bridge {
+    fn converse(&mut self, messages: &[Message]) -> Option<Vec<Option<Answer>>> {
+        // A conversation that failed once stays failed: an answer that
+        // came too late for its prompt is never taken for the next one's.
+        if self.failed {
+            return None;
+        }
+        let answers = self.conversed(messages);
+        self.failed = answers.is_none();
+        answers
+    }
+}
+
+impl Bridge {
+    /// One round of the conversation.
+    fn conversed(&mut self, messages: &[Message]) -> Option<Vec<Option<Answer>>> {
+        let mut answers = Vec::with_capacity(messages.len());
+        for message in messages {
+            let style = match message.style {
+                Style::Secret => PromptStyle::Secret,
+                Style::Visible => PromptStyle::Visible,
+                Style::Error | Style::Information => {
+                    let kind = if message.style == Style::Error {
+                        NoteKind::Error
+                    } else {
+                        NoteKind::Information
+                    };
+                    self.notes.borrow_mut().push(Note {
+                        kind,
+                        text: message.text.clone(),
+                    });
+                    answers.push(None);
+                    continue;
+                }
+                Style::Unknown(_) => return None,
+            };
+            let asked = Event::Asked {
+                notes: std::mem::take(&mut *self.notes.borrow_mut()),
+                prompt: Prompt {
+                    style,
+                    text: message.text.clone(),
+                },
+            };
+            self.events.send(asked).ok()?;
+            let mut answer = self.answers.recv_timeout(self.within).ok()?;
+            answers.push(Some(Zeroizing::new(
+                std::mem::take(&mut *answer).into_bytes(),
+            )));
+        }
+        Some(answers)
+    }
+}
+
+/// An authentication under way, from the side that talks to it.
+#[derive(Debug)]
+pub struct Authentication {
+    /// Where the answers go; dropped, it abandons the conversation.
+    answers: SyncSender<Zeroizing<String>>,
+    /// Where the steps come from.
+    events: Receiver<Event>,
+}
+
+/// How a wait for the next step ended without one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Silent {
+    /// No step within the time given.
+    Late,
+    /// The transaction's thread is gone.
+    Gone,
+}
+
+impl Authentication {
+    /// Begins authenticating `account` for `asker` -- the account of the
+    /// caller that asks, which the modules see as `PAM_RUSER` and
+    /// `pam_unix` writes in its line of each failure --, the stack read
+    /// from `/etc/pam.d` or from `confdir` where one is given (a test's);
+    /// each prompt's answer waited for at most `within`. Counted among
+    /// `running` while its thread runs; `None`, and not begun, where
+    /// [`MOST_RUNNING`] do already.
+    #[must_use]
+    pub fn begin(
+        account: &str,
+        asker: &str,
+        confdir: Option<PathBuf>,
+        within: Duration,
+        running: &Arc<AtomicUsize>,
+    ) -> Option<Self> {
+        let place = Running::taken(running)?;
+        let (answers, answered) = std::sync::mpsc::sync_channel(1);
+        let (events, stepped) = std::sync::mpsc::channel();
+        let (account, asker) = (account.to_owned(), asker.to_owned());
+        let spawned = std::thread::Builder::new()
+            .name("pam".to_owned())
+            .spawn(move || {
+                let transaction = Asked {
+                    account: &account,
+                    asker: &asker,
+                    confdir: confdir.as_deref(),
+                };
+                transact(&transaction, answered, &events, within);
+                drop(place);
+            });
+        // A thread that could not be made leaves the steps' channel closed:
+        // the first wait says the transaction is gone, which fails closed.
+        drop(spawned);
+        Some(Self {
+            answers,
+            events: stepped,
+        })
+    }
+
+    /// The next step, waited for at most `within`.
+    ///
+    /// # Errors
+    ///
+    /// [`Silent`]: none came in time, or the transaction is gone.
+    pub fn next(&self, within: Duration) -> Result<Event, Silent> {
+        self.events
+            .recv_timeout(within)
+            .map_err(|error| match error {
+                RecvTimeoutError::Timeout => Silent::Late,
+                RecvTimeoutError::Disconnected => Silent::Gone,
+            })
+    }
+
+    /// Hands the transaction the answer to its prompt; `false` where it
+    /// no longer waits for one.
+    #[must_use]
+    pub fn answer(&self, answer: Zeroizing<String>) -> bool {
+        self.answers.try_send(answer).is_ok()
+    }
+}
+
+/// What a transaction is asked: for whom, by whom, and with which stacks.
+struct Asked<'a> {
+    /// The account authenticated.
+    account: &'a str,
+    /// The account of the caller that asks.
+    asker: &'a str,
+    /// The stacks' directory, a test's; `None` for `/etc/pam.d`.
+    confdir: Option<&'a Path>,
+}
+
+/// The transaction, on its own thread, to its end.
+fn transact(
+    asked: &Asked<'_>,
+    answers: Receiver<Zeroizing<String>>,
+    events: &Sender<Event>,
+    within: Duration,
+) {
+    let notes = Rc::new(RefCell::new(Vec::new()));
+    let bridge = Bridge {
+        notes: Rc::clone(&notes),
+        events: events.clone(),
+        answers,
+        within,
+        failed: false,
+    };
+    let ended =
+        Pam::start(SERVICE, Some(asked.account), bridge, asked.confdir).and_then(|mut pam| {
+            pam.set_item(Item::RemoteUser, asked.asker)?;
+            authenticated(pam, asked.account)
+        });
+    // The other side may be gone: then nobody waits for the end.
+    let _ = events.send(Event::Ended {
+        notes: notes.take(),
+        outcome: Outcome::of(ended),
+    });
+}
+
+/// The person authenticated, the account checked, and PAM still holding
+/// the account asked for.
+fn authenticated(mut pam: Pam, account: &str) -> Result<(), Status> {
+    let flags = Flags::DISALLOW_NULL_AUTHTOK;
+    pam.authenticate(flags)?;
+    // An expired password is refused, not changed: `pam_unix` writes the
+    // shadow file only as root, which the daemon is not.
+    pam.acct_mgmt(flags)?;
+    same_account(pam.user()?.as_deref(), account)
+}
+
+/// Whether PAM still holds `account`: a module that changed `PAM_USER`
+/// is refused (`PAM_PERM_DENIED`).
+fn same_account(held: Option<&str>, account: &str) -> Result<(), Status> {
+    if held == Some(account) {
+        Ok(())
+    } else {
+        Err(Status::PERM_DENIED)
+    }
+}
+
+/// The status an authentication's outcome is said with in the journal.
+#[must_use]
+pub fn said(outcome: Outcome) -> String {
+    match outcome {
+        Outcome::Authenticated => "authenticated".to_owned(),
+        Outcome::Guessed(status) => format!("failed ({})", status.name()),
+        Outcome::Refused(status) => format!("refused ({})", status.name()),
+        Outcome::Unavailable(status) => format!("failed closed ({})", status.name()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::cell::RefCell;
+    use std::rc::Rc;
+    use std::time::Duration;
+
+    use atomos_syscall::pam::{Conversation as _, Message, Status, Style};
+    use zeroize::Zeroizing;
+
+    use super::{Authentication, Bridge, Event, Outcome, Silent, said, same_account};
+    use crate::protocol::{Note, NoteKind, Prompt, PromptStyle};
+
+    fn message(style: Style, text: &str) -> Message {
+        Message {
+            style,
+            text: text.to_owned(),
+        }
+    }
+
+    #[test]
+    fn a_transaction_that_says_nothing_is_late_and_one_gone_is_gone() {
+        let (events, stepped) = std::sync::mpsc::channel();
+        let (answers, _answered) = std::sync::mpsc::sync_channel(1);
+        let authentication = Authentication {
+            answers,
+            events: stepped,
+        };
+        assert_eq!(
+            authentication.next(Duration::from_millis(10)).err(),
+            Some(Silent::Late)
+        );
+        drop(events);
+        assert_eq!(
+            authentication.next(Duration::from_millis(10)).err(),
+            Some(Silent::Gone)
+        );
+    }
+
+    #[test]
+    fn notes_go_with_the_next_prompt_and_its_answer_comes_back() {
+        let (events, stepped) = std::sync::mpsc::channel();
+        let (answers, answered) = std::sync::mpsc::sync_channel(1);
+        let mut bridge = Bridge {
+            notes: Rc::new(RefCell::new(Vec::new())),
+            events,
+            answers: answered,
+            within: atomos_testkit::timeout::Timeout::Answer.duration(),
+            failed: false,
+        };
+        answers
+            .send(Zeroizing::new("right".to_owned()))
+            .expect("sent");
+        let given = bridge
+            .converse(&[
+                message(Style::Information, "Welcome"),
+                message(Style::Error, "Caps Lock is on"),
+                message(Style::Secret, "Password: "),
+            ])
+            .expect("answered");
+        assert_eq!(given.len(), 3);
+        assert!(given[0].is_none() && given[1].is_none());
+        assert_eq!(given[2].as_deref().map(Vec::as_slice), Some(&b"right"[..]));
+        assert_eq!(
+            stepped.try_recv(),
+            Ok(Event::Asked {
+                notes: vec![
+                    Note {
+                        kind: NoteKind::Information,
+                        text: "Welcome".to_owned()
+                    },
+                    Note {
+                        kind: NoteKind::Error,
+                        text: "Caps Lock is on".to_owned()
+                    },
+                ],
+                prompt: Prompt {
+                    style: PromptStyle::Secret,
+                    text: "Password: ".to_owned()
+                },
+            })
+        );
+    }
+
+    /// A bridge waiting `within` for an answer, with the ends of its
+    /// channels: where answers go in, and where steps come out.
+    fn bridged(
+        within: Duration,
+    ) -> (
+        Bridge,
+        std::sync::mpsc::SyncSender<Zeroizing<String>>,
+        std::sync::mpsc::Receiver<Event>,
+    ) {
+        let (events, stepped) = std::sync::mpsc::channel();
+        let (answers, answered) = std::sync::mpsc::sync_channel(1);
+        let bridge = Bridge {
+            notes: Rc::new(RefCell::new(Vec::new())),
+            events,
+            answers: answered,
+            within,
+            failed: false,
+        };
+        (bridge, answers, stepped)
+    }
+
+    #[test]
+    fn a_conversation_fails_closed() {
+        let within = Duration::from_millis(10);
+        // A style the standard does not define.
+        let (mut bridge, _answers, _stepped) = bridged(within);
+        assert!(
+            bridge
+                .converse(&[message(Style::Unknown(7), "?")])
+                .is_none()
+        );
+        // No answer in time.
+        let (mut bridge, _answers, _stepped) = bridged(within);
+        assert!(
+            bridge
+                .converse(&[message(Style::Visible, "Name: ")])
+                .is_none()
+        );
+        // The answers' side gone; the steps' side gone.
+        let (mut bridge, answers, _stepped) = bridged(within);
+        drop(answers);
+        assert!(
+            bridge
+                .converse(&[message(Style::Visible, "Name: ")])
+                .is_none()
+        );
+        let (mut bridge, _answers, stepped) = bridged(within);
+        drop(stepped);
+        assert!(
+            bridge
+                .converse(&[message(Style::Secret, "Password: ")])
+                .is_none()
+        );
+    }
+
+    #[test]
+    fn an_answer_too_late_for_its_prompt_is_never_taken_for_the_next() {
+        let (mut bridge, answers, _stepped) = bridged(Duration::from_millis(10));
+        assert!(
+            bridge
+                .converse(&[message(Style::Secret, "Password: ")])
+                .is_none()
+        );
+        // The late answer comes, and a module asks again: the conversation
+        // stays failed, and the answer is never judged.
+        answers
+            .send(Zeroizing::new("late".to_owned()))
+            .expect("sent");
+        assert!(
+            bridge
+                .converse(&[message(Style::Secret, "Code: ")])
+                .is_none()
+        );
+    }
+
+    #[test]
+    fn an_outcome_is_a_guess_a_refusal_or_a_failure_of_the_system_s() {
+        assert_eq!(Outcome::of(Ok(())), Outcome::Authenticated);
+        for status in [
+            Status::AUTH_ERR,
+            Status::USER_UNKNOWN,
+            Status::MAXTRIES,
+            Status::CRED_INSUFFICIENT,
+        ] {
+            assert_eq!(Outcome::of(Err(status)), Outcome::Guessed(status));
+        }
+        for status in [
+            Status::ACCT_EXPIRED,
+            Status::PERM_DENIED,
+            Status::AUTHTOK_ERR,
+            Status::NEW_AUTHTOK_REQD,
+        ] {
+            assert_eq!(Outcome::of(Err(status)), Outcome::Refused(status));
+        }
+        for status in [
+            Status::AUTHINFO_UNAVAIL,
+            Status::CONV_ERR,
+            Status::SYSTEM_ERR,
+        ] {
+            assert_eq!(Outcome::of(Err(status)), Outcome::Unavailable(status));
+        }
+        assert_eq!(said(Outcome::Authenticated), "authenticated");
+        assert_eq!(
+            said(Outcome::Guessed(Status::AUTH_ERR)),
+            "failed (PAM_AUTH_ERR)"
+        );
+        assert_eq!(
+            said(Outcome::Refused(Status::ACCT_EXPIRED)),
+            "refused (PAM_ACCT_EXPIRED)"
+        );
+        assert_eq!(
+            said(Outcome::Unavailable(Status::CONV_ERR)),
+            "failed closed (PAM_CONV_ERR)"
+        );
+    }
+
+    #[test]
+    fn a_module_that_changed_the_account_is_refused() {
+        assert_eq!(same_account(Some("alice"), "alice"), Ok(()));
+        assert_eq!(
+            same_account(Some("root"), "alice"),
+            Err(Status::PERM_DENIED)
+        );
+        assert_eq!(same_account(None, "alice"), Err(Status::PERM_DENIED));
+    }
+}

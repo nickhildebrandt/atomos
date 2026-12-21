@@ -44,6 +44,7 @@ mod tests {
         Roots {
             groups: written.groups,
             users: written.users,
+            sessions: written.sessions,
         }
     }
 

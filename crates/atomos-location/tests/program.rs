@@ -92,6 +92,7 @@ fn peers(directory: &Path, state: Option<&str>) -> Roots {
     Roots {
         groups: written.groups,
         users: written.users,
+        sessions: written.sessions,
     }
 }
 
