@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: CC0-1.0 -->
+<!-- Ported from GNOME Camera's AppStream metainfo (Snapshot, main at 6a81ba8); its
+     screenshots and release notes are upstream's and not ported. -->
+<component type="desktop-application">
+  <id>de.ts13.atomos.Camera</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-or-later</project_license>
+  <name>Camera</name>
+  <summary>Take pictures and videos</summary>
+  <description>
+    <p>
+      Take pictures and videos on your computer, tablet, or phone.
+    </p>
+  </description>
+  <branding>
+    <color type="primary" scheme_preference="light">#62a0ea</color>
+    <color type="primary" scheme_preference="dark">#9141ac</color>
+  </branding>
+  <supports>
+    <control>keyboard</control>
+    <control>pointing</control>
+    <control>touch</control>
+  </supports>
+  <requires>
+    <display_length compare="ge">360</display_length>
+  </requires>
+  <developer id="de.ts13.atomos">
+    <name translate="no">atomos</name>
+  </developer>
+  <url type="homepage">https://atomos.ts13.de</url>
+  <url type="vcs-browser">https://github.com/nickhildebrandt/atomos</url>
+  <translation type="gettext">atomos-camera</translation>
+  <launchable type="desktop-id">de.ts13.atomos.Camera.desktop</launchable>
+  <provides>
+    <binary>atomos-camera</binary>
+  </provides>
+  <content_rating type="oars-1.1" />
+  <custom>
+    <value key="Purism::form_factor">mobile</value>
+  </custom>
+</component>

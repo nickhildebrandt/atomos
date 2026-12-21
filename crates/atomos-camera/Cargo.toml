@@ -1,0 +1,56 @@
+[package]
+name = "atomos-camera"
+version.workspace = true
+edition.workspace = true
+license = "GPL-3.0-or-later"
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The Camera of the atomos Desktop: GNOME Camera ported to Rust on GTK 4, libadwaita and GStreamer, reaching the camera through the Camera portal and PipeWire"
+
+# The window, the portal's answers, the cameras plugged in and out, the
+# pictures and videos taken from a test source, on a headless display: GTK
+# on one thread, the harness's (decision 0104).
+[[test]]
+name = "window"
+harness = false
+
+[dependencies]
+adw = { workspace = true }
+# The camera model: which camera and which of its modes, the names, the
+# profiles, the orientation and the states of capture, without a screen.
+atomos-camera-model = { workspace = true }
+# The application's skeleton, its common actions and keys, the primary
+# menu's standard group, help, translations, settings, the window's state,
+# and the about and shortcuts dialogs every app of the atomos Desktop is
+# built on.
+atomos-desktop-kit = { workspace = true }
+# The desktop's one message type and its one way of filling a translated
+# message's placeholders.
+atomos-gettext = { workspace = true }
+# A failure said whole, with every cause under it (§5d rule 39).
+atomos-journal = { workspace = true }
+# The version and commit `--version` prints (decision 0068).
+atomos-version = { workspace = true }
+gio = { workspace = true }
+glib = { workspace = true }
+# The camera's stream from PipeWire, the viewfinder, the pictures' and the
+# videos' encoders and the device provider the cameras are listed by.
+gstreamer = { workspace = true }
+gtk = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# The headless display, the harness, the reference pictures and the
+# accessibility trees of the UI tests (decision 0104).
+atomos-desktop-testkit = { workspace = true }
+# The bounds of the tests' waits (§5d rule 35).
+atomos-testkit = { workspace = true }
+# The duration and codecs of a video the tests recorded, as a player reads
+# them.
+gstreamer-pbutils = { workspace = true }
+# The directories the tests write pictures and videos into (§5d rule 31).
+tempfile = { workspace = true }
+
+[lints]
+workspace = true

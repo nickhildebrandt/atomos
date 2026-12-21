@@ -1,0 +1,295 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! The Camera on a headless display: the portal's answers and the pages
+//! they lead to, the viewfinder of a camera the tests' provider lists,
+//! pictures and videos taken from a live test pattern and a test tone,
+//! cameras plugged in, out and switched, a camera on a `PipeWire` daemon of
+//! the test's own reached through the portal's remote, a window closed
+//! while it records,
+//! the failures a person is told of, the keys, the command line, and the
+//! window held to the rulebook's interaction patterns (§23).
+//!
+//! Pictures and videos go to a directory of the test's own. The reference
+//! pictures and the accessibility trees are under `tests/golden/<topic>/`;
+//! `ATOMOS_BLESS=1` writes them anew.
+
+use std::path::{Path, PathBuf};
+use std::process::ExitCode;
+use std::time::{Duration, Instant};
+
+use adw::prelude::*;
+use atomos_camera::application;
+use atomos_camera::devices::Devices;
+use atomos_camera::places::Places;
+use atomos_camera::settings;
+use atomos_camera::window::Window;
+use atomos_camera_model::capture::State;
+use atomos_desktop_testkit::harness::Harness;
+use atomos_desktop_testkit::{accessibility, picture};
+use atomos_testkit::timeout::Timeout;
+
+pub(crate) use common::portal::{self, Answers};
+pub(crate) use common::provider::{self, Plugged, Sends};
+
+#[path = "window/access.rs"]
+mod access;
+#[path = "window/application.rs"]
+mod application_run;
+#[path = "window/capture.rs"]
+mod capture;
+mod common;
+#[path = "window/devices.rs"]
+mod devices;
+#[path = "window/pipewire.rs"]
+mod pipewire;
+
+fn main() -> ExitCode {
+    let mut tests = Vec::new();
+    tests.extend(access::access_tests());
+    tests.extend(capture::capture_tests());
+    tests.extend(devices::devices_tests());
+    tests.extend(pipewire::pipewire_tests());
+    tests.extend(application_run::application_tests());
+    // The app's own data first, where its icons are found.
+    Harness::new(tests)
+        .schemas(fixture("settings"))
+        .data(concat!(env!("CARGO_MANIFEST_DIR"), "/data"))
+        .run()
+        .unwrap_or_else(|error| panic!("{}", said(&error)))
+}
+
+/// A fixture directory of this target's.
+pub(crate) fn fixture(topic: &str) -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures")
+        .join(topic)
+}
+
+/// A golden of this target's.
+pub(crate) fn golden(topic: &str, file: &str) -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/golden")
+        .join(topic)
+        .join(file)
+}
+
+/// An error said whole.
+pub(crate) fn said(error: &dyn std::error::Error) -> String {
+    atomos_journal::said(error)
+}
+
+thread_local! {
+    /// The Camera: one per process, as GApplication exports one object per
+    /// identifier on the bus.
+    static APPLICATION: adw::Application = application::application();
+}
+
+/// The Camera, registered: its startup has run.
+pub(crate) fn registered() -> adw::Application {
+    provider::registered();
+    let application = APPLICATION.with(Clone::clone);
+    application
+        .register(gio::Cancellable::NONE)
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    application
+}
+
+/// The settings, reset to their defaults.
+pub(crate) fn fresh_settings() -> gio::Settings {
+    let settings = gio::Settings::new(settings::SCHEMA);
+    if let Some(schema) = settings.settings_schema() {
+        for key in schema.list_keys() {
+            settings.reset(&key);
+        }
+    }
+    settings
+}
+
+/// A directory of the test's own under the target directory, removed
+/// when it ends (CONTRIBUTING.md section 5d, rule 31).
+pub(crate) fn scratch(prefix: &str) -> tempfile::TempDir {
+    tempfile::Builder::new()
+        .prefix(prefix)
+        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+        .unwrap_or_else(|error| panic!("{}", said(&error)))
+}
+
+/// The places of a test under `root`.
+pub(crate) fn places(root: &Path) -> Places {
+    Places::new(root.join("Pictures"), root.join("Videos"))
+}
+
+/// The tests' devices: their provider, and a live test tone for the
+/// microphone.
+pub(crate) const TESTED: Devices = Devices {
+    provider: provider::NAME,
+    microphone: tone,
+};
+
+/// A live test tone, for the microphone.
+pub(crate) fn tone() -> Result<gstreamer::Element, glib::BoolError> {
+    gstreamer::ElementFactory::make("audiotestsrc")
+        .property("is-live", true)
+        .property("volume", 0.1)
+        .build()
+}
+
+/// A front camera.
+pub(crate) const FRONT: Plugged = Plugged {
+    location: Some("front"),
+    ..Plugged::camera("libcamera_front", "Front Camera")
+};
+
+/// A back camera, mounted a quarter turn.
+pub(crate) const BACK: Plugged = Plugged {
+    location: Some("back"),
+    rotation: Some("90"),
+    ..Plugged::camera("libcamera_back", "Back Camera")
+};
+
+/// A USB camera, of no known location.
+pub(crate) const USB: Plugged = Plugged::camera("v4l2_input.usb", "USB Camera");
+
+/// A window of the Camera on `places`, with `cameras` plugged in and the
+/// portal answering `answers`, presented and its camera asked for, from
+/// the given `settings`.
+pub(crate) fn opened_with(
+    places: Places,
+    cameras: &[Plugged],
+    answers: Answers,
+    devices: Devices,
+    settings: &gio::Settings,
+) -> Window {
+    let application = registered();
+    provider::stopped();
+    provider::plug(cameras);
+    portal::answer(answers);
+    let window = Window::new(&application, settings, places, devices);
+    // Not drawn until it settles: the page asking the portal spins.
+    window.present();
+    window.open();
+    until("the portal answers", || window.state() != State::Asking);
+    window
+}
+
+/// A window with `cameras` and the portal granting them, its camera shown.
+pub(crate) fn opened(places: Places, cameras: &[Plugged]) -> Window {
+    let window = opened_with(places, cameras, Answers::Granted, TESTED, &fresh_settings());
+    if !cameras.is_empty() {
+        streaming(&window);
+    }
+    window
+}
+
+/// Runs the main context until the window's camera streams.
+pub(crate) fn streaming(window: &Window) {
+    until(
+        &format!("the camera streams (from {:?})", window.state()),
+        || window.state() == State::Viewing,
+    );
+}
+
+/// Runs the main context until nothing is pending.
+pub(crate) fn settled() {
+    let context = glib::MainContext::default();
+    while context.iteration(false) {}
+}
+
+/// Runs the main context until `done`, an answer's timeout at most.
+pub(crate) fn until(what: &str, done: impl Fn() -> bool) {
+    let deadline = Instant::now() + Timeout::Answer.duration();
+    let context = glib::MainContext::default();
+    while !done() {
+        assert!(Instant::now() < deadline, "{what} did not happen in time");
+        context.iteration(false);
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    settled();
+}
+
+/// Runs the main context for `seconds` seconds, as a recording runs.
+pub(crate) fn running(seconds: u64) {
+    let end = Instant::now() + Duration::from_secs(seconds);
+    let context = glib::MainContext::default();
+    while Instant::now() < end {
+        context.iteration(false);
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
+/// Every widget under `root`, depth first.
+pub(crate) fn descendants(root: &gtk::Widget) -> Vec<gtk::Widget> {
+    let mut found = Vec::new();
+    let mut child = root.first_child();
+    while let Some(widget) = child {
+        child = widget.next_sibling();
+        found.extend(descendants(&widget));
+        found.push(widget);
+    }
+    found
+}
+
+/// A part of a widget's template, by its identifier.
+pub(crate) fn part<T: IsA<gtk::Widget>>(root: &impl IsA<gtk::Widget>, identifier: &str) -> T {
+    descendants(root.upcast_ref())
+        .into_iter()
+        .find(|widget| widget.buildable_id().as_deref() == Some(identifier))
+        .and_then(|widget| widget.downcast::<T>().ok())
+        .unwrap_or_else(|| panic!("no {identifier}"))
+}
+
+/// Runs the main context until a toast of the window says `words`.
+pub(crate) fn toasted(window: &Window, words: &str) {
+    until(&format!("a toast saying {words:?}"), || {
+        descendants(window.upcast_ref())
+            .into_iter()
+            .filter_map(|widget| widget.downcast::<gtk::Label>().ok())
+            .any(|label| label.label().contains(words))
+    });
+}
+
+/// Activates `action` on `widget`, as its key or button does.
+pub(crate) fn act(widget: &impl IsA<gtk::Widget>, action: &str, target: Option<&glib::Variant>) {
+    WidgetExt::activate_action(widget, action, target)
+        .unwrap_or_else(|error| panic!("{action}: {}", said(&error)));
+    settled();
+}
+
+/// The files in `directory`, by name.
+pub(crate) fn files(directory: &Path) -> Vec<PathBuf> {
+    let mut found: Vec<PathBuf> = std::fs::read_dir(directory)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|entry| entry.path())
+        .collect();
+    found.sort();
+    found
+}
+
+/// The window's picture and tree compared with the goldens of `topic`, and
+/// no control unnamed.
+pub(crate) fn drawn_and_named(window: &Window, topic: &str) {
+    // Drawn at once: a live viewfinder's next frame is drawn while the main
+    // context runs, and a window waiting for it draws nothing of its own.
+    picture::presented(window).unwrap_or_else(|error| panic!("{}", said(&error)));
+    let drawn = picture::rendered(window).unwrap_or_else(|error| panic!("{}", said(&error)));
+    picture::compare(&drawn, &golden(topic, "window.png"))
+        .unwrap_or_else(|error| panic!("{topic}: {}", said(&error)));
+    let tree = accessibility::tree(window);
+    accessibility::compare(&tree, &golden(topic, "tree.txt"))
+        .unwrap_or_else(|error| panic!("{topic}: {}", said(&error)));
+    assert_eq!(
+        accessibility::unnamed(window),
+        Vec::<String>::new(),
+        "{topic}"
+    );
+}
+
+/// Closes `window` and runs the main context until it is gone.
+pub(crate) fn closed(window: &Window) {
+    window.close();
+    until("the window closes", || !window.is_visible());
+    window.destroy();
+    settled();
+}

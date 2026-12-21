@@ -1,0 +1,24 @@
+[package]
+name = "atomos-camera-model"
+version.workspace = true
+edition.workspace = true
+license = "GPL-3.0-or-later"
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The Camera's model, without a screen: GNOME Camera's choice of a camera and its mode, the pictures' and videos' names and profiles, their orientation and the states of capture ported"
+
+[dependencies]
+# The desktop's one message type, which the program names and fills
+# translations with too: Apache-licensed and GTK-free, so the model stays
+# free of GTK.
+atomos-gettext = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# An error a test reports, said with every cause under it (§5d rule 39).
+atomos-journal = { workspace = true }
+proptest = { workspace = true }
+
+[lints]
+workspace = true

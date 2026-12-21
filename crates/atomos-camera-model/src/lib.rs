@@ -1,0 +1,36 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! The Camera's model, without a screen: what GNOME Camera (Snapshot,
+//! `main` at 6a81ba8908c2) and its camera library Aperture decide without
+//! `GStreamer`, `PipeWire` or GTK, ported to Rust.
+//!
+//! Upstream decides these inside its widgets and its `GStreamer` caps; here
+//! each is a value or a pure function the program (`atomos-camera`) asks,
+//! tested without a display or a camera:
+//!
+//! - which camera: the [`camera`]s `PipeWire` describes, the infrared ones
+//!   left out, in one order, the one chosen first and the one after it;
+//! - how it is read: the [`mode`] -- size, rate and pixel format -- the
+//!   viewfinder and every capture use, and the bit rate a video is
+//!   encoded at;
+//! - how a frame is turned: the [`orientation`] that corrects a sensor's
+//!   mounting, and the mirror the viewfinder alone shows;
+//! - what a capture is: its [`naming`] and its [`profile`], the encoders,
+//!   containers and settings of a picture and a video;
+//! - what may happen next: the [`capture`]'s states and the commands each
+//!   allows;
+//! - what a person reads: the [`text`] of every message, untranslated.
+//!
+//! The crate translates nothing: every message is upstream's untranslated
+//! `msgid`, which the program looks up in the catalogues it inherits.
+
+#![forbid(unsafe_code)]
+#![warn(missing_docs)]
+
+pub mod camera;
+pub mod capture;
+pub mod mode;
+pub mod naming;
+pub mod orientation;
+pub mod profile;
+pub mod text;

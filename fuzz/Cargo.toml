@@ -128,6 +128,9 @@ atomos-multiprecision = { path = "../crates/atomos-multiprecision" }
 atomos-clocks-model = { path = "../crates/atomos-clocks-model" }
 # The Sound Recorder's waveform cache (`read_waveform`).
 atomos-sound-recorder-model = { path = "../crates/atomos-sound-recorder-model" }
+# The cameras PipeWire lists, as the Camera describes and chooses them
+# (`describe_camera`).
+atomos-camera-model = { path = "../crates/atomos-camera-model" }
 # An archive the Archive Manager opens, tests and extracts
 # (`extract_archive`).
 atomos-archive-manager-model = { path = "../crates/atomos-archive-manager-model" }
@@ -563,6 +566,10 @@ path = "targets/read_clocks_records.rs"
 [[bin]]
 name = "read_waveform"
 path = "targets/read_waveform.rs"
+
+[[bin]]
+name = "describe_camera"
+path = "targets/describe_camera.rs"
 
 [[bin]]
 name = "extract_archive"
