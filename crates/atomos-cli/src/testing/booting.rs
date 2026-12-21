@@ -104,7 +104,7 @@ impl Boot<'_> {
     fn beside_it(
         &self,
         at: &Path,
-        providers: &[(usize, atomos_pppoe::Concentrator)],
+        providers: &[(usize, atomos_provider_simulator::Concentrator)],
     ) -> Result<Besides> {
         use std::fmt::Write as _;
         let carried = self.carried;
@@ -309,7 +309,7 @@ impl Boot<'_> {
         waited: impl FnOnce(
             &qemu::Machine<'_>,
             Option<&qemu::Machine<'_>>,
-            &[(&str, &atomos_pppoe::Concentrator)],
+            &[(&str, &atomos_provider_simulator::Concentrator)],
         ) -> Result<T>,
     ) -> Result<T> {
         let carried = self.carried;
@@ -405,7 +405,7 @@ impl Boot<'_> {
         )
         .map_err(|why| anyhow!("{}: {why}", self.display))?;
         image.stood_in = carried.stood_in(at, "image", self.display)?;
-        let dialled: Vec<(&str, &atomos_pppoe::Concentrator)> = carried
+        let dialled: Vec<(&str, &atomos_provider_simulator::Concentrator)> = carried
             .providers
             .iter()
             .zip(&providers)
@@ -530,7 +530,7 @@ fn providers(
     carried: &Carried,
     shadow: Option<&Shadow>,
     run: &Path,
-) -> Result<Vec<(usize, atomos_pppoe::Concentrator)>> {
+) -> Result<Vec<(usize, atomos_provider_simulator::Concentrator)>> {
     carried
         .providers
         .iter()
@@ -567,12 +567,12 @@ fn providers(
             // cryptography standard of 2026-12-13) -- an image that agrees
             // never has its session -- and then PAP or CHAP, whichever the
             // image asks for, CHAP where it asks for neither.
-            let concentrator = atomos_pppoe::Concentrator::start(
+            let concentrator = atomos_provider_simulator::Concentrator::start(
                 &at,
-                atomos_pppoe::Terms {
+                atomos_provider_simulator::Terms {
                     account: provider.account.clone(),
                     password: SecretBox::new(Box::from(password.expose_secret().as_slice())),
-                    proof: atomos_pppoe::Proof::EapMd5,
+                    proof: atomos_provider_simulator::Proof::EapMd5,
                     beyond: true,
                 },
             )
@@ -795,7 +795,7 @@ pub(super) fn asked_by_both(
     carried: &Carried,
     run: &Path,
     (image, prober): (&qemu::Machine<'_>, Option<&qemu::Machine<'_>>),
-    dialled: &[(&str, &atomos_pppoe::Concentrator)],
+    dialled: &[(&str, &atomos_provider_simulator::Concentrator)],
 ) -> Result<(String, String, Vec<Disturbed>)> {
     let route = output.route(format!("Test {display}"));
     let standing = prober.map(|_| {

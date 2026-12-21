@@ -1,0 +1,426 @@
+# 0145 -- The PPPoE client: a sans-IO protocol crate, a client automaton, and a provider simulator
+
+**Date:** 2026-12-20 · **Status:** accepted 2026-12-20 by the coordinator,
+within the owner's decisions: A-7 (CHAP the default, PAP NAKed, any other
+method only with a written acknowledgement), M4.29 (MS-CHAPv1 and EAP-MD5
+always refused), own Rust for PPPoE and no cryptography of our own (MD5
+from OpenSSL as a named row of the policy), and the owner's split by role
+(voice, 2026-12-20, through the coordinator), and IPv4 inside and outside
+(F06, the owner, 2026-12-15; Q-570 keeps a router's uplink there) ·
+**Amended** 2026-12-21 by the independent review's fixes (below) ·
+**Built on** `feat/pppoe-client` (roadmap M21.9, the protocol half) ·
+**Measured:**
+[measurement 0134](../measurements/0134-the-pppoe-client-s-reconnection.md) ·
+**Open:** [Q-547](../QUESTIONS.md) · **Paragraphs:** §3, §5, §5d, §7
+
+## Context
+
+atomos replaces pppd and its rp-pppoe plugin with its own Rust (roadmap
+M21.9, the Network Manager research §11.1 row 21.9). A PPPoE session is
+two protocols on top of each other: discovery (RFC 2516: PADI, PADO, PADR,
+PADS, PADT) finds an access concentrator and a session number, and PPP
+(RFC 1661) runs LCP, an authentication protocol (RFC 1334 PAP, RFC 1994
+CHAP), and the network control protocols (RFC 1332 IPCP; RFC 5072 IPv6CP,
+which atomos does not open) over it. The kernel carries the session's
+frames once it is told the session (`AF_PPPOX`, `/dev/ppp`); deciding what
+to say is user space's.
+
+The test provider that `atomos test` dials (`Concentrator`, decision of
+M4.29) already spoke this protocol, from its own side, in `atomos-pppoe`.
+A client written beside it would have held a second codec.
+
+## Decision
+
+### Three crates, by role
+
+| Crate | Role | Depends on |
+| --- | --- | --- |
+| `atomos-pppoe` | The protocol, both sides: the codec of Ethernet, discovery, session and PPP frames (`ethernet`, `discovery`, `session`, `ppp`) and RFC 1661's option negotiation automaton (`negotiation`). Sans-IO: no socket, no clock, no thread. | `thiserror` |
+| `atomos-network-pppoe` | The client, product: discovery, LCP, the method A-7 admits, IPCP for IPv4 alone, the watch of the line and the dialling again, driven by events and answering with actions. One of the Network Manager's engines. | `atomos-pppoe`, `atomos-cryptography`, `zeroize` |
+| `atomos-provider-simulator` | Test code, never shipped: the concentrator `atomos test` and the client's end-to-end tests dial, on a QEMU guest's network or a Unix datagram pair. | `atomos-pppoe`, `atomos-cryptography`, `atomos-qemu` |
+
+The names follow CONTRIBUTING §5's rule that a crate is named for what it
+is, in the vocabulary of its field: `pppoe` is the protocol's own name;
+`network-` puts the client in the Network Manager's family beside
+`atomos-network-manager` and `atomos-network-plan`; `provider-simulator` says
+what the test side is to the machine -- its provider -- and that it is a
+simulation, not a concentrator anybody could run. The old `Concentrator`
+moved there unchanged in behaviour; its codec is the protocol crate's, so
+no frame is read or written in two places.
+
+The simulator still runs LCP and IPCP by hand rather than on
+`negotiation::Negotiator`: roadmap M21.34 moves it (below).
+
+The split differs from `atomos-dhcp` (decision 0137), one crate with the
+codec and the client whose test server lives in `atomos-testd`. The
+owner's question of 2026-12-20 -- is `atomos-pppoe` our own pppd, or a
+test simulator? -- asked for product and test sorted visibly (Q-597); the
+coordinator's split answered it. With M21.34 the protocol crate holds what
+both sides run, the table included. Which shape every engine takes is the
+written engine pattern's to settle (Q-339's repository standards); the
+step and the randomness are already one (next).
+
+### The client is an automaton of events and actions
+
+`Client::step(now, event, random) -> Vec<Action>`, the shape of
+`atomos-dhcp`'s client (decision 0137). The events are the driver's:
+`Start`, `Stop`, `Renew`, a discovery frame, a PPP packet of the session,
+a timer that expired, and `EchoDue { received_idle }` (the kernel's idle
+time of the channel, `PPPIOCGIDLE`). The actions are: send a discovery
+frame, send a PPP packet into the session, arm or disarm one of ten named
+timers, and report a fact. `now` is the driver's monotonic clock; it
+measures round trips and a session's age and is never compared with the
+wall clock. The client never opens a socket, never sleeps, and never
+writes to the kernel: everything it learns is a `Fact` (`Discovered`,
+`Link`, `Authenticated`, `Ipv4`, `Withdrawn`, `Ended`, `Noted`).
+
+**Randomness** comes with each step, as `&mut dyn Randomness` -- one
+method, `fill(&mut [u8])`, infallible, the same trait shape as
+`atomos-dhcp`'s. Each value is drawn where it is chosen: a magic number, a
+Host-Uniq, the spread of a wait. Nothing is drawn ahead and handed out
+again, so no value comes round in a long discovery or negotiation (the
+review's finding 7). The engine hands the kernel's (`getrandom(2)`,
+`atomos-syscall`'s `random`): none of these values is a secret, and a
+machine whose kernel gives no randomness is not dialling.
+
+**A PPP packet to send is a `Packet`**, not a byte vector: wiped when it
+goes, and printed by its protocol and length alone. A PAP request carries
+the password, and an action is printed where a test fails or a driver
+logs; every copy on the way to it is wiped too (the review's finding 5).
+
+Why: the same automaton runs under the reconciler, under a test harness
+that plays the concentrator frame by frame, under a fuzzer that feeds it
+any sequence (`dial_pppoe`), and over a real card in the lab (measurement
+0134) -- four drivers, one implementation.
+
+### RFC 1661's automaton, as the RFC prints it
+
+`negotiation::transition(state, event)` is the RFC's state table, cell by
+cell: ten states, sixteen events, thirteen actions, without the three
+options (no restart on Open, no passive wait; crossed connections as the
+table has them). The test reads the table from the RFC's text form and
+compares every cell. `Negotiator` runs it for one protocol around
+`Options` -- what to request, how to judge a request, what a Nak or Reject
+changes -- with these choices:
+
+- **Max-Configure 10, Max-Terminate 2, Max-Failure 5** (RFC 1661 §4.6's
+  defaults).
+- **At most 30 exchanges** (`MOST_EXCHANGES`): a peer that Naks every
+  request forever is given up, as TO- gives a silent one up. The RFC bounds
+  neither; pppd bounds both.
+- **An adaptive Restart timer** (§4.6 lets it start small and double): it
+  starts at two round trips of discovery plus 100 ms, at least 200 ms, and
+  doubles on each TO+ up to 3 s. With a fixed 3 s, one lost request cost
+  the research lab 3 s a session.
+- **One early retransmission.** Where the timer has already expired on a
+  request of ours in Req-Sent, the peer's first Configure-Request is
+  followed at once by the TO+ the timer would have brought. A concentrator
+  whose PPP side starts after its PADS -- `pppoe-server` forks a `pppd` --
+  drops what came before it listened. Its request is the first sign that it
+  listens now, and waiting out the doubled timer cost 400 ms a session
+  (measurement 0134). RFC 1661 §5.1 allows a retransmission at any time; it
+  carries a new identifier, so an Ack of the earlier one is no Ack of it.
+  It is bounded by the restart counter, as any TO+ is. It happens once, and
+  only after an expiry in Req-Sent: any packet of the peer's since then
+  shows that the peer listens, and ends the chance. Its residual cost: a
+  peer that began to listen within a one-way delay of our expiry Acks the
+  earlier request too, and the later one reaches it in Opened and makes it
+  negotiate once more. That costs a round trip, before authentication.
+- **A stray answer in Opened is discarded.** A Configure-Ack, -Nak or
+  -Reject in Opened answers a request already answered. RFC 1661 §5.2–5.4
+  discard a reply that is not to the last request, and pppd does the same.
+  The table's RCA and RCN would take an open layer down for one stray
+  packet.
+- **A request is judged afresh on renegotiation.** `Options::renegotiated`
+  runs when Opened is left, and before a request that arrives in Opened is
+  judged. Without it, a renegotiation forgot the agreed method after
+  judging.
+
+### Discovery (RFC 2516)
+
+- **Host-Uniq:** 8 random bytes, drawn afresh for every discovery and for
+  every round begun again after unanswered PADRs; an offer or
+  confirmation without it is somebody else's.
+- **Service:** an offer carries the service asked for in any of its
+  Service-Name tags (RFC 2516 §5.2), as pppd's plugin reads it.
+- **PADI:** retried after 1, 2, 4 … 30 s, ±10 %.
+- **Choosing an offer:** offers are gathered for 300 ms, one per
+  concentrator and at most 16, since anyone on the segment sees the
+  Host-Uniq and could answer without end. Then one is chosen by this order:
+  1. one that agrees to RFC 4638's larger payload, where asked;
+  2. the first.
+- **Asked at once:** a preferred concentrator (Q-1) that answers is asked
+  at once, without the window, whatever payload it agrees to. A line whose
+  concentrator never agrees to the larger payload (Telekom's) so pays no
+  300 ms at a renewal (the review's finding 3), and another concentrator
+  on the segment does not win the session by offering more; a payload not
+  agreed is reported (below). From the first session that carries IP, the
+  client prefers that
+  session's concentrator itself. A concentrator that only confirmed a
+  session, and then failed to authenticate or to carry IP, is never
+  preferred.
+- **The rogue's limit, said openly:** CHAP authenticates the machine to
+  the concentrator, not the concentrator to the machine. A rogue
+  concentrator on the segment that wins one discovery, sends CHAP Success
+  and offers IPCP has carried IP, and is preferred from then on. It is
+  asked at once on every redial, and persisted by the reconciler (below).
+  It has also seen a CHAP response, which it can attack offline against a
+  weak password. PPPoE has no way to authenticate the concentrator; what
+  limits the damage is a strong password, and a preferred concentrator
+  that the operator can see and clear.
+- **PADR:** tried three times, then discovery begins again with a fresh
+  Host-Uniq.
+- **Session numbers:** a PADS of session 0 or 0xFFFF is a refusal. RFC
+  2516 §4 reserves both.
+- **Error tags** (Service-Name-Error, AC-System-Error, Generic-Error) are
+  reported as a refusal, with the concentrator's own words escaped. A
+  refusing offer is said once a concentrator a round, and for at most 16
+  concentrators: anyone who sees the broadcast PADI could refuse without
+  end (the review's finding 6). A refusing PADS comes from the
+  concentrator asked alone, and ends the attempt as
+  `Failure::SessionRefused`, dialled again after a refusal's waits (30 s
+  doubling to 5 min): a concentrator that refuses the session at once --
+  one that allows one session a line, say, until it times the old one out
+  -- is not asked again at the speed of a round trip.
+- **A larger payload not agreed** in discovery is reported as
+  `Notice::LargerPayloadRefused`, as a probe that never came back is.
+- **Ending:** a PADT is honoured in every phase. It counts only when it
+  comes from the session's concentrator, to this card, for this session;
+  any other is a forgery or somebody else's.
+- **A session left behind** after a crash or a power loss (Q-6) is ended
+  with one PADT before the first discovery. `Established::left_behind()`
+  gives the reconciler what to keep: the router pair shares it.
+
+### LCP
+
+- **MRU:** 1492. With RFC 4638 and a concentrator that agrees, 1500. The
+  MTU is reported as at most 1492 until a full-size Echo probe has come
+  back; there are 3 tries. A concentrator may ask for any MRU from 576 --
+  the datagram every IPv4 host accepts (RFC 1122 §3.3.3) -- to ours; one
+  below is Naked up to it.
+- **Rejects quote no more than the concentrator receives:** a
+  Protocol-Reject and a Code-Reject are cut to its MRU (RFC 1661 §5.6,
+  §5.7), 1492 until LCP agreed one.
+- **Magic number:** a random magic number, a fresh one drawn for each
+  packet that may need one. A loopback is recognised after 5 sightings of
+  our own number.
+- **Echo:** sent only when the kernel says nothing came for an interval
+  (`EchoDue`). The line is declared dead after the configured number of
+  failures.
+- **Echo turned off:** a peer that Code-Rejects Echo is not echoed again.
+  Echo is also turned off by Q-9, which needs these conditions together:
+  - as many echoes unanswered over the session as would declare the line
+    dead, counted across the line's idle spells;
+  - none ever answered;
+  - traffic arriving all the same.
+
+  One lost reply is no such sign.
+- **Time-Remaining** (RFC 1570) is reported with the session's age; the
+  concentrator's own message is escaped.
+
+### The method: A-7 and M4.29
+
+| The concentrator asks for | The client answers |
+| --- | --- |
+| CHAP with MD5 | Agreed. MD5 is OpenSSL's, through `atomos-cryptography::chap`, the policy's row `PppAuthentication` (`Profile::Chap`, EX-5): never ours. |
+| PAP | Naked toward CHAP-MD5. With `Pap::Acknowledged` (the settings' `pppoe-password-in-the-clear`), it is agreed only when the concentrator asks for it again. |
+| MS-CHAPv1, EAP (any) | Never agreed (M4.29): Naked toward CHAP-MD5, and when CHAP is refused too, the session fails. The failure names the method. |
+| MS-CHAPv2, anything else | Not spoken (Q-547): Naked toward CHAP-MD5. |
+
+**A failed negotiation names the method and the acknowledgement.**
+`Failure::MethodRefused` carries the method the concentrator insisted on.
+Where that method is PAP and PAP was not acknowledged, the failure's text
+says which acknowledgement would allow it. Acknowledged PAP is never such a
+refusal: it is Naked once so that a concentrator that takes either gets
+CHAP, and agreed when asked again -- once meaning a Nak that was sent: a
+request Rejected for another option suggested nothing. Of two methods
+agreed in one request,
+CHAP with MD5 is taken. A method refused on the way to an LCP that then
+opened names nothing: LCP leaving Opened forgets it (`renegotiated`)
+before the ending is named -- the review's finding 4, held by a test.
+
+**Failures are reported in this order:**
+
+1. stopped -- a Stop outranks whatever was closing the link already, a
+   renewal or the concentrator's request, so a stopped client never dials
+   again (a Start that came while it closed dials it once it has);
+2. renewed -- a renewal is dialled again at once, whatever LCP was
+   negotiating when it was asked for;
+3. a method the policy refused;
+4. the cause of the failure;
+5. LCP's own reason for giving up.
+
+The password is never sent except in a PAP Authenticate-Request that was
+acknowledged, and only while the method runs: a timer that expires after
+it succeeded sends nothing; and it is never printed. A property test
+checks this over any sequence of events, with a concentrator's steps
+weighted so that sequences reach the method and IPCP. The `dial_pppoe`
+fuzz target checks it too.
+
+A concentrator's Terminate-Request ends the link only in Opened. While LCP
+negotiates, the table answers it and the negotiation goes on, so what ends
+the session later is named for what ended it.
+
+### IPCP, and IPv6CP refused
+
+- **IPCP:** the address and the concentrator's address.
+- **Name servers:** asked for and reported, or dropped by Q-8 for
+  concentrators that refuse them.
+- **IPv6CP is never opened** (the review's finding 2, option b): atomos is
+  IPv4 inside and outside (F06), and Q-570 keeps a router's uplink to a
+  provider "outside" until the owner says otherwise. A concentrator's
+  IPv6CP is Protocol-Rejected, as pppd's `noipv6` does, and that it was
+  offered is reported once a session (`Notice::Ipv6Offered`) -- what the
+  owner's open question about such uplinks can be answered from.
+- **IPCP that agreed no address of ours** is closed rather than left
+  Opened; the link ends with `NoNetwork`.
+- **`Withdrawn`** is reported only where IPv4 was said up.
+- **DS-Lite:** IPv4 refused -- IPCP Protocol-Rejected, or its IP-Address
+  Configure-Rejected -- with IPv6CP offered in the session, before or
+  while the link closes, is `Failure::Ipv6Only`: a DS-Lite line, which
+  atomos cannot carry. It is redialled after 30 min ±20 %. IPv4 refused
+  without IPv6CP is `Rejected { Ipcp }`. IPCP given up otherwise --
+  unanswered, never agreeing -- is that failure, with the waits of a
+  failure, whatever was offered: a dual-stack line whose concentrator lost
+  its address pool or its RADIUS is no DS-Lite line (the review's
+  finding 1).
+
+### Ending and dialling again
+
+| How the session ended | Redial |
+| --- | --- |
+| `Renew` | One Terminate-Request, a wait of two round trips plus 100 ms, then PADT and PADI at once: one path for a forced and a manual renewal. |
+| The provider ended it (Terminate-Request, PADT) | At once after a stable session (60 s of IP). Otherwise at once the first time, and as a failure after that. |
+| A failure | 1 s doubling to 60 s, ±20 %. |
+| A refusal (a refusing PADS, the method, the password) | 30 s doubling to 5 min. |
+| A stable session | Resets the counts. |
+
+`Fact::Ended` carries:
+
+- the failure;
+- the redial;
+- the session's age, a deadline fact for the reconciler and for M21.33's
+  scheduled renewal.
+
+### The quirks list
+
+| Quirk | What the client does |
+| --- | --- |
+| Q-1 | The concentrator that carried IP last is preferred. |
+| Q-6 | A session left behind is ended with one PADT. |
+| Q-8 | Name servers a concentrator rejects are dropped from IPCP's request. |
+| Q-9 | Echo is turned off for a concentrator that answers none, while the line carries traffic. |
+| RFC 4638 | MRU 1500 is offered only where the card carries 1508 bytes, and believed only after a probe. |
+
+### Tests
+
+Every test kind (§7):
+
+- **Unit and integration tests:** the table against the RFC's text, the
+  negotiator's counters and timers, and 80 client scenarios through the
+  public face.
+- **Property tests:**
+  - random event sequences;
+  - two negotiators over a lossy link, which open or give up and never
+    stall;
+  - the layer going up and down in turn.
+- **End-to-end tests:** against the provider simulator over a Unix
+  datagram pair.
+- **Breakers:**
+  - a rogue AC;
+  - a forged PADT;
+  - a CHAP downgrade to PAP, MS-CHAPv1 and EAP;
+  - an LCP loop of Naks;
+  - a magic-number loopback;
+  - what two independent reviews and a self-review found, each failing
+    without its fix.
+- **Fuzz targets:** `read_ppp_packet`, `read_pppoe_frame`, `dial_pppoe`
+  (the client under any event sequence) and `negotiate_ppp` (two automata
+  under loss, duplication and random packets).
+- **Interoperability:** against rp-pppoe 4.0 with pppd 2.5.2, and against
+  accel-ppp, over packet sockets (`atomos-syscall`'s `SocketAddrLink`) in a
+  lab guest (measurement 0134).
+
+## What the reconciler's block needs (M21.4, M21.5, M21.9's other half)
+
+The client reports facts; the reconciler turns them into the kernel's
+objects. Left for the block that has the Network Manager's transactions and
+descriptor store:
+
+1. **Discovery's socket.** A packet socket (`AF_PACKET`, `SOCK_RAW`,
+   `ETH_P_PPP_DISC`) bound to the card. Frames from it become
+   `Event::Discovery`; `Action::SendDiscovery` goes to it.
+2. **The session.** On `Fact::Discovered`:
+   - `socket(AF_PPPOX, SOCK_STREAM, PX_PROTO_OE)`;
+   - `connect` with `sockaddr_pppox` (session, concentrator, card);
+   - `PPPIOCGCHAN` on it;
+   - `/dev/ppp` opened, `PPPIOCATTCHAN` for the channel's PPP packets.
+
+   The channel's packets become `Event::Ppp`; `Action::SendPpp` is written
+   to it.
+3. **The unit.** `/dev/ppp` opened again, `PPPIOCNEWUNIT` and
+   `PPPIOCCONNECT`.
+   - **Kept across sessions:** the unit is kept across a renewal (the
+     research's §4.1). The outputs allow it, since an `Ended` with redial 0
+     is followed by a `Discovered`. Keeping the unit keeps the interface's
+     index, its routes and its firewall sets.
+   - **MTU and MRU:** `PPPIOCSMRU` and the MTU from `Fact::Link`.
+   - **NPMODE:** IPv4's set from `Fact::Ipv4`, back to `NPMODE_QUEUE` on
+     `Withdrawn` during a renewal and to `NPMODE_DROP` on `Ended`.
+4. **The watch.** `PPPIOCGIDLE` gives `received_idle` for
+   `Event::EchoDue` when `Timer::Echo` expires.
+5. **The descriptor store.** It holds the discovery socket, the PPPoX
+   socket and both `/dev/ppp` descriptors across a restart of the manager,
+   together with `Established::left_behind()`. A restarted manager resumes
+   the session or ends it with that PADT. The router pair shares
+   `LeftBehind` so that the member taking over ends the other's session
+   (Q-6).
+6. **Persistence:**
+   - the preferred concentrator (`Settings::preferred`, Q-1), from the
+     `Discovered` of a session that carried IP: shown in `Explain`, and
+     clearable by the operator, since a rogue concentrator can earn it
+     (above);
+   - a refused larger payload (`Notice::LargerPayloadRefused`), so that it
+     is not offered again on that line.
+7. **Configuration:**
+   - A-7's acknowledgement in the schema: `pppoe-password-in-the-clear`, a
+     warning by the risk analysis.
+   - `ms_chap_v2` leaves `networks[].authentication` (Q-547).
+   - Q-8 and Q-9 as per-line quirks.
+8. **Confinement:** the engine's seccomp filter. The client needs only
+   `sendto`, `recv`, `ioctl` (the four PPP requests) and `poll` on
+   descriptors it is handed.
+9. **M21.33:** the scheduled session renewal (Q-588): automatic wherever
+   a deadline is learnt from the line's behaviour and RFC 1570's
+   Time-Remaining, on by default, with one optional field per PPPoE
+   network -- a window or `never`. It drives `Event::Renew` and learns
+   from `Ended.age` and `Notice::TimeRemaining`.
+10. **Randomness:** the engine's `Randomness` over `atomos-syscall`'s
+    `random::fill`, which waits at boot until the kernel's pool is ready.
+
+## Follow-ups
+
+- **The simulator on the shared automaton (roadmap M21.34).**
+  `atomos-provider-simulator`'s LCP and IPCP become a `Negotiator` with
+  concentrator-side `Options`, so that the test side's negotiation is RFC
+  1661's table too: one LCP and IPCP, not two (the review's finding 9).
+  Its frame codec is already the protocol crate's.
+- **Interoperability as a gate (roadmap M21.26).** `interoperability.rs`
+  runs only in a lab guest today. M21.26's matrix (rp-pppoe and accel-ppp,
+  QEMU tier) runs it as its gate (the review's finding 11).
+- **A faster first request.** accel-ppp listens about 20 ms after its PADS.
+  Where our first request is lost and accel's arrives before our first
+  expiry, the 200 ms timer still decides (measurement 0134, about 180 ms
+  of accel's median). A retransmission gated on the round trip (our
+  request older than two round trips) would remove that. It needs the
+  negotiator to know the time; left until a real line shows it matters.
+
+## Consequences
+
+- pppd, its rp-pppoe plugin and their configuration leave the image with
+  M21.27; until then, NetworkManager's PPPoE profile is what runs.
+- A provider that demands MS-CHAPv2 cannot be dialled until Q-547 is
+  answered.
+- A dual-stack provider's IPv6 is refused on the line; a DS-Lite line is
+  named and not carried.
+- Each PPPoE session costs the image no C parser.

@@ -10,7 +10,7 @@ use std::time::Duration;
 
 use atomos_cryptography::secret::SecretBox;
 use atomos_cryptography::tls::Uninterrupted;
-use atomos_pppoe::{BEYOND, Concentrator, MACHINE, PROVIDER, Proof, Terms};
+use atomos_provider_simulator::{BEYOND, Concentrator, MACHINE, PROVIDER, Proof, Terms};
 use atomos_qemu::directory::Directory;
 use atomos_qemu::machine::Network;
 use atomos_testkit::timeout::Timeout;

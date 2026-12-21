@@ -134,7 +134,7 @@ atomos-output = { workspace = true }
 atomos-pools = { workspace = true }
 # The provider `atomos test` stands in front of an image that dials one
 # (Q-157).
-atomos-pppoe = { workspace = true }
+atomos-provider-simulator = { workspace = true }
 atomos-qemu = { workspace = true }
 # A directory taken away whole -- a kept version, a test's run -- as `cargo
 # xtask` takes the oracles' tree away (CONTRIBUTING.md §5d rule 41).

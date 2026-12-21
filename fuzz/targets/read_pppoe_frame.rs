@@ -1,28 +1,40 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! What a PPPoE server -- the provider's, or anybody on the segment -- sends
-//! a machine that dials out (§7: every parser boundary; M0.17): an Ethernet
-//! frame, a discovery packet and its tags, a PPP control packet and its
-//! options, a PAP request. Each reading ends in what it read or in nothing.
+//! What arrives on a dialled line's card (§7: every parser boundary; M0.17,
+//! M21.9): an Ethernet frame, and in it a PPPoE discovery packet and its
+//! tags or a session packet and the PPP packet it carries -- from the
+//! provider's access concentrator, or from anybody on the segment. Each
+//! reading ends in what it read or in a refusal, and what it read is
+//! written back as it was.
 
-use atomos_pppoe::frame;
+use atomos_pppoe::{discovery, ethernet, session};
 
-/// One run: every reader, on the same bytes, and each on what the one
-/// outside it read.
+/// One run: the frame, then the packet in it; and each reader on the bytes
+/// as they are.
 fn exercise(data: &[u8]) {
-    if let Some((_, _, payload)) = frame::ethernet(data) {
-        let _ = frame::pppoe(payload);
-        if let Some((_, _, ppp)) = frame::header(payload) {
-            if let Some((_, _, _, body)) = frame::control(ppp) {
-                let _ = frame::options(body);
-                let _ = frame::pap(body);
-            }
+    if let Ok(frame) = ethernet::read(data) {
+        let written = ethernet::write(
+            frame.destination,
+            frame.source,
+            frame.ethertype,
+            frame.payload,
+        );
+        assert_eq!(written, data, "a frame is written back as it was read");
+        if let Ok(packet) = discovery::read(frame.payload) {
+            let again = discovery::write(packet.code, packet.session, &packet.tags);
+            let reread = discovery::read(&again).expect("a packet written is read");
+            assert_eq!(
+                reread, packet,
+                "a discovery packet is written back as it was read"
+            );
+        }
+        if let Ok(packet) = session::read(frame.payload) {
+            let again = session::write(packet.session, packet.ppp);
+            assert_eq!(session::read(&again), Ok(packet));
         }
     }
-    let _ = frame::pppoe(data);
-    let _ = frame::control(data);
-    let _ = frame::options(data);
-    let _ = frame::pap(data);
+    let _ = discovery::read(data);
+    let _ = session::read(data);
 }
 
 /// Under AFL — `cargo afl build` sets this — the loop is AFL's.

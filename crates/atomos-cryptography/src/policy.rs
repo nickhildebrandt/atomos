@@ -44,6 +44,9 @@ pub enum Purpose {
     WiFi,
     /// RADIUS (Q-348).
     Radius,
+    /// How a PPPoE session proves to the provider's access concentrator
+    /// who it is (A-7).
+    PppAuthentication,
     /// atomos's own seals under a long-lived key.
     LongLivedAead,
     /// A one-time key inside a standard construction.
@@ -148,7 +151,17 @@ pub enum Profile {
     TlsClient(&'static TlsClientProfile),
     /// [`crate::tls::Receiver`]'s, and the test's [`crate::tls::Server`].
     TlsServer(&'static TlsServerProfile),
+    /// [`crate::chap`]'s: MD5, as CHAP fixes it, for its response alone.
+    Chap,
 }
+
+/// CHAP's row's algorithm (A-7): what [`Profile::Chap`] says.
+const CHAP_PRIMARY: &str = "CHAP with MD5, for its response alone";
+
+/// CHAP's row's parameters: what [`Profile::Chap`] says.
+const CHAP_PARAMETERS: &str = "MD5 over the identifier, the secret and the challenge, as \
+     RFC 1994 fixes it, from OpenSSL; PAP only where the configuration acknowledges it; \
+     MS-CHAP and EAP refused";
 
 impl Profile {
     /// The algorithm, as a row says it.
@@ -169,6 +182,7 @@ impl Profile {
             Self::TlsServer(server) => {
                 format!("TLS 1.3 alone, the groups {}", server.groups)
             }
+            Self::Chap => CHAP_PRIMARY.to_owned(),
         }
     }
 
@@ -202,6 +216,7 @@ impl Profile {
                 "TLS 1.3's suites {}; no classical group",
                 server.tls13_suites
             )),
+            Self::Chap => Some(CHAP_PARAMETERS.to_owned()),
             Self::Digest(_) | Self::Randomness => None,
         }
     }
@@ -533,7 +548,7 @@ impl Exception {
 
 impl Purpose {
     /// Every purpose, in the standard's order.
-    pub const ALL: [Self; 30] = [
+    pub const ALL: [Self; 31] = [
         Self::Signature,
         Self::KeyWrapping,
         Self::TlsServerKeyAgreement,
@@ -545,6 +560,7 @@ impl Purpose {
         Self::WireGuard,
         Self::WiFi,
         Self::Radius,
+        Self::PppAuthentication,
         Self::LongLivedAead,
         Self::OneTimeAead,
         Self::DiskEncryption,
@@ -575,7 +591,7 @@ impl Purpose {
 
 /// The standard, purpose by purpose (section 3.1), in [`Purpose::ALL`]'s
 /// order.
-const PURPOSES: [Row; 30] = [
+const PURPOSES: [Row; 31] = [
     Row {
         purpose: Purpose::Signature,
         primary: "COMPSIG-MLDSA87-ECDSA-P384-SHA512, both components required",
@@ -716,6 +732,14 @@ const PURPOSES: [Row; 30] = [
         sources: &["RFC 6614", "RFC 9765", "RFC 9190"],
         exception: None,
         status: Status::Unbuilt,
+    },
+    Row {
+        purpose: Purpose::PppAuthentication,
+        primary: CHAP_PRIMARY,
+        parameters: CHAP_PARAMETERS,
+        sources: &["RFC 1994", "RFC 1334", "A-7"],
+        exception: Some(Exception::Ex5),
+        status: Status::Held(Profile::Chap),
     },
     Row {
         purpose: Purpose::LongLivedAead,

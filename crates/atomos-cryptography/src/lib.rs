@@ -10,7 +10,8 @@
 //! atomos dictates. Every other module here is what a crate asks for in its
 //! stead: a [`digest`], [`random`] bytes, a [`seal`], a key from a
 //! [`password`] or from another key ([`mod@derive`]), a [`mac`], the keys
-//! journald seals its journal with ([`fsprg`]), a [`tls`]
+//! journald seals its journal with ([`fsprg`]), CHAP's response a PPPoE
+//! line's concentrator dictates ([`chap`]), a [`tls`]
 //! client -- or the TLS server a test stands up for one to ask -- and the
 //! socket TLS is made over, which no signal interrupts
 //! ([`tls::Uninterrupted`], what every socket of atomos's given a timeout is
@@ -33,6 +34,7 @@
 #![warn(missing_docs)]
 
 pub mod base64;
+pub mod chap;
 pub mod derive;
 pub mod digest;
 pub mod fsprg;

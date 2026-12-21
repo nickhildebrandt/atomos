@@ -26,6 +26,8 @@ members = [
     "crates/atomos-output",
     "crates/atomos-tui",
     "crates/atomos-pppoe",
+    "crates/atomos-network-pppoe",
+    "crates/atomos-provider-simulator",
     "crates/atomos-https",
     "crates/atomos-qemu",
     "crates/atomos-journal",
@@ -263,6 +265,7 @@ atomos-node = { path = "crates/atomos-node", version = "0.1.0" }
 atomos-oci = { path = "crates/atomos-oci", version = "0.1.0" }
 atomos-output = { path = "crates/atomos-output", version = "0.1.0" }
 atomos-pppoe = { path = "crates/atomos-pppoe", version = "0.1.0" }
+atomos-provider-simulator = { path = "crates/atomos-provider-simulator", version = "0.1.0" }
 atomos-qemu = { path = "crates/atomos-qemu", version = "0.1.0" }
 atomos-removal = { path = "crates/atomos-removal", version = "0.1.0" }
 atomos-revision = { path = "crates/atomos-revision", version = "0.1.0" }

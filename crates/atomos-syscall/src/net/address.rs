@@ -17,7 +17,7 @@
 use std::net::{Ipv4Addr, Ipv6Addr, SocketAddr, SocketAddrV4, SocketAddrV6};
 use std::path::Path;
 
-use super::AddressFamily;
+use super::{AddressFamily, Protocol};
 use crate::Errno;
 
 /// The longest address of any family: `struct sockaddr_storage`.
@@ -321,6 +321,56 @@ impl SocketAddress for SocketAddrAlg {
     }
 }
 
+/// A packet socket's address, `struct sockaddr_ll` (packet(7)): the frames
+/// of one protocol on one card, and the hardware address a frame is sent
+/// to -- what binds a packet socket to a card, and what `sendto` on it
+/// names.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct SocketAddrLink {
+    protocol: Protocol,
+    index: u32,
+    hardware: [u8; 6],
+}
+
+impl SocketAddrLink {
+    /// The frames of `protocol` on the card whose index is `index`
+    /// ([`name_to_index`](super::netdevice::name_to_index)), to the Ethernet
+    /// address `hardware` where one is sent.
+    #[must_use]
+    pub const fn new(protocol: Protocol, index: u32, hardware: [u8; 6]) -> Self {
+        Self {
+            protocol,
+            index,
+            hardware,
+        }
+    }
+}
+
+impl sealed::Sealed for SocketAddrLink {}
+
+impl SocketAddress for SocketAddrLink {
+    fn encoded(&self) -> Encoded {
+        // `sll_protocol` is the protocol as packet(7) takes it, in the
+        // network's order already: its 16 bits as they lie in memory.
+        let protocol = self.protocol.as_raw().to_ne_bytes();
+        let mut address = [0_u8; 8];
+        address[..6].copy_from_slice(&self.hardware);
+        // `sll_hatype` and `sll_pkttype` are the kernel's to say on a
+        // receive and nought on a send; `sll_halen`, an Ethernet address's
+        // six bytes.
+        Encoded::of(
+            AddressFamily::PACKET,
+            &[
+                &[protocol[0], protocol[1]],
+                &self.index.to_ne_bytes(),
+                &[0; 3],
+                &[6],
+                &address,
+            ],
+        )
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::mem::{offset_of, size_of};
@@ -328,7 +378,9 @@ mod tests {
 
     use proptest::prelude::{any, prop, proptest};
 
-    use super::{LONGEST, SocketAddrAlg, SocketAddrAny, SocketAddrUnix, SocketAddress};
+    use super::{
+        LONGEST, SocketAddrAlg, SocketAddrAny, SocketAddrLink, SocketAddrUnix, SocketAddress,
+    };
     use crate::Errno;
     use crate::net::AddressFamily;
     use crate::net::netlink::SocketAddrNetlink;
@@ -376,6 +428,19 @@ mod tests {
             .encoded();
         assert_eq!(abstract_name.bytes(), b"\x01\x00\0name");
         assert_eq!(size_of::<libc::sockaddr_storage>(), LONGEST);
+        let link = SocketAddrLink::new(crate::net::eth::PPP_DISC, 3, [2, 0, 0, 0, 0, 9]).encoded();
+        assert_eq!(link.bytes().len(), size_of::<libc::sockaddr_ll>());
+        assert_eq!(offset_of!(libc::sockaddr_ll, sll_protocol), 2);
+        assert_eq!(offset_of!(libc::sockaddr_ll, sll_ifindex), 4);
+        assert_eq!(offset_of!(libc::sockaddr_ll, sll_halen), 11);
+        assert_eq!(offset_of!(libc::sockaddr_ll, sll_addr), 12);
+        assert_eq!(
+            &link.bytes()[..2],
+            &AddressFamily::PACKET.raw().to_ne_bytes()
+        );
+        assert_eq!(&link.bytes()[2..4], &[0x88, 0x63], "in the network's order");
+        assert_eq!(&link.bytes()[4..8], &3_i32.to_ne_bytes());
+        assert_eq!(&link.bytes()[8..20], &[0, 0, 0, 6, 2, 0, 0, 0, 0, 9, 0, 0]);
     }
 
     #[test]

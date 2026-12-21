@@ -43,6 +43,8 @@ impl Errno {
     pub const LOOP: Self = Self(libc::ELOOP);
     /// `ENAMETOOLONG`: a name longer than the call takes.
     pub const NAMETOOLONG: Self = Self(libc::ENAMETOOLONG);
+    /// `ENETDOWN`: the card is down.
+    pub const NETDOWN: Self = Self(libc::ENETDOWN);
     /// `ENOBUFS`: the kernel's buffer for the socket ran over.
     pub const NOBUFS: Self = Self(libc::ENOBUFS);
     /// `ENODATA`: no such extended attribute.
@@ -155,6 +157,7 @@ mod tests {
             (Errno::NAMETOOLONG, kernel::ENAMETOOLONG),
             (Errno::NOBUFS, kernel::ENOBUFS),
             (Errno::NODATA, kernel::ENODATA),
+            (Errno::NETDOWN, kernel::ENETDOWN),
             (Errno::NODEV, kernel::ENODEV),
             (Errno::NOENT, kernel::ENOENT),
             (Errno::NOSPC, kernel::ENOSPC),

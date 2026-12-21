@@ -6,7 +6,7 @@
 
 use std::path::{Path, PathBuf};
 
-use atomos_pppoe::{Concentrator, Proof, Terms};
+use atomos_provider_simulator::{Concentrator, Proof, Terms};
 use atomos_qemu::machine::Card;
 use atomos_testkit::qemu::{card, user_network};
 

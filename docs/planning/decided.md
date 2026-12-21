@@ -494,7 +494,7 @@ prober](../boot/testd.md#as-the-prober), the world's resolvers on the public
 network among it, `ssh-audit` from every network SSH answers on — and
 [`atomos test <image>`](../cli.md#atomos-test-file), under the ninth
 exception of §15 — a trunk among the wires; `testssl.sh` against every site
-(W5); a provider dialed by PPPoE, [`atomos-pppoe`](../../crates/atomos-pppoe/src/lib.rs),
+(W5); a provider dialed by PPPoE, [`atomos-provider-simulator`](../../crates/atomos-provider-simulator/src/lib.rs),
 and `atomos build --test` (Q-185).
 
 **1a, 2 as described, 3a** — the first piece of "unit test your operating
@@ -947,7 +947,7 @@ what holds now is [CONTRIBUTING §12f](../../CONTRIBUTING.md#12f-certificates-co
   Q-235 and Q-266's "nightly" below read accordingly.
 - **The PPPoE simulator** is a host-side crate of its own (Q-157), used by the
   acceptance tests and `atomos test`, forwarding IP over a second wire to the
-  prober, with the ugly cases. **Built**: `atomos-pppoe`, the account and the
+  prober, with the ugly cases. **Built**: `atomos-provider-simulator`, the account and the
   password the image's world and the test's copy of its vault give, IP to the
   prober and back ([`atomos test`](../cli.md#a-provider)); PAP or CHAP, the
   other taken where a machine asks for it; and the ugly cases — it hangs up,

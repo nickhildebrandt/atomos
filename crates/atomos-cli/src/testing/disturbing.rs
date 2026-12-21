@@ -16,6 +16,7 @@ use std::time::Duration;
 use anyhow::Result;
 use atomos_cli::arguments::LeftOut;
 use atomos_output::{Output, Summary};
+use atomos_provider_simulator::Concentrator;
 
 use super::failing_over;
 use super::plan::World;
@@ -226,7 +227,7 @@ pub(crate) struct Machines<'a> {
     pub(crate) image: &'a mut Running,
     pub(crate) cards: usize,
     pub(crate) prober: Option<&'a mut Running>,
-    pub(crate) dialled: &'a [(&'a str, &'a atomos_pppoe::Concentrator)],
+    pub(crate) dialled: &'a [(&'a str, &'a Concentrator)],
     /// What is failed of several ways out, where it has them (Q-272).
     pub(crate) failover: Option<super::plan::Failover>,
 }
@@ -465,7 +466,7 @@ fn aired(image: &mut Running, on: bool) -> Result<()> {
 /// back -- until the machine has dialled again: its round once it has, as a
 /// session that takes the round's whole settling to come up would have its
 /// claims asked before it.
-fn hung_up(dialled: &[(&str, &atomos_pppoe::Concentrator)]) {
+fn hung_up(dialled: &[(&str, &Concentrator)]) {
     for (_, provider) in dialled {
         provider.hang_up();
         provider.go_silent();
@@ -495,7 +496,7 @@ fn told_early(
     what: Disturbance,
     image: &mut Running,
     prober: Option<&mut Running>,
-    dialled: &[(&str, &atomos_pppoe::Concentrator)],
+    dialled: &[(&str, &Concentrator)],
     before: &[Option<std::net::Ipv4Addr>],
 ) -> Result<()> {
     let Some(prober) = prober else {
@@ -526,7 +527,7 @@ fn told_early(
 /// provider's are, and the world asks the machine there. A session that is
 /// not up is waited for; one that does not come up is left as it was, and
 /// what the world asks of the machine there fails.
-fn told_where(prober: &mut Running, dialled: &[(&str, &atomos_pppoe::Concentrator)]) -> Result<()> {
+fn told_where(prober: &mut Running, dialled: &[(&str, &Concentrator)]) -> Result<()> {
     for (network, provider) in dialled {
         let started = std::time::Instant::now();
         let at = loop {
