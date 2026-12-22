@@ -22,7 +22,7 @@ fn main() -> ExitCode {
         println!("{}", atomos_version::Identity::of(env!("CARGO_BIN_NAME")));
         return ExitCode::SUCCESS;
     }
-    let journal = Journal::new(std::io::stderr());
+    let journal = Journal::new(atomos_journal::Process);
     if !arguments.is_empty() {
         journal.say(
             Priority::Error,

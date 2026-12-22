@@ -1860,7 +1860,7 @@ check_dependency_direction() {
         # kernel's mount table by its one reader for the rollback's ESP, and
         # what every program says. Nothing depends on it: cargo xtask hardware starts
         # it on the machine, as a file.
-        "atomos-hardware-harness: atomos-archive atomos-dbus atomos-error atomos-frametrace atomos-mounts atomos-syscall atomos-syscall-process atomos-version"
+        "atomos-hardware-harness: atomos-archive atomos-dbus atomos-error atomos-frametrace atomos-journal atomos-mounts atomos-syscall atomos-syscall-process atomos-version"
         # The workspace's tasks that link the product, never shipped
         # (decision 0070), started by cargo xtask (decision 0200): the
         # manual built from atomos-cli's grammar (decision 0071), shown as
