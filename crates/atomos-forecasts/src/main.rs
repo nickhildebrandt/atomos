@@ -12,6 +12,7 @@
 
 use std::process::ExitCode;
 
+use atomos_forecasts::accounts::PASSWD;
 use atomos_forecasts::journal::Journal;
 use atomos_forecasts::program::{SERVING, handed, run};
 use atomos_journal::Priority;
@@ -41,5 +42,10 @@ fn main() -> ExitCode {
         std::process::id(),
     );
     let cache = std::env::var_os("CACHE_DIRECTORY").map(std::path::PathBuf::from);
-    ExitCode::from(run(listener, cache, SERVING, &journal))
+    ExitCode::from(run(
+        listener,
+        (cache, std::path::Path::new(PASSWD)),
+        SERVING,
+        &journal,
+    ))
 }

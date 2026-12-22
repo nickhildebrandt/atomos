@@ -71,12 +71,22 @@ Weather itself reaches no network. A small service of the computer,
 `atomos-forecasts`, is the one program that asks MET Norway, and Weather
 asks it. The service asks for the centre of an area 2.2 to 4.5 kilometres
 wide, never your exact position, so that MET learns no more than your
-neighbourhood; it keeps every forecast until MET says a newer one may be
-asked for, shares it with everyone on the computer who looks at the same
-area, and keeps to MET's terms of use by itself: no request before a
-forecast expires, a pause after MET says it is asked too often, at most
-60 areas asked of MET an hour, and at most 40 areas an hour given to one
-person.
+neighbourhood; it keeps each person's forecasts apart, each until MET
+says a newer one may be asked for, and keeps to MET's terms of use by
+itself: no request before a forecast expires, a pause after MET says it
+is asked too often, at most 60 areas asked of MET an hour, and at most 40
+areas an hour asked for one person.
+
+What one person looks at is that person's own. The service never answers
+one person with a forecast it fetched for another: when two people on
+the computer look at the same area, it asks MET once for each. So nothing
+it answers, and not how quickly it answers, tells you that someone else
+on the computer looked at a place, or when. This costs MET a request
+more for each further person, and the second person's first look waits
+for MET, about a seventh of a second longer than an answer the service
+already holds. Each request to MET is a connection of its own, with its
+encryption agreed anew, so that MET cannot tell that two requests came
+from one computer by the connection either.
 
 ### What the service keeps
 
@@ -84,33 +94,39 @@ The service keeps, in its own directory, which only it can read:
 
 | What | For how long | Why |
 | --- | --- | --- |
-| The forecast of each area asked for | Seven days after the area was last asked for, taken away within the hour after; one MET gave more than seven days ago is never shown | So that it is not asked again before it expires, and a later request asks MET only whether it changed |
-| For each area, the people whose programs asked for it: their user numbers, at most 16, each with when it last asked | A day after the person last asked; then forgotten at once, and taken out of the file within the hour while the computer runs, or at its next start | So that the desktop's search describes a place only to a person who looked at it today |
-| Each area given to a person, by Weather or by the search, and each area asked of MET | An hour | To hold a person to 40 areas an hour and the computer to 60 |
-| An area's pause after a failed request | Until an hour after the pause is over | So that a restart of the service does not lift it |
+| Each person's forecast of each area the person asked for, in a folder of that person's, named by the user number and the account's name | A day after the person last opened the area in Weather, taken away within the hour after, with the folder once it is empty; at most 64 areas a person; none shown was fetched more than a day and six hours before; the whole folder within the hour after the account is removed | So that it is not asked again before it expires, a later request asks MET only whether it changed, and the desktop's search can describe the places you looked at today |
+| Each area asked of MET for a person | An hour | To hold a person to 40 areas an hour and the computer to 60 |
+| A person's pause for an area after a failed request | Until an hour after the pause is over | So that a restart of the service does not lift it |
 | MET's last request to pause all requests, which names no area | Until MET asks again | So that a restart of the service does not lift it |
 
 These limits never lapse by accident. If the service cannot write down
-what it counted, it gives no forecast until it can; if a start finds its
-record of them unreadable, it gives none for an hour, the longest the
-record remembers, rather than begin with nothing counted.
+what it counted, it asks MET nothing until it can; if a start finds its
+record of them unreadable, it asks MET nothing for an hour, the longest
+the record remembers, rather than begin with nothing counted. The
+forecasts it holds for you are shown all the same.
 
-Who asked for an area is known to the service from these files, read
-once at its start: when the search asks about an area the person never
-asked for, the service answers that it holds nothing without opening any
-file, so that how it answers says nothing about other people.
+When the search describes a place, the service reads your own forecast
+of it and nothing else, and writes nothing.
+
+A folder belongs to an account, not just to a user number: if a later
+version of the computer's system removes an account and its number
+passes to another account, the new account finds nothing of the old
+one's, and the service takes the old folder away when it next starts.
+A program that runs under no account of the computer, such as a
+system service with a temporary user, has nothing kept for it, and the
+service fetches nothing for it either.
 
 The service's journal names no area and no person: it says what MET
-answered and how long it waits, and names a file only when the file of an
-area cannot be read or written, by its path.
-Two things one person can learn of another on the same computer, and
-the service cannot hide without asking MET more often: a forecast that
-someone else asked for a little earlier comes with its earlier time, so
-that "Updated 20 minutes ago" says somebody looked at that area 20
-minutes ago; and while an area pauses after a failed request, asking for
-it says that it pauses, and so that somebody asked for it in the last
-half hour -- or, after an answer that could not be read, in the last six
-hours. Each costs one of the 40 areas a person is given an hour.
+answered and how long it waits, and, when a file cannot be read or
+written, what kind of file it is and what went wrong -- "a person's
+forecast could not be read or written: permission denied" -- never its
+name, which holds the user and the area.
+What one person can learn of the others on the same computer is the
+network's alone: that MET asked the computer to pause, which names no
+area; by asking for 60 areas within an hour, how many areas the others
+were asked for, never which; and, because the computer remembers the
+address of MET's server for a while after looking it up, that someone
+asked MET for some forecast a moment before, never for which area.
 
 When the service cannot give a forecast, a banner says why: the service
 is not running, it did not answer, it is not working for now, there is no

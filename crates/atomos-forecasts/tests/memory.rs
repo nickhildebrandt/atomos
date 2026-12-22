@@ -20,7 +20,6 @@ use std::path::Path;
 use std::sync::{Arc, Condvar, Mutex, PoisonError};
 
 use atomos_cryptography::tls::{Server, Uninterrupted};
-use atomos_forecasts::cache::Cache;
 use atomos_forecasts::cell::Cell;
 use atomos_forecasts::fetch::{Fetcher, LARGEST_TRANSFER, configuration};
 use atomos_forecasts::forecast::{LARGEST, STEPS};
@@ -30,7 +29,7 @@ use atomos_forecasts::service::{Answer, Service};
 use atomos_testkit::timeout::Timeout;
 use serde_json::{Value, json};
 
-use common::{Moved, PATH, Said, oslo_answer, packed};
+use common::{Moved, PATH, Said, cache_in, oslo_answer, packed};
 
 /// The variable that makes this test binary the service whose memory is
 /// measured, naming the directory the two share.
@@ -172,7 +171,7 @@ fn measured(directory: &Path) {
     );
     let said = Said::default();
     let service = Arc::new(Service::new(
-        Cache::new(cache),
+        cache_in(&cache),
         fetcher,
         Moved::new().clock(),
         said.journal(),

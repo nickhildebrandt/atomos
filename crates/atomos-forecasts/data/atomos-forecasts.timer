@@ -1,14 +1,14 @@
 # The hourly start of the weather forecasts' service (decision 0206): each
-# start first forgets the users who last asked for a cell a day ago or
-# longer, taking them out of the cells' files, and then serves as any
-# start does, ending after a minute with no connection. It bounds how long
-# a user stays named on the disk once forgotten: an hour at most, also on a
-# machine where nobody opens the Weather again -- and a run serves an hour
-# at most, so that a busy service starts anew as often. Persistent: an hour
-# missed while the machine was off is made up at its start. It asks
-# nothing of MET.
+# start first takes away the forecasts a person last asked for a day ago
+# or longer, and the directory of a person left with none, and then serves
+# as any start does, ending after a minute with no connection. It bounds
+# how long a person's forecasts stay on the disk after their day: an hour
+# at most, also on a machine where nobody opens the Weather again -- and a
+# run serves an hour at most, so that a busy service starts anew as often.
+# Persistent: an hour missed while the machine was off is made up at its
+# start. It asks nothing of MET.
 [Unit]
-Description=The hourly forgetting of the weather forecasts' askers
+Description=The hourly sweep of the weather forecasts each person asked
 
 [Timer]
 OnCalendar=hourly

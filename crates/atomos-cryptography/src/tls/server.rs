@@ -282,6 +282,79 @@ mod tests {
         (port, serving)
     }
 
+    /// `server` on a port of the loopback's, taking `connections`
+    /// connections in turn, each answered as [`serving_once`] answers its
+    /// one: the port, and whether each connection's handshake resumed a
+    /// session.
+    fn serving_resumed(server: Server, connections: usize) -> (u16, JoinHandle<Vec<bool>>) {
+        let listener = TcpListener::bind(("127.0.0.1", 0)).expect("a port of the loopback");
+        let port = listener.local_addr().expect("its address").port();
+        let serving = std::thread::spawn(move || {
+            (0..connections)
+                .map(|_| {
+                    let (accepted, _) = listener.accept().expect("a connection");
+                    let mut tls = server
+                        .accept(Uninterrupted::new(accepted, Timeout::Answer.duration()))
+                        .expect("a handshake");
+                    let mut asked = [0_u8; 64];
+                    let _ = tls.read(&mut asked);
+                    tls.write_all(b"answered").expect("answered");
+                    let resumed = tls.resumed();
+                    tls.close();
+                    resumed
+                })
+                .collect()
+        });
+        (port, serving)
+    }
+
+    /// A server of the policy's issues session tickets, and resumes the
+    /// session of a client that hands one back -- OpenSSL's own client,
+    /// told to keep the session and to offer it again: the control. A
+    /// [`Client`] connecting twice to it agrees a key anew each time, so
+    /// that the server cannot link its second connection to its first.
+    #[test]
+    fn a_client_of_atomos_s_never_resumes_the_session_a_server_gave_it() {
+        let directory = super::super::tests::directory("resumed");
+        let session = directory.path().join("session.pem");
+        let (port, serving) =
+            serving_resumed(Server::self_certified("localhost").expect("a server"), 2);
+        for keeping in ["-sess_out", "-sess_in"] {
+            let mut client = std::process::Command::new("openssl")
+                .args(["s_client", "-connect", &format!("127.0.0.1:{port}")])
+                .args(["-servername", "localhost", "-ign_eof", keeping])
+                .arg(&session)
+                .stdin(std::process::Stdio::piped())
+                .stdout(std::process::Stdio::null())
+                .stderr(std::process::Stdio::null())
+                .spawn()
+                .expect("openssl s_client");
+            client
+                .stdin
+                .take()
+                .expect("its input")
+                .write_all(b"asked\n")
+                .expect("asked");
+            assert!(client.wait().expect("s_client ends").success(), "{keeping}");
+        }
+        assert_eq!(serving.join().expect("the server's thread"), [false, true]);
+        let server = Server::self_certified("localhost").expect("a server");
+        let pem = server.certificate().to_owned();
+        let (port, serving) = serving_resumed(server, 2);
+        let client = Client::trusting_only(pem.as_bytes()).expect("a client");
+        for _ in 0..2 {
+            let mut stream = client
+                .connect("localhost", connected(port))
+                .expect("a connection");
+            stream.write_all(b"asked\n").expect("asked");
+            let mut answer = Vec::new();
+            stream.read_to_end(&mut answer).expect("answered");
+            assert_eq!(answer, b"answered");
+            assert!(!stream.resumed());
+        }
+        assert_eq!(serving.join().expect("the server's thread"), [false, false]);
+    }
+
     /// A connection to the loopback's `port`, given its time a step.
     fn connected(port: u16) -> Uninterrupted<TcpStream> {
         let stream = TcpStream::connect(("127.0.0.1", port)).expect("a connection");

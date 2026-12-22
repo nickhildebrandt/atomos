@@ -13,6 +13,7 @@ use std::io::Write;
 use std::sync::atomic::{AtomicI64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
+use atomos_forecasts::accounts::Accounts;
 use atomos_forecasts::cache::Cache;
 use atomos_forecasts::cell::Cell;
 use atomos_forecasts::fetch::{Fetcher, configuration};
@@ -25,6 +26,20 @@ pub(crate) const PATH: &str = "/weatherapi/locationforecast/2.0/complete";
 
 /// A moment of the tests', in seconds since 1970.
 pub(crate) const NOW: i64 = 1_797_816_664;
+
+/// The accounts of the tests' machine: a person for every number from
+/// 1000 to 2999, named after it (`person1000`).
+pub(crate) fn accounts() -> Accounts {
+    let lines: Vec<String> = (1_000..3_000)
+        .map(|uid| format!("person{uid}:x:{uid}:{uid}::/home/person{uid}:/bin/bash\n"))
+        .collect();
+    Accounts::read(&lines.concat())
+}
+
+/// The cache in `directory`, of [`accounts`].
+pub(crate) fn cache_in(directory: &std::path::Path) -> Cache {
+    Cache::new(directory.to_owned(), accounts())
+}
 
 /// The `Last-Modified` of the forecasts published.
 pub(crate) const MODIFIED: &str = "Mon, 21 Dec 2026 01:07:01 GMT";
@@ -142,7 +157,7 @@ pub(crate) fn service(
     said: &Said,
 ) -> Service {
     Service::new(
-        Cache::new(directory.to_owned()),
+        cache_in(directory),
         fetcher(published),
         clock.clock(),
         said.journal(),
