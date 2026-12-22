@@ -8,7 +8,7 @@ crates/atomos-cli/src/device.rs	72
 crates/atomos-cli/src/init.rs	3
 crates/atomos-cli/src/install/mod.rs	79
 crates/atomos-cli/src/machine.rs	15
-crates/atomos-cli/src/main.rs	61
+crates/atomos-cli/src/main.rs	59
 crates/atomos-cli/src/material.rs	7
 crates/atomos-cli/src/peers.rs	1
 crates/atomos-cli/src/placing.rs	1
@@ -48,7 +48,7 @@ crates/atomos-engine/src/openpgp/signature.rs	1
 crates/atomos-engine/src/peers.rs	1
 crates/atomos-engine/src/rescue.rs	3
 crates/atomos-engine/src/sandbox/kept.rs	1
-crates/atomos-engine/src/sandbox/mod.rs	172
+crates/atomos-engine/src/sandbox/mod.rs	162
 crates/atomos-engine/src/secure_boot.rs	21
 crates/atomos-engine/src/watchdog.rs	3
 crates/atomos-engine/src/world.rs	11
