@@ -186,9 +186,10 @@ pub(crate) fn the_watchdog_is_kept(said: &str) {
 /// machine with a pool is -- its host ID, its ARC, `zed` confined and
 /// saying so (decision 0054) -- on a bench, its disks that answer SMART
 /// watched and healthy, smartd under its ceiling, its memory's error
-/// counters checked, its watchdog kept, its sensors watched -- and its
-/// kiosk.
-pub(crate) const ANSWERED_ON_ITS_DISK: [&str; 23] = [
+/// counters checked, its watchdog kept, its sensors watched, a panic's
+/// record written to the firmware's store with room for it and read into
+/// the journal (decision 0250) -- and its kiosk.
+pub(crate) const ANSWERED_ON_ITS_DISK: [&str; 27] = [
     "mounts:filesystem/srv/cache",
     "mounts:filesystem/var/lib/builds",
     "mounts:subvolume/var/lib/builds",
@@ -208,6 +209,10 @@ pub(crate) const ANSWERED_ON_ITS_DISK: [&str; 23] = [
     "health:watchdog",
     "health:sensors_watched",
     "health:sensors_within_limits",
+    "health:crash_store",
+    "health:crash_room",
+    "health:crash_records_read",
+    "health:crash_records_journalled",
     "hardening:confined/smartmontools.service",
     "kiosk:shows",
     "kiosk:display",

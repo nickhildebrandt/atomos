@@ -53,7 +53,7 @@
 use std::collections::BTreeMap;
 
 use atomos_config::accounts::MACHINE_PIDS;
-use atomos_config::expectations::KERNEL_COMMAND_LINE;
+use atomos_config::expectations::{CRASH_STORE, KERNEL_COMMAND_LINE};
 use atomos_image::initramfs::{self, Content, Initramfs};
 use atomos_image::uki::{self, Payload, Section};
 use atomos_modulekit::rootfs::Rootfs;
@@ -177,6 +177,14 @@ const MICROCODE: &[(&str, &str, &str)] = &[
 /// is the claims', which ask the running kernel rather than read this line.
 const UPPER_SIZE: &str = "atomos.upper_size=50%";
 
+/// Where a kernel that panics writes the end of its log, named as the one
+/// store `pstore` takes ([`CRASH_STORE`], decision 0250): the firmware's
+/// variable store, on every machine -- each boots by UEFI -- so that no
+/// other store the platform offers, ACPI's ERST on a server, registers
+/// before `efi_pstore` loads, and every machine keeps its crash records the
+/// one way its virtual machines are tested in.
+const CRASH_STORE_PARAMETER: &str = "pstore.backend=";
+
 /// What a system in a slot is booted with beside its verity: systemd's
 /// generator of mounts from the partitions of the root's disk left off. The
 /// root's disk is the slot's (`/run/systemd/volatile-root`, which
@@ -276,6 +284,9 @@ fn cmdline(virtual_machine: bool, verity: &str, measured: bool) -> String {
         line.push(' ');
         line.push_str(word);
     }
+    line.push(' ');
+    line.push_str(CRASH_STORE_PARAMETER);
+    line.push_str(CRASH_STORE);
     line.push(' ');
     line.push_str(verity);
     if measured {

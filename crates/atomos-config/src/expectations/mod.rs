@@ -66,6 +66,7 @@ pub use hardening::{
     THREATS_LOADER_EXPOSURE, THREATS_SETS_EXPOSURE, UDF_SIGNATURES, UDISKS_MOUNT_OPTIONS,
     ZED_EXPOSURE, udisks_mount_options,
 };
+pub use health::CRASH_STORE;
 pub use networks::{
     ASKING, Asking, HELD, KEA_SUBNETS, LEASE_NAMES, NEVER_GIVEN, PUBLISHED, kea_configuration,
     kea_interfaces, kea_subnet_file, kea_unit, lease_names_file,

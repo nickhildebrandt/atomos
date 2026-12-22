@@ -6,6 +6,14 @@ smartd_opts="-q never"
 # Written by atomos: what smartd watches, and when each disk tests itself.
 # Changes here are replaced on the next build; change the configuration instead.
 DEVICESCAN -a -o on -S on -n standby,q -s (S/../../7/03|L/../15/./04)
+== /etc/systemd/pstore.conf.d/atomos.conf  file, 0644, 0:0
+# Written by atomos: a panic's record read into the journal, and the firmware's store kept clear.
+# Changes here are replaced on the next build; change the configuration instead.
+[PStore]
+# A panic's record into the journal, kept where the journal is; nothing beside it in memory.
+Storage=journal
+# And out of the firmware's store, which keeps room for the next.
+Unlink=yes
 == /etc/systemd/system.conf.d/90-atomos-watchdog.conf  file, 0644, 0:0
 # Written by atomos: the hardware watchdog systemd keeps, which resets a hung machine.
 # Changes here are replaced on the next build; change the configuration instead.

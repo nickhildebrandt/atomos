@@ -122,3 +122,12 @@ good where there is no watchdog, rebooted after ten seconds -- **built**,
 UPS a configuration names, later; and the journal outliving a full pool,
 [Q-287](../QUESTIONS.md#settled) -- **built**, a ZFS reservation of the
 journal's dataset ([`storage`](../modules/storage.md)).
+
+**And the evidence of a panic** (roadmap M7.49, after the test laptop's
+panic of 2026-12-17 left nothing to read): **built**, [decision
+0250](../decisions/0250-crash-evidence-in-the-firmware-s-store-read-into-the-journal.md)
+-- the kernel writes the end of its log to the firmware's variable store as
+it panics (`efi_pstore`, on every machine, named on the kernel command
+line), and at the next start `systemd-pstore` writes it into the journal,
+kept on the pool, and clears the store; four claims and a panic in QEMU
+read back ([`health`](../modules/health.md)).

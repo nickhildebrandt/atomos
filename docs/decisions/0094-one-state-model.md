@@ -12,6 +12,8 @@ kept places in the early key's domain) · **Paragraphs:** §5, §7, §12b, §13
 
 **Amended 2026-12-20 (roadmap M7.5, [decision 0122](0122-the-journal-shipped-by-atomos-node.md)):** a third kept place, the journal shipper's cursor -- how far each of journald's files was shipped -- `/var/lib/atomos-node`, in `<pool>/atomos-node`, owned by the shipper's own account. It is kept only where the journal itself is kept on the pool, and shares the journal's fate otherwise: a cursor lost while the journal it counts in survived would ship the whole journal again at every start, and one kept while its journal was lost would skip what a new one holds.
 
+**Amended 2026-12-21 ([decision 0250](0250-crash-evidence-in-the-firmware-s-store-read-into-the-journal.md)), in "Named gaps":** systemd-pstore's crash records are no gap any more. They were moved out of the firmware's store at a start into `/var/lib/systemd/pstore`, in memory, and so lost at the next -- the evidence of a machine that crashes in a loop. systemd-pstore now writes each into the journal (`Storage=journal`) and keeps no copy, so its directory is listed as kept nowhere (`state::REBUILT`), and the record is where the journal is: on the pool every installed machine has (decision 0054), and shipped where the journal is shipped.
+
 **Superseded 2026-12-16 (owner, voice), in what it says of PostgreSQL:** the native PostgreSQL module is removed, and with it its dataset `<pool>/atomos-postgresql`; PostgreSQL runs only through CloudNativePG in k3s (Q-362, roadmap M5.9).
 
 **Completed 2026-12-17 (stage 3's finding K at `bfa79853`):** the kiosk's
@@ -121,9 +123,7 @@ and holds each kept place's unit to the owner and mode the model writes.**
   the clock. Rebuilding costs one NTS key exchange per server at every start
   (measurement 0065).
 - **Named gaps** (`state::GAPS`): what is lost at every start today though
-  it should not be, and is no place yet -- systemd-pstore's crash records,
-  moved out of the firmware's store at a start and so lost at the next, the
-  evidence of a machine that crashes in a loop; NetworkManager's secret
+  it should not be, and is no place yet -- NetworkManager's secret
   key; systemd's random seed; systemd's credential host key; and the state
   directory of each service the operator declares (`services:`),
   `/var/lib/<name>`, which no list can name: its unit carries the mark

@@ -40,6 +40,16 @@
 //! - **A hung machine is reset** by its hardware watchdog, where it has one:
 //!   systemd asks it for a minute and pings it while systemd itself runs. A
 //!   machine with none -- most virtual ones -- goes on as it would.
+//! - **A kernel that panics leaves its record** (decision 0250): the
+//!   kernel writes the end of its log to the firmware's variable store as
+//!   it panics -- `efi_pstore`, the one backend the kernel command line
+//!   names -- and at the next start systemd's own `systemd-pstore` writes
+//!   each record into the journal, which the machine keeps on its pool, and
+//!   takes it out of the store, which has room for the next
+//!   (`/etc/systemd/pstore.conf.d/atomos.conf`). Nothing is kept beside the
+//!   journal: what `systemd-pstore` would keep under
+//!   `/var/lib/systemd/pstore` is in memory on atomos, lost at the start
+//!   after.
 //! - **`smartd` runs under the baseline**, in a drop-in over Debian's unit,
 //!   keeping of root's power what asking a disk takes -- ATA and SCSI
 //!   commands passed through, `NVMe`'s administrative ones -- and reaching the
@@ -135,6 +145,19 @@ const WATCHDOG: &str = "/etc/systemd/system.conf.d/90-atomos-watchdog.conf";
 /// hardware takes -- Intel's chipsets' and AMD's count to several minutes.
 const WATCHDOG_SECONDS: &str = "[Manager]\nRuntimeWatchdogSec=1min\n";
 
+/// Where `systemd-pstore` is told what to do with a crash's record.
+const CRASH_RECORDS: &str = "/etc/systemd/pstore.conf.d/atomos.conf";
+
+/// What it is told: each record written into the journal and nowhere else
+/// (`Storage=journal`), and taken out of the firmware's store once it is
+/// (`Unlink=yes`, systemd's own default, said rather than inherited).
+const CRASH_RECORDS_KEPT: &str = "[PStore]\n\
+     # A panic's record into the journal, kept where the journal is; nothing \
+     beside it in memory.\n\
+     Storage=journal\n\
+     # And out of the firmware's store, which keeps room for the next.\n\
+     Unlink=yes\n";
+
 /// The module.
 #[derive(Debug)]
 pub struct Health;
@@ -228,6 +251,15 @@ fn watched(build: &mut Build<'_>) -> Result<(), Error> {
             path: WATCHDOG.to_owned(),
             contents: WATCHDOG_SECONDS.to_owned(),
             because: "the hardware watchdog systemd keeps, which resets a hung machine".to_owned(),
+        },
+    )?;
+    systemfile::install(
+        build.image,
+        &SystemFile {
+            path: CRASH_RECORDS.to_owned(),
+            contents: CRASH_RECORDS_KEPT.to_owned(),
+            because: "a panic's record read into the journal, and the firmware's store kept clear"
+                .to_owned(),
         },
     )?;
     memory_errors_counted(build)?;

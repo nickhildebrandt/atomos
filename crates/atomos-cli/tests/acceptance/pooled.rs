@@ -32,7 +32,7 @@ const POOLED_CONFIGURATION: &str = "data/machines/pooled/pooled.atomos.yaml";
 /// The pooled machine built in `at` and booted under Secure Boot, once
 /// every claim it makes about itself held and root logs in: the machine,
 /// the port its SSH is reached at, root's key, and what it said.
-fn booted_on_its_pool(at: &Path) -> (Machine, u16, PathBuf, String) {
+pub(crate) fn booted_on_its_pool(at: &Path) -> (Machine, u16, PathBuf, String) {
     let configuration = changed_in_its_project(at, POOLED_CONFIGURATION, |fixture| fixture);
     admitted(at.as_os_str());
     signing_keys(&at.join("keys"));
@@ -162,7 +162,7 @@ fn verified_or_accounted(passed: bool, answered: &str, port: u16, root: &Path) {
 
 /// What `script` says, run by root on the machine through `port` with
 /// `root`'s key, held to have run.
-fn as_root(port: u16, root: &Path, script: &str) -> String {
+pub(crate) fn as_root(port: u16, root: &Path, script: &str) -> String {
     let (ran, said) = logged_in_as("root", port, root, script);
     assert!(ran, "root's script did not run:\n{script}\n{said}");
     said
