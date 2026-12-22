@@ -92,8 +92,8 @@ use acceptance::building::{
     signed_as_built, signing_keys, started_from, wire,
 };
 use acceptance::desktop::{
-    SERVED_WITHIN, a_desktop_machine, an_alarm_opens_the_clocks, every_app_draws, its_hardware,
-    served, two_apps_arranged,
+    SERVED_WITHIN, a_desktop_machine, an_alarm_opens_the_clocks, every_app_draws,
+    her_settings_for_the_pictures, its_hardware, its_person_logged_in, served, two_apps_arranged,
 };
 use acceptance::help::the_manual_and_its_browser_answered;
 use acceptance::kept::{
@@ -379,20 +379,21 @@ fn a_desktop_app_keeps_a_secret_that_no_monitor_of_the_session_bus_reads() {
 fn a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws() {
     // A desktop machine as its person finds it (M12.1): under Secure Boot,
     // straight into ada's session -- the session's unit logs her in on the
-    // first console and runs the compositor, which serves on the screen
-    // within a bound -- and every app of the kit draws its window there,
-    // each held alone on the screen to its reference picture. And what F1
-    // opens (M12.16): the atomos Manual's HTML at /usr/share/doc/atomos/html,
-    // claimed whole by the machine itself -- every page of its desktop part,
-    // what it loads and links to, its search index -- and a page handed to
-    // the desktop opening in Chromium, as GIO resolves it. And an alarm
-    // rung with the Clocks closed opens them, as no notification server
-    // runs yet (the stand-in for M22.12). The compositor's privileged
-    // interfaces on ada's bus (decision 0219): a call from a login refused,
-    // and the portal's installed unit given its picture, which flashes. The
-    // Settings' Sound page shows the machine's sound card (M22.75). Booted
-    // once more, each claim is broken: a page moved aside, the browser's
-    // program moved aside.
+    // first console and runs the compositor, which serves on the screen within
+    // a bound -- and every app of the kit draws its window there, each held
+    // alone on the screen to its reference picture, with ada's settings that
+    // make each draw one picture at any moment set first. And
+    // what F1 opens (M12.16): the atomos Manual's HTML at
+    // /usr/share/doc/atomos/html, claimed whole by the machine itself -- every
+    // page of its desktop part, what it loads and links to, its search index
+    // -- and a page handed to the desktop opening in Chromium, as GIO resolves
+    // it. And an alarm rung with the Clocks closed opens them, as no
+    // notification server runs yet (the stand-in for M22.12). The compositor's
+    // privileged interfaces on ada's bus (decision 0219): a call from a login
+    // refused, and the portal's installed unit given its picture, which
+    // flashes. The Settings' Sound page shows the machine's sound card
+    // (M22.75). Booted once more, each claim is broken: a page moved aside,
+    // the browser's program moved aside.
     let at = workspace("built-desktop");
     let (mut machine, port, key) = a_desktop_machine(&at);
     let after = served(&machine);
@@ -406,6 +407,8 @@ fn a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws() {
     the_manual_and_its_browser_answered(&said);
     every_claim_it_makes_about_itself(&said, &[], 30);
     nothing_failed_to_start(&said);
+    its_person_logged_in(&machine, port, &key);
+    her_settings_for_the_pictures(port, &key);
     every_app_draws(&machine, port, &key);
     an_alarm_opens_the_clocks(&machine, port, &key);
     two_apps_arranged(&machine, port, &key);
