@@ -208,6 +208,16 @@ pub enum Error {
     #[error(transparent)]
     Carries(#[from] audit::Carries),
 
+    /// The finished tree's dpkg database, which the record of what it holds
+    /// and the notices of what it leaves disabled read, does not read.
+    #[error(
+        "the finished image's dpkg database, {}, does not read as Debian Policy writes it: a \
+         step wrote it after dpkg, or a package's control file holds what the policy does not \
+         allow, which dpkg may take",
+        atomos_debian::status::PATH
+    )]
+    Database(#[from] atomos_debian::status::Error),
+
     /// The image is to hold packages only the project's consent for
     /// everything proprietary takes, and its project takes nothing
     /// proprietary (Q-521).
@@ -1125,15 +1135,12 @@ fn inventory(
         delivery.init,
         atomos_config::proprietary::parts(config).microcode_and_firmware,
     )?;
-    let release = debian(&assembled.rootfs)?;
-    let packages = manifest::installed(
-        &assembled.rootfs,
-        &assembled.catalogue,
-        &assembled.report.built,
-    );
-    consent::held(config, &assembled.catalogue, &packages)?;
+    let (rootfs, catalogue) = (&assembled.rootfs, &assembled.catalogue);
+    let release = debian(rootfs)?;
+    let packages = manifest::installed(rootfs, catalogue, &assembled.report.built)?;
+    consent::held(config, catalogue, &packages)?;
     let laid = laid::laid(
-        &assembled.rootfs,
+        rootfs,
         delivery.init,
         (delivery.desktop, delivery.manual),
         delivery.crates,
@@ -1600,7 +1607,7 @@ fn assembled(
         .chain(no_rescue)
         .chain(crate::recorded::warning(recorded.as_ref()))
         .chain(unchecked(&plan, &report, &supply.upstream))
-        .chain(crate::disabled::notices(config, &plan, registry, &rootfs))
+        .chain(crate::disabled::notices(config, &plan, registry, &rootfs)?)
         .collect();
 
     Ok(Assembled {

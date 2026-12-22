@@ -41,12 +41,15 @@
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet};
 
+use atomos_debian::provides::Provided;
+use atomos_debian::relation::{Alternative, Relation};
+use atomos_debian::status;
+use atomos_debian::version::compare;
 use atomos_modulekit::packages::{Chosen, Root};
 use atomos_modulekit::rootfs::Rootfs;
 use atomos_modulekit::sandbox::Wanted;
 
 use crate::index::{Catalogue, Entry};
-use crate::version::compare;
 
 /// The architecture an image is built for, besides `all`.
 const ARCHITECTURE: &str = "amd64";
@@ -81,143 +84,6 @@ pub enum Error {
     NoRoot,
 }
 
-/// How a version must compare with the one a relationship names.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Operator {
-    /// `<<`
-    Earlier,
-    /// `<=`
-    EarlierOrEqual,
-    /// `=`
-    Equal,
-    /// `>=`
-    LaterOrEqual,
-    /// `>>`
-    Later,
-}
-
-impl Operator {
-    /// The operator a relationship writes, the obsolete `<` and `>` as dpkg
-    /// still reads them: as `<=` and `>=`.
-    fn of(written: &str) -> Option<Self> {
-        Some(match written {
-            "<<" => Self::Earlier,
-            "<=" | "<" => Self::EarlierOrEqual,
-            "=" => Self::Equal,
-            ">=" | ">" => Self::LaterOrEqual,
-            ">>" => Self::Later,
-            _ => return None,
-        })
-    }
-
-    /// Whether `ordering` -- a version against the named one -- is allowed.
-    fn allows(self, ordering: Ordering) -> bool {
-        match self {
-            Self::Earlier => ordering == Ordering::Less,
-            Self::EarlierOrEqual => ordering != Ordering::Greater,
-            Self::Equal => ordering == Ordering::Equal,
-            Self::LaterOrEqual => ordering != Ordering::Less,
-            Self::Later => ordering == Ordering::Greater,
-        }
-    }
-}
-
-/// One alternative of a relationship: a name, and the versions it allows.
-#[derive(Debug, Clone, PartialEq, Eq)]
-struct Alternative {
-    name: String,
-    constraint: Option<(Operator, String)>,
-}
-
-impl Alternative {
-    /// Whether `version` of a real package is one this allows.
-    fn allows(&self, version: &str) -> bool {
-        self.constraint
-            .as_ref()
-            .is_none_or(|(operator, named)| operator.allows(compare(version, named)))
-    }
-
-    /// Whether a package that provides this name at `provided` -- a
-    /// version, or none -- satisfies it: any does where no version is asked
-    /// for, and only one that provides a version where one is (policy 7.5).
-    fn provided(&self, provided: Option<&str>) -> bool {
-        match (&self.constraint, provided) {
-            (None, _) => true,
-            (Some((operator, named)), Some(version)) => operator.allows(compare(version, named)),
-            (Some(_), None) => false,
-        }
-    }
-}
-
-/// A relationship: alternatives, the first of which that can be installed is
-/// taken where none is satisfied.
-#[derive(Debug, Clone, PartialEq, Eq)]
-struct Relation {
-    alternatives: Vec<Alternative>,
-    /// As the index writes it, for a message.
-    written: String,
-}
-
-/// The relationships a field names, between commas, each one's alternatives
-/// between bars: `libc6 (>= 2.38), default-dbus | dbus-x11, perl:any`. An
-/// architecture qualifier is dropped -- an image holds amd64 and `all`
-/// alone -- and an alternative that does not read names nothing: no package
-/// satisfies it, so the relationship needs another.
-fn relations(field: &str) -> Vec<Relation> {
-    field
-        .split(',')
-        .map(str::trim)
-        .filter(|written| !written.is_empty())
-        .map(|written| Relation {
-            alternatives: written
-                .split('|')
-                .filter_map(|one| alternative(one.trim()))
-                .collect(),
-            written: written.to_owned(),
-        })
-        .collect()
-}
-
-/// One alternative, as a relationship writes it: `name[:arch] [(op version)]`.
-fn alternative(written: &str) -> Option<Alternative> {
-    let (head, constraint) = match written.split_once('(') {
-        Some((head, rest)) => {
-            let inside = rest.strip_suffix(')')?.trim();
-            let split = inside
-                .find(|character: char| !"<=>".contains(character))
-                .unwrap_or(inside.len());
-            let (operator, version) = inside.split_at(split);
-            let version = version.trim();
-            if version.is_empty() || version.contains(char::is_whitespace) {
-                return None;
-            }
-            (head, Some((Operator::of(operator)?, version.to_owned())))
-        }
-        None => (written, None),
-    };
-    let name = head.trim().split(':').next()?;
-    (!name.is_empty() && !name.contains(char::is_whitespace)).then(|| Alternative {
-        name: name.to_owned(),
-        constraint,
-    })
-}
-
-/// What a package provides: each virtual package, at a version or none.
-fn provides(field: &str) -> Vec<(String, Option<String>)> {
-    relations(field)
-        .into_iter()
-        .filter_map(|relation| {
-            let one = relation.alternatives.into_iter().next()?;
-            let version = match one.constraint {
-                Some((Operator::Equal, version)) => Some(version),
-                Some(_) => return None,
-                None => None,
-            };
-            Some((one.name, version))
-        })
-        .collect()
-}
-
 /// How apt ranks a provider by its `Priority`: required first.
 fn rank(priority: &str) -> u8 {
     match priority {
@@ -236,18 +102,16 @@ struct Candidate<'c> {
     version: &'c str,
     architecture: &'c str,
     entry: &'c Entry,
-    pre_depends: Vec<Relation>,
-    depends: Vec<Relation>,
-    provides: Vec<(String, Option<String>)>,
 }
 
-impl Candidate<'_> {
+impl<'c> Candidate<'c> {
     /// Its relationships, the pre-dependencies first, each marked as one.
-    fn relationships(&self) -> impl Iterator<Item = (&Relation, bool)> {
-        self.pre_depends
+    fn relationships(&self) -> impl Iterator<Item = (&'c Relation, bool)> {
+        self.entry
+            .pre_depends
             .iter()
             .map(|relation| (relation, true))
-            .chain(self.depends.iter().map(|relation| (relation, false)))
+            .chain(self.entry.depends.iter().map(|relation| (relation, false)))
     }
 
     /// It as the module is given it.
@@ -278,7 +142,7 @@ pub fn file_name(name: &str, version: &str, architecture: &str) -> String {
 #[derive(Debug)]
 pub struct Universe<'c> {
     candidates: BTreeMap<&'c str, Candidate<'c>>,
-    providers: BTreeMap<String, Vec<(&'c str, Option<String>)>>,
+    providers: BTreeMap<&'c str, Vec<(&'c str, Option<&'c str>)>>,
 }
 
 impl<'c> Universe<'c> {
@@ -303,7 +167,7 @@ impl<'c> Universe<'c> {
                 newest.insert(name, (version, architecture, entry));
             }
         }
-        let mut providers: BTreeMap<String, Vec<(&'c str, Option<String>)>> = BTreeMap::new();
+        let mut providers: BTreeMap<&'c str, Vec<(&'c str, Option<&'c str>)>> = BTreeMap::new();
         let candidates = newest
             .into_iter()
             .map(|(name, (version, architecture, entry))| {
@@ -312,15 +176,12 @@ impl<'c> Universe<'c> {
                     version,
                     architecture,
                     entry,
-                    pre_depends: relations(&entry.pre_depends),
-                    depends: relations(&entry.depends),
-                    provides: provides(&entry.provides),
                 };
-                for (virtual_name, at) in &candidate.provides {
+                for provided in &entry.provides {
                     providers
-                        .entry(virtual_name.clone())
+                        .entry(provided.name.as_str())
                         .or_default()
-                        .push((name, at.clone()));
+                        .push((name, provided.version.as_deref()));
                 }
                 (name, candidate)
             })
@@ -341,9 +202,9 @@ impl<'c> Universe<'c> {
             return Some(candidate);
         }
         self.providers
-            .get(&alternative.name)?
+            .get(alternative.name.as_str())?
             .iter()
-            .filter(|(_, at)| alternative.provided(at.as_deref()))
+            .filter(|(_, at)| alternative.allows_provided(*at))
             .filter_map(|(provider, _)| self.candidates.get(provider))
             .min_by_key(|candidate| (rank(&candidate.entry.priority), candidate.name))
     }
@@ -357,53 +218,38 @@ pub struct Held {
     provides: BTreeMap<String, Vec<(String, Option<String>)>>,
 }
 
-/// The states dpkg keeps a package in whose files are on disk.
-const ON_DISK: [&str; 6] = [
-    "installed",
-    "half-installed",
-    "unpacked",
-    "half-configured",
-    "triggers-awaited",
-    "triggers-pending",
-];
-
 impl Held {
-    /// What `tree`'s `/var/lib/dpkg/status` says is there; nothing for a
+    /// What `tree`'s dpkg database says is there: each package whose files
+    /// are on the disk ([`status::State::files_on_disk`]); nothing for a
     /// tree without one.
-    #[must_use]
-    pub fn of(tree: &Rootfs) -> Self {
-        let status = tree
-            .read("/var/lib/dpkg/status")
+    ///
+    /// # Errors
+    ///
+    /// [`status::Error`], for a database that does not read.
+    pub fn of(tree: &Rootfs) -> Result<Self, status::Error> {
+        let text = tree
+            .read(status::PATH)
             .map_or_else(Default::default, String::from_utf8_lossy);
         let mut held = Self::default();
-        for stanza in status.split("\n\n") {
-            let field = |name: &str| {
-                stanza
-                    .lines()
-                    .find_map(|line| line.strip_prefix(name)?.strip_prefix(':'))
-                    .map(str::trim)
-            };
-            let on_disk = field("Status")
-                .and_then(|status| status.split_whitespace().nth(2))
-                .is_some_and(|state| ON_DISK.contains(&state));
-            let (Some(name), Some(version)) = (field("Package"), field("Version")) else {
+        for package in status::read(&text)? {
+            let Some(version) = package.version() else {
                 continue;
             };
-            if on_disk {
-                held.add(name, version, field("Provides").unwrap_or_default());
+            if package.status.state.files_on_disk() {
+                held.add(package.name, version, &package.provides()?);
             }
         }
-        held
+        Ok(held)
     }
 
     /// `name` at `version`, providing what `provided` names.
-    pub(crate) fn add(&mut self, name: &str, version: &str, provided: &str) {
+    pub(crate) fn add(&mut self, name: &str, version: &str, provided: &[Provided]) {
         self.versions.insert(name.to_owned(), version.to_owned());
-        for (virtual_name, at) in provides(provided) {
+        for one in provided {
             self.provides
-                .entry(virtual_name)
+                .entry(one.name.clone())
                 .or_default()
-                .push((name.to_owned(), at));
+                .push((name.to_owned(), one.version.clone()));
         }
     }
 
@@ -414,7 +260,7 @@ impl Held {
             .is_some_and(|version| alternative.allows(version))
             || self.provides.get(&alternative.name).is_some_and(|all| {
                 all.iter()
-                    .any(|(_, at)| alternative.provided(at.as_deref()))
+                    .any(|(_, at)| alternative.allows_provided(at.as_deref()))
             })
     }
 }
@@ -430,10 +276,10 @@ fn satisfier<'u, 'c>(chosen: &Set<'u, 'c>, alternative: &Alternative) -> Option<
         return Some(candidate);
     }
     chosen.values().copied().find(|candidate| {
-        candidate
-            .provides
-            .iter()
-            .any(|(name, at)| *name == alternative.name && alternative.provided(at.as_deref()))
+        candidate.entry.provides.iter().any(|provided| {
+            provided.name == alternative.name
+                && alternative.allows_provided(provided.version.as_deref())
+        })
     })
 }
 
@@ -470,7 +316,7 @@ fn closure<'u, 'c>(
             return Err(Error::Unsatisfiable {
                 package: needing.name.to_owned(),
                 version: needing.version.to_owned(),
-                relation: relation.written.clone(),
+                relation: relation.to_string(),
             });
         };
         chosen.insert(found.name, found);
@@ -641,7 +487,7 @@ pub fn environment(universe: &Universe<'_>, names: &[String]) -> Result<Vec<Chos
         let provided = universe
             .candidates
             .get(chosen.name.as_str())
-            .map_or("", |candidate| candidate.entry.provides.as_str());
+            .map_or(&[][..], |candidate| &candidate.entry.provides);
         held.add(&chosen.name, &chosen.version, provided);
     }
     let mut all: Vec<Chosen> = laid
@@ -663,10 +509,7 @@ mod tests {
     use atomos_modulekit::rootfs::Rootfs;
     use proptest::prelude::*;
 
-    use super::{
-        Error, Held, Operator, Universe, alternative, environment, file_name, install, provides,
-        rank, root,
-    };
+    use super::{Error, Held, Universe, environment, file_name, install, rank, root};
     use crate::index::{Catalogue, derived};
 
     /// A catalogue of these stanzas, each a package of version 1 for amd64
@@ -705,54 +548,7 @@ mod tests {
     }
 
     #[test]
-    fn an_alternative_reads_its_name_and_constraint_and_drops_its_architecture() {
-        let read = |written: &str| {
-            alternative(written).map(|one| (one.name, one.constraint.map(|(_, version)| version)))
-        };
-        assert_eq!(read("libc6"), Some(("libc6".to_owned(), None)));
-        assert_eq!(
-            read("libc6 (>= 2.38)"),
-            Some(("libc6".to_owned(), Some("2.38".to_owned())))
-        );
-        assert_eq!(read("perl:any"), Some(("perl".to_owned(), None)));
-        assert_eq!(read("a (>= 1"), None, "no closing parenthesis");
-        assert_eq!(read("a (~ 1)"), None, "no operator");
-        assert_eq!(read("a (>= )"), None, "no version");
-        assert_eq!(read(""), None);
-    }
-
-    #[test]
-    fn every_operator_dpkg_reads_allows_what_dpkg_allows() {
-        use std::cmp::Ordering::{Equal, Greater, Less};
-
-        for (written, less, equal, greater) in [
-            ("<<", true, false, false),
-            ("<=", true, true, false),
-            ("<", true, true, false),
-            ("=", false, true, false),
-            (">=", false, true, true),
-            (">", false, true, true),
-            (">>", false, false, true),
-        ] {
-            let operator = Operator::of(written).expect("an operator");
-            assert_eq!(
-                [Less, Equal, Greater].map(|ordering| operator.allows(ordering)),
-                [less, equal, greater],
-                "{written}"
-            );
-        }
-        assert_eq!(Operator::of("~"), None);
-    }
-
-    #[test]
-    fn a_provider_provides_a_version_only_as_exactly_that_and_ranks_by_priority() {
-        assert_eq!(
-            provides("mail (>= 2), mta (= 1), smtp"),
-            [
-                ("mta".to_owned(), Some("1".to_owned())),
-                ("smtp".to_owned(), None)
-            ]
-        );
+    fn a_provider_ranks_by_its_priority_as_apt_ranks_it() {
         assert_eq!(
             ["required", "important", "standard", "optional", "extra"].map(rank),
             [0, 1, 2, 3, 4]
@@ -783,6 +579,32 @@ mod tests {
         assert_eq!(candidate("newer"), Some(("10", "amd64")));
     }
 
+    /// Technique: an invalid input at the reader's boundary; oracle:
+    /// dpkg(1), which writes a status into every paragraph. The reader
+    /// before decision 0273 read such a database as holding nothing.
+    #[test]
+    fn a_database_that_does_not_read_is_refused_not_read_as_holding_nothing() {
+        let mut tree = Rootfs::new();
+        tree.write("/var/lib/dpkg/status", b"Package: a\nVersion: 1\n", 0o644)
+            .expect("written");
+        assert!(matches!(
+            Held::of(&tree),
+            Err(atomos_debian::status::Error::Missing {
+                field: "Status",
+                ..
+            })
+        ));
+        // A package of no version, which dpkg writes only where its files
+        // are gone: nothing held of it.
+        tree.write(
+            "/var/lib/dpkg/status",
+            b"Package: a\nStatus: purge ok not-installed\n",
+            0o644,
+        )
+        .expect("written");
+        assert_eq!(Held::of(&tree), Ok(Held::default()));
+    }
+
     #[test]
     fn what_dpkg_holds_only_the_configuration_of_is_not_held_and_what_is_held_is_not_asked_for() {
         let indexes = catalogue(&["Package: a", "Package: b"]);
@@ -797,7 +619,7 @@ mod tests {
         .expect("written");
         let batches = install(
             &universe,
-            &Held::of(&tree),
+            &Held::of(&tree).expect("a database that reads"),
             &["a".to_owned(), "b".to_owned()],
         )
         .expect("resolved");
@@ -862,7 +684,7 @@ mod tests {
             0o644,
         )
         .expect("written");
-        let held = Held::of(&tree);
+        let held = Held::of(&tree).expect("a database that reads");
         let batches = install(
             &universe,
             &held,
@@ -1032,7 +854,7 @@ mod tests {
                                 at(&one.name)
                             }
                         }).min();
-                        prop_assert!(by.is_some(), "{} needs {}", chosen.name, relation.written);
+                        prop_assert!(by.is_some(), "{} needs {}", chosen.name, relation);
                         let by = by.unwrap_or_default();
                         // One the package satisfies itself, by its name or
                         // by what it provides, it satisfies in its own batch.
@@ -1040,8 +862,8 @@ mod tests {
                             one.name == chosen.name || (one.name == "virtual" && provides(&chosen.name))
                         });
                         if by != position || !itself {
-                            if pre { prop_assert!(by < position || set.len() == 1, "{} pre-depends on {}", chosen.name, relation.written); }
-                            else { prop_assert!(by <= position, "{} depends on {}", chosen.name, relation.written); }
+                            if pre { prop_assert!(by < position || set.len() == 1, "{} pre-depends on {}", chosen.name, relation); }
+                            else { prop_assert!(by <= position, "{} depends on {}", chosen.name, relation); }
                         }
                     }
                 }

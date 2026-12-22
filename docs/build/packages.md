@@ -48,6 +48,29 @@ that arrived with it (§13):
 This is the chain that existed before stage 1 (`upstream.rs`, `openpgp/`,
 `index.rs`); stage 1 reuses it and adds no second one.
 
+What the chain verified is read whole, as Debian Policy and Debian's
+repository format write it, by atomos's one reader of Debian's formats
+([decision 0273](../decisions/0273-debian-s-formats-read-once.md)), and
+what does not read stops the build, naming where:
+
+- **a release file** that is not one paragraph, whose `Date` or
+  `Valid-Until` is not one line, or a line of whose `SHA256` is not a hash,
+  a size and a path -- such a line is never passed over, since the index
+  it names would then be one nothing holds to a hash;
+- **an index** with a package that lacks a fact the build keeps (name,
+  version, architecture, file, SHA-256), or whose name, version, `Source`,
+  `Pre-Depends`, `Depends`, `Provides`, `Built-Using` or
+  `Static-Built-Using` does not read -- a relationship that does not read is
+  never taken to name nothing;
+- **dpkg's status** in a tree a step made, which the record, the lock list,
+  the audit, the notices and the tooling's removal read: a paragraph dpkg
+  does not write is a database something wrote after dpkg.
+
+Where Policy and dpkg differ, the reader is Policy's: stricter than dpkg in
+a package's name (no upper-case letters, no `_`) and a version's
+characters, which dpkg reads with a warning. An upstream version that does
+not start with a digit, which Policy says only it *should*, is read.
+
 ## 2. Which packages: resolved once, into a lock list
 
 A **lock list** is every package an image installs, each as

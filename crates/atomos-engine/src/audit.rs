@@ -126,6 +126,7 @@
 use atomos_accounts::{Database, passwd};
 use atomos_config::accounts::{LEAVES_NOTHING, MACHINE_PIDS, WHOLE_PROC};
 use atomos_config::schema::vault::{EARLY_GIVE, GIVE};
+use atomos_debian::status;
 use atomos_modulekit::rootfs::{Content, Owner, Rootfs};
 
 use crate::units::{Loaded, SHIPPED, WRITTEN, services};
@@ -184,9 +185,6 @@ const A_LOG_DAEMON: &[&str] = &["system-log-daemon", "linux-kernel-log-daemon"];
 
 /// The program that rotates log files.
 const ROTATES_LOGS: &str = "logrotate";
-
-/// Where dpkg says what is installed.
-const INSTALLED: &str = "/var/lib/dpkg/status";
 
 /// The image carries something it must not.
 #[derive(Debug, thiserror::Error)]
@@ -249,6 +247,19 @@ pub enum Carries {
         what: &'static str,
         /// The installed package that depends on it, if one does.
         wanted_by: Option<String>,
+    },
+
+    /// dpkg's database in the image, which a rule reads, does not read.
+    #[error(
+        "the finished image's dpkg database, {}, does not read as Debian Policy writes it: a \
+         step wrote it after dpkg, or a package's control file holds what the policy does not \
+         allow, which dpkg may take",
+        status::PATH
+    )]
+    Database {
+        /// Why it does not.
+        #[source]
+        why: status::Error,
     },
 
     /// A service that starts a program the image does not have.
@@ -977,144 +988,52 @@ fn no_unit_sees_the_whole_of_proc_unsaid(services: &[Loaded]) -> Result<(), Carr
     Ok(())
 }
 
-/// One package as dpkg's status file has it: its fields, by name. Read here
-/// and by what a build says of the units it left disabled
-/// ([`crate::disabled`]).
-pub(crate) struct Package<'a>(Vec<(&'a str, String)>);
-
-impl<'a> Package<'a> {
-    /// Every package in a status file, a paragraph each, a line that starts
-    /// with a space continuing the field above it.
-    pub(crate) fn all(status: &'a str) -> Vec<Self> {
-        status
-            .split("\n\n")
-            .map(|paragraph| {
-                let mut fields: Vec<(&str, String)> = Vec::new();
-                for line in paragraph.lines() {
-                    if line.starts_with([' ', '\t']) {
-                        if let Some((_, value)) = fields.last_mut() {
-                            value.push(' ');
-                            value.push_str(line.trim());
-                        }
-                    } else if let Some((name, value)) = line.split_once(':') {
-                        fields.push((name, value.trim().to_owned()));
-                    }
-                }
-                Self(fields)
-            })
-            .collect()
-    }
-
-    /// A field's value, as one line; empty for a field it does not have.
-    pub(crate) fn field(&self, name: &str) -> &str {
-        self.0
-            .iter()
-            .find(|(field, _)| field.eq_ignore_ascii_case(name))
-            .map_or("", |(_, value)| value.as_str())
-    }
-
-    /// Its name.
-    pub(crate) fn name(&self) -> &str {
-        self.field("Package")
-    }
-
-    /// Installed, rather than removed with its configuration kept.
-    pub(crate) fn installed(&self) -> bool {
-        self.field("Status").ends_with(" installed")
-    }
-
-    /// The names in a list of relations -- `a (>= 1), b:any | c` -- without
-    /// versions, architectures or which alternative is which.
-    pub(crate) fn names_in(&self, field: &str) -> Vec<&str> {
-        self.relations_in(field).into_iter().flatten().collect()
-    }
-
-    /// A list of relations as dpkg reads it: each relation, of which one
-    /// alternative is enough, by the names of its alternatives -- without
-    /// versions or architectures.
-    pub(crate) fn relations_in(&self, field: &str) -> Vec<Vec<&str>> {
-        self.field(field)
-            .split(',')
-            .map(|relation| {
-                relation
-                    .split('|')
-                    .filter_map(|alternative| alternative.split_whitespace().next())
-                    .map(|name| name.split(':').next().unwrap_or(name))
-                    .filter(|name| !name.is_empty())
-                    .collect::<Vec<_>>()
-            })
-            .filter(|alternatives| !alternatives.is_empty())
-            .collect()
-    }
-
-    fn depends_on(&self, names: &[&str]) -> bool {
-        ["Pre-Depends", "Depends"]
-            .iter()
-            .any(|field| self.names_in(field).iter().any(|name| names.contains(name)))
-    }
-}
-
 /// The fifth rule: nothing that keeps a log of its own beside the journal.
 fn no_log_of_its_own(image: &Rootfs) -> Result<(), Carries> {
-    let Some(status) = image.read(INSTALLED) else {
+    let Some(status) = image.read(status::PATH) else {
         return Ok(());
     };
     let status = String::from_utf8_lossy(status);
-    let installed: Vec<Package<'_>> = Package::all(&status)
+    let database = |why| Carries::Database { why };
+    // What the image carries is what dpkg keeps files of, configured or not.
+    let carried: Vec<(status::Package<'_>, Vec<String>, Vec<String>)> = status::read(&status)
+        .map_err(database)?
         .into_iter()
-        .filter(Package::installed)
-        .collect();
-    for package in &installed {
-        let provides = package.names_in("Provides");
-        let what = if package.name() == ROTATES_LOGS {
+        .filter(|package| package.status.state.files_on_disk())
+        .map(|package| {
+            let names = package.names().map_err(database)?;
+            let needs = package
+                .needs()
+                .map_err(database)?
+                .into_iter()
+                .flat_map(|relation| relation.alternatives)
+                .map(|alternative| alternative.name)
+                .collect();
+            Ok((package, names, needs))
+        })
+        .collect::<Result<_, Carries>>()?;
+    for (package, known_as, _) in &carried {
+        let what = if package.name == ROTATES_LOGS {
             "which rotates log files"
-        } else if provides.iter().any(|name| A_LOG_DAEMON.contains(name)) {
+        } else if known_as
+            .iter()
+            .any(|name| A_LOG_DAEMON.contains(&name.as_str()))
+        {
             "a log daemon"
         } else {
             continue;
         };
-        let mut known_as = provides;
-        known_as.push(package.name());
-        let wanted_by = installed
+        let wanted_by = carried
             .iter()
-            .find(|other| other.name() != package.name() && other.depends_on(&known_as))
-            .map(|other| other.name().to_owned());
+            .find(|(other, _, needs)| {
+                other.name != package.name && needs.iter().any(|need| known_as.contains(need))
+            })
+            .map(|(other, _, _)| other.name.to_owned());
         return Err(Carries::OwnLog {
-            package: package.name().to_owned(),
+            package: package.name.to_owned(),
             what,
             wanted_by,
         });
     }
     Ok(())
-}
-
-#[cfg(test)]
-mod tests {
-    #[test]
-    fn a_status_paragraph_is_read_as_dpkg_writes_it() {
-        let all = super::Package::all(
-            " a continuation before any field\n\
-             Package: curl\n\
-             Description: a tool\n \
-             to fetch\n\
-             a line that is no field\n\
-             Status: install ok installed\n\
-             \n\
-             Package: wget\n",
-        );
-        assert_eq!(all.len(), 2);
-        // A continuation goes on the field above it; with none above, and a
-        // line with no name, nothing is made of it.
-        assert_eq!(
-            all[0].0,
-            [
-                ("Package", "curl".to_owned()),
-                ("Description", "a tool to fetch".to_owned()),
-                ("Status", "install ok installed".to_owned()),
-            ]
-        );
-        assert_eq!(all[0].field("status"), "install ok installed");
-        assert_eq!(all[1].name(), "wget");
-        assert_eq!(all[1].field("Status"), "");
-    }
 }

@@ -22,6 +22,10 @@ atomos-cargo = { workspace = true }
 # The repository's rules, read from the index the run gates (decision
 # 0200).
 atomos-conformance = { workspace = true }
+# dpkg's status as Debian's formats are read once (decision 0273): which
+# of the host's packages are installed. A pure leaf of thiserror alone, so
+# that the driver still builds while the product does not.
+atomos-debian = { workspace = true }
 # An error said with every cause under it, as every program says its last
 # word (§5d rule 39).
 atomos-error = { workspace = true }

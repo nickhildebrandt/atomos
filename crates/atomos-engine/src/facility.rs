@@ -177,7 +177,8 @@ pub fn holds_only(environment: &Rootfs, named: &[Package]) -> Result<(), Refusal
             )
         })
         .collect();
-    let held = crate::manifest::versions(environment);
+    let held = crate::manifest::versions(environment)
+        .map_err(|error| Refusal(atomos_error::said(&error)))?;
     match held.iter().find(|((name, architecture), version)| {
         !named.contains(&(name.as_str(), architecture.as_str(), version.as_str()))
     }) {

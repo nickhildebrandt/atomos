@@ -7,8 +7,9 @@
 //! headers. The kernel and dpkg write them, and a broken package's status
 //! -- or a program put in another's place -- can be anything. Whatever the
 //! bytes, a package is named installed only where a paragraph of it says
-//! so, the memory is whole kibibytes, a group's limit is read under the
-//! root alone -- one that does not exist here, so that none is found --,
+//! so -- its `Package` field, the name in any case Debian Policy 5.1
+//! allows --, the memory is whole kibibytes, a group's limit is read under
+//! the root alone -- one that does not exist here, so that none is found --,
 //! and a program is linked dynamically only where its header is an ELF
 //! header.
 
@@ -29,11 +30,13 @@ fn exercise(data: &[u8]) {
         );
     }
     let text = String::from_utf8_lossy(data);
-    for package in installed(&text) {
+    for package in installed(&text).unwrap_or_default() {
         assert!(
-            text.lines().any(|line| line
-                .strip_prefix("Package: ")
-                .is_some_and(|rest| rest.trim() == package)),
+            text.split('\n')
+                .any(|line| line.split_once(':').is_some_and(|(field, value)| {
+                    field.eq_ignore_ascii_case("Package")
+                        && value.trim_matches([' ', '\t']) == package
+                })),
             "{package:?} is named on a line of the status"
         );
     }

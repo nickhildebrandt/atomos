@@ -205,7 +205,8 @@ fn record() -> atomos_engine::manifest::Manifest {
     let catalogue = index::read(&[named()], &Cache::none(), &served)
         .expect("read")
         .0;
-    let packages = atomos_engine::manifest::installed(&image, &catalogue, &[noted]);
+    let packages = atomos_engine::manifest::installed(&image, &catalogue, &[noted])
+        .expect("a database that reads");
     {
         atomos_engine::manifest::Manifest {
             atomos: "0.1.0",
