@@ -10,7 +10,7 @@
 use std::io::{BufRead as _, BufReader};
 use std::os::unix::net::UnixStream;
 use std::path::Path;
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 use std::sync::mpsc;
 
 use atomos_syscall::net::{AddressFamily, SocketAddrUnix, SocketType};
@@ -80,7 +80,7 @@ fn the_program_serves_its_socket_until_it_cannot_wait_on_it() {
     atomos_syscall::net::bind(&listener, &SocketAddrUnix::new(&path).expect("an address"))
         .expect("bound");
     atomos_syscall::net::listen(&listener, 8).expect("listening");
-    let mut child = Command::new(env!("CARGO_BIN_EXE_atomos-wake"))
+    let mut child = atomos_testkit::run::command(env!("CARGO_BIN_EXE_atomos-wake"))
         .stdin(Stdio::from(listener))
         .stderr(Stdio::piped())
         .spawn()

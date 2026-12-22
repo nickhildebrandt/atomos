@@ -6,14 +6,14 @@
 //! on its standard output.
 
 use std::io::Write as _;
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 
 /// The answers of the oracle program at `program` to `requests`, one a
 /// request. The requests are written by a thread of their own, as the
 /// oracle answers each as it reads it: so neither side waits on a full
 /// pipe.
 pub(crate) fn ask(program: &str, requests: &[serde_json::Value]) -> Vec<serde_json::Value> {
-    let mut child = Command::new("python3")
+    let mut child = atomos_testkit::run::command("python3")
         .args(["-I", program])
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())

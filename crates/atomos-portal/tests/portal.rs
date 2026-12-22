@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The portal on a bus of the test's own, Debian's `dbus-daemon` 1.16,
-//! asked as a toolkit asks it: which portals there are and their versions,
+//! The portal on a bus of the test's own, atomos's own broker -- the bus
+//! the images run -- asked as a toolkit asks it: which portals there are and their versions,
 //! the person's settings over the fixtures, a change of them said, a file
 //! trashed by its descriptor, and every refusal of the D-Bus specification.
 
@@ -71,7 +71,7 @@ fn strings(items: &[&str]) -> Value {
 
 #[test]
 fn a_toolkit_is_told_exactly_the_portals_served_and_their_versions() {
-    let mut bus = Bus::start();
+    let mut bus = Bus::start("portal");
     let home = directory();
     let portal = serving(&bus, places(home.path()));
     let mut client = bus.connect();
@@ -153,7 +153,7 @@ fn a_toolkit_is_told_exactly_the_portals_served_and_their_versions() {
 
 #[test]
 fn every_call_the_portal_does_not_serve_is_refused_by_its_name() {
-    let mut bus = Bus::start();
+    let mut bus = Bus::start("portal");
     let home = directory();
     let portal = serving(&bus, places(home.path()));
     let mut client = bus.connect();
@@ -206,7 +206,7 @@ fn every_call_the_portal_does_not_serve_is_refused_by_its_name() {
 
 #[test]
 fn the_person_s_settings_are_read_as_gsettings_reads_them() {
-    let mut bus = Bus::start();
+    let mut bus = Bus::start("portal");
     let home = directory();
     let portal = serving(&bus, places(home.path()));
     let mut client = bus.connect();
@@ -265,7 +265,7 @@ fn the_person_s_settings_are_read_as_gsettings_reads_them() {
 
 #[test]
 fn the_appearance_is_derived_and_a_toolkit_s_question_answered_whole() {
-    let mut bus = Bus::start();
+    let mut bus = Bus::start("portal");
     let home = directory();
     let portal = serving(&bus, places(home.path()));
     let mut client = bus.connect();
@@ -362,7 +362,7 @@ fn dconf_service(bus: &Bus) -> Connection {
 
 #[test]
 fn a_change_dconf_says_is_said_once_for_each_value_that_differs() {
-    let mut bus = Bus::start();
+    let mut bus = Bus::start("portal");
     let home = directory();
     let places = places(home.path());
     let database = places.dconf.config.join("dconf/user");
@@ -427,7 +427,7 @@ fn a_change_dconf_says_is_said_once_for_each_value_that_differs() {
 
 #[test]
 fn only_the_holder_of_dconf_s_name_makes_the_portal_read_again() {
-    let mut bus = Bus::start();
+    let mut bus = Bus::start("portal");
     let home = directory();
     let places = places(home.path());
     let database = places.dconf.config.join("dconf/user");
@@ -521,7 +521,7 @@ fn nothing_said(client: &mut Connection, call: &Message) {
 
 #[test]
 fn a_write_before_the_portal_follows_dconf_is_read_once_it_does() {
-    let mut bus = Bus::start();
+    let mut bus = Bus::start("portal");
     let home = directory();
     let places = places(home.path());
     let database = places.dconf.config.join("dconf/user");
@@ -558,7 +558,7 @@ fn notice() -> Message {
 
 #[test]
 fn a_database_that_cannot_be_read_holds_nothing_the_site_s_is_kept_and_said() {
-    let mut bus = Bus::start();
+    let mut bus = Bus::start("portal");
     let home = directory();
     let places = places(home.path());
     // A truncated person's database, in front of the site's with its lock.
@@ -612,7 +612,7 @@ fn a_database_that_cannot_be_read_holds_nothing_the_site_s_is_kept_and_said() {
 
 #[test]
 fn a_profile_that_cannot_be_read_is_served_as_the_defaults_and_said() {
-    let mut bus = Bus::start();
+    let mut bus = Bus::start("portal");
     let home = directory();
     let places = places(home.path());
     std::fs::write(
@@ -636,7 +636,7 @@ fn a_profile_that_cannot_be_read_is_served_as_the_defaults_and_said() {
 
 #[test]
 fn without_its_schemas_the_settings_portal_is_not_served_at_all() {
-    let mut bus = Bus::start();
+    let mut bus = Bus::start("portal");
     let home = directory();
     let mut places = places(home.path());
     places.schemas = home.path().join("nothing");
@@ -704,7 +704,7 @@ fn trash_file(client: &mut Connection, file: OwnedFd) -> Value {
 
 #[test]
 fn a_file_handed_over_is_moved_to_the_person_s_trash_with_its_record() {
-    let mut bus = Bus::start();
+    let mut bus = Bus::start("portal");
     let home = directory();
     let portal = serving(&bus, places(home.path()));
     let mut client = bus.connect();
@@ -743,7 +743,7 @@ fn a_file_handed_over_is_moved_to_the_person_s_trash_with_its_record() {
 
 #[test]
 fn a_file_that_cannot_be_told_or_removed_is_not_trashed_and_said() {
-    let mut bus = Bus::start();
+    let mut bus = Bus::start("portal");
     let home = directory();
     let portal = serving(&bus, places(home.path()));
     let mut client = bus.connect();
@@ -773,7 +773,7 @@ fn a_file_that_cannot_be_told_or_removed_is_not_trashed_and_said() {
 
 #[test]
 fn a_caller_that_cannot_be_told_is_refused_and_said() {
-    let mut bus = Bus::start();
+    let mut bus = Bus::start("portal");
     let home = directory();
     let mut places = places(home.path());
     // Processes whose control groups cannot be read.
@@ -798,7 +798,7 @@ fn a_caller_that_cannot_be_told_is_refused_and_said() {
 
 #[test]
 fn a_caller_in_an_app_s_unit_is_that_app_and_trashes_only_what_it_may_write() {
-    let mut bus = Bus::start();
+    let mut bus = Bus::start("portal");
     let home = directory();
     let mut places = places(home.path());
     places.processes = running_in(home.path(), "app.slice/app-atomos-org.x@1.service");
@@ -831,7 +831,7 @@ fn a_caller_in_an_app_s_unit_is_that_app_and_trashes_only_what_it_may_write() {
 
 #[test]
 fn a_program_started_from_a_terminal_is_the_host() {
-    let mut bus = Bus::start();
+    let mut bus = Bus::start("portal");
     let home = directory();
     let mut places = places(home.path());
     // The shell's own unit, which the Console's host service starts in the
@@ -859,7 +859,7 @@ fn a_program_started_from_a_terminal_is_the_host() {
 
 #[test]
 fn a_caller_where_apps_run_as_no_app_is_refused_not_taken_for_the_host() {
-    let mut bus = Bus::start();
+    let mut bus = Bus::start("portal");
     let home = directory();
     let mut places = places(home.path());
     // A scope systemd-run started in the apps' slice: no app's own unit.
@@ -891,7 +891,7 @@ fn a_caller_where_apps_run_as_no_app_is_refused_not_taken_for_the_host() {
 
 #[test]
 fn a_sender_the_bus_no_longer_knows_is_not_told() {
-    let mut bus = Bus::start();
+    let mut bus = Bus::start("portal");
     let mut connection = bus.connect();
     let gone = Message::method_call(PATH, "TrashFile")
         .and_then(|call| call.with_sender(":1.4096"))
@@ -1007,7 +1007,9 @@ fn every_key_reads_as_gsettings_reads_it() {
             .env("XDG_CONFIG_HOME", &config)
             .env("XDG_CURRENT_DESKTOP", DESKTOP)
             .env("HOME", home.path())
-            .env_remove("DBUS_SESSION_BUS_ADDRESS")
+            // The session bus where the testkit names none: dconf reads
+            // the database's file, and a bus it would watch it by refuses
+            // at once.
             .output()
             .expect("gsettings runs");
         assert!(out.status.success(), "{schema} {key}: {out:?}");

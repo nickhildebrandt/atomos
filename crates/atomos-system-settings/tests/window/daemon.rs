@@ -10,10 +10,11 @@
 
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Stdio};
+use std::process::{Child, Stdio};
 use std::time::{Duration, Instant};
 
 use atomos_syscall_process::process::{Pid, Signal, kill_process};
+use atomos_testkit::bus::{CLOSED, SESSION_BUS};
 use atomos_testkit::timeout::Timeout;
 
 /// The sink's name.
@@ -182,14 +183,14 @@ fn spawned(directory: &Path, configuration: &Path) -> Child {
     let errors = log
         .try_clone()
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    Command::new("pipewire")
+    atomos_testkit::run::command("pipewire")
         .arg("-c")
         .arg(configuration)
         .env("XDG_RUNTIME_DIR", directory)
         .env("PIPEWIRE_RUNTIME_DIR", directory)
         .env_remove("PIPEWIRE_REMOTE")
         .env_remove("PULSE_SERVER")
-        .env_remove("DBUS_SESSION_BUS_ADDRESS")
+        .env(SESSION_BUS, CLOSED)
         .stdin(Stdio::null())
         .stdout(log)
         .stderr(errors)
@@ -214,11 +215,11 @@ impl Daemon {
     /// A sink named `name`, described as `description`, held until the
     /// returned device is dropped; listed once the server lists it.
     pub(crate) fn sink(&self, name: &str, description: &str) -> Device {
-        let mut child = Command::new("pw-cli")
+        let mut child = atomos_testkit::run::command("pw-cli")
             .arg("-r")
             .arg("pipewire-0")
             .env("PIPEWIRE_RUNTIME_DIR", self.directory.path())
-            .env_remove("DBUS_SESSION_BUS_ADDRESS")
+            .env(SESSION_BUS, CLOSED)
             .stdin(Stdio::piped())
             .stdout(Stdio::null())
             .stderr(Stdio::null())

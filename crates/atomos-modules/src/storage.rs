@@ -1401,7 +1401,7 @@ fn zed(image: &mut Rootfs) -> Result<(), Error> {
 #[cfg(test)]
 mod tests {
     use std::path::{Path, PathBuf};
-    use std::process::{Command, Output};
+    use std::process::Output;
 
     /// How a unit's script calls the stand-in program at `path`: by it.
     fn by(path: &Path) -> String {
@@ -1459,7 +1459,7 @@ mod tests {
             .replace(super::ZPOOL, &by(&at.join("zpool")))
             .replace(super::ZFS, &by(&at.join("zfs")))
             .replace(super::CHECKER, &by(&at.join("atomos-pools")));
-        let output = Command::new("sh")
+        let output = atomos_testkit::run::command("sh")
             .args(["-c", &script])
             .env("PATH", format!("{}:/usr/bin:/bin", at.display()))
             .env("IMPORTED", if imported { "1" } else { "" })
@@ -1505,7 +1505,7 @@ case \"$2\" in \"reservation=$REFUSED\") exit 1 ;; esac
         )
         .replace(super::ZPOOL, &by(&at.join("zpool")))
         .replace(super::ZFS, &by(&at.join("zfs")));
-        let output = Command::new("sh")
+        let output = atomos_testkit::run::command("sh")
             .args(["-c", &script])
             .env("SIZE", size)
             .env("REFUSED", refused)
@@ -1589,7 +1589,7 @@ case \"$2\" in \"reservation=$REFUSED\") exit 1 ;; esac
         let script = super::import(("data", false), &[])
             .replace(super::ZPOOL, &by(&at.join("zpool")))
             .replace(super::CHECKER, &by(&at.join("atomos-pools")));
-        let output = Command::new("sh")
+        let output = atomos_testkit::run::command("sh")
             .args(["-c", &script])
             .env("PATH", format!("{}:/usr/bin:/bin", at.display()))
             .output()
@@ -1797,7 +1797,7 @@ esac
             .replace(super::ZPOOL, &by(&bin.join("zpool")))
             .replace(super::ZFS, &by(&bin.join("zfs")))
             .replace(super::CHECKER, &by(&bin.join("atomos-pools")));
-        let mut command = Command::new("sh");
+        let mut command = atomos_testkit::run::command("sh");
         command
             .args(["-c", &script])
             .env("PATH", format!("{}:/usr/bin:/bin", bin.display()))
@@ -2018,7 +2018,7 @@ esac
         })
         .replace(super::ZPOOL, &by(&zpool))
         .replace(super::CHECKER, &by(&checker));
-        let output = Command::new("sh")
+        let output = atomos_testkit::run::command("sh")
             .args(["-c", &script])
             .output()
             .expect("sh runs");
@@ -2064,7 +2064,7 @@ esac
             script.contains("atomos-pools data 2 mirrored external)"),
             "{script}"
         );
-        let output = Command::new("sh")
+        let output = atomos_testkit::run::command("sh")
             .args([
                 "-c",
                 &script
@@ -2078,7 +2078,7 @@ esac
         assert!(!at.join("zpool.calls").exists());
         // And where it says what it does not mean, nothing is created either.
         atomos_testkit::executable::write(&checker, "#!/bin/sh\necho perhaps\n", 0o755);
-        let output = Command::new("sh")
+        let output = atomos_testkit::run::command("sh")
             .args([
                 "-c",
                 &script
@@ -2099,7 +2099,7 @@ esac
             "#!/bin/sh\necho 'create mirror /dev/a /dev/b'\n",
             0o755,
         );
-        let output = Command::new("sh")
+        let output = atomos_testkit::run::command("sh")
             .args([
                 "-c",
                 &script

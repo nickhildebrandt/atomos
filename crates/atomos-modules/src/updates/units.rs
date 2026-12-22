@@ -1409,7 +1409,7 @@ mod tests {
             })
             .collect();
         let argv = atomos_testkit::systemd::verify(&paths);
-        let out = std::process::Command::new(&argv[0])
+        let out = atomos_testkit::run::command(&argv[0])
             .args(&argv[1..])
             .output()
             .expect("systemd-analyze runs");
@@ -1495,7 +1495,7 @@ mod tests {
             .collect();
         let verified = |units: &[std::path::PathBuf]| {
             let argv = atomos_testkit::systemd::verify(units);
-            let out = std::process::Command::new(&argv[0])
+            let out = atomos_testkit::run::command(&argv[0])
                 .args(&argv[1..])
                 .output()
                 .expect("systemd-analyze runs");
@@ -2068,7 +2068,7 @@ mod tests {
             "/usr/lib/systemd/systemd-bless-boot",
             &bless.display().to_string(),
         );
-        let out = std::process::Command::new("/bin/sh")
+        let out = atomos_testkit::run::command("/bin/sh")
             .args(["-c", &script])
             .output()
             .expect("sh runs");

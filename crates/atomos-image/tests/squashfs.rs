@@ -39,7 +39,6 @@ use std::fmt::Write as _;
 use std::io::Cursor;
 use std::os::unix::fs::{MetadataExt as _, PermissionsExt as _};
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 use atomos_image::squashfs::{Attribute, BLOCK_SIZE, Content, Error, Node, Tree, Zstd, write};
 
@@ -1035,7 +1034,7 @@ fn image_of(tree: &Tree<'_>, at: &Path) -> PathBuf {
 
 /// Run `unsquashfs`, returning its output and refusing to pass on failure.
 fn unsquashfs(arguments: &[&str]) -> String {
-    let output = Command::new("unsquashfs")
+    let output = atomos_testkit::run::command("unsquashfs")
         .args(arguments)
         .output()
         .expect("unsquashfs is installed; this test is ignored unless the pipeline says so");
@@ -1277,7 +1276,7 @@ fn the_reference_implementation_extracts_what_went_in() {
 ///
 /// Written here rather than pulled in as a dependency: one call, in one test.
 fn read_xattr(path: &Path, name: &str, buffer: &mut [u8]) -> std::io::Result<usize> {
-    let output = Command::new("python3")
+    let output = atomos_testkit::run::command("python3")
         .arg("-c")
         .arg("import os,sys; sys.stdout.buffer.write(os.getxattr(sys.argv[1], sys.argv[2]))")
         .arg(path)
@@ -1437,7 +1436,7 @@ fn theirs(items: &[Item], at: &Path) -> PathBuf {
             Made::HardLink(target) => std::fs::hard_link(tree.join(target), &path).expect("a link"),
         }
         if let Some((name, value)) = item.attribute {
-            let set = Command::new("python3")
+            let set = atomos_testkit::run::command("python3")
                 .arg("-c")
                 .arg("import os,sys; os.setxattr(sys.argv[1], sys.argv[2], sys.argv[3].encode())")
                 .arg(&path)
@@ -1457,7 +1456,7 @@ fn theirs(items: &[Item], at: &Path) -> PathBuf {
     std::fs::write(&definitions, pseudo).expect("a writable file");
 
     let image = at.join("theirs.squashfs");
-    let made = Command::new("mksquashfs")
+    let made = atomos_testkit::run::command("mksquashfs")
         .arg(&tree)
         .arg(&image)
         .args(["-comp", "zstd", "-Xcompression-level", "15", "-b", "131072"])

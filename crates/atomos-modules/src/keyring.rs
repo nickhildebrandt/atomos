@@ -866,7 +866,7 @@ mod tests {
             std::fs::create_dir_all(program.parent().expect("a directory")).expect("a tree");
             std::fs::write(&program, b"").expect("the program");
         }
-        let out = std::process::Command::new("systemd-analyze")
+        let out = atomos_testkit::run::command("systemd-analyze")
             .args(["security", "--offline=true"])
             .arg(format!("--root={}", root.display()))
             .arg(file)

@@ -4,7 +4,6 @@
 //! secrets, kept in its project, and the passphrase it asks for.
 
 use std::path::{Path, PathBuf};
-use std::process::Command;
 use std::time::Duration;
 
 use atomos_qemu::machine::{Forward, Network};
@@ -94,7 +93,7 @@ pub(crate) fn with_ssh_forwarded(boot: impl Fn(Network) -> Machine) -> (Machine,
 pub(crate) fn host_keys_at(port: u16, kinds: &str, patience: Duration) -> Vec<String> {
     let until = std::time::Instant::now() + patience;
     loop {
-        let scanned = Command::new("ssh-keyscan")
+        let scanned = atomos_testkit::run::command("ssh-keyscan")
             .args(["-T", "5", "-t", kinds, "-p", &port.to_string(), "127.0.0.1"])
             .output()
             .expect("ssh-keyscan runs; the effect stage checks that it is installed");

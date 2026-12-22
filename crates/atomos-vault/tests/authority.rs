@@ -6,7 +6,6 @@
 //! and the lifetimes Q-162 and Q-201 give them.
 
 use std::path::{Path, PathBuf};
-use std::process::Command;
 use std::time::{Duration, SystemTime};
 
 use atomos_vault::authority::{INTERMEDIATE_DAYS, Issued, ROOT_DAYS, Root};
@@ -187,7 +186,7 @@ impl Scratch {
 
 /// What `openssl` says, and whether it was content.
 fn openssl(arguments: &[&str], files: &[&Path]) -> (bool, String) {
-    let out = Command::new("openssl")
+    let out = atomos_testkit::run::command("openssl")
         .args(arguments)
         .args(files)
         .output()

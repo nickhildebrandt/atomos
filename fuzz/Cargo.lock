@@ -1335,7 +1335,9 @@ name = "atomos-testkit"
 version = "0.1.0"
 dependencies = [
  "atomos-archive",
+ "atomos-bus",
  "atomos-cryptography",
+ "atomos-dbus",
  "atomos-error",
  "atomos-image",
  "atomos-journal",

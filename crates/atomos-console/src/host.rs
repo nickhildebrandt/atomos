@@ -404,7 +404,7 @@ mod tests {
 
     #[test]
     fn an_owner_is_there_until_its_process_ends() {
-        let mut child = std::process::Command::new("sleep")
+        let mut child = atomos_testkit::run::command("sleep")
             .arg("30")
             .spawn()
             .expect("a process");

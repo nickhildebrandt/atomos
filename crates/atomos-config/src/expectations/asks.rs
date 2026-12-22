@@ -389,7 +389,7 @@ mod tests {
         // Whether the script holds, asked for a trusted certificate (`0`) or
         // turned round (`1`), for what the client said and how it ended.
         let holds = |said: &str, ends: u8, turned: u8| {
-            std::process::Command::new("sh")
+            atomos_testkit::run::command("sh")
                 .args([
                     "-c",
                     CERTIFICATE,

@@ -60,8 +60,6 @@ fn a_bpf_file_system_of_its_own_is_its_owner_s_and_runs_nothing() {
 #[test]
 #[ignore = "an oracle: needs systemd, and the mechanism stage runs it"]
 fn systemd_reads_a_bpf_file_system_as_its_owner_s() {
-    use std::process::Command;
-
     let temporary = tempfile::Builder::new()
         .prefix("atomos-bpf-")
         .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
@@ -77,7 +75,7 @@ fn systemd_reads_a_bpf_file_system_as_its_owner_s() {
         "[Unit]\nWants=run-atomos\\x2dingress-bpf.mount\n",
     )
     .expect("the target");
-    let out = Command::new("/usr/lib/systemd/systemd")
+    let out = atomos_testkit::run::command("/usr/lib/systemd/systemd")
         .args([
             "--test",
             "--system",

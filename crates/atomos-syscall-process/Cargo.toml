@@ -28,6 +28,9 @@ libc = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
+# The one way a test starts a program, atomos_testkit::run::command: no
+# bus of the machine's reaches it (CONTRIBUTING.md §7).
+atomos-testkit = { workspace = true }
 # The kernel's own constants and structures, generated from its UAPI
 # headers by bindgen: what every constant and layout of libc's this crate
 # hands the kernel is held to (decision 0125).

@@ -342,6 +342,7 @@ zune-jpeg = "0.5.17"
 # reference from.
 atomos-archive = { path = "crates/atomos-archive", version = "0.1.0" }
 atomos-brake = { path = "crates/atomos-brake", version = "0.1.0" }
+atomos-bus = { path = "crates/atomos-bus", version = "0.1.0" }
 atomos-cache = { path = "crates/atomos-cache", version = "0.1.0" }
 atomos-ci = { path = "crates/atomos-ci", version = "0.1.0" }
 atomos-cli = { path = "crates/atomos-cli", version = "0.1.0" }

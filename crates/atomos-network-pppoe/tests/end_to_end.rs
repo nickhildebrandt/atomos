@@ -478,7 +478,7 @@ mod passed_by {
 /// provider has, and none is loaded -- the session says so: run in a child
 /// of the test's own, as OpenSSL reads its configuration once a process.
 mod unserved {
-    use std::process::{Command, Stdio};
+    use std::process::Stdio;
 
     use super::{CHAP_MD5, Failure, Harness, LCP, code, settings};
 
@@ -513,7 +513,7 @@ mod unserved {
             .expect("a directory");
         let configuration = directory.path().join("openssl.cnf");
         std::fs::write(&configuration, CONFIGURATION).expect("written");
-        let status = Command::new(std::env::current_exe().expect("this test"))
+        let status = atomos_testkit::run::command(std::env::current_exe().expect("this test"))
             .args([
                 "--exact",
                 "unserved::without_md5_chap_ends_the_session_saying_so",

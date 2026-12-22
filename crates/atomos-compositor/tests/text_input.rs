@@ -31,7 +31,7 @@ use wayland_client::protocol::wl_keyboard::{KeyState, KeymapFormat};
 
 use common::devices::FakeDevices;
 use common::input_method::{Deactivated, J, JAPANESE, Running, Told, started};
-use common::logind::{Bus, FakeLogind, Keeping, Say, said_by_logind, seat_with};
+use common::logind::{FakeLogind, Keeping, Say, said_by_logind, seat_with, system_bus};
 use common::world::{Guest, World, id};
 
 /// The longest a test waits for the input method's thread.
@@ -278,7 +278,7 @@ fn a_key_typed_back_goes_up_for_the_field_once_the_input_method_lets_the_keyboar
 
 #[test]
 fn keys_the_input_method_took_go_up_for_it_when_the_session_leaves_the_front() {
-    let bus = Bus::start("compositor-text-input");
+    let bus = system_bus();
     let fake = FakeLogind::start(&bus, Keeping::default());
     let world = World::on_seat(seat_with(&bus, FakeDevices::none()));
     let mut typing = Typing::on(world, true, Deactivated::KeepsGrab);

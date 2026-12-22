@@ -393,7 +393,7 @@ fn read_settings() {
 /// the schema.
 fn compiled_schema() {
     let directory = scratch("schemas-");
-    let status = std::process::Command::new("/usr/bin/glib-compile-schemas")
+    let status = atomos_testkit::run::command("/usr/bin/glib-compile-schemas")
         .arg("--strict")
         .arg("--targetdir")
         .arg(directory.path())

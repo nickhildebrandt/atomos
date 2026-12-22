@@ -320,7 +320,7 @@ fn a_wireguard_network_of_its_own_is_claimed_as_wg_shows_it() {
             format!("#!/bin/sh\necho '{printed}'\n"),
             0o755,
         );
-        let ran = std::process::Command::new(&script[0])
+        let ran = atomos_testkit::run::command(&script[0])
             .args(&script[1..])
             .env("PATH", format!("{}:/usr/bin:/bin", stand_in.display()))
             .status()

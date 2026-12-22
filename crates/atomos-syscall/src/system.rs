@@ -112,7 +112,7 @@ mod tests {
 
     #[test]
     fn the_page_size_is_the_one_getconf_says() {
-        let said = std::process::Command::new("getconf")
+        let said = atomos_testkit::run::command("getconf")
             .arg("PAGESIZE")
             .output()
             .expect("getconf ran");

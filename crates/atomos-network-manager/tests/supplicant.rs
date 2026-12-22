@@ -38,6 +38,7 @@ use atomos_secret::Bytes;
 
 use common::supplicant::{
     Bus, IFACE, Order, PATIENCE, PERMANENT, Point, Simulated, TestCard, byte_values, bytes, path,
+    wpa_supplicant_s_bus,
 };
 
 /// The machine's secret the tests' addresses are derived from.
@@ -116,7 +117,7 @@ fn joined(report: &Report) -> bool {
 
 #[test]
 fn wpa3_sae_is_joined_by_sae_alone_with_its_frames_protected() {
-    let bus = Bus::start();
+    let bus = wpa_supplicant_s_bus();
     let air = vec![Point::new(1, "office", &[8], Some("tr0ub4dor & 3"))];
     let supplicant = Simulated::start(&bus, air);
     let mut driver = driver(&bus);
@@ -217,7 +218,7 @@ fn wpa3_sae_is_joined_by_sae_alone_with_its_frames_protected() {
 
 #[test]
 fn wpa2_is_joined_by_its_pre_shared_key() {
-    let bus = Bus::start();
+    let bus = wpa_supplicant_s_bus();
     let supplicant = Simulated::start(
         &bus,
         vec![Point::new(2, "home", &[2], Some("correct horse"))],
@@ -243,7 +244,7 @@ fn wpa2_is_joined_by_its_pre_shared_key() {
 #[test]
 fn a_wrong_passphrase_is_said_once_and_the_next_one_tried() {
     for (akms, word) in [(&[2_u8][..], "a pre-shared key"), (&[8][..], "SAE")] {
-        let bus = Bus::start();
+        let bus = wpa_supplicant_s_bus();
         let supplicant = Simulated::start(
             &bus,
             vec![Point::new(1, "home", akms, Some("correct horse"))],
@@ -289,7 +290,7 @@ fn a_wrong_passphrase_is_said_once_and_the_next_one_tried() {
 
 #[test]
 fn a_roam_and_a_short_disconnection_keep_the_network() {
-    let bus = Bus::start();
+    let bus = wpa_supplicant_s_bus();
     let air = vec![
         Point::new(1, "home", &[2, 8], Some("correct horse")),
         Point::new(2, "home", &[2, 8], Some("correct horse")),
@@ -330,7 +331,7 @@ fn a_roam_and_a_short_disconnection_keep_the_network() {
 
 #[test]
 fn the_radio_off_loses_the_network_and_on_again_joins_it() {
-    let bus = Bus::start();
+    let bus = wpa_supplicant_s_bus();
     let supplicant = Simulated::start(
         &bus,
         vec![Point::new(1, "home", &[8], Some("correct horse"))],
@@ -364,7 +365,7 @@ fn the_radio_off_loses_the_network_and_on_again_joins_it() {
 
 #[test]
 fn each_network_is_joined_under_an_address_of_its_own() {
-    let bus = Bus::start();
+    let bus = wpa_supplicant_s_bus();
     let supplicant = Simulated::start(
         &bus,
         vec![
@@ -423,7 +424,7 @@ fn each_network_is_joined_under_an_address_of_its_own() {
 
 #[test]
 fn a_card_that_cannot_randomise_its_scans_scans_from_a_random_address_alone() {
-    let bus = Bus::start();
+    let bus = wpa_supplicant_s_bus();
     let supplicant = Simulated::start(
         &bus,
         vec![
@@ -488,7 +489,7 @@ fn a_card_that_cannot_randomise_its_scans_scans_from_a_random_address_alone() {
 
 #[test]
 fn a_card_that_refuses_an_address_or_has_no_permanent_one_is_left_unused() {
-    let bus = Bus::start();
+    let bus = wpa_supplicant_s_bus();
     let supplicant = Simulated::start(
         &bus,
         vec![Point::new(1, "home", &[8], Some("correct horse"))],
@@ -593,7 +594,7 @@ fn a_card_that_refuses_an_address_or_has_no_permanent_one_is_left_unused() {
 
 #[test]
 fn a_card_whose_link_is_down_takes_its_address_without_a_grace() {
-    let bus = Bus::start();
+    let bus = wpa_supplicant_s_bus();
     let supplicant = Simulated::start(
         &bus,
         vec![Point::new(1, "home", &[8], Some("correct horse"))],
@@ -628,7 +629,7 @@ fn a_card_whose_link_is_down_takes_its_address_without_a_grace() {
 
 #[test]
 fn a_radio_off_before_the_driver_came_is_said_at_once() {
-    let bus = Bus::start();
+    let bus = wpa_supplicant_s_bus();
     let supplicant = Simulated::start(
         &bus,
         vec![Point::new(1, "home", &[8], Some("correct horse"))],
@@ -656,7 +657,7 @@ fn a_radio_off_before_the_driver_came_is_said_at_once() {
 
 #[test]
 fn a_radio_switched_on_while_the_supplicant_was_gone_is_read_on_its_return() {
-    let bus = Bus::start();
+    let bus = wpa_supplicant_s_bus();
     let supplicant = Simulated::start(
         &bus,
         vec![Point::new(1, "home", &[8], Some("correct horse"))],
@@ -681,7 +682,7 @@ fn a_radio_switched_on_while_the_supplicant_was_gone_is_read_on_its_return() {
 
 #[test]
 fn the_supplicant_gone_and_back_is_attached_and_joined_again() {
-    let bus = Bus::start();
+    let bus = wpa_supplicant_s_bus();
     let supplicant = Simulated::start(
         &bus,
         vec![Point::new(1, "home", &[8], Some("correct horse"))],
@@ -706,7 +707,7 @@ fn the_supplicant_gone_and_back_is_attached_and_joined_again() {
 
 #[test]
 fn a_hidden_network_is_asked_for_by_name() {
-    let bus = Bus::start();
+    let bus = wpa_supplicant_s_bus();
     let mut hidden = Point::new(1, "attic", &[8], Some("correct horse"));
     hidden.hidden = true;
     let supplicant = Simulated::start(&bus, vec![hidden]);
@@ -732,7 +733,7 @@ fn a_hidden_network_is_asked_for_by_name() {
 
 #[test]
 fn a_passphrase_asked_for_is_given_and_joined_with() {
-    let bus = Bus::start();
+    let bus = wpa_supplicant_s_bus();
     let supplicant = Simulated::start(
         &bus,
         vec![Point::new(1, "home", &[8], Some("correct horse"))],
@@ -766,7 +767,7 @@ fn a_passphrase_asked_for_is_given_and_joined_with() {
 
 #[test]
 fn access_points_seen_before_the_driver_came_are_known_to_it() {
-    let bus = Bus::start();
+    let bus = wpa_supplicant_s_bus();
     let mut hidden = Point::new(2, "attic", &[8], Some("correct horse"));
     hidden.hidden = true;
     let supplicant = Simulated::start(
@@ -802,7 +803,7 @@ fn access_points_seen_before_the_driver_came_are_known_to_it() {
 
 #[test]
 fn a_roam_to_an_access_point_not_yet_seen_asks_about_it_first() {
-    let bus = Bus::start();
+    let bus = wpa_supplicant_s_bus();
     let supplicant = Simulated::start(
         &bus,
         vec![Point::new(1, "home", &[8], Some("correct horse"))],
@@ -856,7 +857,7 @@ fn a_roam_to_an_access_point_not_yet_seen_asks_about_it_first() {
 
 #[test]
 fn a_card_unplugged_is_an_error_and_nothing_of_it_is_heard_after() {
-    let bus = Bus::start();
+    let bus = wpa_supplicant_s_bus();
     let supplicant = Simulated::start(
         &bus,
         vec![Point::new(1, "home", &[8], Some("correct horse"))],
@@ -912,7 +913,7 @@ fn a_card_unplugged_is_an_error_and_nothing_of_it_is_heard_after() {
 
 #[test]
 fn a_signal_a_stranger_sends_the_client_itself_is_passed_over() {
-    let bus = Bus::start();
+    let bus = wpa_supplicant_s_bus();
     let supplicant = Simulated::start(&bus, Vec::new());
     let mut client = Supplicant::new(bus.connect(), PATIENCE).unwrap();
     // Sent to the client by name, which no match rule stops.
@@ -946,7 +947,7 @@ fn a_signal_a_stranger_sends_the_client_itself_is_passed_over() {
 
 #[test]
 fn a_call_on_a_bus_gone_is_the_bus_s_error() {
-    let bus = Bus::start();
+    let bus = wpa_supplicant_s_bus();
     let supplicant = Simulated::start(&bus, Vec::new());
     let mut client = Supplicant::new(bus.connect(), PATIENCE).unwrap();
     assert!(client.owner().is_some());
@@ -957,7 +958,7 @@ fn a_call_on_a_bus_gone_is_the_bus_s_error() {
 
 #[test]
 fn a_network_the_plan_declares_takes_sae_by_hash_to_element_alone() {
-    let bus = Bus::start();
+    let bus = wpa_supplicant_s_bus();
     let supplicant = Simulated::start(
         &bus,
         vec![Point::new(1, "office", &[2, 8], Some("correct horse"))],
@@ -980,7 +981,7 @@ fn a_network_the_plan_declares_takes_sae_by_hash_to_element_alone() {
 
 #[test]
 fn a_request_for_a_secret_and_an_access_point_gone_are_heard() {
-    let bus = Bus::start();
+    let bus = wpa_supplicant_s_bus();
     let supplicant = Simulated::start(
         &bus,
         vec![
@@ -1028,7 +1029,7 @@ fn a_request_for_a_secret_and_an_access_point_gone_are_heard() {
 
 #[test]
 fn a_block_wpa_supplicant_refuses_is_the_driver_s_error() {
-    let bus = Bus::start();
+    let bus = wpa_supplicant_s_bus();
     let supplicant = Simulated::start(
         &bus,
         vec![Point::new(1, "home", &[8], Some("correct horse"))],
@@ -1063,7 +1064,7 @@ fn a_block_wpa_supplicant_refuses_is_the_driver_s_error() {
 
 #[test]
 fn another_card_s_join_is_not_asked_about() {
-    let bus = Bus::start();
+    let bus = wpa_supplicant_s_bus();
     let supplicant = Simulated::start(
         &bus,
         vec![Point::new(1, "home", &[8], Some("correct horse"))],
@@ -1104,7 +1105,7 @@ fn another_card_s_join_is_not_asked_about() {
 
 #[test]
 fn the_supplicant_cannot_say_its_name_changed_hands() {
-    let bus = Bus::start();
+    let bus = wpa_supplicant_s_bus();
     let supplicant = Simulated::start(&bus, Vec::new());
     let mut client = Supplicant::new(bus.connect(), PATIENCE).unwrap();
     let owner = client.owner().unwrap().to_owned();
@@ -1143,7 +1144,7 @@ fn the_supplicant_cannot_say_its_name_changed_hands() {
 
 #[test]
 fn a_scan_refused_as_running_is_waited_out() {
-    let bus = Bus::start();
+    let bus = wpa_supplicant_s_bus();
     let supplicant = Simulated::start(
         &bus,
         vec![Point::new(1, "home", &[8], Some("correct horse"))],
@@ -1166,7 +1167,7 @@ fn a_scan_refused_as_running_is_waited_out() {
 
 #[test]
 fn a_stranger_s_forged_signal_is_not_heard_and_a_malformed_one_is_passed_over() {
-    let bus = Bus::start();
+    let bus = wpa_supplicant_s_bus();
     let supplicant = Simulated::start(
         &bus,
         vec![Point::new(1, "home", &[8], Some("correct horse"))],
@@ -1212,7 +1213,7 @@ fn a_stranger_s_forged_signal_is_not_heard_and_a_malformed_one_is_passed_over() 
 
 #[test]
 fn every_call_of_an_interface_and_each_refusal_is_the_client_s() {
-    let bus = Bus::start();
+    let bus = wpa_supplicant_s_bus();
     let supplicant = Simulated::start(
         &bus,
         vec![Point::new(1, "home", &[8], Some("correct horse"))],
@@ -1254,7 +1255,7 @@ fn every_call_of_an_interface_and_each_refusal_is_the_client_s() {
 
 #[test]
 fn every_call_of_a_network_and_the_supplicant_s_absence_are_the_client_s() {
-    let bus = Bus::start();
+    let bus = wpa_supplicant_s_bus();
     let supplicant = Simulated::start(
         &bus,
         vec![Point::new(1, "home", &[8], Some("correct horse"))],

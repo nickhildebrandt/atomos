@@ -1,7 +1,8 @@
 # The programs of the workspace a test still starts by hand (CONTRIBUTING.md
-# §5d rule 35, ci/bounded-programs.py): a file, how many starts of
-# `Command::new` handed `env!("CARGO_BIN_EXE_<name>")` or
-# `released::alone()` it has, and how each is bounded. Each is a program the
+# §5d rule 35, ci/bounded-programs.py): a file, how many commands it makes
+# -- by atomos_testkit::run::command or run::cleared, or std's
+# `Command::new` -- for `env!("CARGO_BIN_EXE_<name>")` or
+# `released::alone()`, and how each is bounded. Each is a program the
 # test drives while it runs -- a server it talks to, a program handed a
 # connection as its standard input, a run it reads and cuts off -- and so no
 # run to an end; every other program of the workspace a test runs is run

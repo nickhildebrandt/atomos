@@ -12,9 +12,9 @@
 //! connections and spent 134 s of processor time in 10.6 days
 //! (`research/dbus-broker.md` §2).
 //!
-//! **Fair.** Each round reads at most [`READ`] bytes from each connection
-//! that has some, so that one sending without pause delays the others by
-//! one read, not by all it sends.
+//! **Fair.** Each round reads at most [`READ`] bytes from each open
+//! connection that has some, so that one sending without pause delays the
+//! others by one read, not by all it sends.
 //!
 //! **Exhaustion is no end.** Where the bus has as many descriptors as it
 //! may (`EMFILE`, `ENFILE`), it stops waiting on its listening socket and
@@ -22,6 +22,20 @@
 //! descriptors in flight been written --, and a connection whose process
 //! descriptor cannot be had then is refused alone -- not the bus, as
 //! `dbus-broker`'s CVE-2026-16730 ended it.
+//!
+//! **A connection's end before what others sent after it, in one
+//! round.** A connection that hung up is read to its end -- what it sent
+//! before it closed is handled -- and closed before the round reads
+//! anybody else's: where the close and a message another sent after it
+//! are both ready in the same round, the message finds the names the close
+//! released, as the order of the two in time says, not the order the loop
+//! keeps its connections in (found by the desktop's tests on the test's
+//! own bus, 2026-12-22: a service ended, and a request for its name, sent
+//! after, was told the name was taken). Where they fall in two rounds the
+//! message comes first: the close is not yet seen -- a process another
+//! thread of the closing one forked holds its socket until its exec, or
+//! `poll(2)` read the closing socket before the close and the other's
+//! after its send -- and no bus can order what it has not seen.
 //!
 //! **Every connection the broker ends is closed, and said.** The broker
 //! ends a connection that breaks the protocol, one that leaves the bus's
@@ -145,8 +159,20 @@ impl EventLoop {
                 self.accepting = true;
                 self.accept()?;
             }
-            for (peer, events) in ready.peers {
-                if events.intersects(PollFlags::IN | PollFlags::HUP | PollFlags::ERROR) {
+            // Each connection that hung up first, read to its end and
+            // closed: a message another connection sent after the close
+            // finds the bus as the close left it -- its names released --
+            // whichever comes first in the connections' order.
+            let (gone, open): (Vec<_>, Vec<_>) = ready
+                .peers
+                .into_iter()
+                .partition(|(_, events)| events.intersects(PollFlags::HUP | PollFlags::ERROR));
+            for (peer, _) in gone {
+                self.drain(peer);
+                self.reap(ended);
+            }
+            for (peer, events) in open {
+                if events.contains(PollFlags::IN) {
                     self.read(peer);
                 }
                 self.reap(ended);
@@ -295,15 +321,15 @@ impl EventLoop {
         }
     }
 
-    /// `peer`, whose socket refused a write -- its reading shut down then
-    /// ([`EventLoop::flushed`]) --, read to its end and closed: what it
-    /// sent before it went is handled. A client that sends a signal and
-    /// exits at once -- `dbus-send` -- closes its socket while the bus
-    /// still has its welcome to write; the write fails (`EPIPE`) in a round
-    /// whose `poll(2)` came before the close, and closed there, the signal
-    /// it sent was lost unread (found by `atomos-dbus`'s oracle of
-    /// `dbus-send`, 2026-12-22). `dbus-daemon` reads a connection's last
-    /// bytes before it lets it go too.
+    /// `peer`, which hung up or whose socket refused a write -- its reading
+    /// shut down then ([`EventLoop::flushed`]) --, read to its end and
+    /// closed: what it sent before it went is handled. A client
+    /// that sends a signal and exits at once -- `dbus-send` -- closes its
+    /// socket while the bus still has its welcome to write; the write
+    /// fails (`EPIPE`) in a round whose `poll(2)` came before the close,
+    /// and closed there, the signal it sent was lost unread (found by
+    /// `atomos-dbus`'s oracle of `dbus-send`, 2026-12-22). `dbus-daemon`
+    /// reads a connection's last bytes before it lets it go too.
     fn drain(&mut self, peer: PeerId) {
         while self.sockets.contains_key(&peer) {
             self.read(peer);

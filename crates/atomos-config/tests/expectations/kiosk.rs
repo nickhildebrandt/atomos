@@ -131,7 +131,7 @@ fn an_application_is_claimed_shown_on_what_it_is_shown_on_and_confined_as_any_se
 fn the_page_is_claimed_shown_by_a_browser_of_the_account_s_with_its_address() {
     // A process called chromium, of this test's own account, started with the
     // address -- one with a quote in it, which the script has to say as it is.
-    let account = std::process::Command::new("id")
+    let account = atomos_testkit::run::command("id")
         .arg("-un")
         .output()
         .expect("id runs");
@@ -155,7 +155,7 @@ fn the_page_is_claimed_shown_by_a_browser_of_the_account_s_with_its_address() {
     // the test holds: a browser that slept 30 s had ended before a claim
     // looking through every process of a loaded machine came to it (the
     // flake hunt, 2026-12-21). `spawn` returns once it executed.
-    let mut browser = std::process::Command::new(&chromium)
+    let mut browser = atomos_testkit::run::command(&chromium)
         .args(["-c", "read -r _; :", url])
         .stdin(std::process::Stdio::piped())
         .spawn()
@@ -169,7 +169,7 @@ fn the_page_is_claimed_shown_by_a_browser_of_the_account_s_with_its_address() {
         let Check::CommandSucceeds { argv } = &claim.check else {
             panic!("a script: {:?}", claim.check);
         };
-        std::process::Command::new(&argv[0])
+        atomos_testkit::run::command(&argv[0])
             .args(&argv[1..])
             .status()
             .expect("sh runs")
@@ -189,7 +189,7 @@ fn the_page_is_claimed_shown_by_a_browser_of_the_account_s_with_its_address() {
 fn an_application_is_found_by_its_program_behind_an_interpreter_and_with_a_space() {
     // A script is run by its interpreter, so its path is the command line's
     // second word; and a path may hold a space, which is not split at.
-    let account = std::process::Command::new("id")
+    let account = atomos_testkit::run::command("id")
         .arg("-un")
         .output()
         .expect("id runs");
@@ -206,7 +206,7 @@ fn an_application_is_found_by_its_program_behind_an_interpreter_and_with_a_space
     // Running until the test ends it, as the browser above.
     std::fs::write(&script, "read -r _\n").expect("a script");
     let script = script.to_str().expect("text").to_owned();
-    let mut running = std::process::Command::new("/bin/sh")
+    let mut running = atomos_testkit::run::command("/bin/sh")
         .arg(&script)
         .stdin(std::process::Stdio::piped())
         .spawn()
@@ -223,7 +223,7 @@ fn an_application_is_found_by_its_program_behind_an_interpreter_and_with_a_space
         let Check::CommandSucceeds { argv } = &claim.check else {
             panic!("a script: {:?}", claim.check);
         };
-        std::process::Command::new(&argv[0])
+        atomos_testkit::run::command(&argv[0])
             .args(&argv[1..])
             .status()
             .expect("sh runs")

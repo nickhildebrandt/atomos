@@ -79,7 +79,7 @@ fn a_client_without_an_address_is_answered_on_its_network_and_never_by_the_way_o
         .prefix("atomos-dhcp-")
         .tempdir()
         .expect("a directory of the test's own");
-    let ran = std::process::Command::new("unshare")
+    let ran = atomos_testkit::run::command("unshare")
         .args([
             "--user",
             "--map-root-user",

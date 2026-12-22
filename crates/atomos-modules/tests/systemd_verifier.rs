@@ -12,7 +12,7 @@ use atomos_modules::systemd::{self, Service};
 /// `atomos_testkit::systemd`'s: whether it ended 0, and its standard output
 /// and error together.
 fn verifier_said(argv: &[std::ffi::OsString]) -> (bool, String) {
-    let out = std::process::Command::new(&argv[0])
+    let out = atomos_testkit::run::command(&argv[0])
         .args(&argv[1..])
         .output()
         .expect("systemd-analyze runs");

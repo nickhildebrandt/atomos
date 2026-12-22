@@ -7,7 +7,7 @@
 //! of its own, run once, that panics on the first claim that fails.
 
 use std::io::{BufRead as _, BufReader};
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 use std::time::{Duration, Instant};
 
 use atomos_syscall_process::Errno;
@@ -110,7 +110,7 @@ fn an_orphan_is_handed_to_its_reaper_and_hears_its_parent_s_end() {
     // A shell that starts this program as the heir and says its ID, then
     // waits for it: the heir's parent is the shell.
     let program = std::env::current_exe().expect("this program");
-    let mut shell = Command::new("/bin/sh")
+    let mut shell = atomos_testkit::run::command("/bin/sh")
         .args([
             "-c",
             "\"$0\" & echo $!; wait",

@@ -839,7 +839,7 @@ fn nmcli_reads_every_profile_as_written() {
         .iter()
         .filter(|file| file.path.ends_with(".nmconnection"))
     {
-        let mut nmcli = std::process::Command::new("unshare")
+        let mut nmcli = atomos_testkit::run::command("unshare")
             .args([
                 "--user",
                 "--map-root-user",

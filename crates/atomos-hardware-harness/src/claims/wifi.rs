@@ -194,7 +194,7 @@ mod tests {
     use atomos_dbus::message::{Kind, Message};
     use atomos_dbus::names::ObjectPath;
     use atomos_dbus::value::Value;
-    use atomos_testkit::bus::Bus;
+    use atomos_testkit::bus::{Bus, Configuration};
     use atomos_testkit::timeout::Timeout;
 
     use super::{BUS, INTERFACE, SUPPLICANT, judged, run};
@@ -285,18 +285,18 @@ mod tests {
         std::fs::create_dir_all(machine.path("/sys/class/net/wlan0/wireless")).expect("laid out");
         std::fs::create_dir_all(machine.path("/sys/class/net/home")).expect("laid out");
         std::fs::create_dir_all(machine.path("/run/dbus")).expect("laid out");
-        // The address less the GUID dbus-daemon says after it.
-        let socket = bus
-            .address()
-            .strip_prefix("unix:path=")
-            .and_then(|address| address.split(',').next())
-            .expect("a path address");
-        std::os::unix::fs::symlink(socket, machine.path(BUS)).expect("linked");
+        std::os::unix::fs::symlink(bus.path(), machine.path(BUS)).expect("linked");
         machine
     }
 
+    /// The machine's system bus, where only the supplicant's name may be
+    /// owned, as on a machine.
+    fn system_bus(topic: &str) -> Bus {
+        Bus::configured(topic, Configuration::system().owning(SUPPLICANT))
+    }
+
     fn asked(answer: Answer, questions: usize) -> crate::record::Record {
-        let bus = Bus::start("wifi");
+        let bus = system_bus("wifi");
         let directory = tempfile::tempdir().expect("a directory");
         let machine = machine(directory.path(), &bus);
         let answering = supplicant(&bus, answer, questions);
@@ -355,7 +355,7 @@ mod tests {
 
     #[test]
     fn a_property_the_supplicant_refuses_is_said() {
-        let bus = Bus::start("wifi-refused");
+        let bus = system_bus("wifi-refused");
         let directory = tempfile::tempdir().expect("a directory");
         let machine = machine(directory.path(), &bus);
         let mut connection = Connection::open(bus.address(), PATIENCE).expect("connected");

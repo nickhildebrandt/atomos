@@ -55,7 +55,7 @@ fn settings(world: &World, said: &Said) -> Settings {
     }
 }
 
-/// The program served on `world` with `settings`, on the display's bus,
+/// The program served on `world` with `settings`, on the system bus,
 /// until `until`.
 fn served(settings: Settings, until: impl std::future::Future<Output = ()> + 'static) -> ExitCode {
     program::serve(

@@ -108,9 +108,15 @@ fn the_program_without_a_session_bus_says_so_and_ends() {
     let (code, said) = ended(program("").env_remove("DBUS_SESSION_BUS_ADDRESS"));
     assert_eq!(code, Some(1));
     assert!(said.ends_with("<3>atomos-portal: the session's bus is not named: DBUS_SESSION_BUS_ADDRESS is not set\n"), "{said}");
-    let (code, said) = ended(program("unix:path=/nonexistent/bus"));
+    let (code, said) = ended(program(atomos_testkit::bus::CLOSED));
     assert_eq!(code, Some(1));
-    assert!(said.contains("<3>atomos-portal: the session's bus could not be reached: the bus at unix:path=/nonexistent/bus could not be connected to"), "{said}");
+    assert!(
+        said.contains(&format!(
+            "<3>atomos-portal: the session's bus could not be reached: the bus at {} could not be connected to",
+            atomos_testkit::bus::CLOSED
+        )),
+        "{said}"
+    );
 }
 
 #[test]

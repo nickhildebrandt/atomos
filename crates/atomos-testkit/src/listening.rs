@@ -554,7 +554,7 @@ mod tests {
     use std::os::fd::{AsRawFd as _, OwnedFd};
     use std::os::unix::process::ExitStatusExt as _;
     use std::path::{Path, PathBuf};
-    use std::process::{Child, Command, ExitStatus, Stdio};
+    use std::process::{Child, ExitStatus, Stdio};
     use std::sync::Arc;
     use std::sync::atomic::{AtomicBool, Ordering};
     use std::time::Duration;
@@ -714,7 +714,7 @@ mod tests {
     /// it executes, never left open in this process for another test's
     /// program to inherit.
     fn held_elsewhere(socket: OwnedFd) -> Child {
-        Command::new("sleep")
+        crate::run::command("sleep")
             .arg("60")
             .stdin(Stdio::from(socket))
             .spawn()
@@ -1291,7 +1291,7 @@ mod tests {
         let ended = started_by(
             held.iter().map(|(_, at)| at.port()),
             (
-                |_| Command::new("sh").args(["-c", "exit 7"]).spawn(),
+                |_| crate::run::command("sh").args(["-c", "exit 7"]).spawn(),
                 Child::id,
             ),
             |process, port| {
@@ -1414,7 +1414,7 @@ mod tests {
     fn a_process_is_signalled_with_what_it_started_and_this_one_never() {
         // A shell that started a process of its own and waits for it: both
         // ended by the one stop, the shell's child as the kernel listed it.
-        let mut shell = Command::new("sh")
+        let mut shell = crate::run::command("sh")
             .args(["-c", "sleep 60 & wait"])
             .spawn()
             .expect("sh runs");
@@ -1500,7 +1500,7 @@ mod tests {
         // holds no socket of it. And its candidates are this module's.
         let script = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../ci/cloud-machine.sh");
         let run = |function: &str, arguments: &[String]| {
-            Command::new("bash")
+            crate::run::command("bash")
                 .arg("-c")
                 .arg(format!(r#". "$1" && shift && {function} "$@""#))
                 .arg(function)
@@ -1521,7 +1521,10 @@ mod tests {
         );
         let parent = std::os::unix::process::parent_id();
         let (_held, refused) = refusing();
-        let other = Command::new("sleep").arg("60").spawn().expect("sleep runs");
+        let other = crate::run::command("sleep")
+            .arg("60")
+            .spawn()
+            .expect("sleep runs");
         let other_pid = other.id();
         let v6only = held_elsewhere(others.pop().expect("IPv6's own listener"));
         let proven = [
@@ -1580,7 +1583,7 @@ mod tests {
         let taken = foreign.local_addr().expect("its address").port();
         let temporary = tempfile::tempdir().expect("a directory of the test's own");
         let at = temporary.path();
-        let made = Command::new("openssl")
+        let made = crate::run::command("openssl")
             .args(["req", "-x509", "-newkey", "ec", "-pkeyopt"])
             .args(["ec_paramgen_curve:P-256", "-nodes", "-days", "1"])
             .args(["-subj", "/CN=site.example", "-keyout", "site.key"])
@@ -1594,7 +1597,7 @@ mod tests {
             candidates,
             (
                 |port: u16| {
-                    Command::new("openssl")
+                    crate::run::command("openssl")
                         .args(["s_server", "-www", "-accept"])
                         .arg(format!("127.0.0.1:{port}"))
                         .args(["-cert", "site.pem", "-key", "site.key"])

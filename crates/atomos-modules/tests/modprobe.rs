@@ -122,7 +122,7 @@ fn configuration_read(text: &str) -> String {
         .tempfile_in(env!("CARGO_TARGET_TMPDIR"))
         .expect("a file of the test's own");
     std::fs::write(temporary.path(), text).expect("a file for modprobe to read");
-    let out = std::process::Command::new("/usr/sbin/modprobe")
+    let out = atomos_testkit::run::command("/usr/sbin/modprobe")
         .arg(format!("--config={}", temporary.path().display()))
         .arg("--showconfig")
         .output()

@@ -10,7 +10,6 @@
 //! kernel loads no BPF program for an unprivileged user.
 
 use std::path::Path;
-use std::process::Command;
 
 use atomos_ingress::xdp::layout::{
     COMPILER_ARGUMENTS, MAPS, OBJECT_SHA256, PROGRAM, SOURCE, SOURCES,
@@ -25,12 +24,11 @@ fn compiled(directory: &Path, name: &str) -> Vec<u8> {
         std::fs::write(directory.join(file), bytes).expect("a source");
     }
     let object = directory.join(name);
-    let out = Command::new(CLANG)
+    let out = atomos_testkit::run::cleared(CLANG)
         .args(COMPILER_ARGUMENTS)
         .arg(directory.join(SOURCE))
         .arg("-o")
         .arg(&object)
-        .env_clear()
         .output()
         .expect("clang-19 runs");
     assert!(

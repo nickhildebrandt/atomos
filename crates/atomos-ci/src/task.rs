@@ -60,19 +60,26 @@ use crate::tools;
 pub const USAGE: u8 = 3;
 
 /// CONTRIBUTING §7: no test reaches the services of the machine it runs on.
-/// Every program a job runs -- cargo, each test, what a test starts, the
-/// acceptance tests' programs -- is given the system bus at an address where
-/// nothing listens, over whatever the shell's says. A test that asks the
-/// machine's systemd or another system service as an unprivileged user --
-/// `systemctl start`, `busctl`, `systemd-run` without `--user`, libdbus,
-/// sd-bus or GIO -- is refused at once with "No such file or directory",
-/// rather than changing a developer's machine or putting polkit's password
-/// prompt on their desktop (a set-user-ID program and root's systemctl pass
-/// it by: CONTRIBUTING says what keeps them out). The session bus, and so
-/// `systemd-run --user`, is untouched. Set once, in the environment every
-/// job is started with: each job is a stage of `ci/legacy.sh`, which runs
-/// only as one, or the rules, which start no program.
-pub const NO_SYSTEM_BUS: &str = "unix:path=/nonexistent/atomos-tests-reach-no-system-bus";
+/// Every program a job runs -- cargo, each test's own process, what a test
+/// starts, the acceptance tests' programs -- is given both D-Bus buses, the
+/// system bus and the session bus, at an address where no socket can ever
+/// be, over whatever the shell's say: a path under `/dev/null`, a character
+/// device, under which nothing can be made, by root neither -- the address
+/// `atomos_testkit::bus::CLOSED` gives every program the testkit starts,
+/// said the same way. A test that asks the machine's systemd, another
+/// system service or the person's session services as an unprivileged user
+/// -- `systemctl start`, `busctl`, `systemd-run` without `--user`, libdbus,
+/// sd-bus or GIO -- is refused at once with "Not a directory", rather than
+/// changing a developer's machine or putting polkit's password prompt on
+/// their desktop (a set-user-ID program and root's systemctl pass it by:
+/// CONTRIBUTING says what keeps them out). `systemd-run --user --scope`,
+/// which the stages bound their programs' memory by, reaches the person's
+/// service manager through its own socket (`$XDG_RUNTIME_DIR/systemd/
+/// private`), not the session bus, and so bounds them still: the stages
+/// that use it hold that it does. Set once, in the environment every job
+/// is started with: each job is a stage of `ci/legacy.sh`, which runs only
+/// as one, or the rules, which start no program.
+pub const NO_BUS: &str = "unix:path=/dev/null/atomos-tests-are-given-no-bus";
 
 /// What the commit tier is meant to take, whole (F11): a run past it is
 /// said, and kept with its time, and is not failed.
@@ -471,10 +478,8 @@ fn pipeline(
             if plan.strict { "1" } else { "0" }.to_owned(),
         ),
         ("ATOMOS_CI_RUN".to_owned(), directory.display().to_string()),
-        (
-            "DBUS_SYSTEM_BUS_ADDRESS".to_owned(),
-            NO_SYSTEM_BUS.to_owned(),
-        ),
+        ("DBUS_SYSTEM_BUS_ADDRESS".to_owned(), NO_BUS.to_owned()),
+        ("DBUS_SESSION_BUS_ADDRESS".to_owned(), NO_BUS.to_owned()),
     ];
     // The driver's own program, which a stage asks to judge its times; a
     // stage told none refuses to run, as it does outside the driver.
@@ -1072,12 +1077,21 @@ mod tests {
 
     use atomos_output::Output;
 
-    use super::{COMMIT_TARGET, Command, Misused, kept, read_command, read_setup, summarised};
+    use super::{
+        COMMIT_TARGET, Command, Misused, NO_BUS, kept, read_command, read_setup, summarised,
+    };
     use crate::deadline::{Basis, Deadline};
     use crate::machine::Machine;
     use crate::model::{Stage, Tier};
     use crate::plan::{self, Asked, GIB};
     use crate::run::{Done, Outcome, Overrun};
+
+    #[test]
+    fn the_driver_closes_both_buses_at_the_testkit_s_own_closed_address() {
+        // One address, named twice: atomos-ci depends on the testkit only
+        // for its tests.
+        assert_eq!(NO_BUS, atomos_testkit::bus::CLOSED);
+    }
 
     /// The plan of `asked` on a machine of 4 cores and 8 GiB.
     fn planned(asked: &Asked) -> plan::Plan {

@@ -213,7 +213,7 @@ mod tests {
         for (name, page) in pages(&command(), "0.1.0", "2026-12-13") {
             let path = directory.path().join(&name);
             std::fs::write(&path, page).expect("written");
-            let linted = std::process::Command::new("mandoc")
+            let linted = atomos_testkit::run::command("mandoc")
                 .args(["-T", "lint", "-W", "warning"])
                 .arg(&path)
                 .output()
@@ -224,7 +224,7 @@ mod tests {
                 String::from_utf8_lossy(&linted.stdout)
             );
             // The pages are UTF-8, as man-db reads every page of Debian's.
-            let typeset = std::process::Command::new("groff")
+            let typeset = atomos_testkit::run::command("groff")
                 .args(["-K", "utf8", "-man", "-ww", "-z"])
                 .arg(&path)
                 .output()

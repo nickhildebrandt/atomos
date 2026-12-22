@@ -33,7 +33,7 @@ use common::desktop::active;
 use common::devices::{FakeDevices, Queued};
 use common::keyboard::de;
 use common::logind::{
-    Bus, FakeLogind, Keeping, Say, libinput_seat, said_by_logind, seat, seat_with,
+    FakeLogind, Keeping, Say, libinput_seat, said_by_logind, seat, seat_with, system_bus,
 };
 use common::world::{Window, World, drawn, id, location};
 
@@ -1107,7 +1107,7 @@ fn following(world: &mut World, fake: &FakeLogind, active: bool) -> Vec<(Priorit
 
 #[test]
 fn the_devices_found_when_the_seat_is_taken_are_read_at_once() {
-    let bus = Bus::start("compositor-logind");
+    let bus = system_bus();
     let _fake = FakeLogind::start(&bus, Keeping::default());
     // libinput's queue holds the devices it found; its descriptor says
     // nothing of them.
@@ -1126,7 +1126,7 @@ fn the_devices_found_when_the_seat_is_taken_are_read_at_once() {
 
 #[test]
 fn leaving_the_front_hands_on_the_releases_then_the_clients_hear_they_left_and_back_enter_again() {
-    let bus = Bus::start("compositor-logind");
+    let bus = system_bus();
     let fake = FakeLogind::start(&bus, Keeping::default());
     let devices = FakeDevices::none();
     let played = Rc::clone(&devices.played);
@@ -1220,7 +1220,7 @@ fn leaving_the_front_hands_on_the_releases_then_the_clients_hear_they_left_and_b
 
 #[test]
 fn a_move_and_the_buttons_held_end_with_the_devices_though_no_release_came() {
-    let bus = Bus::start("compositor-logind");
+    let bus = system_bus();
     let fake = FakeLogind::start(&bus, Keeping::default());
     let (mut world, _seated) = seated_on(seat(&bus));
     let window = world.shown(100, 60, RED);
@@ -1254,7 +1254,7 @@ fn a_move_and_the_buttons_held_end_with_the_devices_though_no_release_came() {
 #[test]
 fn caps_lock_lights_the_keyboards_and_stays_on_across_a_switch() {
     const KEY_CAPSLOCK: u32 = 58;
-    let bus = Bus::start("compositor-logind");
+    let bus = system_bus();
     let fake = FakeLogind::start(&bus, Keeping::default());
     let devices = FakeDevices::none();
     let played = Rc::clone(&devices.played);
@@ -1307,7 +1307,7 @@ fn caps_lock_without_a_seat_locks_and_lights_no_device() {
 
 #[test]
 fn devices_that_cannot_be_read_or_taken_again_are_the_session_s_errors() {
-    let bus = Bus::start("compositor-logind");
+    let bus = system_bus();
     let fake = FakeLogind::start(&bus, Keeping::default());
     let devices = FakeDevices::none();
     let played = Rc::clone(&devices.played);
@@ -1337,7 +1337,7 @@ fn devices_that_cannot_be_read_or_taken_again_are_the_session_s_errors() {
 
 #[test]
 fn logind_leaving_the_bus_ends_the_session_and_a_forged_word_of_it_does_not() {
-    let bus = Bus::start("compositor-logind");
+    let bus = system_bus();
     let fake = FakeLogind::start(&bus, Keeping::default());
     let (mut world, _seated) = seated_on(seat(&bus));
     // From anybody but the bus, it is no word of logind's leaving.
@@ -1366,7 +1366,7 @@ fn logind_leaving_the_bus_ends_the_session_and_a_forged_word_of_it_does_not() {
 
 #[test]
 fn a_seat_read_through_libinput_goes_on_without_the_devices_logind_refuses() {
-    let bus = Bus::start("compositor-logind");
+    let bus = system_bus();
     let fake = FakeLogind::start(&bus, Keeping::default());
     let (mut world, _seated) = seated_on(libinput_seat(&bus));
     world
@@ -1397,7 +1397,7 @@ fn a_seat_read_through_libinput_goes_on_without_the_devices_logind_refuses() {
 
 #[test]
 fn the_session_leaving_the_front_cancels_the_switch_and_switches_terminals_on_its_keys() {
-    let bus = Bus::start("compositor-logind");
+    let bus = system_bus();
     let fake = FakeLogind::start(&bus, Keeping::default());
     let (mut world, _seated) = seated_on(seat(&bus));
     let [_, _, small] = three(&mut world);
@@ -1493,7 +1493,7 @@ fn the_session_leaving_the_front_cancels_the_switch_and_switches_terminals_on_it
 
 #[test]
 fn the_devices_are_read_when_their_descriptor_says_so() {
-    let bus = Bus::start("compositor-logind");
+    let bus = system_bus();
     let _fake = FakeLogind::start(&bus, Keeping::default());
     let devices = FakeDevices::none();
     let played = Rc::clone(&devices.played);

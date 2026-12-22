@@ -11,8 +11,6 @@
 
 pub(crate) mod squashfs_reader;
 
-use std::process::Command;
-
 use atomos_image::gpt::Guid;
 use atomos_image::squashfs::{Content, Node};
 
@@ -62,7 +60,7 @@ pub(crate) fn noise(len: usize) -> Vec<u8> {
 /// `qemu-img <arguments>`: whether it succeeded, and what it said on standard
 /// output and error.
 pub(crate) fn qemu_img(arguments: &[&str]) -> (bool, String) {
-    let found = Command::new("qemu-img")
+    let found = atomos_testkit::run::command("qemu-img")
         .args(arguments)
         .output()
         .expect("qemu-img runs");
@@ -80,7 +78,7 @@ pub(crate) fn qemu_img(arguments: &[&str]) -> (bool, String) {
 /// mtools told not to second-guess the geometry of a volume it is pointed
 /// into; the test fails, saying what it said, where it refused.
 pub(crate) fn ran(program: &str, arguments: &[&str]) -> Vec<u8> {
-    let produced = Command::new(program)
+    let produced = atomos_testkit::run::command(program)
         .args(arguments)
         .env("MTOOLS_SKIP_CHECK", "1")
         .output()

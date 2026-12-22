@@ -10,7 +10,7 @@
 
 use std::io::{BufRead as _, BufReader};
 use std::os::unix::net::{UnixDatagram, UnixListener, UnixStream};
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 use std::sync::mpsc;
 
 use atomos_cryptography::tls::Uninterrupted;
@@ -62,7 +62,7 @@ fn the_program_started_without_its_socket_says_so_and_ends() {
     // to nothing.
     let other = atomos_syscall::net::socket(AddressFamily::INET, SocketType::DGRAM, None)
         .expect("a socket");
-    let out = Command::new(env!("CARGO_BIN_EXE_atomos-scand"))
+    let out = atomos_testkit::run::command(env!("CARGO_BIN_EXE_atomos-scand"))
         .stdin(Stdio::from(other))
         .output()
         .expect("the program runs");
@@ -84,7 +84,7 @@ fn the_program_serves_its_socket_until_it_is_shut_down() {
     let path = directory.path().join("socket");
     let listener = UnixListener::bind(&path).expect("a socket");
     let ours = listener.try_clone().expect("a copy");
-    let mut child = Command::new(env!("CARGO_BIN_EXE_atomos-scand"))
+    let mut child = atomos_testkit::run::command(env!("CARGO_BIN_EXE_atomos-scand"))
         .stdin(Stdio::from(std::os::fd::OwnedFd::from(listener)))
         .env("NOTIFY_SOCKET", directory.path().join("notify"))
         .stderr(Stdio::piped())

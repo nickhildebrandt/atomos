@@ -8,7 +8,7 @@
 #[path = "common/systemd.rs"]
 mod systemd;
 
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 
 use atomos_console_model::interface;
 use atomos_dbus::connection::Connection;
@@ -61,8 +61,8 @@ fn a_session_that_ends_while_it_starts_ends_it_normally() {
         },
     );
     let mut client = Connection::open(bus.address(), Timeout::Answer.duration()).expect("a client");
-    let mut child = Command::new(PROGRAM)
-        .env("DBUS_SESSION_BUS_ADDRESS", bus.address())
+    let mut child = atomos_testkit::run::command(PROGRAM)
+        .env(atomos_testkit::bus::SESSION_BUS, bus.address())
         .env("SHELL", "/bin/sh")
         .stdin(Stdio::null())
         .stdout(Stdio::null())
@@ -102,8 +102,8 @@ fn it_serves_until_the_bus_ends() {
     let mut bus = Bus::start("console-host-serves");
     let systemd = Systemd::start(bus.address(), State::default());
     let mut client = Connection::open(bus.address(), Timeout::Answer.duration()).expect("a client");
-    let mut child = Command::new(PROGRAM)
-        .env("DBUS_SESSION_BUS_ADDRESS", bus.address())
+    let mut child = atomos_testkit::run::command(PROGRAM)
+        .env(atomos_testkit::bus::SESSION_BUS, bus.address())
         .env("SHELL", "/bin/sh")
         .stdin(Stdio::null())
         .stdout(Stdio::null())

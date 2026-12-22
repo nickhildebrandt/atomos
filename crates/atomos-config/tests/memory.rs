@@ -305,7 +305,7 @@ fn person_s_claim_holds(said: [u8; 3], recursive: bool, kernel: Option<[u8; 3]>)
         ),
     )
     .expect("written");
-    std::process::Command::new("chmod")
+    atomos_testkit::run::command("chmod")
         .args(["0755", &at.join("systemctl").display().to_string()])
         .status()
         .expect("chmod runs");
@@ -331,7 +331,7 @@ fn person_s_claim_holds(said: [u8; 3], recursive: bool, kernel: Option<[u8; 3]>)
     let script = argv[2]
         .replace("/sys/fs/cgroup", &at.join("cgroup").display().to_string())
         .replace("/proc/self", &at.display().to_string());
-    std::process::Command::new(&argv[0])
+    atomos_testkit::run::command(&argv[0])
         .args([&argv[1], &script])
         .env("PATH", format!("{}:/usr/bin:/bin", at.display()))
         .status()

@@ -320,7 +320,7 @@ mod tests {
         let (port, serving) =
             serving_resumed(Server::self_certified("localhost").expect("a server"), 2);
         for keeping in ["-sess_out", "-sess_in"] {
-            let mut client = std::process::Command::new("openssl")
+            let mut client = atomos_testkit::run::command("openssl")
                 .args(["s_client", "-connect", &format!("127.0.0.1:{port}")])
                 .args(["-servername", "localhost", "-ign_eof", keeping])
                 .arg(&session)

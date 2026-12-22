@@ -238,7 +238,6 @@ pub fn parent_process_death_signal() -> Result<Option<Signal>, Errno> {
 #[cfg(test)]
 mod tests {
     use std::os::unix::process::{CommandExt as _, ExitStatusExt as _};
-    use std::process::Command;
 
     use super::{Pid, Signal, WaitId, WaitIdOptions};
     use crate::Errno;
@@ -252,7 +251,7 @@ mod tests {
             Pid::from_raw(42).map(|pid| pid.as_raw_nonzero().get()),
             Some(42)
         );
-        let mut child = Command::new("/bin/sleep")
+        let mut child = atomos_testkit::run::command("/bin/sleep")
             .arg("60")
             .spawn()
             .expect("started");
@@ -325,7 +324,7 @@ mod tests {
         ] {
             assert_eq!(ours.as_raw().cast_unsigned(), theirs);
         }
-        let mut child = Command::new("/bin/sleep")
+        let mut child = atomos_testkit::run::command("/bin/sleep")
             .arg("60")
             .spawn()
             .expect("started");
@@ -340,7 +339,7 @@ mod tests {
 
     #[test]
     fn a_process_group_is_signalled_whole() {
-        let mut child = Command::new("/bin/sleep")
+        let mut child = atomos_testkit::run::command("/bin/sleep")
             .arg("60")
             .process_group(0)
             .spawn()
@@ -357,7 +356,7 @@ mod tests {
 
     #[test]
     fn an_ended_child_is_named_and_left_to_be_reaped() {
-        let mut child = Command::new("/bin/sleep")
+        let mut child = atomos_testkit::run::command("/bin/sleep")
             .arg("60")
             .spawn()
             .expect("started");

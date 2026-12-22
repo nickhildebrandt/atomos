@@ -1966,13 +1966,24 @@ mod tests {
             error(&bus.ask(a, "ListQueuedOwners", vec!["org.example.None".into()])),
             "org.freedesktop.DBus.Error.NameHasNoOwner"
         );
+        // An owned name is no more activatable than another, as neither
+        // reference starts it: `ServiceUnknown`, and a word that is no name
+        // refused as such.
         assert_eq!(
-            number(&bus.ask(
+            error(&bus.ask(
                 a,
                 "StartServiceByName",
                 vec!["org.example.Service".into(), Value::Uint32(0)]
             )),
-            2
+            "org.freedesktop.DBus.Error.ServiceUnknown"
+        );
+        assert_eq!(
+            error(&bus.ask(
+                a,
+                "StartServiceByName",
+                vec!["not a name".into(), Value::Uint32(0)]
+            )),
+            "org.freedesktop.DBus.Error.ServiceUnknown"
         );
         assert_eq!(
             error(&bus.ask(

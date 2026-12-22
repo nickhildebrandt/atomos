@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! `atomos-notifications` as a program, on a bus of the test's own --
-//! Debian's `dbus-daemon` with its session configuration -- and a state
+//! atomos's own broker as a person's session bus (`atomos_testkit::bus`),
+//! which activates nothing -- and a state
 //! directory of the test's own: it serves, keeps what it holds across a
 //! restart, writes a burst within a second and twice at the most, writes
 //! what waits before `SIGTERM` ends it, answers and signals the owner of
@@ -11,7 +12,7 @@
 
 use std::io::{BufRead as _, BufReader};
 use std::path::Path;
-use std::process::{Child, Command, Stdio};
+use std::process::{Child, Stdio};
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
@@ -24,6 +25,7 @@ use atomos_notifications::pacing::{INTERVAL, TURN};
 use atomos_notifications::service::{FREEDESKTOP, FREEDESKTOP_PATH, INTERFACE, PATH, SHELL};
 use atomos_notifications::store::PER_APP;
 use atomos_syscall_process::process::{Pid, Signal, kill_process};
+use atomos_testkit::bus::Bus;
 use atomos_testkit::run::{self, Run};
 use atomos_testkit::timeout::Timeout;
 
@@ -35,62 +37,11 @@ const PATIENCE: Duration = Timeout::Answer.duration();
 /// The line the daemon ends with when its bus goes away.
 const BUS_GONE: &str = "<3>the bus closed the connection";
 
-/// A bus of the test's own, gone with the test.
-struct Bus {
-    daemon: Child,
-    _directory: tempfile::TempDir,
-    address: String,
-}
-
-impl Bus {
-    fn start() -> Self {
-        // Under the system's temporary directory: dbus-daemon binds the
-        // socket by its path, which deep in a checkout is longer than a
-        // socket's address holds (108 bytes).
-        let directory = tempfile::Builder::new()
-            .prefix("atomos-notifications-")
-            .tempdir()
-            .expect("a directory of the test's own");
-        let socket = directory.path().join("bus");
-        let daemon = Command::new("dbus-daemon")
-            .arg("--session")
-            .arg("--nofork")
-            .arg("--nopidfile")
-            .arg(format!("--address=unix:path={}", socket.display()))
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .spawn()
-            .unwrap_or_else(|error| panic!("dbus-daemon: {}", atomos_error::said(&error)));
-        let started = Instant::now();
-        while !socket.exists() {
-            assert!(started.elapsed() < PATIENCE, "the bus did not come up");
-            std::thread::sleep(Duration::from_millis(10));
-        }
-        Self {
-            daemon,
-            _directory: directory,
-            address: format!("unix:path={}", socket.display()),
-        }
-    }
-
-    fn connect(&self) -> Connection {
-        Connection::open(&self.address, PATIENCE)
-            .unwrap_or_else(|error| panic!("a connection: {}", atomos_error::said(&error)))
-    }
-
-    /// A connection that owns the shell's name, as the shell's does.
-    fn shell(&self) -> Connection {
-        let mut shell = self.connect();
-        assert_eq!(shell.request_name(SHELL, 4, PATIENCE).expect("the name"), 1);
-        shell
-    }
-}
-
-impl Drop for Bus {
-    fn drop(&mut self) {
-        let _ = self.daemon.kill();
-        let _ = self.daemon.wait();
-    }
+/// A connection to `bus` that owns the shell's name, as the shell's does.
+fn the_shell(bus: &Bus) -> Connection {
+    let mut shell = bus.connect();
+    assert_eq!(shell.request_name(SHELL, 4, PATIENCE).expect("the name"), 1);
+    shell
 }
 
 /// The daemon, serving once this returns, and the line it said so with.
@@ -103,8 +54,8 @@ impl Daemon {
     fn start(bus: &Bus, state: &Path) -> (Self, String) {
         // The test's environment, so a measured run's profile is written
         // where it is read; the two variables the daemon reads, its own.
-        let mut child = Command::new(PROGRAM)
-            .env("DBUS_SESSION_BUS_ADDRESS", &bus.address)
+        let mut child = atomos_testkit::run::command(PROGRAM)
+            .env(atomos_testkit::bus::SESSION_BUS, bus.address())
             .env("XDG_STATE_HOME", state)
             .stdin(Stdio::null())
             .stdout(Stdio::null())
@@ -278,14 +229,14 @@ fn summaries(bus: &mut Connection) -> Vec<String> {
 fn it_serves_and_keeps_what_it_holds_across_a_restart() {
     let state = tempfile::tempdir().expect("a state directory");
     let record = state.path().join("atomos/notifications");
-    let bus = Bus::start();
+    let bus = Bus::start("notifications");
     let (daemon, line) = Daemon::start(&bus, state.path());
     assert_eq!(
         line,
         format!("<6>serving 0 notification(s) from {}", record.display())
     );
     let mut client = bus.connect();
-    let mut shell = bus.shell();
+    let mut shell = the_shell(&bus);
     assert_eq!(notify(&mut client, "First"), 1);
     assert_eq!(notify(&mut client, "Second"), 2);
     assert_eq!(summaries(&mut shell), ["First", "Second"]);
@@ -297,14 +248,14 @@ fn it_serves_and_keeps_what_it_holds_across_a_restart() {
     // Both on disk within a second.
     on_disk(&record, 2);
     assert_eq!(daemon.end(bus), BUS_GONE);
-    let bus = Bus::start();
+    let bus = Bus::start("notifications");
     let (daemon, line) = Daemon::start(&bus, state.path());
     assert_eq!(
         line,
         format!("<6>serving 2 notification(s) from {}", record.display())
     );
     let mut client = bus.connect();
-    let mut shell = bus.shell();
+    let mut shell = the_shell(&bus);
     assert_eq!(summaries(&mut shell), ["First", "Second"]);
     // The first change written at once, the next waiting for its second
     // -- and written as the bus goes.
@@ -318,7 +269,7 @@ fn it_serves_and_keeps_what_it_holds_across_a_restart() {
 fn a_burst_is_written_whole_without_a_stop() {
     let state = tempfile::tempdir().expect("a state directory");
     let record = state.path().join("atomos/notifications");
-    let bus = Bus::start();
+    let bus = Bus::start("notifications");
     let (daemon, _) = Daemon::start(&bus, state.path());
     let mut client = bus.connect();
     // As many as one application may keep.
@@ -337,7 +288,7 @@ fn a_burst_is_written_whole_without_a_stop() {
 fn sigterm_right_after_a_burst_leaves_every_notification_on_disk() {
     let state = tempfile::tempdir().expect("a state directory");
     let record = state.path().join("atomos/notifications");
-    let bus = Bus::start();
+    let bus = Bus::start("notifications");
     let (daemon, _) = Daemon::start(&bus, state.path());
     let mut client = bus.connect();
     for index in 1..=20 {
@@ -353,7 +304,7 @@ fn sigterm_right_after_a_burst_leaves_every_notification_on_disk() {
         line,
         format!("<6>serving 20 notification(s) from {}", record.display())
     );
-    let mut shell = bus.shell();
+    let mut shell = the_shell(&bus);
     assert_eq!(summaries(&mut shell).len(), 20);
     assert_eq!(daemon.end(bus), BUS_GONE);
 }
@@ -375,8 +326,8 @@ fn shell_signals(bus: &mut Connection) -> Vec<String> {
 #[test]
 fn the_shell_s_name_owner_alone_is_answered_and_signalled() {
     let state = tempfile::tempdir().expect("a state directory");
-    let bus = Bus::start();
-    let mut first = bus.shell();
+    let bus = Bus::start("notifications");
+    let mut first = the_shell(&bus);
     let (daemon, _) = Daemon::start(&bus, state.path());
     let mut client = bus.connect();
     // A bystander that asks for the shell's signals, without eavesdropping.
@@ -417,7 +368,7 @@ fn the_shell_s_name_owner_alone_is_answered_and_signalled() {
         refused(&mut first, "List"),
         "org.freedesktop.DBus.Error.AccessDenied"
     );
-    let mut second = bus.shell();
+    let mut second = the_shell(&bus);
     assert_eq!(summaries(&mut second), ["First"]);
     assert_eq!(notify(&mut client, "Second"), 2);
     let _ = call(&mut second, PATH, INTERFACE, "State", Vec::new());
@@ -454,7 +405,7 @@ fn a_record_it_cannot_read_is_said_and_it_starts_empty() {
     let record = state.path().join("atomos/notifications");
     std::fs::create_dir_all(record.parent().expect("a directory")).expect("the directory");
     std::fs::write(&record, "not a record\n").expect("written");
-    let bus = Bus::start();
+    let bus = Bus::start("notifications");
     let (mut daemon, line) = Daemon::start(&bus, state.path());
     assert!(line.starts_with("<4>"), "{line}");
     assert!(line.ends_with("; starting with no notifications"), "{line}");
@@ -470,12 +421,12 @@ fn a_record_it_cannot_write_is_said_and_it_serves_on() {
     // Its directory is a file: neither read nor written.
     let state = tempfile::tempdir().expect("a state directory");
     std::fs::write(state.path().join("atomos"), "").expect("a file in its place");
-    let bus = Bus::start();
+    let bus = Bus::start("notifications");
     let (mut daemon, line) = Daemon::start(&bus, state.path());
     assert!(line.starts_with("<4>"), "{line}");
     let _serving = daemon.line();
     let mut client = bus.connect();
-    let mut shell = bus.shell();
+    let mut shell = the_shell(&bus);
     for index in 1..=20 {
         assert_eq!(notify(&mut client, "Kept in memory"), index);
     }
@@ -498,7 +449,7 @@ fn a_record_it_cannot_write_is_said_and_it_serves_on() {
 fn a_record_it_cannot_write_is_tried_once_more_as_it_stops() {
     let state = tempfile::tempdir().expect("a state directory");
     std::fs::write(state.path().join("atomos"), "").expect("a file in its place");
-    let bus = Bus::start();
+    let bus = Bus::start("notifications");
     let (mut daemon, _) = Daemon::start(&bus, state.path());
     let _serving = daemon.line();
     let mut client = bus.connect();
@@ -520,7 +471,7 @@ fn a_record_it_cannot_write_is_tried_once_more_as_it_stops() {
 fn a_flood_of_calls_holds_back_neither_a_stop_nor_its_write() {
     let state = tempfile::tempdir().expect("a state directory");
     let record = state.path().join("atomos/notifications");
-    let bus = Bus::start();
+    let bus = Bus::start("notifications");
     let (daemon, _) = Daemon::start(&bus, state.path());
     let pid = Pid::from_raw(i32::try_from(daemon.child.id()).expect("a pid")).expect("a pid");
     let mut client = bus.connect();
@@ -565,7 +516,7 @@ fn a_flood_of_calls_holds_back_neither_a_stop_nor_its_write() {
 
 #[test]
 fn another_owner_of_its_name_ends_it() {
-    let bus = Bus::start();
+    let bus = Bus::start("notifications");
     let mut other = bus.connect();
     assert_eq!(
         other
@@ -574,7 +525,7 @@ fn another_owner_of_its_name_ends_it() {
         1
     );
     let out = Run::new(PROGRAM)
-        .env("DBUS_SESSION_BUS_ADDRESS", &bus.address)
+        .env("DBUS_SESSION_BUS_ADDRESS", bus.address())
         .env("XDG_STATE_HOME", "/nonexistent")
         .output()
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
@@ -597,7 +548,7 @@ fn without_a_bus_or_a_place_for_its_state_it_says_why_and_ends() {
         "<3>DBUS_SESSION_BUS_ADDRESS names no session bus\n"
     );
     let no_state = Run::new(PROGRAM)
-        .env("DBUS_SESSION_BUS_ADDRESS", "unix:path=/nonexistent")
+        .env("DBUS_SESSION_BUS_ADDRESS", atomos_testkit::bus::CLOSED)
         .env_remove("XDG_STATE_HOME")
         .env_remove("HOME")
         .output()
@@ -610,7 +561,7 @@ fn without_a_bus_or_a_place_for_its_state_it_says_why_and_ends() {
     // A bus that is not there: the client's failure, said whole.
     let home = tempfile::tempdir().expect("a home");
     let gone = Run::new(PROGRAM)
-        .env("DBUS_SESSION_BUS_ADDRESS", "unix:path=/nonexistent/bus")
+        .env("DBUS_SESSION_BUS_ADDRESS", atomos_testkit::bus::CLOSED)
         .env_remove("XDG_STATE_HOME")
         .env("HOME", home.path())
         .output()

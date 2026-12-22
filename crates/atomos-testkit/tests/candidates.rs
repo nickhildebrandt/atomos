@@ -25,7 +25,6 @@
 //! not.
 
 use std::net::{Ipv4Addr, SocketAddrV4};
-use std::process::Command;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
@@ -48,7 +47,7 @@ fn a_candidate_is_free_for_its_server_while_other_threads_start_programs() {
         inside();
         return;
     }
-    let out = Command::new("timeout")
+    let out = atomos_testkit::run::command("timeout")
         .arg(Timeout::Start.duration().as_secs().to_string())
         .args(["unshare", "--map-root-user", "--net"])
         .arg(std::env::current_exe().expect("the test's own binary"))
@@ -70,7 +69,7 @@ fn a_candidate_is_free_for_its_server_while_other_threads_start_programs() {
 /// server of either transport -- until the rounds are done and the threads
 /// have started programs throughout.
 fn inside() {
-    let up = Command::new("ip")
+    let up = atomos_testkit::run::command("ip")
         .args(["link", "set", "lo", "up"])
         .env("PATH", "/usr/sbin:/usr/bin:/sbin:/bin")
         .output()
@@ -87,7 +86,7 @@ fn inside() {
             let (stop, started) = (Arc::clone(&stop), Arc::clone(&started));
             std::thread::spawn(move || {
                 while !stop.load(Ordering::Relaxed) {
-                    let _ = Command::new("true").status();
+                    let _ = atomos_testkit::run::command("true").status();
                     started.fetch_add(1, Ordering::Relaxed);
                 }
             })

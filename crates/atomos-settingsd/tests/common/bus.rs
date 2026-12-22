@@ -1,84 +1,32 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! A bus of the test's own: Debian's `dbus-daemon`, on a socket in a
-//! directory of its own with the configuration under `tests/fixtures/bus/`,
-//! nothing of the machine's read.
+//! The test's two buses, atomos's own broker hosted by atomos-testkit
+//! (CONTRIBUTING.md §7): the machine's system bus, where the test plays
+//! logind and systemd and their names alone may be owned, as a machine's
+//! policy lets their users; and a person's session bus, where it plays the
+//! notification server and calls the daemon.
 
-use std::io::{BufRead as _, BufReader};
-use std::process::{Child, Command, Stdio};
-use std::sync::mpsc;
+use atomos_dbus::connection::QUEUED_BYTES;
+use atomos_testkit::bus::Configuration;
 
-use atomos_dbus::connection::Connection;
-use atomos_testkit::timeout::Timeout;
+pub(crate) use atomos_testkit::bus::Bus;
 
-/// A bus of the test's own, gone when the test is.
-pub(crate) struct Bus {
-    daemon: Child,
-    _directory: tempfile::TempDir,
-    /// Where it is, as a connection is told.
-    pub(crate) address: String,
+/// The system bus, logind's and systemd's names its only owned ones, with
+/// room for logind's flood of more than the daemon's connection keeps
+/// while a call waits: four times [`QUEUED_BYTES`], where the images'
+/// budget lets one sender fill no more than half of 8 MiB and passes over
+/// the rest -- for the tests of what the daemon does with messages let go.
+pub(crate) fn logind_and_systemd_s_bus() -> Bus {
+    Bus::configured(
+        "settingsd-system",
+        Configuration::system()
+            .owning("org.freedesktop.login1")
+            .owning("org.freedesktop.systemd1")
+            .outbox_budget(4 * QUEUED_BYTES),
+    )
 }
 
-impl Bus {
-    /// A bus, listening once this returns: `dbus-daemon` says its address
-    /// only after it bound its socket (`--print-address`).
-    pub(crate) fn start() -> Self {
-        // Under the system's temporary directory, not CARGO_TARGET_TMPDIR:
-        // dbus-daemon binds the socket by its path, which deep in a checkout
-        // is longer than a socket's address holds (108 bytes).
-        let directory = tempfile::Builder::new()
-            .prefix("atomos-settingsd-")
-            .tempdir()
-            .expect("a directory of the test's own");
-        let configuration = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/bus/bus.conf");
-        let mut daemon = Command::new("dbus-daemon")
-            .arg(format!("--config-file={configuration}"))
-            .arg("--nofork")
-            .arg("--nopidfile")
-            .arg("--print-address=1")
-            .arg(format!(
-                "--address=unix:path={}",
-                directory.path().join("bus").display()
-            ))
-            .stdout(Stdio::piped())
-            .stderr(Stdio::null())
-            .spawn()
-            .unwrap_or_else(|error| panic!("dbus-daemon: {}", atomos_error::said(&error)));
-        let said = daemon.stdout.take().expect("its standard output");
-        let (sender, received) = mpsc::channel();
-        std::thread::spawn(move || {
-            let mut line = String::new();
-            let _ = BufReader::new(said).read_line(&mut line);
-            let _ = sender.send(line);
-        });
-        let address = received
-            .recv_timeout(Timeout::Start.duration())
-            .expect("dbus-daemon says its address once it listens")
-            .trim()
-            .to_owned();
-        assert!(address.starts_with("unix:path="), "{address}");
-        Self {
-            daemon,
-            _directory: directory,
-            address,
-        }
-    }
-
-    /// A connection to it.
-    pub(crate) fn connect(&self) -> Connection {
-        Connection::open(&self.address, Timeout::Answer.duration())
-            .unwrap_or_else(|error| panic!("a connection: {}", atomos_error::said(&error)))
-    }
-
-    /// Stops it: its connections see their socket closed.
-    pub(crate) fn stop(&mut self) {
-        let _ = self.daemon.kill();
-        let _ = self.daemon.wait();
-    }
-}
-
-impl Drop for Bus {
-    fn drop(&mut self) {
-        self.stop();
-    }
+/// The person's session bus, where every connection may own every name.
+pub(crate) fn the_person_s_session_bus() -> Bus {
+    Bus::configured("settingsd-session", Configuration::session())
 }

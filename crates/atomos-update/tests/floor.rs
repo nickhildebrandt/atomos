@@ -10,7 +10,7 @@
 //! ahead and locking no update out.
 
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Output};
+use std::process::{Child, Output};
 
 use atomos_image::floor::{self, COUNT, INDEX, PUBLIC, first};
 use atomos_testkit::timeout::Timeout;
@@ -50,7 +50,7 @@ impl SoftwareTpm {
 
     /// `commands` run by `sh`, as the unit runs them, told this TPM.
     fn ran(&self, commands: &str) -> Output {
-        Command::new("sh")
+        atomos_testkit::run::command("sh")
             .args(["-c", commands])
             .env("TPM2TOOLS_TCTI", &self.device)
             .output()
@@ -59,7 +59,7 @@ impl SoftwareTpm {
 
     /// A tool of `tpm2-tools`, told this TPM.
     fn tool(&self, tool: &str, arguments: &[&str]) -> Output {
-        Command::new(tool)
+        atomos_testkit::run::command(tool)
             .args(arguments)
             .env("TPM2TOOLS_TCTI", &self.device)
             .output()
@@ -212,7 +212,7 @@ fn a_tpm_that_does_not_answer_or_refuses_is_named_and_never_counts_a_day() {
     // The TPM out of reach for every try of a second's patience: recorded
     // as not reached, and nothing counted -- the counter, once reachable
     // again, as it was.
-    let out = Command::new("sh")
+    let out = atomos_testkit::run::command("sh")
         .args(["-c", &floor::read_commands(&left.display().to_string(), 1)])
         .env("TPM2TOOLS_TCTI", "device:/nonexistent/tpmrm0")
         .output()
@@ -546,7 +546,7 @@ fn gone_unwritten_foreign_and_unread(
         floor::proven::written(day + 2),
     )
     .expect("left");
-    let out = Command::new("sh")
+    let out = atomos_testkit::run::command("sh")
         .args([
             "-c",
             &floor::proven::record_commands(&left.display().to_string(), 0),
@@ -597,7 +597,7 @@ fn the_brake_s_unit_leaves_the_boot_and_the_tpm_s_clock_as_the_writer_reads_them
         "the TPM's clock moved on: {then:?} then {now:?}"
     );
     // The TPM out of reach: the boot alone, and the unit never fails.
-    let out = Command::new("sh")
+    let out = atomos_testkit::run::command("sh")
         .args([
             "-c",
             &atomos_brake::clock::sense_commands(&left.display().to_string(), BOOT),

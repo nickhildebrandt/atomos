@@ -1238,7 +1238,7 @@ mod tests {
             .tempfile()
             .expect("a file of the test's own");
         std::fs::write(file.path(), &world.master).expect("a writable temporary directory");
-        let out = std::process::Command::new("dnssec-verify")
+        let out = atomos_testkit::run::command("dnssec-verify")
             .args(["-z", "-o", "."])
             .arg(file.path())
             .output()

@@ -128,7 +128,7 @@ impl Index {
             format!("APT::Sandbox::User={user}"),
             "Acquire::Languages=none".to_owned(),
         ];
-        let mut command = std::process::Command::new(program);
+        let mut command = atomos_testkit::run::command(program);
         // apt's reason in the words a log reader searches for.
         command.env("LC_ALL", "C");
         for option in &options {

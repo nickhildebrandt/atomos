@@ -251,7 +251,8 @@ tests pass on a build machine.
   profile, the schemas, a control group's unit, and a trashed file's names.
 - The fuzz target `read_portal_input`.
 - Unit and property tests of the request reader.
-- Integration tests on a private `dbus-daemon`:
+- Integration tests on a bus of the test's own (atomos's broker since
+  2026-12-22, a private `dbus-daemon` before):
   - the versions and the introspection;
   - every refusal;
   - the settings as GSettings reads them, over fixtures compiled by

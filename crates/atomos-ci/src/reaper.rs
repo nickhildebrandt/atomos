@@ -335,7 +335,7 @@ mod tests {
         // A command line longer than is said, cut, and a control character
         // in it left out.
         let long = format!("a\x1b{}", "b".repeat(super::LINE));
-        let mut child = std::process::Command::new("/bin/sh")
+        let mut child = atomos_testkit::run::command("/bin/sh")
             .args(["-c", "echo; read _", &long])
             .stdin(std::process::Stdio::piped())
             .stdout(std::process::Stdio::piped())

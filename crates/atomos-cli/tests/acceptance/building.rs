@@ -4,7 +4,6 @@
 //! configuration, the image and its disk, and the programs that ship.
 
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 use atomos_qemu::machine::Network;
 use atomos_testkit::qemu::Firmware;
@@ -500,7 +499,7 @@ pub(crate) fn created_on_its_member(said: &str, pool: &str, disk: &Path, device:
     // The table alone, as far as a table of 4096-byte sectors reaches -- 48
     // sectors of 512 bytes -- read through QEMU's own reader.
     let table = disk.with_extension("table");
-    let read = Command::new("qemu-img")
+    let read = atomos_testkit::run::command("qemu-img")
         .args(["dd", "-O", "raw", "bs=512", "count=48"])
         .arg(format!("if={}", disk.display()))
         .arg(format!("of={}", table.display()))

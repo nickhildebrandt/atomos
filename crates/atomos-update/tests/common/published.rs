@@ -20,7 +20,7 @@
 
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Stdio};
+use std::process::{Child, Stdio};
 
 use atomos_testkit::listening::{self, Transport};
 
@@ -58,7 +58,7 @@ impl Published {
         let (server, port) = listening::started(
             Transport::Tcp,
             |port| {
-                Command::new("openssl")
+                atomos_testkit::run::command("openssl")
                     .args(["s_server", "-WWW", "-accept"])
                     .arg(format!("127.0.0.1:{port}"))
                     .arg("-cert")
@@ -118,7 +118,7 @@ impl Drop for Published {
 /// Where `openssl` does not run or make one.
 #[must_use]
 pub(crate) fn identity() -> String {
-    let made = Command::new("openssl")
+    let made = atomos_testkit::run::command("openssl")
         .args(["req", "-x509", "-newkey", "ed25519", "-nodes", "-days", "1"])
         .args(["-subj", "/CN=127.0.0.1"])
         .args(["-addext", "subjectAltName=IP:127.0.0.1"])

@@ -8,7 +8,6 @@
 //! refused -- each as the machine's own claims say it too.
 
 use std::path::Path;
-use std::process::Command;
 
 use atomos_testkit::qemu::workspace;
 
@@ -240,7 +239,7 @@ fn started_and_asked(at: &Path, name: &str, tpm: &Path, known: &Path) -> (String
     ));
     it_handed_over(&said);
     let keys = host_keys_at(port, "ed25519", Timeout::Boot.duration());
-    let connected = Command::new("ssh")
+    let connected = atomos_testkit::run::command("ssh")
         .args(["-v", "-F", "none", "-o", "BatchMode=yes"])
         .args([
             "-o",

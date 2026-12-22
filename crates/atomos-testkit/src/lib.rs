@@ -25,7 +25,9 @@
 //! an image has them, never in the machine's own configuration:
 //! [`systemd`]. And an eSCL scanner a test stands up, scripted to fail
 //! as real devices fail, over HTTP and over TLS: [`escl`].
-//! And a D-Bus [`bus`] of a test's own, listening once it is started; and
+//! And a D-Bus [`bus`] of a test's own -- atomos's own broker, listening
+//! once it is started -- and both of the machine's buses closed to every
+//! program the testkit starts; and
 //! whether a program a test started is [`accepting`] on its socket. And the
 //! [`own_time`] of a piece of work: the clock less what its thread waited
 //! for a processor.

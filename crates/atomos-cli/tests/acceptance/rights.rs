@@ -4,7 +4,6 @@
 //! reaches it as its diagnostics principal, and who does not.
 
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 use super::vaulted::{PASSPHRASE, atomos_typed};
 use crate::common::fixtures::{bounded_updated_by_stick, edited};
@@ -75,7 +74,7 @@ pub(crate) fn admitted_to_diagnose(at: &Path) -> Diagnosing {
 /// of the project in `at`, by a key made for them in `at`: its private half.
 fn admitted_holding_diagnostics(at: &Path, name: &str, machine: &str) -> PathBuf {
     let key = at.join(format!("{name}.key"));
-    let made = Command::new("ssh-keygen")
+    let made = atomos_testkit::run::command("ssh-keygen")
         .args(["-q", "-t", "ed25519", "-N", ""])
         .args(["-C", &format!("{name}@test"), "-f"])
         .arg(&key)
@@ -106,7 +105,7 @@ fn admitted_holding_diagnostics(at: &Path, name: &str, machine: &str) -> PathBuf
 /// ended by `ssh` itself, `Permission denied (publickey)`, and never by a
 /// command's own failure.
 pub(crate) fn refused_by_key(user: &str, port: u16, key: &Path) -> bool {
-    let out = Command::new("ssh")
+    let out = atomos_testkit::run::command("ssh")
         .args(["-n", "-i"])
         .arg(key)
         .args([

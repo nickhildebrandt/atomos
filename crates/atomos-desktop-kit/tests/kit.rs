@@ -689,7 +689,7 @@ fn compiled_schema() {
         .prefix("schemas-")
         .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    let status = std::process::Command::new("/usr/bin/glib-compile-schemas")
+    let status = atomos_testkit::run::command("/usr/bin/glib-compile-schemas")
         .arg("--strict")
         .arg("--targetdir")
         .arg(directory.path())

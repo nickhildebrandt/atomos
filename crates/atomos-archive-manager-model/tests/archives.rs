@@ -981,7 +981,7 @@ fn asked(program: &str, arguments: &[&str], folder: &Path) -> String {
         .duration()
         .as_secs()
         .to_string();
-    let mut command = std::process::Command::new("unshare");
+    let mut command = atomos_testkit::run::command("unshare");
     for option in OPTIONS {
         command.env_remove(option);
     }

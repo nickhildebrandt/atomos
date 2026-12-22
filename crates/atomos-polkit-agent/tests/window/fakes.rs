@@ -3,9 +3,10 @@
 //! What the agent reaches, played by the test: a machine's places -- the
 //! agent's session as logind keeps it, the processes' groups and the
 //! account database -- in a directory of the test's own ([`World`]);
-//! polkitd on the display's private bus ([`Polkitd`]); polkit's helper on
-//! a socket of the test's own ([`Helper`]); and a monitor that copies
-//! every message of the bus ([`Monitor`]).
+//! polkitd on the run's own system bus ([`Polkitd`]), where polkitd's
+//! name, and no other, may be owned, as on a machine; polkit's helper on a
+//! socket of the test's own ([`Helper`]); and a monitor that copies every
+//! message of the bus ([`Monitor`]).
 
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
@@ -180,10 +181,10 @@ impl Said {
     }
 }
 
-/// A connection of its own to the display's bus.
+/// A connection of its own to the run's system bus.
 pub(crate) fn connection() -> gio::DBusConnection {
-    let address = std::env::var("DBUS_SESSION_BUS_ADDRESS")
-        .unwrap_or_else(|error| panic!("the display's bus: {}", atomos_error::said(&error)));
+    let address = std::env::var(atomos_testkit::bus::SYSTEM_BUS)
+        .unwrap_or_else(|error| panic!("the system bus: {}", atomos_error::said(&error)));
     gio::DBusConnection::for_address_sync(
         &address,
         gio::DBusConnectionFlags::AUTHENTICATION_CLIENT
@@ -193,7 +194,7 @@ pub(crate) fn connection() -> gio::DBusConnection {
     )
     .unwrap_or_else(|error| {
         panic!(
-            "a connection to the display's bus: {}",
+            "a connection to the system bus: {}",
             atomos_error::said(&error)
         )
     })
@@ -218,7 +219,7 @@ const AUTHORITY_XML: &str = r#"<node>
 /// the answer -- `Ok` for an empty reply, the D-Bus error's name else.
 pub(crate) type Answer = Rc<RefCell<Option<Result<(), String>>>>;
 
-/// polkitd, played on the display's bus: it owns its name, records the
+/// polkitd, played on the system bus: it owns its name, records the
 /// agent's registrations and calls the agent as polkitd does.
 pub(crate) struct Polkitd {
     /// Its connection.
@@ -234,7 +235,7 @@ pub(crate) struct Polkitd {
 }
 
 impl Polkitd {
-    /// polkitd, owning its name on the display's bus.
+    /// polkitd, owning its name on the system bus.
     pub(crate) fn start() -> Self {
         let connection = connection();
         let polkitd = Self {
@@ -599,7 +600,7 @@ pub(crate) struct Monitor {
 }
 
 impl Monitor {
-    /// A monitor of every message on the display's bus from now on.
+    /// A monitor of every message on the system bus from now on.
     pub(crate) fn start() -> Self {
         let connection = connection();
         let seen: Arc<Mutex<Vec<Vec<u8>>>> = Arc::default();

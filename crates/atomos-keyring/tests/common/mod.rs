@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! What the keyring's tests on a bus share: the bus, atomos-testkit's, and
-//! a connection to it.
+//! What the keyring's tests on a bus share: the bus, atomos-testkit's -- a
+//! system bus of atomos's own broker -- and a connection to it.
 
 use atomos_dbus::connection::Connection;
 use atomos_testkit::timeout::Timeout;

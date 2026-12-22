@@ -16,7 +16,7 @@ use std::fs::File;
 use std::io;
 use std::os::unix::net::UnixStream;
 use std::path::Path;
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
@@ -47,7 +47,8 @@ fn in_its_own_process(test: &str, runtime: bool) -> bool {
     }
     let directory =
         tempfile::TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).expect("a runtime directory");
-    let mut command = Command::new(std::env::current_exe().expect("this test binary"));
+    let mut command =
+        atomos_testkit::run::command(std::env::current_exe().expect("this test binary"));
     command
         .args(["--exact", test, "--nocapture", "--test-threads=1"])
         .env(ITS_OWN, "1")

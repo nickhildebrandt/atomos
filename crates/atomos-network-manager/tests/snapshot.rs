@@ -17,7 +17,6 @@ use std::net::Ipv4Addr;
 use std::os::fd::{AsFd as _, AsRawFd as _, OwnedFd};
 use std::os::linux::net::SocketAddrExt as _;
 use std::os::unix::net::{SocketAddr, UnixDatagram};
-use std::process::Command;
 
 use atomos_network_manager::intended::{Facts, Hardware, Lease, LeaseRoute, Served};
 use atomos_network_manager::model::{
@@ -816,7 +815,7 @@ fn descriptors_systemd_handed_in_are_taken_by_their_names() {
     let at = |descriptor: &OwnedFd| format!("/proc/{parent}/fd/{}", descriptor.as_fd().as_raw_fd());
     // The shell puts them at 3 and 4, not closed at the program's start,
     // as systemd does, and is the process the program then is.
-    let output = Command::new("sh")
+    let output = atomos_testkit::run::command("sh")
         .arg("-c")
         .arg(
             "LISTEN_PID=$$; export LISTEN_PID; exec \"$0\" --exact a_child_handed_two_kept_models_says_what_it_took_up --nocapture \

@@ -1646,7 +1646,7 @@ fn the_program_rings_a_timer_with_no_clocks_open_and_then_exits() {
     let (notifications, served) = Notifications::served(&connection);
     let state = directory();
     let mut program = Driven(Some(
-        std::process::Command::new(PROGRAM)
+        atomos_testkit::run::command(PROGRAM)
             .env("XDG_STATE_HOME", state.path())
             .stdin(std::process::Stdio::null())
             .stdout(std::process::Stdio::null())

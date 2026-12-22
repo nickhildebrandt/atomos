@@ -2,7 +2,8 @@
 
 //! What the provider's tests share: calls made as a bus or a peer delivers
 //! them, a client of the core without a socket, and a bus of the test's
-//! own -- atomos-testkit's `dbus-daemon` -- with a connection to it.
+//! own -- atomos's own broker, hosted by atomos-testkit -- with a
+//! connection to it.
 
 #![allow(
     dead_code,
@@ -19,12 +20,20 @@ use atomos_dbus::value::Value;
 use atomos_secret_service::service::{Caller, Outcome, Program, Service};
 use atomos_secret_service::store::Store;
 use atomos_secret_service::transfer::{Peer, byte_array, bytes_value};
+use atomos_testkit::bus::Configuration;
 use atomos_testkit::timeout::Timeout;
 
 pub(crate) use atomos_testkit::bus::Bus;
 
 /// How long every answer on a bus, or of the provider, is waited for.
 pub(crate) const PATIENCE: Duration = Timeout::Answer.duration();
+
+/// A session bus whose every connection may watch every message
+/// (`BecomeMonitor`), as on a test image's: for a test that looks at what
+/// the bus carried.
+pub(crate) fn watched_bus() -> Bus {
+    Bus::configured("secrets", Configuration::session().monitored())
+}
 
 /// A connection to `bus`.
 pub(crate) fn connected(bus: &Bus) -> Connection {

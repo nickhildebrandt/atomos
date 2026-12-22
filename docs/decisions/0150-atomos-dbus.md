@@ -171,7 +171,9 @@ it asks logind again whether the session is in front.
   message, every type in both byte orders, every limit at and past its
   edge, every refusal with its reason; round trips of signatures, values,
   names, rules, addresses and authentication lines.
-- **Against Debian's `dbus-daemon`**, ordinary tests (`tests/bus.rs`): names,
+- **On a bus of the test's own**, atomos's broker (`atomos-bus`, through
+  `atomos_testkit::bus::Bus`; Debian's `dbus-daemon` until 2026-12-22,
+  CONTRIBUTING §7), ordinary tests (`tests/bus.rs`): names,
   every type both ways, descriptors both ways, signals by a match rule,
   errors, properties, what comes during a call, a 4 MiB message, a call's
   deadline, the bus going away.
@@ -192,6 +194,6 @@ it asks logind again whether the session is in front.
   `read_dbus_address`, `read_dbus_authentication`. The first campaign on
   the match rule found two rules of one meaning unequal by the order of
   their arguments; the rule's arguments are one ordered map since.
-- **The keyring's own tests**, on `dbus-daemon` with a NetworkManager and a
+- **The keyring's own tests**, on a bus of the test's own with a NetworkManager and a
   systemd played through `atomos-dbus`, and `tests/linked.rs`, which holds
   the keyring to libc, OpenSSL and libgcc alone.

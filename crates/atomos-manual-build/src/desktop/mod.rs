@@ -852,7 +852,7 @@ pub(crate) mod tests {
             let crate_dir = crates.join(app.program);
             let template = crate_dir.join(format!("data/{}.desktop.in", app.identifier));
             let written = scratch.path().join(format!("{}.desktop", app.identifier));
-            let status = std::process::Command::new("msgfmt")
+            let status = atomos_testkit::run::command("msgfmt")
                 .arg("--desktop")
                 .arg("--template")
                 .arg(&template)

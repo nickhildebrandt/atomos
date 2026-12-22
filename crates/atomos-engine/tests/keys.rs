@@ -20,7 +20,6 @@
 mod common;
 
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 use atomos_engine::material::{Given, Material, Want};
 use atomos_secret::SecretString;
@@ -52,7 +51,7 @@ fn at(directory: &Path, contents: &str) -> PathBuf {
 }
 
 fn ssh_keygen(arguments: &[&str]) -> String {
-    let produced = Command::new("ssh-keygen")
+    let produced = atomos_testkit::run::command("ssh-keygen")
         .args(arguments)
         .output()
         .expect("ssh-keygen, which the mechanism stage checked for");

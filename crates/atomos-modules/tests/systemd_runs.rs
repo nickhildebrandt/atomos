@@ -859,7 +859,7 @@ fn systemd_verifies_sockets_that_accept_steps_outside_the_sandbox_and_a_deadline
     }
     let files: Vec<_> = names.iter().map(|name| directory.join(name)).collect();
     let argv = atomos_testkit::systemd::verify(&files);
-    let out = std::process::Command::new(&argv[0])
+    let out = atomos_testkit::run::command(&argv[0])
         .args(&argv[1..])
         .output()
         .expect("systemd-analyze runs");

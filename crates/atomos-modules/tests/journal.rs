@@ -273,7 +273,7 @@ fn journald_reads_the_drop_ins_this_build_writes_without_a_word_about_them() {
         for (name, text) in files {
             std::fs::write(directory.join(name), text).expect("written");
         }
-        let out = std::process::Command::new("unshare")
+        let out = atomos_testkit::run::command("unshare")
             .args([
                 "--map-root-user",
                 "--mount",

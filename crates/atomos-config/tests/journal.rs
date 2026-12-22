@@ -350,7 +350,7 @@ fn what_journald_writes_now_is_claimed_found_in_the_kept_journal() {
             );
         }
         let testd = at.join("atomos-testd").display().to_string();
-        std::process::Command::new(&argv[0])
+        atomos_testkit::run::command(&argv[0])
             .args(
                 argv[1..]
                     .iter()

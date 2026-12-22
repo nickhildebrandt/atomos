@@ -59,16 +59,17 @@ case " $ATOMOS_FIXTURE_LEAK " in *" $stage "*)
     echo "$!" > "$ATOMOS_FIXTURE_PIDS" ;;
 esac
 case " $ATOMOS_FIXTURE_BUS " in *" $stage "*)
-    # The system bus asked as libdbus asks it: a connection to the socket
-    # its variable names.
+    # Both buses asked as libdbus asks them: a connection to the socket
+    # each variable names.
     python3 -c 'import os, socket
-address = os.environ.get("DBUS_SYSTEM_BUS_ADDRESS", "")
-bus = socket.socket(socket.AF_UNIX)
-try:
-    bus.connect(address.removeprefix("unix:path="))
-    print("system bus: reached at " + address)
-except OSError as error:
-    print("system bus: refused at " + address + ": " + error.strerror)' ;;
+for name, variable in (("system", "DBUS_SYSTEM_BUS_ADDRESS"), ("session", "DBUS_SESSION_BUS_ADDRESS")):
+    address = os.environ.get(variable, "")
+    bus = socket.socket(socket.AF_UNIX)
+    try:
+        bus.connect(address.removeprefix("unix:path="))
+        print(name + " bus: reached at " + address)
+    except OSError as error:
+        print(name + " bus: refused at " + address + ": " + error.strerror)' ;;
 esac
 case " $ATOMOS_FIXTURE_KEEPS " in *" $stage "*)
     # Times of its own kept as ci/legacy.sh keeps an acceptance test's,
@@ -207,36 +208,47 @@ fn row(tier: &str, result: &str, name: &str) -> (String, String, String) {
 }
 
 #[test]
-fn a_job_reaches_no_system_bus_of_the_machine() {
+fn a_job_reaches_no_bus_of_the_machine_or_the_person() {
     let fixture = Fixture::new(TOOLS);
-    // The machine's system bus, stood in for by a socket that listens, and
-    // named to the driver as a desktop's shell names the real one.
-    let machine = atomos_testkit::shallow::directory("system-bus").expect("a directory");
-    let socket = machine.path().join("bus");
-    let listening = UnixListener::bind(&socket).expect("bound");
-    listening.set_nonblocking(true).expect("set");
-    let address = format!("unix:path={}", socket.display());
+    // The machine's system bus and the person's session bus, each stood in
+    // for by a socket that listens, and named to the driver as a desktop's
+    // shell names the real ones.
+    let machine = atomos_testkit::shallow::directory("buses").expect("a directory");
+    let listening = |name: &str| {
+        let socket = machine.path().join(name);
+        let listening = UnixListener::bind(&socket).expect("bound");
+        listening.set_nonblocking(true).expect("set");
+        (listening, format!("unix:path={}", socket.display()))
+    };
+    let (system, system_address) = listening("system");
+    let (session, session_address) = listening("session");
     let said = fixture.xtask(
         &["ci", "format"],
         &[
-            ("DBUS_SYSTEM_BUS_ADDRESS", &address),
+            ("DBUS_SYSTEM_BUS_ADDRESS", &system_address),
+            ("DBUS_SESSION_BUS_ADDRESS", &session_address),
             ("ATOMOS_FIXTURE_BUS", "format"),
         ],
     );
     assert_eq!(said.code, Some(0), "{said:?}");
     let all = said.all();
-    assert!(
-        all.contains(&format!(
-            "system bus: refused at {}: No such file or directory",
-            atomos_ci::task::NO_SYSTEM_BUS
-        )),
-        "{all}"
-    );
-    // Nothing came to the machine's bus.
-    assert_eq!(
-        listening.accept().map(|_| ()).map_err(|error| error.kind()),
-        Err(std::io::ErrorKind::WouldBlock)
-    );
+    for bus in ["system", "session"] {
+        assert!(
+            all.contains(&format!(
+                "{bus} bus: refused at {}: Not a directory",
+                atomos_ci::task::NO_BUS
+            )),
+            "{all}"
+        );
+    }
+    // Nothing came to either bus.
+    for (bus, listening) in [("system", system), ("session", session)] {
+        assert_eq!(
+            listening.accept().map(|_| ()).map_err(|error| error.kind()),
+            Err(std::io::ErrorKind::WouldBlock),
+            "{bus}"
+        );
+    }
 }
 
 #[test]
@@ -786,7 +798,7 @@ fn the_script_s_deadlines_are_drawn_by_the_driver_s_one_rule() {
     assert_eq!(raw.status.code(), Some(0), "{raw:?}");
     assert_eq!(raw.stdout, b"300\t\xff\n1200\t\xfe\n1800\t\xfd\n");
     // Names that cannot be read: a directory for standard input.
-    let unread = std::process::Command::new(PROGRAM)
+    let unread = atomos_testkit::run::command(PROGRAM)
         .args(["deadlines", &path, "feature", "300", "1800", "ok"])
         .current_dir(fixture.root())
         .stdin(std::fs::File::open(fixture.directory.path()).expect("opened"))
@@ -923,7 +935,7 @@ fn sleeping(
     said: &std::path::Path,
 ) -> (std::process::Child, [String; 2]) {
     let pids = fixture.directory.path().join("pids");
-    let mut command = std::process::Command::new(PROGRAM);
+    let mut command = atomos_testkit::run::command(PROGRAM);
     command
         .args(["ci", "format", "docs"])
         .current_dir(fixture.root())
@@ -962,7 +974,7 @@ fn sleeping(
 
 /// `signal` sent to the process `pid`.
 fn send(signal: &str, pid: &str) {
-    let killed = std::process::Command::new("kill")
+    let killed = atomos_testkit::run::command("kill")
         .args([signal, pid])
         .status()
         .expect("kill ran");
@@ -1078,7 +1090,7 @@ fn a_kill_to_the_reaper_s_group_ends_the_run_through_its_driver() {
         // As `timeout -k` or a shell's `kill -9 -<group>` ends a run: the
         // reaper's whole group at once.
         let group = format!("-{}", reaper.id());
-        let killed = std::process::Command::new("kill")
+        let killed = atomos_testkit::run::command("kill")
             .args(["-KILL", "--", &group])
             .status()
             .expect("kill ran");
@@ -1124,7 +1136,7 @@ fn a_signal_in_the_sweep_or_the_hold_ends_the_run_at_once() {
     ] {
         let fixture = Fixture::new(TOOLS);
         let marker = fixture.directory.path().join("waiting");
-        let mut command = std::process::Command::new(PROGRAM);
+        let mut command = atomos_testkit::run::command(PROGRAM);
         command
             .arg("ci")
             .args(stages)

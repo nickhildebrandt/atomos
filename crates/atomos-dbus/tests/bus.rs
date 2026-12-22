@@ -1,12 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The client on a bus of the test's own, Debian's `dbus-daemon` 1.16, the
-//! reference implementation: every message it sends is one the reference
-//! takes, and every one it reads is one the reference wrote or passed on --
-//! names, calls between two connections with values of every type in both
-//! byte orders, descriptors through the bus both ways, signals by match
-//! rule, errors, properties, a message larger than the socket holds, and a
-//! bus that goes away.
+//! The client on a bus of the test's own, atomos's own broker
+//! (`atomos-bus`), the bus the images run: every message it sends is one
+//! the broker takes, and every one it reads is one the broker wrote or
+//! passed on -- names, calls between two connections with values of every
+//! type in both byte orders, descriptors through the bus both ways,
+//! signals by match rule, errors, properties, a message larger than the
+//! socket holds, and a bus that goes away. The reference implementation,
+//! Debian's `dbus-daemon`, holds the broker to itself in `atomos-bus`'s
+//! differential tests, and sd-bus, GDBus and libdbus hold this client to
+//! themselves in `peers.rs`.
 
 mod common;
 
@@ -310,12 +313,22 @@ fn an_answer_that_is_an_error_is_said_with_its_name() {
         }
         other => panic!("refused, not {other:?}"),
     }
-    // A rule that asks to eavesdrop, which this bus's policy allows.
+    // A rule that asks to eavesdrop, which the broker refuses every
+    // connection (decision 0228: a monitor watches, nobody eavesdrops) --
+    // so the rule reached it with its `eavesdrop` key.
     let eavesdropping = MatchRule::new()
         .eavesdrop(true)
         .argument(0, "x")
         .expect("a rule");
-    assert!(client.add_match(&eavesdropping, PATIENCE).is_ok());
+    match client.add_match(&eavesdropping, PATIENCE) {
+        Err(Error::Refused { name, .. }) => {
+            assert_eq!(name, "org.freedesktop.DBus.Error.AccessDenied");
+        }
+        other => panic!("refused, not {other:?}"),
+    }
+    // And the plain rule is taken.
+    let plain = MatchRule::new().argument(0, "x").expect("a rule");
+    assert!(client.add_match(&plain, PATIENCE).is_ok());
 }
 
 #[test]

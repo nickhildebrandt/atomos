@@ -73,17 +73,21 @@ including what a person sees and what a screen reader reads.
      libtest-mimic runs the tests on the main thread, with libtest's
      arguments and output.
    - The target's process starts Weston's headless backend and a private
-     `dbus-daemon` in a runtime directory of its own, then starts itself
-     again with an environment written whole. A process cannot change its
-     own environment once it has threads.
-   - The bus has a configuration of its own that names no service
-     directory, so it activates nothing. On the system's `session.conf` it
-     started the machine's portals, outside the harness's processes; the
+     bus in a runtime directory of its own, then starts itself again with
+     an environment written whole. A process cannot change its own
+     environment once it has threads. The bus is atomos's own broker
+     (`atomos_testkit::bus::Bus`, since 2026-12-22, CONTRIBUTING §7); its
+     system bus is the testkit's closed address, unless the target asks
+     for a system bus of the run's own (`Harness::system_bus`).
+   - The bus activates nothing. Until 2026-12-22 it was a `dbus-daemon`
+     with a configuration of its own that named no service directory: on
+     the system's `session.conf` it started the machine's portals,
+     outside the harness's processes; the
      document portal's file system then kept the runtime directory after
      every run, until a build machine's `/tmp` ran out of inodes
      (2026-12-20).
-   - When the tests have run, the display kills and reaps both programs
-     and removes the directory whole. A directory it cannot remove fails
+   - When the tests have run, the display kills and reaps Weston, stops
+     the bus and removes the directory whole. A directory it cannot remove fails
      the run. Only a harness killed by a signal, which unwinds nothing,
      leaves its directory.
    - In that environment:

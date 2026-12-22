@@ -675,6 +675,10 @@ impl Sandbox {
     /// With no commands it is a sandbox that does nothing, which is what
     /// [`Self::clear`] wants: a namespace where the files a previous run left
     /// behind belong to somebody this process can be.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the engine's sandbox, the one place the engine starts a program, in a confinement it lays itself (§3); no test's"
+    )]
     fn enter(
         &self,
         commands: &[Vec<String>],
@@ -1128,6 +1132,10 @@ enum Mapping {
 ///
 /// The half of the setup only a process outside the namespace can do, which is
 /// the whole reason there are two of them.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the engine's sandbox, the one place the engine starts a program, in a confinement it lays itself (§3); no test's"
+)]
 fn map_the_ids(ready: &std::fs::File, child: &std::process::Child) -> Result<Mapping, Error> {
     if !said_ready(ready, child)? {
         return Ok(Mapping::Ended);
@@ -1240,6 +1248,10 @@ pub fn inside(work: &Path, arguments: &[String]) -> Result<(), Error> {
 
 /// Make the namespaces, wait for the ids, and start the first process of the
 /// PID namespace — which is the one that runs anything.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the engine's sandbox, the one place the engine starts a program, in a confinement it lays itself (§3); no test's"
+)]
 fn namespaces(work: &Path) -> Result<(), Error> {
     let at = |source| Error::Io {
         path: work.display().to_string(),
@@ -1484,6 +1496,10 @@ fn run_the_programs(work: &Path, commands: &[u8]) -> Result<(), Error> {
 /// Start this binary again as the part of the sandbox `marks` names, with the
 /// programs' `commands` on its standard input, and wait for it: the process in between, which makes
 /// the programs' PID namespace first, or the programs' own process.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the engine's sandbox, the one place the engine starts a program, in a confinement it lays itself (§3); no test's"
+)]
 fn launch(work: &Path, commands: &[u8], marks: usize) -> Result<(), Error> {
     let failed = |error: std::io::Error| {
         unavailable("the sandbox could not start the programs' process", &error)
@@ -1730,6 +1746,10 @@ fn take_the_system_away(merged: &Path) -> Result<(), Error> {
 /// it. The status goes into a file opened before the root was changed: the build's own
 /// directory is not reachable from in here, and this is the one thing the
 /// build cannot work out for itself.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the engine's sandbox, the one place the engine starts a program, in a confinement it lays itself (§3); no test's"
+)]
 fn run_in_order(
     commands: &[Vec<String>],
     status_file: &mut std::fs::File,

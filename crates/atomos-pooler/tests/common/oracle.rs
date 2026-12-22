@@ -15,7 +15,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::io::{Read, Write};
 use std::os::unix::net::UnixStream;
 use std::path::PathBuf;
-use std::process::{Child, Command, Stdio};
+use std::process::{Child, Stdio};
 use std::time::{Duration, Instant};
 
 use atomos_cryptography::tls::Uninterrupted;
@@ -106,7 +106,7 @@ impl Postgres {
         // a server that ends before initdb wrote a word says why there.
         let said_aside = std::fs::File::create(data.path().join("cluster.unshare"))
             .unwrap_or_else(|error| panic!("unshare's log: {}", said(&error)));
-        let child = Command::new("unshare")
+        let child = atomos_testkit::run::command("unshare")
             .args([
                 "--user",
                 "--map-root-user",

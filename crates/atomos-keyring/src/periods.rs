@@ -113,7 +113,7 @@ mod tests {
             (Some("long"), "shipped"),
             (None, "shipped"),
         ] {
-            let mut again = std::process::Command::new(std::env::current_exe().expect("a test"));
+            let mut again = atomos_testkit::run::command(std::env::current_exe().expect("a test"));
             again
                 .args(["--exact", name, "--test-threads=1"])
                 .env(EXPECTED, expected)

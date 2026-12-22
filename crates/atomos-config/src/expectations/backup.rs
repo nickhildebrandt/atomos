@@ -500,7 +500,7 @@ mod tests {
         // systemd shows back.
         for days in 1..=LONGEST_DAYS {
             let written = calendar(days);
-            let out = std::process::Command::new("systemd-analyze")
+            let out = atomos_testkit::run::command("systemd-analyze")
                 .args(["calendar", &written])
                 .output()
                 .expect("systemd-analyze runs");

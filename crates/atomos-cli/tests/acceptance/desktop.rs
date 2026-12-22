@@ -8,7 +8,6 @@
 
 use std::io::{Read as _, Write as _};
 use std::path::{Path, PathBuf};
-use std::process::Command;
 use std::time::{Duration, Instant};
 
 use atomos_qemu::machine;
@@ -51,7 +50,7 @@ pub(crate) const SLACK: u8 = 8;
 /// key.
 pub(crate) fn a_desktop_machine(at: &Path) -> (Machine, u16, PathBuf) {
     let key = at.join("key");
-    let made = Command::new("ssh-keygen")
+    let made = atomos_testkit::run::command("ssh-keygen")
         .args(["-q", "-t", "ed25519", "-N", "", "-C", "desktop@test", "-f"])
         .arg(&key)
         .status()
@@ -232,7 +231,7 @@ impl Hostile {
     /// announced it. What `socat` and SSH say goes to `said`, the login's
     /// process first, which `socat` becomes.
     fn connected(port: u16, key: &Path, said: &Path) -> Self {
-        let mut login = Command::new("ssh")
+        let mut login = atomos_testkit::run::command("ssh")
             .arg("-i")
             .arg(key)
             .args([

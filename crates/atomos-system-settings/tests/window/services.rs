@@ -170,8 +170,8 @@ pub(crate) fn reply(parameters: &str, continues: bool) -> Reply {
     }
 }
 
-/// localed's, timedated's and accountsservice's objects on the private
-/// bus, their properties what a test sets.
+/// localed's, timedated's and accountsservice's objects on the run's
+/// system bus, their properties what a test sets.
 pub(crate) struct Buses {
     /// The connection they are on.
     connection: gio::DBusConnection,
@@ -191,7 +191,7 @@ pub(crate) struct Buses {
 }
 
 /// timedated's name and interface.
-const TIMEDATE: &str = "org.freedesktop.timedate1";
+pub(crate) const TIMEDATE: &str = "org.freedesktop.timedate1";
 
 /// timedated's object.
 const TIMEDATE_PATH: &str = "/org/freedesktop/timedate1";
@@ -234,7 +234,7 @@ impl Refused {
 }
 
 /// accountsservice's name and interface.
-const ACCOUNTS: &str = "org.freedesktop.Accounts";
+pub(crate) const ACCOUNTS: &str = "org.freedesktop.Accounts";
 
 /// accountsservice's object.
 const ACCOUNTS_PATH: &str = "/org/freedesktop/Accounts";
@@ -262,7 +262,7 @@ const ACCOUNTS_XML: &str = r#"<node><interface name="org.freedesktop.Accounts">
 pub(crate) const PERSON_NAME: &str = "Ada Lovelace";
 
 /// localed's name and interface.
-const LOCALE: &str = "org.freedesktop.locale1";
+pub(crate) const LOCALE: &str = "org.freedesktop.locale1";
 
 /// localed's object.
 const LOCALE_PATH: &str = "/org/freedesktop/locale1";
@@ -299,7 +299,7 @@ impl Buses {
         // window's proxy then follows another sender, as it does on a
         // machine.
         let address =
-            gio::dbus_address_get_for_bus_sync(gio::BusType::Session, gio::Cancellable::NONE)
+            gio::dbus_address_get_for_bus_sync(gio::BusType::System, gio::Cancellable::NONE)
                 .unwrap_or_else(|error| panic!("{}", said(&error)));
         let connection = gio::DBusConnection::for_address_sync(
             &address,
@@ -537,7 +537,7 @@ impl Buses {
     /// on the bus sees it.
     pub(crate) fn localed_owned() -> bool {
         gio::DBusProxy::for_bus_sync(
-            gio::BusType::Session,
+            gio::BusType::System,
             gio::DBusProxyFlags::DO_NOT_LOAD_PROPERTIES | gio::DBusProxyFlags::DO_NOT_AUTO_START,
             None,
             LOCALE,

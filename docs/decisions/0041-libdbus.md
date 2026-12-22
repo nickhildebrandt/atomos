@@ -85,7 +85,8 @@ still finds it.
 
 ## What checks it
 
-The keyring's own tests: a private `dbus-daemon` on a socket of its own, a
+The keyring's own tests: a private bus on a socket of its own (a
+`dbus-daemon` when this was written; atomos's own broker since 2026-12-22), a
 NetworkManager played by the test on the same crate — holding the name,
 taking the registration, asking — every answer and every refusal asked over
 the bus, and NetworkManager restarted and registered with again

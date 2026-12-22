@@ -140,7 +140,7 @@ mod tests {
         let path = directory.path().join("lock");
         let opened = || File::create(&path).expect("the lock's file");
         let held = Locked::exclusive(opened()).expect("free");
-        let mut carrying = std::process::Command::new("/bin/cat")
+        let mut carrying = atomos_testkit::run::command("/bin/cat")
             .stdin(std::process::Stdio::piped())
             .stdout(held.file().try_clone().expect("a copy of its descriptor"))
             .spawn()

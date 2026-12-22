@@ -7,7 +7,7 @@
 
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output};
+use std::process::Output;
 
 use atomos_testkit::run::Run;
 use atomos_testkit::sealed::{self, Said};
@@ -270,7 +270,7 @@ fn in_a_namespace(
 /// What a command said, standard output and error together, and whether it
 /// succeeded.
 fn ran(command: &[String]) -> (bool, String) {
-    let out = Command::new(&command[0])
+    let out = atomos_testkit::run::command(&command[0])
         .args(&command[1..])
         .env("LANG", "C")
         .output()
@@ -422,7 +422,7 @@ fn only_the_seal_fails(key: &sealing::VerificationKey, every: &[&Path], scratch:
     let changed = scratch.join("changed.journal");
     std::fs::copy(archived, &changed).expect("a copy");
     std::fs::set_permissions(&changed, std::fs::Permissions::from_mode(0o600)).expect("writable");
-    let flipped = Command::new("sh")
+    let flipped = atomos_testkit::run::command("sh")
         .arg("-c")
         .arg(sealed::realtime_flipped(&changed.to_string_lossy()))
         .output()

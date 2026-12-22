@@ -509,6 +509,10 @@ fn heard_by(
 
 /// Run one command and take what it printed, given this long -- or, with
 /// `None`, as long as it takes, which only a variable's `timeout: unlimited` asks for.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a variable's command, run by the engine in the sandbox's environment, a product's program and no test's"
+)]
 fn ran_within(
     name: &str,
     argv: &[String],
@@ -698,7 +702,7 @@ mod tests {
 
     #[test]
     fn a_pipe_the_command_was_not_given_is_heard_as_nothing() {
-        let mut child = std::process::Command::new("/usr/bin/true")
+        let mut child = atomos_testkit::run::command("/usr/bin/true")
             .stdout(std::process::Stdio::null())
             .stderr(std::process::Stdio::null())
             .spawn()

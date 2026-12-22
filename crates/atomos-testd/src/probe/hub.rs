@@ -537,7 +537,7 @@ mod tests {
             .replace("@ACCOUNT@", "atomos-backup")
             .replace("@MACHINE@", "10.9.0.20");
         let run = |asked: &str| {
-            std::process::Command::new("sh")
+            atomos_testkit::run::command("sh")
                 .arg("-c")
                 .arg(&endpoint)
                 .env("PATH", format!("{}:/usr/bin:/bin", bin.display()))

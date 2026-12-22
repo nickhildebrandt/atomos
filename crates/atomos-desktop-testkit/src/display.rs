@@ -1,26 +1,34 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The headless display a test of a window draws on: Weston's headless
-//! backend, a Wayland compositor that shows nothing and needs no GPU, and a
-//! session bus of its own beside it, both in a runtime directory that is the
-//! test's alone.
+//! backend, a Wayland compositor that shows nothing and needs no GPU, in a
+//! runtime directory that is the test's alone, and a session bus of its own
+//! beside it -- atomos's own broker (`atomos_testkit::bus`), the bus the
+//! atomos Desktop runs on, a thread of the harness's process.
 //!
 //! The display owns that directory and takes it away whole when it ends --
-//! the compositor and the bus killed and reaped first, so that nothing
-//! writes into it while it goes -- on every path the harness lives
+//! the compositor killed and reaped and the bus stopped first, so that
+//! nothing writes into it while it goes -- on every path the harness lives
 //! through: [`Display::end`] when the tests have run, passed or failed,
 //! which says a directory it could not take away; dropping the display on
 //! any other, a panic's among them, which cannot. A harness killed by a
-//! signal unwinds nothing: its programs die with it (`setpriv`), and its
-//! directory stays.
+//! signal unwinds nothing: its compositor dies with it (`setpriv`), its bus
+//! is a thread of it, and its directory stays.
 //!
-//! The bus starts no program: it is configured with no service directory,
-//! so that no portal, file system daemon or settings service of the
-//! machine's is activated on it. Such a service is started outside the
-//! harness's processes, outlives the bus, and kept the directory -- the
-//! document portal mounts its file system in it -- after every run
-//! (2026-12-20: 1,096 directories on the development host, and a build
-//! machine's `/tmp` out of inodes).
+//! The bus starts no program: the broker activates nothing, so that no
+//! portal, file system daemon or settings service of the machine's is
+//! started on it, and a name nobody owns is refused at once
+//! (`org.freedesktop.DBus.Error.ServiceUnknown`). Such a service is started
+//! outside the harness's processes, outlives the bus, and kept the
+//! directory -- the document portal mounts its file system in it -- after
+//! every run (2026-12-20: 1,096 directories on the development host, and a
+//! build machine's `/tmp` out of inodes). Every connection may watch it
+//! (`BecomeMonitor`), as on a test image's buses: a test of what an app
+//! sends watches the bus. The system bus a process on the display is given
+//! is the testkit's closed address ([`atomos_testkit::bus::CLOSED`]), so
+//! that whatever it asks of the system bus -- GIO, libdbus, sd-bus -- is
+//! refused at once, never reaching the machine's systemd, polkit or another
+//! of its services (CONTRIBUTING §7).
 //!
 //! A window is drawn by GTK itself, with its Cairo renderer, into memory it
 //! shares with the compositor; the compositor's own renderer is Weston's
@@ -30,11 +38,11 @@
 //! own bus would be the instance a second start reaches.
 //!
 //! The harness is the one crate of the atomos Desktop that starts programs,
-//! these two at the paths Debian installs them, with an argument list and an
-//! environment written whole -- as `atomos-testkit` starts QEMU (§3). Each
+//! the compositor at the path Debian installs it, with an argument list and
+//! an environment written whole -- as `atomos-testkit` starts QEMU (§3). It
 //! is started under util-linux's `setpriv --pdeathsig KILL`, so that a
-//! harness killed past its deadline leaves no compositor or bus running
-//! behind it, and is killed when the harness lets go of it in any other way.
+//! harness killed past its deadline leaves no compositor running behind it,
+//! and is killed when the harness lets go of it in any other way.
 
 use std::ffi::OsString;
 use std::fmt::Write as _;
@@ -45,15 +53,13 @@ use std::process::{Child, Command, Stdio};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use atomos_testkit::bus::{self, Bus, Configuration};
 use atomos_testkit::run::orphanless;
 use atomos_testkit::timeout::Timeout;
 use tempfile::TempDir;
 
 /// The compositor, where `weston` installs it.
 pub const WESTON: &str = "/usr/bin/weston";
-
-/// The bus daemon, where `dbus-daemon` installs it.
-pub const DBUS_DAEMON: &str = "/usr/bin/dbus-daemon";
 
 /// The directory of the fonts every test draws with, where
 /// `fonts-dejavu-core` installs them: one family, so that a reference
@@ -93,18 +99,6 @@ pub const HIDDEN_DATA: [&str; 1] = ["applications"];
 
 /// The name of the display's Wayland socket in its runtime directory.
 const SOCKET: &str = "wayland-atomos";
-
-/// The name of the bus's socket in the runtime directory.
-const BUS: &str = "bus";
-
-/// The name of a socket the runtime directory never holds: the system bus a
-/// process on the display is given, so that whatever it asks of the system
-/// bus -- GIO, libdbus, sd-bus -- is refused at once, never reaching the
-/// machine's systemd, polkit or another of its services (CONTRIBUTING §7).
-pub const NO_SYSTEM_BUS: &str = "no-system-bus";
-
-/// The name of the bus's configuration in the runtime directory.
-const BUS_CONFIGURATION: &str = "bus.conf";
 
 /// How often the harness looks for a socket it waits for.
 const POLL: Duration = Duration::from_millis(10);
@@ -165,12 +159,12 @@ pub enum Error {
 
 /// A running headless display and its session bus.
 ///
-/// The fields are dropped in the order they are declared: the programs
-/// before the directory they write in.
+/// The fields are dropped in the order they are declared: the compositor
+/// and the bus before the directory the compositor writes in.
 #[derive(Debug)]
 pub struct Display {
     compositor: Running,
-    bus: Running,
+    bus: Bus,
     runtime: TempDir,
 }
 
@@ -189,7 +183,8 @@ impl Drop for Running {
 }
 
 impl Display {
-    /// Starts the compositor and the bus, and returns once both listen.
+    /// Starts the compositor and the bus, and returns once both listen: the
+    /// bus once it is made.
     ///
     /// # Errors
     ///
@@ -197,7 +192,7 @@ impl Display {
     /// it ends or stays silent before it listens.
     pub fn start() -> Result<Self, Error> {
         // A shallow directory, not CARGO_TARGET_TMPDIR (§5d rule
-        // 31): Weston and the bus daemon bind their sockets by path, and a
+        // 31): Weston binds its socket by path, and a
         // socket's path is cut at 108 bytes. Its owner's alone, as the XDG
         // Base Directory Specification requires of a runtime directory,
         // which Weston warns of otherwise.
@@ -220,11 +215,6 @@ impl Display {
             fonts(&runtime.path().join("fontconfig")),
         )
         .map_err(Error::Directory)?;
-        std::fs::write(
-            runtime.path().join(BUS_CONFIGURATION),
-            bus(&runtime.path().join(BUS)),
-        )
-        .map_err(Error::Directory)?;
         let compositor = started(
             WESTON,
             orphanless(WESTON)
@@ -238,36 +228,27 @@ impl Display {
                 ])
                 .arg(format!("--socket={SOCKET}"))
                 .env_clear()
+                // Its environment written whole, both buses named again:
+                // the closed address, as for every program of a test's.
+                .env(bus::SYSTEM_BUS, bus::CLOSED)
+                .env(bus::SESSION_BUS, bus::CLOSED)
                 .env("XDG_RUNTIME_DIR", runtime.path()),
             &runtime.path().join("weston.log"),
         )?;
         let mut display = Self {
             compositor,
-            bus: started(
-                DBUS_DAEMON,
-                orphanless(DBUS_DAEMON)
-                    .arg(format!(
-                        "--config-file={}",
-                        runtime.path().join(BUS_CONFIGURATION).display()
-                    ))
-                    .args(["--nofork", "--nopidfile", "--nosyslog"])
-                    .env_clear(),
-                &runtime.path().join("bus.log"),
-            )?,
+            bus: Bus::configured("display-bus", Configuration::session().monitored()),
             runtime,
         };
         let deadline = Instant::now() + Timeout::Start.duration();
         let socket = display.runtime.path().join(SOCKET);
         let log = display.runtime.path().join("weston.log");
         listening(WESTON, &mut display.compositor.0, &socket, &log, deadline)?;
-        let socket = display.runtime.path().join(BUS);
-        let log = display.runtime.path().join("bus.log");
-        listening(DBUS_DAEMON, &mut display.bus.0, &socket, &log, deadline)?;
         Ok(display)
     }
 
-    /// Ends the display: the compositor and the bus killed and reaped, then
-    /// the runtime directory taken away whole.
+    /// Ends the display: the compositor killed and reaped and the bus
+    /// stopped, then the runtime directory taken away whole.
     ///
     /// # Errors
     ///
@@ -299,15 +280,15 @@ impl Display {
     pub fn environment(&self) -> Vec<(OsString, OsString)> {
         let runtime = self.runtime.path();
         let under = |name: &str| runtime.join(name).into_os_string();
-        let mut bus = OsString::from("unix:path=");
-        bus.push(runtime.join(BUS));
-        let mut no_system_bus = OsString::from("unix:path=");
-        no_system_bus.push(runtime.join(NO_SYSTEM_BUS));
         [
             ("XDG_RUNTIME_DIR", runtime.as_os_str().to_owned()),
             ("WAYLAND_DISPLAY", SOCKET.into()),
-            ("DBUS_SESSION_BUS_ADDRESS", bus),
-            ("DBUS_SYSTEM_BUS_ADDRESS", no_system_bus),
+            (bus::SESSION_BUS, self.bus.address().into()),
+            (bus::SYSTEM_BUS, bus::CLOSED.into()),
+            // Both buses the testkit's: a program the test starts through
+            // it is given them in turn -- a second instance of the app the
+            // display's bus.
+            (bus::GIVEN, "1".into()),
             ("GDK_BACKEND", "wayland".into()),
             // GTK's Cairo renderer draws the same pixels on every machine;
             // the GL and Vulkan ones depend on the GPU and its driver.
@@ -469,48 +450,6 @@ fn fonts(cache: &Path) -> String {
     )
 }
 
-/// The configuration of the display's bus: a session bus listening at
-/// `socket` alone, which lets every client of the test's own user send,
-/// receive and own any name, with the limits of the system's
-/// `session.conf`; and which names no service directory -- so that it
-/// activates nothing, and a name nobody owns is refused at once
-/// (`org.freedesktop.DBus.Error.ServiceUnknown`). The system's
-/// `session.conf` names the machine's services, among them the portals and
-/// the document portal's file system. No document type is declared: the
-/// bus daemon validates against none, and refuses an element it does not
-/// know either way.
-fn bus(socket: &Path) -> String {
-    format!(
-        r#"<busconfig>
-  <type>session</type>
-  <listen>unix:path={socket}</listen>
-  <auth>EXTERNAL</auth>
-  <policy context="default">
-    <allow send_destination="*" eavesdrop="true"/>
-    <allow eavesdrop="true"/>
-    <allow own="*"/>
-  </policy>
-  <limit name="max_incoming_bytes">1000000000</limit>
-  <limit name="max_incoming_unix_fds">250000000</limit>
-  <limit name="max_outgoing_bytes">1000000000</limit>
-  <limit name="max_outgoing_unix_fds">250000000</limit>
-  <limit name="max_message_size">1000000000</limit>
-  <limit name="service_start_timeout">120000</limit>
-  <limit name="auth_timeout">240000</limit>
-  <limit name="pending_fd_timeout">150000</limit>
-  <limit name="max_completed_connections">100000</limit>
-  <limit name="max_incomplete_connections">10000</limit>
-  <limit name="max_connections_per_user">100000</limit>
-  <limit name="max_pending_service_starts">10000</limit>
-  <limit name="max_names_per_connection">50000</limit>
-  <limit name="max_match_rules_per_connection">50000</limit>
-  <limit name="max_replies_per_connection">50000</limit>
-</busconfig>
-"#,
-        socket = socket.display()
-    )
-}
-
 /// Makes `view` a directory of links to every entry of `system` but
 /// [`HIDDEN_DATA`].
 fn shared(system: &Path, view: &Path) -> io::Result<()> {
@@ -527,12 +466,11 @@ fn shared(system: &Path, view: &Path) -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     use std::path::Path;
-    use std::process::Command;
     use std::time::Instant;
 
     use atomos_testkit::timeout::Timeout;
 
-    use super::{Error, LOG_TAIL, bus, fonts, listening, orphanless, removed, started, tail};
+    use super::{Error, LOG_TAIL, fonts, listening, orphanless, removed, started, tail};
 
     /// A directory of the test's own (§5d rule 31).
     fn directory() -> tempfile::TempDir {
@@ -547,7 +485,7 @@ mod tests {
         let directory = directory();
         let refused = started(
             "absent",
-            &mut Command::new("/usr/bin/atomos-absent"),
+            &mut atomos_testkit::run::command("/usr/bin/atomos-absent"),
             &directory.path().join("absent.log"),
         )
         .map(|_| ())
@@ -558,7 +496,7 @@ mod tests {
         );
         let unwritable = started(
             "true",
-            &mut Command::new("/usr/bin/true"),
+            &mut atomos_testkit::run::command("/usr/bin/true"),
             &directory.path().join("missing/true.log"),
         )
         .map(|_| ())
@@ -687,26 +625,6 @@ mod tests {
             "{}",
             atomos_error::said(&refused)
         );
-    }
-
-    #[test]
-    fn the_bus_listens_at_its_socket_and_names_no_service() {
-        let written = bus(Path::new("/run/display/bus"));
-        assert!(
-            written.contains("<listen>unix:path=/run/display/bus</listen>"),
-            "{written}"
-        );
-        assert!(written.contains("<type>session</type>"), "{written}");
-        assert!(written.contains("<auth>EXTERNAL</auth>"), "{written}");
-        assert!(
-            written.contains(r#"<limit name="max_replies_per_connection">50000</limit>"#),
-            "{written}"
-        );
-        // No service directory of any spelling, and nothing included that
-        // could name one.
-        for activating in ["servicedir", "include", "servicehelper"] {
-            assert!(!written.contains(activating), "{written}");
-        }
     }
 
     #[test]

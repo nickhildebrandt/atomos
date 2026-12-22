@@ -17,7 +17,7 @@ use std::process::Output;
 
 use atomos_testkit::run::Run;
 
-use common::bus::{Bus, GUID};
+use common::bus::{GUID, started};
 use common::transcript::{Relay, Transcript, golden};
 
 /// What `run` of `program` said with `arguments`, having ended well.
@@ -44,8 +44,8 @@ fn said(run: Run, program: &str, arguments: &[&str]) -> String {
 /// relay, its conversation replayed and, blessed, kept as `name`: what it
 /// said.
 fn conversed(name: &str, shows: &str, program: &str, arguments: &[&str], session: bool) -> String {
-    let bus = Bus::start();
-    let relay = Relay::start(bus.path.clone());
+    let mut bus = started();
+    let relay = Relay::start(bus.path().to_owned());
     let arguments: Vec<String> = arguments
         .iter()
         .map(|argument| argument.replace("ADDRESS", &relay.address))
@@ -72,7 +72,7 @@ fn conversed(name: &str, shows: &str, program: &str, arguments: &[&str], session
     if std::env::var_os("ATOMOS_BLESS").is_some_and(|value| value == "1") {
         std::fs::write(golden(name), transcript.write()).expect("written");
     }
-    bus.stop().expect("the loop ended well");
+    bus.stop();
     output
 }
 

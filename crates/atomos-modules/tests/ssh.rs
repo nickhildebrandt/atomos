@@ -1036,7 +1036,7 @@ fn a_key_set_aside_is_the_first_one_replaced_and_never_written_over() {
                 }
             }
         }
-        let status = std::process::Command::new("/bin/sh")
+        let status = atomos_testkit::run::command("/bin/sh")
             .arg("-c")
             .arg(script.replace("/efi/EFI/atomos/ssh", &esp.display().to_string()))
             .status()
@@ -1326,15 +1326,13 @@ fn a_machine_that_starts_keeping_its_key_builds_its_server_again() {
 #[test]
 #[ignore = "an oracle: needs sshd and ssh-keygen, and the mechanism stage runs it"]
 fn sshd_reads_the_file_this_build_writes_for_it() {
-    use std::process::Command;
-
     let temporary = tempfile::Builder::new()
         .prefix("atomos-sshd-")
         .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
         .expect("a directory of the test's own");
     let directory = temporary.path();
     let key = directory.join("host_key");
-    let made = Command::new("ssh-keygen")
+    let made = atomos_testkit::run::command("ssh-keygen")
         .args(["-q", "-t", "ed25519", "-N", "", "-f"])
         .arg(&key)
         .output()
@@ -1350,7 +1348,7 @@ fn sshd_reads_the_file_this_build_writes_for_it() {
         std::fs::write(&file, text(&image, CONFIGURATION)).expect("written");
 
         let sshd = |arguments: &[&str]| {
-            Command::new("/usr/sbin/sshd")
+            atomos_testkit::run::command("/usr/sbin/sshd")
                 .args(arguments)
                 .arg("-f")
                 .arg(&file)
@@ -1408,7 +1406,7 @@ fn sshd_reads_the_file_this_build_writes_for_it() {
     let image = common::build_on(PROJECT, &rooted(), &OpensshPackaging::default());
     let file = directory.join("10-atomos.conf");
     std::fs::write(&file, text(&image, CONFIGURATION)).expect("written");
-    let effective = Command::new("/usr/sbin/sshd")
+    let effective = atomos_testkit::run::command("/usr/sbin/sshd")
         .args(["-T", "-C", "user=root,host=client,addr=192.168.10.20", "-f"])
         .arg(&file)
         .arg("-h")
@@ -1437,7 +1435,7 @@ fn sshd_reads_the_file_this_build_writes_for_it() {
     )
     .expect("written");
     let read_for = |user: &str| {
-        let effective = Command::new("/usr/sbin/sshd")
+        let effective = atomos_testkit::run::command("/usr/sbin/sshd")
             .args([
                 "-T",
                 "-C",
@@ -1535,7 +1533,7 @@ fn run_by_its_words(
     environment: &[(String, String)],
 ) -> Option<std::process::Output> {
     let argv: Vec<String> = argv.iter().map(|word| here(word)).collect();
-    std::process::Command::new(argv.first()?)
+    atomos_testkit::run::command(argv.first()?)
         .args(&argv[1..])
         .envs(environment.iter().cloned())
         .stdin(std::process::Stdio::null())
@@ -1548,7 +1546,7 @@ fn asked_of_the_agent(
     socket: &std::path::Path,
     arguments: &[&str],
 ) -> Option<std::process::Output> {
-    std::process::Command::new("ssh-add")
+    atomos_testkit::run::command("ssh-add")
         .args(arguments)
         .env("SSH_AUTH_SOCK", socket)
         .output()
@@ -1557,7 +1555,7 @@ fn asked_of_the_agent(
 
 /// What a client is shown asking the server on `port` for its Ed25519 key.
 fn scanned(port: u16) -> Option<std::process::Output> {
-    std::process::Command::new("ssh-keyscan")
+    atomos_testkit::run::command("ssh-keyscan")
         .args(["-T", "10", "-t", "ed25519", "-p"])
         .arg(port.to_string())
         .arg("127.0.0.1")
@@ -1616,7 +1614,7 @@ fn the_agent_as_its_unit_runs_it(
 /// The agent's process ended, and waited for until its socket is gone.
 fn stopped(pid: &str, socket: &std::path::Path) {
     use atomos_testkit::timeout::Timeout;
-    let _ = std::process::Command::new("kill").arg(pid).status();
+    let _ = atomos_testkit::run::command("kill").arg(pid).status();
     let deadline = std::time::Instant::now() + Timeout::Answer.duration();
     while socket.exists() && std::time::Instant::now() < deadline {
         std::thread::sleep(std::time::Duration::from_millis(10));
@@ -1709,7 +1707,7 @@ fn sshd_signs_through_the_agent_and_a_client_sees_the_key_sshd_never_holds() {
     // The key the agent is given, as systemd gives it: a file of the key's
     // name alone, nothing beside it.
     let key = credentials.join("ssh_host_ed25519_key");
-    let made = std::process::Command::new("ssh-keygen")
+    let made = atomos_testkit::run::command("ssh-keygen")
         .args(["-q", "-t", "ed25519", "-N", "", "-C", "", "-f"])
         .arg(&key)
         .output()
@@ -1821,7 +1819,7 @@ fn systemd_analyze_scores_the_unit_that_makes_the_key_under_its_ceiling() {
                 std::fs::write(root.join(&path[1..]), text(&image, &path)).expect("written");
             }
         }
-        let out = std::process::Command::new("systemd-analyze")
+        let out = atomos_testkit::run::command("systemd-analyze")
             .arg("security")
             .arg("--offline=true")
             .arg(format!("--root={}", root.display()))
@@ -1869,7 +1867,7 @@ fn systemd_analyze_scores_the_host_key_agent_under_its_ceiling() {
         std::fs::create_dir_all(root.join(&AGENT[1..]).parent().expect("a directory"))
             .expect("made");
         std::fs::write(root.join(&AGENT[1..]), text(&image, AGENT)).expect("written");
-        let out = std::process::Command::new("systemd-analyze")
+        let out = atomos_testkit::run::command("systemd-analyze")
             .arg("security")
             .arg("--offline=true")
             .arg(format!("--root={}", root.display()))
@@ -1913,7 +1911,7 @@ fn systemd_analyze_scores_the_units_of_the_sealed_host_key_under_their_ceiling()
         std::fs::create_dir_all(root.join(&file[1..]).parent().expect("a directory"))
             .expect("made");
         std::fs::write(root.join(&file[1..]), text(&image, file)).expect("written");
-        let out = std::process::Command::new("systemd-analyze")
+        let out = atomos_testkit::run::command("systemd-analyze")
             .arg("security")
             .arg("--offline=true")
             .arg(format!("--root={}", root.display()))
@@ -2199,7 +2197,7 @@ fn the_report_says_the_machine_s_state_and_refuses_every_command() {
         programs.display(),
         std::env::var("PATH").unwrap_or_default()
     );
-    let report = std::process::Command::new("sh")
+    let report = atomos_testkit::run::command("sh")
         .arg(&program)
         .env("PATH", &path)
         .output()
@@ -2219,7 +2217,7 @@ fn the_report_says_the_machine_s_state_and_refuses_every_command() {
         "{said}"
     );
     assert!(said.ends_with("\nfailed   ssh.service\n"), "{said}");
-    let asked = std::process::Command::new("sh")
+    let asked = atomos_testkit::run::command("sh")
         .arg(&program)
         .args(["-c", "id"])
         .env("PATH", &path)

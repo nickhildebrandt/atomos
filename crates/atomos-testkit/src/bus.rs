@@ -1,98 +1,271 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! A D-Bus bus of a test's own: Debian's `dbus-daemon`, started on a socket
-//! in a [`shallow`](crate::shallow) directory of its own, with a
-//! configuration written there that reads nothing of the machine's -- no
-//! service directory, so that it activates nothing, `EXTERNAL`
-//! authentication alone, and every connection allowed to own every name and
-//! to send to every other, as a session bus lets one.
+//! A D-Bus bus of a test's own: atomos's own broker, `atomos-bus` -- the
+//! broker the images run in place of `dbus-daemon` (roadmap M22.39), so
+//! that a test meets the bus atomos ships and finds its errors (the owner,
+//! 2026-12-22) -- its event loop on a thread of the test's process, on a
+//! socket in a [`shallow`](crate::shallow) directory of its own.
 //!
-//! **Listening once [`Bus::start`] returns.** `dbus-daemon` makes its
-//! socket's file at `bind(2)` and accepts connections only after
-//! `listen(2)`: a client that connects between the two is refused
-//! (`ECONNREFUSED`). A bus taken for ready once its socket's file exists
-//! was refused so under load (atomos-keyring's `networkmanager` tests,
-//! 2026-12-21; measurement 0170). The daemon says its address
-//! (`--print-address`) only once it listens, so the bus is ready when that
-//! line is read -- an event of the daemon's, not a look at the file system
-//! and no pause. The line is waited for within [`Timeout::Start`].
+//! **What it is configured as.** A [`Configuration`] says which bus it
+//! stands for: a person's [`Configuration::session`] bus, where every
+//! connection may own every name, or the machine's
+//! [`Configuration::system`] bus, where a name is owned only by the users
+//! the policy lists ([decision
+//! 0240](../../../docs/decisions/0240-the-broker-s-name-ownership-and-each-connection-s-budget.md))
+//! -- a stand-in for logind, NetworkManager or polkit is listed by
+//! [`Configuration::owning`], as an image's policy lists the service it
+//! stands in for. Each has the limits of its kind (`Limits::session`,
+//! `Limits::system`), the ones the images run with. Watching every message
+//! (`BecomeMonitor`) is refused, as on a person's session bus, unless the
+//! test asks for it ([`Configuration::monitored`]), as a test image's buses
+//! allow it. The bus reads nothing of the machine's: no service directory,
+//! so that it activates nothing and a name nobody owns is refused at once
+//! (`org.freedesktop.DBus.Error.ServiceUnknown`), no policy file, and no
+//! machine ID -- `Peer.GetMachineId` says [`MACHINE_ID`].
 //!
-//! The bus is stopped, and its directory removed, when the [`Bus`] is
-//! dropped; [`Bus::stop`] ends it earlier, under every connection to it.
+//! **Listening once it is made.** The socket is bound and listening before
+//! [`Bus::start`] returns, so that a client connects at once: the kernel
+//! queues a connection until the loop accepts it. No line is waited for and
+//! no file looked at.
 //!
-//! **Gone with its test, however the test ends.** A test killed -- its
-//! binary's timeout, a person's `Ctrl-C`, `SIGKILL` -- runs no `Drop`, and
-//! a daemon it started lived on, holding an inotify instance each: 125 of
-//! them on a build machine ran it out of instances (2026-12-21). So the
-//! daemon is started as a [`Kept`] program, under `setpriv --pdeathsig
-//! KILL` ([`crate::run::orphanless`]): the kernel kills it when the thread
-//! that started it ends. This module names the program and its arguments;
-//! [`crate::run`] starts it (§3).
+//! **Gone with its test, however the test ends.** The bus is a thread of
+//! the test's process: a test killed -- its binary's timeout, a person's
+//! `Ctrl-C`, `SIGKILL` -- takes it along, its socket refusing from then on,
+//! and no program is left behind. The bus is stopped, and its directory
+//! removed, when the [`Bus`] is dropped; [`Bus::stop`] ends it earlier,
+//! under every connection to it.
+//!
+//! **And no test reaches the machine's buses** (CONTRIBUTING §7): every
+//! program the testkit starts ([`crate::run::command`]) is given both
+//! buses at [`CLOSED`], an address no socket can ever be at, unless the
+//! test names one of its own there -- or the test is itself a program the
+//! testkit started, whose buses are the ones the testkit gave it
+//! ([`GIVEN`]), and are passed on: the headless display's tests start a
+//! second instance of their app on the display's bus.
 
-use std::io::{BufRead as _, BufReader};
-use std::sync::mpsc;
+use std::collections::BTreeMap;
+use std::os::fd::{AsFd as _, OwnedFd};
+use std::os::unix::net::{UnixListener, UnixStream};
+use std::path::{Path, PathBuf};
+use std::sync::{Mutex, PoisonError, mpsc};
 
-use crate::run::Kept;
+use atomos_bus::broker::{
+    Broker, Ending, Limits, Monitoring, Options, Ownership, PeerId, Unlisted,
+};
+use atomos_bus::event_loop::{self, EventLoop};
+use atomos_dbus::authentication::Guid;
+use atomos_dbus::connection::Connection;
+
 use crate::timeout::Timeout;
 
-/// The daemon.
-const DAEMON: &str = "dbus-daemon";
+/// The variable a D-Bus client -- libdbus, sd-bus, GIO -- finds the
+/// machine's system bus by.
+pub const SYSTEM_BUS: &str = "DBUS_SYSTEM_BUS_ADDRESS";
 
-/// The bus's configuration. dbus-daemon needs a `<listen>` to start; the
-/// command line puts the address of the test's own in its place. Its limits
-/// are a session bus's, as Debian's `session.conf` states them, so that a
-/// test's flood meets the bus it meets on a desktop and not dbus-daemon's
-/// lower built-in ones.
-const CONFIGURATION: &str = r#"<busconfig>
-  <type>session</type>
-  <listen>unix:path=/nonexistent/the-test-names-its-own</listen>
-  <auth>EXTERNAL</auth>
-  <policy context="default">
-    <allow send_destination="*" eavesdrop="true"/>
-    <allow eavesdrop="true"/>
-    <allow own="*"/>
-  </policy>
-  <limit name="max_incoming_bytes">1000000000</limit>
-  <limit name="max_incoming_unix_fds">250000000</limit>
-  <limit name="max_outgoing_bytes">1000000000</limit>
-  <limit name="max_outgoing_unix_fds">250000000</limit>
-  <limit name="max_message_size">1000000000</limit>
-  <limit name="service_start_timeout">120000</limit>
-  <limit name="auth_timeout">240000</limit>
-  <limit name="pending_fd_timeout">150000</limit>
-  <limit name="max_completed_connections">100000</limit>
-  <limit name="max_incomplete_connections">10000</limit>
-  <limit name="max_connections_per_user">100000</limit>
-  <limit name="max_pending_service_starts">10000</limit>
-  <limit name="max_names_per_connection">50000</limit>
-  <limit name="max_match_rules_per_connection">50000</limit>
-  <limit name="max_replies_per_connection">50000</limit>
-</busconfig>
-"#;
+/// The variable a D-Bus client finds the person's session bus by.
+pub const SESSION_BUS: &str = "DBUS_SESSION_BUS_ADDRESS";
+
+/// The address a program the testkit starts is given for both buses where
+/// its test names none: a path under `/dev/null`, a character device, under
+/// which no file can ever be made -- by root neither -- so that a client is
+/// refused at once (`ENOTDIR`), never reaching the machine's systemd,
+/// polkit or session services, and never one that a later program put
+/// there.
+pub const CLOSED: &str = "unix:path=/dev/null/atomos-tests-are-given-no-bus";
+
+/// The machine ID the bus says (`org.freedesktop.DBus.Peer.GetMachineId`):
+/// none of a real machine's, so that a test's answer is the same on every
+/// machine.
+pub const MACHINE_ID: &str = "a7b0c5e5f0dd5e5b0d1e5a7b0c5e5f0d";
+
+/// The variable the environment of every program the testkit starts is
+/// marked with: its two buses are ones the testkit gave it -- [`CLOSED`],
+/// or a bus of its test's own the test named -- and a program it starts in
+/// turn is given the same. A test that a shell or cargo started has no
+/// mark, and its buses may be the machine's.
+pub const GIVEN: &str = "ATOMOS_TESTKIT_BUSES";
+
+/// Which bus a test's bus stands for, and who may do what on it.
+#[derive(Debug, Clone)]
+pub struct Configuration {
+    /// What the broker is made with.
+    options: Options,
+}
+
+impl Configuration {
+    /// A person's session bus: every connection may own every name, with a
+    /// session bus's limits.
+    ///
+    /// # Panics
+    ///
+    /// Where the kernel gives no randomness for the bus's GUID.
+    #[must_use]
+    pub fn session() -> Self {
+        Self::of(Unlisted::Permitted, Limits::session())
+    }
+
+    /// The machine's system bus: a name is owned only by a user the
+    /// configuration lists for it ([`Configuration::owning`]), every other
+    /// request refused (`AccessDenied`), with a system bus's limits.
+    ///
+    /// # Panics
+    ///
+    /// Where the kernel gives no randomness for the bus's GUID.
+    #[must_use]
+    pub fn system() -> Self {
+        Self::of(Unlisted::Refused, Limits::system())
+    }
+
+    /// `name` owned only by the test's own user, whom every connection of
+    /// the test is: a service the test stands in for, as an image's policy
+    /// lists the service's user.
+    #[must_use]
+    pub fn owning(mut self, name: &str) -> Self {
+        self.options
+            .ownership
+            .grants
+            .entry(name.to_owned())
+            .or_default()
+            .insert(self.options.own_uid);
+        self
+    }
+
+    /// Every connection may watch every message (`BecomeMonitor`), as on
+    /// a test image's buses.
+    #[must_use]
+    pub const fn monitored(mut self) -> Self {
+        self.options.monitoring = Monitoring::Permitted;
+        self
+    }
+
+    /// `bytes` may wait for each connection (`Limits::outbox_bytes`),
+    /// instead of the budget of the bus's kind: for a test of what a client
+    /// does with more than it keeps, which the images' budget spares it --
+    /// a lone sender may fill half of it, and what it sends past that is
+    /// not delivered (decision 0240).
+    #[must_use]
+    pub const fn outbox_budget(mut self, bytes: usize) -> Self {
+        self.options.limits.outbox_bytes = bytes;
+        self
+    }
+
+    /// The configuration of `unlisted` names and `limits`.
+    fn of(unlisted: Unlisted, limits: Limits) -> Self {
+        // Drawn at random, as a broker draws its own: the specification's
+        // GUID tells one server from every other.
+        let mut guid = [0; 16];
+        atomos_syscall::random::fill(&mut guid).expect("the kernel's randomness");
+        Self {
+            options: Options {
+                guid: Guid::new(guid),
+                machine_id: Some(MACHINE_ID.to_owned()),
+                monitoring: Monitoring::Refused,
+                ownership: Ownership {
+                    unlisted,
+                    grants: BTreeMap::new(),
+                },
+                limits,
+                own_uid: atomos_syscall::process::getuid().as_raw(),
+                own_pid: std::process::id(),
+            },
+        }
+    }
+}
+
+/// The broker's own options, whole: for the broker's own tests, which
+/// hold it to a GUID of their own and limits the images do not have.
+impl From<Options> for Configuration {
+    fn from(options: Options) -> Self {
+        Self { options }
+    }
+}
 
 /// A bus of a test's own, listening.
+///
+/// The fields are dropped in their order: the loop is ended before its
+/// directory is removed. A bus is shared between a test's threads
+/// (`Sync`): a stand-in started on one while another holds the bus too, as
+/// when a test starts a service again while the last one lets its name go.
 #[derive(Debug)]
 pub struct Bus {
-    /// The daemon, ended before its directory is removed: the fields are
-    /// dropped in their order.
-    daemon: Kept,
-    /// The directory its socket and configuration are in, removed with it.
+    /// The end of a pair whose closing stops the loop.
+    stop: Option<UnixStream>,
+    /// How the loop ended, once it has: its thread says it here, and a
+    /// thread that panicked says nothing.
+    ended: Option<Mutex<mpsc::Receiver<Result<(), event_loop::Error>>>>,
+    /// Each connection the bus ended, with why.
+    endings: Mutex<mpsc::Receiver<(PeerId, Ending)>>,
+    /// The directory its socket is in, removed with it.
     _directory: tempfile::TempDir,
+    /// Its socket.
+    path: PathBuf,
     /// Where it is, as a connection is told.
     address: String,
 }
 
 impl Bus {
-    /// A bus, listening, in a shallow directory named after `topic`.
+    /// A session bus ([`Configuration::session`]), listening, in a shallow
+    /// directory named after `topic`.
     ///
     /// # Panics
     ///
-    /// Where its directory cannot be made, `dbus-daemon` cannot be started,
-    /// or it does not say where it listens within [`Timeout::Start`]: a
-    /// test without its bus cannot run.
+    /// Where its directory or socket cannot be made: a test without its
+    /// bus cannot run.
     #[must_use]
     pub fn start(topic: &str) -> Self {
-        Self::started(DAEMON, topic)
+        Self::configured(topic, Configuration::session())
+    }
+
+    /// A bus as `configuration` says, listening, in a shallow directory
+    /// named after `topic`.
+    ///
+    /// # Panics
+    ///
+    /// Where its directory or socket cannot be made.
+    #[must_use]
+    pub fn configured(topic: &str, configuration: Configuration) -> Self {
+        let (directory, listener) = listening(topic);
+        Self::serving(directory, listener.into(), configuration)
+    }
+
+    /// The bus on `listener`, a socket listening in `directory` as `bus`
+    /// ([`listening`]), which a test may have connected to before: for the
+    /// broker's own tests, which hold it to what comes before its loop.
+    ///
+    /// # Panics
+    ///
+    /// Where its thread cannot be started.
+    #[must_use]
+    pub fn serving(
+        directory: tempfile::TempDir,
+        listener: OwnedFd,
+        configuration: Configuration,
+    ) -> Self {
+        let (stop, stopped) = UnixStream::pair().expect("a pair of sockets");
+        let (said, endings) = mpsc::channel();
+        let (done, ended) = mpsc::channel();
+        std::thread::Builder::new()
+            .name("atomos-bus".to_owned())
+            .spawn(move || {
+                let served = EventLoop::new(listener, Broker::new(configuration.options)).and_then(
+                    |mut event_loop| {
+                        event_loop.run(stopped.as_fd(), &mut |peer, why| {
+                            let _ = said.send((peer, why.clone()));
+                        })
+                    },
+                );
+                let _ = done.send(served);
+            })
+            .expect("the bus's thread");
+        let path = directory.path().join(SOCKET);
+        Self {
+            stop: Some(stop),
+            ended: Some(Mutex::new(ended)),
+            endings: Mutex::new(endings),
+            _directory: directory,
+            address: format!("unix:path={}", path.display()),
+            path,
+        }
     }
 
     /// Where it is, as a connection is told: `unix:path=...`.
@@ -101,61 +274,89 @@ impl Bus {
         &self.address
     }
 
-    /// Ends the bus, under every connection to it: they see their socket
-    /// closed.
-    pub fn stop(&mut self) {
-        self.daemon.stop();
+    /// Its socket's path.
+    #[must_use]
+    pub fn path(&self) -> &Path {
+        &self.path
     }
 
-    /// [`Bus::start`], the daemon being `program`.
-    fn started(program: &str, topic: &str) -> Self {
-        let directory = crate::shallow::directory(topic).expect("a directory of the test's own");
-        let configuration = directory.path().join("bus.conf");
-        std::fs::write(&configuration, CONFIGURATION).expect("the bus's configuration, written");
-        let mut daemon = Kept::started(
-            program,
-            [
-                format!("--config-file={}", configuration.display()),
-                "--nofork".to_owned(),
-                "--nopidfile".to_owned(),
-                "--print-address=1".to_owned(),
-                format!(
-                    "--address=unix:path={}",
-                    directory.path().join("bus").display()
-                ),
-            ],
-        )
-        .expect("setpriv starts: util-linux is installed");
-        // Read on a thread of its own, so that the wait is bounded: a daemon
-        // that says nothing and does not end is ended below, which ends the
-        // thread's read.
-        let said = daemon.said().expect("its output, asked for the first time");
-        let (sender, received) = mpsc::channel();
-        std::thread::spawn(move || {
-            let mut line = String::new();
-            let _ = BufReader::new(said).read_line(&mut line);
-            let _ = sender.send(line);
-        });
-        let address = received
-            .recv_timeout(Timeout::Start.duration())
-            .unwrap_or_default()
-            .trim()
-            .to_owned();
-        let mut bus = Self {
-            daemon,
-            _directory: directory,
-            address,
-        };
-        if !bus.address.starts_with("unix:path=") {
-            bus.stop();
-            panic!(
-                "{program} did not say where it listens within {:?}: {:?}",
-                Timeout::Start.duration(),
-                bus.address
-            );
-        }
-        bus
+    /// A connection to it, authenticated and greeted (`Hello`).
+    ///
+    /// # Panics
+    ///
+    /// Where it cannot be made within [`Timeout::Answer`].
+    #[must_use]
+    pub fn connect(&self) -> Connection {
+        Connection::open(&self.address, Timeout::Answer.duration())
+            .unwrap_or_else(|error| panic!("a connection: {}", atomos_error::said(&error)))
     }
+
+    /// The next connection the bus ended, with why, where it ends one
+    /// within [`Timeout::Answer`].
+    #[must_use]
+    pub fn ending(&self) -> Option<(PeerId, Ending)> {
+        self.endings
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .recv_timeout(Timeout::Answer.duration())
+            .ok()
+    }
+
+    /// Ends the bus, under every connection to it: they see their socket
+    /// closed, and a new one is refused.
+    ///
+    /// # Panics
+    ///
+    /// Where its loop failed, panicked or did not end within
+    /// [`Timeout::Answer`]: the bus atomos ships failed under the test.
+    pub fn stop(&mut self) {
+        // Its path first: a connection asked for after this finds no
+        // socket, though a program another thread of the test is starting
+        // holds the listening one until its exec (§5d rule 42). Gone
+        // already, where it was stopped before.
+        let _ = std::fs::remove_file(&self.path);
+        drop(self.stop.take());
+        let Some(ended) = self.ended.take() else {
+            return;
+        };
+        let ended = ended.into_inner().unwrap_or_else(PoisonError::into_inner);
+        match ended.recv_timeout(Timeout::Answer.duration()) {
+            Ok(Ok(())) => {}
+            failed => panic!(
+                "the bus's loop failed, or did not end within {:?} when told to: {failed:?}",
+                Timeout::Answer.duration()
+            ),
+        }
+    }
+}
+
+impl Drop for Bus {
+    fn drop(&mut self) {
+        if std::thread::panicking() {
+            // Ended without its verdict: the test has failed already.
+            drop(self.stop.take());
+        } else {
+            self.stop();
+        }
+    }
+}
+
+/// The name of a bus's socket in its directory.
+const SOCKET: &str = "bus";
+
+/// A shallow directory named after `topic`, and a socket listening in it
+/// as `bus`: a client reaches it by its path, which deep in a checkout
+/// would be longer than a socket's address holds.
+///
+/// # Panics
+///
+/// Where either cannot be made.
+#[must_use]
+pub fn listening(topic: &str) -> (tempfile::TempDir, UnixListener) {
+    let directory = crate::shallow::directory(topic).expect("a directory of the test's own");
+    let listener =
+        UnixListener::bind(directory.path().join(SOCKET)).expect("the bus's socket, listening");
+    (directory, listener)
 }
 
 #[cfg(test)]
@@ -163,25 +364,19 @@ mod tests {
     use std::io::Write as _;
     use std::os::unix::net::UnixStream;
 
-    use super::Bus;
+    use atomos_dbus::connection::Error;
+    use atomos_dbus::message::Message;
+    use atomos_dbus::signature::Type;
+    use atomos_dbus::value::{Array, Value};
 
-    /// The path of `bus`'s socket: its address less the server's GUID
-    /// dbus-daemon says after it (`unix:path=...,guid=...`).
-    fn path(bus: &Bus) -> String {
-        let address = bus
-            .address()
-            .strip_prefix("unix:path=")
-            .expect("a path's address");
-        address.split(',').next().unwrap_or(address).to_owned()
-    }
+    use super::{Bus, CLOSED, Configuration, MACHINE_ID};
+    use crate::timeout::Timeout;
 
     /// The `Hello` handshake's first bytes on a connection: the `EXTERNAL`
     /// authentication of this process's user, as the specification spells
     /// it -- a nul byte, then `AUTH EXTERNAL` and the user id in hex.
     fn authenticated(stream: &mut UnixStream) -> String {
-        let uid = std::fs::metadata("/proc/self")
-            .map(|own| std::os::unix::fs::MetadataExt::uid(&own))
-            .expect("this process's user");
+        let uid = atomos_syscall::process::getuid().as_raw();
         let hex = hex::encode(uid.to_string());
         stream
             .write_all(format!("\0AUTH EXTERNAL {hex}\r\n").as_bytes())
@@ -193,13 +388,43 @@ mod tests {
         answer
     }
 
+    /// `member` of the bus's `interface` called with `body` on `bus`: its
+    /// answer, or the name of the error it was refused with.
+    fn asked(
+        bus: &Bus,
+        interface: &str,
+        member: &str,
+        body: Vec<Value>,
+    ) -> Result<Vec<Value>, String> {
+        let call = Message::method_call("/org/freedesktop/DBus", member)
+            .and_then(|call| call.with_interface(interface))
+            .and_then(|call| call.with_destination("org.freedesktop.DBus"))
+            .and_then(|call| call.with_body(body))
+            .expect("a call");
+        match bus.connect().call(&call, Timeout::Answer.duration()) {
+            Ok(answer) => Ok(answer.body().expect("its body").to_vec()),
+            Err(Error::Refused { name, .. }) => Err(name),
+            Err(other) => panic!("{member}: {}", atomos_error::said(&other)),
+        }
+    }
+
+    /// `name` requested on `bus`: `RequestName`'s answer, or its refusal.
+    fn requested(bus: &Bus, name: &str) -> Result<Vec<Value>, String> {
+        asked(
+            bus,
+            "org.freedesktop.DBus",
+            "RequestName",
+            vec![Value::from(name), Value::Uint32(0)],
+        )
+    }
+
     #[test]
     fn a_bus_accepts_a_connection_as_soon_as_it_is_started() {
         // At once, with no wait between: the bus listens when `start`
         // returns, and authenticates its user.
         for round in 0..20 {
             let bus = Bus::start("bus-test");
-            let mut stream = UnixStream::connect(path(&bus))
+            let mut stream = UnixStream::connect(bus.path())
                 .unwrap_or_else(|error| panic!("round {round}: {}", atomos_error::said(&error)));
             assert!(
                 authenticated(&mut stream).starts_with("OK "),
@@ -209,92 +434,364 @@ mod tests {
     }
 
     #[test]
+    fn a_bus_is_shared_between_a_test_s_threads() {
+        // A connection made on another thread while this one holds the bus
+        // and makes its own: two clients of the one bus.
+        let bus = Bus::start("bus-test");
+        let (here, there) = std::thread::scope(|scope| {
+            let there = scope.spawn(|| bus.connect().unique_name().to_string());
+            let here = bus.connect().unique_name().to_string();
+            (here, there.join().expect("the other thread's connection"))
+        });
+        assert!(
+            here.starts_with(':') && there.starts_with(':'),
+            "{here} {there}"
+        );
+        assert_ne!(here, there);
+    }
+
+    #[test]
+    fn a_bus_is_named_by_its_socket_s_path() {
+        let bus = Bus::start("bus-test");
+        assert_eq!(bus.address(), format!("unix:path={}", bus.path().display()));
+        assert!(bus.path().ends_with("bus"), "{}", bus.path().display());
+    }
+
+    #[test]
     fn a_stopped_bus_refuses() {
         let mut bus = Bus::start("bus-test");
-        let path = path(&bus);
+        let path = bus.path().to_owned();
+        let mut connected = bus.connect();
         bus.stop();
-        assert!(UnixStream::connect(&path).is_err(), "{path}");
+        let refused = UnixStream::connect(&path).expect_err("refused");
+        assert_eq!(
+            refused.kind(),
+            std::io::ErrorKind::NotFound,
+            "{}",
+            path.display()
+        );
+        // Its connections see their socket closed, after what the bus sent
+        // them before it ended: `Hello`'s `NameAcquired`.
+        loop {
+            match connected.receive(Timeout::Answer.duration()) {
+                Ok(Some(_)) => {}
+                Ok(None) => panic!("a connection outlived its bus"),
+                Err(_) => break,
+            }
+        }
+        // Stopped twice is stopped.
+        bus.stop();
         drop(bus);
-        assert!(
-            !std::path::Path::new(&path).exists(),
-            "its directory is removed with it"
+        assert!(!path.exists(), "its directory is removed with it");
+    }
+
+    #[test]
+    #[should_panic(expected = "the bus's loop failed")]
+    fn a_loop_that_fails_is_said_when_the_bus_stops() {
+        // A connected socket given as the listener: readable, and accepting
+        // on it fails, which ends the loop.
+        let (listener, mut other) = UnixStream::pair().expect("a pair");
+        other.write_all(b"x").expect("written");
+        let directory = crate::shallow::directory("bus-test").expect("a directory");
+        let mut bus = Bus::serving(directory, listener.into(), Configuration::session());
+        // The loop ended by itself: its end of the pair closed, which the
+        // other end is told -- before the bus is told to stop.
+        let answer = Timeout::Answer.duration();
+        let bound = atomos_syscall::time::Timespec {
+            tv_sec: i64::try_from(answer.as_secs()).expect("seconds"),
+            tv_nsec: i64::from(answer.subsec_nanos()),
+        };
+        let mut drained = [0_u8; 1];
+        loop {
+            let ready = atomos_syscall::event::poll(
+                &mut [atomos_syscall::event::PollFd::new(
+                    &other,
+                    atomos_syscall::event::PollFlags::IN,
+                )],
+                Some(&bound),
+            )
+            .expect("polled");
+            assert_eq!(ready, 1, "the loop did not end by itself");
+            // Closed: the end of its stream, or reset, its byte unread.
+            if !matches!(std::io::Read::read(&mut other, &mut drained), Ok(1)) {
+                break;
+            }
+        }
+        bus.stop();
+    }
+
+    #[test]
+    #[should_panic(expected = "a connection: ")]
+    fn a_connection_to_a_stopped_bus_fails_the_test_saying_why() {
+        let mut bus = Bus::start("bus-test");
+        bus.stop();
+        let _ = bus.connect();
+    }
+
+    #[test]
+    #[should_panic(expected = "the test fails")]
+    fn a_bus_a_failing_test_drops_ends_without_a_verdict_of_its_own() {
+        let _bus = Bus::start("bus-test");
+        panic!("the test fails");
+    }
+
+    #[test]
+    fn a_session_bus_lets_every_connection_own_every_name() {
+        let bus = Bus::start("bus-test");
+        assert_eq!(
+            requested(&bus, "org.atomos.Anything"),
+            Ok(vec![Value::Uint32(1)]),
+            "the primary owner"
         );
     }
 
     #[test]
-    #[should_panic(expected = "did not say where it listens")]
-    fn a_daemon_that_ends_without_its_address_is_said() {
-        // `true` takes every argument and ends at once, saying nothing.
-        drop(Bus::started("true", "bus-test"));
+    fn a_system_bus_lets_a_name_be_owned_only_where_its_configuration_lists_it() {
+        let bus = Bus::configured(
+            "bus-test",
+            Configuration::system().owning("org.freedesktop.login1"),
+        );
+        assert_eq!(
+            requested(&bus, "org.freedesktop.login1"),
+            Ok(vec![Value::Uint32(1)])
+        );
+        assert_eq!(
+            requested(&bus, "org.freedesktop.NetworkManager"),
+            Err("org.freedesktop.DBus.Error.AccessDenied".to_owned())
+        );
     }
 
     #[test]
-    #[should_panic(expected = "/nonexistent/dbus-daemon did not say where it listens")]
-    fn a_daemon_that_cannot_be_started_is_said() {
-        drop(Bus::started("/nonexistent/dbus-daemon", "bus-test"));
+    fn a_bus_is_watched_only_where_its_configuration_says_so() {
+        let become_monitor = |bus: &Bus| {
+            asked(
+                bus,
+                "org.freedesktop.DBus.Monitoring",
+                "BecomeMonitor",
+                vec![
+                    Value::Array(Array::new(Type::String, Vec::new()).expect("no rules")),
+                    Value::Uint32(0),
+                ],
+            )
+        };
+        assert_eq!(
+            become_monitor(&Bus::start("bus-test")),
+            Err("org.freedesktop.DBus.Error.AccessDenied".to_owned())
+        );
+        assert_eq!(
+            become_monitor(&Bus::configured(
+                "bus-test",
+                Configuration::session().monitored()
+            )),
+            Ok(Vec::new())
+        );
+    }
+
+    #[test]
+    fn a_bus_says_no_machine_s_id_and_activates_nothing() {
+        let bus = Bus::start("bus-test");
+        assert_eq!(
+            asked(
+                &bus,
+                "org.freedesktop.DBus.Peer",
+                "GetMachineId",
+                Vec::new()
+            ),
+            Ok(vec![Value::from(MACHINE_ID)])
+        );
+        assert_eq!(
+            asked(
+                &bus,
+                "org.freedesktop.DBus",
+                "ListActivatableNames",
+                Vec::new()
+            ),
+            Ok(vec![Value::Array(
+                Array::new(Type::String, vec![Value::from("org.freedesktop.DBus")]).expect("names")
+            )])
+        );
+    }
+
+    #[test]
+    fn two_buses_are_two_servers() {
+        // Each says a GUID of its own when a client authenticates.
+        let guid = |bus: &Bus| {
+            let mut stream = UnixStream::connect(bus.path()).expect("connected");
+            authenticated(&mut stream).trim().to_owned()
+        };
+        assert_ne!(guid(&Bus::start("bus-test")), guid(&Bus::start("bus-test")));
+    }
+
+    #[test]
+    fn a_connection_the_bus_ends_is_said_with_why() {
+        let bus = Bus::start("bus-test");
+        let mut stream = UnixStream::connect(bus.path()).expect("connected");
+        assert!(authenticated(&mut stream).starts_with("OK "));
+        // A message whose header says it is in an endianness no message is.
+        stream
+            .write_all(b"BEGIN\r\nX\x01\x00\x01\x00\x00\x00\x00\x01\x00\x00\x00\x00\x00\x00\x00")
+            .expect("sent");
+        let (_, why) = bus.ending().expect("the connection ended");
+        assert_eq!(why.to_string(), "it broke the protocol");
+    }
+
+    #[test]
+    fn the_address_a_test_names_no_bus_at_can_never_be_listened_at() {
+        let path = CLOSED.strip_prefix("unix:path=").expect("a path's address");
+        let refused = UnixStream::connect(path).expect_err("refused");
+        assert_eq!(
+            refused.kind(),
+            std::io::ErrorKind::NotADirectory,
+            "{}",
+            atomos_error::said(&refused)
+        );
+        // Not by root either: nothing can be made under a device.
+        assert!(std::fs::create_dir_all(path).is_err());
+    }
+
+    /// The variable that makes the test below a program the testkit
+    /// started, which says where its buses are and whether each answers;
+    /// its value, the test's part.
+    const GUARDED: &str = "ATOMOS_TESTKIT_BUS_GUARDED";
+
+    /// The test below, by its name.
+    const GUARD_TEST: &str =
+        "bus::tests::a_program_the_testkit_starts_reaches_no_bus_of_its_test_s_environment";
+
+    /// This test binary run for [`GUARD_TEST`] alone, as `part`, by the
+    /// testkit's [`Run`](crate::run::Run): what it said.
+    fn guard_part(part: &str, run: impl FnOnce(crate::run::Run) -> crate::run::Run) -> String {
+        let ran = run(
+            crate::run::Run::new(std::env::current_exe().expect("this test"))
+                .args(["--exact", GUARD_TEST, "--test-threads=1", "--nocapture"])
+                .env(GUARDED, part),
+        )
+        .output()
+        .unwrap_or_else(|error| panic!("{part}: {}", atomos_error::said(&error)));
+        let said = String::from_utf8_lossy(&ran.stdout).into_owned();
+        assert!(ran.status.success(), "{part}: {}\n{said}", ran.status);
+        said
+    }
+
+    #[test]
+    fn a_program_the_testkit_starts_reaches_no_bus_of_its_test_s_environment() {
+        use super::{GIVEN, SESSION_BUS, SYSTEM_BUS};
+        match std::env::var(GUARDED).as_deref() {
+            // The program a test started: each bus it was given, and
+            // whether a client -- as libdbus, sd-bus and GIO read the
+            // variables -- reaches it.
+            Ok("client") => {
+                for variable in [SYSTEM_BUS, SESSION_BUS] {
+                    let address = std::env::var(variable).unwrap_or_default();
+                    let reached = atomos_dbus::connection::Connection::open(
+                        &address,
+                        Timeout::Answer.duration(),
+                    )
+                    .is_ok();
+                    println!("bus: {variable} {address} reached={reached}");
+                }
+                return;
+            }
+            // The test: the buses its environment names, and what the
+            // program it starts reaches.
+            Ok("test") => {
+                for variable in [SYSTEM_BUS, SESSION_BUS] {
+                    let given = std::env::var(variable).unwrap_or_default();
+                    println!("given: {variable} {given}");
+                }
+                print!("{}", guard_part("client", |run| run));
+                return;
+            }
+            _ => {}
+        }
+        // A bus that answers, stood in for the machine's: never the
+        // machine's own, which the test is to reach in no case.
+        let machine = Bus::start("bus-machine");
+        let address = machine.address();
+        // A test a shell started, as cargo is: its environment names the
+        // machine's buses, unmarked ...
+        let said = guard_part("test", |run| {
+            run.env_remove(GIVEN)
+                .env(SYSTEM_BUS, address)
+                .env(SESSION_BUS, address)
+        });
+        for variable in [SYSTEM_BUS, SESSION_BUS] {
+            assert!(
+                said.contains(&format!("given: {variable} {address}\n")),
+                "{said}"
+            );
+            // ... and the program it starts is given neither, and is
+            // refused at once.
+            assert!(
+                said.contains(&format!("bus: {variable} {CLOSED} reached=false\n")),
+                "{said}"
+            );
+        }
+        // A test the testkit started on a session bus of its test's own,
+        // as the headless display starts its tests: the program it starts
+        // is given that bus, and no system bus.
+        let passed = guard_part("test", |run| run.env(SESSION_BUS, address));
+        assert!(
+            passed.contains(&format!("bus: {SESSION_BUS} {address} reached=true\n")),
+            "{passed}"
+        );
+        assert!(
+            passed.contains(&format!("bus: {SYSTEM_BUS} {CLOSED} reached=false\n")),
+            "{passed}"
+        );
     }
 
     /// The variable that makes the test below the process that is killed:
-    /// it names the file the bus's daemon's process ID is written to.
+    /// it names the file the bus's socket's path is written to.
     const KILLED: &str = "ATOMOS_TESTKIT_BUS_KILLED";
 
     #[test]
     fn a_bus_ends_with_the_test_that_started_it_though_the_test_is_killed() {
         if let Some(told) = std::env::var_os(KILLED) {
-            // The test that is killed: its bus started, its daemon named,
+            // The test that is killed: its bus started, its socket named,
             // and held until the kill, which no `Drop` outlives -- never for
             // a while, which a slow parent could outwait (§5d rule 44).
             let bus = Bus::start("bus-killed");
             let partial = std::path::PathBuf::from(&told).with_extension("partial");
-            std::fs::write(&partial, bus.daemon.id().to_string()).expect("written");
+            std::fs::write(&partial, bus.path().as_os_str().as_encoded_bytes()).expect("written");
             std::fs::rename(&partial, &told).expect("told");
             loop {
                 std::thread::park();
             }
         }
         let directory = tempfile::tempdir().expect("a directory of the test's own");
-        let told = directory.path().join("daemon");
+        let told = directory.path().join("socket");
         let mut killed = crate::run::test_started(
             "bus::tests::a_bus_ends_with_the_test_that_started_it_though_the_test_is_killed",
             KILLED,
             &told,
         )
         .expect("the test to kill started");
-        // Named by a rename, so that a name there is a whole number.
-        let until = std::time::Instant::now() + crate::timeout::Timeout::Start.duration();
+        // Named by a rename, so that a name there is a whole path.
+        let until = std::time::Instant::now() + Timeout::Start.duration();
         while !told.exists() {
             assert!(
                 std::time::Instant::now() < until,
-                "the killed test named no daemon"
+                "the killed test named no socket"
             );
             std::thread::sleep(std::time::Duration::from_millis(10));
         }
-        let pid: i32 = std::fs::read_to_string(&told)
-            .expect("read")
-            .parse()
-            .expect("a process ID");
-        let daemon = atomos_syscall::process::pidfd_open(
-            atomos_syscall_process::process::Pid::from_raw(pid).expect("a process ID"),
-            atomos_syscall::process::PidfdFlags::empty(),
-        )
-        .expect("the daemon's descriptor");
+        let socket = std::path::PathBuf::from(std::fs::read_to_string(&told).expect("read"));
+        assert!(UnixStream::connect(&socket).is_ok(), "the bus listened");
         killed.kill().expect("killed");
         killed.wait().expect("reaped");
-        // Its end, as the kernel tells it on its descriptor, within an
-        // answer's bound.
-        let answer = crate::timeout::Timeout::Answer.duration();
-        let bound = atomos_syscall::time::Timespec {
-            tv_sec: i64::try_from(answer.as_secs()).expect("seconds"),
-            tv_nsec: i64::from(answer.subsec_nanos()),
-        };
-        let ready = atomos_syscall::event::poll(
-            &mut [atomos_syscall::event::PollFd::new(
-                &daemon,
-                atomos_syscall::event::PollFlags::IN,
-            )],
-            Some(&bound),
-        )
-        .expect("polled");
-        assert_eq!(ready, 1, "the daemon {pid} outlived its killed test");
+        // Its socket refuses at once: no process of the test's is left to
+        // listen on it.
+        let refused = UnixStream::connect(&socket).expect_err("refused");
+        assert_eq!(
+            refused.kind(),
+            std::io::ErrorKind::ConnectionRefused,
+            "{}",
+            atomos_error::said(&refused)
+        );
+        // What a killed test runs no `Drop` for: its directory, taken away
+        // here.
+        let left = socket.parent().expect("its directory");
+        std::fs::remove_dir_all(left).expect("removed");
     }
 }

@@ -31,7 +31,7 @@ use wayland_client::protocol::wl_callback;
 
 use common::devices::{FakeDevices, Played, Queued};
 use common::keyboard::us;
-use common::logind::{Bus, FakeLogind, Keeping, Say, said_by_logind, seat, seat_with};
+use common::logind::{FakeLogind, Keeping, Say, said_by_logind, seat, seat_with, system_bus};
 use common::world::{Feedback, World, background, near};
 
 /// A headless screen whose frames are shown when the test flips them:
@@ -292,7 +292,7 @@ impl wayland_client::Dispatch<wl_callback::WlCallback, ()> for Synced {
 
 #[test]
 fn a_frame_whose_flip_was_lost_away_from_the_front_is_presented_on_coming_back() {
-    let bus = Bus::start("compositor-logind");
+    let bus = system_bus();
     let fake = FakeLogind::start(&bus, Keeping::default());
     let screen = Flipping {
         inner: headless(),
@@ -332,7 +332,7 @@ fn a_frame_whose_flip_was_lost_away_from_the_front_is_presented_on_coming_back()
 
 #[test]
 fn a_frame_refused_for_want_of_drm_s_master_is_dropped_and_answered_on_coming_back() {
-    let bus = Bus::start("compositor-logind");
+    let bus = system_bus();
     let fake = FakeLogind::start(&bus, Keeping::default());
     let session =
         Session::new(Mastered::new(), "MASTERED-1", us(), Some(seat(&bus))).expect("a session");
@@ -456,7 +456,7 @@ fn starts_away(seat: Seat, fake: &FakeLogind, played: &Rc<RefCell<Played>>) {
 
 #[test]
 fn a_session_started_on_a_terminal_not_in_front_is_away_until_logind_says_otherwise() {
-    let bus = Bus::start("compositor-logind");
+    let bus = system_bus();
     let fake = FakeLogind::start(
         &bus,
         Keeping {
@@ -471,7 +471,7 @@ fn a_session_started_on_a_terminal_not_in_front_is_away_until_logind_says_otherw
 
 #[test]
 fn a_session_switched_away_while_it_started_is_away_from_its_first_turn() {
-    let bus = Bus::start("compositor-logind");
+    let bus = system_bus();
     let fake = FakeLogind::start(&bus, Keeping::default());
     let mut logind = Logind::connect_to_session(Some(bus.address()), Some("31")).expect("logind");
     // The switch is said while the screen's device is taken.

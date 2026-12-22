@@ -56,7 +56,7 @@ fn sys(tree: &[(&str, &str)]) -> tempfile::TempDir {
 /// what it said.
 fn ran_over(root: &std::path::Path, script: &str) -> (bool, String) {
     let script = script.replace("/sys/", &format!("{}/sys/", root.display()));
-    let out = std::process::Command::new("sh")
+    let out = atomos_testkit::run::command("sh")
         .args(["-c", &script])
         .output()
         .expect("sh runs");

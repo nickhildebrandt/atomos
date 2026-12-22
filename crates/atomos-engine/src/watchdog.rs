@@ -431,7 +431,7 @@ fn arguments_of(process: u32) -> Option<Vec<String>> {
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeMap;
-    use std::process::{Command, Stdio};
+    use std::process::Stdio;
     use std::sync::Mutex;
     use std::sync::atomic::{AtomicBool, Ordering};
     use std::time::{Duration, Instant};
@@ -580,7 +580,7 @@ mod tests {
     fn a_stage_past_its_limit_has_its_programs_ended_and_named() {
         // The helper: a shell, whose child stands for the namespace's first
         // process, running under a maintainer script's name.
-        let mut helper = Command::new("sh")
+        let mut helper = atomos_testkit::run::command("sh")
             .arg("-c")
             .arg("bash -c 'exec -a /var/lib/dpkg/info/demo.postinst sleep 600'; echo ended")
             .stdout(Stdio::null())
@@ -703,7 +703,7 @@ mod tests {
     #[test]
     fn a_program_is_named_by_its_command_line_shortened_and_ended() {
         let name = format!("/usr/bin/{}", "x".repeat(250));
-        let mut helper = Command::new("sh")
+        let mut helper = atomos_testkit::run::command("sh")
             .arg("-c")
             .arg(r#"bash -c 'exec -a "$0" sleep 600' "$1"; echo ended"#)
             .arg("sh")
@@ -728,7 +728,7 @@ mod tests {
 
     #[test]
     fn a_program_is_named_by_its_whole_command_line_when_short() {
-        let mut helper = Command::new("sh")
+        let mut helper = atomos_testkit::run::command("sh")
             .arg("-c")
             .arg("sleep 600; echo ended")
             .stdout(Stdio::null())
@@ -753,7 +753,7 @@ mod tests {
     fn a_program_that_has_ended_and_is_not_yet_reaped_names_nothing() {
         // The helper's child ends; the helper, `sleep` by then, never reaps
         // it: it stays a process without a command line.
-        let mut helper = Command::new("sh")
+        let mut helper = atomos_testkit::run::command("sh")
             .arg("-c")
             .arg("true & exec sleep 600")
             .spawn()

@@ -509,7 +509,7 @@ mod tests {
             .open(address, server)
             .expect("asked")
             .expect("open");
-        let mut carrying = std::process::Command::new("/bin/cat")
+        let mut carrying = crate::run::command("/bin/cat")
             .stdin(std::process::Stdio::piped())
             .stdout(OwnedFd::from(client.try_clone().expect("a copy")))
             .spawn()

@@ -214,7 +214,11 @@ has its member, as both references look for it in each.
 Two methods wait for B5's activation:
 
 - `StartServiceByName` answers `ServiceUnknown`, because nothing is
-  activatable yet;
+  activatable yet -- for every name, an owned one and one that is no name
+  among them, as `dbus-daemon` looks for a name's activation before its
+  owner and reads no name's syntax (amended 2026-12-22: the code answered
+  an owned name `ALREADY_RUNNING`, and one that is no name `InvalidArgs`,
+  until `atomos-bus`'s differential tests held it to `dbus-daemon`);
 - `UpdateActivationEnvironment` is refused with `NotSupported`.
 
 `ReloadConfig` succeeds, because there is nothing to reload until the
@@ -272,6 +276,29 @@ socket takes it.
   a new owner's signal that arrives before its `NameOwnerChanged`, so the
   order matters. One core is ample: a desktop's session bus spent 134 s of
   processor time in 10.6 days (research §2).
+- **A connection's end before what others sent after it, in one round**
+  (amended 2026-12-22, polkitenv2). Each round reads the connections that
+  hung up first, each to its end, and closes them before it reads anybody
+  else's. Where the close and a message another connection sent after it
+  are both ready in the same round, the message then finds the names the
+  close released, as their order in time says, and not the order the loop
+  keeps its connections in. The desktop's tests found it once they
+  ran on the broker: a service ended, and a request for its name, sent
+  after the end, was told the name was taken. The fairness bound does not
+  hold back a connection that hung up, since it can send nothing more.
+  The order is now the other way for what another connection sent
+  *before* the close, in the same round: a call to the closing
+  connection's name is answered `ServiceUnknown`, not `NoReply`. D-Bus
+  orders no messages across connections, and a client is told the name
+  has gone either way. What this does not order is a close the round has
+  not seen: a process another thread of the closing one forked holds its
+  socket until its exec (the differential suite met it, and runs its
+  conversations in one test for it), and `poll(2)` can read the closing
+  socket before the close and the other's after its send. The message
+  then comes a round before the close, and a request for the name is told
+  it is taken (3) -- as by any bus that has not yet seen the close.
+  `tests/bus.rs` pauses the loop between the close and the request, so
+  that both fall in one round, and fails without this order.
 - **A connection's last bytes are read before it is let go** (amended
   2026-12-22, polkitenv2's second rebase). A connection whose socket
   refuses a write (`EPIPE`) is read to its end before it is closed, as

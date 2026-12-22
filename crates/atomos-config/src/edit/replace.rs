@@ -1324,7 +1324,7 @@ mod tests {
     fn a_writer_killed_between_two_files_is_finished_by_the_next_run() {
         let at = two_files();
         let files = at.path().join("files");
-        let mut writer = std::process::Command::new(std::env::current_exe().expect("a test"))
+        let mut writer = atomos_testkit::run::command(std::env::current_exe().expect("a test"))
             .args([
                 "--exact",
                 "edit::replace::tests::the_writer_a_test_kills_runs_only_where_it_is_asked_to",

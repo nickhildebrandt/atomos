@@ -93,6 +93,7 @@ use atomos_syscall::process::PidfdFlags;
 use atomos_syscall::time::Timespec;
 use atomos_syscall_process::process::{Pid, Signal, WaitId, WaitIdOptions};
 
+use crate::bus;
 use crate::timeout::Timeout;
 
 /// A program to run: what it is given, how what it says is kept, and how
@@ -196,7 +197,8 @@ enum Heard {
 
 impl Run {
     /// The program at `program`, given nothing yet: no arguments, the test
-    /// process's environment and directory, an empty standard input,
+    /// process's environment but for the buses ([`command`]) and its
+    /// directory, an empty standard input,
     /// [`Timeout::Answer`], and its two streams apart.
     #[must_use]
     pub fn new(program: impl AsRef<OsStr>) -> Self {
@@ -209,7 +211,7 @@ impl Run {
     fn placed(program: impl AsRef<OsStr>, builds: Option<PathBuf>) -> Self {
         let command = match &builds {
             Some(group) => {
-                let mut command = Command::new(PLACING_SHELL);
+                let mut command = command(PLACING_SHELL);
                 command.args([
                     OsStr::new("-c"),
                     OsStr::new(PLACING),
@@ -218,7 +220,7 @@ impl Run {
                 ]);
                 command
             }
-            None => Command::new(program),
+            None => command(program),
         };
         Self {
             command,
@@ -531,9 +533,57 @@ pub const SETPRIV: &str = "/usr/bin/setpriv";
 /// while it runs: a bus, a compositor, a TPM, an SSH daemon, a sound server.
 #[must_use]
 pub fn orphanless(program: impl AsRef<OsStr>) -> Command {
-    let mut command = Command::new(SETPRIV);
-    command.args(["--pdeathsig", "KILL", "--"]).arg(program);
+    let mut orphanless = command(SETPRIV);
+    orphanless.args(["--pdeathsig", "KILL", "--"]).arg(program);
+    orphanless
+}
+
+/// The command of `program`, as the testkit starts every program: with
+/// the test process's environment, but both D-Bus buses at [`bus::CLOSED`]
+/// -- whatever the test's own environment says, unless the testkit gave
+/// the test its buses ([`bus::GIVEN`]), which are passed on (CONTRIBUTING
+/// §7). A test that gives the program a bus of its own names it over that
+/// ([`Command::env`], [`Run::env`]); one that clears the environment names
+/// both again, and the mark, since a client given no address goes to the
+/// machine's system bus.
+#[must_use]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the one way a test starts a program: given its buses here"
+)]
+pub fn command(program: impl AsRef<OsStr>) -> Command {
+    let mut command = Command::new(program);
+    given_its_buses(&mut command);
     command
+}
+
+/// The command of `program` with an environment its test writes whole:
+/// nothing of the test's own, and both D-Bus buses at [`bus::CLOSED`] --
+/// a client given no address goes to the machine's system bus. The test
+/// names over that what the program is to have.
+#[must_use]
+pub fn cleared(program: impl AsRef<OsStr>) -> Command {
+    let mut cleared = command(program);
+    cleared
+        .env_clear()
+        .env(bus::SYSTEM_BUS, bus::CLOSED)
+        .env(bus::SESSION_BUS, bus::CLOSED);
+    cleared
+}
+
+/// `command` given its buses, before what its test names: those of this
+/// process where the testkit gave them ([`bus::GIVEN`]), and
+/// [`bus::CLOSED`] in their place where it did not, whatever this process's
+/// environment says.
+fn given_its_buses(command: &mut Command) {
+    let given = std::env::var_os(bus::GIVEN).is_some();
+    for variable in [bus::SYSTEM_BUS, bus::SESSION_BUS] {
+        match std::env::var_os(variable) {
+            Some(address) if given => command.env(variable, address),
+            _ => command.env(variable, bus::CLOSED),
+        };
+    }
+    command.env(bus::GIVEN, "1");
 }
 
 /// A program a test keeps running beside it while it runs -- a server it
@@ -637,7 +687,7 @@ pub fn test_started(
     variable: &str,
     value: impl AsRef<OsStr>,
 ) -> std::io::Result<Child> {
-    Command::new(std::env::current_exe()?)
+    command(std::env::current_exe()?)
         .args(["--exact", test, "--test-threads=1"])
         .env(variable, value)
         .stdout(Stdio::null())
@@ -888,9 +938,10 @@ mod tests {
     use std::time::{Duration, Instant};
 
     use super::{
-        Accounting, Error, Heard, Kept, Overrun, Run, ceiling, ended, ended_within, orphanless,
-        stat_field, test_started, waited_for_a_processor,
+        Accounting, Error, Heard, Kept, Overrun, Run, ceiling, cleared, ended, ended_within,
+        orphanless, stat_field, test_started, waited_for_a_processor,
     };
+    use crate::bus;
     use crate::timeout::Timeout;
 
     /// The variable that makes this test binary's child end with the status
@@ -929,6 +980,28 @@ mod tests {
             assert!(Instant::now() < deadline, "process {pid} still runs");
             std::thread::sleep(Duration::from_millis(10));
         }
+    }
+
+    #[test]
+    fn a_cleared_program_has_nothing_of_the_test_s_environment_but_closed_buses() {
+        let out = cleared("/usr/bin/env")
+            .env("NAMED", "by the test")
+            .output()
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        assert!(out.status.success(), "{out:?}");
+        let mut seen: Vec<String> = String::from_utf8_lossy(&out.stdout)
+            .lines()
+            .map(str::to_owned)
+            .collect();
+        seen.sort();
+        assert_eq!(
+            seen,
+            [
+                format!("{}={}", bus::SESSION_BUS, bus::CLOSED),
+                format!("{}={}", bus::SYSTEM_BUS, bus::CLOSED),
+                "NAMED=by the test".to_owned(),
+            ]
+        );
     }
 
     #[test]
@@ -1253,9 +1326,7 @@ mod tests {
 
     #[test]
     fn a_program_that_ends_within_its_bound_is_said_to_have_ended_and_left_to_be_reaped() {
-        let mut child = std::process::Command::new("/bin/true")
-            .spawn()
-            .expect("true runs");
+        let mut child = crate::run::command("/bin/true").spawn().expect("true runs");
         assert!(ended(&child, Timeout::Answer).expect("waited for"));
         assert!(child.wait().expect("its status").success());
     }
@@ -1290,7 +1361,7 @@ mod tests {
         // and waits for what never comes.
         let directory = tempfile::tempdir().expect("a directory of the test's own");
         let written = directory.path().join("pid");
-        let mut child = std::process::Command::new("/usr/bin/setsid")
+        let mut child = crate::run::command("/usr/bin/setsid")
             .args(["/bin/sh", "-c", "sleep 3600 & echo $! > \"$0\"; wait"])
             .arg(&written)
             .spawn()
@@ -1322,7 +1393,7 @@ mod tests {
         let mut busy = Busy(Vec::new());
         for _ in 0..40 {
             busy.0.push(
-                std::process::Command::new("/bin/sh")
+                crate::run::command("/bin/sh")
                     .args(["-c", "while :; do :; done"])
                     .spawn()
                     .expect("sh runs"),

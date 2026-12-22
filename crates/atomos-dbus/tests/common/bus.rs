@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! A bus of the test's own: atomos-testkit's `dbus-daemon`, listening once
-//! it is started and reading nothing of the machine's; and a connection to
-//! it.
+//! A bus of the test's own: atomos-testkit's, atomos's own broker,
+//! listening once it is started and reading nothing of the machine's; and
+//! a connection to it.
 
 use std::time::Duration;
 

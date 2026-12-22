@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! A Camera portal of the tests' own on the harness's session bus, in
-//! xdg-desktop-portal's place: it answers `AccessCamera` by the request's
+//! xdg-desktop-portal's place, on a connection of its own as the portal is
+//! a process of its own -- so that where it breaks the protocol, the bus
+//! ends its connection and answers the Camera's call `NoReply`, and the
+//! next test's portal is served on a new one: it answers `AccessCamera` by the request's
 //! `Response` signal on the path the portal's specification gives, made of
 //! the caller's name and its `handle_token`, and `OpenPipeWireRemote` with a descriptor, as the
 //! test chooses ([`Answers`]).
@@ -23,8 +26,13 @@ pub(crate) enum Answers {
     Failing,
     /// The response is no `(ua{sv})`.
     Malformed,
-    /// `OpenPipeWireRemote` answers a handle without a descriptor.
+    /// `OpenPipeWireRemote` answers a handle without a descriptor: a
+    /// message the bus ends its sender for (decision 0228), so the Camera's
+    /// call is answered by the bus, and the portal served anew for the next
+    /// test.
     Undescribed,
+    /// `OpenPipeWireRemote` answers something that is no handle.
+    Unhandled,
     /// Access is refused by the response, and the call fails after it: the
     /// first answer stands.
     Contradicting,
@@ -38,8 +46,9 @@ thread_local! {
     static ANSWERS: Cell<Answers> = const { Cell::new(Answers::Granted) };
     /// The socket of the daemon [`Answers::Remote`] connects to.
     static REMOTE: RefCell<Option<std::path::PathBuf>> = const { RefCell::new(None) };
-    /// The portal served, once a process.
-    static SERVED: RefCell<Option<(gio::RegistrationId, gio::OwnerId)>> = const { RefCell::new(None) };
+    /// The portal served, on its connection, while the connection is
+    /// open.
+    static SERVED: RefCell<Option<gio::DBusConnection>> = const { RefCell::new(None) };
 }
 
 /// The portal's introspection.
@@ -57,16 +66,38 @@ const INTROSPECTION: &str = r#"<node>
   </interface>
 </node>"#;
 
-/// Makes the portal answer `answers` from now on, serving it on the
-/// session bus where it is not yet.
+/// Makes the portal answer `answers` from now on, serving it on a
+/// connection of its own to the session bus where it is not served on an
+/// open one.
 pub(crate) fn answer(answers: Answers) {
     ANSWERS.with(|current| current.set(answers));
     SERVED.with(|served| {
-        if served.borrow().is_none() {
-            served.replace(Some(serve(&bus())));
+        let open = served
+            .borrow()
+            .as_ref()
+            .is_some_and(|connection| !connection.is_closed());
+        if !open {
+            let connection = own_connection();
+            serve(&connection);
+            served.replace(Some(connection));
         }
     });
     super::super::settled();
+}
+
+/// A connection of the portal's own to the session bus the harness names.
+fn own_connection() -> gio::DBusConnection {
+    let address = std::env::var("DBUS_SESSION_BUS_ADDRESS").unwrap_or_else(|error| {
+        panic!("the harness's session bus: {}", atomos_error::said(&error))
+    });
+    gio::DBusConnection::for_address_sync(
+        &address,
+        gio::DBusConnectionFlags::AUTHENTICATION_CLIENT
+            | gio::DBusConnectionFlags::MESSAGE_BUS_CONNECTION,
+        None::<&gio::DBusAuthObserver>,
+        gio::Cancellable::NONE,
+    )
+    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
 }
 
 /// The portal's state as one test chose it -- its answers, the daemon its
@@ -100,12 +131,6 @@ pub(crate) fn remote_at(socket: &std::path::Path) -> Answering {
     Answering
 }
 
-/// The session bus.
-pub(crate) fn bus() -> gio::DBusConnection {
-    gio::bus_get_sync(gio::BusType::Session, gio::Cancellable::NONE)
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
-}
-
 /// The D-Bus error a call fails with where the test's portal cannot answer
 /// it: its callbacks run in GLib's main context, which cannot unwind a
 /// panic, so a failure there is said to the caller -- and the test sees the
@@ -113,13 +138,13 @@ pub(crate) fn bus() -> gio::DBusConnection {
 const FAILED: &str = "org.freedesktop.DBus.Error.Failed";
 
 /// Serves the portal on `connection`, owning its name there.
-fn serve(connection: &gio::DBusConnection) -> (gio::RegistrationId, gio::OwnerId) {
+fn serve(connection: &gio::DBusConnection) {
     let node = gio::DBusNodeInfo::for_xml(INTROSPECTION)
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let info = node
         .lookup_interface(INTERFACE)
         .unwrap_or_else(|| panic!("the interface"));
-    let registration = connection
+    connection
         .register_object(PATH, &info)
         .method_call(|connection, sender, _, _, method, parameters, invocation| {
             let answers = ANSWERS.with(Cell::get);
@@ -150,14 +175,23 @@ fn serve(connection: &gio::DBusConnection) -> (gio::RegistrationId, gio::OwnerId
         .property(|_, _, _, _, _| 1_u32.to_variant())
         .build()
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    let owner = gio::bus_own_name_on_connection(
-        connection,
-        BUS_NAME,
-        gio::BusNameOwnerFlags::NONE,
-        |_, _| {},
-        |_, _| {},
-    );
-    (registration, owner)
+    // The name asked for by the bus's own method, not GIO's watch of it,
+    // whose loss -- the connection ended under it -- gio-rs hands its
+    // callback as no connection at all, and panics where nothing unwinds.
+    let asked = connection
+        .call_sync(
+            Some("org.freedesktop.DBus"),
+            "/org/freedesktop/DBus",
+            "org.freedesktop.DBus",
+            "RequestName",
+            Some(&(BUS_NAME, 4_u32).to_variant()),
+            None,
+            gio::DBusCallFlags::NONE,
+            -1,
+            gio::Cancellable::NONE,
+        )
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    assert_eq!(asked.get::<(u32,)>(), Some((1,)), "the portal's name");
 }
 
 /// Who asked for access, and with which token.
@@ -235,6 +269,22 @@ fn access(
 /// [`Answers::Remote`], or else a descriptor of `/dev/null` standing for the
 /// remote's socket; a D-Bus error where neither can be opened.
 fn remote(answers: Answers, invocation: gio::DBusMethodInvocation) {
+    if answers == Answers::Unhandled {
+        // Written by hand: GIO holds a return to the method's introspection,
+        // and sends none of another type.
+        let reply = gio::DBusMessage::new_method_reply(&invocation.message());
+        reply.set_body(&("no handle",).to_variant());
+        if let Err(error) = invocation
+            .connection()
+            .send_message(&reply, gio::DBusSendMessageFlags::NONE)
+        {
+            eprintln!(
+                "the test's portal could not send its answer: {}",
+                atomos_error::said(&error)
+            );
+        }
+        return;
+    }
     let descriptors = gio::UnixFDList::new();
     if answers != Answers::Undescribed {
         let opened = remote_descriptor(answers).and_then(|remote| {

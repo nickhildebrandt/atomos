@@ -8,25 +8,26 @@ mod common;
 use std::ffi::OsStr;
 use std::io::{BufRead as _, BufReader, Read as _, Write as _};
 use std::os::unix::net::UnixStream;
-use std::process::{ChildStderr, Command, Stdio};
+use std::process::{ChildStderr, Stdio};
 use std::time::Duration;
 
 use atomos_dbus::connection::Connection;
 use atomos_dbus::message::Message;
 use atomos_syscall::process::{Resource, Rlimit, getrlimit, prlimit};
 use atomos_syscall_process::process::{Pid, Signal, kill_process};
+use atomos_testkit::bus::Bus;
 use atomos_testkit::run::{self, Run};
 use atomos_testkit::timeout::Timeout;
 use atomos_testkit::wire;
 use atomos_wayland::{clients, quota};
 
-use common::logind::{Bus, FakeLogind, Keeping};
+use common::logind::{FakeLogind, Keeping, system_bus};
 
 const PROGRAM: &str = env!("CARGO_BIN_EXE_atomos-compositor");
 
-/// A bus nobody serves, system or session: no test reaches the machine's
-/// own.
-const NO_BUS: &str = "unix:path=/nonexistent/atomos-compositor/bus";
+/// A bus nobody serves, system or session, the testkit's closed address:
+/// no test reaches the machine's own.
+const NO_BUS: &str = atomos_testkit::bus::CLOSED;
 
 /// Runs the program with `arguments` to its end, its system bus the one at
 /// `bus`, in logind's session 31; its exit code and its line at error
@@ -85,7 +86,7 @@ fn a_device_without_a_system_bus_is_said() {
 
 #[test]
 fn a_device_that_cannot_be_read_is_said() {
-    let bus = Bus::start("compositor-logind");
+    let bus = system_bus();
     let logind = FakeLogind::start(&bus, Keeping::default());
     let (code, said) = refused_on(bus.address(), &["--device", "/dev/dri/card9"]);
     assert_eq!(code, Some(1));
@@ -105,7 +106,7 @@ fn a_device_that_cannot_be_read_is_said() {
 #[test]
 fn a_device_that_is_no_drm_device_is_said() {
     // The test's logind hands over /dev/null, which answers no DRM call.
-    let bus = Bus::start("compositor-logind");
+    let bus = system_bus();
     let logind = FakeLogind::start(&bus, Keeping::default());
     let (code, said) = refused_on(bus.address(), &["--device", "/dev/null"]);
     assert_eq!(code, Some(1));
@@ -166,7 +167,7 @@ fn started_on(arguments: &[&OsStr], variables: &[(&str, &OsStr)]) -> Started {
     // Shallow (§5d rule 31): the program binds its display's socket by its
     // path in the runtime directory.
     let runtime = atomos_testkit::shallow::directory("compositor").expect("a runtime directory");
-    let mut child = Command::new(PROGRAM)
+    let mut child = atomos_testkit::run::command(PROGRAM)
         .arg("--headless")
         .args(arguments)
         .env("XDG_RUNTIME_DIR", runtime.path())

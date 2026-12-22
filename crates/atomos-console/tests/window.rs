@@ -1242,7 +1242,7 @@ fn compiled_resource() {
     let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("data/resources");
     let directory = tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory");
     let made = directory.path().join("console.gresource");
-    let status = std::process::Command::new("/usr/bin/glib-compile-resources")
+    let status = atomos_testkit::run::command("/usr/bin/glib-compile-resources")
         .env("XMLLINT", "/usr/bin/xmllint")
         .arg("--sourcedir")
         .arg(&data)
@@ -1263,7 +1263,7 @@ fn compiled_resource() {
 /// schema.
 fn compiled_schema() {
     let directory = tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory");
-    let status = std::process::Command::new("/usr/bin/glib-compile-schemas")
+    let status = atomos_testkit::run::command("/usr/bin/glib-compile-schemas")
         .arg("--strict")
         .arg("--targetdir")
         .arg(directory.path())
@@ -1703,7 +1703,7 @@ fn application_paths() {
 fn remote() {
     let application = registered();
     let program = env!("CARGO_BIN_EXE_atomos-console");
-    let launched = std::process::Command::new(program)
+    let launched = atomos_testkit::run::command(program)
         .args([
             "-T",
             "Remote",
@@ -1727,7 +1727,7 @@ fn remote() {
     let opened = Host::get().state().opened.clone();
     assert_eq!(opened[0].directory, Some(PathBuf::from("/usr/share")));
     handed_on(launched);
-    let tabbed = std::process::Command::new(program)
+    let tabbed = atomos_testkit::run::command(program)
         .args(["--tab", "--working-directory=/tmp"])
         .spawn()
         .expect("launched");

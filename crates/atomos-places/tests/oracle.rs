@@ -10,7 +10,6 @@
 //! `data/locations.tsv`.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::process::Command;
 
 use atomos_places::{COLUMNS, Table};
 use jiff::Timestamp;
@@ -298,7 +297,7 @@ fn every_zone_of_the_table_changes_as_zdump_says() {
     let table = Table::embedded()
         .unwrap_or_else(|error| panic!("the table reads: {}", atomos_error::said(&error)));
     let zones: BTreeSet<&str> = table.places().iter().map(|place| place.zone).collect();
-    let output = Command::new("/usr/bin/zdump")
+    let output = atomos_testkit::run::command("/usr/bin/zdump")
         .args(["-v", "-c", "2026,2028"])
         .args(&zones)
         .env("LC_ALL", "C.UTF-8")

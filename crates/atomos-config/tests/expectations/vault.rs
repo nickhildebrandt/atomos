@@ -215,7 +215,7 @@ fn a_vault_not_opened_halts_the_machine_and_starts_it_again_on_trial_alone() {
             )
             .expect("written");
         }
-        let ran = std::process::Command::new("sh")
+        let ran = atomos_testkit::run::command("sh")
             .arg("-c")
             .arg(&script)
             .env("PATH", format!("{}:/usr/bin:/bin", bin.display()))

@@ -2003,7 +2003,7 @@ pub(crate) mod tests {
         taken_out(&disk, &esp);
         let path = esp.to_string_lossy().into_owned();
         let ran = |program: &str, arguments: &[&str]| {
-            let produced = std::process::Command::new(program)
+            let produced = atomos_testkit::run::command(program)
                 .args(arguments)
                 .env("MTOOLS_SKIP_CHECK", "1")
                 .output()

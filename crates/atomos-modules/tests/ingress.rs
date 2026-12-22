@@ -187,9 +187,8 @@ fn compiled(directory: &std::path::Path) -> Vec<u8> {
     let mut command = atomos_modules::ingress::commands().remove(0);
     assert_eq!(command[..2], ["env", "-C"]);
     command[2] = directory.display().to_string();
-    let out = std::process::Command::new(&command[0])
+    let out = atomos_testkit::run::cleared(&command[0])
         .args(&command[1..])
-        .env_clear()
         .env("PATH", "/usr/bin:/bin")
         .output()
         .expect("the compiler runs");
@@ -285,7 +284,7 @@ fn systemd_analyze_scores_the_packet_filter_s_units_under_their_ceilings() {
         ("atomos-ingress@lan.service", INGRESS_ATTACH_EXPOSURE),
         ("atomos-ingress-clients.service", INGRESS_CLIENTS_EXPOSURE),
     ] {
-        let out = std::process::Command::new("systemd-analyze")
+        let out = atomos_testkit::run::command("systemd-analyze")
             .arg("security")
             .arg("--offline=true")
             .arg(format!("--root={}", root.display()))

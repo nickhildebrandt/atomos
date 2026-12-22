@@ -18,7 +18,6 @@
 //! product; this test asks it.
 
 use std::path::{Path, PathBuf};
-use std::process::Command;
 use std::time::SystemTime;
 
 use atomos_testkit::sealed::{self, Heard, Resealer, Validated};
@@ -77,7 +76,7 @@ fn sealed_journal(directory: &Path, asked: &Asked) -> (String, Vec<PathBuf>) {
          journalctl --sync; journalctl --rotate; echo after | systemd-cat -t atomos; \
          journalctl --sync; kill $journald; wait $journald || true; \
          mv \"$directory\"/*.journal \"$journal\"/";
-    let out = Command::new("timeout")
+    let out = atomos_testkit::run::command("timeout")
         .arg(Timeout::Start.duration().as_secs().to_string())
         .args([
             "unshare",
@@ -132,7 +131,7 @@ fn sealed_journal(directory: &Path, asked: &Asked) -> (String, Vec<PathBuf>) {
 /// it succeeded, within `limit`: `None` where it ran past it -- journalctl
 /// walks a hash chain that loops back without end.
 fn ran(words: &[String], limit: Timeout) -> Option<(String, bool)> {
-    let out = Command::new("timeout")
+    let out = atomos_testkit::run::command("timeout")
         .arg(limit.duration().as_secs().to_string())
         .args(words)
         .envs(sealed::ENVIRONMENT)

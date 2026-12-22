@@ -31,7 +31,7 @@ const CRATES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../crates");
 /// `root`: whether it succeeded, the package and the program of each line,
 /// and what it said on its standard error.
 fn release_programs(root: &Path) -> (bool, Vec<(String, String)>, String) {
-    let out = std::process::Command::new("bash")
+    let out = atomos_testkit::run::command("bash")
         .arg("-c")
         .arg(". \"$1\" && release_programs \"$2\"")
         .arg("release-programs")
@@ -57,7 +57,7 @@ fn release_programs(root: &Path) -> (bool, Vec<(String, String)>, String) {
 /// at `root` into the target directory `target`: whether it succeeded, and
 /// what it said on its standard error.
 fn release_crates(root: &Path, target: &Path) -> (bool, String) {
-    let out = std::process::Command::new("bash")
+    let out = atomos_testkit::run::command("bash")
         .arg("-c")
         .arg(". \"$1\" && release_crates \"$2\" \"$3\"")
         .arg("release-crates")
@@ -75,7 +75,7 @@ fn release_crates(root: &Path, target: &Path) -> (bool, String) {
 /// The packages of the workspace cargo builds a procedural macro of.
 fn macros(checkout: &Path) -> BTreeSet<String> {
     let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".to_owned());
-    let out = std::process::Command::new(cargo)
+    let out = atomos_testkit::run::command(cargo)
         .args(["metadata", "--format-version", "1", "--locked", "--offline"])
         .current_dir(checkout)
         .output()
@@ -123,7 +123,7 @@ fn release_crates_writes_beside_every_program_what_cargo_built_it_from() {
     assert!(written, "{said}");
 
     let (_, shipped, _) = release_programs(workspace);
-    let desktop = std::process::Command::new("bash")
+    let desktop = atomos_testkit::run::command("bash")
         .arg("-c")
         .arg(". \"$1\" && release_desktop_programs")
         .arg("release-desktop-programs")
@@ -238,7 +238,7 @@ fn the_desktop_is_gathered_by_the_target_directory_alone() {
         .prefix("atomos-released-")
         .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
         .expect("a directory of the test's own");
-    let out = std::process::Command::new("bash")
+    let out = atomos_testkit::run::command("bash")
         .arg("-c")
         .arg(". \"$1\" && release_desktop \"$2\"")
         .arg("release-desktop")
@@ -431,8 +431,9 @@ fn every_atomos_a_test_starts_keeps_its_state_in_the_tests_own_directory() {
     // by `common::atomos`, or where it starts, as a program a test drives
     // while it runs is (ci/bounded-programs.tsv): none reads or writes the
     // state of the person or the gate running the tests (roadmap M0.125,
-    // M0.144). One started by `Run::new` or `Command::new` without it would
-    // keep its key in their home again.
+    // M0.144). One started by `Run::new`, or by `run::command` or
+    // `run::cleared` -- the one way a test starts a program (CONTRIBUTING.md
+    // §7) -- without it would keep its key in their home again.
     fn sources(directory: &Path, found: &mut Vec<std::path::PathBuf>) {
         for entry in std::fs::read_dir(directory).expect("a directory") {
             let path = entry.expect("an entry").path();
@@ -479,7 +480,11 @@ fn every_atomos_a_test_starts_keeps_its_state_in_the_tests_own_directory() {
     // Spelt in parts, so that this test's own source starts nothing.
     let binary = concat!("CARGO_BIN_EXE_", "atomos\"");
     let state = concat!("common::", "state()");
-    let (run, command) = (concat!("Run", "::new("), concat!("Command", "::new("));
+    let (run, command, cleared) = (
+        concat!("Run", "::new("),
+        concat!("run::", "command("),
+        concat!("run::", "cleared("),
+    );
     let unstated = |text: &str, opening| -> Vec<String> {
         starts(text, opening)
             .filter(|(argument, statement)| {
@@ -494,7 +499,7 @@ fn every_atomos_a_test_starts_keeps_its_state_in_the_tests_own_directory() {
     for file in &files {
         let text = std::fs::read_to_string(file).expect("a test's source");
         let shown = file.strip_prefix(&tests).expect("under tests").display();
-        for opening in [run, command] {
+        for opening in [run, command, cleared] {
             started.extend(
                 unstated(&text, opening)
                     .into_iter()

@@ -18,7 +18,7 @@ use atomos_cryptography::tls::Uninterrupted;
 use atomos_dbus::authentication::GREETING;
 use atomos_syscall::process::{Resource, Rlimit, getrlimit, setrlimit};
 
-use common::bus::{Bus, PATIENCE};
+use common::bus::{PATIENCE, socket, started};
 
 /// The lowest descriptor number free with every number below it in use:
 /// the gaps below the highest open one filled with copies, kept in
@@ -57,21 +57,21 @@ fn limit(to: u64, maximum: Option<u64>) {
 #[test]
 fn the_bus_out_of_descriptors_refuses_one_connection_and_goes_on() {
     let before = getrlimit(Resource::Nofile).expect("the limit");
-    let bus = Bus::start();
+    let bus = started();
     let mut first = bus.connect();
     let mut fillers = Vec::new();
     let free = first_free(&mut fillers);
     // Room for a client's socket and the bus's end of it, and not for the
     // process descriptor the bus asks of it: refused, and closed.
     limit(free + 2, before.maximum);
-    let mut refused = Uninterrupted::new(bus.socket(), PATIENCE);
+    let mut refused = Uninterrupted::new(socket(&bus), PATIENCE);
     let mut said = Vec::new();
     refused.read_to_end(&mut said).expect("closed by the bus");
     assert_eq!(said, b"");
     drop(refused);
     // Room for a client's socket alone: the bus cannot accept, and waits.
     limit(free + 1, before.maximum);
-    let mut waiting = Uninterrupted::new(bus.socket(), PATIENCE);
+    let mut waiting = Uninterrupted::new(socket(&bus), PATIENCE);
     assert!(first.name_owner(":1.1", PATIENCE).expect("asked").is_some());
     // Room again, and no connection gone to say so: the bus tries again on
     // its own, and accepts once more.

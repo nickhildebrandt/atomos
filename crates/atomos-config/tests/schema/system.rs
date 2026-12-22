@@ -85,7 +85,7 @@ fn a_description_escaped_for_os_release_reads_back_as_it_was_written() {
             atomos_config::schema::os_release_quoted(written)
         );
         std::fs::write(&at, &line).expect("written");
-        let read = std::process::Command::new("sh")
+        let read = atomos_testkit::run::command("sh")
             .args(["-c", ". \"$1\" && printf %s \"$PRETTY_NAME\"", "sh"])
             .arg(&at)
             .output()

@@ -400,7 +400,7 @@ fn strict(head: &str) -> Option<String> {
 mod tests {
     use std::net::{Ipv4Addr, SocketAddrV4, TcpListener};
     use std::path::Path;
-    use std::process::{Child, Command, Stdio};
+    use std::process::{Child, Stdio};
 
     use atomos_testkit::listening;
     use atomos_testkit::timeout::Timeout;
@@ -418,7 +418,7 @@ mod tests {
     /// A certificate of its own for `names` in `at`, `server.crt` and
     /// `server.key`, made by `openssl req` with `key` and `more`.
     fn certificate(at: &Path, key: &[&str], names: &str, more: &[&str]) {
-        let done = Command::new("openssl")
+        let done = atomos_testkit::run::command("openssl")
             .args([
                 "req",
                 "-x509",
@@ -451,7 +451,7 @@ mod tests {
     impl Server {
         fn start(at: &Path, more: &[&str]) -> Self {
             use std::io::BufRead as _;
-            let mut child = Command::new("openssl")
+            let mut child = atomos_testkit::run::command("openssl")
                 .args(["s_server", "-accept", "127.0.0.1:0"])
                 .args(["-cert", "server.crt", "-key", "server.key", "-www"])
                 .args(more)

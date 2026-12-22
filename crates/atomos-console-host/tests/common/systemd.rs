@@ -14,7 +14,7 @@
 use std::collections::BTreeMap;
 use std::fs::OpenOptions;
 use std::os::unix::process::ExitStatusExt as _;
-use std::process::{Child, Command};
+use std::process::Child;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
@@ -99,6 +99,11 @@ pub(crate) enum Fault {
     Formless,
     /// It refuses to list its units (`ListUnitsByPatterns`).
     Unlisting,
+    /// It says nothing of a main process's end, and answers the next
+    /// `GetUnit` of a unit other than the caller's only after the service
+    /// has given up on it ([`manager::PATIENCE`]); then it is
+    /// [`Fault::Quiet`].
+    Late,
 }
 
 /// The manager, answering until it is dropped.
@@ -215,6 +220,7 @@ fn ended(state: &Mutex<State>) -> Vec<(String, i32, i32)> {
     if state.fault == Fault::Quiet
         || state.fault == Fault::Unreadable
         || state.fault == Fault::Collected
+        || state.fault == Fault::Late
     {
         Vec::new()
     } else {
@@ -255,10 +261,20 @@ fn answer(connection: &mut Connection, state: &Mutex<State>, call: &Message) {
     let body = call.body().expect("a body").to_vec();
     let mut later = None;
     let mut silent = false;
+    let mut late = false;
     let answer = {
         let mut state = state.lock().expect("the state");
         if member == "Subscribe" && state.fault == Fault::Deaf {
             return;
+        }
+        // The caller's own unit, which the service asks of before it opens
+        // anything, is answered at once, as `Fault::Unreadable` answers it.
+        if member == "GetUnit"
+            && state.fault == Fault::Late
+            && state.caller.as_deref() != body[0].string()
+        {
+            state.fault = Fault::Quiet;
+            late = true;
         }
         match member.as_str() {
             "Subscribe" => Message::method_return(call),
@@ -275,6 +291,11 @@ fn answer(connection: &mut Connection, state: &Mutex<State>, call: &Message) {
             _ => Message::error(call, "org.freedesktop.DBus.Error.UnknownMethod", &member),
         }
     };
+    if late {
+        // Past the service's patience, by a margin the service's own
+        // timer cannot miss.
+        std::thread::sleep(manager::PATIENCE + manager::PATIENCE / 10);
+    }
     let _ = connection.send(&answer.expect("an answer"), Timeout::Answer.duration());
     let Some((name, result, delay)) = later.filter(|_| !silent) else {
         return;
@@ -554,7 +575,7 @@ fn started(properties: &BTreeMap<String, Value>) -> Child {
         .string()
         .expect("a directory");
     let directory = directory.strip_prefix('-').unwrap_or(directory);
-    let mut command = Command::new("setsid");
+    let mut command = atomos_testkit::run::command("setsid");
     command
         .arg("--ctty")
         .arg("--")

@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The polkit agent on a headless display: registered on a bus of the
-//! test's own -- the display's private bus, standing in for the system bus
-//! -- with polkitd played on it, polkit's helper played on a socket of the
+//! The polkit agent on a headless display: registered on a system bus of
+//! the run's own, configured as the machine's -- polkitd's name, and no
+//! other, may be owned on it -- with polkitd played on it, polkit's helper played on a socket of the
 //! test's own, and its session and the processes' groups in a directory of
 //! the test's own ([`fakes`]). Every path of a request is driven the way a
 //! person drives it, through the dialog's widgets: authenticated, failed and
@@ -35,7 +35,9 @@ use atomos_desktop_testkit::{accessibility, picture};
 use atomos_polkit_agent::agent::{Agent, Settings};
 use atomos_polkit_agent::authentication::Authentication;
 use atomos_polkit_agent::dialog::Dialog;
+use atomos_polkit_agent::interface;
 use atomos_polkit_agent::session::Session;
+use atomos_testkit::bus::Configuration;
 use atomos_testkit::timeout::Timeout;
 
 use fakes::{Helper, Polkitd, Said, Script, World};
@@ -48,6 +50,12 @@ fn main() -> ExitCode {
     tests.extend(program_tests::program_tests());
     Harness::new(tests)
         .data(concat!(env!("CARGO_MANIFEST_DIR"), "/data"))
+        // Watched as well: the breakers read what the agent sent.
+        .system_bus(
+            Configuration::system()
+                .owning(interface::AUTHORITY)
+                .monitored(),
+        )
         .run()
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
 }

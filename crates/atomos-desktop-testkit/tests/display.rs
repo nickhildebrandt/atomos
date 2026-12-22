@@ -5,7 +5,7 @@
 //! accessibility tree read, and a language compiled for it.
 
 use std::path::{Path, PathBuf};
-use std::process::{Command, ExitCode};
+use std::process::ExitCode;
 use std::time::Duration;
 
 use adw::prelude::*;
@@ -33,6 +33,9 @@ const FAILED_TESTS: &str = "a_failed_test_s_window";
 /// What the test that ends as [`OUTCOME`] names writes first: the runtime
 /// directory its display made, after this.
 const RUNTIME: &str = "runtime directory ";
+
+/// The one name the run's system bus lets this target's tests own.
+const SYSTEM_SERVICE: &str = "org.atomos.DisplayTest";
 
 /// The cache directory this target names in place of the display's.
 const CACHE: &str = concat!(env!("CARGO_TARGET_TMPDIR"), "/display-cache");
@@ -67,7 +70,7 @@ fn main() -> ExitCode {
         Test::new("a_language_is_compiled_for_the_test_s_locale", compiled),
         Test::new("a_catalogue_that_cannot_be_compiled_is_said", uncompiled),
         Test::new("the_bus_starts_no_program_of_the_machine", unactivated),
-        Test::new("the_system_bus_is_none_of_the_machine_s", no_system_bus),
+        Test::new("the_system_bus_the_target_asks_for_is_its_own", system_bus),
         Test::new("a_run_leaves_no_display_behind", nothing_left),
         // In this order: the first fails, in the run the second starts.
         Test::new("a_failed_test_s_window_is_presented", failing_window),
@@ -79,6 +82,7 @@ fn main() -> ExitCode {
     ];
     Harness::new(tests)
         .environment("XDG_CACHE_HOME", CACHE)
+        .system_bus(atomos_testkit::bus::Configuration::system().owning(SYSTEM_SERVICE))
         .run()
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
 }
@@ -359,7 +363,7 @@ fn blessing() {
     let blessed = |reference: &Path| {
         let binary = std::env::current_exe()
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-        let output = Command::new(binary)
+        let output = atomos_testkit::run::command(binary)
             .args(["--exact", "blessing_writes_the_reference"])
             .env("ATOMOS_BLESS", "1")
             .env(REFERENCE, reference)
@@ -609,21 +613,39 @@ fn unactivated() {
     );
 }
 
-/// The system bus a test on the display is given is a socket its runtime
-/// directory never holds: asked for it, GIO is refused at once, and nothing
-/// reaches the machine's systemd or polkit (CONTRIBUTING §7).
-fn no_system_bus() {
-    let runtime = std::env::var_os("XDG_RUNTIME_DIR").expect("the display's runtime directory");
-    let socket = Path::new(&runtime).join(display::NO_SYSTEM_BUS);
+/// The system bus the target asked for is the run's own, configured as
+/// the machine's: the name it lists may be owned on it, and no other.
+fn system_bus() {
+    let address = std::env::var("DBUS_SYSTEM_BUS_ADDRESS")
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    assert_ne!(address, atomos_testkit::bus::CLOSED);
+    let bus = gtk::gio::bus_get_sync(gtk::gio::BusType::System, gtk::gio::Cancellable::NONE)
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let requested = |name: &str| {
+        bus.call_sync(
+            Some("org.freedesktop.DBus"),
+            "/org/freedesktop/DBus",
+            "org.freedesktop.DBus",
+            "RequestName",
+            Some(&(name, 0_u32).to_variant()),
+            Some(
+                gtk::glib::VariantTy::new("(u)")
+                    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error))),
+            ),
+            gtk::gio::DBusCallFlags::NONE,
+            -1,
+            gtk::gio::Cancellable::NONE,
+        )
+        .map(|answer| answer.child_value(0).get::<u32>())
+    };
     assert_eq!(
-        std::env::var_os("DBUS_SYSTEM_BUS_ADDRESS"),
-        Some(format!("unix:path={}", socket.display()).into())
+        requested(SYSTEM_SERVICE).map_err(|error| atomos_error::said(&error)),
+        Ok(Some(1)),
+        "the primary owner"
     );
-    assert!(!socket.exists(), "{}", socket.display());
-    let refused = gtk::gio::bus_get_sync(gtk::gio::BusType::System, gtk::gio::Cancellable::NONE)
-        .expect_err("no system bus");
+    let refused = requested("org.freedesktop.PolicyKit1").expect_err("a name it does not list");
     assert!(
-        refused.matches(gtk::gio::IOErrorEnum::NotFound),
+        refused.matches(gtk::gio::DBusError::AccessDenied),
         "{}",
         atomos_error::said(&refused)
     );
@@ -668,11 +690,10 @@ fn nothing_left() {
         // The environment written whole: this process is a child of the
         // harness, and the run it starts is a harness's own -- under
         // setpriv, so that it dies with this one.
-        let output = Command::new(atomos_testkit::run::SETPRIV)
+        let output = atomos_testkit::run::cleared(atomos_testkit::run::SETPRIV)
             .args(["--pdeathsig", "KILL", "--"])
             .arg(&binary)
             .args(["--exact", "a_run_leaves_no_display_behind"])
-            .env_clear()
             .envs(std::env::vars_os().filter(|(name, _)| name == "LLVM_PROFILE_FILE"))
             .env("TMPDIR", temporary.path())
             .env(OUTCOME, outcome)
@@ -737,11 +758,10 @@ fn failed_windows() {
         .prefix("display-")
         .tempdir()
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    let output = Command::new(atomos_testkit::run::SETPRIV)
+    let output = atomos_testkit::run::cleared(atomos_testkit::run::SETPRIV)
         .args(["--pdeathsig", "KILL", "--"])
         .arg(&binary)
         .arg(FAILED_TESTS)
-        .env_clear()
         .envs(std::env::vars_os().filter(|(name, _)| name == "LLVM_PROFILE_FILE"))
         .env("TMPDIR", temporary.path())
         .env(FAILED, "1")

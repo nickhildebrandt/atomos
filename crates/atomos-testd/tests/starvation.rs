@@ -77,7 +77,7 @@ fn a_flood_of_made_up_clients_is_sent_and_its_offers_counted() {
 /// of: what it is answered.
 fn flooded_in(manner: &str) {
     let scratch = tempfile::tempdir().expect("a directory");
-    let ran = std::process::Command::new("unshare")
+    let ran = atomos_testkit::run::command("unshare")
         .args([
             "--user",
             "--map-root-user",

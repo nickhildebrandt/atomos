@@ -5,8 +5,6 @@
 //! namespace of the test's own whose `/etc` holds the file and nothing else.
 //! OpenZFS reads the same four bytes in the same order.
 
-use std::process::Command;
-
 #[test]
 #[ignore = "an oracle: needs unshare, mount and hostid, and the mechanism stage runs it"]
 fn the_c_library_reads_back_the_host_id_atomos_init_writes() {
@@ -23,7 +21,7 @@ fn the_c_library_reads_back_the_host_id_atomos_init_writes() {
         let hostid = atomos_init::host::hostid(id).expect("a host ID");
         let file = directory.path().join("hostid");
         std::fs::write(&file, atomos_init::host::hostid_file(hostid)).expect("written");
-        let read = Command::new("unshare")
+        let read = atomos_testkit::run::command("unshare")
             .args([
                 "--user",
                 "--map-root-user",

@@ -24,7 +24,6 @@
 //! no subvolumes to sixteen with names one to sixty-four characters long.
 
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 use atomos_image::btrfs::{self, Filesystem, Subvolume};
 
@@ -99,7 +98,7 @@ fn scratch(name: &str) -> tempfile::TempDir {
 }
 
 fn run(program: &str, args: &[&str]) -> String {
-    let out = Command::new(program)
+    let out = atomos_testkit::run::command(program)
         .args(args)
         .output()
         .unwrap_or_else(|error| panic!("{program}: {}", atomos_error::said(&error)));
@@ -373,7 +372,7 @@ fn compare(case: &Case, at: &Path) {
     let reference = reference(case, at);
     let (written, path) = our_filesystem(case, &reference, at);
     let ours_text = path.to_str().expect("text");
-    let checked = Command::new("btrfs")
+    let checked = atomos_testkit::run::command("btrfs")
         .args(["check", "--readonly", ours_text])
         .output()
         .expect("btrfs check runs");

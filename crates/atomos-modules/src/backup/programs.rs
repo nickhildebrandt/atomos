@@ -903,7 +903,7 @@ pub fn program(text: &str) -> String {
 #[cfg(test)]
 mod tests {
     use std::path::Path;
-    use std::process::{Command, Output};
+    use std::process::Output;
 
     use super::{PROGRAMS, program};
 
@@ -1001,10 +1001,9 @@ mod tests {
         /// `program` of the backup's run with `arguments`, what the client
         /// asked being `asked`.
         fn run(&self, program: &str, arguments: &[&str], asked: Option<&str>) -> Output {
-            let mut command = Command::new(self.at().join("bin").join(program));
+            let mut command = atomos_testkit::run::cleared(self.at().join("bin").join(program));
             command
                 .args(arguments)
-                .env_clear()
                 .env(
                     "PATH",
                     format!("{}:/usr/bin:/bin", self.at().join("bin").display()),
@@ -2251,7 +2250,6 @@ mod tests {
     }
 
     mod signatures {
-        use std::process::Command;
 
         use super::{MONDAY, days_after, fetched, pulled, site, snapshotted, told};
 
@@ -2264,7 +2262,7 @@ mod tests {
             std::fs::remove_file(machine.at().join("bin/ssh-keygen")).expect("removed");
             let key = machine.at().join("keys/key");
             std::fs::remove_file(&key).expect("removed");
-            let made = Command::new("ssh-keygen")
+            let made = atomos_testkit::run::command("ssh-keygen")
                 .args(["-q", "-t", "ed25519", "-N", "", "-C", "files", "-f"])
                 .arg(&key)
                 .status()

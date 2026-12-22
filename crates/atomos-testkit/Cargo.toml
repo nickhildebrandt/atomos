@@ -13,10 +13,17 @@ description = "Test harness, QEMU driver, the level hierarchy and the configurat
 # gives them, and the ZIP archives the scan's tests are published, by
 # atomos's own reader and writer (decision 0135).
 atomos-archive = { workspace = true }
+# The D-Bus bus of a test's own: atomos's own broker, the one the images
+# run (roadmap M22.39), its loop on a thread of the test's process -- the
+# broker a test meets is the broker atomos ships (the owner, 2026-12-22).
+atomos-bus = { workspace = true }
 # The TLS of the HTTPS publisher a scan's tests fetch their feeds from: a
 # server as the policy's server profile says one speaks, under a certificate
 # of its own -- chosen there and nowhere else (decision 0074).
 atomos-cryptography = { workspace = true }
+# The bus's GUID, as its broker is handed one, and a connection to it,
+# greeted, by atomos's own client.
+atomos-dbus = { workspace = true }
 atomos-error = { workspace = true }
 # What a program is linked against, from its ELF header. §5 permits exactly
 # this edge, and only here: atomos-testkit holds the harness, so it may

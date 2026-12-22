@@ -8,7 +8,7 @@
 //! refused, by the revocation list and by `@revoked`.
 
 use std::path::Path;
-use std::process::{Command, Output};
+use std::process::Output;
 
 use atomos_vault::administrator::PublicKey;
 use atomos_vault::ssh::{HostAuthority, HostCertificate, Issuing, revocation_list};
@@ -19,7 +19,7 @@ const TAKEN: &str = "is known and matches the ED25519-CERT host certificate";
 /// A host key made by `ssh-keygen` at `at/name`: its private file, and its
 /// public half as atomos reads it.
 fn host_key(at: &Path, name: &str) -> PublicKey {
-    let made = Command::new("ssh-keygen")
+    let made = atomos_testkit::run::command("ssh-keygen")
         .args(["-q", "-t", "ed25519", "-N", "", "-C", "", "-f"])
         .arg(at.join(name))
         .output()
@@ -75,7 +75,7 @@ fn openssh_reads_the_certificate_and_the_revocation_list_atomos_writes() {
     let key = host_key(at, "host");
     let issued = certified(&authority, &key, at, "host");
 
-    let listed = Command::new("ssh-keygen")
+    let listed = atomos_testkit::run::command("ssh-keygen")
         .arg("-L")
         .arg("-f")
         .arg(at.join("host-cert.pub"))
@@ -106,13 +106,13 @@ fn openssh_reads_the_certificate_and_the_revocation_list_atomos_writes() {
 
     // And one `ssh-keygen -s` issued, read as OpenSSH wrote it.
     let signer = at.join("ca");
-    let made = Command::new("ssh-keygen")
+    let made = atomos_testkit::run::command("ssh-keygen")
         .args(["-q", "-t", "ed25519", "-N", "", "-C", "", "-f"])
         .arg(&signer)
         .output()
         .expect("ssh-keygen");
     assert!(made.status.success(), "{made:?}");
-    let issued_by_openssh = Command::new("ssh-keygen")
+    let issued_by_openssh = atomos_testkit::run::command("ssh-keygen")
         .args(["-q", "-s"])
         .arg(&signer)
         .args(["-h", "-I", "files", "-n", "files,files.lan", "-z", "7"])
@@ -148,7 +148,7 @@ fn openssh_reads_the_certificate_and_the_revocation_list_atomos_writes() {
     )
     .expect("written");
     let queried = |file: &str| {
-        Command::new("ssh-keygen")
+        atomos_testkit::run::command("ssh-keygen")
             .args(["-Q", "-f"])
             .arg(at.join("revoked.krl"))
             .arg(at.join(file))
@@ -208,7 +208,7 @@ fn connected(
         std::process::Child::id,
     );
     let (mut sshd, port) = sshd.unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    let mut ssh = Command::new("ssh");
+    let mut ssh = atomos_testkit::run::command("ssh");
     ssh.args(["-v", "-F", "none", "-o", "BatchMode=yes"])
         .args([
             "-o",

@@ -796,7 +796,7 @@ fn openssh_reads_the_settings_trust_writes_for_the_project_s_names_alone() {
     // What OpenSSH's own client makes of the settings for a host: `ssh -G`
     // reads them as a connection would, and connects nowhere.
     let settled = |host: &str| -> String {
-        let produced = std::process::Command::new("ssh")
+        let produced = atomos_testkit::run::command("ssh")
             .arg("-G")
             .arg("-F")
             .arg(at.join("ssh/config"))

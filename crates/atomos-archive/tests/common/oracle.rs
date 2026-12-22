@@ -83,7 +83,7 @@ pub(crate) fn asked(program: &Program, arguments: &[&str], folder: &Path) -> Str
         .duration()
         .as_secs()
         .to_string();
-    let mut command = std::process::Command::new("unshare");
+    let mut command = atomos_testkit::run::command("unshare");
     for option in program.options {
         command.env_remove(option);
     }

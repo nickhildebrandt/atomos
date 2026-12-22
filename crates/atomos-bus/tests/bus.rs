@@ -21,7 +21,7 @@ use atomos_dbus::matching::MatchRule;
 use atomos_dbus::message::{Kind, Message};
 use atomos_dbus::value::Value;
 
-use common::bus::{Bus, PATIENCE, listening, options};
+use common::bus::{Bus, PATIENCE, listening, options, socket, started};
 
 /// The name a test's service owns.
 const SERVICE: &str = "org.atomos.Test";
@@ -71,7 +71,7 @@ fn file(contents: &[u8]) -> OwnedFd {
 
 #[test]
 fn a_call_reaches_a_name_s_owner_and_its_reply_comes_back() {
-    let bus = Bus::start();
+    let bus = started();
     let mut service = bus.connect();
     let mut client = bus.connect();
     assert_eq!(service.unique_name().to_string(), ":1.1");
@@ -111,7 +111,7 @@ fn a_call_reaches_a_name_s_owner_and_its_reply_comes_back() {
 
 #[test]
 fn a_signal_reaches_those_whose_rules_match_it() {
-    let bus = Bus::start();
+    let bus = started();
     let mut sender = bus.connect();
     let mut listener = bus.connect();
     let mut deaf = bus.connect();
@@ -139,7 +139,7 @@ fn a_signal_reaches_those_whose_rules_match_it() {
 
 #[test]
 fn a_descriptor_passes_from_one_client_to_another() {
-    let bus = Bus::start();
+    let bus = started();
     let mut sender = bus.connect();
     let mut receiver = bus.connect();
     let call = call_to(":1.2", "Take")
@@ -159,7 +159,7 @@ fn a_descriptor_passes_from_one_client_to_another() {
 
 #[test]
 fn a_callee_that_hangs_up_is_answered_for() {
-    let bus = Bus::start();
+    let bus = started();
     let mut callee = bus.connect();
     let mut asker = bus.connect();
     asker
@@ -182,7 +182,7 @@ fn a_callee_that_hangs_up_is_answered_for() {
 
 #[test]
 fn a_client_that_reads_slowly_gets_everything_in_order() {
-    let bus = Bus::start();
+    let bus = started();
     let mut client = bus.connect();
     let own = client.unique_name().to_string();
     // Calls to itself, larger together than its socket holds: the bus
@@ -202,8 +202,8 @@ fn a_client_that_reads_slowly_gets_everything_in_order() {
 
 #[test]
 fn a_client_that_breaks_the_protocol_is_closed_and_the_bus_goes_on() {
-    let bus = Bus::start();
-    let mut breaker = Uninterrupted::new(bus.socket(), PATIENCE);
+    let bus = started();
+    let mut breaker = Uninterrupted::new(socket(&bus), PATIENCE);
     breaker.write_all(GREETING).expect("greeted");
     breaker.write_all(&[b'x'; 16]).expect("broken");
     let mut rest = Vec::new();
@@ -211,7 +211,7 @@ fn a_client_that_breaks_the_protocol_is_closed_and_the_bus_goes_on() {
     breaker.read_to_end(&mut rest).expect("closed by the bus");
     assert!(rest.is_empty() || rest.starts_with(b"DATA"));
     // A client that hangs up at once, and one that never greets.
-    drop(bus.socket());
+    drop(socket(&bus));
     let mut fine = bus.connect();
     assert!(fine.name_owner(":1.1", PATIENCE).expect("asked").is_none());
 }
@@ -221,7 +221,7 @@ fn a_client_gone_before_its_answer_is_written_is_let_go() {
     // The connection is made, its greeting and Hello sent and the socket
     // closed before the loop runs: the bus reads all of it, and its answer
     // finds the socket closed.
-    let (directory, listener) = listening();
+    let (directory, listener) = listening("bus");
     let path = directory.path().join("bus");
     let mut gone = UnixStream::connect(&path).expect("connected");
     gone.write_all(GREETING).expect("greeted");
@@ -233,10 +233,56 @@ fn a_client_gone_before_its_answer_is_written_is_let_go() {
     let _ = hello.take_fds();
     gone.write_all(&bytes).expect("sent");
     drop(gone);
-    let bus = Bus::serve(directory, listener.into(), options(Monitoring::Refused));
+    let bus = Bus::serving(
+        directory,
+        listener.into(),
+        options(Monitoring::Refused).into(),
+    );
     let mut fine = bus.connect();
     assert_eq!(fine.unique_name().to_string(), ":1.2");
     assert!(fine.name_owner(":1.1", PATIENCE).expect("asked").is_none());
+}
+
+#[test]
+fn a_client_whose_socket_refuses_what_the_bus_writes_is_let_go() {
+    // The client shuts its own reading down and then asks: its socket
+    // shows the bus no hang-up, and the bus's answer is refused (EPIPE)
+    // when it is written -- the bus closes the connection then, and says
+    // its name has gone.
+    let bus = started();
+    let mut watching = bus.connect();
+    let mut deaf = bus.connect();
+    let unique = deaf.unique_name().to_string();
+    let gone = MatchRule::new()
+        .member("NameOwnerChanged")
+        .expect("a rule")
+        .argument(0, &unique)
+        .expect("a rule");
+    watching.add_match(&gone, PATIENCE).expect("watched");
+    UnixStream::from(deaf.as_fd().try_clone_to_owned().expect("its socket"))
+        .shutdown(std::net::Shutdown::Read)
+        .expect("its reading shut down");
+    // Any call the bus answers: this one with an error, written all the
+    // same.
+    deaf.send(&call_to("org.freedesktop.DBus", "GetId"), PATIENCE)
+        .expect("asked");
+    let changed = loop {
+        let message = next(&mut watching);
+        if message
+            .member()
+            .is_some_and(|member| **member == *"NameOwnerChanged")
+        {
+            break message;
+        }
+    };
+    assert_eq!(
+        changed.body().expect("its body"),
+        [
+            Value::from(unique.as_str()),
+            Value::from(unique.as_str()),
+            Value::from("")
+        ]
+    );
 }
 
 #[test]
@@ -266,19 +312,20 @@ fn a_listener_that_fails_ends_the_loop_with_its_reason() {
 
 #[test]
 fn a_reader_that_takes_nothing_is_closed_after_its_patience_and_a_flood_ends_nobody() {
-    let (directory, listener) = listening();
+    let (directory, listener) = listening("bus");
     let limits = Limits {
         outbox_bytes: 64 * 1024,
         stall: std::time::Duration::from_secs(2),
         ..Limits::default()
     };
-    let bus = Bus::serve(
+    let bus = Bus::serving(
         directory,
         listener.into(),
         Options {
             limits,
             ..options(Monitoring::Refused)
-        },
+        }
+        .into(),
     );
     let mut sender = bus.connect();
     let mut reader = bus.connect();
@@ -310,7 +357,7 @@ fn a_reader_that_takes_nothing_is_closed_after_its_patience_and_a_flood_ends_nob
     }
     // The stalled one, over its budget and taking nothing, is ended once
     // the bus has waited for it as long as it may.
-    let (ended, why) = bus.ending();
+    let (ended, why) = bus.ending().expect("a connection ended in time");
     assert!(started.elapsed() >= limits.stall);
     assert_eq!(ended.unique_name(), stalled.unique_name().to_string());
     assert_eq!(why, Ending::Stalled);
@@ -325,4 +372,78 @@ fn a_reader_that_takes_nothing_is_closed_after_its_patience_and_a_flood_ends_nob
             .expect("asked")
             .is_none()
     );
+}
+
+#[test]
+fn a_connection_s_end_comes_before_what_another_sent_after_it_in_the_same_round() {
+    // The loop paused while a connection that holds a name closes, and an
+    // older connection -- first in the loop's order -- then asks for the
+    // name: the loop, going on, finds both in one round, and the close is
+    // to come first, as it did in time.
+    let (directory, listener) = listening("bus");
+    let address = format!("unix:path={}", directory.path().join("bus").display());
+    let (mut pause, pausing) = UnixStream::pair().expect("a pair");
+    let (paused, is_paused) = std::sync::mpsc::channel();
+    let (resume, resumed) = std::sync::mpsc::channel::<()>();
+    // Never sent on: dropped with the thread, which its receiver sees.
+    let (alive, ended) = std::sync::mpsc::channel::<()>();
+    let serving = std::thread::spawn(move || {
+        let _alive = alive;
+        let mut event_loop = EventLoop::new(
+            OwnedFd::from(listener),
+            Broker::new(options(Monitoring::Refused)),
+        )
+        .expect("a loop");
+        loop {
+            event_loop
+                .run(pausing.as_fd(), &mut |_, _| {})
+                .expect("the loop ran");
+            // A byte is a pause; the pair's end, the loop's.
+            let mut byte = [0_u8; 1];
+            if !matches!((&pausing).read(&mut byte), Ok(1)) {
+                return;
+            }
+            let _ = paused.send(());
+            if resumed.recv_timeout(PATIENCE).is_err() {
+                return;
+            }
+        }
+    });
+    for round in 0..20 {
+        let mut asker = Connection::open(&address, PATIENCE).expect("the asker");
+        let mut owner = Connection::open(&address, PATIENCE).expect("the owner");
+        assert_eq!(
+            owner.request_name(SERVICE, 4, PATIENCE).expect("asked"),
+            1,
+            "round {round}"
+        );
+        pause.write_all(&[1]).expect("paused");
+        is_paused.recv_timeout(PATIENCE).expect("the loop paused");
+        drop(owner);
+        let request = Message::method_call("/org/freedesktop/DBus", "RequestName")
+            .and_then(|call| call.with_interface("org.freedesktop.DBus"))
+            .and_then(|call| call.with_destination("org.freedesktop.DBus"))
+            .and_then(|call| call.with_body(vec![SERVICE.into(), Value::Uint32(4)]))
+            .expect("a call");
+        let serial = asker.send(&request, PATIENCE).expect("sent");
+        resume.send(()).expect("resumed");
+        let answer = loop {
+            let message = next(&mut asker);
+            if message.reply_serial() == Some(serial) {
+                break message;
+            }
+        };
+        assert_eq!(
+            answer.body().expect("its body"),
+            [Value::Uint32(1)],
+            "round {round}: the name was still the closed connection's"
+        );
+    }
+    drop(pause);
+    assert_eq!(
+        ended.recv_timeout(PATIENCE),
+        Err(std::sync::mpsc::RecvTimeoutError::Disconnected),
+        "the loop ended"
+    );
+    serving.join().expect("the loop ended");
 }

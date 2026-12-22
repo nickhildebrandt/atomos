@@ -248,7 +248,6 @@ pub fn timerfd_settime(
 
 #[cfg(test)]
 mod tests {
-    use std::process::Command;
     use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
     use atomos_syscall_process::Errno;
@@ -397,7 +396,7 @@ mod tests {
         assert!(before <= encoded && encoded <= exact(), "{encoded:?}");
         // Another process's: a child that waits on a timer, its clock still
         // across a wait of this thread's once it has left its processor.
-        let mut waiting = Command::new("/bin/sleep")
+        let mut waiting = atomos_testkit::run::command("/bin/sleep")
             .arg("60")
             .spawn()
             .expect("started");
@@ -412,7 +411,7 @@ mod tests {
         // And one that works and ends by itself: its clock, read once it has
         // ended and before it is reaped, holds its work -- a hundred thousand
         // rounds of a shell's loop, well past a millisecond.
-        let mut working = Command::new("/bin/sh")
+        let mut working = atomos_testkit::run::command("/bin/sh")
             .args(["-c", "i=0; while [ $i -lt 100000 ]; do i=$((i + 1)); done"])
             .spawn()
             .expect("started");
