@@ -22,11 +22,127 @@ msgstr "Jenis"
 msgid "Total"
 msgstr "Total"
 
+msgid "Free"
+msgstr "Bebas"
+
 msgid "Available"
 msgstr "Tersedia"
 
 msgid "Used"
 msgstr "Dipakai"
+
+msgid "Preferences"
+msgstr "Preferensi"
+
+msgid "Resources"
+msgstr "Sumber Daya"
+
+msgid "Behavior"
+msgstr "Kelakuan"
+
+msgid "_Update Interval in Seconds"
+msgstr "Jeda Pem_utakhiran dalam Detik"
+
+msgid "_Chart Data Points"
+msgstr "Poin _Data Grafik"
+
+msgid "Memory and Swap"
+msgstr "Memori dan Swap"
+
+msgid "Show Memory and Swap in IEC"
+msgstr "Tampilkan Memori dan Swap dalam IEC"
+
+msgid "Network"
+msgstr "Jaringan"
+
+msgid "_Show Network Speed in Bits"
+msgstr "_Kecepatan Jaringan dalam Bita"
+
+msgid "Show Network _Totals in Bits"
+msgstr "Tampilkan _Total Jaringan dalam Bit"
+
+msgid "Processes"
+msgstr "Proses"
+
+msgid "Enable _Smooth Refresh"
+msgstr "Aktifkan Penyegaran Halu_s"
+
+msgid "Alert Before Ending or _Force Stopping Processes"
+msgstr "Beri Peringatan Sebelum Menghentikan atau Mematikan _Paksa Proses"
+
+msgid "_Divide CPU Usage by CPU Count"
+msgstr "Penggunaan CPU _Dibagi Cacah CPU"
+
+msgid "Show Memory in IEC"
+msgstr "Tampilkan Memori di IEC"
+
+msgid "File Systems"
+msgstr "Sistem Berkas"
+
+msgid "Details"
+msgstr "Rincian"
+
+msgid "Process ID"
+msgstr "ID Proses"
+
+msgid "User"
+msgstr "Pengguna"
+
+msgid "Status"
+msgstr "Status"
+
+msgid "Started"
+msgstr "Dimulai"
+
+msgid "Priority"
+msgstr "Prioritas"
+
+msgid "Usage"
+msgstr "Penggunaan"
+
+msgid "CPU"
+msgstr "CPU"
+
+msgid "Memory"
+msgstr "Memori"
+
+msgid "CPU Time"
+msgstr "Waktu CPU"
+
+msgid "Virtual Memory"
+msgstr "Memori Virtual"
+
+msgid "Resident Memory"
+msgstr "Memori Bertetap"
+
+msgid "Writable Memory"
+msgstr "Memori Dapat Ditulis"
+
+msgid "Shared Memory"
+msgstr "Memori Bersama"
+
+msgid "Security Context"
+msgstr "Konteks Keamanan"
+
+msgid "Command Line"
+msgstr "Baris Perintah"
+
+#. xgettext: combined noun, the function the process is waiting in, see wchan ps(1)
+msgid "Waiting Channel"
+msgstr "Kanal Tunggu"
+
+msgid "Control Group"
+msgstr "Grup Kontrol"
+
+msgid "_Properties"
+msgstr "_Properti"
+
+msgid "_Memory Maps"
+msgstr "Peta _Memori"
+
+#. Translators: this means 'Files that are open' (open is not a verb here)
+msgid "_Open Files"
+msgstr "Berk_as Terbuka"
 
 msgid "_Pause…"
 msgstr "_Jeda"
@@ -43,24 +159,6 @@ msgstr "_Paksa Berhenti…"
 msgid "Search processes and users"
 msgstr "Cari proses dan pengguna"
 
-msgid "Name"
-msgstr "Nama"
-
-msgid "CPU"
-msgstr "CPU"
-
-msgid "ID"
-msgstr "ID"
-
-msgid "Memory"
-msgstr "Memori"
-
-msgid "Disk Read"
-msgstr "Baca Diska"
-
-msgid "Disk Write"
-msgstr "Tulis Diska"
-
 msgctxt "interface"
 msgid "_End Process…"
 msgstr "Akhiri Pros_es…"
@@ -68,14 +166,8 @@ msgstr "Akhiri Pros_es…"
 msgid "More Actions"
 msgstr "Tindakan Lainnya"
 
-msgid "Memory and Swap"
-msgstr "Memori dan Swap"
-
 msgid "Swap"
 msgstr "Swap"
-
-msgid "Network"
-msgstr "Jaringan"
 
 msgid "Receiving"
 msgstr "Diterima"
@@ -112,6 +204,21 @@ msgstr "S_emua Proses"
 
 msgid "_My Processes"
 msgstr "Proses Sa_ya"
+
+msgid "Show _Dependencies"
+msgstr "Tampilkan _Ketergantungan"
+
+msgid "Draw Charts as S_mooth Graphs"
+msgstr "Ga_mbar Grafik Sebagai Grafik Halus"
+
+msgid "_Draw CPU Chart as Stacked Area Chart"
+msgstr "Gambar _Diagram CPU Sebagai Diagram Wilayah Bertumpuk"
+
+msgid "Show Memory in Logarithmic Scale"
+msgstr "Tampilkan Memori dalam Skala Logaritmik"
+
+msgid "Show _All File Systems"
+msgstr "Tampilkan Semu_a Sistem Berkas"
 
 msgid "_Refresh"
 msgstr "Sega_rkan"
@@ -190,6 +297,91 @@ msgstr "Menghentikan proses dapat mengakibatkan kehilangan data, crash, dan kega
 
 msgid "_Pause"
 msgstr "_Jeda"
+
+msgid "Name"
+msgstr "Nama"
+
+msgid "Nice"
+msgstr "Angkatan"
+
+msgid "ID"
+msgstr "ID"
+
+msgid "Disk Read Total"
+msgstr "Total Baca Diska"
+
+msgid "Disk Write Total"
+msgstr "Total Tulis Diska"
+
+msgid "Disk Read"
+msgstr "Baca Diska"
+
+msgid "Disk Write"
+msgstr "Tulis Diska"
+
+msgid "Running"
+msgstr "Berjalan"
+
+msgid "Stopped"
+msgstr "Berhenti"
+
+msgid "Zombie"
+msgstr "Zombi"
+
+msgid "Uninterruptible"
+msgstr "Tidak dapat dipotong"
+
+msgid "Sleeping"
+msgstr "Tidur"
+
+msgid "Very High"
+msgstr "Sangat Tinggi"
+
+msgid "High"
+msgstr "Tinggi"
+
+msgid "Normal"
+msgstr "Normal"
+
+msgid "Low"
+msgstr "Rendah"
+
+msgid "Very Low"
+msgstr "Sangat Rendah"
+
+msgid "file"
+msgstr "berkas"
+
+msgid "pipe"
+msgstr "pipa"
+
+msgid "IPv6 network connection"
+msgstr "Koneksi jaringan IPv6"
+
+msgid "IPv4 network connection"
+msgstr "Koneksi jaringan IPv4"
+
+msgid "local socket"
+msgstr "soket lokal"
+
+msgid "unknown type"
+msgstr "jenis tak dikenal"
+
+#. xgettext: weeks, days
+msgid "%uw%ud"
+msgstr "%uw%ud"
+
+#. xgettext: days, hours (0 -> 23)
+msgid "%ud%02uh"
+msgstr "%ud%02uh"
+
+#. xgettext: hours (0 -> 23), minutes, seconds
+msgid "%u:%02u:%02u"
+msgstr "%u:%02u:%02u"
+
+#. xgettext: minutes, seconds, centiseconds
+msgid "%u:%02u.%02u"
+msgstr "%u:%02u.%02u"
 
 msgid "Keyboard Shortcuts"
 msgstr ""
@@ -307,6 +499,83 @@ msgstr "Tent_ang Pemantau Sistem"
 msgid "Print version information and exit"
 msgstr ""
 
+msgid "Show the Processes tab"
+msgstr "Tampilkan tab Proses"
+
+msgid "Show the Resources tab"
+msgstr "Tampilkan tab Sumber Daya"
+
+msgid "Show the File Systems tab"
+msgstr "Tampilkan tab Sistem Berkas"
+
+msgid "Information Fields"
+msgstr "Kolom Informasi"
+
+#. Translators: process name and id
+msgid "%s (PID %u)"
+msgstr "%s (PID %u)"
+
+msgid "The process has ended"
+msgstr ""
+
+#. Translators: %s is why the process cannot be read, as the system says it.
+msgid "The process cannot be read: %s"
+msgstr ""
+
+msgid "Memory Maps"
+msgstr "Peta Memori"
+
+msgid "Filename"
+msgstr "Nama Berkas"
+
+#. virtual memory start
+msgid "VM Start"
+msgstr "MV Awal"
+
+#. virtual memory end
+msgid "VM End"
+msgstr "MV Akhir"
+
+#. virtual memory size
+msgid "VM Size"
+msgstr "Ukuran MV"
+
+msgid "Flags"
+msgstr "Tanda"
+
+#. virtual memory offset
+msgid "VM Offset"
+msgstr "Letak MV"
+
+#. memory that has not been modified since it has been allocated
+msgid "Private Clean"
+msgstr "Bersih Privat"
+
+#. memory that has been modified since it has been allocated
+msgid "Private Dirty"
+msgstr "Kotor Privat"
+
+#. shared memory that has not been modified since it has been allocated
+msgid "Shared Clean"
+msgstr "Bersih Kongsi"
+
+#. shared memory that has been modified since it has been allocated
+msgid "Shared Dirty"
+msgstr "Kotor Kongsi"
+
+msgid "Inode"
+msgstr "Inode"
+
+msgid "Open Files"
+msgstr "Berkas Terbuka"
+
+msgctxt "FD here means File Descriptor. Use a short translation if possible, and at most 2-3 characters"
+msgid "FD"
+msgstr "FD"
+
+msgid "Object"
+msgstr "Objek"
+
 #. Translators: %d is the number of a processor, counted from one.
 msgid "CPU%d"
 msgstr "CPU%d"
@@ -325,6 +594,10 @@ msgstr "tak tersedia"
 #. Translators: %1$s is the size of the memory used, %2$s its percentage of the whole, %3$s the whole.
 msgid "%1$s (%2$s%%) of %3$s"
 msgstr ""
+
+#. Translators: color picker title, %s is CPU, Memory, Swap, Receiving, Sending
+msgid "Pick a Color for “%s”"
+msgstr "Pilih Warna untuk \"%s\""
 
 msgid "_Close"
 msgstr "_Tutup"
@@ -361,6 +634,22 @@ msgstr "Cari"
 msgctxt "shortcuts dialog"
 msgid "Refresh"
 msgstr "Segarkan"
+
+msgctxt "shortcuts dialog"
+msgid "Dependencies"
+msgstr "Ketergantungan"
+
+msgctxt "shortcuts dialog"
+msgid "Properties"
+msgstr "Properti"
+
+msgctxt "shortcuts dialog"
+msgid "Memory Maps"
+msgstr "Peta Memori"
+
+msgctxt "shortcuts dialog"
+msgid "Open Files"
+msgstr "Berkas Terbuka"
 
 msgctxt "shortcuts dialog"
 msgid "Send Stop (Pause) Signal"
@@ -403,6 +692,10 @@ msgid "Open Menu"
 msgstr "Buka Menu"
 
 msgctxt "shortcuts dialog"
+msgid "Preferences"
+msgstr "Preferensi"
+
+msgctxt "shortcuts dialog"
 msgid "Keyboard Shortcuts"
 msgstr "Pintasan Papan Tik"
 
@@ -417,6 +710,21 @@ msgstr "Tutup Jendela"
 msgctxt "shortcuts dialog"
 msgid "Quit"
 msgstr "Keluar"
+
+msgid "Today %l∶%M %p"
+msgstr "Hari ini %k∶%M"
+
+msgid "Yesterday %l∶%M %p"
+msgstr "Kemarin %k∶%M"
+
+msgid "%a %l∶%M %p"
+msgstr "%a %k∶%M"
+
+msgid "%b %d %l∶%M %p"
+msgstr "%d %b %k∶%M"
+
+msgid "%b %d %Y"
+msgstr "%d %b %Y"
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "Monitor;System;Process;CPU;Memory;Network;History;Usage;Performance;Task;Manager;Activity;"
@@ -437,8 +745,152 @@ msgstr "Fitur grafik sumber daya menampilkan ikhtisar apa yang sedang terjadi pa
 msgid "Saves the currently viewed tab"
 msgstr "Simpan tab yang sekarang ditampilkan"
 
+msgid "The page the window shows when it opens: resources, processes or disks (the file systems). A page the command line asks for is shown without being saved here."
+msgstr ""
+
 msgid "Determines which processes to show."
 msgstr "Menentukan proses mana yang ditampilkan."
+
+msgid "Every process (all), the person's own (user), or those that ran since the last update (active)."
+msgstr ""
+
+msgid "Show process dependencies in tree form"
+msgstr "Tampilkan ketergantungan proses dalam bentuk pohon"
+
+msgid "Whether the processes are listed as a tree, each under the process that started it, rather than as a flat list."
+msgstr ""
+
+msgid "Solaris mode for CPU percentage"
+msgstr "Modus Solaris untuk persentase CPU"
+
+msgid "If TRUE, system-monitor operates in “Solaris mode” where a task’s CPU usage is divided by the total number of CPUs. Otherwise, it operates in “Irix mode”."
+msgstr "Apabila TRUE, monitor-sistem akan beroperasi dalam \"mode Solaris\", dimana penggunaan CPU tugas yang dibagi dengan cacah total CPU. Selain itu, akan bekerja dalam \"mode Irix\"."
+
+msgid "Show memory in IEC"
+msgstr "Tampilkan memori di IEC"
+
+msgid "Whether the processes' memory is written in binary units (KiB, MiB, GiB) rather than decimal ones (kB, MB, GB)."
+msgstr ""
+
+msgid "Enable/Disable smooth refresh"
+msgstr "Mengaktifkan/menonaktifkan penyegaran mulus"
+
+msgid "Whether the processes' update interval grows, up to twice the one set, while updating them takes the System Monitor more than a fifth of a processor, and shrinks back once it does not."
+msgstr ""
+
+msgid "Show warning dialog when killing processes"
+msgstr "Tampilkan dialog peringatan saat menghentikan proses"
+
+msgid "Whether ending or force stopping processes asks first."
+msgstr ""
+
+msgid "Time in milliseconds between updates of the process view"
+msgstr "Jeda pembaharuan untuk proses yang ditampilkan dalam milidetik"
+
+msgid "How often the list of processes is read anew, in milliseconds."
+msgstr ""
+
+msgid "Time in milliseconds between updates of the graphs"
+msgstr "Jeda pembaharuan untuk grafik dalam milidetik"
+
+msgid "How often the graphs take a point, in milliseconds."
+msgstr ""
+
+msgid "Time in milliseconds between updates of the devices list"
+msgstr "Jeda pembaharuan untuk daftar perangkat dalam milidetik"
+
+msgid "How often the list of file systems is read anew, in milliseconds."
+msgstr ""
+
+msgid "Time amount of data points in the resource graphs"
+msgstr "Jumlah waktu titik data dalam grafik sumber daya"
+
+msgid "How many points each graph holds: its width in updates."
+msgstr ""
+
+msgid "Whether information about all file systems should be displayed"
+msgstr "Apakah informasi tentang semua sistem berkas harus ditampilkan"
+
+msgid "Whether to display information about all file systems (including types like “autofs” and “procfs”). Useful for getting a list of all currently mounted file systems."
+msgstr "Apakah menampilkan informasi tentang semua sistem berkas (termasuk yang berjenis \"autofs\" dan \"procfs\"). Sangat berguna untuk melihat semua sistem berkas yang dikaitkan."
+
+msgid "Show CPU, Memory, Network, and Disk charts as smooth graphs using Bezier curves"
+msgstr "Tampilkan grafik CPU, Memori, Jaringan, dan Diska sebagai grafik halus menggunakan kurva Bezier"
+
+msgid "If TRUE, system-monitor shows the CPU, Memory, Network, and Disk charts as smoothed graphs, otherwise as line charts."
+msgstr "Apabila TRUE, monitor-sistem menampilkan grafik CPU, Memori, Jaringan dan Diska sebagai grafik yang dihaluskan, sebaliknya grafik garis."
+
+msgid "Show CPU chart as stacked area chart"
+msgstr "Tampilkan diagram CPU sebagai diagram wilayah yang bertumpuk"
+
+msgid "If TRUE, system-monitor shows the CPU chart as a stacked area chart instead of a line chart."
+msgstr "Apabila TRUE, monitor-sistem menampilkan diagram CPU sebagai diagram wilayah yang bertumpuk, bukan diagram garis."
+
+msgid "Show memory and swap in IEC"
+msgstr "Tampilkan memori dan swap dalam IEC"
+
+msgid "Whether the Resources page writes memory and swap in binary units (KiB, MiB, GiB) rather than decimal ones (kB, MB, GB)."
+msgstr ""
+
+msgid "Show memory in logarithmic scale"
+msgstr "Tampilkan memori dalam skala logaritmik"
+
+msgid "Whether the memory and swap graph is drawn on a logarithmic scale, so that a small use is seen beside a large whole."
+msgstr ""
+
+msgid "Show network traffic in bits"
+msgstr "Menampilkan trafik jaringan dalam bit"
+
+msgid "Whether the network's speeds are written in bits a second rather than bytes."
+msgstr ""
+
+msgid "Show network totals in bits"
+msgstr "Tampilkan total jaringan dalam bit"
+
+msgid "Whether the network's totals received and sent are written in bits rather than bytes."
+msgstr ""
+
+msgid "CPU colors"
+msgstr "Warna CPU"
+
+msgid "The colour of each processor's line, in the processors' order, as CSS writes a colour; a processor beyond the list is drawn in the palette's colour for it."
+msgstr ""
+
+msgid "Default graph memory color"
+msgstr "Warna baku grafik memory"
+
+msgid "The colour of the memory's line, as CSS writes a colour."
+msgstr ""
+
+msgid "Default graph swap color"
+msgstr "Warna utama grafik swap"
+
+msgid "The colour of the swap's line, as CSS writes a colour."
+msgstr ""
+
+msgid "Default graph incoming network traffic color"
+msgstr "Warna utama grafik jaringan (diterima)"
+
+msgid "The colour of the line of what the network received, as CSS writes a colour."
+msgstr ""
+
+msgid "Default graph outgoing network traffic color"
+msgstr "Warna utama grafik jaringan (keluar)"
+
+msgid "The colour of the line of what the network sent, as CSS writes a colour."
+msgstr ""
+
+msgid "Default graph disk read color"
+msgstr "Warna pembacaan diska grafik bawaan"
+
+msgid "The colour of the line of what the disks read, as CSS writes a colour."
+msgstr ""
+
+msgid "Default graph disk write color"
+msgstr "Warna penulisan diska grafik bawaan"
+
+msgid "The colour of the line of what the disks wrote, as CSS writes a colour."
+msgstr ""
 
 msgid "Window width"
 msgstr ""
@@ -456,4 +908,46 @@ msgid "Window maximized"
 msgstr ""
 
 msgid "Whether the main window was maximised when it was last closed."
+msgstr ""
+
+msgid "Process view columns order"
+msgstr "Susunan kolom proses yang ditampilkan"
+
+msgid "The columns the list of processes shows, in the order shown, each by its word: name, user, status, virtual-memory, resident-memory, writable-memory, shared-memory, cpu, cpu-time, started, nice, pid, security-context, command-line, memory, waiting-channel, control-group, disk-read-total, disk-write-total, disk-read, disk-write, priority."
+msgstr ""
+
+msgid "The columns' widths"
+msgstr ""
+
+msgid "The width in pixels of each column a person resized, by its word, written when the window closes; a column not named takes the width its content asks."
+msgstr ""
+
+msgid "Process view sort column"
+msgstr "Urutan kolom proses yang ditampilkan"
+
+msgid "The column the list of processes is sorted by, by its word."
+msgstr ""
+
+msgid "Process view sort order"
+msgstr "Susunan urut kolom proses yang ditampilkan"
+
+msgid "Whether the list of processes is sorted from the largest value down."
+msgstr ""
+
+msgid "Disk view columns order"
+msgstr "Urutan kolom diska yang ditampilkan"
+
+msgid "The columns the list of file systems shows, in the order shown, each by its word: device, directory, type, total, free, available, used."
+msgstr ""
+
+msgid "Disk view sort column"
+msgstr "Kolom pengurutan tilikan disk"
+
+msgid "The column the list of file systems is sorted by, by its word."
+msgstr ""
+
+msgid "Disk view sort order"
+msgstr "Urutan tilikan disk"
+
+msgid "Whether the list of file systems is sorted from the largest value down."
 msgstr ""

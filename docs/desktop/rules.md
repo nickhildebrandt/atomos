@@ -472,9 +472,10 @@ Model-View-ViewModel.)*
   - The domain is bound once, before the window is made, with
     `translation::bind(domain, Path::new(program::LOCALE_DIRECTORY))`.
 - **R9.2** *(extends §6)* A placeholder is `printf`'s, as upstream's
-  are: `%s`, `%d`, and `%1$s` where a translation reorders them. It is
-  filled after the lookup by `atomos_gettext::filled`, the one filler of
-  the desktop, in the model as in the program. A translated sentence is
+  are: `%s`, `%d`, `%1$s` where a translation reorders them, and a width
+  the `0` flag pads with zeros (`%02u`, GNOME System Monitor's durations).
+  It is filled after the lookup by `atomos_gettext::filled`, the one
+  filler of the desktop, in the model as in the program. A translated sentence is
   never put together from translated pieces.
   - Upstream's messages keep their placeholders, so that their
     translations apply; a message new in the port uses the same form,
@@ -1595,8 +1596,14 @@ own test.
   devices, locations, an editor's behaviour. Never in an app: light, dark
   or colour scheme, accent colour, the interface's font, the clock's 12- or
   24-hour format, units, language, animations, or anything else the
-  system's Settings owns (the owner: no per-app colour scheme). View state
-  is remembered silently where it is shown, never in Preferences. The
+  system's Settings owns (the owner: no per-app colour scheme). "Units"
+  are the ones the system's Settings owns -- metric or imperial, the
+  temperature's, the clock's -- so an app's own format no system setting
+  holds, such as binary (IEC) sizes or rates in bits, is a format and may
+  be a preference (the coordinator, 2026-12-22, on the System Monitor).
+  View state is remembered silently where it is shown, never in
+  Preferences: how a view draws what it shows -- a graph's scale, its
+  curves, a chart stacked -- is the view's, in its view options. The
   dialog is `Program::preferences`, shown by `app.preferences` (`Ctrl+,`).
 - **R23.11 Help** (the owner, 2026-12-20). There is no Help app. The one
   atomos manual is the only documentation, and each app has its page,

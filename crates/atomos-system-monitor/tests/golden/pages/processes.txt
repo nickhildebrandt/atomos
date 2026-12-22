@@ -41,7 +41,8 @@ Window AtomosSystemMonitorWindow [named]
                         List GtkColumnListView
                           Row GtkColumnViewRowWidget
                             GridCell GtkColumnViewCellWidget
-                              Label GtkLabel "firefox" [named]
+                              Button GtkTreeExpander [named]
+                                Label GtkLabel "firefox" [named]
                             GridCell GtkColumnViewCellWidget
                               Label GtkLabel "15.0 %" [named]
                             GridCell GtkColumnViewCellWidget
@@ -54,7 +55,8 @@ Window AtomosSystemMonitorWindow [named]
                               Label GtkLabel "\u{2014}" [named]
                           Row GtkColumnViewRowWidget
                             GridCell GtkColumnViewCellWidget
-                              Label GtkLabel "gnome-shell" [named]
+                              Button GtkTreeExpander [named]
+                                Label GtkLabel "gnome-shell" [named]
                             GridCell GtkColumnViewCellWidget
                               Label GtkLabel "7.5 %" [named]
                             GridCell GtkColumnViewCellWidget

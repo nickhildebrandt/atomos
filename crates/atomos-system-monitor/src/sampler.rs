@@ -7,9 +7,9 @@
 //! A reading is a sample of the whole system, and with it, where it is
 //! asked for, the table of processes against an earlier sample: the
 //! processes are read only then, the model computes the table on the same
-//! worker, and only against a base at least [`resources::SPACING`] older,
-//! so that a refresh soon after a table does not divide by a few
-//! hundredths of a second. The source is shared behind a read-write lock:
+//! worker, and only against a base at least half a second older, so that
+//! a refresh soon after a table does not divide by a few hundredths of a
+//! second. The source is shared behind a read-write lock:
 //! a sample is taken under the write lock, as the source keeps the
 //! accounts it read; a signal needs only the read lock. The file systems
 //! are read by a handle of their own ([`Source::mounts`]), outside the
@@ -20,14 +20,25 @@
 //! lock poisoned, and the next one goes on with what it holds, which a
 //! panic cannot have left half-written: the reader keeps no state between
 //! readings but its descriptors and the accounts, each replaced whole.
+//!
+//! A process's own dialogs -- its properties, memory maps and open files --
+//! read only that process, through a handle of their own
+//! ([`Source::process_files`]) outside the lock, on a worker of their own:
+//! a browser's or a virtual machine's memory maps, which the kernel writes
+//! by walking every page of the process and may take a second to read,
+//! hold up neither the graphs nor the table.
 
 use std::sync::{Arc, PoisonError, RwLock, RwLockReadGuard, RwLockWriteGuard};
 
 use atomos_system_monitor_model::file_systems::FileSystem;
+use atomos_system_monitor_model::open_files::OpenFile;
+use atomos_system_monitor_model::proc::maps::Map;
 use atomos_system_monitor_model::processes::{self, Process};
 use atomos_system_monitor_model::reader;
 use atomos_system_monitor_model::resources;
-use atomos_system_monitor_model::sample::{FileSystems, Sample, Source};
+use atomos_system_monitor_model::sample::{
+    Details, Extras, FileSystems, ProcessFiles, Sample, Source, Wanted,
+};
 use atomos_system_monitor_model::signal::{self, Action, Target};
 
 /// What a reading brought.
@@ -47,13 +58,26 @@ pub struct Asked {
     /// The table of processes, against this earlier sample where there is
     /// one.
     pub table: Option<Option<Sample>>,
+    /// The files of each process the columns shown need beyond those every
+    /// table reads.
+    pub extras: Extras,
+    /// Whether a process's processor share is divided by the processors'
+    /// count (upstream's `solaris-mode`).
+    pub divided: bool,
 }
+
+/// The period, in centiseconds, against which [`resources::is_due`] holds a
+/// table's base: a table is measured against a base at least half a second
+/// older, whatever the intervals a person chose -- the graphs' may be far
+/// longer than the table's, and holds no table back.
+const TABLE_PERIOD: u64 = 100;
 
 /// The source, shared with the worker threads.
 #[derive(Clone)]
 pub struct Sampler {
     source: Arc<RwLock<Box<dyn Source>>>,
     mounts: Arc<dyn FileSystems>,
+    process_files: Arc<dyn ProcessFiles>,
     own_uid: u32,
 }
 
@@ -72,9 +96,11 @@ impl Sampler {
     pub fn new(source: Box<dyn Source>) -> Self {
         let own_uid = source.own_uid();
         let mounts = source.mounts();
+        let process_files = source.process_files();
         Self {
             source: Arc::new(RwLock::new(source)),
             mounts,
+            process_files,
             own_uid,
         }
     }
@@ -93,11 +119,38 @@ impl Sampler {
         read.await.ok()
     }
 
-    /// The file systems mounted, read on a worker thread of their own;
-    /// none where the worker panicked.
-    pub async fn file_systems(&self) -> Option<Result<Vec<FileSystem>, reader::Error>> {
+    /// The file systems mounted -- every one where `all` asks -- read on a
+    /// worker thread of their own; none where the worker panicked.
+    pub async fn file_systems(&self, all: bool) -> Option<Result<Vec<FileSystem>, reader::Error>> {
         let mounts = Arc::clone(&self.mounts);
-        gio::spawn_blocking(move || mounts.file_systems())
+        gio::spawn_blocking(move || mounts.file_systems(all))
+            .await
+            .ok()
+    }
+
+    /// The properties of `target` beyond its row, read on a worker thread;
+    /// none where the worker panicked.
+    pub async fn details(&self, target: Target) -> Option<Result<Details, reader::Error>> {
+        let files = Arc::clone(&self.process_files);
+        gio::spawn_blocking(move || files.details(&target))
+            .await
+            .ok()
+    }
+
+    /// The memory maps of `target`, read on a worker thread; none where the
+    /// worker panicked.
+    pub async fn memory_maps(&self, target: Target) -> Option<Result<Vec<Map>, reader::Error>> {
+        let files = Arc::clone(&self.process_files);
+        gio::spawn_blocking(move || files.memory_maps(&target))
+            .await
+            .ok()
+    }
+
+    /// The open files of `target`, read on a worker thread; none where the
+    /// worker panicked.
+    pub async fn open_files(&self, target: Target) -> Option<Result<Vec<OpenFile>, reader::Error>> {
+        let files = Arc::clone(&self.process_files);
+        gio::spawn_blocking(move || files.open_files(&target))
             .await
             .ok()
     }
@@ -139,14 +192,22 @@ fn shared(source: &RwLock<Box<dyn Source>>) -> RwLockReadGuard<'_, Box<dyn Sourc
 /// enough to measure against, or none.
 fn reading(source: &RwLock<Box<dyn Source>>, asked: Asked) -> Reading {
     let mut source = exclusive(source);
-    let sample = source.sample(asked.table.is_some());
+    let sample = source.sample(&Wanted {
+        processes: asked.table.is_some(),
+        extras: asked.extras,
+    });
     let table = match (&sample, asked.table) {
         (Ok(current), Some(base))
             if base
                 .as_ref()
-                .is_none_or(|base| resources::is_due(base, current)) =>
+                .is_none_or(|base| resources::is_due(base, current, TABLE_PERIOD)) =>
         {
-            Some(processes::table(base.as_ref(), current, source.accounts()))
+            Some(processes::table(
+                base.as_ref(),
+                current,
+                source.accounts(),
+                asked.divided,
+            ))
         }
         _ => None,
     };

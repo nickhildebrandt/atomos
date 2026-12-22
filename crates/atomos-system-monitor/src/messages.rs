@@ -30,6 +30,62 @@ pub const SUMMARY: Message = Message::new("View current processes and monitor sy
 pub const ABOUT: Message = Message::new("_About System Monitor");
 /// The option `--version` (new in the port: upstream has none).
 pub const OPTION_VERSION: Message = Message::new("Print version information and exit");
+/// The option `--show-processes-tab` (upstream's `src/application.cpp`).
+pub const OPTION_PROCESSES: Message = Message::new("Show the Processes tab");
+/// The option `--show-resources-tab`.
+pub const OPTION_RESOURCES: Message = Message::new("Show the Resources tab");
+/// The option `--show-file-systems-tab`.
+pub const OPTION_FILE_SYSTEMS: Message = Message::new("Show the File Systems tab");
+/// The view options' submenu of the columns a table shows (upstream's
+/// preferences' group of them, `data/preferences.ui`).
+pub const INFORMATION_FIELDS: Message = Message::new("Information Fields");
+/// A process's dialog's subtitle, `%s` its name and `%u` its ID
+/// (upstream's `src/memmaps.cpp` and `src/openfiles.cpp`).
+pub const PROCESS_AND_ID: Message = Message::new("%s (PID %u)");
+/// A process's dialog's banner once the process has ended (new in the
+/// port: upstream's dialogs kept the last values without a word).
+pub const ENDED: Message = Message::new("The process has ended");
+/// A process's dialog's banner where the kernel refuses its files, `%s`
+/// why in words (new in the port: upstream's libgtop gave an empty list).
+pub const PROCESS_UNREADABLE: Message = Message::new("The process cannot be read: %s");
+/// The memory maps dialog's title (upstream's `data/memmaps.ui`).
+pub const MEMORY_MAPS: Message = Message::new("Memory Maps");
+/// The memory maps dialog's column of a map's file.
+pub const FILENAME: Message = Message::new("Filename");
+/// The memory maps dialog's column of where a map starts.
+pub const VM_START: Message = Message::new("VM Start");
+/// The memory maps dialog's column of where a map ends.
+pub const VM_END: Message = Message::new("VM End");
+/// The memory maps dialog's column of a map's size.
+pub const VM_SIZE: Message = Message::new("VM Size");
+/// The memory maps dialog's column of a map's permissions.
+pub const FLAGS: Message = Message::new("Flags");
+/// The memory maps dialog's column of a map's offset in its file.
+pub const VM_OFFSET: Message = Message::new("VM Offset");
+/// The memory maps dialog's column of a map's private, unmodified memory.
+pub const PRIVATE_CLEAN: Message = Message::new("Private Clean");
+/// The memory maps dialog's column of a map's private, modified memory.
+pub const PRIVATE_DIRTY: Message = Message::new("Private Dirty");
+/// The memory maps dialog's column of a map's shared, unmodified memory.
+pub const SHARED_CLEAN: Message = Message::new("Shared Clean");
+/// The memory maps dialog's column of a map's shared, modified memory.
+pub const SHARED_DIRTY: Message = Message::new("Shared Dirty");
+/// The memory maps dialog's column of a map's file's device.
+pub const DEVICE: Message = Message::new("Device");
+/// The memory maps dialog's column of a map's file's inode.
+pub const INODE: Message = Message::new("Inode");
+/// The open files dialog's title (upstream's `data/openfiles.ui`).
+pub const OPEN_FILES: Message = Message::new("Open Files");
+/// The open files dialog's column of a file's descriptor, in upstream's
+/// context.
+pub const DESCRIPTOR: Message = Message::in_context(
+    "FD here means File Descriptor. Use a short translation if possible, and at most 2-3 characters",
+    "FD",
+);
+/// The open files dialog's column of what a file is.
+pub const KIND: Message = Message::new("Type");
+/// The open files dialog's column of the file itself.
+pub const OBJECT: Message = Message::new("Object");
 
 /// The CPU graph's line of one processor, `%d` its number from one
 /// (upstream's `src/interface.cpp`).
@@ -48,6 +104,10 @@ pub const NOT_AVAILABLE: Message = Message::new("not available");
 /// of %s` has a placeholder the desktop's filler does not fill, as every
 /// number reaches it written in the locale's own digits).
 pub const USED_OF: Message = Message::new("%1$s (%2$s%%) of %3$s");
+
+/// The title of a series' colour dialog, and its button's accessible
+/// name, `%s` the series' title (upstream's `src/interface.cpp`).
+pub const PICK_A_COLOUR: Message = Message::new("Pick a Color for \u{201c}%s\u{201d}");
 
 /// The alert's one button.
 pub const CLOSE: Message = Message::new("_Close");
@@ -98,6 +158,16 @@ pub const SHORTCUT_RESOURCES: Message = Message::in_context(SHORTCUTS, "Switch t
 pub const SHORTCUT_PROCESSES: Message = Message::in_context(SHORTCUTS, "Switch to Processes");
 /// `win.show-page::disks`.
 pub const SHORTCUT_FILE_SYSTEMS: Message = Message::in_context(SHORTCUTS, "Switch to File Systems");
+/// `win.show-dependencies`.
+pub const SHORTCUT_DEPENDENCIES: Message = Message::in_context(SHORTCUTS, "Dependencies");
+/// `win.process-properties`.
+pub const SHORTCUT_PROPERTIES: Message = Message::in_context(SHORTCUTS, "Properties");
+/// `win.memory-maps`.
+pub const SHORTCUT_MEMORY_MAPS: Message = Message::in_context(SHORTCUTS, "Memory Maps");
+/// `win.open-files`.
+pub const SHORTCUT_OPEN_FILES: Message = Message::in_context(SHORTCUTS, "Open Files");
+/// `app.preferences`.
+pub const SHORTCUT_PREFERENCES: Message = Message::in_context(SHORTCUTS, "Preferences");
 /// F10, the main menu.
 pub const SHORTCUT_MENU: Message = Message::in_context(SHORTCUTS, "Open Menu");
 /// `app.shortcuts`.
@@ -113,17 +183,42 @@ pub const SHORTCUT_QUIT: Message = Message::in_context(SHORTCUTS, "Quit");
 /// lists them.
 #[must_use]
 pub fn all() -> Vec<Message> {
-    vec![
+    let mut all = vec![
         SYSTEM_MONITOR,
         SUMMARY,
         ABOUT,
         OPTION_VERSION,
+        OPTION_PROCESSES,
+        OPTION_RESOURCES,
+        OPTION_FILE_SYSTEMS,
+        INFORMATION_FIELDS,
+        PROCESS_AND_ID,
+        ENDED,
+        PROCESS_UNREADABLE,
+        MEMORY_MAPS,
+        FILENAME,
+        VM_START,
+        VM_END,
+        VM_SIZE,
+        FLAGS,
+        VM_OFFSET,
+        PRIVATE_CLEAN,
+        PRIVATE_DIRTY,
+        SHARED_CLEAN,
+        SHARED_DIRTY,
+        DEVICE,
+        INODE,
+        OPEN_FILES,
+        DESCRIPTOR,
+        KIND,
+        OBJECT,
         CPU_NUMBERED,
         CPU,
         RATE,
         CACHE,
         NOT_AVAILABLE,
         USED_OF,
+        PICK_A_COLOUR,
         CLOSE,
         CANCEL,
         UNREADABLE,
@@ -135,6 +230,10 @@ pub fn all() -> Vec<Message> {
         SECTION_PROCESSES,
         SHORTCUT_SEARCH,
         SHORTCUT_REFRESH,
+        SHORTCUT_DEPENDENCIES,
+        SHORTCUT_PROPERTIES,
+        SHORTCUT_MEMORY_MAPS,
+        SHORTCUT_OPEN_FILES,
         SHORTCUT_STOP,
         SHORTCUT_CONTINUE,
         SHORTCUT_TERMINATE,
@@ -145,33 +244,66 @@ pub fn all() -> Vec<Message> {
         SHORTCUT_FILE_SYSTEMS,
         SECTION_APP,
         SHORTCUT_MENU,
+        SHORTCUT_PREFERENCES,
         SHORTCUT_SHORTCUTS,
         SHORTCUT_HELP,
         SHORTCUT_CLOSE_WINDOW,
         SHORTCUT_QUIT,
-    ]
+    ];
+    // The Started column's formats.
+    all.extend(crate::dates::all());
+    all
 }
 
 /// What a cell shows for a value of nought or one not known, upstream's
 /// em dash (`src/util.cpp`).
 pub const NONE: &str = "\u{2014}";
 
-/// `bytes` as GLib writes a size, in SI units as upstream writes a
-/// process's memory; [`NONE`] for nought.
+/// How a size or a rate is written: in binary units (KiB, MiB) where
+/// `iec`, else in decimal ones (kB, MB), GNOME's default; in bits where
+/// `bits` -- upstream's preferences "Show Memory in IEC" and "Show Network
+/// Speed in Bits" (`src/util.cpp`, `format_size` and `format_byte_size`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Units {
+    /// Binary units.
+    pub iec: bool,
+    /// Bits, eight to a byte.
+    pub bits: bool,
+}
+
+/// `bytes` as GLib writes a size in `units`; [`NONE`] for nought, as a
+/// cell shows nothing.
 #[must_use]
-pub fn size(bytes: u64) -> String {
+pub fn size(bytes: u64, units: Units) -> String {
     if bytes == 0 {
         return NONE.to_owned();
     }
-    glib::format_size(bytes).to_string()
+    amount(bytes, units)
 }
 
-/// `bytes` a second, as upstream's `format_rate` writes a rate; [`NONE`]
-/// for none, or for one not known.
+/// `bytes` as GLib writes a size in `units`, nought too: what a legend
+/// says of a memory or a total.
 #[must_use]
-pub fn rate(bytes: Option<f64>) -> String {
+pub fn amount(bytes: u64, units: Units) -> String {
+    let mut flags = glib::FormatSizeFlags::DEFAULT;
+    if units.iec {
+        flags |= glib::FormatSizeFlags::IEC_UNITS;
+    }
+    let value = if units.bits {
+        flags |= glib::FormatSizeFlags::BITS;
+        bytes.saturating_mul(8)
+    } else {
+        bytes
+    };
+    glib::format_size_full(value, flags).to_string()
+}
+
+/// `bytes` a second in `units`, as upstream's `format_rate` writes a rate;
+/// [`NONE`] for none, or for one not known.
+#[must_use]
+pub fn rate(bytes: Option<f64>, units: Units) -> String {
     match bytes {
-        Some(bytes) if bytes >= 1.0 => filled(RATE, &[&size(whole(bytes))]),
+        Some(bytes) if bytes >= 1.0 => filled(RATE, &[&size(whole(bytes), units)]),
         _ => NONE.to_owned(),
     }
 }
@@ -240,7 +372,24 @@ pub fn text(text: &Text) -> String {
 pub fn note(message: Message) -> Option<&'static str> {
     match message {
         CPU_NUMBERED => Some("Translators: %d is the number of a processor, counted from one."),
+        PROCESS_AND_ID => Some("Translators: process name and id"),
+        PROCESS_UNREADABLE => {
+            Some("Translators: %s is why the process cannot be read, as the system says it.")
+        }
+        VM_START => Some("virtual memory start"),
+        VM_END => Some("virtual memory end"),
+        VM_SIZE => Some("virtual memory size"),
+        VM_OFFSET => Some("virtual memory offset"),
+        PRIVATE_CLEAN => Some("memory that has not been modified since it has been allocated"),
+        PRIVATE_DIRTY => Some("memory that has been modified since it has been allocated"),
+        SHARED_CLEAN => {
+            Some("shared memory that has not been modified since it has been allocated")
+        }
+        SHARED_DIRTY => Some("shared memory that has been modified since it has been allocated"),
         RATE => Some("xgettext: rate, 10MiB/s or 10Mbit/s"),
+        PICK_A_COLOUR => {
+            Some("Translators: color picker title, %s is CPU, Memory, Swap, Receiving, Sending")
+        }
         CACHE => Some("Translators: %s is the size of the memory's cache."),
         USED_OF => Some(
             "Translators: %1$s is the size of the memory used, %2$s its percentage of the whole, %3$s the whole.",
@@ -251,11 +400,40 @@ pub fn note(message: Message) -> Option<&'static str> {
 
 #[cfg(test)]
 mod tests {
-    use super::{NONE, size};
+    use super::{NONE, Units, amount, rate, size};
 
     #[test]
     fn nought_bytes_show_the_dash() {
-        assert_eq!(size(0), NONE);
-        assert_eq!(size(1000), "1.0\u{a0}kB");
+        assert_eq!(size(0, Units::default()), NONE);
+        assert_eq!(size(1000, Units::default()), "1.0\u{a0}kB");
+        // GLib's own words for nought bytes, never the dash a cell shows.
+        let nought = amount(0, Units::default());
+        assert!(
+            nought.starts_with('0') && nought.ends_with("bytes"),
+            "{nought}"
+        );
+    }
+
+    #[test]
+    fn units_choose_binary_prefixes_and_bits() {
+        let iec = Units {
+            iec: true,
+            bits: false,
+        };
+        let bits = Units {
+            iec: false,
+            bits: true,
+        };
+        let both = Units {
+            iec: true,
+            bits: true,
+        };
+        assert_eq!(size(2048, iec), "2.0\u{a0}KiB");
+        assert_eq!(size(1000, bits), "8.0\u{a0}kbit");
+        assert_eq!(size(1024, both), "8.0\u{a0}Kibit");
+        assert_eq!(rate(Some(2048.0), iec), "2.0\u{a0}KiB/s");
+        assert_eq!(rate(Some(1000.0), bits), "8.0\u{a0}kbit/s");
+        assert_eq!(rate(Some(0.5), bits), NONE);
+        assert_eq!(rate(None, iec), NONE);
     }
 }

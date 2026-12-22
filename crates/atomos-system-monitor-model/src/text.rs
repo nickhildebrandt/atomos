@@ -19,7 +19,7 @@ use std::fmt;
 
 use atomos_gettext::Message;
 
-use crate::signal;
+use crate::{open_files, priority, proc, processes, signal};
 
 /// A message to show, with what fills it.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -76,26 +76,72 @@ impl fmt::Display for Text {
     }
 }
 
+/// A duration of weeks and days (upstream's `src/util.cpp`,
+/// `format_duration_for_display`).
+pub const WEEKS: Message = Message::new("%uw%ud");
+/// Of days and hours.
+pub const DAYS: Message = Message::new("%ud%02uh");
+/// Of hours, minutes and seconds.
+pub const HOURS: Message = Message::new("%u:%02u:%02u");
+/// Of minutes, seconds and centiseconds.
+pub const MINUTES: Message = Message::new("%u:%02u.%02u");
+
+/// `centiseconds` as upstream writes a process's processor time: in the
+/// two largest units it has, down to the hundredth of a second under an
+/// hour.
+#[must_use]
+pub fn duration(centiseconds: u64) -> Text {
+    let seconds = centiseconds / 100;
+    let (minutes, hours, days) = (seconds / 60, seconds / 3_600, seconds / 86_400);
+    let (message, values) = match (days / 7, days, hours, minutes) {
+        (weeks @ 1.., ..) => (WEEKS, [weeks, days % 7, 0]),
+        (0, 1.., ..) => (DAYS, [days, hours % 24, 0]),
+        (0, 0, 1.., _) => (HOURS, [hours, minutes % 60, seconds % 60]),
+        _ => (MINUTES, [minutes, seconds % 60, centiseconds % 100]),
+    };
+    let count = if message == WEEKS || message == DAYS {
+        2
+    } else {
+        3
+    };
+    let written: Vec<String> = values[..count].iter().map(u64::to_string).collect();
+    let arguments: Vec<&str> = written.iter().map(String::as_str).collect();
+    Text::with(message, &arguments)
+}
+
 /// Every message the crate can return: the confirmations and failures of
-/// a signal.
+/// a signal, the columns' titles, the processes' statuses and priorities,
+/// the open files' types and the durations.
 #[must_use]
 pub fn messages() -> Vec<Message> {
-    signal::messages()
+    let mut all = signal::messages();
+    all.extend(processes::messages());
+    all.extend(proc::stat::messages());
+    all.extend(priority::messages());
+    all.extend(open_files::messages());
+    all.extend([WEEKS, DAYS, HOURS, MINUTES]);
+    all
 }
 
 /// The note upstream gives its translators for `message`, where it gives
 /// one (its `/* xgettext: ... */` comments).
 #[must_use]
 pub fn note(message: Message) -> Option<&'static str> {
-    signal::note(message)
+    Some(match message {
+        WEEKS => "xgettext: weeks, days",
+        DAYS => "xgettext: days, hours (0 -> 23)",
+        HOURS => "xgettext: hours (0 -> 23), minutes, seconds",
+        MINUTES => "xgettext: minutes, seconds, centiseconds",
+        _ => return signal::note(message).or_else(|| processes::note(message)),
+    })
 }
 
 #[cfg(test)]
 mod tests {
     use atomos_gettext::Message;
 
-    use super::{Text, messages, note};
-    use crate::signal;
+    use super::{Text, duration, messages, note};
+    use crate::{processes, signal};
 
     #[test]
     fn a_text_fills_the_english_form_its_count_chooses() {
@@ -133,5 +179,42 @@ mod tests {
             Some("xgettext: primary alert message for ending single process")
         );
         assert_eq!(note(signal::CANNOT_KILL), None);
+        assert_eq!(
+            note(processes::Column::WaitingChannel.title()),
+            Some(
+                "xgettext: combined noun, the function the process is waiting in, see wchan ps(1)"
+            )
+        );
+        assert_eq!(note(super::DAYS), Some("xgettext: days, hours (0 -> 23)"));
+        assert_eq!(note(super::WEEKS), Some("xgettext: weeks, days"));
+        assert_eq!(
+            note(super::HOURS),
+            Some("xgettext: hours (0 -> 23), minutes, seconds")
+        );
+        assert_eq!(
+            note(super::MINUTES),
+            Some("xgettext: minutes, seconds, centiseconds")
+        );
+    }
+
+    #[test]
+    fn a_duration_is_written_in_its_two_largest_units_as_upstream() {
+        for (centiseconds, written) in [
+            (0, "0:00.00"),
+            (4_207, "0:42.07"),
+            (360_000 - 1, "59:59.99"),
+            (360_000, "1:00:00"),
+            (366_100, "1:01:01"),
+            (8_640_000, "1d00h"),
+            (8_640_000 * 6 + 360_000 * 5, "6d05h"),
+            (8_640_000 * 7, "1w0d"),
+            (8_640_000 * 23, "3w2d"),
+        ] {
+            assert_eq!(
+                duration(centiseconds).to_string(),
+                written,
+                "{centiseconds}"
+            );
+        }
     }
 }

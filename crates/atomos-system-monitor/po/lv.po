@@ -21,11 +21,127 @@ msgstr "Tips"
 msgid "Total"
 msgstr "Kopā"
 
+msgid "Free"
+msgstr "Brīvs"
+
 msgid "Available"
 msgstr "Pieejams"
 
 msgid "Used"
 msgstr "Izmantots"
+
+msgid "Preferences"
+msgstr "Iestatījumi"
+
+msgid "Resources"
+msgstr "Resursi"
+
+msgid "Behavior"
+msgstr "Uzvedība"
+
+msgid "_Update Interval in Seconds"
+msgstr "Atja_unošanas intervāls sekundēs"
+
+msgid "_Chart Data Points"
+msgstr "_Grafika datu punkti"
+
+msgid "Memory and Swap"
+msgstr "Atmiņa un maiņvieta"
+
+msgid "Show Memory and Swap in IEC"
+msgstr "Rādīt atmiņu un maiņvietu IEC vienībās"
+
+msgid "Network"
+msgstr "Tīkls"
+
+msgid "_Show Network Speed in Bits"
+msgstr "Rādīt tīkla ātrumu bito_s"
+
+msgid "Show Network _Totals in Bits"
+msgstr "Rādīt _tīkla kopsavilkums bitos"
+
+msgid "Processes"
+msgstr "Procesi"
+
+msgid "Enable _Smooth Refresh"
+msgstr "Aktivizēt gludeno at_svaidzinājumu"
+
+msgid "Alert Before Ending or _Force Stopping Processes"
+msgstr "Parādīt brīdinājumu pirms beigt vai _piespiedu kārtā apturēt procesus"
+
+msgid "_Divide CPU Usage by CPU Count"
+msgstr "_Dalīt CPU izmantojumu ar CPU skaitu"
+
+msgid "Show Memory in IEC"
+msgstr "Rādīt atmiņu IEC vienībās"
+
+msgid "File Systems"
+msgstr "Datņu sistēmas"
+
+msgid "Details"
+msgstr "Sīkāka informācija"
+
+msgid "Process ID"
+msgstr "Procesa ID"
+
+msgid "User"
+msgstr "Lietotājs"
+
+msgid "Status"
+msgstr "Statuss"
+
+msgid "Started"
+msgstr "Palaists"
+
+msgid "Priority"
+msgstr "Prioritāte"
+
+msgid "Usage"
+msgstr "Lietojums"
+
+msgid "CPU"
+msgstr "CPU"
+
+msgid "Memory"
+msgstr "Atmiņa"
+
+msgid "CPU Time"
+msgstr "CPU laiks"
+
+msgid "Virtual Memory"
+msgstr "Virtuālā atmiņa"
+
+msgid "Resident Memory"
+msgstr "Pastāvīgā atmiņa"
+
+msgid "Writable Memory"
+msgstr "Rakstāmā atmiņa"
+
+msgid "Shared Memory"
+msgstr "Koplietotā atmiņa"
+
+msgid "Security Context"
+msgstr "Drošības konteksts"
+
+msgid "Command Line"
+msgstr "Komandrinda"
+
+#. xgettext: combined noun, the function the process is waiting in, see wchan ps(1)
+msgid "Waiting Channel"
+msgstr "Gaidīšanas kanāls"
+
+msgid "Control Group"
+msgstr "Vadības grupa"
+
+msgid "_Properties"
+msgstr "Ī_pašības"
+
+msgid "_Memory Maps"
+msgstr "At_miņas kartes"
+
+#. Translators: this means 'Files that are open' (open is not a verb here)
+msgid "_Open Files"
+msgstr "_Atvērtās datnes"
 
 msgid "_Pause…"
 msgstr ""
@@ -42,24 +158,6 @@ msgstr "_Piespiedu apturēšana…"
 msgid "Search processes and users"
 msgstr "Meklēt procesus un lietotājus"
 
-msgid "Name"
-msgstr "Nosaukums"
-
-msgid "CPU"
-msgstr "CPU"
-
-msgid "ID"
-msgstr "ID"
-
-msgid "Memory"
-msgstr "Atmiņa"
-
-msgid "Disk Read"
-msgstr "Diska lasīšana"
-
-msgid "Disk Write"
-msgstr "Diska rakstīšana"
-
 msgctxt "interface"
 msgid "_End Process…"
 msgstr "B_eigt procesu…"
@@ -67,14 +165,8 @@ msgstr "B_eigt procesu…"
 msgid "More Actions"
 msgstr "Vairāk darbību"
 
-msgid "Memory and Swap"
-msgstr "Atmiņa un maiņvieta"
-
 msgid "Swap"
 msgstr "Maiņvieta"
-
-msgid "Network"
-msgstr "Tīkls"
 
 msgid "Receiving"
 msgstr "Saņem"
@@ -111,6 +203,21 @@ msgstr "Visi pro_cesi"
 
 msgid "_My Processes"
 msgstr "_Mani procesi"
+
+msgid "Show _Dependencies"
+msgstr "Rādīt _atkarības"
+
+msgid "Draw Charts as S_mooth Graphs"
+msgstr "Zīmēt diagrammas kā gludus grafus"
+
+msgid "_Draw CPU Chart as Stacked Area Chart"
+msgstr "Zīmēt CPU _diagrammu kā grēdotu laukuma diagrammu"
+
+msgid "Show Memory in Logarithmic Scale"
+msgstr "Rādīt atmiņu logaritmiskā skalā"
+
+msgid "Show _All File Systems"
+msgstr "Rādīt vis_as datņu sistēmas"
 
 msgid "_Refresh"
 msgstr "_Atsvaidzināt"
@@ -194,6 +301,91 @@ msgstr ""
 
 msgid "_Pause"
 msgstr ""
+
+msgid "Name"
+msgstr "Nosaukums"
+
+msgid "Nice"
+msgstr "Jaukums"
+
+msgid "ID"
+msgstr "ID"
+
+msgid "Disk Read Total"
+msgstr "Diska kopējā lasīšana"
+
+msgid "Disk Write Total"
+msgstr "Diska kopējā rakstīšana"
+
+msgid "Disk Read"
+msgstr "Diska lasīšana"
+
+msgid "Disk Write"
+msgstr "Diska rakstīšana"
+
+msgid "Running"
+msgstr "Strādā"
+
+msgid "Stopped"
+msgstr "Apturēts"
+
+msgid "Zombie"
+msgstr "Zombijs"
+
+msgid "Uninterruptible"
+msgstr "Nepārtraucams"
+
+msgid "Sleeping"
+msgstr "Guļošs"
+
+msgid "Very High"
+msgstr "Ļoti augsta"
+
+msgid "High"
+msgstr "Augsta"
+
+msgid "Normal"
+msgstr "Normāla"
+
+msgid "Low"
+msgstr "Zema"
+
+msgid "Very Low"
+msgstr "Ļoti zema"
+
+msgid "file"
+msgstr "datne"
+
+msgid "pipe"
+msgstr "caurule"
+
+msgid "IPv6 network connection"
+msgstr "IPv6 tīkla savienojums"
+
+msgid "IPv4 network connection"
+msgstr "IPv4 tīkla savienojums"
+
+msgid "local socket"
+msgstr "lokāla ligzda"
+
+msgid "unknown type"
+msgstr "nezināmais tips"
+
+#. xgettext: weeks, days
+msgid "%uw%ud"
+msgstr "%uw%ud"
+
+#. xgettext: days, hours (0 -> 23)
+msgid "%ud%02uh"
+msgstr "%ud%02uh"
+
+#. xgettext: hours (0 -> 23), minutes, seconds
+msgid "%u:%02u:%02u"
+msgstr "%u:%02u:%02u"
+
+#. xgettext: minutes, seconds, centiseconds
+msgid "%u:%02u.%02u"
+msgstr "%u:%02u.%02u"
 
 msgid "Keyboard Shortcuts"
 msgstr ""
@@ -314,6 +506,83 @@ msgstr "P_ar sistēmas pārraugu"
 msgid "Print version information and exit"
 msgstr ""
 
+msgid "Show the Processes tab"
+msgstr "Rādīt procesu cilni"
+
+msgid "Show the Resources tab"
+msgstr "Rādīt resursu cilni"
+
+msgid "Show the File Systems tab"
+msgstr "Rādīt datņu sistēmu cilni"
+
+msgid "Information Fields"
+msgstr "Informācijas lauki"
+
+#. Translators: process name and id
+msgid "%s (PID %u)"
+msgstr "%s (PID %u)"
+
+msgid "The process has ended"
+msgstr ""
+
+#. Translators: %s is why the process cannot be read, as the system says it.
+msgid "The process cannot be read: %s"
+msgstr ""
+
+msgid "Memory Maps"
+msgstr "Atmiņas kartes"
+
+msgid "Filename"
+msgstr "Datnes nosaukums"
+
+#. virtual memory start
+msgid "VM Start"
+msgstr "VA sākums"
+
+#. virtual memory end
+msgid "VM End"
+msgstr "VA beigas"
+
+#. virtual memory size
+msgid "VM Size"
+msgstr "VA izmērs"
+
+msgid "Flags"
+msgstr "Karogi"
+
+#. virtual memory offset
+msgid "VM Offset"
+msgstr "VA nobīde"
+
+#. memory that has not been modified since it has been allocated
+msgid "Private Clean"
+msgstr "Tīrā privātā"
+
+#. memory that has been modified since it has been allocated
+msgid "Private Dirty"
+msgstr "Aizņemtā privātā"
+
+#. shared memory that has not been modified since it has been allocated
+msgid "Shared Clean"
+msgstr "Brīvā koplietotā"
+
+#. shared memory that has been modified since it has been allocated
+msgid "Shared Dirty"
+msgstr "Aizņemtā koplietotā"
+
+msgid "Inode"
+msgstr "Inode"
+
+msgid "Open Files"
+msgstr "Atvērtās datnes"
+
+msgctxt "FD here means File Descriptor. Use a short translation if possible, and at most 2-3 characters"
+msgid "FD"
+msgstr "FD"
+
+msgid "Object"
+msgstr "Objekts"
+
 #. Translators: %d is the number of a processor, counted from one.
 msgid "CPU%d"
 msgstr "CPU%d"
@@ -332,6 +601,10 @@ msgstr "nav pieejams"
 #. Translators: %1$s is the size of the memory used, %2$s its percentage of the whole, %3$s the whole.
 msgid "%1$s (%2$s%%) of %3$s"
 msgstr ""
+
+#. Translators: color picker title, %s is CPU, Memory, Swap, Receiving, Sending
+msgid "Pick a Color for “%s”"
+msgstr "Izvēlieties “%s” krāsu"
 
 msgid "_Close"
 msgstr "_Aizvērt"
@@ -367,6 +640,22 @@ msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "Refresh"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Dependencies"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Properties"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Memory Maps"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Open Files"
 msgstr ""
 
 msgctxt "shortcuts dialog"
@@ -410,6 +699,10 @@ msgid "Open Menu"
 msgstr ""
 
 msgctxt "shortcuts dialog"
+msgid "Preferences"
+msgstr ""
+
+msgctxt "shortcuts dialog"
 msgid "Keyboard Shortcuts"
 msgstr ""
 
@@ -424,6 +717,21 @@ msgstr ""
 msgctxt "shortcuts dialog"
 msgid "Quit"
 msgstr ""
+
+msgid "Today %l∶%M %p"
+msgstr "Šodien %H.%M"
+
+msgid "Yesterday %l∶%M %p"
+msgstr "Vakar %H.%M"
+
+msgid "%a %l∶%M %p"
+msgstr "%a %H.%M"
+
+msgid "%b %d %l∶%M %p"
+msgstr "%d. %b, %H.%M"
+
+msgid "%b %d %Y"
+msgstr "%d. %b, %Y."
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "Monitor;System;Process;CPU;Memory;Network;History;Usage;Performance;Task;Manager;Activity;"
@@ -444,8 +752,152 @@ msgstr "Resursu grafiks dod ātru pārskatu pār datora resursiem — tīkla, at
 msgid "Saves the currently viewed tab"
 msgstr "Saglābāt tekošo cilni"
 
+msgid "The page the window shows when it opens: resources, processes or disks (the file systems). A page the command line asks for is shown without being saved here."
+msgstr ""
+
 msgid "Determines which processes to show."
 msgstr "Nosaka, kurus procesus parādīt."
+
+msgid "Every process (all), the person's own (user), or those that ran since the last update (active)."
+msgstr ""
+
+msgid "Show process dependencies in tree form"
+msgstr "Palaižot rādīt procesa atkarību koka kolonnu"
+
+msgid "Whether the processes are listed as a tree, each under the process that started it, rather than as a flat list."
+msgstr ""
+
+msgid "Solaris mode for CPU percentage"
+msgstr "Solaris režīms CPU noslogojumam"
+
+msgid "If TRUE, system-monitor operates in “Solaris mode” where a task’s CPU usage is divided by the total number of CPUs. Otherwise, it operates in “Irix mode”."
+msgstr "Ja PATIESS, sistēmas pārraugs darbojas “Solaris režīmā”, kur uzdevuma CPU slodze tiek dalīta ar kopējo CPU skaitu. Pretējā gadījumā darbojas “Irix režīmā”."
+
+msgid "Show memory in IEC"
+msgstr "Rādīt atmiņu IEC vienībās"
+
+msgid "Whether the processes' memory is written in binary units (KiB, MiB, GiB) rather than decimal ones (kB, MB, GB)."
+msgstr ""
+
+msgid "Enable/Disable smooth refresh"
+msgstr "Aktivēt/deaktivēt gludeno atjaunināšanu"
+
+msgid "Whether the processes' update interval grows, up to twice the one set, while updating them takes the System Monitor more than a fifth of a processor, and shrinks back once it does not."
+msgstr ""
+
+msgid "Show warning dialog when killing processes"
+msgstr "Parādīt brīdinājumu, pirms nogalināt procesus"
+
+msgid "Whether ending or force stopping processes asks first."
+msgstr ""
+
+msgid "Time in milliseconds between updates of the process view"
+msgstr "Laiks milisekundēs starp procesu skata atjauninājumiem"
+
+msgid "How often the list of processes is read anew, in milliseconds."
+msgstr ""
+
+msgid "Time in milliseconds between updates of the graphs"
+msgstr "Laiks milisekundēs starp atjauninājumiem grafā"
+
+msgid "How often the graphs take a point, in milliseconds."
+msgstr ""
+
+msgid "Time in milliseconds between updates of the devices list"
+msgstr "Laiks milisekundēs starp atjauninājumiem ierīču sarakstā"
+
+msgid "How often the list of file systems is read anew, in milliseconds."
+msgstr ""
+
+msgid "Time amount of data points in the resource graphs"
+msgstr "Datu punktu laika daudzums resursu grafikos"
+
+msgid "How many points each graph holds: its width in updates."
+msgstr ""
+
+msgid "Whether information about all file systems should be displayed"
+msgstr "Vai rādīt informāciju par visām datņu sistēmām"
+
+msgid "Whether to display information about all file systems (including types like “autofs” and “procfs”). Useful for getting a list of all currently mounted file systems."
+msgstr "Vai rādīt informāciju par visām datņu sistēmām (ieskaitot tipus “autofs” un “procfs”). Noder, lai saņemtu sarakstu ar visām piemontētam datņu sistēmām."
+
+msgid "Show CPU, Memory, Network, and Disk charts as smooth graphs using Bezier curves"
+msgstr "Rādīt CPU, atmiņas, tīkla  un disku diagrammas kā gludus grafus, izmantojot Bezjē līknes"
+
+msgid "If TRUE, system-monitor shows the CPU, Memory, Network, and Disk charts as smoothed graphs, otherwise as line charts."
+msgstr "Ja patiess, sistēmas pārraugs rādīs CPU, atmiņas, tīkla un diska diagrammas kā gludus grafus, citādi kā līniju diagrammas."
+
+msgid "Show CPU chart as stacked area chart"
+msgstr "Rādīt CPU diagrammu kā grēdotu laukuma diagrammu"
+
+msgid "If TRUE, system-monitor shows the CPU chart as a stacked area chart instead of a line chart."
+msgstr "Ja patiess, sistēmas pārraugs rādīs CPU diagrammu kā grēdota laukuma diagrammu, nevis kā līniju diagrammu."
+
+msgid "Show memory and swap in IEC"
+msgstr "Rādīt atmiņu un maiņvietu IEC vienībās"
+
+msgid "Whether the Resources page writes memory and swap in binary units (KiB, MiB, GiB) rather than decimal ones (kB, MB, GB)."
+msgstr ""
+
+msgid "Show memory in logarithmic scale"
+msgstr "Rādīt atmiņu logaritmiskā skalā"
+
+msgid "Whether the memory and swap graph is drawn on a logarithmic scale, so that a small use is seen beside a large whole."
+msgstr ""
+
+msgid "Show network traffic in bits"
+msgstr "Rādīt tīkla plūsmu bitos"
+
+msgid "Whether the network's speeds are written in bits a second rather than bytes."
+msgstr ""
+
+msgid "Show network totals in bits"
+msgstr "Rādīt tīkla kopsummas bitos"
+
+msgid "Whether the network's totals received and sent are written in bits rather than bytes."
+msgstr ""
+
+msgid "CPU colors"
+msgstr "CPU krāsas"
+
+msgid "The colour of each processor's line, in the processors' order, as CSS writes a colour; a processor beyond the list is drawn in the palette's colour for it."
+msgstr ""
+
+msgid "Default graph memory color"
+msgstr "Noklusējuma atmiņas grafika krāsa"
+
+msgid "The colour of the memory's line, as CSS writes a colour."
+msgstr ""
+
+msgid "Default graph swap color"
+msgstr "Noklusējuma maiņvietas grafika krāsa"
+
+msgid "The colour of the swap's line, as CSS writes a colour."
+msgstr ""
+
+msgid "Default graph incoming network traffic color"
+msgstr "Noklusējuma ienākošās tīkla plūsmas grafika krāsa"
+
+msgid "The colour of the line of what the network received, as CSS writes a colour."
+msgstr ""
+
+msgid "Default graph outgoing network traffic color"
+msgstr "Noklusējuma izejošās tīkla plūsmas grafika krāsa"
+
+msgid "The colour of the line of what the network sent, as CSS writes a colour."
+msgstr ""
+
+msgid "Default graph disk read color"
+msgstr "Noklusējuma diska lasīšanas grafika krāsa"
+
+msgid "The colour of the line of what the disks read, as CSS writes a colour."
+msgstr ""
+
+msgid "Default graph disk write color"
+msgstr "Noklusējuma diska rakstīšanas grafika krāsa"
+
+msgid "The colour of the line of what the disks wrote, as CSS writes a colour."
+msgstr ""
 
 msgid "Window width"
 msgstr ""
@@ -463,4 +915,46 @@ msgid "Window maximized"
 msgstr ""
 
 msgid "Whether the main window was maximised when it was last closed."
+msgstr ""
+
+msgid "Process view columns order"
+msgstr "Procesu skata kolonnu secība"
+
+msgid "The columns the list of processes shows, in the order shown, each by its word: name, user, status, virtual-memory, resident-memory, writable-memory, shared-memory, cpu, cpu-time, started, nice, pid, security-context, command-line, memory, waiting-channel, control-group, disk-read-total, disk-write-total, disk-read, disk-write, priority."
+msgstr ""
+
+msgid "The columns' widths"
+msgstr ""
+
+msgid "The width in pixels of each column a person resized, by its word, written when the window closes; a column not named takes the width its content asks."
+msgstr ""
+
+msgid "Process view sort column"
+msgstr "Procesu skata kārtošanas kolonna"
+
+msgid "The column the list of processes is sorted by, by its word."
+msgstr ""
+
+msgid "Process view sort order"
+msgstr "Procesu skata kārtošanas secība"
+
+msgid "Whether the list of processes is sorted from the largest value down."
+msgstr ""
+
+msgid "Disk view columns order"
+msgstr "Disku skata kolonnu secība"
+
+msgid "The columns the list of file systems shows, in the order shown, each by its word: device, directory, type, total, free, available, used."
+msgstr ""
+
+msgid "Disk view sort column"
+msgstr "Disku skata kārtošanas kolonna"
+
+msgid "The column the list of file systems is sorted by, by its word."
+msgstr ""
+
+msgid "Disk view sort order"
+msgstr "Disku skata kārtošanas secība"
+
+msgid "Whether the list of file systems is sorted from the largest value down."
 msgstr ""

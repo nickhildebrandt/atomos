@@ -12,12 +12,15 @@ processes. It is a Rust port of GNOME System Monitor.
 
 The window has three pages -- **Resources**, **Processes** and **File
 Systems** -- chosen at the top of the window or with Alt+1, Alt+2 and Alt+3.
-It opens at the page it showed when it was last closed.
+It opens at the page it showed when it was last closed, or at the page
+its command line names: `atomos-system-monitor -r` (Resources), `-p`
+(Processes) or `-f` (File Systems). A page the command line chose is not
+remembered as the one to open at next time.
 
 ## Resources
 
 Four graphs show the last minute, the newest value at the right, one
-point a second:
+point a second -- or as many points, as often, as the preferences say:
 
 - **CPU**: how busy each processor is, one line for each, in per cent of
   that processor. The legend under the graph names each line with its
@@ -34,6 +37,12 @@ point a second:
 - **Disk**: what the disks read and write each second, and the totals since
   the computer started.
 
+The view options beside the page's name choose how the graphs are drawn:
+as smooth curves or as straight lines from point to point, the processors'
+lines stacked into one area, and the memory and swap on a logarithmic
+scale, which spreads out the small values. Each choice is kept for the
+next time.
+
 The network graph counts the network interfaces that are a device of the
 machine, such as an Ethernet port or a Wi-Fi card. A VPN, a bridge, the
 interfaces of containers and virtual machines and the loopback interface
@@ -46,6 +55,9 @@ round steps, so the scale does not jump from one second to the next. The
 graphs keep recording while another page is shown, so switching pages
 leaves no gap in them.
 
+Each line's colour is the button beside its name in the legend: press it
+to pick another colour. The colour is kept for the next time.
+
 ## Processes
 
 The list shows the processes, by name, with how much of the processor each
@@ -53,6 +65,51 @@ uses, its process ID, its memory, and how much it reads from and writes to
 disk each second. Click a column's heading to sort by it, and again to
 reverse the order. The list is updated every few seconds; the process you
 selected stays selected and in view.
+
+### Choose the columns
+
+**Information Fields** in the view options, or right-clicking any
+column's heading, lists every column System Monitor can show; switch one
+on or off there. Drag a heading to move its column, and its edge to make it
+wider. The columns, their order, their widths and the column the list is
+sorted by are kept for the next time. Besides the columns shown at first,
+there are the process's user, its status, its virtual, resident, writable
+and shared memory, the processor time it has used, when it started, its
+nice value and priority, its security context, its command line, the
+kernel function it waits in, its control groups, and everything it has read
+and written since it started. In a narrow window only the name and the
+processor's share are shown; the other columns come back when the window
+is wider.
+
+### See which process started which
+
+**Show Dependencies** in the view options, or Ctrl+D, lists each process
+under the process that started it. A process whose parent is not listed --
+another user's, or one the search leaves out -- is listed at the top. The
+branch of the kernel's own threads is closed at first; click its arrow to
+open it.
+
+### Look into a process
+
+Select one process and choose from the menu beside **End Process**, or
+from the menu that right-clicking the process opens:
+
+- **Properties** (Alt+Return): its ID and user, when it started, its
+  priority and status, its use of the processor and of memory, its
+  security context, command line, the kernel function it waits in and its
+  control groups. The values are renewed with the list.
+- **Memory Maps** (Ctrl+M): each region of memory the process has mapped,
+  its addresses and permissions, the file it maps, and how much of it is
+  private or shared, clean or written to.
+- **Open Files** (Ctrl+O): each file, pipe and connection the process has
+  open, by its descriptor number. A network connection is named by its
+  addresses and ports, as numbers: System Monitor never asks a name server
+  who an address is, so looking at a process tells the network nothing.
+
+Memory maps and open files are shown only for your own processes: the
+system shows them to nobody but the process's owner. Both are read again
+every five seconds while they are open. Once the process has ended, the
+dialog says so and keeps what it showed last.
 
 The view options beside the main menu, shown on this page, choose which
 processes are listed. At first they are your own processes; the other
@@ -92,7 +149,8 @@ key:
 | **Resume** | Ctrl+C | Lets a paused process continue. |
 
 **End**, **Force Stop** and **Pause** ask first, naming the process, since
-each can lose data. Resume does not ask. Its key, Ctrl+C, resumes only
+each can lose data, unless the preferences turn the question off. Resume
+does not ask. Its key, Ctrl+C, resumes only
 while the list has the focus: in the search, Ctrl+C copies the text
 selected there, as everywhere else.
 
@@ -114,9 +172,38 @@ another process that took its number receiving the signal.
 The list shows each mounted file system once: its device, the folder it is
 mounted at, its type, and its total, available and used space, with a bar
 of how full it is. File systems that hold no data of their own, such as
-`/proc` and the kernel's other virtual file systems, are left out. A file
+`/proc` and the kernel's other virtual file systems, are left out, unless
+**Show All File Systems** in the view options lists them too. A file
 system whose space cannot be read, such as another user's mount, is left
-out too, without a warning.
+out, without a warning. **Information Fields** chooses the columns, among
+them the free space, which includes what only the administrator may use.
+
+## Preferences
+
+**Preferences** in the main menu, or Ctrl+, (Ctrl and the comma), sets
+for each page how often it is read, in seconds, and:
+
+- **Resources**: how many points a graph holds, whether memory and swap
+  are written in binary units (KiB, MiB, GiB), and whether the network's
+  speed and totals are written in bits. How the graphs are drawn is chosen
+  on the page itself, in its view options.
+- **Processes**: whether the update slows down while System Monitor itself
+  is busy (smooth refresh; turned off, the list is read at the chosen
+  interval again at once), whether ending or force-stopping a process asks
+  first, whether a process's share of the processor is divided by the
+  number of processors -- so that a process keeping one of eight busy shows
+  12.5 % rather than 100 % -- and whether memory is written in binary units.
+- **File Systems**: how often the list is read.
+
+Every change takes effect at once and is kept.
+
+## Not yet
+
+Changing a process's priority, and the processors it may run on, comes in
+a later version: System Monitor shows a process's nice value and priority,
+but does not change them yet. Nor does it search every process's open
+files at once, or show the systemd unit, session, seat and owner of a
+process.
 
 ## Keys
 
@@ -136,3 +223,8 @@ out too, without a warning.
 | Ctrl+K | Force-stops the selected process |
 | Ctrl+S | Pauses the selected process |
 | Ctrl+C | Resumes the selected process, in the list |
+| Ctrl+D | Lists the processes under the process that started them, or flat again |
+| Alt+Return | Shows the selected process's properties |
+| Ctrl+M | Shows the selected process's memory maps |
+| Ctrl+O | Shows the selected process's open files |
+| Ctrl+, | Opens Preferences |

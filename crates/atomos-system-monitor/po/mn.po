@@ -21,11 +21,127 @@ msgstr "Төрөл"
 msgid "Total"
 msgstr "Нийт"
 
+msgid "Free"
+msgstr ""
+
 msgid "Available"
 msgstr ""
 
 msgid "Used"
 msgstr "Хэрэглэгдсэн"
+
+msgid "Preferences"
+msgstr "Тохируулга"
+
+msgid "Resources"
+msgstr ""
+
+msgid "Behavior"
+msgstr "Байдал"
+
+msgid "_Update Interval in Seconds"
+msgstr ""
+
+msgid "_Chart Data Points"
+msgstr ""
+
+msgid "Memory and Swap"
+msgstr ""
+
+msgid "Show Memory and Swap in IEC"
+msgstr ""
+
+msgid "Network"
+msgstr ""
+
+msgid "_Show Network Speed in Bits"
+msgstr ""
+
+msgid "Show Network _Totals in Bits"
+msgstr ""
+
+msgid "Processes"
+msgstr ""
+
+msgid "Enable _Smooth Refresh"
+msgstr ""
+
+msgid "Alert Before Ending or _Force Stopping Processes"
+msgstr ""
+
+msgid "_Divide CPU Usage by CPU Count"
+msgstr ""
+
+msgid "Show Memory in IEC"
+msgstr ""
+
+msgid "File Systems"
+msgstr ""
+
+msgid "Details"
+msgstr ""
+
+msgid "Process ID"
+msgstr ""
+
+msgid "User"
+msgstr "Хэрэглэгч"
+
+msgid "Status"
+msgstr "Төлөв"
+
+msgid "Started"
+msgstr ""
+
+msgid "Priority"
+msgstr ""
+
+msgid "Usage"
+msgstr ""
+
+msgid "CPU"
+msgstr ""
+
+msgid "Memory"
+msgstr "Санах ой"
+
+msgid "CPU Time"
+msgstr ""
+
+msgid "Virtual Memory"
+msgstr ""
+
+msgid "Resident Memory"
+msgstr "Рездент санах ой"
+
+msgid "Writable Memory"
+msgstr ""
+
+msgid "Shared Memory"
+msgstr "Хамтын санах ой"
+
+msgid "Security Context"
+msgstr ""
+
+msgid "Command Line"
+msgstr ""
+
+#. xgettext: combined noun, the function the process is waiting in, see wchan ps(1)
+msgid "Waiting Channel"
+msgstr ""
+
+msgid "Control Group"
+msgstr ""
+
+msgid "_Properties"
+msgstr ""
+
+msgid "_Memory Maps"
+msgstr "_Санах ойн муж"
+
+#. Translators: this means 'Files that are open' (open is not a verb here)
+msgid "_Open Files"
+msgstr ""
 
 msgid "_Pause…"
 msgstr ""
@@ -42,24 +158,6 @@ msgstr ""
 msgid "Search processes and users"
 msgstr ""
 
-msgid "Name"
-msgstr "Нэр"
-
-msgid "CPU"
-msgstr ""
-
-msgid "ID"
-msgstr "Дугаар"
-
-msgid "Memory"
-msgstr "Санах ой"
-
-msgid "Disk Read"
-msgstr ""
-
-msgid "Disk Write"
-msgstr ""
-
 msgctxt "interface"
 msgid "_End Process…"
 msgstr ""
@@ -67,13 +165,7 @@ msgstr ""
 msgid "More Actions"
 msgstr ""
 
-msgid "Memory and Swap"
-msgstr ""
-
 msgid "Swap"
-msgstr ""
-
-msgid "Network"
 msgstr ""
 
 msgid "Receiving"
@@ -110,6 +202,21 @@ msgid "All Pro_cesses"
 msgstr ""
 
 msgid "_My Processes"
+msgstr ""
+
+msgid "Show _Dependencies"
+msgstr ""
+
+msgid "Draw Charts as S_mooth Graphs"
+msgstr ""
+
+msgid "_Draw CPU Chart as Stacked Area Chart"
+msgstr ""
+
+msgid "Show Memory in Logarithmic Scale"
+msgstr ""
+
+msgid "Show _All File Systems"
 msgstr ""
 
 msgid "_Refresh"
@@ -191,6 +298,91 @@ msgid "Stopping (pausing) processes can result in data loss, crashes, and system
 msgstr ""
 
 msgid "_Pause"
+msgstr ""
+
+msgid "Name"
+msgstr "Нэр"
+
+msgid "Nice"
+msgstr "Давуу эрх"
+
+msgid "ID"
+msgstr "Дугаар"
+
+msgid "Disk Read Total"
+msgstr ""
+
+msgid "Disk Write Total"
+msgstr ""
+
+msgid "Disk Read"
+msgstr ""
+
+msgid "Disk Write"
+msgstr ""
+
+msgid "Running"
+msgstr "Ажиллаж байна"
+
+msgid "Stopped"
+msgstr "Зогсоох"
+
+msgid "Zombie"
+msgstr ""
+
+msgid "Uninterruptible"
+msgstr ""
+
+msgid "Sleeping"
+msgstr "Унтуулах"
+
+msgid "Very High"
+msgstr ""
+
+msgid "High"
+msgstr ""
+
+msgid "Normal"
+msgstr ""
+
+msgid "Low"
+msgstr ""
+
+msgid "Very Low"
+msgstr ""
+
+msgid "file"
+msgstr ""
+
+msgid "pipe"
+msgstr ""
+
+msgid "IPv6 network connection"
+msgstr ""
+
+msgid "IPv4 network connection"
+msgstr ""
+
+msgid "local socket"
+msgstr ""
+
+msgid "unknown type"
+msgstr ""
+
+#. xgettext: weeks, days
+msgid "%uw%ud"
+msgstr ""
+
+#. xgettext: days, hours (0 -> 23)
+msgid "%ud%02uh"
+msgstr ""
+
+#. xgettext: hours (0 -> 23), minutes, seconds
+msgid "%u:%02u:%02u"
+msgstr ""
+
+#. xgettext: minutes, seconds, centiseconds
+msgid "%u:%02u.%02u"
 msgstr ""
 
 msgid "Keyboard Shortcuts"
@@ -308,6 +500,83 @@ msgstr ""
 msgid "Print version information and exit"
 msgstr ""
 
+msgid "Show the Processes tab"
+msgstr ""
+
+msgid "Show the Resources tab"
+msgstr ""
+
+msgid "Show the File Systems tab"
+msgstr ""
+
+msgid "Information Fields"
+msgstr ""
+
+#. Translators: process name and id
+msgid "%s (PID %u)"
+msgstr ""
+
+msgid "The process has ended"
+msgstr ""
+
+#. Translators: %s is why the process cannot be read, as the system says it.
+msgid "The process cannot be read: %s"
+msgstr ""
+
+msgid "Memory Maps"
+msgstr "Санах ойн муж"
+
+msgid "Filename"
+msgstr "Файлын нэр"
+
+#. virtual memory start
+msgid "VM Start"
+msgstr "VM-эхлэл"
+
+#. virtual memory end
+msgid "VM End"
+msgstr "VM-төгсгөл"
+
+#. virtual memory size
+msgid "VM Size"
+msgstr "VM-хэмжээ"
+
+msgid "Flags"
+msgstr "Төлвүүд"
+
+#. virtual memory offset
+msgid "VM Offset"
+msgstr "VM офсет"
+
+#. memory that has not been modified since it has been allocated
+msgid "Private Clean"
+msgstr ""
+
+#. memory that has been modified since it has been allocated
+msgid "Private Dirty"
+msgstr ""
+
+#. shared memory that has not been modified since it has been allocated
+msgid "Shared Clean"
+msgstr ""
+
+#. shared memory that has been modified since it has been allocated
+msgid "Shared Dirty"
+msgstr ""
+
+msgid "Inode"
+msgstr "Inode"
+
+msgid "Open Files"
+msgstr ""
+
+msgctxt "FD here means File Descriptor. Use a short translation if possible, and at most 2-3 characters"
+msgid "FD"
+msgstr ""
+
+msgid "Object"
+msgstr ""
+
 #. Translators: %d is the number of a processor, counted from one.
 msgid "CPU%d"
 msgstr ""
@@ -325,6 +594,10 @@ msgstr ""
 
 #. Translators: %1$s is the size of the memory used, %2$s its percentage of the whole, %3$s the whole.
 msgid "%1$s (%2$s%%) of %3$s"
+msgstr ""
+
+#. Translators: color picker title, %s is CPU, Memory, Swap, Receiving, Sending
+msgid "Pick a Color for “%s”"
 msgstr ""
 
 msgid "_Close"
@@ -361,6 +634,22 @@ msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "Refresh"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Dependencies"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Properties"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Memory Maps"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Open Files"
 msgstr ""
 
 msgctxt "shortcuts dialog"
@@ -404,6 +693,10 @@ msgid "Open Menu"
 msgstr ""
 
 msgctxt "shortcuts dialog"
+msgid "Preferences"
+msgstr ""
+
+msgctxt "shortcuts dialog"
 msgid "Keyboard Shortcuts"
 msgstr ""
 
@@ -417,6 +710,21 @@ msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "Quit"
+msgstr ""
+
+msgid "Today %l∶%M %p"
+msgstr ""
+
+msgid "Yesterday %l∶%M %p"
+msgstr ""
+
+msgid "%a %l∶%M %p"
+msgstr ""
+
+msgid "%b %d %l∶%M %p"
+msgstr ""
+
+msgid "%b %d %Y"
 msgstr ""
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
@@ -438,7 +746,151 @@ msgstr ""
 msgid "Saves the currently viewed tab"
 msgstr ""
 
+msgid "The page the window shows when it opens: resources, processes or disks (the file systems). A page the command line asks for is shown without being saved here."
+msgstr ""
+
 msgid "Determines which processes to show."
+msgstr ""
+
+msgid "Every process (all), the person's own (user), or those that ran since the last update (active)."
+msgstr ""
+
+msgid "Show process dependencies in tree form"
+msgstr ""
+
+msgid "Whether the processes are listed as a tree, each under the process that started it, rather than as a flat list."
+msgstr ""
+
+msgid "Solaris mode for CPU percentage"
+msgstr ""
+
+msgid "If TRUE, system-monitor operates in “Solaris mode” where a task’s CPU usage is divided by the total number of CPUs. Otherwise, it operates in “Irix mode”."
+msgstr ""
+
+msgid "Show memory in IEC"
+msgstr ""
+
+msgid "Whether the processes' memory is written in binary units (KiB, MiB, GiB) rather than decimal ones (kB, MB, GB)."
+msgstr ""
+
+msgid "Enable/Disable smooth refresh"
+msgstr ""
+
+msgid "Whether the processes' update interval grows, up to twice the one set, while updating them takes the System Monitor more than a fifth of a processor, and shrinks back once it does not."
+msgstr ""
+
+msgid "Show warning dialog when killing processes"
+msgstr ""
+
+msgid "Whether ending or force stopping processes asks first."
+msgstr ""
+
+msgid "Time in milliseconds between updates of the process view"
+msgstr ""
+
+msgid "How often the list of processes is read anew, in milliseconds."
+msgstr ""
+
+msgid "Time in milliseconds between updates of the graphs"
+msgstr ""
+
+msgid "How often the graphs take a point, in milliseconds."
+msgstr ""
+
+msgid "Time in milliseconds between updates of the devices list"
+msgstr ""
+
+msgid "How often the list of file systems is read anew, in milliseconds."
+msgstr ""
+
+msgid "Time amount of data points in the resource graphs"
+msgstr ""
+
+msgid "How many points each graph holds: its width in updates."
+msgstr ""
+
+msgid "Whether information about all file systems should be displayed"
+msgstr ""
+
+msgid "Whether to display information about all file systems (including types like “autofs” and “procfs”). Useful for getting a list of all currently mounted file systems."
+msgstr ""
+
+msgid "Show CPU, Memory, Network, and Disk charts as smooth graphs using Bezier curves"
+msgstr ""
+
+msgid "If TRUE, system-monitor shows the CPU, Memory, Network, and Disk charts as smoothed graphs, otherwise as line charts."
+msgstr ""
+
+msgid "Show CPU chart as stacked area chart"
+msgstr ""
+
+msgid "If TRUE, system-monitor shows the CPU chart as a stacked area chart instead of a line chart."
+msgstr ""
+
+msgid "Show memory and swap in IEC"
+msgstr ""
+
+msgid "Whether the Resources page writes memory and swap in binary units (KiB, MiB, GiB) rather than decimal ones (kB, MB, GB)."
+msgstr ""
+
+msgid "Show memory in logarithmic scale"
+msgstr ""
+
+msgid "Whether the memory and swap graph is drawn on a logarithmic scale, so that a small use is seen beside a large whole."
+msgstr ""
+
+msgid "Show network traffic in bits"
+msgstr ""
+
+msgid "Whether the network's speeds are written in bits a second rather than bytes."
+msgstr ""
+
+msgid "Show network totals in bits"
+msgstr ""
+
+msgid "Whether the network's totals received and sent are written in bits rather than bytes."
+msgstr ""
+
+msgid "CPU colors"
+msgstr ""
+
+msgid "The colour of each processor's line, in the processors' order, as CSS writes a colour; a processor beyond the list is drawn in the palette's colour for it."
+msgstr ""
+
+msgid "Default graph memory color"
+msgstr ""
+
+msgid "The colour of the memory's line, as CSS writes a colour."
+msgstr ""
+
+msgid "Default graph swap color"
+msgstr ""
+
+msgid "The colour of the swap's line, as CSS writes a colour."
+msgstr ""
+
+msgid "Default graph incoming network traffic color"
+msgstr ""
+
+msgid "The colour of the line of what the network received, as CSS writes a colour."
+msgstr ""
+
+msgid "Default graph outgoing network traffic color"
+msgstr ""
+
+msgid "The colour of the line of what the network sent, as CSS writes a colour."
+msgstr ""
+
+msgid "Default graph disk read color"
+msgstr ""
+
+msgid "The colour of the line of what the disks read, as CSS writes a colour."
+msgstr ""
+
+msgid "Default graph disk write color"
+msgstr ""
+
+msgid "The colour of the line of what the disks wrote, as CSS writes a colour."
 msgstr ""
 
 msgid "Window width"
@@ -457,4 +909,46 @@ msgid "Window maximized"
 msgstr ""
 
 msgid "Whether the main window was maximised when it was last closed."
+msgstr ""
+
+msgid "Process view columns order"
+msgstr ""
+
+msgid "The columns the list of processes shows, in the order shown, each by its word: name, user, status, virtual-memory, resident-memory, writable-memory, shared-memory, cpu, cpu-time, started, nice, pid, security-context, command-line, memory, waiting-channel, control-group, disk-read-total, disk-write-total, disk-read, disk-write, priority."
+msgstr ""
+
+msgid "The columns' widths"
+msgstr ""
+
+msgid "The width in pixels of each column a person resized, by its word, written when the window closes; a column not named takes the width its content asks."
+msgstr ""
+
+msgid "Process view sort column"
+msgstr ""
+
+msgid "The column the list of processes is sorted by, by its word."
+msgstr ""
+
+msgid "Process view sort order"
+msgstr ""
+
+msgid "Whether the list of processes is sorted from the largest value down."
+msgstr ""
+
+msgid "Disk view columns order"
+msgstr ""
+
+msgid "The columns the list of file systems shows, in the order shown, each by its word: device, directory, type, total, free, available, used."
+msgstr ""
+
+msgid "Disk view sort column"
+msgstr ""
+
+msgid "The column the list of file systems is sorted by, by its word."
+msgstr ""
+
+msgid "Disk view sort order"
+msgstr ""
+
+msgid "Whether the list of file systems is sorted from the largest value down."
 msgstr ""

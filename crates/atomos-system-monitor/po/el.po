@@ -21,11 +21,127 @@ msgstr "Τύπος"
 msgid "Total"
 msgstr "Σύνολο"
 
+msgid "Free"
+msgstr "Ελεύθερα"
+
 msgid "Available"
 msgstr "Διαθέσιμα"
 
 msgid "Used"
 msgstr "Σε χρήση"
+
+msgid "Preferences"
+msgstr "Προτιμήσεις"
+
+msgid "Resources"
+msgstr "Πόροι"
+
+msgid "Behavior"
+msgstr "Συμπεριφορά"
+
+msgid "_Update Interval in Seconds"
+msgstr "Διάστημα ανανέ_ωσης σε δευτερόλεπτα"
+
+msgid "_Chart Data Points"
+msgstr "Σημεία δεδομένων _γραφήματος"
+
+msgid "Memory and Swap"
+msgstr "Μνήμη και Swap"
+
+msgid "Show Memory and Swap in IEC"
+msgstr "Εμφάνιση μνήμης και swap σε IEC"
+
+msgid "Network"
+msgstr "Δίκτυο"
+
+msgid "_Show Network Speed in Bits"
+msgstr "_Εμφάνιση ταχύτητας δικτύου σε bits"
+
+msgid "Show Network _Totals in Bits"
+msgstr "Εμφάνιση των συνόλων του δικτύου σε bits"
+
+msgid "Processes"
+msgstr "Διεργασίες"
+
+msgid "Enable _Smooth Refresh"
+msgstr "Ενεργοποίηση ο_μαλής ανανέωσης"
+
+msgid "Alert Before Ending or _Force Stopping Processes"
+msgstr "Προειδοποίηση πριν τον τερματισμό ή _εξαναγκασμό διακοπής διεργασιών"
+
+msgid "_Divide CPU Usage by CPU Count"
+msgstr "_Διαίρεση χρήσης CPU με τον αριθμό CPU"
+
+msgid "Show Memory in IEC"
+msgstr "Εμφάνιση μνήμης σε IEC"
+
+msgid "File Systems"
+msgstr "Συστήματα αρχείων"
+
+msgid "Details"
+msgstr "Λεπτομέρειες"
+
+msgid "Process ID"
+msgstr "ID διεργασίας"
+
+msgid "User"
+msgstr "Χρήστης"
+
+msgid "Status"
+msgstr "Κατάσταση"
+
+msgid "Started"
+msgstr "Ξεκίνησε"
+
+msgid "Priority"
+msgstr "Προτεραιότητα"
+
+msgid "Usage"
+msgstr "Χρήση"
+
+msgid "CPU"
+msgstr "CPU"
+
+msgid "Memory"
+msgstr "Μνήμη"
+
+msgid "CPU Time"
+msgstr "Χρόνος CPU"
+
+msgid "Virtual Memory"
+msgstr "Εικονική μνήμη"
+
+msgid "Resident Memory"
+msgstr "Παραμένουσα μνήμη"
+
+msgid "Writable Memory"
+msgstr "Εγγράψιμη μνήμη"
+
+msgid "Shared Memory"
+msgstr "Κοινόχρηστη μνήμη"
+
+msgid "Security Context"
+msgstr "Περιβάλλον ασφάλειας"
+
+msgid "Command Line"
+msgstr "Γραμμή εντολών"
+
+#. xgettext: combined noun, the function the process is waiting in, see wchan ps(1)
+msgid "Waiting Channel"
+msgstr "Κανάλι αναμονής"
+
+msgid "Control Group"
+msgstr "Ομάδα ελέγχου"
+
+msgid "_Properties"
+msgstr "_Ιδιότητες"
+
+msgid "_Memory Maps"
+msgstr "_Χάρτες μνήμης"
+
+#. Translators: this means 'Files that are open' (open is not a verb here)
+msgid "_Open Files"
+msgstr "Ά_νοιγμα αρχείων"
 
 msgid "_Pause…"
 msgstr "_Παύση…"
@@ -42,24 +158,6 @@ msgstr "_Εξαναγκασμός διακοπής…"
 msgid "Search processes and users"
 msgstr "Αναζήτηση διεργασιών και χρηστών"
 
-msgid "Name"
-msgstr "Όνομα"
-
-msgid "CPU"
-msgstr "CPU"
-
-msgid "ID"
-msgstr "ID"
-
-msgid "Memory"
-msgstr "Μνήμη"
-
-msgid "Disk Read"
-msgstr "Ανάγνωση δίσκου"
-
-msgid "Disk Write"
-msgstr "Εγγραφή δίσκου"
-
 msgctxt "interface"
 msgid "_End Process…"
 msgstr "_Τερματισμός διεργασίας…"
@@ -67,14 +165,8 @@ msgstr "_Τερματισμός διεργασίας…"
 msgid "More Actions"
 msgstr "Περισσότερες ενέργειες"
 
-msgid "Memory and Swap"
-msgstr "Μνήμη και Swap"
-
 msgid "Swap"
 msgstr "Swap"
-
-msgid "Network"
-msgstr "Δίκτυο"
 
 msgid "Receiving"
 msgstr "Λήψη"
@@ -111,6 +203,21 @@ msgstr "Ό_λες οι διεργασίες"
 
 msgid "_My Processes"
 msgstr "Οι διεργασίες _μου"
+
+msgid "Show _Dependencies"
+msgstr "Εμφάνιση _εξαρτήσεων"
+
+msgid "Draw Charts as S_mooth Graphs"
+msgstr "Σχεδίαση διαγραμμάτων ως ο_μαλών γραφημάτων"
+
+msgid "_Draw CPU Chart as Stacked Area Chart"
+msgstr "_Σχεδίαση γραφήματος CPU ως γραφήματος στοιβαγμένης περιοχής"
+
+msgid "Show Memory in Logarithmic Scale"
+msgstr "Εμφάνιση μνήμης σε λογαριθμική κλίμακα"
+
+msgid "Show _All File Systems"
+msgstr "Εμφάνιση όλ_ων των συστημάτων αρχείων"
 
 msgid "_Refresh"
 msgstr "Α_νανέωση"
@@ -192,6 +299,91 @@ msgstr "Η διακοπή (παύση) διεργασιών μπορεί να π
 
 msgid "_Pause"
 msgstr "_Παύση"
+
+msgid "Name"
+msgstr "Όνομα"
+
+msgid "Nice"
+msgstr "Nice"
+
+msgid "ID"
+msgstr "ID"
+
+msgid "Disk Read Total"
+msgstr "Σύνολο ανάγνωσης δίσκου"
+
+msgid "Disk Write Total"
+msgstr "Σύνολο εγγραφής δίσκου"
+
+msgid "Disk Read"
+msgstr "Ανάγνωση δίσκου"
+
+msgid "Disk Write"
+msgstr "Εγγραφή δίσκου"
+
+msgid "Running"
+msgstr "Σε εκτέλεση"
+
+msgid "Stopped"
+msgstr "Σταματημένη"
+
+msgid "Zombie"
+msgstr "Ζόμπι"
+
+msgid "Uninterruptible"
+msgstr "Αδιάλειπτη"
+
+msgid "Sleeping"
+msgstr "Κοιμάται"
+
+msgid "Very High"
+msgstr "Πολύ υψηλή"
+
+msgid "High"
+msgstr "Υψηλή"
+
+msgid "Normal"
+msgstr "Κανονική"
+
+msgid "Low"
+msgstr "Χαμηλή"
+
+msgid "Very Low"
+msgstr "Πολύ χαμηλή"
+
+msgid "file"
+msgstr "αρχείο"
+
+msgid "pipe"
+msgstr "διοχέτευση"
+
+msgid "IPv6 network connection"
+msgstr "Σύνδεση δικτύου IPv6"
+
+msgid "IPv4 network connection"
+msgstr "Σύνδεση δικτύου IPv4"
+
+msgid "local socket"
+msgstr "τοπική υποδοχή"
+
+msgid "unknown type"
+msgstr "άγνωστος τύπος"
+
+#. xgettext: weeks, days
+msgid "%uw%ud"
+msgstr "%uw%ud"
+
+#. xgettext: days, hours (0 -> 23)
+msgid "%ud%02uh"
+msgstr "%ud%02uh"
+
+#. xgettext: hours (0 -> 23), minutes, seconds
+msgid "%u:%02u:%02u"
+msgstr "%u:%02u:%02u"
+
+#. xgettext: minutes, seconds, centiseconds
+msgid "%u:%02u.%02u"
+msgstr "%u:%02u.%02u"
 
 msgid "Keyboard Shortcuts"
 msgstr ""
@@ -318,6 +510,83 @@ msgstr "_Περί Παρακολούθησης συστήματος"
 msgid "Print version information and exit"
 msgstr ""
 
+msgid "Show the Processes tab"
+msgstr "Εμφάνιση της καρτέλας των διεργασιών"
+
+msgid "Show the Resources tab"
+msgstr "Εμφάνιση της καρτέλας των πόρων"
+
+msgid "Show the File Systems tab"
+msgstr "Εμφάνιση της καρτέλας των συστημάτων αρχείων"
+
+msgid "Information Fields"
+msgstr "Πεδία πληροφορίας"
+
+#. Translators: process name and id
+msgid "%s (PID %u)"
+msgstr "%s (PID %u)"
+
+msgid "The process has ended"
+msgstr ""
+
+#. Translators: %s is why the process cannot be read, as the system says it.
+msgid "The process cannot be read: %s"
+msgstr ""
+
+msgid "Memory Maps"
+msgstr "Χάρτες μνήμης"
+
+msgid "Filename"
+msgstr "Όνομα αρχείου"
+
+#. virtual memory start
+msgid "VM Start"
+msgstr "VM αρχή"
+
+#. virtual memory end
+msgid "VM End"
+msgstr "VM τέλος"
+
+#. virtual memory size
+msgid "VM Size"
+msgstr "VM μέγεθος"
+
+msgid "Flags"
+msgstr "Σημαίες"
+
+#. virtual memory offset
+msgid "VM Offset"
+msgstr "VM μετατόπιση"
+
+#. memory that has not been modified since it has been allocated
+msgid "Private Clean"
+msgstr "Ιδιωτική καθαρή"
+
+#. memory that has been modified since it has been allocated
+msgid "Private Dirty"
+msgstr "Ιδιωτική τροποποιημένη"
+
+#. shared memory that has not been modified since it has been allocated
+msgid "Shared Clean"
+msgstr "Κοινόχρηστη καθαρή"
+
+#. shared memory that has been modified since it has been allocated
+msgid "Shared Dirty"
+msgstr "Κοινόχρηστη τροποποιημένη"
+
+msgid "Inode"
+msgstr "Inode"
+
+msgid "Open Files"
+msgstr "Άνοιγμα αρχείων"
+
+msgctxt "FD here means File Descriptor. Use a short translation if possible, and at most 2-3 characters"
+msgid "FD"
+msgstr "FD"
+
+msgid "Object"
+msgstr "Αντικείμενο"
+
 #. Translators: %d is the number of a processor, counted from one.
 msgid "CPU%d"
 msgstr "CPU%d"
@@ -336,6 +605,10 @@ msgstr "μη διαθέσιμη"
 #. Translators: %1$s is the size of the memory used, %2$s its percentage of the whole, %3$s the whole.
 msgid "%1$s (%2$s%%) of %3$s"
 msgstr ""
+
+#. Translators: color picker title, %s is CPU, Memory, Swap, Receiving, Sending
+msgid "Pick a Color for “%s”"
+msgstr "Επιλέξτε ένα χρώμα για «%s»"
 
 msgid "_Close"
 msgstr "_Κλείσιμο"
@@ -372,6 +645,22 @@ msgstr "Αναζήτηση"
 msgctxt "shortcuts dialog"
 msgid "Refresh"
 msgstr "Ανανέωση"
+
+msgctxt "shortcuts dialog"
+msgid "Dependencies"
+msgstr "Εξαρτήσεις"
+
+msgctxt "shortcuts dialog"
+msgid "Properties"
+msgstr "Ιδιότητες"
+
+msgctxt "shortcuts dialog"
+msgid "Memory Maps"
+msgstr "Χάρτες μνήμης"
+
+msgctxt "shortcuts dialog"
+msgid "Open Files"
+msgstr "Ανοιχτά αρχεία"
 
 msgctxt "shortcuts dialog"
 msgid "Send Stop (Pause) Signal"
@@ -414,6 +703,10 @@ msgid "Open Menu"
 msgstr "Άνοιγμα μενού"
 
 msgctxt "shortcuts dialog"
+msgid "Preferences"
+msgstr "Προτιμήσεις"
+
+msgctxt "shortcuts dialog"
 msgid "Keyboard Shortcuts"
 msgstr "Συντομεύσεις πληκτρολογίου"
 
@@ -428,6 +721,21 @@ msgstr "Κλείσιμο παραθύρου"
 msgctxt "shortcuts dialog"
 msgid "Quit"
 msgstr "Έξοδος"
+
+msgid "Today %l∶%M %p"
+msgstr "Σήμερα %l:%M %p"
+
+msgid "Yesterday %l∶%M %p"
+msgstr "Χθες %l:%M %p"
+
+msgid "%a %l∶%M %p"
+msgstr "%a %l∶%M %p"
+
+msgid "%b %d %l∶%M %p"
+msgstr "%b %d %l∶%M %p"
+
+msgid "%b %d %Y"
+msgstr "%b %d %Y"
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "Monitor;System;Process;CPU;Memory;Network;History;Usage;Performance;Task;Manager;Activity;"
@@ -448,8 +756,152 @@ msgstr "Το γράφημα πόρων σας δείχνει μια γρήγορ
 msgid "Saves the currently viewed tab"
 msgstr "Αποθηκεύει την τρέχουσα προβαλλόμενη καρτέλα"
 
+msgid "The page the window shows when it opens: resources, processes or disks (the file systems). A page the command line asks for is shown without being saved here."
+msgstr ""
+
 msgid "Determines which processes to show."
 msgstr "Καθορίζει ποιες διεργασίες να εμφανίζονται."
+
+msgid "Every process (all), the person's own (user), or those that ran since the last update (active)."
+msgstr ""
+
+msgid "Show process dependencies in tree form"
+msgstr "Εμφάνιση εξαρτήσεων διεργασιών σε μορφή δέντρου"
+
+msgid "Whether the processes are listed as a tree, each under the process that started it, rather than as a flat list."
+msgstr ""
+
+msgid "Solaris mode for CPU percentage"
+msgstr "Λειτουργία Solaris για το ποσοστό της CPU"
+
+msgid "If TRUE, system-monitor operates in “Solaris mode” where a task’s CPU usage is divided by the total number of CPUs. Otherwise, it operates in “Irix mode”."
+msgstr "Αν αληθές, τότε η παρακολούθηση συστήματος λειτουργεί σε «κατάσταση Solaris» όπου μια εργασία διαιρείται από τον συνολικό αριθμό των επεξεργαστών του συστήματος. Διαφορετικά, λειτουργεί σε «κατάσταση Irix»."
+
+msgid "Show memory in IEC"
+msgstr "Εμφάνιση μνήμης σε IEC"
+
+msgid "Whether the processes' memory is written in binary units (KiB, MiB, GiB) rather than decimal ones (kB, MB, GB)."
+msgstr ""
+
+msgid "Enable/Disable smooth refresh"
+msgstr "Ενεργοποίηση/Απενεργοποίηση ομαλής ανανέωσης"
+
+msgid "Whether the processes' update interval grows, up to twice the one set, while updating them takes the System Monitor more than a fifth of a processor, and shrinks back once it does not."
+msgstr ""
+
+msgid "Show warning dialog when killing processes"
+msgstr "Εμφάνιση διαλόγου προειδοποίησης κατά τoν βίαιο τερματισμό διεργασιών"
+
+msgid "Whether ending or force stopping processes asks first."
+msgstr ""
+
+msgid "Time in milliseconds between updates of the process view"
+msgstr "Χρόνος σε χιλιοστά δευτερολέπτου ανάμεσα στις ενημερώσεις της προβολής διεργασιών"
+
+msgid "How often the list of processes is read anew, in milliseconds."
+msgstr ""
+
+msgid "Time in milliseconds between updates of the graphs"
+msgstr "Χρόνος σε χιλιοστά δευτερολέπτου ανάμεσα στις ενημερώσεις γραφημάτων"
+
+msgid "How often the graphs take a point, in milliseconds."
+msgstr ""
+
+msgid "Time in milliseconds between updates of the devices list"
+msgstr "Χρόνος σε χιλιοστά δευτερολέπτου ανάμεσα στις ενημερώσεις λίστας συσκευών"
+
+msgid "How often the list of file systems is read anew, in milliseconds."
+msgstr ""
+
+msgid "Time amount of data points in the resource graphs"
+msgstr "Χρονική ποσότητα σημείων δεδομένων στα γραφήματα πόρων"
+
+msgid "How many points each graph holds: its width in updates."
+msgstr ""
+
+msgid "Whether information about all file systems should be displayed"
+msgstr "Αν θα προβάλλονται πληροφορίες για όλα τα συστήματα αρχείων"
+
+msgid "Whether to display information about all file systems (including types like “autofs” and “procfs”). Useful for getting a list of all currently mounted file systems."
+msgstr "Εάν θα εμφανίζονται πληροφορίες για όλα τα συστήματα αρχείων (συμπεριλαμβανομένων τύπων όπως «autofs» και «procfs»). Χρήσιμο για τη λήψη μιας λίστας όλων των τρεχόντων προσαρτημένων συστημάτων αρχείων."
+
+msgid "Show CPU, Memory, Network, and Disk charts as smooth graphs using Bezier curves"
+msgstr "Εμφάνιση διαγραμμάτων CPU, μνήμης, δικτύου και δίσκου ως ομαλοποιημένων διαγραμμάτων χρησιμοποιώντας καμπύλες Bezier"
+
+msgid "If TRUE, system-monitor shows the CPU, Memory, Network, and Disk charts as smoothed graphs, otherwise as line charts."
+msgstr "Αν είναι TRUE, η παρακολούθηση συστήματος εμφανίζει τα διαγράμματα CPU, μνήμης, δικτύου και δίσκου ως ομαλοποιημένα γραφήματα, διαφορετικά ως γραμμικά γραφήματα."
+
+msgid "Show CPU chart as stacked area chart"
+msgstr "Εμφάνιση γραφήματος CPU ως γραφήματος στοιβαγμένης περιοχής"
+
+msgid "If TRUE, system-monitor shows the CPU chart as a stacked area chart instead of a line chart."
+msgstr "Αν αληθές, η παρακολούθηση του συστήματος εμφανίζει το γράφημα CPU ως γράφημα στοιβαγμένης επιφάνειας αντί για γραμμικό γράφημα."
+
+msgid "Show memory and swap in IEC"
+msgstr "Εμφάνιση μνήμης και swap σε IEC"
+
+msgid "Whether the Resources page writes memory and swap in binary units (KiB, MiB, GiB) rather than decimal ones (kB, MB, GB)."
+msgstr ""
+
+msgid "Show memory in logarithmic scale"
+msgstr "Εμφάνιση μνήμης σε λογαριθμική κλίμακα"
+
+msgid "Whether the memory and swap graph is drawn on a logarithmic scale, so that a small use is seen beside a large whole."
+msgstr ""
+
+msgid "Show network traffic in bits"
+msgstr "Εμφάνιση της κίνησης του δικτύου σε bits"
+
+msgid "Whether the network's speeds are written in bits a second rather than bytes."
+msgstr ""
+
+msgid "Show network totals in bits"
+msgstr "Εμφάνιση των συνόλων του δικτύου σε bits"
+
+msgid "Whether the network's totals received and sent are written in bits rather than bytes."
+msgstr ""
+
+msgid "CPU colors"
+msgstr "Χρώματα CPU"
+
+msgid "The colour of each processor's line, in the processors' order, as CSS writes a colour; a processor beyond the list is drawn in the palette's colour for it."
+msgstr ""
+
+msgid "Default graph memory color"
+msgstr "Προεπιλεγμένο χρώμα γραφήματος μνήμης"
+
+msgid "The colour of the memory's line, as CSS writes a colour."
+msgstr ""
+
+msgid "Default graph swap color"
+msgstr "Προεπιλεγμένο χρώμα γραφήματος swap"
+
+msgid "The colour of the swap's line, as CSS writes a colour."
+msgstr ""
+
+msgid "Default graph incoming network traffic color"
+msgstr "Προεπιλεγμένο χρώμα γραφήματος εισερχομένων δικτύου"
+
+msgid "The colour of the line of what the network received, as CSS writes a colour."
+msgstr ""
+
+msgid "Default graph outgoing network traffic color"
+msgstr "Προεπιλεγμένο χρώμα γραφήματος εξερχομένων δικτύου"
+
+msgid "The colour of the line of what the network sent, as CSS writes a colour."
+msgstr ""
+
+msgid "Default graph disk read color"
+msgstr "Προεπιλεγμένο χρώμα διαγράμματος ανάγνωσης δίσκου"
+
+msgid "The colour of the line of what the disks read, as CSS writes a colour."
+msgstr ""
+
+msgid "Default graph disk write color"
+msgstr "Προεπιλεγμένο χρώμα διαγράμματος εγγραφής δίσκου"
+
+msgid "The colour of the line of what the disks wrote, as CSS writes a colour."
+msgstr ""
 
 msgid "Window width"
 msgstr ""
@@ -467,4 +919,46 @@ msgid "Window maximized"
 msgstr ""
 
 msgid "Whether the main window was maximised when it was last closed."
+msgstr ""
+
+msgid "Process view columns order"
+msgstr "Σειρά στηλών προβολής διεργασιών"
+
+msgid "The columns the list of processes shows, in the order shown, each by its word: name, user, status, virtual-memory, resident-memory, writable-memory, shared-memory, cpu, cpu-time, started, nice, pid, security-context, command-line, memory, waiting-channel, control-group, disk-read-total, disk-write-total, disk-read, disk-write, priority."
+msgstr ""
+
+msgid "The columns' widths"
+msgstr ""
+
+msgid "The width in pixels of each column a person resized, by its word, written when the window closes; a column not named takes the width its content asks."
+msgstr ""
+
+msgid "Process view sort column"
+msgstr "Στήλη ταξινόμησης προβολής διεργασιών"
+
+msgid "The column the list of processes is sorted by, by its word."
+msgstr ""
+
+msgid "Process view sort order"
+msgstr "Σειρά ταξινόμησης προβολής διεργασιών"
+
+msgid "Whether the list of processes is sorted from the largest value down."
+msgstr ""
+
+msgid "Disk view columns order"
+msgstr "Σειρά στηλών προβολής δίσκου"
+
+msgid "The columns the list of file systems shows, in the order shown, each by its word: device, directory, type, total, free, available, used."
+msgstr ""
+
+msgid "Disk view sort column"
+msgstr "Στήλη ταξινόμησης προβολής δίσκου"
+
+msgid "The column the list of file systems is sorted by, by its word."
+msgstr ""
+
+msgid "Disk view sort order"
+msgstr "Σειρά ταξινόμησης προβολής δίσκου"
+
+msgid "Whether the list of file systems is sorted from the largest value down."
 msgstr ""

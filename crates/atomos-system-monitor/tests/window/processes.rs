@@ -12,7 +12,7 @@ use atomos_system_monitor::file_system::FileSystem;
 use atomos_system_monitor::process::Process;
 use atomos_system_monitor::processes_page::order;
 use atomos_system_monitor::window::Window;
-use atomos_system_monitor_model::processes::{Column, Shown};
+use atomos_system_monitor_model::processes::Column;
 
 use super::source::CARGO;
 use super::{read, said, scripted, settled};
@@ -32,13 +32,27 @@ pub(crate) fn processes_tests() -> Vec<Test> {
     ]
 }
 
+/// Every process of the scripted machine, as the list shows them all: the
+/// busiest first, equal shares in the order of their IDs, reversed with the
+/// order.
+const ALL: [&str; 8] = [
+    "firefox",
+    "gnome-shell",
+    "sshd",
+    "cargo",
+    "kworker/0:1",
+    "bash",
+    "kthreadd",
+    "systemd",
+];
+
 /// The rows' names, in the order shown.
 fn names(window: &Window) -> Vec<String> {
     window
         .processes_page()
         .rows()
         .iter()
-        .map(atomos_system_monitor::process::Process::name)
+        .map(|row| row.text(Column::Name))
         .collect()
 }
 
@@ -58,15 +72,15 @@ fn own() {
     let rows = window.processes_page().rows();
     let firefox = &rows[0];
     assert_eq!(firefox.pid(), 1290);
-    assert_eq!(firefox.id(), "1290");
-    assert_eq!(firefox.cpu(), "15.0 %");
-    assert_eq!(firefox.memory(), "1.1\u{a0}GB");
-    assert_eq!(firefox.disk_read(), "\u{2014}");
-    assert_eq!(firefox.disk_write(), "\u{2014}");
-    assert_eq!(rows[1].disk_read(), "2.0\u{a0}MB/s");
-    assert_eq!(rows[2].disk_write(), "250.0\u{a0}kB/s");
+    assert_eq!(firefox.text(Column::Pid), "1290");
+    assert_eq!(firefox.text(Column::Cpu), "15.0 %");
+    assert_eq!(firefox.text(Column::Memory), "1.1\u{a0}GB");
+    assert_eq!(firefox.text(Column::DiskRead), "\u{2014}");
+    assert_eq!(firefox.text(Column::DiskWrite), "\u{2014}");
+    assert_eq!(rows[1].text(Column::DiskRead), "2.0\u{a0}MB/s");
+    assert_eq!(rows[2].text(Column::DiskWrite), "250.0\u{a0}kB/s");
     assert_eq!(firefox.arguments(), "/usr/bin/firefox --scripted");
-    assert_eq!(rows[2].cpu(), "1.2 %");
+    assert_eq!(rows[2].text(Column::Cpu), "1.2 %");
     window.destroy();
 }
 
@@ -74,14 +88,12 @@ fn own() {
 fn whose() {
     let window = scripted();
     show_whose(&window, "all");
+    assert_eq!(names(&window), ALL);
+    show_whose(&window, "active");
     assert_eq!(
         names(&window),
-        // Equal shares are in the order of their IDs, reversed with the
-        // order.
-        ["firefox", "gnome-shell", "sshd", "cargo", "bash", "systemd"]
+        ["firefox", "gnome-shell", "sshd", "cargo", "kworker/0:1"]
     );
-    show_whose(&window, "active");
-    assert_eq!(names(&window), ["firefox", "gnome-shell", "sshd", "cargo"]);
     show_whose(&window, "user");
     assert_eq!(names(&window), ["firefox", "gnome-shell", "cargo"]);
     window.destroy();
@@ -97,10 +109,7 @@ fn search() {
         ("bob", vec!["sshd", "bash"]),
         ("1305", vec!["cargo"]),
         ("nothing at all", vec![]),
-        (
-            "",
-            vec!["firefox", "gnome-shell", "sshd", "cargo", "bash", "systemd"],
-        ),
+        ("", ALL.to_vec()),
     ] {
         entry.set_text(query);
         super::until("the search is applied", || names(&window) == found);
@@ -116,12 +125,30 @@ fn columns() {
     page.sort_by(Column::Name, gtk::SortType::Ascending);
     assert_eq!(
         names(&window),
-        ["bash", "cargo", "firefox", "gnome-shell", "sshd", "systemd"]
+        [
+            "bash",
+            "cargo",
+            "firefox",
+            "gnome-shell",
+            "kthreadd",
+            "kworker/0:1",
+            "sshd",
+            "systemd"
+        ]
     );
     page.sort_by(Column::Pid, gtk::SortType::Descending);
     assert_eq!(
         names(&window),
-        ["bash", "sshd", "cargo", "firefox", "gnome-shell", "systemd"]
+        [
+            "bash",
+            "sshd",
+            "cargo",
+            "firefox",
+            "gnome-shell",
+            "kworker/0:1",
+            "kthreadd",
+            "systemd"
+        ]
     );
     page.sort_by(Column::Memory, gtk::SortType::Descending);
     assert_eq!(names(&window)[0], "firefox");
@@ -185,15 +212,16 @@ fn search_action() {
 }
 
 /// An item made without its process -- as GObject lets any be made --
-/// sorts before every process, is shown nowhere and is signalled never;
-/// a column's order holds anything but a process equal to all.
+/// sorts before every process, shows no text and is signalled never; a
+/// column's order holds anything but a process equal to all.
 fn valueless() {
     let window = scripted();
     let rows = window.processes_page().rows();
     let empty: Process = glib::Object::new();
     assert_eq!(empty.compared(&rows[0], Column::Name), Ordering::Less);
     assert_eq!(rows[0].compared(&empty, Column::Name), Ordering::Greater);
-    assert!(!empty.is_shown(Shown::All, super::source::ADA, ""));
+    assert_eq!(empty.text(Column::Name), "");
+    assert!(empty.value().is_none());
     assert!(empty.target().is_none());
     let other: FileSystem = glib::Object::new();
     assert_eq!(
@@ -213,7 +241,7 @@ fn unknown_whose() {
     let window = scripted();
     let page = window.processes_page();
     page.set_whose("all");
-    assert_eq!(page.rows().len(), 6);
+    assert_eq!(page.rows().len(), ALL.len());
     page.set_whose("everybody");
     assert_eq!(page.whose(), "everybody");
     assert_eq!(names(&window), ["firefox", "gnome-shell", "cargo"]);

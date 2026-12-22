@@ -6,7 +6,9 @@
 //! reached by keyboard; and the window held to the rulebook's interaction
 //! patterns (§23).
 
+use std::cell::Cell;
 use std::path::Path;
+use std::rc::Rc;
 
 use adw::prelude::*;
 use atomos_desktop_kit::{help, program};
@@ -14,6 +16,7 @@ use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::{accessibility, conformance, layout, picture, translations};
 use atomos_system_monitor::application::{self, PROGRAM};
 use atomos_system_monitor::keys;
+use atomos_system_monitor::settings::keys::CURRENT_TAB;
 use atomos_system_monitor::window::Window;
 
 use super::{golden, registered, said, scripted_half_minute, settled, window};
@@ -29,6 +32,10 @@ pub(crate) fn pages_tests() -> Vec<Test> {
         Test::new("the_window_keeps_the_interaction_patterns", conforms),
         Test::new("the_primary_menu_chooses_whose_processes", primary_menu),
         Test::new("a_window_without_a_source_stays_empty", sourceless),
+        Test::new(
+            "a_page_kept_elsewhere_is_shown_and_not_written_again",
+            kept_elsewhere,
+        ),
     ]
 }
 
@@ -37,7 +44,7 @@ const PAGES: [&str; 3] = ["resources", "processes", "disks"];
 
 /// `window` on `page`, drawn and named, compared with the goldens of
 /// `topic`.
-fn compared(window: &Window, page: &str, topic: &str) {
+pub(crate) fn compared(window: &Window, page: &str, topic: &str) {
     WidgetExt::activate_action(window, "win.show-page", Some(&page.to_variant()))
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     picture::presented(window).unwrap_or_else(|error| panic!("{}", said(&error)));
@@ -88,6 +95,17 @@ fn smallest() {
 
 /// The Processes page and the Resources page in German.
 fn german() {
+    in_german(|| {
+        let window = scripted_half_minute();
+        compared(&window, "processes", "german");
+        compared(&window, "resources", "german");
+        window.destroy();
+    });
+}
+
+/// Runs `shown` with the messages in German, from the catalogue as it is
+/// compiled; the messages go back to English whatever it finds.
+pub(crate) fn in_german(shown: impl FnOnce()) {
     let compiled = translations::compiled(
         &Path::new(env!("CARGO_MANIFEST_DIR")).join("po/de.po"),
         atomos_system_monitor::messages::DOMAIN,
@@ -95,15 +113,9 @@ fn german() {
     )
     .unwrap_or_else(|error| panic!("{}", said(&error)));
     application::translate_from(compiled.path());
-    let window = scripted_half_minute();
-    // The messages go back to English whatever the comparison finds.
-    let compared_in_german = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        compared(&window, "processes", "german");
-        compared(&window, "resources", "german");
-    }));
-    window.destroy();
+    let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(shown));
     application::translate_from(Path::new(program::LOCALE_DIRECTORY));
-    if let Err(panic) = compared_in_german {
+    if let Err(panic) = outcome {
         std::panic::resume_unwind(panic);
     }
 }
@@ -192,7 +204,7 @@ fn primary_menu() {
         groups(&model),
         [
             vec!["win.refresh"],
-            vec!["app.shortcuts", "app.help", "app.about"],
+            vec!["app.preferences", "app.shortcuts", "app.help", "app.about"],
         ]
     );
     let state = || {
@@ -223,5 +235,28 @@ fn sourceless() {
     assert!(!window.is_reading());
     assert_eq!(window.processes_page().rows().len(), 0);
     assert_eq!(window.file_systems_page().rows().len(), 0);
+    window.destroy();
+}
+
+/// The page to open at next, written elsewhere -- by another window, or
+/// by `gsettings` -- is shown at once, and the window writes it no second
+/// time.
+fn kept_elsewhere() {
+    let window = window(None);
+    let settings = window.settings();
+    let writes = Rc::new(Cell::new(0_u32));
+    let handler = settings.connect_changed(Some(CURRENT_TAB), {
+        let writes = Rc::clone(&writes);
+        move |_, _| writes.set(writes.get() + 1)
+    });
+    assert_ne!(window.page(), "disks");
+    settings
+        .set_string(CURRENT_TAB, "disks")
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    settled();
+    assert_eq!(window.page(), "disks");
+    assert_eq!(settings.string(CURRENT_TAB), "disks");
+    assert_eq!(writes.get(), 1);
+    settings.disconnect(handler);
     window.destroy();
 }

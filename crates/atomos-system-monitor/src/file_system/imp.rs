@@ -24,6 +24,9 @@ pub struct FileSystem {
     /// Its size, in bytes.
     #[property(get, set)]
     pub(super) total: Cell<u64>,
+    /// What is free, the root's reserve too, in bytes.
+    #[property(get, set)]
+    pub(super) free: Cell<u64>,
     /// What is free to an unprivileged user, in bytes.
     #[property(get, set)]
     pub(super) available: Cell<u64>,
@@ -33,6 +36,9 @@ pub struct FileSystem {
     /// Its size, written.
     #[property(get, set)]
     pub(super) total_text: RefCell<String>,
+    /// What is free, the root's reserve too, written.
+    #[property(get, set)]
+    pub(super) free_text: RefCell<String>,
     /// What is free to an unprivileged user, written.
     #[property(get, set)]
     pub(super) available_text: RefCell<String>,

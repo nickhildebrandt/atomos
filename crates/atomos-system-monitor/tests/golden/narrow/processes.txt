@@ -22,33 +22,19 @@ Window AtomosSystemMonitorWindow [named]
                             Generic GtkBox
                               Label GtkLabel "CPU" [named]
                               Generic GtkBuiltinIcon
-                          ColumnHeader GtkColumnViewTitle
-                            Generic GtkBox
-                              Label GtkLabel "ID" [named]
-                              Generic GtkBuiltinIcon
-                          ColumnHeader GtkColumnViewTitle
-                            Generic GtkBox
-                              Label GtkLabel "Memory" [named]
-                              Generic GtkBuiltinIcon
                         List GtkColumnListView
                           Row GtkColumnViewRowWidget
                             GridCell GtkColumnViewCellWidget
-                              Label GtkLabel "firefox" [named]
+                              Button GtkTreeExpander [named]
+                                Label GtkLabel "firefox" [named]
                             GridCell GtkColumnViewCellWidget
                               Label GtkLabel "15.0 %" [named]
-                            GridCell GtkColumnViewCellWidget
-                              Label GtkLabel "1290" [named]
-                            GridCell GtkColumnViewCellWidget
-                              Label GtkLabel "1.1\u{a0}GB" [named]
                           Row GtkColumnViewRowWidget
                             GridCell GtkColumnViewCellWidget
-                              Label GtkLabel "gnome-shell" [named]
+                              Button GtkTreeExpander [named]
+                                Label GtkLabel "gnome-shell" [named]
                             GridCell GtkColumnViewCellWidget
                               Label GtkLabel "7.5 %" [named]
-                            GridCell GtkColumnViewCellWidget
-                              Label GtkLabel "812" [named]
-                            GridCell GtkColumnViewCellWidget
-                              Label GtkLabel "440.4\u{a0}MB" [named]
                     Generic GtkActionBar
                       Group GtkRevealer
               TabPanel AdwViewStackPage [named]

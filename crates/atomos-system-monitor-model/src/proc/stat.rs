@@ -10,7 +10,9 @@
 //! it counted from there. A parser that split the line at spaces reads the
 //! fields of a process named `a) R 1` from inside its name.
 
-use super::{Error, fields, number};
+use atomos_gettext::Message;
+
+use super::{Error, fields, number, signed};
 
 /// The file, as an error names it.
 const FILE: &str = "/proc/<pid>/stat";
@@ -36,7 +38,36 @@ pub enum State {
     Dead,
 }
 
+/// The status of a running process (upstream's `format_process_state`).
+pub const RUNNING: Message = Message::new("Running");
+/// Of a stopped one.
+pub const STOPPED: Message = Message::new("Stopped");
+/// Of one that ended and was not waited for.
+pub const ZOMBIE: Message = Message::new("Zombie");
+/// Of one waiting without being woken by a signal.
+pub const UNINTERRUPTIBLE: Message = Message::new("Uninterruptible");
+/// Of every other: sleeping, idle, being taken away.
+pub const SLEEPING: Message = Message::new("Sleeping");
+
+/// Every message of this module.
+pub(crate) fn messages() -> Vec<Message> {
+    vec![RUNNING, STOPPED, ZOMBIE, UNINTERRUPTIBLE, SLEEPING]
+}
+
 impl State {
+    /// The status a person reads, upstream's words: an idle kernel thread
+    /// and one being taken away read as sleeping, as libgtop gives them.
+    #[must_use]
+    pub const fn status(self) -> Message {
+        match self {
+            Self::Running => RUNNING,
+            Self::Stopped => STOPPED,
+            Self::Zombie => ZOMBIE,
+            Self::Uninterruptible => UNINTERRUPTIBLE,
+            Self::Sleeping | Self::Idle | Self::Dead => SLEEPING,
+        }
+    }
+
     /// The state the kernel's letter says, if it is one.
     #[must_use]
     pub const fn of_letter(letter: u8) -> Option<Self> {
@@ -63,19 +94,32 @@ pub struct Stat {
     pub name: String,
     /// Its state.
     pub state: State,
+    /// Its parent's ID; nought for the first process and the kernel's
+    /// own threads' parent.
+    pub parent: u32,
     /// The processor time it spent in user mode, in clock ticks.
     pub user_ticks: u64,
     /// The processor time it spent in the kernel, in clock ticks.
     pub system_ticks: u64,
+    /// The kernel's priority of it: for a process of the normal
+    /// scheduler its nice value plus twenty, for a real-time one the
+    /// negated real-time priority less one.
+    pub priority: i64,
+    /// Its nice value, from -20, the most favoured, to 19.
+    pub nice: i32,
     /// When it started, in clock ticks after the machine booted: with its
     /// ID, what tells it apart from a later process given the same ID.
     pub start_ticks: u64,
 }
 
 /// The fields after the name, counted from the state (the file's third
-/// field) as nought: the processor times' and the start's.
+/// field) as nought: the parent's, the processor times', the priority's,
+/// the nice value's and the start's.
+const PARENT: usize = 1;
 const USER_TICKS: usize = 11;
 const SYSTEM_TICKS: usize = 12;
+const PRIORITY: usize = 15;
+const NICE: usize = 16;
 const START_TICKS: usize = 19;
 
 /// Reads the file.
@@ -113,12 +157,21 @@ pub fn read(written: &[u8]) -> Result<Stat, Error> {
     .ok_or_else(|| malformed("its state is no state the kernel writes"))?;
     let unsigned =
         |at: usize| number::<u64>(after[at]).ok_or_else(|| malformed("a count is no number"));
+    let parent = number::<u32>(after[PARENT]).ok_or_else(|| malformed("a count is no number"))?;
+    let priority =
+        signed::<i64>(after[PRIORITY]).ok_or_else(|| malformed("its priority is no number"))?;
+    let nice = signed::<i32>(after[NICE])
+        .filter(|nice| (-20..=19).contains(nice))
+        .ok_or_else(|| malformed("its nice value is none the kernel gives"))?;
     Ok(Stat {
         pid,
         name,
         state,
+        parent,
         user_ticks: unsigned(USER_TICKS)?,
         system_ticks: unsigned(SYSTEM_TICKS)?,
+        priority,
+        nice,
         start_ticks: unsigned(START_TICKS)?,
     })
 }
@@ -149,8 +202,11 @@ mod tests {
                 pid: 4242,
                 name: "bash".to_owned(),
                 state: State::Sleeping,
+                parent: 4200,
                 user_ticks: 7,
                 system_ticks: 5,
+                priority: 20,
+                nice: 0,
                 start_ticks: 123_456,
             }
         );
@@ -189,6 +245,22 @@ mod tests {
     }
 
     #[test]
+    fn each_state_reads_as_upstream_s_status() {
+        for (state, status) in [
+            (State::Running, "Running"),
+            (State::Stopped, "Stopped"),
+            (State::Zombie, "Zombie"),
+            (State::Uninterruptible, "Uninterruptible"),
+            (State::Sleeping, "Sleeping"),
+            (State::Idle, "Sleeping"),
+            (State::Dead, "Sleeping"),
+        ] {
+            assert_eq!(state.status().identifier, status);
+        }
+        assert_eq!(super::messages().len(), 5);
+    }
+
+    #[test]
     fn a_line_that_is_no_process_s_is_refused_with_why() {
         let line = String::from_utf8_lossy(SHELL).into_owned();
         for (written, why) in [
@@ -217,6 +289,19 @@ mod tests {
             ),
             (line.replace(" 7 5 21 ", " x 5 21 "), "a count is no number"),
             (line.replace(" 123456 ", " x "), "a count is no number"),
+            (line.replace(") S 4200 ", ") S x "), "a count is no number"),
+            (
+                line.replace(" 20 0 1 0 ", " x 0 1 0 "),
+                "its priority is no number",
+            ),
+            (
+                line.replace(" 20 0 1 0 ", " 20 -21 1 0 "),
+                "its nice value is none the kernel gives",
+            ),
+            (
+                line.replace(" 20 0 1 0 ", " 20 x 1 0 "),
+                "its nice value is none the kernel gives",
+            ),
         ] {
             assert_eq!(
                 read(written.as_bytes()),
@@ -247,6 +332,7 @@ mod tests {
             prop_assert_eq!(read.state, State::Running);
             prop_assert_eq!((read.user_ticks, read.system_ticks), (3, 4));
             prop_assert_eq!(read.start_ticks, start);
+            prop_assert_eq!((read.parent, read.priority, read.nice), (1, 20, -5));
         }
 
         #[test]
