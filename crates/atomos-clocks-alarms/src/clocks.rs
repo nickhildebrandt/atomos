@@ -515,7 +515,7 @@ fn boot_timespec(at: Duration) -> Timespec {
 
 #[cfg(test)]
 mod tests {
-    use std::cell::RefCell;
+    use std::cell::{Cell, RefCell};
     use std::rc::Rc;
     use std::time::Duration;
 
@@ -701,17 +701,38 @@ mod tests {
                         .monitor_file(gio::FileMonitorFlags::WATCH_MOVES, gio::Cancellable::NONE),
                     &clocks.inner,
                 );
-                assert!(monitor.is_some());
+                let monitor = monitor.unwrap_or_else(|| panic!("the zone's file is not watched"));
+                // Each change the monitor says starts one read of the zone:
+                // counted by a handler of the test's own, called after the
+                // clocks' in the same emission.
+                let changes = Rc::new(Cell::new(0_usize));
+                monitor.connect_changed({
+                    let changes = Rc::clone(&changes);
+                    move |_, _, _, _| changes.set(changes.get() + 1)
+                });
                 std::fs::write(&path, b"another zone")
                     .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+                // One write is two changes, "changed" and "changes done".
+                // The context is let go only once every read they started
+                // has said the zone: a read still waiting there when its
+                // last reference -- the reader's task, on GIO's thread --
+                // goes is dropped on that thread, which aborts the process
+                // (glib's ThreadGuard).
                 let began = std::time::Instant::now();
-                while !told.borrow().contains(&Fired::Zone) {
+                let zones_said = || {
+                    told.borrow()
+                        .iter()
+                        .filter(|fired| **fired == Fired::Zone)
+                        .count()
+                };
+                while changes.get() == 0 || zones_said() < changes.get() {
                     assert!(
                         began.elapsed() < Timeout::Answer.duration(),
                         "the zone said again"
                     );
                     context.iteration(true);
                 }
+                assert_eq!(zones_said(), changes.get(), "a read said the zone twice");
                 // A file that cannot be watched leaves the zone as it is.
                 let refused = glib::Error::new(gio::IOErrorEnum::NotSupported, "no monitor");
                 assert!(monitored(Err(refused), &clocks.inner).is_none());

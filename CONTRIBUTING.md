@@ -3020,9 +3020,10 @@ Two rules govern them, and the second is the one that gets forgotten:
   runs in the instrumented program AFL runs within 250 ms of the processor
   -- user and system time, as the kernel accounts the child, never the
   clock -- and waits no longer than that neither on a processor nor for
-  one; the `fuzz` stage fails a seed past either in two measurements, one
-  that a ceiling of its own -- a second of the processor, ten minutes of
-  the clock -- ended, and one the program fails on (`ci/fuzz-seeds.py
+  one; the `fuzz` stage fails a seed past the same of the two in two
+  measurements in a row, of three at most (a second of the processor ends
+  a run), one that ten minutes of the clock ended, and one the program
+  fails on (`ci/fuzz-seeds.py
   measure`); what is slow by
   design is a unit test that asserts its bound. AFL's timeout of each
   target, which is the clock's, is derived from that measurement: five

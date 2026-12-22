@@ -397,6 +397,7 @@ fn location() {
     fake().answer(Answer::CURRENT, Answer::CURRENT);
     let settings = fresh_settings();
     let window = window_with(&settings);
+    answered_by_the_portal(&window);
     assert_eq!(window.location(), Location::Unavailable);
     assert_eq!(
         window.current_location().description(),
@@ -442,7 +443,8 @@ fn location() {
     assert_eq!(window.location(), Location::Off);
     assert_eq!(window.current_location().description(), "");
     assert_eq!(window.page_name().as_deref(), Some("welcome"));
-    // With a place kept, turning it off shows the place.
+    // With a place kept, turning it on asks the portal again, whose
+    // failure gives way to the place; turning it off shows the place too.
     window.located(Ok(oslo));
     until("the current location's forecast", || !window.busy());
     act(&window, "win.add-place", Some(&"NO/Bergen".to_variant()));
@@ -451,7 +453,14 @@ fn location() {
     settings
         .set_boolean(setting::AUTOMATIC_LOCATION, true)
         .unwrap_or_else(|error| panic!("{}", said(&error)));
-    settled();
+    answered_by_the_portal(&window);
+    assert_eq!(window.location(), Location::Unavailable);
+    until("Bergen's forecast", || !window.busy());
+    assert_eq!(window.shown(), Shown::Place("NO/Bergen".to_owned()));
+    window.located(Ok(oslo));
+    act(&window, "win.show-place", Some(&"".to_variant()));
+    until("the current location's forecast", || !window.busy());
+    assert_eq!(window.shown(), Shown::Current);
     settings
         .set_boolean(setting::AUTOMATIC_LOCATION, false)
         .unwrap_or_else(|error| panic!("{}", said(&error)));
@@ -461,7 +470,7 @@ fn location() {
     settings
         .set_boolean(setting::AUTOMATIC_LOCATION, true)
         .unwrap_or_else(|error| panic!("{}", said(&error)));
-    settled();
+    answered_by_the_portal(&window);
     window.located(Ok(oslo));
     until("the current location's forecast", || !window.busy());
     act(&window, "win.show-place", Some(&"NO/Bergen".to_variant()));
@@ -482,6 +491,19 @@ fn location() {
     settled();
     assert_eq!(lone.location(), Location::Unavailable);
     lone.destroy();
+}
+
+/// Runs the main context until the portal `window` asks has answered: the
+/// tests' bus has none, and its failure comes back from the bus, the one
+/// answer it gives -- so the wait is for `Unavailable` itself, which no
+/// window here holds before it asks, not for the end of `Locating`, which
+/// also holds before the setting's change has reached the window. A
+/// position the test hands the window before then is cleared by that
+/// failure when it comes.
+fn answered_by_the_portal(window: &Window) {
+    until("the portal's answer", || {
+        window.location() == Location::Unavailable
+    });
 }
 
 /// Ctrl+F's action opens the places search of the page shown; Refresh's

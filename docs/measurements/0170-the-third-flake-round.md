@@ -257,7 +257,8 @@ of each, is the appendix below.
   rule measures the instrumented program AFL runs.
 - **Fix** (`ci/fuzz-seeds.py`): every seed is held to **250 ms of the
   processor** (user and system, as the kernel accounts the child), measured
-  twice before it fails, as is a seed that waits longer than that neither
+  twice before it fails (two agreeing runs of three since the section
+  "again" below), as is a seed that waits longer than that neither
   on a processor nor for one; AFL's `-t` per target is derived from it --
   five times the slowest seed (AFL's own spread), times the turns its
   processor will give: the targets the stage runs on each processor, and
@@ -305,6 +306,53 @@ of each, is the appendix below.
   nice 19: missed 10 of 10 before, 0 of 10 after; beside 6 and beside 20
   busy loops, the sleeper found 5 of 5 each, and a fast seed measured as
   waiting 0.0 ms in 10 of 10 each.
+- **The `waits` breaker under load, again** (foreignreds2, 2026-12-22):
+  after the fix above, the breaker still failed ("said as []") in five
+  stage-2 runs of five lanes on atomos-build2, -build5 and -build12, each
+  beside the gate's coverage build, with no run times in the capture.
+  - **Cause, measured** (atomos-build12, load 60 to 210 on 64 processors,
+    all at nice 19): the kernel's account of a task's wait for a processor
+    (`/proc/<pid>/schedstat`, field 2) at times holds a whole sleep. A
+    child that only sleeps 300 ms was accounted 300.0 ms of waiting for a
+    processor in 3 of 4,800 runs (301.4 ms of the clock; 0 to 8 ms in all
+    others). `run` subtracts that account twice over a sleeper's life: the
+    child's own, and the measurer's, which sleeps in `poll(2)` for the
+    child's end. Of 8,000 measurements of the breaker's 500 ms sleeper,
+    24 read it as waiting 0 ms: 11 with 499.9 ms "waiting for a processor"
+    in the child's account, 13 with the whole sleep in the measurer's.
+    The kernel's mechanism (Linux 6.12, the cloud kernel 6.12.122) is not
+    traced here; EEVDF's delayed dequeue, which keeps a sleeping task on
+    its run queue, is a candidate, not a finding.
+  - **Fix:** the measurer waits for the end in slices of 50 ms and takes
+    off its own wait since the last reading that found the child alive
+    (`watched`): one slice at most, never the child's life. A seed is
+    decided by two runs in a row that agree, three runs at most, so that
+    one run a machine disturbed decides nothing: in the same series one
+    run of the sleeper took 1,849.8 ms of the processor in a life of
+    1,907.7 ms (once in 8,000, load 4.3 a processor), slow where every
+    other run took about 30 ms. The breaker's sleeper sleeps its 500 ms in
+    ten pieces, so that one sleep the kernel accounts as a wait does not
+    hide it, and a new breaker, `disturbed` (slow in its first run, waiting
+    in the next), fails the former rule and passes this one; `alternates`
+    (slow and waiting by turns) holds the rule to three runs. A run the
+    kernel ended past a second of the processor is run again like any slow
+    one, since a disturbed run can pass that ceiling too; one the clock
+    ended, past ten minutes, decides alone. Every
+    breaker that is said otherwise than expected now prints what each run
+    of it measured, with the life and the measurer's wait taken off it.
+  - **Counts** (atomos-build12, 16 measurers at once, nice 19):
+
+    | sleeper | before | after |
+    | --- | --- | --- |
+    | one sleep of 500 ms, the measurer's share | 13 of 8,000 read as not waiting | 0 of 12,000 |
+    | one sleep of 500 ms, the child's share | 11 of 8,000 | 12 of 12,000 (the kernel's; stated below) |
+    | ten sleeps of 50 ms (the breaker's) | -- | 0 of 12,000 read as not waiting; 1 run slow, which the agreement rule outvotes |
+    | `ci/fuzz-seeds.py breakers`, 10 at once, 100 runs | 99 of 100 passed (1 "waits said as []") | 100 of 100 |
+
+  - **Not seen, stated:** a seed that waits in one long sleep is missed
+    when the kernel accounts that sleep as a wait for a processor, about
+    once in 1,000 runs under load; never one made up. The fuzz targets are
+    parsers that do not sleep, so the verdict holds what it is for.
 - **Not seen without a dry run, stated:**
   - A target that hangs only from its second execution in AFL's
     persistent loop (state left by the first): the dry run's timeouts
