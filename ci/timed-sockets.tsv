@@ -4,7 +4,11 @@
 # atomos_cryptography::tls::Uninterrupted. Every other socket of atomos's
 # that is given a timeout -- product, test or harness -- is read through it.
 # The count is met exactly: a new site fails, and so does a row that counts
-# more than its file has -- the list only shrinks.
+# more than its file has, so that a stale row cannot stay.
+# Data: each row is a socket given a timeout by hand that is safe without
+# Uninterrupted, and why -- a fact rule 38 needs.
+# kind: data
+# columns:	path	calls	why
 crates/atomos-dyndns/src/address.rs	5	atomos-syscall's netlink socket, which the standard library has no type for: its Socket, the one place its timeouts are set for Uninterrupted to read it through, and the test that reads them back
 crates/atomos-https/tests/interrupted.rs	1	the breaker: OpenSSL's handshake over a bare socket with a timeout, ended by a stop, on either side
 crates/atomos-keyring/src/early.rs	1	a listener, its accept bounded by atomos-syscall's receive timeout: the loop takes an interrupted accept as a wait gone by and waits again for what is left

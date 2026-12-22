@@ -456,7 +456,9 @@ def table(path, width, kinds):
     for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
         if not line.strip() or line.startswith("#"):
             continue
-        fields = line.split("\t")
+        # A debt's and a grant's columns, which the driver's rule C-LISTS-1 holds
+        # (CONTRIBUTING §10), passed over.
+        fields = [field for field in line.split("\t") if not field.startswith(("until: ", "row: ", "granted: "))]
         if len(fields) != width or fields[0 if width == 5 else 1] not in kinds or not all(fields):
             raise ValueError(
                 f"{path.name}:{number}: a row is {width} fields apart by tabs, the "
@@ -621,10 +623,12 @@ def dependents(root, metadata, fuzz, base=None):
 
 def shrinking(listed, base, own):
     """A row of atomos's own code that the base has not, or that admits
-    more than the base's did."""
+    more than the base's did. A second rule over the list's base beside the
+    driver's C-LISTS-2, on the base of the affected stage: a debt on roadmap
+    M0.86, whose port makes these rows breaches and deletes this."""
     then = {}
     for line in base.splitlines():
-        fields = line.split("\t")
+        fields = [field for field in line.split("\t") if not field.startswith(("until: ", "row: ", "granted: "))]
         if line.startswith("#") or len(fields) != 5:
             continue
         then[(fields[0], fields[1])] = fields[2]

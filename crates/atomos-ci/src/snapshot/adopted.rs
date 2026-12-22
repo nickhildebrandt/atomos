@@ -797,7 +797,7 @@ done
         std::fs::create_dir_all(checkout.join("ci")).expect("made");
         std::fs::write(
             checkout.join("ci/adopted.tsv"),
-            "# the list\ncrates/atomos-a\tupstream\t1.0.0\t1.0.1\tabc\n",
+            "# the list\ncrates/atomos-a\tupstream\t1.0.0\t1.0.1\tabc\ta why\n",
         )
         .expect("written");
         std::fs::write(
@@ -832,7 +832,7 @@ done
         assert_eq!(
             given(checkout),
             Err(
-                "the checkout's adopted code could not be read: ci/adopted.tsv: \"no list\" has 1 fields, not 5"
+                "the checkout's adopted code could not be read: ci/adopted.tsv: \"no list\" has 1 fields, not 5 and why"
                     .to_owned()
             )
         );

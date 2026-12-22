@@ -51,92 +51,6 @@ pub(crate) const MODULE_PAGES: Rule = modules::RULE;
 /// §12e: every module page in scope says how it is cut to atomos.
 pub(crate) const CUT_TO_ATOMOS: Rule = cut::RULE;
 
-/// A civil day of the Gregorian calendar, in UTC: what the age of a page is
-/// counted in.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-#[expect(
-    clippy::struct_field_names,
-    reason = "a day's year, month and day, as the calendar names them"
-)]
-pub struct Day {
-    /// Its year.
-    year: i32,
-    /// Its month, from one.
-    month: u32,
-    /// Its day of the month, from one.
-    day: u32,
-}
-
-impl Day {
-    /// The day `day` of `month` of `year`, where the calendar has one.
-    #[must_use]
-    pub fn new(year: i32, month: u32, day: u32) -> Option<Self> {
-        let leap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);
-        let length = match month {
-            1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
-            4 | 6 | 9 | 11 => 30,
-            2 if leap => 29,
-            2 => 28,
-            _ => return None,
-        };
-        (1..=length)
-            .contains(&day)
-            .then_some(Self { year, month, day })
-    }
-
-    /// The day `days` after 1970-01-01, before it where negative: Howard
-    /// Hinnant's `civil_from_days`.
-    #[must_use]
-    pub fn from_unix_days(days: i64) -> Self {
-        let shifted = days.saturating_add(719_468);
-        let era = shifted.div_euclid(146_097);
-        let of_era = shifted.rem_euclid(146_097);
-        let year_of_era = (of_era - of_era / 1460 + of_era / 36_524 - of_era / 146_096) / 365;
-        let of_year = of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
-        let month_from_march = (5 * of_year + 2) / 153;
-        let day = of_year - (153 * month_from_march + 2) / 5 + 1;
-        let month = if month_from_march < 10 {
-            month_from_march + 3
-        } else {
-            month_from_march - 9
-        };
-        let year = year_of_era + era * 400 + i64::from(month <= 2);
-        Self {
-            year: i32::try_from(year).unwrap_or(if year < 0 { i32::MIN } else { i32::MAX }),
-            month: u32::try_from(month).unwrap_or(1),
-            day: u32::try_from(day).unwrap_or(1),
-        }
-    }
-
-    /// The days from 1970-01-01 to it: Howard Hinnant's `days_from_civil`.
-    #[must_use]
-    pub fn unix_days(self) -> i64 {
-        let year = i64::from(self.year) - i64::from(self.month <= 2);
-        let era = year.div_euclid(400);
-        let year_of_era = year.rem_euclid(400);
-        let month = i64::from(self.month);
-        let month_from_march = if month > 2 { month - 3 } else { month + 9 };
-        let of_year = (153 * month_from_march + 2) / 5 + i64::from(self.day) - 1;
-        let of_era = year_of_era * 365 + year_of_era / 4 - year_of_era / 100 + of_year;
-        era * 146_097 + of_era - 719_468
-    }
-
-    /// The day a text `YYYY-MM-DD` names, where it is one of the calendar.
-    fn read(text: &str) -> Option<Self> {
-        let digits = |range: std::ops::Range<usize>| {
-            text.get(range)
-                .filter(|part| part.bytes().all(|byte| byte.is_ascii_digit()))?
-                .parse::<u32>()
-                .ok()
-        };
-        if text.len() != 10 || text.as_bytes()[4] != b'-' || text.as_bytes()[7] != b'-' {
-            return None;
-        }
-        let year = i32::try_from(digits(0..4)?).ok()?;
-        Self::new(year, digits(5..7)?, digits(8..10)?)
-    }
-}
-
 /// A heading of a page: its level, its text as a reader sees it, and where
 /// it starts.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -402,7 +316,7 @@ mod tests {
     use proptest::prelude::*;
     use pulldown_cmark::{HeadingLevel, LinkType};
 
-    use super::{Day, anchor, module, read};
+    use super::{anchor, module, read};
     use crate::{Set, Tree, check, of, places};
 
     #[test]
@@ -521,51 +435,6 @@ mod tests {
         assert!(refused.message.starts_with("is no Rust the rule can read"));
     }
 
-    #[test]
-    fn a_day_is_a_day_of_the_calendar() {
-        // Boundaries of the months and of the leap years.
-        assert!(Day::new(2024, 2, 29).is_some());
-        assert!(Day::new(2000, 2, 29).is_some());
-        assert!(Day::new(1900, 2, 29).is_none());
-        assert!(Day::new(2026, 2, 29).is_none());
-        assert!(Day::new(2026, 2, 28).is_some());
-        assert!(Day::new(2026, 4, 31).is_none() && Day::new(2026, 4, 30).is_some());
-        assert!(Day::new(2026, 12, 31).is_some() && Day::new(2026, 12, 32).is_none());
-        assert!(Day::new(2026, 13, 1).is_none() && Day::new(2026, 0, 1).is_none());
-        assert!(Day::new(2026, 1, 0).is_none());
-        assert_eq!(Day::read("2026-10-17"), Day::new(2026, 10, 17));
-        for wrong in [
-            "2026-02-30",
-            "2026-1-170",
-            "2026/10/17",
-            "2026-10-1x",
-            "+026-10-17",
-            "2026-10-17 ",
-        ] {
-            assert_eq!(Day::read(wrong), None, "{wrong}");
-        }
-    }
-
-    #[test]
-    fn days_are_counted_from_the_epoch_of_unix() {
-        assert_eq!(Day::from_unix_days(0), Day::new(1970, 1, 1).expect("a day"));
-        assert_eq!(
-            Day::from_unix_days(20_809),
-            Day::new(2026, 12, 22).expect("a day")
-        );
-        assert_eq!(
-            Day::from_unix_days(-1),
-            Day::new(1969, 12, 31).expect("a day")
-        );
-        assert_eq!(
-            Day::from_unix_days(11_016),
-            Day::new(2000, 2, 29).expect("a day")
-        );
-        // Past what a year of i32 holds: the bound, not a wrap.
-        assert_eq!(Day::from_unix_days(i64::MAX).year, i32::MAX);
-        assert_eq!(Day::from_unix_days(i64::MIN).year, i32::MIN);
-    }
-
     proptest! {
         #[test]
         fn any_page_or_source_is_read_without_a_panic(
@@ -597,15 +466,6 @@ mod tests {
                     "{finding}"
                 );
             }
-        }
-
-        #[test]
-        fn a_day_counted_and_read_back_is_itself(days in -3_000_000_i64..3_000_000) {
-            // The invariant: the two of Hinnant's functions are inverses.
-            let day = Day::from_unix_days(days);
-            prop_assert_eq!(day.unix_days(), days);
-            prop_assert_eq!(Day::new(day.year, day.month, day.day), Some(day));
-            prop_assert!(Day::from_unix_days(days + 1) > day);
         }
     }
 }

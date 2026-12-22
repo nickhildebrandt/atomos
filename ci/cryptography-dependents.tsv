@@ -21,8 +21,16 @@
 # `non-security` (a third party's). A row of atomos's own code that the base
 # of the `affected` stage has not, or that admits more than it did, fails,
 # and a row that matches nothing fails: the list only shrinks.
+# That comparison with the base is a second rule beside C-LISTS-2 (§10), on
+# another base (`affected_base`, the working tree's): a debt on roadmap M0.86,
+# whose port makes those rows breaches -- EX-n a grant -- and deletes it.
 #
-# kind	subject	scope	ends	why
+# Data: each row classifies an edge or a file into a cryptography package by
+# what ends it; a row an item of the standard's phase 2 ends admits a breach
+# of the one cryptography crate and is a debt, its last day and row (M4.114)
+# before its why.
+# kind: data
+# columns:	kind	subject	scope	ends	why
 dependency	tempfile/getrandom	normal	non-security	a temporary file's name
 dependency	tempfile/fastrand	normal	non-security	a temporary file's name
 dependency	jobserver/getrandom	normal	non-security	a Windows semaphore's name, at build time

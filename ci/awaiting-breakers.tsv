@@ -1,0 +1,62 @@
+# The checks of ci/legacy.sh written before every check had breakers (CONTRIBUTING
+# §10, D16), each still without one: the script reads the first column into
+# AWAITING_BREAKERS, and check_breaker_list fails a check on it that asks
+# breakers and a row that names no check. Each check leaves with its port to the
+# CI's Rust driver (decision 0200), which gives it breakers or deletes it -- the
+# row named, of the partition its brief states -- and at the latest with CI-8,
+# the script gone (M0.89).
+# Exceptions: each row is a check that cannot be shown to fail, a breach of §10:
+# a debt, its last day and the row of its port.
+# kind: exceptions
+# columns:	check	why
+check_allow_comments	until: 2027-01-31	row: M0.85	no breaker, so it is not shown to fail; ported with breakers, or deleted for a construction, by CI-5b, the contract rules of structure (M0.85)
+check_anyhow	until: 2027-01-31	row: M0.84	no breaker, so it is not shown to fail; ported with breakers, or deleted for a construction, by CI-5a, the contract rules of errors and tests (M0.84)
+check_attributes	until: 2027-01-31	row: M0.85	no breaker, so it is not shown to fail; ported with breakers, or deleted for a construction, by CI-5b, the contract rules of structure (M0.85)
+check_bounded_programs	until: 2027-01-31	row: M0.85	no breaker, so it is not shown to fail; ported with breakers, or deleted for a construction, by CI-5b, the contract rules of structure (M0.85)
+check_build_sweep	until: 2027-01-31	row: M0.86	no breaker, so it is not shown to fail; ported with breakers, or deleted for a construction, by CI-5c, the metadata rules (M0.86)
+check_cache_epoch	until: 2027-01-31	row: M0.86	no breaker, so it is not shown to fail; ported with breakers, or deleted for a construction, by CI-5c, the metadata rules (M0.86)
+check_core_paths	until: 2027-01-31	row: M0.84	no breaker, so it is not shown to fail; ported with breakers, or deleted for a construction, by CI-5a, the contract rules of errors and tests (M0.84)
+check_cryptography_dependents	until: 2027-01-31	row: M0.86	no breaker, so it is not shown to fail; ported with breakers, or deleted for a construction, by CI-5c, the metadata rules (M0.86)
+check_data_places	until: 2027-01-31	row: M0.86	no breaker, so it is not shown to fail; ported with breakers, or deleted for a construction, by CI-5c, the metadata rules (M0.86)
+check_desktop_conformance	until: 2027-01-31	row: M0.86	no breaker, so it is not shown to fail; ported with breakers, or deleted for a construction, by CI-5c, the metadata rules (M0.86)
+check_documented_examples	until: 2027-01-31	row: M0.87	no breaker, so it is not shown to fail; ported with breakers, or deleted for a construction, by CI-6, the tests in Rust (M0.87)
+check_documented_transcripts	until: 2027-01-31	row: M0.87	no breaker, so it is not shown to fail; ported with breakers, or deleted for a construction, by CI-6, the tests in Rust (M0.87)
+check_error_bindings	until: 2027-01-31	row: M0.84	no breaker, so it is not shown to fail; ported with breakers, or deleted for a construction, by CI-5a, the contract rules of errors and tests (M0.84)
+check_error_causes	until: 2027-01-31	row: M0.84	no breaker, so it is not shown to fail; ported with breakers, or deleted for a construction, by CI-5a, the contract rules of errors and tests (M0.84)
+check_error_chains	until: 2027-01-31	row: M0.84	no breaker, so it is not shown to fail; ported with breakers, or deleted for a construction, by CI-5a, the contract rules of errors and tests (M0.84)
+check_error_impls	until: 2027-01-31	row: M0.84	no breaker, so it is not shown to fail; ported with breakers, or deleted for a construction, by CI-5a, the contract rules of errors and tests (M0.84)
+check_error_names	until: 2027-01-31	row: M0.84	no breaker, so it is not shown to fail; ported with breakers, or deleted for a construction, by CI-5a, the contract rules of errors and tests (M0.84)
+check_executables_written_apart	until: 2027-01-31	row: M0.85	no breaker, so it is not shown to fail; ported with breakers, or deleted for a construction, by CI-5b, the contract rules of structure (M0.85)
+check_identifier_words	until: 2027-01-31	row: M0.85	no breaker, so it is not shown to fail; ported with breakers, or deleted for a construction, by CI-5b, the contract rules of structure (M0.85)
+check_item_docs	until: 2027-01-31	row: M0.85	no breaker, so it is not shown to fail; ported with breakers, or deleted for a construction, by CI-5b, the contract rules of structure (M0.85)
+check_license_headers	until: 2027-01-31	row: M0.86	no breaker, so it is not shown to fail; ported with breakers, or deleted for a construction, by CI-5c, the metadata rules (M0.86)
+check_long_files	until: 2027-01-31	row: M0.85	no breaker, so it is not shown to fail; ported with breakers, or deleted for a construction, by CI-5b, the contract rules of structure (M0.85)
+check_module_contract	until: 2027-01-31	row: M0.86	no breaker, so it is not shown to fail; ported with breakers, or deleted for a construction, by CI-5c, the metadata rules (M0.86)
+check_module_docs	until: 2027-01-31	row: M0.85	no breaker, so it is not shown to fail; ported with breakers, or deleted for a construction, by CI-5b, the contract rules of structure (M0.85)
+check_module_golden_cases	until: 2027-01-31	row: M0.84	no breaker, so it is not shown to fail; ported with breakers, or deleted for a construction, by CI-5a, the contract rules of errors and tests (M0.84)
+check_module_names	until: 2027-01-31	row: M0.85	no breaker, so it is not shown to fail; ported with breakers, or deleted for a construction, by CI-5b, the contract rules of structure (M0.85)
+check_no_async	until: 2027-01-31	row: M0.85	no breaker, so it is not shown to fail; ported with breakers, or deleted for a construction, by CI-5b, the contract rules of structure (M0.85)
+check_no_configuration_from_code	until: 2027-01-31	row: M0.86	no breaker, so it is not shown to fail; ported with breakers, or deleted for a construction, by CI-5c, the metadata rules (M0.86)
+check_no_unwrap	until: 2027-01-31	row: M0.84	no breaker, so it is not shown to fail; ported with breakers, or deleted for a construction, by CI-5a, the contract rules of errors and tests (M0.84)
+check_one_hypervisor_command_line	until: 2027-01-31	row: M0.86	no breaker, so it is not shown to fail; ported with breakers, or deleted for a construction, by CI-5c, the metadata rules (M0.86)
+check_one_way_of_speaking	until: 2027-01-31	row: M0.86	no breaker, so it is not shown to fail; ported with breakers, or deleted for a construction, by CI-5c, the metadata rules (M0.86)
+check_parser_names	until: 2027-01-31	row: M0.85	no breaker, so it is not shown to fail; ported with breakers, or deleted for a construction, by CI-5b, the contract rules of structure (M0.85)
+check_processor_target	until: 2027-01-31	row: M0.86	no breaker, so it is not shown to fail; ported with breakers, or deleted for a construction, by CI-5c, the metadata rules (M0.86)
+check_property_cases	until: 2027-01-31	row: M0.84	no breaker, so it is not shown to fail; ported with breakers, or deleted for a construction, by CI-5a, the contract rules of errors and tests (M0.84)
+check_public_surfaces	until: 2027-01-31	row: M0.85	no breaker, so it is not shown to fail; ported with breakers, or deleted for a construction, by CI-5b, the contract rules of structure (M0.85)
+check_readme	until: 2027-01-31	row: M0.88	no breaker, so it is not shown to fail; ported with breakers, or deleted for a construction, by CI-7, the release stages in Rust (M0.88)
+check_released_ports	until: 2027-01-31	row: M0.86	no breaker, so it is not shown to fail; ported with breakers, or deleted for a construction, by CI-5c, the metadata rules (M0.86)
+check_revision_statement	until: 2027-01-31	row: M0.87	no breaker, so it is not shown to fail; ported with breakers, or deleted for a construction, by CI-6, the tests in Rust (M0.87)
+check_shared_helpers	until: 2027-01-31	row: M0.85	no breaker, so it is not shown to fail; ported with breakers, or deleted for a construction, by CI-5b, the contract rules of structure (M0.85)
+check_stale_components	until: 2027-01-31	row: M0.89	no breaker, so it is not shown to fail; deleted with the script by CI-8, the script gone (M0.89)
+check_string_errors	until: 2027-01-31	row: M0.84	no breaker, so it is not shown to fail; ported with breakers, or deleted for a construction, by CI-5a, the contract rules of errors and tests (M0.84)
+check_test_durations	until: 2027-01-31	row: M0.84	no breaker, so it is not shown to fail; ported with breakers, or deleted for a construction, by CI-5a, the contract rules of errors and tests (M0.84)
+check_test_gates	until: 2027-01-31	row: M0.84	no breaker, so it is not shown to fail; ported with breakers, or deleted for a construction, by CI-5a, the contract rules of errors and tests (M0.84)
+check_test_helpers	until: 2027-01-31	row: M0.84	no breaker, so it is not shown to fail; ported with breakers, or deleted for a construction, by CI-5a, the contract rules of errors and tests (M0.84)
+check_test_kinds	until: 2027-01-31	row: M0.84	no breaker, so it is not shown to fail; ported with breakers, or deleted for a construction, by CI-5a, the contract rules of errors and tests (M0.84)
+check_test_modules	until: 2027-01-31	row: M0.84	no breaker, so it is not shown to fail; ported with breakers, or deleted for a construction, by CI-5a, the contract rules of errors and tests (M0.84)
+check_test_names	until: 2027-01-31	row: M0.84	no breaker, so it is not shown to fail; ported with breakers, or deleted for a construction, by CI-5a, the contract rules of errors and tests (M0.84)
+check_text_methods	until: 2027-01-31	row: M0.85	no breaker, so it is not shown to fail; ported with breakers, or deleted for a construction, by CI-5b, the contract rules of structure (M0.85)
+check_toolchain	until: 2027-01-31	row: M0.86	no breaker, so it is not shown to fail; ported with breakers, or deleted for a construction, by CI-5c, the metadata rules (M0.86)
+check_uninterrupted_streams	until: 2027-01-31	row: M0.86	no breaker, so it is not shown to fail; ported with breakers, or deleted for a construction, by CI-5c, the metadata rules (M0.86)
+check_version_identity	until: 2027-01-31	row: M0.87	no breaker, so it is not shown to fail; ported with breakers, or deleted for a construction, by CI-6, the tests in Rust (M0.87)
