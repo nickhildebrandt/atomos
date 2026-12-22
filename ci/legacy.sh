@@ -15,10 +15,11 @@
 # cores the driver's allotment granted the stage (ATOMOS_CI_JOB_CORES), which
 # its checks run side by side on, the driver itself, for the judge of
 # times, the deadline of each test step and acceptance test and the tests
-# a program runs (ATOMOS_CI_DRIVER: `judge`, `deadlines`, `gating`), and a
+# a program runs (ATOMOS_CI_DRIVER: `judge`, `deadlines`, `gating`), a
 # system bus where nothing listens (DBUS_SYSTEM_BUS_ADDRESS, CONTRIBUTING
-# §7), which every program a stage starts inherits. Run by itself a stage
-# refuses: `ci/run-all.sh` and `cargo xtask ci` are the pipeline.
+# §7), and no journal's stream (JOURNAL_STREAM empty, decision 0256), which
+# every program a stage starts inherits. Run by itself a stage refuses:
+# `ci/run-all.sh` and `cargo xtask ci` are the pipeline.
 #
 # Exit codes, a stage's: 0 it passed, 2 it passed but something was
 # skipped, 1 it failed, 3 a usage error.

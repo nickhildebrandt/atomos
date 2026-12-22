@@ -43,14 +43,12 @@ pub const LINKED: [&str; 4] = [
     "libpam.so.0",
 ];
 
-/// Says `text` to the journal at `priority`, on standard error, which
-/// journald reads: the one place the daemon writes a line (§5d rule 27).
-#[expect(
-    clippy::print_stderr,
-    reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
-)]
+/// Says `text` to the journal at `priority`, through the process's
+/// journal (decision 0256), from the line that calls it: the one place the
+/// daemon writes a line (§5d rule 27).
+#[track_caller]
 pub fn say(priority: Priority, text: impl std::fmt::Display) {
-    eprintln!("{priority}atomos-login: {text}");
+    atomos_journal::say(priority, &format!("atomos-login: {text}"));
 }
 
 /// [`say()`], the words written as `format!` takes them.

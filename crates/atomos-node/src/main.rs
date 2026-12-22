@@ -9,10 +9,9 @@
 use std::process::ExitCode;
 
 #[expect(
-    clippy::disallowed_methods,
     clippy::print_stderr,
     clippy::print_stdout,
-    reason = "a program inside an image answers the unit that runs it on its standard streams -- its version, its journal lines -- never a person (CONTRIBUTING.md §6b)"
+    reason = "a program inside an image answers the unit that runs it on its standard streams -- its version, its usage -- never a person (CONTRIBUTING.md §6b)"
 )]
 fn main() -> ExitCode {
     let words: Vec<String> = std::env::args().skip(1).collect();
@@ -23,7 +22,7 @@ fn main() -> ExitCode {
     match words.as_slice() {
         [command] if command == "ship-journal" => atomos_node::program::ship_journal(
             &atomos_node::program::Context::of_the_process(),
-            &mut std::io::stderr(),
+            &mut atomos_journal::Process,
             None,
         ),
         _ => {
