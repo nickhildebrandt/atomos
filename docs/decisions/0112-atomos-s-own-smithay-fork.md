@@ -4,7 +4,8 @@
 2026-12-18: Smithay as atomos's own trimmed fork in the monorepo, Mutter and
 gnome-shell ported on top, no X11 session) · **Amended:** by [decision
 0157](0157-kernel-mode-setting-through-atomos-syscall.md), the `drm` crate
-replaced by atomos-syscall's KMS calls ·
+replaced by atomos-syscall's KMS calls; 2026-12-21, hot plug heard from
+udev's monitor group (below) ·
 **Paragraphs:** §3, §4, §5, §11 · [the porting
 record](../desktop/ports/compositor.md) ·
 **amended 2026-12-20** by [decision 0149](0149-the-event-loop-adopted-from-calloop.md)
@@ -305,3 +306,56 @@ The generator's dependencies, each a choice of this amendment:
   needs. The alternative, rustfmt, is a binary of the toolchain whose
   output changes with its version and with `rustfmt.toml`; the generated
   directory is marked `#[rustfmt::skip]` so `cargo fmt` leaves it alone.
+
+## Amendment of 2026-12-21: hot plug heard from udev's monitor group
+
+The compositor learns of a monitor plugged in or out as Mutter does,
+through `GUdev` and so libudev: from udev's monitor group (2) of
+`NETLINK_KOBJECT_UEVENT`, not from the kernel's own group (1). The
+kernel's group carries every device's event of the machine as it happens
+-- a battery's charge, a backlight, USB and thermal events -- as plain
+text, which gives a socket filter no field at a fixed place to keep
+`drm`'s by, so a socket on it wakes the compositor for each, against the
+wakeup budget of the desktop rules' SP-11. udev sends an event on its
+group once it has handled it, in libudev's message (`sd-device-monitor`):
+a header -- the prefix `libudev`, the magic `0xfeedcafe` and the
+`MurmurHash2` of the device's subsystem, both in network order, and where
+the properties are -- then the properties as `KEY=value` strings. The
+compositor, with no libudev -- in Rust through atomos-syscall, as decided
+on 2026-12-21 in the review of roadmap M22.9's first slice --, does what
+libudev's monitor does:
+
+1. **A socket filter.** `udev_monitor_filter_update`'s program, a classic
+   BPF program the kernel runs on each message before it is queued: a
+   message of another magic, or whose subsystem hash is not `drm`'s, is
+   dropped, and never wakes the compositor. It is attached through
+   `atomos_syscall::net::sockopt::attach_socket_filter`, whose
+   instructions are only the three this program is made of (decision
+   0125's amendment of that day).
+2. **The sender's credentials.** `SO_PASSCRED` has the kernel add each
+   message's `SCM_CREDENTIALS`, and a message not from uid 0 -- udev -- is
+   passed over before it is read, as libudev passes it over; a process
+   that may send on the group (`CAP_NET_ADMIN` in the network namespace)
+   but is not root of the initial user namespace cannot make the
+   compositor read its message.
+3. **A hint, nothing more.** A message read is a hot plug only when it is
+   a `change` of the compositor's own card (`MAJOR`, `MINOR`) with
+   `HOTPLUG=1`; the compositor then reads the connectors from the device
+   again, after 200 ms in which further hot plugs are taken with it, and
+   only what the device says counts.
+
+The hash is libudev's `string_hash32`: `drm`'s `0x16664179`,
+`power_supply`'s `0xb1acbcca` and `input`'s `0xc1a28470`, read from the
+program libudev 1.7.10 itself attaches (`SO_GET_FILTER`), are held in the
+unit tests. The header is read by `atomos_compositor::kms::udev::read`,
+fuzzed as `read_udev_event`; a test counts the wakeups of an event loop on
+a filtered socket -- a hundred battery messages and the kernel's own form
+wake it never, a card's hot plug once.
+
+**Caveats.** libudev's message is systemd's format, not the kernel's
+interface: systemd keeps it for every libudev and `GUdev` reader, and a
+change of it would be read as no hot plug -- the monitors would then be
+read again only when the session comes back to the front. Without udev
+running no hot plug is heard at all, as with Mutter. The socket needs
+`AF_NETLINK` where the compositor's unit narrows its address families
+(roadmap M22.9's row).
