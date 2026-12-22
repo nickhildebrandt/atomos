@@ -16,7 +16,9 @@ Held against three lists:
   well, so that it is narrowed; a column that begins as one and is spelt
   otherwise is refused, never read as the whole file's.
 - the machines' list, `<path>\t<tests>\t<lines>\t<what, why>` and, for a
-  file its machines reach by their timing, `\tvaries: <why>`: code only a
+  file its machines reach by their timing, `\tvaries: <why>`, and, for a
+  figure the owner let rise, `\tgranted: <YYYY-MM-DD>` (the contract
+  stage's check_machine_figures holds the grant): code only a
   running machine reaches, whose machines are measured (roadmap M0.101) --
   the tests named, `<crate>/<target>::<test>` a space between, booted with
   programs built for measuring and their counters read back. Where they ran,
@@ -242,6 +244,14 @@ JUDGED = [
     # Short by as many as it allows, said with which.
     ([HOST, UNREACHED], "", "", LISTED, "machines", "", [("NOTE", "has the 1 uncovered lines with the machines' "
                                                          "tests the list allows (lines 2)")]),
+    # An owner's grant beside the figure, before or after `varies:`; two of
+    # one kind, and a part that is neither, refused.
+    ([HOST], "", "", f"{X}\ta/qemu::t\t1\twhy\tgranted: 2026-12-22\n", "host", "", []),
+    ([HOST], "", "", f"{X}\ta/qemu::t\t1\twhy\tgranted: 2026-12-22\tvaries: timing\n", "host", "", []),
+    ([HOST], "", "", f"{X}\ta/qemu::t\t1\twhy\tgranted: 2026-12-22\tgranted: 2026-12-23\n", "host", "",
+     [("FAIL", "without its tests")]),
+    ([HOST], "", "", f"{X}\ta/qemu::t\t1\twhy\tvaries: a\tvaries: b\n", "host", "",
+     [("FAIL", "without its tests")]),
     # An entry without its parts, or with a fifth that is not `varies:`.
     ([HOST], "", "", f"{X}\ta/qemu::t\t1\n", "host", "", [("FAIL", "names crates/a/src/x.rs without its tests")]),
     ([HOST], "", "", f"{X}\ta/qemu::t\tone\twhy\n", "host", "", [("FAIL", "without its tests")]),
@@ -498,11 +508,16 @@ def judged(lcov_paths, root, gaps_path, exceptions_path, machines_path, ran, wri
         elif uncovered.get(name) == 0:
             says(f"FAIL\tthe exception {name} is covered whole: take it off the list")
     for name, entry in sorted(machines.items()):
-        varies = entry[3:] and entry[3].startswith("varies:") and entry[3][len("varies:"):].strip()
-        if len(entry) not in (3, 4) or len(entry) == 4 and not varies or not entry[0].strip() \
+        extra = entry[3:]
+        variants = [part[len("varies:"):].strip() for part in extra if part.startswith("varies:")]
+        grants = [part for part in extra if part.startswith("granted:")]
+        varies = bool(variants)
+        if len(entry) < 3 or len(variants) + len(grants) != len(extra) or len(variants) > 1 \
+                or len(grants) > 1 or not all(variants) or not entry[0].strip() \
                 or not entry[1].isdigit() or not entry[2].strip():
             says(f"FAIL\tthe machines' list names {name} without its tests, the lines it is short by "
-                 "and why, a tab between, and at most `varies: <why>` after them")
+                 "and why, a tab between, and at most `varies: <why>` and `granted: <YYYY-MM-DD>` "
+                 "after them")
         elif not os.path.isfile(root + name):
             says(f"FAIL\tthe machines' list names {name}, which is no file")
         elif name not in uncovered:

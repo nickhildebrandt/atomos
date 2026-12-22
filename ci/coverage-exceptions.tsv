@@ -6,5 +6,9 @@
 # An exception of some lines alone names them first, in a column of its
 # own -- `lines: 130-134` or `line: 48` -- and the rest of its file is held
 # to 100 % (ci/coverage.py).
+# A temporary one says its last day and the roadmap row whose work removes
+# it, a column each, after the path and the column naming its lines, where
+# it has one -- `until: <YYYY-MM-DD>`, then `row: M<milestone>.<item>` --
+# which check_temporary_exceptions holds (CONTRIBUTING.md 7, roadmap M0.124).
 crates/atomos-wayland/src/seat/touch.rs	one function only, the file's whole: wl_touch's request handler; the seat never had a touch screen, so a client asking for a touch is ended by missing_capability as it is handed the instance, which wayland-server needs a handler for, and no request of it is ever read; the refusal itself is covered by the seat's tests (tests/seat.rs); owner's approval asked (D-3, decision 0112: a line-level exception would be narrower)
 crates/atomos-wayland/src/xdg/surface.rs	one line only: the end of the if-let that finds an xdg_surface's role state, whose absent case cannot happen -- xdg_wm_base.get_xdg_surface fills the slot right after the object is made and before any request of it is read, and the slot is never emptied (the role state names the xdg_surface, so the object has to exist before it); every other line is covered by the xdg-shell tests; owner's approval asked (DESK-2, decision 0112)

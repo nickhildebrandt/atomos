@@ -2948,15 +2948,28 @@ Two rules govern them, and the second is the one that gets forgotten:
   exception is the owner's to approve, and one that comes out whole is taken
   off; one of some lines alone names them in a column of their own
   (`lines: 130-134`), the rest of its file held to 100 % and a named line a
-  test reaches failed, so that it is narrowed; a temporary one names the
-  roadmap row that removes it (`removed by M<row>`), and the contract stage's `check_temporary_exceptions` fails it
-  once that row has landed; `ci/coverage-machines.tsv`, code only a running
-  machine reaches whose machines are measured (roadmap M0.101), each with the
-  QEMU tests that reach it -- excepted below the release tier, and in it
-  short by no more lines than its entry says (none, or those its tests do
-  not reach, named) and by no fewer -- the entry is lowered with them --
-  but where it says `varies:` and why, a file its machines reach by their
-  timing, where the `coverage` stage boots those tests with the
+  test reaches failed, so that it is narrowed; a temporary one -- the
+  owner's to grant, on the condition (2026-12-22) that it goes soon and
+  cannot be forgotten -- says when it ends and what ends it, each in a
+  column of its own after the path, and after the column naming its lines
+  where it has one:
+  `until: <YYYY-MM-DD>`, its last day, no more than 92 days ahead, and
+  `row: M<row>`, the roadmap row whose work removes it; the contract stage's
+  `check_temporary_exceptions` fails every gate that runs it (stage 2 and
+  stage 3) once the day has passed, once the row is built (90 % or more)
+  while the entry stands, and for a row the roadmap does not hold, a column
+  misspelt, empty or out of place, a row said in the prose, or an entry
+  called temporary without the columns (roadmap M0.124);
+  `ci/coverage-machines.tsv`, code only a running machine reaches whose
+  machines are measured (roadmap M0.101), each with the QEMU tests that
+  reach it -- excepted below the release tier, and in it short by no more
+  lines than its entry says (none, or those its tests do not reach, named)
+  and by no fewer -- the entry is lowered with them, and never raised but by
+  the owner's grant, a column `granted: <YYYY-MM-DD>` new beside the figure,
+  which the contract stage's `check_machine_figures` holds against the
+  affected stage's base (roadmap M0.124) -- but where it says
+  `varies:` and why, a file its machines reach by their timing, where the
+  `coverage` stage boots those tests with the
   release's programs built for measuring -- what `atomos-init` and every
   `atomos-*` unit run, and what they start, counting into a share of each
   machine's own (a file of the host's, given to the machine as persistent
