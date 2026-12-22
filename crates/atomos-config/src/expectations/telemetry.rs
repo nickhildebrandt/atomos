@@ -98,6 +98,7 @@ mod tests {
             panic!("the journal asked");
         };
         assert_eq!(needle, " to https://telemetry.office.example.com as ");
-        assert_eq!(derive(&shipping("tpm")).len(), 0);
+        // The TPM's vault opens at boot as well (decision 0258).
+        assert_eq!(derive(&shipping("tpm")).len(), 2);
     }
 }

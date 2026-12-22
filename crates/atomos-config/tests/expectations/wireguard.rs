@@ -151,9 +151,9 @@ fn a_tunnel_network_with_no_free_address_asks_nobody_s_unanswered() {
 }
 
 #[test]
-fn wireguard_under_a_vault_a_tpm_opens_is_said_to_be_not_built() {
-    // An installation whose vault the installer seals to its TPM: nothing
-    // gives the interface its key until the installer is built.
+fn wireguard_under_a_vault_a_tpm_opens_is_built_as_under_any_other() {
+    // An installation whose vault its TPM opens at boot (decision 0258):
+    // the keyring gives the interface its key as under any other way.
     let blocks = indoc! {"
         domain: home.arpa
         networks:
@@ -185,18 +185,9 @@ fn wireguard_under_a_vault_a_tpm_opens_is_said_to_be_not_built() {
           unlock: tpm
     "};
     let claims = claims_on(blocks, source);
-    let unbuilt = |id: &str| {
-        matches!(
-            claims
-                .iter()
-                .find(|claim| claim.id == id)
-                .map(|claim| &claim.check),
-            Some(Check::Unbuilt { .. })
-        )
-    };
     let named = |id: &str| claims.iter().any(|claim| claim.id == id);
-    // Its own claims, and those about the network it makes -- asked from
-    // it, of what crosses to it and from it.
+    // Its own claims, and those about the network it makes, as every other
+    // network's: asked, and built.
     for id in [
         "wireguard:listens/vpn",
         "wireguard:peer/vpn/sensor-hall",
@@ -204,33 +195,16 @@ fn wireguard_under_a_vault_a_tpm_opens_is_said_to_be_not_built() {
         "firewall:answers/vpn",
         "firewall:closed/vpn->lan",
         "firewall:closed/lan->vpn",
-    ] {
-        assert!(
-            named(id) && unbuilt(id),
-            "{id} is asked as if it were built"
-        );
-    }
-    // Every other network's, as built as it is.
-    for id in [
         "services:resolver/lan",
-        "firewall:answers/lan",
-        "firewall:closed/lan->uplink",
     ] {
-        assert!(named(id) && !unbuilt(id), "{id} is said to be not built");
+        assert!(named(id), "{id} is not claimed");
     }
-    // A vault opened at boot gives it its key.
-    let opened = claims_on(
-        blocks,
-        &source
-            .replace("unlock: tpm", "unlock: passphrase")
-            .replace("target: installation\n", ""),
-    );
-    assert!(
-        opened
-            .iter()
-            .filter(|claim| claim.id.contains("vpn"))
-            .all(|claim| !matches!(claim.check, Check::Unbuilt { .. }))
-    );
+    let unbuilt: Vec<&str> = claims
+        .iter()
+        .filter(|claim| claim.id.contains("vpn") && matches!(claim.check, Check::Unbuilt { .. }))
+        .map(|claim| claim.id.as_str())
+        .collect();
+    assert_eq!(unbuilt, Vec::<&str>::new());
 }
 
 #[test]

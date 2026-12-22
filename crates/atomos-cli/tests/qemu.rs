@@ -54,6 +54,11 @@ mod desktop_session;
 // re-keyed too, and refused foreign or revoked (decision 0268).
 #[path = "qemu/certified.rs"]
 mod certified;
+// The vault a machine's TPM opens: staged, sealed in full at the first
+// start, opened by each version pushed after, and shut by another Secure
+// Boot state (decision 0258).
+#[path = "qemu/vault_sealed.rs"]
+mod vault_sealed;
 
 // The serial line's password agent, asked under its confinement (Q-115).
 #[path = "qemu/asked.rs"]
@@ -2126,6 +2131,7 @@ fn every_claim_the_flagship_makes_fails_when_broken() {
                 breaking: true,
                 short: false,
                 aired: &[],
+                setup: false,
             },
         )
         .unwrap_or_else(|why| panic!("the image made from it for a test: {why}")),

@@ -99,11 +99,14 @@ fn the_project_s_threats_are_the_feeds_its_resolver_refuses_by() {
         [Feed::Feodo, Feed::Urlhaus, Feed::Threatfox]
     );
     assert_eq!(atomos_config::threats::keys(&club).len(), 2);
-    // The key in a vault a TPM opens, which nothing opens at boot yet: the
-    // keyed feeds wait.
+    // The key in a vault a TPM opens, which opens at boot as every vault
+    // does (decision 0258): the keyed feeds are taken alike.
     let sealed = of_the_club(KEYED, "tpm", "").expect("assembled");
-    assert!(!atomos_config::threats::key_at_boot(&sealed));
-    assert_eq!(of(&sealed).expect("protected").feeds, [Feed::Feodo]);
+    assert!(atomos_config::threats::key_at_boot(&sealed));
+    assert_eq!(
+        of(&sealed).expect("protected").feeds,
+        [Feed::Feodo, Feed::Urlhaus, Feed::Threatfox]
+    );
     // A project that takes no feed of names: nothing refused.
     let none = of_the_club("threats:\n  - feed: drop\n", "passphrase", "").expect("assembled");
     assert_eq!(of(&none).expect("asks upstream").feeds, []);
@@ -483,11 +486,7 @@ fn the_feeds_and_the_names_never_refused_are_said_as_decisions() {
         club[0].2
     );
     let sealed = decided(&of_the_club(KEYED, "tpm", "").expect("assembled"));
-    assert!(
-        sealed[0].2.contains("which nothing opens at boot yet"),
-        "{}",
-        sealed[0].2
-    );
+    assert_eq!(sealed[0].2, club[0].2, "a TPM's vault gives the key alike");
     assert_eq!(decided(&bare()), Vec::new());
 }
 

@@ -48,31 +48,13 @@ pub const HYPERVISOR_CLOCK: &str = "/run/atomos-ptp-kvm/refclock.conf";
 /// clock of the PHC driver, which no other line of its file names.
 pub const HYPERVISOR_CLOCK_REFID: &str = "PHC0";
 
-/// The names this machine serves NTS under (Q-263), where it runs a network
-/// and the instance has a domain -- which the internal CA's certificates are
-/// for: its own name under the domain, and under the subdomain of each
-/// network it runs that has one, as its resolver answers them. None
-/// elsewhere: a machine that runs no network serves no time, and one with no
-/// domain has no CA to vouch for it (Q-278), and serves plain NTP alone --
-/// as does one whose vault a TPM opens, which the installer that seals it,
-/// not built, would have to open before chrony could be given anything.
-#[must_use]
-pub fn served_names(config: &super::Config) -> Option<Vec<String>> {
-    if config
-        .vault
-        .as_ref()
-        .is_some_and(|vault| !vault.value.unlock.value.opens_at_boot())
-    {
-        return None;
-    }
-    certified_names(config)
-}
-
 /// The names this machine's clock is certified under from the internal CA
-/// (Q-263), where it runs a network under the instance's domain -- whether
-/// or not its vault opens at boot yet to issue the certificate: the root is
-/// the vault's either way, and [`served_names`] says whether NTS is served
-/// with it now.
+/// (Q-263), and serves NTS under: where it runs a network and the instance
+/// has a domain -- which the internal CA's certificates are for -- its own
+/// name under the domain, and under the subdomain of each network it runs
+/// that has one, as its resolver answers them. None elsewhere: a machine
+/// that runs no network serves no time, and one with no domain has no CA to
+/// vouch for it (Q-278), and serves plain NTP alone.
 #[must_use]
 pub fn certified_names(config: &super::Config) -> Option<Vec<String>> {
     let domain = &config.domain.as_ref()?.value;

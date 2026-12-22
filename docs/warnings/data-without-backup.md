@@ -16,9 +16,6 @@ with a pool, hub or none: a hub pulls a machine at its fixed address, and a
 class's devices have none, so no hub ever pulls them. The class's finding
 says so, with the remedy below that fits it.
 
-A machine a hub of its site would pull, whose backup nothing runs yet, is
-told so by [`unbuilt-backup`](unbuilt-backup.md).
-
 ## Why it is held
 
 A lost disk, a theft, a deletion by mistake or ransomware take what the pool

@@ -26,14 +26,9 @@ use atomos_testkit::timeout::Timeout;
 use crate::acceptance::atomos_test::broke_as_it_should;
 use crate::acceptance::booted::tail;
 use crate::acceptance::slots::{
-    Started, Update, a_generation_behind, after_the_last, held_with_the_updater, until_said,
-    updated_breaking, writes_said,
+    Started, Update, a_generation_behind, after_the_last, held_with_the_updater, starting,
+    until_said, updated_breaking, writes_said,
 };
-
-/// What a machine says as `atomos-init` starts `version`.
-fn starting(version: &str) -> String {
-    format!("atomos-init: the version is {version}")
-}
 
 #[test]
 fn a_machine_a_generation_behind_is_pushed_each_barrier_and_each_proven_first() {

@@ -500,10 +500,11 @@ Validate examples/office/gw01.atomos.yaml · 6 steps
 │ Description   Gateway for the Berlin office                                                      │
 │ Packages      2                                                                                  │
 │ Users         1                                                                                  │
-│ Expectations  311                                                                                │
-│ Build steps   34                                                                                 │
+│ Expectations  329                                                                                │
+│ Build steps   36                                                                                 │
 │ Secrets       2 named; no vault at examples/office/atomos.project.vault                          │
-│ Vault         opened by the TPM, sealed by the installer to this machine's boot measurements     │
+│ Vault         opened by the TPM, sealed to this machine's boot measurements -- by atomos Setup   │
+│               at installation, and by the machine itself again at its first start                │
 ├─ Decisions ──────────────────────────────────────────────────────────────────────────────────────┤
 │ host name     gw01                            because its name in the project, line 36           │
 │ timezone      Europe/Berlin                   because its site's `timezone`, line 14 of the      │
@@ -565,6 +566,9 @@ Validate examples/office/gw01.atomos.yaml · 6 steps
 │ names         on private: files as            because this machine runs private, and the         │
 │               192.168.10.5                    project's other machines on it are asked for       │
 │                                               there, by their names                              │
+│ trust         nothing of the instance's yet:  because the clock of gw01 is served with a         │
+│               its root is not made            certificate of the internal CA, and every machine  │
+│                                               of the project may ask it                          │
 │ exposure      nothing                         because the internet reaches into external, and    │
 │                                               reaches what is named for it there                 │
 │ idle timeout  7440 s for a connection out of  because a translator forgets an idle connection    │
@@ -599,10 +603,10 @@ Validate examples/office/gw01.atomos.yaml · 6 steps
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
 note: the secrets' names would be checked against a vault without a passphrase; `atomos vault init examples/office/atomos.project.yaml` makes one
 warning[data-without-backup] acknowledged: the office example has no hub; the studio's shows a site whose hub pulls its machines
+warning[instance-root-not-made]: every machine of the project is to trust the internal CA's root, as the clock of gw01 is served with a certificate of the internal CA, and every machine of the project may ask it -- and the root is not made: this image trusts it not, until a build of a machine of the project makes it in the project's vault and the image is built again
 warning[unbuilt-network-sockets]: networks is not built yet: a network without `socket:` does not come up: which socket it is on is the machine's settings', written by the installer, which is not built -- `--settings` builds the image for one machine whose wiring is known
-warning[unbuilt-vault-at-boot] acknowledged: written for the TPM sealing the installer gains in M8.4, and its secrets are read once it does
+warning[unbuilt-tpm-staging] acknowledged: atomos Setup seals the vault to the TPM once it is built (M8.24); until then the image is built and tested
 warning[unbuilt-journal-sealing] acknowledged: the journal is sealed once the keyring escrows its key, and is kept unsealed until then
-...
 ```
 
 **Decisions** are everything the configuration implies without saying so — a
@@ -801,9 +805,9 @@ configuration is often read on a machine that is not the one holding its
 secrets, and refusing there would make `validate` useless. What needs the
 secret is the machine: `build` refuses a configuration whose vault opens at
 boot without the vault beside it, because the image carries it
-([decision 0031](decisions/0031-the-vault-opened-at-boot.md)). A vault the TPM
-opens waits for the installer, and both commands say so:
-[`unbuilt-vault-at-boot`](warnings/unbuilt-vault-at-boot.md).
+([decision 0031](decisions/0031-the-vault-opened-at-boot.md)), however it
+opens -- the TPM's way too
+([decision 0258](decisions/0258-the-vault-sealed-to-the-tpm-at-installation.md)).
 
 ## `atomos settings check <file>`
 
@@ -1034,7 +1038,8 @@ Build examples/office/gw01.atomos.yaml · 54 steps
 │ Secure Boot      signed with the db key in examples/office/atomos.project.keys/gw01              │
 │ Took             15.5 s                                                                          │
 │ Secrets          2 named; no vault at examples/office/atomos.project.vault                       │
-│ Vault            opened by the TPM, sealed by the installer to this machine's boot measurements  │
+│ Vault            opened by the TPM, sealed to this machine's boot measurements -- by atomos      │
+│                  Setup at installation, and by the machine itself again at its first start       │
 ├─ Decisions ──────────────────────────────────────────────────────────────────────────────────────┤
 │ host name    gw01                            because its name in the project, line 35            │
 │ timezone     Europe/Berlin                   because its site's `timezone`, line 14 of the       │
@@ -1087,7 +1092,7 @@ Build examples/office/gw01.atomos.yaml · 54 steps
 note: the secrets' names would be checked against a vault without a passphrase; `atomos vault init examples/office/atomos.project.yaml` makes one
 warning[data-without-backup] acknowledged: the office example has no hub; the studio's shows a site whose hub pulls its machines
 warning[unbuilt-network-sockets]: networks is not built yet: a network without `socket:` does not come up: which socket it is on is the machine's settings', written by the installer, which is not built -- `--settings` builds the image for one machine whose wiring is known
-warning[unbuilt-vault-at-boot] acknowledged: written for the TPM sealing the installer gains in M8.4, and its secrets are read once it does
+warning[unbuilt-tpm-staging] acknowledged: atomos Setup seals the vault to the TPM once it is built (M8.24); until then the image is built and tested
 warning[unbuilt-journal-sealing] acknowledged: the journal is sealed once the keyring escrows its key, and is kept unsealed until then
 ```
 
@@ -1898,9 +1903,9 @@ provider](#a-provider)'s password is -- and nothing else, and the claim
 `dyndns:kept` asks it for the domain: the image's address as the world sees
 it, and nothing else ([the specification](boot/testd.md#the-worlds-provider-of-the-domain)).
 An image whose vault the test does not open, as it was made for a test
-already, is refused, as the provider would be standing for nobody; one whose
-vault a TPM opens keeps no domain yet -- the installer that seals it is not
-built -- and names no provider to stand for.
+already, is refused, as the provider would be standing for nobody. One whose
+vault a TPM opens is opened by the test's stand-in for atomos Setup
+([decision 0258](decisions/0258-the-vault-sealed-to-the-tpm-at-installation.md)).
 
 ### Disturbing it
 
@@ -2476,6 +2481,15 @@ the machine ID written here, and said meanwhile by its class's name. A
 virtual machine is refused before anything is built: its disk is written
 into a file by [`atomos installer write`](#a-virtual-machines-disk), one way
 for each delivery.
+
+A machine whose vault its TPM opens (`vault: { unlock: tpm }`) is refused as
+well, by `install`, `install --beside` and an installer medium's `installer
+write` alike, before anything is built or written: only atomos Setup seals the vault to its TPM as
+it installs it ([decision 0258](decisions/0258-the-vault-sealed-to-the-tpm-at-installation.md)),
+and Setup is not built (M8.24) -- installed any other way, the machine would
+find no seal and stop at every start. `validate` and `build` hold it with
+[`unbuilt-tpm-staging`](warnings/unbuilt-tpm-staging.md); `atomos test`
+stands in for Setup.
 
 ```text
 atomos install box.atomos.yaml --settings box.settings.yaml --disk S3Z8NB0KA12345=/srv/images/box.raw

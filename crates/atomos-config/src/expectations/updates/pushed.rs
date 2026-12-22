@@ -46,8 +46,7 @@
 //!   started by then, and its drop-in taken away all the same.
 //! - `updates:by_stick_alone`, for a machine of a project with an
 //!   administrator that runs no receiver -- `updates.reachable_from: []`,
-//!   no network derived, a class, a vault that does not open at boot
-//!   (decision 0098): nothing listens for a push -- neither the receiver's
+//!   no network derived, a class, no vault (decision 0098): nothing listens for a push -- neither the receiver's
 //!   socket, nor either slot's, nor the report's is a unit of the
 //!   machine's -- and the account the receiver runs as is none of its
 //!   accounts. Broken by a push socket of the moment under `/run`.

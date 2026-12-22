@@ -236,6 +236,11 @@ pub(crate) enum Opened<'a> {
     Credential(&'a Path),
     /// Typed on its serial line each time it asks.
     Typed(&'a SecretBox<str>),
+    /// The credential `atomos.test.setup`, from such a file, which the
+    /// stand-in for atomos Setup seals to the TPM at the first start, and
+    /// then starts the machine again (decision 0258): that one reboot is let
+    /// through, in place.
+    Staged(&'a Path),
 }
 
 /// What systemd's console agent says each time it asks for a password: the
@@ -253,6 +258,23 @@ struct Typing {
     answered: usize,
     /// Since when a question has waited for its answer.
     asked: Option<Instant>,
+}
+
+impl Typing {
+    /// Where `vault` is typed at the machine's console, the passphrase typed
+    /// on its serial line's `socket`: nothing otherwise.
+    fn at(vault: Option<Opened<'_>>, socket: Option<PathBuf>) -> Option<Self> {
+        match (vault, socket) {
+            (Some(Opened::Typed(line)), Some(socket)) => Some(Self {
+                socket,
+                stream: None,
+                line: SecretBox::new(Box::from(line.expose_secret())),
+                answered: 0,
+                asked: None,
+            }),
+            _ => None,
+        }
+    }
 }
 
 impl std::fmt::Debug for Typing {
@@ -303,6 +325,9 @@ pub(crate) struct Running {
     asked: Option<(PathBuf, Option<UnixStream>)>,
     /// The clock it keeps, which what is waited for is waited for by.
     clock: Clock,
+    /// Whether a reboot it asks for still starts it again in place: until
+    /// the start after the stand-in for atomos Setup's ([`Opened::Staged`]).
+    staged: bool,
 }
 
 impl Machine<'_> {
@@ -364,18 +389,10 @@ impl Machine<'_> {
             serial,
             errors,
             qmp: described.monitor,
-            typing: match (self.vault, socket) {
-                (Some(Opened::Typed(line)), Some(socket)) => Some(Typing {
-                    socket,
-                    stream: None,
-                    line: SecretBox::new(Box::from(line.expose_secret())),
-                    answered: 0,
-                    asked: None,
-                }),
-                _ => None,
-            },
+            typing: Typing::at(self.vault, socket),
             asked,
             clock: self.clock,
+            staged: matches!(self.vault, Some(Opened::Staged(_))),
         })
     }
 
@@ -413,7 +430,7 @@ impl Machine<'_> {
         let file = |kind: &str| at.join(format!("{}.{kind}", self.name));
         let log = file("serial.log");
         let mut credentials: Vec<Credential> = Vec::new();
-        if let Some(Opened::Credential(file)) = self.vault {
+        if let Some(Opened::Credential(file) | Opened::Staged(file)) = self.vault {
             credentials.push(Credential::File(file.to_owned()));
         }
         credentials.extend(self.credentials.iter().cloned().map(Credential::File));
@@ -441,7 +458,13 @@ impl Machine<'_> {
             processors: NonZeroU32::MIN,
             memory: self.memory,
             identity: Identity::Virtual,
-            reboot: Reboot::Ends,
+            // Until the start after the stand-in for atomos Setup's, where
+            // the test stands in for it: then as every other machine's.
+            reboot: if matches!(self.vault, Some(Opened::Staged(_))) {
+                Reboot::Restarts
+            } else {
+                Reboot::Ends
+            },
             start: Start::Running,
             clock: None,
             directory: directory.to_owned(),
@@ -453,7 +476,7 @@ impl Machine<'_> {
                     log,
                     listens: true,
                 },
-                Some(Opened::Credential(_)) | None => Serial::Logged { log },
+                Some(Opened::Credential(_) | Opened::Staged(_)) | None => Serial::Logged { log },
             },
             // Its hypervisor, which a disturbance asks (Q-187): its cables,
             // its reset button, what a reboot does.
@@ -659,6 +682,7 @@ impl Running {
             let said = self.said();
             self.answer(&said)
                 .with_context(|| format!("typing at {}'s console", self.name))?;
+            self.past_the_staged_start(&said)?;
             if enough(&said) {
                 return Ok(said);
             }
@@ -761,6 +785,54 @@ impl Asked for Running {
     ) -> Result<String> {
         Running::told(self, line, patience, answered)
     }
+}
+
+impl Running {
+    /// Once the start after the stand-in for atomos Setup's is under way, in
+    /// what it `said`, a reboot it asks for ends QEMU again, as every other
+    /// machine's does: a machine that starts again when nobody asked it to
+    /// ends its test.
+    ///
+    /// # Errors
+    ///
+    /// When its hypervisor cannot be asked.
+    fn past_the_staged_start(&mut self, said: &str) -> Result<()> {
+        if self.staged && started_again_after_staging(said) {
+            self.reboots_in_place(false)?;
+            self.staged = false;
+        }
+        Ok(())
+    }
+}
+
+/// How long a machine the test stands in for atomos Setup for is given to
+/// stage its vault's seal and start again (decision 0258): two starts, the
+/// first ended by the stand-in.
+const STAGED_START: Duration = Duration::from_mins(5);
+
+/// `running`, each machine the test stands in for atomos Setup for waited
+/// for past the start after its stand-in's ([`Running::until`]), after which
+/// a reboot it asks for ends it.
+///
+/// # Errors
+///
+/// One stopped, halted or did not start again in [`STAGED_START`].
+pub(crate) fn past_their_staged_starts(mut running: Vec<Running>) -> Result<Vec<Running>> {
+    for machine in running.iter_mut().filter(|machine| machine.staged) {
+        machine.until(
+            "its start after the stand-in for atomos Setup",
+            STAGED_START,
+            started_again_after_staging,
+        )?;
+    }
+    Ok(running)
+}
+
+/// Whether `said` shows a start after the stand-in for atomos Setup staged
+/// the vault's seal: `atomos-init` speaking after its line.
+pub(crate) fn started_again_after_staging(said: &str) -> bool {
+    said.find(atomos_engine::deliver::SETUP_STAGED)
+        .is_some_and(|at| said[at..].contains("atomos-init: "))
 }
 
 impl Drop for Running {
@@ -996,6 +1068,7 @@ mod tests {
             typing: None,
             asked: None,
             clock: super::Clock::Real,
+            staged: false,
         }
     }
 
@@ -1258,6 +1331,82 @@ mod tests {
     }
 
     #[test]
+    fn a_reboot_ends_it_again_once_the_start_after_the_stand_in_for_setup_is_under_way() {
+        use std::io::{BufRead as _, BufReader, Write as _};
+
+        use atomos_engine::deliver::SETUP_STAGED;
+
+        let temporary = tempfile::tempdir().expect("a directory of the test's own");
+        let run = deep_run(&temporary);
+        let serial = run.join("serial.log");
+        // Its first start, staged: nothing asked of its hypervisor yet.
+        std::fs::write(
+            &serial,
+            format!("atomos-init: the machine ID is 0123\n{SETUP_STAGED}\n"),
+        )
+        .expect("written");
+        let mut running = running_on_a_stand_in(&run, serial.clone());
+        running.staged = true;
+        running.qmp = run.join("gw.qmp.sock");
+        let said = running
+            .until("its line", Timeout::Answer.duration(), |said| {
+                said.contains(SETUP_STAGED)
+            })
+            .expect("said");
+        assert!(said.contains(SETUP_STAGED));
+        assert!(running.staged, "still to start again");
+        // The start after it: told over QMP that a reboot ends it again, once.
+        let listener = std::os::unix::net::UnixListener::bind(
+            running.directory.address(&running.qmp).expect("an address"),
+        )
+        .expect("bound");
+        let qemu = std::thread::spawn(move || {
+            let (stream, _) = listener.accept().expect("connected");
+            let mut writer = stream.try_clone().expect("cloned");
+            let mut reader = BufReader::new(stream);
+            writer
+                .write_all(b"{\"QMP\": {\"version\": {}}}\n")
+                .expect("greeted");
+            let mut heard = Vec::new();
+            for _ in 0..2 {
+                let mut line = String::new();
+                reader.read_line(&mut line).expect("heard");
+                heard.push(line.trim().to_owned());
+                writer.write_all(b"{\"return\": {}}\n").expect("answered");
+            }
+            heard
+        });
+        std::fs::write(
+            &serial,
+            format!(
+                "atomos-init: the machine ID is 0123\n{SETUP_STAGED}\nBdsDxe: loading\n\
+                 atomos-init: the machine ID is 0123\nTESTD summary\n"
+            ),
+        )
+        .expect("written");
+        // Waited for as a machine beside the image is, with one that the
+        // test stands in for nothing for, which is not waited for.
+        let other = tempfile::tempdir().expect("a directory of the test's own");
+        let unstaged = running_on_a_stand_in(other.path(), other.path().join("serial.log"));
+        let mut both =
+            super::past_their_staged_starts(vec![running, unstaged]).expect("started again");
+        drop(both.pop());
+        let mut running = both.pop().expect("the staged one");
+        assert!(!running.staged, "ended by a reboot again");
+        assert_eq!(
+            qemu.join().expect("asked")[1],
+            r#"{"execute":"set-action","arguments":{"reboot":"shutdown"}}"#
+        );
+        // Asked once: nothing listens any more, and nothing is asked.
+        running
+            .until("its summary", Timeout::Answer.duration(), |said| {
+                said.contains("TESTD summary")
+            })
+            .expect("said");
+        drop(running);
+    }
+
+    #[test]
     fn a_machine_whose_slots_clash_is_not_started() {
         let temporary = tempfile::tempdir().expect("a directory of the test's own");
         let firmware = super::Firmware {
@@ -1327,6 +1476,61 @@ mod tests {
         assert_eq!(typed.credentials, []);
         let told = typed.arguments().expect("told").join(" ");
         assert!(!told.contains("the run's passphrase"), "{told}");
+        // A reboot it asks for ends it -- but the one the stand-in for atomos
+        // Setup ends the first start with, where the test stands in for it
+        // (decision 0258), which starts it again in place.
+        assert_eq!(credited.reboot, Reboot::Ends);
+        assert_eq!(typed.reboot, Reboot::Ends);
+        let staged = described(
+            Opened::Staged(Path::new("/run/vault.credential")),
+            Vec::new(),
+        );
+        assert_eq!(staged.reboot, Reboot::Restarts);
+        // Typed where its console is a socket, and nowhere else.
+        let socket = || Some(PathBuf::from("/run/gw.serial.sock"));
+        let typing = super::Typing::at(Some(Opened::Typed(&line)), socket()).expect("typed");
+        assert_eq!(
+            (typing.socket.as_path(), typing.answered, typing.asked),
+            (Path::new("/run/gw.serial.sock"), 0, None)
+        );
+        assert_eq!(typing.line.expose_secret(), "the run's passphrase");
+        assert!(super::Typing::at(Some(Opened::Typed(&line)), None).is_none());
+        let file = Path::new("/run/vault.credential");
+        for vault in [
+            Some(Opened::Staged(file)),
+            Some(Opened::Credential(file)),
+            None,
+        ] {
+            assert!(super::Typing::at(vault, socket()).is_none(), "{vault:?}");
+        }
+        assert_eq!(
+            staged.credentials,
+            [Credential::File(PathBuf::from("/run/vault.credential"))]
+        );
+        assert_eq!(
+            staged.serial,
+            Serial::Logged {
+                log: PathBuf::from("/run/gw.serial.log")
+            }
+        );
+    }
+
+    #[test]
+    fn the_start_after_the_stand_in_for_setup_is_told_by_atomos_init_speaking_after_its_line() {
+        use atomos_engine::deliver::SETUP_STAGED;
+
+        use super::started_again_after_staging;
+
+        let first = "atomos-init: the machine ID is 0123\n[  OK  ] Started units\n";
+        assert!(!started_again_after_staging(first));
+        let staged = format!("{first}{SETUP_STAGED}\n[  OK  ] Reached target reboot.target\n");
+        assert!(!started_again_after_staging(&staged));
+        assert!(started_again_after_staging(&format!(
+            "{staged}BdsDxe: loading Boot0001\natomos-init: the machine ID is 0123\n"
+        )));
+        assert!(!started_again_after_staging(
+            "atomos-init: the machine ID is 0123\n"
+        ));
     }
 
     #[test]
@@ -1367,6 +1571,7 @@ mod tests {
             }),
             asked: None,
             clock: super::Clock::Real,
+            staged: false,
         };
         let once = format!("booting\n{ASKED}\n");
         // What is typed is told no one.
@@ -1920,6 +2125,7 @@ mod tests {
             typing: None,
             asked: Some((socket, None)),
             clock: super::Clock::Real,
+            staged: false,
         };
         let answer = running
             .told("break a:b", Timeout::Answer.duration(), |line| {

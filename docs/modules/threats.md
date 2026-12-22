@@ -572,8 +572,6 @@ what it allows.
   a canary) is NXDOMAIN with authority and recursion said unavailable
   (`rpz-signal-nxdomain-ra`). `atomos dns why` asks a public resolver beside
   the machine to tell them apart, and the journal says it either way.
-- A feed whose key is in a vault a TPM opens is not fetched until the
-  installer that seals the vault to the machine is built.
 
 ## Example
 

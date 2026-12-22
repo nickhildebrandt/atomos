@@ -1066,8 +1066,8 @@ fn a_receiver_s_key_table_that_cannot_be_written_stops_the_step_and_says_which()
         "{}",
         atomos_error::said(&error)
     );
-    // A machine pushed to whose vault does not open at boot: no receiver,
-    // so neither its account nor its table (decision 0098, M8.4).
+    // A machine pushed to without a vault: no receiver, so neither its
+    // account nor its table (decision 0098).
     config.vault = None;
     let steps = atomos_modules::updates::Updates
         .steps(&config, &atomos_modulekit::material::Generated::default())

@@ -13,14 +13,14 @@ crates/atomos-cli/src/material.rs	7
 crates/atomos-cli/src/peers.rs	1
 crates/atomos-cli/src/placing.rs	1
 crates/atomos-cli/src/reading.rs	9
-crates/atomos-cli/src/testing/booting.rs	420
+crates/atomos-cli/src/testing/booting.rs	407
 crates/atomos-cli/src/testing/breaking.rs	220
 crates/atomos-cli/src/testing/building.rs	54
 crates/atomos-cli/src/testing/disturbing.rs	196
-crates/atomos-cli/src/testing/handing.rs	147
+crates/atomos-cli/src/testing/handing.rs	131
 crates/atomos-cli/src/testing/mod.rs	161
 crates/atomos-cli/src/testing/plan.rs	3
-crates/atomos-cli/src/testing/qemu.rs	54
+crates/atomos-cli/src/testing/qemu.rs	49
 crates/atomos-cli/src/testing/report.rs	6
 crates/atomos-cli/src/testing/running.rs	184
 crates/atomos-cli/src/testing/switch.rs	8
@@ -77,7 +77,7 @@ crates/atomos-jinja/src/vm/loop_object.rs	8
 crates/atomos-jinja/src/vm/mod.rs	5
 crates/atomos-jinja/src/vm/state.rs	7
 crates/atomos-keyring/src/give.rs	1
-crates/atomos-keyring/src/main.rs	113
+crates/atomos-keyring/src/main.rs	112
 crates/atomos-keyring/src/runtime.rs	9
 crates/atomos-keyring/src/watch.rs	4
 crates/atomos-modulekit/src/build.rs	7

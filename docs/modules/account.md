@@ -244,8 +244,8 @@ ssh:
       keys:
         - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyDoNotUse ada@laptop
 
-# SSH and a pool: the host key is kept in the vault (Q-128), which opens
-# with a key the installer seals to the machine's TPM.
+# SSH and a pool: the host key is kept in the vault (Q-128), which its TPM
+# opens: atomos Setup seals the vault's passphrase to it at installation.
 pools:
   - name: data
     disks: 1
@@ -256,13 +256,13 @@ pools:
 vault:
   unlock: tpm
 acknowledge:
+  - warning: unbuilt-tpm-staging
+    because: atomos Setup seals the vault to the TPM once it is built (M8.24); until then the image is built and tested
   - warning: pool-without-integrity
     subject: data
     because: its one disk is backed up every night, and that copy is the repair
   - warning: data-without-backup
     because: the page shows the machine alone, without the hub its site would have
-  - warning: unbuilt-vault-at-boot
-    because: written for the TPM sealing the installer gains in M8.4
   - warning: unbuilt-journal-sealing
     because: the journal is sealed once the keyring escrows its key, and is kept unsealed until then
 ```

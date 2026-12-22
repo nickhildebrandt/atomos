@@ -6,6 +6,7 @@
 //! says where it is (§5).
 
 use atomos_config::schema::{storage, vault};
+use atomos_image::floor;
 
 #[test]
 fn the_keyring_answers_where_the_build_tells_units_it_does() {
@@ -33,4 +34,62 @@ fn the_keyring_reads_what_the_build_writes_where_it_writes_it() {
         atomos_keyring::credentials::TABLES,
         vault::CREDENTIAL_TABLES
     );
+}
+
+/// The one table of the TPM's NV indices atomos defines (state model 0094),
+/// each by the constant that defines it, with what it holds.
+fn nv_table() -> [(u32, &'static str); 5] {
+    [
+        (floor::INDEX, "the minimum version"),
+        (floor::proven::INDEX, "the last version proven"),
+        (floor::LEDGER_ANCHOR.index, "the brake ledger's anchor"),
+        (
+            floor::first::INDEX,
+            "the count the brake's ledger was begun at",
+        ),
+        (
+            vault::MARK_INDEX,
+            "the mark that the vault is sealed in full",
+        ),
+    ]
+}
+
+#[test]
+fn the_nv_table_s_indices_are_distinct_over_the_whole_table() {
+    // State model 0094: one table, one index each -- two that met would let
+    // one writer's define or count stand for another's.
+    let table = nv_table();
+    let mut indices: Vec<u32> = table.iter().map(|(index, _)| *index).collect();
+    indices.sort_unstable();
+    indices.dedup();
+    assert_eq!(indices.len(), table.len(), "{table:#x?}");
+}
+
+#[test]
+fn the_nv_table_is_the_one_the_state_model_writes_down() {
+    // Every index the code defines is a row of 0094's table, and every row
+    // an index the code defines: the record and the code are one table.
+    let record = std::fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../docs/decisions/0094-one-state-model.md"
+    ))
+    .expect("the state model is read");
+    let mut written = record
+        .lines()
+        .filter_map(|line| line.strip_prefix("| `0x"))
+        .filter_map(|row| row.split_once('`'))
+        .map(|(index, _)| u32::from_str_radix(index, 16))
+        .collect::<Result<Vec<u32>, _>>()
+        .expect("each row of the table names its index in hexadecimal");
+    written.sort_unstable();
+    let mut defined: Vec<u32> = nv_table().iter().map(|(index, _)| *index).collect();
+    defined.sort_unstable();
+    assert_eq!(written, defined);
+}
+
+#[test]
+fn the_vault_s_mark_is_a_counter_as_the_minimum_version_is() {
+    // Decision 0258: defined and counted once, with the minimum version's
+    // attributes -- a counter nobody but its owner counts.
+    assert_eq!(vault::MARK_ATTRIBUTES, floor::ATTRIBUTES);
 }

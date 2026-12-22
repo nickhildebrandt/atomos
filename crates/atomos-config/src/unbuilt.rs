@@ -14,6 +14,7 @@
 //! of claims that may fail for the same reason goes with it.
 
 use crate::schema::Config;
+use crate::schema::vault::Unlock;
 use crate::warnings::{self, Entry, Warning};
 
 /// One part of a configuration that nothing builds yet.
@@ -74,45 +75,23 @@ pub fn derive(config: &Config) -> Vec<Unbuilt> {
             },
         });
     }
-    // A vault the machine opens at boot answers NetworkManager for the
-    // secrets its networks name (decision 0032); one a TPM opens is sealed by
-    // the installer.
-    let opens = config
+    // A vault its TPM opens is sealed to it by atomos Setup alone, as Setup
+    // installs the machine (decision 0258): installed any other way, it
+    // finds no seal and stops at every start.
+    if config
         .vault
         .as_ref()
-        .is_some_and(|vault| vault.value.unlock.value.opens_at_boot());
-    // The machine creates its pools at its first start (Q-370); an
-    // encrypted one's keys are the vault's, which the keyring opens at boot
-    // -- one a TPM opens, not until the installer seals it (M8.4).
-    if !opens && config.has_an_encrypted_pool() {
+        .is_some_and(|vault| vault.value.unlock.value == Unlock::Tpm)
+    {
         out.push(Unbuilt {
             at: None,
-            entry: &warnings::UNBUILT_STORAGE_POOLS,
-            about: "storage",
-            instead: "each pool is created at the machine's first start, and an encrypted \
-                      pool's keys are derived from the vault, which is not opened at boot: a \
-                      TPM opens what the installer seals to it, and the installer is not \
-                      built -- until then no key is loaded, nothing kept on the pool is \
-                      mounted, a service that keeps its state there does not start and the \
-                      journal stays in memory",
-        });
-    }
-    if !config.references().is_empty() && !opens {
-        out.push(Unbuilt {
-            at: None,
-            entry: &warnings::UNBUILT_VAULT_AT_BOOT,
-            about: "vault: references",
-            // The clock of a network it serves is certified from the
-            // vault's root (Q-263): until the vault opens, it is served
-            // without.
-            instead: if crate::schema::time::certified_names(config).is_some() {
-                "the vault is not opened at boot: a TPM opens what the installer seals to it, \
-                 and the installer is not built -- until then the clock is served over plain \
-                 NTP, not NTS, as the internal CA's root is not read"
-            } else {
-                "the vault is not opened at boot: a TPM opens what the installer seals to it, \
-                 and the installer is not built"
-            },
+            entry: &warnings::UNBUILT_TPM_STAGING,
+            about: "vault: unlock: tpm",
+            instead: "atomos Setup alone seals the vault's passphrase to the machine's TPM as it \
+                      installs it (decision 0258), and Setup is not built (M8.24) -- until then \
+                      `atomos install` and an installer medium refuse the machine, which \
+                      installed any other way would find no seal and stop at every start, and \
+                      `atomos test` stands in for Setup",
         });
     }
     out.extend(receiver(config));
@@ -128,26 +107,13 @@ pub fn derive(config: &Config) -> Vec<Unbuilt> {
     }
     out.extend(telemetry(config));
     out.extend(passwords(config));
-    // A backup is given its keys by the keyring, which opens the vault at
-    // boot -- one a TPM opens, not until the installer seals it (Q-454).
-    if config.backup.is_some() && !opens {
-        out.push(Unbuilt {
-            at: None,
-            entry: &warnings::UNBUILT_BACKUP,
-            about: "backup",
-            instead: "it is given its keys from the vault, which is not opened at boot: a TPM \
-                      opens what the installer seals to it, and the installer is not built -- \
-                      until then nothing is backed up",
-        });
-    }
     out
 }
 
 /// The receiver of pushed versions, where it does not run for want of a key
 /// of the machine's own (decision 0098): it answers with the key its project
 /// made for the machine, the vault's, which the keyring gives it at boot.
-/// With no vault, nothing does -- a vault a TPM opens is said with every
-/// reference into it -- and a class's devices would answer with one key
+/// With no vault, nothing does, and a class's devices would answer with one key
 /// between them: a pin taken from one would be every device's, and one
 /// device stolen would give every other away. What ends both is the device
 /// key, which each machine's TPM makes for itself and no vault holds
@@ -160,8 +126,8 @@ fn receiver(config: &Config) -> Option<Unbuilt> {
             about: "administrators: pushed versions",
             instead: "the receiver an administrator's `atomos publish` reaches answers with the \
                       key the project made for the machine, which a vault gives it at boot, and \
-                      the machine has none -- nor has one whose vault does not open: a key its \
-                      TPM makes for it, which needs no vault, is not built (M18.32) -- until \
+                      the machine has none: a key its TPM makes for it, which needs no vault, is \
+                      not built (M18.32) -- until \
                       then no receiver runs, and versions reach the machine by stick",
         });
     }
@@ -192,16 +158,10 @@ fn telemetry(config: &Config) -> Option<Unbuilt> {
              between them, which a stolen device would give away for every other: a key each \
              device's TPM makes for itself is not built (M18.10) -- until then a class's devices \
              keep their journal and ship none of it"
-        } else if config.vault.is_none() {
-            "the machine proves who it is to the receiver with its certificate from the vault, \
-             and it has none: a key its TPM makes for it, which needs no vault, is not built \
-             (M18.10) -- until then the machine keeps its journal and ships none of it, unless a \
-             vault opened at boot gives the shipper its certificate"
         } else {
             "the machine proves who it is to the receiver with its certificate from the vault, \
-             which is not opened at boot: a TPM opens what the installer seals to it, and the \
-             installer is not built -- until then the machine keeps its journal and ships none \
-             of it"
+             and it has none: a key its TPM makes for it, which needs no vault, is not built \
+             (M18.10) -- until then the machine keeps its journal and ships none of it"
         },
     })
 }

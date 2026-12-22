@@ -122,6 +122,8 @@ fn served(config: &Config) -> Vec<Opening> {
                 "the clock this machine keeps",
                 Of::Clock,
             ),
+            // NTS beside it: a machine that serves a network has the
+            // domain the internal CA vouches for (Q-263, Q-278).
             (
                 Protocol::Tcp,
                 crate::schema::time::NTS_KE,
@@ -130,10 +132,6 @@ fn served(config: &Config) -> Vec<Opening> {
             ),
         ] {
             if of == Of::Dhcp && network.dhcp.is_none() {
-                continue;
-            }
-            // NTS where there is a CA to vouch for it (Q-263).
-            if of == Of::ClockKeys && crate::schema::time::served_names(config).is_none() {
                 continue;
             }
             out.push(Opening {

@@ -35,6 +35,27 @@ pub const TPM_STACK: &[&str] = &[
 /// passes every file's mode.
 pub const TPM_GROUP: &str = "tss";
 
+/// PCR 12 as the kernel reads it: what configured this boot from outside
+/// the image -- a signed add-on's command line, a credential from the ESP,
+/// a command line where Secure Boot is off -- which the stub measured, and
+/// noughts at an atomos boot, which measures nothing there.
+const PCR_12: &str = "/sys/class/tpm/tpm0/pcr-sha256/12";
+
+/// A shell line, for `/bin/sh -c`, that ends well where PCR 12 holds
+/// noughts alone, and otherwise fails, said on standard error: `missing`
+/// where it cannot be read -- no TPM -- and, where it holds anything else,
+/// its value, that this boot configured the kernel from outside its image,
+/// and `then` (decision 0065).
+#[must_use]
+pub fn unconfigured(missing: &str, then: &str) -> String {
+    format!(
+        "pcr={PCR_12}; test -r \"$pcr\" || {{ echo '{missing}' >&2; exit 1; }}; \
+         value=$(cat \"$pcr\") || exit 1; \
+         case $value in ''|*[!0]*) echo \"PCR 12 holds $value, not noughts: this boot configured \
+         the kernel from outside its image, {then}\" >&2; exit 1 ;; esac"
+    )
+}
+
 /// The barrier of decision 0065, for `step`, whose units open a secret
 /// sealed to the image's signed PCR policy: `systemd-pcrphase-sysinit`,
 /// which ends the moment that policy opens by measuring `sysinit` into

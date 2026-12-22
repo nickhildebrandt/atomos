@@ -106,7 +106,14 @@ fn write(
     output: &Output,
 ) -> Result<()> {
     let (project, machines) = match delivered(config)? {
-        Delivered::Medium(project, machines) => (project, machines),
+        Delivered::Medium(project, machines) => {
+            // Each installed onto a computer's disks, as `atomos install`
+            // installs one: refused where nothing would seal its vault.
+            for machine in &machines {
+                crate::install::sealed_by_setup_alone(&machine.name, &machine.config)?;
+            }
+            (project, machines)
+        }
         Delivered::Virtual(machine) => {
             // The format its ending names, before the destination is opened:
             // a device's name -- which ends in none -- is refused as no file
@@ -930,6 +937,45 @@ mod tests {
     }
 
     #[test]
+    fn a_machine_whose_vault_its_tpm_opens_is_on_no_medium_until_setup_is_built() {
+        // Only atomos Setup seals the vault there as it installs the machine
+        // (decision 0258, M8.24): a medium carrying it is refused before
+        // anything is read or written. (A virtual machine's disk is held by
+        // `unbuilt-tpm-staging` alone: the acceptance tests write each with
+        // `installer write` and boot it with the stand-in for Setup.)
+        let directory = tempfile::tempdir().expect("a directory");
+        let at = directory.path();
+        office(at);
+        let sealed = "vault:\n  unlock: tpm\npools:\n  - name: data\n    disks: 1\n    mirrored: \
+                      false\n    encrypted: true\n    datasets:\n      - name: \
+                      srv\n        path: /srv\n";
+        let written = |config: &str, destination: &Path| {
+            refused(command(
+                &Medium::Write {
+                    destination: destination.to_owned(),
+                    config: Some(at.join(config)),
+                    images: None,
+                    keys: None,
+                    cache: None,
+                    sector_size: None,
+                },
+                (true, None),
+                &Output::new(false),
+            ))
+        };
+        std::fs::write(
+            at.join("desk.atomos.yaml"),
+            format!("target: installation\n{sealed}"),
+        )
+        .expect("a machine");
+        atomos_config::recommended::write(at).expect("its choices written");
+        let medium = at.join("medium.img");
+        let said = written("atomos.project.yaml", &medium);
+        assert!(said.contains("desk's vault is opened by its TPM"), "{said}");
+        assert!(!medium.exists(), "nothing written");
+    }
+
+    #[test]
     fn a_medium_is_a_project_s_of_a_machine_it_installs_and_one_boot_loader_s() {
         let directory = tempfile::tempdir().expect("a directory");
         let at = directory.path();
@@ -986,7 +1032,6 @@ mod tests {
             "{said}"
         );
         assert!(!medium.exists(), "nothing written");
-
         // Machines signed by two db keys: no one boot loader starts both.
         let other = tempfile::tempdir().expect("a directory");
         let at = other.path();

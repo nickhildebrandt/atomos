@@ -453,32 +453,53 @@ fn shadow(asked: &Asked<'_>, way: Unlock, display: &str) -> Result<Shadow> {
     })
 }
 
-/// How the machine is handed the copy's passphrase: as its hypervisor hands
-/// the credential, from `credential` -- a file only this user reads -- or
-/// typed at its console.
+/// How the machine is handed the copy's passphrase ([`vault_handed`]).
 pub(super) fn opened<'a>(shadow: &'a Shadow, credential: &'a Path) -> Result<qemu::Opened<'a>> {
-    match shadow.way {
-        Unlock::Hypervisor => {
-            use std::os::unix::fs::OpenOptionsExt as _;
-            let mut file = std::fs::OpenOptions::new()
-                .write(true)
-                .create_new(true)
-                .mode(0o600)
-                .open(credential)
-                .with_context(|| format!("creating {}", credential.display()))?;
-            std::io::Write::write_all(
-                &mut file,
-                format!(
-                    "io.systemd.credential:atomos.vault={}",
-                    shadow.passphrase.expose_secret()
-                )
-                .as_bytes(),
-            )
-            .with_context(|| format!("writing {}", credential.display()))?;
-            Ok(qemu::Opened::Credential(credential))
-        }
-        Unlock::Passphrase | Unlock::Tpm => Ok(qemu::Opened::Typed(&shadow.passphrase)),
-    }
+    vault_handed(shadow.way, &shadow.passphrase, credential)
+}
+
+/// How a machine whose vault opens `way` is handed `passphrase`: as its
+/// hypervisor hands the credential, or -- where its TPM opens the vault --
+/// as the test hands what it stands in for atomos Setup with
+/// (`atomos_engine::deliver::SETUP_CREDENTIAL`, decision 0258), each from
+/// `credential`, a file only this user reads; or typed at its console.
+///
+/// # Errors
+///
+/// The file cannot be made or written.
+pub(super) fn vault_handed<'a>(
+    way: Unlock,
+    passphrase: &'a SecretBox<str>,
+    credential: &'a Path,
+) -> Result<qemu::Opened<'a>> {
+    use std::os::unix::fs::OpenOptionsExt as _;
+    let (name, staged) = match way {
+        Unlock::Hypervisor => ("atomos.vault", false),
+        Unlock::Tpm => (atomos_engine::deliver::SETUP_CREDENTIAL, true),
+        Unlock::Passphrase => return Ok(qemu::Opened::Typed(passphrase)),
+    };
+    let mut file = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(0o600)
+        .open(credential)
+        .with_context(|| format!("creating {}", credential.display()))?;
+    std::io::Write::write_all(
+        &mut file,
+        format!(
+            "io.systemd.credential:{name}={}",
+            passphrase.expose_secret()
+        )
+        .as_bytes(),
+    )
+    .with_context(|| format!("writing {}", credential.display()))?;
+    // The test's stand-in for atomos Setup seals it at the first start, and
+    // starts the machine again (decision 0258).
+    Ok(if staged {
+        qemu::Opened::Staged(credential)
+    } else {
+        qemu::Opened::Credential(credential)
+    })
 }
 
 /// The files the prober is handed: the claims it asks -- the image's, or
@@ -614,7 +635,7 @@ mod tests {
 
     use atomos_cli::arguments::Borrowed;
 
-    use super::{devices, fed, hand, instance_root, logins, proven};
+    use super::{devices, fed, hand, instance_root, logins, proven, vault_handed};
 
     #[test]
     fn the_names_the_world_s_resolvers_prove_are_certified_each_once() {
@@ -1030,5 +1051,64 @@ mod tests {
             )
         );
         assert_eq!(logins(None).expect("nothing to read"), None);
+    }
+
+    #[test]
+    fn the_copy_s_passphrase_is_handed_as_the_way_the_vault_opens_asks() {
+        // Q-170: the hypervisor's credential, and decision 0258's stand-in
+        // for atomos Setup, each from a file only this user reads; typed at
+        // the console where the vault is asked for there.
+        use std::os::unix::fs::PermissionsExt as _;
+
+        use atomos_config::schema::vault::Unlock;
+        use atomos_secret::SecretString;
+
+        use crate::testing::qemu::Opened;
+
+        let temporary = tempfile::Builder::new()
+            .prefix("atomos-handed-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let passphrase = SecretString::from("the copy's");
+        for (way, name) in [
+            (Unlock::Hypervisor, "atomos.vault"),
+            (Unlock::Tpm, atomos_engine::deliver::SETUP_CREDENTIAL),
+        ] {
+            let credential = temporary.path().join(name);
+            let handed = vault_handed(way, &passphrase, &credential).expect("handed");
+            // The TPM's: sealed by the stand-in for atomos Setup, which
+            // starts the machine again.
+            assert!(
+                match (way, handed) {
+                    (Unlock::Tpm, Opened::Staged(path))
+                    | (Unlock::Hypervisor, Opened::Credential(path)) => path == credential,
+                    _ => false,
+                },
+                "{handed:?}"
+            );
+            assert_eq!(
+                std::fs::read_to_string(&credential).expect("written"),
+                format!("io.systemd.credential:{name}=the copy's")
+            );
+            let mode = std::fs::metadata(&credential)
+                .expect("there")
+                .permissions()
+                .mode();
+            assert_eq!(mode & 0o777, 0o600);
+            // Never through a file that is there already.
+            let refused = vault_handed(way, &passphrase, &credential).expect_err("there");
+            assert!(
+                atomos_error::said(refused.as_ref())
+                    .starts_with(&format!("creating {}", credential.display())),
+                "{refused:?}"
+            );
+        }
+        let typed = temporary.path().join("typed");
+        let handed = vault_handed(Unlock::Passphrase, &passphrase, &typed).expect("typed");
+        assert!(
+            matches!(handed, Opened::Typed(given) if given.expose_secret() == "the copy's"),
+            "{handed:?}"
+        );
+        assert!(!typed.exists());
     }
 }

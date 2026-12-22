@@ -362,7 +362,7 @@ fn a_member_waits_for_what_holds_the_pair_s_addresses() {
 }
 
 #[test]
-fn a_pair_without_a_domain_a_vault_at_boot_or_with_an_access_is_refused() {
+fn a_pair_without_a_domain_a_vault_or_with_an_access_is_refused() {
     // Each member's failover certificate names it under the instance's
     // domain and is issued at every start from the pair's authority in the
     // vault.
@@ -378,15 +378,14 @@ fn a_pair_without_a_domain_a_vault_at_boot_or_with_an_access_is_refused() {
         (refusal.field.as_str(), refusal.problem.as_str()),
         ("machines.instances", "a pair in a project without a domain")
     );
-    for vault in ["", "vault:\n  unlock: tpm\n"] {
-        let file = PAIR.replace("vault:\n  unlock: passphrase\n", vault);
-        let refusal = refused(paired(&file));
-        assert_eq!(
-            (refusal.field.as_str(), refusal.problem.as_str()),
-            ("vault.unlock", "a pair whose vault does not open at boot"),
-            "{vault:?}"
-        );
-    }
+    let refusal = refused(paired(&PAIR.replace("vault:\n  unlock: passphrase\n", "")));
+    assert_eq!(
+        (refusal.field.as_str(), refusal.problem.as_str()),
+        ("vault.unlock", "a pair without a vault")
+    );
+    // A vault the TPM opens opens at boot as well (decision 0258).
+    let sealed = PAIR.replace("unlock: passphrase", "unlock: tpm");
+    paired(&sealed).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     // A WireGuard access on a network the pair provides: its tunnel would
     // be on one member alone.
     let accessed = PAIRED.replace(

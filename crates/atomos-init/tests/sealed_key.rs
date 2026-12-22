@@ -1,19 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The SSH host key a machine keeps sealed on its ESP, held by PID 1 to how
-//! atomos seals it before anything opens it (decision 0065): held to
-//! credentials systemd 257 sealed itself, every way it seals one
-//! (`atomos_testkit::credentials`).
+//! The secrets a machine keeps sealed on its ESP -- the SSH host key, the
+//! vault's passphrase -- held by PID 1 to how atomos seals them before
+//! anything opens them (decisions 0065, 0258): held to credentials systemd
+//! 257 sealed itself, every way it seals one (`atomos_testkit::credentials`).
 
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::Path;
 
 use atomos_init::sealed_key::{
-    BOUND, HANDED, Handed, LARGEST, NONE, POLICED, Pcrs, REFUSED, Refusal, SEALED, SHA256, Sealing,
-    base64, check, hand,
+    BOUND, Form, HOST_KEY, Handed, Kept, LARGEST, POLICED, Pcrs, Refusal, SHA256, Sealing, Spread,
+    VAULT, base64, check, hand, spread_onto,
 };
 use atomos_testkit::credentials::{
-    HOST, HOST_AND_TPM2_WITH_PUBLIC_KEY, NULL, POLICY_KEY, SEALED as SEALED_SO, TPM2,
+    HOST, HOST_AND_TPM2_WITH_PUBLIC_KEY, NULL, POLICY_KEY, SEALED as SEALED_SO, STAGED, TPM2,
 };
 use proptest::prelude::*;
 
@@ -54,7 +54,7 @@ fn changed(change: impl FnOnce(&mut Vec<u8>)) -> Vec<u8> {
 
 #[test]
 fn a_key_sealed_as_atomos_seals_it_is_accepted_and_every_other_sealing_refused() {
-    assert_eq!(check(SEALED_SO, POLICY_KEY), Ok(()));
+    assert_eq!(check(SEALED_SO, POLICY_KEY, &HOST_KEY), Ok(Form::Full));
     for (credential, sealing, said) in [
         (
             NULL,
@@ -77,7 +77,7 @@ fn a_key_sealed_as_atomos_seals_it_is_accepted_and_every_other_sealing_refused()
             "it is sealed with a host secret beside the TPM, which atomos never seals with",
         ),
     ] {
-        let refused = check(credential, POLICY_KEY).expect_err(said);
+        let refused = check(credential, POLICY_KEY, &HOST_KEY).expect_err(said);
         assert_eq!(refused, Refusal::Sealed(sealing));
         assert_eq!(refused.to_string(), said);
     }
@@ -88,7 +88,7 @@ fn a_key_sealed_as_atomos_seals_it_is_accepted_and_every_other_sealing_refused()
     );
     // An ID systemd may add, named by its bytes.
     let other = changed(|credential| credential[0] ^= 1);
-    let refused = check(&other, POLICY_KEY).expect_err("another ID");
+    let refused = check(&other, POLICY_KEY, &HOST_KEY).expect_err("another ID");
     assert_eq!(
         refused.to_string(),
         "it is sealed in a way atomos never seals (fbf7eb9341e3412ca1a436f95a29362f)"
@@ -102,10 +102,10 @@ fn a_key_sealed_to_another_public_key_or_other_pcrs_is_refused() {
         .expect("PEM")
         .replacen('A', "B", 1);
     assert_eq!(
-        check(SEALED_SO, other_key.as_bytes()),
+        check(SEALED_SO, other_key.as_bytes(), &HOST_KEY),
         Err(Refusal::OtherKey)
     );
-    assert_eq!(check(SEALED_SO, b""), Err(Refusal::OtherKey));
+    assert_eq!(check(SEALED_SO, b"", &HOST_KEY), Err(Refusal::OtherKey));
     // Where the fixture holds each field, as systemd wrote it.
     let decoded = base64(SEALED_SO).expect("base64");
     assert_eq!(decoded[TPM_HEADER..TPM_HEADER + 8], BOUND.to_le_bytes());
@@ -118,7 +118,7 @@ fn a_key_sealed_to_another_public_key_or_other_pcrs_is_refused() {
     let unbound = changed(|credential| {
         credential[TPM_HEADER..TPM_HEADER + 8].copy_from_slice(&(1u64 << 7).to_le_bytes());
     });
-    let refused = check(&unbound, POLICY_KEY).expect_err("PCR 7 alone");
+    let refused = check(&unbound, POLICY_KEY, &HOST_KEY).expect_err("PCR 7 alone");
     assert_eq!(refused, Refusal::Bound(Pcrs(1 << 7)));
     assert_eq!(
         refused.to_string(),
@@ -128,7 +128,7 @@ fn a_key_sealed_to_another_public_key_or_other_pcrs_is_refused() {
     let sha1 = changed(|credential| {
         credential[TPM_HEADER + 8..TPM_HEADER + 10].copy_from_slice(&4u16.to_le_bytes());
     });
-    let refused = check(&sha1, POLICY_KEY).expect_err("SHA-1");
+    let refused = check(&sha1, POLICY_KEY, &HOST_KEY).expect_err("SHA-1");
     assert_eq!(refused, Refusal::Bank(4));
     assert_eq!(
         refused.to_string(),
@@ -139,7 +139,7 @@ fn a_key_sealed_to_another_public_key_or_other_pcrs_is_refused() {
         let unpoliced = changed(|credential| {
             credential[KEY_HEADER..KEY_HEADER + 8].copy_from_slice(&u64::to_le_bytes(policed));
         });
-        let refused = check(&unpoliced, POLICY_KEY).expect_err(said);
+        let refused = check(&unpoliced, POLICY_KEY, &HOST_KEY).expect_err(said);
         assert_eq!(refused, Refusal::Policed(Pcrs(policed)));
         assert_eq!(
             refused.to_string(),
@@ -158,12 +158,12 @@ fn a_header_that_ends_on_eight_bytes_is_read_without_padding() {
     let aligned = changed(|credential| {
         credential[24..28].copy_from_slice(&16u32.to_le_bytes());
     });
-    assert_eq!(check(&aligned, POLICY_KEY), Ok(()));
+    assert_eq!(check(&aligned, POLICY_KEY, &HOST_KEY), Ok(Form::Full));
     // And an IV of 20 reads the TPM's header 8 bytes late: refused.
     let late = changed(|credential| {
         credential[24..28].copy_from_slice(&20u32.to_le_bytes());
     });
-    assert!(check(&late, POLICY_KEY).is_err());
+    assert!(check(&late, POLICY_KEY, &HOST_KEY).is_err());
 }
 
 #[test]
@@ -172,7 +172,7 @@ fn a_credential_cut_short_or_no_base64_is_refused_and_never_read_past_its_end() 
     // Every cut through the headers, up to the key's last byte.
     for length in 0..KEY_HEADER + 12 + POLICY_KEY.len() {
         assert_eq!(
-            check(&encoded(&decoded[..length]), POLICY_KEY),
+            check(&encoded(&decoded[..length]), POLICY_KEY, &HOST_KEY),
             Err(Refusal::Short),
             "{length}"
         );
@@ -181,9 +181,13 @@ fn a_credential_cut_short_or_no_base64_is_refused_and_never_read_past_its_end() 
     let huge = changed(|credential| {
         credential[TPM_HEADER + 12..TPM_HEADER + 16].copy_from_slice(&u32::MAX.to_le_bytes());
     });
-    assert_eq!(check(&huge, POLICY_KEY), Err(Refusal::Short));
+    assert_eq!(check(&huge, POLICY_KEY, &HOST_KEY), Err(Refusal::Short));
     for text in [&b"not base64!"[..], b"QUJD=RA==", b"QUJDR", b"QUI=="] {
-        assert_eq!(check(text, POLICY_KEY), Err(Refusal::NotBase64), "{text:?}");
+        assert_eq!(
+            check(text, POLICY_KEY, &HOST_KEY),
+            Err(Refusal::NotBase64),
+            "{text:?}"
+        );
     }
     assert_eq!(
         Refusal::NotBase64.to_string(),
@@ -236,7 +240,7 @@ fn directory() -> tempfile::TempDir {
 /// `esp` given `credential` as its sealed key, and `root` the image's PCR
 /// public key where `key` is one, as PID 1 has them when it hands it on.
 fn laid(esp: &Path, root: &Path, credential: &[u8], key: Option<&[u8]>) {
-    let sealed = esp.join(SEALED);
+    let sealed = esp.join(HOST_KEY.sealed);
     std::fs::create_dir_all(sealed.parent().expect("a directory")).expect("made");
     std::fs::write(&sealed, credential).expect("written");
     if let Some(key) = key {
@@ -256,17 +260,17 @@ fn a_key_sealed_as_atomos_seals_it_is_handed_on_as_it_was_read() {
     let (esp, root) = (directory(), directory());
     laid(esp.path(), root.path(), SEALED_SO, Some(POLICY_KEY));
     assert_eq!(
-        hand(esp.path(), root.path()).expect("handed"),
-        Handed::Handed
+        hand(esp.path(), root.path(), &HOST_KEY).expect("handed"),
+        Handed::Handed(Form::Full)
     );
-    let handed = root.path().join(HANDED);
+    let handed = root.path().join(HOST_KEY.handed);
     assert_eq!(std::fs::read(&handed).expect("there"), SEALED_SO);
     assert_eq!(mode(&handed), 0o400);
-    assert!(!root.path().join(REFUSED).exists());
+    assert!(!root.path().join(HOST_KEY.refused).exists());
     // Where PID 1 lays it and the unit that opens it looks.
-    assert_eq!(HANDED, "run/atomos-init/ssh-host-key.tpm");
-    assert_eq!(REFUSED, "run/atomos-init/ssh-host-key-refused");
-    assert_eq!(SEALED, "EFI/atomos/ssh/host.tpm");
+    assert_eq!(HOST_KEY.handed, "run/atomos-init/ssh-host-key.tpm");
+    assert_eq!(HOST_KEY.refused, "run/atomos-init/ssh-host-key-refused");
+    assert_eq!(HOST_KEY.sealed, "EFI/atomos/ssh/host.tpm");
 }
 
 #[test]
@@ -282,16 +286,16 @@ fn a_key_sealed_otherwise_is_refused_and_why_is_left_for_the_claim() {
         let (esp, root) = (directory(), directory());
         laid(esp.path(), root.path(), credential, key);
         assert_eq!(
-            hand(esp.path(), root.path()).expect("refused"),
+            hand(esp.path(), root.path(), &HOST_KEY).expect("refused"),
             Handed::Refused(refusal.clone())
         );
-        let refused = root.path().join(REFUSED);
+        let refused = root.path().join(HOST_KEY.refused);
         assert_eq!(
             std::fs::read_to_string(&refused).expect("there"),
             format!("{}\n", atomos_error::said(&refusal))
         );
         assert_eq!(mode(&refused), 0o444);
-        assert!(!root.path().join(HANDED).exists(), "{refusal}");
+        assert!(!root.path().join(HOST_KEY.handed).exists(), "{refusal}");
     }
     assert_eq!(
         Refusal::NoPolicy.to_string(),
@@ -309,18 +313,18 @@ fn an_esp_that_keeps_no_key_hands_nothing_on_and_says_so_for_the_claim() {
     // only where it is said.
     let (esp, root) = (directory(), directory());
     assert_eq!(
-        hand(esp.path(), root.path()).expect("nothing"),
+        hand(esp.path(), root.path(), &HOST_KEY).expect("nothing"),
         Handed::Nothing
     );
-    let none = root.path().join(NONE);
+    let none = root.path().join(HOST_KEY.none);
     assert_eq!(
         std::fs::read_to_string(&none).expect("there"),
         "the ESP keeps no sealed SSH host key\n"
     );
     assert_eq!(mode(&none), 0o444);
-    assert!(!root.path().join(HANDED).exists());
-    assert!(!root.path().join(REFUSED).exists());
-    assert_eq!(NONE, "run/atomos-init/ssh-host-key-none");
+    assert!(!root.path().join(HOST_KEY.handed).exists());
+    assert!(!root.path().join(HOST_KEY.refused).exists());
+    assert_eq!(HOST_KEY.none, "run/atomos-init/ssh-host-key-none");
 }
 
 #[test]
@@ -330,7 +334,7 @@ fn a_file_too_large_or_unreadable_is_refused_and_said() {
     let large = vec![b'A'; LARGEST as usize + 1];
     laid(esp.path(), root.path(), &large, Some(POLICY_KEY));
     assert_eq!(
-        hand(esp.path(), root.path()).expect("refused"),
+        hand(esp.path(), root.path(), &HOST_KEY).expect("refused"),
         Handed::Refused(Refusal::Large)
     );
     assert_eq!(
@@ -339,8 +343,8 @@ fn a_file_too_large_or_unreadable_is_refused_and_said() {
     );
     // Where the file was read, a directory: opened, and not read.
     let (esp, root) = (directory(), directory());
-    std::fs::create_dir_all(esp.path().join(SEALED)).expect("a directory in its place");
-    let refused = hand(esp.path(), root.path()).expect("refused");
+    std::fs::create_dir_all(esp.path().join(HOST_KEY.sealed)).expect("a directory in its place");
+    let refused = hand(esp.path(), root.path(), &HOST_KEY).expect("refused");
     assert_eq!(
         refused,
         Handed::Refused(Refusal::Unread {
@@ -348,7 +352,7 @@ fn a_file_too_large_or_unreadable_is_refused_and_said() {
         })
     );
     assert_eq!(
-        std::fs::read_to_string(root.path().join(REFUSED)).expect("there"),
+        std::fs::read_to_string(root.path().join(HOST_KEY.refused)).expect("there"),
         "it could not be read (Is a directory (os error 21))\n"
     );
     // Where the directory it lies in is a file: not opened at all.
@@ -356,7 +360,7 @@ fn a_file_too_large_or_unreadable_is_refused_and_said() {
     std::fs::create_dir_all(esp.path().join("EFI/atomos")).expect("made");
     std::fs::write(esp.path().join("EFI/atomos/ssh"), b"a file").expect("written");
     assert_eq!(
-        hand(esp.path(), root.path()).expect("refused"),
+        hand(esp.path(), root.path(), &HOST_KEY).expect("refused"),
         Handed::Refused(Refusal::Unread {
             why: "Not a directory (os error 20)".to_owned()
         })
@@ -374,33 +378,163 @@ fn an_image_key_that_cannot_be_read_is_refused_and_a_root_not_written_said() {
         .join(atomos_init::policy::FILES[1]);
     std::fs::create_dir_all(&key).expect("a directory in its place");
     assert_eq!(
-        hand(esp.path(), root.path()).expect("refused"),
+        hand(esp.path(), root.path(), &HOST_KEY).expect("refused"),
         Handed::Refused(Refusal::PolicyUnread {
             why: "Is a directory (os error 21)".to_owned()
         })
     );
     assert_eq!(
-        std::fs::read_to_string(root.path().join(REFUSED)).expect("there"),
+        std::fs::read_to_string(root.path().join(HOST_KEY.refused)).expect("there"),
         "the image's PCR public key could not be read (Is a directory (os error 21))\n"
     );
-    assert!(!root.path().join(HANDED).exists());
+    assert!(!root.path().join(HOST_KEY.handed).exists());
     // `run` a file where the directory the copy goes in belongs.
     let (esp, root) = (directory(), directory());
     laid(esp.path(), root.path(), SEALED_SO, Some(POLICY_KEY));
     std::fs::create_dir_all(root.path().join("run")).expect("made");
     std::fs::write(root.path().join("run/atomos-init"), b"a file").expect("written");
-    let said = atomos_error::said(&hand(esp.path(), root.path()).expect_err("unwritten"));
+    let said =
+        atomos_error::said(&hand(esp.path(), root.path(), &HOST_KEY).expect_err("unwritten"));
     assert!(
-        said.starts_with(&format!("writing {}", root.path().join(HANDED).display())),
+        said.starts_with(&format!(
+            "writing {}",
+            root.path().join(HOST_KEY.handed).display()
+        )),
         "{said}"
     );
     // Its directory there, and the copy's own place a directory: refused by
     // the kernel, and nothing of it left to be opened.
     let (esp, root) = (directory(), directory());
     laid(esp.path(), root.path(), SEALED_SO, Some(POLICY_KEY));
-    std::fs::create_dir_all(root.path().join(HANDED).join("in-the-way")).expect("made");
-    assert!(hand(esp.path(), root.path()).is_err());
-    assert!(root.path().join(HANDED).join("in-the-way").is_dir());
+    std::fs::create_dir_all(root.path().join(HOST_KEY.handed).join("in-the-way")).expect("made");
+    assert!(hand(esp.path(), root.path(), &HOST_KEY).is_err());
+    assert!(
+        root.path()
+            .join(HOST_KEY.handed)
+            .join("in-the-way")
+            .is_dir()
+    );
+}
+
+/// The fixture sealed as atomos seals, bound by value to `bound` alone.
+fn bound_to(bound: u64) -> Vec<u8> {
+    changed(|credential| {
+        credential[TPM_HEADER..TPM_HEADER + 8].copy_from_slice(&bound.to_le_bytes());
+    })
+}
+
+#[test]
+fn the_vault_s_passphrase_is_taken_in_full_or_as_setup_stages_it_and_never_looser() {
+    // In full, as the machine seals it, and staged, as atomos Setup seals it
+    // in its own start: to PCR 7 beside the signed policy (decision 0258) --
+    // each as systemd 257 sealed it.
+    assert_eq!(check(SEALED_SO, POLICY_KEY, &VAULT), Ok(Form::Full));
+    assert_eq!(check(STAGED, POLICY_KEY, &VAULT), Ok(Form::Staged));
+    // The host key is never staged: PCR 7 alone is refused for it.
+    assert_eq!(
+        check(STAGED, POLICY_KEY, &HOST_KEY),
+        Err(Refusal::Bound(Pcrs(1 << 7)))
+    );
+    // Anything else bound -- PCR 12 alone, nothing, more than 7 and 12 --
+    // is refused for the vault as well.
+    for bound in [1 << 12, 0, (1 << 7) | (1 << 12) | (1 << 14), 1 << 4] {
+        assert_eq!(
+            check(&bound_to(bound), POLICY_KEY, &VAULT),
+            Err(Refusal::Bound(Pcrs(bound))),
+            "{}",
+            Pcrs(bound)
+        );
+    }
+    // The other headers hold a staged one as they hold the full seal.
+    let staged_elsewhere = changed(|credential| {
+        credential[TPM_HEADER..TPM_HEADER + 8].copy_from_slice(&(1u64 << 7).to_le_bytes());
+        credential[KEY_HEADER..KEY_HEADER + 8].copy_from_slice(&(1u64 << 12).to_le_bytes());
+    });
+    assert_eq!(
+        check(&staged_elsewhere, POLICY_KEY, &VAULT),
+        Err(Refusal::Policed(Pcrs(1 << 12)))
+    );
+    assert_eq!(
+        check(STAGED, b"another key", &VAULT),
+        Err(Refusal::OtherKey)
+    );
+    // Where PID 1 lays it, and where Setup and the machine seal it.
+    assert_eq!(VAULT.sealed, "EFI/atomos/vault/vault.tpm");
+    assert_eq!(VAULT.handed, "run/atomos-init/vault.tpm");
+    assert_eq!(VAULT.staged, Some("run/atomos-init/vault-staged"));
+    assert_eq!(VAULT.refused, "run/atomos-init/vault-refused");
+    assert_eq!(VAULT.none, "run/atomos-init/vault-none");
+    assert_eq!(HOST_KEY.staged, None);
+}
+
+/// `esp` given `credential` as `kept`'s seal, and `root` the image's PCR
+/// public key.
+fn laid_as(kept: &Kept, esp: &Path, root: &Path, credential: &[u8]) {
+    let sealed = esp.join(kept.sealed);
+    std::fs::create_dir_all(sealed.parent().expect("a directory")).expect("made");
+    std::fs::write(&sealed, credential).expect("written");
+    let policy = root.join(atomos_init::policy::TO);
+    std::fs::create_dir_all(&policy).expect("made");
+    std::fs::write(policy.join(atomos_init::policy::FILES[1]), POLICY_KEY).expect("written");
+}
+
+#[test]
+fn a_staged_passphrase_is_handed_on_and_said_staged_and_a_full_one_is_not() {
+    let staged = VAULT.staged.expect("the vault is staged");
+    // Staged: handed on as it was read, and said so for the keyring.
+    let (esp, root) = (directory(), directory());
+    let credential = STAGED;
+    laid_as(&VAULT, esp.path(), root.path(), credential);
+    assert_eq!(
+        hand(esp.path(), root.path(), &VAULT).expect("handed"),
+        Handed::Handed(Form::Staged)
+    );
+    assert_eq!(
+        std::fs::read(root.path().join(VAULT.handed)).expect("there"),
+        credential
+    );
+    assert_eq!(mode(&root.path().join(VAULT.handed)), 0o400);
+    assert_eq!(
+        std::fs::read_to_string(root.path().join(staged)).expect("said"),
+        "the vault's passphrase handed on is the one staged, which this start seals again in \
+         full\n"
+    );
+    assert_eq!(mode(&root.path().join(staged)), 0o444);
+    // In full: handed on, and not said staged.
+    let (esp, root) = (directory(), directory());
+    laid_as(&VAULT, esp.path(), root.path(), SEALED_SO);
+    assert_eq!(
+        hand(esp.path(), root.path(), &VAULT).expect("handed"),
+        Handed::Handed(Form::Full)
+    );
+    assert!(root.path().join(VAULT.handed).exists());
+    assert!(!root.path().join(staged).exists());
+    // None on the ESP: said, in the vault's own words.
+    let (esp, root) = (directory(), directory());
+    assert_eq!(
+        hand(esp.path(), root.path(), &VAULT).expect("nothing"),
+        Handed::Nothing
+    );
+    assert_eq!(
+        std::fs::read_to_string(root.path().join(VAULT.none)).expect("said"),
+        "the ESP keeps no sealed vault's passphrase\n"
+    );
+}
+
+#[test]
+fn a_staged_passphrase_not_said_staged_is_not_handed_on_either() {
+    // The mark's place a directory: the copy handed on is taken back, so that
+    // no staged seal is taken for the full one and never sealed again.
+    let staged = VAULT.staged.expect("the vault is staged");
+    let (esp, root) = (directory(), directory());
+    laid_as(&VAULT, esp.path(), root.path(), STAGED);
+    std::fs::create_dir_all(root.path().join(staged).join("in-the-way")).expect("made");
+    let said = atomos_error::said(&hand(esp.path(), root.path(), &VAULT).expect_err("unsaid"));
+    assert!(
+        said.starts_with(&format!("writing {}", root.path().join(staged).display())),
+        "{said}"
+    );
+    assert!(!root.path().join(VAULT.handed).exists());
 }
 
 proptest! {
@@ -411,8 +545,8 @@ proptest! {
     fn whatever_the_esp_holds_is_answered_and_never_panics(
         bytes in proptest::collection::vec(any::<u8>(), 0..2048),
     ) {
-        let _ = check(&bytes, POLICY_KEY);
-        let as_base64 = check(&encoded(&bytes), POLICY_KEY);
+        let _ = check(&bytes, POLICY_KEY, &HOST_KEY);
+        let as_base64 = check(&encoded(&bytes), POLICY_KEY, &HOST_KEY);
         if as_base64.is_ok() {
             prop_assert_eq!(&bytes[..16], &base64(SEALED_SO).expect("base64")[..16]);
         }
@@ -431,6 +565,158 @@ proptest! {
         by in 1..=255u8,
     ) {
         let credential = changed(|credential| credential[at] ^= by);
-        prop_assert!(check(&credential, POLICY_KEY).is_err());
+        prop_assert!(check(&credential, POLICY_KEY, &HOST_KEY).is_err());
     }
+
+    /// A byte changed in a field the check reads of the vault's seal, in
+    /// full or staged as systemd sealed each, is refused -- or taken in the
+    /// form whose PCRs it then names by value and no other: staged only for
+    /// PCR 7 alone, in full only for PCR 7 and PCR 12 (decision 0258).
+    #[test]
+    fn a_byte_changed_in_the_vault_s_seal_is_refused_or_taken_by_the_pcrs_it_names(
+        staged in any::<bool>(),
+        field in 0..4usize,
+        within in 0..1024usize,
+        by in 1..=255u8,
+    ) {
+        let mut credential = base64(if staged { STAGED } else { SEALED_SO }).expect("base64");
+        let key = key_header_in(&credential);
+        let at = match field {
+            0 => within % 16,
+            1 => TPM_HEADER + within % 10,
+            2 => key + within % 8,
+            _ => key + 12 + within % POLICY_KEY.len(),
+        };
+        credential[at] ^= by;
+        let mut bound = [0u8; 8];
+        bound.copy_from_slice(&credential[TPM_HEADER..TPM_HEADER + 8]);
+        let bound = u64::from_le_bytes(bound);
+        let taken = check(&encoded(&credential), POLICY_KEY, &VAULT);
+        if let Ok(form) = taken {
+            prop_assert!((TPM_HEADER..TPM_HEADER + 8).contains(&at), "{at}");
+            prop_assert_eq!(
+                bound,
+                if form == Form::Staged { 1 << 7 } else { (1 << 7) | (1 << 12) }
+            );
+        }
+    }
+}
+
+/// Where the public key's header is in `credential`, decoded: twelve bytes
+/// before the key it holds, wherever the TPM's object of a sealing ends.
+fn key_header_in(credential: &[u8]) -> usize {
+    credential
+        .windows(POLICY_KEY.len())
+        .position(|window| window == POLICY_KEY)
+        .expect("the key is there")
+        - 12
+}
+
+#[test]
+fn the_fixtures_header_of_the_public_key_is_where_it_is_said_to_be() {
+    assert_eq!(
+        key_header_in(&base64(SEALED_SO).expect("base64")),
+        KEY_HEADER
+    );
+    assert!(key_header_in(&base64(STAGED).expect("base64")) > TPM_HEADER);
+}
+
+/// A machine's ID, as the ESP keeps it.
+const OURS: &str = "0123456789abcdef0123456789abcdef";
+
+/// An ESP of a gibibyte, alone in its file as a partition's device is,
+/// keeping `files`.
+fn an_esp_keeping(files: &[(&str, &[u8])]) -> (tempfile::TempDir, std::path::PathBuf) {
+    use std::os::unix::fs::FileExt as _;
+    const BYTES: u64 = 1 << 30;
+    let directory = tempfile::tempdir().expect("a directory");
+    let path = directory.path().join("esp.raw");
+    let file = std::fs::File::create_new(&path).expect("made");
+    file.set_len(BYTES).expect("sized");
+    let files: Vec<atomos_image::fat::File<'_>> = files
+        .iter()
+        .map(|(path, contents)| atomos_image::fat::File { path, contents })
+        .collect();
+    let volume = atomos_image::fat::write(
+        &files,
+        (0, u32::try_from(BYTES / 512).expect("sectors")),
+        atomos_image::sector::Size::Bytes512,
+    )
+    .expect("a volume");
+    for piece in &volume.pieces {
+        file.write_all_at(&piece.bytes, piece.at).expect("written");
+    }
+    (directory, path)
+}
+
+/// What the ESP at `path` keeps at `name`.
+fn kept_at(path: &Path, name: &str) -> Option<Vec<u8>> {
+    let file = std::fs::File::open(path).expect("opened");
+    let bytes = file.metadata().expect("sized").len();
+    atomos_init::esp::shared::Shared::open(&file, 0, bytes)
+        .expect("FAT32")
+        .file(name)
+        .expect("read")
+}
+
+#[test]
+fn the_full_seal_replaces_the_staged_one_on_every_esp_of_the_boot_set_and_on_no_other() {
+    use atomos_init::esp::ID_FILE;
+    let id = format!("{OURS}\n");
+    // An ESP of the boot set keeping the seal Setup staged: given the full
+    // one, in its place, and read back from the disk.
+    let (_kept, staged) = an_esp_keeping(&[(ID_FILE, id.as_bytes()), (VAULT.sealed, STAGED)]);
+    assert_eq!(
+        spread_onto(&staged, &VAULT, (OURS, SEALED_SO)).expect("put"),
+        Spread::Replaced
+    );
+    assert_eq!(kept_at(&staged, VAULT.sealed).as_deref(), Some(SEALED_SO));
+    assert_eq!(kept_at(&staged, ID_FILE).as_deref(), Some(id.as_bytes()));
+    // Once there, nothing is written again.
+    assert_eq!(
+        spread_onto(&staged, &VAULT, (OURS, SEALED_SO)).expect("read"),
+        Spread::Alike
+    );
+    // One of the boot set keeping none -- a disk added to the set -- is
+    // given it as well.
+    let (_kept, none) = an_esp_keeping(&[(ID_FILE, id.as_bytes())]);
+    assert_eq!(
+        spread_onto(&none, &VAULT, (OURS, SEALED_SO)).expect("put"),
+        Spread::Replaced
+    );
+    assert_eq!(kept_at(&none, VAULT.sealed).as_deref(), Some(SEALED_SO));
+    // Another machine's ESP, and another system's, keeping no ID or one that
+    // is no machine ID, are left as they are.
+    for theirs in [
+        &[
+            (ID_FILE, &b"fedcba9876543210fedcba9876543210\n"[..]),
+            (VAULT.sealed, STAGED),
+        ][..],
+        &[(ID_FILE, &b"not an id\n"[..])][..],
+        &[("EFI/BOOT/BOOTX64.EFI", &b"another system's loader"[..])][..],
+    ] {
+        let (_kept, other) = an_esp_keeping(theirs);
+        let before = std::fs::read(&other).expect("read");
+        assert_eq!(
+            spread_onto(&other, &VAULT, (OURS, SEALED_SO)).expect("read"),
+            Spread::Another
+        );
+        assert!(std::fs::read(&other).expect("read") == before, "{theirs:?}");
+    }
+}
+
+#[test]
+fn an_esp_that_cannot_be_opened_or_is_no_fat32_is_said_and_left() {
+    let directory = directory();
+    let missing = directory.path().join("missing");
+    assert!(matches!(
+        spread_onto(&missing, &VAULT, (OURS, SEALED_SO)),
+        Err(atomos_init::esp::shared::Error::Io(_))
+    ));
+    let zeros = directory.path().join("zeros");
+    std::fs::write(&zeros, vec![0u8; 1 << 16]).expect("written");
+    assert!(matches!(
+        spread_onto(&zeros, &VAULT, (OURS, SEALED_SO)),
+        Err(atomos_init::esp::shared::Error::NotFat32)
+    ));
 }

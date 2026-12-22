@@ -318,32 +318,52 @@ fn a_class_a_second_hub_a_plain_pool_and_a_machine_out_of_reach_are_refused() {
 }
 
 #[test]
-fn a_machine_whose_vault_opens_nothing_at_boot_is_not_pulled_and_its_claims_say_so() {
+fn a_machine_whose_vault_a_tpm_opens_is_pulled_as_every_other_is() {
+    // The TPM opens the vault at boot (decision 0258), and with it the
+    // backup's keys: the hub pulls the machine, and it claims what one whose
+    // passphrase opens its vault claims.
     let keeper = keeper();
-    let sealed = file("192.168.10.20", "tpm", false, "");
-    let machines = site_assembled(
-        &site_project(""),
-        &[("keeper", &keeper), ("files", &sealed)],
-    )
-    .expect("the project assembles");
-    let holding = machine_named(&machines, "keeper")
-        .backup
-        .as_ref()
-        .and_then(|backup| backup.holding.as_ref())
-        .expect("a hub");
-    assert!(holding.sources.is_empty(), "nothing to pull from");
-    let files = machine_named(&machines, "files");
-    assert!(
-        files
+    let backup_claims = |unlock: &str| {
+        let source = file("192.168.10.20", unlock, false, "");
+        let machines = site_assembled(
+            &site_project(""),
+            &[("keeper", &keeper), ("files", &source)],
+        )
+        .expect("the project assembles");
+        let holding = machine_named(&machines, "keeper")
             .backup
             .as_ref()
-            .is_some_and(|backup| backup.to.is_some())
-    );
-    assert!(
-        atomos_config::unbuilt::derive(files)
-            .iter()
-            .any(|unbuilt| unbuilt.entry.id == "unbuilt-backup")
-    );
+            .and_then(|backup| backup.holding.as_ref())
+            .expect("a hub");
+        assert_eq!(holding.sources.len(), 1, "{unlock}: the one it pulls");
+        let files = machine_named(&machines, "files");
+        // Nothing left unbuilt but its network, bound to no socket, and its
+        // journal, unsealed for want of anybody to escrow its key to -- each
+        // either way -- and, the TPM's way, the seal atomos Setup alone
+        // stages, which holds the installation and nothing of the backup.
+        let unbuilt: Vec<&str> = atomos_config::unbuilt::derive(files)
+            .into_iter()
+            .map(|part| part.about)
+            .collect();
+        let staged: &[&str] = if unlock == "tpm" {
+            &["vault: unlock: tpm"]
+        } else {
+            &[]
+        };
+        assert_eq!(
+            unbuilt,
+            [&["networks"], staged, &["journal: sealing"]].concat(),
+            "{unlock}"
+        );
+        atomos_config::expectations::derive(files)
+            .into_iter()
+            .map(|claim| claim.id)
+            .filter(|id| id.starts_with("backup:"))
+            .collect::<Vec<_>>()
+    };
+    let sealed = backup_claims("tpm");
+    assert!(sealed.contains(&"backup:endpoint".to_owned()), "{sealed:?}");
+    assert_eq!(sealed, backup_claims("passphrase"));
 }
 
 #[test]

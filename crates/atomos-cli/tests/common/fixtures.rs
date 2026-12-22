@@ -205,6 +205,18 @@ pub(crate) fn flipped_pushed(fixture: &str) -> String {
     format!("{fixture}{}{VAULTED}", WIRED.1)
 }
 
+/// What a machine that takes pushed versions carries where its TPM opens
+/// its vault (decision 0258): [`VAULTED`] with the TPM's way.
+const SEALED: &str = "vault:\n  unlock: tpm\nupdates:\n  reachable_from: [lan]\nacknowledge:\n  - \
+                      warning: unbuilt-tpm-staging\n    because: the test stands in for atomos \
+                      Setup, which seals the vault at the first start\n";
+
+/// The flipped machine taking pushed versions on [`WIRED`]'s network, its
+/// vault the one its TPM opens ([`SEALED`]).
+pub(crate) fn flipped_sealed(fixture: &str) -> String {
+    format!("{fixture}{}{SEALED}", WIRED.1)
+}
+
 /// The flipped machine's project, declaring [`WIRED`]'s network.
 pub(crate) fn flipped_project_wired(project: &str) -> String {
     format!("{project}{}", WIRED.0)

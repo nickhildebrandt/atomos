@@ -39,8 +39,8 @@ sleep: never
 vault:
   unlock: tpm
 acknowledge:
-  - warning: unbuilt-vault-at-boot
-    because: written for the TPM sealing the installer gains in M8.4, and its secrets are read once it does
+  - warning: unbuilt-tpm-staging
+    because: atomos Setup seals the vault to the TPM once it is built (M8.24); until then the image is built and tested
   - warning: unbuilt-receiver
     because: the class's devices take their versions by stick until each has a key of its own (M18.32)
   - warning: unbuilt-telemetry

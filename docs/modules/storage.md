@@ -435,18 +435,19 @@ which is never one the vault derives and never opened by the vault: it is
 opened the way the vault is.
 
 - **The early key** is 32 random bytes of the machine's own, made at its first
-  start (Q-370) — where a TPM opens the vault, by the installer (M8.4) — and
-  never in an image. The pool
+  start (Q-370), and never in an image. The pool
   keeps it sealed, in the user property `atomos:early-key` of its root: where
   a passphrase or the hypervisor opens the vault, as one line,
   `atomos-early-key <Argon2id header> <the key sealed with AES-256-GCM-SIV>`,
   under a key derived from that same passphrase with a salt of its own
-  (`atomos_vault::EarlyKey`); where the TPM opens it, sealed by `systemd-creds`
-  to the TPM under the same measurements as the vault's.
+  (`atomos_vault::EarlyKey`) -- where the TPM opens the vault, the passphrase
+  its TPM keeps, a random secret of the machine's that nobody types and that
+  nothing but the TPM releases ([decision 0258](../decisions/0258-the-vault-sealed-to-the-tpm-at-installation.md)).
 - **`atomos-early-unlock.service`** — `atomos-keyring early <way>`, written by
   the [keyring](keyring.md) module, confined as the keyring is — reads the property once the pool is
   imported, opens it the way the vault opens (the passphrase asked once,
-  asked again where it is wrong; the hypervisor's credential once), and gives
+  asked again where it is wrong; the hypervisor's credential once; the
+  passphrase the TPM keeps, as `atomos-vault-open.service` left it), and gives
   the key to `atomos-early-key.service` alone, as the credential `key`
   (`LoadCredential=key:/run/atomos-early/give`, named by the unit and the
   credential in the address it connects from), and the key sealed, as the
@@ -767,10 +768,10 @@ The anchored class -- the last version proven and marked good -- is the
 TPM's, and claimed beside the minimum (`updates:recorded`).
 
 Every claim about a pool is asked on every target since the machine creates
-its pools (Q-370) — but where a pool is encrypted and its keys are in a vault
-a TPM opens, which the installer seals (M8.4): there each says it is not
-built, and `unbuilt-storage-pools` is said. The acceptance tests (QEMU)
-create real pools:
+its pools (Q-370), an encrypted pool's too, whatever way its vault opens --
+the TPM's included, which opens it before the pool's keys are loaded
+([decision 0258](../decisions/0258-the-vault-sealed-to-the-tpm-at-installation.md)).
+The acceptance tests (QEMU) create real pools:
 
 - **the gateway** boots with two disks marked as its pool `system`'s
   members, as the installer marks them, creates the mirror on them, and
@@ -806,11 +807,10 @@ exists changes nothing on the machine: its creation finds the pool and
 leaves it as it is. Growing a pool is a person's, with `zpool add` or
 `zpool attach`.
 
-**The early key** is made by the machine at its first start where a
-passphrase or the hypervisor opens the vault. Where the TPM opens it, the
-image carries no early unit: the installer makes the key, seals it to the TPM
-and writes the unit it is opened by (M8.4), and until then an encrypted
-pool's claims are not built.
+**The early key** is made by the machine at its first start, however the
+vault opens: where the TPM opens it, under the passphrase the TPM keeps,
+which `atomos-vault-open.service` opened before the early unit starts
+([decision 0258](../decisions/0258-the-vault-sealed-to-the-tpm-at-installation.md)).
 
 **The backup takes ZFS's snapshots** of every dataset of a pool by one `zfs
 snapshot`, at one moment (M19.6), as `<pool>/<dataset>@atomos-backup`,

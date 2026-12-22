@@ -549,7 +549,7 @@ fn confinement(config: &Config) -> Vec<Expectation> {
             id: format!("hardening:confined/{unit}"),
             level: Level::Three,
             origin: Origin::defaulted("hardening"),
-            check: confined_under(config, unit, ceiling),
+            check: confined_under(unit, ceiling),
         });
         // smartd runs on real hardware alone, which its own claim knows; a
         // service that runs once and ends is not running after, and what it
@@ -574,37 +574,27 @@ fn confinement(config: &Config) -> Vec<Expectation> {
             id: format!("hardening:running/{unit}"),
             level: Level::Three,
             origin: Origin::defaulted("hardening"),
-            check: running(config, unit),
+            check: running(unit),
         });
     }
     out
 }
 
-/// That `unit` is held under `ceiling` -- or, for the program that keeps
-/// the domain where the vault its secret is in is not opened at boot yet,
-/// and nothing of it is written, not built.
-fn confined_under(config: &Config, unit: &str, ceiling: u32) -> Check {
-    let claim = Check::CommandSucceeds {
+/// That `unit` is held under `ceiling`.
+fn confined_under(unit: &str, ceiling: u32) -> Check {
+    Check::CommandSucceeds {
         argv: vec![
             "systemd-analyze".to_owned(),
             "security".to_owned(),
             format!("--threshold={ceiling}"),
             unit.to_owned(),
         ],
-    };
-    match super::dyndns::unbuilt(config).filter(|_| unit == crate::schema::dyndns::UNIT) {
-        Some(why) => Check::Unbuilt {
-            why: why.to_owned(),
-            claim: Box::new(claim),
-        },
-        None => claim,
     }
 }
 
-/// That `unit` is running -- or, for the program that keeps the domain where
-/// the vault its secret is in is not opened at boot yet, not built.
-fn running(config: &Config, unit: &str) -> Check {
-    let claim = Check::CommandOutputContains {
+/// That `unit` is running.
+fn running(unit: &str) -> Check {
+    Check::CommandOutputContains {
         argv: vec![
             "systemctl".to_owned(),
             "show".to_owned(),
@@ -612,17 +602,10 @@ fn running(config: &Config, unit: &str) -> Check {
             unit.to_owned(),
         ],
         needle: "ActiveState=active".to_owned(),
-    };
-    match super::dyndns::unbuilt(config).filter(|_| unit == crate::schema::dyndns::UNIT) {
-        Some(why) => Check::Unbuilt {
-            why: why.to_owned(),
-            claim: Box::new(claim),
-        },
-        None => claim,
     }
 }
 
-/// The keyring's unit, which runs where the vault opens at boot.
+/// The keyring's unit, which runs where there is a vault.
 const KEYRING: &str = "atomos-keyring.service";
 
 /// The units held under a ceiling that run once and end: the fetcher of the
@@ -651,12 +634,8 @@ fn confined(config: &Config) -> Vec<(String, u32)> {
         ("chrony.service".to_owned(), CLOCK_EXPOSURE),
         (super::health::UNIT.to_owned(), SMART_EXPOSURE),
     ];
-    // The keyring runs where the vault opens at boot.
-    if config
-        .vault
-        .as_ref()
-        .is_some_and(|vault| vault.value.unlock.value.opens_at_boot())
-    {
+    // The keyring runs where there is a vault, which it opens at boot.
+    if config.vault.is_some() {
         daemons.push((KEYRING.to_owned(), KEYRING_EXPOSURE));
     }
     // And the fetcher of the threat feeds, where it fetches any; the

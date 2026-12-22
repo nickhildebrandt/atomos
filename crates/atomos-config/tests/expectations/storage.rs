@@ -417,9 +417,8 @@ fn openzfs_s_manual_feature_sets_and_disk_scripts_are_claimed_once() {
 #[test]
 fn a_pool_is_the_machine_s_to_create_and_its_claims_say_so() {
     // The pool's own claims and the journal's on it: built, on any target, since the machine
-    // creates the pool at its first start (Q-370) -- and not built where the
-    // pool is encrypted and its keys are in a vault a TPM opens (M8.4), but
-    // the machine's own, which hold without one.
+    // creates the pool at its first start (Q-370) -- and where the pool is
+    // encrypted and its keys are in a vault a TPM opens (decision 0258).
     let source = indoc! {"
         target: installation
         pools:
@@ -437,11 +436,7 @@ fn a_pool_is_the_machine_s_to_create_and_its_claims_say_so() {
         "    mirrored: false\n",
         "    mirrored: false\n    encrypted: true\n",
     ) + "vault:\n  unlock: tpm\n";
-    for (source, unbuilt) in [
-        (source, false),
-        (vm.as_str(), false),
-        (sealed.as_str(), true),
-    ] {
+    for source in [source, vm.as_str(), sealed.as_str()] {
         let claims = claims(source);
         let pooled: Vec<&Expectation> = claims
             .iter()
@@ -453,11 +448,8 @@ fn a_pool_is_the_machine_s_to_create_and_its_claims_say_so() {
             .collect();
         assert!(pooled.len() >= 14, "{pooled:?}");
         for claim in &pooled {
-            let machine_s =
-                ["storage:hostid", "storage:arc", "storage:zed_said"].contains(&claim.id.as_str());
-            assert_eq!(
-                matches!(&claim.check, Check::Unbuilt { why, .. } if why.contains("(M8.4)")),
-                unbuilt && !machine_s,
+            assert!(
+                !matches!(&claim.check, Check::Unbuilt { .. }),
                 "{}: {:?}",
                 claim.id,
                 claim.check
@@ -729,7 +721,7 @@ fn the_order_is_claimed_the_early_key_then_its_datasets_then_the_vault_then_the_
 }
 
 #[test]
-fn no_early_key_is_claimed_for_a_plain_first_pool_nor_where_a_tpm_opens_the_vault() {
+fn no_early_key_is_claimed_for_a_plain_first_pool_and_one_is_however_the_vault_opens() {
     let early = |claims: &[Expectation]| {
         claims
             .iter()
@@ -737,7 +729,9 @@ fn no_early_key_is_claimed_for_a_plain_first_pool_nor_where_a_tpm_opens_the_vaul
     };
     assert!(!early(&claims(&two_pools(true))));
     assert!(!early(&claims(MIRRORED)));
-    assert!(!early(&claims(
+    // The TPM's way opens the early key as the passphrase's does
+    // (decision 0258).
+    assert!(early(&claims(
         &EARLY.replace("unlock: passphrase", "unlock: tpm")
     )));
 }

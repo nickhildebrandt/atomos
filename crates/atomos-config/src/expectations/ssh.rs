@@ -574,31 +574,39 @@ fn sealed_to_its_tpm() -> [Expectation; 2] {
                 argv: vec!["sh".to_owned(), "-c".to_owned(), sealed_to_the_tpm()],
             },
         },
-        Expectation {
-            // The barrier's halt taken back by a drop-in under `/run`, which
-            // systemd reads after the image's: the machine would run on where
-            // the moment stayed open.
-            breaker: Breaker::Commands {
-                breaks: format!(
-                    "mkdir -p {BARRIER_BREAKER_DROP_INS} && \
-                     printf '[Unit]\\nFailureAction=none\\n' \
-                     > {BARRIER_BREAKER_DROP_INS}/99-atomos-breaker.conf && \
-                     systemctl daemon-reload"
-                ),
-                mends: format!(
-                    "rm {BARRIER_BREAKER_DROP_INS}/99-atomos-breaker.conf && \
-                     rmdir --ignore-fail-on-non-empty {BARRIER_BREAKER_DROP_INS} && \
-                     systemctl daemon-reload"
-                ),
-            },
-            id: "ssh:sealed_moment_closed".to_owned(),
-            level: Level::Three,
-            origin: Origin::defaulted("ssh"),
-            check: Check::CommandSucceeds {
-                argv: vec!["sh".to_owned(), "-c".to_owned(), moment_closed()],
-            },
-        },
+        moment_closed_claim("ssh:sealed_moment_closed", Origin::defaulted("ssh")),
     ]
+}
+
+/// The claim `id` that the moment the image's signed PCR policy opens what
+/// is sealed to it is over by the time the claims are asked
+/// ([`moment_closed`], decision 0065): one for every machine whose units
+/// open a sealed secret -- the SSH host key's, the vault's -- asked once.
+pub(super) fn moment_closed_claim(id: &str, origin: Origin) -> Expectation {
+    Expectation {
+        // The barrier's halt taken back by a drop-in under `/run`, which
+        // systemd reads after the image's: the machine would run on where
+        // the moment stayed open.
+        breaker: Breaker::Commands {
+            breaks: format!(
+                "mkdir -p {BARRIER_BREAKER_DROP_INS} && \
+                 printf '[Unit]\\nFailureAction=none\\n' \
+                 > {BARRIER_BREAKER_DROP_INS}/99-atomos-breaker.conf && \
+                 systemctl daemon-reload"
+            ),
+            mends: format!(
+                "rm {BARRIER_BREAKER_DROP_INS}/99-atomos-breaker.conf && \
+                 rmdir --ignore-fail-on-non-empty {BARRIER_BREAKER_DROP_INS} && \
+                 systemctl daemon-reload"
+            ),
+        },
+        id: id.to_owned(),
+        level: Level::Three,
+        origin,
+        check: Check::CommandSucceeds {
+            argv: vec!["sh".to_owned(), "-c".to_owned(), moment_closed()],
+        },
+    }
 }
 
 /// What systemd records of every measurement it makes into a PCR, one JSON

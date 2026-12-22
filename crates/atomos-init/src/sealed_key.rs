@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The SSH host key a machine whose vault keeps none keeps sealed to its
-//! TPM on the ESP (decision 0065), held to how atomos seals it before
-//! anything opens it.
+//! The secrets a machine keeps sealed to its TPM on the ESP, held to how
+//! atomos seals them before anything opens them: the SSH host key a machine
+//! whose vault keeps none (decision 0065, [`HOST_KEY`]), and the vault's
+//! passphrase where the TPM opens the vault (decision 0258, [`VAULT`]) --
+//! which atomos Setup stages sealed to PCR 7 alone beside the signed policy,
+//! and the machine seals again in full at its first start.
 //!
 //! The ESP is not signed: whoever holds the disk for a moment writes it.
 //! And `systemd-creds decrypt` takes how a credential is sealed from the
@@ -40,24 +43,59 @@
 use std::io::Read as _;
 use std::path::{Path, PathBuf};
 
-/// Where the sealed key lies on the ESP: the ssh module's
-/// `SSH_HOST_KEY_SEALED`, below where the running machine mounts the ESP.
-pub const SEALED: &str = "EFI/atomos/ssh/host.tpm";
+/// A secret kept sealed on the ESP: where it lies, where each verdict on it
+/// is left under the new root, and the sealings it is taken in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Kept {
+    /// What it is, as the console says it: `SSH host key`.
+    pub what: &'static str,
+    /// Where it lies on the ESP, below where the running machine mounts it.
+    pub sealed: &'static str,
+    /// Where a credential sealed as atomos seals it is handed on to be
+    /// opened, under the new root: the copy that was read, which the unit
+    /// that opens it opens -- never the ESP's file, which could change after
+    /// it was read.
+    pub handed: &'static str,
+    /// Where it is said, under the new root, that the copy handed on is one
+    /// staged -- bound to fewer PCRs by value than the full seal -- which the
+    /// machine seals again in full: none for a secret never staged.
+    pub staged: Option<&'static str>,
+    /// Where why a credential was refused is left, under the new root, one
+    /// line: what the claims say.
+    pub refused: &'static str,
+    /// Where it is left, under the new root, that the ESP kept none: a first
+    /// boot -- a boot that left none of the three said nothing of it.
+    pub none: &'static str,
+    /// The PCRs a staged credential is bound to by value, where it may be
+    /// staged at all.
+    pub stage_bound: Option<u64>,
+}
 
-/// Where a credential sealed as atomos seals it is handed on to be opened,
-/// under the new root: the copy that was read, which the unit that opens the
-/// key opens -- never the ESP's file, which could change after it was read.
-pub const HANDED: &str = "run/atomos-init/ssh-host-key.tpm";
+/// The SSH host key of a machine whose vault keeps none: the ssh module's
+/// `SSH_HOST_KEY_SEALED` and its neighbours, never staged.
+pub const HOST_KEY: Kept = Kept {
+    what: "SSH host key",
+    sealed: "EFI/atomos/ssh/host.tpm",
+    handed: "run/atomos-init/ssh-host-key.tpm",
+    staged: None,
+    refused: "run/atomos-init/ssh-host-key-refused",
+    none: "run/atomos-init/ssh-host-key-none",
+    stage_bound: None,
+};
 
-/// Where why a credential was refused is left, under the new root, one
-/// line: what the claim `ssh:host_key_sealed` says.
-pub const REFUSED: &str = "run/atomos-init/ssh-host-key-refused";
-
-/// Where it is left, under the new root, that the ESP kept no sealed key:
-/// a first boot, which the claim `ssh:host_key_sealed` takes a key made at
-/// this boot for only where this says so -- a boot that left none of the
-/// three said nothing of the key, and its new key is no first one.
-pub const NONE: &str = "run/atomos-init/ssh-host-key-none";
+/// The vault's passphrase where the TPM opens the vault (decision 0258):
+/// `atomos_config::schema::vault::SEALED` and its neighbours; staged by
+/// atomos Setup bound to PCR 7 alone, as Setup's own start measures PCR 12
+/// otherwise than the system's.
+pub const VAULT: Kept = Kept {
+    what: "vault's passphrase",
+    sealed: "EFI/atomos/vault/vault.tpm",
+    handed: "run/atomos-init/vault.tpm",
+    staged: Some("run/atomos-init/vault-staged"),
+    refused: "run/atomos-init/vault-refused",
+    none: "run/atomos-init/vault-none",
+    stage_bound: Some(1 << 7),
+};
 
 /// The largest credential read: a sealed host key is a kibibyte and a half
 /// of base64, and PID 1 reads nothing without a bound.
@@ -212,15 +250,26 @@ pub enum Refusal {
     },
 }
 
+/// How a credential taken is sealed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Form {
+    /// In full: to PCR 7 and PCR 12 by their values ([`BOUND`]).
+    Full,
+    /// Staged: to the PCRs its [`Kept::stage_bound`] names alone, which the
+    /// machine seals again in full.
+    Staged,
+}
+
 /// Whether `file` -- a credential as the ESP keeps it, in base64 -- is
-/// sealed exactly as atomos seals the host key: to the TPM by `policy_key`,
-/// the image's PCR public key as the file systemd reads it holds it, for
-/// PCR 11, and to PCR 7 and PCR 12 by their SHA-256 values.
+/// sealed exactly as atomos seals `kept`: to the TPM by `policy_key`, the
+/// image's PCR public key as the file systemd reads it holds it, for
+/// PCR 11, and to PCR 7 and PCR 12 by their SHA-256 values -- or, where
+/// `kept` may be staged, to the PCRs it is staged to alone.
 ///
 /// # Errors
 ///
 /// The first [`Refusal`] it meets, in the order the headers are read.
-pub fn check(file: &[u8], policy_key: &[u8]) -> Result<(), Refusal> {
+pub fn check(file: &[u8], policy_key: &[u8], kept: &Kept) -> Result<Form, Refusal> {
     let credential = base64(file).ok_or(Refusal::NotBase64)?;
     let mut at = Reader {
         bytes: &credential,
@@ -249,9 +298,13 @@ pub fn check(file: &[u8], policy_key: &[u8]) -> Result<(), Refusal> {
     let policed = at.u64()?;
     let size = at.u32()?;
     let key = at.take(size as usize)?;
-    if bound != BOUND {
+    let form = if bound == BOUND {
+        Form::Full
+    } else if Some(bound) == kept.stage_bound {
+        Form::Staged
+    } else {
         return Err(Refusal::Bound(Pcrs(bound)));
-    }
+    };
     if bank != SHA256 {
         return Err(Refusal::Bank(bank));
     }
@@ -261,7 +314,7 @@ pub fn check(file: &[u8], policy_key: &[u8]) -> Result<(), Refusal> {
     if key != policy_key {
         return Err(Refusal::OtherKey);
     }
-    Ok(())
+    Ok(form)
 }
 
 /// The headers, read from the front, each field where the one before ended.
@@ -355,19 +408,20 @@ fn sextet(byte: u8) -> Option<u8> {
     }
 }
 
-/// What came of the sealed key on the ESP.
+/// What came of the sealed secret on the ESP.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Handed {
-    /// The ESP keeps none -- a first boot, or a machine without SSH -- and
-    /// [`NONE`] says so.
+    /// The ESP keeps none -- a first boot, or a machine that seals none --
+    /// and [`Kept::none`] says so.
     Nothing,
-    /// It is sealed as atomos seals it, and handed on to be opened.
-    Handed,
+    /// It is sealed as atomos seals it, in the form named, and handed on to
+    /// be opened -- a staged one said so at [`Kept::staged`].
+    Handed(Form),
     /// It is not, and why is left for the claim.
     Refused(Refusal),
 }
 
-/// Why what came of the sealed key could not be left in the new root.
+/// Why what came of the sealed secret could not be left in the new root.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
     /// A file could not be written.
@@ -380,23 +434,24 @@ pub enum Error {
     },
 }
 
-/// The sealed key on the ESP mounted at `esp`, held to the image's PCR
-/// public key that [`crate::policy::hand`] handed into `root`: copied to
-/// [`HANDED`] where it is sealed as atomos seals it, why it is not written
-/// to [`REFUSED`] where it is not, and [`NONE`] written where the ESP keeps
-/// none.
+/// The secret `kept` seals on the ESP mounted at `esp`, held to the image's
+/// PCR public key that [`crate::policy::hand`] handed into `root`: copied
+/// to [`Kept::handed`] where it is sealed as atomos seals it -- and, where
+/// staged, said so at [`Kept::staged`] -- why it is not written to
+/// [`Kept::refused`] where it is not, and [`Kept::none`] written where the
+/// ESP keeps none.
 ///
 /// # Errors
 ///
-/// [`Error::Unwritten`] where the copy or the refusal cannot be written.
-pub fn hand(esp: &Path, root: &Path) -> Result<Handed, Error> {
-    use std::os::unix::fs::PermissionsExt as _;
-    let verdict = match read(&esp.join(SEALED)) {
+/// [`Error::Unwritten`] where the copy, the mark or the refusal cannot be
+/// written; nothing half written is left.
+pub fn hand(esp: &Path, root: &Path, kept: &Kept) -> Result<Handed, Error> {
+    let verdict = match read(&esp.join(kept.sealed)) {
         Ok(None) => Ok(None),
         Ok(Some(file)) => {
             let path = root.join(crate::policy::TO).join(crate::policy::FILES[1]);
             match std::fs::read(&path) {
-                Ok(key) => check(&file, &key).map(|()| Some(file)),
+                Ok(key) => check(&file, &key, kept).map(|form| Some((file, form))),
                 Err(why) if why.kind() == std::io::ErrorKind::NotFound => Err(Refusal::NoPolicy),
                 Err(why) => Err(Refusal::PolicyUnread {
                     why: atomos_error::said(&why),
@@ -405,31 +460,125 @@ pub fn hand(esp: &Path, root: &Path) -> Result<Handed, Error> {
         }
         Err(refusal) => Err(refusal),
     };
-    let (path, contents, mode, handed) = match verdict {
-        Ok(None) => (
-            root.join(NONE),
-            b"the ESP keeps no sealed SSH host key\n".to_vec(),
-            0o444,
-            Handed::Nothing,
-        ),
-        Ok(Some(file)) => (root.join(HANDED), file, 0o400, Handed::Handed),
-        Err(refusal) => (
-            root.join(REFUSED),
-            format!("{}\n", atomos_error::said(&refusal)).into_bytes(),
-            0o444,
-            Handed::Refused(refusal),
-        ),
-    };
-    let directory = path.parent().unwrap_or(root);
-    if let Err(why) = std::fs::create_dir_all(directory)
-        .and_then(|()| std::fs::write(&path, &contents))
-        .and_then(|()| std::fs::set_permissions(&path, std::fs::Permissions::from_mode(mode)))
-    {
-        // Nothing half written left to be taken for the whole.
-        let _ = std::fs::remove_file(&path);
-        return Err(Error::Unwritten { path, why });
+    match verdict {
+        Ok(None) => {
+            let said = format!("the ESP keeps no sealed {}\n", kept.what);
+            left(&root.join(kept.none), said.as_bytes(), 0o444)?;
+            Ok(Handed::Nothing)
+        }
+        Ok(Some((file, form))) => {
+            let handed = root.join(kept.handed);
+            left(&handed, &file, 0o400)?;
+            if let (Form::Staged, Some(staged)) = (form, kept.staged) {
+                let said = format!(
+                    "the {} handed on is the one staged, which this start seals again in full\n",
+                    kept.what
+                );
+                if let Err(error) = left(&root.join(staged), said.as_bytes(), 0o444) {
+                    // A staged copy not said as one would be taken for the
+                    // full seal, and never sealed again.
+                    let _ = std::fs::remove_file(&handed);
+                    return Err(error);
+                }
+            }
+            Ok(Handed::Handed(form))
+        }
+        Err(refusal) => {
+            let said = format!("{}\n", atomos_error::said(&refusal));
+            left(&root.join(kept.refused), said.as_bytes(), 0o444)?;
+            Ok(Handed::Refused(refusal))
+        }
     }
-    Ok(handed)
+}
+
+/// What [`spread`] found on another ESP, and did.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Spread {
+    /// The ESP is another machine's, or no machine's: it keeps no ID, or
+    /// another than this machine's. Nothing is written there.
+    Another,
+    /// It keeps the seal the machine started with already.
+    Alike,
+    /// It kept another -- the one atomos Setup staged, or none -- and keeps
+    /// the machine's now.
+    Replaced,
+}
+
+/// `kept`'s seal on `volume`, another ESP than the one the machine started
+/// from, made `full`, the seal sealed in full that ESP keeps -- where
+/// `volume` is of this machine's boot set, its ID `id` as the machine's:
+/// atomos Setup stages the seal on every ESP of the boot set, and the
+/// machine seals it again in full on the one it started from alone
+/// (decision 0258). Put in place in one write of its directory entry, as
+/// [`crate::esp::shared::Shared::put`] puts a file: what was there before
+/// is read whole until then.
+///
+/// # Errors
+///
+/// What the volume said: a damaged chain, no room, or the disk.
+pub fn spread(
+    volume: &mut crate::esp::shared::Shared<'_>,
+    kept: &Kept,
+    (id, full): (&str, &[u8]),
+) -> Result<Spread, crate::esp::shared::Error> {
+    let ours = volume
+        .file(crate::esp::ID_FILE)?
+        .and_then(|content| crate::esp::machine_id(&content))
+        .is_some_and(|found| found == id);
+    if !ours {
+        return Ok(Spread::Another);
+    }
+    if volume.file(kept.sealed)?.as_deref() == Some(full) {
+        return Ok(Spread::Alike);
+    }
+    volume.put(kept.sealed, full)?;
+    Ok(Spread::Replaced)
+}
+
+/// [`spread`] onto the ESP at `partition`, opened as a whole, and synced
+/// where something was written.
+///
+/// # Errors
+///
+/// As [`spread`]; and an ESP that could not be opened or synced.
+pub fn spread_onto(
+    partition: &Path,
+    kept: &Kept,
+    sealed: (&str, &[u8]),
+) -> Result<Spread, crate::esp::shared::Error> {
+    use std::io::Seek as _;
+
+    use crate::esp::shared::{Error, Shared};
+
+    let mut file = std::fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .open(partition)
+        .map_err(Error::Io)?;
+    let bytes = file.seek(std::io::SeekFrom::End(0)).map_err(Error::Io)?;
+    let spread = spread(&mut Shared::open(&file, 0, bytes)?, kept, sealed)?;
+    if spread == Spread::Replaced {
+        file.sync_all().map_err(Error::Io)?;
+    }
+    Ok(spread)
+}
+
+/// `contents` written to `path` at `mode`, its directory made: nothing half
+/// written left to be taken for the whole.
+fn left(path: &Path, contents: &[u8], mode: u32) -> Result<(), Error> {
+    use std::os::unix::fs::PermissionsExt as _;
+    let directory = path.parent().unwrap_or(path);
+    if let Err(why) = std::fs::create_dir_all(directory)
+        .and_then(|()| std::fs::write(path, contents))
+        .and_then(|()| std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode)))
+    {
+        let _ = std::fs::remove_file(path);
+        return Err(Error::Unwritten {
+            path: path.to_path_buf(),
+            why,
+        });
+    }
+    Ok(())
 }
 
 /// The file at `path`, [`LARGEST`] at most: nothing where there is none.

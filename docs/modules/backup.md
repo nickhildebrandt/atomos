@@ -14,8 +14,8 @@ single machine of its site (`instances: one`) that has a pool and reaches it
 at a fixed address on a network both are on; never a class's device, never
 itself; one hub per site. Every pool of a machine it pulls must be encrypted
 (refused otherwise: ZFS sends a dataset that is not encrypted only in the
-clear). A machine whose vault does not open at boot is not pulled: nothing
-would give its units their keys, and its claims say the backup is not built.
+clear). Every vault opens at boot, the TPM's too
+([decision 0258](../decisions/0258-the-vault-sealed-to-the-tpm-at-installation.md)), and gives the units their keys.
 
 **On a machine pulled**, every dataset atomos makes on a pool -- the
 declared ones, the journal's and the runtime vault's -- is
@@ -195,7 +195,6 @@ reads beside the machine's keys.
 | --- | --- |
 | a machine pulled, its vault opened at boot | `openssh-client`, `openssh-server`, the accounts, the programs below `/usr/lib/atomos`, the settings, `known_hosts`, `authorized_keys`, `allowed_signers`, `sshd_config`, its part of the keyring's table, the units above, and the restore order's file and units where its image carries one |
 | a hub, its vault opened at boot | the same, with `/etc/atomos/backup/sources/<machine>` -- its address, its pools and the account it is received as -- per machine it pulls, the pulls and the thinning in place of the snapshots and the restore |
-| the vault opened by a TPM | Nothing |
 
 ## Prerequisites
 
@@ -269,7 +268,7 @@ network; a restore order carried as its file and its units, the restore
 early, before the pool's key; on a hub, the sources, each pull as its
 machine's own account with `@mount` refused, the timer weekly, the thinning,
 the delegation and no key of the data it keeps, and nothing of its own pool
-sent to itself; the programs whole; nothing where a TPM opens the vault.
+sent to itself; the programs whole.
 A step said otherwise
 than the planner says it, an order of a pool it does not list, a list that
 names the pool's root, a dataset further down or the journal's sealing

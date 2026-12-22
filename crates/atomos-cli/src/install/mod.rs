@@ -164,6 +164,37 @@ pub(crate) fn command(asked: &crate::Command, yes: bool, output: &Output) -> Res
     }
 }
 
+/// Refused where the vault of `config`, the machine `name`, is opened by its
+/// TPM: atomos Setup alone seals it there, as it installs the machine
+/// (decision 0258), and Setup is not built (M8.24) -- installed any other
+/// way, the machine finds no seal at its first start and stops at every
+/// start. Said before anything is built or written, by every command that
+/// writes a machine's disk; the warning `unbuilt-tpm-staging` says it at
+/// every build, and both go when Setup is built.
+///
+/// # Errors
+///
+/// A vault the TPM opens, said with why and what ends it.
+pub(crate) fn sealed_by_setup_alone(
+    name: &str,
+    config: &atomos_config::schema::Config,
+) -> Result<()> {
+    if config
+        .vault
+        .as_ref()
+        .is_some_and(|vault| vault.value.unlock.value == atomos_config::schema::vault::Unlock::Tpm)
+    {
+        anyhow::bail!(
+            "{name}'s vault is opened by its TPM, and only atomos Setup seals it there, as it \
+             installs the machine (decision 0258), which is not built yet (M8.24): installed \
+             otherwise, {name} would find no seal at its first start and stop at every start, \
+             so nothing has been built or written -- Setup installs it once it is built \
+             (`unbuilt-tpm-staging`)"
+        );
+    }
+    Ok(())
+}
+
 /// The image built for an installation, or for a publication (`atomos
 /// publish`): the file of the first format the configuration names.
 ///
@@ -222,6 +253,7 @@ pub(crate) fn install(
             place.file().display()
         );
     }
+    sealed_by_setup_alone(name, &config)?;
     let settings_at = asked
         .settings
         .context("an installation is of one machine: --settings names its file")?;
@@ -1883,6 +1915,31 @@ mod tests {
             refused.contains("gw is a virtual machine, which is installed onto no disk")
                 && refused.contains("atomos installer write gw.qcow2")
                 && refused.contains("nothing has been built or written"),
+            "{refused}"
+        );
+        assert!(!at.join("gw.efi").exists(), "nothing built");
+        // A machine whose vault its TPM opens, which only atomos Setup seals
+        // there as it installs it (decision 0258, M8.24): refused, nothing
+        // built -- it would stop at every start.
+        std::fs::write(
+            at.join("gw.atomos.yaml"),
+            "target: installation\nvault:\n  unlock: tpm\npools:\n  - name: data\n    disks: \
+             1\n    mirrored: false\n    encrypted: true\n    datasets:\n      - name: srv\n        \
+             path: /srv\n",
+        )
+        .expect("a machine");
+        atomos_config::recommended::write(at).expect("its choices written");
+        let refused = atomos_error::said(
+            super::command(&asked, true, &atomos_output::Output::new(false))
+                .expect_err("a vault the TPM opens")
+                .as_ref(),
+        );
+        assert!(
+            refused
+                .contains("gw's vault is opened by its TPM, and only atomos Setup seals it there")
+                && refused.contains("stop at every start")
+                && refused.contains("nothing has been built or written")
+                && refused.contains("`unbuilt-tpm-staging`"),
             "{refused}"
         );
         assert!(!at.join("gw.efi").exists(), "nothing built");

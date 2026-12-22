@@ -336,9 +336,8 @@ a consequence, a narrowing and the tool's own never.
      and a fact (D5) carries that context, so that the analysis warns
      exactly where it is unsafe.
   5. Otherwise nothing is recommended: the refusal names the answers and
-     what each costs. How the vault opens is such a choice until the
-     installer seals a vault to the TPM (M8.4): the TPM, the one regular
-     way (Q-405), opens nothing at boot before then.
+     what each costs. How the vault opens is such a choice: the way
+     decides who can open the machine's secrets.
 - **D3. A narrowing never opens.** An absent narrowing -- a route's `ports`,
   a kiosk's `deny` -- leaves what its own entry deliberately
   opened as it is. It is the single case where absence means "more", and

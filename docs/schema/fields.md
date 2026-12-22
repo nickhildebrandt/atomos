@@ -253,7 +253,7 @@ row of each.
 | `variables.timeout` | tuning | 60s |
 | `variables.value` | fact | none; one of `value`, `file` and `command` is written |
 | `variables.working_directory` | fact | the file's own directory |
-| `vault` | feature | none; refused where anything needs a vault -- a secret referenced, SSH's host key on a pool, an encrypted pool, the backup's keys -- as no way it opens is safe to guess while the TPM's opens nothing at boot (M8.4) |
+| `vault` | feature | none; refused where anything needs a vault -- a secret referenced, SSH's host key on a pool, an encrypted pool, the backup's keys -- as the way decides who can open the machine's secrets |
 | `vault.unlock` | choice | choice-not-written: the block's one field: `vault` written says how it opens |
 
 ## The project file

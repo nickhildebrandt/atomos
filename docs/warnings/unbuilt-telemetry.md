@@ -16,9 +16,7 @@ boot, or it is a device of a class.
 A machine proves who it is to the receiver with its own certificate from
 the internal CA, which the keyring gives the shipper from the vault it
 opens at boot ([`telemetry`](../modules/telemetry.md)); a machine with no
-vault has nowhere to keep it. A vault a TPM opens
-is not opened until the installer seals it to the machine, and the
-installer is not built. A class's devices would share one certificate
+vault has nowhere to keep it. A class's devices would share one certificate
 between them, and one device stolen would give it away for every other;
 what ends that is the device key each machine's TPM makes for itself
 (roadmap M18.10). Until then the machine keeps its journal as

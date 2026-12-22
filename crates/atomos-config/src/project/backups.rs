@@ -101,23 +101,21 @@ pub(super) fn derived(
                      project, each with a fixed address there",
                 ));
             };
-            // A machine whose vault opens nothing at boot has no key to give
-            // its endpoint: its own claims say so, and the hub leaves it.
-            if opens(config) {
-                sources.push(Source {
-                    name: entry.name.value.clone(),
-                    account: receive_account(sources.len() + 1),
-                    address,
-                    network: network.clone(),
-                    pools: config
-                        .pools
-                        .iter()
-                        .map(|pool| pool.name.value.clone())
-                        .collect(),
-                    host_key: None,
-                    key: None,
-                });
-            }
+            // Every pool encrypted, so a vault, whose key it is
+            // (`coherence::vault`), gives its endpoint the key it takes.
+            sources.push(Source {
+                name: entry.name.value.clone(),
+                account: receive_account(sources.len() + 1),
+                address,
+                network: network.clone(),
+                pools: config
+                    .pools
+                    .iter()
+                    .map(|pool| pool.name.value.clone())
+                    .collect(),
+                host_key: None,
+                key: None,
+            });
             reached.push((
                 index,
                 Hub {
@@ -274,13 +272,4 @@ fn shared(source: &Config, hub: &Config) -> Option<(String, String, String)> {
 /// `pppoe`, which are no fixed address.
 fn fixed(address: &str) -> Option<&str> {
     address.split_once('/').map(|(address, _)| address)
-}
-
-/// Whether the machine's vault opens at boot, which is what gives the
-/// backup's units their keys.
-fn opens(config: &Config) -> bool {
-    config
-        .vault
-        .as_ref()
-        .is_some_and(|vault| vault.value.unlock.value.opens_at_boot())
 }

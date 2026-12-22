@@ -2088,8 +2088,8 @@ mod tests {
             ids(&config),
             ["updates:slot", "updates:blessed", "updates:unpinned"]
         );
-        // Pushed to, on no network and its vault opened by nothing at boot:
-        // no receiver, and so nothing of a push's (M8.4) -- the minimum and
+        // Pushed to, on no network and with no vault: no receiver, and so
+        // nothing of a push's -- the minimum and
         // the fallback alone, and nothing listening, claimed.
         config.published = Some(Published {
             project: "office".to_owned(),

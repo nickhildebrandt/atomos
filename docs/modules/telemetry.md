@@ -104,8 +104,7 @@ Decided here and not offered:
 - **Needs** the project's `domain` -- the machine's certificate is for
   `<machine>.<domain>` -- and a vault that opens at boot, which the keyring
   gives the certificate from.
-- **Nothing** without a `telemetry` block, on a class's machine, or where the
-  vault is opened by the TPM, which the installer seals and is not built: the
+- **Nothing** without a `telemetry` block, or on a class's machine: the
   warning [`unbuilt-telemetry`](../warnings/unbuilt-telemetry.md) says so, and
   per-device certificates end it (roadmap M18.7, M18.10).
 

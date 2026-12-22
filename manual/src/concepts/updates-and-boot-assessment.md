@@ -136,13 +136,13 @@ into and a network for guests, whose clients are kept apart: never a
 network somebody else runs, such as a provider's or a cafe's.
 
 So a reboot never changes the identity, and no key is ever trusted because
-it came first. The key needs a vault that opens at boot. A virtual
-machine's vault opens by its hypervisor's credential today, and an
-installation's by a passphrase typed at every boot. A vault the TPM opens
-waits for the installer that seals it; a machine with no vault has nothing
-to give, and neither has one whose vault fails to open. Until then such a
-machine runs no receiver, the build warns (`unbuilt-receiver`), and `atomos
-publish` refuses to push to it: update it with its installer stick.
+it came first. The key needs a vault that opens at boot: an installation's
+by its TPM, which atomos Setup seals the vault to when it installs the
+machine, and a virtual machine's by its hypervisor's credential. A machine
+with no vault has nothing to give, and neither has one whose vault fails to
+open. Such a machine runs no receiver, the build warns (`unbuilt-receiver`),
+and `atomos publish` refuses to push to it: update it with its installer
+stick.
 
 ## Trying the new version
 
@@ -202,8 +202,8 @@ one.
   build's time, to the minute, in UTC.
 - **A version pinned at the boot loader is not updated**, and the claim that
   updates are not pinned fails, so a forgotten pin is seen.
-- **A machine whose vault does not open at boot is not pushed to.** Nothing
-  gives its receiver the key the project made, so no receiver runs.
+- **A machine without a vault is not pushed to.** Nothing gives its
+  receiver the key the project made, so no receiver runs.
 - **The machine's clock judges the certificate.** Each certificate is valid
   from five minutes before the administrator's clock to ten minutes after
   it. A machine whose clock is more than five minutes behind, or more than

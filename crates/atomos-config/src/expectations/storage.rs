@@ -76,8 +76,8 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         out.extend(pool_claims(pool, &own));
         out.extend(health_claims(pool));
     }
-    // Where the vault opens at boot: a TPM opens nothing yet, as the
-    // vault's own claims say (the installer seals both, and is not built).
+    // Where the runtime vault is kept on the pool: the early key that
+    // encrypts it, opened the way the vault opens.
     if let Some(pool) = config
         .early_key_pool()
         .filter(|_| config.runtime_vault_pool().is_some())

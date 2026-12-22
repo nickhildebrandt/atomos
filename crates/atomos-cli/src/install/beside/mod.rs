@@ -201,6 +201,7 @@ pub(super) fn prepared(
         .context("an installation is of one machine: --settings names its file")?;
     let (selected, machine) = crate::machine::installed(settings_at, name)?;
     let (config, _) = reading::assembled(project, name)?;
+    super::sealed_by_setup_alone(name, &config)?;
     poolless(&config, at)?;
     // Admitted as every disk is, under the policy of a disk shared with
     // the systems on it: every fact of it the opened device's, by its

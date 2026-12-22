@@ -552,7 +552,7 @@ about it — and a summary:
 TESTD ok system:hostname/live [hostname:4]
 TESTD failed dns:reaches/9.9.9.9 [dns.upstream:12]	nothing in the output matched "198.41.0.4"
 TESTD elsewhere ssh:reachable/private [ssh.reachable_from:20]	a port is answered from a network, not from here
-TESTD unbuilt vault:sealed [vault.unlock:-]	the TPM's seal waits for the installer
+TESTD unbuilt journal:sealed [journal.keep:-]	the journal is sealed once the keyring escrows its key
 TESTD summary 41 answered, 1 failed, 45 elsewhere, 1 unbuilt
 ```
 

@@ -313,26 +313,18 @@ fn identified(
              domain",
         ));
     }
-    let opens = machine
-        .vault
-        .as_ref()
-        .is_some_and(|vault| vault.value.unlock.value.opens_at_boot());
-    if !opens {
+    if machine.vault.is_none() {
         return Err(refused(
             path,
-            machine
-                .vault
-                .as_ref()
-                .map_or_else(|| at(&entry.instances), |vault| at(&vault.value.unlock)),
+            at(&entry.instances),
             "vault.unlock",
             (
-                "a pair whose vault does not open at boot",
-                "a vault that opens at every boot: `passphrase`, or `hypervisor` for a VM",
+                "a pair without a vault",
+                "a vault, which the keyring opens at every boot: `vault: { unlock: tpm }`",
             ),
             format!("{pair:?}, `instances: pair`"),
             "the keyring issues each member's certificate for its DHCP failover from the pair's \
-             authority in the vault, at every start; a TPM opens what the installer seals, and \
-             the installer is not built yet (roadmap M8). Without it the pair would never fail \
+             authority in the vault, at every start. Without it the pair would never fail \
              over: the primary would serve alone and the standby nothing",
         ));
     }

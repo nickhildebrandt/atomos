@@ -164,28 +164,40 @@ pub(crate) enum Error {
 /// How the ID came to be.
 enum Kept {
     /// It was on the ESP.
-    Read { id: String, partition: String },
+    Read { id: String, booted: Booted },
     /// There was none, and one was made and written there.
-    Made { id: String, partition: String },
+    Made { id: String, booted: Booted },
     /// The firmware named no partition: the machine did not boot from a
     /// disk.
     NoDisk,
 }
 
+/// The ESP the machine started from: its device, and its unique GUID.
+pub(crate) struct Booted {
+    partition: String,
+    unique: [u8; 16],
+}
+
 /// Put the machine's ID into the new root, under `root`, and say what came of
-/// it.
-pub(crate) fn keep(lower: &Path, root: &Path) {
+/// it: the ESP it is kept on, and the ID, where it was.
+pub(crate) fn keep(lower: &Path, root: &Path) -> Option<(Booted, String)> {
     use atomos_journal::Priority::{Info, Warning};
     let (said, priority, esp) = match kept(lower, root) {
-        Ok(Kept::Read { id, partition }) => (
-            format!("atomos-init: the machine ID is {id}, kept on {partition}\n"),
+        Ok(Kept::Read { id, booted }) => (
+            format!(
+                "atomos-init: the machine ID is {id}, kept on {}\n",
+                booted.partition
+            ),
             Info,
-            Some(partition),
+            Some((booted, id)),
         ),
-        Ok(Kept::Made { id, partition }) => (
-            format!("atomos-init: the machine ID is {id}, made now and kept on {partition}\n"),
+        Ok(Kept::Made { id, booted }) => (
+            format!(
+                "atomos-init: the machine ID is {id}, made now and kept on {}\n",
+                booted.partition
+            ),
             Info,
-            Some(partition),
+            Some((booted, id)),
         ),
         Ok(Kept::NoDisk) => (
             "atomos-init: booted from no disk, so the machine ID is made for this boot\n"
@@ -204,9 +216,28 @@ pub(crate) fn keep(lower: &Path, root: &Path) {
         ),
     };
     crate::say(priority, &said);
-    if let Some(partition) = esp {
-        for_the_machine(root, &partition);
+    if let Some((booted, _)) = &esp {
+        for_the_machine(root, &booted.partition);
     }
+    esp
+}
+
+/// The ESPs of the disks the kernel shows but `booted`, the one the machine
+/// started from, as devices: the other ESPs of its boot set, and any other
+/// system's, which [`atomos_init::sealed_key::spread`] tells apart by the
+/// ID each keeps.
+pub(crate) fn other_esps(booted: &Booted) -> Vec<PathBuf> {
+    disks()
+        .into_iter()
+        .flat_map(|disk| {
+            let numbers = entries_on(&disk).map_or_else(Vec::new, |(entries, size)| {
+                esp::other_esps(&entries, size, booted.unique)
+            });
+            numbers
+                .into_iter()
+                .filter_map(move |number| node(&disk, number))
+        })
+        .collect()
 }
 
 /// The ESP at `partition`, the ID kept on it, mounted again under `root` at
@@ -407,11 +438,14 @@ fn kept(lower: &Path, root: &Path) -> Result<Kept, Error> {
     if let Err(why) = std::fs::write(&etc, format!("{id}\n")) {
         return Err(Error::Unwritten { path: etc, why });
     }
-    let partition = partition.display().to_string();
+    let booted = Booted {
+        partition: partition.display().to_string(),
+        unique: wanted,
+    };
     Ok(if made {
-        Kept::Made { id, partition }
+        Kept::Made { id, booted }
     } else {
-        Kept::Read { id, partition }
+        Kept::Read { id, booted }
     })
 }
 

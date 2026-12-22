@@ -173,10 +173,10 @@ holds the two lists to the schema's blocks.
 `atomos test` boots a configuration, beside a vault that holds what each
 references, every claim asked from inside and from every network: one a merge,
 a different one each day, left undisturbed; every one in the release tier, two at
-a time and disturbed besides. `ATOMOS_VARIANT=v7` boots that one again. One
-`atomos test` cannot boot yet is a skip that says why: a variant whose
-networks' secrets are in a vault a TPM opens, which the installer seals and is
-not built. The first boots found what building in process cannot: an app whose
+a time and disturbed besides. `ATOMOS_VARIANT=v7` boots that one again, a
+variant whose vault a TPM opens with the test's stand-in for atomos Setup
+([decision 0258](../decisions/0258-the-vault-sealed-to-the-tpm-at-installation.md)).
+The first boots found what building in process cannot: an app whose
 program no package brought, which the build now refuses, a domain kept by a
 program the image did not have where the vault waits for the installer, and a
 claim that could not find the far end of a PPPoE session.

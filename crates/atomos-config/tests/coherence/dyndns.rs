@@ -90,8 +90,7 @@ fn a_dyndns_secret_s_vault_says_how_it_opens() {
         );
     let unsaid = expect_contradiction_on(PROJECT, &keyed);
     assert_eq!(unsaid.primary.field, "dyndns.key");
-    // And said, by a TPM a virtual machine lacks: refused at the way.
-    let sealed = expect_contradiction_on(PROJECT, &format!("{keyed}vault:\n  unlock: tpm\n"));
-    assert_eq!(sealed.primary.field, "vault.unlock");
+    // And said, by the hypervisor or by the virtual machine's TPM (Q-405).
+    accepts_on(PROJECT, &format!("{keyed}vault:\n  unlock: tpm\n"));
     accepts_on(PROJECT, &format!("{keyed}vault:\n  unlock: hypervisor\n"));
 }

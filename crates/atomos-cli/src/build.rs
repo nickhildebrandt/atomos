@@ -264,11 +264,7 @@ impl Carried {
         config: &atomos_config::schema::Config,
         asked: &Where<'_>,
     ) -> Result<Option<Programs>> {
-        if !config
-            .vault
-            .as_ref()
-            .is_some_and(|vault| vault.value.unlock.value.opens_at_boot())
-        {
+        if config.vault.is_none() {
             return Ok(None);
         }
         Ok(Some(Programs {
@@ -357,11 +353,7 @@ fn own_vault(
     Option<atomos_config::schema::vault::Unlock>,
     Option<crate::vault::MachineVault>,
 )> {
-    let opens = config
-        .vault
-        .as_ref()
-        .map(|vault| vault.value.unlock.value)
-        .filter(|way| way.opens_at_boot());
+    let opens = config.vault.as_ref().map(|vault| vault.value.unlock.value);
     let (Place::Machine { name, .. }, Some(way)) = (place, opens) else {
         return Ok((opens, None));
     };

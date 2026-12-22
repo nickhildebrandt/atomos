@@ -86,6 +86,42 @@ table inet atomos {
 		gc-interval 1m
 	}
 
+	# On private: key exchanges for the clock from one client, counted per new connection at 30/minute.
+	set served.nts.private {
+		type ipv4_addr
+		size 65535
+		flags dynamic,timeout
+		timeout 10m
+		gc-interval 1m
+	}
+
+	# The same over IPv6, counted per address, the network's clients sharing one /64.
+	set served.nts.private.6 {
+		type ipv6_addr
+		size 65535
+		flags dynamic,timeout
+		timeout 10m
+		gc-interval 1m
+	}
+
+	# The senders accepted beside served.nts.private: full, it refuses.
+	set served.nts.private.seen {
+		type ipv4_addr
+		size 65535
+		flags dynamic,timeout
+		timeout 10m
+		gc-interval 1m
+	}
+
+	# The senders accepted beside served.nts.private.6: full, it refuses.
+	set served.nts.private.6.seen {
+		type ipv6_addr
+		size 65535
+		flags dynamic,timeout
+		timeout 10m
+		gc-interval 1m
+	}
+
 	# On private: queries from one client, counted per packet at 200/second burst 100 packets.
 	set served.dns.private {
 		type ipv4_addr
@@ -318,6 +354,8 @@ table inet atomos {
 		iifname "private" tcp dport 22 ct state new update @ssh.private.6 { ip6 saddr limit rate over 30/minute burst 5 packets } drop	# the same over IPv6, per address, the network's clients sharing one /64
 		iifname "private" tcp dport 53 ct state new update @served.dns_tcp.private { ip saddr limit rate over 200/second burst 100 packets } drop	# the same, over TCP
 		iifname "private" tcp dport 53 ct state new update @served.dns_tcp.private.6 { ip6 saddr limit rate over 200/second burst 100 packets } drop	# the same over IPv6, per address, the network's clients sharing one /64
+		iifname "private" tcp dport 4460 ct state new update @served.nts.private { ip saddr limit rate over 30/minute } drop	# key exchanges for the clock from one client
+		iifname "private" tcp dport 4460 ct state new update @served.nts.private.6 { ip6 saddr limit rate over 30/minute } drop	# the same over IPv6, per address, the network's clients sharing one /64
 		iifname "private" udp dport 53 update @served.dns.private { ip saddr limit rate over 200/second burst 100 packets } drop	# queries from one client
 		iifname "private" udp dport 53 update @served.dns.private.6 { ip6 saddr limit rate over 200/second burst 100 packets } drop	# the same over IPv6, per address, the network's clients sharing one /64
 		iifname "private" udp dport 67 update @served.dhcp.private { ether saddr limit rate over 60/minute } drop	# requests from one piece of hardware, which is what a client has before it has an address
@@ -359,6 +397,8 @@ table inet atomos {
 		iifname "private" tcp dport 22 update @ssh.private.6.seen { ip6 saddr } accept	# the same, over IPv6
 		iifname "private" tcp dport 53 update @served.dns_tcp.private.seen { ip saddr } accept	# the same, for an answer too long for one packet
 		iifname "private" tcp dport 53 update @served.dns_tcp.private.6.seen { ip6 saddr } accept	# the same, over IPv6
+		iifname "private" tcp dport 4460 update @served.nts.private.seen { ip saddr } accept	# the keys of the clock this machine keeps, over NTS
+		iifname "private" tcp dport 4460 update @served.nts.private.6.seen { ip6 saddr } accept	# the same, over IPv6
 		iifname "private" udp dport 53 update @served.dns.private.seen { ip saddr } accept	# the resolver this machine runs
 		iifname "private" udp dport 53 update @served.dns.private.6.seen { ip6 saddr } accept	# the same, over IPv6
 		iifname "private" udp dport 67 update @served.dhcp.private.seen { ether saddr } accept	# the addresses this machine hands out

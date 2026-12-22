@@ -162,9 +162,7 @@ Decided here and not offered:
   broken later reads nothing worth having. Such a
   machine needs the vault, and the CA's root in it, which the build makes
   where it lacks it; one without a vault is refused. Without a domain there is no root to issue
-  from, and plain NTP is served alone (Q-278 asks what then); and where a
-  TPM opens the vault, the installer that seals it is not built, and so is
-  this.
+  from, and plain NTP is served alone (Q-278 asks what then).
 
 ## Prerequisites
 

@@ -250,21 +250,18 @@ fn a_machine_that_keeps_no_domain_has_none_of_it() {
 }
 
 #[test]
-fn under_a_vault_a_tpm_opens_none_of_it_is_written_and_it_is_said_to_be_not_built() {
-    // An installation, whose vault the installer seals to its TPM: not
-    // opened at boot until the installer is built, so nothing would give
-    // the program its secret.
+fn under_a_vault_a_tpm_opens_it_is_written_and_claimed_as_under_any_other() {
+    // An installation whose vault its TPM opens at boot (decision 0258): the
+    // keyring gives the program its secret as under any other way.
     let machine = format!(
         "target: installation\n{}",
         KEYED.1.replace("unlock: passphrase", "unlock: tpm")
     );
     let source = (KEYED.0, machine.as_str());
     let image = common::build_case(source, &Recording::default());
-    assert!(!image.exists(SETTINGS));
-    assert!(!image.exists(&format!("/etc/systemd/system/{UNIT}")));
-    assert!(!image.exists("/etc/atomos/credentials.d/dyndns"));
-    // Each of its claims, and that it runs confined, said to be not built --
-    // and no provider for a test to stand for.
+    assert!(image.exists(SETTINGS));
+    assert!(image.exists(&format!("/etc/systemd/system/{UNIT}")));
+    assert!(image.exists("/etc/atomos/credentials.d/dyndns"));
     let config = common::assembled_case(source);
     let claims = expectations::derive(&config);
     let of_it: Vec<&expectations::Expectation> = claims
@@ -274,19 +271,17 @@ fn under_a_vault_a_tpm_opens_none_of_it_is_written_and_it_is_said_to_be_not_buil
     assert!(of_it.len() >= 6, "{of_it:?}");
     for claim in of_it {
         assert!(
-            matches!(claim.check, Check::Unbuilt { .. }),
-            "{} is asked as if it were built",
+            !matches!(claim.check, Check::Unbuilt { .. }),
+            "{} is said to be not built",
             claim.id
         );
     }
-    let provider = |config: &atomos_config::schema::Config| {
-        expectations::wire::world(config)
+    // And a provider for a test to stand for.
+    assert!(
+        expectations::wire::world(&config)
             .lines()
             .any(|line| line.starts_with("dyndns"))
-    };
-    assert!(!provider(&config));
-    // Where the vault opens at boot, there is one.
-    assert!(provider(&common::assembled_case(KEYED)));
+    );
 }
 
 #[test]

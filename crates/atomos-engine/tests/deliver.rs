@@ -719,6 +719,7 @@ fn aired_layer(aired: &[deliver::Aired<'_>]) -> Vec<u8> {
             breaking: false,
             short: false,
             aired,
+            setup: false,
         },
     )
     .expect("a test image");
@@ -971,6 +972,7 @@ fn a_shadow_vault_is_laid_over_the_one_the_image_carries_and_is_root_s_alone() {
                 breaking: false,
                 short: false,
                 aired: &[],
+                setup: false,
             },
         )
         .expect("a test image");
@@ -1000,6 +1002,134 @@ fn a_shadow_vault_is_laid_over_the_one_the_image_carries_and_is_root_s_alone() {
 }
 
 #[test]
+fn a_test_stands_in_for_setup_where_the_tpm_opens_the_vault_and_nowhere_else() {
+    // Decision 0258: the stand-in seals the credential the test hands it as
+    // atomos Setup stages it -- the image's signed policy for PCR 11, PCR 7
+    // by its value -- where Setup puts it, and hands it on as atomos-init
+    // hands a staged one on, before the unit that opens it, at the first
+    // start alone; wanted where sysinit.target is.
+    use atomos_config::schema::vault::{CREDENTIAL, HANDED, OPEN_UNIT, SEALED, SEALING, STAGED};
+    let shipped = uki(&bootable(CAPABLE), b"the root", true).expect("an image");
+    let layer = |setup| {
+        let tested = deliver::tested(
+            &shipped,
+            &deliver::Daemon::alone(b"a daemon"),
+            deliver::TestParts {
+                setup,
+                ..deliver::TestParts::default()
+            },
+        )
+        .expect("a test image");
+        let alone = carried(&shipped, Section::Initrd).expect("an initrd").len();
+        entries_of(&carried(&tested, Section::Initrd).expect("an initrd")[alone..])
+    };
+    let standing = layer(true);
+    let unit = laid_at(&standing, "/etc/systemd/system/atomos-test-setup.service");
+    for line in [
+        "DefaultDependencies=no".to_owned(),
+        format!("Before={OPEN_UNIT} sysinit.target"),
+        format!("ConditionPathExists=!{SEALED}"),
+        // Started again once it staged the seal, as Setup's installation
+        // ends, so that atomos-init hands it on (decision 0258).
+        "SuccessAction=reboot".to_owned(),
+        format!("ImportCredential={}", deliver::SETUP_CREDENTIAL),
+        format!(
+            "ExecStart=/usr/bin/systemd-creds encrypt --name={CREDENTIAL} \
+             --with-key=tpm2-with-public-key --tpm2-public-key=/run/systemd/tpm2-pcr-public-key.pem \
+             --tpm2-public-key-pcrs=11 --tpm2-pcrs=7 ${{CREDENTIALS_DIRECTORY}}/{} {SEALING}",
+            deliver::SETUP_CREDENTIAL
+        ),
+        // Written under a name of its own, synced, and renamed, as Setup
+        // writes it (decision 0258).
+        format!("ExecStart=/usr/bin/sync -f {SEALING}"),
+        format!("ExecStart=/usr/bin/mv -T {SEALING} {SEALED}"),
+        format!("ExecStart=/usr/bin/sync -f {SEALED}"),
+        format!("ExecStart=/bin/echo '{}'", deliver::SETUP_STAGED),
+        // Root's, in a PID namespace of its own (hardening:root_in_its_own_pids).
+        "PrivatePIDs=yes".to_owned(),
+        "WantedBy=sysinit.target".to_owned(),
+    ] {
+        assert!(unit.contains(&format!("{line}\n")), "{line}\n{unit}");
+    }
+    // It hands nothing on itself and says nothing staged: atomos-init does,
+    // as it does for what Setup staged; nor is it left active, which would
+    // keep its success from starting the machine again.
+    for unhanded in [HANDED, STAGED, "RemainAfterExit"] {
+        assert!(!unit.contains(unhanded), "{unhanded}\n{unit}");
+    }
+    assert_eq!(
+        laid_at(
+            &standing,
+            "/etc/systemd/system/sysinit.target.wants/atomos-test-setup.service"
+        ),
+        "/etc/systemd/system/atomos-test-setup.service"
+    );
+    assert!(
+        layer(false)
+            .iter()
+            .all(|(entry, _)| !entry.contains("atomos-test-setup")),
+        "no stand-in where the test says none"
+    );
+}
+
+#[test]
+fn the_stand_in_for_setup_leaves_a_test_s_files_root_s_alone_with_their_modes() {
+    // Decision 0258 beside roadmap M3.151's security fix -- requirement: a
+    // test image that stands in for atomos Setup still lays the files its
+    // tests place below the daemon's directory, root's alone (0700), each
+    // with the mode it declares, and lays nothing of its own there.
+    // Technique: equivalence partitions of the stand-in (with, without) on
+    // one daemon whose test places one file. Oracle: the test layer itself,
+    // read as `cpio(5)` with each entry's mode.
+    let shipped = uki(&bootable(CAPABLE), b"the root filesystem", true).expect("an image");
+    let daemon = deliver::Daemon {
+        program: b"a daemon",
+        fixtures: vec![deliver::Fixture {
+            to: "/srv/import/token",
+            mode: 0o600,
+            content: b"a secret",
+        }],
+    };
+    let directory = format!("{}{}", deliver::TEST_LAYER, atomos_test_world::FIXTURES);
+    for setup in [true, false] {
+        let tested = deliver::tested(
+            &shipped,
+            &daemon,
+            deliver::TestParts {
+                setup,
+                ..deliver::TestParts::default()
+            },
+        )
+        .expect("a test image");
+        let alone = carried(&shipped, Section::Initrd).expect("an initrd").len();
+        let laid =
+            moded_entries_of(&carried(&tested, Section::Initrd).expect("an initrd")[alone..]);
+        assert!(
+            laid.contains(&(directory.clone(), 0o040_700, Vec::new())),
+            "{setup}: {directory} is no directory of root's alone"
+        );
+        let below: Vec<(&str, u32)> = laid
+            .iter()
+            .filter(|(name, _, _)| name.starts_with(&format!("{directory}/")))
+            .map(|(name, mode, _)| (name.as_str(), *mode))
+            .collect();
+        let token = format!("{directory}/srv/import/token");
+        assert!(
+            below.contains(&(token.as_str(), 0o100_600)),
+            "{setup}: {below:?}"
+        );
+        // The file and the directories down to it, and nothing of the
+        // stand-in's.
+        assert!(
+            below
+                .iter()
+                .all(|(name, _)| token.starts_with(name) && !name.contains("setup")),
+            "{setup}: {below:?}"
+        );
+    }
+}
+
+#[test]
 fn a_test_image_that_breaks_what_it_asked_says_so_and_carries_how() {
     // Q-230: `atomos.break` before the test fitting, which a test image's
     // command line still ends with; and the breakers the image carries, where
@@ -1014,6 +1144,7 @@ fn a_test_image_that_breaks_what_it_asked_says_so_and_carries_how() {
             breaking: true,
             short: false,
             aired: &[],
+            setup: false,
         },
     )
     .expect("a test image");

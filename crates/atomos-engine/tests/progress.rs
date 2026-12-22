@@ -239,13 +239,13 @@ fn nobody_watching_hears_it_all_and_does_nothing() {
 
 #[test]
 fn a_vault_that_opens_at_boot_is_put_in_at_a_stage_of_its_own() {
-    // The image carries the vault and the keyring when the machine opens it at
-    // boot (Q-115); a TPM opens what the installer seals, and is not built.
+    // The image carries the vault and the keyring that opens it at boot
+    // (Q-115), however it opens -- the TPM's way too (decision 0258).
     let stage = "Install the vault and the keyring that opens it".to_owned();
     for (unlock, target, carried) in [
         ("hypervisor", "vm", true),
         ("passphrase", "vm", true),
-        ("tpm", "installation", false),
+        ("tpm", "installation", true),
     ] {
         let config = common::on(
             "networks:\n  - name: wan\n    internet: exposed\n",

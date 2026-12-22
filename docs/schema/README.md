@@ -726,10 +726,10 @@ vault:
   unlock: tpm
 
 acknowledge:
+  - warning: unbuilt-tpm-staging
+    because: atomos Setup seals the vault to the TPM once it is built (M8.24); until then the image is built and tested
   - warning: data-without-backup
     because: the page shows the machine alone, without the hub its site would have
-  - warning: unbuilt-vault-at-boot
-    because: written for the TPM sealing the installer gains in M8.4
   - warning: unbuilt-journal-sealing
     because: the journal is sealed once the keyring escrows its key, and is kept unsealed until then
 ```
@@ -1032,10 +1032,10 @@ vault:
   unlock: tpm
 
 acknowledge:
+  - warning: unbuilt-tpm-staging
+    because: atomos Setup seals the vault to the TPM once it is built (M8.24); until then the image is built and tested
   - warning: state-in-memory
     because: what it keeps is fetched or handed out again at every start
-  - warning: unbuilt-vault-at-boot
-    because: written for the TPM sealing the installer gains in M8.4
 ```
 
 What the check holds an access to: a network a machine of the project runs; for a tunnel, no pool and no socket; peers — devices and sites,
@@ -1415,10 +1415,10 @@ firewall:
       download: 10MiB/s        # the web, one route, within the guests' fifty
 
 acknowledge:
+  - warning: unbuilt-tpm-staging
+    because: atomos Setup seals the vault to the TPM once it is built (M8.24); until then the image is built and tested
   - warning: state-in-memory
     because: what it keeps is fetched or handed out again at every start
-  - warning: unbuilt-vault-at-boot
-    because: written for the TPM sealing the installer gains in M8.4
 ```
 
 **Whether a network's clients reach each other is the network's** (Q-199):
@@ -1517,10 +1517,10 @@ vault:
   unlock: tpm
 
 acknowledge:
+  - warning: unbuilt-tpm-staging
+    because: atomos Setup seals the vault to the TPM once it is built (M8.24); until then the image is built and tested
   - warning: state-in-memory
     because: what it keeps is fetched or handed out again at every start
-  - warning: unbuilt-vault-at-boot
-    because: written for the TPM sealing the installer gains in M8.4
 ```
 
 A socket is named by what does not change with the order the kernel found it in:
@@ -1571,8 +1571,8 @@ vault:
   unlock: tpm
 
 acknowledge:
-  - warning: unbuilt-vault-at-boot
-    because: written for the TPM sealing the installer gains in M8.4
+  - warning: unbuilt-tpm-staging
+    because: atomos Setup seals the vault to the TPM once it is built (M8.24); until then the image is built and tested
 ```
 
 The check step refuses an `address` beside the block: two sources of one
@@ -1604,7 +1604,7 @@ vault:
 | `unlock` | Who opens it | Where |
 | --- | --- | --- |
 | `passphrase` | Somebody typing it at the console, at every boot | Any target |
-| `tpm` | The TPM, which the installer sealed the key to — bound to the boot's measurements, so a changed boot does not open it | `target: installation` alone: nothing seals one for a machine no installer prepares |
+| `tpm` | The TPM — atomos Setup seals the passphrase to it at installation, and the machine seals it again at its first start, bound to the boot's measurements, so a changed boot does not open it ([decision 0258](../decisions/0258-the-vault-sealed-to-the-tpm-at-installation.md)); until Setup is built (M8.24), [`unbuilt-tpm-staging`](../warnings/unbuilt-tpm-staging.md) holds the build and `atomos install` refuses the machine | Any target, a virtual machine's through its virtual TPM (Q-405) |
 | `hypervisor` | The hypervisor, which hands the virtual machine its passphrase as the credential `atomos.vault` — QEMU's `-smbios type=11,value=io.systemd.credential:atomos.vault=…`, libvirt's and Proxmox's SMBIOS settings | `target: vm` alone, and never a fallback after another way failed (Q-120) |
 
 The credential holds the **passphrase**, never the master key: a second secret
@@ -1671,8 +1671,8 @@ vault:
   unlock: tpm
 
 acknowledge:
-  - warning: unbuilt-vault-at-boot
-    because: written for the TPM sealing the installer gains in M8.4
+  - warning: unbuilt-tpm-staging
+    because: atomos Setup seals the vault to the TPM once it is built (M8.24); until then the image is built and tested
 ```
 
 `ssid` is what an access point announces, so it is taken as written —

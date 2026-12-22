@@ -38,9 +38,9 @@ fn unsaid(c: &atomos_config::error::Contradiction) {
 
 #[test]
 fn a_referenced_secret_s_vault_says_how_it_opens() {
-    // Q-405, D4: no way is a default -- the TPM opens nothing until the
-    // installer seals a vault to it -- so the refusal points at what needs
-    // the vault, on any target.
+    // Q-405, D4: no way is a default -- which one decides who can open the
+    // machine's secrets -- so the refusal points at what needs the vault, on
+    // any target.
     for target in ["", "target: vm\n"] {
         let c = expect_contradiction_on(WAN, &dialled(target));
         assert_eq!(c.primary.field, "networks.pppoe.password", "{target}");
@@ -183,11 +183,12 @@ fn a_virtual_machine_s_pool_has_as_many_datasets_as_an_installed_machine_s() {
 }
 
 #[test]
-fn a_tpm_is_an_installations_and_a_hypervisor_a_virtual_machines() {
-    // The installer seals to a TPM, and only a virtual machine has a
-    // hypervisor to hand it a credential: each refused elsewhere, by target.
+fn a_tpm_is_every_target_s_and_a_hypervisor_a_virtual_machine_s() {
+    // A TPM opens the vault on every target, a virtual machine's through its
+    // virtual TPM (Q-405); only a virtual machine has a hypervisor to hand
+    // it a credential: refused elsewhere, by target.
     for (target, unlock, refused) in [
-        ("vm", "tpm", true),
+        ("vm", "tpm", false),
         ("installation", "tpm", false),
         ("installation", "hypervisor", true),
         ("vm", "hypervisor", false),

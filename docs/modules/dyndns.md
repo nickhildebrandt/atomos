@@ -88,11 +88,9 @@ Decided here and not offered:
 - **Needs** the instance's `domain`, a `internet: exposed` network or `address_from`,
   and a `vault:` — the keyring gives the program its secret; the check refuses
   the block without them.
-- **Nothing** without a `dyndns` block: no step, no package, no file. Nor where
-  the vault opens by the TPM, which the installer seals and is not built:
-  nothing would give the program its secret, so nothing of it is written — no
-  unit that fails at every start — its claims are said to be not built, and a
-  test stands for no provider.
+- **Nothing** without a `dyndns` block: no step, no package, no file. The
+  vault opens at boot however it opens -- by the TPM too
+  ([decision 0258](../decisions/0258-the-vault-sealed-to-the-tpm-at-installation.md)) -- and the keyring gives the program its secret.
 
 ## Declared ports
 

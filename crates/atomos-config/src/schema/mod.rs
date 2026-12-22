@@ -376,12 +376,6 @@ impl Config {
         !self.pools.is_empty()
     }
 
-    /// Whether any of its pools is encrypted.
-    #[must_use]
-    pub fn has_an_encrypted_pool(&self) -> bool {
-        self.pools.iter().any(storage::Pool::is_encrypted)
-    }
-
     /// Whether `network` is a `WireGuard` network of its own: one an access
     /// joins that no wire carries, which is a network with no VLAN (Q-132).
     /// Its interface is the tunnel's, it is bound to no socket, and nothing
@@ -525,15 +519,12 @@ impl Config {
     }
 
     /// The pool this machine keeps its runtime vault on (Q-128): the one
-    /// that holds its state ([`Config::state_pool`]), where its vault opens
-    /// at boot -- the keyring that opens it is what keeps it. None for a
-    /// stateless machine, and for one whose vault nothing opens at boot yet.
+    /// that holds its state ([`Config::state_pool`]), where it has a vault
+    /// -- the keyring that opens it at boot is what keeps it. None for a
+    /// stateless machine, and for one with no vault.
     #[must_use]
     pub fn runtime_vault_pool(&self) -> Option<&storage::Pool> {
-        self.vault
-            .as_ref()
-            .filter(|vault| vault.value.unlock.value.opens_at_boot())
-            .and(self.state_holder())
+        self.vault.as_ref().and(self.state_holder())
     }
 
     /// Whether this machine hands addresses out: a network it serves with a
@@ -580,20 +571,17 @@ impl Config {
     }
 
     /// Whether this machine ships its journal to the project's telemetry
-    /// receiver (roadmap M7.5): its project names one, its vault opens at
-    /// boot -- the keyring gives the shipper the certificate the machine
-    /// proves who it is with -- and it is no class's device, whose devices
-    /// would share one certificate between them, so that one device stolen
-    /// would give every other away (M18.10 ends that).
+    /// receiver (roadmap M7.5): its project names one, it has a vault --
+    /// the keyring gives the shipper the certificate the machine proves who
+    /// it is with -- and it is no class's device, whose devices would share
+    /// one certificate between them, so that one device stolen would give
+    /// every other away (M18.10 ends that).
     #[must_use]
     pub fn ships_its_journal(&self) -> bool {
         self.telemetry.is_some()
             && self.domain.is_some()
             && self.device_of().is_none()
-            && self
-                .vault
-                .as_ref()
-                .is_some_and(|vault| vault.value.unlock.value.opens_at_boot())
+            && self.vault.is_some()
     }
 
     /// How many days the journal keeps an entry, as its file says.
@@ -651,25 +639,28 @@ impl Config {
     }
 
     /// Whether this machine's receiver runs (decision 0098): versions are
-    /// pushed to it, and its vault -- which gives the receiver the key its
-    /// project made for it, the one `atomos publish` takes it by -- opens
-    /// at boot. A vault the TPM opens does not yet, and a machine with none
-    /// has nothing to give (M8.4, whose TPM opens one on every machine):
-    /// there, no receiver runs, and versions reach the machine by its stick.
+    /// pushed to it, and it has a vault, which gives the receiver the key its
+    /// project made for it, the one `atomos publish` takes it by. A machine
+    /// with none has nothing to give: there, no receiver runs, and versions
+    /// reach the machine by its stick.
     #[must_use]
     pub fn receives_pushes(&self) -> bool {
-        self.pushed().is_some()
-            && self
-                .vault
-                .as_ref()
-                .is_some_and(|vault| vault.value.unlock.value.opens_at_boot())
+        self.pushed().is_some() && self.vault.is_some()
+    }
+
+    /// Whether this machine keeps its SSH host key sealed to its TPM on the
+    /// ESP (decision 0065): SSH on, and no runtime vault on a pool to keep
+    /// it in. Such a machine's SSH step lays decision 0065's barrier, which
+    /// the vault's units the TPM opens then share rather than write again.
+    #[must_use]
+    pub fn seals_its_host_key(&self) -> bool {
+        self.ssh.is_some() && self.runtime_vault_pool().is_none()
     }
 
     /// Whether this machine needs a vault for its SSH host key (Q-128): SSH
     /// is on and the machine has a pool, whose runtime vault is where it
     /// keeps the key -- a vault opened at boot. Every machine's key outlives a
-    /// boot: one without a pool, and one whose vault nothing opens at boot
-    /// yet, seals it to its TPM instead (decision 0065).
+    /// boot: one without a pool seals it to its TPM instead (decision 0065).
     #[must_use]
     pub fn needs_a_vault_for_its_host_key(&self) -> bool {
         self.ssh.is_some() && self.is_persistent()

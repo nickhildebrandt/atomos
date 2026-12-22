@@ -355,12 +355,12 @@ pub enum Error {
     )]
     Node(bool),
 
-    /// The configuration's vault opens at boot and the build was handed no
-    /// vault to carry, or the build was handed one for a configuration whose
-    /// vault does not.
+    /// The configuration has a vault, which opens at boot, and the build was
+    /// handed no vault to carry; or the build was handed one for a
+    /// configuration with none.
     #[error(
         "the configuration's vault {}, and the build was handed {}",
-        if *.0 { "opens at boot" } else { "is not opened at boot" },
+        if *.0 { "opens at boot" } else { "is not there" },
         if *.0 { "no vault or keyring for it" } else { "a vault and a keyring for it" }
     )]
     Vaulting(bool),
@@ -548,10 +548,7 @@ impl Prepared {
         Stages::of(
             &self.plan,
             (
-                config
-                    .vault
-                    .as_ref()
-                    .is_some_and(|vault| vault.value.unlock.value.opens_at_boot()),
+                config.vault.is_some(),
                 config.dyndns.is_some(),
                 config.ships_its_journal(),
             ),

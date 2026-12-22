@@ -600,7 +600,9 @@ fn the_backup_s_programs_are_written_whole() {
 }
 
 #[test]
-fn where_the_vault_does_not_open_at_boot_nothing_of_it_is_written() {
+fn where_the_tpm_opens_the_vault_the_backup_is_written_as_under_any_other_way() {
+    // The TPM opens the vault at boot (decision 0258), and with it the
+    // backup's keys.
     let (_, files) = site(&files("tpm", ""), "");
     let image = imaged(&files);
     for path in [
@@ -609,7 +611,7 @@ fn where_the_vault_does_not_open_at_boot_nothing_of_it_is_written() {
         "/etc/systemd/system/atomos-backup-endpoint.service",
         "/etc/atomos/credentials.d/backup",
     ] {
-        assert!(image.entry(path).is_none(), "{path}");
+        assert!(image.entry(path).is_some(), "{path}");
     }
 }
 

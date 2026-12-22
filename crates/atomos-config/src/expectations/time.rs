@@ -120,8 +120,8 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
 /// instance's root vouches for -- asked from that network, as a client there
 /// asks -- and chrony is told to serve with what the keyring issues it.
 fn over_nts(config: &Config) -> Vec<Expectation> {
-    use crate::schema::time::{NTS_KE, served_name, served_names};
-    if served_names(config).is_none() {
+    use crate::schema::time::{NTS_KE, certified_names, served_name};
+    if certified_names(config).is_none() {
         return Vec::new();
     }
     let runs: Vec<&crate::schema::networks::Network> = config
@@ -170,7 +170,7 @@ fn over_nts(config: &Config) -> Vec<Expectation> {
         })
         .flatten()
         .collect();
-    // Served on a network it runs, as served_names says: one at least.
+    // Served on a network it runs, as certified_names says: one at least.
     out.extend(runs.first().map(|first| Expectation {
         breaker: Breaker::OfItsKind,
         id: "time:nts_given".to_owned(),

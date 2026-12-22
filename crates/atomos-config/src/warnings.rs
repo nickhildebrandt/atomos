@@ -386,23 +386,18 @@ entries! {
     /// 0201, the owner's P-1).
     LOCATION_ON_GOOGLE_MAPS_ONLY = "location-on-google-maps-only", Sense, Held, Configuration, None,
         "Google's terms allow the positions it finds on Google's maps alone";
-    /// An encrypted pool whose keys are in a vault a TPM opens, which only
-    /// the installer seals (M8.4).
-    UNBUILT_STORAGE_POOLS = "unbuilt-storage-pools", Unbuilt, Held, Configuration, None,
-        "An encrypted pool's keys are not loaded at boot";
     /// A network without `socket:`, whose socket only the installer knows:
     /// about the build run, which was given no machine's settings to bind
     /// it -- the installer's settings, or `--settings`, end it -- never
     /// about what the configuration describes.
     UNBUILT_NETWORK_SOCKETS = "unbuilt-network-sockets", Unbuilt, Operational, Configuration, None,
         "A network without a socket does not come up";
-    /// A vault opened at boot by a TPM, which only the installer seals.
-    UNBUILT_VAULT_AT_BOOT = "unbuilt-vault-at-boot", Unbuilt, Held, Configuration, None,
-        "The vault is not opened at boot";
-    /// A machine its site's hub would pull, whose backup nothing runs yet
-    /// (Q-454).
-    UNBUILT_BACKUP = "unbuilt-backup", Unbuilt, Held, Configuration, None,
-        "The machine is not backed up yet";
+    /// A vault its TPM opens, which only atomos Setup seals to the TPM as
+    /// it installs the machine (decision 0258), and Setup is not built
+    /// (M8.24): `atomos install` and `atomos installer write` refuse the
+    /// machine until it is.
+    UNBUILT_TPM_STAGING = "unbuilt-tpm-staging", Unbuilt, Held, Configuration, None,
+        "Nothing seals the vault to the TPM but atomos Setup, not built yet";
     /// A machine an administrator pushes versions to with no vault to give
     /// its receiver the key its project made for it, or a class, whose
     /// devices would share that key (decision 0098).

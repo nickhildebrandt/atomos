@@ -113,6 +113,15 @@ fn keyring_writes_its_goldens() {
         vault.value.unlock.value = atomos_config::schema::vault::Unlock::Hypervisor;
     }
     built_assembled(handed).golden("keyring", "keyring/handed-in-by-the-hypervisor");
+    // A vault its TPM opens (decision 0258): the keyring after the unit that
+    // opens the passphrase, the units that open, seal and mark it and keep
+    // its directory, and decision 0065's barrier.
+    built_on(
+        "networks:\n  - name: external\n    internet: exposed\n",
+        "networks:\n  - network: external\n    pppoe:\n      username: isp\n      password: \
+         vault:isp\nvault:\n  unlock: tpm\n",
+    )
+    .golden("keyring", "keyring/tpm");
 }
 
 /// Requirement: archreview-r3 -- every unit in a built image is the unit

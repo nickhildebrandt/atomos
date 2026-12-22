@@ -243,7 +243,7 @@ impl Module for Time {
         };
         // The names it serves NTS under, where there is a CA to vouch for
         // them (Q-263).
-        let nts = atomos_config::schema::time::served_names(config).unwrap_or_default();
+        let nts = atomos_config::schema::time::certified_names(config).unwrap_or_default();
         // The clock of the machine that runs a network this one is on, asked
         // first, where it serves NTS (Q-243).
         let routers = atomos_config::schema::time::routers(config);

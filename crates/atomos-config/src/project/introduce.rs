@@ -167,7 +167,7 @@ pub(super) fn introduce(machines: &mut [(&Entry, String, Config)]) -> Result<(),
                 .domain
                 .as_ref()
                 .and_then(|instance| network.names_domain(&instance.value));
-            let clock = crate::schema::time::served_names(provider)
+            let clock = crate::schema::time::certified_names(provider)
                 .and(crate::schema::time::reached(provider))
                 .and_then(|_| crate::schema::time::served_name(provider, network));
             let pair_of = |entry: &Entry| {
@@ -390,7 +390,7 @@ fn trusted(machines: &mut [(&Entry, String, Config)]) {
         .iter()
         .filter(|(entry, _, machine)| {
             entry.instances.value != Instances::Many
-                && crate::schema::time::served_names(machine).is_some()
+                && crate::schema::time::certified_names(machine).is_some()
         })
         .map(|(entry, _, machine)| (at(&entry.name), machine.name.value.clone()))
         .collect();

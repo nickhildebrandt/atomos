@@ -852,11 +852,6 @@ const APART: &[Apart] = &[
         says: "a pool on a virtual machine asks for more than one disk",
     },
     Apart {
-        pair: [("target", "vm"), ("vault", "tpm")],
-        with: A_SECRET,
-        says: "the vault opens by tpm, which a target of vm cannot",
-    },
-    Apart {
         pair: [("target", "installation"), ("vault", "hypervisor")],
         with: A_SECRET,
         says: "the vault opens by hypervisor, which a target of installation cannot",
@@ -930,7 +925,8 @@ mod tests {
     use std::collections::BTreeSet;
 
     use super::{
-        Draft, FACTORS, NOT_VARIED, PROJECT_FILE, Variant, apart_by_index, level_of, pairwise, rows,
+        Draft, FACTORS, LAN, NOT_VARIED, PROJECT_FILE, Variant, apart_by_index, level_of, pairwise,
+        rows,
     };
 
     #[test]
@@ -956,6 +952,25 @@ mod tests {
     #[should_panic(expected = "no level red of target")]
     fn a_level_the_factor_does_not_have_is_said() {
         let _ = level_of("target", "red");
+    }
+
+    #[test]
+    fn resolvers_declared_where_no_network_is_served_bring_the_served_one() {
+        // A resolver answers the networks the machine serves: a row whose
+        // levels declare one and serve none is given the served network,
+        // and with it the domain and the vault its clock is certified from.
+        let mut draft = Draft::default();
+        draft
+            .top
+            .push("dns:\n  upstream: [9.9.9.9, 149.112.112.112]\n".to_owned());
+        let (project, machine) = draft.written("resolver");
+        assert!(project.contains(LAN.0), "{project}");
+        assert!(
+            project.contains("domain: office.example.com\n"),
+            "{project}"
+        );
+        assert!(machine.contains(LAN.1), "{machine}");
+        assert!(machine.contains("vault:\n"), "{machine}");
     }
 
     #[test]

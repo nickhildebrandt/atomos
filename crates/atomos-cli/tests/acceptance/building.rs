@@ -803,11 +803,18 @@ pub(crate) fn machine_keys(project: &Path, machine: &str) -> PathBuf {
 /// `atomos test` starts a machine whose keys hold one (roadmap M0.47); its
 /// store written into `workspace`.
 pub(crate) fn enrolled_firmware(keys: &Path, workspace: &Path) -> Firmware {
-    let certificate = openssl::x509::X509::from_pem(
+    Firmware::enrolled(&db_certificate(keys), workspace)
+}
+
+/// The db certificate in `keys` -- [`signing_keys`]'s -- in DER, as the
+/// firmware's store enrols it.
+pub(crate) fn db_certificate(keys: &Path) -> Vec<u8> {
+    openssl::x509::X509::from_pem(
         &std::fs::read(keys.join("secure-boot-db.crt")).expect("the db certificate"),
     )
-    .expect("a certificate in PEM");
-    Firmware::enrolled(&certificate.to_der().expect("DER"), workspace)
+    .expect("a certificate in PEM")
+    .to_der()
+    .expect("DER")
 }
 
 /// A virtual machine with nothing else to it, written as a disk and as its

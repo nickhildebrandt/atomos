@@ -7,9 +7,8 @@
 //! pool's newest backups fetched back from the hub and opened by the pool's
 //! key. On a hub, each machine pulled, its newest backup no older than the
 //! interval allows, received by an account that can add and never roll back
-//! or destroy, and thinned. Where the vault does not open at boot nothing
-//! would give the units their keys, nothing of it is written, and each claim
-//! is said to be not built.
+//! or destroy, and thinned. The vault, which opens at boot however it opens,
+//! gives the units their keys.
 
 use super::{Breaker, Check, Expectation, Level, Origin, Section, Why, quoted, reading};
 use crate::schema::Config;
@@ -20,19 +19,11 @@ use crate::schema::backup::{
     check_unit, fetch_unit, pull_unit, release_unit, snapshot_unit,
 };
 
-/// Why each claim is not built, where it is not.
-const UNBUILT: &str = "the backup is given its keys from the vault, which a TPM opens, and the \
-                       installer that seals it to the machine is not built";
-
 /// What the machine's backup claims: as a machine backed up, and as a hub.
 pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     let Some(backup) = &config.backup else {
         return Vec::new();
     };
-    let built = config
-        .vault
-        .as_ref()
-        .is_some_and(|vault| vault.value.unlock.value.opens_at_boot());
     let mut out = vec![endpoint(backup)];
     if backup.to.is_some() {
         for pool in &config.pools {
@@ -53,18 +44,6 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
             out.push(bounded(holding, source));
             out.push(pulled(holding, &source.name));
             out.push(current(backup, holding, &source.name));
-        }
-    }
-    // Not built where the vault does not open at boot.
-    if !built {
-        for claim in &mut out {
-            claim.check = Check::Unbuilt {
-                why: UNBUILT.to_owned(),
-                claim: Box::new(std::mem::replace(
-                    &mut claim.check,
-                    Check::CommandSucceeds { argv: Vec::new() },
-                )),
-            };
         }
     }
     out

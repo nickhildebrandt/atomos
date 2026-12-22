@@ -290,10 +290,10 @@ vault:
   unlock: tpm
 
 acknowledge:
+  - warning: unbuilt-tpm-staging
+    because: atomos Setup seals the vault to the TPM once it is built (M8.24); until then the image is built and tested
   - warning: state-in-memory
     because: what it keeps is fetched or handed out again at every start
-  - warning: unbuilt-vault-at-boot
-    because: written for the TPM sealing the installer gains in M8.4
 ```
 
 ## See also

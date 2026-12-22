@@ -299,6 +299,9 @@ impl Boot<'_> {
                 // (Q-266).
                 short: qemu::Clock::under_test() == qemu::Clock::Virtual,
                 aired: &aired,
+                // Where the TPM opens the vault, the test stands in for atomos
+                // Setup, which stages it sealed (decision 0258).
+                setup: shadow.is_some_and(|shadow| shadow.way == Unlock::Tpm),
             },
         )
         .context("making the image a test boots")
@@ -332,6 +335,7 @@ impl Boot<'_> {
                 self.root,
                 (self.path, &carried.image.uki),
                 self.testd,
+                false,
             )?),
             (false, shadow, breaking) => Some(self.made(shadow, breaking)?),
         }
@@ -474,35 +478,21 @@ impl Boot<'_> {
             let fitted = if carried.fitted {
                 carried.image.uki.clone()
             } else {
+                // Where its TPM opens its vault, with the stand-in for
+                // atomos Setup that seals the passphrase handed beside it.
                 neighbour.enrolled.signed(&fitted_for_a_test(
                     self.root,
                     (&neighbour.path, &carried.image.uki),
                     self.testd.with(&neighbour.fixtures),
+                    carried.vault == Some(Unlock::Tpm),
                 )?)?
             };
             let (disk, sector) = carried.disk(at, &neighbour.name, (&neighbour.path, &fitted))?;
             let credential = at.join(format!("{}.vault.credential", neighbour.name));
             let vault = match (carried.vault, &neighbour.passphrase) {
-                (Some(Unlock::Hypervisor), Some(passphrase)) => {
-                    use std::os::unix::fs::OpenOptionsExt as _;
-                    let mut file = std::fs::OpenOptions::new()
-                        .write(true)
-                        .create_new(true)
-                        .mode(0o600)
-                        .open(&credential)
-                        .with_context(|| format!("creating {}", credential.display()))?;
-                    std::io::Write::write_all(
-                        &mut file,
-                        format!(
-                            "io.systemd.credential:atomos.vault={}",
-                            passphrase.expose_secret()
-                        )
-                        .as_bytes(),
-                    )
-                    .with_context(|| format!("writing {}", credential.display()))?;
-                    Some(qemu::Opened::Credential(&credential))
+                (Some(way), Some(passphrase)) => {
+                    Some(super::handing::vault_handed(way, passphrase, &credential)?)
                 }
-                (Some(_), Some(passphrase)) => Some(qemu::Opened::Typed(passphrase)),
                 (Some(_), None) => bail!(
                     "{} opens its vault at boot, and nothing beside it has its passphrase",
                     neighbour.name
@@ -532,7 +522,10 @@ impl Boot<'_> {
                     .with_context(|| format!("starting {} beside it", neighbour.name))?,
             );
         }
-        Ok(running)
+        // One the test stands in for atomos Setup for starts again once its
+        // seal is staged (decision 0258): each waited for past that start,
+        // after which a reboot it asks for ends it, as the image's does.
+        super::qemu::past_their_staged_starts(running)
     }
 }
 

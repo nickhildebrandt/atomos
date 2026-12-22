@@ -1547,10 +1547,7 @@ pub fn derive(config: &Config) -> Vec<Expectation> {
     out.extend(memory::derive(config));
     out.extend(nss::derive());
     out.extend(base::derive(config));
-    on_the_project_s_networks(
-        config,
-        in_the_project(config, sealed_pools(config, sealed_tunnels(config, out))),
-    )
+    on_the_project_s_networks(config, in_the_project(config, out))
 }
 
 /// Whether `config` is a machine of a project, assembled from its own file
@@ -1625,90 +1622,6 @@ fn in_the_project(config: &Config, mut claims: Vec<Expectation>) -> Vec<Expectat
         }
     }
     claims
-}
-
-/// Why an encrypted pool's datasets are not there, where its keys are in a
-/// vault a TPM opens.
-const SEALED_POOL: &str = "an encrypted pool's keys are derived from the vault, which a TPM \
-                           opens once the installer seals it, and the installer is not built \
-                           (M8.4)";
-
-/// The claims of a machine with a pool that are about the machine, not about
-/// a pool on it: they hold before any pool is made.
-const NEEDS_NO_POOL: &[&str] = &["storage:hostid", "storage:arc", "storage:zed_said"];
-
-/// Every claim a pool declares -- its own, and the journal's and the vault's
-/// runtime half kept on it -- said to be not built where it does not hold: where
-/// a pool is encrypted and the vault its keys are derived from is one a TPM
-/// opens, which only the installer seals (`unbuilt-storage-pools`). The
-/// machine creates its pools at its first start (Q-370), which is built.
-fn sealed_pools(config: &Config, claims: Vec<Expectation>) -> Vec<Expectation> {
-    let opens = config
-        .vault
-        .as_ref()
-        .is_some_and(|vault| vault.value.unlock.value.opens_at_boot());
-    if opens || !config.has_an_encrypted_pool() {
-        return claims;
-    }
-    claims
-        .into_iter()
-        .map(|mut claim| {
-            let unbuilt = matches!(claim.check, Check::Unbuilt { .. });
-            let on_the_pool = claim.origin.field.starts_with("pools")
-                && !NEEDS_NO_POOL.contains(&claim.id.as_str());
-            if on_the_pool && !unbuilt {
-                claim.check = Check::Unbuilt {
-                    why: SEALED_POOL.to_owned(),
-                    claim: Box::new(claim.check),
-                };
-            }
-            claim
-        })
-        .collect()
-}
-
-/// Why `WireGuard` does not come up yet, where it cannot.
-const SEALED_TUNNEL: &str = "WireGuard is given its server key from the vault, which a TPM \
-                             opens, and the installer that seals it to the machine is not built";
-
-/// Every claim of `WireGuard`'s, and every claim about a network of its
-/// own, said to be not built where it does not hold, where its server key is
-/// in a vault a TPM opens: nothing gives the interface its key until the
-/// installer that seals the vault is built, so the tunnel does not come up.
-/// A claim is about a network where its id names it --
-/// `services:resolver/vpn`, `firewall:closed/vpn->lan`.
-fn sealed_tunnels(config: &Config, claims: Vec<Expectation>) -> Vec<Expectation> {
-    let sealed = config
-        .vault
-        .as_ref()
-        .is_some_and(|vault| !vault.value.unlock.value.opens_at_boot());
-    if !sealed || config.wireguard.is_empty() {
-        return claims;
-    }
-    let tunnels: Vec<&str> = config
-        .networks
-        .iter()
-        .filter(|network| config.is_tunnel(network))
-        .map(|network| network.name.value.as_str())
-        .collect();
-    claims
-        .into_iter()
-        .map(|mut claim| {
-            let about_one = claim
-                .id
-                .split(['/', ':'])
-                .flat_map(|part| part.split("->"))
-                .any(|named| tunnels.contains(&named));
-            let unbuilt = matches!(claim.check, Check::Unbuilt { .. });
-            if (claim.id.starts_with("wireguard:") || about_one) && !unbuilt {
-                claim.check = Check::Unbuilt {
-                    why: SEALED_TUNNEL.to_owned(),
-                    claim: Box::new(claim.check),
-                };
-            }
-            claim
-        })
-        .collect()
 }
 
 /// That the machine runs with the ID `atomos-init` kept on the ESP it booted

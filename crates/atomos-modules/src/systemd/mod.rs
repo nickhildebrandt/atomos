@@ -78,7 +78,7 @@ pub use drop_ins::{
 pub(crate) use mounts::written_at_boot;
 pub use mounts::{Dataset, Held, Mount, bpf, dataset, held, in_memory, mount};
 pub use record::placed_by_the_builder;
-pub use sealing::{TPM_GROUP, TPM_STACK, hold_the_pcr_barrier};
+pub use sealing::{TPM_GROUP, TPM_STACK, hold_the_pcr_barrier, unconfigured};
 pub use session::{PersonBus, RENDER_NODES, Screen, Session};
 pub use targets::{Target, target};
 pub use timers::{Deadline, Timer, Watch, deadline, timer, watch, written_by_deadline};
@@ -597,6 +597,12 @@ pub enum Root {
     /// systemd accepted for it is handed in. Of `/run` the writer and the
     /// reporter see an empty one of their own.
     Update,
+    /// What keeps the vault's passphrase sealed to the TPM on the ESP -- its
+    /// directory made, the passphrase opened before `sysinit.target` and
+    /// sealed again in full (decision 0258): the passphrase and its sealed
+    /// copy are root's, as the keyring that opens the vault is;
+    /// `systemd-creds` works as root alone.
+    VaultPassphrase,
 }
 
 impl Root {
@@ -618,7 +624,11 @@ impl Root {
                 "it asks whether the process behind a question is still there, by the number \
                  the question gives",
             ),
-            Self::Storage | Self::JournalSealing | Self::HostKey | Self::Update => None,
+            Self::Storage
+            | Self::JournalSealing
+            | Self::HostKey
+            | Self::Update
+            | Self::VaultPassphrase => None,
         }
     }
 
@@ -627,7 +637,11 @@ impl Root {
     pub(super) fn local_sockets(self) -> bool {
         match self {
             Self::Vault | Self::EarlyKey | Self::PasswordAgent => true,
-            Self::Storage | Self::JournalSealing | Self::HostKey | Self::Update => false,
+            Self::Storage
+            | Self::JournalSealing
+            | Self::HostKey
+            | Self::Update
+            | Self::VaultPassphrase => false,
         }
     }
 
@@ -663,6 +677,11 @@ impl Root {
                 "keeps the machine's SSH host key sealed to its TPM, on the ESP: the key and its \
                  sealed copy are root's, never a user's of the moment, whose uid the next service \
                  is given"
+            }
+            Self::VaultPassphrase => {
+                "keeps the passphrase of the machine's vault sealed to its TPM, on the ESP: the \
+                 passphrase and its sealed copy are root's, as the keyring's, never a user's of \
+                 the moment, whose uid the next service is given"
             }
         }
     }

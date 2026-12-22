@@ -179,28 +179,33 @@ fn a_machine_that_ships_nothing_has_none_of_it() {
         "domain: office.example.com\nnetworks:\n  - name: lan\n    internet: outbound\n",
         "networks:\n  - network: lan\n",
     );
-    // An installation, whose vault the installer seals to its TPM: not
-    // opened at boot until the installer is built, so nothing would give
-    // the program its certificate.
+    let image = common::build_case(without_a_receiver, &Recording::default());
+    assert!(!image.exists(FILE));
+    assert!(!image.exists(&shipper_unit()));
+    assert!(!image.exists("/etc/atomos/credentials.d/telemetry"));
+    let config = common::assembled_case(without_a_receiver);
+    assert!(!config.ships_its_journal());
+    assert!(
+        !expectations::derive(&config)
+            .iter()
+            .any(|claim| claim.id.ends_with(UNIT)),
+        "nothing claimed of a unit not there"
+    );
+}
+
+#[test]
+fn a_machine_whose_vault_its_tpm_opens_ships_as_any_other() {
+    // The TPM opens the vault at boot (decision 0258), and the keyring
+    // gives the shipper its certificate from it.
     let machine = format!(
         "target: installation\n{}",
         IN_MEMORY.1.replace("unlock: passphrase", "unlock: tpm")
     );
     let sealed = (PROJECT, machine.as_str());
-    for source in [without_a_receiver, sealed] {
-        let image = common::build_case(source, &Recording::default());
-        assert!(!image.exists(FILE));
-        assert!(!image.exists(&shipper_unit()));
-        assert!(!image.exists("/etc/atomos/credentials.d/telemetry"));
-        let config = common::assembled_case(source);
-        assert!(!config.ships_its_journal());
-        assert!(
-            !expectations::derive(&config)
-                .iter()
-                .any(|claim| claim.id.ends_with(UNIT)),
-            "nothing claimed of a unit not there"
-        );
-    }
+    let image = common::build_case(sealed, &Recording::default());
+    assert!(image.exists(FILE));
+    assert!(image.exists(&shipper_unit()));
+    assert!(common::assembled_case(sealed).ships_its_journal());
 }
 
 #[test]

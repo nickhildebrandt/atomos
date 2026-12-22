@@ -48,8 +48,9 @@ use atomos_testkit::timeout::Timeout;
 use super::atomos_test::shared_with_every_test;
 use super::booted::{reported, tail};
 use super::building::{
-    Starting, around, around_in, built_as, enrolled_firmware, every_machine_keyed, every_program,
-    installer_written, machine_keys, output, shipped, signed_as_built, the_keys_of,
+    Starting, around, around_in, built_as, db_certificate, enrolled_firmware, every_machine_keyed,
+    every_program, installer_written, machine_keys, output, shipped, signed_as_built, signing_keys,
+    the_keys_of,
 };
 use super::kept::vault_secret;
 use super::vaulted::{ADMINISTRATOR_KEY, PASSPHRASE, admitted, atomos_installed, atomos_typed};
@@ -415,6 +416,9 @@ struct Fitted {
     pushed: bool,
     /// Whether the claims are broken after they are asked (Q-230).
     breaking: bool,
+    /// Whether its vault is the one its TPM opens (decision 0258), where it
+    /// is pushed to: the hypervisor's otherwise.
+    sealed: bool,
 }
 
 /// The test image of [`SLOTTED`] with `added` after it, built into `at`
@@ -441,10 +445,10 @@ fn version_built_braked(
     let file = at.join(atomos_config::project::FILE);
     let handed = std::fs::read_to_string(&file).ok();
     let project = changed_in_its_project(at, SLOTTED, |fixture| {
-        let carried = if fitted.pushed {
-            fixtures::flipped_pushed(&fixture)
-        } else {
-            fixture
+        let carried = match (fitted.pushed, fitted.sealed) {
+            (true, false) => fixtures::flipped_pushed(&fixture),
+            (true, true) => fixtures::flipped_sealed(&fixture),
+            (false, _) => fixture,
         };
         format!("{carried}{added}")
     });
@@ -481,6 +485,8 @@ fn version_built_braked(
     };
     let parts = atomos_engine::deliver::TestParts {
         breaking: fitted.breaking,
+        // atomos Setup's staged seal, stood in for at the first start.
+        setup: fitted.sealed,
         ..atomos_engine::deliver::TestParts::default()
     };
     let image = signed_as_built(
@@ -549,6 +555,7 @@ pub(crate) fn with_its_system_spoiled(at: &Path, spoiled: impl Fn(&mut [u8])) ->
     let unpushed = Fitted {
         pushed: false,
         breaking: false,
+        sealed: false,
     };
     let (fitted, _) = version_built(at, "", unpushed, &versions()[0]);
     let beside = at.join("spoiled");
@@ -620,6 +627,7 @@ fn updated_from(
     let fitted_as = |breaking| Fitted {
         pushed: true,
         breaking,
+        sealed: false,
     };
     let (fitted, before) = version_built(&first, "", fitted_as(breaking[0]), earlier);
     one_project(&first, &second);
@@ -635,13 +643,7 @@ fn updated_from(
     };
     let image = publishable(&second, &tested, None);
     if update == Update::Spoiled {
-        let system_at = image.with_extension("root.raw");
-        let mut system = std::fs::read(&system_at).expect("the system");
-        for byte in &mut system {
-            *byte ^= 0xff;
-        }
-        std::fs::write(&system_at, &system).expect("the system spoiled");
-        held_by_its_record(&image, "root", &system);
+        spoiled_past_its_parity(&image);
     }
     Updated {
         disk,
@@ -651,6 +653,19 @@ fn updated_from(
         after,
         sector,
     }
+}
+
+/// The version published from `image` spoiled past its parity, its record
+/// holding the spoiled system: what an administrator publishes and never
+/// starts ([`Update::Spoiled`]).
+fn spoiled_past_its_parity(image: &Path) {
+    let system_at = image.with_extension("root.raw");
+    let mut system = std::fs::read(&system_at).expect("the system");
+    for byte in &mut system {
+        *byte ^= 0xff;
+    }
+    std::fs::write(&system_at, &system).expect("the system spoiled");
+    held_by_its_record(image, "root", &system);
 }
 
 /// A machine of `at` a generation behind: on a disk, the first version;
@@ -666,6 +681,7 @@ pub(crate) fn a_generation_behind(at: &Path) -> (Updated, String) {
     let quiet = Fitted {
         pushed: true,
         breaking: false,
+        sealed: false,
     };
     let (fitted, before) = version_built(&first, "", quiet, &earliest);
     one_project(&first, &second);
@@ -895,6 +911,7 @@ pub(crate) fn below_the_minimum(at: &Path) -> Updated {
     let pushed = Fitted {
         pushed: true,
         breaking: false,
+        sealed: false,
     };
     let (tested, after) = version_built(&second, AFTER, pushed, &yesterday);
     assert_eq!(after, yesterday, "the version asked for");
@@ -917,6 +934,7 @@ fn on_a_disk_as(at: &Path, version: &str) -> PathBuf {
     let pushed = Fitted {
         pushed: true,
         breaking: false,
+        sealed: false,
     };
     let (fitted, built) = version_built(&first, "", pushed, version);
     assert_eq!(built, version, "the version asked for");
@@ -1870,6 +1888,7 @@ fn recorded_by_a_start(at: &Path, version: &str) {
     let quiet = Fitted {
         pushed: true,
         breaking: false,
+        sealed: false,
     };
     let (fitted, made) = version_built(&build, "", quiet, version);
     assert_eq!(made, version, "the version asked for");
@@ -2297,6 +2316,7 @@ pub(crate) fn updated_braked(at: &Path, braking: &Braking<'_>) -> Updated {
     let quiet = Fitted {
         pushed: true,
         breaking: false,
+        sealed: false,
     };
     let installed = Braking {
         granted: 0,
@@ -2499,4 +2519,134 @@ pub(crate) fn pushed_started_and_marked_good(at: &Path, laid: (Size, Laying)) {
         )),
         "{publication}"
     );
+}
+
+/// What a machine says as `atomos-init` starts `version`.
+pub(crate) fn starting(version: &str) -> String {
+    format!("atomos-init: the version is {version}")
+}
+
+/// A machine whose vault its TPM opens (decision 0258), on a disk with its
+/// first version in slot A, and two later versions to publish: the second
+/// as built, the third spoiled past its parity. Every version is built by
+/// one project's keys -- one PCR policy key, which every version's signed
+/// policy is signed with, so that what the first start sealed opens in each
+/// -- and its test image stands in for atomos Setup at the first start
+/// ([`atomos_engine::deliver::SETUP_CREDENTIAL`]).
+pub(crate) struct Sealed {
+    /// The disk.
+    pub(crate) disk: PathBuf,
+    /// The version on the disk.
+    pub(crate) first: String,
+    /// The second version: its build, the image published, its version.
+    pub(crate) second: Published,
+    /// The third, spoiled.
+    pub(crate) third: Published,
+}
+
+/// A version to publish: the build it is published from, the finished
+/// build `atomos publish` is handed, and its version.
+pub(crate) struct Published {
+    /// The build: its project, its machine's file and its keys.
+    pub(crate) build: PathBuf,
+    /// The finished build, its UKI the test's.
+    pub(crate) image: PathBuf,
+    /// Its version.
+    pub(crate) version: String,
+}
+
+/// [`Sealed`], built in `at`.
+pub(crate) fn sealed_by_its_tpm(at: &Path) -> Sealed {
+    let (first, second, third) = (at.join("first"), at.join("second"), at.join("third"));
+    let [earliest, earlier, later] = versions();
+    let sealed = Fitted {
+        pushed: true,
+        breaking: false,
+        sealed: true,
+    };
+    let (fitted, before) = version_built(&first, "", sealed, &earliest);
+    one_project(&first, &second);
+    one_project(&first, &third);
+    let (pushed, after) = version_built(&second, AFTER, sealed, &earlier);
+    let (spoiled, last) = version_built(&third, AFTER_THAT, sealed, &later);
+    assert_eq!(
+        [&before, &after, &last],
+        [&earliest, &earlier, &later],
+        "the versions asked for"
+    );
+    let disk = laid(at, &first, (&fitted, &before), Size::Bytes512);
+    let image = publishable(&second, &pushed, None);
+    let broken = publishable(&third, &spoiled, None);
+    spoiled_past_its_parity(&broken);
+    Sealed {
+        disk,
+        first: before,
+        second: Published {
+            build: second,
+            image,
+            version: after,
+        },
+        third: Published {
+            build: third,
+            image: broken,
+            version: last,
+        },
+    }
+}
+
+impl Sealed {
+    /// The machine started from its disk in `at` in `firmware`, its one card
+    /// on QEMU's network with a port of the loopback forwarded to its
+    /// receiver, handed its vault's passphrase as atomos Setup's stand-in
+    /// takes it -- and nothing else: no credential the keyring opens the
+    /// vault by, and nothing typed.
+    pub(crate) fn started(&self, at: &Path, firmware: &qemu::Firmware) -> Started {
+        let own = its_vault_s_passphrase(at);
+        let (machine, port) = with_the_receiver_forwarded(|network| {
+            Machine::start(
+                firmware,
+                at,
+                &machine::Machine {
+                    disks: vec![machine::Disk {
+                        block: Size::Bytes512.block(),
+                        ..booted_from(&self.disk)
+                    }],
+                    cards: vec![card("52:54:00:00:06:01", Some(0x10), network)],
+                    credentials: vec![credential(atomos_engine::deliver::SETUP_CREDENTIAL, &own)],
+                    ..described(at)
+                },
+            )
+        });
+        Started { machine, port }
+    }
+
+    /// `atomos publish` of `version` to the machine behind `port`.
+    pub(crate) fn publishing(version: &Published, port: u16) -> Publishing {
+        Publishing::of(
+            &version.build.join("flipped.atomos.yaml"),
+            &version.image,
+            port,
+        )
+    }
+}
+
+/// The firmware the machine of `at` starts in -- the project's db
+/// certificate in PK, KEK and db ([`enrolled_firmware`]) -- or, where
+/// `another` says so, with a db certificate of another key beside it in
+/// db: Secure Boot still starts the project's images, and PCR 7, which
+/// measures db, holds another value.
+pub(crate) fn the_firmware(at: &Path, another: bool) -> qemu::Firmware {
+    let keys = at.join("first/keys");
+    let firmware = enrolled_firmware(&keys, at);
+    if !another {
+        return firmware;
+    }
+    let other = at.join("other-keys");
+    signing_keys(&other);
+    let (own, beside) = (db_certificate(&keys), db_certificate(&other));
+    firmware.changed(at, "another-db.vars.fd", |store| {
+        store
+            .enrol(&own, &[&beside])
+            .expect("the store has room for a second certificate in db");
+    })
 }

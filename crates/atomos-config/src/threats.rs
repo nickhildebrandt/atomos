@@ -278,7 +278,7 @@ fn taken(config: &Config) -> Vec<Feed> {
 
 /// The keys of the keyed feeds `config`'s fetcher is given (decision 0089):
 /// each the project's `threats` names a key for, where the machine resolves
-/// upstream -- carried in its vault whether or not it opens at boot yet.
+/// upstream -- carried in its vault.
 #[must_use]
 pub fn keys(config: &Config) -> Vec<&Spanned<crate::schema::VaultRef>> {
     if config.dns.is_none() {
@@ -497,14 +497,10 @@ fn every_feed(config: &Config, resolved: Vec<Feed>) -> Vec<Feed> {
 }
 
 /// Whether abuse.ch's key reaches the fetcher: it is given from the vault,
-/// which a TPM does not open at boot until the installer that seals it to
-/// the machine is built -- as `atomos-dyndns`'s secret waits.
+/// which the keyring opens at boot, so a machine with none has no key.
 #[must_use]
 pub fn key_at_boot(config: &Config) -> bool {
-    config
-        .vault
-        .as_ref()
-        .is_some_and(|vault| vault.value.unlock.value.opens_at_boot())
+    config.vault.is_some()
 }
 
 /// The names `config` never blocks, fetching `feeds`: each a name a feed

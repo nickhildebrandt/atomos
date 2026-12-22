@@ -379,10 +379,7 @@ pub(crate) fn needed(config: &Config) -> Vec<Key> {
 /// whose vault carries its telemetry certificate needs the root that
 /// issues it, however its vault opens.
 fn for_the_build(config: &Config) -> Vec<Key> {
-    let opens = config
-        .vault
-        .as_ref()
-        .is_some_and(|vault| vault.value.unlock.value.opens_at_boot());
+    let opens = config.vault.is_some();
     let telemetry = telemetry::entry(&config.name.value);
     let refers = config
         .references()
@@ -996,9 +993,7 @@ mod tests {
             entries(for_the_build(&shipping)),
             ["ca_root", "telemetry_gw"]
         );
-        // Opened by a TPM, which the installer seals: carried all the same,
-        // and issued by a root the build makes with it -- a vault that
-        // does not open at boot keeps no root from what it issues.
+        // Opened by a TPM (decision 0258): carried and given alike.
         let sealed = telemetry_of(true, "target: installation\nvault:\n  unlock: tpm\n");
         assert_eq!(entries(needed(&sealed)), ["ca_root", "telemetry_gw"]);
         assert_eq!(entries(for_the_build(&sealed)), ["ca_root", "telemetry_gw"]);

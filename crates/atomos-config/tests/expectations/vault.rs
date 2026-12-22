@@ -81,19 +81,52 @@ fn a_vault_that_opens_at_boot_is_claimed_open_by_its_one_way() {
 }
 
 #[test]
-fn a_vault_nothing_opens_at_boot_yet_makes_no_claim_it_could_not_keep() {
-    // A TPM opens what the installer seals, and the installer is not built.
-    let derived = derive(&vaulted("installation", "tpm"));
-    assert!(
-        derived
+fn a_vault_the_tpm_opens_claims_its_seal_kept_in_full_and_its_moment_over() {
+    // The TPM's way claims what the other ways do, and besides that the ESP
+    // keeps the passphrase sealed in full and that the moment its seal opens
+    // in is over (decisions 0065, 0258) -- on every target (Q-405).
+    for target in ["installation", "vm"] {
+        let derived = derive(&vaulted(target, "tpm"));
+        let ids: Vec<&str> = derived
             .iter()
-            .all(|expectation| !expectation.id.starts_with("vault:")),
-        "{:?}",
-        derived
+            .filter(|expectation| expectation.id.starts_with("vault:"))
+            .map(|expectation| expectation.id.as_str())
+            .collect();
+        assert_eq!(
+            ids,
+            [
+                "vault:held_open/tpm",
+                "vault:opened_by/tpm",
+                "vault:not_opened_halts/tpm",
+                "vault:known_to_networkmanager",
+                "vault:sealed_in_full/tpm",
+                "vault:sealed_moment_closed",
+                "vault:holds/isp",
+                "vault:holds_only",
+            ],
+            "{target}"
+        );
+        let sealed = derived
             .iter()
-            .map(|expectation| &expectation.id)
-            .collect::<Vec<_>>()
-    );
+            .find(|expectation| expectation.id == "vault:sealed_in_full/tpm")
+            .expect("claimed");
+        assert_eq!(sealed.origin.field, "vault.unlock");
+        assert_eq!(sealed.level, Level::Three, "what the running machine did");
+        let Check::CommandSucceeds { argv } = &sealed.check else {
+            panic!("{:?}", sealed.check);
+        };
+        let script = argv.last().expect("a script");
+        for said in [
+            atomos_config::schema::vault::SEALED,
+            atomos_config::schema::vault::SEAL_UNIT,
+            atomos_config::schema::vault::REFUSED,
+            atomos_config::schema::vault::STAGED,
+            atomos_config::schema::vault::OPEN_UNIT,
+        ] {
+            assert!(script.contains(said), "{said}: {script}");
+        }
+    }
+    // A machine without a vault claims none.
     let derived = claims("");
     assert!(
         derived
@@ -158,14 +191,14 @@ fn a_network_s_secret_is_claimed_given_by_the_vault_where_it_opens_at_boot() {
         "NetworkManager was given the secret of office, 802-11-wireless-security.psk\n"
     );
 
-    // A vault nothing opens at boot gives nothing, and a network with no
-    // secret is given none.
+    // The TPM's vault gives the secret as every other way's does, and a
+    // network with no secret is given none.
     let sealed = derive(&vaulted("installation", "tpm"));
     assert!(
         sealed
             .iter()
-            .all(|expectation| !expectation.id.starts_with("networks:secret_from_vault/")),
-        "a TPM's vault is opened by nothing yet"
+            .any(|expectation| expectation.id == "networks:secret_from_vault/wan"),
+        "a TPM's vault gives its secrets"
     );
     let two = claims_on(
         "networks:\n  - name: lan\n    internet: none\n  - name: wan\n    internet: none\n",

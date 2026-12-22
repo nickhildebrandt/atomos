@@ -365,19 +365,10 @@ fn threats(config: &Config) -> Vec<Decision> {
         .threats
         .as_ref()
         .map_or(0, |threats| threats.defined.line());
-    let waiting = !crate::threats::keys(config).is_empty() && !crate::threats::key_at_boot(config);
-    let because = if waiting {
-        format!(
-            "this machine resolves upstream, and the project takes them (`threats`, line {line} \
-             of its file); a feed's key is given from the vault, which nothing opens at boot \
-             yet: the keyed feeds wait for the installer that seals it"
-        )
-    } else {
-        format!(
-            "this machine resolves upstream, and the project takes them (`threats`, line {line} \
-             of its file)"
-        )
-    };
+    let because = format!(
+        "this machine resolves upstream, and the project takes them (`threats`, line {line} of \
+         its file)"
+    );
     let decided = if feeds.is_empty() {
         "nothing: the project takes no feed of names or addresses".to_owned()
     } else {

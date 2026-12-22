@@ -171,11 +171,12 @@ counter is refused.
 
 ## Where atomos uses it
 
-- An atomos machine's vault is to be opened by its TPM, sealed to the
-  Secure Boot state in PCR 7, to an empty PCR 12 and to PCR 11 through a
-  policy signed for every image of that machine, so that a seal holds
-  across updates, as [Trust and keys](../../concepts/trust-and-keys.md)
-  explains. The installer that seals it is not built yet.
+- An atomos machine's vault is opened by its TPM, sealed to the Secure
+  Boot state in PCR 7, to an empty PCR 12 and to PCR 11 through a policy
+  signed for every image of that machine, so that a seal holds across
+  updates, as [Trust and keys](../../concepts/trust-and-keys.md) explains.
+  atomos Setup seals it at installation to PCR 11 and PCR 7, and the
+  machine's first start seals it again with PCR 12 besides.
 - PCR 11 is extended again as soon as the machine leaves its early start,
   so a service that starts later cannot unseal the key.
 - A counter in the TPM holds the day of the oldest version a machine still

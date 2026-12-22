@@ -61,9 +61,8 @@
 //!   runs one fixed scope of the one program, which is the account's shell.
 //! - **A restore replaces nothing for good**: what it replaces is moved
 //!   aside, never mounted, until the operator confirms the restore.
-//! - **Where the vault does not open at boot, nothing is written**: nothing
-//!   would give the units their keys, and the claims say the backup is not
-//!   built.
+//! - **Without a vault, nothing is written**: nothing would give the units
+//!   their keys.
 //!
 //! [Q-454]: ../../../docs/QUESTIONS.md
 //! [decision 0058]: ../../../docs/decisions/0058-the-backup-role.md
@@ -129,14 +128,6 @@ const SOURCE: &str = "source:";
 /// line ([`Order::line`]).
 const ORDER: &str = "order:";
 
-/// Whether the machine's vault opens at boot.
-fn opens(config: &Config) -> bool {
-    config
-        .vault
-        .as_ref()
-        .is_some_and(|vault| vault.value.unlock.value.opens_at_boot())
-}
-
 /// The days between two pulls as `OnCalendar=` says them: two hours after
 /// the machines' snapshots, which their timers spread over the first.
 fn pulled_at(days: u64) -> String {
@@ -169,7 +160,7 @@ impl Module for Backup {
     }
 
     fn steps(&self, config: &Config, _generated: &Generated) -> Result<Vec<Step>, Error> {
-        let Some(backup) = config.backup.as_ref().filter(|_| opens(config)) else {
+        let Some(backup) = config.backup.as_ref().filter(|_| config.vault.is_some()) else {
             return Ok(Vec::new());
         };
         let machine = config.name.value.as_str();

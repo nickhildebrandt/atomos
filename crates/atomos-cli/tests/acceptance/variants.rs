@@ -8,35 +8,13 @@ use std::path::Path;
 use super::atomos_test::{atomos_test_told, release_tier};
 use super::booted::tail;
 use super::vaulted::{ADMINISTRATOR_KEY, PASSPHRASE};
-use crate::common::variants::{assembled, prepared};
+use crate::common::variants::prepared;
 
 /// How many variants the release tier boots at once, each a machine and its
 /// prober, beside the acceptance tests the stage runs at once.
 pub(crate) const VARIANTS_AT_ONCE: usize = 2;
 
-/// Why `atomos test` cannot boot a configuration, where it cannot: a vault
-/// a TPM opens is not opened at boot until the installer that seals it is
-/// built, so the machine has none of its networks' secrets -- a provider's
-/// password, an access point's passphrase, a `WireGuard` network's key -- and
-/// the test stands for nothing it could reach without them anyway.
-fn unbootable(config: &atomos_config::schema::Config) -> Option<&'static str> {
-    let sealed = config
-        .vault
-        .as_ref()
-        .is_some_and(|vault| !vault.value.unlock.value.opens_at_boot());
-    let secret = !config.wireguard.is_empty()
-        || config
-            .networks
-            .iter()
-            .any(|network| network.pppoe.is_some() || network.wifi.is_some());
-    (sealed && secret).then_some(
-        "its networks' secrets are in a vault a TPM opens, which the installer seals and is \
-         not built",
-    )
-}
-
-/// The variants this run boots (round 14, A1), of those `atomos test` can:
-/// the one `ATOMOS_VARIANT` names, to boot again one that failed -- in the
+/// The variants this run boots (round 14, A1): the one `ATOMOS_VARIANT` names, to boot again one that failed -- in the
 /// tier it failed in, broken and disturbed where that is the release tier;
 /// otherwise every one in the release tier (Q-189), and one a day in
 /// another -- the day since the epoch, of the variants there are -- so that
@@ -44,23 +22,7 @@ fn unbootable(config: &atomos_config::schema::Config) -> Option<&'static str> {
 pub(crate) fn to_boot(
     variants: Vec<(atomos_testkit::variants::Variant, String)>,
 ) -> Vec<(atomos_testkit::variants::Variant, String)> {
-    use std::io::Write as _;
-    let bootable: Vec<_> = variants
-        .into_iter()
-        .filter(|(variant, name)| {
-            // A variant whose files do not read is booted, and its refusal
-            // said there with the others' results.
-            let Some(why) = assembled(variant).ok().as_ref().and_then(unbootable) else {
-                return true;
-            };
-            // The line the effect stage reports as a skip -- written past the
-            // test harness, which keeps what a test prints to itself unless
-            // the test fails, and on a line of its own, as the harness may
-            // have begun one with the test's name.
-            let _ = writeln!(std::io::stdout(), "\nskipped: {name}: {why}");
-            false
-        })
-        .collect();
+    let bootable = variants;
     if let Some(named) = std::env::var_os("ATOMOS_VARIANT") {
         let named = named.to_string_lossy().into_owned();
         let found: Vec<_> = bootable

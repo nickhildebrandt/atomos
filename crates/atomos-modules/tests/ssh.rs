@@ -899,20 +899,20 @@ fn the_key_opened_is_the_copy_pid_1_held_to_how_atomos_seals_it() {
         format!(
             "{}/{}",
             atomos_init::esp::RUNNING_AT,
-            atomos_init::sealed_key::SEALED
+            atomos_init::sealed_key::HOST_KEY.sealed
         ),
         atomos_config::expectations::SSH_HOST_KEY_SEALED
     );
     assert_eq!(
-        format!("/{}", atomos_init::sealed_key::HANDED),
+        format!("/{}", atomos_init::sealed_key::HOST_KEY.handed),
         atomos_config::expectations::SSH_HOST_KEY_HANDED
     );
     assert_eq!(
-        format!("/{}", atomos_init::sealed_key::REFUSED),
+        format!("/{}", atomos_init::sealed_key::HOST_KEY.refused),
         atomos_config::expectations::SSH_HOST_KEY_REFUSED
     );
     assert_eq!(
-        format!("/{}", atomos_init::sealed_key::NONE),
+        format!("/{}", atomos_init::sealed_key::HOST_KEY.none),
         atomos_config::expectations::SSH_HOST_KEY_NONE
     );
     // The PCRs PID 1 holds it to, those the unit seals it to.

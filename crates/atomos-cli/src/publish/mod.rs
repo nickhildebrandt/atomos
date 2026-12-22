@@ -169,8 +169,8 @@ pub(crate) struct Asked<'a> {
 
 /// That the machine `config` describes, `name`, is one a version is pushed
 /// to (decision 0098): a single machine, a network reaches its receiver,
-/// and its receiver runs, given the key its project made by a vault that
-/// opens at boot.
+/// and its receiver runs, given the key its project made by its vault,
+/// which opens at boot however it opens (decision 0258).
 ///
 /// # Errors
 ///
@@ -189,9 +189,8 @@ fn pushable(config: &atomos_config::schema::Config, name: &str) -> Result<()> {
     );
     anyhow::ensure!(
         config.receives_pushes(),
-        "{name} opens no vault at boot -- a TPM opens what the installer seals to it, and the \
-         installer is not built (M8.4) -- so it has no key to answer with, runs no receiver, \
-         and nothing is pushed to it: update it by its installer stick"
+        "{name} has no vault to give its receiver the key its project made for it, so it runs \
+         no receiver, and nothing is pushed to it: update it by its installer stick"
     );
     Ok(())
 }
@@ -1397,10 +1396,10 @@ mod tests {
     }
 
     #[test]
-    fn a_machine_by_stick_or_whose_vault_the_tpm_opens_is_pushed_nothing() {
+    fn a_machine_by_stick_or_without_a_vault_is_pushed_nothing() {
         // Decision 0098: a machine that takes its versions by stick alone
-        // has nothing to push to; one whose vault does not open at boot has
-        // no key to answer with, and runs no receiver.
+        // has nothing to push to; one without a vault has no key to answer
+        // with, and runs no receiver.
         for (written, said) in [
             (
                 "networks:\n  - network: lan\n    role: provider\nusers:\n  - name: nick\n    service: false\n\
@@ -1410,18 +1409,10 @@ mod tests {
                  receiver (updates.reachable_from) -- and nothing is pushed to it",
             ),
             (
-                "networks:\n  - network: lan\n    role: provider\nusers:\n  - name: nick\n    service: false\n\
-                 vault:\n  unlock: tpm\n",
-                "gw opens no vault at boot -- a TPM opens what the installer seals to it, and \
-                 the installer is not built (M8.4) -- so it has no key to answer with, runs no \
-                 receiver, and nothing is pushed to it: update it by its installer stick",
-            ),
-            (
                 "networks:\n  - network: lan\nusers:\n  - name: nick\n    service: false\nupdates:\n  \
                  reachable_from: [lan]\n",
-                "gw opens no vault at boot -- a TPM opens what the installer seals to it, and \
-                 the installer is not built (M8.4) -- so it has no key to answer with, runs no \
-                 receiver, and nothing is pushed to it: update it by its installer stick",
+                "gw has no vault to give its receiver the key its project made for it, so it runs \
+                 no receiver, and nothing is pushed to it: update it by its installer stick",
             ),
         ] {
             let project = Project::new();

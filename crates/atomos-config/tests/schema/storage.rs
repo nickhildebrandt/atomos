@@ -82,7 +82,7 @@ fn a_pool_s_name_is_short_enough_to_name_its_disks_partitions() {
 }
 
 #[test]
-fn the_early_key_opens_the_journal_s_dataset_and_the_runtime_vault_s_where_there_is_one() {
+fn the_early_key_opens_the_journal_s_dataset_and_the_runtime_vault_s() {
     // Q-399: the datasets of an encrypted first pool needed before the
     // vault is open, as ZFS names them.
     let early = |unlock: &str, encrypted: bool| {
@@ -104,8 +104,12 @@ fn the_early_key_opens_the_journal_s_dataset_and_the_runtime_vault_s_where_there
         early("passphrase", true),
         ["data/atomos-journal", "data/atomos-keyring"]
     );
-    // A vault the TPM opens keeps no runtime vault the image knows of.
-    assert_eq!(early("tpm", true), ["data/atomos-journal"]);
+    // A vault the TPM opens keeps its runtime vault there as well
+    // (decision 0258).
+    assert_eq!(
+        early("tpm", true),
+        ["data/atomos-journal", "data/atomos-keyring"]
+    );
     // A plain first pool has no early key.
     assert_eq!(early("passphrase", false), Vec::<String>::new());
     // A sealed journal's sealing key is read as journald moves the journal

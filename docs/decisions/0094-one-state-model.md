@@ -81,6 +81,9 @@ and holds each kept place's unit to the owner and mode the model writes.**
                                                  │   the count it was begun │
                                                  │   at; own empty auth,    │
                                                  │   no DA, not orderly     │
+                                                 │  0x01A70005  counter:    │
+                                                 │   the vault sealed in    │
+                                                 │   full (decision 0258)   │
                                                  └──────────────────────────┘
   without a pool: the kept places in the writable layer, lost at every start,
   and the build refuses until that is acknowledged (state-in-memory)
@@ -271,6 +274,21 @@ without. It is kept in the TPM, beside the minimum's counter:
 There is **no fallback on the ESP**. A TPM is mandatory (Q-343, Q-405): a
 machine without one has no minimum, and its floor unit fails. And the ESP
 is what an attacker who can take the record away can rewrite as well.
+
+**The TPM's indices of atomos**, each defined by the unit that first needs
+it, none `TPMA_NV_ORDERLY` -- an orderly index may lose what was written
+since the last orderly shutdown, which a power cut is not:
+
+| Index | Kind, attributes | What it keeps | Decision |
+|---|---|---|---|
+| `0x01A70001` | counter, `AUTHWRITE\|COUNTER\|AUTHREAD\|NO_DA` | the minimum version | 0078 |
+| `0x01A70002` | ordinary, eight bytes, `POLICYWRITE\|AUTHREAD\|NO_DA`, written under PCR 7 | the last version proven | this record |
+| `0x01A70003` | counter, as `0x01A70001` | the brake ledger's anchor | [0097](0097-the-velocity-brake.md) |
+| `0x01A70004` | ordinary, `AUTHWRITE\|AUTHREAD\|NO_DA` | the count the brake's ledger was begun at | [0097](0097-the-velocity-brake.md) |
+| `0x01A70005` | counter, as `0x01A70001`, defined and counted once | the mark that the vault is sealed in full: a staged seal never opens after it | [0258](0258-the-vault-sealed-to-the-tpm-at-installation.md) |
+
+Each is the owner's to take away, as the record is above: the owner's
+authorization is empty (decision 0078).
 
 ### Claimed
 

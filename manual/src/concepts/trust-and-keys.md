@@ -104,8 +104,8 @@ accept a changed key, so every atomos machine keeps one host key for its life:
    the same on every machine built from one configuration. On its first start
    the machine makes one Ed25519 key.
 2. **Kept.** A machine whose runtime vault opens at boot, on its pool, keeps
-   it there. Every other machine -- one without a pool, or one whose vault
-   nothing opens at boot yet -- seals it to its TPM and keeps the sealed copy
+   it there. Every other machine -- one without a pool -- seals it to its
+   TPM and keeps the sealed copy
    on its EFI System Partition, beside its machine ID: the signed policy of
    [Secure Boot and measured boot](#secure-boot-and-measured-boot), with
    PCR 7 and PCR 12, so the copy opens only on this TPM, under the Secure Boot
@@ -150,10 +150,13 @@ none.
 - **The TPM alone does not protect a machine stolen whole**: it starts, and
   opens its vault, wherever it is plugged in. Where a machine is not physically
   secured, a PIN at start closes that gap; it is planned.
-- **Not built yet**: the installer that seals the machine's key to the TPM,
-  and the unit that opens it before the system starts. Until then,
-  `atomos validate` warns that the vault is not opened at boot
-  (`unbuilt-vault-at-boot`).
+- **Sealed at installation, kept by the machine**: atomos Setup seals the
+  vault's passphrase to the image's signed policy and the Secure Boot state
+  (PCR 11 and PCR 7) when it installs the machine; the machine's first start
+  opens it and seals it again, bound to PCR 12 besides, and every later start
+  opens it before the system starts. The passphrase is never asked for on
+  the machine: a vault that no longer opens -- another Secure Boot state,
+  another TPM -- is recovered through atomos Setup (decision 0258).
 
 ## Related
 

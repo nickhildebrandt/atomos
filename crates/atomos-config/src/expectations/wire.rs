@@ -641,6 +641,8 @@ pub fn world_read(text: &str) -> Result<World, Error> {
                 read.vault = Some(match way.as_str() {
                     "hypervisor" => Unlock::Hypervisor,
                     "passphrase" => Unlock::Passphrase,
+                    // The test stands in for atomos Setup (decision 0258).
+                    "tpm" => Unlock::Tpm,
                     other => {
                         return Err(Error::Vault {
                             line: index + 1,
@@ -895,12 +897,7 @@ pub fn world(config: &Config) -> String {
     }
     pools_on_disks(&mut out, config);
     pages_asked(&mut out, config);
-    if let Some(way) = config
-        .vault
-        .as_ref()
-        .map(|vault| vault.value.unlock.value)
-        .filter(|way| way.opens_at_boot())
-    {
+    if let Some(way) = config.vault.as_ref().map(|vault| vault.value.unlock.value) {
         world_line(&mut out, Kind::Vault, &[way.word()]);
     }
     out
@@ -938,15 +935,9 @@ fn pools_on_disks(out: &mut String, config: &Config) {
     }
 }
 
-/// The line for the provider a domain kept by `dyndns` is kept with, where
-/// the program keeps it: not where its secret is in a vault nothing opens at
-/// boot yet, which leaves the provider standing for nobody.
+/// The line for the provider a domain kept by `dyndns` is kept with.
 fn kept_with(out: &mut String, config: &Config) {
-    if let (Some(dyndns), Some(domain), None) = (
-        &config.dyndns,
-        &config.domain,
-        super::dyndns::unbuilt(config),
-    ) {
+    if let (Some(dyndns), Some(domain)) = (&config.dyndns, &config.domain) {
         let (account, secret) = match dyndns.protocol.value {
             crate::schema::dyndns::Protocol::Dyndns2 => (&dyndns.username, &dyndns.password),
             crate::schema::dyndns::Protocol::Rfc2136 => (&dyndns.key_name, &dyndns.key),
@@ -1946,6 +1937,16 @@ mod tests {
     }
 
     #[test]
+    fn the_world_s_vault_line_reads_back_the_tpm_s_way() {
+        // The test stands in for atomos Setup where the TPM opens the vault
+        // (decision 0258).
+        assert_eq!(
+            super::world_read("vault\ttpm").map(|read| read.vault),
+            Ok(Some(crate::schema::vault::Unlock::Tpm))
+        );
+    }
+
+    #[test]
     fn the_world_is_a_line_for_each_resolver_and_the_vault_as_the_document_shows() {
         let vaulted = |target: &str, unlock: &str| {
             on(
@@ -1971,10 +1972,10 @@ mod tests {
         );
         let nothing = alone("").expect("parses");
         assert_eq!(super::world(&nothing), "");
-        // A person at its console, or nothing a test can hand: the TPM's
-        // seal is the installer's.
+        // A person at its console, or the TPM, whose staged seal the test
+        // stands in for atomos Setup with (decision 0258).
         assert!(super::world(&vaulted("vm", "passphrase")).ends_with("\nvault\tpassphrase\n"));
-        assert!(!super::world(&vaulted("installation", "tpm")).contains("vault"));
+        assert!(super::world(&vaulted("installation", "tpm")).ends_with("\nvault\ttpm\n"));
 
         // And read back as a test reads it: what it stands in for.
         assert_eq!(
@@ -2035,7 +2036,7 @@ mod tests {
         );
         assert_eq!(super::world_read(""), Ok(super::World::default()));
         assert!(super::world_read("dyndns\tddclient\ta\tb\tc\td\t-").is_err());
-        assert!(super::world_read("vault\ttpm").is_err());
+        assert!(super::world_read("vault\tpin").is_err());
         assert!(super::world_read("clock").is_err());
         assert!(super::world_read("time\tnow").is_err());
         assert_eq!(

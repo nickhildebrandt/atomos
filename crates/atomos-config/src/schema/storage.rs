@@ -809,8 +809,9 @@ impl super::Config {
     /// The datasets the early key opens (Q-399), as ZFS names them: the
     /// journal's, its sealing key's where the journal is sealed (Q-439),
     /// each place the services keep state in (decision 0094), and the
-    /// runtime vault's where the machine keeps one -- each needed before the
-    /// vault is open. None where no pool has an early key.
+    /// runtime vault's, which a machine with an encrypted pool always keeps,
+    /// as only a vault gives a pool its keys (`coherence::vault`) -- each
+    /// needed before the vault is open. None where no pool has an early key.
     #[must_use]
     pub fn early_datasets(&self) -> Vec<String> {
         let Some(pool) = self.early_key_pool() else {
@@ -828,9 +829,7 @@ impl super::Config {
                     .map(|place| dataset(name, place.dataset)),
             );
         }
-        if self.runtime_vault_pool().is_some() {
-            out.push(dataset(name, super::vault::RUNTIME_DATASET));
-        }
+        out.push(dataset(name, super::vault::RUNTIME_DATASET));
         out
     }
 }

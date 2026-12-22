@@ -1207,19 +1207,24 @@ fn systemd_reads_every_field_the_way_it_was_written() {
 /// disks and the right to administer alone, and the ESP's directory to
 /// write.
 fn root_shapes() -> Vec<Service> {
-    [Root::Storage, Root::JournalSealing, Root::HostKey]
-        .into_iter()
-        .enumerate()
-        .map(|(n, case)| Service {
-            user: User::Root(case),
-            capabilities: vec![Capability::Administer],
-            devices: vec![Device::Zfs, Device::Disks],
-            writable: vec!["-/efi/EFI/atomos".to_owned()],
-            early: true,
-            kind: Kind::Standing,
-            ..Service::new(format!("root{n}"), "One shape").running(&["/usr/bin/true", "-x"])
-        })
-        .collect()
+    [
+        Root::Storage,
+        Root::JournalSealing,
+        Root::HostKey,
+        Root::VaultPassphrase,
+    ]
+    .into_iter()
+    .enumerate()
+    .map(|(n, case)| Service {
+        user: User::Root(case),
+        capabilities: vec![Capability::Administer],
+        devices: vec![Device::Zfs, Device::Disks],
+        writable: vec!["-/efi/EFI/atomos".to_owned()],
+        early: true,
+        kind: Kind::Standing,
+        ..Service::new(format!("root{n}"), "One shape").running(&["/usr/bin/true", "-x"])
+    })
+    .collect()
 }
 
 /// A service of each way it is started again but always's, which the first

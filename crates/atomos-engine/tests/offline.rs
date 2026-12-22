@@ -1060,8 +1060,7 @@ fn a_vault_carried(work: &Path) {
         "the configuration's vault opens at boot, and the build was handed no vault or keyring \
          for it"
     );
-    // And handed one, a build of a machine whose vault does not open at boot
-    // is refused too.
+    // And handed one, a build of a machine without a vault is refused too.
     let refused = a_whole_build(
         work,
         &cache,
@@ -1072,7 +1071,7 @@ fn a_vault_carried(work: &Path) {
         },
     );
     let Err(error) = refused.built else {
-        panic!("a vault nothing opens was put in");
+        panic!("a vault nobody asked for was put in");
     };
     assert!(
         matches!(error, build::Error::Vaulting(false)),

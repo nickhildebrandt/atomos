@@ -170,14 +170,14 @@ fn a_machine_ships_its_journal_where_its_vault_opens_at_boot() {
 }
 
 #[test]
-fn a_vault_a_tpm_opens_carries_the_certificate_and_ships_nothing_yet() {
-    // The vault holds it for when the installer seals the vault to the
-    // TPM; until then nothing opens it at boot to give the shipper.
+fn a_vault_a_tpm_opens_carries_the_certificate_and_ships_alike() {
+    // The TPM opens the vault at boot as the other ways do (decision 0258),
+    // and the keyring gives the shipper the certificate alike.
     let config = shipping(&format!(
         "target: installation\n{}",
         POOLED.replace("passphrase", "tpm")
     ));
-    assert!(!config.ships_its_journal());
+    assert!(config.ships_its_journal());
     assert_eq!(
         references(&config),
         [("telemetry", "telemetry_gw".to_owned())]

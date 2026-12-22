@@ -176,7 +176,7 @@ fn rebuilt_keeping_the_esp(at: &Path, build: &dyn Fn()) {
         &[(
             "/usr/bin/mcopy",
             vec![
-                format!("::/{}", atomos_init::sealed_key::SEALED),
+                format!("::/{}", atomos_init::sealed_key::HOST_KEY.sealed),
                 sealed.display().to_string(),
             ],
         )],
@@ -205,7 +205,7 @@ fn rebuilt_keeping_the_esp(at: &Path, build: &dyn Fn()) {
                 vec![
                     "-o".to_owned(),
                     sealed.display().to_string(),
-                    format!("::/{}", atomos_init::sealed_key::SEALED),
+                    format!("::/{}", atomos_init::sealed_key::HOST_KEY.sealed),
                 ],
             ),
         ],

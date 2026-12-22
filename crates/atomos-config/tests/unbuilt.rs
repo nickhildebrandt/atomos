@@ -24,6 +24,11 @@ fn unbuilt_on(blocks: &str, source: &str) -> Vec<&'static str> {
     .collect()
 }
 
+/// What `config` says it does not build, by what each part is about.
+fn unbuilt_on_config(config: &atomos_config::schema::Config) -> Vec<&'static str> {
+    derive(config).into_iter().map(|part| part.about).collect()
+}
+
 /// What the machine `gw`, its file `source` alone, says it does not build.
 fn unbuilt(source: &str) -> Vec<&'static str> {
     unbuilt_on("", source)
@@ -45,70 +50,89 @@ fn each_unbuilt_part_is_named_when_it_is_declared() {
             .into_iter()
             .map(|part| part.about)
             .collect::<Vec<_>>(),
-        ["networks", "vault: references", "journal: sealing"]
+        ["networks", "vault: unlock: tpm", "journal: sealing"]
     );
 }
 
 #[test]
-fn what_is_missing_of_storage_is_an_encrypted_pool_whose_vault_a_tpm_opens() {
-    // A machine creates its pools at its first start (Q-370), which is
-    // built, on every target; an encrypted pool's keys are the vault's,
-    // which a TPM opens only once the installer seals it (M8.4).
-    let pool = |encrypted: bool| {
-        format!(
-            "pools:\n  - name: data\n    disks: 1\n    mirrored: false\n    \
-             encrypted: {encrypted}\n    datasets:\n      - name: work\n        \
-             path: /srv/work\n"
-        )
-    };
-    let said = |rest: &str| {
-        derive(&alone(rest).expect("assembles"))
+fn a_vault_its_tpm_opens_is_said_to_wait_for_setup_and_no_other_way_is() {
+    // Decision 0258: only atomos Setup seals the vault to the TPM, as it
+    // installs the machine, and Setup is not built (M8.24) -- held, with
+    // what the machine has instead; no other way of opening is said.
+    let pool = "pools:\n  - name: data\n    disks: 1\n    mirrored: false\n    \
+                encrypted: true\n    datasets:\n      - name: work\n        path: /srv/work\n";
+    let said = |unlock: &str| {
+        let config = alone(&format!("{pool}vault:\n  unlock: {unlock}\n"))
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        derive(&config)
             .into_iter()
-            .find(|part| part.about == "storage")
-            .map(|part| part.instead)
+            .find(|part| part.about == "vault: unlock: tpm")
     };
-    // A TPM is an installation's alone.
-    let instead = said(&format!("{}vault:\n  unlock: tpm\n", pool(true))).expect("named");
-    assert!(instead.contains("a TPM opens"), "{instead}");
-    assert!(instead.contains("first start"), "{instead}");
-    let sized = |encrypted: bool| {
-        pool(encrypted).replace("mirrored: false\n", "mirrored: false\n    capacity: 1GiB\n")
-    };
-    let vm = "target: vm\n";
-    for rest in [
-        format!("{}vault:\n  unlock: passphrase\n", pool(true)),
-        format!("{}vault:\n  unlock: hypervisor\n{vm}", sized(true)),
-        format!("{}{vm}", sized(false)),
-        String::new(),
+    let staging = said("tpm").expect("said");
+    assert_eq!(staging.entry.id, "unbuilt-tpm-staging");
+    assert_eq!(
+        staging.entry.kind,
+        atomos_config::warnings::Kind::Held,
+        "it holds the build until acknowledged"
+    );
+    let warning = staging.warning().text;
+    for part in [
+        "vault: unlock: tpm is not built yet",
+        "atomos Setup alone seals",
+        "(M8.24)",
+        "`atomos install` and an installer medium refuse the machine",
+        "stop at every start",
     ] {
-        assert_eq!(said(&rest), None, "{rest}");
+        assert!(warning.contains(part), "{part:?}: {warning}");
+    }
+    assert_eq!(said("passphrase"), None);
+}
+
+#[test]
+fn a_pool_and_a_secret_are_built_however_the_vault_opens() {
+    // A machine creates its pools at its first start (Q-370), an encrypted
+    // pool's keys the vault's; a vault opened at boot answers NetworkManager
+    // for the secrets the networks name (decision 0032) -- the TPM's as the
+    // others' (decision 0258).
+    let pool = "pools:\n  - name: data\n    disks: 1\n    mirrored: false\n    \
+                encrypted: true\n    datasets:\n      - name: work\n        path: /srv/work\n";
+    for unlock in ["tpm", "passphrase"] {
+        let rest = format!("{pool}vault:\n  unlock: {unlock}\n");
+        // Nothing of the pool or the secret: only, for the TPM's, that Setup
+        // seals it (above).
+        let sealed: &[&str] = if unlock == "tpm" {
+            &["vault: unlock: tpm"]
+        } else {
+            &[]
+        };
+        // Its journal, on the pool, kept unsealed either way: the project
+        // admits nobody to escrow its verification key to (Q-439).
+        assert_eq!(
+            unbuilt(&rest),
+            [sealed, &["journal: sealing"]].concat(),
+            "{rest}"
+        );
+        // The network is bound to no socket, which is said either way.
+        assert_eq!(
+            unbuilt_on(
+                "networks:\n  - name: external\n    internet: exposed\n",
+                &format!(
+                    "networks:\n  - network: external\n    pppoe:\n      username: isp\n      \
+                     password: vault:isp\nvault:\n  unlock: {unlock}\n"
+                ),
+            ),
+            [&["networks"], sealed].concat(),
+            "{unlock}"
+        );
     }
 }
 
 #[test]
-fn a_secret_is_missing_only_where_nothing_opens_the_vault_at_boot() {
-    // A vault opened at boot answers NetworkManager for the secrets the
-    // networks name (decision 0032); a TPM's is sealed by the installer.
-    let with = |unlock: &str| {
-        unbuilt_on(
-            "networks:\n  - name: external\n    internet: exposed\n",
-            &format!(
-                "networks:\n  - network: external\n    pppoe:\n      username: isp\n      \
-                 password: vault:isp\nvault:\n  unlock: {unlock}\n"
-            ),
-        )
-    };
-    // The network is bound to no socket, which is said either way.
-    assert_eq!(with("passphrase"), ["networks"]);
-    assert_eq!(with("tpm"), ["networks", "vault: references"]);
-}
-
-#[test]
-fn a_tpm_s_vault_keeps_the_root_of_a_served_clock_and_says_it_is_plain_ntp_until_then() {
+fn a_tpm_s_vault_keeps_the_root_of_a_served_clock_and_certifies_it() {
     // A machine that serves a network, with nothing else in its vault: the
-    // CA's root its clock is certified from is the vault's whether a TPM
-    // opens it or not, so the vault is not one opened for nothing -- and,
-    // not opened at boot yet, the clock is served over plain NTP (Q-263).
+    // CA's root its clock is certified from is the vault's, so the vault is
+    // not one opened for nothing -- and, the TPM opening it at boot
+    // (decision 0258), the clock is served over NTS (Q-263).
     let source = "target: installation\nnetworks:\n  - network: lan\n    role: provider\nvault:\n  \
                   unlock: tpm\n";
     let config = on(
@@ -124,20 +148,20 @@ fn a_tpm_s_vault_keeps_the_root_of_a_served_clock_and_says_it_is_plain_ntp_until
             .collect::<Vec<_>>(),
         ["ca_root"]
     );
-    assert_eq!(atomos_config::schema::time::served_names(&config), None);
-    let vault = derive(&config)
-        .into_iter()
-        .find(|part| part.about == "vault: references")
-        .expect("said");
-    assert!(vault.instead.contains("plain NTP"), "{}", vault.instead);
+    assert!(atomos_config::schema::time::certified_names(&config).is_some());
+    // Its network bound to no socket is said, and of its vault only that
+    // Setup seals it.
+    assert_eq!(
+        unbuilt_on_config(&config),
+        ["networks", "vault: unlock: tpm"]
+    );
 }
 
 #[test]
 fn a_host_key_is_kept_however_the_vault_opens() {
     // SSH and a pool: the key is kept in the vault's runtime half, which the
-    // keyring that opens the vault keeps (Q-128). Where a TPM opens the
-    // vault, which nothing does yet, the key is sealed to the TPM instead and
-    // kept on the ESP (decision 0065): nothing of SSH is left unbuilt.
+    // keyring that opens the vault keeps (Q-128), however the vault opens:
+    // nothing of SSH is left unbuilt.
     let with = |machine: &str| {
         let size = if machine.starts_with("target: vm") {
             "    capacity: 1GiB\n"
@@ -169,10 +193,10 @@ fn a_host_key_is_kept_however_the_vault_opens() {
         with(&format!("{virtual_machine}vault:\n  unlock: passphrase\n")),
         ["networks", "journal: sealing"]
     );
-    // A TPM is an installation's.
+    // A TPM is an installation's, sealed by Setup.
     assert_eq!(
         with("vault:\n  unlock: tpm\n"),
-        ["networks", "journal: sealing"]
+        ["networks", "vault: unlock: tpm", "journal: sealing"]
     );
 }
 
@@ -194,8 +218,8 @@ fn a_machine_pushed_to_with_no_vault_has_no_receiver_and_says_so() {
     // the machine, which a vault gives it at boot. A project that admits an
     // administrator pushes to its single machines on the networks their
     // files name; one with no vault runs no receiver, and says so -- one
-    // with a vault that opens at boot, or one updated by stick alone, says
-    // nothing of it. A class runs none either, its devices sharing one key,
+    // with a vault, which opens at boot however it opens, or one updated by
+    // stick alone, says nothing of it. A class runs none either, its devices sharing one key,
     // and says so as well.
     let pushed = |file: &str, class: bool| {
         let mut config = desk_of_an_office(class);
@@ -238,13 +262,16 @@ fn a_machine_pushed_to_with_no_vault_has_no_receiver_and_says_so() {
     ] {
         assert_eq!(pushed(&said_nothing, false), Vec::new(), "{said_nothing}");
     }
-    // One a TPM opens is said as every reference into it is.
+    // The TPM's way runs the receiver too: what it says is only that atomos
+    // Setup alone seals its vault (decision 0258).
+    let tpm = format!("{reached}vault:\n  unlock: tpm\n");
     assert_eq!(
-        pushed(&format!("{reached}vault:\n  unlock: tpm\n"), false)
+        pushed(&tpm, false)
             .iter()
             .map(|part| part.about)
             .collect::<Vec<_>>(),
-        ["vault: references"]
+        ["vault: unlock: tpm"],
+        "{tpm}"
     );
     // A class, its vault opened at boot all the same: no receiver, said
     // with its devices' ways -- whose file `updates` is refused on.
@@ -275,24 +302,11 @@ fn a_machine_that_ships_no_journal_to_the_project_s_receiver_says_why() {
         .into_iter()
         .find(|part| part.about == "telemetry")
     };
-    // Its vault opened at boot: it ships, and nothing is said.
-    assert_eq!(telemetry("vault:\n  unlock: passphrase\n"), None);
-    // One a TPM opens is said as every reference into it is, and the
-    // journal that is not shipped is said too.
-    let tpm = "target: installation\nvault:\n  unlock: tpm\n";
-    assert_eq!(
-        unbuilt_on(RECEIVER, tpm),
-        ["vault: references", "telemetry"]
-    );
-    let said = telemetry(tpm).expect("said");
-    assert_eq!(said.entry.id, "unbuilt-telemetry");
-    assert_eq!(
-        said.warning().text,
-        "telemetry is not built yet: the machine proves who it is to the receiver with its \
-         certificate from the vault, which is not opened at boot: a TPM opens what the installer \
-         seals to it, and the installer is not built -- until then the machine keeps its journal \
-         and ships none of it"
-    );
+    // Its vault opened at boot, however it opens: it ships, and nothing is
+    // said.
+    for unlock in ["passphrase", "tpm"] {
+        assert_eq!(telemetry(&format!("vault:\n  unlock: {unlock}\n")), None);
+    }
     // No vault at all: said as what it is, not as a vault a TPM opens.
     let said = telemetry("").expect("said");
     assert_eq!(said.entry.id, "unbuilt-telemetry");
@@ -300,8 +314,7 @@ fn a_machine_that_ships_no_journal_to_the_project_s_receiver_says_why() {
         said.instead,
         "the machine proves who it is to the receiver with its certificate from the vault, and \
          it has none: a key its TPM makes for it, which needs no vault, is not built (M18.10) -- \
-         until then the machine keeps its journal and ships none of it, unless a vault opened at \
-         boot gives the shipper its certificate"
+         until then the machine keeps its journal and ships none of it"
     );
     // A project that names no receiver says nothing of it.
     assert_eq!(

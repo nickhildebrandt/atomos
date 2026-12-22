@@ -115,7 +115,10 @@ pub(crate) fn world(text: &str) -> Result<Beyond, String> {
                     .parse()
                     .map_err(|_| format!("world, line {}: {address:?} is no address", index + 1))?,
             )),
-            (Kind::Vault, [way]) if matches!(way.as_str(), "hypervisor" | "passphrase") => {}
+            // The TPM's too: its staged seal is handed by the test, which
+            // stands in for atomos Setup (decision 0258).
+            (Kind::Vault, [way]) if matches!(way.as_str(), "hypervisor" | "passphrase" | "tpm") => {
+            }
             // Not the prober's to stand for, each by its kind alone -- how
             // many fields it has is the world's format's to say, and was
             // read so: a provider in front of the network, which checks the
@@ -990,9 +993,12 @@ mod tests {
             "a hub is five fields"
         );
         assert!(
-            super::world("vault\ttpm").is_err(),
-            "a TPM is nothing a test hands"
+            super::world("vault\tpin").is_err(),
+            "a PIN is nothing a test hands"
         );
+        // The TPM's staged seal is, the test standing in for atomos Setup
+        // (decision 0258).
+        assert!(super::world("vault\ttpm").is_ok());
     }
 
     #[test]

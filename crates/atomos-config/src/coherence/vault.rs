@@ -67,11 +67,9 @@ fn need(config: &Config) -> Option<(&'static str, crate::error::Location, String
 }
 
 /// Whatever needs a vault says how it opens, and nothing says it for the
-/// file (D2 rung 5, D4): the one regular way, the TPM (Q-405), opens
-/// nothing at boot until the installer seals a vault to it (M8.4), so a
-/// default would build a machine whose host key is made anew at every boot,
-/// whose clock falls back to plain NTP, whose encrypted pools never mount
-/// and whose backup backs up nothing -- without a line that says so.
+/// file (D2 rung 5, D4): the way decides who can open the machine's secrets
+/// -- its TPM, whatever is typed at its console, or its hypervisor -- which
+/// is the file's to say where a reader sees it.
 fn what_needs_a_vault_says_how_it_opens(path: &str, config: &Config) -> Result<(), Error> {
     if config.vault.is_some() {
         return Ok(());
@@ -90,11 +88,10 @@ fn what_needs_a_vault_says_how_it_opens(path: &str, config: &Config) -> Result<(
         },
         related: Vec::new(),
         remedy: "add `vault: { unlock: … }` and make the vault with `atomos vault init`: \
-                 `passphrase`, typed at the console at every boot; `tpm`, sealed by the \
-                 installer to this machine, for an installation; or `hypervisor`, the virtual \
+                 `passphrase`, typed at the console at every boot; `tpm`, sealed to this \
+                 machine's TPM by atomos Setup when it installs it; or `hypervisor`, the virtual \
                  machine's credential atomos.vault, for a VM. There is no default: which one \
-                 decides who can open this machine's secrets, and a vault nothing opens at boot \
-                 leaves what it holds out of reach of the machine that needs it"
+                 decides who can open this machine's secrets"
             .to_owned(),
     }
     .at())
@@ -129,8 +126,8 @@ fn a_vault_opens_for_something(path: &str, config: &Config) -> Result<(), Error>
     .at())
 }
 
-/// `tpm` only where the installer seals it, `hypervisor` only where there is
-/// one (Q-123, Q-120).
+/// `hypervisor` only where there is one (Q-123, Q-120); `tpm` on every
+/// target, a virtual machine's through its virtual TPM (Q-405).
 fn the_way_it_opens_is_the_targets(path: &str, config: &Config) -> Result<(), Error> {
     let Some(vault) = &config.vault else {
         return Ok(());
@@ -138,12 +135,7 @@ fn the_way_it_opens_is_the_targets(path: &str, config: &Config) -> Result<(), Er
     let unlock = &vault.value.unlock;
     let target = config.target.value;
     let (needs, why) = match unlock.value {
-        Unlock::Passphrase => return Ok(()),
-        Unlock::Tpm => (
-            Target::Installation,
-            "only the installer seals a key to a machine's TPM, and nothing installs a \
-             virtual one",
-        ),
+        Unlock::Passphrase | Unlock::Tpm => return Ok(()),
         Unlock::Hypervisor => (
             Target::Vm,
             "only a virtual machine has a hypervisor to hand it a credential, and nothing \

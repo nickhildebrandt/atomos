@@ -38,12 +38,8 @@ ssh:
 vault:
   unlock: tpm
 acknowledge:
-  - warning: unbuilt-storage-pools
-    because: written for the TPM sealing of M8.4, which gives the encrypted pool its key at boot
-  - warning: unbuilt-vault-at-boot
-    because: written for the TPM sealing the installer gains in M8.4, and its secrets are read once it does
-  - warning: unbuilt-backup
-    because: written for the TPM sealing of M8.4, which gives the backup its keys at boot
+  - warning: unbuilt-tpm-staging
+    because: atomos Setup seals the vault to the TPM once it is built (M8.24); until then the image is built and tested
   - warning: unbuilt-journal-sealing
     because: the journal is sealed once the keyring escrows its key, and is kept unsealed until then
 

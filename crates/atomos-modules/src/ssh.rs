@@ -61,11 +61,10 @@
 //!   keyring for it whenever the agent starts, into the agent's own
 //!   credential directory, in memory (`LoadCredential=`). The unit that
 //!   makes keys asks whether the vault holds one, so it is made once. A
-//!   machine whose vault keeps none -- one with no pool, or whose vault
-//!   nothing opens at boot yet -- keeps it sealed to its TPM, on the ESP it
-//!   booted from (decision 0065): opened into `/etc/ssh` before
-//!   `sysinit.target` at every boot, or made there and sealed on a boot that
-//!   has none, and systemd reads it from there for the agent. One way of
+//!   machine whose vault keeps none -- one with no pool -- keeps it sealed
+//!   to its TPM, on the ESP it booted from (decision 0065): opened into
+//!   `/etc/ssh` before `sysinit.target` at every boot, or made there and
+//!   sealed on a boot that has none, and systemd reads it from there for the agent. One way of
 //!   signing on every machine, and on none a host key that changes at every
 //!   boot -- which would teach its administrators to accept a changed key,
 //!   the one warning SSH has against an impostor. Debian's unit runs under
@@ -1117,11 +1116,7 @@ fn sealing(name: &str) -> Service {
     ])
     .wanted_by(UNIT);
     seal.start_before = vec![
-        vec![
-            "/bin/sh".to_owned(),
-            "-c".to_owned(),
-            UNCONFIGURED.to_owned(),
-        ],
+        vec!["/bin/sh".to_owned(), "-c".to_owned(), unconfigured()],
         // What a sealing cut short left, which `systemd-creds` would not
         // write over.
         vec![
@@ -1205,16 +1200,14 @@ fn set_aside() -> String {
     )
 }
 
-/// Whether PCR 12 holds noughts, as an atomos boot leaves it: a boot that
-/// configured the kernel from outside the image -- a signed add-on's command
-/// line, a credential from the ESP, a command line where Secure Boot is off
-/// -- measured something there, and nothing is sealed to it (decision 0065).
-/// Said, with the value, where it does not; and where the machine has no
-/// TPM.
-const UNCONFIGURED: &str = "pcr=/sys/class/tpm/tpm0/pcr-sha256/12; \
-     test -r \"$pcr\" || { echo 'this machine has no TPM to seal its SSH host key to: the key \
-     lasts until it stops' >&2; exit 1; }; \
-     value=$(cat \"$pcr\") || exit 1; \
-     case $value in *[!0]*) echo \"PCR 12 holds $value, not noughts: this boot configured the \
-     kernel from outside its image, and the SSH host key is not sealed to it (decision 0065): it \
-     lasts until the machine stops\" >&2; exit 1 ;; esac";
+/// What the unit that seals runs first: PCR 12 read as noughts, or nothing
+/// sealed -- a key sealed to what configured this boot from outside the
+/// image would open at such a boot alone (decision 0065). Said, with the
+/// value, where it does not; and where the machine has no TPM.
+fn unconfigured() -> String {
+    systemd::unconfigured(
+        "this machine has no TPM to seal its SSH host key to: the key lasts until it stops",
+        "and the SSH host key is not sealed to it (decision 0065): it lasts until the machine \
+         stops",
+    )
+}

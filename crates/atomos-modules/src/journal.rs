@@ -37,8 +37,8 @@
 //!   that a seal follows the last entry of a quiet minute within the next.
 //!   Where it seals, it installs `libgcrypt20`, which systemd 257 opens only
 //!   when asked to seal. A machine whose image carries no
-//!   keyring -- one whose vault
-//!   does not open at boot -- or whose project has nobody to escrow to keeps
+//!   keyring -- one without a vault -- or whose project has nobody to
+//!   escrow to keeps
 //!   its journal unsealed, and every command says so
 //!   (`unbuilt-journal-sealing`).
 //!
