@@ -10,8 +10,11 @@
 //! the greeter lists the people, begins an authentication, answers its
 //! prompts, and starts the session of the person authenticated; a lock
 //! screen begins and answers for its own person and learns whether the
-//! answer was right. Every attempt is counted by the machine's lockout,
-//! whoever makes it.
+//! answer was right; root -- PAM's program for the console's `login` and
+//! polkit's helper -- does the same for any person. Every answer is handed
+//! to PAM in its normal form, and every attempt is counted against its
+//! account by the one throttle, whoever makes it (decision 0270): the way
+//! a person came to the machine changes nothing of either.
 
 use std::io::{Read as _, Write as _};
 use std::os::unix::net::{UnixListener, UnixStream};
@@ -22,14 +25,19 @@ use std::time::{Duration, Instant};
 
 use atomos_cryptography::tls::Uninterrupted;
 use atomos_journal::Priority;
+use atomos_password_policy::blocklist::Blocklist;
+use atomos_password_policy::normalisation;
+use atomos_password_policy::policy::Policy;
+use atomos_password_policy::throttle::{Place, Throttle};
 use atomos_peer::Roots;
 use atomos_secret::{Bytes, SecretBox, SecretString};
 
 use crate::authentication::{self, Authentication, Event, Outcome};
 use crate::caller::{self, Caller};
-use crate::lockout::{Lockout, Place};
 use crate::people::{self, Account};
-use crate::protocol::{self, Call, Error, Method, Reply, Step, Unreadable};
+use crate::protocol::{
+    self, Call, Error, Method, Note, NoteKind, PromptStyle, Reply, Step, Unreadable,
+};
 use crate::say;
 use crate::session::Sessions;
 
@@ -37,6 +45,12 @@ use crate::session::Sessions;
 /// with room for a restart of either while the old connection closes. The
 /// last of them is kept for the greeter.
 pub const MOST_CONNECTIONS: usize = 8;
+
+/// What a person whose password is on the list of compromised passwords is
+/// told when it was right (NIST SP 800-63B-4, 3.1.1.2: evidence of
+/// compromise, the one reason to change a password).
+pub const COMPROMISED: &str = "This password is on the list of passwords known from breaches, \
+                               which are guessed first: change it now.";
 
 /// The bytes read from a connection at a time.
 const CHUNK: usize = 4096;
@@ -51,8 +65,11 @@ pub struct Daemon {
     /// The PAM stacks' directory: `None` for `/etc/pam.d`, a test's
     /// otherwise.
     pub confdir: Option<PathBuf>,
-    /// The machine's lockout.
-    pub lockout: Mutex<Lockout>,
+    /// Every account's failed attempts.
+    pub throttle: Mutex<Throttle>,
+    /// The list of compromised passwords a password that was right is
+    /// looked up in: the shipped one, but in a test.
+    pub list: Blocklist<'static>,
     /// What starts a session.
     pub sessions: Box<dyn Sessions + Send + Sync>,
     /// The time now, in seconds since the epoch.
@@ -116,24 +133,30 @@ impl Hush {
 
 /// Who `stream`'s process is, as the kernel and logind say, judged under
 /// `roots` -- the machine's, [`Roots::machine`], but in a test: the user it
-/// ran as, and the session of one of [`caller::SESSIONS`] it is in
-/// (`atomos_peer::Caller::judged_session`), as `caller::of` reads them. A process
-/// that cannot be judged -- in no session answered, ended while it was
-/// judged, outside the daemon's PID namespace -- is nobody it answers, and
-/// why is said, as `hush` lets it: once a minute, with how many more were
-/// refused.
+/// ran as -- [`Caller::Root`] where that is `root`, [`caller::ROOT`] but in
+/// a test -- and otherwise the session of one of [`caller::SESSIONS`] it
+/// is in (`atomos_peer::Caller::judged_session`), as `caller::of` reads
+/// them. A process that cannot be judged -- in no session answered, ended
+/// while it was judged, outside the daemon's PID namespace -- is nobody it
+/// answers, and why is said, as `hush` lets it: once a minute, with how
+/// many more were refused.
 #[must_use]
 pub fn identified(
     stream: &UnixStream,
     people: &[Account],
     greeter: Option<u32>,
-    roots: &Roots,
+    (roots, root): (&Roots, u32),
     hush: &Hush,
 ) -> Caller {
-    let judged = atomos_peer::Caller::of(stream)
-        .and_then(|named| named.judged_session(roots, &caller::SESSIONS));
+    let judged = atomos_peer::Caller::of(stream).and_then(|named| {
+        if named.user().uid() == root {
+            return Ok(None);
+        }
+        named.judged_session(roots, &caller::SESSIONS).map(Some)
+    });
     match judged {
-        Ok(judged) => caller::of(judged.verdict(), judged.user().uid(), greeter, people),
+        Ok(None) => Caller::Root,
+        Ok(Some(judged)) => caller::of(judged.verdict(), judged.user().uid(), greeter, people),
         Err(refusal) => {
             if let Some(more) = hush.heard(Instant::now()) {
                 say!(
@@ -261,9 +284,21 @@ impl<'stream> Frames<'stream> {
     }
 }
 
-/// Where a connection's authentication is. Between two calls no place of
-/// the lockout's is held: a place is taken by an answer and given back, or
-/// kept as a failure, before the call that handed it is answered.
+/// What a step follows: a call that handed no answer, or an answer --
+/// whose failure is counted -- with the answers to secret prompts so far.
+enum Following {
+    /// `Begin`, which handed none.
+    Begin,
+    /// An answer.
+    Answer {
+        /// The answers to secret prompts so far, in their normal form.
+        secrets: Vec<SecretString>,
+    },
+}
+
+/// Where a connection's authentication is. Between two calls no failure
+/// is pending: an answer's failure is counted, and taken back or kept,
+/// before the call that handed it is answered.
 enum State {
     /// None under way.
     Idle,
@@ -273,6 +308,11 @@ enum State {
         authentication: Authentication,
         /// The account.
         account: String,
+        /// How the prompt the next answer is for asks.
+        prompt: PromptStyle,
+        /// The answers to secret prompts so far, in their normal form:
+        /// looked up in the list once the person is authenticated.
+        secrets: Vec<SecretString>,
     },
     /// The greeter's person is authenticated.
     Authenticated {
@@ -321,18 +361,23 @@ impl Connection<'_> {
         }
     }
 
-    /// The lockout, held.
-    fn lockout(&self) -> std::sync::MutexGuard<'_, Lockout> {
+    /// The throttle, held.
+    fn throttle(&self) -> std::sync::MutexGuard<'_, Throttle> {
         self.daemon
-            .lockout
+            .throttle
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// The failure counted for the answer handed at `taken` taken back: it
-    /// spent no guess.
-    fn refund(&self, taken: u64) {
-        let written = self.lockout().refund(taken);
+    /// The failure counted for `account`'s answer settled: taken back where
+    /// it spent no guess, the run ended where it was right.
+    fn settle(&self, account: &str, right: bool) {
+        let mut throttle = self.throttle();
+        let written = if right {
+            throttle.succeeded(account)
+        } else {
+            throttle.refund(account)
+        };
         if let Err(error) = written {
             say!(Priority::Error, "{}", atomos_error::said(&error));
         }
@@ -354,7 +399,9 @@ impl Connection<'_> {
                         .map(|account| account.person.clone())
                         .collect(),
                 ),
-                Caller::Session { .. } | Caller::Other => Reply::Error(Error::NotPermitted),
+                Caller::Session { .. } | Caller::Root | Caller::Other => {
+                    Reply::Error(Error::NotPermitted)
+                }
             },
             Method::Begin { account } => self.begin(account),
             Method::Answer { answer } => self.answered(answer),
@@ -366,11 +413,11 @@ impl Connection<'_> {
         }
     }
 
-    /// `Begin`: the account checked against the caller, the lockout asked,
-    /// the transaction begun -- one under way before given up.
+    /// `Begin`: the account checked against the caller, the throttle
+    /// asked, the transaction begun -- one under way before given up.
     fn begin(&mut self, account: Option<String>) -> Reply {
         let account = match (&self.caller, account) {
-            (Caller::Greeter, Some(account)) => account,
+            (Caller::Greeter | Caller::Root, Some(account)) => account,
             (Caller::Session { account }, None) => account.clone(),
             (Caller::Session { account: own }, Some(account)) if *own == account => account,
             _ => return Reply::Error(Error::NotPermitted),
@@ -384,7 +431,8 @@ impl Connection<'_> {
         }
         self.state = State::Idle;
         let now = (self.daemon.clock)();
-        if let Some(seconds) = self.lockout().waits(now) {
+        let waits = self.throttle().waits(&account, now);
+        if let Some(seconds) = waits {
             return self.locked_out(&account, seconds);
         }
         let begun = Authentication::begin(
@@ -403,10 +451,11 @@ impl Connection<'_> {
             );
             return Reply::Error(Error::Unavailable);
         };
-        self.after(authentication, account, None)
+        self.after(authentication, account, Following::Begin)
     }
 
-    /// The machine is locked out for `seconds`: said, and the caller told.
+    /// The account's next attempt waits `seconds`: said, and the caller
+    /// told.
     fn locked_out(&self, account: &str, seconds: u64) -> Reply {
         say!(
             Priority::Notice,
@@ -416,75 +465,110 @@ impl Connection<'_> {
         Reply::Error(Error::LockedOut { seconds })
     }
 
-    /// `Answer`: a place of the lockout's taken, the answer handed to the
-    /// transaction, and its next step. Refused for a lockout, the
-    /// transaction is given up.
+    /// `Answer`: the answer in its normal form, its failure counted
+    /// against the account, the answer handed to the transaction, and its
+    /// next step. Refused for the throttle, the transaction is given up.
     fn answered(&mut self, answer: SecretString) -> Reply {
         let State::Asking {
             authentication,
             account,
+            prompt,
+            secrets,
         } = std::mem::replace(&mut self.state, State::Idle)
         else {
             return Reply::Error(Error::NotAuthenticating);
         };
+        let normal = normalisation::normalised(answer.expose_secret());
+        drop(answer);
+        let secrets = kept(secrets, prompt, &normal);
         let now = (self.daemon.clock)();
-        let place = self.lockout().begin(now);
-        let taken = match place {
-            Ok(Place::Taken(taken)) => taken,
+        let place = self.throttle().begin(&account, now);
+        match place {
+            Ok(Place::Taken) => {}
             Ok(Place::Waits(seconds)) => return self.locked_out(&account, seconds),
             Err(unkept) => {
                 // A guess that could not be counted is not made.
                 say!(Priority::Error, "{}", atomos_error::said(&unkept));
                 return Reply::Error(Error::Unavailable);
             }
-        };
-        if !authentication.answer(answer) {
-            self.refund(taken);
+        }
+        if !authentication.answer(normal) {
+            self.settle(&account, false);
             return Reply::Error(Error::Unavailable);
         }
-        self.after(authentication, account, Some(taken))
+        self.after(authentication, account, Following::Answer { secrets })
     }
 
-    /// The transaction's next step, as the reply. Where an answer was
-    /// handed, its failure counted at `judged`, a verdict that is no wrong
-    /// guess takes it back; a wrong guess keeps it, and so does a verdict
-    /// that never comes -- the guess may have been judged.
+    /// The transaction's next step, as the reply. Where it `follows` an
+    /// answer, with the secret ones so far, its failure counted, and settled
+    /// only by the transaction's end: a right answer ends the account's
+    /// run, a verdict that is no wrong guess takes the failure back, and a
+    /// wrong guess keeps it, as does a verdict that never comes. A prompt
+    /// that follows an answer settles nothing: a module may have judged
+    /// the answer and a later one ask again, so the failure stays counted
+    /// -- given up there, the guess was still made.
     fn after(
         &mut self,
         authentication: Authentication,
         account: String,
-        judged: Option<u64>,
+        follows: Following,
     ) -> Reply {
         let next = authentication.next(self.daemon.step_within);
-        let spent = matches!(
-            next,
+        let settled = match &next {
             Ok(Event::Ended {
-                outcome: Outcome::Guessed(_),
+                outcome: Outcome::Authenticated,
                 ..
-            }) | Err(_)
-        );
-        if let Some(taken) = judged.filter(|_| !spent) {
-            self.refund(taken);
-        }
+            }) => Some(true),
+            Ok(Event::Ended {
+                outcome: Outcome::Refused(_) | Outcome::Unavailable(_),
+                ..
+            }) => Some(false),
+            Ok(
+                Event::Asked { .. }
+                | Event::Ended {
+                    outcome: Outcome::Guessed(_),
+                    ..
+                },
+            )
+            | Err(_) => None,
+        };
+        let secrets = match follows {
+            Following::Begin => Vec::new(),
+            Following::Answer { secrets } => {
+                if let Some(right) = settled {
+                    self.settle(&account, right);
+                }
+                secrets
+            }
+        };
         match next {
             Ok(Event::Asked { notes, prompt }) => {
                 self.state = State::Asking {
                     authentication,
                     account,
+                    prompt: prompt.style,
+                    secrets,
                 };
                 Reply::Step(Step {
                     notes,
                     prompt: Some(prompt),
                 })
             }
-            Ok(Event::Ended { notes, outcome }) => self.ended(account, notes, outcome),
+            Ok(Event::Ended { notes, outcome }) => self.ended(account, notes, outcome, &secrets),
             Err(_) => Reply::Error(Error::Unavailable),
         }
     }
 
     /// The transaction ended: said, and the greeter's person authenticated
-    /// where it succeeded.
-    fn ended(&mut self, account: String, notes: Vec<protocol::Note>, outcome: Outcome) -> Reply {
+    /// where it succeeded -- told, where a password it was given is on the
+    /// list of compromised passwords, that it is to be changed.
+    fn ended(
+        &mut self,
+        account: String,
+        mut notes: Vec<Note>,
+        outcome: Outcome,
+        secrets: &[SecretString],
+    ) -> Reply {
         say!(
             Priority::Notice,
             "{} asked to authenticate {account}: {}",
@@ -493,6 +577,20 @@ impl Connection<'_> {
         );
         match outcome {
             Outcome::Authenticated => {
+                if secrets
+                    .iter()
+                    .any(|secret| Policy::compromised(secret.expose_secret(), &self.daemon.list))
+                {
+                    say!(
+                        Priority::Warning,
+                        "the password of {account} is on the list of compromised passwords: \
+                         it is to be changed"
+                    );
+                    notes.push(Note {
+                        kind: NoteKind::Error,
+                        text: COMPROMISED.to_owned(),
+                    });
+                }
                 if self.caller == Caller::Greeter {
                     self.state = State::Authenticated { account };
                 }
@@ -535,17 +633,37 @@ impl Connection<'_> {
     }
 }
 
+/// The answers a transaction keeps for the list: `answer` added where it
+/// answered a prompt for a secret. A visible answer -- a name, a code a
+/// device shows -- is no password, and is never looked up: a person told
+/// to change a password over their name would be told something false.
+fn kept(
+    mut secrets: Vec<SecretString>,
+    prompt: PromptStyle,
+    answer: &SecretString,
+) -> Vec<SecretString> {
+    if prompt == PromptStyle::Secret {
+        secrets.push(answer.clone());
+    }
+    secrets
+}
+
 #[cfg(test)]
 mod tests {
     use std::os::unix::net::UnixStream;
     use std::path::Path;
 
     use atomos_peer::Roots;
+    use atomos_secret::SecretString;
 
-    use super::{CHUNK, Frames, HUSHED_FOR, Hush, accounts, identified};
+    use super::{CHUNK, Frames, HUSHED_FOR, Hush, accounts, identified, kept};
     use crate::caller::Caller;
     use crate::people::Account;
-    use crate::protocol::Person;
+    use crate::protocol::{Person, PromptStyle};
+
+    /// A user no process runs as, `(uid_t) -1`: root's in the tests that
+    /// judge no root.
+    const NO_ROOT: u32 = u32::MAX;
 
     /// Roots under `at` in which this test's own process leads session
     /// `c1` of `class` opened through `service` -- or, `leading` unset, is
@@ -574,6 +692,23 @@ mod tests {
         )
         .expect("a record");
         roots
+    }
+
+    #[test]
+    fn only_an_answer_to_a_secret_prompt_is_kept_for_the_list() {
+        // On the list of compromised passwords, as a name could be.
+        let listed = SecretString::from("password1234");
+        // A name or a code answered in the open: no password, never looked up.
+        let visible: Vec<String> = kept(Vec::new(), PromptStyle::Visible, &listed)
+            .iter()
+            .map(|answer| answer.expose_secret().to_owned())
+            .collect();
+        assert_eq!(visible, Vec::<String>::new());
+        // A secret one is kept, after those before it.
+        let first = SecretString::from("first");
+        let secrets = kept(vec![first], PromptStyle::Secret, &listed);
+        let secrets: Vec<&str> = secrets.iter().map(SecretString::expose_secret).collect();
+        assert_eq!(secrets, ["first", "password1234"]);
     }
 
     #[test]
@@ -651,14 +786,21 @@ mod tests {
         }];
         let at = tempfile::tempdir().expect("a directory");
         let hush = Hush::default();
+        // Root, where root is this test's own user: whatever session it is
+        // in, or none.
+        let roots = sessioned(&at.path().join("0"), "user", "login", false);
+        assert_eq!(
+            identified(&one, &me, None, (&roots, uid), &hush),
+            Caller::Root
+        );
         let roots = sessioned(&at.path().join("1"), "greeter", "atomos-greeter", true);
         assert_eq!(
-            identified(&one, &me, Some(uid), &roots, &hush),
+            identified(&one, &me, Some(uid), (&roots, NO_ROOT), &hush),
             Caller::Greeter
         );
         let roots = sessioned(&at.path().join("2"), "user", "atomos-desktop", true);
         assert_eq!(
-            identified(&one, &me, Some(uid), &roots, &hush),
+            identified(&one, &me, Some(uid), (&roots, NO_ROOT), &hush),
             Caller::Session {
                 account: "me".to_owned()
             }
@@ -667,12 +809,12 @@ mod tests {
         // input method, an app -- and a session of another PAM service.
         let roots = sessioned(&at.path().join("3"), "user", "atomos-desktop", false);
         assert_eq!(
-            identified(&one, &me, Some(uid), &roots, &hush),
+            identified(&one, &me, Some(uid), (&roots, NO_ROOT), &hush),
             Caller::Other
         );
         let roots = sessioned(&at.path().join("4"), "user", "login", true);
         assert_eq!(
-            identified(&one, &me, Some(uid), &roots, &hush),
+            identified(&one, &me, Some(uid), (&roots, NO_ROOT), &hush),
             Caller::Other
         );
         // A session of a class nobody answers; and a descriptor the kernel
@@ -683,7 +825,7 @@ mod tests {
                 &one,
                 &me,
                 Some(uid),
-                &sessioned(&nowhere, "x", "y", true),
+                (&sessioned(&nowhere, "x", "y", true), NO_ROOT),
                 &hush
             ),
             Caller::Other
@@ -691,7 +833,7 @@ mod tests {
         let file = std::fs::File::open("/dev/null").expect("a file");
         let stream = UnixStream::from(std::os::fd::OwnedFd::from(file));
         assert_eq!(
-            identified(&stream, &me, Some(uid), &roots, &hush),
+            identified(&stream, &me, Some(uid), (&roots, NO_ROOT), &hush),
             Caller::Other
         );
     }

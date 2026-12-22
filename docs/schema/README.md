@@ -603,6 +603,43 @@ administrator grants and removals, publications and weakenings -- from
 what a release declares; the others are counted where their executors come
 (decision 0097).
 
+## One password policy, and the one thing a project may change in it
+
+Every password a person of the project chooses -- at a machine's screen
+and console, for a polkit prompt, in Identity, wherever one is set -- is
+held to one policy, by one implementation (decision 0270). Unwritten, it is
+the standard, NIST SP 800-63B-4's: fifteen characters at least, up to 120
+of all of Unicode, counted in its normal form (NFKC), so that a password
+typed on another keyboard is the same password; no rule of composition and
+no expiry, which make people choose worse passwords, not better ones; the
+list of passwords known from breaches that every release ships, which an
+attacker guesses first; nothing made of the project's or a person's own
+names; and after five failures in a row a wait that doubles from half a
+minute to an hour, for that account alone and never for good, so that a
+guesser gets a few dozen tries a day and the person is never locked out for
+good: whoever types wrong passwords for an account makes it wait, an hour at
+most at a time.
+
+The one thing a project writes is the minimum:
+
+```yaml
+# atomos.project.yaml
+passwords:
+  minimum_length: 8
+```
+
+From 8 to 64. Above fifteen it is stricter. Below it, it is right only where
+every login also asks a second factor, which NIST lets go to eight: the
+warning `passwords-below-standard` until the project acknowledges it with
+its reason. Fifteen written is the standard written, and is turned away.
+The list, the wait and the absence of composition rules and expiry are not
+written: each is the standard because the weaker versions are worse.
+
+Until the login daemon is laid into the images (roadmap M6.29), no machine
+holds a written minimum -- every account's password is locked, and nothing
+sets one -- so a `passwords` block is the held finding
+`unbuilt-password-policy`, acknowledged once in the project's file.
+
 ## Why the output block sits last
 
 It is the last thing you want to know when reading a file: first what the system

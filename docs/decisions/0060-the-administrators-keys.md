@@ -230,3 +230,10 @@ before it is signed.
   residual risk R2 of the administrators' page.
 - TPM and FIDO2 holding the key, reads through a Management Server logged
   and devices' chain of trust (M18.27) are not built.
+
+**Changed 2026-12-22 ([decision 0270](0270-one-password-policy-enforced-through-the-login-daemon.md)):**
+the passphrase's rule of twelve characters, not one or two repeated, gives
+way to the one password policy's standard: fifteen characters at least, not
+on the list of compromised passwords every release ships, nor made of
+`atomos`; and already in its normal form, as OpenSSH reads the same file
+and compares bytes.

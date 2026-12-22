@@ -2,16 +2,22 @@
 
 //! `atomos-login`: the login daemon of the atomos Desktop (roadmap M22.16).
 //!
-//! `atomos-login --socket PATH --failures PATH` serves `io.atomos.Login`
+//! `atomos-login --socket PATH --attempts PATH` serves `io.atomos.Login`
 //! on the Unix socket `PATH`, which it binds, readable and writable by
 //! every account -- whom it answers is decided per connection, by the
-//! kernel's word on the process at the other end -- and keeps the
-//! machine's failed attempts in the file `--failures` names. Its unit
+//! kernel's word on the process at the other end -- and keeps every
+//! account's failed attempts in the file `--attempts` names. Its unit
 //! names both: the socket in its runtime directory, the file in its state
 //! directory. It reads the persons from `/etc/passwd`, authenticates
 //! through `/etc/pam.d/atomos-login`, and asks systemd on the system bus
 //! to start a person's session. It runs until SIGTERM or SIGINT, then
 //! ends with 0.
+//!
+//! `atomos-login verify --socket PATH` is the program `pam_exec` runs for
+//! every other service that asks a person's password (decision 0270): the
+//! password on standard input, the account in `PAM_USER`, the daemon on
+//! `PATH` asked to judge it, and 0 only where it was right (the library's
+//! `verify`).
 //!
 //! It runs as a service account of its own, a member of `shadow` so that
 //! `pam_unix` reads the passwords' hashes itself: no root, no capability,
@@ -21,6 +27,7 @@
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
 
+use std::io::Read as _;
 use std::os::unix::fs::PermissionsExt as _;
 use std::os::unix::net::UnixListener;
 use std::path::PathBuf;
@@ -32,10 +39,13 @@ use std::time::{Duration, SystemTime};
 use atomos_dbus::address::SYSTEM_BUS;
 use atomos_journal::Priority;
 use atomos_journal::notify::{Supervisor as _, Systemd};
-use atomos_login::lockout::{Lockout, Unread};
+use atomos_login::caller;
 use atomos_login::say;
 use atomos_login::server::{self, Daemon};
 use atomos_login::session::Systemd as Sessions;
+use atomos_login::verify;
+use atomos_password_policy::blocklist::Blocklist;
+use atomos_password_policy::throttle::{Throttle, Unread};
 use atomos_peer::Roots;
 use atomos_syscall::process::{self, SignalSet};
 use atomos_syscall_process::process::Signal;
@@ -51,19 +61,32 @@ const ANSWER_WITHIN: Duration = Duration::from_secs(120);
 /// failure is two seconds; a module that takes this long fails closed.
 const STEP_WITHIN: Duration = Duration::from_secs(30);
 
+/// How long `verify` waits for each of the daemon's replies: longer than
+/// the daemon waits for PAM's step, so that the daemon's own verdict --
+/// `Unavailable` where the step did not come -- is the one said, never a
+/// race between the two.
+const VERIFY_WITHIN: Duration = Duration::from_secs(STEP_WITHIN.as_secs() + 10);
+
 /// What the command line asked for.
 #[derive(Debug, PartialEq, Eq)]
-struct Asked {
-    socket: PathBuf,
-    failures: PathBuf,
+enum Asked {
+    /// The daemon, served.
+    Serve { socket: PathBuf, attempts: PathBuf },
+    /// A password judged by the daemon on the socket, for PAM.
+    Verify { socket: PathBuf },
 }
 
 /// Why the daemon did not start or stopped.
 #[derive(Debug, thiserror::Error)]
 enum Error {
     /// The command line, not as it is to be.
-    #[error("usage: atomos-login --socket PATH --failures PATH")]
+    #[error(
+        "usage: atomos-login --socket PATH --attempts PATH | atomos-login verify --socket PATH"
+    )]
     Usage,
+    /// The shipped list of compromised passwords does not read.
+    #[error("the list of compromised passwords this release ships does not read")]
+    List(#[source] atomos_password_policy::blocklist::Unreadable),
     /// The signals could not be blocked or waited for.
     #[error("the signals that end the daemon could not be blocked")]
     Signals(#[source] atomos_syscall_process::Errno),
@@ -82,16 +105,46 @@ enum Error {
 /// The command line read.
 fn asked(arguments: &[String]) -> Result<Asked, Error> {
     match arguments {
-        [socket_flag, socket, failures_flag, failures]
-            if socket_flag == "--socket" && failures_flag == "--failures" =>
+        [socket_flag, socket, attempts_flag, attempts]
+            if socket_flag == "--socket" && attempts_flag == "--attempts" =>
         {
-            Ok(Asked {
+            Ok(Asked::Serve {
                 socket: PathBuf::from(socket),
-                failures: PathBuf::from(failures),
+                attempts: PathBuf::from(attempts),
+            })
+        }
+        [verify, socket_flag, socket] if verify == "verify" && socket_flag == "--socket" => {
+            Ok(Asked::Verify {
+                socket: PathBuf::from(socket),
             })
         }
         _ => Err(Error::Usage),
     }
+}
+
+/// `verify`: the password on standard input judged for `PAM_USER` by the
+/// daemon on `socket`, what it says written to standard output; the exit
+/// code its verdict's.
+fn verified(socket: &std::path::Path) -> ExitCode {
+    // One byte more than is ever a password, read into a buffer made once
+    // at that bound: never moved, so no copy of the password is left behind.
+    let longest = verify::LONGEST_WRITTEN + 1;
+    let account = std::env::var("PAM_USER").ok();
+    let read = atomos_secret::whole(&mut std::io::stdin().take(longest as u64), longest);
+    let verdict = match (account, read) {
+        (Some(account), Ok(written)) => match verify::password(&written) {
+            Some(password) => verify::verify(
+                socket,
+                &account,
+                &password,
+                VERIFY_WITHIN,
+                &mut std::io::stdout(),
+            ),
+            None => verify::Verdict::Refused,
+        },
+        _ => verify::Verdict::Unavailable,
+    };
+    ExitCode::from(verdict.code())
 }
 
 /// The time now, in seconds since the epoch; a clock before 1970 reads as
@@ -118,26 +171,28 @@ fn bound(path: &PathBuf) -> Result<UnixListener, Error> {
     Ok(listener)
 }
 
-/// The daemon, served until SIGTERM or SIGINT.
-fn run(asked: &Asked) -> Result<(), Error> {
+/// The daemon, served on `socket` until SIGTERM or SIGINT, the failed
+/// attempts kept in `attempts`.
+fn run(socket: &PathBuf, attempts: &std::path::Path) -> Result<(), Error> {
     // Blocked before any thread starts, so that every thread inherits the
     // mask and the signal waits for the main thread.
     let ending = SignalSet::of(&[Signal::TERM, Signal::INT]).map_err(Error::Signals)?;
     process::block_signals(&ending).map_err(Error::Signals)?;
-    let listener = bound(&asked.socket)?;
-    let (lockout, unread) = Lockout::open(&asked.failures, now());
+    let list = Blocklist::shipped().map_err(Error::List)?;
+    let listener = bound(socket)?;
+    let (throttle, unread) = Throttle::open(attempts, now());
     match unread {
         None => {}
         Some(Unread::Rewritten) => say!(
             Priority::Warning,
-            "the failed attempts in {} could not be read: locked out for the window, \
-             and written anew so",
-            asked.failures.display()
+            "the failed attempts in {} could not be read: every account waits an hour, \
+             and the file is written anew so",
+            attempts.display()
         ),
         Some(Unread::Unwritten(unkept)) => say!(
             Priority::Error,
-            "the failed attempts in {} could not be read: locked out for the window; {}",
-            asked.failures.display(),
+            "the failed attempts in {} could not be read: every account waits an hour; {}",
+            attempts.display(),
             atomos_error::said(&unkept)
         ),
     }
@@ -145,7 +200,8 @@ fn run(asked: &Asked) -> Result<(), Error> {
     let daemon = Arc::new(Daemon {
         passwd: PathBuf::from(PASSWD),
         confdir: None,
-        lockout: Mutex::new(lockout),
+        throttle: Mutex::new(throttle),
+        list,
         sessions: Box::new(Sessions {
             address: SYSTEM_BUS.to_owned(),
         }),
@@ -153,7 +209,13 @@ fn run(asked: &Asked) -> Result<(), Error> {
         answer_within: ANSWER_WITHIN,
         step_within: STEP_WITHIN,
         identify: Box::new(move |stream, people, greeter| {
-            server::identified(stream, people, greeter, &Roots::machine(), &hush)
+            server::identified(
+                stream,
+                people,
+                greeter,
+                (&Roots::machine(), caller::ROOT),
+                &hush,
+            )
         }),
         served: AtomicUsize::new(0),
         running: Arc::default(),
@@ -165,7 +227,7 @@ fn run(asked: &Asked) -> Result<(), Error> {
     say!(
         Priority::Info,
         "serving io.atomos.Login on {}",
-        asked.socket.display()
+        socket.display()
     );
     // Ready once the socket is bound and served, and not before: the
     // greeter's unit is ordered after this one, and connects at once.
@@ -181,7 +243,12 @@ fn main() -> ExitCode {
         println!("{}", atomos_version::Identity::of(env!("CARGO_BIN_NAME")));
         return ExitCode::SUCCESS;
     }
-    match asked(&arguments).and_then(|asked| run(&asked)) {
+    let served = match asked(&arguments) {
+        Ok(Asked::Verify { socket }) => return verified(&socket),
+        Ok(Asked::Serve { socket, attempts }) => run(&socket, &attempts),
+        Err(error) => Err(error),
+    };
+    match served {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
             say!(Priority::Error, "{}", atomos_error::said(&error));

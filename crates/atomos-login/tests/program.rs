@@ -17,15 +17,16 @@ use atomos_testkit::timeout::Timeout;
 
 const PROGRAM: &str = env!("CARGO_BIN_EXE_atomos-login");
 
-/// What the failures file is when the program starts.
+/// What the attempts' file is when the program starts.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Failures {
     /// None yet: no failure at all.
     Missing,
-    /// Something that is no list of times: locked out, and written anew.
+    /// Something that is no list of runs: every account waits, and the file
+    /// is written anew.
     Broken,
-    /// A directory where the file belongs: locked out, and not to be
-    /// written anew.
+    /// A directory where the file belongs: every account waits, and it is
+    /// not to be written anew.
     Directory,
 }
 
@@ -43,12 +44,12 @@ fn served(failures: Failures) {
         .tempdir()
         .expect("a directory");
     let socket = directory.path().join("socket");
-    let kept = directory.path().join("failures");
+    let kept = directory.path().join("attempts");
     // A stale socket of an earlier run is taken away.
     std::fs::write(&socket, "stale").expect("stale");
     match failures {
         Failures::Missing => {}
-        Failures::Broken => std::fs::write(&kept, "not a time\n").expect("broken"),
+        Failures::Broken => std::fs::write(&kept, "not a run\n").expect("broken"),
         Failures::Directory => std::fs::create_dir(&kept).expect("a directory"),
     }
     // systemd's side of the readiness protocol, the test's.
@@ -56,7 +57,7 @@ fn served(failures: Failures) {
     let mut child = Command::new(PROGRAM)
         .arg("--socket")
         .arg(&socket)
-        .arg("--failures")
+        .arg("--attempts")
         .arg(&kept)
         .env("NOTIFY_SOCKET", directory.path().join("notify"))
         .stderr(Stdio::piped())
@@ -74,7 +75,10 @@ fn served(failures: Failures) {
             .recv_timeout(Timeout::Start.duration())
             .expect("a line");
         let (priority, end) = if failures == Failures::Broken {
-            (4, "locked out for the window, and written anew so")
+            (
+                4,
+                "every account waits an hour, and the file is written anew so",
+            )
         } else {
             (3, "Is a directory (os error 21)")
         };
@@ -147,7 +151,9 @@ fn a_command_line_not_as_it_is_to_be_is_refused() {
     for arguments in [
         &[][..],
         &["--socket", "/a"][..],
-        &["--failures", "/a", "--socket", "/b"][..],
+        &["--attempts", "/a", "--socket", "/b"][..],
+        &["verify"][..],
+        &["verify", "--attempts", "/a"][..],
     ] {
         let out = Run::new(PROGRAM)
             .args(arguments)
@@ -156,7 +162,8 @@ fn a_command_line_not_as_it_is_to_be_is_refused() {
         assert_eq!(out.status.code(), Some(1), "{arguments:?}");
         assert_eq!(
             String::from_utf8_lossy(&out.stderr),
-            "<3>atomos-login: usage: atomos-login --socket PATH --failures PATH\n"
+            "<3>atomos-login: usage: atomos-login --socket PATH --attempts PATH | atomos-login \
+             verify --socket PATH\n"
         );
     }
 }
@@ -176,8 +183,8 @@ fn a_socket_that_cannot_be_bound_is_said() {
             .args([
                 "--socket".as_ref(),
                 socket.as_os_str(),
-                "--failures".as_ref(),
-                directory.path().join("failures").as_os_str(),
+                "--attempts".as_ref(),
+                directory.path().join("attempts").as_os_str(),
             ])
             .output()
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));

@@ -35,7 +35,8 @@ What is built and what still waits is said at the end, plainly.
 
 - **The login daemon**, `atomos-login`: the only part that sees a
   password. It lists the machine's people, runs PAM's transaction for an
-  account, counts every failed attempt against the machine's lockout, and
+  account, holds every answer to the project's password policy (decision
+  0270), counts every failed attempt against its account's run, and
   asks systemd to start the session of the person it authenticated. It
   starts no process of its own as anybody.
 - **The greeter**: GNOME's login screen in look and behaviour, a GTK 4
@@ -68,7 +69,7 @@ parameters and its errors.
 | Method | Who | What |
 | --- | --- | --- |
 | `ListPeople` | the greeter | the persons who may log in: account and name |
-| `Begin(account?)` | the greeter, naming a person; a lock screen, naming none or its own | starts PAM's transaction; the first step |
+| `Begin(account?)` | the greeter, or root's programs through PAM, naming a person; a lock screen, naming none or its own | starts PAM's transaction; the first step |
 | `Answer(answer)` | the caller of `Begin` | the answer to the step's prompt; the next step |
 | `Cancel` | the caller of `Begin` | ends the transaction; no guess spent |
 | `StartSession` | the greeter | starts the session of the person it authenticated |
@@ -77,7 +78,8 @@ A step carries the lines PAM's modules said since the last one, and the
 prompt to answer -- a password, or a visible answer; no prompt means the
 person is authenticated. An authentication that fails says which way:
 `AuthenticationFailed` (a wrong password, or an account that may not log in
-now), `LockedOut` with the seconds until the next attempt is taken,
+now), `LockedOut` with the seconds until the account's next attempt is
+taken -- a wait, never a lock for good --
 `Unavailable` where it failed closed.
 
 **Who is answered** is the kernel's and logind's word, never the
@@ -93,8 +95,12 @@ its whole tree is in the scope and none is in the unit's own group. The
 scope is not delegated, so no process of the session can make a group of
 its own below it, and roles cannot be told apart by their groups.
 
-So the daemon answers **a session's leader**, and nobody else:
+So the daemon answers **a session's leader**, and root, and nobody else:
 
+- root, the user every program of the machine's own that asks PAM runs
+  as -- `login` on a console, polkit's helper -- through
+  `atomos-login verify` (below); it may begin for any person, and never
+  start a session;
 - the greeter is the leader of a session of class `greeter` opened
   through `atomos-greeter`, running as the greeter's account;
 - a lock screen is the leader of a session of class `user` opened through
@@ -105,7 +111,7 @@ connection to the role it starts, the greeter or the lock screen, as it
 hands each role its own pre-connected Wayland socket (desktop-quality
 SE-17). The panel, an input method and an app run in the same session, but
 none of them is its leader, so none can ask whether a password is right or
-spend the machine's guesses. The pidfd names the process that connected
+spend a person's guesses. The pidfd names the process that connected
 for as long as it is open, and the process must still be there once it is
 judged, so a reused number passes nothing. Every connection that is not
 answered is closed at once, unanswered, and why is written to the journal.
@@ -157,7 +163,8 @@ running when the daemon is stopped ignores systemd's `SIGTERM` and is
 ended by the `SIGKILL` that follows for what is left of the unit. The
 helpers `pam_unix` runs end within a moment of their own.
 
-PAM is told who asks: `PAM_RUSER` is the greeter's account or the
+PAM is told who asks: `PAM_RUSER` is `root` for a program through
+`verify`, and otherwise the greeter's account or the
 person's whose lock screen asks, so `pam_unix`'s line of each failure
 tells the greeter from a lock screen.
 
@@ -165,18 +172,74 @@ PAM's binding is `atomos_syscall::pam` (DQ-12): Linux-PAM declared by hand
 in `atomos-syscall`'s `raw` module under its preconditions PAM-1 to PAM-5,
 the conversation PAM calls back its one function of more than one call.
 
-## The lockout
+## One judge for every way in
 
-At most **four failed attempts an hour, for the whole machine** -- every
-account and every caller together -- as the storage design gives
-atomos's own PAM step (§7.6, roadmap M6.27): below the six an hour the TPM
-forgives, so that typing errors never raise the dictionary-attack counter
-a person's data and the PIN will share once the TPM verifies the
-password.
+A password is judged in one place, the daemon, whichever way a person
+comes: the greeter, a lock screen, a text console or a polkit prompt. The greeter and the lock screen speak to it themselves. Every
+program of the machine's own that asks PAM -- `login` on a console and
+polkit's helper `polkit-agent-helper-1`; there is no `sudo`, no `su` and
+nothing set-user-ID on an atomos machine, as elevation is `run0` and polkit
+(Q-364) -- has its `auth` handed to it by one line of its PAM stack:
 
-- A wrong password, an unknown account and a module's own limit count; a
-  cancelled attempt, an account refused for another reason and a failure
-  of the system's do not.
+```text
+auth  required  pam_exec.so  expose_authtok seteuid stdout quiet /usr/libexec/atomos-login verify --socket /run/atomos-login/io.atomos.Login
+```
+
+`pam_exec` asks the password through the program's own conversation and
+writes it -- `seteuid` running `verify` with the effective user of the
+program that loaded the stack, which is root for both -- followed by a NUL,
+to `atomos-login verify`'s standard input;
+`PAM_USER` names the account. `verify` takes the NUL off, begins for that
+account as root, answers the daemon's one password prompt with it, and
+exits with what the daemon said: 0 authenticated, 1 refused, 2 waits (the
+seconds on standard output, which `stdout` shows the person), 3 the daemon
+could not be reached or failed closed. Every exit but 0 fails the stack:
+nothing in it may fall through to `pam_unix`, or a console would be the
+weaker door. A second prompt, or a visible one, is never answered from one
+typed password: `verify` cancels and refuses.
+
+So there is one rate-limit state, one list, one normal form and one PAM
+transaction for all of them; the daemon's own stack, `atomos-login`, is the
+one that reads the shadow file. SSH stays keys only and asks no password.
+Wiring these stacks into an image waits with the daemon's wiring (below,
+roadmap M6.29).
+
+## The policy at the door
+
+Every answer is taken in its **normal form** (Unicode NFKC) before PAM sees
+it, so that a password typed on another keyboard, or with an accent typed
+apart, is the same password; a password is set in that form too (decision
+0270). The rest of the policy -- the length, the list, the project's and
+the person's names -- is held where a password is set; at the door an
+answer is only right or wrong.
+
+A right password that is on **the list of compromised passwords** this
+release ships (`atomos-password-policy`) still lets the person in -- the
+evidence is that others know it, and keeping the person out helps nobody --
+but the daemon says so in the step's notes, *change it now*, and writes a
+warning to the journal naming the account and never the password. The
+forced change follows once a person can change their password at the
+machine (roadmap M6.29).
+
+## The wait after failures
+
+**Five failures in a row on one account are free; then each next attempt
+waits**, from 30 s, doubling with each further failure, up to an hour; a
+day without a failure forgets the run, and the right password ends it.
+There is no permanent lock: a guesser who tries without end gets some two
+dozen tries a day on one account, and the person is never locked out for
+good (NIST SP 800-63B-4 §3.2.2; decision 0270). Anybody at the machine's
+screen or console can make an account wait, by typing wrong passwords for
+it -- that is the price of one count for every way in, which NIST accepts
+-- but never for more than an hour at a time, and the right password,
+once the wait is over, ends the run. The
+TPM's own dictionary-attack budget, once the TPM verifies the password,
+is the person's datasets' concern (roadmap M6.27), and is kept below its
+own threshold there.
+
+- A wrong password counts; an account that is no person's is answered
+  `NoSuchPerson` before any answer, and spends nothing; a cancelled attempt, an
+  account refused for another reason and a failure of the system's do not.
 - An answer is **counted as a failure before PAM sees it**, as the TPM's
   own dictionary-attack counter counts an authorization before checking
   it. The failure is on the disk first, the file and its directory
@@ -185,17 +248,20 @@ password.
   counted: no guess is ever free.
 - A failure that cannot be written is never made into a guess: the answer
   is refused as `Unavailable`. That fails closed, and the daemon's state
-  directory is the unit's own, so it does not happen in practice.
-- Four answers handed at once take the four places, so parallel
+  directory is the unit's own, so it does not happen in practice. A
+  success that cannot be written still lets the person in.
+- Answers handed at once each take their place first, so parallel
   connections buy no extra guesses. A caller that begins and never answers
-  holds none: connections left waiting at a prompt cannot lock the owner
-  out.
-- The failures are kept in `/var/lib/atomos-login/failures`, written whole
-  by a rename: a restart of the daemon or of the machine buys no attempt. A
-  file that cannot be read is taken as the limit reached when it is read
-  -- the lockout fails closed -- and written anew so: the machine is free
-  again a window later, rather than locked at every start.
+  spends none.
+- The runs are kept in `/var/lib/atomos-login/attempts`, one line per
+  account, written whole by a rename: a restart of the daemon or of the
+  machine buys no attempt. A file that cannot be read makes **every
+  account wait an hour** from when it is read -- the throttle fails closed
+  -- and is written anew so: the machine is free again an hour later,
+  rather than at every start.
 - A clock set back counts the failures it put in the future as now.
+- The greeter, every lock screen and every program through `verify` count
+  against the one run of the account they name.
 
 ## The daemon's unit, at the baseline
 
@@ -204,7 +270,7 @@ The daemon runs as a **service account of its own**, `atomos-login`
 hashes itself: no root, no capability, and no set-group-id helper
 (`unix_chkpwd`, which `NoNewPrivileges` would void anyway). It reaches only
 Unix sockets (`RestrictAddressFamilies=AF_UNIX`, no network), keeps its
-failures in its state directory and its socket in its runtime directory,
+attempts in its state directory and its socket in its runtime directory,
 and starts a session only where polkit allows it:
 `org.freedesktop.systemd1.manage-units` for `atomos-desktop@*.service`,
 `start` alone, for the account `atomos-login` alone.
@@ -225,6 +291,10 @@ greeter's unit is ordered after it.
   `StartLimitIntervalSec=60`) its `OnFailure=` starts one getty on a fixed
   console. A unit property says this rather than code of the daemon's,
   which the decision's wording ("the login daemon starts one getty") meant.
+  That console's `login` asks the daemon too, through `verify` (decision
+  0270 §3): where the daemon itself does not run, it lets nobody in.
+  Whether recovery keeps another way in is the owner's call, open; until
+  then an administrator reaches such a machine over SSH by key (Q-178).
 - **The kiosk** logs in automatically, with no password: its session unit
   starts at boot. Whether that start goes through the daemon (M22.15's
   wording) or stays the kiosk's own unit, as today, is open (below).
@@ -233,8 +303,10 @@ greeter's unit is ordered after it.
 
 Built (2026-12-21): the daemon (`atomos-login`) with its Varlink interface,
 the caller check by logind session (`atomos-peer`'s `session`), PAM's
-transaction and its fail-closed cases, the lockout, the session start
-through systemd; Linux-PAM's binding in `atomos-syscall`; a fuzz target for
+transaction and its fail-closed cases, the session start through systemd;
+since 2026-12-22 (decision 0270) the password policy at the door, the
+per-account wait in place of the machine's lockout, root's `verify` for
+programs through `pam_exec`; Linux-PAM's binding in `atomos-syscall`; a fuzz target for
 the greeter's calls (`read_login_call`); the DQ-3 spike's QEMU test, which
 judges a real kiosk session with the caller check's matcher.
 
@@ -244,8 +316,12 @@ Waiting, each its own block:
    session unit is on develop: the template `atomos-desktop@.service`, the
    greeter's unit and account, the daemon's unit and its account, the PAM services, the polkit rule and polkit itself with its
    hardening drop-in, `desktop:` for more than one person, and the QEMU
-   cases (a wrong password, the lockout, the session starting as the right
-   person only).
+   cases (a wrong password, the wait, the session starting as the right
+   person only); the console's and polkit's stacks handed to `verify`; a
+   password stack that refuses every program setting a password, so that a
+   password is changed through the daemon alone; and, as this wiring's
+   acceptance, the QEMU claims that a weak password is refused at the
+   console and in the greeter alike and that their count is one (M6.29).
 2. **The greeter**, GTK 4 with GNOME's look, its window tests and goldens.
 3. **The compositor's greeter mode**: no public listener, one supervised
    greeter client, the compositor ending when the greeter ends; and in both

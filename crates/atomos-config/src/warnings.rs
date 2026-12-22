@@ -252,6 +252,11 @@ entries! {
     /// machine stops it.
     BRAKE_RAISED = "brake-raised", Security, Held, Configuration, Some("limit, by its field and window -- `brake.deletions per hour`"),
         "A limit of the velocity brake is raised above atomos's default";
+    /// A minimum length of a person's password below the standard's 15
+    /// (decision 0270): right only where every login also asks a second
+    /// factor.
+    PASSWORDS_BELOW_STANDARD = "passwords-below-standard", Security, Held, Configuration, None,
+        "A person's password may be shorter than the standard's fifteen characters";
     /// One administrator for a project of more than ten machines, or for a
     /// machine that hosts services or serves networks (decision 0097): no
     /// second pair of eyes for an approval of the velocity brake.
@@ -412,6 +417,11 @@ entries! {
     /// shipper its certificate, or a class's device (roadmap M7.5).
     UNBUILT_TELEMETRY = "unbuilt-telemetry", Unbuilt, Held, Configuration, None,
         "The machine does not ship its journal to the project's receiver";
+    /// A project's password policy, which no image holds yet: nothing lays
+    /// the login daemon or a way to set a person's password (decision
+    /// 0270, roadmap M6.29).
+    UNBUILT_PASSWORD_POLICY = "unbuilt-password-policy", Unbuilt, Held, Configuration, None,
+        "The project's password policy is not held on the machine yet";
     /// The Debian this atomos builds on nears the end of its support, or
     /// passed it (round 15's 3.5, decision 0044).
     DEBIAN_SUPPORT_ENDING = "debian-support-ending", Build, Operational, Operation, None,
