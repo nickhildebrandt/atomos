@@ -119,6 +119,22 @@ fn a_machine_without_a_pool_keeps_its_journal_in_memory_for_ninety_days() {
     );
 }
 
+/// The journal's messages are the operational kind of the one catalogue of
+/// findings (decision 0154, decision 0256), and an identifier names one
+/// entry of it: no message of the journal is named as an entry of the
+/// configuration's catalogue is (technique: equivalence over every name of
+/// both; the oracle is the uniqueness of an identifier, CONTRIBUTING §6a).
+#[test]
+fn each_message_of_the_journal_is_named_apart_from_every_finding() {
+    for message in atomos_journal::message::MESSAGES {
+        assert!(
+            atomos_config::warnings::entry(message.name).is_none(),
+            "{} names a finding of the configuration's catalogue too",
+            message.name
+        );
+    }
+}
+
 #[test]
 fn a_machine_with_a_pool_keeps_it_on_the_first_in_a_dataset_nothing_runs_from() {
     let image = build(&format!("{WITH_A_POOL}journal:\n  keep: 30d\n"), &Nothing);

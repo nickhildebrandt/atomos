@@ -26,6 +26,10 @@ atomos-error = { workspace = true }
 # alone (decision 0225): the latency claims are the fluidity harness's
 # measure, taken on hardware.
 atomos-frametrace = { workspace = true }
+# Each record said to the machine's journal as an entry of the one
+# standard (decision 0256): its catalogue's message, its fields, journald's
+# native protocol written by its one writer.
+atomos-journal = { workspace = true }
 # The kernel's mount table, read by its one reader (§5d rule 28): where
 # the ESP the boot loader started from is mounted, for the rollback.
 atomos-mounts = { workspace = true }

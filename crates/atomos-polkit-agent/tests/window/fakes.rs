@@ -162,6 +162,18 @@ impl World {
     }
 }
 
+/// A journal whose entries a test reads back: each its priority and its
+/// message.
+struct Kept(Rc<RefCell<Vec<String>>>);
+
+impl atomos_journal::Journal for Kept {
+    fn record(&mut self, entry: &atomos_journal::entry::Entry<'_>) {
+        self.0
+            .borrow_mut()
+            .push(format!("{}{}", entry.priority, entry.message));
+    }
+}
+
 /// The lines the journal was told, each with its priority.
 #[derive(Clone, Default)]
 pub(crate) struct Said {
@@ -171,8 +183,7 @@ pub(crate) struct Said {
 impl Said {
     /// A journal that keeps what it is told.
     pub(crate) fn journal(&self) -> Journal {
-        let lines = self.lines.clone();
-        Rc::new(move |priority, text| lines.borrow_mut().push(format!("{priority}{text}")))
+        Rc::new(RefCell::new(Kept(self.lines.clone())))
     }
 
     /// Every line told so far.
