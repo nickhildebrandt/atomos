@@ -1,0 +1,119 @@
+# 0285 -- The command-line standard, written and held by the grammar
+
+**Date:** 2026-12-22 · **Status:** accepted 2026-12-22 at the
+coordinator's intake (the standardscli block; R12-3) · **Amends:**
+[0133](0133-the-installer-lays-out-the-disk-s-own-sectors.md)'s `install`
+clause: `--yes=<machine>` (CLI-056) · **Paragraphs:** §5d "A crate" rule 4,
+§6b, §10 · roadmap M3.39, M3.40 · **Relates:** Q-422, Q-501, Q-452, decision 0028,
+decision 0071, decision 0082, decision 0133, decision 0259, decision 0279 (draft)
+
+## Context
+
+The owner asked on 2026-12-13 for one uniform command line, by a written
+standard and a check in CI ([Q-422](../QUESTIONS.md)), and on 2026-12-16
+adopted the review that completes it "as proposed", the enforcement first
+([Q-501](../QUESTIONS.md)). Neither the standard nor its check existed on
+`develop` six days later: the records cited `docs/cli/standard.md`, which
+no commit had written, and roadmap rows M3.39 and M3.40 stood at 0 %.
+
+Measured on `develop` (`73472ece6`, the architecture review's fifth round):
+40 commands, 150 flag declarations under 68 long names, 24 of the 28 names
+used on more than one command with help texts that differ, the project
+named in five ways, ten commands with hidden positionals and a usage line
+written by hand, `--json` on two commands as a flag of their own. And the
+grammar's tests read help as data: `tests/says.rs` found the commands by
+scraping `--help`, with a floor of ten.
+
+## Decision
+
+1. **The book.** [`docs/cli/standard.md`](../cli/standard.md) is the
+   standard: each rule with a stable identifier, `CLI-<n>`, its level, its
+   source and its check with the check's class (decision 0279, draft, §1
+   and §2); the closed lists -- top-level verbs, nouns, verbs, the objects
+   a positional names and their ordered pair, the vocabulary every name is
+   made of, the common flags -- as tables; the exit-code table;
+   the review checklist for what no check holds. The identifiers continue
+   the review's; a withdrawn rule keeps its row.
+2. **The tree test.** `atomos_cli::command_line::standard` holds the
+   book's lists as constants and its mechanical rules as `Check`s over the
+   grammar, `atomos_cli::command_line::command()`: thirteen checks over
+   eighteen rules. Each check declares the rules it verifies (its
+   `verifies`, the trace decision 0259 writes `Verifies:` on every test,
+   which the tests here carry too) and its class --
+   positive, a property of the whole tree, or for CLI-030 a security
+   invariant with its reason -- and the grammars that break it, each with
+   every departure it must find there and no other; a test proves every
+   check on them and on one grammar that keeps every rule. A second test
+   holds the book's tables and the constants equal, and the book's `tree`
+   rules exactly the checks' rules, with their class.
+3. **The gaps list.** `ci/cli-standard-gaps.tsv` names every departure of
+   today's grammar, in decision 0279's debt-row form; the tree test fails
+   a departure not listed and a row no departure needs, so the list only
+   shrinks.
+4. **The surface file.** `docs/cli/surface.txt`, every command, positional
+   and flag with its form, written from the grammar and held by a golden
+   test (`ATOMOS_BLESS=1` writes it), so that a change to the command line
+   is a diff of that file and two branches changing one command meet there.
+5. **Every command line shown is parsed.** Every `$ atomos ...` line of
+   `docs/` (the records of decisions, measurements and plans aside), of the
+   manual and of every command's help is read as a shell reads it and
+   parsed by the grammar (`tests/documented.rs`); the README's commands are
+   read by the same reader (`tests/readme.rs`); `tests/says.rs` walks the
+   grammar for its commands.
+6. **The program's run is the library's.** `src/main.rs` parses and hands
+   over to `atomos_cli::program::run`; the command modules are the
+   library's, the grammar is `atomos_cli::command_line`. §5d's rule 4 of
+   "A crate" says so for a command-line tool, ahead of the program shape
+   (M3.85).
+
+**Details decided here.** `doctor` is a top-level verb (Q-318 names
+`atomos doctor`). `restore` is the verb of the noun `backup` (`backup
+restore`, `backup accept`), as the adopted review's details have it.
+`installer` is a noun (decision 0133), and `image` is none. `check` is no
+verb: `vault check` becomes `vault verify`, `settings check` becomes
+`validate --settings`. A positional names its object from a closed list of
+twelve, and two positionals are the one ordered pair `<FROM> <TO>`. A
+name's words come from a closed vocabulary -- words, five acronyms and
+`admin` -- so that CLI-004 is a property of every name and a new word is
+a change review reads against the glossary and CLI-028 and CLI-029
+(no negation, no unit), which no list of forbidden words could hold. A
+verb no table has counts as changing state, and so must rehearse, until
+it has its row. `promote` and `replace` (M5.30) and the nouns `site` and
+`machine` come with the blocks that build their commands. The surface rule is CLI-095: the review's CLI-090 collided with
+the 2026-12-13 language rule of that number. CLI-031 is a construction of
+M3.41's: clap's `env` feature is off, so no variable can be declared
+beside its flag yet. `docs/cli.md` stays where it is until M3.46
+rewrites it from real runs as `docs/cli/README.md`: moving it now would
+change some seventy links for a page about to be rewritten.
+
+## Alternatives not taken
+
+- **A text lint in stage 1** (M3.40's "`lint` check", the review's "no
+  `override_usage`, no `hide = true`, no `alias`" over the sources). The
+  owner, 2026-12-22: no check that something is not written. Each such
+  rule is a property of the built grammar the tree test reads: a hidden
+  positional, an alias, a prefix the parser takes.
+- **The book generated from the constants, or the constants read from the
+  book at run time.** Generated prose loses the reasons; a book read by
+  the program puts a Markdown parser into it. Both are written, and a test
+  holds them equal.
+- **Lists of forbidden words** (negations, units, secrets) as positive
+  checks. A list of what must not appear is a symptom scan; the
+  vocabulary states what a name is made of. CLI-030 alone keeps such a
+  list, declared a security invariant with its reason: a value on the
+  command line is readable by every user from `/proc/<pid>/cmdline`.
+- **A gaps row per rule, not per place.** One row for "no command takes
+  `--dry-run`" would have to grow back into rows as each command is
+  mended; a row per place shrinks with each.
+- **Moving `docs/cli.md` under `docs/cli/` now** (M3.39): above.
+
+## Consequences
+
+- Every block that adds or changes a command meets the tree test: a
+  departure is mended, or the review reads a new row.
+- 15-clisecrets, 26-clicontract, 27-clilayers and 29-findingsmodel cite
+  these identifiers and take the rows they mend out of the list; the four
+  rules of a run (CLI-026/030, CLI-041, CLI-044, CLI-056) are theirs to
+  hold by run tests.
+- 01-standardsregistry reads each check's declared rules and class; until
+  it lands, the book's check column is the registry.

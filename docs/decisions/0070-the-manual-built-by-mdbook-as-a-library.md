@@ -126,7 +126,9 @@ entry point, with this block's pages (decision 0071).
   spacing mandoc reads without a warning; with the package block's every
   operand shown, which `--help` leaves out where the usage line names it
   already -- and which the manual's command reference now shows too, the
-  two lists of commands being one, `atomos_cli::documented`.
+  two lists of commands being one, `atomos_cli::documented`
+  (*amended 2026-12-22*, decision 0285: now
+  `atomos_cli::command_line::documented`).
 - **`cargo xtask manual check`** holds the pages to the grammar, as it
   holds the reference, by calling the same function; it writes none.
 
