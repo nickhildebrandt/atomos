@@ -152,7 +152,10 @@ impl Broker {
     /// shut down -- after which nothing can connect, and systemd starts the
     /// broker again. A failure of one connection or one timer is said, and
     /// ends that alone.
-    pub fn serve_once(&mut self, journal: &mut dyn Write) -> Result<(), std::io::Error> {
+    pub fn serve_once(
+        &mut self,
+        journal: &mut dyn atomos_journal::Journal,
+    ) -> Result<(), std::io::Error> {
         for ready in self.wait()? {
             match ready {
                 Ready::Listener => self.accept(journal),
@@ -210,7 +213,7 @@ impl Broker {
     }
 
     /// A connection accepted, judged, and taken or closed.
-    fn accept(&mut self, journal: &mut dyn Write) {
+    fn accept(&mut self, journal: &mut dyn atomos_journal::Journal) {
         let stream = match atomos_syscall::net::accept(&self.listener).and_then(readied) {
             Ok(stream) => {
                 if let Some((priority, line)) = self.backoff.accepted(SOCKET) {
@@ -248,7 +251,7 @@ impl Broker {
         &mut self,
         judged: &atomos_peer::Judged<usize>,
         stream: UnixStream,
-        journal: &mut dyn Write,
+        journal: &mut dyn atomos_journal::Journal,
     ) {
         let uid = judged.user().uid();
         let connection = self.next;
@@ -274,7 +277,7 @@ impl Broker {
 
     /// A record that came on a connection, answered; or the connection's
     /// end.
-    fn receive(&mut self, connection: Connection, journal: &mut dyn Write) {
+    fn receive(&mut self, connection: Connection, journal: &mut dyn atomos_journal::Journal) {
         let Some(stream) = self.connections.get(&connection) else {
             return;
         };
@@ -336,7 +339,7 @@ impl Broker {
 
     /// A connection that ended, from its end or the broker's: forgotten,
     /// and its wake with it.
-    fn end(&mut self, connection: Connection, journal: &mut dyn Write) {
+    fn end(&mut self, connection: Connection, journal: &mut dyn atomos_journal::Journal) {
         let effects = self.table.closed(connection);
         self.connections.remove(&connection);
         self.carry_out(effects, journal);
@@ -345,7 +348,7 @@ impl Broker {
     /// A person's timer expired: closed, and the wake spent. The timers
     /// come first in a wait, so the one that expired is the one armed: no
     /// record or end of a connection read since replaced or closed it.
-    fn expired(&mut self, uid: u32, journal: &mut dyn Write) {
+    fn expired(&mut self, uid: u32, journal: &mut dyn atomos_journal::Journal) {
         self.timers.remove(&uid);
         self.table.spent(uid);
         say(
@@ -357,7 +360,7 @@ impl Broker {
 
     /// Does what the table asks, where it asks for no timer -- or where
     /// one the kernel will not set is said and spent, and nothing more.
-    fn carry_out(&mut self, effects: Vec<Effect>, journal: &mut dyn Write) {
+    fn carry_out(&mut self, effects: Vec<Effect>, journal: &mut dyn atomos_journal::Journal) {
         for effect in effects {
             self.carry_out_one(effect, journal);
         }
@@ -366,7 +369,7 @@ impl Broker {
     /// Does one thing the table asks: false for a timer the kernel would
     /// not set, said, its person's wake spent and their earlier timer
     /// closed -- no wake is held that the kernel does not hold.
-    fn carry_out_one(&mut self, effect: Effect, journal: &mut dyn Write) -> bool {
+    fn carry_out_one(&mut self, effect: Effect, journal: &mut dyn atomos_journal::Journal) -> bool {
         match effect {
             Effect::Arm { uid, at } => match armed(at, self.clock) {
                 Ok(timer) => {
@@ -461,6 +464,14 @@ enum Refused {
 
 /// Says `text` to the journal at `priority`: the one place the broker
 /// writes a line (§5d rule 27).
-pub fn say(journal: &mut dyn Write, priority: Priority, text: impl std::fmt::Display) {
-    let _ = writeln!(journal, "{priority}atomos-wake: {text}");
+#[track_caller]
+pub fn say(
+    journal: &mut dyn atomos_journal::Journal,
+    priority: Priority,
+    text: impl std::fmt::Display,
+) {
+    journal.record(&atomos_journal::entry::Entry::new(
+        priority,
+        &format!("atomos-wake: {text}"),
+    ));
 }

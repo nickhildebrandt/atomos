@@ -11,11 +11,15 @@
 #![forbid(unsafe_code)]
 
 #[expect(
-    clippy::print_stderr,
     clippy::print_stdout,
     reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
 )]
 fn main() {
+    // It ends when its work is done, often right after its last line:
+    // journald learns a datagram's unit from its sender's /proc, which an
+    // ended process no longer has, and a stream's as it is opened (decision
+    // 0256).
+    let _ = atomos_journal::keep_the_stream();
     let arguments: Vec<String> = std::env::args().skip(1).collect();
     if atomos_version::asked(&arguments) {
         println!("{}", atomos_version::Identity::of(env!("CARGO_BIN_NAME")));
@@ -29,8 +33,7 @@ fn main() {
         until,
         &mut noticed,
     );
-    let (out, said, code) = atomos_pools::told(&noticed, answered);
+    let (out, code) = atomos_pools::told(&noticed, answered, &mut atomos_journal::Process);
     print!("{out}");
-    eprint!("{said}");
     std::process::exit(code);
 }

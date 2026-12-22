@@ -19,9 +19,8 @@ use atomos_scand::serving::{self, IDLE, say};
 use atomos_scand::usb::{Announcements, Machine};
 
 #[expect(
-    clippy::disallowed_methods,
     clippy::print_stdout,
-    reason = "a program inside an image answers the unit that runs it on its standard streams -- its version, its journal lines -- never a person (CONTRIBUTING.md §6b)"
+    reason = "a program inside an image answers the unit that runs it on its standard streams -- its version -- never a person (CONTRIBUTING.md §6b)"
 )]
 fn main() -> ExitCode {
     // Which atomos made it, its one argument `--version` (decision 0068).
@@ -30,7 +29,7 @@ fn main() -> ExitCode {
         println!("{}", atomos_version::Identity::of(env!("CARGO_BIN_NAME")));
         return ExitCode::SUCCESS;
     }
-    let journal = &mut std::io::stderr();
+    let journal = &mut atomos_journal::Process;
     if !words.is_empty() {
         say(
             journal,
@@ -61,7 +60,7 @@ fn main() -> ExitCode {
         Service::new(
             Network::multicast(),
             keys::Store::at(Path::new(keys::FILE)),
-            Box::new(std::io::stderr()),
+            Box::new(atomos_journal::Process),
         )
         .with_usb(Machine::own()),
     );
