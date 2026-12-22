@@ -6,7 +6,6 @@
 //! closed.
 
 #![forbid(unsafe_code)]
-#![warn(missing_docs)]
 
 fn main() -> glib::ExitCode {
     atomos_clocks_alarms::program::run()

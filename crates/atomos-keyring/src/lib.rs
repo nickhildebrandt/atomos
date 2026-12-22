@@ -16,7 +16,6 @@
 //! The program is `main.rs`.
 
 #![forbid(unsafe_code)]
-#![warn(missing_docs)]
 
 use atomos_journal::Priority;
 

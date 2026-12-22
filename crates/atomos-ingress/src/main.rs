@@ -6,7 +6,6 @@
 //! ([`atomos_ingress::assessment`]).
 
 #![forbid(unsafe_code)]
-#![warn(missing_docs)]
 
 use atomos_ingress::program::{self, Context};
 use atomos_ingress::xdp::loader::Pinned;

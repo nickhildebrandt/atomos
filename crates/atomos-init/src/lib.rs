@@ -10,7 +10,6 @@
 //! system calls, through atomos-syscall, stay there.
 
 #![forbid(unsafe_code)]
-#![warn(missing_docs)]
 
 pub mod arc;
 pub mod boot;

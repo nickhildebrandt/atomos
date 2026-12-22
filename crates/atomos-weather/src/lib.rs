@@ -18,7 +18,6 @@
 //! `data/ui/` bind to them.
 
 #![forbid(unsafe_code)]
-#![warn(missing_docs)]
 
 pub mod application;
 pub mod clock;

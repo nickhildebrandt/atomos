@@ -22,7 +22,6 @@
 //! them but is asynchronous (CONTRIBUTING §14): so this is atomos's own.
 
 #![forbid(unsafe_code)]
-#![warn(missing_docs)]
 
 pub mod client;
 pub mod connection;

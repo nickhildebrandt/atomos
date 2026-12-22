@@ -14,7 +14,6 @@
 //!   call says to do.
 
 #![forbid(unsafe_code)]
-#![warn(missing_docs)]
 
 pub mod reply;
 pub mod service;

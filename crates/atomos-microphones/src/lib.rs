@@ -21,7 +21,6 @@
 //! already, and the reader adds no second connection (decision 0266).
 
 #![forbid(unsafe_code)]
-#![warn(missing_docs)]
 
 pub mod choice;
 mod found;

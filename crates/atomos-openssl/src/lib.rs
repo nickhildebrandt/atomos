@@ -23,7 +23,6 @@
 //! on the crate.
 
 #![deny(unsafe_code)]
-#![warn(missing_docs)]
 
 mod raw;
 

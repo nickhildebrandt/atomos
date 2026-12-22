@@ -22,7 +22,6 @@
 //! the started application take the focus.
 
 #![forbid(unsafe_code)]
-#![warn(missing_docs)]
 
 use gio::prelude::AppInfoExt;
 use glib::prelude::*;

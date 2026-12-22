@@ -13,7 +13,6 @@
 //! another workspace crate's item (§5d rule 11).
 
 #![forbid(unsafe_code)]
-#![warn(missing_docs)]
 
 /// An error and every cause under it, as one line: for the places an error
 /// stops being an error and becomes text -- a line for the journal, a

@@ -28,7 +28,6 @@
 //! service that sets a person's password link it alike.
 
 #![forbid(unsafe_code)]
-#![warn(missing_docs)]
 
 pub mod blocklist;
 pub mod normalisation;

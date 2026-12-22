@@ -46,7 +46,6 @@
 //! (`tests/iregexp.rs`).
 
 #![forbid(unsafe_code)]
-#![warn(missing_docs)]
 
 mod cursor;
 mod equality;

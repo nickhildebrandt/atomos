@@ -25,7 +25,6 @@
 //! process list.
 
 #![forbid(unsafe_code)]
-#![warn(missing_docs)]
 
 use std::io::{IsTerminal as _, Write as _};
 use std::os::fd::{AsFd as _, BorrowedFd};

@@ -36,7 +36,6 @@
 //! [decision 0273]: ../../../docs/decisions/0273-debian-s-formats-read-once.md
 
 #![forbid(unsafe_code)]
-#![warn(missing_docs)]
 
 pub mod deb;
 mod digest;

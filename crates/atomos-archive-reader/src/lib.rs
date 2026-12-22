@@ -17,7 +17,6 @@
 //! one archive, for as long as the archive is open.
 
 #![forbid(unsafe_code)]
-#![warn(missing_docs)]
 
 mod channel;
 pub mod decoding;

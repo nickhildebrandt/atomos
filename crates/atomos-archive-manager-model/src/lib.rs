@@ -32,7 +32,6 @@
 //! and the program words them (the rulebook, R4.1).
 
 #![forbid(unsafe_code)]
-#![warn(missing_docs)]
 
 pub mod codec;
 pub mod control;

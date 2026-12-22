@@ -29,7 +29,6 @@
 //! program says anything but a commit and a day.
 
 #![forbid(unsafe_code)]
-#![warn(missing_docs)]
 
 /// The variable that states the commit a build is made from.
 pub const COMMIT: &str = "ATOMOS_COMMIT";

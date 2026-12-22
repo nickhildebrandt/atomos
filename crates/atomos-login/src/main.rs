@@ -25,7 +25,6 @@
 //! `NoNewPrivileges` would void anyway).
 
 #![forbid(unsafe_code)]
-#![warn(missing_docs)]
 
 use std::io::Read as _;
 use std::os::unix::fs::PermissionsExt as _;

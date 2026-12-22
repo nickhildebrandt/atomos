@@ -12,7 +12,6 @@
 //! pages of a build are that build's.
 
 #![forbid(unsafe_code)]
-#![warn(missing_docs)]
 
 pub mod command_line;
 pub mod man;

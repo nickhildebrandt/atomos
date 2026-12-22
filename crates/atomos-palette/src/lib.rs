@@ -14,7 +14,6 @@
 //! may all reach it (CONTRIBUTING §11, the licence boundary's one way).
 
 #![forbid(unsafe_code)]
-#![warn(missing_docs)]
 
 /// libadwaita's accent colours, as it draws them (`adw-accent-color.c`,
 /// `adw_accent_color_to_rgba`): each with the name GSettings'

@@ -59,7 +59,6 @@
 //! placed in, never by a unit's name.
 
 #![forbid(unsafe_code)]
-#![warn(missing_docs)]
 
 pub mod answer;
 pub mod clock;

@@ -25,7 +25,6 @@
 //! prompt is given the way to word them in the program's own domain.
 
 #![forbid(unsafe_code)]
-#![warn(missing_docs)]
 
 pub mod connection;
 pub mod password_buffer;

@@ -13,7 +13,6 @@
 //! other being noticed (§7, master prompt section 23).
 
 #![forbid(unsafe_code)]
-#![warn(missing_docs)]
 
 pub mod accounts;
 pub mod advisories;

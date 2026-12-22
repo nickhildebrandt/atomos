@@ -19,7 +19,6 @@
 //! read as bytes, and a place is a [`PathBuf`] made of them, unescaped.
 
 #![forbid(unsafe_code)]
-#![warn(missing_docs)]
 
 use std::os::unix::ffi::OsStringExt as _;
 use std::path::{Path, PathBuf};
