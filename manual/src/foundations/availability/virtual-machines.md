@@ -161,7 +161,7 @@ machine.
 - A virtual machine is the same machine type as a PC, with UEFI, Secure
   Boot under the project's keys and a TPM, here a virtual one. Its vault opens
   by its virtual TPM like any machine's. Its disk is written by the
-  installer in the format its hypervisor takes, as
+  installer as one raw image every hypervisor imports, as
   [Deliver a virtual machine](../../guides/installing/deliver-a-virtual-machine.md)
   is to describe.
 - On a cluster, virtual machines run through KubeVirt and are treated like

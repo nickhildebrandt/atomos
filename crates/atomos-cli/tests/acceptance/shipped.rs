@@ -18,7 +18,7 @@ use atomos_testkit::received::Received;
 use atomos_testkit::timeout::Timeout;
 
 use super::booted::tail;
-use super::building::built_answering;
+use super::building::{built_answering, its_raw_disk};
 use super::kept::vault_secret;
 use super::login::logged_in_as;
 use super::vaulted::{PASSPHRASE, admitted};
@@ -129,13 +129,13 @@ pub(crate) fn shipping_built(at: &Path, receiver: &str) -> Built {
     let machine = at.join(MACHINE);
     std::fs::copy(fixture.join(MACHINE), &machine).expect("the machine");
     admitted(at.as_os_str());
-    let disk = built_answering(
+    built_answering(
         at,
         &machine.display().to_string(),
         (true, None),
         &[PASSPHRASE],
     );
-    assert_eq!(&disk[..4], b"QFI\xfb", "what came out is a qcow2 disk");
+    its_raw_disk(at);
     let own = vault_secret(at, "passphrase_shipped");
     assert_ne!(own, PASSPHRASE, "the machine's passphrase is its own");
     let keys = at.join("atomos.project.keys");

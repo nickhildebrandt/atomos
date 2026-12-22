@@ -341,10 +341,10 @@ impl Onto {
         }
     }
 
-    /// The file at `at`, which `what` -- a virtual machine's disk, in a
-    /// format of its own (decision 0141) -- is written into: found and
-    /// opened as every destination is, and refused where it is a device,
-    /// which no format but the disk itself is written onto. Nothing is
+    /// The file at `at`, which `what` -- a virtual machine's disk, or the
+    /// descriptor VMware reads it through (decision 0141) -- is written
+    /// into: found and opened as every destination is, and refused where it
+    /// is a device, which a hypervisor imports no file from. Nothing is
     /// written to it yet.
     ///
     /// # Errors
@@ -366,8 +366,8 @@ impl Onto {
     }
 }
 
-/// A file a disk is written into in a format of its own, found and opened
-/// as [`Onto`] finds it, and not written to yet.
+/// A file a virtual machine's disk or its descriptor is written into, found
+/// and opened as [`Onto`] finds it, and not written to yet.
 #[derive(Debug)]
 pub(crate) enum IntoFile {
     /// A regular file there, opened: emptied and written through what was
@@ -1187,7 +1187,7 @@ pub(crate) mod tests {
     #[test]
     fn a_file_that_cannot_be_emptied_is_said_and_one_that_can_is_empty() {
         let directory = tempfile::tempdir().expect("a directory");
-        let at = directory.path().join("runner.qcow2");
+        let at = directory.path().join("runner.img");
         std::fs::write(&at, b"what it held").expect("written");
         // Opened for reading alone, it cannot be cut short.
         let read_only = std::fs::File::open(&at).expect("opened");

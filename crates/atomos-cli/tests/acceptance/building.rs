@@ -143,10 +143,11 @@ pub(crate) fn output(at: &Path, ending: &str) -> PathBuf {
 
 /// `atomos build`, as the image ships; and, for a test, the image made from it
 /// for one -- what `atomos test` makes, made by the function it makes it with,
-/// [`atomos_engine::deliver::tested`] (Q-184). What a machine here is started
-/// from: for a UKI, the test image's; for a disk, [`started_from`], an
-/// overlay of the disk as the build wrote it that holds its ESP again
-/// around the test image's UKI.
+/// [`atomos_engine::deliver::tested`] (Q-184): the UKI, or the test image.
+/// What a machine here is started from: for a UKI, the test image's; for a
+/// virtual machine, [`started_from`], an overlay of the disk as the
+/// installer wrote it ([`its_raw_disk`]) that holds its ESP again around the
+/// test image's UKI.
 ///
 /// The harness boots what it builds itself, rather than through `atomos
 /// test`: what it asks of a machine -- a passphrase on the serial line, a
@@ -287,7 +288,10 @@ fn takes_updates(source: &Path) -> bool {
 /// with `typed` on its standard input, held to its record, and `test` as
 /// [`built`] says. A virtual machine's disk written from it by the
 /// installer, as its operator writes it ([`installer_written`], decision
-/// 0141): what is answered for one is its disk, `image.qcow2`.
+/// 0141): the one raw image every hypervisor imports, `image.img`
+/// ([`its_raw_disk`]), which a test of it starts from beneath an overlay of
+/// its own ([`started_from`]) -- never read into memory, a disk of
+/// gibibytes.
 fn built_by(build: Run, (at, configuration): (&Path, &str), test: bool, typed: &[&str]) -> Vec<u8> {
     let build = if typed.is_empty() {
         build
@@ -322,7 +326,7 @@ fn built_by(build: Run, (at, configuration): (&Path, &str), test: bool, typed: &
     the_rescue_shell_runs(&bytes, at);
     let source = Path::new(env!("CARGO_MANIFEST_DIR")).join(configuration);
     let disk = a_virtual_machine(&source).map(|machine| {
-        let disk = output(at, "qcow2");
+        let disk = output(at, "img");
         installer_written(
             at,
             (&source, &machine),
@@ -330,9 +334,8 @@ fn built_by(build: Run, (at, configuration): (&Path, &str), test: bool, typed: &
         );
         disk
     });
-    let read = |disk: &Path| std::fs::read(disk).expect("the disk the installer wrote");
     if !test {
-        return disk.as_deref().map_or(bytes, read);
+        return bytes;
     }
     let fitted = signed_as_built(
         at,
@@ -345,16 +348,71 @@ fn built_by(build: Run, (at, configuration): (&Path, &str), test: bool, typed: &
         )
         .unwrap_or_else(|why| panic!("the image made from it for a test: {why}")),
     );
-    let Some(disk) = disk else {
-        return fitted;
-    };
-    around(
-        &started_from(at),
-        &fitted,
-        &listed_on(&disk),
-        Starting::Disk(&disk),
+    if let Some(disk) = disk {
+        around(
+            &started_from(at),
+            &fitted,
+            &listed_on(&disk),
+            Starting::Disk(&disk),
+        );
+    }
+    fitted
+}
+
+/// The disk the installer wrote of the virtual machine built in `at`, as
+/// [`built`] has it written: the one raw image every hypervisor imports
+/// (Q-427), read as one.
+pub(crate) fn its_raw_disk(at: &Path) -> PathBuf {
+    let disk = output(at, "img");
+    assert_eq!(
+        atomos_image::read::image(&disk)
+            .unwrap_or_else(|why| panic!("the disk the installer wrote: {why}"))
+            .format,
+        atomos_image::read::Format::Raw,
+        "what came out is a raw disk"
     );
-    read(&disk)
+    disk
+}
+
+/// The raw disk at `image` copied to `copy` as sparse as it is -- its data
+/// stretches copied where they lie, its holes left holes -- with the first
+/// `from` in its data made `to`, of the same length: a disk of gibibytes
+/// read and written for the few hundred megabytes it holds.
+pub(crate) fn tampered_copy(image: &Path, copy: &Path, (from, to): (&[u8], &[u8])) {
+    use std::os::unix::fs::FileExt as _;
+
+    use atomos_syscall::fs::{SeekFrom, seek};
+    // Read in pieces of 16 MiB, each overlapping the one before by what
+    // `from` could span across their edge.
+    const PIECE: u64 = 16 << 20;
+    assert_eq!(from.len(), to.len(), "the same length");
+    let source = std::fs::File::open(image).expect("the image");
+    let length = source.metadata().expect("the image").len();
+    let target = std::fs::File::create(copy).expect("a writable copy");
+    target.set_len(length).expect("as long as the image");
+    let mut found = None;
+    let mut at = 0;
+    while let Ok(data) = seek(&source, SeekFrom::Data(at)) {
+        let hole = seek(&source, SeekFrom::Hole(data)).expect("a hole at the end");
+        let mut from_here = data;
+        while from_here < hole {
+            let take = (hole - from_here).min(PIECE + from.len() as u64);
+            let mut piece = vec![0; usize::try_from(take).expect("in memory")];
+            source.read_exact_at(&mut piece, from_here).expect("read");
+            if found.is_none() {
+                found = piece
+                    .windows(from.len())
+                    .position(|window| window == from)
+                    .map(|offset| from_here + offset as u64);
+            }
+            target.write_all_at(&piece, from_here).expect("written");
+            from_here += take.min(PIECE);
+        }
+        at = hole;
+    }
+    let found = found.expect("the claim is in the image, as the UKI carries it");
+    target.write_all_at(to, found).expect("written");
+    target.sync_all().expect("synced");
 }
 
 /// The name of the machine of the configuration at `source`, where it is a
@@ -379,9 +437,10 @@ pub(crate) fn a_virtual_machine(source: &Path) -> Option<String> {
 
 /// `atomos installer write` of the virtual machine `machine`, of the file
 /// `source`, from its build in `at` -- signed with the db key in `at/keys`
-/// -- into `disk`, in the format its ending names and laid out in `sector`
-/// sectors, `--sector-size` given only where they are not 512 (decision
-/// 0141): what it said, once it wrote the disk. The build is handed over
+/// -- into `disk`, a raw disk's file, the descriptor VMware reads it
+/// through written beside it, laid out in `sector` sectors, `--sector-size`
+/// given only where they are not 512 (decision 0141 as amended, Q-427): what
+/// it said, once it wrote the disk. The build is handed over
 /// under the machine's name, as `atomos build` names its files where no
 /// `--output` is given: each file of it linked as `<machine>.<ending>` in
 /// `at/built`.
@@ -413,7 +472,7 @@ pub(crate) fn installer_written(
                 .unwrap_or_else(|why| panic!("{} linked: {why}", file.display()));
         }
     }
-    // Under a second a disk, in every format and sector size (measurement
+    // Under a second a disk, in either sector size (measurement
     // 0130): a minute is the bound.
     let write = crate::common::atomos(released::alone())
         .args([
