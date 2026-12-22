@@ -1,0 +1,8 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 1c42ccd929c5e9b5fe1199293d977a382930daeceba2151c6de9c1e1ad6a7c87 # drawn under the earlier a_path and a_home, where it shrank to path = "~///", home = "/home/ann/"; that input is pinned by a_run_of_separators_after_a_tilde_collapses_once_for_all
+cc a9564386f122f7181193f70bec0775835bd22dbbe748cf2322dec382fc63e76f # drawn under an earlier strategy, where it shrank to path = "", home = "/home/ann//"; that input (as "~") is pinned by a_run_of_separators_after_a_tilde_collapses_once_for_all

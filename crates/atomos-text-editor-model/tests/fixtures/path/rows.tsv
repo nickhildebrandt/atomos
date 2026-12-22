@@ -14,7 +14,9 @@ collapse	"/home/ann/it's here"	"/home/ann"	"~/it's here"
 collapse	"/home/ann/$HOME"	"/home/ann"	"~/$HOME"	
 collapse	"/home/ann/a b/c"	"/home/ann"	"~/a b/c"	
 collapse	"/home/ann/notes"	"/home/ann/"	"~/notes"	
-collapse	"/home/ann"	"/home/ann/"	"/home/ann"	
+collapse	"/home/ann/"	"/home/ann/"	"~/"	
+collapse	"/home/ann//"	"/home/ann"	"~//"	
+collapse	"/home/ann//notes"	"/home/ann/"	"~/notes"	
 collapse	"/etc"	"/"	"~/etc"	
 collapse	"/"	"/"	"~/"	
 expand	"/etc"	"/home/ann"	"/etc"	
@@ -31,4 +33,9 @@ expand	"~/notes"	"/home/ann"	"/home/ann/notes"	upstream: "/home/ann/~/notes" (~ 
 expand	"~"	"/home/ann"	"/home/ann"	upstream: "/home/ann/~" (~ is expanded; upstream's quotes kept it)
 expand	"~/"	"/home/ann"	"/home/ann/"	upstream: "/home/ann/~/" (~ is expanded; upstream's quotes kept it)
 collapse	"/etc"	""	"/etc"	upstream: "~/etc" (an empty home directory collapses nothing)
+collapse	"/home/ann"	"/home/ann/"	"~/"	upstream: "/home/ann" (a home directory is matched by its name, without its trailing separators, and what follows the name is kept, so that a collapsed path collapses to itself)
+collapse	"/home/ann//"	"/home/ann/"	"~//"	upstream: "~/" (a home directory is matched by its name, without its trailing separators, and what follows the name is kept, so that a collapsed path collapses to itself)
+collapse	"/home/ann///"	"/home/ann/"	"~///"	upstream: "~//" (a home directory is matched by its name, without its trailing separators, and what follows the name is kept, so that a collapsed path collapses to itself)
+collapse	"/home/ann/notes"	"/home/ann//"	"~/notes"	upstream: "/home/ann/notes" (a home directory is matched by its name, without its trailing separators, and what follows the name is kept, so that a collapsed path collapses to itself)
+collapse	"~///"	"/home/ann/"	"~///"	upstream: "~/~///" (~ is expanded before the path is collapsed)
 expand	"'quoted"	"/home/ann"	"/home/ann/'quoted"	upstream: "/home/ann" (glibc's wordexp splits the quoted path into an empty word and the rest)
