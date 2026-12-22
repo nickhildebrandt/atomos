@@ -218,6 +218,7 @@ fn serve<S: session::Screen + 'static>(
     // compositor cleanly, socket removed, however soon they come.
     let mut event_loop = session::event_loop(&mut session, socket, signals)?;
     serve_interfaces(&event_loop.handle(), bus)?;
+    say(Priority::Info, &session.machine().said());
     // Said at once: what starts the compositor waits for this line.
     say(
         Priority::Info,

@@ -4,13 +4,17 @@
 //! panics, a panic as a client's objects are destroyed, a client that never
 //! stops writing, one that makes objects past the bound, and a panic inside
 //! the backend itself. Each test has a well-behaved client beside the
-//! hostile one and asks it, after, whether it is still served.
+//! hostile one and asks it, after, whether it is still served. Where a
+//! test needs a machine that takes the compositor's processor time -- a
+//! thrashing one -- the control group's stalls are a file of the test's,
+//! which the handlers advance by what the machine took of their time.
 //!
 //! The clients speak the wire by hand: a hostile client is one no library
 //! would let a program be, and what it sends is what the test says.
 
 use std::io::{ErrorKind, Read as _, Write as _};
 use std::os::unix::net::UnixStream;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -18,7 +22,8 @@ use atomos_syscall::thread;
 use atomos_syscall::time::{self, ClockId};
 use atomos_testkit::timeout::Timeout;
 use atomos_testkit::wire;
-use atomos_wayland::clients::{Clients, Dropped, Error, RECOUNT};
+use atomos_wayland::clients::machine::Machine;
+use atomos_wayland::clients::{Clients, Dropped, Error, Judged, RECOUNT};
 use atomos_wayland::quota;
 use atomos_wayland_protocols::wayland::server::wl_compositor::{self, WlCompositor};
 use atomos_wayland_protocols::wayland::server::wl_data_device_manager::{
@@ -41,6 +46,13 @@ struct Hostile {
     /// How long a region's `add` keeps the compositor busy: a request a
     /// client can make cost.
     add: Duration,
+    /// How long making a region keeps it busy: an allocation, which on a
+    /// thrashing machine is the kernel's reclaim.
+    make: Duration,
+    /// Where the machine is one that stalls: its control group's
+    /// `memory.pressure`, what of a request's time is the machine's, and
+    /// the stalls so far.
+    stalling: Option<Stalling>,
     /// How a region's destruction fails.
     destroy: Failure,
     /// How an output's `release` fails.
@@ -51,6 +63,95 @@ struct Hostile {
     outputs: Vec<(DisplayHandle, WlOutput)>,
     /// The types a data source was offered.
     offered: usize,
+}
+
+/// A machine that takes a part of the compositor's processor time, as a
+/// thrashing one does: the kernel reclaiming memory on the compositor's
+/// thread, its stall counted as it goes, and the thread's time in the
+/// kernel with it.
+struct Stalling {
+    /// The control group's `memory.pressure`, the test's own.
+    pressure: PathBuf,
+    /// The dispatching thread's `stat`, the test's own.
+    task: PathBuf,
+    /// The part of the dispatching thread's processor time that is the
+    /// machine's, in hundredths.
+    percent: u32,
+    /// The thread's clock when the machine began to take its part.
+    since: Option<Duration>,
+    /// The thread's clock when the stall was last said.
+    said: Duration,
+    /// How often it was said: the thread is said to be on processor 0 and
+    /// 1 in turn, as the scheduler moves a thread.
+    times: usize,
+}
+
+impl Stalling {
+    /// A machine whose control group's stalls and dispatching thread --
+    /// the calling one -- are in `directory`, taking `percent` of that
+    /// thread's processor time from its first request on.
+    fn new(directory: &Path, percent: u32) -> (Machine, Self) {
+        let tasks = directory.join("task");
+        let task = tasks.join(thread::gettid().expect("own").as_raw_nonzero().to_string());
+        std::fs::create_dir_all(&task).expect("made");
+        let mut stalling = Self {
+            pressure: directory.join("memory.pressure"),
+            task: task.join("stat"),
+            percent,
+            since: None,
+            said: Duration::ZERO,
+            times: 0,
+        };
+        stalling.say(Duration::ZERO);
+        let machine = Machine::at(
+            directory.join("no-stat"),
+            tasks,
+            Some(stalling.pressure.clone()),
+        );
+        (machine, stalling)
+    }
+
+    /// Says the machine's part of the thread's clock, `now`, at most once
+    /// a millisecond of it.
+    fn took(&mut self, now: Duration) {
+        let since = *self.since.get_or_insert(now);
+        if now.saturating_sub(self.said) >= Duration::from_millis(1) {
+            self.said = now;
+            self.say(now.saturating_sub(since) * self.percent / 100);
+        }
+    }
+
+    /// Says the control group stalled `total` in all, and the thread spent
+    /// as long in the kernel, as the kernel writes them: each file replaced
+    /// whole, so that no reader sees half of it.
+    fn say(&mut self, total: Duration) {
+        self.times += 1;
+        let fields = |count: usize| vec!["0"; count].join(" ");
+        for (path, text) in [
+            (
+                &self.task,
+                format!(
+                    "1 (compositor) R {} {} {} {} 0 0\n",
+                    fields(11),
+                    total.as_millis() / 10,
+                    fields(23),
+                    self.times % 2
+                ),
+            ),
+            (
+                &self.pressure,
+                format!(
+                    "some avg10=0.00 avg60=0.00 avg300=0.00 total={}\n\
+                     full avg10=0.00 avg60=0.00 avg300=0.00 total=0\n",
+                    total.as_micros()
+                ),
+            ),
+        ] {
+            let written = path.with_extension("new");
+            std::fs::write(&written, text).expect("written");
+            std::fs::rename(&written, path).expect("replaced");
+        }
+    }
 }
 
 /// How a handler of the tests' compositor fails.
@@ -85,6 +186,26 @@ impl Failure {
     }
 }
 
+impl Hostile {
+    /// Keeps the compositor busy for `cost` of the processor's time, which
+    /// is what the deadline counts, however loaded the machine; on a
+    /// machine that stalls, its part of the thread's time said as it goes.
+    fn busy(&mut self, cost: Duration) {
+        let clock = ClockId::ThreadCpuTime(thread::gettid().expect("own"));
+        let began = used(clock);
+        loop {
+            let now = used(clock);
+            if let Some(stalling) = &mut self.stalling {
+                stalling.took(now);
+            }
+            if now.saturating_sub(began) >= cost {
+                break;
+            }
+            std::hint::spin_loop();
+        }
+    }
+}
+
 /// The processor time `clock` counted.
 fn used(clock: ClockId) -> Duration {
     let read = time::clock_gettime(clock).expect("read");
@@ -114,7 +235,7 @@ impl GlobalDispatch<WlCompositor, ()> for Hostile {
 
 impl Dispatch<WlCompositor, ()> for Hostile {
     fn request(
-        _: &mut Self,
+        state: &mut Self,
         _: &Client,
         _: &WlCompositor,
         request: wl_compositor::Request,
@@ -125,6 +246,7 @@ impl Dispatch<WlCompositor, ()> for Hostile {
         match request {
             wl_compositor::Request::CreateRegion { id } => {
                 init.init(id, ());
+                state.busy(state.make);
             }
             other => panic!("the tests' clients never ask {other:?}"),
         }
@@ -142,13 +264,7 @@ impl Dispatch<WlRegion, ()> for Hostile {
         _: &mut DataInit<'_, Self>,
     ) {
         if let wl_region::Request::Add { .. } = request {
-            // Busy for this much of the processor's time, which is what the
-            // deadline counts, however loaded the machine.
-            let clock = ClockId::ThreadCpuTime(thread::gettid().expect("own"));
-            let began = used(clock);
-            while used(clock).saturating_sub(began) < state.add {
-                std::hint::spin_loop();
-            }
+            state.busy(state.add);
         }
     }
 
@@ -261,6 +377,17 @@ struct Served {
 
 impl Served {
     fn new(state: Hostile) -> Self {
+        // A machine that takes nothing, none of its sources there: what a
+        // loaded machine takes is the subject of the tests that say one.
+        let none = Path::new("/nonexistent/atomos-wayland-test");
+        Self::on(
+            state,
+            Machine::at(none.join("stat"), none.join("task"), None),
+        )
+    }
+
+    /// The display, its clients' time judged on `machine`.
+    fn on(state: Hostile, machine: Machine) -> Self {
         let display = Display::<Hostile>::new().expect("a display");
         let handle = display.handle();
         let _compositor = handle.create_global::<Hostile, WlCompositor, ()>(6, ());
@@ -269,7 +396,7 @@ impl Served {
         Self {
             display,
             state,
-            clients: Clients::new().expect("the deadline's thread"),
+            clients: Clients::on(machine).expect("the deadline's thread"),
             busy: Duration::ZERO,
         }
     }
@@ -546,6 +673,29 @@ fn a_destructor_that_fails_after_its_client_failed_is_said_as_such() {
     assert!(still_served(&mut served, &mut well, NEXT));
 }
 
+/// Writes `requests` to `client` again and again until its socket takes no
+/// more, as a client that never stops writing has it whenever it is read:
+/// the bytes written.
+fn filled(client: &mut UnixStream, requests: &[u8]) -> usize {
+    client.set_nonblocking(true).expect("non-blocking");
+    let mut queued = 0_usize;
+    loop {
+        let mut rest = requests;
+        while !rest.is_empty() {
+            match client.write(rest) {
+                Ok(wrote) => {
+                    queued += wrote;
+                    rest = &rest[wrote..];
+                }
+                Err(error) => {
+                    assert_eq!(error.kind(), ErrorKind::WouldBlock);
+                    return queued;
+                }
+            }
+        }
+    }
+}
+
 /// What one `wl_region.add` costs the tests' compositor where a test makes
 /// it costly: far more than writing it costs the client.
 const COSTLY: Duration = Duration::from_micros(100);
@@ -569,24 +719,8 @@ fn a_client_that_never_stops_writing_is_ended_once_a_dispatch_uses_its_budget() 
     // second of the compositor's processor time, more than one dispatch may
     // use -- what a client that never stops writing has queued whenever it
     // is read.
-    hostile.set_nonblocking(true).expect("non-blocking");
     let adds = additions(FIRST, 256).concat();
-    let mut queued = 0_usize;
-    'full: loop {
-        let mut rest = adds.as_slice();
-        while !rest.is_empty() {
-            match hostile.write(rest) {
-                Ok(wrote) => {
-                    queued += wrote;
-                    rest = &rest[wrote..];
-                }
-                Err(error) => {
-                    assert_eq!(error.kind(), ErrorKind::WouldBlock);
-                    break 'full;
-                }
-            }
-        }
-    }
+    let queued = filled(&mut hostile, &adds);
     let backlog = COSTLY * u32::try_from(queued / 24).expect("few");
     assert!(backlog > quota::DISPATCH_TIME * 2, "{backlog:?} queued");
     // One turn: the deadline ends the dispatch at its budget and discards
@@ -595,10 +729,11 @@ fn a_client_that_never_stops_writing_is_ended_once_a_dispatch_uses_its_budget() 
     let used = served.timed_turn();
     let dropped = served.clients.take_dropped();
     assert!(
-        matches!(dropped.as_slice(), [Dropped::Overran { pid: Some(_) }]),
+        matches!(dropped.as_slice(), [Dropped::Overran { pid: Some(_), judged }]
+            if judged.used >= quota::DISPATCH_TIME && judged.own >= quota::JUDGED_TIME),
         "{dropped:?}"
     );
-    let bound = quota::DISPATCH_TIME + quota::DISPATCH_TIME / 16 + COSTLY * 4096 / 24;
+    let bound = quota::DISPATCH_TIME + quota::DISPATCH_TIME / 8 + COSTLY * 4096 / 24;
     assert!(
         used >= quota::DISPATCH_TIME && used <= bound + quota::DISPATCH_TIME / 8,
         "the dispatch used {used:?}, bound {bound:?}, of a backlog of {backlog:?}"
@@ -642,8 +777,9 @@ fn a_client_that_writes_in_bursts_is_ended_once_they_use_the_budget_within_the_w
     served.turn().expect("a turn");
     let dropped = served.clients.take_dropped();
     assert!(
-        matches!(dropped.as_slice(), [Dropped::Hogged { pid: Some(_), used }]
-            if *used > quota::DISPATCH_TIME && *used < quota::DISPATCH_TIME * 2),
+        matches!(dropped.as_slice(), [Dropped::Hogged { pid: Some(_), judged }]
+            if judged.used > quota::DISPATCH_TIME && judged.used < quota::DISPATCH_TIME * 2
+                && judged.own >= quota::JUDGED_TIME),
         "{dropped:?}"
     );
     // Gone, and the other one served as before.
@@ -834,4 +970,244 @@ fn a_client_that_hangs_up_is_forgotten() {
     served.turn().expect("a turn");
     assert_eq!(served.clients.len(), 0);
     assert_eq!(served.clients.take_dropped(), []);
+}
+
+#[test]
+fn a_client_whose_dispatches_a_thrashing_machine_took_is_served_on() {
+    // A machine whose control group thrashes: each of the client's two
+    // dispatches reads twice the budget on the thread's clock, every bit
+    // of it the kernel's work for the machine -- the desktop's QEMU test
+    // saw 286 ms for a dispatch of two small requests. Neither the
+    // deadline nor the window ends it.
+    let directory = tempfile::tempdir().expect("a directory");
+    let (machine, stalling) = Stalling::new(directory.path(), 100);
+    let mut served = Served::on(
+        Hostile {
+            add: quota::DISPATCH_TIME * 2,
+            stalling: Some(stalling),
+            ..Hostile::default()
+        },
+        machine,
+    );
+    let mut innocent = served.connect();
+    innocent
+        .write_all(&bind(COMPOSITOR, "wl_compositor", 6))
+        .expect("written");
+    innocent
+        .write_all(&wire::message(BOUND, CREATE_REGION, &[FIRST]))
+        .expect("written");
+    served.turn().expect("a turn");
+    for callback in [FIRST + 1, FIRST + 2] {
+        innocent
+            .write_all(&additions(FIRST, 1).concat())
+            .expect("written");
+        let used = served.timed_turn();
+        assert!(used >= quota::DISPATCH_TIME * 2, "{used:?}");
+        assert_eq!(served.clients.take_dropped(), []);
+        assert!(still_served(&mut served, &mut innocent, callback));
+    }
+}
+
+#[test]
+fn a_flood_on_a_loaded_machine_is_ended_once_its_own_time_used_the_budget() {
+    // Half of each costly request's processor time the machine's, and a
+    // socket full of them: the dispatch is cut once the last quarter of the
+    // budget was the client's own, the machine's half left out.
+    let directory = tempfile::tempdir().expect("a directory");
+    let (machine, stalling) = Stalling::new(directory.path(), 50);
+    let mut served = Served::on(
+        Hostile {
+            add: COSTLY,
+            stalling: Some(stalling),
+            ..Hostile::default()
+        },
+        machine,
+    );
+    let mut well = served.connect();
+    let mut hostile = served.connect();
+    hostile
+        .write_all(&bind(COMPOSITOR, "wl_compositor", 6))
+        .expect("written");
+    hostile
+        .write_all(&wire::message(BOUND, CREATE_REGION, &[FIRST]))
+        .expect("written");
+    served.turn().expect("a turn");
+    // A socket buffer of them: 7,500 requests, each of 100 us on the clock,
+    // half of it the machine's.
+    let _queued = filled(&mut hostile, &additions(FIRST, 256).concat());
+    let used = served.timed_turn();
+    let dropped = served.clients.take_dropped();
+    let [
+        Dropped::Overran {
+            pid: Some(_),
+            judged,
+        },
+    ] = dropped.as_slice()
+    else {
+        panic!("{dropped:?}");
+    };
+    // Of the part measured, about half the machine's: the clock ran on past
+    // the budget for the client's own quarter.
+    assert!(judged.own >= quota::JUDGED_TIME, "{judged:?}");
+    assert!(judged.measured >= judged.own + judged.own / 2, "{judged:?}");
+    assert!(
+        judged.used >= quota::DISPATCH_TIME + quota::JUDGED_TIME / 2 && used >= judged.used,
+        "{judged:?}, {used:?}"
+    );
+    assert_eq!(served.clients.len(), 1);
+    assert!(still_served(&mut served, &mut well, NEXT));
+}
+
+#[test]
+fn a_client_in_bursts_on_a_loaded_machine_is_ended_by_its_own_time_in_the_window() {
+    // Bursts of 150 ms on the clock, half of it the machine's: the window
+    // ends the client once what it used as its own within it reached the
+    // last quarter of the budget.
+    let directory = tempfile::tempdir().expect("a directory");
+    let (machine, stalling) = Stalling::new(directory.path(), 50);
+    let mut served = Served::on(
+        Hostile {
+            add: COSTLY,
+            stalling: Some(stalling),
+            ..Hostile::default()
+        },
+        machine,
+    );
+    let mut well = served.connect();
+    let mut hostile = served.connect();
+    hostile
+        .write_all(&bind(COMPOSITOR, "wl_compositor", 6))
+        .expect("written");
+    hostile
+        .write_all(&wire::message(BOUND, CREATE_REGION, &[FIRST]))
+        .expect("written");
+    served.turn().expect("a turn");
+    let burst = additions(FIRST, 1500).concat();
+    let mut ended = None;
+    for _ in 0..3 {
+        hostile.write_all(&burst).expect("written");
+        let used = served.timed_turn();
+        assert!(used < quota::DISPATCH_TIME, "{used:?}");
+        let dropped = served.clients.take_dropped();
+        if let [Dropped::Hogged { judged, .. }] = dropped.as_slice() {
+            ended = Some(*judged);
+            break;
+        }
+        assert_eq!(dropped, []);
+        std::thread::sleep(Duration::from_millis(250));
+        served.turn().expect("a turn");
+    }
+    let judged: Judged = ended.expect("ended by its window");
+    assert!(judged.used > quota::DISPATCH_TIME, "{judged:?}");
+    assert!(judged.own >= quota::JUDGED_TIME, "{judged:?}");
+    assert!(judged.measured >= judged.own + judged.own / 2, "{judged:?}");
+    assert_eq!(served.clients.len(), 1);
+    assert!(still_served(&mut served, &mut well, NEXT));
+}
+
+#[test]
+fn a_client_that_makes_objects_on_a_machine_that_takes_all_its_time_is_ended_by_their_bound() {
+    // The threat a budget of the client's own time leaves open: a client
+    // whose requests make the compositor allocate until the machine
+    // reclaims, all of its time the machine's. Written without a pause, it
+    // keeps the compositor far past the budget, and the budget never ends
+    // it -- the objects' bound does.
+    let directory = tempfile::tempdir().expect("a directory");
+    let (machine, stalling) = Stalling::new(directory.path(), 100);
+    let mut served = Served::on(
+        Hostile {
+            make: Duration::from_micros(10),
+            stalling: Some(stalling),
+            ..Hostile::default()
+        },
+        machine,
+    );
+    let mut well = served.connect();
+    let mut hostile = served.connect();
+    hostile
+        .write_all(&bind(COMPOSITOR, "wl_compositor", 6))
+        .expect("written");
+    let regions = u32::try_from(quota::OBJECTS - 2).expect("ids");
+    let made: Vec<u8> = (FIRST..FIRST + regions)
+        .flat_map(|id| wire::message(BOUND, CREATE_REGION, &[id]))
+        .chain(additions(FIRST, RECOUNT).concat())
+        .collect();
+    hostile.set_nonblocking(true).expect("non-blocking");
+    let mut used = Duration::ZERO;
+    let mut at = 0;
+    let since = Instant::now();
+    let dropped = loop {
+        if let Some(rest) = made.get(at..).filter(|rest| !rest.is_empty()) {
+            match hostile.write(rest) {
+                Ok(wrote) => at += wrote,
+                Err(error) => assert_eq!(error.kind(), ErrorKind::WouldBlock),
+            }
+        }
+        used += served.timed_turn();
+        let dropped = served.clients.take_dropped();
+        if !dropped.is_empty() {
+            break dropped;
+        }
+        assert!(
+            since.elapsed() < Timeout::Answer.duration(),
+            "no client was dropped"
+        );
+    };
+    assert!(used > quota::DISPATCH_TIME * 2, "{used:?}");
+    assert_eq!(
+        dropped,
+        [Dropped::Objects {
+            pid: Some(i32::try_from(std::process::id()).expect("a pid")),
+            objects: quota::OBJECTS + 1
+        }]
+    );
+    assert_eq!(served.clients.len(), 1);
+    assert!(still_served(&mut served, &mut well, NEXT));
+}
+
+#[test]
+fn a_client_whose_window_fell_back_is_measured_anew_once_it_nears_the_budget_again() {
+    // Bursts of 150 ms on a machine that takes nothing: the first makes the
+    // client watched; a window later it fell back, and a dispatch ends its
+    // watch; the next burst makes it watched again, and the one after is
+    // ended by its window, measured from that burst on alone.
+    let directory = tempfile::tempdir().expect("a directory");
+    let (machine, stalling) = Stalling::new(directory.path(), 0);
+    let mut served = Served::on(
+        Hostile {
+            add: COSTLY,
+            stalling: Some(stalling),
+            ..Hostile::default()
+        },
+        machine,
+    );
+    let mut hostile = served.connect();
+    hostile
+        .write_all(&bind(COMPOSITOR, "wl_compositor", 6))
+        .expect("written");
+    hostile
+        .write_all(&wire::message(BOUND, CREATE_REGION, &[FIRST]))
+        .expect("written");
+    served.turn().expect("a turn");
+    let burst = additions(FIRST, 1500).concat();
+    hostile.write_all(&burst).expect("written");
+    served.turn().expect("a turn");
+    std::thread::sleep(quota::DISPATCH_WINDOW + quota::DISPATCH_WINDOW / 8);
+    assert!(still_served(&mut served, &mut hostile, FIRST + 1));
+    for _ in 0..2 {
+        hostile.write_all(&burst).expect("written");
+        served.turn().expect("a turn");
+    }
+    let dropped = served.clients.take_dropped();
+    let [Dropped::Hogged { judged, .. }] = dropped.as_slice() else {
+        panic!("{dropped:?}");
+    };
+    // The two bursts' window, of which the last alone was measured: the
+    // first was watched, a window before, and is in it no more.
+    assert!(judged.used > quota::DISPATCH_TIME, "{judged:?}");
+    assert!(
+        judged.measured < quota::DISPATCH_TIME && judged.measured >= quota::JUDGED_TIME,
+        "{judged:?}"
+    );
+    assert_eq!(judged.own, judged.measured);
 }

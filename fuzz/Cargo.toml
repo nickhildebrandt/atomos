@@ -1226,3 +1226,7 @@ path = "targets/decode_picture_png.rs"
 [[bin]]
 name = "read_ssh_host_certificate"
 path = "targets/read_ssh_host_certificate.rs"
+
+[[bin]]
+name = "read_machine_times"
+path = "targets/read_machine_times.rs"

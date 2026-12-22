@@ -543,16 +543,20 @@ fn a_client_that_never_stops_writing_is_disconnected_and_the_others_go_on() {
     let (succeeded, said, _runtime) = stopped(program);
     assert!(succeeded, "{said}");
     // Ended by the deadline of one dispatch, or -- where a loaded machine
-    // let its socket run empty between dispatches -- by its window.
+    // let its socket run empty between dispatches -- by its window; each
+    // line names the client, the budget, and what of the time measured
+    // was its own.
     let ended = format!(
-        "<4>the client of process {} was disconnected: it kept the compositor reading its \
-         requests for ",
+        "<4>the client of process {} was disconnected: ",
         this_process()
     );
     assert!(
         said.lines().any(|line| line.starts_with(&ended)
-            && (line.ends_with("250 ms of processor time, the most one dispatch may use")
-                || line.ends_with("past the 250 ms a client may use in that time"))),
+            && (line.contains("one dispatch of its requests kept the compositor for ")
+                && line.contains("past the 250 ms one dispatch may use; of the ")
+                || line.contains("its dispatches kept the compositor for ")
+                    && line.contains("past the 250 ms a client may use in that time; of the "))
+            && line.contains(" ms were its own work and ")),
         "{said}"
     );
 }
@@ -646,6 +650,25 @@ fn on_a_session_bus_the_program_holds_its_name_and_answers() {
     let (succeeded, said, _runtime) = stopped(program);
     assert!(succeeded, "{said}");
     assert!(answered.is_ok(), "{answered:?}");
+}
+
+#[test]
+fn the_program_says_what_a_client_s_processor_budget_leaves_out() {
+    let program = started();
+    let before = program.before.clone();
+    let (succeeded, said, _runtime) = stopped(program);
+    assert!(succeeded, "{said}");
+    // The machine the tests run on has its /proc; a control group with
+    // memory.pressure where the kernel keeps pressure stall information.
+    assert!(
+        before.lines().any(|line| line.starts_with(
+            "<6>a client is charged only the processor time its requests used: the \
+             hypervisor's time left out, the processors' steal from /proc/stat; memory stalls \
+             left out as far as the thread spent them in the kernel, the control group's \
+             stalls "
+        )),
+        "{before}"
+    );
 }
 
 #[test]

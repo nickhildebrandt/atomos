@@ -45,6 +45,7 @@ use atomos_event_loop::{EventLoop, Generic, LoopHandle, PostAction, Signals};
 use atomos_graphics::Renderer;
 use atomos_journal::Priority;
 use atomos_syscall_process::process::Signal;
+use atomos_wayland::clients::machine::Machine;
 use atomos_wayland::clients::{self, Clients};
 use atomos_wayland::geometry::{Point, Size, Transform};
 use atomos_wayland::output::{Identity, Mode, Output, State};
@@ -479,6 +480,14 @@ impl<S: Screen> Session<S> {
             } => self.said.push(said),
             Accepted::Refused { said: None, .. } => {}
         }
+    }
+
+    /// Where what the machine took of the dispatching thread's clock is
+    /// read, which the compositor says at its start
+    /// (`atomos_wayland::clients::machine`).
+    #[must_use]
+    pub fn machine(&self) -> &Machine {
+        self.clients.machine()
     }
 
     /// Reads every client's requests and acts on them, each client on its

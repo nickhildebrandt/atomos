@@ -137,11 +137,36 @@ pub const OBJECTS: usize = 65_536;
 /// record's F-14), so the bound is above a hundred times what a client not
 /// at fault uses in a dispatch; the pixels of its buffers are read at the
 /// frame, not in its dispatches. It counts the processor's time, not the
-/// time that passes, so a compositor held still by the machine's load uses
-/// none of it and ends no client that is not at fault; a client that is
-/// holds the others' frames for this much of the processor's time, longer
-/// in wall time on a loaded machine.
+/// time that passes, so a compositor the machine's load kept waiting uses
+/// none of it; and of the processor's time, only the client's own: what
+/// the machine took of the thread's clock -- memory stalls as far as the
+/// thread spent them in the kernel, and the hypervisor's time where
+/// `/proc/stat` can be read -- is measured once a client nears the budget
+/// and left out ([`JUDGED_TIME`]), so that a thrashing machine ends no
+/// client that is not at fault, nor an overcommitted one where the steal
+/// is measured (`crate::clients::machine`). A client that is holds the
+/// others' frames for this much of the processor's time, longer in wall
+/// time on a loaded machine.
 pub const DISPATCH_TIME: std::time::Duration = std::time::Duration::from_millis(250);
+
+/// The last part of [`DISPATCH_TIME`] that a client must have used as its
+/// own, the machine's share measured and left out, before it is ended
+/// ([`crate::clients`]). The thread's clock alone is read for every
+/// dispatch, at a few hundred nanoseconds; what the machine took is read
+/// from the thread's `stat`, the control group's stalls and `/proc/stat`,
+/// some microseconds a processor, so only from the budget less this on:
+/// for a dispatch past three quarters of the budget, and for the
+/// dispatches of a client whose window is past a quarter of it. On a
+/// machine that takes nothing the client is ended where it was before; on
+/// one that took a dispatch's time it is ended only once this much more
+/// was its own -- a dispatch of two small requests never comes near, a
+/// flood reaches it at once. Derived: a quarter of the budget, 62.5 ms, is
+/// twice what the ticks of 10 ms the kernel counts steal and a thread's
+/// time in the kernel in can hide between two readings -- a tick of each
+/// of two processors the thread was seen on, and one of its time in the
+/// kernel, 30 ms --, so that their granularity cannot make the machine's
+/// time a client's.
+pub const JUDGED_TIME: std::time::Duration = std::time::Duration::from_micros(62_500);
 
 /// The window over which a client's dispatches together may use
 /// [`DISPATCH_TIME`] of the processor ([`crate::clients`]). Derived: with
@@ -169,7 +194,12 @@ pub(crate) fn cut(mut text: String, bytes: usize) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::cut;
+    use super::{DISPATCH_TIME, JUDGED_TIME, cut};
+
+    #[test]
+    fn a_client_is_judged_on_the_last_quarter_of_its_budget() {
+        assert_eq!(JUDGED_TIME * 4, DISPATCH_TIME);
+    }
 
     #[test]
     fn a_text_is_cut_at_a_character_boundary() {

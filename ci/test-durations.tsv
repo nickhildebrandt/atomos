@@ -401,10 +401,28 @@ crates/atomos-settingsd/tests/daemon.rs	Duration::from_millis(100)	half the watc
 crates/atomos-settingsd/tests/service.rs	Duration::from_millis(50)	how often the power service looks at the supplies again on battery, which the test shortens from a minute to see the adapter plugged in
 crates/atomos-system-settings/tests/pulse.rs	Duration::from_millis(500)	the wait a test lets pass, its subject: a halted sound server answers nothing within it, and the request sent is answered once it goes on
 crates/atomos-wayland/src/clients/deadline.rs	Duration::from_millis(5)	the processor time of a dispatch the test keeps busy far below its budget, which the deadline says it used; the test's subject
-crates/atomos-wayland/src/clients/deadline.rs	Duration::from_millis(50)	the processor time of a dispatch the test keeps busy past it, so that the deadline shuts its socket; the test's subject
+crates/atomos-wayland/src/clients/deadline.rs	Duration::from_millis(80)	the budget of a dispatch the test keeps busy past it, so that the deadline shuts its socket, or keeps busy for a machine that takes its time, so that it does not; the tests' subject
 crates/atomos-wayland/src/clients/deadline.rs	Duration::from_millis(20)	a budget whose time passes, in one test with the dispatch held still and the socket kept, in the other with no dispatch and the deadline's thread asleep after; the tests' subject
+crates/atomos-wayland/src/clients/machine/mod.rs	Duration::from_millis(10)	a processor's time not its tasks', read from a /proc/stat of the test's and compared with what a sample says; the test's subject
+crates/atomos-wayland/src/clients/machine/mod.rs	Duration::from_micros(1500)	a control group's stall, read from a memory.pressure of the test's and compared with what a sample says; the test's subject
+crates/atomos-wayland/src/clients/machine/mod.rs	Duration::from_millis(40)	a processor's steal, read from a /proc/stat of the test's and compared with what a sample says; the test's subject
+crates/atomos-wayland/src/clients/machine/mod.rs	Duration::from_millis(30)	a thread's time in the kernel, read from a stat of the test's and compared with what a sample says; the test's subject
+crates/atomos-wayland/src/clients/machine/mod.rs	Duration::from_millis(15 + 30 + 10)	what the machine took between two samples: the stall as far as the thread's time in the kernel, and the steal of the processors it was seen on; the test's subject
+crates/atomos-wayland/src/clients/machine/mod.rs	Duration::from_millis(100)	what the machine took between two samples, the first not knowing the thread: the steal alone; the test's subject
+crates/atomos-wayland/src/clients/machine/processors.rs	Duration::from_millis(10)	a processor's interrupts, read from /proc/stat's ticks of 10 ms; the test's subject
+crates/atomos-wayland/src/clients/machine/processors.rs	Duration::from_millis(20)	a processor's steal, read from a /proc/stat that names the processor twice, the later count kept; the test's subject
+crates/atomos-wayland/src/clients/machine/processors.rs	Duration::from_millis(30)	a processor's steal, read from /proc/stat's ticks of 10 ms; the test's subject
+crates/atomos-wayland/src/clients/machine/processors.rs	Duration::from_millis(80)	a processor's steal, read from /proc/stat's ticks of 10 ms; the test's subject
+crates/atomos-wayland/src/clients/machine/stall.rs	Duration::from_micros(599_123)	a control group's stall, read from memory.pressure in microseconds; the test's subject
+crates/atomos-wayland/src/clients/machine/task.rs	Duration::from_millis(40)	a thread's time in the kernel, read from its stat's ticks of 10 ms; the test's subject
 crates/atomos-wayland/src/clients/mod.rs	Duration::from_millis(301)	the processor time a client used within the window, which the line of its ending says; the test's subject
+crates/atomos-wayland/src/clients/mod.rs	Duration::from_millis(262)	the processor time one dispatch used, which the line of its ending says; the test's subject
+crates/atomos-wayland/src/clients/mod.rs	Duration::from_millis(70)	the part of a dispatch's or a window's time measured, which the line of an ending says; the test's subject
+crates/atomos-wayland/src/clients/mod.rs	Duration::from_millis(64)	the client's own part of the time measured, which the line of its ending says; the test's subject
+crates/atomos-wayland/src/clients/mod.rs	Duration::from_millis(150)	the part of a window measured, all of it the client's own, which the line of its ending says; the test's subject
 crates/atomos-wayland/src/clients/spent.rs	Duration::from_millis(100)	the processor time of one dispatch added to a window, summed span by span; the tests' subject
 crates/atomos-wayland/tests/clients.rs	Duration::from_micros(100)	the processor time one request costs the test's compositor where a test makes it costly, far more than writing it costs the client; the tests' subject
+crates/atomos-wayland/tests/clients.rs	Duration::from_millis(1)	the processor time of the test's compositor after which a machine that stalls says its stall again, so that the stall goes with the clock; the test's subject
+crates/atomos-wayland/tests/clients.rs	Duration::from_micros(10)	the processor time making one region costs the test's compositor on a machine that takes all of it, so that a client making objects without a pause keeps it past the budget; the test's subject
 crates/atomos-picture-loader/tests/confined.rs	Duration::from_millis(200)	the deadline a silent decode helper is given, the test's subject: the loader gives the helper up at it and says it
 crates/atomos-picture/src/client.rs	Duration::from_millis(50)	the deadline a silent decode helper is given, the test's subject: the exchange gives the helper up at it and says it

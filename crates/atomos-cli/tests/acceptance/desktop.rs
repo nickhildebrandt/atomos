@@ -196,6 +196,9 @@ pub(crate) fn as_ada(port: u16, key: &Path, script: &str, what: &str) -> String 
 /// hostile as the test makes them, and the events the compositor sends it
 /// come back.
 struct Hostile {
+    /// The client's process on the machine, `socat`'s, as the
+    /// compositor names it.
+    pid: u32,
     /// The login, ended with the client.
     login: std::process::Child,
     /// The client's requests, written into the login.
@@ -209,7 +212,8 @@ struct Hostile {
 impl Hostile {
     /// A client connected, its registry asked for as id 2, and the
     /// compositor's `wl_compositor` bound as id 3 once the registry
-    /// announced it. What `socat` and SSH say goes to `said`.
+    /// announced it. What `socat` and SSH say goes to `said`, the login's
+    /// process first, which `socat` becomes.
     fn connected(port: u16, key: &Path, said: &Path) -> Self {
         let mut login = Command::new("ssh")
             .arg("-i")
@@ -227,7 +231,7 @@ impl Hostile {
                 &port.to_string(),
                 "ada@127.0.0.1",
                 &format!(
-                    "exec socat - UNIX-CONNECT:{}",
+                    "echo \"process $$\" >&2; exec socat - UNIX-CONNECT:{}",
                     atomos_modules::desktop::SOCKET
                 ),
             ])
@@ -251,6 +255,7 @@ impl Hostile {
             }
         });
         let mut client = Self {
+            pid: 0,
             login,
             requests,
             heard,
@@ -272,6 +277,13 @@ impl Hostile {
                 )
             });
         client.write(&wire::bind(2, name, "wl_compositor", 4, 3));
+        // Said before `socat` started, which answered the registry since.
+        let login = std::fs::read_to_string(said).unwrap_or_default();
+        client.pid = login
+            .lines()
+            .find_map(|line| line.strip_prefix("process "))
+            .and_then(|pid| pid.trim().parse().ok())
+            .unwrap_or_else(|| panic!("the login said no process: {login}"));
         client
     }
 
@@ -329,11 +341,15 @@ impl Hostile {
 
 /// Hostile clients of the compositor on the machine, each ended alone
 /// (roadmap M22.8): the program says first it was built to unwind -- the
-/// `release-compositor` profile the release builds it with -- and a client
-/// that floods it with requests, then one that holds more objects than it
-/// keeps for one, are disconnected, said on the console; the compositor
-/// that served at the start serves on, the screen still showing the
-/// session's apps, kept as `survived.ppm` in `at`.
+/// `release-compositor` profile the release builds it with -- and what of
+/// the processor time its clients are charged; a client that floods it
+/// with requests, then one that holds more objects than it keeps for one,
+/// are disconnected, each line naming the client's process and the bound
+/// it passed, and those two are the only clients ended -- the second,
+/// which made the compositor allocate while the session's memory was at
+/// its bound, by its objects and not by the processor time the machine
+/// took; the compositor that served at the start serves on, the screen
+/// still showing the session's apps, kept as `survived.ppm` in `at`.
 pub(crate) fn hostile_clients_end_alone(machine: &Machine, port: u16, key: &Path, at: &Path) {
     until_logged_in(machine, port, key);
     let console = plain(&machine.said());
@@ -343,8 +359,42 @@ pub(crate) fn hostile_clients_end_alone(machine: &Machine, port: u16, key: &Path
         "the compositor was not built to unwind\n{}",
         tail(&console)
     );
-    a_flood_is_ended(machine, port, key, at);
-    a_client_past_its_objects_is_ended(machine, port, key, at);
+    // What a client's processor budget leaves out, and where from: the
+    // session's control group's stalls; not the processors' times, which
+    // the hardening baseline's `ProcSubset=pid` keeps from the compositor.
+    let charged = console
+        .lines()
+        .find_map(|line| {
+            line.split_once("a client is charged only ")
+                .map(|(_, said)| said)
+        })
+        .unwrap_or_else(|| {
+            panic!(
+                "the compositor said not what it charges\n{}",
+                tail(&console)
+            )
+        });
+    let measured = charged
+        .strip_prefix(
+            "the processor time its requests used: the hypervisor's time left out, the \
+             processors' steal not measured here; memory stalls left out as far as the thread \
+             spent them in the kernel, the control group's stalls from \
+             /sys/fs/cgroup/user.slice/",
+        )
+        .and_then(|group| group.strip_suffix("/memory.pressure"));
+    assert!(measured.is_some(), "the compositor charges {charged}");
+    let flood = a_flood_is_ended(machine, port, key, at);
+    let objects = a_client_past_its_objects_is_ended(machine, port, key, at);
+    let console = plain(&machine.said());
+    assert_eq!(
+        ended(&console),
+        [
+            (Some(flood), Bound::Processor),
+            (Some(objects), Bound::Objects)
+        ],
+        "the clients ended are not the hostile ones alone\n{}",
+        tail(&console)
+    );
     // The compositor that served at the start serves on: it never said so
     // again, and the session's apps are still on the screen.
     let console = plain(&machine.said());
@@ -372,13 +422,54 @@ pub(crate) fn hostile_clients_end_alone(machine: &Machine, port: u16, key: &Path
     );
 }
 
+/// The bound a client was ended for, as the compositor's line says it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Bound {
+    /// The processor time of one dispatch, or of its dispatches within the
+    /// window.
+    Processor,
+    /// The objects one client may hold.
+    Objects,
+    /// Another: a failure in serving it.
+    Other,
+}
+
+/// The clients the compositor ended, as the console says them: each
+/// one's process, where the compositor knew it, and the bound it passed,
+/// in order.
+fn ended(console: &str) -> Vec<(Option<u32>, Bound)> {
+    console
+        .lines()
+        .filter_map(|line| {
+            let (who, why) = line.split_once(" was disconnected: ")?;
+            let pid = match who.rsplit_once("the client of process ") {
+                Some((_, pid)) => Some(pid.parse().ok()?),
+                None if who.ends_with("a client") => None,
+                None => return None,
+            };
+            let bound = if why.starts_with("one dispatch of its requests kept the compositor for ")
+                || why.starts_with("its dispatches kept the compositor for ")
+            {
+                Bound::Processor
+            } else if why.starts_with("it held ") {
+                Bound::Objects
+            } else {
+                Bound::Other
+            };
+            Some((pid, bound))
+        })
+        .collect()
+}
+
 /// A client that floods the compositor is disconnected, said on the
-/// console: a surface, and a region of a thousand rectangles set as its
-/// opaque region without end -- each request makes the compositor copy the
-/// region, which costs it far more than writing the request costs the
-/// client, so that its socket never runs empty.
-fn a_flood_is_ended(machine: &Machine, port: u16, key: &Path, at: &Path) {
+/// console with its process: a surface, and a region of a thousand
+/// rectangles set as its opaque region without end -- each request makes
+/// the compositor copy the region, which costs it far more than writing the
+/// request costs the client, so that its socket never runs empty. Its
+/// process.
+fn a_flood_is_ended(machine: &Machine, port: u16, key: &Path, at: &Path) -> u32 {
     let Hostile {
+        pid,
         mut login,
         mut requests,
         ..
@@ -416,8 +507,9 @@ fn a_flood_is_ended(machine: &Machine, port: u16, key: &Path, at: &Path) {
     let _ = login.wait();
     said_on_the_console(
         machine,
-        "was disconnected: it kept the compositor reading its requests for ",
+        &format!("the client of process {pid} was disconnected: "),
     );
+    pid
 }
 
 /// A client past the objects the compositor keeps for one is told
@@ -426,9 +518,10 @@ fn a_flood_is_ended(machine: &Machine, port: u16, key: &Path, at: &Path) {
 /// the bound filled a recount's worth at a time, each answered and a
 /// quarter of the window apart, so that no dispatch comes near the
 /// deadline and the client is not taken for one that hogs the compositor;
-/// then one region more.
-fn a_client_past_its_objects_is_ended(machine: &Machine, port: u16, key: &Path, at: &Path) {
+/// then one region more. Its process.
+fn a_client_past_its_objects_is_ended(machine: &Machine, port: u16, key: &Path, at: &Path) -> u32 {
     let mut client = Hostile::connected(port, key, &at.join("objects.said"));
+    let pid = client.pid;
     client.write(&wire::message(3, 0, &[4]));
     let regions = u32::try_from(quota::OBJECTS - 4).expect("ids");
     let ids: Vec<u32> = (5..5 + regions).collect();
@@ -461,11 +554,13 @@ fn a_client_past_its_objects_is_ended(machine: &Machine, port: u16, key: &Path, 
     said_on_the_console(
         machine,
         &format!(
-            "was disconnected: it held {} objects, past the {} a client may",
+            "the client of process {pid} was disconnected: it held {} objects, past the {} a \
+             client may",
             quota::OBJECTS + 1,
             quota::OBJECTS
         ),
     );
+    pid
 }
 
 /// Waits until the console has a line with `what` in it.

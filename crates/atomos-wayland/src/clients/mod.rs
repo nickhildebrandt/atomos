@@ -35,7 +35,17 @@
 //!   file and disconnects it ([`Dropped::Overran`]). A client that writes
 //!   in bursts, each short of that, with pauses between, is disconnected
 //!   once its dispatches used more than [`quota::DISPATCH_TIME`] within
-//!   [`quota::DISPATCH_WINDOW`] ([`Dropped::Hogged`]).
+//!   [`quota::DISPATCH_WINDOW`] ([`Dropped::Hogged`]). Either is judged on
+//!   the client's own processor time: once a dispatch, or a client's
+//!   window, nears the budget, what the machine took of the thread's clock
+//!   -- memory stalls as far as the thread spent them in the kernel, and
+//!   the hypervisor's time where it can be read -- is measured
+//!   ([`machine`]) and left out, and the client is ended only once the last
+//!   [`quota::JUDGED_TIME`] of the budget was its own. A thrashing machine
+//!   ends no client that is not at fault, nor an overcommitted one where
+//!   the steal is measured; a client that makes the compositor allocate
+//!   until the machine reclaims is still held by [`quota::OBJECTS`] and the
+//!   per-object bounds.
 //! - **A client that makes objects without end.** The backend bounds no
 //!   client's objects. Each message makes one object at most, so a client
 //!   is counted, after a dispatch, only when the messages since its last
@@ -51,6 +61,7 @@
 //! end of the dispatch that disconnected it.
 
 mod deadline;
+pub mod machine;
 mod spent;
 
 use std::any::Any;
@@ -68,6 +79,7 @@ use wayland_server::{Client, Display, DisplayHandle};
 
 use crate::quota;
 use deadline::Deadline;
+use machine::{Machine, Sample};
 use spent::Spent;
 
 /// Messages a client sends, at the least, between two counts of its
@@ -112,6 +124,9 @@ impl Ending {
 pub struct Clients {
     served: Vec<Served>,
     deadline: Deadline,
+    /// Where what the machine took of the dispatching thread's clock is
+    /// read.
+    machine: Arc<Machine>,
     dropped: Vec<Dropped>,
     /// When they began to be served: what the spans of each client's
     /// window are counted from.
@@ -131,8 +146,31 @@ struct Served {
     counted: usize,
     /// The messages dispatched since that count.
     since: usize,
-    /// The processor time its dispatches used over the window.
+    /// The processor time its dispatches used over the window, as the
+    /// thread's clock counts it.
     spent: Spent,
+    /// Once that is past [`quota::JUDGED_TIME`]: what its dispatches used
+    /// since, and what the machine took meanwhile.
+    watch: Option<Watch>,
+}
+
+/// A client watched since its window came past [`quota::JUDGED_TIME`]:
+/// what its dispatches used since, and the machine's times at the start of
+/// the first of them, against which the machine's share is measured
+/// whole -- so that neither the ticks of `/proc/stat` nor those of a
+/// thread's time in the kernel are rounded once a dispatch. The share
+/// measured is the dispatching thread's over the whole time watched, its
+/// work for other clients among it: a client watched may be charged less
+/// than it used, never more.
+#[derive(Debug, Default)]
+struct Watch {
+    /// The machine's times at the start of the first dispatch watched.
+    first: Option<Sample>,
+    /// The processors the dispatching thread was seen on since.
+    seen: Vec<usize>,
+    /// The processor time of the dispatches watched, as the thread's clock
+    /// counts it.
+    used: Duration,
 }
 
 /// A client with something to read, as [`Clients::ready`] found it.
@@ -141,6 +179,32 @@ struct Ready {
     id: ClientId,
     pid: Option<i32>,
     socket: Arc<UnixStream>,
+}
+
+/// How a client's processor time was judged when it was ended: what the
+/// thread's clock counted, and of the part the machine's share was
+/// measured in, what was the client's own.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Judged {
+    /// The processor time the thread's clock counted.
+    pub used: Duration,
+    /// The part of it the machine's share was measured in.
+    pub measured: Duration,
+    /// Of that, the client's own: the rest the machine took.
+    pub own: Duration,
+}
+
+impl Judged {
+    /// The part measured, said: what was the client's own, and what the
+    /// machine's.
+    fn said(&self) -> String {
+        format!(
+            "of the {} ms measured, {} ms were its own work and {} ms the machine's",
+            self.measured.as_millis(),
+            self.own.as_millis(),
+            self.measured.saturating_sub(self.own).as_millis()
+        )
+    }
 }
 
 /// A client disconnected for what it did, and why: a line to say.
@@ -155,18 +219,22 @@ pub enum Dropped {
         cause: String,
     },
     /// One dispatch of its requests used [`quota::DISPATCH_TIME`] of the
-    /// processor.
+    /// processor, the last [`quota::JUDGED_TIME`] of it its own.
     Overran {
         /// Its process.
         pid: Option<i32>,
+        /// How the dispatch's time was judged.
+        judged: Judged,
     },
     /// Its dispatches used more than [`quota::DISPATCH_TIME`] of the
-    /// processor within [`quota::DISPATCH_WINDOW`], each short of it.
+    /// processor within [`quota::DISPATCH_WINDOW`], each short of it, at
+    /// least [`quota::JUDGED_TIME`] of the part measured its own.
     Hogged {
         /// Its process.
         pid: Option<i32>,
-        /// The processor time its dispatches used within the window.
-        used: Duration,
+        /// How the window's time was judged: `used` the processor time its
+        /// dispatches used within it.
+        judged: Judged,
     },
     /// It held more objects than [`quota::OBJECTS`].
     Objects {
@@ -192,21 +260,24 @@ impl fmt::Display for Dropped {
                  clients go on",
                 who(pid)
             ),
-            Self::Overran { pid } => write!(
+            Self::Overran { pid, judged } => write!(
                 formatter,
-                "{} was disconnected: it kept the compositor reading its requests for {} ms of \
-                 processor time, the most one dispatch may use",
+                "{} was disconnected: one dispatch of its requests kept the compositor for {} ms \
+                 of processor time, past the {} ms one dispatch may use; {}",
                 who(pid),
-                quota::DISPATCH_TIME.as_millis()
+                judged.used.as_millis(),
+                quota::DISPATCH_TIME.as_millis(),
+                judged.said()
             ),
-            Self::Hogged { pid, used } => write!(
+            Self::Hogged { pid, judged } => write!(
                 formatter,
-                "{} was disconnected: it kept the compositor reading its requests for {} ms of \
-                 processor time within {} s, past the {} ms a client may use in that time",
+                "{} was disconnected: its dispatches kept the compositor for {} ms of processor \
+                 time within {} s, past the {} ms a client may use in that time; {}",
                 who(pid),
-                used.as_millis(),
+                judged.used.as_millis(),
                 quota::DISPATCH_WINDOW.as_secs(),
-                quota::DISPATCH_TIME.as_millis()
+                quota::DISPATCH_TIME.as_millis(),
+                judged.said()
             ),
             Self::Objects { pid, objects } => write!(
                 formatter,
@@ -236,18 +307,42 @@ pub enum Error {
 }
 
 impl Clients {
-    /// No clients yet; the deadline's thread started.
+    /// No clients yet, on the machine this process runs on; the
+    /// deadline's thread started.
     ///
     /// # Errors
     ///
     /// When the thread cannot be started.
     pub fn new() -> io::Result<Self> {
+        Self::on(Machine::of_this_process())
+    }
+
+    /// No clients yet, what the machine took of the dispatching thread's
+    /// clock read from `machine`; the deadline's thread started.
+    ///
+    /// # Errors
+    ///
+    /// When the thread cannot be started.
+    pub fn on(machine: Machine) -> io::Result<Self> {
+        let machine = Arc::new(machine);
         Ok(Self {
             served: Vec::new(),
-            deadline: Deadline::new(quota::DISPATCH_TIME)?,
+            deadline: Deadline::new(
+                quota::DISPATCH_TIME,
+                quota::JUDGED_TIME,
+                Arc::clone(&machine),
+            )?,
+            machine,
             dropped: Vec::new(),
             began: Instant::now(),
         })
+    }
+
+    /// Where what the machine took of the dispatching thread's clock is
+    /// read: what [`Machine::said`] says.
+    #[must_use]
+    pub fn machine(&self) -> &Machine {
+        &self.machine
     }
 
     /// Serves `stream` on `display` as a client whose data is `data`.
@@ -272,6 +367,7 @@ impl Clients {
             counted: objects(display, client.id()),
             since: 0,
             spent: Spent::default(),
+            watch: None,
         });
         Ok(client)
     }
@@ -385,13 +481,20 @@ impl Clients {
         let Ready { id, pid, socket } = ready;
         let id = &id;
         let span = self.span();
+        let watched = self.watched(id);
         let dispatch = self.deadline.arm(socket).map_err(Error::Clock)?;
+        // The machine's times at the start of the first dispatch of a client
+        // watched, and at the end of each: inside the dispatch's time, so
+        // that what the samples cost is the client's, and no client makes
+        // the compositor sample for nothing.
+        let first = (watched == Some(false)).then(|| self.machine.sample(dispatch.thread));
         let dispatched = std::panic::catch_unwind(AssertUnwindSafe(|| {
             display.backend().dispatch_single_client(state, id.clone())
         }));
+        let last = watched.map(|_| self.machine.sample(dispatch.thread));
         let disarmed = self.deadline.disarm(&dispatch);
-        match dispatched {
-            Err(panic) => {
+        match (dispatched, disarmed.shut) {
+            (Err(panic), _) => {
                 self.dropped.push(Dropped::Failed {
                     pid,
                     cause: cause(panic.as_ref()),
@@ -401,20 +504,22 @@ impl Clients {
             // Shut for reading, the client was read to the end of the file
             // and disconnected; or the deadline came as the dispatch ended,
             // and the client goes now, as it would at its next.
-            _ if disarmed.shut => {
-                self.dropped.push(Dropped::Overran { pid });
+            (Ok(_), Some(judged)) => {
+                self.dropped.push(Dropped::Overran { pid, judged });
                 self.disconnect(display, state, id, pid)
             }
-            Ok(Ok(messages)) => match self.spend(id, span, disarmed.used) {
-                Some(used) => {
-                    self.dropped.push(Dropped::Hogged { pid, used });
-                    self.disconnect(display, state, id, pid)
+            (Ok(Ok(messages)), None) => {
+                match self.spend(id, span, disarmed.used, first, last.as_ref()) {
+                    Some(judged) => {
+                        self.dropped.push(Dropped::Hogged { pid, judged });
+                        self.disconnect(display, state, id, pid)
+                    }
+                    None => self.count(display, state, id, messages),
                 }
-                None => self.count(display, state, id, messages),
-            },
+            }
             // Nothing was read, or the client is gone: the backend
             // disconnected it, and it is forgotten at the end.
-            Ok(Err(_)) => Ok(()),
+            (Ok(Err(_)), None) => Ok(()),
         }
     }
 
@@ -424,17 +529,65 @@ impl Clients {
         u64::try_from(self.began.elapsed().as_nanos() / length).unwrap_or(u64::MAX)
     }
 
+    /// Whether the client `id` is watched, its window past
+    /// [`quota::JUDGED_TIME`], and if so whether the machine's times were
+    /// sampled for it yet.
+    fn watched(&self, id: &ClientId) -> Option<bool> {
+        self.served
+            .iter()
+            .find(|served| served.id == *id)
+            .and_then(|served| served.watch.as_ref())
+            .map(|watch| watch.first.is_some())
+    }
+
     /// Adds `used`, the processor time of a dispatch of the client `id`
-    /// that began in span `span`, to its window: the window's time where it
-    /// is past [`quota::DISPATCH_TIME`].
-    fn spend(&mut self, id: &ClientId, span: u64, used: Duration) -> Option<Duration> {
+    /// that began in span `span`, to its window; and where the client is
+    /// watched, to what it used since, the machine's times sampled at the
+    /// start of its first dispatch watched, `first`, and at the end of this
+    /// one, `last`: how the window was judged where it is past
+    /// [`quota::DISPATCH_TIME`] and at least [`quota::JUDGED_TIME`] of the
+    /// time watched was the client's own.
+    fn spend(
+        &mut self,
+        id: &ClientId,
+        span: u64,
+        used: Duration,
+        mut first: Option<Sample>,
+        last: Option<&Sample>,
+    ) -> Option<Judged> {
         let mut past = None;
         // The one client of this id; dispatched, it is served until the
         // dispatch's end.
         for served in self.served.iter_mut().filter(|served| served.id == *id) {
             let window = served.spent.add(span, used);
-            if window > quota::DISPATCH_TIME {
-                past = Some(window);
+            if let (Some(watch), Some(last)) = (&mut served.watch, last) {
+                if let Some(first) = first.take() {
+                    watch.seen.extend(first.on());
+                    watch.first = Some(first);
+                }
+                if let Some(on) = last.on().filter(|on| !watch.seen.contains(on)) {
+                    watch.seen.push(on);
+                }
+                watch.used = watch.used.saturating_add(used);
+                let taken = watch
+                    .first
+                    .as_ref()
+                    .map_or(Duration::ZERO, |first| last.taken_since(first, &watch.seen));
+                let own = watch.used.saturating_sub(taken);
+                if window > quota::DISPATCH_TIME && own >= quota::JUDGED_TIME {
+                    past = Some(Judged {
+                        used: window,
+                        measured: watch.used,
+                        own,
+                    });
+                }
+            }
+            // Watched from the next dispatch on once the window nears the
+            // budget, and no longer once it fell back.
+            if window < quota::JUDGED_TIME {
+                served.watch = None;
+            } else if served.watch.is_none() {
+                served.watch = Some(Watch::default());
             }
         }
         past
@@ -561,7 +714,9 @@ fn cause(panic: &(dyn Any + Send)) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{Dropped, Ending, cause};
+    use std::time::Duration;
+
+    use super::{Dropped, Ending, Judged, cause};
 
     #[test]
     fn a_client_ended_is_told_the_code_of_its_cause_and_nothing_of_the_compositor() {
@@ -597,19 +752,32 @@ mod tests {
              (injected); the other clients go on"
         );
         assert_eq!(
-            Dropped::Overran { pid: None }.to_string(),
-            "a client was disconnected: it kept the compositor reading its requests for 250 ms \
-             of processor time, the most one dispatch may use"
+            Dropped::Overran {
+                pid: None,
+                judged: Judged {
+                    used: Duration::from_millis(262),
+                    measured: Duration::from_millis(70),
+                    own: Duration::from_millis(64),
+                },
+            }
+            .to_string(),
+            "a client was disconnected: one dispatch of its requests kept the compositor for 262 \
+             ms of processor time, past the 250 ms one dispatch may use; of the 70 ms measured, \
+             64 ms were its own work and 6 ms the machine's"
         );
         assert_eq!(
             Dropped::Hogged {
                 pid: Some(9),
-                used: std::time::Duration::from_millis(301),
+                judged: Judged {
+                    used: Duration::from_millis(301),
+                    measured: Duration::from_millis(150),
+                    own: Duration::from_millis(150),
+                },
             }
             .to_string(),
-            "the client of process 9 was disconnected: it kept the compositor reading its \
-             requests for 301 ms of processor time within 2 s, past the 250 ms a client may use \
-             in that time"
+            "the client of process 9 was disconnected: its dispatches kept the compositor for 301 \
+             ms of processor time within 2 s, past the 250 ms a client may use in that time; of \
+             the 150 ms measured, 150 ms were its own work and 0 ms the machine's"
         );
         assert_eq!(
             Dropped::Objects {
