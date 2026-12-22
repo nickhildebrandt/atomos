@@ -272,6 +272,10 @@ expected+=" $(cd "$target/release/manual" && find . -mindepth 1 \( -type d -prin
 expected+=" ./usr/lib/atomos/desktop/"
 expected+=" $(cd "$target/release/desktop" && find . -mindepth 1 \( -type d -printf './usr/lib/atomos/desktop/%P/\n' \
     -o -printf './usr/lib/atomos/desktop/%P\n' \) | sort | paste -sd' ')"
+# The list of the crates each program and each of the desktop's is built
+# from, beside the programs (release_crates).
+expected+=" ./usr/lib/atomos/crates/"
+for program in "${PROGRAMS[@]}" "${DESKTOP[@]}"; do expected+=" ./usr/lib/atomos/crates/$program"; done
 expected="$(tr ' ' '\n' <<<"$expected" | sort | tr '\n' ' ')"
 [ "$paths" = "$expected" ] || failed "it holds other files than declared:"$'\n'"$(diff <(tr ' ' '\n' <<<"$expected") <(tr ' ' '\n' <<<"$paths") | sed 's/^/    /')"
 pages="$(grep -c '\./usr/share/man/man1/atomos.*\.1\.gz$' <<<"$listing" || true)"
@@ -294,6 +298,11 @@ for program in "${DESKTOP[@]}"; do
 done
 [ -f "$desktop/usr/share/atomos/desktop/schemas/gschemas.compiled" ] \
     || failed "the package's desktop has no compiled settings schemas"
+# Each list, the one the release step wrote of the programs it packed.
+for program in "${PROGRAMS[@]}" "${DESKTOP[@]}"; do
+    cmp -s "$WORK/unpacked/usr/lib/atomos/crates/$program" "$target/release/crates/$program" \
+        || failed "the list of the crates $program is built from is not the one release_crates wrote"
+done
 changelog="$(printf 'atomos (%s) trixie; urgency=medium\n\n  * atomos %s,\n%s\n\n -- %s  %s' \
     "$debian_version" "$version" "$built_from" "$maintainer" "$(date -u -d "@$SOURCE_DATE_EPOCH" -R)")"
 [ "$(gzip -dc "$WORK/unpacked/usr/share/doc/atomos/changelog.Debian.gz")" = "$changelog" ] \

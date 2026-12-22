@@ -17,6 +17,7 @@
 //! write the image to, and that is the only output.
 
 pub mod consent;
+pub(crate) mod laid;
 mod updater_units;
 
 use std::collections::BTreeMap;
@@ -423,6 +424,10 @@ pub struct Delivery<'a> {
     /// The atomos Desktop's programs and data, for a machine with a desktop
     /// session (M12.1, Q-465).
     pub desktop: Option<&'a crate::desktop::Desktop>,
+    /// What the programs handed are built from, each by the list the
+    /// release wrote beside it ([`crate::sbom::crates`]): what the record
+    /// and the bill of materials name beneath each program the image holds.
+    pub crates: &'a crate::sbom::crates::Lists,
     /// The vault and the keyring, for a configuration whose vault opens at boot
     /// (Q-115).
     pub vault: Option<deliver::Vaulted<'a>>,
@@ -480,6 +485,7 @@ impl std::fmt::Debug for Delivery<'_> {
             )
             .field("manual", &self.manual)
             .field("desktop", &self.desktop)
+            .field("crates", &self.crates.keys().collect::<Vec<_>>())
             .field("vault", &self.vault)
             .field("prover", &self.prover.is_some())
             .field("variables", &self.variables)
@@ -689,8 +695,8 @@ fn held(
 
     // What else is needed of the tree, taken before it is packed and let go.
     let packing = std::time::Instant::now();
-    let (ingredients, release, packages) = progress::stage(watching, at.inventory, || {
-        inventory(config, &assembled, &kernel, delivery.init)
+    let (ingredients, release, packages, laid) = progress::stage(watching, at.inventory, || {
+        inventory(config, &assembled, &kernel, delivery)
     })?;
     // The inventory was the last reader of dpkg's database: the package
     // tooling goes, and the list of what the image carries is written in its
@@ -775,7 +781,7 @@ fn held(
         (&bootable, &system.verity.verity),
         files.clone(),
         &release,
-        (packages, tooling),
+        (packages, tooling, laid),
     );
 
     Ok(Built {
@@ -994,7 +1000,11 @@ fn the_record(
     uki: (&[u8], &atomos_image::verity::Verity),
     outputs: Vec<manifest::Output>,
     release: &str,
-    (packages, tooling): (Vec<manifest::Package>, manifest::Tooling),
+    (packages, tooling, laid): (
+        Vec<manifest::Package>,
+        manifest::Tooling,
+        Vec<manifest::Laid>,
+    ),
 ) -> Manifest {
     Manifest {
         commit: delivery.commit.map(str::to_owned),
@@ -1023,6 +1033,7 @@ fn the_record(
             .collect(),
         packages,
         tooling,
+        laid,
         initramfs: assembled
             .rescue
             .iter()
@@ -1079,17 +1090,18 @@ fn about_the_tree(packages: &[manifest::Package], now: i64, read: bool) -> Vec<W
 
 /// What else is needed of the tree before it is packed: what the UKI is
 /// made of -- the early microcode where the machine takes it -- the Debian
-/// release, and every package installed, held to the project's consent.
+/// release, every package installed, held to the project's consent, and
+/// what atomos laid itself ([`laid`]).
 fn inventory(
     config: &Config,
     assembled: &Assembled,
     kernel: &deliver::Kernel,
-    init: &[u8],
-) -> Result<(deliver::Ingredients, String, Vec<manifest::Package>), Error> {
+    delivery: &Delivery<'_>,
+) -> Result<Inventory, Error> {
     let ingredients = deliver::ingredients(
         &assembled.rootfs,
         kernel,
-        init,
+        delivery.init,
         atomos_config::proprietary::parts(config).microcode_and_firmware,
     )?;
     let release = debian(&assembled.rootfs)?;
@@ -1099,8 +1111,23 @@ fn inventory(
         &assembled.report.built,
     );
     consent::held(config, &assembled.catalogue, &packages)?;
-    Ok((ingredients, release, packages))
+    let laid = laid::laid(
+        &assembled.rootfs,
+        delivery.init,
+        (delivery.desktop, delivery.manual),
+        delivery.crates,
+    );
+    Ok((ingredients, release, packages, laid))
 }
+
+/// What [`inventory`] finds: the UKI's ingredients, the Debian release,
+/// every package installed and what atomos laid itself.
+type Inventory = (
+    deliver::Ingredients,
+    String,
+    Vec<manifest::Package>,
+    Vec<manifest::Laid>,
+);
 
 /// The package tooling taken out of the assembled tree, after the inventory
 /// ([`tooling`]), what a step installed by name kept: for the record, what

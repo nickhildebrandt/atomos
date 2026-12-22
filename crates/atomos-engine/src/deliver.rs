@@ -95,6 +95,10 @@ pub const TEST_LAYER: &str = "atomos/test";
 /// `boot::COMMAND_LINE` (decision 0102).
 pub const COMMAND_LINE: &str = "atomos/cmdline";
 
+/// Where the initramfs carries `atomos-init`, the program the kernel starts
+/// as PID 1: `/init`, the one place the kernel looks in an initramfs.
+pub const INIT: &str = "init";
+
 /// Where `atomos-init` looks for drivers.
 const DRIVERS_IN_THE_ARCHIVE: &str = "modules";
 
@@ -1062,7 +1066,7 @@ pub fn bootable(
     for (name, bytes) in parts.microcode {
         archive.add(name, 0o644, Content::File(bytes))?;
     }
-    archive.add("init", 0o755, Content::File(init.to_vec()))?;
+    archive.add(INIT, 0o755, Content::File(init.to_vec()))?;
     // The command line again, where no boot entry reaches it (decision 0102).
     archive.add(
         COMMAND_LINE,

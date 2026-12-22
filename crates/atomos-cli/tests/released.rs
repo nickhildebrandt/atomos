@@ -21,6 +21,8 @@ use common::released::{Apart, COMMANDS, PROGRAMS, every_program, options};
 
 /// The script whose `release_programs` says what a release ships.
 const FLAGS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../ci/release-flags.sh");
+/// The lock, which pins the SHA-256 of every crate a program is built from.
+const LOCK: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../Cargo.lock");
 /// The workspace's crates, whose manifests it reads: what each builds, and
 /// the Debian package's assets in atomos-cli's.
 const CRATES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../crates");
@@ -49,6 +51,181 @@ fn release_programs(root: &Path) -> (bool, Vec<(String, String)>, String) {
         lines,
         String::from_utf8_lossy(&out.stderr).into_owned(),
     )
+}
+
+/// What `release_crates` of ci/release-flags.sh says, run on the checkout
+/// at `root` into the target directory `target`: whether it succeeded, and
+/// what it said on its standard error.
+fn release_crates(root: &Path, target: &Path) -> (bool, String) {
+    let out = std::process::Command::new("bash")
+        .arg("-c")
+        .arg(". \"$1\" && release_crates \"$2\" \"$3\"")
+        .arg("release-crates")
+        .arg(FLAGS)
+        .arg(root)
+        .arg(target)
+        .output()
+        .expect("bash runs");
+    (
+        out.status.success(),
+        String::from_utf8_lossy(&out.stderr).into_owned(),
+    )
+}
+
+/// The packages of the workspace cargo builds a procedural macro of.
+fn macros(checkout: &Path) -> BTreeSet<String> {
+    let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".to_owned());
+    let out = std::process::Command::new(cargo)
+        .args(["metadata", "--format-version", "1", "--locked", "--offline"])
+        .current_dir(checkout)
+        .output()
+        .expect("cargo runs");
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let metadata: serde_json::Value = serde_json::from_slice(&out.stdout).expect("JSON");
+    metadata["packages"]
+        .as_array()
+        .expect("packages")
+        .iter()
+        .filter(|package| {
+            package["targets"]
+                .as_array()
+                .expect("targets")
+                .iter()
+                .any(|target| target["kind"] == serde_json::json!(["proc-macro"]))
+        })
+        .map(|package| package["name"].as_str().expect("a name").to_owned())
+        .collect()
+}
+
+#[test]
+#[ignore = "an oracle: needs cargo, bash and python3, and the mechanism stage runs it"]
+fn release_crates_writes_beside_every_program_what_cargo_built_it_from() {
+    // Requirement: the release writes, beside every program it ships and
+    // every one of the desktop's, the crates it is built from -- each crate
+    // of a registry at the version and with the SHA-256 the lock pins, a
+    // procedural macro and what only it brings in as no part of what runs
+    // -- which the bill of every image names beneath the program (roadmap
+    // M4.102). Technique: the release's own programs, written into a
+    // directory of the test's. Oracle: the lock, cargo's metadata of which crates are macros, and
+    // atomos_engine's reader of the list.
+    let workspace = Path::new(CRATES)
+        .parent()
+        .expect("the checkout the crates are in");
+    let target = tempfile::Builder::new()
+        .prefix("atomos-released-")
+        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+        .expect("a directory of the test's own");
+    let (written, said) = release_crates(workspace, target.path());
+    assert!(written, "{said}");
+
+    let (_, shipped, _) = release_programs(workspace);
+    let desktop = std::process::Command::new("bash")
+        .arg("-c")
+        .arg(". \"$1\" && release_desktop_programs")
+        .arg("release-desktop-programs")
+        .arg(FLAGS)
+        .output()
+        .expect("bash runs");
+    let mut programs: BTreeSet<String> = shipped.into_iter().map(|(_, program)| program).collect();
+    programs.extend(
+        String::from_utf8_lossy(&desktop.stdout)
+            .lines()
+            .map(|line| line.split(' ').next().expect("a program").to_owned()),
+    );
+    let lists = target.path().join("release/crates");
+    let listed: BTreeSet<String> = std::fs::read_dir(&lists)
+        .expect("the lists")
+        .map(|entry| {
+            entry
+                .expect("an entry")
+                .file_name()
+                .to_string_lossy()
+                .into_owned()
+        })
+        .collect();
+    assert_eq!(
+        listed, programs,
+        "a list for each program, and for nothing else"
+    );
+
+    let lock = std::fs::read_to_string(LOCK).expect("the lock");
+    let lock = atomos_epoch::lock::read(&lock).expect("a lock cargo wrote");
+    let macros = macros(workspace);
+    for program in &programs {
+        let text = std::fs::read_to_string(lists.join(program)).expect("its list");
+        let crates = atomos_engine::sbom::crates::read(&text)
+            .unwrap_or_else(|error| panic!("{program}: {}", atomos_error::said(&error)));
+        for linked in &crates {
+            let pinned = lock.packages.iter().find(|package| {
+                package.name == linked.name
+                    && package.version == linked.version
+                    && package.source.as_deref()
+                        == Some("registry+https://github.com/rust-lang/crates.io-index")
+            });
+            assert_eq!(
+                pinned.and_then(|package| package.checksum.as_deref()),
+                Some(linked.sha256.as_str()),
+                "{program}: {} {}",
+                linked.name,
+                linked.version
+            );
+            if macros.contains(&linked.name) {
+                assert_eq!(
+                    linked.scope,
+                    atomos_engine::manifest::Scope::Excluded,
+                    "{program}: {} is a macro",
+                    linked.name
+                );
+            }
+        }
+        // The init's errors are thiserror's: the crate it carries, and the
+        // macro that writes them, which it does not.
+        if program == "atomos-init" {
+            let scope = |name: &str| {
+                crates
+                    .iter()
+                    .find(|linked| linked.name == name)
+                    .map(|linked| linked.scope)
+            };
+            assert_eq!(
+                (scope("thiserror"), scope("thiserror-impl")),
+                (
+                    Some(atomos_engine::manifest::Scope::Required),
+                    Some(atomos_engine::manifest::Scope::Excluded)
+                )
+            );
+        }
+    }
+}
+
+#[test]
+#[ignore = "an oracle: needs cargo, bash and python3, and the mechanism stage runs it"]
+fn release_crates_writes_nothing_for_a_checkout_cargo_cannot_read() {
+    // Requirement: a list that cargo could not answer for is never written
+    // in part (roadmap M4.102). Technique: a breaker. Oracle: cargo's
+    // refusal, said, and the directory of lists not there.
+    // Its workspace names a member that is not there.
+    let broken = checkout("    [\"target/release/atomos-tool\", \"usr/lib/atomos/\", \"755\"],\n");
+    std::fs::write(
+        broken.path().join("Cargo.toml"),
+        "[workspace]\nmembers = [\"crates/atomos-gone\"]\n",
+    )
+    .expect("the workspace's manifest");
+    let elsewhere = tempfile::Builder::new()
+        .prefix("atomos-released-")
+        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+        .expect("a directory of the test's own");
+    let (written, said) = release_crates(broken.path(), elsewhere.path());
+    assert!(!written, "{said}");
+    assert!(
+        said.starts_with("release_crates: cargo tree could not say what the programs link"),
+        "{said}"
+    );
+    assert!(!elsewhere.path().join("release/crates").exists());
 }
 
 #[test]
