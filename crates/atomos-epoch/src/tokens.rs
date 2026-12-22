@@ -269,10 +269,11 @@ mod tests {
     #[test]
     fn every_kind_of_literal_is_one_token() {
         // Technique: equivalence classes of the Reference's literals --
-        // plain, escaped, byte, C and raw strings, characters, bytes,
-        // numbers -- against lifetimes and raw identifiers.
+        // plain, escaped, byte, C and raw strings, characters (an escape of
+        // one character and of several), bytes, numbers -- against lifetimes
+        // and raw identifiers.
         let tokens = of(
-            "r#\"a \" b\"# br\"c\" b\"d\\\"\" c\"e\" 'x' '\\'' b'y' 'a: 0x1f_u8 r#type -> => r\"\\\"",
+            "r#\"a \" b\"# br\"c\" b\"d\\\"\" c\"e\" 'x' '\\'' '\\u{e9}' b'y' 'a: 0x1f_u8 r#type -> => r\"\\\"",
         );
         assert_eq!(
             tokens,
@@ -281,6 +282,7 @@ mod tests {
                 Token::Text("c"),
                 Token::Text("d\\\""),
                 Token::Text("e"),
+                Token::Value,
                 Token::Value,
                 Token::Value,
                 Token::Value,

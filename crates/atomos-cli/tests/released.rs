@@ -153,7 +153,7 @@ fn release_crates_writes_beside_every_program_what_cargo_built_it_from() {
     );
 
     let lock = std::fs::read_to_string(LOCK).expect("the lock");
-    let lock = atomos_epoch::lock::read(&lock).expect("a lock cargo wrote");
+    let lock = atomos_cargo::lock::read(&lock).expect("a lock cargo wrote");
     let macros = macros(workspace);
     for program in &programs {
         let text = std::fs::read_to_string(lists.join(program)).expect("its list");

@@ -19,7 +19,7 @@
 //! builds the crate turns on in it and in each crate beneath, as cargo
 //! resolves them -- unified across what one build links, so that another
 //! member's manifest can change them -- read from the file the CI's driver
-//! writes ([`resolved`]); and the package version, so that a release never
+//! writes ([`atomos_cargo::resolved`]); and the package version, so that a release never
 //! serves another release's results.
 //!
 //! `atomos-engine`'s build script works out what invalidates a kept step, a
@@ -40,27 +40,23 @@
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
 
-pub mod lock;
-pub mod manifest;
 pub mod reach;
-pub mod resolved;
 pub mod source;
 mod tokens;
-mod toml;
 pub mod workspace;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
+use atomos_cargo::Unread;
+use atomos_cargo::fnv::{START, field, hash};
+use atomos_cargo::lock;
+use atomos_cargo::resolved::{self, Resolved};
 use atomos_graph::{Builder, Graph};
 
-use crate::resolved::Resolved;
 use crate::source::Crate;
 use crate::workspace::Workspace;
-
-/// Where the hash starts: FNV-1a's offset basis.
-pub const START: u64 = 0xcbf2_9ce4_8422_2325;
 
 /// The file the workspace pins its toolchain in, from the workspace's
 /// directory: the compiler and the standard library every result's code is
@@ -71,13 +67,8 @@ pub const TOOLCHAIN: &str = "rust-toolchain.toml";
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
     /// A file or a directory that cannot be read.
-    #[error("{} cannot be read", path.display())]
-    Unread {
-        /// The file or directory.
-        path: PathBuf,
-        /// Why not.
-        source: std::io::Error,
-    },
+    #[error(transparent)]
+    Unread(#[from] Unread),
     /// An include no epoch can follow to a file.
     #[error("{} includes {form}, which names no file an epoch can follow", path.display())]
     Unfollowed {
@@ -131,31 +122,9 @@ pub enum Error {
     },
 }
 
-/// FNV-1a over some bytes, continuing from `carried`.
-///
-/// Written here rather than taken from a crate, because what an epoch needs
-/// is a number that changes when the bytes do, not a cryptographic one: it
-/// goes into a SHA-256 cache key, which is where the strength is.
-#[must_use]
-pub fn hash(bytes: &[u8], mut carried: u64) -> u64 {
-    for byte in bytes {
-        carried ^= u64::from(*byte);
-        carried = carried.wrapping_mul(0x0000_0100_0000_01b3);
-    }
-    carried
-}
-
-/// [`hash`] of one field: its length as eight bytes, then its bytes -- so
-/// that no field can be written to look like the end of one and the start
-/// of the next, and bytes moved across the boundary between two are
-/// another epoch.
-#[must_use]
-pub fn field(bytes: &[u8], carried: u64) -> u64 {
-    hash(bytes, hash(&(bytes.len() as u64).to_le_bytes(), carried))
-}
-
-/// What one file adds to an epoch, from [`START`]: its path, as the build
-/// script names it, and its bytes, each a [`field`] -- a file renamed, or
+/// What one file adds to an epoch, from FNV-1a's start: its path, as the
+/// build script names it, and its bytes, each a field (`atomos_cargo::fnv`)
+/// -- a file renamed, or
 /// bytes moved into the next file, is another epoch.
 ///
 /// # Errors
@@ -200,9 +169,11 @@ pub fn files(root: &Path) -> Result<Vec<PathBuf>, Error> {
 /// of it that cannot be read is said, never skipped -- a file left out
 /// would keep its epoch while it changed.
 fn unread(path: &Path) -> impl FnOnce(std::io::Error) -> Error + '_ {
-    |source| Error::Unread {
-        path: path.to_path_buf(),
-        source,
+    |source| {
+        Error::Unread(Unread {
+            path: path.to_path_buf(),
+            source,
+        })
     }
 }
 
@@ -319,6 +290,16 @@ pub struct Derived {
 }
 
 impl Derived {
+    /// The epoch with `name` taken in last: the number a kind of result
+    /// named `name` is kept under -- two kinds whose code reaches the same
+    /// closure would otherwise have one number, which is not wrong, since
+    /// each kind's key has a domain of its own, but a table of equal rows
+    /// reads like a mistake.
+    #[must_use]
+    pub fn with_name(&self, name: &str) -> u64 {
+        field(name.as_bytes(), self.epoch)
+    }
+
     /// What went into the epoch named `name`, as four comment lines of the
     /// file a build script generates -- `// <name> modules: `, `crates: `,
     /// `pinned: ` and `roots: `, each a list -- because the first question about a
@@ -395,7 +376,7 @@ impl Epochs {
     /// root that builds the crate, its name and the features it turns on in
     /// the crate and in each crate beneath -- and where the resolved
     /// features are stale, the hash of the lock and the manifests now --
-    /// each a [`field`], from [`START`].
+    /// each a field ([`atomos_cargo::fnv::field`]), from FNV-1a's start.
     ///
     /// # Errors
     ///
@@ -554,27 +535,10 @@ mod tests {
     use std::collections::BTreeSet;
     use std::path::Path;
 
+    use atomos_cargo::fnv::{START, field};
     use atomos_graph::{Builder, Relation, Strength};
 
-    use super::{Derived, START, built, field, files, hash, listed, literal, of_file, read, stop};
-
-    #[test]
-    fn the_hash_is_fnv_1a_and_a_field_its_length_first() {
-        // Technique: known answer; oracle: FNV-1a's published values for ""
-        // and "a", and the framing as specified -- eight bytes of length,
-        // least significant first, then the bytes.
-        assert_eq!(hash(b"", START), 0xcbf2_9ce4_8422_2325);
-        assert_eq!(hash(b"a", START), 0xaf63_dc4c_8601_ec8c);
-        assert_eq!(hash(b"b", hash(b"a", START)), hash(b"ab", START));
-        assert_eq!(
-            field(b"ab", START),
-            hash(b"ab", hash(&[2, 0, 0, 0, 0, 0, 0, 0], START))
-        );
-        assert_ne!(
-            field(b"c", field(b"ab", START)),
-            field(b"bc", field(b"a", START))
-        );
-    }
+    use super::{Derived, built, files, listed, literal, of_file, read, stop};
 
     #[test]
     fn a_file_adds_its_path_and_its_bytes_and_files_are_found_in_one_order() {
@@ -659,6 +623,24 @@ mod tests {
             "// STEPS modules: run, store\n// STEPS crates: atomos-image\n\
              // STEPS pinned: hex 0.4.3, plain\n// STEPS roots: workspace, atomos-cli\n"
         );
+    }
+
+    #[test]
+    fn each_kind_of_result_takes_its_own_number_from_one_epoch() {
+        // Technique: known answer and equivalence; oracle: FNV-1a's field
+        // (atomos_cargo::fnv), the name taken in last -- what the engine's
+        // and the modules' build scripts write for each kind, which a test
+        // run does not always build anew.
+        let derived = Derived {
+            epoch: 1,
+            modules: BTreeSet::new(),
+            named: BTreeSet::new(),
+            ours: BTreeSet::new(),
+            pinned: Vec::new(),
+            roots: Vec::new(),
+        };
+        assert_eq!(derived.with_name("STEPS"), field(b"STEPS", 1));
+        assert_ne!(derived.with_name("STEPS"), derived.with_name("BLOCKS"));
     }
 
     #[test]

@@ -87,7 +87,7 @@ fn main() {
         // other have one closure and would otherwise have one number --
         // which is not wrong, since a change to either invalidates both,
         // but a table with two identical rows reads like a mistake.
-        let epoch = atomos_epoch::field(id.as_bytes(), derived.epoch);
+        let epoch = derived.with_name(id);
         let _ = writeln!(arms, "        {id:?} => {},", atomos_epoch::literal(epoch));
     }
     // A module that is not in the table: the crate's root and the crates
