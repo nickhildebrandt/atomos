@@ -452,7 +452,7 @@ fn trial(machine: &Machine) -> u8 {
         .path(crate::machine::EFIVARS)
         .join(atomos_init::slot::LOADER_BOOT_COUNT_PATH);
     let counted = match std::fs::read(&variable) {
-        Ok(variable) => atomos_init::slot::counted_file(&variable),
+        Ok(variable) => atomos_init::slot::counted_file(&variable).map(|counted| counted.name),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
         Err(error) => {
             say(

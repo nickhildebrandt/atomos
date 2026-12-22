@@ -34,6 +34,7 @@ use atomos_brake::clock::Reading;
 use atomos_brake::ledger::Ledger;
 use atomos_cryptography::digest::Sha256;
 use atomos_image::disk;
+use atomos_init::esp::boot_count::{self, Count};
 use atomos_vault::administrator::Day;
 
 use crate::manifest::Held;
@@ -73,17 +74,13 @@ pub const TRIED: &str = "EFI/atomos/update-tried";
 /// The most days a version whose writing failed waits to be tried again.
 const BACKED_OFF_AT_MOST: i64 = 7;
 
-/// How many tries a new version starts with: three, as systemd-boot's boot
-/// counting is set up for every version (decision 0061).
-pub const TRIES: u32 = 3;
-
-/// How many tries the version that runs is given when a new one is put in
-/// place, ranked below it ([`Esp::ranked_below`]): one -- its fallback
-/// boot. Where that completes, it is marked good again; where it does not
-/// either, no version keeps a try, and the machine stays where it is
-/// rather than start again (`atomos-update trial`), never spending minutes
-/// of tries on a version that ran well for a fault that is the machine's.
-pub const FALLBACK_TRIES: u32 = 1;
+/// The count of the UKI at `path`, as its name carries it and
+/// systemd-boot reads it ([`boot_count::read`]): nothing for a name that
+/// counts none.
+fn count_of(path: &Path) -> Option<Count> {
+    let name = path.file_name()?.to_str()?;
+    boot_count::read(name).ok()?.count()
+}
 
 /// What the ESP could not do.
 #[derive(Debug, thiserror::Error)]
@@ -494,26 +491,24 @@ impl Esp {
     /// `+<left>-<done>` as it does -- and `systemd-bless-boot` has not
     /// marked good. While the version that runs is, nothing is written --
     /// the slot it would write is the one the machine falls back to. A count
-    /// with no boot on it, `+1`, is the one [`Self::ranked_below`] gives the
-    /// version a new one falls back to, which no boot started so.
+    /// with no boot on it ([`Count::on_trial`]) -- `+1`, the one
+    /// [`Self::ranked_below`] gives the version a new one falls back to, or
+    /// `+3-0`, which atomos Setup gives back where its start was the
+    /// version's first -- no boot started so.
     ///
     /// # Errors
     ///
     /// As [`Self::images_of_versions`].
     pub fn on_trial(&self, version: &str) -> Result<bool, Error> {
-        Ok(self.images_of_versions()?.iter().any(|(of, path)| {
-            of == version
-                && path
-                    .file_name()
-                    .and_then(|name| name.to_str())
-                    .and_then(|name| name.split_once('+'))
-                    .is_some_and(|(_, count)| count.contains('-'))
-        }))
+        Ok(self
+            .images_of_versions()?
+            .iter()
+            .any(|(of, path)| of == version && count_of(path).is_some_and(Count::on_trial)))
     }
 
     /// The UKI of `version` -- the one that runs, which a new version falls
     /// back to -- given its fallback boot to count,
-    /// `atomos_<version>+1.efi` ([`FALLBACK_TRIES`]), where it is marked
+    /// `atomos_<version>+1.efi` ([`Count::fallback`]), where it is marked
     /// good and so counts none, and the directory synced; nothing where it
     /// counts them already. Done once the new version is in place
     /// ([`Self::put_in_place`]), as systemd-boot 257 ranks an entry that
@@ -550,7 +545,7 @@ impl Esp {
                 counted,
             });
         }
-        let ranked = self.counted_as(version, &format!("+{FALLBACK_TRIES}"));
+        let ranked = self.counted_as(version, Some(Count::fallback()));
         std::fs::rename(&uncounted, &ranked).map_err(io("counting the boots of", &ranked))?;
         self.settled()
     }
@@ -565,11 +560,11 @@ impl Esp {
     ///
     /// [`Error::Io`]: the rename or the sync refused.
     pub fn unranked(&self, version: &str) -> Result<(), Error> {
-        let ranked = self.counted_as(version, &format!("+{FALLBACK_TRIES}"));
+        let ranked = self.counted_as(version, Some(Count::fallback()));
         if !ranked.is_file() || self.names_of(version)?.0.is_some() {
             return Ok(());
         }
-        let uncounted = self.counted_as(version, "");
+        let uncounted = self.counted_as(version, None);
         std::fs::rename(&ranked, &uncounted).map_err(io("counting no boots of", &uncounted))?;
         self.settled()
     }
@@ -593,11 +588,7 @@ impl Esp {
             if of != version {
                 continue;
             }
-            let counts = path
-                .file_name()
-                .and_then(|name| name.to_str())
-                .is_some_and(|name| name.contains('+'));
-            if counts {
+            if count_of(&path).is_some() {
                 names.1 = Some(path);
             } else {
                 names.0 = Some(path);
@@ -608,8 +599,9 @@ impl Esp {
 
     /// Where the UKI of `version` is with `count` -- `+3-0`, `+1`, or none
     /// -- in its name.
-    fn counted_as(&self, version: &str, count: &str) -> PathBuf {
+    fn counted_as(&self, version: &str, count: Option<Count>) -> PathBuf {
         let name = disk::boot_image(version);
+        let count = count.map_or_else(String::new, |count| count.to_string());
         self.at
             .join(format!("{}{count}.efi", name.trim_end_matches(".efi")))
     }
@@ -734,9 +726,8 @@ impl Esp {
             .filter_map(Result::ok)
             .filter_map(|entry| {
                 let name = entry.file_name().into_string().ok()?.to_ascii_lowercase();
-                let stem = name.strip_suffix(".efi")?;
-                let named = stem.split_once('+').map_or(stem, |(named, _)| named);
-                let version = disk::version_of(named)?;
+                let named = boot_count::read(&name).ok()?;
+                let version = disk::version_of(named.stem())?;
                 Some((version.to_ascii_uppercase(), entry.path()))
             })
             .collect();
@@ -754,11 +745,7 @@ impl Esp {
     /// refused versions that is there and does not read.
     pub fn failed(&self, version: &str) -> Result<bool, Error> {
         let used_up = self.images_of_versions()?.iter().any(|(of, path)| {
-            of == version
-                && path
-                    .file_name()
-                    .and_then(|name| name.to_str())
-                    .is_some_and(|name| name.contains("+0-"))
+            of == version && count_of(path).is_some_and(|count| !count.has_a_try())
         });
         Ok(used_up || self.refused()?.iter().any(|refused| refused == version))
     }
@@ -964,7 +951,7 @@ impl Esp {
     /// clears.
     pub fn put_in_place(&self, version: &str) -> Result<PathBuf, Error> {
         let staged = self.staged(version);
-        let path = self.counted_as(version, &format!("+{TRIES}-0"));
+        let path = self.counted_as(version, Some(Count::new_version()));
         let placed = std::fs::rename(&staged, &path)
             .map_err(io("putting the UKI in place as", &path))
             .and_then(|()| self.settled());
@@ -1003,14 +990,10 @@ impl Esp {
     ///
     /// As [`Self::images_of_versions`].
     pub fn started(&self, version: &str) -> Result<bool, Error> {
-        let untried = format!("+{TRIES}-0.efi");
-        Ok(self.images_of_versions()?.iter().any(|(of, path)| {
-            of == version
-                && path
-                    .file_name()
-                    .and_then(|name| name.to_str())
-                    .is_some_and(|name| !name.to_ascii_lowercase().ends_with(&untried))
-        }))
+        Ok(self
+            .images_of_versions()?
+            .iter()
+            .any(|(of, path)| of == version && count_of(path) != Some(Count::new_version())))
     }
 
     /// Whether the staged UKI of `version` shares the ESP with a name of
@@ -1409,6 +1392,34 @@ mod tests {
         // not on trial, as no boot started it so.
         esp.ranked_below("20261201T0800Z").expect("ranked");
         assert!(!esp.on_trial("20261201T0800Z").expect("asked"));
+        // All its tries and none counted -- as put in place, or as atomos
+        // Setup gave back its own start of it -- is no trial either; one
+        // counted done is, however it is spelled.
+        std::fs::write(linux.join("atomos_20261215T1200Z+3-0.efi"), b"MZ").expect("written");
+        std::fs::write(linux.join("atomos_20261216T1200Z+3-01.efi"), b"MZ").expect("written");
+        assert!(!esp.on_trial("20261215T1200Z").expect("asked"));
+        assert!(esp.on_trial("20261216T1200Z").expect("asked"));
+    }
+
+    #[test]
+    fn a_version_with_no_try_left_is_not_tried_again_however_its_count_is_spelled() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let esp = Esp::at(directory.path());
+        let linux = directory.path().join("EFI/Linux");
+        std::fs::create_dir_all(&linux).expect("made");
+        // As `systemd-bless-boot bad` writes a count with none done, and as
+        // systemd-boot reads noughts before a number: ranked last as any
+        // count with no try left.
+        for name in [
+            "atomos_20261111T0800Z+0.efi",
+            "atomos_20261112T0800Z+00-3.efi",
+        ] {
+            std::fs::write(linux.join(name), b"MZ").expect("written");
+        }
+        std::fs::write(linux.join("atomos_20261113T0800Z+1-2.efi"), b"MZ").expect("written");
+        assert!(esp.failed("20261111T0800Z").expect("asked"));
+        assert!(esp.failed("20261112T0800Z").expect("asked"));
+        assert!(!esp.failed("20261113T0800Z").expect("asked"));
     }
 
     /// The names in `linux`, sorted.

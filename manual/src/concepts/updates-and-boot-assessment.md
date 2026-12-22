@@ -167,12 +167,35 @@ When the tries are used up, systemd-boot starts the previous version, which
 never stopped being there. The machine does not write the failed version
 again.
 
+atomos Setup, the installer every image carries, is a second entry of the
+same file: systemd-boot counts a start of Setup as a try of the version, as
+it counts any start of the file. Setup never reaches `boot-complete.target`,
+so it would spend the version's tries without the version ever having run.
+`atomos-init` therefore gives the try back as Setup starts, before anything
+else runs: it renames the file to the count it had before that start. A
+person who opens Setup from the boot menu while a version is on trial takes
+none of its tries.
+
+{{#diagram setup-gives-back-its-try}}
+
+The try is worked out from the name alone, as nothing else records the
+name before the start. One name is shared by two states: `+0-3` is both a
+new version's last try and the previous version, out of its own single try,
+started twice more. atomos reads it as the last try. The previous version
+then gets one try back; no version ever gets more tries than it had, or
+one.
+
 ## What this protects, and what it does not
 
 - **A slow but healthy start is kept**; a start that hangs past 15 minutes is
   not. The limit is generous on purpose, and it is the limit.
 - **A start that hangs before the system is up** waits for a watchdog, a
   person or a power cut: nothing of the system runs yet to count the time.
+- **A Setup start that stops early keeps its try.** The try is given back
+  once the EFI System Partition is mounted, after the system's root. A
+  Setup start that fails before that stops, says why, and says that the try
+  stays counted, naming the file: the version on trial then has one try
+  fewer.
 - **Good means no unit failed**, not that the machine does its job. A health
   check derived from what the machine is for is planned.
 - **Two builds in the same minute are the same version**: a version is the

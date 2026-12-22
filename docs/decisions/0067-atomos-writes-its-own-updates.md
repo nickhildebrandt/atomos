@@ -22,6 +22,13 @@ the fetcher stays in `atomos-update` for a Management Server's machines
 > For atomos Setup the accepted `loader.conf` patterns and the refusal
 > while `LoaderEntryOneShot` is set are extended (research
 > `storage-design.md` §14).
+>
+> **Amended 2026-12-22** ([decision 0283](0283-atomos-setup-gives-back-its-boot-counting-try.md)):
+> a version's count is read and written through one state machine,
+> `atomos_init::esp::boot_count`, where `TRIES` and `FALLBACK_TRIES` now
+> live; a version is on trial where a start was counted since its count
+> was written, and atomos Setup gives back the try its start was counted
+> as.
 
 ## Context
 

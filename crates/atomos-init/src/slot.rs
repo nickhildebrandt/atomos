@@ -201,7 +201,6 @@ pub fn version(variable: &[u8]) -> Result<String, Entry> {
     let irregular = || Entry::Irregular {
         entry: entry.clone(),
     };
-    let decimal = |digits: &str| !digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit());
     // A profile of the UKI other than the first, as systemd-boot 257 names
     // its entry: by the profile's `ID=`, or its number where it has none --
     // atomos Setup's `@setup` (roadmap M8.24, measured on OVMF).
@@ -216,21 +215,12 @@ pub fn version(variable: &[u8]) -> Result<String, Entry> {
         Some(_) => return Err(irregular()),
         None => lower.as_str(),
     };
-    let stem = file
-        .strip_suffix(".efi")
-        .and_then(|named| named.strip_prefix(NAMED))
-        .ok_or_else(irregular)?;
-    let (version, counts) = stem
-        .split_once('+')
-        .map_or((stem, None), |(version, counts)| (version, Some(counts)));
-    let counted = counts.is_none_or(|counts| {
-        let (left, done) = counts
-            .split_once('-')
-            .map_or((counts, None), |(left, done)| (left, Some(done)));
-        decimal(left) && done.is_none_or(decimal)
-    });
+    // The count read as systemd-boot reads it: one it would not read is
+    // part of the stem, which is then no version's.
+    let named = crate::esp::boot_count::read(file).map_err(|_| irregular())?;
+    let version = named.stem().strip_prefix(NAMED).ok_or_else(irregular)?;
     let moment = !version.is_empty() && version.bytes().all(|byte| byte.is_ascii_alphanumeric());
-    if !(counted && moment) {
+    if !moment {
         return Err(irregular());
     }
     // A moment, written in capitals, whatever case systemd-boot gives the
@@ -260,15 +250,55 @@ pub enum Entry {
     },
 }
 
-/// The name of the file systemd-boot counts this boot's try in, `variable`
-/// as efivarfs gives [`LOADER_BOOT_COUNT_PATH`] ([`text`]), the file's path
-/// on the ESP: what follows its last `\`. Nothing for a variable that
-/// holds no path.
+/// The file systemd-boot counts this boot's try in, as
+/// [`counted_file`] reads its path on the ESP.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CountedFile {
+    /// The directory, its names parted by `/` as systemd's own programs
+    /// read the path (`efi_get_variable_path`): `/EFI/Linux` for a
+    /// version's UKI; empty for a path of a name alone.
+    pub directory: String,
+    /// The file's name: never empty, and never holding `\` or `/`.
+    pub name: String,
+}
+
+impl CountedFile {
+    /// Whether the file is in [`crate::esp::BOOT_IMAGES`], where the
+    /// versions' UKIs are, in whatever case the firmware wrote the
+    /// directory -- FAT's names are the same in any.
+    #[must_use]
+    pub fn is_a_boot_image(&self) -> bool {
+        self.directory
+            .strip_prefix('/')
+            .is_some_and(|directory| directory.eq_ignore_ascii_case(crate::esp::BOOT_IMAGES))
+    }
+}
+
+impl std::fmt::Display for CountedFile {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        if self.directory.is_empty() {
+            formatter.write_str(&self.name)
+        } else {
+            write!(formatter, "{}/{}", self.directory, self.name)
+        }
+    }
+}
+
+/// The file systemd-boot counts this boot's try in, `variable` as efivarfs
+/// gives [`LOADER_BOOT_COUNT_PATH`] ([`text`]), the file's path on the ESP,
+/// read as systemd's own programs read it: each `\` a `/`, the name what
+/// follows the last, the directory what goes before it. The one reader of
+/// the variable, so that whoever renames the file and whoever repairs the
+/// ESP take the same file from it. Nothing for a variable that holds no
+/// path, or a path that ends in no name.
 #[must_use]
-pub fn counted_file(variable: &[u8]) -> Option<String> {
-    let path = text(variable)?;
-    let name = path.rsplit(['\\', '/']).next()?;
-    (!name.is_empty()).then(|| name.to_owned())
+pub fn counted_file(variable: &[u8]) -> Option<CountedFile> {
+    let path = text(variable)?.replace('\\', "/");
+    let (directory, name) = path.rsplit_once('/').unwrap_or(("", &path));
+    (!name.is_empty()).then(|| CountedFile {
+        directory: directory.to_owned(),
+        name: name.to_owned(),
+    })
 }
 
 /// The `os-release` of the running machine: the image's own, `image`, with
@@ -440,16 +470,53 @@ mod tests {
 
     #[test]
     fn the_counted_file_is_the_last_name_of_the_path_systemd_boot_gives() {
+        let counted = |path: &str| {
+            counted_file(&variable(path)).map(|file| {
+                let image = file.is_a_boot_image();
+                (file.directory, file.name, image)
+            })
+        };
+        let file = |directory: &str, name: &str, image| {
+            Some((directory.to_owned(), name.to_owned(), image))
+        };
         assert_eq!(
-            counted_file(&variable("\\EFI\\Linux\\atomos_20261209T0130Z+2-1.efi")).as_deref(),
-            Some("atomos_20261209T0130Z+2-1.efi")
+            counted("\\EFI\\Linux\\atomos_20261209T0130Z+2-1.efi"),
+            file("/EFI/Linux", "atomos_20261209T0130Z+2-1.efi", true)
         );
         assert_eq!(
-            counted_file(&variable("/EFI/Linux/a.efi")).as_deref(),
-            Some("a.efi")
+            counted("/EFI/Linux/a.efi"),
+            file("/EFI/Linux", "a.efi", true)
         );
-        assert_eq!(counted_file(&variable("a.efi")).as_deref(), Some("a.efi"));
-        assert_eq!(counted_file(&variable("\\EFI\\Linux\\")), None, "no name");
+        assert_eq!(
+            counted("\\efi\\LINUX\\a.efi"),
+            file("/efi/LINUX", "a.efi", true)
+        );
+        assert_eq!(counted("a.efi"), file("", "a.efi", false));
+        assert_eq!(
+            counted("\\loader\\entries\\a+1-2.conf"),
+            file("/loader/entries", "a+1-2.conf", false)
+        );
+        // Both separators part the path, as systemd's own programs read
+        // it: a `/` in what systemd-boot wrote is a directory more, never
+        // part of the name -- the file a rename takes is the one a repair
+        // of the ESP takes.
+        assert_eq!(
+            counted("\\EFI\\Linux\\a/b+1-2.efi"),
+            file("/EFI/Linux/a", "b+1-2.efi", false)
+        );
+        assert_eq!(
+            counted_file(&variable("\\EFI\\Linux\\a.efi"))
+                .expect("a file")
+                .to_string(),
+            "/EFI/Linux/a.efi"
+        );
+        assert_eq!(
+            counted_file(&variable("a.efi"))
+                .expect("a file")
+                .to_string(),
+            "a.efi"
+        );
+        assert_eq!(counted("\\EFI\\Linux\\"), None, "no name");
         assert_eq!(counted_file(&[6, 0, 0]), None, "no path at all");
         assert_eq!(
             counted_file(&[6, 0, 0, 0, 0x00, 0xd8, 0, 0]),

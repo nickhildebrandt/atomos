@@ -105,8 +105,11 @@ pub(crate) enum Error {
         why: std::io::Error,
     },
     /// The firmware's variable could not be read.
-    #[error("reading {}: {why}", esp::LOADER_DEVICE_PART_UUID)]
+    #[error("reading {name}: {why}")]
     VariableUnread {
+        /// The variable, as efivarfs names it: its name, `-`, its vendor's
+        /// GUID.
+        name: String,
         /// What the system said.
         why: std::io::Error,
     },
@@ -376,7 +379,8 @@ fn kept(lower: &Path, root: &Path) -> Result<Kept, Error> {
         counted: variable(&modules, slot::LOADER_BOOT_COUNT_PATH)
             .ok()
             .flatten()
-            .and_then(|path| slot::counted_file(&path)),
+            .and_then(|path| slot::counted_file(&path))
+            .map(|counted| counted.name),
     };
     repaired(&partition, &started);
     let mounted = Path::new(esp::MOUNTED_AT);
@@ -615,16 +619,26 @@ pub(crate) fn variable(modules: &Modules, name: &str) -> Result<Option<Vec<u8>>,
     modules.load(esp::EFIVARS_MODULE)?;
     sys::mount("efivarfs", efivars, "efivarfs", "")
         .map_err(|why| Error::VariablesUnmounted { why })?;
-    let variable = std::fs::read(efivars.join(name));
+    let read = read_variable(efivars, name);
     // systemd mounts them again itself, with the options it chooses.
     let unmounted = sys::unmount(efivars);
-    let read = match variable {
-        Ok(variable) => Some(variable),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
-        Err(why) => return Err(Error::VariableUnread { why }),
-    };
+    let read = read?;
     unmounted.map_err(|why| Error::VariablesStillMounted { why })?;
     Ok(read)
+}
+
+/// The EFI variable `name` in `efivars`, where efivarfs is mounted: its
+/// bytes, nothing where it is not set, and a refusal named by the
+/// variable read.
+fn read_variable(efivars: &Path, name: &str) -> Result<Option<Vec<u8>>, Error> {
+    match std::fs::read(efivars.join(name)) {
+        Ok(variable) => Ok(Some(variable)),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(why) => Err(Error::VariableUnread {
+            name: name.to_owned(),
+            why,
+        }),
+    }
 }
 
 /// The slot holding the system `root` names, as the devices of its system
@@ -884,7 +898,7 @@ mod tests {
     use atomos_init::esp::medium::Medium;
     use atomos_init::esp::shared::Shared;
 
-    use super::{each_forgotten, esp, repairs};
+    use super::{each_forgotten, esp, read_variable, repairs};
 
     /// The size of the ESP the tests make.
     const BYTES: u64 = 1 << 30;
@@ -1066,5 +1080,32 @@ mod tests {
             done.left[0].1,
             atomos_init::esp::shared::Error::Io(_)
         ));
+    }
+
+    #[test]
+    fn a_variable_that_does_not_read_is_said_by_its_own_name() {
+        let efivars = tempfile::Builder::new()
+            .prefix("atomos-init-machine-id-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let name = atomos_init::slot::LOADER_BOOT_COUNT_PATH;
+        assert!(matches!(read_variable(efivars.path(), name), Ok(None)));
+        std::fs::write(efivars.path().join(name), b"\x06\0\0\0a\0\0\0").expect("written");
+        assert_eq!(
+            read_variable(efivars.path(), name).expect("read"),
+            Some(b"\x06\0\0\0a\0\0\0".to_vec())
+        );
+        // A variable efivarfs refuses -- here a directory in its place --
+        // is said by its own name, not by another variable's.
+        std::fs::remove_file(efivars.path().join(name)).expect("removed");
+        std::fs::create_dir(efivars.path().join(name)).expect("made");
+        let refused = read_variable(efivars.path(), name)
+            .expect_err("a directory reads as no variable")
+            .to_string();
+        assert!(
+            refused.starts_with(&format!("reading {name}: ")),
+            "{refused}"
+        );
+        assert!(!refused.contains(esp::LOADER_DEVICE_PART_UUID), "{refused}");
     }
 }
