@@ -4,9 +4,9 @@
 # `open: <row>`, for lines a later row of the roadmap is to cover.
 # Written by ATOMOS_COVERAGE_GAPS=write cargo xtask ci coverage.
 crates/atomos-cli/src/build.rs	112
-crates/atomos-cli/src/device.rs	80
+crates/atomos-cli/src/device.rs	72
 crates/atomos-cli/src/init.rs	3
-crates/atomos-cli/src/install/mod.rs	82
+crates/atomos-cli/src/install/mod.rs	79
 crates/atomos-cli/src/machine.rs	15
 crates/atomos-cli/src/main.rs	61
 crates/atomos-cli/src/material.rs	7

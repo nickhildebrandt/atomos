@@ -1,94 +1,75 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! What the kernel knows of the disk an installation goes beside another
-//! system on: whether it is a whole disk, the partitions it has of it --
-//! the ESP among them, and none where the slots go -- and the ESP's own
-//! device, opened for this alone. The kernel counts a partition in units of
-//! 512 bytes whatever the disk's logical sectors are; the plan counts in the
-//! disk's own, and the two are held to each other in bytes
+//! system on: the partitions it has of it -- the ESP among them, and none
+//! where the slots go -- and the ESP's own device, admitted for this alone
+//! ([`EspExclusive`]). The kernel counts a partition in units of 512 bytes
+//! whatever the disk's logical sectors are; the plan counts in the disk's
+//! own, and the two are held to each other in bytes
 //! ([decision 0133](../../../../../docs/decisions/0133-the-installer-lays-out-the-disk-s-own-sectors.md)).
 
 use std::fs::File;
 use std::path::Path;
 
 use anyhow::Result;
+use atomos_syscall::fs::OFlags;
 
 use super::Plan;
+use crate::admission::{Disk, EspExclusive, Found};
 use crate::direct::{self, Alignment};
 
-/// The ESP's own partition, by its `numbers` under `nodes`, opened for
-/// this alone -- `O_EXCL`, which the kernel refuses where it is mounted or
-/// another program holds it so -- and past the cache as every device is
-/// ([`direct::device_past_the_cache`]), with how that is aligned; nothing
+/// The ESP of `disk`, the partition the kernel lists as `numbers`, found
+/// by them under `nodes` -- the link there followed -- and admitted as an
+/// [`EspExclusive`] by what was opened, as `mounts` says what is mounted:
+/// opened for this alone, and past the cache as every device is
+/// ([`direct::device_past_the_cache`]), with how that is aligned. Nothing
 /// where the kernel has no device for it, and the ESP is written through
-/// the whole disk, past its cache too.
-pub(super) fn esp_device(numbers: Option<&str>, nodes: &Path) -> Result<Option<(File, Alignment)>> {
-    use std::os::unix::fs::{FileTypeExt as _, OpenOptionsExt as _};
-    let Some(node) = numbers.map(|numbers| nodes.join(numbers)) else {
+/// the whole disk, past its cache too -- refused where it is mounted all
+/// the same.
+///
+/// # Errors
+///
+/// A name under `nodes` that cannot be looked at, or what the admission
+/// refuses: another device than the one listed, the ESP mounted or held.
+pub(super) fn esp_device(
+    disk: &Path,
+    numbers: Option<(u32, u32)>,
+    (nodes, mounts): (&Path, &[atomos_mounts::Mount]),
+) -> Result<Option<(File, Alignment)>> {
+    let Some((major, minor)) = numbers else {
         return Ok(None);
     };
-    // What the node is, as `Path::exists` asks it: none, where it cannot
-    // be looked at.
-    let Ok(found) = std::fs::metadata(&node) else {
+    let esp = EspExclusive {
+        disk,
+        numbers: (major, minor),
+        mounts,
+    };
+    let node = nodes.join(format!("{major}:{minor}"));
+    let Some(found) = Found::opened(&node, OFlags::empty())? else {
+        // No device to hold it by: written through the whole disk, and
+        // refused all the same where it is mounted.
+        crate::device::esp_unmounted(&esp)?;
         return Ok(None);
     };
-    let file = std::fs::OpenOptions::new()
-        .read(true)
-        .write(true)
-        .custom_flags(atomos_syscall::fs::OFlags::EXCL.bits().cast_signed())
-        .open(&node)
-        .map_err(|error| held(&node, error))?;
-    let alignment =
-        direct::device_past_the_cache(&file, found.file_type().is_block_device(), &node)?;
+    let admitted = found.of(&esp, None)?;
+    let device = admitted.is_device();
+    let file = match admitted.disk {
+        Disk::Device(file) | Disk::FileStandIn(file) => file,
+    };
+    let alignment = direct::device_past_the_cache(&file, device, &node)?;
     Ok(Some((file, alignment)))
 }
 
-/// Why the ESP's partition at `node` could not be opened for this alone:
-/// held, where the kernel says it is busy.
-fn held(node: &Path, error: std::io::Error) -> anyhow::Error {
-    if error.raw_os_error() == Some(atomos_syscall_process::Errno::BUSY.raw_os_error()) {
-        return anyhow::anyhow!(
-            "the ESP, {}, is mounted or held by another program, and nothing has been written: \
-             what is written beneath a filesystem in use its driver writes over again -- \
-             unmount it, or close what holds it",
-            node.display()
-        );
-    }
-    anyhow::Error::new(error).context(format!("opening the ESP, {}", node.display()))
-}
-
-/// A disk that is a whole one: for the device opened at `at`, what the
-/// kernel says of it under `devices` by its `numbers`; a file has neither.
-/// Its sectors were held to the image's as it was opened
-/// ([`crate::install::opened`]).
-pub(super) fn whole_disk(at: &Path, (major, minor): (u32, u32), devices: &Path) -> Result<()> {
-    if devices
-        .join(format!("{major}:{minor}"))
-        .join("partition")
-        .exists()
-    {
-        anyhow::bail!(
-            "{} is a partition, and an installation beside another system is onto the whole \
-             disk that holds it: name the disk",
-            at.display()
-        );
-    }
-    Ok(())
-}
-
 /// The partitions the kernel knows of the disk of these `numbers` at `at`,
-/// as `devices` names them, held to `plan`: refused where the ESP is
-/// mounted, as `mounts` says -- what is written beneath a mounted filesystem
-/// is what its driver writes over again -- or where one lies where the
-/// slots go, a table the kernel has not read again. Another partition of
-/// the disk may be mounted: nothing of it is written. The ESP's numbers,
-/// where the kernel has a partition for it.
-pub(super) fn unmounted(
+/// as `devices` names them, held to `plan`: refused where one lies where
+/// the slots go, a table the kernel has not read again. The numbers of the
+/// one where the plan's ESP starts, where the kernel has a partition there;
+/// whether it may be written is its admission's ([`esp_device`]).
+pub(super) fn esp_known(
     at: &Path,
     ((major, minor), plan): ((u32, u32), &Plan),
     devices: &Path,
-    mounts: &[atomos_mounts::Mount],
-) -> Result<Option<String>> {
+) -> Result<Option<(u32, u32)>> {
     let disk = devices.join(format!("{major}:{minor}"));
     // In bytes: the kernel says where a partition starts, and how large it
     // is, in units of 512 bytes whatever the disk's own sectors are, and
@@ -103,7 +84,7 @@ pub(super) fn unmounted(
         plan.bytes(plan.beside.slots[0].0),
         plan.bytes(plan.beside.slots[3].0 + plan.beside.slots[3].1),
     );
-    let mut numbers = Vec::new();
+    let mut esp = None;
     for entry in std::fs::read_dir(disk).into_iter().flatten().flatten() {
         let (Some(start), Some(size)) = (bytes(&entry, "start"), bytes(&entry, "size")) else {
             continue;
@@ -121,19 +102,16 @@ pub(super) fn unmounted(
         if start == plan.bytes(plan.esp.0)
             && let Ok(dev) = std::fs::read_to_string(entry.path().join("dev"))
         {
-            numbers.push(dev.trim().to_owned());
+            esp = numbers_of(&dev).or(esp);
         }
     }
-    let mounted = crate::device::mounted(&numbers, mounts);
-    if !mounted.is_empty() {
-        anyhow::bail!(
-            "the ESP of {} is mounted at {}, and nothing has been written: unmount it first, as \
-             what is written beneath a mounted filesystem its driver writes over again",
-            at.display(),
-            mounted.join(", ")
-        );
-    }
-    Ok(numbers.pop())
+    Ok(esp)
+}
+
+/// A device's numbers as the kernel writes them under `/sys`, `8:1`.
+fn numbers_of(dev: &str) -> Option<(u32, u32)> {
+    let (major, minor) = dev.trim().split_once(':')?;
+    Some((major.parse().ok()?, minor.parse().ok()?))
 }
 
 /// The unit the kernel counts a partition's start and size in under
@@ -149,27 +127,20 @@ mod tests {
     use super::super::tests::{
         ESP, SECTORS, THEIRS, a_disk_beside_another_system, a_disk_beside_another_system_in,
     };
-    use super::{esp_device, held, unmounted, whole_disk};
+    use super::{esp_device, esp_known};
     use crate::direct::Alignment;
 
     #[test]
-    fn a_partition_and_a_mounted_esp_are_refused() {
+    fn the_esp_is_the_partition_the_kernel_lists_where_the_table_puts_it() {
+        // Partition of what the kernel lists of the disk: the ESP at its
+        // byte, by its numbers, another partition beside it; nothing for
+        // another disk, nor for numbers it does not write as numbers; and a
+        // partition where the slots go refused. A partition named instead
+        // of the disk is the disk's admission's (crate::device's
+        // whole_disk), and a mounted ESP the ESP's (esp_device).
         let directory = tempfile::tempdir().expect("a directory");
         let disk = directory.path().join("disk.raw");
         std::fs::write(&disk, b"").expect("written");
-        let devices = directory.path().join("devices");
-        // A file's numbers are nought: what the kernel would say of a device
-        // of those, written by hand.
-        let sys = devices.join("0:0");
-        whole_disk(&disk, (0, 0), &devices).expect("a file is a whole disk");
-        std::fs::create_dir_all(&sys).expect("made");
-        std::fs::write(sys.join("partition"), "1\n").expect("written");
-        let partition = whole_disk(&disk, (0, 0), &devices).expect_err("a partition");
-        assert!(
-            partition.to_string().contains("is a partition"),
-            "{}",
-            atomos_error::said(partition.as_ref())
-        );
         // The disk's partitions under its numbers, as /sys/dev/block links
         // a device's numbers to its directory -- whatever the path it was
         // reached by is named.
@@ -188,25 +159,23 @@ mod tests {
         partition("sda1", ESP, "8:1");
         partition("sda2", THEIRS, "8:2");
         std::fs::create_dir_all(block.join("8:0/queue")).expect("not a partition");
-        let mounts = the_esp_and_another_mounted();
         assert_eq!(
-            unmounted(&disk, ((8, 0), &plan), &block, &mounts[1..]).expect("not the ESP"),
-            Some("8:1".to_owned()),
-            "another partition mounted, and the ESP's numbers"
+            esp_known(&disk, ((8, 0), &plan), &block).expect("the ESP"),
+            Some((8, 1)),
+            "another partition beside it, and the ESP's numbers"
         );
         assert_eq!(
-            unmounted(&disk, ((8, 16), &plan), &block, &mounts).expect("another disk's"),
+            esp_known(&disk, ((8, 16), &plan), &block).expect("another disk's"),
             None
         );
-        let mounted = unmounted(&disk, ((8, 0), &plan), &block, &mounts).expect_err("mounted");
-        assert!(
-            mounted.to_string().contains("mounted at /boot/efi"),
-            "{}",
-            atomos_error::said(mounted.as_ref())
+        partition("sda1", ESP, "eight:one");
+        assert_eq!(
+            esp_known(&disk, ((8, 0), &plan), &block).expect("no numbers"),
+            None
         );
         // A partition the kernel still knows where the slots go.
         partition("sda3", (plan.beside.slots[2].0, 8), "8:3");
-        let stale = unmounted(&disk, ((8, 0), &plan), &block, &[]).expect_err("stale");
+        let stale = esp_known(&disk, ((8, 0), &plan), &block).expect_err("stale");
         assert!(
             stale
                 .to_string()
@@ -227,41 +196,30 @@ mod tests {
         std::fs::write(at.join("dev"), format!("{dev}\n")).expect("written");
     }
 
-    /// The ESP 8:1 mounted at `/boot/efi`, and the other system's 8:2.
-    fn the_esp_and_another_mounted() -> [atomos_mounts::Mount; 2] {
-        [
-            atomos_mounts::Mount {
-                id: 1,
-                device: "8:1".to_owned(),
-                root: std::path::PathBuf::from("/"),
-                point: PathBuf::from("/boot/efi"),
-                options: Vec::new(),
-                kind: "vfat".to_owned(),
-                source: "/dev/sda1".into(),
-            },
-            atomos_mounts::Mount {
-                id: 1,
-                device: "8:2".to_owned(),
-                root: std::path::PathBuf::from("/"),
-                point: PathBuf::from("/srv/work"),
-                options: Vec::new(),
-                kind: "btrfs".to_owned(),
-                source: "/dev/sda2".into(),
-            },
-        ]
+    /// The device of `numbers` mounted at `/boot/efi`.
+    fn mounted_at_boot_efi((major, minor): (u32, u32)) -> atomos_mounts::Mount {
+        atomos_mounts::Mount {
+            id: 1,
+            device: format!("{major}:{minor}"),
+            root: PathBuf::from("/"),
+            point: PathBuf::from("/boot/efi"),
+            options: Vec::new(),
+            kind: "vfat".to_owned(),
+            source: "/dev/sda1".into(),
+        }
     }
 
     #[test]
     fn on_a_disk_of_4096_byte_sectors_the_kernel_s_partitions_are_held_to_the_plan_in_bytes() {
         // On a disk of 4096-byte sectors the kernel still counts in 512
         // bytes: the ESP found by its byte, the other system's partition
-        // below the slots, and the mounted ESP refused (decision 0133).
+        // below the slots, and one where the slots go refused (decision
+        // 0133).
         let directory = tempfile::tempdir().expect("a directory");
         let disk = directory.path().join("disk.raw");
         let block = directory.path().join("block");
         as_the_kernel_knows_it(&block, "sda1", ESP, "8:1");
         as_the_kernel_knows_it(&block, "sda2", THEIRS, "8:2");
-        let mounts = the_esp_and_another_mounted();
         let large = directory.path().join("large.raw");
         a_disk_beside_another_system_in(
             &large,
@@ -276,19 +234,13 @@ mod tests {
         .expect("a plan in 4096-byte sectors");
         assert_eq!(plan.esp.0, ESP.0 / 8, "counted in the disk's sectors");
         assert_eq!(
-            unmounted(&disk, ((8, 0), &plan), &block, &mounts[1..]).expect("not the ESP"),
-            Some("8:1".to_owned()),
+            esp_known(&disk, ((8, 0), &plan), &block).expect("the ESP"),
+            Some((8, 1)),
             "the ESP found by its byte, the other system's partition below the slots"
-        );
-        let mounted = unmounted(&disk, ((8, 0), &plan), &block, &mounts).expect_err("mounted");
-        assert!(
-            mounted.to_string().contains("mounted at /boot/efi"),
-            "{}",
-            atomos_error::said(mounted.as_ref())
         );
         as_the_kernel_knows_it(&block, "sda3", (plan.beside.slots[2].0 * 8, 64), "8:3");
         assert!(
-            unmounted(&disk, ((8, 0), &plan), &block, &[])
+            esp_known(&disk, ((8, 0), &plan), &block)
                 .expect_err("stale")
                 .to_string()
                 .contains("where the slots go"),
@@ -296,15 +248,40 @@ mod tests {
     }
 
     #[test]
-    fn the_esp_s_own_device_is_opened_for_this_alone_and_one_in_use_is_refused() {
+    fn the_esp_s_own_device_is_admitted_for_this_alone_by_what_was_opened() {
+        // Partition of what is at the ESP's numbers: nothing listed or
+        // nothing there (written through the whole disk), a file standing
+        // for it, what is no partition, and -- where this machine has a
+        // disk -- a device that is not the one the numbers name, the ESP
+        // mounted, and one this user may not open alone.
         let directory = tempfile::tempdir().expect("a directory");
         let nodes = directory.path();
-        assert!(esp_device(None, nodes).expect("none").is_none());
-        assert!(esp_device(Some("8:1"), nodes).expect("no node").is_none());
+        let disk = Path::new("/dev/sdz");
+        let admitted =
+            |numbers, mounts: &[atomos_mounts::Mount]| esp_device(disk, numbers, (nodes, mounts));
+        let said = |numbers, mounts: &[atomos_mounts::Mount]| {
+            atomos_error::said(
+                admitted(Some(numbers), mounts)
+                    .map(drop)
+                    .expect_err("refused")
+                    .as_ref(),
+            )
+        };
+        assert!(admitted(None, &[]).expect("none").is_none());
+        assert!(admitted(Some((8, 1)), &[]).expect("no node").is_none());
+        // No node, and the ESP mounted: written through the whole disk it
+        // would be written beneath its filesystem all the same.
+        let refused = said((8, 1), &[mounted_at_boot_efi((8, 1))]);
+        assert!(
+            refused.starts_with(
+                "the ESP of /dev/sdz is mounted at /boot/efi, and nothing has been written"
+            ),
+            "{refused}"
+        );
         std::fs::write(nodes.join("8:1"), [0u8; 4096]).expect("a node");
         // A file where a device is: through the cache, aligned to nothing;
         // a device goes past it as `direct::device_past_the_cache` says.
-        let (opened, alignment) = esp_device(Some("8:1"), nodes)
+        let (opened, alignment) = admitted(Some((8, 1)), &[])
             .expect("opened")
             .expect("a device");
         assert_eq!(alignment, Alignment::CACHED);
@@ -314,17 +291,56 @@ mod tests {
             "{flags:?}"
         );
         std::fs::create_dir(nodes.join("8:2")).expect("no device");
-        assert!(esp_device(Some("8:2"), nodes).is_err());
-        let busy = held(
-            &nodes.join("8:1"),
-            std::io::Error::from_raw_os_error(atomos_syscall_process::Errno::BUSY.raw_os_error()),
+        assert!(said((8, 2), &[]).contains("is neither a disk nor a file"));
+        let Some(device) = crate::admission::tests::a_disk_of_this_machine() else {
+            return;
+        };
+        let rdev =
+            std::os::unix::fs::MetadataExt::rdev(&std::fs::metadata(&device).expect("there"));
+        let numbers = (
+            atomos_syscall::fs::major(rdev),
+            atomos_syscall::fs::minor(rdev),
         );
+        // What the ESP's name leads to now is another device than the one
+        // the kernel listed there: what was opened is told by its numbers.
+        let other = (numbers.0, numbers.1 + 1);
+        let link = |numbers: (u32, u32)| {
+            std::os::unix::fs::symlink(&device, nodes.join(format!("{}:{}", numbers.0, numbers.1)))
+                .expect("a link");
+        };
+        link(other);
+        let refused = said(other, &[]);
         assert!(
-            busy.to_string()
-                .contains("is mounted or held by another program"),
-            "{busy}"
+            refused.starts_with(&format!(
+                "{} is the device {}:{}, not the ESP of /dev/sdz, which the kernel lists as {}:{}",
+                nodes.join(format!("{}:{}", other.0, other.1)).display(),
+                numbers.0,
+                numbers.1,
+                other.0,
+                other.1
+            )) && refused.contains("nothing has been written"),
+            "{refused}"
         );
-        let other = held(&nodes.join("8:1"), std::io::Error::other("refused"));
-        assert!(format!("{other:#}").ends_with("8:1: refused"), "{other:#}");
+        link(numbers);
+        let refused = said(numbers, &[mounted_at_boot_efi(numbers)]);
+        assert!(
+            refused.starts_with(
+                "the ESP of /dev/sdz is mounted at /boot/efi, and nothing has been written"
+            ),
+            "{refused}"
+        );
+        // Opened alone only where this is not root: as root a disk of this
+        // machine might be, and no test holds a real disk.
+        if atomos_syscall::process::geteuid().is_root() {
+            return;
+        }
+        let refused = said(numbers, &[]);
+        assert!(
+            refused.starts_with(&format!(
+                "opening the ESP, {}",
+                nodes.join(format!("{}:{}", numbers.0, numbers.1)).display()
+            )),
+            "{refused}"
+        );
     }
 }

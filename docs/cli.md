@@ -2511,6 +2511,25 @@ sudo atomos install laptop.atomos.yaml --settings laptop.settings.yaml --image d
   the UKI is put in place beside another system. None there, or one that
   does not prove the UKI, is refused before anything is written. The
   installation never signs ([decision 0078](decisions/0078-the-tpm-anchored-minimum-version.md#the-version-that-runs-is-the-proven-one)).
+- **Every disk is admitted before anything is written, and before the
+  build**: each held to every rule of the command at once -- root, a block
+  device, a whole disk and no partition of it, nothing of it mounted, and
+  opened for this program alone (`O_EXCL`), which the kernel refuses where
+  a swap, a RAID or a volume group holds it; a file of the disk's size
+  standing for one, never one under `/dev`, nor a FIFO -- and one disk named
+  for two members refused. A refusal names the disk and its pool, `the disk
+  S2 of the pool data: /dev/sdc is in use -- mounted at /media/stick -- and
+  nothing has been written`, and is true of every disk: none is written
+  before the last is admitted. What was admitted is what is written and
+  read back, through the descriptor opened then -- never by its name again
+  -- so nothing can take a disk between the two
+  ([decision 0133](decisions/0133-the-installer-lays-out-the-disk-s-own-sectors.md)).
+  `--beside` admits its disk the same way under its own policy: a whole
+  disk shared with the systems on it, whose other partitions may be
+  mounted, never opened alone; and its ESP, before the build too, once
+  the disk's table says where it is: the partition the kernel lists there,
+  told by the numbers of what was opened, nothing of it mounted, opened
+  alone, and written through that one descriptor.
 - **A disk is what was opened**, never what its name says: a link in
   `/dev/disk/by-id`, `/dev/disk/by-path` or `/dev/mapper` is measured, and
   read in sysfs, as the device it opens, by its numbers.
@@ -2535,7 +2554,9 @@ sudo atomos install laptop.atomos.yaml --settings laptop.settings.yaml --image d
   is (decision 0061) -- and a disk too small is refused, naming what it holds
   and what it would have to.
 - **Writing over a device is confirmed** by typing the machine's name, every
-  disk said by its path, serial and size -- or `--yes`. A device is written as
+  disk said by its path, serial and what it is -- a device by its name as the
+  kernel gives it, maker, model, size and serial as the kernel shows them, a
+  file by its size -- or `--yes`. A device is written as
   [`atomos installer write`](#atomos-installer-write-destination-config)
   writes one, past the page cache, every range of a partition nothing is
   written to zeroed by the device.
@@ -2569,8 +2590,12 @@ sudo atomos install laptop.atomos.yaml --settings laptop.settings.yaml --image d
   anything is written, as the machine would refuse its member (Q-370, [storage](modules/storage.md#created-at-the-first-start-never-forced-never-degraded)).
 - **Every disk is read back**: the UKI its ESP holds, where the firmware
   looks, the one built.
-- **A pool of several disks is not installed yet**: how a mirror is made is
-  [Q-290](QUESTIONS.md)'s. One disk a pool until it is answered.
+- **A pool of several disks** is installed onto every one of them, each
+  marked as its member by its number, and the machine creates the pool on
+  them at its first start, as built (Q-370, which superseded Q-290's mirror
+  made at the installation). Q-370 as amended on 2026-12-20 (R-39) moves
+  the pool's creation into the installer, atomos Setup (M8.24), which is
+  not built yet.
 - **`--beside <disk>`** installs a machine without a pool onto a disk that
   holds another system, its ESP shared and the slots in free space
   ([the installer](planning/the-installer.md#a-disk-that-already-holds-other-systems)):

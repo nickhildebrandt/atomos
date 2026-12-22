@@ -71,6 +71,11 @@ mod setup;
 #[path = "qemu/setup_try.rs"]
 mod setup_try;
 
+// `atomos install` as root onto two block devices, one of them in use: a
+// seam of its own.
+#[path = "qemu/admission.rs"]
+mod admission;
+
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::Cursor;
 use std::path::{Path, PathBuf};
@@ -1752,7 +1757,11 @@ fn medium_guest_image(parts: &Parts) -> Vec<u8> {
         "usr/bin/atomos",
         std::fs::read(built("atomos", "atomos-cli")).expect("atomos is readable"),
     );
-    let builds = finished_builds(parts, &two_machines(), &[("laptop", PROBE), ("desk", DESK)]);
+    let builds = finished_builds(
+        parts,
+        (&two_machines(), LAPTOP),
+        &[("laptop", PROBE), ("desk", DESK)],
+    );
     with_finished_builds(&mut fs, builds, &["laptop", "desk"]);
     // Measured in a measured run: the guest runs `atomos`.
     let line = measured(parts, &mut fs, "console=ttyS0 panic=1");
@@ -2040,8 +2049,9 @@ const PROJECT: &str = include_str!("../data/laptop/atomos.project.yaml");
 const LAPTOP: &str = include_str!("../data/laptop/laptop.atomos.yaml");
 
 /// The machine `name` of the project `project`, read as `atomos build`
-/// reads it, each of its machines' file [`LAPTOP`].
-fn the_machine(project: &str, name: &str) -> atomos_config::schema::Config {
+/// reads it, the text of each of its machines' file `machine_text` --
+/// [`LAPTOP`], or one of a test's own.
+fn the_machine(project: &str, name: &str, machine_text: &str) -> atomos_config::schema::Config {
     let project =
         atomos_config::project::read(atomos_config::project::FILE, project).expect("parses");
     let every = project
@@ -2049,7 +2059,7 @@ fn the_machine(project: &str, name: &str) -> atomos_config::schema::Config {
         .iter()
         .map(|entry| {
             let file = format!("{}.atomos.yaml", entry.name.value);
-            let machine = atomos_config::project::machine(&file, LAPTOP).expect("parses");
+            let machine = atomos_config::project::machine(&file, machine_text).expect("parses");
             (entry, file, machine)
         })
         .collect();
@@ -2072,16 +2082,17 @@ fn the_machine(project: &str, name: &str) -> atomos_config::schema::Config {
 /// of under `project/`, its db certificate where the project keeps the
 /// machine's keys.
 fn a_finished_build(parts: &Parts) -> Vec<(String, Vec<u8>)> {
-    finished_builds(parts, PROJECT, &[("laptop", PROBE)])
+    finished_builds(parts, (PROJECT, LAPTOP), &[("laptop", PROBE)])
 }
 
 /// The project `project` under `project/`, and a finished build of each of
 /// `machines` -- its name, and what its system calls itself -- as
-/// [`a_finished_build`] makes the laptop's, each machine's file [`LAPTOP`]
-/// and its keys holding the one db certificate of the project.
+/// [`a_finished_build`] makes the laptop's, the text of each machine's
+/// file `machine_text` -- [`LAPTOP`], or one of a test's own -- and its
+/// keys holding the one db certificate of the project.
 fn finished_builds(
     parts: &Parts,
-    project: &str,
+    (project, machine_text): (&str, &str),
     machines: &[(&str, &'static [u8])],
 ) -> Vec<(String, Vec<u8>)> {
     let mut files = vec![
@@ -2110,7 +2121,7 @@ fn finished_builds(
                 .expect("hashed in memory"),
         });
         let record = atomos_engine::manifest::Manifest::of(
-            &the_machine(project, name),
+            &the_machine(project, name, machine_text),
             (
                 atomos_engine::moment::of_version(VERSION).expect("a version"),
                 VERSION,
@@ -2121,7 +2132,7 @@ fn finished_builds(
         files.extend([
             (
                 format!("project/{name}.atomos.yaml"),
-                LAPTOP.as_bytes().to_vec(),
+                machine_text.as_bytes().to_vec(),
             ),
             (format!("build/{name}.efi"), uki),
             (format!("build/{name}.root.raw"), image),
@@ -2236,7 +2247,7 @@ before=$(table)
 install /dev/vdb > /mounted.txt 2>&1
 echo "PROBE mounted $?"
 $B cat /mounted.txt
-$B grep -q 'is mounted' /mounted.txt && echo "PROBE refusal said"
+$B grep -q 'the ESP of /dev/vdb is mounted at /esp' /mounted.txt && echo "PROBE refusal said"
 [ "$(table)" = "$before" ] && echo "PROBE table unchanged"
 $B umount /esp
 install /dev/vdb > /installed.txt 2>&1
@@ -2490,7 +2501,11 @@ fn atomos_install_beside_as_root_sees_what_a_mount_of_the_esp_wrote_and_leaves_i
         "installed beside a mounted ESP:\n{said}"
     );
     for (key, what) in [
-        ("refusal", "the refusal does not name the mount"),
+        // The ESP's refusal, not the disk's: a disk another system's
+        // partition on it is mounted from is admitted beside it
+        // (SharedDiskBeside), and only the partition written beneath a
+        // filesystem is refused.
+        ("refusal", "the refusal does not name the ESP's mount"),
         ("table", "the table changed before the refusal"),
     ] {
         assert!(probe.contains_key(key), "{what}:\n{said}");

@@ -85,9 +85,10 @@ use atomos_output::{Output, Summary};
 use super::boot_entry::Efivars;
 use super::device_path;
 use super::firmware::{self, Firmware, SecureBoot};
+use crate::admission::{Disk, SharedDiskBeside};
 use crate::direct::{self, Alignment, Direct};
 use crate::{Where, reading};
-use kernel::{esp_device, unmounted, whole_disk};
+use kernel::{esp_device, esp_known};
 use starting::{Entry, Starting};
 
 mod kernel;
@@ -201,26 +202,34 @@ pub(super) fn prepared(
     let (selected, machine) = crate::machine::installed(settings_at, name)?;
     let (config, _) = reading::assembled(project, name)?;
     poolless(&config, at)?;
-    // Every fact of the disk is the opened device's, by its numbers: a link
-    // in /dev/disk/by-id is named for a serial, not for the device.
-    let opened = super::opened(at, true, files)?;
+    // Admitted as every disk is, under the policy of a disk shared with
+    // the systems on it: every fact of it the opened device's, by its
+    // numbers -- a link in /dev/disk/by-id is named for a serial, not for
+    // the device -- and what is written what was admitted.
+    let admitted = crate::admission::admitted(at, &SharedDiskBeside, files)?;
+    let (device, numbers) = (admitted.is_device(), admitted.numbers);
+    let file = match admitted.disk {
+        Disk::Device(file) | Disk::FileStandIn(file) => file,
+    };
     let devices = Path::new(super::DEVICES);
-    whole_disk(at, opened.numbers, devices)?;
-    let alignment = direct::device_past_the_cache(&opened.file, opened.device, at)?;
+    let alignment = direct::device_past_the_cache(&file, device, at)?;
     let plan = Plan::of(
-        &Direct::new(&opened.file, alignment),
-        opened.bytes,
-        opened.sector,
+        &Direct::new(&file, alignment),
+        admitted.bytes,
+        admitted.sector,
     )
     .with_context(|| format!("{}", at.display()))?;
-    let esp = unmounted(
+    // The one partition written beneath a filesystem, admitted alone once
+    // the disk's table says where it is -- before the build, as the disk.
+    let esp = esp_known(at, (numbers, &plan), devices)?;
+    let esp = esp_device(
         at,
-        (opened.numbers, &plan),
-        devices,
-        &atomos_mounts::table().unwrap_or_default(),
+        esp,
+        (
+            Path::new(DEVICE_NODES),
+            &atomos_mounts::table().unwrap_or_default(),
+        ),
     )?;
-    let esp = esp_device(esp.as_deref(), Path::new(DEVICE_NODES))?;
-    let (file, device) = (opened.file, opened.device);
     let ours = {
         let disk = Direct::new(&file, alignment);
         let partition = esp_direct(esp.as_ref());
@@ -229,7 +238,7 @@ pub(super) fn prepared(
     let certificate = super::finished::db_certificate(place, asked.keys);
     let starting = starting::of(
         (&plan, &ours),
-        (at, device, opened.numbers),
+        (at, device, numbers),
         machine_here,
         (devices, &certificate),
     )?;
@@ -240,11 +249,7 @@ pub(super) fn prepared(
         machine_here.another,
         [(
             device,
-            super::external(
-                &atomos_pools::Machine::this(),
-                (device, opened.numbers),
-                devices,
-            ),
+            super::external(&atomos_pools::Machine::this(), (device, numbers), devices),
         )],
     );
     Ok(Prepared {
@@ -2374,7 +2379,10 @@ pub(crate) mod tests {
             )
             .expect_err("read-only")
         );
-        assert!(unwritable.contains("cannot open"), "{unwritable}");
+        assert!(
+            unwritable.starts_with(&format!("cannot write {}", fixed.display())),
+            "{unwritable}"
+        );
         let missing = directory.path().join("missing.raw");
         assert!(
             prepared(
