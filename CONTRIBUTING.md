@@ -454,18 +454,14 @@ The owner's rule (2026-10-18), and not one to argue with:
   and protocols everyone uses, through the library everyone audits. A
   structure around cryptography — a file format, DER written field by field —
   may be written here, tested against the standard tool that reads it; the
-  cryptography itself never is. **One exception, named and bounded** (the
-  owner, 2026-12-16, [decision
-  0095](docs/decisions/0095-journal-verification-in-rust.md)): an audited
-  port of a published construction a peer dictates (EX-5) where OpenSSL has
-  none — journald's FSPRG (Marson and Poettering, ESORICS 2013), ported from
-  systemd's `fsprg.c` function by function onto OpenSSL's `BIGNUM`,
-  `atomos_cryptography::fsprg`. It invents nothing: every primitive under it
-  is OpenSSL's (the numbers, SHA-256, HMAC); it is held bit for bit to the
-  peer's own output and differentially to the peer's verifier; its secrets
-  take OpenSSL's constant-time paths and are wiped; and its residual risks
-  are stated in the decision. Another such port is a decision of the
-  owner's and a line here, never a precedent.
+  cryptography itself never is. **No port of a construction OpenSSL lacks.**
+  The one there was -- journald's FSPRG, ported onto OpenSSL's `BIGNUM` as
+  an audited port of a construction a peer dictates (EX-5; the owner,
+  2026-12-16, [decision
+  0095](docs/decisions/0095-journal-verification-in-rust.md)) -- went with
+  journald's sealing on 2026-12-22 (the owner; Q-439 as amended). Another
+  such port is a decision of the owner's and a line here, never a
+  precedent.
 - **As strong as possible**, where that breaks nothing that must work. The
   strengths are [decided](docs/planning/decided.md#certificates-and-acme) and
   change only by a decision.
@@ -6034,9 +6030,7 @@ the `account` module — the backup's restore as `atomos-restore`. **Root is
 only ever without a network**: where there is no other way, a service runs as
 root, and that is a **case**, never a name — a closed list in the unit
 module, each argued there and said in the unit it writes: what makes a
-pool or a dataset, what makes the journal's sealing key, which journald
-reads and nobody else may (Q-439), what keeps the SSH host key sealed to
-the TPM, the keyring and its early half, which hold the vault's keys
+pool or a dataset, what keeps the SSH host key sealed to the TPM, the keyring and its early half, which hold the vault's keys
 (Q-115, Q-399), systemd's password agent on the serial line, and the
 updater's units, whose slots, ESP, TPM and firmware variables are root's.
 Root adds ownership and nothing else; its powers stay the capabilities it
@@ -6248,13 +6242,14 @@ It follows that:
 - **Who logs where is written down**, program by program, on the journal
   module's page, and checked on a booted machine. A module that adds a program
   adds its row.
-- **A sealing key is never copied** (Q-439). The journal's sealing key steps
-  forward each minute, and an older state of it seals again everything
-  written since, so it lives in a dataset of its own that no snapshot and no
-  backup ever takes: every snapshot or backup atomos takes, `zfs send`
-  included, takes its datasets from `Config::backed_up`, which leaves out
-  what `Config::never_snapshotted` lists -- a module that snapshots by any
-  other list, or recursively over a pool, is refused in review.
+- **The journal is not tamper-evident yet, and that is said** (Q-439 as
+  amended 2026-12-22): journald seals nothing (`Seal=no`) until atomos seals
+  the journal itself (roadmap M4.123), every command says so of a machine
+  that keeps its journal on a pool (`unbuilt-journal-sealing`), and no module
+  adds a sealing of its own in the meantime.
+- **Each person reads the entries of their own programs** (Q-557):
+  `SplitMode=uid`, systemd's standard, said in the journal module; the rest
+  of the journal is for administrators, through the group `adm`.
 
 **What a program measures is no log line** (Q-461): a state the monitoring
 charts -- what a firewall's set holds, when its list was last confirmed --
@@ -6275,10 +6270,10 @@ installed package that provides `system-log-daemon`, or `logrotate`; every
 booted test machine is asked by `journal:no_log_files` whether anything under
 `/var/log` is a file beside the journal, and by `journal:read_whole` whether
 journald read every line atomos wrote for it; the package step's real install
-checks that installing something leaves no log file; a test of the
-configuration holds that `backed_up` leaves out what `never_snapshotted`
-lists, and `journal:sealed` asks a booted machine whether any snapshot of
-such a dataset exists.
+checks that installing something leaves no log file; and
+`journal:read_by_whom` asks a booted machine whose journal is kept on a pool
+that a person reads their own lines and neither another person's nor the
+system's, and an administrator all of them.
 
 ## §12e Every service is cut to atomos
 
@@ -7138,27 +7133,20 @@ narrowed to dpkg when apt left:
     it provisions them. This exception, and Q-119's, are taken out when
     atomos Setup moves pool creation there (roadmap M8.24); until it lands,
     the built first-start unit is what this text describes.)*
-13. **`ProcSubset` may be lifted for the unit that makes the journal's key
-    pair**, `atomos-journal-seal`, a named case of its own
-    (`Exception::JournalSealing`; Q-439, decision 0083). `journalctl
-    --setup-keys` writes the boot it was made in into the sealing key, and
-    `sd_id128_get_boot` reads it from `/proc/sys/kernel/random/boot_id`,
-    which `ProcSubset=pid` hides: measured at stage 3 on 2026-12-15, no key
-    is made without it. Nothing else is lifted -- `ProtectProc=invisible`
-    and `ProtectKernelTunables` stay, so `/proc/sys` is read-only to it --
-    and it runs once, to its end, holds no socket and is no service that
-    keeps running. The build's audit holds every unit of every image to
-    it: one that keeps the baseline and lifts `ProcSubset` without the
-    declaration the unit module writes beside this case and §15.6's alone
-    fails the build (§12b, decision 0099). Granted 2026-12-15 by the coordinator's decision on the
-    question this block raised.
+13. **Withdrawn** with journald's sealing (the owner, 2026-12-22; Q-439 as
+    amended). `ProcSubset` was lifted for `atomos-journal-seal`, the unit
+    that made the journal's key pair (`Exception::JournalSealing`, granted
+    2026-12-15), as `journalctl --setup-keys` reads the boot ID from
+    `/proc/sys`; journald seals nothing now, and the unit and the case are
+    gone. The number stays, so that the exceptions after it keep theirs.
 
 14. **Withdrawn** with atomos's own verifier of a sealed journal (decision
     0095, 2026-12-16, the owner's decision). `atomos journal verify` ran
     journalctl in the build sandbox, from a root laid from the lock list
-    (decision 0093); it now verifies every file itself -- systemd's FSPRG
-    ported in `atomos_cryptography::fsprg`, the file format and
-    `journal_file_verify` in `atomos_vault::sealing` -- and runs no program.
+    (decision 0093); it then verified every file itself -- systemd's FSPRG
+    ported onto OpenSSL, the file format and `journal_file_verify` ported --
+    and ran no program; that verifier went with journald's sealing on
+    2026-12-22.
     The number stays, so that the exceptions after it keep theirs.
 15. **The CI's process module may start programs** -- only
     `atomos-ci::process`, and only the programs `ci/tools.tsv` lists, a

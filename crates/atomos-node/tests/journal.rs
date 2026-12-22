@@ -2,10 +2,10 @@
 
 //! The shipper's reader of journald's files held to journalctl's, the
 //! oracle: journals a real journald writes here -- run as root of a user
-//! namespace with `/run`, `/etc/systemd` and `/var/log` its own, as the
-//! vault's oracle runs it -- compact and with offsets of 64 bits, fields
-//! compressed with Zstandard, XZ and LZ4, a file put away and the one it
-//! wrote last, and the fixtures journald sealed for the tests. Every entry
+//! namespace with `/run`, `/etc/systemd` and `/var/log` its own --
+//! compact and with offsets of 64 bits, fields compressed with Zstandard,
+//! XZ and LZ4, a file put away and the one it wrote last, and the fixtures
+//! journald sealed before its sealing was switched off. Every entry
 //! `File::entry` reads is held to `journalctl --file -o export` field for
 //! field, and the order `Journal::after` ships a directory's entries in to
 //! `journalctl --directory`'s. journalctl is never run by the product;
@@ -18,7 +18,7 @@ use atomos_node::journal::Journal;
 use atomos_node::journal::cursor::Cursor;
 use atomos_node::journal::file::Entry;
 use atomos_node::journal::file::File;
-use atomos_testkit::sealed;
+use atomos_testkit::journal_files;
 use atomos_testkit::timeout::Timeout;
 
 /// How journald is asked to write a journal.
@@ -135,8 +135,8 @@ type Exported = Vec<(String, Vec<u8>)>;
 fn exported(selection: &str) -> Vec<Exported> {
     let out = atomos_testkit::run::command("timeout")
         .arg(Timeout::Start.duration().as_secs().to_string())
-        .args([sealed::JOURNALCTL, selection, "-o", "export"])
-        .envs(sealed::ENVIRONMENT)
+        .args([journal_files::JOURNALCTL, selection, "-o", "export"])
+        .envs(journal_files::ENVIRONMENT)
         .output()
         .expect("timeout runs");
     assert!(
@@ -379,11 +379,11 @@ fn every_entry_journald_writes_reads_as_journalctl_exports_it() {
     }
     // And the files journald sealed for the tests, each a copy.
     for (name, bytes) in [
-        ("archived", sealed::ARCHIVED),
-        ("active", sealed::ACTIVE),
-        ("restarted", sealed::RESTARTED),
-        ("wide", sealed::WIDE),
-        ("unsealed", sealed::UNSEALED),
+        ("archived", journal_files::ARCHIVED),
+        ("active", journal_files::ACTIVE),
+        ("restarted", journal_files::RESTARTED),
+        ("wide", journal_files::WIDE),
+        ("unsealed", journal_files::UNSEALED),
     ] {
         let path = scratch.path().join(format!("{name}.journal"));
         std::fs::write(&path, bytes).expect("written");

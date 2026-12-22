@@ -136,8 +136,8 @@ use atomos_vault::administrator::rights::Principal;
 use crate::account::{self, Account};
 use crate::apt::{self, Request};
 use crate::systemd::{
-    self, Changed, Checked, Conditions, Daemon, Device, Kind, Limits, Network, Output, Restart,
-    Root, Service, Stopped, User,
+    self, Changed, Conditions, Daemon, Device, Kind, Limits, Network, Output, Restart, Root,
+    Service, Stopped, User,
 };
 use crate::systemfile::{self, SystemFile};
 
@@ -1091,7 +1091,7 @@ fn opening(name: &str) -> Service {
     open.before = vec!["sysinit.target".to_owned(), KEYGEN.to_owned()];
     open.conditions = vec![(
         "ConditionPathExists".to_owned(),
-        Checked::Literal(SSH_HOST_KEY_HANDED.to_owned()),
+        SSH_HOST_KEY_HANDED.to_owned(),
     )];
     open
 }
@@ -1164,10 +1164,7 @@ fn sealing(name: &str) -> Service {
     seal.requires = vec![format!("{SSH_HOST_KEY_DIRECTORY_UNIT}.service")];
     // A key made at this boot: Debian's unit writes its public half beside
     // it, and a key opened from the TPM has none.
-    seal.conditions = vec![(
-        "ConditionPathExists".to_owned(),
-        Checked::Literal(format!("{MADE}.pub")),
-    )];
+    seal.conditions = vec![("ConditionPathExists".to_owned(), format!("{MADE}.pub"))];
     seal
 }
 
@@ -1185,7 +1182,7 @@ fn directory_of_the_sealed_key() -> Service {
     directory.writable = vec![ESP_DIRECTORY.to_owned()];
     directory.conditions = vec![(
         "ConditionPathIsDirectory".to_owned(),
-        Checked::Literal(format!("!{SSH_HOST_KEY_DIRECTORY}")),
+        format!("!{SSH_HOST_KEY_DIRECTORY}"),
     )];
     directory
 }

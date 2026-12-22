@@ -403,10 +403,10 @@ entries! {
     /// devices would share that key (decision 0098).
     UNBUILT_RECEIVER = "unbuilt-receiver", Unbuilt, Held, Configuration, None,
         "Versions an administrator pushes do not reach the machine yet";
-    /// A journal kept on a pool that is not sealed: no keyring in the image
-    /// to escrow its verification key, or nobody to escrow it to (Q-439).
-    UNBUILT_JOURNAL_SEALING = "unbuilt-journal-sealing", Unbuilt, Held, Configuration, None,
-        "The journal is kept unsealed";
+    /// A journal kept on a pool, which nothing seals until atomos's own
+    /// sealer is built (Q-439 as amended 2026-12-22, roadmap M4.123).
+    UNBUILT_JOURNAL_SEALING = "unbuilt-journal-sealing", Unbuilt, Operational, Configuration, None,
+        "The journal is not tamper-evident";
     /// A machine of a project that names a telemetry receiver, which does
     /// not ship its journal to it: no vault opened at boot to give the
     /// shipper its certificate, or a class's device (roadmap M7.5).

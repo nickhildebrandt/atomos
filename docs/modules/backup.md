@@ -33,12 +33,8 @@ it, are `/etc/atomos/backup/datasets/<pool>`: every one of them, and the
 only ones any program of the backup's snapshots, sends, delegates powers
 over or restores -- by name, never recursively. Each is right below the
 pool's root, which is never listed, so a power granted over one reaches no
-other. **The journal's sealing key is never among them** (Q-439,
-`Config::never_snapshotted`): a snapshot of it would keep an older epoch's
-key, with which an intruder could seal again whatever was written since.
-The build refuses a list that names it, the pool's root or a dataset
-further down, and the claim `journal:sealing_key_never_snapshotted` holds
-the machine to no snapshot of it, no power over it and a list without it.
+other. The build refuses a list that names the pool's root or a dataset
+further down.
 
 **Each dataset a restore puts back carries the moment marker** of its
 newest snapshot, `.atomos-backup/moment` below where it is mounted --
@@ -271,8 +267,8 @@ the delegation and no key of the data it keeps, and nothing of its own pool
 sent to itself; the programs whole.
 A step said otherwise
 than the planner says it, an order of a pool it does not list, a list that
-names the pool's root, a dataset further down or the journal's sealing
-key's, or a key no build read, is refused (`tests/build.rs`, the module's own tests). Goldens:
+names the pool's root or a dataset further down, or a key no build read, is
+refused (`tests/build.rs`, the module's own tests). Goldens:
 `backup/hub`, `backup/pulled`.
 
 **The programs, run** (`crates/atomos-modules/src/backup/programs.rs`),
@@ -430,8 +426,6 @@ pools:
 acknowledge:
   - warning: backups-held-once
     because: the copy at a second site follows once atomos builds it
-  - warning: unbuilt-journal-sealing
-    because: the journal is sealed once the keyring escrows its key, and is kept unsealed until then
 ```
 
 ## See also
