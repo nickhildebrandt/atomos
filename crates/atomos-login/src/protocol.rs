@@ -406,6 +406,21 @@ mod tests {
         );
     }
 
+    /// Decision 0074: a secret is never printed. The oracle is the typed
+    /// text itself, which no debugging form of the call may contain --
+    /// zeroize 1.9.0's derived `Debug` printed it.
+    #[test]
+    fn a_typed_answer_is_never_printed_with_its_call() {
+        let call = called(
+            r#"{"method":"io.atomos.Login.Answer","parameters":{"answer":"hunter2-typed"}}"#,
+        )
+        .expect("read");
+        for printed in [format!("{call:?}"), format!("{call:#?}")] {
+            assert!(printed.contains("Answer"), "{printed}");
+            assert!(!printed.contains("hunter2-typed"), "{printed}");
+        }
+    }
+
     #[test]
     fn the_service_interface_is_answered_as_varlink_answers_it() {
         let answered = |text: &str| match called(text) {
