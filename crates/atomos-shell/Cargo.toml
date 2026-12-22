@@ -11,8 +11,8 @@ description = "The atomos Desktop's shell: gnome-shell's top bar, activities ove
 # The three components on a headless display: GTK on one thread, the
 # harness's (decision 0104).
 [[test]]
-name = "window"
 harness = false
+name = "window"
 
 [dependencies]
 adw = { workspace = true }
@@ -43,7 +43,7 @@ atomos-syscall-process = { workspace = true }
 atomos-version = { workspace = true }
 # atomos_shell_v1's client side, generated from its XML and checked in
 # (roadmap M22.74).
-atomos-wayland-protocols = { workspace = true, features = ["client"] }
+atomos-wayland-protocols = { features = ["client"], workspace = true }
 gio = { workspace = true }
 # The desktop entries: read for the dock, and searched by GLib's ranking;
 # an app is started by D-Bus activation (the kit's launch), never by GIO.

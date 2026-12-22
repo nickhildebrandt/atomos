@@ -12,8 +12,8 @@ description = "The atomos Desktop's central search: every name of a person's hom
 # a dataset beneath it and is served the feed as the service serves it:
 # it unshares before any thread is made, so it runs as its own `main`.
 [[test]]
-name = "namespaced"
 harness = false
+name = "namespaced"
 
 [dependencies]
 # The one folding and score every search of the desktop ranks by (decision

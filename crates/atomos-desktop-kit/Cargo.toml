@@ -10,47 +10,47 @@ description = "What every app of the atomos Desktop is built on: the application
 
 # The kit on a headless display: GTK on one thread, the harness's.
 [[test]]
-name = "kit"
 harness = false
+name = "kit"
 
 # Help with a browser: the default browser of the tests' own data, which
 # the kit's other tests must not have.
 [[test]]
-name = "help"
 harness = false
+name = "help"
 
 # The operations indicator, with the work an app runs, on its own display.
 [[test]]
-name = "operations"
 harness = false
+name = "operations"
 
 # The inhibitor, with logind's and the session manager's fakes, on its own
 # display.
 [[test]]
-name = "inhibit"
 harness = false
+name = "inhibit"
 
 # The sidebar in libadwaita 1.9's shape, on its own display.
 [[test]]
-name = "sidebar"
 harness = false
+name = "sidebar"
 
 # The path bar and the view options, on their own display.
 [[test]]
-name = "location"
 harness = false
+name = "location"
 
 # The empty state and the label colours, on their own display.
 [[test]]
-name = "patterns"
 harness = false
+name = "patterns"
 
 # The one motion: each kind of change given and read back, a crossfade's
 # input, a reload's fade, and the frames each transition draws, on its own
 # display.
 [[test]]
-name = "motion"
 harness = false
+name = "motion"
 
 [dependencies]
 adw = { workspace = true }

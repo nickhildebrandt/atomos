@@ -36,7 +36,7 @@ hex = { workspace = true }
 # The moment a feed's content is of, as each publisher writes it: RFC 3339
 # at any offset and to any fraction of a second, and HTTP's date.
 jiff = { workspace = true }
-serde = { workspace = true, features = ["derive"] }
+serde = { features = ["derive"], workspace = true }
 serde_json = { workspace = true }
 thiserror = { workspace = true }
 ureq = { workspace = true }

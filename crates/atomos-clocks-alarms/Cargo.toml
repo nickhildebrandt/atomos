@@ -11,8 +11,8 @@ description = "The Clocks' alarm service of the atomos Desktop: a person's alarm
 # The service on a bus of its own, its notifications answered by a server
 # the test plays: GLib on one thread, the desktop harness's (decision 0104).
 [[test]]
-name = "service"
 harness = false
+name = "service"
 
 [dependencies]
 # The interface Clocks asks it over, the records' form and its file, one

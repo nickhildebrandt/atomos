@@ -42,7 +42,7 @@ atomos-syscall-process = { workspace = true }
 atomos-wayland = { workspace = true }
 # The protocols' server side, generated from their XML and checked in
 # (roadmap M22.74).
-atomos-wayland-protocols = { workspace = true, features = ["server"] }
+atomos-wayland-protocols = { features = ["server"], workspace = true }
 # A byte of a unit's name escaped in its object's path, as systemd writes
 # it: the one place bytes are written as hexadecimal (decision 0053).
 hex = { workspace = true }
@@ -69,7 +69,7 @@ atomos-testkit = { workspace = true }
 # The client sides of the protocols the compositor serves, for the tests'
 # clients; text-input-v3's, the input method's and the virtual keyboard's
 # among them, for the tests' fields and input methods.
-atomos-wayland-protocols = { workspace = true, features = ["client"] }
+atomos-wayland-protocols = { features = ["client"], workspace = true }
 # A GTK 4 window, shown on the compositor by a client process the test
 # starts (decision 0104's toolkit).
 gtk = { workspace = true }

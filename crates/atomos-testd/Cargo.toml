@@ -74,7 +74,7 @@ openssl = { workspace = true }
 # The DHCP server a breaker runs, bound to its network's device
 # (`SO_BINDTODEVICE`), which atomos-syscall has no call for yet (roadmap
 # M21.7): `bind_device`, behind the crate's `all` feature (decision 0090).
-socket2 = { workspace = true, features = ["all"] }
+socket2 = { features = ["all"], workspace = true }
 # The handshake's refusals, each a type of its own (§5d).
 thiserror = { workspace = true }
 
@@ -82,7 +82,7 @@ thiserror = { workspace = true }
 # What a kept domain is, as the configuration says it: the provider's tests
 # stand for the one the machine keeps it with -- every choice a test leaves
 # out written as recommended (decision 0100).
-atomos-config = { workspace = true, features = ["recommended"] }
+atomos-config = { features = ["recommended"], workspace = true }
 # The program that keeps a domain, whose own client asks the provider the
 # daemon stands for (tests/provider.rs, Q-135).
 atomos-dyndns = { workspace = true }

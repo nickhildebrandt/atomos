@@ -18,7 +18,7 @@ atomos-syscall-process = { workspace = true }
 # What every part of atomos says about itself, received and laid out here:
 # decision 0028.
 tracing = { workspace = true }
-tracing-subscriber = { workspace = true, features = ["registry", "std"] }
+tracing-subscriber = { features = ["registry", "std"], workspace = true }
 
 [dev-dependencies]
 # Every word of a wrapped line comes back whole, whatever the width.

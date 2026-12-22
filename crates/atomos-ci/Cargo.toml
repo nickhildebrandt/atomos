@@ -33,7 +33,7 @@ atomos-syscall-process = { workspace = true }
 # The GNU make jobserver every cargo the driver starts draws its cores from.
 jobserver = { workspace = true }
 # A run's events, a line of JSON each, for whatever reads the run after it.
-serde = { workspace = true, features = ["derive"] }
+serde = { features = ["derive"], workspace = true }
 serde_json = { workspace = true }
 thiserror = { workspace = true }
 
