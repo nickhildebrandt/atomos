@@ -208,24 +208,30 @@ of the repository's Rust takes 0.39 s at opt-level 1 against 1.70 s in dev
   A failure ends the others and names `cargo xtask ci <stage>` to run it
   alone.
 - **The history out of `target/`.** Under
-  `$XDG_STATE_HOME/atomos/ci/<machine>/` (`~/.local/state` where unset,
-  `ATOMOS_CI_HISTORY` where named): a sweep or `cargo clean` empties
-  `target/`, and a Spot VM's `/srv/work` does not survive an eviction
-  where its system disk does. The machine's key is its host name, as the
-  kernel says it (`/proc/sys/kernel/hostname`), held to RFC 1123 so that
-  it names one directory: the state directory is the machine's own by
-  the XDG Base Directory specification, so a digest that hid the machine
-  ID kept nothing apart that the directory does not, and a name is no
-  secret where the ID is (machine-id(5)). A host renamed starts a history
-  afresh, which before 1.0 is no loss to migrate (the coordinator,
-  2026-12-21). `ATOMOS_CI_HISTORY` is the person's alone: `vm-gate.sh`
-  hands every other `ATOMOS_*` variable to the VM, and no longer this
-  one, which names a directory of the machine it was set on. A run is kept under the tier that ran: `--tier`'s,
-  or else the cheapest tier that runs every stage named -- a stage of
-  stage 2 named alone is held to stage 2's times (D10). The formats, a
-  tab-separated line a run, stay. No history is moved from the old place
-  (decision 0082): a machine's judge starts again, five runs to its first
-  verdict.
+  `$XDG_STATE_HOME/atomos-ci/<machine>/` (`~/.local/state` where unset,
+  `ATOMOS_CI_HISTORY` where named; *Amended 2026-12-22*, roadmap M0.125:
+  first `$XDG_STATE_HOME/atomos/ci/`, where a fresh machine's first run
+  made atomos's own state directory at `0755` before atomos did, and
+  atomos, which keeps its journal key there in a directory at `0700`
+  (decision 0101), refused it -- every `atomos admin init` failed; the
+  CI's directory is its own now, made at `0700` before any job runs): a
+  sweep or `cargo clean` empties `target/`, and a Spot VM's `/srv/work`
+  does not survive an eviction where its system disk does. The machine's
+  key is its host name, as the kernel says it
+  (`/proc/sys/kernel/hostname`), held to RFC 1123 so that it names one
+  directory: the state directory is the machine's own by the XDG Base
+  Directory specification, so a digest that hid the machine ID kept
+  nothing apart that the directory does not, and a name is no secret where
+  the ID is (machine-id(5)). A host renamed starts a history afresh, which
+  before 1.0 is no loss to migrate (the coordinator, 2026-12-21).
+  `ATOMOS_CI_HISTORY` is the person's alone: `vm-gate.sh` hands every
+  other `ATOMOS_*` variable to the VM, and no longer this one, which names
+  a directory of the machine it was set on. A run is kept under the tier
+  that ran: `--tier`'s, or else the cheapest tier that runs every stage
+  named -- a stage of stage 2 named alone is held to stage 2's times
+  (D10). The formats, a tab-separated line a run, stay. No history is
+  moved from the old place (decision 0082): a machine's judge starts
+  again, five runs to its first verdict.
 - **The judge in Rust.** `ci/judge-times.py` is `atomos_ci::judge`, word
   for word in what it says. Replayed over every history the four build VMs
   kept -- 301 files, each in the three tiers -- the two answered

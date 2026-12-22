@@ -124,43 +124,47 @@ with:
   written whole under a name of its own and renamed into place with
   `RENAME_NOREPLACE`, so that two commands making it at once end with one
   -- and refused, named (`Error::Key`), where it or its directory is a
-  symbolic link, another user's, or open to anyone else; root keeps its own
-  under its own home. Every write is named `<pid>-<n>-<seal>`, the seal of
-  `<pid>-<n>` under the key -- a 96-bit random nonce and a 128-bit tag, so
-  that no planted name is one a write gives and none can be foreseen -- and
-  every journal ends with `seal <seal>`, over its text, its canonical
-  directory and its write's name. The seal is the policy's own,
-  AES-256-GCM-SIV over nothing with what it vouches for bound to it
-  (`atomos_cryptography::seal`): the cryptography standard keeps HMAC for
-  the protocols that dictate it, and atomos's own integrity is an AEAD or a
-  signature. Whatever under the editor's names does not open under the
-  user's key -- a name or a journal sealed by nobody or by somebody else,
-  bytes that are no journal -- or is no regular file of the user's own, is
-  *foreign*: left where it is, read no further, never taken away and never
-  in the way, and said by the warning
-  [`write-foreign`](../warnings/write-foreign.md) while the read goes on. A
-  new text is taken away only where it is the user's own file and named by
-  a journal of theirs, or carries their sealed name; a journal never
+  symbolic link, another user's, or open to anyone else; root keeps its
+  own under its own home. *Amended 2026-12-22* (roadmap M0.125): the
+  directory `$XDG_STATE_HOME/atomos/` is atomos's alone; no other program
+  of the project keeps state in it, so that none makes it first at a mode
+  atomos refuses -- the CI's driver did, and keeps its history in
+  `$XDG_STATE_HOME/atomos-ci/` now. Every write is named
+  `<pid>-<n>-<seal>`, the seal of `<pid>-<n>` under the key -- a 96-bit
+  random nonce and a 128-bit tag, so that no planted name is one a write
+  gives and none can be foreseen -- and every journal ends with `seal
+  <seal>`, over its text, its canonical directory and its write's name.
+  The seal is the policy's own, AES-256-GCM-SIV over nothing with what it
+  vouches for bound to it (`atomos_cryptography::seal`): the cryptography
+  standard keeps HMAC for the protocols that dictate it, and atomos's own
+  integrity is an AEAD or a signature. Whatever under the editor's names
+  does not open under the user's key -- a name or a journal sealed by
+  nobody or by somebody else, bytes that are no journal -- or is no
+  regular file of the user's own, is *foreign*: left where it is, read no
+  further, never taken away and never in the way, and said by the warning
+  [`write-foreign`](../warnings/write-foreign.md) while the read goes on.
+  A new text is taken away only where it is the user's own file and named
+  by a journal of theirs, or carries their sealed name; a journal never
   renamed and cut short as it was written goes on its sealed name alone. A
   journal that opens under the key is the user's own, and the crash it
-  records is real: there recovery keeps its strict refusals. Such a journal
-  is honoured only bound to its directory -- its first file there -- and
-  to its own write -- every new text under the name that write gives it,
-  `.atomos-edit.<its id>.joined.<name>` -- and a file it names changes only
-  where it holds the digest recorded before or after. Every file recovery
-  reads is opened as a regular file of its own, never through a link and
-  never waiting on a pipe or a device (`O_NOFOLLOW`, `O_NONBLOCK`), and
-  read to at most 16 MiB; what another writer holds is left to it; a
-  journal whose write never began takes nothing away outside its
-  directory. A journal names files of other directories -- `atomos admin
-  renew` writes the project's file, its vault and the key beside the
+  records is real: there recovery keeps its strict refusals. Such a
+  journal is honoured only bound to its directory -- its first file there
+  -- and to its own write -- every new text under the name that write
+  gives it, `.atomos-edit.<its id>.joined.<name>` -- and a file it names
+  changes only where it holds the digest recorded before or after. Every
+  file recovery reads is opened as a regular file of its own, never
+  through a link and never waiting on a pipe or a device (`O_NOFOLLOW`,
+  `O_NONBLOCK`), and read to at most 16 MiB; what another writer holds is
+  left to it; a journal whose write never began takes nothing away outside
+  its directory. A journal names files of other directories -- `atomos
+  admin renew` writes the project's file, its vault and the key beside the
   person's in one write. What the key does not cover, said openly: a
   journal of the user's own copied to where it was written before -- the
   same directory, after it was committed by mistake -- replays that write
   where its files hold again what they held, which is the user's own text;
-  a write's name copied likewise lets recovery take away a file under it; a
-  key removed makes every journal of a crash before it foreign, finished by
-  hand; and a write cut short by root in a user's directory leaves new
+  a write's name copied likewise lets recovery take away a file under it;
+  a key removed makes every journal of a crash before it foreign, finished
+  by hand; and a write cut short by root in a user's directory leaves new
   texts that are the user's files, which root's recovery leaves. `atomos
   admin` writes the vault first, then the project's file, so that whom the
   vault is encrypted to changes before the list that says it; `atomos

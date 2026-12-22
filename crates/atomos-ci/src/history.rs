@@ -6,16 +6,30 @@
 //! the pipeline has always kept them (round 14, A1).
 //!
 //! They are kept outside the build directory (decision 0200, defect D10 of
-//! the CI research): `$XDG_STATE_HOME/atomos/ci/<machine>/`, the state the
+//! the CI research): `$XDG_STATE_HOME/atomos-ci/<machine>/`, the state the
 //! XDG Base Directory Specification gives a user's programs -- a build
 //! VM's disk of its own, which outlives the eviction that empties its work
 //! directory, and a `cargo clean` that empties `target/`. Every worktree of
 //! a machine adds to the same files, so that a test is judged by every run
 //! it had there. A line is appended whole in one write, as `O_APPEND`
 //! keeps it whole beside another run's.
+//!
+//! The directory is the CI's own, beside atomos's and never in it:
+//! `$XDG_STATE_HOME/atomos/` is the state of `atomos` itself, which holds
+//! the key it seals its journals under there and refuses a directory of
+//! any mode but `0700` (decision 0101). The CI made that directory first on
+//! a fresh machine, at `0755`, and every `atomos admin init` there failed
+//! (roadmap M0.125). Two programs whose state asks different protection
+//! share no directory, and a directory the CI makes is made at `0700`, as
+//! the specification asks of one made under the state directory.
 
 use std::io::Write as _;
+use std::os::unix::fs::DirBuilderExt as _;
 use std::path::{Path, PathBuf};
+
+/// The CI's own directory under the user's state directory: never
+/// `atomos`, which is the product's (decision 0101).
+const DIRECTORY: &str = "atomos-ci";
 
 /// One run of something timed.
 #[derive(Debug, Clone, PartialEq)]
@@ -88,26 +102,46 @@ pub fn read_file(path: &Path) -> Result<Vec<Row>, Error> {
     }
 }
 
-/// `row` appended to the history in `path`, the directory made where it is
-/// not yet.
+/// The history's directory `directory`, made where it is not yet -- each
+/// directory made at `0700`, as the XDG Base Directory Specification asks
+/// of one made for a user's state; one already there is left as it is. The
+/// driver makes it before any job runs, so that a stage's own writer of
+/// times (`ci/legacy.sh`, `ci/test-programs.py`) finds it made rather than
+/// make it at the mask the jobs run with.
+///
+/// # Errors
+///
+/// A directory that cannot be made.
+pub fn made(directory: &Path) -> Result<(), Error> {
+    std::fs::DirBuilder::new()
+        .recursive(true)
+        .mode(0o700)
+        .create(directory)
+        .map_err(|source| Error::Write {
+            path: directory.to_owned(),
+            source,
+        })
+}
+
+/// `row` appended to the history in `path`, its directory [`made`] where
+/// it is not yet.
 ///
 /// # Errors
 ///
 /// A directory or file that cannot be made or written.
 pub fn append(path: &Path, row: &Row) -> Result<(), Error> {
-    let written = |source| Error::Write {
-        path: path.to_owned(),
-        source,
-    };
     if let Some(directory) = path.parent() {
-        std::fs::create_dir_all(directory).map_err(written)?;
+        made(directory)?;
     }
     std::fs::OpenOptions::new()
         .create(true)
         .append(true)
         .open(path)
         .and_then(|mut file| file.write_all(row.line().as_bytes()))
-        .map_err(written)
+        .map_err(|source| Error::Write {
+            path: path.to_owned(),
+            source,
+        })
 }
 
 /// Where a history is kept, from what the environment says.
@@ -153,7 +187,7 @@ impl Places {
             .filter(|state| state.is_absolute())
             .or_else(|| self.home.as_ref().map(|home| home.join(".local/state")))
             .ok_or(Error::Homeless)?;
-        Ok(state.join("atomos/ci").join(key))
+        Ok(state.join(DIRECTORY).join(key))
     }
 }
 
@@ -257,6 +291,50 @@ mod tests {
     }
 
     #[test]
+    fn the_history_s_directories_are_made_the_user_s_alone_beside_atomos_s() {
+        use std::os::unix::fs::PermissionsExt as _;
+        let home = tempfile::tempdir().expect("a home of the test's own");
+        let places = Places {
+            named: None,
+            state: None,
+            home: Some(home.path().to_owned()),
+        };
+        let directory = places.directory("machine").expect("a place");
+        append(&directory.join("stages.tsv"), &row(1.0, "lint")).expect("kept");
+        let mode = |path: &Path| {
+            std::fs::symlink_metadata(path)
+                .expect("there")
+                .permissions()
+                .mode()
+                & 0o7777
+        };
+        let state = home.path().join(".local/state");
+        for made in [
+            home.path().join(".local"),
+            state.clone(),
+            state.join("atomos-ci"),
+            directory.clone(),
+        ] {
+            assert_eq!(mode(&made), 0o700, "{}", made.display());
+        }
+        // atomos's own directory is not the CI's to make (decision 0101).
+        assert_eq!(
+            std::fs::read_dir(&state)
+                .expect("read")
+                .map(|entry| entry.expect("an entry").file_name())
+                .collect::<Vec<_>>(),
+            ["atomos-ci"]
+        );
+        // A directory already there keeps the mode it has.
+        let open = home.path().join("open");
+        std::fs::create_dir(&open).expect("made");
+        std::fs::set_permissions(&open, std::fs::Permissions::from_mode(0o755)).expect("set");
+        append(&open.join("machine/stages.tsv"), &row(1.0, "lint")).expect("kept");
+        assert_eq!(mode(&open), 0o755);
+        assert_eq!(mode(&open.join("machine")), 0o700);
+    }
+
+    #[test]
     fn the_history_is_the_user_s_state_unless_named() {
         let places = Places {
             named: None,
@@ -265,7 +343,7 @@ mod tests {
         };
         assert_eq!(
             places.directory("abc").ok(),
-            Some(PathBuf::from("/var/state/atomos/ci/abc"))
+            Some(PathBuf::from("/var/state/atomos-ci/abc"))
         );
         let relative = Places {
             state: Some(PathBuf::from("state")),
@@ -273,7 +351,7 @@ mod tests {
         };
         assert_eq!(
             relative.directory("abc").ok(),
-            Some(PathBuf::from("/home/u/.local/state/atomos/ci/abc")),
+            Some(PathBuf::from("/home/u/.local/state/atomos-ci/abc")),
             "a relative XDG_STATE_HOME is ignored, as the specification says"
         );
         let named = Places {

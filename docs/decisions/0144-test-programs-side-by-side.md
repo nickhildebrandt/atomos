@@ -70,7 +70,7 @@ seconds of one core, 177 s.
    there: a program not yet measured runs with no other started beside it,
    so that its first run is measured as it is. The order and the cores are
    the machine's, not a tree's:
-   `$XDG_STATE_HOME/atomos/ci/<machine>/programs.tsv`, in the history of
+   `$XDG_STATE_HOME/atomos-ci/<machine>/programs.tsv`, in the history of
    the machine the CI's driver keeps (decision 0200), the XDG base
    directories' place for a history of what was done (a relative
    `XDG_STATE_HOME` none, as the specification says), written under an
@@ -257,7 +257,7 @@ cores, and in the tree's, for the deadlines.
   note a step passes with says how many programs it had, their time
   together and the slowest's.
 - Each program's time is kept in the machine's history,
-  `$XDG_STATE_HOME/atomos/ci/<machine>/programs.tsv`, shared by
+  `$XDG_STATE_HOME/atomos-ci/<machine>/programs.tsv`, shared by
   every tree gated on it, which orders and admits; and in the tree's
   `target/test-times/<machine>/programs.tsv`, beside the steps' and
   stages' times, which gives the deadlines.

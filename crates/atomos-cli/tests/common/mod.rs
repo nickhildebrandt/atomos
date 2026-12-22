@@ -138,13 +138,33 @@ pub(crate) fn exited_as(
     arguments: &[&str],
     typed: &[&str],
 ) -> (Option<i32>, String) {
+    exited_in(at, key, arguments, typed, &[])
+}
+
+/// [`exited_as`], with each variable of `environment` set to its value, or
+/// taken away where it has none: a person's home, a state directory not
+/// named.
+pub(crate) fn exited_in(
+    at: &Path,
+    key: &Path,
+    arguments: &[&str],
+    typed: &[&str],
+    environment: &[(&str, Option<&Path>)],
+) -> (Option<i32>, String) {
+    let mut run = Run::new(env!("CARGO_BIN_EXE_atomos"))
+        .args(arguments)
+        .current_dir(at)
+        .env("ATOMOS_ADMIN_KEY", key);
+    for (name, value) in environment {
+        run = match value {
+            Some(value) => run.env(name, value),
+            None => run.env_remove(name),
+        };
+    }
     // A command that refuses before it reads ends with its input unread:
     // what it says and how it ends are what is asked, not that it read, and
     // a run takes no unread input for a failure.
-    let produced = Run::new(env!("CARGO_BIN_EXE_atomos"))
-        .args(arguments)
-        .current_dir(at)
-        .env("ATOMOS_ADMIN_KEY", key)
+    let produced = run
         .stdin(
             typed
                 .iter()
