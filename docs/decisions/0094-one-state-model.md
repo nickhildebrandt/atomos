@@ -117,6 +117,9 @@ and holds each kept place's unit to the owner and mode the model writes.**
   them, the zones' churn eats into the room reserved for them. A place to
   be left out of backups gets `never_snapshotted` as a dataset of its own
   can -- the sealing key's way -- once one needs it; none does yet.
+  *(Amended 2026-12-22: `never_snapshotted` went with the journal's
+  sealing key, Q-439 as amended; a place to be left out of backups makes
+  that list anew.)*
 - **A place is kept only where losing it leaves somebody unprotected** --
   a lease another client is handed, a listed domain answered. What a service
   makes again at its next start is **rebuilt**, kept nowhere, and listed

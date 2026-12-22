@@ -849,3 +849,31 @@ fn the_project_s_acknowledgements_are_held_to_a_machine_s_rules() {
         assert!(said.contains(part), "{part}: {said}");
     }
 }
+
+#[test]
+fn every_finding_that_stops_a_command_is_said_at_once_a_blank_line_between_two() {
+    // Decision 0154: a command stops naming every finding that holds it,
+    // each said whole, one after the other, a blank line between.
+    let stopped = |entry: &'static warnings::Entry, text: &str| warnings::Stopped {
+        path: "gw.atomos.yaml".to_owned(),
+        warning: Warning::new(entry, text),
+        in_the_project: false,
+    };
+    let first = stopped(
+        &warnings::UNBUILT_TPM_STAGING,
+        "the vault is not sealed to the TPM",
+    );
+    let second = stopped(&warnings::UNBUILT_JOURNAL_SEALING, "not tamper-evident");
+    let alone = warnings::Unacknowledged {
+        findings: vec![first.clone()],
+    }
+    .to_string();
+    assert_eq!(alone, first.to_string());
+    let both = warnings::Unacknowledged {
+        findings: vec![first.clone(), second.clone()],
+    }
+    .to_string();
+    assert_eq!(both, format!("{first}\n\n{second}"));
+    assert!(both.contains("unbuilt-tpm-staging"), "{both}");
+    assert!(both.contains("unbuilt-journal-sealing"), "{both}");
+}

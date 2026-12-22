@@ -12,7 +12,7 @@ question from the one it was asked.
 
 ## Why it exists
 
-Every declaration in a configuration becomes a derived expectation — 221 of them
+Every declaration in a configuration becomes a derived expectation — 328 of them
 for `examples/office/gw01.atomos.yaml`, as `atomos validate` counts them. Until something evaluates them on a
 running machine they are a list, and [§7](../../CONTRIBUTING.md) is explicit
 that reading back the file a module just wrote proves nothing: *"assert that the
@@ -552,7 +552,7 @@ about it — and a summary:
 TESTD ok system:hostname/live [hostname:4]
 TESTD failed dns:reaches/9.9.9.9 [dns.upstream:12]	nothing in the output matched "198.41.0.4"
 TESTD elsewhere ssh:reachable/private [ssh.reachable_from:20]	a port is answered from a network, not from here
-TESTD unbuilt journal:sealed [journal.keep:-]	the journal is sealed once the keyring escrows its key
+TESTD unbuilt example:claim [example.field:-]	what is not built yet, and what it waits for
 TESTD summary 41 answered, 1 failed, 45 elsewhere, 1 unbuilt
 ```
 

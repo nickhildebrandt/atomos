@@ -7,8 +7,8 @@
 use atomos_modulekit::rootfs::Rootfs;
 
 use super::{
-    Checked, Device, Kind, Mounting, Network, Restart, Service, Succeeding, SystemCalls, User,
-    families, unloadable,
+    Device, Kind, Mounting, Network, Restart, Service, Succeeding, SystemCalls, User, families,
+    literal, unloadable,
 };
 
 /// A word of any command of a service's that holds a NUL byte, said, if
@@ -599,10 +599,10 @@ pub(super) fn is_unit_name(name: &str) -> bool {
 
 /// The first of a service's conditions a unit cannot say as it was given,
 /// said, if any.
-fn unsayable_conditions(conditions: &[(String, Checked)]) -> Option<String> {
+fn unsayable_conditions(conditions: &[(String, String)]) -> Option<String> {
     conditions
         .iter()
-        .map(|(directive, value)| (directive, value.said()))
+        .map(|(directive, value)| (directive, literal(value)))
         .find(|(directive, value)| !is_condition(directive) || !sayable_value(value))
         .map(|(directive, value)| {
             format!("{directive}={value:?} is not a condition a unit can say as it is")

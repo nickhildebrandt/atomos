@@ -6,7 +6,10 @@ the journalctl half of [0093](0093-journal-verification-off-the-machine.md);
 amended the same day after its review: every file verified to its last
 seal, the entries after it said apart; amended again the same day by the
 coordinator: a file not proved to its end leaves the verification
-incomplete, with an exit code of its own
+incomplete, with an exit code of its own; **superseded 2026-12-22** (the
+owner, by voice): journald's sealing is switched off on every machine, and
+the FSPRG port, the verifier and its exception EX-5's port are removed
+with it -- see the amendment at the end
 **Paragraphs:** §3, §4 (its one exception for an audited port), §7, §15.14
 
 ## Context
@@ -34,7 +37,8 @@ code, held to systemd's own answers.
 257.13's `journalctl --verify` verifies it, and runs no program.**
 
 - **The key of every epoch: FSPRG, ported**
-  ([`atomos_cryptography::fsprg`](../../crates/atomos-cryptography/src/fsprg.rs)).
+  (`atomos_cryptography::fsprg`, removed 2026-12-22:
+  `crates/atomos-cryptography/src/fsprg.rs` at develop's `73472ece6`).
   systemd's `src/libsystemd/sd-journal/fsprg.c` (Poettering 2012,
   LGPL-2.1-or-later; Marson and Poettering, *Seekable Sequential Key
   Generators*, ESORICS 2013, IACR ePrint 2013/397), function by function,
@@ -56,7 +60,8 @@ code, held to systemd's own answers.
   bits, the MAC HMAC-SHA-256, pinned as `policy::JOURNAL_SEAL` so that no
   change of the policy's own MAC reaches it.
 - **The file, read as systemd reads it**
-  ([`atomos_vault::sealing::file`](../../crates/atomos-vault/src/sealing/file.rs)).
+  (`atomos_vault::sealing::file`, removed 2026-12-22:
+  `crates/atomos-vault/src/sealing/file.rs` at develop's `73472ece6`).
   `journal-def.h` and `JOURNAL_FILE_FORMAT.md`: the header and the checks
   `journal_file_open` makes of it before it reads anything else, and every
   object's checks (`check_object_header`, `check_object`), compact and wide
@@ -64,7 +69,8 @@ code, held to systemd's own answers.
   it -- so every offset and length is checked against the file before
   anything is read at it; nothing panics, nothing is unsafe.
 - **The verification, ported check by check**
-  ([`atomos_vault::sealing::verification`](../../crates/atomos-vault/src/sealing/verification.rs)).
+  (`atomos_vault::sealing::verification`, removed 2026-12-22:
+  `crates/atomos-vault/src/sealing/verification.rs` at develop's `73472ece6`).
   `journal_file_verify` of `journal-verify.c`: the walk over every object
   in the order of the file -- the counts the header keeps, the entries'
   sequence numbers and times, every tag's sequence number, its epoch
@@ -308,3 +314,72 @@ and a MAC; a file, the walk and the HMAC of every byte under a seal.
 **Cost of dropping it:** the port (`fsprg`, `sealing::file`,
 `sealing::verification`), its tests and fuzz targets; verification would
 need journalctl again, and 0093's exception with it.
+
+## Amendments
+
+### 2026-12-22: superseded -- journald seals nothing
+
+The owner decided by voice on the evening of 2026-12-22 that journald's
+Forward Secure Sealing is switched off on every machine (`Seal=no`) until
+atomos seals the journal itself, as checkpoints of its one log engine
+(atomos-ledger; roadmap M4.123, a condition of 1.0), with no interim
+sealing of atomos's own, and that this is said openly. journald's sealing
+broke by itself -- a file sealed before journald restarted failed its
+first tag at the next start, and a clock set wrong or stepped back failed
+it on the order of its entries ("Older entry after newer tag") -- so that
+effects turned red at random, and what it proved a root intruder could
+undo within the epoch they arrived in. Q-439 is amended to say so.
+
+With nothing sealed, nothing here has a file to judge: the port
+(`atomos_cryptography::fsprg`) and the policy's `JOURNAL_SEAL` MAC, the
+verifier (`atomos_vault::sealing`), the escrow, the sealing key, its unit
+and its dataset are removed, and with them this decision's one exception
+to §4, the audited port of a construction a peer dictates. Nothing else
+used them. `atomos journal verify` stays and says, of the machine named,
+that its journal is not sealed and that nothing about it can be verified,
+and exits with 3, no verdict either way (decision 0075). The reader of the
+format, `atomos_journal::file`, stays: the shipper reads journald's files
+through it (decision 0122).
+
+The cases its tests held a tampered or incomplete journal to stay, by
+name, as cases for atomos's own sealer (roadmap M4.123), which writes a
+verifier of its own over its own format: the code is at develop's
+`73472ece6`, where 03-sealer reads it --
+
+- `crates/atomos-vault/tests/journal.rs`:
+  `journalctl_agrees_with_atomos_on_every_file_journald_sealed_and_every_change_to_one`
+  (every file journald sealed and every change to one, held to journalctl)
+  and `what_an_epoch_and_a_file_cost_the_verifier`;
+- `crates/atomos-vault/src/sealing/verification.rs`:
+  `a_sealed_file_is_sealed_from_its_header_to_its_last_object`,
+  `tags_follow_one_another_in_their_sequence_and_their_epochs`,
+  `every_entry_lies_in_the_epoch_of_the_tag_that_seals_it`,
+  `the_entries_after_the_last_seal_are_proved_by_none_and_said_apart`,
+  `a_file_journald_was_writing_is_verified_up_to_its_last_seal`,
+  `the_header_outside_the_seal_is_held_to_what_the_walk_found`,
+  `every_object_is_held_to_its_kind_as_the_walk_reaches_it`,
+  `the_main_entry_array_holds_every_entry_in_the_order_of_the_file`,
+  `the_data_hash_table_chains_every_data_object_to_entries_of_the_file`,
+  `every_data_object_of_an_entry_is_found_by_its_hash_and_links_the_entry_back`
+  and `journald_s_own_files_verify_compact_and_wide_and_a_restarted_one_does_not`;
+- `crates/atomos-vault/src/sealing/mod.rs`:
+  `every_file_is_verified_whatever_its_name_and_its_state_say`,
+  `only_the_name_journald_writes_a_stream_under_is_an_active_file`,
+  `the_numbers_no_file_holds_are_found_in_each_sequence` and
+  `an_escrow_other_than_the_one_recorded_is_refused_before_it_is_opened`;
+- `crates/atomos-cli/tests/journal.rs`:
+  `a_copy_of_sealed_files_passes_and_the_file_still_written_is_proved_to_its_last_seal`,
+  `a_file_that_fails_is_said_as_why_and_fails_the_command_above_all_else`,
+  `a_file_whose_last_entries_no_seal_covers_leaves_the_verification_incomplete`
+  and `an_escrow_other_than_the_one_the_console_said_is_refused`;
+- `crates/atomos-keyring/tests/escrow.rs`:
+  `journalctl_and_atomos_verify_a_journal_sealed_with_the_escrowed_key_and_fail_a_changed_one`;
+- `crates/atomos-cli/tests/acceptance/pooled.rs`,
+  `seals_its_journal_against_a_changed_file` (the QEMU test
+  `a_machine_with_a_pool_seals_its_journal_and_a_changed_file_fails_its_verification`):
+  a booted machine's file, an entry's time a microsecond off, failed at
+  its tag; another pair's key; a changed copy renamed and set `ONLINE`.
+
+The fuzz targets `read_journal_file` and `judge_journal_file` went with
+the verifier and `read_verification_key` with the key's reader; journald's
+files are still fuzzed as the shipper reads them (`read_journal_entries`).

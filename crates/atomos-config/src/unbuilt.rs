@@ -95,20 +95,45 @@ pub fn derive(config: &Config) -> Vec<Unbuilt> {
         });
     }
     out.extend(receiver(config));
-    // A journal kept on a pool is sealed where the keyring escrows its
-    // verification key to somebody (Q-439).
-    if config.journal_pool().is_some() && !config.seals_its_journal() {
-        out.push(Unbuilt {
-            at: None,
-            entry: &warnings::UNBUILT_JOURNAL_SEALING,
-            about: "journal: sealing",
-            instead: crate::expectations::journal::unsealed(config),
-        });
-    }
+    out.extend(journal_seal(config));
     out.extend(telemetry(config));
     out.extend(passwords(config));
     out
 }
+
+/// The journal's seal, where the machine keeps its journal on a pool: not
+/// sealed until atomos seals it itself (Q-439 as amended 2026-12-22, roadmap
+/// M4.123), as every command says it and `atomos journal verify` answers
+/// it. None where the journal is kept in memory, which outlasts no boot.
+#[must_use]
+pub fn journal_seal(config: &Config) -> Option<Unbuilt> {
+    config.journal_pool().map(|_| Unbuilt {
+        at: None,
+        entry: &warnings::UNBUILT_JOURNAL_SEALING,
+        about: "the journal's seal",
+        instead: if config.ships_its_journal() {
+            SHIPPED
+        } else {
+            KEPT_ALONE
+        },
+    })
+}
+
+/// Why a journal kept on a pool is not tamper-evident, where the machine
+/// ships it to the project's receiver -- the words of
+/// [`crate::schema::journal::NOT_TAMPER_EVIDENT`] -- and the copy the
+/// receiver holds.
+const SHIPPED: &str = "journald seals nothing, and atomos's own sealer is not built (M4.123) -- \
+                       until then a journal kept on a pool is not tamper-evident: whoever \
+                       becomes root on the machine can change or remove an entry without a \
+                       trace, and what the machine shipped to the project's receiver before \
+                       stays as it was there";
+
+/// Where it ships none: no other copy is kept.
+const KEPT_ALONE: &str = "journald seals nothing, and atomos's own sealer is not built (M4.123) \
+                          -- until then a journal kept on a pool is not tamper-evident: whoever \
+                          becomes root on the machine can change or remove an entry without a \
+                          trace, and no copy of it is kept anywhere else";
 
 /// The receiver of pushed versions, where it does not run for want of a key
 /// of the machine's own (decision 0098): it answers with the key its project

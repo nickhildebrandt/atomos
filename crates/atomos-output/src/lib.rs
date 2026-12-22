@@ -63,8 +63,8 @@ pub enum Outcome {
     Failed,
     /// It is about what is not built yet.
     Unbuilt,
-    /// Neither held nor failed, and why is said: what a journal's file holds
-    /// after its last seal, which no verification proves either way.
+    /// Neither held nor failed, and why is said: a measurement whose own
+    /// conditions did not hold, so it proves nothing either way.
     Unchecked,
 }
 
@@ -956,12 +956,12 @@ mod tests {
         output.outcome(Outcome::Held, "ssh:reachable/private", "");
         output.outcome(Outcome::Failed, "dns:reaches/9.9.9.9", "nothing matched");
         output.outcome(Outcome::Unbuilt, "vault:sealed", "the installer seals it");
-        output.outcome(Outcome::Unchecked, "system.journal", "still being written");
+        output.outcome(Outcome::Unchecked, "drag: invalid", "too few frames");
         assert_eq!(
             said(&kept),
             "     \u{2713} ssh:reachable/private\n     \u{2717} dns:reaches/9.9.9.9: nothing \
-             matched\n     - vault:sealed: the installer seals it\n     ? system.journal: still \
-             being written\n"
+             matched\n     - vault:sealed: the installer seals it\n     ? drag: invalid: too few \
+             frames\n"
         );
     }
 

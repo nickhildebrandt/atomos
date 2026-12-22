@@ -224,8 +224,6 @@ acknowledge:
     because: atomos Setup seals the vault to the TPM once it is built (M8.24); until then the image is built and tested
   - warning: data-without-backup
     because: its people keep their work in the office's own file service as well
-  - warning: unbuilt-journal-sealing
-    because: the journal is sealed once the keyring escrows its key, and is kept unsealed until then
 ```
 
 ## See also

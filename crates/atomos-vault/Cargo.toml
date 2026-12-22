@@ -13,9 +13,8 @@ description = "Secrets, keys and TPM sealing"
 # runtime vault's and the pools' keys, randomness and base64: the policy's
 # (decision 0074).
 atomos-cryptography = { workspace = true }
-atomos-error = { workspace = true }
 # An error made text, said with every cause under it (§5d rule 39).
-atomos-journal = { workspace = true }
+atomos-error = { workspace = true }
 # Every key and passphrase it holds, in the one box: wiped when it goes and
 # never printed (decision 0156).
 atomos-secret = { workspace = true }
@@ -30,8 +29,7 @@ thiserror = { workspace = true }
 
 [dev-dependencies]
 # The program Git asks for a passphrase, written so that starting it is never
-# refused as busy (§5d rule 36); the journals journald sealed for the tests,
-# and journalctl's answers read as the oracle of the journal's verifier.
+# refused as busy (§5d rule 36).
 atomos-testkit = { workspace = true }
 # Property tests over the file format (§7: every parser boundary). A vault
 # file's afl targets stop before the key derivation: a file whose header

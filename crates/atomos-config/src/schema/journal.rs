@@ -14,8 +14,10 @@
 //!   keep: 90d
 //! ```
 //!
-//! A journal kept on a pool is sealed (Q-439, decision 0083), and nothing
-//! here turns that off: see [`atomos_vault::sealing`].
+//! journald seals nothing (`Seal=no`): a machine's journal is not
+//! tamper-evident until atomos seals it itself (roadmap M4.123; Q-439 as
+//! amended 2026-12-22). Each person reads the entries of their own
+//! programs, and the rest is for administrators (`SplitMode=uid`, Q-557).
 //!
 //! `keep` is a choice, written on every machine (Q-518, decision 0100):
 //! forensics against data minimisation (GDPR Art. 5(1)(e)), which a
@@ -55,27 +57,13 @@ pub const DATASET: &str = "atomos-journal";
 /// Where journald keeps a journal that outlives a boot.
 pub const DIRECTORY: &str = "/var/log/journal";
 
-/// The dataset the journal's sealing key is kept in where the journal is
-/// sealed (Q-439): on the state pool, beside the journal's and never inside
-/// it. journald reads the key at `<`[`DIRECTORY`]`>/<machine ID>/fss`, a
-/// link here. Every copy of the key a snapshot or a backup kept would let a
-/// root intruder take an older epoch's key and seal again whatever was
-/// written since, so nothing snapshots this dataset and no backup takes it
-/// ([`crate::schema::Config::never_snapshotted`]).
-pub const SEALING_DATASET: &str = "atomos-journal-sealing";
-
-/// Where [`SEALING_DATASET`] is mounted: root's alone.
-pub const SEALING_DIRECTORY: &str = "/var/lib/atomos-journal-sealing";
-
-/// Where an image whose journal is sealed lists the keys its verification
-/// key is escrowed to (Q-439): one OpenSSH line each, every administrator
-/// the project admits and its recovery key
-/// ([`atomos_vault::sealing::recipients`]).
-pub const RECIPIENTS: &str = "/etc/atomos/journal-recipients";
-
-/// The unit that makes the journal's sealing key at the machine's first
-/// start and escrows the key that verifies it (Q-439).
-pub const SEALING: &str = "atomos-journal-seal";
+/// Why a machine's journal proves nothing about itself, as every command
+/// says it (Q-439 as amended 2026-12-22): journald seals nothing, and
+/// atomos's own sealer is not built yet.
+pub const NOT_TAMPER_EVIDENT: &str = "journald seals nothing, and atomos's own sealer is not \
+                                      built (M4.123) -- until then a journal kept on a pool is \
+                                      not tamper-evident: whoever becomes root on the machine \
+                                      can change or remove an entry without a trace";
 
 /// The group the journal's directory belongs to, which journald writes it
 /// as and its readers read it through: systemd's own rule of `tmpfiles.d`

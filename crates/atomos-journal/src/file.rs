@@ -7,13 +7,11 @@
 //! a file), and an object's wherever one is read
 //! (`journal_file_move_to_object`, `check_object_header`, `check_object`).
 //!
-//! One reader of the format, for both of its readers: the verifier of a
-//! sealed journal (`atomos_vault::sealing`, decision 0095), which holds a
-//! whole file in memory, and the shipper of a machine's journal
-//! (`atomos-node`), which reads a file journald is still writing, an
-//! object at a time, where it is. Neither keeps a second copy of a rule:
-//! the [`Header`] is read from a file's first bytes and its length, and an
-//! [`Object`] from the bytes at its offset, however they were had.
+//! The reader of the format the shipper of a machine's journal
+//! (`atomos-node`) reads a file journald is still writing with, an object
+//! at a time, where it is: the [`Header`] is read from a file's first bytes
+//! and its length, and an [`Object`] from the bytes at its offset, however
+//! they were had.
 //!
 //! Every byte of the file is untrusted -- whoever was root on the machine
 //! wrote it -- so every offset and every length is checked against the
@@ -90,8 +88,7 @@ pub enum State {
     Offline,
     /// Being written.
     Online,
-    /// Put away: journald writes nothing more to it, and sealed it as it
-    /// closed it.
+    /// Put away: journald writes nothing more to it.
     Archived,
 }
 
@@ -174,7 +171,7 @@ pub struct Broken {
 /// # Errors
 ///
 /// Always: [`Broken`], at `at`, saying `why`.
-pub fn broken<T>(at: u64, why: impl Into<String>) -> Result<T, Broken> {
+fn broken<T>(at: u64, why: impl Into<String>) -> Result<T, Broken> {
     Err(Broken {
         at,
         why: why.into(),
@@ -186,7 +183,7 @@ pub fn broken<T>(at: u64, why: impl Into<String>) -> Result<T, Broken> {
 /// nought beyond its end, and every other read is of a field whose object
 /// was checked to hold it.
 #[must_use]
-pub fn number<const N: usize>(bytes: &[u8], at: usize) -> u64 {
+fn number<const N: usize>(bytes: &[u8], at: usize) -> u64 {
     let mut field = [0u8; 8];
     if let Some(read) = at.checked_add(N).and_then(|end| bytes.get(at..end)) {
         field[..N].copy_from_slice(read);
@@ -196,7 +193,7 @@ pub fn number<const N: usize>(bytes: &[u8], at: usize) -> u64 {
 
 /// Whether `offset` is a multiple of eight (`VALID64`).
 #[must_use]
-pub fn aligned(offset: u64) -> bool {
+fn aligned(offset: u64) -> bool {
     offset.trailing_zeros() >= 3
 }
 
@@ -210,14 +207,14 @@ pub fn padded(size: u64) -> u64 {
 /// Whether `time` is a wall-clock time a journal holds: after 1970 and
 /// before the year 3112 (`VALID_REALTIME`).
 #[must_use]
-pub fn valid_realtime(time: u64) -> bool {
+fn valid_realtime(time: u64) -> bool {
     time > 0 && time < 1 << 55
 }
 
 /// Whether `time` is a monotonic time a journal holds (`VALID_MONOTONIC`),
 /// and an epoch one of its tags does (`VALID_EPOCH`).
 #[must_use]
-pub fn valid_count(count: u64) -> bool {
+fn valid_count(count: u64) -> bool {
     count < 1 << 55
 }
 
@@ -494,7 +491,7 @@ impl Header {
 
     /// The compatible flags.
     #[must_use]
-    pub fn compatible(&self) -> u32 {
+    fn compatible(&self) -> u32 {
         // Four bytes: a u32.
         u32::try_from(number::<4>(&self.header, at::COMPATIBLE)).unwrap_or(u32::MAX)
     }
@@ -507,21 +504,14 @@ impl Header {
 
     /// Whether the compatible flag `flag` is set.
     #[must_use]
-    pub fn has_compatible(&self, flag: u32) -> bool {
+    fn has_compatible(&self, flag: u32) -> bool {
         self.compatible() & flag == flag
     }
 
     /// Whether the file is sealed (`JOURNAL_HEADER_SEALED`).
     #[must_use]
-    pub fn sealed(&self) -> bool {
+    fn sealed(&self) -> bool {
         self.has_compatible(compatible::SEALED)
-    }
-
-    /// Whether it was sealed epoch after epoch from its first entry
-    /// (`JOURNAL_HEADER_SEALED_CONTINUOUS`).
-    #[must_use]
-    pub fn sealed_continuously(&self) -> bool {
-        self.has_compatible(compatible::SEALED_CONTINUOUS)
     }
 
     /// Whether offsets in its entries and entry arrays are of 32 bits.
@@ -563,32 +553,32 @@ impl Header {
     /// Its first entry's wall-clock time, in microseconds since 1970;
     /// nought where it holds none.
     #[must_use]
-    pub fn head_entry_realtime(&self) -> u64 {
+    fn head_entry_realtime(&self) -> u64 {
         self.field(at::HEAD_ENTRY_REALTIME)
     }
 
     /// Its last entry's.
     #[must_use]
-    pub fn tail_entry_realtime(&self) -> u64 {
+    fn tail_entry_realtime(&self) -> u64 {
         self.field(at::TAIL_ENTRY_REALTIME)
     }
 
     /// Its last entry's monotonic time.
     #[must_use]
-    pub fn tail_entry_monotonic(&self) -> u64 {
+    fn tail_entry_monotonic(&self) -> u64 {
         self.field(at::TAIL_ENTRY_MONOTONIC)
     }
 
     /// How long an item of an entry array is: an offset of 32 or 64 bits.
     #[must_use]
-    pub fn entry_array_item_size(&self) -> u64 {
+    fn entry_array_item_size(&self) -> u64 {
         if self.compact() { 4 } else { 8 }
     }
 
     /// Where a data object's payload starts: after the tail entry array's
     /// offset and count in a compact file.
     #[must_use]
-    pub fn data_payload_offset(&self) -> u64 {
+    fn data_payload_offset(&self) -> u64 {
         if self.compact() { 72 } else { 64 }
     }
 
@@ -847,15 +837,6 @@ impl<'a> Object<'a> {
         }
     }
 
-    /// A hash table's items: each bucket's head and tail
-    /// (`journal_file_hash_table_n_items`).
-    pub fn hash_items(&self) -> impl Iterator<Item = (u64, u64)> + '_ {
-        (0..self.items(OBJECT_HEADER, 16)).map(|index| {
-            let at = usize::try_from(OBJECT_HEADER + index * 16).unwrap_or(usize::MAX);
-            (self.field(at), self.field(at + 8))
-        })
-    }
-
     /// The checks systemd makes of every object it reads (`check_object`).
     fn checked(&self) -> Result<(), Broken> {
         let size = self.size();
@@ -959,8 +940,6 @@ impl<'a> Object<'a> {
 
 /// The offsets of a data object's fields (`DataObject`).
 pub mod data {
-    /// `hash`.
-    pub const HASH: usize = 16;
     /// `next_hash_offset`.
     pub const NEXT_HASH_OFFSET: usize = 24;
     /// `next_field_offset`.
@@ -975,14 +954,10 @@ pub mod data {
 
 /// The offsets of a field object's fields (`FieldObject`).
 pub mod field {
-    /// `hash`.
-    pub const HASH: usize = 16;
     /// `next_hash_offset`.
     pub const NEXT_HASH_OFFSET: usize = 24;
     /// `head_data_offset`.
     pub const HEAD_DATA_OFFSET: usize = 32;
-    /// `payload`.
-    pub const PAYLOAD: u64 = 40;
 }
 
 /// The offsets of an entry's fields (`EntryObject`).
@@ -1005,10 +980,6 @@ pub mod entry_array {
 
 /// The offsets of a tag's fields (`TagObject`).
 pub mod tag {
-    /// `seqnum`.
-    pub const SEQNUM: usize = 16;
     /// `epoch`.
     pub const EPOCH: usize = 24;
-    /// `tag`: the HMAC-SHA-256, 32 bytes.
-    pub const MAC: usize = 32;
 }

@@ -20,26 +20,16 @@
 //!   has journald hand every line to a syslog daemon; an atomos machine has
 //!   none, and the build refuses an image that would. A file of the same name
 //!   in `/etc` takes the place of Debian's, which stays as it is (§12a).
-//! - **A journal kept on a pool is sealed** (Q-439, decision 0083): journald's
-//!   Forward Secure Sealing, an epoch a minute
-//!   ([`atomos_vault::sealing::INTERVAL`]). At the machine's first start,
-//!   before journald writes its first file to the pool, a unit of root's
-//!   ([`atomos_config::schema::journal::SEALING`]) has `journalctl
-//!   --setup-keys` make the key pair and pipes the verification key into
-//!   `atomos-keyring escrow`, which moves the sealing key into a dataset of
-//!   its own that nothing snapshots or backs up
-//!   ([`atomos_config::schema::journal::SEALING_DATASET`]), linked from
-//!   where journald reads it, escrows the verification key to every
-//!   administrator and the recovery key
-//!   ([`atomos_config::schema::journal::RECIPIENTS`]), keeps it nowhere on
-//!   the machine, and says the escrow's SHA-256 on the console. journald
-//!   writes what it holds every minute, as often as an epoch begins, so
-//!   that a seal follows the last entry of a quiet minute within the next.
-//!   Where it seals, it installs `libgcrypt20`, which systemd 257 opens only
-//!   when asked to seal. A machine whose image carries no
-//!   keyring -- one without a vault -- or whose project has nobody to
-//!   escrow to keeps
-//!   its journal unsealed, and every command says so
+//! - **Each person reads their own entries** (Q-557, systemd's standard):
+//!   `SplitMode=uid`, said rather than inherited -- journald keeps the
+//!   entries of a person's programs in a file of their own, which they read
+//!   with plain `journalctl`, and administrators, through the group `adm`,
+//!   read all of it. Only a journal kept on a pool is split so: in memory,
+//!   journald keeps one file, which administrators alone read.
+//! - **Nothing is sealed** (`Seal=no`): journald's Forward Secure Sealing
+//!   broke by itself and proved nothing, so a machine's journal is not
+//!   tamper-evident until atomos seals it itself (roadmap M4.123), and every
+//!   command says so of a machine that keeps it on a pool
 //!   (`unbuilt-journal-sealing`).
 //!
 //! What a configuration says is how long an entry is kept, `journal.keep`,
@@ -49,19 +39,14 @@
 
 use std::fmt::Write as _;
 
-use atomos_config::schema::journal::{
-    DIRECTORY, IN_MEMORY, RECIPIENTS, SEALING, SEALING_DIRECTORY, for_journald,
-};
-use atomos_config::schema::{Config, at};
+use atomos_config::schema::Config;
+use atomos_config::schema::journal::{IN_MEMORY, for_journald};
 use atomos_modulekit::build::Build;
 use atomos_modulekit::effects::Place;
 use atomos_modulekit::material::Generated;
 use atomos_modulekit::module::{Error, Module};
 use atomos_modulekit::step::Step;
-use atomos_vault::sealing::{ESCROW, INTERVAL, recipients_written};
 
-use crate::apt::{self, Request};
-use crate::systemd::{self, Checked, Exception, Kind, Output, Restart, Root, Service, User};
 use crate::systemfile::{self, SystemFile};
 
 /// The name the configuration and the build log use.
@@ -79,33 +64,6 @@ const KEEP: &str = "keep";
 
 /// The input naming the pool the journal is kept on, or nothing for memory.
 const POOL: &str = "pool";
-
-/// The input listing the keys the verification key is escrowed to, one
-/// OpenSSH line each, or nothing for a journal that is not sealed.
-const ESCROWED_TO: &str = "escrowed to";
-
-/// Where the image carries the keyring, whose `escrow` takes the
-/// verification key.
-const KEYRING: &str = "/usr/lib/atomos/atomos-keyring";
-
-/// The library systemd seals and verifies with: Debian 13's systemd 257
-/// opens it only when it is asked to (`dlopen`), so it is no dependency of
-/// systemd's and comes with nothing else -- without it `journalctl
-/// --setup-keys` fails with "Operation not supported", and journald seals
-/// nothing. Measured at boot, 2026-12-15.
-const GCRYPT: &str = "libgcrypt20";
-
-/// How often journald writes what it holds, and with it the seal of the
-/// epoch that ended, where the journal is sealed: as often as an epoch
-/// begins ([`INTERVAL`]), where journald's own default is five minutes. On
-/// a quiet machine an entry is otherwise not sealed, nor the sealing key
-/// stepped on, until the next entry -- or the next sync, five epochs on.
-const SYNCED_EVERY: &str = "1m";
-
-/// How long making the key pair and escrowing it may take: the primes of
-/// the key pair are found in about a second, and the unit holds back the
-/// journal's move to the pool while it runs.
-const SEALING_LIMIT: &str = "2min";
 
 /// The module.
 #[derive(Debug)]
@@ -125,64 +83,31 @@ impl Module for Journal {
     }
 
     fn after(&self) -> &'static [&'static str] {
-        // The conventions it writes and installs through have to be
-        // registered, or the declaration that this module calls them is only
-        // a comment. Where its steps run is worked out from what they read
-        // and write (Q-106).
-        &[systemfile::ID, systemd::ID, apt::ID]
+        // The convention it writes through has to be registered, or the
+        // declaration that this module calls it is only a comment. Where its
+        // step runs is worked out from what it reads and writes (Q-106).
+        &[systemfile::ID]
     }
 
     fn steps(&self, config: &Config, _generated: &Generated) -> Result<Vec<Step>, Error> {
         let days = config.journal_keeps();
         let pool = config.journal_pool().map(|pool| pool.name.value.clone());
-        let sealed = config
-            .seals_its_journal()
-            .then(|| recipients_written(&config.recipients));
-        let summary = match (&pool, &sealed) {
-            (Some(pool), Some(_)) => {
-                format!("Configure the journal: on the pool {pool}, sealed, {days} days")
-            }
-            (Some(pool), None) => format!("Configure the journal: on the pool {pool}, {days} days"),
-            (None, _) => format!("Configure the journal: in memory, {days} days"),
+        let summary = match &pool {
+            Some(pool) => format!("Configure the journal: on the pool {pool}, {days} days"),
+            None => format!("Configure the journal: in memory, {days} days"),
         };
         // Not conditional: every machine logs, and this is where to.
-        // Where it seals, the library it seals with, in a step of its own
-        // that the plan can put first: a journal kept longer is not a
-        // package installed again (Q-106).
-        let installed = config
-            .journal_pool()
-            .filter(|_| sealed.is_some())
-            .map(|pool| {
-                apt::installing(
-                    Step::new(
-                        ID,
-                        "Install the libgcrypt journald seals the journal with",
-                        crate::limits::INSTALLS,
-                    ),
-                    [GCRYPT],
-                )
-                .declared("pools.name", at(&pool.name))
-            });
-        let mut step = Step::new(ID, summary, crate::limits::WRITES)
-            .reads_nothing()
-            .writes(Place::path(NOT_TO_SYSLOG))
-            .writes(Place::path(CONFIGURATION))
-            .with(KEEP, days.to_string())
-            .with(POOL, pool.unwrap_or_default())
-            .with(ESCROWED_TO, sealed.clone().unwrap_or_default());
-        if sealed.is_some() {
-            step = step.writes(Place::path(RECIPIENTS));
-            for place in systemd::written_by(&sealing()) {
-                step = step.writes(place);
-            }
-        }
-        Ok(installed.into_iter().chain([step]).collect())
+        Ok(vec![
+            Step::new(ID, summary, crate::limits::WRITES)
+                .reads_nothing()
+                .writes(Place::path(NOT_TO_SYSLOG))
+                .writes(Place::path(CONFIGURATION))
+                .with(KEEP, days.to_string())
+                .with(POOL, pool.unwrap_or_default()),
+        ])
     }
 
     fn run(&self, step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
-        if !step.installs.is_empty() {
-            return apt::install(build, &Request::declared(step)?);
-        }
         let input = |name: &str| {
             step.inputs.get(name).ok_or_else(|| Error::Unsupported {
                 module: ID,
@@ -190,7 +115,6 @@ impl Module for Journal {
             })
         };
         let (keep, pool) = (input(KEEP)?, input(POOL)?);
-        let escrowed_to = input(ESCROWED_TO)?;
         systemfile::install(
             build.image,
             &SystemFile {
@@ -213,16 +137,16 @@ impl Module for Journal {
                 "# Kept on the pool {pool}, in the dataset mounted here.\nStorage=persistent"
             );
         }
-        if !escrowed_to.is_empty() {
-            // journald's own default, said rather than inherited: it seals
-            // with the key atomos-journal-seal makes, and only with one.
-            let _ = writeln!(
-                contents,
-                "# Sealed (Q-439): verified with the key escrowed to the administrators,\n\
-                 # and each epoch's seal written within the next.\n\
-                 Seal=yes\nSyncIntervalSec={SYNCED_EVERY}"
-            );
-        }
+        // journald's own defaults, said rather than inherited (Q-557, the
+        // owner, 2026-12-22): each person's entries in a file of their own,
+        // which they read -- where the journal is kept on a disk -- and no
+        // seal, which journald's sealing would only pretend (roadmap M4.123).
+        contents.push_str(
+            "# Kept on a disk, each person's entries are a file they read; administrators read all.\n\
+             SplitMode=uid\n\
+             # Not sealed: not tamper-evident until atomos seals the journal itself.\n\
+             Seal=no\n",
+        );
         let _ = writeln!(contents, "RuntimeMaxUse={}", for_journald(IN_MEMORY));
         // journald's own default, said rather than inherited: what is kept is
         // compressed where it is long enough to gain from it.
@@ -235,71 +159,6 @@ impl Module for Journal {
                 contents,
                 because: "journal.keep, and where the journal is kept".to_owned(),
             },
-        )?;
-        if escrowed_to.is_empty() {
-            return Ok(());
-        }
-        systemfile::install(
-            build.image,
-            &SystemFile {
-                path: RECIPIENTS.to_owned(),
-                contents: escrowed_to.clone(),
-                because: "whom the journal's verification key is escrowed to".to_owned(),
-            },
-        )?;
-        systemd::install(build.image, &sealing())
+        )
     }
-}
-
-/// The unit that seals the journal from its first file on the pool: at the
-/// machine's first start -- at any start whose journal has no escrow beside
-/// it in the directory of this machine's ID, a pair made before whose
-/// escrow was never written among them -- before journald moves the journal
-/// to the pool, it has `journalctl --setup-keys` make a new key pair and
-/// pipes the verification key into `atomos-keyring escrow`, which moves the
-/// sealing key into [`SEALING_DIRECTORY`], links it from where journald
-/// reads it, escrows the verification key to the keys [`RECIPIENTS`] lists
-/// and says the escrow's SHA-256 on the console -- and takes all of it away
-/// again where any step fails, `journalctl`'s own among them
-/// (`pipefail`). The key passes through a pipe, never a file.
-///
-/// Run as root ([`Root::JournalSealing`]), with no capability: the sealing
-/// key is root's alone, read by journald. It may write the journal's
-/// directory and the sealing key's, and nothing else; it opens no socket.
-/// Of the baseline it is spared `ProcSubset=pid` alone
-/// ([`Exception::JournalSealing`], §15.13): `journalctl` reads the boot ID
-/// from `/proc/sys`.
-fn sealing() -> Service {
-    let directory = format!("{DIRECTORY}/$(cat /etc/machine-id)");
-    let script = format!(
-        "set -o pipefail; directory={directory} && mkdir -p \"$directory\" && \
-         journalctl --setup-keys --force --interval={interval}s | \
-         {KEYRING} escrow {RECIPIENTS} \"$directory\" {SEALING_DIRECTORY}",
-        interval = INTERVAL.as_secs()
-    );
-    let mut service = Service::new(
-        SEALING,
-        "Make the journal's sealing key, and escrow the key that verifies it",
-    )
-    .running(&["/bin/sh", "-c", &script])
-    .wanted_by("systemd-journal-flush.service")
-    .excepted(Exception::JournalSealing);
-    service.kind = Kind::Oneshot;
-    service.restart = Restart::Never;
-    service.early = true;
-    service.user = User::Root(Root::JournalSealing);
-    service.writable = vec![DIRECTORY.to_owned(), SEALING_DIRECTORY.to_owned()];
-    service.mounts = vec![DIRECTORY.to_owned(), SEALING_DIRECTORY.to_owned()];
-    service.after = vec!["systemd-journald.service".to_owned()];
-    service.before = vec!["systemd-journal-flush.service".to_owned()];
-    // This machine's ID, as journald names its directory: an escrow of
-    // another ID's -- the machine's ID changed -- seals nothing here.
-    service.conditions = vec![(
-        "ConditionPathExists".to_owned(),
-        Checked::AroundMachineId(format!("!{DIRECTORY}/"), format!("/{ESCROW}")),
-    )];
-    // The escrow's SHA-256 leaves the machine as it is said.
-    service.standard_error = Output::JournalAndConsole;
-    service.limits.time = Some(SEALING_LIMIT.to_owned());
-    service
 }

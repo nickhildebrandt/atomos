@@ -160,6 +160,28 @@ fn a_machine_ships_its_journal_where_its_vault_opens_at_boot() {
             .expect("named");
         assert_eq!(reference.at, Location { line: 3, column: 3 });
     }
+    // A journal it keeps on its pool is not tamper-evident (Q-439 as
+    // amended 2026-12-22), and the receiver's copy is said beside it.
+    let pooled = shipping(POOLED);
+    let said: Vec<String> = atomos_config::unbuilt::derive(&pooled)
+        .into_iter()
+        .filter(|part| part.entry.id == "unbuilt-journal-sealing")
+        .map(|part| part.warning().text)
+        .collect();
+    let [warned] = said.as_slice() else {
+        panic!("one warning: {said:?}");
+    };
+    assert!(
+        warned.contains(atomos_config::schema::journal::NOT_TAMPER_EVIDENT),
+        "{warned}"
+    );
+    assert!(
+        warned.ends_with(
+            ", and what the machine shipped to the project's receiver before stays as it was \
+             there"
+        ),
+        "{warned}"
+    );
     // The certificate alone needs the vault: nothing else need be in it.
     let alone = shipping("vault:\n  unlock: passphrase\n");
     assert!(alone.ships_its_journal());

@@ -462,8 +462,6 @@ pools:
 acknowledge:
   - warning: data-without-backup
     because: the hypervisor snapshots the virtual disk every night
-  - warning: unbuilt-journal-sealing
-    because: the journal is sealed once the keyring escrows its key, and is kept unsealed until then
 ```
 
 `target: vm` is built as every machine is: its UKI, its system for a slot
@@ -730,8 +728,6 @@ acknowledge:
     because: atomos Setup seals the vault to the TPM once it is built (M8.24); until then the image is built and tested
   - warning: data-without-backup
     because: the page shows the machine alone, without the hub its site would have
-  - warning: unbuilt-journal-sealing
-    because: the journal is sealed once the keyring escrows its key, and is kept unsealed until then
 ```
 
 What it does not write is the default, and said among the build's decisions:
@@ -1909,8 +1905,6 @@ journal:
 acknowledge:
   - warning: data-without-backup
     because: the page shows the machine alone, without the hub its site would have
-  - warning: unbuilt-journal-sealing
-    because: the journal is sealed once the keyring escrows its key, and is kept unsealed until then
 ```
 
 `keep` is a whole number of days, `1d` to `3650d`, a choice written on every

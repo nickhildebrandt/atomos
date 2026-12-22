@@ -2212,7 +2212,6 @@ dependencies = [
  "atomos-modules",
  "atomos-oci",
  "atomos-qemu",
- "atomos-secret",
  "atomos-syscall",
  "atomos-syscall-process",
  "flate2",
@@ -2326,7 +2325,6 @@ version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
  "atomos-error",
- "atomos-journal",
  "atomos-secret",
  "atomos-testkit",
  "hex",

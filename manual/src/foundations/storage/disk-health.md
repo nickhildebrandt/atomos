@@ -142,7 +142,7 @@ redundancy instead.
 - Every atomos image runs `smartd` on real hardware, watching every SATA,
   SAS and NVMe disk, with a short self-test every week and a long one every
   month, apart from the pools' monthly scrub; a failing disk is written to
-  the journal at its critical level, as [Sealed journals](../../concepts/sealed-journals.md)
+  the journal at its critical level, as [Journal integrity](../../concepts/journal-integrity.md)
   describes the journal that keeps it.
 - ZFS's event daemon, confined, writes every read, write and checksum error
   of a pool into the journal, and atomos checks each pool's health and room

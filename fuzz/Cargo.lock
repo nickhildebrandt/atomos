@@ -1372,7 +1372,6 @@ dependencies = [
  "atomos-image",
  "atomos-journal",
  "atomos-qemu",
- "atomos-secret",
  "atomos-syscall",
  "atomos-syscall-process",
  "flate2",
@@ -1430,7 +1429,6 @@ version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
  "atomos-error",
- "atomos-journal",
  "atomos-secret",
  "hex",
  "openssl",

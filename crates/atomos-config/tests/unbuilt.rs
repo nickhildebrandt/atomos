@@ -50,7 +50,7 @@ fn each_unbuilt_part_is_named_when_it_is_declared() {
             .into_iter()
             .map(|part| part.about)
             .collect::<Vec<_>>(),
-        ["networks", "vault: unlock: tpm", "journal: sealing"]
+        ["networks", "vault: unlock: tpm", "the journal's seal"]
     );
 }
 
@@ -105,11 +105,12 @@ fn a_pool_and_a_secret_are_built_however_the_vault_opens() {
         } else {
             &[]
         };
-        // Its journal, on the pool, kept unsealed either way: the project
-        // admits nobody to escrow its verification key to (Q-439).
+        // Its journal, on the pool, not tamper-evident either way: journald
+        // seals nothing until atomos seals it itself (Q-439 as amended,
+        // M4.123).
         assert_eq!(
             unbuilt(&rest),
-            [sealed, &["journal: sealing"]].concat(),
+            [sealed, &["the journal's seal"]].concat(),
             "{rest}"
         );
         // The network is bound to no socket, which is said either way.
@@ -182,21 +183,21 @@ fn a_host_key_is_kept_however_the_vault_opens() {
     };
     let virtual_machine = "target: vm\n";
     // The network is bound to no socket, which is said either way; the
-    // pool, plain, is the machine's to create, which is built. Its journal
-    // is kept unsealed either way: the project admits nobody to escrow its
-    // verification key to (Q-439).
+    // pool, plain, is the machine's to create, which is built. Its journal,
+    // kept on the pool, is not tamper-evident either way: nothing seals it
+    // until atomos's own sealer (Q-439 as amended 2026-12-22, M4.123).
     assert_eq!(
         with(&format!("{virtual_machine}vault:\n  unlock: hypervisor\n")),
-        ["networks", "journal: sealing"]
+        ["networks", "the journal's seal"]
     );
     assert_eq!(
         with(&format!("{virtual_machine}vault:\n  unlock: passphrase\n")),
-        ["networks", "journal: sealing"]
+        ["networks", "the journal's seal"]
     );
     // A TPM is an installation's, sealed by Setup.
     assert_eq!(
         with("vault:\n  unlock: tpm\n"),
-        ["networks", "vault: unlock: tpm", "journal: sealing"]
+        ["networks", "vault: unlock: tpm", "the journal's seal"]
     );
 }
 

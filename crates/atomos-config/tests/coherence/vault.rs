@@ -140,7 +140,6 @@ fn the_runtime_vault_s_dataset_is_one_no_configuration_can_declare() {
     );
     for own in [
         atomos_config::schema::journal::DATASET,
-        atomos_config::schema::journal::SEALING_DATASET,
         atomos_config::schema::vault::RUNTIME_DATASET,
     ] {
         assert!(own.starts_with("atomos-"), "{own}");

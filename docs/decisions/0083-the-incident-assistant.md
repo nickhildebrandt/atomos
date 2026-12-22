@@ -3,7 +3,9 @@
 **Date:** 2026-12-14 · **Status:** accepted 2026-12-14, by the owner's voice
 (Q-436 to Q-439; the feature is the owner's idea); not built (roadmap
 M4.42-M4.53) · **Amends:** Q-386 (exercises, not only restores, run in the
-simulation alone) · **Research:** atomos-coordination
+simulation alone) · **Amended 2026-12-22** (the owner, by voice): journals
+are not sealed until atomos's own sealer (roadmap M4.123) -- see the
+amendment at the end · **Research:** atomos-coordination
 `research/incident-assistant.md`; the rebuild's order of secrets from
 `research/cluster-secrets.md` §4.6 · **Paragraphs:** §6a, §12, §12d
 
@@ -75,7 +77,8 @@ in operation, as there are no restore drills (Q-386).
 on every machine, its verification key in the project vault, so that a
 journal altered after the fact fails `journalctl --verify`. Debian 13's
 systemd 257 has the corrected scheme (after IACR ePrint 2023/867); the copy
-in VictoriaLogs stays the stronger evidence.
+in VictoriaLogs stays the stronger evidence. *(Amended 2026-12-22: journald
+seals nothing until atomos seals the journal itself; see below.)*
 
 ## Alternatives
 
@@ -103,3 +106,25 @@ in VictoriaLogs stays the stronger evidence.
 - Memory acquisition from `/proc/kcore` under `lockdown=integrity` is to
   be verified on the pinned kernel in stage 3, and the hardening must never
   add `kcore=off`.
+
+## Amendments
+
+### 2026-12-22: journals not sealed until atomos's own sealer
+
+journald's Forward Secure Sealing is switched off on every machine
+(`Seal=no`; the owner, by voice, 2026-12-22, Q-439 as amended). It broke by
+itself -- a sealed file failed its verification after journald restarted,
+and under a clock set wrong or stepped back -- and what it proved, a root
+intruder could undo within their own epoch. The journals stay to be sealed,
+by atomos itself, as checkpoints of its one log engine verified by the
+device's public keys, with no key escrowed (roadmap M4.123, a condition of
+1.0 without exception); there is no interim sealing of atomos's own.
+
+Until then a machine's journal is **not tamper-evident**, and the incident
+assistant's evidence says so of every journal it collects (M4.45): a
+journal taken from a machine after a break-in proves nothing about entries
+an intruder with root could have changed or removed. What the machine
+shipped to the project's receiver before the break-in (decision 0122,
+roadmap M7.5) stays as it was there, out of the intruder's reach, and is
+the evidence to read first. The escrow of the verification key, and with
+it the escrow's place in an incident's evidence, are gone.

@@ -1418,7 +1418,6 @@ fn assemble_one(
         proprietary: chosen.proprietary,
         telemetry: project.telemetry.clone(),
         project_dns: project.dns.clone(),
-        recipients: recipients(project, project_path),
         administrators: appointed(
             project,
             project_path,
@@ -1540,29 +1539,6 @@ fn appointed(
             place,
         )
     })
-}
-
-/// Whom what a machine of `project` makes for its administrators alone is
-/// escrowed to: every administrator it admits who holds `full`, and its
-/// recovery key where it has one -- whom the project's vault is encrypted
-/// to (decision 0096). A recovery key that
-/// does not read is the project's own check's to refuse, and escrows to
-/// nobody here.
-fn recipients(
-    project: &Project,
-    project_path: &str,
-) -> Vec<atomos_vault::administrator::PublicKey> {
-    crate::schema::administrators::owners(project_path, &project.administrators)
-        .into_iter()
-        .map(|administrator| administrator.key)
-        .chain(
-            project
-                .recovery
-                .as_ref()
-                .and_then(|recovery| crate::schema::recovery::read(project_path, recovery).ok())
-                .map(|recovery| recovery.key),
-        )
-        .collect()
 }
 
 /// What of a machine's the project file says beyond its fields: a link's

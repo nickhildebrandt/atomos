@@ -297,13 +297,6 @@ pub struct Config {
     /// as the machine is assembled (decision 0089).
     pub project_dns: Option<dns::ProjectDns>,
 
-    /// The keys what this machine makes for its administrators alone is
-    /// escrowed to -- its journal's verification key (Q-439): every
-    /// administrator the project admits and its recovery key, as the
-    /// project's vault is encrypted to them (decision 0057, Q-384). Never in
-    /// a file, taken from the project as the machine is assembled.
-    pub recipients: Vec<atomos_vault::administrator::PublicKey>,
-
     /// The project's administrators as this machine knows them (decision
     /// 0096): each admitted one's name and key, the rights they hold on this
     /// machine, and where the project's file says they are external. Never
@@ -558,16 +551,6 @@ impl Config {
                     .is_some_and(|holds| holds.value == backup::Holds::State)
             }),
         }
-    }
-
-    /// Whether this machine seals its journal (Q-439, decision 0083): it
-    /// keeps it on a pool, the keyring is in its image to escrow the
-    /// verification key -- it comes with a vault opened at boot -- and the
-    /// project has somebody to escrow it to. journald seals a journal it
-    /// keeps alone; one in memory is gone at the next boot.
-    #[must_use]
-    pub fn seals_its_journal(&self) -> bool {
-        self.runtime_vault_pool().is_some() && !self.recipients.is_empty()
     }
 
     /// Whether this machine ships its journal to the project's telemetry

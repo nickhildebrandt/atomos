@@ -1,22 +1,21 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
 #
-# Sealed journals of a test's own (Q-439), for the verifier of
-# `atomos_vault::sealing` and the FSPRG of `atomos_cryptography::fsprg` to
-# be held to without journalctl (decision 0095), and the command line's
-# tests to verify -- `atomos_testkit::sealed` compiles them in:
-# journald sealing what it is told with a key pair `journalctl --setup-keys`
-# made, an epoch every second, run as root of a user namespace with `/run`,
-# `/etc/systemd` and `/var/log` its own, as the oracle tests run it -- and
-# a host name and machine ID of its own too, so that the files say nothing
-# of the computer that made them.
+# journald's own files for the tests of atomos's reader of the format
+# (`atomos_journal::file`, read as the shipper of a machine's journal reads
+# them) -- `atomos_testkit::journal_files` compiles them in: journald
+# writing what it is told, four of the files sealed (Forward Secure
+# Sealing, a key pair `journalctl --setup-keys` made, an epoch every
+# second) as systemd's format allows, run as root of a user namespace with
+# `/run`, `/etc/systemd` and `/var/log` its own, as the oracle tests run it
+# -- and a host name and machine ID of its own too, so that the files say
+# nothing of the computer that made them. The key pair is thrown away with
+# the run: atomos's machines do not seal with journald (roadmap M4.123).
 #
 # Run by hand, once, with Debian 13's systemd (257.13); the files it writes
-# are committed. Nothing builds or runs this. The key seals nothing but
-# these files.
+# are committed. Nothing builds or runs this.
 #
 # The files:
-#   verification-key   the key `journalctl --setup-keys` printed
 #   archived.journal   a file journald put away (`journalctl --rotate`),
 #                      several epochs sealed to its last entry, one field
 #                      long enough that journald compressed it (zstd)
@@ -29,9 +28,7 @@
 #                      and the first entry then overwrites it with the
 #                      sequence number ID journald kept in
 #                      /run/systemd/journal/seqnum (journal-file.c,
-#                      journal_file_append_entry_internal) -- journalctl
-#                      fails it with "Tag failed verification", and so
-#                      must atomos (decision 0095)
+#                      journal_file_append_entry_internal)
 #   wide.journal       a file put away as archived.journal is, by a
 #                      journald told to write offsets of 64 bits
 #                      (SYSTEMD_JOURNAL_COMPACT=0): entries and entry
@@ -40,8 +37,6 @@
 #                      sequence number ID changes its header
 #   unsealed.journal   a file put away by a journald that did not seal
 #                      (Seal=no)
-#   fss                the sealing key file journald evolved to its last
-#                      epoch: a header and the FSPRG state
 
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -78,7 +73,6 @@ unshare --map-root-user --mount --uts --pid --fork --kill-child --mount-proc sh 
     echo "atomos-line-after" | systemd-cat -t atomos; sleep 2
     stopped
     cp "$directory/system.journal" "$1/active.journal"
-    cp "$directory/fss" "$1/fss"
     rm "$directory"/*.journal
 
     journald "Seal=yes"
@@ -106,9 +100,7 @@ unshare --map-root-user --mount --uts --pid --fork --kill-child --mount-proc sh 
     stopped
 ' sh "$work"
 
-tr -d '\n' < "$work/key" > "$here/verification-key"
 for file in archived active restarted wide unsealed; do
     cp "$work/$file.journal" "$here/$file.journal"
 done
-cp "$work/fss" "$here/fss"
-chmod 644 "$here"/*.journal "$here/fss"
+chmod 644 "$here"/*.journal

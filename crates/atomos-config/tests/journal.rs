@@ -13,58 +13,17 @@ use common::projects::alone;
 
 /// What a machine built from `source` is asked: each claim on its pool as
 /// it is, built since the machine creates the pool at its first start
-/// (Q-370) -- but its sealing, which needs a keyring and somebody to escrow
-/// to ([`sealed_claims`]).
+/// (Q-370).
 fn journal_claims(source: &str) -> Vec<Expectation> {
     let claims = common::claims::claims(source);
     for claim in &claims {
         assert!(
-            !matches!(claim.check, Check::Unbuilt { .. })
-                || !claim.id.starts_with("journal:")
-                || ["journal:sealed", "journal:sealing_key_never_snapshotted"]
-                    .contains(&claim.id.as_str()),
+            !matches!(claim.check, Check::Unbuilt { .. }) || !claim.id.starts_with("journal:"),
             "{} is said to be not built",
             claim.id
         );
     }
     claims
-}
-
-/// The project's blocks [`SEALABLE`] is a machine of.
-const SEALABLE_PROJECT: &str = "networks:\n  - name: lan\n    internet: none\n";
-
-/// A virtual machine with a pool and SSH, whose host key the vault keeps --
-/// a vault opened at boot, and so a keyring in the image.
-const SEALABLE: &str = "networks:\n  - network: lan\nusers:\n  - name: ada\n    service: false\nssh:\n  \
-                        reachable_from: [lan]\n  users:\n    - user: ada\n      keys:\n        - \
-                        ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyDoNotUse ada@laptop\n\
-                        vault:\n  unlock: hypervisor\n";
-
-/// The machine of `source` in a project of [`SEALABLE_PROJECT`], once
-/// `recipients` are whom its project escrows to.
-fn sealable(
-    source: &str,
-    recipients: Vec<atomos_vault::administrator::PublicKey>,
-) -> atomos_config::schema::Config {
-    let mut config = common::projects::on(SEALABLE_PROJECT, source)
-        .unwrap_or_else(|error| panic!("accepted:\n{}", atomos_error::said(&error)));
-    config.recipients = recipients;
-    config
-}
-
-/// What [`sealable`]'s machine is asked.
-fn sealed_claims(
-    source: &str,
-    recipients: Vec<atomos_vault::administrator::PublicKey>,
-) -> Vec<Expectation> {
-    atomos_config::expectations::derive(&sealable(source, recipients))
-}
-
-/// A key to escrow to.
-fn recipient() -> atomos_vault::administrator::PublicKey {
-    atomos_vault::administrator::PrivateKey::generate()
-        .and_then(|key| key.public())
-        .expect("a key")
 }
 
 /// A machine with one pool, the first, called `data`: a virtual machine's.
@@ -373,263 +332,154 @@ fn what_journald_writes_now_is_claimed_found_in_the_kept_journal() {
     );
 }
 
+/// Whether the script of `journal:read_by_whom` holds on a machine whose
+/// journald keeps each person's entries apart where `split`, and where
+/// `leaks` lets every person read everything: `setpriv`, `systemd-cat`,
+/// `journalctl` and the test daemon stood in for, each line kept with the
+/// id that wrote it, and read by whoever may read it -- root, and a member
+/// of `adm`, everything; a person, with the split, their own lines.
+fn read_by_whom_holds(script: &str, split: bool, leaks: bool) -> bool {
+    let temporary = tempfile::Builder::new()
+        .prefix("atomos-read-by-whom-")
+        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+        .expect("a directory of the test's own");
+    let at = temporary.path();
+    let seen = "seen() { while IFS='\t' read -r who line; do if [ -z \"$WHO\" ] || [ -n \"$ADM\" ] \
+                || [ -n \"$LEAKS\" ] || { [ -n \"$SPLIT\" ] && [ \"$who\" = \"$WHO\" ]; }; then \
+                printf '%s\\n' \"$line\"; fi; done < \"$SAID\"; }";
+    for (tool, body) in [
+        (
+            "setpriv",
+            "case \"$1 $2\" in --reuid=*' '--regid=*) WHO=${1#--reuid=};; *) exit 2;; esac; \
+             case \"$3\" in --clear-groups) ADM=;; --groups=adm) ADM=1;; *) exit 2;; esac; \
+             shift 3; export WHO ADM; exec \"$@\""
+                .to_owned(),
+        ),
+        (
+            "systemd-cat",
+            "[ \"$*\" = '-t atomos-claim' ] || exit 2; read -r line; \
+             printf '%s\\t%s\\n' \"${WHO:-0}\" \"$line\" >> \"$SAID\""
+                .to_owned(),
+        ),
+        ("journalctl", "[ \"$*\" = --sync ]".to_owned()),
+        (
+            "atomos-testd",
+            format!(
+                "{seen}; arguments=\"-- --directory=/var/log/journal --quiet --output=cat \
+                 --identifier=atomos-claim\"; case \"$1\" in journal-says) [ \"$2 $3 $4\" = \
+                 '--within 30 --line' ] || exit 2; line=$5; shift 5; [ \"$*\" = \"$arguments\" ] \
+                 || exit 2; seen | grep -qxF \"$line\";; read-journal) shift; [ \"-- $*\" = \
+                 \"$arguments\" ] || exit 2; seen;; *) exit 2;; esac"
+            ),
+        ),
+    ] {
+        atomos_testkit::executable::write(at.join(tool), format!("#!/bin/sh\n{body}\n"), 0o755);
+    }
+    std::fs::write(at.join("said"), "").expect("an empty journal");
+    let testd = at.join("atomos-testd").display().to_string();
+    atomos_testkit::run::command("sh")
+        .arg("-c")
+        .arg(script.replace(atomos_config::expectations::reading::TESTD, &testd))
+        .env("PATH", format!("{}:/usr/bin:/bin", at.display()))
+        .env("SAID", at.join("said"))
+        .env("SPLIT", if split { "1" } else { "" })
+        .env("LEAKS", if leaks { "1" } else { "" })
+        .env_remove("WHO")
+        .env_remove("ADM")
+        .status()
+        .expect("sh runs")
+        .success()
+}
+
 #[test]
-fn a_journal_kept_where_the_keyring_escrows_its_key_is_asked_to_be_sealed() {
-    // Q-439: the sealing key root's alone, the escrow beside it a project's
-    // vault, and every file of the machine's journal sealed. Broken by
-    // journald told not to seal and a file begun without it; mended by
-    // sealing again and the file that is not taken away.
+fn each_person_reads_their_own_entries_and_an_administrator_all_where_the_pool_keeps_them() {
+    // Q-557, the owner, 2026-12-22: systemd's standard, SplitMode=uid. Two
+    // persons and the system each write a line; an administrator of `adm`
+    // reads all three, a person their own and neither other. Broken by one
+    // file for everybody, mended by the split restored.
     use atomos_config::expectations::Breaker;
-    let claims = sealed_claims(&format!("{WITH_A_POOL}{SEALABLE}"), vec![recipient()]);
-    let sealed = claim(&claims, "journal:sealed");
-    assert_eq!(sealed.level, Level::Three);
-    let Check::CommandSucceeds { argv } = &sealed.check else {
-        panic!("{:?}", sealed.check);
+    let claims = journal_claims(WITH_A_POOL);
+    let whom = claim(&claims, "journal:read_by_whom");
+    assert_eq!(whom.level, Level::Three);
+    assert_eq!(whom.origin.field, "pools.name");
+    let Check::CommandSucceeds { argv } = &whom.check else {
+        panic!("{:?}", whom.check);
     };
     let script = &argv[2];
-    for part in [
-        "test \"$(readlink /var/log/journal/$(cat /etc/machine-id)/fss)\" = \
-         '/var/lib/atomos-journal-sealing/fss'",
-        "test \"$(stat -c %a:%U '/var/lib/atomos-journal-sealing/fss')\" = 600:root",
-        "head -n 1 /var/log/journal/$(cat /etc/machine-id)/verification-key.vault \
-         | grep -qx 'atomos project vault'",
-        // Sealed continuously, the flag ePrint 2023/867's correction needs.
-        "grep -Eq '^Compatible flags:.* SEALED_CONTINUOUS( |$)' || exit 1",
+    // As ids no account has: just below systemd's users of the moment.
+    for reader in [
+        "setpriv --reuid=61183 --regid=61183 --clear-groups systemd-cat",
+        "setpriv --reuid=61182 --regid=61182 --clear-groups systemd-cat",
+        "setpriv --reuid=61181 --regid=61181 --groups=adm",
     ] {
-        assert!(script.contains(part), "{part:?} in:\n{script}");
+        assert!(script.contains(reader), "{reader} in:\n{script}");
     }
-    // That nothing copies the key is a claim of its own, with its breaker.
-    assert!(!script.contains("zfs list"), "{script}");
-    let Breaker::Commands { breaks, mends } = &sealed.breaker else {
-        panic!("{:?}", sealed.breaker);
+    assert!(read_by_whom_holds(script, true, false), "{script}");
+    assert!(
+        !read_by_whom_holds(script, false, false),
+        "one file for everybody"
+    );
+    assert!(
+        !read_by_whom_holds(script, true, true),
+        "a person who reads all"
+    );
+    let Breaker::Commands { breaks, mends } = &whom.breaker else {
+        panic!("{:?}", whom.breaker);
     };
-    assert!(
-        breaks.contains("Seal=no")
-            && breaks.ends_with("systemctl restart systemd-journald && journalctl --rotate"),
-        "{breaks}"
-    );
-    assert!(
-        mends.starts_with("rm /run/systemd/journald.conf.d/zz-atomos-broken.conf && ")
-            && mends.contains("|| rm \"$file\""),
-        "{mends}"
-    );
-}
-
-#[test]
-fn the_sealing_key_is_kept_in_a_dataset_of_its_own_that_nothing_snapshots_or_backs_up() {
-    // Q-439, Q-454: a snapshot or a backup of the sealing key would keep an
-    // older epoch's key for an intruder to seal again with. Its dataset is
-    // made, mounted root's alone with the early key's datasets and room of
-    // its own -- and left out of every backup, and named as the dataset
-    // every snapshot atomos takes leaves out.
-    let config = sealable(&format!("{WITH_A_POOL}{SEALABLE}"), vec![recipient()]);
-    assert!(config.seals_its_journal());
-    let datasets = config.datasets();
-    let kept = datasets
-        .iter()
-        .find(|one| one.name == "atomos-journal-sealing")
-        .expect("its dataset");
-    assert_eq!(kept.path, "/var/lib/atomos-journal-sealing");
-    assert_eq!((kept.owner.user, kept.owner.mode), ("root", 0o700));
-    assert!(kept.noexec);
-    assert!(
-        kept.because.contains("nothing snapshots or backs up"),
-        "{}",
-        kept.because
-    );
-    assert_eq!(config.never_snapshotted(), ["data/atomos-journal-sealing"]);
-    assert!(
-        config
-            .backed_up("data")
-            .iter()
-            .all(|(name, _)| *name != "atomos-journal-sealing"),
-        "{:?}",
-        config.backed_up("data")
-    );
-    assert!(
-        config
-            .backed_up("data")
-            .contains(&("atomos-journal", "/var/log/journal"))
-    );
-    assert!(
-        config
-            .reserved()
-            .contains(&("data/atomos-journal-sealing".to_owned(), Some(16 << 20)))
-    );
-    // Nothing mounts over it.
-    let refused = alone(&format!(
-        "{WITH_A_POOL}      - name: keys\n        path: /var/lib/atomos-journal-sealing/x\n"
-    ))
-    .expect_err("refused");
-    assert!(
-        atomos_error::said(&refused).contains("/var/lib/atomos-journal-sealing"),
-        "{}",
-        atomos_error::said(&refused)
-    );
-
-    // A journal that is not sealed has no such dataset, and nothing to
-    // leave out.
-    let unsealed = sealable(&format!("{WITH_A_POOL}{SEALABLE}"), Vec::new());
-    assert!(
-        unsealed
-            .datasets()
-            .iter()
-            .all(|one| one.name != "atomos-journal-sealing")
-    );
-    assert_eq!(unsealed.never_snapshotted(), Vec::<String>::new());
-}
-
-/// The script `claim` runs, and what its breaker breaks and mends with.
-fn script_and_breaker(claim: &Expectation) -> (&str, &str, &str) {
-    use atomos_config::expectations::Breaker;
-    let Check::CommandSucceeds { argv } = &claim.check else {
-        panic!("{:?}", claim.check);
-    };
-    let Breaker::Commands { breaks, mends } = &claim.breaker else {
-        panic!("{:?}", claim.breaker);
-    };
-    (&argv[2], breaks, mends)
-}
-
-#[test]
-fn no_snapshot_of_the_sealing_key_and_no_power_over_it_is_claimed_and_broken_by_one() {
-    // Q-439, Q-454: a snapshot of the sealing key's dataset would keep an
-    // older epoch's key; a power of ZFS's delegated over it -- on it or on
-    // its pool -- would let an account of the backup's take one. Broken by
-    // the snapshot it holds there is none of, mended by destroying it.
-    let claims = sealed_claims(&format!("{WITH_A_POOL}{SEALABLE}"), vec![recipient()]);
-    let never = claim(&claims, "journal:sealing_key_never_snapshotted");
-    assert_eq!(never.level, Level::Three);
-    let (script, breaks, mends) = script_and_breaker(never);
-    assert_eq!(
-        script,
-        "snapshots=$(zfs list -H -t snapshot -o name -d 1 'data/atomos-journal-sealing') && \
-         granted=$(zfs allow 'data/atomos-journal-sealing') && { [ -z \"$snapshots\" ] || { echo \
-         \"data/atomos-journal-sealing is snapshotted: $snapshots\" >&2; exit 1; }; } && { [ -z \
-         \"$granted\" ] || { echo \"data/atomos-journal-sealing delegates: $granted\" >&2; exit 1; \
-         }; }"
-    );
     assert_eq!(
         breaks,
-        "zfs snapshot 'data/atomos-journal-sealing@taken-by-a-breaker'"
+        "mkdir -p /run/systemd/journald.conf.d && printf %s '[Journal]\nSplitMode=none\n' > \
+         /run/systemd/journald.conf.d/zz-atomos-broken.conf && systemctl restart \
+         systemd-journald"
     );
     assert_eq!(
         mends,
-        "zfs destroy 'data/atomos-journal-sealing@taken-by-a-breaker'"
+        "rm /run/systemd/journald.conf.d/zz-atomos-broken.conf && systemctl restart \
+         systemd-journald"
     );
-    // Not backed up: no list of the backup's to hold it to.
-    assert!(!script.contains("/etc/atomos/backup"), "{script}");
+    // In memory journald keeps one file, which no person reads: nothing to
+    // claim.
+    assert!(
+        journal_claims("")
+            .iter()
+            .all(|claim| claim.id != "journal:read_by_whom")
+    );
 }
 
 #[test]
-fn a_journal_kept_with_no_keyring_or_nobody_to_escrow_to_is_said_to_be_unsealed() {
-    // The keyring escrows the key, and an image carries it with a vault
-    // opened at boot; and the key is escrowed to the project's
-    // administrators. Either missing, the claim is said to be not built,
-    // and why -- and every command says so.
-    for (source, recipients, why) in [
-        (WITH_A_POOL.to_owned(), vec![recipient()], "the keyring"),
-        (
-            format!("{WITH_A_POOL}{SEALABLE}"),
-            Vec::new(),
-            "no administrator",
-        ),
-    ] {
-        let claims = sealed_claims(&source, recipients.clone());
-        for id in ["journal:sealed", "journal:sealing_key_never_snapshotted"] {
-            let Check::Unbuilt {
-                why: said,
-                claim: sealed,
-            } = &claim(&claims, id).check
-            else {
-                panic!("{id} where it cannot be");
-            };
-            assert!(said.contains(why), "{said}");
-            assert!(matches!(**sealed, Check::CommandSucceeds { .. }));
-        }
-        // Of the dataset the key would be kept in.
-        let Check::Unbuilt { claim: never, .. } =
-            &claim(&claims, "journal:sealing_key_never_snapshotted").check
-        else {
-            panic!("built");
-        };
-        let Check::CommandSucceeds { argv } = &**never else {
-            panic!("{never:?}");
-        };
-        assert!(
-            argv[2].contains("zfs allow 'data/atomos-journal-sealing'"),
-            "{argv:?}"
-        );
-
-        let config = sealable(&source, recipients);
-        assert!(!config.seals_its_journal());
-        let warned: Vec<_> = atomos_config::unbuilt::derive(&config)
+fn a_journal_kept_on_a_pool_is_said_not_tamper_evident_and_the_receiver_s_copy_too() {
+    // Q-439 as amended 2026-12-22: journald seals nothing until atomos's
+    // own sealer (M4.123), and every command says so of a machine that
+    // keeps its journal -- said, never held: there is nothing to decide.
+    use atomos_config::warnings::Kind;
+    let said = |config: &atomos_config::schema::Config| -> Vec<String> {
+        atomos_config::unbuilt::derive(config)
             .into_iter()
-            .filter(|part| part.about == "journal: sealing")
-            .collect();
-        assert_eq!(warned.len(), 1, "{warned:?}");
-        assert_eq!(warned[0].entry.id, "unbuilt-journal-sealing");
-        assert!(warned[0].instead.contains(why), "{:?}", warned[0]);
-    }
-    // In memory, nothing is sealed, and nothing is said of it: journald
-    // seals a journal it keeps alone.
-    let claims = sealed_claims("", vec![recipient()]);
-    assert!(
-        claims
-            .iter()
-            .all(|claim| !claim.id.starts_with("journal:seal"))
-    );
-    let config = sealable("", Vec::new());
-    assert!(
-        atomos_config::unbuilt::derive(&config)
-            .iter()
-            .all(|part| part.about != "journal: sealing")
-    );
-}
-
-#[test]
-fn the_administrators_a_project_admits_are_whom_its_machines_escrow_to() {
-    // Whom the project's vault is encrypted to: an administrator admitted,
-    // and not one who only asked to be.
-    use atomos_vault::administrator::{Administrator, PrivateKey};
-    let admitted = PrivateKey::generate().expect("a key");
-    let asking = PrivateKey::generate().expect("a key");
-    let entry = |name: &str, key: &PrivateKey, admit: bool| {
-        let record = Administrator {
-            name: name.to_owned(),
-            key: key.public().expect("public"),
-            created: "2026-12-12".parse().expect("a day"),
-            expires: "2027-12-12".parse().expect("a day"),
-        };
-        let mut entry = format!(
-            "  - name: {name}\n    mail: {name}@example.org\n    key: {}\n    created: \
-             2026-12-12\n    expires: 2027-12-12\n",
-            record.key
-        );
-        if admit {
-            let owner =
-                atomos_vault::administrator::Appointment::owner(&format!("{name}@example.org"));
-            let signature = record.admitted_by(key, &owner).expect("signed").to_string();
-            entry += "    rights:\n      - right: full\n    admitted:\n      by: ";
-            entry += name;
-            entry += "\n      signature: |\n";
-            for line in signature.lines() {
-                entry += "        ";
-                entry += line;
-                entry += "\n";
-            }
-        }
-        entry
+            .filter(|part| part.entry.id == "unbuilt-journal-sealing")
+            .map(|part| {
+                assert_eq!(part.entry.kind, Kind::Operational);
+                assert_eq!(part.about, "the journal's seal");
+                part.warning().text
+            })
+            .collect()
     };
-    let config = common::projects::on(
-        &format!(
-            "administrators:\n{}{}",
-            entry("ada", &admitted, true),
-            entry("bert", &asking, false)
-        ),
-        "",
-    )
-    .unwrap_or_else(|error| panic!("assembled:\n{}", atomos_error::said(&error)));
-    assert_eq!(config.recipients, [admitted.public().expect("public")]);
-    assert_eq!(alone("").expect("accepted").recipients, []);
+    let kept = alone(WITH_A_POOL).expect("accepted");
+    let [warned] = said(&kept).try_into().expect("one warning");
+    for part in [
+        "the journal's seal is not built yet: journald seals nothing, and atomos's own sealer \
+         is not built (M4.123)",
+        "whoever becomes root on the machine can change or remove an entry without a trace",
+        atomos_config::schema::journal::NOT_TAMPER_EVIDENT,
+        "no copy of it is kept anywhere else",
+    ] {
+        assert!(warned.contains(part), "{part}: {warned}");
+    }
+    assert_eq!(
+        atomos_config::schema::journal::NOT_TAMPER_EVIDENT,
+        "journald seals nothing, and atomos's own sealer is not built (M4.123) -- until then a \
+         journal kept on a pool is not tamper-evident: whoever becomes root on the machine can \
+         change or remove an entry without a trace"
+    );
+    // In memory nothing outlasts a boot, and nothing is said of a seal.
+    assert_eq!(said(&alone("").expect("accepted")), Vec::<String>::new());
 }

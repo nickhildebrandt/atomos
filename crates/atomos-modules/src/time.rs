@@ -487,10 +487,7 @@ fn hypervisor_clock(image: &mut atomos_modulekit::rootfs::Rootfs) -> Result<Stri
     service.after = vec![PTP_KVM.to_owned()];
     service.kind = Kind::Standing;
     service.restart = Restart::Never;
-    service.conditions = vec![(
-        "ConditionVirtualization".to_owned(),
-        systemd::Checked::Literal(KVM.to_owned()),
-    )];
+    service.conditions = vec![("ConditionVirtualization".to_owned(), KVM.to_owned())];
     service.before = vec![UNIT.to_owned()];
     service.directories.runtime = vec![LINKED_IN.to_owned()];
     systemd::install(image, &service)?;

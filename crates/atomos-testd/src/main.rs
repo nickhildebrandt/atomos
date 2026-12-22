@@ -657,14 +657,15 @@ mod tests {
 
     #[test]
     fn a_live_claim_about_unbuilt_work_is_said_at_once_and_never_waited_for() {
-        // PF-1: journal sealing, declared unbuilt, held every round of a
-        // machine with a journal on a pool the whole minute -- for an answer
-        // that could only move from `unbuilt` to `ok`. Asked once, and the
-        // round over with its first pass.
-        let claims = "journal:sealed\t3\tjournal:-\tunbuilt\tnot built\tlink-up\tx\n\
+        // PF-1: a claim declared unbuilt -- then journal sealing, now a
+        // backup where the vault does not open at boot -- held every round
+        // the whole minute, for an answer that could only move from
+        // `unbuilt` to `ok`. Asked once, and the round over with its first
+        // pass.
+        let claims = "backup:endpoint\t3\tbackup:-\tunbuilt\tnot built\tlink-up\tx\n\
                       tests:reach\t4\ttests:1\tcommand\ttrue\n";
         let (held, failed, asked, took) = round_of(claims, "", |id, _, _| {
-            if id == "journal:sealed" {
+            if id == "backup:endpoint" {
                 Answer::Unbuilt("not built".to_owned())
             } else {
                 Answer::Ok
@@ -672,7 +673,7 @@ mod tests {
         });
         assert_eq!(held, [false, true]);
         assert_eq!(failed, 0);
-        assert_eq!(asked, ["journal:sealed", "tests:reach"]);
+        assert_eq!(asked, ["backup:endpoint", "tests:reach"]);
         assert_eq!(took, std::time::Duration::ZERO, "not one pause");
     }
 
@@ -682,18 +683,18 @@ mod tests {
         // machine arrives -- what settling exists for -- and the claim about
         // unbuilt work is asked once more as it ends, holding by then.
         let claims = "networks:up/private\t3\tnetworks:1\tlink-up\tprivate\n\
-                      journal:sealed\t3\tjournal:-\tunbuilt\tnot built\tlink-up\tx\n";
+                      backup:endpoint\t3\tbackup:-\tunbuilt\tnot built\tlink-up\tx\n";
         let (held, failed, asked, took) =
             round_of(claims, "", |id, before, _| match (id, before) {
                 ("networks:up/private", 0..=4) => Answer::Failed("no carrier".to_owned()),
-                ("journal:sealed", 0) => Answer::Unbuilt("not built".to_owned()),
+                ("backup:endpoint", 0) => Answer::Unbuilt("not built".to_owned()),
                 _ => Answer::Ok,
             });
         assert_eq!(held, [true, true]);
         assert_eq!(failed, 0);
-        let mut expected = vec!["networks:up/private", "journal:sealed"];
+        let mut expected = vec!["networks:up/private", "backup:endpoint"];
         expected.extend(std::iter::repeat_n("networks:up/private", 5));
-        expected.push("journal:sealed");
+        expected.push("backup:endpoint");
         assert_eq!(asked, expected);
         // Five pauses: the window ended when the link came up.
         assert_eq!(took, DAEMON_PAUSE * 5);

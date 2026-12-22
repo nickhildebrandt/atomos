@@ -9,12 +9,11 @@
 //! memory there -- and nowhere but in memory where there is not; and that
 //! nothing is handed to a syslog daemon there is none of.
 //!
-//! Where the journal is kept, it is sealed (Q-439): every file of the
-//! machine's journal carries journald's seal, the sealing key is root's
-//! alone, and the escrow of the key that verifies it lies beside it. That
-//! the seal holds against a changed file is asked by an administrator with
-//! the escrowed key, off the machine: the acceptance test does so, and
-//! breaks it with a byte flipped in a file sealed before.
+//! Where the journal is kept, each person reads the entries of their own
+//! programs, and neither the system's nor another person's, and an
+//! administrator reads all of them (`SplitMode=uid`, Q-557). Nothing is
+//! asked of a seal: journald seals nothing, and a machine's journal is not
+//! tamper-evident until atomos seals it itself (roadmap M4.123).
 //!
 //! What is asked of systemd's own view of the configuration rather than of
 //! journald: how long, and how much. journald does not report how long it
@@ -22,14 +21,10 @@
 //! given and what the filesystem leaves -- on a machine with little memory,
 //! less than 64 MiB -- so the number it says is not the number it was told.
 
-use atomos_vault::sealing::{CONTINUOUS, ESCROW, SEALING_KEY};
-
 use super::{Breaker, Check, Expectation, Level, Origin, Why, answers, quoted};
+use crate::accounts::OF_THE_MOMENT;
 use crate::schema::Config;
-use crate::schema::backup::DATASETS;
-use crate::schema::journal::{
-    DATASET, DIRECTORY, SEALING_DATASET, SEALING_DIRECTORY, for_journald,
-};
+use crate::schema::journal::{DATASET, DIRECTORY, for_journald};
 use crate::schema::storage::dataset;
 
 /// The one login record a machine keeps under `/var/log` (Q-145): `sshd`'s,
@@ -68,14 +63,21 @@ fn is(key: &str, value: &str) -> Check {
 /// A breaker that sets `key` to `value` in a file of journald's
 /// configuration read after every other, and takes it away (Q-230).
 fn set(key: &str, value: &str) -> Breaker {
+    let (breaks, mends) = dropped_in(key, value);
+    Breaker::Commands { breaks, mends }
+}
+
+/// The scripts that write `key=value` into a drop-in of journald's under
+/// `/run`, after every file of the image's, and take it away again.
+fn dropped_in(key: &str, value: &str) -> (String, String) {
     let file = "/run/systemd/journald.conf.d/zz-atomos-broken.conf";
-    Breaker::Commands {
-        breaks: format!(
+    (
+        format!(
             "mkdir -p /run/systemd/journald.conf.d && printf %s {} > {file}",
             quoted(&format!("[Journal]\n{key}={value}\n"))
         ),
-        mends: format!("rm {file}"),
-    }
+        format!("rm {file}"),
+    )
 }
 
 /// What journald says when it starts, which stays in the boot's journal.
@@ -267,12 +269,7 @@ fn where_kept(config: &Config) -> Vec<Expectation> {
             ],
         },
     });
-    out.push(sealed(config, on_the_pool.clone()));
-    out.push(never_snapshotted(
-        config,
-        &pool.name.value,
-        on_the_pool.clone(),
-    ));
+    out.push(read_by_whom(on_the_pool));
     out
 }
 
@@ -310,163 +307,77 @@ fn boot_kept(origin: Origin) -> Expectation {
     }
 }
 
-/// The machine's own journal directory, as a script on it names it.
-const OWN: &str = "/var/log/journal/$(cat /etc/machine-id)";
+/// The persons the claim of [`read_by_whom`] writes and reads as -- the
+/// first two each a person of their own, the third an administrator, a
+/// member of `adm` and of nothing else: the three ids just below
+/// [`OF_THE_MOMENT`], in the range systemd leaves unused between its own
+/// (60578 to 61183, `UIDS-GIDS.md`), which no account of an image's has --
+/// above [`crate::accounts::PEOPLE`] -- and which journald counts as
+/// persons' all the same (`uid_for_system_journal`).
+const READERS: [u32; 3] = [
+    *OF_THE_MOMENT.start() - 1,
+    *OF_THE_MOMENT.start() - 2,
+    *OF_THE_MOMENT.start() - 3,
+];
 
-/// A script that fails unless every file of the machine's journal carries
-/// journald's continuous seal ([`CONTINUOUS`]: the one IACR ePrint
-/// 2023/867's correction verifies) -- and, where `else_remove`, takes away
-/// each that does not rather than failing.
-fn every_file_sealed(else_remove: bool) -> String {
-    let otherwise = if else_remove {
-        "rm \"$file\""
-    } else {
-        "exit 1"
-    };
-    format!(
-        "for file in {OWN}/*.journal; do journalctl --header --file=\"$file\" \
-         | grep -Eq '^Compatible flags:.* {CONTINUOUS}( |$)' || {otherwise}; done"
-    )
-}
-
-/// The journal sealed (Q-439, decision 0083): its sealing key root's alone,
-/// kept in its own dataset and linked from where journald reads it, the
-/// escrow of its verification key beside the journal, and every file of it
-/// sealed continuously. That nothing copies the key is
-/// [`never_snapshotted`]'s. Broken by journald told not to seal and a file begun without it;
-/// mended by journald sealing again and the file that is not taken away.
-/// Where the machine does not seal its journal, said to be not built, and
-/// why.
-fn sealed(config: &Config, origin: Origin) -> Expectation {
-    let restarted = "systemctl restart systemd-journald && journalctl --rotate";
-    let broken = "/run/systemd/journald.conf.d/zz-atomos-broken.conf";
-    let check = Check::CommandSucceeds {
-        argv: vec![
-            "sh".to_owned(),
-            "-c".to_owned(),
+/// Who reads the journal kept on the pool (Q-557, systemd's standard): a
+/// line of each of two persons and one of the system's, and an
+/// administrator -- of the group `adm`, whose ACL systemd's tmpfiles gives
+/// every file of the journal -- reads all three; a person reads their own
+/// line, in the file journald keeps for them alone (`SplitMode=uid`), and
+/// neither the other person's nor the system's. journald splits the
+/// journal by person only where it keeps it on a disk: in memory, one file
+/// holds everything, which administrators alone read. Broken by journald
+/// told to keep one file for everybody, where the person reads nothing of
+/// their own; mended by the split restored.
+fn read_by_whom(origin: Origin) -> Expectation {
+    let [own, other, administrator] = READERS;
+    let person = |id: u32| format!("setpriv --reuid={id} --regid={id} --clear-groups");
+    let read = format!(
+        "--directory={} --quiet --output=cat --identifier=atomos-claim",
+        quoted(DIRECTORY)
+    );
+    let seen_by_the_administrator = ["system", "own", "other"]
+        .map(|whose| {
             format!(
-                "test \"$(readlink {OWN}/{SEALING_KEY})\" = {kept} && \
-                 test \"$(stat -c %a:%U {kept})\" = 600:root && \
-                 head -n 1 {OWN}/{ESCROW} | grep -qx 'atomos project vault' && {}",
-                every_file_sealed(false),
-                kept = quoted(&format!("{SEALING_DIRECTORY}/{SEALING_KEY}")),
-            ),
-        ],
-    };
-    let check = if config.seals_its_journal() {
-        check
-    } else {
-        Check::Unbuilt {
-            why: unsealed(config).to_owned(),
-            claim: Box::new(check),
-        }
-    };
-    Expectation {
-        breaker: Breaker::Commands {
-            breaks: format!(
-                "mkdir -p /run/systemd/journald.conf.d && printf %s {} > {broken} && \
-                 {restarted}",
-                quoted("[Journal]\nSeal=no\n")
-            ),
-            mends: format!("rm {broken} && {restarted} && {}", every_file_sealed(true)),
-        },
-        id: "journal:sealed".to_owned(),
-        level: Level::Three,
-        origin,
-        check,
-    }
-}
-
-/// The snapshot a breaker takes of a dataset nothing may snapshot.
-const BROKEN_BY: &str = "taken-by-a-breaker";
-
-/// No copy of the journal's sealing key anywhere on the machine (Q-439,
-/// Q-454): of each dataset [`Config::never_snapshotted`] names, no snapshot
-/// -- one would keep an older epoch's key, from which every later one is
-/// derived -- and no power of ZFS's delegated over it, on it or on its pool,
-/// so that none of the backup's accounts, which snapshot and send by
-/// delegation alone, could take one; and where the machine is backed up,
-/// the backup's list of its pool's datasets, which is all its snapshots,
-/// sends and restores take, there and naming none of them. Broken by a
-/// snapshot of each, mended by destroying it. Where the machine does not
-/// seal its journal, said to be not built, and why -- of the sealing key's
-/// dataset it would keep on `pool`.
-fn never_snapshotted(config: &Config, pool: &str, origin: Origin) -> Expectation {
-    let never = if config.seals_its_journal() {
-        config.never_snapshotted()
-    } else {
-        vec![dataset(pool, SEALING_DATASET)]
-    };
-    let backed_up = config
-        .backup
-        .as_ref()
-        .is_some_and(|backup| backup.to.is_some());
-    let mut held: Vec<String> = never
-        .iter()
-        .map(|dataset| {
-            let name = quoted(dataset);
-            format!(
-                "snapshots=$(zfs list -H -t snapshot -o name -d 1 {name}) && \
-                 granted=$(zfs allow {name}) && {{ [ -z \"$snapshots\" ] || {{ echo \"{dataset} \
-                 is snapshotted: $snapshots\" >&2; exit 1; }}; }} && {{ [ -z \"$granted\" ] || {{ \
-                 echo \"{dataset} delegates: $granted\" >&2; exit 1; }}; }}"
+                "setpriv --reuid={administrator} --regid={administrator} --groups=adm {}",
+                super::reading::says_line(
+                    &read,
+                    &format!("\"{whose} $mark\""),
+                    super::reading::LATE
+                )
             )
         })
-        .collect();
-    if backed_up {
-        held.extend(never.iter().filter_map(|dataset| {
-            let (pool, name) = dataset.split_once('/')?;
-            let list = quoted(&format!("{DATASETS}/{pool}"));
-            Some(format!(
-                "test -f {list} && {{ ! grep -q {} {list} || {{ echo \"the backup lists \
-                 {dataset}\" >&2; exit 1; }}; }}",
-                quoted(&format!("^{name} "))
-            ))
-        }));
-    }
-    let check = Check::CommandSucceeds {
-        argv: vec!["sh".to_owned(), "-c".to_owned(), held.join(" && ")],
-    };
-    let check = if config.seals_its_journal() {
-        check
-    } else {
-        Check::Unbuilt {
-            why: unsealed(config).to_owned(),
-            claim: Box::new(check),
-        }
-    };
-    let each = |command: &str| {
-        never
-            .iter()
-            .map(|dataset| {
-                format!(
-                    "zfs {command} {}",
-                    quoted(&format!("{dataset}@{BROKEN_BY}"))
-                )
-            })
-            .collect::<Vec<_>>()
-            .join(" && ")
-    };
+        .join(" && ");
+    // One file for everybody, in effect once journald starts again.
+    let restarted = "systemctl restart systemd-journald";
+    let (breaks, mends) = dropped_in("SplitMode", "none");
     Expectation {
         breaker: Breaker::Commands {
-            breaks: each("snapshot"),
-            mends: each("destroy"),
+            breaks: format!("{breaks} && {restarted}"),
+            mends: format!("{mends} && {restarted}"),
         },
-        id: "journal:sealing_key_never_snapshotted".to_owned(),
+        id: "journal:read_by_whom".to_owned(),
         level: Level::Three,
         origin,
-        check,
-    }
-}
-
-/// Why a machine that keeps its journal does not seal it: what
-/// [`crate::unbuilt`] says, and the claim's reason.
-pub(crate) fn unsealed(config: &Config) -> &'static str {
-    if config.runtime_vault_pool().is_none() {
-        "the verification key is escrowed by the keyring, which an image carries with a vault \
-         opened at boot -- until then the journal is kept unsealed"
-    } else {
-        "the project admits no administrator to escrow the verification key to -- until then \
-         the journal is kept unsealed"
+        check: Check::CommandSucceeds {
+            argv: vec![
+                "sh".to_owned(),
+                "-c".to_owned(),
+                format!(
+                    "mark=$(cat /proc/sys/kernel/random/uuid) && \
+                     echo \"system $mark\" | systemd-cat -t atomos-claim && \
+                     echo \"own $mark\" | {own_person} systemd-cat -t atomos-claim && \
+                     echo \"other $mark\" | {other_person} systemd-cat -t atomos-claim && \
+                     journalctl --sync && {seen_by_the_administrator} && \
+                     seen=$({own_person} {}) && printf '%s\\n' \"$seen\" | grep -qx \"own $mark\" && \
+                     {{ ! printf '%s\\n' \"$seen\" | grep -q -e \"system $mark\" -e \"other $mark\" \
+                     || {{ echo \"a person read what is not theirs: $seen\" >&2; exit 1; }}; }}",
+                    super::reading::read(&read),
+                    own_person = person(own),
+                    other_person = person(other),
+                ),
+            ],
+        },
     }
 }

@@ -7,12 +7,15 @@ retention in the YAML by the owner's voice (F8 and the logging answers of
 builder's, within them · **Amends:** [0047](0047-k3s-and-the-cluster-stack.md)'s
 "telemetry through the OpenTelemetry Collector" for the journal, as Q-366
 did · **Paragraphs:** §3, §5, §7, §12f · [the module](../modules/telemetry.md),
-roadmap M7.5
+roadmap M7.5 · **Amended 2026-12-22**: journald seals nothing, and the
+verifier this record names is gone; the shipper is the format's one reader
+(see the amendment at the end)
 
 ## Context
 
 Every machine keeps its journal, sealed where it has a pool (Q-439,
-[decision 0095](0095-journal-verification-in-rust.md)). The owner decided
+[decision 0095](0095-journal-verification-in-rust.md); *unsealed since
+2026-12-22, see the amendment*). The owner decided
 on 2026-12-20 that every machine also ships it: over mutual TLS, buffered on
 disk, to VictoriaLogs and VictoriaMetrics, with certificates of the
 project's own CA, clients filtered and the retention set in the YAML; a
@@ -195,3 +198,21 @@ the journal is the buffer.**
   arrives once, and a shipper without the project's certificate, with
   another project's or with a server's is refused; the CA's client
   certificate against `openssl verify -purpose sslclient` (an oracle).
+
+## Amendments
+
+### 2026-12-22: the copy shipped, with the journal not sealed
+
+The owner switched journald's sealing off on 2026-12-22 (Q-439 as amended;
+[decision 0095](0095-journal-verification-in-rust.md)'s amendment records
+why), and a machine's journal is not tamper-evident until atomos seals it
+itself (roadmap M4.123). Shipping stays as decided here, and what it ships
+is unchanged. The verifier of point 1 went with the sealing:
+`atomos_journal::file` is read by the shipper alone, and its fuzz target
+`read_journal_entries` stays.
+
+Until M4.123, the receiver's copy is the evidence to read first where a
+machine's own journal is in doubt: what the receiver took before a break-in
+is out of the reach of whoever became root on the machine. What was still
+waiting in journald's files -- the journal being the buffer, point 2 -- is
+not: it reaches the receiver as the machine's root left it.

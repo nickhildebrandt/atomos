@@ -35,7 +35,9 @@ off switch); the virtual-machine scenario waiting for stage 3 · **Research:** a
 >   not the journal's ninety days (`journal.keep`) the bullet "Every
 >   refusal is logged" names, once roadmap M7.51 separates it from the
 >   evidence -- the sealed journal cannot drop single lines (Q-439); the
->   works-council note stays.
+>   works-council note stays. *(Amended 2026-12-22: journald seals nothing
+>   until atomos's own sealer, roadmap M4.123, which seals the journal
+>   likewise and takes over its retention; the reason stands.)*
 
 ## Context
 

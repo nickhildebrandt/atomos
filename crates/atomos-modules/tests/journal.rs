@@ -9,12 +9,9 @@
 
 mod common;
 
-use atomos_vault::administrator::PrivateKey;
-use atomos_vault::sealing;
-
+use common::build;
 use common::files::text;
-use common::sandboxes::{Nothing, Recording};
-use common::{build, build_config, on};
+use common::sandboxes::Nothing;
 
 /// The lines of a file that are settings, comments and blank lines left out.
 fn settings(text: &str) -> Vec<&str> {
@@ -51,6 +48,8 @@ fn a_machine_without_a_pool_keeps_its_journal_in_memory_for_ninety_days() {
         [
             "[Journal]",
             "Storage=volatile",
+            "SplitMode=uid",
+            "Seal=no",
             "RuntimeMaxUse=64M",
             "Compress=yes",
             "MaxRetentionSec=90d"
@@ -73,6 +72,8 @@ fn a_machine_with_a_pool_keeps_it_on_the_first_in_a_dataset_nothing_runs_from() 
         [
             "[Journal]",
             "Storage=persistent",
+            "SplitMode=uid",
+            "Seal=no",
             "RuntimeMaxUse=64M",
             "Compress=yes",
             "MaxRetentionSec=30d"
@@ -92,154 +93,27 @@ fn a_machine_with_a_pool_keeps_it_on_the_first_in_a_dataset_nothing_runs_from() 
     assert!(image.exists("/etc/systemd/system/local-fs.target.wants/var-log-journal.mount"));
 }
 
-/// The project's blocks [`SEALABLE`] is a machine of.
-const SEALABLE_PROJECT: &str = "networks:\n  - name: lan\n    internet: none\n";
-
-/// A virtual machine with a pool and SSH, whose host key the vault keeps --
-/// a vault opened at boot, and so a keyring in its image.
-const SEALABLE: &str = "target: vm\nnetworks:\n  - network: lan\nusers:\n  - name: ada\n    service: false\nssh:\n  \
-                        reachable_from: [lan]\n  users:\n    - user: ada\n      keys:\n        - \
-                        ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyDoNotUse ada@laptop\n\
-                        vault:\n  unlock: hypervisor\npools:\n  - name: data\n    disks: 1\n    \
-                        mirrored: false\n    capacity: 8GiB\n    datasets:\n      - name: srv\n        \
-                        path: /srv\n";
-
-const SEALING_UNIT: &str = "/etc/systemd/system/atomos-journal-seal.service";
-const RECIPIENTS: &str = "/etc/atomos/journal-recipients";
-
 #[test]
-fn a_journal_kept_where_the_keyring_escrows_its_key_is_sealed_from_its_first_file() {
-    // Q-439: journald told to seal, the keys escrowed to listed one a line,
-    // and the unit that makes the pair before journald writes its first
-    // file to the pool -- as root, with no socket and no capability, the
-    // journal's directory and the sealing key's alone to write; written
-    // within a minute of each epoch's end; the escrow's SHA-256 on the
-    // console; and whatever fails, journalctl among it, taken away.
-    let keys = [
-        PrivateKey::generate()
-            .expect("a key")
-            .public()
-            .expect("public"),
-        PrivateKey::generate()
-            .expect("a key")
-            .public()
-            .expect("public"),
-    ];
-    let mut config = on(SEALABLE_PROJECT, SEALABLE);
-    config.recipients = keys.to_vec();
-    let image = build_config(&config, &Nothing);
+fn journald_is_told_to_split_by_person_and_to_seal_nothing() {
+    // Q-557, the owner, 2026-12-22: each person reads their own entries,
+    // systemd's standard said rather than inherited; and no seal, which
+    // journald's sealing would only pretend (Q-439 as amended, M4.123).
+    let image = build(WITH_A_POOL, &Nothing);
     let configuration = text(&image, CONFIGURATION);
-    for setting in ["Seal=yes", "SyncIntervalSec=1m"] {
+    for (comment, setting) in [
+        (
+            "# Kept on a disk, each person's entries are a file they read; administrators read all.",
+            "SplitMode=uid",
+        ),
+        (
+            "# Not sealed: not tamper-evident until atomos seals the journal itself.",
+            "Seal=no",
+        ),
+    ] {
         assert!(
-            settings(&configuration).contains(&setting),
-            "{setting} in {configuration}"
+            configuration.contains(&format!("{comment}\n{setting}\n")),
+            "{setting} in:\n{configuration}"
         );
-    }
-    assert_eq!(
-        sealing::recipients(&text(&image, RECIPIENTS)).expect("listed"),
-        keys
-    );
-    let unit = text(&image, SEALING_UNIT);
-    for line in [
-        "DefaultDependencies=no\n",
-        "Before=systemd-journal-flush.service\n",
-        "RequiresMountsFor=/var/log/journal /var/lib/atomos-journal-sealing\n",
-        // This machine's own directory, by its ID: never another's.
-        "ConditionPathExists=!/var/log/journal/%m/verification-key.vault\n",
-        "Type=oneshot\n",
-        "StandardError=journal+console\n",
-        "User=root\n",
-        "PrivatePIDs=yes\n",
-        "ReadWritePaths=/var/log/journal /var/lib/atomos-journal-sealing\n",
-        "RestrictAddressFamilies=none\n",
-        "CapabilityBoundingSet=\n",
-        "# As root (§12b): this unit makes the journal's sealing key",
-        "set -o pipefail; ",
-        "journalctl --setup-keys --force --interval=60s | \
-         /usr/lib/atomos/atomos-keyring escrow /etc/atomos/journal-recipients \
-         \\\"$$directory\\\" /var/lib/atomos-journal-sealing\"\n",
-        "WantedBy=systemd-journal-flush.service\n",
-    ] {
-        assert!(unit.contains(line), "{line:?} in:\n{unit}");
-    }
-    assert!(image.exists(
-        "/etc/systemd/system/systemd-journal-flush.service.wants/atomos-journal-seal.service"
-    ));
-
-    // Of the baseline the unit is spared ProcSubset alone (§15.13), and it
-    // alone of the image's units: every other one the baseline confines
-    // keeps it.
-    assert!(!unit.contains("ProcSubset="), "{unit}");
-    for line in [
-        "ProtectProc=invisible\n",
-        "ProtectKernelTunables=yes\n",
-        "# Excepted from the baseline (§12, §5a): this unit makes the journal's key pair once",
-    ] {
-        assert!(unit.contains(line), "{line:?} in:\n{unit}");
-    }
-    let units: Vec<String> = image
-        .entries()
-        .keys()
-        .map(|path| format!("/{}", path.trim_start_matches('/')))
-        .filter(|path| path.starts_with("/etc/systemd/system/") && path.ends_with(".service"))
-        // A link that wants one is no unit of its own.
-        .filter(|path| image.read(path).is_some())
-        .collect();
-    let confined = |path: &&String| text(&image, path).contains("NoNewPrivileges=yes\n");
-    assert!(units.iter().filter(confined).count() > 1, "{units:?}");
-    let lifted: Vec<&String> = units
-        .iter()
-        .filter(confined)
-        .filter(|path| !text(&image, path).contains("ProcSubset=pid\n"))
-        .collect();
-    assert_eq!(lifted, [SEALING_UNIT]);
-}
-
-#[test]
-fn the_library_journald_seals_with_comes_where_it_seals_and_nowhere_else() {
-    // systemd 257 opens libgcrypt only when asked to seal or verify, so it
-    // is no dependency of systemd's: measured at boot, journalctl
-    // --setup-keys says "Operation not supported" without it.
-    let gcrypt = |config: &atomos_config::schema::Config| {
-        let sandbox = Recording::default();
-        build_config(config, &sandbox);
-        sandbox
-            .installs()
-            .iter()
-            .any(|step| step.iter().any(|word| word == "libgcrypt20"))
-    };
-    let mut sealed = on(SEALABLE_PROJECT, SEALABLE);
-    sealed.recipients = vec![
-        PrivateKey::generate()
-            .expect("a key")
-            .public()
-            .expect("public"),
-    ];
-    assert!(gcrypt(&sealed));
-    let mut unsealed = on(SEALABLE_PROJECT, SEALABLE);
-    unsealed.recipients = Vec::new();
-    assert!(!gcrypt(&unsealed));
-}
-
-#[test]
-fn a_journal_with_no_keyring_or_nobody_to_escrow_to_is_kept_unsealed() {
-    // Nothing escrows the key without the keyring, and nobody verifies with
-    // a key escrowed to nobody: neither is sealed, and the summary says why.
-    let mut nobody = on(SEALABLE_PROJECT, SEALABLE);
-    nobody.recipients = Vec::new();
-    for image in [
-        build(WITH_A_POOL, &Nothing),
-        build_config(&nobody, &Nothing),
-    ] {
-        for setting in ["Seal=", "SyncIntervalSec="] {
-            assert!(
-                !text(&image, CONFIGURATION).contains(setting),
-                "{setting} in {}",
-                text(&image, CONFIGURATION)
-            );
-        }
-        assert!(!image.exists(SEALING_UNIT));
-        assert!(!image.exists(RECIPIENTS));
     }
 }
 
@@ -304,20 +178,12 @@ fn journald_reads_the_drop_ins_this_build_writes_without_a_word_about_them() {
             ("syslog.conf", text(image, NOT_TO_SYSLOG)),
         ]
     };
-    let mut sealed = on(SEALABLE_PROJECT, SEALABLE);
-    sealed.recipients = vec![
-        PrivateKey::generate()
-            .expect("a key")
-            .public()
-            .expect("public"),
-    ];
     for (what, image) in [
         ("in memory", build("", &Nothing)),
         (
             "on a pool",
             build(&format!("{WITH_A_POOL}journal:\n  keep: 30d\n"), &Nothing),
         ),
-        ("on a pool, sealed", build_config(&sealed, &Nothing)),
     ] {
         let read = said(&drop_ins(&image));
         assert!(

@@ -263,8 +263,6 @@ acknowledge:
     because: its one disk is backed up every night, and that copy is the repair
   - warning: data-without-backup
     because: the page shows the machine alone, without the hub its site would have
-  - warning: unbuilt-journal-sealing
-    because: the journal is sealed once the keyring escrows its key, and is kept unsealed until then
 ```
 
 ### Refused

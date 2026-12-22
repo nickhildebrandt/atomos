@@ -2096,8 +2096,8 @@ fn a_scoped_admission_narrowed_or_removed_and_put_back_by_hand_is_refused_at_bui
 
 #[test]
 fn a_vault_that_keeps_no_anchor_is_refused_where_it_is_opened() {
-    // No project's vault atomos writes is without one: such a file is an
-    // escrow, or of an atomos before, which is not read (decision 0082).
+    // No project's vault atomos writes is without one: such a file is of an
+    // atomos before, which is not read (decision 0082).
     let at = project_with("anchor-none", "");
     let ada = founded(&at);
     let key = opened(&ada);

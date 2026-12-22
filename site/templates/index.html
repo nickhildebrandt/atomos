@@ -339,7 +339,7 @@
       <li data-claim="desktop"><strong>Desktops</strong> the atomos Desktop, every app confined</li>
       <li data-claim="kiosk"><strong>Kiosks</strong> one page, full screen, and nowhere else to go</li>
       <li data-claim="identity"><strong>Identity</strong> atomos Identity, from Kanidm: single sign-on by OIDC, offline on a laptop</li>
-      <li data-claim="observability"><strong>Logs and metrics</strong> journals sealed where they are kept, shipped over OpenTelemetry with mutual TLS</li>
+      <li data-claim="observability"><strong>Logs and metrics</strong> journals shipped over OpenTelemetry with mutual TLS, out of the machine's reach once received</li>
       <li data-claim="management_plane"><strong>A whole fleet</strong> the Management Plane builds, tests, signs and publishes each version</li>
       <li data-claim="components"><strong>Modules of your own</strong> WebAssembly components, sandboxed and pinned by hash</li>
     </ul>
@@ -353,7 +353,6 @@
     {%- set compared = [
       ("yaml", "YAML reader", figures.yaml_speed.value ~ "×", "the speed of the reader it replaced", none, none, figures.yaml_speed),
       ("build", "squashfs writer", figures.squashfs_atomos.value, "where mksquashfs takes " ~ figures.squashfs_upstream.value, figures.squashfs_atomos, figures.squashfs_upstream, figures.squashfs_atomos),
-      ("journal", "Journal verifier", figures.journal_file.value|replace(" us", " µs"), "to check a journal file, where journalctl takes " ~ figures.journalctl_file.value ~ ", most of it starting", none, none, figures.journal_file),
       ("cyclonedx", "Bill-of-materials checker", figures.cyclonedx_agree.value, "of " ~ figures.cyclonedx_documents.value ~ " documents judged as the reference judges them", none, none, figures.cyclonedx_agree),
       (none, "Dynamic DNS daemon", figures.dyndns_memory.value, "resident; a new address followed within " ~ figures.dyndns_follow.value, none, none, figures.dyndns_memory)] %}
     <ul class="tools">

@@ -92,7 +92,9 @@ and decide; nothing of it is decided here.
   personal detail: kept for that class's period, not for the journal's
   ninety days (A48), once M7.51 separates them from the evidence -- the
   sealed journal cannot drop single lines by class (Q-439), so until then
-  they stay where the journal keeps them.
+  they stay where the journal keeps them. *(Amended 2026-12-22: journald
+  seals nothing until atomos's own sealer, roadmap M4.123, which seals the
+  journal likewise and takes over its retention, R7; the reason stands.)*
 - Q-136's ninety days become the security-evidence class's default for the
   journal, no longer the period of everything it holds.
 - Every later feature that keeps data names its class; a new class needs a

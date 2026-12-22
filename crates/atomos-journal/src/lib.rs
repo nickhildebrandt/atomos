@@ -21,9 +21,9 @@
 //! program that serves a socket, and waited out the same way: [`accepting`].
 //!
 //! The journal's files are read by one reader of their format, [`file`](mod@file):
-//! the verifier of a sealed journal holds a file whole, and the shipper of a
-//! machine's journal reads one journald is still writing, an object at a
-//! time; both are held to the checks systemd makes before it trusts a byte.
+//! the shipper of a machine's journal reads one journald is still writing,
+//! an object at a time, held to the checks systemd makes before it trusts a
+//! byte.
 
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]

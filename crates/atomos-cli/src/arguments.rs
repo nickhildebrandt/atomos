@@ -516,7 +516,7 @@ pub enum Command {
     /// configuration acknowledges it.
     Doctor(DoctorArguments),
 
-    /// A machine's journal, off the machine (decisions 0093 and 0095).
+    /// A machine's journal, off the machine (roadmap M4.123).
     Journal {
         /// What to do.
         #[command(subcommand)]
@@ -636,23 +636,13 @@ pub enum Refusals {
 /// What can be done with a machine's journal off the machine.
 #[derive(Debug, Subcommand)]
 pub enum Journals {
-    /// Verify the seals of a copy of a machine's journal, with the key its
-    /// escrow holds.
+    /// Say whether a machine's journal was changed after it was written:
+    /// which nothing can tell yet.
     ///
-    /// The escrow is held to the SHA-256 the machine's console said as it
-    /// wrote it, and opened with the administrator's key. Each file is
-    /// verified by atomos itself, as systemd 257's `journalctl --verify`
-    /// checks one -- every object walked, every seal held to the
-    /// HMAC-SHA-256 its epoch's key gives -- with no `journalctl` run and
-    /// nothing fetched, so that a computer that never reaches a network
-    /// verifies as well as any (decision 0095). A file passes only where it
-    /// is put away, sealed without a gap from its first entry and up to its
-    /// last, with nothing after its last seal; the file
-    /// journald still writes, under its stream's own name, is listed with
-    /// the time it spans and not verified -- `journalctl --rotate` on the
-    /// machine puts it away -- and any other file not put away fails.
-    /// Exits with 1 where a file fails or could not be verified, or where
-    /// none was verified.
+    /// journald seals nothing, and atomos's own sealer is not built (roadmap
+    /// M4.123): until it is, a machine's journal is not tamper-evident, and
+    /// this says so of the machine named and exits with 3, no verdict
+    /// either way (decision 0075).
     Verify(JournalVerifyArguments),
 }
 
@@ -661,19 +651,6 @@ pub enum Journals {
 pub struct JournalVerifyArguments {
     /// The machine, as `atomos build` takes it.
     pub config: Option<PathBuf>,
-
-    /// The copy of the machine's journal: its directory,
-    /// `/var/log/journal/<machine-id>/`, with the escrow
-    /// `verification-key.vault` in it -- or a directory that holds that one
-    /// directory alone.
-    #[arg(long)]
-    pub from: PathBuf,
-
-    /// The escrow's SHA-256, `SHA256:<base64>`, as the machine's console
-    /// said it as it wrote the escrow: what tells it from one an intruder
-    /// wrote.
-    #[arg(long, value_name = "SHA256:...")]
-    pub escrow_sha256: String,
 }
 
 /// A shell that can complete atomos's commands: every one `clap_complete`
