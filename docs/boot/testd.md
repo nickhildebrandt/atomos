@@ -141,6 +141,7 @@ unescaped is part of the field it is in.
 | `tls-audited` | network, the name, the network whose address is audited, the port, and which server it is, `nts`; the claim is that the TLS server there, asked from that network by the daemon's own checker (Q-249, [A TLS server, audited](#a-tls-server-audited)), holds: TLS 1.3 agreed and nothing older, the key agreed in the hybrid X25519MLKEM768 with a client that offers it and X25519 with one that does not -- NTS held to X25519, which its software agrees instead ([decision 0066](../decisions/0066-post-quantum-key-exchange.md)) -- no suite with a short tag nor a group under 128 bits, a certificate for the name within its lifetime, of a key strong enough and signed with neither SHA-1 nor MD5, chained to the instance's root where the prober was handed it -- else its chain is not asked |
 | `answers-for` | network, an address that is not this machine's; the claim is that a host on that network's wire asking for the address as a neighbour (ARP) is answered by this machine, with the hardware address it answers for its own there |
 | `answers-not-for` | network, an address that is not this machine's; the claim is that this machine does not answer for it there |
+| `reached-apart` | network, `tcp/<port>`; the claim is that a client of that network whose provider keeps its clients apart (Q-492) -- one that takes the latest answer to its question for a neighbour, as Windows and macOS do -- reaches this machine's address there on that port and has what it sends acknowledged |
 | `file-matches-source` | path, source |
 | `mode-from-source` | path, source |
 | `tree-matches-source` | path, source, `dotfiles` or `no-dotfiles` |
@@ -527,7 +528,7 @@ about something not built yet as the claim inside it:
 The kinds the prober asks are broken when the daemon is told to, [on its
 line](#asked-on-its-line), while the prober asks. Every other kind it
 answers or the prober asks needs its module's line -- `synproxied`,
-`window-scaled`, `unspoofed`, `bogon-refused`, `answered-afar`, `xdp-verdicts`, `xdp-attached`, `xdp-judged`, `xdp-served`, `dhcp-held-back`, `xdp-late-port`, `xdp-vlan-remade`, `bpf-unheld`, `hardware-seen`, `udf-read-only` and `dhcp-flood-withstood` among them, each broken by
+`window-scaled`, `unspoofed`, `bogon-refused`, `answered-afar`, `reached-apart`, `xdp-verdicts`, `xdp-attached`, `xdp-judged`, `xdp-served`, `dhcp-held-back`, `xdp-late-port`, `xdp-vlan-remade`, `bpf-unheld`, `hardware-seen`, `udf-read-only` and `dhcp-flood-withstood` among them, each broken by
 the commands its line names: what takes a guard of the firewall's away for
 a moment is the firewall module's to say, not the daemon's. The kinds nobody asks on
 a running machine are not broken at all: `file-matches-source`,
