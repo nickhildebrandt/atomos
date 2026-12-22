@@ -155,6 +155,11 @@
                               </object>
                             </child>
                             <child>
+                              <object class="AdwComboRow" id="colour_row">
+                                <property name="title" translatable="yes">Colour</property>
+                              </object>
+                            </child>
+                            <child>
                               <object class="AdwActionRow" id="sound_row">
                                 <!-- This may not be the most appropriate accessible
                                      role, but it allows reading the sound name as the

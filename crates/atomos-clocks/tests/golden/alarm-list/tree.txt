@@ -10,9 +10,9 @@ Window AtomosClocksWindow [named]
                   TabPanel AdwViewStackPage [named]
                   TabPanel AdwViewStackPage [named]
                     Generic AtomosClocksAlarmFace
-                      Group GtkStack
-                        TabPanel GtkStackPage
-                        TabPanel GtkStackPage
+                      Group AdwViewStack
+                        TabPanel AdwViewStackPage
+                        TabPanel AdwViewStackPage
                           Generic GtkScrolledWindow
                             Generic GtkViewport
                               Group AdwClamp
@@ -20,59 +20,52 @@ Window AtomosClocksWindow [named]
                                   ListItem AtomosClocksAlarmRow
                                     Generic GtkBox
                                       Generic GtkBox
-                                        Group GtkRevealer
+                                        Generic GtkBox
                                           Label GtkLabel "Wake" [named]
                                         Label GtkLabel "07\u{200e}\u{2236}30" [named]
-                                        Group GtkRevealer
-                                          Label GtkLabel "Weekdays" [named]
-                                      Generic GtkBox
-                                        Switch GtkSwitch [named]
-                                          None GtkImage
-                                          None GtkImage
-                                          None GtkGizmo
-                                        Button GtkButton [named]
-                                          Presentation GtkImage
+                                        Label GtkLabel "Weekdays" [named]
+                                      Switch GtkSwitch [named]
+                                        None GtkImage
+                                        None GtkImage
+                                        None GtkGizmo
+                                      Button GtkButton [named]
+                                        Presentation GtkImage
                                   ListItem AtomosClocksAlarmRow
                                     Generic GtkBox
                                       Generic GtkBox
-                                        Group GtkRevealer
+                                        Generic GtkBox
                                           Label GtkLabel "Alarm Call was missed" [named]
                                         Label GtkLabel "09\u{200e}\u{2236}30" [named]
-                                        Group GtkRevealer
-                                      Generic GtkBox
-                                        Switch GtkSwitch [named]
-                                          None GtkImage
-                                          None GtkImage
-                                          None GtkGizmo
-                                        Button GtkButton [named]
-                                          Presentation GtkImage
+                                      Switch GtkSwitch [named]
+                                        None GtkImage
+                                        None GtkImage
+                                        None GtkGizmo
+                                      Button GtkButton [named]
+                                        Presentation GtkImage
                                   ListItem AtomosClocksAlarmRow
                                     Generic GtkBox
                                       Generic GtkBox
-                                        Group GtkRevealer
+                                        Generic GtkBox
+                                          Label GtkLabel "Alarm" [named]
                                         Label GtkLabel "12\u{200e}\u{2236}15" [named]
-                                        Group GtkRevealer
-                                      Generic GtkBox
-                                        Switch GtkSwitch [named]
-                                          None GtkImage
-                                          None GtkImage
-                                          None GtkGizmo
-                                        Button GtkButton [named]
-                                          Presentation GtkImage
+                                      Switch GtkSwitch [named]
+                                        None GtkImage
+                                        None GtkImage
+                                        None GtkGizmo
+                                      Button GtkButton [named]
+                                        Presentation GtkImage
                                   ListItem AtomosClocksAlarmRow
                                     Generic GtkBox
                                       Generic GtkBox
-                                        Group GtkRevealer
+                                        Generic GtkBox
                                           Label GtkLabel "Gym" [named]
                                         Label GtkLabel "18\u{200e}\u{2236}00" [named]
-                                        Group GtkRevealer
-                                      Generic GtkBox
-                                        Switch GtkSwitch [named]
-                                          None GtkImage
-                                          None GtkImage
-                                          None GtkGizmo
-                                        Button GtkButton [named]
-                                          Presentation GtkImage
+                                      Switch GtkSwitch [named]
+                                        None GtkImage
+                                        None GtkImage
+                                        None GtkGizmo
+                                      Button GtkButton [named]
+                                        Presentation GtkImage
                   TabPanel AdwViewStackPage [named]
                   TabPanel AdwViewStackPage [named]
                 Group GtkRevealer
@@ -129,6 +122,8 @@ Window AtomosClocksWindow [named]
                                     TabPanel GtkStackPage
                             Generic AdwGizmo
                               Generic GtkBox
+                                ToggleButton GtkToggleButton [named]
+                                  Presentation GtkImage
                                 Button GtkMenuButton [named]
                                   ToggleButton GtkToggleButton [named]
                                     Generic GtkBox
@@ -146,3 +141,5 @@ Window AtomosClocksWindow [named]
                       Generic AdwViewSwitcherBar
                         Generic GtkActionBar
                           Group GtkRevealer
+                      Generic GtkActionBar
+                        Group GtkRevealer

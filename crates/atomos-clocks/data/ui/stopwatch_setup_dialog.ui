@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- New in the port: the dialog that adds a stopwatch, or names and colours
+     one (the owner, 2026-12-22; decision 0267), in the shape of the alarm's
+     dialog with fewer settings: Cancel and Add, or Done, in the header, then
+     the name and the colour. -->
+<interface domain="atomos-clocks">
+  <requires lib="gtk" version="4.18"/>
+  <template class="AtomosClocksStopwatchSetupDialog" parent="AdwDialog">
+    <property name="title" translatable="yes">New Stopwatch</property>
+    <property name="content-width">520</property>
+    <property name="focus-widget">name_entry</property>
+    <property name="child">
+      <object class="AdwToolbarView">
+        <child type="top">
+          <object class="AdwHeaderBar">
+            <property name="show-start-title-buttons">False</property>
+            <property name="show-end-title-buttons">False</property>
+            <child>
+              <object class="GtkButton">
+                <property name="label" translatable="yes">_Cancel</property>
+                <property name="use-underline">True</property>
+                <property name="action-name">stopwatch-dialog.cancel</property>
+              </object>
+            </child>
+            <child type="end">
+              <object class="GtkButton" id="add_button">
+                <property name="label" translatable="yes">_Add</property>
+                <property name="use-underline">True</property>
+                <property name="action-name">stopwatch-dialog.add</property>
+                <style>
+                  <class name="suggested-action"/>
+                </style>
+              </object>
+            </child>
+          </object>
+        </child>
+        <property name="content">
+          <object class="AdwPreferencesPage">
+            <child>
+              <object class="AdwPreferencesGroup">
+                <child>
+                  <object class="AdwEntryRow" id="name_entry">
+                    <property name="title" translatable="yes">Name</property>
+                  </object>
+                </child>
+                <child>
+                  <object class="AdwComboRow" id="colour_row">
+                    <property name="title" translatable="yes">Colour</property>
+                  </object>
+                </child>
+              </object>
+            </child>
+          </object>
+        </property>
+      </object>
+    </property>
+  </template>
+</interface>

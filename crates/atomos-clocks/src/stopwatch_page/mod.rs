@@ -5,7 +5,8 @@
 //! several: the owner, 2026-12-20): its time large, the controls directly
 //! under it in the shape of the timers' round buttons -- Lap or Reset on
 //! the left, Start or Pause in the middle -- and its laps, the newest
-//! first, scrolling below; its menu renames it, copies its laps as a table
+//! first, scrolling below; its menu names and colours it (the dialog that
+//! adds one, decision 0267), copies its laps as a table
 //! a spreadsheet pastes, exports them as a CSV file, and deletes it.
 //!
 //! The page redraws a running stopwatch's time on every frame while it is
@@ -19,8 +20,8 @@ mod imp;
 
 use adw::prelude::*;
 use adw::subclass::prelude::*;
+use atomos_clocks_model::colour::Colour;
 use atomos_clocks_model::export;
-use atomos_clocks_model::record::NAME_LIMIT;
 use atomos_clocks_model::stopwatch::State;
 use atomos_desktop_kit::journal;
 use atomos_journal::Priority;
@@ -29,6 +30,7 @@ use crate::binding;
 use crate::lap_row::LapRow;
 use crate::messages::{self, translated};
 use crate::stopwatch_item::StopwatchItem;
+use crate::stopwatch_setup_dialog::StopwatchSetupDialog;
 
 glib::wrapper! {
     /// The page of one stopwatch.
@@ -221,33 +223,16 @@ impl StopwatchPage {
         self.imp().ticking.borrow().is_some()
     }
 
-    /// Opens the dialog that renames the stopwatch; none where no
-    /// stopwatch is shown.
+    /// Opens the dialog that names and colours the stopwatch; none where
+    /// no stopwatch is shown.
     #[must_use]
-    pub fn rename(&self) -> Option<adw::AlertDialog> {
+    pub fn edit(&self) -> Option<StopwatchSetupDialog> {
         let item = self.item()?;
-        let entry = gtk::Entry::builder()
-            .text(item.name())
-            .placeholder_text(translated(messages::NAME))
-            .max_length(i32::try_from(NAME_LIMIT).unwrap_or(i32::MAX))
-            .activates_default(true)
-            .build();
-        entry.update_property(&[gtk::accessible::Property::Label(&translated(
-            messages::NAME,
-        ))]);
-        let dialog = adw::AlertDialog::new(Some(&translated(messages::RENAME_STOPWATCH)), None);
-        dialog.set_extra_child(Some(&entry));
-        dialog.add_responses(&[
-            ("cancel", &translated(messages::CANCEL)),
-            ("rename", &translated(messages::RENAME)),
-        ]);
-        dialog.set_response_appearance("rename", adw::ResponseAppearance::Suggested);
-        dialog.set_default_response(Some("rename"));
-        dialog.set_close_response("cancel");
-        dialog.connect_response(None, move |_, response| {
-            if response == "rename" {
-                item.set_name(entry.text().trim());
-            }
+        let dialog = StopwatchSetupDialog::new(Some(&item));
+        dialog.connect_done(move |dialog| {
+            item.set_name(dialog.name());
+            item.set_colour(dialog.colour().map_or("", Colour::word));
+            dialog.close();
         });
         dialog.present(Some(self));
         Some(dialog)

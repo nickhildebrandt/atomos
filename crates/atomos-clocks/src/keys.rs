@@ -11,8 +11,11 @@
 //!
 //! A key an action carries names the action, and the dialog shows the keys
 //! the application has for it at the time. A key the window handles itself
-//! (`Escape`, `F10`, `Alt+1` to `Alt+4`, which are the window's binding
-//! actions) is written out.
+//! (`Escape`, `F10`, `Alt+1` to `Alt+4`, `Ctrl+A` and `Delete`) is written
+//! out. `Ctrl+A` and `Delete` are not the application's accelerators: the
+//! window takes them before its widgets, so that a focused list's own
+//! `Ctrl+A` does not, and passes them by where an entry has the focus
+//! (decision 0267's selection).
 //!
 //! Upstream's dialog listed Escape as "Pause All" under the stopwatch and as
 //! "Reset" under the timers, the opposite of what the faces do (F27); each
@@ -27,7 +30,7 @@ use atomos_desktop_kit::shortcuts::Shortcut;
 use crate::messages;
 
 /// Every key of the Clocks, in the order of the shortcuts dialog.
-pub const TABLE: [Shortcut; 18] = [
+pub const TABLE: [Shortcut; 20] = [
     Shortcut {
         section: messages::SECTION_GENERAL,
         title: messages::SHORTCUT_HELP,
@@ -95,6 +98,18 @@ pub const TABLE: [Shortcut; 18] = [
         keys: &["<Alt>4"],
     },
     Shortcut {
+        section: messages::SECTION_GENERAL,
+        title: messages::SHORTCUT_SELECT_ALL,
+        action: None,
+        keys: &[SELECT_ALL],
+    },
+    Shortcut {
+        section: messages::SECTION_GENERAL,
+        title: messages::SHORTCUT_DELETE_SELECTED,
+        action: None,
+        keys: &[DELETE_SELECTED],
+    },
+    Shortcut {
         section: messages::SECTION_WORLD,
         title: messages::SHORTCUT_ADD_CLOCK,
         action: Some("win.new"),
@@ -147,3 +162,10 @@ pub const FACES: [(&str, &str); 4] = [
     ("<Alt>3", "stopwatch"),
     ("<Alt>4", "timer"),
 ];
+
+/// The key that selects every item of the face shown (decision 0267),
+/// which the window takes before its widgets (`Window::selection_key`).
+pub const SELECT_ALL: &str = "<Control>a";
+
+/// The key that deletes the items selected.
+pub const DELETE_SELECTED: &str = "Delete";

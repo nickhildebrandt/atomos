@@ -14,6 +14,15 @@ use crate::alarm_item::AlarmItem;
 #[properties(wrapper_type = super::AlarmRow)]
 #[template(file = "../../data/ui/alarm_row.ui")]
 pub struct AlarmRow {
+    /// What the row shows, which carries its colour.
+    #[template_child]
+    pub(super) content: TemplateChild<gtk::Box>,
+    /// The check that selects the alarm, shown while its face selects.
+    #[template_child]
+    pub(super) select_check: TemplateChild<gtk::CheckButton>,
+    /// The swatch of the alarm's colour, shown where it has one.
+    #[template_child]
+    pub(super) swatch: TemplateChild<gtk::Box>,
     /// The title: the name, snoozed or missed.
     #[template_child]
     pub(super) title: TemplateChild<gtk::Label>,

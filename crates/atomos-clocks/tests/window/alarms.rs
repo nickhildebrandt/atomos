@@ -279,7 +279,6 @@ fn set_up_and_added() {
     assert_eq!(item.days_label(), "Mon, Fri");
     assert!(item.repeating());
     assert_eq!(item.title(), "Wake");
-    assert!(item.titled());
     // Tuesday 09:41 to Friday 11:30.
     assert_eq!(
         face.toast_title().as_deref(),
@@ -825,7 +824,8 @@ fn listed() {
     assert!(!items[0].active() && !items[0].missed());
     assert!(items[1].active() && items[1].repeating());
     assert_eq!(items[1].days_label(), "Weekdays");
-    assert!(items[2].active() && !items[2].titled());
+    assert!(items[2].active());
+    assert_eq!(items[2].title(), "Alarm", "an alarm without a name");
     assert!(items[3].missed(), "its ringing ended unanswered");
     assert_eq!(
         window.alarm().toast_title(),

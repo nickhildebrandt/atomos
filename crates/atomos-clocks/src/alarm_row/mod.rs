@@ -4,19 +4,23 @@
 //! the days it repeats on, a switch and a button that removes it (GNOME
 //! Clocks 51.0's `Alarm.Row`, `src/alarm-row.vala`, `data/ui/alarm-row.ui`).
 //!
-//! Activating the row edits the alarm and the button removes it, the
-//! face's actions (`alarm.edit`, `alarm.remove`) with the alarm's
-//! identifier. The switch and the delete button have accessible names
-//! (F28), and a missed alarm is said in the title's words and by the row's
-//! `invalid` state, not by red alone (F29).
+//! The row has the one shape of the four lists (decision 0267,
+//! [`crate::overview`]): its title in the alarm's colour, beside its
+//! swatch. Activating the row edits the alarm (the face's), and the button
+//! removes it, the face's `alarm.remove` with the alarm's identifier. The
+//! switch and the delete button have accessible names (F28), and a missed
+//! alarm is said in the title's words and by the row's `invalid` state,
+//! not by red alone (F29).
 
 mod imp;
 
+use atomos_clocks_model::colour::Colour;
 use glib::prelude::*;
 use gtk::prelude::*;
 use gtk::subclass::prelude::*;
 
 use crate::alarm_item::AlarmItem;
+use crate::colour;
 
 glib::wrapper! {
     /// A row of the alarms.
@@ -39,14 +43,13 @@ impl AlarmRow {
         let Some(item) = self.item() else {
             return;
         };
-        let target = Some(item.identifier().to_variant());
-        self.set_action_target_value(target.as_ref());
-        imp.delete_button.set_action_target_value(target.as_ref());
+        imp.delete_button
+            .set_action_target_value(Some(&item.identifier().to_variant()));
         item.bind_property("active", &*imp.toggle, "active")
             .bidirectional()
             .sync_create()
             .build();
-        for property in ["active", "missed"] {
+        for property in ["active", "missed", "colour"] {
             let handler = item.connect_notify_local(
                 Some(property),
                 glib::clone!(
@@ -66,12 +69,16 @@ impl AlarmRow {
     // A mirror, not a binding: style classes and accessible states have no
     // property to bind (R4.5).
     fn style(&self, item: &AlarmItem) {
+        let imp = self.imp();
+        let tint = Colour::of_word(&item.colour());
+        colour::apply(&*imp.content, tint);
+        imp.swatch.set_visible(tint.is_some());
         if item.active() {
             self.add_css_class("active");
         } else {
             self.remove_css_class("active");
         }
-        let title = &self.imp().title;
+        let title = &imp.title;
         if item.missed() {
             title.add_css_class("error");
             self.update_state(&[gtk::accessible::State::Invalid(
@@ -81,5 +88,19 @@ impl AlarmRow {
             title.remove_css_class("error");
             self.reset_state(gtk::AccessibleState::Invalid);
         }
+    }
+}
+
+impl AlarmRow {
+    /// The check that selects the alarm.
+    #[must_use]
+    pub fn select_check(&self) -> gtk::CheckButton {
+        self.imp().select_check.get()
+    }
+
+    /// The button that removes the alarm.
+    #[must_use]
+    pub fn delete_button(&self) -> gtk::Button {
+        self.imp().delete_button.get()
     }
 }

@@ -40,13 +40,10 @@ pub struct AlarmItem {
     /// Whether it repeats.
     #[property(get)]
     pub(super) repeating: Cell<bool>,
-    /// The title its row shows: its name, snoozed or missed; possibly
-    /// empty.
+    /// The title its row shows: its name, snoozed or missed; "Alarm"
+    /// where it has none of them.
     #[property(get)]
     pub(super) title: RefCell<String>,
-    /// Whether it has a title.
-    #[property(get)]
-    pub(super) titled: Cell<bool>,
     /// Whether it is on.
     #[property(get, set = Self::set_active)]
     pub(super) active: Cell<bool>,
@@ -59,6 +56,12 @@ pub struct AlarmItem {
     /// Whether it rang unanswered.
     #[property(get)]
     pub(super) missed: Cell<bool>,
+    /// Its colour's word, empty for none ([`atomos_clocks_model::colour`]).
+    #[property(get)]
+    pub(super) colour: RefCell<String>,
+    /// Whether it is selected, while its face selects.
+    #[property(get, set)]
+    pub(super) selected: Cell<bool>,
     /// The service it is the service's alarm of, which every change is
     /// asked of.
     pub(super) service: RefCell<Option<AlarmService>>,
@@ -76,11 +79,12 @@ impl Default for AlarmItem {
             days_label: RefCell::default(),
             repeating: Cell::default(),
             title: RefCell::default(),
-            titled: Cell::default(),
             active: Cell::default(),
             ringing: Cell::default(),
             snoozing: Cell::default(),
             missed: Cell::default(),
+            colour: RefCell::default(),
+            selected: Cell::default(),
             service: RefCell::default(),
         }
     }

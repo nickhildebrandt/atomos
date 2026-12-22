@@ -23,8 +23,9 @@ use atomos_clocks_model::record::{self, Value};
 use atomos_clocks_model::stopwatch::{LAP_LIMIT, State};
 
 /// The keys an entry's first byte chooses from: every key of the three
-/// records, and one of none (`colour`, kept at its index so that the
-/// corpus's entries keep their keys).
+/// records -- `colour` among them, which was a key of none before the
+/// label colours (decision 0267) and keeps its index, so that the corpus's
+/// entries keep their keys.
 const KEYS: [&str; 21] = [
     "id",
     "name",

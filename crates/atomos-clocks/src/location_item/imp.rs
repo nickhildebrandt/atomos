@@ -23,9 +23,6 @@ pub struct LocationItem {
     /// Its zone and its difference to the local time.
     #[property(get)]
     pub(super) description: RefCell<String>,
-    /// Whether it is chosen: to be added, or added already.
-    #[property(get, set)]
-    pub(super) selected: Cell<bool>,
     /// Whether a clock of it exists already.
     #[property(get)]
     pub(super) added: Cell<bool>,

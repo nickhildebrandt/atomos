@@ -10,8 +10,14 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=1; plural=0;\n"
 
-msgid "Add A_larm…"
-msgstr "Alarm _Ekle…"
+msgid "No Alarms"
+msgstr ""
+
+msgid "Add A_larm"
+msgstr "Alarm _Ekle"
+
+msgid "Select"
+msgstr ""
 
 msgid "Repeats"
 msgstr "Yinelemeler"
@@ -22,7 +28,6 @@ msgstr "Alarmı Etkinleştir"
 msgid "Delete"
 msgstr "Sil"
 
-#. Translators: Tooltip for the + button
 msgid "New Alarm"
 msgstr "Yeni Alarm"
 
@@ -43,6 +48,9 @@ msgstr "Dakika"
 
 msgid "Name"
 msgstr "Ad"
+
+msgid "Colour"
+msgstr ""
 
 msgid "Alarm Sound"
 msgstr "Alarm Sesi"
@@ -65,6 +73,7 @@ msgstr "Zaman"
 msgid "Difference"
 msgstr "Fark"
 
+#. Translators: Tooltip for the + button
 msgid "Add World Clock"
 msgstr "Dünya Saati Ekle"
 
@@ -92,10 +101,10 @@ msgstr "_Ertele"
 msgid "No Stopwatches"
 msgstr ""
 
-msgid "_New Stopwatch"
+msgid "_Add Stopwatch"
 msgstr ""
 
-msgid "_Rename…"
+msgid "_Edit…"
 msgstr ""
 
 msgid "_Copy Laps"
@@ -122,11 +131,14 @@ msgstr "Başla"
 msgid "Pause"
 msgstr "Duraklat"
 
-msgid "St_art"
-msgstr "_Başlat"
+msgid "New Stopwatch"
+msgstr ""
 
-msgid "Title…"
-msgstr "Başlık…"
+msgid "No Timers"
+msgstr ""
+
+msgid "_Add Timer"
+msgstr ""
 
 msgid "Quick Start"
 msgstr "Hızlı Başlat"
@@ -201,11 +213,11 @@ msgstr "Zamanlayıcı Belirle"
 msgid "Seconds"
 msgstr "Saniye"
 
-msgid "Title"
-msgstr "Başlık"
-
 msgid "New Timer"
 msgstr "Yeni Zamanlayıcı"
+
+msgid "_Start"
+msgstr ""
 
 msgid "Clocks"
 msgstr "Saatler"
@@ -225,6 +237,9 @@ msgstr "_Kronometre"
 msgid "_Timer"
 msgstr "_Zamanlayıcı"
 
+msgid "Select _All"
+msgstr ""
+
 msgid "Clock"
 msgstr "Saat"
 
@@ -234,8 +249,11 @@ msgstr ""
 msgid "Alarm Ringing"
 msgstr "Alarm Çalıyor"
 
-msgid "_Add World Clock…"
-msgstr "Dünya Saati _Ekle…"
+msgid "No World Clocks"
+msgstr ""
+
+msgid "_Add World Clock"
+msgstr "Dünya Saati _Ekle"
 
 msgid "Sunrise"
 msgstr "Gün doğumu"
@@ -620,9 +638,11 @@ msgstr "Saatler _Hakkında"
 msgid "Print version information and exit"
 msgstr "Sürüm bilgisini yazdır ve çık"
 
-#. Translators: Tooltip for the + button
-msgid "Add Location"
-msgstr "Konum Ekle"
+msgid "Edit Timer"
+msgstr ""
+
+msgid "Timer"
+msgstr ""
 
 msgid "Edit Alarm"
 msgstr "Alarmı Düzenle"
@@ -661,11 +681,13 @@ msgstr "_Tur"
 msgid "R_esume"
 msgstr "_Sürdür"
 
+msgid "St_art"
+msgstr "_Başlat"
+
 msgid "_Clear"
 msgstr "_Temizle"
 
-#. Translators: Tooltip for the + button
-msgid "New Stopwatch"
+msgid "Edit Stopwatch"
 msgstr ""
 
 #. Translators: %s is how many laps a stopwatch took, such as 3.
@@ -673,16 +695,78 @@ msgid "%s lap"
 msgid_plural "%s laps"
 msgstr[0] ""
 
-msgid "Rename Stopwatch"
+msgid "Fastest"
 msgstr ""
 
-msgid "_Rename"
-msgstr ""
-
-msgid "Stopwatch deleted"
+msgid "Slowest"
 msgstr ""
 
 msgid "_Undo"
+msgstr ""
+
+#. Translators: %s is how many were deleted, such as 3.
+msgid "%s world clock deleted"
+msgid_plural "%s world clocks deleted"
+msgstr[0] ""
+
+#. Translators: %s is how many were deleted, such as 3.
+msgid "%s alarm deleted"
+msgid_plural "%s alarms deleted"
+msgstr[0] ""
+
+#. Translators: %s is how many were deleted, such as 3.
+msgid "%s stopwatch deleted"
+msgid_plural "%s stopwatches deleted"
+msgstr[0] ""
+
+#. Translators: %s is how many were deleted, such as 3.
+msgid "%s timer deleted"
+msgid_plural "%s timers deleted"
+msgstr[0] ""
+
+#. Translators: %s is how many items are selected, such as 3.
+msgid "%s Selected"
+msgid_plural "%s Selected"
+msgstr[0] ""
+
+msgctxt "label colour"
+msgid "None"
+msgstr ""
+
+msgctxt "label colour"
+msgid "Blue"
+msgstr ""
+
+msgctxt "label colour"
+msgid "Teal"
+msgstr ""
+
+msgctxt "label colour"
+msgid "Green"
+msgstr ""
+
+msgctxt "label colour"
+msgid "Yellow"
+msgstr ""
+
+msgctxt "label colour"
+msgid "Orange"
+msgstr ""
+
+msgctxt "label colour"
+msgid "Red"
+msgstr ""
+
+msgctxt "label colour"
+msgid "Pink"
+msgstr ""
+
+msgctxt "label colour"
+msgid "Purple"
+msgstr ""
+
+msgctxt "label colour"
+msgid "Slate"
 msgstr ""
 
 msgid "Laps copied"
@@ -741,6 +825,14 @@ msgstr "Kronometre Bölümüne Git"
 msgctxt "shortcut window"
 msgid "Go to the Timer Section"
 msgstr "Zamanlayıcı Bölümüne Git"
+
+msgctxt "shortcut window"
+msgid "Select All"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Delete the Selected Items"
+msgstr ""
 
 msgctxt "shortcut window"
 msgid "World Clocks"

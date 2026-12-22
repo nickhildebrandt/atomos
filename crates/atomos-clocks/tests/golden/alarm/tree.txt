@@ -10,18 +10,20 @@ Window AtomosClocksWindow [named]
                   TabPanel AdwViewStackPage [named]
                   TabPanel AdwViewStackPage [named]
                     Generic AtomosClocksAlarmFace
-                      Group GtkStack
-                        TabPanel GtkStackPage
-                          Group AdwStatusPage [named] [described]
-                            Generic GtkScrolledWindow
-                              Generic GtkViewport
-                                Generic GtkBox
-                                  Group AdwClamp
-                                    Generic GtkBox
-                                      Presentation GtkImage
-                                  Button GtkButton "Add A_larm\u{2026}" [named]
-                                    Label GtkLabel "Add A_larm\u{2026}" [named]
-                        TabPanel GtkStackPage
+                      Group AdwViewStack
+                        TabPanel AdwViewStackPage
+                          Generic AtomosKitEmptyState
+                            Group AdwStatusPage [named] [described]
+                              Generic GtkScrolledWindow
+                                Generic GtkViewport
+                                  Generic GtkBox
+                                    Group AdwClamp
+                                      Generic GtkBox
+                                        Presentation GtkImage
+                                        Label GtkLabel "No Alarms" [named]
+                                    Button GtkButton "Add A_larm" [named]
+                                      Label GtkLabel "Add A_larm" [named]
+                        TabPanel AdwViewStackPage
                   TabPanel AdwViewStackPage [named]
                   TabPanel AdwViewStackPage [named]
                 Group GtkRevealer
@@ -78,6 +80,8 @@ Window AtomosClocksWindow [named]
                                     TabPanel GtkStackPage
                             Generic AdwGizmo
                               Generic GtkBox
+                                ToggleButton GtkToggleButton [named]
+                                  Presentation GtkImage
                                 Button GtkMenuButton [named]
                                   ToggleButton GtkToggleButton [named]
                                     Generic GtkBox
@@ -95,3 +99,5 @@ Window AtomosClocksWindow [named]
                       Generic AdwViewSwitcherBar
                         Generic GtkActionBar
                           Group GtkRevealer
+                      Generic GtkActionBar
+                        Group GtkRevealer

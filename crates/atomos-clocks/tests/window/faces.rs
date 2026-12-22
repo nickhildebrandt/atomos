@@ -13,7 +13,6 @@ use atomos_clocks::messages::DOMAIN;
 use atomos_clocks::panel::Panel;
 use atomos_clocks::settings::keys as setting;
 use atomos_clocks::window::Window;
-use atomos_clocks_model::timer::Timer;
 use atomos_desktop_kit::{program, shortcuts, window_state};
 use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::{accessibility, picture, translations};
@@ -234,8 +233,9 @@ fn faces_switched() {
     next.destroy();
 }
 
-/// The header's button, its name the face's, on the timers only beside a
-/// timer; `win.new` opens each face's dialog, and adds a stopwatch.
+/// The header's "+", on every face, named by what it adds -- the same
+/// words as the face's empty page -- and `win.new` opens each face's
+/// dialog.
 fn header() {
     let window = window("world");
     let button = header_button(&window);
@@ -245,40 +245,25 @@ fn header() {
             .is_visible()
             .then(|| button.tooltip_text().map(|text| text.to_string()))
     };
-    assert_eq!(named("world"), Some(Some("Add Location".to_owned())));
-    act(&window, "win.new", None);
-    assert!(window.visible_dialog().is_some(), "the location dialog");
-    window.visible_dialog().iter().for_each(|dialog| {
-        dialog.force_close();
-    });
-    settled();
-    assert_eq!(named("alarm"), Some(Some("New Alarm".to_owned())));
-    act(&window, "win.new", None);
-    assert!(window.visible_dialog().is_some(), "the alarm dialog");
-    window.visible_dialog().iter().for_each(|dialog| {
-        dialog.force_close();
-    });
-    settled();
-    assert_eq!(named("stopwatch"), Some(Some("New Stopwatch".to_owned())));
-    let before = window.stopwatch().stopwatches().len();
-    window.activate_new();
-    settled();
-    assert!(
-        window.visible_dialog().is_none(),
-        "a stopwatch has no dialog"
-    );
-    assert_eq!(window.stopwatch().stopwatches().len(), before + 1);
-    assert_eq!(named("timer"), None, "no timer, no button");
-    window.timer().start(&Timer::new(60, String::new()));
-    settled();
-    assert!(window.timer().has_timers(), "the timer starts");
-    assert!(button.is_visible());
-    assert_eq!(button.tooltip_text().as_deref(), Some("New Timer"));
-    act(&window, "win.new", None);
-    assert!(window.visible_dialog().is_some(), "the timer dialog");
-    window.visible_dialog().iter().for_each(|dialog| {
-        dialog.force_close();
-    });
+    for (face, words, dialog) in [
+        ("world", "Add World Clock", "AtomosClocksLocationDialog"),
+        ("alarm", "New Alarm", "AtomosClocksAlarmSetup"),
+        (
+            "stopwatch",
+            "New Stopwatch",
+            "AtomosClocksStopwatchSetupDialog",
+        ),
+        ("timer", "New Timer", "AtomosClocksTimerSetupDialog"),
+    ] {
+        assert_eq!(named(face), Some(Some(words.to_owned())), "{face}");
+        act(&window, "win.new", None);
+        let shown = window
+            .visible_dialog()
+            .unwrap_or_else(|| panic!("no dialog on {face}"));
+        assert_eq!(shown.type_().name(), dialog);
+        shown.force_close();
+        settled();
+    }
     window.destroy();
 }
 

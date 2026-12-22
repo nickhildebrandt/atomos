@@ -3,20 +3,22 @@
 //! The dialog that adds a world clock (GNOME Clocks 51.0's
 //! `World.LocationDialog`, `src/world-location-dialog.vala`,
 //! `data/ui/world-location-dialog.ui`): a search entry over the table of
-//! places, at most twelve results, one of which is chosen and added.
+//! places, the dialog's whole width, and at most twelve results; the one a
+//! person activates is added, and the dialog closes, as the owner's brief
+//! asks after GNOME Clocks main, whose sources this port did not read
+//! (decision 0267) -- 51.0 chose a row first and added it by an Add button
+//! in the header, beside Cancel.
 //!
-//! The results are `atomos-places`' ranked search (F9, F10, D32), named in the
-//! user's language. A place that has a clock already is marked and cannot
+//! The results are `atomos-places`' ranked search (F9, F10, D32), named
+//! in the user's language. A place that has a clock already is marked and cannot
 //! be chosen a second time (F11); upstream let it be toggled and added
-//! again. Escape does not close the search bar, as upstream; it closes the
-//! dialog.
+//! again. Escape closes the dialog.
 
 mod imp;
 
+use adw::prelude::*;
 use atomos_places::SEARCH_LIMIT;
-use glib::prelude::*;
 use glib::subclass::prelude::*;
-use gtk::prelude::*;
 
 use crate::clock::Clock;
 use crate::location_item::LocationItem;
@@ -51,17 +53,19 @@ impl LocationDialog {
         // Typing anywhere in the dialog goes to the entry (upstream's
         // capture on the dialog, so that Tab keeps the input).
         imp.location_entry.set_key_capture_widget(Some(self));
+        // Escape in the entry stops its search, which closes the dialog.
+        imp.location_entry.connect_stop_search(glib::clone!(
+            #[weak(rename_to = dialog)]
+            self,
+            move |_| {
+                dialog.close();
+            }
+        ));
         imp.location_entry.connect_search_changed(glib::clone!(
             #[weak(rename_to = dialog)]
             self,
             move |entry| dialog.search(&entry.text())
         ));
-        // Escape would close the search bar; it is kept open.
-        imp.search_bar.connect_search_mode_enabled_notify(|bar| {
-            if !bar.is_search_mode() {
-                bar.set_search_mode(true);
-            }
-        });
         imp.listbox.connect_row_activated(glib::clone!(
             #[weak(rename_to = dialog)]
             self,
@@ -74,7 +78,6 @@ impl LocationDialog {
                 }
             }
         ));
-        self.set_chosen(None);
     }
 
     /// The store of the results.
@@ -93,24 +96,17 @@ impl LocationDialog {
             .collect()
     }
 
-    /// The result chosen, if any.
-    #[must_use]
-    pub fn chosen(&self) -> Option<LocationItem> {
-        self.imp().chosen.borrow().clone()
-    }
-
     /// The name of the page shown: `empty`, `none` or `results`.
     #[must_use]
     pub fn page(&self) -> Option<glib::GString> {
         self.imp().stack.visible_child_name()
     }
 
-    /// Searches for `text`, as typed into the entry; nothing is chosen
-    /// afterwards. The results are shown once their zones are read, off the
-    /// main thread (R12.4); a search typed over is aborted (R12.3).
+    /// Searches for `text`, as typed into the entry. The results are shown
+    /// once their zones are read, off the main thread (R12.4); a search
+    /// typed over is aborted (R12.3).
     pub fn search(&self, text: &str) {
         let imp = self.imp();
-        self.set_chosen(None);
         let found = places::table()
             .map_or_default(|table| table.search(text, &messages::place_name, SEARCH_LIMIT));
         let empty = text.is_empty();
@@ -157,34 +153,10 @@ impl LocationDialog {
         self.imp().searching.borrow().is_some()
     }
 
-    /// Chooses `item`, or unchooses it when it is chosen already; a place
-    /// that has a clock cannot be chosen.
+    /// Chooses `item`: says it is to be added, with its identifier; a
+    /// place that has a clock cannot be chosen.
     pub fn choose(&self, item: &LocationItem) {
-        if item.added() {
-            return;
-        }
-        let chosen = self.chosen();
-        if let Some(chosen) = &chosen {
-            chosen.set_selected(false);
-        }
-        if chosen.as_ref() == Some(item) {
-            self.set_chosen(None);
-        } else {
-            item.set_selected(true);
-            self.set_chosen(Some(item.clone()));
-        }
-    }
-
-    /// Keeps the chosen result, and "Add" sensitive only with one.
-    fn set_chosen(&self, item: Option<LocationItem>) {
-        self.action_set_enabled("location.add", item.is_some());
-        self.imp().chosen.replace(item);
-    }
-
-    /// Adds the chosen result, where there is one: says so with its
-    /// identifier (`location.add`, which is enabled only with a choice).
-    pub fn add(&self) {
-        if let Some(item) = self.chosen() {
+        if !item.added() {
             self.emit_by_name::<()>("location-added", &[&item.identifier()]);
         }
     }

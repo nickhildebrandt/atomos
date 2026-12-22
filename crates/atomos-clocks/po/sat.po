@@ -10,8 +10,14 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=3; plural=n==1 ? 0 : n==2 ? 1 : 2;\n"
 
-msgid "Add A_larm…"
-msgstr "ᱮ_ᱞᱟᱨᱢ ᱥᱮᱞᱮᱫ ᱢᱮ..."
+msgid "No Alarms"
+msgstr ""
+
+msgid "Add A_larm"
+msgstr "ᱮ_ᱞᱟᱨᱢ ᱥᱮᱞᱮᱫ ᱢᱮ"
+
+msgid "Select"
+msgstr ""
 
 msgid "Repeats"
 msgstr "ᱜᱚᱦᱨᱟᱣ"
@@ -22,7 +28,6 @@ msgstr "ᱟᱞᱨᱟᱢ ᱮᱢ ᱪᱷᱚ"
 msgid "Delete"
 msgstr "ᱢᱮᱴᱟᱣ"
 
-#. Translators: Tooltip for the + button
 msgid "New Alarm"
 msgstr "ᱱᱟᱶᱟ ᱟᱞᱨᱟᱢ"
 
@@ -43,6 +48,9 @@ msgstr "ᱴᱤᱯᱤᱡ"
 
 msgid "Name"
 msgstr "ᱧᱩᱛᱩᱢ"
+
+msgid "Colour"
+msgstr ""
 
 msgid "Alarm Sound"
 msgstr "ᱟᱞᱨᱟᱢ ᱥᱟᱰᱮ"
@@ -65,6 +73,7 @@ msgstr "ᱥᱚᱢᱚᱭ"
 msgid "Difference"
 msgstr "ᱵᱷᱮᱜᱟᱨ"
 
+#. Translators: Tooltip for the + button
 msgid "Add World Clock"
 msgstr "ᱡᱮᱜᱮᱛ ᱜᱷᱚᱰᱤ ᱥᱮᱞᱮᱫ ᱢᱮ"
 
@@ -92,10 +101,10 @@ msgstr "ᱟᱨ ᱠᱟᱹᱡ"
 msgid "No Stopwatches"
 msgstr ""
 
-msgid "_New Stopwatch"
+msgid "_Add Stopwatch"
 msgstr ""
 
-msgid "_Rename…"
+msgid "_Edit…"
 msgstr ""
 
 msgid "_Copy Laps"
@@ -122,11 +131,14 @@ msgstr "ᱮᱛᱦᱮᱵ"
 msgid "Pause"
 msgstr "ᱛᱷᱩᱢ"
 
-msgid "St_art"
-msgstr "ᱮᱛᱦᱚᱵ"
+msgid "New Stopwatch"
+msgstr ""
 
-msgid "Title…"
-msgstr "ᱧᱩᱛᱩᱢ…"
+msgid "No Timers"
+msgstr ""
+
+msgid "_Add Timer"
+msgstr ""
 
 msgid "Quick Start"
 msgstr "ᱞᱚᱜᱚᱱ ᱮᱛᱦᱚᱵ"
@@ -201,11 +213,11 @@ msgstr "ᱴᱟᱭᱢᱚᱨ ᱥᱮᱴ ᱢᱮ"
 msgid "Seconds"
 msgstr "ᱴᱤᱡ"
 
-msgid "Title"
-msgstr "ᱧᱩᱛᱩᱢ"
-
 msgid "New Timer"
 msgstr "ᱱᱟᱶᱟ ᱴᱟᱭᱢᱚᱨ"
+
+msgid "_Start"
+msgstr ""
 
 msgid "Clocks"
 msgstr "ᱜᱷᱚᱲᱤ"
@@ -225,6 +237,9 @@ msgstr "ᱥᱴᱚᱯᱣᱟᱪ"
 msgid "_Timer"
 msgstr "ᱴᱟᱭᱢᱚᱨ"
 
+msgid "Select _All"
+msgstr ""
+
 msgid "Clock"
 msgstr "ᱜᱷᱩᱲᱤ"
 
@@ -234,8 +249,11 @@ msgstr ""
 msgid "Alarm Ringing"
 msgstr "ᱟᱞᱟᱨᱟᱢ ᱥᱟᱰᱮ ᱠᱟᱱᱟ"
 
-msgid "_Add World Clock…"
-msgstr "ᱡᱮᱜᱮᱛ ᱜᱷᱚᱰᱤ ᱥᱮᱞᱮᱫ ᱢᱮ..."
+msgid "No World Clocks"
+msgstr ""
+
+msgid "_Add World Clock"
+msgstr "ᱡᱮᱜᱮᱛ ᱜᱷᱚᱰᱤ ᱥᱮᱞᱮᱫ ᱢᱮ"
 
 msgid "Sunrise"
 msgstr "ᱵᱮᱲᱟ ᱨᱟᱠᱟᱵ"
@@ -635,9 +653,11 @@ msgstr "ᱜᱷᱚᱲᱤ ᱵᱚᱵᱚᱛ"
 msgid "Print version information and exit"
 msgstr "ᱵᱷᱟᱨᱥᱚᱱ ᱵᱤᱵᱨᱚᱬ ᱪᱷᱟᱯᱟᱭ ᱢᱮ ᱟᱨ ᱚᱰᱚᱠᱚᱜ ᱢᱮ"
 
-#. Translators: Tooltip for the + button
-msgid "Add Location"
-msgstr "ᱡᱟᱭᱜᱟ ᱥᱮᱞᱮᱫ ᱢᱮ"
+msgid "Edit Timer"
+msgstr ""
+
+msgid "Timer"
+msgstr ""
 
 msgid "Edit Alarm"
 msgstr "ᱟᱞᱟᱨᱟᱢ ᱥᱟᱯᱲᱟᱣ ᱢᱮ"
@@ -676,11 +696,13 @@ msgstr "ᱞᱮᱯ"
 msgid "R_esume"
 msgstr "ᱞᱟᱦᱟ"
 
+msgid "St_art"
+msgstr "ᱮᱛᱦᱚᱵ"
+
 msgid "_Clear"
 msgstr "ᱯᱷᱟᱨᱪᱟᱭ"
 
-#. Translators: Tooltip for the + button
-msgid "New Stopwatch"
+msgid "Edit Stopwatch"
 msgstr ""
 
 #. Translators: %s is how many laps a stopwatch took, such as 3.
@@ -690,16 +712,88 @@ msgstr[0] ""
 msgstr[1] ""
 msgstr[2] ""
 
-msgid "Rename Stopwatch"
+msgid "Fastest"
 msgstr ""
 
-msgid "_Rename"
-msgstr ""
-
-msgid "Stopwatch deleted"
+msgid "Slowest"
 msgstr ""
 
 msgid "_Undo"
+msgstr ""
+
+#. Translators: %s is how many were deleted, such as 3.
+msgid "%s world clock deleted"
+msgid_plural "%s world clocks deleted"
+msgstr[0] ""
+msgstr[1] ""
+msgstr[2] ""
+
+#. Translators: %s is how many were deleted, such as 3.
+msgid "%s alarm deleted"
+msgid_plural "%s alarms deleted"
+msgstr[0] ""
+msgstr[1] ""
+msgstr[2] ""
+
+#. Translators: %s is how many were deleted, such as 3.
+msgid "%s stopwatch deleted"
+msgid_plural "%s stopwatches deleted"
+msgstr[0] ""
+msgstr[1] ""
+msgstr[2] ""
+
+#. Translators: %s is how many were deleted, such as 3.
+msgid "%s timer deleted"
+msgid_plural "%s timers deleted"
+msgstr[0] ""
+msgstr[1] ""
+msgstr[2] ""
+
+#. Translators: %s is how many items are selected, such as 3.
+msgid "%s Selected"
+msgid_plural "%s Selected"
+msgstr[0] ""
+msgstr[1] ""
+msgstr[2] ""
+
+msgctxt "label colour"
+msgid "None"
+msgstr ""
+
+msgctxt "label colour"
+msgid "Blue"
+msgstr ""
+
+msgctxt "label colour"
+msgid "Teal"
+msgstr ""
+
+msgctxt "label colour"
+msgid "Green"
+msgstr ""
+
+msgctxt "label colour"
+msgid "Yellow"
+msgstr ""
+
+msgctxt "label colour"
+msgid "Orange"
+msgstr ""
+
+msgctxt "label colour"
+msgid "Red"
+msgstr ""
+
+msgctxt "label colour"
+msgid "Pink"
+msgstr ""
+
+msgctxt "label colour"
+msgid "Purple"
+msgstr ""
+
+msgctxt "label colour"
+msgid "Slate"
 msgstr ""
 
 msgid "Laps copied"
@@ -758,6 +852,14 @@ msgstr "ᱥᱴᱚᱯᱣᱟᱪ ᱥᱮᱠᱥᱚᱱ ᱨᱮ ᱥᱮᱱᱚᱜ ᱢᱮ"
 msgctxt "shortcut window"
 msgid "Go to the Timer Section"
 msgstr "ᱚᱠᱛᱚ ᱛᱷᱚᱠ ᱨᱮ ᱥᱮᱱᱚᱜ ᱢᱮ"
+
+msgctxt "shortcut window"
+msgid "Select All"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Delete the Selected Items"
+msgstr ""
 
 msgctxt "shortcut window"
 msgid "World Clocks"

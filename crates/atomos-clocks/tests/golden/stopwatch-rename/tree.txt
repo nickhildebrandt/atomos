@@ -59,26 +59,55 @@ Window AtomosClocksWindow [named]
                   Group GtkRevealer
                     Generic GtkWindowHandle
                       Generic GtkBox
-    AlertDialog AdwAlertDialog [named] [described]
+    Dialog AtomosClocksStopwatchSetupDialog [named]
       Generic AdwBreakpointBin
         Generic AdwFloatingSheet
           Generic GtkWindowHandle
           Generic AdwGizmo
             Generic AdwBreakpointBin
-              Generic AdwGizmo
-                Generic GtkWindowHandle
-                  Generic GtkBox
-                    Generic GtkScrolledWindow
-                      Generic GtkViewport
+              Group AdwToolbarView
+                Group AdwPreferencesPage [described]
+                  Generic GtkScrolledWindow
+                    Generic GtkViewport
+                      Group AdwClamp
                         Generic GtkBox
-                          Generic AdwGizmo
-                            Label GtkLabel "Rename Stopwatch" [named]
-                          Generic AdwBin
-                            TextBox GtkEntry "" [named]
-                              None GtkText ""
-                                Label GtkLabel "Name" [named]
-                    Generic AdwGizmo
-                      Button GtkButton "_Cancel" [named]
-                        Label GtkLabel "_Cancel" [named]
-                      Button GtkButton "_Rename" [named]
-                        Label GtkLabel "_Rename" [named]
+                          Group AdwPreferencesGroup
+                            Generic GtkBox
+                              Generic GtkBox
+                                List GtkListBox [named] [described]
+                                  ListItem AdwEntryRow "" [named]
+                                    Generic GtkBox
+                                      Generic AdwGizmo
+                                        Label GtkLabel "Name" [named]
+                                        Label GtkLabel "Name" [named]
+                                        TextBox GtkText "" [named]
+                                  ComboBox AdwComboRow [named] [described]
+                                    Generic GtkBox
+                                      Generic GtkBox
+                                        Label GtkLabel "Colour" [named]
+                                      Generic GtkBox
+                                        List GtkListView
+                                          ListItem GtkListItemWidget
+                                            Generic GtkBox
+                                              Label GtkLabel "None" [named]
+                                        Generic GtkBox
+                                          Presentation GtkImage
+                Group GtkRevealer
+                  Generic GtkWindowHandle
+                    Generic GtkBox
+                      Group AdwHeaderBar
+                        Generic GtkWindowHandle
+                          Generic GtkCenterBox
+                            Generic AdwGizmo
+                              Generic GtkBox
+                                Button GtkButton "_Cancel" [named]
+                                  Label GtkLabel "_Cancel" [named]
+                            Generic AdwBin
+                              Label GtkLabel "Edit Stopwatch" [named]
+                            Generic AdwGizmo
+                              Generic GtkBox
+                                Button GtkButton "_Done" [named]
+                                  Label GtkLabel "_Done" [named]
+                Group GtkRevealer
+                  Generic GtkWindowHandle
+                    Generic GtkBox

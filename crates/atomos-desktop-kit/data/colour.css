@@ -1,0 +1,104 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+
+/* Label colours (src/colour.rs, the rulebook's R23.16): under a widget
+ * marked colour-<word>, the item's title (.coloured) is written, and its
+ * swatch (.colour-swatch) filled, in libadwaita's accent colour of that
+ * word -- its --accent-<word> variable, libadwaita 1.6's palette -- in the
+ * standalone form libadwaita writes its own accent as text in:
+ * --standalone-color-oklab holds the Oklab lightness to 0.5 at most in the
+ * light style and 0.85 at least in the dark one. */
+.colour-swatch {
+  min-width: 12px;
+  min-height: 12px;
+  border-radius: 9999px;
+}
+
+.colour-blue .coloured,
+.colour-blue.coloured {
+  color: oklab(from var(--accent-blue) var(--standalone-color-oklab));
+}
+
+.colour-blue .colour-swatch,
+.colour-blue.colour-swatch {
+  background-color: oklab(from var(--accent-blue) var(--standalone-color-oklab));
+}
+
+.colour-teal .coloured,
+.colour-teal.coloured {
+  color: oklab(from var(--accent-teal) var(--standalone-color-oklab));
+}
+
+.colour-teal .colour-swatch,
+.colour-teal.colour-swatch {
+  background-color: oklab(from var(--accent-teal) var(--standalone-color-oklab));
+}
+
+.colour-green .coloured,
+.colour-green.coloured {
+  color: oklab(from var(--accent-green) var(--standalone-color-oklab));
+}
+
+.colour-green .colour-swatch,
+.colour-green.colour-swatch {
+  background-color: oklab(from var(--accent-green) var(--standalone-color-oklab));
+}
+
+.colour-yellow .coloured,
+.colour-yellow.coloured {
+  color: oklab(from var(--accent-yellow) var(--standalone-color-oklab));
+}
+
+.colour-yellow .colour-swatch,
+.colour-yellow.colour-swatch {
+  background-color: oklab(from var(--accent-yellow) var(--standalone-color-oklab));
+}
+
+.colour-orange .coloured,
+.colour-orange.coloured {
+  color: oklab(from var(--accent-orange) var(--standalone-color-oklab));
+}
+
+.colour-orange .colour-swatch,
+.colour-orange.colour-swatch {
+  background-color: oklab(from var(--accent-orange) var(--standalone-color-oklab));
+}
+
+.colour-red .coloured,
+.colour-red.coloured {
+  color: oklab(from var(--accent-red) var(--standalone-color-oklab));
+}
+
+.colour-red .colour-swatch,
+.colour-red.colour-swatch {
+  background-color: oklab(from var(--accent-red) var(--standalone-color-oklab));
+}
+
+.colour-pink .coloured,
+.colour-pink.coloured {
+  color: oklab(from var(--accent-pink) var(--standalone-color-oklab));
+}
+
+.colour-pink .colour-swatch,
+.colour-pink.colour-swatch {
+  background-color: oklab(from var(--accent-pink) var(--standalone-color-oklab));
+}
+
+.colour-purple .coloured,
+.colour-purple.coloured {
+  color: oklab(from var(--accent-purple) var(--standalone-color-oklab));
+}
+
+.colour-purple .colour-swatch,
+.colour-purple.colour-swatch {
+  background-color: oklab(from var(--accent-purple) var(--standalone-color-oklab));
+}
+
+.colour-slate .coloured,
+.colour-slate.coloured {
+  color: oklab(from var(--accent-slate) var(--standalone-color-oklab));
+}
+
+.colour-slate .colour-swatch,
+.colour-slate.colour-swatch {
+  background-color: oklab(from var(--accent-slate) var(--standalone-color-oklab));
+}

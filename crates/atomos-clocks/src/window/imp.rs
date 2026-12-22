@@ -47,6 +47,24 @@ pub struct Window {
     /// The main menu's button.
     #[template_child]
     pub(super) menu_button: TemplateChild<gtk::MenuButton>,
+    /// The header bar: the view switcher its title, or the count selected.
+    #[template_child]
+    pub(super) header_bar: TemplateChild<adw::HeaderBar>,
+    /// The header's view switcher, its title where the window is wide.
+    #[template_child]
+    pub(super) switcher: TemplateChild<adw::ViewSwitcher>,
+    /// The bottom view switcher.
+    #[template_child]
+    pub(super) switcher_bar: TemplateChild<adw::ViewSwitcherBar>,
+    /// The toggle of the selection.
+    #[template_child]
+    pub(super) select_button: TemplateChild<gtk::ToggleButton>,
+    /// Select All and Delete, while the face selects.
+    #[template_child]
+    pub(super) selection_bar: TemplateChild<gtk::ActionBar>,
+    /// The title while the face selects: how many items are selected.
+    pub(super) selection_title: OnceCell<adw::WindowTitle>,
+
     /// The four faces.
     #[template_child]
     pub(super) stack: TemplateChild<adw::ViewStack>,
@@ -120,6 +138,10 @@ impl ObjectSubclass for Window {
             );
             class.add_shortcut(&shortcut);
         }
+        class.install_action("win.select-all", None, |window, _, _| window.select_all());
+        class.install_action("win.delete-selected", None, |window, _, _| {
+            window.delete_selected();
+        });
     }
 
     fn instance_init(object: &glib::subclass::InitializingObject<Self>) {

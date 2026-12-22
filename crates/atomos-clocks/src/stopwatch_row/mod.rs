@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! A row of the list of stopwatches (new in the port: upstream had one
-//! stopwatch, the owner asked for several, 2026-12-20): the stopwatch's
-//! name where it has one, its time, how many laps it took, and Lap and
-//! Start or Pause. Activated, the row opens the stopwatch's page.
+//! stopwatch, the owner asked for several, 2026-12-20), in the one shape of
+//! the four lists (decision 0267, [`crate::overview`]): the stopwatch's
+//! title -- its name, or "Stopwatch" -- in its colour beside its swatch,
+//! its time, how many laps it took, and Lap, Start or Pause and Delete.
+//! Activated, the row opens the stopwatch's page.
 //!
 //! The row redraws a running stopwatch's time on every frame while it is
 //! shown, and not at all otherwise, as upstream's face did; the icon
@@ -12,8 +14,10 @@
 mod imp;
 
 use adw::prelude::*;
+use atomos_clocks_model::colour::Colour;
 use glib::subclass::prelude::*;
 
+use crate::colour;
 use crate::stopwatch_item::StopwatchItem;
 
 glib::wrapper! {
@@ -41,13 +45,15 @@ impl StopwatchRow {
         item.bind_property("time", &*imp.time_label, "label")
             .sync_create()
             .build();
-        item.bind_property("name", &*imp.name_label, "label")
+        item.bind_property("title", &*imp.name_label, "label")
             .sync_create()
             .build();
         item.bind_property("laps-label", &*imp.laps_label, "label")
             .sync_create()
             .build();
-        for property in ["running", "paused", "name", "laps-label"] {
+        imp.delete_button
+            .set_action_target_value(Some(&item.identifier().to_variant()));
+        for property in ["running", "paused", "title", "laps-label", "colour"] {
             item.connect_notify_local(
                 Some(property),
                 glib::clone!(
@@ -61,7 +67,7 @@ impl StopwatchRow {
     }
 
     /// Shows the stopwatch's state: Start or Pause, Lap enabled while it
-    /// runs, the name and the laps where there are any, and its name to a
+    /// runs, the laps where there are any, its colour, and its title to a
     /// screen reader.
     //
     // A mirror, not a binding: which page the stack shows, which labels
@@ -73,7 +79,9 @@ impl StopwatchRow {
         imp.start_stack
             .set_visible_child_name(if running { "pause" } else { "start" });
         self.action_set_enabled("stopwatch-row.lap", running);
-        imp.name_label.set_visible(!item.name().is_empty());
+        let tint = Colour::of_word(&item.colour());
+        colour::apply(&*imp.content, tint);
+        imp.swatch.set_visible(tint.is_some());
         imp.laps_label.set_visible(!item.laps_label().is_empty());
         self.update_property(&[gtk::accessible::Property::Label(&item.title())]);
         self.follow();
@@ -102,5 +110,19 @@ impl StopwatchRow {
     #[must_use]
     pub fn is_ticking(&self) -> bool {
         self.imp().ticking.borrow().is_some()
+    }
+}
+
+impl StopwatchRow {
+    /// The check that selects the stopwatch.
+    #[must_use]
+    pub fn select_check(&self) -> gtk::CheckButton {
+        self.imp().select_check.get()
+    }
+
+    /// The button that deletes the stopwatch.
+    #[must_use]
+    pub fn delete_button(&self) -> gtk::Button {
+        self.imp().delete_button.get()
     }
 }

@@ -10,8 +10,14 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=n != 1;\n"
 
-msgid "Add A_larm…"
+msgid "No Alarms"
+msgstr ""
+
+msgid "Add A_larm"
 msgstr "…ਅਲਾਰਮ ਨੂੰ ਜੋੜੋ(_l)"
+
+msgid "Select"
+msgstr ""
 
 msgid "Repeats"
 msgstr "ਦੁਹਰਾਓ"
@@ -22,7 +28,6 @@ msgstr "ਅਲਾਰਮ ਨੂੰ ਸਮਰੱਥ ਕਰੋ"
 msgid "Delete"
 msgstr "ਹਟਾਓ"
 
-#. Translators: Tooltip for the + button
 msgid "New Alarm"
 msgstr "ਨਵਾਂ ਅਲਾਰਮ"
 
@@ -43,6 +48,9 @@ msgstr ""
 
 msgid "Name"
 msgstr "ਨਾਂ"
+
+msgid "Colour"
+msgstr ""
 
 msgid "Alarm Sound"
 msgstr ""
@@ -65,6 +73,7 @@ msgstr "ਸਮਾਂ"
 msgid "Difference"
 msgstr "ਫ਼ਰਕ"
 
+#. Translators: Tooltip for the + button
 msgid "Add World Clock"
 msgstr ""
 
@@ -92,10 +101,10 @@ msgstr ""
 msgid "No Stopwatches"
 msgstr ""
 
-msgid "_New Stopwatch"
+msgid "_Add Stopwatch"
 msgstr ""
 
-msgid "_Rename…"
+msgid "_Edit…"
 msgstr ""
 
 msgid "_Copy Laps"
@@ -122,11 +131,14 @@ msgstr "ਸ਼ੁਰੂ"
 msgid "Pause"
 msgstr "ਵਿਰਾਮ"
 
-msgid "St_art"
-msgstr "ਸ਼ੁਰੂ(_a)"
+msgid "New Stopwatch"
+msgstr ""
 
-msgid "Title…"
-msgstr "ਟਾਈਟਲ…"
+msgid "No Timers"
+msgstr ""
+
+msgid "_Add Timer"
+msgstr ""
 
 msgid "Quick Start"
 msgstr "ਫ਼ੌਰੀ ਸ਼ੁਰੂ"
@@ -201,11 +213,11 @@ msgstr "ਟਾਈਮਰ ਸੈੱਟ ਕਰੋ"
 msgid "Seconds"
 msgstr ""
 
-msgid "Title"
-msgstr "ਟਾਈਟਲ"
-
 msgid "New Timer"
 msgstr "ਨਵਾਂ ਟਾਈਮਰ"
+
+msgid "_Start"
+msgstr ""
 
 msgid "Clocks"
 msgstr "ਘੜੀਆਂ"
@@ -225,6 +237,9 @@ msgstr "ਸਟਾਪਵਾਚ(_S)"
 msgid "_Timer"
 msgstr "ਟਾਈਮਰ(_T)"
 
+msgid "Select _All"
+msgstr ""
+
 msgid "Clock"
 msgstr "ਘੜੀ"
 
@@ -234,7 +249,10 @@ msgstr ""
 msgid "Alarm Ringing"
 msgstr "ਅਲਾਰਮ ਵੱਜ ਰਿਹਾ ਹੈ"
 
-msgid "_Add World Clock…"
+msgid "No World Clocks"
+msgstr ""
+
+msgid "_Add World Clock"
 msgstr "…ਸੰਸਾਰ ਘੜੀ ਨੂੰ ਜੋੜੋ(_A)"
 
 msgid "Sunrise"
@@ -628,9 +646,11 @@ msgstr "ਘੜੀਆਂ ਬਾਰੇ(_A)"
 msgid "Print version information and exit"
 msgstr "ਵਰਜ਼ਨ ਜਾਣਕਾਰੀ ਛਾਪੋ ਅਤੇ ਬੰਦ ਕਰੋ"
 
-#. Translators: Tooltip for the + button
-msgid "Add Location"
-msgstr "ਟਿਕਾਣੇ ਨੂੰ ਜੋੜੋ"
+msgid "Edit Timer"
+msgstr ""
+
+msgid "Timer"
+msgstr ""
 
 msgid "Edit Alarm"
 msgstr "ਅਲਾਰਮ ਸੋਧ"
@@ -669,11 +689,13 @@ msgstr "ਚੱਕਰ(_L)"
 msgid "R_esume"
 msgstr "ਮੁੜ-ਚਾਲੂ(_e)"
 
+msgid "St_art"
+msgstr "ਸ਼ੁਰੂ(_a)"
+
 msgid "_Clear"
 msgstr "ਮਿਟਾਓ(_C)"
 
-#. Translators: Tooltip for the + button
-msgid "New Stopwatch"
+msgid "Edit Stopwatch"
 msgstr ""
 
 #. Translators: %s is how many laps a stopwatch took, such as 3.
@@ -682,16 +704,83 @@ msgid_plural "%s laps"
 msgstr[0] ""
 msgstr[1] ""
 
-msgid "Rename Stopwatch"
+msgid "Fastest"
 msgstr ""
 
-msgid "_Rename"
-msgstr ""
-
-msgid "Stopwatch deleted"
+msgid "Slowest"
 msgstr ""
 
 msgid "_Undo"
+msgstr ""
+
+#. Translators: %s is how many were deleted, such as 3.
+msgid "%s world clock deleted"
+msgid_plural "%s world clocks deleted"
+msgstr[0] ""
+msgstr[1] ""
+
+#. Translators: %s is how many were deleted, such as 3.
+msgid "%s alarm deleted"
+msgid_plural "%s alarms deleted"
+msgstr[0] ""
+msgstr[1] ""
+
+#. Translators: %s is how many were deleted, such as 3.
+msgid "%s stopwatch deleted"
+msgid_plural "%s stopwatches deleted"
+msgstr[0] ""
+msgstr[1] ""
+
+#. Translators: %s is how many were deleted, such as 3.
+msgid "%s timer deleted"
+msgid_plural "%s timers deleted"
+msgstr[0] ""
+msgstr[1] ""
+
+#. Translators: %s is how many items are selected, such as 3.
+msgid "%s Selected"
+msgid_plural "%s Selected"
+msgstr[0] ""
+msgstr[1] ""
+
+msgctxt "label colour"
+msgid "None"
+msgstr ""
+
+msgctxt "label colour"
+msgid "Blue"
+msgstr ""
+
+msgctxt "label colour"
+msgid "Teal"
+msgstr ""
+
+msgctxt "label colour"
+msgid "Green"
+msgstr ""
+
+msgctxt "label colour"
+msgid "Yellow"
+msgstr ""
+
+msgctxt "label colour"
+msgid "Orange"
+msgstr ""
+
+msgctxt "label colour"
+msgid "Red"
+msgstr ""
+
+msgctxt "label colour"
+msgid "Pink"
+msgstr ""
+
+msgctxt "label colour"
+msgid "Purple"
+msgstr ""
+
+msgctxt "label colour"
+msgid "Slate"
 msgstr ""
 
 msgid "Laps copied"
@@ -750,6 +839,14 @@ msgstr "ਸਟਾਪ-ਵਾਚ ਭਾਗ ਉੱਤੇ ਜਾਓ"
 msgctxt "shortcut window"
 msgid "Go to the Timer Section"
 msgstr "ਟਾਈਮਰ ਭਾਗ ਉੱਤੇ ਜਾਓ"
+
+msgctxt "shortcut window"
+msgid "Select All"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Delete the Selected Items"
+msgstr ""
 
 msgctxt "shortcut window"
 msgid "World Clocks"

@@ -24,11 +24,20 @@ pub struct TimerItem {
     #[property(get)]
     pub(super) identifier: RefCell<String>,
     /// Its title, possibly empty.
-    #[property(get, set = Self::set_name)]
+    #[property(get)]
     pub(super) name: RefCell<String>,
+    /// Its colour's word, empty for none ([`atomos_clocks_model::colour`]).
+    #[property(get)]
+    pub(super) colour: RefCell<String>,
+    /// Whether it is selected, while its face selects.
+    #[property(get, set)]
+    pub(super) selected: Cell<bool>,
     /// What remains, as its row writes it.
     #[property(get)]
     pub(super) countdown: RefCell<String>,
+    /// Its whole duration, as its row writes it under the countdown.
+    #[property(get)]
+    pub(super) duration_label: RefCell<String>,
     /// Whether it counts down.
     #[property(get)]
     pub(super) running: Cell<bool>,
@@ -58,7 +67,10 @@ impl Default for TimerItem {
             clock: OnceCell::new(),
             identifier: RefCell::default(),
             name: RefCell::default(),
+            colour: RefCell::default(),
+            selected: Cell::default(),
             countdown: RefCell::default(),
+            duration_label: RefCell::default(),
             running: Cell::default(),
             paused: Cell::default(),
             stopped: Cell::new(true),
@@ -71,19 +83,6 @@ impl Default for TimerItem {
 }
 
 impl TimerItem {
-    /// Retitles the timer, from its row's entry: shown at once, and asked
-    /// of the service.
-    fn set_name(&self, name: String) {
-        if *self.name.borrow() == name {
-            return;
-        }
-        self.timer.borrow_mut().name.clone_from(&name);
-        self.name.replace(name);
-        let item = self.obj();
-        item.notify_name();
-        item.retitled();
-    }
-
     /// Shows or hides its countdown, from its row.
     fn set_visible(&self, visible: bool) {
         if self.visible.replace(visible) != visible {

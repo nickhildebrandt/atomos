@@ -383,13 +383,14 @@ pub fn quit(application: &adw::Application) {
 /// The kit's own stylesheet: what the widgets it draws need of libadwaita
 /// 1.7 -- the shortcuts dialog's key caps, which libadwaita styles only
 /// inside a deprecated widget; the operations indicator, the sidebar and
-/// the path bar, which are newer than 1.7 or GNOME apps' own -- one file
-/// per component.
+/// the path bar, which are newer than 1.7 or GNOME apps' own; the label
+/// colours of an item a person names -- one file per component.
 pub const STYLESHEET: &str = concat!(
     include_str!("../data/kit.css"),
     include_str!("../data/operations.css"),
     include_str!("../data/sidebar.css"),
     include_str!("../data/location.css"),
+    include_str!("../data/colour.css"),
 );
 
 /// The kit's stylesheet and then the program's put on every display the

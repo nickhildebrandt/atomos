@@ -44,19 +44,46 @@
             </style>
           </object>
         </child>
+        <!-- The lap's number, and under it its mark among the laps (new in
+             the port, decision 0267), so that the row is no wider. -->
         <child>
-          <object class="GtkLabel" id="index_label">
-            <binding name="label">
-              <lookup name="index-label" type="AtomosClocksLapItem">
-                <lookup name="item">AtomosClocksLapRow</lookup>
-              </lookup>
-            </binding>
-            <property name="halign">end</property>
+          <object class="GtkBox">
+            <property name="orientation">vertical</property>
             <property name="valign">center</property>
-            <property name="width-chars">3</property>
-            <style>
-              <class name="dimmed"/>
-            </style>
+            <child>
+              <object class="GtkLabel" id="index_label">
+                <binding name="label">
+                  <lookup name="index-label" type="AtomosClocksLapItem">
+                    <lookup name="item">AtomosClocksLapRow</lookup>
+                  </lookup>
+                </binding>
+                <property name="halign">end</property>
+                <property name="valign">center</property>
+                <property name="width-chars">3</property>
+                <style>
+                  <class name="dimmed"/>
+                </style>
+              </object>
+            </child>
+            <child>
+              <object class="GtkLabel" id="mark_label">
+                <binding name="label">
+                  <lookup name="mark" type="AtomosClocksLapItem">
+                    <lookup name="item">AtomosClocksLapRow</lookup>
+                  </lookup>
+                </binding>
+                <binding name="visible">
+                  <lookup name="marked" type="AtomosClocksLapItem">
+                    <lookup name="item">AtomosClocksLapRow</lookup>
+                  </lookup>
+                </binding>
+                <property name="halign">end</property>
+                <style>
+                  <class name="caption-heading"/>
+                  <class name="dimmed"/>
+                </style>
+              </object>
+            </child>
           </object>
         </child>
       </object>

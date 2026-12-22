@@ -6,10 +6,12 @@ use std::cell::{Cell, OnceCell, RefCell};
 use std::sync::LazyLock;
 
 use adw::subclass::prelude::*;
+use atomos_desktop_kit::empty_state::EmptyState;
+use glib::prelude::*;
 use glib::subclass::Signal;
-use gtk::prelude::*;
 
 use crate::clock::Clock;
+use crate::selection::Selection;
 use crate::world_item::WorldItem;
 
 /// The world face's subclass.
@@ -19,10 +21,6 @@ pub struct WorldFace {
     /// The empty page or the list.
     #[template_child]
     pub(super) stack: TemplateChild<adw::ViewStack>,
-    /// The empty page: the machine's own time, and the button that adds a
-    /// clock.
-    #[template_child]
-    pub(super) empty_view: TemplateChild<adw::StatusPage>,
     /// The list of clocks.
     #[template_child]
     pub(super) listbox: TemplateChild<gtk::ListBox>,
@@ -34,6 +32,8 @@ pub struct WorldFace {
     pub(super) reading: RefCell<Vec<glib::JoinHandle<()>>>,
     /// How many of them have not answered yet.
     pub(super) pending: Cell<u32>,
+    /// Whether it selects, and how many of its items are selected.
+    pub(super) selection: Selection,
 }
 
 #[glib::object_subclass]
@@ -43,18 +43,12 @@ impl ObjectSubclass for WorldFace {
     type ParentType = adw::Bin;
 
     fn class_init(class: &mut Self::Class) {
+        EmptyState::ensure_type();
         class.bind_template();
         class.install_action(
             "world.show",
             Some(glib::VariantTy::STRING),
-            |face, _, place| {
-                if let Some(item) = place
-                    .and_then(glib::Variant::str)
-                    .and_then(|place| face.item(place))
-                {
-                    face.emit_by_name::<()>("show-standalone", &[&item]);
-                }
-            },
+            |face, _, place| face.show(place.and_then(glib::Variant::str).unwrap_or_default()),
         );
         class.install_action(
             "world.remove",

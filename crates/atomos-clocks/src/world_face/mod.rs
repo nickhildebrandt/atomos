@@ -11,30 +11,29 @@
 //! "current location" clock, from `GeoClue`, is not ported (R1.4: no
 //! location service).
 //!
-//! Without it, upstream's page with no clock shows a globe and the button
-//! that adds one, and nothing of the time: the automatic clock was the
-//! one that showed the time here. The machine's own time needs no location
-//! service -- its zone is the clock's -- so the empty page says it: the
-//! time, in the user's format, as its title, and the day of the week as its
-//! description, both read anew at every tick of the clock (a departure,
-//! the porting specification's section 8).
+//! The list has the one shape of the four (decision 0267,
+//! [`crate::overview`]): without a clock, the kit's empty state, as every
+//! list's -- the owner, 2026-12-22, in place of the machine's own time this
+//! page showed before; activating a row shows its clock on the standalone
+//! page, or selects it while the face selects; clocks deleted come back by
+//! the toast's Undo where they were.
 
 mod imp;
 
 use adw::prelude::*;
 use adw::subclass::prelude::*;
-use atomos_clocks_model::clock_face;
 use atomos_desktop_kit::journal;
 use atomos_journal::Priority;
 use atomos_places::Place;
 
 use crate::clock::Clock;
 use crate::location_dialog::LocationDialog;
+use crate::selection::Selection;
 use crate::settings::{self, keys};
 use crate::world_item::WorldItem;
 use crate::world_row::WorldRow;
 use crate::zones::{self, Located};
-use crate::{binding, places};
+use crate::{binding, messages, overview, places};
 
 glib::wrapper! {
     /// The world clocks.
@@ -56,9 +55,26 @@ impl WorldFace {
             "offset",
         )));
         let ordered = gtk::SortListModel::new(Some(clocks.clone()), Some(sorter));
-        imp.listbox
-            .bind_model(Some(&ordered), |item| binding::row_of(item, WorldRow::new));
-        self.show_local(clock);
+        let selection = imp.selection.clone();
+        imp.listbox.bind_model(Some(&ordered), move |item| {
+            binding::row_of(item, |item: &WorldItem| {
+                let row = WorldRow::new(item);
+                selection.join(item, &row.select_check(), &row.delete_button());
+                row
+            })
+        });
+        imp.listbox.connect_row_activated(glib::clone!(
+            #[weak(rename_to = face)]
+            self,
+            move |_, row| {
+                if let Some(item) = row.downcast_ref::<WorldRow>().and_then(WorldRow::item) {
+                    face.imp()
+                        .selection
+                        .activated(&item, || face.show(&item.identifier()));
+                }
+            }
+        ));
+        self.imp().selection.follow(&clocks);
         clocks
             .bind_property("n-items", &*imp.stack, "visible-child-name")
             .transform_to(|_, count: u32| Some(if count == 0 { "empty" } else { "clocks" }))
@@ -185,14 +201,62 @@ impl WorldFace {
         imp.reading.borrow_mut().push(reading);
     }
 
-    /// Removes the clock of the place `identifier`.
-    pub fn remove(&self, identifier: &str) {
-        if let Some(clocks) = self.imp().clocks.get() {
-            clocks.retain(|item| {
-                item.downcast_ref::<WorldItem>()
-                    .is_none_or(|item| item.identifier() != identifier)
-            });
+    /// Shows the clock of the place `identifier` on the standalone page
+    /// (`world.show`, or activating its row), where there is one.
+    pub fn show(&self, identifier: &str) {
+        if let Some(item) = self.item(identifier) {
+            self.emit_by_name::<()>("show-standalone", &[&item]);
         }
+    }
+
+    /// Removes the clock of the place `identifier` (its row's delete
+    /// button).
+    pub fn remove(&self, identifier: &str) {
+        if let Some(item) = self.item(identifier) {
+            drop(self.delete(&[item]));
+        }
+    }
+
+    /// Deletes `items`, in a toast that offers Undo while it shows, which
+    /// brings them back where they were -- but a place added again since,
+    /// which a place is not twice (F11); the toast, where the face is in a
+    /// window.
+    #[must_use]
+    pub fn delete(&self, items: &[WorldItem]) -> Option<adw::Toast> {
+        let clocks = self.imp().clocks.get()?.clone();
+        let taken = overview::take_out(&clocks, items);
+        if taken.is_empty() {
+            return None;
+        }
+        overview::offer_undo(
+            self,
+            messages::WORLD_CLOCKS_DELETED,
+            taken.len(),
+            glib::clone!(
+                #[weak]
+                clocks,
+                move || overview::put_back(&clocks, &absent(&clocks, &taken))
+            ),
+            || {},
+        )
+    }
+
+    /// Deletes the clocks selected.
+    pub fn delete_selected(&self) {
+        let selected = self.imp().clocks.get().map_or_default(overview::selected);
+        drop(self.delete(&selected));
+    }
+
+    /// Whether it selects, and how many of its items are selected.
+    #[must_use]
+    pub fn selection(&self) -> Selection {
+        self.imp().selection.clone()
+    }
+
+    /// The store the face selects in; none before it is ready.
+    #[must_use]
+    pub fn store(&self) -> Option<gio::ListStore> {
+        self.imp().clocks.get().cloned()
     }
 
     /// Writes the clocks' places to the settings, in the order they were
@@ -202,24 +266,10 @@ impl WorldFace {
         settings::written(settings.set_strv(keys::WORLD_CLOCKS, identifiers));
     }
 
-    /// Reads every clock at `clock`'s time, and the machine's own.
+    /// Reads every clock at `clock`'s time.
     fn update(&self, clock: &Clock) {
-        self.show_local(clock);
         for item in self.clocks() {
             item.update(clock);
-        }
-    }
-
-    /// Writes the machine's own time at `clock`'s on the empty page: the
-    /// time as its title, the day of the week as its description.
-    fn show_local(&self, clock: &Clock) {
-        let (time, day) = local(clock);
-        let page = &self.imp().empty_view;
-        if page.title() != time {
-            page.set_title(&time);
-        }
-        if page.description().as_deref() != Some(day.as_str()) {
-            page.set_description(Some(&day));
         }
     }
 
@@ -240,18 +290,6 @@ impl WorldFace {
         dialog.present(Some(self));
         Some(dialog)
     }
-}
-
-/// The machine's own time at `clock`'s, as the empty page writes it: the
-/// time in the user's format, without its seconds, and the name of the day
-/// of the week in the locale's words.
-fn local(clock: &Clock) -> (String, String) {
-    let now = clock.now();
-    let words = clock.words();
-    let time = clock_face::written(now.time(), clock.format(), false, &words);
-    let day =
-        words.names[usize::from(now.weekday().to_monday_zero_offset().unsigned_abs())].clone();
-    (time, day)
 }
 
 /// The place `identifier` of the table; none, said to the journal, where the
@@ -279,6 +317,20 @@ fn made((place, zone): Located, clock: &Clock) -> Option<WorldItem> {
             );
         })
         .ok()
+}
+
+/// The clocks of `taken` whose places `clocks` holds none of.
+fn absent(clocks: &gio::ListStore, taken: &[(u32, WorldItem)]) -> Vec<(u32, WorldItem)> {
+    taken
+        .iter()
+        .filter(|(_, item)| {
+            clocks
+                .iter::<WorldItem>()
+                .flatten()
+                .all(|clock| clock.identifier() != item.identifier())
+        })
+        .cloned()
+        .collect()
 }
 
 #[cfg(test)]

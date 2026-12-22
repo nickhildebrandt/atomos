@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! The setup of a new timer (GNOME Clocks 51.0's `Timer.Setup`,
-//! `src/timer-setup.vala`, `data/ui/timer-setup.ui`): the quick starts,
-//! hours, minutes and seconds, and a title.
+//! `src/timer-setup.vala`, `data/ui/timer-setup.ui`): the quick starts and
+//! hours, minutes and seconds. The name and the colour are the dialog's
+//! rows (decision 0267).
 //!
 //! A number typed into the minutes or the seconds beyond 59 is carried
 //! into the larger fields, the hours holding 99 at most; upstream's
@@ -35,6 +36,9 @@ impl TimerSetup {
                 spin.set_text(&format!("{:02}", spin.value_as_int()));
                 glib::Propagation::Stop
             });
+            // Writes the value with its zeros now; the signal comes with
+            // the next change.
+            spin.set_text(&format!("{:02}", spin.value_as_int()));
             spin.connect_changed(glib::clone!(
                 #[weak(rename_to = setup)]
                 self,
@@ -118,10 +122,10 @@ impl TimerSetup {
         )
     }
 
-    /// The timer the fields describe, stopped, with the title.
+    /// The timer the fields describe, stopped, without a name.
     #[must_use]
     pub fn timer(&self) -> Timer {
-        Timer::new(self.duration(), self.imp().title_entry.text().to_string())
+        Timer::new(self.duration(), String::new())
     }
 
     /// Calls `then` with the duration whenever it changes.

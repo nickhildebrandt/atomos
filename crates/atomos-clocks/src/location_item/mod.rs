@@ -36,7 +36,7 @@ impl LocationItem {
         clock: &Clock,
         added: bool,
     ) -> Self {
-        let item: Self = glib::Object::builder().property("selected", added).build();
+        let item: Self = glib::Object::new();
         let imp = item.imp();
         imp.identifier.replace(place.identifier.to_owned());
         imp.name.replace(messages::place_name(&place.name));

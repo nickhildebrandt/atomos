@@ -7,12 +7,14 @@
 	padding: 6px;
 }
 
-/* alarms */
-
-.alarm-time {
-	font-size: 2.5em;
+/* The one row shape of the four lists (new in the port, decision 0267):
+   the time under the title, as large as a heading allows at 360 px. */
+.overview-time {
+	font-size: 1.8em;
 	font-weight: 300;
 }
+
+/* alarms */
 
 .clocks-ampm-toggle-button,
 .clocks-secondary-standalone-label {
@@ -53,21 +55,9 @@
 	padding: 0px 7px;
 }
 
-.timer-countdown {
-	font-size: 40pt;
-	font-weight: 300;
-}
-
 /* Stopwatch Panel */
 .lap-time {
 	font-weight: bold;
-}
-
-/* A row of the list of stopwatches: its time, as large as a heading allows
-   at 360 px (new in the port). */
-.stopwatch-row-time {
-	font-size: 1.8em;
-	font-weight: 300;
 }
 
 .stopped-stopwatch label,
@@ -115,8 +105,7 @@
 }
 
 .clock-time {
-	font-size: 2em;
-	padding: 0.2em 0.5em;
+	padding: 0.1em 0.5em;
 	border-radius: 1em;
 	color: oklab(from var(--pill-color) var(--standalone-color-oklab));
 	background-color: color-mix(in srgb, var(--pill-color) 25%, transparent);

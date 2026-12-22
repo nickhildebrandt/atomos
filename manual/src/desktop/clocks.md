@@ -11,32 +11,66 @@ rewritten in Rust. A switcher at the top of the window, or at its bottom
 where the window is narrow, chooses one of its four sections, **World**,
 **Alarms**, **Stopwatch** and **Timer**.
 
+The four sections are lists of one shape. Each row shows a title, a time
+large and a line under it; then the row's own buttons; then a small round
+delete button. A section with nothing in it shows what is missing and one
+button that adds the first, **Add World Clock**, **Add Alarm**, **Add
+Stopwatch** or **Add Timer**. The **+** button at the left of the header
+bar, or Ctrl+N, does the same in any section.
+
+## Delete, select and undo
+
+The delete button of a row deletes its world clock, alarm, stopwatch or
+timer at once. A message says what was deleted, and its **Undo** brings
+it back where it was while the message shows: an alarm as it was set, a
+running timer or stopwatch still counting.
+
+To delete several at once, press the select button in the header bar, or
+Ctrl+A to select all of them. Each row shows a checkbox in place of its
+delete button, and the header bar says how many are selected. Select a
+row, or its checkbox, to select it or not. The bar at the bottom has
+**Select All** and **Delete**; the Delete key deletes the selected ones
+too, in one message with **Undo**. Escape, the select button, or another
+section ends the selection, and nothing stays selected. In a section
+with nothing in it, the select button is dimmed.
+
+## Name and colour
+
+An alarm, a stopwatch or a timer can have a name and a colour, chosen in
+the dialog that adds it and changed in the dialog that edits it. The
+colours are the nine accent colours of the desktop -- blue, teal, green,
+yellow, orange, red, pink, purple and slate -- or none. A coloured item's
+name is written in its colour, with a small round dot of it before the
+name. The colours are drawn readable on the light and the dark style
+alike, and a colour only helps you find an item: its name and time still
+say what it is. World clocks have no colour.
+
 ## Add a world clock
 
-With no world clock, World shows the time of the machine itself and the
-day of the week, beside **Add World Clock**.
-
-In World, press **Add World Clock**, or Ctrl+N, and type the name of a
-city, or of its state or country. The places come from a table installed with the app, the cities of
-GNOME's location database, so the search needs no network connection;
-their names are shown in your language where it has them. Choose a place
-to add its clock. Each clock shows the time there, the day where it is
-another than yours, Yesterday or Tomorrow, and how far it is ahead or
-behind. Its colour follows
-the sun: day, twilight or night.
+In World, press **+**, or **Add World Clock** while there is none, and
+type the name of a city, or of its state or country, into the search at
+the top of the dialog. The places come from a table installed with the
+app, the cities of GNOME's location database, so the search needs no
+network connection; their names are shown in your language where it has
+them. Choose a place to add its clock; the dialog closes. Each clock
+shows the time there, the day where it is another than yours, Yesterday
+or Tomorrow, and how far it is ahead or behind. Its colour follows the
+sun: day, twilight or night.
 
 Select a clock to see it large, with the times of sunrise and sunset
-there. Escape goes back to the list. The delete button of a row removes
-its clock.
+there. Escape goes back to the list.
 
 ## Set an alarm
 
-In Alarms, press **Add Alarm**, or Ctrl+N, and set:
+In Alarms, press **+**, or **Add Alarm**, or Ctrl+N, and set:
 
 - The hour and the minute.
 - The days it repeats on; an alarm with no day rings once.
 - A name, which the alarm shows when it rings.
-- Its sound, one of 22, or none.
+- A colour, or none.
+- Its sound, one of 22, or none. An alarm's sound begins quietly and
+  grows to its full volume over 30 seconds; a timer's sounds at full
+  volume at once.
 - How long it rings, and how long a snooze lasts: 1, 5, 10, 15, 20 or 30
   minutes.
 
@@ -62,18 +96,21 @@ that a change could not be made.
 
 ## Measure with stopwatches
 
-Stopwatch lists your stopwatches, one at first. **New Stopwatch**, or
-Ctrl+N, adds another, up to 100; several run at once. Each row shows the
-stopwatch's name, if it has one, its time and how many laps it took, with
-a **Lap** button and a **Start** or **Pause** button.
+Stopwatch lists your stopwatches, one at first. **+**, or Ctrl+N, opens a
+dialog to name a new one and choose its colour, and **Add** adds it, up
+to 100; several run at once. Each row shows the stopwatch's name, or
+Stopwatch, its time and how many laps it took, with a **Lap** button and
+a **Start** or **Pause** button.
 
 Select a row to open the stopwatch's page: its time large, and under it
 **Lap**, or **Reset** while it is paused, and **Start** or **Pause**. Each
 lap shows its time and its difference from the lap before, slower in red
-and faster in the accent colour; the newest is on top. A stopwatch keeps
-at most 10,000 laps. The menu of the page has:
+and faster in the accent colour; the newest is on top. From three laps
+on, the fastest lap is marked **Fastest**, and the slowest lap is marked
+**Slowest**. A
+stopwatch keeps at most 10,000 laps. The menu of the page has:
 
-- **Rename**, to give the stopwatch a name.
+- **Edit**, to change the stopwatch's name and colour.
 - **Copy Laps**, which copies the laps as a table that a spreadsheet
   pastes into cells: the lap, its time and the total, in your language's
   decimal format.
@@ -103,11 +140,14 @@ your stopwatches change.
 
 ## Count down with a timer
 
-In Timer, choose a duration from **Quick Start**, from one minute to an
-hour, or set hours, minutes and seconds, up to 99 hours, 59 minutes and 59
-seconds; give it a title if you like, and start it. Ctrl+N adds another
-timer, and several run at once. Each timer can be paused, started again,
-reset and deleted. A timer that ends rings and sends a notification.
+In Timer, press **+**, or **Add Timer**, or Ctrl+N. In the dialog, choose
+a duration from **Quick Start**, from one minute to an hour, or set
+hours, minutes and seconds, up to 99 hours, 59 minutes and 59 seconds;
+give it a name and a colour if you like, and press **Start**. Several
+timers run at once. Each row shows the time left and the timer's whole
+duration under it; a timer can be paused, started again, reset while it
+is paused, and deleted. Select a row to change its timer's name and
+colour. A timer that ends rings and sends a notification.
 Escape pauses every running timer. The alarm service keeps the timers,
 running ones too: a timer goes on counting when Clocks quits, and across
 a restart of the machine by the clock's time.
@@ -145,6 +185,8 @@ location service, and you add the places you want.
 | Alt+3 | Goes to Stopwatch |
 | Alt+4 | Goes to Timer |
 | Ctrl+N | Adds a world clock, an alarm, a stopwatch or a timer, in that section |
-| Escape | In Stopwatch, pauses every stopwatch, or on a stopwatch's page pauses, resets and goes back; in Timer, pauses every timer |
+| Ctrl+A | Selects every world clock, alarm, stopwatch or timer of the section |
+| Delete | Deletes the selected ones |
+| Escape | Ends a selection; else in Stopwatch, pauses every stopwatch, or on a stopwatch's page pauses, resets and goes back; in Timer, pauses every timer |
 
 Clocks has no settings of its own, and so no Preferences.

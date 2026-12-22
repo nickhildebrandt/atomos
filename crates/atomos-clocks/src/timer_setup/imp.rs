@@ -24,9 +24,6 @@ pub struct TimerSetup {
     /// The seconds.
     #[template_child]
     pub(super) s_spinbutton: TemplateChild<gtk::SpinButton>,
-    /// The title.
-    #[template_child]
-    pub(super) title_entry: TemplateChild<gtk::Entry>,
 }
 
 #[glib::object_subclass]

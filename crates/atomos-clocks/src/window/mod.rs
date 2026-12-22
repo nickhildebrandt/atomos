@@ -15,6 +15,13 @@
 //! them and the page of an alarm the service says rings, and says in a
 //! toast when the service did not make a change asked of it.
 //!
+//! Each face selects several items at once, GNOME's selection mode
+//! (decision 0267, [`crate::overview`]): the header's toggle, or Ctrl+A,
+//! which selects them all, starts it; while it lasts the header says how
+//! many are selected in place of the view switcher, "+" is hidden, and an
+//! action bar offers Select All and Delete (or the Delete key); Escape,
+//! the toggle or another face ends it.
+//!
 //! Escape is the face's (the stopwatches' and the timers') on the main
 //! page, and leaves the standalone page; on a stopwatch's page it is the
 //! stopwatch's, and leaves the page once the stopwatch is reset. The
@@ -34,7 +41,9 @@ use crate::alarm_item::AlarmItem;
 use crate::alarm_service::AlarmService;
 use crate::clock::Clock;
 use crate::messages::{self, translated};
+use crate::overview;
 use crate::panel::Panel;
+use crate::selection::Selection;
 use crate::settings::{self, keys};
 use crate::stopwatch_face::StopwatchFace;
 use crate::stopwatch_item::StopwatchItem;
@@ -140,23 +149,30 @@ impl Window {
             self,
             move |_| window.leave_ringing()
         ));
-        imp.timer.connect_notify_local(
-            Some("has-timers"),
-            glib::clone!(
-                #[weak(rename_to = window)]
-                self,
-                move |_, _| window.header()
-            ),
-        );
-        let keys = gtk::EventControllerKey::new();
-        keys.connect_key_pressed(glib::clone!(
+        imp.select_button.connect_toggled(glib::clone!(
             #[weak(rename_to = window)]
             self,
-            #[upgrade_or]
-            glib::Propagation::Proceed,
-            move |_, key, _, state| window.key_pressed(key, state)
+            move |button| window.set_selecting(button.is_active())
         ));
-        self.add_controller(keys);
+        imp.switcher_bar.connect_reveal_notify(glib::clone!(
+            #[weak(rename_to = window)]
+            self,
+            move |_| window.retitle()
+        ));
+        for panel in Panel::ALL {
+            let selection = self.selection(panel);
+            selection.connect_count_notify(glib::clone!(
+                #[weak(rename_to = window)]
+                self,
+                move |_| window.selection_changed()
+            ));
+            selection.connect_items_notify(glib::clone!(
+                #[weak(rename_to = window)]
+                self,
+                move |_| window.selectable()
+            ));
+        }
+        self.wire_keys();
         name_toggle(&imp.menu_button);
         let style = adw::StyleManager::for_display(&gtk::prelude::WidgetExt::display(self));
         style.connect_high_contrast_notify(glib::clone!(
@@ -166,6 +182,31 @@ impl Window {
         ));
         self.contrast(style.is_high_contrast());
         self.face_changed();
+    }
+
+    /// The window's own keys: Ctrl+A and Delete in the capture phase,
+    /// before any widget's own (`selection_key`), and Escape in the bubble
+    /// phase, after them (`key_pressed`).
+    fn wire_keys(&self) {
+        let selection_keys = gtk::EventControllerKey::new();
+        selection_keys.set_propagation_phase(gtk::PropagationPhase::Capture);
+        selection_keys.connect_key_pressed(glib::clone!(
+            #[weak(rename_to = window)]
+            self,
+            #[upgrade_or]
+            glib::Propagation::Proceed,
+            move |_, key, _, state| window.selection_key(key, state)
+        ));
+        self.add_controller(selection_keys);
+        let keys = gtk::EventControllerKey::new();
+        keys.connect_key_pressed(glib::clone!(
+            #[weak(rename_to = window)]
+            self,
+            #[upgrade_or]
+            glib::Propagation::Proceed,
+            move |_, key, _, state| window.key_pressed(key, state)
+        ));
+        self.add_controller(keys);
     }
 
     /// Shows the panel `settings` keep, and gives the window the size and
@@ -229,13 +270,23 @@ impl Window {
     /// The face changed: it is written, the header's "new" button follows
     /// it, and it takes the focus (`pane_changed`).
     fn face_changed(&self) {
+        self.set_selecting(false);
         let imp = self.imp();
         let panel = self.panel();
         if let Some(settings) = imp.settings.get() {
             settings::written(settings.set_string(keys::PANEL, panel.word()));
         }
         self.header();
+        self.selectable();
         self.face(panel).grab_focus();
+    }
+
+    /// Makes the header's select toggle sensitive where the face shown has
+    /// items to select, as GNOME's apps do, rather than letting it snap
+    /// back on an empty face.
+    fn selectable(&self) {
+        let items = self.selection(self.panel()).items();
+        self.imp().select_button.set_sensitive(items != 0);
     }
 
     /// The face of `panel`.
@@ -249,27 +300,153 @@ impl Window {
         }
     }
 
-    /// Shows the "new" button for the face, named by what it adds; the
-    /// timers have one only beside timers.
+    /// Names the "+" button by what it adds to the face shown, in
+    /// upstream's words, which its catalogues translate (R9.5): "Add World
+    /// Clock", and "New Alarm", "New Stopwatch" and "New Timer", the titles
+    /// of the dialogs the button opens.
     //
-    // A mirror, not a binding: the button's name follows the face shown,
-    // and its visibility the timer face's list as well (R4.5).
+    // A mirror, not a binding: the button's name follows the face shown
+    // (R4.5).
     fn header(&self) {
         let imp = self.imp();
-        let label = match self.panel() {
-            Panel::World => Some(messages::ADD_LOCATION),
-            Panel::Alarm => Some(messages::NEW_ALARM),
-            Panel::Stopwatch => Some(messages::NEW_STOPWATCH),
-            Panel::Timer => imp.timer.has_timers().then_some(messages::NEW_TIMER),
-        };
-        imp.new_button.set_visible(label.is_some());
-        self.action_set_enabled("win.new", label.is_some());
-        if let Some(label) = label {
-            let label = translated(label);
-            imp.new_button.set_tooltip_text(Some(&label));
-            imp.new_button
-                .update_property(&[gtk::accessible::Property::Label(&label)]);
+        let label = translated(match self.panel() {
+            Panel::World => messages::ADD_WORLD_CLOCK,
+            Panel::Alarm => messages::NEW_ALARM,
+            Panel::Stopwatch => messages::NEW_STOPWATCH,
+            Panel::Timer => messages::NEW_TIMER,
+        });
+        imp.new_button.set_tooltip_text(Some(&label));
+        imp.new_button
+            .update_property(&[gtk::accessible::Property::Label(&label)]);
+    }
+
+    /// The store the face shown selects in; none before the world clocks
+    /// are read.
+    fn selection_store(&self) -> Option<gio::ListStore> {
+        let imp = self.imp();
+        match self.panel() {
+            Panel::World => imp.world.store(),
+            Panel::Alarm => Some(imp.alarm.store()),
+            Panel::Stopwatch => Some(imp.stopwatch.selection_store()),
+            Panel::Timer => Some(imp.timer.store()),
         }
+    }
+
+    /// The selection of a face.
+    fn selection(&self, panel: Panel) -> Selection {
+        let imp = self.imp();
+        match panel {
+            Panel::World => imp.world.selection(),
+            Panel::Alarm => imp.alarm.selection(),
+            Panel::Stopwatch => imp.stopwatch.selection(),
+            Panel::Timer => imp.timer.selection(),
+        }
+    }
+
+    /// Whether the face shown selects.
+    #[must_use]
+    pub fn is_selecting(&self) -> bool {
+        self.selection(self.panel()).selecting()
+    }
+
+    /// Starts or ends the selection of the face shown: its rows' checks,
+    /// the header's count in place of the view switcher, "+" and `win.new`
+    /// out of reach, and the action bar; started or ended, nothing is
+    /// selected ([`Selection::follow`]). A face without items does not
+    /// select.
+    pub fn set_selecting(&self, on: bool) {
+        let imp = self.imp();
+        let on = on
+            && self
+                .selection_store()
+                .is_some_and(|store| store.n_items() != 0);
+        for panel in Panel::ALL {
+            let selection = self.selection(panel);
+            let selecting = on && panel == self.panel();
+            if selection.selecting() != selecting {
+                selection.set_selecting(selecting);
+            }
+        }
+        // Toggled back where the face does not select: that toggle asks
+        // the same again, which changes nothing.
+        imp.select_button.set_active(on);
+        imp.new_button.set_visible(!on);
+        self.action_set_enabled("win.new", !on);
+        imp.selection_bar.set_revealed(on);
+        imp.switcher_bar.set_visible(!on);
+        self.retitle();
+        self.selection_changed();
+    }
+
+    /// The header's title: the count while the face selects; else the view
+    /// switcher, where the window is wide enough that the breakpoints do
+    /// not reveal the bottom bar's, and the window's title where they do.
+    /// The breakpoints set the bottom bar alone, and the title follows it
+    /// here, so that a selection begun at one width and ended at another
+    /// leaves the header as the width asks.
+    fn retitle(&self) {
+        let imp = self.imp();
+        let title: Option<gtk::Widget> = if self.is_selecting() {
+            Some(self.selection_title().clone().upcast())
+        } else if imp.switcher_bar.reveals() {
+            None
+        } else {
+            Some(imp.switcher.get().upcast())
+        };
+        imp.header_bar.set_title_widget(title.as_ref());
+    }
+
+    /// The header's title while the face selects, made once.
+    fn selection_title(&self) -> &adw::WindowTitle {
+        self.imp()
+            .selection_title
+            .get_or_init(|| adw::WindowTitle::new("", ""))
+    }
+
+    /// The selection changed: the header's count, and Delete only with
+    /// something selected.
+    fn selection_changed(&self) {
+        let count = self.selection(self.panel()).count();
+        self.selection_title()
+            .set_title(&overview::counted(messages::SELECTED, count as usize));
+        self.action_set_enabled("win.delete-selected", self.is_selecting() && count != 0);
+    }
+
+    /// Whether the lists are what the window shows: its main page, with
+    /// no dialog over it, whose keys Ctrl+A and Delete would reach.
+    fn lists(&self) -> bool {
+        self.imp().navigation_view.visible_page().as_ref() == Some(&*self.imp().main_page)
+            && self.visible_dialog().is_none()
+    }
+
+    /// Selects every item of the face shown, starting its selection
+    /// (`Ctrl+A`), where the lists are shown.
+    pub fn select_all(&self) {
+        if !self.lists() {
+            return;
+        }
+        if !self.is_selecting() {
+            self.set_selecting(true);
+        }
+        if let Some(store) = self.selection_store().filter(|_| self.is_selecting()) {
+            overview::select_all(&store, true);
+        }
+    }
+
+    /// Deletes the items selected, which their toast's Undo brings back,
+    /// and ends the selection (`Delete`), where the lists are shown.
+    pub fn delete_selected(&self) {
+        if !self.is_selecting() || !self.lists() {
+            return;
+        }
+        let imp = self.imp();
+        match self.panel() {
+            Panel::World => imp.world.delete_selected(),
+            Panel::Alarm => imp.alarm.delete_selected(),
+            Panel::Stopwatch => imp.stopwatch.delete_selected(),
+            Panel::Timer => imp.timer.delete_selected(),
+        }
+        self.set_selecting(false);
     }
 
     /// Adds to the face shown, as `win.new` does: a place, an alarm, a
@@ -282,7 +459,7 @@ impl Window {
             Panel::World => drop(imp.world.activate_new()),
             Panel::Alarm => drop(imp.alarm.activate_new()),
             Panel::Timer => drop(imp.timer.activate_new()),
-            Panel::Stopwatch => drop(imp.stopwatch.add()),
+            Panel::Stopwatch => drop(imp.stopwatch.activate_new()),
         }
     }
 
@@ -331,7 +508,7 @@ impl Window {
     fn delete_stopwatch(&self, item: &StopwatchItem) {
         let imp = self.imp();
         imp.navigation_view.pop_to_page(&*imp.main_page);
-        let _ = imp.stopwatch.delete(item);
+        drop(imp.stopwatch.delete(std::slice::from_ref(item)));
     }
 
     /// Says in a toast that a change of the alarms or timers was not made.
@@ -370,6 +547,39 @@ impl Window {
         imp.navigation_view.pop_to_page(&*imp.main_page);
     }
 
+    /// Ctrl+A selects every item and Delete deletes the items selected
+    /// (decision 0267), taken in the window's capture phase: in the bubble
+    /// phase a focused row's list would take Ctrl+A first -- `GtkListBox`'s
+    /// own `select-all` binding, which with no selection mode of its own
+    /// selects nothing. An editable with the focus, such as a dialog's
+    /// entry, keeps both keys, and so does every widget where no list is
+    /// shown or, for Delete, where nothing is selected.
+    fn selection_key(
+        &self,
+        key: gtk::gdk::Key,
+        state: gtk::gdk::ModifierType,
+    ) -> glib::Propagation {
+        let pressed = Some((
+            key.to_lower(),
+            state & gtk::accelerator_get_default_mod_mask(),
+        ));
+        let select_all = pressed == gtk::accelerator_parse(crate::keys::SELECT_ALL);
+        let delete = pressed == gtk::accelerator_parse(crate::keys::DELETE_SELECTED);
+        let editing = gtk::prelude::GtkWindowExt::focus(self)
+            .is_some_and(|focus| focus.is::<gtk::Editable>());
+        if !(select_all || delete) || editing || !self.lists() {
+            return glib::Propagation::Proceed;
+        }
+        if select_all {
+            self.select_all();
+        } else if self.selection(self.panel()).count() != 0 && self.is_selecting() {
+            self.delete_selected();
+        } else {
+            return glib::Propagation::Proceed;
+        }
+        glib::Propagation::Stop
+    }
+
     /// Escape, without Control or Alt (`key_press_cb`).
     fn key_pressed(&self, key: gtk::gdk::Key, state: gtk::gdk::ModifierType) -> glib::Propagation {
         let modifiers = gtk::gdk::ModifierType::CONTROL_MASK | gtk::gdk::ModifierType::ALT_MASK;
@@ -378,7 +588,10 @@ impl Window {
         }
         let imp = self.imp();
         let page = imp.navigation_view.visible_page();
-        let handled = if page.as_ref() == Some(&*imp.main_page) {
+        let handled = if page.as_ref() == Some(&*imp.main_page) && self.is_selecting() {
+            self.set_selecting(false);
+            true
+        } else if page.as_ref() == Some(&*imp.main_page) {
             match self.panel() {
                 Panel::Stopwatch => imp.stopwatch.escape(),
                 Panel::Timer => imp.timer.escape(),

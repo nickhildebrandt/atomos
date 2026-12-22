@@ -4,8 +4,8 @@
 
 use std::cell::RefCell;
 
-use adw::subclass::prelude::*;
 use gtk::prelude::*;
+use gtk::subclass::prelude::*;
 
 use crate::world_item::WorldItem;
 
@@ -14,9 +14,18 @@ use crate::world_item::WorldItem;
 #[properties(wrapper_type = super::WorldRow)]
 #[template(file = "../../data/ui/world_row.ui")]
 pub struct WorldRow {
+    /// The check that selects the clock, shown while its face selects.
+    #[template_child]
+    pub(super) select_check: TemplateChild<gtk::CheckButton>,
+    /// The place's name.
+    #[template_child]
+    pub(super) title_label: TemplateChild<gtk::Label>,
     /// The time there.
     #[template_child]
     pub(super) time_label: TemplateChild<gtk::Label>,
+    /// The day there and the difference to the local time.
+    #[template_child]
+    pub(super) subtitle_label: TemplateChild<gtk::Label>,
     /// The button that removes the clock.
     #[template_child]
     pub(super) delete_button: TemplateChild<gtk::Button>,
@@ -31,7 +40,7 @@ pub struct WorldRow {
 impl ObjectSubclass for WorldRow {
     const NAME: &'static str = "AtomosClocksWorldRow";
     type Type = super::WorldRow;
-    type ParentType = adw::ActionRow;
+    type ParentType = gtk::ListBoxRow;
 
     fn class_init(class: &mut Self::Class) {
         WorldItem::ensure_type();
@@ -53,5 +62,3 @@ impl ObjectImpl for WorldRow {
 
 impl WidgetImpl for WorldRow {}
 impl ListBoxRowImpl for WorldRow {}
-impl PreferencesRowImpl for WorldRow {}
-impl ActionRowImpl for WorldRow {}

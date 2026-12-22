@@ -14,7 +14,16 @@ use crate::stopwatch_item::StopwatchItem;
 #[properties(wrapper_type = super::StopwatchRow)]
 #[template(file = "../../data/ui/stopwatch_row.ui")]
 pub struct StopwatchRow {
-    /// The name, shown where it has one.
+    /// What the row shows, which carries its colour.
+    #[template_child]
+    pub(super) content: TemplateChild<gtk::Box>,
+    /// The check that selects the stopwatch, shown while its face selects.
+    #[template_child]
+    pub(super) select_check: TemplateChild<gtk::CheckButton>,
+    /// The swatch of the stopwatch's colour, shown where it has one.
+    #[template_child]
+    pub(super) swatch: TemplateChild<gtk::Box>,
+    /// The title: the name, or "Stopwatch".
     #[template_child]
     pub(super) name_label: TemplateChild<gtk::Label>,
     /// The time counted.
@@ -26,6 +35,9 @@ pub struct StopwatchRow {
     /// Start or Pause.
     #[template_child]
     pub(super) start_stack: TemplateChild<gtk::Stack>,
+    /// The button that deletes the stopwatch.
+    #[template_child]
+    pub(super) delete_button: TemplateChild<gtk::Button>,
     /// The frame callback that redraws the time while it runs and shows.
     pub(super) ticking: RefCell<Option<gtk::TickCallbackId>>,
     /// The stopwatch the row shows.

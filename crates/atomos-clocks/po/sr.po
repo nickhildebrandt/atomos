@@ -10,8 +10,14 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=4; plural=n==1? 3 : n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2;\n"
 
-msgid "Add A_larm…"
-msgstr "Додај буди_лник…"
+msgid "No Alarms"
+msgstr ""
+
+msgid "Add A_larm"
+msgstr "Додај буди_лник"
+
+msgid "Select"
+msgstr ""
 
 msgid "Repeats"
 msgstr "Понављања"
@@ -22,7 +28,6 @@ msgstr "Укључи будилник"
 msgid "Delete"
 msgstr "Обриши"
 
-#. Translators: Tooltip for the + button
 msgid "New Alarm"
 msgstr "Нови будилник"
 
@@ -43,6 +48,9 @@ msgstr "Минута"
 
 msgid "Name"
 msgstr "Назив"
+
+msgid "Colour"
+msgstr ""
 
 msgid "Alarm Sound"
 msgstr "Звук аларма"
@@ -65,6 +73,7 @@ msgstr "Време"
 msgid "Difference"
 msgstr "Разлика"
 
+#. Translators: Tooltip for the + button
 msgid "Add World Clock"
 msgstr "Додај светски сат"
 
@@ -92,10 +101,10 @@ msgstr "_Одложи"
 msgid "No Stopwatches"
 msgstr ""
 
-msgid "_New Stopwatch"
+msgid "_Add Stopwatch"
 msgstr ""
 
-msgid "_Rename…"
+msgid "_Edit…"
 msgstr ""
 
 msgid "_Copy Laps"
@@ -122,11 +131,14 @@ msgstr "Покрени"
 msgid "Pause"
 msgstr "Застани"
 
-msgid "St_art"
-msgstr "По_четак"
+msgid "New Stopwatch"
+msgstr ""
 
-msgid "Title…"
-msgstr "Наслов…"
+msgid "No Timers"
+msgstr ""
+
+msgid "_Add Timer"
+msgstr ""
 
 msgid "Quick Start"
 msgstr "Брзо покретање"
@@ -201,11 +213,11 @@ msgstr "Подеси одбројавач"
 msgid "Seconds"
 msgstr "Секунде"
 
-msgid "Title"
-msgstr "Наслов"
-
 msgid "New Timer"
 msgstr "Нови одбројавач"
+
+msgid "_Start"
+msgstr ""
 
 msgid "Clocks"
 msgstr "Сатови"
@@ -225,6 +237,9 @@ msgstr "_Штоперица"
 msgid "_Timer"
 msgstr "_Одбројавач"
 
+msgid "Select _All"
+msgstr ""
+
 msgid "Clock"
 msgstr "Сат"
 
@@ -234,8 +249,11 @@ msgstr ""
 msgid "Alarm Ringing"
 msgstr "Будилник звони"
 
-msgid "_Add World Clock…"
-msgstr "Дод_ај светски сат…"
+msgid "No World Clocks"
+msgstr ""
+
+msgid "_Add World Clock"
+msgstr "Дод_ај светски сат"
 
 msgid "Sunrise"
 msgstr "Сунце излази у"
@@ -648,9 +666,11 @@ msgstr "_О Сатовима"
 msgid "Print version information and exit"
 msgstr "Исписује податке о издању и излази"
 
-#. Translators: Tooltip for the + button
-msgid "Add Location"
-msgstr "Додај место"
+msgid "Edit Timer"
+msgstr ""
+
+msgid "Timer"
+msgstr ""
 
 msgid "Edit Alarm"
 msgstr "Уреди будилник"
@@ -689,11 +709,13 @@ msgstr "_Круг"
 msgid "R_esume"
 msgstr "_Настави"
 
+msgid "St_art"
+msgstr "По_четак"
+
 msgid "_Clear"
 msgstr "_Очисти"
 
-#. Translators: Tooltip for the + button
-msgid "New Stopwatch"
+msgid "Edit Stopwatch"
 msgstr ""
 
 #. Translators: %s is how many laps a stopwatch took, such as 3.
@@ -704,16 +726,93 @@ msgstr[1] ""
 msgstr[2] ""
 msgstr[3] ""
 
-msgid "Rename Stopwatch"
+msgid "Fastest"
 msgstr ""
 
-msgid "_Rename"
-msgstr ""
-
-msgid "Stopwatch deleted"
+msgid "Slowest"
 msgstr ""
 
 msgid "_Undo"
+msgstr ""
+
+#. Translators: %s is how many were deleted, such as 3.
+msgid "%s world clock deleted"
+msgid_plural "%s world clocks deleted"
+msgstr[0] ""
+msgstr[1] ""
+msgstr[2] ""
+msgstr[3] ""
+
+#. Translators: %s is how many were deleted, such as 3.
+msgid "%s alarm deleted"
+msgid_plural "%s alarms deleted"
+msgstr[0] ""
+msgstr[1] ""
+msgstr[2] ""
+msgstr[3] ""
+
+#. Translators: %s is how many were deleted, such as 3.
+msgid "%s stopwatch deleted"
+msgid_plural "%s stopwatches deleted"
+msgstr[0] ""
+msgstr[1] ""
+msgstr[2] ""
+msgstr[3] ""
+
+#. Translators: %s is how many were deleted, such as 3.
+msgid "%s timer deleted"
+msgid_plural "%s timers deleted"
+msgstr[0] ""
+msgstr[1] ""
+msgstr[2] ""
+msgstr[3] ""
+
+#. Translators: %s is how many items are selected, such as 3.
+msgid "%s Selected"
+msgid_plural "%s Selected"
+msgstr[0] ""
+msgstr[1] ""
+msgstr[2] ""
+msgstr[3] ""
+
+msgctxt "label colour"
+msgid "None"
+msgstr ""
+
+msgctxt "label colour"
+msgid "Blue"
+msgstr ""
+
+msgctxt "label colour"
+msgid "Teal"
+msgstr ""
+
+msgctxt "label colour"
+msgid "Green"
+msgstr ""
+
+msgctxt "label colour"
+msgid "Yellow"
+msgstr ""
+
+msgctxt "label colour"
+msgid "Orange"
+msgstr ""
+
+msgctxt "label colour"
+msgid "Red"
+msgstr ""
+
+msgctxt "label colour"
+msgid "Pink"
+msgstr ""
+
+msgctxt "label colour"
+msgid "Purple"
+msgstr ""
+
+msgctxt "label colour"
+msgid "Slate"
 msgstr ""
 
 msgid "Laps copied"
@@ -772,6 +871,14 @@ msgstr "Идите на одељак „Штоперица“"
 msgctxt "shortcut window"
 msgid "Go to the Timer Section"
 msgstr "Идите на одељак „Одбројавач“"
+
+msgctxt "shortcut window"
+msgid "Select All"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Delete the Selected Items"
+msgstr ""
 
 msgctxt "shortcut window"
 msgid "World Clocks"

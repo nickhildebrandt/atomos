@@ -21,79 +21,48 @@ Window AtomosClocksWindow [named]
                                 List GtkListBox
                                   ListItem AtomosClocksTimerRow
                                     Generic GtkBox
-                                      Label GtkLabel "00 \u{2236} 08 \u{2236} 59" [named]
-                                      Group GtkRevealer
-                                        Group GtkStack
-                                          TabPanel GtkStackPage
-                                          TabPanel GtkStackPage
-                                            Label GtkLabel "Tea" [named]
-                                      Generic GtkGrid
-                                        Group GtkStack
-                                          TabPanel GtkStackPage
-                                          TabPanel GtkStackPage
-                                            Button GtkButton [named]
-                                              Presentation GtkImage
-                                        Group GtkStack
-                                          TabPanel GtkStackPage
-                                            Button GtkButton [named]
-                                              Presentation GtkImage
-                                          TabPanel GtkStackPage
-                                        Group GtkStack
-                                          TabPanel GtkStackPage
-                                            Button GtkButton [named]
-                                              Presentation GtkImage
-                                          TabPanel GtkStackPage
+                                      Generic GtkBox
+                                        Generic GtkBox
+                                          Label GtkLabel "Tea" [named]
+                                        Label GtkLabel "00 \u{2236} 08 \u{2236} 59" [named]
+                                        Label GtkLabel "00 \u{2236} 10 \u{2236} 00" [named]
+                                      Button GtkButton [named]
+                                        Presentation GtkImage
+                                      Group GtkStack
+                                        TabPanel GtkStackPage
+                                          Button GtkButton [named]
+                                            Presentation GtkImage
+                                        TabPanel GtkStackPage
+                                      Button GtkButton [named]
+                                        Presentation GtkImage
                                   ListItem AtomosClocksTimerRow
                                     Generic GtkBox
-                                      Label GtkLabel "00 \u{2236} 58 \u{2236} 59" [named]
-                                      Group GtkRevealer
-                                        Group GtkStack
-                                          TabPanel GtkStackPage
-                                          TabPanel GtkStackPage
-                                            Label GtkLabel "Bread" [named]
-                                      Generic GtkGrid
-                                        Group GtkStack
-                                          TabPanel GtkStackPage
-                                            Button GtkButton [named]
-                                              Presentation GtkImage
-                                          TabPanel GtkStackPage
-                                        Group GtkStack
-                                          TabPanel GtkStackPage
-                                          TabPanel GtkStackPage
-                                            Generic AdwBin
-                                        Group GtkStack
-                                          TabPanel GtkStackPage
-                                          TabPanel GtkStackPage
-                                            Generic AdwBin
+                                      Generic GtkBox
+                                        Generic GtkBox
+                                          Label GtkLabel "Bread" [named]
+                                        Label GtkLabel "00 \u{2236} 58 \u{2236} 59" [named]
+                                        Label GtkLabel "01 \u{2236} 00 \u{2236} 00" [named]
+                                      Group GtkStack
+                                        TabPanel GtkStackPage
+                                        TabPanel GtkStackPage
+                                          Button GtkButton [named]
+                                            Presentation GtkImage
+                                      Button GtkButton [named]
+                                        Presentation GtkImage
                                   ListItem AtomosClocksTimerRow
                                     Generic GtkBox
-                                      Label GtkLabel "00 \u{2236} 01 \u{2236} 30" [named]
-                                      Group GtkRevealer
-                                        Group GtkStack
-                                          TabPanel GtkStackPage
-                                            TextBox GtkEntry ""
-                                              None GtkText ""
-                                                Label GtkLabel "Title\u{2026}" [named]
-                                          TabPanel GtkStackPage
-                                      Generic GtkGrid
-                                        Group GtkStack
-                                          TabPanel GtkStackPage
-                                          TabPanel GtkStackPage
-                                            Button GtkButton [named]
-                                              Presentation GtkImage
-                                        Group GtkStack
-                                          TabPanel GtkStackPage
-                                          TabPanel GtkStackPage
-                                            Generic AdwBin
-                                        Group GtkStack
-                                          TabPanel GtkStackPage
-                                            Button GtkButton [named]
-                                              Presentation GtkImage
-                                          TabPanel GtkStackPage
-                            Scrollbar GtkScrollbar
-                              Generic GtkRange
-                                None GtkGizmo
-                                  Generic GtkGizmo
+                                      Generic GtkBox
+                                        Generic GtkBox
+                                          Label GtkLabel "Timer" [named]
+                                        Label GtkLabel "00 \u{2236} 01 \u{2236} 30" [named]
+                                        Label GtkLabel "00 \u{2236} 01 \u{2236} 30" [named]
+                                      Group GtkStack
+                                        TabPanel GtkStackPage
+                                          Button GtkButton [named]
+                                            Presentation GtkImage
+                                        TabPanel GtkStackPage
+                                      Button GtkButton [named]
+                                        Presentation GtkImage
                 Group GtkRevealer
                   Generic GtkWindowHandle
                     Generic GtkBox
@@ -148,6 +117,8 @@ Window AtomosClocksWindow [named]
                                     TabPanel GtkStackPage
                             Generic AdwGizmo
                               Generic GtkBox
+                                ToggleButton GtkToggleButton [named]
+                                  Presentation GtkImage
                                 Button GtkMenuButton [named]
                                   ToggleButton GtkToggleButton [named]
                                     Generic GtkBox
@@ -165,3 +136,5 @@ Window AtomosClocksWindow [named]
                       Generic AdwViewSwitcherBar
                         Generic GtkActionBar
                           Group GtkRevealer
+                      Generic GtkActionBar
+                        Group GtkRevealer

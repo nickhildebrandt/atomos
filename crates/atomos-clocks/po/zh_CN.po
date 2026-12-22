@@ -10,8 +10,14 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=1; plural=0;\n"
 
-msgid "Add A_larm…"
-msgstr "添加闹钟(_L)…"
+msgid "No Alarms"
+msgstr ""
+
+msgid "Add A_larm"
+msgstr "添加闹钟(_L)"
+
+msgid "Select"
+msgstr ""
 
 msgid "Repeats"
 msgstr "重复"
@@ -22,7 +28,6 @@ msgstr "启用闹钟"
 msgid "Delete"
 msgstr "删除"
 
-#. Translators: Tooltip for the + button
 msgid "New Alarm"
 msgstr "新建闹钟"
 
@@ -43,6 +48,9 @@ msgstr "分钟"
 
 msgid "Name"
 msgstr "名称"
+
+msgid "Colour"
+msgstr ""
 
 msgid "Alarm Sound"
 msgstr "闹钟铃声"
@@ -65,6 +73,7 @@ msgstr "时间"
 msgid "Difference"
 msgstr "差别"
 
+#. Translators: Tooltip for the + button
 msgid "Add World Clock"
 msgstr "添加世界时钟"
 
@@ -92,10 +101,10 @@ msgstr "贪睡(_N)"
 msgid "No Stopwatches"
 msgstr ""
 
-msgid "_New Stopwatch"
+msgid "_Add Stopwatch"
 msgstr ""
 
-msgid "_Rename…"
+msgid "_Edit…"
 msgstr ""
 
 msgid "_Copy Laps"
@@ -122,11 +131,14 @@ msgstr "开始"
 msgid "Pause"
 msgstr "暂停"
 
-msgid "St_art"
-msgstr "开始(_A)"
+msgid "New Stopwatch"
+msgstr ""
 
-msgid "Title…"
-msgstr "标题…"
+msgid "No Timers"
+msgstr ""
+
+msgid "_Add Timer"
+msgstr ""
 
 msgid "Quick Start"
 msgstr "快速开始"
@@ -201,11 +213,11 @@ msgstr "设置定时器"
 msgid "Seconds"
 msgstr "秒"
 
-msgid "Title"
-msgstr "标题"
-
 msgid "New Timer"
 msgstr "新建定时"
+
+msgid "_Start"
+msgstr ""
 
 msgid "Clocks"
 msgstr "时钟"
@@ -225,6 +237,9 @@ msgstr "秒表(_S)"
 msgid "_Timer"
 msgstr "定时器"
 
+msgid "Select _All"
+msgstr ""
+
 msgid "Clock"
 msgstr "时钟"
 
@@ -234,8 +249,11 @@ msgstr ""
 msgid "Alarm Ringing"
 msgstr "闹钟报警"
 
-msgid "_Add World Clock…"
-msgstr "添加世界时钟(_A)…"
+msgid "No World Clocks"
+msgstr ""
+
+msgid "_Add World Clock"
+msgstr "添加世界时钟(_A)"
 
 msgid "Sunrise"
 msgstr "日出"
@@ -626,9 +644,11 @@ msgstr "关于时钟(_A)"
 msgid "Print version information and exit"
 msgstr "打印版本信息并退出"
 
-#. Translators: Tooltip for the + button
-msgid "Add Location"
-msgstr "添加位置"
+msgid "Edit Timer"
+msgstr ""
+
+msgid "Timer"
+msgstr ""
 
 msgid "Edit Alarm"
 msgstr "编辑闹钟"
@@ -667,11 +687,13 @@ msgstr "记圈(_L)"
 msgid "R_esume"
 msgstr "恢复(_E)"
 
+msgid "St_art"
+msgstr "开始(_A)"
+
 msgid "_Clear"
 msgstr "清除(_C)"
 
-#. Translators: Tooltip for the + button
-msgid "New Stopwatch"
+msgid "Edit Stopwatch"
 msgstr ""
 
 #. Translators: %s is how many laps a stopwatch took, such as 3.
@@ -679,16 +701,78 @@ msgid "%s lap"
 msgid_plural "%s laps"
 msgstr[0] ""
 
-msgid "Rename Stopwatch"
+msgid "Fastest"
 msgstr ""
 
-msgid "_Rename"
-msgstr ""
-
-msgid "Stopwatch deleted"
+msgid "Slowest"
 msgstr ""
 
 msgid "_Undo"
+msgstr ""
+
+#. Translators: %s is how many were deleted, such as 3.
+msgid "%s world clock deleted"
+msgid_plural "%s world clocks deleted"
+msgstr[0] ""
+
+#. Translators: %s is how many were deleted, such as 3.
+msgid "%s alarm deleted"
+msgid_plural "%s alarms deleted"
+msgstr[0] ""
+
+#. Translators: %s is how many were deleted, such as 3.
+msgid "%s stopwatch deleted"
+msgid_plural "%s stopwatches deleted"
+msgstr[0] ""
+
+#. Translators: %s is how many were deleted, such as 3.
+msgid "%s timer deleted"
+msgid_plural "%s timers deleted"
+msgstr[0] ""
+
+#. Translators: %s is how many items are selected, such as 3.
+msgid "%s Selected"
+msgid_plural "%s Selected"
+msgstr[0] ""
+
+msgctxt "label colour"
+msgid "None"
+msgstr ""
+
+msgctxt "label colour"
+msgid "Blue"
+msgstr ""
+
+msgctxt "label colour"
+msgid "Teal"
+msgstr ""
+
+msgctxt "label colour"
+msgid "Green"
+msgstr ""
+
+msgctxt "label colour"
+msgid "Yellow"
+msgstr ""
+
+msgctxt "label colour"
+msgid "Orange"
+msgstr ""
+
+msgctxt "label colour"
+msgid "Red"
+msgstr ""
+
+msgctxt "label colour"
+msgid "Pink"
+msgstr ""
+
+msgctxt "label colour"
+msgid "Purple"
+msgstr ""
+
+msgctxt "label colour"
+msgid "Slate"
 msgstr ""
 
 msgid "Laps copied"
@@ -747,6 +831,14 @@ msgstr "转到秒表区域"
 msgctxt "shortcut window"
 msgid "Go to the Timer Section"
 msgstr "转到定时区域"
+
+msgctxt "shortcut window"
+msgid "Select All"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Delete the Selected Items"
+msgstr ""
 
 msgctxt "shortcut window"
 msgid "World Clocks"

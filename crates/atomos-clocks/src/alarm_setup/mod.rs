@@ -22,6 +22,7 @@ use glib::subclass::prelude::*;
 
 use crate::alarm_item::AlarmItem;
 use crate::clock::Clock;
+use crate::colour;
 use crate::messages;
 
 glib::wrapper! {
@@ -99,6 +100,8 @@ impl AlarmSetup {
             spin.set_text(&format!("{:02}", spin.value_as_int()));
         }
         imp.name_entry.set_text(&alarm.name);
+        colour::furnish(&imp.colour_row);
+        colour::choose(&imp.colour_row, alarm.colour);
         imp.repeats.set_up(&words, alarm.days);
         let durations = gtk::StringList::new(&[]);
         for minutes in DURATIONS {
@@ -160,6 +163,7 @@ impl AlarmSetup {
         };
         alarm.minute = u8::try_from(imp.m_spinbutton.value_as_int()).unwrap_or_default();
         alarm.name = imp.name_entry.text().to_string();
+        alarm.colour = colour::chosen(&imp.colour_row);
         alarm.days = imp.repeats.days();
         alarm.ring_minutes = duration(imp.ring_duration.selected());
         alarm.snooze_minutes = duration(imp.snooze_duration.selected());

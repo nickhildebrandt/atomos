@@ -1,15 +1,24 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # The messages new in the port, which no catalogue of GNOME Clocks 51.0 or 49.0 has: context, identifier, why.
 # The rows follow the template's order; the list grows only by messages new in the port, the app's own or the kit's (the rulebook, R9.5).
+	No Alarms	new in the port: the title of the list of alarms without any, the one empty state of the kit (decision 0267)
+	Select	new in the port: the tooltip and name of the header's selection toggle and of each row's check (decision 0267)
+	Colour	new in the port: the row of the alarm, stopwatch and timer dialogs that chooses a label colour (decision 0267)
 	No Stopwatches	new in the port: the title of the list of stopwatches without any (the owner, 2026-12-20)
-	_New Stopwatch	new in the port: the button of the list of stopwatches without any
-	_Rename…	new in the port: the stopwatch's menu item that renames it
+	_Add Stopwatch	new in the port: the button of the list of stopwatches without any
+	_Edit…	new in the port: the stopwatch's menu item that opens its dialog of name and colour; a menu item that opens a dialog keeps its ellipsis, a button has none (R23.6)
 	_Copy Laps	new in the port: the stopwatch's menu item that copies its laps
 	_Export Laps…	new in the port: the stopwatch's menu item that exports its laps as CSV
-	_Delete	new in the port: the stopwatch's menu item that deletes it
+	_Delete	new in the port: the stopwatch's menu item that deletes it, and the selection's action bar button that deletes the items selected (decision 0267)
 	Stopwatch Menu	new in the port: the tooltip and name of a stopwatch's menu button
 	Lap	new in the port: the tooltip and name of the round Lap button
+	New Stopwatch	new in the port: the title of the dialog that adds a stopwatch, and the header's "+" tooltip on the stopwatches (decision 0267)
+	No Timers	new in the port: the title of the list of timers without any (decision 0267)
+	_Add Timer	new in the port: the button of the list of timers without any (decision 0267)
+	_Start	new in the port: the button of the new timer's dialog that starts it
+	Select _All	new in the port: the selection's action bar button that selects every item (decision 0267)
 	Stopwatch	new in the port: the title of a stopwatch without a name, and of its page
+	No World Clocks	new in the port: the title of the list of world clocks without any (decision 0267)
 Units of a duration	%1$s, %2$s	new in the port: the list pattern of two units of the "Alarm set for %s from now" toast, which upstream had ICU write
 Units of a duration	%1$s, %2$s, %3$s	new in the port: the list pattern of three units of the "Alarm set for %s from now" toast, which upstream had ICU write
 Columns of the laps copied	Lap	new in the port: a column of the laps copied as a table
@@ -44,17 +53,35 @@ Columns of the laps copied	Total	new in the port: a column of the laps copied as
 	Search	new in the atomos Desktop's kit: the path bar's search, its toggle and its entry (the rulebook, R23.4)
 	Location	new in the atomos Desktop's kit: the path bar's location, and its entry where a location is typed (the rulebook, R23.4)
 	View Options	new in the atomos Desktop's kit: the View Options button's name (the rulebook, R23.4)
+	Edit Timer	new in the port: the title of a timer's dialog of name and colour
+	Timer	new in the port: the title of a timer without a name
 	Alarms and timers could not be changed	new in the port: the toast of a change of the alarms or timers the alarm service refused or could not be asked (decision 0138)
-	New Stopwatch	new in the port: the tooltip and name of the + button on the stopwatches
+	Edit Stopwatch	new in the port: the title of a stopwatch's dialog of name and colour
 	%s lap	new in the port: how many laps a stopwatch took, on its row
-	Rename Stopwatch	new in the port: the heading of the dialog that renames a stopwatch
-	_Rename	new in the port: the answer of the dialog that renames a stopwatch
-	Stopwatch deleted	new in the port: the toast after a stopwatch is deleted
+	Fastest	new in the port: the mark of a stopwatch's fastest lap, from three laps on
+	Slowest	new in the port: the mark of a stopwatch's slowest lap, from three laps on
 	_Undo	new in the port: the toast's button that brings a deleted stopwatch back
+	%s world clock deleted	new in the port: the toast of world clocks deleted, which offers Undo (decision 0267)
+	%s alarm deleted	new in the port: the toast of alarms deleted, which offers Undo (decision 0267)
+	%s stopwatch deleted	new in the port: the toast of stopwatches deleted, which offers Undo
+	%s timer deleted	new in the port: the toast of timers deleted, which offers Undo
+	%s Selected	new in the port: the header's title while a list selects (decision 0267)
+label colour	None	new in the port: a label colour's name in the colour row, libadwaita's accent palette (decision 0267)
+label colour	Blue	new in the port: a label colour's name in the colour row, libadwaita's accent palette (decision 0267)
+label colour	Teal	new in the port: a label colour's name in the colour row, libadwaita's accent palette (decision 0267)
+label colour	Green	new in the port: a label colour's name in the colour row, libadwaita's accent palette (decision 0267)
+label colour	Yellow	new in the port: a label colour's name in the colour row, libadwaita's accent palette (decision 0267)
+label colour	Orange	new in the port: a label colour's name in the colour row, libadwaita's accent palette (decision 0267)
+label colour	Red	new in the port: a label colour's name in the colour row, libadwaita's accent palette (decision 0267)
+label colour	Pink	new in the port: a label colour's name in the colour row, libadwaita's accent palette (decision 0267)
+label colour	Purple	new in the port: a label colour's name in the colour row, libadwaita's accent palette (decision 0267)
+label colour	Slate	new in the port: a label colour's name in the colour row, libadwaita's accent palette (decision 0267)
 	Laps copied	new in the port: the toast after the laps are copied
 	Export Laps	new in the port: the title of the dialog that exports the laps
 	The laps could not be written	new in the port: the toast where the exported laps could not be written
 shortcut window	Close Window	new in the port: Ctrl+W, which the kit gives every window (rulebook R23.9), listed in the shortcuts dialog, where upstream's dialog did not list it
+shortcut window	Select All	new in the port: the shortcut Ctrl+A in the shortcuts dialog (decision 0267)
+shortcut window	Delete the Selected Items	new in the port: the shortcut Delete in the shortcuts dialog (decision 0267)
 shortcut window	New Stopwatch	new in the port: the shortcuts dialog's title of Ctrl+N on the stopwatches
 	Window width	new in the port: the summary of the key of the window's width the kit remembers (rulebook R23.13), where upstream kept one key, window-size, of both
 	The width of the window, not maximized, when it was last closed; -1 for the window's own.	new in the port: the description of the key of the window's width the kit remembers (rulebook R23.13)

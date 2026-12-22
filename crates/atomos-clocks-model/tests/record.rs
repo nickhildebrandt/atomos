@@ -10,6 +10,7 @@ use std::time::Duration;
 
 use atomos_clocks_model::Timestamp;
 use atomos_clocks_model::alarm::{self, Alarm, DURATIONS};
+use atomos_clocks_model::colour::Colour;
 use atomos_clocks_model::moment::Moment;
 use atomos_clocks_model::record::{self, Error, Value};
 use atomos_clocks_model::sound::Sound;
@@ -43,6 +44,7 @@ fn key() -> impl Strategy<Value = String> {
         Just("snooze-minutes".to_owned()),
         Just("ring-minutes".to_owned()),
         Just("sound".to_owned()),
+        Just("colour".to_owned()),
         Just("duration".to_owned()),
         Just("state".to_owned()),
         Just("counted".to_owned()),
@@ -67,6 +69,11 @@ fn now() -> Moment {
     }
 }
 
+/// No colour, or any colour of the palette.
+fn colour() -> impl Strategy<Value = Option<Colour>> {
+    proptest::option::of(proptest::sample::select(Colour::ALL.to_vec()))
+}
+
 /// Any stopwatch a person keeps.
 fn named() -> impl Strategy<Value = Named> {
     (
@@ -81,9 +88,10 @@ fn named() -> impl Strategy<Value = Named> {
             0_i32..1_000_000_000,
         ),
         proptest::collection::vec(any::<u64>(), 0..9),
+        colour(),
     )
         .prop_map(
-            |(id, name, state, counted, boot, since_boot, (second, nanosecond), laps)| {
+            |(id, name, state, counted, boot, since_boot, (second, nanosecond), laps, colour)| {
                 let state = State::ALL[state];
                 let nanoseconds = |value: u64| Duration::from_nanos(value >> 1);
                 let laps: Vec<Duration> =
@@ -102,6 +110,7 @@ fn named() -> impl Strategy<Value = Named> {
                 Named {
                     id,
                     name,
+                    colour,
                     kept: Kept {
                         state,
                         counted,
@@ -126,9 +135,11 @@ proptest! {
         sound in 0..Sound::ALL.len(),
         ring_time in proptest::option::of(Timestamp::MIN.as_second()..Timestamp::MAX.as_second()),
         state in 0..alarm::State::ALL.len(),
+        colour in colour(),
     ) {
         let mut alarm = Alarm::new(id, hour, minute);
         alarm.name = name;
+        alarm.colour = colour;
         alarm.days = Weekdays::from_iso_numbers(
             &(1..=7).filter(|day| bits & (1 << (day - 1)) != 0).collect::<Vec<i64>>(),
         ).unwrap_or_default();
@@ -149,8 +160,10 @@ proptest! {
         state in 0..timer::State::ALL.len(),
         started in 0_u64..172_800_000_000_000,
         ran in any::<u64>(),
+        colour in colour(),
     ) {
         let mut written = Timer::new(duration, name);
+        written.colour = colour;
         let started = Duration::from_nanos(started);
         match timer::State::ALL[state] {
             timer::State::Stopped => {}

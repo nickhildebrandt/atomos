@@ -36,22 +36,28 @@ Window AtomosClocksWindow [named]
                               Generic GtkBox
                                 Label GtkLabel "00\u{200e} \u{2236} 00\u{200e} \u{2236} 20. 0" [named]
                                 Label GtkLabel "+ 00\u{200e} \u{2236} 00\u{200e} \u{2236} 15. 0" [named]
-                                Label GtkLabel "Lap 4" [named]
+                                Generic GtkBox
+                                  Label GtkLabel "Lap 4" [named]
+                                  Label GtkLabel "Slowest" [named]
                             ListItem AtomosClocksLapRow
                               Generic GtkBox
                                 Label GtkLabel "00\u{200e} \u{2236} 00\u{200e} \u{2236} 05. 0" [named]
                                 Label GtkLabel "- 00\u{200e} \u{2236} 00\u{200e} \u{2236} 05. 0" [named]
-                                Label GtkLabel "Lap 3" [named]
+                                Generic GtkBox
+                                  Label GtkLabel "Lap 3" [named]
+                                  Label GtkLabel "Fastest" [named]
                             ListItem AtomosClocksLapRow
                               Generic GtkBox
                                 Label GtkLabel "00\u{200e} \u{2236} 00\u{200e} \u{2236} 10. 0" [named]
                                 Label GtkLabel "+ 00\u{200e} \u{2236} 00\u{200e} \u{2236} 00. 0" [named]
-                                Label GtkLabel "Lap 2" [named]
+                                Generic GtkBox
+                                  Label GtkLabel "Lap 2" [named]
                             ListItem AtomosClocksLapRow
                               Generic GtkBox
                                 Label GtkLabel "00\u{200e} \u{2236} 00\u{200e} \u{2236} 10. 0" [named]
                                 Label GtkLabel ""
-                                Label GtkLabel "Lap 1" [named]
+                                Generic GtkBox
+                                  Label GtkLabel "Lap 1" [named]
                   Group GtkRevealer
                     Generic GtkWindowHandle
                       Generic GtkBox

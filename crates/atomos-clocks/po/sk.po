@@ -10,8 +10,14 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=3; plural=(n==1) ? 1 : (n>=2 && n<=4) ? 2 : 0;\n"
 
-msgid "Add A_larm…"
-msgstr "Pridať _budík…"
+msgid "No Alarms"
+msgstr ""
+
+msgid "Add A_larm"
+msgstr "Pridať _budík"
+
+msgid "Select"
+msgstr ""
 
 msgid "Repeats"
 msgstr "Opakovania"
@@ -22,7 +28,6 @@ msgstr "Povoliť budík"
 msgid "Delete"
 msgstr "Odstrániť"
 
-#. Translators: Tooltip for the + button
 msgid "New Alarm"
 msgstr "Nový budík"
 
@@ -43,6 +48,9 @@ msgstr "Minúty"
 
 msgid "Name"
 msgstr "Názov"
+
+msgid "Colour"
+msgstr ""
 
 msgid "Alarm Sound"
 msgstr "Zvuk budíka"
@@ -65,6 +73,7 @@ msgstr "Čas"
 msgid "Difference"
 msgstr "Rozdiel"
 
+#. Translators: Tooltip for the + button
 msgid "Add World Clock"
 msgstr "Prid_ať svetový čas"
 
@@ -92,10 +101,10 @@ msgstr "O_dložiť"
 msgid "No Stopwatches"
 msgstr ""
 
-msgid "_New Stopwatch"
+msgid "_Add Stopwatch"
 msgstr ""
 
-msgid "_Rename…"
+msgid "_Edit…"
 msgstr ""
 
 msgid "_Copy Laps"
@@ -122,11 +131,14 @@ msgstr "Spustiť"
 msgid "Pause"
 msgstr "Pozastaviť"
 
-msgid "St_art"
-msgstr "_Spustiť"
+msgid "New Stopwatch"
+msgstr ""
 
-msgid "Title…"
-msgstr "Názov…"
+msgid "No Timers"
+msgstr ""
+
+msgid "_Add Timer"
+msgstr ""
 
 msgid "Quick Start"
 msgstr "Rýchly štart"
@@ -201,11 +213,11 @@ msgstr "Nový časovač"
 msgid "Seconds"
 msgstr "Sekundy"
 
-msgid "Title"
-msgstr "Názov"
-
 msgid "New Timer"
 msgstr "Nový časovač"
+
+msgid "_Start"
+msgstr ""
 
 msgid "Clocks"
 msgstr "Hodiny"
@@ -225,6 +237,9 @@ msgstr "Sto_pky"
 msgid "_Timer"
 msgstr "Čas_ovač"
 
+msgid "Select _All"
+msgstr ""
+
 msgid "Clock"
 msgstr "Hodiny"
 
@@ -234,8 +249,11 @@ msgstr ""
 msgid "Alarm Ringing"
 msgstr "Zvonenie budíka"
 
-msgid "_Add World Clock…"
-msgstr "Pridať svetový č_as…"
+msgid "No World Clocks"
+msgstr ""
+
+msgid "_Add World Clock"
+msgstr "Pridať svetový č_as"
 
 msgid "Sunrise"
 msgstr "Východ slnka"
@@ -635,9 +653,11 @@ msgstr "_O aplikácii Hodiny"
 msgid "Print version information and exit"
 msgstr "Zobrazí informácie o verzii a skončí"
 
-#. Translators: Tooltip for the + button
-msgid "Add Location"
-msgstr "Pridá umiestnenie"
+msgid "Edit Timer"
+msgstr ""
+
+msgid "Timer"
+msgstr ""
 
 msgid "Edit Alarm"
 msgstr "Upraviť budík"
@@ -676,11 +696,13 @@ msgstr "_Medzičas"
 msgid "R_esume"
 msgstr "_Pokračovať"
 
+msgid "St_art"
+msgstr "_Spustiť"
+
 msgid "_Clear"
 msgstr "Vy_mazať"
 
-#. Translators: Tooltip for the + button
-msgid "New Stopwatch"
+msgid "Edit Stopwatch"
 msgstr ""
 
 #. Translators: %s is how many laps a stopwatch took, such as 3.
@@ -690,16 +712,88 @@ msgstr[0] ""
 msgstr[1] ""
 msgstr[2] ""
 
-msgid "Rename Stopwatch"
+msgid "Fastest"
 msgstr ""
 
-msgid "_Rename"
-msgstr ""
-
-msgid "Stopwatch deleted"
+msgid "Slowest"
 msgstr ""
 
 msgid "_Undo"
+msgstr ""
+
+#. Translators: %s is how many were deleted, such as 3.
+msgid "%s world clock deleted"
+msgid_plural "%s world clocks deleted"
+msgstr[0] ""
+msgstr[1] ""
+msgstr[2] ""
+
+#. Translators: %s is how many were deleted, such as 3.
+msgid "%s alarm deleted"
+msgid_plural "%s alarms deleted"
+msgstr[0] ""
+msgstr[1] ""
+msgstr[2] ""
+
+#. Translators: %s is how many were deleted, such as 3.
+msgid "%s stopwatch deleted"
+msgid_plural "%s stopwatches deleted"
+msgstr[0] ""
+msgstr[1] ""
+msgstr[2] ""
+
+#. Translators: %s is how many were deleted, such as 3.
+msgid "%s timer deleted"
+msgid_plural "%s timers deleted"
+msgstr[0] ""
+msgstr[1] ""
+msgstr[2] ""
+
+#. Translators: %s is how many items are selected, such as 3.
+msgid "%s Selected"
+msgid_plural "%s Selected"
+msgstr[0] ""
+msgstr[1] ""
+msgstr[2] ""
+
+msgctxt "label colour"
+msgid "None"
+msgstr ""
+
+msgctxt "label colour"
+msgid "Blue"
+msgstr ""
+
+msgctxt "label colour"
+msgid "Teal"
+msgstr ""
+
+msgctxt "label colour"
+msgid "Green"
+msgstr ""
+
+msgctxt "label colour"
+msgid "Yellow"
+msgstr ""
+
+msgctxt "label colour"
+msgid "Orange"
+msgstr ""
+
+msgctxt "label colour"
+msgid "Red"
+msgstr ""
+
+msgctxt "label colour"
+msgid "Pink"
+msgstr ""
+
+msgctxt "label colour"
+msgid "Purple"
+msgstr ""
+
+msgctxt "label colour"
+msgid "Slate"
 msgstr ""
 
 msgid "Laps copied"
@@ -758,6 +852,14 @@ msgstr "Prejsť na kartu Stopky"
 msgctxt "shortcut window"
 msgid "Go to the Timer Section"
 msgstr "Prejsť na kartu Časovač"
+
+msgctxt "shortcut window"
+msgid "Select All"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Delete the Selected Items"
+msgstr ""
 
 msgctxt "shortcut window"
 msgid "World Clocks"

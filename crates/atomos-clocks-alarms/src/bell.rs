@@ -11,8 +11,20 @@
 //! session's sound goes -- or `fakesink`, in time and silent, for a test.
 //! A bell rung again starts from the beginning; a sound that ends while it
 //! is to go on is started again.
+//!
+//! An alarm's bell fades in (the owner, 2026-12-22): its `volume` element,
+//! `loudness`, starts at [`FADE_FLOOR`] and rises to full over the fade, by
+//! the time since the bell was rung -- a repeat of the sound goes on where
+//! the curve was. The rise is linear on the cubic volume scale
+//! `GStreamer`'s `GstStreamVolume` names for a slider, which follows the
+//! ear's sense of loudness more closely than the amplitude does
+//! ([`loudness`]). Each buffer sets it as it passes the element, by a probe
+//! on the element's sink pad, so that the bell is woken by nothing but its
+//! own sound, and the probe is gone once the sound is full. A timer's bell
+//! does not fade.
 
 use std::cell::{Cell, RefCell};
+use std::time::{Duration, Instant};
 
 use atomos_journal::Priority;
 use gstreamer::prelude::*;
@@ -87,6 +99,40 @@ pub enum Error {
     Played(#[source] glib::Error),
 }
 
+/// Where a fading bell's loudness starts, on the cubic volume scale: a
+/// sound that can be heard in a quiet bedroom, about 17 dB below full.
+pub const FADE_FLOOR: f64 = 0.15;
+
+/// The loudness of a bell that fades in over `fade`, `elapsed` after it was
+/// rung, as the `volume` element's linear factor: from [`FADE_FLOOR`] to 1
+/// on the cubic scale, linearly over the fade, and 1 from its end on -- the
+/// cubic scale's value cubed, as `gst_stream_volume_convert_volume` turns a
+/// cubic volume into a linear one. A fade of nothing is full at once.
+#[must_use]
+pub fn loudness(elapsed: Duration, fade: Duration) -> f64 {
+    if elapsed >= fade {
+        return 1.0;
+    }
+    let progress = elapsed.as_secs_f64() / fade.as_secs_f64();
+    (FADE_FLOOR + (1.0 - FADE_FLOOR) * progress).powi(3)
+}
+
+/// A fade in: when the bell was rung, and over how long.
+#[derive(Debug, Clone, Copy)]
+struct Fade {
+    /// When the bell was rung.
+    began: Instant,
+    /// How long it takes to be full.
+    over: Duration,
+}
+
+impl Fade {
+    /// The loudness now.
+    fn now(self) -> f64 {
+        loudness(self.began.elapsed(), self.over)
+    }
+}
+
 /// What rings.
 #[derive(Debug)]
 struct Ringing {
@@ -149,21 +195,39 @@ impl Bell {
     }
 
     /// Rings the sound `file` (`toys.oga`), again and again where `repeat`,
-    /// after stopping what rang before.
+    /// after stopping what rang before, fading in over `fade` where it is
+    /// given.
     ///
     /// # Errors
     ///
     /// [`Error`] where `GStreamer`, the sound or its pipeline fails; the bell
     /// is then silent.
-    pub fn ring(self: &std::rc::Rc<Self>, file: &str, repeat: bool) -> Result<(), Error> {
+    pub fn ring(
+        self: &std::rc::Rc<Self>,
+        file: &str,
+        repeat: bool,
+        fade: Option<Duration>,
+    ) -> Result<(), Error> {
         self.stop();
         started()?;
-        self.play(&sound(file)?, repeat)
+        let fade = fade.map(|over| Fade {
+            began: Instant::now(),
+            over,
+        });
+        self.play(&sound(file)?, repeat, fade)
     }
 
-    /// Plays `bytes`, again and again where `repeat`.
-    fn play(self: &std::rc::Rc<Self>, bytes: &glib::Bytes, repeat: bool) -> Result<(), Error> {
+    /// Plays `bytes`, again and again where `repeat`, fading in by `fade`.
+    fn play(
+        self: &std::rc::Rc<Self>,
+        bytes: &glib::Bytes,
+        repeat: bool,
+        fade: Option<Fade>,
+    ) -> Result<(), Error> {
         let pipeline = pipeline(self.sink, bytes)?;
+        if let Some(fade) = fade {
+            faded(&pipeline, fade)?;
+        }
         let weak = std::rc::Rc::downgrade(self);
         let sound = bytes.clone();
         let bus = pipeline.bus().ok_or(Error::Incomplete { part: "bus" })?;
@@ -171,7 +235,7 @@ impl Bell {
         let watch = bus
             .add_watch_local(move |_, message| {
                 weak.upgrade().map_or(glib::ControlFlow::Break, |bell| {
-                    bell.heard(message, &sound, repeat);
+                    bell.heard(message, &sound, repeat, fade);
                     glib::ControlFlow::Continue
                 })
             })
@@ -216,9 +280,10 @@ impl Bell {
         message: &gstreamer::Message,
         sound: &glib::Bytes,
         repeat: bool,
+        fade: Option<Fade>,
     ) {
         let played = match message.view() {
-            gstreamer::MessageView::Eos(_) if repeat => self.play(sound, true),
+            gstreamer::MessageView::Eos(_) if repeat => self.play(sound, true, fade),
             gstreamer::MessageView::Eos(_) => {
                 self.fell_silent();
                 Ok(())
@@ -258,10 +323,12 @@ fn sound(file: &str) -> Result<glib::Bytes, Error> {
         })
 }
 
-/// The pipeline that plays `bytes` at `sink`.
+/// The pipeline that plays `bytes` at `sink`, through the `volume` element
+/// a fade sets, `loudness`, full unless a fade sets it.
 fn pipeline(sink: Sink, bytes: &glib::Bytes) -> Result<gstreamer::Element, Error> {
     let description = format!(
-        "giostreamsrc name=sound ! oggdemux ! vorbisdec ! audioconvert ! audioresample ! {}",
+        "giostreamsrc name=sound ! oggdemux ! vorbisdec ! audioconvert ! volume name=loudness \
+         ! audioconvert ! audioresample ! {}",
         sink.word()
     );
     let pipeline = gstreamer::parse::launch(&description).map_err(Error::Pipeline)?;
@@ -273,17 +340,53 @@ fn pipeline(sink: Sink, bytes: &glib::Bytes) -> Result<gstreamer::Element, Error
     Ok(pipeline)
 }
 
+/// Fades `pipeline`'s sound in by `fade`: its loudness set to the fade's
+/// now before it plays, and again by every buffer that reaches the
+/// `volume` element, until the sound is full, when the probe goes.
+fn faded(pipeline: &gstreamer::Element, fade: Fade) -> Result<(), Error> {
+    let volume = pipeline
+        .downcast_ref::<gstreamer::Bin>()
+        .and_then(|bin| bin.by_name("loudness"))
+        .ok_or(Error::Incomplete { part: "volume" })?;
+    let pad = volume.static_pad("sink").ok_or(Error::Incomplete {
+        part: "volume's sink",
+    })?;
+    volume.set_property("volume", fade.now());
+    // The probe holds the element weakly, which holds the probe's pad; its
+    // identifier is not kept: removing itself is its own answer, and it
+    // goes with the pipeline otherwise.
+    let _ = pad.add_probe(
+        gstreamer::PadProbeType::BUFFER,
+        glib::clone!(
+            #[weak]
+            volume,
+            #[upgrade_or]
+            gstreamer::PadProbeReturn::Remove,
+            move |_, _| {
+                let now = fade.now();
+                volume.set_property("volume", now);
+                if now >= 1.0 {
+                    gstreamer::PadProbeReturn::Remove
+                } else {
+                    gstreamer::PadProbeReturn::Ok
+                }
+            }
+        ),
+    );
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use std::cell::Cell;
     use std::rc::Rc;
-    use std::time::Instant;
+    use std::time::{Duration, Instant};
 
     use atomos_clocks_model::sound::{Sound, TIMER_SOUND};
     use atomos_testkit::timeout::Timeout;
     use gstreamer::prelude::*;
 
-    use super::{Bell, Error, Sink, sound};
+    use super::{Bell, Error, FADE_FLOOR, Sink, loudness, sound};
 
     /// The shortest sound of the Clocks, 0.37 s long.
     const SHORT: &str = "crossing-bell.oga";
@@ -321,6 +424,98 @@ mod tests {
             .map(|ringing| ringing.pipeline.name().to_string())
     }
 
+    /// The loudness the bell's `volume` element is set to, while it rings.
+    fn loud(bell: &Bell) -> Option<f64> {
+        bell.ringing.borrow().as_ref().and_then(|ringing| {
+            ringing
+                .pipeline
+                .downcast_ref::<gstreamer::Bin>()
+                .and_then(|bin| bin.by_name("loudness"))
+                .map(|volume| volume.property::<f64>("volume"))
+        })
+    }
+
+    #[test]
+    fn the_fade_rises_from_its_floor_to_full_and_stays_there() {
+        let fade = Duration::from_secs(30);
+        assert!((loudness(Duration::ZERO, fade) - FADE_FLOOR.powi(3)).abs() < 1e-12);
+        assert!((loudness(fade / 2, fade) - 0.575_f64.powi(3)).abs() < 1e-12);
+        assert!((loudness(fade, fade) - 1.0).abs() < f64::EPSILON);
+        assert!((loudness(fade * 2, fade) - 1.0).abs() < f64::EPSILON);
+        assert!(
+            (loudness(Duration::ZERO, Duration::ZERO) - 1.0).abs() < f64::EPSILON,
+            "a fade of nothing is full at once"
+        );
+    }
+
+    #[test]
+    fn the_fade_never_falls_and_stays_between_its_floor_and_full() {
+        // Every fade from a millisecond to two minutes, each read every
+        // millisecond-step of a hundredth of it to twice its length.
+        for fade in [1_u64, 7, 250, 1_000, 30_000, 59_999, 120_000] {
+            let fade = Duration::from_millis(fade);
+            let mut before = 0.0;
+            for step in 0..=200_u32 {
+                let now = loudness(fade * step / 100, fade);
+                assert!(now >= before, "{fade:?} at {step}: {now} below {before}");
+                assert!(now >= FADE_FLOOR.powi(3) - 1e-12 && now <= 1.0);
+                before = now;
+            }
+            assert!((before - 1.0).abs() < f64::EPSILON);
+        }
+    }
+
+    #[test]
+    fn an_alarm_s_bell_starts_quiet_and_rises_across_its_repeats() {
+        let context = glib::MainContext::new();
+        context
+            .with_thread_default(|| {
+                let bell = Rc::new(Bell::new(Sink::Silent));
+                bell.ring(SHORT, true, Some(Duration::from_secs(60)))
+                    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+                let start = loud(&bell).unwrap_or(1.0);
+                assert!(
+                    start < 0.01,
+                    "it starts at its floor, before a buffer: {start}"
+                );
+                until(&context, "the loudness risen", || {
+                    loud(&bell).is_some_and(|now| now > start)
+                });
+                let first = playing(&bell);
+                until(&context, "the sound played again", || {
+                    playing(&bell) != first
+                });
+                let again = loud(&bell).unwrap_or(0.0);
+                assert!(
+                    again > start && again < 1.0,
+                    "a repeat goes on where the curve was: {again}"
+                );
+                bell.stop();
+            })
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    }
+
+    #[test]
+    fn a_fade_that_ended_leaves_the_bell_full_and_a_timer_s_bell_is_full_at_once() {
+        let context = glib::MainContext::new();
+        context
+            .with_thread_default(|| {
+                let bell = Rc::new(Bell::new(Sink::Silent));
+                bell.ring(SHORT, true, Some(Duration::from_millis(100)))
+                    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+                let first = playing(&bell);
+                until(&context, "the sound played again", || {
+                    playing(&bell) != first
+                });
+                assert_eq!(loud(&bell), Some(1.0), "past its fade, full");
+                bell.ring(SHORT, false, None)
+                    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+                assert_eq!(loud(&bell), Some(1.0), "a timer's bell does not fade");
+                bell.stop();
+            })
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    }
+
     #[test]
     fn a_sound_played_to_its_end_falls_silent_and_says_so_once() {
         let context = glib::MainContext::new();
@@ -329,11 +524,11 @@ mod tests {
                 // Without anything to call, too.
                 let alone = Rc::new(Bell::new(Sink::Silent));
                 alone
-                    .ring(SHORT, false)
+                    .ring(SHORT, false, None)
                     .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
                 until(&context, "the sound's end", || !alone.is_ringing());
                 let (bell, silenced) = counted();
-                bell.ring(SHORT, false)
+                bell.ring(SHORT, false, None)
                     .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
                 until(&context, "the sound's end", || !bell.is_ringing());
                 assert_eq!(silenced.get(), 1);
@@ -347,7 +542,7 @@ mod tests {
         context
             .with_thread_default(|| {
                 let (bell, silenced) = counted();
-                bell.ring(SHORT, true)
+                bell.ring(SHORT, true, None)
                     .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
                 let first = playing(&bell);
                 assert!(first.is_some());
@@ -371,8 +566,12 @@ mod tests {
             .with_thread_default(|| {
                 let (bell, silenced) = counted();
                 super::started().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-                bell.play(&glib::Bytes::from_static(b"no Ogg Vorbis at all"), true)
-                    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+                bell.play(
+                    &glib::Bytes::from_static(b"no Ogg Vorbis at all"),
+                    true,
+                    None,
+                )
+                .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
                 until(&context, "the failure", || !bell.is_ringing());
                 assert_eq!(silenced.get(), 1);
                 assert_eq!(
@@ -410,13 +609,13 @@ mod tests {
                     format!("{bell:?}"),
                     "Bell { sink: Silent, ringing: RefCell { value: None }, plays: Cell { value: 0 }, .. }"
                 );
-                bell.ring("beep-beep.oga", true)
+                bell.ring("beep-beep.oga", true, None)
                     .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
                 assert!(bell.is_ringing());
                 bell.stop();
                 assert!(!bell.is_ringing());
                 assert!(matches!(
-                    bell.ring("missing.oga", false),
+                    bell.ring("missing.oga", false, None),
                     Err(Error::Unknown { .. })
                 ));
                 assert!(!bell.is_ringing());

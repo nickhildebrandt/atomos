@@ -6,12 +6,14 @@ use std::cell::{OnceCell, RefCell};
 use std::sync::LazyLock;
 
 use adw::subclass::prelude::*;
+use atomos_desktop_kit::empty_state::EmptyState;
+use glib::prelude::*;
 use glib::subclass::Signal;
-use gtk::prelude::*;
 
 use crate::alarm_item::AlarmItem;
 use crate::alarm_service::AlarmService;
 use crate::clock::Clock;
+use crate::selection::Selection;
 
 /// The alarm face's subclass.
 #[derive(Debug, Default, gtk::CompositeTemplate)]
@@ -19,7 +21,7 @@ use crate::clock::Clock;
 pub struct AlarmFace {
     /// The empty page or the list.
     #[template_child]
-    pub(super) stack: TemplateChild<gtk::Stack>,
+    pub(super) stack: TemplateChild<adw::ViewStack>,
     /// The list of alarms.
     #[template_child]
     pub(super) listbox: TemplateChild<gtk::ListBox>,
@@ -31,6 +33,8 @@ pub struct AlarmFace {
     pub(super) clock: OnceCell<Clock>,
     /// The alarm service, which holds them.
     pub(super) service: OnceCell<AlarmService>,
+    /// Whether it selects, and how many of its items are selected.
+    pub(super) selection: Selection,
     /// The toast that says when an alarm rings, and its alarm's
     /// identifier.
     pub(super) toast: RefCell<Option<(adw::Toast, String)>>,
@@ -43,15 +47,8 @@ impl ObjectSubclass for AlarmFace {
     type ParentType = adw::Bin;
 
     fn class_init(class: &mut Self::Class) {
+        EmptyState::ensure_type();
         class.bind_template();
-        class.install_action(
-            "alarm.edit",
-            Some(glib::VariantTy::STRING),
-            |face, _, alarm| {
-                // The dialog is the face's to follow.
-                drop(face.edit(alarm.and_then(glib::Variant::str).unwrap_or_default()));
-            },
-        );
         class.install_action(
             "alarm.remove",
             Some(glib::VariantTy::STRING),

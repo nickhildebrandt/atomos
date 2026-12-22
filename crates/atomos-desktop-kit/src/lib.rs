@@ -40,6 +40,10 @@
 //!   and its view options;
 //! - [`launch`]: an app launched by D-Bus activation, the one way every
 //!   launcher of the desktop starts an app;
+//! - [`empty_state`]: the one empty state of every view -- an icon, what
+//!   is not there and the button that adds the first;
+//! - [`colour`]: the colour a person may give an item they name, from
+//!   libadwaita's accent palette, with its contrast held in both styles;
 //! - [`toast`]: a toast in the window's own overlay;
 //! - [`journal`]: a line for the journal, as every atomos program says one.
 //!
@@ -58,6 +62,8 @@
 
 pub mod about;
 pub mod accessible;
+pub mod colour;
+pub mod empty_state;
 pub mod help;
 pub mod inhibit;
 pub mod journal;

@@ -1,0 +1,19 @@
+Window AdwApplicationWindow
+  Generic AdwDialogHost
+    Generic AdwBin
+      Generic AdwBreakpointBin
+        Generic AtomosKitEmptyState
+          Group AdwStatusPage [named] [described]
+            Generic GtkScrolledWindow
+              Generic GtkViewport
+                Generic GtkBox
+                  Group AdwClamp
+                    Generic GtkBox
+                      Presentation GtkImage
+                      Label GtkLabel "No Alarms" [named]
+                  Button GtkButton "_Add Alarm" [named]
+                    Label GtkLabel "_Add Alarm" [named]
+              Scrollbar GtkScrollbar
+                Generic GtkRange
+                  None GtkGizmo
+                    Generic GtkGizmo

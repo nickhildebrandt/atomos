@@ -16,6 +16,7 @@ use std::time::{Duration, Instant};
 
 use adw::prelude::*;
 use atomos_clocks::clock::Clock;
+use atomos_clocks::colour;
 use atomos_clocks::lap_item::LapItem;
 use atomos_clocks::lap_row::LapRow;
 use atomos_clocks::settings::keys as setting;
@@ -23,12 +24,15 @@ use atomos_clocks::stopwatch_face::{SETTLE, StopwatchFace};
 use atomos_clocks::stopwatch_item::StopwatchItem;
 use atomos_clocks::stopwatch_page::{StopwatchPage, file_name};
 use atomos_clocks::stopwatch_row::StopwatchRow;
+use atomos_clocks::stopwatch_setup_dialog::StopwatchSetupDialog;
 use atomos_clocks::window::Window;
 use atomos_clocks_interface::{files, records};
+use atomos_clocks_model::colour::Colour;
 use atomos_clocks_model::locale::Words;
 use atomos_clocks_model::record::{self, NAME_LIMIT};
 use atomos_clocks_model::stopwatch::{Kept, LAP_LIMIT, LIMIT, Named, State};
 use atomos_clocks_model::{TimeZone, Timestamp};
+use atomos_desktop_kit::empty_state::EmptyState;
 use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::picture;
 use atomos_testkit::timeout::Timeout;
@@ -246,8 +250,9 @@ fn keep_in_files(window: &Window, file: &gio::File, boot: &gio::File) {
     until("the stopwatches read", || face.is_kept());
 }
 
-/// One stopwatch at zero, unnamed, in a list; New Stopwatch adds another,
-/// whose row takes the focus.
+/// One stopwatch at zero, unnamed, in a list; "+" opens the dialog that
+/// adds another, named and coloured, whose row takes the focus; Cancel adds
+/// none.
 fn one_at_first() {
     let (window, _clock) = stopwatch_window();
     let face = window.stopwatch();
@@ -262,7 +267,23 @@ fn one_at_first() {
     // Its picture is the faces' test's (`every_face`); here the narrowest.
     narrowest(&window, "stopwatch");
     act(&window, "win.new", None);
+    let cancelled: StopwatchSetupDialog = crate::dialog(&window);
+    act(&cancelled, "stopwatch-dialog.cancel", None);
+    assert_eq!(face.stopwatches().len(), 1, "Cancel adds none");
+    act(&window, "win.new", None);
+    let opened: StopwatchSetupDialog = crate::dialog(&window);
+    assert_eq!(opened.title(), "New Stopwatch");
+    opened.name_entry().set_text("  Run ");
+    colour::choose(&opened.colour_row(), Some(Colour::Purple));
+    pictured(&window, "stopwatch-new");
+    act(&opened, "stopwatch-dialog.add", None);
+    assert!(window.visible_dialog().is_none(), "the dialog closes");
     assert_eq!(face.stopwatches().len(), 2);
+    let added = &face.stopwatches()[1];
+    assert_eq!(
+        (added.name(), added.colour()),
+        ("Run".to_owned(), "purple".to_owned())
+    );
     assert_ne!(
         face.stopwatches()[0].identifier(),
         face.stopwatches()[1].identifier()
@@ -408,8 +429,33 @@ fn laps() {
             ("Lap 1".to_owned(), lap(10), String::new(), String::new()),
         ]
     );
+    // From three laps on, the fastest and the slowest are marked (as
+    // Android's, Apple's and Kclock's stopwatches mark them); the first of
+    // two equal laps would be the one marked.
+    let marks: Vec<(String, bool)> = item
+        .lap_items()
+        .iter()
+        .map(|item| (item.mark(), item.marked()))
+        .collect();
+    assert_eq!(
+        marks,
+        vec![
+            ("Slowest".to_owned(), true),
+            ("Fastest".to_owned(), true),
+            (String::new(), false),
+            (String::new(), false),
+        ]
+    );
     let rows: Vec<LapRow> = of_type(&page);
     assert_eq!(rows.len(), 4);
+    let mark = |row: &LapRow| -> bool {
+        let label: gtk::Label = part(row, "mark_label");
+        label.is_visible()
+    };
+    assert_eq!(
+        rows.iter().map(mark).collect::<Vec<_>>(),
+        [true, true, false, false]
+    );
     let difference = |row: &LapRow| -> Vec<String> {
         let label: gtk::Label = part(row, "difference_label");
         classes(&label)
@@ -556,43 +602,60 @@ fn lap_limit() {
     let page: StopwatchPage = glib::Object::new();
     assert_eq!(page.state(), State::Reset);
     assert!(!page.escape());
-    assert!(page.rename().is_none());
+    assert!(page.edit().is_none());
+    assert!(face.activate_new().is_none());
     let row: LapRow = glib::Object::new();
     assert!(row.item().is_none());
 }
 
-/// Rename asks for the name in a dialog; Cancel leaves it, Rename sets it,
-/// trimmed, and the page's title and the window's follow.
+/// The page's Edit opens the dialog with the stopwatch's name and colour;
+/// Cancel leaves them, Done sets them, the name trimmed, and the page's
+/// title and the window's follow, the row its colour.
 fn renamed() {
     let (window, _clock) = stopwatch_window();
     let page = first_page(&window);
     let item = first(&window);
-    let answer = |name: &str, response: &str| {
-        let dialog = page.rename().unwrap_or_else(|| panic!("no dialog"));
-        settled();
-        let entry = dialog
-            .extra_child()
-            .and_downcast::<gtk::Entry>()
-            .unwrap_or_else(|| panic!("no entry"));
-        entry.set_text(name);
-        dialog.emit_by_name::<()>("response", &[&response]);
-        dialog.force_close();
-        settled();
+    let answer = |name: &str, colour: Option<Colour>, action: &str| {
+        act(&page, "stopwatch.edit", None);
+        let dialog: StopwatchSetupDialog = crate::dialog(&window);
+        assert_eq!(dialog.title(), "Edit Stopwatch");
+        assert_eq!(dialog.name_entry().text(), item.name());
+        dialog.name_entry().set_text(name);
+        colour::choose(&dialog.colour_row(), colour);
+        act(&dialog, action, None);
+        assert!(window.visible_dialog().is_none(), "the dialog closes");
     };
-    answer("Laps of the park", "cancel");
-    assert_eq!(item.name(), "");
-    act(&page, "stopwatch.rename", None);
-    let dialog: adw::AlertDialog = crate::dialog(&window);
+    answer(
+        "Laps of the park",
+        Some(Colour::Blue),
+        "stopwatch-dialog.cancel",
+    );
+    assert_eq!((item.name(), item.colour()), (String::new(), String::new()));
+    act(&page, "stopwatch.edit", None);
     pictured(&window, "stopwatch-rename");
-    dialog.force_close();
+    window.visible_dialog().iter().for_each(|dialog| {
+        dialog.force_close();
+    });
     settled();
-    answer("  Laps of the park ", "rename");
+    answer(
+        "  Laps of the park ",
+        Some(Colour::Blue),
+        "stopwatch-dialog.add",
+    );
     assert_eq!(item.name(), "Laps of the park");
     assert_eq!(item.title(), "Laps of the park");
+    assert_eq!(item.colour(), "blue");
     let title: adw::WindowTitle = part(&page, "title");
     assert_eq!(title.title(), "Laps of the park");
-    answer("", "rename");
+    let rows: Vec<StopwatchRow> = of_type(&window.stopwatch());
+    let content: gtk::Box = part(&rows[0], "content");
+    assert!(content.has_css_class("colour-blue"));
+    answer("", None, "stopwatch-dialog.add");
     assert_eq!(item.title(), "Stopwatch");
+    assert!(!content.has_css_class("colour-blue"));
+    // A colour of no word is none, and the same colour again no change.
+    item.set_colour("ochre");
+    assert_eq!(item.colour(), "");
     // A name longer than a record holds is cut, so that it reads back.
     item.set_name("x".repeat(NAME_LIMIT + 5));
     assert_eq!(item.name().chars().count(), NAME_LIMIT);
@@ -674,7 +737,7 @@ fn deleted_with_undo() {
     act(&page, "stopwatch.delete", None);
     assert_eq!(window.page(), "main");
     assert_eq!(face.stopwatches(), vec![second.clone()]);
-    toasted(&window, "Stopwatch deleted");
+    toasted(&window, "1 stopwatch deleted");
     until("the stopwatches written", || face.is_written());
     let read = std::fs::read(directory.path().join("stopwatches"))
         .unwrap_or_else(|error| panic!("{}", said(&error)));
@@ -685,7 +748,9 @@ fn deleted_with_undo() {
         "a deleted stopwatch is kept while it may come back"
     );
 
-    let toast = face.delete(&second).unwrap_or_else(|| panic!("no toast"));
+    let toast = face
+        .delete(std::slice::from_ref(&second))
+        .unwrap_or_else(|| panic!("no toast"));
     toast.emit_by_name::<()>("button-clicked", &[]);
     settled();
     toast.dismiss();
@@ -703,11 +768,13 @@ fn deleted_with_undo() {
         "a deleted stopwatch counts on"
     );
 
-    let toast = face.delete(&second).unwrap_or_else(|| panic!("no toast"));
+    let toast = face
+        .delete(std::slice::from_ref(&second))
+        .unwrap_or_else(|| panic!("no toast"));
     toast.dismiss();
     settled();
     assert_eq!(face.stopwatches(), Vec::<StopwatchItem>::new());
-    let empty: gtk::Button = part(&face, "first_button");
+    let empty = part::<EmptyState>(&face, "empty_view").button();
     assert!(empty.is_mapped(), "the page without stopwatches");
     assert!(face.grab_focus());
     assert!(
@@ -747,7 +814,22 @@ fn restarted() {
     clock.advance(SECOND * 2);
     assert!(paused.pause());
     paused.set_name("Tea");
+    // A stopwatch deleted while its toast shows is gone from the file as
+    // the program ends.
+    let gone = face.add().unwrap_or_else(|| panic!("no third stopwatch"));
+    gone.set_name("Gone");
     face.flush();
+    let kept = directory.path().join("state").join("stopwatches");
+    assert!(names_kept(&kept).contains(&"Gone".to_owned()));
+    assert!(
+        face.delete(std::slice::from_ref(&gone)).is_some(),
+        "its toast"
+    );
+    face.flush();
+    assert!(
+        !names_kept(&kept).contains(&"Gone".to_owned()),
+        "gone for good"
+    );
     assert!(face.is_written());
     let ids: Vec<String> = face
         .stopwatches()
@@ -914,6 +996,7 @@ fn kept_paused() -> Named {
     Named {
         id: "0123456789abcdef0123456789abcdef".to_owned(),
         name: "Tea".to_owned(),
+        colour: Some(Colour::Orange),
         kept: Kept {
             state: State::Stopped,
             counted: SECOND * 2,
@@ -1004,9 +1087,10 @@ fn page_alone() {
     );
 }
 
-/// A face outside a window: a hundred stopwatches at most; one deleted
-/// comes back once, however often Undo is clicked; a face never attached
-/// to a clock reads the stopwatches kept but shows none.
+/// A face outside a window: a hundred stopwatches at most, and no dialog
+/// beyond them; one deleted is gone at once, as no toast can offer Undo; a
+/// face never attached to a clock reads the stopwatches kept but shows
+/// none.
 fn stopwatches_alone() {
     let clock = clock();
     let face: StopwatchFace = glib::Object::new();
@@ -1017,14 +1101,20 @@ fn stopwatches_alone() {
     assert!(face.add().is_none(), "no stopwatch beyond the limit");
     assert_eq!(face.stopwatches().len(), LIMIT);
     let item = face.stopwatches().remove(0);
-    let toast = face
-        .delete(&item)
-        .unwrap_or_else(|| panic!("no toast outside a window"));
-    assert_eq!(face.stopwatches().len(), LIMIT - 1);
-    toast.emit_by_name::<()>("button-clicked", &[]);
-    toast.emit_by_name::<()>("button-clicked", &[]);
-    assert_eq!(face.stopwatches().len(), LIMIT, "Undo brings it back once");
-    assert_eq!(face.stopwatches()[0], item);
+    assert!(
+        face.delete(std::slice::from_ref(&item)).is_none(),
+        "no toast outside a window"
+    );
+    assert_eq!(face.stopwatches().len(), LIMIT - 1, "gone at once");
+    assert!(face.delete(&[]).is_none(), "nothing to delete");
+    face.remove("no stopwatch's");
+    assert_eq!(
+        face.stopwatches().len(),
+        LIMIT - 1,
+        "none of that identifier"
+    );
+    assert!(face.add().is_some());
+    assert!(face.activate_new().is_none(), "at the limit, no dialog");
 
     let directory = scratch("stopwatch-unattached");
     let file = gio::File::for_path(directory.path().join("stopwatches"));

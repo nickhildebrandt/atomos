@@ -19,6 +19,8 @@
 use std::cmp::Ordering;
 use std::time::Duration;
 
+use crate::colour::Colour;
+
 /// The longest timer, in seconds: 99:59:59, the setup's largest.
 pub const MAXIMUM: u32 = 359_999;
 
@@ -89,6 +91,8 @@ pub struct Timer {
     pub duration: u32,
     /// The title a person gave it, possibly empty.
     pub name: String,
+    /// The colour of its title, if a person gave it one.
+    pub colour: Option<Colour>,
     /// Where its countdown is.
     pub progress: Progress,
 }
@@ -102,6 +106,7 @@ impl Timer {
             id: crate::alarm::new_id(),
             duration: duration.clamp(1, MAXIMUM),
             name,
+            colour: None,
             progress: Progress::Stopped,
         }
     }
