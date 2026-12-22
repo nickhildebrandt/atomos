@@ -121,8 +121,9 @@ fn unpacks(store: &Store, kept: &Kept) -> bool {
 }
 
 /// What OSV's archive `kept` -- held to its digest, then read where it is
-/// kept, an entry at a time -- holds for the release `ecosystem` of the
-/// packages `wanted`, its records' moments credible at `now`
+/// kept, an entry at a time -- holds for the ecosystem `ecosystem`, a
+/// Debian release's or `crates.io`, of the packages `wanted`, its records'
+/// moments credible at `now`
 /// ([`osv::archive::read`]).
 ///
 /// # Errors
@@ -136,7 +137,7 @@ pub(super) fn records(
     ecosystem: &str,
     wanted: &std::collections::BTreeSet<String>,
     now: SystemTime,
-) -> Result<osv::archive::Release, Error> {
+) -> Result<osv::archive::Ecosystem, Error> {
     let mut payload = payload(store, kept)?;
     if !held(
         Hashing::new(BufReader::new(&mut payload), ARRIVING).finished(),

@@ -11,6 +11,11 @@ it" · **Paragraphs:** §6a, §7 · roadmap M4.74 ·
 [measurement 0135](../measurements/0135-how-current-each-feed-is.md) ·
 [the scan](../build/scan.md#how-current-a-feed-is)
 
+> **Amended 2026-12-22** by [decision
+> 0287](0287-the-crates-of-crates-io-in-the-scan.md): OSV's archive of
+> `crates.io`, a feed of its own, is dated by its newest record as Debian's
+> is, and current for ten days (measurement 0197).
+
 ## Context
 
 `atomos scan` took OSV's records from

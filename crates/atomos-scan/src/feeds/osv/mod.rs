@@ -9,13 +9,17 @@
 //! (`Debian:13`), Alpine's, the advisories of `crates.io` -- so a record is
 //! read the same for each, and what a range means is worked out by the
 //! ecosystem's own order of versions, which the caller hands in: dpkg's for
-//! Debian. A field the reader does not need is passed over.
+//! Debian, SemVer's for crates ([`crate::semver`]). A field the reader does
+//! not need is passed over; of what each database says beyond the schema
+//! (`database_specific`), free in form by the schema, only what a scan
+//! reads is taken, where it is of the form expected ([`Specific`]).
 //!
 //! OSV publishes an ecosystem's records as one ZIP archive, `all.zip`, a
 //! JSON file each, read by atomos's own reader (decision 0135) within
 //! [`bounds`]: no record larger than [`LARGEST`], no more than [`ALL`]
 //! together, no central directory larger than [`DIRECTORY`]. The archive of
-//! an ecosystem is read for one release's records by [`archive`].
+//! an ecosystem is read for one ecosystem's records, as a record names it
+//! -- a Debian release, `crates.io` -- by [`archive`].
 
 use std::cmp::Ordering;
 
@@ -49,6 +53,11 @@ pub fn bounds() -> Limits {
 
 pub mod archive;
 
+/// OSV's name of the ecosystem of Rust's registry: the crates of
+/// `crates.io`, as a package URL `pkg:cargo/<name>@<version>` names one of
+/// them.
+pub const CRATES_IO: &str = "crates.io";
+
 /// One OSV record.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 pub struct Record {
@@ -67,10 +76,11 @@ pub struct Record {
     #[serde(default)]
     pub upstream: Vec<String>,
     /// When it last changed, RFC 3339, as the schema requires every record
-    /// to say: the newest of a release's records says how current the
-    /// archive is for it, and a record of the release that says none is
-    /// refused there ([`archive::read`]). Read where it is given: a record
-    /// of another release is not this scan's to judge.
+    /// to say: the newest of an ecosystem's records -- a Debian release's,
+    /// `crates.io`'s -- says how current the archive is for it, and a record
+    /// of the ecosystem that says none is refused there
+    /// ([`archive::read`]). Read where it is given: a record of another
+    /// ecosystem is not this scan's to judge.
     pub modified: Option<String>,
     /// When it was withdrawn, where it was: a record that no longer holds.
     pub withdrawn: Option<String>,
@@ -81,6 +91,68 @@ pub struct Record {
     /// The packages it affects.
     #[serde(default)]
     pub affected: Vec<Affected>,
+    /// How severe it is, as vectors of scoring systems: GitHub's CVSS of a
+    /// record of GitHub's, RustSec's of one of RustSec's.
+    #[serde(default)]
+    pub severity: Vec<Scoring>,
+    /// What its database says of it beyond the schema: GitHub's rating of
+    /// it, for a record of GitHub's (`GHSA-...`).
+    #[serde(default)]
+    pub database_specific: Specific,
+}
+
+/// A vector of a scoring system, as a record gives it (`severity`).
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct Scoring {
+    /// The system and its version: `CVSS_V3`, `CVSS_V4`.
+    #[serde(rename = "type")]
+    pub kind: String,
+    /// The vector: `CVSS:3.1/AV:N/AC:L/...` ([`crate::cvss`]).
+    #[serde(rename = "score")]
+    pub vector: String,
+}
+
+/// What a database says of a record, or of a package a record affects,
+/// beyond the schema (`database_specific`), as far as a scan reads it.
+///
+/// The schema leaves the member's form to each database, so it is read
+/// whatever it holds: a field that is not of the form expected says
+/// nothing, and the record reads all the same.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Specific {
+    /// GitHub's rating of a vulnerability, as its records write it:
+    /// `CRITICAL`, `HIGH`, `MODERATE` or `LOW`.
+    pub severity: Option<String>,
+    /// RustSec's kind of an advisory that is no vulnerability --
+    /// `unmaintained`, `unsound`, `notice` -- of a package it affects.
+    pub informational: Option<String>,
+    /// RustSec's categories of what an advisory is of a package it affects:
+    /// `memory-corruption`, `malicious`.
+    pub categories: Vec<String>,
+}
+
+impl<'de> Deserialize<'de> for Specific {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let value = serde_json::Value::deserialize(deserializer)?;
+        let text = |key: &str| {
+            value
+                .get(key)
+                .and_then(serde_json::Value::as_str)
+                .map(str::to_owned)
+        };
+        Ok(Self {
+            severity: text("severity"),
+            informational: text("informational"),
+            categories: value
+                .get("categories")
+                .and_then(serde_json::Value::as_array)
+                .into_iter()
+                .flatten()
+                .filter_map(serde_json::Value::as_str)
+                .map(str::to_owned)
+                .collect(),
+        })
+    }
 }
 
 /// A package a record affects, and which of its versions.
@@ -97,6 +169,10 @@ pub struct Affected {
     /// Versions it affects, each named.
     #[serde(default)]
     pub versions: Vec<String>,
+    /// What its database says of it beyond the schema: RustSec's kind of
+    /// an informational advisory, and its categories.
+    #[serde(default)]
+    pub database_specific: Specific,
 }
 
 /// A package, as OSV names one.
@@ -373,6 +449,80 @@ mod tests {
                 .to_string()
                 .starts_with("the OSV record does not read: ")
         );
+    }
+
+    #[test]
+    fn what_a_database_says_beyond_the_schema_is_read_where_it_is_of_the_form_expected() {
+        // Requirement: GitHub's rating and RustSec's kind of an advisory
+        // are read, and a record reads whatever its database writes there
+        // (roadmap M4.117). Technique: OSV's own records of crates.io, as
+        // its archive of 2026-12-22 held them, and members of every other
+        // form. Oracle: the records, read by hand.
+        let fixture = |name: &str| {
+            std::fs::read(
+                std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                    .join("data/feeds/osv-crates")
+                    .join(name),
+            )
+            .expect("a fixture")
+        };
+        let github = read(&fixture("GHSA-43w2-9j62-hq99.json")).expect("GitHub's record");
+        assert_eq!(
+            github.database_specific.severity.as_deref(),
+            Some("CRITICAL")
+        );
+        assert_eq!(
+            github.severity,
+            [super::Scoring {
+                kind: "CVSS_V3".to_owned(),
+                vector: "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H".to_owned(),
+            }]
+        );
+        assert_eq!(
+            github.affected[0].database_specific,
+            super::Specific::default()
+        );
+        let rustsec = read(&fixture("RUSTSEC-2025-0029.json")).expect("RustSec's record");
+        let specific = &rustsec.affected[0].database_specific;
+        assert_eq!(specific.informational.as_deref(), Some("unsound"));
+        assert_eq!(specific.categories, ["memory-corruption"]);
+        assert_eq!(rustsec.database_specific.severity, None);
+        assert_eq!(rustsec.severity, [], "RustSec's record of no vector");
+        // Of no form expected: nothing said, the record read.
+        for odd in [
+            "null",
+            r#""text""#,
+            r#"{"severity": 9, "informational": ["unsound"], "categories": "malicious"}"#,
+            r#"{"categories": ["malicious", 7]}"#,
+        ] {
+            let record = read(
+                format!(
+                    r#"{{"id": "X-1", "database_specific": {odd},
+                        "affected": [{{"database_specific": {odd}}}]}}"#
+                )
+                .as_bytes(),
+            )
+            .expect("a record");
+            let categories = if odd.contains("[\"malicious\", 7]") {
+                vec!["malicious".to_owned()]
+            } else {
+                Vec::new()
+            };
+            for specific in [
+                &record.database_specific,
+                &record.affected[0].database_specific,
+            ] {
+                assert_eq!(
+                    specific,
+                    &super::Specific {
+                        severity: None,
+                        informational: None,
+                        categories: categories.clone(),
+                    },
+                    "{odd}"
+                );
+            }
+        }
     }
 
     #[test]

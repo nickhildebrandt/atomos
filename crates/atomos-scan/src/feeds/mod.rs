@@ -6,7 +6,7 @@
 //! | Feed | What it says | Its form |
 //! | --- | --- | --- |
 //! | [`Feed::Tracker`] | What each issue means for each Debian source package and release | JSON, served gzip-encoded |
-//! | [`Feed::Osv`] | OSV's records of one release, from its ecosystem's archive of every release's | a ZIP archive of JSON records |
+//! | [`Feed::Osv`] | OSV's records of one ecosystem: a Debian release's, from the archive of every release's; the crates of `crates.io`, RustSec's and GitHub's advisories | a ZIP archive of JSON records |
 //! | [`Feed::Nvd`] | The CVSS assessments of one year's CVEs | gzip of JSON, its `.meta` beside it |
 //! | [`Feed::Kev`] | The CVEs known to be exploited in the wild | JSON |
 //! | [`Feed::Epss`] | Every CVE's probability of exploitation | gzip of CSV |
@@ -40,11 +40,14 @@ pub mod tracker;
 pub enum Feed {
     /// Debian's security tracker's export.
     Tracker,
-    /// OSV's records of one release, by OSV's name of its ecosystem:
-    /// `Debian:13`. Fetched from the archive OSV files every release of the
-    /// ecosystem under, `Debian/all.zip` -- it stopped writing an archive
-    /// of a release alone, `Debian:13/all.zip`, on 2024-10-04 -- and read
-    /// for the release's records: one archive, one feed a release.
+    /// OSV's records of one ecosystem, by OSV's name of it: a Debian
+    /// release's, `Debian:13`, fetched from the archive OSV files every
+    /// release of Debian under, `Debian/all.zip` -- it stopped writing an
+    /// archive of a release alone, `Debian:13/all.zip`, on 2024-10-04 --
+    /// and read for the release's records, one archive, one feed a
+    /// release; and the crates of Rust's registry, [`osv::CRATES_IO`],
+    /// from `crates.io/all.zip`: RustSec's advisories, GitHub's and the
+    /// malicious crates OpenSSF's database names, each a record.
     Osv(String),
     /// NVD's feed of one year's CVEs.
     Nvd(u16),
@@ -103,8 +106,9 @@ pub enum Dating {
     /// received it. Debian's tracker's export, a map of packages, carries
     /// no date of its own.
     LastModified,
-    /// The newest `modified` of the records of the release's ecosystem:
-    /// OSV's archive, every record of which says when it last changed.
+    /// The newest `modified` of the records of its ecosystem -- a Debian
+    /// release's, or `crates.io`'s: OSV's archive, every record of which
+    /// says when it last changed.
     NewestRecord,
     /// The catalogue's `dateReleased`.
     Released,
@@ -122,7 +126,7 @@ impl fmt::Display for Dating {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter.write_str(match self {
             Self::LastModified => "its publisher's Last-Modified",
-            Self::NewestRecord => "the newest modified of the release's records",
+            Self::NewestRecord => "the newest modified of its ecosystem's records",
             Self::Released => "its dateReleased",
             Self::ScoreDate => "its score_date",
             Self::NewestPublication => "NVD's newest publication",
@@ -151,9 +155,14 @@ impl Feed {
     /// room. CISA releases its catalogue only when it adds to it or mends
     /// it, went 18 days without at the longest since 2022 and 26 in its
     /// first winter: three weeks, a trade between the two (decision 0147).
+    /// OSV's records of `crates.io` change only as advisories of crates are
+    /// published or mended, and went at most 8.8 days without in the two
+    /// years before 2026-12-22, 5.5 in the last of them: ten days
+    /// (measurement 0197, decision 0287).
     #[must_use]
     pub fn freshness_lifetime(&self) -> Duration {
         match self {
+            Self::Osv(ecosystem) if ecosystem == osv::CRATES_IO => Duration::from_hours(10 * 24),
             Self::Tracker | Self::Osv(_) | Self::Nvd(_) | Self::Epss => {
                 Duration::from_hours(2 * 24)
             }
@@ -167,7 +176,8 @@ impl Feed {
         match self {
             Self::Tracker => addresses.tracker.clone(),
             // The ecosystem's archive, where OSV files every release's
-            // records (<https://google.github.io/osv.dev/data/>).
+            // records (<https://google.github.io/osv.dev/data/>): a name of
+            // no release, `crates.io`, is its own.
             Self::Osv(ecosystem) => {
                 let base = ecosystem
                     .split_once(':')
@@ -200,6 +210,9 @@ impl Feed {
             _ => {
                 if let Some(year) = name.strip_prefix("nvd-") {
                     return year.parse().ok().map(Self::Nvd);
+                }
+                if name == "osv-crates.io" {
+                    return Some(Self::Osv(osv::CRATES_IO.to_owned()));
                 }
                 let release = name.strip_prefix("osv-debian-")?;
                 (!release.is_empty() && release.bytes().all(|byte| byte.is_ascii_digit()))
@@ -314,7 +327,7 @@ mod tests {
             (
                 Feed::Osv("Debian:13".to_owned()),
                 Dating::NewestRecord,
-                "the newest modified of the release's records",
+                "the newest modified of its ecosystem's records",
                 day * 2,
             ),
             (
@@ -322,6 +335,12 @@ mod tests {
                 Dating::NewestPublication,
                 "NVD's newest publication",
                 day * 2,
+            ),
+            (
+                Feed::Osv("crates.io".to_owned()),
+                Dating::NewestRecord,
+                "the newest modified of its ecosystem's records",
+                day * 10,
             ),
             (Feed::Kev, Dating::Released, "its dateReleased", day * 21),
             (Feed::Epss, Dating::ScoreDate, "its score_date", day * 2),
@@ -396,6 +415,12 @@ mod tests {
                 Form::Zip,
             ),
             (
+                Feed::Osv("crates.io".to_owned()),
+                "osv-crates.io",
+                "https://osv-vulnerabilities.storage.googleapis.com/crates.io/all.zip",
+                Form::Zip,
+            ),
+            (
                 Feed::Nvd(2024),
                 "nvd-2024",
                 "https://nvd.nist.gov/feeds/json/cve/2.0/nvdcve-2.0-2024.json.gz",
@@ -430,6 +455,8 @@ mod tests {
             "osv-debian-",
             "osv-debian-x",
             "osv-alpine-3",
+            "osv-crates",
+            "osv-crates.io-1",
             "other",
         ] {
             assert_eq!(Feed::named(unknown), None, "{unknown}");

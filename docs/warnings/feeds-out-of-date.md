@@ -20,7 +20,7 @@ fetched -- each such feed said, with the moment its content says it is of
 and where that is read, and NVD's years, dated by one witness, in one:
 
 ```text
-warning[feeds-out-of-date]: osv-debian-13's content is of 2024-10-04T14:58:33Z by the newest modified of the release's records, 807 days before its publisher confirmed it 2026-12-20T18:46:13Z: older than the 2 days OSV's archive is ever left unchanged, it is frozen at its source -- the report is of what was known then
+warning[feeds-out-of-date]: osv-debian-13's content is of 2024-10-04T14:58:33Z by the newest modified of its ecosystem's records, 807 days before its publisher confirmed it 2026-12-20T18:46:13Z: older than the 2 days OSV's archive is ever left unchanged, it is frozen at its source -- the report is of what was known then
 ```
 
 Or a feed's content says no credible moment it is of: none at all, or one

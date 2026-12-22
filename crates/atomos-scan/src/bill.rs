@@ -66,6 +66,10 @@ pub struct Component {
     /// program atomos laid that was handed with no list of them, whose
     /// code no component within it names.
     pub crates_unknown: bool,
+    /// The component of the document's own it is within, by its name,
+    /// where it is within one, however deep: the program atomos laid a
+    /// crate is built into.
+    pub within: Option<String>,
 }
 
 /// A package a component was made from.
@@ -221,7 +225,11 @@ impl Written {
 /// # Errors
 ///
 /// [`Error`], for a package URL or an ancestor that does not read.
-fn read_into(written: Written, components: &mut Vec<Component>) -> Result<(), Error> {
+fn read_into(
+    written: Written,
+    within: Option<&str>,
+    components: &mut Vec<Component>,
+) -> Result<(), Error> {
     if written.scope.as_deref() == Some("excluded") {
         return Ok(());
     }
@@ -247,6 +255,8 @@ fn read_into(written: Written, components: &mut Vec<Component>) -> Result<(), Er
             Ok(Ancestor { purl, relation })
         })
         .collect::<Result<Vec<_>, Error>>()?;
+    // What within it is within: the component of the document's own.
+    let outermost = within.map_or_else(|| written.name.clone(), str::to_owned);
     components.push(Component {
         purl: written.purl()?,
         part: written.property(PART).map(str::to_owned),
@@ -257,11 +267,12 @@ fn read_into(written: Written, components: &mut Vec<Component>) -> Result<(), Er
             .iter()
             .find(|reference| reference.kind == "source-distribution")
             .map(|reference| reference.url.clone()),
+        within: within.map(str::to_owned),
         name: written.name,
         version: written.version,
     });
-    for within in written.components {
-        read_into(within, components)?;
+    for inner in written.components {
+        read_into(inner, Some(&outermost), components)?;
     }
     Ok(())
 }
@@ -289,7 +300,7 @@ pub fn read(input: &[u8]) -> Result<Bill, Error> {
     });
     let mut components = Vec::new();
     for written in document.components {
-        read_into(written, &mut components)?;
+        read_into(written, None, &mut components)?;
     }
     Ok(Bill {
         subject,
@@ -457,6 +468,23 @@ mod tests {
             ]
         );
         assert_eq!(bill.components[0].part.as_deref(), Some("initramfs"));
+        // Each within the component of the document's own it is in,
+        // however deep.
+        assert_eq!(
+            bill.components
+                .iter()
+                .map(|component| component.within.as_deref())
+                .collect::<Vec<_>>(),
+            [
+                None,
+                Some("atomos-init"),
+                Some("atomos-init"),
+                Some("atomos-init"),
+                None,
+                Some("atomos-manual"),
+                None
+            ]
+        );
         // A program handed with no list of its crates, as the bill says.
         assert_eq!(
             bill.components

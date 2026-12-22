@@ -2,14 +2,17 @@
 
 //! What a scan finds, one model for every kind it reports.
 //!
-//! A finding has a [`Severity`] whatever its kind, so that a scan sorts and
-//! judges every finding alike; and each kind is a type of its own, listed
-//! in a report's member of its own -- `vulnerabilities` now, and beside it,
-//! as the roadmap brings them, a container image's packages and atomos's
-//! own crates (M4.4, the same [`Vulnerability`] of another ecosystem), the
+//! Each kind is a type of its own, listed in a report's member of its own --
+//! `vulnerabilities`; `maintenance`, the advisories of a crate that are no
+//! vulnerability (decision 0287); and beside them, as the roadmap brings
+//! them, a container image's packages (M4.4, the same [`Vulnerability`] of
+//! another ecosystem, as atomos's own crates are since M4.117), the
 //! configuration's findings (M4.5) and the attacker prober's (M4.7). No
 //! member is one of several shapes told apart by a field (the API
-//! standard's API-022 and API-305).
+//! standard's API-022 and API-305). A finding that can hold an image back
+//! has a [`Severity`], so that a scan sorts and judges every one alike; a
+//! [`Maintenance`] holds nothing back, and says the rating a database gives
+//! it beside it.
 
 use std::collections::BTreeSet;
 
@@ -17,8 +20,8 @@ use serde::{Serialize, Serializer};
 
 use crate::feeds::epss::{self, Likelihood};
 use crate::feeds::kev::Exploited;
-use crate::feeds::nvd;
 use crate::feeds::tracker::{Scope, Urgency};
+use crate::feeds::{nvd, osv};
 
 /// How severe a finding is, most severe first.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize)]
@@ -110,11 +113,15 @@ pub struct Cvss {
     pub version: String,
     /// Its vector.
     pub vector: String,
-    /// Its base score, 0.0 to 10.0.
+    /// Its score, 0.0 to 10.0: of version 2 and 3.x the base score; of
+    /// version 4.0 the score of every metric its vector gives -- threat and
+    /// environmental as well, as FIRST's calculator and GitHub score one, so
+    /// that an exploit unreported (`E:U`) lowers it.
     #[serde(serialize_with = "tenths")]
     pub score: u8,
-    /// Who made it, as NVD names its source: NVD itself, or the CVE's
-    /// numbering authority.
+    /// Who made it, as NVD names its source -- NVD itself, or the CVE's
+    /// numbering authority -- or the record of another database it is
+    /// scored from: `GHSA-43w2-9j62-hq99`.
     pub source: String,
 }
 
@@ -142,6 +149,32 @@ impl Cvss {
             score: chosen.score,
             source: chosen.source.clone(),
         })
+    }
+
+    /// The assessment `record`, of GitHub's, gives as its vector, scored
+    /// ([`crate::cvss`]): of the newest version of CVSS it gives one in --
+    /// GitHub gives a vulnerability of 3.1 and 4.0 alike, and 4.0 alone of
+    /// many since. None for a record of another database's, or of no vector
+    /// that scores.
+    #[must_use]
+    pub fn of_github(record: &osv::Record) -> Option<Self> {
+        if !record.id.starts_with("GHSA-") {
+            return None;
+        }
+        record
+            .severity
+            .iter()
+            .filter(|scoring| matches!(scoring.kind.as_str(), "CVSS_V3" | "CVSS_V4"))
+            .filter_map(|scoring| {
+                let scored = crate::cvss::scored(&scoring.vector).ok()?;
+                Some(Self {
+                    version: scored.version.to_owned(),
+                    vector: scoring.vector.clone(),
+                    score: scored.score,
+                    source: record.id.clone(),
+                })
+            })
+            .max_by(|one, other| one.version.cmp(&other.version))
     }
 
     /// Its qualitative rating, as its version of CVSS rates a score:
@@ -173,6 +206,76 @@ pub struct Debian {
     pub no_advisory: Option<String>,
 }
 
+/// What the advisories of a language's ecosystem say of a vulnerability
+/// beyond NVD: OSV's records of `crates.io`, RustSec's, GitHub's and
+/// OpenSSF's.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize)]
+pub struct Advisory {
+    /// GitHub's assessment of it, where a record of GitHub's gives a CVSS
+    /// vector: scored as CVSS scores it, it rates the finding where NVD has
+    /// no assessment, as CVSS does (decision 0287).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cvss: Option<Cvss>,
+    /// GitHub's rating of it, where a record of GitHub's says one, critical
+    /// to low: its word alone, where its record gives no vector, ranks the
+    /// finding and holds nothing back.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub rating: Option<Severity>,
+    /// Whether it is malicious code: a package published to attack whoever
+    /// builds with it -- OpenSSF's record of it (`MAL-...`), or one RustSec
+    /// files as `malicious`.
+    pub malicious: bool,
+    /// Whether RustSec holds the crate unsound: safe code of it can break
+    /// memory safety.
+    pub unsound: bool,
+}
+
+impl Advisory {
+    /// What `record` says of the vulnerability, by what it says of
+    /// `affected`, one of the packages it affects.
+    #[must_use]
+    pub fn of(record: &osv::Record, affected: &osv::Affected) -> Self {
+        let rating = match record.database_specific.severity.as_deref() {
+            Some("CRITICAL") => Some(Severity::Critical),
+            Some("HIGH") => Some(Severity::High),
+            Some("MODERATE") => Some(Severity::Medium),
+            Some("LOW") => Some(Severity::Low),
+            _ => None,
+        };
+        let specific = &affected.database_specific;
+        Self {
+            cvss: Cvss::of_github(record),
+            rating,
+            malicious: record.id.starts_with("MAL-")
+                || specific
+                    .categories
+                    .iter()
+                    .any(|category| category == "malicious"),
+            unsound: specific.informational.as_deref() == Some("unsound"),
+        }
+    }
+
+    /// What it and `other`, of another record of the same, say together:
+    /// the higher score and the more severe rating, and malicious or unsound
+    /// where either says.
+    #[must_use]
+    pub fn with(self, other: &Self) -> Self {
+        Self {
+            cvss: match (self.cvss, &other.cvss) {
+                (Some(one), Some(other)) if other.score > one.score => Some(other.clone()),
+                (Some(one), _) => Some(one),
+                (None, other) => other.clone(),
+            },
+            rating: match (self.rating, other.rating) {
+                (Some(one), Some(other)) => Some(one.min(other)),
+                (one, other) => one.or(other),
+            },
+            malicious: self.malicious || other.malicious,
+            unsound: self.unsound || other.unsound,
+        }
+    }
+}
+
 /// A known vulnerability of a package an image holds.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Vulnerability {
@@ -189,7 +292,8 @@ pub struct Vulnerability {
     pub fixed: Option<String>,
     /// How severe it is.
     pub severity: Severity,
-    /// Its CVSS assessment, where NVD's feed has one.
+    /// Its CVSS assessment, where NVD's feed has one: NVD's own, else its
+    /// numbering authority's.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub cvss: Option<Cvss>,
     /// Whether, and since when, it is known to be exploited in the wild
@@ -202,6 +306,10 @@ pub struct Vulnerability {
     /// What Debian's security team says of it, where the tracker says.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub debian: Option<Debian>,
+    /// What the advisories of a language's ecosystem say of it, for a
+    /// crate's.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub advisory: Option<Advisory>,
     /// What it is.
     pub description: String,
     /// The feeds that said the package is affected.
@@ -210,16 +318,25 @@ pub struct Vulnerability {
 
 impl Vulnerability {
     /// Its severity, from what is known of it: Debian's `unimportant` makes
-    /// it negligible whatever else is said; otherwise its CVSS assessment's
-    /// rating, and where there is none, Debian's urgency.
+    /// it negligible whatever else is said, and malicious code critical
+    /// whatever else is said -- whoever builds with it is attacked, the
+    /// worst there is; otherwise its CVSS assessment's rating ([`Self::assessed`]),
+    /// and where there is none, GitHub's rating, then Debian's urgency.
     #[must_use]
     pub fn judged(&self) -> Severity {
         let urgency = self.debian.as_ref().map(|debian| debian.urgency);
         if urgency == Some(Urgency::Unimportant) {
             return Severity::Negligible;
         }
-        if let Some(cvss) = &self.cvss {
+        let advisory = self.advisory.as_ref();
+        if advisory.is_some_and(|advisory| advisory.malicious) {
+            return Severity::Critical;
+        }
+        if let Some(cvss) = self.assessed() {
             return cvss.severity();
+        }
+        if let Some(rating) = advisory.and_then(|advisory| advisory.rating) {
+            return rating;
         }
         match urgency {
             Some(Urgency::High) => Severity::High,
@@ -230,15 +347,102 @@ impl Vulnerability {
     }
 
     /// Whether it holds a scan to failing (exit 4): critical, as round 16
-    /// decided; or known to be exploited in the wild (CISA's KEV) and not
-    /// negligible -- the strongest signal of risk there is, which the risk
-    /// analysis weighs above any score (Q-338). Debian's `unimportant`
-    /// stands even then: the code exploited is not in Debian's build.
+    /// decided -- by CVSS, or as malicious code -- but not where GitHub's
+    /// rating alone, of no vector, ranks it so, a word no score stands
+    /// behind (decision 0287); or known to be exploited in the wild (CISA's
+    /// KEV) and not negligible -- the strongest signal of risk there is,
+    /// which the risk analysis weighs above any score (Q-338). Debian's
+    /// `unimportant` stands even then: the code exploited is not in
+    /// Debian's build.
     #[must_use]
     pub fn blocking(&self) -> bool {
-        self.severity == Severity::Critical
+        (self.severity == Severity::Critical && !self.rated_alone())
             || (self.exploited.is_some() && self.severity != Severity::Negligible)
     }
+
+    /// The CVSS assessment that rates it: NVD's, or GitHub's scored from
+    /// its vector -- of the newer version of CVSS where both are, a newer
+    /// version superseding an older as of NVD's own ([`Cvss::of`]); NVD's
+    /// where both are of one.
+    #[must_use]
+    pub fn assessed(&self) -> Option<&Cvss> {
+        let github = self
+            .advisory
+            .as_ref()
+            .and_then(|advisory| advisory.cvss.as_ref());
+        match (self.cvss.as_ref(), github) {
+            (Some(nvd), Some(github)) if github.version > nvd.version => Some(github),
+            (Some(nvd), _) => Some(nvd),
+            (None, github) => github,
+        }
+    }
+
+    /// Whether its severity is GitHub's rating alone: no CVSS assessment,
+    /// NVD's or GitHub's, and no malicious code.
+    fn rated_alone(&self) -> bool {
+        self.cvss.is_none()
+            && self.advisory.as_ref().is_some_and(|advisory| {
+                !advisory.malicious && advisory.cvss.is_none() && advisory.rating.is_some()
+            })
+    }
+}
+
+/// An advisory of a crate that is no vulnerability: RustSec's informational
+/// advisory of it -- the crate unmaintained, or a notice -- with the records
+/// of other databases of the same, GitHub's mirrors of it among them. Said,
+/// and never rated: it holds nothing back, whatever rating a mirror gives
+/// it, which is said beside it (decision 0287).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Maintenance {
+    /// Its name: a CVE's, where a record of it names one; else RustSec's.
+    pub id: String,
+    /// The other names of it: `GHSA-hc92-9h3m-c39j`.
+    pub aliases: BTreeSet<String>,
+    /// The crate it is of.
+    pub package: Affected,
+    /// RustSec's kind of it: `unmaintained`, `notice`.
+    pub informational: String,
+    /// Whether a version of the crate is beyond it.
+    pub status: Status,
+    /// The version beyond it, where one is.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub fixed: Option<String>,
+    /// A mirror's rating of it, GitHub's, where one gives one: said beside
+    /// it, and rating nothing.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub rating: Option<Severity>,
+    /// What it is.
+    pub description: String,
+    /// The feeds that said the crate is affected.
+    pub sources: BTreeSet<String>,
+}
+
+impl Maintenance {
+    /// What `found` -- a crate's finding of every record of it -- is, where
+    /// RustSec holds it of the kind `informational`.
+    #[must_use]
+    pub fn of(found: Vulnerability, informational: String) -> Self {
+        Self {
+            id: found.id,
+            aliases: found.aliases,
+            package: found.package,
+            informational,
+            status: found.status,
+            fixed: found.fixed,
+            rating: found.advisory.and_then(|advisory| advisory.rating),
+            description: found.description,
+            sources: found.sources,
+        }
+    }
+}
+
+/// What a scan finds of an image, by kind.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Findings {
+    /// Its vulnerabilities.
+    pub vulnerabilities: Vec<Vulnerability>,
+    /// The advisories of its crates that are no vulnerability.
+    pub maintenance: Vec<Maintenance>,
 }
 
 /// A score of tenths, as a number with its one decimal: 98 is 9.8.
@@ -273,7 +477,7 @@ fn likelihood<S: Serializer>(
 mod tests {
     use std::collections::BTreeSet;
 
-    use super::{Affected, Cvss, Debian, Severity, Status, Vulnerability};
+    use super::{Advisory, Affected, Cvss, Debian, Maintenance, Severity, Status, Vulnerability};
     use crate::feeds::epss::Likelihood;
     use crate::feeds::kev::Exploited;
     use crate::feeds::nvd::Assessment;
@@ -313,6 +517,7 @@ mod tests {
             exploited: None,
             epss: None,
             debian: None,
+            advisory: None,
             description: "a race".to_owned(),
             sources: ["debian-security-tracker".to_owned()].into(),
         }
@@ -390,6 +595,266 @@ mod tests {
             no_advisory: None,
         });
         assert_eq!(found.judged(), Severity::Critical, "CVSS before an urgency");
+    }
+
+    #[test]
+    fn a_crate_s_finding_is_critical_where_malicious_else_rated_by_nvd_then_github() {
+        // Requirement: malicious code is critical whatever else is said;
+        // NVD's CVSS rates a finding before GitHub's rating (decision
+        // 0287). Technique: each source of a severity alone, and each
+        // pair. Oracle: the decision's order.
+        let advised = |rating, malicious, unsound| Advisory {
+            cvss: None,
+            rating,
+            malicious,
+            unsound,
+        };
+        let mut found = vulnerability();
+        found.advisory = Some(advised(Some(Severity::Low), false, false));
+        assert_eq!(found.judged(), Severity::Low, "GitHub's, NVD having none");
+        found.cvss = Some(Cvss {
+            version: "3.1".to_owned(),
+            vector: "CVSS:3.1/AV:N".to_owned(),
+            score: 75,
+            source: "nvd.nist.gov".to_owned(),
+        });
+        assert_eq!(found.judged(), Severity::High, "NVD's before GitHub's");
+        found.advisory = Some(advised(None, true, false));
+        assert_eq!(
+            found.judged(),
+            Severity::Critical,
+            "malicious, whatever NVD says"
+        );
+        found.debian = Some(Debian {
+            urgency: Urgency::Unimportant,
+            scope: None,
+            no_advisory: None,
+        });
+        assert_eq!(
+            found.judged(),
+            Severity::Negligible,
+            "Debian's word on its build"
+        );
+        // Two records of one vulnerability: the more severe rating, and
+        // what either says.
+        let together = advised(Some(Severity::Medium), false, true).with(&advised(
+            Some(Severity::High),
+            true,
+            false,
+        ));
+        assert_eq!(together, advised(Some(Severity::High), true, true));
+        assert_eq!(
+            advised(None, false, false).with(&advised(Some(Severity::Low), false, false)),
+            advised(Some(Severity::Low), false, false)
+        );
+        assert_eq!(
+            advised(Some(Severity::Low), false, false).with(&advised(None, false, false)),
+            advised(Some(Severity::Low), false, false)
+        );
+    }
+
+    /// GitHub's record `id` of the vectors `vectors`.
+    fn github(id: &str, vectors: &[&str]) -> crate::feeds::osv::Record {
+        let severity: Vec<serde_json::Value> = vectors
+            .iter()
+            .map(|vector| {
+                let kind = if vector.starts_with("CVSS:4.0/") {
+                    "CVSS_V4"
+                } else {
+                    "CVSS_V3"
+                };
+                serde_json::json!({"type": kind, "score": vector})
+            })
+            .collect();
+        crate::feeds::osv::read(
+            serde_json::json!({"id": id, "modified": "2026-12-22T00:00:00Z", "severity": severity})
+                .to_string()
+                .as_bytes(),
+        )
+        .expect("a record")
+    }
+
+    #[test]
+    fn github_s_assessment_is_its_newest_vector_scored_and_none_of_another_database() {
+        // Requirement: GitHub's rating counts as CVSS only where its record
+        // gives a vector, scored as CVSS scores it (decision 0287).
+        // Technique: records of every case -- a vector of 3.1, of 3.1 and
+        // 4.0, one that does not score, none, RustSec's. Oracle: the
+        // vectors' scores, and the decision.
+        let critical = "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H";
+        let four = "CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N";
+        assert_eq!(
+            Cvss::of_github(&github("GHSA-1", &[critical])),
+            Some(Cvss {
+                version: "3.1".to_owned(),
+                vector: critical.to_owned(),
+                score: 98,
+                source: "GHSA-1".to_owned(),
+            })
+        );
+        let newest = Cvss::of_github(&github("GHSA-2", &[four, critical])).expect("scored");
+        assert_eq!((newest.version.as_str(), newest.score), ("4.0", 93));
+        let scoring = Cvss::of_github(&github("GHSA-3", &["CVSS:3.1/AV:N", critical]));
+        assert_eq!(
+            scoring.map(|cvss| cvss.score),
+            Some(98),
+            "the one that scores"
+        );
+        assert_eq!(Cvss::of_github(&github("GHSA-4", &["CVSS:3.1/AV:N"])), None);
+        let ubuntu = crate::feeds::osv::read(
+            serde_json::json!({"id": "GHSA-6", "severity": [{"type": "Ubuntu", "score": critical}]})
+                .to_string()
+                .as_bytes(),
+        )
+        .expect("a record");
+        assert_eq!(
+            Cvss::of_github(&ubuntu),
+            None,
+            "a vector of CVSS's text, of no CVSS type"
+        );
+        assert_eq!(Cvss::of_github(&github("GHSA-5", &[])), None);
+        assert_eq!(
+            Cvss::of_github(&github("RUSTSEC-2026-1", &[critical])),
+            None,
+            "RustSec's vector is no GitHub's"
+        );
+        // Two records of one vulnerability: the higher score.
+        let scored = |score| Advisory {
+            cvss: Some(Cvss {
+                version: "3.1".to_owned(),
+                vector: String::new(),
+                score,
+                source: "GHSA-1".to_owned(),
+            }),
+            ..Advisory::default()
+        };
+        assert_eq!(scored(75).with(&scored(98)), scored(98));
+        assert_eq!(scored(98).with(&scored(75)), scored(98));
+        assert_eq!(Advisory::default().with(&scored(75)), scored(75));
+        assert_eq!(scored(75).with(&Advisory::default()), scored(75));
+    }
+
+    #[test]
+    fn a_critical_crate_blocks_by_its_cvss_or_as_malicious_and_by_github_s_word_alone_never() {
+        // Requirement: GitHub's rating alone ranks a finding and never
+        // holds an image back; GitHub's vector scored, NVD's CVSS and
+        // malicious code do (decision 0287, the coordinator's rule of
+        // 2026-12-22). Technique: each source of a critical severity alone.
+        // Oracle: the rule.
+        let critical = "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H";
+        let mut found = vulnerability();
+        found.advisory = Some(Advisory {
+            rating: Some(Severity::Critical),
+            ..Advisory::default()
+        });
+        found.severity = found.judged();
+        assert_eq!(found.severity, Severity::Critical, "ranked critical");
+        assert!(!found.blocking(), "GitHub's word alone holds nothing back");
+        found.exploited = Some(Exploited {
+            added: "2024-07-01".to_owned(),
+            due: None,
+            ransomware: false,
+        });
+        assert!(found.blocking(), "exploited in the wild, whoever rates it");
+        found.exploited = None;
+        found.advisory = Some(Advisory {
+            cvss: Cvss::of_github(&github("GHSA-1", &[critical])),
+            rating: Some(Severity::Low),
+            ..Advisory::default()
+        });
+        found.severity = found.judged();
+        assert_eq!(
+            found.severity,
+            Severity::Critical,
+            "the vector before the word"
+        );
+        assert!(found.blocking(), "a CVSS score of 9.8");
+        found.advisory = Some(Advisory {
+            rating: Some(Severity::Critical),
+            malicious: true,
+            ..Advisory::default()
+        });
+        found.severity = found.judged();
+        assert!(found.blocking(), "malicious code");
+        found.advisory = Some(Advisory {
+            rating: Some(Severity::Critical),
+            ..Advisory::default()
+        });
+        found.cvss = Cvss::of(&[assessment("3.1", 98, true)]);
+        found.severity = found.judged();
+        assert!(found.blocking(), "NVD's CVSS");
+    }
+
+    #[test]
+    fn the_newer_version_of_nvd_s_and_github_s_assessments_rates_a_finding() {
+        // Requirement: GitHub's scored vector is CVSS as decision 0075
+        // means it, and a newer version of CVSS supersedes an older (0075,
+        // 0287). Technique: pairs of NVD's and GitHub's assessments, of
+        // older, equal and newer versions. Oracle: the rule.
+        let critical = "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H";
+        let mut found = vulnerability();
+        found.advisory = Some(Advisory {
+            cvss: Cvss::of_github(&github("GHSA-1", &[critical])),
+            ..Advisory::default()
+        });
+        found.cvss = Cvss::of(&[assessment("2.0", 100, true)]);
+        assert_eq!(
+            found.assessed().map(|cvss| cvss.source.as_str()),
+            Some("GHSA-1"),
+            "GitHub's 3.1 before NVD's 2.0"
+        );
+        found.severity = found.judged();
+        assert!(found.blocking(), "a 9.8 of 3.1, NVD's 2.0 high");
+        found.cvss = Cvss::of(&[assessment("3.1", 75, true)]);
+        assert_eq!(
+            found.assessed().map(|cvss| cvss.source.as_str()),
+            Some("nvd.nist.gov"),
+            "of one version, NVD's"
+        );
+        assert_eq!(found.judged(), Severity::High);
+        found.cvss = Cvss::of(&[assessment("4.0", 75, true)]);
+        assert_eq!(found.judged(), Severity::High, "NVD's newer");
+        found.advisory = None;
+        assert_eq!(found.assessed().map(|cvss| cvss.score), Some(75));
+    }
+
+    #[test]
+    fn an_advisory_of_no_vulnerability_keeps_the_finding_s_names_and_a_mirror_s_rating() {
+        // Requirement: an informational advisory is said as one, the
+        // rating of a mirror beside it (decision 0287). Technique: a
+        // finding of every member, made one. Oracle: the members, and the
+        // API standard's form.
+        let mut found = vulnerability();
+        found.aliases = ["GHSA-hc92-9h3m-c39j".to_owned()].into();
+        found.advisory = Some(Advisory {
+            cvss: Cvss::of_github(&github(
+                "GHSA-hc92-9h3m-c39j",
+                &["CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H"],
+            )),
+            rating: Some(Severity::Critical),
+            ..Advisory::default()
+        });
+        let said = Maintenance::of(found.clone(), "unmaintained".to_owned());
+        assert_eq!(
+            serde_json::to_value(&said).expect("JSON"),
+            serde_json::json!({
+                "id": "CVE-2024-6387",
+                "aliases": ["GHSA-hc92-9h3m-c39j"],
+                "package": {"ecosystem": "Debian:13", "name": "openssh", "version": "1:9.2p1-2",
+                            "binaries": ["openssh-server"], "carried_by": []},
+                "informational": "unmaintained",
+                "status": "fixable",
+                "fixed": "1:9.7p1-7",
+                "rating": "critical",
+                "description": "a race",
+                "sources": ["debian-security-tracker"]
+            })
+        );
+        found.advisory = None;
+        found.fixed = None;
+        let written =
+            serde_json::to_value(Maintenance::of(found, "notice".to_owned())).expect("JSON");
+        assert!(written.get("rating").is_none() && written.get("fixed").is_none());
     }
 
     #[test]

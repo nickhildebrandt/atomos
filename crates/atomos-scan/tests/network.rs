@@ -52,11 +52,23 @@ fn the_publishers_feeds_are_fetched_and_read_as_they_are_today() {
     )
     .expect("a keeper");
     let wanted = BTreeSet::from(["openssl".to_owned(), "linux".to_owned()]);
+    // Crates RustSec and GitHub have long had advisories of.
+    let crates = BTreeSet::from(["smallvec".to_owned(), "time".to_owned()]);
     let feeds = keeper
-        .feeds("Debian:13", &wanted, &Taking::Live)
+        .feeds("Debian:13", &wanted, &crates, &Taking::Live)
         .expect("the feeds");
     assert!(feeds.tracker.packages.contains_key("openssl"));
     assert!(feeds.records.len() > 100);
+    for id in [
+        "RUSTSEC-2021-0003",
+        "GHSA-43w2-9j62-hq99",
+        "RUSTSEC-2020-0071",
+    ] {
+        assert!(
+            feeds.crates.iter().any(|record| record.id == id),
+            "{id} among OSV's records of crates.io"
+        );
+    }
     assert!(feeds.catalogue.entries.contains_key("CVE-2021-44228"));
     assert!(feeds.scores.scores.len() > 100_000);
     current(&feeds.taken);

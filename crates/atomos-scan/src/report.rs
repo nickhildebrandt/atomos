@@ -4,7 +4,7 @@
 //! by.
 //!
 //! As JSON, `atomos scan --json` writes it in a versioned envelope --
-//! `{"version": 1, "result": ..., "warnings": [...]}`, the form roadmap
+//! `{"version": 2, "result": ..., "warnings": [...]}`, the form roadmap
 //! M3.19 is to give every command's answer -- its members named and its
 //! values written as the API standard writes a resource's: `snake_case`,
 //! nothing `null`, a list `[]` where it is empty. The `result` is read from
@@ -19,12 +19,14 @@ use atomos_config::warnings::Warning;
 use serde::{Deserialize, Serialize};
 
 use crate::feeds::Kept;
-use crate::finding::{Severity, Vulnerability};
+use crate::finding::{Maintenance, Severity, Vulnerability};
 use crate::matching::Unassessed;
 
 /// The version of the report's form: raised only by a change a reader of
-/// the last one would misread.
-pub const VERSION: u32 = 1;
+/// the last one would misread -- 2 since an image's `assessed` counts each
+/// kind, a critical finding may hold nothing back, and an image's crates
+/// have their `maintenance` (decision 0287).
+pub const VERSION: u32 = 2;
 
 /// A scan's report.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -46,15 +48,39 @@ pub struct Image {
     /// The Debian release its packages are of, where it holds any.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub release: Option<String>,
-    /// How many source packages of it were held to the feeds.
-    pub assessed: usize,
+    /// How much of it was held to the feeds.
+    pub assessed: Assessed,
     /// How many of its findings are of each severity, and how many hold
     /// the scan to failing.
     pub counts: Counts,
     /// Every vulnerability of its packages, most severe first.
     pub vulnerabilities: Vec<Vulnerability>,
+    /// Every advisory of its crates that is no vulnerability -- a crate
+    /// unmaintained, a notice -- by name: none holds it back.
+    pub maintenance: Vec<Maintenance>,
     /// What of it could not be assessed, and why.
     pub unassessed: Vec<Unassessed>,
+}
+
+/// How much of an image a scan held to the feeds, by what a feed knows its
+/// vulnerabilities by.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize)]
+pub struct Assessed {
+    /// Debian's source packages, at each version: those of its Debian
+    /// packages, and those of the upstream releases atomos built packages
+    /// from.
+    pub source_packages: usize,
+    /// The crates of `crates.io` its programs are built from, at each
+    /// version.
+    pub crates: usize,
+}
+
+impl Assessed {
+    /// Whether nothing was.
+    #[must_use]
+    pub fn none(self) -> bool {
+        self.source_packages == 0 && self.crates == 0
+    }
 }
 
 /// An image, as its bill of materials describes it.
@@ -82,8 +108,9 @@ pub struct Counts {
     pub negligible: usize,
     /// Of a severity nobody said yet.
     pub unknown: usize,
-    /// Those that hold the scan to failing: the critical, and those known
-    /// to be exploited that are not negligible.
+    /// Those that hold the scan to failing: the critical -- but those
+    /// GitHub's rating alone ranks so -- and those known to be exploited that
+    /// are not negligible ([`Vulnerability::blocking`]).
     pub blocking: usize,
 }
 
@@ -160,7 +187,7 @@ pub enum Error {
         /// What the reader said.
         why: String,
     },
-    /// A report of a later form than this atomos reads.
+    /// A report of another form than this atomos reads.
     #[error("it is a report of version {0}, and this atomos reads version {VERSION}")]
     Version(u32),
 }
@@ -196,7 +223,7 @@ pub fn read(input: &[u8]) -> Result<Vec<Kept>, Error> {
 mod tests {
     use std::collections::BTreeSet;
 
-    use super::{Counts, Described, Error, Image, Report, read};
+    use super::{Assessed, Counts, Described, Error, Image, Report, read};
     use crate::feeds::Kept;
     use crate::feeds::kev::Exploited;
     use crate::finding::{Affected, Severity, Status, Vulnerability};
@@ -225,6 +252,7 @@ mod tests {
             }),
             epss: None,
             debian: None,
+            advisory: None,
             description: String::new(),
             sources: ["osv-debian-13".to_owned()].into(),
         }
@@ -281,9 +309,13 @@ mod tests {
                         sha256: Some("cd".repeat(32)),
                     }),
                     release: Some("trixie".to_owned()),
-                    assessed: 1,
+                    assessed: Assessed {
+                        source_packages: 1,
+                        crates: 2,
+                    },
                     counts: Counts::of(&vulnerabilities),
                     vulnerabilities,
+                    maintenance: Vec::new(),
                     unassessed: vec![Unassessed {
                         component: "a-crate".to_owned(),
                         reason: Reason::NoFeed,
@@ -294,9 +326,10 @@ mod tests {
                     bill_of_materials: "empty.cdx.json".to_owned(),
                     image: None,
                     release: None,
-                    assessed: 0,
+                    assessed: Assessed::default(),
                     counts: Counts::default(),
                     vulnerabilities: Vec::new(),
+                    maintenance: Vec::new(),
                     unassessed: Vec::new(),
                 },
             ],
@@ -308,7 +341,7 @@ mod tests {
         )]);
         assert!(text.ends_with("}\n"));
         let written: serde_json::Value = serde_json::from_str(&text).expect("JSON");
-        assert_eq!(written["version"], 1);
+        assert_eq!(written["version"], 2);
         assert_eq!(
             written["warnings"],
             serde_json::json!([{"id": "not-assessed", "text": "gw: 1 component of `cargo`"}])
@@ -326,15 +359,18 @@ mod tests {
         assert_eq!(result["images"][0]["counts"]["blocking"], 1);
         assert_eq!(result["images"][0]["unassessed"][0]["component"], "a-crate");
         assert_eq!(result["images"][0]["unassessed"][0]["reason"], "no_feed");
-        assert_eq!(result["images"][0]["assessed"], 1);
+        assert_eq!(
+            result["images"][0]["assessed"],
+            serde_json::json!({"source_packages": 1, "crates": 2})
+        );
         assert_eq!(
             result["images"][1],
             serde_json::json!({
                 "bill_of_materials": "empty.cdx.json",
-                "assessed": 0,
+                "assessed": {"source_packages": 0, "crates": 0},
                 "counts": {"critical": 0, "high": 0, "medium": 0, "low": 0, "negligible": 0,
                            "unknown": 0, "blocking": 0},
-                "vulnerabilities": [], "unassessed": []
+                "vulnerabilities": [], "maintenance": [], "unassessed": []
             }),
             "nothing null, every list there"
         );
@@ -349,13 +385,18 @@ mod tests {
                 .to_string()
                 .starts_with("it is no report of `atomos scan --json`")
         );
+        // An earlier form, and a later one: neither read.
+        for version in [1, 3] {
+            assert_eq!(
+                read(
+                    format!("{{\"version\": {version}, \"result\": {{\"feeds\": []}}}}").as_bytes()
+                ),
+                Err(Error::Version(version))
+            );
+        }
         assert_eq!(
-            read(b"{\"version\": 2, \"result\": {\"feeds\": []}}"),
-            Err(Error::Version(2))
-        );
-        assert_eq!(
-            Error::Version(2).to_string(),
-            "it is a report of version 2, and this atomos reads version 1"
+            Error::Version(1).to_string(),
+            "it is a report of version 1, and this atomos reads version 2"
         );
     }
 }

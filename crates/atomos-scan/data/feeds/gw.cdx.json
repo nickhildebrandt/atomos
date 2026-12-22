@@ -279,6 +279,121 @@
           "url": "https://github.com/openzfs/zfs/releases/download/zfs-2.4.5/zfs-2.4.5.tar.gz"
         }
       ]
+    },
+    {
+      "type": "application",
+      "bom-ref": "laid-program-atomos-init",
+      "supplier": {
+        "name": "atomos"
+      },
+      "name": "atomos-init",
+      "version": "0.1.0",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd"
+        }
+      ],
+      "properties": [
+        {
+          "name": "atomos:path",
+          "value": "/usr/lib/atomos/atomos-init"
+        },
+        {
+          "name": "atomos:part",
+          "value": "initramfs"
+        }
+      ],
+      "components": [
+        {
+          "type": "library",
+          "name": "smallvec",
+          "version": "1.15.1",
+          "scope": "required",
+          "hashes": [
+            {
+              "alg": "SHA-256",
+              "content": "efefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefef"
+            }
+          ],
+          "purl": "pkg:cargo/smallvec@1.15.1"
+        },
+        {
+          "type": "library",
+          "name": "cggmp21",
+          "version": "0.3.0",
+          "scope": "required",
+          "hashes": [
+            {
+              "alg": "SHA-256",
+              "content": "efefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefef"
+            }
+          ],
+          "purl": "pkg:cargo/cggmp21@0.3.0"
+        },
+        {
+          "type": "library",
+          "name": "serde_derive",
+          "version": "1.0.228",
+          "scope": "excluded",
+          "hashes": [
+            {
+              "alg": "SHA-256",
+              "content": "efefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefef"
+            }
+          ],
+          "purl": "pkg:cargo/serde_derive@1.0.228"
+        }
+      ]
+    },
+    {
+      "type": "application",
+      "bom-ref": "laid-program-atomos-pools",
+      "supplier": {
+        "name": "atomos"
+      },
+      "name": "atomos-pools",
+      "version": "0.1.0",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd"
+        }
+      ],
+      "properties": [
+        {
+          "name": "atomos:path",
+          "value": "/usr/lib/atomos/atomos-pools"
+        }
+      ],
+      "components": [
+        {
+          "type": "library",
+          "name": "cggmp21",
+          "version": "0.3.0",
+          "scope": "required",
+          "hashes": [
+            {
+              "alg": "SHA-256",
+              "content": "efefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefef"
+            }
+          ],
+          "purl": "pkg:cargo/cggmp21@0.3.0"
+        },
+        {
+          "type": "library",
+          "name": "lzw",
+          "version": "0.10.0",
+          "scope": "required",
+          "hashes": [
+            {
+              "alg": "SHA-256",
+              "content": "efefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefef"
+            }
+          ],
+          "purl": "pkg:cargo/lzw@0.10.0"
+        }
+      ]
     }
   ]
 }

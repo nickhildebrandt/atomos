@@ -27,8 +27,9 @@ archive.
 
 A package the bill names no source of is not guessed at: its binary name is
 often not its source's. It is listed as **not assessed**, with why -- and so
-is a component of a kind no feed covers yet: a crate, a container's package,
-a firmware (roadmap M4.82, which takes in M4.4 under [decision
+is a component of a kind no feed covers yet: a container's package, a
+firmware, a crate of a registry other than `crates.io` (roadmap M4.82,
+which takes in M4.4 under [decision
 0162](../decisions/0162-one-software-advisory-step.md)).
 
 **What atomos laid itself** -- its programs and trees -- is atomos, the
@@ -42,15 +43,75 @@ hold. A program the bill says was handed with no list of its crates
 (`atomos:crates` `unknown`) is not assessed either: what it runs is named
 nowhere.
 
-**Today every scan of an image of atomos's withholds its verdict.** Every
-crate is a component of an ecosystem no feed covers yet: until the
-advisory step reads a feed of crates -- OSV's `crates.io` ecosystem, the
-next slice of roadmap M4.82 -- a scan of any image of atomos's names them
-as not assessed, each once however many programs are built from it, and
-exits with 3, no verdict, rather than 0 ([decisions
-0075](../decisions/0075-the-vulnerability-scan.md) and 0162). A pipeline
-that gates on the scan stays held until that slice lands: what was never
-looked at lets nothing through.
+### A crate
+
+Each crate the bill names -- `pkg:cargo/<name>@<version>`, of `crates.io`
+where no `repository_url` names another registry and no `vcs_url` or
+`download_url` a repository or an archive of its own, as purl's
+specification of the type says -- is held to OSV's records of `crates.io` at each version
+the image holds, once however many programs are built from it, and a
+finding names those programs as what carries it (`carried_by`). OSV's
+archive of the ecosystem, `crates.io/all.zip`, holds RustSec's advisories
+(`RUSTSEC-...`), GitHub's of crates (`GHSA-...`) and OpenSSF's of malicious
+crates (`MAL-...`): 3,356 records on 2026-12-22, four megabytes fetched
+([measurement 0197](../measurements/0197-how-current-osv-s-crates-are.md),
+[decision 0287](../decisions/0287-the-crates-of-crates-io-in-the-scan.md)).
+Each record's ranges are evaluated by the OSV schema's rules in SemVer
+2.0.0's order of precedence -- a pre-release before its release, build
+metadata of no weight -- read as OSV writes versions (`0.65`, two numbers,
+is `0.65.0`; RustSec's first version is `0.0.0-0`). A version yanked from
+`crates.io` is a version like any other: no record says it, and an image
+that holds one holds its code.
+
+One vulnerability is **one finding**, however many records name it:
+RustSec's record and GitHub's of the same vulnerability name each other as
+aliases, OpenSSF's names both. The finding takes the CVE a record or a
+record of the same names, else RustSec's name, else GitHub's, else the
+record's own; the other names are its `aliases`, and it is fixed at the
+highest version a record that holds the version affected says fixes it --
+by none, where one of them says no version does. A record withdrawn is
+passed over. An advisory RustSec holds **informational** is no
+vulnerability -- a crate unmaintained, a notice, and GitHub's record of the
+same with it -- and is said as what it is, an advisory of
+**maintenance**, never suppressed and never holding an image back,
+whatever rating GitHub's mirror of it gives; the rating is said beside
+it. Where RustSec says the crate is **unsound**, its safe code able to
+break memory safety, that is a vulnerability. GitHub's assessment and
+rating, and whether it is malicious or unsound, are the vulnerability's:
+said by every record of it, whichever versions each covers. At which level
+an image's unmaintained crates are a warning is the advisory step's word
+(roadmap M4.82).
+
+**GitHub's word and GitHub's score.** Where NVD has no CVSS of a crate's
+vulnerability -- most have no CVE NVD assessed -- GitHub's record of it
+rates it: by its CVSS vector where it gives one, scored as the
+specification scores it, which holds an image back as NVD's score does --
+and where NVD's assessment is of an older version of CVSS than GitHub's
+vector, GitHub's, as a newer version supersedes an older one of NVD's
+own;
+by its rating alone (`CRITICAL`, `HIGH`, `MODERATE`, `LOW`) where it gives
+no vector -- 229 of GitHub's 1,556 records of crates, 26 of them critical
+-- which ranks the finding and never holds an image back, a word no score
+stands behind, until the advisory step settles the sources of severity.
+Malicious code is critical and holds an image back whatever is said.
+
+**A CVSS vector is scored** by `atomos_scan::cvss`: version 3.0 and 3.1 by
+their base formulae and 3.1's round-up -- the base score, whatever
+temporal metrics the vector names -- and version 4.0 by its MacroVectors
+as FIRST's reference implementation computes them, in whole numbers and
+rounded half up, every quantity of it being of tenths: the score of every
+metric the vector gives, as FIRST's calculator and GitHub score it, so
+that a 4.0 vector's `E:U` (no exploit reported) lowers its score where a
+3.x vector's `E:U` changes none -- the two versions' own definitions. Its scores agree
+with Red Hat's implementation on every one of 1,122 vectors, those of
+OSV's archive of `crates.io` and 600 drawn of every metric
+(`crates/atomos-scan/data/cvss/scored.tsv`); FIRST's reference, in
+floating point, rounds two of them a tenth low.
+
+An image whose every component a feed covers -- atomos's own, whose
+crates are all of `crates.io` -- so scans to a verdict again (exit 0, or 4
+on a finding that holds it back), as it did before its crates were named
+([decisions 0075](../decisions/0075-the-vulnerability-scan.md) and 0162).
 
 ### A package atomos built
 
@@ -87,19 +148,25 @@ built from, or one of no upstream the scan knows, is not assessed.
 | Feed | What the scan takes of it |
 | --- | --- |
 | Debian's security tracker | For the image's release, trixie: each issue of each source, resolved at a version (fixable above it, not there at it or below, never there at `0`), open, or not yet looked at; its urgency, its scope, and why Debian plans no advisory. **It decides** |
+| OSV, its archive of `crates.io` | RustSec's, GitHub's and OpenSSF's records of the crates the image holds, evaluated in SemVer's order: each vulnerability one finding, by its CVE, else RustSec's name; withdrawn records passed over, informational advisories but `unsound` said as maintenance (above). GitHub's CVSS vector, scored, rates a finding NVD has no CVSS of; its rating of no vector ranks one |
 | OSV, its archive of Debian | The records of the image's release, `Debian:13`, of OSV's one archive of every Debian release's (`Debian/all.zip`, below): each record's versions and ranges for that release alone, by the OSV schema's rules and dpkg's order of versions -- for an issue the tracker does not assess for that package. A record is taken as the CVE it is about: Debian's advisory (`DSA-5724-1`) and OSV's record of the tracker's (`DEBIAN-CVE-2024-6387`) name theirs as `upstream`, so that each is one finding with the tracker's, never one more. Where OSV says the version held is affected too, it is named as a source beside the tracker; its advisories are the finding's `aliases` |
 | NVD | Each CVE's CVSS assessments: of the newest CVSS version any is made in, NVD's own, else the numbering authority's. Only the years the findings name are fetched; NVD's first feed, of 2002, holds the CVEs of 1999 to 2001 too |
 | CISA's KEV | Whether, and since when, a CVE is known to be exploited in the wild |
 | FIRST's EPSS | The probability that a CVE is exploited within thirty days, and its percentile |
 
 **Severity** is Debian's `unimportant` -- negligible, whatever else is said
--- else the CVSS assessment's rating, else Debian's urgency, else unknown.
+-- and malicious code critical, whatever else is said: a crate published to
+attack whoever builds with it; else the CVSS assessment's rating -- NVD's,
+else GitHub's scored from its vector -- else GitHub's rating of the
+advisory, else Debian's urgency, else unknown.
 The findings are listed most severe first, those known to be exploited
 first among one severity, then the more likely to be.
 
-**A finding that holds an image back fails the scan**: a critical one, or
-one CISA knows exploited in the wild that is not negligible -- the strongest
-signal of risk there is (Q-338). It exits with 4. Acknowledging one, with a
+**A finding that holds an image back fails the scan**: a critical one --
+by a CVSS score, NVD's or GitHub's, or malicious code, but not by GitHub's
+rating alone -- or one CISA knows exploited in the wild that is not
+negligible, the strongest signal of risk there is (Q-338). It exits with
+4. Acknowledging one, with a
 reason, is roadmap M4.6.
 
 **A scan that holds no verdict says so**, and exits with 3 -- never 0:
@@ -188,7 +255,8 @@ its freshness lifetime:
 | Feed | Its content's moment | Freshness lifetime |
 | --- | --- | --- |
 | Debian's tracker | its `Last-Modified`, as a fetch here received it: the export says no date of its own | 2 days |
-| OSV's archive | the newest `modified` of the release's records, wanted or not | 2 days |
+| OSV's archive of Debian | the newest `modified` of the release's records, wanted or not | 2 days |
+| OSV's archive of `crates.io` | the newest `modified` of its records, wanted or not | 10 days |
 | CISA's KEV | its `dateReleased` | 21 days |
 | FIRST's EPSS | the `score_date` its first line names | 2 days |
 | NVD | NVD's newest publication: the `lastModifiedDate` of its feed of recent changes, rewritten every two hours, asked once by a scan that fetches -- a year's own feed changes only with its year's CVEs | 2 days |
@@ -200,7 +268,11 @@ changed at least every 13 hours, OSV rewrites Debian's records every
 three, FIRST missed no day in a year, NVD rewrites its recent changes
 every two hours; CISA releases its catalogue only when it adds to it, went
 18 days without at the longest since 2022 and 26 in its first winter, so
-its three weeks are a trade, not room. A feed past its lifetime, or one
+its three weeks are a trade, not room. OSV's records of `crates.io` change
+only as advisories of crates are published or mended -- several a week,
+yet at most 8.8 days without in the two years to 2026-12-22, 5.5 in the
+last of them -- so ten days ([measurement
+0197](../measurements/0197-how-current-osv-s-crates-are.md)). A feed past its lifetime, or one
 whose content says no credible moment -- an archive with no record of the
 release, an export without a `Last-Modified`, a moment more than an hour
 past this machine's clock -- holds the scan to no verdict, each said by
@@ -225,12 +297,12 @@ unit tests and end to end against a publisher frozen at 2024-10-04
 (`tests/scan.rs`), fetched and then found unchanged.
 
 The first scan fetches some hundreds of megabytes: the tracker's export is
-a hundred unpacked, OSV's archive ninety-four, and an NVD year up to six hundred
-unpacked; what NVD says of each CVE is kept reduced, a few megabytes a year.
+a hundred unpacked, OSV's archive of Debian ninety-four and of `crates.io`
+four, and an NVD year up to six hundred unpacked; what NVD says of each CVE is kept reduced, a few megabytes a year.
 
 ## The report
 
-`--json` writes one answer in a versioned envelope -- `{"version": 1,
+`--json` writes one answer in a versioned envelope -- `{"version": 2,
 "result": ..., "warnings": [...]}`, the form roadmap M3.19 gives every
 command -- the `warnings` what the scan said beside it, each `id` and
 `text`, as a build's record keeps them. Its `result` names the `feeds` --
@@ -238,16 +310,20 @@ each by `feed`, `url`, `sha256`, `size`, `fetched`, the `modified` and
 `entity_tag` its publisher said, and `dated`, the moment its content is of
 as this machine knows it -- and each of the `images`: its
 `bill_of_materials`, the `image` and its `sha256`, the `release`, how many
-source packages were `assessed`, the `counts` of each severity and of those
-that fail the scan (`blocking`), the `vulnerabilities` and what is
+`source_packages` and `crates` were `assessed`, the `counts` of each severity and of those
+that fail the scan (`blocking`), the `vulnerabilities`, the `maintenance`
+-- each advisory of its crates that is no vulnerability: its `id`,
+`aliases`, `package`, RustSec's kind of it (`informational`:
+`unmaintained`, `notice`), `status`, `fixed`, the `rating` a mirror of
+GitHub's gives it, `description` and `sources` -- and what is
 `unassessed` -- each `component` with its `reason` (`no_source`,
-`no_version`, `no_feed`, `unknown_upstream`) and `why`. A vulnerability is:
+`no_version`, `no_feed`, `unknown_upstream`, `unknown_crates`) and `why`. A vulnerability is:
 
 | Member | |
 | --- | --- |
-| `id` | Its CVE, or OSV's name where it has none |
-| `aliases` | Debian's advisories and other names of it |
-| `package` | The source package: its `ecosystem` (OSV's name of the release, `Debian:13`), `name`, `version`, `binaries` and `carried_by`; and `upstream`, the project, where the image holds an upstream release in a package atomos built (`OpenZFS`), its `version` then upstream's |
+| `id` | Its CVE, else RustSec's name, else GitHub's, else OSV's record's |
+| `aliases` | Debian's, RustSec's, GitHub's and OpenSSF's advisories and other names of it |
+| `package` | The source package or the crate: its `ecosystem` (OSV's name, `Debian:13`, `crates.io`), `name`, `version`, `binaries` and `carried_by` -- for a crate, the programs built from it; and `upstream`, the project, where the image holds an upstream release in a package atomos built (`OpenZFS`), its `version` then upstream's |
 | `status` | `fixable`, `unfixed` or `undetermined` |
 | `fixed` | The version that fixes it, where one does: for an upstream release, the release |
 | `severity` | `critical`, `high`, `medium`, `low`, `negligible` or `unknown` |
@@ -255,6 +331,7 @@ that fail the scan (`blocking`), the `vulnerabilities` and what is
 | `exploited` | Since when CISA knows it exploited (`added`), the `due` date it set agencies, and whether ransomware used it |
 | `epss` | Its `probability` and `percentile` |
 | `debian` | Debian's `urgency`, `scope` and `no_advisory` |
+| `advisory` | For a crate: GitHub's `cvss` -- `version`, `vector`, `score` (of 4.0, of every metric the vector gives), and the record it is of as its `source` -- where a record of GitHub's gives a vector, its `rating` where one gives one, and whether it is `malicious` or `unsound` |
 | `description` | What it is |
 | `sources` | The feeds that said the version held is affected |
 
@@ -266,4 +343,9 @@ findings of the same shape (roadmap M4.4).
 
 The project by default and an image not yet built (round 16), the scan
 after every build (roadmap M0.34), acknowledgements, VEX and CycloneDX
-output (M4.6), container images, RustSec and firmware (M4.4).
+output (M4.6), container images and firmware (M4.4); unmaintained crates
+and RustSec's notices at the advisory step's levels, the sources of
+severity beyond NVD and GitHub's vector -- GitHub's rating alone, RustSec's
+own vectors -- and which of a crate's functions an advisory names
+(RustSec's `affects`): a finding today stands for every program built from
+the crate, whether or not it calls them (M4.82).

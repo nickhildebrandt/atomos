@@ -145,6 +145,109 @@ pub(crate) fn the_sbom_is_the_records(sbom: &str, record: &str, at: &Path) {
     let system = output(at, "root.raw");
     the_bill_s_packages_are_the_image_s(components, &sbom, &record, &system);
     what_atomos_laid_is_in_the_bill_as_the_image_holds_it(components, &record, (at, &system));
+    the_bill_scans_to_a_verdict(at);
+}
+
+/// A scan of the bill reaches a verdict (roadmap M4.117): every component
+/// of the finished image is one a feed covers -- each Debian package by its
+/// source package, a package atomos built by its upstream, each crate of
+/// atomos's programs by OSV's records of `crates.io` -- so `atomos scan`
+/// says nothing not assessed and exits with a verdict, 0 or 4, never 3.
+/// Against the scan's own fixtures, as their publishers publish them,
+/// fetched into a cache of the test's on the loopback and named by a report
+/// `--feeds` takes them by: the verdict is the bill's, not today's feeds'.
+fn the_bill_scans_to_a_verdict(at: &Path) {
+    use atomos_scan::fetch::{Keeper, Taking};
+    use atomos_scan::scanning::{self, Scanned};
+    use atomos_testkit::published::{Published, YEARS};
+
+    let bill = at.join("image.cdx.json");
+    let scanned = Scanned::read("image.cdx.json", &std::fs::read(&bill).expect("the bill"))
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let crates = scanning::crates(std::slice::from_ref(&scanned));
+    assert!(!crates.is_empty(), "the crates of atomos's programs");
+    let published =
+        Published::feeds(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../atomos-scan/data/feeds"));
+    let agent = atomos_https::agent_trusting_only(Keeper::config(), published.pem())
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let cache = at.join("scan-cache");
+    let keeper = Keeper::open(
+        &cache.join("scan"),
+        &atomos_cache::usage::Usage::new(),
+        agent,
+        atomos_scan::feeds::Addresses {
+            tracker: published.url("/tracker/data/json"),
+            osv: published.url("/osv"),
+            nvd: published.url("/nvd"),
+            kev: published.url("/kev.json"),
+            epss: published.url("/epss/current.csv.gz"),
+        },
+    )
+    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let one = std::slice::from_ref(&scanned);
+    let feeds = keeper
+        .feeds(
+            &scanning::ecosystem(one),
+            &scanning::packages(one),
+            &crates,
+            &Taking::Live,
+        )
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let (_, assessing) = keeper
+        .assessments(
+            &BTreeSet::new(),
+            &YEARS.into_iter().collect(),
+            &Taking::Live,
+        )
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let named: Vec<_> = feeds
+        .taken
+        .into_iter()
+        .chain(assessing)
+        .map(|taken| taken.kept)
+        .collect();
+    let report = at.join("scan-feeds.json");
+    std::fs::write(
+        &report,
+        serde_json::json!({"version": atomos_scan::report::VERSION, "result": {"feeds": named, "images": []},
+                           "warnings": []})
+        .to_string(),
+    )
+    .expect("the report of the feeds");
+    let out = crate::common::atomos(crate::common::released::alone())
+        .args(["scan".as_ref(), "--feeds".as_ref(), report.as_os_str()])
+        .args(["--cache".as_ref(), cache.as_os_str()])
+        .args([
+            "--bill-of-materials".as_ref(),
+            bill.as_os_str(),
+            "--json".as_ref(),
+        ])
+        .output()
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let said = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        matches!(out.status.code(), Some(0 | 4)),
+        "a verdict, not {:?}:\n{said}",
+        out.status.code()
+    );
+    let answered: serde_json::Value =
+        serde_json::from_slice(&out.stdout).expect("the report is JSON");
+    let image = &answered["result"]["images"][0];
+    assert_eq!(image["unassessed"], serde_json::json!([]), "{said}");
+    assert!(
+        image["assessed"]["source_packages"].as_u64() > Some(0)
+            && image["assessed"]["crates"].as_u64() == Some(scanned.subjects.crates.len() as u64),
+        "{}",
+        image["assessed"]
+    );
+    assert!(
+        answered["warnings"]
+            .as_array()
+            .expect("warnings")
+            .iter()
+            .all(|warning| warning["id"] != "not-assessed"),
+        "{said}"
+    );
 }
 
 /// The bill's packages are those the finished image holds: every package

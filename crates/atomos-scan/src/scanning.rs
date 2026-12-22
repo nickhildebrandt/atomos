@@ -2,7 +2,7 @@
 
 //! A scan, from the bills of materials to its report, in the steps a
 //! command shows: the bills read ([`Scanned::read`]), the feeds taken of
-//! the source packages they hold ([`packages`],
+//! the source packages and the crates they hold ([`packages`], [`crates`],
 //! [`crate::fetch::Keeper::feeds`]), what affects each image matched
 //! ([`matched`]), NVD's assessments of what was found taken
 //! ([`wanted`], [`crate::fetch::Keeper::assessments`]), and the report
@@ -13,9 +13,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use crate::bill::{self, Bill};
 use crate::feeds::nvd::Assessment;
 use crate::fetch::{Feeds, Taken};
-use crate::finding::Vulnerability;
+use crate::finding::{Findings, Vulnerability};
 use crate::matching::{self, Subjects};
-use crate::report::{Counts, Described, Image, Report};
+use crate::report::{Assessed, Counts, Described, Image, Report};
 
 /// OSV's ecosystem of the Debian atomos builds on: whose records a scan
 /// takes where no bill names a release, there being nothing of Debian's in
@@ -91,7 +91,7 @@ pub fn ecosystem(scanned: &[Scanned]) -> String {
 }
 
 /// Every source package `scanned` hold, by name: what is read of the
-/// tracker's export and OSV's archive.
+/// tracker's export and OSV's archive of the release.
 #[must_use]
 pub fn packages(scanned: &[Scanned]) -> BTreeSet<String> {
     scanned
@@ -101,28 +101,54 @@ pub fn packages(scanned: &[Scanned]) -> BTreeSet<String> {
         .collect()
 }
 
-/// What affects each of `scanned`, by the tracker's and OSV's records of
-/// `feeds`: one list for each, in its order.
+/// Every crate `scanned` hold, by name: what is read of OSV's archive of
+/// `crates.io`.
 #[must_use]
-pub fn matched(scanned: &[Scanned], feeds: &Feeds) -> Vec<Vec<Vulnerability>> {
+pub fn crates(scanned: &[Scanned]) -> BTreeSet<String> {
     scanned
         .iter()
-        .map(|one| match &one.subjects.release {
-            Some((codename, ecosystem)) => matching::affected(
-                &one.subjects.subjects,
-                (codename, ecosystem),
-                &feeds.tracker,
-                &feeds.records,
-            ),
-            None => Vec::new(),
+        .flat_map(|one| &one.subjects.crates)
+        .map(|held| held.name.clone())
+        .collect()
+}
+
+/// What affects each of `scanned`, by the tracker's and OSV's records of
+/// `feeds`: the findings of each, in its order -- its Debian packages'
+/// vulnerabilities, then its crates', and its crates' advisories of
+/// maintenance.
+#[must_use]
+pub fn matched(scanned: &[Scanned], feeds: &Feeds) -> Vec<Findings> {
+    scanned
+        .iter()
+        .map(|one| {
+            let mut vulnerabilities = match &one.subjects.release {
+                Some((codename, ecosystem)) => matching::affected(
+                    &one.subjects.subjects,
+                    (codename, ecosystem),
+                    &feeds.tracker,
+                    &feeds.records,
+                ),
+                None => Vec::new(),
+            };
+            let crates = matching::crates(&one.subjects.crates, &feeds.crates);
+            vulnerabilities.extend(crates.vulnerabilities);
+            Findings {
+                vulnerabilities,
+                maintenance: crates.maintenance,
+            }
         })
         .collect()
 }
 
-/// The CVEs among `found`, and the years of NVD's feeds that assess them.
+/// The CVEs among the vulnerabilities `found`, and the years of NVD's feeds
+/// that assess them: an advisory of maintenance is rated by nothing.
 #[must_use]
-pub fn wanted(found: &[Vec<Vulnerability>]) -> (BTreeSet<String>, BTreeSet<u16>) {
-    let every: Vec<Vulnerability> = found.iter().flatten().cloned().collect();
+pub fn wanted(found: &[Findings]) -> (BTreeSet<String>, BTreeSet<u16>) {
+    let every: Vec<Vulnerability> = found
+        .iter()
+        .flat_map(|findings| &findings.vulnerabilities)
+        .cloned()
+        .collect();
     let ids = every
         .iter()
         .map(|vulnerability| vulnerability.id.clone())
@@ -137,14 +163,18 @@ pub fn wanted(found: &[Vec<Vulnerability>]) -> (BTreeSet<String>, BTreeSet<u16>)
 #[must_use]
 pub fn reported(
     scanned: &[Scanned],
-    found: Vec<Vec<Vulnerability>>,
+    found: Vec<Findings>,
     (assessments, assessing): (&BTreeMap<String, Vec<Assessment>>, &[Taken]),
     feeds: &Feeds,
 ) -> Report {
     let images = scanned
         .iter()
         .zip(found)
-        .map(|(one, mut vulnerabilities)| {
+        .map(|(one, found)| {
+            let Findings {
+                mut vulnerabilities,
+                maintenance,
+            } = found;
             matching::enrich(
                 &mut vulnerabilities,
                 assessments,
@@ -162,9 +192,13 @@ pub fn reported(
                     .release
                     .as_ref()
                     .map(|(codename, _)| codename.clone()),
-                assessed: one.subjects.subjects.len(),
+                assessed: Assessed {
+                    source_packages: one.subjects.subjects.len(),
+                    crates: one.subjects.crates.len(),
+                },
                 counts: Counts::of(&vulnerabilities),
                 vulnerabilities,
+                maintenance,
                 unassessed: one.subjects.unassessed.clone(),
             }
         })

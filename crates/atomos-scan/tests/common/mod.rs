@@ -89,3 +89,12 @@ pub(crate) fn packages() -> BTreeSet<String> {
     .map(str::to_owned)
     .collect()
 }
+
+/// Every crate the fixtures' image `gw` holds: what is read of OSV's
+/// archive of `crates.io`.
+pub(crate) fn crates() -> BTreeSet<String> {
+    ["cggmp21", "lzw", "smallvec"]
+        .into_iter()
+        .map(str::to_owned)
+        .collect()
+}

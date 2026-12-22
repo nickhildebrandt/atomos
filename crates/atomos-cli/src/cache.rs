@@ -698,7 +698,7 @@ mod tests {
         let report = root.join("scan.json");
         std::fs::write(
             &report,
-            r#"{"version":1,"result":{"images":[],"feeds":[{"feed":"kev","url":"https://example.invalid/kev.json","sha256":"abababababababababababababababababababababababababababababababab","size":1,"fetched":"2026-12-15T09:00:00Z"}]}}"#,
+            r#"{"version":2,"result":{"images":[],"feeds":[{"feed":"kev","url":"https://example.invalid/kev.json","sha256":"abababababababababababababababababababababababababababababababab","size":1,"fetched":"2026-12-15T09:00:00Z"}]}}"#,
         )
         .expect("a report");
         let summary = format!("{:?}", kept(root, &report).expect("a report"));

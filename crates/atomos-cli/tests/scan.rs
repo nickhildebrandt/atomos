@@ -60,8 +60,9 @@ fn kept_feeds_in(at: &Path, with_nvd: bool, report: &Path) {
     ]
     .map(str::to_owned)
     .into();
+    let crates: BTreeSet<String> = ["cggmp21", "lzw", "smallvec"].map(str::to_owned).into();
     let feeds = keeper
-        .feeds("Debian:13", &wanted, &Taking::Live)
+        .feeds("Debian:13", &wanted, &crates, &Taking::Live)
         .expect("the feeds");
     let mut named: Vec<Kept> = feeds.taken.into_iter().map(|taken| taken.kept).collect();
     if with_nvd {
@@ -79,7 +80,7 @@ fn kept_feeds_in(at: &Path, with_nvd: bool, report: &Path) {
 
 /// A report naming `feeds`, as `atomos scan --json` writes one, at `path`.
 fn write_report(path: &Path, feeds: &[Kept]) {
-    let report = serde_json::json!({"version": 1, "result": {"feeds": feeds, "images": []},
+    let report = serde_json::json!({"version": atomos_scan::report::VERSION, "result": {"feeds": feeds, "images": []},
                                     "warnings": []});
     std::fs::write(path, report.to_string()).expect("the report");
 }
@@ -101,7 +102,7 @@ fn scanned(at: &Path, arguments: &[&str]) -> (Option<i32>, String, String) {
 /// The feeds whose document says the moment it is of in its content: the
 /// test publisher writes each anew as of the moment it publishes it, so
 /// that its digest and its size change from run to run.
-const DATED_INSIDE: [&str; 3] = ["osv-debian-13", "cisa-kev", "first-epss"];
+const DATED_INSIDE: [&str; 4] = ["osv-debian-13", "osv-crates.io", "cisa-kev", "first-epss"];
 
 /// A report as it was answered, with what changes from run to run -- when
 /// each feed was fetched, the moment its content is of, its publisher's
@@ -195,10 +196,7 @@ fn an_image_with_a_finding_that_holds_it_back_is_reported_and_exits_four() {
         ],
     );
     assert_eq!(code, Some(4), "{said}");
-    assert!(
-        said.contains("2 findings hold the scan to failing: critical, or exploited in the wild"),
-        "{said}"
-    );
+    assert!(said.contains("2 findings hold the scan to failing: critical by a CVSS score"));
     assert!(
         said.contains("note[feeds-reproduced]: the feeds of feeds.json, fetched "),
         "{said}"
@@ -241,10 +239,13 @@ fn an_image_with_a_finding_that_holds_it_back_is_reported_and_exits_four() {
     assert_eq!(code, Some(4), "{said}");
     assert!(tables.contains("Scan of gw"), "{tables}");
     assert_eq!(report_line(&tables, "Bill of materials"), "gw.cdx.json");
-    assert_eq!(report_line(&tables, "Assessed"), "9 source packages");
+    assert_eq!(
+        report_line(&tables, "Assessed"),
+        "9 source packages, 3 crates"
+    );
     assert_eq!(
         report_line(&tables, "Found"),
-        "1 critical, 1 high, 3 medium, 0 low, 1 negligible, 1 unknown"
+        "1 critical, 1 high, 3 medium, 1 low, 1 negligible, 1 unknown"
     );
     assert_eq!(
         report_line(&tables, "critical"),
@@ -307,10 +308,14 @@ fn an_image_assessed_whole_without_findings_exits_zero_and_one_not_assessed_thre
         ],
     );
     assert_eq!(code, Some(0), "{said}");
-    assert_eq!(report_line(&tables, "Assessed"), "1 source package");
+    assert_eq!(
+        report_line(&tables, "Assessed"),
+        "1 source package, 0 crates"
+    );
     assert!(!said.contains("warning["), "{said}");
 
-    // A bill of crates alone: nothing of it assessed, no verdict.
+    // A bill of crates alone, twice: every crate held to OSV's records of
+    // crates.io, a verdict (M4.117).
     std::fs::write(
         at.join("crates.cdx.json"),
         "{\"bomFormat\": \"CycloneDX\", \"metadata\": {\"component\": {\"type\": \"application\", \
@@ -332,24 +337,14 @@ fn an_image_assessed_whole_without_findings_exits_zero_and_one_not_assessed_thre
             "crates.cdx.json",
         ],
     );
-    assert_eq!(code, Some(3), "{said}");
+    assert_eq!(code, Some(0), "{said}");
     assert!(said.contains("Read 2 bills of materials"), "{said}");
     assert_eq!(tables.matches("Scan of tool").count(), 2, "{tables}");
-    assert!(
-        report_line(&tables, "a-crate")
-            .ends_with("for which a scan has no feed yet (roadmap M4.82)"),
-        "{tables}"
+    assert_eq!(
+        report_line(&tables, "Assessed"),
+        "0 source packages, 1 crate"
     );
-    assert!(
-        said.contains(
-            "warning[not-assessed]: tool: 1 component of an ecosystem a scan has no feed for yet"
-        ),
-        "{said}"
-    );
-    assert!(
-        said.contains("the scan holds no verdict on all it was given: it exits with 3"),
-        "{said}"
-    );
+    assert!(!said.contains("warning["), "{said}");
 
     // A bill that names no source package: no verdict either.
     let mut old: serde_json::Value = serde_json::from_str(&gw).expect("JSON");
@@ -383,6 +378,83 @@ fn an_image_assessed_whole_without_findings_exits_zero_and_one_not_assessed_thre
         "{warnings}"
     );
     assert_eq!(warnings[1]["id"], "feeds-reproduced", "{warnings}");
+}
+
+#[test]
+fn a_crate_is_said_as_one_and_one_of_another_registry_holds_no_verdict() {
+    // Requirement: the table says a crate's finding as a crate's, carried
+    // by its programs, an advisory of no vulnerability as maintenance, and
+    // a crate no feed covers leaves no verdict (M4.117, decision 0287). Technique: the fixtures' image, and a bill of one crate of
+    // another registry. Oracle: the fixtures' records of crates.io.
+    let at = Workspace::new("scan-crates");
+    kept_feeds_in(&at.join("cache"), true, &at.join("feeds.json"));
+    std::fs::copy(fixtures().join("gw.cdx.json"), at.join("gw.cdx.json")).expect("the bill");
+    let (code, tables, said) = scanned(
+        &at,
+        &[
+            "scan",
+            "--feeds",
+            "feeds.json",
+            "--cache",
+            "cache",
+            "--bill-of-materials",
+            "gw.cdx.json",
+        ],
+    );
+    assert_eq!(code, Some(4), "{said}");
+    assert_eq!(
+        report_line(&tables, "low"),
+        "RUSTSEC-2024-0393 cggmp21 no - 0.4.0"
+    );
+    assert_eq!(
+        report_line(&tables, "cggmp21"),
+        "crate 0.3.0 1 finding, held by atomos-init, atomos-pools"
+    );
+    // RustSec's advisory that lzw is unmaintained: said, as maintenance,
+    // and holding nothing back (decision 0287).
+    assert!(
+        tables.contains("Maintenance: advisories of no vulnerability"),
+        "{tables}"
+    );
+    assert_eq!(
+        report_line(&tables, "unmaintained"),
+        "RUSTSEC-2020-0144 lzw 0.10.0 - 0.10.1-0"
+    );
+
+    std::fs::write(
+        at.join("elsewhere.cdx.json"),
+        "{\"bomFormat\": \"CycloneDX\", \"metadata\": {\"component\": {\"type\": \"application\", \
+         \"name\": \"tool\"}}, \"components\": [{\"type\": \"library\", \"name\": \"a-crate\", \
+         \"purl\": \"pkg:cargo/a-crate@1?repository_url=https://registry.example.invalid\"}]}",
+    )
+    .expect("a bill");
+    let (code, tables, said) = scanned(
+        &at,
+        &[
+            "scan",
+            "--feeds",
+            "feeds.json",
+            "--cache",
+            "cache",
+            "--bill-of-materials",
+            "elsewhere.cdx.json",
+        ],
+    );
+    assert_eq!(code, Some(3), "{said}");
+    assert!(
+        report_line(&tables, "a-crate").ends_with("OSV's crates are crates.io's"),
+        "{tables}"
+    );
+    assert!(
+        said.contains(
+            "warning[not-assessed]: tool: 1 component of an ecosystem a scan has no feed for yet"
+        ),
+        "{said}"
+    );
+    assert!(
+        said.contains("the scan holds no verdict on all it was given: it exits with 3"),
+        "{said}"
+    );
 }
 
 #[test]
@@ -516,7 +588,10 @@ fn a_package_atomos_built_is_assessed_as_its_upstream_release_or_leaves_no_verdi
     };
     let (code, tables, said) = scan("zfs.cdx.json");
     assert_eq!(code, Some(0), "{said}");
-    assert_eq!(report_line(&tables, "Assessed"), "2 source packages");
+    assert_eq!(
+        report_line(&tables, "Assessed"),
+        "2 source packages, 0 crates"
+    );
     assert_eq!(
         report_line(&tables, "medium"),
         "CVE-2026-6 zfs-linux no - 2.4.6"

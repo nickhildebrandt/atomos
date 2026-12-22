@@ -16,8 +16,8 @@ use std::time::{Duration, SystemTime};
 
 use atomos_scan::feeds::kev::Exploited;
 use atomos_scan::fetch::{Taken, Taking};
-use atomos_scan::finding::Vulnerability;
-use atomos_scan::report::{self, Report};
+use atomos_scan::finding::{Advisory, Cvss, Findings, Severity, Vulnerability};
+use atomos_scan::report::{self, Assessed, Report};
 use atomos_scan::scanning::{self, ECOSYSTEM, Error, Scanned};
 use atomos_scan::verdict::{self, Verdict};
 use atomos_testkit::published::Published;
@@ -42,6 +42,7 @@ fn scanned(
         .feeds(
             &scanning::ecosystem(&scanned),
             &scanning::packages(&scanned),
+            &scanning::crates(&scanned),
             taking,
         )
         .expect("the feeds");
@@ -100,7 +101,8 @@ fn an_images_vulnerabilities_are_found_judged_and_ordered_as_the_feeds_say() {
     let feeds: Vec<&str> = report.feeds.iter().map(|kept| kept.feed.as_str()).collect();
     assert_eq!(
         feeds.join(" "),
-        "debian-security-tracker osv-debian-13 cisa-kev first-epss nvd-2008 nvd-2024 nvd-2026"
+        "debian-security-tracker osv-debian-13 osv-crates.io cisa-kev first-epss nvd-2008 \
+         nvd-2024 nvd-2026"
     );
     assert_eq!(report.images.len(), 1);
     let image = &report.images[0];
@@ -115,6 +117,7 @@ fn an_images_vulnerabilities_are_found_judged_and_ordered_as_the_feeds_say() {
             "CVE-2026-3 linux medium fixable 6.12.58-1",
             "CVE-2026-5 golang-1.24 medium fixable 1.24.6-1",
             "CVE-2026-6 zfs-linux medium fixable 2.4.6",
+            "RUSTSEC-2024-0393 cggmp21 low fixable 0.4.0",
             "CVE-2008-3844 openssh negligible unfixed -",
             "CVE-2026-4 busybox unknown fixable 1:1.37.0-7",
         ],
@@ -122,14 +125,20 @@ fn an_images_vulnerabilities_are_found_judged_and_ordered_as_the_feeds_say() {
          Debian's advisory and OSV's record of the tracker's not again; high and exploited in \
          the wild holding back; OpenZFS, which atomos built, as Debian's zfs-linux, fixed in \
          its next release; Debian 12's fix of CVE-2026-8 and its advisory of openssl not read \
-         as trixie's"
+         as trixie's; a crate RustSec and GitHub both name once, rated by GitHub, smallvec past \
+         its fix and lzw merely unmaintained no finding"
     );
     assert_eq!(image.counts.blocking, 2);
     assert_eq!(report.blocking(), 2);
     assert_eq!(image.unassessed, []);
     assert_eq!(
-        image.assessed, 9,
-        "source packages, built-using, linked in, and the upstream atomos built"
+        image.assessed,
+        Assessed {
+            source_packages: 9,
+            crates: 3
+        },
+        "source packages, built-using, linked in, and the upstream atomos built; the crates \
+         the programs are built from, not the procedural macro's"
     );
     let judged = verdict::judged(&report, &taken, std::time::SystemTime::now());
     assert_eq!(
@@ -203,7 +212,7 @@ fn a_finding_carries_what_every_feed_says_of_it() {
         openzfs.package.binaries,
         BTreeSet::from(["atomos-openzfs".to_owned()])
     );
-    let osv_alone = &image.vulnerabilities[6];
+    let osv_alone = &image.vulnerabilities[7];
     assert_eq!(
         osv_alone.sources,
         BTreeSet::from(["osv-debian-13".to_owned()])
@@ -242,6 +251,58 @@ fn a_finding_carries_what_every_feed_says_of_it() {
     );
 }
 
+#[test]
+fn a_crates_finding_names_the_programs_built_from_it_its_names_and_its_rating() {
+    // Requirement: a crate's vulnerability is reported as one finding of
+    // the programs built from it (M4.117). Technique: the fixtures' image,
+    // whose two programs are built from cggmp21 0.3.0. Oracle: RustSec's
+    // and GitHub's records of RUSTSEC-2024-0393, read by hand.
+    let directory = tempfile::tempdir().expect("a directory");
+    let report = of_gw(directory.path(), &Taking::Live);
+    let image = &report.images[0];
+    let advised = &image.vulnerabilities[5];
+    assert_eq!(
+        (
+            advised.package.ecosystem.as_str(),
+            advised.package.version.as_str()
+        ),
+        ("crates.io", "0.3.0")
+    );
+    assert_eq!(
+        advised.package.carried_by,
+        BTreeSet::from(["atomos-init".to_owned(), "atomos-pools".to_owned()]),
+        "one crate, built into two programs"
+    );
+    assert_eq!(
+        advised.aliases,
+        BTreeSet::from(["GHSA-rm66-9gh4-4gp8".to_owned()])
+    );
+    assert_eq!(
+        advised.sources,
+        BTreeSet::from(["osv-crates.io".to_owned()])
+    );
+    assert_eq!(
+        advised.advisory,
+        Some(Advisory {
+            cvss: Some(Cvss {
+                version: "4.0".to_owned(),
+                vector: "CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:N/VI:L/VA:N/SC:N/SI:N/SA:N/E:U"
+                    .to_owned(),
+                score: 27,
+                source: "GHSA-rm66-9gh4-4gp8".to_owned(),
+            }),
+            rating: Some(Severity::Low),
+            malicious: false,
+            unsound: false
+        }),
+        "GitHub's assessment and rating of its record of the same"
+    );
+    assert_eq!(
+        advised.description,
+        "cggmp21 vulnerable to ambiguous challenge derivation"
+    );
+}
+
 /// The claim `scan:feed_content_age`, end to end: publishers that went on
 /// serving what they last wrote on 2024-10-04 -- as OSV served its archive
 /// of Debian 13 -- fetched now, and found unchanged a moment later, hold
@@ -257,14 +318,14 @@ fn feeds_frozen_at_their_source_hold_no_verdict_however_recently_fetched() {
     let bill = Scanned::read("gw.cdx.json", &fixture("gw.cdx.json")).expect("a bill");
     for fetch in ["fetched", "found unchanged"] {
         let feeds = keeper
-            .feeds(ECOSYSTEM, &zlib, &Taking::Live)
+            .feeds(ECOSYSTEM, &zlib, &BTreeSet::new(), &Taking::Live)
             .expect("the feeds");
         let (assessments, assessing) = keeper
             .assessments(&BTreeSet::new(), &BTreeSet::from([2024]), &Taking::Live)
             .expect("NVD's feed");
         let mut report = scanning::reported(
             std::slice::from_ref(&bill),
-            vec![Vec::new()],
+            vec![Findings::default()],
             (&assessments, &assessing),
             &feeds,
         );
@@ -297,6 +358,7 @@ fn feeds_frozen_at_their_source_hold_no_verdict_however_recently_fetched() {
             [
                 "debian-security-tracker",
                 "osv-debian-13",
+                "osv-crates.io",
                 "cisa-kev",
                 "first-epss",
                 "nvd-2024"
@@ -330,11 +392,11 @@ fn feeds_frozen_at_their_source_hold_no_verdict_however_recently_fetched() {
     // The same publishers, current: a verdict.
     let current = Published::feeds(&fixtures());
     let fresh = common::keeper(directory.path(), &current)
-        .feeds(ECOSYSTEM, &zlib, &Taking::Live)
+        .feeds(ECOSYSTEM, &zlib, &BTreeSet::new(), &Taking::Live)
         .expect("the feeds, current");
     let report = scanning::reported(
         std::slice::from_ref(&bill),
-        vec![Vec::new()],
+        vec![Findings::default()],
         (&std::collections::BTreeMap::new(), &[]),
         &fresh,
     );
@@ -345,26 +407,70 @@ fn feeds_frozen_at_their_source_hold_no_verdict_however_recently_fetched() {
 }
 
 #[test]
-fn a_bill_without_debian_packages_is_scanned_for_nothing_and_one_that_cannot_be_is_said() {
+fn a_bill_of_crates_alone_is_assessed_to_a_verdict_but_a_crate_of_another_registry() {
+    // Requirement: an image of crates scans to a verdict (M4.117), what
+    // no feed covers still none (decision 0075). Technique: two bills of
+    // crates alone, one with a crate of another registry. Oracle: OSV's
+    // fixtures name neither crate.
     let directory = tempfile::tempdir().expect("a directory");
-    let crates = b"{\"bomFormat\": \"CycloneDX\", \"components\": [{\"type\": \"library\", \
-                   \"name\": \"a-crate\", \"purl\": \"pkg:cargo/a-crate@1\"}]}"
-        .to_vec();
+    let crate_of = |purl: &str| {
+        format!(
+            "{{\"bomFormat\": \"CycloneDX\", \"components\": [{{\"type\": \"application\", \
+             \"name\": \"tool\", \"components\": [{{\"type\": \"library\", \
+             \"name\": \"a-crate\", \"purl\": \"pkg:cargo/a-crate@1\"}}, {purl}]}}]}}"
+        )
+        .into_bytes()
+    };
     let (report, taken) = scanned(
         directory.path(),
-        &[("crates.cdx.json", crates)],
+        &[
+            (
+                "crates.cdx.json",
+                crate_of("{\"name\": \"b\", \"purl\": \"pkg:cargo/b@2\"}"),
+            ),
+            (
+                "elsewhere.cdx.json",
+                crate_of(
+                    "{\"name\": \"c\", \
+                     \"purl\": \"pkg:cargo/c@3?repository_url=https://registry.example.invalid\"}",
+                ),
+            ),
+        ],
         &Taking::Live,
     );
-    let image = &report.images[0];
-    assert_eq!(image.release, None);
-    assert_eq!(image.vulnerabilities, []);
-    assert_eq!(image.unassessed.len(), 1);
-    assert_eq!(report.feeds.len(), 4, "no NVD year wanted");
-    let judged = verdict::judged(&report, &taken, std::time::SystemTime::now());
+    assert_eq!(report.feeds.len(), 5, "no NVD year wanted");
+    let crates = &report.images[0];
+    assert_eq!(crates.release, None);
+    assert_eq!(crates.vulnerabilities, []);
     assert_eq!(
-        judged.verdict,
-        Verdict::Incomplete,
-        "nothing assessed is no pass"
+        (crates.assessed, crates.unassessed.len()),
+        (
+            Assessed {
+                source_packages: 0,
+                crates: 2
+            },
+            0
+        )
+    );
+    let elsewhere = &report.images[1];
+    assert_eq!(elsewhere.assessed.crates, 1);
+    assert_eq!(elsewhere.unassessed.len(), 1);
+    assert_eq!(
+        elsewhere.unassessed[0].why,
+        "a crate of `https://registry.example.invalid`, for which a scan has no feed: OSV's \
+         crates are crates.io's"
+    );
+    let judged = verdict::judged(&report, &taken, std::time::SystemTime::now());
+    assert_eq!(judged.verdict, Verdict::Incomplete, "what no feed covers");
+    let first = Report {
+        images: vec![crates.clone()],
+        ..report.clone()
+    };
+    let judged = verdict::judged(&first, &taken, std::time::SystemTime::now());
+    assert_eq!(
+        (judged.verdict, judged.warnings.len()),
+        (Verdict::Holds, 0),
+        "every crate assessed: a verdict"
     );
     assert_eq!(scanning::ecosystem(&[]), ECOSYSTEM);
 

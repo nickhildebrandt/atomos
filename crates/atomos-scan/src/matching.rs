@@ -13,7 +13,9 @@
 //! (`pkg:deb/atomos/...`, Q-084) is the upstream release it was built from,
 //! matched as the source package Debian packages that upstream as, in
 //! upstream's order of versions ([`crate::upstream`]); one built from a
-//! release of no upstream the scan knows is not assessed.
+//! release of no upstream the scan knows is not assessed. A crate of Rust's
+//! registry (`pkg:cargo/...`), within a program atomos laid, is a [`Crate`]
+//! of its own, with the programs it is built into (roadmap M4.117).
 //!
 //! **What is affected** is decided first by the tracker, the authority on
 //! Debian's packages: for the image's release, an issue resolved at a
@@ -25,6 +27,16 @@
 //! tracker's assessment stands and OSV is named beside it as a source, with
 //! its advisories; OSV's records of Debian are made from the tracker and
 //! follow it by hours.
+//!
+//! **A crate** is held to OSV's records of `crates.io` alone -- RustSec's
+//! advisories, GitHub's and OpenSSF's of malicious crates -- in SemVer's
+//! order ([`crate::semver`]), by [`crates`]: the same evaluation of a
+//! record as for Debian's packages, and the same one finding a
+//! vulnerability however many records name it (`about`). An advisory
+//! RustSec holds informational is no vulnerability -- a crate unmaintained,
+//! a notice -- but said as an advisory of maintenance, which holds nothing
+//! back; but where it says the crate is unsound: code that lets safe Rust
+//! break memory safety (decision 0287).
 //!
 //! **What it means** comes after ([`enrich`]): its CVSS assessment from
 //! NVD, whether it is known to be exploited from CISA's catalogue, the
@@ -42,8 +54,10 @@ use crate::feeds::kev::Catalogue;
 use crate::feeds::nvd;
 use crate::feeds::osv::{self, Verdict};
 use crate::feeds::tracker::{Status as Tracked, Tracker};
-use crate::finding::{Affected, Cvss, Debian, Severity, Status, Vulnerability};
-use crate::upstream;
+use crate::finding::{
+    Advisory, Affected, Cvss, Debian, Findings, Maintenance, Severity, Status, Vulnerability,
+};
+use crate::{semver, upstream};
 
 /// The Debian releases a scan knows, by codename, and OSV's name of each
 /// release's ecosystem: the one Debian atomos builds on (decision 0044).
@@ -88,7 +102,8 @@ pub enum Reason {
     /// A package whose bill names no source: a Debian package no source
     /// package, one atomos built no release it was built from.
     NoSource,
-    /// A Debian package whose source package is named with no version.
+    /// A Debian package whose source package is named with no version, or
+    /// a crate named with none.
     NoVersion,
     /// A component of an ecosystem the scan has no feed for yet.
     NoFeed,
@@ -100,6 +115,18 @@ pub enum Reason {
     UnknownCrates,
 }
 
+/// A crate of Rust's registry at a version, as an image holds it: built
+/// into programs atomos laid.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Crate {
+    /// Its name on `crates.io`.
+    pub name: String,
+    /// Its version.
+    pub version: String,
+    /// The image's programs built from it.
+    pub carried_by: BTreeSet<String>,
+}
+
 /// What an image's bill of materials gives a scan to match.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Subjects {
@@ -108,6 +135,8 @@ pub struct Subjects {
     pub release: Option<(String, String)>,
     /// Every source package it holds, at each version.
     pub subjects: Vec<Subject>,
+    /// Every crate of `crates.io` it holds, at each version.
+    pub crates: Vec<Crate>,
     /// What could not be assessed.
     pub unassessed: Vec<Unassessed>,
 }
@@ -138,12 +167,17 @@ pub enum Error {
 pub fn subjects(bill: &Bill) -> Result<Subjects, Error> {
     let mut release: Option<String> = None;
     let mut found = Held::new();
+    let mut crates = Crates::new();
     let mut unassessed = Vec::new();
     for component in &bill.components {
         let Some(purl) = &component.purl else {
             unassessed.extend(unlisted(component));
             continue;
         };
+        if purl.kind == "cargo" {
+            unassessed.extend(held_crate(&mut crates, component, purl));
+            continue;
+        }
         let built = purl.kind == "deb" && purl.namespace == ["atomos"];
         if !built && (purl.kind != "deb" || purl.namespace != ["debian"]) {
             unassessed.push(Unassessed {
@@ -212,16 +246,9 @@ pub fn subjects(bill: &Bill) -> Result<Subjects, Error> {
             };
         }
     }
-    let release = release
-        .map(|codename| {
-            RELEASES
-                .iter()
-                .find(|(known, _)| *known == codename)
-                .map(|(known, ecosystem)| ((*known).to_owned(), (*ecosystem).to_owned()))
-                .ok_or(Error::Release(codename))
-        })
-        .transpose()?;
-    // A crate several programs are built from is one thing not assessed.
+    let release = release.map(known).transpose()?;
+    // A crate of another registry several programs are built from is one
+    // thing not assessed.
     unassessed.sort();
     unassessed.dedup();
     if release.is_none() && !found.is_empty() {
@@ -230,7 +257,102 @@ pub fn subjects(bill: &Bill) -> Result<Subjects, Error> {
     Ok(Subjects {
         release,
         subjects: found.into_values().collect(),
+        crates: crates.into_values().collect(),
         unassessed,
+    })
+}
+
+/// The release of Debian `codename` names, by its codename and OSV's
+/// ecosystem, where the scan knows it ([`RELEASES`]).
+fn known(codename: String) -> Result<(String, String), Error> {
+    RELEASES
+        .iter()
+        .find(|(known, _)| *known == codename)
+        .map(|(known, ecosystem)| ((*known).to_owned(), (*ecosystem).to_owned()))
+        .ok_or(Error::Release(codename))
+}
+
+/// The crates of a bill so far, by name and version.
+type Crates = BTreeMap<(String, String), Crate>;
+
+/// The crate `purl` names, `component` of the bill, among `crates`, carried
+/// by the program it is within: there already or added; else why it is not
+/// assessed.
+fn held_crate(
+    crates: &mut Crates,
+    component: &crate::bill::Component,
+    purl: &crate::purl::Purl,
+) -> Option<Unassessed> {
+    let version = match registered(component, purl) {
+        Ok(version) => version,
+        Err(not) => return Some(not),
+    };
+    crates
+        .entry((purl.name.clone(), version.clone()))
+        .or_insert_with(|| Crate {
+            name: purl.name.clone(),
+            version,
+            carried_by: BTreeSet::new(),
+        })
+        .carried_by
+        .extend(component.within.clone());
+    None
+}
+
+/// The version of the crate `purl` names, `component` of the bill, where
+/// it is one of `crates.io` and names a version; else why it is not
+/// assessed. A package URL of `cargo` names no namespace, and a crate of
+/// `crates.io` unless a qualifier says it comes from elsewhere (purl's
+/// specification of the type, cargo-cyclonedx's forms): another registry by
+/// its `repository_url` -- `crates.io`'s own, or its index's, sparse or
+/// not, is `crates.io` -- or a repository or an archive of its own by its
+/// `vcs_url` or `download_url`, a fork that no record of `crates.io`'s
+/// speaks of.
+fn registered(
+    component: &crate::bill::Component,
+    purl: &crate::purl::Purl,
+) -> Result<String, Unassessed> {
+    let unassessed = |reason, why: String| Unassessed {
+        component: component.name.clone(),
+        reason,
+        why,
+    };
+    let elsewhere = if purl.namespace.is_empty() {
+        let qualifier = |key: &str| purl.qualifiers.get(key).map(String::as_str);
+        qualifier("repository_url")
+            .filter(|url| !crates_io(url))
+            .or_else(|| qualifier("vcs_url"))
+            .or_else(|| qualifier("download_url"))
+            .map(str::to_owned)
+    } else {
+        Some(purl.namespace.join("/"))
+    };
+    if let Some(elsewhere) = elsewhere {
+        return Err(unassessed(
+            Reason::NoFeed,
+            format!(
+                "a crate of `{elsewhere}`, for which a scan has no feed: OSV's crates are \
+                 crates.io's"
+            ),
+        ));
+    }
+    purl.version.clone().ok_or_else(|| {
+        unassessed(
+            Reason::NoVersion,
+            "a crate named with no version, which no feed can be held to".to_owned(),
+        )
+    })
+}
+
+/// Whether `url`, a crate's `repository_url`, is `crates.io`'s: its own
+/// address or its index's, over HTTPS, sparse or as Git's.
+fn crates_io(url: &str) -> bool {
+    let address = url.strip_prefix("sparse+").unwrap_or(url);
+    address.strip_prefix("https://").is_some_and(|rest| {
+        matches!(
+            rest.trim_end_matches('/'),
+            "crates.io" | "index.crates.io" | "github.com/rust-lang/crates.io-index"
+        )
     })
 }
 
@@ -366,6 +488,177 @@ pub fn affected(
     found.into_values().collect()
 }
 
+/// A finding's key among a scan's findings of crates: its name, the
+/// crate's and its version.
+type CrateKey = (String, String, String);
+
+/// What OSV's `records` of `crates.io` say affects `crates`, each with its
+/// severity as far as they say ([`enrich`] says the rest): every
+/// vulnerability of a crate one finding, however many records name it
+/// (`about`) -- RustSec's and GitHub's of the same, both its sources.
+/// Fixed at the highest version a record that holds the version affected
+/// says fixes it, and fixed by none where one of them says no version does.
+/// What the advisories say of it beyond NVD -- GitHub's assessment and
+/// rating, malicious, unsound -- is the vulnerability's, said by every
+/// record of it, whichever versions each covers. A record withdrawn is
+/// passed over. What RustSec holds informational -- the crate unmaintained,
+/// a notice -- is no vulnerability, and said as what it is, a
+/// [`Maintenance`], whatever rating another database's record of it gives;
+/// but where a record of it says the crate is unsound, or its code
+/// malicious (`informational`).
+#[must_use]
+pub fn crates(crates: &[Crate], records: &[osv::Record]) -> Findings {
+    let feed = crate::feeds::Feed::Osv(osv::CRATES_IO.to_owned()).to_string();
+    let standing: Vec<&osv::Record> = records
+        .iter()
+        .filter(|record| record.withdrawn.is_none())
+        .collect();
+    let identities = Identities::of(&standing);
+    let mut found = BTreeMap::<CrateKey, Vulnerability>::new();
+    // The findings a record holding the version affected says no version
+    // fixes.
+    let mut unmended = BTreeSet::<CrateKey>::new();
+    // The findings RustSec holds informational, by its kind of them.
+    let mut kinds = BTreeMap::<CrateKey, String>::new();
+    for record in &standing {
+        let ids = about(record, &identities);
+        let advisories = advisories(record, &ids);
+        let same = identities.records(record);
+        for affected in record
+            .affected
+            .iter()
+            .filter(|affected| affected.package.ecosystem == osv::CRATES_IO)
+        {
+            let kind = informational(same, &affected.package.name);
+            for held in crates
+                .iter()
+                .filter(|held| held.name == affected.package.name)
+            {
+                let Verdict::Affected { fixed } =
+                    affected.verdict(|other| semver::order(&held.version, other), semver::order)
+                else {
+                    continue;
+                };
+                for id in &ids {
+                    let key = (id.clone(), held.name.clone(), held.version.clone());
+                    let known = found.entry(key.clone()).or_insert_with(|| Vulnerability {
+                        id: id.clone(),
+                        aliases: BTreeSet::new(),
+                        package: Affected {
+                            ecosystem: osv::CRATES_IO.to_owned(),
+                            name: held.name.clone(),
+                            version: held.version.clone(),
+                            upstream: None,
+                            binaries: BTreeSet::new(),
+                            carried_by: held.carried_by.clone(),
+                        },
+                        status: Status::Unfixed,
+                        fixed: None,
+                        severity: Severity::Unknown,
+                        cvss: None,
+                        exploited: None,
+                        epss: None,
+                        debian: None,
+                        advisory: Some(advised(same, &held.name)),
+                        description: description(record),
+                        sources: [feed.clone()].into(),
+                    });
+                    known.aliases.extend(advisories.iter().cloned());
+                    mend(known, fixed.as_ref(), unmended.contains(&key));
+                    known.severity = known.judged();
+                    if let Some(kind) = &kind {
+                        kinds.insert(key.clone(), kind.clone());
+                    }
+                    if fixed.is_none() {
+                        unmended.insert(key);
+                    }
+                }
+            }
+        }
+    }
+    let mut findings = Findings::default();
+    for (key, vulnerability) in found {
+        // Malicious code, or a crate unsound, is a vulnerability whatever
+        // else a record of it says.
+        let vulnerable = vulnerability
+            .advisory
+            .as_ref()
+            .is_some_and(|advisory| advisory.malicious || advisory.unsound);
+        match kinds.remove(&key) {
+            Some(kind) if !vulnerable => findings
+                .maintenance
+                .push(Maintenance::of(vulnerability, kind)),
+            _ => findings.vulnerabilities.push(vulnerability),
+        }
+    }
+    findings
+}
+
+/// `known` mended as one more record that holds its version affected says:
+/// at `fixed`, the highest fix said so far, unless a record said no version
+/// fixes it (`unmended`) -- or, saying none, by no version.
+fn mend(known: &mut Vulnerability, fixed: Option<&String>, unmended: bool) {
+    match fixed {
+        None => {
+            known.status = Status::Unfixed;
+            known.fixed = None;
+        }
+        Some(fixed)
+            if !unmended
+                && known
+                    .fixed
+                    .as_ref()
+                    .is_none_or(|known| semver::order(fixed, known).is_gt()) =>
+        {
+            known.status = Status::Fixable;
+            known.fixed = Some(fixed.clone());
+        }
+        Some(_) => {}
+    }
+}
+
+/// What every record of a vulnerability, `same`, says of it beyond the
+/// schema, of the crate `name`.
+fn advised(same: &[&osv::Record], name: &str) -> Advisory {
+    same.iter()
+        .flat_map(|record| {
+            record
+                .affected
+                .iter()
+                .filter(|affected| {
+                    affected.package.ecosystem == osv::CRATES_IO && affected.package.name == name
+                })
+                .map(|affected| Advisory::of(record, affected))
+        })
+        .fold(Advisory::default(), |one, other| one.with(&other))
+}
+
+/// RustSec's kind of the advisory every record of which is `same`, of the
+/// crate `name`, where it holds it informational and so no vulnerability
+/// -- a crate unmaintained, a notice, a kind it names later -- whatever
+/// another database's record of it says; none where it says the crate is
+/// `unsound`, which lets safe code break memory safety.
+fn informational(same: &[&osv::Record], name: &str) -> Option<String> {
+    same.iter()
+        .flat_map(|record| &record.affected)
+        .filter(|affected| {
+            affected.package.ecosystem == osv::CRATES_IO && affected.package.name == name
+        })
+        .filter_map(|affected| affected.database_specific.informational.as_deref())
+        .find(|kind| *kind != "unsound")
+        .map(str::to_owned)
+}
+
+/// What a record says it is: its one line, else its details.
+fn description(record: &osv::Record) -> String {
+    record
+        .summary
+        .clone()
+        .filter(|summary| !summary.trim().is_empty())
+        .or_else(|| record.details.clone())
+        .unwrap_or_default()
+}
+
 /// `subject` as a finding names the package it affects, of `ecosystem`.
 fn package(subject: &Subject, ecosystem: &str) -> Affected {
     Affected {
@@ -419,6 +712,7 @@ fn tracked(
                     scope: issue.scope,
                     no_advisory: assessment.no_advisory.clone(),
                 }),
+                advisory: None,
                 description: issue.description.clone(),
                 sources: [feed.clone()].into(),
             };
@@ -445,15 +739,14 @@ fn recorded(
     found: &mut Found,
 ) {
     let feed = crate::feeds::Feed::Osv(ecosystem.to_owned()).to_string();
-    for record in records.iter().filter(|record| record.withdrawn.is_none()) {
-        let ids = about(record);
-        let advisories: BTreeSet<String> = std::iter::once(&record.id)
-            .chain(&record.aliases)
-            .chain(&record.related)
-            .chain(&record.upstream)
-            .filter(|name| !ids.contains(name) && advisory(name))
-            .cloned()
-            .collect();
+    let standing: Vec<&osv::Record> = records
+        .iter()
+        .filter(|record| record.withdrawn.is_none())
+        .collect();
+    let identities = Identities::of(&standing);
+    for record in &standing {
+        let ids = about(record, &identities);
+        let advisories = advisories(record, &ids);
         for affected in record
             .affected
             .iter()
@@ -511,43 +804,162 @@ fn finding(
         exploited: None,
         epss: None,
         debian: None,
-        description: record
-            .summary
-            .clone()
-            .or_else(|| record.details.clone())
-            .unwrap_or_default(),
+        advisory: None,
+        description: description(record),
         sources: [crate::feeds::Feed::Osv(ecosystem.to_owned()).to_string()].into(),
     }
 }
 
-/// The CVEs a record is about: its own name where it is a CVE's; else the
-/// CVEs it was made from (`upstream`, as OSV's records of Debian's
-/// advisories name theirs) or names as the same (`aliases`) -- one
-/// advisory may fix several; else its own name, where it names no CVE.
-fn about(record: &osv::Record) -> Vec<String> {
+/// The names a vulnerability is found under where no CVE names it, the
+/// first a record or a record the same as it is named by: RustSec's, the
+/// database of the crates' own ecosystem, before GitHub's.
+const NAMED_FIRST: [&str; 2] = ["RUSTSEC-", "GHSA-"];
+
+/// The vulnerabilities a record is about, each by the name its finding
+/// takes, so that a vulnerability is one finding however many records name
+/// it: its own name where it is a CVE's; else the CVEs it was made from
+/// (`upstream`, as OSV's records of Debian's advisories name theirs) or
+/// names as the same (`aliases`) -- one advisory may fix several; else
+/// those of the records that are the same vulnerability ([`Identities`]) --
+/// RustSec's `RUSTSEC-2024-0393`, of no CVE, is GitHub's
+/// `GHSA-rm66-9gh4-4gp8`, and GitHub's record may name a CVE RustSec's does
+/// not; else the first of [`NAMED_FIRST`] among those, else its own name.
+fn about(record: &osv::Record, identities: &Identities<'_>) -> Vec<String> {
     if record.id.starts_with("CVE-") {
         return vec![record.id.clone()];
     }
-    let cves: BTreeSet<&String> = record
-        .upstream
+    let cves = |names: &mut dyn Iterator<Item = &str>| -> Vec<String> {
+        names
+            .filter(|name| name.starts_with("CVE-"))
+            .map(str::to_owned)
+            .collect::<BTreeSet<_>>()
+            .into_iter()
+            .collect()
+    };
+    let named = cves(
+        &mut record
+            .upstream
+            .iter()
+            .chain(&record.aliases)
+            .map(String::as_str),
+    );
+    if !named.is_empty() {
+        return named;
+    }
+    let same = identities.names(record);
+    let named = cves(&mut same.iter().copied());
+    if !named.is_empty() {
+        return named;
+    }
+    NAMED_FIRST
         .iter()
-        .chain(&record.aliases)
-        .filter(|name| name.starts_with("CVE-"))
-        .collect();
-    if cves.is_empty() {
-        vec![record.id.clone()]
-    } else {
-        cves.into_iter().cloned().collect()
+        .find_map(|prefix| same.iter().find(|name| name.starts_with(prefix)))
+        .map_or_else(|| vec![record.id.clone()], |name| vec![(*name).to_owned()])
+}
+
+/// Which records are of the same vulnerability: a record and every name it
+/// gives as its own (`id`, `aliases`) one, and two joined where they share
+/// a name, however many steps apart -- in OSV's schema an alias is the same
+/// vulnerability; a record `related` or `upstream` is not, and joins
+/// nothing. Found once for all records, by the union of disjoint sets over
+/// their names: linear in what the records name, whatever a feed chains.
+struct Identities<'a> {
+    /// Each record's set, by its name.
+    set: BTreeMap<&'a str, usize>,
+    /// Each set's names.
+    names: BTreeMap<usize, BTreeSet<&'a str>>,
+    /// Each set's records.
+    records: BTreeMap<usize, Vec<&'a osv::Record>>,
+}
+
+impl<'a> Identities<'a> {
+    /// The sets of `records`.
+    fn of(records: &[&'a osv::Record]) -> Self {
+        let mut index: BTreeMap<&'a str, usize> = BTreeMap::new();
+        let mut parent: Vec<usize> = Vec::new();
+        let mut at = |name: &'a str, parent: &mut Vec<usize>| {
+            *index.entry(name).or_insert_with(|| {
+                parent.push(parent.len());
+                parent.len() - 1
+            })
+        };
+        for record in records {
+            let own = at(&record.id, &mut parent);
+            for alias in &record.aliases {
+                let other = at(alias, &mut parent);
+                let (one, other) = (root(&mut parent, own), root(&mut parent, other));
+                parent[one.max(other)] = one.min(other);
+            }
+        }
+        let mut identities = Self {
+            set: BTreeMap::new(),
+            names: BTreeMap::new(),
+            records: BTreeMap::new(),
+        };
+        for (name, at) in index {
+            let set = root(&mut parent, at);
+            identities.set.insert(name, set);
+            identities.names.entry(set).or_default().insert(name);
+        }
+        for record in records {
+            let set = identities.set[record.id.as_str()];
+            identities.records.entry(set).or_default().push(record);
+        }
+        identities
+    }
+
+    /// Every name of the vulnerability `record` is of.
+    fn names(&self, record: &osv::Record) -> &BTreeSet<&'a str> {
+        &self.names[&self.set[record.id.as_str()]]
+    }
+
+    /// Every record of the vulnerability `record` is of, itself among them.
+    fn records(&self, record: &osv::Record) -> &[&'a osv::Record] {
+        &self.records[&self.set[record.id.as_str()]]
     }
 }
 
-/// Whether a name is one of Debian's advisories, or another name of the
-/// same vulnerability a report gives: a DSA, DLA or DTSA, a GHSA, OSV's own
-/// record of Debian's.
+/// The set `at` is of, among the sets `parent` holds -- each element's
+/// parent, a set's root its own -- every element on the way made to point
+/// past its parent (path halving).
+fn root(parent: &mut [usize], mut at: usize) -> usize {
+    while parent[at] != at {
+        parent[at] = parent[parent[at]];
+        at = parent[at];
+    }
+    at
+}
+
+/// The other names a finding of `record` about `ids` gives: the record's
+/// own and those it names as the same or was made from, where they are
+/// advisories ([`advisory`]); and of those it names `related`, Debian's
+/// advisories -- OSV's records of Debian name the advisory that fixed a
+/// CVE so -- and no other, a record related being no record of the same.
+fn advisories(record: &osv::Record, ids: &[String]) -> BTreeSet<String> {
+    let debian = |name: &&String| {
+        ["DSA-", "DLA-", "DTSA-"]
+            .iter()
+            .any(|prefix| name.starts_with(prefix))
+    };
+    std::iter::once(&record.id)
+        .chain(&record.aliases)
+        .chain(&record.upstream)
+        .chain(record.related.iter().filter(debian))
+        .filter(|name| !ids.contains(name) && advisory(name))
+        .cloned()
+        .collect()
+}
+
+/// Whether a name is an advisory's, or another name of the same
+/// vulnerability a report gives: Debian's DSA, DLA or DTSA, OSV's own
+/// record of Debian's, RustSec's, GitHub's, OpenSSF's of a malicious
+/// package.
 fn advisory(name: &str) -> bool {
-    ["DSA-", "DLA-", "DTSA-", "GHSA-", "DEBIAN-"]
-        .iter()
-        .any(|prefix| name.starts_with(prefix))
+    [
+        "DSA-", "DLA-", "DTSA-", "GHSA-", "DEBIAN-", "RUSTSEC-", "MAL-",
+    ]
+    .iter()
+    .any(|prefix| name.starts_with(prefix))
 }
 
 /// The years of the CVEs among `vulnerabilities`: the NVD feeds that
@@ -603,13 +1015,14 @@ pub fn enrich(
 mod tests {
     use std::collections::{BTreeMap, BTreeSet};
 
-    use super::{Error, Reason, Subject, affected, enrich, subjects, years};
+    use super::{Crate, Error, Reason, Subject, affected, crates, enrich, subjects, years};
     use crate::bill;
     use crate::feeds::epss::{Likelihood, Scores};
     use crate::feeds::kev::{Catalogue, Exploited};
     use crate::feeds::nvd::Assessment;
     use crate::feeds::{osv, tracker};
     use crate::finding::Severity;
+    use crate::finding::Status;
 
     /// A bill of these packages: `(binary, distro, [(relation, source purl)])`.
     /// A package of a test's bill: its name, its `distro`, and its
@@ -657,7 +1070,7 @@ mod tests {
             })
             .chain([
                 "{\"type\": \"file\", \"name\": \"gw as qcow2\"}".to_owned(),
-                "{\"type\": \"library\", \"name\": \"a-crate\", \"purl\": \"pkg:cargo/a-crate@1\"}"
+                "{\"type\": \"library\", \"name\": \"a-module\", \"purl\": \"pkg:npm/a-module@1\"}"
                     .to_owned(),
             ])
             .chain(built.iter().cloned())
@@ -670,31 +1083,106 @@ mod tests {
     }
 
     #[test]
-    fn a_crate_two_programs_are_built_from_is_one_component_not_assessed() {
-        // Requirement: the scan reports what of an image it could not
-        // assess, each thing once (roadmap M4.102). Technique: an example
-        // of two programs atomos laid, built from one crate. Oracle: the
-        // bill -- one crate of an ecosystem no feed covers yet, and two
-        // programs that are atomos, of no package URL.
+    fn a_crate_two_programs_are_built_from_is_one_subject_carried_by_both() {
+        // Requirement: the scan holds every crate an image's programs are
+        // built from to a feed, each crate at each version once, and says
+        // what it cannot (roadmap M4.117). Technique: an example of each
+        // form a crate is named in. Oracle: purl's specification of
+        // `cargo` -- no namespace, crates.io's unless a `repository_url`
+        // says another registry -- and the bill's nesting.
         let bill = bill::read(
             br#"{"bomFormat": "CycloneDX", "components": [
               {"type": "application", "name": "atomos-init",
-               "components": [{"type": "library", "name": "libc", "purl": "pkg:cargo/libc@0.2.191"}]},
+               "components": [
+                 {"type": "library", "name": "libc", "purl": "pkg:cargo/libc@0.2.191"},
+                 {"type": "library", "name": "smallvec", "purl": "pkg:cargo/smallvec@1.15.1"},
+                 {"type": "library", "name": "own",
+                  "purl": "pkg:cargo/own@1?repository_url=https://registry.example.invalid/"}]},
               {"type": "application", "name": "atomos-pools",
-               "components": [{"type": "library", "name": "libc", "purl": "pkg:cargo/libc@0.2.191"}]}
+               "components": [
+                 {"type": "library", "name": "libc", "purl": "pkg:cargo/libc@0.2.191"},
+                 {"type": "library", "name": "smallvec", "purl": "pkg:cargo/smallvec@0.6.5"},
+                 {"type": "library", "name": "spaced", "purl": "pkg:cargo/spaced/name@1"},
+                 {"type": "library", "name": "unversioned", "purl": "pkg:cargo/unversioned"},
+                 {"type": "library", "name": "index",
+                  "purl": "pkg:cargo/index@2?repository_url=https://index.crates.io"},
+                 {"type": "library", "name": "sparse",
+                  "purl": "pkg:cargo/sparse@1?repository_url=sparse%2Bhttps://index.crates.io/"},
+                 {"type": "library", "name": "git-index",
+                  "purl": "pkg:cargo/git-index@1?repository_url=https://github.com/rust-lang/crates.io-index"},
+                 {"type": "library", "name": "fork",
+                  "purl": "pkg:cargo/fork@1.4.0?vcs_url=git%2Bhttps://example.invalid/fork"},
+                 {"type": "library", "name": "path",
+                  "purl": "pkg:cargo/path@1?download_url=file:///src/path"},
+                 {"type": "library", "name": "plain",
+                  "purl": "pkg:cargo/plain@1?repository_url=http://crates.io"}]},
+              {"type": "library", "name": "loose", "purl": "pkg:cargo/loose@3"}
             ]}"#,
         )
         .expect("a bill");
         let found = subjects(&bill).expect("subjects");
-        assert_eq!(found.release, None);
-        assert_eq!(found.subjects, Vec::new());
+        assert_eq!((found.release, found.subjects), (None, Vec::new()));
+        let held: Vec<(&str, &str, Vec<&str>)> = found
+            .crates
+            .iter()
+            .map(|held| {
+                (
+                    held.name.as_str(),
+                    held.version.as_str(),
+                    held.carried_by.iter().map(String::as_str).collect(),
+                )
+            })
+            .collect();
         assert_eq!(
-            found
-                .unassessed
-                .iter()
-                .map(|unassessed| (unassessed.component.as_str(), unassessed.reason))
-                .collect::<Vec<_>>(),
-            [("libc", Reason::NoFeed)]
+            held,
+            [
+                ("git-index", "1", vec!["atomos-pools"]),
+                ("index", "2", vec!["atomos-pools"]),
+                ("libc", "0.2.191", vec!["atomos-init", "atomos-pools"]),
+                // A crate of no program: carried by none.
+                ("loose", "3", vec![]),
+                // Two versions, two crates.
+                ("smallvec", "0.6.5", vec!["atomos-pools"]),
+                ("smallvec", "1.15.1", vec!["atomos-init"]),
+                ("sparse", "1", vec!["atomos-pools"]),
+            ]
+        );
+        let elsewhere = |at: &str| {
+            format!("a crate of `{at}`, for which a scan has no feed: OSV's crates are crates.io's")
+        };
+        let said: Vec<(&str, Reason, String)> = found
+            .unassessed
+            .iter()
+            .map(|unassessed| {
+                (
+                    unassessed.component.as_str(),
+                    unassessed.reason,
+                    unassessed.why.clone(),
+                )
+            })
+            .collect();
+        assert_eq!(
+            said,
+            [
+                (
+                    "fork",
+                    Reason::NoFeed,
+                    elsewhere("git+https://example.invalid/fork")
+                ),
+                (
+                    "own",
+                    Reason::NoFeed,
+                    elsewhere("https://registry.example.invalid/")
+                ),
+                ("path", Reason::NoFeed, elsewhere("file:///src/path")),
+                ("plain", Reason::NoFeed, elsewhere("http://crates.io")),
+                ("spaced", Reason::NoFeed, elsewhere("spaced")),
+                (
+                    "unversioned",
+                    Reason::NoVersion,
+                    "a crate named with no version, which no feed can be held to".to_owned()
+                ),
+            ]
         );
     }
 
@@ -813,7 +1301,7 @@ mod tests {
                 super::Reason::NoVersion
             ]
         );
-        assert!(unassessed[0].0 == "a-crate" && unassessed[0].1.contains("M4.82"));
+        assert!(unassessed[0].0 == "a-module" && unassessed[0].1.contains("M4.82"));
         assert!(unassessed[1].0 == "old" && unassessed[1].1.contains("names no source"));
         assert!(unassessed[2].0 == "unversioned" && unassessed[2].1.contains("no version"));
     }
@@ -1332,6 +1820,444 @@ mod tests {
                 ("CVE-2008-3844", "0"),
                 ("CVE-2008-3844", "1:9.2p1-2"),
                 ("CVE-2023-3", "1:9.2p1-2"),
+            ]
+        );
+    }
+
+    /// The records of OSV's archive of `crates.io` the fixtures hold, as
+    /// the archive of 2026-12-22 held them, in the archive's order.
+    fn crate_records() -> Vec<osv::Record> {
+        let directory =
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("data/feeds/osv-crates");
+        let mut names: Vec<std::path::PathBuf> = std::fs::read_dir(directory)
+            .expect("the records")
+            .map(|entry| entry.expect("a record").path())
+            .collect();
+        names.sort();
+        names
+            .iter()
+            .map(|path| osv::read(&std::fs::read(path).expect("a record")).expect("a record"))
+            .collect()
+    }
+
+    /// `name` at `version`, built into the program `atomos-init`.
+    fn held(name: &str, version: &str) -> Crate {
+        Crate {
+            name: name.to_owned(),
+            version: version.to_owned(),
+            carried_by: BTreeSet::from(["atomos-init".to_owned()]),
+        }
+    }
+
+    /// Crates at versions within each kind of advisory of the fixtures'
+    /// records, at their edges and past them.
+    fn each_kind_of_advisory() -> Vec<Crate> {
+        vec![
+            // RUSTSEC-2021-0003 = GHSA-43w2-9j62-hq99 = CVE-2021-25900:
+            // 0.6.3 to 0.6.14 and 1.0.0 to 1.6.1; GitHub's vector scores 9.8.
+            held("smallvec", "0.6.2"),
+            held("smallvec", "0.6.5"),
+            held("smallvec", "0.6.14"),
+            held("smallvec", "1.4.0"),
+            held("smallvec", "1.6.1"),
+            // RUSTSEC-2022-0042 = GHSA-7pwq-f4pq-78gm = MAL-2022-1: every
+            // version from RustSec's 0.0.0-0 on.
+            held("rustdecimal", "1.23.1"),
+            // RUSTSEC-2024-0393 = GHSA-rm66-9gh4-4gp8, no CVE: fixed 0.4.0.
+            held("cggmp21", "0.3.0"),
+            held("cggmp21", "0.4.0"),
+            // RUSTSEC-2020-0053, withdrawn.
+            held("dirs", "1.0.5"),
+            // RUSTSEC-2022-0039 and -2020-0144: unmaintained, no
+            // vulnerability.
+            held("odbc", "0.17.0"),
+            held("lzw", "0.10.0"),
+            // RUSTSEC-2021-0065 = GHSA-hc92-9h3m-c39j = CVE-2021-38187:
+            // unmaintained, as RustSec holds it, whatever GitHub's mirror,
+            // critical by a vector of 9.8, says.
+            held("anymap", "0.12.1"),
+            // RUSTSEC-2025-0029: unsound, every version.
+            held("totally-safe", "0.1.0"),
+            // RUSTSEC-2025-0131, unsound, every version; GitHub's
+            // GHSA-pq5v-rwp8-p7gm of the same up to 4.0.0.
+            held("rtvm-interpreter", "4.0.0"),
+            held("rtvm-interpreter", "4.0.1"),
+            // GHSA-gq4p-4hxv-5rg9 = CVE-2022-34529: up to 0.5.0, of PyPI's
+            // pywasm3 too.
+            held("wasm3", "0.5.0"),
+            held("wasm3", "0.5.1"),
+            // GHSA-84x2-2qv6-qg56, GitHub's alone: critical by its word, of
+            // no vector; fixed 0.34.0.
+            held("ckb", "0.33.0"),
+            held("ckb", "0.34.0"),
+            // RUSTSEC-2022-0051 = GHSA-9q5j-jm53-v7vr, no CVE: GitHub's
+            // vector scores 9.8; fixed 1.9.4.
+            held("lz4-sys", "1.9.3"),
+            held("lz4-sys", "1.9.4"),
+            // A name of Debian's, of no record of crates.io.
+            held("openssh", "1.0.0"),
+        ]
+    }
+
+    #[test]
+    fn a_crate_is_found_vulnerable_as_rustsec_github_and_openssf_say_once_each() {
+        // Requirement: the crates of an image are held to OSV's records of
+        // crates.io, every vulnerability one finding, a withdrawn record
+        // none (roadmap M4.117, decision 0287). Technique: real
+        // advisories, each crate at a version within a range, at its edges
+        // and past it; smallvec 0.6.5 and 1.4.0 were yanked from
+        // crates.io, which no record says. Oracle: each record's ranges as
+        // OSV's specification evaluates them, read by hand; each vector's
+        // score as the reference gives it (`data/cvss/scored.tsv`).
+        let found = crates(&each_kind_of_advisory(), &crate_records()).vulnerabilities;
+        let said: Vec<String> = found
+            .iter()
+            .map(|vulnerability| {
+                format!(
+                    "{} {} {} {} {} {}",
+                    vulnerability.id,
+                    vulnerability.package.name,
+                    vulnerability.package.version,
+                    vulnerability.severity.word(),
+                    vulnerability.status.word(),
+                    vulnerability.fixed.as_deref().unwrap_or("-"),
+                )
+            })
+            .collect();
+        assert_eq!(
+            said,
+            [
+                "CVE-2021-25900 smallvec 0.6.5 critical fixable 0.6.14",
+                "CVE-2021-25900 smallvec 1.4.0 critical fixable 1.6.1",
+                "CVE-2022-34529 wasm3 0.5.0 medium unfixed -",
+                "GHSA-84x2-2qv6-qg56 ckb 0.33.0 critical fixable 0.34.0",
+                "RUSTSEC-2022-0042 rustdecimal 1.23.1 critical unfixed -",
+                "RUSTSEC-2022-0051 lz4-sys 1.9.3 critical fixable 1.9.4",
+                "RUSTSEC-2024-0393 cggmp21 0.3.0 low fixable 0.4.0",
+                "RUSTSEC-2025-0029 totally-safe 0.1.0 unknown unfixed -",
+                "RUSTSEC-2025-0131 rtvm-interpreter 4.0.0 low unfixed -",
+                "RUSTSEC-2025-0131 rtvm-interpreter 4.0.1 low unfixed -",
+            ]
+        );
+        let named = |at: usize| {
+            found[at]
+                .aliases
+                .iter()
+                .map(String::as_str)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(named(0), ["GHSA-43w2-9j62-hq99", "RUSTSEC-2021-0003"]);
+        assert_eq!(named(2), ["GHSA-gq4p-4hxv-5rg9"], "PyPI's own name is none");
+        assert_eq!(named(3), Vec::<&str>::new());
+        assert_eq!(named(4), ["GHSA-7pwq-f4pq-78gm", "MAL-2022-1"]);
+        assert_eq!(named(5), ["GHSA-9q5j-jm53-v7vr"]);
+        assert_eq!(named(6), ["GHSA-rm66-9gh4-4gp8"]);
+        assert_eq!(named(7), Vec::<&str>::new());
+        assert_eq!(named(8), ["GHSA-pq5v-rwp8-p7gm"]);
+        assert_eq!(
+            named(9),
+            ["GHSA-pq5v-rwp8-p7gm"],
+            "the names of RustSec's record, which alone says 4.0.1 is affected"
+        );
+        for vulnerability in &found {
+            assert_eq!(vulnerability.package.ecosystem, "crates.io");
+            assert_eq!(
+                vulnerability.package.carried_by,
+                BTreeSet::from(["atomos-init".to_owned()])
+            );
+            assert_eq!(
+                vulnerability.sources,
+                BTreeSet::from(["osv-crates.io".to_owned()])
+            );
+            assert_eq!(vulnerability.debian, None);
+        }
+        assert_eq!(
+            found[0].description,
+            "Buffer overflow in SmallVec::insert_many"
+        );
+        assert_eq!(found[6].status, Status::Fixable);
+    }
+
+    #[test]
+    fn a_crate_s_finding_says_what_its_advisories_say_and_blocks_by_a_score_or_as_malicious() {
+        // Requirement: GitHub's vector rates a finding as CVSS does, its
+        // word alone ranks one and holds nothing back, malicious code is
+        // critical (decision 0287, the coordinator's rule of 2026-12-22).
+        // Technique: real advisories of each kind, as above. Oracle: each
+        // vector's score as the reference gives it (`data/cvss/scored.tsv`),
+        // and the rule.
+        let found = crates(&each_kind_of_advisory(), &crate_records()).vulnerabilities;
+        let advisory = |at: usize| found[at].advisory.clone().expect("advised");
+        let scored = |at: usize| {
+            advisory(at)
+                .cvss
+                .map(|cvss| (cvss.version, cvss.score, cvss.source))
+        };
+        let rated = |at: usize| {
+            let advisory = advisory(at);
+            (advisory.rating, advisory.malicious, advisory.unsound)
+        };
+        assert_eq!(
+            scored(0),
+            Some(("3.1".to_owned(), 98, "GHSA-43w2-9j62-hq99".to_owned()))
+        );
+        assert_eq!(rated(0), (Some(Severity::Critical), false, false));
+        assert_eq!(scored(2).map(|(_, score, _)| score), Some(55));
+        assert_eq!(scored(3), None, "GitHub's word alone");
+        assert_eq!(rated(3), (Some(Severity::Critical), false, false));
+        assert_eq!(
+            rated(4),
+            (Some(Severity::High), true, false),
+            "malicious, whatever GitHub rates it: critical"
+        );
+        assert_eq!(
+            scored(5),
+            Some(("3.1".to_owned(), 98, "GHSA-9q5j-jm53-v7vr".to_owned()))
+        );
+        assert_eq!(
+            scored(6),
+            Some(("4.0".to_owned(), 27, "GHSA-rm66-9gh4-4gp8".to_owned()))
+        );
+        assert_eq!(rated(7), (None, false, true));
+        assert_eq!(rated(8), (Some(Severity::Low), false, true));
+        assert_eq!(
+            rated(9),
+            (Some(Severity::Low), false, true),
+            "GitHub's rating of the vulnerability, whichever versions its record covers"
+        );
+        let blocking: Vec<&str> = found
+            .iter()
+            .filter(|vulnerability| vulnerability.blocking())
+            .map(|vulnerability| vulnerability.package.name.as_str())
+            .collect();
+        assert_eq!(
+            blocking,
+            ["smallvec", "smallvec", "rustdecimal", "lz4-sys"],
+            "critical by a vector or as malicious; ckb, by GitHub's word alone, not"
+        );
+    }
+
+    #[test]
+    fn an_advisory_of_no_vulnerability_is_said_as_one_with_a_mirror_s_rating_and_holds_nothing() {
+        // Requirement: RustSec's informational advisories -- a crate
+        // unmaintained, a notice -- and GitHub's mirrors of them are said,
+        // never suppressed, as advisories of maintenance; they hold
+        // nothing back, whatever rating a mirror gives (decision 0287, the
+        // coordinator's rule of 2026-12-22). Technique: real advisories,
+        // one of them mirrored by GitHub with a vector of 9.8. Oracle: the
+        // records, read by hand.
+        let found = crates(&each_kind_of_advisory(), &crate_records());
+        let said: Vec<String> = found
+            .maintenance
+            .iter()
+            .map(|advised| {
+                format!(
+                    "{} {} {} {} {} {}",
+                    advised.id,
+                    advised.package.name,
+                    advised.package.version,
+                    advised.informational,
+                    advised.rating.map_or("-", Severity::word),
+                    advised.status.word(),
+                )
+            })
+            .collect();
+        assert_eq!(
+            said,
+            [
+                "CVE-2021-38187 anymap 0.12.1 unmaintained critical unfixed",
+                "RUSTSEC-2020-0144 lzw 0.10.0 unmaintained - fixable",
+                "RUSTSEC-2022-0039 odbc 0.17.0 unmaintained - unfixed",
+            ]
+        );
+        assert_eq!(
+            found.maintenance[1].fixed.as_deref(),
+            Some("0.10.1-0"),
+            "RustSec's way of writing every version from 0.10.1 on"
+        );
+        assert_eq!(
+            found.maintenance[0].aliases,
+            BTreeSet::from([
+                "GHSA-hc92-9h3m-c39j".to_owned(),
+                "RUSTSEC-2021-0065".to_owned()
+            ])
+        );
+        assert!(
+            found
+                .vulnerabilities
+                .iter()
+                .all(|vulnerability| !["anymap", "lzw", "odbc"]
+                    .contains(&vulnerability.package.name.as_str())),
+            "no vulnerability"
+        );
+    }
+
+    #[test]
+    fn malicious_code_or_an_unsound_crate_is_a_vulnerability_whatever_kind_another_record_names() {
+        // Requirement: malicious code holds an image back and an unsound
+        // crate is a vulnerability, whatever informational kind another
+        // record of the same names (decision 0287). Technique: records of
+        // one vulnerability, an informational one beside a malicious and
+        // an unsound one. Oracle: the rule.
+        let of = |id: &str, aliases: &[&str], specific: serde_json::Value| {
+            record(
+                &serde_json::json!({
+                    "id": id, "modified": "2026-12-20T00:00:00Z", "aliases": aliases,
+                    "affected": [{"package": {"ecosystem": "crates.io", "name": "c"},
+                                  "ranges": [{"type": "SEMVER", "events": [{"introduced": "0.0.0-0"}]}],
+                                  "database_specific": specific}]
+                })
+                .to_string(),
+            )
+        };
+        let records = [
+            of(
+                "RUSTSEC-2026-8",
+                &["MAL-2026-8"],
+                serde_json::json!({"informational": "notice"}),
+            ),
+            of("MAL-2026-8", &["RUSTSEC-2026-8"], serde_json::json!({})),
+            of(
+                "RUSTSEC-2026-9",
+                &["GHSA-hhhh"],
+                serde_json::json!({"informational": "unmaintained"}),
+            ),
+            of(
+                "GHSA-hhhh",
+                &["RUSTSEC-2026-9"],
+                serde_json::json!({"informational": "unsound"}),
+            ),
+        ];
+        let found = crates(&[held("c", "1.0.0")], &records);
+        assert_eq!(found.maintenance, []);
+        let said: Vec<(&str, Severity, bool)> = found
+            .vulnerabilities
+            .iter()
+            .map(|vulnerability| {
+                (
+                    vulnerability.id.as_str(),
+                    vulnerability.severity,
+                    vulnerability.blocking(),
+                )
+            })
+            .collect();
+        assert_eq!(
+            said,
+            [
+                ("RUSTSEC-2026-8", Severity::Critical, true),
+                ("RUSTSEC-2026-9", Severity::Unknown, false),
+            ]
+        );
+    }
+
+    #[test]
+    fn records_of_one_vulnerability_are_one_finding_by_its_cve_its_rustsec_or_its_own_name() {
+        // Requirement: a vulnerability is one finding however many records
+        // name it (decision 0075), across RustSec's, GitHub's and OSV's
+        // own. Technique: records linked as OSV's aliases link them, one
+        // step and two apart, and records linked by nothing. Oracle: OSV's
+        // schema -- an alias is the same vulnerability, a related record
+        // not.
+        let advisory =
+            |id: &str, aliases: &[&str], related: &[&str], fixed: &str| {
+                record(&serde_json::json!({
+                "id": id, "modified": "2026-12-20T00:00:00Z",
+                "aliases": aliases, "related": related,
+                "affected": [{"package": {"ecosystem": "crates.io", "name": "c"},
+                              "ranges": [{"type": "SEMVER",
+                                          "events": [{"introduced": "0"}, {"fixed": fixed}]}]}]
+            }).to_string())
+            };
+        // A record of every version of `c`, of RustSec's kind `kind` where
+        // one is given.
+        let unfixed = |id: &str, aliases: &[&str], kind: Option<&str>| {
+            record(&serde_json::json!({
+                "id": id, "modified": "2026-12-20T00:00:00Z", "aliases": aliases,
+                "affected": [{"package": {"ecosystem": "crates.io", "name": "c"},
+                              "ranges": [{"type": "SEMVER", "events": [{"introduced": "0.0.0-0"}]}],
+                              "database_specific": {"informational": kind}}]
+            }).to_string())
+        };
+        let records = [
+            // RustSec's of no CVE, the same as GitHub's, whose record the
+            // same as a third's names the CVE: two steps apart.
+            advisory("RUSTSEC-2026-1", &["GHSA-aaaa"], &[], "1.2.0"),
+            advisory("GHSA-aaaa", &["RUSTSEC-2026-1"], &[], "1.3.0"),
+            advisory("GHSA-bbbb", &["GHSA-aaaa", "CVE-2026-10"], &[], "1.2.5"),
+            // GitHub's alone, of no other name; and one related to it,
+            // which is not the same.
+            advisory("GHSA-cccc", &[], &["RUSTSEC-2026-2"], "2.0.0"),
+            advisory("RUSTSEC-2026-2", &[], &["GHSA-cccc"], "2.0.0"),
+            // An identifier of no database a scan prefers, alone.
+            advisory("OSV-2026-3", &[], &[], "2.0.0"),
+            // One record of the same fixes it, the other says no version
+            // does, in either order: no version does.
+            advisory("GHSA-dddd", &["RUSTSEC-2026-4"], &[], "2.0.0"),
+            unfixed("RUSTSEC-2026-4", &["GHSA-dddd"], None),
+            unfixed("RUSTSEC-2026-5", &["GHSA-eeee"], None),
+            advisory("GHSA-eeee", &["RUSTSEC-2026-5"], &[], "2.0.0"),
+            // RustSec holds it a notice; GitHub's record of the same, as
+            // GitHub mirrors one, says nothing of that: no vulnerability.
+            unfixed("RUSTSEC-2026-6", &["GHSA-ffff"], Some("notice")),
+            advisory("GHSA-ffff", &["RUSTSEC-2026-6"], &[], "2.0.0"),
+            // RustSec holds the crate unmaintained; GitHub's mirror rates it
+            // high: no vulnerability, the rating said beside it.
+            unfixed("RUSTSEC-2026-7", &["GHSA-gggg"], Some("unmaintained")),
+            record(
+                &serde_json::json!({
+                    "id": "GHSA-gggg", "modified": "2026-12-20T00:00:00Z",
+                    "aliases": ["RUSTSEC-2026-7"],
+                    "affected": [{"package": {"ecosystem": "crates.io", "name": "c"},
+                                  "ranges": [{"type": "ECOSYSTEM", "events": [{"introduced": "0"}]}]}],
+                    "database_specific": {"severity": "HIGH"}
+                })
+                .to_string(),
+            ),
+        ];
+        let found = crates(&[held("c", "1.0.0")], &records);
+        let named: Vec<(&str, Vec<&str>, Option<&str>)> = found
+            .vulnerabilities
+            .iter()
+            .map(|vulnerability| {
+                (
+                    vulnerability.id.as_str(),
+                    vulnerability.aliases.iter().map(String::as_str).collect(),
+                    vulnerability.fixed.as_deref(),
+                )
+            })
+            .collect();
+        assert_eq!(
+            named,
+            [
+                (
+                    "CVE-2026-10",
+                    vec!["GHSA-aaaa", "GHSA-bbbb", "RUSTSEC-2026-1"],
+                    Some("1.3.0")
+                ),
+                ("GHSA-cccc", vec![], Some("2.0.0")),
+                ("OSV-2026-3", vec![], Some("2.0.0")),
+                ("RUSTSEC-2026-2", vec![], Some("2.0.0")),
+                ("RUSTSEC-2026-4", vec!["GHSA-dddd"], None),
+                ("RUSTSEC-2026-5", vec!["GHSA-eeee"], None),
+            ],
+            "fixed at the highest version a record of it says"
+        );
+        let advised: Vec<(&str, &str, Option<Severity>)> = found
+            .maintenance
+            .iter()
+            .map(|advised| {
+                (
+                    advised.id.as_str(),
+                    advised.informational.as_str(),
+                    advised.rating,
+                )
+            })
+            .collect();
+        assert_eq!(
+            advised,
+            [
+                ("RUSTSEC-2026-6", "notice", None),
+                ("RUSTSEC-2026-7", "unmaintained", Some(Severity::High)),
             ]
         );
     }

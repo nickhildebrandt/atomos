@@ -119,12 +119,13 @@ fn unassessed(image: &Image) -> (Vec<Warning>, bool) {
              Debian's is filed against"
         ));
     }
-    let unversioned = named(Reason::NoVersion).len();
-    if unversioned > 0 {
-        let (packages, verb) = counted(unversioned, "Debian package");
+    let unversioned = named(Reason::NoVersion);
+    if !unversioned.is_empty() {
+        let (components, verb) = counted(unversioned.len(), "component");
         said.push(format!(
-            "{name}: {packages} {verb} a source package with no version, which no feed can be \
-             held to"
+            "{name}: {components} {verb} no version -- of a Debian package's source package, or \
+             of a crate -- which no feed can be held to: {}",
+            unversioned.join(", ")
         ));
     }
     let unfed = named(Reason::NoFeed);
@@ -151,7 +152,7 @@ fn unassessed(image: &Image) -> (Vec<Warning>, bool) {
             unlisted.join(", ")
         ));
     }
-    if image.assessed == 0 && said.is_empty() {
+    if image.assessed.none() && said.is_empty() {
         said.push(format!(
             "{name}: its bill names no package the scan could assess: nothing of it was \
              assessed"
@@ -302,9 +303,13 @@ mod tests {
     use crate::fetch::Taken;
     use crate::finding::{Affected, Severity, Status, Vulnerability};
     use crate::matching::{Reason, Unassessed};
-    use crate::report::{Counts, Described, Image, Report};
+    use crate::report::{Assessed, Counts, Described, Image, Report};
 
     fn image(assessed: usize, unassessed: &[(&str, Reason)], found: &[Vulnerability]) -> Image {
+        let assessed = Assessed {
+            source_packages: assessed,
+            crates: 0,
+        };
         Image {
             bill_of_materials: "gw.cdx.json".to_owned(),
             image: Some(Described {
@@ -315,6 +320,7 @@ mod tests {
             assessed,
             counts: Counts::of(found),
             vulnerabilities: found.to_vec(),
+            maintenance: Vec::new(),
             unassessed: unassessed
                 .iter()
                 .map(|(component, reason)| Unassessed {
@@ -345,6 +351,7 @@ mod tests {
             exploited: None,
             epss: None,
             debian: None,
+            advisory: None,
             description: String::new(),
             sources: std::collections::BTreeSet::new(),
         }
@@ -465,8 +472,8 @@ mod tests {
             [
                 "not-assessed gw: 2 packages name no source package, which every \
                  vulnerability of Debian's is filed against",
-                "not-assessed gw: 1 Debian package names a source package with no version, \
-                 which no feed can be held to",
+                "not-assessed gw: 1 component names no version -- of a Debian package's \
+                 source package, or of a crate -- which no feed can be held to: odd",
             ]
         );
         // A component of another ecosystem, and a package atomos built from
@@ -516,8 +523,8 @@ mod tests {
             [
                 "not-assessed gw: 1 package names no source package, which every \
                  vulnerability of Debian's is filed against",
-                "not-assessed gw: 2 Debian packages name a source package with no version, \
-                 which no feed can be held to",
+                "not-assessed gw: 2 components name no version -- of a Debian package's \
+                 source package, or of a crate -- which no feed can be held to: odd, older",
                 "not-assessed gw: 1 component of an ecosystem a scan has no feed for yet \
                  (roadmap M4.82): a",
                 "not-assessed gw: 2 packages atomos built from a release of no upstream a scan \
@@ -548,6 +555,18 @@ mod tests {
             1,
             "no second word for nothing assessed"
         );
+    }
+
+    #[test]
+    fn an_image_of_crates_alone_every_one_assessed_holds_a_verdict() {
+        // Requirement: an image whose crates a feed covers scans to a
+        // verdict (M4.117). Technique: an image of no source package and
+        // three crates. Oracle: nothing not assessed, nothing found.
+        let now = SystemTime::now();
+        let mut crates = image(0, &[], &[]);
+        crates.assessed.crates = 3;
+        let held = judged(&report(vec![crates]), &[], now);
+        assert_eq!((held.verdict, held.warnings), (Verdict::Holds, Vec::new()));
     }
 
     #[test]
@@ -626,7 +645,7 @@ mod tests {
             said(&claim),
             [
                 "feeds-out-of-date osv-debian-13's content is of 2024-10-04T15:53:24Z by the \
-                 newest modified of the release's records, 807 days before its publisher \
+                 newest modified of its ecosystem's records, 807 days before its publisher \
                  confirmed it 2026-12-20T17:59:07Z: older than the 2 days OSV's archive is ever \
                  left unchanged, it is frozen at its source -- the report is of what was known \
                  then"
