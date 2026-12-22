@@ -51,7 +51,7 @@ fn what_would_make_a_virtual_machine_contradict_itself_is_refused() {
 }
 
 #[test]
-fn a_pool_s_size_is_large_enough_for_a_filesystem_and_small_enough_for_a_disk() {
+fn a_size_that_is_no_size_is_refused_as_one() {
     use atomos_config::error::Error;
 
     let Err(Error::Parse { message, .. }) = alone(&VM.replace("capacity: 8GiB", "capacity: 8GB"))
@@ -59,18 +59,91 @@ fn a_pool_s_size_is_large_enough_for_a_filesystem_and_small_enough_for_a_disk() 
         panic!("8GB is no size");
     };
     assert!(message.contains("a size"), "{message}");
-    for (size, problem) in [
-        ("64MiB", "smaller than a pool can be"),
-        ("511MiB", "smaller than a pool can be"),
-        // Past what a qcow2 disk can be and still be opened.
-        ("1025TiB", "larger than a virtual machine's disk"),
+}
+
+/// The bounds of a virtual machine's pools, at each side of each: the least
+/// partition a pool is, 512 MiB (Q-287, the floor's own test below), and a
+/// pebibyte for all of them together, what a qcow2 disk QEMU opens holds
+/// beside its ESP, the system's two slots and its table (decisions 0061,
+/// 0141). Boundary-value analysis: the
+/// bound accepted, a byte past it refused -- and the refusal says the bound
+/// as the field writes it, the one a person then writes.
+#[test]
+fn a_pool_s_size_is_held_to_its_bounds_and_the_refusal_names_them() {
+    use atomos_config::error::Error;
+
+    let two = |data: &str, more: &str| {
+        format!(
+            "{}  - name: more\n    capacity: {more}\n    disks: 1\n    mirrored: false\n    \
+             datasets:\n      - name: kept\n        path: /srv/kept\n",
+            VM.replace("capacity: 8GiB", &format!("capacity: {data}"))
+        )
+    };
+    let least = VM.replace("capacity: 8GiB", "capacity: 512MiB");
+    let a_pebibyte = two("1048575GiB", "1GiB");
+    for source in [&least, &a_pebibyte] {
+        alone(source)
+            .unwrap_or_else(|error| panic!("{}\nfor:\n{source}", atomos_error::said(&error)));
+    }
+    for (source, problem, bound) in [
+        (
+            VM.replace("capacity: 8GiB", "capacity: 536870911B"),
+            "smaller than a pool can be",
+            "512MiB",
+        ),
+        (
+            VM.replace("capacity: 8GiB", "capacity: 64MiB"),
+            "smaller than a pool can be",
+            "512MiB",
+        ),
+        (
+            two("1048575GiB", "1073741825B"),
+            "larger than a virtual machine's disk",
+            "1024TiB",
+        ),
+        (
+            VM.replace("capacity: 8GiB", "capacity: 1025TiB"),
+            "larger than a virtual machine's disk",
+            "1024TiB",
+        ),
     ] {
-        let source = VM.replace("capacity: 8GiB", &format!("capacity: {size}"));
         let Err(Error::Invalid(invalid)) = alone(&source) else {
-            panic!("{size} should be refused");
+            panic!("should be refused:\n{source}");
         };
         assert_eq!(invalid.field, "pools.capacity");
         assert!(invalid.problem.contains(problem), "{}", invalid.problem);
+        assert!(
+            invalid
+                .expected
+                .starts_with("at least 512MiB, and 1024TiB at most for all the pools together"),
+            "{}",
+            invalid.expected
+        );
+        assert!(invalid.remedy.contains(bound), "{}", invalid.remedy);
+    }
+}
+
+/// What a refusal offers as examples is what the check accepts: each size the
+/// expectation lists after its bounds, written as the pool's capacity, makes
+/// a valid machine. An invariant between the message and the check, so that
+/// moving a bound cannot leave an example behind that is itself refused.
+#[test]
+fn every_example_a_refusal_offers_is_a_size_the_check_accepts() {
+    use atomos_config::error::Error;
+
+    let Err(Error::Invalid(invalid)) = alone(&VM.replace("capacity: 8GiB", "capacity: 64MiB"))
+    else {
+        panic!("64MiB should be refused");
+    };
+    let (_, examples) = invalid
+        .expected
+        .rsplit_once(": ")
+        .expect("the bounds, then the examples");
+    let examples: Vec<&str> = examples.split(", ").collect();
+    assert_eq!(examples.len(), 3, "{}", invalid.expected);
+    for example in examples {
+        alone(&VM.replace("capacity: 8GiB", &format!("capacity: {example}")))
+            .unwrap_or_else(|error| panic!("{example}: {}", atomos_error::said(&error)));
     }
 }
 

@@ -32,8 +32,9 @@ fn what(mount: &Mount) -> String {
     }
 }
 
-/// Over a path the image owns: the root filesystem is a read-only squashfs in
-/// RAM, and a filesystem mounted at /usr hides the system that is running.
+/// Over a path the image owns: the root filesystem is the system's read-only
+/// image on its slot, read through dm-verity (decision 0061), and a
+/// filesystem mounted at /usr hides the system that is running.
 fn a_mount_hides_no_system_path(path: &str, config: &Config) -> Result<(), Error> {
     for mount in &config.mounts {
         let at = mount.path.value.as_str();

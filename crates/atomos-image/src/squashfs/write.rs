@@ -20,11 +20,11 @@
 //! ## What the output is, and is not
 //!
 //! The image is written out as it is produced, not assembled whole and then
-//! written: [`write()`] to anything that can seek, and [`append`] at the end
-//! of the larger file it ends up inside -- the UKI, which a build holds in
-//! memory anyway -- so that it is not packed once and then copied there. File
-//! contents arrive as slices, which is what a memory map gives you, so the
-//! caller decides whether a file is read or mapped.
+//! written: [`write()`] to anything that can seek -- the build's buffer,
+//! which becomes the system's slot and is hashed for its verity partition
+//! where it lies (decision 0061). File contents arrive as slices, which is
+//! what a memory map gives you, so the caller decides whether a file is read
+//! or mapped.
 //!
 //! ## Files with the same contents
 //!
@@ -32,8 +32,8 @@
 //! the first's blocks and tail, and is a file of its own all the same -- its
 //! own inode, owner, mode and attributes; two files with one content are not
 //! one file, which is what a hard link says. The format needs nothing else,
-//! and the image holds the bytes once, as does the memory a machine holds its
-//! root in: a Debian image has a few megabytes of such twins, and a
+//! and the image holds the bytes once, and so does its slot and the page
+//! cache that reads it: a Debian image has a few megabytes of such twins, and a
 //! container's image written once per range of ids has its whole self
 //! ([measurement 0057]).
 //!
@@ -248,105 +248,7 @@ pub fn write<W: Write + Seek>(
     out: &mut W,
     compressor: &dyn Compressor,
 ) -> Result<(), Error> {
-    Writer::new(tree, compressor).run(out).map(|_| ())
-}
-
-/// Write `tree` as a squashfs image at the end of `out`, and say how large it
-/// is.
-///
-/// For an image that is one part of a larger file — the root filesystem inside
-/// the initramfs inside the UKI — which is then written once, where it stays,
-/// rather than written on its own and copied in.
-///
-/// # Errors
-///
-/// As [`write()`].
-pub fn append(
-    tree: &Tree<'_>,
-    out: &mut Vec<u8>,
-    compressor: &dyn Compressor,
-) -> Result<u64, Error> {
-    let start = out.len();
-    let mut within = Within {
-        out,
-        start,
-        position: 0,
-    };
-    write(tree, &mut within, compressor).map(|()| (within.out.len() - start) as u64)
-}
-
-/// [`append`], and how much of the image the files under the directory
-/// `under` take: their blocks, each once however many files have them, and
-/// their tails' share of the fragments they are in. What a directory costs a
-/// machine that holds the image in memory.
-///
-/// # Errors
-///
-/// As [`write()`].
-pub fn append_measuring(
-    tree: &Tree<'_>,
-    out: &mut Vec<u8>,
-    compressor: &dyn Compressor,
-    under: &str,
-) -> Result<(u64, u64), Error> {
-    let start = out.len();
-    let mut within = Within {
-        out,
-        start,
-        position: 0,
-    };
-    let mut writer = Writer::new(tree, compressor);
-    writer.measuring = Some(under);
-    let measured = writer.run(&mut within)?;
-    Ok(((within.out.len() - start) as u64, measured))
-}
-
-/// A buffer seen from a point inside it: what is written at position 0 goes
-/// to `start`, so a writer that seeks back to its own beginning finds that
-/// rather than the beginning of everything before it.
-struct Within<'o> {
-    out: &'o mut Vec<u8>,
-    start: usize,
-    position: usize,
-}
-
-impl Write for Within<'_> {
-    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
-        let at = self.start + self.position;
-        if at > self.out.len() {
-            self.out.resize(at, 0);
-        }
-        let over = (self.out.len() - at).min(bytes.len());
-        self.out[at..at + over].copy_from_slice(&bytes[..over]);
-        self.out.extend_from_slice(&bytes[over..]);
-        self.position += bytes.len();
-        Ok(bytes.len())
-    }
-
-    fn flush(&mut self) -> std::io::Result<()> {
-        Ok(())
-    }
-}
-
-impl Seek for Within<'_> {
-    fn seek(&mut self, to: SeekFrom) -> std::io::Result<u64> {
-        let length = (self.out.len() - self.start) as u64;
-        let target = match to {
-            SeekFrom::Start(position) => Some(position),
-            SeekFrom::End(offset) => length.checked_add_signed(offset),
-            SeekFrom::Current(offset) => (self.position as u64).checked_add_signed(offset),
-        };
-        let target = target
-            .and_then(|target| usize::try_from(target).ok())
-            .ok_or_else(|| {
-                std::io::Error::new(
-                    std::io::ErrorKind::InvalidInput,
-                    "a position before the start of the image",
-                )
-            })?;
-        self.position = target;
-        Ok(target as u64)
-    }
+    Writer::new(tree, compressor).run(out)
 }
 
 /// The tree, arranged the way the format needs it.
@@ -383,11 +285,6 @@ const IMPLIED_DIRECTORY_MODE: u16 = 0o755;
 struct Writer<'a> {
     compressor: &'a dyn Compressor,
     layout: Layout<'a>,
-    /// The directory whose share of the image is asked for, where one is.
-    measuring: Option<&'a str>,
-    /// How much each fragment holds before it is compressed, by its index:
-    /// what a tail's share of it is counted against.
-    fragment_lengths: Vec<usize>,
     ids: Ids,
     xattrs: Xattrs,
     fragments: Vec<Fragment>,
@@ -448,8 +345,6 @@ impl<'a> Writer<'a> {
         Self {
             compressor,
             layout: Layout::from(tree),
-            measuring: None,
-            fragment_lengths: Vec::new(),
             ids: Ids::default(),
             xattrs: Xattrs::default(),
             fragments: Vec::new(),
@@ -459,9 +354,8 @@ impl<'a> Writer<'a> {
         }
     }
 
-    /// Write the image, and answer the share of it the directory being
-    /// measured takes -- nothing, where none is.
-    fn run<W: Write + Seek>(mut self, out: &mut W) -> Result<u64, Error> {
+    /// Write the image.
+    fn run<W: Write + Seek>(mut self, out: &mut W) -> Result<(), Error> {
         self.check_beneath()?;
         self.check_links()?;
         self.assign_numbers();
@@ -469,7 +363,6 @@ impl<'a> Writer<'a> {
         out.seek(SeekFrom::Start(SUPERBLOCK_SIZE))?;
         let mut position = SUPERBLOCK_SIZE;
         self.write_data(out, &mut position)?;
-        let measured = self.measuring.map_or(0, |under| self.share(under));
 
         let mut inodes = metadata::Writer::new();
         let mut listings = metadata::Writer::new();
@@ -507,45 +400,7 @@ impl<'a> Writer<'a> {
             xattr_table,
         ))?;
         out.seek(SeekFrom::Start(position))?;
-        Ok(measured)
-    }
-
-    /// How much of the image the files under `under` take: each one's blocks
-    /// as compressed, and its tail's share of its fragment -- by how much of
-    /// the fragment the tail is -- each counted once however many files have
-    /// them.
-    fn share(&self, under: &str) -> u64 {
-        let below = format!("{under}/");
-        let mut counted = std::collections::BTreeSet::new();
-        let mut bytes = 0u64;
-        for (path, placed) in &self.placed {
-            if path != under && !path.starts_with(&below) {
-                continue;
-            }
-            if !counted.insert((
-                placed.blocks_start,
-                placed.fragment,
-                placed.fragment_offset,
-                placed.size,
-            )) {
-                continue;
-            }
-            bytes += placed
-                .block_sizes
-                .iter()
-                .map(|size| u64::from(size & !UNCOMPRESSED))
-                .sum::<u64>();
-            let fragment = usize::try_from(placed.fragment).unwrap_or(usize::MAX);
-            if let (Some(packed), Some(&length)) = (
-                self.fragments.get(fragment),
-                self.fragment_lengths.get(fragment),
-            ) && length > 0
-            {
-                let tail = placed.size % u64::from(BLOCK_SIZE);
-                bytes += tail * u64::from(packed.size & !UNCOMPRESSED) / length as u64;
-            }
-        }
-        bytes
+        Ok(())
     }
 
     /// Give every inode-bearing path a number.
@@ -699,10 +554,8 @@ impl<'a> Writer<'a> {
                 *position += body.len() as u64;
                 starts.push(start);
                 sizes.push(size);
-                if let Unit::Fragment(tails) = unit {
+                if matches!(unit, Unit::Fragment(_)) {
                     self.fragments.push(Fragment { start, size });
-                    self.fragment_lengths
-                        .push(tails.iter().map(|tail| tail.len()).sum());
                 }
             }
         }
@@ -1372,35 +1225,4 @@ fn normalise(path: &str) -> Result<String, Error> {
         }
     }
     Ok(trimmed.to_owned())
-}
-
-#[cfg(test)]
-mod tests {
-    //! The view [`append`] writes through, on the moves the squashfs writer
-    //! itself does not make.
-
-    use std::io::{Seek as _, SeekFrom, Write as _};
-
-    use super::Within;
-
-    #[test]
-    fn a_view_into_a_buffer_counts_from_where_it_starts() {
-        let mut out = b"before".to_vec();
-        let mut within = Within {
-            out: &mut out,
-            start: 6,
-            position: 0,
-        };
-        within.write_all(b"abcd").expect("written");
-        assert_eq!(within.seek(SeekFrom::Current(-2)).expect("moved"), 2);
-        within.write_all(b"XY").expect("written over");
-        assert_eq!(within.seek(SeekFrom::End(2)).expect("past the end"), 6);
-        within.write_all(b"!").expect("written after a gap");
-        assert!(
-            within.seek(SeekFrom::End(-10)).is_err(),
-            "nothing before the start"
-        );
-        within.flush().expect("nothing to flush");
-        assert_eq!(out, b"beforeabXY\0\0!");
-    }
 }

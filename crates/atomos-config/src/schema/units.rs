@@ -15,6 +15,7 @@
 
 use std::fmt;
 use std::marker::PhantomData;
+use std::num::NonZeroU64;
 use std::str::FromStr;
 
 use serde::de::{self, Deserialize, Deserializer, Visitor};
@@ -144,6 +145,26 @@ impl Size {
     /// What a size is, for a message that says what was expected.
     pub const EXPECTED: &'static str =
         "a size: a whole number and a binary unit, B, KiB, MiB, GiB or TiB -- 512MiB, 8GiB";
+
+    /// A size of `bytes`, written as a file writes it: in the largest binary
+    /// unit it is a whole number of -- `512MiB`, `1024TiB`. What a message
+    /// says a bound is, so that the bound is said from the one constant that
+    /// is it, in the spelling the field takes. Not zero, which no file can
+    /// write: every size made here reads back as itself.
+    #[must_use]
+    pub fn of_bytes(bytes: NonZeroU64) -> Self {
+        let bytes = bytes.get();
+        let (unit, factor) = SIZES
+            .iter()
+            .rev()
+            .copied()
+            .find(|&(_, factor)| bytes.is_multiple_of(factor))
+            .unwrap_or(("B", 1));
+        Self {
+            bytes,
+            written: format!("{}{unit}", bytes / factor),
+        }
+    }
 
     /// How many bytes.
     #[must_use]
@@ -811,6 +832,8 @@ pub fn named(
 
 #[cfg(test)]
 mod tests {
+    use std::num::NonZeroU64;
+
     use super::{
         Counted, Distance, Duration, Limit, MAIL, Malformed, NAME, NETWORK_NAME, Per, Rate, Share,
         Size, Speed, TimeOfDay, is_mail, is_name,
@@ -964,6 +987,59 @@ mod tests {
                 }),
                 "{refused}"
             );
+        }
+    }
+
+    /// A bound said in a message is written as the field takes it, in the
+    /// largest unit that holds it whole. Boundary values: either side of a
+    /// unit, the bounds of a virtual machine's pools, and the largest count.
+    #[test]
+    fn a_size_of_bytes_is_written_in_the_largest_unit_that_holds_it_whole() {
+        for (bytes, written) in [
+            (1, "1B"),
+            (1023, "1023B"),
+            (1 << 10, "1KiB"),
+            ((1 << 20) + (1 << 10), "1025KiB"),
+            (512 << 20, "512MiB"),
+            ((512 << 20) - 1, "536870911B"),
+            (1 << 40, "1TiB"),
+            (1 << 50, "1024TiB"),
+            (u64::MAX, "18446744073709551615B"),
+        ] {
+            let size = Size::of_bytes(NonZeroU64::new(bytes).expect("a size"));
+            assert_eq!(size.bytes(), bytes, "{written}");
+            assert_eq!(size.to_string(), written);
+        }
+    }
+
+    /// Any size, and as often one that is a whole number of a larger unit --
+    /// drawn from all of `u64` alone, a whole kibibyte is one draw in 1024
+    /// and a whole gibibyte almost never.
+    fn sizes() -> impl proptest::strategy::Strategy<Value = NonZeroU64> {
+        use proptest::strategy::Strategy as _;
+        proptest::prop_oneof![
+            proptest::num::u64::ANY,
+            (1u64..1 << 24, 0u32..5).prop_map(|(count, unit)| count << (10 * unit)),
+        ]
+        .prop_filter_map("no size is zero", NonZeroU64::new)
+    }
+
+    proptest::proptest! {
+        /// Round trip, the reader as the oracle: what `of_bytes` writes for
+        /// any size a file can write reads back as that size, written the
+        /// same -- and in the largest unit, so its count is a whole number
+        /// of no larger one.
+        #[test]
+        fn a_size_of_bytes_reads_back_as_itself(bytes in sizes()) {
+            let size = Size::of_bytes(bytes);
+            let written = size.to_string();
+            proptest::prop_assert_eq!(written.parse::<Size>(), Ok(size.clone()));
+            proptest::prop_assert_eq!(size.bytes(), bytes.get());
+            let count: u64 = written
+                .trim_end_matches(|letter: char| letter.is_ascii_alphabetic())
+                .parse()
+                .map_err(|_| proptest::test_runner::TestCaseError::fail(written.clone()))?;
+            proptest::prop_assert!(written.ends_with("TiB") || !count.is_multiple_of(1024));
         }
     }
 

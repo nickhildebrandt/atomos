@@ -72,17 +72,12 @@ exclude_re = [
     # A block compressed to exactly its own length, kept compressed: as
     # readable either way, and no block zstd is given comes out so.
     'replace < with <= in Writer::seal',
-    # A buffer grown to a length it already has: nothing done either way.
-    'squashfs/write\.rs:\d+:\d+: replace > with >= in <impl Write for Within',
     # A data block's size below the flag that says it was stored, the same;
     # and a block compressed to its own length, kept either way.
     'replace \| with \^ in Writer<.a>::write_data',
     'replace < with <= in Writer<.a>::squeeze',
     # How many blocks are compressed at once: fewer, the same image, later.
     'squashfs/write\.rs:\d+:\d+: replace \* with \+ in Writer<.a>::write_data$',
-    # A fragment of no length divided by: there is none -- a fragment is made
-    # of the tails put in it.
-    'replace > with >= in Writer<.a>::share',
     # Whether a file's ends are read to look for its twin: read for every
     # file, the same twins are found, after more reading.
     'squashfs/write\.rs:\d+:\d+: replace && with \|\| in Writer<.a>::plan_data$',

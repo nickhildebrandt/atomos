@@ -169,6 +169,14 @@ fn data_cannot_be_mounted_over_a_path_the_image_owns() {
             "for {mount}: {}",
             c.remedy
         );
+        // And it says where that system is (decision 0061): on its slot,
+        // read through dm-verity -- the remedy a person acts on describes
+        // the machine they have.
+        assert!(
+            c.remedy.contains("image on its slot") && c.remedy.contains("dm-verity"),
+            "for {mount}: {}",
+            c.remedy
+        );
     }
 }
 
