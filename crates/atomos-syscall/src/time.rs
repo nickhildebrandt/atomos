@@ -76,21 +76,43 @@ pub enum ClockId {
     /// as Debian's does on a processor not given `nohz_full=`, charged a
     /// tick at a time to the thread a tick finds running -- the clock
     /// `RLIMIT_CPU` and `ITIMER_PROF` are checked against
-    /// (`CPUCLOCK_PROF`). Not `CLOCK_PROCESS_CPUTIME_ID`, the scheduler's
+    /// (`CPUCLOCK_PROF`). Not [`ClockId::ProcessCpuTime`], the scheduler's
     /// exact count, which `/proc/<pid>/stat` and `getrusage(2)` follow
     /// too: a process that runs between ticks runs on that clock and not
     /// on this one, and so past its limit by it.
     ProcessProfiling,
+    /// `CLOCK_PROCESS_CPUTIME_ID` of the process `Pid`, the calling one's
+    /// by its own ID: the processor time its threads ran, as the scheduler
+    /// counts it to the nanosecond (`CPUCLOCK_SCHED`). The calling thread's
+    /// share is brought up to date as it reads; another thread that runs as
+    /// it is read is counted to its last tick or switch, as
+    /// `/proc/<pid>/schedstat` says it -- a reader that needs all of it
+    /// reads once the thread has left its processor. Work moves it; a wait
+    /// for a processor, a timer or an event does not. Any process's is read
+    /// without a permission of its own: a parent reads what its helper did,
+    /// which the helper's filter keeps it from saying itself.
+    ProcessCpuTime(atomos_syscall_process::process::Pid),
 }
 
-/// The clock identifier of [`ClockId::ProcessProfiling`]: a process's
-/// clock as the kernel encodes it (`MAKE_PROCESS_CPUCLOCK` of
-/// include/linux/posix-timers_types.h, which glibc's
-/// kernel-posix-cpu-timers.h repeats) -- the process's identifier inverted
-/// above three bits, all of them set for the calling process; bit 2 clear
-/// for the whole process; and the clock in bits 0 and 1, the profiling
-/// clock's being 0.
-const PROCESS_PROFILING: libc::clockid_t = !0 << 3;
+/// The clock of the process `pid` that `clock` names, as the kernel
+/// encodes it (`MAKE_PROCESS_CPUCLOCK` of include/linux/posix-timers_types.h,
+/// which glibc's kernel-posix-cpu-timers.h repeats): the process's ID
+/// inverted above three bits (all of them set for ID 0, the calling
+/// process), bit 2 clear for the whole process, and the clock in bits 0
+/// and 1.
+const fn process_clock(pid: libc::pid_t, clock: libc::clockid_t) -> libc::clockid_t {
+    (!pid << 3) | clock
+}
+
+/// The profiling clock, `CPUCLOCK_PROF`.
+const CPUCLOCK_PROF: libc::clockid_t = 0;
+
+/// The scheduler's clock, `CPUCLOCK_SCHED`.
+const CPUCLOCK_SCHED: libc::clockid_t = 2;
+
+/// The clock identifier of [`ClockId::ProcessProfiling`]: the calling
+/// process's profiling clock.
+const PROCESS_PROFILING: libc::clockid_t = process_clock(0, CPUCLOCK_PROF);
 
 /// A clock a timer of [`timerfd_create`] counts by.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -136,9 +158,11 @@ bitflags! {
 ///
 /// # Errors
 ///
-/// What the kernel answered -- for these clocks, there on every kernel
-/// atomos runs on (Linux 2.6.39 and later), nothing it is known to answer;
-/// said rather than taken for the epoch.
+/// What the kernel answered: [`Errno::INVAL`] for
+/// [`ClockId::ProcessCpuTime`] of a process that is gone (reaped); for the
+/// other clocks, there on every kernel atomos runs on (Linux 2.6.39 and
+/// later), nothing it is known to answer -- said rather than taken for the
+/// epoch.
 pub fn clock_gettime(clock: ClockId) -> Result<Timespec, Errno> {
     raw::time::clock_gettime(clockid(clock)).map(Timespec::of)
 }
@@ -164,6 +188,7 @@ const fn clockid(clock: ClockId) -> libc::clockid_t {
         ClockId::Monotonic => libc::CLOCK_MONOTONIC,
         ClockId::Boottime => libc::CLOCK_BOOTTIME,
         ClockId::ProcessProfiling => PROCESS_PROFILING,
+        ClockId::ProcessCpuTime(pid) => process_clock(pid.as_raw_nonzero().get(), CPUCLOCK_SCHED),
     }
 }
 
@@ -202,9 +227,11 @@ pub fn timerfd_settime(
 
 #[cfg(test)]
 mod tests {
+    use std::process::Command;
     use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
     use atomos_syscall_process::Errno;
+    use atomos_syscall_process::process::Pid;
 
     use super::{ClockId, Itimerspec, TimerfdClockId, TimerfdFlags, TimerfdTimerFlags, Timespec};
 
@@ -248,11 +275,91 @@ mod tests {
         };
         let before = exact();
         let encoded = Timespec::of(
-            crate::raw::time::clock_gettime(super::PROCESS_PROFILING | 2).expect("read"),
+            crate::raw::time::clock_gettime(super::process_clock(0, super::CPUCLOCK_SCHED))
+                .expect("read"),
         );
         assert!(before <= encoded && encoded <= exact(), "{encoded:?}");
+        assert_eq!(super::PROCESS_PROFILING, -8);
         let profiled = super::clock_gettime(ClockId::ProcessProfiling).expect("read");
         assert!(super::clock_gettime(ClockId::ProcessProfiling).expect("read") >= profiled);
+    }
+
+    /// The processor time of the process `pid`, in nanoseconds.
+    fn processor_time(pid: Pid) -> i64 {
+        let time = super::clock_gettime(ClockId::ProcessCpuTime(pid)).expect("read");
+        time.tv_sec * 1_000_000_000 + time.tv_nsec
+    }
+
+    /// Whether the process `pid` has come to sleep in `clock_nanosleep(2)`,
+    /// once it has or a minute is gone: the kernel names the call a task
+    /// is blocked in (`/proc/<pid>/syscall`), and it counts the task's
+    /// processor time as it takes it off its processor. Not its wait
+    /// channel, which any wait sets -- a page fault of its loader's among
+    /// them, while it still has work to do. A minute in looks of ten
+    /// milliseconds: this crate cannot reach atomos-testkit's categories,
+    /// which depend on it (§5d rule 35).
+    fn off_its_processor(pid: Pid) -> bool {
+        let asleep = libc::SYS_clock_nanosleep.to_string();
+        (0..6000).any(|_| {
+            let call = std::fs::read_to_string(format!("/proc/{}/syscall", pid.as_raw_nonzero()))
+                .expect("the call it is in");
+            let sleeping = call.split_whitespace().next() == Some(asleep.as_str());
+            if !sleeping {
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            sleeping
+        })
+    }
+
+    #[test]
+    fn a_process_s_processor_time_is_read_by_its_id_moved_by_work_and_not_by_a_wait() {
+        // This process's by its own ID: the kernel's own clock of it,
+        // CLOCK_PROCESS_CPUTIME_ID, reads around it.
+        let own = crate::process::getpid().expect("its ID");
+        let exact = || {
+            Timespec::of(
+                crate::raw::time::clock_gettime(libc::CLOCK_PROCESS_CPUTIME_ID).expect("read"),
+            )
+        };
+        let before = exact();
+        let encoded = super::clock_gettime(ClockId::ProcessCpuTime(own)).expect("read");
+        assert!(before <= encoded && encoded <= exact(), "{encoded:?}");
+        // Another process's: a child that waits on a timer, its clock still
+        // across a wait of this thread's once it has left its processor.
+        let mut waiting = Command::new("/bin/sleep")
+            .arg("60")
+            .spawn()
+            .expect("started");
+        let waiting_pid = Pid::from_child(waiting.id()).expect("its ID");
+        assert!(off_its_processor(waiting_pid), "the sleeper never slept");
+        let slept = processor_time(waiting_pid);
+        // A pause that is the subject: time the sleeper does not run in.
+        std::thread::sleep(Duration::from_millis(50));
+        assert_eq!(processor_time(waiting_pid), slept);
+        waiting.kill().expect("killed");
+        waiting.wait().expect("reaped");
+        // And one that works and ends by itself: its clock, read once it has
+        // ended and before it is reaped, holds its work -- a hundred thousand
+        // rounds of a shell's loop, well past a millisecond.
+        let mut working = Command::new("/bin/sh")
+            .args(["-c", "i=0; while [ $i -lt 100000 ]; do i=$((i + 1)); done"])
+            .spawn()
+            .expect("started");
+        let working_pid = Pid::from_child(working.id()).expect("its ID");
+        atomos_syscall_process::process::waitid(
+            atomos_syscall_process::process::WaitId::Pid(working_pid),
+            atomos_syscall_process::process::WaitIdOptions::EXITED
+                | atomos_syscall_process::process::WaitIdOptions::NOWAIT,
+        )
+        .expect("ended");
+        let worked = processor_time(working_pid);
+        assert!(worked > 1_000_000, "{worked} ns");
+        assert!(working.wait().expect("reaped").success());
+        // A process that is gone has no clock.
+        assert_eq!(
+            super::clock_gettime(ClockId::ProcessCpuTime(working_pid)),
+            Err(Errno::INVAL)
+        );
     }
 
     #[test]

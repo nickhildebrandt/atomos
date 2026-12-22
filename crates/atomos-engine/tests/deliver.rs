@@ -2016,7 +2016,7 @@ impl SoftwareTpm {
         let state = directory.join("state");
         std::fs::create_dir_all(&state).expect("a directory");
         let socket = directory.join("tpm");
-        let emulator = std::process::Command::new("/usr/bin/swtpm")
+        let emulator = atomos_testkit::run::orphanless("/usr/bin/swtpm")
             .args(["socket", "--tpm2", "--flags", "not-need-init,startup-clear"])
             .arg(format!("--tpmstate=dir={}", state.display()))
             .arg(format!("--server=type=unixio,path={}", socket.display()))
@@ -2024,7 +2024,7 @@ impl SoftwareTpm {
             .spawn()
             .expect("swtpm starts");
         let until = std::time::Instant::now() + atomos_testkit::timeout::Timeout::Start.duration();
-        while !socket.exists() {
+        while !atomos_testkit::accepting::accepts(&socket) {
             assert!(std::time::Instant::now() < until, "swtpm did not listen");
             std::thread::sleep(std::time::Duration::from_millis(20));
         }

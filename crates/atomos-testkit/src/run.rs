@@ -469,6 +469,84 @@ fn ended_whole(mut child: Child) {
 /// [`Timeout::Start`] past its bound at the most (the module's words).
 pub const CEILING: u32 = 10;
 
+/// util-linux's `setpriv`, which every long-lived program a test starts is
+/// started under ([`orphanless`]).
+pub const SETPRIV: &str = "/usr/bin/setpriv";
+
+/// `program`, to be started so that it dies with the thread that starts it:
+/// under [`SETPRIV`], which asks the kernel to kill it when that thread ends
+/// (`PR_SET_PDEATHSIG`) and then becomes it. A test killed -- its binary's
+/// timeout, `SIGKILL` -- runs no `Drop`, and a daemon it started lived on:
+/// 125 test buses on a build machine held an inotify instance each until
+/// none was left (2026-12-21, measurement 0170). For a server a test keeps
+/// while it runs: a bus, a compositor, a TPM, an SSH daemon, a sound server.
+#[must_use]
+pub fn orphanless(program: impl AsRef<OsStr>) -> Command {
+    let mut command = Command::new(SETPRIV);
+    command.args(["--pdeathsig", "KILL", "--"]).arg(program);
+    command
+}
+
+/// A program a test keeps running beside it while it runs -- a server it
+/// talks to, which ends only when it is told: started [`orphanless`], so
+/// that it dies with the thread that started it however the test ends;
+/// standard output a pipe, for what it says it is ready on; standard input
+/// and standard error `/dev/null`. It is killed and reaped when it is
+/// [stopped](Kept::stop) or dropped. The one place a server of a test is
+/// started, so that a module of the harness that keeps one names its
+/// program and its arguments and builds no command (§3).
+#[derive(Debug)]
+pub struct Kept {
+    /// The program, under [`SETPRIV`] until it became it.
+    child: Child,
+}
+
+impl Kept {
+    /// `program` started with `arguments`.
+    ///
+    /// # Errors
+    ///
+    /// Where [`SETPRIV`] cannot be started. A `program` that cannot be is
+    /// one that ends at once, saying nothing: `setpriv` says why on its
+    /// standard error, which is `/dev/null`.
+    pub fn started(
+        program: impl AsRef<OsStr>,
+        arguments: impl IntoIterator<Item = impl AsRef<OsStr>>,
+    ) -> std::io::Result<Self> {
+        orphanless(program)
+            .args(arguments)
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn()
+            .map(|child| Self { child })
+    }
+
+    /// Its process ID.
+    #[must_use]
+    pub fn id(&self) -> u32 {
+        self.child.id()
+    }
+
+    /// Its standard output, to read what it says: the first time it is
+    /// asked for, and none after.
+    pub fn said(&mut self) -> Option<std::process::ChildStdout> {
+        self.child.stdout.take()
+    }
+
+    /// Killed and reaped, if it has not been already.
+    pub fn stop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}
+
+impl Drop for Kept {
+    fn drop(&mut self) {
+        self.stop();
+    }
+}
+
 /// The longest a program bounded by `bound` of its own time is waited for
 /// by the clock: [`CEILING`] times the bound, and no more than [`CEILING`]
 /// times [`Timeout::Start`] past it.
@@ -724,7 +802,7 @@ fn run_queue_wait(pid: u32) -> Duration {
 /// The run queue's wait a `schedstat` line says -- its second field, in
 /// nanoseconds, after the time on a processor and before the time slices:
 /// none where it says none readable.
-fn waited_for_a_processor(schedstat: &str) -> Option<Duration> {
+pub(crate) fn waited_for_a_processor(schedstat: &str) -> Option<Duration> {
     schedstat
         .split_whitespace()
         .nth(1)?
@@ -761,8 +839,8 @@ mod tests {
     use std::time::{Duration, Instant};
 
     use super::{
-        Accounting, Error, Heard, Overrun, Run, ceiling, ended, ended_within, stat_field,
-        test_started, waited_for_a_processor,
+        Accounting, Error, Heard, Kept, Overrun, Run, ceiling, ended, ended_within, orphanless,
+        stat_field, test_started, waited_for_a_processor,
     };
     use crate::timeout::Timeout;
 
@@ -802,6 +880,63 @@ mod tests {
             assert!(Instant::now() < deadline, "process {pid} still runs");
             std::thread::sleep(Duration::from_millis(10));
         }
+    }
+
+    #[test]
+    fn a_program_started_orphanless_ends_with_the_thread_that_started_it() {
+        // The thread ends and leaves its program unwaited, as a test killed
+        // before its `Drop` does: the kernel kills the program. It ends
+        // once setpriv has become the program, and so has asked for the
+        // signal: a thread gone before that is the window M0.116 closes.
+        let child = std::thread::spawn(|| {
+            let child = orphanless("/usr/bin/sleep")
+                .arg("600")
+                .spawn()
+                .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+            let named = Path::new("/proc").join(child.id().to_string()).join("comm");
+            let deadline = Instant::now() + Timeout::Answer.duration();
+            while std::fs::read_to_string(&named).ok().as_deref() != Some("sleep\n") {
+                assert!(Instant::now() < deadline, "setpriv never became sleep");
+                std::thread::sleep(Duration::from_millis(1));
+            }
+            child
+        })
+        .join()
+        .expect("the thread that started it");
+        assert_ended(&child.id().to_string());
+        let mut child = child;
+        assert!(
+            !child.wait().expect("reaped").success(),
+            "killed, not ended"
+        );
+    }
+
+    #[test]
+    fn a_kept_program_is_what_it_says_it_is_and_ends_when_stopped_or_dropped() {
+        // Its input at its end at once, it says so, and then its process ID: setpriv's,
+        // which became the shell.
+        let mut kept = Kept::started(
+            "/bin/sh",
+            ["-c", "read -r line || echo closed; echo $$; exec sleep 600"],
+        )
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        // Two lines, read as they come: the program goes on holding its
+        // output.
+        let mut output = std::io::BufReader::new(kept.said().expect("its output"));
+        let mut said = String::new();
+        for _ in 0..2 {
+            std::io::BufRead::read_line(&mut output, &mut said).expect("said");
+        }
+        assert!(kept.said().is_none(), "its output is handed over once");
+        let pid = kept.id().to_string();
+        assert_eq!(said, format!("closed\n{pid}\n"));
+        kept.stop();
+        assert!(has_ended(&pid), "stopped and reaped");
+        let dropped = Kept::started("/usr/bin/sleep", ["600"])
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let pid = dropped.id().to_string();
+        drop(dropped);
+        assert!(has_ended(&pid), "dropped, killed and reaped");
     }
 
     #[test]

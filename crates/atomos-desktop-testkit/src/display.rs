@@ -45,6 +45,7 @@ use std::process::{Child, Command, Stdio};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use atomos_testkit::run::orphanless;
 use atomos_testkit::timeout::Timeout;
 use tempfile::TempDir;
 
@@ -53,11 +54,6 @@ pub const WESTON: &str = "/usr/bin/weston";
 
 /// The bus daemon, where `dbus-daemon` installs it.
 pub const DBUS_DAEMON: &str = "/usr/bin/dbus-daemon";
-
-/// util-linux's `setpriv`, which every program the harness starts is
-/// started under: it asks the kernel to kill the program when the thread
-/// that started it ends (`PR_SET_PDEATHSIG`), then becomes the program.
-pub const SETPRIV: &str = "/usr/bin/setpriv";
 
 /// The directory of the fonts every test draws with, where
 /// `fonts-dejavu-core` installs them: one family, so that a reference
@@ -190,14 +186,6 @@ impl Drop for Running {
         let _ = self.0.kill();
         let _ = self.0.wait();
     }
-}
-
-/// `program`, to be started under [`SETPRIV`] so that it dies with the
-/// thread that starts it.
-pub(crate) fn orphanless(program: impl AsRef<std::ffi::OsStr>) -> Command {
-    let mut command = Command::new(SETPRIV);
-    command.args(["--pdeathsig", "KILL", "--"]).arg(program);
-    command
 }
 
 impl Display {
@@ -405,8 +393,10 @@ fn tail(log: &Path) -> String {
     }
 }
 
-/// Waits until a program's socket appears, or it ends, or the deadline
-/// passes.
+/// Waits until a program listens on its socket, or it ends, or the
+/// deadline passes. Listening, not only bound: the socket's file is there
+/// from `bind(2)`, and a client that connects before `listen(2)` is
+/// refused (`atomos_testkit::accepting`).
 fn listening(
     program: &'static str,
     child: &mut Child,
@@ -416,7 +406,7 @@ fn listening(
 ) -> Result<(), Error> {
     let began = Instant::now();
     loop {
-        if socket.exists() {
+        if atomos_testkit::accepting::accepts(socket) {
             return Ok(());
         }
         if let Some(status) = child.try_wait().map_err(Error::Wait)? {
@@ -720,11 +710,27 @@ mod tests {
     }
 
     #[test]
-    fn a_socket_that_is_there_is_listened_on() {
+    fn a_socket_only_bound_is_not_taken_for_one_listened_on() {
+        // Its file there, as a server's from bind(2) until its listen(2):
+        // a client then is refused, so the program is not yet listening.
         let directory = directory();
         let log = directory.path().join("sleep.log");
         let socket = directory.path().join("socket");
-        std::fs::write(&socket, "")
+        let _bound = std::os::unix::net::UnixDatagram::bind(&socket)
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let mut child = started("sleep", orphanless("/usr/bin/sleep").arg("600"), &log)
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let silent = listening("sleep", &mut child.0, &socket, &log, Instant::now());
+        drop(child);
+        assert!(matches!(silent, Err(Error::Silent { .. })), "{silent:?}");
+    }
+
+    #[test]
+    fn a_socket_listened_on_is_listened_on() {
+        let directory = directory();
+        let log = directory.path().join("sleep.log");
+        let socket = directory.path().join("socket");
+        let _listening = std::os::unix::net::UnixListener::bind(&socket)
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let mut child = started("sleep", orphanless("/usr/bin/sleep").arg("600"), &log)
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
@@ -743,14 +749,6 @@ mod tests {
         assert!(process.exists(), "{}", process.display());
         drop(child);
         assert!(!process.exists(), "{} outlived its drop", process.display());
-    }
-
-    #[test]
-    fn a_program_is_started_under_setpriv_to_die_with_its_starter() {
-        let command = orphanless("/usr/bin/weston");
-        assert_eq!(command.get_program(), "/usr/bin/setpriv");
-        let arguments: Vec<_> = command.get_args().collect();
-        assert_eq!(arguments, ["--pdeathsig", "KILL", "--", "/usr/bin/weston"]);
     }
 
     #[test]

@@ -26,7 +26,7 @@ use atomos_dbus::signature::{Signature, Type};
 use atomos_dbus::value::{Array, Value};
 use atomos_testkit::run::Run;
 
-use common::bus::{Bus, PATIENCE};
+use common::bus::{Bus, PATIENCE, connected};
 use common::fake::{Fake, Peer, UNIQUE};
 
 /// The name the object is served under, and its interface.
@@ -267,7 +267,7 @@ fn dbus_send_call(address: &str) -> String {
 /// other than the machine's, every other method refused, until `Quit`:
 /// what `Echo` was called with, in order.
 fn serve(bus: &Bus) -> JoinHandle<Vec<Vec<Value>>> {
-    let mut connection = bus.connect();
+    let mut connection = connected(bus);
     assert_eq!(
         connection
             .request_name(NAME, 4, PATIENCE)
@@ -314,13 +314,13 @@ fn quit(bus: &Bus, serving: JoinHandle<Vec<Vec<Value>>>) -> Vec<Vec<Value>> {
         .and_then(|quit| quit.with_interface(NAME))
         .and_then(|quit| quit.with_destination(NAME))
         .expect("a call");
-    bus.connect().call(&quit, PATIENCE).expect("ended");
+    connected(bus).call(&quit, PATIENCE).expect("ended");
     serving.join().expect("served")
 }
 
 /// A connection to `bus` that receives the signals of [`NAME`].
 fn listening(bus: &Bus) -> Connection {
-    let mut connection = bus.connect();
+    let mut connection = connected(bus);
     let rule = MatchRule::new()
         .kind(Kind::Signal)
         .interface(NAME)
@@ -375,36 +375,36 @@ fn echo_once(peer: &mut Peer, expected: &[Value]) {
 #[test]
 #[ignore = "an oracle: needs dbus-daemon and busctl, and the mechanism stage runs it"]
 fn sd_bus_calls_an_object_this_crate_serves() {
-    let bus = Bus::start();
+    let bus = Bus::start("dbus");
     let serving = serve(&bus);
-    assert_eq!(busctl_call(&bus.address), BUSCTL_SAID);
+    assert_eq!(busctl_call(bus.address()), BUSCTL_SAID);
     assert_eq!(quit(&bus, serving), [what_sd_bus_and_gdbus_send()]);
 }
 
 #[test]
 #[ignore = "an oracle: needs dbus-daemon and gdbus, and the mechanism stage runs it"]
 fn gdbus_calls_an_object_this_crate_serves() {
-    let bus = Bus::start();
+    let bus = Bus::start("dbus");
     let serving = serve(&bus);
-    assert_eq!(gdbus_call(&bus.address), GDBUS_SAID);
+    assert_eq!(gdbus_call(bus.address()), GDBUS_SAID);
     assert_eq!(quit(&bus, serving), [what_sd_bus_and_gdbus_send()]);
 }
 
 #[test]
 #[ignore = "an oracle: needs dbus-daemon and dbus-send, and the mechanism stage runs it"]
 fn libdbus_calls_an_object_this_crate_serves() {
-    let bus = Bus::start();
+    let bus = Bus::start("dbus");
     let serving = serve(&bus);
-    assert_eq!(dbus_send_call(&bus.address), DBUS_SEND_SAID);
+    assert_eq!(dbus_send_call(bus.address()), DBUS_SEND_SAID);
     assert_eq!(quit(&bus, serving), [what_dbus_send_sends()]);
 }
 
 #[test]
 #[ignore = "an oracle: needs dbus-daemon and busctl, and the mechanism stage runs it"]
 fn sd_bus_signals_this_crate_receives() {
-    let bus = Bus::start();
+    let bus = Bus::start("dbus");
     let mut connection = listening(&bus);
-    let address = format!("--address={}", bus.address);
+    let address = format!("--address={}", bus.address());
     let mut arguments = vec![address.as_str(), "emit", PATH, NAME, "Said", "--"];
     arguments.extend(BUSCTL);
     said("busctl", &arguments);
@@ -414,7 +414,7 @@ fn sd_bus_signals_this_crate_receives() {
 #[test]
 #[ignore = "an oracle: needs dbus-daemon and gdbus, and the mechanism stage runs it"]
 fn gdbus_signals_this_crate_receives() {
-    let bus = Bus::start();
+    let bus = Bus::start("dbus");
     let mut connection = listening(&bus);
     // As the session's bus, not by --address: gdbus emit greets no bus
     // it is given the address of, and a bus routes nothing from a
@@ -430,7 +430,7 @@ fn gdbus_signals_this_crate_receives() {
     ];
     arguments.extend(GDBUS);
     said_on(
-        Run::new("gdbus").env("DBUS_SESSION_BUS_ADDRESS", &bus.address),
+        Run::new("gdbus").env("DBUS_SESSION_BUS_ADDRESS", bus.address()),
         "gdbus",
         &arguments,
     );
@@ -440,9 +440,9 @@ fn gdbus_signals_this_crate_receives() {
 #[test]
 #[ignore = "an oracle: needs dbus-daemon and dbus-send, and the mechanism stage runs it"]
 fn libdbus_signals_this_crate_receives() {
-    let bus = Bus::start();
+    let bus = Bus::start("dbus");
     let mut connection = listening(&bus);
-    let address = format!("--bus={}", bus.address);
+    let address = format!("--bus={}", bus.address());
     let mut arguments = vec![
         address.as_str(),
         "--type=signal",

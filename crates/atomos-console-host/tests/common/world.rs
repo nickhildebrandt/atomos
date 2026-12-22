@@ -18,9 +18,9 @@ use atomos_dbus::matching::MatchRule;
 use atomos_dbus::message::{Kind, Message};
 use atomos_dbus::signature::Type;
 use atomos_dbus::value::{Array, Value};
+use atomos_testkit::bus::Bus;
 use atomos_testkit::timeout::Timeout;
 
-use super::bus::Bus;
 use super::systemd::{State, Systemd, Unit};
 
 /// How long an answer is waited for.

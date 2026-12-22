@@ -1651,6 +1651,7 @@ mod tests {
     use std::time::{Duration, Instant};
 
     use atomos_testkit::hosted::{Fault, Hosted};
+    use atomos_testkit::own_time::own_time;
     use atomos_testkit::timeout::Timeout;
 
     use super::controller::Ending;
@@ -2178,16 +2179,27 @@ mod tests {
         ] {
             let mut state = inner.lock();
             let lane = inner.lane(&mut state.lanes, HOST);
-            lane.moved = Instant::now()
+            let moved = Instant::now()
                 .checked_sub(ago)
                 .expect("a machine up longer than a transfer may take");
+            lane.moved = moved;
             drop(state);
-            let asked = Instant::now();
+            // "At once" is counted in the asking thread's own time, which
+            // holds a wait on the host's queue and not a loaded machine's
+            // run queue: on the clock it was a budget of 50 ms (§5d rule
+            // 45). The wait is held by the clock from when the host last
+            // moved, a lower bound that load only lengthens.
+            let (slotted, took) = own_time(|| inner.slot(1, HOST, &url, 64));
+            let returned = Instant::now();
             assert!(matches!(
-                inner.slot(1, HOST, &url, 64),
+                slotted,
                 Err(Error::Stalled { url: stalled, .. }) if stalled == url
             ));
-            assert_eq!(asked.elapsed() >= BUSY_PAUSE / 2, waits);
+            if waits {
+                assert!(returned >= moved + bound, "stalled before its bound");
+            } else {
+                assert!(took < BUSY_PAUSE / 2, "{took:?}");
+            }
         }
     }
 

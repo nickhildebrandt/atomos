@@ -25,7 +25,10 @@ const DAEMON: &str = env!("CARGO_BIN_EXE_atomos-testd");
 /// Two namespaces: this one, the prober on the wire; the server's, at
 /// 10.30.0.1 and handing out 10.30.0.50. The flood, in the manner the
 /// second argument says, starts first and waits for the client's
-/// discovery; what it said is its last line. A frame with a priority tag,
+/// discovery, which is sent once the flood's packet socket is this
+/// namespace's (`/proc/net/packet`: its header line and the socket) -- a
+/// discovery sent before it opened is one the flood never sees; what it
+/// said is its last line. A frame with a priority tag,
 /// as the double-tagged manner adds within the card's, is the server's
 /// untagged once the kernel strips the tag.
 const SCRIPT: &str = r#"
@@ -52,7 +55,11 @@ until s grep -q ':0043 00000000:0000 07' /proc/net/udp; do
 done
 "$testd" flood-discoveries "$manner" > flooded &
 flood=$!
-sleep 0.5
+tries=0
+until [ "$(wc -l < /proc/net/packet)" -gt 1 ]; do
+    kill -0 $flood 2>/dev/null || { echo "the flood ended"; exit 1; }
+    tries=$((tries + 1)); [ $tries -lt 200 ] || { echo "no flood"; exit 1; }; sleep 0.05
+done
 busybox udhcpc -i wire -n -q -t 1 -T 1 -s /bin/true >/dev/null 2>&1 || true
 wait $flood
 cat flooded
@@ -113,8 +120,10 @@ fn flooded_in(manner: &str) {
     // prober's monotonic clock.
     assert!(lived >= 12_000, "{manner}: {last}");
     // A server nothing stands in front of offers and acknowledges far more
-    // than the newcomers' budgets let through, and no answer is counted
-    // twice.
+    // than the newcomers' budgets let through, and every answer counted is
+    // to one of the flood's own transactions: busybox's beside it, whose
+    // transaction bore the flood's mark one run in 256, counted an offer
+    // and four leases more than the flood's ("made-up: 50002 50003 50006").
     assert!(leases > 37, "{manner}: {last}");
     assert!(leases <= offers && offers <= sent, "{manner}: {last}");
 }
