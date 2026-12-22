@@ -7,23 +7,15 @@
 
 use std::io::{Read as _, Write as _};
 
-use atomos_image_viewer_model::metadata::png::SIGNATURE;
 use atomos_image_viewer_model::picture::Picture;
+use atomos_png::SIGNATURE;
 use flate2::Compression;
 use flate2::read::ZlibDecoder;
 use flate2::write::ZlibEncoder;
 
 /// A chunk of `kind` holding `data`, with its length and CRC.
 pub(crate) fn chunk(kind: [u8; 4], data: &[u8]) -> Vec<u8> {
-    let body = [&kind[..], data].concat();
-    [
-        &u32::try_from(data.len())
-            .expect("a chunk fits")
-            .to_be_bytes()[..],
-        &body,
-        &atomos_crc::IEEE.checksum(&body).to_be_bytes(),
-    ]
-    .concat()
+    atomos_png::framed(kind, data).expect("a chunk")
 }
 
 /// `picture` as a PNG file.

@@ -65,7 +65,7 @@ pub(crate) fn encoded(width: u32, height: u32, kind: u8, data: &[u8]) -> Vec<u8>
     header.extend_from_slice(&width.to_be_bytes());
     header.extend_from_slice(&height.to_be_bytes());
     header.extend_from_slice(&[8, kind, 0, 0, 0]);
-    let mut png = b"\x89PNG\r\n\x1a\n".to_vec();
+    let mut png = atomos_png::SIGNATURE.to_vec();
     chunk(&mut png, *b"IHDR", &header);
     chunk(&mut png, *b"IDAT", &stream);
     chunk(&mut png, *b"IEND", &[]);
@@ -291,7 +291,7 @@ pub(crate) fn grey_png(width: u32, height: u32) -> Vec<u8> {
     header.extend_from_slice(&height.to_be_bytes());
     // Eight bits, grey, deflate, the adaptive filters, no interlacing.
     header.extend_from_slice(&[8, 0, 0, 0, 0]);
-    let mut png = b"\x89PNG\r\n\x1a\n".to_vec();
+    let mut png = atomos_png::SIGNATURE.to_vec();
     chunk(&mut png, *b"IHDR", &header);
     chunk(&mut png, *b"IDAT", &stream);
     chunk(&mut png, *b"IEND", &[]);
@@ -300,28 +300,7 @@ pub(crate) fn grey_png(width: u32, height: u32) -> Vec<u8> {
 
 /// A PNG chunk of `kind` and `data`, appended to `png`.
 fn chunk(png: &mut Vec<u8>, kind: [u8; 4], data: &[u8]) {
-    png.extend_from_slice(&u32::try_from(data.len()).expect("a chunk").to_be_bytes());
-    let start = png.len();
-    png.extend_from_slice(&kind);
-    png.extend_from_slice(data);
-    let crc = crc32(&png[start..]);
-    png.extend_from_slice(&crc.to_be_bytes());
-}
-
-/// The CRC-32 of ISO 3309 that a PNG chunk ends with.
-fn crc32(bytes: &[u8]) -> u32 {
-    let mut crc = u32::MAX;
-    for &byte in bytes {
-        crc ^= u32::from(byte);
-        for _ in 0..8 {
-            crc = if crc & 1 == 1 {
-                (crc >> 1) ^ 0xedb8_8320
-            } else {
-                crc >> 1
-            };
-        }
-    }
-    !crc
+    png.extend(atomos_png::framed(kind, data).expect("a chunk"));
 }
 
 /// Bits written as deflate packs them: from each byte's lowest.

@@ -10,3 +10,7 @@ straighten -2.5
 exposure 0.7
 mix-blue-hue -0.25
 curve-master 0,0 0.4,0.5 1,1
+style-name Evening light
+style-temperature 0.3
+style-curve-master 0,0.05 1,0.95
+style-intensity 0.6

@@ -1,0 +1,21 @@
+[package]
+name = "atomos-png"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The one reader of a PNG's framing: its signature and its chunks, each held to its length bound, its four letters and its CRC-32, up to its end and what follows it, and a chunk framed for writing"
+
+[dependencies]
+# A chunk's CRC-32, the one CRC of atomos (decision 0234).
+atomos-crc = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# Chunks framed and read back, and any bytes read without a panic (§7).
+proptest = { workspace = true }
+
+[lints]
+workspace = true

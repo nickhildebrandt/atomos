@@ -338,3 +338,4 @@ crates/atomos-network-pppoe/tests/client.rs	Duration::from_mins(30)	the redial a
 crates/atomos-network-pppoe/tests/breakers.rs	Duration::from_hours(24)	a day of a session on the test's clock, after which the concentrator's ending is named
 crates/atomos-ci/src/process.rs	Duration::from_millis(300)	a deadline the program is to run past, which ends its group: the subject of the test
 crates/atomos-syscall-process/tests/own.rs	Duration::from_secs(30)	Timeout::Answer's half minute, which this crate cannot name: atomos-testkit is built on atomos-syscall, which is built on it, so its tests bound what a child of their own does by hand
+crates/atomos-image-viewer-model/tests/measurements.rs	Duration::from_millis(400)	the least length of a measured batch of frames, so that the scheduler's 4 ms tick is under one per cent of the processor time read (measurement 0175)

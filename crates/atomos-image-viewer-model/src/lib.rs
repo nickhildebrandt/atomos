@@ -17,6 +17,10 @@
 //!   adjustments are defined;
 //! - [`edit`]: the parameters, their neutral values, their ranges, and the
 //!   words they are written with in a draft;
+//! - [`auto`]: the automatic correction, a white balance and light measured
+//!   on the photo;
+//! - [`style`]: the styles, adjustments saved under a name and laid over a
+//!   photo's at an intensity;
 //! - [`geometry`]: orientation, perspective, straightening, crop and resize
 //!   composed into one projective mapping of the canvas onto the source;
 //! - [`curve`]: the monotone cubic of the tone curve;
@@ -25,6 +29,7 @@
 //! - [`histogram`]: the luminance and the channels of a render;
 //! - [`history`]: undo and redo over parameter states;
 //! - [`draft`]: the edit kept between runs, read and written;
+//! - [`notation`]: the text a draft and a style are written in;
 //! - [`saving`]: what Save, Save a Copy and Export write, and whether it
 //!   is lossless (the owner's IQ-1);
 //! - [`metadata`]: the allow-listed record of a photo's metadata, read
@@ -48,6 +53,7 @@
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
 
+pub mod auto;
 pub mod colour;
 pub mod curve;
 pub mod draft;
@@ -56,6 +62,8 @@ pub mod geometry;
 pub mod histogram;
 pub mod history;
 pub mod metadata;
+pub mod notation;
 pub mod picture;
 pub mod pipeline;
 pub mod saving;
+pub mod style;

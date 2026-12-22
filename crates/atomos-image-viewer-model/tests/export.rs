@@ -161,7 +161,7 @@ fn a_cameras_metadata_is_read_through_its_allow_list() {
 fn an_export_carries_no_location_and_no_personal_data() {
     let record = metadata::read(&camera_jpeg()).expect("a camera's JPEG");
     let mut edit = Edit::default();
-    edit.light.exposure = 0.3;
+    edit.adjustments.light.exposure = 0.3;
     let exported = plan(
         camera(),
         &record,

@@ -6,24 +6,32 @@
 //! stripes is the whole; turns and mirrors are the square's symmetries,
 //! pixel for pixel; a perspective's mapping and its inverse compose to the
 //! identity; a curve that rises never falls; the proxy is the full render
-//! scaled down; undo then redo changes nothing; and metadata written is
-//! read back, the location gone where it was removed.
+//! scaled down; undo then redo changes nothing; metadata written is read
+//! back, the location gone where it was removed; the light, curves and
+//! colour steps, a style laid over included, and the vignette stay within
+//! one 8-bit step of their definitions in double precision; a style laid
+//! over at no intensity changes nothing; a kept render follows a new
+//! framing; and auto answers a dimmed photo with that much more exposure
+//! and adds what it suggests for the framing.
 
 mod common;
 
+use atomos_image_viewer_model::auto::{self, Suggestion};
 use atomos_image_viewer_model::curve::{Curve, Point};
 use atomos_image_viewer_model::draft::{self, Draft, Identity};
-use atomos_image_viewer_model::edit::{Circle, Crop, Edit, SQUARE, Scalar};
+use atomos_image_viewer_model::edit::{Adjustments, Circle, Crop, Edit, SQUARE, Scalar};
 use atomos_image_viewer_model::geometry::{Matrix, Orientation};
 use atomos_image_viewer_model::history::History;
 use atomos_image_viewer_model::metadata::exif::{self, Directory, Entry, Kind};
 use atomos_image_viewer_model::metadata::{self, Privacy, Record};
-use atomos_image_viewer_model::picture::Rectangle;
-use atomos_image_viewer_model::pipeline::{Renderer, render};
+use atomos_image_viewer_model::picture::{self, Picture, Rectangle};
+use atomos_image_viewer_model::pipeline::{Error, Renderer, Source, render, suggestion};
 use atomos_image_viewer_model::saving::Location;
+use atomos_image_viewer_model::style::{self, Applied, Builtin};
 use proptest::prelude::*;
 
 use common::photo::{source, whole};
+use common::reference::{adjusted, byte, decoded, vignetted};
 
 /// A curve of up to five rising points.
 fn curve() -> impl Strategy<Value = Curve> {
@@ -47,9 +55,10 @@ fn edit() -> impl Strategy<Value = Edit> {
         proptest::collection::vec((0.0_f32..0.1, 0.0_f32..0.1), 4),
         proptest::collection::vec((0.1_f32..0.9, 0.1_f32..0.9, 0.01_f32..0.1), 0..3),
         curve(),
+        proptest::option::of((0..Builtin::ALL.len(), 0.0_f32..=1.0)),
     )
         .prop_map(
-            move |(chosen, (turns, mirrored), crop, size, corners, circles, master)| {
+            move |(chosen, (turns, mirrored), crop, size, corners, circles, master, style)| {
                 let mut edit = Edit::default();
                 for (place, fraction) in chosen {
                     let scalar = scalars[place];
@@ -81,10 +90,92 @@ fn edit() -> impl Strategy<Value = Edit> {
                     .into_iter()
                     .map(|(x, y, radius)| Circle { x, y, radius })
                     .collect();
-                edit.curves.master = master;
+                edit.adjustments.curves.master = master;
+                edit.style = style.map(|(place, intensity)| Applied {
+                    style: Builtin::ALL[place].style(),
+                    intensity,
+                });
                 edit
             },
         )
+}
+
+/// A curve through two to four points evenly spaced across, at any
+/// height: steep nowhere, so that a step of the input never becomes more
+/// than a few of the output.
+fn gentle_curve() -> impl Strategy<Value = Curve> {
+    proptest::collection::vec(0.0_f32..=1.0, 2..=4).prop_map(|heights| {
+        let last = heights.len() - 1;
+        let points: Vec<Point> = (0_u8..)
+            .zip(&heights)
+            .map(|(place, y)| Point {
+                x: f32::from(place) / f32::from(u8::try_from(last).expect("a few points")),
+                y: *y,
+            })
+            .collect();
+        Curve::new(&points).expect("points left to right")
+    })
+}
+
+/// An edit of the light and colour steps alone: their numbers, perhaps a
+/// master and a red curve, and perhaps a built-in style's light, colour
+/// and curves laid over at an intensity.
+fn point_edit() -> impl Strategy<Value = Edit> {
+    (
+        point_adjustments(),
+        proptest::option::of((gentle_curve(), gentle_curve())),
+        proptest::option::of((0..Builtin::ALL.len(), 0.0_f32..=1.0)),
+    )
+        .prop_map(|(adjustments, curves, style)| {
+            let mut edit = Edit {
+                adjustments,
+                ..Edit::default()
+            };
+            if let Some((master, red)) = curves {
+                edit.adjustments.curves.master = master;
+                edit.adjustments.curves.red = red;
+            }
+            edit.style = style.map(|(place, intensity)| {
+                let mut style = Builtin::ALL[place].style();
+                let laid = &mut style.adjustments;
+                laid.noise = Adjustments::default().noise;
+                laid.sharpening = Adjustments::default().sharpening;
+                laid.vignette = Adjustments::default().vignette;
+                Applied { style, intensity }
+            });
+            edit
+        })
+}
+
+/// Any numbers of the light and colour steps, 3 and 4.
+fn point_adjustments() -> impl Strategy<Value = Adjustments> {
+    (
+        -5.0_f32..=5.0,
+        proptest::collection::vec(-1.0_f32..=1.0, 9),
+        proptest::collection::vec((-1.0_f32..=1.0, -1.0_f32..=1.0, -1.0_f32..=1.0), 8),
+    )
+        .prop_map(|(exposure, numbers, shifts)| {
+            let mut adjustments = Adjustments::default();
+            let light = &mut adjustments.light;
+            light.exposure = exposure;
+            [
+                light.contrast,
+                light.highlights,
+                light.shadows,
+                light.whites,
+                light.blacks,
+            ] = [numbers[0], numbers[1], numbers[2], numbers[3], numbers[4]];
+            adjustments.white_balance.temperature = numbers[5];
+            adjustments.white_balance.tint = numbers[6];
+            adjustments.colour.saturation = numbers[7];
+            adjustments.colour.vibrance = numbers[8];
+            for (shift, (hue, saturation, luminance)) in adjustments.mix.iter_mut().zip(shifts) {
+                shift.hue = hue;
+                shift.saturation = saturation;
+                shift.luminance = luminance;
+            }
+            adjustments
+        })
 }
 
 /// The property above at a photo larger than the noise reduction's and
@@ -95,10 +186,10 @@ fn edit() -> impl Strategy<Value = Edit> {
 fn a_region_far_inside_a_large_photo_is_the_same_place_of_the_whole() {
     let source = source(240, 160);
     let mut edit = Edit::default();
-    edit.noise.luminance = 1.0;
-    edit.noise.colour = 1.0;
-    edit.sharpening.amount = 2.0;
-    edit.sharpening.radius = 3.0;
+    edit.adjustments.noise.luminance = 1.0;
+    edit.adjustments.noise.colour = 1.0;
+    edit.adjustments.sharpening.amount = 2.0;
+    edit.adjustments.sharpening.radius = 3.0;
     let entire = whole(&source, &edit, 1.0);
     for region in [
         Rectangle {
@@ -193,7 +284,7 @@ proptest! {
     fn a_kept_render_is_the_render_made_anew(first in edit(), mut second in edit()) {
         second.framing = first.framing.clone();
         second.red_eye = first.red_eye.clone();
-        second.noise = first.noise;
+        second.adjustments.noise = first.adjustments.noise;
         let source = source(24, 16);
         let canvas = Rectangle::whole(
             source.layout(&first).expect("a layout").width(),
@@ -203,6 +294,23 @@ proptest! {
         renderer.render(&source, &first, canvas, 1.0).expect("a render");
         let kept = renderer.render(&source, &second, canvas, 1.0).expect("a render");
         prop_assert_eq!(kept, render(&source, &second, canvas, 1.0).expect("a render"));
+    }
+
+    #[test]
+    fn a_kept_render_follows_a_new_framing(first in edit(), mut second in edit(), auto in 0.0_f32..=1.0) {
+        // Everything of the second edit its own, the automatic correction
+        // on: what the renderer keeps of the first -- the sampled planes,
+        // the denoised ones, the measured suggestion -- must not leak in.
+        second.adjustments.auto = auto;
+        let source = source(24, 16);
+        let canvas = |edit: &Edit| {
+            let layout = source.layout(edit).expect("a layout");
+            Rectangle::whole(layout.width(), layout.height())
+        };
+        let mut renderer = Renderer::default();
+        renderer.render(&source, &first, canvas(&first), 1.0).expect("a render");
+        let kept = renderer.render(&source, &second, canvas(&second), 1.0).expect("a render");
+        prop_assert_eq!(kept, render(&source, &second, canvas(&second), 1.0).expect("a render"));
     }
 
     #[test]
@@ -275,7 +383,7 @@ proptest! {
         let mut history = History::new(Edit::default());
         for stop in stops {
             let mut edit = history.current().clone();
-            edit.light.exposure = stop;
+            edit.adjustments.light.exposure = stop;
             history.record(edit);
         }
         let before = history.current().clone();
@@ -321,6 +429,7 @@ proptest! {
     #[test]
     fn no_bytes_make_a_reader_panic(bytes in proptest::collection::vec(any::<u8>(), 0..512)) {
         let _ = draft::read(&bytes);
+        let _ = style::read(&bytes);
         let _ = metadata::read(&bytes);
         let _ = exif::read(&bytes);
         let _ = metadata::jpeg::with_exif(&bytes, b"II*\0");
@@ -328,6 +437,93 @@ proptest! {
         for prefix in [&b"II*\0"[..], b"MM\0*", &[0xff, 0xd8, 0xff, 0xe1]] {
             let _ = metadata::read(&[prefix, &bytes].concat());
         }
+    }
+
+    #[test]
+    fn the_light_and_colour_steps_stay_within_a_step_of_their_definitions(
+        edit in point_edit(),
+        colours in proptest::collection::vec(any::<[u8; 3]>(), 1..16),
+    ) {
+        prop_assert_eq!(edit.check(), Ok(()));
+        let pixels: Vec<u8> = colours.iter().flat_map(|[red, green, blue]| [*red, *green, *blue, 255]).collect();
+        let width = u32::try_from(colours.len()).expect("a width");
+        let picture = Picture::new(width, 1, pixels).expect("a picture");
+        let source = Source::new(picture, &Record::default());
+        let rendered = whole(&source, &edit, 1.0);
+        for (column, input) in (0..width).zip(&colours) {
+            let colour = input.map(|value| decoded(f64::from(value) / 255.0));
+            let wanted = adjusted(&edit, colour).map(byte);
+            let got = rendered.pixel(column, 0).expect("a pixel");
+            for channel in 0..3 {
+                prop_assert!(
+                    (f64::from(got[channel]) - wanted[channel]).abs() <= 1.0,
+                    "{:?} became {:?}, not {:?}", input, got, wanted
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn the_vignette_stays_within_a_step_of_its_definition(
+        amount in -1.0_f32..=1.0,
+        midpoint in 0.0_f32..=1.0,
+        roundness in 0.0_f32..=1.0,
+        (width, height) in (1_u32..40, 1_u32..40),
+    ) {
+        let source = source(width, height);
+        let mut edit = Edit::default();
+        edit.adjustments.vignette.amount = amount;
+        edit.adjustments.vignette.midpoint = midpoint;
+        edit.adjustments.vignette.roundness = roundness;
+        let rendered = whole(&source, &edit, 1.0);
+        for row in 0..height {
+            for column in 0..width {
+                let input = source.picture().pixel(column, row).expect("a pixel");
+                let colour = [0, 1, 2].map(|channel| decoded(f64::from(input[channel]) / 255.0));
+                let wanted = vignetted(&edit.adjustments.vignette, (width, height), (column, row), colour)
+                    .map(byte);
+                let got = rendered.pixel(column, row).expect("a pixel");
+                for channel in 0..3 {
+                    prop_assert!(
+                        (f64::from(got[channel]) - wanted[channel]).abs() <= 1.0,
+                        "{:?} at {}, {} became {:?}, not {:?}", input, column, row, got, wanted
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_style_laid_over_at_no_intensity_changes_nothing(edit in edit(), place in 0..Builtin::ALL.len()) {
+        let style = Builtin::ALL[place].style();
+        prop_assert_eq!(edit.adjustments.styled(&style.adjustments, 0.0), edit.adjustments.clone());
+        let laid = Edit {
+            style: Some(Applied { style, intensity: 0.0 }),
+            ..edit.clone()
+        };
+        let plain = Edit { style: None, ..edit };
+        let source = source(24, 16);
+        prop_assert_eq!(whole(&source, &laid, 1.0), whole(&source, &plain, 1.0));
+    }
+
+    #[test]
+    fn auto_answers_a_dimmed_photo_with_as_much_more_exposure(
+        pixels in proptest::collection::vec([0.2_f32..0.5, 0.2_f32..0.5, 0.2_f32..0.5], 16..64),
+        stops in 0.0_f32..2.0,
+    ) {
+        let planes = |dimming: f32| {
+            let plane = |place: usize| -> Vec<f32> {
+                pixels.iter().map(|pixel| pixel[place] * dimming).collect()
+            };
+            auto::suggested(&plane(0), &plane(1), &plane(2), &vec![1.0; pixels.len()])
+        };
+        let (bright, dim) = (planes(1.0), planes((-stops).exp2()));
+        prop_assert!(
+            (dim.light.exposure - bright.light.exposure - stops).abs() < 1e-3,
+            "{} stops dimmer: {} against {}", stops, dim.light.exposure, bright.light.exposure
+        );
+        prop_assert!((dim.white_balance.temperature - bright.white_balance.temperature).abs() < 1e-3);
+        prop_assert!((dim.white_balance.tint - bright.white_balance.tint).abs() < 1e-3);
     }
 
     #[test]
@@ -357,10 +553,10 @@ proptest! {
 fn the_proxy_is_the_full_render_scaled_down() {
     let source = source(48, 32);
     let mut edit = Edit::default();
-    edit.light.exposure = 0.5;
-    edit.light.contrast = 0.4;
-    edit.colour.saturation = 0.3;
-    edit.white_balance.temperature = 0.3;
+    edit.adjustments.light.exposure = 0.5;
+    edit.adjustments.light.contrast = 0.4;
+    edit.adjustments.colour.saturation = 0.3;
+    edit.adjustments.white_balance.temperature = 0.3;
     let full = whole(&source, &edit, 1.0);
     let proxy = whole(&source, &edit, 0.5);
     let linear = |byte: u8| {
@@ -389,6 +585,54 @@ fn the_proxy_is_the_full_render_scaled_down() {
     }
     let mean = total / f64::from(proxy.width() * proxy.height() * 3);
     assert!(mean < 0.01, "the proxy is {mean} off in linear light");
+}
+
+#[test]
+fn the_automatic_correction_adds_the_suggestion_shown_for_the_framing() {
+    let source = source(48, 32);
+    let mut edit = Edit::default();
+    edit.framing.crop = Some(Crop {
+        x: 0.1,
+        y: 0.0,
+        width: 0.6,
+        height: 0.8,
+    });
+    edit.adjustments.light.contrast = 0.2;
+    edit.adjustments.auto = 0.7;
+    let suggestion = suggestion(&source, &edit).expect("a suggestion");
+    assert_ne!(
+        suggestion,
+        Suggestion::default(),
+        "the photo needs a correction"
+    );
+    let mut by_hand = edit.clone();
+    by_hand.adjustments = edit.adjustments.corrected(&suggestion, 0.7);
+    by_hand.adjustments.auto = 0.0;
+    let layout = source.layout(&edit).expect("a layout");
+    let canvas = Rectangle::whole(layout.width(), layout.height());
+    assert_eq!(
+        render(&source, &edit, canvas, 1.0).expect("a render"),
+        render(&source, &by_hand, canvas, 1.0).expect("a render")
+    );
+    // A slider moved under the same framing takes the kept suggestion.
+    let mut renderer = Renderer::default();
+    renderer
+        .render(&source, &edit, canvas, 1.0)
+        .expect("a render");
+    let mut moved = edit.clone();
+    moved.adjustments.light.contrast = 0.5;
+    assert_eq!(
+        renderer
+            .render(&source, &moved, canvas, 1.0)
+            .expect("a render"),
+        render(&source, &moved, canvas, 1.0).expect("a render")
+    );
+    // A frame of another size than the region's is refused.
+    let mut frame = vec![0; 3];
+    assert!(matches!(
+        Renderer::default().render_into(&source, &edit, canvas, 1.0, &mut frame),
+        Err(Error::Picture(picture::Error::Length { length: 3, .. }))
+    ));
 }
 
 #[test]

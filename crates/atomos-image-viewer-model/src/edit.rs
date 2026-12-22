@@ -12,11 +12,24 @@
 //!
 //! Every number is a [`Scalar`] with one word, one range and one neutral
 //! value, so that a draft, a check and a slider read the same table.
+//!
+//! What follows the framing and red-eye -- the automatic correction's
+//! strength, noise reduction, white balance, the light, the curves, the
+//! colour, sharpening and the vignette -- are the [`Adjustments`]: what
+//! Copy Adjustments copies, and what a [`crate::style::Style`] saves under a name (the
+//! research's §7.3, its steps 3 to 7). A style laid over a photo moves
+//! each of the photo's own adjustments by its intensity times the
+//! style's distance from neutral, so that the person's sliders stay
+//! theirs and act on top of the look; the automatic correction adds its
+//! suggestion, measured on the photo, times its strength
+//! ([`Edit::effective`]).
 
 use std::ops::RangeInclusive;
 
+use crate::auto::Suggestion;
 use crate::curve::{Curve, Point};
 use crate::geometry::Orientation;
+use crate::style::Applied;
 
 /// The most red-eye circles an edit holds.
 pub const MOST_CIRCLES: usize = 64;
@@ -62,6 +75,11 @@ pub enum Error {
     /// photo or of no size.
     #[error("red-eye circle {0} is outside the photo or there are too many")]
     Circle(usize),
+    /// A style's own name that is empty, longer than
+    /// [`crate::style::LONGEST_NAME`] characters, framed by spaces or
+    /// holding a control character.
+    #[error("the style's name is not one a person can be shown")]
+    Name,
 }
 
 /// The framing: what part of the photo is shown, which way up, at what
@@ -294,13 +312,14 @@ impl Default for Vignette {
     }
 }
 
-/// A photo's edit.
+/// The adjustments after the framing and red-eye: what Copy Adjustments
+/// copies and a [`crate::style::Style`] saves.
 #[derive(Debug, Clone, PartialEq, Default)]
-pub struct Edit {
-    /// The framing.
-    pub framing: Framing,
-    /// The red-eye corrections.
-    pub red_eye: Vec<Circle>,
+pub struct Adjustments {
+    /// The strength of the automatic correction, 0 (none) to 1: how much
+    /// of the white balance and light measured on the photo
+    /// ([`crate::auto`]) is added to the sliders'.
+    pub auto: f32,
     /// The noise reduction.
     pub noise: Noise,
     /// The white balance.
@@ -319,11 +338,112 @@ pub struct Edit {
     pub vignette: Vignette,
 }
 
+impl Adjustments {
+    /// The adjustments as the model renders them, or why not.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Range`] for the first number out of its range.
+    pub fn check(&self) -> Result<(), Error> {
+        for scalar in Scalar::all() {
+            if let Some(value) = scalar.of_adjustments(self) {
+                scalar.check(value)?;
+            }
+        }
+        Ok(())
+    }
+
+    /// These adjustments with `style`'s laid over at `intensity`, 0 to 1:
+    /// each number moved by the intensity times the style's distance from
+    /// its neutral value, and held to its range. The curves stay these
+    /// adjustments' own; the tone lays the style's before them
+    /// ([`crate::pipeline`]).
+    #[must_use]
+    pub fn styled(&self, style: &Self, intensity: f32) -> Self {
+        let mut styled = self.clone();
+        for scalar in Scalar::all() {
+            if let (Some(own), Some(laid)) =
+                (scalar.of_adjustments(self), scalar.of_adjustments(style))
+            {
+                scalar.held(&mut styled, own + intensity * (laid - scalar.neutral()));
+            }
+        }
+        styled
+    }
+
+    /// These adjustments with `suggestion` added at `strength`, 0 to 1,
+    /// each number held to its range.
+    #[must_use]
+    pub fn corrected(&self, suggestion: &Suggestion, strength: f32) -> Self {
+        let mut corrected = self.clone();
+        let changes = [
+            (Scalar::Temperature, suggestion.white_balance.temperature),
+            (Scalar::Tint, suggestion.white_balance.tint),
+            (Scalar::Exposure, suggestion.light.exposure),
+            (Scalar::Contrast, suggestion.light.contrast),
+            (Scalar::Highlights, suggestion.light.highlights),
+            (Scalar::Shadows, suggestion.light.shadows),
+            (Scalar::Whites, suggestion.light.whites),
+            (Scalar::Blacks, suggestion.light.blacks),
+        ];
+        for (scalar, change) in changes {
+            // Each of these is one of the adjustments'.
+            let own = scalar.of_adjustments(self).unwrap_or_default();
+            scalar.held(&mut corrected, own + strength * change);
+        }
+        corrected
+    }
+}
+
+/// A photo's edit.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct Edit {
+    /// The framing.
+    pub framing: Framing,
+    /// The red-eye corrections.
+    pub red_eye: Vec<Circle>,
+    /// The person's own adjustments.
+    pub adjustments: Adjustments,
+    /// The style laid over them, if one is.
+    pub style: Option<Applied>,
+}
+
 impl Edit {
     /// Whether the edit changes nothing: the original.
     #[must_use]
     pub fn is_neutral(&self) -> bool {
         *self == Self::default()
+    }
+
+    /// The strength of the automatic correction, the style's laid over
+    /// the person's: whether, and how much, the photo is measured.
+    #[must_use]
+    pub fn auto(&self) -> f32 {
+        self.styled().auto
+    }
+
+    /// The person's adjustments with the style laid over them.
+    fn styled(&self) -> Adjustments {
+        match &self.style {
+            Some(applied) => self
+                .adjustments
+                .styled(&applied.style.adjustments, applied.intensity),
+            None => self.adjustments.clone(),
+        }
+    }
+
+    /// The adjustments the render applies: the person's, the style laid
+    /// over them at its intensity, and `suggestion` -- the automatic
+    /// correction measured on the photo -- added at [`Edit::auto`]'s
+    /// strength. The curves are the person's; the style's are
+    /// [`Edit::style`]'s, which the tone lays before them.
+    #[must_use]
+    pub fn effective(&self, suggestion: Option<&Suggestion>) -> Adjustments {
+        let styled = self.styled();
+        match suggestion {
+            Some(suggestion) => styled.corrected(suggestion, styled.auto),
+            None => styled,
+        }
     }
 
     /// Whether the edit changes nothing but, at most, the orientation,
@@ -339,9 +459,9 @@ impl Edit {
     /// render is the sampled source alone.
     #[must_use]
     pub fn adjusts_nothing(&self) -> bool {
-        let mut adjustments = self.clone();
-        adjustments.framing = Framing::default();
-        adjustments.is_neutral()
+        self.red_eye.is_empty()
+            && self.adjustments == Adjustments::default()
+            && self.style.is_none()
     }
 
     /// The edit as the model renders it, or why not.
@@ -350,17 +470,10 @@ impl Edit {
     ///
     /// The first parameter out of its bounds.
     pub fn check(&self) -> Result<(), Error> {
-        for scalar in Scalar::all() {
-            let value = scalar.of(self);
-            let range = scalar.range();
-            if !range.contains(&value) {
-                return Err(Error::Range {
-                    word: scalar.word(),
-                    value,
-                    start: *range.start(),
-                    end: *range.end(),
-                });
-            }
+        Scalar::Straighten.check(self.framing.straighten)?;
+        self.adjustments.check()?;
+        if let Some(applied) = &self.style {
+            applied.check()?;
         }
         if let Some(crop) = self.framing.crop {
             let inside = |start: f32, length: f32| {
@@ -440,6 +553,8 @@ impl Aspect {
 pub enum Scalar {
     /// [`Framing::straighten`].
     Straighten,
+    /// [`Adjustments::auto`].
+    Auto,
     /// [`Noise::luminance`].
     NoiseLuminance,
     /// [`Noise::colour`].
@@ -464,7 +579,7 @@ pub enum Scalar {
     Saturation,
     /// [`Colour::vibrance`].
     Vibrance,
-    /// A band's shift in [`Edit::mix`].
+    /// A band's shift in [`Adjustments::mix`].
     Mix(Band, Aspect),
     /// [`Sharpening::amount`].
     SharpenAmount,
@@ -516,6 +631,7 @@ impl Scalar {
     pub fn all() -> Vec<Self> {
         let mut all = vec![
             Self::Straighten,
+            Self::Auto,
             Self::NoiseLuminance,
             Self::NoiseColour,
             Self::Temperature,
@@ -549,6 +665,7 @@ impl Scalar {
     pub fn word(self) -> &'static str {
         match self {
             Self::Straighten => "straighten",
+            Self::Auto => "auto",
             Self::NoiseLuminance => "noise-luminance",
             Self::NoiseColour => "noise-colour",
             Self::Temperature => "temperature",
@@ -576,7 +693,8 @@ impl Scalar {
         match self {
             Self::Straighten => -45.0..=45.0,
             Self::Exposure => -5.0..=5.0,
-            Self::NoiseLuminance
+            Self::Auto
+            | Self::NoiseLuminance
             | Self::NoiseColour
             | Self::VignetteMidpoint
             | Self::VignetteRoundness => 0.0..=1.0,
@@ -602,10 +720,37 @@ impl Scalar {
         self.of(&Edit::default())
     }
 
+    /// `value` if it is in the scalar's range.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Range`] for a value outside [`Scalar::range`], or not a
+    /// number.
+    pub fn check(self, value: f32) -> Result<f32, Error> {
+        let range = self.range();
+        if range.contains(&value) {
+            Ok(value)
+        } else {
+            Err(Error::Range {
+                word: self.word(),
+                value,
+                start: *range.start(),
+                end: *range.end(),
+            })
+        }
+    }
+
     /// The scalar's value in `edit`.
     #[must_use]
     pub fn of(self, edit: &Edit) -> f32 {
         *self.place(&mut edit.clone())
+    }
+
+    /// The scalar's value in `adjustments`; `None` for the straightening,
+    /// which is the framing's.
+    #[must_use]
+    pub fn of_adjustments(self, adjustments: &Adjustments) -> Option<f32> {
+        self.place_in(&mut adjustments.clone()).map(|value| *value)
     }
 
     /// `edit` with the scalar set to `value`.
@@ -614,44 +759,67 @@ impl Scalar {
     ///
     /// [`Error::Range`] for a value outside [`Scalar::range`].
     pub fn set(self, edit: &mut Edit, value: f32) -> Result<(), Error> {
-        let range = self.range();
-        if !range.contains(&value) {
-            return Err(Error::Range {
-                word: self.word(),
-                value,
-                start: *range.start(),
-                end: *range.end(),
-            });
-        }
-        *self.place(edit) = value;
+        *self.place(edit) = self.check(value)?;
         Ok(())
+    }
+
+    /// `adjustments` with the scalar set to `value`; nothing for the
+    /// straightening, which is the framing's.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Range`] for a value outside [`Scalar::range`].
+    pub(crate) fn set_in(self, adjustments: &mut Adjustments, value: f32) -> Result<(), Error> {
+        let value = self.check(value)?;
+        if let Some(place) = self.place_in(adjustments) {
+            *place = value;
+        }
+        Ok(())
+    }
+
+    /// `adjustments` with the scalar set to `value` held to its range;
+    /// nothing for the straightening, which is the framing's.
+    fn held(self, adjustments: &mut Adjustments, value: f32) {
+        let range = self.range();
+        if let Some(place) = self.place_in(adjustments) {
+            *place = value.clamp(*range.start(), *range.end());
+        }
     }
 
     /// The scalar's field in `edit`.
     fn place(self, edit: &mut Edit) -> &mut f32 {
-        match self {
-            Self::Straighten => &mut edit.framing.straighten,
-            Self::NoiseLuminance => &mut edit.noise.luminance,
-            Self::NoiseColour => &mut edit.noise.colour,
-            Self::Temperature => &mut edit.white_balance.temperature,
-            Self::Tint => &mut edit.white_balance.tint,
-            Self::Exposure => &mut edit.light.exposure,
-            Self::Contrast => &mut edit.light.contrast,
-            Self::Highlights => &mut edit.light.highlights,
-            Self::Shadows => &mut edit.light.shadows,
-            Self::Whites => &mut edit.light.whites,
-            Self::Blacks => &mut edit.light.blacks,
-            Self::Saturation => &mut edit.colour.saturation,
-            Self::Vibrance => &mut edit.colour.vibrance,
-            Self::Mix(band, Aspect::Hue) => &mut edit.mix[band.place()].hue,
-            Self::Mix(band, Aspect::Saturation) => &mut edit.mix[band.place()].saturation,
-            Self::Mix(band, Aspect::Luminance) => &mut edit.mix[band.place()].luminance,
-            Self::SharpenAmount => &mut edit.sharpening.amount,
-            Self::SharpenRadius => &mut edit.sharpening.radius,
-            Self::VignetteAmount => &mut edit.vignette.amount,
-            Self::VignetteMidpoint => &mut edit.vignette.midpoint,
-            Self::VignetteRoundness => &mut edit.vignette.roundness,
+        match self.place_in(&mut edit.adjustments) {
+            Some(place) => place,
+            None => &mut edit.framing.straighten,
         }
+    }
+
+    /// The scalar's field in `adjustments`; `None` for the straightening.
+    fn place_in(self, adjustments: &mut Adjustments) -> Option<&mut f32> {
+        Some(match self {
+            Self::Straighten => return None,
+            Self::Auto => &mut adjustments.auto,
+            Self::NoiseLuminance => &mut adjustments.noise.luminance,
+            Self::NoiseColour => &mut adjustments.noise.colour,
+            Self::Temperature => &mut adjustments.white_balance.temperature,
+            Self::Tint => &mut adjustments.white_balance.tint,
+            Self::Exposure => &mut adjustments.light.exposure,
+            Self::Contrast => &mut adjustments.light.contrast,
+            Self::Highlights => &mut adjustments.light.highlights,
+            Self::Shadows => &mut adjustments.light.shadows,
+            Self::Whites => &mut adjustments.light.whites,
+            Self::Blacks => &mut adjustments.light.blacks,
+            Self::Saturation => &mut adjustments.colour.saturation,
+            Self::Vibrance => &mut adjustments.colour.vibrance,
+            Self::Mix(band, Aspect::Hue) => &mut adjustments.mix[band.place()].hue,
+            Self::Mix(band, Aspect::Saturation) => &mut adjustments.mix[band.place()].saturation,
+            Self::Mix(band, Aspect::Luminance) => &mut adjustments.mix[band.place()].luminance,
+            Self::SharpenAmount => &mut adjustments.sharpening.amount,
+            Self::SharpenRadius => &mut adjustments.sharpening.radius,
+            Self::VignetteAmount => &mut adjustments.vignette.amount,
+            Self::VignetteMidpoint => &mut adjustments.vignette.midpoint,
+            Self::VignetteRoundness => &mut adjustments.vignette.roundness,
+        })
     }
 }
 
@@ -691,7 +859,8 @@ impl WhiteBalance {
 #[cfg(test)]
 mod tests {
     use super::{
-        Aspect, Band, Circle, Crop, Edit, Error, LARGEST_SIZE, SQUARE, Scalar, WhiteBalance,
+        Adjustments, Aspect, Band, Circle, Crop, Edit, Error, LARGEST_SIZE, SQUARE, Scalar,
+        WhiteBalance,
     };
     use crate::curve::Point;
     use crate::geometry::Orientation;
@@ -743,19 +912,31 @@ mod tests {
     }
 
     #[test]
+    fn the_straightening_is_set_on_the_framing_and_on_no_adjustment() {
+        let mut adjustments = Adjustments::default();
+        assert_eq!(Scalar::Straighten.set_in(&mut adjustments, 2.0), Ok(()));
+        Scalar::Straighten.held(&mut adjustments, 2.0);
+        assert_eq!(adjustments, Adjustments::default());
+        assert_eq!(Scalar::Straighten.of_adjustments(&adjustments), None);
+        let mut edit = Edit::default();
+        assert_eq!(Scalar::Straighten.set(&mut edit, 2.0), Ok(()));
+        assert!((edit.framing.straighten - 2.0).abs() < f32::EPSILON);
+    }
+
+    #[test]
     fn an_orientation_alone_is_told_apart() {
         let mut edit = Edit::default();
         edit.framing.orientation = Orientation::UPRIGHT.turned_right();
         assert!(edit.changes_the_orientation_at_most());
         assert!(edit.adjusts_nothing());
-        edit.light.exposure = 0.5;
+        edit.adjustments.light.exposure = 0.5;
         assert!(!edit.changes_the_orientation_at_most());
     }
 
     #[test]
     fn a_check_names_what_is_out_of_bounds() {
         let mut edit = Edit::default();
-        edit.light.contrast = 2.0;
+        edit.adjustments.light.contrast = 2.0;
         assert!(matches!(
             edit.check(),
             Err(Error::Range {

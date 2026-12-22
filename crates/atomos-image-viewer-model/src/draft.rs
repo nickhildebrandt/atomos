@@ -22,22 +22,28 @@
 //! curve-master 0,0 0.4,0.5 1,1
 //! ```
 //!
+//! A style laid over the edit is written whole, after the edit's own
+//! adjustments: its name, its adjustments and its intensity, each word
+//! after `style-` (the notation of [`crate::style`]), so that a draft
+//! renders the same pixels whatever becomes of the style it was made with.
+//!
 //! The file is the person's to read and anyone's to write, so [`read`]
-//! bounds it: 64 KiB, UTF-8, each word once but `red-eye`, every value in
-//! its range, and the whole edit checked.
+//! bounds it: [`crate::notation::LONGEST`] bytes, UTF-8, each word once
+//! but `red-eye`, every value in its range, and the whole edit checked.
 
 use std::collections::BTreeSet;
 use std::fmt::Write as _;
 
-use crate::curve::{self, Curve, Point};
 use crate::edit::{self, Circle, Crop, Edit, SQUARE, Scalar};
 use crate::geometry::Orientation;
+use crate::notation::{self, Error, numbers, pairs, points};
+use crate::style::{self, Applied};
 
 /// The first line of every draft.
 pub const HEADER: &str = "atomos-image-viewer draft";
 
-/// The longest draft read, in bytes.
-pub const LONGEST: usize = 64 * 1024;
+/// The prefix of a laid-over style's words.
+const STYLE: &str = "style-";
 
 /// What a draft says the photo was when its edit began.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -57,38 +63,6 @@ pub struct Draft {
     pub identity: Identity,
     /// The edit.
     pub edit: Edit,
-}
-
-/// Why bytes are not a draft.
-#[derive(Debug, Clone, PartialEq, thiserror::Error)]
-pub enum Error {
-    /// Longer than [`LONGEST`].
-    #[error("a draft of {0} bytes is longer than {LONGEST}")]
-    Length(usize),
-    /// Not UTF-8.
-    #[error("a draft is not UTF-8 text")]
-    Encoding,
-    /// The first line is not [`HEADER`].
-    #[error("the draft does not begin with its header")]
-    Header,
-    /// A line that is not a known word with a value of its form.
-    #[error("line {0} of the draft is not a parameter")]
-    Line(usize),
-    /// A word written twice.
-    #[error("line {0} of the draft repeats a parameter")]
-    Repeated(usize),
-    /// A curve's points are no curve.
-    #[error("line {line} of the draft is no curve")]
-    Curve {
-        /// The line.
-        line: usize,
-        /// Why.
-        #[source]
-        source: curve::Error,
-    },
-    /// The edit is out of its bounds.
-    #[error("the draft's edit is out of its bounds")]
-    Edit(#[from] edit::Error),
 }
 
 impl Draft {
@@ -129,38 +103,16 @@ impl Draft {
         for circle in &edit.red_eye {
             let _ = writeln!(text, "red-eye {} {} {}", circle.x, circle.y, circle.radius);
         }
-        for scalar in Scalar::all() {
-            let value = scalar.of(edit);
-            if value.to_bits() != scalar.neutral().to_bits() {
-                let _ = writeln!(text, "{} {value}", scalar.word());
-            }
+        if framing.straighten.to_bits() != Scalar::Straighten.neutral().to_bits() {
+            let _ = writeln!(text, "{} {}", Scalar::Straighten.word(), framing.straighten);
         }
-        for (word, curve) in curves(edit) {
-            if !curve.points().is_empty() {
-                let _ = writeln!(text, "{word} {}", points(curve.points()));
-            }
+        notation::write(&mut text, "", &edit.adjustments);
+        if let Some(applied) = &edit.style {
+            applied.style.write(&mut text, STYLE);
+            let _ = writeln!(text, "{STYLE}{} {}", Applied::INTENSITY, applied.intensity);
         }
         text.into_bytes()
     }
-}
-
-/// The curves of `edit` with their words.
-fn curves(edit: &Edit) -> [(&'static str, &Curve); 4] {
-    [
-        ("curve-master", &edit.curves.master),
-        ("curve-red", &edit.curves.red),
-        ("curve-green", &edit.curves.green),
-        ("curve-blue", &edit.curves.blue),
-    ]
-}
-
-/// Points as `x,y` pairs, a space between.
-fn points(points: &[Point]) -> String {
-    points
-        .iter()
-        .map(|point| format!("{},{}", point.x, point.y))
-        .collect::<Vec<_>>()
-        .join(" ")
 }
 
 /// The draft `input` holds.
@@ -168,22 +120,15 @@ fn points(points: &[Point]) -> String {
 /// # Errors
 ///
 /// The first thing that makes it no draft: its length, its encoding, its
-/// header, a line, a repeated word, a curve, or the edit's bounds.
+/// header, a line, a repeated word, a curve, a style without a name, or
+/// the edit's bounds.
 pub fn read(input: &[u8]) -> Result<Draft, Error> {
-    if input.len() > LONGEST {
-        return Err(Error::Length(input.len()));
-    }
-    let text = std::str::from_utf8(input).map_err(|_| Error::Encoding)?;
-    let mut lines = text.lines();
-    if lines.next() != Some(HEADER) {
-        return Err(Error::Header);
-    }
     let mut draft = Draft::default();
     let mut seen = BTreeSet::new();
-    let scalars = Scalar::all();
-    for (place, line) in lines.enumerate() {
-        let number = place + 2;
-        let (word, value) = line.split_once(' ').ok_or(Error::Line(number))?;
+    // The style's lines, and the number of its first.
+    let mut style: Option<(usize, style::Reading)> = None;
+    let mut intensity = None;
+    for (number, word, value) in notation::lines(input, HEADER)? {
         if word != "red-eye" && !seen.insert(word) {
             return Err(Error::Repeated(number));
         }
@@ -242,30 +187,31 @@ pub fn read(input: &[u8]) -> Result<Draft, Error> {
                 let [x, y, radius] = numbers(&fields).ok_or(malformed)?;
                 draft.edit.red_eye.push(Circle { x, y, radius });
             }
-            "curve-master" | "curve-red" | "curve-green" | "curve-blue" => {
-                let points = pairs(&fields).ok_or(malformed)?;
-                let curve = Curve::new(&points).map_err(|source| Error::Curve {
-                    line: number,
-                    source,
-                })?;
-                let curves = &mut draft.edit.curves;
-                *match word {
-                    "curve-master" => &mut curves.master,
-                    "curve-red" => &mut curves.red,
-                    "curve-green" => &mut curves.green,
-                    _ => &mut curves.blue,
-                } = curve;
+            "straighten" => {
+                let [degrees] = numbers(&fields).ok_or(malformed)?;
+                Scalar::Straighten.set(&mut draft.edit, degrees)?;
             }
-            _ => {
-                let scalar = scalars
-                    .iter()
-                    .find(|scalar| scalar.word() == word)
-                    .ok_or(malformed.clone())?;
-                let [number] = numbers(&fields).ok_or(malformed)?;
-                scalar.set(&mut draft.edit, number)?;
+            "style-intensity" => {
+                let [value] = numbers(&fields).ok_or(malformed)?;
+                intensity = Some((number, value));
             }
+            _ => match word.strip_prefix(STYLE) {
+                Some(word) => style
+                    .get_or_insert_with(|| (number, style::Reading::default()))
+                    .1
+                    .line(word, value, number)?,
+                None => notation::read(word, value, number, &mut draft.edit.adjustments)?,
+            },
         }
     }
+    draft.edit.style = match (style, intensity) {
+        (Some((first, reading)), intensity) => Some(Applied {
+            style: reading.style(first)?,
+            intensity: intensity.map_or(1.0, |(_, value)| value),
+        }),
+        (None, Some((number, _))) => return Err(Error::Name(number)),
+        (None, None) => None,
+    };
     draft.edit.check()?;
     Ok(draft)
 }
@@ -275,36 +221,14 @@ fn quarter_turns(text: &str) -> Option<u8> {
     text.parse().ok().filter(|turns| *turns < 4)
 }
 
-/// `N` finite numbers.
-fn numbers<const N: usize>(fields: &[&str]) -> Option<[f32; N]> {
-    let values: Vec<f32> = fields
-        .iter()
-        .map(|field| field.parse::<f32>().ok().filter(|value| value.is_finite()))
-        .collect::<Option<_>>()?;
-    values.try_into().ok()
-}
-
-/// Points written as `x,y`, at most a curve's.
-fn pairs(fields: &[&str]) -> Option<Vec<Point>> {
-    if fields.len() > curve::MOST_POINTS {
-        return None;
-    }
-    fields
-        .iter()
-        .map(|field| {
-            let (x, y) = field.split_once(',')?;
-            let [x, y] = numbers(&[x, y])?;
-            Some(Point { x, y })
-        })
-        .collect()
-}
-
 #[cfg(test)]
 mod tests {
-    use super::{Draft, Error, HEADER, Identity, LONGEST, read};
+    use super::{Draft, HEADER, Identity, read};
     use crate::curve::{Curve, Point};
     use crate::edit::{self, Circle, Crop, Edit};
     use crate::geometry::Orientation;
+    use crate::notation::{Error, LONGEST};
+    use crate::style::{Applied, Builtin, Name, Style};
 
     fn edited() -> Edit {
         let mut edit = Edit::default();
@@ -330,17 +254,17 @@ mod tests {
                 radius: 0.012,
             },
         ];
-        edit.light.exposure = 0.7;
-        edit.mix[4].hue = -0.25;
-        edit.curves.master = Curve::new(&[
+        edit.adjustments.light.exposure = 0.7;
+        edit.adjustments.mix[4].hue = -0.25;
+        edit.adjustments.curves.master = Curve::new(&[
             Point { x: 0.0, y: 0.0 },
             Point { x: 0.4, y: 0.5 },
             Point { x: 1.0, y: 1.0 },
         ])
         .expect("a curve");
-        edit.curves.blue = Curve::new(&[Point { x: 0.5, y: 0.4 }]).expect("a curve");
-        edit.curves.red = Curve::new(&[Point { x: 0.2, y: 0.3 }]).expect("a curve");
-        edit.curves.green = Curve::new(&[Point { x: 0.7, y: 0.6 }]).expect("a curve");
+        edit.adjustments.curves.blue = Curve::new(&[Point { x: 0.5, y: 0.4 }]).expect("a curve");
+        edit.adjustments.curves.red = Curve::new(&[Point { x: 0.2, y: 0.3 }]).expect("a curve");
+        edit.adjustments.curves.green = Curve::new(&[Point { x: 0.7, y: 0.6 }]).expect("a curve");
         edit
     }
 
@@ -419,5 +343,75 @@ mod tests {
             read(format!("{HEADER}\n{many}").as_bytes()),
             Err(Error::Edit(edit::Error::Circle(64)))
         );
+    }
+
+    #[test]
+    fn a_draft_keeps_the_style_laid_over_its_edit_whole() {
+        let mut style = Builtin::Matte.style();
+        style.adjustments.light.exposure = 0.25;
+        let mut draft = Draft {
+            identity: Identity::default(),
+            edit: edited(),
+        };
+        draft.edit.adjustments.auto = 0.6;
+        draft.edit.style = Some(Applied {
+            style,
+            intensity: 0.4,
+        });
+        let text = String::from_utf8(draft.bytes()).expect("text");
+        assert!(text.contains("\nauto 0.6\n"), "{text}");
+        assert!(text.contains("\nstyle-builtin matte\n"), "{text}");
+        assert!(text.contains("\nstyle-exposure 0.25\n"), "{text}");
+        assert!(
+            text.contains("\nstyle-curve-master 0,0.08 0.5,0.52 1,0.95\n"),
+            "{text}"
+        );
+        assert!(text.ends_with("\nstyle-intensity 0.4\n"), "{text}");
+        assert_eq!(read(text.as_bytes()), Ok(draft.clone()));
+        let own = Applied::whole(Style::own("Harbour at dusk", &draft.edit.adjustments));
+        draft.edit.style = Some(own);
+        assert_eq!(read(&draft.bytes()), Ok(draft));
+    }
+
+    #[test]
+    fn a_style_s_lines_are_read_as_its_file_s() {
+        assert_eq!(
+            line("style-intensity 0.5"),
+            Err(Error::Name(2)),
+            "an intensity without a style"
+        );
+        assert_eq!(line("style-exposure 0.5"), Err(Error::Name(2)));
+        assert_eq!(
+            line("style-exposure 0.5\nexposure 1\nstyle-vibrance 0.2"),
+            Err(Error::Name(2)),
+            "a style without a name, at its first line"
+        );
+        assert_eq!(line("style-name A\nstyle-name B"), Err(Error::Repeated(3)));
+        assert_eq!(
+            line("style-name A\nstyle-straighten 1"),
+            Err(Error::Line(3))
+        );
+        assert!(matches!(
+            line("style-name A\nstyle-intensity 2"),
+            Err(Error::Edit(edit::Error::Range {
+                word: "intensity",
+                ..
+            }))
+        ));
+        assert_eq!(line("style-intensity x"), Err(Error::Line(2)));
+        // A built-in's word names the style; its adjustments are the
+        // draft's lines, written whole, not the built-in's of today.
+        let named = line("style-builtin noir").expect("a draft");
+        assert_eq!(
+            named.edit.style,
+            Some(Applied::whole(Style {
+                name: Name::Builtin(Builtin::Noir),
+                adjustments: crate::edit::Adjustments::default(),
+            }))
+        );
+        let named = line("style-name Mine\nstyle-vibrance 0.5").expect("a draft");
+        let style = named.edit.style.expect("a style").style;
+        assert_eq!(style.name, Name::Own("Mine".to_owned()));
+        assert!((style.adjustments.colour.vibrance - 0.5).abs() < f32::EPSILON);
     }
 }
