@@ -212,10 +212,13 @@ atomos-console-model = { path = "../crates/atomos-console-model" }
 # The options of a Console shell's `Open`, as the host's service reads
 # them (`read_console_request`).
 atomos-console-host = { path = "../crates/atomos-console-host" }
-# The Image Viewer's draft of an edit, and a photo's metadata read
-# through the allow-list (`read_image_viewer_draft`,
-# `read_picture_metadata`).
+# The Image Viewer's draft of an edit, a style it imports, and a photo's
+# metadata read through the allow-list (`read_image_viewer_draft`,
+# `read_image_viewer_style`, `read_picture_metadata`).
 atomos-image-viewer-model = { path = "../crates/atomos-image-viewer-model" }
+# A PNG's framing, its chunks walked and framed again by the one reader of
+# it (`read_png`).
+atomos-png = { path = "../crates/atomos-png" }
 # The cameras PipeWire lists, as the Camera describes and chooses them
 # (`describe_camera`).
 atomos-camera-model = { path = "../crates/atomos-camera-model" }
@@ -731,8 +734,16 @@ name = "read_image_viewer_draft"
 path = "targets/read_image_viewer_draft.rs"
 
 [[bin]]
+name = "read_image_viewer_style"
+path = "targets/read_image_viewer_style.rs"
+
+[[bin]]
 name = "read_picture_metadata"
 path = "targets/read_picture_metadata.rs"
+
+[[bin]]
+name = "read_png"
+path = "targets/read_png.rs"
 
 [[bin]]
 name = "describe_camera"

@@ -2084,8 +2084,10 @@ check_dependency_direction() {
         # 0126). The desktop's message catalogues, written as MO files and
         # merged into each app's desktop entry, as msgfmt would (decision
         # 0105). The website's pages rendered by the template engine atomos
-        # renders with (decision 0030, §8b). Nothing depends on it.
-        "atomos-manual-build: atomos-cli atomos-output atomos-engine atomos-modulekit atomos-modules atomos-oci atomos-cryptography atomos-config atomos-removal atomos-yaml atomos-error atomos-gettext atomos-jinja"
+        # renders with (decision 0030, §8b). A screenshot's PNG framing read,
+        # and its pictures' written, by the one reader of it (decision 0251).
+        # Nothing depends on it.
+        "atomos-manual-build: atomos-cli atomos-output atomos-engine atomos-modulekit atomos-modules atomos-oci atomos-cryptography atomos-config atomos-removal atomos-yaml atomos-error atomos-gettext atomos-jinja atomos-png"
         # Rendering, with no process and no filesystem: the pure half of §15.7.
         # It depends on nothing of this project but the engine it renders
         # with, and the modules that render something pull it in rather than
@@ -2167,6 +2169,12 @@ check_dependency_direction() {
         # from tables made at compile time. A leaf, so that a GPT's, a PNG's,
         # a ZIP's and btrfs's checksums are one code below any edge.
         "atomos-crc:"
+        # The one reader of a PNG's framing (decision 0251): the signature
+        # and the chunks, each held to its bounds and its CRC-32. Below every
+        # reader and writer of a PNG -- the Image Viewer's metadata, the
+        # manual's pictures, an OpenRaster project's layers -- and above the
+        # one CRC-32 alone.
+        "atomos-png: atomos-crc"
         # The decisions of atomos's own replication (decision 0127): the
         # fencing token, the Lease's belief, whom a copy is pulled from, the
         # snapshots' grid. A leaf, which decides and does nothing.
@@ -2231,9 +2239,9 @@ check_dependency_direction() {
         "atomos-sound-recorder-model: atomos-gettext"
         "atomos-sound-recorder: atomos-desktop-kit atomos-gettext atomos-journal atomos-sound-recorder-model atomos-version atomos-error"
         # The Image Viewer's model (M22.27 extended by the editor research):
-        # GTK-free, as every model is; a PNG's chunks checked by the one
-        # CRC-32's leaf.
-        "atomos-image-viewer-model: atomos-crc"
+        # GTK-free, as every model is; a PNG's chunks walked by the one
+        # reader of its framing.
+        "atomos-image-viewer-model: atomos-png"
         # The tar and ZIP formats, read and written by atomos itself
         # (decision 0135): a leaf, depending on nothing of this project, so
         # that every reader of an archive -- the Archive Manager's model,

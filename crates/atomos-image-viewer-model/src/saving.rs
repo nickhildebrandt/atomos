@@ -397,7 +397,7 @@ mod tests {
     #[test]
     fn a_jpeg_whose_pixels_change_is_saved_lossy() {
         let mut edit = turned();
-        edit.light.exposure = 0.3;
+        edit.adjustments.light.exposure = 0.3;
         let saved = plan(original(Format::Jpeg), &record(1), &edit, Action::Save).expect("a plan");
         assert_eq!(saved.encoding, Encoding::Pixels(Format::Jpeg));
         assert!(!saved.lossless);

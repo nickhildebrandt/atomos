@@ -340,3 +340,4 @@ crates/atomos-ci/src/process.rs	Duration::from_millis(300)	a deadline the progra
 crates/atomos-syscall-process/tests/own.rs	Duration::from_secs(30)	Timeout::Answer's half minute, which this crate cannot name: atomos-testkit is built on atomos-syscall, which is built on it, so its tests bound what a child of their own does by hand
 crates/atomos-search-feed/src/service.rs	Duration::from_millis(200)	the patience the service is given before a grant, its subject: a peer that keeps asking what it is is ended once it is out
 crates/atomos-search-feed/tests/relay.rs	Duration::from_millis(50)	the wait a test lets pass, its subject: nothing comes before the first ask, and the wait ends no sooner
+crates/atomos-image-viewer-model/tests/measurements.rs	Duration::from_millis(400)	the least length of a measured batch of frames, so that the scheduler's 4 ms tick is under one per cent of the processor time read (measurement 0175)

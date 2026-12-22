@@ -30,6 +30,9 @@ zune-jpeg = { workspace = true }
 [dev-dependencies]
 # An error said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
+# The test pictures' PNG chunks, framed by the one writer of them
+# (decision 0251).
+atomos-png = { workspace = true }
 # How a helper ended, and the calls a trace names.
 atomos-syscall = { workspace = true }
 # The error number a call fails with, and a process's ID and signals

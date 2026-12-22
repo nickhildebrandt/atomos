@@ -15,9 +15,6 @@
 
 use std::io::{Read as _, Write as _};
 
-/// A PNG file's first eight bytes.
-const SIGNATURE: &[u8] = b"\x89PNG\r\n\x1a\n";
-
 /// The widest and tallest picture read: more is no screenshot of a page.
 const LARGEST: u32 = 8_192;
 
@@ -77,43 +74,21 @@ fn predicted(kind: u8, a: u8, b: u8, c: u8) -> Option<u8> {
 }
 
 /// The header and the pixels, still compressed, of the PNG file `file`,
-/// or why it is no PNG file: every chunk's CRC checked, those this build
-/// does not need passed over.
+/// or why it is no PNG file: its chunks walked by the one reader of a
+/// PNG's framing (decision 0251), each held to its CRC-32, those this
+/// build does not need passed over.
 fn chunks(file: &[u8]) -> Result<(Option<&[u8]>, Vec<u8>), String> {
-    let mut rest = file
-        .strip_prefix(SIGNATURE)
-        .ok_or("it does not start as a PNG file does")?;
+    let walk = atomos_png::read(file).map_err(|_| "it does not start as a PNG file does")?;
     let (mut header, mut data) = (None, Vec::new());
-    loop {
-        let length = rest
-            .get(..4)
-            .map(|bytes| u32::from_be_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]) as usize);
-        let Some((kind, body, sum)) = length.and_then(|length| {
-            Some((
-                rest.get(4..8)?,
-                rest.get(8..8 + length)?,
-                rest.get(8 + length..12 + length)?,
-            ))
-        }) else {
-            return Err("it ends within a chunk, before its end".to_owned());
-        };
-        let mut checked = flate2::Crc::new();
-        checked.update(kind);
-        checked.update(body);
-        if checked.sum().to_be_bytes() != sum {
-            return Err(format!(
-                "its {} chunk's CRC is not the chunk's",
-                String::from_utf8_lossy(kind)
-            ));
-        }
-        match kind {
-            b"IHDR" => header = Some(body),
-            b"IDAT" => data.extend_from_slice(body),
-            b"IEND" => return Ok((header, data)),
+    for chunk in walk {
+        let chunk = chunk.map_err(|error| format!("it {}", atomos_error::said(&error)))?;
+        match &chunk.kind {
+            b"IHDR" => header = Some(chunk.data),
+            b"IDAT" => data.extend_from_slice(chunk.data),
             _ => {}
         }
-        rest = &rest[12 + body.len()..];
     }
+    Ok((header, data))
 }
 
 /// The bytes of a picture's rows, `stride` bytes each of pixels of
@@ -251,19 +226,15 @@ pub(super) fn encoded(pixels: &Pixels) -> Vec<u8> {
     // Eight bits a channel, RGB or RGBA; deflate; PNG's filters; no
     // interlacing.
     header.extend([8, if opaque { 2 } else { 6 }, 0, 0, 0]);
-    let mut file = SIGNATURE.to_vec();
+    let mut file = atomos_png::SIGNATURE.to_vec();
     for (kind, data) in [
-        (b"IHDR", header.as_slice()),
-        (b"IDAT", &compressed),
-        (b"IEND", &[]),
+        (*b"IHDR", header.as_slice()),
+        (*b"IDAT", &compressed),
+        (*b"IEND", &[]),
     ] {
-        file.extend(u32::try_from(data.len()).unwrap_or(u32::MAX).to_be_bytes());
-        let mut checked = flate2::Crc::new();
-        checked.update(kind);
-        checked.update(data);
-        file.extend(kind);
-        file.extend(data);
-        file.extend(checked.sum().to_be_bytes());
+        // A picture of at most 8,192 pixels a side is far below the
+        // longest a chunk may be.
+        file.extend(atomos_png::framed(kind, data).unwrap_or_default());
     }
     file
 }
@@ -520,21 +491,18 @@ fn webp(pixels: &Pixels) -> Vec<u8> {
 pub(super) mod tests {
     use std::io::Write as _;
 
-    use super::{LARGEST, Pixels, SIGNATURE, decoded, encoded, made, predicted, resized, webp};
+    use super::{LARGEST, Pixels, decoded, encoded, made, predicted, resized, webp};
 
     /// A PNG file of the chunks given, each written with its length and
     /// its CRC -- `wrong` its CRC changed, where it is the chunk's index.
     pub(in crate::site) fn file(chunks: &[(&[u8; 4], &[u8])], wrong: Option<usize>) -> Vec<u8> {
-        let mut file = SIGNATURE.to_vec();
+        let mut file = atomos_png::SIGNATURE.to_vec();
         for (index, (kind, data)) in chunks.iter().enumerate() {
-            file.extend(u32::try_from(data.len()).expect("small").to_be_bytes());
-            let mut checked = flate2::Crc::new();
-            checked.update(*kind);
-            checked.update(data);
-            file.extend(*kind);
-            file.extend(*data);
-            let sum = checked.sum() ^ u32::from(wrong == Some(index));
-            file.extend(sum.to_be_bytes());
+            let mut chunk = atomos_png::framed(**kind, data).expect("a chunk");
+            if let Some(sum) = chunk.last_mut() {
+                *sum ^= u8::from(wrong == Some(index));
+            }
+            file.extend(chunk);
         }
         file
     }
@@ -661,10 +629,10 @@ pub(super) mod tests {
         let truncated = sound(&header(1, 1, 2))[..30].to_vec();
         for (file, why) in [
             (b"GIF89a".to_vec(), "it does not start as a PNG file does"),
-            (truncated, "it ends within a chunk, before its end"),
+            (truncated, "it is cut short in the chunk at byte 8"),
             (
                 file(&[(b"IHDR", &header(1, 1, 2)), (b"IEND", &[])], Some(0)),
-                "its IHDR chunk's CRC is not the chunk's",
+                "it has a chunk `IHDR` at byte 8 that is not the CRC-32 it carries",
             ),
             (
                 file(&[(b"IDAT", &pixel), (b"IEND", &[])], None),

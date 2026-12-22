@@ -41,7 +41,7 @@ pub(super) fn halved(picture: &Picture) -> Option<Picture> {
     }
     let (half_width, half_height) = (width.div_ceil(2), height.div_ceil(2));
     let table = &*DECODING;
-    let encoding = &*tone::ENCODING;
+    let encoding = &tone::ENCODING[..];
     let pixels = picture.pixels();
     let stride = picture::index(width);
     let mut halved =

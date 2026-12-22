@@ -485,26 +485,18 @@ mod tests {
     };
 
     /// The chunks of a PNG file, each its kind and its data, every CRC
-    /// checked.
+    /// checked by the one reader of a PNG's framing.
     fn chunks(file: &[u8]) -> Vec<(String, Vec<u8>)> {
-        assert_eq!(&file[..8], b"\x89PNG\r\n\x1a\n");
-        let mut rest = &file[8..];
-        let mut found = Vec::new();
-        while !rest.is_empty() {
-            let length = u32::from_be_bytes(rest[..4].try_into().expect("four bytes")) as usize;
-            let (kind, data) = (&rest[4..8], &rest[8..8 + length]);
-            let mut checked = flate2::Crc::new();
-            checked.update(kind);
-            checked.update(data);
-            assert_eq!(
-                checked.sum().to_be_bytes(),
-                rest[8 + length..12 + length],
-                "the CRC of {kind:?}"
-            );
-            found.push((String::from_utf8_lossy(kind).into_owned(), data.to_vec()));
-            rest = &rest[12 + length..];
-        }
-        found
+        atomos_png::read(file)
+            .expect("a PNG")
+            .map(|chunk| {
+                let chunk = chunk.expect("a chunk, its CRC-32 checked");
+                (
+                    String::from_utf8_lossy(&chunk.kind).into_owned(),
+                    chunk.data.to_vec(),
+                )
+            })
+            .collect()
     }
 
     #[test]

@@ -9,7 +9,9 @@
 //!    corrected on the source's pixels as they are sampled.
 //! 2. Noise reduction, early and on linear light (`denoise`).
 //! 3. White balance, exposure, the light and the curves, one table per
-//!    channel (`tone`).
+//!    channel (`tone`); the automatic correction measured on the photo
+//!    (`crate::auto`) and a style's adjustments are folded into the
+//!    parameters before (`crate::edit::Edit::effective`).
 //! 4. Saturation, vibrance and the colour mix, in `OKLCh` (`mix`).
 //! 5. Sharpening of the luminance (`detail`).
 //! 6. The vignette, after the crop (`effects`).
@@ -20,6 +22,17 @@
 //! reach needs and cut back, so that a region is the same pixels as the
 //! same place of the whole. A [`Renderer`] keeps the result of steps 1
 //! and 2, so that moving a slider of steps 3 to 6 runs those alone.
+//!
+//! What it keeps are 16 bits a channel, coded by the square root of the
+//! linear value (`Coded`): half the memory of single precision, and, as
+//! the precision test found (measurement 0174), at most a fiftieth of an
+//! 8-bit step off in the shadows a raised exposure brings up, where the
+//! same 16 bits in linear light are almost a whole step off. The steps
+//! after it run in single precision: steps 3 and 4 fused, a pixel at a
+//! time, into one pass the compiler runs in vector lanes (`point`), and,
+//! where nothing sharpens, one pass a row on to the vignette and the 8-bit
+//! encoding, so that a slider's drag reads the kept planes once and
+//! writes the picture once (measurement 0175).
 //!
 //! A render's time is bounded by the cancel flag a [`Renderer`] is made
 //! with (the rule R4.6): the program sets it when the person moves on,
@@ -34,12 +47,14 @@ mod denoise;
 mod detail;
 mod effects;
 mod mix;
+mod point;
 mod sampling;
 mod tone;
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
+use crate::auto::{self, Suggestion};
 use crate::edit::{self, Edit};
 use crate::geometry::{self, Layout, Orientation};
 use crate::metadata::Record;
@@ -152,7 +167,7 @@ impl Source {
 pub const SMALLEST_LEVEL: u32 = 64;
 
 /// The pixels of a region in linear light, one plane a channel, not
-/// premultiplied: what the kernels work on.
+/// premultiplied: what sampling makes and the noise reduction works on.
 #[derive(Debug, Clone, PartialEq)]
 struct Planes {
     width: usize,
@@ -178,6 +193,108 @@ impl Planes {
     }
 }
 
+/// The colour of a region in linear light, one plane a channel: what the
+/// steps after the kept planes work on.
+#[derive(Debug, Clone, PartialEq, Default)]
+struct ColourPlanes {
+    width: usize,
+    height: usize,
+    red: Vec<f32>,
+    green: Vec<f32>,
+    blue: Vec<f32>,
+}
+
+impl ColourPlanes {
+    /// Planes of `width` by `height`, black.
+    #[cfg(test)]
+    fn new(width: usize, height: usize) -> Self {
+        let mut planes = Self::default();
+        planes.resize(width, height);
+        planes
+    }
+
+    /// The planes made `width` by `height`, their memory kept.
+    fn resize(&mut self, width: usize, height: usize) {
+        self.width = width;
+        self.height = height;
+        for plane in [&mut self.red, &mut self.green, &mut self.blue] {
+            plane.resize(width * height, 0.0);
+        }
+    }
+
+    /// Row `row`'s three channels, from column `start` for `length`.
+    fn row(
+        &mut self,
+        row: usize,
+        start: usize,
+        length: usize,
+    ) -> (&mut [f32], &mut [f32], &mut [f32]) {
+        let range = row * self.width + start..row * self.width + start + length;
+        (
+            &mut self.red[range.clone()],
+            &mut self.green[range.clone()],
+            &mut self.blue[range],
+        )
+    }
+}
+
+/// The kept planes, 16 bits a channel: the colour coded by the square
+/// root of its linear value held to 0 to 1, which spends the codes on
+/// the shadows where the eye sees steps, and the alpha linear.
+#[derive(Debug, Clone, PartialEq)]
+struct Coded {
+    width: usize,
+    red: Vec<u16>,
+    green: Vec<u16>,
+    blue: Vec<u16>,
+    alpha: Vec<u16>,
+}
+
+impl Coded {
+    /// `planes`, coded.
+    fn of(planes: &Planes) -> Self {
+        let rooted = |plane: &[f32]| {
+            plane
+                .iter()
+                .map(|value| code(value.clamp(0.0, 1.0).sqrt()))
+                .collect()
+        };
+        Self {
+            width: planes.width,
+            red: rooted(&planes.red),
+            green: rooted(&planes.green),
+            blue: rooted(&planes.blue),
+            alpha: planes
+                .alpha
+                .iter()
+                .map(|alpha| code(alpha.clamp(0.0, 1.0)))
+                .collect(),
+        }
+    }
+
+    /// Row `row`'s three colour channels, from column `start` for
+    /// `length`.
+    fn row(&self, row: usize, start: usize, length: usize) -> (&[u16], &[u16], &[u16]) {
+        let range = row * self.width + start..row * self.width + start + length;
+        (
+            &self.red[range.clone()],
+            &self.green[range.clone()],
+            &self.blue[range],
+        )
+    }
+}
+
+/// The 16-bit code of a value from 0 to 1, rounded to the nearest.
+fn code(value: f32) -> u16 {
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "a value of 0 to 1 scaled to 0 to 65,535.5"
+    )]
+    let code = (value * tone::CODES + 0.5) as u16;
+    code
+}
+
 /// The pixels of `region` of `edit`'s canvas at `scale` (above 0, at most
 /// 1), made from `source`.
 ///
@@ -196,10 +313,10 @@ pub fn render(
     Renderer::default().render(source, edit, region, scale)
 }
 
-/// What a [`Renderer`] keeps: the planes after noise reduction, and what
-/// they were made from -- the source by its identity, the framing, red-eye
-/// and noise, and the region grown by the margin, which is the widest
-/// sharpening's and so never changes with the edit's.
+/// What a [`Renderer`] keeps: the planes after noise reduction, coded,
+/// and what they were made from -- the source by its identity, the
+/// framing, red-eye and noise, and the region grown by the margin, which
+/// is the widest sharpening's and so never changes with the edit's.
 #[derive(Debug, Clone, PartialEq)]
 struct Kept {
     source: u64,
@@ -208,18 +325,80 @@ struct Kept {
     noise: edit::Noise,
     region: Rectangle,
     scale: f64,
-    planes: Planes,
+    coded: Coded,
+}
+
+/// What a [`Renderer`] keeps of the automatic correction: its suggestion
+/// and what it was measured on.
+#[derive(Debug, Clone, PartialEq)]
+struct Measured {
+    source: u64,
+    framing: edit::Framing,
+    red_eye: Vec<edit::Circle>,
+    suggestion: Suggestion,
+}
+
+/// The longer side of the canvas the automatic correction measures, in
+/// pixels: a fixed scale, so that every region and every stripe of a
+/// render takes the same suggestion.
+pub const MEASURED_SIDE: u32 = 512;
+
+/// The automatic correction's suggestion for `edit`'s framing of
+/// `source`: the canvas sampled at [`MEASURED_SIDE`] pixels on its longer
+/// side, or its own size if smaller, and measured ([`auto::suggested`]).
+/// What a slider shows the automatic correction's share of.
+///
+/// # Errors
+///
+/// [`Error::Layout`] for a framing that cannot be laid out.
+pub fn suggestion(source: &Source, edit: &Edit) -> Result<Suggestion, Error> {
+    let layout = source.layout(edit)?;
+    measured(source, edit, &layout, &AtomicBool::new(false))
+}
+
+/// The suggestion for `edit`'s framing of `source`, laid out as `layout`;
+/// [`Error::Cancelled`] once `cancel` is set.
+fn measured(
+    source: &Source,
+    edit: &Edit,
+    layout: &Layout,
+    cancel: &AtomicBool,
+) -> Result<Suggestion, Error> {
+    let longer = layout.width().max(layout.height());
+    let scale = (f64::from(MEASURED_SIDE) / f64::from(longer)).min(1.0);
+    let (width, height) = layout.size_at(scale)?;
+    let mapping = layout.to_source_at(scale)?;
+    let planes = sampling::sampled(
+        source,
+        &mapping,
+        Rectangle::whole(width, height),
+        width,
+        &edit.red_eye,
+        cancel,
+    )
+    .ok_or(Error::Cancelled)?;
+    Ok(auto::suggested(
+        &planes.red,
+        &planes.green,
+        &planes.blue,
+        &planes.alpha,
+    ))
 }
 
 /// A render that keeps its sampled and denoised planes, so that the next
-/// render of the same framing, region and scale runs the colour steps
-/// alone: a slider's drag costs the steps after it.
+/// render of the same framing, region and scale runs the steps after them
+/// alone: a slider's drag costs the steps after it. It keeps the
+/// automatic correction's suggestion as long as the framing stays, and
+/// the planes it works in between frames.
 ///
 /// A renderer serves one source; a program gives each source, and each
 /// thread, its own.
 #[derive(Debug, Clone, Default)]
 pub struct Renderer {
     kept: Option<Kept>,
+    measured: Option<Measured>,
+    working: ColourPlanes,
+    scratch: detail::Scratch,
     cancel: Arc<AtomicBool>,
 }
 
@@ -228,14 +407,39 @@ impl Renderer {
     /// `cancel` is set.
     #[must_use]
     pub fn cancelled_by(cancel: Arc<AtomicBool>) -> Self {
-        Self { kept: None, cancel }
+        Self {
+            cancel,
+            ..Self::default()
+        }
     }
 
-    /// Whether to go on: [`Error::Cancelled`] once the flag is set.
-    fn go_on(&self) -> Result<(), Error> {
-        (!self.cancel.load(Ordering::Relaxed))
-            .then_some(())
-            .ok_or(Error::Cancelled)
+    /// The automatic correction's suggestion for `edit` on `source`, as
+    /// kept or measured anew.
+    fn suggestion(
+        &mut self,
+        source: &Source,
+        edit: &Edit,
+        layout: &Layout,
+    ) -> Result<Suggestion, Error> {
+        match &self.measured {
+            Some(measured)
+                if measured.source == source.identity()
+                    && measured.framing == edit.framing
+                    && measured.red_eye == edit.red_eye =>
+            {
+                Ok(measured.suggestion)
+            }
+            _ => {
+                let suggestion = measured(source, edit, layout, &self.cancel)?;
+                self.measured = Some(Measured {
+                    source: source.identity(),
+                    framing: edit.framing.clone(),
+                    red_eye: edit.red_eye.clone(),
+                    suggestion,
+                });
+                Ok(suggestion)
+            }
+        }
     }
 
     /// The pixels of `region` of `edit`'s canvas at `scale`, as
@@ -251,22 +455,58 @@ impl Renderer {
         region: Rectangle,
         scale: f64,
     ) -> Result<Picture, Error> {
+        let mut pixels = vec![0; region.area() * CHANNELS];
+        self.render_into(source, edit, region, scale, &mut pixels)?;
+        Ok(Picture::new(region.width, region.height, pixels)?)
+    }
+
+    /// The pixels of `region` of `edit`'s canvas at `scale` written into
+    /// `pixels`, four bytes a pixel, row by row, as a [`Picture`] lays them
+    /// out: the memory a program keeps for its frame, each thread writing
+    /// its stripe into its own part, so that a slider's drag writes no
+    /// fresh frame and copies none together.
+    ///
+    /// # Errors
+    ///
+    /// As [`render`], and [`Error::Picture`] for `pixels` of another
+    /// length than the region's.
+    pub fn render_into(
+        &mut self,
+        source: &Source,
+        edit: &Edit,
+        region: Rectangle,
+        scale: f64,
+        pixels: &mut [u8],
+    ) -> Result<(), Error> {
+        if pixels.len() != region.area() * CHANNELS {
+            return Err(Error::Picture(picture::Error::Length {
+                length: pixels.len(),
+                width: region.width,
+                height: region.height,
+            }));
+        }
         edit.check()?;
         let layout = source.layout(edit)?;
         let (width, height) = layout.size_at(scale)?;
         if region.within(width, height) != Some(region) {
             return Err(Error::Region { width, height });
         }
+        let suggestion = if edit.auto() > 0.0 {
+            Some(self.suggestion(source, edit, &layout)?)
+        } else {
+            None
+        };
+        let adjustments = edit.effective(suggestion.as_ref());
         // The margin of the widest sharpening, whatever the edit's: a drag
         // of the sharpening runs the steps after the kept ones alone.
-        let margin = denoise::reach(edit.noise) + detail::widest_reach(scale);
+        let margin = denoise::reach(adjustments.noise) + detail::widest_reach(scale);
         let grown = region.grown(margin, width, height);
         let kept = match self.kept.take() {
             Some(kept)
                 if kept.source == source.identity()
                     && kept.framing == edit.framing
                     && kept.red_eye == edit.red_eye
-                    && kept.noise == edit.noise
+                    && kept.noise == adjustments.noise
                     && kept.region == grown
                     && kept.scale.to_bits() == scale.to_bits() =>
             {
@@ -277,68 +517,184 @@ impl Renderer {
                 let mut planes =
                     sampling::sampled(source, &mapping, grown, width, &edit.red_eye, &self.cancel)
                         .ok_or(Error::Cancelled)?;
-                self.go_on()?;
-                denoise::apply(&mut planes, edit.noise, source.noise, scale);
+                going_on(&self.cancel)?;
+                denoise::apply(&mut planes, adjustments.noise, source.noise, scale);
                 Kept {
                     source: source.identity(),
                     framing: edit.framing.clone(),
                     red_eye: edit.red_eye.clone(),
-                    noise: edit.noise,
+                    noise: adjustments.noise,
                     region: grown,
                     scale,
-                    planes,
+                    coded: Coded::of(&planes),
                 }
             }
         };
-        let mut planes = kept.planes.clone();
-        self.kept = Some(kept);
-        self.go_on()?;
-        tone::Tone::new(edit).apply(&mut planes);
-        self.go_on()?;
-        mix::apply(&mut planes, edit.colour, &edit.mix);
-        self.go_on()?;
-        detail::apply(&mut planes, edit.sharpening, scale);
-        self.go_on()?;
-        effects::vignette(&mut planes, &edit.vignette, grown, (width, height));
-        Ok(encoded(&planes, grown, region)?)
+        let kept = &*self.kept.insert(kept);
+        going_on(&self.cancel)?;
+        Steps::new(edit, &adjustments, (width, height)).write(
+            kept,
+            (region, (width, height)),
+            (&mut self.working, &mut self.scratch),
+            &self.cancel,
+            pixels,
+        )
     }
 }
 
-/// The 8-bit sRGB pixels of `region`, cut from planes of `grown`.
-fn encoded(
-    planes: &Planes,
-    grown: Rectangle,
-    region: Rectangle,
-) -> Result<Picture, picture::Error> {
-    let table = &*tone::ENCODING;
-    let left = picture::index(region.x - grown.x);
-    let top = picture::index(region.y - grown.y);
-    let width = picture::index(region.width);
-    let mut pixels = vec![0; region.area() * CHANNELS];
-    for (line, row) in pixels
-        .chunks_exact_mut(width * CHANNELS)
-        .zip(top..top + picture::index(region.height))
-    {
-        let start = row * planes.width + left;
-        let range = start..start + width;
-        for ((((pixel, red), green), blue), alpha) in line
+/// Whether to go on: [`Error::Cancelled`] once `cancel` is set.
+fn going_on(cancel: &AtomicBool) -> Result<(), Error> {
+    (!cancel.load(Ordering::Relaxed))
+        .then_some(())
+        .ok_or(Error::Cancelled)
+}
+
+/// Where `inner` starts within `outer`, which holds it: its column and
+/// row.
+fn offset(outer: Rectangle, inner: Rectangle) -> (usize, usize) {
+    (
+        picture::index(inner.x - outer.x),
+        picture::index(inner.y - outer.y),
+    )
+}
+
+/// A row's place as a `u32`: a region's rows are at most 65,535.
+fn to_u32(row: usize) -> u32 {
+    u32::try_from(row).unwrap_or(u32::MAX)
+}
+
+/// The steps after the kept planes, made once a render from the
+/// effective adjustments.
+struct Steps {
+    tone: tone::Tone,
+    colour: mix::Step,
+    sharpening: edit::Sharpening,
+    vignette: Option<effects::Vignette>,
+}
+
+impl Steps {
+    /// The steps of `adjustments`, `edit`'s effective ones, on a canvas of
+    /// `canvas` pixels.
+    fn new(edit: &Edit, adjustments: &edit::Adjustments, canvas: (u32, u32)) -> Self {
+        Self {
+            tone: tone::Tone::new(
+                adjustments,
+                edit.style.as_ref().map(|applied| tone::Curving {
+                    curves: &applied.style.adjustments.curves,
+                    intensity: applied.intensity,
+                }),
+            ),
+            colour: mix::Step::new(adjustments.colour, &adjustments.mix),
+            sharpening: adjustments.sharpening,
+            vignette: effects::Vignette::new(&adjustments.vignette, canvas),
+        }
+    }
+
+    /// The pixels of `region` of a canvas of `canvas` pixels, made from
+    /// `kept` by these steps in the renderer's `working` planes and the
+    /// sharpening's `scratch`, written into `pixels`;
+    /// [`Error::Cancelled`] once `cancel` is set.
+    fn write(
+        &self,
+        kept: &Kept,
+        (region, canvas): (Rectangle, (u32, u32)),
+        (working, scratch): (&mut ColourPlanes, &mut detail::Scratch),
+        cancel: &AtomicBool,
+        pixels: &mut [u8],
+    ) -> Result<(), Error> {
+        let reach = detail::reach(self.sharpening, kept.scale);
+        let line = picture::index(region.width) * CHANNELS;
+        let width = picture::index(region.width);
+        let (kept_left, kept_top) = offset(kept.region, region);
+        let alpha = |row: usize| {
+            let start = (kept_top + row) * kept.coded.width + kept_left;
+            &kept.coded.alpha[start..start + width]
+        };
+        if reach == 0 {
+            // Nothing sharpens: each row goes from the kept planes to the
+            // picture in one pass, through a row of working planes.
+            working.resize(width, 1);
+            for (row, output) in pixels.chunks_exact_mut(line).enumerate() {
+                point::row(
+                    &self.tone,
+                    &self.colour,
+                    kept.coded.row(kept_top + row, kept_left, width),
+                    working.row(0, 0, width),
+                );
+                self.finish(
+                    (region.y + to_u32(row), region.x),
+                    working.row(0, 0, width),
+                    alpha(row),
+                    output,
+                );
+            }
+        } else {
+            // The sharpening reads its neighbours: the rows and columns it
+            // reaches are adjusted whole first.
+            let needed = region.grown(reach, canvas.0, canvas.1);
+            let (left, top) = offset(kept.region, needed);
+            let (columns, rows) = (picture::index(needed.width), picture::index(needed.height));
+            working.resize(columns, rows);
+            for row in 0..rows {
+                point::row(
+                    &self.tone,
+                    &self.colour,
+                    kept.coded.row(top + row, left, columns),
+                    working.row(row, 0, columns),
+                );
+            }
+            going_on(cancel)?;
+            detail::apply(working, (self.sharpening, reach), kept.scale, scratch);
+            let (inner_left, inner_top) = offset(needed, region);
+            for (row, output) in pixels.chunks_exact_mut(line).enumerate() {
+                self.finish(
+                    (region.y + to_u32(row), region.x),
+                    working.row(inner_top + row, inner_left, width),
+                    alpha(row),
+                    output,
+                );
+            }
+        }
+        Ok(())
+    }
+
+    /// A row of the canvas, at `(row, first column)`, finished: the
+    /// vignette applied to its colour and the row encoded into `output`,
+    /// 8-bit sRGB, with the kept `alpha`.
+    fn finish(
+        &self,
+        (row, first): (u32, u32),
+        (red, green, blue): (&mut [f32], &mut [f32], &mut [f32]),
+        alpha: &[u16],
+        output: &mut [u8],
+    ) {
+        if let Some(vignette) = &self.vignette {
+            vignette.row(row, first, (&mut *red, &mut *green, &mut *blue));
+        }
+        let table = &tone::ENCODING[..];
+        for ((((pixel, red), green), blue), alpha) in output
             .as_chunks_mut::<CHANNELS>()
             .0
             .iter_mut()
-            .zip(&planes.red[range.clone()])
-            .zip(&planes.green[range.clone()])
-            .zip(&planes.blue[range.clone()])
-            .zip(&planes.alpha[range])
+            .zip(&*red)
+            .zip(&*green)
+            .zip(&*blue)
+            .zip(alpha)
         {
             *pixel = [
                 tone::encoded_byte(table, *red),
                 tone::encoded_byte(table, *green),
                 tone::encoded_byte(table, *blue),
-                tone::alpha_byte(*alpha),
+                alpha_byte(*alpha),
             ];
         }
     }
-    Picture::new(region.width, region.height, pixels)
+}
+
+/// A 16-bit linear alpha as a byte, rounded to the nearest.
+fn alpha_byte(alpha: u16) -> u8 {
+    let byte = (u32::from(alpha) * 255 + 32_767) / 65_535;
+    u8::try_from(byte).unwrap_or(u8::MAX)
 }
 
 #[cfg(test)]
@@ -376,7 +732,7 @@ mod tests {
     fn a_render_refuses_a_bad_edit_scale_or_region() {
         let source = source();
         let mut bad = Edit::default();
-        bad.light.exposure = 6.0;
+        bad.adjustments.light.exposure = 6.0;
         assert!(matches!(
             render(&source, &bad, Rectangle::whole(1, 1), 1.0),
             Err(Error::Edit(edit::Error::Range { .. }))
@@ -451,11 +807,11 @@ mod tests {
             renderer
                 .kept
                 .as_ref()
-                .map(|kept| (kept.region, kept.planes.red.as_ptr()))
+                .map(|kept| (kept.region, kept.coded.red.as_ptr()))
         };
         let before = kept(&renderer);
-        edit.sharpening.amount = 1.0;
-        edit.sharpening.radius = 3.0;
+        edit.adjustments.sharpening.amount = 1.0;
+        edit.adjustments.sharpening.radius = 3.0;
         renderer
             .render(&source, &edit, region, 1.0)
             .expect("a render");
@@ -504,8 +860,8 @@ mod tests {
             .render(&source, &edit, region, 1.0)
             .expect("a render");
         for amount in [1.0, 0.0] {
-            edit.sharpening.amount = amount;
-            edit.vignette.amount = amount - 0.5;
+            edit.adjustments.sharpening.amount = amount;
+            edit.adjustments.vignette.amount = amount - 0.5;
             assert_eq!(
                 renderer.render(&source, &edit, region, 1.0),
                 render(&source, &edit, region, 1.0)

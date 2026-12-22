@@ -38,6 +38,20 @@ publications, and credited:
   blue inside a circle a person places, then desaturated and darkened --
   follows the description of Shotwell's (GNOME, LGPL-2.1-or-later); no
   code of Shotwell's is taken.
+- The automatic white balance's grey points: Jun-yan Huo, Yi-lin Chang,
+  Jing Wang and Xiao-xia Wei, "Robust automatic white balance algorithm
+  using gray color points in images", IEEE Transactions on Consumer
+  Electronics 52(2), 2006; their hard bound made a soft band here.
+- The automatic exposure's key, the log-average luminance brought to
+  middle grey: Erik Reinhard, Michael Stark, Peter Shirley and James
+  Ferwerda, "Photographic tone reproduction for digital images", ACM
+  SIGGRAPH 2002.
+- The exponential of the vibrance's skin weight: the argument reduction
+  of W. J. Cody and W. Waite, "Software Manual for the Elementary
+  Functions", Prentice-Hall, 1980. The skin weight itself is the von
+  Mises distribution on the hue circle (K. V. Mardia and P. E. Jupp,
+  "Directional Statistics", Wiley, 2000). The cube root's first estimate
+  is W. Kahan's exponent division, refined by Halley's iteration.
 - The sRGB transfer function: IEC 61966-2-1:1999. The EXIF tags and their
   structure: CIPA DC-008-2023 (Exif 3.0) and TIFF 6.0. The `eXIf` chunk:
   W3C PNG Specification, third edition.

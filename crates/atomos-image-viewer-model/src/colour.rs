@@ -73,21 +73,30 @@ pub fn luminance(red: f32, green: f32, blue: f32) -> f32 {
 /// steps of Halley's method, which triple the correct digits each: within
 /// a few units in the last place of the C library's `cbrtf`, at a fifth of
 /// its time, the cost of `OKLab` in the colour step (measured at 24
-/// megapixels).
+/// megapixels). It has no branch -- zero, a subnormal, an infinity and
+/// NaN are chosen after the arithmetic, not before it -- so that a loop
+/// of it runs in vector lanes.
 #[must_use]
+#[expect(
+    clippy::inline_always,
+    reason = "a loop runs in vector lanes only with every call in it inlined (measurement 0175)"
+)]
+#[inline(always)]
 pub fn cube_root(value: f32) -> f32 {
     let magnitude = value.abs();
-    if magnitude < f32::MIN_POSITIVE || !magnitude.is_finite() {
-        return value;
-    }
     // A third of the exponent, its bias restored (Kahan's estimate): within
     // about five per cent.
-    let mut root = f32::from_bits(magnitude.to_bits() / 3 + 0x2a51_4067);
+    let mut root = f32::from_bits((magnitude.to_bits() / 3).wrapping_add(0x2a51_4067));
     for _ in 0..2 {
         let cube = root * root * root;
         root *= (cube + 2.0 * magnitude) / (2.0 * cube + magnitude);
     }
-    root.copysign(value)
+    let ordinary = (f32::MIN_POSITIVE..f32::INFINITY).contains(&magnitude);
+    if ordinary {
+        root.copysign(value)
+    } else {
+        value
+    }
 }
 
 /// A colour in `OKLab`: perceptual lightness `l`, and the opponent axes
@@ -103,8 +112,14 @@ pub struct Oklab {
 }
 
 impl Oklab {
-    /// The `OKLab` colour of a linear sRGB one (Ottosson's matrices).
+    /// The `OKLab` colour of a linear sRGB one (Ottosson's matrices),
+    /// the three channels not negative.
     #[must_use]
+    #[expect(
+        clippy::inline_always,
+        reason = "a loop runs in vector lanes only with every call in it inlined (measurement 0175)"
+    )]
+    #[inline(always)]
     pub fn of(red: f32, green: f32, blue: f32) -> Self {
         let long = 0.412_221_47 * red + 0.536_332_55 * green + 0.051_445_995 * blue;
         let medium = 0.211_903_5 * red + 0.680_699_5 * green + 0.107_396_96 * blue;
@@ -119,6 +134,11 @@ impl Oklab {
 
     /// The linear sRGB colour of this one, red, green and blue.
     #[must_use]
+    #[expect(
+        clippy::inline_always,
+        reason = "a loop runs in vector lanes only with every call in it inlined (measurement 0175)"
+    )]
+    #[inline(always)]
     pub fn linear(self) -> [f32; 3] {
         let long = self.l + 0.396_337_78 * self.a + 0.215_803_76 * self.b;
         let medium = self.l - 0.105_561_346 * self.a - 0.063_854_17 * self.b;
@@ -135,6 +155,11 @@ impl Oklab {
     /// the square root of their squares needs no guard against overflow
     /// that `hypot` pays for.
     #[must_use]
+    #[expect(
+        clippy::inline_always,
+        reason = "a loop runs in vector lanes only with every call in it inlined (measurement 0175)"
+    )]
+    #[inline(always)]
     pub fn chroma(self) -> f32 {
         (self.a * self.a + self.b * self.b).sqrt()
     }
@@ -146,15 +171,18 @@ impl Oklab {
     /// ratio of 0 to 1, is a minimax polynomial of degree 11 within 1e-5
     /// radians -- under a thousandth of a degree -- and the octant puts it
     /// in place: a third of the time of `atan2`, which the colour step
-    /// takes for every pixel.
+    /// takes for every pixel, and without a branch, so that it runs in
+    /// vector lanes.
     #[must_use]
+    #[expect(
+        clippy::inline_always,
+        reason = "a loop runs in vector lanes only with every call in it inlined (measurement 0175)"
+    )]
+    #[inline(always)]
     pub fn hue(self) -> f32 {
         let (across, up) = (self.a.abs(), self.b.abs());
         let (smaller, larger) = (across.min(up), across.max(up));
-        if larger <= 0.0 {
-            return 0.0;
-        }
-        let ratio = smaller / larger;
+        let ratio = if larger > 0.0 { smaller / larger } else { 0.0 };
         let square = ratio * ratio;
         let mut angle = ratio
             * (0.999_977_3
@@ -165,16 +193,23 @@ impl Oklab {
                                 + square
                                     * (-0.116_432_87
                                         + square * (0.052_653_32 - square * 0.011_721_2)))));
-        if up > across {
-            angle = std::f32::consts::FRAC_PI_2 - angle;
-        }
-        if self.a < 0.0 {
-            angle = std::f32::consts::PI - angle;
-        }
-        if self.b < 0.0 {
-            angle = std::f32::consts::TAU - angle;
-        }
-        angle.to_degrees()
+        angle = if up > across {
+            std::f32::consts::FRAC_PI_2 - angle
+        } else {
+            angle
+        };
+        angle = if self.a < 0.0 {
+            std::f32::consts::PI - angle
+        } else {
+            angle
+        };
+        angle = if self.b < 0.0 {
+            std::f32::consts::TAU - angle
+        } else {
+            angle
+        };
+        let degrees = angle.to_degrees();
+        if larger > 0.0 { degrees } else { 0.0 }
     }
 }
 

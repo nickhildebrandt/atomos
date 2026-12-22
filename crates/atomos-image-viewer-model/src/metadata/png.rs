@@ -3,53 +3,26 @@
 //! A PNG's chunks: the EXIF read from its `eXIf` chunk, and written into
 //! an encoder's output.
 //!
-//! A PNG is its signature and chunks, each a big-endian length, a
-//! four-letter type, the data and a CRC-32 of the type and data (ISO/IEC
-//! 15948, W3C PNG third edition, which defines `eXIf`). The file ends
-//! with `IEND`.
+//! The chunks are walked by the one reader of a PNG's framing
+//! (`atomos_png`), which holds each to its length bound, its letters and
+//! its CRC-32 and stops at `IEND`; what is read here is which chunks there
+//! are (W3C PNG third edition, which defines `eXIf`).
+
+use atomos_png::Chunk;
 
 use super::{Error, Found};
 
-/// The signature every PNG begins with.
-pub const SIGNATURE: [u8; 8] = [0x89, b'P', b'N', b'G', b'\r', b'\n', 0x1a, b'\n'];
-
-/// A chunk: its type, and where its data begins and ends.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-struct Chunk {
-    kind: [u8; 4],
-    start: usize,
-    end: usize,
-}
-
-/// The chunks of `png` up to and including `IEND`, each checked against
-/// its CRC.
-fn chunks(png: &[u8]) -> Result<Vec<Chunk>, Error> {
-    if !png.starts_with(&SIGNATURE) {
-        return Err(Error::Container);
-    }
-    let mut chunks = Vec::new();
-    let mut at = SIGNATURE.len();
-    loop {
-        let header = png.get(at..at + 8).ok_or(Error::Structure(at))?;
-        let length = crate::picture::index(u32::from_be_bytes([
-            header[0], header[1], header[2], header[3],
-        ]));
-        let kind = [header[4], header[5], header[6], header[7]];
-        let start = at + 8;
-        let end = start.checked_add(length).ok_or(Error::Structure(at))?;
-        let stored = png
-            .get(end..end + 4)
-            .map(|bytes| u32::from_be_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]))
-            .ok_or(Error::Structure(at))?;
-        if atomos_crc::IEEE.checksum(&png[at + 4..end]) != stored {
-            return Err(Error::Structure(at));
-        }
-        chunks.push(Chunk { kind, start, end });
-        if &kind == b"IEND" {
-            return Ok(chunks);
-        }
-        at = end + 4;
-    }
+/// The chunks of `png` up to and including `IEND`.
+fn chunks(png: &[u8]) -> Result<Vec<Chunk<'_>>, Error> {
+    atomos_png::read(png)
+        .and_then(Iterator::collect)
+        .map_err(|error| match error {
+            atomos_png::Error::Signature => Error::Container,
+            atomos_png::Error::Cut { at }
+            | atomos_png::Error::Length { at }
+            | atomos_png::Error::Kind { at }
+            | atomos_png::Error::Sum { at, .. } => Error::Structure(at),
+        })
 }
 
 /// The EXIF block of `png`'s `eXIf` chunk, `None` where it has none; and
@@ -65,7 +38,7 @@ pub fn read(png: &[u8]) -> Result<Found<'_>, Error> {
         block: chunks
             .iter()
             .find(|chunk| &chunk.kind == b"eXIf")
-            .map(|chunk| &png[chunk.start..chunk.end]),
+            .map(|chunk| chunk.data),
         more_images: chunks.iter().any(|chunk| &chunk.kind == b"acTL"),
     })
 }
@@ -80,18 +53,15 @@ pub fn read(png: &[u8]) -> Result<Found<'_>, Error> {
 /// longer than a chunk holds.
 pub fn with_exif(png: &[u8], block: &[u8]) -> Result<Vec<u8>, Error> {
     let chunks = chunks(png)?;
-    let mut written = SIGNATURE.to_vec();
-    let length = u32::try_from(block.len()).map_err(|_| Error::Size(block.len()))?;
+    let exif = atomos_png::framed(*b"eXIf", block).ok_or(Error::Size(block.len()))?;
+    let mut written = atomos_png::SIGNATURE.to_vec();
     for (place, chunk) in chunks.iter().enumerate() {
         if matches!(&chunk.kind, b"eXIf" | b"tEXt" | b"zTXt" | b"iTXt" | b"tIME") {
             continue;
         }
-        written.extend_from_slice(&png[chunk.start - 8..chunk.end + 4]);
+        written.extend_from_slice(chunk.framed);
         if place == 0 {
-            let body = [&b"eXIf"[..], block].concat();
-            written.extend_from_slice(&length.to_be_bytes());
-            written.extend_from_slice(&body);
-            written.extend_from_slice(&atomos_crc::IEEE.checksum(&body).to_be_bytes());
+            written.extend_from_slice(&exif);
         }
     }
     Ok(written)
@@ -99,17 +69,13 @@ pub fn with_exif(png: &[u8], block: &[u8]) -> Result<Vec<u8>, Error> {
 
 #[cfg(test)]
 mod tests {
-    use super::{SIGNATURE, chunks, read, with_exif};
+    use atomos_png::SIGNATURE;
+
+    use super::{chunks, read, with_exif};
     use crate::metadata::{Error, Found};
 
     fn chunk(kind: [u8; 4], data: &[u8]) -> Vec<u8> {
-        let body = [&kind[..], data].concat();
-        [
-            &u32::try_from(data.len()).expect("short").to_be_bytes()[..],
-            &body,
-            &atomos_crc::IEEE.checksum(&body).to_be_bytes(),
-        ]
-        .concat()
+        atomos_png::framed(kind, data).expect("a chunk")
     }
 
     fn png(middle: &[Vec<u8>]) -> Vec<u8> {

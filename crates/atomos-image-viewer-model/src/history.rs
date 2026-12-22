@@ -86,7 +86,7 @@ mod tests {
 
     fn exposed(stops: f32) -> Edit {
         let mut edit = Edit::default();
-        edit.light.exposure = stops;
+        edit.adjustments.light.exposure = stops;
         edit
     }
 

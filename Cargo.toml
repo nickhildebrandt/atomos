@@ -107,6 +107,7 @@ members = [
     "crates/atomos-console",
     "crates/atomos-image-viewer-model",
     "crates/atomos-crc",
+    "crates/atomos-png",
     "crates/atomos-camera-model",
     "crates/atomos-camera",
     "crates/atomos-syscall-process",
@@ -319,6 +320,7 @@ atomos-frametrace = { path = "crates/atomos-frametrace", version = "0.1.0" }
 atomos-gettext = { path = "crates/atomos-gettext", version = "0.1.0" }
 atomos-graph = { path = "crates/atomos-graph", version = "0.1.0" }
 atomos-crc = { path = "crates/atomos-crc", version = "0.1.0" }
+atomos-png = { path = "crates/atomos-png", version = "0.1.0" }
 atomos-graphics = { path = "crates/atomos-graphics", version = "0.1.0" }
 atomos-hardware = { path = "crates/atomos-hardware", version = "0.1.0" }
 atomos-https = { path = "crates/atomos-https", version = "0.1.0" }

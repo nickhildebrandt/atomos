@@ -210,7 +210,7 @@ impl Record {
 pub fn read(input: &[u8]) -> Result<Record, Error> {
     let found = if input.starts_with(&jpeg::START) {
         jpeg::read(input)?
-    } else if input.starts_with(&png::SIGNATURE) {
+    } else if input.starts_with(&atomos_png::SIGNATURE) {
         png::read(input)?
     } else if input.starts_with(b"II*\0") || input.starts_with(b"MM\0*") {
         Found {
