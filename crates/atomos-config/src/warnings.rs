@@ -395,6 +395,11 @@ entries! {
     /// 0201, the owner's P-1).
     LOCATION_ON_GOOGLE_MAPS_ONLY = "location-on-google-maps-only", Sense, Held(Low), Configuration, None,
         "Google's terms allow the positions it finds on Google's maps alone";
+    /// A test of the project's that asks exactly what a claim atomos derives
+    /// asks (Q-566: every property tested once; decision 0277 §9): a
+    /// repetition, with no bearing on security, reliability or correctness.
+    TEST_REPEATS_A_CLAIM = "test-repeats-a-claim", Sense, Information, Configuration, None,
+        "A test asks exactly what a claim atomos derives asks";
     /// A network without `socket:`, whose socket only the installer knows:
     /// about the build run, which was given no machine's settings to bind
     /// it -- the installer's settings, or `--settings`, end it -- never
@@ -975,9 +980,10 @@ pub fn acknowledged(path: &str, config: &crate::schema::Config) -> Result<(), cr
     )
 }
 
-/// Every finding the configuration raises by itself: its caveats, and what
-/// it says that nothing builds yet -- what `validate` and `build` hold it
-/// to before anything is built.
+/// Every finding the configuration raises by itself: its caveats, what it
+/// says that nothing builds yet -- what `validate` and `build` hold it to
+/// before anything is built -- and the information that a test of its own
+/// repeats a derived claim.
 #[must_use]
 pub fn of_the_configuration(config: &crate::schema::Config) -> Vec<Warning> {
     crate::risk::judged(
@@ -989,6 +995,7 @@ pub fn of_the_configuration(config: &crate::schema::Config) -> Vec<Warning> {
                     .iter()
                     .map(crate::unbuilt::Unbuilt::warning),
             )
+            .chain(crate::coverage::repeated(config))
             .collect(),
     )
 }

@@ -12,6 +12,7 @@ use atomos_output::{Outcome, Output};
 use atomos_test_world::answer::Speaker;
 
 use super::breaking::A_TEST;
+use super::connections::Windows;
 use super::record::Listening;
 use super::report::{Answer, Broken};
 use super::running::WIRES;
@@ -32,25 +33,78 @@ pub(super) fn operators_step(
         .map(|_| route.add_timed(ASKING_THE_OPERATOR_S, OPERATOR_TESTS))
 }
 
+/// A telling of what the prober answers.
+type ByTheProber<'a> = Telling<'a, fn(&str) -> Option<Told>>;
+
+/// How the operator's tests asked once on the prober's line are told and
+/// kept: at the first boot, counted with the boot's claims, heard by the
+/// run's record where one listens, and drawn into the windows of the
+/// captures the run keeps; on the breaking run, none of these.
+pub(super) struct Asking<'a> {
+    /// How many claims of how many are told, where they are counted.
+    counting: Option<&'a Counting>,
+    /// The run's record, where a report is asked for.
+    listening: Option<Listening<'a>>,
+    /// Where the captures of the machine's cards stood around each test.
+    windows: Option<&'a mut Windows>,
+}
+
+impl<'a> Asking<'a> {
+    /// The first boot's: each test counted by `counting`, heard by
+    /// `listening` and drawn into `windows`.
+    pub(super) fn first(
+        counting: &'a Counting,
+        listening: Option<Listening<'a>>,
+        windows: &'a mut Windows,
+    ) -> Self {
+        Self {
+            counting: Some(counting),
+            listening,
+            windows: Some(windows),
+        }
+    }
+
+    /// The breaking run's: the tests asked as at the first boot, and none
+    /// counted, heard or drawn.
+    pub(super) fn again() -> Self {
+        Self {
+            counting: None,
+            listening: None,
+            windows: None,
+        }
+    }
+
+    /// The telling of the prober's answers on `output` this asks for, and
+    /// the windows the tests are drawn into, where any are.
+    fn told(self, output: &'a Output) -> (ByTheProber<'a>, Option<&'a mut Windows>) {
+        let by_the_prober: fn(&str) -> Option<Told> = |line| answer_told(line, Speaker::Prober);
+        let telling = Telling::new(output, by_the_prober).listened(self.listening);
+        let telling = match self.counting {
+            Some(counting) => telling.counted(counting),
+            None => telling,
+        };
+        (telling, self.windows)
+    }
+}
+
 /// The operator's tests the image's daemon left to the prober (Q-186),
 /// asked on the prober's line once each -- now that the machine has answered
 /// for itself, which is when it has come up: the lines the prober answered
-/// them with, each told as it comes.
-pub(super) fn asked_once(
-    output: &Output,
+/// them with, each told as it comes, and, as `asking` says, counted, heard
+/// and drawn into the windows of the machine's captures.
+pub(super) fn asked_once<'a>(
+    output: &'a Output,
     prober: &mut qemu::Running,
     image_said: &str,
-    (counting, listening): (Option<&Counting>, Option<Listening<'_>>),
+    asking: Asking<'a>,
 ) -> Result<String, Error> {
-    let mut telling =
-        Telling::new(output, |line: &str| answer_told(line, Speaker::Prober)).listened(listening);
-    if let Some(counting) = counting {
-        telling = telling.counted(counting);
-    }
+    let (mut telling, mut windows) = asking.told(output);
     let mut said = String::new();
     for id in report::left_to_the_prober(image_said) {
-        let line = prober.told(&format!("ask {id}"), A_TEST, |line| {
-            report::answered(line, Speaker::Prober).is_some_and(|claim| claim.id == id)
+        let line = Windows::around_any(windows.as_deref_mut(), &id, || {
+            prober.told(&format!("ask {id}"), A_TEST, |line| {
+                report::answered(line, Speaker::Prober).is_some_and(|claim| claim.id == id)
+            })
         })?;
         said.push_str(&line);
         said.push('\n');
@@ -251,6 +305,8 @@ pub(super) fn last_said(
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeMap;
+
     use atomos_test_world::answer::Speaker;
 
     #[test]
@@ -271,6 +327,26 @@ mod tests {
              a:two [a:2]\tno\nTESTD ok a:three [a:3]\n",
         );
         assert_eq!(counting.told.get(), 3);
+    }
+
+    #[test]
+    fn the_first_boot_s_tests_are_counted_and_drawn_and_the_breaking_run_s_neither() {
+        // Technique: partition -- the first boot and the breaking run.
+        // Oracle: round 15's 3.2 (each claim counted once as it is told)
+        // and decision 0277 §9 (the first boot's tests drawn into the
+        // windows of its captures; the breaking run's not).
+        let output = atomos_output::Output::new(false);
+        let counting = super::Counting::said(&output, 2);
+        let mut windows = super::Windows::default();
+        let (mut telling, drawn) =
+            super::Asking::first(&counting, None, &mut windows).told(&output);
+        telling.heard("TESTD probed ok tests:web [tests:1]\n");
+        assert_eq!(counting.told.get(), 1);
+        assert!(drawn.is_some());
+        let (mut telling, drawn) = super::Asking::again().told(&output);
+        telling.heard("TESTD probed ok tests:mail [tests:2]\n");
+        assert_eq!(counting.told.get(), 1);
+        assert!(drawn.is_none() && telling.counting.is_none() && telling.listening.is_none());
     }
 
     #[test]
@@ -345,5 +421,27 @@ mod tests {
         // And without a reason, as an older daemon says it, nothing beside it.
         let told = super::broken_told("TESTD broken failed a:two [a:2]").expect("a line");
         assert_eq!((told.outcome, told.why.as_str()), (Outcome::Held, ""));
+    }
+
+    #[test]
+    fn the_machines_answer_every_claim_but_those_left_out_and_those_the_run_answers() {
+        // Technique: equivalence partitioning over a claim -- one a machine
+        // answers, one left out, the wires' that the run answers from its
+        // captures, and a file the build wrote. Oracle: round 15's 3.2, the
+        // count `answered_by_the_machines` documents.
+        let claims = format!(
+            "base:a/one\t1\tbase\tfile-contains\t/etc/a\ta\n\
+             base:a/two\t2\tbase\tfile-contains\t/etc/b\tb\n\
+             {}\t3\tbase\tcaptured\n\
+             base:a/three\t4\tbase\tartefact\tbill.json\n",
+            super::WIRES
+        );
+        let carried = super::super::tests::wired("", &claims, Vec::new());
+        let left = BTreeMap::from([("base:a/two".to_owned(), "--leave-out base:a/two".to_owned())]);
+        assert_eq!(super::answered_by_the_machines(&carried, &left), 1);
+        assert_eq!(
+            super::answered_by_the_machines(&carried, &BTreeMap::new()),
+            2
+        );
     }
 }

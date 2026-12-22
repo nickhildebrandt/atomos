@@ -14,7 +14,9 @@ use atomos_test_world::answer::Speaker;
 use super::booting::{refusals, starting_the_prober};
 use super::record::Listening;
 use super::report::{Answer, Broken, BrokenClaim};
-use super::telling::{Counting, Telling, asked_once, broken_told, last_said, operators_step};
+use super::telling::{
+    Asking, Counting, Telling, asked_once, broken_told, last_said, operators_step,
+};
 use super::{
     ANSWERING, ASKED_INSIDE, ASKED_OUTSIDE, BREAKING, BROKEN, Carried, MACHINE_STARTED,
     PROBER_STARTED, PROBING, STANDING, qemu, report,
@@ -87,7 +89,7 @@ pub(super) fn broken_by(
     let prober_said = match (testing, prober_running.as_mut()) {
         (Some(step), Some(prober)) => {
             let asked = route.run(step, || {
-                asked_once(output, prober, &image_said, (None, None))
+                asked_once(output, prober, &image_said, Asking::again())
             })?;
             prober_said + &asked
         }

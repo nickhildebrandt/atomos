@@ -304,6 +304,7 @@ dependencies = [
  "atomos-yaml",
  "hex",
  "serde",
+ "serde_json",
  "thiserror",
 ]
 

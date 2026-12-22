@@ -16,6 +16,7 @@ use atomos_secret::SecretBox;
 use atomos_test_world::answer::Speaker;
 
 use super::building::fitted_for_a_test;
+use super::connections::Windows;
 use super::disturbing::{Disturbance, Disturbed, Machines};
 use super::handing::{aired, handed, opened};
 use super::impairment::Conditions;
@@ -23,7 +24,7 @@ use super::qemu::Running;
 use super::record::Listening;
 use super::report::Answer;
 use super::telling::{
-    Counting, answer_told, answered_by_the_machines, answers_of, asked_once, last_said,
+    Asking, Counting, answer_told, answered_by_the_machines, answers_of, asked_once, last_said,
     operators_step,
 };
 use super::{
@@ -819,6 +820,16 @@ fn failed(said: &str, speaker: Speaker) -> bool {
         .any(|claim| matches!(claim.answer, Answer::Failed(_)))
 }
 
+/// Whether the run disturbs the machine: where `disturbing` asks it to,
+/// once every claim held, by the image and by the prober (Q-187) -- a
+/// machine whose claims did not all hold fails as it is, and disturbing it
+/// would say nothing more.
+fn disturbs(disturbing: &[Disturbance], (image_said, prober_said): (&str, &str)) -> bool {
+    !disturbing.is_empty()
+        && !failed(image_said, Speaker::Machine)
+        && !failed(prober_said, Speaker::Prober)
+}
+
 /// The prober started, once it says it stands on its wires.
 fn standing_prober(prober: &qemu::Machine<'_>, run: &Path) -> Result<Running, Error> {
     let mut running = prober.start(run, run)?;
@@ -853,12 +864,13 @@ fn floods_counted(
 
 /// Start both machines, the prober first so that it is on every wire when
 /// the image comes up, and wait for what each says: the image's answers,
-/// where a daemon in it gives them, and the prober's.
+/// where a daemon in it gives them, and the prober's -- each operator's test
+/// the prober asks drawn into `windows`, where the run keeps its captures.
 pub(super) fn asked_by_both(
     output: &Output,
     (display, disturbing, left): (&str, &[Disturbance], &BTreeMap<String, String>),
     carried: &Carried,
-    run: &Path,
+    (run, windows): (&Path, &mut Windows),
     (image, prober): (&qemu::Machine<'_>, Option<&qemu::Machine<'_>>),
     (dialled, links): (
         &[(&str, &atomos_provider_simulator::Concentrator)],
@@ -919,7 +931,8 @@ pub(super) fn asked_by_both(
     let prober_said = match (testing, prober_running.as_mut()) {
         (Some(step), Some(prober)) => {
             let asked = route.run(step, || {
-                asked_once(output, prober, &image_said, (Some(&counting), listening))
+                let asking = Asking::first(&counting, listening, windows);
+                asked_once(output, prober, &image_said, asking)
             })?;
             prober_said + &asked
         }
@@ -934,14 +947,7 @@ pub(super) fn asked_by_both(
         }
         _ => prober_said,
     };
-    // Disturbed once every claim held (Q-187): a machine whose claims did not
-    // all hold fails as it is, and disturbing it would say nothing more.
-    let disturbed = if disturbing.is_empty()
-        || failed(&image_said, Speaker::Machine)
-        || failed(&prober_said, Speaker::Prober)
-    {
-        Vec::new()
-    } else {
+    let disturbed = if disturbs(disturbing, (&image_said, &prober_said)) {
         disturbing::disturbed(
             output,
             display,
@@ -957,6 +963,8 @@ pub(super) fn asked_by_both(
             &disturbing::Held::of(&image_said, &prober_said),
             disturbing,
         )?
+    } else {
+        Vec::new()
     };
     // Last: what AppArmor refused at any time of the run, the prober's
     // traffic and every disturbance included.
@@ -1595,6 +1603,13 @@ mod tests {
         assert!(!super::failed(held, Speaker::Machine));
         assert!(super::failed(held, Speaker::Prober));
         assert!(!super::failed("", Speaker::Machine));
+        let time = [super::Disturbance::Time];
+        let all_held = "TESTD ok system:hostname/live [hostname:4]\n";
+        assert!(super::disturbs(&time, (all_held, "")));
+        let failed = "TESTD failed system:hostname/live [hostname:4]\tno\n";
+        assert!(!super::disturbs(&time, (failed, "")));
+        assert!(!super::disturbs(&time, (all_held, held)));
+        assert!(!super::disturbs(&[], (all_held, "")));
     }
 
     #[test]
