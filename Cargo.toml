@@ -130,6 +130,9 @@ members = [
     "crates/atomos-notifications",
     "crates/atomos-secret-service",
     "crates/atomos-settingsd",
+    "crates/atomos-document-scanner-model",
+    "crates/atomos-scanner-interface",
+    "crates/atomos-document-scanner",
 ]
 # The fuzz targets build with AFL's instrumentation, which the rest of the tree
 # must not inherit. They are a project of their own, built by the fuzz stage.
@@ -380,6 +383,7 @@ atomos-qemu = { path = "crates/atomos-qemu", version = "0.1.0" }
 atomos-removal = { path = "crates/atomos-removal", version = "0.1.0" }
 atomos-revision = { path = "crates/atomos-revision", version = "0.1.0" }
 atomos-scan = { path = "crates/atomos-scan", version = "0.1.0" }
+atomos-scand = { path = "crates/atomos-scand", version = "0.1.0" }
 atomos-settings = { path = "crates/atomos-settings", version = "0.1.0" }
 atomos-shell-model = { path = "crates/atomos-shell-model", version = "0.1.0" }
 atomos-syscall = { path = "crates/atomos-syscall", version = "0.1.0" }
@@ -392,6 +396,8 @@ atomos-textdomain = { path = "crates/atomos-textdomain", version = "0.1.0" }
 atomos-text-editor-model = { path = "crates/atomos-text-editor-model", version = "0.1.0" }
 atomos-files-model = { path = "crates/atomos-files-model", version = "0.1.0" }
 atomos-files-thumbnailer = { path = "crates/atomos-files-thumbnailer", version = "0.1.0" }
+atomos-document-scanner-model = { path = "crates/atomos-document-scanner-model", version = "0.1.0" }
+atomos-scanner-interface = { path = "crates/atomos-scanner-interface", version = "0.1.0" }
 atomos-tui = { path = "crates/atomos-tui", version = "0.1.0" }
 atomos-varlink = { path = "crates/atomos-varlink", version = "0.1.0" }
 atomos-update = { path = "crates/atomos-update", version = "0.1.0" }

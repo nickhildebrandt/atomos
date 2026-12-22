@@ -1,0 +1,180 @@
+Dialog AdwDialog [named]
+  Generic AdwBreakpointBin
+    Generic AdwFloatingSheet
+      Generic GtkWindowHandle
+      Generic AdwGizmo
+        Generic AdwBreakpointBin
+          Group AdwToolbarView
+            Group AdwPreferencesPage [described]
+              Generic GtkScrolledWindow
+                Generic GtkViewport
+                  Group AdwClamp
+                    Generic GtkBox
+                      Group AdwPreferencesGroup
+                        Generic GtkBox
+                          Generic GtkBox
+                            Generic GtkBox
+                              Label GtkLabel "General" [named]
+                          Generic GtkBox
+                            List GtkListBox [named] [described]
+                              ListItem AdwActionRow [named] [described]
+                                Generic GtkBox
+                                  Generic GtkBox
+                                    Label GtkLabel "Show Help" [named]
+                                  Generic GtkBox
+                                    Generic GtkBox
+                                      Label GtkLabel "F1" [named]
+                              ListItem AdwActionRow [named] [described]
+                                Generic GtkBox
+                                  Generic GtkBox
+                                    Label GtkLabel "Open Menu" [named]
+                                  Generic GtkBox
+                                    Generic GtkBox
+                                      Label GtkLabel "F10" [named]
+                              ListItem AdwActionRow [named] [described]
+                                Generic GtkBox
+                                  Generic GtkBox
+                                    Label GtkLabel "Show Preferences" [named]
+                                  Generic GtkBox
+                                    Generic GtkBox
+                                      Label GtkLabel "Ctrl+," [named]
+                              ListItem AdwActionRow [named] [described]
+                                Generic GtkBox
+                                  Generic GtkBox
+                                    Label GtkLabel "Keyboard Shortcuts" [named]
+                                  Generic GtkBox
+                                    Generic GtkBox
+                                      Label GtkLabel "Ctrl+?" [named]
+                              ListItem AdwActionRow [named] [described]
+                                Generic GtkBox
+                                  Generic GtkBox
+                                    Label GtkLabel "Close Window" [named]
+                                  Generic GtkBox
+                                    Generic GtkBox
+                                      Label GtkLabel "Ctrl+W" [named]
+                              ListItem AdwActionRow [named] [described]
+                                Generic GtkBox
+                                  Generic GtkBox
+                                    Label GtkLabel "Quit" [named]
+                                  Generic GtkBox
+                                    Generic GtkBox
+                                      Label GtkLabel "Ctrl+Q" [named]
+                      Group AdwPreferencesGroup
+                        Generic GtkBox
+                          Generic GtkBox
+                            Generic GtkBox
+                              Label GtkLabel "Scanning" [named]
+                          Generic GtkBox
+                            List GtkListBox [named] [described]
+                              ListItem AdwActionRow [named] [described]
+                                Generic GtkBox
+                                  Generic GtkBox
+                                    Label GtkLabel "Scan a Single Page" [named]
+                                  Generic GtkBox
+                                    Generic GtkBox
+                                      Label GtkLabel "Ctrl+1" [named]
+                              ListItem AdwActionRow [named] [described]
+                                Generic GtkBox
+                                  Generic GtkBox
+                                    Label GtkLabel "Scan all Pages From Document Feeder" [named]
+                                  Generic GtkBox
+                                    Generic GtkBox
+                                      Label GtkLabel "Ctrl+F" [named]
+                              ListItem AdwActionRow [named] [described]
+                                Generic GtkBox
+                                  Generic GtkBox
+                                    Label GtkLabel "Scan Continuously From Flatbed Scanner" [named]
+                                  Generic GtkBox
+                                    Generic GtkBox
+                                      Label GtkLabel "Ctrl+M" [named]
+                              ListItem AdwActionRow [named] [described]
+                                Generic GtkBox
+                                  Generic GtkBox
+                                    Label GtkLabel "Stop Scan in Progress" [named]
+                                  Generic GtkBox
+                                    Generic GtkBox
+                                      Label GtkLabel "Escape" [named]
+                      Group AdwPreferencesGroup
+                        Generic GtkBox
+                          Generic GtkBox
+                            Generic GtkBox
+                              Label GtkLabel "Document Modification" [named]
+                          Generic GtkBox
+                            List GtkListBox [named] [described]
+                              ListItem AdwActionRow [named] [described]
+                                Generic GtkBox
+                                  Generic GtkBox
+                                    Label GtkLabel "Move Page Left" [named]
+                                  Generic GtkBox
+                                    Generic GtkBox
+                                      Label GtkLabel "<" [named]
+                              ListItem AdwActionRow [named] [described]
+                                Generic GtkBox
+                                  Generic GtkBox
+                                    Label GtkLabel "Move Page Right" [named]
+                                  Generic GtkBox
+                                    Generic GtkBox
+                                      Label GtkLabel ">" [named]
+                              ListItem AdwActionRow [named] [described]
+                                Generic GtkBox
+                                  Generic GtkBox
+                                    Label GtkLabel "Rotate Page to the Left (Anti-Clockwise)" [named]
+                                  Generic GtkBox
+                                    Generic GtkBox
+                                      Label GtkLabel "[" [named]
+                              ListItem AdwActionRow [named] [described]
+                                Generic GtkBox
+                                  Generic GtkBox
+                                    Label GtkLabel "Rotate Page to the Right (Clockwise)" [named]
+                                  Generic GtkBox
+                                    Generic GtkBox
+                                      Label GtkLabel "]" [named]
+                              ListItem AdwActionRow [named] [described]
+                                Generic GtkBox
+                                  Generic GtkBox
+                                    Label GtkLabel "Delete Page" [named]
+                                  Generic GtkBox
+                                    Generic GtkBox
+                                      Label GtkLabel "Delete" [named]
+                      Group AdwPreferencesGroup
+                        Generic GtkBox
+                          Generic GtkBox
+                            Generic GtkBox
+                              Label GtkLabel "Document Management" [named]
+                          Generic GtkBox
+                            List GtkListBox [named] [described]
+                              ListItem AdwActionRow [named] [described]
+                                Generic GtkBox
+                                  Generic GtkBox
+                                    Label GtkLabel "Start new Document" [named]
+                                  Generic GtkBox
+                                    Generic GtkBox
+                                      Label GtkLabel "Ctrl+N" [named]
+                              ListItem AdwActionRow [named] [described]
+                                Generic GtkBox
+                                  Generic GtkBox
+                                    Label GtkLabel "Save Scanned Document" [named]
+                                  Generic GtkBox
+                                    Generic GtkBox
+                                      Label GtkLabel "Ctrl+S" [named]
+                Scrollbar GtkScrollbar
+                  Generic GtkRange
+                    None GtkGizmo
+                      Generic GtkGizmo
+            Group GtkRevealer
+              Generic GtkWindowHandle
+                Generic GtkBox
+                  Group AdwHeaderBar
+                    Generic GtkWindowHandle
+                      Generic GtkCenterBox
+                        Generic AdwGizmo
+                        Generic AdwBin
+                          Label GtkLabel "Keyboard Shortcuts" [named]
+                        Generic AdwGizmo
+                          Generic GtkBox
+                            Group AdwSheetControls
+                              Button GtkButton [named] [described]
+                                Presentation GtkImage
+            Group GtkRevealer
+              Generic GtkWindowHandle
+                Generic GtkBox

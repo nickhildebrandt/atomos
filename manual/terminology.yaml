@@ -159,6 +159,16 @@
   also: [GNOME Text Editor]
   exact: true
 
+- term: Document Scanner
+  definition: The atomos Desktop's app that scans paper with a network scanner, through the scan service, and saves it as a PDF or as pictures, rewritten in Rust from GNOME's.
+  also: [GNOME Document Scanner, Simple Scan]
+  exact: true
+
+- term: eSCL
+  definition: The protocol of HTTP requests in which a network scanner says what it can do and sends the pages it scans, also called AirScan and Mopria.
+  also: [AirScan, Mopria]
+  exact: true
+
 # The Foundations: Linux from the ground up.
 - term: D-Bus
   definition: The message bus over which the programs of a Linux system call each other's methods and receive each other's signals, through one broker per bus.

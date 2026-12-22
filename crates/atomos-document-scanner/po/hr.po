@@ -1,0 +1,712 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-document-scanner\n"
+"PO-Revision-Date: 2022-09-22 12:29+0200\n"
+"Last-Translator: gogo\n"
+"Language-Team: Croatian\n"
+"Language: hr\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2);\n"
+
+#. Preferences Dialog: Section label for scanning settings
+msgid "Scanning"
+msgstr "Skeniranje"
+
+#. Label beside scan side combo box
+msgid "Scan _Sides"
+msgstr "Stranica _skeniranja"
+
+#. Preferences Dialog: the front side of a page alone
+msgid "Front"
+msgstr "Prednja"
+
+#. Preferences Dialog: both sides of a page, where the feeder turns it
+msgid "Both"
+msgstr "Obje"
+
+#. Label beside page size combo box
+msgid "_Page Size"
+msgstr "_Veličina stranice"
+
+#. Combo box value for automatic paper size
+msgid "Automatic"
+msgstr "Automatska"
+
+#. Label beside page delay scale
+msgid "_Delay in Seconds"
+msgstr "_Odgoda u sekundama"
+
+#. Provides context for the page delay scale
+msgid "Interval to scan multiple pages"
+msgstr "Razdoblje skeniranja višestrukih stranica"
+
+#. Preferences Dialog: Section label for quality settings
+msgid "Quality"
+msgstr "Kvaliteta"
+
+#. Label beside scan resolution combo box
+msgid "_Text Resolution"
+msgstr "_Razlučivost teksta"
+
+#. Label beside scan resolution combo box
+msgid "_Image Resolution"
+msgstr "_Razlučivost slike"
+
+#. Label beside compression scale
+msgid "Compression"
+msgstr ""
+
+#. Radio button for no crop
+msgid "_None"
+msgstr "_Ništa"
+
+#. Radio button for cropping page to A4 size
+msgid "A_4"
+msgstr "A_4"
+
+#. Radio button for cropping page to A5 size
+msgid "A_5"
+msgstr "A_5"
+
+#. Radio button for cropping page to A6 size
+msgid "A_6"
+msgstr ""
+
+#. Radio button for cropping page to US letter size
+msgid "_Letter"
+msgstr "_Pismo"
+
+#. Radio button for cropping to page to US legal size
+msgid "Le_gal"
+msgstr "Pr_avno"
+
+#. Radio button for cropping page to 4x6 inch
+msgid "4×6"
+msgstr "4×6"
+
+#. Radio button for cropping page to A3
+msgid "A_3"
+msgstr "A_3"
+
+#. Radio button for cropping to custom page size
+msgid "_Custom"
+msgstr "_Prilagođeno"
+
+#. Menu item to rotate the crop area
+msgid "_Rotate Crop"
+msgstr "_Zakreni isječak"
+
+msgid "_Single Page"
+msgstr "_Jednu stranicu"
+
+msgid "All Pages From _Feeder"
+msgstr "Sve stranice iz _uvlakača"
+
+msgid "_Multiple Pages From Flatbed"
+msgstr "_Višestruke stranice iz plošnog skenera"
+
+msgid "_Text"
+msgstr "_Tekst"
+
+msgid "_Image"
+msgstr "_Sliku"
+
+msgid "_New Document"
+msgstr "_Novi dokument"
+
+msgctxt "menu"
+msgid "_Reorder Pages…"
+msgstr ""
+
+#. Title of scan window
+msgid "Document Scanner"
+msgstr "Skener dokumenta"
+
+#. Tooltip for stop button
+msgid "Stop"
+msgstr ""
+
+msgid "S_top"
+msgstr "Z_austavi"
+
+msgid "Scan Options"
+msgstr ""
+
+msgid "_Scan"
+msgstr "_Skeniraj"
+
+msgid "Main Menu"
+msgstr ""
+
+msgid "Export"
+msgstr ""
+
+msgid "Scanner"
+msgstr ""
+
+msgid "Refresh Device List"
+msgstr ""
+
+msgid "Pages"
+msgstr ""
+
+msgid "Rotate Left (counter-clockwise)"
+msgstr ""
+
+msgid "Rotate Right (clockwise)"
+msgstr ""
+
+msgid "Crop Selected Page"
+msgstr ""
+
+msgid "Delete Selected Page"
+msgstr ""
+
+msgid "Failed to scan"
+msgstr "Neuspjelo skeniranje"
+
+msgid "Unable to connect to scanner"
+msgstr "Nemoguće povezivanje sa skenerom"
+
+msgid "Unable to start scan"
+msgstr "Nemoguće pokretanje skenera"
+
+msgid "Error communicating with scanner"
+msgstr "Greška pri komunikaciji sa skenerom"
+
+msgid "Document feeder empty"
+msgstr "Uvlakač dokumenata je prazan"
+
+msgid "Failed to save file"
+msgstr "Neuspjelo spremanje datoteke"
+
+#. Translators: %i is the number of a page, counted from one.
+msgid "Unable to encode page %i"
+msgstr "Nemoguće dekôdiranje stranice %i"
+
+msgid "The scan service is not running. Restart the computer; if scanning still fails, ask your administrator to check the scan service."
+msgstr ""
+
+msgid "The scan service answered in a way Document Scanner does not understand. Close Document Scanner and try again; if it fails again, ask your administrator to update the computer."
+msgstr ""
+
+msgid "The scanner was not found again. Check that it is switched on and connected to this network, then refresh the list of scanners."
+msgstr ""
+
+msgid "Another person on this computer is scanning with this scanner. Try again when their scan has finished."
+msgstr ""
+
+msgid "This scanner has not been confirmed yet. Compare the fingerprint shown with the one on the scanner's panel or its own web page, and confirm it only if they are the same."
+msgstr ""
+
+msgid "This scanner shows a different key than the one confirmed before. If it was reset or replaced, compare and confirm its new fingerprint; otherwise do not scan with it, as another device may be answering in its place."
+msgstr ""
+
+msgid "This scanner offers no encrypted connection. Turn on HTTPS in the scanner's own settings, or ask your administrator to allow it as an exception."
+msgstr ""
+
+msgid "The scanner could not be reached. Check that it is switched on and connected to the network, then try again. A scanner that offers only an older encryption needs an exception from your administrator."
+msgstr ""
+
+msgid "The scanner answered in a way no scanner should. Switch it off and on again, then try again."
+msgstr ""
+
+msgid "This scanner cannot scan from there. Choose Single Page to scan from the glass, or All Pages From Feeder to scan from the document feeder."
+msgstr ""
+
+msgid "This scanner cannot scan both sides of a page. Choose the front side only in Preferences."
+msgstr ""
+
+msgid "This scanner does not offer the colour or resolution asked for. Choose another resolution in Preferences, or scan as Text or as Image."
+msgstr ""
+
+msgid "This scanner cannot scan the chosen paper size. Choose Automatic or a smaller size in Preferences."
+msgstr ""
+
+msgid "This scanner offers its pages only in a format that cannot be used. Use another scanner."
+msgstr ""
+
+msgid "The scanner is busy with other work. Wait until it has finished, then scan again."
+msgstr ""
+
+msgid "Put the pages in the document feeder, then scan again; or choose Single Page to scan from the glass."
+msgstr ""
+
+msgid "Paper is jammed in the document feeder. Open the feeder, remove the paper, and scan again."
+msgstr ""
+
+msgid "The document feeder's cover is open. Close it, then scan again."
+msgstr ""
+
+msgid "The document feeder did not take the pages one at a time. Straighten the stack, put it back in the feeder, and scan again."
+msgstr ""
+
+msgid "The scanner is calibrating itself. Wait a moment, then scan again."
+msgstr ""
+
+msgid "The scanner has stopped. Check its panel for a message, then scan again."
+msgstr ""
+
+msgid "The scanner reports a fault. Check its panel for a message, or switch it off and on again, then scan again."
+msgstr ""
+
+msgid "The scan stopped because this computer did not keep up. Close other programs and scan again."
+msgstr ""
+
+msgid "The confirmed scanners cannot be read on this computer, so no scanner is used. Ask your administrator to check the scan service."
+msgstr ""
+
+msgid "The page could not be received completely. Scan it again, at a lower resolution if it is very large."
+msgstr ""
+
+#. Translators: %s is a media type the scanner names, such as image/tiff.
+msgid "The scanner sent the page as %s, which Document Scanner cannot show yet. Use another scanner."
+msgstr ""
+
+msgid "The scanner sent a damaged page. Scan it again; if it is damaged again, switch the scanner off and on."
+msgstr ""
+
+msgid "The page is too large to keep. Scan it again at a lower resolution, chosen in Preferences."
+msgstr ""
+
+msgid "The file could not be written. Choose another folder, or free some space, and save again."
+msgstr ""
+
+msgid "The page could not be encoded in the format chosen. Choose another format, such as PNG, and save again."
+msgstr ""
+
+msgid "Scan a page before saving the document."
+msgstr ""
+
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgid "translator-credits"
+msgstr ""
+"Launchpad Contributions:\n"
+"  gogo https://launchpad.net/~trebelnik-stefina"
+
+msgid "_Preferences"
+msgstr "_Osobitosti"
+
+msgid "_Keyboard Shortcuts"
+msgstr "_Prečaci tipkovnice"
+
+msgid "_Help"
+msgstr "_Priručnik"
+
+msgid "Part of the atomos Desktop."
+msgstr ""
+
+#. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
+msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
+msgstr ""
+
+#. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
+msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
+msgstr ""
+
+#. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
+msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
+msgstr ""
+
+#. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
+msgid "Authors of %s"
+msgstr ""
+
+msgid "GNU General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU General Public License, version 3 or later"
+msgstr ""
+
+msgid "GNU Library General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 2.1 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 3 or later"
+msgstr ""
+
+msgid "Apache License, Version 2.0"
+msgstr ""
+
+msgid "The manual is not installed"
+msgstr ""
+
+msgid "The manual could not be opened"
+msgstr ""
+
+msgid "Operations"
+msgstr ""
+
+msgid "Cancel"
+msgstr "Odustani"
+
+msgid "Finished"
+msgstr ""
+
+msgid "Cancelled"
+msgstr ""
+
+#. Translators: %d is how many operations ended while no window of the app was open
+msgid "%d operation has ended"
+msgid_plural "%d operations have ended"
+msgstr[0] ""
+msgstr[1] ""
+msgstr[2] ""
+
+msgid "Operations are running"
+msgstr ""
+
+msgid "Operation Still Running"
+msgid_plural "Operations Still Running"
+msgstr[0] ""
+msgstr[1] ""
+msgstr[2] ""
+
+msgid "It can keep running after the window closes, and a notification tells when it has ended."
+msgid_plural "They can keep running after the window closes, and a notification tells when they have ended."
+msgstr[0] ""
+msgstr[1] ""
+msgstr[2] ""
+
+msgid "_Keep Running"
+msgstr ""
+
+msgid "_Cancel Operation"
+msgid_plural "_Cancel Operations"
+msgstr[0] ""
+msgstr[1] ""
+msgstr[2] ""
+
+msgid "_Back"
+msgstr ""
+
+msgid "Search"
+msgstr ""
+
+msgid "Location"
+msgstr ""
+
+msgid "View Options"
+msgstr ""
+
+msgid "Make a digital copy of your photos and documents"
+msgstr "Napravite digitalnu kopiju svojih fotografija i dokumenata"
+
+msgid "_About Document Scanner"
+msgstr "_O Skeneru dokumenta"
+
+msgid "Show release version"
+msgstr "Prikaži inačicu izdanja"
+
+msgid "Searching for Scanners…"
+msgstr "Pretraživanje skenera…"
+
+msgid "Ready to Scan"
+msgstr "Spremno za skeniranje"
+
+msgid "No Scanners Detected"
+msgstr "Nema otkrivenih skenera"
+
+msgid "Please check your scanner is connected and powered on"
+msgstr ""
+
+msgid "Scan a Single Page"
+msgstr ""
+
+msgid "Scan Multiple Pages"
+msgstr ""
+
+msgid "Save As…"
+msgstr "Spremi kao…"
+
+msgid "_Save"
+msgstr "_Spremi"
+
+msgid "Scanned Document"
+msgstr "Skenirani dokument"
+
+msgid "PDF (multi-page document)"
+msgstr "PDF (dokument od više stranica)"
+
+msgid "JPEG (compressed)"
+msgstr "JPEG (sažeto)"
+
+msgid "PNG (lossless)"
+msgstr "PNG (bez gubitaka)"
+
+msgid "Document Saved"
+msgstr ""
+
+msgid "Save current document?"
+msgstr "Spremi trenutni dokument?"
+
+msgid "If you don’t save, changes will be permanently lost."
+msgstr "Ako ne spremite, promjene će biti trajno izgubljene."
+
+msgid "Save document before quitting?"
+msgstr "Spremi dokument prije zatvaranja?"
+
+msgid "_Discard Changes"
+msgstr "_Odbaci promjene"
+
+#. Translators: %s is the name of the file that would be replaced.
+msgid "A file named “%s” already exists.  Do you want to replace it?"
+msgstr "Datoteka naziva “%s” već postoji.  Želite li ju zamijeniti?"
+
+msgid "_Replace"
+msgstr "_Zamijeni"
+
+msgid "_Quit without Saving"
+msgstr "_Zatvori bez spremanja"
+
+msgid "_Cancel"
+msgstr "_Odustani"
+
+msgid "_Close"
+msgstr "_Zatvori"
+
+msgid "The scanned document has not been saved"
+msgstr ""
+
+#. Preferences dialog: Label for default resolution in resolution list
+msgid "%d dpi (default)"
+msgstr "%d dpi (zadano)"
+
+#. Preferences dialog: Label for minimum resolution in resolution list
+msgid "%d dpi (draft)"
+msgstr "%d dpi (skica)"
+
+#. Preferences dialog: Label for maximum resolution in resolution list
+msgid "%d dpi (high resolution)"
+msgstr "%d dpi (visoka razlučivost)"
+
+#. Preferences dialog: Label for resolution value in resolution list (dpi = dots per inch)
+msgid "%d dpi"
+msgstr "%d dpi"
+
+msgid "Minimum size"
+msgstr "Najmanja veličina"
+
+msgid "Full detail"
+msgstr "Potpuni detalji"
+
+msgctxt "dialog title"
+msgid "Reorder Pages"
+msgstr "Preslaganje stranica"
+
+msgid "Combine sides"
+msgstr "Kombiniraj strane"
+
+msgid "Combine sides (reverse)"
+msgstr "Kombiniraj strane (obrnuto)"
+
+msgid "Flip odd pages upside-down"
+msgstr "Okreni neparne stranice naopako"
+
+msgid "Flip even pages upside-down"
+msgstr "Okreni parne stranice naopako"
+
+msgid "Reverse"
+msgstr "Obrnuto"
+
+msgid "This scanner sends compressed pages only: fine detail may be lost"
+msgstr ""
+
+msgid "Confirm the Scanner"
+msgstr ""
+
+#. Translators: %1$s is the scanner's name, %2$s the SHA-256 fingerprint of its certificate, %3$s that of its public key, each in colon-separated hexadecimal.
+msgid ""
+"Compare these fingerprints with the ones “%1$s” shows on its panel or its own web page. Confirm only if one of them is the same.\n"
+"\n"
+"Certificate (SHA-256): %2$s\n"
+"\n"
+"Public key (SHA-256): %3$s"
+msgstr ""
+
+msgid "C_onfirm"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Općenito"
+
+msgctxt "shortcut window"
+msgid "Scanning"
+msgstr "Skeniraj"
+
+msgctxt "shortcut window"
+msgid "Document Modification"
+msgstr "Promjena dokumenta"
+
+msgctxt "shortcut window"
+msgid "Document Management"
+msgstr "Upravljanje dokumentima"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Open Menu"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Zatvori"
+
+msgctxt "shortcut window"
+msgid "Scan a Single Page"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Scan all Pages From Document Feeder"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Scan Continuously From Flatbed Scanner"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Stop Scan in Progress"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Move Page Left"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Move Page Right"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Rotate Page to the Left (Anti-Clockwise)"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Rotate Page to the Right (Clockwise)"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Delete Page"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Start new Document"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Save Scanned Document"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr ""
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "scan;scanner;flatbed;adf;"
+msgstr "skeniraj;skener;plosnat;adf;"
+
+msgid "A really easy way to scan both text and images. You can crop out the bad parts of an image and rotate it if it is the wrong way round. You can save your scans as a PDF document or as JPEG or PNG images."
+msgstr ""
+
+msgid "This app scans through the atomos scan service, from network scanners that speak eSCL (AirScan)."
+msgstr ""
+
+msgid "Device to scan from"
+msgstr "Uređaj za skeniranje"
+
+msgid "The scan service's id of the scanner last scanned from."
+msgstr ""
+
+msgid "Type of document being scanned"
+msgstr "Vrsta dokumenat koji se skenira"
+
+msgid "Type of document being scanned. This setting decides on the scan resolution and colors."
+msgstr ""
+
+msgid "Width of paper in tenths of a mm"
+msgstr "Širina papira u desetinkama milimetra"
+
+msgid "The width of the paper in tenths of a mm (or 0 for automatic paper detection)."
+msgstr "Širina papira u desetinkama milimetra (ili 0 za automatsko prepoznavanje papira)."
+
+msgid "Height of paper in tenths of a mm"
+msgstr "Visina papira u desetinkama milimetra"
+
+msgid "The height of the paper in tenths of a mm (or 0 for automatic paper detection)."
+msgstr "Visina papira u desetinkama milimetra (ili 0 za automatsko prepoznavanje papira)."
+
+msgid "Resolution for text scans"
+msgstr "Razlučivost skeniranja teksta"
+
+msgid "The resolution in dots-per-inch to use when scanning text."
+msgstr "Razlučivost u točkama po inču pri skeniranju teksta."
+
+msgid "Resolution for image scans"
+msgstr "Razlučivost skeniranja slika"
+
+msgid "The resolution in dots-per-inch to use when scanning images."
+msgstr "Razlučivost u točkama po inču pri skeniranju slika."
+
+msgid "Page side to scan"
+msgstr "Stranica lista za skeniranje"
+
+msgid "The page side to scan."
+msgstr "Stranica lista za skeniranje."
+
+msgid "Delay in millisecond between pages"
+msgstr "Odgoda u milisekundama između stranica"
+
+msgid "When scanning multiple pages, the delay in milliseconds between pages."
+msgstr ""
+
+msgid "Directory to save files to"
+msgstr "Mapa za spremanje datoteka"
+
+msgid "The directory to save files to. Defaults to the documents directory if unset."
+msgstr "Mapa za spremanje datoteka. Ako nije postavljeno, koristi se mapa dokumenata."
+
+msgid "File format that is used for saving image files"
+msgstr "Datotečni format koji se koristi za spremanje slikovnih datoteka"
+
+msgid "MIME type of the format which should be used by default, when saving image files."
+msgstr ""
+
+msgid "Quality value to use for JPEG compression"
+msgstr "Vrijednost kvalitetete pri JPEG sažimanju"
+
+msgid "Quality value to use for JPEG compression."
+msgstr "Vrijednost kvalitetete pri JPEG sažimanju."
+
+msgid "Window width"
+msgstr ""
+
+msgid "The width of the main window when it was last closed, not maximised; -1 where it was never closed."
+msgstr ""
+
+msgid "Window height"
+msgstr ""
+
+msgid "The height of the main window when it was last closed, not maximised; -1 where it was never closed."
+msgstr ""
+
+msgid "Window maximized"
+msgstr ""
+
+msgid "Whether the main window was maximised when it was last closed."
+msgstr ""

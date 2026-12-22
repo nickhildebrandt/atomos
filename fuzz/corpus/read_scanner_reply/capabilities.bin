@@ -1,0 +1,1 @@
+{"parameters":{"makeAndModel":"M","sources":[{"input":"feeder","duplex":true,"modes":["greyscale8"],"resolutions":[300],"minWidth":16,"maxWidth":2550,"minHeight":16,"maxHeight":4200,"formats":["image/png"],"lossless":true}]}}

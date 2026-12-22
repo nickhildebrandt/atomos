@@ -298,6 +298,12 @@ atomos-escl = { path = "../crates/atomos-escl" }
 atomos-mdns = { path = "../crates/atomos-mdns" }
 # A call on the scan service's socket (`read_scanner_call`, decision 0224).
 atomos-scand = { path = "../crates/atomos-scand" }
+# The Document Scanner's draft index (`read_document_scanner_draft`) and a
+# page a scanner sent, decoded (`decode_scanned_page`).
+atomos-document-scanner-model = { path = "../crates/atomos-document-scanner-model" }
+# The scan service's replies as the Document Scanner reads them
+# (`read_scanner_reply`).
+atomos-scanner-interface = { path = "../crates/atomos-scanner-interface" }
 # atomos's own YAML reader: its events, its typed reading and its places
 # (`read_yaml`), and the judge the editor's target holds the editor to
 # (`edit`), independent of the editor's model of the text.
@@ -1035,6 +1041,18 @@ path = "targets/read_mdns_message.rs"
 [[bin]]
 name = "read_scanner_call"
 path = "targets/read_scanner_call.rs"
+
+[[bin]]
+name = "read_scanner_reply"
+path = "targets/read_scanner_reply.rs"
+
+[[bin]]
+name = "read_document_scanner_draft"
+path = "targets/read_document_scanner_draft.rs"
+
+[[bin]]
+name = "decode_scanned_page"
+path = "targets/decode_scanned_page.rs"
 
 [[bin]]
 name = "read_location"

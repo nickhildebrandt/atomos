@@ -1,0 +1,354 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- Ported from GNOME Document Scanner's data/ui/app-window.ui (main at 8c65342): the
+     header's Stop, Scan and scan options at the start, Save and the main menu at the
+     end; the status page that searches for scanners and lets one be chosen; and the
+     document: its pages side by side above the action bar of the page selected. The
+     crop is a menu of the action bar's, as upstream's context menu has it, and its
+     edges and middle are dragged on the page. A banner says where the scanner compresses
+     every page with loss (SC-11). The window works down to 360x294. -->
+<interface domain="atomos-document-scanner">
+  <requires lib="gtk" version="4.18"/>
+  <requires lib="libadwaita" version="1.7"/>
+  <menu id="crop_menu">
+    <section>
+      <item>
+        <attribute name="label" translatable="yes" comments="Radio button for no crop">_None</attribute>
+        <attribute name="action">win.crop</attribute>
+        <attribute name="target">none</attribute>
+      </item>
+      <item>
+        <attribute name="label" translatable="yes" comments="Radio button for cropping page to A4 size">A_4</attribute>
+        <attribute name="action">win.crop</attribute>
+        <attribute name="target">A4</attribute>
+      </item>
+      <item>
+        <attribute name="label" translatable="yes" comments="Radio button for cropping page to A5 size">A_5</attribute>
+        <attribute name="action">win.crop</attribute>
+        <attribute name="target">A5</attribute>
+      </item>
+      <item>
+        <attribute name="label" translatable="yes" comments="Radio button for cropping page to A6 size">A_6</attribute>
+        <attribute name="action">win.crop</attribute>
+        <attribute name="target">A6</attribute>
+      </item>
+      <item>
+        <attribute name="label" translatable="yes" comments="Radio button for cropping page to US letter size">_Letter</attribute>
+        <attribute name="action">win.crop</attribute>
+        <attribute name="target">letter</attribute>
+      </item>
+      <item>
+        <attribute name="label" translatable="yes" comments="Radio button for cropping to page to US legal size">Le_gal</attribute>
+        <attribute name="action">win.crop</attribute>
+        <attribute name="target">legal</attribute>
+      </item>
+      <item>
+        <attribute name="label" translatable="yes" comments="Radio button for cropping page to 4x6 inch">4×6</attribute>
+        <attribute name="action">win.crop</attribute>
+        <attribute name="target">4x6</attribute>
+      </item>
+      <item>
+        <attribute name="label" translatable="yes" comments="Radio button for cropping page to A3">A_3</attribute>
+        <attribute name="action">win.crop</attribute>
+        <attribute name="target">A3</attribute>
+      </item>
+      <item>
+        <attribute name="label" translatable="yes" comments="Radio button for cropping to custom page size">_Custom</attribute>
+        <attribute name="action">win.crop</attribute>
+        <attribute name="target">custom</attribute>
+      </item>
+    </section>
+    <section>
+      <item>
+        <attribute name="label" translatable="yes" comments="Menu item to rotate the crop area">_Rotate Crop</attribute>
+        <attribute name="action">win.rotate-crop</attribute>
+      </item>
+    </section>
+  </menu>
+  <menu id="scan_menu">
+    <section>
+      <item>
+        <attribute name="label" translatable="yes">_Single Page</attribute>
+        <attribute name="action">win.scan-type</attribute>
+        <attribute name="target">single</attribute>
+      </item>
+      <item>
+        <attribute name="label" translatable="yes">All Pages From _Feeder</attribute>
+        <attribute name="action">win.scan-type</attribute>
+        <attribute name="target">adf</attribute>
+      </item>
+      <item>
+        <attribute name="label" translatable="yes">_Multiple Pages From Flatbed</attribute>
+        <attribute name="action">win.scan-type</attribute>
+        <attribute name="target">batch</attribute>
+      </item>
+    </section>
+    <section>
+      <item>
+        <attribute name="label" translatable="yes">_Text</attribute>
+        <attribute name="action">win.document-type</attribute>
+        <attribute name="target">text</attribute>
+      </item>
+      <item>
+        <attribute name="label" translatable="yes">_Image</attribute>
+        <attribute name="action">win.document-type</attribute>
+        <attribute name="target">photo</attribute>
+      </item>
+    </section>
+  </menu>
+  <!-- Upstream's main menu, less Email and Print, which come with later slices; the
+       kit adds the standard group (R23.2). -->
+  <menu id="primary_menu">
+    <section>
+      <item>
+        <attribute name="label" translatable="yes">_New Document</attribute>
+        <attribute name="action">win.new-document</attribute>
+      </item>
+      <item>
+        <attribute name="label" translatable="yes" context="menu">_Reorder Pages…</attribute>
+        <attribute name="action">win.reorder</attribute>
+      </item>
+    </section>
+  </menu>
+  <template class="AtomosDocumentScannerWindow" parent="AdwApplicationWindow">
+    <property name="width-request">360</property>
+    <property name="height-request">294</property>
+    <property name="default-width">800</property>
+    <property name="default-height">600</property>
+    <property name="title" translatable="yes" comments="Title of scan window">Document Scanner</property>
+    <!-- Below 400 sp the header's title gives way, so that the window fits 360 px:
+         the window's name is its icon's and its switcher's still. -->
+    <child>
+      <object class="AdwBreakpoint">
+        <condition>max-width: 400sp</condition>
+        <setter object="header_bar" property="show-title">False</setter>
+      </object>
+    </child>
+    <property name="content">
+      <object class="AdwToolbarView">
+        <child type="top">
+          <object class="AdwHeaderBar" id="header_bar">
+            <child type="start">
+              <object class="GtkButton" id="stop_button">
+                <property name="visible">False</property>
+                <property name="action-name">win.stop</property>
+                <property name="tooltip-text" translatable="yes" comments="Tooltip for stop button">Stop</property>
+                <property name="child">
+                  <object class="GtkBox">
+                    <property name="spacing">6</property>
+                    <child>
+                      <object class="AdwSpinner"/>
+                    </child>
+                    <child>
+                      <object class="GtkLabel">
+                        <property name="label" translatable="yes">S_top</property>
+                        <property name="use-underline">True</property>
+                      </object>
+                    </child>
+                  </object>
+                </property>
+                <style>
+                  <class name="destructive-action"/>
+                </style>
+              </object>
+            </child>
+            <child type="start">
+              <object class="AdwSplitButton" id="scan_button">
+                <property name="action-name">win.scan</property>
+                <property name="action-target">'current'</property>
+                <property name="menu-model">scan_menu</property>
+                <property name="dropdown-tooltip" translatable="yes">Scan Options</property>
+                <property name="child">
+                  <object class="AdwButtonContent">
+                    <property name="icon-name">scanner-symbolic</property>
+                    <property name="label" translatable="yes">_Scan</property>
+                    <property name="use-underline">True</property>
+                  </object>
+                </property>
+                <style>
+                  <class name="suggested-action"/>
+                </style>
+              </object>
+            </child>
+            <child type="end">
+              <object class="GtkMenuButton" id="menu_button">
+                <property name="icon-name">open-menu-symbolic</property>
+                <property name="menu-model">primary_menu</property>
+                <property name="primary">True</property>
+                <property name="tooltip-text" translatable="yes">Main Menu</property>
+                <accessibility>
+                  <property name="label" translatable="yes">Main Menu</property>
+                </accessibility>
+              </object>
+            </child>
+            <child type="end">
+              <object class="GtkButton" id="save_button">
+                <property name="icon-name">document-save-symbolic</property>
+                <property name="action-name">win.save</property>
+                <property name="tooltip-text" translatable="yes">Export</property>
+                <accessibility>
+                  <property name="label" translatable="yes">Export</property>
+                </accessibility>
+              </object>
+            </child>
+          </object>
+        </child>
+        <child type="top">
+          <object class="AdwBanner" id="lossy_banner"/>
+        </child>
+        <property name="content">
+          <object class="AdwToastOverlay" id="toasts">
+            <property name="child">
+              <object class="GtkStack" id="stack">
+                <property name="vexpand">True</property>
+                <child>
+                  <object class="GtkStackPage">
+                    <property name="name">startup</property>
+                    <property name="child">
+                      <object class="AdwStatusPage" id="status_page">
+                        <property name="icon-name">de.ts13.atomos.DocumentScanner-symbolic</property>
+                        <property name="child">
+                          <object class="GtkBox">
+                            <property name="orientation">vertical</property>
+                            <property name="spacing">12</property>
+                            <child>
+                              <object class="GtkLabel" id="status_label">
+                                <property name="visible">False</property>
+                                <property name="wrap">True</property>
+                                <property name="wrap-mode">word-char</property>
+                                <property name="justify">center</property>
+                                <style>
+                                  <class name="body"/>
+                                  <class name="description"/>
+                                </style>
+                              </object>
+                            </child>
+                            <child>
+                              <object class="GtkBox" id="device_box">
+                                <property name="visible">False</property>
+                                <property name="halign">center</property>
+                                <property name="spacing">10</property>
+                                <child>
+                                  <object class="GtkDropDown" id="device_drop_down">
+                                    <property name="width-request">200</property>
+                                    <accessibility>
+                                      <property name="label" translatable="yes">Scanner</property>
+                                    </accessibility>
+                                  </object>
+                                </child>
+                                <child>
+                                  <object class="GtkButton">
+                                    <property name="icon-name">view-refresh-symbolic</property>
+                                    <property name="action-name">win.refresh-devices</property>
+                                    <property name="tooltip-text" translatable="yes">Refresh Device List</property>
+                                    <accessibility>
+                                      <property name="label" translatable="yes">Refresh Device List</property>
+                                    </accessibility>
+                                  </object>
+                                </child>
+                              </object>
+                            </child>
+                          </object>
+                        </property>
+                      </object>
+                    </property>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkStackPage">
+                    <property name="name">document</property>
+                    <property name="child">
+                      <object class="GtkBox">
+                        <property name="orientation">vertical</property>
+                        <child>
+                          <object class="GtkScrolledWindow">
+                            <property name="vexpand">True</property>
+                            <property name="vscrollbar-policy">never</property>
+                            <property name="child">
+                              <object class="GtkListView" id="page_list">
+                                <property name="orientation">horizontal</property>
+                                <property name="single-click-activate">False</property>
+                                <accessibility>
+                                  <property name="label" translatable="yes">Pages</property>
+                                </accessibility>
+                                <style>
+                                  <class name="page-list"/>
+                                </style>
+                              </object>
+                            </property>
+                          </object>
+                        </child>
+                        <child>
+                          <object class="GtkActionBar">
+                            <child type="start">
+                              <object class="GtkButton">
+                                <property name="action-name">win.new-document</property>
+                                <property name="child">
+                                  <object class="AdwButtonContent">
+                                    <property name="icon-name">list-add-symbolic</property>
+                                    <property name="label" translatable="yes">_New Document</property>
+                                    <property name="use-underline">True</property>
+                                    <property name="can-shrink">True</property>
+                                  </object>
+                                </property>
+                              </object>
+                            </child>
+                            <child type="center">
+                              <object class="GtkBox">
+                                <property name="spacing">5</property>
+                                <child>
+                                  <object class="GtkButton">
+                                    <property name="icon-name">object-rotate-left-symbolic</property>
+                                    <property name="action-name">win.rotate-left</property>
+                                    <property name="tooltip-text" translatable="yes">Rotate Left (counter-clockwise)</property>
+                                    <accessibility>
+                                      <property name="label" translatable="yes">Rotate Left (counter-clockwise)</property>
+                                    </accessibility>
+                                  </object>
+                                </child>
+                                <child>
+                                  <object class="GtkButton">
+                                    <property name="icon-name">object-rotate-right-symbolic</property>
+                                    <property name="action-name">win.rotate-right</property>
+                                    <property name="tooltip-text" translatable="yes">Rotate Right (clockwise)</property>
+                                    <accessibility>
+                                      <property name="label" translatable="yes">Rotate Right (clockwise)</property>
+                                    </accessibility>
+                                  </object>
+                                </child>
+                                <child>
+                                  <object class="GtkMenuButton" id="crop_button">
+                                    <property name="icon-name">de.ts13.atomos.DocumentScanner.crop-symbolic</property>
+                                    <property name="menu-model">crop_menu</property>
+                                    <property name="tooltip-text" translatable="yes">Crop Selected Page</property>
+                                    <accessibility>
+                                      <property name="label" translatable="yes">Crop Selected Page</property>
+                                    </accessibility>
+                                  </object>
+                                </child>
+                                <child>
+                                  <object class="GtkButton">
+                                    <property name="icon-name">user-trash-symbolic</property>
+                                    <property name="action-name">win.delete-page</property>
+                                    <property name="tooltip-text" translatable="yes">Delete Selected Page</property>
+                                    <accessibility>
+                                      <property name="label" translatable="yes">Delete Selected Page</property>
+                                    </accessibility>
+                                  </object>
+                                </child>
+                              </object>
+                            </child>
+                          </object>
+                        </child>
+                      </object>
+                    </property>
+                  </object>
+                </child>
+              </object>
+            </property>
+          </object>
+        </property>
+      </object>
+    </property>
+  </template>
+</interface>

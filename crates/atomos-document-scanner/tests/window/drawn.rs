@@ -1,0 +1,334 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! The window as a person and a screen reader meet it, held to its
+//! reference pictures and accessibility trees: the status page with no
+//! scanner and ready, the document of a turned page and a cropped one, the
+//! banner of a source that loses detail, the key's confirmation and the
+//! preferences; in German, in the dark and the high-contrast styles and at
+//! the smallest size; and the window held to the rulebook's interaction
+//! patterns (§23).
+
+use std::path::Path;
+
+use adw::prelude::*;
+use atomos_desktop_kit::help;
+use atomos_desktop_kit::program;
+use atomos_desktop_testkit::harness::Test;
+use atomos_desktop_testkit::{accessibility, conformance, layout, picture, translations};
+use atomos_document_scanner::application::{self, PROGRAM};
+use atomos_document_scanner::keys;
+use atomos_document_scanner::messages;
+use atomos_document_scanner::preferences::Preferences;
+use atomos_document_scanner::window::Window;
+use atomos_document_scanner_model::page::{CropChoice, PaperSize};
+
+use super::editing::with_pages;
+use super::service::{
+    PAPER_DPI, ScanService, Script, Shade, Step, capabilities, key_shown, refusal, source,
+};
+use super::{act, dialog_of, golden, idle, opened, registered, said, select, settled};
+
+/// The tests of this module.
+pub(crate) fn drawn_tests() -> Vec<Test> {
+    vec![
+        Test::new("the_status_page_is_drawn_and_named", status_page),
+        Test::new("the_document_is_drawn_and_named", document_drawn),
+        Test::new("the_lossy_banner_is_drawn_and_named", lossy),
+        Test::new("the_key_s_confirmation_is_drawn_and_named", confirmation),
+        Test::new("the_preferences_are_drawn_and_named", preferences),
+        Test::new("the_window_is_drawn_and_named_in_german", german),
+        Test::new("the_dark_style_is_drawn", dark),
+        Test::new("the_high_contrast_style_is_drawn", high_contrast),
+        Test::new("every_view_fits_the_smallest_window", smallest),
+        Test::new("the_window_keeps_the_interaction_patterns", conforms),
+        Test::new(
+            "the_primary_menu_holds_the_document_s_actions",
+            primary_menu,
+        ),
+    ]
+}
+
+/// `window` drawn and named, compared with the goldens `name` of `topic`.
+pub(crate) fn compared(window: &Window, topic: &str, name: &str) {
+    picture::presented(window).unwrap_or_else(|error| panic!("{}", said(&error)));
+    settled();
+    let drawn = picture::rendered(window).unwrap_or_else(|error| panic!("{}", said(&error)));
+    picture::compare(&drawn, &golden(topic, &format!("{name}.png")))
+        .unwrap_or_else(|error| panic!("{topic} {name}: {}", said(&error)));
+    let tree = accessibility::tree(window);
+    accessibility::compare(&tree, &golden(topic, &format!("{name}.txt")))
+        .unwrap_or_else(|error| panic!("{topic} {name}: {}", said(&error)));
+    assert_eq!(
+        accessibility::unnamed(window),
+        Vec::<String>::new(),
+        "{topic} {name}"
+    );
+}
+
+/// A window ready to scan from the tests' one scanner.
+fn ready(service: &ScanService) -> Window {
+    opened(service)
+}
+
+/// A window of two pages: the first turned a quarter right, the second
+/// cropped to A5 and selected.
+fn two_pages(service: &ScanService) -> Window {
+    let window = with_pages(service, &[Shade::Blue, Shade::Red], false);
+    select(&window, 0);
+    act(&window, "win.rotate-right", None);
+    select(&window, 1);
+    act(&window, "win.crop", Some(&"A5".to_variant()));
+    assert_eq!(
+        window
+            .pages()
+            .get(1)
+            .map(atomos_document_scanner_model::page::Page::crop_choice),
+        Some(CropChoice::Paper(PaperSize::A5))
+    );
+    idle(&window);
+    window
+}
+
+/// The status page, with no scanner and with one ready.
+fn status_page() {
+    let none = ScanService::serving(Script::no_scanner());
+    let window = opened(&none);
+    compared(&window, "startup", "no-scanners");
+    window.destroy();
+    let one = ScanService::serving(Script::one_scanner());
+    let window = ready(&one);
+    compared(&window, "startup", "ready");
+    window.destroy();
+}
+
+/// The document of a turned page and a cropped one.
+fn document_drawn() {
+    let service = ScanService::serving(Script::one_scanner());
+    let window = two_pages(&service);
+    compared(&window, "document", "window");
+    window.destroy();
+}
+
+/// A scanner whose feeder loses detail, the feeder chosen.
+fn lossy_scanner() -> Script {
+    let mut script = Script::one_scanner();
+    script.answer_capabilities(
+        "office",
+        capabilities(&[
+            source("platen", false, true, &[PAPER_DPI]),
+            source("feeder", false, false, &[PAPER_DPI]),
+        ]),
+    );
+    script
+}
+
+/// The banner over the status page.
+fn lossy() {
+    let service = ScanService::serving(lossy_scanner());
+    let window = opened(&service);
+    act(&window, "win.scan-type", Some(&"adf".to_variant()));
+    compared(&window, "lossy", "window");
+    window.destroy();
+}
+
+/// The confirmation of a scanner's key nobody confirmed.
+fn confirmation() {
+    let service = ScanService::serving(Script::one_scanner());
+    service.script(|script| {
+        script.scans.push_back(vec![Step::Refused(refusal(
+            "KeyUnconfirmed",
+            key_shown("office"),
+        ))]);
+    });
+    let window = opened(&service);
+    act(&window, "win.scan", Some(&"single".to_variant()));
+    let _ = dialog_of::<adw::AlertDialog>(&window);
+    compared(&window, "confirm", "window");
+    window.destroy();
+}
+
+/// The preferences over the window.
+fn preferences() {
+    let service = ScanService::serving(Script::one_scanner());
+    let window = opened(&service);
+    registered().activate_action("preferences", None);
+    let _ = dialog_of::<Preferences>(&window);
+    compared(&window, "preferences", "window");
+    window.destroy();
+}
+
+/// The document and the key's confirmation, in German.
+fn german() {
+    let compiled = translations::compiled(
+        &Path::new(env!("CARGO_MANIFEST_DIR")).join("po/de.po"),
+        messages::DOMAIN,
+        Path::new(env!("CARGO_TARGET_TMPDIR")),
+    )
+    .unwrap_or_else(|error| panic!("{}", said(&error)));
+    application::translate_from(compiled.path());
+    let drawn = std::panic::catch_unwind(|| {
+        let service = ScanService::serving(Script::one_scanner());
+        let window = two_pages(&service);
+        compared(&window, "german", "document");
+        window.destroy();
+        service.script(|script| {
+            script.scans.push_back(vec![Step::Refused(refusal(
+                "KeyUnconfirmed",
+                key_shown("office"),
+            ))]);
+        });
+        let window = opened(&service);
+        act(&window, "win.scan", Some(&"single".to_variant()));
+        let _ = dialog_of::<adw::AlertDialog>(&window);
+        compared(&window, "german", "confirm");
+        window.destroy();
+    });
+    application::translate_from(Path::new(program::LOCALE_DIRECTORY));
+    if let Err(panic) = drawn {
+        std::panic::resume_unwind(panic);
+    }
+}
+
+/// The status page ready and the document, dark.
+fn dark() {
+    let styles = adw::StyleManager::default();
+    styles.set_color_scheme(adw::ColorScheme::ForceDark);
+    settled();
+    assert!(styles.is_dark());
+    let drawn = std::panic::catch_unwind(|| {
+        let service = ScanService::serving(Script::one_scanner());
+        let window = ready(&service);
+        compared(&window, "dark", "ready");
+        window.destroy();
+        let window = two_pages(&service);
+        compared(&window, "dark", "document");
+        window.destroy();
+    });
+    styles.set_color_scheme(adw::ColorScheme::Default);
+    settled();
+    if let Err(panic) = drawn {
+        std::panic::resume_unwind(panic);
+    }
+}
+
+/// The status page ready and the document, in high contrast.
+fn high_contrast() {
+    // Without a portal, libadwaita reads the desktop's own setting.
+    let settings = gio::Settings::new("org.gnome.desktop.a11y.interface");
+    settings
+        .set_boolean("high-contrast", true)
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    settled();
+    assert!(adw::StyleManager::default().is_high_contrast());
+    let drawn = std::panic::catch_unwind(|| {
+        let service = ScanService::serving(lossy_scanner());
+        let window = ready(&service);
+        act(&window, "win.scan-type", Some(&"adf".to_variant()));
+        compared(&window, "high-contrast", "lossy");
+        window.destroy();
+        let window = two_pages(&service);
+        compared(&window, "high-contrast", "document");
+        window.destroy();
+    });
+    settings.reset("high-contrast");
+    settled();
+    if let Err(panic) = drawn {
+        std::panic::resume_unwind(panic);
+    }
+}
+
+/// Every view works at the kit's smallest size: nothing drawn beyond it,
+/// nothing warned of.
+fn smallest() {
+    let service = ScanService::serving(lossy_scanner());
+    let window = ready(&service);
+    act(&window, "win.scan-type", Some(&"adf".to_variant()));
+    assert_eq!(layout::fits(&window, 360, 294), Vec::<String>::new());
+    compared(&window, "narrow", "ready");
+    window.destroy();
+    let service = ScanService::serving(Script::one_scanner());
+    let window = two_pages(&service);
+    assert_eq!(layout::fits(&window, 360, 294), Vec::<String>::new());
+    compared(&window, "narrow", "document");
+    registered().activate_action("preferences", None);
+    let _ = dialog_of::<Preferences>(&window);
+    assert_eq!(layout::fits(&window, 360, 294), Vec::<String>::new());
+    compared(&window, "narrow", "preferences");
+    window.destroy();
+    let service = ScanService::serving(Script::one_scanner());
+    service.script(|script| {
+        script.scans.push_back(vec![Step::Refused(refusal(
+            "KeyUnconfirmed",
+            key_shown("office"),
+        ))]);
+    });
+    let window = opened(&service);
+    act(&window, "win.scan", Some(&"single".to_variant()));
+    let _ = dialog_of::<adw::AlertDialog>(&window);
+    assert_eq!(layout::fits(&window, 360, 294), Vec::<String>::new());
+    compared(&window, "narrow", "confirm");
+    window.destroy();
+}
+
+/// The Document Scanner keeps every rule the test kit checks: its menu,
+/// its key table with every common key and F10, its widths, its page of
+/// the manual.
+fn conforms() {
+    let application = registered();
+    let service = ScanService::serving(Script::one_scanner());
+    let window = with_pages(&service, &[Shade::Green], false);
+    assert_eq!(
+        conformance::violations(
+            &PROGRAM,
+            &application,
+            &window,
+            Path::new(env!("CARGO_MANIFEST_DIR"))
+        ),
+        Vec::<String>::new()
+    );
+    assert!(
+        keys::TABLE
+            .iter()
+            .any(|row| row.action.is_none() && row.keys == ["F10"]),
+        "the table lists the primary menu's key"
+    );
+    assert_eq!(
+        help::page(Path::new(help::DIRECTORY), &PROGRAM),
+        Path::new("/usr/share/doc/atomos/html/desktop/document-scanner.html")
+    );
+    window.destroy();
+}
+
+/// The actions of each group of a menu.
+fn groups(menu: &gio::MenuModel) -> Vec<Vec<String>> {
+    (0..menu.n_items())
+        .filter_map(|index| menu.item_link(index, gio::MENU_LINK_SECTION))
+        .map(|group| {
+            (0..group.n_items())
+                .filter_map(|index| {
+                    group.item_attribute_value(index, gio::MENU_ATTRIBUTE_ACTION, None)
+                })
+                .filter_map(|action| action.get::<String>())
+                .collect()
+        })
+        .collect()
+}
+
+/// The primary menu is New Document and Reorder Pages, then the kit's
+/// standard group, the preferences first.
+fn primary_menu() {
+    let service = ScanService::serving(Script::one_scanner());
+    let window = opened(&service);
+    picture::presented(&window).unwrap_or_else(|error| panic!("{}", said(&error)));
+    let model = atomos_desktop_kit::menu::primary(&window)
+        .and_then(|button| button.menu_model())
+        .unwrap_or_else(|| panic!("no primary menu"));
+    assert_eq!(
+        groups(&model),
+        [
+            vec!["win.new-document", "win.reorder"],
+            vec!["app.preferences", "app.shortcuts", "app.help", "app.about"],
+        ]
+    );
+    window.destroy();
+}

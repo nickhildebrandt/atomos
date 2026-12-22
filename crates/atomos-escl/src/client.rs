@@ -24,6 +24,14 @@
 //! caller cancels. A job refused every time is said as the condition the
 //! scanner's status shows, busy where it shows none.
 //!
+//! Where the quirks say so, every request after the capabilities names
+//! `localhost` as its `Host`, or the scanner's address with its port
+//! written even where it is the scheme's -- `localhost` where both say so
+//! -- in place of the one `ureq` writes, which leaves the scheme's port
+//! out; and each page from the feeder after the first is asked for a
+//! second after the page before arrived at the earliest, what is left of
+//! that second waited as the retries' pauses are.
+//!
 //! A known limit, said plainly: a page's body is bounded by its ten
 //! minutes in all, not by a bound on the silence between two of its
 //! bytes, so a network lost in the middle of a page is noticed when the
@@ -33,7 +41,8 @@
 
 use std::io::{Read as _, Write};
 use std::sync::atomic::{AtomicU32, Ordering};
-use std::time::Duration;
+use std::sync::{Mutex, PoisonError};
+use std::time::{Duration, Instant};
 
 use crate::Malformed;
 use crate::capabilities::{self, Capabilities, Input};
@@ -65,6 +74,10 @@ const RETRIES: u32 = 10;
 /// How many times a page is asked for again.
 const PAGE_RETRIES: u32 = 30;
 
+/// How long after a page from the feeder arrived the next is asked for at
+/// the earliest, where the scanner's quirks say so.
+const SETTLING: Duration = Duration::from_secs(1);
+
 /// How a job waits between retries, and how a caller stops it.
 pub trait Patience {
     /// Waits `pause`: true after it, false where the caller cancelled --
@@ -78,6 +91,7 @@ pub struct Scanner {
     agent: ureq::Agent,
     base: String,
     quirks: Quirks,
+    host: Option<String>,
     document: Duration,
     page: Duration,
 }
@@ -88,6 +102,7 @@ pub struct Job {
     location: String,
     input: Input,
     delivered: AtomicU32,
+    arrived: Mutex<Option<Instant>>,
 }
 
 impl Job {
@@ -158,6 +173,7 @@ impl Scanner {
             agent,
             base: base.trim_end_matches('/').to_owned(),
             quirks: Quirks::default(),
+            host: None,
             document: DOCUMENT,
             page: PAGE,
         }
@@ -178,7 +194,12 @@ impl Scanner {
     /// The scanner, with what it needs beyond the protocol.
     #[must_use]
     pub fn with_quirks(self, quirks: Quirks) -> Self {
-        Self { quirks, ..self }
+        let host = named_host(&self.base, quirks);
+        Self {
+            quirks,
+            host,
+            ..self
+        }
     }
 
     /// Its capabilities: asked again after a second where the scanner
@@ -191,9 +212,11 @@ impl Scanner {
     /// short, or one that could not be read; [`Error::Cancelled`] where
     /// `patience` was cancelled.
     pub fn capabilities(&self, patience: &dyn Patience) -> Result<Capabilities, Error> {
-        Ok(capabilities::read(
-            &self.document("ScannerCapabilities", patience)?,
-        )?)
+        Ok(capabilities::read(&self.document(
+            "ScannerCapabilities",
+            None,
+            patience,
+        )?)?)
     }
 
     /// Its status, asked again as its capabilities are.
@@ -202,7 +225,11 @@ impl Scanner {
     ///
     /// [`Error`] as [`Scanner::capabilities`].
     pub fn status(&self, patience: &dyn Patience) -> Result<Status, Error> {
-        Ok(status::read(&self.document("ScannerStatus", patience)?)?)
+        Ok(status::read(&self.document(
+            "ScannerStatus",
+            self.host.as_deref(),
+            patience,
+        )?)?)
     }
 
     /// The job of `settings`, started: asked again after a second where
@@ -220,11 +247,13 @@ impl Scanner {
         let body = settings.xml();
         let url = format!("{}/ScanJobs", self.base);
         let started = retried(RETRIES, patience, || {
-            let response = self
-                .bounded(self.agent.post(&url), self.document)
-                .header("Content-Type", "text/xml")
-                .send(&body[..])
-                .map_err(Error::Unreachable)?;
+            let response = named(
+                self.bounded(self.agent.post(&url), self.document),
+                self.host.as_deref(),
+            )
+            .header("Content-Type", "text/xml")
+            .send(&body[..])
+            .map_err(Error::Unreachable)?;
             match response.status().as_u16() {
                 201 => {
                     let header = response
@@ -243,6 +272,7 @@ impl Scanner {
                 location,
                 input: settings.input,
                 delivered: AtomicU32::new(0),
+                arrived: Mutex::new(None),
             }),
             None => Err(self.refused(settings.input, patience)),
         }
@@ -252,7 +282,9 @@ impl Scanner {
     /// no more. Asked again after a second where the scanner answers 503,
     /// thirty times at most, and where it answers 404 or 410 for the first
     /// page of a scanner whose quirks say so; the scanner's status read
-    /// before each request where they say that.
+    /// before each request where they say that; and, from the feeder, a
+    /// second after the page before arrived at the earliest, where they say
+    /// that.
     ///
     /// # Errors
     ///
@@ -271,14 +303,23 @@ impl Scanner {
     ) -> Result<Option<Page>, Error> {
         let url = location::below(&job.location, "NextDocument");
         let first = job.delivered.load(Ordering::SeqCst) == 0;
+        let arrived = *job.arrived.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(arrived) = arrived {
+            let left = SETTLING.saturating_sub(arrived.elapsed());
+            if !left.is_zero() && !patience.wait(left) {
+                return Err(Error::Cancelled);
+            }
+        }
         let fetched = retried(PAGE_RETRIES, patience, || {
             if self.quirks.status_before_load {
                 self.status(patience)?;
             }
-            let mut response = self
-                .bounded(self.agent.get(&url), self.page)
-                .call()
-                .map_err(Error::Unreachable)?;
+            let mut response = named(
+                self.bounded(self.agent.get(&url), self.page),
+                self.host.as_deref(),
+            )
+            .call()
+            .map_err(Error::Unreachable)?;
             match response.status().as_u16() {
                 200 => Ok(Attempt::Done(Some(copied(&mut response, sink)?))),
                 503 => Ok(Attempt::Again),
@@ -290,6 +331,9 @@ impl Scanner {
         let page = fetched.ok_or_else(|| self.refused(job.input, patience))?;
         if page.is_some() {
             job.delivered.fetch_add(1, Ordering::SeqCst);
+            if self.quirks.pause_between_feeder_pages && job.input != Input::Platen {
+                *job.arrived.lock().unwrap_or_else(PoisonError::into_inner) = Some(Instant::now());
+            }
         }
         Ok(page)
     }
@@ -302,24 +346,31 @@ impl Scanner {
     /// [`Error`] where the scanner could not be reached, or answered
     /// another status than one of success or of a job gone.
     pub fn cancel(&self, job: &Job) -> Result<(), Error> {
-        let response = self
-            .bounded(self.agent.delete(&job.location), self.document)
-            .call()
-            .map_err(Error::Unreachable)?;
+        let response = named(
+            self.bounded(self.agent.delete(&job.location), self.document),
+            self.host.as_deref(),
+        )
+        .call()
+        .map_err(Error::Unreachable)?;
         match response.status().as_u16() {
             200..=299 | 404 | 410 => Ok(()),
             status => Err(Error::Answered { status }),
         }
     }
 
-    /// The document `name` below the base, up to a megabyte of it: asked
-    /// again after each pause of `patience` where the scanner answers 503,
-    /// [`RETRIES`] times at most.
-    fn document(&self, name: &str, patience: &dyn Patience) -> Result<Vec<u8>, Error> {
+    /// The document `name` below the base, up to a megabyte of it, its
+    /// request naming `host` where one is given: asked again after each
+    /// pause of `patience` where the scanner answers 503, [`RETRIES`] times
+    /// at most.
+    fn document(
+        &self,
+        name: &str,
+        host: Option<&str>,
+        patience: &dyn Patience,
+    ) -> Result<Vec<u8>, Error> {
         let url = format!("{}/{name}", self.base);
         let read = retried(RETRIES, patience, || {
-            let mut response = self
-                .bounded(self.agent.get(&url), self.document)
+            let mut response = named(self.bounded(self.agent.get(&url), self.document), host)
                 .call()
                 .map_err(Error::Unreachable)?;
             match response.status().as_u16() {
@@ -368,6 +419,36 @@ impl Scanner {
             .ok()
             .and_then(|status| condition::of(&status, input));
         Error::Condition(shown.unwrap_or(Condition::Busy))
+    }
+}
+
+/// The `Host` every request after the capabilities names for a scanner at
+/// `base` with `quirks`: `localhost`, or its address with its port written
+/// -- the scheme's where `base` names none -- or none, where `ureq`'s own
+/// is the one, or `base` is no address `ureq` could ask.
+fn named_host(base: &str, quirks: Quirks) -> Option<String> {
+    if quirks.localhost_as_host {
+        return Some("localhost".to_owned());
+    }
+    if !quirks.port_in_host {
+        return None;
+    }
+    let uri: ureq::http::Uri = base.parse().ok()?;
+    let scheme_port = if uri.scheme_str() == Some("https") {
+        443
+    } else {
+        80
+    };
+    let port = uri.port_u16().unwrap_or(scheme_port);
+    Some(format!("{}:{port}", uri.host()?))
+}
+
+/// `request`, naming `host` as its `Host` where one is given -- in place of
+/// the one `ureq` writes.
+fn named<B>(request: ureq::RequestBuilder<B>, host: Option<&str>) -> ureq::RequestBuilder<B> {
+    match host {
+        Some(host) => request.header("Host", host),
+        None => request,
     }
 }
 
@@ -433,7 +514,8 @@ fn received(error: ureq::Error) -> Error {
 
 #[cfg(test)]
 mod tests {
-    use super::{Error, received};
+    use super::{Error, named_host, received};
+    use crate::quirks::Quirks;
 
     #[test]
     fn a_body_that_could_not_be_read_is_said_by_why() {
@@ -448,5 +530,46 @@ mod tests {
             received(ureq::Error::Io(reset)),
             Error::Unreachable(_)
         ));
+    }
+
+    #[test]
+    fn the_host_named_after_the_capabilities_is_the_quirks_choice() {
+        let localhost = Quirks {
+            localhost_as_host: true,
+            ..Quirks::default()
+        };
+        let port = Quirks {
+            port_in_host: true,
+            ..Quirks::default()
+        };
+        let both = Quirks {
+            localhost_as_host: true,
+            port_in_host: true,
+            ..Quirks::default()
+        };
+        for (base, quirks, named) in [
+            ("https://192.0.2.7/eSCL", Quirks::default(), None),
+            ("https://192.0.2.7/eSCL", localhost, Some("localhost")),
+            // The scheme's port is written, as is any other.
+            ("https://192.0.2.7/eSCL", port, Some("192.0.2.7:443")),
+            ("http://192.0.2.7/eSCL", port, Some("192.0.2.7:80")),
+            (
+                "http://scanner.local:8080/eSCL",
+                port,
+                Some("scanner.local:8080"),
+            ),
+            ("http://[2001:db8::7]/eSCL", port, Some("[2001:db8::7]:80")),
+            // Where both say so, localhost wins, as sane-airscan's choice.
+            ("https://192.0.2.7/eSCL", both, Some("localhost")),
+            // No address ureq could ask, which it refuses as it is.
+            ("no address", port, None),
+            ("/eSCL", port, None),
+        ] {
+            assert_eq!(
+                named_host(base, quirks).as_deref(),
+                named,
+                "{base} {quirks:?}"
+            );
+        }
     }
 }

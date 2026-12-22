@@ -645,6 +645,44 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-document-scanner"
+version = "0.1.0"
+dependencies = [
+ "atomos-desktop-kit",
+ "atomos-desktop-testkit",
+ "atomos-document-scanner-model",
+ "atomos-error",
+ "atomos-gettext",
+ "atomos-journal",
+ "atomos-scanner-interface",
+ "atomos-testkit",
+ "atomos-varlink",
+ "atomos-version",
+ "gio",
+ "glib",
+ "gtk4",
+ "libadwaita",
+ "png",
+ "serde_json",
+ "tempfile",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-document-scanner-model"
+version = "0.1.0"
+dependencies = [
+ "atomos-error",
+ "atomos-gettext",
+ "flate2",
+ "hex",
+ "png",
+ "proptest",
+ "thiserror",
+ "zune-jpeg",
+]
+
+[[package]]
 name = "atomos-dyndns"
 version = "0.1.0"
 dependencies = [
@@ -1553,6 +1591,23 @@ dependencies = [
  "tempfile",
  "thiserror",
  "ureq",
+]
+
+[[package]]
+name = "atomos-scanner-interface"
+version = "0.1.0"
+dependencies = [
+ "atomos-document-scanner-model",
+ "atomos-error",
+ "atomos-gettext",
+ "atomos-mdns",
+ "atomos-scand",
+ "atomos-testkit",
+ "atomos-varlink",
+ "proptest",
+ "serde_json",
+ "tempfile",
+ "thiserror",
 ]
 
 [[package]]

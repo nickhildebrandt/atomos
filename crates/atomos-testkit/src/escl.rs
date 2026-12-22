@@ -5,10 +5,13 @@
 //! feeder's -- served over HTTP/1.1 on a port of the loopback, plainly or
 //! over TLS, with the [`Faults`] real devices show switched on as a test
 //! asks: answers of 503 before a document, a job or a page, 404 before a
-//! job's first page, a job left pending until the status is read, a page
-//! cut off or held in flight, a `Location` naming another host, a scanner
-//! busy with another's job, one that refuses a cancel, one that takes a
-//! connection and never says a word.
+//! job's first page, a job left pending until the status is read, every
+//! request but the capabilities' refused unless it names the `Host` the
+//! device demands, a page
+//! asked for before the feeder settled after the last, a page cut off or
+//! held in flight, a `Location` naming another host, a scanner busy with
+//! another's job, one that refuses a cancel, one that takes a connection and
+//! never says a word.
 //!
 //! The server binds port 0 itself and reads the port it got (§5d rule
 //! 37). Each connection is served by a thread of its own, eight at once
@@ -21,7 +24,11 @@
 //! for the name the test gives, which [`Scanner::presenting_another`]
 //! changes for one the client never saw -- an impostor at the scanner's
 //! address. Each socket is read through [`Uninterrupted`] (rule 38).
-//! Every request is heard, and every job's settings kept as posted.
+//! Every request is heard, the `Host` it names among it, and every job's
+//! settings kept as posted; a request naming two is answered 400, as HTTP
+//! has it (RFC 9112, 3.2), so that a test proves one is sent. A page is sent once the device took the time it
+//! scans in ([`Device::scanning`]), outside the lock, so that its wait
+//! holds no other request.
 //!
 //! The paths are a device's: `/eSCL/ScannerCapabilities`,
 //! `/eSCL/ScannerStatus`, `/eSCL/ScanJobs`, and below it each job's, `/1`
@@ -33,6 +40,7 @@ use std::net::{Shutdown, TcpListener, TcpStream};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::thread::JoinHandle;
+use std::time::{Duration, Instant};
 
 use atomos_cryptography::tls::{Fingerprint, Server, Uninterrupted};
 
@@ -66,6 +74,7 @@ pub struct Device {
     state: String,
     feeder: Option<String>,
     chunked: bool,
+    scanning: Duration,
 }
 
 impl Device {
@@ -79,6 +88,7 @@ impl Device {
             state: "Idle".to_owned(),
             feeder: None,
             chunked: false,
+            scanning: Duration::ZERO,
         }
     }
 
@@ -135,6 +145,16 @@ impl Device {
             ..self
         }
     }
+
+    /// The device, taking `each` to scan a page: each page's answer sent
+    /// after so long, as a device answers once its scan is through.
+    #[must_use]
+    pub fn scanning(self, each: Duration) -> Self {
+        Self {
+            scanning: each,
+            ..self
+        }
+    }
 }
 
 /// What goes wrong, as real devices show it: nothing, by default.
@@ -186,6 +206,19 @@ pub struct Faults {
     /// the client goes or the scanner is dropped, [`Timeout::Answer`] at
     /// the most.
     pub silent: bool,
+    /// The `Host` every request but the capabilities' must name -- a job
+    /// posted, its pages, its cancel, the status: one naming another, or
+    /// none, answered 409. HP's enterprise devices demand `localhost` and
+    /// answer so (sane-airscan's `quirk_localhost`, its issue 116); Epson's
+    /// demand the port written (`quirk_port_in_host`), what they answer
+    /// without it not known here, 409 standing for it.
+    pub demanded_host: Option<String>,
+    /// How long the feeder takes to settle after each page is sent, counted
+    /// from the moment it is sent, however long it took to scan: a page
+    /// asked for sooner answered 404, as if the feeder were empty -- what
+    /// Brother's devices do (sane-airscan's `quirk_next_load_delay`, its
+    /// issue 39).
+    pub settling_after_page: Option<Duration>,
 }
 
 /// A running scanner, until it is dropped.
@@ -210,6 +243,7 @@ struct Shared {
     tls: Option<Arc<Server>>,
     jobs: Vec<Job>,
     requests: Vec<String>,
+    hosts: Vec<String>,
     posted: Vec<Vec<u8>>,
     deleted: usize,
     status_read: bool,
@@ -226,6 +260,7 @@ struct Job {
     missing: u32,
     unavailable: u32,
     cancelled: bool,
+    settled: Option<Instant>,
 }
 
 impl Scanner {
@@ -266,6 +301,7 @@ impl Scanner {
             tls: server.map(Arc::new),
             jobs: Vec::new(),
             requests: Vec::new(),
+            hosts: Vec::new(),
             posted: Vec::new(),
             deleted: 0,
             status_read: false,
@@ -354,6 +390,14 @@ impl Scanner {
     #[must_use]
     pub fn requests(&self) -> Vec<String> {
         locked(&self.shared).requests.clone()
+    }
+
+    /// The `Host` each request heard so far named, in the order of
+    /// [`Scanner::requests`]; empty where it named none, and each joined by
+    /// `, ` where it named more.
+    #[must_use]
+    pub fn hosts(&self) -> Vec<String> {
+        locked(&self.shared).hosts.clone()
     }
 
     /// How many times a job not cancelled yet was asked to be: each
@@ -448,9 +492,12 @@ fn exchanged(stream: impl Read + Write, (shared, changed): Served<'_>, number: u
             let mut held = locked(shared);
             held.requests
                 .push(format!("{} {}", request.method, request.path));
+            held.hosts.push(request.hosts.join(", "));
             (answered(&mut held, &request, number), held.device.chunked)
         };
         changed.notify_all();
+        // The device scanning, outside the lock.
+        std::thread::sleep(answer.after);
         let written = reader
             .get_mut()
             .write_all(&wire(&answer, chunked, request.close))
@@ -471,6 +518,7 @@ fn exchanged(stream: impl Read + Write, (shared, changed): Served<'_>, number: u
 struct Request {
     method: String,
     path: String,
+    hosts: Vec<String>,
     body: Vec<u8>,
     close: bool,
 }
@@ -484,6 +532,7 @@ fn request(stream: &mut impl BufRead) -> Option<Request> {
     let (method, path) = (words.next()?.to_owned(), words.next()?.to_owned());
     let mut close = words.next() == Some("HTTP/1.0");
     let mut length = 0;
+    let mut hosts = Vec::new();
     loop {
         let mut header = String::new();
         if stream.read_line(&mut header).ok()? == 0 || header.trim().is_empty() {
@@ -496,6 +545,7 @@ fn request(stream: &mut impl BufRead) -> Option<Request> {
         match name.trim().to_ascii_lowercase().as_str() {
             "content-length" => length = value.parse().ok()?,
             "connection" => close = value.eq_ignore_ascii_case("close"),
+            "host" => hosts.push(value.to_owned()),
             _ => {}
         }
     }
@@ -504,6 +554,7 @@ fn request(stream: &mut impl BufRead) -> Option<Request> {
     Some(Request {
         method,
         path,
+        hosts,
         body,
         close,
     })
@@ -518,6 +569,7 @@ struct Answer {
     location: Option<String>,
     cut: Option<usize>,
     paused: bool,
+    after: Duration,
 }
 
 impl Answer {
@@ -549,6 +601,22 @@ fn answered(held: &mut Shared, request: &Request, connection: u64) -> Answer {
         .strip_prefix("/eSCL/ScanJobs/")
         .map(|rest| rest.split_once('/').unwrap_or((rest, "")))
         .and_then(|(number, below)| Some((number.parse::<usize>().ok()?.checked_sub(1)?, below)));
+    // Two hosts: which one is meant is no device's guess.
+    if request.hosts.len() > 1 {
+        return Answer::bare(400);
+    }
+    if (request.method.as_str(), path) == ("POST", "/eSCL/ScanJobs") {
+        held.posted.push(request.body.clone());
+    }
+    if path != "/eSCL/ScannerCapabilities"
+        && held
+            .faults
+            .demanded_host
+            .as_ref()
+            .is_some_and(|host| request.hosts != [host.as_str()])
+    {
+        return Answer::bare(409);
+    }
     match (request.method.as_str(), path, job) {
         ("GET", "/eSCL/ScannerCapabilities" | "/eSCL/ScannerStatus", _)
             if held.faults.unavailable_before_document > 0 =>
@@ -564,7 +632,6 @@ fn answered(held: &mut Shared, request: &Request, connection: u64) -> Answer {
             Answer::document("text/xml", status(held))
         }
         ("POST", "/eSCL/ScanJobs", _) => {
-            held.posted.push(request.body.clone());
             if held.faults.busy {
                 return Answer::bare(503);
             }
@@ -578,6 +645,7 @@ fn answered(held: &mut Shared, request: &Request, connection: u64) -> Answer {
                 missing: held.faults.missing_first_page,
                 unavailable: held.faults.unavailable_before_page,
                 cancelled: false,
+                settled: None,
             });
             let location = held
                 .faults
@@ -624,8 +692,13 @@ fn next_document(held: &mut Shared, number: usize, connection: u64) -> Answer {
     let pause = held.faults.page_pause;
     let cut = pause.or(held.faults.cut_page_after);
     let pending = held.faults.pending_until_status && !status_read;
+    let (scanning, settling) = (held.device.scanning, held.faults.settling_after_page);
+    let now = Instant::now();
     let job = &mut held.jobs[number];
     if job.cancelled || job.sent == pages {
+        return Answer::bare(404);
+    }
+    if job.settled.is_some_and(|settled| now < settled) {
         return Answer::bare(404);
     }
     if pending {
@@ -646,9 +719,13 @@ fn next_document(held: &mut Shared, number: usize, connection: u64) -> Answer {
     job.sent += 1;
     job.unavailable = held.faults.unavailable_before_page;
     job.held = pause.map(|_| connection);
+    // Settled once the page is scanned and sent, and the feeder's time
+    // after it gone.
+    job.settled = settling.map(|settling| now + scanning + settling);
     Answer {
         cut,
         paused: pause.is_some(),
+        after: scanning,
         ..Answer::document(&format, body)
     }
 }
@@ -727,6 +804,7 @@ fn wire(answer: &Answer, chunked: bool, close: bool) -> Vec<u8> {
 mod tests {
     use std::io::{Read as _, Write as _};
     use std::net::TcpStream;
+    use std::time::Duration;
 
     use atomos_cryptography::tls::{Client, Uninterrupted};
 
@@ -1009,6 +1087,115 @@ mod tests {
         assert!(
             String::from_utf8_lossy(&status.body).contains("<pwg:State>Processing</pwg:State>")
         );
+    }
+
+    #[test]
+    fn a_request_naming_another_host_than_the_one_demanded_is_refused() {
+        let scanner = Scanner::start(
+            Device::lide_400(),
+            Faults {
+                demanded_host: Some("localhost:80".to_owned()),
+                ..Faults::default()
+            },
+        );
+        let named = |method: &str, path: &str, host: &str| {
+            heard(&exchanged(
+                &scanner,
+                &format!("{method} {path} HTTP/1.1\r\n{host}Connection: close\r\n\r\n"),
+            ))
+            .status
+        };
+        assert_eq!(
+            [
+                named("POST", "/eSCL/ScanJobs", "Host: localhost\r\n"),
+                named("POST", "/eSCL/ScanJobs", ""),
+                named("POST", "/eSCL/ScanJobs", "Host:  localhost:80 \r\n"),
+            ],
+            [409, 409, 201]
+        );
+        // Every request after the capabilities is refused so -- the job's
+        // page, its cancel, the status -- and answered where it names it.
+        for (method, path, answered) in [
+            ("GET", "/eSCL/ScannerStatus", 200),
+            ("GET", "/eSCL/ScanJobs/1/NextDocument", 200),
+            ("DELETE", "/eSCL/ScanJobs/1", 200),
+        ] {
+            assert_eq!(named(method, path, "Host: localhost\r\n"), 409, "{path}");
+            assert_eq!(
+                named(method, path, "Host: localhost:80\r\n"),
+                answered,
+                "{path}"
+            );
+        }
+        // The capabilities are answered whatever the request names: the
+        // quirks are known only from them.
+        assert_eq!(
+            asked(&scanner, "GET", "/eSCL/ScannerCapabilities").status,
+            200
+        );
+        assert_eq!(scanner.hosts()[..3], ["localhost", "", "localhost:80"]);
+        assert_eq!(
+            scanner.hosts().last().map(String::as_str),
+            Some("localhost")
+        );
+        assert_eq!(scanner.requests().len(), 10);
+        assert_eq!(scanner.settings_posted().len(), 3, "the refused among them");
+    }
+
+    #[test]
+    fn a_request_naming_two_hosts_is_a_bad_request() {
+        let scanner = Scanner::start(Device::lide_400(), Faults::default());
+        for (method, path) in [
+            ("GET", "/eSCL/ScannerCapabilities"),
+            ("GET", "/eSCL/ScannerStatus"),
+            ("POST", "/eSCL/ScanJobs"),
+        ] {
+            let answer = heard(&exchanged(
+                &scanner,
+                &format!(
+                    "{method} {path} HTTP/1.1\r\nHost: localhost\r\nhost: 192.0.2.7:80\r\n\
+                     Connection: close\r\n\r\n"
+                ),
+            ));
+            assert_eq!(answer.status, 400, "{method} {path}");
+        }
+        assert_eq!(scanner.hosts(), ["localhost, 192.0.2.7:80"; 3]);
+        assert_eq!(
+            scanner.settings_posted(),
+            [] as [Vec<u8>; 0],
+            "no job taken"
+        );
+        // One host, the same request, is answered.
+        assert_eq!(asked(&scanner, "GET", "/eSCL/ScannerStatus").status, 200);
+    }
+
+    #[test]
+    fn a_page_asked_for_before_the_feeder_settled_is_missing() {
+        // A feeder that never settles within the test: the second page is
+        // asked for too soon.
+        let unsettled = Scanner::start(
+            Device::lide_400().with_pages(2, b"p", "image/jpeg"),
+            Faults {
+                settling_after_page: Some(Timeout::Answer.duration()),
+                ..Faults::default()
+            },
+        );
+        assert_eq!(posted(&unsettled, "").status, 201);
+        let next = || asked(&unsettled, "GET", "/eSCL/ScanJobs/1/NextDocument").status;
+        assert_eq!([next(), next(), next()], [200, 404, 404]);
+        // One that settles at once, and scans at once, sends each page.
+        let settled = Scanner::start(
+            Device::lide_400()
+                .with_pages(2, b"p", "image/jpeg")
+                .scanning(Duration::ZERO),
+            Faults {
+                settling_after_page: Some(Duration::ZERO),
+                ..Faults::default()
+            },
+        );
+        assert_eq!(posted(&settled, "").status, 201);
+        let next = || asked(&settled, "GET", "/eSCL/ScanJobs/1/NextDocument").status;
+        assert_eq!([next(), next(), next()], [200, 200, 404]);
     }
 
     #[test]

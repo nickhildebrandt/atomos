@@ -1,0 +1,91 @@
+Window AtomosDocumentScannerWindow [named]
+  Generic AdwDialogHost
+    Generic AdwBin
+      Generic AdwBreakpointBin
+        Group AdwToolbarView
+          Group AdwToastOverlay
+            Group GtkStack
+              TabPanel GtkStackPage
+                Group AdwStatusPage [named] [described]
+                  Generic GtkScrolledWindow
+                    Generic GtkViewport
+                      Generic GtkBox
+                        Group AdwClamp
+                          Generic GtkBox
+                            Presentation GtkImage
+                            Label GtkLabel "Ready to Scan" [named]
+                        Generic GtkBox
+                          Generic GtkBox
+                            ComboBox GtkDropDown [named]
+                              ToggleButton GtkToggleButton
+                                Generic GtkBox
+                                  Generic GtkStack
+                                    TabPanel GtkStackPage
+                                    TabPanel GtkStackPage
+                                      Generic GtkListItemWidget
+                                        Generic GtkBox
+                                          Label GtkLabel "Office Scanner" [named]
+                                  Presentation GtkBuiltinIcon
+                            Button GtkButton [named]
+                              Presentation GtkImage
+              TabPanel GtkStackPage
+          Group GtkRevealer
+            Generic GtkWindowHandle
+              Generic GtkBox
+                Group AdwHeaderBar
+                  Generic GtkWindowHandle
+                    Generic GtkCenterBox
+                      Generic AdwGizmo
+                        Generic GtkBox
+                          Group AdwSplitButton
+                            Button GtkButton [named] [described]
+                              Group AdwButtonContent
+                                Generic GtkBox
+                                  Presentation GtkImage
+                                  Label GtkLabel "_Scan" [named]
+                            Separator GtkSeparator
+                            Button GtkMenuButton [named] [described]
+                              ToggleButton GtkToggleButton [named]
+                                Generic GtkBuiltinIcon
+                      Generic AdwBin
+                        Label GtkLabel "Document Scanner" [named]
+                      Generic AdwGizmo
+                        Generic GtkBox
+                          Button GtkButton [named]
+                            Presentation GtkImage
+                          Button GtkMenuButton [named]
+                            ToggleButton GtkToggleButton [named]
+                              Generic GtkBox
+                                Presentation GtkImage
+                          Group GtkWindowControls
+                            Button GtkButton [named] [described]
+                              Presentation GtkImage
+                            Button GtkButton [named] [described]
+                              Presentation GtkImage
+                            Button GtkButton [named] [described]
+                              Presentation GtkImage
+                Group AdwBanner [named]
+                  Group GtkRevealer
+          Group GtkRevealer
+            Generic GtkWindowHandle
+              Generic GtkBox
+    AlertDialog AdwAlertDialog [named] [described]
+      Generic AdwBreakpointBin
+        Generic AdwFloatingSheet
+          Generic GtkWindowHandle
+          Generic AdwGizmo
+            Generic AdwBreakpointBin
+              Generic AdwGizmo
+                Generic GtkWindowHandle
+                  Generic GtkBox
+                    Generic GtkScrolledWindow
+                      Generic GtkViewport
+                        Generic GtkBox
+                          Generic AdwGizmo
+                            Label GtkLabel "Confirm the Scanner" [named]
+                          Label GtkLabel "Compare these fingerprints with the ones \u{201c}Office Scanner\u{201d} shows on its panel or its own web page. Confirm only if one of them is the same.\n\nCertificate (SHA-256): 01:23:45:67:89:AB:CD:EF:01:23:45:67:89:AB:CD:EF\n\nPublic key (SHA-256): AB:CD:EF:01:23:45:67:89:AB:CD:EF:01:23:45:67:89" [named]
+                    Generic AdwGizmo
+                      Button GtkButton "_Cancel" [named]
+                        Label GtkLabel "_Cancel" [named]
+                      Button GtkButton "C_onfirm" [named]
+                        Label GtkLabel "C_onfirm" [named]

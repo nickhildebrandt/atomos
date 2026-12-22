@@ -10,11 +10,23 @@ use atomos_escl::quirks::{Quirks, TABLE, of};
 fn a_scanner_takes_the_quirks_of_every_row_it_begins_with() {
     let retrying = Quirks {
         retry_on_missing_first_page: true,
-        status_before_load: false,
+        ..Quirks::default()
     };
     let loading = Quirks {
-        retry_on_missing_first_page: false,
         status_before_load: true,
+        ..Quirks::default()
+    };
+    let localhost = Quirks {
+        localhost_as_host: true,
+        ..Quirks::default()
+    };
+    let porting = Quirks {
+        port_in_host: true,
+        ..Quirks::default()
+    };
+    let pausing = Quirks {
+        pause_between_feeder_pages: true,
+        ..Quirks::default()
     };
     for (make_and_model, quirks) in [
         // The Xerox B205 and B215 say their model alone, as sane-airscan
@@ -23,6 +35,20 @@ fn a_scanner_takes_the_quirks_of_every_row_it_begins_with() {
         ("b215", retrying),
         ("RICOH IM C3000", loading),
         ("Ricoh", loading),
+        ("HP LaserJet MFP M630", localhost),
+        ("HP Color LaserJet FlowMFP M578", localhost),
+        ("Brother MFC-L2710DW series", pausing),
+        ("brother ADS-2700W", pausing),
+        // A Brother's name, and HP's others, are no row's.
+        ("Brother", Quirks::default()),
+        ("BrotherMFC", Quirks::default()),
+        ("HP LaserJet MFP M430", Quirks::default()),
+        ("HP Color LaserJet Pro M478f-9f", Quirks::default()),
+        ("EPSON ET-3750 Series", porting),
+        ("Epson WF-C579R", porting),
+        // Epson's name alone, or run into a model, is no row's.
+        ("EPSON", Quirks::default()),
+        ("EPSONET", Quirks::default()),
         ("Canon LiDE 400", Quirks::default()),
         ("Xerox", Quirks::default()),
         ("B210", Quirks::default()),

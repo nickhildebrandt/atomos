@@ -26,6 +26,7 @@ the window switcher and notifications. This part has a page for each app:
 | [System Monitor](system-monitor.md) | Shows the processes, the resources in use and the file systems; ends your own processes |
 | [Console](console.md) | Runs your shell in tabs, outside the app's confinement |
 | [Camera](camera.md) | Takes pictures and videos with the computer's cameras |
+| [Document Scanner](document-scanner.md) | Scans paper with a network scanner and saves it as a PDF or as pictures |
 
 ## Starting the desktop
 

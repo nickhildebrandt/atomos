@@ -1,0 +1,1317 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! The window (upstream's `AppWindow`, `src/app-window.vala`, and the
+//! scanning half of `src/simple-scan.vala`): the scanners found and the
+//! one chosen, the scans and the pages they bring, the page selected
+//! turned, cropped, moved or deleted, and the document saved.
+//!
+//! Every call to the scan service and every page decoded runs on a worker
+//! ([`crate::scanning`]). A scan brings its pages one by one; each is
+//! taken in as the scanner sent it and shown as soon as its picture is
+//! decoded. A scanner whose key nobody confirmed is confirmed in a dialog
+//! that shows its fingerprints to compare, and the scan starts again once
+//! it is. Every failure is a dialog of a heading and a sentence saying
+//! what to do ([`atomos_document_scanner_model::advice`]); a scan the
+//! person stopped is none. While the document has changes not saved, the
+//! session's end asks first, and so does closing the window or starting
+//! a new document, as upstream asks. The document is kept in a draft
+//! ([`crate::drafting`]) half a second after each change, read back
+//! without a question when the window opens again (the rulebook, R22.13),
+//! and removed once it is saved, discarded or a new one begun.
+
+mod imp;
+
+use std::path::{Path, PathBuf};
+
+use adw::prelude::*;
+use adw::subclass::prelude::*;
+use atomos_desktop_kit::inhibit::{Inhibitor, Reason};
+use atomos_desktop_kit::{journal, window_state};
+use atomos_document_scanner_model::advice::{self, Advice};
+use atomos_document_scanner_model::book::Every;
+use atomos_document_scanner_model::draft;
+use atomos_document_scanner_model::export::{self, Created, Kind, Saving};
+use atomos_document_scanner_model::options::{self, Choices, DocumentType, PageSide, ScanType};
+use atomos_document_scanner_model::page::{self, CropChoice, Page};
+use atomos_document_scanner_model::pixels::Rectangle;
+use atomos_document_scanner_model::scanner::{Key, Refusal, Request, Scanner};
+use atomos_journal::Priority;
+use atomos_scanner_interface::service::{self, Scan};
+
+use crate::drafting::{Drafted, Drafts};
+use crate::messages;
+use crate::page_item::PageItem;
+use crate::page_view::PageView;
+use crate::scanning::{self, Scanning};
+use crate::settings::keys;
+
+/// How long the edits are let settle before the document is kept in the
+/// draft: well within the two seconds the rulebook allows (R22.13).
+const DRAFT_SETTLING: std::time::Duration = std::time::Duration::from_millis(500);
+
+glib::wrapper! {
+    /// The Document Scanner's window.
+    pub struct Window(ObjectSubclass<imp::Window>)
+        @extends adw::ApplicationWindow, gtk::ApplicationWindow, gtk::Window, gtk::Widget,
+        @implements gio::ActionGroup, gio::ActionMap, gtk::Accessible, gtk::Buildable,
+            gtk::ConstraintTarget, gtk::Native, gtk::Root, gtk::ShortcutManager;
+}
+
+impl Window {
+    /// A window of `application`, keeping its state in `settings`, scanning
+    /// through `scanning`. The scanners are looked for at once.
+    #[must_use]
+    pub fn new(
+        application: &adw::Application,
+        settings: &gio::Settings,
+        scanning: Scanning,
+    ) -> Self {
+        let window: Self = glib::Object::builder()
+            .property("application", application)
+            .property("settings", settings)
+            .build();
+        window.imp().service.replace(scanning);
+        window.add_setting_actions();
+        window.restore_draft();
+        window.browse();
+        window
+    }
+
+    /// Whether the window waits for the scan service or a page's picture:
+    /// for the tests.
+    #[must_use]
+    pub fn is_busy(&self) -> bool {
+        let imp = self.imp();
+        imp.browsing.get()
+            || imp.restoring.get()
+            || imp.scanning.get()
+            || imp.capabilities.borrow().is_none() && !imp.scanners.borrow().is_empty()
+            || self.items().iter().any(|item| item.texture().is_none())
+    }
+
+    /// The page items, in order.
+    #[must_use]
+    pub fn items(&self) -> Vec<PageItem> {
+        self.store()
+            .iter::<PageItem>()
+            .filter_map(Result::ok)
+            .collect()
+    }
+
+    /// The document's pages.
+    #[must_use]
+    pub fn pages(&self) -> Vec<Page> {
+        self.imp().book.borrow().pages().to_vec()
+    }
+
+    /// Whether the document has changes not saved.
+    #[must_use]
+    pub fn changed(&self) -> bool {
+        self.imp().book.borrow().changed()
+    }
+
+    /// The name of the status page and the document shown: `startup` or
+    /// `document`.
+    #[must_use]
+    pub fn stack_page(&self) -> String {
+        self.imp()
+            .stack
+            .visible_child_name()
+            .map_or_else(String::new, String::from)
+    }
+
+    /// The pages' list.
+    fn store(&self) -> gio::ListStore {
+        self.imp().store.clone()
+    }
+
+    /// The service.
+    fn service(&self) -> Scanning {
+        self.imp().service.borrow().clone()
+    }
+
+    /// Names what GTK leaves unnamed to a screen reader: the menu buttons'
+    /// inner toggles, and the Scan button's arrow, a menu button of its own
+    /// that its tooltip does not name.
+    fn name_buttons(&self) {
+        let imp = self.imp();
+        atomos_desktop_kit::accessible::name_toggle(&imp.menu_button);
+        atomos_desktop_kit::accessible::name_toggle(&imp.crop_button);
+        let mut child = imp.scan_button.first_child();
+        while let Some(widget) = child {
+            if let Some(options) = widget.downcast_ref::<gtk::MenuButton>() {
+                options.update_property(&[gtk::accessible::Property::Label(
+                    &messages::translated(messages::SCAN_OPTIONS),
+                )]);
+                atomos_desktop_kit::accessible::name_toggle(options);
+            }
+            child = widget.next_sibling();
+        }
+    }
+
+    /// Wires what the template cannot: the pages' list and its factory,
+    /// the scanners' choice, and the actions' state.
+    fn build(&self) {
+        let imp = self.imp();
+        self.name_buttons();
+        let factory = gtk::SignalListItemFactory::new();
+        let window = self.downgrade();
+        factory.connect_setup(move |_, object| {
+            let Some(item) = object.downcast_ref::<gtk::ListItem>() else {
+                return;
+            };
+            let view = PageView::default();
+            let window = window.clone();
+            view.connect_closure(
+                "crop-dragged",
+                false,
+                glib::closure_local!(move |view: PageView,
+                                           x: f64,
+                                           y: f64,
+                                           width: f64,
+                                           height: f64| {
+                    if let Some(window) = window.upgrade() {
+                        window.cropped(&view, (x, y, width, height));
+                    }
+                }),
+            );
+            item.connect_selected_notify(glib::clone!(
+                #[weak]
+                view,
+                move |item| view.set_selected(item.is_selected())
+            ));
+            item.set_child(Some(&view));
+        });
+        factory.connect_bind(|_, object| {
+            let Some(item) = object.downcast_ref::<gtk::ListItem>() else {
+                return;
+            };
+            if let Some(view) = item.child().and_downcast::<PageView>() {
+                view.show(item.item().and_downcast::<PageItem>().as_ref());
+                view.set_selected(item.is_selected());
+            }
+        });
+        factory.connect_unbind(|_, object| {
+            if let Some(view) = object
+                .downcast_ref::<gtk::ListItem>()
+                .and_then(gtk::ListItem::child)
+                .and_downcast::<PageView>()
+            {
+                view.show(None);
+            }
+        });
+        imp.page_list.set_factory(Some(&factory));
+        imp.page_list.set_model(Some(&imp.pages));
+        imp.pages.connect_selected_notify(glib::clone!(
+            #[weak(rename_to = window)]
+            self,
+            move |_| window.update_actions()
+        ));
+        imp.device_drop_down
+            .set_model(Some(&gtk::StringList::new(&[])));
+        imp.device_drop_down.connect_selected_notify(glib::clone!(
+            #[weak(rename_to = window)]
+            self,
+            move |_| {
+                if !window.imp().listing.get() {
+                    window.device_chosen();
+                }
+            }
+        ));
+        let scan_type = gio::SimpleAction::new_stateful(
+            "scan-type",
+            Some(glib::VariantTy::STRING),
+            &ScanType::Single.word().to_variant(),
+        );
+        scan_type.connect_change_state(glib::clone!(
+            #[weak(rename_to = window)]
+            self,
+            move |action, state| {
+                if let Some(kind) = state.and_then(glib::Variant::str).and_then(ScanType::of) {
+                    action.set_state(&kind.word().to_variant());
+                    window.set_scan_type(kind);
+                }
+            }
+        ));
+        self.add_action(&scan_type);
+        let crop = gio::SimpleAction::new_stateful(
+            "crop",
+            Some(glib::VariantTy::STRING),
+            &CropChoice::None.word().to_variant(),
+        );
+        crop.connect_change_state(glib::clone!(
+            #[weak(rename_to = window)]
+            self,
+            move |action, state| {
+                if let Some(choice) = state.and_then(glib::Variant::str).and_then(CropChoice::of) {
+                    action.set_state(&choice.word().to_variant());
+                    window.change_page(|page| page.set_crop(choice));
+                }
+            }
+        ));
+        self.add_action(&crop);
+        self.set_scan_type(ScanType::Single);
+        self.update_actions();
+    }
+
+    /// The text or image choice, kept in the settings.
+    fn add_setting_actions(&self) {
+        self.add_action(&self.settings().create_action(keys::DOCUMENT_TYPE));
+    }
+
+    /// Makes `kind` what the Scan button takes, its tooltip saying so.
+    fn set_scan_type(&self, kind: ScanType) {
+        let imp = self.imp();
+        imp.scan_type.set(Some(kind));
+        imp.scan_button
+            .set_tooltip_text(Some(&messages::translated(match kind {
+                ScanType::Single => messages::SCAN_SINGLE,
+                ScanType::Feeder | ScanType::Batch => messages::SCAN_MULTIPLE,
+            })));
+        self.update_lossy();
+    }
+
+    /// Enables what can be done now.
+    fn update_actions(&self) {
+        let imp = self.imp();
+        let scanning = imp.scanning.get();
+        let selected = self.selected_index().is_some();
+        let has_pages = !imp.book.borrow().is_empty();
+        let ready = imp.capabilities.borrow().is_some();
+        self.action_set_enabled("win.scan", ready && !scanning);
+        self.action_set_enabled("win.stop", scanning);
+        self.action_set_enabled("win.save", has_pages && !scanning);
+        self.action_set_enabled("win.new-document", has_pages && !scanning);
+        for action in [
+            "win.rotate-left",
+            "win.rotate-right",
+            "win.delete-page",
+            "win.move-left",
+            "win.move-right",
+            "win.rotate-crop",
+            "win.crop",
+        ] {
+            self.action_set_enabled(action, selected);
+        }
+        self.action_set_enabled("win.reorder", has_pages && !scanning);
+        let choice = self
+            .selected_index()
+            .and_then(|index| imp.book.borrow().page(index).map(Page::crop_choice))
+            .unwrap_or(CropChoice::None);
+        if let Some(crop) = self
+            .lookup_action("crop")
+            .and_downcast::<gio::SimpleAction>()
+        {
+            crop.set_state(&choice.word().to_variant());
+        }
+        if !scanning && has_pages && imp.stack.visible_child_name().as_deref() != Some("document") {
+            imp.stack.set_visible_child_name("document");
+        }
+    }
+
+    /// The index of the page selected.
+    fn selected_index(&self) -> Option<usize> {
+        let selected = self.imp().pages.selected();
+        (selected != gtk::INVALID_LIST_POSITION)
+            .then(|| usize::try_from(selected).ok())
+            .flatten()
+    }
+
+    /// Says the status page's `title` and, where there is one, `sentence`.
+    fn status(&self, title: atomos_gettext::Message, sentence: Option<atomos_gettext::Message>) {
+        let imp = self.imp();
+        imp.status_page.set_title(&messages::translated(title));
+        imp.status_label.set_visible(sentence.is_some());
+        if let Some(sentence) = sentence {
+            imp.status_label.set_label(&messages::translated(sentence));
+        }
+    }
+
+    /// Looks for the scanners (upstream's "Refresh Device List").
+    pub fn browse(&self) {
+        let imp = self.imp();
+        if imp.browsing.replace(true) {
+            return;
+        }
+        self.status(messages::SEARCHING, None);
+        imp.device_box.set_visible(false);
+        let service = self.service();
+        glib::spawn_future_local(glib::clone!(
+            #[weak(rename_to = window)]
+            self,
+            async move {
+                let found = service.scanners().await;
+                window.imp().browsing.set(false);
+                window.found(found);
+            }
+        ));
+    }
+
+    /// Shows the scanners `found`, the one last scanned from chosen again.
+    fn found(&self, found: Result<Vec<Scanner>, service::Error>) {
+        let imp = self.imp();
+        let scanners = match found {
+            Ok(scanners) => scanners,
+            Err(error) => {
+                self.failed(&error);
+                Vec::new()
+            }
+        };
+        let names: Vec<String> = scanners.iter().map(Scanner::shown_name).collect();
+        let names: Vec<&str> = names.iter().map(String::as_str).collect();
+        let chosen = self.settings().string(keys::SELECTED_DEVICE);
+        let index = scanners
+            .iter()
+            .position(|scanner| scanner.id == chosen.as_str())
+            .unwrap_or(0);
+        let empty = scanners.is_empty();
+        imp.scanners.replace(scanners);
+        imp.capabilities.replace(None);
+        // The list replaced and the remembered scanner chosen without the
+        // choice asking each step: the scanner chosen is asked once, below.
+        imp.listing.set(true);
+        imp.device_drop_down
+            .set_model(Some(&gtk::StringList::new(&names)));
+        imp.device_drop_down
+            .set_selected(u32::try_from(index).unwrap_or(0));
+        imp.listing.set(false);
+        if empty {
+            self.status(messages::NO_SCANNERS, Some(messages::CHECK_SCANNER));
+            self.update_actions();
+            return;
+        }
+        self.status(messages::READY, None);
+        imp.device_box.set_visible(true);
+        self.device_chosen();
+    }
+
+    /// Asks the scanner chosen what it can do.
+    fn device_chosen(&self) {
+        let imp = self.imp();
+        let index = usize::try_from(imp.device_drop_down.selected()).unwrap_or(usize::MAX);
+        let Some(scanner) = imp.scanners.borrow().get(index).cloned() else {
+            return;
+        };
+        let _ = self
+            .settings()
+            .set_string(keys::SELECTED_DEVICE, &scanner.id);
+        imp.capabilities.replace(None);
+        self.update_actions();
+        let service = self.service();
+        glib::spawn_future_local(glib::clone!(
+            #[weak(rename_to = window)]
+            self,
+            async move {
+                let answer = service.capabilities(scanner.id.clone()).await;
+                // An answer for a scanner no longer chosen is not this one's.
+                if window.chosen().as_deref() != Some(scanner.id.as_str()) {
+                    return;
+                }
+                match answer {
+                    Ok(capabilities) => {
+                        window
+                            .imp()
+                            .capabilities
+                            .replace(Some((scanner.id, capabilities)));
+                        window.update_lossy();
+                        window.update_actions();
+                    }
+                    Err(error) => {
+                        window.refused(&error, Some(&scanner.id), None);
+                    }
+                }
+            }
+        ));
+    }
+
+    /// The id of the scanner the list shows chosen.
+    fn chosen(&self) -> Option<String> {
+        let imp = self.imp();
+        let index = usize::try_from(imp.device_drop_down.selected()).unwrap_or(usize::MAX);
+        imp.scanners
+            .borrow()
+            .get(index)
+            .map(|scanner| scanner.id.clone())
+    }
+
+    /// Shows the banner where the source the Scan button takes from
+    /// compresses every page with loss (SC-11).
+    fn update_lossy(&self) {
+        let imp = self.imp();
+        let input = imp.scan_type.get().unwrap_or(ScanType::Single).input();
+        let lossy = imp
+            .capabilities
+            .borrow()
+            .as_ref()
+            .and_then(|(_, capabilities)| capabilities.source(input))
+            .is_some_and(|source| !source.lossless);
+        imp.lossy_banner
+            .set_title(&messages::translated(messages::LOSSY_ONLY));
+        imp.lossy_banner.set_revealed(lossy);
+    }
+
+    /// The person's choices, as the settings keep them.
+    fn choices(&self, scan_type: ScanType) -> Choices {
+        let settings = self.settings();
+        let dpi = |key| u32::try_from(settings.int(key)).unwrap_or(0);
+        let paper = (
+            u32::try_from(settings.int(keys::PAPER_WIDTH)).unwrap_or(0),
+            u32::try_from(settings.int(keys::PAPER_HEIGHT)).unwrap_or(0),
+        );
+        Choices {
+            scan_type,
+            document_type: DocumentType::of(&settings.string(keys::DOCUMENT_TYPE))
+                .unwrap_or(DocumentType::Photo),
+            text_resolution: dpi(keys::TEXT_DPI),
+            photo_resolution: dpi(keys::PHOTO_DPI),
+            page_side: PageSide::of(&settings.string(keys::PAGE_SIDE)).unwrap_or(PageSide::Both),
+            paper: (paper.0 > 0 && paper.1 > 0).then_some(paper),
+        }
+    }
+
+    /// Scans as `word` says: `current` for what the Scan button takes, or
+    /// a scan type's word.
+    fn scan(&self, word: &str) {
+        let imp = self.imp();
+        // A scan type's word chosen through the action, so that the Scan
+        // Options menu shows it; `current` is no state and changes nothing.
+        self.change_action_state("scan-type", &word.to_variant());
+        let kind = imp.scan_type.get().unwrap_or(ScanType::Single);
+        let Some((scanner, capabilities)) = imp.capabilities.borrow().clone() else {
+            return;
+        };
+        if imp.scanning.get() {
+            return;
+        }
+        match options::request(&scanner, &capabilities, &self.choices(kind)) {
+            Ok(request) => {
+                imp.batch_stopped.set(false);
+                self.begin(request, kind);
+            }
+            Err(unoffered) => self.alert(&advice::of_unoffered(unoffered)),
+        }
+    }
+
+    /// Begins the scan `request` asks, of `kind`.
+    fn begin(&self, request: Request, kind: ScanType) {
+        self.set_scanning(true);
+        let service = self.service();
+        glib::spawn_future_local(glib::clone!(
+            #[weak(rename_to = window)]
+            self,
+            async move {
+                match service.begin(request.clone()).await {
+                    Ok((scan, stopper)) => {
+                        // Stop pressed while the scan began ends it now.
+                        if window.imp().batch_stopped.get() {
+                            stopper.stop();
+                        }
+                        window.imp().stopper.replace(Some(stopper));
+                        window.pages_of(scan, request, kind).await;
+                    }
+                    Err(error) => {
+                        window.set_scanning(false);
+                        let scanner = request.scanner.clone();
+                        window.refused(&error, Some(&scanner), Some((request, kind)));
+                    }
+                }
+            }
+        ));
+    }
+
+    /// Takes in the pages of `scan`, which `request` asked, until it ends;
+    /// a batch scans again after its pause until it is stopped or a scan
+    /// brings no page.
+    async fn pages_of(&self, mut scan: Scan, request: Request, kind: ScanType) {
+        let resolution = request.resolution.unwrap_or(300);
+        let mut brought = false;
+        loop {
+            let (next, step) = scanning::next_page(scan).await;
+            scan = next;
+            match step {
+                Ok(Some(scanned)) => {
+                    brought = true;
+                    match page::Scan::new(&scanned.format, scanned.bytes, resolution) {
+                        Ok(taken) => self.take(Page::new(taken)),
+                        Err(undecodable) => self.alert(&advice::of_page(&undecodable)),
+                    }
+                }
+                Ok(None) => break,
+                Err(error) => {
+                    self.imp().stopper.replace(None);
+                    self.set_scanning(false);
+                    let scanner = request.scanner.clone();
+                    self.refused(&error, Some(&scanner), Some((request, kind)));
+                    return;
+                }
+            }
+        }
+        let imp = self.imp();
+        imp.stopper.replace(None);
+        // A batch scans again only after a scan that brought a page: one
+        // that brought none would ask for nothing again and again.
+        if kind == ScanType::Batch && brought && !imp.batch_stopped.get() {
+            // The pause in which the person turns the page (upstream's
+            // `page-delay`).
+            let pause = u64::try_from(self.settings().int(keys::PAGE_DELAY)).unwrap_or(0);
+            glib::timeout_add_local_once(
+                std::time::Duration::from_millis(pause),
+                glib::clone!(
+                    #[weak(rename_to = window)]
+                    self,
+                    move || {
+                        if window.imp().batch_stopped.get() {
+                            window.set_scanning(false);
+                        } else {
+                            window.set_scanning(false);
+                            window.begin(request, kind);
+                        }
+                    }
+                ),
+            );
+            return;
+        }
+        self.set_scanning(false);
+    }
+
+    /// Ends the scan that runs, and a batch's next.
+    fn stop(&self) {
+        let imp = self.imp();
+        imp.batch_stopped.set(true);
+        if let Some(stopper) = imp.stopper.borrow().as_ref() {
+            stopper.stop();
+        }
+    }
+
+    /// Takes `page` into the document and selects it.
+    fn take(&self, page: Page) {
+        let imp = self.imp();
+        imp.book.borrow_mut().append(page);
+        self.reshown();
+        imp.pages
+            .set_selected(self.store().n_items().saturating_sub(1));
+    }
+
+    /// An item of `page`, its picture decoded on a worker and shown once
+    /// it is.
+    fn item_of(&self, page: Page) -> PageItem {
+        let item = PageItem::new(page.clone());
+        let page_of_item = page.clone();
+        glib::spawn_future_local(glib::clone!(
+            #[weak(rename_to = window)]
+            self,
+            #[weak]
+            item,
+            async move {
+                match scanning::preview(page).await {
+                    Ok(pixels) => item.set_texture(Some(scanning::texture(&pixels))),
+                    Err(undecodable) => {
+                        // A page that cannot be shown is no page of the
+                        // document: not kept, not saved.
+                        window.drop_page(&page_of_item);
+                        window.alert(&advice::of_page(&undecodable));
+                    }
+                }
+            }
+        ));
+        item
+    }
+
+    /// Removes `page` from the document, where it still is in it.
+    fn drop_page(&self, page: &Page) {
+        let index = self
+            .pages()
+            .iter()
+            .position(|shown| std::ptr::eq(shown.scan(), page.scan()));
+        self.imp()
+            .book
+            .borrow_mut()
+            .delete(index.unwrap_or(usize::MAX));
+        self.reshown();
+    }
+
+    /// Changes the page selected by `change`, and shows it changed.
+    fn change_page(&self, change: impl FnOnce(&mut Page)) {
+        let Some(index) = self.selected_index() else {
+            return;
+        };
+        self.imp().book.borrow_mut().change(index, change);
+        self.reshown();
+    }
+
+    /// Asks how to reorder the pages (upstream's Reorder Pages dialog):
+    /// each of its five reorderings is a response.
+    fn ask_reorder(&self) {
+        let dialog =
+            adw::AlertDialog::new(Some(&messages::translated(messages::REORDER_TITLE)), None);
+        dialog.add_responses(&[
+            ("cancel", &messages::translated(messages::CANCEL)),
+            ("combine", &messages::translated(messages::COMBINE_SIDES)),
+            (
+                "combine-reverse",
+                &messages::translated(messages::COMBINE_SIDES_REVERSE),
+            ),
+            ("flip-odd", &messages::translated(messages::FLIP_ODD)),
+            ("flip-even", &messages::translated(messages::FLIP_EVEN)),
+            ("reverse", &messages::translated(messages::REVERSE)),
+        ]);
+        dialog.set_prefer_wide_layout(false);
+        dialog.set_close_response("cancel");
+        dialog.connect_response(
+            None,
+            glib::clone!(
+                #[weak(rename_to = window)]
+                self,
+                move |_, response| window.reorder(response)
+            ),
+        );
+        dialog.present(Some(self));
+    }
+
+    /// Reorders the pages as `how` names: `combine`, `combine-reverse`,
+    /// `flip-odd`, `flip-even` or `reverse`; anything else changes nothing.
+    pub fn reorder(&self, how: &str) {
+        {
+            let mut book = self.imp().book.borrow_mut();
+            match how {
+                "combine" => book.combine_sides(),
+                "combine-reverse" => book.combine_sides_reverse(),
+                "flip-odd" => book.flip_every_second(Every::Odd),
+                "flip-even" => book.flip_every_second(Every::Even),
+                "reverse" => book.reverse(),
+                _ => return,
+            }
+        }
+        self.reshown();
+    }
+
+    /// The list made again of the document's pages, the one way the list
+    /// follows the document: each page shown by the item that showed it,
+    /// with its picture, and a page new to the list by an item of its own.
+    /// The list is replaced only where its items changed or moved, and the
+    /// page selected stays selected where it still is one.
+    fn reshown(&self) {
+        let imp = self.imp();
+        let store = self.store();
+        let shown = self.items();
+        let mut kept: Vec<Option<PageItem>> = shown.iter().cloned().map(Some).collect();
+        let items: Vec<PageItem> = self
+            .pages()
+            .into_iter()
+            .map(|page| {
+                let found = kept.iter_mut().find(|item| {
+                    item.as_ref()
+                        .and_then(PageItem::page)
+                        .is_some_and(|shown| std::ptr::eq(shown.scan(), page.scan()))
+                });
+                let item = found
+                    .and_then(Option::take)
+                    .unwrap_or_else(|| self.item_of(page.clone()));
+                item.show(page);
+                item
+            })
+            .collect();
+        if items != shown {
+            let selected = imp.pages.selected();
+            store.splice(0, store.n_items(), &items);
+            imp.pages
+                .set_selected(selected.min(store.n_items().saturating_sub(1)));
+        }
+        self.unsaved();
+        self.update_actions();
+    }
+
+    /// Gives the crop a person dragged on `view` -- fractions of the page --
+    /// to its page, which holds it within itself.
+    fn cropped(&self, view: &PageView, (x, y, width, height): (f64, f64, f64, f64)) {
+        let Some(item) = view.item() else {
+            return;
+        };
+        let Some(index) = self
+            .store()
+            .find(&item)
+            .and_then(|index| usize::try_from(index).ok())
+        else {
+            return;
+        };
+        self.imp().book.borrow_mut().change(index, |page| {
+            let (page_width, page_height) = (f64::from(page.width()), f64::from(page.height()));
+            page.set_crop_rectangle(Rectangle {
+                x: pixels(x * page_width),
+                y: pixels(y * page_height),
+                width: pixels(width * page_width),
+                height: pixels(height * page_height),
+            });
+        });
+        self.reshown();
+    }
+
+    /// Deletes the page selected.
+    fn delete_page(&self) {
+        let Some(index) = self.selected_index() else {
+            return;
+        };
+        self.imp().book.borrow_mut().delete(index);
+        self.reshown();
+    }
+
+    /// Moves the page selected by `by` places.
+    fn move_page(&self, by: isize) {
+        let Some(index) = self.selected_index() else {
+            return;
+        };
+        let Some(to) = index.checked_add_signed(by) else {
+            return;
+        };
+        let imp = self.imp();
+        if to >= imp.book.borrow().len() {
+            return;
+        }
+        imp.book.borrow_mut().move_page(index, to);
+        self.reshown();
+        imp.pages
+            .set_selected(u32::try_from(to).unwrap_or(u32::MAX));
+    }
+
+    /// Holds the session's end off while the document is unsaved, and
+    /// lets it go once it is saved or empty.
+    fn unsaved(&self) {
+        let imp = self.imp();
+        let changed = imp.book.borrow().changed();
+        self.draft_changed(changed);
+        if !changed {
+            imp.inhibitor.replace(None);
+            return;
+        }
+        if imp.inhibitor.borrow().is_none()
+            && let Some(application) = self.application()
+        {
+            imp.inhibitor.replace(Some(Inhibitor::hold(
+                &application,
+                Some(self),
+                Reason::Unsaved,
+                &messages::translated(messages::UNSAVED),
+            )));
+        }
+    }
+
+    /// Says what failed and what to do, in a dialog; a scan the person
+    /// stopped is none. A scanner's key to confirm is asked for instead,
+    /// and the scan `retry` names begun again once it is confirmed.
+    fn refused(
+        &self,
+        error: &service::Error,
+        scanner: Option<&str>,
+        retry: Option<(Request, ScanType)>,
+    ) {
+        journal::failed(Priority::Warning, "the scan service refused", error);
+        match (error.refusal(), scanner) {
+            (Some(Refusal::KeyUnconfirmed(key)), Some(scanner)) => {
+                self.confirm(scanner, key, false, retry);
+            }
+            (Some(Refusal::KeyChanged { shown, .. }), Some(scanner)) => {
+                self.confirm(scanner, shown, true, retry);
+            }
+            _ => self.failed(error),
+        }
+    }
+
+    /// Says a failure of the scan service.
+    fn failed(&self, error: &service::Error) {
+        if let Some(advice) = error.advice() {
+            self.alert(&advice);
+        }
+    }
+
+    /// A dialog of `advice`.
+    fn alert(&self, advice: &Advice) {
+        let dialog = adw::AlertDialog::new(
+            Some(&messages::text(&advice.heading)),
+            Some(&messages::text(&advice.advice)),
+        );
+        dialog.add_response("close", &messages::translated(messages::CLOSE));
+        dialog.present(Some(self));
+    }
+
+    /// Asks the person to compare the scanner's `key` with what the scanner
+    /// shows, and confirms it where they say it is the same; where it
+    /// `changed` from the key confirmed before, warned first that another
+    /// device may be answering in the scanner's place.
+    fn confirm(&self, scanner: &str, key: &Key, changed: bool, retry: Option<(Request, ScanType)>) {
+        let imp = self.imp();
+        let name = imp
+            .scanners
+            .borrow()
+            .iter()
+            .find(|found| found.id == scanner)
+            .map_or_else(|| scanner.to_owned(), Scanner::shown_name);
+        let fingerprints = messages::filled(
+            messages::CONFIRM_BODY,
+            &[&name, &key.certificate_sha256, &key.key_sha256],
+        );
+        // A key other than the one confirmed before is said first: another
+        // device may be answering in the scanner's place.
+        let body = if changed {
+            format!(
+                "{}\n\n{fingerprints}",
+                messages::translated(advice::KEY_CHANGED)
+            )
+        } else {
+            fingerprints
+        };
+        let dialog = adw::AlertDialog::new(
+            Some(&messages::translated(messages::CONFIRM_HEADING)),
+            Some(&body),
+        );
+        dialog.add_responses(&[
+            ("cancel", &messages::translated(messages::CANCEL)),
+            ("confirm", &messages::translated(messages::CONFIRM)),
+        ]);
+        if changed {
+            dialog.set_response_appearance("confirm", adw::ResponseAppearance::Destructive);
+        }
+        dialog.set_default_response(Some("cancel"));
+        dialog.set_close_response("cancel");
+        let scanner = scanner.to_owned();
+        let fingerprint = key.fingerprint.clone();
+        dialog.connect_response(
+            None,
+            glib::clone!(
+                #[weak(rename_to = window)]
+                self,
+                move |_, response| {
+                    if response == "confirm" {
+                        window.confirmed(scanner.clone(), fingerprint.clone(), retry.clone());
+                    }
+                }
+            ),
+        );
+        dialog.present(Some(self));
+    }
+
+    /// Confirms `fingerprint` for `scanner`, then asks what it can do again
+    /// and begins `retry`.
+    fn confirmed(&self, scanner: String, fingerprint: String, retry: Option<(Request, ScanType)>) {
+        let service = self.service();
+        glib::spawn_future_local(glib::clone!(
+            #[weak(rename_to = window)]
+            self,
+            async move {
+                match service.confirm_key(scanner.clone(), fingerprint).await {
+                    Ok(()) => {
+                        if let Some((request, kind)) = retry {
+                            window.begin(request, kind);
+                        } else {
+                            window.device_chosen();
+                        }
+                    }
+                    Err(error) => window.refused(&error, Some(&scanner), None),
+                }
+            }
+        ));
+    }
+
+    /// Starts a new document, asking first where this one has changes not
+    /// saved (upstream's `new_document`).
+    fn new_document(&self) {
+        if !self.changed() {
+            self.clear();
+            return;
+        }
+        let dialog = adw::AlertDialog::new(
+            Some(&messages::translated(messages::SAVE_CURRENT)),
+            Some(&messages::translated(messages::CHANGES_LOST)),
+        );
+        dialog.add_responses(&[
+            ("cancel", &messages::translated(messages::CANCEL)),
+            ("discard", &messages::translated(messages::DISCARD)),
+            ("save", &messages::translated(messages::SAVE)),
+        ]);
+        dialog.set_response_appearance("discard", adw::ResponseAppearance::Destructive);
+        dialog.set_response_appearance("save", adw::ResponseAppearance::Suggested);
+        dialog.set_default_response(Some("save"));
+        dialog.set_close_response("cancel");
+        dialog.connect_response(
+            None,
+            glib::clone!(
+                #[weak(rename_to = window)]
+                self,
+                move |_, response| match response {
+                    "discard" => window.clear(),
+                    "save" => window.save(false),
+                    _ => {}
+                }
+            ),
+        );
+        dialog.present(Some(self));
+    }
+
+    /// Empties the document.
+    fn clear(&self) {
+        let imp = self.imp();
+        imp.book.borrow_mut().clear();
+        self.store().remove_all();
+        imp.inhibitor.replace(None);
+        self.draft_changed(false);
+        imp.stack.set_visible_child_name("startup");
+        self.update_actions();
+    }
+
+    /// Whether closing is held to ask first: the document has changes not
+    /// saved (upstream's "Save document before quitting?").
+    fn ask_before_closing(&self) -> bool {
+        if !self.changed() {
+            return false;
+        }
+        let dialog = adw::AlertDialog::new(
+            Some(&messages::translated(messages::SAVE_BEFORE_QUITTING)),
+            Some(&messages::translated(messages::CHANGES_LOST)),
+        );
+        dialog.add_responses(&[
+            ("cancel", &messages::translated(messages::CANCEL)),
+            (
+                "discard",
+                &messages::translated(messages::QUIT_WITHOUT_SAVING),
+            ),
+            ("save", &messages::translated(messages::SAVE)),
+        ]);
+        dialog.set_response_appearance("discard", adw::ResponseAppearance::Destructive);
+        dialog.set_response_appearance("save", adw::ResponseAppearance::Suggested);
+        dialog.set_default_response(Some("save"));
+        dialog.set_close_response("cancel");
+        dialog.connect_response(
+            None,
+            glib::clone!(
+                #[weak(rename_to = window)]
+                self,
+                move |_, response| match response {
+                    "discard" => {
+                        window.clear();
+                        window.close();
+                    }
+                    "save" => window.save(true),
+                    _ => {}
+                }
+            ),
+        );
+        dialog.present(Some(self));
+        true
+    }
+
+    /// Asks where to save the document, then saves it there; closes the
+    /// window after where `close` (upstream's `save_document_async`).
+    fn save(&self, close: bool) {
+        let dialog = gtk::FileDialog::new();
+        dialog.set_title(&messages::translated(messages::SAVE_AS));
+        dialog.set_accept_label(Some(&messages::translated(messages::SAVE)));
+        let settings = self.settings();
+        let kind = Kind::of(&settings.string(keys::SAVE_FORMAT)).unwrap_or(Kind::Pdf);
+        dialog.set_initial_name(Some(&format!(
+            "{}.{}",
+            messages::translated(messages::SCANNED_DOCUMENT),
+            kind.extension()
+        )));
+        let directory = settings.string(keys::SAVE_DIRECTORY);
+        if !directory.is_empty() {
+            dialog.set_initial_folder(Some(&gio::File::for_uri(&directory)));
+        } else if let Some(documents) = glib::user_special_dir(glib::UserDirectory::Documents) {
+            // Upstream's first folder, where none was saved in yet.
+            dialog.set_initial_folder(Some(&gio::File::for_path(documents)));
+        }
+        let filters = gio::ListStore::new::<gtk::FileFilter>();
+        for (kind, name) in [
+            (Kind::Pdf, messages::PDF_FILTER),
+            (Kind::Jpeg, messages::JPEG_FILTER),
+            (Kind::Png, messages::PNG_FILTER),
+        ] {
+            let filter = gtk::FileFilter::new();
+            filter.set_name(Some(&messages::translated(name)));
+            filter.add_mime_type(kind.media());
+            filters.append(&filter);
+        }
+        dialog.set_filters(Some(&filters));
+        self.imp().close_after_save.set(close);
+        glib::spawn_future_local(glib::clone!(
+            #[weak(rename_to = window)]
+            self,
+            async move {
+                let Ok(file) = dialog.save_future(Some(&window)).await else {
+                    return;
+                };
+                let Some(chosen) = file.path() else {
+                    return;
+                };
+                let (kind, path) = window.named(&chosen);
+                // The file dialog asked before replacing the file it was
+                // told; the files of the pages, and a name an extension was
+                // added to, are asked of here, each one there is.
+                let files = if kind.image().is_some() {
+                    let count = window.pages().len();
+                    (0..count)
+                        .map(|index| export::indexed(&path, index, count))
+                        .collect()
+                } else {
+                    vec![path.clone()]
+                };
+                if files.len() > 1 || path != chosen {
+                    for existing in files.iter().filter(|file| file.exists()) {
+                        if !window.replace(existing).await {
+                            return;
+                        }
+                    }
+                }
+                window.save_to(&path);
+            }
+        ));
+    }
+
+    /// Whether the person says to replace the file at `path`.
+    async fn replace(&self, path: &Path) -> bool {
+        let name = path
+            .file_name()
+            .map_or_else(String::new, |name| name.to_string_lossy().into_owned());
+        let dialog = adw::AlertDialog::new(
+            Some(&messages::filled(messages::REPLACE_HEADING, &[&name])),
+            None,
+        );
+        dialog.add_responses(&[
+            ("cancel", &messages::translated(messages::CANCEL)),
+            ("replace", &messages::translated(messages::REPLACE)),
+        ]);
+        dialog.set_response_appearance("replace", adw::ResponseAppearance::Destructive);
+        dialog.set_default_response(Some("cancel"));
+        dialog.set_close_response("cancel");
+        dialog.choose_future(Some(self)).await == "replace"
+    }
+
+    /// The format a file the person named `path` is saved in, and the path
+    /// it is saved at: the format its extension names, or the format last
+    /// saved in, its extension added.
+    fn named(&self, path: &Path) -> (Kind, PathBuf) {
+        let name = path
+            .file_name()
+            .map_or_else(String::new, |name| name.to_string_lossy().into_owned());
+        if let Some(kind) = Kind::of_name(&name) {
+            return (kind, path.to_owned());
+        }
+        let kind = Kind::of(&self.settings().string(keys::SAVE_FORMAT)).unwrap_or(Kind::Pdf);
+        let mut named = path.as_os_str().to_owned();
+        named.push(".");
+        named.push(kind.extension());
+        (kind, PathBuf::from(named))
+    }
+
+    /// Saves the document at `path`, in the format its extension names --
+    /// or the format last saved in, its extension added.
+    pub fn save_to(&self, path: &Path) {
+        let settings = self.settings();
+        let (kind, path) = self.named(path);
+        let _ = settings.set_string(keys::SAVE_FORMAT, kind.media());
+        // `named` leaves a file's name, so the path has a folder.
+        let directory = path.parent().unwrap_or(&path);
+        let _ = settings.set_string(keys::SAVE_DIRECTORY, &gio::File::for_path(directory).uri());
+        let saving = Saving {
+            quality: u8::try_from(settings.int(keys::JPEG_QUALITY).clamp(1, 100)).unwrap_or(75),
+            created: created(),
+            identifier: identifier(),
+        };
+        let pages = self.pages();
+        let version = self.imp().book.borrow().version();
+        glib::spawn_future_local(glib::clone!(
+            #[weak(rename_to = window)]
+            self,
+            async move {
+                match scanning::save(pages, kind, path, saving).await {
+                    Ok(_) => window.saved(version),
+                    Err(error) => {
+                        journal::failed(
+                            Priority::Warning,
+                            "the document could not be saved",
+                            &error,
+                        );
+                        window.alert(&advice::of_saving(&error));
+                    }
+                }
+            }
+        ));
+    }
+
+    /// Reads the draft back, where the document is kept in one, and takes
+    /// its pages in as the document, with its changes not saved. A draft
+    /// that cannot be read is said in the journal and left alone until the
+    /// next change replaces it.
+    fn restore_draft(&self) {
+        let service = self.service();
+        if service.drafts().is_none() {
+            return;
+        }
+        self.imp().restoring.set(true);
+        glib::spawn_future_local(glib::clone!(
+            #[weak(rename_to = window)]
+            self,
+            async move {
+                let restored = service.restored().await;
+                window.imp().restoring.set(false);
+                match restored {
+                    Some(Ok(pages)) => {
+                        for (page, file) in pages {
+                            window.imp().drafted.borrow_mut().push((page.clone(), file));
+                            window.take(page);
+                        }
+                        window.update_actions();
+                    }
+                    Some(Err(error)) => {
+                        journal::failed(
+                            Priority::Warning,
+                            "the draft could not be read back",
+                            &error,
+                        );
+                    }
+                    None => {}
+                }
+                // Pages scanned while the draft was read are kept now.
+                if window.changed() {
+                    window.draft_changed(true);
+                }
+            }
+        ));
+    }
+
+    /// After the document changed: kept in the draft once the edits settle
+    /// where it has changes not saved, the draft removed where it has none.
+    /// Nothing is asked while the draft is read back, as the pages it holds
+    /// are not yet the document's.
+    fn draft_changed(&self, changed: bool) {
+        let imp = self.imp();
+        let service = self.service();
+        let Some(drafts) = service.drafts() else {
+            return;
+        };
+        if imp.restoring.get() {
+            return;
+        }
+        if let Some(timer) = imp.draft_timer.take() {
+            timer.remove();
+        }
+        if !changed {
+            imp.drafted.borrow_mut().clear();
+            drafts.remove();
+            return;
+        }
+        let window = self.downgrade();
+        let drafts = drafts.clone();
+        imp.draft_timer.replace(Some(glib::timeout_add_local_once(
+            DRAFT_SETTLING,
+            move || {
+                if let Some(window) = window.upgrade() {
+                    window.imp().draft_timer.replace(None);
+                    window.keep_draft(&drafts);
+                }
+            },
+        )));
+    }
+
+    /// Keeps the document in the draft: each page in the file it was kept
+    /// in before, a page new to the draft in a file of its own.
+    fn keep_draft(&self, drafts: &Drafts) {
+        let imp = self.imp();
+        let pages = self.pages();
+        let before = imp.drafted.take();
+        let mut drafted: Vec<Drafted> = Vec::with_capacity(pages.len());
+        for page in pages {
+            let kept = before
+                .iter()
+                .chain(drafted.iter())
+                .find(|(other, _)| std::ptr::eq(other.scan(), page.scan()))
+                .map(|(_, file)| file.clone());
+            let file = kept.unwrap_or_else(|| {
+                loop {
+                    let number = imp.draft_number.get().saturating_add(1);
+                    imp.draft_number.set(number);
+                    let file = draft::file_name(number, page.scan().media());
+                    if !before
+                        .iter()
+                        .chain(drafted.iter())
+                        .any(|(_, other)| *other == file)
+                    {
+                        break file;
+                    }
+                }
+            });
+            drafted.push((page, file));
+        }
+        imp.drafted.replace(drafted.clone());
+        drafts.keep(drafted);
+    }
+
+    /// After the document was saved as it was at `version`: said, the
+    /// session let go where nothing changed since, and the window closed
+    /// where that was asked.
+    fn saved(&self, version: u64) {
+        let imp = self.imp();
+        imp.book.borrow_mut().saved(version);
+        self.unsaved();
+        imp.toasts
+            .add_toast(adw::Toast::new(&messages::translated(messages::SAVED)));
+        if imp.close_after_save.replace(false) {
+            self.close();
+        }
+    }
+}
+
+/// `value` as a whole number of pixels, nought for anything below.
+#[expect(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    reason = "a fraction of a page's pixels is within the page's 32 bits, and a negative one is nought"
+)]
+fn pixels(value: f64) -> u32 {
+    value.round().max(0.0) as u32
+}
+
+/// The local time now, as a PDF says when it was made.
+fn created() -> Created {
+    let now = glib::DateTime::now_local().ok();
+    let part = |value: i32| u8::try_from(value).unwrap_or(0);
+    now.map_or(
+        Created {
+            year: 1970,
+            month: 1,
+            day: 1,
+            hour: 0,
+            minute: 0,
+            second: 0,
+            offset: 0,
+        },
+        |now| Created {
+            year: u16::try_from(now.year()).unwrap_or(1970),
+            month: part(now.month()),
+            day: part(now.day_of_month()),
+            hour: part(now.hour()),
+            minute: part(now.minute()),
+            second: part(now.second()),
+            offset: i16::try_from(now.utc_offset().as_minutes()).unwrap_or(0),
+        },
+    )
+}
+
+/// Sixteen bytes of GLib's random numbers, a PDF's identifier.
+fn identifier() -> [u8; 16] {
+    let mut identifier = [0; 16];
+    for chunk in identifier.chunks_mut(4) {
+        chunk.copy_from_slice(&glib::random_int().to_le_bytes());
+    }
+    identifier
+}
+
+/// Gives `window` the size it last closed in, as the kit keeps it; says
+/// in the journal where the schema lacks the keys.
+pub fn remembered(window: &Window, settings: &gio::Settings) {
+    if let Err(error) = window_state::remember(window, settings) {
+        journal::failed(
+            Priority::Warning,
+            "the window's size is not remembered",
+            &error,
+        );
+    }
+}

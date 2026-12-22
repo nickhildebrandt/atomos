@@ -1,0 +1,35 @@
+[package]
+name = "atomos-document-scanner-model"
+version.workspace = true
+edition.workspace = true
+license = "GPL-3.0-or-later"
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The Document Scanner's model, without a screen: GNOME Document Scanner's page sets, rotation, crop and saving ported, and the records of the scans it asks of the scan service"
+
+[dependencies]
+# The desktop's one message type and its one printf-style filler of a
+# message's placeholders, which the program names and fills translations
+# with too: Apache-licensed and GTK-free, so the model stays free of GTK.
+atomos-gettext = { workspace = true }
+# A PDF page's pixels compressed as its FlateDecode filter reads them, by
+# Debian's zlib as the workspace takes it.
+flate2 = { workspace = true }
+# A PDF's identifier written in hexadecimal (§5d rule 28).
+hex = { workspace = true }
+# A scanned PNG decoded, and a page saved as PNG: the memory-safe decoder
+# and encoder glycin's loaders use (decision 0235).
+png = { workspace = true }
+thiserror = { workspace = true }
+# A scanned JPEG decoded, memory-safe, as Files decodes one (decision
+# 0235).
+zune-jpeg = { workspace = true }
+
+[dev-dependencies]
+# An error a test reports, said with every cause under it (§5d rule 39).
+atomos-error = { workspace = true }
+proptest = { workspace = true }
+
+[lints]
+workspace = true

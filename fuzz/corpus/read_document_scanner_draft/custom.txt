@@ -1,0 +1,2 @@
+atomos-document-scanner draft
+page page-3.jpg image/jpeg 150 270 crop custom 0 0 600 800

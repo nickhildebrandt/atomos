@@ -1502,6 +1502,7 @@ GPL_CRATES+=(atomos-camera atomos-camera-model)
 GPL_CRATES+=(atomos-polkit-agent atomos-polkit-agent-model)
 GPL_CRATES+=(atomos-shell atomos-shell-model atomos-notifications)
 GPL_CRATES+=(atomos-settingsd)
+GPL_CRATES+=(atomos-document-scanner atomos-document-scanner-model atomos-scanner-interface)
 
 # The crates of the atomos Desktop that run on GLib's main loop (§14,
 # decision 0103): the apps, their kit and their harness, which alone may be
@@ -2435,6 +2436,15 @@ check_dependency_direction() {
         # journal and the kernel's interface for its own user and signals.
         "atomos-polkit-agent-model: atomos-gettext"
         "atomos-polkit-agent: atomos-desktop-kit atomos-error atomos-gettext atomos-journal atomos-peer atomos-polkit-agent-model atomos-syscall atomos-syscall-process"
+        # The Document Scanner (M22.25, decision 0246): the model on the
+        # desktop's message type alone (R3.1); the scan service's client
+        # apart, on the model's records and the Varlink it speaks with the
+        # service (decision 0224), as the Clocks' interface stands apart
+        # from theirs; the program GPL as it ports GNOME Document Scanner,
+        # on both and the kit.
+        "atomos-document-scanner-model: atomos-gettext"
+        "atomos-scanner-interface: atomos-document-scanner-model atomos-varlink"
+        "atomos-document-scanner: atomos-desktop-kit atomos-document-scanner-model atomos-error atomos-gettext atomos-journal atomos-scanner-interface atomos-version"
     )
     # The edges as Cargo reads them (D6): a dependency renamed with
     # `package =`, one under [target.'cfg(...)'.dependencies], one inherited
@@ -10829,6 +10839,8 @@ oracle_groups() {
         "atomos-console-host:systemd-analyze:systemd_analyze_scores"
         # The Camera's settings schema alike.
         "atomos-camera:/usr/bin/glib-compile-schemas"
+        # The Document Scanner's settings schema alike.
+        "atomos-document-scanner:/usr/bin/glib-compile-schemas"
         # Debian's GLib and Pango, called through python3's ctypes: every
         # character placed in a word as Pango does it, and random texts and
         # paths answered by them as by the Text Editor's model (its counts,

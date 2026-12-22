@@ -1,0 +1,125 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- Ported from GNOME Document Scanner's data/ui/preferences-dialog.ui (main at 8c65342):
+     the scanning group -- the sides the feeder scans, the paper's size and the delay
+     between the pages of a batch -- and the quality group -- the two resolutions and the
+     JPEG compression of a saved document. Not ported: brightness and contrast, which the
+     scan service does not ask of a scanner, the back side alone, which eSCL cannot ask,
+     and post-processing, which the Document Scanner has none of (R22.23). -->
+<interface domain="atomos-document-scanner">
+  <requires lib="gtk" version="4.18"/>
+  <requires lib="libadwaita" version="1.7"/>
+  <template class="AtomosDocumentScannerPreferences" parent="AdwPreferencesDialog">
+    <property name="content-width">450</property>
+    <child>
+      <object class="AdwPreferencesPage">
+        <child>
+          <object class="AdwPreferencesGroup">
+            <property name="title" translatable="yes" comments="Preferences Dialog: Section label for scanning settings">Scanning</property>
+            <child>
+              <object class="AdwComboRow" id="page_side">
+                <property name="title" translatable="yes" comments="Label beside scan side combo box">Scan _Sides</property>
+                <property name="use-underline">True</property>
+                <property name="model">
+                  <object class="GtkStringList">
+                    <items>
+                      <item translatable="yes" comments="Preferences Dialog: the front side of a page alone">Front</item>
+                      <item translatable="yes" comments="Preferences Dialog: both sides of a page, where the feeder turns it">Both</item>
+                    </items>
+                  </object>
+                </property>
+              </object>
+            </child>
+            <child>
+              <object class="AdwComboRow" id="paper_size">
+                <property name="title" translatable="yes" comments="Label beside page size combo box">_Page Size</property>
+                <property name="use-underline">True</property>
+                <property name="model">
+                  <object class="GtkStringList">
+                    <items>
+                      <item translatable="yes" comments="Combo box value for automatic paper size">Automatic</item>
+                      <item>A6</item>
+                      <item>A5</item>
+                      <item>A4</item>
+                      <item>A3</item>
+                      <item>Letter</item>
+                      <item>Legal</item>
+                      <item>4×6</item>
+                    </items>
+                  </object>
+                </property>
+              </object>
+            </child>
+            <child>
+              <object class="AdwComboRow" id="page_delay">
+                <property name="title" translatable="yes" comments="Label beside page delay scale">_Delay in Seconds</property>
+                <property name="subtitle" translatable="yes" comments="Provides context for the page delay scale">Interval to scan multiple pages</property>
+                <property name="use-underline">True</property>
+                <property name="model">
+                  <object class="GtkStringList">
+                    <items>
+                      <item>0</item>
+                      <item>3</item>
+                      <item>6</item>
+                      <item>10</item>
+                      <item>15</item>
+                    </items>
+                  </object>
+                </property>
+              </object>
+            </child>
+          </object>
+        </child>
+        <child>
+          <object class="AdwPreferencesGroup">
+            <property name="title" translatable="yes" comments="Preferences Dialog: Section label for quality settings">Quality</property>
+            <child>
+              <object class="AdwComboRow" id="text_dpi">
+                <property name="title" translatable="yes" comments="Label beside scan resolution combo box">_Text Resolution</property>
+                <property name="use-underline">True</property>
+                <property name="model">
+                  <object class="GtkStringList" id="text_resolutions"/>
+                </property>
+              </object>
+            </child>
+            <child>
+              <object class="AdwComboRow" id="photo_dpi">
+                <property name="title" translatable="yes" comments="Label beside scan resolution combo box">_Image Resolution</property>
+                <property name="use-underline">True</property>
+                <property name="model">
+                  <object class="GtkStringList" id="photo_resolutions"/>
+                </property>
+              </object>
+            </child>
+            <child>
+              <object class="AdwActionRow">
+                <property name="title" translatable="yes" comments="Label beside compression scale">Compression</property>
+                <child type="suffix">
+                  <object class="GtkScale" id="quality">
+                    <property name="hexpand">True</property>
+                    <!-- Room for the marks' labels, which are centred on the track's ends. -->
+                    <property name="margin-start">12</property>
+                    <property name="margin-end">12</property>
+                    <property name="valign">center</property>
+                    <property name="draw-value">False</property>
+                    <property name="adjustment">
+                      <object class="GtkAdjustment">
+                        <property name="lower">0</property>
+                        <property name="upper">100</property>
+                        <property name="step-increment">1</property>
+                        <property name="page-increment">10</property>
+                      </object>
+                    </property>
+                    <accessibility>
+                      <property name="label" translatable="yes" comments="Label beside compression scale">Compression</property>
+                    </accessibility>
+                  </object>
+                </child>
+              </object>
+            </child>
+          </object>
+        </child>
+      </object>
+    </child>
+  </template>
+</interface>

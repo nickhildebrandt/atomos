@@ -1,0 +1,97 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- Ported from GNOME Document Scanner's data/org.gnome.SimpleScan.gschema.xml (main at
+     8c65342): the keys the port uses, upstream's names and defaults; the window's size
+     is the kit's. Brightness, contrast and the post-processing script are not kept
+     (src/settings.rs says why). The delay between pages defaults to three seconds, the
+     shortest delay but none the preferences offer: upstream's one second is none of its
+     own choices. The document type decides the resolution and the colours alone. -->
+<schemalist>
+  <schema id="de.ts13.atomos.DocumentScanner" path="/de/ts13/atomos/DocumentScanner/">
+    <key name="selected-device" type="s">
+      <default>''</default>
+      <summary>Device to scan from</summary>
+      <description>The scan service's id of the scanner last scanned from.</description>
+    </key>
+    <key name="document-type" type="s">
+      <choices>
+        <choice value="text"/>
+        <choice value="photo"/>
+      </choices>
+      <default>'photo'</default>
+      <summary>Type of document being scanned</summary>
+      <description>Type of document being scanned. This setting decides on the scan resolution and colors.</description>
+    </key>
+    <key name="paper-width" type="i">
+      <default>0</default>
+      <summary>Width of paper in tenths of a mm</summary>
+      <description>The width of the paper in tenths of a mm (or 0 for automatic paper detection).</description>
+    </key>
+    <key name="paper-height" type="i">
+      <default>0</default>
+      <summary>Height of paper in tenths of a mm</summary>
+      <description>The height of the paper in tenths of a mm (or 0 for automatic paper detection).</description>
+    </key>
+    <key name="text-dpi" type="i">
+      <default>150</default>
+      <summary>Resolution for text scans</summary>
+      <description>The resolution in dots-per-inch to use when scanning text.</description>
+    </key>
+    <key name="photo-dpi" type="i">
+      <default>300</default>
+      <summary>Resolution for image scans</summary>
+      <description>The resolution in dots-per-inch to use when scanning images.</description>
+    </key>
+    <key name="page-side" type="s">
+      <choices>
+        <choice value="front"/>
+        <choice value="both"/>
+      </choices>
+      <default>'both'</default>
+      <summary>Page side to scan</summary>
+      <description>The page side to scan.</description>
+    </key>
+    <key name="page-delay" type="i">
+      <range min="0" max="15000"/>
+      <default>3000</default>
+      <summary>Delay in millisecond between pages</summary>
+      <description>When scanning multiple pages, the delay in milliseconds between pages.</description>
+    </key>
+    <key name="save-directory" type="s">
+      <default>''</default>
+      <summary>Directory to save files to</summary>
+      <description>The directory to save files to. Defaults to the documents directory if unset.</description>
+    </key>
+    <key name="save-format" type="s">
+      <choices>
+        <choice value="application/pdf"/>
+        <choice value="image/jpeg"/>
+        <choice value="image/png"/>
+      </choices>
+      <default>'application/pdf'</default>
+      <summary>File format that is used for saving image files</summary>
+      <description>MIME type of the format which should be used by default, when saving image files.</description>
+    </key>
+    <key name="jpeg-quality" type="i">
+      <range min="0" max="100"/>
+      <default>75</default>
+      <summary>Quality value to use for JPEG compression</summary>
+      <description>Quality value to use for JPEG compression.</description>
+    </key>
+    <key name="window-width" type="i">
+      <default>-1</default>
+      <summary>Window width</summary>
+      <description>The width of the main window when it was last closed, not maximised; -1 where it was never closed.</description>
+    </key>
+    <key name="window-height" type="i">
+      <default>-1</default>
+      <summary>Window height</summary>
+      <description>The height of the main window when it was last closed, not maximised; -1 where it was never closed.</description>
+    </key>
+    <key name="window-maximized" type="b">
+      <default>false</default>
+      <summary>Window maximized</summary>
+      <description>Whether the main window was maximised when it was last closed.</description>
+    </key>
+  </schema>
+</schemalist>

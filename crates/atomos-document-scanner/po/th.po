@@ -1,0 +1,712 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-document-scanner\n"
+"PO-Revision-Date: 2026-03-14 16:31+0700\n"
+"Last-Translator: Rockworld\n"
+"Language-Team: Thai\n"
+"Language: th\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+
+#. Preferences Dialog: Section label for scanning settings
+msgid "Scanning"
+msgstr "การสแกน"
+
+#. Label beside scan side combo box
+msgid "Scan _Sides"
+msgstr "สแกนด้าน"
+
+#. Preferences Dialog: the front side of a page alone
+msgid "Front"
+msgstr "หน้า"
+
+#. Preferences Dialog: both sides of a page, where the feeder turns it
+msgid "Both"
+msgstr "ทั้งสองด้าน"
+
+#. Label beside page size combo box
+msgid "_Page Size"
+msgstr "_ขนาดกระดาษ"
+
+#. Combo box value for automatic paper size
+msgid "Automatic"
+msgstr "อัตโนมัติ"
+
+#. Label beside page delay scale
+msgid "_Delay in Seconds"
+msgstr "_หน่วงเวลาเป็นวินาที"
+
+#. Provides context for the page delay scale
+msgid "Interval to scan multiple pages"
+msgstr "ระยะเวลาที่จะสแกนหลายหน้า"
+
+#. Preferences Dialog: Section label for quality settings
+msgid "Quality"
+msgstr "คุณภาพ"
+
+#. Label beside scan resolution combo box
+msgid "_Text Resolution"
+msgstr "ความละเอียด_ข้อความ"
+
+#. Label beside scan resolution combo box
+msgid "_Image Resolution"
+msgstr "ความละเอียด_ภาพ"
+
+#. Label beside compression scale
+msgid "Compression"
+msgstr "การบีบอัด"
+
+#. Radio button for no crop
+msgid "_None"
+msgstr "ไ_ม่มี"
+
+#. Radio button for cropping page to A4 size
+msgid "A_4"
+msgstr "A_4"
+
+#. Radio button for cropping page to A5 size
+msgid "A_5"
+msgstr "A_5"
+
+#. Radio button for cropping page to A6 size
+msgid "A_6"
+msgstr "A_6"
+
+#. Radio button for cropping page to US letter size
+msgid "_Letter"
+msgstr "_จดหมาย"
+
+#. Radio button for cropping to page to US legal size
+msgid "Le_gal"
+msgstr "Le_gal"
+
+#. Radio button for cropping page to 4x6 inch
+msgid "4×6"
+msgstr "4×6"
+
+#. Radio button for cropping page to A3
+msgid "A_3"
+msgstr "A_3"
+
+#. Radio button for cropping to custom page size
+msgid "_Custom"
+msgstr "_กำหนดเอง"
+
+#. Menu item to rotate the crop area
+msgid "_Rotate Crop"
+msgstr "หมุ_นภาพตัด"
+
+msgid "_Single Page"
+msgstr "_หน้าเดี่ยว"
+
+msgid "All Pages From _Feeder"
+msgstr "ทุกหน้าจาก_ตัวป้อนกระดาษ"
+
+msgid "_Multiple Pages From Flatbed"
+msgstr "ห_ลายหน้าจากระนาบ"
+
+msgid "_Text"
+msgstr "_ข้อความ"
+
+msgid "_Image"
+msgstr "_ภาพ"
+
+msgid "_New Document"
+msgstr ""
+
+msgctxt "menu"
+msgid "_Reorder Pages…"
+msgstr "_จัดลำดับหน้าใหม่…"
+
+#. Title of scan window
+msgid "Document Scanner"
+msgstr "เครื่องสแกนเอกสาร"
+
+#. Tooltip for stop button
+msgid "Stop"
+msgstr "หยุด"
+
+msgid "S_top"
+msgstr "ห_ยุด"
+
+msgid "Scan Options"
+msgstr "ตัวเลือกการสแกน"
+
+msgid "_Scan"
+msgstr "_สแกน"
+
+msgid "Main Menu"
+msgstr "เมนูหลัก"
+
+msgid "Export"
+msgstr "ส่งออก"
+
+msgid "Scanner"
+msgstr ""
+
+msgid "Refresh Device List"
+msgstr "เรียกรายชื่ออุปกรณ์ใหม่"
+
+msgid "Pages"
+msgstr ""
+
+msgid "Rotate Left (counter-clockwise)"
+msgstr "หมุนไปทางซ้าย (ทวนเข็มนาฬิกา)"
+
+msgid "Rotate Right (clockwise)"
+msgstr "หมุนไปทางขวา (ตามเข็มนาฬิกา)"
+
+msgid "Crop Selected Page"
+msgstr "ตัดหน้าที่เลือก"
+
+msgid "Delete Selected Page"
+msgstr "ลบหน้าที่เลือก"
+
+msgid "Failed to scan"
+msgstr "การสแกนล้มเหลว"
+
+msgid "Unable to connect to scanner"
+msgstr "ไม่สามารถเชื่อมต่อเครื่องสแกน"
+
+msgid "Unable to start scan"
+msgstr "ไม่สามารถเริ่มต้นการสแกน"
+
+msgid "Error communicating with scanner"
+msgstr "การสื่อสารกับเครื่องสแกนผิดพลาด"
+
+msgid "Document feeder empty"
+msgstr "ตัวป้อนเอกสารว่างเปล่า"
+
+msgid "Failed to save file"
+msgstr "การบันทึกไฟล์ล้มเหลว"
+
+#. Translators: %i is the number of a page, counted from one.
+msgid "Unable to encode page %i"
+msgstr "ไม่สามารถเข้ารหัสหน้า %i"
+
+msgid "The scan service is not running. Restart the computer; if scanning still fails, ask your administrator to check the scan service."
+msgstr ""
+
+msgid "The scan service answered in a way Document Scanner does not understand. Close Document Scanner and try again; if it fails again, ask your administrator to update the computer."
+msgstr ""
+
+msgid "The scanner was not found again. Check that it is switched on and connected to this network, then refresh the list of scanners."
+msgstr ""
+
+msgid "Another person on this computer is scanning with this scanner. Try again when their scan has finished."
+msgstr ""
+
+msgid "This scanner has not been confirmed yet. Compare the fingerprint shown with the one on the scanner's panel or its own web page, and confirm it only if they are the same."
+msgstr ""
+
+msgid "This scanner shows a different key than the one confirmed before. If it was reset or replaced, compare and confirm its new fingerprint; otherwise do not scan with it, as another device may be answering in its place."
+msgstr ""
+
+msgid "This scanner offers no encrypted connection. Turn on HTTPS in the scanner's own settings, or ask your administrator to allow it as an exception."
+msgstr ""
+
+msgid "The scanner could not be reached. Check that it is switched on and connected to the network, then try again. A scanner that offers only an older encryption needs an exception from your administrator."
+msgstr ""
+
+msgid "The scanner answered in a way no scanner should. Switch it off and on again, then try again."
+msgstr ""
+
+msgid "This scanner cannot scan from there. Choose Single Page to scan from the glass, or All Pages From Feeder to scan from the document feeder."
+msgstr ""
+
+msgid "This scanner cannot scan both sides of a page. Choose the front side only in Preferences."
+msgstr ""
+
+msgid "This scanner does not offer the colour or resolution asked for. Choose another resolution in Preferences, or scan as Text or as Image."
+msgstr ""
+
+msgid "This scanner cannot scan the chosen paper size. Choose Automatic or a smaller size in Preferences."
+msgstr ""
+
+msgid "This scanner offers its pages only in a format that cannot be used. Use another scanner."
+msgstr ""
+
+msgid "The scanner is busy with other work. Wait until it has finished, then scan again."
+msgstr ""
+
+msgid "Put the pages in the document feeder, then scan again; or choose Single Page to scan from the glass."
+msgstr ""
+
+msgid "Paper is jammed in the document feeder. Open the feeder, remove the paper, and scan again."
+msgstr ""
+
+msgid "The document feeder's cover is open. Close it, then scan again."
+msgstr ""
+
+msgid "The document feeder did not take the pages one at a time. Straighten the stack, put it back in the feeder, and scan again."
+msgstr ""
+
+msgid "The scanner is calibrating itself. Wait a moment, then scan again."
+msgstr ""
+
+msgid "The scanner has stopped. Check its panel for a message, then scan again."
+msgstr ""
+
+msgid "The scanner reports a fault. Check its panel for a message, or switch it off and on again, then scan again."
+msgstr ""
+
+msgid "The scan stopped because this computer did not keep up. Close other programs and scan again."
+msgstr ""
+
+msgid "The confirmed scanners cannot be read on this computer, so no scanner is used. Ask your administrator to check the scan service."
+msgstr ""
+
+msgid "The page could not be received completely. Scan it again, at a lower resolution if it is very large."
+msgstr ""
+
+#. Translators: %s is a media type the scanner names, such as image/tiff.
+msgid "The scanner sent the page as %s, which Document Scanner cannot show yet. Use another scanner."
+msgstr ""
+
+msgid "The scanner sent a damaged page. Scan it again; if it is damaged again, switch the scanner off and on."
+msgstr ""
+
+msgid "The page is too large to keep. Scan it again at a lower resolution, chosen in Preferences."
+msgstr ""
+
+msgid "The file could not be written. Choose another folder, or free some space, and save again."
+msgstr ""
+
+msgid "The page could not be encoded in the format chosen. Choose another format, such as PNG, and save again."
+msgstr ""
+
+msgid "Scan a page before saving the document."
+msgstr ""
+
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgid "translator-credits"
+msgstr ""
+"Launchpad Contributions:\n"
+"  Anuchit Chalothorn https://launchpad.net/~anuchit-redlinesoft\n"
+"  AnuchitChalothorn https://launchpad.net/~anuchit\n"
+"  Manop Pornpeanvichanon(มานพ พรเพียรวิชานนท์) https://launchpad.net/~manoppornpeanvichanon\n"
+"  Rockworld https://launchpad.net/~rockrock2222222\n"
+"  SiraNokyoongtong https://launchpad.net/~gumara\n"
+"  kijjaz https://launchpad.net/~kijjaz-gmail\n"
+"\n"
+"GNOME L10n Contributions:\n"
+"  Aefgh Threenine <aefgh39622@gmail.com>"
+
+msgid "_Preferences"
+msgstr "_ปรับแต่ง"
+
+msgid "_Keyboard Shortcuts"
+msgstr "ปุ่_มลัดแป้นพิมพ์"
+
+msgid "_Help"
+msgstr "_วิธีใช้"
+
+msgid "Part of the atomos Desktop."
+msgstr ""
+
+#. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
+msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
+msgstr ""
+
+#. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
+msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
+msgstr ""
+
+#. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
+msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
+msgstr ""
+
+#. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
+msgid "Authors of %s"
+msgstr ""
+
+msgid "GNU General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU General Public License, version 3 or later"
+msgstr ""
+
+msgid "GNU Library General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 2.1 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 3 or later"
+msgstr ""
+
+msgid "Apache License, Version 2.0"
+msgstr ""
+
+msgid "The manual is not installed"
+msgstr ""
+
+msgid "The manual could not be opened"
+msgstr ""
+
+msgid "Operations"
+msgstr ""
+
+msgid "Cancel"
+msgstr "ยกเลิก"
+
+msgid "Finished"
+msgstr ""
+
+msgid "Cancelled"
+msgstr ""
+
+#. Translators: %d is how many operations ended while no window of the app was open
+msgid "%d operation has ended"
+msgid_plural "%d operations have ended"
+msgstr[0] ""
+
+msgid "Operations are running"
+msgstr ""
+
+msgid "Operation Still Running"
+msgid_plural "Operations Still Running"
+msgstr[0] ""
+
+msgid "It can keep running after the window closes, and a notification tells when it has ended."
+msgid_plural "They can keep running after the window closes, and a notification tells when they have ended."
+msgstr[0] ""
+
+msgid "_Keep Running"
+msgstr ""
+
+msgid "_Cancel Operation"
+msgid_plural "_Cancel Operations"
+msgstr[0] ""
+
+msgid "_Back"
+msgstr ""
+
+msgid "Search"
+msgstr ""
+
+msgid "Location"
+msgstr ""
+
+msgid "View Options"
+msgstr ""
+
+msgid "Make a digital copy of your photos and documents"
+msgstr "ทำสำเนาดิจิทัลของภาพถ่ายและเอกสารของคุณ"
+
+msgid "_About Document Scanner"
+msgstr "เ_กี่ยวกับ “เครื่องสแกนเอกสาร”"
+
+msgid "Show release version"
+msgstr "แสดงรุ่นที่ออก"
+
+msgid "Searching for Scanners…"
+msgstr "กำลังค้นหาเครื่องสแกน…"
+
+msgid "Ready to Scan"
+msgstr "พร้อมที่จะสแกนแล้ว"
+
+msgid "No Scanners Detected"
+msgstr "ไม่พบเครื่องสแกน"
+
+msgid "Please check your scanner is connected and powered on"
+msgstr "กรุณาตรวจสอบการเชื่อมต่อเครื่องสแกนของคุณและเปิดเครื่อง"
+
+msgid "Scan a Single Page"
+msgstr "สแกนหน้าเดียว"
+
+msgid "Scan Multiple Pages"
+msgstr "สแกนหลายหน้า"
+
+msgid "Save As…"
+msgstr "บันทึกเป็น…"
+
+msgid "_Save"
+msgstr "_บันทึก"
+
+msgid "Scanned Document"
+msgstr "เอกสารที่สแกนแล้ว"
+
+msgid "PDF (multi-page document)"
+msgstr "PDF (เอกสารหลายหน้า)"
+
+msgid "JPEG (compressed)"
+msgstr "JPEG (บีบอัดแล้ว)"
+
+msgid "PNG (lossless)"
+msgstr "PNG (lossless)"
+
+msgid "Document Saved"
+msgstr ""
+
+msgid "Save current document?"
+msgstr "บันทึกเอกสารปัจจุบัน"
+
+msgid "If you don’t save, changes will be permanently lost."
+msgstr "ถ้าคุณไม่บันทึก การแก้ไขทั้งหมดจะสูญหายอย่างถาวร"
+
+msgid "Save document before quitting?"
+msgstr "บันทึกเอกสารก่อนปิดหรือไม่?"
+
+msgid "_Discard Changes"
+msgstr "_ยกเลิกการเปลี่ยนแปลง"
+
+#. Translators: %s is the name of the file that would be replaced.
+msgid "A file named “%s” already exists.  Do you want to replace it?"
+msgstr "มีไฟล์ชื่อ “%s” อยู่แล้ว คุณต้องการแทนที่หรือไม่?"
+
+msgid "_Replace"
+msgstr "แ_ทนที่"
+
+msgid "_Quit without Saving"
+msgstr "_ปิดโดยไม่บันทึก"
+
+msgid "_Cancel"
+msgstr "_ยกเลิก"
+
+msgid "_Close"
+msgstr "_ปิด"
+
+msgid "The scanned document has not been saved"
+msgstr ""
+
+#. Preferences dialog: Label for default resolution in resolution list
+msgid "%d dpi (default)"
+msgstr "%d dpi (ค่าปริยาย)"
+
+#. Preferences dialog: Label for minimum resolution in resolution list
+msgid "%d dpi (draft)"
+msgstr "%d dpi (ภาพร่าง)"
+
+#. Preferences dialog: Label for maximum resolution in resolution list
+msgid "%d dpi (high resolution)"
+msgstr "%d dpi (ความละเอียดสูง)"
+
+#. Preferences dialog: Label for resolution value in resolution list (dpi = dots per inch)
+msgid "%d dpi"
+msgstr "%d dpi"
+
+msgid "Minimum size"
+msgstr "ขนาดขั้นต่ำ"
+
+msgid "Full detail"
+msgstr "รายละเอียดแบบเต็ม"
+
+msgctxt "dialog title"
+msgid "Reorder Pages"
+msgstr "จัดลำดับหน้าใหม่"
+
+msgid "Combine sides"
+msgstr "รวมด้านข้าง"
+
+msgid "Combine sides (reverse)"
+msgstr "รวมด้านข้าง (ย้อนกลับ)"
+
+msgid "Flip odd pages upside-down"
+msgstr "พลิกหน้าเลขคี่กลับหัว"
+
+msgid "Flip even pages upside-down"
+msgstr "พลิกหน้าเลขคู่กลับหัว"
+
+msgid "Reverse"
+msgstr "ย้อนกลับ"
+
+msgid "This scanner sends compressed pages only: fine detail may be lost"
+msgstr ""
+
+msgid "Confirm the Scanner"
+msgstr ""
+
+#. Translators: %1$s is the scanner's name, %2$s the SHA-256 fingerprint of its certificate, %3$s that of its public key, each in colon-separated hexadecimal.
+msgid ""
+"Compare these fingerprints with the ones “%1$s” shows on its panel or its own web page. Confirm only if one of them is the same.\n"
+"\n"
+"Certificate (SHA-256): %2$s\n"
+"\n"
+"Public key (SHA-256): %3$s"
+msgstr ""
+
+msgid "C_onfirm"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "ทั่วไป"
+
+msgctxt "shortcut window"
+msgid "Scanning"
+msgstr "การสแกน"
+
+msgctxt "shortcut window"
+msgid "Document Modification"
+msgstr "การแก้ไขเอกสาร"
+
+msgctxt "shortcut window"
+msgid "Document Management"
+msgstr "การจัดการเอกสาร"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Open Menu"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "ออก"
+
+msgctxt "shortcut window"
+msgid "Scan a Single Page"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Scan all Pages From Document Feeder"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Scan Continuously From Flatbed Scanner"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Stop Scan in Progress"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Move Page Left"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Move Page Right"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Rotate Page to the Left (Anti-Clockwise)"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Rotate Page to the Right (Clockwise)"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Delete Page"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Start new Document"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Save Scanned Document"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr ""
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "scan;scanner;flatbed;adf;"
+msgstr ""
+
+msgid "A really easy way to scan both text and images. You can crop out the bad parts of an image and rotate it if it is the wrong way round. You can save your scans as a PDF document or as JPEG or PNG images."
+msgstr ""
+
+msgid "This app scans through the atomos scan service, from network scanners that speak eSCL (AirScan)."
+msgstr ""
+
+msgid "Device to scan from"
+msgstr "เครื่องสแกนจาก"
+
+msgid "The scan service's id of the scanner last scanned from."
+msgstr ""
+
+msgid "Type of document being scanned"
+msgstr "ชนิดของเอกสารที่ถูกสแกน"
+
+msgid "Type of document being scanned. This setting decides on the scan resolution and colors."
+msgstr ""
+
+msgid "Width of paper in tenths of a mm"
+msgstr "ความกว้างของกระดาษใน 10 ของมิลลิเมตร"
+
+msgid "The width of the paper in tenths of a mm (or 0 for automatic paper detection)."
+msgstr "ความกว้างของกระดาษใน 10 ของมิลลิเมตร (หรือ 0 สำหรับการตรวจสอบกระดาษอัตโนมัติ)"
+
+msgid "Height of paper in tenths of a mm"
+msgstr "ความสูงของกระดาษใน 10 ของมิลลิเมตร"
+
+msgid "The height of the paper in tenths of a mm (or 0 for automatic paper detection)."
+msgstr "ความสูงของกระดาษใน 10 ของมิลลิเมตร (หรือ 0 สำหรับการตรวจสอบกระดาษอัตโนมัติ)"
+
+msgid "Resolution for text scans"
+msgstr "ความละเอียดการสแกนข้อความ"
+
+msgid "The resolution in dots-per-inch to use when scanning text."
+msgstr "ความละเอียด เป็นจุดต่อนิ้วที่จะใช้เมื่อทำการสแกนข้อความ"
+
+msgid "Resolution for image scans"
+msgstr "ความละเอียดการสแกนภาพ"
+
+msgid "The resolution in dots-per-inch to use when scanning images."
+msgstr "ความละเอียด เป็นจุดต่อนิ้วที่จะใช้เมื่อทำการสแกนภาพ"
+
+msgid "Page side to scan"
+msgstr "หน้ากระดาษ ด้านที่จะสแกน"
+
+msgid "The page side to scan."
+msgstr "ด้านกระดาษที่จะสแกน"
+
+msgid "Delay in millisecond between pages"
+msgstr "เวลาหน่วงระหว่างแต่ละหน้า ในหน่วยมิลลิวินาที"
+
+msgid "When scanning multiple pages, the delay in milliseconds between pages."
+msgstr ""
+
+msgid "Directory to save files to"
+msgstr "ไดเรกทอรีที่ใช้บันทึกไฟล์"
+
+msgid "The directory to save files to. Defaults to the documents directory if unset."
+msgstr "ไดเรกทอรีที่ใช้บันทึกไฟล์ ค่าเริ่มต้นไดเรกทอรีสำหรับเอกสารถ้าไม่มีการตั้งค่า"
+
+msgid "File format that is used for saving image files"
+msgstr "รูปแบบไฟล์ที่ใช้บันทึกไฟล์ภาพ"
+
+msgid "MIME type of the format which should be used by default, when saving image files."
+msgstr ""
+
+msgid "Quality value to use for JPEG compression"
+msgstr "ค่าคุณภาพที่จะใช้ในการบีบอัดเป็น JPEG"
+
+msgid "Quality value to use for JPEG compression."
+msgstr "ค่าคุณภาพที่จะใช้ในการบีบอัดเป็น JPEG"
+
+msgid "Window width"
+msgstr ""
+
+msgid "The width of the main window when it was last closed, not maximised; -1 where it was never closed."
+msgstr ""
+
+msgid "Window height"
+msgstr ""
+
+msgid "The height of the main window when it was last closed, not maximised; -1 where it was never closed."
+msgstr ""
+
+msgid "Window maximized"
+msgstr ""
+
+msgid "Whether the main window was maximised when it was last closed."
+msgstr ""

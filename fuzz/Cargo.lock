@@ -252,6 +252,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-document-scanner-model"
+version = "0.1.0"
+dependencies = [
+ "atomos-gettext",
+ "flate2",
+ "hex",
+ "png",
+ "thiserror",
+ "zune-jpeg",
+]
+
+[[package]]
 name = "atomos-dyndns"
 version = "0.1.0"
 dependencies = [
@@ -420,6 +432,7 @@ dependencies = [
  "atomos-cyclonedx",
  "atomos-dbus",
  "atomos-dhcp",
+ "atomos-document-scanner-model",
  "atomos-dyndns",
  "atomos-engine",
  "atomos-epoch",
@@ -471,6 +484,7 @@ dependencies = [
  "atomos-revision",
  "atomos-scan",
  "atomos-scand",
+ "atomos-scanner-interface",
  "atomos-search",
  "atomos-search-feed",
  "atomos-secret-service",
@@ -966,6 +980,16 @@ dependencies = [
  "serde_json",
  "thiserror",
  "ureq",
+]
+
+[[package]]
+name = "atomos-scanner-interface"
+version = "0.1.0"
+dependencies = [
+ "atomos-document-scanner-model",
+ "atomos-varlink",
+ "serde_json",
+ "thiserror",
 ]
 
 [[package]]

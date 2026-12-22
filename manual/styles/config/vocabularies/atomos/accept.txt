@@ -8,6 +8,7 @@ DNS
 DNSSEC
 DS-Lite
 Debian
+Document Scanner
 EFI System Partition
 GUID Partition Table
 IP address
@@ -74,6 +75,7 @@ atomos Manual
 [Dd]igital signature
 [Dd]omain
 [Dd]rain
+eSCL
 [Ee]ncryption root
 [Ee]nvelope encryption
 [Ee]xpectation

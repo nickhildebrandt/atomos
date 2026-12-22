@@ -1,0 +1,79 @@
+# 0246 -- The Document Scanner decodes its pages with Rust's decoders in its own process, encodes JPEG through GdkPixbuf, and writes PDF itself
+
+**Date:** 2026-12-21 · **Status:** accepted (the docscanner lane, building
+M22.25's first slice; the confinement of the decoding is a question to the
+owner, row M22.140) · **Paragraphs:** §3, §4, §7 · **Builds on:**
+[0224](0224-the-scan-service-escl-over-tls-to-a-confirmed-key.md) (the scan service),
+[0235](0235-files-decodes-thumbnails-in-rust-and-reads-gio-s-unix-half.md)
+(Rust's decoders for untrusted images)
+
+## Context
+
+The Document Scanner (roadmap M22.25) shows, turns, crops and saves the
+pages a scanner sends. Each page reaches it as the scan service hands it
+over (decision 0224): the scanner's bytes, PNG or JPEG for the scanners
+the service prefers them from, TIFF or PDF from the few that offer nothing
+else. A network scanner is a device nobody vouches for, so a page is
+untrusted data as an image from the web is; the rulebook has such images
+decoded by memory-safe decoders (R22.16).
+
+Upstream receives a page from SANE as raw lines of pixels, so it decodes
+nothing; it encodes PNG and JPEG with GdkPixbuf and writes PDF with a
+writer of its own (`PDFWriter` in `src/book.vala`), each page the smaller
+of its Flate-compressed pixels and a JPEG of them, cropped first. The port
+receives the scanner's own file instead, which upstream never sees. Three
+questions follow: what decodes a page, what encodes a JPEG, what writes a
+PDF.
+
+## Decision
+
+1. **A page is decoded with `png` and `zune-jpeg`** -- the decoders of
+   decision 0235 -- in `atomos-document-scanner-model`, in the app's own
+   process: its size read from its header first and a page of more than
+   2^28 pixels refused before anything is allocated for it; a page cut
+   short or breaking its standard refused, said as a sentence saying what
+   to do; the reader of the service's replies, the reader of the
+   autosave draft and the page's decoding fuzzed (`read_scanner_reply`,
+   `read_document_scanner_draft`, `decode_scanned_page`). A page that
+   does not decode whole is taken out of the document, not kept. No C
+   decoder reads a page.
+2. **A JPEG is encoded by GdkPixbuf's saver** (libjpeg-turbo, linked by GTK
+   already), behind the model's `JpegEncoder` trait, which the model's
+   tests stand in for. It encodes pixels the app made, never bytes from
+   outside. The pure-Rust `jpeg-encoder` crate is licensed `(MIT OR
+   Apache-2.0) AND IJG`; the IJG licence is not on `deny.toml`'s list, and
+   adding it is the owner's call, not a lane's.
+3. **The PDF is written by the model** (PDF 1.3: a catalog, the pages, an
+   information dictionary, each page one image), upstream's writer ported:
+   any page written as the smaller of its Flate-compressed and its JPEG
+   pixels, cropped first, so that what was cropped away is not in the
+   file; and, new in the port, an uncropped JPEG page embedded as
+   the scanner sent it (`DCTDecode`, turned by `/Rotate`), so it loses
+   nothing a second time.
+4. **TIFF and PDF pages are not shown**: each is said as a sentence (the
+   scanner sent a page in a format the app cannot show), until the scan
+   service takes a format preference (row M22.139).
+
+## Consequences
+
+- A malformed page is a refusal, never a corruption; but the decoder runs
+  beside the app's memory, not in a confined helper as Files's thumbnails
+  do. Row M22.140 moves it into one with glycin (M22.27).
+- The app links nothing it did not link before: GdkPixbuf comes with GTK.
+- Upstream's claim of PDF/A-1a (its XMP metadata) is not carried over:
+  its file has no output intent, which PDF/A requires, so it was never
+  one.
+- The model's PDF writer is fuzzed by no target, as it reads nothing from
+  outside; its output is held by tests that read it back object by object.
+
+## Alternatives
+
+- **GdkPixbuf's decoders**: C decoders of untrusted data, against R22.16.
+- **A confined decode helper now**: the right second wall, but a helper,
+  its protocol and its seccomp trace for one app ahead of glycin's, which
+  M22.27 builds once for every app (M22.140).
+- **`jpeg-encoder`**: pure Rust, but under a licence atomos does not yet
+  allow.
+- **Cairo's PDF surface**: it re-encodes every page and keeps a crop as a
+  clip, with the cropped-away pixels still in the file; upstream's own
+  writer, ported, has neither fault.

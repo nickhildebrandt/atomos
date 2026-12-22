@@ -1,0 +1,42 @@
+[package]
+name = "atomos-scanner-interface"
+version.workspace = true
+edition.workspace = true
+license = "GPL-3.0-or-later"
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The Document Scanner's client of the scan service: org.atomos.Scanner's calls and replies on the wire, read into the model's records, each page read from the descriptor the service hands over"
+
+[dependencies]
+# The records the replies are read into, and the advice a failed call
+# says.
+atomos-document-scanner-model = { workspace = true }
+# org.atomos.Scanner is Varlink (decision 0224): the one client, each wait
+# bounded, each page's descriptor taken beside its reply.
+atomos-varlink = { workspace = true }
+# The interface's parameters and replies.
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# An error a test reports, said with every cause under it (§5d rule 39).
+atomos-error = { workspace = true }
+# The desktop's one message type, the advice's messages compared as it.
+atomos-gettext = { workspace = true }
+# The instance a browse finds, which the scan service the tests stand up
+# is handed.
+atomos-mdns = { workspace = true }
+# The scan service itself, answering on a connection of the test's: the
+# client is held to the interface as the service speaks it.
+atomos-scand = { workspace = true }
+# The eSCL scanner the service scans from, and the bounds of the tests'
+# waits (§5d rule 35).
+atomos-testkit = { workspace = true }
+proptest = { workspace = true }
+# The directories the tests keep the service's keys and saved files in
+# (§5d rule 31).
+tempfile = { workspace = true }
+
+[lints]
+workspace = true

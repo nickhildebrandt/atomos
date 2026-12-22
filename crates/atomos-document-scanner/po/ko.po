@@ -1,0 +1,715 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-document-scanner\n"
+"PO-Revision-Date: 2026-09-06 02:10+0900\n"
+"Last-Translator: DaeHyun Sung\n"
+"Language-Team: GNOME Korea\n"
+"Language: ko\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+
+#. Preferences Dialog: Section label for scanning settings
+msgid "Scanning"
+msgstr "스캐닝 설정"
+
+#. Label beside scan side combo box
+msgid "Scan _Sides"
+msgstr "스캔할 면(_S)"
+
+#. Preferences Dialog: the front side of a page alone
+msgid "Front"
+msgstr ""
+
+#. Preferences Dialog: both sides of a page, where the feeder turns it
+msgid "Both"
+msgstr ""
+
+#. Label beside page size combo box
+msgid "_Page Size"
+msgstr "페이지 크기(_P)"
+
+#. Combo box value for automatic paper size
+msgid "Automatic"
+msgstr "자동 설정"
+
+#. Label beside page delay scale
+msgid "_Delay in Seconds"
+msgstr "지연 시간(초)(_D)"
+
+#. Provides context for the page delay scale
+msgid "Interval to scan multiple pages"
+msgstr "여러 장 스캔 간격"
+
+#. Preferences Dialog: Section label for quality settings
+msgid "Quality"
+msgstr "품질"
+
+#. Label beside scan resolution combo box
+msgid "_Text Resolution"
+msgstr "텍스트 해상도(_T)"
+
+#. Label beside scan resolution combo box
+msgid "_Image Resolution"
+msgstr "이미지 해상도(_I)"
+
+#. Label beside compression scale
+msgid "Compression"
+msgstr "압축"
+
+#. Radio button for no crop
+msgid "_None"
+msgstr "없음(_N)"
+
+#. Radio button for cropping page to A4 size
+msgid "A_4"
+msgstr "A_4"
+
+#. Radio button for cropping page to A5 size
+msgid "A_5"
+msgstr "A_5"
+
+#. Radio button for cropping page to A6 size
+msgid "A_6"
+msgstr "A_6"
+
+#. Radio button for cropping page to US letter size
+msgid "_Letter"
+msgstr "레터(_L)"
+
+#. Radio button for cropping to page to US legal size
+msgid "Le_gal"
+msgstr "미국 법정 규격(_G)"
+
+#. Radio button for cropping page to 4x6 inch
+msgid "4×6"
+msgstr "4×6"
+
+#. Radio button for cropping page to A3
+msgid "A_3"
+msgstr "A_3"
+
+#. Radio button for cropping to custom page size
+msgid "_Custom"
+msgstr "사용자 설정(_C)"
+
+#. Menu item to rotate the crop area
+msgid "_Rotate Crop"
+msgstr "잘라낸 영역 회전(_R)"
+
+msgid "_Single Page"
+msgstr "단일 페이지(_S)"
+
+msgid "All Pages From _Feeder"
+msgstr "스케너의 모든 페이지(_F)"
+
+msgid "_Multiple Pages From Flatbed"
+msgstr "평판스캐너에서 여러 장 스캔(_M)"
+
+msgid "_Text"
+msgstr "텍스트(_T)"
+
+msgid "_Image"
+msgstr "이미지(_I)"
+
+msgid "_New Document"
+msgstr ""
+
+msgctxt "menu"
+msgid "_Reorder Pages…"
+msgstr "페이지 다시 정렬(_R)…"
+
+#. Title of scan window
+msgid "Document Scanner"
+msgstr "문서 스캐너"
+
+#. Tooltip for stop button
+msgid "Stop"
+msgstr "정지"
+
+msgid "S_top"
+msgstr "중지(_T)"
+
+msgid "Scan Options"
+msgstr "스캔 옵션"
+
+msgid "_Scan"
+msgstr "스캔(_S)"
+
+msgid "Main Menu"
+msgstr "주 메뉴"
+
+msgid "Export"
+msgstr "내보내기"
+
+msgid "Scanner"
+msgstr ""
+
+msgid "Refresh Device List"
+msgstr "장치 목록 새로고침"
+
+msgid "Pages"
+msgstr ""
+
+msgid "Rotate Left (counter-clockwise)"
+msgstr "왼쪽으로 회전 (시계 반대 방향)"
+
+msgid "Rotate Right (clockwise)"
+msgstr "오른쪽으로 회전 (시계 방향)"
+
+msgid "Crop Selected Page"
+msgstr "선택한 페이지 자르기"
+
+msgid "Delete Selected Page"
+msgstr "선택한 페이지 삭제"
+
+msgid "Failed to scan"
+msgstr "스캔 실패"
+
+msgid "Unable to connect to scanner"
+msgstr "스캐너에 연결할 수 없음"
+
+msgid "Unable to start scan"
+msgstr "스캔을 시작할 수 없음"
+
+msgid "Error communicating with scanner"
+msgstr "스캐너와의 통신 에러"
+
+msgid "Document feeder empty"
+msgstr "문서공급장치가 비었습니다"
+
+msgid "Failed to save file"
+msgstr "파일 저장 실패"
+
+#. Translators: %i is the number of a page, counted from one.
+msgid "Unable to encode page %i"
+msgstr "%i 페이지를 인코딩할 수 없습니다"
+
+msgid "The scan service is not running. Restart the computer; if scanning still fails, ask your administrator to check the scan service."
+msgstr ""
+
+msgid "The scan service answered in a way Document Scanner does not understand. Close Document Scanner and try again; if it fails again, ask your administrator to update the computer."
+msgstr ""
+
+msgid "The scanner was not found again. Check that it is switched on and connected to this network, then refresh the list of scanners."
+msgstr ""
+
+msgid "Another person on this computer is scanning with this scanner. Try again when their scan has finished."
+msgstr ""
+
+msgid "This scanner has not been confirmed yet. Compare the fingerprint shown with the one on the scanner's panel or its own web page, and confirm it only if they are the same."
+msgstr ""
+
+msgid "This scanner shows a different key than the one confirmed before. If it was reset or replaced, compare and confirm its new fingerprint; otherwise do not scan with it, as another device may be answering in its place."
+msgstr ""
+
+msgid "This scanner offers no encrypted connection. Turn on HTTPS in the scanner's own settings, or ask your administrator to allow it as an exception."
+msgstr ""
+
+msgid "The scanner could not be reached. Check that it is switched on and connected to the network, then try again. A scanner that offers only an older encryption needs an exception from your administrator."
+msgstr ""
+
+msgid "The scanner answered in a way no scanner should. Switch it off and on again, then try again."
+msgstr ""
+
+msgid "This scanner cannot scan from there. Choose Single Page to scan from the glass, or All Pages From Feeder to scan from the document feeder."
+msgstr ""
+
+msgid "This scanner cannot scan both sides of a page. Choose the front side only in Preferences."
+msgstr ""
+
+msgid "This scanner does not offer the colour or resolution asked for. Choose another resolution in Preferences, or scan as Text or as Image."
+msgstr ""
+
+msgid "This scanner cannot scan the chosen paper size. Choose Automatic or a smaller size in Preferences."
+msgstr ""
+
+msgid "This scanner offers its pages only in a format that cannot be used. Use another scanner."
+msgstr ""
+
+msgid "The scanner is busy with other work. Wait until it has finished, then scan again."
+msgstr ""
+
+msgid "Put the pages in the document feeder, then scan again; or choose Single Page to scan from the glass."
+msgstr ""
+
+msgid "Paper is jammed in the document feeder. Open the feeder, remove the paper, and scan again."
+msgstr ""
+
+msgid "The document feeder's cover is open. Close it, then scan again."
+msgstr ""
+
+msgid "The document feeder did not take the pages one at a time. Straighten the stack, put it back in the feeder, and scan again."
+msgstr ""
+
+msgid "The scanner is calibrating itself. Wait a moment, then scan again."
+msgstr ""
+
+msgid "The scanner has stopped. Check its panel for a message, then scan again."
+msgstr ""
+
+msgid "The scanner reports a fault. Check its panel for a message, or switch it off and on again, then scan again."
+msgstr ""
+
+msgid "The scan stopped because this computer did not keep up. Close other programs and scan again."
+msgstr ""
+
+msgid "The confirmed scanners cannot be read on this computer, so no scanner is used. Ask your administrator to check the scan service."
+msgstr ""
+
+msgid "The page could not be received completely. Scan it again, at a lower resolution if it is very large."
+msgstr ""
+
+#. Translators: %s is a media type the scanner names, such as image/tiff.
+msgid "The scanner sent the page as %s, which Document Scanner cannot show yet. Use another scanner."
+msgstr ""
+
+msgid "The scanner sent a damaged page. Scan it again; if it is damaged again, switch the scanner off and on."
+msgstr ""
+
+msgid "The page is too large to keep. Scan it again at a lower resolution, chosen in Preferences."
+msgstr ""
+
+msgid "The file could not be written. Choose another folder, or free some space, and save again."
+msgstr ""
+
+msgid "The page could not be encoded in the format chosen. Choose another format, such as PNG, and save again."
+msgstr ""
+
+msgid "Scan a page before saving the document."
+msgstr ""
+
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgid "translator-credits"
+msgstr ""
+"그놈 기여자:\n"
+" DaeHyun Sung https://gitlab.gnome.org/studioego\n"
+"런치패드 기여자:\n"
+" Bundo https://launchpad.net/~kang-bundo\n"
+" Jung-Kyu Park https://launchpad.net/~bagjunggyu\n"
+" KiJune Yoon https://launchpad.net/~kijune\n"
+" Kim Boram https://launchpad.net/~boramism\n"
+" Koongchi https://launchpad.net/~kama8644-g\n"
+" Lyuso https://launchpad.net/~lutinaroa\n"
+" Min-Soo Kim https://launchpad.net/~misol\n"
+" Seung Soo, Ha https://launchpad.net/~sungsuha-deactivatedaccount\n"
+" Sunil https://launchpad.net/~sodoetha\n"
+" atto https://launchpad.net/~kpsman"
+
+msgid "_Preferences"
+msgstr "기본 설정(_P)"
+
+msgid "_Keyboard Shortcuts"
+msgstr "키보드 바로 가기(_K)"
+
+msgid "_Help"
+msgstr "도움말(_H)"
+
+msgid "Part of the atomos Desktop."
+msgstr ""
+
+#. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
+msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
+msgstr ""
+
+#. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
+msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
+msgstr ""
+
+#. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
+msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
+msgstr ""
+
+#. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
+msgid "Authors of %s"
+msgstr ""
+
+msgid "GNU General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU General Public License, version 3 or later"
+msgstr ""
+
+msgid "GNU Library General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 2.1 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 3 or later"
+msgstr ""
+
+msgid "Apache License, Version 2.0"
+msgstr ""
+
+msgid "The manual is not installed"
+msgstr ""
+
+msgid "The manual could not be opened"
+msgstr ""
+
+msgid "Operations"
+msgstr ""
+
+msgid "Cancel"
+msgstr "취소"
+
+msgid "Finished"
+msgstr ""
+
+msgid "Cancelled"
+msgstr ""
+
+#. Translators: %d is how many operations ended while no window of the app was open
+msgid "%d operation has ended"
+msgid_plural "%d operations have ended"
+msgstr[0] ""
+
+msgid "Operations are running"
+msgstr ""
+
+msgid "Operation Still Running"
+msgid_plural "Operations Still Running"
+msgstr[0] ""
+
+msgid "It can keep running after the window closes, and a notification tells when it has ended."
+msgid_plural "They can keep running after the window closes, and a notification tells when they have ended."
+msgstr[0] ""
+
+msgid "_Keep Running"
+msgstr ""
+
+msgid "_Cancel Operation"
+msgid_plural "_Cancel Operations"
+msgstr[0] ""
+
+msgid "_Back"
+msgstr ""
+
+msgid "Search"
+msgstr ""
+
+msgid "Location"
+msgstr ""
+
+msgid "View Options"
+msgstr ""
+
+msgid "Make a digital copy of your photos and documents"
+msgstr "사진과 문서의 디지털 복사본 만들기"
+
+msgid "_About Document Scanner"
+msgstr "문서 스캐너 정보(_A)"
+
+msgid "Show release version"
+msgstr "릴리스 버전 보이기"
+
+msgid "Searching for Scanners…"
+msgstr "스캐너 검색 중…"
+
+msgid "Ready to Scan"
+msgstr "스캔 준비"
+
+msgid "No Scanners Detected"
+msgstr "감지된 스캐너 없음"
+
+msgid "Please check your scanner is connected and powered on"
+msgstr "스캐너와 연결되어있는지, 전원이 켜져 있는지 확인하십시오"
+
+msgid "Scan a Single Page"
+msgstr "단일 페이지 스캔"
+
+msgid "Scan Multiple Pages"
+msgstr "여러 페이지 스캔"
+
+msgid "Save As…"
+msgstr "다른 이름으로 저장…"
+
+msgid "_Save"
+msgstr "저장(_S)"
+
+msgid "Scanned Document"
+msgstr "스캔한 문서"
+
+msgid "PDF (multi-page document)"
+msgstr "PDF (여러 페이지 문서)"
+
+msgid "JPEG (compressed)"
+msgstr "JPEG (압축된)"
+
+msgid "PNG (lossless)"
+msgstr "PNG (무손실)"
+
+msgid "Document Saved"
+msgstr "문서가 스캔되었습니다"
+
+msgid "Save current document?"
+msgstr "현재 문서를 저장하시겠습니까?"
+
+msgid "If you don’t save, changes will be permanently lost."
+msgstr "저장하지 않으면 바뀐 내용이 영영 사라집니다."
+
+msgid "Save document before quitting?"
+msgstr "종료하기 전에 문서를 저장하시겠습니까?"
+
+msgid "_Discard Changes"
+msgstr "바뀐 내용 버리기(_D)"
+
+#. Translators: %s is the name of the file that would be replaced.
+msgid "A file named “%s” already exists.  Do you want to replace it?"
+msgstr "이미 “%s”(으)로 된 파일 이름이 존재합니다. 파일을 바꾸겠습니까?"
+
+msgid "_Replace"
+msgstr "바꾸기(_R)"
+
+msgid "_Quit without Saving"
+msgstr "저장하지 않고 종료(_Q)"
+
+msgid "_Cancel"
+msgstr "취소(_C)"
+
+msgid "_Close"
+msgstr "닫기(_C)"
+
+msgid "The scanned document has not been saved"
+msgstr ""
+
+#. Preferences dialog: Label for default resolution in resolution list
+msgid "%d dpi (default)"
+msgstr "%d dpi (기본값)"
+
+#. Preferences dialog: Label for minimum resolution in resolution list
+msgid "%d dpi (draft)"
+msgstr "%d dpi (초안)"
+
+#. Preferences dialog: Label for maximum resolution in resolution list
+msgid "%d dpi (high resolution)"
+msgstr "%d dpi (고해상도)"
+
+#. Preferences dialog: Label for resolution value in resolution list (dpi = dots per inch)
+msgid "%d dpi"
+msgstr "%d dpi"
+
+msgid "Minimum size"
+msgstr "최소 크기"
+
+msgid "Full detail"
+msgstr "전체 상세"
+
+msgctxt "dialog title"
+msgid "Reorder Pages"
+msgstr "페이지 다시 정렬"
+
+msgid "Combine sides"
+msgstr "측면 결합"
+
+msgid "Combine sides (reverse)"
+msgstr "측면 결합(역순)"
+
+msgid "Flip odd pages upside-down"
+msgstr "홀수 페이지를 거꾸로 뒤집기"
+
+msgid "Flip even pages upside-down"
+msgstr "짝수 페이지를 거꾸로 뒤집기"
+
+msgid "Reverse"
+msgstr "역순"
+
+msgid "This scanner sends compressed pages only: fine detail may be lost"
+msgstr ""
+
+msgid "Confirm the Scanner"
+msgstr ""
+
+#. Translators: %1$s is the scanner's name, %2$s the SHA-256 fingerprint of its certificate, %3$s that of its public key, each in colon-separated hexadecimal.
+msgid ""
+"Compare these fingerprints with the ones “%1$s” shows on its panel or its own web page. Confirm only if one of them is the same.\n"
+"\n"
+"Certificate (SHA-256): %2$s\n"
+"\n"
+"Public key (SHA-256): %3$s"
+msgstr ""
+
+msgid "C_onfirm"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "일반"
+
+msgctxt "shortcut window"
+msgid "Scanning"
+msgstr "스캐닝"
+
+msgctxt "shortcut window"
+msgid "Document Modification"
+msgstr "문서 수정"
+
+msgctxt "shortcut window"
+msgid "Document Management"
+msgstr "문서 관리"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "도움말 표시"
+
+msgctxt "shortcut window"
+msgid "Open Menu"
+msgstr "메뉴 열기"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "기본 설정 표시"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "키보드 바로 가기"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "끝내기"
+
+msgctxt "shortcut window"
+msgid "Scan a Single Page"
+msgstr "단일 페이지 스캔"
+
+msgctxt "shortcut window"
+msgid "Scan all Pages From Document Feeder"
+msgstr "문서 공급 장치에서 모든 페이지 스캔"
+
+msgctxt "shortcut window"
+msgid "Scan Continuously From Flatbed Scanner"
+msgstr "평판스캐너에서 연속 스캔"
+
+msgctxt "shortcut window"
+msgid "Stop Scan in Progress"
+msgstr "진행 중인 스캔 중단"
+
+msgctxt "shortcut window"
+msgid "Move Page Left"
+msgstr "페이지 왼쪽으로 이동"
+
+msgctxt "shortcut window"
+msgid "Move Page Right"
+msgstr "페이지 오른쪽으로 이동"
+
+msgctxt "shortcut window"
+msgid "Rotate Page to the Left (Anti-Clockwise)"
+msgstr "페이지를 왼쪽으로 회전 (시계 반대 방향)"
+
+msgctxt "shortcut window"
+msgid "Rotate Page to the Right (Clockwise)"
+msgstr "페이지를 오른쪽으로 회전 (시계 방향)"
+
+msgctxt "shortcut window"
+msgid "Delete Page"
+msgstr "페이지 삭제"
+
+msgctxt "shortcut window"
+msgid "Start new Document"
+msgstr "새 문서 시작"
+
+msgctxt "shortcut window"
+msgid "Save Scanned Document"
+msgstr "스캔한 문서 저장"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr ""
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "scan;scanner;flatbed;adf;"
+msgstr ""
+
+msgid "A really easy way to scan both text and images. You can crop out the bad parts of an image and rotate it if it is the wrong way round. You can save your scans as a PDF document or as JPEG or PNG images."
+msgstr ""
+
+msgid "This app scans through the atomos scan service, from network scanners that speak eSCL (AirScan)."
+msgstr ""
+
+msgid "Device to scan from"
+msgstr "스캔할 장치"
+
+msgid "The scan service's id of the scanner last scanned from."
+msgstr ""
+
+msgid "Type of document being scanned"
+msgstr "스캐닝한 문서 형식"
+
+msgid "Type of document being scanned. This setting decides on the scan resolution and colors."
+msgstr ""
+
+msgid "Width of paper in tenths of a mm"
+msgstr "종이의 너비(단위: 0.1mm)"
+
+msgid "The width of the paper in tenths of a mm (or 0 for automatic paper detection)."
+msgstr "종이의 너비(단위: 0.1mm, 종이 크기를 자동으로 검출하려면 0으로 설정하십시오)."
+
+msgid "Height of paper in tenths of a mm"
+msgstr "종이의 높이(단위: 0.1mm)"
+
+msgid "The height of the paper in tenths of a mm (or 0 for automatic paper detection)."
+msgstr "종이의 높이(단위: 0.1mm, 종이 크기를 자동으로 검출하려면 0으로 설정하십시오)."
+
+msgid "Resolution for text scans"
+msgstr "택스트 스캔용 해상도"
+
+msgid "The resolution in dots-per-inch to use when scanning text."
+msgstr "텍스트를 스캐닝할 때 사용할 해상도(단위: DPI)."
+
+msgid "Resolution for image scans"
+msgstr "이미지 스캔용 해상도"
+
+msgid "The resolution in dots-per-inch to use when scanning images."
+msgstr "이미지를 스캐닝할 때 사용할 해상도(단위: DPI)."
+
+msgid "Page side to scan"
+msgstr "스캔할 페이지 방향"
+
+msgid "The page side to scan."
+msgstr "스캔할 페이지 방향."
+
+msgid "Delay in millisecond between pages"
+msgstr "페이지 간 지연 시간 (밀리초)"
+
+msgid "When scanning multiple pages, the delay in milliseconds between pages."
+msgstr ""
+
+msgid "Directory to save files to"
+msgstr "파일을 저장할 디렉터리"
+
+msgid "The directory to save files to. Defaults to the documents directory if unset."
+msgstr "파일을 저장할 디렉터리입니다. 설정하지 않으면 기본 문서 디렉터리에 저장합니다."
+
+msgid "File format that is used for saving image files"
+msgstr "이미지 저장 파일 형식"
+
+msgid "MIME type of the format which should be used by default, when saving image files."
+msgstr ""
+
+msgid "Quality value to use for JPEG compression"
+msgstr "JPEG 압축에 사용할 품질 값"
+
+msgid "Quality value to use for JPEG compression."
+msgstr "JPEG 압축에 사용할 품질 값입니다."
+
+msgid "Window width"
+msgstr ""
+
+msgid "The width of the main window when it was last closed, not maximised; -1 where it was never closed."
+msgstr ""
+
+msgid "Window height"
+msgstr ""
+
+msgid "The height of the main window when it was last closed, not maximised; -1 where it was never closed."
+msgstr ""
+
+msgid "Window maximized"
+msgstr ""
+
+msgid "Whether the main window was maximised when it was last closed."
+msgstr ""

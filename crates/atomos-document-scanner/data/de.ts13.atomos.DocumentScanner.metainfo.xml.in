@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: CC0-1.0 -->
+<!-- Ported from GNOME Document Scanner's AppStream metainfo (main at 8c65342); the first
+     paragraph no longer names printing, which the port does not do, and the second says
+     how the port reaches a scanner in place of upstream's SANE sentence. -->
+<component type="desktop-application">
+  <id>de.ts13.atomos.DocumentScanner</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-or-later</project_license>
+  <name>Document Scanner</name>
+  <summary>Make a digital copy of your photos and documents</summary>
+  <description>
+    <p>
+      A really easy way to scan both text and images.
+      You can crop out the bad parts of an image and rotate it if it is the wrong way round.
+      You can save your scans as a PDF document or as JPEG or PNG images.
+    </p>
+    <p>
+      This app scans through the atomos scan service, from network scanners that speak
+      eSCL (AirScan).
+    </p>
+  </description>
+  <supports>
+    <control>keyboard</control>
+    <control>pointing</control>
+    <control>touch</control>
+  </supports>
+  <requires>
+    <display_length compare="ge">360</display_length>
+  </requires>
+  <developer id="de.ts13.atomos">
+    <name translate="no">atomos</name>
+  </developer>
+  <url type="homepage">https://atomos.ts13.de</url>
+  <url type="vcs-browser">https://github.com/nickhildebrandt/atomos</url>
+  <translation type="gettext">atomos-document-scanner</translation>
+  <launchable type="desktop-id">de.ts13.atomos.DocumentScanner.desktop</launchable>
+  <provides>
+    <binary>atomos-document-scanner</binary>
+  </provides>
+  <content_rating type="oars-1.1" />
+  <custom>
+    <value key="Purism::form_factor">mobile</value>
+  </custom>
+</component>

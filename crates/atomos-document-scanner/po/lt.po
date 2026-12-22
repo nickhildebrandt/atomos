@@ -1,0 +1,719 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-document-scanner\n"
+"PO-Revision-Date: 2026-09-03 22:07+0300\n"
+"Last-Translator: Aurimas Černius\n"
+"Language-Team: Lietuvių\n"
+"Language: lt\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && (n%100<10 || n%100>=20) ? 1 : 2);\n"
+
+#. Preferences Dialog: Section label for scanning settings
+msgid "Scanning"
+msgstr "Skenuojama"
+
+#. Label beside scan side combo box
+msgid "Scan _Sides"
+msgstr "Skenuoti _skaidres"
+
+#. Preferences Dialog: the front side of a page alone
+msgid "Front"
+msgstr ""
+
+#. Preferences Dialog: both sides of a page, where the feeder turns it
+msgid "Both"
+msgstr ""
+
+#. Label beside page size combo box
+msgid "_Page Size"
+msgstr "_Puslapio dydis"
+
+#. Combo box value for automatic paper size
+msgid "Automatic"
+msgstr "Automatinis"
+
+#. Label beside page delay scale
+msgid "_Delay in Seconds"
+msgstr "_Delsa sekundėmis"
+
+#. Provides context for the page delay scale
+msgid "Interval to scan multiple pages"
+msgstr "Intervalas daugelio puslapių skenavimui"
+
+#. Preferences Dialog: Section label for quality settings
+msgid "Quality"
+msgstr "Kokybė"
+
+#. Label beside scan resolution combo box
+msgid "_Text Resolution"
+msgstr "_Teksto raiška"
+
+#. Label beside scan resolution combo box
+msgid "_Image Resolution"
+msgstr "_Paveikslėlio raiška"
+
+#. Label beside compression scale
+msgid "Compression"
+msgstr "Suspaudimas"
+
+#. Radio button for no crop
+msgid "_None"
+msgstr "_Nėra"
+
+#. Radio button for cropping page to A4 size
+msgid "A_4"
+msgstr "A_4"
+
+#. Radio button for cropping page to A5 size
+msgid "A_5"
+msgstr "A_5"
+
+#. Radio button for cropping page to A6 size
+msgid "A_6"
+msgstr "A_6"
+
+#. Radio button for cropping page to US letter size
+msgid "_Letter"
+msgstr "_Laiškas"
+
+#. Radio button for cropping to page to US legal size
+msgid "Le_gal"
+msgstr "Tei_sinis"
+
+#. Radio button for cropping page to 4x6 inch
+msgid "4×6"
+msgstr "4×6"
+
+#. Radio button for cropping page to A3
+msgid "A_3"
+msgstr "A_3"
+
+#. Radio button for cropping to custom page size
+msgid "_Custom"
+msgstr "_Pasirinktinis"
+
+#. Menu item to rotate the crop area
+msgid "_Rotate Crop"
+msgstr "_Pasukti apkirpimą"
+
+msgid "_Single Page"
+msgstr "Vieną  _puslapį"
+
+msgid "All Pages From _Feeder"
+msgstr "Visus puslapius iš _padaviklio"
+
+msgid "_Multiple Pages From Flatbed"
+msgstr "_Daug puslapių nuo skenavimo plokštumos"
+
+msgid "_Text"
+msgstr "_Tekstas"
+
+msgid "_Image"
+msgstr "_Paveikslėlis"
+
+msgid "_New Document"
+msgstr ""
+
+msgctxt "menu"
+msgid "_Reorder Pages…"
+msgstr "_Keisti puslapių tvarką…"
+
+#. Title of scan window
+msgid "Document Scanner"
+msgstr "Dokumentų skeneris"
+
+#. Tooltip for stop button
+msgid "Stop"
+msgstr "Stabdyti"
+
+msgid "S_top"
+msgstr "S_tabdyti"
+
+msgid "Scan Options"
+msgstr "Paieškos parametrai"
+
+msgid "_Scan"
+msgstr "_Skenuoti"
+
+msgid "Main Menu"
+msgstr "Pagrindinis meniu"
+
+msgid "Export"
+msgstr "Eksportuoti"
+
+msgid "Scanner"
+msgstr ""
+
+msgid "Refresh Device List"
+msgstr "Atnaujinti įrenginių sąrašą"
+
+msgid "Pages"
+msgstr ""
+
+msgid "Rotate Left (counter-clockwise)"
+msgstr "Pasukti kairėn (prieš laikrodžio rodyklę)"
+
+msgid "Rotate Right (clockwise)"
+msgstr "Pasukti dešinėn (pagal laikrodžio rodyklę)"
+
+msgid "Crop Selected Page"
+msgstr "Apkirpti pažymėtą puslapį"
+
+msgid "Delete Selected Page"
+msgstr "Ištrinti pasirinktą puslapį"
+
+msgid "Failed to scan"
+msgstr "Skenavimas nepavyko"
+
+msgid "Unable to connect to scanner"
+msgstr "Nepavyko prisijungti prie skenerio"
+
+msgid "Unable to start scan"
+msgstr "Nepavyko pradėti skenavimo"
+
+msgid "Error communicating with scanner"
+msgstr "Klaida susisiekiant su skeneriu"
+
+msgid "Document feeder empty"
+msgstr "Dokumento pateikėjas yra tuščias"
+
+msgid "Failed to save file"
+msgstr "Nepavyko įrašyti failo"
+
+#. Translators: %i is the number of a page, counted from one.
+msgid "Unable to encode page %i"
+msgstr "Nepavyko užkoduoti puslapio %i"
+
+msgid "The scan service is not running. Restart the computer; if scanning still fails, ask your administrator to check the scan service."
+msgstr ""
+
+msgid "The scan service answered in a way Document Scanner does not understand. Close Document Scanner and try again; if it fails again, ask your administrator to update the computer."
+msgstr ""
+
+msgid "The scanner was not found again. Check that it is switched on and connected to this network, then refresh the list of scanners."
+msgstr ""
+
+msgid "Another person on this computer is scanning with this scanner. Try again when their scan has finished."
+msgstr ""
+
+msgid "This scanner has not been confirmed yet. Compare the fingerprint shown with the one on the scanner's panel or its own web page, and confirm it only if they are the same."
+msgstr ""
+
+msgid "This scanner shows a different key than the one confirmed before. If it was reset or replaced, compare and confirm its new fingerprint; otherwise do not scan with it, as another device may be answering in its place."
+msgstr ""
+
+msgid "This scanner offers no encrypted connection. Turn on HTTPS in the scanner's own settings, or ask your administrator to allow it as an exception."
+msgstr ""
+
+msgid "The scanner could not be reached. Check that it is switched on and connected to the network, then try again. A scanner that offers only an older encryption needs an exception from your administrator."
+msgstr ""
+
+msgid "The scanner answered in a way no scanner should. Switch it off and on again, then try again."
+msgstr ""
+
+msgid "This scanner cannot scan from there. Choose Single Page to scan from the glass, or All Pages From Feeder to scan from the document feeder."
+msgstr ""
+
+msgid "This scanner cannot scan both sides of a page. Choose the front side only in Preferences."
+msgstr ""
+
+msgid "This scanner does not offer the colour or resolution asked for. Choose another resolution in Preferences, or scan as Text or as Image."
+msgstr ""
+
+msgid "This scanner cannot scan the chosen paper size. Choose Automatic or a smaller size in Preferences."
+msgstr ""
+
+msgid "This scanner offers its pages only in a format that cannot be used. Use another scanner."
+msgstr ""
+
+msgid "The scanner is busy with other work. Wait until it has finished, then scan again."
+msgstr ""
+
+msgid "Put the pages in the document feeder, then scan again; or choose Single Page to scan from the glass."
+msgstr ""
+
+msgid "Paper is jammed in the document feeder. Open the feeder, remove the paper, and scan again."
+msgstr ""
+
+msgid "The document feeder's cover is open. Close it, then scan again."
+msgstr ""
+
+msgid "The document feeder did not take the pages one at a time. Straighten the stack, put it back in the feeder, and scan again."
+msgstr ""
+
+msgid "The scanner is calibrating itself. Wait a moment, then scan again."
+msgstr ""
+
+msgid "The scanner has stopped. Check its panel for a message, then scan again."
+msgstr ""
+
+msgid "The scanner reports a fault. Check its panel for a message, or switch it off and on again, then scan again."
+msgstr ""
+
+msgid "The scan stopped because this computer did not keep up. Close other programs and scan again."
+msgstr ""
+
+msgid "The confirmed scanners cannot be read on this computer, so no scanner is used. Ask your administrator to check the scan service."
+msgstr ""
+
+msgid "The page could not be received completely. Scan it again, at a lower resolution if it is very large."
+msgstr ""
+
+#. Translators: %s is a media type the scanner names, such as image/tiff.
+msgid "The scanner sent the page as %s, which Document Scanner cannot show yet. Use another scanner."
+msgstr ""
+
+msgid "The scanner sent a damaged page. Scan it again; if it is damaged again, switch the scanner off and on."
+msgstr ""
+
+msgid "The page is too large to keep. Scan it again at a lower resolution, chosen in Preferences."
+msgstr ""
+
+msgid "The file could not be written. Choose another folder, or free some space, and save again."
+msgstr ""
+
+msgid "The page could not be encoded in the format chosen. Choose another format, such as PNG, and save again."
+msgstr ""
+
+msgid "Scan a page before saving the document."
+msgstr ""
+
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgid "translator-credits"
+msgstr ""
+"Aurimas Fišeras https://launchpad.net/~aurimas-gmail\n"
+"Johnsonas https://launchpad.net/~uran54\n"
+"Launchpad Translations Administrators https://launchpad.net/~rosetta\n"
+"Mantas Kriaučiūnas https://launchpad.net/~mantas\n"
+"Moo https://launchpad.net/~mooo\n"
+"Rytis Usalis https://launchpad.net/~rytis-usalis\n"
+"Vincas Dargis https://launchpad.net/~talkless\n"
+"romasg https://launchpad.net/~romasg\n"
+"Aurimas Černius <aurimas.cernius@mailo.com>"
+
+msgid "_Preferences"
+msgstr "_Nuostatos"
+
+msgid "_Keyboard Shortcuts"
+msgstr "_Klaviatūros trumpiniai"
+
+msgid "_Help"
+msgstr "_Žinynas"
+
+msgid "Part of the atomos Desktop."
+msgstr ""
+
+#. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
+msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
+msgstr ""
+
+#. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
+msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
+msgstr ""
+
+#. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
+msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
+msgstr ""
+
+#. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
+msgid "Authors of %s"
+msgstr ""
+
+msgid "GNU General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU General Public License, version 3 or later"
+msgstr ""
+
+msgid "GNU Library General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 2.1 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 3 or later"
+msgstr ""
+
+msgid "Apache License, Version 2.0"
+msgstr ""
+
+msgid "The manual is not installed"
+msgstr ""
+
+msgid "The manual could not be opened"
+msgstr ""
+
+msgid "Operations"
+msgstr ""
+
+msgid "Cancel"
+msgstr "Atsisakyti"
+
+msgid "Finished"
+msgstr ""
+
+msgid "Cancelled"
+msgstr ""
+
+#. Translators: %d is how many operations ended while no window of the app was open
+msgid "%d operation has ended"
+msgid_plural "%d operations have ended"
+msgstr[0] ""
+msgstr[1] ""
+msgstr[2] ""
+
+msgid "Operations are running"
+msgstr ""
+
+msgid "Operation Still Running"
+msgid_plural "Operations Still Running"
+msgstr[0] ""
+msgstr[1] ""
+msgstr[2] ""
+
+msgid "It can keep running after the window closes, and a notification tells when it has ended."
+msgid_plural "They can keep running after the window closes, and a notification tells when they have ended."
+msgstr[0] ""
+msgstr[1] ""
+msgstr[2] ""
+
+msgid "_Keep Running"
+msgstr ""
+
+msgid "_Cancel Operation"
+msgid_plural "_Cancel Operations"
+msgstr[0] ""
+msgstr[1] ""
+msgstr[2] ""
+
+msgid "_Back"
+msgstr ""
+
+msgid "Search"
+msgstr ""
+
+msgid "Location"
+msgstr ""
+
+msgid "View Options"
+msgstr ""
+
+msgid "Make a digital copy of your photos and documents"
+msgstr "Sukurti jūsų nuotraukų bei dokumentų skaitmeninę kopiją"
+
+msgid "_About Document Scanner"
+msgstr "_Apie dokumentų skenerį"
+
+msgid "Show release version"
+msgstr "Rodyti laidos versiją"
+
+msgid "Searching for Scanners…"
+msgstr "Ieškoma skenerių…"
+
+msgid "Ready to Scan"
+msgstr "Pasiruošta skenavimui"
+
+msgid "No Scanners Detected"
+msgstr "Skenerių neaptikta"
+
+msgid "Please check your scanner is connected and powered on"
+msgstr "Patikrinkite ar skeneris yra prijungtas ir įjungtas"
+
+msgid "Scan a Single Page"
+msgstr "Skenuoti vieną puslapį"
+
+msgid "Scan Multiple Pages"
+msgstr "Skenuoti daugelį puslapių"
+
+msgid "Save As…"
+msgstr "Įrašyti taip…"
+
+msgid "_Save"
+msgstr "Į_rašyti"
+
+msgid "Scanned Document"
+msgstr "Nuskenuotas dokumentas"
+
+msgid "PDF (multi-page document)"
+msgstr "PDF (kelių puslapių dokumentas)"
+
+msgid "JPEG (compressed)"
+msgstr "JPEG (suglaudintas)"
+
+msgid "PNG (lossless)"
+msgstr "PNG (nenuostolingasis)"
+
+msgid "Document Saved"
+msgstr "Dokumentas įrašytas"
+
+msgid "Save current document?"
+msgstr "Įrašyti šį dokumentą?"
+
+msgid "If you don’t save, changes will be permanently lost."
+msgstr "Jeigu neįrašysite, pakeitimai bus negrįžtamai prarasti."
+
+msgid "Save document before quitting?"
+msgstr "Įrašyti dokumentą prieš baigiant programos darbą?"
+
+msgid "_Discard Changes"
+msgstr "At_mesti pakeitimus"
+
+#. Translators: %s is the name of the file that would be replaced.
+msgid "A file named “%s” already exists.  Do you want to replace it?"
+msgstr "Failas pavadinimu „%s“ jau yra.  Ar norite jį perrašyti?"
+
+msgid "_Replace"
+msgstr "Per_rašyti"
+
+msgid "_Quit without Saving"
+msgstr "Iš_eiti neįrašant"
+
+msgid "_Cancel"
+msgstr "_Atsisakyti"
+
+msgid "_Close"
+msgstr "_Užverti"
+
+msgid "The scanned document has not been saved"
+msgstr ""
+
+#. Preferences dialog: Label for default resolution in resolution list
+msgid "%d dpi (default)"
+msgstr "%d tašk./col. (numatytoji)"
+
+#. Preferences dialog: Label for minimum resolution in resolution list
+msgid "%d dpi (draft)"
+msgstr "%d tašk./col. (juodraštis)"
+
+#. Preferences dialog: Label for maximum resolution in resolution list
+msgid "%d dpi (high resolution)"
+msgstr "%d tašk./col. (didelė raiška)"
+
+#. Preferences dialog: Label for resolution value in resolution list (dpi = dots per inch)
+msgid "%d dpi"
+msgstr "%d dpi"
+
+msgid "Minimum size"
+msgstr "Mažiausio dydžio"
+
+msgid "Full detail"
+msgstr "Detaliausias"
+
+msgctxt "dialog title"
+msgid "Reorder Pages"
+msgstr "Pakeisti puslapių tvarką"
+
+msgid "Combine sides"
+msgstr "Suskirstyti puses"
+
+msgid "Combine sides (reverse)"
+msgstr "Suskirstyti puses (atvirkščiai)"
+
+msgid "Flip odd pages upside-down"
+msgstr "Apversti nelyginius puslapius aukštyn kojomis"
+
+msgid "Flip even pages upside-down"
+msgstr "Apversti lyginius puslapius aukštyn kojomis"
+
+msgid "Reverse"
+msgstr "Atvirkščiai"
+
+msgid "This scanner sends compressed pages only: fine detail may be lost"
+msgstr ""
+
+msgid "Confirm the Scanner"
+msgstr ""
+
+#. Translators: %1$s is the scanner's name, %2$s the SHA-256 fingerprint of its certificate, %3$s that of its public key, each in colon-separated hexadecimal.
+msgid ""
+"Compare these fingerprints with the ones “%1$s” shows on its panel or its own web page. Confirm only if one of them is the same.\n"
+"\n"
+"Certificate (SHA-256): %2$s\n"
+"\n"
+"Public key (SHA-256): %3$s"
+msgstr ""
+
+msgid "C_onfirm"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Bendra"
+
+msgctxt "shortcut window"
+msgid "Scanning"
+msgstr "Skenuojama"
+
+msgctxt "shortcut window"
+msgid "Document Modification"
+msgstr "Dokumentų pakeitimas"
+
+msgctxt "shortcut window"
+msgid "Document Management"
+msgstr "Dokumento valdymas"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Rodyti žinyną"
+
+msgctxt "shortcut window"
+msgid "Open Menu"
+msgstr "Atverti meniu"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Rodyti nuostatas"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Klaviatūros trumpiniai"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Išeiti"
+
+msgctxt "shortcut window"
+msgid "Scan a Single Page"
+msgstr "Skenuoti vieną puslapį"
+
+msgctxt "shortcut window"
+msgid "Scan all Pages From Document Feeder"
+msgstr "Skenuoti visus puslapius iš dokumento dėklo"
+
+msgctxt "shortcut window"
+msgid "Scan Continuously From Flatbed Scanner"
+msgstr "Skenuoti nenutrūkstamai nuo skenavimo plokštumos"
+
+msgctxt "shortcut window"
+msgid "Stop Scan in Progress"
+msgstr "Stabdyti skenavimą"
+
+msgctxt "shortcut window"
+msgid "Move Page Left"
+msgstr "Perkelti puslapį kairėn"
+
+msgctxt "shortcut window"
+msgid "Move Page Right"
+msgstr "Perkelti puslapį dešinėn"
+
+msgctxt "shortcut window"
+msgid "Rotate Page to the Left (Anti-Clockwise)"
+msgstr "Pasukti puslapį kairėn (prieš laikrodžio rodyklę)"
+
+msgctxt "shortcut window"
+msgid "Rotate Page to the Right (Clockwise)"
+msgstr "Pasukti puslapį dešinėn (pagal laikrodžio rodyklę)"
+
+msgctxt "shortcut window"
+msgid "Delete Page"
+msgstr "Ištrinti puslapį"
+
+msgctxt "shortcut window"
+msgid "Start new Document"
+msgstr "Pradėti naują dokumentą"
+
+msgctxt "shortcut window"
+msgid "Save Scanned Document"
+msgstr "Įrašyti nuskenuotą dokumentą"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr ""
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "scan;scanner;flatbed;adf;"
+msgstr ""
+
+msgid "A really easy way to scan both text and images. You can crop out the bad parts of an image and rotate it if it is the wrong way round. You can save your scans as a PDF document or as JPEG or PNG images."
+msgstr ""
+
+msgid "This app scans through the atomos scan service, from network scanners that speak eSCL (AirScan)."
+msgstr ""
+
+msgid "Device to scan from"
+msgstr "Skenavimo įrenginys"
+
+msgid "The scan service's id of the scanner last scanned from."
+msgstr ""
+
+msgid "Type of document being scanned"
+msgstr "Skenuojamo dokumento tipas"
+
+msgid "Type of document being scanned. This setting decides on the scan resolution and colors."
+msgstr ""
+
+msgid "Width of paper in tenths of a mm"
+msgstr "Popieriaus plotis dešimtosiomis milimetro dalimis"
+
+msgid "The width of the paper in tenths of a mm (or 0 for automatic paper detection)."
+msgstr "Popieriaus plotis dešimtosiomis milimetro dalimis (arba 0 automatiniam popieriaus aptikimui)."
+
+msgid "Height of paper in tenths of a mm"
+msgstr "Popieriaus aukštis dešimtosiomis milimetro dalimis"
+
+msgid "The height of the paper in tenths of a mm (or 0 for automatic paper detection)."
+msgstr "Popieriaus aukštis dešimtosiomis milimetro dalimis (arba 0 automatiniam popieriaus aptikimui)."
+
+msgid "Resolution for text scans"
+msgstr "Teksto skenavimo raiška"
+
+msgid "The resolution in dots-per-inch to use when scanning text."
+msgstr "Raiška taškais colyje skenuojant tekstą."
+
+msgid "Resolution for image scans"
+msgstr "Paveikslėlio skenavimo raiška"
+
+msgid "The resolution in dots-per-inch to use when scanning images."
+msgstr "Raiška taškais colyje skenuojant paveikslėlius."
+
+msgid "Page side to scan"
+msgstr "Skenuojama puslapio pusė"
+
+msgid "The page side to scan."
+msgstr "Puslapio pusė, kurią skenuoti."
+
+msgid "Delay in millisecond between pages"
+msgstr "Delsa tarp puslapių milisekundėmis"
+
+msgid "When scanning multiple pages, the delay in milliseconds between pages."
+msgstr ""
+
+msgid "Directory to save files to"
+msgstr "Katalogas, į kurį įrašyti failus"
+
+msgid "The directory to save files to. Defaults to the documents directory if unset."
+msgstr "Katalogas failams įrašyti. Jei nenustatyta, numatytoji reikšmė yra dokumentų katalogas."
+
+msgid "File format that is used for saving image files"
+msgstr "Failo formatas, naudojamas paveikslėlių failų įrašymui"
+
+msgid "MIME type of the format which should be used by default, when saving image files."
+msgstr ""
+
+msgid "Quality value to use for JPEG compression"
+msgstr "Kokybės reikšmė JPEG glaudinimui"
+
+msgid "Quality value to use for JPEG compression."
+msgstr "Kokybės reikšmė, naudojama JPEG glaudinimui."
+
+msgid "Window width"
+msgstr ""
+
+msgid "The width of the main window when it was last closed, not maximised; -1 where it was never closed."
+msgstr ""
+
+msgid "Window height"
+msgstr ""
+
+msgid "The height of the main window when it was last closed, not maximised; -1 where it was never closed."
+msgstr ""
+
+msgid "Window maximized"
+msgstr ""
+
+msgid "Whether the main window was maximised when it was last closed."
+msgstr ""

@@ -7,6 +7,7 @@
 
 use std::cell::RefCell;
 use std::io::Write;
+use std::net::SocketAddr;
 use std::sync::Arc;
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
@@ -20,6 +21,8 @@ use atomos_escl::settings::{Region, Settings};
 use atomos_escl::status::State;
 use atomos_testkit::escl::{self as simulator, Device, Faults};
 use atomos_testkit::timeout::Timeout;
+use ureq::unversioned::resolver::{ResolvedSocketAddrs, Resolver};
+use ureq::unversioned::transport::NextTimeout;
 
 /// An agent of the one HTTPS client's.
 fn agent() -> ureq::Agent {
@@ -29,6 +32,26 @@ fn agent() -> ureq::Agent {
 /// A client of `simulated`, with `quirks`.
 fn client(simulated: &simulator::Scanner, quirks: Quirks) -> Scanner {
     Scanner::new(agent(), &simulated.base()).with_quirks(quirks)
+}
+
+/// A resolver that finds every name on the loopback at one port: a
+/// simulated scanner reached through an address naming no port -- its
+/// scheme's, which `ureq` leaves out of `Host` -- while it listens on a
+/// port of its own.
+#[derive(Debug)]
+struct AtPort(u16);
+
+impl Resolver for AtPort {
+    fn resolve(
+        &self,
+        _: &ureq::http::Uri,
+        _: &ureq::config::Config,
+        _: NextTimeout,
+    ) -> Result<ResolvedSocketAddrs, ureq::Error> {
+        let mut addresses = self.empty();
+        addresses.push(SocketAddr::from(([127, 0, 0, 1], self.0)));
+        Ok(addresses)
+    }
 }
 
 /// A patience that waits for nothing, keeps each pause it was asked to
@@ -61,6 +84,21 @@ impl Patience for Counted {
 /// A patience that never cancels.
 fn endless() -> Counted {
     Counted::until(usize::MAX)
+}
+
+/// A patience that waits each pause out, as the scan service's does, keeps
+/// it, and never cancels.
+#[derive(Default)]
+struct Sleeping {
+    pauses: RefCell<Vec<Duration>>,
+}
+
+impl Patience for Sleeping {
+    fn wait(&self, pause: Duration) -> bool {
+        std::thread::sleep(pause);
+        self.pauses.borrow_mut().push(pause);
+        true
+    }
 }
 
 /// A sink that keeps what it is given, and how much each write was.
@@ -554,6 +592,200 @@ fn a_job_left_pending_until_the_status_is_read_is_loaded_where_the_quirk_says_so
             "GET /eSCL/ScanJobs/1/NextDocument"
         ]
     );
+}
+
+#[test]
+fn every_request_after_the_capabilities_names_localhost_where_the_quirk_says_so() {
+    let demanding = || {
+        simulator::Scanner::start(
+            Device::lide_400(),
+            Faults {
+                demanded_host: Some("localhost".to_owned()),
+                ..Faults::default()
+            },
+        )
+    };
+    // Without the quirk the job names the scanner's address, and is refused
+    // every time: the scenario fails.
+    let simulated = demanding();
+    let error = client(&simulated, Quirks::default())
+        .start(&settings(Input::Platen), &endless())
+        .expect_err("refused");
+    assert!(
+        matches!(error, Error::Condition(Condition::Busy)),
+        "{}",
+        atomos_error::said(&error)
+    );
+    assert_eq!(simulated.settings_posted().len(), 11);
+    // With it, the capabilities' request names the scanner's address, and
+    // every request after it localhost -- the status, the job, its page and
+    // its cancel -- each of which the device refuses otherwise.
+    let quirks = quirks::of("HP Color LaserJet FlowMFP M578");
+    assert!(quirks.localhost_as_host);
+    let simulated = demanding();
+    let scanner = client(&simulated, quirks);
+    said(scanner.capabilities(&endless()));
+    said(scanner.status(&endless()));
+    let job = said(scanner.start(&settings(Input::Platen), &endless()));
+    assert!(said(scanner.next(&job, &mut Kept::default(), &endless())).is_some());
+    said(scanner.cancel(&job));
+    let address = simulated
+        .base()
+        .trim_start_matches("http://")
+        .trim_end_matches("/eSCL")
+        .to_owned();
+    assert_eq!(
+        simulated.hosts(),
+        [
+            address.as_str(),
+            "localhost",
+            "localhost",
+            "localhost",
+            "localhost"
+        ]
+    );
+}
+
+#[test]
+fn every_request_after_the_capabilities_names_the_port_where_the_quirk_says_so() {
+    // Reached at an address that names no port -- port 80, the scheme's,
+    // which `ureq` leaves out of `Host` -- while the simulator listens on
+    // its own; a device that demands the port written.
+    let demanding = || {
+        simulator::Scanner::start(
+            Device::lide_400(),
+            Faults {
+                demanded_host: Some("localhost:80".to_owned()),
+                ..Faults::default()
+            },
+        )
+    };
+    let reached = |simulated: &simulator::Scanner, quirks: Quirks| {
+        let base = simulated.base();
+        let port = base
+            .parse::<ureq::http::Uri>()
+            .ok()
+            .and_then(|uri| uri.port_u16())
+            .expect("the simulator's port");
+        let agent = atomos_https::agent_resolving(ureq::Agent::config_builder(), AtPort(port));
+        Scanner::new(agent, "http://localhost/eSCL").with_quirks(quirks)
+    };
+    // Without the quirk the job names no port, and is refused every time:
+    // the scenario fails.
+    let simulated = demanding();
+    let error = reached(&simulated, Quirks::default())
+        .start(&settings(Input::Platen), &endless())
+        .expect_err("refused");
+    assert!(
+        matches!(error, Error::Condition(Condition::Busy)),
+        "{}",
+        atomos_error::said(&error)
+    );
+    assert_eq!(simulated.settings_posted().len(), 11);
+    assert_eq!(simulated.hosts()[0], "localhost");
+    // With it, every request after the capabilities names the port.
+    let quirks = quirks::of("EPSON ET-3750 Series");
+    assert!(quirks.port_in_host);
+    let simulated = demanding();
+    let scanner = reached(&simulated, quirks);
+    said(scanner.capabilities(&endless()));
+    said(scanner.status(&endless()));
+    let job = said(scanner.start(&settings(Input::Platen), &endless()));
+    assert_eq!(job.location(), "http://localhost/eSCL/ScanJobs/1");
+    assert!(said(scanner.next(&job, &mut Kept::default(), &endless())).is_some());
+    said(scanner.cancel(&job));
+    assert_eq!(
+        simulated.hosts(),
+        [
+            "localhost",
+            "localhost:80",
+            "localhost:80",
+            "localhost:80",
+            "localhost:80"
+        ]
+    );
+}
+
+#[test]
+fn pages_from_a_feeder_are_asked_for_a_second_after_the_last_arrived_where_the_quirk_says_so() {
+    // The device's feeder says it is empty when asked within 800 ms after
+    // a page was sent, however long the page took to scan; the quirk's
+    // pause is a second. Each page takes half a second to scan, so that a
+    // second counted from the page's request, not its arrival, would ask
+    // too soon.
+    let second = Duration::from_secs(1);
+    let settling = |pages: usize| {
+        simulator::Scanner::start(
+            Device::lide_400()
+                .with_feeder("ScannerAdfLoaded")
+                .with_pages(pages, b"page", "image/jpeg")
+                .scanning(Duration::from_millis(500)),
+            Faults {
+                settling_after_page: Some(Duration::from_millis(800)),
+                ..Faults::default()
+            },
+        )
+    };
+    // Without the quirk the second page is asked for at once, and the
+    // feeder is said empty: the job ends a page short, the scenario fails.
+    let simulated = settling(2);
+    let scanner = client(&simulated, Quirks::default());
+    let job = said(scanner.start(&settings(Input::Feeder), &endless()));
+    let patience = Sleeping::default();
+    assert!(said(scanner.next(&job, &mut Kept::default(), &patience)).is_some());
+    assert_eq!(
+        said(scanner.next(&job, &mut Kept::default(), &patience)),
+        None
+    );
+    assert!(patience.pauses.borrow().is_empty());
+    // With it, each page after the first is asked for once a second has
+    // gone since the one before arrived, and every page comes: what is left
+    // of the second is waited -- all of it at once, less of it after the
+    // test held the next request back half a second, none after a second.
+    let quirks = quirks::of("Brother MFC-L2710DW series");
+    assert!(quirks.pause_between_feeder_pages);
+    let simulated = settling(4);
+    let scanner = client(&simulated, quirks);
+    let job = said(scanner.start(&settings(Input::Feeder), &endless()));
+    let patience = Sleeping::default();
+    for held_back in [None, None, Some(second / 2), Some(second)] {
+        if let Some(held_back) = held_back {
+            std::thread::sleep(held_back);
+        }
+        assert!(said(scanner.next(&job, &mut Kept::default(), &patience)).is_some());
+    }
+    assert_eq!(
+        said(scanner.next(&job, &mut Kept::default(), &patience)),
+        None
+    );
+    let pauses = patience.pauses.borrow();
+    assert_eq!(pauses.len(), 3, "{pauses:?}");
+    assert!(pauses[0] <= second, "{pauses:?}");
+    assert!(pauses[1] <= second / 2, "{pauses:?}");
+    assert!(pauses[2] <= second, "{pauses:?}");
+    // A cancel in the pause ends the job's next request before it is made.
+    let simulated = settling(2);
+    let scanner = client(&simulated, quirks);
+    let job = said(scanner.start(&settings(Input::Feeder), &endless()));
+    assert!(said(scanner.next(&job, &mut Kept::default(), &endless())).is_some());
+    let cancelling = Counted::until(0);
+    assert!(matches!(
+        scanner.next(&job, &mut Kept::default(), &cancelling),
+        Err(Error::Cancelled)
+    ));
+    assert_eq!(cancelling.waited(), 1);
+    assert_eq!(simulated.requests().len(), 2);
+    // From the glass no pause is made.
+    let (_simulated, scanner, job) = started(
+        Device::lide_400().with_pages(2, b"page", "image/jpeg"),
+        Faults::default(),
+        quirks,
+    );
+    let patience = endless();
+    for _ in 0..2 {
+        assert!(said(scanner.next(&job, &mut Kept::default(), &patience)).is_some());
+    }
+    assert_eq!(patience.waited(), 0);
 }
 
 #[test]

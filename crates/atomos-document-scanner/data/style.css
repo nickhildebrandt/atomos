@@ -1,0 +1,7 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* The Document Scanner's own styles: what libadwaita does not draw. Upstream's
+   book view drew its pages' margins in Cairo; here the list spaces its pages. */
+
+.page-list > row {
+  padding: 12px;
+}

@@ -93,6 +93,9 @@ exceptions = [
     { crate = "atomos-notifications", allow = ["GPL-3.0-or-later"] },
     { crate = "atomos-shell-model", allow = ["GPL-3.0-or-later"] },
     { crate = "atomos-settingsd", allow = ["GPL-3.0-or-later"] },
+    { crate = "atomos-document-scanner", allow = ["GPL-3.0-or-later"] },
+    { crate = "atomos-document-scanner-model", allow = ["GPL-3.0-or-later"] },
+    { crate = "atomos-scanner-interface", allow = ["GPL-3.0-or-later"] },
     { crate = "atomos-fuzz", allow = ["GPL-3.0-or-later"] },
 ]
 

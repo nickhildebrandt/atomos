@@ -1,0 +1,2 @@
+atomos-document-scanner draft
+page ../page-1.png image/png 300 0

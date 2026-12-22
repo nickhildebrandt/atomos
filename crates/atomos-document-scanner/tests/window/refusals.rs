@@ -1,0 +1,348 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! Every way the scan service refuses, as the window says it: each error
+//! of a scan with what to do, a scan the service says was cancelled said
+//! as nothing, a reply not of the interface; a scanner's key nobody
+//! confirmed or that changed, compared in a dialog and confirmed -- the
+//! scan begun again, or the scanner asked again -- or not, and a
+//! confirmation refused.
+
+use adw::prelude::*;
+use atomos_desktop_testkit::harness::Test;
+use atomos_document_scanner::messages;
+use atomos_document_scanner::window::Window;
+use atomos_document_scanner_model::advice;
+use atomos_document_scanner_model::scanner::{Condition, Key, Refusal};
+use atomos_varlink::message::Reply;
+use serde_json::{Value, json};
+
+use super::service::{
+    PAPER_DPI, ScanService, Script, Step, capabilities, key_shown, refusal, source,
+};
+use super::{
+    act, advice_text, alert, dialog_of, dismissed, idle, opened, registered, respond, text, until,
+};
+
+/// The tests of this module.
+pub(crate) fn refusals_tests() -> Vec<Test> {
+    vec![
+        Test::new("every_refusal_of_a_scan_is_said_with_advice", every_refusal),
+        Test::new(
+            "a_refusal_of_what_a_scanner_can_do_is_said",
+            capabilities_refused,
+        ),
+        Test::new(
+            "an_unconfirmed_key_is_confirmed_and_the_scan_begun_again",
+            confirmed_and_scanned,
+        ),
+        Test::new(
+            "a_confirmation_cancelled_scans_nothing",
+            confirmation_cancelled,
+        ),
+        Test::new(
+            "a_changed_key_is_confirmed_and_the_scanner_asked_again",
+            changed_key,
+        ),
+        Test::new(
+            "a_refused_confirmation_is_said_with_advice",
+            confirmation_refused,
+        ),
+    ]
+}
+
+/// The key `key_shown` names, as the model reads it.
+pub(crate) fn key_read() -> Key {
+    let shown = key_shown("office");
+    let field = |name: &str| {
+        shown
+            .get(name)
+            .and_then(Value::as_str)
+            .map_or_else(String::new, str::to_owned)
+    };
+    Key {
+        fingerprint: field("fingerprint"),
+        key_sha256: field("keySha256"),
+        certificate_sha256: field("certificateSha256"),
+    }
+}
+
+/// The confirmation's body for the scanner `name`.
+pub(crate) fn confirmation_body(name: &str) -> String {
+    let key = key_read();
+    messages::filled(
+        messages::CONFIRM_BODY,
+        &[name, &key.certificate_sha256, &key.key_sha256],
+    )
+}
+
+/// The service's refusals of a scan, each with the refusal the app reads.
+fn scan_refusals() -> Vec<(Reply, Refusal)> {
+    let mut refusals = vec![
+        (
+            refusal("NoSuchScanner", json!({ "scanner": "office" })),
+            Refusal::NoSuchScanner,
+        ),
+        (
+            refusal("Busy", json!({ "scanner": "office", "user": 1001 })),
+            Refusal::Busy { user: 1001 },
+        ),
+        (
+            refusal("Unencrypted", json!({ "scanner": "office" })),
+            Refusal::Unencrypted,
+        ),
+        (
+            refusal("Unreachable", json!({ "scanner": "office" })),
+            Refusal::Unreachable,
+        ),
+        (
+            refusal("DeviceFailed", json!({ "scanner": "office" })),
+            Refusal::DeviceFailed,
+        ),
+        (refusal("ReaderStalled", json!({})), Refusal::ReaderStalled),
+        (
+            refusal("KeysUnavailable", json!({ "scanner": "office" })),
+            Refusal::KeysUnavailable,
+        ),
+        (
+            refusal("SomethingNewer", json!({})),
+            Refusal::Other {
+                error: "org.atomos.Scanner.SomethingNewer".to_owned(),
+            },
+        ),
+        (
+            refusal(
+                "Condition",
+                json!({ "scanner": "office", "condition": "onFire" }),
+            ),
+            Refusal::Condition(None),
+        ),
+    ];
+    for setting in ["input", "duplex", "mode", "resolution", "region", "format"] {
+        refusals.push((
+            refusal("Unsupported", json!({ "setting": setting })),
+            Refusal::Unsupported {
+                setting: setting.to_owned(),
+            },
+        ));
+    }
+    for condition in Condition::ALL {
+        refusals.push((
+            refusal(
+                "Condition",
+                json!({ "scanner": "office", "condition": condition.word() }),
+            ),
+            Refusal::Condition(Some(condition)),
+        ));
+    }
+    refusals
+}
+
+/// The alert of `refused`, as the model advises it.
+fn advised(refused: &Refusal) -> (String, String) {
+    let advised = advice::of_refusal(refused).unwrap_or_else(|| panic!("{refused:?} is advised"));
+    (advice_text(&advised.heading), advice_text(&advised.advice))
+}
+
+/// Scans once, and waits until the scan has ended.
+fn scan_once(window: &Window) {
+    act(window, "win.scan", Some(&"single".to_variant()));
+    until("the scan ends", || !window.scanning());
+}
+
+/// Each refusal of a scan is said with its heading and what to do, and
+/// leaves no page; a reply not of the interface is said as a service not
+/// understood; one the service says was cancelled is said as nothing.
+fn every_refusal() {
+    let refusals = scan_refusals();
+    let service = ScanService::serving(Script::one_scanner());
+    service.script(|script| {
+        for (reply, _) in &refusals {
+            script.scans.push_back(vec![Step::Refused(reply.clone())]);
+        }
+        script.scans.push_back(vec![Step::Refused(refusal(
+            "Busy",
+            json!({ "scanner": "office" }),
+        ))]);
+        script
+            .scans
+            .push_back(vec![Step::Refused(refusal("Cancelled", json!({})))]);
+    });
+    let window = opened(&service);
+    for (_, refused) in &refusals {
+        scan_once(&window);
+        assert_eq!(alert(&window), advised(refused), "{refused:?}");
+        dismissed(&window);
+    }
+    scan_once(&window);
+    assert_eq!(
+        alert(&window),
+        (
+            text(advice::ERROR_COMMUNICATING),
+            text(advice::SERVICE_FAILED)
+        )
+    );
+    dismissed(&window);
+    scan_once(&window);
+    idle(&window);
+    assert!(window.visible_dialog().is_none());
+    assert_eq!(window.pages(), []);
+    assert_eq!(service.calls("Scan").len(), refusals.len() + 2);
+    window.destroy();
+}
+
+/// A scanner that cannot say what it can do is said so, and cannot scan.
+fn capabilities_refused() {
+    let mut script = Script::one_scanner();
+    script.answer_capabilities(
+        "office",
+        refusal("Unreachable", json!({ "scanner": "office" })),
+    );
+    let service = ScanService::serving(script);
+    let window = Window::new(
+        &registered(),
+        &super::fresh_settings(),
+        atomos_document_scanner::scanning::Scanning::at(service.socket()),
+    );
+    window.present();
+    assert_eq!(alert(&window), advised(&Refusal::Unreachable));
+    dismissed(&window);
+    assert!(!super::enabled(&window, "win.scan"));
+    window.destroy();
+}
+
+/// A scan refused for a key nobody confirmed shows the key's fingerprints
+/// to compare; confirmed, the key is confirmed by its fingerprint and the
+/// scan begun again.
+fn confirmed_and_scanned() {
+    let service = ScanService::serving(Script::one_scanner());
+    service.script(|script| {
+        script.scans.push_back(vec![Step::Refused(refusal(
+            "KeyUnconfirmed",
+            key_shown("office"),
+        ))]);
+    });
+    let window = opened(&service);
+    act(&window, "win.scan", Some(&"single".to_variant()));
+    let dialog = dialog_of::<adw::AlertDialog>(&window);
+    assert_eq!(
+        dialog.heading().as_deref(),
+        Some(text(messages::CONFIRM_HEADING).as_str())
+    );
+    assert_eq!(dialog.body(), confirmation_body("Office Scanner"));
+    assert_eq!(dialog.default_response().as_deref(), Some("cancel"));
+    assert_eq!(
+        dialog.response_appearance("confirm"),
+        adw::ResponseAppearance::Default
+    );
+    respond(&window, &text(messages::CONFIRM));
+    until("the scan begun again brings its page", || {
+        window.pages().len() == 1
+    });
+    idle(&window);
+    assert_eq!(
+        service.calls("ConfirmKey"),
+        [
+            json!({ "scanner": "office", "fingerprint": key_read().fingerprint })
+                .as_object()
+                .cloned()
+                .unwrap_or_default()
+        ]
+    );
+    assert_eq!(service.calls("Scan").len(), 2);
+    assert_eq!(window.pages().len(), 1);
+    window.destroy();
+}
+
+/// A confirmation cancelled confirms nothing and scans nothing.
+fn confirmation_cancelled() {
+    let service = ScanService::serving(Script::one_scanner());
+    service.script(|script| {
+        script.scans.push_back(vec![Step::Refused(refusal(
+            "KeyUnconfirmed",
+            key_shown("office"),
+        ))]);
+    });
+    let window = opened(&service);
+    act(&window, "win.scan", Some(&"single".to_variant()));
+    respond(&window, &text(messages::CANCEL));
+    idle(&window);
+    assert_eq!(service.calls("ConfirmKey"), []);
+    assert_eq!(service.calls("Scan").len(), 1);
+    assert_eq!(window.pages(), []);
+    window.destroy();
+}
+
+/// A scanner whose key changed is shown with the key it shows now; once
+/// confirmed, it is asked again what it can do, and the window is ready.
+fn changed_key() {
+    let mut script = Script::one_scanner();
+    let mut changed = key_shown("office");
+    if let Some(fields) = changed.as_object_mut() {
+        fields.insert("confirmed".to_owned(), json!("SHA256:before"));
+    }
+    script.capabilities = vec![(
+        "office".to_owned(),
+        [
+            refusal("KeyChanged", changed),
+            capabilities(&[source("platen", false, true, &[PAPER_DPI])]),
+        ]
+        .into(),
+    )];
+    let service = ScanService::serving(script);
+    let window = Window::new(
+        &registered(),
+        &super::fresh_settings(),
+        atomos_document_scanner::scanning::Scanning::at(service.socket()),
+    );
+    window.present();
+    let dialog = dialog_of::<adw::AlertDialog>(&window);
+    assert_eq!(
+        dialog.body(),
+        format!(
+            "{}\n\n{}",
+            text(advice::KEY_CHANGED),
+            confirmation_body("Office Scanner")
+        )
+    );
+    assert_eq!(
+        dialog.response_appearance("confirm"),
+        adw::ResponseAppearance::Destructive
+    );
+    respond(&window, &text(messages::CONFIRM));
+    until("the scanner is asked again", || {
+        service.calls("GetCapabilities").len() == 2
+    });
+    idle(&window);
+    assert_eq!(service.calls("ConfirmKey").len(), 1);
+    assert_eq!(service.calls("GetCapabilities").len(), 2);
+    assert!(super::enabled(&window, "win.scan"));
+    window.destroy();
+}
+
+/// A confirmation the service refuses is said with what to do.
+fn confirmation_refused() {
+    let mut script = Script::one_scanner();
+    script.capabilities = vec![(
+        "office".to_owned(),
+        [
+            refusal("KeyUnconfirmed", key_shown("office")),
+            capabilities(&[source("platen", false, true, &[PAPER_DPI])]),
+        ]
+        .into(),
+    )];
+    script
+        .confirmations
+        .push_back(refusal("KeysUnavailable", json!({ "scanner": "office" })));
+    let service = ScanService::serving(script);
+    let window = Window::new(
+        &registered(),
+        &super::fresh_settings(),
+        atomos_document_scanner::scanning::Scanning::at(service.socket()),
+    );
+    window.present();
+    respond(&window, &text(messages::CONFIRM));
+    assert_eq!(alert(&window), advised(&Refusal::KeysUnavailable));
+    dismissed(&window);
+    assert_eq!(service.calls("GetCapabilities").len(), 1);
+    window.destroy();
+}

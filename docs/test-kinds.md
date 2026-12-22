@@ -36,6 +36,8 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-weather-model | yes | yes | yes | yes |
 | atomos-clocks-interface | yes | no -- what it shares is held where it is used: the service's tests on a private bus and the Clocks' window tests | yes | no -- the bytes of a file or a call are GLib's to read into a value of its type, and the records it holds the model's, fuzzed in the model's target |
 | atomos-clocks-alarms | yes | yes | no -- what follows a reading of the clocks is the model's schedule, held by its property tests across zones, daylight saving time and clocks set | no -- the records of its file and its calls are the model's to read, fuzzed in the model's target, and their bytes GLib's |
+| atomos-document-scanner | no -- every module held through its public interface, by the window tests on a headless display and the tests of `tests/` | yes | no -- what the scan service and a draft hand it is the model's to read, held by the model's property tests and fuzz targets | yes |
+| atomos-document-scanner-model | no -- every module held through its public interface, by the tests of `tests/`, as the app and the fuzz targets use it | yes | yes | yes |
 | atomos-files | yes | yes | no -- what a person types and what a folder holds are the model's to read, held by the model's property tests and fuzz targets | yes |
 | atomos-files-model | yes | yes | yes | yes |
 | atomos-files-thumbnailer | no -- its work is the helper confined in a process of its own, run whole by its integration tests, the reference trace and the breakers | yes | no -- the protocol it speaks is the model's, held by the model's property tests and the read_thumbnail fuzz target | yes |
@@ -134,6 +136,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-escl | yes | yes | yes | yes |
 | atomos-scand | yes | yes | yes | yes |
 | atomos-portal | yes | yes | yes | yes |
+| atomos-scanner-interface | no -- every module held through its public interface, by the tests of `tests/`: the client against the real scan service and the eSCL simulator, and each reply read | yes | yes | yes |
 | atomos-wayland | yes | yes | yes | yes |
 | atomos-wayland-protocols | no -- its source is generated code alone, held byte for byte to the generator by the contract stage, whose unit tests are the scanner's | yes | no -- what varies is the XML, which the scanner's property tests and fuzz target hold | no -- its readers take messages wayland-backend has already read by the interface's table, every argument of the kind it names; the compositor's protocol tests drive them over a socket pair, and the generator's reader is fuzzed (`read_wayland_protocol`) |
 | atomos-wayland-scanner | yes | yes | yes | yes |

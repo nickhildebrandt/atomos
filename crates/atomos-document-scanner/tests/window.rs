@@ -1,0 +1,568 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! The Document Scanner on a headless display, scanning from a scan service
+//! of the tests' own (`tests/window/service.rs`): the scanners searched for,
+//! chosen and remembered; scans of a page, of the feeder and of a batch,
+//! stopped and refused in every way the service refuses; a scanner's key
+//! confirmed; the pages turned, cropped, dragged, moved, deleted and
+//! reordered; the document saved, begun anew and closed; its draft kept
+//! and read back; the preferences; the keys, the dialogs and the command
+//! line; and the window held to the rulebook's interaction patterns (§23).
+//!
+//! The reference pictures and the accessibility trees are under
+//! `tests/golden/<topic>/`; `ATOMOS_BLESS=1` writes them anew.
+
+use std::path::{Path, PathBuf};
+use std::process::ExitCode;
+use std::sync::OnceLock;
+use std::time::{Duration, Instant};
+
+use adw::prelude::*;
+use atomos_desktop_testkit::harness::Harness;
+use atomos_desktop_testkit::session::Services;
+use atomos_document_scanner::application;
+use atomos_document_scanner::messages;
+use atomos_document_scanner::page_view::PageView;
+use atomos_document_scanner::scanning::Scanning;
+use atomos_document_scanner::settings::SCHEMA;
+use atomos_document_scanner::window::Window;
+use atomos_document_scanner_model::text::Text;
+use atomos_testkit::timeout::Timeout;
+
+use crate::service::ScanService;
+
+#[path = "window/application.rs"]
+mod application_run;
+#[path = "window/document.rs"]
+mod document;
+#[path = "window/drawn.rs"]
+mod drawn;
+#[path = "window/editing.rs"]
+mod editing;
+#[path = "window/preferences.rs"]
+mod preferences_dialog;
+#[path = "window/refusals.rs"]
+mod refusals;
+#[path = "window/scans.rs"]
+mod scans;
+#[path = "window/service.rs"]
+mod service;
+#[path = "window/startup.rs"]
+mod startup;
+
+/// The socket the application's own window scans through: in a directory
+/// of the process's, made as it starts.
+static APPLICATION_SOCKET: OnceLock<PathBuf> = OnceLock::new();
+
+fn main() -> ExitCode {
+    // The application's window connects to its scan service by the path it
+    // is given (CONTRIBUTING.md section 5d, rule 31).
+    let directory = atomos_testkit::shallow::directory("document-scanner")
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    let _ = APPLICATION_SOCKET.set(directory.path().join("scanner"));
+    let mut tests = Vec::new();
+    tests.extend(application_run::before_window_tests());
+    tests.extend(document::before_saving_tests());
+    tests.extend(startup::startup_tests());
+    tests.extend(scans::scans_tests());
+    tests.extend(refusals::refusals_tests());
+    tests.extend(editing::editing_tests());
+    tests.extend(document::document_tests());
+    tests.extend(preferences_dialog::preferences_tests());
+    tests.extend(drawn::drawn_tests());
+    tests.extend(application_run::application_tests());
+    // The app's own data first, where its icons are found.
+    let code = Harness::new(tests)
+        .schemas(fixture("settings"))
+        .data(concat!(env!("CARGO_MANIFEST_DIR"), "/data"))
+        .run()
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    drop(directory);
+    code
+}
+
+/// A fixture directory of this target's.
+pub(crate) fn fixture(topic: &str) -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures")
+        .join(topic)
+}
+
+/// A golden of this target's.
+pub(crate) fn golden(topic: &str, file: &str) -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/golden")
+        .join(topic)
+        .join(file)
+}
+
+/// An error said whole.
+pub(crate) fn said(error: &dyn std::error::Error) -> String {
+    atomos_error::said(error)
+}
+
+/// The socket the application's own window scans through.
+pub(crate) fn application_socket() -> PathBuf {
+    APPLICATION_SOCKET
+        .get()
+        .cloned()
+        .unwrap_or_else(|| panic!("the application's socket is set as the tests start"))
+}
+
+thread_local! {
+    /// The Document Scanner: one per process, as GApplication exports one
+    /// object per identifier on the bus. Its windows are the tests'.
+    static APPLICATION: adw::Application =
+        application::application(Scanning::at(&application_socket()));
+}
+
+/// The Document Scanner, registered: its startup has run.
+pub(crate) fn registered() -> adw::Application {
+    // The session manager's fake, before GTK looks for the session manager
+    // as the application starts up.
+    let _ = Services::get().unwrap_or_else(|error| panic!("{}", said(&error)));
+    let application = APPLICATION.with(Clone::clone);
+    application
+        .register(gio::Cancellable::NONE)
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    // The crop button's icon is the app's own: Adwaita has none.
+    let theme = gtk::IconTheme::for_display(
+        &gtk::gdk::Display::default().unwrap_or_else(|| panic!("the harness's display")),
+    );
+    let actions = Path::new(env!("CARGO_MANIFEST_DIR")).join("data/icons/hicolor/symbolic/actions");
+    if !theme.search_path().contains(&actions) {
+        theme.add_search_path(&actions);
+    }
+    application
+}
+
+/// The display's Documents folder, once it is named.
+static DOCUMENTS: OnceLock<PathBuf> = OnceLock::new();
+
+/// Names a Documents folder in the display's home, as `xdg-user-dirs`
+/// names one -- in `user-dirs.dirs` under the display's own configuration
+/// directory -- and makes it.
+fn documents_named() -> PathBuf {
+    let documents = display_variable("HOME").join("Documents");
+    std::fs::create_dir_all(&documents).unwrap_or_else(|error| panic!("{}", said(&error)));
+    let configuration = display_variable("XDG_CONFIG_HOME");
+    std::fs::create_dir_all(&configuration).unwrap_or_else(|error| panic!("{}", said(&error)));
+    std::fs::write(
+        configuration.join("user-dirs.dirs"),
+        "XDG_DOCUMENTS_DIR=\"$HOME/Documents\"\n",
+    )
+    .unwrap_or_else(|error| panic!("{}", said(&error)));
+    // GLib reads the folders once, unless it is told to read them anew.
+    glib::reload_user_special_dirs_cache();
+    documents
+}
+
+/// The path the display gives the environment variable `name`.
+pub(crate) fn display_variable(name: &str) -> PathBuf {
+    std::env::var_os(name).map_or_else(|| panic!("the display sets {name}"), PathBuf::from)
+}
+
+/// The display's Documents folder.
+pub(crate) fn documents() -> PathBuf {
+    DOCUMENTS.get_or_init(documents_named).clone()
+}
+
+/// The settings, reset to their defaults.
+pub(crate) fn fresh_settings() -> gio::Settings {
+    let settings = gio::Settings::new(SCHEMA);
+    if let Some(schema) = settings.settings_schema() {
+        for key in schema.list_keys() {
+            settings.reset(&key);
+        }
+    }
+    settings
+}
+
+/// A window of fresh settings scanning through `service`, shown, once it
+/// waits for nothing.
+pub(crate) fn opened(service: &ScanService) -> Window {
+    opened_with(service, &fresh_settings())
+}
+
+/// A window of `settings` scanning through `service`, shown, once it waits
+/// for nothing.
+pub(crate) fn opened_with(service: &ScanService, settings: &gio::Settings) -> Window {
+    let window = Window::new(&registered(), settings, Scanning::at(service.socket()));
+    window.present();
+    idle(&window);
+    window
+}
+
+/// Waits until `window` waits for nothing: no scan, no answer, no picture.
+pub(crate) fn idle(window: &Window) {
+    until("the window waits for nothing", || !window.is_busy());
+}
+
+/// Scans as the scan button's `word` says -- `current`, `single`, `adf` or
+/// `batch` -- and waits until the scan is done.
+pub(crate) fn scanned(window: &Window, word: &str) {
+    act(window, "win.scan", Some(&word.to_variant()));
+    idle(window);
+}
+
+/// Activates `action` of `window` with `target`.
+#[track_caller]
+pub(crate) fn act(window: &Window, action: &str, target: Option<&glib::Variant>) {
+    WidgetExt::activate_action(window, action, target)
+        .unwrap_or_else(|error| panic!("{action}: {}", said(&error)));
+    settled();
+}
+
+/// Runs the main context until nothing is pending.
+pub(crate) fn settled() {
+    let context = glib::MainContext::default();
+    while context.iteration(false) {}
+}
+
+/// Runs the main context until `done`, within an answer's bound.
+#[track_caller]
+pub(crate) fn until(what: &str, done: impl Fn() -> bool) {
+    let deadline = Instant::now() + Timeout::Answer.duration();
+    let context = glib::MainContext::default();
+    while !done() {
+        assert!(Instant::now() < deadline, "{what} did not happen in time");
+        context.iteration(false);
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    settled();
+}
+
+/// `message`, as the app says it.
+pub(crate) fn text(message: atomos_gettext::Message) -> String {
+    messages::translated(message)
+}
+
+/// `said`, a model's text, as the app says it.
+pub(crate) fn advice_text(said: &Text) -> String {
+    messages::text(said)
+}
+
+/// Presses `key` with `modifiers` in `window` as GTK 4.18 delivers a key
+/// press, over the shortcuts of the controllers its widgets really hold:
+/// the press goes to the window's focus (`gtk/gtkmain.c`,
+/// `handle_key_event`, 1560-1570); it runs the capture phase from the
+/// window down to the focus, then the target phase on the focus and the
+/// bubble phase from the focus up (`gtk_propagate_event_internal`,
+/// 1909ff; `gtk/gtkwidget.c` 4861-4876 and 4895-4907), each widget's
+/// controllers of that phase in turn (`gtk_widget_run_controllers`,
+/// 4673ff), until one takes it. Only a controller of the local scope
+/// takes a key itself (`gtk/gtkshortcutcontroller.c` 454); the managed
+/// and global ones -- the application's accelerators among them, a
+/// capture-phase controller of the window (`gtk/gtkwindow.c` 2882-2886)
+/// -- are taken through the window's shortcut manager's own controllers
+/// (`gtk/gtkshortcutmanager.c` 50-60). Whether a shortcut took the key.
+pub(crate) fn pressed(window: &Window, accelerator: &str) -> bool {
+    let (key, modifiers) = gtk::accelerator_parse(accelerator)
+        .unwrap_or_else(|| panic!("{accelerator} is no accelerator"));
+    let root: gtk::Widget = window.clone().upcast();
+    let target = gtk::prelude::RootExt::focus(window).unwrap_or_else(|| root.clone());
+    let mut path = vec![target.clone()];
+    while let Some(parent) = path.last().and_then(WidgetExt::parent) {
+        path.push(parent);
+    }
+    let capture = path
+        .iter()
+        .rev()
+        .map(|widget| (widget, gtk::PropagationPhase::Capture));
+    let bubble = path.iter().flat_map(|widget| {
+        let own = (*widget == target).then_some((widget, gtk::PropagationPhase::Target));
+        own.into_iter()
+            .chain([(widget, gtk::PropagationPhase::Bubble)])
+    });
+    let taken = capture
+        .chain(bubble)
+        .any(|(widget, phase)| shortcut_taken(widget, phase, key, modifiers));
+    settled();
+    taken
+}
+
+/// Whether a shortcut of `widget`'s local-scope controllers of `phase`
+/// took `key` with `modifiers`.
+fn shortcut_taken(
+    widget: &gtk::Widget,
+    phase: gtk::PropagationPhase,
+    key: gtk::gdk::Key,
+    modifiers: gtk::gdk::ModifierType,
+) -> bool {
+    widget
+        .observe_controllers()
+        .iter::<glib::Object>()
+        .flatten()
+        .filter_map(|controller| controller.downcast::<gtk::ShortcutController>().ok())
+        .filter(|controller| {
+            controller.scope() == gtk::ShortcutScope::Local
+                && controller.propagation_phase() == phase
+        })
+        .flat_map(|controller| {
+            controller
+                .iter::<glib::Object>()
+                .flatten()
+                .filter_map(|shortcut| shortcut.downcast::<gtk::Shortcut>().ok())
+                .collect::<Vec<_>>()
+        })
+        .filter(|shortcut| {
+            shortcut
+                .trigger()
+                .is_some_and(|trigger| triggered(&trigger, key, modifiers))
+        })
+        .any(|shortcut| {
+            shortcut.action().is_some_and(|action| {
+                action.activate(
+                    gtk::ShortcutActionFlags::EXCLUSIVE,
+                    widget,
+                    shortcut.arguments().as_ref(),
+                )
+            })
+        })
+}
+
+/// Whether `trigger` is `key` with `modifiers`: a key's own, or either of
+/// an alternative's.
+fn triggered(
+    trigger: &gtk::ShortcutTrigger,
+    key: gtk::gdk::Key,
+    modifiers: gtk::gdk::ModifierType,
+) -> bool {
+    if let Some(alternative) = trigger.downcast_ref::<gtk::AlternativeTrigger>() {
+        return triggered(&alternative.first(), key, modifiers)
+            || triggered(&alternative.second(), key, modifiers);
+    }
+    trigger
+        .downcast_ref::<gtk::KeyvalTrigger>()
+        .is_some_and(|keyed| keyed.keyval() == key && keyed.modifiers() == modifiers)
+}
+
+/// Every widget under `root`, depth first.
+pub(crate) fn descendants(root: &gtk::Widget) -> Vec<gtk::Widget> {
+    let mut found = Vec::new();
+    let mut child = root.first_child();
+    while let Some(widget) = child {
+        child = widget.next_sibling();
+        found.extend(descendants(&widget));
+        found.push(widget);
+    }
+    found
+}
+
+/// The first widget of type `T` under `root`.
+#[track_caller]
+pub(crate) fn first<T: IsA<gtk::Widget>>(root: &impl IsA<gtk::Widget>) -> T {
+    descendants(root.upcast_ref())
+        .into_iter()
+        .find_map(|widget| widget.downcast::<T>().ok())
+        .unwrap_or_else(|| panic!("no {}", T::static_type().name()))
+}
+
+/// The texts of every label drawn under `root`, in order.
+pub(crate) fn labels(root: &impl IsA<gtk::Widget>) -> Vec<String> {
+    descendants(root.upcast_ref())
+        .into_iter()
+        .filter_map(|widget| widget.downcast::<gtk::Label>().ok())
+        .filter(WidgetExt::is_drawable)
+        .map(|label| label.label().to_string())
+        .collect()
+}
+
+/// The list of `window`'s pages: the list view of the class `page-list`,
+/// not the scanners' drop-down's own.
+#[track_caller]
+pub(crate) fn page_list(window: &Window) -> gtk::ListView {
+    descendants(window.upcast_ref())
+        .into_iter()
+        .filter_map(|widget| widget.downcast::<gtk::ListView>().ok())
+        .find(|list| list.has_css_class("page-list"))
+        .unwrap_or_else(|| panic!("no list of pages"))
+}
+
+/// The page views of `window`'s list, in the order they are drawn, once the
+/// window is drawn.
+pub(crate) fn page_views(window: &Window) -> Vec<PageView> {
+    atomos_desktop_testkit::picture::presented(window)
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    let mut views: Vec<PageView> = descendants(window.upcast_ref())
+        .into_iter()
+        .filter_map(|widget| widget.downcast::<PageView>().ok())
+        .filter(|view| view.item().is_some() && view.is_mapped() && view.width() > 0)
+        .collect();
+    let at = |view: &PageView| {
+        view.compute_point(window, &gtk::graphene::Point::zero())
+            .map_or(0.0, |point| point.x())
+    };
+    views.sort_by(|one, other| at(one).total_cmp(&at(other)));
+    views
+}
+
+/// Selects the page at `index` of `window`'s list.
+pub(crate) fn select(window: &Window, index: u32) {
+    page_list(window)
+        .model()
+        .and_downcast::<gtk::SingleSelection>()
+        .unwrap_or_else(|| panic!("the pages are chosen one at a time"))
+        .set_selected(index);
+    settled();
+}
+
+/// The index of the page selected in `window`'s list.
+pub(crate) fn selected(window: &Window) -> u32 {
+    page_list(window)
+        .model()
+        .and_downcast::<gtk::SingleSelection>()
+        .unwrap_or_else(|| panic!("the pages are chosen one at a time"))
+        .selected()
+}
+
+/// Whether `action` of `window` is enabled now, as the widgets that
+/// activate it show: sensitive or not.
+#[track_caller]
+pub(crate) fn enabled(window: &Window, action: &str) -> bool {
+    descendants(window.upcast_ref())
+        .into_iter()
+        .find(|widget| {
+            widget
+                .dynamic_cast_ref::<gtk::Actionable>()
+                .and_then(gtk::prelude::ActionableExt::action_name)
+                .is_some_and(|name| name == action)
+        })
+        .unwrap_or_else(|| panic!("no widget activates {action}"))
+        .is_sensitive()
+}
+
+/// The dialog `window` shows now, of type `T`, waited for.
+#[track_caller]
+pub(crate) fn dialog_of<T: IsA<adw::Dialog>>(window: &Window) -> T {
+    until(&format!("a {} shows", T::static_type().name()), || {
+        window.visible_dialog().and_downcast::<T>().is_some()
+    });
+    window
+        .visible_dialog()
+        .and_downcast::<T>()
+        .unwrap_or_else(|| panic!("no {}", T::static_type().name()))
+}
+
+/// The alert `window` shows: its heading and its body.
+#[track_caller]
+pub(crate) fn alert(window: &Window) -> (String, String) {
+    let shown = dialog_of::<adw::AlertDialog>(window);
+    (
+        shown.heading().map_or_else(String::new, String::from),
+        shown.body().to_string(),
+    )
+}
+
+/// Answers the dialog `window` shows by its button labelled `label`, and
+/// waits until it is gone.
+#[track_caller]
+pub(crate) fn respond(window: &Window, label: &str) {
+    let shown = dialog_of::<adw::AlertDialog>(window);
+    descendants(shown.upcast_ref())
+        .into_iter()
+        .filter_map(|widget| widget.downcast::<gtk::Button>().ok())
+        .find(|button| button.label().as_deref() == Some(label))
+        .unwrap_or_else(|| panic!("no button {label}"))
+        .emit_clicked();
+    let answered: adw::Dialog = shown.upcast();
+    until("the dialog closes", || {
+        window.visible_dialog().as_ref() != Some(&answered)
+    });
+}
+
+/// Closes the alert `window` shows by its Close.
+#[track_caller]
+pub(crate) fn dismissed(window: &Window) {
+    respond(window, &text(messages::CLOSE));
+}
+
+/// Destroys `window`, and holds that nothing it held is left: its
+/// action of the document's type -- which the window's settings notify --
+/// is freed with it, and so is every dialog it showed.
+#[track_caller]
+pub(crate) fn closed_whole(window: Window, dialogs: &[glib::WeakRef<adw::Dialog>]) {
+    let action = window
+        .lookup_action("document-type")
+        .unwrap_or_else(|| panic!("the window has the document's type"))
+        .downgrade();
+    window.destroy();
+    drop(window);
+    until("the window's action is freed", || {
+        action.upgrade().is_none()
+    });
+    for dialog in dialogs {
+        until("the window's dialog is freed", || {
+            dialog.upgrade().is_none()
+        });
+    }
+}
+
+/// A directory of the test's own under the target directory, removed
+/// when it ends (CONTRIBUTING.md section 5d, rule 31).
+pub(crate) fn scratch(prefix: &str) -> tempfile::TempDir {
+    tempfile::Builder::new()
+        .prefix(prefix)
+        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+        .unwrap_or_else(|error| panic!("{}", said(&error)))
+}
+
+/// The file choosers GTK shows without a portal.
+pub(crate) fn choosers() -> Vec<gtk::Window> {
+    gtk::Window::list_toplevels()
+        .into_iter()
+        .filter_map(|widget| widget.downcast::<gtk::Window>().ok())
+        .filter(|shown| shown.is_visible() && shown.type_().name() == "GtkFileChooserDialog")
+        .collect()
+}
+
+/// What a file chooser offered: the name, and the folder it showed.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Offered {
+    /// The name.
+    pub(crate) name: String,
+    /// The folder.
+    pub(crate) folder: Option<PathBuf>,
+}
+
+/// Answers the file chooser GTK shows without a portal with `response`,
+/// in `folder` and under `name` where they are given; returns what it
+/// offered.
+#[expect(
+    deprecated,
+    reason = "GTK shows GtkFileChooserDialog where no portal answers, and its folder and name are set only through GtkFileChooser"
+)]
+pub(crate) fn chooser_answered(
+    response: gtk::ResponseType,
+    folder: Option<&Path>,
+    name: Option<&str>,
+) -> Offered {
+    use glib::translate::IntoGlib as _;
+    until("the file chooser shows", || !choosers().is_empty());
+    let mut offered = Offered {
+        name: String::new(),
+        folder: None,
+    };
+    for shown in choosers() {
+        let chooser = shown
+            .dynamic_cast_ref::<gtk::FileChooser>()
+            .unwrap_or_else(|| panic!("no file chooser"));
+        offered = Offered {
+            name: chooser
+                .current_name()
+                .map_or_else(String::new, String::from),
+            folder: chooser.current_folder().and_then(|folder| folder.path()),
+        };
+        if let Some(folder) = folder {
+            chooser
+                .set_current_folder(Some(&gio::File::for_path(folder)))
+                .unwrap_or_else(|error| panic!("{}", said(&error)));
+        }
+        if let Some(name) = name {
+            chooser.set_current_name(name);
+        }
+        shown.emit_by_name::<()>("response", &[&response.into_glib()]);
+    }
+    until("the file chooser closes", || choosers().is_empty());
+    offered
+}
