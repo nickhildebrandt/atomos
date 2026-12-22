@@ -442,7 +442,7 @@ impl Prober {
 
 /// A packet socket handed every frame of its namespace's cards, sent and
 /// received, and able to send one whole. Needs `CAP_NET_RAW`.
-pub(crate) fn packet_socket() -> std::io::Result<OwnedFd> {
+pub(crate) fn packet_socket() -> Result<OwnedFd, std::io::Error> {
     Ok(atomos_syscall::net::socket(
         AddressFamily::PACKET,
         SocketType::RAW,
@@ -458,7 +458,7 @@ pub(crate) fn packet_socket() -> std::io::Result<OwnedFd> {
 /// and how long that took by the world's clock ([`Starved`]).
 pub(crate) fn flood_discoveries(
     arguments: &[String],
-    open: impl FnOnce() -> std::io::Result<OwnedFd>,
+    open: impl FnOnce() -> Result<OwnedFd, std::io::Error>,
     (starvation, now): (&Starvation, fn() -> Result<u128, String>),
 ) -> ExitCode {
     let [manner] = arguments else {
@@ -490,7 +490,7 @@ pub(crate) fn flood_discoveries(
 
 /// The card a client's first message to a server is seen on, by the
 /// kernel's address of it -- waited for until `until`.
-fn card_of_a_client(socket: impl AsFd, until: Instant) -> std::io::Result<SocketAddrAny> {
+fn card_of_a_client(socket: impl AsFd, until: Instant) -> Result<SocketAddrAny, std::io::Error> {
     let mut frame = vec![0_u8; usize::from(u16::MAX)];
     while Instant::now() < until {
         let (_, length, from) =
@@ -563,7 +563,7 @@ fn flooded(
     mut randomness: impl Read + Send,
     (starvation, flood): (&Starvation, Flood),
     now: fn() -> Result<u128, String>,
-) -> std::io::Result<Starved> {
+) -> Result<Starved, std::io::Error> {
     let mut salt = [0_u8; 2];
     randomness.read_exact(&mut salt)?;
     let card = card_of_a_client(socket, Instant::now() + starvation.awaited)?;

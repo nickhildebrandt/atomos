@@ -153,7 +153,7 @@ impl Bank {
     /// # Errors
     ///
     /// The jobserver's thread could not be started.
-    pub fn new(jobserver: &jobserver::Client) -> std::io::Result<Self> {
+    pub fn new(jobserver: &jobserver::Client) -> Result<Self, std::io::Error> {
         let (sender, arriving) = std::sync::mpsc::channel();
         let helper = jobserver.clone().into_helper_thread(move |token| {
             // A bank dropped takes no more tokens; the token goes back.
@@ -173,7 +173,7 @@ impl Bank {
     /// # Errors
     ///
     /// What the jobserver answered a request with.
-    pub fn take(&mut self, count: usize) -> std::io::Result<Option<Tokens>> {
+    pub fn take(&mut self, count: usize) -> Result<Option<Tokens>, std::io::Error> {
         while let Ok(token) = self.arriving.try_recv() {
             self.asked = self.asked.saturating_sub(1);
             self.held.push(token?);

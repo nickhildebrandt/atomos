@@ -117,7 +117,7 @@ impl FormatTable {
 
 /// A memfd holding `rows`, sealed against every change: what each client
 /// maps read-only.
-fn sealed(rows: &[u8]) -> std::io::Result<File> {
+fn sealed(rows: &[u8]) -> Result<File, std::io::Error> {
     let file = File::from(atomos_syscall::fs::memfd_create(
         "atomos-dmabuf-formats",
         MemfdFlags::CLOEXEC | MemfdFlags::ALLOW_SEALING,

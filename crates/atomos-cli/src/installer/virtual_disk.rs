@@ -29,7 +29,7 @@ use std::io::{Read as _, Seek as _, Write as _};
 use std::os::unix::fs::MetadataExt as _;
 use std::path::{Path, PathBuf};
 
-use anyhow::{Context as _, Result};
+use anyhow::{Context as _, Error};
 use atomos_image::sector;
 use atomos_output::{Output, Summary};
 
@@ -44,7 +44,7 @@ use crate::install::{finished, proof_beside};
 ///
 /// A file named otherwise -- for a format of one hypervisor's, or for none
 /// -- said before anything is opened, with the name to write instead.
-pub(super) fn named(destination: &Path, machine: &str) -> Result<()> {
+pub(super) fn named(destination: &Path, machine: &str) -> Result<(), Error> {
     if atomos_image::raw::named(destination) {
         return Ok(());
     }
@@ -84,7 +84,7 @@ pub(super) fn write(
     (images, keys): (&Path, Option<&PathBuf>),
     yes: (bool, Option<&str>),
     output: &Output,
-) -> Result<()> {
+) -> Result<(), Error> {
     let image = images.join(format!("{}.efi", machine.name));
     not_the_build(&onto, destination, &image)?;
     let Some(named) = destination
@@ -206,7 +206,7 @@ const DESCRIPTOR_BOUND: usize = 64 << 10;
 ///
 /// A file there that is no descriptor of `named`, or one that cannot be
 /// read.
-fn no_other_file(beside: &crate::device::IntoFile, at: &Path, named: &str) -> Result<()> {
+fn no_other_file(beside: &crate::device::IntoFile, at: &Path, named: &str) -> Result<(), Error> {
     let crate::device::IntoFile::There(file) = beside else {
         return Ok(());
     };
@@ -265,7 +265,7 @@ fn laid_into(
     (file, at): (&mut std::fs::File, &Path),
     disk: &atomos_image::sparse::Disk<'_>,
     (uki, list): (&[u8], &[u8]),
-) -> Result<u64> {
+) -> Result<u64, Error> {
     atomos_image::raw::write(disk, file)
         .map_err(anyhow::Error::from)
         .and_then(|_| {
@@ -284,7 +284,7 @@ fn laid_into(
 /// The disk at `at` read back (§7) through `written`, what it was written
 /// through: the UKI `uki` the firmware starts its version by, and the list
 /// of members `list` beside it -- none where it is empty.
-fn read_back(written: &std::fs::File, at: &Path, (uki, list): (&[u8], &[u8])) -> Result<()> {
+fn read_back(written: &std::fs::File, at: &Path, (uki, list): (&[u8], &[u8])) -> Result<(), Error> {
     let length = std::io::Seek::seek(&mut &*written, std::io::SeekFrom::End(0))
         .and_then(|length| {
             std::io::Seek::rewind(&mut &*written)?;
@@ -315,7 +315,7 @@ fn read_back(written: &std::fs::File, at: &Path, (uki, list): (&[u8], &[u8])) ->
 /// # Errors
 ///
 /// What the file said, or a descriptor that does not read back as written.
-fn described_into((file, at): (&mut std::fs::File, &Path), text: &str) -> Result<()> {
+fn described_into((file, at): (&mut std::fs::File, &Path), text: &str) -> Result<(), Error> {
     file.write_all(text.as_bytes())
         .and_then(|()| file.sync_all())
         .and_then(|()| file.rewind())
@@ -474,7 +474,7 @@ mod tests {
         destination: &Path,
         sector: Option<Size>,
         yes: (bool, Option<&str>),
-    ) -> anyhow::Result<()> {
+    ) -> Result<(), anyhow::Error> {
         super::super::command(
             &Medium::Write {
                 destination: destination.to_owned(),
@@ -532,7 +532,7 @@ mod tests {
     }
 
     /// `result`'s error, said with its causes.
-    fn refused(result: anyhow::Result<()>) -> String {
+    fn refused(result: Result<(), anyhow::Error>) -> String {
         atomos_error::said(result.expect_err("refused").as_ref())
     }
 

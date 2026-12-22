@@ -526,7 +526,7 @@ fn conversing(
 /// # Errors
 ///
 /// The stream was cut within a message, or could not be read or written.
-fn conversation(mut stream: impl Read + Write, zone: &Zone) -> std::io::Result<()> {
+fn conversation(mut stream: impl Read + Write, zone: &Zone) -> Result<(), std::io::Error> {
     while let Some(query) = atomos_testd::framed::read(&mut stream)? {
         let Some(reply) = answer(&query, zone, Carried::Stream) else {
             return Ok(());

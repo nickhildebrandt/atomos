@@ -23,7 +23,7 @@ use crate::decoding;
 pub(crate) fn identified(
     source: &mut (impl Read + Seek),
     named: Option<Format>,
-) -> io::Result<Option<Format>> {
+) -> Result<Option<Format>, io::Error> {
     source.seek(SeekFrom::Start(0))?;
     let head = first_block(&mut *source)?;
     let tar = |block: &[u8]| {
@@ -65,7 +65,7 @@ pub(crate) fn identified(
 }
 
 /// The first block of a stream, or all of it where it is shorter.
-fn first_block(reader: impl Read) -> io::Result<Vec<u8>> {
+fn first_block(reader: impl Read) -> Result<Vec<u8>, io::Error> {
     let mut block = Vec::with_capacity(BLOCK);
     reader
         .take(u64::try_from(BLOCK).unwrap_or(u64::MAX))

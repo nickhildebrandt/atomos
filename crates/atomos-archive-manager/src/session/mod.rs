@@ -481,7 +481,10 @@ impl Session {
 /// Ends `operation` as the work ended: done, stopped, or failed with the
 /// failure in words, which the indicator and, with no window shown, the
 /// notification say.
-fn ended<T>(operation: &Operation, outcome: &std::thread::Result<Result<T, Error>>) {
+fn ended<T>(
+    operation: &Operation,
+    outcome: &Result<Result<T, Error>, Box<dyn std::any::Any + Send>>,
+) {
     match outcome {
         Ok(Ok(_)) => operation.finish(),
         Ok(Err(Error::Cancelled)) => operation.cancelled(),
@@ -536,8 +539,8 @@ pub async fn probe<T: Send + 'static>(look: impl FnOnce() -> T + Send + 'static)
 ///
 /// What `work` returns, or an error saying it panicked.
 pub async fn probe_io<T: Send + 'static>(
-    work: impl FnOnce() -> std::io::Result<T> + Send + 'static,
-) -> std::io::Result<T> {
+    work: impl FnOnce() -> Result<T, std::io::Error> + Send + 'static,
+) -> Result<T, std::io::Error> {
     gio::spawn_blocking(work)
         .await
         .unwrap_or_else(|_| Err(std::io::Error::other(UNPROBED)))

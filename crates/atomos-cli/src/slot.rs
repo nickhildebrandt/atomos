@@ -6,21 +6,21 @@
 
 use std::path::Path;
 
-use anyhow::{Context as _, Result, anyhow};
+use anyhow::{Context as _, Error, anyhow};
 
 use crate::install::finished::{Build, Held};
 
 /// The UKI at `path` -- the file itself, or what the disk around it holds
 /// where the firmware looks -- and the system its build wrote beside it, for
 /// a disk's slot A, as its command line names it ([`Slot::beside`]).
-pub(crate) fn read(path: &Path) -> Result<(Vec<u8>, Slot)> {
+pub(crate) fn read(path: &Path) -> Result<(Vec<u8>, Slot), Error> {
     let (uki, cmdline) = uki_of(path)?;
     let system = Slot::beside(path, &cmdline)?;
     Ok((uki, system))
 }
 
 /// The UKI at `path`, as [`read`] finds it, and its command line.
-fn uki_of(path: &Path) -> Result<(Vec<u8>, String)> {
+fn uki_of(path: &Path) -> Result<(Vec<u8>, String), Error> {
     let uki = atomos_image::read::image(path)
         .with_context(|| format!("reading the UKI out of {}", path.display()))?
         .uki;
@@ -57,7 +57,7 @@ impl Slot {
     /// (decision 0063) -- or names it otherwise than a build writes it, a
     /// file beside it that is not there or says no version, and a manifest
     /// that is there and does not read.
-    pub(crate) fn beside(path: &Path, cmdline: &str) -> Result<Self> {
+    pub(crate) fn beside(path: &Path, cmdline: &str) -> Result<Self, Error> {
         if !names_a_slot(cmdline) {
             return Err(no_slot(path));
         }
@@ -65,7 +65,11 @@ impl Slot {
             read_beside(path, &path.with_extension("root.raw"))?,
             read_beside(path, &path.with_extension("root-verity.raw"))?,
         );
-        let (loader, version, proof) = beside_the_system(path)?;
+        let Beside {
+            loader,
+            version,
+            proof,
+        } = beside_the_system(path)?;
         let held = atomos_image::verity::named(cmdline, &verity).ok_or_else(|| {
             anyhow!(
                 "{}: its command line does not say how its system is held, as a build of atomos \
@@ -110,7 +114,7 @@ impl Slot {
 }
 
 /// The file `file` beside the UKI at `path`, read.
-fn read_beside(path: &Path, file: &Path) -> Result<Vec<u8>> {
+fn read_beside(path: &Path, file: &Path) -> Result<Vec<u8>, Error> {
     std::fs::read(file).with_context(|| {
         format!(
             "reading {}, the system the UKI {} names, which its build wrote beside it",
@@ -136,10 +140,18 @@ fn no_slot(path: &Path) -> anyhow::Error {
     )
 }
 
-/// What a build wrote beside the UKI at `path` but the system: the boot
-/// loader, the version its record names, and the manifest that proves the
-/// version, where it wrote one.
-fn beside_the_system(path: &Path) -> Result<(Vec<u8>, String, Option<Vec<u8>>)> {
+/// What a build wrote beside a UKI but the system.
+struct Beside {
+    /// The boot loader.
+    loader: Vec<u8>,
+    /// The version the build's record names.
+    version: String,
+    /// The manifest that proves the version, where the build wrote one.
+    proof: Option<Vec<u8>>,
+}
+
+/// What a build wrote beside the UKI at `path` but the system.
+fn beside_the_system(path: &Path) -> Result<Beside, Error> {
     let (loader, record) = (
         read_beside(path, &path.with_extension("loader.efi"))?,
         read_beside(path, &path.with_extension("manifest.json"))?,
@@ -166,7 +178,11 @@ fn beside_the_system(path: &Path) -> Result<(Vec<u8>, String, Option<Vec<u8>>)> 
             });
         }
     };
-    Ok((loader, version, proof))
+    Ok(Beside {
+        loader,
+        version,
+        proof,
+    })
 }
 
 /// A finished build's machine as an installer medium carries it: its UKI,
@@ -202,7 +218,7 @@ impl Described {
     ///
     /// A file that changed since it was verified, or a command line that
     /// does not say how its system is held.
-    pub(crate) fn slot(&self, path: &Path) -> Result<Slot> {
+    pub(crate) fn slot(&self, path: &Path) -> Result<Slot, Error> {
         let (image, verity) = (self.image.read()?, self.verity.read()?);
         let cmdline = atomos_image::uki::carried(&self.uki, atomos_image::uki::Section::Cmdline)
             .with_context(|| format!("reading the command line of {}", path.display()))?;
@@ -235,7 +251,7 @@ impl Described {
 ///
 /// A UKI whose command line names no slot; a record that names no version;
 /// a manifest that is there and does not read.
-pub(crate) fn described(path: &Path, built: Build) -> Result<Described> {
+pub(crate) fn described(path: &Path, built: Build) -> Result<Described, Error> {
     let cmdline = atomos_image::uki::carried(&built.uki, atomos_image::uki::Section::Cmdline)
         .with_context(|| format!("reading the command line of {}", path.display()))?;
     if !names_a_slot(&String::from_utf8_lossy(cmdline)) {

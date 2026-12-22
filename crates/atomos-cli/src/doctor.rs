@@ -22,7 +22,7 @@ use std::collections::BTreeSet;
 use std::path::Path;
 use std::process::ExitCode;
 
-use anyhow::{Context as _, Result};
+use anyhow::{Context as _, Error};
 use atomos_config::requirements::Acknowledged;
 use atomos_config::warnings::Said;
 use atomos_hardware::capability::Capability;
@@ -49,7 +49,7 @@ const VERSION: u32 = 1;
 ///
 /// An image whose record says nothing of its requirements, or hardware that
 /// does not read.
-pub(crate) fn command(arguments: &DoctorArguments, output: &Output) -> Result<ExitCode> {
+pub(crate) fn command(arguments: &DoctorArguments, output: &Output) -> Result<ExitCode, Error> {
     examined(
         arguments,
         (Path::new("/"), atomos_hardware::cpuid::capabilities()),
@@ -78,7 +78,7 @@ struct Found {
 fn found(
     arguments: &DoctorArguments,
     (root, processor): (&Path, BTreeSet<Capability>),
-) -> Result<Found> {
+) -> Result<Found, Error> {
     let image = arguments
         .image
         .as_deref()
@@ -107,7 +107,7 @@ fn examined(
     arguments: &DoctorArguments,
     machine: (&Path, BTreeSet<Capability>),
     output: &Output,
-) -> Result<ExitCode> {
+) -> Result<ExitCode, Error> {
     let found = found(arguments, machine)?;
     let requirements = found.image.as_ref().map(|(requirements, _)| requirements);
     if arguments.json {
@@ -166,7 +166,7 @@ fn unenforced(state: SecureBoot) -> Option<&'static str> {
 
 /// The record the build at `built` -- its UKI, as `atomos install --image`
 /// and `atomos publish` take it -- wrote beside it.
-fn record(built: &Path) -> Result<(std::path::PathBuf, String)> {
+fn record(built: &Path) -> Result<(std::path::PathBuf, String), Error> {
     let at = built.with_extension("manifest.json");
     let record =
         std::fs::read_to_string(&at).with_context(|| format!("reading {}", at.display()))?;
@@ -181,7 +181,7 @@ fn record(built: &Path) -> Result<(std::path::PathBuf, String)> {
 ///
 /// A record that does not read, or one that says nothing of what the image
 /// needs: a build of another atomos.
-pub(crate) fn required(built: &Path) -> Result<Requirements> {
+pub(crate) fn required(built: &Path) -> Result<Requirements, Error> {
     let (at, record) = record(built)?;
     atomos_engine::manifest::requirements(&record).with_context(|| {
         format!(
@@ -198,7 +198,7 @@ pub(crate) fn required(built: &Path) -> Result<Requirements> {
 /// # Errors
 ///
 /// A record that does not read, or one that does not say.
-fn acknowledged(built: &Path) -> Result<Acknowledged> {
+fn acknowledged(built: &Path) -> Result<Acknowledged, Error> {
     let (at, record) = record(built)?;
     atomos_engine::manifest::acknowledged(&record).with_context(|| {
         format!(

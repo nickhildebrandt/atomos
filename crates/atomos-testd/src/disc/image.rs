@@ -163,7 +163,7 @@ impl Image {
 
     /// The image written to `file`: its length, then each sector written,
     /// in its place; what was not written is a hole, read as nought.
-    pub(crate) fn write_to(&self, file: &std::fs::File) -> std::io::Result<()> {
+    pub(crate) fn write_to(&self, file: &std::fs::File) -> Result<(), std::io::Error> {
         file.set_len(u64::from(SECTORS) * BLOCK)?;
         for (at, bytes) in &self.written {
             file.write_all_at(bytes, u64::from(*at) * BLOCK)?;

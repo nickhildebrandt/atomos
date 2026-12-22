@@ -20,7 +20,7 @@ use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use anyhow::{Context as _, Result};
+use anyhow::{Context as _, Error};
 use atomos_engine::lock::{Changes, DownloadChanges, Lock, Locking, Mode};
 use atomos_modulekit::download::Pin;
 use atomos_output::{Output, Route, Summary};
@@ -129,7 +129,7 @@ impl Whose {
 ///
 /// A file that cannot be read, or is no lock list, naming it and what
 /// writes it anew.
-pub(crate) fn read_from(path: &Path, whose: Whose) -> Result<Option<Lock>> {
+pub(crate) fn read_from(path: &Path, whose: Whose) -> Result<Option<Lock>, Error> {
     let Some(text) = text_at(path)? else {
         return Ok(None);
     };
@@ -144,7 +144,7 @@ pub(crate) fn read_from(path: &Path, whose: Whose) -> Result<Option<Lock>> {
 }
 
 /// The text of the file at `path`; none where there is no file.
-fn text_at(path: &Path) -> Result<Option<String>> {
+fn text_at(path: &Path) -> Result<Option<String>, Error> {
     match std::fs::read_to_string(path) {
         Ok(text) => Ok(Some(text)),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
@@ -162,7 +162,11 @@ fn text_at(path: &Path) -> Result<Option<String>> {
 /// # Errors
 ///
 /// A lock list that does not read; for a build held to it, none.
-pub(crate) fn taken(place: &Place, taken: Taken<'_>, from_record: bool) -> Result<Option<Taking>> {
+pub(crate) fn taken(
+    place: &Place,
+    taken: Taken<'_>,
+    from_record: bool,
+) -> Result<Option<Taking>, Error> {
     if from_record {
         return Ok(None);
     }
@@ -200,7 +204,7 @@ pub(crate) fn taken(place: &Place, taken: Taken<'_>, from_record: bool) -> Resul
 /// # Errors
 ///
 /// A lock list that does not read.
-fn kept_at(path: PathBuf, whose: Whose) -> Result<Taking> {
+fn kept_at(path: PathBuf, whose: Whose) -> Result<Taking, Error> {
     Ok(Taking {
         lock: read_from(&path, whose)?.unwrap_or_default(),
         written_to: Some(path),
@@ -213,7 +217,7 @@ fn kept_at(path: PathBuf, whose: Whose) -> Result<Taking> {
 /// # Errors
 ///
 /// Where it cannot be written, naming it.
-pub(crate) fn write(path: &Path, lock: &Lock) -> Result<()> {
+pub(crate) fn write(path: &Path, lock: &Lock) -> Result<(), Error> {
     let mut placing = crate::placing::Placing::default();
     placing.write(path, lock.text().as_bytes())?;
     placing.place()
@@ -226,7 +230,7 @@ pub(crate) fn write(path: &Path, lock: &Lock) -> Result<()> {
 /// # Errors
 ///
 /// Where it cannot be written.
-pub(crate) fn kept(taking: &Taking, left: Option<&Lock>) -> Result<Changes> {
+pub(crate) fn kept(taking: &Taking, left: Option<&Lock>) -> Result<Changes, Error> {
     let (Some(path), Some(left)) = (&taking.written_to, left) else {
         return Ok(Changes::default());
     };
@@ -266,7 +270,7 @@ pub(crate) fn updated(
     route: &Route,
     planned: Option<(&Taking, &Path, usize)>,
     left: Option<&Lock>,
-) -> Result<Option<Summary>> {
+) -> Result<Option<Summary>, Error> {
     let Some((taking, path, step)) = planned else {
         return Ok(None);
     };
@@ -428,7 +432,7 @@ fn file(pin: &Pin) -> String {
 /// # Errors
 ///
 /// What stopped it.
-pub(crate) fn command(what: &Pins, yes: bool, output: &Output) -> Result<ExitCode> {
+pub(crate) fn command(what: &Pins, yes: bool, output: &Output) -> Result<ExitCode, Error> {
     raise(what, yes, output, |place, asked, inputs, asking| {
         crate::build::build(
             place,
@@ -452,8 +456,8 @@ fn raise(
         (&Where<'_>, &Commanding),
         Inputs<'_>,
         &crate::vault::Asking,
-    ) -> Result<Made>,
-) -> Result<ExitCode> {
+    ) -> Result<Made, Error>,
+) -> Result<ExitCode, Error> {
     let Pins::Update {
         config,
         init,
@@ -538,7 +542,7 @@ fn raise(
 /// # Errors
 ///
 /// Where it cannot be written.
-fn concluded(path: &Path, before: &Lock, raised: Lock, output: &Output) -> Result<ExitCode> {
+fn concluded(path: &Path, before: &Lock, raised: Lock, output: &Output) -> Result<ExitCode, Error> {
     let raised = raised.settled(before);
     let changes = before.changes(&raised);
     output.summary(&said(path, &changes));
@@ -566,7 +570,7 @@ const PROJECT: &str = "project";
 /// # Errors
 ///
 /// Where the directory cannot be made or written.
-fn images_of(root: &Path, project: &Path, places: &[Place]) -> Result<PathBuf> {
+fn images_of(root: &Path, project: &Path, places: &[Place]) -> Result<PathBuf, Error> {
     use std::os::unix::ffi::OsStrExt as _;
     let project = crate::reading::project_named(project);
     let digest = atomos_cryptography::digest::sha256(project.as_os_str().as_bytes());
@@ -623,7 +627,10 @@ pub(crate) fn abandoned(root: &Path) {
 /// The lock list every machine of `places` leaves, each built by `build`
 /// on the one the machine before it left -- the first on none, so that it
 /// asks the archive as it is now and every other is built on that state.
-fn raised(places: &[Place], mut build: impl FnMut(&Place, &Lock) -> Result<Lock>) -> Result<Lock> {
+fn raised(
+    places: &[Place],
+    mut build: impl FnMut(&Place, &Lock) -> Result<Lock, Error>,
+) -> Result<Lock, Error> {
     let mut lock = Lock::default();
     for place in places {
         lock = build(place, &lock)?;

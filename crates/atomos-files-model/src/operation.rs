@@ -1299,7 +1299,7 @@ fn copy_link(from: &Place<'_>, to: &Place<'_>, status: &Stat) -> Result<(), Erro
 }
 
 /// Gives `target` the permission bits and times `metadata` says.
-fn kept(target: &File, metadata: &Metadata) -> io::Result<()> {
+fn kept(target: &File, metadata: &Metadata) -> Result<(), io::Error> {
     target.set_permissions(Permissions::from_mode(metadata.mode() & PERMISSIONS))?;
     let times = FileTimes::new()
         .set_accessed(metadata.accessed()?)
@@ -1658,7 +1658,7 @@ fn without_replacing(
 
 /// Has `folder` write its entries to the disk: what a rename or a new name
 /// in it changed.
-pub(crate) fn synced(folder: &OwnedFd) -> io::Result<()> {
+pub(crate) fn synced(folder: &OwnedFd) -> Result<(), io::Error> {
     File::from(atomos_syscall::io::dup(folder)?).sync_all()
 }
 

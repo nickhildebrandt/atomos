@@ -439,7 +439,10 @@ fn reread_zone(inner: Rc<Inner>) {
 
 /// Hands the clocks the zone read: matched three ways (R12.2), the zone,
 /// the reader's error and its panic, each a failure the journal says.
-pub fn zone_read(clocks: &Clocks, read: std::thread::Result<Result<TimeZone, jiff::Error>>) {
+pub fn zone_read(
+    clocks: &Clocks,
+    read: Result<Result<TimeZone, jiff::Error>, Box<dyn std::any::Any + Send>>,
+) {
     match read {
         Ok(Ok(zone)) => clocks.set_zone(zone),
         Ok(Err(error)) => journal::failed(

@@ -78,7 +78,7 @@ impl Drop for Prefaced {
 /// `preface` first -- or until a side has been silent for longer than a
 /// server of the test's own answers in, [`Timeout::Answer`], when it has
 /// gone and the relay is given up.
-fn relay(mut client: TcpStream, upstream: u16, preface: &[u8]) -> std::io::Result<()> {
+fn relay(mut client: TcpStream, upstream: u16, preface: &[u8]) -> Result<(), std::io::Error> {
     let server = TcpStream::connect(("127.0.0.1", upstream))?;
     client.write_all(preface)?;
     let back = std::thread::spawn({

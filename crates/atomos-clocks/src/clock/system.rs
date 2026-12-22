@@ -210,7 +210,7 @@ pub(crate) fn reread_zone(clock: &super::Clock) -> glib::JoinHandle<()> {
 /// zone, the reader's error and its panic, each a failure the journal says.
 pub(crate) fn zone_read(
     clock: &super::Clock,
-    read: std::thread::Result<Result<jiff::tz::TimeZone, jiff::Error>>,
+    read: Result<Result<jiff::tz::TimeZone, jiff::Error>, Box<dyn std::any::Any + Send>>,
 ) {
     match read {
         Ok(Ok(zone)) => clock.set_zone(zone),

@@ -48,7 +48,7 @@ impl Locked {
     /// # Errors
     ///
     /// What the kernel said where it could not be locked.
-    pub fn exclusive(file: File) -> std::io::Result<Self> {
+    pub fn exclusive(file: File) -> Result<Self, std::io::Error> {
         file.lock().map(|()| Self(file))
     }
 
@@ -58,7 +58,7 @@ impl Locked {
     /// # Errors
     ///
     /// What the kernel said where it could not be locked.
-    pub fn shared(file: File) -> std::io::Result<Self> {
+    pub fn shared(file: File) -> Result<Self, std::io::Error> {
         file.lock_shared().map(|()| Self(file))
     }
 

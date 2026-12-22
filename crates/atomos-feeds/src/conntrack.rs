@@ -238,7 +238,7 @@ pub fn chosen<'a>(tracked: &'a [Tracked], cover: &[Network]) -> Vec<&'a Tracked>
 ///
 /// What the kernel or the socket said: a dump refused, or a delete refused
 /// for another reason than that the entry was gone.
-pub fn forget(cover: &[Network]) -> std::io::Result<usize> {
+pub fn forget(cover: &[Network]) -> Result<usize, std::io::Error> {
     if cover.is_empty() {
         return Ok(0);
     }
@@ -276,7 +276,7 @@ pub fn forget(cover: &[Network]) -> std::io::Result<usize> {
 /// # Errors
 ///
 /// The deletion refused for another reason, or no acknowledgement at all.
-fn deleted(answer: &[u8]) -> std::io::Result<usize> {
+fn deleted(answer: &[u8]) -> Result<usize, std::io::Error> {
     match acknowledged(answer) {
         Ok(()) => Ok(1),
         Err(Unread::Refused(GONE)) => Ok(0),
@@ -286,7 +286,7 @@ fn deleted(answer: &[u8]) -> std::io::Result<usize> {
 
 /// One read of `socket` into `buffer`, made again where a signal broke it
 /// off: how many bytes.
-fn received(socket: &std::os::fd::OwnedFd, buffer: &mut [u8]) -> std::io::Result<usize> {
+fn received(socket: &std::os::fd::OwnedFd, buffer: &mut [u8]) -> Result<usize, std::io::Error> {
     retried(|| {
         atomos_syscall::net::recv(socket, &mut *buffer, RecvFlags::empty())
             .map(|(received, _)| received)
@@ -296,7 +296,7 @@ fn received(socket: &std::os::fd::OwnedFd, buffer: &mut [u8]) -> std::io::Result
 /// `call`, made again for as long as a signal breaks it off.
 fn retried<T>(
     mut call: impl FnMut() -> Result<T, atomos_syscall_process::Errno>,
-) -> std::io::Result<T> {
+) -> Result<T, std::io::Error> {
     loop {
         match call() {
             Err(atomos_syscall_process::Errno::INTR) => {}

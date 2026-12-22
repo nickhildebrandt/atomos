@@ -112,7 +112,7 @@ impl<T> EventSource for Channel<T> {
     type Event = Received<T>;
     type Ret = ();
 
-    fn process_events<C>(&mut self, token: Token, mut callback: C) -> io::Result<PostAction>
+    fn process_events<C>(&mut self, token: Token, mut callback: C) -> Result<PostAction, io::Error>
     where
         C: FnMut(Received<T>),
     {

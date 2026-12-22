@@ -17,7 +17,7 @@
 
 use std::process::ExitCode;
 
-use anyhow::Result;
+use anyhow::Error;
 use atomos_config::schema::Config;
 use atomos_config::unbuilt::journal_seal;
 use atomos_output::Output;
@@ -33,7 +33,7 @@ use crate::scan::INCOMPLETE;
 ///
 /// A configuration that is not one machine of a project, or one that does
 /// not assemble.
-pub(crate) fn command(what: &Journals, output: &Output) -> Result<ExitCode> {
+pub(crate) fn command(what: &Journals, output: &Output) -> Result<ExitCode, Error> {
     let Journals::Verify(arguments) = what;
     let (name, config) = machine(arguments.config.as_deref())?;
     match journal_seal(&config) {
@@ -50,7 +50,7 @@ pub(crate) fn command(what: &Journals, output: &Output) -> Result<ExitCode> {
 ///
 /// A configuration that is not one machine of a project, or one that does
 /// not assemble.
-fn machine(config: Option<&std::path::Path>) -> Result<(String, Config)> {
+fn machine(config: Option<&std::path::Path>) -> Result<(String, Config), Error> {
     let places = reading::places(config)?;
     let [place] = places.as_slice() else {
         anyhow::bail!(

@@ -151,7 +151,7 @@ pub trait Devices: Debug {
     /// # Errors
     ///
     /// When it cannot be duplicated.
-    fn descriptor(&self) -> io::Result<OwnedFd>;
+    fn descriptor(&self) -> Result<OwnedFd, io::Error>;
 
     /// The lines said since the last call, taken: the devices found, and
     /// those that could not be opened.

@@ -16,7 +16,7 @@
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
-use anyhow::{Context as _, Result};
+use anyhow::{Context as _, Error};
 use atomos_config::inputs;
 use atomos_config::warnings::{Said, Warning};
 use atomos_output::{Output, Route, Summary};
@@ -167,7 +167,7 @@ enum Only {
 /// # Errors
 ///
 /// As [`located`].
-pub(crate) fn places(named: Option<&Path>) -> Result<Vec<Place>> {
+pub(crate) fn places(named: Option<&Path>) -> Result<Vec<Place>, Error> {
     located(named).map(|located| located.places)
 }
 
@@ -215,7 +215,7 @@ impl Located {
 /// with no project beside it, which no machine is (Q-271); a project that
 /// does not read, or that lists an administrator's key past the days it
 /// renews itself on.
-pub(crate) fn located(named: Option<&Path>) -> Result<Located> {
+pub(crate) fn located(named: Option<&Path>) -> Result<Located, Error> {
     let project_in = |directory: &Path| {
         let file = directory.join(atomos_config::project::FILE);
         file.is_file().then_some(file)
@@ -330,7 +330,7 @@ pub(crate) fn located(named: Option<&Path>) -> Result<Located> {
 /// day (Q-389) -- one past renewing itself refused before any is built --
 /// and every use of the recovery key no administrator acknowledged yet
 /// (Q-384).
-fn reminded(display: &str, read: &atomos_config::project::Project) -> Result<Vec<Warning>> {
+fn reminded(display: &str, read: &atomos_config::project::Project) -> Result<Vec<Warning>, Error> {
     let today = atomos_vault::administrator::Day::of(std::time::SystemTime::now());
     let mut reminders = atomos_config::schema::administrators::reminders(
         display,
@@ -367,7 +367,7 @@ pub(crate) fn remind(output: &Output, reminders: &[Warning]) {
 
 /// Whether the file `named` is a configuration -- text -- rather than an
 /// image, by what it begins with.
-fn configuration(named: &Path) -> Result<bool> {
+fn configuration(named: &Path) -> Result<bool, Error> {
     let mut start = Vec::with_capacity(crate::testing::LOOKED_AT);
     std::fs::File::open(named)
         .and_then(|file| {
@@ -383,7 +383,7 @@ fn configuration(named: &Path) -> Result<bool> {
 /// A file named with no project beside it: an image, which a test boots as
 /// it is -- or a configuration, which is refused, as every machine is one of
 /// a project (Q-271).
-fn alone(named: &Path) -> Result<Place> {
+fn alone(named: &Path) -> Result<Place, Error> {
     if configuration(named)? {
         anyhow::bail!(
             "{} has no {} beside it, and a configuration is always a machine of a project \
@@ -411,7 +411,7 @@ fn no_project_here() -> String {
 pub(crate) fn assembled(
     project: &Path,
     name: &str,
-) -> Result<(atomos_config::schema::Config, BTreeSet<String>)> {
+) -> Result<(atomos_config::schema::Config, BTreeSet<String>), Error> {
     let assembled = every_machine(project)?;
     let referred = assembled
         .iter()
@@ -447,7 +447,7 @@ pub(crate) fn project_named(project: &Path) -> PathBuf {
 /// The project's file does not read.
 pub(crate) fn project_cache(
     place: &Place,
-) -> Result<Option<(atomos_cache::roots::Project, Option<u64>)>> {
+) -> Result<Option<(atomos_cache::roots::Project, Option<u64>)>, Error> {
     let Place::Machine { project, .. } = place else {
         return Ok(None);
     };
@@ -473,7 +473,7 @@ pub(crate) fn project_cache(
 /// all of them -- and each put together with what of the project it is on.
 pub(crate) fn every_machine(
     project: &Path,
-) -> Result<Vec<(String, atomos_config::schema::Config)>> {
+) -> Result<Vec<(String, atomos_config::schema::Config)>, Error> {
     let project_display = project.display().to_string();
     let source = hand_written(project)?;
     let (_, rendered) = resolved(project, &project_display, &source)?;
@@ -500,7 +500,7 @@ pub(crate) fn every_machine(
 /// The entries of the project's vault `vault` that no machine of the project
 /// refers to -- but for the machines' own passphrases, which the build keeps
 /// there. Read without a passphrase: the names are in the clear.
-fn unused(vault: &Path, referred: &BTreeSet<String>) -> Result<Vec<String>> {
+fn unused(vault: &Path, referred: &BTreeSet<String>) -> Result<Vec<String>, Error> {
     if !vault.exists() {
         return Ok(Vec::new());
     }
@@ -522,7 +522,11 @@ fn named_by_its_file(file: &Path) -> String {
 /// Read a configuration, resolve it, and check it, as steps on `route`.
 ///
 /// Answers the configuration as the commands name it, and what was read.
-pub(crate) fn checked(place: &Place, route: &Route, reading: &Reading) -> Result<(String, Read)> {
+pub(crate) fn checked(
+    place: &Place,
+    route: &Route,
+    reading: &Reading,
+) -> Result<(String, Read), Error> {
     let path = place.file();
     let display = path.display().to_string();
     let (source, variables, rendered) = route.run(reading.read, || {
@@ -587,7 +591,7 @@ fn sound(
     display: &str,
     config: atomos_config::schema::Config,
     lines: &Lines,
-) -> Result<atomos_config::schema::Config> {
+) -> Result<atomos_config::schema::Config, Error> {
     // A finding about the configuration builds only acknowledged, with a
     // reason (decision 0154).
     atomos_config::warnings::acknowledged(display, &config).map_err(|error| lines.of(error))?;
@@ -611,7 +615,11 @@ fn sound(
 /// A vault that **is** there and does not hold a name is an error: that is a
 /// reference to something that does not exist, which is the same kind of
 /// mistake as a network nobody declared.
-fn secrets(display: &str, config: &atomos_config::schema::Config, path: &Path) -> Result<Secrets> {
+fn secrets(
+    display: &str,
+    config: &atomos_config::schema::Config,
+    path: &Path,
+) -> Result<Secrets, Error> {
     let references = config.references();
     if references.is_empty() {
         return Ok(Secrets::None);
@@ -780,7 +788,10 @@ impl Read {
 /// # Errors
 ///
 /// A file there that cannot be read, or is not one certificate.
-pub(crate) fn trusting(config: &mut atomos_config::schema::Config, keys: &[&Path]) -> Result<()> {
+pub(crate) fn trusting(
+    config: &mut atomos_config::schema::Config,
+    keys: &[&Path],
+) -> Result<(), Error> {
     let Some(trust) = config.trust.as_mut() else {
         return Ok(());
     };
@@ -839,7 +850,7 @@ pub(crate) fn linking(
     config: &mut atomos_config::schema::Config,
     keys: &[&Path],
     absent: Absent,
-) -> Result<()> {
+) -> Result<(), Error> {
     for link in &mut config.links {
         let name = atomos_config::project::LinkEnd::public_file(&link.name, &link.peer.name);
         let mut found = None;
@@ -902,7 +913,7 @@ pub(crate) fn backing_up(
     config: &mut atomos_config::schema::Config,
     keys: &[&Path],
     absent: Absent,
-) -> Result<()> {
+) -> Result<(), Error> {
     use atomos_config::schema::backup;
     let Some(backed) = config.backup.as_mut() else {
         return Ok(());
@@ -956,7 +967,7 @@ pub(crate) fn restoring(
     display: &str,
     config: &mut atomos_config::schema::Config,
     keys: &Path,
-) -> Result<()> {
+) -> Result<(), Error> {
     use atomos_config::schema::backup::{ORDER_FILE, Order};
     let file = keys.join(ORDER_FILE);
     let text = match std::fs::read_to_string(&file) {
@@ -1007,7 +1018,12 @@ pub(crate) fn restoring(
 
 /// The public half of the backup's key `entry`, as `authorized_keys` and
 /// `known_hosts` take it: its type and key, without the comment.
-fn public_half(display: &str, keys: &[&Path], entry: &str, absent: Absent) -> Result<String> {
+fn public_half(
+    display: &str,
+    keys: &[&Path],
+    entry: &str,
+    absent: Absent,
+) -> Result<String, Error> {
     let name = atomos_config::schema::backup::public_file(entry);
     for keys in keys {
         let file = keys.join(&name);
@@ -1056,7 +1072,7 @@ fn public_half(display: &str, keys: &[&Path], entry: &str, absent: Absent) -> Re
 pub(crate) fn settings_read(
     path: &Path,
     naming: Option<atomos_settings::Naming>,
-) -> Result<atomos_settings::Settings> {
+) -> Result<atomos_settings::Settings, Error> {
     let written = hand_written(path)?;
     let read = match naming {
         Some(naming) => atomos_settings::Settings::read_for(&written, naming),
@@ -1078,7 +1094,7 @@ pub(crate) fn settings_read(
 /// # Errors
 ///
 /// No project there, which no configuration is without (Q-271).
-pub(crate) fn found(named: Option<&Path>) -> Result<PathBuf> {
+pub(crate) fn found(named: Option<&Path>) -> Result<PathBuf, Error> {
     let Some(named) = named else {
         let project = Path::new(atomos_config::project::FILE);
         anyhow::ensure!(project.is_file(), no_project_here());
@@ -1112,7 +1128,7 @@ pub(crate) fn found(named: Option<&Path>) -> Result<PathBuf> {
 /// # Errors
 ///
 /// No project there.
-pub(crate) fn with_words(words: &[String], wanted: usize) -> Result<(PathBuf, &[String])> {
+pub(crate) fn with_words(words: &[String], wanted: usize) -> Result<(PathBuf, &[String]), Error> {
     if words.len() > wanted {
         Ok((found(Some(Path::new(&words[0])))?, &words[1..]))
     } else {
@@ -1125,7 +1141,7 @@ pub(crate) fn with_words(words: &[String], wanted: usize) -> Result<(PathBuf, &[
 /// Where it is not UTF-8, the line and column of the first byte that is not:
 /// the standard library says only that there is one somewhere, and a file
 /// saved in another encoding is usually right but for one accented letter.
-pub(crate) fn hand_written(path: &Path) -> Result<String> {
+pub(crate) fn hand_written(path: &Path) -> Result<String, Error> {
     finished_beside(path)?;
     let display = path.display();
     let bytes = std::fs::read(path).with_context(|| format!("cannot read {display}"))?;
@@ -1180,7 +1196,7 @@ thread_local! {
 ///
 /// A write cut short that cannot be finished, named, with what to do; and
 /// this user's journal key refused or unread.
-pub(crate) fn finished_beside(path: &Path) -> Result<()> {
+pub(crate) fn finished_beside(path: &Path) -> Result<(), Error> {
     let directory = match path.parent() {
         Some(parent) if !parent.as_os_str().is_empty() => parent,
         _ => Path::new("."),
@@ -1262,7 +1278,7 @@ pub(crate) fn resolved(
     path: &Path,
     display: &str,
     source: &str,
-) -> Result<(atomos_engine::variables::Resolved, String)> {
+) -> Result<(atomos_engine::variables::Resolved, String), Error> {
     let declared = atomos_config::schema::variables::block_of(display, source)?;
     // No context of its own: the error starts with the file, line and column
     // of the variable, and says which variable and what it was doing.

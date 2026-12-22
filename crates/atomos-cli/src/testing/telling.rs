@@ -7,7 +7,7 @@
 use std::collections::BTreeMap;
 use std::time::Duration;
 
-use anyhow::{Result, bail};
+use anyhow::{Error, bail};
 use atomos_output::{Outcome, Output};
 use atomos_test_world::answer::Speaker;
 
@@ -38,7 +38,7 @@ pub(super) fn asked_once(
     prober: &mut qemu::Running,
     image_said: &str,
     (counting, listening): (Option<&Counting>, Option<Listening<'_>>),
-) -> Result<String> {
+) -> Result<String, Error> {
     let mut telling =
         Telling::new(output, |line: &str| answer_told(line, Speaker::Prober)).listened(listening);
     if let Some(counting) = counting {
@@ -236,7 +236,7 @@ pub(super) fn last_said(
     patience: Duration,
     prefix: &str,
     mut done: impl FnMut(&str) -> bool,
-) -> Result<String> {
+) -> Result<String, Error> {
     let said = running.until(waiting_for, patience, |said| {
         done(said) || report::could_not(said, prefix).is_some()
     })?;

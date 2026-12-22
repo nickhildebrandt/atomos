@@ -126,7 +126,7 @@ impl Keys {
 /// # Errors
 ///
 /// When `devices` cannot be listed.
-pub fn of_devices(devices: &Path) -> io::Result<Vec<Keys>> {
+pub fn of_devices(devices: &Path) -> Result<Vec<Keys>, io::Error> {
     let mut keys = Vec::new();
     for entry in fs::read_dir(devices)? {
         let path = entry?.path().join("capabilities/key");

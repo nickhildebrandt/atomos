@@ -34,7 +34,7 @@ impl Object for Namespace {
         lock(&self.data).get(some!(key.as_str())).cloned()
     }
 
-    fn render(self: &Arc<Self>, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+    fn render(self: &Arc<Self>, f: &mut fmt::Formatter<'_>) -> Result<(), fmt::Error> {
         // Copied out first: a value in it may print through this same
         // namespace's lock, which is not one to take twice.
         let data = lock(&self.data).clone();

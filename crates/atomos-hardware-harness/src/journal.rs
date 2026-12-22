@@ -129,7 +129,7 @@ pub fn entry(record: &Record) -> Vec<u8> {
 ///
 /// Where the socket cannot be reached, or the journal refused the
 /// datagram.
-pub fn say(socket: &Path, record: &Record) -> std::io::Result<()> {
+pub fn say(socket: &Path, record: &Record) -> Result<(), std::io::Error> {
     let sender = UnixDatagram::unbound()?;
     sender.send_to(&entry(record), socket).map(drop)
 }

@@ -79,14 +79,14 @@ pub trait Socket {
     /// # Errors
     ///
     /// Where the kernel refuses the option.
-    fn set_read_timeout(&self, within: Option<Duration>) -> std::io::Result<()>;
+    fn set_read_timeout(&self, within: Option<Duration>) -> Result<(), std::io::Error>;
 
     /// The longest a write may wait, as `SO_SNDTIMEO` says it.
     ///
     /// # Errors
     ///
     /// Where the kernel refuses the option.
-    fn set_write_timeout(&self, within: Option<Duration>) -> std::io::Result<()>;
+    fn set_write_timeout(&self, within: Option<Duration>) -> Result<(), std::io::Error>;
 }
 
 /// [`Socket`] for each of the standard library's sockets, by its own
@@ -110,11 +110,11 @@ socket!(TcpStream, UnixStream, UdpSocket, UnixDatagram);
 /// A socket borrowed: what a datagram socket shared by threads, or a stream
 /// read and written by two, is bounded through.
 impl<S: Socket + ?Sized> Socket for &S {
-    fn set_read_timeout(&self, within: Option<Duration>) -> std::io::Result<()> {
+    fn set_read_timeout(&self, within: Option<Duration>) -> Result<(), std::io::Error> {
         (**self).set_read_timeout(within)
     }
 
-    fn set_write_timeout(&self, within: Option<Duration>) -> std::io::Result<()> {
+    fn set_write_timeout(&self, within: Option<Duration>) -> Result<(), std::io::Error> {
         (**self).set_write_timeout(within)
     }
 }
@@ -184,8 +184,8 @@ impl<S: Socket> Uninterrupted<S> {
     /// `receive` failed with.
     pub fn received<T>(
         &mut self,
-        receive: impl FnMut(&mut S) -> std::io::Result<T>,
-    ) -> std::io::Result<T> {
+        receive: impl FnMut(&mut S) -> Result<T, std::io::Error>,
+    ) -> Result<T, std::io::Error> {
         self.retried(&Self::READ, receive)
     }
 
@@ -219,8 +219,8 @@ impl<S: Socket> Uninterrupted<S> {
     fn retried<T>(
         &mut self,
         way: &Direction<S>,
-        mut attempt: impl FnMut(&mut S) -> std::io::Result<T>,
-    ) -> std::io::Result<T> {
+        mut attempt: impl FnMut(&mut S) -> Result<T, std::io::Error>,
+    ) -> Result<T, std::io::Error> {
         let ends = self.ends(Instant::now());
         // The first attempt is given the whole of what it has, as it was
         // reckoned: where that is the bound, the socket is left as it is.

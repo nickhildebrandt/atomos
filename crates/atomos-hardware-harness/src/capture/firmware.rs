@@ -160,7 +160,7 @@ pub fn captured(machine: &Machine) -> Captured {
 /// # Errors
 ///
 /// Where the log cannot be opened or read.
-pub fn kernel_log(machine: &Machine) -> std::io::Result<String> {
+pub fn kernel_log(machine: &Machine) -> Result<String, std::io::Error> {
     let path = machine.path(KERNEL_LOG);
     let descriptor = atomos_syscall::fs::open(
         &path,
@@ -185,7 +185,7 @@ pub fn kernel_log(machine: &Machine) -> std::io::Result<String> {
 /// # Errors
 ///
 /// What else the read failed with.
-fn step(read: std::io::Result<usize>) -> std::io::Result<Option<usize>> {
+fn step(read: Result<usize, std::io::Error>) -> Result<Option<usize>, std::io::Error> {
     match read {
         Ok(0) => Ok(None),
         Ok(length) => Ok(Some(length)),

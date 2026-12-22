@@ -525,11 +525,11 @@ pub trait Woken {
     /// # Errors
     ///
     /// Where the waiting itself failed.
-    fn woken(&mut self, longest: Duration) -> std::io::Result<bool>;
+    fn woken(&mut self, longest: Duration) -> Result<bool, std::io::Error>;
 }
 
 impl Woken for Watch {
-    fn woken(&mut self, longest: Duration) -> std::io::Result<bool> {
+    fn woken(&mut self, longest: Duration) -> Result<bool, std::io::Error> {
         self.waited(longest)
     }
 }

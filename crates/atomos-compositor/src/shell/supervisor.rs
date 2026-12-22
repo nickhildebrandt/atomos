@@ -341,7 +341,7 @@ impl Supervisor {
     /// child's alone -- `pidfd_spawn` places them at their numbers in the
     /// child, and they are close-on-exec here, so that no other program
     /// started meanwhile inherits them -- and are closed here once it runs.
-    fn spawn(&self, index: usize) -> io::Result<(OwnedFd, [UnixStream; 2])> {
+    fn spawn(&self, index: usize) -> Result<(OwnedFd, [UnixStream; 2]), io::Error> {
         let (shell_near, shell_far) = UnixStream::pair()?;
         let (wayland_near, wayland_far) = UnixStream::pair()?;
         let null = File::open("/dev/null")?;

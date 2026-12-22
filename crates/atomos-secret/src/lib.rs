@@ -186,7 +186,7 @@ pub fn bytes(bytes: &[u8]) -> Bytes {
 ///
 /// What `reader` failed with; [`std::io::ErrorKind::FileTooLarge`] where it
 /// gives more than `longest` bytes, which are not read further.
-pub fn whole(reader: &mut impl std::io::Read, longest: usize) -> std::io::Result<Bytes> {
+pub fn whole(reader: &mut impl std::io::Read, longest: usize) -> Result<Bytes, std::io::Error> {
     let mut buffer = Handed {
         buffer: vec![0; longest.saturating_add(1)].into_boxed_slice(),
         handed: 0,

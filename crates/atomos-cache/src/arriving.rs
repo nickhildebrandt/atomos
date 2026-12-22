@@ -51,7 +51,7 @@ impl Lock {
     ///
     /// What the system said where it cannot be opened, made, locked or
     /// marked as taken: a name that is a link among them.
-    pub fn taken(path: &Path) -> std::io::Result<Option<Self>> {
+    pub fn taken(path: &Path) -> Result<Option<Self>, std::io::Error> {
         let file = atomos_syscall::fs::open(
             path,
             OFlags::RDWR | OFlags::CREATE | OFlags::NOFOLLOW | OFlags::CLOEXEC,
@@ -97,7 +97,7 @@ impl Lock {
 
     /// `file`, opened at `path`, locked: none where another holds it, or
     /// where the name no longer names it once it is locked.
-    fn locked(file: File, path: &Path) -> std::io::Result<Option<Self>> {
+    fn locked(file: File, path: &Path) -> Result<Option<Self>, std::io::Error> {
         let file = match Locked::try_exclusive(file) {
             Err(Untaken::Held(_)) => return Ok(None),
             locked => locked?,

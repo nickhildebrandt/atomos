@@ -30,7 +30,7 @@ use std::collections::BTreeMap;
 use std::io::{Seek as _, SeekFrom, Write as _};
 use std::path::{Path, PathBuf};
 
-use anyhow::{Context as _, Result, anyhow};
+use anyhow::{Context as _, Error, anyhow};
 use atomos_config::expectations::wire::{Members, StandIn};
 use atomos_image::btrfs::{self, Filesystem, Subvolume, Written};
 
@@ -120,7 +120,7 @@ pub(crate) fn made(
     machine: &str,
     mounts: &[StandIn],
     members: &[Member],
-) -> Result<Vec<PathBuf>> {
+) -> Result<Vec<PathBuf>, Error> {
     let mut made = blank(run, machine, mounts)?;
     made.extend(self::members(run, machine, members)?);
     Ok(made)
@@ -128,7 +128,7 @@ pub(crate) fn made(
 
 /// A blank disk for each file system `mounts` find, in `run`, named after
 /// `machine`.
-fn blank(run: &Path, machine: &str, mounts: &[StandIn]) -> Result<Vec<PathBuf>> {
+fn blank(run: &Path, machine: &str, mounts: &[StandIn]) -> Result<Vec<PathBuf>, Error> {
     disks(mounts)
         .iter()
         .enumerate()
@@ -194,7 +194,7 @@ fn member_bytes(least: u64) -> Option<u64> {
 /// No randomness to draw from.
 pub(crate) fn partitions(
     partitions: &[atomos_config::expectations::wire::Partition],
-) -> Result<Vec<atomos_image::disk::Data>> {
+) -> Result<Vec<atomos_image::disk::Data>, Error> {
     atomos_engine::disks::virtual_data(partitions).context("the GUIDs of the pools' members")
 }
 
@@ -212,7 +212,7 @@ pub(crate) fn partitions(
 pub(crate) fn drawn(
     pools: &[Members],
     carried: &[atomos_pools::members::Listed],
-) -> Result<Vec<Member>> {
+) -> Result<Vec<Member>, Error> {
     let guid = || atomos_engine::disks::drawn().context("the GUIDs of the pools' members");
     let mut out = Vec::new();
     for Members { pool, disks, least } in pools {
@@ -268,7 +268,7 @@ pub(crate) fn listed(members: &[Member]) -> String {
 /// A disk for each of `members`, in `run` and named after `machine`: the
 /// `n`th of a pool marked `<pool>:<n>` (Q-370), of the GUIDs drawn for it
 /// -- and [`listed`].
-fn members(run: &Path, machine: &str, members: &[Member]) -> Result<Vec<PathBuf>> {
+fn members(run: &Path, machine: &str, members: &[Member]) -> Result<Vec<PathBuf>, Error> {
     let mut out = Vec::new();
     for Member {
         pool,
@@ -299,7 +299,7 @@ fn member_placed(
     disk: &Path,
     written: &atomos_image::gpt::Written,
     bytes: u64,
-) -> std::io::Result<()> {
+) -> Result<(), std::io::Error> {
     let mut file = std::fs::File::create(disk)?;
     file.set_len(bytes)?;
     file.write_all(&written.front)?;
@@ -367,7 +367,7 @@ fn uuid(written: &str) -> Option<[u8; 16]> {
 }
 
 /// `written` on a sparse file at `disk`, the rest of it zeroes.
-fn placed(disk: &Path, written: &Written) -> std::io::Result<()> {
+fn placed(disk: &Path, written: &Written) -> Result<(), std::io::Error> {
     let mut file = std::fs::File::create(disk)?;
     file.set_len(SIZE)?;
     for (offset, piece) in &written.pieces {

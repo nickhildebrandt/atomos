@@ -108,17 +108,17 @@ pub trait Sink: Write + Seek {
     /// # Errors
     ///
     /// What the file said.
-    fn set_len(&mut self, bytes: u64) -> std::io::Result<()>;
+    fn set_len(&mut self, bytes: u64) -> Result<(), std::io::Error>;
 }
 
 impl Sink for std::fs::File {
-    fn set_len(&mut self, bytes: u64) -> std::io::Result<()> {
+    fn set_len(&mut self, bytes: u64) -> Result<(), std::io::Error> {
         std::fs::File::set_len(self, bytes)
     }
 }
 
 impl Sink for std::io::Cursor<Vec<u8>> {
-    fn set_len(&mut self, bytes: u64) -> std::io::Result<()> {
+    fn set_len(&mut self, bytes: u64) -> Result<(), std::io::Error> {
         let bytes = usize::try_from(bytes).map_err(std::io::Error::other)?;
         self.get_mut().resize(bytes, 0);
         Ok(())

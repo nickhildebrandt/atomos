@@ -131,7 +131,7 @@ const PASSES: usize = 4;
 /// waited.
 ///
 /// [measurement 0206]: ../../../../docs/measurements/0206-the-tree-taken-away-through-descriptors.md
-fn removed(path: &Path) -> std::io::Result<()> {
+fn removed(path: &Path) -> Result<(), std::io::Error> {
     again(PASSES, || match removed_once(path) {
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
         removal => removal,
@@ -139,7 +139,7 @@ fn removed(path: &Path) -> std::io::Result<()> {
 }
 
 /// One pass of [`removed`] over `path`.
-fn removed_once(path: &Path) -> std::io::Result<()> {
+fn removed_once(path: &Path) -> Result<(), std::io::Error> {
     let name = path
         .file_name()
         .ok_or_else(|| std::io::Error::from(std::io::ErrorKind::InvalidInput))?;
@@ -215,7 +215,7 @@ const RESOLVED: ResolveFlags = ResolveFlags::BENEATH
 /// ([`unless_changed`]). A path longer than the kernel takes at once -- a
 /// tree a program made deeper than 4096 bytes of names -- is walked a name
 /// at a time ([`walked`]).
-fn beneath(root: &OwnedFd, directory: &Path) -> std::io::Result<Option<OwnedFd>> {
+fn beneath(root: &OwnedFd, directory: &Path) -> Result<Option<OwnedFd>, std::io::Error> {
     match atomos_syscall::fs::openat2(
         root,
         directory,
@@ -231,7 +231,7 @@ fn beneath(root: &OwnedFd, directory: &Path) -> std::io::Result<Option<OwnedFd>>
 /// The directory `directory` names beneath `root`, opened a name at a time,
 /// each beneath the last as [`RESOLVED`] says: holding two descriptors at
 /// most, however deep it is.
-fn walked(root: &OwnedFd, directory: &Path) -> std::io::Result<Option<OwnedFd>> {
+fn walked(root: &OwnedFd, directory: &Path) -> Result<Option<OwnedFd>, std::io::Error> {
     let mut here = atomos_syscall::fs::openat(root, c".", OPENED, Mode::empty())?;
     for name in directory.iter().filter(|name| *name != ".") {
         let Some(next) = unless_changed(atomos_syscall::fs::openat2(
@@ -251,7 +251,10 @@ fn walked(root: &OwnedFd, directory: &Path) -> std::io::Result<Option<OwnedFd>> 
 
 /// Everything in `directory`, beneath `root`, taken away but its
 /// directories: their names ([`emptied`]).
-fn emptied_but_directories(root: &OwnedFd, directory: &Path) -> std::io::Result<Vec<CString>> {
+fn emptied_but_directories(
+    root: &OwnedFd,
+    directory: &Path,
+) -> Result<Vec<CString>, std::io::Error> {
     let Some(opened) = beneath(root, directory)? else {
         return Ok(Vec::new());
     };
@@ -261,7 +264,7 @@ fn emptied_but_directories(root: &OwnedFd, directory: &Path) -> std::io::Result<
 /// The names in the directory `opened` is open on, read whole before any is
 /// removed: none where another process took the directory away meanwhile,
 /// which leaves nothing to do here.
-fn read_whole(opened: &OwnedFd) -> std::io::Result<Vec<DirEntry>> {
+fn read_whole(opened: &OwnedFd) -> Result<Vec<DirEntry>, std::io::Error> {
     Ok(unless_changed(
         atomos_syscall::fs::Dir::read_from(opened).and_then(Iterator::collect::<Result<Vec<_>, _>>),
     )?
@@ -274,7 +277,7 @@ fn read_whole(opened: &OwnedFd) -> std::io::Result<Vec<DirEntry>> {
 /// directory where the kernel says it is one -- an entry of no type, which
 /// a file system need not give, or a file a directory took the place of
 /// since the names were read.
-fn emptied(opened: &OwnedFd, entries: Vec<DirEntry>) -> std::io::Result<Vec<CString>> {
+fn emptied(opened: &OwnedFd, entries: Vec<DirEntry>) -> Result<Vec<CString>, std::io::Error> {
     let mut directories = Vec::new();
     for entry in entries {
         let name = entry.file_name();
@@ -300,7 +303,11 @@ fn emptied(opened: &OwnedFd, entries: Vec<DirEntry>) -> std::io::Result<Vec<CStr
 /// The directories `inner` names in `directory`, beneath `root`, taken
 /// away: empty by now, unless something wrote in them meanwhile, which
 /// [`removed`] makes another pass for.
-fn directories_removed(root: &OwnedFd, directory: &Path, inner: &[CString]) -> std::io::Result<()> {
+fn directories_removed(
+    root: &OwnedFd,
+    directory: &Path,
+    inner: &[CString],
+) -> Result<(), std::io::Error> {
     let Some(opened) = beneath(root, directory)? else {
         return Ok(());
     };
@@ -320,7 +327,7 @@ fn directories_removed(root: &OwnedFd, directory: &Path, inner: &[CString]) -> s
 /// that holds it is then not empty.
 fn unless_changed<T>(
     answered: Result<T, atomos_syscall_process::Errno>,
-) -> std::io::Result<Option<T>> {
+) -> Result<Option<T>, std::io::Error> {
     match answered {
         Ok(answer) => Ok(Some(answer)),
         Err(
@@ -334,7 +341,10 @@ fn unless_changed<T>(
 
 /// `pass` made up to `passes` times, for as long as it ends with a directory
 /// that is not empty: what it ends with last.
-fn again(passes: usize, mut pass: impl FnMut() -> std::io::Result<()>) -> std::io::Result<()> {
+fn again(
+    passes: usize,
+    mut pass: impl FnMut() -> Result<(), std::io::Error>,
+) -> Result<(), std::io::Error> {
     let mut ended = pass();
     for _ in 1..passes {
         match ended {

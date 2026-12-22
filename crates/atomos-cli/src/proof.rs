@@ -19,7 +19,6 @@
 
 use std::path::Path;
 
-use anyhow::Result;
 use atomos_config::schema::Config;
 use atomos_config::schema::update::Published;
 use atomos_cryptography::digest::sha256;
@@ -64,7 +63,7 @@ pub(crate) fn of(
     config: &Config,
     (project, asking): (&Path, &crate::vault::Asking),
     today: Day,
-) -> Result<Option<Proving>> {
+) -> Result<Option<Proving>, anyhow::Error> {
     let Some(published) = &config.published else {
         return Ok(None);
     };
