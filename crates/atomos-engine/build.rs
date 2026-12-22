@@ -24,7 +24,8 @@ use std::path::PathBuf;
 /// back, once) changes what every package step produces. And the extractor:
 /// which packages a step installs ([`resolve`]), in which order, and the
 /// essential packages' files laid before dpkg runs ([`bootstrap`]) -- and the
-/// tar reader that reads them.
+/// tar reader that reads them, and Debian's formats each of these reads a
+/// package's relationships, versions, members and dpkg's status with.
 ///
 /// [`resolve`]: src/resolve.rs
 /// [`bootstrap`]: src/bootstrap.rs
@@ -34,18 +35,23 @@ const MAKES_A_STEP: &[&str] = &[
     "src/resolve.rs",
     "src/bootstrap.rs",
     "src/deb.rs",
+    "../atomos-debian/src",
     "../atomos-archive/src/tar",
     "../atomos-archive/src/limits.rs",
     "../atomos-modulekit/src",
 ];
 
-/// The source that decides what is kept of a package index: how it is read.
-const READS_AN_INDEX: &[&str] = &["src/index.rs"];
+/// The source that decides what is kept of a package index: how it is read,
+/// and Debian's formats it is read with.
+const READS_AN_INDEX: &[&str] = &["src/index.rs", "../atomos-debian/src"];
 
 /// The source that decides what is kept of a rescue shell's package: how the
-/// program is taken out of it, and the tar reader it is read with.
+/// program is taken out of it, the package's members it is found in, and the
+/// tar reader it is read with.
 const TAKES_THE_RESCUE_SHELL: &[&str] = &[
     "src/rescue.rs",
+    "src/deb.rs",
+    "../atomos-debian/src/deb.rs",
     "../atomos-archive/src/tar",
     "../atomos-archive/src/limits.rs",
 ];

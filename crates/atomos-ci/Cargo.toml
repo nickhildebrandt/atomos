@@ -12,6 +12,10 @@ description = "The CI's driver, run as `cargo xtask ci`: the stages planned as j
 # The repository's rules, read from the index the run gates (decision
 # 0200).
 atomos-conformance = { workspace = true }
+# dpkg's status as Debian's formats are read once (decision 0273): which
+# of the host's packages are installed. A pure leaf of thiserror alone, so
+# that the driver still builds while the product does not.
+atomos-debian = { workspace = true }
 # The workspace's one reader of a Cargo lock, the build scripts' (decision
 # 0252): each side of a lock a fold merges is read with it.
 atomos-epoch = { workspace = true }

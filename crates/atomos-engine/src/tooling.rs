@@ -55,13 +55,10 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use atomos_config::expectations::PACKAGE_LIST;
+use atomos_debian::status;
 use atomos_modulekit::rootfs::{Content, Rootfs};
 
-use crate::audit::Package;
 use crate::manifest;
-
-/// dpkg's status file, as the image keys it.
-const STATUS: &str = "var/lib/dpkg/status";
 
 /// Where dpkg keeps each package's control files: `<name>.list`, or
 /// `<name>:<architecture>.list`, and its `.triggers`.
@@ -171,6 +168,9 @@ const SEARCHED: &[&str] = &["usr/local/sbin", "usr/local/bin", "usr/sbin", "usr/
 /// Why the tooling could not be taken out.
 #[derive(Debug, thiserror::Error)]
 pub enum Refusal {
+    /// dpkg's database does not read.
+    #[error("dpkg's database in the image does not read")]
+    Database(#[source] status::Error),
     /// A package is in another state than installed.
     #[error(
         "{package} is {status} rather than installed: dpkg has work left on it, and once dpkg is \
@@ -263,16 +263,18 @@ pub fn take_out(
 ) -> Result<Taken, Refusal> {
     let status = image
         .entries()
-        .get(STATUS)
+        .get(status::RELATIVE)
         .and_then(|entry| match &entry.content {
             Content::File(status) => Some(String::from_utf8_lossy(status).into_owned()),
             _ => None,
         })
         .unwrap_or_default();
-    let packages: Vec<Package<'_>> = Package::all(&status)
+    let packages: Vec<Package<'_>> = status::read(&status)
+        .map_err(Refusal::Database)?
         .into_iter()
-        .filter(|package| !package.name().is_empty())
-        .collect();
+        .map(Package::of)
+        .collect::<Result<_, _>>()
+        .map_err(Refusal::Database)?;
     finished(image, &packages)?;
     let lists = lists(image, &packages);
     // What a step asked for stays, and so does what a program that stays
@@ -362,15 +364,10 @@ fn listed(recorded: &[manifest::Package], gone: &BTreeSet<&str>) -> String {
 /// in its journal or among the triggers it has not recorded yet.
 fn finished(image: &Rootfs, packages: &[Package<'_>]) -> Result<(), Refusal> {
     for package in packages {
-        let status = package.field("Status");
-        let installed = matches!(
-            status.split_whitespace().collect::<Vec<_>>()[..],
-            ["install" | "hold", "ok", "installed"]
-        );
-        if !installed {
+        if !package.status.status.settled() {
             return Err(Refusal::Unfinished {
                 package: package.name().to_owned(),
-                status: status.to_owned(),
+                status: package.field("Status").into_owned(),
             });
         }
     }
@@ -417,6 +414,72 @@ struct Decided {
     kept: Vec<manifest::Kept>,
 }
 
+/// A package as dpkg's database has it (atomos-debian's reader, decision
+/// 0273), with the names each relationship of its [`WANTS`] names and the
+/// virtual packages it provides, read once.
+struct Package<'a> {
+    status: status::Package<'a>,
+    /// Each field of [`WANTS`]: its relationships, each by the names of its
+    /// alternatives.
+    relations: BTreeMap<&'static str, Vec<Vec<String>>>,
+    /// The virtual packages it provides, by name.
+    provides: Vec<String>,
+}
+
+impl<'a> Package<'a> {
+    /// `status`, its relationships and what it provides read.
+    fn of(status: status::Package<'a>) -> Result<Self, status::Error> {
+        let mut relations = BTreeMap::new();
+        for field in WANTS {
+            let named = status
+                .relations(field)?
+                .into_iter()
+                .map(|relation| {
+                    relation
+                        .alternatives
+                        .into_iter()
+                        .map(|alternative| alternative.name)
+                        .collect()
+                })
+                .collect();
+            relations.insert(*field, named);
+        }
+        let provides = status
+            .provides()?
+            .into_iter()
+            .map(|provided| provided.name)
+            .collect();
+        Ok(Self {
+            status,
+            relations,
+            provides,
+        })
+    }
+
+    /// Its name.
+    fn name(&self) -> &'a str {
+        self.status.name
+    }
+
+    /// A field's value as one line; empty for a field it does not have.
+    fn field(&self, name: &str) -> std::borrow::Cow<'a, str> {
+        self.status
+            .paragraph
+            .get(name)
+            .map_or_default(|value| value.folded())
+    }
+
+    /// The relationships of `field`, one of [`WANTS`], each by the names of
+    /// its alternatives.
+    fn relations_in(&self, field: &str) -> impl Iterator<Item = Vec<&str>> {
+        self.relations
+            .get(field)
+            .into_iter()
+            .flatten()
+            .map(|alternatives| alternatives.iter().map(String::as_str).collect())
+    }
+}
+
 /// The installed packages as dpkg relates them: each by its name and by
 /// every virtual name it provides.
 struct Graph<'p, 'a> {
@@ -432,7 +495,7 @@ impl<'p, 'a> Graph<'p, 'a> {
                 .entry(package.name())
                 .or_default()
                 .push(package.name());
-            for provided in package.names_in("Provides") {
+            for provided in &package.provides {
                 known_as.entry(provided).or_default().push(package.name());
             }
         }
@@ -1796,6 +1859,22 @@ mod tests {
         );
         let held = vec!["Package: vim\nStatus: hold ok installed\n".to_owned()];
         take_out(&mut root(&held, &[]), &BTreeSet::new(), &[]).expect("held is installed");
+        // A status dpkg does not write, a database that is not paragraphs,
+        // and relationships that do not read: refused, never read as less.
+        for unread in [
+            "Package: vim\nStatus: installed\n",
+            "Package: vim\nnothing\n",
+            "Package: vim\nStatus: install ok installed\nDepends: Vim\n",
+            "Package: vim\nStatus: install ok installed\nProvides: editor | ed\n",
+        ] {
+            assert!(
+                matches!(
+                    take_out(&mut root(&[unread.to_owned()], &[]), &BTreeSet::new(), &[]),
+                    Err(Refusal::Database(_))
+                ),
+                "{unread:?}"
+            );
+        }
 
         let pending = vec![stanza("man-db", "Triggers-Pending: /usr/share/man\n")];
         let refused = take_out(&mut root(&pending, &[]), &BTreeSet::new(), &[]);

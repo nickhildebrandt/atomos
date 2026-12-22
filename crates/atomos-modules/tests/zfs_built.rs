@@ -27,6 +27,7 @@ use std::io::Read as _;
 use std::path::Path;
 use std::process::ExitCode;
 
+use atomos_debian::status;
 use atomos_engine::build::{self, Assembled};
 use atomos_engine::secure_boot::Signer;
 use atomos_engine::store::Cache;
@@ -299,7 +300,8 @@ fn recorded(assembled: &Assembled) -> String {
         &assembled.rootfs,
         &atomos_engine::index::Catalogue::default(),
         &assembled.report.built,
-    );
+    )
+    .expect("dpkg's database reads");
     let ours = recorded
         .iter()
         .find(|package| package.name == "atomos-openzfs")
@@ -407,18 +409,20 @@ fn owners(image: &Rootfs, library: &str) -> Vec<String> {
 
 /// Every library a program or a library of the package needs, as readelf
 /// says it, is the package's own or a package's it depends on.
-fn every_library_is_depended_on(at: &Path, image: &Rootfs, status: &str, listed: &str) {
-    let depended: BTreeSet<String> = status
-        .split("\n\n")
-        .find(|paragraph| paragraph.starts_with("Package: atomos-openzfs\n"))
-        .and_then(|paragraph| {
-            paragraph
-                .lines()
-                .find_map(|line| line.strip_prefix("Depends: "))
-        })
-        .expect("its Depends")
-        .split(", ")
-        .map(str::to_owned)
+fn every_library_is_depended_on(at: &Path, image: &Rootfs, database: &str, listed: &str) {
+    // Every package any alternative of its relationships names, as
+    // atomos-debian reads dpkg's database (decision 0273): a version
+    // constraint is no part of a name.
+    let depended: BTreeSet<String> = status::read(database)
+        .expect("dpkg's database reads")
+        .into_iter()
+        .find(|package| package.name == "atomos-openzfs")
+        .expect("atomos-openzfs installed")
+        .needs()
+        .expect("its relationships read")
+        .into_iter()
+        .flat_map(|relation| relation.alternatives)
+        .map(|alternative| alternative.name)
         .collect();
     let scratch = at.join("elf");
     for path in listed

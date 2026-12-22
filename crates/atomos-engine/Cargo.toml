@@ -6,7 +6,7 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "Planner, cache keys, execution, build sandbox and delivery"
+description = "Planner, cache keys, execution, build sandbox and delivery, and what Debian's archive signs about itself, checked by atomos's own OpenPGP verifier (decision 0024)"
 # cargo-machete reads a crate's targets but not its build script, the one
 # user of atomos-epoch (§4: an ignore says why).
 metadata.cargo-machete.ignored = ["atomos-epoch"]
@@ -38,6 +38,10 @@ atomos-config = { workspace = true }
 # Every cache key, every package and output digest, a member's GUID,
 # randomness and base64: the policy's (decision 0074).
 atomos-cryptography = { workspace = true }
+# Debian's own formats, read once (decision 0273): the archive's indexes
+# and release files, relationships, the order of versions, dpkg's status
+# and a package's members.
+atomos-debian = { workspace = true }
 # The test world's names: DNSSEC's canonical order and form (decision 0271).
 atomos-dns = { workspace = true }
 atomos-error = { workspace = true }

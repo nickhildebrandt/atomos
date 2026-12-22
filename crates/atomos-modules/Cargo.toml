@@ -75,6 +75,9 @@ atomos-brake = { workspace = true }
 atomos-config = { workspace = true }
 # The key a recipe's result is kept under: the policy's (decision 0074).
 atomos-cryptography = { workspace = true }
+# Debian's own formats (decision 0273): a package's control file written
+# as a paragraph, and its members as deb(5) lays them out.
+atomos-debian = { workspace = true }
 # An error made text, said with every cause under it (§5d rule 39); and,
 # in the tests, a failure to accept a connection, waited out, in the page
 # the kiosk's oracle serves.

@@ -60,7 +60,6 @@ mod units;
 mod updater;
 pub mod upstream;
 pub mod variables;
-pub mod version;
 pub mod watchdog;
 pub mod world;
 

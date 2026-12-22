@@ -80,6 +80,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::io::Cursor;
 use std::path::{Path, PathBuf};
 
+use atomos_debian::relation::{self, Relation};
 use atomos_engine::index::{Catalogue, Entry as Indexed};
 use atomos_engine::store::Cache;
 use atomos_engine::upstream::{Asked, Unfetched};
@@ -244,15 +245,16 @@ impl Parts {
     }
 }
 
-/// The kernel's package a `Depends` field of `linux-image-amd64` names, as
-/// the index writes it: `linux-image-6.12.121+deb13-amd64 (= 6.12.121-1)`
-/// names `linux-image-6.12.121+deb13-amd64`. The version it is held to is
-/// the one that package has: the newest of the metapackage pins its own
-/// kernel, which is the newest of that name.
-fn kernel_named(depends: &str) -> Option<&str> {
+/// The kernel's package the `Depends` of `linux-image-amd64` names, as the
+/// index reads it: `linux-image-6.12.121+deb13-amd64 (= 6.12.121-1)` names
+/// `linux-image-6.12.121+deb13-amd64`. The version it is held to is the one
+/// that package has: the newest of the metapackage pins its own kernel,
+/// which is the newest of that name.
+fn kernel_named(depends: &[Relation]) -> Option<&str> {
     depends
-        .split([',', '|'])
-        .filter_map(|relation| relation.split_whitespace().next())
+        .iter()
+        .flat_map(|relation| &relation.alternatives)
+        .map(|alternative| alternative.name.as_str())
         .find(|name| name.starts_with("linux-image-"))
 }
 
@@ -583,15 +585,18 @@ fn the_guests_carry_every_driver_atomos_init_loads_for_the_slot() {
 
 #[test]
 fn the_kernel_booted_is_the_one_the_metapackage_names_without_its_version() {
+    let depends = |field: &str| relation::read(field).expect("relationships that read");
     assert_eq!(
-        kernel_named("linux-image-6.12.121+deb13-amd64 (= 6.12.121-1)"),
+        kernel_named(&depends("linux-image-6.12.121+deb13-amd64 (= 6.12.121-1)")),
         Some("linux-image-6.12.121+deb13-amd64")
     );
     assert_eq!(
-        kernel_named("initramfs-tools | linux-initramfs-tool, linux-image-6.12.9-amd64"),
+        kernel_named(&depends(
+            "initramfs-tools | linux-initramfs-tool, linux-image-6.12.9-amd64"
+        )),
         Some("linux-image-6.12.9-amd64")
     );
-    assert_eq!(kernel_named("firmware-linux-free (>= 1)"), None);
+    assert_eq!(kernel_named(&depends("firmware-linux-free (>= 1)")), None);
 }
 
 /// Noise that does not compress, so the block handling is exercised on its own

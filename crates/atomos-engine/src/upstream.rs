@@ -107,6 +107,15 @@ pub enum Error {
         /// What verifying it said.
         why: crate::openpgp::Error,
     },
+    /// A release file that does not read as one, its signature good.
+    #[error("{url} does not read as a release file")]
+    Unread {
+        /// Its address.
+        url: String,
+        /// Why it does not.
+        #[source]
+        why: atomos_debian::release::Error,
+    },
     /// A release file without a date that reads.
     #[error("{url} has no date that reads as one")]
     Undated {
@@ -765,20 +774,17 @@ fn one(
         url: url.clone(),
         why,
     })?;
-    let field = |name: &str| {
-        verified
-            .text
-            .lines()
-            .take_while(|line| !line.is_empty())
-            .find_map(|line| line.strip_prefix(name)?.strip_prefix(':'))
-            .map(str::trim)
-    };
+    let read = atomos_debian::release::read(&verified.text).map_err(|why| Error::Unread {
+        url: url.clone(),
+        why,
+    })?;
 
     // A file the archive said would be good until a moment that has passed is
     // one a mirror kept serving after it should have stopped -- how an update
     // is kept from a machine without a signature being touched (§13).
     let skew = std::time::Duration::from_secs(u64::from(crate::openpgp::SKEW));
-    let date = field("Date")
+    let date = read
+        .date
         .and_then(crate::moment::of_release)
         .ok_or_else(|| Error::Undated { url: url.clone() })?;
     let seconds = date
@@ -790,7 +796,7 @@ fn one(
             date,
         });
     }
-    if let Some(until) = field("Valid-Until") {
+    if let Some(until) = read.valid_until {
         let until = crate::moment::of_release(until)
             .ok_or_else(|| Error::UnreadableUntil { url: url.clone() })?;
         if until <= now {
@@ -801,20 +807,7 @@ fn one(
         }
     }
 
-    // The SHA256 section: an indented line each, hash, size, path.
-    let hashes: Vec<(&str, u64, &str)> = verified
-        .text
-        .lines()
-        .skip_while(|line| *line != "SHA256:")
-        .skip(1)
-        .take_while(|line| line.starts_with(' '))
-        .filter_map(|line| {
-            let mut fields = line.split_whitespace();
-            let (hash, size) = (fields.next()?, fields.next()?.parse::<u64>().ok()?);
-            Some((hash, size, fields.next()?))
-        })
-        .collect();
-    let named = |path: &str| hashes.iter().find(|(_, _, named)| *named == path);
+    let named = |path: &str| read.listed(path);
     let verified = ReleaseFile {
         url: url.clone(),
         date: seconds,
@@ -823,8 +816,8 @@ fn one(
             .iter()
             .map(|index| Named {
                 path: index.clone(),
-                sha256: named(index).map(|(hash, _, _)| (*hash).to_owned()),
-                size: named(index).map(|(_, size, _)| *size),
+                sha256: named(index).map(|listed| listed.sha256.to_owned()),
+                size: named(index).map(|listed| listed.size),
             })
             .collect(),
         snapshot: None,
@@ -839,16 +832,16 @@ fn one(
         .indexes
         .iter()
         .filter_map(|index| {
-            let (sha256, size, _) = named(index)?;
-            let (xz_sha256, xz_size, _) = named(&format!("{index}.xz"))?;
+            let listed = named(index)?;
+            let xz = named(&format!("{index}.xz"))?;
             Some(Index {
                 archive: archive.to_owned(),
                 dists: dists.to_owned(),
                 path: index.clone(),
-                sha256: (*sha256).to_owned(),
-                size: *size,
-                xz_sha256: (*xz_sha256).to_owned(),
-                xz_size: *xz_size,
+                sha256: listed.sha256.to_owned(),
+                size: listed.size,
+                xz_sha256: xz.sha256.to_owned(),
+                xz_size: xz.size,
             })
         })
         .collect();

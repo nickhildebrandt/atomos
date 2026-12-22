@@ -478,7 +478,8 @@ fn a_release_file_past_its_valid_until_is_no_answer() {
 #[test]
 fn a_release_file_signed_well_and_dated_wrong_is_no_answer() {
     // Signed by the crafted test key at its making, read a minute after:
-    // dated a day on, not dated, and good until a date that does not read.
+    // dated a day on, not dated, good until a date that does not read, and
+    // no release file.
     let signer = Box::leak(Box::new(TestArchive {
         asked: AtomicUsize::new(0),
         unable: None,
@@ -495,6 +496,9 @@ fn a_release_file_signed_well_and_dated_wrong_is_no_answer() {
             "test-release-unread.txt",
             "says it is good until a date that does not read",
         ),
+        // Signed well, and no release file at all: a line that is neither
+        // a field nor a continuation (Debian Policy 5.1).
+        ("test-signed.txt", "does not read as a release file"),
     ] {
         let asked = ask_at(
             &registry_of(signer),

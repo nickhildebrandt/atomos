@@ -202,10 +202,13 @@ pub(crate) fn planned(
 }
 
 /// What `chosen` provides, as the indexes say.
-fn provided<'c>(catalogue: &'c Catalogue, chosen: &atomos_modulekit::packages::Chosen) -> &'c str {
+fn provided<'c>(
+    catalogue: &'c Catalogue,
+    chosen: &atomos_modulekit::packages::Chosen,
+) -> &'c [atomos_debian::provides::Provided] {
     catalogue
         .entry(&chosen.name, &chosen.version, &chosen.architecture)
-        .map_or("", |entry| entry.provides.as_str())
+        .map_or(&[], |entry| &entry.provides)
 }
 
 /// What the archive's indexes say of each package -- `indexes`, of the

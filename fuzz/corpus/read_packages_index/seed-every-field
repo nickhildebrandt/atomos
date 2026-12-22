@@ -1,0 +1,10 @@
+Package: curl
+Version: 8.14.1-2
+Source: curl (8.14.1-2)
+Installed-Size: 512
+Architecture: amd64
+Depends: libc6 (>= 2.34), libcurl4t64 (= 8.14.1-2)
+Description: command line tool for transferring data with URL syntax
+Filename: pool/main/c/curl/curl_8.14.1-2_amd64.deb
+Size: 268348
+SHA256: 2d6f2d1a1c8b4f8e7c6a5b4c3d2e1f0a9b8c7d6e5f4a3b2c1d0e9f8a7b6c5d4e

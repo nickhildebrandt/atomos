@@ -18,6 +18,9 @@ atomos-brake = { workspace = true }
 # asks the others with are held to (decision 0066): the policy's (decision
 # 0074).
 atomos-cryptography = { workspace = true }
+# A package's name as Debian Policy 5.6.1 allows one: the one rule of
+# Debian's own formats (decision 0273), a pure leaf.
+atomos-debian = { workspace = true }
 # An error made text, said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
 # The DNS threat feeds' catalogue -- each feed's terms, its host, its zone --

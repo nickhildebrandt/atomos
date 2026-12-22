@@ -106,6 +106,7 @@ name = "atomos-ci"
 version = "0.1.0"
 dependencies = [
  "atomos-conformance",
+ "atomos-debian",
  "atomos-epoch",
  "atomos-error",
  "atomos-frametrace",
@@ -166,6 +167,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-brake",
  "atomos-cryptography",
+ "atomos-debian",
  "atomos-error",
  "atomos-feeds",
  "atomos-hardware",
@@ -259,6 +261,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-debian"
+version = "0.1.0"
+dependencies = [
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-dhcp"
 version = "0.1.0"
 dependencies = [
@@ -311,6 +320,7 @@ dependencies = [
  "atomos-cache",
  "atomos-config",
  "atomos-cryptography",
+ "atomos-debian",
  "atomos-dns",
  "atomos-epoch",
  "atomos-error",
@@ -461,6 +471,7 @@ dependencies = [
  "atomos-cryptography",
  "atomos-cyclonedx",
  "atomos-dbus",
+ "atomos-debian",
  "atomos-dhcp",
  "atomos-dns",
  "atomos-document-scanner-model",
@@ -771,6 +782,7 @@ dependencies = [
  "atomos-brake",
  "atomos-config",
  "atomos-cryptography",
+ "atomos-debian",
  "atomos-epoch",
  "atomos-error",
  "atomos-feeds",
@@ -1107,6 +1119,7 @@ dependencies = [
  "atomos-cache",
  "atomos-config",
  "atomos-cryptography",
+ "atomos-debian",
  "atomos-engine",
  "atomos-error",
  "atomos-https",
