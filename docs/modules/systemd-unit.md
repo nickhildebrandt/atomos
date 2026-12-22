@@ -85,8 +85,8 @@ and is pulled in by nothing. A caller then says what the service needs:
 | `limits` | `MemoryMax=`, `TasksMax=`, `CPUQuota=`, and `TimeoutStartSec=` — a number not nought and `s`, `min`, `h` or `d`, for a oneshot, which systemd otherwise waits for without end; `files`, `LimitNOFILE=` soft and hard alike, refused at or below systemd's own 1024, which it would raise nothing above -- the [ssh](ssh.md) host key agent's, a connection for each of `sshd`'s; and `unswapped`, `MemorySwapMax=0`, `MemoryZSwapMax=0` and `LimitCORE=0`, for a service whose memory holds a secret a swapped page or a core dump would leave on a device root reads -- the same agent's key, the keyring's vault |
 | `after`, `wants`, `requires`, `wanted_by` | Ordering and what pulls it in; nothing in `wanted_by` means nothing starts it, which is right for a unit a timer or socket activates |
 | `early` | `DefaultDependencies=no`: a unit that runs before the local file systems are mounted, as what they are mounted from has to — a pool's import — ordered by `after` and `before`, and by the two of systemd's default dependencies it keeps, `Conflicts=` and `Before=shutdown.target` (`systemd.special(7)`): a shutdown ends it where it runs and cancels it where it is still to start, so that none starts while the machine stops |
-| `conditions` | What systemd asks before it starts it, each a condition's directive and what it checks (`Checked`): `Literal(value)`, said as it is, a `%` doubled so that no specifier is read; or `AroundMachineId(before, after)`, a path with the machine's ID between the two, said with systemd's `%m` -- the [journal](journal.md)'s sealing unit asks for no escrow in `/var/log/journal/%m/`. A directive that is no condition, or a value systemd would read otherwise, is refused |
-| `standard_error` | `Journal`, or `JournalAndConsole`: what it says on standard error goes to the console as well (`StandardError=journal+console`): a word that has to leave the machine as it is said -- the SHA-256 of the [journal](journal.md)'s escrow. A unit that halts the machine says its reason there in any case |
+| `conditions` | What systemd asks before it starts it, each a condition's directive and the value it checks, said as it is, a `%` doubled so that no specifier is read. A directive that is no condition, or a value systemd would read otherwise, is refused |
+| `standard_error` | `Journal`, or `JournalAndConsole`: what it says on standard error goes to the console as well (`StandardError=journal+console`): a word that has to leave the machine as it is said -- why the [SSH host key](ssh.md) is not kept sealed to the TPM. A unit that halts the machine says its reason there in any case |
 | `exception` | The one named case that cannot run under the baseline — see below |
 | `accepting` | The connections systemd accepts for it (`Accepting`): it is written as the template `<name>@.service`, an instance for each connection, beside a `.socket` unit of its name with `Accept=yes`, `MaxConnections=` its `connections`, enabled for `sockets.target`. Where it listens (`Address`): `Port { port, per_source }`, a TCP port on every address of the machine's -- the [firewall](firewall.md) says from where -- `MaxConnectionsPerSource=`, `NoDelay=yes`, `KeepAlive=yes`; or `Path { path, account }`, a socket under `/run`, `SocketUser=` and `SocketGroup=` the account, `SocketMode=0600`, `DirectoryMode=0755`. Where what it says goes (`Answers`): `OverTheConnection`, its standard output back to whoever connected and its errors to the journal, or `InTheJournal`, both to the journal, for one that speaks over the connection itself; its input is the connection (`StandardInput=socket`). Refused beside `listening` -- one socket, one way -- and for no connection at all, port 0, a limit per source of none or above the whole, a path outside `/run` or one a unit would read otherwise, and an account that is no account's name |
 | `commands` | The steps of a oneshot that runs several, in order, a `Command` each: `ExecStart=` a line each, each run to its end before the next; with them `start` is empty. A `Command` is its words, `may_fail` (`-`: its failing fails nothing, and the next step runs) and `outside` -- run outside the unit's confinement (`+`), for one of the closed list of reasons `Outside` names, said in the unit on the line above it: `AsksTheManager` (`systemctl` reaching systemd's private socket), `AsksTheClock` (`chronyc`, which `ProtectClock=` and a confined `/run` keep from chrony), `ReadsTheBootLoader` (the firmware's variables and the ESP). `+` runs a command as root whatever the unit's user, so `outside` is refused but for a unit of root's; never a way to lift one directive. A program not named by its path refused |
@@ -317,9 +317,6 @@ What is **deliberately absent** ([§12](../../CONTRIBUTING.md#two-directives-dec
     the [backup](backup.md)'s check): ZFS gives a new filesystem's root to
     the uid that makes it, which must be root's, never a uid the next
     service is given.
-  - `Root::JournalSealing` -- what makes the journal's sealing key at the
-    machine's first start ([journal](journal.md), Q-439): journald, which is
-    root, reads it, and nobody else may.
   - `Root::HostKey` -- what keeps the SSH host key sealed to the TPM on the
     ESP ([ssh](ssh.md), decision 0065): the key and its sealed copy are
     root's, and `systemd-creds` works as root alone.
@@ -345,7 +342,7 @@ What is **deliberately absent** ([§12](../../CONTRIBUTING.md#two-directives-dec
   made through [account](account.md).
 - **A way to lift a directive.** The exceptions are a closed list of *cases*,
   each writing into the unit what was lifted and why
-  ([§15](../../CONTRIBUTING.md#15-exceptions), items 6 and 13). A caller names
+  ([§15](../../CONTRIBUTING.md#15-exceptions), item 6). A caller names
   the case, never the directive -- three cases today:
   - `Exception::Browser` (Q-109), each part measured — Chromium does not start
     without it: `MemoryDenyWriteExecute` and `ProcSubset` lifted, because it
@@ -354,11 +351,6 @@ What is **deliberately absent** ([§12](../../CONTRIBUTING.md#two-directives-dec
     lifted, the three its sandbox confines each page in; and `chroot` allowed
     beyond `@system-service`, which the sandbox shuts each page out of the file
     system with.
-  - `Exception::JournalSealing` (Q-439), measured -- no key is made without
-    it: `ProcSubset` lifted for `atomos-journal-seal` alone, because
-    `journalctl --setup-keys` reads the boot ID from
-    `/proc/sys/kernel/random/boot_id`. Nothing else: `/proc/sys` stays
-    read-only to it, and it runs once, to its end, with no socket.
   - `Exception::PacketFilter` (decision 0086): `bpf` allowed beyond
     `@system-service` -- the one call that loads the XDP program, makes its
     maps and attaches it -- and nothing lifted.
@@ -466,7 +458,6 @@ written there without either breaks it.
 | `a_held_snapshot_is_mounted_while_its_maker_runs_and_needed_and_enabled_by_nothing`, `a_held_mount_that_cannot_be_said_is_refused` | L1 | A held snapshot's and dataset's mount: bound to its maker, stopped when unneeded, root's directories, no `[Install]` and no link; a relative path, a name that is neither a dataset nor a snapshot, a holder that is no unit and an option that is not one refused |
 | `systemd_verifies_a_held_snapshot_s_mount_and_the_unit_that_takes_it` | oracle | `systemd-analyze verify` loads the held mount and the standing unit it is bound to |
 | `a_browser_is_a_case_with_three_differences_and_one_call_more` | L1 | The browser's case lifts `MemoryDenyWriteExecute` and `ProcSubset`, narrows `RestrictNamespaces` to `user pid net`, adds `chroot` right after the baseline's call set, says so, and every other directive stays |
-| `the_journal_s_sealing_is_a_case_with_one_difference_and_no_call_more` | L1 | The journal's sealing case lifts `ProcSubset` alone, says why in the unit, adds no call, and every other directive stays |
 | `a_session_on_a_console_is_the_console_s_and_logind_s` | L1 | A session writes its PAM service, its console and everything around it, makes its getty make way, opens only its console of all devices — the render node beside it when granted — and gets `AF_UNIX AF_NETLINK` with whatever its network allows |
 | `a_mount_is_named_as_systemd_names_its_path_and_where_matches_it` | L1 | Dashes, a leading dot, characters beyond ASCII, doubled slashes and `.` are named as systemd names them, and `Where=` is the path the name says |
 | `a_mount_that_cannot_be_said_is_refused_and_nothing_is_written` | L1 | A relative path, `..`, something that is not a device, `%`, a line break, a trailing space or backslash, and an option with a comma, a space or nothing in it |

@@ -1438,12 +1438,12 @@ check_dependency_direction() {
         # And an error made text, said with every cause under it (§5d rule
         # 39): a leaf. And the response policy zones and the fetcher's
         # settings, written by the threats module as the fetcher reads them
-        # (decision 0089). And the keys the journal's verification key is
-        # escrowed to, written as the keyring's escrow reads them (Q-439).
-        # And the XDP program's sources, which the ingress module compiles,
-        # and the names its unit and loader share (decision 0086). And the
-        # journal shipper's settings, written by the telemetry module as the
-        # shipper reads them (roadmap M7.5).
+        # (decision 0089). And the project's SSH host certificates and
+        # revocation list, written as the vault's ssh module reads them
+        # (decision 0268). And the XDP program's sources, which the ingress
+        # module compiles, and the names its unit and loader share (decision
+        # 0086). And the journal shipper's settings, written by the
+        # telemetry module as the shipper reads them (roadmap M7.5).
         # And a package's two tar archives, written by the one tar writer in
         # ustar, which dpkg reads (decision 0135). And where the wake
         # broker's socket is, which the desktop's units name (decision 0138).
@@ -9221,15 +9221,6 @@ oracle_groups() {
         # carries the keyring's libraries.
         "atomos-modules:/usr/sbin/pwck /usr/sbin/grpck unshare:shadow_s_own_checkers"
         "atomos-modules:/usr/lib/systemd/systemd-journald unshare:journald_reads_the_drop_ins"
-        # The journal sealed by journald with the key journalctl makes and
-        # the keyring escrows, verified by atomos and by journalctl with the
-        # key an administrator opens, and refused by both once a sealed file
-        # is changed (Q-439).
-        "atomos-keyring:journalctl /usr/lib/systemd/systemd-journald unshare:journalctl_"
-        # atomos's own verifier of a sealed journal held to journalctl's
-        # over every file journald seals and every change to one (decision
-        # 0095).
-        "atomos-vault:journalctl /usr/lib/systemd/systemd-journald unshare timeout:journalctl_agrees_"
         # The project's SSH host certificates and revocation list as atomos
         # writes them, read by ssh-keygen, and a host taken by its
         # certificate -- re-keyed too -- and a foreign or revoked key refused,

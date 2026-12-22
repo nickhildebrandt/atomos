@@ -16,8 +16,6 @@ acknowledge:
     because: the office example has no hub; the studio's shows a site whose hub pulls its machines
   - warning: unbuilt-tpm-staging
     because: atomos Setup seals the vault to the TPM once it is built (M8.24); until then the image is built and tested
-  - warning: unbuilt-journal-sealing
-    because: the journal is sealed once the keyring escrows its key, and is kept unsealed until then
 
 keyboard: de
 locale: de_DE.UTF-8

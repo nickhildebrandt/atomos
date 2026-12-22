@@ -463,7 +463,7 @@ impl Vault {
         })
     }
 
-    /// The [`Anchor`] it keeps; none for an escrow, which keeps none.
+    /// The [`Anchor`] it keeps; none for one made and not anchored yet.
     ///
     /// # Errors
     ///
@@ -1027,7 +1027,7 @@ mod tests {
             .collect();
         let mut vault = Vault::create(&publics).expect("made");
         vault.put("isp", &secret("hunter2")).expect("put");
-        // One that keeps none, as an escrow, reads as one.
+        // One made and not anchored yet reads as one that keeps none.
         let before = vault.written().expect("written");
         assert_eq!(
             Vault::open(&before, &held[0])

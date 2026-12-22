@@ -58,9 +58,7 @@ const VAULTED: &str = "networks:\n  - network: wan\n    pppoe:\n      \
                        - name: data\n    disks: 1\n    mirrored: false\n    \
                        datasets:\n      - name: home\n        path: /srv/home\n\
                        vault:\n  unlock: passphrase\nacknowledge:\n  - warning: data-without-backup\n    \
-                       because: a test's machine, whose pool keeps nothing\n  - warning: \
-                       unbuilt-journal-sealing\n    because: a test's machine, whose journal \
-                       nobody reads\n";
+                       because: a test's machine, whose pool keeps nothing\n";
 
 /// A test, given the directory it may work in.
 type Test = fn(&Path);

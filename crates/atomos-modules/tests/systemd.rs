@@ -15,9 +15,8 @@ use atomos_modulekit::rootfs::{Content, Rootfs};
 use atomos_modulekit::sandbox::Refusing;
 use atomos_modulekit::sources::Sources;
 use atomos_modules::systemd::{
-    self, Backoff, Capability, Changed, Checked, Device, Directories, Exception, Kind, Limits,
-    Mount, Network, Output, Recovery, Restart, Root, Service, Stopped, SystemCalls, Timer, User,
-    Watch,
+    self, Backoff, Capability, Changed, Device, Directories, Exception, Kind, Limits, Mount,
+    Network, Output, Recovery, Restart, Root, Service, Stopped, SystemCalls, Timer, User, Watch,
 };
 
 use common::units::{PACKAGED_KEYGEN, directives, plain, unit_of};
@@ -296,10 +295,7 @@ fn everything_a_rich_caller_needs_reaches_the_unit() {
         wants: vec!["network-online.target".to_owned()],
         requires: vec!["nginx.service".to_owned()],
         part_of: vec!["nginx.service".to_owned()],
-        conditions: vec![(
-            "ConditionVirtualization".to_owned(),
-            Checked::Literal("kvm".to_owned()),
-        )],
+        conditions: vec![("ConditionVirtualization".to_owned(), "kvm".to_owned())],
         credentials: vec![("secret".to_owned(), "/run/atomos-keyring/give".to_owned())],
         ..plain()
     }
@@ -1235,24 +1231,19 @@ fn systemd_reads_every_field_the_way_it_was_written() {
 /// disks and the right to administer alone, and the ESP's directory to
 /// write.
 fn root_shapes() -> Vec<Service> {
-    [
-        Root::Storage,
-        Root::JournalSealing,
-        Root::HostKey,
-        Root::VaultPassphrase,
-    ]
-    .into_iter()
-    .enumerate()
-    .map(|(n, case)| Service {
-        user: User::Root(case),
-        capabilities: vec![Capability::Administer],
-        devices: vec![Device::Zfs, Device::Disks],
-        writable: vec!["-/efi/EFI/atomos".to_owned()],
-        early: true,
-        kind: Kind::Standing,
-        ..Service::new(format!("root{n}"), "One shape").running(&["/usr/bin/true", "-x"])
-    })
-    .collect()
+    [Root::Storage, Root::HostKey, Root::VaultPassphrase]
+        .into_iter()
+        .enumerate()
+        .map(|(n, case)| Service {
+            user: User::Root(case),
+            capabilities: vec![Capability::Administer],
+            devices: vec![Device::Zfs, Device::Disks],
+            writable: vec!["-/efi/EFI/atomos".to_owned()],
+            early: true,
+            kind: Kind::Standing,
+            ..Service::new(format!("root{n}"), "One shape").running(&["/usr/bin/true", "-x"])
+        })
+        .collect()
 }
 
 /// A service of each way it is started again but always's, which the first
@@ -1273,14 +1264,13 @@ fn restart_shapes() -> Vec<Service> {
     .collect()
 }
 
-/// Each case the baseline names an exception for: a browser, the journal's
-/// sealing, and what loads a packet filter, which reaches the machine's interfaces with no
-/// socket and holds the two capabilities that load and attach it.
+/// Each case the baseline names an exception for: a browser, and what loads
+/// a packet filter, which reaches the machine's interfaces with no socket
+/// and holds the two capabilities that load and attach it.
 fn excepted_shapes() -> Vec<Service> {
     let program = |name: &str| Service::new(name, "One shape").running(&["/usr/bin/true", "-x"]);
     vec![
         program("browser").excepted(Exception::Browser),
-        program("sealing").excepted(Exception::JournalSealing),
         Service {
             capabilities: vec![Capability::LoadPrograms, Capability::ManageNetwork],
             ..program("filter")
@@ -1402,23 +1392,20 @@ fn every_shape() -> Vec<Service> {
 }
 
 /// Units asked something before they start: a value as it is, started
-/// before another; and a path of the machine's own ID, whose standard error
-/// goes to the console as well.
+/// before another; and a path, whose standard error goes to the console as
+/// well.
 fn conditioned_shapes() -> Vec<Service> {
     let program = |name: &str| Service::new(name, "One shape").running(&["/usr/bin/true", "-x"]);
     vec![
         Service {
-            conditions: vec![(
-                "ConditionVirtualization".to_owned(),
-                Checked::Literal("kvm".to_owned()),
-            )],
+            conditions: vec![("ConditionVirtualization".to_owned(), "kvm".to_owned())],
             before: vec!["chrony.service".to_owned()],
             ..program("conditioned")
         },
         Service {
             conditions: vec![(
                 "ConditionPathExists".to_owned(),
-                Checked::AroundMachineId("!/var/log/journal/".to_owned(), "/x".to_owned()),
+                "!/var/lib/atomos-shape/x".to_owned(),
             )],
             standard_error: Output::JournalAndConsole,
             ..program("machined")

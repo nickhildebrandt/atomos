@@ -9,10 +9,10 @@
 //! the standard's words -- with the standing exceptions a constraint outside
 //! atomos dictates. Every other module here is what a crate asks for in its
 //! stead: a [`digest`], [`random`] bytes, a [`seal`], a key from a
-//! [`password`] or from another key ([`mod@derive`]), a [`mac`], the keys
-//! journald seals its journal with ([`fsprg`]), CHAP's response a PPPoE
-//! line's concentrator dictates ([`chap`]), the Secret Service API's
-//! encrypted transfer of a secret ([`secret_service`]), the key that signs
+//! [`password`] or from another key ([`mod@derive`]), a [`mac`], CHAP's
+//! response a PPPoE line's concentrator dictates ([`chap`]), the Secret
+//! Service API's encrypted transfer of a secret ([`secret_service`]), the
+//! key that signs
 //! SSH's certificates ([`ssh`]), a [`tls`]
 //! client -- or the TLS server a test stands up for one to ask -- and the
 //! socket TLS is made over, which no signal interrupts
@@ -39,7 +39,6 @@ pub mod base64;
 pub mod chap;
 pub mod derive;
 pub mod digest;
-pub mod fsprg;
 pub mod mac;
 pub mod password;
 pub mod policy;

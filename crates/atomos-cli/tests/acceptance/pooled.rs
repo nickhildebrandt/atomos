@@ -3,18 +3,15 @@
 //! A machine with a pool (decision 0054, M19.2, M19.4): OpenZFS built for
 //! the image's kernel and signed with the db key loads under Secure Boot,
 //! and the pool the first start creates is imported and mounted by the
-//! image's own units. And its journal, kept on the pool, is sealed (Q-439):
-//! an administrator verifies it with the key the machine escrowed to them,
-//! and a file changed after it was sealed fails.
+//! image's own units. And its journal, kept on the pool, outlives a restart
+//! of journald there, and each person reads the entries of their own
+//! programs (Q-557).
 
 use std::path::{Path, PathBuf};
 
 use atomos_qemu::machine;
-use atomos_secret::SecretBox;
 use atomos_testkit::qemu::{Machine, asked, booted_from, card, credential, described, plain};
 use atomos_testkit::timeout::Timeout;
-use atomos_vault::administrator::PrivateKey;
-use atomos_vault::sealing::{self, ESCROW};
 
 use super::booted::{
     every_claim_it_makes_about_itself, it_handed_over, nothing_failed_to_start, tail,
@@ -202,28 +199,6 @@ pub(crate) fn loads_the_openzfs_its_build_signed(at: &Path) {
     drop(machine);
 }
 
-/// That the sealed journal verified (`passed`, journalctl having said
-/// `answered`) -- and where it did not, what moved the machine's clock this
-/// boot, for a seal that failed on the order of its entries ("Older entry
-/// after newer tag", 2026-12-18, four runs, no evidence kept): chrony's
-/// steps and journald's own lines -- a time jump it rotated on -- each with
-/// the wall clock and the monotonic one, and the clock's state now.
-fn verified_or_accounted(passed: bool, answered: &str, port: u16, root: &Path) {
-    assert!(
-        passed,
-        "the sealed journal did not verify:\n{answered}\n{}",
-        logged_in_as(
-            "root",
-            port,
-            root,
-            "journalctl --boot --no-pager --output=short-monotonic --unit=chrony.service \
-         --unit=systemd-journald.service; journalctl --boot --no-pager --output=short-full \
-         --unit=chrony.service --lines=20; chronyc -n tracking; timedatectl",
-        )
-        .1
-    );
-}
-
 /// What `script` says, run by root on the machine through `port` with
 /// `root`'s key, held to have run.
 pub(crate) fn as_root(port: u16, root: &Path, script: &str) -> String {
@@ -232,334 +207,84 @@ pub(crate) fn as_root(port: u16, root: &Path, script: &str) -> String {
     said
 }
 
-/// The pooled machine built in `at`, its journal sealed (Q-439, decision
-/// 0083): the claims `journal:sealed` and
-/// `journal:sealing_key_never_snapshotted` held at its first start; the escrow
-/// beside the journal held to the SHA-256 its console showed then -- the
-/// record off the machine -- and opened by the administrator the project
-/// admits, off the machine, with the key `atomos admin init` made; and
-/// `journalctl` on the machine -- the oracle -- verifying every file put
-/// away with the key it gives back, each sealed to its last entry and
-/// continuously. Then the breakers, where only the seal notices: in a copy
-/// of a file put away, an entry's time a microsecond off, which
-/// `journalctl` still reads, fails at the tag that seals it; and a key of
-/// another pair verifies nothing. Last, a copy of the journal's directory
-/// verified off the machine by `atomos journal verify` (decisions 0093 and
-/// 0095), and a copy holding the changed file failing it.
+/// What the machine reached through `port` as root by `root`'s key reads
+/// of the lines `atomos-claim` wrote to the journal kept on its pool.
+fn read_from_the_pool(port: u16, root: &Path) -> String {
+    as_root(
+        port,
+        root,
+        "journalctl --directory=/var/log/journal --quiet --output=cat --identifier=atomos-claim",
+    )
+}
+
+/// Waits, within [`Timeout::Start`], until the journal kept on the pool of
+/// the machine reached through `port` holds `line` -- journald reads a
+/// program's stream after the program has gone on -- and fails naming what
+/// it read last.
+fn kept_on_the_pool(port: u16, root: &Path, line: &str) {
+    let deadline = std::time::Instant::now() + Timeout::Start.duration();
+    loop {
+        let read = read_from_the_pool(port, root);
+        if read.lines().any(|kept| kept == line) {
+            return;
+        }
+        assert!(
+            std::time::Instant::now() < deadline,
+            "the journal on the pool does not hold {line:?} within {:?}:\n{read}",
+            Timeout::Start.duration()
+        );
+        // A pause between reads, the time journald takes to read a stream.
+        std::thread::sleep(std::time::Duration::from_secs(1));
+    }
+}
+
+/// The pooled machine built in `at`: its journal kept on the pool, in the
+/// dataset of its own (Q-136), every claim it makes about itself holding at
+/// its first start -- who reads the journal among them (Q-557,
+/// `journal:read_by_whom`); a line written before journald is restarted
+/// still read from the pool after it, beside one written after. Nothing is
+/// asked of a seal: journald seals nothing until atomos seals the journal
+/// itself (Q-439 as amended 2026-12-22, roadmap M4.123).
 ///
 /// # Panics
 ///
 /// Where any of that is not so, naming what was found.
-pub(crate) fn seals_its_journal_against_a_changed_file(at: &Path) {
-    use atomos_testkit::sealed::{
-        Said, TAG_FAILED, another_key, header, realtime_flipped, said as oracle, verification,
-    };
+pub(crate) fn keeps_its_journal_on_the_pool_across_a_restart(at: &Path) {
     let (machine, port, root, said) = booted_on_its_pool(at);
-    // Sealed, and no copy of the key anywhere on the machine (Q-454).
-    for claim in ["journal:sealed", "journal:sealing_key_never_snapshotted"] {
-        assert!(
-            super::booted::reported(&said)
-                .iter()
-                .any(|line| line.starts_with(&format!("TESTD ok {claim} "))),
-            "{claim} was not answered:\n{}",
-            tail(&said)
-        );
-    }
-    let recorded = said
-        .lines()
-        .find_map(|line| {
-            let (_, rest) = line.split_once("SHA-256 SHA256:")?;
-            let (digest, _) = rest.split_once(',')?;
-            Some(format!("SHA256:{digest}"))
-        })
-        .unwrap_or_else(|| {
-            panic!(
-                "the console showed no SHA-256 of the escrow:\n{}",
-                tail(&said)
-            )
-        });
-    let own = "/var/log/journal/$(cat /etc/machine-id)";
-    let escrow = as_root(port, &root, &format!("cat {own}/{ESCROW}"));
-    let administrator = PrivateKey::read(
-        &std::fs::read_to_string(super::vaulted::ADMINISTRATOR_KEY).expect("the key"),
-        &SecretBox::new(PASSPHRASE.into()),
-    )
-    .expect("the administrator's key opens");
-    let key = sealing::opened(&escrow, &recorded, &administrator).expect("the escrow opens");
-
-    // The journal so far put away, sealed as it is.
+    assert!(
+        super::booted::reported(&said)
+            .iter()
+            .any(|line| line.starts_with("TESTD ok journal:read_by_whom ")),
+        "journal:read_by_whom was not answered:\n{}",
+        tail(&said)
+    );
+    assert_eq!(
+        as_root(port, &root, "findmnt -n -o SOURCE /var/log/journal").trim(),
+        "data/atomos-journal"
+    );
+    let (before, after) = (
+        "atomos-kept-before-the-restart",
+        "atomos-kept-after-the-restart",
+    );
     as_root(
         port,
         &root,
-        "echo atomos-sealed-line | systemd-cat -t atomos-claim && journalctl --sync && \
-         journalctl --rotate",
+        &format!("echo {before} | systemd-cat -t atomos-claim && journalctl --sync"),
     );
-    let listed: Vec<String> = as_root(port, &root, &format!("ls {own}/system@*.journal"))
-        .lines()
-        .map(str::to_owned)
-        .collect();
-    let every: Vec<&Path> = listed.iter().map(Path::new).collect();
-    let named: Vec<&str> = listed.iter().map(String::as_str).collect();
-    let ran = |command: Vec<String>| {
-        let words: Vec<String> = command.iter().map(|word| format!("'{word}'")).collect();
-        logged_in_as("root", port, &root, &words.join(" "))
-    };
-    let written =
-        |key: &sealing::VerificationKey| -> String { key.written().expose_secret().to_string() };
-    let (passed, answered) = ran(verification(&written(&key), &named));
-    verified_or_accounted(passed, &answered, port, &root);
-    for file in &named {
-        let shown = ran(header(file));
-        assert_eq!(
-            oracle(file, (&shown.1, shown.0), (&answered, passed)),
-            Said::Sealed { continuous: true },
-            "{file}:\n{}\n{answered}",
-            shown.1
-        );
-    }
-
-    // The breaker the seal alone notices: an entry's time a microsecond off
-    // in a copy of the first file put away -- read so by journalctl, and
-    // failed at its tag.
-    let changed = "/var/tmp/atomos-changed.journal";
-    let now = as_root(
+    kept_on_the_pool(port, &root, before);
+    as_root(
         port,
         &root,
         &format!(
-            "cp '{}' {changed} && {}",
-            every[0].display(),
-            realtime_flipped(changed)
+            "systemctl restart systemd-journald && echo {after} | systemd-cat -t atomos-claim \
+             && journalctl --sync"
         ),
     );
-    let now = now.trim();
-    let exported = as_root(
-        port,
-        &root,
-        &format!("journalctl --file={changed} --output=export | grep -a '^__REALTIME_TIMESTAMP='"),
-    );
+    kept_on_the_pool(port, &root, after);
+    let read = read_from_the_pool(port, &root);
     assert!(
-        exported
-            .lines()
-            .any(|line| line == format!("__REALTIME_TIMESTAMP={now}")),
-        "journalctl does not read the changed time {now}:\n{exported}"
+        read.lines().any(|line| line == before),
+        "the line written before the restart is gone:\n{read}"
     );
-    let (passed, answered) = ran(verification(&written(&key), &[changed]));
-    assert!(!passed, "a changed file verified:\n{answered}");
-    assert!(
-        answered.contains(TAG_FAILED),
-        "not the seal that failed it:\n{answered}"
-    );
-
-    // And a key of another pair verifies none of the files left alone.
-    let other = sealing::VerificationKey::read(&another_key(&written(&key))).expect("a key");
-    let (passed, answered) = ran(verification(&written(&other), &named));
-    assert!(!passed, "a file verified with another key:\n{answered}");
-    assert!(answered.contains(TAG_FAILED), "{answered}");
-
-    // The file journald still writes, proved to its last seal off the
-    // machine once journald sealed an entry of it -- an epoch after the
-    // rotation, which the copy waits for by what journalctl says of it.
-    let active = as_root(port, &root, &format!("ls {own}/system.journal"));
-    active_file_sealed(port, &root, active.trim(), &written(&key));
-    verified_by_the_command_line(at, (port, &root, own), (&every, changed), &recorded);
     drop(machine);
-}
-
-/// Once the file journald still writes, `active` on the machine reached at
-/// `port` as root by `root`'s key, holds an entry sealed, as journalctl on
-/// the machine -- the oracle -- says it, verifying it with `key`.
-///
-/// journalctl says a sealed file "Validated from" its first entry "to" the
-/// end of its last seal's epoch, and a file rotated a moment ago says that
-/// too: journald seals a new file's header at once, in a tag before any
-/// entry, whose epoch ends after the entries written within it (stage 3 at
-/// d03b39fa, and again here on 2026-12-16 with a span that held nothing
-/// sealed). Every later tag follows the entries written before it --
-/// journald appends one as the first entry of a new epoch is written
-/// (`journal_file_maybe_append_tag`) -- so the end it names moving past the
-/// one first said is a seal over entries that were there then. An entry is
-/// written before each question, so that the next epoch's first one comes;
-/// waited for within a boot's bound, a few epochs of a minute
-/// ([`sealing::INTERVAL`]), and failed naming what it said last.
-fn active_file_sealed(port: u16, root: &Path, active: &str, key: &str) {
-    use atomos_testkit::sealed::{Heard, Validated, heard, verification};
-    let words: Vec<String> = verification(key, &[active])
-        .iter()
-        .map(|word| format!("'{word}'"))
-        .collect();
-    let asked = format!(
-        "echo atomos-sealed-epoch | systemd-cat -t atomos-claim && journalctl --sync && {}",
-        words.join(" ")
-    );
-    let deadline = std::time::Instant::now() + Timeout::Boot.duration();
-    let mut first_said: Option<String> = None;
-    loop {
-        let (passed, said) = logged_in_as("root", port, root, &asked);
-        if let Heard::Passed(Validated {
-            span: Some((_, sealed_to)),
-            entries: true,
-            ..
-        }) = heard(active, &said, passed)
-        {
-            // Seconds as journalctl writes them, `YYYY-MM-DD HH:MM:SS`,
-            // which order as their text does.
-            match &first_said {
-                Some(first) if sealed_to > *first => return,
-                Some(_) => {}
-                None => first_said = Some(sealed_to),
-            }
-        }
-        assert!(
-            std::time::Instant::now() < deadline,
-            "journald sealed no entry of {active} within {:?}, its seal's epoch still ending \
-             at {first_said:?}:\n{said}",
-            Timeout::Boot.duration()
-        );
-        // A pause between questions, a tenth of an epoch: no bound.
-        std::thread::sleep(sealing::INTERVAL / 10);
-    }
-}
-
-/// The journal of the pooled machine built in `at`, reached at `own`
-/// through `port` as root by `root`'s key, verified off the machine by the
-/// command line (decisions 0093 and 0095): every file of `every` put away
-/// sealed, the file still written said so and listed with its span; a copy
-/// whose first file says it is still written, and a copy holding the file
-/// `changed`, failing the command; the escrow held to `recorded`.
-fn verified_by_the_command_line(
-    at: &Path,
-    (port, root, own): (u16, &Path, &str),
-    (every, changed): (&[&Path], &str),
-    recorded: &str,
-) {
-    use atomos_testkit::sealed::TAG_FAILED;
-    // And off the machine, by the command line (decisions 0093 and 0095):
-    // the journal's directory copied, the escrow with it, and verified by
-    // atomos itself, no journalctl run -- every file put away sealed, the
-    // one journald writes proved to its last seal and its entries after it
-    // said apart; then a copy holding the changed file fails the command,
-    // whatever it is named and whatever its header's state says.
-    let copy = at.join("journal-copy");
-    copied_off(port, root, own, &copy, &[]);
-    let (code, said) = verified_off_the_machine(at, &copy, recorded);
-    assert_eq!(code, Some(0), "the copy did not verify:\n{said}");
-    for file in every {
-        let name = file.file_name().expect("a name").to_string_lossy();
-        assert!(
-            said.contains(&format!(
-                "{name}: sealed without a gap from its first entry to its last"
-            )),
-            "{name} was not verified sealed:\n{said}"
-        );
-    }
-    assert!(
-        said.contains("system.journal: still being written; sealed: "),
-        "{said}"
-    );
-    // Listed in the summary with what of it is proved, and the verifier
-    // said as atomos's own: read as words, the table's borders left out,
-    // as a cell wraps its text where the terminal's width ends it.
-    let read: Vec<&str> = said
-        .split_whitespace()
-        .filter(|word| *word != "\u{2502}")
-        .collect();
-    let read = read.join(" ");
-    for shown in [
-        "Still written",
-        "system.journal, sealed: ",
-        "no journalctl run",
-    ] {
-        assert!(read.contains(shown), "{shown} is not said:\n{said}");
-    }
-    // The changed file under the name of a file journald writes, its state
-    // set to say it is still written -- name and state are the machine's
-    // to choose, outside the seal -- fails at its tag all the same.
-    let set_online = at.join("journal-set-online");
-    copied_off(
-        port,
-        root,
-        own,
-        &set_online,
-        &[(changed, "user-4242.journal")],
-    );
-    let renamed = set_online.join("user-4242.journal");
-    let mut bytes = std::fs::read(&renamed).expect("the copy");
-    bytes[16] = 1;
-    std::fs::write(&renamed, bytes).expect("written");
-    let (code, said) = verified_off_the_machine(at, &set_online, recorded);
-    assert_eq!(
-        code,
-        Some(4),
-        "a changed file, renamed, did not fail:\n{said}"
-    );
-    assert!(
-        said.contains("user-4242.journal: ") && said.contains(TAG_FAILED),
-        "not the seal that failed it:\n{said}"
-    );
-    let changed_copy = at.join("journal-changed");
-    copied_off(
-        port,
-        root,
-        own,
-        &changed_copy,
-        &[(changed, "system@changed.journal")],
-    );
-    let (code, said) = verified_off_the_machine(at, &changed_copy, recorded);
-    assert_eq!(
-        code,
-        Some(4),
-        "a copy with a changed file did not fail:\n{said}"
-    );
-    assert!(
-        said.contains("system@changed.journal: ") && said.contains(TAG_FAILED),
-        "not the seal that failed it:\n{said}"
-    );
-}
-
-/// The journal's directory `own` on the machine copied into `copy` -- the
-/// escrow and every file of the journal -- and each of `more`, a file on
-/// the machine, under a name of its own; through `port`, root by `root`'s
-/// key.
-fn copied_off(port: u16, root: &Path, own: &str, copy: &Path, more: &[(&str, &str)]) {
-    std::fs::create_dir_all(copy).expect("a directory for the copy");
-    let listed = as_root(port, root, &format!("cd {own} && ls -1 {ESCROW} *.journal"));
-    let files = listed
-        .lines()
-        .map(str::trim)
-        .filter(|name| !name.is_empty())
-        .map(|name| (format!("{own}/{name}"), name.to_owned()));
-    let more = more
-        .iter()
-        .map(|(path, name)| ((*path).to_owned(), (*name).to_owned()));
-    for (path, name) in files.chain(more) {
-        let encoded = as_root(port, root, &format!("base64 -w0 {path}"));
-        let bytes = atomos_cryptography::base64::decode(encoded.trim())
-            .unwrap_or_else(|error| panic!("{path} in base64: {}", atomos_error::said(&error)));
-        std::fs::write(copy.join(name), bytes).expect("copied");
-    }
-}
-
-/// What `atomos journal verify` said of the copy at `copy` of the pooled
-/// machine's journal built in `at`, its escrow held to `recorded`, the
-/// administrator's passphrase typed: the code it exited with, and what it
-/// said.
-fn verified_off_the_machine(at: &Path, copy: &Path, recorded: &str) -> (Option<i32>, String) {
-    let out = crate::common::atomos(crate::common::released::alone())
-        .env("ATOMOS_ADMIN_KEY", super::vaulted::ADMINISTRATOR_KEY)
-        .args(["journal", "verify"])
-        .args([at.join("pooled.atomos.yaml").as_os_str()])
-        .args(["--from".as_ref(), copy.as_os_str()])
-        .args(["--escrow-sha256", recorded])
-        .stdin(format!("{PASSPHRASE}\n"))
-        .timeout(Timeout::Start)
-        .output()
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    let said = format!(
-        "{}{}",
-        String::from_utf8_lossy(&out.stdout),
-        String::from_utf8_lossy(&out.stderr)
-    );
-    // The transcript the documentation shows (docs/cli.md).
-    eprintln!("atomos journal verify of {}:\n{said}", copy.display());
-    (out.status.code(), said)
 }

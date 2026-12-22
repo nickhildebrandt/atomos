@@ -7,8 +7,8 @@
 //! from where the [`Cursor`] says the receiver has them to.
 //!
 //! **The journal is the buffer.** Nothing is copied aside while the
-//! receiver is away: the entries wait in journald's files, sealed where the
-//! journal is, and are read again from the cursor once it is back. What a
+//! receiver is away: the entries wait in journald's files, and are read
+//! again from the cursor once it is back. What a
 //! machine keeps of its journal -- the days `journal.keep` says, journald's
 //! share of the pool, 64 MiB in memory -- is how long an outage can last
 //! before journald removes an entry nobody shipped; that loss is counted
@@ -409,7 +409,7 @@ mod tests {
     /// reading of the format, apart from the reader's, so that a mistake in
     /// one is not the other's too.
     pub(in crate::journal) mod forging {
-        pub(in crate::journal) use atomos_testkit::sealed::{
+        pub(in crate::journal) use atomos_testkit::journal_files::{
             ACTIVE, ARCHIVED, RESTARTED, UNSEALED, WIDE,
         };
 

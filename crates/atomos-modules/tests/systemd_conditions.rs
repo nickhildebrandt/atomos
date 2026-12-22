@@ -1,42 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! What a unit asks before it starts: the conditions of a service this
-//! module writes -- a value as it is, a `%` doubled, or a path of the
-//! machine's own ID through systemd's `%m` -- and those it lays over a unit
-//! a package shipped, in a drop-in that resets them first. And where a
-//! service's standard error goes.
+//! module writes -- a value as it is, a `%` doubled -- and those it lays
+//! over a unit a package shipped, in a drop-in that resets them first. And
+//! where a service's standard error goes.
 
 mod common;
 
 use atomos_modulekit::rootfs::Rootfs;
-use atomos_modules::systemd::{self, Checked, Conditions, Output, Service};
+use atomos_modules::systemd::{self, Conditions, Output, Service};
 
 use common::units::{PACKAGED_KEYGEN, directives, plain, unit_of};
 
 #[test]
-fn a_condition_says_a_percent_as_it_is_and_the_machine_s_id_as_systemd_s_specifier() {
-    // A `%` in a value is no specifier, doubled; the machine's ID is `%m`,
-    // which systemd fills in as it loads the unit -- around it, a `%` is
-    // still doubled.
+fn a_condition_says_a_percent_as_it_is() {
+    // A `%` in a value is no specifier: doubled.
     let service = Service {
-        conditions: vec![
-            (
-                "ConditionPathExists".to_owned(),
-                Checked::Literal("/srv/50%".to_owned()),
-            ),
-            (
-                "ConditionPathExists".to_owned(),
-                Checked::AroundMachineId("!/var/log/%journal/".to_owned(), "/a%b".to_owned()),
-            ),
-        ],
+        conditions: vec![("ConditionPathExists".to_owned(), "/srv/50%".to_owned())],
         ..plain()
     };
     let unit = unit_of(&service);
     assert!(unit.contains("\nConditionPathExists=/srv/50%%\n"), "{unit}");
-    assert!(
-        unit.contains("\nConditionPathExists=!/var/log/%%journal/%m/a%%b\n"),
-        "{unit}"
-    );
     // Said nowhere else, and nothing on the console.
     assert!(!unit.contains("StandardError="), "{unit}");
 }
@@ -68,7 +52,7 @@ fn a_condition_a_unit_cannot_say_is_refused() {
         ),
     ] {
         let service = Service {
-            conditions: vec![(directive.to_owned(), Checked::Literal(value.to_owned()))],
+            conditions: vec![(directive.to_owned(), value.to_owned())],
             ..plain()
         };
         let mut rootfs = Rootfs::new();

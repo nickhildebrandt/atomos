@@ -112,29 +112,6 @@ fn the_early_key_opens_the_journal_s_dataset_and_the_runtime_vault_s() {
     );
     // A plain first pool has no early key.
     assert_eq!(early("passphrase", false), Vec::<String>::new());
-    // A sealed journal's sealing key is read as journald moves the journal
-    // onto the pool, before the vault opens: its dataset has the early key
-    // too (Q-439).
-    let mut sealed = alone(
-        "vault:\n  unlock: passphrase\npools:\n  - name: data\n    disks: 1\n    \
-         mirrored: false\n    encrypted: true\n    datasets:\n      - name: srv\n        \
-         path: /srv\n",
-    )
-    .expect("should parse");
-    sealed.recipients = vec![
-        atomos_vault::administrator::PrivateKey::generate()
-            .and_then(|key| key.public())
-            .expect("a key"),
-    ];
-    assert!(sealed.seals_its_journal());
-    assert_eq!(
-        sealed.early_datasets(),
-        [
-            "data/atomos-journal",
-            "data/atomos-journal-sealing",
-            "data/atomos-keyring"
-        ]
-    );
 }
 
 #[test]

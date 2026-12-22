@@ -15,8 +15,8 @@ use atomos_node::otlp::{self, Value};
 use atomos_node::program::{CURSOR, Https, Round, Shipper};
 use atomos_node::records::{Machine, UID};
 use atomos_node::shipping;
+use atomos_testkit::journal_files::{ARCHIVED, UNSEALED, WIDE};
 use atomos_testkit::received::Received;
-use atomos_testkit::sealed::{ARCHIVED, UNSEALED, WIDE};
 use atomos_vault::authority::{Issued, Root};
 
 /// A project's internal CA, its receiver's certificate and a machine's.
