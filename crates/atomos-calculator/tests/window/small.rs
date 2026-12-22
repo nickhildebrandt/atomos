@@ -346,3 +346,35 @@ pub(crate) fn fitted_to_its_content() {
     assert_eq!(window.height(), 500, "kept, in the programming view");
     window.destroy();
 }
+
+/// A window opens at the height it settles at, in every view it can be
+/// opened in: the height it asks for as it is mapped is the one its first
+/// frame is drawn at, and the frame a compositor places it by -- centred,
+/// as atomos's and Mutter's place a new window. One that took another
+/// height a frame later stood off the centre by half the difference, or
+/// not, as the frames fell. The defect (develop 6843dfc89's effect lane,
+/// effectred's cause G): a Basic window asked for its content's height
+/// before its parts had taken the style of its width, 12 higher than they
+/// then needed, and was drawn 6 above its place.
+pub(crate) fn opens_at_its_settled_height() {
+    for view in View::ALL {
+        let word = view.word();
+        let window = Window::new(&registered(), &fresh_settings(), &Session::detached());
+        // As the command line's `--view` opens it.
+        window.show_view(Some(view));
+        let asked = std::rc::Rc::new(std::cell::Cell::new(None));
+        window.connect_map(glib::clone!(
+            #[strong]
+            asked,
+            move |window| asked.set(Some(window.default_height()))
+        ));
+        shown(&window);
+        assert_eq!(window.height(), content_height(&window), "{word}: settled");
+        assert_eq!(
+            asked.get(),
+            Some(window.height()),
+            "{word}: as it was mapped"
+        );
+        window.destroy();
+    }
+}

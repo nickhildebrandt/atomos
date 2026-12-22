@@ -98,9 +98,7 @@ impl Window {
     ) -> Self {
         let window = Self::empty(Some(application.upcast_ref()), settings, session);
         window.open_tab(&Worksheet::default());
-        let width = default_width(window.view());
-        window.set_default_width(width);
-        window.follow_content(width);
+        window.set_default_width(default_width(window.view()));
         window
     }
 
@@ -666,11 +664,11 @@ impl Window {
     }
 
     /// Gives the window its content's height while the person has not
-    /// sized it: the content's natural height at `width`, taken before a
-    /// new window is first shown at its view's width, and after every
-    /// layout of a window still of its content's height, at the width it
-    /// was laid out at -- a view chosen among them. A window the person
-    /// sized, or one the session opened at its kept size, keeps its
+    /// sized it: the content's natural height at `width`, taken as a window
+    /// is mapped, at the width it opens at ([`Self::fit_as_mapped`]), and
+    /// after every layout of a window still of its content's height, at the
+    /// width it was laid out at -- a view chosen among them. A window the
+    /// person sized, or one the session opened at its kept size, keeps its
     /// height, and its keys scroll where they need more (`keys`).
     ///
     /// After every layout, since the parts take the style and the
@@ -694,6 +692,31 @@ impl Window {
             self.imp().fitted.set(Some(natural));
             self.set_default_height(natural);
         }
+    }
+
+    /// Gives a window the person has not sized its content's height as it
+    /// is mapped, before its first frame, at the width it opens at -- its
+    /// view's, the command line's among them, or, for a window a tab was
+    /// moved into, which has none of its own, its natural width, at which
+    /// GTK opens it: laid out once there, as its first frame will be, its
+    /// parts take that width's style -- the clamp's size class, which sets
+    /// the display's margins, and the breakpoint that folds the history
+    /// pane -- and the window takes their height in that layout
+    /// ([`Self::follow_content`]). Measured before, the Basic window asked
+    /// for 12 more than its parts then needed, was drawn at that height in
+    /// its first frame and refitted in the next: a compositor centres a
+    /// window by its first frame, so it stood 6 above its place, or not, as
+    /// the frames fell (effectred's cause G).
+    pub(super) fn fit_as_mapped(&self) {
+        if !self.untouched() {
+            return;
+        }
+        let width = match self.default_width() {
+            width if width > 0 => width,
+            _ => self.measure(gtk::Orientation::Horizontal, -1).1,
+        };
+        let (_, natural, _, _) = self.measure(gtk::Orientation::Vertical, width);
+        self.allocate(width, natural, -1, None);
     }
 
     /// Whether the window is as high as it last took from its content, or,

@@ -140,6 +140,14 @@ impl Window {
 impl ObjectImpl for Window {}
 
 impl WidgetImpl for Window {
+    // Once mapped: laid out before, unmapped, its breakpoint's change
+    // left libadwaita restoring a focus it took as lost, and the display's
+    // focus moved on to the next key once the window was mapped.
+    fn map(&self) {
+        self.parent_map();
+        self.obj().fit_as_mapped();
+    }
+
     fn size_allocate(&self, width: i32, height: i32, baseline: i32) {
         self.parent_size_allocate(width, height, baseline);
         self.obj().follow_content(width);
