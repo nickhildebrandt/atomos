@@ -7,6 +7,7 @@
 use std::net::Ipv4Addr;
 use std::time::Duration;
 
+use super::dhcp::Runner;
 use super::{ECHO, Prober, port, run};
 use crate::answer::{Answer, output_within};
 
@@ -165,6 +166,92 @@ pub(super) fn answering(namespace: &str, own: Ipv4Addr, address: &str, should: b
     }
 }
 
+/// What a client sends the machine it reaches ([`reached_apart`]): a line,
+/// whose bytes the machine's kernel is to acknowledge, whatever the service
+/// makes of them.
+const SENT: &str = "atomos-reached\r\n";
+
+/// How long a client in the prober's namespace keeps a neighbour's answer
+/// against a later one, in hundredths of a second: Linux's `locktime`.
+const LOCKTIME: &str = "/proc/sys/net/ipv4/neigh/wire/locktime";
+
+impl Prober {
+    /// Whether a client on the wire the prober stands on in `network`
+    /// reaches the machine at its address there on `port` (`tcp/<port>`)
+    /// and has what it sends acknowledged (Q-492, the coordinator's decision
+    /// of 2026-12-22) -- asked as a client asks that takes the latest answer
+    /// to its question for a neighbour, as Windows and macOS do, where Linux
+    /// keeps the first for `locktime`: the namespace's `locktime` 0 for the
+    /// while, the neighbour forgotten, asked for, and a moment longer waited
+    /// than any proxy's answer waits (`proxy_delay`, 0.8 s), so that a later
+    /// answer stands. Then a connection, a line sent, and the kernel's count
+    /// of the bytes the machine acknowledged read while it lasts (`ss`'s
+    /// `bytes_acked`): a provider that answered for the machine would take
+    /// the client's packets one way through itself, the machine's answers
+    /// coming back past it, and its tracking would drop what the client
+    /// sends after the handshake -- which a scan, seeing the handshake
+    /// answered, never tells. Each step run by `runner`.
+    pub(super) fn reached_apart(&self, network: &str, port: &str, runner: Runner<'_>) -> Answer {
+        let (side, address) = match self.approach(network, network) {
+            Ok(approached) => approached,
+            Err(why) => return Answer::Failed(format!("not asked: {why}")),
+        };
+        let Some(number) = port
+            .strip_prefix("tcp/")
+            .filter(|number| number.parse::<u16>().is_ok())
+        else {
+            return Answer::Failed(format!("not asked: {port:?} is no TCP port"));
+        };
+        let script = reaching(address, number);
+        match runner(&["ip", "netns", "exec", &side.namespace, "sh", "-c", &script]) {
+            Ok(printed) => acknowledged(&printed, address, number),
+            Err(why) => Answer::Failed(why),
+        }
+    }
+}
+
+/// The steps of [`reached_apart`], for `sh` in the prober's namespace: the
+/// `locktime` it found set back, and the neighbour forgotten again, however
+/// the connection went.
+fn reaching(address: Ipv4Addr, port: &str) -> String {
+    format!(
+        "held=$(cat {LOCKTIME}); echo 0 > {LOCKTIME}; ip neigh flush to {address} dev wire; \
+         busybox ping -c 1 -W 1 {address} >/dev/null 2>&1; sleep 1.5; \
+         (printf '{}'; sleep 3) | socat -T 5 - TCP:{address}:{port},connect-timeout=3 \
+         >/dev/null 2>&1 & i=0; while [ $i -lt 40 ]; do ss -tinH dst {address}:{port}; \
+         sleep 0.05; i=$((i + 1)); done; wait; echo \"$held\" > {LOCKTIME}; \
+         ip neigh flush to {address} dev wire",
+        SENT.replace('\r', "\\r").replace('\n', "\\n")
+    )
+}
+
+/// What `ss` said of the connection, judged: held where the machine
+/// acknowledged every byte sent -- the count can hold the handshake's one
+/// besides -- and otherwise what it acknowledged, or that no connection was
+/// seen.
+fn acknowledged(printed: &str, address: Ipv4Addr, port: &str) -> Answer {
+    let most = printed
+        .split_whitespace()
+        .filter_map(|word| word.strip_prefix("bytes_acked:"))
+        .filter_map(|count| count.parse::<usize>().ok())
+        .max();
+    match most {
+        Some(count) if count >= SENT.len() => Answer::Ok,
+        Some(count) => Answer::Failed(format!(
+            "a connection to {address} on tcp/{port} was made, and of the {} bytes sent the \
+             machine acknowledged {} -- what a client meets whose packets reach the machine one \
+             way and its answers another: {}",
+            SENT.len(),
+            count.saturating_sub(1),
+            printed.trim()
+        )),
+        None => Answer::Failed(format!(
+            "no connection to {address} on tcp/{port} was seen: {}",
+            printed.trim()
+        )),
+    }
+}
+
 /// The hardware address that answers for `address` on the wire in
 /// `namespace`, asked as a host there asks for a neighbour -- `arping`, the
 /// first reply -- or None when nothing does. Patient enough for an answer the
@@ -198,7 +285,124 @@ mod tests {
     use atomos_testkit::listening;
     use atomos_testkit::timeout::Timeout;
 
-    use super::{listen, replied, taken};
+    use super::super::tests::standing;
+    use super::super::{Address, Internet, Network, Side, Stand};
+    use super::{SENT, acknowledged, listen, reaching, replied, taken};
+    use crate::answer::Answer;
+
+    #[test]
+    fn a_client_reaches_a_machine_apart_where_every_byte_it_sent_is_acknowledged() {
+        // Equivalence partitions of what `ss` says: every byte acknowledged
+        // (held, the handshake's count beside); the handshake's alone, the
+        // client's bytes dropped on the way (failed, saying so); nothing
+        // seen. The boundary: one byte short of the line.
+        let address = Ipv4Addr::new(192, 168, 30, 20);
+        let all = format!(
+            "ESTAB 0 0 192.168.30.100:41234 192.168.30.20:22\n\t cubic wscale:7,7 rto:204 \
+             bytes_sent:{} bytes_acked:{} segs_out:4",
+            SENT.len(),
+            SENT.len() + 1
+        );
+        assert_eq!(acknowledged(&all, address, "22"), Answer::Ok);
+        let Answer::Failed(why) = acknowledged(
+            "ESTAB 0 16 192.168.30.100:41234 192.168.30.20:22\n\t bytes_sent:16 \
+             bytes_acked:1 unacked:1",
+            address,
+            "22",
+        ) else {
+            panic!("a handshake alone held");
+        };
+        assert!(why.contains("acknowledged 0"), "{why}");
+        let short = format!("bytes_acked:{}", SENT.len() - 1);
+        assert!(matches!(
+            acknowledged(&short, address, "22"),
+            Answer::Failed(_)
+        ));
+        let Answer::Failed(why) = acknowledged("", address, "22") else {
+            panic!("nothing seen held");
+        };
+        assert!(why.starts_with("no connection"), "{why}");
+    }
+
+    #[test]
+    fn a_client_apart_takes_the_latest_answer_and_waits_past_a_proxy_s() {
+        // What the steps say, as `sh` reads them: the locktime set to 0 and
+        // set back, the neighbour forgotten before and after, a wait longer
+        // than a proxy's 0.8 s, the line sent escaped for `printf`.
+        let steps = reaching(Ipv4Addr::new(192, 168, 30, 20), "22");
+        for told in [
+            "echo 0 > /proc/sys/net/ipv4/neigh/wire/locktime",
+            "echo \"$held\" > /proc/sys/net/ipv4/neigh/wire/locktime",
+            "sleep 1.5",
+            "printf 'atomos-reached\\r\\n'",
+            "TCP:192.168.30.20:22,connect-timeout=3",
+            "ss -tinH dst 192.168.30.20:22",
+        ] {
+            assert!(steps.contains(told), "{told}: {steps}");
+        }
+        assert_eq!(
+            steps
+                .matches("ip neigh flush to 192.168.30.20 dev wire")
+                .count(),
+            2
+        );
+    }
+
+    #[test]
+    fn a_client_apart_is_asked_in_the_namespace_it_stands_in_and_only_for_tcp() {
+        // Equivalence partitions of the claim: a wire the prober stands on
+        // as a client, the machine's address there known (asked, in the
+        // side's namespace, at that address, and judged by what `ss` said);
+        // a network it stands on nowhere; a port not TCP's; a step that
+        // could not run (failed, saying why).
+        let mut prober = standing(vec![Side {
+            network: Network {
+                name: "lan".to_owned(),
+                provider: false,
+                address: Address::Dhcp,
+                vlan: None,
+                internet: Internet::None,
+                range: None,
+                subnet: None,
+            },
+            wire: None,
+            namespace: "probe0".to_owned(),
+            stand: Stand::Client,
+            named: None,
+            another: None,
+        }]);
+        prober
+            .targets
+            .insert("lan".to_owned(), Ipv4Addr::new(192, 168, 46, 20));
+        let asked = std::cell::RefCell::new(Vec::new());
+        let every_byte = format!("ESTAB 0 0 bytes_acked:{}", SENT.len() + 1);
+        let answering = |argv: &[&str]| -> Result<String, String> {
+            asked.borrow_mut().push(argv[..5].join(" "));
+            assert!(argv[6].contains("TCP:192.168.46.20:445,"), "{}", argv[6]);
+            Ok(every_byte.clone())
+        };
+        assert_eq!(
+            prober.reached_apart("lan", "tcp/445", &answering),
+            Answer::Ok
+        );
+        assert_eq!(*asked.borrow(), ["ip netns exec probe0 sh"]);
+        let Answer::Failed(why) = prober.reached_apart("office", "tcp/445", &answering) else {
+            panic!("a network the prober stands on nowhere asked");
+        };
+        assert!(why.starts_with("not asked: no wire is on office"), "{why}");
+        let Answer::Failed(why) = prober.reached_apart("lan", "udp/53", &answering) else {
+            panic!("a UDP port asked");
+        };
+        assert!(why.starts_with("not asked"), "{why}");
+        assert_eq!(asked.borrow().len(), 1, "nothing run for what is not asked");
+        let refused = |_: &[&str]| -> Result<String, String> {
+            Err("ip: Cannot open network namespace".to_owned())
+        };
+        assert_eq!(
+            prober.reached_apart("lan", "tcp/445", &refused),
+            Answer::Failed("ip: Cannot open network namespace".to_owned())
+        );
+    }
 
     #[test]
     fn what_a_wire_received_is_the_kernel_s_count() {
