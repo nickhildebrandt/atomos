@@ -424,7 +424,12 @@ pub(crate) mod tests {
         let workspace = small_workspace();
         let programs = programs();
         let tree = tree(&workspace.path().join("crates"), programs.path()).expect("gathered");
-        for name in ["atomos-compositor", "atomos-wake", "atomos-clocks-alarms"] {
+        for name in [
+            "atomos-compositor",
+            "atomos-wake",
+            "atomos-clocks-alarms",
+            "atomos-secret-service",
+        ] {
             let internal = &tree[&PathBuf::from("usr/lib/atomos").join(name)];
             assert_eq!(
                 (internal.mode, internal.contents.as_slice()),
@@ -480,9 +485,8 @@ pub(crate) mod tests {
                 b"<schemalist/>"
             );
         }
-        // The three internal programs, and five files of each app: nothing
-        // else.
-        assert_eq!(tree.len(), 3 + APPS.len() * 5);
+        // The internal programs, and five files of each app: nothing else.
+        assert_eq!(tree.len(), INTERNAL_PROGRAMS.len() + APPS.len() * 5);
     }
 
     /// The fewest languages an app of the workspace ships: each shipped 35

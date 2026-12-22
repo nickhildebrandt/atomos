@@ -414,3 +414,42 @@ fn the_session_s_unit_waits_for_its_person_s_account_and_without_one_is_refused(
     );
     assert!(!image.exists("/etc/systemd/system/atomos-desktop.service"));
 }
+
+#[test]
+fn a_desktop_session_carries_the_person_s_secret_service() {
+    use atomos_modules::desktop::{
+        SECRETS_BUS_FILE, SECRETS_BUS_NAME, SECRETS_PACKAGES, secrets_unit,
+    };
+
+    assert_eq!(secrets_unit().file(), "atomos-secret-service.service");
+    // The specification's name, which the program takes.
+    assert_eq!(SECRETS_BUS_NAME, "org.freedesktop.secrets");
+    let sandbox = Recording::default();
+    let image = build(&desktop(""), &sandbox);
+    let asked = sandbox.installed();
+    for package in SECRETS_PACKAGES {
+        assert!(asked.iter().any(|word| word == package), "{asked:?}");
+    }
+    let unit = text(&image, "/etc/systemd/user/atomos-secret-service.service");
+    for line in [
+        "Type=dbus\n",
+        "BusName=org.freedesktop.secrets\n",
+        "ConditionUser=ada\n",
+        "ExecStart=/usr/lib/atomos/atomos-secret-service\n",
+        // Beside the portal's front end, the one unit its back end answers.
+        "Slice=session.slice\n",
+        "NoNewPrivileges=yes\n",
+        "WantedBy=graphical-session.target\n",
+    ] {
+        assert!(unit.contains(line), "{line:?} in {unit}");
+    }
+    assert!(
+        image.exists(
+            "/etc/systemd/user/graphical-session.target.wants/atomos-secret-service.service"
+        )
+    );
+    assert!(text(&image, SECRETS_BUS_FILE).ends_with(
+        "[D-BUS Service]\nName=org.freedesktop.secrets\nExec=/bin/false\n\
+             SystemdService=atomos-secret-service.service\n"
+    ));
+}

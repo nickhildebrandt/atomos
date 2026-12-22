@@ -87,6 +87,52 @@ impl Array {
         Ok(Self { element, items })
     }
 
+    /// An array of bytes, `ay`: each byte an element of the array's own
+    /// type, so that it is always made.
+    #[must_use]
+    pub fn of_bytes(bytes: &[u8]) -> Self {
+        Self {
+            element: Type::Byte,
+            items: bytes.iter().copied().map(Value::Byte).collect(),
+        }
+    }
+
+    /// An array of object paths, `ao`.
+    #[must_use]
+    pub fn of_paths(paths: Vec<ObjectPath>) -> Self {
+        Self {
+            element: Type::ObjectPath,
+            items: paths.into_iter().map(Value::ObjectPath).collect(),
+        }
+    }
+
+    /// A dictionary of strings to strings, `a{ss}`.
+    #[must_use]
+    pub fn string_dictionary(entries: impl IntoIterator<Item = (String, String)>) -> Self {
+        Self {
+            element: Type::DictEntry(Box::new(Type::String), Box::new(Type::String)),
+            items: entries
+                .into_iter()
+                .map(|(key, value)| Value::DictEntry(Box::new((key.into(), value.into()))))
+                .collect(),
+        }
+    }
+
+    /// A dictionary of strings to variants, `a{sv}`: each value wrapped in
+    /// its variant.
+    #[must_use]
+    pub fn variant_dictionary(entries: impl IntoIterator<Item = (String, Value)>) -> Self {
+        Self {
+            element: Type::DictEntry(Box::new(Type::String), Box::new(Type::Variant)),
+            items: entries
+                .into_iter()
+                .map(|(key, value)| {
+                    Value::DictEntry(Box::new((key.into(), Value::Variant(Box::new(value)))))
+                })
+                .collect(),
+        }
+    }
+
     /// A dictionary: an array of entries of a `key` and a `value` type,
     /// holding `entries`.
     ///
@@ -222,6 +268,24 @@ impl Value {
     pub const fn int32(&self) -> Option<i32> {
         match self {
             Self::Int32(number) => Some(*number),
+            _ => None,
+        }
+    }
+
+    /// The key and the value of a dictionary's entry.
+    #[must_use]
+    pub fn pair(&self) -> Option<(&Self, &Self)> {
+        match self {
+            Self::DictEntry(pair) => Some((&pair.0, &pair.1)),
+            _ => None,
+        }
+    }
+
+    /// The byte of a `y`.
+    #[must_use]
+    pub const fn byte(&self) -> Option<u8> {
+        match self {
+            Self::Byte(byte) => Some(*byte),
             _ => None,
         }
     }
@@ -487,6 +551,33 @@ mod tests {
         assert_eq!(text.uint32(), None);
         assert_eq!(Value::Int32(-3).int32(), Some(-3));
         assert_eq!(Value::Uint32(3).int32(), None);
+        assert_eq!(Value::Byte(7).byte(), Some(7));
+        assert_eq!(text.byte(), None);
+        let entry = Value::DictEntry(Box::new((text.clone(), Value::Byte(1))));
+        assert_eq!(entry.pair(), Some((&text, &Value::Byte(1))));
+        assert_eq!(text.pair(), None);
+        assert_eq!(
+            Array::of_paths(vec![path.clone()]),
+            Array::new(Type::ObjectPath, vec![object.clone()]).expect("paths")
+        );
+        assert_eq!(
+            Array::string_dictionary([("k".to_owned(), "v".to_owned())]),
+            Array::dictionary(Type::String, Type::String, vec![("k".into(), "v".into())])
+                .expect("a dictionary")
+        );
+        assert_eq!(
+            Array::variant_dictionary([("k".to_owned(), Value::Byte(1))]),
+            Array::dictionary(
+                Type::String,
+                Type::Variant,
+                vec![("k".into(), Value::Variant(Box::new(Value::Byte(1))))]
+            )
+            .expect("a dictionary")
+        );
+        assert_eq!(
+            Array::of_bytes(&[1, 2]),
+            Array::new(Type::Byte, vec![Value::Byte(1), Value::Byte(2)]).expect("bytes")
+        );
         assert_eq!(Value::UnixFd(2).unix_fd(), Some(2));
         assert_eq!(text.unix_fd(), None);
         let array = Array::new(Type::Byte, Vec::new()).expect("empty");

@@ -230,7 +230,7 @@ mod tests {
 
     use std::path::Path;
 
-    use atomos_config::schema::desktop::{ALARMS, APPS, COMPOSITOR, SCHEMAS, WAKE};
+    use atomos_config::schema::desktop::{ALARMS, APPS, COMPOSITOR, SCHEMAS, SECRETS, WAKE};
     use atomos_modulekit::rootfs::Rootfs;
 
     use super::{Desktop, Placed, Unread, needed, placed, written};
@@ -278,6 +278,7 @@ mod tests {
             (COMPOSITOR, "atomos-compositor"),
             (WAKE, "atomos-wake"),
             (ALARMS, "atomos-clocks-alarms"),
+            (SECRETS, "atomos-secret-service"),
         ] {
             assert_eq!(placed(&program[1..]), Some(Placed::Program(name)));
         }
@@ -392,7 +393,7 @@ mod tests {
         let mut rootfs = Rootfs::new();
         written(&config, &mut rootfs, Some(&desktop)).expect("written");
         let entry = |path: &str| rootfs.entries().get(&path[1..]).cloned().expect(path);
-        for internal in [COMPOSITOR, WAKE, ALARMS] {
+        for internal in [COMPOSITOR, WAKE, ALARMS, SECRETS] {
             assert_eq!(entry(internal).mode, 0o755, "{internal}");
             assert_eq!(rootfs.read(internal), Some(program.as_slice()));
         }

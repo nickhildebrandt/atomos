@@ -12,7 +12,8 @@ app's Help opens, and **the browser** it opens in, offline.
 - **The atomos Desktop's own programs and data** -- its internal programs
   under `/usr/lib/atomos`, which a unit runs and no person starts by name
   (`atomos-compositor`, the broker that wakes the machine, `atomos-wake`,
-  and the Clocks' alarm service, `atomos-clocks-alarms`), each app at
+  the Clocks' alarm service, `atomos-clocks-alarms`, and the Secret
+  Service, `atomos-secret-service`), each app at
   `/usr/bin/<app>`, the apps' desktop entries with every language's
   translations, their icons in the hicolor theme, their message
   catalogues, and their settings schemas, compiled, at
@@ -110,6 +111,19 @@ app's Help opens, and **the browser** it opens in, offline.
   - Both programs are internal programs of the atomos Desktop, laid by the
     build from its bundle with the compositor and the apps: one delivery
     for every program of the desktop's own.
+- **The person's secrets** ([decision 0242](../decisions/0242-atomos-s-own-secret-service.md)):
+  atomos's own Secret Service, `atomos-secret-service`, in place of GNOME
+  Keyring -- a user unit, `/etc/systemd/user/atomos-secret-service.service`,
+  of the session's infrastructure (`session.slice`), owning
+  `org.freedesktop.secrets` on the person's session bus, started with the
+  graphical session and by that name (`Type=dbus`, its bus file
+  `org.freedesktop.secrets.service` naming the unit). It keeps every app's
+  passwords and keys in one sealed file under
+  `~/.local/share/atomos-secret-service`, hands a secret out on the bus
+  only encrypted to its caller's session, `plain` only on its own socket
+  in the person's runtime directory, and serves the Secret portal's back
+  end to the portal's front end alone. With it come OpenSSL, which it
+  links, and libsecret's `secret-tool`, the person's own client of it.
 
 ### What stands in for what is not built yet
 
@@ -164,12 +178,13 @@ What it takes from elsewhere:
 ## Prerequisites
 
 [`apt`](apt.md) installs the packages, the alarm service's libraries and
-bus among them; [`system-file`](system-file.md) writes `mimeapps.list`, the
-PAM service, the environment, the person's units and the alarm service's
-unit and files; [`systemd-unit`](systemd-unit.md) writes the session's unit
+bus and the Secret Service's among them; [`system-file`](system-file.md)
+writes `mimeapps.list`, the PAM service, the environment, the person's
+units and the alarm service's and the Secret Service's units and files; [`systemd-unit`](systemd-unit.md) writes the session's unit
 under the baseline, and the broker's service and socket;
 [`memory`](memory.md) installs what opens a login session in logind. The
-desktop's programs -- the alarms' two among them -- and the manual are laid
+desktop's programs -- the alarms' two and the Secret Service among them --
+and the manual are laid
 by the build itself as it lays atomos's programs, after every module, and
 need no module.
 
@@ -231,6 +246,12 @@ person sets, moves or ends another's wake. Within one user the group is
 a hurdle, not a boundary -- the person's service manager is delegated its
 subtree, and a process of theirs may move itself into the service's group
 and then ask; what it gains is a wake the person may ask for anyway.
+
+**The Secret Service** runs as the person under the same baseline, and
+makes itself undumpable at its start: no core of its memory is written,
+and no other process of the person's may trace it. What it protects, and
+what not yet -- the stand-in key beside the store until the login daemon
+hands the session's key over -- is decision 0242's.
 
 **The alarm service** runs as the person, as their session's other
 services do, with no new privileges, no realtime scheduling, no set-user

@@ -473,6 +473,7 @@ dependencies = [
  "atomos-scand",
  "atomos-search",
  "atomos-search-feed",
+ "atomos-secret-service",
  "atomos-settings",
  "atomos-settingsd",
  "atomos-shell-model",
@@ -992,6 +993,21 @@ dependencies = [
  "atomos-varlink",
  "atomos-version",
  "serde_json",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-secret-service"
+version = "0.1.0"
+dependencies = [
+ "atomos-cryptography",
+ "atomos-dbus",
+ "atomos-error",
+ "atomos-journal",
+ "atomos-peer",
+ "atomos-syscall",
+ "atomos-version",
+ "hex",
  "thiserror",
 ]
 

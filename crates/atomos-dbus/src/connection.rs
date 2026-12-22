@@ -157,9 +157,10 @@ pub struct Connection {
 }
 
 /// The socket and what came on it: what a connection is before the bus
-/// named it.
+/// named it, and the whole of a connection to a peer without a bus
+/// ([`crate::peer_to_peer`]).
 #[derive(Debug)]
-struct Wire {
+pub(crate) struct Wire {
     socket: OwnedFd,
     unix_fds: bool,
     serial: u32,
@@ -202,21 +203,7 @@ impl Connection {
                 .map_err(Error::Message)?,
         );
         wire.write(&bytes, &[], deadline)?;
-        let mut client = Client::new();
-        let authenticated = loop {
-            let read = client
-                .receive(&wire.incoming)
-                .map_err(Error::Authentication)?;
-            wire.incoming.clear();
-            if let Some(authenticated) = read {
-                break authenticated;
-            }
-            if !wire.fill(deadline)? {
-                return Err(Error::TimedOut(within));
-            }
-        };
-        wire.incoming = authenticated.rest;
-        wire.unix_fds = authenticated.unix_fds;
+        wire.authenticate(deadline)?;
         let welcome = wire.answer(serial, deadline)?;
         let unique_name = welcome
             .body()?
@@ -224,10 +211,11 @@ impl Connection {
             .and_then(Value::string)
             .and_then(|name| BusName::read(name).ok())
             .ok_or(Error::Unexpected { method: "Hello" })?;
+        let unix_fds = wire.unix_fds();
         Ok(Self {
             wire,
             unique_name,
-            unix_fds: authenticated.unix_fds,
+            unix_fds,
         })
     }
 
@@ -248,11 +236,7 @@ impl Connection {
     /// waiting for the socket.
     #[must_use]
     pub fn pending(&self) -> bool {
-        !self.wire.queued.is_empty()
-            || Message::length(&self.wire.incoming)
-                .ok()
-                .flatten()
-                .is_some_and(|length| self.wire.incoming.len() >= length)
+        self.wire.pending()
     }
 
     /// How many messages that came while a call waited were let go since
@@ -260,7 +244,7 @@ impl Connection {
     /// ([`QUEUED_BYTES`], [`QUEUED_FDS`]). What they said is lost: a program
     /// that follows state by signals asks for it again.
     pub const fn let_go(&mut self) -> u64 {
-        std::mem::replace(&mut self.wire.let_go, 0)
+        self.wire.let_go()
     }
 
     /// While a call waits, keeps only what `senders` send -- unique names,
@@ -307,16 +291,7 @@ impl Connection {
     /// [`Error::Closed`] where the bus closed the connection, and what
     /// failed on the way.
     pub fn receive(&mut self, within: Duration) -> Result<Option<Message>, Error> {
-        self.wire.whole()?;
-        if let Some((length, message)) = self.wire.queued.pop_front() {
-            self.wire.queued_bytes -= length;
-            self.wire.queued_fds -= message.fds().len();
-            return Ok(Some(message));
-        }
-        Ok(self
-            .wire
-            .next(Deadline::after(within))?
-            .map(|(_, message)| message))
+        self.wire.receive(within)
     }
 
     /// Asks the bus to send the connection what `rule` matches.
@@ -419,7 +394,7 @@ impl Connection {
 
 impl Wire {
     /// `socket`, connected and not blocking, before anything came on it.
-    fn of(socket: OwnedFd) -> Self {
+    pub(crate) fn of(socket: OwnedFd) -> Self {
         Self {
             socket,
             unix_fds: false,
@@ -436,14 +411,87 @@ impl Wire {
         }
     }
 
+    /// The socket.
+    pub(crate) const fn socket(&self) -> &OwnedFd {
+        &self.socket
+    }
+
+    /// The server's replies to [`GREETING`], sent already, read before
+    /// `deadline`: the wire made ready for messages.
+    pub(crate) fn authenticate(&mut self, deadline: Deadline) -> Result<(), Error> {
+        let mut client = Client::new();
+        loop {
+            let read = client
+                .receive(&self.incoming)
+                .map_err(Error::Authentication)?;
+            self.incoming.clear();
+            if let Some(authenticated) = read {
+                self.begin(authenticated.rest, authenticated.unix_fds);
+                return Ok(());
+            }
+            if !self.fill(deadline)? {
+                return Err(Error::TimedOut(deadline.within));
+            }
+        }
+    }
+
+    /// What came after the authentication, the start of the messages, and
+    /// whether descriptors pass: the wire made ready for messages.
+    pub(crate) fn begin(&mut self, rest: Vec<u8>, unix_fds: bool) {
+        self.incoming = rest;
+        self.unix_fds = unix_fds;
+    }
+
+    /// Whether descriptors pass.
+    pub(crate) const fn unix_fds(&self) -> bool {
+        self.unix_fds
+    }
+
+    /// What came and is not read yet, to be authenticated.
+    pub(crate) fn take_incoming(&mut self) -> Vec<u8> {
+        std::mem::take(&mut self.incoming)
+    }
+
+    /// Whether a message is here already: [`Connection::pending`].
+    pub(crate) fn pending(&self) -> bool {
+        !self.queued.is_empty()
+            || Message::length(&self.incoming)
+                .ok()
+                .flatten()
+                .is_some_and(|length| self.incoming.len() >= length)
+    }
+
+    /// [`Connection::let_go`].
+    pub(crate) const fn let_go(&mut self) -> u64 {
+        std::mem::replace(&mut self.let_go, 0)
+    }
+
+    /// The next message that came and no call took, within `within`:
+    /// [`Connection::receive`].
+    pub(crate) fn receive(&mut self, within: Duration) -> Result<Option<Message>, Error> {
+        self.whole()?;
+        if let Some((length, message)) = self.queued.pop_front() {
+            self.queued_bytes -= length;
+            self.queued_fds -= message.fds().len();
+            return Ok(Some(message));
+        }
+        Ok(self
+            .next(Deadline::after(within))?
+            .map(|(_, message)| message))
+    }
+
     /// The serial of the next message sent: never 0.
-    fn next_serial(&mut self) -> NonZeroU32 {
+    pub(crate) fn next_serial(&mut self) -> NonZeroU32 {
         self.serial = self.serial.checked_add(1).unwrap_or(1);
         NonZeroU32::new(self.serial).unwrap_or(NonZeroU32::MIN)
     }
 
     /// `message` sent before `deadline`: its serial.
-    fn send(&mut self, message: &Message, deadline: Deadline) -> Result<NonZeroU32, Error> {
+    pub(crate) fn send(
+        &mut self,
+        message: &Message,
+        deadline: Deadline,
+    ) -> Result<NonZeroU32, Error> {
         self.whole()?;
         if !message.fds().is_empty() && !self.unix_fds {
             return Err(Error::NoUnixFds);
@@ -463,7 +511,11 @@ impl Wire {
     }
 
     /// The answer to the call of `serial`, before `deadline`, the rest kept.
-    fn answer(&mut self, serial: NonZeroU32, deadline: Deadline) -> Result<Message, Error> {
+    pub(crate) fn answer(
+        &mut self,
+        serial: NonZeroU32,
+        deadline: Deadline,
+    ) -> Result<Message, Error> {
         loop {
             let Some((length, message)) = self.next(deadline)? else {
                 return Err(Error::TimedOut(deadline.within));
@@ -551,7 +603,7 @@ impl Wire {
 
     /// One read of what the socket has, before `deadline`: whether
     /// anything came.
-    fn fill(&mut self, deadline: Deadline) -> Result<bool, Error> {
+    pub(crate) fn fill(&mut self, deadline: Deadline) -> Result<bool, Error> {
         loop {
             let (socket, chunk) = (&self.socket, &mut self.chunk);
             let received = match retry_on_intr(|| {
@@ -579,7 +631,7 @@ impl Wire {
 
     /// `bytes` written whole before `deadline`, `fds` beside the first.
     /// Part of them written and the rest not in time breaks the stream.
-    fn write(
+    pub(crate) fn write(
         &mut self,
         bytes: &[u8],
         fds: &[BorrowedFd<'_>],
@@ -658,7 +710,7 @@ fn driver(member: &str, body: Vec<Value>) -> Result<Message, Error> {
 
 /// The moment a wait ends, and how long it was given.
 #[derive(Debug, Clone, Copy)]
-struct Deadline {
+pub(crate) struct Deadline {
     at: Instant,
     within: Duration,
 }
@@ -666,7 +718,7 @@ struct Deadline {
 impl Deadline {
     /// The moment `within` from now, or a century from now where that
     /// is further than a clock counts.
-    fn after(within: Duration) -> Self {
+    pub(crate) fn after(within: Duration) -> Self {
         let now = Instant::now();
         Self {
             at: now.checked_add(within).unwrap_or_else(|| now + CENTURY),
@@ -696,7 +748,7 @@ fn ready(socket: &OwnedFd, flags: PollFlags, deadline: Deadline) -> Result<bool,
 /// it, not blocking, before `deadline`: each tried in order, one of a
 /// transport this does not speak passed over. What the last one failed
 /// with, where none did.
-fn connected(address: &str, deadline: Deadline) -> Result<OwnedFd, Error> {
+pub(crate) fn connected(address: &str, deadline: Deadline) -> Result<OwnedFd, Error> {
     let mut last = Error::Address(address::Error::Empty);
     for one in address::read(address).map_err(Error::Address)? {
         let place = match one.place() {

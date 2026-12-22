@@ -162,7 +162,8 @@ release_manual() {
 # The atomos Desktop's programs, one a line: the package that builds it --
 # the program's name -- and the directory, under the image's root, the
 # desktop's tree lays it in. Its internal programs -- the compositor, the
-# broker that wakes the machine and the Clocks' alarm service -- in
+# broker that wakes the machine, the Clocks' alarm service and the Secret
+# Service -- in
 # usr/lib/atomos, and every app of the kit in usr/bin, as
 # atomos_config::schema::desktop's INTERNAL_PROGRAMS and APPS place them
 # (atomos-manual-build's tests hold this list to them). Built by the effect
@@ -174,6 +175,7 @@ release_desktop_programs() {
         'atomos-compositor usr/lib/atomos' \
         'atomos-wake usr/lib/atomos' \
         'atomos-clocks-alarms usr/lib/atomos' \
+        'atomos-secret-service usr/lib/atomos' \
         'atomos-text-editor usr/bin' \
         'atomos-calculator usr/bin' \
         'atomos-clocks usr/bin' \

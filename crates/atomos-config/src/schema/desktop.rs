@@ -18,6 +18,9 @@
 //! - **the Clocks' alarms**: the service of each person's session that rings
 //!   them, [`ALARMS`], and the broker that wakes the suspended machine for
 //!   them, [`WAKE`] (decision 0138).
+//! - **the person's secrets**: atomos's own Secret Service, [`SECRETS`],
+//!   which keeps every app's passwords and keys sealed and hands them out
+//!   on the session bus only encrypted (decision 0242).
 //!
 //! - **the atomos Desktop**: the person's session at boot -- the compositor,
 //!   at [`COMPOSITOR`], and every app of the kit, [`APPS`], with their
@@ -68,16 +71,22 @@ pub const ALARMS_BUS_NAME: &str = "de.ts13.atomos.Clocks.Alarms";
 /// alarm service's test, as [`ALARMS_BUS_NAME`] is.
 pub const CLOCKS: &str = "de.ts13.atomos.Clocks";
 
+/// Where the build puts atomos's own Secret Service, the provider of
+/// `org.freedesktop.secrets` in each person's session (decision 0242):
+/// beside atomos's other programs.
+pub const SECRETS: &str = "/usr/lib/atomos/atomos-secret-service";
+
 /// The compositor, as the image carries it: atomos's own program, which no
 /// person starts by name, so under `/usr/lib/atomos` with the others.
 pub const COMPOSITOR: &str = "/usr/lib/atomos/atomos-compositor";
 
 /// The atomos Desktop's internal programs, as the Filesystem Hierarchy
 /// Standard has `/usr/lib`'s: those a unit runs and no person starts by
-/// name -- the compositor, the broker that wakes the machine and the alarm
-/// service -- under `/usr/lib/atomos` with atomos's others, each delivered
-/// with the desktop and laid into every image with a desktop session.
-pub const INTERNAL_PROGRAMS: [&str; 3] = [COMPOSITOR, WAKE, ALARMS];
+/// name -- the compositor, the broker that wakes the machine, the alarm
+/// service and the Secret Service -- under `/usr/lib/atomos` with atomos's
+/// others, each delivered with the desktop and laid into every image with a
+/// desktop session.
+pub const INTERNAL_PROGRAMS: [&str; 4] = [COMPOSITOR, WAKE, ALARMS, SECRETS];
 
 /// Where the kit's compiled settings schemas are, with the schema files
 /// they are compiled from: a directory of the atomos Desktop's own, named

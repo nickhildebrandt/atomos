@@ -377,6 +377,18 @@ fn a_desktop_session_s_timer_wakes_the_suspended_machine_at_its_end() {
 }
 
 #[test]
+fn a_desktop_app_keeps_a_secret_that_no_monitor_of_the_session_bus_reads() {
+    // Decision 0242: ada keeps a secret with secret-tool, libsecret's, and
+    // reads it back, while a capture of her session bus records it all;
+    // the secret is in none of it, and its attribute is (the control).
+    use acceptance::alarms::a_desktop_to_log_in_to;
+    use acceptance::secrets::a_secret_is_kept_and_read_and_never_seen_on_the_bus;
+
+    let at = workspace("built-secrets");
+    a_secret_is_kept_and_read_and_never_seen_on_the_bus(&a_desktop_to_log_in_to(&at));
+}
+
+#[test]
 fn a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws() {
     // A desktop machine as its person finds it (M12.1): under Secure Boot,
     // straight into ada's session -- the session's unit logs her in on the

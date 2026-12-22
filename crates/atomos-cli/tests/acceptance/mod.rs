@@ -24,6 +24,7 @@ pub(crate) mod record;
 pub(crate) mod reproducible;
 pub(crate) mod rights;
 pub(crate) mod router;
+pub(crate) mod secrets;
 pub(crate) mod session_scope;
 pub(crate) mod shipped;
 pub(crate) mod slots;

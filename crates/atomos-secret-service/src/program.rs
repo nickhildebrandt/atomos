@@ -1,0 +1,686 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The program: the person's store opened under the session's key, the
+//! name `org.freedesktop.secrets` taken on the person's session bus, the
+//! provider's own socket listened on, and every call on either answered
+//! by [`crate::service`] on one thread, in order -- no executor, no thread
+//! of its own (decision 0242).
+//!
+//! **Two ways in.** The session bus, for every client of the API -- each
+//! secret on it encrypted to its caller's session ([`crate::transfer`]) --
+//! and the provider's socket, `atomos-secret-service/socket` in the
+//! person's runtime directory, a D-Bus connection to a peer with no bus
+//! between ([`atomos_dbus::peer_to_peer`]): the same objects and methods,
+//! `plain` spoken, nothing a monitor of a bus could see. Whoever connects
+//! to the socket is the person, as the kernel says (`SO_PEERCRED`), or is
+//! refused; the directory it is in is the person's alone.
+//!
+//! **Who asks.** Every caller is told by its process, never by what it
+//! says of itself: the pidfd the bus hands over for a sender
+//! (`GetConnectionCredentials`' `ProcessFD`), or the socket for a peer
+//! (`SO_PEERPIDFD`), placed by `atomos_peer::unit::placed` in the unit of
+//! the person's service manager it runs in, and still alive once read
+//! (decision 0216). A sender is told once, at its first call, and
+//! forgotten when its name leaves the bus; a peer once, when it connects.
+//! A bus that hands over no pidfd tells nothing, and is never trusted by a
+//! process number. The Secret portal's back end answers only a process in
+//! the front end's unit ([`crate::portal`]).
+//!
+//! **What it says.** Every secret handed out or kept, by its label and to
+//! which program by its unit -- never the secret -- so that the journal
+//! tells the person which program read what.
+//!
+//! **What it leaves.** The provider makes itself undumpable at its start:
+//! no core of its memory is written, and no other process of the person's
+//! may trace it or read its memory.
+
+use std::collections::BTreeMap;
+use std::convert::Infallible;
+use std::io::Write;
+use std::os::fd::{AsFd, OwnedFd};
+use std::os::unix::net::UnixListener;
+use std::path::{Path, PathBuf};
+use std::time::{Duration, SystemTime};
+
+use atomos_cryptography::random;
+use atomos_dbus::authentication::Guid;
+use atomos_dbus::connection::{self, BUS, BUS_PATH, Connection};
+use atomos_dbus::matching::{self, MatchRule};
+use atomos_dbus::message::{self, Kind, Message};
+use atomos_dbus::peer_to_peer::PeerConnection;
+use atomos_dbus::value::Value;
+use atomos_error::said;
+use atomos_journal::Priority;
+use atomos_peer::unit::Placement;
+use atomos_syscall::event::{PollFd, PollFlags};
+use atomos_syscall::time::Timespec;
+
+use crate::service::{Caller, Outcome, Program, Service};
+use crate::store::{self, Store};
+use crate::transfer::Peer;
+use crate::unlock;
+
+/// The name the provider takes on the session bus: the specification's.
+pub const NAME: &str = "org.freedesktop.secrets";
+
+/// The provider's directory, under the person's data directory and under
+/// the person's runtime directory alike.
+pub const DIRECTORY: &str = "atomos-secret-service";
+
+/// The provider's socket, in its runtime directory.
+pub const SOCKET: &str = "socket";
+
+/// How long a call to the bus, or an answer to a peer, is waited on.
+const PATIENCE: Duration = Duration::from_secs(25);
+
+/// How long a peer of the socket may take to authenticate: the loop waits
+/// for it.
+const AUTHENTICATION: Duration = Duration::from_secs(2);
+
+/// How long the loop waits for anything before it looks again.
+const IDLE: Duration = Duration::from_secs(60);
+
+/// The most connections to the provider's socket at once.
+pub const MOST_CONNECTIONS: usize = 64;
+
+/// The most senders on the bus told and remembered at once; one past it is
+/// told again at each call.
+pub const MOST_KNOWN: usize = 4096;
+
+/// `RequestName`'s flag: no queue -- another provider holds the name, or
+/// this one does.
+const DO_NOT_QUEUE: u32 = 4;
+
+/// Where the program keeps and finds things.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Places {
+    /// The person's directory of the provider: the store and its key.
+    pub data: PathBuf,
+    /// The provider's runtime directory: its socket.
+    pub runtime: PathBuf,
+    /// The session bus's address.
+    pub bus: String,
+}
+
+/// Why the provider did not start, or stopped serving.
+#[derive(Debug, thiserror::Error)]
+pub enum Error {
+    /// The process could not be made undumpable.
+    #[error("the provider could not be made undumpable")]
+    Undumpable(#[source] std::io::Error),
+    /// A directory of the provider's could not be made the person's.
+    #[error("{} could not be made", path.display())]
+    Directory {
+        /// The directory.
+        path: PathBuf,
+        /// Why.
+        #[source]
+        source: std::io::Error,
+    },
+    /// The store's key could not be had.
+    #[error("the store's key could not be had")]
+    Key(#[from] unlock::Error),
+    /// The store could not be opened.
+    #[error("the store could not be opened")]
+    Store(#[from] store::Error),
+    /// The session bus could not be reached.
+    #[error("the session bus {address} could not be reached")]
+    Unreached {
+        /// Its address.
+        address: String,
+        /// Why.
+        #[source]
+        source: connection::Error,
+    },
+    /// The name could not be asked for.
+    #[error("{NAME} could not be asked for")]
+    Unasked(#[source] connection::Error),
+    /// Another program holds the name.
+    #[error(
+        "another program holds {NAME} on the session bus: one provider of a person's secrets at a \
+         time"
+    )]
+    Taken,
+    /// The rule the bus's signals are asked for by is none.
+    #[error("the rule of the bus's signals is none")]
+    Rule(#[source] matching::Error),
+    /// The bus's signals could not be asked for.
+    #[error("the bus's signals could not be asked for")]
+    Unmatched(#[source] connection::Error),
+    /// A socket left by an earlier start could not be taken away.
+    #[error("the old socket {} could not be taken away", path.display())]
+    OldSocket {
+        /// The socket.
+        path: PathBuf,
+        /// Why.
+        #[source]
+        source: std::io::Error,
+    },
+    /// The socket could not be bound.
+    #[error("the socket {} could not be bound", path.display())]
+    Unbound {
+        /// The socket.
+        path: PathBuf,
+        /// Why.
+        #[source]
+        source: std::io::Error,
+    },
+    /// The socket could not be made not to block.
+    #[error("the socket could not be made not to block")]
+    Blocking(#[source] std::io::Error),
+    /// No identity of the socket's server could be made.
+    #[error("no identity of the socket could be made")]
+    Unrandom(#[from] random::Unavailable),
+    /// The loop could not wait.
+    #[error("the loop could not wait")]
+    Unwaited(#[source] std::io::Error),
+    /// The session bus went away: the session's end.
+    #[error("the session bus went away")]
+    Gone(#[source] connection::Error),
+}
+
+/// Why a caller's program could not be told.
+#[derive(Debug, thiserror::Error)]
+pub enum Unidentified {
+    /// The bus was not asked, or did not answer.
+    #[error("the bus could not be asked who it is")]
+    Unasked(#[source] connection::Error),
+    /// The bus's answer does not read.
+    #[error("the bus's answer does not read")]
+    Answer(#[source] message::Error),
+    /// It runs as another user than the person, or the bus does not say.
+    #[error("it runs as user {user:?}, not as the person")]
+    Stranger {
+        /// The user the bus says.
+        user: Option<u32>,
+    },
+    /// The bus handed over no pidfd.
+    #[error("the bus handed over no pidfd of it")]
+    Unnamed,
+    /// The kernel handed over no pidfd of the socket's peer.
+    #[error("the kernel named no process at the socket's other end")]
+    Untold(#[source] std::io::Error),
+    /// Where its process runs could not be read.
+    #[error("where its process runs could not be read")]
+    Unplaced(#[source] atomos_peer::Refusal),
+}
+
+/// Why the program could not find its places.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[error("the session names no {0}: the provider runs in a person's session")]
+pub struct Unplaced(&'static str);
+
+impl Places {
+    /// The places of the session whose environment `variable` reads: the
+    /// XDG base directories', as the person's service manager sets them.
+    ///
+    /// # Errors
+    ///
+    /// [`Unplaced`] where the session names no runtime directory, or no
+    /// home where it names no data directory.
+    pub fn of_the_session(variable: &dyn Fn(&str) -> Option<String>) -> Result<Self, Unplaced> {
+        let runtime = variable("XDG_RUNTIME_DIR")
+            .filter(|path| path.starts_with('/'))
+            .map(PathBuf::from)
+            .ok_or(Unplaced("runtime directory (XDG_RUNTIME_DIR)"))?;
+        let data = match variable("XDG_DATA_HOME").filter(|path| path.starts_with('/')) {
+            Some(data) => PathBuf::from(data),
+            None => variable("HOME")
+                .filter(|path| path.starts_with('/'))
+                .map(|home| Path::new(&home).join(".local/share"))
+                .ok_or(Unplaced("home (HOME)"))?,
+        };
+        let bus = variable("DBUS_SESSION_BUS_ADDRESS")
+            .unwrap_or_else(|| format!("unix:path={}", runtime.join("bus").display()));
+        Ok(Self {
+            data: data.join(DIRECTORY),
+            runtime: runtime.join(DIRECTORY),
+            bus,
+        })
+    }
+}
+
+/// Says `text` to the journal at `priority`, on standard error, which
+/// journald reads: the one place the provider writes a line (§5d rule 27).
+pub fn say(journal: &mut dyn Write, priority: Priority, text: impl std::fmt::Display) {
+    // A journal that cannot be written to has nobody to tell.
+    let _ = writeln!(journal, "{priority}atomos-secret-service: {text}");
+}
+
+/// What an answer says, said to the journal before the answer is sent: a
+/// change that could not be kept as an error, and every secret handed out
+/// or kept.
+fn said_of(outcome: &Outcome, journal: &mut dyn Write) {
+    if let Some(failed) = &outcome.failed {
+        say(journal, Priority::Error, failed);
+    }
+    for line in &outcome.said {
+        say(journal, Priority::Info, line);
+    }
+}
+
+/// The seconds since the epoch.
+fn now() -> u64 {
+    SystemTime::now()
+        .duration_since(SystemTime::UNIX_EPOCH)
+        .map_or(0, |since| since.as_secs())
+}
+
+/// Serves the person's secrets until the session bus goes away: the exit
+/// code then, 1, as where the store, the bus or the socket could not be
+/// had at the start -- either said.
+///
+/// Every caller's process is read under `processes`: `/proc` on a machine.
+pub fn serve(places: &Places, processes: &Path, journal: &mut dyn Write) -> u8 {
+    let Err(why) = serving(places, processes, journal);
+    say(journal, Priority::Error, said(&why));
+    1
+}
+
+/// The provider's state while it serves.
+struct Serving<'a> {
+    processes: &'a Path,
+    service: Service,
+    bus: Connection,
+    changes: MatchRule,
+    /// The senders on the bus told, by their unique names.
+    known: BTreeMap<String, Program>,
+    /// The socket's peers, each with its number and its program.
+    peers: Vec<(u64, PeerConnection, Program)>,
+    next_peer: u64,
+    guid: Guid,
+    uid: u32,
+}
+
+/// The start, and the loop: why it ended, or never began.
+fn serving(
+    places: &Places,
+    processes: &Path,
+    journal: &mut dyn Write,
+) -> Result<Infallible, Error> {
+    // No core of the person's secrets is ever written, and no other process
+    // of the person's may trace the provider or read its memory.
+    atomos_syscall::process::set_dumpable(false)
+        .map_err(std::io::Error::from)
+        .map_err(Error::Undumpable)?;
+    made(&places.data)?;
+    let key = unlock::kept(&places.data)?;
+    let store = Store::open(&places.data, &key, now())?;
+    let mut bus = Connection::open(&places.bus, PATIENCE).map_err(|source| Error::Unreached {
+        address: places.bus.clone(),
+        source,
+    })?;
+    let taken = bus
+        .request_name(NAME, DO_NOT_QUEUE, PATIENCE)
+        .map_err(Error::Unasked)?;
+    if taken != 1 {
+        return Err(Error::Taken);
+    }
+    let changes = MatchRule::new()
+        .kind(Kind::Signal)
+        .sender(BUS)
+        .and_then(|rule| rule.interface(BUS))
+        .and_then(|rule| rule.member("NameOwnerChanged"))
+        .and_then(|rule| rule.path(BUS_PATH))
+        .map_err(Error::Rule)?;
+    bus.add_match(&changes, PATIENCE)
+        .map_err(Error::Unmatched)?;
+    let listener = listening(&places.runtime)?;
+    let data = places.data.clone();
+    let keep = move |bytes: &[u8]| store::keep(bytes, &data, &key);
+    let mut serving = Serving {
+        processes,
+        service: Service::new(store, keep),
+        bus,
+        changes,
+        known: BTreeMap::new(),
+        peers: Vec::new(),
+        next_peer: 1,
+        guid: Guid::new(random::public_array::<16>()?),
+        uid: atomos_syscall::process::getuid().as_raw(),
+    };
+    let store = serving.service.store();
+    say(
+        journal,
+        Priority::Info,
+        format!(
+            "serves the person's {} secrets in {} collections, as {NAME} on the session bus and \
+             on {}",
+            store.items(),
+            store.collections.len(),
+            places.runtime.join(SOCKET).display()
+        ),
+    );
+    serving.run(&listener, journal)
+}
+
+/// The provider's socket, listened on in `runtime`, made the person's
+/// alone: a socket left by an earlier start taken away first.
+fn listening(runtime: &Path) -> Result<UnixListener, Error> {
+    made(runtime)?;
+    let socket = runtime.join(SOCKET);
+    match std::fs::remove_file(&socket) {
+        Err(source) if source.kind() != std::io::ErrorKind::NotFound => {
+            return Err(Error::OldSocket {
+                path: socket,
+                source,
+            });
+        }
+        _ => {}
+    }
+    let listener = UnixListener::bind(&socket).map_err(|source| Error::Unbound {
+        path: socket.clone(),
+        source,
+    })?;
+    listener.set_nonblocking(true).map_err(Error::Blocking)?;
+    Ok(listener)
+}
+
+/// `directory` made the person's alone.
+fn made(directory: &Path) -> Result<(), Error> {
+    store::directory(directory).map_err(|source| Error::Directory {
+        path: directory.to_owned(),
+        source,
+    })
+}
+
+impl Serving<'_> {
+    /// The loop: every message on the bus and the socket answered, until
+    /// the bus goes.
+    fn run(
+        &mut self,
+        listener: &UnixListener,
+        journal: &mut dyn Write,
+    ) -> Result<Infallible, Error> {
+        loop {
+            // What came while a call waited, or in the bytes last read,
+            // first: the socket shows nothing of it.
+            while self.bus.pending() {
+                self.heard_on_the_bus(journal)?;
+            }
+            let (bus_ready, listener_ready, ready_peers) = self.wait(listener)?;
+            if bus_ready {
+                self.heard_on_the_bus(journal)?;
+            }
+            if listener_ready {
+                self.accept(listener, journal);
+            }
+            for peer in ready_peers {
+                self.heard_from_a_peer(peer, journal)?;
+            }
+        }
+    }
+
+    /// Waits for the bus, the socket or a peer: which are ready.
+    fn wait(&self, listener: &UnixListener) -> Result<(bool, bool, Vec<u64>), Error> {
+        let wanted = PollFlags::IN | PollFlags::HUP | PollFlags::ERROR;
+        let mut watched = vec![
+            PollFd::new(&self.bus, wanted),
+            PollFd::new(listener, wanted),
+        ];
+        watched.extend(
+            self.peers
+                .iter()
+                .map(|(_, peer, _)| PollFd::new(peer, wanted)),
+        );
+        let idle = Timespec {
+            tv_sec: i64::try_from(IDLE.as_secs()).unwrap_or(i64::MAX),
+            tv_nsec: 0,
+        };
+        atomos_syscall::io::retry_on_intr(|| {
+            atomos_syscall::event::poll(&mut watched, Some(&idle))
+        })
+        .map_err(std::io::Error::from)
+        .map_err(Error::Unwaited)?;
+        let ready: Vec<bool> = watched.iter().map(|fd| !fd.revents().is_empty()).collect();
+        let peers = self
+            .peers
+            .iter()
+            .zip(ready.iter().skip(2))
+            .filter(|(_, ready)| **ready)
+            .map(|((number, _, _), _)| *number)
+            .collect();
+        Ok((ready[0], ready[1], peers))
+    }
+
+    /// The next message on the bus, handled: the end where the bus went.
+    fn heard_on_the_bus(&mut self, journal: &mut dyn Write) -> Result<(), Error> {
+        // Nothing whole yet, where the bus has written part of a message.
+        let received = self.bus.receive(Duration::ZERO).map_err(Error::Gone)?;
+        received.map_or(Ok(()), |message| {
+            self.on_the_bus(message, journal).map_err(Error::Gone)
+        })
+    }
+
+    /// `message` from the bus handled: a call answered, a name that left
+    /// followed.
+    fn on_the_bus(
+        &mut self,
+        mut message: Message,
+        journal: &mut dyn Write,
+    ) -> Result<(), connection::Error> {
+        match message.kind() {
+            Kind::Signal if self.changes.matches(&message) => {
+                // A unique name that lost its owner: its sessions close.
+                let body = message.body().unwrap_or_default();
+                let left = (
+                    body.first().and_then(Value::string),
+                    body.get(2).and_then(Value::string),
+                );
+                if let (Some(name), Some("")) = left
+                    && name.starts_with(':')
+                {
+                    self.service.left(&Peer::Bus(name.to_owned()));
+                    self.known.remove(name);
+                }
+                Ok(())
+            }
+            Kind::MethodCall => {
+                let sender = message
+                    .sender()
+                    .map_or_else(String::new, ToString::to_string);
+                let program = self.program_on_the_bus(&sender);
+                let caller = Caller {
+                    peer: Peer::Bus(sender),
+                    program,
+                };
+                let outcome = self.service.answer(&mut message, &caller, now());
+                said_of(&outcome, journal);
+                let reply = outcome.reply.as_ref();
+                reply.map_or(Ok(()), |reply| self.bus.send(reply, PATIENCE).map(drop))?;
+                self.signalled(&outcome)
+            }
+            _ => Ok(()),
+        }
+    }
+
+    /// The signals an answer causes, on the bus once it is sent.
+    fn signalled(&mut self, outcome: &Outcome) -> Result<(), connection::Error> {
+        for signal in &outcome.signals {
+            self.bus.send(signal, PATIENCE)?;
+        }
+        Ok(())
+    }
+
+    /// The program the bus's `sender` is: told at its first call, and
+    /// remembered until its name leaves the bus.
+    fn program_on_the_bus(&mut self, sender: &str) -> Program {
+        if let Some(program) = self.known.get(sender) {
+            return program.clone();
+        }
+        let asked = Message::method_call(BUS_PATH, "GetConnectionCredentials")
+            .and_then(|call| call.with_interface(BUS))
+            .and_then(|call| call.with_destination(BUS))
+            .and_then(|call| call.with_body(vec![Value::from(sender)]));
+        let program = told(
+            asked
+                .map_err(connection::Error::Message)
+                .and_then(|asked| self.bus.call(&asked, PATIENCE))
+                .map_err(Unidentified::Unasked)
+                .and_then(|mut answer| identified(&mut answer, self.uid, self.processes)),
+        );
+        // Remembered while there is room, and only what was told: what
+        // could not be -- a bus slow to answer, a file not read -- is asked
+        // again at the next call.
+        let remembered = self.known.len() < MOST_KNOWN && !matches!(program, Program::Untold(_));
+        self.known
+            .extend(remembered.then(|| (sender.to_owned(), program.clone())));
+        program
+    }
+
+    /// A connection to the socket taken, where it is the person's.
+    fn accept(&mut self, listener: &UnixListener, journal: &mut dyn Write) {
+        while let Ok((stream, _)) = listener.accept() {
+            let user = atomos_peer::user_of(&stream);
+            if let Some(why) = refusal(user, self.uid, self.peers.len()) {
+                say(
+                    journal,
+                    Priority::Warning,
+                    format!("a connection to the socket was refused: {why}"),
+                );
+                continue;
+            }
+            let program = told(identified_peer(&stream, self.uid, self.processes));
+            match PeerConnection::accept(OwnedFd::from(stream), self.guid, AUTHENTICATION) {
+                Ok(peer) => {
+                    self.peers.push((self.next_peer, peer, program));
+                    self.next_peer += 1;
+                }
+                Err(error) => say(
+                    journal,
+                    Priority::Warning,
+                    format!(
+                        "a connection to the socket did not authenticate: {}",
+                        said(&error)
+                    ),
+                ),
+            }
+        }
+    }
+
+    /// What peer `number` sent, handled: it is let go where it hung up or
+    /// broke the protocol.
+    fn heard_from_a_peer(&mut self, number: u64, journal: &mut dyn Write) -> Result<(), Error> {
+        // Each message whole already read is answered in turn: a peer may
+        // send several in one write.
+        let mut more = true;
+        while more && let Some(at) = self.peers.iter().position(|(peer, ..)| *peer == number) {
+            let mut message = match self.peers[at].1.receive(Duration::ZERO) {
+                Ok(Some(message)) => message,
+                // Part of a message: the rest is waited for.
+                Ok(None) => return Ok(()),
+                Err(_) => {
+                    self.let_go(number);
+                    return Ok(());
+                }
+            };
+            let caller = Caller {
+                peer: Peer::Direct(number),
+                program: self.peers[at].2.clone(),
+            };
+            let outcome = self.service.answer(&mut message, &caller, now());
+            said_of(&outcome, journal);
+            let reply = outcome.reply.as_ref();
+            let sent = reply.map_or(Ok(()), |reply| {
+                self.peers[at].1.send(reply, PATIENCE).map(drop)
+            });
+            if sent.is_err() {
+                self.let_go(number);
+            }
+            // The bus gone while a peer was answered ends the provider as
+            // it would have on the bus itself.
+            self.signalled(&outcome).map_err(Error::Gone)?;
+            more = self
+                .peers
+                .iter()
+                .any(|(peer, connection, _)| *peer == number && connection.pending());
+        }
+        Ok(())
+    }
+
+    /// Peer `number` let go, and its sessions closed.
+    fn let_go(&mut self, number: u64) {
+        self.peers.retain(|(peer, ..)| *peer != number);
+        self.service.left(&Peer::Direct(number));
+    }
+}
+
+/// Why a connection to the socket is refused, if it is: its peer is not
+/// the person `own` as the kernel says (`user`), or `open` connections are
+/// as many as there may be.
+#[must_use]
+pub fn refusal(user: Result<u32, atomos_peer::Refusal>, own: u32, open: usize) -> Option<String> {
+    match user {
+        Ok(uid) if uid != own => Some(format!("user {uid} is not the person")),
+        Err(error) => Some(said(&error)),
+        Ok(_) if open >= MOST_CONNECTIONS => Some(format!(
+            "{MOST_CONNECTIONS} are open, the most there may be"
+        )),
+        Ok(_) => None,
+    }
+}
+
+/// Where the process the bus's `answer` to `GetConnectionCredentials`
+/// names runs: a process of user `uid`, placed by its pidfd with its files
+/// under `processes`, and still there -- `None` outside the person's
+/// service manager.
+///
+/// # Errors
+///
+/// [`Unidentified`]: why it could not be told.
+pub fn identified(
+    answer: &mut Message,
+    uid: u32,
+    processes: &Path,
+) -> Result<Option<Placement>, Unidentified> {
+    let (user, index) = {
+        let body = answer.body().map_err(Unidentified::Answer)?;
+        let credentials = body.first().and_then(Value::array);
+        let entry = |key| {
+            credentials
+                .and_then(|credentials| credentials.entry(key))
+                .and_then(Value::variant)
+        };
+        (
+            entry("UnixUserID").and_then(Value::uint32),
+            entry("ProcessFD").and_then(Value::unix_fd),
+        )
+    };
+    if user != Some(uid) {
+        return Err(Unidentified::Stranger { user });
+    }
+    let pidfd = index
+        .and_then(|index| usize::try_from(index).ok())
+        .and_then(|index| answer.take_fds().into_iter().nth(index))
+        .ok_or(Unidentified::Unnamed)?;
+    atomos_peer::unit::placed(&pidfd, uid, processes).map_err(Unidentified::Unplaced)
+}
+
+/// Where the process at the other end of the socket `stream` runs, of
+/// user `uid`'s, its files under `processes`: [`identified`] for a peer of
+/// the provider's own socket, its pidfd the kernel's (`SO_PEERPIDFD`).
+///
+/// # Errors
+///
+/// [`Unidentified::Untold`] where the kernel names no process,
+/// [`Unidentified::Unplaced`] where where it runs could not be read.
+pub fn identified_peer(
+    stream: &impl AsFd,
+    uid: u32,
+    processes: &Path,
+) -> Result<Option<Placement>, Unidentified> {
+    let pidfd = atomos_syscall::net::sockopt::socket_peerpidfd(stream)
+        .map_err(std::io::Error::from)
+        .map_err(Unidentified::Untold)?;
+    atomos_peer::unit::placed(&pidfd, uid, processes).map_err(Unidentified::Unplaced)
+}
+
+/// The program a caller is, from what telling it came to.
+#[must_use]
+pub fn told(identified: Result<Option<Placement>, Unidentified>) -> Program {
+    match identified {
+        Ok(Some(placement)) => Program::Unit(placement),
+        Ok(None) => Program::Outside,
+        Err(why) => Program::Untold(said(&why)),
+    }
+}

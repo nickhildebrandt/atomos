@@ -1592,6 +1592,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-secret-service"
+version = "0.1.0"
+dependencies = [
+ "atomos-cryptography",
+ "atomos-dbus",
+ "atomos-error",
+ "atomos-journal",
+ "atomos-peer",
+ "atomos-syscall",
+ "atomos-testkit",
+ "atomos-version",
+ "hex",
+ "proptest",
+ "tempfile",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-settings"
 version = "0.1.0"
 dependencies = [

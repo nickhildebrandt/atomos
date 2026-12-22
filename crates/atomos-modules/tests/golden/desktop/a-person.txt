@@ -265,8 +265,34 @@ Description=The atomos Desktop's session
 ConditionUser=ada
 BindsTo=graphical-session.target
 Wants=app-de.ts13.atomos.TextEditor.service app-de.ts13.atomos.Calculator.service app-de.ts13.atomos.Clocks.service app-de.ts13.atomos.SoundRecorder.service app-de.ts13.atomos.ArchiveManager.service app-de.ts13.atomos.SystemSettings.service
+== /etc/systemd/user/atomos-secret-service.service  file, 0644, 0:0
+# Written by atomos: atomos-secret-service.service, a unit of ada's service manager.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=The person's secrets, atomos's own Secret Service
+ConditionUser=ada
+PartOf=graphical-session.target
+After=graphical-session.target
+
+[Service]
+Type=dbus
+BusName=org.freedesktop.secrets
+ExecStart=/usr/lib/atomos/atomos-secret-service
+# The session's infrastructure, beside the Secret portal's front end
+# it answers (decision 0242).
+Slice=session.slice
+Restart=on-failure
+NoNewPrivileges=yes
+LockPersonality=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+SystemCallArchitectures=native
+
+[Install]
+WantedBy=graphical-session.target
 == /etc/systemd/user/default.target.wants/atomos-desktop.path  link to ../atomos-desktop.path, 0777, 0:0
 == /etc/systemd/user/graphical-session.target.wants/atomos-clocks-alarms.service  link to ../atomos-clocks-alarms.service, 0777, 0:0
+== /etc/systemd/user/graphical-session.target.wants/atomos-secret-service.service  link to ../atomos-secret-service.service, 0777, 0:0
 == /usr/share/applications/de.ts13.atomos.Clocks.Alarms.desktop  file, 0644, 0:0
 # Written by atomos: the name and icon of the alarm service's notifications (desktop).
 # Changes here are replaced on the next build; change the configuration instead.
@@ -299,3 +325,10 @@ SystemdService=atomos-clocks-alarms.service
 Name=de.ts13.atomos.Clocks
 Exec=/bin/false
 SystemdService=app-de.ts13.atomos.Clocks.service
+== /usr/share/dbus-1/services/org.freedesktop.secrets.service  file, 0644, 0:0
+# Written by atomos: the Secret Service started for its name on the session bus (desktop).
+# Changes here are replaced on the next build; change the configuration instead.
+[D-BUS Service]
+Name=org.freedesktop.secrets
+Exec=/bin/false
+SystemdService=atomos-secret-service.service
