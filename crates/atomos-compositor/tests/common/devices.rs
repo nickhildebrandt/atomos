@@ -38,6 +38,9 @@ pub(crate) struct Played {
     /// Every call, in order: `read`, `suspend`, `resume`, `set <name>`
     /// for a device set as it was read, `leds <locks>` for the lights.
     pub(crate) calls: Vec<String>,
+    /// The size of the output each read counted an absolute pointer's
+    /// position on, in order.
+    pub(crate) spans: Vec<(u32, u32)>,
     /// Lines to say.
     pub(crate) said: Vec<(Priority, String)>,
     /// Whether taking them again fails.
@@ -77,9 +80,10 @@ impl FakeDevices {
 }
 
 impl Devices for FakeDevices {
-    fn events(&mut self, _width: u32, _height: u32) -> Result<Vec<Event>, Error> {
+    fn events(&mut self, width: u32, height: u32) -> Result<Vec<Event>, Error> {
         let mut played = self.played.borrow_mut();
         played.calls.push(String::from("read"));
+        played.spans.push((width, height));
         if played.fails_read {
             return Err(Error::Read(io::Error::other("the devices are gone")));
         }

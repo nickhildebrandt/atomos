@@ -205,16 +205,21 @@ impl World {
             now_us().expect("the clock"),
         )
         .expect("a headless screen");
-        let session = Session::new(screen, "HEADLESS-1", us(), seat).expect("a session");
+        let session = Session::new(screen, us(), seat).expect("a session");
         Self::serving(session)
     }
 
     /// The screen's pixel at `x`, `y`, as RGBA.
     pub(crate) fn pixel(&mut self, x: u32, y: u32) -> [u8; 4] {
         let pixels = self.session.screen().read().expect("the screen read back");
-        let at = usize::try_from((y * WIDTH + x) * 4).expect("an index");
-        pixels[at..at + 4].try_into().expect("four bytes")
+        pixel(&pixels, WIDTH, x, y)
     }
+}
+
+/// The pixel at `x`, `y` of a picture `width` pixels wide, as RGBA.
+pub(crate) fn pixel(pixels: &[u8], width: u32, x: u32, y: u32) -> [u8; 4] {
+    let at = usize::try_from((y * width + x) * 4).expect("an index");
+    pixels[at..at + 4].try_into().expect("four bytes")
 }
 
 impl<S: Screen> World<S> {
@@ -445,8 +450,19 @@ impl<S: Screen> World<S> {
             .iter()
             .find(|(_, held, _)| held == interface)
             .unwrap_or_else(|| panic!("no global {interface}"));
+        self.bind_name(*name, version)
+    }
+
+    /// The global named `name` bound at `version`, whether or not the
+    /// client was told it is gone since -- as a client that has not read
+    /// that yet binds it.
+    pub(crate) fn bind_name<I>(&self, name: u32, version: u32) -> I
+    where
+        I: wayland_client::Proxy + 'static,
+        Told: Dispatch<I, ()>,
+    {
         self.registry()
-            .bind::<I, (), Told>(*name, version, &self.handle(), ())
+            .bind::<I, (), Told>(name, version, &self.handle(), ())
     }
 
     fn registry(&self) -> wl_registry::WlRegistry {
@@ -705,6 +721,10 @@ impl Dispatch<wl_registry::WlRegistry, ()> for Told {
         _connection: &Connection,
         handle: &QueueHandle<Self>,
     ) {
+        if let wl_registry::Event::GlobalRemove { name } = event {
+            told.globals.retain(|(held, _, _)| *held != name);
+            return;
+        }
         if let wl_registry::Event::Global {
             name,
             interface,

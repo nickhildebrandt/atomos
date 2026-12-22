@@ -38,6 +38,7 @@
 
 use atomos_graphics::{Colour, Rect, Renderer, Size};
 use atomos_motion::Curve;
+use atomos_wayland::geometry::{Logical, Rectangle};
 
 use crate::desktop::Desktop;
 use crate::paint;
@@ -117,7 +118,8 @@ pub fn area(asked: Option<Rect>, size: Size) -> Result<Rect, Error> {
     }
 }
 
-/// The picture of `area` of `desktop` on an output of `size`, drawn by
+/// The picture of `area` of `desktop`'s logical space `space` -- every
+/// output, laid as they are -- of `size` pixels, drawn by
 /// `renderer` into a framebuffer of its own, the pointer in it where
 /// `cursor` says, drawn whole ([`scene::draw_whole`]). The buffers
 /// clients committed since the last frame are read first, as a frame reads
@@ -131,15 +133,16 @@ pub fn area(asked: Option<Rect>, size: Size) -> Result<Rect, Error> {
 pub fn take(
     renderer: &mut Renderer,
     desktop: &mut Desktop,
+    space: Rectangle<Logical>,
     size: Size,
     area: Rect,
     cursor: bool,
 ) -> Result<Picture, Error> {
     desktop.upload(renderer);
     desktop.redraw();
-    let mut elements = paint::windows(desktop, size);
+    let mut elements = paint::windows(desktop, size, space);
     if cursor {
-        elements.extend(paint::cursor(desktop, size));
+        elements.extend(paint::cursor(desktop, size, space));
     }
     let mut target = renderer.offscreen(size)?;
     let mut frame = renderer.frame(&mut target)?;

@@ -1,0 +1,1003 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! A session on a screen of two monitors, the second of which is plugged
+//! in and out: the outputs laid side by side, each with a frame clock of
+//! its own and drawn when the desktop changed, the overview moving on
+//! each; a window opened on the monitor the pointer is on, a dialog on its
+//! parent's, and a window tiled on the one it is dragged to; an absolute
+//! pointer and a picture of the screen spanning every monitor; the pointer
+//! held to the monitors; and a hot plug followed -- the output gone, its
+//! windows brought onto the primary monitor, and the output back when the
+//! monitor is; a monitor replaced on the primary's connector, its frames
+//! answered; a configuration the screen cannot show whole, a monitor given
+//! up and the rest laid out; the global of a monitor gone bound late and
+//! removed only in its time; a monitor plugged while the session was
+//! away found on its coming back; and a lock told `locked` only once every
+//! monitor shows it, each lock surface over its own monitor.
+
+mod common;
+
+use std::rc::Rc;
+
+use atomos_compositor::capture::{self, Asked, FLASH_US, Picture};
+use atomos_compositor::desktop::{Desktop, Drawn, Mode, RETIRED_FOR, Side, Snap};
+use atomos_compositor::headless::Headless;
+use atomos_compositor::input::Event;
+use atomos_compositor::session::{Error, Flip, Head, Rendered, Screen, Session};
+use atomos_compositor::time::now_us;
+use atomos_journal::Priority;
+use atomos_testkit::timeout::Timeout;
+use atomos_wayland::access::ShellRole;
+use atomos_wayland::geometry::{Logical, Point, Rectangle, Size};
+use wayland_client::protocol::wl_output;
+
+use common::devices::{FakeDevices, Queued};
+use common::keyboard::us;
+use common::logind::{Bus, FakeLogind, Keeping, Say, seat, seat_with};
+use common::world::{Told, Window, World, pixel};
+
+/// The Super key, which a window is dragged by.
+const KEY_LEFTMETA: u32 = 125;
+/// The left button.
+const BTN_LEFT: u32 = 0x110;
+
+/// Two headless monitors, `LEFT-1` the primary at 60 Hz and `RIGHT-1` at
+/// 75 Hz, both 320x240 -- the first as wide as `wiring` says --, drawn by
+/// one renderer, as a device's heads are, numbered as `wiring` says; the
+/// second plugged in while `wiring` says so. A rescan reads `wiring` into
+/// `seen`, the heads the session is told of. It counts the frames each
+/// drew, hands the session the flips of a head it does not have when asked
+/// for flips, leaves its frames waiting for flips that never come while
+/// `held` -- the second monitor's alone while `held_right`, until a flip
+/// of it is `released` --, gives up the second monitor at its next frame when
+/// `crowded`, as a device that refuses both at once, and fails to rescan
+/// while `unreadable`.
+#[derive(Debug)]
+struct Pair {
+    inner: Headless,
+    wiring: Wiring,
+    seen: Wiring,
+    held: bool,
+    held_right: bool,
+    released: Vec<usize>,
+    crowded: Crowded,
+    unreadable: bool,
+    drawn: [usize; 2],
+    areas: Vec<Rectangle<Logical>>,
+    /// How far the overview was open in each head's last frame.
+    progress: [f64; 2],
+}
+
+/// The monitors as they are plugged: whether the second is, each one's
+/// serial, and the first's width.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Wiring {
+    plugged: bool,
+    serials: [u64; 2],
+    left_width: u32,
+}
+
+/// Whether the screen gives up its second monitor.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Crowded {
+    /// It does not.
+    No,
+    /// At its next frame.
+    AtNextFrame,
+    /// It did, and has not said so yet.
+    GaveUp,
+}
+
+impl Pair {
+    fn new() -> Self {
+        let inner = Headless::new(
+            atomos_graphics::Size {
+                width: 320,
+                height: 240,
+            },
+            60_000,
+            now_us().expect("the clock"),
+        )
+        .expect("a headless screen");
+        let wiring = Wiring {
+            plugged: true,
+            serials: [1, 2],
+            left_width: 320,
+        };
+        Self {
+            inner,
+            wiring,
+            seen: wiring,
+            held: false,
+            held_right: false,
+            released: Vec::new(),
+            crowded: Crowded::No,
+            unreadable: false,
+            drawn: [0; 2],
+            areas: Vec::new(),
+            progress: [0.0; 2],
+        }
+    }
+}
+
+/// `head` named `name` and numbered `serial`.
+fn named(mut head: Head, name: &str, serial: u64) -> Head {
+    name.clone_into(&mut head.name);
+    head.serial = serial;
+    head
+}
+
+impl Screen for Pair {
+    fn renderer(&mut self) -> &mut atomos_graphics::Renderer {
+        self.inner.renderer()
+    }
+
+    fn heads(&self) -> Vec<Head> {
+        let seen = self.seen;
+        let mut left = named(self.inner.heads().remove(0), "LEFT-1", seen.serials[0]);
+        left.size.width = seen.left_width;
+        let mut heads = vec![left];
+        if seen.plugged {
+            let mut right = named(self.inner.heads().remove(0), "RIGHT-1", seen.serials[1]);
+            right.refresh_millihertz = 75_000;
+            heads.push(right);
+        }
+        heads
+    }
+
+    fn render(
+        &mut self,
+        head: usize,
+        desktop: &mut Desktop,
+        area: Rectangle<Logical>,
+        interval_us: i64,
+    ) -> Result<Rendered, Error> {
+        if self.crowded == Crowded::AtNextFrame && self.seen.plugged {
+            self.seen.plugged = false;
+            self.wiring.plugged = false;
+            self.crowded = Crowded::GaveUp;
+            if head == 1 {
+                return Ok(Rendered::Shown(now_us()?));
+            }
+        }
+        self.drawn[head] += 1;
+        self.areas.push(area);
+        self.progress[head] = desktop.overview_progress();
+        let rendered = self.inner.render(0, desktop, area, interval_us)?;
+        // The two monitors share one framebuffer here, whose scene compares
+        // a frame with the other monitor's: a frame of the second held for
+        // its flip is one drawn, as on buffers of its own.
+        if head == 1 && self.held_right {
+            return Ok(Rendered::Flipping);
+        }
+        Ok(match rendered {
+            Rendered::Shown(_) if self.held => Rendered::Flipping,
+            rendered => rendered,
+        })
+    }
+
+    fn flips(&mut self) -> Result<Vec<(usize, Flip)>, Error> {
+        let flip = Flip {
+            time_us: now_us()?,
+            sequence: 1,
+        };
+        let mut flips = vec![(7, flip)];
+        flips.extend(self.released.drain(..).map(|head| (head, flip)));
+        Ok(flips)
+    }
+
+    fn rescan(&mut self) -> Result<bool, Error> {
+        if self.unreadable {
+            return Err(Error::Io(std::io::Error::other("the card is gone")));
+        }
+        if self.wiring.plugged && !self.seen.plugged {
+            // Plugged in again: set anew, under a number of its own.
+            self.wiring.serials[1] += 10;
+        }
+        let changed = self.wiring != self.seen;
+        self.seen = self.wiring;
+        Ok(changed)
+    }
+
+    fn take_heads_changed(&mut self) -> bool {
+        let gave_up = self.crowded == Crowded::GaveUp;
+        if gave_up {
+            self.crowded = Crowded::No;
+        }
+        gave_up
+    }
+}
+
+/// A world on two monitors, the client bound to every global.
+fn pair() -> World<Pair> {
+    let session = Session::new(Pair::new(), us(), None).expect("a session");
+    World::serving(session)
+}
+
+/// How many `wl_output` globals the client was told of and not told are
+/// gone.
+fn outputs(told: &Told) -> usize {
+    told.globals
+        .iter()
+        .filter(|(_, interface, _)| interface == "wl_output")
+        .count()
+}
+
+/// The names and versions of the `wl_output` globals the client was told
+/// of and not told are gone, in the order told.
+fn output_globals(told: &Told) -> Vec<(u32, u32)> {
+    told.globals
+        .iter()
+        .filter(|(_, interface, _)| interface == "wl_output")
+        .map(|&(name, _, version)| (name, version))
+        .collect()
+}
+
+/// `window` given a new buffer and a frame callback, drawn on a screen
+/// whose flips never come: the callback waits. Returns how many callbacks
+/// were answered before.
+fn hold_a_frame(world: &mut World<Pair>, window: &Window) -> usize {
+    world.session.screen().held = true;
+    let drawn = world.session.screen().drawn[0];
+    let frames = world.told.done.len();
+    let buffer = world.buffer(40, 30, 0xffff_0000);
+    window.surface.attach(Some(&buffer), 0, 0);
+    window.surface.damage_buffer(0, 0, 40, 30);
+    let _frame = window.surface.frame(&world.handle(), ());
+    window.surface.commit();
+    for _ in 0..200 {
+        world.pump();
+        if world.session.screen().drawn[0] > drawn {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(2));
+    }
+    assert!(world.session.screen().drawn[0] > drawn, "the frame drawn");
+    world.pump();
+    assert_eq!(world.told.done.len(), frames, "no flip, no answer");
+    frames
+}
+
+/// The last capture's flash, taken at `from_us`, drawn out by a frame a
+/// refresh apart until it has ended, as the next capture waits for it to:
+/// the time it ended by.
+fn flash_out(world: &mut World<Pair>, from_us: i64) -> i64 {
+    let mut now = from_us;
+    loop {
+        world.session.advance(now).expect("a frame");
+        now += 16_667;
+        if now > from_us + FLASH_US && world.session.desktop().flash().is_none() {
+            return now;
+        }
+        assert!(now < from_us + 10 * FLASH_US, "the flash never ended");
+    }
+}
+
+/// Each monitor's frame clock's state.
+fn clock_states(world: &World<Pair>) -> Vec<atomos_compositor::frame_clock::State> {
+    ["LEFT-1", "RIGHT-1"]
+        .iter()
+        .map(|name| {
+            world
+                .session
+                .clock_of(name)
+                .expect("a clock of its own")
+                .state()
+        })
+        .collect()
+}
+
+/// The pixel at `x`, `y` of `picture`, as RGBA.
+fn pixel_of(picture: &Picture, x: u32, y: u32) -> [u8; 4] {
+    pixel(&picture.pixels, picture.width, x, y)
+}
+
+/// The area of the window `world`'s desktop shows first.
+fn first_window(world: &World<Pair>) -> Rectangle<Logical> {
+    let desktop = world.session.desktop();
+    let window = &desktop.windows()[0];
+    let at = window.location.expect("a placed window");
+    Rectangle::new(at, Size::new(40, 30))
+}
+
+#[test]
+fn two_monitors_are_laid_side_by_side_each_an_output_with_its_own_clock() {
+    let mut world = pair();
+    world.until(|told| outputs(told) == 2, "both outputs");
+    let desktop = world.session.desktop();
+    assert_eq!(
+        desktop.areas(),
+        [
+            Rectangle::new(Point::new(0, 0), Size::new(320, 240)),
+            Rectangle::new(Point::new(320, 0), Size::new(320, 240)),
+        ]
+    );
+    assert_eq!(desktop.output_names(), ["LEFT-1", "RIGHT-1"]);
+    let right = world
+        .session
+        .clock_of("RIGHT-1")
+        .expect("a clock of its own");
+    assert_eq!(right.refresh_interval_us(), 13_333);
+    assert_eq!(world.session.clock().refresh_interval_us(), 16_667);
+    assert!(world.session.clock_of("NONE-1").is_none());
+    // The pointer starts in the middle of the primary monitor.
+    assert_eq!(desktop.pointer_position(), (160.0, 120.0));
+}
+
+#[test]
+fn a_change_is_drawn_on_every_monitor_each_from_its_own_corner() {
+    let mut world = pair();
+    let window = world.shown(40, 30, 0xff00_ff00);
+    let screen = world.session.screen();
+    assert!(
+        screen.drawn[0] >= 1 && screen.drawn[1] >= 1,
+        "{:?}",
+        screen.drawn
+    );
+    assert!(
+        screen
+            .areas
+            .contains(&Rectangle::new(Point::new(320, 0), Size::new(320, 240)))
+    );
+    // A flip of a head the session does not have is no frame's: the frame
+    // waiting for its own flip goes on waiting, its callback unanswered.
+    let frames = hold_a_frame(&mut world, &window);
+    let waiting = clock_states(&world);
+    let now = now_us().expect("the clock");
+    world.session.flipped(now).expect("a stray flip read");
+    world.pump();
+    assert_eq!(world.told.done.len(), frames, "no answer for a stray flip");
+    assert_eq!(clock_states(&world), waiting);
+}
+
+#[test]
+fn a_window_opens_on_the_monitor_the_pointer_is_on() {
+    let mut world = pair();
+    world.point(480.0, 100.0);
+    let _window = world.shown(40, 30, 0xff00_00ff);
+    // Centred on the right monitor: 320 + (320 - 40) / 2, (240 - 30) / 2.
+    assert_eq!(first_window(&world).location, Point::new(460, 105));
+    assert_eq!(world.told.bounds, Some((320, 240)));
+}
+
+#[test]
+fn a_picture_of_the_screen_holds_every_monitor_side_by_side() {
+    let mut world = pair();
+    world.point(480.0, 100.0);
+    let _window = world.shown(40, 30, 0xff00_00ff);
+    assert_eq!(first_window(&world).location, Point::new(460, 105));
+    let now = now_us().expect("the clock");
+    // The whole screen: both monitors, 320 wide each, side by side.
+    let whole = world
+        .session
+        .capture(
+            Asked {
+                area: None,
+                cursor: false,
+            },
+            now,
+        )
+        .expect("a picture of the screen");
+    assert_eq!((whole.width, whole.height), (640, 240));
+    assert_eq!(whole.pixels.len(), 640 * 240 * 4);
+    // The window on the right monitor, where the desktop placed it, and
+    // nothing of it on the left one.
+    let blue = |[red, green, blue, _]: [u8; 4]| red < 0x10 && green < 0x10 && blue > 0xf0;
+    assert!(
+        blue(pixel_of(&whole, 470, 110)),
+        "{:?}",
+        pixel_of(&whole, 470, 110)
+    );
+    assert!(
+        !blue(pixel_of(&whole, 150, 110)),
+        "{:?}",
+        pixel_of(&whole, 150, 110)
+    );
+    // An area of the right monitor is told in the screen's pixels, once
+    // the first picture's flash has ended.
+    let after = flash_out(&mut world, now);
+    let area = world
+        .session
+        .capture(
+            Asked {
+                area: Some(atomos_graphics::Rect {
+                    x: 460,
+                    y: 105,
+                    width: 40,
+                    height: 30,
+                }),
+                cursor: false,
+            },
+            after,
+        )
+        .expect("a picture of the window's area");
+    assert_eq!((area.width, area.height), (40, 30));
+    assert!(blue(pixel_of(&area, 0, 0)), "{:?}", pixel_of(&area, 0, 0));
+    assert!(
+        blue(pixel_of(&area, 39, 29)),
+        "{:?}",
+        pixel_of(&area, 39, 29)
+    );
+    // An area reaching past the right monitor's edge holds no pixel there.
+    assert!(matches!(
+        world.session.capture(
+            Asked {
+                area: Some(atomos_graphics::Rect {
+                    x: 620,
+                    y: 0,
+                    width: 40,
+                    height: 30,
+                }),
+                cursor: false,
+            },
+            after,
+        ),
+        Err(capture::Error::Outside { .. })
+    ));
+}
+
+#[test]
+fn a_window_dragged_to_an_edge_is_tiled_on_the_monitor_the_pointer_is_on() {
+    let mut world = pair();
+    world.point(100.0, 100.0);
+    let window = world.shown(300, 80, 0xff00_00ff);
+    assert_eq!(first_window(&world).location, Point::new(10, 80));
+    // Taken near its left edge and dragged until its middle is on the right
+    // monitor, the pointer far from every edge of the left one: no tile.
+    world.point(15.0, 100.0);
+    world.key(KEY_LEFTMETA, true);
+    world.button(BTN_LEFT, true);
+    world.point(180.0, 100.0);
+    assert_eq!(first_window(&world).location, Point::new(175, 80));
+    assert_eq!(world.session.desktop().snap(), None);
+    // At the left monitor's right edge, its middle still on the right one:
+    // tiled to the right of the left monitor, where the pointer is.
+    world.point(300.0, 100.0);
+    assert_eq!(
+        world.session.desktop().snap(),
+        Some(Snap::Tile(Side::Right))
+    );
+    let before = world.told.toplevel.len();
+    world.button(BTN_LEFT, false);
+    world.key(KEY_LEFTMETA, false);
+    world.until(|told| told.toplevel.len() > before, "a configure");
+    let (width, height, _) = world.told.toplevel.last().cloned().expect("a configure");
+    assert_eq!((width, height), (160, 240));
+    let serial = world.told.configure.take().expect("a configure to answer");
+    window.xdg_surface.ack_configure(serial);
+    world.show(&window.surface, width, height, 0xff00_00ff);
+    assert_eq!(first_window(&world).location, Point::new(160, 0));
+}
+
+#[test]
+fn an_absolute_pointer_reaches_every_monitor() {
+    let bus = Bus::start("compositor-logind");
+    let _fake = FakeLogind::start(&bus, Keeping::default());
+    let devices = FakeDevices::holding(vec![Queued::Event(Event::Position {
+        time_us: now_us().expect("the clock"),
+        x: 600.0,
+        y: 100.0,
+    })]);
+    let played = Rc::clone(&devices.played);
+    let session =
+        Session::new(Pair::new(), us(), Some(seat_with(&bus, devices))).expect("a session");
+    let mut world = World::serving(session);
+    world
+        .session
+        .read_devices(now_us().expect("the clock"))
+        .expect("the devices read");
+    // Counted on both monitors side by side, as Mutter maps a tablet to the
+    // whole stage: the point is on the right one.
+    assert_eq!(played.borrow().spans.last(), Some(&(640, 240)));
+    assert_eq!(world.session.desktop().pointer_position(), (600.0, 100.0));
+}
+
+#[test]
+fn the_overview_opens_on_every_monitor_with_no_client_asking_for_frames() {
+    let mut world = pair();
+    world.point(100.0, 100.0);
+    let _window = world.shown(40, 30, 0xff00_00ff);
+    let at_us = now_us().expect("the clock");
+    for pressed in [true, false] {
+        world.session.input(
+            Event::Key {
+                time_us: at_us,
+                code: KEY_LEFTMETA,
+                pressed,
+            },
+            at_us,
+        );
+    }
+    assert!(world.session.desktop().is_overview_shown());
+    let drawn = world.session.screen().drawn;
+    // The loop turned as the session's own is, at the time it is, and no
+    // client read: each frame that leaves the overview moving asks every
+    // head for its next, the 60 Hz and the 75 Hz one alike, until it is
+    // wholly open.
+    let until = std::time::Instant::now() + Timeout::Answer.duration();
+    while world.session.screen().progress[0] < 1.0 && std::time::Instant::now() < until {
+        world
+            .session
+            .advance(now_us().expect("the clock"))
+            .expect("a frame");
+        std::thread::sleep(std::time::Duration::from_millis(1));
+    }
+    let screen = world.session.screen();
+    assert!(screen.progress[0] >= 1.0, "{:?}", screen.progress);
+    assert!(
+        screen.drawn[0] >= drawn[0] + 5 && screen.drawn[1] >= drawn[1] + 5,
+        "{drawn:?} then {:?}",
+        screen.drawn
+    );
+}
+
+#[test]
+fn frames_that_change_nothing_ask_for_no_more_while_the_overview_moves() {
+    // No window: the overview's passage changes nothing either head shows.
+    let mut session = Session::new(Pair::new(), us(), None).expect("a session");
+    let start = now_us().expect("the clock");
+    session.dispatch_clients(start).expect("no clients");
+    session.advance(start).expect("the first frames");
+    let at_us = now_us().expect("the clock");
+    for pressed in [true, false] {
+        session.input(
+            Event::Key {
+                time_us: at_us,
+                code: KEY_LEFTMETA,
+                pressed,
+            },
+            at_us,
+        );
+    }
+    assert!(session.desktop().is_damaged());
+    let drawn = session.screen().drawn;
+    // Late, so that every frame's answer is due at once: each head draws
+    // its frame, unchanged, and the turn ends -- no head asks the other
+    // for another frame of the same time, without end.
+    session.advance(at_us + 1_000_000).expect("the frames");
+    let screen = session.screen();
+    assert!(
+        screen.drawn[0] <= drawn[0] + 2 && screen.drawn[1] <= drawn[1] + 2,
+        "{drawn:?} then {:?}",
+        screen.drawn
+    );
+}
+
+#[test]
+fn a_dialog_opens_over_its_parent_on_the_parent_s_monitor() {
+    let mut world = pair();
+    world.point(480.0, 100.0);
+    let parent = world.shown(200, 150, 0xffff_0000);
+    assert_eq!(first_window(&world).location, Point::new(380, 45));
+    // The pointer gone to the left monitor, a dialog of the parent on the
+    // right one is centred over it a third down, as Mutter places it.
+    world.point(100.0, 100.0);
+    let child = world.window();
+    child.toplevel.set_parent(Some(&parent.toplevel));
+    world.show(&child.surface, 100, 60, 0xff00_ff00);
+    let places: Vec<Option<Point<Logical>>> = world
+        .session
+        .desktop()
+        .windows()
+        .iter()
+        .map(|window| window.location)
+        .collect();
+    assert_eq!(
+        places,
+        [Some(Point::new(380, 45)), Some(Point::new(430, 75))]
+    );
+}
+
+#[test]
+fn the_pointer_is_held_to_the_monitors() {
+    let mut world = pair();
+    world.point(1000.0, -50.0);
+    assert_eq!(world.session.desktop().pointer_position(), (639.0, 0.0));
+    world.point(330.5, 100.0);
+    assert_eq!(world.session.desktop().pointer_position(), (330.5, 100.0));
+}
+
+#[test]
+fn a_monitor_unplugged_takes_its_output_and_brings_its_windows_onto_the_primary() {
+    let mut world = pair();
+    world.point(480.0, 100.0);
+    let _right = world.shown(40, 30, 0xff00_00ff);
+    world.point(100.0, 100.0);
+    world.session.screen().wiring.plugged = false;
+    let now = now_us().expect("the clock");
+    world
+        .session
+        .hotplugged(now)
+        .expect("the monitors read again");
+    world.until(|told| outputs(told) == 1, "the output's global gone");
+    let desktop = world.session.desktop();
+    assert_eq!(desktop.output_names(), ["LEFT-1"]);
+    // The window, on no monitor now, is centred on the primary.
+    assert_eq!(first_window(&world).location, Point::new(140, 105));
+    assert!(world.session.clock_of("RIGHT-1").is_none());
+    let said = world.session.take_said();
+    assert!(
+        said.contains(&(Priority::Notice, String::from("the monitors are LEFT-1"))),
+        "{said:?}"
+    );
+    // Plugged in again: an output of its own once more, the global of the
+    // one gone removed.
+    world.session.screen().wiring.plugged = true;
+    let now = now_us().expect("the clock");
+    world
+        .session
+        .hotplugged(now)
+        .expect("the monitors read again");
+    world.until(|told| outputs(told) == 2, "the output back");
+    // A rescan that finds nothing changed changes nothing.
+    let before = world.session.desktop().areas();
+    world
+        .session
+        .hotplugged(now_us().expect("the clock"))
+        .expect("nothing to read again");
+    assert_eq!(world.session.desktop().areas(), before);
+}
+
+#[test]
+fn a_window_floating_again_on_a_monitor_unplugged_before_its_answer_lands_on_the_primary() {
+    use wayland_server::Resource as _;
+    let mut world = pair();
+    world.point(480.0, 100.0);
+    let window = world.shown(40, 30, 0xff00_00ff);
+    let id = world.session.desktop().windows()[0]
+        .toplevel
+        .wl_surface()
+        .id();
+    // Maximised on the right monitor, and answered.
+    let before = world.told.toplevel.len();
+    assert!(world.session.desktop_mut().set_mode(&id, Mode::Maximised));
+    world.until(|told| told.toplevel.len() > before, "a configure");
+    let answer = |world: &mut World<Pair>| {
+        let (width, height, _) = world.told.toplevel.last().cloned().expect("a configure");
+        let serial = world.told.configure.take().expect("a configure to answer");
+        window.xdg_surface.ack_configure(serial);
+        world.show(&window.surface, width, height, 0xff00_00ff);
+    };
+    answer(&mut world);
+    assert_eq!(first_window(&world).location, Point::new(320, 0));
+    // Floating again, its place on the right monitor -- which is unplugged
+    // before the client answers: the place it takes is on the primary.
+    let before = world.told.toplevel.len();
+    assert!(world.session.desktop_mut().set_mode(&id, Mode::Floating));
+    world.until(|told| told.toplevel.len() > before, "a configure");
+    world.session.screen().wiring.plugged = false;
+    world
+        .session
+        .hotplugged(now_us().expect("the clock"))
+        .expect("the monitors read again");
+    world.until(|told| outputs(told) == 1, "the output's global gone");
+    answer(&mut world);
+    assert_eq!(first_window(&world).location, Point::new(140, 105));
+}
+
+#[test]
+fn a_window_waiting_for_its_answer_on_the_primary_keeps_its_place_when_another_monitor_goes() {
+    use wayland_server::Resource as _;
+    let mut world = pair();
+    world.point(100.0, 100.0);
+    let window = world.shown(40, 30, 0xff00_00ff);
+    let id = world.session.desktop().windows()[0]
+        .toplevel
+        .wl_surface()
+        .id();
+    // Maximised on the primary, and not answered yet when the right
+    // monitor goes: the place it takes once answered is the primary's.
+    let before = world.told.toplevel.len();
+    assert!(world.session.desktop_mut().set_mode(&id, Mode::Maximised));
+    world.until(|told| told.toplevel.len() > before, "a configure");
+    world.session.screen().wiring.plugged = false;
+    world
+        .session
+        .hotplugged(now_us().expect("the clock"))
+        .expect("the monitors read again");
+    world.until(|told| outputs(told) == 1, "the output's global gone");
+    let (width, height, _) = world.told.toplevel.last().cloned().expect("a configure");
+    assert_eq!((width, height), (320, 240));
+    let serial = world.told.configure.take().expect("a configure to answer");
+    window.xdg_surface.ack_configure(serial);
+    world.show(&window.surface, width, height, 0xff00_00ff);
+    assert_eq!(first_window(&world).location, Point::new(0, 0));
+}
+
+#[test]
+fn a_window_on_the_primary_stays_where_it_is_when_another_monitor_goes() {
+    let mut world = pair();
+    let _left = world.shown(40, 30, 0xff00_ff00);
+    let placed = first_window(&world).location;
+    world.session.screen().wiring.plugged = false;
+    world
+        .session
+        .hotplugged(now_us().expect("the clock"))
+        .expect("the monitors read again");
+    assert_eq!(first_window(&world).location, placed);
+}
+
+#[test]
+fn a_screen_without_hot_plug_says_none_and_a_failure_is_said_whole() {
+    let mut world = pair();
+    assert!(!world.session.read_hot_plugs());
+    let failure = Error::Io(std::io::Error::other("the card is gone"));
+    world
+        .session
+        .say_failure("the monitors could not be read", &failure);
+    let said = world.session.take_said();
+    assert_eq!(
+        said.last(),
+        Some(&(
+            Priority::Warning,
+            String::from(
+                "the monitors could not be read: the display's file descriptor failed: the card is gone"
+            )
+        ))
+    );
+}
+
+#[test]
+fn a_monitor_set_anew_on_the_primary_s_connector_answers_the_frames_on_their_way() {
+    let mut world = pair();
+    let window = world.shown(40, 30, 0xff00_ff00);
+    // A frame drawn whose flip never comes: its callback waits.
+    let frames = hold_a_frame(&mut world, &window);
+    // The primary's connector set anew: its frames are answered now, and
+    // it starts on a clock of its own.
+    let screen = world.session.screen();
+    screen.wiring.serials[0] = 5;
+    screen.held = false;
+    world
+        .session
+        .hotplugged(now_us().expect("the clock"))
+        .expect("the monitors read again");
+    world.until(|told| told.done.len() > frames, "the frame answered");
+}
+
+#[test]
+fn a_configuration_the_screen_cannot_show_whole_gives_up_a_monitor() {
+    let mut world = pair();
+    world.until(|told| outputs(told) == 2, "both outputs");
+    world.session.screen().crowded = Crowded::AtNextFrame;
+    let _window = world.shown(40, 30, 0xff00_ff00);
+    world.until(|told| outputs(told) == 1, "the output's global gone");
+    assert_eq!(world.session.desktop().output_names(), ["LEFT-1"]);
+    assert!(world.session.clock_of("RIGHT-1").is_none());
+}
+
+#[test]
+fn a_monitor_that_grows_moves_the_one_beside_it_and_an_unplaced_window_waits() {
+    let mut world = pair();
+    // A window not yet drawn has no place to be brought to.
+    let window = world.window();
+    world.session.screen().wiring.left_width = 400;
+    world
+        .session
+        .hotplugged(now_us().expect("the clock"))
+        .expect("the monitors read again");
+    world.pump();
+    assert_eq!(
+        world.session.desktop().areas(),
+        [
+            Rectangle::new(Point::new(0, 0), Size::new(400, 240)),
+            Rectangle::new(Point::new(400, 0), Size::new(320, 240)),
+        ]
+    );
+    assert_eq!(world.session.desktop().windows()[0].location, None);
+    world.show(&window.surface, 40, 30, 0xff00_ff00);
+    // A point between the monitors and below them is the nearest's.
+    world.point(1000.0, 500.0);
+    assert_eq!(world.session.desktop().pointer_position(), (719.0, 239.0));
+}
+
+#[test]
+fn a_screen_of_one_head_that_cannot_be_plugged_reads_nothing_anew() {
+    let headless = Headless::new(
+        atomos_graphics::Size {
+            width: 320,
+            height: 240,
+        },
+        60_000,
+        now_us().expect("the clock"),
+    )
+    .expect("a headless screen");
+    let mut session = Session::new(headless, us(), None).expect("a session");
+    let before = session.desktop().areas();
+    session
+        .hotplugged(now_us().expect("the clock"))
+        .expect("nothing to read again");
+    assert_eq!(session.desktop().areas(), before);
+    assert!(
+        !session
+            .take_said()
+            .iter()
+            .any(|(_, line)| line.starts_with("the monitors are")),
+    );
+}
+
+#[test]
+fn the_global_of_a_monitor_gone_may_be_bound_until_its_time_is_up() {
+    let mut world = pair();
+    world.until(|told| outputs(told) == 2, "both outputs");
+    let (right, version) = output_globals(&world.told)[1];
+    world.session.screen().wiring.plugged = false;
+    let unplugged = now_us().expect("the clock");
+    world
+        .session
+        .hotplugged(unplugged)
+        .expect("the monitors read again");
+    world.until(|told| outputs(told) == 1, "the output's global gone");
+    // Another change before the client read that one: the global stays.
+    world.session.screen().wiring.left_width = 400;
+    world
+        .session
+        .hotplugged(now_us().expect("the clock"))
+        .expect("the monitors read again");
+    world.pump();
+    // A client that had not read of it binds it late, and lives: the
+    // output, gone, is still told of.
+    world.told.mode = None;
+    let _late: wl_output::WlOutput = world.bind_name(right, version);
+    world.until(
+        |told| told.mode.is_some() || told.ended,
+        "the late output told",
+    );
+    assert!(!world.told.ended, "a late bind ended the client");
+    // Removed in its time, which the session wakes up for.
+    let due = world
+        .session
+        .desktop()
+        .retired_deadline()
+        .expect("a global waiting to be removed");
+    assert!(
+        (unplugged + RETIRED_FOR..=now_us().expect("the clock") + RETIRED_FOR).contains(&due),
+        "{due}"
+    );
+    assert!(world.session.deadline().is_some_and(|at| at <= due));
+    world.session.advance(due - 1).expect("the session's frame");
+    assert_eq!(world.session.desktop().retired_deadline(), Some(due));
+    world.session.advance(due).expect("the session's frame");
+    assert_eq!(world.session.desktop().retired_deadline(), None);
+    // A bind of it now is the protocol error it was spared.
+    let _gone: wl_output::WlOutput = world.bind_name(right, version);
+    world.until(|told| told.ended, "the client ended");
+}
+
+/// The session sent away from the front by `fake` and back to it; what
+/// it said meanwhile.
+fn away_and_back(world: &mut World<Pair>, fake: &FakeLogind) -> Vec<(Priority, String)> {
+    let mut heard = Vec::new();
+    for (active, said) in [
+        (false, "the session left the front"),
+        (true, "the session is in front again"),
+    ] {
+        fake.say(Say::Active(active, !active));
+        let started = std::time::Instant::now();
+        loop {
+            world
+                .session
+                .read_logind(now_us().expect("the clock"))
+                .expect("logind read");
+            let lines = world.session.take_said();
+            let done = lines.iter().any(|(_, line)| line == said);
+            heard.extend(lines);
+            if done {
+                break;
+            }
+            assert!(started.elapsed() < Timeout::Answer.duration(), "{said}");
+        }
+    }
+    heard
+}
+
+#[test]
+fn a_monitor_plugged_while_the_session_was_away_is_shown_when_it_comes_back() {
+    let bus = Bus::start("compositor-logind");
+    let fake = FakeLogind::start(&bus, Keeping::default());
+    let mut pair = Pair::new();
+    pair.wiring.plugged = false;
+    pair.seen.plugged = false;
+    let session = Session::new(pair, us(), Some(seat(&bus))).expect("a session");
+    let mut world = World::serving(session);
+    assert_eq!(world.session.desktop().output_names(), ["LEFT-1"]);
+    // Plugged in while away, when the session could not probe the card,
+    // and the card not to be read on coming back: said, and nothing more.
+    let screen = world.session.screen();
+    screen.wiring.plugged = true;
+    screen.unreadable = true;
+    let said = away_and_back(&mut world, &fake);
+    assert!(
+        said.contains(&(
+            Priority::Warning,
+            String::from(
+                "the monitors could not be read again: the display's file descriptor failed: the card is gone"
+            )
+        )),
+        "{said:?}"
+    );
+    assert_eq!(world.session.desktop().output_names(), ["LEFT-1"]);
+    // Read on coming back: shown.
+    world.session.screen().unreadable = false;
+    away_and_back(&mut world, &fake);
+    assert_eq!(
+        world.session.desktop().output_names(),
+        ["LEFT-1", "RIGHT-1"]
+    );
+    world.until(|told| outputs(told) == 2, "the output plugged away");
+}
+
+#[test]
+fn a_lock_is_told_locked_once_every_monitor_shows_it_each_lock_surface_on_its_own() {
+    let mut world = pair();
+    world.until(|told| outputs(told) == 2, "both outputs");
+    // A window on the second monitor: its frame for the lock draws over it.
+    world.point(480.0, 100.0);
+    let _window = world.shown(40, 30, 0xff00_ff00);
+    // The second monitor's frames wait for flips that do not come yet.
+    world.session.screen().held_right = true;
+    let drawn = world.session.screen().drawn;
+    let mut locker = world.shell(ShellRole::Lock);
+    let right = output_globals(&world.told)[1].0;
+    world.as_guest(&mut locker, |world| {
+        let lock = world.lock();
+        world.until_session(|session| session.desktop().is_locked(), "the lock accepted");
+        // Both monitors drew a frame for the lock: the primary's, which
+        // changed nothing on it, is shown within a refresh, the second's
+        // waits for its flip.
+        for _ in 0..200 {
+            world.pump();
+            let screen = world.session.screen();
+            if screen.drawn[0] > drawn[0] && screen.drawn[1] > drawn[1] {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(2));
+        }
+        let screen = world.session.screen();
+        assert!(
+            screen.drawn[0] > drawn[0] && screen.drawn[1] > drawn[1],
+            "{:?}",
+            screen.drawn
+        );
+        for _ in 0..10 {
+            world.pump();
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        // The second monitor still shows what it showed before: no
+        // `locked` yet (SE-20).
+        world.pump();
+        assert_eq!(world.told.lock, Vec::<&str>::new());
+        assert!(world.session.desktop().awaits_lock_frame());
+        // Its flip comes: every monitor shows the lock.
+        world.session.screen().held_right = false;
+        world.session.screen().released.push(1);
+        world
+            .session
+            .flipped(now_us().expect("the clock"))
+            .expect("the flip read");
+        world.until(|told| told.lock == ["locked"], "the lock told locked");
+        // A lock surface on the second monitor is over that monitor.
+        let output: wl_output::WlOutput = world.bind_name(right, 4);
+        let surface = world.bare();
+        let role = lock.get_lock_surface(&surface, &output, &world.handle(), ());
+        world.until(
+            |told| !told.lock_configures.is_empty(),
+            "the lock surface's configure",
+        );
+        let (serial, width, height) = world.told.lock_configures[0];
+        assert_eq!((width, height), (320, 240));
+        role.ack_configure(serial);
+        world.show(&surface, 320, 240, 0xff00_00ff);
+    });
+    let area = Rectangle::new(Point::new(320, 0), Size::new(320, 240));
+    let places: Vec<Rectangle<Logical>> = world
+        .session
+        .desktop()
+        .visible(area)
+        .filter_map(|drawn| match drawn {
+            Drawn::Texture { place, .. } => Some(place),
+            Drawn::Fill { .. } => None,
+        })
+        .collect();
+    assert!(places.contains(&area), "{places:?}");
+}
