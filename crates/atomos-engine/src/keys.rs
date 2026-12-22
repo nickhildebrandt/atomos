@@ -3,7 +3,8 @@
 //! Cache keys: the name a step's result is stored under.
 //!
 //! `SHA256(parent || cache_epoch || module_id || canonical inputs || aux)`,
-//! as §13 fixes it. Two properties follow from the shape and both are the
+//! as §13 fixes it, each part a field of one [`Framed`] digest under its
+//! domain, `atomos step`. Two properties follow from the shape and both are the
 //! point:
 //!
 //! **A key depends on everything before it.** `parent` is the key of the step
@@ -26,7 +27,7 @@
 //! version (`atomos-modules/build.rs`) — and the `contract` stage refuses a
 //! module that answers with anything else.
 
-use atomos_cryptography::digest::Sha256;
+use atomos_cryptography::digest::{Framed, framed};
 use atomos_modulekit::step::Step;
 
 /// The name a step's result is stored under.
@@ -55,11 +56,7 @@ impl Key {
     /// name.
     #[must_use]
     pub fn beyond(&self, state: &[u8; 32]) -> Self {
-        let mut hasher = Sha256::new();
-        hasher.update(b"atomos step beyond the build");
-        hasher.update(&self.0);
-        hasher.update(state);
-        Self(hasher.finish())
+        Self(framed("atomos step beyond the build", &[&self.0, state]))
     }
 
     /// The bytes, for a caller that needs them rather than the rendering.
@@ -90,38 +87,25 @@ pub struct AuxInput {
     pub digest: [u8; 32],
 }
 
-/// The digest of some bytes, for building an [`AuxInput`].
-#[must_use]
-pub fn digest(bytes: &[u8]) -> [u8; 32] {
-    atomos_cryptography::digest::sha256(bytes)
-}
-
 /// The key for one step, given what came before it.
 #[must_use]
 pub fn derive(parent: Key, epoch: u64, step: &Step, aux: &[AuxInput]) -> Key {
-    let mut hasher = Sha256::new();
-
-    // Every part is length-prefixed, for the same reason the step's own
-    // rendering is: two different sets of parts must never produce the same
-    // stream of bytes.
-    field(&mut hasher, parent.0.as_slice());
-    field(&mut hasher, &epoch.to_le_bytes());
-    field(&mut hasher, step.module.as_bytes());
-    field(&mut hasher, &step.canonical());
+    // Every part a field of its own, for the same reason the step's own
+    // rendering is length-prefixed: two different sets of parts must never
+    // produce the same stream of bytes.
+    let mut key = Framed::new("atomos step");
+    key.field(parent.0.as_slice())
+        .field(&epoch.to_le_bytes())
+        .field(step.module.as_bytes())
+        .field(&step.canonical());
 
     // Sorted by name, so that the order a module happened to collect them in
     // does not reach the key.
     let mut aux: Vec<&AuxInput> = aux.iter().collect();
     aux.sort_by(|a, b| a.name.cmp(&b.name));
     for input in aux {
-        field(&mut hasher, input.name.as_bytes());
-        field(&mut hasher, &input.digest);
+        key.field(input.name.as_bytes()).field(&input.digest);
     }
 
-    Key(hasher.finish())
-}
-
-fn field(hasher: &mut Sha256, bytes: &[u8]) {
-    hasher.update(&(bytes.len() as u64).to_le_bytes());
-    hasher.update(bytes);
+    Key(key.finish())
 }

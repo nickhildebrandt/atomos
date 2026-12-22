@@ -1,45 +1,134 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! What the build scripts share to work out a cache epoch from source (§13):
-//! the files under a place, in a fixed order, the crates a manifest links
-//! ([`manifest`]) and the versions the lock pins them at ([`lock`]), and
-//! FNV-1a over their bytes.
+//! What the build scripts share to work out a cache epoch from source
+//! (§13): which source can change a result, worked out rather than listed,
+//! and FNV-1a over it.
 //!
-//! `atomos-engine`'s build script works out what invalidates the folded base
-//! tree, a kept step, a block, an index and a rescue shell; `atomos-modules'`
-//! what invalidates each module's results. Both read the same files the same
-//! way and hash them alike, and code two build scripts share is written once,
-//! in a build-dependency crate (§5d rule 8). It is only ever a
-//! `[build-dependencies]` entry, and depends on nothing of this project.
+//! An epoch is made of **the modules a result's code reaches** and **the
+//! crates beneath them**. A build script names the modules of its crate
+//! that make a kind of result -- the engine's step runner, the modules'
+//! module -- and the rest is derived: the modules of the crate they reach
+//! ([`reach`], [`source`]), closed over on the one dependency model's engine
+//! (decision 0159); the crates those modules name, and every crate beneath
+//! them as the lock and the manifests say a build links them
+//! ([`workspace`]): of a crate of the workspace, every file it compiles --
+//! its `src/`, its `data/`, its manifest and build script, and what its
+//! source includes from elsewhere -- and of a crate from a registry, the
+//! version, source and checksum the lock pins; the workspace's own
+//! manifest and the toolchain it pins; the features each build root that
+//! builds the crate turns on in it and in each crate beneath, as cargo
+//! resolves them -- unified across what one build links, so that another
+//! member's manifest can change them -- read from the file the CI's driver
+//! writes ([`resolved`]); and the package version, so that a release never
+//! serves another release's results.
+//!
+//! `atomos-engine`'s build script works out what invalidates a kept step, a
+//! block, an index, a rescue shell, a recipe's result and a test image;
+//! `atomos-modules'` each module's; `atomos-scan`'s the reduced form of its
+//! feeds. They share this crate, a build-dependency crate (§5d rule 8),
+//! only ever under `[build-dependencies]`, on `atomos-graph` and
+//! `atomos-error` alone of this project.
 //!
 //! **No semantics**: a moved comment changes an epoch. A rebuild is seconds;
 //! a stale result is a wrong image.
 //!
-//! It stops nothing itself: a file it cannot read is an [`Error`], and
-//! the build script that asked stops the build over it, saying which epoch
-//! could not be worked out -- read as nothing, a source would keep its epoch
-//! while its contents changed.
+//! What it cannot read or follow is an [`Error`], and the build script that
+//! asked stops the build over it with [`stop`], saying which epochs could
+//! not be worked out -- read as nothing, a source would keep its epoch while
+//! its contents changed.
 
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
 
 pub mod lock;
 pub mod manifest;
+pub mod reach;
+pub mod resolved;
+pub mod source;
+mod tokens;
 mod toml;
+pub mod workspace;
 
+use std::collections::{BTreeMap, BTreeSet};
+use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
+
+use atomos_graph::{Builder, Graph};
+
+use crate::resolved::Resolved;
+use crate::source::Crate;
+use crate::workspace::Workspace;
 
 /// Where the hash starts: FNV-1a's offset basis.
 pub const START: u64 = 0xcbf2_9ce4_8422_2325;
 
-/// A source that could not be read.
+/// The file the workspace pins its toolchain in, from the workspace's
+/// directory: the compiler and the standard library every result's code is
+/// built with.
+pub const TOOLCHAIN: &str = "rust-toolchain.toml";
+
+/// Why an epoch cannot be worked out.
 #[derive(Debug, thiserror::Error)]
-#[error("{} cannot be read", path.display())]
-pub struct Error {
-    /// The file or directory.
-    pub path: PathBuf,
-    /// Why not.
-    pub source: std::io::Error,
+pub enum Error {
+    /// A file or a directory that cannot be read.
+    #[error("{} cannot be read", path.display())]
+    Unread {
+        /// The file or directory.
+        path: PathBuf,
+        /// Why not.
+        source: std::io::Error,
+    },
+    /// An include no epoch can follow to a file.
+    #[error("{} includes {form}, which names no file an epoch can follow", path.display())]
+    Unfollowed {
+        /// The file that includes it.
+        path: PathBuf,
+        /// The include, as written.
+        form: String,
+    },
+    /// An entry that is no module of its crate.
+    #[error("{entry} is no module of the crate at {}", place.display())]
+    NoSuchModule {
+        /// The crate's directory.
+        place: PathBuf,
+        /// The entry.
+        entry: String,
+    },
+    /// A manifest, the lock or the resolved features the readings refuse.
+    #[error("{}", path.display())]
+    Cargo {
+        /// The file.
+        path: PathBuf,
+        /// Why.
+        #[source]
+        why: lock::Error,
+    },
+    /// A dependency the lock does not pin exactly once.
+    #[error("the lock has {package} depend on {dependency}, which it does not pin exactly once")]
+    Unpinned {
+        /// The package that depends on it.
+        package: String,
+        /// The dependency, as the lock names it.
+        dependency: String,
+    },
+    /// A crate the lock builds from a path that the workspace does not give
+    /// one.
+    #[error(
+        "the lock builds {package} from a path that the workspace's manifest does not give in \
+         [workspace.dependencies]"
+    )]
+    NotOurs {
+        /// The package.
+        package: String,
+    },
+    /// A graph the one dependency model's engine refuses.
+    #[error("what reaches what in {} makes no graph: {why}", place.display())]
+    Graph {
+        /// Whose.
+        place: PathBuf,
+        /// The engine's refusal.
+        why: String,
+    },
 }
 
 /// FNV-1a over some bytes, continuing from `carried`.
@@ -56,43 +145,36 @@ pub fn hash(bytes: &[u8], mut carried: u64) -> u64 {
     carried
 }
 
-/// The epoch of some sources: the package version, then every file under
-/// each in turn ([`files`]) -- a crate's `src/` holds Rust alone (§5d rule
-/// 7), its `data/` what it compiles in -- hashed from [`START`].
+/// [`hash`] of one field: its length as eight bytes, then its bytes -- so
+/// that no field can be written to look like the end of one and the start
+/// of the next, and bytes moved across the boundary between two are
+/// another epoch.
+#[must_use]
+pub fn field(bytes: &[u8], carried: u64) -> u64 {
+    hash(bytes, hash(&(bytes.len() as u64).to_le_bytes(), carried))
+}
+
+/// What one file adds to an epoch, from [`START`]: its path, as the build
+/// script names it, and its bytes, each a [`field`] -- a file renamed, or
+/// bytes moved into the next file, is another epoch.
 ///
 /// # Errors
 ///
-/// [`Error`], for the first source or file that cannot be read.
-pub fn of(version: &str, sources: &[impl AsRef<Path>]) -> Result<u64, Error> {
-    let mut carried = hash(version.as_bytes(), START);
-    for source in sources {
-        for file in files(source.as_ref())? {
-            carried = hash(&read(&file)?, carried);
-        }
-    }
-    Ok(carried)
+/// [`Error::Unread`].
+pub fn of_file(path: &Path) -> Result<u64, Error> {
+    Ok(field(
+        &read(path)?,
+        field(path.as_os_str().as_encoded_bytes(), START),
+    ))
 }
 
-/// A file, or every `.rs` file under a directory, in a fixed order: a hash
-/// that depended on the order a directory was read in would differ between
+/// A file, or every file under a directory, in a fixed order: a hash that
+/// depended on the order a directory was read in would differ between
 /// machines.
 ///
 /// # Errors
 ///
-/// [`Error`], for a directory that cannot be listed.
-pub fn rust_files(root: &Path) -> Result<Vec<PathBuf>, Error> {
-    let mut found = files(root)?;
-    found.retain(|path| path.extension().is_some_and(|kind| kind == "rs"));
-    Ok(found)
-}
-
-/// A file, or every file under a directory, in a fixed order: what a crate
-/// compiles in from its `data/` (§5d rule 7) is as much its source as its
-/// Rust.
-///
-/// # Errors
-///
-/// [`Error`], for a directory that cannot be listed.
+/// [`Error::Unread`], for a directory that cannot be listed.
 pub fn files(root: &Path) -> Result<Vec<PathBuf>, Error> {
     if root.is_file() {
         return Ok(vec![root.to_path_buf()]);
@@ -100,12 +182,9 @@ pub fn files(root: &Path) -> Result<Vec<PathBuf>, Error> {
     let mut found = Vec::new();
     let mut left = vec![root.to_path_buf()];
     while let Some(directory) = left.pop() {
-        let entries = std::fs::read_dir(&directory).map_err(|source| Error {
-            path: directory.clone(),
-            source,
-        })?;
-        for entry in entries.filter_map(Result::ok) {
-            let path = entry.path();
+        let entries = std::fs::read_dir(&directory).map_err(unread(&directory))?;
+        for entry in entries {
+            let path = entry.map_err(unread(&directory))?.path();
             if path.is_dir() {
                 left.push(path);
             } else {
@@ -117,34 +196,390 @@ pub fn files(root: &Path) -> Result<Vec<PathBuf>, Error> {
     Ok(found)
 }
 
+/// [`Error::Unread`] of `path`, for a `map_err`: a directory or an entry
+/// of it that cannot be read is said, never skipped -- a file left out
+/// would keep its epoch while it changed.
+fn unread(path: &Path) -> impl FnOnce(std::io::Error) -> Error + '_ {
+    |source| Error::Unread {
+        path: path.to_path_buf(),
+        source,
+    }
+}
+
 /// A file's bytes.
 ///
 /// # Errors
 ///
-/// [`Error`].
+/// [`Error::Unread`].
 pub fn read(path: &Path) -> Result<Vec<u8>, Error> {
-    std::fs::read(path).map_err(|source| Error {
-        path: path.to_path_buf(),
-        source,
+    std::fs::read(path).map_err(unread(path))
+}
+
+/// An epoch as a Rust literal, in hexadecimal grouped by four digits so
+/// that it reads, and so that clippy takes a number this long.
+#[must_use]
+pub fn literal(epoch: u64) -> String {
+    format!(
+        "0x{:04x}_{:04x}_{:04x}_{:04x}",
+        epoch >> 48,
+        (epoch >> 32) & 0xffff,
+        (epoch >> 16) & 0xffff,
+        epoch & 0xffff,
+    )
+}
+
+/// The workspace's manifest from the directory of one of its crates,
+/// `crates/<name>/`, which a build script runs in: named, rather than the
+/// repository's root, so that what reads it is known (M0.27).
+pub const MANIFEST: &str = "../../Cargo.toml";
+
+/// The workspace's directory, where [`MANIFEST`] is: where a build script
+/// reads the manifest, the lock and the toolchain from.
+#[must_use]
+pub fn workspace_directory() -> &'static Path {
+    Path::new(MANIFEST).parent().unwrap_or(Path::new(MANIFEST))
+}
+
+/// Names as one line, `, ` between them.
+fn listed(names: impl IntoIterator<Item = impl AsRef<str>>) -> String {
+    let names: Vec<String> = names
+        .into_iter()
+        .map(|name| name.as_ref().to_owned())
+        .collect();
+    names.join(", ")
+}
+
+/// Stop the build over an epoch that cannot be worked out (§13), `whose`
+/// saying whose epochs they are: read as nothing, a source would keep its
+/// epoch while its contents changed, and every result made of it would be
+/// served from before the change.
+///
+/// # Panics
+///
+/// Always: it is how a build script stops the build.
+pub fn stop(error: &Error, whose: &str) -> ! {
+    panic!(
+        "{}. {whose} are worked out from their source and what it links, and one that cannot \
+         be is one whose changes would not reach the cache (§13)",
+        atomos_error::said(error)
+    )
+}
+
+/// A graph the builder makes: every graph here is drawn between nodes it
+/// was given, but the engine's answer is said, not assumed.
+fn built<N: Ord + Clone + std::fmt::Debug + std::fmt::Display>(
+    builder: Builder<N>,
+    place: &Path,
+) -> Result<Graph<N>, Error> {
+    builder.build().map_err(|refused| Error::Graph {
+        place: place.to_path_buf(),
+        why: atomos_error::said(&refused),
     })
+}
+
+/// The epochs of one crate's results.
+#[derive(Debug)]
+pub struct Epochs {
+    /// The workspace.
+    workspace: Workspace,
+    /// The crate whose results they are, read from the build script's own
+    /// directory.
+    this: Crate,
+    /// Its package.
+    package: String,
+    /// Its package version.
+    version: String,
+    /// What cargo resolves, as the driver last wrote it down.
+    resolved: Resolved,
+    /// The hash of the lock and the manifests now, where it is not the
+    /// one the resolved features were written from: a stale file.
+    stale: Option<u64>,
+    /// The crates beneath it read so far, by package.
+    beneath: BTreeMap<String, Crate>,
+    /// What each file hashed so far adds, by its path.
+    hashed: BTreeMap<PathBuf, u64>,
+}
+
+/// What one epoch is made of, and the number.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Derived {
+    /// The number.
+    pub epoch: u64,
+    /// The modules of the crate it takes in, in their names' order.
+    pub modules: BTreeSet<String>,
+    /// The crates those modules name, by package.
+    pub named: BTreeSet<String>,
+    /// The crates of the workspace beneath, by package.
+    pub ours: BTreeSet<String>,
+    /// The crates from a registry beneath, as the lock pins them.
+    pub pinned: Vec<String>,
+    /// The build roots whose resolved features it takes in: those that
+    /// build the crate.
+    pub roots: Vec<String>,
+}
+
+impl Derived {
+    /// What went into the epoch named `name`, as four comment lines of the
+    /// file a build script generates -- `// <name> modules: `, `crates: `,
+    /// `pinned: ` and `roots: `, each a list -- because the first question about a
+    /// number like that is always what went into it. A registry's crate is
+    /// said by its name and version; its source and checksum are in the
+    /// lock.
+    #[must_use]
+    pub fn comments(&self, name: &str) -> String {
+        format!(
+            "// {name} modules: {}\n// {name} crates: {}\n// {name} pinned: {}\n\
+             // {name} roots: {}\n",
+            listed(&self.modules),
+            listed(&self.ours),
+            listed(
+                self.pinned
+                    .iter()
+                    .map(|pinned| { pinned.split(' ').take(2).collect::<Vec<_>>().join(" ") })
+            ),
+            listed(&self.roots),
+        )
+    }
+}
+
+impl Epochs {
+    /// The epochs of the crate `package` at `place` -- `""` for a build
+    /// script's own, which runs in its crate's directory -- of the
+    /// workspace in `root`; `version` its package version, `identifier`
+    /// [`reach::read`]'s.
+    ///
+    /// # Errors
+    ///
+    /// [`Error`] for what cannot be read, the resolved features among it,
+    /// and [`Error::NotOurs`] for a package that is not the workspace's.
+    pub fn read(
+        root: &Path,
+        (place, package): (&Path, &str),
+        version: &str,
+        identifier: Option<&str>,
+    ) -> Result<Self, Error> {
+        let workspace = Workspace::read(root)?;
+        let Some(linked) = workspace.linked(package) else {
+            return Err(Error::NotOurs {
+                package: package.to_owned(),
+            });
+        };
+        let this = Crate::read(place, linked, identifier)?;
+        let path = root.join(resolved::PATH);
+        let text = String::from_utf8_lossy(&read(&path)?).into_owned();
+        let resolved = resolved::read(&text).map_err(|why| Error::Cargo { path, why })?;
+        let now = resolved::inputs(root, workspace.members())?;
+        Ok(Self {
+            workspace,
+            this,
+            package: package.to_owned(),
+            version: version.to_owned(),
+            stale: (now != resolved.inputs).then_some(now),
+            resolved,
+            beneath: BTreeMap::new(),
+            hashed: BTreeMap::new(),
+        })
+    }
+
+    /// The crate whose results they are.
+    #[must_use]
+    pub fn this(&self) -> &Crate {
+        &self.this
+    }
+
+    /// The epoch of what `entries`, modules of the crate, make: the package
+    /// version, each module they reach by its name and its files, the
+    /// files the crate's modules share, every file of each crate of the
+    /// workspace beneath them, the workspace's manifest, the toolchain,
+    /// each registry's crate beneath as the lock pins it, and, of each build
+    /// root that builds the crate, its name and the features it turns on in
+    /// the crate and in each crate beneath -- and where the resolved
+    /// features are stale, the hash of the lock and the manifests now --
+    /// each a [`field`], from [`START`].
+    ///
+    /// # Errors
+    ///
+    /// [`Error::NoSuchModule`] for an entry that is no module of the crate,
+    /// and [`Error`] for what cannot be read.
+    pub fn of(&mut self, entries: &[&str]) -> Result<Derived, Error> {
+        let closure = self.this.closure(entries)?;
+        let named: BTreeSet<String> = closure
+            .crates
+            .iter()
+            .map(|linked| self.workspace.package(linked).to_owned())
+            .collect();
+        let foundation = self.workspace.foundation(&named);
+
+        let mut carried = field(self.version.as_bytes(), START);
+        let mut taken: Vec<PathBuf> = Vec::new();
+        for name in &closure.modules {
+            carried = field(name.as_bytes(), carried);
+        }
+        taken.extend(closure.files.iter().cloned());
+        taken.extend(self.this.shared().iter().cloned());
+        for package in &foundation.ours {
+            taken.extend(self.beneath(package)?.files());
+        }
+        taken.push(self.workspace.root().join("Cargo.toml"));
+        taken.push(self.workspace.root().join(TOOLCHAIN));
+        for path in taken {
+            carried = hash(&self.file(&path)?.to_le_bytes(), carried);
+        }
+        for pinned in &foundation.pinned {
+            carried = field(pinned.as_bytes(), carried);
+        }
+        let this = format!("{} {}", self.package, self.version);
+        let mut roots = Vec::new();
+        for (root, rows) in &self.resolved.roots {
+            if !rows.iter().any(|(package, _)| *package == this) {
+                continue;
+            }
+            carried = field(root.as_bytes(), carried);
+            for (package, features) in rows {
+                if *package == this || foundation.versions.contains(package) {
+                    carried = field(features.as_bytes(), field(package.as_bytes(), carried));
+                }
+            }
+            roots.push(root.clone());
+        }
+        if let Some(now) = self.stale {
+            carried = field(&now.to_le_bytes(), carried);
+        }
+        Ok(Derived {
+            epoch: carried,
+            modules: closure.modules,
+            named,
+            ours: foundation.ours,
+            pinned: foundation.pinned,
+            roots,
+        })
+    }
+
+    /// Every place a change of which changes an epoch worked out so far:
+    /// the manifests, the lock, the resolved features and the toolchain,
+    /// this crate's and every
+    /// crate's beneath read so far -- their directories, so that a file
+    /// added is seen -- and every file outside those hashed.
+    #[must_use]
+    pub fn watched(&self) -> BTreeSet<PathBuf> {
+        let mut watched: BTreeSet<PathBuf> = self.workspace.watched().iter().cloned().collect();
+        watched.insert(self.workspace.root().join(TOOLCHAIN));
+        watched.insert(self.workspace.root().join(resolved::PATH));
+        let mut places = vec![self.this.place().to_path_buf()];
+        places.extend(
+            self.beneath
+                .values()
+                .map(|beneath| beneath.place().to_path_buf()),
+        );
+        for place in &places {
+            for own in ["src", "data", "build.rs"] {
+                let path = place.join(own);
+                if path.exists() {
+                    watched.insert(path);
+                }
+            }
+        }
+        watched.extend(
+            self.hashed
+                .keys()
+                .filter(|path| {
+                    !places
+                        .iter()
+                        .any(|place| path.starts_with(place.join("src")))
+                })
+                .filter(|path| {
+                    !places
+                        .iter()
+                        .any(|place| path.starts_with(place.join("data")))
+                })
+                .cloned(),
+        );
+        watched
+    }
+
+    /// What the build script tells cargo, a line each: to run it again
+    /// when anything [`Epochs::watched`] names changes, and, where the
+    /// resolved features are stale, a warning naming the command that
+    /// writes them anew -- until it runs, every edit of the lock or a
+    /// manifest is a new epoch.
+    #[must_use]
+    pub fn instructions(&self) -> String {
+        let mut said = String::new();
+        for watched in self.watched() {
+            let _ = writeln!(said, "cargo:rerun-if-changed={}", watched.display());
+        }
+        if self.stale.is_some() {
+            let _ = writeln!(
+                said,
+                "cargo:warning={} was written from another Cargo.lock or member manifest; the \
+                 cache epochs take in every manifest until `{}` writes it anew (\u{a7}13)",
+                resolved::PATH,
+                resolved::REGENERATE,
+            );
+        }
+        said
+    }
+
+    /// A crate of the workspace beneath, read once.
+    fn beneath(&mut self, package: &str) -> Result<&Crate, Error> {
+        match self.beneath.entry(package.to_owned()) {
+            std::collections::btree_map::Entry::Occupied(read) => Ok(read.into_mut()),
+            std::collections::btree_map::Entry::Vacant(unread) => {
+                let (Some(place), Some(linked)) = (
+                    self.workspace.place(package),
+                    self.workspace.linked(package),
+                ) else {
+                    return Err(Error::NotOurs {
+                        package: package.to_owned(),
+                    });
+                };
+                Ok(unread.insert(Crate::read(place, linked, None)?))
+            }
+        }
+    }
+
+    /// What a file adds, hashed once.
+    fn file(&mut self, path: &Path) -> Result<u64, Error> {
+        if let Some(known) = self.hashed.get(path) {
+            return Ok(*known);
+        }
+        let added = of_file(path)?;
+        self.hashed.insert(path.to_path_buf(), added);
+        Ok(added)
+    }
 }
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeSet;
     use std::path::Path;
 
-    use super::{START, files, hash, of, read, rust_files};
+    use atomos_graph::{Builder, Relation, Strength};
+
+    use super::{Derived, START, built, field, files, hash, listed, literal, of_file, read, stop};
 
     #[test]
-    fn the_hash_is_fnv_1a() {
-        // FNV-1a's published values for the empty string and for "a".
+    fn the_hash_is_fnv_1a_and_a_field_its_length_first() {
+        // Technique: known answer; oracle: FNV-1a's published values for ""
+        // and "a", and the framing as specified -- eight bytes of length,
+        // least significant first, then the bytes.
         assert_eq!(hash(b"", START), 0xcbf2_9ce4_8422_2325);
         assert_eq!(hash(b"a", START), 0xaf63_dc4c_8601_ec8c);
         assert_eq!(hash(b"b", hash(b"a", START)), hash(b"ab", START));
+        assert_eq!(
+            field(b"ab", START),
+            hash(b"ab", hash(&[2, 0, 0, 0, 0, 0, 0, 0], START))
+        );
+        assert_ne!(
+            field(b"c", field(b"ab", START)),
+            field(b"bc", field(b"a", START))
+        );
     }
 
     #[test]
-    fn the_rust_files_under_a_place_are_found_in_one_order_and_nothing_else() {
+    fn a_file_adds_its_path_and_its_bytes_and_files_are_found_in_one_order() {
+        // Technique: example-based; oracle: the framing (a file renamed is
+        // another input) and a sort independent of the directory's order.
         let temporary = tempfile::Builder::new()
             .prefix("atomos-epoch-")
             .tempdir()
@@ -154,12 +589,12 @@ mod tests {
         for (name, text) in [
             ("b/c/d.rs", "d"),
             ("a.rs", "a"),
-            ("b/z.rs", "z"),
-            ("notes.md", "not rust"),
+            ("b/z.rs", "a"),
+            ("notes.md", "n"),
         ] {
             std::fs::write(root.join(name), text).expect("written");
         }
-        let found: Vec<String> = rust_files(root)
+        let found: Vec<String> = files(root)
             .expect("found")
             .iter()
             .map(|path| {
@@ -169,56 +604,91 @@ mod tests {
                     .to_string()
             })
             .collect();
-        assert_eq!(found, ["a.rs", "b/c/d.rs", "b/z.rs"]);
+        assert_eq!(found, ["a.rs", "b/c/d.rs", "b/z.rs", "notes.md"]);
         let file = root.join("a.rs");
+        assert_eq!(files(&file).expect("found"), std::slice::from_ref(&file));
+        let added = of_file(&file).expect("hashed");
         assert_eq!(
-            rust_files(&file).expect("found"),
-            std::slice::from_ref(&file)
+            added,
+            field(b"a", field(file.as_os_str().as_encoded_bytes(), START))
         );
-        assert_eq!(files(&file).expect("found"), [file]);
-        let every: Vec<String> = files(root)
-            .expect("found")
-            .iter()
-            .map(|path| {
-                path.strip_prefix(root)
-                    .expect("under it")
-                    .display()
-                    .to_string()
-            })
-            .collect();
-        assert_eq!(every, ["a.rs", "b/c/d.rs", "b/z.rs", "notes.md"]);
-
-        let directory = root.display().to_string();
-        let epoch = of("0.1.0", &[&directory]).expect("worked out");
-        let by_hand = [b"a".as_slice(), b"d", b"z", b"not rust"]
-            .iter()
-            .fold(hash(b"0.1.0", START), |carried, bytes| hash(bytes, carried));
-        assert_eq!(epoch, by_hand);
-        assert_ne!(epoch, of("0.2.0", &[&directory]).expect("worked out"));
+        assert_ne!(added, of_file(&root.join("b/z.rs")).expect("hashed"));
     }
 
     #[test]
     fn a_source_that_cannot_be_read_is_named() {
+        // Technique: error guessing; oracle: the message names the path.
         let missing = Path::new("/nonexistent/atomos-epoch");
-        let refused = rust_files(missing).expect_err("no such directory");
+        let refused = files(missing).expect_err("no such directory");
         assert_eq!(
             refused.to_string(),
             "/nonexistent/atomos-epoch cannot be read"
         );
         assert!(read(missing).is_err());
-        assert!(files(missing).is_err());
-        assert!(of("0.1.0", &[missing]).is_err());
+        assert!(of_file(missing).is_err());
+    }
 
-        let temporary = tempfile::Builder::new()
-            .prefix("atomos-epoch-")
-            .tempdir()
-            .expect("a directory of the test's own");
-        let directory = temporary.path().join("unlisted.rs");
-        std::fs::create_dir(&directory).expect("made");
-        let unreadable = temporary.path().join("unreadable.rs");
-        std::os::unix::fs::symlink("nowhere", &unreadable).expect("linked");
-        let refused =
-            of("0.1.0", &[&temporary.path().display().to_string()]).expect_err("a dangling link");
-        assert_eq!(refused.path, unreadable);
+    #[test]
+    fn an_epoch_is_written_as_a_literal_and_names_as_one_line() {
+        // Technique: known answer; oracle: Rust's integer literal grammar
+        // (hexadecimal, `_` between groups).
+        assert_eq!(literal(0x0123_4567_89ab_cdef), "0x0123_4567_89ab_cdef");
+        assert_eq!(literal(0), "0x0000_0000_0000_0000");
+        assert_eq!(listed(["a", "b"]), "a, b");
+        assert_eq!(
+            super::workspace_directory().join("Cargo.toml"),
+            Path::new(super::MANIFEST)
+        );
+        assert_eq!(listed(Vec::<String>::new()), "");
+    }
+
+    #[test]
+    fn what_went_into_an_epoch_is_said_in_four_lines() {
+        // Technique: known answer; oracle: the lines the engine's and the
+        // modules' tests read back.
+        let derived = Derived {
+            epoch: 1,
+            modules: ["run".to_owned(), "store".to_owned()].into(),
+            named: BTreeSet::new(),
+            ours: ["atomos-image".to_owned()].into(),
+            pinned: vec!["hex 0.4.3 registry 0f".to_owned(), "plain".to_owned()],
+            roots: vec!["workspace".to_owned(), "atomos-cli".to_owned()],
+        };
+        assert_eq!(
+            derived.comments("STEPS"),
+            "// STEPS modules: run, store\n// STEPS crates: atomos-image\n\
+             // STEPS pinned: hex 0.4.3, plain\n// STEPS roots: workspace, atomos-cli\n"
+        );
+    }
+
+    #[test]
+    fn a_graph_the_engine_refuses_is_said_with_whose_it_is() {
+        // Technique: error guessing; oracle: atomos-graph's refusal of an
+        // edge to a node it was not given.
+        let mut builder: Builder<String> = Builder::new();
+        builder.node("a".to_owned()).edge(
+            "a".to_owned(),
+            Relation::Requires(Strength::Hard),
+            "b".to_owned(),
+            "",
+        );
+        let refused = built(builder, Path::new("crates/x")).expect_err("a dangling edge");
+        assert!(
+            atomos_error::said(&refused)
+                .starts_with("what reaches what in crates/x makes no graph: the edge"),
+            "{}",
+            atomos_error::said(&refused)
+        );
+    }
+
+    #[test]
+    #[should_panic(
+        expected = "/nowhere cannot be read: No such file or directory (os error 2). The tests' epochs are worked out"
+    )]
+    fn a_build_script_stops_over_an_epoch_it_cannot_work_out() {
+        // Technique: example-based; oracle: §13 -- the build stops, naming
+        // what could not be read and whose epochs they are.
+        let refused = read(Path::new("/nowhere")).expect_err("no such file");
+        stop(&refused, "The tests' epochs");
     }
 }

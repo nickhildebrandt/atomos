@@ -82,7 +82,7 @@ pub fn installed_disk<'a>(
     let one = sector.bytes();
     let around = disk::fits(0, 0, sector).err().map_or(0, |none| none.needs);
     let rest = (bytes / one * one - around) / (1 << 20) * (1 << 20);
-    let named = Named(format!("{machine}:{serial}"));
+    let named = Named(vec![machine.to_owned(), serial.to_owned()]);
     let data = vec![member_partition(
         &declared.name.value,
         member,
@@ -157,7 +157,7 @@ pub fn around_the_uki<'a>(
     data: Vec<disk::Data>,
     sector: atomos_image::sector::Size,
 ) -> disk::Layout<'a> {
-    let named = Named(machine.to_owned());
+    let named = Named(vec![machine.to_owned()]);
     disk::Layout {
         sector,
         guid: named.guid("disk"),
@@ -203,7 +203,7 @@ pub fn listed(data: &[disk::Data], transport: disk::Transport) -> String {
 /// one file (§13).
 #[must_use]
 pub fn identity(machine: &str, file: &str) -> atomos_image::format::Identity {
-    let named = Named(machine.to_owned());
+    let named = Named(vec![machine.to_owned()]);
     let vmdk = named.derived("vmdk");
     atomos_image::format::Identity {
         vmdk_name: file.to_owned(),
@@ -214,11 +214,20 @@ pub fn identity(machine: &str, file: &str) -> atomos_image::format::Identity {
 
 /// What a disk's identifiers are derived from: a virtual machine's name, or
 /// an installed machine's and its disk's serial.
-struct Named(String);
+pub(crate) struct Named(pub(crate) Vec<String>);
 
 impl Named {
+    /// The identifier of `role`: the framed digest of what the disk is
+    /// named by and the role (§13), so that no two names and roles that
+    /// differ meet in one.
+    pub(crate) fn digest(&self, role: &str) -> [u8; 32] {
+        let mut fields: Vec<&[u8]> = self.0.iter().map(String::as_bytes).collect();
+        fields.push(role.as_bytes());
+        atomos_cryptography::digest::framed("atomos disk identifier", &fields)
+    }
+
     fn derived(&self, role: &str) -> [u8; 16] {
-        let digest = crate::keys::digest(format!("atomos:{}:{role}", self.0).as_bytes());
+        let digest = self.digest(role);
         let mut bytes = [0u8; 16];
         bytes.copy_from_slice(&digest[..16]);
         bytes
@@ -252,6 +261,20 @@ mod tests {
     use atomos_image::sector::Size;
 
     use super::{Error, Named, around_the_uki, identity, installed_disk, virtual_data};
+
+    #[test]
+    fn a_disk_s_identifiers_are_framed_so_no_two_names_and_roles_meet() {
+        // Technique: boundary case (a name that ends in what another's role
+        // begins with); oracle: §13's framing -- each part a field, so that
+        // a boundary moved is another input.
+        let joined = Named(vec!["gw:disk".to_owned()]).derived("efi");
+        assert_ne!(joined, Named(vec!["gw".to_owned()]).derived("disk:efi"));
+        assert_ne!(
+            Named(vec!["gw".to_owned(), "serial".to_owned()]).derived("efi"),
+            Named(vec!["gw:serial".to_owned()]).derived("efi")
+        );
+        assert_eq!(joined, Named(vec!["gw:disk".to_owned()]).derived("efi"));
+    }
 
     /// The machine `name`, from its file's text: the one machine of its
     /// project.
@@ -591,7 +614,7 @@ pools:
         assert_eq!(identity("runner", "elsewhere.vmdk").vmdk, file.vmdk);
         let other = identity("other", "runner.vmdk");
         assert_ne!((other.vmdk, other.vhd), (file.vmdk, file.vhd));
-        assert_eq!(file.vhd, Named("runner".to_owned()).derived("vhd"));
+        assert_eq!(file.vhd, Named(vec!["runner".to_owned()]).derived("vhd"));
     }
 
     #[test]

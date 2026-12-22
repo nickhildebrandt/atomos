@@ -1933,7 +1933,7 @@ check_dependency_direction() {
         # 39).
         # And OSV's archive of advisories, read by the one ZIP reader
         # (decision 0135).
-        "atomos-scan: atomos-cache atomos-config atomos-engine atomos-https atomos-cryptography atomos-archive atomos-error"
+        "atomos-scan: atomos-cache atomos-config atomos-engine atomos-https atomos-cryptography atomos-archive atomos-error atomos-epoch"
         # And an error made text, said with every cause under it (§5d rule
         # 39): a leaf. And the response policy zones and the fetcher's
         # settings, written by the threats module as the fetcher reads them
@@ -1946,7 +1946,7 @@ check_dependency_direction() {
         # And a package's two tar archives, written by the one tar writer in
         # ustar, which dpkg reads (decision 0135). And where the wake
         # broker's socket is, which the desktop's units name (decision 0138).
-        "atomos-modules: atomos-config atomos-modulekit atomos-oci atomos-template atomos-epoch atomos-cryptography atomos-journal atomos-feeds atomos-vault atomos-ingress atomos-yaml atomos-node atomos-archive atomos-wake atomos-graph atomos-error atomos-brake atomos-hardware atomos-image"
+        "atomos-modules: atomos-config atomos-modulekit atomos-oci atomos-template atomos-epoch atomos-cryptography atomos-journal atomos-feeds atomos-vault atomos-ingress atomos-yaml atomos-node atomos-archive atomos-wake atomos-error atomos-brake atomos-hardware atomos-image"
         "atomos-cache: atomos-cryptography atomos-syscall"
         # And an error made text, said with every cause under it (§5d rule
         # 39): the fetch scheduler's stop names what stopped it whole. And
@@ -2313,8 +2313,9 @@ check_dependency_direction() {
         # hold a machine to it. A leaf, depending on nothing of this project.
         "atomos-hardware:"
         # What the build scripts share (§5d rule 8): only ever a build
-        # dependency, of atomos-engine and atomos-modules.
-        "atomos-epoch:"
+        # dependency, of atomos-engine, atomos-modules and atomos-scan; its
+        # closures on the one dependency model's engine (decision 0159).
+        "atomos-epoch: atomos-graph atomos-error"
         # What every program says to --version (decision 0068): a leaf, so
         # that every program may say it; its build script alone reads the
         # revision the tooling states, through atomos-revision -- only ever a
@@ -7026,6 +7027,20 @@ check_shared_helpers() {
     #   atomos-dyndns's and atomos-login's.
     # - Code two build scripts share is in atomos-epoch: a `fn` or a `const`
     #   defined at the top level of two build scripts fails (`main` aside).
+    # - A name a cache keeps something under is atomos-cryptography's one
+    #   framed digest (§13): a length fed to a digest by hand, `.update(&(x
+    #   .len() as u64).to_le_bytes())`, is the framing written once more,
+    #   anywhere but in that digest itself.
+    # - And every digest goes through that framing, which the check holds
+    #   the other way round: a source a build compiles that computes a
+    #   SHA-256 itself -- `digest::sha256`, `digest::Sha256`, OpenSSL's
+    #   `sha::` -- outside its tests is a row of ci/digests.tsv, which says
+    #   why: the digest of one value's own bytes (`content`), bytes in an
+    #   order a standard fixes (`standard`, naming it), or a name a program
+    #   outside the workspace computes by the same rule (`shared`, naming
+    #   it). A source not
+    #   there fails, whatever shape its framing has; a row whose source
+    #   computes none fails too, so that the list is what the code does.
     # - A build's record has one writer, atomos-engine's manifest module
     #   (§5d rule 32): a key only the record has, written as a JSON key in a
     #   literal or a `json!` anywhere else, is a record written by hand --
@@ -7046,7 +7061,7 @@ check_shared_helpers() {
     if ! found="$(python3 -I -c '
 import collections, os, re, sys
 
-root, paths = sys.argv[1], sys.argv[2:]
+root, listed_at, paths = sys.argv[1], sys.argv[2], sys.argv[3:]
 token = re.compile(r"(//[^\n]*|/\*.*?\*/)|(r(#*)\"(.*?)\"\3|b?\"((?:[^\"\\]|\\.)*)\")"
                    r"|(b?\x27(?:[^\x27\\\n]|\\(?:u\{[0-9a-fA-F]+\}|x[0-9a-fA-F]{2}|.))\x27)", re.S)
 byte_as_hex = re.compile(r"\{[A-Za-z0-9_]*:02[xX]\}")
@@ -7057,6 +7072,20 @@ journalling = ("crates/atomos-keyring/src/", "crates/atomos-dyndns/src/", "crate
 printing = re.compile(r"\beprint(ln)?!")
 say = re.compile(r"\bfn\s+say\s*[(<]")
 top_level = re.compile(r"^(?:pub(?:\([^)]*\))?\s+)?(fn|const)\s+([A-Za-z0-9_]+)", re.M)
+hand_framed = re.compile(r"\.update\(\s*&\(\s*[^;]*?\.len\(\)\s+as\s+u64\s*\)\s*\.to_[lb]e_bytes\(\)\s*\)")
+framing = "crates/atomos-cryptography/src/digest.rs"
+raw_digest = re.compile(r"\b(?:digest|sha)::(?:\{[^}]*\b(?:sha256|Sha256)\b|(?:sha256|Sha256)\b)")
+digest_kinds = ("content", "standard", "shared")
+listed = {}
+for number, row in enumerate(open(listed_at, encoding="utf-8").read().split("\n"), 1):
+    if not row or row.startswith("#"):
+        continue
+    fields = row.split("\t")
+    if len(fields) != 3 or fields[1] not in digest_kinds or not fields[2].strip() or fields[0] in listed:
+        print(f"DIGESTROW\tci/digests.tsv\t{number}\t{row}")
+        continue
+    listed[fields[0]] = fields[1]
+computing = set()
 record_keys = "outputs|hardware_warnings|initramfs|steps|tooling"
 record_key = re.compile(r"\\?\"(" + record_keys + r")\\?\"\s*:")
 record_writer = "crates/atomos-engine/src/manifest.rs"
@@ -7141,6 +7170,20 @@ for path in paths:
                 said = analyzed_script.search(content) is not None
             if said:
                 print(f"VERIFY\t{where}\t{line_of(text, at)}\tsystemd-analyze verify")
+    if where != framing:
+        for m in hand_framed.finditer(code):
+            print(f"FRAMED\t{where}\t{line_of(text, m.start())}\t{m.group(0)}")
+        if re.fullmatch(r"crates/[^/]+/build\.rs", where):
+            built_code = code
+        elif re.match(r"crates/[^/]+/src/", where):
+            built_code = code[:production_end(code)]
+        else:
+            built_code = ""
+        m = raw_digest.search(built_code)
+        if m:
+            computing.add(where)
+            if where not in listed:
+                print(f"DIGEST\t{where}\t{line_of(text, m.start())}\t{m.group(0)}")
     if re.fullmatch(r"crates/[^/]+/build\.rs", where):
         for m in top_level.finditer(code):
             if m.group(2) != "main":
@@ -7156,12 +7199,14 @@ for path in paths:
         for m in printing.finditer(code, 0, end):
             if not any(start < m.start() < stop for start, stop in spans):
                 print(f"PRINT\t{where}\t{line_of(text, m.start())}\t{m.group(0)}")
+for where in sorted(set(listed) - computing):
+    print(f"UNDIGESTED\t{where}\t0\tci/digests.tsv")
 for (kind, name), scripts in sorted(built.items()):
     if len(scripts) > 1:
         joined = " and ".join(scripts)
         print(f"BUILT\t{kind} {name}\t0\t{joined}")
 print(len(paths))
-' "$REPO_ROOT" "${sources[@]}")"; then
+' "$REPO_ROOT" "$REPO_ROOT/ci/digests.tsv" "${sources[@]}")"; then
         fail "the shared helpers could not be looked for (§5d rules 8, 27, 28, 32)"
         return
     fi
@@ -7188,6 +7233,22 @@ print(len(paths))
                 refused=$((refused + 1))
                 fail "$what both define $path (§5d rule 8)"
                 action "write it once, in atomos-epoch, the build scripts' build-dependency crate" ;;
+            DIGEST)
+                refused=$((refused + 1))
+                fail "$path:$line computes a SHA-256 itself, $what, and ci/digests.tsv does not say why (§13)"
+                action "name a thing by its parts with atomos_cryptography::digest::framed; a digest of one value's own bytes, of bytes a standard lays out, or of a name another program computes alike is a row of ci/digests.tsv: the path, content, standard or shared, and why" ;;
+            UNDIGESTED)
+                refused=$((refused + 1))
+                fail "ci/digests.tsv lists $path, which computes no SHA-256 of its own outside its tests (§13)"
+                action "take its row out: the list is what the code does" ;;
+            DIGESTROW)
+                refused=$((refused + 1))
+                fail "ci/digests.tsv:$line is no row of a path, content, standard or shared, and why, or names its path twice: $what (§13)"
+                action "write it as <path>, a tab, content, standard or shared, a tab, and why" ;;
+            FRAMED)
+                refused=$((refused + 1))
+                fail "$path:$line feeds a length to a digest by hand, $what (§13)"
+                action "atomos_cryptography::digest::Framed: a domain, then each field framed by its length, the one way a name is made" ;;
             VERIFY)
                 refused=$((refused + 1))
                 fail "$path:$line starts $what itself, which reads the machine's own units (§5d rule 30)"
@@ -8959,6 +9020,11 @@ stage_deps() {
     check_crate_table
     check_manifests
     check_fuzz_lock
+    # What cargo resolves, held to the file the cache epochs read, byte for
+    # byte (decision 0159's amendment of 2026-12-22): the check is the
+    # driver's, in Rust (decision 0200), with its breakers as its tests.
+    cargo_step "resolved features" cargo \
+        cargo xtask features check --workspace "$REPO_ROOT" || true
     check_tracing_without_log
     check_published_or_adopted
     check_one_colour_policy

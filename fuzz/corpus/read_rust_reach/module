@@ -1,0 +1,7 @@
+use crate::{a, b::{self, C}};
+use super::d;
+impl crate::e::F for G {}
+const H: &str = include_str!("../data/h");
+fn f() { serde::x(); }
+#[cfg(test)]
+mod tests { use crate::z; }

@@ -23,7 +23,7 @@
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
-use crate::toml::{Statement, Token, inline, statements, string};
+use crate::toml::{Statement, Token, inline, statements, string, strings};
 
 pub use crate::toml::Error;
 
@@ -39,6 +39,10 @@ pub struct Manifest {
     /// The package each entry of `[workspace.dependencies]` renamed with
     /// `package` is, by the name it is linked under.
     pub packages: BTreeMap<String, String>,
+    /// The directories `[workspace]`'s `members` names, each a crate the
+    /// workspace builds: whose manifests cargo resolves features across
+    /// ([`crate::resolved`]). The root manifest's alone has them.
+    pub members: Vec<PathBuf>,
 }
 
 impl Manifest {
@@ -57,6 +61,8 @@ enum Table {
     /// table of patches all the same.
     Root,
     Linked,
+    /// `[workspace]`, where `members` is.
+    Members,
     Workspace,
     Other,
 }
@@ -85,6 +91,7 @@ pub fn read(text: &str) -> Result<Manifest, Error> {
                 let names: Vec<&str> = names.iter().map(String::as_str).collect();
                 table = match (array, names.as_slice()) {
                     (false, ["dependencies"]) => Table::Linked,
+                    (false, ["workspace"]) => Table::Members,
                     (false, ["workspace", "dependencies"]) => Table::Workspace,
                     (false, ["dev-dependencies" | "build-dependencies"]) => Table::Other,
                     (_, ["patch" | "replace", ..]) => {
@@ -138,13 +145,29 @@ pub fn read(text: &str) -> Result<Manifest, Error> {
                             }
                         }
                     }
+                    Table::Members if key == ["members"] => {
+                        let Some(members) = strings(&value) else {
+                            return Err(refused(line, "members that are no list of strings"));
+                        };
+                        if members
+                            .iter()
+                            .any(|member| member.contains(['*', '?', '[']))
+                        {
+                            return Err(refused(
+                                line,
+                                "a member named by a pattern, whose manifests no reading can list \
+                                 as cargo does",
+                            ));
+                        }
+                        manifest.members = members.into_iter().map(PathBuf::from).collect();
+                    }
                     Table::Root if matches!(name.as_str(), "patch" | "replace") => {
                         return Err(refused(
                             line,
                             "a crate put in place of a registry's, which no rule allows",
                         ));
                     }
-                    Table::Root | Table::Other => {}
+                    Table::Root | Table::Members | Table::Other => {}
                 }
             }
         }
@@ -237,6 +260,7 @@ mod tests {
             manifest.packages,
             BTreeMap::from([("adw".to_owned(), "libadwaita".to_owned())])
         );
+        assert_eq!(manifest.members, [PathBuf::from("crates/atomos-a")]);
         assert_eq!(manifest.package("adw"), "libadwaita");
         assert_eq!(manifest.package("b"), "b");
         assert_eq!(manifest.linked, Vec::<String>::new());
@@ -314,6 +338,16 @@ mod tests {
                 "[workspace.dependencies]\na.package = [\"b\"]\n",
                 2,
                 "a path or a package that is no string",
+            ),
+            (
+                "[workspace]\nresolver = \"3\"\nmembers = \"crates/a\"\n",
+                3,
+                "members that are no list of strings",
+            ),
+            (
+                "[workspace]\nmembers = [\n  \"crates/a\",\n  \"crates/*\",\n]\n",
+                2,
+                "a member named by a pattern, whose manifests no reading can list as cargo does",
             ),
             ("[dependencies]\na = \"open\n", 2, "a string never closed"),
         ] {
