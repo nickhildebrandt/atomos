@@ -68,7 +68,7 @@ fn a_burst_of_administrators_is_blocked_until_four_eyes_release_it() {
     // and at every later push, a restart between. Approved by its signer
     // alone it stays blocked; co-signed by the second administrator, the
     // next push writes it, recorded as approved by both.
-    let at = workspace("brake-burst");
+    let at = workspace();
     let braking = Braking {
         granted: 6,
         co_signer: Some(&at),
@@ -149,7 +149,7 @@ fn a_plan_approved_by_four_eyes_before_lets_a_burst_pass() {
     // pushes the manifest approved and hands the machine's writer the
     // approval as it asks, the version written at its first push and
     // started, every claim holding.
-    let at = workspace("brake-plan");
+    let at = workspace();
     let braking = Braking {
         granted: 6,
         co_signer: Some(&at),
@@ -212,7 +212,7 @@ fn a_restart_with_the_wall_clock_set_forward_neither_resets_nor_shortens_the_cou
     // pushed: two of one within the hour by the TPM's clock and the ledger
     // on the ESP, which the restart kept -- blocked, none of its files
     // asked for. The wall clock ends no window.
-    let at = workspace("brake-restart");
+    let at = workspace();
     let braking = Braking {
         granted: 0,
         co_signer: None,

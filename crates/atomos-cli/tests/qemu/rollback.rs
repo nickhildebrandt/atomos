@@ -66,7 +66,7 @@ fn a_counted_entry_that_cannot_start_falls_back_to_the_version_before_by_itself(
     // image's own; a counted boot that departs from it is on trial, and
     // starts the machine again after a minute -- the rescue shell a test
     // image asks for not started on trial.
-    let at = workspace("rollback-trial");
+    let at = workspace();
     let (disk, entry) = armed(&at);
     let started = Instant::now();
     let mut machine = Machine::start(

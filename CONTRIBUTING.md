@@ -2179,7 +2179,15 @@ groups, both by `ci/source-order.py`, whose `derives --fix` and `imports
     holds, so that a socket below `CARGO_TARGET_TMPDIR` fails its test in
     every checkout; and the mutation stage's temporary directory, which
     holds its copies of the workspace, is a short one of its own under
-    `/var/tmp`, never in the build directory.
+    `/var/tmp`, never in the build directory. A QEMU test's directory is
+    `atomos_testkit::qemu::workspace()`, under `/var/tmp`, named by the test
+    itself -- digits of its checkout, and of the source file that asks, its
+    test program and its own name, never a name its author chose -- so that
+    no two tests share one (two named alike built into one, 2026-12-22),
+    and locked for as long as the test holds it, so that no two runs share
+    one either; a test of several machines gives each a directory of the
+    workspace (`Workspace::directory`). A failed test's workspace is kept,
+    and the file beside it, `<directory>.test`, names the test.
 32. **A test's inputs are in `tests/fixtures/<topic>/`; its goldens in
     `tests/golden/<id>/`**, blessed only by `ATOMOS_BLESS=1`. A fixture's
     generator sits beside it as `make-fixtures.*`. A file atomos writes for
@@ -7177,7 +7185,7 @@ grants it. Until then, the rule applies.
 **Enforcement:** the `unsafe` and `contract` stages carry exactly these
 allowlist entries and no others -- the sixteenth's is one file,
 `atomos-compositor/src/shell/supervisor.rs` -- and more that are test
-environment, never on a build path: `atomos-testkit/src/qemu.rs` starts QEMU for the
+environment, never on a build path: `atomos-testkit/src/qemu/mod.rs` starts QEMU for the
 acceptance tests, `atomos-testkit/src/run.rs` runs a program a test runs
 to its end -- `atomos` as a reader of the manual runs it -- and ends its
 process group at its deadline, `atomos-desktop-testkit/src/display.rs` starts, each

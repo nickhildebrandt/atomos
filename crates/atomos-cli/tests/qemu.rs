@@ -163,7 +163,7 @@ use common::fixtures::edited;
 
 #[test]
 fn a_configuration_becomes_a_machine_that_starts() {
-    let at = workspace("built-image");
+    let at = workspace();
     // Its pool is OpenZFS's, whose module loads under `module.sig_enforce=1`
     // signed alone: built with a db key, and started on firmware that
     // enrols it.
@@ -243,7 +243,7 @@ fn a_desktop_app_keeps_a_secret_that_no_monitor_of_the_session_bus_reads() {
     use acceptance::alarms::a_desktop_to_log_in_to;
     use acceptance::secrets::a_secret_is_kept_and_read_and_never_seen_on_the_bus;
 
-    let at = workspace("built-secrets");
+    let at = workspace();
     a_secret_is_kept_and_read_and_never_seen_on_the_bus(&a_desktop_to_log_in_to(&at));
 }
 
@@ -268,7 +268,7 @@ fn a_desktop_machine_keeps_its_person_s_session_when_logins_fill_its_memory() {
         a_program_of_the_session_meets_the_logins_bound, a_second_account_meets_its_own_bound,
     };
 
-    let at = workspace("desktop-memory");
+    let at = workspace();
     let (mut machine, port, key) = a_desktop_machine(&at);
     let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
     it_handed_over(&said);
@@ -324,7 +324,7 @@ fn a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws() {
     // on the screen -- every app then still running and drawing its picture.
     // And through all of it no process killed for its memory, the memory's
     // pressure read out (Q-229, measurement 0193).
-    let at = workspace("built-desktop");
+    let at = workspace();
     let (mut machine, port, key) = a_desktop_machine(&at);
     let after = served(&machine);
     println!("the compositor served {after:?} after the kernel started");
@@ -388,7 +388,7 @@ fn a_kiosk_starts_from_its_disk_into_the_page_it_shows() {
     // and a screen, on firmware that enrols the key, starts it under Secure
     // Boot, answers its own claims, and shows its page on its screen, in its
     // language and typed on its keyboard (Q-109).
-    let at = workspace("built-kiosk");
+    let at = workspace();
     // Three origins: the page's, one it may go to, and one it may not (Q-113).
     let served_from = at.join("served");
     let allowed_from = at.join("allowed");
@@ -503,7 +503,7 @@ fn a_session_s_processes_live_in_logind_s_scope() {
     // its own user may make a cgroup below the session's scope: read from
     // the booted kiosk and printed, logind's records and the scope's
     // processes copied beside it.
-    let at = workspace("session-scope");
+    let at = workspace();
     let readout = acceptance::session_scope::read_out(&at);
     assert!(
         readout.join("main-pid").is_file(),
@@ -575,7 +575,7 @@ fn a_machine_joins_its_wlan_through_an_access_point_the_test_stands_for() {
     // radio's supplicant confined. Booted twice, the second time to break
     // what it claims, and disturbed: a cable pulled on the WLAN's wire is the
     // access point's uplink gone, and the access point is taken off the air.
-    let at = workspace("radio");
+    let at = workspace();
     let configuration = changed_in_its_project(&at, RADIO_CONFIGURATION, |fixture| fixture);
     let named = configuration.as_os_str();
     admitted(named);
@@ -645,7 +645,7 @@ fn a_virtual_machine_opens_its_vault_from_its_hypervisor() {
     // `atomos.vault`, and the keyring opens the vault and holds it before
     // NetworkManager starts. With a credential that does not open it, the
     // machine stops and says why -- never a way around it.
-    let at = workspace("built-vaulted");
+    let at = workspace();
     // With the operator's own tests, which `atomos test` asks below: one
     // project and one build for both, so that the test's build is the
     // cache's.
@@ -773,7 +773,7 @@ fn a_machine_keeps_the_host_key_its_first_boot_made() {
     // Its pool is OpenZFS's, whose module loads under `module.sig_enforce=1`
     // signed alone: built with a db key, and started on firmware that
     // enrols it.
-    let at = workspace("built-kept");
+    let at = workspace();
     let configuration = kept_in_its_project(&at, |fixture| fixture);
     signing_keys(&at.join("keys"));
     let disk = built_answering(
@@ -874,7 +874,7 @@ fn the_host_key_agent_restarted_or_ended_takes_sshd_with_it_and_signs_again() {
     // Without a pool, the agent killed -- as a crash ends it -- or restarted
     // by hand takes ssh.service with it (`Requires=`, `RestartMode=normal`),
     // a new connection is signed with the same key, and every claim holds.
-    let at = workspace("agent-restarted");
+    let at = workspace();
     let (mut machine, port, _) = a_machine_to_log_in_to(&at);
     let root = at.join("keys/ssh-root");
     let key = host_keys_at(port, "ed25519", Timeout::Boot.duration());
@@ -909,7 +909,7 @@ fn an_encrypted_pool_opens_its_early_datasets_before_its_vault_and_the_rest_afte
     // Its pool is OpenZFS's, whose module loads under `module.sig_enforce=1`
     // signed alone: built with a db key, and started on firmware that
     // enrols it.
-    let at = workspace("built-early");
+    let at = workspace();
     let configuration =
         kept_in_its_project(&at, |fixture| common::fixtures::kept_encrypted(&fixture));
     signing_keys(&at.join("keys"));
@@ -994,7 +994,7 @@ fn a_machine_asks_for_its_vault_s_passphrase_until_it_is_the_one() {
     // Q-115's other way: nobody hands the machine its passphrase, so it asks
     // on its console -- here the serial line -- through systemd's password
     // agents, and asks again when what was typed does not open the vault.
-    let at = workspace("built-asking");
+    let at = workspace();
     let configuration = vaulted(&at, |fixture| {
         let fixture = edited(&fixture, "unlock: hypervisor", "unlock: passphrase");
         // PAP, chosen, where the other machine negotiates: the provider
@@ -1081,7 +1081,7 @@ fn a_login_that_fills_memory_takes_itself_down_and_nothing_else() {
     // disk is full; what fills them all is killed, and only it -- not even
     // its account's other processes; and the machine runs on, every claim
     // holding again.
-    let at = workspace("bounded-login");
+    let at = workspace();
     let (mut machine, port, key) = a_machine_to_log_in_to(&at);
 
     // What a login legitimately does with its /tmp, it does.
@@ -1162,7 +1162,7 @@ fn an_administrator_diagnoses_a_machine_only_where_the_right_reaches_it() {
     // principal nor as anybody; ada, a user of the machine with no right,
     // is not let in as the principal. The principal's claims answered at
     // boot here are each broken and mended in the gateway's breaking run.
-    let at = workspace("rights-diagnostics");
+    let at = workspace();
     let mut diagnosing = None;
     // The memory its image recommends: a machine of a project with an
     // administrator is held to the minimum (decision 0099).
@@ -1273,7 +1273,8 @@ fn a_prober_asks_a_gateway_what_only_its_networks_can_answer() {
     // gateway opens its vault from its hypervisor, and a WireGuard access
     // joins its private network beside the wire: whether the wire answers for
     // the peer is asked there too.
-    let gateway_at = workspace("built-gateway");
+    let at = workspace();
+    let gateway_at = at.directory("gateway");
     let configuration = gateway_with_wireguard(&gateway_at);
     built_answering(
         &gateway_at,
@@ -1281,7 +1282,7 @@ fn a_prober_asks_a_gateway_what_only_its_networks_can_answer() {
         (true, None),
         &[PASSPHRASE],
     );
-    let prober_at = workspace("built-prober");
+    let prober_at = at.directory("prober");
     let prober = alone_in_a_project(&prober_at, PROBER_CONFIGURATION);
     built(&prober_at, &prober.display().to_string(), true, None);
     let (
@@ -1353,7 +1354,8 @@ fn a_prober_asks_a_gateway_what_only_its_networks_can_answer() {
             disks: vec![booted_from(&started_from(&gateway_at))],
             cards: gateway_cards,
             credentials: vec![credential("atomos.vault", &own)],
-            // On the prober's wires: started where both workspaces are.
+            // On the prober's wires: started in the test's workspace, which
+            // holds both machines' directories.
             directory: enclosing(&[&prober_at, &gateway_at]),
             ..described(&gateway_at)
         },
@@ -1376,7 +1378,7 @@ fn a_signed_image_boots_under_secure_boot_and_one_changed_byte_does_not() {
     // key's certificate (M0.47), starts it. The same UKI with one byte of its
     // root filesystem changed is refused before a byte of it runs: which is
     // why there is no dm-verity.
-    let at = workspace("built-signed");
+    let at = workspace();
     let keys = at.join("keys");
     signing_keys(&keys);
     let configuration = changed_in_its_project(&at, SIGNED_CONFIGURATION, |fixture| fixture);
@@ -1492,7 +1494,7 @@ fn a_machine_with_a_pool_loads_the_openzfs_its_build_signed() {
     //
     // A machine of a project whose vault its hypervisor opens: its build
     // makes the machine's own passphrase, which the hypervisor is handed.
-    loads_the_openzfs_its_build_signed(&workspace("built-pooled"));
+    loads_the_openzfs_its_build_signed(&workspace());
 }
 
 #[test]
@@ -1508,7 +1510,7 @@ fn a_machine_with_a_pool_seals_its_journal_and_a_changed_file_fails_its_verifica
     // verified off the machine by `atomos journal verify` itself (decisions
     // 0093 and 0095), the file journald writes proved to its last seal, and
     // a changed copy failing it, whatever it is named.
-    seals_its_journal_against_a_changed_file(&workspace("built-sealed"));
+    seals_its_journal_against_a_changed_file(&workspace());
 }
 
 // --- atomos test ------------------------------------------------------------
@@ -1536,7 +1538,7 @@ fn atomos_test_answers_every_claim_an_image_carries_and_fails_on_an_untrue_one()
     // builds for itself, a card on each wire, in the slots the image's
     // bindings name, and every claim it carries is answered, by the daemon
     // laid over it or from its networks.
-    let at = workspace("atomos-test");
+    let at = workspace();
     let (gateway, own) = gateway_as_it_ships(&at);
     let image = output(&at, "qcow2");
     let before = std::fs::read(&image).expect("the image");
@@ -1667,7 +1669,7 @@ fn atomos_test_answers_every_claim_an_image_carries_and_fails_on_an_untrue_one()
 fn a_router_refuses_what_its_threat_feed_lists_and_keeps_the_version_before() {
     // Decisions 0089 and 0092: every claim holds and is broken, the
     // feeds', the countries' and the operator's tests.
-    refused_and_let_through(&workspace("threats"));
+    refused_and_let_through(&workspace());
 }
 
 #[test]
@@ -1675,7 +1677,7 @@ fn a_router_on_a_pool_keeps_its_leases_and_its_threat_zones_through_a_reboot() {
     // Decision 0094, the review of 2026-12-16 (finding 5): each kept place
     // claimed to outlive the reboot, what it held there after it, and each
     // claim broken and mended.
-    kept_through_a_reboot(&workspace("state-kept"));
+    kept_through_a_reboot(&workspace());
 }
 
 #[test]
@@ -1686,7 +1688,7 @@ fn a_build_with_test_places_what_ships_and_then_tests_it() {
     // names; the image the test boots is made from it and kept in the cache.
     // And `atomos test` of the configuration builds the same image and tests
     // it, placing nothing beside the configuration.
-    let at = workspace("build-and-test");
+    let at = workspace();
     let configuration = changed_in_its_project(&at, TESTED_CONFIGURATION, |fixture| fixture);
     // Every machine is tested under Secure Boot (M0.47): the build's keys
     // hold a db key.
@@ -1815,7 +1817,7 @@ fn a_test_s_files_are_placed_on_the_pool_s_dataset_just_before_it_is_asked() {
     // finds nothing left there, not even the directory made for the files;
     // and what the run said it placed, from where, with which mode and
     // owner.
-    let at = workspace("atomos-test-placed");
+    let at = workspace();
     let project = at.join("placed");
     std::fs::create_dir_all(project.join("tests")).expect("a directory for the project");
     for file in [
@@ -1862,7 +1864,7 @@ fn atomos_test_opens_a_copy_of_the_vault_and_never_the_operator_s() {
     // A machine of a project (round 15): the project's vault's passphrase is
     // asked once, by the build, which makes the machine's own vault from it;
     // the test opens a copy of that one by the passphrase the build had.
-    let at = workspace("atomos-test-vault");
+    let at = workspace();
     for unlock in ["hypervisor", "passphrase"] {
         let project = at.join(unlock);
         let configuration = kept_in_its_project(&project, |fixture| {
@@ -1964,7 +1966,7 @@ fn a_machine_dials_again_when_its_provider_hangs_up_or_its_line_dies() {
     // CHAP, hangs up, and whose line goes dead and comes back. Each time the
     // machine dials again, and each session after the first has the next
     // address, as a provider's do.
-    let at = workspace("dials-again");
+    let at = workspace();
     let configuration = changed_in_its_project(&at, DIALLING_CONFIGURATION, |fixture| fixture);
     let named = configuration.as_os_str();
     admitted(named);
@@ -2043,7 +2045,7 @@ fn atomos_test_stands_a_provider_in_front_of_a_network_the_image_dials() {
     // password its vault holds -- read from the test's copy of it -- and the
     // prober is the world beyond it. Every claim the machine makes holds,
     // from inside and from beyond its provider.
-    let at = workspace("atomos-test-provider");
+    let at = workspace();
     let configuration = changed_in_its_project(&at, DIALLING_CONFIGURATION, |fixture| fixture);
     admitted(configuration.as_os_str());
     atomos_typed(
@@ -2109,7 +2111,7 @@ fn every_claim_the_flagship_makes_fails_when_broken() {
     // asked a third time -- it must hold again. None may hold while broken,
     // none be left unmended, and none be without a breaker: a claim its
     // module says is unbreakable says why.
-    let at = workspace("breaking");
+    let at = workspace();
     build_the_image(&at);
     let fitted = signed_as_built(
         &at,
@@ -2172,7 +2174,7 @@ fn a_pairwise_variant_holds_every_claim_it_makes() {
     // from every network: one a merge, a different one each day, and every
     // one in the release tier, disturbed besides. What `atomos test` cannot
     // boot yet says why.
-    let at = workspace("variants");
+    let at = workspace();
     let named: Vec<_> = atomos_testkit::variants::rows()
         .into_iter()
         .map(|variant| {
@@ -2221,7 +2223,7 @@ fn a_machine_is_pulled_raw_by_its_hub_and_restored_from_it_read_whole() {
     // moment, which the check refuses; a plain send granted to the
     // endpoint's account, which `send:encrypted` refuses otherwise; and a
     // snapshot of the journal's sealing key, which nothing may take.
-    let at = workspace("atomos-test-backup");
+    let at = workspace();
     let project = with_its_vault(
         BACKED_UP,
         &[
@@ -2281,7 +2283,7 @@ fn atomos_test_boots_a_project_s_machines_beside_each_other() {
     // socket of the run -- the desk's beside the router among them, in the
     // run's `beside` -- has a path no address holds, which `atomos test`
     // once refused as "path must be shorter than SUN_LEN" (2026-12-17).
-    let at = workspace("atomos-test-project");
+    let at = workspace();
     // The router's clock is served over NTS from the instance's CA (Q-263).
     let desk = "desk-whose-name-is-as-long-as-a-label-of-the-dns-may-ever-be-xx";
     assert_eq!(desk.len(), 63);
@@ -2364,7 +2366,7 @@ fn a_desk_keeps_its_clock_through_the_router_it_goes_out_by() {
     // leaves out what is done to the machines once their claims held, which
     // the other tests of a router and a desk do (Q-189); the release tier does
     // it here as well.
-    let at = workspace("atomos-test-behind");
+    let at = workspace();
     let project = at.join("behind");
     std::fs::create_dir_all(&project).expect("a directory for the project");
     for file in [
@@ -2445,7 +2447,7 @@ fn a_router_lives_some_eight_hours_on_the_virtual_clock_and_every_claim_holds() 
         );
         return;
     }
-    let at = workspace("atomos-test-long-run");
+    let at = workspace();
     let project = at.join("behind");
     std::fs::create_dir_all(&project).expect("a directory for the project");
     for file in [
@@ -2491,7 +2493,7 @@ fn two_sites_are_linked_and_the_link_carries_each_to_the_other() {
     // A merge leaves out what is done to the machine once its claims held,
     // which the router's and the desk's own tests do (Q-189); the release tier
     // does it beside the link.
-    let at = workspace("atomos-test-linked");
+    let at = workspace();
     let project = at.join("linked");
     std::fs::create_dir_all(&project).expect("a directory for the project");
     for file in [
@@ -2543,7 +2545,7 @@ fn a_router_goes_out_by_its_next_way_when_the_first_fails_and_by_the_first_again
     // holds again. A merge leaves out the rest of what is done to a machine,
     // which the router's and the desk's own tests do (Q-189); the release
     // tier does it beside this.
-    let at = workspace("atomos-test-uplinks");
+    let at = workspace();
     let project = with_its_vault(
         UPLINKS,
         &["atomos.project.yaml", "router.atomos.yaml"],
@@ -2602,7 +2604,7 @@ fn a_link_follows_the_dialling_end_to_its_next_way_out_and_back() {
     // plugged back, Berlin goes out by the fibre again, and every claim on
     // both ends holds again. A merge leaves out the rest of what is done to a
     // machine (Q-189).
-    let at = workspace("atomos-test-linked-uplinks");
+    let at = workspace();
     let project = with_its_vault(
         LINKED_UPLINKS,
         &[
@@ -2668,7 +2670,7 @@ fn a_class_is_tested_as_two_devices_that_keep_out_of_each_other_s_way() {
     // router the name of each address: two names, and neither missing --
     // a name both had would be the last lease's, and the other desk's
     // address would be answered by none, whichever asked first.
-    let at = workspace("atomos-test-sampled");
+    let at = workspace();
     // The router's clock is served over NTS from the instance's CA (Q-263).
     let project = with_its_vault(
         SAMPLED,

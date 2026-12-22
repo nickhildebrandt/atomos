@@ -24,7 +24,7 @@ const TAKEN: &str = "is known and matches the ED25519-CERT host certificate";
 
 #[test]
 fn a_machine_is_taken_by_its_host_certificate_re_keyed_too_and_refused_foreign_or_revoked() {
-    let at = workspace("built-certified");
+    let at = workspace();
     let configuration =
         changed_in_its_project(&at, acceptance::login::BOUNDED_CONFIGURATION, |fixture| {
             bounded_updated_by_stick(&fixture)

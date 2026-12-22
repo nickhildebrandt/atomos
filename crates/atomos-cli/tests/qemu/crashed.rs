@@ -32,7 +32,7 @@ const IDENTIFIER: &str = "atomos-crash";
 
 #[test]
 fn a_kernel_that_panics_is_read_back_after_it_starts_again_and_not_once_pstore_is_off() {
-    let at = workspace("crashed");
+    let at = workspace();
     let (machine, port, root, said) = booted_on_its_pool(&at);
     for claim in [
         "health:crash_store",

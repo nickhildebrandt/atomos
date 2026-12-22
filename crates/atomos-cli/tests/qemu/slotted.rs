@@ -23,7 +23,7 @@ fn a_flipped_bit_in_the_system_is_repaired_by_its_parity_and_the_machine_starts(
     // disk. dm-verity finds the block does not hash to the tree, the parity
     // on the verity partition repairs it, and the kernel says so; the
     // machine starts, and every claim holds, the root's among them.
-    let at = workspace("flipped-bit");
+    let at = workspace();
     let disk = with_its_system_spoiled(&at, |system| system[0x200] ^= 0x01);
     let machine = Machine::start(
         &enrolled_firmware(&at.join("keys"), &at),
@@ -51,7 +51,7 @@ fn a_system_spoiled_past_its_parity_is_refused_and_the_machine_says_so() {
     // no panic -- a block that is neither the tree's nor repairable is an
     // I/O error: the root is never mounted, and the init says why and stops,
     // at the rescue shell a test image asks for.
-    let at = workspace("spoiled-system");
+    let at = workspace();
     let disk = with_its_system_spoiled(&at, |system| {
         for byte in system.iter_mut() {
             *byte ^= 0xff;
@@ -93,7 +93,7 @@ fn a_version_pushed_into_the_other_slot_starts_and_is_marked_good() {
     // `atomos publish`, written, started by systemd-boot after the restart,
     // marked good, kept -- and the publication waits for it.
     pushed_started_and_marked_good(
-        &workspace("slot-update"),
+        &workspace(),
         (atomos_image::sector::Size::Bytes512, Laying::ByTheTest),
     );
 }
@@ -105,7 +105,7 @@ fn a_version_pushed_onto_a_disk_of_4096_byte_sectors_starts_and_is_marked_good()
     // its partition and its ESP through the kernel's FAT -- on a disk laid
     // out in 4096-byte sectors and presented to the machine in them.
     pushed_started_and_marked_good(
-        &workspace("slot-update-4kn"),
+        &workspace(),
         (atomos_image::sector::Size::Bytes4096, Laying::ByTheTest),
     );
 }
@@ -116,7 +116,7 @@ fn a_version_pushed_onto_a_virtual_machine_s_disk_the_installer_wrote_is_marked_
     // write` writes it from the build -- installed -- started, and a newer
     // version pushed onto it, started after the restart and marked good.
     pushed_started_and_marked_good(
-        &workspace("vm-disk-update"),
+        &workspace(),
         (atomos_image::sector::Size::Bytes512, Laying::ByTheInstaller),
     );
 }
@@ -126,7 +126,7 @@ fn a_version_pushed_onto_a_vm_disk_of_4096_byte_sectors_the_installer_wrote_is_m
     // Decisions 0133 and 0141: the same on the disk the installer laid out
     // in 4096-byte sectors, presented to the machine in them.
     pushed_started_and_marked_good(
-        &workspace("vm-disk-update-4kn"),
+        &workspace(),
         (
             atomos_image::sector::Size::Bytes4096,
             Laying::ByTheInstaller,
@@ -142,7 +142,7 @@ fn a_version_pushed_that_never_starts_falls_back_to_the_version_before_said() {
     // the rescue shell a test image asks for not started on trial: after
     // three, the version before, kept, and the publication says it fell
     // back.
-    let at = workspace("slot-fallback");
+    let at = workspace();
     let update = updated(&at, Update::Spoiled);
     let Started { machine, port } = update.started(&at);
     until_said(&machine, "TESTD summary", Timeout::Boot.duration());

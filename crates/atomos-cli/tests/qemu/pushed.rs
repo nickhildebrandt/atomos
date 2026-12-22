@@ -42,7 +42,7 @@ fn a_machine_a_generation_behind_is_pushed_each_barrier_and_each_proven_first() 
     // publication to another machine left it, and a version of the
     // generation after published -- the barrier pushed first, started and
     // marked good, and only then the version asked for.
-    let at = workspace("push-chain");
+    let at = workspace();
     let (update, barrier) = a_generation_behind(&at);
     let Started { machine, port } = update.started(&at);
     until_said(&machine, "TESTD summary", Timeout::Boot.duration());
@@ -82,7 +82,7 @@ fn a_publication_cut_off_while_it_pushes_and_run_again_goes_on_where_the_machine
     // cleared, or written whole where it had all of it -- and run again:
     // it waits for what the machine runs, pushes only the hops it still
     // needs, and ends on the version asked for.
-    let at = workspace("push-resumed");
+    let at = workspace();
     let (update, barrier) = a_generation_behind(&at);
     let Started { machine, port } = update.started(&at);
     until_said(&machine, "TESTD summary", Timeout::Boot.duration());
@@ -136,7 +136,7 @@ fn a_publication_for_another_machine_is_refused_by_its_key_and_by_the_machine_s_
     // machine's receiver admits the administrators for its own name alone. Neither reads a
     // report, nothing is written; the machine runs on, every claim
     // holding, each breaker broke it.
-    let at = workspace("push-elsewhere");
+    let at = workspace();
     let update = updated_breaking(&at, Update::AsBuilt, [true, false]);
     let Started { machine, port } = update.started(&at);
     let said = until_said(
@@ -210,7 +210,7 @@ fn a_client_without_an_administrator_s_certificate_is_refused_before_any_byte_is
     // handshake, the refusal in the machine's journal, no writer started,
     // nothing written; the machine runs on, every claim holding, each
     // breaker broke it.
-    let at = workspace("push-stranger");
+    let at = workspace();
     let update = updated_breaking(&at, Update::AsBuilt, [true, false]);
     let Started { machine, port } = update.started(&at);
     let said = until_said(

@@ -65,7 +65,7 @@ fn a_router_asks_the_real_quad9_over_tls() {
     // to. Each claim it makes of the world is said as answered; its
     // resolver's over TLS must hold, and those IN_THE_REAL_WORLD names must
     // fail, so that the list stays the true one.
-    let at = workspace("router-real-world");
+    let at = workspace();
     let (project, settings) = the_router_s_project(&at);
     router_building(&at, &project, &settings);
     let own = vault_secret(&project, "passphrase_router");
