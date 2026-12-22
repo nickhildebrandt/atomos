@@ -30,7 +30,6 @@
 //! profile.
 
 #![forbid(unsafe_code)]
-#![warn(missing_docs)]
 
 pub mod critical;
 pub mod interface;

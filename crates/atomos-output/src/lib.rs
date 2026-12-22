@@ -23,20 +23,6 @@
 //! log.
 
 #![forbid(unsafe_code)]
-#![warn(missing_docs)]
-// The tests of the display log warnings as another crate's library logs
-// them, which atomos's own code never does (clippy.toml's
-// disallowed-macros, decision 0042): what the display makes of a foreign
-// warning. Set on the crate, where clippy looks for it -- its lint of a
-// macro is not raised under the item that calls it -- and only for the
-// test build: the library's own build is held like every crate's.
-#![cfg_attr(
-    test,
-    expect(
-        clippy::disallowed_macros,
-        reason = "a foreign library's warning, logged to see what the display makes of it"
-    )
-)]
 
 mod board;
 mod log;
@@ -1092,12 +1078,15 @@ mod tests {
     #[test]
     fn without_verbose_only_what_is_warned_of_and_errors_are_said() {
         // A warning logged is a library's: said as a note, since atomos's own
-        // are the catalogue's and never logged (decision 0042).
+        // are the catalogue's and never logged (decision 0042). The tests log
+        // one as a library's macro hands it to tracing, an event at its level:
+        // clippy's disallowed-macros keeps `warn!` out of atomos's own code,
+        // and no crate root sets a lint level to let it in (C-FORM-2).
         let text = heard(false, || {
             tracing::trace!("tracing");
             tracing::debug!("debugging");
             tracing::info!("informing");
-            tracing::warn!(entry = "x", "a warning");
+            tracing::event!(tracing::Level::WARN, entry = "x", "a warning");
             tracing::error!("an error");
         });
         assert_eq!(
@@ -1112,7 +1101,7 @@ mod tests {
             tracing::trace!(target: "atomos_engine::sandbox", "first\nsecond");
             tracing::debug!(count = 3_u8);
             tracing::info!("informing");
-            tracing::warn!("warning");
+            tracing::event!(tracing::Level::WARN, "warning");
             tracing::error!("an error");
             tracing::info!(target: "elsewhere", "theirs");
         });
@@ -1138,7 +1127,7 @@ mod tests {
     fn what_others_log_below_a_warning_is_heard_only_with_verbose() {
         let text = heard(false, || {
             tracing::info!(target: "elsewhere", "theirs");
-            tracing::warn!(target: "elsewhere", "theirs too");
+            tracing::event!(target: "elsewhere", tracing::Level::WARN, "theirs too");
         });
         assert_eq!(text, "note: theirs too\n");
     }
@@ -1155,7 +1144,7 @@ mod tests {
         );
         let text = heard(false, || {
             tracing::info!(target: "elsewhere", "theirs, asked again");
-            tracing::warn!(target: "elsewhere", "theirs, warned of");
+            tracing::event!(target: "elsewhere", tracing::Level::WARN, "theirs, warned of");
         });
         assert_eq!(text, "note: theirs, warned of\n");
         assert_eq!(said(&wanted), "", "logged to the other display only");

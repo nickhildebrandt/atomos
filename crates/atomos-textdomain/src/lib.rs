@@ -29,7 +29,6 @@
 //! harness, in German).
 
 #![deny(unsafe_code)]
-#![warn(missing_docs)]
 
 mod raw;
 

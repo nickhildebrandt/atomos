@@ -5,7 +5,6 @@
 //! ([`atomos_node::program`]).
 
 #![forbid(unsafe_code)]
-#![warn(missing_docs)]
 
 use std::process::ExitCode;
 

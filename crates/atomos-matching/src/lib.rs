@@ -23,7 +23,6 @@
 //! What a person used before, and how often, is the caller's to rank by.
 
 #![forbid(unsafe_code)]
-#![warn(missing_docs)]
 
 mod candidate;
 mod folding;

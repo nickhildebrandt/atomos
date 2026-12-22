@@ -37,7 +37,6 @@
 //! ended -- never a decoder's crash in its own process.
 
 #![forbid(unsafe_code)]
-#![warn(missing_docs)]
 
 pub mod colour;
 pub mod decode;

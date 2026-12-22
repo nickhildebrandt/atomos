@@ -25,7 +25,6 @@
 //! QEMU test of a project's run.
 
 #![forbid(unsafe_code)]
-#![warn(missing_docs)]
 
 pub mod ctrf;
 pub mod stream;

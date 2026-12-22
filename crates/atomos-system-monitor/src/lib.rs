@@ -14,7 +14,6 @@
 //! links it too, for the messages.
 
 #![forbid(unsafe_code)]
-#![warn(missing_docs)]
 
 pub mod application;
 pub mod columns;

@@ -40,7 +40,6 @@
 //!   (`PPPIOCGIDLE`).
 
 #![forbid(unsafe_code)]
-#![warn(missing_docs)]
 
 mod authentication;
 mod discovery;

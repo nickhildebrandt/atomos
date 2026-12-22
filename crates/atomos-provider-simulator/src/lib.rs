@@ -39,7 +39,6 @@
 //! TEST-NET-3, which nothing routes (RFC 5737).
 
 #![forbid(unsafe_code)]
-#![warn(missing_docs)]
 
 mod beyond;
 mod provider;

@@ -59,7 +59,6 @@
 //! issued, shown to every server that asks for it.
 
 #![forbid(unsafe_code)]
-#![warn(missing_docs)]
 
 mod failure;
 mod proxy;

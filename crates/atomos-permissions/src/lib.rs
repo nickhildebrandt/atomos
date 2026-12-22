@@ -41,7 +41,6 @@
 //! access --, are roadmap M22.174 and M22.175.
 
 #![forbid(unsafe_code)]
-#![warn(missing_docs)]
 
 pub mod decision;
 pub mod history;

@@ -12,7 +12,6 @@
 //! engine ends it.
 
 #![forbid(unsafe_code)]
-#![warn(missing_docs)]
 
 use atomos_archive_reader::{confine, given, work};
 

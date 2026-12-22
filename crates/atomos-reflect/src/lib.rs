@@ -25,7 +25,6 @@
 //! - [`serving`]: the sockets, the loop and what is said to the journal.
 
 #![forbid(unsafe_code)]
-#![warn(missing_docs)]
 
 pub mod limit;
 pub mod mdns;

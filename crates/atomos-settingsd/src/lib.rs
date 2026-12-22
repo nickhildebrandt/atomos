@@ -21,7 +21,6 @@
 //! - [`program`]: its connections and its loop.
 
 #![forbid(unsafe_code)]
-#![warn(missing_docs)]
 
 pub mod backlight;
 pub mod idle;

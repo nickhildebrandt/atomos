@@ -49,7 +49,6 @@
 //! is proven at level 3 or 4 against a running system (§7).
 
 #![forbid(unsafe_code)]
-#![warn(missing_docs)]
 
 pub mod accepting;
 pub mod bus;

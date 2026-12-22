@@ -6,7 +6,6 @@
 //! to the machine under test for one run; no image carries it.
 
 #![forbid(unsafe_code)]
-#![warn(missing_docs)]
 
 use std::process::ExitCode;
 

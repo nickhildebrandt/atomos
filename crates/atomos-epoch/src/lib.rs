@@ -38,7 +38,6 @@
 //! its contents changed.
 
 #![forbid(unsafe_code)]
-#![warn(missing_docs)]
 
 pub mod reach;
 pub mod source;

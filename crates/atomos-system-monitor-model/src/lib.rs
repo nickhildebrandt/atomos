@@ -19,7 +19,6 @@
 //! - the [`text`] of every message, untranslated.
 
 #![forbid(unsafe_code)]
-#![warn(missing_docs)]
 
 pub mod accounts;
 pub mod file_systems;

@@ -24,7 +24,6 @@
 //! `atomos-modules`, which writes [`settings`] into an image.
 
 #![forbid(unsafe_code)]
-#![warn(missing_docs)]
 
 pub mod access_point;
 pub mod accuracy;

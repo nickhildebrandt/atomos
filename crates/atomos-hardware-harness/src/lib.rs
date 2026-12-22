@@ -42,7 +42,6 @@
 //! structured entry in the machine's own journal ([`journal`]).
 
 #![forbid(unsafe_code)]
-#![warn(missing_docs)]
 
 pub mod capture;
 pub mod claims;

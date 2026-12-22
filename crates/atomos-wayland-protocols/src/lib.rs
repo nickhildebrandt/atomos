@@ -32,7 +32,6 @@
 //! the programs that play them both read.
 
 #![forbid(unsafe_code)]
-#![warn(missing_docs)]
 
 // Generated, and formatted by the generator: rustfmt leaves it as it is
 // written, so that the files are byte for byte what the generator writes.

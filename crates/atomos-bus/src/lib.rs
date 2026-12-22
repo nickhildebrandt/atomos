@@ -35,7 +35,6 @@
 //! them, or departs from both, and why.
 
 #![forbid(unsafe_code)]
-#![warn(missing_docs)]
 
 pub mod broker;
 pub mod event_loop;

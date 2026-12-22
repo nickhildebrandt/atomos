@@ -24,7 +24,6 @@
 //! and a buffer is wiped in place through [`Zeroize`].
 
 #![forbid(unsafe_code)]
-#![warn(missing_docs)]
 
 pub mod credential;
 

@@ -31,7 +31,6 @@
 //! program's translation template is made from.
 
 #![forbid(unsafe_code)]
-#![warn(missing_docs)]
 
 pub mod datetime;
 pub mod keyboard;

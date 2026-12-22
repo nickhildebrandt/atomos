@@ -27,7 +27,6 @@
 //! nothing of this project.
 
 #![forbid(unsafe_code)]
-#![warn(missing_docs)]
 
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};

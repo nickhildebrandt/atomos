@@ -14,7 +14,6 @@
 //! of theirs no caller reaches.
 
 #![forbid(unsafe_code)]
-#![warn(missing_docs)]
 
 use std::fmt;
 use std::io::{self, Write};

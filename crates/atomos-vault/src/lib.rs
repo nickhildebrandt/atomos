@@ -31,7 +31,6 @@
 //! and none of them can be designed around.
 
 #![forbid(unsafe_code)]
-#![warn(missing_docs)]
 
 pub mod administrator;
 pub mod authority;
