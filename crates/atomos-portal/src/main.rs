@@ -22,9 +22,8 @@ const DO_NOT_QUEUE: u32 = 4;
 const PRIMARY_OWNER: u32 = 1;
 
 #[expect(
-    clippy::disallowed_methods,
     clippy::print_stdout,
-    reason = "a program inside an image answers the unit that runs it on its standard streams -- its version, its journal lines -- never a person (CONTRIBUTING.md §6b)"
+    reason = "a program inside an image answers the unit that runs it on its standard streams -- its version -- never a person (CONTRIBUTING.md §6b)"
 )]
 fn main() -> std::process::ExitCode {
     // Which atomos made it, its one argument `--version` (decision 0068).
@@ -33,7 +32,7 @@ fn main() -> std::process::ExitCode {
         println!("{}", atomos_version::Identity::of(env!("CARGO_BIN_NAME")));
         return std::process::ExitCode::SUCCESS;
     }
-    let journal = &mut std::io::stderr().lock();
+    let journal = &mut atomos_journal::Process;
     let Some(address) = std::env::var("DBUS_SESSION_BUS_ADDRESS").ok() else {
         say(
             journal,
