@@ -48,6 +48,10 @@ atomos-desktop-testkit = { workspace = true }
 # it is started under the thumbnailer's name, confined as the thumbnailer
 # confines itself: the thumbnails the windows draw are the helper's.
 atomos-files-thumbnailer = { workspace = true }
+# The named pipe a search's worker waits at, a test's gate (`mknodat(2)`),
+# and its writer's end opened without waiting (`O_NONBLOCK`, which the
+# standard library does not name).
+atomos-syscall = { workspace = true }
 # How long a test waits for the main loop (§5d rule 35).
 atomos-testkit = { workspace = true }
 # The folders a test browses, made and removed with it.

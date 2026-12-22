@@ -12,6 +12,7 @@ use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::atomic::AtomicBool;
+use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
 use adw::prelude::*;
@@ -392,16 +393,102 @@ fn search() {
     went(&window, Location::Folder(root.path().to_path_buf()));
     assert_eq!(browser.query(), "");
     assert_eq!(names(&window), ["many"]);
-    // A window closed while its search runs takes no more of its hits.
-    went(&window, Location::Folder(many.clone()));
+    drop(browser);
+    closed_while_searching(window, &many);
+}
+
+/// A window closed while its search runs: its browser is let go at once,
+/// on the main thread, as the search's worker holds no reference to it
+/// (the rulebook, R12.5; QA, 2026-12-22: a reference the worker held for
+/// a moment was the last, and its drop there aborted Files). The gate the
+/// worker waits on is the starred file, which every search reads first:
+/// a named pipe here, whose opening waits for a writer. `window` is the
+/// browser's only holder.
+fn closed_while_searching(window: Window, many: &Path) {
+    went(&window, Location::Folder(many.to_path_buf()));
+    let piped = PipedStars::laid(browser::starred_file());
+    let browser = window.browser();
+    let let_go = Arc::new(OnceLock::new());
+    let going = Arc::clone(&let_go);
+    let _notify = browser.add_weak_ref_notify(move || {
+        let _ = going.set(std::thread::current().id());
+    });
     browser.set_query("hit");
     drop(browser);
     window.destroy();
     drop(window);
-    // A pause in which the cancelled search ends and hands back its last
-    // batch, which no browser takes.
-    std::thread::sleep(Duration::from_millis(500));
+    until("the browser is let go", || let_go.get().is_some());
+    assert_eq!(
+        let_go.get(),
+        Some(&std::thread::current().id()),
+        "the browser was let go on the main thread"
+    );
+    // The gate opens: a writer opened without waiting finds the search
+    // reading, and its close is an empty list of stars. The search, whose
+    // browser is gone, has nothing to hand its hits to.
+    until("the search waits at its gate", || piped.opened());
+    drop(piped);
     settled();
+}
+
+/// The starred file made a named pipe, the gate a search waits at, until
+/// it is dropped: then, whether the test passed or failed, a search still
+/// waiting is let on, the pipe removed and the stars kept written back, so
+/// that no later read of the stars waits on the pipe for ever.
+struct PipedStars {
+    /// The starred file.
+    starred: PathBuf,
+    /// What it held before, where it was there.
+    kept: Option<Vec<u8>>,
+}
+
+impl PipedStars {
+    /// `starred` made a named pipe, what it held kept.
+    fn laid(starred: PathBuf) -> Self {
+        let kept = std::fs::read(&starred).ok();
+        if let Some(folder) = starred.parent() {
+            std::fs::create_dir_all(folder).unwrap_or_else(|error| panic!("{}", said(&error)));
+        }
+        let _ = std::fs::remove_file(&starred);
+        atomos_syscall::fs::mknodat(
+            atomos_syscall::fs::CWD,
+            &starred,
+            atomos_syscall::fs::FileType::Fifo,
+            atomos_syscall::fs::Mode::from_raw_mode(0o600),
+            0,
+        )
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+        Self { starred, kept }
+    }
+
+    /// Whether a writer's end opened without waiting, which it does only
+    /// while a reader waits at the pipe; closed at once, it lets the
+    /// reader on with an empty list of stars.
+    fn opened(&self) -> bool {
+        atomos_syscall::fs::open(
+            &self.starred,
+            atomos_syscall::fs::OFlags::WRONLY | atomos_syscall::fs::OFlags::NONBLOCK,
+            atomos_syscall::fs::Mode::empty(),
+        )
+        .is_ok()
+    }
+}
+
+impl Drop for PipedStars {
+    fn drop(&mut self) {
+        let _ = self.opened();
+        let removed = std::fs::remove_file(&self.starred);
+        let written = self
+            .kept
+            .as_ref()
+            .map_or(Ok(()), |bytes| std::fs::write(&self.starred, bytes));
+        // A test that failed already says why; one that passed says what
+        // could not be put back.
+        if !std::thread::panicking() {
+            removed.unwrap_or_else(|error| panic!("{}", said(&error)));
+            written.unwrap_or_else(|error| panic!("{}", said(&error)));
+        }
+    }
 }
 
 /// Recent, Starred and the trash list files of many folders, each with the

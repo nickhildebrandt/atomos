@@ -9,6 +9,7 @@
 //! there, and run to its end when the window closes; what it did is kept
 //! in the application's history, so that it can be undone.
 
+use std::ops::ControlFlow;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -17,6 +18,7 @@ use std::time::{Duration, Instant};
 use adw::prelude::*;
 use atomos_desktop_kit::journal;
 use atomos_desktop_kit::operations::{Operation, Operations, Scope};
+use atomos_desktop_kit::worker;
 use atomos_files_model::conflict::{self, Appendix};
 use atomos_files_model::location::Location;
 use atomos_files_model::messages::Text;
@@ -653,29 +655,29 @@ impl Window {
             cancel,
             move |_| cancel.store(true, Ordering::Relaxed)
         ));
-        let reporter = glib::SendWeakRef::from(operation.downgrade());
-        let context = glib::MainContext::default();
         let window = self.downgrade();
         let flag = Arc::clone(&cancel);
         glib::spawn_future_local(async move {
-            let answer = gio::spawn_blocking(move || {
-                let mut said = Instant::now();
-                let mut progress = |progress: &Progress| {
-                    if said.elapsed() < PROGRESS_EVERY {
-                        return;
-                    }
-                    said = Instant::now();
-                    let fraction = fraction(progress);
-                    let reporter = reporter.clone();
-                    // Said where the operation is still there to say it.
-                    context.invoke(move || {
-                        let _ = reporter
-                            .upgrade()
-                            .inspect(|operation| operation.progress(fraction));
-                    });
-                };
-                work(&flag, &mut progress)
-            })
+            // The progress reaches the operation on the main thread, which
+            // this task holds until the work ends (R12.5).
+            let answer = worker::run(
+                Arc::clone(&cancel),
+                move |progressed: &worker::Sender<f64>| {
+                    let mut said = Instant::now();
+                    let mut progress = |progress: &Progress| {
+                        if said.elapsed() < PROGRESS_EVERY {
+                            return;
+                        }
+                        said = Instant::now();
+                        progressed.send(fraction(progress));
+                    };
+                    work(&flag, &mut progress)
+                },
+                |fraction| {
+                    operation.progress(fraction);
+                    ControlFlow::Continue(())
+                },
+            )
             .await;
             let finished = joined(answer, nothing);
             let window = window.upgrade();

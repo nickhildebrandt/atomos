@@ -148,7 +148,9 @@ worked example for every step.
    changes (rules §8).
 4. **Make the work asynchronous.** Long work runs on `gio::spawn_blocking`
    with the model's budget and is cancelled when it no longer matters
-   (rules §12). Errors reach the journal through `journal::failed` and the
+   (rules §12). Work that tells the main thread as it goes -- batches of
+   results, progress -- runs through the kit's `worker`, and holds no
+   GObject (R12.5). Errors reach the journal through `journal::failed` and the
    person through a toast, a banner or an alert (rules §13).
 5. **Write the command line.** It runs through GApplication's options and
    prints through `print_literal`.
