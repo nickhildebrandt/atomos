@@ -93,8 +93,9 @@ configuration it has just read and the daemon copies into
 place just before it asks each test ([a test's files](../boot/testd.md#a-tests-files)).
 The image that ships names them in its world by test, place, mode and owner,
 and never holds their sources or a byte of one (Q-146): the build never reads
-them. A test image made with them is kept in the cache
-under their digest besides. Made again from the same image, it is
+them. A test image made with them is the run's own and never kept in the
+cache, as one carrying the copy of a vault is not: a file a test places may
+be a project's secret. Without them, made again from the same image, it is
 the same bytes; [`atomos test`](../cli.md#atomos-test-file) keeps it in the
 cache by the shipped image's digest.
 

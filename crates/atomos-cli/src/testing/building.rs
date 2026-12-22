@@ -489,16 +489,31 @@ fn disk_of(run: &Path, machine: &str) -> PathBuf {
 /// The image a test boots, made from the UKI that ships
 /// ([`atomos_engine::deliver::tested`]) and kept in the cache under that UKI's
 /// SHA-256 -- never beside the image or in the project (Q-184): made again
-/// only when it is not there. Named by the daemon `testd` and the files its
-/// tests place (roadmap M3.151) too: other files, another test image.
-/// Reached in the cache from the image file `image` it was made from, for as
-/// long as that file is what it was: an image built again leaves the test
-/// images of the one before unreached.
+/// only when it is not there. Named by the daemon `testd` too: a newer
+/// daemon, another test image. Reached in the cache from the image file
+/// `image` it was made from, for as long as that file is what it was: an
+/// image built again leaves the test images of the one before unreached.
+///
+/// One whose tests place files (roadmap M3.151) is made for the run and
+/// never kept, as one carrying the copy of a vault is not: a file a test
+/// places may be a project's secret, and the cache is no place of the
+/// project's.
 pub(super) fn fitted_for_a_test(
     root: &Path,
     (image, shipped): (&Path, &[u8]),
     testd: Daemon<'_>,
 ) -> Result<Vec<u8>> {
+    let made = || {
+        atomos_engine::deliver::tested(
+            shipped,
+            &testd.engine(),
+            atomos_engine::deliver::TestParts::default(),
+        )
+        .context("making the image a test boots from the one that ships")
+    };
+    if testd.places_files() {
+        return made();
+    }
     let directory = root.join(atomos_engine::store::TESTS);
     std::fs::create_dir_all(&directory)
         .with_context(|| format!("creating {}", directory.display()))?;
@@ -514,12 +529,7 @@ pub(super) fn fitted_for_a_test(
         return Ok(kept);
     }
     let path = directory.join(&name);
-    let fitted = atomos_engine::deliver::tested(
-        shipped,
-        &testd.engine(),
-        atomos_engine::deliver::TestParts::default(),
-    )
-    .context("making the image a test boots from the one that ships")?;
+    let fitted = made()?;
     // Whole or not at all: a test image cut short by a full disk would be
     // taken for one the next time. Its partial file is this process's own: a
     // test of the same image on the same cache writes the same bytes, and
@@ -1538,6 +1548,49 @@ mod tests {
                 .expect("kept"),
             b"made before"
         );
+    }
+
+    #[test]
+    fn an_image_whose_tests_place_files_is_never_kept_in_the_cache() {
+        // Roadmap M3.151, QA's security review -- requirement: a file a test
+        // places may be a project's secret, and the cache is no place of the
+        // project's: an image carrying one is the run's own, made for it and
+        // never kept, as one carrying the copy of a vault is not. Technique:
+        // equivalence partitions of the daemon handed -- with files to
+        // place, and without -- on a cache that holds nothing yet. Oracles:
+        // the cache's directory of test images, which the test image with
+        // files never makes, and the making, which both ask for.
+        let directory = tempfile::tempdir().expect("a cache");
+        let root = directory.path();
+        let image = root.join("gw.efi");
+        std::fs::write(&image, b"an image").expect("an image");
+        let laid = [super::super::fixtures::Laid {
+            claim: "tests:imported".to_owned(),
+            to: "/srv/import/token".to_owned(),
+            mode: 0o600,
+            owner: "root".to_owned(),
+            from: "token".to_owned(),
+            content: b"a secret".to_vec(),
+        }];
+        let (shipped, testd) = (&b"no UKI"[..], &b"the daemon"[..]);
+        let making = "making the image a test boots from the one that ships";
+        let placing =
+            super::fitted_for_a_test(root, (&image, shipped), super::Daemon::of(testd, &laid))
+                .expect_err("no UKI to make it of");
+        assert!(
+            atomos_error::said(placing.as_ref()).starts_with(making),
+            "{placing:?}"
+        );
+        assert!(!root.join("tests").exists(), "nothing of it in the cache");
+        // Without files to place, the cache is where it is looked for.
+        let plain =
+            super::fitted_for_a_test(root, (&image, shipped), super::Daemon::of(testd, &[]))
+                .expect_err("no UKI to make it of");
+        assert!(
+            atomos_error::said(plain.as_ref()).starts_with(making),
+            "{plain:?}"
+        );
+        assert!(root.join("tests").is_dir());
     }
 
     #[test]

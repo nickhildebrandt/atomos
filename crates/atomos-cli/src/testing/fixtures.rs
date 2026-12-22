@@ -48,12 +48,17 @@ impl<'a> Daemon<'a> {
         }
     }
 
-    /// A name for it, short and the same for the same daemon and files: what
-    /// a test image made with it is kept in the cache under, beside the
-    /// image's own digest.
+    /// A name for it, short and the same for the same daemon: what a test
+    /// image made with it is kept in the cache under, beside the image's own
+    /// digest.
     pub(crate) fn named(self) -> String {
-        let daemon = hex::encode(&atomos_engine::keys::digest(self.program)[..8]);
-        named(self.fixtures).map_or(daemon.clone(), |placed| format!("{daemon}-{placed}"))
+        hex::encode(&atomos_engine::keys::digest(self.program)[..8])
+    }
+
+    /// Whether the image's tests place files: an image made with them is the
+    /// run's own, and never kept.
+    pub(crate) fn places_files(self) -> bool {
+        !self.fixtures.is_empty()
     }
 }
 
@@ -206,23 +211,6 @@ fn one(fixture: &Fixture, sources: &[TestSource]) -> Result<Laid> {
     })
 }
 
-/// A name for what `laid` holds, short and the same for the same files: what
-/// a test image made with them is kept in the cache under, beside the
-/// image's own digest -- none where there are none.
-fn named(laid: &[Laid]) -> Option<String> {
-    if laid.is_empty() {
-        return None;
-    }
-    let mut all = Vec::new();
-    for one in laid {
-        for part in [one.to.as_bytes(), &one.mode.to_be_bytes(), &one.content] {
-            all.extend_from_slice(&u64::try_from(part.len()).unwrap_or(u64::MAX).to_be_bytes());
-            all.extend_from_slice(part);
-        }
-    }
-    Some(hex::encode(&atomos_engine::keys::digest(&all)[..8]))
-}
-
 #[cfg(test)]
 mod tests {
     //! Reading a test's files for its layer (roadmap M3.151): each source
@@ -237,7 +225,7 @@ mod tests {
 
     use atomos_config::inputs::TestSource;
 
-    use super::{Daemon, Laid, beside, laid, named, noted};
+    use super::{Daemon, Laid, beside, laid, noted};
 
     /// A project of the test's own: its file, a machine's file in a
     /// directory below it, and a source beside each.
@@ -365,34 +353,9 @@ mod tests {
     }
 
     #[test]
-    fn the_name_a_test_image_is_kept_under_is_the_same_for_the_same_files_alone() {
-        let one = |to: &str, mode: u32, content: &[u8]| Laid {
-            claim: "tests:own".to_owned(),
-            to: to.to_owned(),
-            mode,
-            owner: "root".to_owned(),
-            from: "a".to_owned(),
-            content: content.to_vec(),
-        };
-        assert_eq!(named(&[]), None, "no files, the name of before");
-        let first = named(&[one("/srv/a", 0o644, b"x")]).expect("a name");
-        assert_eq!(first.len(), 16);
-        assert_eq!(named(&[one("/srv/a", 0o644, b"x")]), Some(first.clone()));
-        for other in [
-            one("/srv/b", 0o644, b"x"),
-            one("/srv/a", 0o600, b"x"),
-            one("/srv/a", 0o644, b"y"),
-            // Where one field ends and the next begins is part of the name.
-            one("/srv/a\0\0\0\0", 0o644, b"x"),
-        ] {
-            assert_ne!(named(&[other]), Some(first.clone()));
-        }
-    }
-
-    #[test]
-    fn a_daemon_is_named_by_its_program_and_the_files_its_image_s_tests_place() {
-        // The cache's name of a test image: the daemon's digest alone where
-        // nothing is placed -- the name of before -- and the files' after it.
+    fn a_daemon_is_named_by_its_program_and_says_whether_its_image_s_tests_place_files() {
+        // The cache's name of a test image: the daemon's digest; and whether
+        // the image's tests place files, which keeps it out of the cache.
         let laid = [Laid {
             claim: "tests:own".to_owned(),
             to: "/srv/a".to_owned(),
@@ -406,11 +369,9 @@ mod tests {
             alone.named(),
             hex::encode(&atomos_engine::keys::digest(b"the daemon")[..8])
         );
+        assert!(!alone.places_files());
         let placing = alone.with(&laid);
-        assert_eq!(
-            placing.named(),
-            format!("{}-{}", alone.named(), named(&laid).expect("a name"))
-        );
+        assert!(placing.places_files());
         // As the test's layer takes it: the program, and each file's place,
         // mode and bytes.
         let engine = placing.engine();
