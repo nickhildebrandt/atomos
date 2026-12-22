@@ -458,6 +458,7 @@ dependencies = [
  "atomos-error",
  "atomos-feeds",
  "atomos-hardware",
+ "atomos-image",
  "atomos-ingress",
  "atomos-secret",
  "atomos-syscall",

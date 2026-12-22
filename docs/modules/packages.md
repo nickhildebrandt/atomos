@@ -73,8 +73,9 @@ What the block deliberately does not have:
 - **No version field.** Builds run against the mirror as it is today
   ([§13](../../CONTRIBUTING.md#13-reproducibility-and-cache)): a pinned version
   is a pinned vulnerability.
-- **No recommends switch.** Every package is attack surface and, under the RAM
-  overlay model, memory spent immediately.
+- **No recommends switch.** Every package is attack surface and room in the
+  system's slot, which is fixed
+  ([decision 0061](../decisions/0061-the-system-on-partitions-of-its-own.md)).
 - **No third-party source.** Everything comes from the official Debian archive,
   all four components
   ([§12c](../../CONTRIBUTING.md#12c-the-minimal-standard-and-only-additions)).

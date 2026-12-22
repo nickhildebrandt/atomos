@@ -17,11 +17,14 @@
 //!     capacity: 8GiB
 //! ```
 //!
-//! One partition per pool, in the order `pools` declares them; the ESP is a
-//! gibibyte, or the UKI and room around it when that is more; the disk is the
-//! sum.
+//! One partition per pool, in the order `pools` declares them, after what
+//! every boot disk carries -- the ESP of a gibibyte and the system's two
+//! slots (decision 0061); the disk is the sum.
+
+use std::num::NonZeroU64;
 
 use super::at;
+use super::units::Size;
 use crate::error::Error;
 use crate::expectations::wire::Partition;
 
@@ -64,10 +67,24 @@ pub const MINIMUM_POOL: u64 = 512 * 1024 * 1024;
 
 /// The most the pools of one virtual machine may come to together: a
 /// pebibyte. The disk they are on is the largest in a qcow2 file, which QEMU
-/// opens to two pebibytes; the rest is room for the EFI System Partition and
-/// the table. A format of a smaller bound -- a VHD's 2040 GiB -- is refused
-/// by the installer as it writes the disk in it (decision 0141).
+/// opens to two pebibytes; the rest is room for what every boot disk carries
+/// -- the EFI System Partition and the system's two slots
+/// (`atomos_image::disk::BOOT_DISK`, decision 0061) -- and the table. A
+/// format of a smaller bound -- a VHD's 2040 GiB -- is refused by the
+/// installer as it writes the disk in it (decision 0141).
 pub const LARGEST_DISK: u64 = 1 << 50;
+
+/// [`MINIMUM_POOL`] as the size a refusal names: a bound of none would fail
+/// to compile here.
+const LEAST: NonZeroU64 = match NonZeroU64::new(MINIMUM_POOL) {
+    Some(bytes) => bytes,
+    None => panic!("a pool has room"),
+};
+/// [`LARGEST_DISK`] as the size a refusal names, likewise.
+const MOST: NonZeroU64 = match NonZeroU64::new(LARGEST_DISK) {
+    Some(bytes) => bytes,
+    None => panic!("a disk has room"),
+};
 
 /// Check every pool's capacity: none too small, and all of them together not
 /// too large for one disk.
@@ -76,14 +93,18 @@ pub const LARGEST_DISK: u64 = 1 << 50;
 ///
 /// The first [`Error::Invalid`] found.
 pub(super) fn validate(path: &str, pools: &[super::storage::Pool]) -> Result<(), Error> {
+    let least = Size::of_bytes(LEAST);
+    let most = Size::of_bytes(MOST);
     let mut together = 0u64;
     for size in pools.iter().filter_map(|pool| pool.capacity.as_ref()) {
         let bytes = size.value.bytes();
         let (problem, remedy) = if bytes < MINIMUM_POOL {
             (
                 "smaller than a pool can be",
-                "ZFS keeps back up to half of a small pool, and the state pool keeps room for \
-                 the journal and the runtime vault: give it 512 MiB at least",
+                format!(
+                    "ZFS keeps back up to half of a small pool, and the state pool keeps room \
+                     for the journal and the runtime vault: give it {least} at least"
+                ),
             )
         } else {
             together = together.saturating_add(bytes);
@@ -92,8 +113,11 @@ pub(super) fn validate(path: &str, pools: &[super::storage::Pool]) -> Result<(),
             }
             (
                 "with the pools before it, larger than a virtual machine's disk can be",
-                "a pebibyte for all the pools together is the most: QEMU opens no qcow2 \
-                 disk past two",
+                format!(
+                    "{most} for all the pools together is the most: QEMU opens a qcow2 disk \
+                     of two pebibytes at most, and the disk holds the EFI System Partition, \
+                     the system's two slots and its table beside them"
+                ),
             )
         };
         return Err(crate::error::Invalid {
@@ -101,11 +125,12 @@ pub(super) fn validate(path: &str, pools: &[super::storage::Pool]) -> Result<(),
             location: at(size),
             field: "pools.capacity".to_owned(),
             problem: problem.to_owned(),
-            expected: "at least 128MiB, and 1024TiB at most for all the pools together: \
-                       512MiB, 8GiB, 2TiB"
-                .to_owned(),
+            expected: format!(
+                "at least {least}, and {most} at most for all the pools together: {least}, \
+                 8GiB, 2TiB"
+            ),
             found: format!("{:?}", size.value.to_string()),
-            remedy: remedy.to_owned(),
+            remedy,
         }
         .at());
     }

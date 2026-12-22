@@ -11,8 +11,9 @@
 //! | This file | Which machine does it run on? | Exactly this one |
 //!
 //! The image is built; this comes into being when a machine is installed, lives
-//! on its disk, and **survives every update**: an update replaces the UKI, not
-//! the machine's bindings.
+//! on its disk, and **survives every update**: an update writes the system into
+//! the slot the machine does not run from and its UKI beside the one that runs
+//! (decision 0067), never the machine's bindings.
 //!
 //! ## Why it is a crate of its own
 //!

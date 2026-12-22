@@ -3,9 +3,9 @@
 # ending names -- `atomos installer write runner.qcow2 runner.atomos.yaml`,
 # or .vmdk, .vhd, .img (decision 0141).
 #
-# The disk holds the image on its EFI System Partition and one partition per
-# pool below. With the pool it remembers its first boot; without one it would be
-# stateless and do that work on every boot.
+# The disk: the UKI on its EFI System Partition, the system in slot A held by
+# dm-verity (B for updates), a partition per pool. With a pool it remembers
+# its first boot; without one it would be stateless and redo that work.
 
 description: A pipeline runner
 

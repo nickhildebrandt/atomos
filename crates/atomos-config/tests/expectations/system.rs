@@ -361,15 +361,21 @@ fn holds_on(check: &Check, devices: &[(&str, &str, &str, u64)]) -> bool {
 /// on the partition the build named its first member, on whichever disk it
 /// is, at its size -- and on nothing else.
 fn found_wherever_it_is(check: &Check) {
-    let sectors = 8_u64 * 1024 * 1024 * 1024 / 512;
+    use atomos_image::disk::{BOOT_DISK, ESP, SLOT_NAMES, SYSTEM, VERITY};
+
+    let sector = |bytes: u64| bytes / 512;
+    let sectors = sector(8 << 30);
     let part = |device, name, size| (device, "partition", name, size);
+    // A boot disk as the installer lays it out (decisions 0061, 0067): the
+    // ESP, then the two slots, each partition named for where it lies.
+    let [a, a_verity, b, b_verity] = SLOT_NAMES;
     let slots = [
-        ("vda", "disk", "", 10_000_000),
-        part("vda1", "EFI System", 1_048_576),
-        part("vda2", "atomos_20261214T0900Z", 4_194_304),
-        part("vda3", "atomos_20261214T0900Z_verity", 524_288),
-        part("vda4", "_empty", 4_194_304),
-        part("vda5", "_empty", 524_288),
+        ("vda", "disk", "", sector(BOOT_DISK) + sectors),
+        part("vda1", "EFI System", sector(ESP)),
+        part("vda2", a, sector(SYSTEM)),
+        part("vda3", a_verity, sector(VERITY)),
+        part("vda4", b, sector(SYSTEM)),
+        part("vda5", b_verity, sector(VERITY)),
     ];
     let disk = |member: (&'static str, &'static str, &'static str, u64)| {
         let mut disk = slots.to_vec();

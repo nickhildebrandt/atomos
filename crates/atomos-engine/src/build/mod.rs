@@ -679,8 +679,8 @@ fn held(
         watching,
     )?;
     // Before anything is packed: the kernel travels in the UKI's own section,
-    // and a second copy inside the root filesystem is twelve megabytes of RAM
-    // for the life of the machine.
+    // and a second copy inside the root filesystem would be twelve megabytes
+    // of every slot that nothing reads.
     let kernel = progress::stage(watching, at.kernel, || {
         deliver::take_the_kernel(&mut assembled.rootfs).map_err(Error::from)
     })?;
@@ -909,8 +909,10 @@ fn packed(
     // tree is the one packed last time — most of a warm build (Q-028).
     let zstd = Zstd::default();
     let compressor = cache.remembering(&zstd, zstd.to_string());
-    let mut image = Vec::new();
-    let root = squashfs::append(&tree, &mut image, &compressor)?;
+    let mut packing = std::io::Cursor::new(Vec::new());
+    squashfs::write(&tree, &mut packing, &compressor)?;
+    let image = packing.into_inner();
+    let root = image.len() as u64;
     if let Err(error) = compressor.finish() {
         assembled.report.unstored.push(crate::store::Unstored {
             summary: "the packed image".to_owned(),

@@ -111,8 +111,10 @@ root filesystem, with the `/vmlinuz` links Debian made to it — the stub from
 them -- both microcode files to the front of the initramfs, where the kernel's early loader applies them before it
 does anything else ([the microcode goes first](../output/initramfs.md#the-microcode-goes-first)).
 Before assembling anything it asks the kernel's own configuration whether it
-can mount this image — `loop`, `squashfs`, `overlay`, and squashfs with zstd
-built in — and refuses a kernel that cannot.
+can mount this image — `squashfs` and `overlay`, each built in or a module the
+initramfs carries, and squashfs with zstd built in — and refuses a kernel that
+cannot. No loop device: the system is read from its slot, not from a file
+([decision 0061](../decisions/0061-the-system-on-partitions-of-its-own.md)).
 
 ## Declared ports
 

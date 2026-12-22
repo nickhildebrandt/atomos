@@ -62,6 +62,10 @@ thiserror = { workspace = true }
 [dev-dependencies]
 # The tests' projects, every choice they leave out written as recommended.
 atomos-config = { workspace = true, features = ["recommended"] }
+# The layout of a boot disk the installer writes -- its partitions' names
+# and sizes (decisions 0061, 0067) -- that a claim about the disk is held
+# to: one truth, not a fixture's copy of it.
+atomos-image = { workspace = true }
 # The stand-ins a claim's script runs, written so that starting one is never
 # refused as busy (§5d rule 36).
 atomos-testkit = { workspace = true }

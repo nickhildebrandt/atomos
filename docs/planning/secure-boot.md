@@ -13,9 +13,15 @@
 What the owner decided (Q-137, Q-323): the operator's own keys alone, on every
 machine and every medium, with Microsoft's beside them so that Windows and
 option ROMs still start -- no shim and no machine owner key (Q-323 supersedes
-Q-137's shim and MOK); and no dm-verity, since the signed UKI carries the root
-filesystem. A machine whose firmware takes no key from a file starts atomos
-only with Secure Boot off.
+Q-137's shim and MOK). The root filesystem is not in the UKI: it lies on its
+slot, held by dm-verity to the root hash on the signed UKI's command line, so
+the signature covers every block of the system through that hash
+([decision 0061](../decisions/0061-the-system-on-partitions-of-its-own.md);
+Q-137's "no dm-verity, since the signature covers the root filesystem"
+went with Q-403, when the root filesystem left the UKI). A machine whose
+firmware takes no key of the operator's is not supported, rather than started
+with Secure Boot off (Q-405,
+[decision 0063](../decisions/0063-one-machine-type.md)).
 How the keys are made: with OpenSSL (Q-163) -- the db key by `atomos init`
 (Q-405); PK and KEK with the enrolment (M8.5).
 
@@ -32,12 +38,17 @@ How the keys are made: with OpenSSL (Q-163) -- the db key by `atomos init`
    enforced and the test's own db key enrolled by atomos's writer of its
    variables ([decision 0062](../decisions/0062-an-ovmf-variable-store-of-our-own.md)):
    the signed image boots — the kernel
-   finds Secure Boot on — and the same UKI with one byte of its root
-   filesystem changed is refused ("Access Denied").
+   finds Secure Boot on — and the same UKI with one byte of its initramfs
+   changed is refused ("Access Denied"). The system on its slot is held by
+   the root hash that signature covers: a flipped bit is repaired by its
+   parity and the machine starts, a system spoiled past its parity is
+   refused and the machine says so (`atomos-cli`'s QEMU tests
+   `a_flipped_bit_in_the_system_is_repaired_by_its_parity_and_the_machine_starts`
+   and `a_system_spoiled_past_its_parity_is_refused_and_the_machine_says_so`).
 2. **The keys** — `atomos keys secure-boot`, PK, KEK and db into the keys
    directory (decision 0013): how they are made is Q-163.
 3. **systemd-boot**, signed with the UKIs, when the ESP holds more than one
-   version (Q-138) and boot counting picks between them.
+   version (an update, decision 0061) and boot counting picks between them.
 4. **Enrolment**, by the installer on a machine in setup mode: PK, KEK and db,
    with Microsoft's KEK and db beside them by default.
 5. **The certificate on every medium** (Q-323): the db certificate on each

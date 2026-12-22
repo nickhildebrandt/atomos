@@ -4,11 +4,13 @@ Firmware reads exactly one filesystem, and it is FAT. An EFI System Partition
 with `/EFI/BOOT/BOOTX64.EFI` on it is the whole requirement — which is what makes
 writing FAT32 a bounded piece of work rather than an adventure.
 
-It is needed twice. A [VM image](../planning/the-vm-target.md) is a disk with one
-such partition on it, and the installer — not built yet — is to write an ESP on
-**every** disk in a pool
-([decision 0003](../decisions/0003-esp-on-every-pool-disk.md)), so this is shared
-work rather than one target's detour.
+Every boot disk carries one: a [VM's disk](../planning/the-vm-target.md), and
+every disk an installation writes, which the installer gives an ESP and both
+slots today (`atomos_engine::disks::installed_disk`, [the disks](disks.md)) --
+so this is shared work rather than one target's detour. An ESP on the disks
+of the boot set alone, the data-only disks without one
+([decision 0003](../decisions/0003-esp-on-every-pool-disk.md) as amended
+2026-12-20), waits for the layout by role (roadmap M19.31, M8.24).
 
 ## What it deliberately cannot do
 
@@ -16,7 +18,7 @@ work rather than one target's detour.
 | --- | --- |
 | **Long names only where 8.3 does not fit** | `EFI`, `BOOT` and `BOOTX64.EFI` are 8.3 names and are written as such. A name that is not -- a version's UKI, `EFI/Linux/atomos_20261209T0130Z.efi` ([decision 0061](../decisions/0061-the-system-on-partitions-of-its-own.md)) -- is written as a long name in pieces before an alias of its own, `ATOMOS~1.EFI`, as VFAT has it (`atomos_init::esp::long_names`). A name is one to 255 letters, digits, `.`, `_`, `+` and `-`, neither beginning nor ending with a dot; anything else is **refused**, never shortened: firmware looks for an exact path, and a silently truncated one is a machine that does not boot. Two names that differ only in case are one name |
 | **No editing** | A filesystem is assembled in memory and handed on, like everything else here ([decision 0010](../decisions/0010-the-tree-is-data.md)). Nothing opens one to change it |
-| **Only what holds anything** | The volume comes back as its pieces — the reserved sectors and both tables, each directory, each file — with everything between them zero. A file's contents are the caller's own bytes, not a copy: the ESP of a `vm` disk is five gibibytes around one UKI of a few hundred megabytes, and neither the zeros nor a second UKI is held ([measurement 0016](../measurements/0016-the-esp-as-pieces.md)) |
+| **Only what holds anything** | The volume comes back as its pieces — the reserved sectors and both tables, each directory, each file — with everything between them zero. A file's contents are the caller's own bytes, not a copy: an ESP is a gibibyte around a UKI of some forty megabytes and a boot loader, and neither the zeros nor a second copy of a UKI is held ([measurement 0016](../measurements/0016-the-esp-as-pieces.md), taken when a UKI carried the system and was hundreds of megabytes) |
 | **No free-space bookkeeping** | Clusters are handed out in order, once — and none to a file of no bytes, whose entry says cluster zero as the specification has it |
 
 **In the disk's own sectors.** The boot sector states its bytes per sector,
@@ -48,7 +50,8 @@ The first made a volume some sizes of which no reader opened:
 - **The table is sized to the clusters every reader counts.** A reader works
   the cluster count out from the space the reserved sectors and both tables
   leave. Sizing the clusters first and the table after left, at 507 MiB and
-  every 513 MiB above it — sizes an ESP grows to around a large UKI — one
+  every 513 MiB above it — sizes an ESP grew to around a UKI that carried the
+  system, before decision 0061 — one
   cluster's worth of space unclaimed, which every reader counted as a cluster
   the table had no entry for; `mtools` refused the volume. The table is now the
   smallest that holds an entry for every cluster the space beside it makes, and
@@ -82,5 +85,5 @@ bytes (§13) — are checked without it.
 
 ## Related
 
-- [The UKI](uki.md) — the one file that goes on it
+- [The UKI](uki.md) — what goes on it, beside systemd-boot and the machine's own files
 - [The VM target](../planning/the-vm-target.md) — what needs a disk rather than a file
