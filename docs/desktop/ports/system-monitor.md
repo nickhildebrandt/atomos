@@ -11,9 +11,12 @@ began; the crates' own documentation says what each module is now, and
 from this plan, the crate's documentation is right and this page is the
 record of what was planned.
 
-The port is the first slice of roadmap row M22.29: the three pages --
+The port's first slice, roadmap row M22.29, brought the three pages --
 processes, resources and file systems -- and the four signals, for the
-person's own processes. What the row asks beyond it is named in section 9.
+person's own processes. Its second, M22.127, brought the rest of upstream's
+windows: the dependencies tree, a process's properties, memory maps and
+open files, the preferences, the columns a person chooses and keeps, and
+the command line's page options. What is left is named in section 9.
 
 ## 1. Which upstream
 
@@ -49,7 +52,13 @@ kernel's files for it; the port reads them itself (section 3).
 | `src/procactions.cpp`, `src/procdialogs.cpp`, `src/action-impls/gsm-kill.c` | `signal` | the four actions, who may be signalled, and the signal sent through a pidfd |
 | `src/load-graph.cpp` (the data half), `src/gsm-graph.c` (the scale) | `resources` | the graphs' histories and their scales |
 | `src/disks.c`, `src/disk.c` | `file_systems` | the mounted file systems and their usage |
-| every `_()` of the above | `text` | the messages, untranslated, and their listing |
+| libgtop's `procmap` (`/proc/<pid>/smaps`), `src/mem-map.c` | `proc::maps` | a process's memory maps, and its writable memory |
+| libgtop's `procopenfiles` (`/proc/<pid>/fd`, `/proc/net/{tcp,tcp6,udp,udp6,unix}`), `src/open-file.cpp` | `proc::inet`, `proc::unix`, `open_files` | a descriptor's link, the sockets of the process's own network namespace, and an open file's kind and object |
+| `src/procinfo.cpp`'s control groups (`/proc/<pid>/cgroup`) | `proc::cgroup` | the control groups as upstream names them |
+| `src/util.cpp` `get_nice_level` | `priority` | a nice value's level, Very High to Very Low |
+| `src/proctable.cpp` (the tree: `insert_info_to_tree`) | `processes::forest` | which shown process hangs under which, a forest whatever the order |
+| `src/smooth_refresh.cpp` | `smooth` | the processes' interval lengthened while the monitor itself is busy |
+| every `_()` of the above | `text` | the messages, untranslated, and their listing; a duration as upstream writes it |
 
 The kernel's mount table is read by `atomos-mounts`, the workspace's one
 reader of it (CONTRIBUTING §5d rule 28), which gains the mount's source,
@@ -59,16 +68,21 @@ the field the File Systems page names as the device.
 
 | Upstream | Module | What it holds |
 |---|---|---|
-| `src/main.cpp`, `src/application.cpp` | `application` | `PROGRAM`, the command line, the window shown or presented |
-| every `_()` of the program | `messages` | the program's messages and their notes |
+| `src/main.cpp`, `src/application.cpp` | `application` | `PROGRAM`, the command line and its page options, the window shown or presented |
+| every `_()` of the program | `messages` | the program's messages and their notes; sizes and rates in the units chosen |
 | `data/shortcuts-dialog.ui`, `src/interface.cpp`'s accelerators | `keys` | the key table (R7.3) |
-| `src/settings-keys.h`, `src/application.cpp`'s settings | `settings` | the two keys read, and the kit's window state |
-| `data/interface.ui`, `src/interface.cpp` | `window` | the header bar's view switcher, search and menu; the view stack of the three pages |
-| `src/proctable.cpp`'s `GtkTreeView` | `processes_page`, `process` | the `GtkColumnView` over a `gio::ListStore` of process items, updated in place by pid, sorted and filtered by `GtkSortListModel` and `GtkFilterListModel` (R4.3) |
+| `src/settings-keys.h`, `src/org.gnome.gnome-system-monitor.gschema.xml.in` | `settings` | the schema's keys and its two tables' child schemas |
+| `data/interface.ui`, `src/interface.cpp` | `window` | the header bar's view switcher, search, view options and menu; the view stack of the three pages; the three readings and their intervals |
+| `src/proctable.cpp`'s `GtkTreeView` | `processes_page`, `process` | the `GtkColumnView` over a `gtk::TreeListModel` of process items, flat or as the dependencies tree, updated in place by pid, sorted by `GtkSortListModel` with a `GtkTreeListRowSorter` (R4.3); its columns made from the model's table |
+| `src/column-view-persister.c`, the tree view's `col-N-*` keys | `columns` | a table's columns shown, their order, widths and sort, kept; the chooser's actions and menu |
+| `src/legacy/e_date.c` | `dates` | when a process started, as the Started column and the properties write it |
 | `src/procdialogs.cpp` | `window` | the confirmation, an `AdwAlertDialog`, and the refusal |
-| `src/load-graph.cpp`, `src/gsm-graph.c` (the drawing) | `resources_page`, `graph` | the four sections and a graph widget drawn by `GtkSnapshot` |
+| `src/procproperties.cpp`, `data/procproperties.ui` | `process_properties` | a process's properties, an `AdwDialog` |
+| `src/memmaps.cpp`, `src/openfiles.cpp`, `data/memmaps.ui`, `data/openfiles.ui` | `process_listing`, `process_dialog` | a process's memory maps or open files, one `AdwDialog` told which, and what the process's dialogs share |
+| `src/prefsdialog.cpp`, `data/preferences.ui` | `preferences` | the `AdwPreferencesDialog` |
+| `src/load-graph.cpp`, `src/gsm-graph.c` (the drawing), `src/legacy/gsm_color_button.c` | `resources_page`, `graph` | the four sections, a graph widget drawn by `GtkSnapshot` -- lines, smooth curves, the stacked chart -- and the legends' colour buttons |
 | `data/disks.ui`, `src/disks.c` (the view) | `file_systems_page`, `file_system` | the `GtkColumnView` of file systems |
-| the timeouts of `src/application.cpp` | `sampler` | the model's source asked on a worker thread (`gio::spawn_blocking`), its looks handed to every page |
+| the timeouts of `src/application.cpp` | `sampler` | the model's source asked on a worker thread (`gio::spawn_blocking`), its looks handed to every page and dialog |
 
 ## 3. Formats
 
@@ -79,12 +93,20 @@ replaced, never trusted to be text. The parsers are fuzzed by one target,
 
 | File | Reference | What is read |
 |---|---|---|
-| `/proc/<pid>/stat` | proc_pid_stat(5) | pid, `comm` between the first `(` and the **last** `)` (a name may hold `) `), state, `utime`, `stime`, `starttime` |
-| `/proc/<pid>/statm` | proc_pid_statm(5) | `resident` and `shared`, in pages |
+| `/proc/<pid>/stat` | proc_pid_stat(5) | pid, `comm` between the first `(` and the **last** `)` (a name may hold `) `), state, the parent's pid, `utime`, `stime`, `priority`, `nice`, `starttime` |
+| `/proc/<pid>/statm` | proc_pid_statm(5) | `size`, `resident` and `shared`, in pages |
 | `/proc/<pid>/status` | proc_pid_status(5) | `Uid:`, the real uid |
 | `/proc/<pid>/io` | proc_pid_io(5) | `read_bytes`, `write_bytes`; readable only for the person's own processes |
 | `/proc/<pid>/cmdline` | proc_pid_cmdline(5) | the arguments, NUL-separated |
-| `/proc/stat` | proc_stat(5) | the `cpu` and `cpuN` lines' ticks |
+| `/proc/<pid>/smaps` | proc_pid_smaps(5) | each mapping's addresses, permissions, offset, device, inode and path, and its `Private_Clean`, `Private_Dirty`, `Shared_Clean`, `Shared_Dirty`: the memory maps; read whole up to 32 MiB, refused beyond |
+| `/proc/<pid>/smaps_rollup` | proc_pid_smaps_rollup(5) | the sums of `smaps`, one record: `Private_Dirty`, the Writable Memory column and property |
+| `/proc/<pid>/fd/<n>` | proc_pid_fd(5) | each descriptor's link, `readlinkat(2)`: a path, `pipe:[inode]`, `socket:[inode]`, or another kind's text (`anon_inode:[eventfd]`); at most 65,536 descriptors listed |
+| `/proc/<pid>/net/{tcp,tcp6,udp,udp6}` | proc_net(5) | each socket's inode, local and remote address and port: the process's own network namespace's, read through its directory |
+| `/proc/<pid>/net/unix` | proc_net(5), unix(7) | each local socket's inode and path |
+| `/proc/<pid>/cgroup` | cgroups(7) | the control groups, named as upstream names them |
+| `/proc/<pid>/wchan` | proc_pid_wchan(5) | the kernel function the process waits in; `0` none |
+| `/proc/<pid>/attr/current` | proc_pid_attr(5) | the security context: the AppArmor or SELinux label |
+| `/proc/stat` | proc_stat(5) | the `cpu` and `cpuN` lines' ticks; `btime`, the boot's second since the epoch, which a process's start counts from |
 | `/proc/meminfo` | proc_meminfo(5) | `MemTotal`, `MemAvailable`, `Buffers`, `Cached`, `SReclaimable`, `SwapTotal`, `SwapFree` |
 | `/proc/uptime` | proc_uptime(5) | the seconds since boot, to the hundredth: the clock the rates are computed by |
 | `/proc/net/dev` | the kernel's `Documentation/networking/statistics.rst` | each interface's bytes received and sent |
@@ -95,7 +117,12 @@ replaced, never trusted to be text. The parsers are fuzzed by one target,
 
 A process's CPU share is its `utime + stime` between two looks over all
 processors' ticks between them, times 100 -- upstream's default, the share
-divided by the processors' count ("Solaris mode") -- clamped to 100. Its
+divided by the processors' count ("Solaris mode") -- clamped to 100; with
+the preference "Divide CPU Usage by CPU Count" off, it is the share of one
+processor, up to 100 for each. Its CPU time is `utime + stime`, and its
+start `btime + starttime`, both in the kernel's clock ticks of 100 a second
+(`USER_HZ`, which the kernel hands every process as `AT_CLKTCK`; a test
+holds the constant to `/proc/self/auxv`). Its
 memory is upstream's "Memory": resident less shared. Memory in use is
 `MemTotal - MemAvailable`, as `free(1)` counts it; the cache is
 `Buffers + Cached + SReclaimable`.
@@ -105,55 +132,113 @@ memory is upstream's "Memory": resident less shared. Memory in use is
 - **The window** (`data/interface.ui`): an `AdwToolbarView` with an
   `AdwHeaderBar` holding the `AdwViewSwitcher` of the three pages
   (Resources, Processes, File Systems, upstream's order and titles), the
-  search toggle (`win.search`, Ctrl+F), the kit's view options with the
-  whose-processes group, both shown on the Processes page only, and the
-  primary menu with **Refresh** (`win.refresh`, Ctrl+R); an
-  `AdwViewSwitcherBar` at the bottom below the kit's narrow width.
-- **Processes**: the columns upstream shows at first -- Process Name, CPU,
-  ID, Memory, Disk Read, Disk Write -- sorted by CPU, the largest first; the
-  search bar under the header; the row's context menu and the action bar's
-  **End Process...** with upstream's four actions in its **More Actions**
-  menu, `win.send-signal` with `'end'`, `'force-stop'`, `'pause'` and
-  `'resume'`, and their keys (Ctrl+T, Ctrl+K, Ctrl+S, Ctrl+C); the list
-  takes several rows. Ctrl+C, upstream's Resume and everywhere else copy,
-  is the list's own shortcut, reached only while the list has the focus:
-  GTK runs an application's accelerators in the window's capture phase,
-  before the focused widget's own keys (GTK 4.18.6, `gtk/gtkwindow.c`
-  2882-2886 and `gtk/gtkmain.c` 1909ff), so as an accelerator it would
-  resume the selection where the search's Ctrl+C copies. The view options' group **Active Processes**, **All
-  Processes**, **My Processes** (`win.show-whose-processes`): the
-  conformance check refuses a setting with a state in the primary menu.
+  search toggle (`win.search`, Ctrl+F) on the Processes page, the kit's
+  view options of the page shown, and the primary menu with **Refresh**
+  (`win.refresh`, Ctrl+R) and the kit's standard group, Preferences among
+  it (`app.preferences`, Ctrl+,); an `AdwViewSwitcherBar` at the bottom
+  below the kit's narrow width.
+- **Processes**: the columns upstream shows at first -- Name, CPU, ID,
+  Memory, Disk Read, Disk Write -- sorted by CPU, the largest first; every
+  other upstream column but X Server Memory and the four of
+  systemd-logind's (section 9) to choose; the search bar under the header;
+  the action bar's **End Process...** and its **More Actions** menu, which
+  is also the rows' context menu (a right click, the Menu key, Shift+F10):
+  **Properties** (`win.process-properties`, Alt+Return), **Memory Maps**
+  (`win.memory-maps`, Ctrl+M), **Open Files** (`win.open-files`, Ctrl+O),
+  and upstream's four signals, `win.send-signal` with `'end'`,
+  `'force-stop'`, `'pause'` and `'resume'`, and their keys (Ctrl+T, Ctrl+K,
+  Ctrl+S, Ctrl+C); the list takes several rows. Ctrl+C, upstream's Resume
+  and everywhere else copy, is the list's own shortcut, reached only while
+  the list has the focus: GTK runs an application's accelerators in the
+  window's capture phase, before the focused widget's own keys (GTK
+  4.18.6, `gtk/gtkwindow.c` 2882-2886 and `gtk/gtkmain.c` 1909ff), so as an
+  accelerator it would resume the selection where the search's Ctrl+C
+  copies.
+- **The Processes page's view options** (R23.4): **Active Processes**,
+  **All Processes**, **My Processes** (`win.show-whose-processes`);
+  **Show Dependencies** (`win.show-dependencies`, Ctrl+D), the list as the
+  tree of the processes' parents; and **Information Fields**, a toggle a
+  column, labelled by the column's title, which is also every column's
+  header menu (a header's right click). The conformance check refuses a
+  setting with a state in the primary menu.
+- **The File Systems page's view options**: **Show All File Systems**
+  (`win.show-all-fs`) and its own **Information Fields**: Device,
+  Directory, Type, Total, Free (hidden at first, as upstream), Available,
+  Used with a level bar.
 - **The confirmation** (`src/procdialogs.cpp`): an `AdwAlertDialog`,
   "End %s?", "Force Stop %s?", "Temporarily Stop %s?", with upstream's
   secondary texts and its destructive response; Cancel the default and the
-  close response. **Cannot Kill Process** with the reason where the signal
-  fails.
+  close response; none at all where the preference "Alert Before Ending or
+  Force Stopping Processes" is off, as upstream. **Cannot Kill Process**
+  with the reason where the signal fails.
+- **Properties** (`data/procproperties.ui`): an `AdwDialog` of upstream's
+  rows -- Details (Process ID, User, Started, Priority, Status), Usage
+  (CPU, Memory, CPU Time, Virtual, Resident, Writable and Shared Memory)
+  and the selectable Security Context, Command Line, Waiting Channel and
+  Control Group -- for the one process selected, renewed with each table.
+- **Memory Maps** and **Open Files** (`data/memmaps.ui`,
+  `data/openfiles.ui`): one `AdwDialog` told which, with upstream's columns
+  in a sortable `GtkColumnView` and the process named in the subtitle
+  ("%s (PID %u)"), read again every five seconds while it is open; for the
+  one process selected, and only the person's own, whose files alone the
+  kernel shows them.
+- **Preferences** (`data/preferences.ui`): an `AdwPreferencesDialog` of
+  upstream's three pages -- Resources (its update interval, chart data
+  points, memory and swap in IEC, network speed and totals in bits), Processes
+  (its update interval, smooth refresh, the alert before ending, CPU usage
+  divided by the processors' count, memory in IEC) and File Systems (its
+  update interval) -- opened on the window's page, as upstream's.
 - **Resources**: the CPU, Memory and Swap, Network and Disk sections, each
-  a graph and its legend; upstream's expanders kept closed or open as upstream.
-- **File Systems** (`data/disks.ui`): Device, Directory, Type, Total,
-  Available, Used with a level bar.
+  a graph -- lines, smooth curves (upstream's Bezier), or the CPU's stacked
+  area chart -- and its legend, each series' swatch a `GtkColorDialogButton`
+  that picks its colour ("Pick a Color for “%s”") and keeps it. The page's
+  view options choose smooth curves, the stacked chart and the memory's
+  logarithmic scale, each kept.
 - **About, Help, Keyboard Shortcuts**: the kit's (R23.2).
 
 ## 5. Settings
 
-Upstream's schema has 70 keys; the port keeps two and the kit's window
-state (R23.13), in `de.ts13.atomos.SystemMonitor`:
+Upstream's schema has 70 keys. The port keeps those its windows read, the
+kit's window state (R23.13) in place of upstream's, and two child schemas
+for its tables, in `de.ts13.atomos.SystemMonitor`
+(`data/de.ts13.atomos.SystemMonitor.gschema.xml`, whose header names every
+departure and why):
 
-| Key | Upstream | Default |
-|---|---|---|
-| `current-tab` | `current-tab` | `'resources'` |
-| `show-whose-processes` | `show-whose-processes` | `'user'` |
-| `window-width`, `window-height`, `window-maximized` | the kit's, in place of `window-width`, `window-height`, `maximized` | `-1`, `-1`, `false` |
+| Key | Upstream | Default | Where it is set |
+|---|---|---|---|
+| `current-tab` | `current-tab` | `'resources'` | the view switcher |
+| `show-whose-processes` | `show-whose-processes` | `'user'` | the Processes page's view options |
+| `show-dependencies` | `show-dependencies` | `false` | the Processes page's view options |
+| `show-all-fs` | `show-all-fs` | `false` | the File Systems page's view options |
+| `update-interval`, `graph-update-interval`, `disks-interval` | the same | 3000, 1000, 5000 ms | the preferences, in seconds |
+| `graph-data-points` | `graph-data-points` | 60 | the preferences |
+| `smooth-refresh`, `kill-dialog`, `solaris-mode`, `process-memory-in-iec` | the same | `true`, `true`, `true`, `false` | the preferences |
+| `cpu-smooth-graph`, `cpu-stacked-area-chart`, `logarithmic-scale` | the same | `true`, `false`, `false` | the Resources page's view options (view state, R23.10) |
+| `resources-memory-in-iec`, `network-in-bits`, `network-total-in-bits` | the same | `false`, `false`, `false` | the preferences (formats, R23.10) |
+| `cpu-colours` | `cpu-colors` (`a(us)`) | `[]`, the palette's | the CPU legend's colour buttons |
+| `memory-colour`, `swap-colour`, `received-colour`, `sent-colour`, `read-colour`, `written-colour` | `mem-color`, `swap-color`, `net-in-color`, `net-out-color`, `disk-read-color`, `disk-write-color` | upstream's | the legends' colour buttons |
+| `processes`, `file-systems` (child schemas): `columns`, `column-widths`, `sort-column`, `sort-descending` | `proctree`'s and `disktreenew`'s `col-N-visible`, `col-N-width`, `columns-order`, `sort-col`, `sort-order` | upstream's columns shown; CPU descending, Directory ascending | the tables themselves |
+| `window-width`, `window-height`, `window-maximized` | the kit's, in place of `window-width`, `window-height`, `maximized` | `-1`, `-1`, `false` | the window, when it closes |
 
-The intervals are fixed at upstream's defaults -- processes every 3 s,
-graphs every 1 s, file systems every 5 s, 60 points -- until the
-preferences are ported (section 9).
+The graphs' interval is at least half a second, where upstream allows a
+twentieth: the clock the rates are measured by, `/proc/uptime`, counts
+hundredths. A table's column widths are written when the window closes, as
+the window's size is (R8.3's exception): a column dragged wider is no
+setting, and a write per pixel no change of one. Upstream's
+`resources-*-expanded`, X Server Memory's column and the two dialogs' sort
+keys are not kept: the Resources page has no expanders, there is no X
+server, and the dialogs open sorted as upstream's open at first.
 
 ## 6. Command line
 
-`--version` alone, as every app's. Upstream's `--show-processes-tab`,
-`--show-resources-tab` and `--show-file-systems-tab` (`-p`, `-r`, `-f`)
-are D items: the page last shown is remembered anyway.
+`--version`, as every app's, and upstream's page options:
+`-p`/`--show-processes-tab`, `-r`/`--show-resources-tab` and
+`-f`/`--show-file-systems-tab`, with upstream's descriptions. The
+application handles its command line (`HANDLES_COMMAND_LINE`), so a second
+launch's option reaches the window already open. The page an option names
+is shown but not kept as the page to open at next (R8.3: a value the
+command line chose is not saved; the page's write is R4.5's named mirror
+exception, "a write that depends on where a change came from").
 
 ## 7. Tests
 
@@ -167,13 +252,18 @@ Upstream has no tests of its own. The port's:
   between its listing and its files among the cases; the signal path
   against a child the test starts -- ended, stopped, continued -- and a
   reused pid refused by its start time.
-- **Fuzz**: `read_proc`, every parser of `proc`.
+- **Fuzz**: `read_proc`, every parser of `proc` and the accounts, a
+  descriptor's link and a control group's name, the first byte choosing.
 - **Window**: every template constructed; the pages driven by a source of
   the test's own (sorting, searching, the three views of whose processes,
   a selected process kept through an update, the confirmation's responses,
-  the actions withheld for another user's process); reference pictures of
-  each page in English and German and at 360x294; the accessibility tree of
-  each; `conformance::violations` on the main window.
+  the actions withheld for another user's process; the dependencies tree,
+  the columns chosen, moved, sorted and kept across windows; each dialog's
+  values, its process ended and its files refused said in a sentence; the
+  preferences' every row written and followed; the command line's page
+  options); reference pictures of each page and dialog in English and
+  German and at 360x294; the accessibility tree of each;
+  `conformance::violations` on the main window.
 - **Translations**: `tests/translations.rs`, the template and every
   catalogue held to the sources (R9.4).
 
@@ -195,18 +285,32 @@ dropped dialogs leave the catalogues with them.
   under pkexec, and their polkit policy: an app that can signal another
   user's process is a privilege any of its bugs inherits. The port signals
   the person's own processes alone. A process of another user or of the
-  system is reached later, if at all, only through the row's privileged
-  read-only interface and caller-checked signal method (M22.29, after
-  M22.2's caller identity and M22.3's confinement) -- none by default.
-- **Not in the first slice** (D, upstream's behaviour to come back):
-  the dependencies tree (`show-dependencies`, Ctrl+D); the process
-  properties (Alt+Return), memory maps (Ctrl+M), open files (Ctrl+O) and the
-  search for open files (`lsof`); the priority and the affinity; the
-  preferences and their intervals, colours, scales and units; the column
-  chooser and the columns' widths, order and visibility kept; the command
-  line's page options.
-- **The legacy `GtkTreeView` code** (`src/legacy/`), the colour buttons
-  (`gsm_color_button.c`) and `GtkExpander`'s persistence keys.
+  system is reached later, if at all, only through a privileged read-only
+  interface and a caller-checked signal method (M22.126, after M22.2's
+  caller identity and M22.3's confinement) -- none by default.
+- **Changing a process's priority and affinity** (M22.143): upstream's
+  Change Priority menu, its custom priority dialog and Set Affinity. The
+  Nice and Priority columns and the properties' priority are read and
+  shown; changing either needs `setpriority(2)` and
+  `sched_setaffinity(2)`, which the workspace's one system-call crate,
+  `atomos-syscall`, does not have yet, and which comes after the crate's
+  split (ci1). Its design is settled: the process opened as a pidfd, its
+  start checked, the call made by its ID -- and each of its threads' by a
+  thread's pidfd (`PIDFD_THREAD`, Linux 6.9) -- then the pidfd asked
+  whether its process still lives: a process not yet reaped keeps its ID,
+  so a live answer proves the call reached the process the list showed,
+  which `kill(2)`'s way of naming a process cannot. A raise the kernel
+  would refuse (`RLIMIT_NICE`, read from `/proc/<pid>/limits`) is refused
+  in a sentence before any call.
+- **The Unit, Session, Seat and Owner columns** (M22.144): upstream reads
+  them from systemd-logind; on the atomos Desktop a session is what its
+  own login daemon makes it (M22.15), and the columns come with its model.
+- **Search for Open Files** (M22.145): upstream's `lsof` dialog, a search
+  of every process's open files, built on this port's open files.
+- **X Server Memory**: there is no X server.
+- **The legacy `GtkTreeView` code** (`src/legacy/`), upstream's own colour
+  button (`gsm_color_button.c`: GTK's `GtkColorDialogButton` in its place,
+  R5.5) and `GtkExpander`'s persistence keys.
 - **The development profile**, the KDE desktop entry and the D-Bus service
   file.
 
@@ -232,8 +336,13 @@ dropped dialogs leave the catalogues with them.
   selected and in view, and an ended one is removed without the list
   jumping (#261, #144).
 - **F5** Numeric columns' values are aligned to the end (#375). Their
-  headers are not yet: GTK 4.18's `GtkColumnViewColumn` offers no
-  alignment of its header's title, only its text.
+  headers cannot be: GTK -- 4.18 and its main branch alike -- packs a
+  column's title at the start of its header's box
+  (`gtk/gtkcolumnviewtitle.c` 285-292) and gives `GtkColumnViewColumn` no
+  property that aligns it (`gtk/gtkcolumnviewcolumn.c` 91-101: the view,
+  factory, title, sorter, visibility, header menu, resizing, expansion,
+  fixed width and ID). Reaching into the header's private widgets would
+  break with any GTK release, so the port waits for GTK to offer it.
 - **F6** Upstream reads the search as a regular expression of its words,
   and falls back to an escaped one when it does not compile; the port
   matches the words as text, case-folded, any word matching, so typing
@@ -248,7 +357,39 @@ dropped dialogs leave the catalogues with them.
   hard-mounted NFS share whose server is gone, another user's FUSE mount
   that never answers `statfs`) holds up neither a signal nor the graphs
   nor the table.
-- **D1** Kernel threads in All Processes (#37): kept, as upstream.
+- **F19** One list for the flat view and the dependencies tree: a
+  `GtkTreeListModel` whose every store is changed in place from the
+  model's `forest`, so turning the tree on or off, searching or choosing
+  whose processes keeps the selection on its processes; a process whose
+  parent is not shown is a root, and a cycle two reads can forge -- a pid
+  reused between them -- is broken at its lowest pid, never looped on.
+- **F20** A process's dialogs read the process the list showed: its
+  directory opened by its ID and its start read again through it, as a
+  signal's (F1, F2); once it has ended, or where the kernel refuses its
+  files, the dialog says so in a sentence and keeps its last values, where
+  upstream's kept them without a word or showed an empty list. They are
+  read through a handle of their own (`Source::process_files`), outside the
+  lock the machine's looks take, so a browser's memory maps, which the
+  kernel writes by walking every page of the process, hold up neither the
+  graphs nor the table.
+- **F21** Open Files names a socket's addresses in their standard notation
+  (`192.0.2.1:22`, `[2001:db8::1]:443`, a connection's both ends), read
+  from the process's own network namespace (`/proc/<pid>/net/*`). Upstream
+  asks the resolver for every address with `getnameinfo` on the main
+  thread: a slow or absent DNS server froze the window, and each lookup
+  told the network which peers a person was looking at.
+- **F22** The Writable Memory column reads `smaps_rollup`, the kernel's sum
+  of the maps, rather than every map of every process each update, and
+  only while the column is shown; so do the other columns that need a file
+  of their own (Security Context, Waiting Channel, Control Group).
+- **F23** The columns a person chooses, moves, widens and sorts by are
+  kept by their names, not their numbers in the code's table, in each
+  table's own settings, and chosen where they are shown -- the view
+  options and every header's menu (R23.4, R23.10) -- rather than in the
+  preferences. A narrow window shows only Name and CPU without forgetting
+  the rest.
+- **D1** Kernel threads in All Processes (#37): kept, as upstream; in the
+  tree, `kthreadd`'s branch starts collapsed, as upstream's.
 - **D2** Copy a process's ID (#377, #100): not yet.
 
 ### 10.2 Resources
@@ -271,12 +412,23 @@ dropped dialogs leave the catalogues with them.
   two rows (#383, #364).
 - **F15** Each graph has an accessible name and a description of its
   current values, updated with them (#12).
-- **F16** The look at the kernel is asked once a second for all four
+- **F16** The look at the kernel is asked once an interval for all four
   graphs together, on a worker thread, drawn only when the page is shown
   (#84, #31, #319). The processes and the accounts are read only for a
-  table, every third look; a table, and a graph's point, is measured only
-  against a look at least half a second older, so a refresh or the one
-  after a signal never divides by hundredths of a second.
+  table, at the processes' own interval. A graph's point is measured only
+  against a look at least half the graphs' interval older, and a table
+  against one at least half a second older, whatever either interval, so
+  a refresh or the one after a signal never divides by hundredths of a
+  second, and graphs drawn seldom hold no table back. Smooth refresh turned
+  off reads the table at the interval a person chose again at once, where
+  upstream kept the interval it had lengthened.
+- **F24** The colours are GTK's own colour dialog (`GtkColorDialogButton`),
+  named for screen readers ("Pick a Color for “CPU1”"), in place of
+  upstream's legacy colour button; a processor's colour is written only
+  when a person picks it, never the palette's back into the settings.
+- **F25** Rates and volumes keep GNOME's decimal units unless the
+  preferences ask for binary ones or bits; upstream wrote the network's
+  bytes in binary units whatever the preference said of memory.
 
 ### 10.3 File systems
 
@@ -291,9 +443,37 @@ dropped dialogs leave the catalogues with them.
 ## 11. Interaction review
 
 The window follows R23: the kit's primary menu with the app's Refresh
-before its standard group, the whose-processes choice in the kit's view
-options beside the content; Ctrl+W closes the window, Ctrl+Q quits; Help
-opens `desktop/system-monitor`; the window fits 360x294, the view switcher
-moving to the bottom bar below the kit's narrow width and the process list
-keeping Process Name and CPU there; no colour scheme setting of its own.
-The destructive actions ask first, name the process, and default to Cancel.
+before its standard group, Preferences among the latter; the view options
+of the page shown beside the content -- whose processes, the dependencies
+tree and the Information Fields on the Processes page, all file systems and
+theirs on the File Systems page, how the graphs are drawn on the Resources
+page; Ctrl+W closes the window, Ctrl+Q quits;
+Help opens `desktop/system-monitor`; the window fits 360x294, the view
+switcher moving to the bottom bar below the kit's narrow width and the
+process list keeping Name and CPU there; no colour scheme setting of its
+own. The destructive actions ask first, name the process, and default to
+Cancel. A process's dialogs are one deep (R23.8) and offered for one
+process at a time, where upstream opened a window for each process
+selected.
+
+Departures from upstream main's layout, each with its reason:
+
+- **The columns are chosen where they are shown**, in the view options and
+  the headers' menus, not in the preferences' Information Fields groups:
+  R23.10 keeps a view's state where it is shown, and R23.4 puts a view's
+  options beside it. The submenu keeps upstream's title.
+- **Show All File Systems** is a view option of its page, not a
+  preference: it is what Files's hidden files are to a folder (R23.4).
+- **The preferences keep IEC and bits.** R23.10 keeps out of an app's
+  preferences the units the system's Settings owns -- its measurement
+  system, the temperature's, the clock's; binary prefixes and the
+  network's bits are formats of the app's own, which no system setting
+  holds, so they stay where upstream has them (R23.10's wording says so
+  since the coordinator's decision of 2026-12-22).
+- **How the graphs are drawn is the Resources page's view option**, not a
+  preference: smooth curves, the stacked CPU chart and the memory's
+  logarithmic scale are how the view shows what it shows, view state that
+  R23.10 keeps where it is shown. The menu keeps upstream's titles.
+- **Properties, Memory Maps and Open Files are dialogs** (`AdwDialog`), not
+  windows of their own (R23.8), and the properties have no signal buttons
+  of their own: the signals stay with the list, where they are confirmed.

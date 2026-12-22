@@ -1,0 +1,73 @@
+Dialog AtomosSystemMonitorProcessListing [named]
+  Generic AdwBreakpointBin
+    Generic AdwFloatingSheet
+      Generic GtkWindowHandle
+      Generic AdwGizmo
+        Generic AdwBreakpointBin
+          Group AdwToolbarView
+            Generic GtkScrolledWindow
+              TreeGrid GtkColumnView
+                Row GtkColumnViewRowWidget
+                  ColumnHeader GtkColumnViewTitle
+                    Generic GtkBox
+                      Label GtkLabel "FD" [named]
+                      Generic GtkBuiltinIcon
+                  ColumnHeader GtkColumnViewTitle
+                    Generic GtkBox
+                      Label GtkLabel "Type" [named]
+                      Generic GtkBuiltinIcon
+                  ColumnHeader GtkColumnViewTitle
+                    Generic GtkBox
+                      Label GtkLabel "Object" [named]
+                      Generic GtkBuiltinIcon
+                List GtkColumnListView
+                  Row GtkColumnViewRowWidget
+                    GridCell GtkColumnViewCellWidget
+                      Label GtkLabel "0" [named]
+                    GridCell GtkColumnViewCellWidget
+                      Label GtkLabel "file" [named]
+                    GridCell GtkColumnViewCellWidget
+                      Label GtkLabel "/dev/null" [named]
+                  Row GtkColumnViewRowWidget
+                    GridCell GtkColumnViewCellWidget
+                      Label GtkLabel "3" [named]
+                    GridCell GtkColumnViewCellWidget
+                      Label GtkLabel "local socket" [named]
+                    GridCell GtkColumnViewCellWidget
+                      Label GtkLabel "/run/user/1000/bus" [named]
+                  Row GtkColumnViewRowWidget
+                    GridCell GtkColumnViewCellWidget
+                      Label GtkLabel "12" [named]
+                    GridCell GtkColumnViewCellWidget
+                      Label GtkLabel "IPv4 network connection" [named]
+                    GridCell GtkColumnViewCellWidget
+                      Label GtkLabel "198.51.100.7:51022 \u{2192} 192.0.2.4:443" [named]
+                  Row GtkColumnViewRowWidget
+                    GridCell GtkColumnViewCellWidget
+                      Label GtkLabel "21" [named]
+                    GridCell GtkColumnViewCellWidget
+                      Label GtkLabel "pipe" [named]
+                    GridCell GtkColumnViewCellWidget
+                      Label GtkLabel "pipe:[52211]" [named]
+            Group GtkRevealer
+              Generic GtkWindowHandle
+                Generic GtkBox
+                  Group AdwHeaderBar
+                    Generic GtkWindowHandle
+                      Generic GtkCenterBox
+                        Generic AdwGizmo
+                        Generic AdwBin
+                          Generic AdwWindowTitle
+                            Generic GtkBox
+                              Label GtkLabel "Open Files" [named]
+                              Label GtkLabel "firefox (PID 1290)" [named]
+                        Generic AdwGizmo
+                          Generic GtkBox
+                            Group AdwSheetControls
+                              Button GtkButton [named] [described]
+                                Presentation GtkImage
+                  Group AdwBanner [named]
+                    Group GtkRevealer
+            Group GtkRevealer
+              Generic GtkWindowHandle
+                Generic GtkBox

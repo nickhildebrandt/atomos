@@ -22,11 +22,127 @@ msgstr "종류"
 msgid "Total"
 msgstr "전체"
 
+msgid "Free"
+msgstr "남은 양"
+
 msgid "Available"
 msgstr "사용 가능"
 
 msgid "Used"
 msgstr "사용 중"
+
+msgid "Preferences"
+msgstr "기본 설정"
+
+msgid "Resources"
+msgstr "자원"
+
+msgid "Behavior"
+msgstr "동작"
+
+msgid "_Update Interval in Seconds"
+msgstr "초 단위 업데이트 주기(_U)"
+
+msgid "_Chart Data Points"
+msgstr "데이터 포인트 차트(_C)"
+
+msgid "Memory and Swap"
+msgstr "메모리 및 스왑"
+
+msgid "Show Memory and Swap in IEC"
+msgstr "IEC 방식 메모리 및 스왑 정보 표시"
+
+msgid "Network"
+msgstr "네트워크"
+
+msgid "_Show Network Speed in Bits"
+msgstr "네트워크 속도 비트 단위로 표시(_S)"
+
+msgid "Show Network _Totals in Bits"
+msgstr "네트워크 사용 총량을 비트 단위로 표시(_T)"
+
+msgid "Processes"
+msgstr "프로세스"
+
+msgid "Enable _Smooth Refresh"
+msgstr "부드럽게 새로 고침 활성(_S)"
+
+msgid "Alert Before Ending or _Force Stopping Processes"
+msgstr "프로세스를 끝내거나 강제 중단 전 경고(_F)"
+
+msgid "_Divide CPU Usage by CPU Count"
+msgstr "CPU 사용량을 CPU 개수로 나누기(_D)"
+
+msgid "Show Memory in IEC"
+msgstr "IEC 방식 메모리 정보 표시"
+
+msgid "File Systems"
+msgstr "파일시스템"
+
+msgid "Details"
+msgstr "세부정보"
+
+msgid "Process ID"
+msgstr "프로세스 ID"
+
+msgid "User"
+msgstr "사용자"
+
+msgid "Status"
+msgstr "상태"
+
+msgid "Started"
+msgstr "시작됨"
+
+msgid "Priority"
+msgstr "우선 순위"
+
+msgid "Usage"
+msgstr "사용량"
+
+msgid "CPU"
+msgstr "CPU"
+
+msgid "Memory"
+msgstr "메모리"
+
+msgid "CPU Time"
+msgstr "CPU 시간"
+
+msgid "Virtual Memory"
+msgstr "가상 메모리"
+
+msgid "Resident Memory"
+msgstr "상주 메모리"
+
+msgid "Writable Memory"
+msgstr "쓰기 가능한 메모리"
+
+msgid "Shared Memory"
+msgstr "공유 메모리"
+
+msgid "Security Context"
+msgstr "보안 컨텍스트"
+
+msgid "Command Line"
+msgstr "명령행"
+
+#. xgettext: combined noun, the function the process is waiting in, see wchan ps(1)
+msgid "Waiting Channel"
+msgstr "대기 채널"
+
+msgid "Control Group"
+msgstr "제어 그룹"
+
+msgid "_Properties"
+msgstr "속성(_P)"
+
+msgid "_Memory Maps"
+msgstr "메모리 맵(_M)"
+
+#. Translators: this means 'Files that are open' (open is not a verb here)
+msgid "_Open Files"
+msgstr "열린 파일(_O)"
 
 msgid "_Pause…"
 msgstr "일시 정지(_P)…"
@@ -43,24 +159,6 @@ msgstr "강제 중지(_F)…"
 msgid "Search processes and users"
 msgstr "프로세스와 사용자 검색"
 
-msgid "Name"
-msgstr "이름"
-
-msgid "CPU"
-msgstr "CPU"
-
-msgid "ID"
-msgstr "ID"
-
-msgid "Memory"
-msgstr "메모리"
-
-msgid "Disk Read"
-msgstr "디스크 읽기"
-
-msgid "Disk Write"
-msgstr "디스크 쓰기"
-
 msgctxt "interface"
 msgid "_End Process…"
 msgstr "프로세스 중단(_E)…"
@@ -68,14 +166,8 @@ msgstr "프로세스 중단(_E)…"
 msgid "More Actions"
 msgstr "더 많은 동작"
 
-msgid "Memory and Swap"
-msgstr "메모리 및 스왑"
-
 msgid "Swap"
 msgstr "스왑"
-
-msgid "Network"
-msgstr "네트워크"
 
 msgid "Receiving"
 msgstr "받기"
@@ -112,6 +204,21 @@ msgstr "모든 프로세스(_C)"
 
 msgid "_My Processes"
 msgstr "내 프로세스(_M)"
+
+msgid "Show _Dependencies"
+msgstr "의존성 표시(_D)"
+
+msgid "Draw Charts as S_mooth Graphs"
+msgstr "차트를 부드러운 그래프로 그리기(_M)"
+
+msgid "_Draw CPU Chart as Stacked Area Chart"
+msgstr "CPU 차트를 누적 영역 차트로 그리기(_D)"
+
+msgid "Show Memory in Logarithmic Scale"
+msgstr "로그 스케일로 메모리 정보 표시"
+
+msgid "Show _All File Systems"
+msgstr "모든 파일 시스템 표시(_A)"
 
 msgid "_Refresh"
 msgstr "새로 고침(_R)"
@@ -190,6 +297,91 @@ msgstr "프로세스를 멈추면 (일시 정지하면) 데이터를 잃거나, 
 
 msgid "_Pause"
 msgstr "일시 정지(_P)"
+
+msgid "Name"
+msgstr "이름"
+
+msgid "Nice"
+msgstr "Nice"
+
+msgid "ID"
+msgstr "ID"
+
+msgid "Disk Read Total"
+msgstr "총 디스크 읽기"
+
+msgid "Disk Write Total"
+msgstr "총 디스크 쓰기"
+
+msgid "Disk Read"
+msgstr "디스크 읽기"
+
+msgid "Disk Write"
+msgstr "디스크 쓰기"
+
+msgid "Running"
+msgstr "실행중"
+
+msgid "Stopped"
+msgstr "중지"
+
+msgid "Zombie"
+msgstr "좀비"
+
+msgid "Uninterruptible"
+msgstr "가로챌 수 없음"
+
+msgid "Sleeping"
+msgstr "휴식"
+
+msgid "Very High"
+msgstr "매우 높음"
+
+msgid "High"
+msgstr "높음"
+
+msgid "Normal"
+msgstr "보통"
+
+msgid "Low"
+msgstr "낮음"
+
+msgid "Very Low"
+msgstr "매우 낮음"
+
+msgid "file"
+msgstr "파일"
+
+msgid "pipe"
+msgstr "파이프"
+
+msgid "IPv6 network connection"
+msgstr "IPv6 네트워크 연결"
+
+msgid "IPv4 network connection"
+msgstr "IPv4 네트워크 연결"
+
+msgid "local socket"
+msgstr "로컬 소켓"
+
+msgid "unknown type"
+msgstr "알 수 없는 종류"
+
+#. xgettext: weeks, days
+msgid "%uw%ud"
+msgstr "%u주 %u일"
+
+#. xgettext: days, hours (0 -> 23)
+msgid "%ud%02uh"
+msgstr "%u일 %02u시간"
+
+#. xgettext: hours (0 -> 23), minutes, seconds
+msgid "%u:%02u:%02u"
+msgstr "%u:%02u:%02u"
+
+#. xgettext: minutes, seconds, centiseconds
+msgid "%u:%02u.%02u"
+msgstr "%u:%02u.%02u"
 
 msgid "Keyboard Shortcuts"
 msgstr ""
@@ -307,6 +499,83 @@ msgstr "시스템 감시 정보(_A)"
 msgid "Print version information and exit"
 msgstr ""
 
+msgid "Show the Processes tab"
+msgstr "프로세스 탭을 표시합니다"
+
+msgid "Show the Resources tab"
+msgstr "자원 탭을 표시합니다"
+
+msgid "Show the File Systems tab"
+msgstr "파일 시스템 탭을 표시합니다"
+
+msgid "Information Fields"
+msgstr "정보란"
+
+#. Translators: process name and id
+msgid "%s (PID %u)"
+msgstr "%s (PID %u)"
+
+msgid "The process has ended"
+msgstr ""
+
+#. Translators: %s is why the process cannot be read, as the system says it.
+msgid "The process cannot be read: %s"
+msgstr ""
+
+msgid "Memory Maps"
+msgstr "메모리 맵"
+
+msgid "Filename"
+msgstr "파일 이름"
+
+#. virtual memory start
+msgid "VM Start"
+msgstr "VM 시작"
+
+#. virtual memory end
+msgid "VM End"
+msgstr "VM 끝"
+
+#. virtual memory size
+msgid "VM Size"
+msgstr "VM 크기"
+
+msgid "Flags"
+msgstr "플래그"
+
+#. virtual memory offset
+msgid "VM Offset"
+msgstr "VM 오프셋"
+
+#. memory that has not been modified since it has been allocated
+msgid "Private Clean"
+msgstr "전용 클린"
+
+#. memory that has been modified since it has been allocated
+msgid "Private Dirty"
+msgstr "전용 더티"
+
+#. shared memory that has not been modified since it has been allocated
+msgid "Shared Clean"
+msgstr "공유 클린"
+
+#. shared memory that has been modified since it has been allocated
+msgid "Shared Dirty"
+msgstr "공유 더티"
+
+msgid "Inode"
+msgstr "아이노드"
+
+msgid "Open Files"
+msgstr "열린 파일"
+
+msgctxt "FD here means File Descriptor. Use a short translation if possible, and at most 2-3 characters"
+msgid "FD"
+msgstr "FD"
+
+msgid "Object"
+msgstr "개체"
+
 #. Translators: %d is the number of a processor, counted from one.
 msgid "CPU%d"
 msgstr "CPU%d"
@@ -325,6 +594,10 @@ msgstr "사용 불가능"
 #. Translators: %1$s is the size of the memory used, %2$s its percentage of the whole, %3$s the whole.
 msgid "%1$s (%2$s%%) of %3$s"
 msgstr ""
+
+#. Translators: color picker title, %s is CPU, Memory, Swap, Receiving, Sending
+msgid "Pick a Color for “%s”"
+msgstr "“%s” 색 선택"
 
 msgid "_Close"
 msgstr "닫기(_C)"
@@ -361,6 +634,22 @@ msgstr "검색"
 msgctxt "shortcuts dialog"
 msgid "Refresh"
 msgstr "새로 고침"
+
+msgctxt "shortcuts dialog"
+msgid "Dependencies"
+msgstr "의존성"
+
+msgctxt "shortcuts dialog"
+msgid "Properties"
+msgstr "속성"
+
+msgctxt "shortcuts dialog"
+msgid "Memory Maps"
+msgstr "메모리 맵"
+
+msgctxt "shortcuts dialog"
+msgid "Open Files"
+msgstr "파일 열기"
 
 msgctxt "shortcuts dialog"
 msgid "Send Stop (Pause) Signal"
@@ -403,6 +692,10 @@ msgid "Open Menu"
 msgstr "메뉴 열기"
 
 msgctxt "shortcuts dialog"
+msgid "Preferences"
+msgstr "기본 설정"
+
+msgctxt "shortcuts dialog"
 msgid "Keyboard Shortcuts"
 msgstr "키보드 바로 가기"
 
@@ -417,6 +710,21 @@ msgstr "창 닫기"
 msgctxt "shortcuts dialog"
 msgid "Quit"
 msgstr "끝내기"
+
+msgid "Today %l∶%M %p"
+msgstr "오늘 %p %l∶%M"
+
+msgid "Yesterday %l∶%M %p"
+msgstr "어제 %p %l∶%M"
+
+msgid "%a %l∶%M %p"
+msgstr "(%a) %p %l∶%M"
+
+msgid "%b %d %l∶%M %p"
+msgstr "%b %d일 %p %l∶%M"
+
+msgid "%b %d %Y"
+msgstr "%Y년 %b %d일"
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "Monitor;System;Process;CPU;Memory;Network;History;Usage;Performance;Task;Manager;Activity;"
@@ -437,8 +745,152 @@ msgstr "자원 그래프 기능을 사용하면 컴퓨터에 무슨 일이 발�
 msgid "Saves the currently viewed tab"
 msgstr "현재 표시하는 탭을 저장합니다"
 
+msgid "The page the window shows when it opens: resources, processes or disks (the file systems). A page the command line asks for is shown without being saved here."
+msgstr ""
+
 msgid "Determines which processes to show."
 msgstr "어느 프로세스를 표시할지 결정합니다."
+
+msgid "Every process (all), the person's own (user), or those that ran since the last update (active)."
+msgstr ""
+
+msgid "Show process dependencies in tree form"
+msgstr "프로세스 의존성을 트리 모양으로 표시"
+
+msgid "Whether the processes are listed as a tree, each under the process that started it, rather than as a flat list."
+msgstr ""
+
+msgid "Solaris mode for CPU percentage"
+msgstr "CPU 사용량 백분율을 솔라리스 모드로 보기"
+
+msgid "If TRUE, system-monitor operates in “Solaris mode” where a task’s CPU usage is divided by the total number of CPUs. Otherwise, it operates in “Irix mode”."
+msgstr "참이면 시스템 감시 프로그램은 “솔라리스 모드”로 동작하며, 작업의 CPU 사용량을 CPU의 전체 개수로 나눕니다. 거짓이면 “아이릭스 모드”로 동작합니다."
+
+msgid "Show memory in IEC"
+msgstr "IEC 방식 메모리 정보 표시"
+
+msgid "Whether the processes' memory is written in binary units (KiB, MiB, GiB) rather than decimal ones (kB, MB, GB)."
+msgstr ""
+
+msgid "Enable/Disable smooth refresh"
+msgstr "부드럽게 재생하기 켜기/끄기"
+
+msgid "Whether the processes' update interval grows, up to twice the one set, while updating them takes the System Monitor more than a fifth of a processor, and shrinks back once it does not."
+msgstr ""
+
+msgid "Show warning dialog when killing processes"
+msgstr "프로세스를 죽일 때 경고 대화상자 보기"
+
+msgid "Whether ending or force stopping processes asks first."
+msgstr ""
+
+msgid "Time in milliseconds between updates of the process view"
+msgstr "프로세스 보기 업데이트 간격(천분의 일초 단위)"
+
+msgid "How often the list of processes is read anew, in milliseconds."
+msgstr ""
+
+msgid "Time in milliseconds between updates of the graphs"
+msgstr "그래프 업데이트 간격(천분의 일초 단위)"
+
+msgid "How often the graphs take a point, in milliseconds."
+msgstr ""
+
+msgid "Time in milliseconds between updates of the devices list"
+msgstr "장치 목록 업데이트 간격(천분의 일초 단위)"
+
+msgid "How often the list of file systems is read anew, in milliseconds."
+msgstr ""
+
+msgid "Time amount of data points in the resource graphs"
+msgstr "자원 그래프의 데이터 포인트 시간 양"
+
+msgid "How many points each graph holds: its width in updates."
+msgstr ""
+
+msgid "Whether information about all file systems should be displayed"
+msgstr "모든 파일 시스템에 대한 정보를 표시할지 여부"
+
+msgid "Whether to display information about all file systems (including types like “autofs” and “procfs”). Useful for getting a list of all currently mounted file systems."
+msgstr "(“autofs”와 “procfs”같은 파일 시스템 종류까지)모든 파일 시스템의 정보를 나타낼 지 여부. 현재 마운트한 파일 시스템의 전체 목록을 가져올 때 유용합니다."
+
+msgid "Show CPU, Memory, Network, and Disk charts as smooth graphs using Bezier curves"
+msgstr "CPU, 메모리, 네트워크, 디스크 차트를 베지어 곡선으로 부드럽게 표시"
+
+msgid "If TRUE, system-monitor shows the CPU, Memory, Network, and Disk charts as smoothed graphs, otherwise as line charts."
+msgstr "참이면 시스템 감시 프로그램에서 CPU, 메모리, 네트워크, 디스크 차트를 부드러운 그래프로, 아니면 선형 차트로 나타냅니다."
+
+msgid "Show CPU chart as stacked area chart"
+msgstr "CPU 차트를 누적 영역 차트로 표시"
+
+msgid "If TRUE, system-monitor shows the CPU chart as a stacked area chart instead of a line chart."
+msgstr "참이면 시스템 보기에서 CPU 차트를 선 차트가 아닌 누적 영역 차트로 표시합니다."
+
+msgid "Show memory and swap in IEC"
+msgstr "IEC 방식 메모리 및 스왑 정보 표시"
+
+msgid "Whether the Resources page writes memory and swap in binary units (KiB, MiB, GiB) rather than decimal ones (kB, MB, GB)."
+msgstr ""
+
+msgid "Show memory in logarithmic scale"
+msgstr "로그 스케일로 메모리 정보를 표시합니다"
+
+msgid "Whether the memory and swap graph is drawn on a logarithmic scale, so that a small use is seen beside a large whole."
+msgstr ""
+
+msgid "Show network traffic in bits"
+msgstr "네트워크 통신량을 비트 단위로 표시"
+
+msgid "Whether the network's speeds are written in bits a second rather than bytes."
+msgstr ""
+
+msgid "Show network totals in bits"
+msgstr "네트워크 총량을 비트 단위로 표시"
+
+msgid "Whether the network's totals received and sent are written in bits rather than bytes."
+msgstr ""
+
+msgid "CPU colors"
+msgstr "CPU 색"
+
+msgid "The colour of each processor's line, in the processors' order, as CSS writes a colour; a processor beyond the list is drawn in the palette's colour for it."
+msgstr ""
+
+msgid "Default graph memory color"
+msgstr "기본 그래프 메모리 색"
+
+msgid "The colour of the memory's line, as CSS writes a colour."
+msgstr ""
+
+msgid "Default graph swap color"
+msgstr "기본 그래프 스왑 색"
+
+msgid "The colour of the swap's line, as CSS writes a colour."
+msgstr ""
+
+msgid "Default graph incoming network traffic color"
+msgstr "기본 그래프 입력 네트워크 색"
+
+msgid "The colour of the line of what the network received, as CSS writes a colour."
+msgstr ""
+
+msgid "Default graph outgoing network traffic color"
+msgstr "기본 그래프 출력 네트워크 색"
+
+msgid "The colour of the line of what the network sent, as CSS writes a colour."
+msgstr ""
+
+msgid "Default graph disk read color"
+msgstr "기본 그래프 디스크 읽기 색상"
+
+msgid "The colour of the line of what the disks read, as CSS writes a colour."
+msgstr ""
+
+msgid "Default graph disk write color"
+msgstr "기본 그래프 디스크 쓰기 색상"
+
+msgid "The colour of the line of what the disks wrote, as CSS writes a colour."
+msgstr ""
 
 msgid "Window width"
 msgstr ""
@@ -456,4 +908,46 @@ msgid "Window maximized"
 msgstr ""
 
 msgid "Whether the main window was maximised when it was last closed."
+msgstr ""
+
+msgid "Process view columns order"
+msgstr "프로세스 보기 열 순서"
+
+msgid "The columns the list of processes shows, in the order shown, each by its word: name, user, status, virtual-memory, resident-memory, writable-memory, shared-memory, cpu, cpu-time, started, nice, pid, security-context, command-line, memory, waiting-channel, control-group, disk-read-total, disk-write-total, disk-read, disk-write, priority."
+msgstr ""
+
+msgid "The columns' widths"
+msgstr ""
+
+msgid "The width in pixels of each column a person resized, by its word, written when the window closes; a column not named takes the width its content asks."
+msgstr ""
+
+msgid "Process view sort column"
+msgstr "프로세스 보기 정렬 열"
+
+msgid "The column the list of processes is sorted by, by its word."
+msgstr ""
+
+msgid "Process view sort order"
+msgstr "프로세스 보기 정렬 순서"
+
+msgid "Whether the list of processes is sorted from the largest value down."
+msgstr ""
+
+msgid "Disk view columns order"
+msgstr "디스크 보기 컬럼 순서"
+
+msgid "The columns the list of file systems shows, in the order shown, each by its word: device, directory, type, total, free, available, used."
+msgstr ""
+
+msgid "Disk view sort column"
+msgstr "디스크 보기 정렬 열"
+
+msgid "The column the list of file systems is sorted by, by its word."
+msgstr ""
+
+msgid "Disk view sort order"
+msgstr "디스크 보기 정렬 순서"
+
+msgid "Whether the list of file systems is sorted from the largest value down."
 msgstr ""

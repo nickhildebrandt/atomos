@@ -22,11 +22,127 @@ msgstr "類型"
 msgid "Total"
 msgstr "總數"
 
+msgid "Free"
+msgstr "剩餘"
+
 msgid "Available"
 msgstr "可用空間"
 
 msgid "Used"
 msgstr "已使用"
+
+msgid "Preferences"
+msgstr "偏好設定"
+
+msgid "Resources"
+msgstr "資源"
+
+msgid "Behavior"
+msgstr "行為"
+
+msgid "_Update Interval in Seconds"
+msgstr ""
+
+msgid "_Chart Data Points"
+msgstr ""
+
+msgid "Memory and Swap"
+msgstr ""
+
+msgid "Show Memory and Swap in IEC"
+msgstr ""
+
+msgid "Network"
+msgstr ""
+
+msgid "_Show Network Speed in Bits"
+msgstr ""
+
+msgid "Show Network _Totals in Bits"
+msgstr ""
+
+msgid "Processes"
+msgstr "程序"
+
+msgid "Enable _Smooth Refresh"
+msgstr ""
+
+msgid "Alert Before Ending or _Force Stopping Processes"
+msgstr ""
+
+msgid "_Divide CPU Usage by CPU Count"
+msgstr ""
+
+msgid "Show Memory in IEC"
+msgstr ""
+
+msgid "File Systems"
+msgstr "檔案系統"
+
+msgid "Details"
+msgstr ""
+
+msgid "Process ID"
+msgstr ""
+
+msgid "User"
+msgstr "使用者"
+
+msgid "Status"
+msgstr "狀態"
+
+msgid "Started"
+msgstr "已開始"
+
+msgid "Priority"
+msgstr "優先等級"
+
+msgid "Usage"
+msgstr ""
+
+msgid "CPU"
+msgstr "CPU"
+
+msgid "Memory"
+msgstr "記憶體"
+
+msgid "CPU Time"
+msgstr "CPU 運行時間"
+
+msgid "Virtual Memory"
+msgstr "虛擬記憶體"
+
+msgid "Resident Memory"
+msgstr "常駐記憶體"
+
+msgid "Writable Memory"
+msgstr "可寫記憶體"
+
+msgid "Shared Memory"
+msgstr "分享記憶體"
+
+msgid "Security Context"
+msgstr "安全性內容"
+
+msgid "Command Line"
+msgstr "命令列"
+
+#. xgettext: combined noun, the function the process is waiting in, see wchan ps(1)
+msgid "Waiting Channel"
+msgstr "等待頻道"
+
+msgid "Control Group"
+msgstr "控制羣組"
+
+msgid "_Properties"
+msgstr "屬性(_P)"
+
+msgid "_Memory Maps"
+msgstr "記憶對映(_M)"
+
+#. Translators: this means 'Files that are open' (open is not a verb here)
+msgid "_Open Files"
+msgstr ""
 
 msgid "_Pause…"
 msgstr ""
@@ -43,24 +159,6 @@ msgstr ""
 msgid "Search processes and users"
 msgstr ""
 
-msgid "Name"
-msgstr ""
-
-msgid "CPU"
-msgstr "CPU"
-
-msgid "ID"
-msgstr "ID"
-
-msgid "Memory"
-msgstr "記憶體"
-
-msgid "Disk Read"
-msgstr ""
-
-msgid "Disk Write"
-msgstr ""
-
 msgctxt "interface"
 msgid "_End Process…"
 msgstr ""
@@ -68,14 +166,8 @@ msgstr ""
 msgid "More Actions"
 msgstr ""
 
-msgid "Memory and Swap"
-msgstr ""
-
 msgid "Swap"
 msgstr "置換"
-
-msgid "Network"
-msgstr ""
 
 msgid "Receiving"
 msgstr "接收中"
@@ -111,6 +203,21 @@ msgid "All Pro_cesses"
 msgstr ""
 
 msgid "_My Processes"
+msgstr ""
+
+msgid "Show _Dependencies"
+msgstr ""
+
+msgid "Draw Charts as S_mooth Graphs"
+msgstr ""
+
+msgid "_Draw CPU Chart as Stacked Area Chart"
+msgstr ""
+
+msgid "Show Memory in Logarithmic Scale"
+msgstr ""
+
+msgid "Show _All File Systems"
 msgstr ""
 
 msgid "_Refresh"
@@ -190,6 +297,91 @@ msgstr ""
 
 msgid "_Pause"
 msgstr ""
+
+msgid "Name"
+msgstr ""
+
+msgid "Nice"
+msgstr "Nice"
+
+msgid "ID"
+msgstr "ID"
+
+msgid "Disk Read Total"
+msgstr ""
+
+msgid "Disk Write Total"
+msgstr ""
+
+msgid "Disk Read"
+msgstr ""
+
+msgid "Disk Write"
+msgstr ""
+
+msgid "Running"
+msgstr "執行中"
+
+msgid "Stopped"
+msgstr "已停止"
+
+msgid "Zombie"
+msgstr "Zombie"
+
+msgid "Uninterruptible"
+msgstr "無法中斷"
+
+msgid "Sleeping"
+msgstr "睡眠中"
+
+msgid "Very High"
+msgstr "非常高"
+
+msgid "High"
+msgstr "高"
+
+msgid "Normal"
+msgstr "一般"
+
+msgid "Low"
+msgstr "低"
+
+msgid "Very Low"
+msgstr "非常低"
+
+msgid "file"
+msgstr "檔案"
+
+msgid "pipe"
+msgstr "管道"
+
+msgid "IPv6 network connection"
+msgstr "IPv6 網絡連線"
+
+msgid "IPv4 network connection"
+msgstr "IPv4 網絡連線"
+
+msgid "local socket"
+msgstr "本機 socket"
+
+msgid "unknown type"
+msgstr "類型不詳"
+
+#. xgettext: weeks, days
+msgid "%uw%ud"
+msgstr "%uw%ud"
+
+#. xgettext: days, hours (0 -> 23)
+msgid "%ud%02uh"
+msgstr "%ud%02uh"
+
+#. xgettext: hours (0 -> 23), minutes, seconds
+msgid "%u:%02u:%02u"
+msgstr "%u:%02u:%02u"
+
+#. xgettext: minutes, seconds, centiseconds
+msgid "%u:%02u.%02u"
+msgstr "%u:%02u.%02u"
 
 msgid "Keyboard Shortcuts"
 msgstr ""
@@ -306,6 +498,83 @@ msgstr ""
 msgid "Print version information and exit"
 msgstr ""
 
+msgid "Show the Processes tab"
+msgstr "顯示程序分頁"
+
+msgid "Show the Resources tab"
+msgstr "顯示資源分頁"
+
+msgid "Show the File Systems tab"
+msgstr "顯示檔案系統分頁"
+
+msgid "Information Fields"
+msgstr "資訊欄"
+
+#. Translators: process name and id
+msgid "%s (PID %u)"
+msgstr "%s (PID %u)"
+
+msgid "The process has ended"
+msgstr ""
+
+#. Translators: %s is why the process cannot be read, as the system says it.
+msgid "The process cannot be read: %s"
+msgstr ""
+
+msgid "Memory Maps"
+msgstr "記憶對映"
+
+msgid "Filename"
+msgstr "檔案名稱"
+
+#. virtual memory start
+msgid "VM Start"
+msgstr "VM 開始"
+
+#. virtual memory end
+msgid "VM End"
+msgstr "VM 終結"
+
+#. virtual memory size
+msgid "VM Size"
+msgstr "VM 大小"
+
+msgid "Flags"
+msgstr "旗標"
+
+#. virtual memory offset
+msgid "VM Offset"
+msgstr "VM Offset"
+
+#. memory that has not been modified since it has been allocated
+msgid "Private Clean"
+msgstr ""
+
+#. memory that has been modified since it has been allocated
+msgid "Private Dirty"
+msgstr ""
+
+#. shared memory that has not been modified since it has been allocated
+msgid "Shared Clean"
+msgstr ""
+
+#. shared memory that has been modified since it has been allocated
+msgid "Shared Dirty"
+msgstr ""
+
+msgid "Inode"
+msgstr "Inode"
+
+msgid "Open Files"
+msgstr "開啟檔案"
+
+msgctxt "FD here means File Descriptor. Use a short translation if possible, and at most 2-3 characters"
+msgid "FD"
+msgstr ""
+
+msgid "Object"
+msgstr "物件"
+
 #. Translators: %d is the number of a processor, counted from one.
 msgid "CPU%d"
 msgstr "CPU%d"
@@ -323,6 +592,10 @@ msgstr "無法使用"
 
 #. Translators: %1$s is the size of the memory used, %2$s its percentage of the whole, %3$s the whole.
 msgid "%1$s (%2$s%%) of %3$s"
+msgstr ""
+
+#. Translators: color picker title, %s is CPU, Memory, Swap, Receiving, Sending
+msgid "Pick a Color for “%s”"
 msgstr ""
 
 msgid "_Close"
@@ -359,6 +632,22 @@ msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "Refresh"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Dependencies"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Properties"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Memory Maps"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Open Files"
 msgstr ""
 
 msgctxt "shortcuts dialog"
@@ -402,6 +691,10 @@ msgid "Open Menu"
 msgstr ""
 
 msgctxt "shortcuts dialog"
+msgid "Preferences"
+msgstr ""
+
+msgctxt "shortcuts dialog"
 msgid "Keyboard Shortcuts"
 msgstr ""
 
@@ -416,6 +709,21 @@ msgstr ""
 msgctxt "shortcuts dialog"
 msgid "Quit"
 msgstr ""
+
+msgid "Today %l∶%M %p"
+msgstr ""
+
+msgid "Yesterday %l∶%M %p"
+msgstr ""
+
+msgid "%a %l∶%M %p"
+msgstr ""
+
+msgid "%b %d %l∶%M %p"
+msgstr ""
+
+msgid "%b %d %Y"
+msgstr "%Y/%m/%d"
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "Monitor;System;Process;CPU;Memory;Network;History;Usage;Performance;Task;Manager;Activity;"
@@ -436,8 +744,152 @@ msgstr "資源圖表功能顯示出你的電腦目前情況的快速概覽，包
 msgid "Saves the currently viewed tab"
 msgstr "本數值表示程式下次啟動時顯示的分頁"
 
+msgid "The page the window shows when it opens: resources, processes or disks (the file systems). A page the command line asks for is shown without being saved here."
+msgstr ""
+
 msgid "Determines which processes to show."
 msgstr "決定要顯示哪個程序。"
+
+msgid "Every process (all), the person's own (user), or those that ran since the last update (active)."
+msgstr ""
+
+msgid "Show process dependencies in tree form"
+msgstr "以樹狀方式顯示程序間的相根據性"
+
+msgid "Whether the processes are listed as a tree, each under the process that started it, rather than as a flat list."
+msgstr ""
+
+msgid "Solaris mode for CPU percentage"
+msgstr "CPU 百分比使用 Solaris 模式"
+
+msgid "If TRUE, system-monitor operates in “Solaris mode” where a task’s CPU usage is divided by the total number of CPUs. Otherwise, it operates in “Irix mode”."
+msgstr ""
+
+msgid "Show memory in IEC"
+msgstr ""
+
+msgid "Whether the processes' memory is written in binary units (KiB, MiB, GiB) rather than decimal ones (kB, MB, GB)."
+msgstr ""
+
+msgid "Enable/Disable smooth refresh"
+msgstr "啟用/停用平滑更新"
+
+msgid "Whether the processes' update interval grows, up to twice the one set, while updating them takes the System Monitor more than a fifth of a processor, and shrinks back once it does not."
+msgstr ""
+
+msgid "Show warning dialog when killing processes"
+msgstr "準備強行終止程序時顯示警告訊息對話方塊"
+
+msgid "Whether ending or force stopping processes asks first."
+msgstr ""
+
+msgid "Time in milliseconds between updates of the process view"
+msgstr "程序清單每次更新的時間，以毫秒表示"
+
+msgid "How often the list of processes is read anew, in milliseconds."
+msgstr ""
+
+msgid "Time in milliseconds between updates of the graphs"
+msgstr "資源圖表每次更新的時間，以毫秒表示"
+
+msgid "How often the graphs take a point, in milliseconds."
+msgstr ""
+
+msgid "Time in milliseconds between updates of the devices list"
+msgstr "儲存裝置清單每次更新的時間，以毫秒表示"
+
+msgid "How often the list of file systems is read anew, in milliseconds."
+msgstr ""
+
+msgid "Time amount of data points in the resource graphs"
+msgstr ""
+
+msgid "How many points each graph holds: its width in updates."
+msgstr ""
+
+msgid "Whether information about all file systems should be displayed"
+msgstr "是否要顯示關於所有檔案系統的資訊"
+
+msgid "Whether to display information about all file systems (including types like “autofs” and “procfs”). Useful for getting a list of all currently mounted file systems."
+msgstr ""
+
+msgid "Show CPU, Memory, Network, and Disk charts as smooth graphs using Bezier curves"
+msgstr ""
+
+msgid "If TRUE, system-monitor shows the CPU, Memory, Network, and Disk charts as smoothed graphs, otherwise as line charts."
+msgstr ""
+
+msgid "Show CPU chart as stacked area chart"
+msgstr "將 CPU 圖表顯示為堆疊區域圖表"
+
+msgid "If TRUE, system-monitor shows the CPU chart as a stacked area chart instead of a line chart."
+msgstr "如果設定為 TRUE，system-monitor 會將 CPU 圖表顯示為堆疊區域圖表而非長條圖。"
+
+msgid "Show memory and swap in IEC"
+msgstr ""
+
+msgid "Whether the Resources page writes memory and swap in binary units (KiB, MiB, GiB) rather than decimal ones (kB, MB, GB)."
+msgstr ""
+
+msgid "Show memory in logarithmic scale"
+msgstr ""
+
+msgid "Whether the memory and swap graph is drawn on a logarithmic scale, so that a small use is seen beside a large whole."
+msgstr ""
+
+msgid "Show network traffic in bits"
+msgstr "以位元顯示網絡速度"
+
+msgid "Whether the network's speeds are written in bits a second rather than bytes."
+msgstr ""
+
+msgid "Show network totals in bits"
+msgstr ""
+
+msgid "Whether the network's totals received and sent are written in bits rather than bytes."
+msgstr ""
+
+msgid "CPU colors"
+msgstr "CPU 顏色"
+
+msgid "The colour of each processor's line, in the processors' order, as CSS writes a colour; a processor beyond the list is drawn in the palette's colour for it."
+msgstr ""
+
+msgid "Default graph memory color"
+msgstr "圖表預設表示記憶體的顏色"
+
+msgid "The colour of the memory's line, as CSS writes a colour."
+msgstr ""
+
+msgid "Default graph swap color"
+msgstr "圖表預設表示交換記憶的顏色"
+
+msgid "The colour of the swap's line, as CSS writes a colour."
+msgstr ""
+
+msgid "Default graph incoming network traffic color"
+msgstr "預設網絡圖表（流入）的顏色"
+
+msgid "The colour of the line of what the network received, as CSS writes a colour."
+msgstr ""
+
+msgid "Default graph outgoing network traffic color"
+msgstr "預設網絡圖表（流出）的顏色"
+
+msgid "The colour of the line of what the network sent, as CSS writes a colour."
+msgstr ""
+
+msgid "Default graph disk read color"
+msgstr ""
+
+msgid "The colour of the line of what the disks read, as CSS writes a colour."
+msgstr ""
+
+msgid "Default graph disk write color"
+msgstr ""
+
+msgid "The colour of the line of what the disks wrote, as CSS writes a colour."
+msgstr ""
 
 msgid "Window width"
 msgstr ""
@@ -455,4 +907,46 @@ msgid "Window maximized"
 msgstr ""
 
 msgid "Whether the main window was maximised when it was last closed."
+msgstr ""
+
+msgid "Process view columns order"
+msgstr "程序顯示欄的順序"
+
+msgid "The columns the list of processes shows, in the order shown, each by its word: name, user, status, virtual-memory, resident-memory, writable-memory, shared-memory, cpu, cpu-time, started, nice, pid, security-context, command-line, memory, waiting-channel, control-group, disk-read-total, disk-write-total, disk-read, disk-write, priority."
+msgstr ""
+
+msgid "The columns' widths"
+msgstr ""
+
+msgid "The width in pixels of each column a person resized, by its word, written when the window closes; a column not named takes the width its content asks."
+msgstr ""
+
+msgid "Process view sort column"
+msgstr "程序根據哪一欄排序"
+
+msgid "The column the list of processes is sorted by, by its word."
+msgstr ""
+
+msgid "Process view sort order"
+msgstr "排列程序的次序"
+
+msgid "Whether the list of processes is sorted from the largest value down."
+msgstr ""
+
+msgid "Disk view columns order"
+msgstr "磁碟顯示欄位次序"
+
+msgid "The columns the list of file systems shows, in the order shown, each by its word: device, directory, type, total, free, available, used."
+msgstr ""
+
+msgid "Disk view sort column"
+msgstr "磁碟檢視排序欄"
+
+msgid "The column the list of file systems is sorted by, by its word."
+msgstr ""
+
+msgid "Disk view sort order"
+msgstr "排列磁碟檢視的次序"
+
+msgid "Whether the list of file systems is sorted from the largest value down."
 msgstr ""

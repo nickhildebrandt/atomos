@@ -49,14 +49,22 @@ GPL-3.0-or-later with the rest.
 - **Code**: the application, the window and its three pages --
   `src/application.cpp`, `src/interface.cpp`, `src/proctable.cpp`,
   `src/procactions.cpp`, `src/procdialogs.cpp`, `src/load-graph.cpp`,
-  `src/gsm-graph.c`, `src/disks.c`, `src/disk.c` and `src/util.cpp` --
-  ported to Rust in `src/`; what decides without GTK -- the reading of the
-  kernel's files, the process table, the resources' histories, the file
-  systems and the signals -- in the sibling crate
-  `atomos-system-monitor-model`, which carries its own `ATTRIBUTION.md`.
-- **Interface definitions**: `data/interface.ui`, `data/menus.ui` and
-  `data/disks.ui`, rewritten as the port's `data/ui/` for its widgets; the
-  confirmation texts of `src/procdialogs.cpp` and `src/procactions.cpp`.
+  `src/gsm-graph.c`, `src/disks.c`, `src/disk.c` and `src/util.cpp` -- a
+  process's dialogs -- `src/procproperties.cpp`, `src/memmaps.cpp`,
+  `src/openfiles.cpp` -- the preferences (`src/prefsdialog.cpp`), the
+  columns kept (`src/column-view-persister.c`), the dates
+  (`src/legacy/e_date.c`) and the smooth refresh's use
+  (`src/smooth_refresh.cpp`), ported to Rust in `src/`; what decides
+  without GTK -- the reading of the kernel's files, the process table and
+  its tree, the resources' histories, the file systems and the signals --
+  in the sibling crate `atomos-system-monitor-model`, which carries its own
+  `ATTRIBUTION.md`.
+- **Interface definitions**: `data/interface.ui`, `data/menus.ui`,
+  `data/disks.ui`, `data/procproperties.ui`, `data/memmaps.ui`,
+  `data/openfiles.ui` and `data/preferences.ui`, rewritten as the port's
+  `data/ui/` for its widgets; the confirmation texts of
+  `src/procdialogs.cpp` and `src/procactions.cpp`; the keys' titles of
+  `data/shortcuts-dialog.ui`.
 - **Assets**: the app icons `org.gnome.SystemMonitor.svg` and
   `org.gnome.SystemMonitor-symbolic.svg`, and the pages' icons
   `processes-symbolic.svg` and `resources-symbolic.svg`, which Adwaita does
@@ -65,9 +73,10 @@ GPL-3.0-or-later with the rest.
   `de.ts13.atomos.SystemMonitor-resources-symbolic.svg`) so that no other
   app's icon of the same name stands in for them, under `data/icons/`. The
   File Systems page shows Adwaita's `drive-harddisk-symbolic`, as upstream's.
-- **Data**: the settings schema (its two keys the port reads, the page
-  shown and whose processes are listed; the window's size and maximised
-  state are the kit's keys, not upstream's), the desktop entry and the
+- **Data**: the settings schema (the keys the port reads, with upstream's
+  summaries; the window's size and maximised state are the kit's keys, the
+  colours one key a series and the tables' columns kept by name in child
+  schemas, as the schema's header says), the desktop entry and the
   AppStream metainfo, in `data/`.
 - **Translations**: upstream's `po/*.po`, whose messages this crate's `po/`
   keeps by (context, msgid).
@@ -79,14 +88,15 @@ GPL-3.0-or-later with the rest.
   through pkexec, and their polkit policy
   (`org.gnome.gnome-system-monitor.policy.in.in`): the port signals only the
   person's own processes and has no privileged path.
-- The dialogs not ported in the first slice: the process properties, memory
-  maps, open files, the search for open files (`lsof`), the priority and
-  the affinity, and the preferences (`procproperties.ui`, `memmaps.ui`,
-  `openfiles.ui`, `lsof.ui`, `renice.ui`, `setaffinity.ui`,
-  `preferences.ui`).
-- The dependencies tree, upstream's legacy `GtkTreeView` code
-  (`src/legacy/`), the column chooser and the columns' persistence.
-- The graphs' colour buttons and their colour keys.
+- The dialogs not ported yet: the search for open files (`lsof.ui`,
+  `src/lsof.cpp`), and changing the priority and the affinity
+  (`renice.ui`, `setaffinity.ui`, `src/setaffinity.cpp`), which wait for
+  their system calls (roadmap M22.143 and M22.145).
+- The Unit, Session, Seat and Owner columns, read through systemd-logind
+  upstream, and the X Server Memory column.
+- Upstream's legacy `GtkTreeView` code (`src/legacy/`) and its own colour
+  button (`gsm_color_button.c`): GTK's list views and colour dialog button
+  in their place.
 - The shortcuts dialog (`data/shortcuts-dialog.ui`), whose place the kit's
   takes.
 - The development profile and its icon (`org.gnome.SystemMonitor.Devel.svg`),

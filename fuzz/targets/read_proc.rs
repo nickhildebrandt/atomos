@@ -1,15 +1,16 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! The kernel's files the System Monitor reads -- a process's `stat`,
-//! `statm`, `status`, `io` and command line, and `/proc/stat`,
-//! `/proc/meminfo`, `/proc/uptime`, `/proc/net/dev`, `/proc/diskstats` and
-//! `/etc/passwd` -- read by `atomos-system-monitor-model` (§7: every parser
-//! boundary). A process's name and command line are written by whoever
+//! `statm`, `status`, `io`, command line, memory maps (`smaps`), control
+//! groups and descriptors' links, its namespace's socket tables
+//! (`net/tcp` and its kin, `net/unix`), and `/proc/stat`, `/proc/meminfo`,
+//! `/proc/uptime`, `/proc/net/dev`, `/proc/diskstats` and `/etc/passwd` --
+//! read by `atomos-system-monitor-model` (§7: every parser boundary). A process's name and command line are written by whoever
 //! runs it, so every parser is held to any bytes: the first byte chooses
 //! the parser, the rest is its input, and the reading ends in a value or a
 //! refusal, never in a panic.
 
-use atomos_system_monitor_model::{accounts, proc};
+use atomos_system_monitor_model::{accounts, open_files, proc};
 
 /// One run: the parser the first byte chooses, fed the rest, and what it
 /// read held to what its file can say.
@@ -17,7 +18,7 @@ fn exercise(data: &[u8]) {
     let Some((choice, input)) = data.split_first() else {
         return;
     };
-    match choice % 11 {
+    match choice % 16 {
         0 => {
             if let Ok(stat) = proc::stat::read(input) {
                 assert!(stat.name.len() <= input.len() * 3, "a name is of the line");
@@ -61,8 +62,28 @@ fn exercise(data: &[u8]) {
                 assert!(disks.windows(2).all(|pair| pair[0].name <= pair[1].name));
             }
         }
-        _ => {
+        10 => {
             let _ = accounts::read(input);
+        }
+        11 => {
+            if let Ok(maps) = proc::maps::read(input) {
+                assert!(maps.iter().all(|map| map.start <= map.end));
+            }
+        }
+        12 => {
+            if let Ok(sockets) = proc::inet::read(input) {
+                assert!(sockets.len() <= input.len());
+            }
+        }
+        13 => {
+            let _ = proc::unix::read(input);
+        }
+        14 => {
+            let name = proc::cgroup::name(input);
+            assert!(name.len() <= input.len() * 7);
+        }
+        _ => {
+            let _ = open_files::target(input);
         }
     }
 }

@@ -28,6 +28,7 @@ pub(crate) fn signals_tests() -> Vec<Test> {
         Test::new("a_signal_with_nothing_to_send_to_asks_nothing", nothing),
         Test::new("ctrl_c_in_the_search_copies_and_sends_nothing", copied),
         Test::new("ctrl_c_in_the_list_resumes_the_selection", resumed_by_key),
+        Test::new("without_the_kill_dialog_nothing_is_asked", unconfirmed),
     ]
 }
 
@@ -177,7 +178,7 @@ fn another_user() {
     let sshd = page
         .rows()
         .iter()
-        .position(|row| row.name() == "sshd")
+        .position(|row| row.pid() == super::source::SSHD)
         .and_then(|position| u32::try_from(position).ok())
         .unwrap_or_else(|| panic!("no sshd"));
     page.select(sshd, true);
@@ -313,5 +314,33 @@ fn resumed_by_key() {
     ));
     until("the signal is sent", || !source::sent(&signals).is_empty());
     assert_eq!(source::sent(&signals), [(1290, Action::Resume)]);
+    window.destroy();
+}
+
+/// With the kill dialog turned off in the preferences, ending, forcing to
+/// stop and pausing are sent at once, as upstream sends them.
+fn unconfirmed() {
+    let (window, signals) = signalled();
+    window
+        .settings()
+        .set_boolean(atomos_system_monitor::settings::keys::KILL_DIALOG, false)
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    window.processes_page().select(0, true);
+    for word in ["end", "force-stop", "pause"] {
+        ask(&window, word);
+        assert!(window.visible_dialog().is_none(), "{word} asked");
+    }
+    until("the signals are sent", || source::sent(&signals).len() == 3);
+    // Each is sent on a worker of its own, so they arrive in any order.
+    let mut sent = source::sent(&signals);
+    sent.sort_by_key(|(pid, action)| (*pid, format!("{action:?}")));
+    assert_eq!(
+        sent,
+        [
+            (1290, Action::End),
+            (1290, Action::ForceStop),
+            (1290, Action::Pause)
+        ]
+    );
     window.destroy();
 }

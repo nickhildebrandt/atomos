@@ -22,11 +22,127 @@ msgstr "Típus"
 msgid "Total"
 msgstr "Összesen"
 
+msgid "Free"
+msgstr "Szabad"
+
 msgid "Available"
 msgstr "Elérhető"
 
 msgid "Used"
 msgstr "Használt"
+
+msgid "Preferences"
+msgstr "Beállítások"
+
+msgid "Resources"
+msgstr "Erőforrások"
+
+msgid "Behavior"
+msgstr "Viselkedés"
+
+msgid "_Update Interval in Seconds"
+msgstr "_Frissítési időköz másodpercben"
+
+msgid "_Chart Data Points"
+msgstr "_Grafikon rajzolása az adatpontokból"
+
+msgid "Memory and Swap"
+msgstr "Memória és cserehely"
+
+msgid "Show Memory and Swap in IEC"
+msgstr "Memória és cserehely megjelenítése IEC-ben"
+
+msgid "Network"
+msgstr "Hálózat"
+
+msgid "_Show Network Speed in Bits"
+msgstr "_Hálózati sebesség megjelenítése bitekben"
+
+msgid "Show Network _Totals in Bits"
+msgstr "Hálózati ö_sszforgalom megjelenítése bitekben"
+
+msgid "Processes"
+msgstr "Folyamatok"
+
+msgid "Enable _Smooth Refresh"
+msgstr "Egyenlete_s frissítés engedélyezése"
+
+msgid "Alert Before Ending or _Force Stopping Processes"
+msgstr "_Riasztás a folyamatok befejeztetése vagy kényszerített leállítása előtt"
+
+msgid "_Divide CPU Usage by CPU Count"
+msgstr "_Processzorhasználat osztása a processzorok számával"
+
+msgid "Show Memory in IEC"
+msgstr "Memória megjelenítése IEC-ben"
+
+msgid "File Systems"
+msgstr "Fájlrendszerek"
+
+msgid "Details"
+msgstr "Részletek"
+
+msgid "Process ID"
+msgstr "Folyamatazonosító"
+
+msgid "User"
+msgstr "Felhasználó"
+
+msgid "Status"
+msgstr "Állapot"
+
+msgid "Started"
+msgstr "Indítva"
+
+msgid "Priority"
+msgstr "Prioritás"
+
+msgid "Usage"
+msgstr "Használat"
+
+msgid "CPU"
+msgstr "Processzor"
+
+msgid "Memory"
+msgstr "Memória"
+
+msgid "CPU Time"
+msgstr "Processzoridő"
+
+msgid "Virtual Memory"
+msgstr "Virtuális memória"
+
+msgid "Resident Memory"
+msgstr "Rezidens memória"
+
+msgid "Writable Memory"
+msgstr "Írható memória"
+
+msgid "Shared Memory"
+msgstr "Osztott memória"
+
+msgid "Security Context"
+msgstr "Biztonsági környezet"
+
+msgid "Command Line"
+msgstr "Parancssor"
+
+#. xgettext: combined noun, the function the process is waiting in, see wchan ps(1)
+msgid "Waiting Channel"
+msgstr "Várakozási csatorna"
+
+msgid "Control Group"
+msgstr "Vezérlési csoport"
+
+msgid "_Properties"
+msgstr "_Tulajdonságok"
+
+msgid "_Memory Maps"
+msgstr "_Memóriatérképek"
+
+#. Translators: this means 'Files that are open' (open is not a verb here)
+msgid "_Open Files"
+msgstr "_Nyitott fájlok"
 
 msgid "_Pause…"
 msgstr "_Szüneteltetés…"
@@ -43,24 +159,6 @@ msgstr "_Kényszerített leállítás…"
 msgid "Search processes and users"
 msgstr "Folyamatok és felhasználók keresése"
 
-msgid "Name"
-msgstr "Név"
-
-msgid "CPU"
-msgstr "Processzor"
-
-msgid "ID"
-msgstr "Azonosító"
-
-msgid "Memory"
-msgstr "Memória"
-
-msgid "Disk Read"
-msgstr "Lemezolvasás"
-
-msgid "Disk Write"
-msgstr "Lemezírás"
-
 msgctxt "interface"
 msgid "_End Process…"
 msgstr "Folyamat _befejezése…"
@@ -68,14 +166,8 @@ msgstr "Folyamat _befejezése…"
 msgid "More Actions"
 msgstr "További műveletek"
 
-msgid "Memory and Swap"
-msgstr "Memória és cserehely"
-
 msgid "Swap"
 msgstr "Cserehely"
-
-msgid "Network"
-msgstr "Hálózat"
 
 msgid "Receiving"
 msgstr "Fogadás"
@@ -112,6 +204,21 @@ msgstr "Összes foly_amat"
 
 msgid "_My Processes"
 msgstr "_Saját folyamatok"
+
+msgid "Show _Dependencies"
+msgstr "_Függőségek megjelenítése"
+
+msgid "Draw Charts as S_mooth Graphs"
+msgstr "Grafikon rajzolása s_ima diagramként"
+
+msgid "_Draw CPU Chart as Stacked Area Chart"
+msgstr "_Processzorgrafikon rajzolása halmozott területdiagramként"
+
+msgid "Show Memory in Logarithmic Scale"
+msgstr "Memória megjelenítése logaritmikus skálán"
+
+msgid "Show _All File Systems"
+msgstr "Min_den fájlrendszer megjelenítése"
 
 msgid "_Refresh"
 msgstr "_Frissítés"
@@ -193,6 +300,91 @@ msgstr "A folyamatok leállítása (szüneteltetése) adatvesztést, összeomlá
 
 msgid "_Pause"
 msgstr "_Szüneteltetés"
+
+msgid "Name"
+msgstr "Név"
+
+msgid "Nice"
+msgstr "Nice"
+
+msgid "ID"
+msgstr "Azonosító"
+
+msgid "Disk Read Total"
+msgstr "Összes lemezolvasás"
+
+msgid "Disk Write Total"
+msgstr "Összes lemezírás"
+
+msgid "Disk Read"
+msgstr "Lemezolvasás"
+
+msgid "Disk Write"
+msgstr "Lemezírás"
+
+msgid "Running"
+msgstr "Fut"
+
+msgid "Stopped"
+msgstr "Leállítva"
+
+msgid "Zombie"
+msgstr "Zombi"
+
+msgid "Uninterruptible"
+msgstr "Megszakíthatatlan"
+
+msgid "Sleeping"
+msgstr "Alszik"
+
+msgid "Very High"
+msgstr "Nagyon magas"
+
+msgid "High"
+msgstr "Magas"
+
+msgid "Normal"
+msgstr "Normál"
+
+msgid "Low"
+msgstr "Alacsony"
+
+msgid "Very Low"
+msgstr "Nagyon alacsony"
+
+msgid "file"
+msgstr "fájl"
+
+msgid "pipe"
+msgstr "csővezeték"
+
+msgid "IPv6 network connection"
+msgstr "IPv6 hálózati kapcsolat"
+
+msgid "IPv4 network connection"
+msgstr "IPv4 hálózati kapcsolat"
+
+msgid "local socket"
+msgstr "helyi foglalat"
+
+msgid "unknown type"
+msgstr "ismeretlen típus"
+
+#. xgettext: weeks, days
+msgid "%uw%ud"
+msgstr "%uh%un"
+
+#. xgettext: days, hours (0 -> 23)
+msgid "%ud%02uh"
+msgstr "%un%02uó"
+
+#. xgettext: hours (0 -> 23), minutes, seconds
+msgid "%u:%02u:%02u"
+msgstr "%u:%02u:%02u"
+
+#. xgettext: minutes, seconds, centiseconds
+msgid "%u:%02u.%02u"
+msgstr "%u:%02u,%02u"
 
 msgid "Keyboard Shortcuts"
 msgstr ""
@@ -315,6 +507,83 @@ msgstr "A Rendszerfigyelő _névjegye"
 msgid "Print version information and exit"
 msgstr ""
 
+msgid "Show the Processes tab"
+msgstr "A Folyamatok lap megjelenítése"
+
+msgid "Show the Resources tab"
+msgstr "Az Erőforrások lap megjelenítése"
+
+msgid "Show the File Systems tab"
+msgstr "A Fájlrendszerek lap megjelenítése"
+
+msgid "Information Fields"
+msgstr "Információs mezők"
+
+#. Translators: process name and id
+msgid "%s (PID %u)"
+msgstr "%s (PID %u)"
+
+msgid "The process has ended"
+msgstr ""
+
+#. Translators: %s is why the process cannot be read, as the system says it.
+msgid "The process cannot be read: %s"
+msgstr ""
+
+msgid "Memory Maps"
+msgstr "Memóriatérképek"
+
+msgid "Filename"
+msgstr "Fájlnév"
+
+#. virtual memory start
+msgid "VM Start"
+msgstr "VM-kezdet"
+
+#. virtual memory end
+msgid "VM End"
+msgstr "VM-vég"
+
+#. virtual memory size
+msgid "VM Size"
+msgstr "VM-méret"
+
+msgid "Flags"
+msgstr "Jelzők"
+
+#. virtual memory offset
+msgid "VM Offset"
+msgstr "VM-eltolás"
+
+#. memory that has not been modified since it has been allocated
+msgid "Private Clean"
+msgstr "Tiszta saját"
+
+#. memory that has been modified since it has been allocated
+msgid "Private Dirty"
+msgstr "Piszkos saját"
+
+#. shared memory that has not been modified since it has been allocated
+msgid "Shared Clean"
+msgstr "Osztott tiszta"
+
+#. shared memory that has been modified since it has been allocated
+msgid "Shared Dirty"
+msgstr "Osztott piszkos"
+
+msgid "Inode"
+msgstr "Inode"
+
+msgid "Open Files"
+msgstr "Nyitott fájlok"
+
+msgctxt "FD here means File Descriptor. Use a short translation if possible, and at most 2-3 characters"
+msgid "FD"
+msgstr "FL"
+
+msgid "Object"
+msgstr "Objektum"
+
 #. Translators: %d is the number of a processor, counted from one.
 msgid "CPU%d"
 msgstr "%d. processzor"
@@ -333,6 +602,10 @@ msgstr "nem érhető el"
 #. Translators: %1$s is the size of the memory used, %2$s its percentage of the whole, %3$s the whole.
 msgid "%1$s (%2$s%%) of %3$s"
 msgstr ""
+
+#. Translators: color picker title, %s is CPU, Memory, Swap, Receiving, Sending
+msgid "Pick a Color for “%s”"
+msgstr "Válasszon színt ehhez: „%s”"
 
 msgid "_Close"
 msgstr "_Bezárás"
@@ -369,6 +642,22 @@ msgstr "Keresés"
 msgctxt "shortcuts dialog"
 msgid "Refresh"
 msgstr "Frissítés"
+
+msgctxt "shortcuts dialog"
+msgid "Dependencies"
+msgstr "Függőségek"
+
+msgctxt "shortcuts dialog"
+msgid "Properties"
+msgstr "Tulajdonságok"
+
+msgctxt "shortcuts dialog"
+msgid "Memory Maps"
+msgstr "Memóriatérképek"
+
+msgctxt "shortcuts dialog"
+msgid "Open Files"
+msgstr "Nyitott fájlok"
 
 msgctxt "shortcuts dialog"
 msgid "Send Stop (Pause) Signal"
@@ -411,6 +700,10 @@ msgid "Open Menu"
 msgstr "Menü megnyitása"
 
 msgctxt "shortcuts dialog"
+msgid "Preferences"
+msgstr "Beállítások"
+
+msgctxt "shortcuts dialog"
 msgid "Keyboard Shortcuts"
 msgstr "Gyorsbillentyűk"
 
@@ -425,6 +718,21 @@ msgstr "Ablak bezárása"
 msgctxt "shortcuts dialog"
 msgid "Quit"
 msgstr "Kilépés"
+
+msgid "Today %l∶%M %p"
+msgstr "Ma %H:%M"
+
+msgid "Yesterday %l∶%M %p"
+msgstr "Tegnap %H:%M"
+
+msgid "%a %l∶%M %p"
+msgstr "%a. %H:%M"
+
+msgid "%b %d %l∶%M %p"
+msgstr "%b. %-d. %H:%M"
+
+msgid "%b %d %Y"
+msgstr "%Y. %b. %-d."
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "Monitor;System;Process;CPU;Memory;Network;History;Usage;Performance;Task;Manager;Activity;"
@@ -445,8 +753,152 @@ msgstr "A hálózat-, memória- és processzorhasználatot megjelenítő erőfor
 msgid "Saves the currently viewed tab"
 msgstr "Elmenti a jelenleg megjelenített lapot"
 
+msgid "The page the window shows when it opens: resources, processes or disks (the file systems). A page the command line asks for is shown without being saved here."
+msgstr ""
+
 msgid "Determines which processes to show."
 msgstr "Megadja, hogy alapértelmezésben mely folyamatok látszódjanak."
+
+msgid "Every process (all), the person's own (user), or those that ran since the last update (active)."
+msgstr ""
+
+msgid "Show process dependencies in tree form"
+msgstr "Folyamat függőségeinek megjelenítése fanézetben"
+
+msgid "Whether the processes are listed as a tree, each under the process that started it, rather than as a flat list."
+msgstr ""
+
+msgid "Solaris mode for CPU percentage"
+msgstr "Solaris mód a processzor százalékos arányhoz"
+
+msgid "If TRUE, system-monitor operates in “Solaris mode” where a task’s CPU usage is divided by the total number of CPUs. Otherwise, it operates in “Irix mode”."
+msgstr "Ha ez be van állítva, akkor a rendszerfigyelő Solaris módban működik, ahol a feladat processzorhasználata el van osztva a processzorok teljes számával. Ellenkező esetben Irix módban működik."
+
+msgid "Show memory in IEC"
+msgstr "Memória megjelenítése IEC-ben"
+
+msgid "Whether the processes' memory is written in binary units (KiB, MiB, GiB) rather than decimal ones (kB, MB, GB)."
+msgstr ""
+
+msgid "Enable/Disable smooth refresh"
+msgstr "Egyenletes frissítés engedélyezése/tiltása"
+
+msgid "Whether the processes' update interval grows, up to twice the one set, while updating them takes the System Monitor more than a fifth of a processor, and shrinks back once it does not."
+msgstr ""
+
+msgid "Show warning dialog when killing processes"
+msgstr "Folyamatok kilövésénél figyelmeztető párbeszédablak megjelenítése"
+
+msgid "Whether ending or force stopping processes asks first."
+msgstr ""
+
+msgid "Time in milliseconds between updates of the process view"
+msgstr "A folyamatnézet frissítései közötti idő ezredmásodpercben"
+
+msgid "How often the list of processes is read anew, in milliseconds."
+msgstr ""
+
+msgid "Time in milliseconds between updates of the graphs"
+msgstr "Az grafikonok frissítései közötti idő ezredmásodpercben"
+
+msgid "How often the graphs take a point, in milliseconds."
+msgstr ""
+
+msgid "Time in milliseconds between updates of the devices list"
+msgstr "Az eszközlista frissítései közötti idő ezredmásodpercben"
+
+msgid "How often the list of file systems is read anew, in milliseconds."
+msgstr ""
+
+msgid "Time amount of data points in the resource graphs"
+msgstr "Adatpontok időmennyisége az erőforrás-grafikonokon"
+
+msgid "How many points each graph holds: its width in updates."
+msgstr ""
+
+msgid "Whether information about all file systems should be displayed"
+msgstr "A fájlrendszer-információk megjelenjenek-e"
+
+msgid "Whether to display information about all file systems (including types like “autofs” and “procfs”). Useful for getting a list of all currently mounted file systems."
+msgstr "Megjelenjenek-e az összes fájlrendszer információi (beleértve az „autofs”-hez és a „procfs”-hez hasonló típusokat is). Hasznos lehet az összes csatlakoztatott fájlrendszer kilistázásához."
+
+msgid "Show CPU, Memory, Network, and Disk charts as smooth graphs using Bezier curves"
+msgstr "Processzor-, memória-, hálózati és lemezgrafikonok megjelenítése simított diagramként, Bézier-görbék használatával"
+
+msgid "If TRUE, system-monitor shows the CPU, Memory, Network, and Disk charts as smoothed graphs, otherwise as line charts."
+msgstr "Ha igazra van állítva, akkor a Rendszerfigyelő a processzor-, memória-, hálózati és lemezdiagramokat simított diagramként jeleníti meg vonaldiagram helyett."
+
+msgid "Show CPU chart as stacked area chart"
+msgstr "Processzorgrafikon megjelenítése színes területdiagramként"
+
+msgid "If TRUE, system-monitor shows the CPU chart as a stacked area chart instead of a line chart."
+msgstr "Ha igazra van állítva, akkor a Rendszerfigyelő a processzordiagramot területdiagramként jeleníti meg vonaldiagram helyett."
+
+msgid "Show memory and swap in IEC"
+msgstr "Memória és cserehely megjelenítése IEC-ben"
+
+msgid "Whether the Resources page writes memory and swap in binary units (KiB, MiB, GiB) rather than decimal ones (kB, MB, GB)."
+msgstr ""
+
+msgid "Show memory in logarithmic scale"
+msgstr "Memória megjelenítése logaritmikus skálán"
+
+msgid "Whether the memory and swap graph is drawn on a logarithmic scale, so that a small use is seen beside a large whole."
+msgstr ""
+
+msgid "Show network traffic in bits"
+msgstr "Hálózati forgalom megjelenítése bitekben"
+
+msgid "Whether the network's speeds are written in bits a second rather than bytes."
+msgstr ""
+
+msgid "Show network totals in bits"
+msgstr "Hálózati összforgalom megjelenítése bitekben"
+
+msgid "Whether the network's totals received and sent are written in bits rather than bytes."
+msgstr ""
+
+msgid "CPU colors"
+msgstr "Processzor színei"
+
+msgid "The colour of each processor's line, in the processors' order, as CSS writes a colour; a processor beyond the list is drawn in the palette's colour for it."
+msgstr ""
+
+msgid "Default graph memory color"
+msgstr "A memória alapértelmezett színe a grafikonon"
+
+msgid "The colour of the memory's line, as CSS writes a colour."
+msgstr ""
+
+msgid "Default graph swap color"
+msgstr "A cserehely alapértelmezett színe a grafikonon"
+
+msgid "The colour of the swap's line, as CSS writes a colour."
+msgstr ""
+
+msgid "Default graph incoming network traffic color"
+msgstr "A hálózati bejövő forgalom alapértelmezett színe a grafikonon"
+
+msgid "The colour of the line of what the network received, as CSS writes a colour."
+msgstr ""
+
+msgid "Default graph outgoing network traffic color"
+msgstr "A hálózati kimenő forgalom alapértelmezett színe a grafikonon"
+
+msgid "The colour of the line of what the network sent, as CSS writes a colour."
+msgstr ""
+
+msgid "Default graph disk read color"
+msgstr "A lemezolvasás alapértelmezett színe a grafikonon"
+
+msgid "The colour of the line of what the disks read, as CSS writes a colour."
+msgstr ""
+
+msgid "Default graph disk write color"
+msgstr "A lemezírás alapértelmezett színe a grafikonon"
+
+msgid "The colour of the line of what the disks wrote, as CSS writes a colour."
+msgstr ""
 
 msgid "Window width"
 msgstr ""
@@ -464,4 +916,46 @@ msgid "Window maximized"
 msgstr ""
 
 msgid "Whether the main window was maximised when it was last closed."
+msgstr ""
+
+msgid "Process view columns order"
+msgstr "Folyamatnézet oszlopsorrend"
+
+msgid "The columns the list of processes shows, in the order shown, each by its word: name, user, status, virtual-memory, resident-memory, writable-memory, shared-memory, cpu, cpu-time, started, nice, pid, security-context, command-line, memory, waiting-channel, control-group, disk-read-total, disk-write-total, disk-read, disk-write, priority."
+msgstr ""
+
+msgid "The columns' widths"
+msgstr ""
+
+msgid "The width in pixels of each column a person resized, by its word, written when the window closes; a column not named takes the width its content asks."
+msgstr ""
+
+msgid "Process view sort column"
+msgstr "Folyamatnézet rendezése ezen oszlop szerint"
+
+msgid "The column the list of processes is sorted by, by its word."
+msgstr ""
+
+msgid "Process view sort order"
+msgstr "Folyamatnézet rendezési iránya"
+
+msgid "Whether the list of processes is sorted from the largest value down."
+msgstr ""
+
+msgid "Disk view columns order"
+msgstr "Lemeznézet rendezési iránya"
+
+msgid "The columns the list of file systems shows, in the order shown, each by its word: device, directory, type, total, free, available, used."
+msgstr ""
+
+msgid "Disk view sort column"
+msgstr "Lemeznézet rendezése ezen oszlop szerint"
+
+msgid "The column the list of file systems is sorted by, by its word."
+msgstr ""
+
+msgid "Disk view sort order"
+msgstr "Lemeznézet rendezési iránya"
+
+msgid "Whether the list of file systems is sorted from the largest value down."
 msgstr ""

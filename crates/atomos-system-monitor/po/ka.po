@@ -22,11 +22,127 @@ msgstr "ტიპით"
 msgid "Total"
 msgstr "ჯამში"
 
+msgid "Free"
+msgstr "თავისუფალი"
+
 msgid "Available"
 msgstr "ხელმისაწვდომია"
 
 msgid "Used"
 msgstr "გამოყენებული"
+
+msgid "Preferences"
+msgstr "პარამეტრები"
+
+msgid "Resources"
+msgstr "რესურსები"
+
+msgid "Behavior"
+msgstr "ქცევა"
+
+msgid "_Update Interval in Seconds"
+msgstr "_განახლების ინტერვალი, წამებში"
+
+msgid "_Chart Data Points"
+msgstr "_გრაფიკის მონაცემის წერტილები"
+
+msgid "Memory and Swap"
+msgstr "მეხსიერება და სვოპი"
+
+msgid "Show Memory and Swap in IEC"
+msgstr "მეხსიერებისა და სვოპის ჩვენება IEC-ში"
+
+msgid "Network"
+msgstr "ქსელი"
+
+msgid "_Show Network Speed in Bits"
+msgstr "_ქსელური ტრაფიკის ბიტებში ჩვენება"
+
+msgid "Show Network _Totals in Bits"
+msgstr "ქსელის შეჯამებების _ბიტებში ჩვენება"
+
+msgid "Processes"
+msgstr "პროცესები"
+
+msgid "Enable _Smooth Refresh"
+msgstr "_გლუვი განახლების ჩართვა"
+
+msgid "Alert Before Ending or _Force Stopping Processes"
+msgstr "გაფრთხილება პროცესების დასრულებამდე ან _მოკვლამდე"
+
+msgid "_Divide CPU Usage by CPU Count"
+msgstr "CPU-ის დატვირთვის _CPU-ების რაოდენობაზე გაყოფა"
+
+msgid "Show Memory in IEC"
+msgstr "მეხსიერების ჩვენება IEC-ში"
+
+msgid "File Systems"
+msgstr "ფაილური სისტემები"
+
+msgid "Details"
+msgstr "დეტალები"
+
+msgid "Process ID"
+msgstr "პროცესის ID"
+
+msgid "User"
+msgstr "მომხმარებელი"
+
+msgid "Status"
+msgstr "სტატუსი"
+
+msgid "Started"
+msgstr "დაიწყო"
+
+msgid "Priority"
+msgstr "პრიორიტეტი"
+
+msgid "Usage"
+msgstr "გამოყენება"
+
+msgid "CPU"
+msgstr "CPU"
+
+msgid "Memory"
+msgstr "მეხსიერება"
+
+msgid "CPU Time"
+msgstr "CPU -ის დრო"
+
+msgid "Virtual Memory"
+msgstr "ვირტუალური მეხსიერება"
+
+msgid "Resident Memory"
+msgstr "რეზიდენტული მეხსიერება"
+
+msgid "Writable Memory"
+msgstr "ჩაწერადი მეხსიერება"
+
+msgid "Shared Memory"
+msgstr "გაზიარებული მეხსიერება"
+
+msgid "Security Context"
+msgstr "უსაფრთხოების კონტექსტი"
+
+msgid "Command Line"
+msgstr "ბრძანების სტრიქონი"
+
+#. xgettext: combined noun, the function the process is waiting in, see wchan ps(1)
+msgid "Waiting Channel"
+msgstr "არხის მოლოდინი"
+
+msgid "Control Group"
+msgstr "კონტროლის ჯგუფი"
+
+msgid "_Properties"
+msgstr "_პარამეტრები"
+
+msgid "_Memory Maps"
+msgstr "_მეხსიერების რუკები"
+
+#. Translators: this means 'Files that are open' (open is not a verb here)
+msgid "_Open Files"
+msgstr "_ღია ფაილები"
 
 msgid "_Pause…"
 msgstr "_შეჩერება…"
@@ -43,24 +159,6 @@ msgstr "ძალით _გაჩერება…"
 msgid "Search processes and users"
 msgstr "პროცესების და მომხმარებლების ძებნა"
 
-msgid "Name"
-msgstr "სახელი"
-
-msgid "CPU"
-msgstr "CPU"
-
-msgid "ID"
-msgstr "ID"
-
-msgid "Memory"
-msgstr "მეხსიერება"
-
-msgid "Disk Read"
-msgstr "დისკის წაკითხვა"
-
-msgid "Disk Write"
-msgstr "დისკზე ჩაწერა"
-
 msgctxt "interface"
 msgid "_End Process…"
 msgstr "_პროცესის დასრულება…"
@@ -68,14 +166,8 @@ msgstr "_პროცესის დასრულება…"
 msgid "More Actions"
 msgstr "მეტი ქმედება"
 
-msgid "Memory and Swap"
-msgstr "მეხსიერება და სვოპი"
-
 msgid "Swap"
 msgstr "სვაპი"
-
-msgid "Network"
-msgstr "ქსელი"
 
 msgid "Receiving"
 msgstr "მიღება"
@@ -112,6 +204,21 @@ msgstr "_ყველა პროცესი"
 
 msgid "_My Processes"
 msgstr "_ჩემი პროცესები"
+
+msgid "Show _Dependencies"
+msgstr "დამოკიდებულებების _ჩვენება"
+
+msgid "Draw Charts as S_mooth Graphs"
+msgstr "_გრაფიკების გლუვი წირებით დახატვა"
+
+msgid "_Draw CPU Chart as Stacked Area Chart"
+msgstr "CPU-ის _გრაფიკის შეტყუპებულად დახატვა"
+
+msgid "Show Memory in Logarithmic Scale"
+msgstr "მეხსირების ჩვენება ლოგარითმულ შკალაზე"
+
+msgid "Show _All File Systems"
+msgstr "ყველა ფაილური სისტემის ჩვენება"
 
 msgid "_Refresh"
 msgstr "_განახლება"
@@ -193,6 +300,91 @@ msgstr "პროცესების გაჩერებამ (შეჩე
 
 msgid "_Pause"
 msgstr "_შეჩერება"
+
+msgid "Name"
+msgstr "სახელი"
+
+msgid "Nice"
+msgstr "ნისი"
+
+msgid "ID"
+msgstr "ID"
+
+msgid "Disk Read Total"
+msgstr "დისკიდან წაკითხვები სულ"
+
+msgid "Disk Write Total"
+msgstr "დისკზე ჩაწერები სულ"
+
+msgid "Disk Read"
+msgstr "დისკის წაკითხვა"
+
+msgid "Disk Write"
+msgstr "დისკზე ჩაწერა"
+
+msgid "Running"
+msgstr "მიმდინარეობს შესრულება"
+
+msgid "Stopped"
+msgstr "შეჩერებულია"
+
+msgid "Zombie"
+msgstr "ზომბი"
+
+msgid "Uninterruptible"
+msgstr "შეუწყვეტადი"
+
+msgid "Sleeping"
+msgstr "მძინარე"
+
+msgid "Very High"
+msgstr "ძალიან მაღალი"
+
+msgid "High"
+msgstr "მაღალი"
+
+msgid "Normal"
+msgstr "ჩვეულებრივი"
+
+msgid "Low"
+msgstr "დაბალი"
+
+msgid "Very Low"
+msgstr "ძალიან დაბალი"
+
+msgid "file"
+msgstr "ფაილი"
+
+msgid "pipe"
+msgstr "ფაიფი"
+
+msgid "IPv6 network connection"
+msgstr "IPv6 ქსელური შეერთება"
+
+msgid "IPv4 network connection"
+msgstr "IPv4 ქსელური შეერთება"
+
+msgid "local socket"
+msgstr "ლოკალური სოკეტი"
+
+msgid "unknown type"
+msgstr "უცნობი ტიპი"
+
+#. xgettext: weeks, days
+msgid "%uw%ud"
+msgstr "%uw%uდ"
+
+#. xgettext: days, hours (0 -> 23)
+msgid "%ud%02uh"
+msgstr "%ud%02uსთ"
+
+#. xgettext: hours (0 -> 23), minutes, seconds
+msgid "%u:%02u:%02u"
+msgstr "%u:%02u:%02u"
+
+#. xgettext: minutes, seconds, centiseconds
+msgid "%u:%02u.%02u"
+msgstr "%u:%02u.%02u"
 
 msgid "Keyboard Shortcuts"
 msgstr ""
@@ -309,6 +501,83 @@ msgstr "_სისტემური მონიტორის შესახ
 msgid "Print version information and exit"
 msgstr ""
 
+msgid "Show the Processes tab"
+msgstr "პროცესების ჩანართის ჩვენება"
+
+msgid "Show the Resources tab"
+msgstr "რესურსების ჩანართის ჩვენება"
+
+msgid "Show the File Systems tab"
+msgstr "ფაილური სისტემების ჩანართის ჩვენება"
+
+msgid "Information Fields"
+msgstr "საინფორმაციო ველები"
+
+#. Translators: process name and id
+msgid "%s (PID %u)"
+msgstr "%s (PID %u)"
+
+msgid "The process has ended"
+msgstr ""
+
+#. Translators: %s is why the process cannot be read, as the system says it.
+msgid "The process cannot be read: %s"
+msgstr ""
+
+msgid "Memory Maps"
+msgstr "მეხსიერების რუკები"
+
+msgid "Filename"
+msgstr "ფაილის სახელი"
+
+#. virtual memory start
+msgid "VM Start"
+msgstr "ვირტუალური მეხსიერების დასაწყისი"
+
+#. virtual memory end
+msgid "VM End"
+msgstr "ვირტუალური მეხსიერების დასასრული"
+
+#. virtual memory size
+msgid "VM Size"
+msgstr "ვმ-ის ზომა"
+
+msgid "Flags"
+msgstr "ალმები"
+
+#. virtual memory offset
+msgid "VM Offset"
+msgstr "ვირტუალური მეხსიერების წანაცვლება"
+
+#. memory that has not been modified since it has been allocated
+msgid "Private Clean"
+msgstr "პირადი სუფთა"
+
+#. memory that has been modified since it has been allocated
+msgid "Private Dirty"
+msgstr "პირადი ბინძური"
+
+#. shared memory that has not been modified since it has been allocated
+msgid "Shared Clean"
+msgstr "გაზიარებული სუფთა"
+
+#. shared memory that has been modified since it has been allocated
+msgid "Shared Dirty"
+msgstr "გაზიარებული ბინძური"
+
+msgid "Inode"
+msgstr "Inode"
+
+msgid "Open Files"
+msgstr "ფაილების გახსნა"
+
+msgctxt "FD here means File Descriptor. Use a short translation if possible, and at most 2-3 characters"
+msgid "FD"
+msgstr "FD"
+
+msgid "Object"
+msgstr "ობიექტი"
+
 #. Translators: %d is the number of a processor, counted from one.
 msgid "CPU%d"
 msgstr "CPU%d"
@@ -327,6 +596,10 @@ msgstr "მიუწვდომელია"
 #. Translators: %1$s is the size of the memory used, %2$s its percentage of the whole, %3$s the whole.
 msgid "%1$s (%2$s%%) of %3$s"
 msgstr ""
+
+#. Translators: color picker title, %s is CPU, Memory, Swap, Receiving, Sending
+msgid "Pick a Color for “%s”"
+msgstr "აირჩიეთ ფერი \"%s\"-სთვის"
 
 msgid "_Close"
 msgstr "დახურვა"
@@ -363,6 +636,22 @@ msgstr "ძებნა"
 msgctxt "shortcuts dialog"
 msgid "Refresh"
 msgstr "განახლება"
+
+msgctxt "shortcuts dialog"
+msgid "Dependencies"
+msgstr "დამოკიდებულებები"
+
+msgctxt "shortcuts dialog"
+msgid "Properties"
+msgstr "თვისებები"
+
+msgctxt "shortcuts dialog"
+msgid "Memory Maps"
+msgstr "მეხსიერების რუკები"
+
+msgctxt "shortcuts dialog"
+msgid "Open Files"
+msgstr "ღია ფაილები"
 
 msgctxt "shortcuts dialog"
 msgid "Send Stop (Pause) Signal"
@@ -405,6 +694,10 @@ msgid "Open Menu"
 msgstr "მენიუს გახსნა"
 
 msgctxt "shortcuts dialog"
+msgid "Preferences"
+msgstr "მორგება"
+
+msgctxt "shortcuts dialog"
 msgid "Keyboard Shortcuts"
 msgstr "კლავიატურის მალსახმობები"
 
@@ -419,6 +712,21 @@ msgstr "ფანჯრის დახურვა"
 msgctxt "shortcuts dialog"
 msgid "Quit"
 msgstr "გასვლა"
+
+msgid "Today %l∶%M %p"
+msgstr "დღეს %l∶%M %p"
+
+msgid "Yesterday %l∶%M %p"
+msgstr "გუშინ %l∶%M %p"
+
+msgid "%a %l∶%M %p"
+msgstr "%a %l∶%M %p"
+
+msgid "%b %d %l∶%M %p"
+msgstr "%b %d %l∶%M %p"
+
+msgid "%b %d %Y"
+msgstr "%b %d %Y"
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "Monitor;System;Process;CPU;Memory;Network;History;Usage;Performance;Task;Manager;Activity;"
@@ -439,8 +747,152 @@ msgstr "რესურსის გრაფიკების ფუნქც�
 msgid "Saves the currently viewed tab"
 msgstr "ამ ჩანართის შენახვა"
 
+msgid "The page the window shows when it opens: resources, processes or disks (the file systems). A page the command line asks for is shown without being saved here."
+msgstr ""
+
 msgid "Determines which processes to show."
 msgstr "განსაზღვრავს, რომელ პროცესებს გაჩვენებთ."
+
+msgid "Every process (all), the person's own (user), or those that ran since the last update (active)."
+msgstr ""
+
+msgid "Show process dependencies in tree form"
+msgstr "პროცესის დამოკიდებულების ჩვენება ხის ფორმაში"
+
+msgid "Whether the processes are listed as a tree, each under the process that started it, rather than as a flat list."
+msgstr ""
+
+msgid "Solaris mode for CPU percentage"
+msgstr "Solaris-ის რეჟიმი CPU-ის პროცენტებისთვის"
+
+msgid "If TRUE, system-monitor operates in “Solaris mode” where a task’s CPU usage is divided by the total number of CPUs. Otherwise, it operates in “Irix mode”."
+msgstr "თუ ჭეშმარიტია, სისტემის მონიტორი მუშაობს \"Solaris-ის რეჟიმში\", სადაც ამოცანის CPU-ის გამოყენება CPU-ების რაოდენობაზე ეყოფა. სხვა შემთხვევაში, ის \"Irix-ის რეჟიმში\" მუშაობს."
+
+msgid "Show memory in IEC"
+msgstr "მეხსიერების ჩვენება IEC-ში"
+
+msgid "Whether the processes' memory is written in binary units (KiB, MiB, GiB) rather than decimal ones (kB, MB, GB)."
+msgstr ""
+
+msgid "Enable/Disable smooth refresh"
+msgstr "გლუვი განახლების ჩართვა/გამორთვა"
+
+msgid "Whether the processes' update interval grows, up to twice the one set, while updating them takes the System Monitor more than a fifth of a processor, and shrinks back once it does not."
+msgstr ""
+
+msgid "Show warning dialog when killing processes"
+msgstr "გაფრთხილების დიალოგის ჩვენება პროცესების მოკვლისას"
+
+msgid "Whether ending or force stopping processes asks first."
+msgstr ""
+
+msgid "Time in milliseconds between updates of the process view"
+msgstr "დრო პროცესის ხედის განახლებებს შორის, მილიწამებში"
+
+msgid "How often the list of processes is read anew, in milliseconds."
+msgstr ""
+
+msgid "Time in milliseconds between updates of the graphs"
+msgstr "დრო გრაფიკის განახლებებს შორის, მილიწამებში"
+
+msgid "How often the graphs take a point, in milliseconds."
+msgstr ""
+
+msgid "Time in milliseconds between updates of the devices list"
+msgstr "დრო მოწყობილობების სიის განახლებებს შორს, მილიწამებში"
+
+msgid "How often the list of file systems is read anew, in milliseconds."
+msgstr ""
+
+msgid "Time amount of data points in the resource graphs"
+msgstr "მონაცემის წერტილების დროის რაოდენობა რესურსის გრაფიკებში"
+
+msgid "How many points each graph holds: its width in updates."
+msgstr ""
+
+msgid "Whether information about all file systems should be displayed"
+msgstr "უნდა გამოჩნდეს თუ არა ინფორმაცია ყველა ფაილური სისტემის შესახებ"
+
+msgid "Whether to display information about all file systems (including types like “autofs” and “procfs”). Useful for getting a list of all currently mounted file systems."
+msgstr "გამოჩნდეს თუ არა ინფორმაცია ყველა ფაილური სისტემის (ისეთი ტიპების ჩათვლით, როგორებიცაა \"autofs\" და \"procfs\"). სასარგებლოა ყველა ამჟამად მიმაგრებული ფაილური სისტემის სიის სანახავად."
+
+msgid "Show CPU, Memory, Network, and Disk charts as smooth graphs using Bezier curves"
+msgstr "პროცესორის, მეხსიერებისა და ქსელის გრაფიკის ბეზიეს მრუდებით, გლუვად დახატვა"
+
+msgid "If TRUE, system-monitor shows the CPU, Memory, Network, and Disk charts as smoothed graphs, otherwise as line charts."
+msgstr "თუ ჭეშმარიტია, სისტემის მონიტორი პროცესორის, მეხსიერებისა და ქსელის გრაფიკების გლუვად გაჩვენებთ, წინააღმდეგ შემთხვევაში კი - ხაზოვნად."
+
+msgid "Show CPU chart as stacked area chart"
+msgstr "CPU-ის გრაფიკის შეტყუპებულად დახატვა"
+
+msgid "If TRUE, system-monitor shows the CPU chart as a stacked area chart instead of a line chart."
+msgstr "თუ ჭეშმარიტია, სისტემის მონიტორი CPU-ის გრაფიკებს ხაზოვანის მაგიერ შეტყუპებულ გრაფიკს გაჩვენებთ."
+
+msgid "Show memory and swap in IEC"
+msgstr "მეხსიერებისა და სვოპის ჩვენება IEC-ში"
+
+msgid "Whether the Resources page writes memory and swap in binary units (KiB, MiB, GiB) rather than decimal ones (kB, MB, GB)."
+msgstr ""
+
+msgid "Show memory in logarithmic scale"
+msgstr "მეხსირების ჩვენება ლოგარითმულ შკალაზე"
+
+msgid "Whether the memory and swap graph is drawn on a logarithmic scale, so that a small use is seen beside a large whole."
+msgstr ""
+
+msgid "Show network traffic in bits"
+msgstr "ქსელური ტრაფიკის ბიტებში ჩვენება"
+
+msgid "Whether the network's speeds are written in bits a second rather than bytes."
+msgstr ""
+
+msgid "Show network totals in bits"
+msgstr "ქსელის შეჯამებების ბიტებში ჩვენება"
+
+msgid "Whether the network's totals received and sent are written in bits rather than bytes."
+msgstr ""
+
+msgid "CPU colors"
+msgstr "CPU ფერები"
+
+msgid "The colour of each processor's line, in the processors' order, as CSS writes a colour; a processor beyond the list is drawn in the palette's colour for it."
+msgstr ""
+
+msgid "Default graph memory color"
+msgstr "ნაგულისხმევი მეხსიერების გრაფიკის ფერი"
+
+msgid "The colour of the memory's line, as CSS writes a colour."
+msgstr ""
+
+msgid "Default graph swap color"
+msgstr "ნაგულისხმევი სვოპის გრაფიკის ფერი"
+
+msgid "The colour of the swap's line, as CSS writes a colour."
+msgstr ""
+
+msgid "Default graph incoming network traffic color"
+msgstr "ნაგულისხმევი შემომავალი ქსელური ტრაფიკის გრაფიკის ფერი"
+
+msgid "The colour of the line of what the network received, as CSS writes a colour."
+msgstr ""
+
+msgid "Default graph outgoing network traffic color"
+msgstr "ნაგულისხმევი გამავაი ქსელური ტრაფიკის გრაფიკის ფერი"
+
+msgid "The colour of the line of what the network sent, as CSS writes a colour."
+msgstr ""
+
+msgid "Default graph disk read color"
+msgstr "ნაგულისხმევი გრაფიკის დისკიდან წაკითხვის ფერი"
+
+msgid "The colour of the line of what the disks read, as CSS writes a colour."
+msgstr ""
+
+msgid "Default graph disk write color"
+msgstr "ნაგულისხმევი გრაფკის დისკზე ჩაწერის ფერი"
+
+msgid "The colour of the line of what the disks wrote, as CSS writes a colour."
+msgstr ""
 
 msgid "Window width"
 msgstr ""
@@ -458,4 +910,46 @@ msgid "Window maximized"
 msgstr ""
 
 msgid "Whether the main window was maximised when it was last closed."
+msgstr ""
+
+msgid "Process view columns order"
+msgstr "პროცესის ხედის სვეტების მიმდევრობა"
+
+msgid "The columns the list of processes shows, in the order shown, each by its word: name, user, status, virtual-memory, resident-memory, writable-memory, shared-memory, cpu, cpu-time, started, nice, pid, security-context, command-line, memory, waiting-channel, control-group, disk-read-total, disk-write-total, disk-read, disk-write, priority."
+msgstr ""
+
+msgid "The columns' widths"
+msgstr ""
+
+msgid "The width in pixels of each column a person resized, by its word, written when the window closes; a column not named takes the width its content asks."
+msgstr ""
+
+msgid "Process view sort column"
+msgstr "პროცესის ხედის სვეტების დალაგება"
+
+msgid "The column the list of processes is sorted by, by its word."
+msgstr ""
+
+msgid "Process view sort order"
+msgstr "პროცესის ხედის დალაგების მიმდევრობა"
+
+msgid "Whether the list of processes is sorted from the largest value down."
+msgstr ""
+
+msgid "Disk view columns order"
+msgstr "დისკის ხედის სვეტების მიმდევრობა"
+
+msgid "The columns the list of file systems shows, in the order shown, each by its word: device, directory, type, total, free, available, used."
+msgstr ""
+
+msgid "Disk view sort column"
+msgstr "დისკის ხედის სვეტების დალაგება"
+
+msgid "The column the list of file systems is sorted by, by its word."
+msgstr ""
+
+msgid "Disk view sort order"
+msgstr "დისკის ხედის დალაგების მიმდევრობა"
+
+msgid "Whether the list of file systems is sorted from the largest value down."
 msgstr ""

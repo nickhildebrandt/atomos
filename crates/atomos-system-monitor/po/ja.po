@@ -22,11 +22,127 @@ msgstr "種類"
 msgid "Total"
 msgstr "合計"
 
+msgid "Free"
+msgstr "空き"
+
 msgid "Available"
 msgstr "利用可能"
 
 msgid "Used"
 msgstr "使用済み"
+
+msgid "Preferences"
+msgstr "設定"
+
+msgid "Resources"
+msgstr "リソース"
+
+msgid "Behavior"
+msgstr "動作"
+
+msgid "_Update Interval in Seconds"
+msgstr "更新間隔 (秒)(_U)"
+
+msgid "_Chart Data Points"
+msgstr "グラフのデータポイント(_C)"
+
+msgid "Memory and Swap"
+msgstr "メモリとスワップ"
+
+msgid "Show Memory and Swap in IEC"
+msgstr "メモリとスワップを IEC 単位で表示する"
+
+msgid "Network"
+msgstr "ネットワーク"
+
+msgid "_Show Network Speed in Bits"
+msgstr "ネットワーク速度をビット単位で表示する(_S)"
+
+msgid "Show Network _Totals in Bits"
+msgstr "ネットワーク合計をビット単位で表示する(_T)"
+
+msgid "Processes"
+msgstr "プロセス"
+
+msgid "Enable _Smooth Refresh"
+msgstr "スムーズ更新を有効にする(_S)"
+
+msgid "Alert Before Ending or _Force Stopping Processes"
+msgstr "プロセスの終了または強制停止の前に警告する(_F)"
+
+msgid "_Divide CPU Usage by CPU Count"
+msgstr "CPU 使用率を CPU 数で割る(_D)"
+
+msgid "Show Memory in IEC"
+msgstr "メモリを IEC 単位で表示する"
+
+msgid "File Systems"
+msgstr "ファイルシステム"
+
+msgid "Details"
+msgstr "詳細"
+
+msgid "Process ID"
+msgstr "プロセス ID"
+
+msgid "User"
+msgstr "ユーザー"
+
+msgid "Status"
+msgstr "状態"
+
+msgid "Started"
+msgstr "起動日時"
+
+msgid "Priority"
+msgstr "優先度"
+
+msgid "Usage"
+msgstr "使用率"
+
+msgid "CPU"
+msgstr "CPU"
+
+msgid "Memory"
+msgstr "メモリ"
+
+msgid "CPU Time"
+msgstr "CPU 時間"
+
+msgid "Virtual Memory"
+msgstr "仮想メモリ"
+
+msgid "Resident Memory"
+msgstr "物理メモリ"
+
+msgid "Writable Memory"
+msgstr "書き込み可能メモリ"
+
+msgid "Shared Memory"
+msgstr "共有メモリ"
+
+msgid "Security Context"
+msgstr "セキュリティコンテキスト"
+
+msgid "Command Line"
+msgstr "コマンドライン"
+
+#. xgettext: combined noun, the function the process is waiting in, see wchan ps(1)
+msgid "Waiting Channel"
+msgstr "待機チャネル"
+
+msgid "Control Group"
+msgstr "コントロールグループ"
+
+msgid "_Properties"
+msgstr "プロパティ(_P)"
+
+msgid "_Memory Maps"
+msgstr "メモリマップ(_M)"
+
+#. Translators: this means 'Files that are open' (open is not a verb here)
+msgid "_Open Files"
+msgstr "開いているファイル(_O)"
 
 msgid "_Pause…"
 msgstr ""
@@ -43,24 +159,6 @@ msgstr "強制停止(_F)…"
 msgid "Search processes and users"
 msgstr "プロセスとユーザーを検索"
 
-msgid "Name"
-msgstr "名前"
-
-msgid "CPU"
-msgstr "CPU"
-
-msgid "ID"
-msgstr "ID"
-
-msgid "Memory"
-msgstr "メモリ"
-
-msgid "Disk Read"
-msgstr "ディスク読み込み"
-
-msgid "Disk Write"
-msgstr "ディスク書き込み"
-
 msgctxt "interface"
 msgid "_End Process…"
 msgstr "プロセスを終了(_E)…"
@@ -68,14 +166,8 @@ msgstr "プロセスを終了(_E)…"
 msgid "More Actions"
 msgstr "その他のアクション"
 
-msgid "Memory and Swap"
-msgstr "メモリとスワップ"
-
 msgid "Swap"
 msgstr "スワップ"
-
-msgid "Network"
-msgstr "ネットワーク"
 
 msgid "Receiving"
 msgstr "受信"
@@ -112,6 +204,21 @@ msgstr "すべてのプロセス(_C)"
 
 msgid "_My Processes"
 msgstr "ユーザーのプロセス(_M)"
+
+msgid "Show _Dependencies"
+msgstr "依存関係を表示(_D)"
+
+msgid "Draw Charts as S_mooth Graphs"
+msgstr "グラフの描画を滑らかにする(_M)"
+
+msgid "_Draw CPU Chart as Stacked Area Chart"
+msgstr "CPU グラフを積み上げ面グラフで描画する(_D)"
+
+msgid "Show Memory in Logarithmic Scale"
+msgstr "メモリを対数目盛で表示する"
+
+msgid "Show _All File Systems"
+msgstr "すべてのファイルシステムを表示する(_A)"
 
 msgid "_Refresh"
 msgstr "更新(_R)"
@@ -190,6 +297,91 @@ msgstr ""
 
 msgid "_Pause"
 msgstr ""
+
+msgid "Name"
+msgstr "名前"
+
+msgid "Nice"
+msgstr "Nice 値"
+
+msgid "ID"
+msgstr "ID"
+
+msgid "Disk Read Total"
+msgstr "ディスク読み込み合計"
+
+msgid "Disk Write Total"
+msgstr "ディスク書き込み合計"
+
+msgid "Disk Read"
+msgstr "ディスク読み込み"
+
+msgid "Disk Write"
+msgstr "ディスク書き込み"
+
+msgid "Running"
+msgstr "実行中"
+
+msgid "Stopped"
+msgstr "停止中"
+
+msgid "Zombie"
+msgstr "ゾンビ"
+
+msgid "Uninterruptible"
+msgstr "割り込み不可"
+
+msgid "Sleeping"
+msgstr "スリープ中"
+
+msgid "Very High"
+msgstr "最高"
+
+msgid "High"
+msgstr "高"
+
+msgid "Normal"
+msgstr "普通"
+
+msgid "Low"
+msgstr "低"
+
+msgid "Very Low"
+msgstr "最低"
+
+msgid "file"
+msgstr "ファイル"
+
+msgid "pipe"
+msgstr "パイプ"
+
+msgid "IPv6 network connection"
+msgstr "IPv6 のネットワーク接続"
+
+msgid "IPv4 network connection"
+msgstr "IPv4 のネットワーク接続"
+
+msgid "local socket"
+msgstr "ローカルソケット"
+
+msgid "unknown type"
+msgstr "不明な種類"
+
+#. xgettext: weeks, days
+msgid "%uw%ud"
+msgstr "%u週%u日"
+
+#. xgettext: days, hours (0 -> 23)
+msgid "%ud%02uh"
+msgstr "%u日%02u時間"
+
+#. xgettext: hours (0 -> 23), minutes, seconds
+msgid "%u:%02u:%02u"
+msgstr "%u:%02u:%02u"
+
+#. xgettext: minutes, seconds, centiseconds
+msgid "%u:%02u.%02u"
+msgstr "%u:%02u.%02u"
 
 msgid "Keyboard Shortcuts"
 msgstr ""
@@ -314,6 +506,83 @@ msgstr "システムモニターについて(_A)"
 msgid "Print version information and exit"
 msgstr ""
 
+msgid "Show the Processes tab"
+msgstr "起動時にプロセスのタブを表示する"
+
+msgid "Show the Resources tab"
+msgstr "起動時にリソースのタブを表示する"
+
+msgid "Show the File Systems tab"
+msgstr "起動時にファイルシステムのタブを表示する"
+
+msgid "Information Fields"
+msgstr "表示する項目"
+
+#. Translators: process name and id
+msgid "%s (PID %u)"
+msgstr "%s (PID %u)"
+
+msgid "The process has ended"
+msgstr ""
+
+#. Translators: %s is why the process cannot be read, as the system says it.
+msgid "The process cannot be read: %s"
+msgstr ""
+
+msgid "Memory Maps"
+msgstr "メモリマップ"
+
+msgid "Filename"
+msgstr "ファイル名"
+
+#. virtual memory start
+msgid "VM Start"
+msgstr "VM の先頭"
+
+#. virtual memory end
+msgid "VM End"
+msgstr "VM の最後"
+
+#. virtual memory size
+msgid "VM Size"
+msgstr "VM のサイズ"
+
+msgid "Flags"
+msgstr "フラグ"
+
+#. virtual memory offset
+msgid "VM Offset"
+msgstr "VM のオフセット"
+
+#. memory that has not been modified since it has been allocated
+msgid "Private Clean"
+msgstr "プライベートクリーン"
+
+#. memory that has been modified since it has been allocated
+msgid "Private Dirty"
+msgstr "プライベートダーティ"
+
+#. shared memory that has not been modified since it has been allocated
+msgid "Shared Clean"
+msgstr "共有クリーン"
+
+#. shared memory that has been modified since it has been allocated
+msgid "Shared Dirty"
+msgstr "共有ダーティ"
+
+msgid "Inode"
+msgstr "inode"
+
+msgid "Open Files"
+msgstr "開いているファイル"
+
+msgctxt "FD here means File Descriptor. Use a short translation if possible, and at most 2-3 characters"
+msgid "FD"
+msgstr "FD"
+
+msgid "Object"
+msgstr "オブジェクト"
+
 #. Translators: %d is the number of a processor, counted from one.
 msgid "CPU%d"
 msgstr "CPU%d"
@@ -332,6 +601,10 @@ msgstr "利用できません"
 #. Translators: %1$s is the size of the memory used, %2$s its percentage of the whole, %3$s the whole.
 msgid "%1$s (%2$s%%) of %3$s"
 msgstr ""
+
+#. Translators: color picker title, %s is CPU, Memory, Swap, Receiving, Sending
+msgid "Pick a Color for “%s”"
+msgstr "“%s” の色を選択"
 
 msgid "_Close"
 msgstr "閉じる(_C)"
@@ -368,6 +641,22 @@ msgstr "検索"
 msgctxt "shortcuts dialog"
 msgid "Refresh"
 msgstr "更新"
+
+msgctxt "shortcuts dialog"
+msgid "Dependencies"
+msgstr "依存関係"
+
+msgctxt "shortcuts dialog"
+msgid "Properties"
+msgstr "プロパティ"
+
+msgctxt "shortcuts dialog"
+msgid "Memory Maps"
+msgstr "メモリマップ"
+
+msgctxt "shortcuts dialog"
+msgid "Open Files"
+msgstr "開いているファイル"
 
 msgctxt "shortcuts dialog"
 msgid "Send Stop (Pause) Signal"
@@ -410,6 +699,10 @@ msgid "Open Menu"
 msgstr "メニューを開く"
 
 msgctxt "shortcuts dialog"
+msgid "Preferences"
+msgstr "設定"
+
+msgctxt "shortcuts dialog"
 msgid "Keyboard Shortcuts"
 msgstr "キーボードショートカット"
 
@@ -424,6 +717,21 @@ msgstr "ウィンドウを閉じる"
 msgctxt "shortcuts dialog"
 msgid "Quit"
 msgstr "終了"
+
+msgid "Today %l∶%M %p"
+msgstr "今日の%p %l:%M"
+
+msgid "Yesterday %l∶%M %p"
+msgstr "昨日の%p %l:%M"
+
+msgid "%a %l∶%M %p"
+msgstr "%Aの%p %l:%M"
+
+msgid "%b %d %l∶%M %p"
+msgstr "%B%-e日の%p %l:%M"
+
+msgid "%b %d %Y"
+msgstr "%Y年%B%-e日"
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "Monitor;System;Process;CPU;Memory;Network;History;Usage;Performance;Task;Manager;Activity;"
@@ -444,8 +752,152 @@ msgstr "リソースグラフ機能は、最近のネットワーク、メモリ
 msgid "Saves the currently viewed tab"
 msgstr "現在表示中のタブを保存"
 
+msgid "The page the window shows when it opens: resources, processes or disks (the file systems). A page the command line asks for is shown without being saved here."
+msgstr ""
+
 msgid "Determines which processes to show."
 msgstr "表示するプロセスを決定します。"
+
+msgid "Every process (all), the person's own (user), or those that ran since the last update (active)."
+msgstr ""
+
+msgid "Show process dependencies in tree form"
+msgstr "ツリー表示でプロセスの依存関係を表示する"
+
+msgid "Whether the processes are listed as a tree, each under the process that started it, rather than as a flat list."
+msgstr ""
+
+msgid "Solaris mode for CPU percentage"
+msgstr "CPU 使用率を Solaris モードで表示する"
+
+msgid "If TRUE, system-monitor operates in “Solaris mode” where a task’s CPU usage is divided by the total number of CPUs. Otherwise, it operates in “Irix mode”."
+msgstr "TRUEの場合、システムモニターは「Solaris モード」で動作し、タスクの CPU 使用率を全 CPU 数で除算します。それ以外の場合は「Irix モード」で動作します。"
+
+msgid "Show memory in IEC"
+msgstr "メモリを IEC 単位で表示する"
+
+msgid "Whether the processes' memory is written in binary units (KiB, MiB, GiB) rather than decimal ones (kB, MB, GB)."
+msgstr ""
+
+msgid "Enable/Disable smooth refresh"
+msgstr "スムーズ更新を有効/無効にする"
+
+msgid "Whether the processes' update interval grows, up to twice the one set, while updating them takes the System Monitor more than a fifth of a processor, and shrinks back once it does not."
+msgstr ""
+
+msgid "Show warning dialog when killing processes"
+msgstr "プロセスを強制終了するときに警告ダイアログを表示する"
+
+msgid "Whether ending or force stopping processes asks first."
+msgstr ""
+
+msgid "Time in milliseconds between updates of the process view"
+msgstr "プロセス一覧の更新間隔 (ミリ秒)"
+
+msgid "How often the list of processes is read anew, in milliseconds."
+msgstr ""
+
+msgid "Time in milliseconds between updates of the graphs"
+msgstr "グラフの更新間隔 (ミリ秒)"
+
+msgid "How often the graphs take a point, in milliseconds."
+msgstr ""
+
+msgid "Time in milliseconds between updates of the devices list"
+msgstr "デバイス一覧の更新間隔 (ミリ秒)"
+
+msgid "How often the list of file systems is read anew, in milliseconds."
+msgstr ""
+
+msgid "Time amount of data points in the resource graphs"
+msgstr "リソースグラフの表示時間"
+
+msgid "How many points each graph holds: its width in updates."
+msgstr ""
+
+msgid "Whether information about all file systems should be displayed"
+msgstr "すべてのファイルシステムの情報を表示するかどうか"
+
+msgid "Whether to display information about all file systems (including types like “autofs” and “procfs”). Useful for getting a list of all currently mounted file systems."
+msgstr "すべてのファイルシステム (\"autofs\" や \"procfs\"などのタイプを含む) に関する情報を表示するかどうかの設定です。現在マウントされているすべてのファイルシステムの一覧を取得する際に便利です。"
+
+msgid "Show CPU, Memory, Network, and Disk charts as smooth graphs using Bezier curves"
+msgstr "CPU、メモリ、ネットワーク、ディスクのチャートをベジエ曲線を使用した滑らかなグラフで表示"
+
+msgid "If TRUE, system-monitor shows the CPU, Memory, Network, and Disk charts as smoothed graphs, otherwise as line charts."
+msgstr "TRUE の場合、system-monitor は CPU、メモリ、ネットワーク、ディスクのチャートを滑らかなグラフで表示し、そうでなければ線グラフで表示します。"
+
+msgid "Show CPU chart as stacked area chart"
+msgstr "CPU グラフを積み上げ面グラフで表示する"
+
+msgid "If TRUE, system-monitor shows the CPU chart as a stacked area chart instead of a line chart."
+msgstr "true にすると、CPU グラフを折れ線グラフではなく、積み上げ面グラフで表示します。"
+
+msgid "Show memory and swap in IEC"
+msgstr "メモリとスワップを IEC 単位で表示する"
+
+msgid "Whether the Resources page writes memory and swap in binary units (KiB, MiB, GiB) rather than decimal ones (kB, MB, GB)."
+msgstr ""
+
+msgid "Show memory in logarithmic scale"
+msgstr "メモリを対数目盛で表示する"
+
+msgid "Whether the memory and swap graph is drawn on a logarithmic scale, so that a small use is seen beside a large whole."
+msgstr ""
+
+msgid "Show network traffic in bits"
+msgstr "ネットワークトラフィックをビット単位で表示する"
+
+msgid "Whether the network's speeds are written in bits a second rather than bytes."
+msgstr ""
+
+msgid "Show network totals in bits"
+msgstr "ネットワークの合計をビット単位で表示する"
+
+msgid "Whether the network's totals received and sent are written in bits rather than bytes."
+msgstr ""
+
+msgid "CPU colors"
+msgstr "CPU の色"
+
+msgid "The colour of each processor's line, in the processors' order, as CSS writes a colour; a processor beyond the list is drawn in the palette's colour for it."
+msgstr ""
+
+msgid "Default graph memory color"
+msgstr "デフォルトのメモリグラフ色"
+
+msgid "The colour of the memory's line, as CSS writes a colour."
+msgstr ""
+
+msgid "Default graph swap color"
+msgstr "デフォルトのスワップグラフ色"
+
+msgid "The colour of the swap's line, as CSS writes a colour."
+msgstr ""
+
+msgid "Default graph incoming network traffic color"
+msgstr "デフォルトのネットワーク受信グラフ色"
+
+msgid "The colour of the line of what the network received, as CSS writes a colour."
+msgstr ""
+
+msgid "Default graph outgoing network traffic color"
+msgstr "デフォルトのネットワーク送信グラフ色"
+
+msgid "The colour of the line of what the network sent, as CSS writes a colour."
+msgstr ""
+
+msgid "Default graph disk read color"
+msgstr "デフォルトのスワップグラフ色"
+
+msgid "The colour of the line of what the disks read, as CSS writes a colour."
+msgstr ""
+
+msgid "Default graph disk write color"
+msgstr "デフォルトのスワップグラフ色"
+
+msgid "The colour of the line of what the disks wrote, as CSS writes a colour."
+msgstr ""
 
 msgid "Window width"
 msgstr ""
@@ -463,4 +915,46 @@ msgid "Window maximized"
 msgstr ""
 
 msgid "Whether the main window was maximised when it was last closed."
+msgstr ""
+
+msgid "Process view columns order"
+msgstr "プロセス一覧の列順"
+
+msgid "The columns the list of processes shows, in the order shown, each by its word: name, user, status, virtual-memory, resident-memory, writable-memory, shared-memory, cpu, cpu-time, started, nice, pid, security-context, command-line, memory, waiting-channel, control-group, disk-read-total, disk-write-total, disk-read, disk-write, priority."
+msgstr ""
+
+msgid "The columns' widths"
+msgstr ""
+
+msgid "The width in pixels of each column a person resized, by its word, written when the window closes; a column not named takes the width its content asks."
+msgstr ""
+
+msgid "Process view sort column"
+msgstr "プロセス一覧のソート列"
+
+msgid "The column the list of processes is sorted by, by its word."
+msgstr ""
+
+msgid "Process view sort order"
+msgstr "プロセス一覧のソート順"
+
+msgid "Whether the list of processes is sorted from the largest value down."
+msgstr ""
+
+msgid "Disk view columns order"
+msgstr "ディスク一覧の列順"
+
+msgid "The columns the list of file systems shows, in the order shown, each by its word: device, directory, type, total, free, available, used."
+msgstr ""
+
+msgid "Disk view sort column"
+msgstr "ディスク一覧のソート列"
+
+msgid "The column the list of file systems is sorted by, by its word."
+msgstr ""
+
+msgid "Disk view sort order"
+msgstr "ディスク一覧のソート順"
+
+msgid "Whether the list of file systems is sorted from the largest value down."
 msgstr ""

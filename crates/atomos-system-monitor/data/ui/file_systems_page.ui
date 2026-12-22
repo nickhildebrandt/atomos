@@ -2,9 +2,11 @@
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 <!-- Ported from GNOME System Monitor's data/disks.ui (main at d464bed8): the mounted
      file systems, each with its device, directory, type, size, what is available and
-     what is used with a bar of it. Upstream's Free column, hidden by default, is not
-     ported. The sizes are right-aligned (upstream's issue #375); the Device column
-     ellipsizes rather than widening the window (upstream's issue #374). -->
+     what is free, what is available and what is used with a bar of it. The sizes are
+     right-aligned (upstream's issue #375); the Device column ellipsizes rather than
+     widening the window (upstream's issue #374). Which columns are shown, their order,
+     widths and the sort are kept as the person leaves them (src/columns.rs); the Free
+     column is hidden at first, as upstream's. -->
 <interface domain="atomos-system-monitor">
   <requires lib="gtk" version="4.18"/>
   <template class="AtomosSystemMonitorFileSystemsPage" parent="AdwBin">
@@ -14,7 +16,7 @@
         <property name="vexpand">True</property>
         <property name="child">
           <object class="GtkColumnView" id="column_view">
-            <property name="reorderable">False</property>
+            <property name="reorderable">True</property>
             <style>
               <class name="data-table"/>
             </style>
@@ -132,6 +134,35 @@
         </style>
         <binding name="label">
           <lookup name="total-text" type="AtomosSystemMonitorFileSystem">
+            <lookup name="item">GtkColumnViewCell</lookup>
+          </lookup>
+        </binding>
+      </object>
+    </property>
+  </template>
+</interface>
+]]></property>
+                      </object>
+                    </property>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkColumnViewColumn" id="free_column">
+                    <property name="title" translatable="yes">Free</property>
+                    <property name="resizable">True</property>
+                    <property name="factory">
+                      <object class="GtkBuilderListItemFactory">
+                        <property name="bytes"><![CDATA[<?xml version="1.0" encoding="UTF-8"?>
+<interface>
+  <template class="GtkColumnViewCell">
+    <property name="child">
+      <object class="GtkLabel">
+        <property name="xalign">1</property>
+        <style>
+          <class name="numeric"/>
+        </style>
+        <binding name="label">
+          <lookup name="free-text" type="AtomosSystemMonitorFileSystem">
             <lookup name="item">GtkColumnViewCell</lookup>
           </lookup>
         </binding>

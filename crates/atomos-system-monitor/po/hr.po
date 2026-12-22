@@ -21,11 +21,127 @@ msgstr "Vrsta"
 msgid "Total"
 msgstr "Ukupno"
 
+msgid "Free"
+msgstr "Slobodno"
+
 msgid "Available"
 msgstr "Dostupno"
 
 msgid "Used"
 msgstr "Iskorišteno"
+
+msgid "Preferences"
+msgstr "Osobitosti"
+
+msgid "Resources"
+msgstr "Resursi"
+
+msgid "Behavior"
+msgstr "Ponašanje"
+
+msgid "_Update Interval in Seconds"
+msgstr "_Razdoblje osvježavanja u sekundama"
+
+msgid "_Chart Data Points"
+msgstr "_Brzina iscrtavanja grafikona"
+
+msgid "Memory and Swap"
+msgstr "Memorija i swap"
+
+msgid "Show Memory and Swap in IEC"
+msgstr "Prikaži memoriju i swap u IEC-u"
+
+msgid "Network"
+msgstr "Mreža"
+
+msgid "_Show Network Speed in Bits"
+msgstr "_Prikaži mrežnu brzinu u bitovima"
+
+msgid "Show Network _Totals in Bits"
+msgstr "Prikaži ukupni mrežni _promet u bitovima"
+
+msgid "Processes"
+msgstr "Procesi"
+
+msgid "Enable _Smooth Refresh"
+msgstr "Omogući _glatko osvježavanje"
+
+msgid "Alert Before Ending or _Force Stopping Processes"
+msgstr ""
+
+msgid "_Divide CPU Usage by CPU Count"
+msgstr "_Podijeli CPU korištenje prema broju CPU-a"
+
+msgid "Show Memory in IEC"
+msgstr "Prikaži memoriju u IEC-u"
+
+msgid "File Systems"
+msgstr "Datotečni sustavi"
+
+msgid "Details"
+msgstr ""
+
+msgid "Process ID"
+msgstr ""
+
+msgid "User"
+msgstr "Korisnik"
+
+msgid "Status"
+msgstr "Stanje"
+
+msgid "Started"
+msgstr "Pokrenuto"
+
+msgid "Priority"
+msgstr "Prioritet"
+
+msgid "Usage"
+msgstr ""
+
+msgid "CPU"
+msgstr "CPU"
+
+msgid "Memory"
+msgstr "Memorija"
+
+msgid "CPU Time"
+msgstr "CPU vrijeme"
+
+msgid "Virtual Memory"
+msgstr "Virtualna memorija"
+
+msgid "Resident Memory"
+msgstr "Rezidentna memorija"
+
+msgid "Writable Memory"
+msgstr "Upisiva memorija"
+
+msgid "Shared Memory"
+msgstr "Dijeljena memorija"
+
+msgid "Security Context"
+msgstr "Sigurnosni kontekst"
+
+msgid "Command Line"
+msgstr "Naredbeni redak"
+
+#. xgettext: combined noun, the function the process is waiting in, see wchan ps(1)
+msgid "Waiting Channel"
+msgstr "Kanal čekanja"
+
+msgid "Control Group"
+msgstr "Kontrolna grupa"
+
+msgid "_Properties"
+msgstr "_Svojstva"
+
+msgid "_Memory Maps"
+msgstr "_Memorijske mape"
+
+#. Translators: this means 'Files that are open' (open is not a verb here)
+msgid "_Open Files"
+msgstr ""
 
 msgid "_Pause…"
 msgstr ""
@@ -42,24 +158,6 @@ msgstr ""
 msgid "Search processes and users"
 msgstr ""
 
-msgid "Name"
-msgstr ""
-
-msgid "CPU"
-msgstr "CPU"
-
-msgid "ID"
-msgstr "Identifikacija"
-
-msgid "Memory"
-msgstr "Memorija"
-
-msgid "Disk Read"
-msgstr ""
-
-msgid "Disk Write"
-msgstr ""
-
 msgctxt "interface"
 msgid "_End Process…"
 msgstr ""
@@ -67,14 +165,8 @@ msgstr ""
 msgid "More Actions"
 msgstr ""
 
-msgid "Memory and Swap"
-msgstr "Memorija i swap"
-
 msgid "Swap"
 msgstr "Swap"
-
-msgid "Network"
-msgstr "Mreža"
 
 msgid "Receiving"
 msgstr "Preuzimanje"
@@ -111,6 +203,21 @@ msgstr ""
 
 msgid "_My Processes"
 msgstr ""
+
+msgid "Show _Dependencies"
+msgstr "Prikaži _međuzavisnosti"
+
+msgid "Draw Charts as S_mooth Graphs"
+msgstr "Iscrtaj CPU grafikon kao z_aglađeni grafikon"
+
+msgid "_Draw CPU Chart as Stacked Area Chart"
+msgstr "_Iscrtaj CPU grafikon kao grafikon popunjenog područja"
+
+msgid "Show Memory in Logarithmic Scale"
+msgstr "Prikaži memoriju u logaritamskoj veličini"
+
+msgid "Show _All File Systems"
+msgstr "Prikaži _sve datotečne sustave"
 
 msgid "_Refresh"
 msgstr "_Osvježi"
@@ -192,6 +299,91 @@ msgstr ""
 
 msgid "_Pause"
 msgstr ""
+
+msgid "Name"
+msgstr ""
+
+msgid "Nice"
+msgstr "Prioritet izvođenja"
+
+msgid "ID"
+msgstr "Identifikacija"
+
+msgid "Disk Read Total"
+msgstr ""
+
+msgid "Disk Write Total"
+msgstr ""
+
+msgid "Disk Read"
+msgstr ""
+
+msgid "Disk Write"
+msgstr ""
+
+msgid "Running"
+msgstr "Izvodi se"
+
+msgid "Stopped"
+msgstr "Zaustavljen"
+
+msgid "Zombie"
+msgstr "Zombi"
+
+msgid "Uninterruptible"
+msgstr "Neprekidivo"
+
+msgid "Sleeping"
+msgstr "Spavanje"
+
+msgid "Very High"
+msgstr "Vrlo visok"
+
+msgid "High"
+msgstr "Visoki"
+
+msgid "Normal"
+msgstr "Normalni"
+
+msgid "Low"
+msgstr "Nizak"
+
+msgid "Very Low"
+msgstr "Vrlo nizak"
+
+msgid "file"
+msgstr "datoteka"
+
+msgid "pipe"
+msgstr "slivnik"
+
+msgid "IPv6 network connection"
+msgstr "IPv6 mrežno povezivanje"
+
+msgid "IPv4 network connection"
+msgstr "IPv4 mrežno povezivanje"
+
+msgid "local socket"
+msgstr "lokalna priključnica"
+
+msgid "unknown type"
+msgstr "nepoznata vrsta"
+
+#. xgettext: weeks, days
+msgid "%uw%ud"
+msgstr "%uw%ud"
+
+#. xgettext: days, hours (0 -> 23)
+msgid "%ud%02uh"
+msgstr "%ud%02uh"
+
+#. xgettext: hours (0 -> 23), minutes, seconds
+msgid "%u:%02u:%02u"
+msgstr "%u:%02u:%02u"
+
+#. xgettext: minutes, seconds, centiseconds
+msgid "%u:%02u.%02u"
+msgstr "%u:%02u.%02u"
 
 msgid "Keyboard Shortcuts"
 msgstr "Prečaci tipkovnice"
@@ -321,6 +513,83 @@ msgstr ""
 msgid "Print version information and exit"
 msgstr ""
 
+msgid "Show the Processes tab"
+msgstr "Prikaži karticu procesa"
+
+msgid "Show the Resources tab"
+msgstr "Prikaži karticu resursa"
+
+msgid "Show the File Systems tab"
+msgstr "Prikaži karticu datotečnih sustava"
+
+msgid "Information Fields"
+msgstr "Polja informacija"
+
+#. Translators: process name and id
+msgid "%s (PID %u)"
+msgstr "%s (PID %u)"
+
+msgid "The process has ended"
+msgstr ""
+
+#. Translators: %s is why the process cannot be read, as the system says it.
+msgid "The process cannot be read: %s"
+msgstr ""
+
+msgid "Memory Maps"
+msgstr "Memorijske mape"
+
+msgid "Filename"
+msgstr "Naziv datoteke"
+
+#. virtual memory start
+msgid "VM Start"
+msgstr "VM početak"
+
+#. virtual memory end
+msgid "VM End"
+msgstr "VM kraj"
+
+#. virtual memory size
+msgid "VM Size"
+msgstr "VM veličina"
+
+msgid "Flags"
+msgstr "Oznake"
+
+#. virtual memory offset
+msgid "VM Offset"
+msgstr "Pomak VM"
+
+#. memory that has not been modified since it has been allocated
+msgid "Private Clean"
+msgstr ""
+
+#. memory that has been modified since it has been allocated
+msgid "Private Dirty"
+msgstr ""
+
+#. shared memory that has not been modified since it has been allocated
+msgid "Shared Clean"
+msgstr ""
+
+#. shared memory that has been modified since it has been allocated
+msgid "Shared Dirty"
+msgstr ""
+
+msgid "Inode"
+msgstr "Sadržajni čvor"
+
+msgid "Open Files"
+msgstr "Otvorene datoteke"
+
+msgctxt "FD here means File Descriptor. Use a short translation if possible, and at most 2-3 characters"
+msgid "FD"
+msgstr ""
+
+msgid "Object"
+msgstr "Objekt"
+
 #. Translators: %d is the number of a processor, counted from one.
 msgid "CPU%d"
 msgstr "CPU%d"
@@ -339,6 +608,10 @@ msgstr "nedostupno"
 #. Translators: %1$s is the size of the memory used, %2$s its percentage of the whole, %3$s the whole.
 msgid "%1$s (%2$s%%) of %3$s"
 msgstr ""
+
+#. Translators: color picker title, %s is CPU, Memory, Swap, Receiving, Sending
+msgid "Pick a Color for “%s”"
+msgstr "Odaberi boju za “%s”"
 
 msgid "_Close"
 msgstr ""
@@ -374,6 +647,22 @@ msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "Refresh"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Dependencies"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Properties"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Memory Maps"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Open Files"
 msgstr ""
 
 msgctxt "shortcuts dialog"
@@ -417,6 +706,10 @@ msgid "Open Menu"
 msgstr ""
 
 msgctxt "shortcuts dialog"
+msgid "Preferences"
+msgstr ""
+
+msgctxt "shortcuts dialog"
 msgid "Keyboard Shortcuts"
 msgstr ""
 
@@ -431,6 +724,21 @@ msgstr ""
 msgctxt "shortcuts dialog"
 msgid "Quit"
 msgstr ""
+
+msgid "Today %l∶%M %p"
+msgstr "Danas %k∶%M"
+
+msgid "Yesterday %l∶%M %p"
+msgstr "Jučer %k∶%M"
+
+msgid "%a %l∶%M %p"
+msgstr "%a %k∶%M"
+
+msgid "%b %d %l∶%M %p"
+msgstr "%b %d %k∶%M"
+
+msgid "%b %d %Y"
+msgstr "%b %d %Y"
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "Monitor;System;Process;CPU;Memory;Network;History;Usage;Performance;Task;Manager;Activity;"
@@ -451,8 +759,152 @@ msgstr "Značajka grafikona resursa prikazuje vam brz pregled o trenutnom stanju
 msgid "Saves the currently viewed tab"
 msgstr "Sprema trenutno gledanu karticu"
 
+msgid "The page the window shows when it opens: resources, processes or disks (the file systems). A page the command line asks for is shown without being saved here."
+msgstr ""
+
 msgid "Determines which processes to show."
 msgstr "Određuje koji proces prikazati."
+
+msgid "Every process (all), the person's own (user), or those that ran since the last update (active)."
+msgstr ""
+
+msgid "Show process dependencies in tree form"
+msgstr "Prikaži međuzavisnosti procesa u obliku stabla"
+
+msgid "Whether the processes are listed as a tree, each under the process that started it, rather than as a flat list."
+msgstr ""
+
+msgid "Solaris mode for CPU percentage"
+msgstr "Solaris način rada za CPU postotak"
+
+msgid "If TRUE, system-monitor operates in “Solaris mode” where a task’s CPU usage is divided by the total number of CPUs. Otherwise, it operates in “Irix mode”."
+msgstr "Ako je odabrano, nadgledatelj sustava radi u \"Solaris načinu\" gdje se CPU upotreba dijeli s ukupnim brojem CPU-a. U suprotnom radi u \"Irix načinu\"."
+
+msgid "Show memory in IEC"
+msgstr "Prikaži memoriju u IEC-u"
+
+msgid "Whether the processes' memory is written in binary units (KiB, MiB, GiB) rather than decimal ones (kB, MB, GB)."
+msgstr ""
+
+msgid "Enable/Disable smooth refresh"
+msgstr "Omogući/Onemogući glatko osvježavanje"
+
+msgid "Whether the processes' update interval grows, up to twice the one set, while updating them takes the System Monitor more than a fifth of a processor, and shrinks back once it does not."
+msgstr ""
+
+msgid "Show warning dialog when killing processes"
+msgstr "Prikaži dijalog upozorenja pri ubijanju procesa"
+
+msgid "Whether ending or force stopping processes asks first."
+msgstr ""
+
+msgid "Time in milliseconds between updates of the process view"
+msgstr "Vrijeme osvježavanja prikaza procesa u milisekundama"
+
+msgid "How often the list of processes is read anew, in milliseconds."
+msgstr ""
+
+msgid "Time in milliseconds between updates of the graphs"
+msgstr "Vrijeme osvježavanja grafikona u milisekundama"
+
+msgid "How often the graphs take a point, in milliseconds."
+msgstr ""
+
+msgid "Time in milliseconds between updates of the devices list"
+msgstr "Vrijeme osvježavanja popisa uređaja u milisekundama"
+
+msgid "How often the list of file systems is read anew, in milliseconds."
+msgstr ""
+
+msgid "Time amount of data points in the resource graphs"
+msgstr "Vrijeme osvježavanja brzina iscrtavanja resursa grafikona"
+
+msgid "How many points each graph holds: its width in updates."
+msgstr ""
+
+msgid "Whether information about all file systems should be displayed"
+msgstr "Hoće li se prikazivati informacije o svim datotečnim sustavima"
+
+msgid "Whether to display information about all file systems (including types like “autofs” and “procfs”). Useful for getting a list of all currently mounted file systems."
+msgstr "Treba li prikazati informacije o svim datotečnim sustavima (uključujući vrste poput \"autofs\" i \"procfs\"). Korisno za dobivanje popis svih trenutno montiranih datotečnih sustava."
+
+msgid "Show CPU, Memory, Network, and Disk charts as smooth graphs using Bezier curves"
+msgstr ""
+
+msgid "If TRUE, system-monitor shows the CPU, Memory, Network, and Disk charts as smoothed graphs, otherwise as line charts."
+msgstr ""
+
+msgid "Show CPU chart as stacked area chart"
+msgstr "Prikaži CPU dijagram kao dijagram složenog područja"
+
+msgid "If TRUE, system-monitor shows the CPU chart as a stacked area chart instead of a line chart."
+msgstr "Ako je odabrano, nadgledatelj sustava prikazuje CPU dijagram kao dijagram složenog područja umjesto linijskog područja."
+
+msgid "Show memory and swap in IEC"
+msgstr "Prikaži memoriju i swap u IEC-u"
+
+msgid "Whether the Resources page writes memory and swap in binary units (KiB, MiB, GiB) rather than decimal ones (kB, MB, GB)."
+msgstr ""
+
+msgid "Show memory in logarithmic scale"
+msgstr "Prikaži memoriju u logaritamskoj veličini"
+
+msgid "Whether the memory and swap graph is drawn on a logarithmic scale, so that a small use is seen beside a large whole."
+msgstr ""
+
+msgid "Show network traffic in bits"
+msgstr "Prikaži mrežni promet u bitovima"
+
+msgid "Whether the network's speeds are written in bits a second rather than bytes."
+msgstr ""
+
+msgid "Show network totals in bits"
+msgstr "Prikaži ukupni mrežni promet u bitovima"
+
+msgid "Whether the network's totals received and sent are written in bits rather than bytes."
+msgstr ""
+
+msgid "CPU colors"
+msgstr "CPU boja"
+
+msgid "The colour of each processor's line, in the processors' order, as CSS writes a colour; a processor beyond the list is drawn in the palette's colour for it."
+msgstr ""
+
+msgid "Default graph memory color"
+msgstr "Uobičajena boja grafikona memorije"
+
+msgid "The colour of the memory's line, as CSS writes a colour."
+msgstr ""
+
+msgid "Default graph swap color"
+msgstr "Uobičajena boja za grafikon swap memorije"
+
+msgid "The colour of the swap's line, as CSS writes a colour."
+msgstr ""
+
+msgid "Default graph incoming network traffic color"
+msgstr "Boja grafikona dolaznog mrežnog prometa"
+
+msgid "The colour of the line of what the network received, as CSS writes a colour."
+msgstr ""
+
+msgid "Default graph outgoing network traffic color"
+msgstr "Boja grafikona odlaznog mrežnog prometa"
+
+msgid "The colour of the line of what the network sent, as CSS writes a colour."
+msgstr ""
+
+msgid "Default graph disk read color"
+msgstr ""
+
+msgid "The colour of the line of what the disks read, as CSS writes a colour."
+msgstr ""
+
+msgid "Default graph disk write color"
+msgstr ""
+
+msgid "The colour of the line of what the disks wrote, as CSS writes a colour."
+msgstr ""
 
 msgid "Window width"
 msgstr ""
@@ -470,4 +922,46 @@ msgid "Window maximized"
 msgstr ""
 
 msgid "Whether the main window was maximised when it was last closed."
+msgstr ""
+
+msgid "Process view columns order"
+msgstr "Redoslijed stupaca procesa"
+
+msgid "The columns the list of processes shows, in the order shown, each by its word: name, user, status, virtual-memory, resident-memory, writable-memory, shared-memory, cpu, cpu-time, started, nice, pid, security-context, command-line, memory, waiting-channel, control-group, disk-read-total, disk-write-total, disk-read, disk-write, priority."
+msgstr ""
+
+msgid "The columns' widths"
+msgstr ""
+
+msgid "The width in pixels of each column a person resized, by its word, written when the window closes; a column not named takes the width its content asks."
+msgstr ""
+
+msgid "Process view sort column"
+msgstr "Sortiranje prikaza procesa"
+
+msgid "The column the list of processes is sorted by, by its word."
+msgstr ""
+
+msgid "Process view sort order"
+msgstr "Redoslijed sortiranja prikaza procesa"
+
+msgid "Whether the list of processes is sorted from the largest value down."
+msgstr ""
+
+msgid "Disk view columns order"
+msgstr "Redoslijed stupaca pogleda diska"
+
+msgid "The columns the list of file systems shows, in the order shown, each by its word: device, directory, type, total, free, available, used."
+msgstr ""
+
+msgid "Disk view sort column"
+msgstr "Stupac razvrstavanja pogleda diska"
+
+msgid "The column the list of file systems is sorted by, by its word."
+msgstr ""
+
+msgid "Disk view sort order"
+msgstr "Redoslijed razvrstavanja pogleda diska"
+
+msgid "Whether the list of file systems is sorted from the largest value down."
 msgstr ""
