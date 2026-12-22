@@ -12,13 +12,14 @@
 //! (the bus and the relay are one test process), and the two streams in
 //! hexadecimal, 64 digits a line, `>` the client's and `<` the bus's.
 
+use std::collections::BTreeMap;
 use std::fmt::Write as _;
 use std::io::{Read as _, Write as _};
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
-use atomos_bus::broker::{Broker, Credentials, Monitoring, Options};
+use atomos_bus::broker::{Broker, Credentials, Limits, Monitoring, Options, Ownership, Unlisted};
 
 use super::bus::GUID;
 
@@ -71,11 +72,16 @@ impl Transcript {
     }
 
     /// The options of the bus it was recorded with.
-    pub(crate) const fn options(&self) -> Options {
+    pub(crate) fn options(&self) -> Options {
         Options {
             guid: GUID,
             machine_id: None,
             monitoring: Monitoring::Refused,
+            ownership: Ownership {
+                unlisted: Unlisted::Permitted,
+                grants: BTreeMap::new(),
+            },
+            limits: Limits::default(),
             own_uid: self.uid,
             own_pid: self.pid,
         }

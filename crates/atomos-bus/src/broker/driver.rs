@@ -26,6 +26,12 @@
 //!   `ServiceUnknown`, as a name no service file names is.
 //! - `ReloadConfig` answers, there being no configuration yet to reload:
 //!   the broker's policy comes with its launcher (M22.37).
+//! - `RequestName` is held to the bus's ownership policy
+//!   ([`super::Ownership`]), refused with `AccessDenied`, as `dbus-daemon`
+//!   holds it to its configuration's `own` rules; and `RequestName`,
+//!   `AddMatch` and `BecomeMonitor` to the connection's budget
+//!   ([`super::Limits`]), refused with `LimitsExceeded`, as both references
+//!   refuse a name or a rule too many.
 
 use std::os::fd::OwnedFd;
 
@@ -36,7 +42,7 @@ use atomos_dbus::signature::Type;
 use atomos_dbus::value::{Array, Value};
 
 use super::peer::{Peer, State};
-use super::{BUS_NAME, Broker, Monitoring, PeerId};
+use super::{BUS_NAME, Broker, LONGEST_MATCH_RULE, Monitoring, PeerId};
 use crate::names::Flags;
 
 /// What the bus says of itself when introspected.
@@ -223,6 +229,7 @@ impl Broker {
             "RequestName" => {
                 arguments(call, "su")?;
                 let name = well_known(text(call, 0))?;
+                self.may_own(peer, &name)?;
                 let flags = Flags::from_bits_truncate(number(call, 1));
                 let (requested, change) = self.names.request(peer, &name, flags);
                 if let Some(change) = change {
@@ -314,6 +321,12 @@ impl Broker {
                         "the bus lets nobody eavesdrop: monitoring is BecomeMonitor's",
                     ));
                 }
+                if self.rules.count(peer) >= self.options.limits.match_rules {
+                    return Err(limits_exceeded(format!(
+                        "the connection holds {} match rules, as many as it may",
+                        self.options.limits.match_rules
+                    )));
+                }
                 self.rules.add(peer, rule);
                 values(Vec::new())
             }
@@ -370,6 +383,38 @@ impl Broker {
             }
             other => Err(unknown_method(other)),
         }
+    }
+
+    /// Whether `peer` may ask for `name`: its user one the bus's ownership
+    /// policy lets own it, and the names it holds fewer than its budget,
+    /// or `name` among them already.
+    ///
+    /// # Errors
+    ///
+    /// `AccessDenied` for a name the policy keeps from its user,
+    /// `LimitsExceeded` for a name too many.
+    fn may_own(&self, peer: PeerId, name: &str) -> Result<(), Refusal> {
+        let uid = self
+            .peers
+            .get(&peer)
+            .map_or(u32::MAX, |connection| connection.credentials.uid);
+        if !self.options.ownership.permits(name, uid) {
+            return Err(Refusal::new(
+                "org.freedesktop.DBus.Error.AccessDenied",
+                format!(
+                    "the connection {} of the user {uid} may not own the name {name}: the bus's \
+                     ownership policy does not let it",
+                    peer.unique_name()
+                ),
+            ));
+        }
+        let limit = self.options.limits.names;
+        if !self.names.holds(peer, name) && self.names.held_by(peer) >= limit {
+            return Err(limits_exceeded(format!(
+                "the connection owns or waits for {limit} names, as many as it may"
+            )));
+        }
+        Ok(())
     }
 
     /// The connection `name` stands for: the bus, a connection, or none.
@@ -546,6 +591,13 @@ impl Broker {
             .first()
             .and_then(Value::array)
             .map_or(&[][..], Array::items);
+        let limit = self.options.limits.match_rules;
+        if texts.len() > limit {
+            return Err(limits_exceeded(format!(
+                "a monitor may watch by {limit} match rules, not {}",
+                texts.len()
+            )));
+        }
         texts
             .iter()
             .map(|text| rule(text.string().unwrap_or_default()))
@@ -670,14 +722,27 @@ fn well_known(name: String) -> Result<String, Refusal> {
 ///
 /// # Errors
 ///
-/// `MatchRuleInvalid`, saying why.
+/// `LimitsExceeded` for a text longer than [`LONGEST_MATCH_RULE`], as
+/// `dbus-daemon` refuses it; `MatchRuleInvalid`, saying why, for one that
+/// is no rule.
 fn rule(text: &str) -> Result<MatchRule, Refusal> {
+    if text.len() > LONGEST_MATCH_RULE {
+        return Err(limits_exceeded(format!(
+            "the match rule is {} bytes long, and one may be {LONGEST_MATCH_RULE}",
+            text.len()
+        )));
+    }
     MatchRule::read(text).map_err(|error| {
         Refusal::new(
             "org.freedesktop.DBus.Error.MatchRuleInvalid",
             atomos_journal::said(&error),
         )
     })
+}
+
+/// `LimitsExceeded`, saying `text`.
+fn limits_exceeded(text: String) -> Refusal {
+    Refusal::new("org.freedesktop.DBus.Error.LimitsExceeded", text)
 }
 
 /// `NameHasNoOwner` for `name`.

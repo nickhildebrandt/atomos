@@ -25,6 +25,8 @@ pub struct Pending {
     calls: BTreeMap<(PeerId, NonZeroU32), PeerId>,
     /// The same, by the callee, so that its going answers them.
     by_callee: BTreeSet<(PeerId, PeerId, NonZeroU32)>,
+    /// How many calls each caller waits for, which its budget holds.
+    by_caller: BTreeMap<PeerId, usize>,
 }
 
 impl Pending {
@@ -43,6 +45,7 @@ impl Pending {
         }
         self.calls.insert((asker, serial), callee);
         self.by_callee.insert((callee, asker, serial));
+        *self.by_caller.entry(asker).or_default() += 1;
         true
     }
 
@@ -54,7 +57,23 @@ impl Pending {
         }
         self.calls.remove(&(asker, serial));
         self.by_callee.remove(&(callee, asker, serial));
+        self.uncount(asker);
         true
+    }
+
+    /// How many calls `caller` waits for replies to.
+    #[must_use]
+    pub fn waiting(&self, caller: PeerId) -> usize {
+        self.by_caller.get(&caller).copied().unwrap_or_default()
+    }
+
+    /// One call fewer that `caller` waits for: one of those it counts.
+    fn uncount(&mut self, caller: PeerId) {
+        let count = self.by_caller.entry(caller).or_default();
+        *count = count.saturating_sub(1);
+        if *count == 0 {
+            self.by_caller.remove(&caller);
+        }
     }
 
     /// `peer` went: the calls it made forgotten, and the calls made to it
@@ -70,6 +89,7 @@ impl Pending {
             self.calls.remove(&call);
             self.by_callee.remove(&(callee, call.0, call.1));
         }
+        self.by_caller.remove(&peer);
         let owed: Vec<(PeerId, NonZeroU32)> = self
             .by_callee
             .range((peer, PeerId::MIN, NonZeroU32::MIN)..=(peer, PeerId::MAX, NonZeroU32::MAX))
@@ -78,6 +98,7 @@ impl Pending {
         for &(caller, serial) in &owed {
             self.calls.remove(&(caller, serial));
             self.by_callee.remove(&(peer, caller, serial));
+            self.uncount(caller);
         }
         owed
     }
@@ -186,6 +207,12 @@ mod tests {
                     }
                 }
                 prop_assert_eq!(pending.len(), model.len());
+                // Each caller's count, which its budget holds, is the calls
+                // it waits for.
+                for each in 1_u64..4 {
+                    let waits = model.keys().filter(|&&(from, _)| from == peer(each)).count();
+                    prop_assert_eq!(pending.waiting(peer(each)), waits);
+                }
             }
         }
     }

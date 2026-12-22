@@ -14,24 +14,87 @@
 //! hang-up, and otherwise its bits 2 to 6 how many descriptors go with the
 //! bytes -- and, for bytes sent, their length in two bytes,
 //! little-endian, and the bytes, as many as there are left.
+//!
+//! **The budgets** (decision 0240) are lowered, so that a few records reach
+//! each of them: `RequestName`, `AddMatch` and calls waiting for replies
+//! meet their caps, and the last connection reads only when it sends, so
+//! that what floods it fills its outbox. Each record is a second of the
+//! bus's clock, which looks for stalled readers after it. After every
+//! record each connection holds no more than its budget -- its senders,
+//! the replies to its calls and the bus's own messages each at most the
+//! budget, or the longest frame the input can make where that is longer --
+//! every byte and descriptor a connection reads is one its outbox counted,
+//! and every connection the bus ended is one of the four, replaced by a
+//! new one, as the event loop closes it. One name is the superuser's
+//! alone, which the connections, of another user, ask for and are refused.
 
-use atomos_bus::broker::{Broker, Credentials, Monitoring, Options, PeerId};
+use std::collections::{BTreeMap, BTreeSet};
+use std::time::{Duration, Instant};
+
+use atomos_bus::broker::{
+    Broker, Credentials, FRAME_COST, Limits, Monitoring, Options, Ownership, PeerId, Unlisted,
+};
 use atomos_dbus::authentication::{GREETING, Guid};
 use atomos_dbus::message::Message;
+use atomos_syscall::net::MAX_DESCRIPTORS;
 
 /// The connections the input drives.
 const PEERS: usize = 4;
 
-/// Every byte waiting for `peer` taken into `stream`, and every whole
-/// message in it held to the protocol.
+/// The connection that reads only when it sends: a reader that floods
+/// fill.
+const STALLED: usize = PEERS - 1;
+
+/// Budgets a few records reach.
+const LIMITS: Limits = Limits {
+    outbox_bytes: 4096,
+    outbox_fds: 4,
+    match_rules: 4,
+    pending_replies: 4,
+    names: 3,
+    stall: Duration::from_secs(8),
+};
+
+/// The longest message the bus makes of its own: twice its longest answer,
+/// `Introspect`'s, of 3 641 bytes of text and its header.
+const LONGEST_OF_THE_BUS: usize = 8192;
+
+/// What a message the bus forwards may grow by: its sender's name written
+/// into its header, and the padding of the fields.
+const SENDER_FIELD: usize = 256;
+
+/// Every connection held to its budget, where the longest frame the bus
+/// writes, of `input` bytes in all, is the bus's own or a message of all of
+/// them.
+fn within_budget(broker: &Broker, peers: &[PeerId], input: usize) {
+    let longest = LONGEST_OF_THE_BUS.max(input + SENDER_FIELD) + FRAME_COST;
+    for peer in peers {
+        let usage = broker.usage(*peer).expect("connected");
+        assert!(usage.outbox_bytes <= 3 * LIMITS.outbox_bytes.max(longest));
+        assert!(usage.outbox_fds <= 3 * LIMITS.outbox_fds.max(MAX_DESCRIPTORS));
+        assert!(usage.match_rules <= LIMITS.match_rules);
+        assert!(usage.pending_replies <= LIMITS.pending_replies);
+        assert!(usage.names <= LIMITS.names);
+    }
+}
+
+/// Every byte waiting for `peer` taken into `stream`, as many bytes and
+/// descriptors as its outbox counted, and every whole message in it held
+/// to the protocol.
 fn drain(broker: &mut Broker, peer: PeerId, stream: &mut Vec<u8>) {
+    let usage = broker.usage(peer).expect("connected");
+    let (mut bytes, mut fds) = (0, 0);
     if let Some(outbox) = broker.outbox(peer) {
         while let Some(chunk) = outbox.chunk() {
             stream.extend_from_slice(chunk.bytes);
             let count = chunk.bytes.len();
+            bytes += count;
+            fds += chunk.fds.len();
             outbox.written(count);
         }
     }
+    assert_eq!(bytes + usage.outbox_frames * FRAME_COST, usage.outbox_bytes);
+    assert_eq!(fds, usage.outbox_fds);
     // The authentication's lines -- OK, REJECTED, DATA, ERROR and
     // AGREE_UNIX_FD -- before the first message, which begins with its
     // byte order, `l` or `B`.
@@ -69,6 +132,11 @@ fn exercise(data: &[u8]) {
         guid: Guid::new([0x5a; 16]),
         machine_id: None,
         monitoring: Monitoring::Permitted,
+        ownership: Ownership {
+            unlisted: Unlisted::Permitted,
+            grants: BTreeMap::from([("org.atomos.Root".to_owned(), BTreeSet::from([0]))]),
+        },
+        limits: LIMITS,
         own_uid: 0,
         own_pid: 1,
     });
@@ -96,6 +164,7 @@ fn exercise(data: &[u8]) {
         peers.push(peer);
     }
     let mut rest = data;
+    let mut now = Instant::now();
     while let Some((&record, after)) = rest.split_first() {
         let which = usize::from(record & 0x3);
         let peer = peers[which];
@@ -112,17 +181,28 @@ fn exercise(data: &[u8]) {
             let bytes = after.get(2..).unwrap_or_default();
             let (sent, left) = bytes.split_at(length.min(bytes.len()));
             let fds = (0..(record >> 2) & 0x1f)
-                .map(|_| {
-                    std::fs::File::open("/dev/null")
-                        .expect("/dev/null")
-                        .into()
-                })
+                .map(|_| std::fs::File::open("/dev/null").expect("/dev/null").into())
                 .collect();
             let _ = broker.receive(peer, sent, fds);
             rest = left;
         }
-        for (each, stream) in peers.iter().zip(streams.iter_mut()) {
-            drain(&mut broker, *each, stream);
+        // A second later, the bus looks for stalled readers; the
+        // connections it ended, closed and replaced.
+        now += Duration::from_secs(1);
+        let _ = broker.expire(now);
+        for (ended, _) in broker.ended() {
+            let place = peers
+                .iter()
+                .position(|each| *each == ended)
+                .expect("the bus ends one of the connections, once");
+            peers[place] = broker.connect(credentials());
+            streams[place].clear();
+        }
+        within_budget(&broker, &peers, data.len());
+        for (place, (each, stream)) in peers.iter().zip(streams.iter_mut()).enumerate() {
+            if place != STALLED || place == which {
+                drain(&mut broker, *each, stream);
+            }
         }
     }
 }

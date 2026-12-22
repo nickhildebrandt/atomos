@@ -20,9 +20,18 @@
 //! may (`EMFILE`, `ENFILE`), it stops waiting on its listening socket and
 //! tries again every [`RETRY`] -- by then a connection may have left, or
 //! descriptors in flight been written --, and a connection whose process
-//! descriptor cannot be had then is refused alone -- not the bus, as `dbus-broker`'s CVE-2026-16730 ended it. What
-//! each connection may hold of the bus's memory and descriptors is the
-//! broker's accounting (M22.38).
+//! descriptor cannot be had then is refused alone -- not the bus, as
+//! `dbus-broker`'s CVE-2026-16730 ended it.
+//!
+//! **Every connection the broker ends is closed, and said.** The broker
+//! ends a connection that breaks the protocol, one that leaves the bus's
+//! own messages unread over its budget, and one that takes nothing of an
+//! outbox over its budget for as long as the bus waits (decision 0240):
+//! the loop asks the broker after each round how long until the next of
+//! those may be, and waits no longer ([`Broker::expire`]). It closes each
+//! socket as soon as the broker has ended it, and hands each ending, with
+//! why, to whoever runs it -- the bus's program, which says it in the
+//! journal.
 //!
 //! The thread waits with `poll(2)`, the one wait `atomos-syscall` offers
 //! today; `epoll(7)`, whose cost does not grow with the connections, comes
@@ -31,6 +40,7 @@
 
 use std::collections::BTreeMap;
 use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
+use std::time::{Duration, Instant};
 
 use atomos_syscall::Errno;
 use atomos_syscall::event::{PollFd, PollFlags, poll};
@@ -39,7 +49,7 @@ use atomos_syscall::net::sockopt::{socket_peercred, socket_peergroups, socket_pe
 use atomos_syscall::net::{RecvFlags, SendFlags, accept, recvmsg, sendmsg};
 use atomos_syscall::time::Timespec;
 
-use crate::broker::{Broker, Credentials, PeerId};
+use crate::broker::{Broker, Credentials, Ending, PeerId};
 
 /// How long the bus waits, out of descriptors, before it tries to accept
 /// again.
@@ -84,6 +94,8 @@ pub struct EventLoop {
     /// Whether the listening socket is waited on: not while the bus has as
     /// many descriptors as it may.
     accepting: bool,
+    /// How long until an outbox over its budget may have stalled.
+    deadline: Option<Duration>,
     buffer: Vec<u8>,
 }
 
@@ -100,6 +112,7 @@ impl EventLoop {
             broker,
             sockets: BTreeMap::new(),
             accepting: true,
+            deadline: None,
             buffer: vec![0; READ],
         })
     }
@@ -110,13 +123,19 @@ impl EventLoop {
         &self.broker
     }
 
-    /// The loop run until `stop` can be read or is hung up.
+    /// The loop run until `stop` can be read or is hung up, each
+    /// connection the broker ends handed to `ended` with why, once it is
+    /// closed.
     ///
     /// # Errors
     ///
     /// [`Error`] where waiting or the listening socket fails: the bus
     /// cannot go on then.
-    pub fn run(&mut self, stop: BorrowedFd<'_>) -> Result<(), Error> {
+    pub fn run(
+        &mut self,
+        stop: BorrowedFd<'_>,
+        ended: &mut dyn FnMut(PeerId, &Ending),
+    ) -> Result<(), Error> {
         loop {
             let ready = self.wait(stop)?;
             if ready.stopped {
@@ -130,8 +149,19 @@ impl EventLoop {
                 if events.intersects(PollFlags::IN | PollFlags::HUP | PollFlags::ERROR) {
                     self.read(peer);
                 }
+                self.reap(ended);
             }
             self.write();
+            self.deadline = self.broker.expire(Instant::now());
+            self.reap(ended);
+        }
+    }
+
+    /// Every connection the broker ended closed, and handed to `ended`.
+    fn reap(&mut self, ended: &mut dyn FnMut(PeerId, &Ending)) {
+        for (peer, why) in self.broker.ended() {
+            self.sockets.remove(&peer);
+            ended(peer, &why);
         }
     }
 
@@ -161,8 +191,15 @@ impl EventLoop {
             descriptors.push(PollFd::new(socket, wanted));
             order.push(*peer);
         }
-        let retry = (!self.accepting).then_some(&RETRY);
-        atomos_syscall::io::retry_on_intr(|| poll(&mut descriptors, retry)).map_err(Error::Wait)?;
+        let timeout = [
+            (!self.accepting).then_some(RETRY),
+            self.deadline.map(timespec),
+        ]
+        .into_iter()
+        .flatten()
+        .min();
+        atomos_syscall::io::retry_on_intr(|| poll(&mut descriptors, timeout.as_ref()))
+            .map_err(Error::Wait)?;
         Ok(Ready {
             stopped: !descriptors[0].revents().is_empty(),
             listening: descriptors[1].revents().contains(PollFlags::IN),
@@ -228,10 +265,16 @@ impl EventLoop {
             .get(&peer)
             .map(|socket| recvmsg(socket, &mut self.buffer, RecvFlags::DONTWAIT));
         let alive = match received {
-            Some(Ok(received)) if received.length > 0 && !received.descriptors_cut => self
-                .broker
-                .receive(peer, &self.buffer[..received.length], received.descriptors)
-                .is_ok(),
+            // A protocol broken ends the connection in the broker, which
+            // names it among those it ended.
+            Some(Ok(received)) if received.length > 0 && !received.descriptors_cut => {
+                let _ = self.broker.receive(
+                    peer,
+                    &self.buffer[..received.length],
+                    received.descriptors,
+                );
+                true
+            }
             // Hung up, descriptors lost on the way, or the socket broke.
             _ => false,
         };
@@ -255,8 +298,7 @@ impl EventLoop {
     /// whether it is still connected.
     ///
     /// Every socket the loop holds is a connection the broker holds: the
-    /// broker ends one only where the loop hands it bytes, and the loop
-    /// closes it then.
+    /// loop closes each one the broker ended before it writes.
     fn flush(&mut self, peer: PeerId) -> bool {
         self.flushed(peer).unwrap_or(true)
     }
@@ -301,6 +343,17 @@ const fn listener_broken(errno: Errno) -> bool {
         errno,
         Errno::BADF | Errno::INVAL | Errno::NOTSOCK | Errno::OPNOTSUPP
     )
+}
+
+/// `duration` as the kernel takes it, its seconds held to what a
+/// `timespec` holds. The kernel ends a wait no earlier than it, and the
+/// deadline was reckoned before the wait began: it is past when the wait
+/// ends.
+fn timespec(duration: Duration) -> Timespec {
+    Timespec {
+        tv_sec: i64::try_from(duration.as_secs()).unwrap_or(i64::MAX),
+        tv_nsec: i64::from(duration.subsec_nanos()),
+    }
 }
 
 /// `socket` made non-blocking.

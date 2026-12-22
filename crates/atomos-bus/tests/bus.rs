@@ -12,7 +12,7 @@ use std::io::{Read as _, Seek as _, Write as _};
 use std::os::fd::{AsFd as _, OwnedFd};
 use std::os::unix::net::UnixStream;
 
-use atomos_bus::broker::{Broker, Monitoring};
+use atomos_bus::broker::{Broker, Ending, Limits, Monitoring, Options};
 use atomos_bus::event_loop::{self, EventLoop};
 use atomos_cryptography::tls::Uninterrupted;
 use atomos_dbus::authentication::GREETING;
@@ -252,7 +252,7 @@ fn a_listener_that_fails_ends_the_loop_with_its_reason() {
     )
     .expect("a loop");
     assert_eq!(event_loop.broker().peers().count(), 0);
-    let ended = event_loop.run(stopped.as_fd());
+    let ended = event_loop.run(stopped.as_fd(), &mut |_, _| {});
     assert!(matches!(ended, Err(event_loop::Error::Listener(_))));
     assert_eq!(
         ended.map_err(|error| error.to_string()),
@@ -261,5 +261,68 @@ fn a_listener_that_fails_ends_the_loop_with_its_reason() {
     assert_eq!(
         event_loop::Error::Wait(atomos_syscall::Errno::INVAL).to_string(),
         "waiting on the bus's sockets failed"
+    );
+}
+
+#[test]
+fn a_reader_that_takes_nothing_is_closed_after_its_patience_and_a_flood_ends_nobody() {
+    let (directory, listener) = listening();
+    let limits = Limits {
+        outbox_bytes: 64 * 1024,
+        stall: std::time::Duration::from_secs(2),
+        ..Limits::default()
+    };
+    let bus = Bus::serve(
+        directory,
+        listener.into(),
+        Options {
+            limits,
+            ..options(Monitoring::Refused)
+        },
+    );
+    let mut sender = bus.connect();
+    let mut reader = bus.connect();
+    let mut stalled = bus.connect();
+    let rule = MatchRule::new().member("Flood").expect("a rule");
+    for connection in [&mut reader, &mut stalled] {
+        connection.add_match(&rule, PATIENCE).expect("added");
+    }
+    let flood = |number: u32, size: usize| {
+        let body = "x".repeat(size);
+        Message::signal("/a", "org.atomos.Test", "Flood")
+            .and_then(|signal| signal.with_body(vec![Value::Uint32(number), body.as_str().into()]))
+            .expect("a signal")
+    };
+    // A signal of 1 MiB, far more than the stalled reader's socket and its
+    // outbox of 64 KiB hold, and then 4 MiB more, which the reader reads as
+    // they come: the stalled one is sent no more than the sender's share,
+    // and the flood ends nobody.
+    let started = std::time::Instant::now();
+    sender.send(&flood(0, 1 << 20), PATIENCE).expect("sent");
+    for number in 0..257_u32 {
+        if number > 0 {
+            sender
+                .send(&flood(number, 16 * 1024), PATIENCE)
+                .expect("sent");
+        }
+        let heard = next_not_the_bus_s(&mut reader);
+        assert_eq!(heard.body().expect("a body")[0], Value::Uint32(number));
+    }
+    // The stalled one, over its budget and taking nothing, is ended once
+    // the bus has waited for it as long as it may.
+    let (ended, why) = bus.ending();
+    assert!(started.elapsed() >= limits.stall);
+    assert_eq!(ended.unique_name(), stalled.unique_name().to_string());
+    assert_eq!(why, Ending::Stalled);
+    // The others go on: the stalled one is gone from the bus.
+    let gone = sender
+        .name_owner(stalled.unique_name().as_ref(), PATIENCE)
+        .expect("asked");
+    assert!(gone.is_none());
+    assert!(
+        reader
+            .name_owner(SERVICE, PATIENCE)
+            .expect("asked")
+            .is_none()
     );
 }

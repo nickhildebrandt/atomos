@@ -281,3 +281,9 @@ crates/atomos-location/tests/program.rs	Duration::from_secs(7_199)	a moment the 
 crates/atomos-power/tests/service.rs	Duration::from_millis(50)	how often the service looks at the supplies again on battery, which the test shortens from a minute to see a change no announcement brought
 crates/atomos-power/tests/service.rs	Duration::from_millis(10)	the first wait before a setting that did not read back is written again, which the test shortens from a second
 crates/atomos-power/tests/service.rs	Duration::from_millis(20)	the longest wait before writing again, which the test shortens from an hour to see the waits doubled and capped
+crates/atomos-bus/src/broker/budget.rs	Duration::from_secs(25)	the bus's patience with a reader that takes nothing, the number asserted
+crates/atomos-bus/src/broker/outbox.rs	Duration::from_secs(10)	the patience handed to the outbox under test
+crates/atomos-bus/src/broker/outbox.rs	Duration::from_secs(1)	a second, which the test's own clock is moved by
+crates/atomos-bus/tests/budgets.rs	Duration::from_secs(10)	the patience handed to the broker under test
+crates/atomos-bus/tests/budgets.rs	Duration::from_secs(1)	a second, which the test's own clock is moved by
+crates/atomos-bus/tests/bus.rs	Duration::from_secs(2)	the patience handed to the bus under test, which the ending is asserted to come after
