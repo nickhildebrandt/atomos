@@ -42,8 +42,9 @@ use crate::schema::{Sleep, Target, at};
 /// The error's identifier, as its catalogue entry and every refusal name it.
 pub const NOT_WRITTEN: &str = "choice-not-written";
 
-/// The keyboard layout atomos recommends where the computer `init` runs on
-/// says none: the layout of a US keyboard.
+/// The keyboard layout atomos recommends, and `atomos init` writes: the
+/// layout of a US keyboard. Decision 0100 recommends the layout of the
+/// computer `init` runs on, which `init` does not read yet.
 pub const KEYBOARD: &str = "us";
 
 /// The locale atomos recommends for a machine nobody sits at: C with
@@ -55,8 +56,9 @@ pub const LOCALE: &str = "C.UTF-8";
 /// M19.21's memory budget computes it once built).
 pub const FILE_CACHE: u8 = 50;
 
-/// The timezone atomos recommends for a site where the computer `init` runs
-/// on says none: UTC, which a cloud project's site keeps too.
+/// The timezone atomos recommends for a site, and `atomos init` writes: UTC,
+/// which a cloud project's site keeps too. Decision 0100 recommends the
+/// zone of the computer `init` runs on, which `init` does not read yet.
 pub const TIMEZONE: &str = "UTC";
 
 /// The shell atomos recommends for a person's account.
@@ -390,7 +392,7 @@ impl Asked<'_> {
                     KEYBOARD.to_owned(),
                 ),
                 "the layout of the keyboard at the machine's console, where a recovery \
-                 passphrase is typed: atomos init writes its own computer's",
+                 passphrase is typed",
                 Fill::Keyboard(index, KEYBOARD.to_owned()),
             )
         });
@@ -845,8 +847,7 @@ fn sites(project: &Project, path: &str, missing: &mut Vec<Missing>) {
             recommended: Some(format!("a site, {name}, on {TIMEZONE}")),
             why: format!(
                 "every machine is at a site, whose zone its clock keeps: the zone of the place \
-                 the machines stand in, which atomos init takes from its own computer, and UTC \
-                 for a cloud project's -- and {PEOPLE_WHY}"
+                 the machines stand in, and UTC for a cloud project's -- and {PEOPLE_WHY}"
             ),
             command: format!(
                 "atomos site create {name} --set timezone={TIMEZONE} --set people=<count>"

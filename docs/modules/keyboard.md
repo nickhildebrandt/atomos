@@ -14,7 +14,7 @@ console.
 
 | Field | Type | Default | Required | Meaning |
 | --- | --- | --- | --- | --- |
-| `keyboard` | string | `us` | no | One X keyboard layout code in lowercase letters — `de`, `ch`, `fr` |
+| `keyboard` | string | none: a choice | yes | One X keyboard layout code in lowercase letters — `de`, `ch`, `fr`. `us` is recommended, and `atomos init` writes it ([decision 0100](../decisions/0100-no-implicit-choices.md)) |
 
 There is no field for a model, a variant or options — and so **one layout, not a
 list**: switching between layouts is an XKB option, and without one a second
@@ -131,7 +131,8 @@ vanished. A build in which a package replaces a file a module wrote now
 The module's own tests (`crates/atomos-modules/tests/settings.rs`) are L1: the
 file carries the quoted XKB fields, `BACKSPACE="guess"` and `KEYMAP`;
 `/etc/vconsole.conf` is the link `default/keyboard` and not a file; and the
-default is `us`, with a header saying it came from `keyboard`.
+recommended layout, `us`, is written with a header saying it came from
+`keyboard`.
 
 **The program that reads it** ([§7](../../CONTRIBUTING.md#generated-configuration-is-validated-by-the-tool-that-reads-it)):
 `the_console_compiles_the_keymap_the_file_names` sources `/etc/default/keyboard`

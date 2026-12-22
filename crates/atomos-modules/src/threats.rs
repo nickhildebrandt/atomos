@@ -25,7 +25,8 @@
 //!   ([`systemd::Watch`]). The fetcher never holds the control socket, and
 //!   the loader never the network.
 //! - **The keyring's table** for it, where it fetches with abuse.ch's key:
-//!   the unit's credential is the vault's entry `dns.feeds_key` names.
+//!   the unit's credential is the vault entry the project's `threats` names
+//!   as a keyed feed's `key` (Q-496, decision 0100).
 //! - **The resolver's zones and clauses** ([`unbound::protect`]): the
 //!   names never refused first, then each allowance, then the versions'
 //!   zone, then the feeds.
@@ -487,7 +488,7 @@ fn fetcher(build: &mut Build<'_>, entry: Option<&String>, resolving: bool) -> Re
                 &format!("{CREDENTIAL_TABLES}/threats"),
                 format!(
                     "# Written by atomos: atomos-feeds is given abuse.ch's key, the\n\
-                     # vault's entry dns.feeds_key names (decision 0089).\n\
+                     # vault entry the project's threats names as its key (decision 0100).\n\
                      give\t{FETCHER}.service\t{CREDENTIAL}\t{entry}\n"
                 )
                 .as_bytes(),

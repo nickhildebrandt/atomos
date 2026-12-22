@@ -351,34 +351,14 @@ fn a_removed_key_is_a_key_of_no_block_but_as_its_refusal() {
     // no other row is (Q-331). A block that takes the word as a key of its
     // own -- the project's cache its `size` -- is told apart by the keys a
     // refusing block takes beside it (`Removal::BESIDE`).
-    let fields = std::fs::read_to_string(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/schema/fields.md"),
-    )
-    .expect("docs/schema/fields.md is read");
     let mut refusals = 0;
-    let mut file = "";
-    for line in fields.lines() {
-        if let Some(heading) = line.strip_prefix("## ") {
-            file = match heading {
-                "A machine's file" => "machine",
-                "The project file" => "project",
-                _ => "",
-            };
-            continue;
-        }
-        if !line.starts_with("| `") || file.is_empty() {
-            continue;
-        }
-        let mut cells = line.split('|').map(str::trim).skip(1);
-        let (Some(field), Some(kind)) = (cells.next(), cells.next()) else {
-            panic!("a row of a field and its kind: {line}");
-        };
-        let path = field.trim_matches('`');
-        let removed = atomos_config::schema::removed::is_removed_at(file, path);
+    for ((file, path), row) in common::fields::rows() {
+        let removed = atomos_config::schema::removed::is_removed_at(&file, &path);
         assert_eq!(
             removed,
-            kind == "removed",
-            "{file}: {path} is {kind}, and a removal's path is {removed}: {line}"
+            row.kind == "removed",
+            "{file}: {path} is {}, and a removal's path is {removed}",
+            row.kind
         );
         refusals += usize::from(removed);
     }
