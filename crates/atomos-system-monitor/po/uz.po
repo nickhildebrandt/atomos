@@ -21,11 +21,127 @@ msgstr "Turi"
 msgid "Total"
 msgstr "Jami"
 
+msgid "Free"
+msgstr "Bo’sh"
+
 msgid "Available"
 msgstr "Mavjud"
 
 msgid "Used"
 msgstr "Ishlatilgan"
+
+msgid "Preferences"
+msgstr "Afzalliklar"
+
+msgid "Resources"
+msgstr "Resurslar"
+
+msgid "Behavior"
+msgstr "Xulq-atvor"
+
+msgid "_Update Interval in Seconds"
+msgstr "_Yangilanish oralig’ini soniyalar ichida"
+
+msgid "_Chart Data Points"
+msgstr "_Chart ma’lumotlar nuqtalari"
+
+msgid "Memory and Swap"
+msgstr "Xotira va Svap"
+
+msgid "Show Memory and Swap in IEC"
+msgstr "IECda Xotira va almashtirishni ko’rsatish"
+
+msgid "Network"
+msgstr "Tarmoq"
+
+msgid "_Show Network Speed in Bits"
+msgstr "_Tarmoq tezligini bitlarda ko’rsatish"
+
+msgid "Show Network _Totals in Bits"
+msgstr "Bitlarda tarmoq _jami ko’rsatish"
+
+msgid "Processes"
+msgstr "Jarayonlar"
+
+msgid "Enable _Smooth Refresh"
+msgstr "_Smooth Refresh funksiyasini yoqing"
+
+msgid "Alert Before Ending or _Force Stopping Processes"
+msgstr "Tugatishdan oldin ogohlantirish yoki _Jarayonlarni majburan to’xtatish"
+
+msgid "_Divide CPU Usage by CPU Count"
+msgstr "_Protsessordan foydalanishni protsessor soniga qarab ajrating"
+
+msgid "Show Memory in IEC"
+msgstr "IECda xotirani ko’rsatish"
+
+msgid "File Systems"
+msgstr "Fayl tizimlari"
+
+msgid "Details"
+msgstr "Tafsilotlar"
+
+msgid "Process ID"
+msgstr "Jarayon identifikatori (ID)"
+
+msgid "User"
+msgstr "Foydalanuvchi"
+
+msgid "Status"
+msgstr "Status"
+
+msgid "Started"
+msgstr "Boshlandi"
+
+msgid "Priority"
+msgstr "Ustuvorlik"
+
+msgid "Usage"
+msgstr "Foydalanish"
+
+msgid "CPU"
+msgstr "CPU"
+
+msgid "Memory"
+msgstr "Xotira"
+
+msgid "CPU Time"
+msgstr "CPU vaqti"
+
+msgid "Virtual Memory"
+msgstr "Virtual xotira"
+
+msgid "Resident Memory"
+msgstr "Doimiy xotira"
+
+msgid "Writable Memory"
+msgstr "Yoziladigan xotira"
+
+msgid "Shared Memory"
+msgstr ""
+
+msgid "Security Context"
+msgstr "Xavfsizlik konteksti"
+
+msgid "Command Line"
+msgstr "Terminal"
+
+#. xgettext: combined noun, the function the process is waiting in, see wchan ps(1)
+msgid "Waiting Channel"
+msgstr "Kutish kanali"
+
+msgid "Control Group"
+msgstr "Nazorat guruhi"
+
+msgid "_Properties"
+msgstr "_Xususiyatlar"
+
+msgid "_Memory Maps"
+msgstr ""
+
+#. Translators: this means 'Files that are open' (open is not a verb here)
+msgid "_Open Files"
+msgstr "_Fayllarni oching"
 
 msgid "_Pause…"
 msgstr ""
@@ -42,24 +158,6 @@ msgstr "_Majburiy toʻxtatish…"
 msgid "Search processes and users"
 msgstr "Qidiruv jarayonlari va foydalanuvchilarni"
 
-msgid "Name"
-msgstr "Ism"
-
-msgid "CPU"
-msgstr "CPU"
-
-msgid "ID"
-msgstr "ID"
-
-msgid "Memory"
-msgstr "Xotira"
-
-msgid "Disk Read"
-msgstr "Diskni o’qish"
-
-msgid "Disk Write"
-msgstr "Disk yozish"
-
 msgctxt "interface"
 msgid "_End Process…"
 msgstr "_Jarayonni tahrirlash…"
@@ -67,14 +165,8 @@ msgstr "_Jarayonni tahrirlash…"
 msgid "More Actions"
 msgstr "Ko’proq harakatlar"
 
-msgid "Memory and Swap"
-msgstr "Xotira va Svap"
-
 msgid "Swap"
 msgstr "Svap"
-
-msgid "Network"
-msgstr "Tarmoq"
 
 msgid "Receiving"
 msgstr "Qabul qilish"
@@ -111,6 +203,21 @@ msgstr ""
 
 msgid "_My Processes"
 msgstr "_Mening jarayonlarim"
+
+msgid "Show _Dependencies"
+msgstr "_Bog’liqlarni ko’rsatish"
+
+msgid "Draw Charts as S_mooth Graphs"
+msgstr ""
+
+msgid "_Draw CPU Chart as Stacked Area Chart"
+msgstr "_Protsessor diagrammasini yig’ilgan maydon diagrammasi sifatida chizish"
+
+msgid "Show Memory in Logarithmic Scale"
+msgstr "Xotirani logarifmik masshtabda ko‘rsatish"
+
+msgid "Show _All File Systems"
+msgstr "_Barcha fayl tizimlarini ko’rsatish"
 
 msgid "_Refresh"
 msgstr "_Yangilash"
@@ -192,6 +299,91 @@ msgstr ""
 
 msgid "_Pause"
 msgstr ""
+
+msgid "Name"
+msgstr "Ism"
+
+msgid "Nice"
+msgstr "Yaxshi"
+
+msgid "ID"
+msgstr "ID"
+
+msgid "Disk Read Total"
+msgstr "Diskni o’qish jami"
+
+msgid "Disk Write Total"
+msgstr "Disk yozish jami"
+
+msgid "Disk Read"
+msgstr "Diskni o’qish"
+
+msgid "Disk Write"
+msgstr "Disk yozish"
+
+msgid "Running"
+msgstr "Ishlayapti"
+
+msgid "Stopped"
+msgstr "To’xtatildi"
+
+msgid "Zombie"
+msgstr "Zombi"
+
+msgid "Uninterruptible"
+msgstr "Uzluksiz"
+
+msgid "Sleeping"
+msgstr "Uxlayapti"
+
+msgid "Very High"
+msgstr "Juda yuqori"
+
+msgid "High"
+msgstr "Yuqori"
+
+msgid "Normal"
+msgstr "Oddiy"
+
+msgid "Low"
+msgstr "Past"
+
+msgid "Very Low"
+msgstr "Juda past"
+
+msgid "file"
+msgstr "fayl"
+
+msgid "pipe"
+msgstr "quvur"
+
+msgid "IPv6 network connection"
+msgstr "IPv6 tarmoq ulanishi"
+
+msgid "IPv4 network connection"
+msgstr "IPv4 tarmoq ulanishi"
+
+msgid "local socket"
+msgstr "mahalliy socket"
+
+msgid "unknown type"
+msgstr "noma’lum turi"
+
+#. xgettext: weeks, days
+msgid "%uw%ud"
+msgstr "%uw%ud"
+
+#. xgettext: days, hours (0 -> 23)
+msgid "%ud%02uh"
+msgstr "%ud%02uh"
+
+#. xgettext: hours (0 -> 23), minutes, seconds
+msgid "%u:%02u:%02u"
+msgstr "%u:%02u:%02u"
+
+#. xgettext: minutes, seconds, centiseconds
+msgid "%u:%02u.%02u"
+msgstr "%u:%02u:%02u"
 
 msgid "Keyboard Shortcuts"
 msgstr ""
@@ -308,6 +500,83 @@ msgstr "_Tizim monitori haqida"
 msgid "Print version information and exit"
 msgstr ""
 
+msgid "Show the Processes tab"
+msgstr "Jarayonlar yorlig’ini ko’rsating"
+
+msgid "Show the Resources tab"
+msgstr "Resurslar yorlig’ini ko’rsating"
+
+msgid "Show the File Systems tab"
+msgstr "Fayl tizimlari yorlig’ini ko’rsating"
+
+msgid "Information Fields"
+msgstr "Axborot maydonlari"
+
+#. Translators: process name and id
+msgid "%s (PID %u)"
+msgstr "%s (PID %u)"
+
+msgid "The process has ended"
+msgstr ""
+
+#. Translators: %s is why the process cannot be read, as the system says it.
+msgid "The process cannot be read: %s"
+msgstr ""
+
+msgid "Memory Maps"
+msgstr "Xotira xaritalari"
+
+msgid "Filename"
+msgstr "Fayl nomi"
+
+#. virtual memory start
+msgid "VM Start"
+msgstr "VM Start"
+
+#. virtual memory end
+msgid "VM End"
+msgstr "VM End"
+
+#. virtual memory size
+msgid "VM Size"
+msgstr "VM hajmi"
+
+msgid "Flags"
+msgstr "Bayroqlar"
+
+#. virtual memory offset
+msgid "VM Offset"
+msgstr "VM ofset"
+
+#. memory that has not been modified since it has been allocated
+msgid "Private Clean"
+msgstr "Shaxsiy tozalash"
+
+#. memory that has been modified since it has been allocated
+msgid "Private Dirty"
+msgstr ""
+
+#. shared memory that has not been modified since it has been allocated
+msgid "Shared Clean"
+msgstr ""
+
+#. shared memory that has been modified since it has been allocated
+msgid "Shared Dirty"
+msgstr ""
+
+msgid "Inode"
+msgstr ""
+
+msgid "Open Files"
+msgstr "Fayllarni oching"
+
+msgctxt "FD here means File Descriptor. Use a short translation if possible, and at most 2-3 characters"
+msgid "FD"
+msgstr ""
+
+msgid "Object"
+msgstr "Ob’ekt"
+
 #. Translators: %d is the number of a processor, counted from one.
 msgid "CPU%d"
 msgstr "CPU%d"
@@ -326,6 +595,10 @@ msgstr "mavjud emas"
 #. Translators: %1$s is the size of the memory used, %2$s its percentage of the whole, %3$s the whole.
 msgid "%1$s (%2$s%%) of %3$s"
 msgstr ""
+
+#. Translators: color picker title, %s is CPU, Memory, Swap, Receiving, Sending
+msgid "Pick a Color for “%s”"
+msgstr "“%s” uchun rang tanlang"
 
 msgid "_Close"
 msgstr "_Yopish"
@@ -361,6 +634,22 @@ msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "Refresh"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Dependencies"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Properties"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Memory Maps"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Open Files"
 msgstr ""
 
 msgctxt "shortcuts dialog"
@@ -404,6 +693,10 @@ msgid "Open Menu"
 msgstr ""
 
 msgctxt "shortcuts dialog"
+msgid "Preferences"
+msgstr ""
+
+msgctxt "shortcuts dialog"
 msgid "Keyboard Shortcuts"
 msgstr ""
 
@@ -418,6 +711,21 @@ msgstr ""
 msgctxt "shortcuts dialog"
 msgid "Quit"
 msgstr ""
+
+msgid "Today %l∶%M %p"
+msgstr "Bugun %l∶%M %p"
+
+msgid "Yesterday %l∶%M %p"
+msgstr "Kecha %l∶%M %p"
+
+msgid "%a %l∶%M %p"
+msgstr "%a %l:%M %p"
+
+msgid "%b %d %l∶%M %p"
+msgstr "%b %d %l∶%M %p"
+
+msgid "%b %d %Y"
+msgstr "%b %d %Y"
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "Monitor;System;Process;CPU;Memory;Network;History;Usage;Performance;Task;Manager;Activity;"
@@ -438,8 +746,152 @@ msgstr "Resurs grafiklari xususiyati sizga yaqinda tarmoq, xotira va protsessord
 msgid "Saves the currently viewed tab"
 msgstr "Hozir koʻrilayotgan yorliqni saqlaydi"
 
+msgid "The page the window shows when it opens: resources, processes or disks (the file systems). A page the command line asks for is shown without being saved here."
+msgstr ""
+
 msgid "Determines which processes to show."
 msgstr "Qaysi jarayonlarni ko’rsatishni aniqlaydi."
+
+msgid "Every process (all), the person's own (user), or those that ran since the last update (active)."
+msgstr ""
+
+msgid "Show process dependencies in tree form"
+msgstr "Jarayonga bog’liqlikni daraxt shaklida ko’rsatish"
+
+msgid "Whether the processes are listed as a tree, each under the process that started it, rather than as a flat list."
+msgstr ""
+
+msgid "Solaris mode for CPU percentage"
+msgstr "CPU foizi uchun Solaris rejimi"
+
+msgid "If TRUE, system-monitor operates in “Solaris mode” where a task’s CPU usage is divided by the total number of CPUs. Otherwise, it operates in “Irix mode”."
+msgstr "Agar TRUE boʻlsa, tizim monitori “Solaris rejimida” ishlaydi, bunda vazifaning protsessordan foydalanishi protsessorlarning umumiy soniga boʻlinadi. Aks holda, u “Irix rejimida” ishlaydi."
+
+msgid "Show memory in IEC"
+msgstr "IECda xotirani ko’rsatish"
+
+msgid "Whether the processes' memory is written in binary units (KiB, MiB, GiB) rather than decimal ones (kB, MB, GB)."
+msgstr ""
+
+msgid "Enable/Disable smooth refresh"
+msgstr "Silliq yangilashni yoqish/o‘chirish"
+
+msgid "Whether the processes' update interval grows, up to twice the one set, while updating them takes the System Monitor more than a fifth of a processor, and shrinks back once it does not."
+msgstr ""
+
+msgid "Show warning dialog when killing processes"
+msgstr "Jarayonlarni o’ldirishda ogohlantirish dialogini ko’rsatish"
+
+msgid "Whether ending or force stopping processes asks first."
+msgstr ""
+
+msgid "Time in milliseconds between updates of the process view"
+msgstr "Jarayon ko’rinishidagi yangilanishlar orasidagi vaqt millisekundlarda"
+
+msgid "How often the list of processes is read anew, in milliseconds."
+msgstr ""
+
+msgid "Time in milliseconds between updates of the graphs"
+msgstr "Grafiklarni yangilash orasidagi vaqt millisekundlarda"
+
+msgid "How often the graphs take a point, in milliseconds."
+msgstr ""
+
+msgid "Time in milliseconds between updates of the devices list"
+msgstr "Qurilmalar roʻyxatini yangilash orasidagi vaqt millisekundlarda"
+
+msgid "How often the list of file systems is read anew, in milliseconds."
+msgstr ""
+
+msgid "Time amount of data points in the resource graphs"
+msgstr "Resurs grafiklaridagi ma’lumotlar nuqtalarining vaqt miqdori"
+
+msgid "How many points each graph holds: its width in updates."
+msgstr ""
+
+msgid "Whether information about all file systems should be displayed"
+msgstr "Barcha fayl tizimlari haqidagi ma’lumotlar ko’rsatilishi kerakmi"
+
+msgid "Whether to display information about all file systems (including types like “autofs” and “procfs”). Useful for getting a list of all currently mounted file systems."
+msgstr "Barcha fayl tizimlari (jumladan, “autofs” va “procfs” kabi turlari) haqidagi maʼlumotlarni koʻrsatish kerakmi. Hozirda o’rnatilgan barcha fayl tizimlari ro’yxatini olish uchun foydalidir."
+
+msgid "Show CPU, Memory, Network, and Disk charts as smooth graphs using Bezier curves"
+msgstr "CPU, Xotira, Tarmoq va Disk diagrammalarini Bezier egri chiziqlari yordamida silliq grafiklar sifatida ko’rsating"
+
+msgid "If TRUE, system-monitor shows the CPU, Memory, Network, and Disk charts as smoothed graphs, otherwise as line charts."
+msgstr "Agar TRUE bo’lsa, tizim monitori protsessor, xotira, tarmoq va disk diagrammalarini tekislangan grafiklar, aks holda chiziqli diagrammalar sifatida ko’rsatadi."
+
+msgid "Show CPU chart as stacked area chart"
+msgstr "CPU diagrammasini yig’ilgan maydon diagrammasi sifatida ko’rsatish"
+
+msgid "If TRUE, system-monitor shows the CPU chart as a stacked area chart instead of a line chart."
+msgstr "Agar TRUE bo’lsa, tizim monitori protsessor diagrammasini chiziqli diagramma o’rniga yig’ilgan maydon diagrammasi sifatida ko’rsatadi."
+
+msgid "Show memory and swap in IEC"
+msgstr "Xotirani ko’rsatish va IECda almashtirish"
+
+msgid "Whether the Resources page writes memory and swap in binary units (KiB, MiB, GiB) rather than decimal ones (kB, MB, GB)."
+msgstr ""
+
+msgid "Show memory in logarithmic scale"
+msgstr "Xotirani logarifmik masshtabda ko‘rsatish"
+
+msgid "Whether the memory and swap graph is drawn on a logarithmic scale, so that a small use is seen beside a large whole."
+msgstr ""
+
+msgid "Show network traffic in bits"
+msgstr "Tarmoq trafigini bitlarda ko’rsatish"
+
+msgid "Whether the network's speeds are written in bits a second rather than bytes."
+msgstr ""
+
+msgid "Show network totals in bits"
+msgstr "Tarmoq yig’indisini bitlarda ko’rsatish"
+
+msgid "Whether the network's totals received and sent are written in bits rather than bytes."
+msgstr ""
+
+msgid "CPU colors"
+msgstr "CPU ranglari"
+
+msgid "The colour of each processor's line, in the processors' order, as CSS writes a colour; a processor beyond the list is drawn in the palette's colour for it."
+msgstr ""
+
+msgid "Default graph memory color"
+msgstr "Standart grafik xotira rangi"
+
+msgid "The colour of the memory's line, as CSS writes a colour."
+msgstr ""
+
+msgid "Default graph swap color"
+msgstr "Birlamchi grafik almashtirish rangi"
+
+msgid "The colour of the swap's line, as CSS writes a colour."
+msgstr ""
+
+msgid "Default graph incoming network traffic color"
+msgstr "Standart kiruvchi tarmoq trafigining rangi"
+
+msgid "The colour of the line of what the network received, as CSS writes a colour."
+msgstr ""
+
+msgid "Default graph outgoing network traffic color"
+msgstr "Birlamchi grafik chiquvchi tarmoq trafigining rangi"
+
+msgid "The colour of the line of what the network sent, as CSS writes a colour."
+msgstr ""
+
+msgid "Default graph disk read color"
+msgstr "Standart grafik diskni o’qish rangi"
+
+msgid "The colour of the line of what the disks read, as CSS writes a colour."
+msgstr ""
+
+msgid "Default graph disk write color"
+msgstr "Standart grafik disk yozish rangi"
+
+msgid "The colour of the line of what the disks wrote, as CSS writes a colour."
+msgstr ""
 
 msgid "Window width"
 msgstr ""
@@ -457,4 +909,46 @@ msgid "Window maximized"
 msgstr ""
 
 msgid "Whether the main window was maximised when it was last closed."
+msgstr ""
+
+msgid "Process view columns order"
+msgstr "Jarayonni ko’rish ustunlari tartibi"
+
+msgid "The columns the list of processes shows, in the order shown, each by its word: name, user, status, virtual-memory, resident-memory, writable-memory, shared-memory, cpu, cpu-time, started, nice, pid, security-context, command-line, memory, waiting-channel, control-group, disk-read-total, disk-write-total, disk-read, disk-write, priority."
+msgstr ""
+
+msgid "The columns' widths"
+msgstr ""
+
+msgid "The width in pixels of each column a person resized, by its word, written when the window closes; a column not named takes the width its content asks."
+msgstr ""
+
+msgid "Process view sort column"
+msgstr "Jarayon ko’rinishidagi saralash ustuni"
+
+msgid "The column the list of processes is sorted by, by its word."
+msgstr ""
+
+msgid "Process view sort order"
+msgstr "Jarayonni ko’rish ustunlari tartibi"
+
+msgid "Whether the list of processes is sorted from the largest value down."
+msgstr ""
+
+msgid "Disk view columns order"
+msgstr "Diskni ko’rish ustunlari tartibi"
+
+msgid "The columns the list of file systems shows, in the order shown, each by its word: device, directory, type, total, free, available, used."
+msgstr ""
+
+msgid "Disk view sort column"
+msgstr "Disk ko’rinishini saralash ustuni"
+
+msgid "The column the list of file systems is sorted by, by its word."
+msgstr ""
+
+msgid "Disk view sort order"
+msgstr "Diskni ko’rish tartibi"
+
+msgid "Whether the list of file systems is sorted from the largest value down."
 msgstr ""

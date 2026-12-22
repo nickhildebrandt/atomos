@@ -8,7 +8,8 @@
 //! sorts by its item's property, a string's by `gtk::StringSorter` and a
 //! size's by `gtk::NumericSorter`, as upstream's do (the rulebook, R4.3).
 //! Which file systems are listed is the model's to decide
-//! ([`atomos_system_monitor_model::file_systems::listed`]).
+//! ([`atomos_system_monitor_model::file_systems::listed`]). Which columns
+//! are shown, their order, widths and the sort are kept by [`Kept`].
 
 mod imp;
 
@@ -16,7 +17,11 @@ use adw::prelude::*;
 use adw::subclass::prelude::*;
 use atomos_system_monitor_model::file_systems::FileSystem as Value;
 
+use crate::columns::Kept;
 use crate::file_system::FileSystem;
+
+/// The prefix of the column chooser's actions, inserted on the window.
+pub const ACTIONS: &str = "file-systems";
 
 glib::wrapper! {
     /// The File Systems page.
@@ -38,6 +43,7 @@ impl FileSystemsPage {
             (&imp.directory_column, "directory", false),
             (&imp.type_column, "kind", false),
             (&imp.total_column, "total", true),
+            (&imp.free_column, "free", true),
             (&imp.available_column, "available", true),
             (&imp.used_column, "used", true),
         ];
@@ -54,8 +60,23 @@ impl FileSystemsPage {
             };
             column.set_sorter(Some(&order));
         }
-        imp.column_view
-            .sort_by_column(Some(&imp.directory_column), gtk::SortType::Ascending);
+    }
+
+    /// Keeps the columns in `settings`, the file systems' child schema;
+    /// the window inserts the chooser's actions under [`ACTIONS`].
+    #[must_use]
+    pub fn keep(&self, settings: gio::Settings) -> Kept {
+        let imp = self.imp();
+        let columns = vec![
+            ("device", imp.device_column.get()),
+            ("directory", imp.directory_column.get()),
+            ("type", imp.type_column.get()),
+            ("total", imp.total_column.get()),
+            ("free", imp.free_column.get()),
+            ("available", imp.available_column.get()),
+            ("used", imp.used_column.get()),
+        ];
+        Kept::new(&imp.column_view, settings, columns, &[], ACTIONS)
     }
 
     /// Lists `file_systems`, in place of those listed.

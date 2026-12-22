@@ -22,11 +22,127 @@ msgstr "Вид"
 msgid "Total"
 msgstr "Общо"
 
+msgid "Free"
+msgstr "Свободни"
+
 msgid "Available"
 msgstr "Налични"
 
 msgid "Used"
 msgstr "Използвани"
+
+msgid "Preferences"
+msgstr "Настройки"
+
+msgid "Resources"
+msgstr "Ресурси"
+
+msgid "Behavior"
+msgstr "Поведение"
+
+msgid "_Update Interval in Seconds"
+msgstr "_Интервал на обновяване в секунди"
+
+msgid "_Chart Data Points"
+msgstr "Из_чертаване на графики с данните"
+
+msgid "Memory and Swap"
+msgstr "Физическа/виртуална памет"
+
+msgid "Show Memory and Swap in IEC"
+msgstr "Двоични представки за физическата/виртуална памет"
+
+msgid "Network"
+msgstr "Мрежа"
+
+msgid "_Show Network Speed in Bits"
+msgstr "_Извеждане на скоростта на мрежата в битове"
+
+msgid "Show Network _Totals in Bits"
+msgstr "Извеждане на общо пренесените данни по мрежата в _битове"
+
+msgid "Processes"
+msgstr "Процеси"
+
+msgid "Enable _Smooth Refresh"
+msgstr "Включване на _гладко опресняване"
+
+msgid "Alert Before Ending or _Force Stopping Processes"
+msgstr "_Предупреждаване при прекратяване/принудително спиране на процес"
+
+msgid "_Divide CPU Usage by CPU Count"
+msgstr "_Разделяне на използването на процесорите на броя им"
+
+msgid "Show Memory in IEC"
+msgstr "Двоични представки за памет (IEC)"
+
+msgid "File Systems"
+msgstr "Файлови системи"
+
+msgid "Details"
+msgstr "Подробности"
+
+msgid "Process ID"
+msgstr "Ид. процес"
+
+msgid "User"
+msgstr "Потребител"
+
+msgid "Status"
+msgstr "Състояние"
+
+msgid "Started"
+msgstr "Стартиран на"
+
+msgid "Priority"
+msgstr "Приоритет"
+
+msgid "Usage"
+msgstr "Използване"
+
+msgid "CPU"
+msgstr "Процесори"
+
+msgid "Memory"
+msgstr "Памет"
+
+msgid "CPU Time"
+msgstr "Процесорно време"
+
+msgid "Virtual Memory"
+msgstr "Виртуална памет"
+
+msgid "Resident Memory"
+msgstr "Постоянна памет"
+
+msgid "Writable Memory"
+msgstr "Памет за запис"
+
+msgid "Shared Memory"
+msgstr "Споделена памет"
+
+msgid "Security Context"
+msgstr "Контекст на сигурността"
+
+msgid "Command Line"
+msgstr "Команден ред"
+
+#. xgettext: combined noun, the function the process is waiting in, see wchan ps(1)
+msgid "Waiting Channel"
+msgstr "Канал на изчакване"
+
+msgid "Control Group"
+msgstr "Контролирана група"
+
+msgid "_Properties"
+msgstr "_Информация"
+
+msgid "_Memory Maps"
+msgstr "_Карти на паметта"
+
+#. Translators: this means 'Files that are open' (open is not a verb here)
+msgid "_Open Files"
+msgstr "_Отворени файлове"
 
 msgid "_Pause…"
 msgstr "_Пауза…"
@@ -43,24 +159,6 @@ msgstr "_Принудително спиране…"
 msgid "Search processes and users"
 msgstr "Търсене на процеси и потребители"
 
-msgid "Name"
-msgstr "Име"
-
-msgid "CPU"
-msgstr "Процесори"
-
-msgid "ID"
-msgstr "ИдПр"
-
-msgid "Memory"
-msgstr "Памет"
-
-msgid "Disk Read"
-msgstr "Четене от диска"
-
-msgid "Disk Write"
-msgstr "Запис на диска"
-
 msgctxt "interface"
 msgid "_End Process…"
 msgstr "_Прекратяване на процес…"
@@ -68,14 +166,8 @@ msgstr "_Прекратяване на процес…"
 msgid "More Actions"
 msgstr "Още действия"
 
-msgid "Memory and Swap"
-msgstr "Физическа/виртуална памет"
-
 msgid "Swap"
 msgstr "Виртуална памет"
-
-msgid "Network"
-msgstr "Мрежа"
 
 msgid "Receiving"
 msgstr "Получаване"
@@ -112,6 +204,21 @@ msgstr "В_сички процеси"
 
 msgid "_My Processes"
 msgstr "М_ои процеси"
+
+msgid "Show _Dependencies"
+msgstr "Показване на _зависимостите"
+
+msgid "Draw Charts as S_mooth Graphs"
+msgstr "Показване на _гладка графика"
+
+msgid "_Draw CPU Chart as Stacked Area Chart"
+msgstr "_Показване на площна графика с наслагване за процесорите"
+
+msgid "Show Memory in Logarithmic Scale"
+msgstr "Извеждане на паметта в логаритмична ска̀ла"
+
+msgid "Show _All File Systems"
+msgstr "Показване на _всички файлови системи"
 
 msgid "_Refresh"
 msgstr "О_бновяване"
@@ -193,6 +300,91 @@ msgstr "Временното спиране на процеси (пауза) м�
 
 msgid "_Pause"
 msgstr "_Пауза"
+
+msgid "Name"
+msgstr "Име"
+
+msgid "Nice"
+msgstr "Приоритет (nice)"
+
+msgid "ID"
+msgstr "ИдПр"
+
+msgid "Disk Read Total"
+msgstr "Четене от диска — общо"
+
+msgid "Disk Write Total"
+msgstr "Запис на диска — общо"
+
+msgid "Disk Read"
+msgstr "Четене от диска"
+
+msgid "Disk Write"
+msgstr "Запис на диска"
+
+msgid "Running"
+msgstr "Работещ"
+
+msgid "Stopped"
+msgstr "Спрян"
+
+msgid "Zombie"
+msgstr "Зомби"
+
+msgid "Uninterruptible"
+msgstr "Непрекъсваем"
+
+msgid "Sleeping"
+msgstr "Спящ"
+
+msgid "Very High"
+msgstr "Много висок"
+
+msgid "High"
+msgstr "Висок"
+
+msgid "Normal"
+msgstr "Нормален"
+
+msgid "Low"
+msgstr "Нисък"
+
+msgid "Very Low"
+msgstr "Много нисък"
+
+msgid "file"
+msgstr "файл"
+
+msgid "pipe"
+msgstr "канал"
+
+msgid "IPv6 network connection"
+msgstr "мрежова свързаност по IPv6"
+
+msgid "IPv4 network connection"
+msgstr "мрежова свързаност по IPv4"
+
+msgid "local socket"
+msgstr "локално гнездо"
+
+msgid "unknown type"
+msgstr "неизвестен вид"
+
+#. xgettext: weeks, days
+msgid "%uw%ud"
+msgstr "%uw%ud"
+
+#. xgettext: days, hours (0 -> 23)
+msgid "%ud%02uh"
+msgstr "%ud%02uh"
+
+#. xgettext: hours (0 -> 23), minutes, seconds
+msgid "%u:%02u:%02u"
+msgstr "%u:%02u:%02u"
+
+#. xgettext: minutes, seconds, centiseconds
+msgid "%u:%02u.%02u"
+msgstr "%u:%02u.%02u"
 
 msgid "Keyboard Shortcuts"
 msgstr ""
@@ -318,6 +510,83 @@ msgstr "_Относно „Наблюдение на системата“"
 msgid "Print version information and exit"
 msgstr ""
 
+msgid "Show the Processes tab"
+msgstr "Показване на подпрозорец „Процеси“"
+
+msgid "Show the Resources tab"
+msgstr "Показване на подпрозорец „Ресурси“"
+
+msgid "Show the File Systems tab"
+msgstr "Показване на подпрозорец „Файлови системи“"
+
+msgid "Information Fields"
+msgstr "Полета с информация"
+
+#. Translators: process name and id
+msgid "%s (PID %u)"
+msgstr "%s (ИдПр %u)"
+
+msgid "The process has ended"
+msgstr ""
+
+#. Translators: %s is why the process cannot be read, as the system says it.
+msgid "The process cannot be read: %s"
+msgstr ""
+
+msgid "Memory Maps"
+msgstr "Карти на паметта"
+
+msgid "Filename"
+msgstr "Име на файл"
+
+#. virtual memory start
+msgid "VM Start"
+msgstr "Начало на ВП"
+
+#. virtual memory end
+msgid "VM End"
+msgstr "Край на ВП"
+
+#. virtual memory size
+msgid "VM Size"
+msgstr "Размер на ВП"
+
+msgid "Flags"
+msgstr "Флагове"
+
+#. virtual memory offset
+msgid "VM Offset"
+msgstr "Отместване на ВП"
+
+#. memory that has not been modified since it has been allocated
+msgid "Private Clean"
+msgstr "Несподелена чиста"
+
+#. memory that has been modified since it has been allocated
+msgid "Private Dirty"
+msgstr "Несподелена променена"
+
+#. shared memory that has not been modified since it has been allocated
+msgid "Shared Clean"
+msgstr "Споделена чиста"
+
+#. shared memory that has been modified since it has been allocated
+msgid "Shared Dirty"
+msgstr "Споделена променена"
+
+msgid "Inode"
+msgstr "I-възел"
+
+msgid "Open Files"
+msgstr "Отворени файлове"
+
+msgctxt "FD here means File Descriptor. Use a short translation if possible, and at most 2-3 characters"
+msgid "FD"
+msgstr "ФД"
+
+msgid "Object"
+msgstr "Обект"
+
 #. Translators: %d is the number of a processor, counted from one.
 msgid "CPU%d"
 msgstr "Процесор № %d"
@@ -336,6 +605,10 @@ msgstr "няма"
 #. Translators: %1$s is the size of the memory used, %2$s its percentage of the whole, %3$s the whole.
 msgid "%1$s (%2$s%%) of %3$s"
 msgstr ""
+
+#. Translators: color picker title, %s is CPU, Memory, Swap, Receiving, Sending
+msgid "Pick a Color for “%s”"
+msgstr "Избор на цвят за „%s“"
 
 msgid "_Close"
 msgstr "_Затваряне"
@@ -372,6 +645,22 @@ msgstr "Търсене"
 msgctxt "shortcuts dialog"
 msgid "Refresh"
 msgstr "Опресняване"
+
+msgctxt "shortcuts dialog"
+msgid "Dependencies"
+msgstr "Зависимости"
+
+msgctxt "shortcuts dialog"
+msgid "Properties"
+msgstr "Свойства"
+
+msgctxt "shortcuts dialog"
+msgid "Memory Maps"
+msgstr "Карти на паметта"
+
+msgctxt "shortcuts dialog"
+msgid "Open Files"
+msgstr "Отворени файлове"
 
 msgctxt "shortcuts dialog"
 msgid "Send Stop (Pause) Signal"
@@ -414,6 +703,10 @@ msgid "Open Menu"
 msgstr "Отваряне на менюто"
 
 msgctxt "shortcuts dialog"
+msgid "Preferences"
+msgstr "Настройки"
+
+msgctxt "shortcuts dialog"
 msgid "Keyboard Shortcuts"
 msgstr "Клавишни комбинации"
 
@@ -428,6 +721,21 @@ msgstr "Затваряне на прозореца"
 msgctxt "shortcuts dialog"
 msgid "Quit"
 msgstr "Спиране на програмата"
+
+msgid "Today %l∶%M %p"
+msgstr "Днес, %H:%M"
+
+msgid "Yesterday %l∶%M %p"
+msgstr "Вчера, %H:%M"
+
+msgid "%a %l∶%M %p"
+msgstr "%a %H:%M"
+
+msgid "%b %d %l∶%M %p"
+msgstr "%e %b %H:%M"
+
+msgid "%b %d %Y"
+msgstr "%e %b %Y"
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "Monitor;System;Process;CPU;Memory;Network;History;Usage;Performance;Task;Manager;Activity;"
@@ -448,8 +756,152 @@ msgstr "Разделът „Ресурси“ дава общ изглед ка�
 msgid "Saves the currently viewed tab"
 msgstr "Запазване на текущия подпрозорец"
 
+msgid "The page the window shows when it opens: resources, processes or disks (the file systems). A page the command line asks for is shown without being saved here."
+msgstr ""
+
 msgid "Determines which processes to show."
 msgstr "Определяне кои процеси да се показват."
+
+msgid "Every process (all), the person's own (user), or those that ran since the last update (active)."
+msgstr ""
+
+msgid "Show process dependencies in tree form"
+msgstr "Показване на зависимостите на процес чрез дървовиден изглед"
+
+msgid "Whether the processes are listed as a tree, each under the process that started it, rather than as a flat list."
+msgstr ""
+
+msgid "Solaris mode for CPU percentage"
+msgstr "Режим на Solaris за процентите на процесорите"
+
+msgid "If TRUE, system-monitor operates in “Solaris mode” where a task’s CPU usage is divided by the total number of CPUs. Otherwise, it operates in “Irix mode”."
+msgstr "Ако е истина, system-monitor работи в режим на Solaris, в който използването на процесора от задача се дели на общия брой процесори. В противен случай се работи в режим на Irix."
+
+msgid "Show memory in IEC"
+msgstr "Двоични представки за количеството памет (IEC)"
+
+msgid "Whether the processes' memory is written in binary units (KiB, MiB, GiB) rather than decimal ones (kB, MB, GB)."
+msgstr ""
+
+msgid "Enable/Disable smooth refresh"
+msgstr "Включване/изключване на гладкото опресняване"
+
+msgid "Whether the processes' update interval grows, up to twice the one set, while updating them takes the System Monitor more than a fifth of a processor, and shrinks back once it does not."
+msgstr ""
+
+msgid "Show warning dialog when killing processes"
+msgstr "Показване на предупреждение при убиване на процес"
+
+msgid "Whether ending or force stopping processes asks first."
+msgstr ""
+
+msgid "Time in milliseconds between updates of the process view"
+msgstr "Време в милисекунди между интервалите за обновяване на списъка с процеси"
+
+msgid "How often the list of processes is read anew, in milliseconds."
+msgstr ""
+
+msgid "Time in milliseconds between updates of the graphs"
+msgstr "Време в милисекунди между интервалите за обновяване на графиките"
+
+msgid "How often the graphs take a point, in milliseconds."
+msgstr ""
+
+msgid "Time in milliseconds between updates of the devices list"
+msgstr "Време в милисекунди между интервалите за обновяване на списъка с устройства"
+
+msgid "How often the list of file systems is read anew, in milliseconds."
+msgstr ""
+
+msgid "Time amount of data points in the resource graphs"
+msgstr "Интервал време за данните в графиките на ресурси"
+
+msgid "How many points each graph holds: its width in updates."
+msgstr ""
+
+msgid "Whether information about all file systems should be displayed"
+msgstr "Дали да се показва информация за всички файлови системи"
+
+msgid "Whether to display information about all file systems (including types like “autofs” and “procfs”). Useful for getting a list of all currently mounted file systems."
+msgstr "Дали да се показва информация за всички файлови системи — това включва и служебните „autofs“ и „procfs“. Тази настройка е полезна, ако искате да получите списък с всички монтирани файлови системи."
+
+msgid "Show CPU, Memory, Network, and Disk charts as smooth graphs using Bezier curves"
+msgstr "Показване на гладка графика чрез криви на Безие за процесорите, паметта, мрежата, и дисковете"
+
+msgid "If TRUE, system-monitor shows the CPU, Memory, Network, and Disk charts as smoothed graphs, otherwise as line charts."
+msgstr "Ако е зададено, „Наблюдение на системата“ ще показва гладка графика, вместо площна, за процесорите, паметта, мрежата, и дисковете."
+
+msgid "Show CPU chart as stacked area chart"
+msgstr "Показване на площна графика с наслагване за процесорите"
+
+msgid "If TRUE, system-monitor shows the CPU chart as a stacked area chart instead of a line chart."
+msgstr "Ако е отбелязано, „Наблюдение на системата“ ще показва площна графика с наслагване за процесорите."
+
+msgid "Show memory and swap in IEC"
+msgstr "Двоични представки за единиците за физическа/виртуална памет"
+
+msgid "Whether the Resources page writes memory and swap in binary units (KiB, MiB, GiB) rather than decimal ones (kB, MB, GB)."
+msgstr ""
+
+msgid "Show memory in logarithmic scale"
+msgstr "Извеждане на паметта в логаритмична ска̀ла"
+
+msgid "Whether the memory and swap graph is drawn on a logarithmic scale, so that a small use is seen beside a large whole."
+msgstr ""
+
+msgid "Show network traffic in bits"
+msgstr "Извеждане на пренесените данни по мрежата в битове"
+
+msgid "Whether the network's speeds are written in bits a second rather than bytes."
+msgstr ""
+
+msgid "Show network totals in bits"
+msgstr "Извеждане на общо пренесените данни по мрежата в битове"
+
+msgid "Whether the network's totals received and sent are written in bits rather than bytes."
+msgstr ""
+
+msgid "CPU colors"
+msgstr "Цветове на процесорите"
+
+msgid "The colour of each processor's line, in the processors' order, as CSS writes a colour; a processor beyond the list is drawn in the palette's colour for it."
+msgstr ""
+
+msgid "Default graph memory color"
+msgstr "Стандартен цвят на графиката за паметта"
+
+msgid "The colour of the memory's line, as CSS writes a colour."
+msgstr ""
+
+msgid "Default graph swap color"
+msgstr "Стандартен цвят на графиката за виртуалната памет"
+
+msgid "The colour of the swap's line, as CSS writes a colour."
+msgstr ""
+
+msgid "Default graph incoming network traffic color"
+msgstr "Стандартен цвят на графиката за входящия трафик"
+
+msgid "The colour of the line of what the network received, as CSS writes a colour."
+msgstr ""
+
+msgid "Default graph outgoing network traffic color"
+msgstr "Стандартен цвят на графиката за изходящия трафик"
+
+msgid "The colour of the line of what the network sent, as CSS writes a colour."
+msgstr ""
+
+msgid "Default graph disk read color"
+msgstr "Стандартен цвят на графиката за четене от диска"
+
+msgid "The colour of the line of what the disks read, as CSS writes a colour."
+msgstr ""
+
+msgid "Default graph disk write color"
+msgstr "Стандартен цвят на графиката за запис на диска"
+
+msgid "The colour of the line of what the disks wrote, as CSS writes a colour."
+msgstr ""
 
 msgid "Window width"
 msgstr ""
@@ -467,4 +919,46 @@ msgid "Window maximized"
 msgstr ""
 
 msgid "Whether the main window was maximised when it was last closed."
+msgstr ""
+
+msgid "Process view columns order"
+msgstr "Ред на колоните за процесите"
+
+msgid "The columns the list of processes shows, in the order shown, each by its word: name, user, status, virtual-memory, resident-memory, writable-memory, shared-memory, cpu, cpu-time, started, nice, pid, security-context, command-line, memory, waiting-channel, control-group, disk-read-total, disk-write-total, disk-read, disk-write, priority."
+msgstr ""
+
+msgid "The columns' widths"
+msgstr ""
+
+msgid "The width in pixels of each column a person resized, by its word, written when the window closes; a column not named takes the width its content asks."
+msgstr ""
+
+msgid "Process view sort column"
+msgstr "Колона за подреждане на процесите"
+
+msgid "The column the list of processes is sorted by, by its word."
+msgstr ""
+
+msgid "Process view sort order"
+msgstr "Ред за подреждане на процесите"
+
+msgid "Whether the list of processes is sorted from the largest value down."
+msgstr ""
+
+msgid "Disk view columns order"
+msgstr "Подредба на колоните при дисковете"
+
+msgid "The columns the list of file systems shows, in the order shown, each by its word: device, directory, type, total, free, available, used."
+msgstr ""
+
+msgid "Disk view sort column"
+msgstr "Колона за подреждане при дисковете"
+
+msgid "The column the list of file systems is sorted by, by its word."
+msgstr ""
+
+msgid "Disk view sort order"
+msgstr "Ред за подреждане при дисковете"
+
+msgid "Whether the list of file systems is sorted from the largest value down."
 msgstr ""

@@ -22,11 +22,127 @@ msgstr "Type"
 msgid "Total"
 msgstr "I alt"
 
+msgid "Free"
+msgstr "Ledig"
+
 msgid "Available"
 msgstr "Tilgængelig"
 
 msgid "Used"
 msgstr "Benyttet"
+
+msgid "Preferences"
+msgstr "Indstillinger"
+
+msgid "Resources"
+msgstr "Ressourcer"
+
+msgid "Behavior"
+msgstr "Opførsel"
+
+msgid "_Update Interval in Seconds"
+msgstr "_Opdateringsinterval i sekunder"
+
+msgid "_Chart Data Points"
+msgstr "_Datapunkter for diagram"
+
+msgid "Memory and Swap"
+msgstr "Hukommelse og swap"
+
+msgid "Show Memory and Swap in IEC"
+msgstr "Vis hukommelse og swap i IEC"
+
+msgid "Network"
+msgstr "Netværk"
+
+msgid "_Show Network Speed in Bits"
+msgstr "_Vis netværkshastighed i bit"
+
+msgid "Show Network _Totals in Bits"
+msgstr "Vis _samlet netværk i bit"
+
+msgid "Processes"
+msgstr "Processer"
+
+msgid "Enable _Smooth Refresh"
+msgstr "Aktivér _blød opdatering"
+
+msgid "Alert Before Ending or _Force Stopping Processes"
+msgstr "Advar ved afslutning eller _tvungen standsning af processer"
+
+msgid "_Divide CPU Usage by CPU Count"
+msgstr "_Divider CPU-forbrug med CPU-antal"
+
+msgid "Show Memory in IEC"
+msgstr "Vis hukommelse i IEC"
+
+msgid "File Systems"
+msgstr "Filsystemer"
+
+msgid "Details"
+msgstr "Detaljer"
+
+msgid "Process ID"
+msgstr "Proces-id"
+
+msgid "User"
+msgstr "Bruger"
+
+msgid "Status"
+msgstr "Status"
+
+msgid "Started"
+msgstr "Startet"
+
+msgid "Priority"
+msgstr "Prioritet"
+
+msgid "Usage"
+msgstr "Brug"
+
+msgid "CPU"
+msgstr "CPU"
+
+msgid "Memory"
+msgstr "Hukommelse"
+
+msgid "CPU Time"
+msgstr "CPU-tid"
+
+msgid "Virtual Memory"
+msgstr "Virtuel hukommelse"
+
+msgid "Resident Memory"
+msgstr "Resident hukommelse"
+
+msgid "Writable Memory"
+msgstr "Skrivbar hukommelse"
+
+msgid "Shared Memory"
+msgstr "Delt hukommelse"
+
+msgid "Security Context"
+msgstr "Sikkerhedskontekst"
+
+msgid "Command Line"
+msgstr "Kommandolinje"
+
+#. xgettext: combined noun, the function the process is waiting in, see wchan ps(1)
+msgid "Waiting Channel"
+msgstr "Ventekanal"
+
+msgid "Control Group"
+msgstr "Styringsgruppe"
+
+msgid "_Properties"
+msgstr "_Egenskaber"
+
+msgid "_Memory Maps"
+msgstr "_Hukommelsesområder"
+
+#. Translators: this means 'Files that are open' (open is not a verb here)
+msgid "_Open Files"
+msgstr "_Åbne filer"
 
 msgid "_Pause…"
 msgstr "_Pause …"
@@ -43,24 +159,6 @@ msgstr "_Tving til at standse …"
 msgid "Search processes and users"
 msgstr "Søg i processer og brugere"
 
-msgid "Name"
-msgstr "Navn"
-
-msgid "CPU"
-msgstr "CPU"
-
-msgid "ID"
-msgstr "Id"
-
-msgid "Memory"
-msgstr "Hukommelse"
-
-msgid "Disk Read"
-msgstr "Disklæsning"
-
-msgid "Disk Write"
-msgstr "Diskskrivning"
-
 msgctxt "interface"
 msgid "_End Process…"
 msgstr "_Afslut proces …"
@@ -68,14 +166,8 @@ msgstr "_Afslut proces …"
 msgid "More Actions"
 msgstr "Flere handlinger"
 
-msgid "Memory and Swap"
-msgstr "Hukommelse og swap"
-
 msgid "Swap"
 msgstr "Swap"
-
-msgid "Network"
-msgstr "Netværk"
 
 msgid "Receiving"
 msgstr "Modtager"
@@ -112,6 +204,21 @@ msgstr "Alle pro_cesser"
 
 msgid "_My Processes"
 msgstr "_Mine processer"
+
+msgid "Show _Dependencies"
+msgstr "_Vis afhængigheder"
+
+msgid "Draw Charts as S_mooth Graphs"
+msgstr "Tegn diagrammer som _bløde grafer"
+
+msgid "_Draw CPU Chart as Stacked Area Chart"
+msgstr "_Tegn CPU-diagram som stablet områdediagram"
+
+msgid "Show Memory in Logarithmic Scale"
+msgstr "Vis hukommelse i logaritmisk skala"
+
+msgid "Show _All File Systems"
+msgstr "Vis _alle filsystemer"
 
 msgid "_Refresh"
 msgstr "_Genopfrisk"
@@ -193,6 +300,91 @@ msgstr "Standsning af en proces (pause) kan medføre tab af data, nedbrud og sys
 
 msgid "_Pause"
 msgstr "_Pause"
+
+msgid "Name"
+msgstr "Navn"
+
+msgid "Nice"
+msgstr "Nice"
+
+msgid "ID"
+msgstr "Id"
+
+msgid "Disk Read Total"
+msgstr "Disklæsning i alt"
+
+msgid "Disk Write Total"
+msgstr "Diskskrivning i alt"
+
+msgid "Disk Read"
+msgstr "Disklæsning"
+
+msgid "Disk Write"
+msgstr "Diskskrivning"
+
+msgid "Running"
+msgstr "Kører"
+
+msgid "Stopped"
+msgstr "Standset"
+
+msgid "Zombie"
+msgstr "Zombie"
+
+msgid "Uninterruptible"
+msgstr "Uafbrydelig"
+
+msgid "Sleeping"
+msgstr "Sover"
+
+msgid "Very High"
+msgstr "Meget høj"
+
+msgid "High"
+msgstr "Høj"
+
+msgid "Normal"
+msgstr "Normal"
+
+msgid "Low"
+msgstr "Lav"
+
+msgid "Very Low"
+msgstr "Meget lav"
+
+msgid "file"
+msgstr "fil"
+
+msgid "pipe"
+msgstr "dataledning"
+
+msgid "IPv6 network connection"
+msgstr "IPv6-netværksforbindelse"
+
+msgid "IPv4 network connection"
+msgstr "IPv4-netværksforbindelse"
+
+msgid "local socket"
+msgstr "lokal sokkel"
+
+msgid "unknown type"
+msgstr "ukendt type"
+
+#. xgettext: weeks, days
+msgid "%uw%ud"
+msgstr "%uu%ud"
+
+#. xgettext: days, hours (0 -> 23)
+msgid "%ud%02uh"
+msgstr "%ud%02ut"
+
+#. xgettext: hours (0 -> 23), minutes, seconds
+msgid "%u:%02u:%02u"
+msgstr "%u:%02u:%02u"
+
+#. xgettext: minutes, seconds, centiseconds
+msgid "%u:%02u.%02u"
+msgstr "%u:%02u,%02u"
 
 msgid "Keyboard Shortcuts"
 msgstr ""
@@ -319,6 +511,83 @@ msgstr "_Om Systemovervågning"
 msgid "Print version information and exit"
 msgstr ""
 
+msgid "Show the Processes tab"
+msgstr "Vis fanebladet Processer"
+
+msgid "Show the Resources tab"
+msgstr "Vis fanebladet Ressourcer"
+
+msgid "Show the File Systems tab"
+msgstr "Vis fanebladet Filsystemer"
+
+msgid "Information Fields"
+msgstr "Informationsfelter"
+
+#. Translators: process name and id
+msgid "%s (PID %u)"
+msgstr "%s (PID %u)"
+
+msgid "The process has ended"
+msgstr ""
+
+#. Translators: %s is why the process cannot be read, as the system says it.
+msgid "The process cannot be read: %s"
+msgstr ""
+
+msgid "Memory Maps"
+msgstr "Hukommelsesområder"
+
+msgid "Filename"
+msgstr "Filnavn"
+
+#. virtual memory start
+msgid "VM Start"
+msgstr "V. huk. start"
+
+#. virtual memory end
+msgid "VM End"
+msgstr "V. huk. slut"
+
+#. virtual memory size
+msgid "VM Size"
+msgstr "V. huk.-størrelse"
+
+msgid "Flags"
+msgstr "Flag"
+
+#. virtual memory offset
+msgid "VM Offset"
+msgstr "V. huk.-forskydning"
+
+#. memory that has not been modified since it has been allocated
+msgid "Private Clean"
+msgstr "Privat ren"
+
+#. memory that has been modified since it has been allocated
+msgid "Private Dirty"
+msgstr "Privat snavset"
+
+#. shared memory that has not been modified since it has been allocated
+msgid "Shared Clean"
+msgstr "Delt ren"
+
+#. shared memory that has been modified since it has been allocated
+msgid "Shared Dirty"
+msgstr "Delt snavset"
+
+msgid "Inode"
+msgstr "Inode"
+
+msgid "Open Files"
+msgstr "Åbne filer"
+
+msgctxt "FD here means File Descriptor. Use a short translation if possible, and at most 2-3 characters"
+msgid "FD"
+msgstr "FD"
+
+msgid "Object"
+msgstr "Objekt"
+
 #. Translators: %d is the number of a processor, counted from one.
 msgid "CPU%d"
 msgstr "CPU%d"
@@ -337,6 +606,10 @@ msgstr "ikke tilgængelig"
 #. Translators: %1$s is the size of the memory used, %2$s its percentage of the whole, %3$s the whole.
 msgid "%1$s (%2$s%%) of %3$s"
 msgstr ""
+
+#. Translators: color picker title, %s is CPU, Memory, Swap, Receiving, Sending
+msgid "Pick a Color for “%s”"
+msgstr "Vælg en farve for “%s”"
 
 msgid "_Close"
 msgstr "_Luk"
@@ -373,6 +646,22 @@ msgstr "Søg"
 msgctxt "shortcuts dialog"
 msgid "Refresh"
 msgstr "Genopfrisk"
+
+msgctxt "shortcuts dialog"
+msgid "Dependencies"
+msgstr "Afhængigheder"
+
+msgctxt "shortcuts dialog"
+msgid "Properties"
+msgstr "Egenskaber"
+
+msgctxt "shortcuts dialog"
+msgid "Memory Maps"
+msgstr "Hukommelsesområder"
+
+msgctxt "shortcuts dialog"
+msgid "Open Files"
+msgstr "Åbn filer"
 
 msgctxt "shortcuts dialog"
 msgid "Send Stop (Pause) Signal"
@@ -415,6 +704,10 @@ msgid "Open Menu"
 msgstr "Åbn menu"
 
 msgctxt "shortcuts dialog"
+msgid "Preferences"
+msgstr "Indstillinger"
+
+msgctxt "shortcuts dialog"
 msgid "Keyboard Shortcuts"
 msgstr "Tastaturgenveje"
 
@@ -429,6 +722,21 @@ msgstr "Luk vindue"
 msgctxt "shortcuts dialog"
 msgid "Quit"
 msgstr "Afslut"
+
+msgid "Today %l∶%M %p"
+msgstr "I dag %H∶%M"
+
+msgid "Yesterday %l∶%M %p"
+msgstr "I går %H∶%M"
+
+msgid "%a %l∶%M %p"
+msgstr "%a %H∶%M"
+
+msgid "%b %d %l∶%M %p"
+msgstr "%d. %b %H∶%M"
+
+msgid "%b %d %Y"
+msgstr "%d. %b %Y"
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "Monitor;System;Process;CPU;Memory;Network;History;Usage;Performance;Task;Manager;Activity;"
@@ -449,8 +757,152 @@ msgstr "Ressourcegraferne giver dig nemt et hurtigt overblik over, hvad der fore
 msgid "Saves the currently viewed tab"
 msgstr "Gemmer det aktuelt viste faneblad"
 
+msgid "The page the window shows when it opens: resources, processes or disks (the file systems). A page the command line asks for is shown without being saved here."
+msgstr ""
+
 msgid "Determines which processes to show."
 msgstr "Afgør hvilke processer der skal vises."
+
+msgid "Every process (all), the person's own (user), or those that ran since the last update (active)."
+msgstr ""
+
+msgid "Show process dependencies in tree form"
+msgstr "Vis procesafhængigheder som et træ"
+
+msgid "Whether the processes are listed as a tree, each under the process that started it, rather than as a flat list."
+msgstr ""
+
+msgid "Solaris mode for CPU percentage"
+msgstr "Solaris-tilstand for processorforbrug"
+
+msgid "If TRUE, system-monitor operates in “Solaris mode” where a task’s CPU usage is divided by the total number of CPUs. Otherwise, it operates in “Irix mode”."
+msgstr "Hvis SAND, kører systemovervågning i “Solaris-tilstand”, hvor et jobs processorforbrug divideres med det samlede antal processorer. Ellers køres i “Irix-tilstand”."
+
+msgid "Show memory in IEC"
+msgstr "Vis hukommelse i IEC"
+
+msgid "Whether the processes' memory is written in binary units (KiB, MiB, GiB) rather than decimal ones (kB, MB, GB)."
+msgstr ""
+
+msgid "Enable/Disable smooth refresh"
+msgstr "Aktivér/deaktivér blød opdatering"
+
+msgid "Whether the processes' update interval grows, up to twice the one set, while updating them takes the System Monitor more than a fifth of a processor, and shrinks back once it does not."
+msgstr ""
+
+msgid "Show warning dialog when killing processes"
+msgstr "Vis advarselsdialog ved terminering af processer"
+
+msgid "Whether ending or force stopping processes asks first."
+msgstr ""
+
+msgid "Time in milliseconds between updates of the process view"
+msgstr "Tid i millisekunder mellem opdateringer af proceslisten"
+
+msgid "How often the list of processes is read anew, in milliseconds."
+msgstr ""
+
+msgid "Time in milliseconds between updates of the graphs"
+msgstr "Tid i millisekunder mellem opdateringer af graferne"
+
+msgid "How often the graphs take a point, in milliseconds."
+msgstr ""
+
+msgid "Time in milliseconds between updates of the devices list"
+msgstr "Tid i millisekunder mellem opdateringer af listen med enheder"
+
+msgid "How often the list of file systems is read anew, in milliseconds."
+msgstr ""
+
+msgid "Time amount of data points in the resource graphs"
+msgstr "Mængden af tid for datapunkter i ressourcegraferne"
+
+msgid "How many points each graph holds: its width in updates."
+msgstr ""
+
+msgid "Whether information about all file systems should be displayed"
+msgstr "Om der skal vises information om alle filsystemer"
+
+msgid "Whether to display information about all file systems (including types like “autofs” and “procfs”). Useful for getting a list of all currently mounted file systems."
+msgstr "Om der skal vises information om alle filsystemer (dette inkluderer filsystemer som “autofs” og “procfs”). Dette er nyttigt hvis der ønskes en liste over alle monterede filsystemer."
+
+msgid "Show CPU, Memory, Network, and Disk charts as smooth graphs using Bezier curves"
+msgstr "Vis CPU-, hukommelses-, netværks- og diskdiagrammer som bløde grafer, der bruger Bézierkurver"
+
+msgid "If TRUE, system-monitor shows the CPU, Memory, Network, and Disk charts as smoothed graphs, otherwise as line charts."
+msgstr "Hvis SAND, viser systemovervågning CPU-, hukommelses-, netværks- og diskdiagrammerne som bløde grafer, ellers som linjediagrammer."
+
+msgid "Show CPU chart as stacked area chart"
+msgstr "Vis CPU-diagram som stablet områdediagram"
+
+msgid "If TRUE, system-monitor shows the CPU chart as a stacked area chart instead of a line chart."
+msgstr "Hvis SAND, viser systemovervågning CPU-diagrammet som et stablet områdediagram i stedet for en linjegraf."
+
+msgid "Show memory and swap in IEC"
+msgstr "Vis hukommelse og swap i IEC"
+
+msgid "Whether the Resources page writes memory and swap in binary units (KiB, MiB, GiB) rather than decimal ones (kB, MB, GB)."
+msgstr ""
+
+msgid "Show memory in logarithmic scale"
+msgstr "Vis hukommelse i logaritmisk skala"
+
+msgid "Whether the memory and swap graph is drawn on a logarithmic scale, so that a small use is seen beside a large whole."
+msgstr ""
+
+msgid "Show network traffic in bits"
+msgstr "Vis netværkstrafik i bit"
+
+msgid "Whether the network's speeds are written in bits a second rather than bytes."
+msgstr ""
+
+msgid "Show network totals in bits"
+msgstr "Vis samlet netværk i bit"
+
+msgid "Whether the network's totals received and sent are written in bits rather than bytes."
+msgstr ""
+
+msgid "CPU colors"
+msgstr "CPU-farver"
+
+msgid "The colour of each processor's line, in the processors' order, as CSS writes a colour; a processor beyond the list is drawn in the palette's colour for it."
+msgstr ""
+
+msgid "Default graph memory color"
+msgstr "Standardfarve for hukommelsesgraf"
+
+msgid "The colour of the memory's line, as CSS writes a colour."
+msgstr ""
+
+msgid "Default graph swap color"
+msgstr "Standardfarve for swapgraf"
+
+msgid "The colour of the swap's line, as CSS writes a colour."
+msgstr ""
+
+msgid "Default graph incoming network traffic color"
+msgstr "Standardfarve for indgående trafik på netværksgraf"
+
+msgid "The colour of the line of what the network received, as CSS writes a colour."
+msgstr ""
+
+msgid "Default graph outgoing network traffic color"
+msgstr "Standardfarve for udgående trafik på netværksgraf"
+
+msgid "The colour of the line of what the network sent, as CSS writes a colour."
+msgstr ""
+
+msgid "Default graph disk read color"
+msgstr "Standardfarve for disklæsning i graf"
+
+msgid "The colour of the line of what the disks read, as CSS writes a colour."
+msgstr ""
+
+msgid "Default graph disk write color"
+msgstr "Standardfarve for diskskrivning i graf"
+
+msgid "The colour of the line of what the disks wrote, as CSS writes a colour."
+msgstr ""
 
 msgid "Window width"
 msgstr ""
@@ -468,4 +920,46 @@ msgid "Window maximized"
 msgstr ""
 
 msgid "Whether the main window was maximised when it was last closed."
+msgstr ""
+
+msgid "Process view columns order"
+msgstr "Kolonnerækkefølge for proceslisten"
+
+msgid "The columns the list of processes shows, in the order shown, each by its word: name, user, status, virtual-memory, resident-memory, writable-memory, shared-memory, cpu, cpu-time, started, nice, pid, security-context, command-line, memory, waiting-channel, control-group, disk-read-total, disk-write-total, disk-read, disk-write, priority."
+msgstr ""
+
+msgid "The columns' widths"
+msgstr ""
+
+msgid "The width in pixels of each column a person resized, by its word, written when the window closes; a column not named takes the width its content asks."
+msgstr ""
+
+msgid "Process view sort column"
+msgstr "Sorteringskolonne for proceslisten"
+
+msgid "The column the list of processes is sorted by, by its word."
+msgstr ""
+
+msgid "Process view sort order"
+msgstr "Sorteringsrækkefølge for proceslisten"
+
+msgid "Whether the list of processes is sorted from the largest value down."
+msgstr ""
+
+msgid "Disk view columns order"
+msgstr "Kolonnerækkefølge for diskvisning"
+
+msgid "The columns the list of file systems shows, in the order shown, each by its word: device, directory, type, total, free, available, used."
+msgstr ""
+
+msgid "Disk view sort column"
+msgstr "Sorteringskolonne for diskvisning"
+
+msgid "The column the list of file systems is sorted by, by its word."
+msgstr ""
+
+msgid "Disk view sort order"
+msgstr "Sorteringsrækkefølge for diskvisning"
+
+msgid "Whether the list of file systems is sorted from the largest value down."
 msgstr ""

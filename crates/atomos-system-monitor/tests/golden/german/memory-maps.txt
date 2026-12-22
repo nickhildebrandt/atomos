@@ -1,0 +1,160 @@
+Dialog AtomosSystemMonitorProcessListing [named]
+  Generic AdwBreakpointBin
+    Generic AdwFloatingSheet
+      Generic GtkWindowHandle
+      Generic AdwGizmo
+        Generic AdwBreakpointBin
+          Group AdwToolbarView
+            Generic GtkScrolledWindow
+              TreeGrid GtkColumnView
+                Row GtkColumnViewRowWidget
+                  ColumnHeader GtkColumnViewTitle
+                    Generic GtkBox
+                      Label GtkLabel "Dateiname" [named]
+                      Generic GtkBuiltinIcon
+                  ColumnHeader GtkColumnViewTitle
+                    Generic GtkBox
+                      Label GtkLabel "VM-Beginn" [named]
+                      Generic GtkBuiltinIcon
+                  ColumnHeader GtkColumnViewTitle
+                    Generic GtkBox
+                      Label GtkLabel "VM-Ende" [named]
+                      Generic GtkBuiltinIcon
+                  ColumnHeader GtkColumnViewTitle
+                    Generic GtkBox
+                      Label GtkLabel "VM-Gr\u{f6}\u{df}e" [named]
+                      Generic GtkBuiltinIcon
+                  ColumnHeader GtkColumnViewTitle
+                    Generic GtkBox
+                      Label GtkLabel "Optionen" [named]
+                      Generic GtkBuiltinIcon
+                  ColumnHeader GtkColumnViewTitle
+                    Generic GtkBox
+                      Label GtkLabel "VM-Versatz" [named]
+                      Generic GtkBuiltinIcon
+                  ColumnHeader GtkColumnViewTitle
+                    Generic GtkBox
+                      Label GtkLabel "Privat \u{2013} unver\u{e4}ndert" [named]
+                      Generic GtkBuiltinIcon
+                  ColumnHeader GtkColumnViewTitle
+                    Generic GtkBox
+                      Label GtkLabel "Privat \u{2013} ver\u{e4}ndert" [named]
+                      Generic GtkBuiltinIcon
+                  ColumnHeader GtkColumnViewTitle
+                    Generic GtkBox
+                      Label GtkLabel "Gemeinsam \u{2013} unver\u{e4}ndert" [named]
+                      Generic GtkBuiltinIcon
+                  ColumnHeader GtkColumnViewTitle
+                    Generic GtkBox
+                      Label GtkLabel "Gemeinsam \u{2013} ver\u{e4}ndert" [named]
+                      Generic GtkBuiltinIcon
+                  ColumnHeader GtkColumnViewTitle
+                    Generic GtkBox
+                      Label GtkLabel "Ger\u{e4}t" [named]
+                      Generic GtkBuiltinIcon
+                  ColumnHeader GtkColumnViewTitle
+                    Generic GtkBox
+                      Label GtkLabel "Inode" [named]
+                      Generic GtkBuiltinIcon
+                List GtkColumnListView
+                  Row GtkColumnViewRowWidget
+                    GridCell GtkColumnViewCellWidget
+                      Label GtkLabel "/usr/bin/firefox" [named]
+                    GridCell GtkColumnViewCellWidget
+                      Label GtkLabel "0000555555554000" [named]
+                    GridCell GtkColumnViewCellWidget
+                      Label GtkLabel "0000555555564000" [named]
+                    GridCell GtkColumnViewCellWidget
+                      Label GtkLabel "64.0\u{a0}KiB" [named]
+                    GridCell GtkColumnViewCellWidget
+                      Label GtkLabel "r-xp" [named]
+                    GridCell GtkColumnViewCellWidget
+                      Label GtkLabel "0000000000000000" [named]
+                    GridCell GtkColumnViewCellWidget
+                      Label GtkLabel "8.0\u{a0}KiB" [named]
+                    GridCell GtkColumnViewCellWidget
+                      Label GtkLabel "0 bytes" [named]
+                    GridCell GtkColumnViewCellWidget
+                      Label GtkLabel "4.0\u{a0}KiB" [named]
+                    GridCell GtkColumnViewCellWidget
+                      Label GtkLabel "0 bytes" [named]
+                    GridCell GtkColumnViewCellWidget
+                      Label GtkLabel "103:02" [named]
+                    GridCell GtkColumnViewCellWidget
+                      Label GtkLabel "393224" [named]
+                  Row GtkColumnViewRowWidget
+                    GridCell GtkColumnViewCellWidget
+                      Label GtkLabel ""
+                    GridCell GtkColumnViewCellWidget
+                      Label GtkLabel "00007f0000000000" [named]
+                    GridCell GtkColumnViewCellWidget
+                      Label GtkLabel "00007f0000040000" [named]
+                    GridCell GtkColumnViewCellWidget
+                      Label GtkLabel "256.0\u{a0}KiB" [named]
+                    GridCell GtkColumnViewCellWidget
+                      Label GtkLabel "rw-p" [named]
+                    GridCell GtkColumnViewCellWidget
+                      Label GtkLabel "0000000000000000" [named]
+                    GridCell GtkColumnViewCellWidget
+                      Label GtkLabel "8.0\u{a0}KiB" [named]
+                    GridCell GtkColumnViewCellWidget
+                      Label GtkLabel "8.0\u{a0}KiB" [named]
+                    GridCell GtkColumnViewCellWidget
+                      Label GtkLabel "4.0\u{a0}KiB" [named]
+                    GridCell GtkColumnViewCellWidget
+                      Label GtkLabel "0 bytes" [named]
+                    GridCell GtkColumnViewCellWidget
+                      Label GtkLabel "103:02" [named]
+                    GridCell GtkColumnViewCellWidget
+                      Label GtkLabel "0" [named]
+                  Row GtkColumnViewRowWidget
+                    GridCell GtkColumnViewCellWidget
+                      Label GtkLabel "/usr/lib/x86_64-linux-gnu/libc.so.6" [named]
+                    GridCell GtkColumnViewCellWidget
+                      Label GtkLabel "00007ffff7a00000" [named]
+                    GridCell GtkColumnViewCellWidget
+                      Label GtkLabel "00007ffff7a04000" [named]
+                    GridCell GtkColumnViewCellWidget
+                      Label GtkLabel "16.0\u{a0}KiB" [named]
+                    GridCell GtkColumnViewCellWidget
+                      Label GtkLabel "r--p" [named]
+                    GridCell GtkColumnViewCellWidget
+                      Label GtkLabel "0000000000000000" [named]
+                    GridCell GtkColumnViewCellWidget
+                      Label GtkLabel "8.0\u{a0}KiB" [named]
+                    GridCell GtkColumnViewCellWidget
+                      Label GtkLabel "0 bytes" [named]
+                    GridCell GtkColumnViewCellWidget
+                      Label GtkLabel "4.0\u{a0}KiB" [named]
+                    GridCell GtkColumnViewCellWidget
+                      Label GtkLabel "0 bytes" [named]
+                    GridCell GtkColumnViewCellWidget
+                      Label GtkLabel "103:02" [named]
+                    GridCell GtkColumnViewCellWidget
+                      Label GtkLabel "393224" [named]
+              Scrollbar GtkScrollbar
+                Generic GtkRange
+                  None GtkGizmo
+                    Generic GtkGizmo
+            Group GtkRevealer
+              Generic GtkWindowHandle
+                Generic GtkBox
+                  Group AdwHeaderBar
+                    Generic GtkWindowHandle
+                      Generic GtkCenterBox
+                        Generic AdwGizmo
+                        Generic AdwBin
+                          Generic AdwWindowTitle
+                            Generic GtkBox
+                              Label GtkLabel "Speicherabbild" [named]
+                              Label GtkLabel "firefox (PID 1290)" [named]
+                        Generic AdwGizmo
+                          Generic GtkBox
+                            Group AdwSheetControls
+                              Button GtkButton [named] [described]
+                                Presentation GtkImage
+                  Group AdwBanner [named]
+                    Group GtkRevealer
+            Group GtkRevealer
+              Generic GtkWindowHandle
+                Generic GtkBox

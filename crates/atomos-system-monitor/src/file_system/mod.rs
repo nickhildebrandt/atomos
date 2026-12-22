@@ -25,11 +25,25 @@ impl FileSystem {
             .property("directory", value.directory.to_string_lossy().as_ref())
             .property("kind", &value.kind)
             .property("total", value.total)
+            .property("free", value.free)
             .property("available", value.available)
             .property("used", value.used)
-            .property("total-text", messages::size(value.total))
-            .property("available-text", messages::size(value.available))
-            .property("used-text", messages::size(value.used))
+            .property(
+                "total-text",
+                messages::size(value.total, messages::Units::default()),
+            )
+            .property(
+                "free-text",
+                messages::size(value.free, messages::Units::default()),
+            )
+            .property(
+                "available-text",
+                messages::size(value.available, messages::Units::default()),
+            )
+            .property(
+                "used-text",
+                messages::size(value.used, messages::Units::default()),
+            )
             .property("fraction", value.fraction())
             .build()
     }

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The process item's subclass: the model's value and the texts its
-//! columns show.
+//! The process item's subclass: the model's value, the texts its columns
+//! show and its children in the dependencies' tree.
 
 use std::cell::{Cell, RefCell};
 
@@ -10,35 +10,44 @@ use atomos_system_monitor_model::processes::Process as Value;
 use gtk::prelude::*;
 
 /// The process item's subclass.
-#[derive(Debug, Default, glib::Properties)]
+#[derive(Debug, glib::Properties)]
 #[properties(wrapper_type = super::Process)]
 pub struct Process {
     /// The model's value, as the last table had it.
     pub(super) value: RefCell<Option<Value>>,
+    /// The text of each column, in the model's order of the columns.
+    pub(super) texts: RefCell<Vec<String>>,
     /// Its ID.
     #[property(get)]
     pub(super) pid: Cell<u32>,
-    /// Its ID, written.
-    #[property(get)]
-    pub(super) id: RefCell<String>,
-    /// Its name.
-    #[property(get)]
-    pub(super) name: RefCell<String>,
-    /// Its share of the processors, written.
-    #[property(get)]
-    pub(super) cpu: RefCell<String>,
-    /// Its memory, written.
-    #[property(get)]
-    pub(super) memory: RefCell<String>,
-    /// What it read from disks a second, written.
-    #[property(get)]
-    pub(super) disk_read: RefCell<String>,
-    /// What it wrote to disks a second, written.
-    #[property(get)]
-    pub(super) disk_write: RefCell<String>,
-    /// Its command line, as its tooltip.
+    /// Its command line, its name's tooltip.
     #[property(get)]
     pub(super) arguments: RefCell<String>,
+    /// Changes whenever a column's text does, which the cells are bound to.
+    #[property(get)]
+    pub(super) revision: Cell<u64>,
+    /// Whether it has no children shown, which hides its expander.
+    #[property(get)]
+    pub(super) leaf: Cell<bool>,
+    /// Its children shown in the dependencies' tree.
+    pub(super) children: gio::ListStore,
+    /// Whether its row was collapsed once.
+    pub(super) collapsed: Cell<bool>,
+}
+
+impl Default for Process {
+    fn default() -> Self {
+        Self {
+            value: RefCell::default(),
+            texts: RefCell::default(),
+            pid: Cell::default(),
+            arguments: RefCell::default(),
+            revision: Cell::default(),
+            leaf: Cell::new(true),
+            children: gio::ListStore::new::<super::Process>(),
+            collapsed: Cell::default(),
+        }
+    }
 }
 
 #[glib::object_subclass]
@@ -49,14 +58,3 @@ impl ObjectSubclass for Process {
 
 #[glib::derived_properties]
 impl ObjectImpl for Process {}
-
-impl Process {
-    /// Sets the text `field` keeps to `text`, and notifies `property`
-    /// where it changed.
-    pub(super) fn written(&self, field: &RefCell<String>, text: String, property: &str) {
-        if *field.borrow() != text {
-            field.replace(text);
-            self.obj().notify(property);
-        }
-    }
-}

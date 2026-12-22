@@ -1,15 +1,18 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! The window (upstream's `src/interface.cpp`): the three pages, the
-//! readings that feed them, and the signals sent to the processes
-//! selected.
+//! readings that feed them, the signals sent to the processes selected,
+//! and a process's dialogs.
 //!
-//! A reading is made each second, as upstream's graphs are, whichever page
-//! is shown (upstream's issue #372): its sample feeds the graphs, every
-//! third one the table of processes -- upstream's three seconds -- and
-//! every fifth the file systems -- upstream's five. `win.refresh` reads
-//! everything at once. A reading runs on a worker thread
-//! ([`Sampler`]); a second one is not started while one runs.
+//! Three readings, each at the interval the preferences set (upstream's
+//! `graph-update-interval`, `update-interval` and `disks-interval`, one, three
+//! and five seconds at first), whichever page is shown (upstream's issue
+//! #372): a look at the machine for the graphs; a look with the processes,
+//! for the table -- its interval lengthened while the monitor itself is
+//! busy, where the smooth refresh asks (upstream's `SmoothRefresh`); and the
+//! file systems. `win.refresh` reads everything at once. A reading runs on a
+//! worker thread ([`Sampler`]); a second one is not started while one runs,
+//! and what was asked meanwhile is read after it.
 //!
 //! A signal is sent only to the person's own processes: the actions are
 //! disabled while another user's process is selected, and the model
@@ -17,9 +20,14 @@
 //! ([`atomos_system_monitor_model::signal::permitted`]). Upstream reached
 //! other users' processes through `pkexec` and a helper running as root;
 //! the System Monitor has no privileged path at all. Ending, forcing to
-//! stop and pausing are confirmed first, as upstream confirms them;
-//! resuming is not. A process that ended meanwhile is no failure: what
-//! was asked of it is done.
+//! stop and pausing are confirmed first, as upstream confirms them, unless
+//! the preferences turned that off; resuming is not. A process that ended
+//! meanwhile is no failure: what was asked of it is done.
+//!
+//! A process's properties, its memory maps and its open files are each a
+//! dialog (the rulebook, R23.8: one deep), for the one process selected;
+//! the maps and files only for the person's own, as the kernel shows
+//! another's to nobody but its owner.
 
 mod imp;
 
@@ -29,13 +37,17 @@ use adw::prelude::*;
 use adw::subclass::prelude::*;
 use atomos_desktop_kit::{journal, window_state};
 use atomos_journal::Priority;
+use atomos_system_monitor_model::processes::Process as Value;
 use atomos_system_monitor_model::resources;
 use atomos_system_monitor_model::sample::{Sample, Source};
 use atomos_system_monitor_model::signal::{self, Action, Target};
+use atomos_system_monitor_model::smooth;
 
 use crate::messages;
+use crate::process_listing::{Listing, ProcessListing};
+use crate::process_properties::ProcessProperties;
 use crate::sampler::{Asked, Reading, Sampler};
-use crate::settings::keys;
+use crate::settings::{self, keys};
 
 glib::wrapper! {
     /// The System Monitor's window.
@@ -45,17 +57,16 @@ glib::wrapper! {
             gtk::ConstraintTarget, gtk::Native, gtk::Root, gtk::ShortcutManager;
 }
 
-/// How often the system is read: each second, upstream's
-/// `graph-update-interval`.
-pub const PERIOD: Duration = Duration::from_secs(1);
-
-/// Every how many readings the table of processes is made: upstream's
-/// `update-interval` of three seconds.
-const TABLE_EVERY: u64 = 3;
-
-/// Every how many readings the file systems are read: upstream's
-/// `disks-interval` of five seconds.
-const FILE_SYSTEMS_EVERY: u64 = 5;
+/// One of the window's three readings, each at its own interval.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Schedule {
+    /// The graphs': a look at the machine.
+    Graphs,
+    /// The table's: a look with the processes.
+    Table,
+    /// The file systems'.
+    FileSystems,
+}
 
 impl Window {
     /// A window of `application`, keeping its state in `settings`, fed by
@@ -76,30 +87,19 @@ impl Window {
         window
     }
 
-    /// Reads the system now, and then every `period`.
-    pub fn start(&self, period: Duration) {
+    /// Reads everything now, and then each reading at its own interval,
+    /// as the preferences set them.
+    pub fn start(&self) {
         self.refresh();
-        let timer = glib::timeout_add_local(
-            period,
-            glib::clone!(
-                #[weak(rename_to = window)]
-                self,
-                #[upgrade_or]
-                glib::ControlFlow::Break,
-                move || {
-                    window.tick(false);
-                    glib::ControlFlow::Continue
-                }
-            ),
-        );
-        if let Some(earlier) = self.imp().timer.replace(Some(timer)) {
-            earlier.remove();
+        for schedule in [Schedule::Graphs, Schedule::Table, Schedule::FileSystems] {
+            self.scheduled(schedule);
         }
     }
 
     /// Reads everything now: the sample, the table and the file systems.
     pub fn refresh(&self) {
-        self.tick(true);
+        self.read_file_systems();
+        self.ask(true);
     }
 
     /// Whether a reading -- of the system, or of the file systems -- runs
@@ -108,6 +108,13 @@ impl Window {
     pub fn is_reading(&self) -> bool {
         let imp = self.imp();
         imp.reading.get() || imp.file_systems_reading.get()
+    }
+
+    /// The interval of the table's readings now, which the smooth refresh
+    /// lengthens while the monitor itself is busy: for the tests.
+    #[must_use]
+    pub fn table_interval(&self) -> u32 {
+        self.imp().smooth.borrow().interval()
     }
 
     /// The Processes page.
@@ -137,8 +144,24 @@ impl Window {
             .map_or_else(String::new, String::from)
     }
 
+    /// Shows the page named `name` without keeping it as the page to open
+    /// at next: the command line's choice (the rulebook, R8.3).
+    pub fn show_page_once(&self, name: &str) {
+        let imp = self.imp();
+        if self.page() != name {
+            imp.page_unsaved.set(true);
+            imp.stack.set_visible_child_name(name);
+        }
+    }
+
+    /// The process properties dialog shown, where one is: for the tests.
+    #[must_use]
+    pub fn properties(&self) -> Option<ProcessProperties> {
+        self.imp().properties.upgrade()
+    }
+
     /// Wires what the template cannot: the search's key capture and the
-    /// signals' enabled state, both following the page and the selection.
+    /// actions' enabled state, both following the page and the selection.
     fn build(&self) {
         let imp = self.imp();
         atomos_desktop_kit::accessible::name_toggle(&imp.menu_button);
@@ -147,28 +170,221 @@ impl Window {
             self,
             move |_| window.page_changed()
         ));
-        imp.processes_page.connect_signallable_notify(glib::clone!(
-            #[weak(rename_to = window)]
-            self,
-            move |_| window.selection_changed()
-        ));
+        for notified in ["signallable", "single", "single-own"] {
+            imp.processes_page.connect_notify_local(
+                Some(notified),
+                glib::clone!(
+                    #[weak(rename_to = window)]
+                    self,
+                    move |_, _| window.selection_changed()
+                ),
+            );
+        }
         self.selection_changed();
         self.page_changed();
     }
 
-    /// Binds the page shown to `current-tab`, and whose processes are
-    /// shown to `show-whose-processes`, which its stateful action sets.
+    /// Binds the window to its settings: the page shown, whose processes,
+    /// the tree, the units, the columns kept, the readings' intervals; the
+    /// Resources page binds its own.
     fn bind_settings(&self) {
         let imp = self.imp();
         let settings = self.settings();
         settings
             .bind(keys::CURRENT_TAB, &*imp.stack, "visible-child-name")
+            .get()
             .build();
+        imp.stack.connect_visible_child_name_notify(glib::clone!(
+            #[weak(rename_to = window)]
+            self,
+            move |_| window.page_kept()
+        ));
         settings
             .bind(keys::SHOW_WHOSE_PROCESSES, &*imp.processes_page, "whose")
             .get()
             .build();
-        self.add_action(&settings.create_action(keys::SHOW_WHOSE_PROCESSES));
+        settings
+            .bind(
+                keys::SHOW_DEPENDENCIES,
+                &*imp.processes_page,
+                "dependencies",
+            )
+            .get()
+            .build();
+        settings
+            .bind(
+                keys::PROCESS_MEMORY_IN_IEC,
+                &*imp.processes_page,
+                "memory-in-iec",
+            )
+            .get()
+            .build();
+        for key in [
+            keys::SHOW_WHOSE_PROCESSES,
+            keys::SHOW_DEPENDENCIES,
+            keys::SHOW_ALL_FS,
+            keys::CPU_SMOOTH_GRAPH,
+            keys::CPU_STACKED_AREA_CHART,
+            keys::LOGARITHMIC_SCALE,
+        ] {
+            self.add_action(&settings.create_action(key));
+        }
+        let processes = imp.processes_page.keep(settings.child(settings::PROCESSES));
+        self.insert_action_group(crate::processes_page::ACTIONS, Some(&processes.actions()));
+        imp.view_menu.append_submenu(
+            Some(&messages::translated(messages::INFORMATION_FIELDS)),
+            &processes.menu(),
+        );
+        let file_systems = imp
+            .file_systems_page
+            .keep(settings.child(settings::FILE_SYSTEMS));
+        self.insert_action_group(
+            crate::file_systems_page::ACTIONS,
+            Some(&file_systems.actions()),
+        );
+        imp.file_systems_menu.append_submenu(
+            Some(&messages::translated(messages::INFORMATION_FIELDS)),
+            &file_systems.menu(),
+        );
+        imp.kept.replace(vec![processes, file_systems]);
+        imp.resources_page.bind_settings(&settings);
+        self.bind_intervals(&settings);
+        settings.connect_changed(
+            Some(keys::GRAPH_DATA_POINTS),
+            glib::clone!(
+                #[weak(rename_to = window)]
+                self,
+                move |settings, key| window.points_changed(settings, key)
+            ),
+        );
+        settings.connect_changed(
+            Some(keys::SHOW_ALL_FS),
+            glib::clone!(
+                #[weak(rename_to = window)]
+                self,
+                move |_, _| window.read_file_systems()
+            ),
+        );
+        self.points_changed(&settings, keys::GRAPH_DATA_POINTS);
+    }
+
+    /// Starts the table's smooth refresh at the interval a person chose,
+    /// and follows each interval's setting, and the smooth refresh's.
+    fn bind_intervals(&self, settings: &gio::Settings) {
+        self.imp().smooth.replace(smooth::Refresh::new(milliseconds(
+            settings,
+            keys::UPDATE_INTERVAL,
+        )));
+        for (key, schedule) in [
+            (keys::GRAPH_UPDATE_INTERVAL, Schedule::Graphs),
+            (keys::UPDATE_INTERVAL, Schedule::Table),
+            (keys::DISKS_INTERVAL, Schedule::FileSystems),
+        ] {
+            settings.connect_changed(
+                Some(key),
+                glib::clone!(
+                    #[weak(rename_to = window)]
+                    self,
+                    move |settings, key| window.interval_changed(settings, key, schedule)
+                ),
+            );
+        }
+        // Smooth refresh turned on or off starts again from the interval a
+        // person chose: turned off, a table lengthened while the monitor was
+        // busy is read at that interval again, not at the longer one.
+        settings.connect_changed(
+            Some(keys::SMOOTH_REFRESH),
+            glib::clone!(
+                #[weak(rename_to = window)]
+                self,
+                move |settings, _| {
+                    window.interval_changed(settings, keys::UPDATE_INTERVAL, Schedule::Table);
+                }
+            ),
+        );
+    }
+
+    /// Keeps the page a person turned to as the page to open at next, but
+    /// the one the command line chose (R4.5: a write that depends on where
+    /// the change came from).
+    fn page_kept(&self) {
+        let imp = self.imp();
+        if imp.page_unsaved.replace(false) {
+            return;
+        }
+        let page = self.page();
+        let settings = self.settings();
+        if settings.string(keys::CURRENT_TAB) != page {
+            settings::kept(settings.set_string(keys::CURRENT_TAB, &page));
+        }
+    }
+
+    /// Takes the reading `schedule` at its new interval, the setting `key`
+    /// of `settings`.
+    fn interval_changed(&self, settings: &gio::Settings, key: &str, schedule: Schedule) {
+        if schedule == Schedule::Table {
+            self.imp()
+                .smooth
+                .replace(smooth::Refresh::new(milliseconds(settings, key)));
+        }
+        self.rescheduled(schedule);
+    }
+
+    /// Restarts the timer of `schedule` at its interval now, where it runs:
+    /// a window not started has none.
+    fn rescheduled(&self, schedule: Schedule) {
+        if self
+            .imp()
+            .timers
+            .borrow()
+            .iter()
+            .any(|(own, _)| *own == schedule)
+        {
+            self.scheduled(schedule);
+        }
+    }
+
+    /// Gives the graphs the points the setting `key` of `settings` says,
+    /// keeping the newest.
+    fn points_changed(&self, settings: &gio::Settings, key: &str) {
+        let imp = self.imp();
+        let points = usize::try_from(settings.int(key)).unwrap_or(0);
+        imp.resources.borrow_mut().resize(points);
+        imp.resources_page.show(&imp.resources.borrow());
+    }
+
+    /// (Re)starts the timer of `schedule`, at its interval now.
+    fn scheduled(&self, schedule: Schedule) {
+        let imp = self.imp();
+        let settings = self.settings();
+        let interval = match schedule {
+            Schedule::Graphs => milliseconds(&settings, keys::GRAPH_UPDATE_INTERVAL),
+            Schedule::Table => imp.smooth.borrow().interval(),
+            Schedule::FileSystems => milliseconds(&settings, keys::DISKS_INTERVAL),
+        };
+        let timer = glib::timeout_add_local(
+            Duration::from_millis(u64::from(interval)),
+            glib::clone!(
+                #[weak(rename_to = window)]
+                self,
+                #[upgrade_or]
+                glib::ControlFlow::Break,
+                move || {
+                    match schedule {
+                        Schedule::Graphs => window.ask(false),
+                        Schedule::Table => window.ask(true),
+                        Schedule::FileSystems => window.read_file_systems(),
+                    }
+                    glib::ControlFlow::Continue
+                }
+            ),
+        );
+        let mut timers = imp.timers.borrow_mut();
+        if let Some(at) = timers.iter().position(|(own, _)| *own == schedule) {
+            let (_, earlier) = timers.remove(at);
+            earlier.remove();
+        }
+        timers.push((schedule, timer));
     }
 
     /// Captures typing into the search on the Processes page alone: a
@@ -183,10 +399,15 @@ impl Window {
         }
     }
 
-    /// Enables the signals while the selection is the person's own.
+    /// Enables the signals while the selection is the person's own, a
+    /// process's properties while one process is selected, and its memory
+    /// maps and open files while it is the person's own.
     fn selection_changed(&self) {
-        let signallable = self.imp().processes_page.signallable();
-        self.action_set_enabled("win.send-signal", signallable);
+        let page = &self.imp().processes_page;
+        self.action_set_enabled("win.send-signal", page.signallable());
+        self.action_set_enabled("win.process-properties", page.single());
+        self.action_set_enabled("win.memory-maps", page.single_own());
+        self.action_set_enabled("win.open-files", page.single_own());
     }
 
     /// Shows the Processes page with its search open.
@@ -201,28 +422,23 @@ impl Window {
         self.imp().stack.set_visible_child_name(name);
     }
 
-    /// One reading; everything where `everything`, else what this reading's
-    /// number asks. A reading asked while one runs is made after it, where
-    /// it asked for everything.
-    fn tick(&self, everything: bool) {
+    /// One reading of the system, with the table where `table` asks; one
+    /// asked while one runs is made after it, what both asked for merged.
+    fn ask(&self, table: bool) {
         let imp = self.imp();
         let Some(sampler) = imp.sampler.borrow().clone() else {
             return;
         };
         if imp.reading.get() {
-            imp.refresh_asked.set(imp.refresh_asked.get() || everything);
+            imp.asked.set(true);
+            imp.table_asked.set(imp.table_asked.get() || table);
             return;
         }
-        let number = imp.readings.get();
-        imp.readings.set(number + 1);
-        if (everything || number.is_multiple_of(FILE_SYSTEMS_EVERY))
-            && !imp.file_systems_reading.get()
-        {
-            self.read_file_systems(sampler.clone());
-        }
+        let settings = self.settings();
         let asked = Asked {
-            table: (everything || number.is_multiple_of(TABLE_EVERY))
-                .then(|| imp.table_base.borrow().clone()),
+            table: table.then(|| imp.table_base.borrow().clone()),
+            extras: imp.processes_page.extras(),
+            divided: settings.boolean(keys::SOLARIS_MODE),
         };
         imp.reading.set(true);
         glib::spawn_future_local(glib::clone!(
@@ -235,16 +451,23 @@ impl Window {
         ));
     }
 
-    /// Reads the file systems through `sampler`, in a task of their own: a
-    /// file system that does not answer holds up only this reading, and
-    /// the next is not asked for while it runs.
-    fn read_file_systems(&self, sampler: Sampler) {
-        self.imp().file_systems_reading.set(true);
+    /// Reads the file systems -- every one where `show-all-fs` asks -- in a
+    /// task of their own: a file system that does not answer holds up only
+    /// this reading, and the next is not asked for while it runs.
+    fn read_file_systems(&self) {
+        let imp = self.imp();
+        let Some(sampler) = imp.sampler.borrow().clone() else {
+            return;
+        };
+        if imp.file_systems_reading.replace(true) {
+            return;
+        }
+        let all = self.settings().boolean(keys::SHOW_ALL_FS);
         glib::spawn_future_local(glib::clone!(
             #[weak(rename_to = window)]
             self,
             async move {
-                let file_systems = sampler.file_systems().await;
+                let file_systems = sampler.file_systems(all).await;
                 window.imp().file_systems_reading.set(false);
                 match file_systems {
                     Some(Ok(file_systems)) => window.imp().file_systems_page.show(&file_systems),
@@ -263,8 +486,8 @@ impl Window {
         if let Some(reading) = reading {
             self.take(reading, own_uid);
         }
-        if imp.refresh_asked.replace(false) {
-            self.refresh();
+        if imp.asked.replace(false) {
+            self.ask(imp.table_asked.replace(false));
         }
     }
 
@@ -275,18 +498,24 @@ impl Window {
             Ok(sample) => {
                 if let Some(table) = reading.table {
                     self.omitted(sample.omitted);
+                    self.smoothed(&table, &sample);
+                    if let Some(properties) = imp.properties.upgrade() {
+                        properties.show_table(&table);
+                    }
                     imp.processes_page.show_table(table, own_uid);
                     imp.table_base.replace(Some(sample.clone()));
                 }
                 // A sample soon after the last one recorded -- a refresh,
                 // or the one after a signal -- adds no point: a rate over
                 // a few hundredths of a second is a spike or a dip, and
-                // the graphs' sixty points are a minute.
+                // the graphs' points are their interval apart.
+                let period =
+                    centiseconds(milliseconds(&self.settings(), keys::GRAPH_UPDATE_INTERVAL));
                 let due = imp
                     .previous
                     .borrow()
                     .as_ref()
-                    .map(|previous| resources::is_due(previous, &sample));
+                    .map(|previous| resources::is_due(previous, &sample, period));
                 if due == Some(false) {
                     return;
                 }
@@ -301,6 +530,33 @@ impl Window {
                 }));
             }
             Err(error) => self.failed(&error),
+        }
+    }
+
+    /// Lengthens or shortens the table's interval by the monitor's own
+    /// share of the processors in `table`, where `smooth-refresh` asks
+    /// (upstream's `SmoothRefresh`).
+    fn smoothed(&self, table: &[Value], sample: &Sample) {
+        let imp = self.imp();
+        let settings = self.settings();
+        if !settings.boolean(keys::SMOOTH_REFRESH) {
+            return;
+        }
+        let own = std::process::id();
+        let Some(share) = table.iter().find(|row| row.pid == own).map(|row| row.cpu) else {
+            return;
+        };
+        // Upstream measures its own share of the whole machine, whatever
+        // the processors' count divides.
+        let share = if settings.boolean(keys::SOLARIS_MODE) {
+            share
+        } else {
+            share / f64::from(u32::try_from(sample.cpus.each.len().max(1)).unwrap_or(u32::MAX))
+        };
+        let before = imp.smooth.borrow().interval();
+        let after = imp.smooth.borrow_mut().next(share);
+        if after != before {
+            self.rescheduled(Schedule::Table);
         }
     }
 
@@ -333,8 +589,33 @@ impl Window {
         }
     }
 
+    /// Shows the properties of the one process selected.
+    fn process_properties(&self) {
+        let imp = self.imp();
+        if let (Some(sampler), Some(value)) = (
+            imp.sampler.borrow().clone(),
+            imp.processes_page.selected_process(),
+        ) {
+            let dialog = ProcessProperties::new(sampler, &value, imp.processes_page.units());
+            dialog.present(Some(self));
+            imp.properties.set(Some(&dialog));
+        }
+    }
+
+    /// Shows `listing` of the one process selected: its memory maps or its
+    /// open files.
+    fn listed(&self, listing: Listing) {
+        let imp = self.imp();
+        if let (Some(sampler), Some(value)) = (
+            imp.sampler.borrow().clone(),
+            imp.processes_page.selected_process(),
+        ) {
+            ProcessListing::new(sampler, &value, listing).present(Some(self));
+        }
+    }
+
     /// Asks to send the signal of `word` to the processes selected:
-    /// confirmed first where upstream confirms it.
+    /// confirmed first where upstream confirms it and `kill-dialog` asks.
     fn send_signal(&self, word: &str) {
         let Ok(action) = word.parse::<Action>() else {
             return;
@@ -346,7 +627,10 @@ impl Window {
         if targets.is_empty() {
             return;
         }
-        let Some(confirmation) = action.confirmation(&targets) else {
+        let confirmation = action
+            .confirmation(&targets)
+            .filter(|_| self.settings().boolean(keys::KILL_DIALOG));
+        let Some(confirmation) = confirmation else {
             self.sent(sampler, targets, action);
             return;
         };
@@ -416,6 +700,24 @@ impl Window {
         dialog.add_response("close", &messages::translated(messages::CLOSE));
         dialog.present(Some(self));
     }
+
+    /// Writes the widths of both tables' columns: when the window closes.
+    fn remember_widths(&self) {
+        for kept in self.imp().kept.borrow().iter() {
+            kept.remember_widths();
+        }
+    }
+}
+
+/// The setting `key` of `settings`, an interval in milliseconds; a negative
+/// one, which the schema's range refuses, nought.
+fn milliseconds(settings: &gio::Settings, key: &str) -> u32 {
+    u32::try_from(settings.int(key)).unwrap_or(0)
+}
+
+/// `milliseconds` in centiseconds, the kernel's clock's unit.
+fn centiseconds(milliseconds: u32) -> u64 {
+    u64::from(milliseconds / 10)
 }
 
 /// Gives `window` the size it last closed in, as the kit keeps it; says
@@ -439,7 +741,7 @@ fn said(result: Result<(), window_state::Error>) {
 mod tests {
     use atomos_desktop_kit::window_state;
 
-    use super::said;
+    use super::{centiseconds, said};
 
     #[test]
     fn a_window_s_size_not_remembered_is_said() {
@@ -448,5 +750,11 @@ mod tests {
             key: window_state::WIDTH,
         }));
         said(Ok(()));
+    }
+
+    #[test]
+    fn an_interval_is_counted_in_the_kernel_s_centiseconds() {
+        assert_eq!(centiseconds(1000), 100);
+        assert_eq!(centiseconds(55), 5);
     }
 }

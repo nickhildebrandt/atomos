@@ -25,6 +25,9 @@ pub struct FileSystemsPage {
     /// The column of the sizes.
     #[template_child]
     pub(super) total_column: TemplateChild<gtk::ColumnViewColumn>,
+    /// The column of what is free.
+    #[template_child]
+    pub(super) free_column: TemplateChild<gtk::ColumnViewColumn>,
     /// The column of what is available.
     #[template_child]
     pub(super) available_column: TemplateChild<gtk::ColumnViewColumn>,
@@ -43,6 +46,7 @@ impl Default for FileSystemsPage {
             directory_column: TemplateChild::default(),
             type_column: TemplateChild::default(),
             total_column: TemplateChild::default(),
+            free_column: TemplateChild::default(),
             available_column: TemplateChild::default(),
             used_column: TemplateChild::default(),
             store: gio::ListStore::new::<FileSystem>(),

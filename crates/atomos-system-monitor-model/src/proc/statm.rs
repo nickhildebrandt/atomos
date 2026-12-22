@@ -2,13 +2,17 @@
 
 //! `/proc/<pid>/statm` (`proc_pid_statm(5)`): a process's memory, in pages.
 //! Upstream's Memory column is what libgtop's `procmem` gives -- the
-//! resident pages less the shared ones -- and these are its two numbers.
+//! resident pages less the shared ones -- and its Virtual Memory column the
+//! address space's pages.
 
 use super::{Error, fields, number};
 
 /// What the file says of a process's memory, in pages.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Statm {
+    /// The pages of its address space, its virtual memory (the file's
+    /// first field).
+    pub size_pages: u64,
     /// The pages resident in memory (the file's second field).
     pub resident_pages: u64,
     /// Of those, the pages backed by a file or shared memory, which other
@@ -16,7 +20,7 @@ pub struct Statm {
     pub shared_pages: u64,
 }
 
-/// Reads the file: seven numbers, of which the second and third are taken.
+/// Reads the file: seven numbers, of which the first three are taken.
 ///
 /// # Errors
 ///
@@ -33,6 +37,7 @@ pub fn read(written: &[u8]) -> Result<Statm, Error> {
         .filter(|counts| counts.len() == 7)
         .ok_or_else(malformed)?;
     Ok(Statm {
+        size_pages: counts[0],
         resident_pages: counts[1],
         shared_pages: counts[2],
     })
@@ -43,10 +48,11 @@ mod tests {
     use super::{Error, Statm, read};
 
     #[test]
-    fn the_resident_and_shared_pages_are_read() {
+    fn the_size_resident_and_shared_pages_are_read() {
         assert_eq!(
             read(b"2190 1365 1053 230 0 160 0\n").expect("a file"),
             Statm {
+                size_pages: 2190,
                 resident_pages: 1365,
                 shared_pages: 1053,
             }

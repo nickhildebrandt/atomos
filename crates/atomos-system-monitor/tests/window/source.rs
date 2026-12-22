@@ -3,23 +3,32 @@
 //! A source of the tests' own: a machine of four processors, its
 //! processes, interfaces, disks and file systems scripted, each reading
 //! the last a step further, and the signals it is sent recorded and
-//! answered as a test chooses.
+//! answered as a test chooses. Its processes hang under their parents --
+//! `systemd` over the session and the remote shell, the kernel's thread
+//! keeper over a worker -- and give their details, memory maps and open
+//! files: another person's are refused, an ended one's are gone, and each
+//! listing read gives a little more dirty memory than the last.
 
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex, PoisonError};
 
 use atomos_syscall_process::Errno;
 use atomos_system_monitor_model::accounts::{self, Accounts};
 use atomos_system_monitor_model::file_systems::FileSystem;
+use atomos_system_monitor_model::open_files::{Kind, OpenFile};
 use atomos_system_monitor_model::proc::cpu::{Cpus, Ticks};
 use atomos_system_monitor_model::proc::diskstats::Disk;
 use atomos_system_monitor_model::proc::io::Io;
+use atomos_system_monitor_model::proc::maps::Map;
 use atomos_system_monitor_model::proc::meminfo::Memory;
 use atomos_system_monitor_model::proc::net_dev::Interface;
 use atomos_system_monitor_model::proc::stat::{Stat, State};
 use atomos_system_monitor_model::proc::uptime::Uptime;
 use atomos_system_monitor_model::reader;
-use atomos_system_monitor_model::sample::{FileSystems, ProcessSample, Sample, Source};
+use atomos_system_monitor_model::sample::{
+    Details, Extra, FileSystems, Found, ProcessFiles, ProcessSample, Sample, Source, Wanted,
+};
 use atomos_system_monitor_model::signal::{self, Action, Target};
 
 /// The person's own user ID on the scripted machine.
@@ -30,6 +39,27 @@ pub(crate) const BOB: u32 = 1001;
 
 /// The process that ends after the fourth reading.
 pub(crate) const CARGO: u32 = 1305;
+
+/// The person's browser, which lives throughout.
+pub(crate) const FIREFOX: u32 = 1290;
+
+/// The kernel's thread keeper.
+pub(crate) const KTHREADD: u32 = 2;
+
+/// Another person's remote shell.
+pub(crate) const SSHD: u32 = 2001;
+
+/// A process of the person's whose name and arguments are written as
+/// Pango markup would be, which the window must show as written.
+pub(crate) const FORGED: u32 = 3000;
+
+/// Its name and its command line.
+pub(crate) const MARKUP: &str = "<i>forged</i> & <b>";
+
+/// The boot, in seconds after the epoch: 2025-03-01 08:00 UTC, in an
+/// earlier year than any run of the tests, so that the processes' start
+/// is written as a date alone, the same whenever the tests run.
+pub(crate) const BOOT: u64 = 1_740_816_000;
 
 /// The scripted machine's accounts.
 const PASSWD: &[u8] = b"root:x:0:0:root:/root:/bin/sh\n\
@@ -48,8 +78,8 @@ pub(crate) struct Signals {
 /// The scripted machine.
 #[derive(Debug)]
 pub(crate) struct Scripted {
-    /// The readings made.
-    readings: u64,
+    /// The readings made, shared with the process files.
+    readings: Arc<AtomicU64>,
     /// Whether a reading fails.
     unreadable: bool,
     /// The file systems.
@@ -60,6 +90,15 @@ pub(crate) struct Scripted {
     spacing: u64,
     /// The processes each reading leaves out.
     omitted: usize,
+    /// The ticks a second the System Monitor itself takes, where the
+    /// machine lists it.
+    own_share: Option<u64>,
+    /// Whether the machine runs the process named as markup.
+    forged: bool,
+    /// One process's own files.
+    files: Arc<Files>,
+    /// The extras each reading was asked for, in order.
+    pub(crate) wanted: Arc<Mutex<Vec<Wanted>>>,
     /// The processors.
     cpus: usize,
     /// The accounts.
@@ -76,13 +115,18 @@ impl Scripted {
 
     /// The machine of `cpus` processors.
     pub(crate) fn with_cpus(cpus: usize) -> Self {
+        let readings = Arc::new(AtomicU64::new(0));
         Self {
-            readings: 0,
+            files: Arc::new(Files::of(&readings)),
+            readings,
             unreadable: false,
             mounts: Arc::new(Mounts::default()),
             panics_at: None,
             spacing: 100,
             omitted: 0,
+            own_share: None,
+            forged: false,
+            wanted: Arc::default(),
             cpus,
             accounts: accounts::read(PASSWD),
             signals: Arc::default(),
@@ -148,6 +192,97 @@ impl Scripted {
         }
     }
 
+    /// A machine whose details and listings panic as they are read.
+    pub(crate) fn listings_panicking() -> Self {
+        let machine = Self::new();
+        Self {
+            files: Arc::new(Files {
+                panics: true,
+                ..Files::of(&machine.readings)
+            }),
+            ..machine
+        }
+    }
+
+    /// A machine whose memory maps are not read until the test lets go of
+    /// the [`Hold`] it is handed, as a browser's maps take the kernel a
+    /// while to write.
+    pub(crate) fn maps_held() -> (Self, Arc<Hold>) {
+        let hold = Arc::new(Hold::default());
+        let machine = Self::new();
+        let machine = Self {
+            files: Arc::new(Files {
+                held: Some(Arc::clone(&hold)),
+                ..Files::of(&machine.readings)
+            }),
+            ..machine
+        };
+        (machine, hold)
+    }
+
+    /// A machine that lists the System Monitor itself, taking `share` ticks
+    /// a second of the processors' four hundred.
+    pub(crate) fn busy_self(share: u64) -> Self {
+        Self {
+            own_share: Some(share),
+            ..Self::new()
+        }
+    }
+
+    /// A machine that runs a process of the person's named and run with
+    /// [`MARKUP`].
+    pub(crate) fn forged() -> Self {
+        Self {
+            forged: true,
+            ..Self::new()
+        }
+    }
+
+    /// What each reading was asked for, as the test reads it.
+    pub(crate) fn wanted(&self) -> Arc<Mutex<Vec<Wanted>>> {
+        Arc::clone(&self.wanted)
+    }
+
+    /// The processes of reading `step`, the extras `wanted` asks for, in
+    /// the order of their IDs as the kernel lists them; none where
+    /// `processes` is not asked.
+    fn listed_processes(&self, step: u64, wanted: Wanted, processes: bool) -> Vec<ProcessSample> {
+        let own = self.own_share.map(|share| {
+            process(
+                std::process::id(),
+                1,
+                "atomos-system-monitor",
+                ADA,
+                share,
+                50 << 20,
+                step,
+                wanted,
+            )
+        });
+        let mut listed: Vec<ProcessSample> = [
+            process(1, 0, "systemd", 0, 0, 12 << 20, step, wanted),
+            process(KTHREADD, 0, "kthreadd", 0, 0, 0, step, wanted),
+            process(40, KTHREADD, "kworker/0:1", 0, 1, 0, step, wanted),
+            process(812, 1, "gnome-shell", ADA, 30, 420 << 20, step, wanted),
+            process(FIREFOX, 812, "firefox", ADA, 60, 1 << 30, step, wanted),
+            process(CARGO, 812, "cargo", ADA, 5, 90 << 20, step, wanted),
+            process(SSHD, 1, "sshd", BOB, 10, 8 << 20, step, wanted),
+            process(2200, SSHD, "bash", BOB, 0, 5 << 20, step, wanted),
+        ]
+        .into_iter()
+        .chain(own)
+        .chain(self.forged.then(|| {
+            let mut forged = process(FORGED, 812, MARKUP, ADA, 1, 1 << 20, step, wanted);
+            forged.arguments = MARKUP.split(' ').map(str::to_owned).collect();
+            forged
+        }))
+        // The build ends after the fourth reading.
+        .filter(|process| processes && (process.stat.pid != CARGO || step <= 4))
+        .collect();
+        listed.sort_by_key(|process| process.stat.pid);
+        listed
+    }
+
     /// The signals sent, as the test reads them.
     pub(crate) fn signals(&self) -> Arc<Mutex<Signals>> {
         Arc::clone(&self.signals)
@@ -171,23 +306,43 @@ pub(crate) fn refuse(signals: &Mutex<Signals>, refusal: Option<signal::Error>) {
         .refusal = refusal;
 }
 
-/// A process of the script at reading `step`: `share` ticks a second of
-/// the processors, `memory` bytes resident beyond what it shares.
-fn process(pid: u32, name: &str, uid: u32, share: u64, memory: u64, step: u64) -> ProcessSample {
+/// A process of the script, under `parent`, at reading `step`: `share`
+/// ticks a second of the processors, `memory` bytes resident beyond what
+/// it shares, the extras `wanted` asks for.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "a process of the script is written in one line of the table"
+)]
+fn process(
+    pid: u32,
+    parent: u32,
+    name: &str,
+    uid: u32,
+    share: u64,
+    memory: u64,
+    step: u64,
+    wanted: Wanted,
+) -> ProcessSample {
+    let state = if share > 0 {
+        State::Running
+    } else {
+        State::Sleeping
+    };
+    let extra = |extra: Extra| wanted.extras.contains(extra);
     ProcessSample {
         stat: Stat {
             pid,
             name: name.to_owned(),
-            state: if share > 0 {
-                State::Running
-            } else {
-                State::Sleeping
-            },
+            state,
+            parent,
             user_ticks: share * step,
             system_ticks: 0,
+            priority: 20,
+            nice: if uid == BOB { 5 } else { 0 },
             start_ticks: u64::from(pid) * 10,
         },
         uid,
+        virtual_size: memory * 4 + (64 << 20),
         resident: memory + 4096,
         shared: 4096,
         io: (uid == ADA).then_some(Io {
@@ -195,19 +350,30 @@ fn process(pid: u32, name: &str, uid: u32, share: u64, memory: u64, step: u64) -
             write_bytes: 250_000 * step * u64::from(pid % 2),
         }),
         arguments: vec![format!("/usr/bin/{name}"), "--scripted".to_owned()],
+        extras: Found {
+            writable: extra(Extra::Writable).then_some(memory / 2),
+            security_context: extra(Extra::SecurityContext).then(|| "unconfined".to_owned()),
+            waiting_channel: (extra(Extra::WaitingChannel) && state == State::Sleeping)
+                .then(|| "do_epoll_wait".to_owned()),
+            control_group: extra(Extra::ControlGroup).then(|| format!("0::/scripted/{name}.scope")),
+        },
     }
 }
 
 impl Source for Scripted {
-    fn sample(&mut self, processes: bool) -> Result<Sample, reader::Error> {
+    fn sample(&mut self, wanted: &Wanted) -> Result<Sample, reader::Error> {
+        self.wanted
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push(*wanted);
+        let processes = wanted.processes;
         if self.unreadable {
             return Err(reader::Error::Unreadable {
                 path: PathBuf::from("/proc/stat"),
                 source: Errno::ACCESS,
             });
         }
-        self.readings += 1;
-        let step = self.readings;
+        let step = self.readings.fetch_add(1, Ordering::Relaxed) + 1;
         assert_ne!(
             self.panics_at,
             Some(step),
@@ -232,7 +398,11 @@ impl Source for Scripted {
             uptime: Uptime {
                 centiseconds: self.spacing * step,
             },
-            cpus: Cpus { total, each },
+            cpus: Cpus {
+                total,
+                each,
+                boot: BOOT,
+            },
             memory: Memory {
                 total: 16 << 30,
                 available: 10 << 30,
@@ -254,24 +424,17 @@ impl Source for Scripted {
                 sectors_read: 20_000 * step + 4_000 * (step / 5),
                 sectors_written: 6_000 * step,
             }],
-            processes: [
-                process(1, "systemd", 0, 0, 12 << 20, step),
-                process(812, "gnome-shell", ADA, 30, 420 << 20, step),
-                process(1290, "firefox", ADA, 60, 1 << 30, step),
-                process(1305, "cargo", ADA, 5, 90 << 20, step),
-                process(2001, "sshd", BOB, 10, 8 << 20, step),
-                process(2200, "bash", BOB, 0, 5 << 20, step),
-            ]
-            .into_iter()
-            // The build ends after the fourth reading.
-            .filter(|process| processes && (process.stat.pid != CARGO || step <= 4))
-            .collect(),
+            processes: self.listed_processes(step, *wanted, processes),
             omitted: if processes { self.omitted } else { 0 },
         })
     }
 
     fn mounts(&self) -> Arc<dyn FileSystems> {
         Arc::clone(&self.mounts) as Arc<dyn FileSystems>
+    }
+
+    fn process_files(&self) -> Arc<dyn ProcessFiles> {
+        Arc::clone(&self.files) as Arc<dyn ProcessFiles>
     }
 
     fn send(&self, target: &Target, action: Action) -> Result<(), signal::Error> {
@@ -289,7 +452,138 @@ impl Source for Scripted {
     }
 }
 
-/// A gate a scripted file systems' reading waits at until it is let go.
+/// The scripted machine's process files: each read counted, and gone
+/// once the build ends after the fourth reading of the machine.
+#[derive(Debug)]
+pub(crate) struct Files {
+    /// The machine's readings so far.
+    readings: Arc<AtomicU64>,
+    /// The details and listings read so far.
+    listings: AtomicU64,
+    /// Whether a details or listing read panics.
+    panics: bool,
+    /// The gate a memory maps' read waits at, where one does.
+    held: Option<Arc<Hold>>,
+}
+
+impl Files {
+    /// The process files of the machine whose readings are `readings`.
+    fn of(readings: &Arc<AtomicU64>) -> Self {
+        Self {
+            readings: Arc::clone(readings),
+            listings: AtomicU64::new(0),
+            panics: false,
+            held: None,
+        }
+    }
+
+    /// The process `target` names, at the last reading: gone where it has
+    /// ended, refused where it is another person's and `own` is asked;
+    /// counts the read, and panics where the machine's listings do.
+    fn listed(&self, target: &Target, own: bool) -> Result<u64, reader::Error> {
+        assert!(!self.panics, "the scripted listing panics");
+        let reads = self.listings.fetch_add(1, Ordering::Relaxed) + 1;
+        if target.pid == CARGO && self.readings.load(Ordering::Relaxed) > 4 {
+            return Err(reader::Error::Gone { pid: target.pid });
+        }
+        if own && target.uid != ADA {
+            return Err(reader::Error::Refused { pid: target.pid });
+        }
+        Ok(reads)
+    }
+}
+
+impl ProcessFiles for Files {
+    fn details(&self, target: &Target) -> Result<Details, reader::Error> {
+        self.listed(target, false)?;
+        // A kernel thread has no memory of its own, and here no security
+        // context either, as on a kernel without a security module.
+        if target.pid == KTHREADD {
+            return Ok(Details {
+                found: Found {
+                    writable: None,
+                    security_context: None,
+                    waiting_channel: Some("kthreadd".to_owned()),
+                    control_group: Some("0::/".to_owned()),
+                },
+            });
+        }
+        Ok(Details {
+            found: Found {
+                writable: Some(64 << 20),
+                security_context: Some("unconfined".to_owned()),
+                waiting_channel: Some("do_epoll_wait".to_owned()),
+                control_group: Some(format!("0::/scripted/{}.scope", target.name)),
+            },
+        })
+    }
+
+    fn memory_maps(&self, target: &Target) -> Result<Vec<Map>, reader::Error> {
+        if let Some(hold) = &self.held {
+            hold.wait();
+        }
+        let reads = self.listed(target, true)?;
+        let map = |start: u64, pages: u64, permissions: &str, path: &str, dirty: u64| Map {
+            start,
+            end: start + pages * 4096,
+            permissions: permissions.to_owned(),
+            offset: 0,
+            device: "103:02".to_owned(),
+            inode: if path.is_empty() { 0 } else { 393_224 },
+            path: path.to_owned(),
+            private_clean: 8192,
+            private_dirty: dirty,
+            shared_clean: 4096,
+            shared_dirty: 0,
+        };
+        Ok(vec![
+            map(
+                0x5555_5555_4000,
+                16,
+                "r-xp",
+                &format!("/usr/bin/{}", target.name),
+                0,
+            ),
+            map(0x7f00_0000_0000, 64, "rw-p", "", 4096 * reads),
+            map(
+                0x7fff_f7a0_0000,
+                4,
+                "r--p",
+                "/usr/lib/x86_64-linux-gnu/libc.so.6",
+                0,
+            ),
+        ])
+    }
+
+    fn open_files(&self, target: &Target) -> Result<Vec<OpenFile>, reader::Error> {
+        let reads = self.listed(target, true)?;
+        Ok(vec![
+            OpenFile {
+                descriptor: 0,
+                kind: Kind::File,
+                object: "/dev/null".to_owned(),
+            },
+            OpenFile {
+                descriptor: 3,
+                kind: Kind::LocalSocket,
+                object: "/run/user/1000/bus".to_owned(),
+            },
+            OpenFile {
+                descriptor: 12,
+                kind: Kind::Ipv4,
+                object: "198.51.100.7:51022 \u{2192} 192.0.2.4:443".to_owned(),
+            },
+            OpenFile {
+                descriptor: 20 + u32::try_from(reads).unwrap_or(u32::MAX),
+                kind: Kind::Pipe,
+                object: "pipe:[52211]".to_owned(),
+            },
+        ])
+    }
+}
+
+/// A gate a scripted reading -- of the file systems, or of a process's
+/// memory maps -- waits at until it is let go.
 #[derive(Debug, Default)]
 pub(crate) struct Hold {
     /// Whether it was let go.
@@ -327,7 +621,7 @@ pub(crate) struct Mounts {
 }
 
 impl FileSystems for Mounts {
-    fn file_systems(&self) -> Result<Vec<FileSystem>, reader::Error> {
+    fn file_systems(&self, all: bool) -> Result<Vec<FileSystem>, reader::Error> {
         if let Some(hold) = &self.held {
             hold.wait();
         }
@@ -343,13 +637,20 @@ impl FileSystems for Mounts {
                 directory: PathBuf::from(directory),
                 kind: kind.to_owned(),
                 total,
-                available: total - used,
+                free: total - used,
+                // ext4 keeps a twentieth for the root's own use; ZFS and
+                // FAT keep none.
+                available: total - used - if kind == "ext4" { total / 20 } else { 0 },
                 used,
             };
-        Ok(vec![
+        let mut found = vec![
             file_system("rpool/home", "/home", "zfs", 400 << 30, 120 << 30),
             file_system("/dev/nvme0n1p2", "/", "ext4", 100 << 30, 60 << 30),
             file_system("/dev/nvme0n1p1", "/boot/efi", "vfat", 512 << 20, 40 << 20),
-        ])
+        ];
+        if all {
+            found.push(file_system("tmpfs", "/run", "tmpfs", 1 << 30, 2 << 20));
+        }
+        Ok(found)
     }
 }

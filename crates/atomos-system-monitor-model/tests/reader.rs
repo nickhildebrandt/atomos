@@ -8,9 +8,11 @@ use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
 
 use atomos_syscall_process::Errno;
+use atomos_system_monitor_model::open_files::{Kind, OpenFile};
 use atomos_system_monitor_model::proc;
 use atomos_system_monitor_model::reader::{self, Error, Reader};
-use atomos_system_monitor_model::sample::Source as _;
+use atomos_system_monitor_model::sample::{Extras, Found, Source as _, Wanted};
+use atomos_system_monitor_model::signal::Target;
 use tempfile::TempDir;
 
 /// A process's `stat` line, `name` its name.
@@ -19,6 +21,25 @@ fn stat_line(pid: u32, name: &str, user_ticks: u64) -> String {
         "{pid} ({name}) S 1 {pid} {pid} 0 -1 4194560 100 0 0 0 {user_ticks} 5 0 0 20 0 1 0 {} 8970240 1365 18446744073709551615 0 0 0 0 0 0 0 0 0 0 0 0 17 0 0 0 0 0 0\n",
         1000 + pid
     )
+}
+
+/// What a look for a table asks: the processes, without their extra files.
+fn listed() -> Wanted {
+    Wanted {
+        processes: true,
+        extras: Extras::default(),
+    }
+}
+
+/// The process `pid` of the laid machine as the list shows it: its start is
+/// `stat_line`'s.
+fn target(pid: u32) -> Target {
+    Target {
+        pid,
+        start_ticks: 1000 + u64::from(pid),
+        uid: 1000,
+        name: "bash".to_owned(),
+    }
 }
 
 /// A file at `path` under `root` holding `bytes`, its directories made.
@@ -105,7 +126,7 @@ fn machine() -> TempDir {
 fn a_sample_holds_the_machine_its_root_lays_out() {
     let root = machine();
     let mut reader = Reader::open(root.path()).expect("a reader");
-    let sample = reader.sample(true).expect("a sample");
+    let sample = reader.sample(&listed()).expect("a sample");
     assert_eq!(sample.uptime.centiseconds, 100_050);
     assert_eq!(sample.memory.available, 500 * 1024);
     let interfaces: Vec<&str> = sample
@@ -147,7 +168,7 @@ fn the_accounts_are_read_again_with_each_sample() {
         "etc/passwd",
         b"bob:x:1001:1001::/home/bob:/bin/sh\n",
     );
-    reader.sample(true).expect("a sample");
+    reader.sample(&listed()).expect("a sample");
     assert_eq!(reader.accounts().name(1001), Some("bob"));
 }
 
@@ -158,13 +179,13 @@ fn a_look_for_the_graphs_reads_no_process_and_no_account() {
     // The accounts are gone: a look that read them would fail. The
     // machine's two processes are not in the look.
     std::fs::remove_file(root.path().join("etc/passwd")).expect("the accounts removed");
-    let sample = reader.sample(false).expect("a sample");
+    let sample = reader.sample(&Wanted::default()).expect("a sample");
     assert_eq!(sample.processes, []);
     assert_eq!(sample.omitted, 0);
     assert_eq!(sample.uptime.centiseconds, 100_050);
     assert_eq!(reader.accounts().name(1000), Some("ada"));
     reader
-        .sample(true)
+        .sample(&listed())
         .expect_err("a look with the processes reads the accounts");
 }
 
@@ -180,7 +201,7 @@ fn a_process_that_ended_while_it_was_read_is_passed_over() {
     std::fs::remove_file(at.join("proc/79/cmdline")).expect("removed");
     let sample = Reader::open(at)
         .expect("a reader")
-        .sample(true)
+        .sample(&listed())
         .expect("a sample");
     let pids: Vec<u32> = sample
         .processes
@@ -209,7 +230,7 @@ fn a_process_the_kernel_does_not_show_is_passed_over() {
     .expect("a file refused");
     let sample = Reader::open(at)
         .expect("a reader")
-        .sample(true)
+        .sample(&listed())
         .expect("a sample");
     std::fs::set_permissions(at.join("proc/80"), std::fs::Permissions::from_mode(0o755))
         .expect("removable again");
@@ -230,7 +251,7 @@ fn a_process_whose_storage_figures_are_refused_has_none() {
     std::fs::remove_file(at.join("proc/1/io")).expect("removed");
     let sample = Reader::open(at)
         .expect("a reader")
-        .sample(true)
+        .sample(&listed())
         .expect("a sample");
     assert_eq!(sample.processes.len(), 2);
     assert!(sample.processes.iter().all(|process| process.io.is_none()));
@@ -243,7 +264,7 @@ fn a_long_command_line_is_cut_at_the_bound() {
     lay(root.path(), "proc/4242/cmdline", long.as_bytes());
     let sample = Reader::open(root.path())
         .expect("a reader")
-        .sample(true)
+        .sample(&listed())
         .expect("a sample");
     let arguments = &sample.processes[1].arguments;
     assert_eq!(arguments[0], "/usr/bin/bash");
@@ -262,7 +283,7 @@ fn processes_beyond_the_bound_are_counted_and_left_out() {
     }
     let sample = Reader::open(root.path())
         .expect("a reader")
-        .sample(true)
+        .sample(&listed())
         .expect("a sample");
     assert_eq!(sample.omitted, 2, "the two highest IDs");
     let pids: Vec<u32> = sample
@@ -324,7 +345,7 @@ fn a_file_that_is_not_the_kernel_s_is_refused_with_its_path() {
         lay(root.path(), file, bytes);
         let refused = Reader::open(root.path())
             .expect("a reader")
-            .sample(true)
+            .sample(&listed())
             .expect_err("malformed");
         assert!(
             matches!(&refused, Error::Malformed { path, source: proc::Error::Malformed { .. } } if *path == root.path().join(shown)),
@@ -336,7 +357,7 @@ fn a_file_that_is_not_the_kernel_s_is_refused_with_its_path() {
     lay(root.path(), "proc/4242/io", b"read_bytes: x\n");
     let refused = Reader::open(root.path())
         .expect("a reader")
-        .sample(true)
+        .sample(&listed())
         .expect_err("malformed");
     assert!(
         matches!(&refused, Error::Malformed { path, .. } if *path == root.path().join("proc/4242/io"))
@@ -351,7 +372,7 @@ fn a_file_the_reader_cannot_read_is_refused_with_its_path() {
     std::fs::create_dir(at.join("proc/4242/statm")).expect("a directory");
     let refused = Reader::open(at)
         .expect("a reader")
-        .sample(true)
+        .sample(&listed())
         .expect_err("unreadable");
     assert!(
         matches!(&refused, Error::Unreadable { path, .. } if *path == at.join("proc/4242/statm")),
@@ -364,7 +385,7 @@ fn a_file_the_reader_cannot_read_is_refused_with_its_path() {
     lay(at, "proc/5", b"a file where a process's directory is");
     let refused = Reader::open(at)
         .expect("a reader")
-        .sample(true)
+        .sample(&listed())
         .expect_err("unreadable");
     assert!(
         matches!(&refused, Error::Unreadable { path, source: Errno::NOTDIR } if *path == at.join("proc/5/")),
@@ -378,7 +399,7 @@ fn a_file_the_reader_cannot_read_is_refused_with_its_path() {
     std::fs::create_dir(at.join("proc/meminfo")).expect("a directory");
     let refused = Reader::open(at)
         .expect("a reader")
-        .sample(true)
+        .sample(&listed())
         .expect_err("unreadable");
     assert!(
         matches!(&refused, Error::Unreadable { path, .. } if *path == at.join("proc/meminfo")),
@@ -392,7 +413,7 @@ fn a_proc_that_cannot_be_listed_is_refused_with_its_path() {
     let root = machine();
     let mut reader = Reader::open(root.path()).expect("a reader");
     std::fs::remove_dir_all(root.path().join("proc")).expect("removed");
-    let refused = reader.sample(true).expect_err("unlisted");
+    let refused = reader.sample(&listed()).expect_err("unlisted");
     assert!(
         matches!(&refused, Error::Unreadable { path, .. } if *path == root.path().join("proc")),
         "{}",
@@ -408,7 +429,7 @@ fn a_machine_file_beyond_the_bound_is_refused_not_cut() {
     lay(root.path(), "proc/stat", &long);
     let refused = Reader::open(root.path())
         .expect("a reader")
-        .sample(true)
+        .sample(&listed())
         .expect_err("too large");
     assert_eq!(
         said(&refused),
@@ -437,7 +458,7 @@ fn the_mount_table_s_failure_is_said_with_its_cause() {
 #[test]
 fn this_machine_is_read_with_this_process_among_its_own() {
     let mut reader = Reader::open(Path::new("/")).expect("a reader");
-    let sample = reader.sample(true).expect("a sample");
+    let sample = reader.sample(&listed()).expect("a sample");
     let own = std::process::id();
     let this = sample
         .processes
@@ -453,7 +474,10 @@ fn this_machine_is_read_with_this_process_among_its_own() {
     assert_ne!(this.arguments.len(), 0);
     assert_ne!(sample.cpus.each.len(), 0);
     assert!(sample.memory.total > 0);
-    let file_systems = reader.mounts().file_systems().expect("the file systems");
+    let file_systems = reader
+        .mounts()
+        .file_systems(false)
+        .expect("the file systems");
     assert!(
         file_systems
             .iter()
@@ -466,4 +490,338 @@ fn this_machine_is_read_with_this_process_among_its_own() {
     let mut sorted = places.clone();
     sorted.sort();
     assert_eq!(places, sorted);
+}
+
+#[test]
+fn a_process_s_extra_files_are_read_where_they_are_wanted() {
+    let root = machine();
+    let at = root.path();
+    lay(
+        at,
+        "proc/4242/smaps_rollup",
+        b"55d4c8a00000-7ffd00000000 ---p 00000000 00:00 0 [rollup]\nRss: 900 kB\nPrivate_Dirty: 640 kB\n",
+    );
+    lay(at, "proc/4242/attr/current", b"unconfined\n");
+    lay(at, "proc/4242/wchan", b"do_select");
+    lay(
+        at,
+        "proc/4242/cgroup",
+        b"0::/user.slice/user-1000.slice/session-2.scope\n",
+    );
+    lay(at, "proc/1/attr/current", b"\0\n");
+    lay(at, "proc/1/wchan", b"0");
+    lay(at, "proc/1/cgroup", b"0::/\n");
+    lay(at, "proc/1/smaps_rollup", b"not a map\n");
+    let mut reader = Reader::open(at).expect("a reader");
+    let every = reader
+        .sample(&Wanted {
+            processes: true,
+            extras: Extras::ALL,
+        })
+        .expect("a sample");
+    assert_eq!(
+        every.processes[1].extras,
+        Found {
+            writable: Some(640 * 1024),
+            security_context: Some("unconfined".to_owned()),
+            waiting_channel: Some("do_select".to_owned()),
+            control_group: Some("/user.slice/user-1000.slice/session-2.scope".to_owned()),
+        }
+    );
+    assert_eq!(every.processes[0].extras, Found::default());
+    let plain = reader.sample(&listed()).expect("a sample");
+    assert_eq!(plain.processes[1].extras, Found::default());
+    let page = u64::try_from(atomos_syscall::system::page_size().expect("a page")).expect("a size");
+    assert_eq!(plain.processes[1].virtual_size, 2190 * page);
+    assert_eq!(plain.cpus.boot, 1_766_300_000);
+}
+
+#[test]
+fn a_process_s_details_are_read_for_the_process_the_list_showed() {
+    let root = machine();
+    let at = root.path();
+    lay(at, "proc/4242/wchan", b"do_wait\n");
+    let reader = Reader::open(at).expect("a reader");
+    let details = reader
+        .process_files()
+        .details(&target(4242))
+        .expect("the details");
+    assert_eq!(details.found.waiting_channel.as_deref(), Some("do_wait"));
+    assert_eq!(details.found.writable, None);
+    let later = Target {
+        start_ticks: 1,
+        ..target(4242)
+    };
+    let refused = reader
+        .process_files()
+        .details(&later)
+        .expect_err("another process");
+    assert!(
+        matches!(refused, Error::Gone { pid: 4242 }),
+        "{}",
+        said(&refused)
+    );
+    assert_eq!(said(&refused), "the process 4242 has ended");
+    let refused = reader
+        .process_files()
+        .details(&target(999))
+        .expect_err("no process");
+    assert!(
+        matches!(refused, Error::Gone { pid: 999 }),
+        "{}",
+        said(&refused)
+    );
+}
+
+#[test]
+fn a_process_that_is_not_one_is_refused_with_why() {
+    let root = machine();
+    let at = root.path();
+    lay(at, "proc/6", b"a file where a directory is");
+    lay_process(at, 7, "odd", 1000);
+    lay(at, "proc/7/stat", b"7 odd");
+    lay_process(at, 8, "folded", 1000);
+    std::fs::remove_file(at.join("proc/8/stat")).expect("removed");
+    std::fs::create_dir(at.join("proc/8/stat")).expect("a directory");
+    let reader = Reader::open(at).expect("a reader");
+    let refused = reader
+        .process_files()
+        .memory_maps(&target(6))
+        .expect_err("no directory");
+    assert!(
+        matches!(&refused, Error::Unreadable { path, source: Errno::NOTDIR } if *path == at.join("proc/6/")),
+        "{}",
+        said(&refused)
+    );
+    let refused = reader
+        .process_files()
+        .open_files(&target(7))
+        .expect_err("malformed");
+    assert!(
+        matches!(&refused, Error::Malformed { path, .. } if *path == at.join("proc/7/stat")),
+        "{}",
+        said(&refused)
+    );
+    let refused = reader
+        .process_files()
+        .details(&target(8))
+        .expect_err("unreadable");
+    assert!(
+        matches!(&refused, Error::Unreadable { path, .. } if *path == at.join("proc/8/stat")),
+        "{}",
+        said(&refused)
+    );
+}
+
+#[test]
+fn a_process_s_memory_maps_are_read_and_bounded() {
+    use std::os::unix::fs::PermissionsExt as _;
+    let root = machine();
+    let at = root.path();
+    lay(
+        at,
+        "proc/4242/smaps",
+        b"55d4c8a00000-55d4c8a28000 r--p 00000000 fd:01 1310766 /usr/bin/bash\nPrivate_Clean: 4 kB\n7f00-7f10 rw-p 00000000 00:00 0\n",
+    );
+    let reader = Reader::open(at).expect("a reader");
+    let maps = reader
+        .process_files()
+        .memory_maps(&target(4242))
+        .expect("the maps");
+    assert_eq!(maps.len(), 2);
+    assert_eq!(maps[0].path, "/usr/bin/bash");
+    assert_eq!(maps[0].private_clean, 4096);
+    lay(at, "proc/4242/smaps", b"garbage\n");
+    let refused = reader
+        .process_files()
+        .memory_maps(&target(4242))
+        .expect_err("malformed");
+    assert!(
+        matches!(&refused, Error::Malformed { path, .. } if *path == at.join("proc/4242/smaps")),
+        "{}",
+        said(&refused)
+    );
+    let mut long = b"10-20 r--p 0 00:00 0\n".to_vec();
+    long.resize(reader::MEMORY_MAPS_FILE + 1, b'\n');
+    lay(at, "proc/4242/smaps", &long);
+    let refused = reader
+        .process_files()
+        .memory_maps(&target(4242))
+        .expect_err("too large");
+    assert_eq!(
+        said(&refused),
+        format!(
+            "{} is longer than {} bytes",
+            at.join("proc/4242/smaps").display(),
+            reader::MEMORY_MAPS_FILE
+        )
+    );
+    std::fs::set_permissions(
+        at.join("proc/4242/smaps"),
+        std::fs::Permissions::from_mode(0o000),
+    )
+    .expect("refused");
+    let refused = reader
+        .process_files()
+        .memory_maps(&target(4242))
+        .expect_err("refused");
+    assert!(
+        matches!(refused, Error::Refused { pid: 4242 }),
+        "{}",
+        said(&refused)
+    );
+    assert_eq!(
+        said(&refused),
+        "the process 4242 is not shown to this reader"
+    );
+    std::fs::remove_file(at.join("proc/4242/smaps")).expect("removed");
+    std::fs::create_dir(at.join("proc/4242/smaps")).expect("a directory");
+    let refused = reader
+        .process_files()
+        .memory_maps(&target(4242))
+        .expect_err("unreadable");
+    assert!(
+        matches!(&refused, Error::Unreadable { path, .. } if *path == at.join("proc/4242/smaps")),
+        "{}",
+        said(&refused)
+    );
+}
+
+#[test]
+fn a_process_s_open_files_are_named_by_their_links_and_sockets() {
+    use std::os::unix::fs::PermissionsExt as _;
+    let root = machine();
+    let at = root.path();
+    let descriptors = at.join("proc/4242/fd");
+    std::fs::create_dir_all(&descriptors).expect("the descriptors");
+    for (descriptor, link) in [
+        ("0", "/dev/pts/1"),
+        ("3", "socket:[23456]"),
+        ("4", "pipe:[9]"),
+        ("5", "socket:[7]"),
+        ("6", "socket:[8]"),
+    ] {
+        symlink(link, descriptors.join(descriptor)).expect("a link");
+    }
+    lay(at, "proc/4242/fd/not-a-descriptor", b"");
+    lay(
+        at,
+        "proc/4242/net/tcp",
+        b"  sl  local_address rem_address   st\n   0: 0100007F:0277 00000000:0000 0A 0:0 0:0 0 0 0 7 1\n",
+    );
+    lay(
+        at,
+        "proc/4242/net/unix",
+        b"Num RefCount Protocol Flags Type St Inode Path\n0: 2 0 10000 1 1 23456 /run/user/1000/bus\n",
+    );
+    let mut huge = b"header\n".to_vec();
+    huge.resize(reader::SYSTEM_FILE + 1, b'\n');
+    lay(at, "proc/4242/net/udp", &huge);
+    lay(at, "proc/4242/net/tcp6", b"header\nnot a socket\n");
+    let reader = Reader::open(at).expect("a reader");
+    let file = |descriptor, kind, object: &str| OpenFile {
+        descriptor,
+        kind,
+        object: object.to_owned(),
+    };
+    assert_eq!(
+        reader
+            .process_files()
+            .open_files(&target(4242))
+            .expect("the files"),
+        [
+            file(0, Kind::File, "/dev/pts/1"),
+            file(3, Kind::LocalSocket, "/run/user/1000/bus"),
+            file(4, Kind::Pipe, "pipe:[9]"),
+            file(5, Kind::Ipv4, "127.0.0.1:631"),
+            file(6, Kind::Unknown, "socket:[8]"),
+        ]
+    );
+    let without_sockets = machine();
+    std::fs::create_dir_all(without_sockets.path().join("proc/1/fd")).expect("none open");
+    assert_eq!(
+        Reader::open(without_sockets.path())
+            .expect("a reader")
+            .process_files()
+            .open_files(&target(1))
+            .expect("no files"),
+        []
+    );
+    lay(at, "proc/4242/fd/9", b"a file where a link is");
+    let refused = reader
+        .process_files()
+        .open_files(&target(4242))
+        .expect_err("no link");
+    assert!(
+        matches!(&refused, Error::Unreadable { path, source: Errno::INVAL } if *path == at.join("proc/4242/fd")),
+        "{}",
+        said(&refused)
+    );
+    std::fs::set_permissions(&descriptors, std::fs::Permissions::from_mode(0o000))
+        .expect("refused");
+    let refused = reader
+        .process_files()
+        .open_files(&target(4242))
+        .expect_err("refused");
+    std::fs::set_permissions(&descriptors, std::fs::Permissions::from_mode(0o755))
+        .expect("removable again");
+    assert!(
+        matches!(refused, Error::Refused { pid: 4242 }),
+        "{}",
+        said(&refused)
+    );
+}
+
+#[test]
+fn this_process_s_details_maps_and_files_are_its_own_to_read() {
+    let mut reader = Reader::open(Path::new("/")).expect("a reader");
+    let sample = reader.sample(&listed()).expect("a sample");
+    let own = std::process::id();
+    let this = sample
+        .processes
+        .iter()
+        .find(|process| process.stat.pid == own)
+        .expect("this process");
+    let mine = Target {
+        pid: own,
+        start_ticks: this.stat.start_ticks,
+        uid: this.uid,
+        name: this.stat.name.clone(),
+    };
+    let details = reader.process_files().details(&mine).expect("the details");
+    assert!(details.found.writable.is_some_and(|bytes| bytes > 0));
+    let maps = reader.process_files().memory_maps(&mine).expect("the maps");
+    let program = std::env::current_exe().expect("the test's program");
+    assert!(
+        maps.iter()
+            .any(|map| std::path::Path::new(&map.path) == program),
+        "the program is mapped"
+    );
+    let files = reader.process_files().open_files(&mine).expect("the files");
+    assert!(
+        files
+            .windows(2)
+            .all(|pair| pair[0].descriptor < pair[1].descriptor)
+    );
+    assert_ne!(files.len(), 0);
+    let init = sample
+        .processes
+        .iter()
+        .find(|process| process.stat.pid == 1)
+        .expect("the first process");
+    let first = Target {
+        pid: 1,
+        start_ticks: init.stat.start_ticks,
+        uid: 0,
+        name: "init".to_owned(),
+    };
+    let refused = reader
+        .process_files()
+        .memory_maps(&first)
+        .expect_err("another user's");
+    assert!(
+        matches!(refused, Error::Refused { pid: 1 }),
+        "{}",
+        said(&refused)
+    );
 }

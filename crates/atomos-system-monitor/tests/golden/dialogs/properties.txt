@@ -1,0 +1,152 @@
+Dialog AtomosSystemMonitorProcessProperties [named]
+  Generic AdwBreakpointBin
+    Generic AdwFloatingSheet
+      Generic GtkWindowHandle
+      Generic AdwGizmo
+        Generic AdwBreakpointBin
+          Group AdwToolbarView
+            Group AdwPreferencesPage [described]
+              Generic GtkScrolledWindow
+                Generic GtkViewport
+                  Group AdwClamp
+                    Generic GtkBox
+                      Group AdwPreferencesGroup
+                        Generic GtkBox
+                          Generic GtkBox
+                            Generic GtkBox
+                              Label GtkLabel "Details" [named]
+                          Generic GtkBox
+                            List GtkListBox [named] [described]
+                              ListItem AdwActionRow [named] [described]
+                                Generic GtkBox
+                                  Generic GtkBox
+                                    Label GtkLabel "Process ID" [named]
+                                  Generic GtkBox
+                                    Label GtkLabel "1290" [named]
+                              ListItem AdwActionRow [named] [described]
+                                Generic GtkBox
+                                  Generic GtkBox
+                                    Label GtkLabel "User" [named]
+                                  Generic GtkBox
+                                    Label GtkLabel "ada (1000)" [named]
+                      Group AdwPreferencesGroup
+                        Generic GtkBox
+                          Generic GtkBox
+                            Generic GtkBox
+                              Label GtkLabel "Status" [named]
+                          Generic GtkBox
+                            List GtkListBox [named] [described]
+                              ListItem AdwActionRow [named] [described]
+                                Generic GtkBox
+                                  Generic GtkBox
+                                    Label GtkLabel "Started" [named]
+                                  Generic GtkBox
+                                    Label GtkLabel "Mar 01 2025" [named]
+                              ListItem AdwActionRow [named] [described]
+                                Generic GtkBox
+                                  Generic GtkBox
+                                    Label GtkLabel "Priority" [named]
+                                  Generic GtkBox
+                                    Label GtkLabel "Normal (0)" [named]
+                              ListItem AdwActionRow [named] [described]
+                                Generic GtkBox
+                                  Generic GtkBox
+                                    Label GtkLabel "Status" [named]
+                                  Generic GtkBox
+                                    Label GtkLabel "Running" [named]
+                      Group AdwPreferencesGroup
+                        Generic GtkBox
+                          Generic GtkBox
+                            Generic GtkBox
+                              Label GtkLabel "Usage" [named]
+                          Generic GtkBox
+                            List GtkListBox [named] [described]
+                              ListItem AdwActionRow [named] [described]
+                                Generic GtkBox
+                                  Generic GtkBox
+                                    Label GtkLabel "CPU" [named]
+                                  Generic GtkBox
+                                    Label GtkLabel "15.0 %" [named]
+                              ListItem AdwActionRow [named] [described]
+                                Generic GtkBox
+                                  Generic GtkBox
+                                    Label GtkLabel "Memory" [named]
+                                  Generic GtkBox
+                                    Label GtkLabel "1.1\u{a0}GB" [named]
+                              ListItem AdwActionRow [named] [described]
+                                Generic GtkBox
+                                  Generic GtkBox
+                                    Label GtkLabel "CPU Time" [named]
+                                  Generic GtkBox
+                                    Label GtkLabel "0:01.20" [named]
+                              ListItem AdwActionRow [named] [described]
+                                Generic GtkBox
+                                  Generic GtkBox
+                                    Label GtkLabel "Virtual Memory" [named]
+                                  Generic GtkBox
+                                    Label GtkLabel "4.4\u{a0}GB" [named]
+                              ListItem AdwActionRow [named] [described]
+                                Generic GtkBox
+                                  Generic GtkBox
+                                    Label GtkLabel "Resident Memory" [named]
+                                  Generic GtkBox
+                                    Label GtkLabel "1.1\u{a0}GB" [named]
+                              ListItem AdwActionRow [named] [described]
+                                Generic GtkBox
+                                  Generic GtkBox
+                                    Label GtkLabel "Writable Memory" [named]
+                                  Generic GtkBox
+                                    Label GtkLabel "67.1\u{a0}MB" [named]
+                              ListItem AdwActionRow [named] [described]
+                                Generic GtkBox
+                                  Generic GtkBox
+                                    Label GtkLabel "Shared Memory" [named]
+                                  Generic GtkBox
+                                    Label GtkLabel "4.1\u{a0}kB" [named]
+                      Group AdwPreferencesGroup
+                        Generic GtkBox
+                          Generic GtkBox
+                            List GtkListBox [named] [described]
+                              ListItem AdwActionRow [named] [described]
+                                Generic GtkBox
+                                  Generic GtkBox
+                                    Label GtkLabel "Security Context" [named]
+                                    Label GtkLabel "unconfined" [named]
+                              ListItem AdwActionRow [named] [described]
+                                Generic GtkBox
+                                  Generic GtkBox
+                                    Label GtkLabel "Command Line" [named]
+                                    Label GtkLabel "/usr/bin/firefox --scripted" [named]
+                              ListItem AdwActionRow [named] [described]
+                                Generic GtkBox
+                                  Generic GtkBox
+                                    Label GtkLabel "Waiting Channel" [named]
+                                    Label GtkLabel "do_epoll_wait" [named]
+                              ListItem AdwActionRow [named] [described]
+                                Generic GtkBox
+                                  Generic GtkBox
+                                    Label GtkLabel "Control Group" [named]
+                                    Label GtkLabel "0::/scripted/firefox.scope" [named]
+                Scrollbar GtkScrollbar
+                  Generic GtkRange
+                    None GtkGizmo
+                      Generic GtkGizmo
+            Group GtkRevealer
+              Generic GtkWindowHandle
+                Generic GtkBox
+                  Group AdwHeaderBar
+                    Generic GtkWindowHandle
+                      Generic GtkCenterBox
+                        Generic AdwGizmo
+                        Generic AdwBin
+                          Label GtkLabel "firefox" [named]
+                        Generic AdwGizmo
+                          Generic GtkBox
+                            Group AdwSheetControls
+                              Button GtkButton [named] [described]
+                                Presentation GtkImage
+                  Group AdwBanner [named]
+                    Group GtkRevealer
+            Group GtkRevealer
+              Generic GtkWindowHandle
+                Generic GtkBox

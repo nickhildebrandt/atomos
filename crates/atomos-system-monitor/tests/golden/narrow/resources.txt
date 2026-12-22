@@ -15,25 +15,37 @@ Window AtomosSystemMonitorWindow [named]
                         Grid GtkFlowBox
                           GridCell GtkFlowBoxChild
                             Generic GtkBox
-                              Presentation GtkLabel "<span foreground=\"#e01b24\">\u{25cf}</span>" [named]
+                              Group GtkColorDialogButton [named]
+                                Button GtkButton [named]
+                                  Img GtkColorSwatch [named]
+                                    None GtkImage
                               Generic GtkBox
                                 Label GtkLabel "CPU1" [named]
                                 Label GtkLabel "35.0 %" [named]
                           GridCell GtkFlowBoxChild
                             Generic GtkBox
-                              Presentation GtkLabel "<span foreground=\"#ff7800\">\u{25cf}</span>" [named]
+                              Group GtkColorDialogButton [named]
+                                Button GtkButton [named]
+                                  Img GtkColorSwatch [named]
+                                    None GtkImage
                               Generic GtkBox
                                 Label GtkLabel "CPU2" [named]
                                 Label GtkLabel "50.0 %" [named]
                           GridCell GtkFlowBoxChild
                             Generic GtkBox
-                              Presentation GtkLabel "<span foreground=\"#f6d32d\">\u{25cf}</span>" [named]
+                              Group GtkColorDialogButton [named]
+                                Button GtkButton [named]
+                                  Img GtkColorSwatch [named]
+                                    None GtkImage
                               Generic GtkBox
                                 Label GtkLabel "CPU3" [named]
                                 Label GtkLabel "65.0 %" [named]
                           GridCell GtkFlowBoxChild
                             Generic GtkBox
-                              Presentation GtkLabel "<span foreground=\"#33d17a\">\u{25cf}</span>" [named]
+                              Group GtkColorDialogButton [named]
+                                Button GtkButton [named]
+                                  Img GtkColorSwatch [named]
+                                    None GtkImage
                               Generic GtkBox
                                 Label GtkLabel "CPU4" [named]
                                 Label GtkLabel "80.0 %" [named]
@@ -42,13 +54,19 @@ Window AtomosSystemMonitorWindow [named]
                         Grid GtkFlowBox
                           GridCell GtkFlowBoxChild
                             Generic GtkBox
-                              Presentation GtkLabel "<span foreground=\"#e01b24\">\u{25cf}</span>"
+                              Group GtkColorDialogButton [named]
+                                Button GtkButton [named]
+                                  Img GtkColorSwatch [named]
+                                    None GtkImage
                               Generic GtkBox
                                 Label GtkLabel "Memory" [named]
                                 Label GtkLabel "6.4\u{a0}GB (37.5%) of 17.2\u{a0}GB\nCache 4.8\u{a0}GB" [named]
                           GridCell GtkFlowBoxChild
                             Generic GtkBox
-                              Presentation GtkLabel "<span foreground=\"#33d17a\">\u{25cf}</span>"
+                              Group GtkColorDialogButton [named]
+                                Button GtkButton [named]
+                                  Img GtkColorSwatch [named]
+                                    None GtkImage
                               Generic GtkBox
                                 Label GtkLabel "Swap" [named]
                                 Label GtkLabel "1.1\u{a0}GB (25.0%) of 4.3\u{a0}GB" [named]
@@ -57,7 +75,10 @@ Window AtomosSystemMonitorWindow [named]
                         Grid GtkFlowBox
                           GridCell GtkFlowBoxChild
                             Generic GtkBox
-                              Presentation GtkLabel "<span foreground=\"#3584e4\">\u{25cf}</span>"
+                              Group GtkColorDialogButton [named]
+                                Button GtkButton [named]
+                                  Img GtkColorSwatch [named]
+                                    None GtkImage
                               Generic GtkBox
                                 Label GtkLabel "Receiving" [named]
                                 Label GtkLabel "2.5\u{a0}MB/s" [named]
@@ -66,7 +87,10 @@ Window AtomosSystemMonitorWindow [named]
                                   Label GtkLabel "82.0\u{a0}MB" [named]
                           GridCell GtkFlowBoxChild
                             Generic GtkBox
-                              Presentation GtkLabel "<span foreground=\"#e66100\">\u{25cf}</span>"
+                              Group GtkColorDialogButton [named]
+                                Button GtkButton [named]
+                                  Img GtkColorSwatch [named]
+                                    None GtkImage
                               Generic GtkBox
                                 Label GtkLabel "Sending" [named]
                                 Label GtkLabel "400.0\u{a0}kB/s" [named]
@@ -78,7 +102,10 @@ Window AtomosSystemMonitorWindow [named]
                         Grid GtkFlowBox
                           GridCell GtkFlowBoxChild
                             Generic GtkBox
-                              Presentation GtkLabel "<span foreground=\"#3584e4\">\u{25cf}</span>"
+                              Group GtkColorDialogButton [named]
+                                Button GtkButton [named]
+                                  Img GtkColorSwatch [named]
+                                    None GtkImage
                               Generic GtkBox
                                 Label GtkLabel "Reading" [named]
                                 Label GtkLabel "12.3\u{a0}MB/s" [named]
@@ -87,7 +114,10 @@ Window AtomosSystemMonitorWindow [named]
                                   Label GtkLabel "319.5\u{a0}MB" [named]
                           GridCell GtkFlowBoxChild
                             Generic GtkBox
-                              Presentation GtkLabel "<span foreground=\"#e66100\">\u{25cf}</span>"
+                              Group GtkColorDialogButton [named]
+                                Button GtkButton [named]
+                                  Img GtkColorSwatch [named]
+                                    None GtkImage
                               Generic GtkBox
                                 Label GtkLabel "Writing" [named]
                                 Label GtkLabel "3.1\u{a0}MB/s" [named]
@@ -111,6 +141,11 @@ Window AtomosSystemMonitorWindow [named]
                         Label GtkLabel "System Monitor" [named]
                       Generic AdwGizmo
                         Generic GtkBox
+                          Generic AtomosKitViewOptions
+                            Button GtkMenuButton [named]
+                              ToggleButton GtkToggleButton [named]
+                                Generic GtkBox
+                                  Presentation GtkImage
                           Button GtkMenuButton [named]
                             ToggleButton GtkToggleButton [named]
                               Generic GtkBox

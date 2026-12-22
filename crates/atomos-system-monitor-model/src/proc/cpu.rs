@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! `/proc/stat` (`proc_stat(5)`): the processors' times since boot, all of
-//! them together and each on its own; its other lines are passed over.
+//! them together and each on its own, and when the machine booted (`btime`,
+//! which a process's start is counted from); its other lines are passed
+//! over.
 //!
 //! A processor's time is busy or idle. Idle is the `idle` and `iowait`
 //! columns -- a processor waiting for storage could run something else --
@@ -36,6 +38,9 @@ pub struct Cpus {
     pub total: Ticks,
     /// Each online one (the `cpuN` lines), in the order of their numbers.
     pub each: Vec<Ticks>,
+    /// When the machine booted, in seconds since the epoch (the `btime`
+    /// line).
+    pub boot: u64,
 }
 
 /// The file, as an error names it.
@@ -45,16 +50,24 @@ const FILE: &str = "/proc/stat";
 ///
 /// # Errors
 ///
-/// [`Error::Malformed`] where it has no `cpu` line, or a processor's line
-/// is not eight counts or more.
+/// [`Error::Malformed`] where it has no `cpu` or `btime` line, a
+/// processor's line is not eight counts or more, or `btime` no number.
 pub fn read(written: &[u8]) -> Result<Cpus, Error> {
     let malformed = |why| Error::Malformed { file: FILE, why };
     let mut total = None;
+    let mut boot = None;
     let mut each = Vec::new();
     for line in lines(written) {
         let mut parts = fields(line);
         let Some(key) = parts.next() else { continue };
-        if key == b"cpu" {
+        if key == b"btime" {
+            boot = Some(
+                parts
+                    .next()
+                    .and_then(number::<u64>)
+                    .ok_or_else(|| malformed("its boot time is no number"))?,
+            );
+        } else if key == b"cpu" {
             total =
                 Some(ticks(parts).ok_or_else(|| malformed("a processor's line is not its times"))?);
         } else if let Some(index) = key.strip_prefix(b"cpu") {
@@ -69,6 +82,7 @@ pub fn read(written: &[u8]) -> Result<Cpus, Error> {
     Ok(Cpus {
         total: total.ok_or_else(|| malformed("it has no cpu line"))?,
         each: each.into_iter().map(|(_, times)| times).collect(),
+        boot: boot.ok_or_else(|| malformed("it has no btime line"))?,
     })
 }
 
@@ -109,7 +123,7 @@ procs_blocked 0\n\
 softirq 1 2 3\n";
 
     #[test]
-    fn the_processors_times_are_read_and_btime_passed_over() {
+    fn the_processors_times_and_the_boot_are_read() {
         assert_eq!(
             read(WRITTEN).expect("a file"),
             Cpus {
@@ -127,6 +141,7 @@ softirq 1 2 3\n";
                         idle: 510
                     }
                 ],
+                boot: 1_766_300_000,
             }
         );
         assert_eq!(Ticks { busy: 1, idle: 2 }.total(), 3);
@@ -154,6 +169,15 @@ softirq 1 2 3\n";
         let text = String::from_utf8_lossy(WRITTEN);
         for (written, why) in [
             (text.replace("cpu  ", "x "), "it has no cpu line"),
+            (text.replace("btime", "bootime"), "it has no btime line"),
+            (
+                text.replace("btime 1766300000", "btime x"),
+                "its boot time is no number",
+            ),
+            (
+                text.replace("btime 1766300000", "btime"),
+                "its boot time is no number",
+            ),
             (
                 text.replace("cpu  100 5 50 1000 20 3 2 1 7 0", "cpu 1 2"),
                 "a processor's line is not its times",

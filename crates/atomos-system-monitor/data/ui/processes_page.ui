@@ -2,14 +2,31 @@
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 <!-- Ported from GNOME System Monitor's Processes page (data/interface.ui, main at
      d464bed8): the search bar, the list of processes and the action bar that ends the
-     selected ones. Upstream's GtkTreeView is a GtkColumnView over a list model (the
-     rulebook, R5.5); its columns are upstream's default ones (Name, CPU, ID, Memory,
-     Disk Read and Disk Write), with the numbers right-aligned (upstream's issue #375),
-     and below 400sp the two disk columns give way. The context menu's signals are the
-     action bar's menu, reached by keyboard too. -->
+     selected ones. Upstream's GtkTreeView is a GtkColumnView over a tree list model (the
+     rulebook, R5.5). Its columns are made in code from the model's table of upstream's
+     columns (src/processes_page/mod.rs), the numbers right-aligned (upstream's issue
+     #375), and kept as the person leaves them (src/columns.rs); below 400sp only Name and
+     CPU stay. The process menu (data/menus.ui's process-popup-menu, but for priority and
+     affinity) is the action bar's More Actions and the rows' context menu. -->
 <interface domain="atomos-system-monitor">
   <requires lib="gtk" version="4.18"/>
-  <menu id="signals_menu">
+  <menu id="process_menu">
+    <section>
+      <item>
+        <attribute name="label" translatable="yes">_Properties</attribute>
+        <attribute name="action">win.process-properties</attribute>
+      </item>
+    </section>
+    <section>
+      <item>
+        <attribute name="label" translatable="yes">_Memory Maps</attribute>
+        <attribute name="action">win.memory-maps</attribute>
+      </item>
+      <item>
+        <attribute name="label" translatable="yes" comments="Translators: this means 'Files that are open' (open is not a verb here)">_Open Files</attribute>
+        <attribute name="action">win.open-files</attribute>
+      </item>
+    </section>
     <section>
       <item>
         <attribute name="label" translatable="yes">_Pause…</attribute>
@@ -61,7 +78,7 @@
             <property name="vexpand">True</property>
             <property name="child">
               <object class="GtkColumnView" id="column_view">
-                <property name="reorderable">False</property>
+                <property name="reorderable">True</property>
                 <!-- Resume on upstream's Ctrl+C, the list's own: reached only while the
                      list has the focus, so the search's Ctrl+C copies (src/keys.rs). -->
                 <child>
@@ -76,197 +93,22 @@
                     </child>
                   </object>
                 </child>
+                <!-- The process menu at the rows: the Menu key and Shift+F10, as GTK's
+                     own widgets open theirs. -->
+                <child>
+                  <object class="GtkShortcutController">
+                    <property name="scope">local</property>
+                    <child>
+                      <object class="GtkShortcut">
+                        <property name="trigger">Menu|&lt;Shift&gt;F10</property>
+                        <property name="action">action(list.context-menu)</property>
+                      </object>
+                    </child>
+                  </object>
+                </child>
                 <style>
                   <class name="data-table"/>
                 </style>
-                <child>
-                  <object class="GtkColumnViewColumn" id="name_column">
-                    <property name="title" translatable="yes">Name</property>
-                    <property name="expand">True</property>
-                    <property name="resizable">True</property>
-                    <property name="factory">
-                      <object class="GtkBuilderListItemFactory">
-                        <property name="bytes"><![CDATA[<?xml version="1.0" encoding="UTF-8"?>
-<interface>
-  <template class="GtkColumnViewCell">
-    <property name="child">
-      <object class="GtkLabel">
-        <property name="xalign">0</property>
-        <property name="ellipsize">end</property>
-        <binding name="label">
-          <lookup name="name" type="AtomosSystemMonitorProcess">
-            <lookup name="item">GtkColumnViewCell</lookup>
-          </lookup>
-        </binding>
-        <binding name="tooltip-text">
-          <lookup name="arguments" type="AtomosSystemMonitorProcess">
-            <lookup name="item">GtkColumnViewCell</lookup>
-          </lookup>
-        </binding>
-      </object>
-    </property>
-  </template>
-</interface>
-]]></property>
-                      </object>
-                    </property>
-                  </object>
-                </child>
-                <child>
-                  <object class="GtkColumnViewColumn" id="cpu_column">
-                    <property name="title" translatable="yes">CPU</property>
-                    <property name="resizable">True</property>
-                    <property name="factory">
-                      <object class="GtkBuilderListItemFactory">
-                        <property name="bytes"><![CDATA[<?xml version="1.0" encoding="UTF-8"?>
-<interface>
-  <template class="GtkColumnViewCell">
-    <property name="child">
-      <object class="GtkLabel">
-        <property name="xalign">1</property>
-        <style>
-          <class name="numeric"/>
-        </style>
-        <binding name="label">
-          <lookup name="cpu" type="AtomosSystemMonitorProcess">
-            <lookup name="item">GtkColumnViewCell</lookup>
-          </lookup>
-        </binding>
-      </object>
-    </property>
-  </template>
-</interface>
-]]></property>
-                      </object>
-                    </property>
-                  </object>
-                </child>
-                <child>
-                  <object class="GtkColumnViewColumn" id="pid_column">
-                    <property name="title" translatable="yes">ID</property>
-                    <property name="resizable">True</property>
-                    <property name="factory">
-                      <object class="GtkBuilderListItemFactory">
-                        <property name="bytes"><![CDATA[<?xml version="1.0" encoding="UTF-8"?>
-<interface>
-  <template class="GtkColumnViewCell">
-    <property name="child">
-      <object class="GtkLabel">
-        <property name="xalign">1</property>
-        <style>
-          <class name="numeric"/>
-        </style>
-        <binding name="label">
-          <lookup name="id" type="AtomosSystemMonitorProcess">
-            <lookup name="item">GtkColumnViewCell</lookup>
-          </lookup>
-        </binding>
-      </object>
-    </property>
-  </template>
-</interface>
-]]></property>
-                      </object>
-                    </property>
-                  </object>
-                </child>
-                <child>
-                  <object class="GtkColumnViewColumn" id="memory_column">
-                    <property name="title" translatable="yes">Memory</property>
-                    <property name="resizable">True</property>
-                    <property name="factory">
-                      <object class="GtkBuilderListItemFactory">
-                        <property name="bytes"><![CDATA[<?xml version="1.0" encoding="UTF-8"?>
-<interface>
-  <template class="GtkColumnViewCell">
-    <property name="child">
-      <object class="GtkLabel">
-        <property name="xalign">1</property>
-        <style>
-          <class name="numeric"/>
-        </style>
-        <binding name="label">
-          <lookup name="memory" type="AtomosSystemMonitorProcess">
-            <lookup name="item">GtkColumnViewCell</lookup>
-          </lookup>
-        </binding>
-      </object>
-    </property>
-  </template>
-</interface>
-]]></property>
-                      </object>
-                    </property>
-                  </object>
-                </child>
-                <child>
-                  <object class="GtkColumnViewColumn" id="disk_read_column">
-                    <property name="title" translatable="yes">Disk Read</property>
-                    <property name="resizable">True</property>
-                    <binding name="visible">
-                      <closure type="gboolean" function="not">
-                        <lookup name="narrow">AtomosSystemMonitorProcessesPage</lookup>
-                      </closure>
-                    </binding>
-                    <property name="factory">
-                      <object class="GtkBuilderListItemFactory">
-                        <property name="bytes"><![CDATA[<?xml version="1.0" encoding="UTF-8"?>
-<interface>
-  <template class="GtkColumnViewCell">
-    <property name="child">
-      <object class="GtkLabel">
-        <property name="xalign">1</property>
-        <style>
-          <class name="numeric"/>
-        </style>
-        <binding name="label">
-          <lookup name="disk-read" type="AtomosSystemMonitorProcess">
-            <lookup name="item">GtkColumnViewCell</lookup>
-          </lookup>
-        </binding>
-      </object>
-    </property>
-  </template>
-</interface>
-]]></property>
-                      </object>
-                    </property>
-                  </object>
-                </child>
-                <child>
-                  <object class="GtkColumnViewColumn" id="disk_write_column">
-                    <property name="title" translatable="yes">Disk Write</property>
-                    <property name="resizable">True</property>
-                    <binding name="visible">
-                      <closure type="gboolean" function="not">
-                        <lookup name="narrow">AtomosSystemMonitorProcessesPage</lookup>
-                      </closure>
-                    </binding>
-                    <property name="factory">
-                      <object class="GtkBuilderListItemFactory">
-                        <property name="bytes"><![CDATA[<?xml version="1.0" encoding="UTF-8"?>
-<interface>
-  <template class="GtkColumnViewCell">
-    <property name="child">
-      <object class="GtkLabel">
-        <property name="xalign">1</property>
-        <style>
-          <class name="numeric"/>
-        </style>
-        <binding name="label">
-          <lookup name="disk-write" type="AtomosSystemMonitorProcess">
-            <lookup name="item">GtkColumnViewCell</lookup>
-          </lookup>
-        </binding>
-      </object>
-    </property>
-  </template>
-</interface>
-]]></property>
-                      </object>
-                    </property>
-                  </object>
-                </child>
               </object>
             </property>
           </object>
@@ -288,7 +130,7 @@
             <child type="end">
               <object class="GtkMenuButton" id="signals_button">
                 <property name="icon-name">view-more-symbolic</property>
-                <property name="menu-model">signals_menu</property>
+                <property name="menu-model">process_menu</property>
                 <property name="tooltip-text" translatable="yes">More Actions</property>
                 <accessibility>
                   <property name="label" translatable="yes">More Actions</property>

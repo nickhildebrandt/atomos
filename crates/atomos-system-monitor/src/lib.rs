@@ -17,12 +17,18 @@
 #![warn(missing_docs)]
 
 pub mod application;
+pub mod columns;
+pub mod dates;
 pub mod file_system;
 pub mod file_systems_page;
 pub mod graph;
 pub mod keys;
 pub mod messages;
+pub mod preferences;
 pub mod process;
+pub mod process_dialog;
+pub mod process_listing;
+pub mod process_properties;
 pub mod processes_page;
 pub mod resources_page;
 pub mod sampler;

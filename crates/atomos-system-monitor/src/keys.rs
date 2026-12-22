@@ -9,16 +9,16 @@
 //! key is the process list's own, not the application's: Resume's Ctrl+C,
 //! which the search's copy keeps.
 //!
-//! Upstream's keys of what the port does not have yet -- dependencies,
-//! properties, memory maps, open files, affinity, preferences -- are not
-//! in the table: a key that does nothing is not offered.
+//! Upstream's key of what the port does not have yet -- Set Affinity's
+//! Alt+S, which waits for the system call it needs -- is not in the
+//! table: a key that does nothing is not offered.
 
 use atomos_desktop_kit::shortcuts::Shortcut;
 
 use crate::messages;
 
 /// Every key of the System Monitor, in the order of the shortcuts dialog.
-pub static TABLE: [Shortcut; 14] = [
+pub static TABLE: [Shortcut; 19] = [
     Shortcut {
         action: Some("win.search"),
         keys: &["<Control>f"],
@@ -30,6 +30,30 @@ pub static TABLE: [Shortcut; 14] = [
         keys: &["<Control>r"],
         section: messages::SECTION_PROCESSES,
         title: messages::SHORTCUT_REFRESH,
+    },
+    Shortcut {
+        action: Some("win.show-dependencies"),
+        keys: &["<Control>d"],
+        section: messages::SECTION_PROCESSES,
+        title: messages::SHORTCUT_DEPENDENCIES,
+    },
+    Shortcut {
+        action: Some("win.process-properties"),
+        keys: &["<Alt>Return"],
+        section: messages::SECTION_PROCESSES,
+        title: messages::SHORTCUT_PROPERTIES,
+    },
+    Shortcut {
+        action: Some("win.memory-maps"),
+        keys: &["<Control>m"],
+        section: messages::SECTION_PROCESSES,
+        title: messages::SHORTCUT_MEMORY_MAPS,
+    },
+    Shortcut {
+        action: Some("win.open-files"),
+        keys: &["<Control>o"],
+        section: messages::SECTION_PROCESSES,
+        title: messages::SHORTCUT_OPEN_FILES,
     },
     Shortcut {
         action: Some("win.send-signal::pause"),
@@ -83,6 +107,12 @@ pub static TABLE: [Shortcut; 14] = [
         keys: &["F10"],
         section: messages::SECTION_APP,
         title: messages::SHORTCUT_MENU,
+    },
+    Shortcut {
+        action: Some("app.preferences"),
+        keys: &["<Control>comma"],
+        section: messages::SECTION_APP,
+        title: messages::SHORTCUT_PREFERENCES,
     },
     Shortcut {
         action: Some("app.shortcuts"),

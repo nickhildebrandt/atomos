@@ -1,0 +1,297 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- Ported from GNOME System Monitor's data/procproperties.ui (main at d464bed8): a
+     process's details, status, usage and the long texts of its security context,
+     command line, waiting channel and control group. Upstream's window is a dialog here
+     (the rulebook, R23.8), its X Server Memory row left out (no X server), and its
+     signal buttons too: the signals are the list's, sent to the selection. A banner
+     says when the process has ended or cannot be read. Every row and the banner are
+     plain text, not Pango markup: a process chooses its own name, command line and
+     control group, and "<b>" or "&" in them is shown as written. -->
+<interface domain="atomos-system-monitor">
+  <requires lib="gtk" version="4.18"/>
+  <requires lib="libadwaita" version="1.7"/>
+  <template class="AtomosSystemMonitorProcessProperties" parent="AdwDialog">
+    <property name="content-width">600</property>
+    <property name="content-height">675</property>
+    <property name="child">
+      <object class="AdwToolbarView">
+        <child type="top">
+          <object class="AdwHeaderBar"/>
+        </child>
+        <child type="top">
+          <object class="AdwBanner" id="banner">
+            <property name="use-markup">False</property>
+          </object>
+        </child>
+        <property name="content">
+          <object class="AdwPreferencesPage">
+            <child>
+              <object class="AdwPreferencesGroup">
+                <property name="title" translatable="yes">Details</property>
+                <child>
+                  <object class="AdwActionRow">
+                    <property name="use-markup">False</property>
+                    <property name="title" translatable="yes">Process ID</property>
+                    <child>
+                      <object class="GtkLabel" id="pid_label">
+                        <property name="selectable">True</property>
+                        <style>
+                          <class name="numeric"/>
+                        </style>
+                      </object>
+                    </child>
+                    <accessibility>
+                      <relation name="described-by">pid_label</relation>
+                    </accessibility>
+                  </object>
+                </child>
+                <child>
+                  <object class="AdwActionRow">
+                    <property name="use-markup">False</property>
+                    <property name="title" translatable="yes">User</property>
+                    <child>
+                      <object class="GtkLabel" id="user_label">
+                        <property name="selectable">True</property>
+                        <style>
+                          <class name="numeric"/>
+                        </style>
+                      </object>
+                    </child>
+                    <accessibility>
+                      <relation name="described-by">user_label</relation>
+                    </accessibility>
+                  </object>
+                </child>
+              </object>
+            </child>
+            <child>
+              <object class="AdwPreferencesGroup">
+                <property name="title" translatable="yes">Status</property>
+                <child>
+                  <object class="AdwActionRow">
+                    <property name="use-markup">False</property>
+                    <property name="title" translatable="yes">Started</property>
+                    <child>
+                      <object class="GtkLabel" id="started_label">
+                        <property name="selectable">True</property>
+                        <style>
+                          <class name="numeric"/>
+                        </style>
+                      </object>
+                    </child>
+                    <accessibility>
+                      <relation name="described-by">started_label</relation>
+                    </accessibility>
+                  </object>
+                </child>
+                <child>
+                  <object class="AdwActionRow">
+                    <property name="use-markup">False</property>
+                    <property name="title" translatable="yes">Priority</property>
+                    <child>
+                      <object class="GtkLabel" id="priority_label">
+                        <property name="selectable">True</property>
+                        <style>
+                          <class name="numeric"/>
+                        </style>
+                      </object>
+                    </child>
+                    <accessibility>
+                      <relation name="described-by">priority_label</relation>
+                    </accessibility>
+                  </object>
+                </child>
+                <child>
+                  <object class="AdwActionRow">
+                    <property name="use-markup">False</property>
+                    <property name="title" translatable="yes">Status</property>
+                    <child>
+                      <object class="GtkLabel" id="status_label">
+                        <property name="selectable">True</property>
+                        <style>
+                          <class name="numeric"/>
+                        </style>
+                      </object>
+                    </child>
+                    <accessibility>
+                      <relation name="described-by">status_label</relation>
+                    </accessibility>
+                  </object>
+                </child>
+              </object>
+            </child>
+            <child>
+              <object class="AdwPreferencesGroup">
+                <property name="title" translatable="yes">Usage</property>
+                <child>
+                  <object class="AdwActionRow">
+                    <property name="use-markup">False</property>
+                    <property name="title" translatable="yes">CPU</property>
+                    <child>
+                      <object class="GtkLabel" id="cpu_label">
+                        <property name="selectable">True</property>
+                        <style>
+                          <class name="numeric"/>
+                        </style>
+                      </object>
+                    </child>
+                    <accessibility>
+                      <relation name="described-by">cpu_label</relation>
+                    </accessibility>
+                  </object>
+                </child>
+                <child>
+                  <object class="AdwActionRow">
+                    <property name="use-markup">False</property>
+                    <property name="title" translatable="yes">Memory</property>
+                    <child>
+                      <object class="GtkLabel" id="memory_label">
+                        <property name="selectable">True</property>
+                        <style>
+                          <class name="numeric"/>
+                        </style>
+                      </object>
+                    </child>
+                    <accessibility>
+                      <relation name="described-by">memory_label</relation>
+                    </accessibility>
+                  </object>
+                </child>
+                <child>
+                  <object class="AdwActionRow">
+                    <property name="use-markup">False</property>
+                    <property name="title" translatable="yes">CPU Time</property>
+                    <child>
+                      <object class="GtkLabel" id="cpu_time_label">
+                        <property name="selectable">True</property>
+                        <style>
+                          <class name="numeric"/>
+                        </style>
+                      </object>
+                    </child>
+                    <accessibility>
+                      <relation name="described-by">cpu_time_label</relation>
+                    </accessibility>
+                  </object>
+                </child>
+                <child>
+                  <object class="AdwActionRow">
+                    <property name="use-markup">False</property>
+                    <property name="title" translatable="yes">Virtual Memory</property>
+                    <child>
+                      <object class="GtkLabel" id="virtual_memory_label">
+                        <property name="selectable">True</property>
+                        <style>
+                          <class name="numeric"/>
+                        </style>
+                      </object>
+                    </child>
+                    <accessibility>
+                      <relation name="described-by">virtual_memory_label</relation>
+                    </accessibility>
+                  </object>
+                </child>
+                <child>
+                  <object class="AdwActionRow">
+                    <property name="use-markup">False</property>
+                    <property name="title" translatable="yes">Resident Memory</property>
+                    <child>
+                      <object class="GtkLabel" id="resident_memory_label">
+                        <property name="selectable">True</property>
+                        <style>
+                          <class name="numeric"/>
+                        </style>
+                      </object>
+                    </child>
+                    <accessibility>
+                      <relation name="described-by">resident_memory_label</relation>
+                    </accessibility>
+                  </object>
+                </child>
+                <child>
+                  <object class="AdwActionRow">
+                    <property name="use-markup">False</property>
+                    <property name="title" translatable="yes">Writable Memory</property>
+                    <child>
+                      <object class="GtkLabel" id="writable_memory_label">
+                        <property name="selectable">True</property>
+                        <style>
+                          <class name="numeric"/>
+                        </style>
+                      </object>
+                    </child>
+                    <accessibility>
+                      <relation name="described-by">writable_memory_label</relation>
+                    </accessibility>
+                  </object>
+                </child>
+                <child>
+                  <object class="AdwActionRow">
+                    <property name="use-markup">False</property>
+                    <property name="title" translatable="yes">Shared Memory</property>
+                    <child>
+                      <object class="GtkLabel" id="shared_memory_label">
+                        <property name="selectable">True</property>
+                        <style>
+                          <class name="numeric"/>
+                        </style>
+                      </object>
+                    </child>
+                    <accessibility>
+                      <relation name="described-by">shared_memory_label</relation>
+                    </accessibility>
+                  </object>
+                </child>
+              </object>
+            </child>
+            <child>
+              <object class="AdwPreferencesGroup">
+                <child>
+                  <object class="AdwActionRow" id="security_context_row">
+                    <property name="use-markup">False</property>
+                    <property name="title" translatable="yes">Security Context</property>
+                    <property name="subtitle-selectable">True</property>
+                    <style>
+                      <class name="property"/>
+                    </style>
+                  </object>
+                </child>
+                <child>
+                  <object class="AdwActionRow" id="command_line_row">
+                    <property name="use-markup">False</property>
+                    <property name="title" translatable="yes">Command Line</property>
+                    <property name="subtitle-selectable">True</property>
+                    <style>
+                      <class name="property"/>
+                    </style>
+                  </object>
+                </child>
+                <child>
+                  <object class="AdwActionRow" id="waiting_channel_row">
+                    <property name="use-markup">False</property>
+                    <property name="title" translatable="yes">Waiting Channel</property>
+                    <property name="subtitle-selectable">True</property>
+                    <style>
+                      <class name="property"/>
+                    </style>
+                  </object>
+                </child>
+                <child>
+                  <object class="AdwActionRow" id="control_group_row">
+                    <property name="use-markup">False</property>
+                    <property name="title" translatable="yes">Control Group</property>
+                    <property name="subtitle-selectable">True</property>
+                    <style>
+                      <class name="property"/>
+                    </style>
+                  </object>
+                </child>
+              </object>
+            </child>
+          </object>
+        </property>
+      </object>
+    </property>
+  </template>
+</interface>

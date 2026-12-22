@@ -22,11 +22,127 @@ msgstr "Tipus"
 msgid "Total"
 msgstr "Total"
 
+msgid "Free"
+msgstr "Lliure"
+
 msgid "Available"
 msgstr "Disponible"
 
 msgid "Used"
 msgstr "Utilitzat"
+
+msgid "Preferences"
+msgstr "Preferències"
+
+msgid "Resources"
+msgstr "Recursos"
+
+msgid "Behavior"
+msgstr "Comportament"
+
+msgid "_Update Interval in Seconds"
+msgstr "Interval d'_actualitzacions en segons"
+
+msgid "_Chart Data Points"
+msgstr "_Punts de dades del diagrama"
+
+msgid "Memory and Swap"
+msgstr "Memòria i espai d'intercanvi"
+
+msgid "Show Memory and Swap in IEC"
+msgstr "Memòria i espai d'intercanvi en IEC"
+
+msgid "Network"
+msgstr "Xarxa"
+
+msgid "_Show Network Speed in Bits"
+msgstr "_Mostra la velocitat de la xarxa en bits"
+
+msgid "Show Network _Totals in Bits"
+msgstr "_Mostra el trànsit total de la xarxa en bits"
+
+msgid "Processes"
+msgstr "Processos"
+
+msgid "Enable _Smooth Refresh"
+msgstr "Habilita l'actualització _suau"
+
+msgid "Alert Before Ending or _Force Stopping Processes"
+msgstr "Alerta abans de _finalitzar o forçar l'aturada de processos"
+
+msgid "_Divide CPU Usage by CPU Count"
+msgstr "_Divideix l'ús de la CPU pel nombre de CPU"
+
+msgid "Show Memory in IEC"
+msgstr "Mostrar la memòria en IEC"
+
+msgid "File Systems"
+msgstr "Sistemes de fitxers"
+
+msgid "Details"
+msgstr "Detalls"
+
+msgid "Process ID"
+msgstr "ID del procés"
+
+msgid "User"
+msgstr "Usuari"
+
+msgid "Status"
+msgstr "Estat"
+
+msgid "Started"
+msgstr "Iniciat"
+
+msgid "Priority"
+msgstr "Prioritat"
+
+msgid "Usage"
+msgstr "Ús"
+
+msgid "CPU"
+msgstr "CPU"
+
+msgid "Memory"
+msgstr "Memòria"
+
+msgid "CPU Time"
+msgstr "Temps de CPU"
+
+msgid "Virtual Memory"
+msgstr "Memòria virtual"
+
+msgid "Resident Memory"
+msgstr "Memòria resident"
+
+msgid "Writable Memory"
+msgstr "Memòria d'escriptura"
+
+msgid "Shared Memory"
+msgstr "Memòria compartida"
+
+msgid "Security Context"
+msgstr "Context de seguretat"
+
+msgid "Command Line"
+msgstr "Línia d'ordres"
+
+#. xgettext: combined noun, the function the process is waiting in, see wchan ps(1)
+msgid "Waiting Channel"
+msgstr "Canal d'espera"
+
+msgid "Control Group"
+msgstr "Grup de control"
+
+msgid "_Properties"
+msgstr "_Propietats"
+
+msgid "_Memory Maps"
+msgstr "_Mapes de memòria"
+
+#. Translators: this means 'Files that are open' (open is not a verb here)
+msgid "_Open Files"
+msgstr "Fitxers _oberts"
 
 msgid "_Pause…"
 msgstr "_Pausa..."
@@ -43,24 +159,6 @@ msgstr "_Força l'aturada…"
 msgid "Search processes and users"
 msgstr "Cerca processos i usuaris"
 
-msgid "Name"
-msgstr "Nom"
-
-msgid "CPU"
-msgstr "CPU"
-
-msgid "ID"
-msgstr "Identificador"
-
-msgid "Memory"
-msgstr "Memòria"
-
-msgid "Disk Read"
-msgstr "Lectures de disc"
-
-msgid "Disk Write"
-msgstr "Escriptures de disc"
-
 msgctxt "interface"
 msgid "_End Process…"
 msgstr "_Finalitza el procés…"
@@ -68,14 +166,8 @@ msgstr "_Finalitza el procés…"
 msgid "More Actions"
 msgstr "Més accions"
 
-msgid "Memory and Swap"
-msgstr "Memòria i espai d'intercanvi"
-
 msgid "Swap"
 msgstr "Espai d'intercanvi"
-
-msgid "Network"
-msgstr "Xarxa"
 
 msgid "Receiving"
 msgstr "Es rep"
@@ -112,6 +204,21 @@ msgstr "Tots els pro_cessos"
 
 msgid "_My Processes"
 msgstr "Els _meus processos"
+
+msgid "Show _Dependencies"
+msgstr "Mostra _dependències"
+
+msgid "Draw Charts as S_mooth Graphs"
+msgstr "_Dibuixa els gràfics com a gràfics suaus"
+
+msgid "_Draw CPU Chart as Stacked Area Chart"
+msgstr "_Dibuixa el gràfic de la CPU com a gràfic d'àrea apilat"
+
+msgid "Show Memory in Logarithmic Scale"
+msgstr "Mostra la memòria en l'escala logarítmica"
+
+msgid "Show _All File Systems"
+msgstr "Mostra _tots els sistemes de fitxers"
 
 msgid "_Refresh"
 msgstr "_Actualitza"
@@ -193,6 +300,91 @@ msgstr "L'aturada (o pausa) de processos pot provocar pèrdua de dades, trencame
 
 msgid "_Pause"
 msgstr "_Pausa"
+
+msgid "Name"
+msgstr "Nom"
+
+msgid "Nice"
+msgstr "Prioritat"
+
+msgid "ID"
+msgstr "Identificador"
+
+msgid "Disk Read Total"
+msgstr "Lectures totals de disc"
+
+msgid "Disk Write Total"
+msgstr "Escriptures totals de disc"
+
+msgid "Disk Read"
+msgstr "Lectures de disc"
+
+msgid "Disk Write"
+msgstr "Escriptures de disc"
+
+msgid "Running"
+msgstr "S'està executant"
+
+msgid "Stopped"
+msgstr "Aturat"
+
+msgid "Zombie"
+msgstr "Zombi"
+
+msgid "Uninterruptible"
+msgstr "No interruptible"
+
+msgid "Sleeping"
+msgstr "Adormit"
+
+msgid "Very High"
+msgstr "Molt alta"
+
+msgid "High"
+msgstr "Alta"
+
+msgid "Normal"
+msgstr "Normal"
+
+msgid "Low"
+msgstr "Baixa"
+
+msgid "Very Low"
+msgstr "Molt baixa"
+
+msgid "file"
+msgstr "fitxer"
+
+msgid "pipe"
+msgstr "conducte"
+
+msgid "IPv6 network connection"
+msgstr "Connexió de xarxa IPv6"
+
+msgid "IPv4 network connection"
+msgstr "Connexió de xarxa IPv4"
+
+msgid "local socket"
+msgstr "sòcol local"
+
+msgid "unknown type"
+msgstr "tipus desconegut"
+
+#. xgettext: weeks, days
+msgid "%uw%ud"
+msgstr "%uw%ud"
+
+#. xgettext: days, hours (0 -> 23)
+msgid "%ud%02uh"
+msgstr "%ud%02uh"
+
+#. xgettext: hours (0 -> 23), minutes, seconds
+msgid "%u:%02u:%02u"
+msgstr "%u:%02u:%02u"
+
+#. xgettext: minutes, seconds, centiseconds
+msgid "%u:%02u.%02u"
+msgstr "%u:%02u.%02u"
 
 msgid "Keyboard Shortcuts"
 msgstr ""
@@ -313,6 +505,83 @@ msgstr "Quant _al Monitor del sistema"
 msgid "Print version information and exit"
 msgstr ""
 
+msgid "Show the Processes tab"
+msgstr "Mostra la pestanya dels processos"
+
+msgid "Show the Resources tab"
+msgstr "Mostra la pestanya dels recursos"
+
+msgid "Show the File Systems tab"
+msgstr "Mostra la pestanya dels sistemes de fitxers"
+
+msgid "Information Fields"
+msgstr "Camps d'informació"
+
+#. Translators: process name and id
+msgid "%s (PID %u)"
+msgstr "%s (PID %u)"
+
+msgid "The process has ended"
+msgstr ""
+
+#. Translators: %s is why the process cannot be read, as the system says it.
+msgid "The process cannot be read: %s"
+msgstr ""
+
+msgid "Memory Maps"
+msgstr "Mapes de memòria"
+
+msgid "Filename"
+msgstr "Nom del fitxer"
+
+#. virtual memory start
+msgid "VM Start"
+msgstr "Inici de la MV"
+
+#. virtual memory end
+msgid "VM End"
+msgstr "Fi de la MV"
+
+#. virtual memory size
+msgid "VM Size"
+msgstr "Mida de la MV"
+
+msgid "Flags"
+msgstr "Senyaladors"
+
+#. virtual memory offset
+msgid "VM Offset"
+msgstr "Desplaçament de la MV"
+
+#. memory that has not been modified since it has been allocated
+msgid "Private Clean"
+msgstr "Memòria privada neta"
+
+#. memory that has been modified since it has been allocated
+msgid "Private Dirty"
+msgstr "Memòria privada bruta"
+
+#. shared memory that has not been modified since it has been allocated
+msgid "Shared Clean"
+msgstr "Memòria compartida neta"
+
+#. shared memory that has been modified since it has been allocated
+msgid "Shared Dirty"
+msgstr "Memòria compartida bruta"
+
+msgid "Inode"
+msgstr "Node-i"
+
+msgid "Open Files"
+msgstr "Fitxers oberts"
+
+msgctxt "FD here means File Descriptor. Use a short translation if possible, and at most 2-3 characters"
+msgid "FD"
+msgstr "DF"
+
+msgid "Object"
+msgstr "Objecte"
+
 #. Translators: %d is the number of a processor, counted from one.
 msgid "CPU%d"
 msgstr "CPU%d"
@@ -331,6 +600,10 @@ msgstr "no disponible"
 #. Translators: %1$s is the size of the memory used, %2$s its percentage of the whole, %3$s the whole.
 msgid "%1$s (%2$s%%) of %3$s"
 msgstr ""
+
+#. Translators: color picker title, %s is CPU, Memory, Swap, Receiving, Sending
+msgid "Pick a Color for “%s”"
+msgstr "Seleccioneu un color per «%s»"
 
 msgid "_Close"
 msgstr "Tan_ca"
@@ -367,6 +640,22 @@ msgstr "Cerca"
 msgctxt "shortcuts dialog"
 msgid "Refresh"
 msgstr "Actualitza"
+
+msgctxt "shortcuts dialog"
+msgid "Dependencies"
+msgstr "Dependències"
+
+msgctxt "shortcuts dialog"
+msgid "Properties"
+msgstr "Propietats"
+
+msgctxt "shortcuts dialog"
+msgid "Memory Maps"
+msgstr "Mapes de memòria"
+
+msgctxt "shortcuts dialog"
+msgid "Open Files"
+msgstr "Fitxers oberts"
 
 msgctxt "shortcuts dialog"
 msgid "Send Stop (Pause) Signal"
@@ -409,6 +698,10 @@ msgid "Open Menu"
 msgstr "Obre el menú"
 
 msgctxt "shortcuts dialog"
+msgid "Preferences"
+msgstr "Preferències"
+
+msgctxt "shortcuts dialog"
 msgid "Keyboard Shortcuts"
 msgstr "Dreceres de teclat"
 
@@ -423,6 +716,21 @@ msgstr "Tanca la finestra"
 msgctxt "shortcuts dialog"
 msgid "Quit"
 msgstr "Surt"
+
+msgid "Today %l∶%M %p"
+msgstr "Avui a les %-H:%M"
+
+msgid "Yesterday %l∶%M %p"
+msgstr "Ahir a les %-H:%M"
+
+msgid "%a %l∶%M %p"
+msgstr "%a a les %-H:%M"
+
+msgid "%b %d %l∶%M %p"
+msgstr "%-d %b a les %-H:%M"
+
+msgid "%b %d %Y"
+msgstr "%-d %b de %Y"
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "Monitor;System;Process;CPU;Memory;Network;History;Usage;Performance;Task;Manager;Activity;"
@@ -443,8 +751,152 @@ msgstr "Els gràfics dels recursos us permeten tenir una visió general de què 
 msgid "Saves the currently viewed tab"
 msgstr "Desa la pestanya visualitzada actualment"
 
+msgid "The page the window shows when it opens: resources, processes or disks (the file systems). A page the command line asks for is shown without being saved here."
+msgstr ""
+
 msgid "Determines which processes to show."
 msgstr "Determina quins processos es mostren."
+
+msgid "Every process (all), the person's own (user), or those that ran since the last update (active)."
+msgstr ""
+
+msgid "Show process dependencies in tree form"
+msgstr "Mostra les dependències dels processos en forma d'arbre"
+
+msgid "Whether the processes are listed as a tree, each under the process that started it, rather than as a flat list."
+msgstr ""
+
+msgid "Solaris mode for CPU percentage"
+msgstr "Mode Solaris per al percentatge de CPU"
+
+msgid "If TRUE, system-monitor operates in “Solaris mode” where a task’s CPU usage is divided by the total number of CPUs. Otherwise, it operates in “Irix mode”."
+msgstr "Si és «TRUE» (cert), el monitor del sistema funcionarà en «mode Solaris», en què la utilització de la CPU de les tasques es divideix pel nombre total de CPU. Si no, funcionarà en «mode Irix»."
+
+msgid "Show memory in IEC"
+msgstr "Mostra la memòria en IEC"
+
+msgid "Whether the processes' memory is written in binary units (KiB, MiB, GiB) rather than decimal ones (kB, MB, GB)."
+msgstr ""
+
+msgid "Enable/Disable smooth refresh"
+msgstr "Habilita/inhabilita l'actualització suau"
+
+msgid "Whether the processes' update interval grows, up to twice the one set, while updating them takes the System Monitor more than a fifth of a processor, and shrinks back once it does not."
+msgstr ""
+
+msgid "Show warning dialog when killing processes"
+msgstr "Mostra un diàleg d'advertència en matar els processos"
+
+msgid "Whether ending or force stopping processes asks first."
+msgstr ""
+
+msgid "Time in milliseconds between updates of the process view"
+msgstr "Temps en mil·lisegons entre actualitzacions de la vista de processos"
+
+msgid "How often the list of processes is read anew, in milliseconds."
+msgstr ""
+
+msgid "Time in milliseconds between updates of the graphs"
+msgstr "Temps en mil·lisegons entre actualitzacions de les gràfiques"
+
+msgid "How often the graphs take a point, in milliseconds."
+msgstr ""
+
+msgid "Time in milliseconds between updates of the devices list"
+msgstr "Temps en mil·lisegons entre actualitzacions de la llista de dispositius"
+
+msgid "How often the list of file systems is read anew, in milliseconds."
+msgstr ""
+
+msgid "Time amount of data points in the resource graphs"
+msgstr "Quantitat del temps dels punts de dades en els gràfics de recursos"
+
+msgid "How many points each graph holds: its width in updates."
+msgstr ""
+
+msgid "Whether information about all file systems should be displayed"
+msgstr "Si s'ha de mostrar informació sobre tots els sistemes de fitxers"
+
+msgid "Whether to display information about all file systems (including types like “autofs” and “procfs”). Useful for getting a list of all currently mounted file systems."
+msgstr "Si s'ha de mostrar informació sobre tots els sistemes de fitxers, incloent-hi els tipus com ara «autofs» i «procfs». Útil per a obtenir una llista de tots els sistemes de fitxers muntats actualment."
+
+msgid "Show CPU, Memory, Network, and Disk charts as smooth graphs using Bezier curves"
+msgstr "Mostra els diagrames de CPU, memòria, xarxa i disc com a gràfics suaus utilitzant corbes de Bézier"
+
+msgid "If TRUE, system-monitor shows the CPU, Memory, Network, and Disk charts as smoothed graphs, otherwise as line charts."
+msgstr "Si és «TRUE» (cert), el monitor del sistema mostrarà el gràfic de la CPU, memòria, xarxa i disc com gràfics d'àrea suavitzats en comptes de gràfics de línia."
+
+msgid "Show CPU chart as stacked area chart"
+msgstr "Mostra el gràfic de la CPU com a gràfic d'àrea apilat"
+
+msgid "If TRUE, system-monitor shows the CPU chart as a stacked area chart instead of a line chart."
+msgstr "Si és «TRUE» (cert), el monitor del sistema mostrarà el gràfic de la CPU com un gràfic d'àrea apilat en comptes d'un gràfic de línia."
+
+msgid "Show memory and swap in IEC"
+msgstr "Memòria i espai d'intercanvi en IEC"
+
+msgid "Whether the Resources page writes memory and swap in binary units (KiB, MiB, GiB) rather than decimal ones (kB, MB, GB)."
+msgstr ""
+
+msgid "Show memory in logarithmic scale"
+msgstr "Mostra la memòria en l'escala logarítmica"
+
+msgid "Whether the memory and swap graph is drawn on a logarithmic scale, so that a small use is seen beside a large whole."
+msgstr ""
+
+msgid "Show network traffic in bits"
+msgstr "Mostra el trànsit de la xarxa en bits"
+
+msgid "Whether the network's speeds are written in bits a second rather than bytes."
+msgstr ""
+
+msgid "Show network totals in bits"
+msgstr "Mostra els totals de la xarxa en bits"
+
+msgid "Whether the network's totals received and sent are written in bits rather than bytes."
+msgstr ""
+
+msgid "CPU colors"
+msgstr "Colors de les CPU"
+
+msgid "The colour of each processor's line, in the processors' order, as CSS writes a colour; a processor beyond the list is drawn in the palette's colour for it."
+msgstr ""
+
+msgid "Default graph memory color"
+msgstr "Color per defecte de la memòria a la gràfica"
+
+msgid "The colour of the memory's line, as CSS writes a colour."
+msgstr ""
+
+msgid "Default graph swap color"
+msgstr "Color predeterminat de l'espai d'intercanvi a la gràfica"
+
+msgid "The colour of the swap's line, as CSS writes a colour."
+msgstr ""
+
+msgid "Default graph incoming network traffic color"
+msgstr "Color predeterminat del trànsit d'entrada de la xarxa a la gràfica"
+
+msgid "The colour of the line of what the network received, as CSS writes a colour."
+msgstr ""
+
+msgid "Default graph outgoing network traffic color"
+msgstr "Color predeterminat del trànsit de sortida de la xarxa a la gràfica"
+
+msgid "The colour of the line of what the network sent, as CSS writes a colour."
+msgstr ""
+
+msgid "Default graph disk read color"
+msgstr "Color predeterminat a la gràfica per les lectures a disc"
+
+msgid "The colour of the line of what the disks read, as CSS writes a colour."
+msgstr ""
+
+msgid "Default graph disk write color"
+msgstr "Color predeterminat a la gràfica per les escriptures a disc"
+
+msgid "The colour of the line of what the disks wrote, as CSS writes a colour."
+msgstr ""
 
 msgid "Window width"
 msgstr ""
@@ -462,4 +914,46 @@ msgid "Window maximized"
 msgstr ""
 
 msgid "Whether the main window was maximised when it was last closed."
+msgstr ""
+
+msgid "Process view columns order"
+msgstr "Ordre de les columnes de la vista de processos"
+
+msgid "The columns the list of processes shows, in the order shown, each by its word: name, user, status, virtual-memory, resident-memory, writable-memory, shared-memory, cpu, cpu-time, started, nice, pid, security-context, command-line, memory, waiting-channel, control-group, disk-read-total, disk-write-total, disk-read, disk-write, priority."
+msgstr ""
+
+msgid "The columns' widths"
+msgstr ""
+
+msgid "The width in pixels of each column a person resized, by its word, written when the window closes; a column not named takes the width its content asks."
+msgstr ""
+
+msgid "Process view sort column"
+msgstr "Columna ordenada a la llista de processos"
+
+msgid "The column the list of processes is sorted by, by its word."
+msgstr ""
+
+msgid "Process view sort order"
+msgstr "Ordre de la vista de processos"
+
+msgid "Whether the list of processes is sorted from the largest value down."
+msgstr ""
+
+msgid "Disk view columns order"
+msgstr "Ordre de les columnes de la vista de discs"
+
+msgid "The columns the list of file systems shows, in the order shown, each by its word: device, directory, type, total, free, available, used."
+msgstr ""
+
+msgid "Disk view sort column"
+msgstr "Columna d'ordenació de la vista de discs"
+
+msgid "The column the list of file systems is sorted by, by its word."
+msgstr ""
+
+msgid "Disk view sort order"
+msgstr "Ordre de la vista de discs"
+
+msgid "Whether the list of file systems is sorted from the largest value down."
 msgstr ""

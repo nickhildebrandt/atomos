@@ -22,11 +22,127 @@ msgstr "Typ"
 msgid "Total"
 msgstr "Celkem"
 
+msgid "Free"
+msgstr "Volné"
+
 msgid "Available"
 msgstr "K dispozici"
 
 msgid "Used"
 msgstr "Použito"
+
+msgid "Preferences"
+msgstr "Předvolby"
+
+msgid "Resources"
+msgstr "Prostředky"
+
+msgid "Behavior"
+msgstr "Chování"
+
+msgid "_Update Interval in Seconds"
+msgstr "Interval akt_ualizace v sekundách"
+
+msgid "_Chart Data Points"
+msgstr "Datové body _grafu"
+
+msgid "Memory and Swap"
+msgstr "Paměť a odkládací prostor"
+
+msgid "Show Memory and Swap in IEC"
+msgstr "Zobrazovat paměť a odkládací prostor pomocí binárních předpon"
+
+msgid "Network"
+msgstr "Síť"
+
+msgid "_Show Network Speed in Bits"
+msgstr "Zobrazovat rychlo_st sítě v bitech"
+
+msgid "Show Network _Totals in Bits"
+msgstr "Zobrazovat _celkový síťový provoz v bitech"
+
+msgid "Processes"
+msgstr "Procesy"
+
+msgid "Enable _Smooth Refresh"
+msgstr "Povolit _plynulé aktualizování"
+
+msgid "Alert Before Ending or _Force Stopping Processes"
+msgstr "Varovat před ukončením nebo _vynuceném zastavení procesů"
+
+msgid "_Divide CPU Usage by CPU Count"
+msgstr "_Dělit vytížení procesoru počtem procesorů"
+
+msgid "Show Memory in IEC"
+msgstr "Zobrazovat paměť pomocí binárních předpon"
+
+msgid "File Systems"
+msgstr "Souborové systémy"
+
+msgid "Details"
+msgstr "Podrobnosti"
+
+msgid "Process ID"
+msgstr "ID procesu"
+
+msgid "User"
+msgstr "Uživatel"
+
+msgid "Status"
+msgstr "Stav"
+
+msgid "Started"
+msgstr "Spuštěn"
+
+msgid "Priority"
+msgstr "Priorita"
+
+msgid "Usage"
+msgstr "Využití"
+
+msgid "CPU"
+msgstr "CPU"
+
+msgid "Memory"
+msgstr "Paměť"
+
+msgid "CPU Time"
+msgstr "Čas CPU"
+
+msgid "Virtual Memory"
+msgstr "Virtuální paměť"
+
+msgid "Resident Memory"
+msgstr "Rezidentní paměť"
+
+msgid "Writable Memory"
+msgstr "Zapisovatelná paměť"
+
+msgid "Shared Memory"
+msgstr "Sdílená paměť"
+
+msgid "Security Context"
+msgstr "Kontext zabezpečení"
+
+msgid "Command Line"
+msgstr "Příkazový řádek"
+
+#. xgettext: combined noun, the function the process is waiting in, see wchan ps(1)
+msgid "Waiting Channel"
+msgstr "Kanál čekání"
+
+msgid "Control Group"
+msgstr "Řídící skupina"
+
+msgid "_Properties"
+msgstr "_Vlastnosti"
+
+msgid "_Memory Maps"
+msgstr "_Mapy paměti"
+
+#. Translators: this means 'Files that are open' (open is not a verb here)
+msgid "_Open Files"
+msgstr "_Otevřené soubory"
 
 msgid "_Pause…"
 msgstr "_Pozastavit…"
@@ -43,24 +159,6 @@ msgstr "_Vynutit zastavení…"
 msgid "Search processes and users"
 msgstr "hledat procesy a uživatele"
 
-msgid "Name"
-msgstr "Název"
-
-msgid "CPU"
-msgstr "CPU"
-
-msgid "ID"
-msgstr "ID"
-
-msgid "Memory"
-msgstr "Paměť"
-
-msgid "Disk Read"
-msgstr "Diskové čtení"
-
-msgid "Disk Write"
-msgstr "Diskový zápis"
-
 msgctxt "interface"
 msgid "_End Process…"
 msgstr "U_končit proces…"
@@ -68,14 +166,8 @@ msgstr "U_končit proces…"
 msgid "More Actions"
 msgstr "Další akce"
 
-msgid "Memory and Swap"
-msgstr "Paměť a odkládací prostor"
-
 msgid "Swap"
 msgstr "Odkládací prostor"
-
-msgid "Network"
-msgstr "Síť"
 
 msgid "Receiving"
 msgstr "Příjem"
@@ -112,6 +204,21 @@ msgstr "Všechny pro_cesy"
 
 msgid "_My Processes"
 msgstr "_Moje procesy"
+
+msgid "Show _Dependencies"
+msgstr "Zobrazovat zá_vislosti"
+
+msgid "Draw Charts as S_mooth Graphs"
+msgstr "Vykreslovat graf jako _hladkou křivku"
+
+msgid "_Draw CPU Chart as Stacked Area Chart"
+msgstr "_Vykreslovat graf CPU jako skládaný plošný graf"
+
+msgid "Show Memory in Logarithmic Scale"
+msgstr "Zobrazovat paměť na logaritmické stupnici"
+
+msgid "Show _All File Systems"
+msgstr "Zobrazov_at všechny souborové systémy"
 
 msgid "_Refresh"
 msgstr "_Aktualizovat"
@@ -196,6 +303,91 @@ msgstr "Přerušení procesů může vést ke ztrátě dat, pádům a selháním
 
 msgid "_Pause"
 msgstr "_Pozastavit"
+
+msgid "Name"
+msgstr "Název"
+
+msgid "Nice"
+msgstr "Nice"
+
+msgid "ID"
+msgstr "ID"
+
+msgid "Disk Read Total"
+msgstr "Diskové čtení celkem"
+
+msgid "Disk Write Total"
+msgstr "Diskový zápis celkem"
+
+msgid "Disk Read"
+msgstr "Diskové čtení"
+
+msgid "Disk Write"
+msgstr "Diskový zápis"
+
+msgid "Running"
+msgstr "Běží"
+
+msgid "Stopped"
+msgstr "Zastaven"
+
+msgid "Zombie"
+msgstr "Zombie"
+
+msgid "Uninterruptible"
+msgstr "Nepřerušitelný"
+
+msgid "Sleeping"
+msgstr "Spí"
+
+msgid "Very High"
+msgstr "Velmi vysoká"
+
+msgid "High"
+msgstr "Vysoká"
+
+msgid "Normal"
+msgstr "Normální"
+
+msgid "Low"
+msgstr "Nízká"
+
+msgid "Very Low"
+msgstr "Velmi nízká"
+
+msgid "file"
+msgstr "soubor"
+
+msgid "pipe"
+msgstr "roura"
+
+msgid "IPv6 network connection"
+msgstr "Připojení k síti IPv6"
+
+msgid "IPv4 network connection"
+msgstr "Připojení k síti IPv4"
+
+msgid "local socket"
+msgstr "místní socket"
+
+msgid "unknown type"
+msgstr "neznámý typ"
+
+#. xgettext: weeks, days
+msgid "%uw%ud"
+msgstr "%ut%ud"
+
+#. xgettext: days, hours (0 -> 23)
+msgid "%ud%02uh"
+msgstr "%ud%02uh"
+
+#. xgettext: hours (0 -> 23), minutes, seconds
+msgid "%u:%02u:%02u"
+msgstr "%u∶%02u∶%02u"
+
+#. xgettext: minutes, seconds, centiseconds
+msgid "%u:%02u.%02u"
+msgstr "%u∶%02u.%02u"
 
 msgid "Keyboard Shortcuts"
 msgstr ""
@@ -323,6 +515,83 @@ msgstr "O _aplikaci Sledování systému"
 msgid "Print version information and exit"
 msgstr ""
 
+msgid "Show the Processes tab"
+msgstr "Zobrazit kartu Procesy"
+
+msgid "Show the Resources tab"
+msgstr "Zobrazit kartu Prostředky"
+
+msgid "Show the File Systems tab"
+msgstr "Zobrazit kartu Souborové systémy"
+
+msgid "Information Fields"
+msgstr "Informační pole"
+
+#. Translators: process name and id
+msgid "%s (PID %u)"
+msgstr "%s (PID %u)"
+
+msgid "The process has ended"
+msgstr ""
+
+#. Translators: %s is why the process cannot be read, as the system says it.
+msgid "The process cannot be read: %s"
+msgstr ""
+
+msgid "Memory Maps"
+msgstr "Mapy paměti"
+
+msgid "Filename"
+msgstr "Název souboru"
+
+#. virtual memory start
+msgid "VM Start"
+msgstr "Začátek VP"
+
+#. virtual memory end
+msgid "VM End"
+msgstr "Konec VP"
+
+#. virtual memory size
+msgid "VM Size"
+msgstr "Velikost VP"
+
+msgid "Flags"
+msgstr "Příznaky"
+
+#. virtual memory offset
+msgid "VM Offset"
+msgstr "Posun VM"
+
+#. memory that has not been modified since it has been allocated
+msgid "Private Clean"
+msgstr "Soukromá čistá paměť"
+
+#. memory that has been modified since it has been allocated
+msgid "Private Dirty"
+msgstr "Soukromá špinavá paměť"
+
+#. shared memory that has not been modified since it has been allocated
+msgid "Shared Clean"
+msgstr "Sdílená čistá paměť"
+
+#. shared memory that has been modified since it has been allocated
+msgid "Shared Dirty"
+msgstr "Sdílená špinavá paměť"
+
+msgid "Inode"
+msgstr "Inode"
+
+msgid "Open Files"
+msgstr "Otevřené soubory"
+
+msgctxt "FD here means File Descriptor. Use a short translation if possible, and at most 2-3 characters"
+msgid "FD"
+msgstr "FD"
+
+msgid "Object"
+msgstr "Objekt"
+
 #. Translators: %d is the number of a processor, counted from one.
 msgid "CPU%d"
 msgstr "CPU%d"
@@ -341,6 +610,10 @@ msgstr "nedostupné"
 #. Translators: %1$s is the size of the memory used, %2$s its percentage of the whole, %3$s the whole.
 msgid "%1$s (%2$s%%) of %3$s"
 msgstr ""
+
+#. Translators: color picker title, %s is CPU, Memory, Swap, Receiving, Sending
+msgid "Pick a Color for “%s”"
+msgstr "Vybrat barvu pro „%s“"
 
 msgid "_Close"
 msgstr "_Zavřít"
@@ -377,6 +650,22 @@ msgstr "Hledat"
 msgctxt "shortcuts dialog"
 msgid "Refresh"
 msgstr "Aktualizovat"
+
+msgctxt "shortcuts dialog"
+msgid "Dependencies"
+msgstr "Závislosti"
+
+msgctxt "shortcuts dialog"
+msgid "Properties"
+msgstr "Vlastnosti"
+
+msgctxt "shortcuts dialog"
+msgid "Memory Maps"
+msgstr "Mapy paměti"
+
+msgctxt "shortcuts dialog"
+msgid "Open Files"
+msgstr "Otevřené soubory"
 
 msgctxt "shortcuts dialog"
 msgid "Send Stop (Pause) Signal"
@@ -419,6 +708,10 @@ msgid "Open Menu"
 msgstr "Otevřít nabídku"
 
 msgctxt "shortcuts dialog"
+msgid "Preferences"
+msgstr "Předvolby"
+
+msgctxt "shortcuts dialog"
 msgid "Keyboard Shortcuts"
 msgstr "Klávesové zkratky"
 
@@ -433,6 +726,21 @@ msgstr "Zavřít okno"
 msgctxt "shortcuts dialog"
 msgid "Quit"
 msgstr "Ukončit"
+
+msgid "Today %l∶%M %p"
+msgstr "Dnes v %H∶%M"
+
+msgid "Yesterday %l∶%M %p"
+msgstr "Včera v %H∶%M"
+
+msgid "%a %l∶%M %p"
+msgstr "%a, %H∶%M"
+
+msgid "%b %d %l∶%M %p"
+msgstr "%e. %B %H∶%M"
+
+msgid "%b %d %Y"
+msgstr "%e. %B %Y"
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "Monitor;System;Process;CPU;Memory;Network;History;Usage;Performance;Task;Manager;Activity;"
@@ -453,8 +761,152 @@ msgstr "Na grafech využití prostředů, které zobrazují vytížení sítě, 
 msgid "Saves the currently viewed tab"
 msgstr "Uloží aktuálně zobrazovanou kartu"
 
+msgid "The page the window shows when it opens: resources, processes or disks (the file systems). A page the command line asks for is shown without being saved here."
+msgstr ""
+
 msgid "Determines which processes to show."
 msgstr "Určuje, které procesy se mají zobrazit."
+
+msgid "Every process (all), the person's own (user), or those that ran since the last update (active)."
+msgstr ""
+
+msgid "Show process dependencies in tree form"
+msgstr "Zobrazovat závislosti procesů ve formě stromu"
+
+msgid "Whether the processes are listed as a tree, each under the process that started it, rather than as a flat list."
+msgstr ""
+
+msgid "Solaris mode for CPU percentage"
+msgstr "Režim Solaris CPU"
+
+msgid "If TRUE, system-monitor operates in “Solaris mode” where a task’s CPU usage is divided by the total number of CPUs. Otherwise, it operates in “Irix mode”."
+msgstr "Je-li ZAPNUTO, system-monitor pracuje v „režimu Solaris“, ve kterém je vytížení procesoru u úlohy děleno celkovým počtem procesorů. Jinak pracuje v „režimu Irix“."
+
+msgid "Show memory in IEC"
+msgstr "Zobrazovat paměť pomocí binárních předpon"
+
+msgid "Whether the processes' memory is written in binary units (KiB, MiB, GiB) rather than decimal ones (kB, MB, GB)."
+msgstr ""
+
+msgid "Enable/Disable smooth refresh"
+msgstr "Povolit/zakázat plynulé aktualizování"
+
+msgid "Whether the processes' update interval grows, up to twice the one set, while updating them takes the System Monitor more than a fifth of a processor, and shrinks back once it does not."
+msgstr ""
+
+msgid "Show warning dialog when killing processes"
+msgstr "Zobrazit varovný dialog při zabíjení procesů"
+
+msgid "Whether ending or force stopping processes asks first."
+msgstr ""
+
+msgid "Time in milliseconds between updates of the process view"
+msgstr "Čas v milisekundách mezi aktualizacemi zobrazení procesů"
+
+msgid "How often the list of processes is read anew, in milliseconds."
+msgstr ""
+
+msgid "Time in milliseconds between updates of the graphs"
+msgstr "Čas v milisekundách mezi aktualizacemi grafů"
+
+msgid "How often the graphs take a point, in milliseconds."
+msgstr ""
+
+msgid "Time in milliseconds between updates of the devices list"
+msgstr "Čas v milisekundách mezi aktualizacemi seznamu zařízení"
+
+msgid "How often the list of file systems is read anew, in milliseconds."
+msgstr ""
+
+msgid "Time amount of data points in the resource graphs"
+msgstr "Množství času vůči datovým bodům v grafech prostředků"
+
+msgid "How many points each graph holds: its width in updates."
+msgstr ""
+
+msgid "Whether information about all file systems should be displayed"
+msgstr "Jestli se má zobrazovat informace o všech souborových systémech"
+
+msgid "Whether to display information about all file systems (including types like “autofs” and “procfs”). Useful for getting a list of all currently mounted file systems."
+msgstr "Jestli se má zobrazovat informace o všech souborových systémech (včetně typů jako „autofs“ a „procfs“). Užitečné pro získání seznamu všech připojených souborových systémech."
+
+msgid "Show CPU, Memory, Network, and Disk charts as smooth graphs using Bezier curves"
+msgstr "Zobrazovat graf CPU, paměti, sítě a disku jako hladké Beziérovy křivky"
+
+msgid "If TRUE, system-monitor shows the CPU, Memory, Network, and Disk charts as smoothed graphs, otherwise as line charts."
+msgstr "Je-li zapnuto, system-monitor zobrazuje graf CPU, paměti, sítě a disku jako vyhlazenou křivku, jinak jako lomené čáry."
+
+msgid "Show CPU chart as stacked area chart"
+msgstr "Zobrazit graf CPU jako skládaný plošný graf"
+
+msgid "If TRUE, system-monitor shows the CPU chart as a stacked area chart instead of a line chart."
+msgstr "Je-li je zapnuto, system-monitor zobrazuje graf CPU jako skládaný plošný graf namísto čárového grafu."
+
+msgid "Show memory and swap in IEC"
+msgstr "Zobrazovat paměť a odkládací prostor pomocí binárních předpon"
+
+msgid "Whether the Resources page writes memory and swap in binary units (KiB, MiB, GiB) rather than decimal ones (kB, MB, GB)."
+msgstr ""
+
+msgid "Show memory in logarithmic scale"
+msgstr "Zobrazovat paměť na logaritmické stupnici"
+
+msgid "Whether the memory and swap graph is drawn on a logarithmic scale, so that a small use is seen beside a large whole."
+msgstr ""
+
+msgid "Show network traffic in bits"
+msgstr "Zobrazovat síťový provoz v bitech"
+
+msgid "Whether the network's speeds are written in bits a second rather than bytes."
+msgstr ""
+
+msgid "Show network totals in bits"
+msgstr "Zobrazovat celkový síťový provoz v bitech"
+
+msgid "Whether the network's totals received and sent are written in bits rather than bytes."
+msgstr ""
+
+msgid "CPU colors"
+msgstr "Barvy CPU"
+
+msgid "The colour of each processor's line, in the processors' order, as CSS writes a colour; a processor beyond the list is drawn in the palette's colour for it."
+msgstr ""
+
+msgid "Default graph memory color"
+msgstr "Výchozí barva grafu paměti"
+
+msgid "The colour of the memory's line, as CSS writes a colour."
+msgstr ""
+
+msgid "Default graph swap color"
+msgstr "Výchozí barva grafu odkládacího prostoru"
+
+msgid "The colour of the swap's line, as CSS writes a colour."
+msgstr ""
+
+msgid "Default graph incoming network traffic color"
+msgstr "Výchozí barva grafu příchozího síťového provozu"
+
+msgid "The colour of the line of what the network received, as CSS writes a colour."
+msgstr ""
+
+msgid "Default graph outgoing network traffic color"
+msgstr "Výchozí barva grafu odchozího síťového provozu"
+
+msgid "The colour of the line of what the network sent, as CSS writes a colour."
+msgstr ""
+
+msgid "Default graph disk read color"
+msgstr "Výchozí barva grafu diskového čtení"
+
+msgid "The colour of the line of what the disks read, as CSS writes a colour."
+msgstr ""
+
+msgid "Default graph disk write color"
+msgstr "Výchozí barva grafu diskového zápisu"
+
+msgid "The colour of the line of what the disks wrote, as CSS writes a colour."
+msgstr ""
 
 msgid "Window width"
 msgstr ""
@@ -472,4 +924,46 @@ msgid "Window maximized"
 msgstr ""
 
 msgid "Whether the main window was maximised when it was last closed."
+msgstr ""
+
+msgid "Process view columns order"
+msgstr "Pořadí sloupců zobrazení procesů"
+
+msgid "The columns the list of processes shows, in the order shown, each by its word: name, user, status, virtual-memory, resident-memory, writable-memory, shared-memory, cpu, cpu-time, started, nice, pid, security-context, command-line, memory, waiting-channel, control-group, disk-read-total, disk-write-total, disk-read, disk-write, priority."
+msgstr ""
+
+msgid "The columns' widths"
+msgstr ""
+
+msgid "The width in pixels of each column a person resized, by its word, written when the window closes; a column not named takes the width its content asks."
+msgstr ""
+
+msgid "Process view sort column"
+msgstr "Sloupec řazení zobrazení procesů"
+
+msgid "The column the list of processes is sorted by, by its word."
+msgstr ""
+
+msgid "Process view sort order"
+msgstr "Pořadí řazení zobrazení procesů"
+
+msgid "Whether the list of processes is sorted from the largest value down."
+msgstr ""
+
+msgid "Disk view columns order"
+msgstr "Pořadí sloupců zobrazení disků"
+
+msgid "The columns the list of file systems shows, in the order shown, each by its word: device, directory, type, total, free, available, used."
+msgstr ""
+
+msgid "Disk view sort column"
+msgstr "Sloupec řazení zobrazení disků"
+
+msgid "The column the list of file systems is sorted by, by its word."
+msgstr ""
+
+msgid "Disk view sort order"
+msgstr "Pořadí řazení zobrazení disků"
+
+msgid "Whether the list of file systems is sorted from the largest value down."
 msgstr ""

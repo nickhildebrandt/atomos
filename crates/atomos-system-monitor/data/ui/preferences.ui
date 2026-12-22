@@ -1,0 +1,187 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- Ported from GNOME System Monitor's preferences (data/preferences.ui, main at d464bed8):
+     the Resources, Processes and File Systems pages and their rows, with upstream's titles,
+     access keys and groups, each row bound to its setting (src/preferences/mod.rs). Three
+     departures, each by the rulebook: the pages' "Information Fields" -- which columns a list
+     shows -- are view state, kept where the lists show them (R23.10: the view options and the
+     columns' header menus); how the graphs are drawn -- smooth curves, the CPU's stacked
+     chart, the memory's logarithmic scale -- is view state too, the Resources page's view
+     options (R23.10); and "Show All File Systems" is the File Systems page's view option, as
+     a file manager's hidden files are (R23.4). The units -- IEC, bits -- stay: a format of
+     the whole app, which no setting of the system's owns (R23.10). The dialog keeps
+     libadwaita's own size (R23.8), not upstream's 700 by 700. -->
+<interface domain="atomos-system-monitor">
+  <requires lib="gtk" version="4.18"/>
+  <requires lib="libadwaita" version="1.7"/>
+  <template class="AtomosSystemMonitorPreferences" parent="AdwPreferencesDialog">
+    <property name="title" translatable="yes">Preferences</property>
+    <child>
+      <object class="AdwPreferencesPage" id="resources_page">
+        <property name="name">resources</property>
+        <property name="title" translatable="yes">Resources</property>
+        <property name="icon-name">de.ts13.atomos.SystemMonitor-resources-symbolic</property>
+        <child>
+          <object class="AdwPreferencesGroup">
+            <property name="title" translatable="yes">Behavior</property>
+            <child>
+              <object class="AdwSpinRow" id="graph_interval">
+                <property name="use-underline">True</property>
+                <property name="title" translatable="yes">_Update Interval in Seconds</property>
+                <property name="climb-rate">1</property>
+                <property name="digits">2</property>
+                <property name="adjustment">
+                  <object class="GtkAdjustment">
+                    <property name="lower">0.5</property>
+                    <property name="upper">100</property>
+                    <property name="step-increment">0.05</property>
+                    <property name="page-increment">0.5</property>
+                    <property name="value">1</property>
+                  </object>
+                </property>
+              </object>
+            </child>
+            <child>
+              <object class="AdwActionRow" id="data_points_row">
+                <property name="use-underline">True</property>
+                <property name="title" translatable="yes">_Chart Data Points</property>
+                <property name="activatable-widget">data_points</property>
+                <child>
+                  <object class="GtkScale" id="data_points">
+                    <property name="hexpand">True</property>
+                    <property name="orientation">horizontal</property>
+                    <property name="draw-value">True</property>
+                    <property name="value-pos">right</property>
+                    <property name="digits">0</property>
+                    <property name="adjustment">
+                      <object class="GtkAdjustment">
+                        <property name="lower">30</property>
+                        <property name="upper">600</property>
+                        <property name="step-increment">10</property>
+                        <property name="page-increment">60</property>
+                        <property name="value">60</property>
+                      </object>
+                    </property>
+                    <accessibility>
+                      <relation name="labelled-by">data_points_row</relation>
+                    </accessibility>
+                  </object>
+                </child>
+              </object>
+            </child>
+          </object>
+        </child>
+        <child>
+          <object class="AdwPreferencesGroup">
+            <property name="title" translatable="yes">Memory and Swap</property>
+            <child>
+              <object class="AdwSwitchRow" id="resources_memory_in_iec">
+                <property name="use-underline">True</property>
+                <property name="title" translatable="yes">Show Memory and Swap in IEC</property>
+              </object>
+            </child>
+          </object>
+        </child>
+        <child>
+          <object class="AdwPreferencesGroup">
+            <property name="title" translatable="yes">Network</property>
+            <child>
+              <object class="AdwSwitchRow" id="network_in_bits">
+                <property name="use-underline">True</property>
+                <property name="title" translatable="yes">_Show Network Speed in Bits</property>
+              </object>
+            </child>
+            <child>
+              <object class="AdwSwitchRow" id="network_total_in_bits">
+                <property name="use-underline">True</property>
+                <property name="title" translatable="yes">Show Network _Totals in Bits</property>
+              </object>
+            </child>
+          </object>
+        </child>
+      </object>
+    </child>
+    <child>
+      <object class="AdwPreferencesPage" id="processes_page">
+        <property name="name">processes</property>
+        <property name="title" translatable="yes">Processes</property>
+        <property name="icon-name">de.ts13.atomos.SystemMonitor-processes-symbolic</property>
+        <child>
+          <object class="AdwPreferencesGroup">
+            <property name="title" translatable="yes">Behavior</property>
+            <child>
+              <object class="AdwSpinRow" id="process_interval">
+                <property name="use-underline">True</property>
+                <property name="title" translatable="yes">_Update Interval in Seconds</property>
+                <property name="climb-rate">1</property>
+                <property name="digits">2</property>
+                <property name="adjustment">
+                  <object class="GtkAdjustment">
+                    <property name="lower">1</property>
+                    <property name="upper">100</property>
+                    <property name="step-increment">0.25</property>
+                    <property name="page-increment">1</property>
+                    <property name="value">3</property>
+                  </object>
+                </property>
+              </object>
+            </child>
+            <child>
+              <object class="AdwSwitchRow" id="smooth_refresh">
+                <property name="use-underline">True</property>
+                <property name="title" translatable="yes">Enable _Smooth Refresh</property>
+              </object>
+            </child>
+            <child>
+              <object class="AdwSwitchRow" id="kill_dialog">
+                <property name="use-underline">True</property>
+                <property name="title" translatable="yes">Alert Before Ending or _Force Stopping Processes</property>
+              </object>
+            </child>
+            <child>
+              <object class="AdwSwitchRow" id="solaris_mode">
+                <property name="use-underline">True</property>
+                <property name="title" translatable="yes">_Divide CPU Usage by CPU Count</property>
+              </object>
+            </child>
+            <child>
+              <object class="AdwSwitchRow" id="process_memory_in_iec">
+                <property name="use-underline">True</property>
+                <property name="title" translatable="yes">Show Memory in IEC</property>
+              </object>
+            </child>
+          </object>
+        </child>
+      </object>
+    </child>
+    <child>
+      <object class="AdwPreferencesPage" id="file_systems_page">
+        <property name="name">disks</property>
+        <property name="title" translatable="yes">File Systems</property>
+        <property name="icon-name">drive-harddisk-symbolic</property>
+        <child>
+          <object class="AdwPreferencesGroup">
+            <property name="title" translatable="yes">Behavior</property>
+            <child>
+              <object class="AdwSpinRow" id="file_systems_interval">
+                <property name="use-underline">True</property>
+                <property name="title" translatable="yes">_Update Interval in Seconds</property>
+                <property name="climb-rate">1</property>
+                <property name="digits">2</property>
+                <property name="adjustment">
+                  <object class="GtkAdjustment">
+                    <property name="lower">1</property>
+                    <property name="upper">100</property>
+                    <property name="step-increment">1</property>
+                    <property name="page-increment">1</property>
+                    <property name="value">5</property>
+                  </object>
+                </property>
+              </object>
+            </child>
+          </object>
+        </child>
+      </object>
+    </child>
+  </template>
+</interface>

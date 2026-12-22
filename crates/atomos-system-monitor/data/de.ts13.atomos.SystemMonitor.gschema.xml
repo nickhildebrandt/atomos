@@ -1,16 +1,35 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 <!-- Ported from GNOME System Monitor's settings schema (src/org.gnome.gnome-system-monitor.gschema.xml.in,
-     main at d464bed8): its two keys the first slice reads, the page shown and whose processes
-     are listed, with upstream's choices, defaults and summaries. The window's size and maximised
-     state are the keys every app of the atomos Desktop keeps them in
-     (atomos_desktop_kit::window_state; the rulebook, R23.13), in place of upstream's
-     window-width, window-height and maximized. Upstream's other keys (the update intervals,
-     the graphs' colours and scales, the columns' widths, order and visibility, the kill dialog's
-     switch and the preferences) are not ported: no part of the port reads them
-     (docs/desktop/ports/system-monitor.md). -->
+     main at d464bed8): the page shown, whose processes are listed, the preferences (the three
+     update intervals, smooth refresh, the kill dialog's switch, the CPU share's division, the
+     graphs' points, curves, stacking and scale, the units of memory and of the network), the
+     graphs' colours and the two tables' columns, each with upstream's choices, defaults and
+     summaries where upstream has the key. The window's size and maximised state are the keys
+     every app of the atomos Desktop keeps them in (atomos_desktop_kit::window_state; the
+     rulebook, R23.13), in place of upstream's window-width, window-height and maximized.
+
+     Where the port departs from upstream's keys, the reason:
+     - The colours are one key a series, named for what the series shows and in the
+       documentation's spelling (memory-colour, received-colour, ...), and the processors'
+       colours a list in the processors' order (cpu-colours, "as") rather than upstream's
+       pairs of a number and a colour ("a(us)"), whose numbers only repeat the order.
+     - A table's columns are kept in a child schema of the table's (processes, file-systems),
+       as upstream's proctree and disktreenew: the columns shown, in their order, by the
+       model's words for them (`columns`), the widths a person dragged (`column-widths`), the
+       column sorted by and its direction (`sort-column`, `sort-descending`) -- in place of
+       upstream's col-N-width, col-N-visible, columns-order, sort-col and sort-order, which
+       name a column by its number in the code's table.
+     - The graphs' update interval is at least half a second (upstream: 50 ms): the kernel's
+       clock the rates are measured by, /proc/uptime, counts hundredths, and a point every
+       twentieth of a second would be measured over five of them.
+     - Upstream's resources-*-expanded, X Server Memory's column and the memory map's and
+       open files' sort keys are not kept: the port's Resources page has no expanders, there
+       is no X server, and the two dialogs open sorted as upstream's open by default. -->
 <schemalist>
   <schema id="de.ts13.atomos.SystemMonitor" path="/de/ts13/atomos/SystemMonitor/" gettext-domain="atomos-system-monitor">
+    <child name="processes" schema="de.ts13.atomos.SystemMonitor.processes"/>
+    <child name="file-systems" schema="de.ts13.atomos.SystemMonitor.file-systems"/>
     <key name="current-tab" type="s">
       <choices>
         <choice value="resources"/>
@@ -19,6 +38,7 @@
       </choices>
       <default>'resources'</default>
       <summary>Saves the currently viewed tab</summary>
+      <description>The page the window shows when it opens: resources, processes or disks (the file systems). A page the command line asks for is shown without being saved here.</description>
     </key>
     <key name="show-whose-processes" type="s">
       <choices>
@@ -28,6 +48,126 @@
       </choices>
       <default>'user'</default>
       <summary>Determines which processes to show.</summary>
+      <description>Every process (all), the person's own (user), or those that ran since the last update (active).</description>
+    </key>
+    <key name="show-dependencies" type="b">
+      <default>false</default>
+      <summary>Show process dependencies in tree form</summary>
+      <description>Whether the processes are listed as a tree, each under the process that started it, rather than as a flat list.</description>
+    </key>
+    <key name="solaris-mode" type="b">
+      <default>true</default>
+      <summary>Solaris mode for CPU percentage</summary>
+      <description>If TRUE, system-monitor operates in “Solaris mode” where a task’s CPU usage is divided by the total number of CPUs. Otherwise, it operates in “Irix mode”.</description>
+    </key>
+    <key name="process-memory-in-iec" type="b">
+      <default>false</default>
+      <summary>Show memory in IEC</summary>
+      <description>Whether the processes' memory is written in binary units (KiB, MiB, GiB) rather than decimal ones (kB, MB, GB).</description>
+    </key>
+    <key name="smooth-refresh" type="b">
+      <default>true</default>
+      <summary>Enable/Disable smooth refresh</summary>
+      <description>Whether the processes' update interval grows, up to twice the one set, while updating them takes the System Monitor more than a fifth of a processor, and shrinks back once it does not.</description>
+    </key>
+    <key name="kill-dialog" type="b">
+      <default>true</default>
+      <summary>Show warning dialog when killing processes</summary>
+      <description>Whether ending or force stopping processes asks first.</description>
+    </key>
+    <key name="update-interval" type="i">
+      <range min="1000" max="100000"/>
+      <default>3000</default>
+      <summary>Time in milliseconds between updates of the process view</summary>
+      <description>How often the list of processes is read anew, in milliseconds.</description>
+    </key>
+    <key name="graph-update-interval" type="i">
+      <range min="500" max="100000"/>
+      <default>1000</default>
+      <summary>Time in milliseconds between updates of the graphs</summary>
+      <description>How often the graphs take a point, in milliseconds.</description>
+    </key>
+    <key name="disks-interval" type="i">
+      <range min="1000" max="100000"/>
+      <default>5000</default>
+      <summary>Time in milliseconds between updates of the devices list</summary>
+      <description>How often the list of file systems is read anew, in milliseconds.</description>
+    </key>
+    <key name="graph-data-points" type="i">
+      <range min="30" max="600"/>
+      <default>60</default>
+      <summary>Time amount of data points in the resource graphs</summary>
+      <description>How many points each graph holds: its width in updates.</description>
+    </key>
+    <key name="show-all-fs" type="b">
+      <default>false</default>
+      <summary>Whether information about all file systems should be displayed</summary>
+      <description>Whether to display information about all file systems (including types like “autofs” and “procfs”). Useful for getting a list of all currently mounted file systems.</description>
+    </key>
+    <key name="cpu-smooth-graph" type="b">
+      <default>true</default>
+      <summary>Show CPU, Memory, Network, and Disk charts as smooth graphs using Bezier curves</summary>
+      <description>If TRUE, system-monitor shows the CPU, Memory, Network, and Disk charts as smoothed graphs, otherwise as line charts.</description>
+    </key>
+    <key name="cpu-stacked-area-chart" type="b">
+      <default>false</default>
+      <summary>Show CPU chart as stacked area chart</summary>
+      <description>If TRUE, system-monitor shows the CPU chart as a stacked area chart instead of a line chart.</description>
+    </key>
+    <key name="resources-memory-in-iec" type="b">
+      <default>false</default>
+      <summary>Show memory and swap in IEC</summary>
+      <description>Whether the Resources page writes memory and swap in binary units (KiB, MiB, GiB) rather than decimal ones (kB, MB, GB).</description>
+    </key>
+    <key name="logarithmic-scale" type="b">
+      <default>false</default>
+      <summary>Show memory in logarithmic scale</summary>
+      <description>Whether the memory and swap graph is drawn on a logarithmic scale, so that a small use is seen beside a large whole.</description>
+    </key>
+    <key name="network-in-bits" type="b">
+      <default>false</default>
+      <summary>Show network traffic in bits</summary>
+      <description>Whether the network's speeds are written in bits a second rather than bytes.</description>
+    </key>
+    <key name="network-total-in-bits" type="b">
+      <default>false</default>
+      <summary>Show network totals in bits</summary>
+      <description>Whether the network's totals received and sent are written in bits rather than bytes.</description>
+    </key>
+    <key name="cpu-colours" type="as">
+      <default>[]</default>
+      <summary>CPU colors</summary>
+      <description>The colour of each processor's line, in the processors' order, as CSS writes a colour; a processor beyond the list is drawn in the palette's colour for it.</description>
+    </key>
+    <key name="memory-colour" type="s">
+      <default>'#e01b24'</default>
+      <summary>Default graph memory color</summary>
+      <description>The colour of the memory's line, as CSS writes a colour.</description>
+    </key>
+    <key name="swap-colour" type="s">
+      <default>'#33d17a'</default>
+      <summary>Default graph swap color</summary>
+      <description>The colour of the swap's line, as CSS writes a colour.</description>
+    </key>
+    <key name="received-colour" type="s">
+      <default>'#3584e4'</default>
+      <summary>Default graph incoming network traffic color</summary>
+      <description>The colour of the line of what the network received, as CSS writes a colour.</description>
+    </key>
+    <key name="sent-colour" type="s">
+      <default>'#e66100'</default>
+      <summary>Default graph outgoing network traffic color</summary>
+      <description>The colour of the line of what the network sent, as CSS writes a colour.</description>
+    </key>
+    <key name="read-colour" type="s">
+      <default>'#3584e4'</default>
+      <summary>Default graph disk read color</summary>
+      <description>The colour of the line of what the disks read, as CSS writes a colour.</description>
+    </key>
+    <key name="written-colour" type="s">
+      <default>'#e66100'</default>
+      <summary>Default graph disk write color</summary>
+      <description>The colour of the line of what the disks wrote, as CSS writes a colour.</description>
     </key>
     <key name="window-width" type="i">
       <default>-1</default>
@@ -43,6 +183,50 @@
       <default>false</default>
       <summary>Window maximized</summary>
       <description>Whether the main window was maximised when it was last closed.</description>
+    </key>
+  </schema>
+  <schema id="de.ts13.atomos.SystemMonitor.processes" path="/de/ts13/atomos/SystemMonitor/processes/" gettext-domain="atomos-system-monitor">
+    <key name="columns" type="as">
+      <default>['name', 'cpu', 'pid', 'memory', 'disk-read', 'disk-write']</default>
+      <summary>Process view columns order</summary>
+      <description>The columns the list of processes shows, in the order shown, each by its word: name, user, status, virtual-memory, resident-memory, writable-memory, shared-memory, cpu, cpu-time, started, nice, pid, security-context, command-line, memory, waiting-channel, control-group, disk-read-total, disk-write-total, disk-read, disk-write, priority.</description>
+    </key>
+    <key name="column-widths" type="a{si}">
+      <default>{}</default>
+      <summary>The columns' widths</summary>
+      <description>The width in pixels of each column a person resized, by its word, written when the window closes; a column not named takes the width its content asks.</description>
+    </key>
+    <key name="sort-column" type="s">
+      <default>'cpu'</default>
+      <summary>Process view sort column</summary>
+      <description>The column the list of processes is sorted by, by its word.</description>
+    </key>
+    <key name="sort-descending" type="b">
+      <default>true</default>
+      <summary>Process view sort order</summary>
+      <description>Whether the list of processes is sorted from the largest value down.</description>
+    </key>
+  </schema>
+  <schema id="de.ts13.atomos.SystemMonitor.file-systems" path="/de/ts13/atomos/SystemMonitor/file-systems/" gettext-domain="atomos-system-monitor">
+    <key name="columns" type="as">
+      <default>['device', 'directory', 'type', 'total', 'available', 'used']</default>
+      <summary>Disk view columns order</summary>
+      <description>The columns the list of file systems shows, in the order shown, each by its word: device, directory, type, total, free, available, used.</description>
+    </key>
+    <key name="column-widths" type="a{si}">
+      <default>{}</default>
+      <summary>The columns' widths</summary>
+      <description>The width in pixels of each column a person resized, by its word, written when the window closes; a column not named takes the width its content asks.</description>
+    </key>
+    <key name="sort-column" type="s">
+      <default>'directory'</default>
+      <summary>Disk view sort column</summary>
+      <description>The column the list of file systems is sorted by, by its word.</description>
+    </key>
+    <key name="sort-descending" type="b">
+      <default>false</default>
+      <summary>Disk view sort order</summary>
+      <description>Whether the list of file systems is sorted from the largest value down.</description>
     </key>
   </schema>
 </schemalist>

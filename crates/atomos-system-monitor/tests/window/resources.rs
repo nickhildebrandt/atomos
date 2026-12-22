@@ -2,17 +2,25 @@
 
 //! The Resources page and the File Systems page: each graph's lines and
 //! legend, a machine of one processor, a machine that cannot be read, and
-//! the file systems listed and sorted.
+//! the file systems listed and sorted; the preferences' effect on the
+//! graphs -- units, scale, smooth curves and the stacked chart, the
+//! points held -- and the series' colours chosen in their legends and
+//! kept.
 
 use adw::prelude::*;
 use atomos_desktop_testkit::harness::Test;
+use atomos_desktop_testkit::picture;
 use atomos_system_monitor::graph;
 use atomos_system_monitor::resources_page::ResourcesPage;
+use atomos_system_monitor::settings::keys;
 use atomos_system_monitor_model::resources::Resources;
-use atomos_system_monitor_model::sample::Source;
+use atomos_system_monitor_model::sample::{Source, Wanted};
 
 use super::source::Scripted;
-use super::{descendants, labels, read, said, scripted, settled, window};
+use super::{
+    activated, descendants, fresh_settings, golden, labels, read, said, scripted,
+    scripted_half_minute, settled, window,
+};
 
 /// The tests of this module.
 pub(crate) fn resources_tests() -> Vec<Test> {
@@ -23,6 +31,30 @@ pub(crate) fn resources_tests() -> Vec<Test> {
         Test::new("the_file_systems_are_listed_by_directory", file_systems),
         Test::new("a_page_before_any_reading_says_not_available", unmeasured),
         Test::new("a_changed_count_of_processors_renews_the_legend", renewed),
+        Test::new("the_units_follow_the_preferences_at_once", units),
+        Test::new(
+            "the_memory_graph_follows_the_logarithmic_scale",
+            logarithmic,
+        ),
+        Test::new("the_charts_are_drawn_smooth_and_stacked", charts),
+        Test::new(
+            "a_stacked_chart_of_one_reading_draws_only_its_grid",
+            one_reading_stacked,
+        ),
+        Test::new(
+            "the_view_options_offer_how_the_graphs_are_drawn",
+            graph_options,
+        ),
+        Test::new("a_colour_chosen_colours_its_line_and_is_kept", colours),
+        Test::new(
+            "a_processor_s_colour_is_written_into_the_list",
+            processor_colours,
+        ),
+        Test::new("the_colour_buttons_name_their_series", colour_names),
+        Test::new(
+            "a_page_follows_the_first_settings_it_is_bound_to",
+            bound_once,
+        ),
     ]
 }
 
@@ -127,6 +159,7 @@ fn file_systems() {
 /// are not available, in upstream's words.
 fn unmeasured() {
     let page: ResourcesPage = glib::Object::new();
+    page.bind_settings(&fresh_settings());
     page.show(&Resources::new(graph::POINTS));
     let holder = gtk::Window::new();
     holder.set_child(Some(&page));
@@ -150,10 +183,10 @@ fn renewed() {
     let window = scripted();
     let mut one = Scripted::with_cpus(1);
     let first = one
-        .sample(false)
+        .sample(&Wanted::default())
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     let second = one
-        .sample(false)
+        .sample(&Wanted::default())
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     let mut resources = Resources::new(graph::POINTS);
     resources.record(&first, &second);
@@ -162,4 +195,306 @@ fn renewed() {
     assert!(texts.iter().any(|text| text == "CPU"), "{texts:?}");
     assert!(!texts.iter().any(|text| text == "CPU4"), "{texts:?}");
     window.destroy();
+}
+
+/// The graphs of `window`'s Resources page, after three readings.
+fn three_readings() -> atomos_system_monitor::window::Window {
+    let window = scripted();
+    read(&window);
+    window
+}
+
+/// The units chosen in the preferences reach the legends at once, without
+/// a reading: memory and swap in IEC's, the network's speeds and totals in
+/// bits.
+fn units() {
+    let window = three_readings();
+    let settings = window.settings();
+    for key in [
+        keys::RESOURCES_MEMORY_IN_IEC,
+        keys::NETWORK_IN_BITS,
+        keys::NETWORK_TOTAL_IN_BITS,
+    ] {
+        settings
+            .set_boolean(key, true)
+            .unwrap_or_else(|error| panic!("{}", said(&error)));
+    }
+    settled();
+    let texts = labels(&window.resources_page());
+    for expected in [
+        "6.0\u{a0}GiB (37.5%) of 16.0\u{a0}GiB\nCache 4.5\u{a0}GiB",
+        "1.0\u{a0}GiB (25.0%) of 4.0\u{a0}GiB",
+        "20.0\u{a0}Mbit/s",
+        "3.2\u{a0}Mbit/s",
+        "60.0\u{a0}Mbit",
+        "9.6\u{a0}Mbit",
+        // The disks keep GNOME's decimal bytes.
+        "10.2\u{a0}MB/s",
+    ] {
+        assert!(
+            texts.iter().any(|text| text == expected),
+            "{expected:?} is not in {texts:?}"
+        );
+    }
+    window.destroy();
+}
+
+/// The memory graph's scale is logarithmic where chosen in the page's
+/// view options: a fraction `f` drawn at `log10(100 f) / 2`, upstream's;
+/// the swap's too; the choice kept for the next window.
+fn logarithmic() {
+    let window = three_readings();
+    let memory = graphs_of(&window)[1].clone();
+    let linear: Vec<f64> = memory.lines()[0].values.clone();
+    activated(&window, "win.logarithmic-scale", None);
+    assert!(window.settings().boolean(keys::LOGARITHMIC_SCALE));
+    settled();
+    let scaled = memory.lines()[0].values.clone();
+    assert_eq!(scaled.len(), linear.len());
+    for (scaled, linear) in scaled.iter().zip(&linear) {
+        assert!(
+            (scaled - (linear * 100.0).log10() / 2.0).abs() < 1e-9,
+            "{scaled} for {linear}"
+        );
+    }
+    window.destroy();
+}
+
+/// Smooth curves reach every graph; the stacked chart only the
+/// processors'; both drawn as upstream draws them, and chosen in the
+/// page's view options, each choice kept (R23.10).
+fn charts() {
+    let window = scripted_half_minute();
+    let settings = window.settings();
+    let drawn = graphs_of(&window);
+    assert!(drawn.iter().all(graph::Graph::smooth), "smooth by default");
+    assert!(!drawn.iter().any(graph::Graph::stacked));
+    activated(&window, "win.cpu-stacked-area-chart", None);
+    assert!(settings.boolean(keys::CPU_STACKED_AREA_CHART));
+    let stacked: Vec<bool> = drawn.iter().map(graph::Graph::stacked).collect();
+    assert_eq!(stacked, [true, false, false, false]);
+    shown_resources(&window, "stacked");
+    activated(&window, "win.cpu-stacked-area-chart", None);
+    activated(&window, "win.cpu-smooth-graph", None);
+    activated(&window, "win.logarithmic-scale", None);
+    assert!(!settings.boolean(keys::CPU_STACKED_AREA_CHART));
+    assert!(!settings.boolean(keys::CPU_SMOOTH_GRAPH));
+    assert!(settings.boolean(keys::LOGARITHMIC_SCALE));
+    assert!(!drawn.iter().any(graph::Graph::smooth));
+    shown_resources(&window, "lines-logarithmic");
+    window.destroy();
+}
+
+/// A stacked chart needs two readings to draw an area: of one, it draws
+/// its grid alone, as it does without lines, and of two, more.
+fn one_reading_stacked() {
+    let graph: graph::Graph = glib::Object::builder()
+        .property("stacked", true)
+        .property("points", 2)
+        .build();
+    graph.set_width_request(120);
+    let window = gtk::Window::builder().child(&graph).build();
+    window.present();
+    picture::presented(&window).unwrap_or_else(|error| panic!("{}", said(&error)));
+    let drawn = |values: &[f64]| {
+        graph.set_lines(vec![graph::Line {
+            values: values.to_vec(),
+            colour: graph::colour("#e01b24"),
+        }]);
+        settled();
+        picture::rendered(&graph).unwrap_or_else(|error| panic!("{}", said(&error)))
+    };
+    let empty = {
+        graph.set_lines(Vec::new());
+        settled();
+        picture::rendered(&graph).unwrap_or_else(|error| panic!("{}", said(&error)))
+    };
+    let one = drawn(&[0.5]);
+    let two = drawn(&[0.5, 0.5]);
+    assert_eq!(
+        picture::difference(&one, &empty).map(|difference| difference.pixels),
+        Some(0)
+    );
+    assert!(
+        picture::difference(&two, &empty).is_some_and(|difference| difference.pixels > 0),
+        "two readings fill an area"
+    );
+    window.destroy();
+}
+
+/// The Resources page's view options offer how its graphs are drawn, on
+/// that page alone: view state kept where it is shown, not a preference
+/// (R23.10).
+fn graph_options() {
+    let window = scripted();
+    let wanted = [
+        "Draw Charts as S_mooth Graphs",
+        "_Draw CPU Chart as Stacked Area Chart",
+        "Show Memory in Logarithmic Scale",
+    ];
+    let offered = |page: &str| -> bool {
+        activated(&window, "win.show-page", Some(&page.to_variant()));
+        descendants(window.upcast_ref())
+            .into_iter()
+            .filter_map(|widget| widget.downcast::<gtk::MenuButton>().ok())
+            .filter(|button| {
+                std::iter::successors(Some(button.clone().upcast::<gtk::Widget>()), |widget| {
+                    widget.parent()
+                })
+                .all(|widget| widget.is_visible())
+            })
+            .filter_map(|button| button.menu_model())
+            .any(|model| {
+                let mut labels = Vec::new();
+                super::tree::collect(&model, &mut labels);
+                wanted
+                    .iter()
+                    .all(|label| labels.iter().any(|own| own == label))
+            })
+    };
+    assert!(offered("resources"));
+    assert!(!offered("processes"));
+    assert!(!offered("disks"));
+    window.destroy();
+}
+
+/// The Resources page of `window`, drawn and compared with the golden
+/// `name` of `resources`.
+fn shown_resources(window: &atomos_system_monitor::window::Window, name: &str) {
+    WidgetExt::activate_action(window, "win.show-page", Some(&"resources".to_variant()))
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    picture::presented(window).unwrap_or_else(|error| panic!("{}", said(&error)));
+    settled();
+    let drawn = picture::rendered(window).unwrap_or_else(|error| panic!("{}", said(&error)));
+    picture::compare(&drawn, &golden("resources", &format!("{name}.png")))
+        .unwrap_or_else(|error| panic!("{name}: {}", said(&error)));
+}
+
+/// A colour chosen in a legend is the series' setting and its line's
+/// colour; a setting changed elsewhere recolours both.
+fn colours() {
+    let window = three_readings();
+    let settings = window.settings();
+    let buttons = window.resources_page().colour_buttons();
+    // Four processors, then memory, swap, received, sent, read, written.
+    assert_eq!(buttons.len(), 10);
+    let memory = &buttons[4];
+    assert_eq!(graph::written(&memory.rgba()), "#e01b24");
+    memory.set_rgba(&graph::colour("#00ff00"));
+    assert_eq!(settings.string(keys::MEMORY_COLOUR), "#00ff00");
+    let drawn = graphs_of(&window);
+    assert_eq!(graph::written(&drawn[1].lines()[0].colour), "#00ff00");
+    settings
+        .set_string(keys::WRITTEN_COLOUR, "#123456")
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    assert_eq!(graph::written(&buttons[9].rgba()), "#123456");
+    assert_eq!(graph::written(&drawn[3].lines()[1].colour), "#123456");
+    settings.reset(keys::MEMORY_COLOUR);
+    settings.reset(keys::WRITTEN_COLOUR);
+    window.destroy();
+}
+
+/// A processor's colour chosen in its legend is written into the list of
+/// the processors' colours, those before it given the palette's; a list
+/// changed elsewhere recolours the buttons, a processor it names none for
+/// in the palette's colour.
+fn processor_colours() {
+    let window = three_readings();
+    let settings = window.settings();
+    let buttons = window.resources_page().colour_buttons();
+    assert_eq!(settings.strv(keys::CPU_COLOURS).len(), 0, "nothing written");
+    buttons[2].set_rgba(&graph::colour("#010203"));
+    let written: Vec<String> = settings
+        .strv(keys::CPU_COLOURS)
+        .iter()
+        .map(ToString::to_string)
+        .collect();
+    assert_eq!(written, ["#e01b24", "#ff7800", "#010203"]);
+    let cpu = graphs_of(&window)[0].clone();
+    assert_eq!(graph::written(&cpu.lines()[2].colour), "#010203");
+    // A colour that differs only in what the settings do not keep, its
+    // opacity, is the same colour written.
+    buttons[1].set_rgba(&graph::colour("#ff7800").with_alpha(0.5));
+    assert_eq!(graph::written(&buttons[1].rgba()), "#ff7800");
+    let unchanged: Vec<String> = settings
+        .strv(keys::CPU_COLOURS)
+        .iter()
+        .map(ToString::to_string)
+        .collect();
+    assert_eq!(unchanged, written, "the same colour");
+    settings
+        .set_strv(keys::CPU_COLOURS, ["#ffffff"])
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    assert_eq!(graph::written(&buttons[0].rgba()), "#ffffff");
+    assert_eq!(graph::written(&buttons[2].rgba()), "#f6d32d");
+    assert_eq!(graph::written(&cpu.lines()[0].colour), "#ffffff");
+    assert_eq!(
+        settings.strv(keys::CPU_COLOURS).len(),
+        1,
+        "not written back"
+    );
+    settings.reset(keys::CPU_COLOURS);
+    window.destroy();
+}
+
+/// Each colour button's dialog is titled with the series it colours, as
+/// upstream's, and the button is named so.
+fn colour_names() {
+    let window = three_readings();
+    let titles: Vec<String> = window
+        .resources_page()
+        .colour_buttons()
+        .iter()
+        .filter_map(gtk::ColorDialogButton::dialog)
+        .map(|dialog| dialog.title().to_string())
+        .collect();
+    assert_eq!(
+        titles,
+        [
+            "Pick a Color for \u{201c}CPU1\u{201d}",
+            "Pick a Color for \u{201c}CPU2\u{201d}",
+            "Pick a Color for \u{201c}CPU3\u{201d}",
+            "Pick a Color for \u{201c}CPU4\u{201d}",
+            "Pick a Color for \u{201c}Memory\u{201d}",
+            "Pick a Color for \u{201c}Swap\u{201d}",
+            "Pick a Color for \u{201c}Receiving\u{201d}",
+            "Pick a Color for \u{201c}Sending\u{201d}",
+            "Pick a Color for \u{201c}Reading\u{201d}",
+            "Pick a Color for \u{201c}Writing\u{201d}",
+        ]
+    );
+    window.destroy();
+}
+
+/// A page draws nothing before it is bound to settings, and follows the
+/// first settings it is bound to, not a second.
+fn bound_once() {
+    let page: ResourcesPage = glib::Object::new();
+    let mut machine = Scripted::new();
+    let first = machine
+        .sample(&Wanted::default())
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    let second = machine
+        .sample(&Wanted::default())
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    let mut resources = Resources::new(graph::POINTS);
+    resources.record(&first, &second);
+    page.show(&resources);
+    let graphs: Vec<graph::Graph> = descendants(page.upcast_ref())
+        .into_iter()
+        .filter_map(|widget| widget.downcast::<graph::Graph>().ok())
+        .collect();
+    assert!(graphs.iter().all(|graph| graph.lines().is_empty()));
+    page.bind_settings(&fresh_settings());
+    let other = gio::Settings::with_backend(
+        atomos_system_monitor::settings::SCHEMA,
+        &gio::memory_settings_backend_new(),
+    );
+    other
+        .set_string(keys::MEMORY_COLOUR, "#000000")
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    page.bind_settings(&other);
+    page.show(&resources);
+    assert_eq!(graphs[0].lines().len(), 4);
+    assert_eq!(graph::written(&graphs[1].lines()[0].colour), "#e01b24");
 }

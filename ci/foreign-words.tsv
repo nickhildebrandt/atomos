@@ -14,6 +14,7 @@ color_stop	GSK's GskColorStop, which gtk-rs names gsk::ColorStop
 Initializing	gtk-rs's subclass::InitializingObject, which a template's class_init hands every widget type
 maximized	GTK's GtkWindow property maximized (is_maximized, set_maximized), whose state upstream's settings key window-maximized keeps
 color_scheme	libadwaita's adw::ColorScheme and its StyleManager's color-scheme property
+color_dialog	GTK's GtkColorDialog and GtkColorDialogButton, the colour chooser the System Monitor's graph colours use
 path_buf	std's PathBuf and Path::to_path_buf
 buf_read	std::io::BufRead
 buf_reader	std::io::BufReader

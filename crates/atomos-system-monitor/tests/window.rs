@@ -16,6 +16,7 @@ use std::time::{Duration, Instant};
 
 use adw::prelude::*;
 use atomos_desktop_testkit::harness::Harness;
+use atomos_desktop_testkit::warnings;
 use atomos_system_monitor::application;
 use atomos_system_monitor::settings;
 use atomos_system_monitor::window::Window;
@@ -24,8 +25,14 @@ use atomos_testkit::timeout::Timeout;
 
 #[path = "window/application.rs"]
 mod application_run;
+#[path = "window/columns.rs"]
+mod columns;
+#[path = "window/dialogs.rs"]
+mod dialogs;
 #[path = "window/pages.rs"]
 mod pages;
+#[path = "window/preferences.rs"]
+mod preferences;
 #[path = "window/processes.rs"]
 mod processes;
 #[path = "window/readings.rs"]
@@ -36,15 +43,21 @@ mod resources;
 mod signals;
 #[path = "window/source.rs"]
 mod source;
+#[path = "window/tree.rs"]
+mod tree;
 
 fn main() -> ExitCode {
     let mut tests = Vec::new();
     tests.extend(pages::pages_tests());
     tests.extend(processes::processes_tests());
+    tests.extend(tree::tree_tests());
+    tests.extend(columns::columns_tests());
+    tests.extend(dialogs::dialogs_tests());
     tests.extend(signals::signals_tests());
     tests.extend(resources::resources_tests());
     tests.extend(readings::readings_tests());
     tests.extend(application_run::application_tests());
+    tests.extend(preferences::preferences_tests());
     // The app's own data first, where its icons are found.
     Harness::new(tests)
         .schemas(fixture("settings"))
@@ -88,15 +101,23 @@ pub(crate) fn registered() -> adw::Application {
     application
 }
 
-/// The settings, reset to their defaults.
+/// The settings, reset to their defaults, the tables' child schemas too.
 pub(crate) fn fresh_settings() -> gio::Settings {
     let settings = gio::Settings::new(settings::SCHEMA);
+    reset(&settings);
+    for child in [settings::PROCESSES, settings::FILE_SYSTEMS] {
+        reset(&settings.child(child));
+    }
+    settings
+}
+
+/// Resets every key of `settings` to its default.
+fn reset(settings: &gio::Settings) {
     if let Some(schema) = settings.settings_schema() {
         for key in schema.list_keys() {
             settings.reset(&key);
         }
     }
-    settings
 }
 
 /// A window of fresh settings fed by `source`, shown and read twice, so
@@ -243,6 +264,40 @@ fn triggered(
     trigger
         .downcast_ref::<gtk::KeyvalTrigger>()
         .is_some_and(|keyed| keyed.keyval() == key && keyed.modifiers() == modifiers)
+}
+
+/// Runs `body`, and fails where GLib, GTK or libadwaita warned of
+/// anything meanwhile -- a critical above all: what earlier tests left
+/// unsaid is taken first.
+pub(crate) fn silent(body: fn()) {
+    let _ = warnings::taken();
+    body();
+    settled();
+    assert_eq!(warnings::taken(), Vec::<String>::new());
+}
+
+/// Activates the window's action `name`, with `target` where it takes
+/// one, and runs what follows.
+pub(crate) fn activated(window: &Window, name: &str, target: Option<&glib::Variant>) {
+    WidgetExt::activate_action(window, name, target)
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    settled();
+}
+
+/// Activates in `window` the action the application's accelerator `accel`
+/// sets, as the window's shortcut manager does when the key is pressed;
+/// the action's detailed name.
+pub(crate) fn accelerated(window: &Window, accel: &str) -> String {
+    let action = registered()
+        .actions_for_accel(accel)
+        .first()
+        .map_or_else(|| panic!("{accel} sets no action"), ToString::to_string);
+    let (name, target) = gio::Action::parse_detailed_name(&action)
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    WidgetExt::activate_action(window, &name, target.as_ref())
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    settled();
+    action
 }
 
 /// Every widget under `root`, depth first.

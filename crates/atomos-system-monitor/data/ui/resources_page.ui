@@ -5,8 +5,10 @@
      network and the disks, each with its legend. Upstream's expanders, whose state was
      four settings, are headings: every graph is always shown. The legends flow, so that
      a machine of many processors wraps its entries rather than widening the window
-     (upstream's issues #383 and #364). The swatches' colours are upstream's defaults,
-     set in code. -->
+     (upstream's issues #383 and #364). Each series' swatch is a colour button, as
+     upstream's colour pickers in its legends are: the colour chosen is the series'
+     setting (memory-colour, ...), and the processors' buttons are made in code, one a
+     processor. -->
 <interface domain="atomos-system-monitor">
   <requires lib="gtk" version="4.18"/>
   <template class="AtomosSystemMonitorResourcesPage" parent="AdwBin">
@@ -63,10 +65,8 @@
                       <object class="GtkBox">
                         <property name="spacing">6</property>
                         <child>
-                          <object class="GtkLabel" id="memory_swatch">
-                            <property name="use-markup">True</property>
+                          <object class="GtkColorDialogButton" id="memory_swatch">
                             <property name="valign">start</property>
-                            <property name="accessible-role">presentation</property>
                           </object>
                         </child>
                         <child>
@@ -98,10 +98,8 @@
                       <object class="GtkBox">
                         <property name="spacing">6</property>
                         <child>
-                          <object class="GtkLabel" id="swap_swatch">
-                            <property name="use-markup">True</property>
+                          <object class="GtkColorDialogButton" id="swap_swatch">
                             <property name="valign">start</property>
-                            <property name="accessible-role">presentation</property>
                           </object>
                         </child>
                         <child>
@@ -153,10 +151,8 @@
                       <object class="GtkBox">
                         <property name="spacing">6</property>
                         <child>
-                          <object class="GtkLabel" id="received_swatch">
-                            <property name="use-markup">True</property>
+                          <object class="GtkColorDialogButton" id="received_swatch">
                             <property name="valign">start</property>
-                            <property name="accessible-role">presentation</property>
                           </object>
                         </child>
                         <child>
@@ -211,10 +207,8 @@
                       <object class="GtkBox">
                         <property name="spacing">6</property>
                         <child>
-                          <object class="GtkLabel" id="sent_swatch">
-                            <property name="use-markup">True</property>
+                          <object class="GtkColorDialogButton" id="sent_swatch">
                             <property name="valign">start</property>
-                            <property name="accessible-role">presentation</property>
                           </object>
                         </child>
                         <child>
@@ -289,10 +283,8 @@
                       <object class="GtkBox">
                         <property name="spacing">6</property>
                         <child>
-                          <object class="GtkLabel" id="read_swatch">
-                            <property name="use-markup">True</property>
+                          <object class="GtkColorDialogButton" id="read_swatch">
                             <property name="valign">start</property>
-                            <property name="accessible-role">presentation</property>
                           </object>
                         </child>
                         <child>
@@ -347,10 +339,8 @@
                       <object class="GtkBox">
                         <property name="spacing">6</property>
                         <child>
-                          <object class="GtkLabel" id="written_swatch">
-                            <property name="use-markup">True</property>
+                          <object class="GtkColorDialogButton" id="written_swatch">
                             <property name="valign">start</property>
-                            <property name="accessible-role">presentation</property>
                           </object>
                         </child>
                         <child>

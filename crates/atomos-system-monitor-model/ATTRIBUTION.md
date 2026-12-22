@@ -40,14 +40,25 @@ Benoît Dejean, 2011 Chris Kühl.
 - `src/disks.c` (`fsusage_stats`, `handle_entry`) -> `file_systems`.
 - `src/load-graph.cpp` (memory, swap, network and disk loads) ->
   `resources`.
+- `src/proctable.cpp`'s columns (their titles and notes) and its tree
+  (`insert_info_to_tree`) -> `processes::Column` and `processes::forest`.
+- `src/util.cpp` (`get_nice_level`, `format_duration_for_display`) ->
+  `priority` and `text::duration`.
+- `src/mem-map.c` and `src/memmaps.cpp` (a map's fields) -> `proc::maps`;
+  `src/open-file.cpp` (a file's kind and object) -> `open_files`.
+- `src/cgroups/gsm-cgroups.c` (a process's control groups named) and its
+  test cases (`src/cgroups/test.c`) -> `proc::cgroup`.
+- `src/smooth_refresh.cpp` -> `smooth`.
+- `src/load-graph.cpp` (the logarithmic memory scale, the stacked chart)
+  -> `resources`.
 - The translatable messages of these files, by msgid, with the notes
   upstream gives its translators -> `text` and the modules above.
 
-What upstream asks libgtop -- a process's `stat`, `statm`, `status`, `io`
-and command line, the processors' times, memory, the interfaces' and
-disks' counters, the mount list and each file system's usage -- is read
-here from the kernel's own files (`proc`, `reader`), with nothing of
-libgtop's code taken.
+What upstream asks libgtop -- a process's `stat`, `statm`, `status`, `io`,
+command line, memory maps, open files and control groups, the processors'
+times, memory, the interfaces' and disks' counters, the mount list and each
+file system's usage -- is read here from the kernel's own files (`proc`,
+`reader`), with nothing of libgtop's code taken.
 
 Upstream's tests do not cover these parts; the tests here are the port's
 own.
@@ -57,6 +68,6 @@ own.
 Everything that needs GTK, which is the program's
 (`atomos-system-monitor`); the `pkexec` helpers that signal, renice and
 pin another user's processes, since the System Monitor signals only the
-person's own (`signal`); and, for now, the process tree, priorities,
-affinity, open files, memory maps and the process's properties, which the
-port's later rows bring.
+person's own (`signal`); and, for now, changing a process's priority and
+affinity, the Unit, Session, Seat and Owner columns and the search for open
+files, which the port's later rows bring (roadmap M22.143 to M22.145).

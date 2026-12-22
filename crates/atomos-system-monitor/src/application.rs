@@ -7,7 +7,9 @@
 //! R7.1 and R23.2).
 //!
 //! The System Monitor is unique, as upstream: a second launch shows the
-//! window of the first. The settings are opened before anything else, so
+//! window of the first, at the page its command line names (upstream's
+//! `-p`, `-r` and `-f`), which is shown but not kept as the page to open
+//! at next (the rulebook, R8.3). The settings are opened before anything else, so
 //! that a missing schema is said on the command line and the program ends,
 //! rather than GLib aborting it. The system is read by the model's reader
 //! over the machine's own `/proc`, `/sys` and `/etc`
@@ -65,7 +67,7 @@ pub static PROGRAM: Program = Program {
     libraries: &[],
     sources: &[],
     manual: "desktop/system-monitor",
-    preferences: None,
+    preferences: Some(crate::preferences::present),
     close: program::CLOSE_WINDOW,
     keys: &keys::TABLE,
     keyboard: Keyboard::Application,
@@ -113,21 +115,37 @@ pub fn machine(root: &Path) -> Option<Box<dyn Source>> {
 /// its window fed by what `source` makes when it opens.
 #[must_use]
 pub fn application(source: fn() -> Option<Box<dyn Source>>) -> adw::Application {
-    let application = program::application(&PROGRAM, gio::ApplicationFlags::empty());
+    let application = program::application(&PROGRAM, gio::ApplicationFlags::HANDLES_COMMAND_LINE);
     let launch = Launch::default();
-    application.add_main_option(
-        "version",
-        glib::Char::from(b'v'),
-        glib::OptionFlags::NONE,
-        glib::OptionArg::None,
-        &translated(messages::OPTION_VERSION),
-        None,
-    );
+    let options = [
+        ("version", b'v', messages::OPTION_VERSION),
+        ("show-processes-tab", b'p', messages::OPTION_PROCESSES),
+        ("show-resources-tab", b'r', messages::OPTION_RESOURCES),
+        ("show-file-systems-tab", b'f', messages::OPTION_FILE_SYSTEMS),
+    ];
+    for (name, short, description) in options {
+        application.add_main_option(
+            name,
+            glib::Char::from(short),
+            glib::OptionFlags::NONE,
+            glib::OptionArg::None,
+            &translated(description),
+            None,
+        );
+    }
     application.connect_handle_local_options({
         let launch = launch.clone();
         move |_, options| local_options(options, &launch)
     });
-    application.connect_activate(move |application| activated(application, &launch, source));
+    application.connect_activate({
+        let launch = launch.clone();
+        move |application| {
+            activated(application, &launch, source);
+        }
+    });
+    application.connect_command_line(move |application, line| {
+        commanded(application, line, &launch, source)
+    });
     application
 }
 
@@ -149,21 +167,50 @@ fn local_options(options: &glib::VariantDict, launch: &Launch) -> ControlFlow<gl
     ControlFlow::Continue(())
 }
 
+/// The command line, in the primary instance -- this launch's or the one
+/// already running: the window shown, at the page it names.
+fn commanded(
+    application: &adw::Application,
+    line: &gio::ApplicationCommandLine,
+    launch: &Launch,
+    source: fn() -> Option<Box<dyn Source>>,
+) -> glib::ExitCode {
+    let window = activated(application, launch, source);
+    if let (Some(window), Some(name)) = (window, page(&line.options_dict())) {
+        window.show_page_once(name);
+    }
+    glib::ExitCode::SUCCESS
+}
+
+/// The page the options name, as upstream reads them: Processes before
+/// Resources before File Systems.
+#[must_use]
+pub fn page(options: &glib::VariantDict) -> Option<&'static str> {
+    [
+        ("show-processes-tab", "processes"),
+        ("show-resources-tab", "resources"),
+        ("show-file-systems-tab", "disks"),
+    ]
+    .into_iter()
+    .find(|(option, _)| options.contains(option))
+    .map(|(_, name)| name)
+}
+
 /// The window, shown again where it is open; made in the size it last
 /// closed in and fed by `source` where it is not.
 fn activated(
     application: &adw::Application,
     launch: &Launch,
     source: fn() -> Option<Box<dyn Source>>,
-) {
-    if let Some(window) = application.active_window() {
+) -> Option<Window> {
+    if let Some(window) = application.active_window().and_downcast::<Window>() {
         window.present();
-        return;
+        return Some(window);
     }
-    if let Some(settings) = launch.borrow().as_ref() {
-        let window = Window::new(application, settings, source());
-        window::remembered(&window, settings);
-        window.present();
-        window.start(window::PERIOD);
-    }
+    let settings = launch.borrow().clone()?;
+    let window = Window::new(application, &settings, source());
+    window::remembered(&window, &settings);
+    window.present();
+    window.start();
+    Some(window)
 }

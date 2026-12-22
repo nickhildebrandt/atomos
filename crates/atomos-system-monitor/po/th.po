@@ -22,11 +22,127 @@ msgstr "ชนิด"
 msgid "Total"
 msgstr "รวม"
 
+msgid "Free"
+msgstr "ว่าง"
+
 msgid "Available"
 msgstr "ใช้ได้"
 
 msgid "Used"
 msgstr "ใช้ไป"
+
+msgid "Preferences"
+msgstr "ปรับแต่ง"
+
+msgid "Resources"
+msgstr "ทรัพยากร"
+
+msgid "Behavior"
+msgstr "พฤติกรรม"
+
+msgid "_Update Interval in Seconds"
+msgstr "ช่วงเวลา_ปรับข้อมูลเป็นวินาที"
+
+msgid "_Chart Data Points"
+msgstr "จุดข้อมูลในแ_ผนภูมิ"
+
+msgid "Memory and Swap"
+msgstr "หน่วยความจำและพื้นที่สลับ"
+
+msgid "Show Memory and Swap in IEC"
+msgstr "แสดงหน่วยความจำและพื้นที่สลับในหน่วย IEC"
+
+msgid "Network"
+msgstr "เครือข่าย"
+
+msgid "_Show Network Speed in Bits"
+msgstr "แ_สดงอัตราเร็วเครือข่ายในหน่วยบิต"
+
+msgid "Show Network _Totals in Bits"
+msgstr "แสดง_ยอดรวมการใช้เครือข่ายในหน่วยบิต"
+
+msgid "Processes"
+msgstr "โพรเซส"
+
+msgid "Enable _Smooth Refresh"
+msgstr "เปิดใช้การอ่านข้อมูลแบบ_ยืดหยุ่น"
+
+msgid "Alert Before Ending or _Force Stopping Processes"
+msgstr "เตือนก่อน_จบหรือบังคับหยุดโพรเซส"
+
+msgid "_Divide CPU Usage by CPU Count"
+msgstr "_หารปริมาณการใช้ CPU ด้วยจำนวน CPU"
+
+msgid "Show Memory in IEC"
+msgstr "แสดงหน่วยความจำในหน่วย IEC"
+
+msgid "File Systems"
+msgstr "ระบบไฟล์"
+
+msgid "Details"
+msgstr "รายละเอียด"
+
+msgid "Process ID"
+msgstr "ID โพรเซส"
+
+msgid "User"
+msgstr "ผู้ใช้"
+
+msgid "Status"
+msgstr "สถานะ"
+
+msgid "Started"
+msgstr "เริ่ม"
+
+msgid "Priority"
+msgstr "ลำดับความสำคัญ"
+
+msgid "Usage"
+msgstr "การใช้"
+
+msgid "CPU"
+msgstr "ซีพียู"
+
+msgid "Memory"
+msgstr "หน่วยความจำ"
+
+msgid "CPU Time"
+msgstr "เวลาซีพียู"
+
+msgid "Virtual Memory"
+msgstr "หน่วยความจำเสมือน"
+
+msgid "Resident Memory"
+msgstr "หน่วยความจำ resident"
+
+msgid "Writable Memory"
+msgstr "หน่วยความจำที่เขียนได้"
+
+msgid "Shared Memory"
+msgstr "หน่วยความจำใช้ร่วม"
+
+msgid "Security Context"
+msgstr "Security Context"
+
+msgid "Command Line"
+msgstr "บรรทัดคำสั่ง"
+
+#. xgettext: combined noun, the function the process is waiting in, see wchan ps(1)
+msgid "Waiting Channel"
+msgstr "ช่องที่คอย"
+
+msgid "Control Group"
+msgstr "กลุ่มที่ควบคุม"
+
+msgid "_Properties"
+msgstr "คุณ_สมบัติ"
+
+msgid "_Memory Maps"
+msgstr "_ผังหน่วยความจำ"
+
+#. Translators: this means 'Files that are open' (open is not a verb here)
+msgid "_Open Files"
+msgstr "ไ_ฟล์ที่เปิด"
 
 msgid "_Pause…"
 msgstr ""
@@ -43,24 +159,6 @@ msgstr "_บังคับให้หยุด…"
 msgid "Search processes and users"
 msgstr "ค้นหาโพรเซสและผู้ใช้"
 
-msgid "Name"
-msgstr "ชื่อ"
-
-msgid "CPU"
-msgstr "ซีพียู"
-
-msgid "ID"
-msgstr "ID"
-
-msgid "Memory"
-msgstr "หน่วยความจำ"
-
-msgid "Disk Read"
-msgstr "อ่านดิสก์"
-
-msgid "Disk Write"
-msgstr "เขียนดิสก์"
-
 msgctxt "interface"
 msgid "_End Process…"
 msgstr "_จบโพรเซส…"
@@ -68,14 +166,8 @@ msgstr "_จบโพรเซส…"
 msgid "More Actions"
 msgstr "การกระทำเพิ่มเติม"
 
-msgid "Memory and Swap"
-msgstr "หน่วยความจำและพื้นที่สลับ"
-
 msgid "Swap"
 msgstr "พื้นที่สลับ"
-
-msgid "Network"
-msgstr "เครือข่าย"
 
 msgid "Receiving"
 msgstr "กำลังรับ"
@@ -112,6 +204,21 @@ msgstr "_ทุกโพรเซส"
 
 msgid "_My Processes"
 msgstr "โพรเซสของ_ฉัน"
+
+msgid "Show _Dependencies"
+msgstr "แสดงความ_ขึ้นต่อกัน"
+
+msgid "Draw Charts as S_mooth Graphs"
+msgstr "วาดแผนภูมิเป็นแบบกราฟ_ราบเรียบ"
+
+msgid "_Draw CPU Chart as Stacked Area Chart"
+msgstr "วาดแผนภูมิ CPU เป็นแบบ_พื้นที่วางซ้อนกัน"
+
+msgid "Show Memory in Logarithmic Scale"
+msgstr "แสดงหน่วยความจำเป็นมาตราส่วนลอการิทึม"
+
+msgid "Show _All File Systems"
+msgstr "แสดงทุก_ระบบไฟล์"
 
 msgid "_Refresh"
 msgstr "ป_รับข้อมูล"
@@ -190,6 +297,91 @@ msgstr ""
 
 msgid "_Pause"
 msgstr ""
+
+msgid "Name"
+msgstr "ชื่อ"
+
+msgid "Nice"
+msgstr "ไนซ์"
+
+msgid "ID"
+msgstr "ID"
+
+msgid "Disk Read Total"
+msgstr "อ่านดิสก์ทั้งหมด"
+
+msgid "Disk Write Total"
+msgstr "เขียนดิสก์ทั้งหมด"
+
+msgid "Disk Read"
+msgstr "อ่านดิสก์"
+
+msgid "Disk Write"
+msgstr "เขียนดิสก์"
+
+msgid "Running"
+msgstr "กำลังทำงาน"
+
+msgid "Stopped"
+msgstr "หยุดชั่วคราว"
+
+msgid "Zombie"
+msgstr "ผีดิบ"
+
+msgid "Uninterruptible"
+msgstr "ห้ามขัดจังหวะ"
+
+msgid "Sleeping"
+msgstr "หลับ"
+
+msgid "Very High"
+msgstr "สูงมาก"
+
+msgid "High"
+msgstr "สูง"
+
+msgid "Normal"
+msgstr "ปกติ"
+
+msgid "Low"
+msgstr "ต่ำ"
+
+msgid "Very Low"
+msgstr "ต่ำมาก"
+
+msgid "file"
+msgstr "ไฟล์"
+
+msgid "pipe"
+msgstr "ไปป์"
+
+msgid "IPv6 network connection"
+msgstr "การเชื่อมต่อเครือข่าย IPv6"
+
+msgid "IPv4 network connection"
+msgstr "การเชื่อมต่อเครือข่าย IPv4"
+
+msgid "local socket"
+msgstr "ซ็อกเก็ตภายใน"
+
+msgid "unknown type"
+msgstr "ไม่ทราบชนิด"
+
+#. xgettext: weeks, days
+msgid "%uw%ud"
+msgstr "%uw%ud"
+
+#. xgettext: days, hours (0 -> 23)
+msgid "%ud%02uh"
+msgstr "%ud%02uh"
+
+#. xgettext: hours (0 -> 23), minutes, seconds
+msgid "%u:%02u:%02u"
+msgstr "%u:%02u:%02u"
+
+#. xgettext: minutes, seconds, centiseconds
+msgid "%u:%02u.%02u"
+msgstr "%u:%02u.%02u"
 
 msgid "Keyboard Shortcuts"
 msgstr ""
@@ -304,6 +496,83 @@ msgstr "เ_กี่ยวกับ “เครื่องมือเฝ้�
 msgid "Print version information and exit"
 msgstr ""
 
+msgid "Show the Processes tab"
+msgstr "แสดงแท็บ “โพรเซส”"
+
+msgid "Show the Resources tab"
+msgstr "แสดงแท็บ “ทรัพยากร”"
+
+msgid "Show the File Systems tab"
+msgstr "แสดงแท็บ “ระบบไฟล์”"
+
+msgid "Information Fields"
+msgstr "ฟิลด์ข้อมูล"
+
+#. Translators: process name and id
+msgid "%s (PID %u)"
+msgstr "%s (PID %u)"
+
+msgid "The process has ended"
+msgstr ""
+
+#. Translators: %s is why the process cannot be read, as the system says it.
+msgid "The process cannot be read: %s"
+msgstr ""
+
+msgid "Memory Maps"
+msgstr "ผังหน่วยความจำ"
+
+msgid "Filename"
+msgstr "ชื่อไฟล์"
+
+#. virtual memory start
+msgid "VM Start"
+msgstr "VM เริ่ม"
+
+#. virtual memory end
+msgid "VM End"
+msgstr "VM จบ"
+
+#. virtual memory size
+msgid "VM Size"
+msgstr "ขนาด VM"
+
+msgid "Flags"
+msgstr "แฟล็ก"
+
+#. virtual memory offset
+msgid "VM Offset"
+msgstr "ออฟเซต VM"
+
+#. memory that has not been modified since it has been allocated
+msgid "Private Clean"
+msgstr "ส่วนตัว สะอาด"
+
+#. memory that has been modified since it has been allocated
+msgid "Private Dirty"
+msgstr "ส่วนตัว เปื้อน"
+
+#. shared memory that has not been modified since it has been allocated
+msgid "Shared Clean"
+msgstr "ใช้ร่วม สะอาด"
+
+#. shared memory that has been modified since it has been allocated
+msgid "Shared Dirty"
+msgstr "ใช้ร่วม เปื้อน"
+
+msgid "Inode"
+msgstr "Inode"
+
+msgid "Open Files"
+msgstr "ไฟล์ที่เปิด"
+
+msgctxt "FD here means File Descriptor. Use a short translation if possible, and at most 2-3 characters"
+msgid "FD"
+msgstr "FD"
+
+msgid "Object"
+msgstr "อ็อบเจกต์"
+
 #. Translators: %d is the number of a processor, counted from one.
 msgid "CPU%d"
 msgstr "ซีพียู %d"
@@ -322,6 +591,10 @@ msgstr "ไม่มีข้อมูล"
 #. Translators: %1$s is the size of the memory used, %2$s its percentage of the whole, %3$s the whole.
 msgid "%1$s (%2$s%%) of %3$s"
 msgstr ""
+
+#. Translators: color picker title, %s is CPU, Memory, Swap, Receiving, Sending
+msgid "Pick a Color for “%s”"
+msgstr "เลือกสีสำหรับ “%s”"
 
 msgid "_Close"
 msgstr "ปิ_ด"
@@ -357,6 +630,22 @@ msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "Refresh"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Dependencies"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Properties"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Memory Maps"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Open Files"
 msgstr ""
 
 msgctxt "shortcuts dialog"
@@ -400,6 +689,10 @@ msgid "Open Menu"
 msgstr ""
 
 msgctxt "shortcuts dialog"
+msgid "Preferences"
+msgstr ""
+
+msgctxt "shortcuts dialog"
 msgid "Keyboard Shortcuts"
 msgstr ""
 
@@ -414,6 +707,21 @@ msgstr ""
 msgctxt "shortcuts dialog"
 msgid "Quit"
 msgstr ""
+
+msgid "Today %l∶%M %p"
+msgstr "วันนี้ %H:%M น."
+
+msgid "Yesterday %l∶%M %p"
+msgstr "เมื่อวาน %H:%M น."
+
+msgid "%a %l∶%M %p"
+msgstr "%a %H:%M น."
+
+msgid "%b %d %l∶%M %p"
+msgstr "%d %b %H:%M น."
+
+msgid "%b %d %Y"
+msgstr "%d %b %Ey"
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "Monitor;System;Process;CPU;Memory;Network;History;Usage;Performance;Task;Manager;Activity;"
@@ -434,8 +742,152 @@ msgstr "กราฟทรัพยากรจะช่วยแสดงให
 msgid "Saves the currently viewed tab"
 msgstr "เก็บแท็บที่ดู"
 
+msgid "The page the window shows when it opens: resources, processes or disks (the file systems). A page the command line asks for is shown without being saved here."
+msgstr ""
+
 msgid "Determines which processes to show."
 msgstr "กำหนดโพรเซสที่แสดง"
+
+msgid "Every process (all), the person's own (user), or those that ran since the last update (active)."
+msgstr ""
+
+msgid "Show process dependencies in tree form"
+msgstr "แสดงความขึ้นต่อกันของโพรเซสแบบต้นไม้"
+
+msgid "Whether the processes are listed as a tree, each under the process that started it, rather than as a flat list."
+msgstr ""
+
+msgid "Solaris mode for CPU percentage"
+msgstr "เปอร์เซ็นต์ซีพียูแบบ Solaris"
+
+msgid "If TRUE, system-monitor operates in “Solaris mode” where a task’s CPU usage is divided by the total number of CPUs. Otherwise, it operates in “Irix mode”."
+msgstr "ถ้าเป็นค่าจริง โปรแกรมเฝ้าสังเกตระบบจะทำงานในแบบ Solaris ซึ่งการใช้ซีพียูของงานหนึ่งๆ จะถูกหารด้วยจำนวนซีพียูทั้งหมด มิฉะนั้น ก็จะทำงานในแบบ Irix"
+
+msgid "Show memory in IEC"
+msgstr "แสดงหน่วยความจำในหน่วย IEC"
+
+msgid "Whether the processes' memory is written in binary units (KiB, MiB, GiB) rather than decimal ones (kB, MB, GB)."
+msgstr ""
+
+msgid "Enable/Disable smooth refresh"
+msgstr "เปิดใช้/ปิดใช้การอ่านข้อมูลแบบยืดหยุ่น"
+
+msgid "Whether the processes' update interval grows, up to twice the one set, while updating them takes the System Monitor more than a fifth of a processor, and shrinks back once it does not."
+msgstr ""
+
+msgid "Show warning dialog when killing processes"
+msgstr "เตือนก่อนฆ่าโพรเซส"
+
+msgid "Whether ending or force stopping processes asks first."
+msgstr ""
+
+msgid "Time in milliseconds between updates of the process view"
+msgstr "ช่วงเวลาระหว่างการปรับข้อมูลรายการโพรเซส เป็นมิลลิวินาที"
+
+msgid "How often the list of processes is read anew, in milliseconds."
+msgstr ""
+
+msgid "Time in milliseconds between updates of the graphs"
+msgstr "ช่วงเวลาระหว่างการปรับข้อมูลกราฟ เป็นมิลลิวินาที"
+
+msgid "How often the graphs take a point, in milliseconds."
+msgstr ""
+
+msgid "Time in milliseconds between updates of the devices list"
+msgstr "ช่วงเวลาระหว่างการปรับข้อมูลรายการอุปกรณ์ เป็นมิลลิวินาที"
+
+msgid "How often the list of file systems is read anew, in milliseconds."
+msgstr ""
+
+msgid "Time amount of data points in the resource graphs"
+msgstr "จำนวนช่วงเวลาในการแสดงจุดข้อมูลในกราฟทรัพยากร"
+
+msgid "How many points each graph holds: its width in updates."
+msgstr ""
+
+msgid "Whether information about all file systems should be displayed"
+msgstr "จะแสดงข้อมูลของทุกระบบไฟล์หรือไม่"
+
+msgid "Whether to display information about all file systems (including types like “autofs” and “procfs”). Useful for getting a list of all currently mounted file systems."
+msgstr "จะแสดงข้อมูลเกี่ยวกับระบบไฟล์ทั้งหมด (รวมถึงชนิดอย่าง “autofs” และ “procfs”) หรือไม่ ซึ่งจะมีประโยชน์ในการดูรายการระบบไฟล์ที่เมานท์อยู่ทั้งหมด"
+
+msgid "Show CPU, Memory, Network, and Disk charts as smooth graphs using Bezier curves"
+msgstr "แสดงแผนภูมิ CPU หน่วยความจำ เครือข่าย และดิสก์เป็นแบบกราฟราบเรียบโดยใช้รูปโค้งเบซิเอร์"
+
+msgid "If TRUE, system-monitor shows the CPU, Memory, Network, and Disk charts as smoothed graphs, otherwise as line charts."
+msgstr "ถ้าเป็นค่าจริง เครื่องมือเฝ้าสังเกตระบบแสดงแผนภูมิ CPU หน่วยความจำ เครือข่าย และดิสก์เป็นแบบกราฟราบเรียบ หรือไม่เช่นนั้นเป็นแบบกราฟเส้น"
+
+msgid "Show CPU chart as stacked area chart"
+msgstr "แสดงแผนภูมิ CPU เป็นแบบพื้นที่วางซ้อนกัน"
+
+msgid "If TRUE, system-monitor shows the CPU chart as a stacked area chart instead of a line chart."
+msgstr "ถ้าเป็นค่าจริง เครื่องมือเฝ้าสังเกตระบบแสดงแผนภูมิ CPU เป็นแบบพื้นที่วางซ้อนกันแทนแบบกราฟเส้น"
+
+msgid "Show memory and swap in IEC"
+msgstr "แสดงหน่วยความจำและพื้นที่สลับในหน่วย IEC"
+
+msgid "Whether the Resources page writes memory and swap in binary units (KiB, MiB, GiB) rather than decimal ones (kB, MB, GB)."
+msgstr ""
+
+msgid "Show memory in logarithmic scale"
+msgstr "แสดงหน่วยความจำเป็นมาตราส่วนลอการิทึม"
+
+msgid "Whether the memory and swap graph is drawn on a logarithmic scale, so that a small use is seen beside a large whole."
+msgstr ""
+
+msgid "Show network traffic in bits"
+msgstr "แสดงการจราจรเครือข่ายในหน่วยบิต"
+
+msgid "Whether the network's speeds are written in bits a second rather than bytes."
+msgstr ""
+
+msgid "Show network totals in bits"
+msgstr "แสดงยอดรวมการใช้เครือข่ายในหน่วยบิต"
+
+msgid "Whether the network's totals received and sent are written in bits rather than bytes."
+msgstr ""
+
+msgid "CPU colors"
+msgstr "สีของซีพียู"
+
+msgid "The colour of each processor's line, in the processors' order, as CSS writes a colour; a processor beyond the list is drawn in the palette's colour for it."
+msgstr ""
+
+msgid "Default graph memory color"
+msgstr "สีกราฟหน่วยความจำโดยปริยาย"
+
+msgid "The colour of the memory's line, as CSS writes a colour."
+msgstr ""
+
+msgid "Default graph swap color"
+msgstr "สีกราฟพื้นที่สลับโดยปริยาย"
+
+msgid "The colour of the swap's line, as CSS writes a colour."
+msgstr ""
+
+msgid "Default graph incoming network traffic color"
+msgstr "สีกราฟเน็ตขาเข้าโดยปริยาย"
+
+msgid "The colour of the line of what the network received, as CSS writes a colour."
+msgstr ""
+
+msgid "Default graph outgoing network traffic color"
+msgstr "สีกราฟเน็ตขาออกโดยปริยาย"
+
+msgid "The colour of the line of what the network sent, as CSS writes a colour."
+msgstr ""
+
+msgid "Default graph disk read color"
+msgstr "สีกราฟการอ่านดิสก์โดยปริยาย"
+
+msgid "The colour of the line of what the disks read, as CSS writes a colour."
+msgstr ""
+
+msgid "Default graph disk write color"
+msgstr "สีกราฟการเขียนดิสก์โดยปริยาย"
+
+msgid "The colour of the line of what the disks wrote, as CSS writes a colour."
+msgstr ""
 
 msgid "Window width"
 msgstr ""
@@ -453,4 +905,46 @@ msgid "Window maximized"
 msgstr ""
 
 msgid "Whether the main window was maximised when it was last closed."
+msgstr ""
+
+msgid "Process view columns order"
+msgstr "ลำดับการเรียงคอลัมน์ในหน้าแสดงโพรเซส"
+
+msgid "The columns the list of processes shows, in the order shown, each by its word: name, user, status, virtual-memory, resident-memory, writable-memory, shared-memory, cpu, cpu-time, started, nice, pid, security-context, command-line, memory, waiting-channel, control-group, disk-read-total, disk-write-total, disk-read, disk-write, priority."
+msgstr ""
+
+msgid "The columns' widths"
+msgstr ""
+
+msgid "The width in pixels of each column a person resized, by its word, written when the window closes; a column not named takes the width its content asks."
+msgstr ""
+
+msgid "Process view sort column"
+msgstr "คอลัมน์ที่ใช้เรียงลำดับรายการในหน้าแสดงโพรเซส"
+
+msgid "The column the list of processes is sorted by, by its word."
+msgstr ""
+
+msgid "Process view sort order"
+msgstr "ลำดับการเรียงในหน้าแสดงโพรเซส"
+
+msgid "Whether the list of processes is sorted from the largest value down."
+msgstr ""
+
+msgid "Disk view columns order"
+msgstr "ลำดับการเรียงคอลัมน์ในหน้าแสดงการใช้ดิสก์"
+
+msgid "The columns the list of file systems shows, in the order shown, each by its word: device, directory, type, total, free, available, used."
+msgstr ""
+
+msgid "Disk view sort column"
+msgstr "คอลัมน์ที่ใช้เรียงลำดับรายการในหน้าแสดงการใช้ดิสก์"
+
+msgid "The column the list of file systems is sorted by, by its word."
+msgstr ""
+
+msgid "Disk view sort order"
+msgstr "ลำดับการเรียงในหน้าแสดงการใช้ดิสก์"
+
+msgid "Whether the list of file systems is sorted from the largest value down."
 msgstr ""

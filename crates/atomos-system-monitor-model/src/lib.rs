@@ -13,8 +13,9 @@
 //! - one look at the machine, a [`sample`], and the [`reader`] that takes
 //!   it -- the one module that makes system calls;
 //! - the Processes page's [`processes`], the [`signal`]s a person sends
-//!   them and who may, the Resources page's [`resources`] and the File
-//!   Systems page's [`file_systems`];
+//!   them and who may, their [`priority`] in words, the table's [`smooth`]
+//!   refresh, a process's [`open_files`], the Resources page's
+//!   [`resources`] and the File Systems page's [`file_systems`];
 //! - the [`text`] of every message, untranslated.
 
 #![forbid(unsafe_code)]
@@ -22,6 +23,8 @@
 
 pub mod accounts;
 pub mod file_systems;
+pub mod open_files;
+pub mod priority;
 pub mod proc;
 pub mod processes;
 mod ratio;
@@ -29,4 +32,5 @@ pub mod reader;
 pub mod resources;
 pub mod sample;
 pub mod signal;
+pub mod smooth;
 pub mod text;

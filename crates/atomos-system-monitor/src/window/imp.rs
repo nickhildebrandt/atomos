@@ -9,9 +9,14 @@ use adw::prelude::*;
 use adw::subclass::prelude::*;
 use atomos_system_monitor_model::resources::Resources;
 use atomos_system_monitor_model::sample::Sample;
+use atomos_system_monitor_model::smooth;
 
+use super::Schedule;
+use crate::columns::Kept;
 use crate::file_systems_page::FileSystemsPage;
 use crate::graph;
+use crate::process_listing::Listing;
+use crate::process_properties::ProcessProperties;
 use crate::processes_page::ProcessesPage;
 use crate::resources_page::ResourcesPage;
 use crate::sampler::Sampler;
@@ -30,6 +35,12 @@ pub struct Window {
     /// The search toggle.
     #[template_child]
     pub(super) search_button: TemplateChild<gtk::ToggleButton>,
+    /// The Processes page's view options.
+    #[template_child]
+    pub(super) view_menu: TemplateChild<gio::Menu>,
+    /// The File Systems page's view options.
+    #[template_child]
+    pub(super) file_systems_menu: TemplateChild<gio::Menu>,
     /// The pages.
     #[template_child]
     pub(super) stack: TemplateChild<adw::ViewStack>,
@@ -54,22 +65,30 @@ pub struct Window {
     /// The sample the last table was made of, which the next table is
     /// measured against.
     pub(super) table_base: RefCell<Option<Sample>>,
-    /// The readings made, which choose when a table and the file systems
-    /// are read too.
-    pub(super) readings: Cell<u64>,
     /// Whether a reading runs now.
     pub(super) reading: Cell<bool>,
+    /// Whether a reading was asked while one ran.
+    pub(super) asked: Cell<bool>,
+    /// Whether a reading asked while one ran asked for the table.
+    pub(super) table_asked: Cell<bool>,
     /// Whether a reading of the file systems runs now.
     pub(super) file_systems_reading: Cell<bool>,
-    /// Whether a refresh was asked while a reading ran.
-    pub(super) refresh_asked: Cell<bool>,
     /// Whether the system's failure to be read was said already.
     pub(super) failure_said: Cell<bool>,
     /// Whether the processes the list cannot hold were said already, since
     /// it last held them all.
     pub(super) omitted_said: Cell<bool>,
-    /// The timer of the readings, while the window lives.
-    pub(super) timer: RefCell<Option<glib::SourceId>>,
+    /// Whether the page shown next came from the command line, and is not
+    /// kept.
+    pub(super) page_unsaved: Cell<bool>,
+    /// The table's interval, as the smooth refresh adjusts it.
+    pub(super) smooth: RefCell<smooth::Refresh>,
+    /// The readings' timers, while the window lives.
+    pub(super) timers: RefCell<Vec<(Schedule, glib::SourceId)>>,
+    /// The two tables' columns, kept.
+    pub(super) kept: RefCell<Vec<Kept>>,
+    /// The process properties dialog shown, which each table updates.
+    pub(super) properties: glib::WeakRef<ProcessProperties>,
 }
 
 impl Default for Window {
@@ -78,6 +97,8 @@ impl Default for Window {
             toasts: TemplateChild::default(),
             menu_button: TemplateChild::default(),
             search_button: TemplateChild::default(),
+            view_menu: TemplateChild::default(),
+            file_systems_menu: TemplateChild::default(),
             stack: TemplateChild::default(),
             resources_page: TemplateChild::default(),
             processes_page: TemplateChild::default(),
@@ -87,13 +108,17 @@ impl Default for Window {
             resources: RefCell::new(Resources::new(graph::POINTS)),
             previous: RefCell::default(),
             table_base: RefCell::default(),
-            readings: Cell::default(),
             reading: Cell::default(),
+            asked: Cell::default(),
+            table_asked: Cell::default(),
             file_systems_reading: Cell::default(),
-            refresh_asked: Cell::default(),
             failure_said: Cell::default(),
             omitted_said: Cell::default(),
-            timer: RefCell::default(),
+            page_unsaved: Cell::default(),
+            smooth: RefCell::new(smooth::Refresh::new(3000)),
+            timers: RefCell::default(),
+            kept: RefCell::default(),
+            properties: glib::WeakRef::new(),
         }
     }
 }
@@ -122,6 +147,15 @@ impl ObjectSubclass for Window {
                     .for_each(|word| window.send_signal(word));
             },
         );
+        class.install_action("win.process-properties", None, |window, _, _| {
+            window.process_properties();
+        });
+        class.install_action("win.memory-maps", None, |window, _, _| {
+            window.listed(Listing::MemoryMaps);
+        });
+        class.install_action("win.open-files", None, |window, _, _| {
+            window.listed(Listing::OpenFiles);
+        });
         class.install_action(
             "win.show-page",
             Some(glib::VariantTy::STRING),
@@ -145,6 +179,20 @@ impl Window {
     fn is_processes(name: Option<&str>) -> bool {
         name == Some("processes")
     }
+
+    /// Whether `name` is the Resources page's, which has view options of its
+    /// own: how its graphs are drawn.
+    #[template_callback(function)]
+    fn is_resources(name: Option<&str>) -> bool {
+        name == Some("resources")
+    }
+
+    /// Whether `name` is the File Systems page's, which has view options of
+    /// its own.
+    #[template_callback(function)]
+    fn is_file_systems(name: Option<&str>) -> bool {
+        name == Some("disks")
+    }
 }
 
 #[glib::derived_properties]
@@ -155,19 +203,34 @@ impl ObjectImpl for Window {
     }
 
     /// Stops the readings before the window goes, and lets go of the
-    /// settings' action, which would outlive it.
+    /// settings' actions, which would outlive it.
     fn dispose(&self) {
-        if let Some(timer) = self.timer.take() {
+        for (_, timer) in self.timers.take() {
             timer.remove();
         }
-        self.obj()
-            .remove_action(crate::settings::keys::SHOW_WHOSE_PROCESSES);
+        for key in [
+            crate::settings::keys::SHOW_WHOSE_PROCESSES,
+            crate::settings::keys::SHOW_DEPENDENCIES,
+            crate::settings::keys::SHOW_ALL_FS,
+            crate::settings::keys::CPU_SMOOTH_GRAPH,
+            crate::settings::keys::CPU_STACKED_AREA_CHART,
+            crate::settings::keys::LOGARITHMIC_SCALE,
+        ] {
+            self.obj().remove_action(key);
+        }
     }
 }
 
 impl WidgetImpl for Window {}
 
-impl WindowImpl for Window {}
+impl WindowImpl for Window {
+    /// Keeps the tables' columns' widths as the window closes, as its own
+    /// size is kept (R8.3's exception).
+    fn close_request(&self) -> glib::Propagation {
+        self.obj().remember_widths();
+        self.parent_close_request()
+    }
+}
 
 impl ApplicationWindowImpl for Window {}
 

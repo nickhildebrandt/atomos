@@ -11,6 +11,11 @@
 //! The flag `I` before `d`, `i` or `u` -- glibc's request for the locale's
 //! own digits, which a Persian translation writes (`%Id`) -- is read and
 //! the value taken as it is: it is written in the reader's numbers already.
+//! printf's `0` flag with a width before `d`, `i` or `u` (`%02u`, `%1$02u`:
+//! GNOME System Monitor's durations, `%u:%02u.%02u`) pads the written value
+//! with zeros to the width, counted in characters and after a minus sign,
+//! as `printf` pads a number; a width above `WIDEST` is not read, so that
+//! a catalogue cannot ask for a string of any length.
 //! `%%` is a percent sign. `%.Nf` and `%.f` (with or without `N$`) take one
 //! too: a number a message writes to a precision -- libgweather's "%.1f
 //! km/h", GNOME Weather's "Feels like %.0f°" -- which the caller hands in
@@ -20,8 +25,15 @@
 //! where the English has "%.1f" shows the number to one decimal, as the
 //! caller wrote it -- the precision is a fact of the measurement, not of
 //! the language. A placeholder with no value, or one this does not read (a
-//! width, `%f` without a precision), is left as written, so that a test
-//! sees it rather than a message that silently lost a word.
+//! width without the `0` flag, a flag before `s` or `f`, `%f` without a
+//! precision), is left as written, so that a test sees it rather than a
+//! message that silently lost a word.
+
+use std::borrow::Cow;
+
+/// The widest a `0`-flagged placeholder pads its value: wider than any
+/// number a message writes.
+const WIDEST: usize = 32;
 
 /// `template` with each placeholder replaced by its value, in one pass: a
 /// value is never read for placeholders itself, so text a person typed
@@ -36,7 +48,7 @@ pub fn filled<S: AsRef<str>>(template: &str, values: &[S]) -> String {
         let after = &rest[start + 1..];
         let (value, length) = placeholder(after, values, &mut next);
         match value {
-            Some(value) => written.push_str(value),
+            Some(value) => written.push_str(&value),
             None => written.push_str(&rest[start..=start + length]),
         }
         rest = &after[length..];
@@ -52,39 +64,61 @@ fn placeholder<'a, S: AsRef<str>>(
     after: &str,
     values: &'a [S],
     next: &mut std::slice::Iter<'a, S>,
-) -> (Option<&'a str>, usize) {
+) -> (Option<Cow<'a, str>>, usize) {
     if after.starts_with('%') {
-        return (Some("%"), 1);
+        return (Some(Cow::Borrowed("%")), 1);
     }
-    let digits = after.bytes().take_while(u8::is_ascii_digit).count();
+    let bytes = after.as_bytes();
+    let digits = bytes
+        .iter()
+        .take_while(|byte| byte.is_ascii_digit())
+        .count();
     let position = (digits > 0 && after[digits..].starts_with('$'))
         .then(|| after[..digits].parse::<usize>().ok())
         .flatten();
-    let flagged = position.map_or(0, |_| digits + 1);
+    let mut at = position.map_or(0, |_| digits + 1);
     // printf's `'` flag groups a number's thousands (GNOME Files's `%'d`),
     // and glibc's `I` writes it in the locale's digits (a Persian
     // catalogue's `%Id`); the value arrives written already, so either flag
-    // only needs reading, and only before an integer's conversion.
-    let flagged = match &after.as_bytes()[flagged..] {
-        [b'\'' | b'I', b'd' | b'i' | b'u', ..] => flagged + 1,
-        _ => flagged,
-    };
-    let precision = precision(&after[flagged..]);
-    let conversion = flagged + precision;
-    let readable: &[u8] = if precision > 0 { b"f" } else { b"sdiu" };
-    if !after[conversion..]
-        .bytes()
-        .next()
-        .is_some_and(|byte| readable.contains(&byte))
-    {
-        return (None, 0);
+    // only needs reading, and only before an integer's conversion. The `0`
+    // flag pads the value to the width after it. A precision is read before
+    // `f` alone, with neither flag nor width.
+    let mut flagged = false;
+    let mut zeros = false;
+    while let Some(flag @ (b'\'' | b'I' | b'0')) = bytes.get(at) {
+        flagged = true;
+        zeros |= *flag == b'0';
+        at += 1;
     }
+    let width_digits = bytes[at..]
+        .iter()
+        .take_while(|byte| byte.is_ascii_digit())
+        .count();
+    let width = match width_digits {
+        0 => Some(0),
+        _ => after[at..at + width_digits]
+            .parse::<usize>()
+            .ok()
+            .filter(|width| zeros && *width <= WIDEST),
+    };
+    let precision = precision(&after[at + width_digits..]);
+    let conversion = at + width_digits + precision;
+    let integer = match (bytes.get(conversion), precision) {
+        (Some(b'd' | b'i' | b'u'), 0) => true,
+        (Some(b's'), 0) if !flagged => false,
+        (Some(b'f'), 1..) if !flagged && width_digits == 0 => false,
+        _ => return (None, 0),
+    };
+    let Some(width) = width else {
+        return (None, 0);
+    };
     let value = match position {
         Some(position) => position.checked_sub(1).and_then(|index| values.get(index)),
         None => next.next(),
     };
     match value {
-        Some(value) => (Some(value.as_ref()), conversion + 1),
+        Some(value) if integer => (Some(padded(value.as_ref(), width)), conversion + 1),
+        Some(value) => (Some(Cow::Borrowed(value.as_ref())), conversion + 1),
         None => (None, 0),
     }
 }
@@ -97,6 +131,19 @@ fn precision(after: &str) -> usize {
     })
 }
 
+/// `value` padded with zeros to `width` characters, after its minus sign
+/// where it has one, as `printf`'s `0` flag pads a number.
+fn padded(value: &str, width: usize) -> Cow<'_, str> {
+    let length = value.chars().count();
+    if length >= width {
+        return Cow::Borrowed(value);
+    }
+    let (sign, digits) = value
+        .strip_prefix('-')
+        .map_or(("", value), |digits| ("-", digits));
+    Cow::Owned(format!("{sign}{}{digits}", "0".repeat(width - length)))
+}
+
 #[cfg(test)]
 mod tests {
     use proptest::prelude::*;
@@ -105,7 +152,7 @@ mod tests {
 
     #[test]
     fn each_placeholder_takes_its_value() {
-        let rows: [(&str, &[&str], &str); 29] = [
+        let rows: [(&str, &[&str], &str); 39] = [
             (
                 "Function \u{201c}%s\u{201d} takes %d arguments",
                 &["f", "3"],
@@ -146,6 +193,20 @@ mod tests {
             // The flag is glibc's for integers only.
             ("%Is", &["x"], "%Is"),
             ("%I", &["x"], "%I"),
+            // printf's `0` flag and a width pad an integer with zeros, as
+            // upstream's durations write minutes and seconds.
+            ("%u:%02u.%02u", &["1", "5", "42"], "1:05.42"),
+            ("%1$02u", &["7"], "07"),
+            ("%03d", &["-5"], "-05"),
+            ("%02u", &["123"], "123"),
+            ("%002u", &["3"], "03"),
+            ("%0'3d", &["7"], "007"),
+            // A width without the flag, a flagged string and a width beyond
+            // the bound are not read.
+            ("%2u", &["3"], "%2u"),
+            ("%02s", &["x"], "%02s"),
+            ("%033u", &["3"], "%033u"),
+            ("%099999999999999999999u", &["3"], "%099999999999999999999u"),
         ];
         for (template, values, expected) in rows {
             assert_eq!(filled(template, values), expected, "{template}");

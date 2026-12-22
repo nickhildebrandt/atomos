@@ -26,6 +26,7 @@ pub(crate) fn application_tests() -> Vec<Test> {
             before_the_command_line,
         ),
         Test::new("the_application_opens_one_window_and_quits", runs),
+        Test::new("the_command_line_names_the_page_shown", page_options),
         Test::new("the_shortcuts_dialog_lists_every_key_set", shortcuts),
         Test::new("the_about_dialog_names_the_system_monitor", about),
         Test::new("the_keys_switch_the_pages", pages),
@@ -54,8 +55,11 @@ fn before_the_command_line() {
     assert_eq!(application.windows().len(), before);
 }
 
-/// The application run as the program is: one window, which a second
-/// activation shows again; quitting closes it, and the run ends.
+/// The application run as the program is, with `-f`: one window, on the
+/// File Systems page without keeping it as the page to open at next (the
+/// page a person turns to after is kept), which a second activation or
+/// command line shows again; quitting closes it, and the run ends. `GApplication` runs once a
+/// process, so this is the one test that runs it.
 fn runs() {
     let application = registered();
     let left: Vec<String> = application
@@ -64,9 +68,39 @@ fn runs() {
         .map(|window| format!("{} {:?}", window.type_().name(), window.title()))
         .collect();
     assert!(left.is_empty(), "windows left by earlier tests: {left:?}");
+    let settings = super::fresh_settings();
     let seen = Rc::new(RefCell::new((0, 0)));
-    let held = seen.clone();
+    let pages = Rc::new(RefCell::new(Vec::new()));
+    let (held, held_pages) = (seen.clone(), pages.clone());
     let body = RefCell::new(Some(move |application: &adw::Application| {
+        let window = application
+            .active_window()
+            .and_downcast::<window::Window>()
+            .unwrap_or_else(|| panic!("no window"));
+        let kept = || window.settings().string("current-tab").to_string();
+        held_pages.borrow_mut().push((window.page(), kept()));
+        WidgetExt::activate_action(&window, "win.show-page", Some(&"processes".to_variant()))
+            .unwrap_or_else(|error| panic!("{}", said(&error)));
+        held_pages.borrow_mut().push((window.page(), kept()));
+        // A second start's command line, as GApplication hands it to the
+        // running one: without an option the window is shown as it is, and
+        // the page already shown, named, leaves the next turn kept.
+        let commanded = |names: &[&str]| {
+            let options = glib::VariantDict::new(None);
+            for name in names {
+                options.insert_value(name, &true.to_variant());
+            }
+            let line: gio::ApplicationCommandLine = glib::Object::builder()
+                .property("options", options.end())
+                .build();
+            application.emit_by_name::<i32>("command-line", &[&line])
+        };
+        assert_eq!(commanded(&[]), 0);
+        held_pages.borrow_mut().push((window.page(), kept()));
+        assert_eq!(commanded(&["show-processes-tab"]), 0);
+        WidgetExt::activate_action(&window, "win.show-page", Some(&"resources".to_variant()))
+            .unwrap_or_else(|error| panic!("{}", said(&error)));
+        held_pages.borrow_mut().push((window.page(), kept()));
         let first = application.windows().len();
         application.activate();
         settled();
@@ -79,10 +113,44 @@ fn runs() {
             glib::idle_add_local_once(move || body(&application));
         }
     });
-    let code = application.run_with_args(&["atomos-system-monitor"]);
+    let code = application.run_with_args(&["atomos-system-monitor", "-f"]);
     application.disconnect(handler);
     assert_eq!(code, glib::ExitCode::SUCCESS);
     assert_eq!(*seen.borrow(), (1, 1));
+    assert_eq!(
+        *pages.borrow(),
+        [
+            ("disks".to_owned(), "resources".to_owned()),
+            ("processes".to_owned(), "processes".to_owned()),
+            ("processes".to_owned(), "processes".to_owned()),
+            ("resources".to_owned(), "resources".to_owned()),
+        ]
+    );
+    settings.reset("current-tab");
+}
+
+/// Each option names its page, upstream's first of several: Processes
+/// before Resources before File Systems; none names none.
+fn page_options() {
+    let options = |names: &[&str]| {
+        let dictionary = glib::VariantDict::new(None);
+        for name in names {
+            dictionary.insert_value(name, &true.to_variant());
+        }
+        application::page(&dictionary)
+    };
+    assert_eq!(options(&[]), None);
+    assert_eq!(options(&["show-processes-tab"]), Some("processes"));
+    assert_eq!(options(&["show-resources-tab"]), Some("resources"));
+    assert_eq!(options(&["show-file-systems-tab"]), Some("disks"));
+    assert_eq!(
+        options(&["show-file-systems-tab", "show-resources-tab"]),
+        Some("resources")
+    );
+    assert_eq!(
+        options(&["show-resources-tab", "show-processes-tab"]),
+        Some("processes")
+    );
 }
 
 /// Every key of the table is in the shortcuts dialog, as GTK names it.
@@ -174,11 +242,12 @@ fn started() {
         Some(Box::new(super::source::Scripted::new())),
     );
     window.present();
-    window.start(window::PERIOD);
+    window.start();
     until("the first table is shown", || {
         !window.processes_page().rows().is_empty()
     });
-    window.start(window::PERIOD);
+    // Started again, as a second activation might: each timer replaced.
+    window.start();
     window.destroy();
     settled();
 }

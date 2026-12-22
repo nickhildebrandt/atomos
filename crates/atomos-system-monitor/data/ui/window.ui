@@ -8,9 +8,11 @@
      desktop does (the rulebook, R23.7); the window works down to 360x294. -->
 <interface domain="atomos-system-monitor">
   <requires lib="gtk" version="4.18"/>
-  <!-- Whose processes are listed, upstream's choices (data/menus.ui): a view option
-       beside the content, not in the primary menu (R23.4). -->
-  <menu id="whose_menu">
+  <!-- The Processes page's view options, beside the content, not in the primary menu
+       (R23.4): whose processes are listed and whether as the tree of their parents
+       (upstream's data/menus.ui), and the columns shown, the "Information Fields"
+       submenu the window appends (src/columns.rs). -->
+  <menu id="view_menu">
     <section>
       <item>
         <attribute name="label" translatable="yes">Ac_tive Processes</attribute>
@@ -26,6 +28,43 @@
         <attribute name="label" translatable="yes">_My Processes</attribute>
         <attribute name="action">win.show-whose-processes</attribute>
         <attribute name="target">user</attribute>
+      </item>
+    </section>
+    <section>
+      <item>
+        <attribute name="label" translatable="yes">Show _Dependencies</attribute>
+        <attribute name="action">win.show-dependencies</attribute>
+      </item>
+    </section>
+  </menu>
+  <!-- The Resources page's view options: how its graphs are drawn -- smooth curves, the
+       processors' shares stacked, the memory on a logarithmic scale. Upstream's
+       preferences; view state here, kept where it is shown (R23.10), with upstream's
+       titles and their translations. -->
+  <menu id="resources_menu">
+    <section>
+      <item>
+        <attribute name="label" translatable="yes">Draw Charts as S_mooth Graphs</attribute>
+        <attribute name="action">win.cpu-smooth-graph</attribute>
+      </item>
+      <item>
+        <attribute name="label" translatable="yes">_Draw CPU Chart as Stacked Area Chart</attribute>
+        <attribute name="action">win.cpu-stacked-area-chart</attribute>
+      </item>
+      <item>
+        <attribute name="label" translatable="yes">Show Memory in Logarithmic Scale</attribute>
+        <attribute name="action">win.logarithmic-scale</attribute>
+      </item>
+    </section>
+  </menu>
+  <!-- The File Systems page's view options: every file system, the kernel's own too
+       (upstream's preference, a view option here as hidden files are in Files, R23.4),
+       and the columns shown. -->
+  <menu id="file_systems_menu">
+    <section>
+      <item>
+        <attribute name="label" translatable="yes">Show _All File Systems</attribute>
+        <attribute name="action">win.show-all-fs</attribute>
       </item>
     </section>
   </menu>
@@ -85,9 +124,31 @@
             <!-- Whose processes, on the Processes page alone. -->
             <child type="end">
               <object class="AtomosKitViewOptions" id="view_options">
-                <property name="menu-model">whose_menu</property>
+                <property name="menu-model">view_menu</property>
                 <binding name="visible">
                   <closure type="gboolean" function="is_processes">
+                    <lookup name="visible-child-name">stack</lookup>
+                  </closure>
+                </binding>
+              </object>
+            </child>
+            <!-- The graphs' view options, on the Resources page alone. -->
+            <child type="end">
+              <object class="AtomosKitViewOptions" id="resources_options">
+                <property name="menu-model">resources_menu</property>
+                <binding name="visible">
+                  <closure type="gboolean" function="is_resources">
+                    <lookup name="visible-child-name">stack</lookup>
+                  </closure>
+                </binding>
+              </object>
+            </child>
+            <!-- The file systems' view options, on the File Systems page alone. -->
+            <child type="end">
+              <object class="AtomosKitViewOptions" id="file_systems_options">
+                <property name="menu-model">file_systems_menu</property>
+                <binding name="visible">
+                  <closure type="gboolean" function="is_file_systems">
                     <lookup name="visible-child-name">stack</lookup>
                   </closure>
                 </binding>

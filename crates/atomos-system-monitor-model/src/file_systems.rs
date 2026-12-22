@@ -15,6 +15,11 @@
 //!   subvolume of one Btrfs -- listed once, at its first place in the
 //!   order of places, since its size and free space are the same numbers
 //!   at each.
+//!
+//! Where a person asks for every file system (upstream's `show-all-fs`),
+//! the pseudo file systems, those of no blocks and the places a file
+//! system is mounted again are listed too; one whose usage cannot be read
+//! still is not, having nothing to show.
 
 use std::path::{Path, PathBuf};
 
@@ -32,6 +37,8 @@ pub struct FileSystem {
     pub kind: String,
     /// Its size, in bytes.
     pub total: u64,
+    /// The bytes free, those kept for root among them.
+    pub free: u64,
     /// The bytes an unprivileged user may still write.
     pub available: u64,
     /// The bytes in use: the size less the bytes free, those kept for
@@ -92,20 +99,25 @@ const PSEUDO: [&str; 24] = [
 ];
 
 /// The rows of `mounts`, in the order of their places, each with its usage
-/// as `usage` reads it at its place.
-pub fn listed(mounts: &[Mount], mut usage: impl FnMut(&Path) -> Option<Usage>) -> Vec<FileSystem> {
+/// as `usage` reads it at its place; every file system whose usage can be
+/// read where `all` asks, else those that hold data, once each.
+pub fn listed(
+    mounts: &[Mount],
+    all: bool,
+    mut usage: impl FnMut(&Path) -> Option<Usage>,
+) -> Vec<FileSystem> {
     let mut sorted: Vec<&Mount> = mounts
         .iter()
-        .filter(|mount| !PSEUDO.contains(&mount.kind.as_str()))
+        .filter(|mount| all || !PSEUDO.contains(&mount.kind.as_str()))
         .collect();
     sorted.sort_by(|one, other| one.point.cmp(&other.point));
     let mut seen: Vec<&str> = Vec::new();
     let mut listed = Vec::new();
     for mount in sorted {
-        if seen.contains(&mount.device.as_str()) {
+        if !all && seen.contains(&mount.device.as_str()) {
             continue;
         }
-        let Some(usage) = usage(&mount.point).filter(|usage| usage.blocks > 0) else {
+        let Some(usage) = usage(&mount.point).filter(|usage| all || usage.blocks > 0) else {
             continue;
         };
         seen.push(&mount.device);
@@ -116,6 +128,7 @@ pub fn listed(mounts: &[Mount], mut usage: impl FnMut(&Path) -> Option<Usage>) -
             directory: mount.point.clone(),
             kind: mount.kind.clone(),
             total,
+            free: bytes(usage.free),
             available: bytes(usage.available),
             used: total.saturating_sub(bytes(usage.free)),
         });
@@ -175,7 +188,16 @@ mod tests {
             mount("0:30", "/run", "tmpfs"),
             mount("259:1", "/boot/efi", "vfat"),
         ];
-        let listed = listed(&mounts, usage);
+        let every = listed(&mounts, true, usage);
+        let places: Vec<&str> = every
+            .iter()
+            .filter_map(|row| row.directory.to_str())
+            .collect();
+        assert_eq!(
+            places,
+            ["/", "/boot/efi", "/empty", "/home", "/proc", "/run"]
+        );
+        let listed = listed(&mounts, false, usage);
         assert_eq!(
             listed,
             [
@@ -184,6 +206,7 @@ mod tests {
                     directory: PathBuf::from("/"),
                     kind: "btrfs".to_owned(),
                     total: 409_600,
+                    free: 163_840,
                     available: 122_880,
                     used: 245_760,
                 },
@@ -192,6 +215,7 @@ mod tests {
                     directory: PathBuf::from("/boot/efi"),
                     kind: "vfat".to_owned(),
                     total: 409_600,
+                    free: 163_840,
                     available: 122_880,
                     used: 245_760,
                 },
@@ -202,7 +226,7 @@ mod tests {
 
     #[test]
     fn a_file_system_with_nothing_used_or_available_is_empty() {
-        let mut row = listed(&[mount("8:1", "/srv", "ext4")], usage).remove(0);
+        let mut row = listed(&[mount("8:1", "/srv", "ext4")], false, usage).remove(0);
         row.used = 0;
         row.available = 0;
         assert_eq!(row.fraction(), 0.0);
@@ -225,7 +249,8 @@ mod tests {
         ) {
             let mut sorted = mounts.clone();
             sorted.sort_by(|one, other| one.point.cmp(&other.point));
-            prop_assert_eq!(listed(&mounts, usage), listed(&sorted, usage));
+            prop_assert_eq!(listed(&mounts, false, usage), listed(&sorted, false, usage));
+            prop_assert_eq!(listed(&mounts, true, usage), listed(&sorted, true, usage));
         }
     }
 }

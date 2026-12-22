@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! The one place the System Monitor reads the kernel: the files under
-//! `/proc` a [`Sample`] is made of, the devices under `/sys` that tell a
+//! `/proc` a [`Sample`] is made of, a process's properties, memory maps and
+//! open files, the devices under `/sys` that tell a
 //! physical interface and a whole disk, the accounts in `/etc/passwd`, the
 //! mount table and each file system's usage, and the signal sent -- every
 //! call through `atomos-syscall`.
@@ -33,8 +34,25 @@
 //!   the largest machines Linux runs on.
 //! - At most [`PROCESSES`] processes are read, the lowest IDs first, and
 //!   the sample says how many more there were ([`Sample::omitted`]).
+//! - A process's memory maps are read up to [`MEMORY_MAPS_FILE`] bytes,
+//!   and more is refused rather than cut: a browser's thousands of maps
+//!   are a few mebibytes.
+//! - At most [`DESCRIPTORS`] open files are listed, the lowest descriptors
+//!   first; a socket table beyond [`SYSTEM_FILE`] is not read, and its
+//!   sockets are listed as of an unknown type.
+//!
+//! ## One process, as the list showed it
+//!
+//! A process's properties, memory maps and open files are read for the
+//! process a person chose: its directory is opened by its ID and its start
+//! read again through it, and a start that is not the one the list showed
+//! is [`Error::Gone`] -- the ID names another process now -- as a signal is
+//! refused ([`crate::signal`]); the files are read through that same
+//! directory. What the kernel does not show this reader -- another user's
+//! maps and descriptors -- is [`Error::Refused`].
 
 use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
+use std::os::unix::ffi::OsStringExt as _;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -43,10 +61,15 @@ use atomos_syscall_process::Errno;
 
 use crate::accounts::{self, Accounts};
 use crate::file_systems::{self, FileSystem, Usage};
+use crate::open_files::{self, OpenFile};
+use crate::proc::maps::{self, Map};
 use crate::proc::{
-    self, cmdline, cpu, diskstats, io, meminfo, net_dev, stat, statm, status, uptime,
+    self, cgroup, cmdline, cpu, diskstats, inet, io, meminfo, net_dev, stat, statm, status, unix,
+    uptime,
 };
-use crate::sample::{FileSystems, ProcessSample, Sample, Source};
+use crate::sample::{
+    Details, Extra, Extras, FileSystems, Found, ProcessFiles, ProcessSample, Sample, Source, Wanted,
+};
 use crate::signal::{self, Action, Target};
 
 /// The most bytes read of a process's file.
@@ -61,6 +84,15 @@ pub const SYSTEM_FILE: usize = 4 * 1024 * 1024;
 /// processes shown and the count of those left out, while the sample stays
 /// bounded in time and memory.
 pub const PROCESSES: usize = 65_536;
+
+/// The most bytes read of a process's memory maps.
+pub const MEMORY_MAPS_FILE: usize = 32 * 1024 * 1024;
+
+/// The most open files of a process listed: the number of descriptors a
+/// process may hold by default (`ulimit -Hn`, systemd's 524,288) is far
+/// beyond what a person reads, and more than this is a leak to see, not
+/// to list whole.
+pub const DESCRIPTORS: usize = 65_536;
 
 /// Why the machine could not be read.
 #[derive(Debug, thiserror::Error)]
@@ -95,6 +127,19 @@ pub enum Error {
         /// Why not.
         source: atomos_mounts::Error,
     },
+    /// The process has ended, or its ID now names another.
+    #[error("the process {pid} has ended")]
+    Gone {
+        /// Its ID.
+        pid: u32,
+    },
+    /// The kernel does not show this reader what was asked of the process:
+    /// another user's.
+    #[error("the process {pid} is not shown to this reader")]
+    Refused {
+        /// Its ID.
+        pid: u32,
+    },
 }
 
 /// The kernel, read.
@@ -105,6 +150,16 @@ pub struct Reader {
     proc: OwnedFd,
     own_uid: u32,
     accounts: Accounts,
+    process_directories: Arc<ProcessDirectories>,
+}
+
+/// One process's own files, read through its directory under `/proc` for
+/// the process a person chose, outside the reader's lock
+/// ([`Source::process_files`]).
+#[derive(Debug)]
+pub struct ProcessDirectories {
+    root: PathBuf,
+    proc: OwnedFd,
 }
 
 /// How a directory is opened.
@@ -127,14 +182,22 @@ impl Reader {
         let unreadable = |path: PathBuf| move |source| Error::Unreadable { path, source };
         let directory = atomos_syscall::fs::open(root, DIRECTORY, Mode::empty())
             .map_err(unreadable(root.to_path_buf()))?;
-        let proc = atomos_syscall::fs::openat(&directory, "proc", DIRECTORY, Mode::empty())
-            .map_err(unreadable(root.join("proc")))?;
+        let open_proc = || {
+            atomos_syscall::fs::openat(&directory, "proc", DIRECTORY, Mode::empty())
+                .map_err(unreadable(root.join("proc")))
+        };
+        let proc = open_proc()?;
+        let process_directories = Arc::new(ProcessDirectories {
+            root: root.to_path_buf(),
+            proc: open_proc()?,
+        });
         let mut reader = Self {
             root: root.to_path_buf(),
             directory,
             proc,
             own_uid: atomos_syscall::process::getuid().as_raw(),
             accounts: Accounts::default(),
+            process_directories,
         };
         reader.accounts = reader.read_accounts()?;
         Ok(reader)
@@ -197,7 +260,7 @@ impl Reader {
 
     /// The processes, in the order of their IDs, and how many were left
     /// out beyond [`PROCESSES`].
-    fn processes(&self) -> Result<(Vec<ProcessSample>, usize), Error> {
+    fn processes(&self, extras: Extras) -> Result<(Vec<ProcessSample>, usize), Error> {
         let unreadable = |source| Error::Unreadable {
             path: self.root.join("proc"),
             source,
@@ -214,16 +277,16 @@ impl Reader {
         pids.truncate(PROCESSES);
         let mut processes = Vec::with_capacity(pids.len());
         for pid in pids {
-            if let Some(process) = self.process(pid)? {
+            if let Some(process) = self.process(pid, extras)? {
                 processes.push(process);
             }
         }
         Ok((processes, omitted))
     }
 
-    /// The process `pid`, or nothing where it ended while it was read or
-    /// the kernel does not show it.
-    fn process(&self, pid: u32) -> Result<Option<ProcessSample>, Error> {
+    /// The process `pid`, its `extras` too, or nothing where it ended while
+    /// it was read or the kernel does not show it.
+    fn process(&self, pid: u32, extras: Extras) -> Result<Option<ProcessSample>, Error> {
         let path = |name: &str| self.root.join(format!("proc/{pid}/{name}"));
         let directory =
             match atomos_syscall::fs::openat(&self.proc, pid.to_string(), DIRECTORY, Mode::empty())
@@ -271,21 +334,117 @@ impl Reader {
         Ok(Some(ProcessSample {
             stat: stat::read(&stat).map_err(malformed("stat"))?,
             uid: status::read(&status).map_err(malformed("status"))?.real_uid,
+            virtual_size: statm.size_pages.saturating_mul(page),
             resident: statm.resident_pages.saturating_mul(page),
             shared: statm.shared_pages.saturating_mul(page),
             io,
             arguments: cmdline::arguments(&cmdline),
+            extras: found(directory.as_fd(), extras),
         }))
     }
 }
 
+impl ProcessDirectories {
+    /// The directory of `target`, opened by its ID, its start read again
+    /// through it and held to the target's.
+    fn directory_of(&self, target: &Target) -> Result<OwnedFd, Error> {
+        let pid = target.pid;
+        let directory =
+            atomos_syscall::fs::openat(&self.proc, pid.to_string(), DIRECTORY, Mode::empty())
+                .map_err(|errno| self.refusal(pid, "", errno))?;
+        let written =
+            file_of(directory.as_fd(), "stat").map_err(|errno| self.refusal(pid, "stat", errno))?;
+        let now = stat::read(&written).map_err(|source| Error::Malformed {
+            path: self.root.join(format!("proc/{pid}/stat")),
+            source,
+        })?;
+        if now.start_ticks != target.start_ticks {
+            return Err(Error::Gone { pid });
+        }
+        Ok(directory)
+    }
+
+    /// The kernel's answer for the file `name` of the process `pid` as why
+    /// it was not read.
+    fn refusal(&self, pid: u32, name: &str, errno: Errno) -> Error {
+        match errno {
+            Errno::NOENT | Errno::SRCH => Error::Gone { pid },
+            Errno::ACCESS | Errno::PERM => Error::Refused { pid },
+            source => Error::Unreadable {
+                path: self.root.join(format!("proc/{pid}/{name}")),
+                source,
+            },
+        }
+    }
+}
+
+/// What the files `extras` names say of the process of `directory`, each
+/// none where the kernel did not show it or it says nothing.
+fn found(directory: BorrowedFd<'_>, extras: Extras) -> Found {
+    let text = |name: &str| {
+        file_of(directory, name).ok().map(|bytes| {
+            let end = bytes
+                .iter()
+                .rposition(|byte| *byte != 0 && !byte.is_ascii_whitespace())
+                .map_or(0, |at| at + 1);
+            String::from_utf8_lossy(&bytes[..end]).into_owned()
+        })
+    };
+    let wanted = |extra: Extra| extras.contains(extra);
+    Found {
+        writable: wanted(Extra::Writable)
+            .then(|| file_of(directory, "smaps_rollup").ok())
+            .flatten()
+            .and_then(|bytes| maps::read(&bytes).ok())
+            .map(|maps| maps::writable(&maps)),
+        security_context: wanted(Extra::SecurityContext)
+            .then(|| text("attr/current"))
+            .flatten()
+            .filter(|label| !label.is_empty()),
+        waiting_channel: wanted(Extra::WaitingChannel)
+            .then(|| text("wchan"))
+            .flatten()
+            .filter(|channel| !channel.is_empty() && channel != "0"),
+        control_group: wanted(Extra::ControlGroup)
+            .then(|| file_of(directory, "cgroup").ok())
+            .flatten()
+            .map(|bytes| cgroup::name(&bytes))
+            .filter(|name| !name.is_empty()),
+    }
+}
+
+/// A descriptor's link as `readlinkat` read it: none where the descriptor
+/// was closed since its directory was listed.
+fn still_open(link: Result<PathBuf, Errno>) -> Result<Option<Vec<u8>>, Errno> {
+    match link {
+        Ok(link) => Ok(Some(link.into_os_string().into_vec())),
+        Err(Errno::NOENT) => Ok(None),
+        Err(errno) => Err(errno),
+    }
+}
+
+/// The socket tables `name` of the process of `directory` -- its network
+/// namespace's -- read by `read`; none where one cannot be read whole.
+fn table<T>(
+    directory: BorrowedFd<'_>,
+    name: &str,
+    read: fn(&[u8]) -> Result<Vec<T>, proc::Error>,
+) -> Vec<T> {
+    atomos_syscall::fs::openat(directory, name, FILE, Mode::empty())
+        .and_then(|file| whole(&file, SYSTEM_FILE))
+        .ok()
+        .filter(|(_, cut)| !cut)
+        .and_then(|(bytes, _)| read(&bytes).ok())
+        .unwrap_or_default()
+}
+
 impl Source for Reader {
-    fn sample(&mut self, processes: bool) -> Result<Sample, Error> {
+    fn sample(&mut self, wanted: &Wanted) -> Result<Sample, Error> {
         // The processes first, then the machine's times: the order is the
         // same in every sample, so a process's share and the machine's
         // span one interval alike.
-        let (processes, omitted) = if processes {
-            let read = self.processes()?;
+        let (processes, omitted) = if wanted.processes {
+            let read = self.processes(wanted.extras)?;
             self.accounts = self.read_accounts()?;
             read
         } else {
@@ -321,6 +480,10 @@ impl Source for Reader {
         Arc::new(Mounted)
     }
 
+    fn process_files(&self) -> Arc<dyn ProcessFiles> {
+        Arc::clone(&self.process_directories) as Arc<dyn ProcessFiles>
+    }
+
     fn send(&self, target: &Target, action: Action) -> Result<(), signal::Error> {
         signal::deliver(&self.proc, target, action, self.own_uid)
     }
@@ -331,6 +494,71 @@ impl Source for Reader {
 
     fn accounts(&self) -> &Accounts {
         &self.accounts
+    }
+}
+
+impl ProcessFiles for ProcessDirectories {
+    fn details(&self, target: &Target) -> Result<Details, Error> {
+        let directory = self.directory_of(target)?;
+        Ok(Details {
+            found: found(directory.as_fd(), Extras::ALL),
+        })
+    }
+
+    fn memory_maps(&self, target: &Target) -> Result<Vec<Map>, Error> {
+        let pid = target.pid;
+        let directory = self.directory_of(target)?;
+        let file = atomos_syscall::fs::openat(&directory, "smaps", FILE, Mode::empty())
+            .map_err(|errno| self.refusal(pid, "smaps", errno))?;
+        let (bytes, cut) =
+            whole(&file, MEMORY_MAPS_FILE).map_err(|errno| self.refusal(pid, "smaps", errno))?;
+        let path = || self.root.join(format!("proc/{pid}/smaps"));
+        if cut {
+            return Err(Error::TooLarge {
+                path: path(),
+                limit: MEMORY_MAPS_FILE,
+            });
+        }
+        maps::read(&bytes).map_err(|source| Error::Malformed {
+            path: path(),
+            source,
+        })
+    }
+
+    fn open_files(&self, target: &Target) -> Result<Vec<OpenFile>, Error> {
+        let pid = target.pid;
+        let directory = self.directory_of(target)?;
+        let refused = |errno| self.refusal(pid, "fd", errno);
+        let descriptors = atomos_syscall::fs::openat(&directory, "fd", DIRECTORY, Mode::empty())
+            .map_err(refused)?;
+        let mut numbers = Vec::new();
+        for entry in Dir::read_from(&descriptors).map_err(refused)? {
+            if let Some(number) =
+                proc::number::<u32>(entry.map_err(refused)?.file_name().to_bytes())
+            {
+                numbers.push(number);
+            }
+        }
+        numbers.sort_unstable();
+        numbers.truncate(DESCRIPTORS);
+        let mut links = Vec::with_capacity(numbers.len());
+        for number in numbers {
+            let link = atomos_syscall::fs::readlinkat(&descriptors, number.to_string());
+            if let Some(link) = still_open(link).map_err(refused)? {
+                links.push((number, link));
+            }
+        }
+        let sockets = links.iter().any(|(_, link)| link.starts_with(b"socket:["));
+        let (inet, local) = if sockets {
+            let mut inet = Vec::new();
+            for name in ["net/tcp", "net/tcp6", "net/udp", "net/udp6"] {
+                inet.extend(table(directory.as_fd(), name, inet::read));
+            }
+            (inet, table(directory.as_fd(), "net/unix", unix::read))
+        } else {
+            (Vec::new(), Vec::new())
+        };
+        Ok(open_files::described(links, &inet, &local))
     }
 }
 
@@ -394,9 +622,9 @@ fn whole(file: impl AsFd, limit: usize) -> Result<(Vec<u8>, bool), Errno> {
 pub struct Mounted;
 
 impl FileSystems for Mounted {
-    fn file_systems(&self) -> Result<Vec<FileSystem>, Error> {
+    fn file_systems(&self, all: bool) -> Result<Vec<FileSystem>, Error> {
         let mounts = atomos_mounts::table().map_err(|source| Error::Mounts { source })?;
-        Ok(file_systems::listed(&mounts, |point| {
+        Ok(file_systems::listed(&mounts, all, |point| {
             atomos_syscall::fs::statvfs(point).ok().map(|usage| Usage {
                 block: usage.f_frsize,
                 blocks: usage.f_blocks,
@@ -404,5 +632,24 @@ impl FileSystems for Mounted {
                 available: usage.f_bavail,
             })
         }))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::PathBuf;
+
+    use atomos_syscall_process::Errno;
+
+    use super::still_open;
+
+    #[test]
+    fn a_descriptor_closed_since_the_listing_is_passed_over() {
+        assert_eq!(
+            still_open(Ok(PathBuf::from("/dev/null"))),
+            Ok(Some(b"/dev/null".to_vec()))
+        );
+        assert_eq!(still_open(Err(Errno::NOENT)), Ok(None));
+        assert_eq!(still_open(Err(Errno::INVAL)), Err(Errno::INVAL));
     }
 }

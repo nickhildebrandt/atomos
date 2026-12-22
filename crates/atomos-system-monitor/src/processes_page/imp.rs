@@ -3,12 +3,14 @@
 //! The Processes page's subclass: its template's children, its properties
 //! and its list.
 
-use std::cell::{Cell, RefCell};
+use std::cell::{Cell, OnceCell, RefCell};
+use std::collections::HashMap;
 
 use adw::prelude::*;
 use adw::subclass::prelude::*;
 use atomos_system_monitor_model::processes::Shown;
 
+use crate::columns::Kept;
 use crate::process::Process;
 
 /// The Processes page's subclass.
@@ -25,46 +27,51 @@ pub struct ProcessesPage {
     /// The list.
     #[template_child]
     pub(super) column_view: TemplateChild<gtk::ColumnView>,
-    /// The column of the names.
-    #[template_child]
-    pub(super) name_column: TemplateChild<gtk::ColumnViewColumn>,
-    /// The column of the processors' shares.
-    #[template_child]
-    pub(super) cpu_column: TemplateChild<gtk::ColumnViewColumn>,
-    /// The column of the IDs.
-    #[template_child]
-    pub(super) pid_column: TemplateChild<gtk::ColumnViewColumn>,
-    /// The column of the memory.
-    #[template_child]
-    pub(super) memory_column: TemplateChild<gtk::ColumnViewColumn>,
-    /// The column of the disks read.
-    #[template_child]
-    pub(super) disk_read_column: TemplateChild<gtk::ColumnViewColumn>,
-    /// The column of the disks written.
-    #[template_child]
-    pub(super) disk_write_column: TemplateChild<gtk::ColumnViewColumn>,
-    /// The menu of the other signals.
+    /// The menu of the selection's actions.
     #[template_child]
     pub(super) signals_button: TemplateChild<gtk::MenuButton>,
+    /// The process menu, the rows' context menu too.
+    #[template_child]
+    pub(super) process_menu: TemplateChild<gio::MenuModel>,
     /// The bar of the selection's actions.
     #[template_child]
     pub(super) action_bar: TemplateChild<gtk::ActionBar>,
     /// Whether the search bar shows.
     #[property(get, set)]
     pub(super) search_mode: Cell<bool>,
-    /// Whether the page is narrow, and its disk columns hidden.
-    #[property(get, set)]
+    /// Whether the page is narrow, and only Name and CPU shown.
+    #[property(get, set = Self::set_narrow)]
     pub(super) narrow: Cell<bool>,
+    /// Whether the processes are listed as the tree of their parents.
+    #[property(get, set = Self::set_dependencies)]
+    pub(super) dependencies: Cell<bool>,
+    /// Whether the processes' memory is written in binary units.
+    #[property(get, set = Self::set_memory_in_iec)]
+    pub(super) memory_in_iec: Cell<bool>,
     /// Whether a signal may be sent to the selection: something is
     /// selected, and all of it is the person's own.
     #[property(get)]
     pub(super) signallable: Cell<bool>,
-    /// Every process of the last table, in the order they came.
-    pub(super) store: gio::ListStore,
-    /// The selection over the sorted and filtered list.
+    /// Whether exactly one process is selected, which a process's dialog
+    /// shows.
+    #[property(get)]
+    pub(super) single: Cell<bool>,
+    /// Whether exactly one process is selected and it is the person's own,
+    /// whose memory maps and open files the kernel shows.
+    #[property(get)]
+    pub(super) single_own: Cell<bool>,
+    /// Every process of the last table, by its ID and start.
+    pub(super) items: RefCell<HashMap<(u32, u64), Process>>,
+    /// The processes at the tree's top: every one shown in the flat list.
+    pub(super) roots: gio::ListStore,
+    /// The selection over the sorted tree.
     pub(super) selection: gtk::MultiSelection,
-    /// The filter of whose processes and the search.
-    pub(super) filter: gtk::CustomFilter,
+    /// The tree over the roots and each process's children.
+    pub(super) tree: gtk::TreeListModel,
+    /// The columns, kept as the person leaves them.
+    pub(super) kept: OnceCell<Kept>,
+    /// The rows' context menu.
+    pub(super) context: gtk::PopoverMenu,
     /// Whose processes are shown, as `show-whose-processes` words it.
     #[property(get, set = Self::set_whose)]
     pub(super) whose: RefCell<String>,
@@ -78,24 +85,33 @@ pub struct ProcessesPage {
 
 impl Default for ProcessesPage {
     fn default() -> Self {
+        let roots = gio::ListStore::new::<Process>();
+        // Every process's children are a list of their own, empty or not:
+        // a row is expanded once and shows children that come later.
+        let tree = gtk::TreeListModel::new(roots.clone(), false, true, |item| {
+            item.downcast_ref::<Process>()
+                .map(|process| process.children().upcast())
+        });
         Self {
             search_bar: TemplateChild::default(),
             search_entry: TemplateChild::default(),
             column_view: TemplateChild::default(),
-            name_column: TemplateChild::default(),
-            cpu_column: TemplateChild::default(),
-            pid_column: TemplateChild::default(),
-            memory_column: TemplateChild::default(),
-            disk_read_column: TemplateChild::default(),
-            disk_write_column: TemplateChild::default(),
             signals_button: TemplateChild::default(),
+            process_menu: TemplateChild::default(),
             action_bar: TemplateChild::default(),
             search_mode: Cell::default(),
             narrow: Cell::default(),
+            dependencies: Cell::default(),
+            memory_in_iec: Cell::default(),
             signallable: Cell::default(),
-            store: gio::ListStore::new::<Process>(),
+            single: Cell::default(),
+            single_own: Cell::default(),
+            items: RefCell::default(),
+            roots,
             selection: gtk::MultiSelection::new(None::<gio::ListModel>),
-            filter: gtk::CustomFilter::default(),
+            tree,
+            kept: OnceCell::default(),
+            context: gtk::PopoverMenu::from_model(None::<&gio::MenuModel>),
             whose: RefCell::default(),
             shown: Cell::default(),
             own_uid: Cell::default(),
@@ -112,7 +128,9 @@ impl ObjectSubclass for ProcessesPage {
 
     fn class_init(class: &mut Self::Class) {
         class.bind_template();
-        class.bind_template_callbacks();
+        class.install_action("list.context-menu", None, |page, _, _| {
+            page.context_menu(None);
+        });
     }
 
     fn instance_init(object: &glib::subclass::InitializingObject<Self>) {
@@ -126,16 +144,32 @@ impl ProcessesPage {
     fn set_whose(&self, word: String) {
         self.shown.set(word.parse().unwrap_or_default());
         self.whose.replace(word);
-        self.obj().refiltered();
+        self.obj().relaid();
     }
-}
 
-#[gtk::template_callbacks]
-impl ProcessesPage {
-    /// The opposite of `value`, which a column's visibility is bound by.
-    #[template_callback(function)]
-    fn not(value: bool) -> bool {
-        !value
+    /// Keeps only Name and CPU where `narrow`.
+    fn set_narrow(&self, narrow: bool) {
+        self.narrow.set(narrow);
+        if let Some(kept) = self.kept.get() {
+            kept.set_narrow(narrow);
+        }
+    }
+
+    /// Lists the processes as a tree where `dependencies`, else flat.
+    fn set_dependencies(&self, dependencies: bool) {
+        if self.dependencies.replace(dependencies) != dependencies {
+            for item in self.items.borrow().values() {
+                item.collapsed_once().set(false);
+            }
+            self.obj().relaid();
+        }
+    }
+
+    /// Writes the processes' memory in binary units where `iec`.
+    fn set_memory_in_iec(&self, iec: bool) {
+        if self.memory_in_iec.replace(iec) != iec {
+            self.obj().rewritten();
+        }
     }
 }
 
@@ -144,6 +178,10 @@ impl ObjectImpl for ProcessesPage {
     fn constructed(&self) {
         self.parent_constructed();
         self.obj().build();
+    }
+
+    fn dispose(&self) {
+        self.context.unparent();
     }
 }
 

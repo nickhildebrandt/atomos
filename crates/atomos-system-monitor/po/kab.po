@@ -22,11 +22,127 @@ msgstr "Anaw"
 msgid "Total"
 msgstr "Aɣrud"
 
+msgid "Free"
+msgstr "D ilelli"
+
 msgid "Available"
 msgstr "Yewjed"
 
 msgid "Used"
 msgstr "Yettwaseqdec"
+
+msgid "Preferences"
+msgstr "Ismenyifen"
+
+msgid "Resources"
+msgstr "Tiɣbula"
+
+msgid "Behavior"
+msgstr "Tikli"
+
+msgid "_Update Interval in Seconds"
+msgstr "Azilal n lqem s tsinin (_U)"
+
+msgid "_Chart Data Points"
+msgstr "Agazen n yisefka n udlif (_C)"
+
+msgid "Memory and Swap"
+msgstr "Takatut d Usefrak"
+
+msgid "Show Memory and Swap in IEC"
+msgstr "Sken takatut d uskar deg IEC"
+
+msgid "Network"
+msgstr "Aẓeṭṭa"
+
+msgid "_Show Network Speed in Bits"
+msgstr "_Sken arured n uzeṭṭa s yibiten"
+
+msgid "Show Network _Totals in Bits"
+msgstr "Sken _Isemdayen n uzeṭṭa s yibiten"
+
+msgid "Processes"
+msgstr "Akala"
+
+msgid "Enable _Smooth Refresh"
+msgstr "Rmed asesmeḍ n umzay (_S)"
+
+msgid "Alert Before Ending or _Force Stopping Processes"
+msgstr ""
+
+msgid "_Divide CPU Usage by CPU Count"
+msgstr "Bḍu aseqdec n CPU s umḍan n CPU (_D)"
+
+msgid "Show Memory in IEC"
+msgstr "Sken takatut deg IEC"
+
+msgid "File Systems"
+msgstr "Inagrawen n yifuyla"
+
+msgid "Details"
+msgstr "Talqayt"
+
+msgid "Process ID"
+msgstr "Asulay ID n ukala"
+
+msgid "User"
+msgstr "Aseqdac"
+
+msgid "Status"
+msgstr "Addad"
+
+msgid "Started"
+msgstr "Yebda"
+
+msgid "Priority"
+msgstr "Tazwart"
+
+msgid "Usage"
+msgstr "Aseqdec"
+
+msgid "CPU"
+msgstr "CPU"
+
+msgid "Memory"
+msgstr "Takatut"
+
+msgid "CPU Time"
+msgstr "Akud CPU"
+
+msgid "Virtual Memory"
+msgstr "Takatut tudhimt"
+
+msgid "Resident Memory"
+msgstr "Takatut tamezdaɣt"
+
+msgid "Writable Memory"
+msgstr "Takatut yettwabeddalen"
+
+msgid "Shared Memory"
+msgstr "Takatut yettwabḍan"
+
+msgid "Security Context"
+msgstr "Asatel n tɣellist"
+
+msgid "Command Line"
+msgstr "Izirig n inezḍayen"
+
+#. xgettext: combined noun, the function the process is waiting in, see wchan ps(1)
+msgid "Waiting Channel"
+msgstr "Aṛaǧu n ubadu"
+
+msgid "Control Group"
+msgstr "Agraw n usenqed"
+
+msgid "_Properties"
+msgstr "_Iraten"
+
+msgid "_Memory Maps"
+msgstr "_Tikarḍiwin n tkatut"
+
+#. Translators: this means 'Files that are open' (open is not a verb here)
+msgid "_Open Files"
+msgstr "Ldi ifuyla"
 
 msgid "_Pause…"
 msgstr ""
@@ -43,24 +159,6 @@ msgstr "_Ḥettem ahbas…"
 msgid "Search processes and users"
 msgstr "Akala n unadi d yiseqdacen"
 
-msgid "Name"
-msgstr "Isem"
-
-msgid "CPU"
-msgstr "CPU"
-
-msgid "ID"
-msgstr "Asulay"
-
-msgid "Memory"
-msgstr "Takatut"
-
-msgid "Disk Read"
-msgstr "Taɣuri n uḍebsi"
-
-msgid "Disk Write"
-msgstr "Tira ɣef uḍebsi"
-
 msgctxt "interface"
 msgid "_End Process…"
 msgstr "_Taggara n ukala…"
@@ -68,14 +166,8 @@ msgstr "_Taggara n ukala…"
 msgid "More Actions"
 msgstr "Ugar n tigawin"
 
-msgid "Memory and Swap"
-msgstr "Takatut d Usefrak"
-
 msgid "Swap"
 msgstr "Swap"
-
-msgid "Network"
-msgstr "Aẓeṭṭa"
 
 msgid "Receiving"
 msgstr "Armas"
@@ -112,6 +204,21 @@ msgstr "A_kk akala"
 
 msgid "_My Processes"
 msgstr "Akala I_nu"
+
+msgid "Show _Dependencies"
+msgstr "Sken _Iḍaraεen"
+
+msgid "Draw Charts as S_mooth Graphs"
+msgstr "Suneɣ idlifen am yidlifen n umzay (_m)"
+
+msgid "_Draw CPU Chart as Stacked Area Chart"
+msgstr "Suneɣ adlif CPU am udlif n temnaḍt yersen d tibursatin (_D)"
+
+msgid "Show Memory in Logarithmic Scale"
+msgstr "Sken takatut deg tfesna n talugaritmit"
+
+msgid "Show _All File Systems"
+msgstr "Sken _Akk inagrawen n yifuyla"
 
 msgid "_Refresh"
 msgstr "_Sismeḍ"
@@ -194,6 +301,91 @@ msgstr ""
 
 msgid "_Pause"
 msgstr ""
+
+msgid "Name"
+msgstr "Isem"
+
+msgid "Nice"
+msgstr "Icbaḥ"
+
+msgid "ID"
+msgstr "Asulay"
+
+msgid "Disk Read Total"
+msgstr "Aɣrid n tɣuri n uḍebsi"
+
+msgid "Disk Write Total"
+msgstr "Aɣrud n tira ɣef uḍebsi"
+
+msgid "Disk Read"
+msgstr "Taɣuri n uḍebsi"
+
+msgid "Disk Write"
+msgstr "Tira ɣef uḍebsi"
+
+msgid "Running"
+msgstr "Aseddu"
+
+msgid "Stopped"
+msgstr "Yettwaḥbes"
+
+msgid "Zombie"
+msgstr "Amuddir"
+
+msgid "Uninterruptible"
+msgstr "War anegzum"
+
+msgid "Sleeping"
+msgstr "Taguni"
+
+msgid "Very High"
+msgstr "Ԑlay aṭas"
+
+msgid "High"
+msgstr "Ɛlay"
+
+msgid "Normal"
+msgstr "Amagnu"
+
+msgid "Low"
+msgstr "Yuder"
+
+msgid "Very Low"
+msgstr "Yuder aṭas"
+
+msgid "file"
+msgstr "afaylu"
+
+msgid "pipe"
+msgstr "tagmamt"
+
+msgid "IPv6 network connection"
+msgstr "Tuqqna ɣer uzeṭṭa IPv6"
+
+msgid "IPv4 network connection"
+msgstr "Tuqqna ɣer uzeṭṭa IPv4"
+
+msgid "local socket"
+msgstr "agrudem adigan"
+
+msgid "unknown type"
+msgstr "anaw arussin"
+
+#. xgettext: weeks, days
+msgid "%uw%ud"
+msgstr "%uw%uass"
+
+#. xgettext: days, hours (0 -> 23)
+msgid "%ud%02uh"
+msgstr "%ud%02usrg"
+
+#. xgettext: hours (0 -> 23), minutes, seconds
+msgid "%u:%02u:%02u"
+msgstr "%u:%02u:%02u"
+
+#. xgettext: minutes, seconds, centiseconds
+msgid "%u:%02u.%02u"
+msgstr "%u:%02u.%02u"
 
 msgid "Keyboard Shortcuts"
 msgstr ""
@@ -312,6 +504,83 @@ msgstr "Ɣef tmellit n unagraw"
 msgid "Print version information and exit"
 msgstr ""
 
+msgid "Show the Processes tab"
+msgstr "Sken iccer n ukala"
+
+msgid "Show the Resources tab"
+msgstr "Sken iccer n yiɣbula"
+
+msgid "Show the File Systems tab"
+msgstr "Sken iccer n yinagrawen n yifuyla"
+
+msgid "Information Fields"
+msgstr "Urtiyen n telɣut"
+
+#. Translators: process name and id
+msgid "%s (PID %u)"
+msgstr "%s (PID %u)"
+
+msgid "The process has ended"
+msgstr ""
+
+#. Translators: %s is why the process cannot be read, as the system says it.
+msgid "The process cannot be read: %s"
+msgstr ""
+
+msgid "Memory Maps"
+msgstr "Tikarḍiwin n tkatut"
+
+msgid "Filename"
+msgstr "Isem n ufaylu"
+
+#. virtual memory start
+msgid "VM Start"
+msgstr "Beddu n VM"
+
+#. virtual memory end
+msgid "VM End"
+msgstr "Keffu n VM"
+
+#. virtual memory size
+msgid "VM Size"
+msgstr "Teɣzi n VM"
+
+msgid "Flags"
+msgstr "Anayen"
+
+#. virtual memory offset
+msgid "VM Offset"
+msgstr "VM Offset"
+
+#. memory that has not been modified since it has been allocated
+msgid "Private Clean"
+msgstr "Asfaḍ uslig"
+
+#. memory that has been modified since it has been allocated
+msgid "Private Dirty"
+msgstr "Ammus uslig"
+
+#. shared memory that has not been modified since it has been allocated
+msgid "Shared Clean"
+msgstr ""
+
+#. shared memory that has been modified since it has been allocated
+msgid "Shared Dirty"
+msgstr ""
+
+msgid "Inode"
+msgstr "Inode"
+
+msgid "Open Files"
+msgstr "Ldi ifuyla"
+
+msgctxt "FD here means File Descriptor. Use a short translation if possible, and at most 2-3 characters"
+msgid "FD"
+msgstr "FD"
+
+msgid "Object"
+msgstr "Tɣawsa"
+
 #. Translators: %d is the number of a processor, counted from one.
 msgid "CPU%d"
 msgstr "CPU %d"
@@ -330,6 +599,10 @@ msgstr "ulac"
 #. Translators: %1$s is the size of the memory used, %2$s its percentage of the whole, %3$s the whole.
 msgid "%1$s (%2$s%%) of %3$s"
 msgstr ""
+
+#. Translators: color picker title, %s is CPU, Memory, Swap, Receiving, Sending
+msgid "Pick a Color for “%s”"
+msgstr "Fren ini i \"%s\""
 
 msgid "_Close"
 msgstr "_Mdel"
@@ -365,6 +638,22 @@ msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "Refresh"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Dependencies"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Properties"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Memory Maps"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Open Files"
 msgstr ""
 
 msgctxt "shortcuts dialog"
@@ -408,6 +697,10 @@ msgid "Open Menu"
 msgstr ""
 
 msgctxt "shortcuts dialog"
+msgid "Preferences"
+msgstr ""
+
+msgctxt "shortcuts dialog"
 msgid "Keyboard Shortcuts"
 msgstr ""
 
@@ -422,6 +715,21 @@ msgstr ""
 msgctxt "shortcuts dialog"
 msgid "Quit"
 msgstr ""
+
+msgid "Today %l∶%M %p"
+msgstr "Ass-a %l∶%M %p"
+
+msgid "Yesterday %l∶%M %p"
+msgstr "Iḍelli %l:%M %p"
+
+msgid "%a %l∶%M %p"
+msgstr "%a %l∶%M %p"
+
+msgid "%b %d %l∶%M %p"
+msgstr "%b %d %l∶%M %p"
+
+msgid "%b %d %Y"
+msgstr "%b %d %Y"
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "Monitor;System;Process;CPU;Memory;Network;History;Usage;Performance;Task;Manager;Activity;"
@@ -442,8 +750,152 @@ msgstr "Tamahilt n yidlifen iɣbula teskanay taskant tuzribt n wayen iḍerrun d
 msgid "Saves the currently viewed tab"
 msgstr "Yesseklas iccer yettwaskanen akka tura"
 
+msgid "The page the window shows when it opens: resources, processes or disks (the file systems). A page the command line asks for is shown without being saved here."
+msgstr ""
+
 msgid "Determines which processes to show."
 msgstr "Yesguccul anwa akala ara yettwaskanen."
+
+msgid "Every process (all), the person's own (user), or those that ran since the last update (active)."
+msgstr ""
+
+msgid "Show process dependencies in tree form"
+msgstr "Sken iḍariεen n ukala deg talɣa n useklu"
+
+msgid "Whether the processes are listed as a tree, each under the process that started it, rather than as a flat list."
+msgstr ""
+
+msgid "Solaris mode for CPU percentage"
+msgstr "Askar Solaris i ufmiḍi n CPU"
+
+msgid "If TRUE, system-monitor operates in “Solaris mode” where a task’s CPU usage is divided by the total number of CPUs. Otherwise, it operates in “Irix mode”."
+msgstr "MA yella TRUE, system-monitor tetteddu deg \"uskar Solaris\" anida aseqdec n ukala n temsekrit tebḍa ɣef umḍan asemday n CPUs. Neɣ, iteddu ɣef \"uskar Irix\"."
+
+msgid "Show memory in IEC"
+msgstr "Sken takatut deg IEC"
+
+msgid "Whether the processes' memory is written in binary units (KiB, MiB, GiB) rather than decimal ones (kB, MB, GB)."
+msgstr ""
+
+msgid "Enable/Disable smooth refresh"
+msgstr "Rmed/Sens asmiren n umzay"
+
+msgid "Whether the processes' update interval grows, up to twice the one set, while updating them takes the System Monitor more than a fifth of a processor, and shrinks back once it does not."
+msgstr ""
+
+msgid "Show warning dialog when killing processes"
+msgstr "Sken adiwenni n wulɣu mi ara yettmettat ukala"
+
+msgid "Whether ending or force stopping processes asks first."
+msgstr ""
+
+msgid "Time in milliseconds between updates of the process view"
+msgstr "Akud s miliseconds gar yileqman n teskant n ukala"
+
+msgid "How often the list of processes is read anew, in milliseconds."
+msgstr ""
+
+msgid "Time in milliseconds between updates of the graphs"
+msgstr "Akud s miliseconds gar yileqman n yidlifen"
+
+msgid "How often the graphs take a point, in milliseconds."
+msgstr ""
+
+msgid "Time in milliseconds between updates of the devices list"
+msgstr "Akud s miliseconds gar yileqman n tebdart n yibenkan"
+
+msgid "How often the list of file systems is read anew, in milliseconds."
+msgstr ""
+
+msgid "Time amount of data points in the resource graphs"
+msgstr "Tasmekta n wakud n wagazen n yisefka deg yidlifen iɣbula"
+
+msgid "How many points each graph holds: its width in updates."
+msgstr ""
+
+msgid "Whether information about all file systems should be displayed"
+msgstr "Ma yella talɣut ɣef meṛṛa inagrawen n yifuyla ilaq ad tettwaskan"
+
+msgid "Whether to display information about all file systems (including types like “autofs” and “procfs”). Useful for getting a list of all currently mounted file systems."
+msgstr "Yemmal ma yella ilaq ad tettwskan telɣut ɣef meṛṛa inagrawen n yifuyla (rnu ɣer-s ula d anawen am \"autofs\" d \"procfs\"). Laqen i wawway n tebdart n meṛṛa inagrawen n yifuyla yettusbedden melmi kan."
+
+msgid "Show CPU, Memory, Network, and Disk charts as smooth graphs using Bezier curves"
+msgstr "Sken idlifen n CPU, n tkatut, n uzeṭṭa akked uḍebsi am yidlifen n umzay s useqdec n uzlig n Bezier"
+
+msgid "If TRUE, system-monitor shows the CPU, Memory, Network, and Disk charts as smoothed graphs, otherwise as line charts."
+msgstr "Ma yella TRUE, system-monitor yeskanay idlifen n CPU, n tkatut, n uzeṭṭa akked uḍebsi am yidlifen yemzin, neɣ s talɣa n yidlifen imzirigen."
+
+msgid "Show CPU chart as stacked area chart"
+msgstr "Sken adlef n CPU am udlef n temnaḍt yersen d tibursatin"
+
+msgid "If TRUE, system-monitor shows the CPU chart as a stacked area chart instead of a line chart."
+msgstr "Ma yella TRUE, system-monitor yeskanay adlif CPU am udlis n temnaḍt yersen d tibursatin deg wadeg n udlif imzireg."
+
+msgid "Show memory and swap in IEC"
+msgstr "Sken takatut d uskar deg IEC"
+
+msgid "Whether the Resources page writes memory and swap in binary units (KiB, MiB, GiB) rather than decimal ones (kB, MB, GB)."
+msgstr ""
+
+msgid "Show memory in logarithmic scale"
+msgstr "Sken takatut deg tfesna alguritmik"
+
+msgid "Whether the memory and swap graph is drawn on a logarithmic scale, so that a small use is seen beside a large whole."
+msgstr ""
+
+msgid "Show network traffic in bits"
+msgstr "Sken asiweḍ n uzeṭṭa s yibiten"
+
+msgid "Whether the network's speeds are written in bits a second rather than bytes."
+msgstr ""
+
+msgid "Show network totals in bits"
+msgstr "Sken isemdayen n uzeṭṭa s yibiten"
+
+msgid "Whether the network's totals received and sent are written in bits rather than bytes."
+msgstr ""
+
+msgid "CPU colors"
+msgstr "Initen CPU"
+
+msgid "The colour of each processor's line, in the processors' order, as CSS writes a colour; a processor beyond the list is drawn in the palette's colour for it."
+msgstr ""
+
+msgid "Default graph memory color"
+msgstr "Ini n tkatut tudlift amezwer"
+
+msgid "The colour of the memory's line, as CSS writes a colour."
+msgstr ""
+
+msgid "Default graph swap color"
+msgstr "Ini n usefrak udlif amezwer"
+
+msgid "The colour of the swap's line, as CSS writes a colour."
+msgstr ""
+
+msgid "Default graph incoming network traffic color"
+msgstr "Ini n usiweḍ n uzeṭṭa i d-ikecmen seg udlif amezwer"
+
+msgid "The colour of the line of what the network received, as CSS writes a colour."
+msgstr ""
+
+msgid "Default graph outgoing network traffic color"
+msgstr "Ini n usiweḍ n uzeṭṭa i yeffɣen seg udlif amezwer"
+
+msgid "The colour of the line of what the network sent, as CSS writes a colour."
+msgstr ""
+
+msgid "Default graph disk read color"
+msgstr "Ini n tɣuri n uḍebsi udlif amezwer"
+
+msgid "The colour of the line of what the disks read, as CSS writes a colour."
+msgstr ""
+
+msgid "Default graph disk write color"
+msgstr "Ini n tira ɣef uḍebsi udlif amezwer"
+
+msgid "The colour of the line of what the disks wrote, as CSS writes a colour."
+msgstr ""
 
 msgid "Window width"
 msgstr ""
@@ -461,4 +913,46 @@ msgid "Window maximized"
 msgstr ""
 
 msgid "Whether the main window was maximised when it was last closed."
+msgstr ""
+
+msgid "Process view columns order"
+msgstr "Amizwer n tgejda n uskan n ukala"
+
+msgid "The columns the list of processes shows, in the order shown, each by its word: name, user, status, virtual-memory, resident-memory, writable-memory, shared-memory, cpu, cpu-time, started, nice, pid, security-context, command-line, memory, waiting-channel, control-group, disk-read-total, disk-write-total, disk-read, disk-write, priority."
+msgstr ""
+
+msgid "The columns' widths"
+msgstr ""
+
+msgid "The width in pixels of each column a person resized, by its word, written when the window closes; a column not named takes the width its content asks."
+msgstr ""
+
+msgid "Process view sort column"
+msgstr "Tigejdit n umizwer n teskant n ukala"
+
+msgid "The column the list of processes is sorted by, by its word."
+msgstr ""
+
+msgid "Process view sort order"
+msgstr "Amizwer n uskan n ukala"
+
+msgid "Whether the list of processes is sorted from the largest value down."
+msgstr ""
+
+msgid "Disk view columns order"
+msgstr "Amizwer n tgejda n teskant n uḍebsi"
+
+msgid "The columns the list of file systems shows, in the order shown, each by its word: device, directory, type, total, free, available, used."
+msgstr ""
+
+msgid "Disk view sort column"
+msgstr "Tigejdit n umizwer n teskant n uḍebsi"
+
+msgid "The column the list of file systems is sorted by, by its word."
+msgstr ""
+
+msgid "Disk view sort order"
+msgstr "Amizwer n teskant n uḍebsi"
+
+msgid "Whether the list of file systems is sorted from the largest value down."
 msgstr ""

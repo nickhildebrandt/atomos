@@ -3,7 +3,9 @@
 //! The Resources page's graphs: the history of each processor's load, of
 //! memory and swap in use, and of the bytes a second received, sent, read
 //! and written, one point a sample recorded -- one [`is_due`], about a
-//! second after the last -- (upstream's `src/load-graph.cpp`).
+//! graph's period after the last -- (upstream's `src/load-graph.cpp`), and
+//! the two ways upstream draws them otherwise: memory on a
+//! [`logarithmic`] scale, and the processors [`stacked`].
 //!
 //! What upstream computes otherwise, and why:
 //!
@@ -63,6 +65,14 @@ impl Series {
         self.points.back().copied()
     }
 
+    /// It keeping at most `capacity` points, its newest kept.
+    fn resize(&mut self, capacity: usize) {
+        while self.points.len() > capacity {
+            self.points.pop_front();
+        }
+        self.capacity = capacity;
+    }
+
     /// `value` added as its newest point.
     fn push(&mut self, value: f64) {
         if self.capacity == 0 {
@@ -97,25 +107,50 @@ pub struct Totals {
     pub written: u64,
 }
 
-/// The least time, in centiseconds, between two samples a graph records:
-/// half the program's period of one second. A sample taken sooner -- a
-/// refresh asked for, or the one after a signal -- shows the lists anew
-/// but adds no point, so a burst over a few centiseconds does not show as
-/// a rate a second, and the graphs' points stay about a second apart.
-pub const SPACING: u64 = 50;
-
 /// Whether `current` is far enough after `previous`, by the kernel's
-/// uptime, for a graph to record it: [`SPACING`] or more.
+/// uptime, for a graph of `period` centiseconds to record it, or a table
+/// to be measured against it: half the period or more. A sample taken
+/// sooner -- a refresh asked for, or the one after a signal -- shows the
+/// lists anew but adds no point, so a burst over a few centiseconds does
+/// not show as a rate a second, and the graphs' points stay about a period
+/// apart.
 #[must_use]
-pub const fn is_due(previous: &Sample, current: &Sample) -> bool {
+pub const fn is_due(previous: &Sample, current: &Sample, period: u64) -> bool {
     match current
         .uptime
         .centiseconds
         .checked_sub(previous.uptime.centiseconds)
     {
-        Some(passed) => passed >= SPACING,
+        Some(passed) => passed.saturating_mul(2) >= period,
         None => false,
     }
+}
+
+/// Where `fraction` of the memory lies on upstream's logarithmic scale
+/// (`translate_to_log_partial_if_needed`), from nought to one: a hundredth
+/// and below at the bottom, a tenth half way up, all at the top.
+#[must_use]
+pub fn logarithmic(fraction: f64) -> f64 {
+    if fraction > 0.0 {
+        ((fraction * 100.0).log10() / 2.0).clamp(0.0, 1.0)
+    } else {
+        0.0
+    }
+}
+
+/// The processors' `loads` as upstream's stacked chart draws them: each a
+/// share of the whole machine, laid on the ones before it, so that the last
+/// is the machine's load.
+#[must_use]
+pub fn stacked(loads: &[f64]) -> Vec<f64> {
+    let count = crate::ratio::real(u64::try_from(loads.len()).unwrap_or(u64::MAX));
+    loads
+        .iter()
+        .scan(0.0, |below, load| {
+            *below += load / count;
+            Some(*below)
+        })
+        .collect()
 }
 
 /// The graphs' histories, and the figures beside them now.
@@ -148,6 +183,22 @@ impl Resources {
             writing: Series::new(points),
             now: None,
             totals: None,
+        }
+    }
+
+    /// Every graph keeping at most `points` points from now on, the newest
+    /// of those it has kept.
+    pub fn resize(&mut self, points: usize) {
+        self.points = points;
+        for series in self.cpus.iter_mut().chain([
+            &mut self.memory,
+            &mut self.swap,
+            &mut self.received,
+            &mut self.sent,
+            &mut self.reading,
+            &mut self.writing,
+        ]) {
+            series.resize(points);
         }
     }
 
@@ -326,7 +377,7 @@ pub fn ceiling(max: f64) -> f64 {
 
 #[cfg(test)]
 mod tests {
-    use super::{Resources, SPACING, Series, Totals, Usage, ceiling, is_due};
+    use super::{Resources, Series, Totals, Usage, ceiling, is_due, logarithmic, stacked};
     use crate::proc::cpu::{Cpus, Ticks};
     use crate::proc::diskstats::Disk;
     use crate::proc::meminfo::Memory;
@@ -346,6 +397,7 @@ mod tests {
                         idle: centiseconds - busy,
                     })
                     .collect(),
+                boot: 0,
             },
             memory: Memory {
                 total: 1000,
@@ -374,11 +426,49 @@ mod tests {
     }
 
     #[test]
-    fn a_sample_is_due_from_half_a_second_on() {
+    fn a_sample_is_due_from_half_a_period_on() {
         let earlier = sample(1000, [0, 0], 0);
-        assert!(!is_due(&earlier, &sample(1000 + SPACING - 1, [0, 0], 0)));
-        assert!(is_due(&earlier, &sample(1000 + SPACING, [0, 0], 0)));
-        assert!(!is_due(&earlier, &sample(900, [0, 0], 0)));
+        assert!(!is_due(&earlier, &sample(1049, [0, 0], 0), 100));
+        assert!(is_due(&earlier, &sample(1050, [0, 0], 0), 100));
+        assert!(!is_due(&earlier, &sample(1249, [0, 0], 0), 500));
+        assert!(is_due(&earlier, &sample(1250, [0, 0], 0), 500));
+        assert!(!is_due(&earlier, &sample(900, [0, 0], 0), 100));
+    }
+
+    #[test]
+    fn memory_on_the_logarithmic_scale_lies_where_upstream_draws_it() {
+        assert_eq!(logarithmic(0.0), 0.0);
+        assert_eq!(logarithmic(-1.0), 0.0);
+        assert_eq!(logarithmic(0.001), 0.0);
+        assert!((logarithmic(0.01)).abs() < 1e-12);
+        assert!((logarithmic(0.1) - 0.5).abs() < 1e-12);
+        assert!((logarithmic(1.0) - 1.0).abs() < 1e-12);
+        assert_eq!(logarithmic(2.0), 1.0);
+    }
+
+    #[test]
+    fn stacked_loads_are_shares_of_the_machine_laid_on_each_other() {
+        assert_eq!(stacked(&[1.0, 0.5, 0.5, 0.0]), [0.25, 0.375, 0.5, 0.5]);
+        assert_eq!(stacked(&[]), Vec::<f64>::new());
+    }
+
+    #[test]
+    fn a_resize_keeps_the_newest_points_of_every_graph() {
+        let mut resources = Resources::new(3);
+        let samples: Vec<_> = (0..4)
+            .map(|step| sample(1000 + step * 100, [step * 10, step * 20], step * 1024))
+            .collect();
+        for pair in samples.windows(2) {
+            resources.record(&pair[0], &pair[1]);
+        }
+        let before = resources.received().values();
+        resources.resize(2);
+        assert_eq!(resources.received().values(), before[1..]);
+        assert_eq!(resources.cpus()[0].values().len(), 2);
+        assert_eq!(resources.memory().values().len(), 2);
+        resources.resize(5);
+        resources.record(&samples[2], &samples[3]);
+        assert_eq!(resources.writing().values().len(), 3);
     }
 
     #[test]

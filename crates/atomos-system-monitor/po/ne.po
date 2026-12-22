@@ -22,11 +22,127 @@ msgstr "प्रकार"
 msgid "Total"
 msgstr "जम्मा"
 
+msgid "Free"
+msgstr "नि:शुल्क"
+
 msgid "Available"
 msgstr "उपलब्ध"
 
 msgid "Used"
 msgstr "प्रयोग गरिएको"
+
+msgid "Preferences"
+msgstr "प्राथमिकताहरू"
+
+msgid "Resources"
+msgstr "स्रोत"
+
+msgid "Behavior"
+msgstr "व्यवहार"
+
+msgid "_Update Interval in Seconds"
+msgstr "सेकेन्डमा अन्तराल अद्यावधिक गर्नुहोस्"
+
+msgid "_Chart Data Points"
+msgstr "चार्ट डेटा बिन्दुहरू"
+
+msgid "Memory and Swap"
+msgstr "स्मृति र स्वाप"
+
+msgid "Show Memory and Swap in IEC"
+msgstr "आईईसीमा स्मृति र स्वाप देखाउनुहोस्"
+
+msgid "Network"
+msgstr "सञ्जाल"
+
+msgid "_Show Network Speed in Bits"
+msgstr "बिट्समा सञ्जाल गति देखाउनुहोस्"
+
+msgid "Show Network _Totals in Bits"
+msgstr "बिट्समा सञ्जाल योग देखाउनुहोस्"
+
+msgid "Processes"
+msgstr "प्रक्रिया"
+
+msgid "Enable _Smooth Refresh"
+msgstr "चिल्लो ताजा पार्न सक्षम पार्नुहोस्"
+
+msgid "Alert Before Ending or _Force Stopping Processes"
+msgstr ""
+
+msgid "_Divide CPU Usage by CPU Count"
+msgstr "सीपीयू गणना द्वारा सीपीयू प्रयोग विभाजन गर्नुहोस्"
+
+msgid "Show Memory in IEC"
+msgstr "आईईसीमा स्मृति देखाउनुहोस्"
+
+msgid "File Systems"
+msgstr "फाइल प्रणाली"
+
+msgid "Details"
+msgstr ""
+
+msgid "Process ID"
+msgstr ""
+
+msgid "User"
+msgstr "प्रयोगकर्ता"
+
+msgid "Status"
+msgstr "वस्तुस्थिति"
+
+msgid "Started"
+msgstr "सुरुआती"
+
+msgid "Priority"
+msgstr "प्राथमिकता"
+
+msgid "Usage"
+msgstr ""
+
+msgid "CPU"
+msgstr "सीपीयू (CPU)"
+
+msgid "Memory"
+msgstr "स्मृति"
+
+msgid "CPU Time"
+msgstr "सीपीयू (CPU) समय"
+
+msgid "Virtual Memory"
+msgstr "अवास्तविक स्मृति"
+
+msgid "Resident Memory"
+msgstr "अवस्थित स्मृति"
+
+msgid "Writable Memory"
+msgstr "लेख्न सकिने स्मृति"
+
+msgid "Shared Memory"
+msgstr "साझा स्मृति"
+
+msgid "Security Context"
+msgstr "सुरक्षा सन्दर्भ"
+
+msgid "Command Line"
+msgstr "आदेश लाइन"
+
+#. xgettext: combined noun, the function the process is waiting in, see wchan ps(1)
+msgid "Waiting Channel"
+msgstr "प्रतिक्षा च्यानल"
+
+msgid "Control Group"
+msgstr "नियन्त्रक समूह"
+
+msgid "_Properties"
+msgstr "गुण"
+
+msgid "_Memory Maps"
+msgstr "स्मृति मानचित्र"
+
+#. Translators: this means 'Files that are open' (open is not a verb here)
+msgid "_Open Files"
+msgstr ""
 
 msgid "_Pause…"
 msgstr ""
@@ -43,24 +159,6 @@ msgstr ""
 msgid "Search processes and users"
 msgstr ""
 
-msgid "Name"
-msgstr ""
-
-msgid "CPU"
-msgstr "सीपीयू (CPU)"
-
-msgid "ID"
-msgstr "आईडी (ID)"
-
-msgid "Memory"
-msgstr "स्मृति"
-
-msgid "Disk Read"
-msgstr ""
-
-msgid "Disk Write"
-msgstr ""
-
 msgctxt "interface"
 msgid "_End Process…"
 msgstr ""
@@ -68,14 +166,8 @@ msgstr ""
 msgid "More Actions"
 msgstr ""
 
-msgid "Memory and Swap"
-msgstr "स्मृति र स्वाप"
-
 msgid "Swap"
 msgstr "स्वाप"
-
-msgid "Network"
-msgstr "सञ्जाल"
 
 msgid "Receiving"
 msgstr "पत्र प्राप्त गर्दै"
@@ -112,6 +204,21 @@ msgstr ""
 
 msgid "_My Processes"
 msgstr ""
+
+msgid "Show _Dependencies"
+msgstr "निर्भरता देखाउनुहोस्"
+
+msgid "Draw Charts as S_mooth Graphs"
+msgstr "स्मूथ ग्राफका रूपमा चार्ट कोर्नुहोस्"
+
+msgid "_Draw CPU Chart as Stacked Area Chart"
+msgstr "सीपीयू चार्ट स्ट्याक्ड क्षेत्र चार्टको रूपमा देखाउनुहोस्"
+
+msgid "Show Memory in Logarithmic Scale"
+msgstr "लघुगणक स्केलमा स्मृति देखाउनुहोस्"
+
+msgid "Show _All File Systems"
+msgstr "सबै फाइल प्रणाली देखाउनुहोस्"
 
 msgid "_Refresh"
 msgstr "ताजा पार्नुहोस्"
@@ -193,6 +300,91 @@ msgstr ""
 
 msgid "_Pause"
 msgstr ""
+
+msgid "Name"
+msgstr ""
+
+msgid "Nice"
+msgstr "असल"
+
+msgid "ID"
+msgstr "आईडी (ID)"
+
+msgid "Disk Read Total"
+msgstr ""
+
+msgid "Disk Write Total"
+msgstr ""
+
+msgid "Disk Read"
+msgstr ""
+
+msgid "Disk Write"
+msgstr ""
+
+msgid "Running"
+msgstr "चलिरहेको"
+
+msgid "Stopped"
+msgstr "रोकिएको"
+
+msgid "Zombie"
+msgstr "जम्बी"
+
+msgid "Uninterruptible"
+msgstr "अवरोध रहित"
+
+msgid "Sleeping"
+msgstr "निष्क्रिय"
+
+msgid "Very High"
+msgstr "अति उच्च"
+
+msgid "High"
+msgstr "उच्च"
+
+msgid "Normal"
+msgstr "सामान्य"
+
+msgid "Low"
+msgstr "न्यून"
+
+msgid "Very Low"
+msgstr "अति न्यून"
+
+msgid "file"
+msgstr "फाइल"
+
+msgid "pipe"
+msgstr "पाइप"
+
+msgid "IPv6 network connection"
+msgstr "IPv6 सञ्जाल जडान"
+
+msgid "IPv4 network connection"
+msgstr "IPv4 सञ्जाल जडान"
+
+msgid "local socket"
+msgstr "स्थानीय सकेट"
+
+msgid "unknown type"
+msgstr "अज्ञात प्रकार"
+
+#. xgettext: weeks, days
+msgid "%uw%ud"
+msgstr "%uw%ud"
+
+#. xgettext: days, hours (0 -> 23)
+msgid "%ud%02uh"
+msgstr "%ud%02uh"
+
+#. xgettext: hours (0 -> 23), minutes, seconds
+msgid "%u:%02u:%02u"
+msgstr "%u:%02u:%02u"
+
+#. xgettext: minutes, seconds, centiseconds
+msgid "%u:%02u.%02u"
+msgstr "%u:%02u.%02u"
 
 msgid "Keyboard Shortcuts"
 msgstr "कुञ्जीपाटी सर्टकटहरू"
@@ -309,6 +501,83 @@ msgstr ""
 msgid "Print version information and exit"
 msgstr ""
 
+msgid "Show the Processes tab"
+msgstr "प्रक्रिया ट्याब देखाउनुहोस्"
+
+msgid "Show the Resources tab"
+msgstr "स्रोत ट्याब देखाउनुहोस्"
+
+msgid "Show the File Systems tab"
+msgstr "फाइल प्रणाली देखाउनुहोस्"
+
+msgid "Information Fields"
+msgstr "सूचना फिल्ड"
+
+#. Translators: process name and id
+msgid "%s (PID %u)"
+msgstr "%sपीआईडी (PID)%u"
+
+msgid "The process has ended"
+msgstr ""
+
+#. Translators: %s is why the process cannot be read, as the system says it.
+msgid "The process cannot be read: %s"
+msgstr ""
+
+msgid "Memory Maps"
+msgstr "स्मृति मानचित्र"
+
+msgid "Filename"
+msgstr "फाइलनाम"
+
+#. virtual memory start
+msgid "VM Start"
+msgstr "भीएम (VM) सुरुआत"
+
+#. virtual memory end
+msgid "VM End"
+msgstr "भीएम (VM) अन्त्य"
+
+#. virtual memory size
+msgid "VM Size"
+msgstr "भीएम (VM) साइज"
+
+msgid "Flags"
+msgstr "झन्डा"
+
+#. virtual memory offset
+msgid "VM Offset"
+msgstr "भीएम (VM) अफसेट"
+
+#. memory that has not been modified since it has been allocated
+msgid "Private Clean"
+msgstr ""
+
+#. memory that has been modified since it has been allocated
+msgid "Private Dirty"
+msgstr ""
+
+#. shared memory that has not been modified since it has been allocated
+msgid "Shared Clean"
+msgstr ""
+
+#. shared memory that has been modified since it has been allocated
+msgid "Shared Dirty"
+msgstr ""
+
+msgid "Inode"
+msgstr "इनोड"
+
+msgid "Open Files"
+msgstr "खुला फाइल"
+
+msgctxt "FD here means File Descriptor. Use a short translation if possible, and at most 2-3 characters"
+msgid "FD"
+msgstr ""
+
+msgid "Object"
+msgstr "वस्तु"
+
 #. Translators: %d is the number of a processor, counted from one.
 msgid "CPU%d"
 msgstr "सीपीयू (CPU) %d"
@@ -327,6 +596,10 @@ msgstr "उपलब्ध छैन"
 #. Translators: %1$s is the size of the memory used, %2$s its percentage of the whole, %3$s the whole.
 msgid "%1$s (%2$s%%) of %3$s"
 msgstr ""
+
+#. Translators: color picker title, %s is CPU, Memory, Swap, Receiving, Sending
+msgid "Pick a Color for “%s”"
+msgstr "\"%s\" को रङ टिप्नुहोस्"
 
 msgid "_Close"
 msgstr ""
@@ -362,6 +635,22 @@ msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "Refresh"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Dependencies"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Properties"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Memory Maps"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Open Files"
 msgstr ""
 
 msgctxt "shortcuts dialog"
@@ -405,6 +694,10 @@ msgid "Open Menu"
 msgstr ""
 
 msgctxt "shortcuts dialog"
+msgid "Preferences"
+msgstr ""
+
+msgctxt "shortcuts dialog"
 msgid "Keyboard Shortcuts"
 msgstr ""
 
@@ -419,6 +712,21 @@ msgstr ""
 msgctxt "shortcuts dialog"
 msgid "Quit"
 msgstr ""
+
+msgid "Today %l∶%M %p"
+msgstr "आज %l:%M %p"
+
+msgid "Yesterday %l∶%M %p"
+msgstr "हिजो %l:%M %p"
+
+msgid "%a %l∶%M %p"
+msgstr "%a %l:%M %p"
+
+msgid "%b %d %l∶%M %p"
+msgstr "%b %d %l:%M %p"
+
+msgid "%b %d %Y"
+msgstr "%b %d %Y"
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "Monitor;System;Process;CPU;Memory;Network;History;Usage;Performance;Task;Manager;Activity;"
@@ -439,8 +747,152 @@ msgstr "संसाधन ग्राफिक्स सुविधाले 
 msgid "Saves the currently viewed tab"
 msgstr "हालै हेरिएको ट्याब बचत गर्छ"
 
+msgid "The page the window shows when it opens: resources, processes or disks (the file systems). A page the command line asks for is shown without being saved here."
+msgstr ""
+
 msgid "Determines which processes to show."
 msgstr "कुन प्रक्रिया देखा‍उने निर्धारण गर्नुहोस् ।."
+
+msgid "Every process (all), the person's own (user), or those that ran since the last update (active)."
+msgstr ""
+
+msgid "Show process dependencies in tree form"
+msgstr "ट्री स्वरूपमा निर्भर प्रक्रिया देखाउनुहोस्"
+
+msgid "Whether the processes are listed as a tree, each under the process that started it, rather than as a flat list."
+msgstr ""
+
+msgid "Solaris mode for CPU percentage"
+msgstr "सीपीयू (CPU) प्रतिशतका लागि सोलरिस मोड"
+
+msgid "If TRUE, system-monitor operates in “Solaris mode” where a task’s CPU usage is divided by the total number of CPUs. Otherwise, it operates in “Irix mode”."
+msgstr "ठीक भएमा, प्रणाली मोनिटर 'सोलारिस मोड' मा सञ्चालन हुन्छ जहाँ कार्यको सीपीयू (CPU) प्रयोगलाई सीपीयू (CPUs) को कूल सङ्ख्याले भाग गरिन्छ । अन्यथा यो 'Irix mode' मा सञ्चालन हुन्छ ।."
+
+msgid "Show memory in IEC"
+msgstr "आईईसीमा स्मृति देखाउनुहोस्"
+
+msgid "Whether the processes' memory is written in binary units (KiB, MiB, GiB) rather than decimal ones (kB, MB, GB)."
+msgstr ""
+
+msgid "Enable/Disable smooth refresh"
+msgstr "महिन ताजा पार्ने सक्षम/अक्षम पार्नुहोस्"
+
+msgid "Whether the processes' update interval grows, up to twice the one set, while updating them takes the System Monitor more than a fifth of a processor, and shrinks back once it does not."
+msgstr ""
+
+msgid "Show warning dialog when killing processes"
+msgstr "प्रक्रियाहरू नष्ट गर्दा चेतावनी संवाद देखाउनुहोस्"
+
+msgid "Whether ending or force stopping processes asks first."
+msgstr ""
+
+msgid "Time in milliseconds between updates of the process view"
+msgstr "प्रक्रिया दृश्य अद्यावधिक बीचको समय मिलिसेकेन्डमा"
+
+msgid "How often the list of processes is read anew, in milliseconds."
+msgstr ""
+
+msgid "Time in milliseconds between updates of the graphs"
+msgstr "ग्राफ अद्यावधिक बीचको समय मिलिसेकेन्डमा"
+
+msgid "How often the graphs take a point, in milliseconds."
+msgstr ""
+
+msgid "Time in milliseconds between updates of the devices list"
+msgstr "यन्त्र सूची अद्यावधिक बीचको समय मिलिसेकेन्डमा"
+
+msgid "How often the list of file systems is read anew, in milliseconds."
+msgstr ""
+
+msgid "Time amount of data points in the resource graphs"
+msgstr "स्रोत ग्राफमा डेटा बिन्दुको समय मात्रा"
+
+msgid "How many points each graph holds: its width in updates."
+msgstr ""
+
+msgid "Whether information about all file systems should be displayed"
+msgstr "सबै फाइल प्रणाली बारेको सूचना प्रदर्शित गर्नुपर्दछ या पर्दैन"
+
+msgid "Whether to display information about all file systems (including types like “autofs” and “procfs”). Useful for getting a list of all currently mounted file systems."
+msgstr "सबै फाइल प्रणाली ('autofs' र 'procfs' जस्तै प्रकार समाविष्ट) बारेको सूचना प्रदर्शन गर्नुपर्दछ या पर्दैन । हालै माउन्ट गरिएका फाइल प्रणालीको सूची प्राप्त गर्न उपयोगी हुन्छ ।."
+
+msgid "Show CPU, Memory, Network, and Disk charts as smooth graphs using Bezier curves"
+msgstr ""
+
+msgid "If TRUE, system-monitor shows the CPU, Memory, Network, and Disk charts as smoothed graphs, otherwise as line charts."
+msgstr ""
+
+msgid "Show CPU chart as stacked area chart"
+msgstr "सीपीयू चार्ट स्ट्याक्ड क्षेत्र चार्टको रूपमा देखाउनुहोस्"
+
+msgid "If TRUE, system-monitor shows the CPU chart as a stacked area chart instead of a line chart."
+msgstr "यदि सही छ भने, प्रणाली-मनिटरले रेखा चार्टको सट्टा सीपीयू चार्ट स्ट्याक्ड क्षेत्र चार्टको रूपमा देखाउँछ।"
+
+msgid "Show memory and swap in IEC"
+msgstr "आईईसीमा स्मृति र स्वाप देखाउनुहोस्"
+
+msgid "Whether the Resources page writes memory and swap in binary units (KiB, MiB, GiB) rather than decimal ones (kB, MB, GB)."
+msgstr ""
+
+msgid "Show memory in logarithmic scale"
+msgstr "लघुगणक स्केलमा स्मृति देखाउनुहोस्"
+
+msgid "Whether the memory and swap graph is drawn on a logarithmic scale, so that a small use is seen beside a large whole."
+msgstr ""
+
+msgid "Show network traffic in bits"
+msgstr "सञ्जाल ट्राफिक बिटमा देखाउनुहोस्"
+
+msgid "Whether the network's speeds are written in bits a second rather than bytes."
+msgstr ""
+
+msgid "Show network totals in bits"
+msgstr "बिट्समा सञ्जाल योग देखाउनुहोस्"
+
+msgid "Whether the network's totals received and sent are written in bits rather than bytes."
+msgstr ""
+
+msgid "CPU colors"
+msgstr "सीपीयू (CPU) रङ्गहरू"
+
+msgid "The colour of each processor's line, in the processors' order, as CSS writes a colour; a processor beyond the list is drawn in the palette's colour for it."
+msgstr ""
+
+msgid "Default graph memory color"
+msgstr "पूर्वनर्धारित ग्राफ स्मृति रङ्ग"
+
+msgid "The colour of the memory's line, as CSS writes a colour."
+msgstr ""
+
+msgid "Default graph swap color"
+msgstr "पूर्वनर्धारित ग्राफ स्वाप रङ"
+
+msgid "The colour of the swap's line, as CSS writes a colour."
+msgstr ""
+
+msgid "Default graph incoming network traffic color"
+msgstr "पूर्वनिर्धारित ग्राफ आगमन सञ्जाल ट्राफिक रङ"
+
+msgid "The colour of the line of what the network received, as CSS writes a colour."
+msgstr ""
+
+msgid "Default graph outgoing network traffic color"
+msgstr "पूर्वनिर्धारित ग्राफ बाह्यगमन सञ्जाल ट्राफिक रङ"
+
+msgid "The colour of the line of what the network sent, as CSS writes a colour."
+msgstr ""
+
+msgid "Default graph disk read color"
+msgstr ""
+
+msgid "The colour of the line of what the disks read, as CSS writes a colour."
+msgstr ""
+
+msgid "Default graph disk write color"
+msgstr ""
+
+msgid "The colour of the line of what the disks wrote, as CSS writes a colour."
+msgstr ""
 
 msgid "Window width"
 msgstr ""
@@ -458,4 +910,46 @@ msgid "Window maximized"
 msgstr ""
 
 msgid "Whether the main window was maximised when it was last closed."
+msgstr ""
+
+msgid "Process view columns order"
+msgstr "प्रक्रिया दृश्य स्तम्भ क्रम"
+
+msgid "The columns the list of processes shows, in the order shown, each by its word: name, user, status, virtual-memory, resident-memory, writable-memory, shared-memory, cpu, cpu-time, started, nice, pid, security-context, command-line, memory, waiting-channel, control-group, disk-read-total, disk-write-total, disk-read, disk-write, priority."
+msgstr ""
+
+msgid "The columns' widths"
+msgstr ""
+
+msgid "The width in pixels of each column a person resized, by its word, written when the window closes; a column not named takes the width its content asks."
+msgstr ""
+
+msgid "Process view sort column"
+msgstr "प्रक्रिया दृश्य क्रम स्तम्भ"
+
+msgid "The column the list of processes is sorted by, by its word."
+msgstr ""
+
+msgid "Process view sort order"
+msgstr "प्रक्रिया दृश्य क्रम आदेश"
+
+msgid "Whether the list of processes is sorted from the largest value down."
+msgstr ""
+
+msgid "Disk view columns order"
+msgstr "डिस्क दृश्य स्तम्भ क्रम"
+
+msgid "The columns the list of file systems shows, in the order shown, each by its word: device, directory, type, total, free, available, used."
+msgstr ""
+
+msgid "Disk view sort column"
+msgstr "डिस्क दृश्य क्रम स्तम्भ"
+
+msgid "The column the list of file systems is sorted by, by its word."
+msgstr ""
+
+msgid "Disk view sort order"
+msgstr "डिस्क दृश्य क्रम"
+
+msgid "Whether the list of file systems is sorted from the largest value down."
 msgstr ""
