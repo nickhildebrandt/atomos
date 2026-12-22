@@ -272,6 +272,24 @@ socket takes it.
   a new owner's signal that arrives before its `NameOwnerChanged`, so the
   order matters. One core is ample: a desktop's session bus spent 134 s of
   processor time in 10.6 days (research §2).
+- **A connection's last bytes are read before it is let go** (amended
+  2026-12-22, polkitenv2's second rebase). A connection whose socket
+  refuses a write (`EPIPE`) is read to its end before it is closed, as
+  one that hung up is. `dbus-send` sends a signal and exits at once,
+  while the bus still has its welcome (`NameAcquired`) to write. Where
+  the round's `poll(2)` came before the close, the write failed and the
+  loop closed the connection with the signal still unread. `atomos-dbus`'s
+  oracle of `dbus-send` lost it about once in 60 runs, a loop of 300 sends
+  four to seven times; none since. `dbus-daemon` reads a connection's
+  input before it handles its disconnection too. The reading is shut down
+  first (`SHUT_RD`): a client that shut only its own reading, so that the
+  write to it fails, could otherwise keep the bus's one thread reading
+  what it sends on, past the round's fairness bound. Its further writes
+  fail, and what was queued, a socket's buffer at most, is read. The
+  loop's own tests drive it by hand: a write to a client that has sent
+  its last message and closed fails, and the message still reaches its
+  listener; and a client let go after a failed write has its next write
+  refused.
 - **`poll(2)` for now.** It waits with `poll(2)`, the one wait
   `atomos-syscall` has on this tree. `epoll(7)` comes with the event-loop
   lane's system calls (decision 0149), and the loop moves to it then. That

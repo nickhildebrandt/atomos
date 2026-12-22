@@ -47,6 +47,12 @@ pub(crate) fn listen(socket: BorrowedFd<'_>, backlog: i32) -> Result<(), Errno> 
     checked(unsafe { libc::listen(socket.as_raw_fd(), backlog) }).map(drop)
 }
 
+/// `shutdown(2)`.
+pub(crate) fn shutdown(socket: BorrowedFd<'_>, how: i32) -> Result<(), Errno> {
+    // SAFETY: SC-2; an integer.
+    checked(unsafe { libc::shutdown(socket.as_raw_fd(), how) }).map(drop)
+}
+
 /// `accept4(2)`, the peer's address not asked for.
 pub(crate) fn accept4(socket: BorrowedFd<'_>, flags: i32) -> Result<OwnedFd, Errno> {
     // SAFETY: SC-2; both pointers for the address are null, which the call

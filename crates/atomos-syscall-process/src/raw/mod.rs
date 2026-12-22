@@ -198,12 +198,15 @@ mod tests {
             // uinput's requests, the hardware harness's injector (decision
             // 0263): a capability's bit, the device's identity, an
             // absolute axis, its making and taking away, and its name in
-            // sysfs.
+            // sysfs;
             "UI_SET_*BIT",
             "UI_DEV_SETUP",
             "UI_ABS_SETUP",
             "UI_DEV_CREATE and UI_DEV_DESTROY",
             "UI_GET_SYSNAME",
+            // `shutdown(2)` of a socket's reading, which bounds the broker's
+            // read of a connection it lets go (decision 0228's amendment).
+            "shutdown",
         ];
         assert_eq!(unsafe_sites(), 211 + added.len() + since.len());
     }
