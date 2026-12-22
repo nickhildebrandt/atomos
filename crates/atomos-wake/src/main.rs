@@ -13,9 +13,8 @@ use atomos_journal::Priority;
 use atomos_wake::serving::{Broker, say};
 
 #[expect(
-    clippy::disallowed_methods,
     clippy::print_stdout,
-    reason = "a program inside an image answers the unit that runs it on its standard streams -- its version, its journal lines -- never a person (CONTRIBUTING.md §6b)"
+    reason = "a program inside an image answers the unit that runs it on its standard streams -- its version -- never a person (CONTRIBUTING.md §6b)"
 )]
 fn main() -> std::process::ExitCode {
     // Which atomos made it, its one argument `--version` (decision 0068).
@@ -24,7 +23,7 @@ fn main() -> std::process::ExitCode {
         println!("{}", atomos_version::Identity::of(env!("CARGO_BIN_NAME")));
         return std::process::ExitCode::SUCCESS;
     }
-    let journal = &mut std::io::stderr().lock();
+    let journal = &mut atomos_journal::Process;
     let listener = std::io::stdin().as_fd().try_clone_to_owned();
     let mut broker = match listener.and_then(Broker::of_the_machine) {
         Ok(broker) => broker,

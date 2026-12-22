@@ -43,7 +43,6 @@
 
 use std::collections::BTreeSet;
 use std::fmt::Display;
-use std::io::Write;
 use std::os::fd::OwnedFd;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -182,9 +181,13 @@ impl Coldplug for Udev {
 
 /// Says `text` to `journal` at `priority`: the one place the program writes
 /// a line (§5d rule 27).
-pub fn say(journal: &mut dyn Write, priority: Priority, text: impl Display) {
+#[track_caller]
+pub fn say(journal: &mut dyn atomos_journal::Journal, priority: Priority, text: impl Display) {
     // A journal that cannot be written to has nobody to tell.
-    let _ = writeln!(journal, "{priority}atomos-network-manager: {text}");
+    journal.record(&atomos_journal::entry::Entry::new(
+        priority,
+        &format!("atomos-network-manager: {text}"),
+    ));
 }
 
 /// What the last passes said, so that each state is said once, when it
@@ -201,7 +204,7 @@ struct Said {
 
 impl Said {
     /// What `pass` did and found, said where it is new.
-    fn pass(&mut self, pass: &Pass, journal: &mut dyn Write) {
+    fn pass(&mut self, pass: &Pass, journal: &mut dyn atomos_journal::Journal) {
         for action in &pass.applied {
             say(journal, Priority::Info, action);
         }
@@ -238,7 +241,12 @@ impl Said {
     /// The cards not there, said where new: once coldplug is over, each at
     /// `crit` where it carries a network the machine serves (Q-517), at
     /// `notice` where not; before, as waited for.
-    fn missing(&mut self, missing: &[Missing], over: bool, journal: &mut dyn Write) {
+    fn missing(
+        &mut self,
+        missing: &[Missing],
+        over: bool,
+        journal: &mut dyn atomos_journal::Journal,
+    ) {
         let said = missing
             .iter()
             .map(|card| {
@@ -418,7 +426,7 @@ impl Looping {
         advanced: Result<Advanced, Stopped>,
         model: &mut Model,
         around: &mut Surroundings<'_>,
-        journal: &mut dyn Write,
+        journal: &mut dyn atomos_journal::Journal,
     ) {
         let now = around.waiting.now();
         let pass = match advanced {
@@ -459,7 +467,7 @@ impl Looping {
         advanced: Advanced,
         model: &mut Model,
         around: &mut Surroundings<'_>,
-        journal: &mut dyn Write,
+        journal: &mut dyn atomos_journal::Journal,
     ) -> Option<Pass> {
         for words in &advanced.said {
             say(journal, Priority::Warning, words);
@@ -494,7 +502,11 @@ impl Looping {
     /// A new lineage for `model`, whose last change could not be kept: a
     /// restart would take up the model kept before, behind what subscribers
     /// are told, and they must read it as a break, never as the whole truth.
-    fn renewed(model: &mut Model, keeper: &mut dyn Keeper, journal: &mut dyn Write) {
+    fn renewed(
+        model: &mut Model,
+        keeper: &mut dyn Keeper,
+        journal: &mut dyn atomos_journal::Journal,
+    ) {
         model.lineage = next_lineage(&model.lineage, keeper, journal);
     }
 
@@ -505,7 +517,7 @@ impl Looping {
         pass: &Pass,
         now: Instant,
         around: &mut Surroundings<'_>,
-        journal: &mut dyn Write,
+        journal: &mut dyn atomos_journal::Journal,
     ) {
         self.said.pass(pass, journal);
         let over = pass.missing.is_empty() || around.coldplug.over();
@@ -599,7 +611,7 @@ pub fn run(
     transactions: &mut Transactions,
     model: &mut Model,
     around: &mut Surroundings<'_>,
-    journal: &mut dyn Write,
+    journal: &mut dyn atomos_journal::Journal,
     rounds: Option<u64>,
 ) -> u8 {
     let mut looping = Looping {
@@ -682,7 +694,7 @@ impl Places<'static> {
 }
 
 /// The plan at `path`, read; said and none where it cannot be.
-fn plan_at(path: &Path, journal: &mut dyn Write) -> Option<Plan> {
+fn plan_at(path: &Path, journal: &mut dyn atomos_journal::Journal) -> Option<Plan> {
     let written = match std::fs::read(path) {
         Ok(written) => written,
         Err(error) => {
@@ -710,7 +722,11 @@ fn plan_at(path: &Path, journal: &mut dyn Write) -> Option<Plan> {
 /// The lineage that follows `lineage`: a new one drawn, or, where none can
 /// be, the one numbered after it -- another all the same, which is what a
 /// subscriber must see -- and that said.
-fn next_lineage(lineage: &str, keeper: &mut dyn Keeper, journal: &mut dyn Write) -> String {
+fn next_lineage(
+    lineage: &str,
+    keeper: &mut dyn Keeper,
+    journal: &mut dyn atomos_journal::Journal,
+) -> String {
     keeper.lineage().unwrap_or_else(|error| {
         say(
             journal,
@@ -730,7 +746,7 @@ fn next_lineage(lineage: &str, keeper: &mut dyn Keeper, journal: &mut dyn Write)
 fn started(
     inherited: Vec<(String, OwnedFd)>,
     keeper: &mut dyn Keeper,
-    journal: &mut dyn Write,
+    journal: &mut dyn atomos_journal::Journal,
 ) -> Option<(Model, Layers)> {
     let taken = match snapshot::taken_up(inherited) {
         Ok(Some(taken)) => {
@@ -807,7 +823,7 @@ pub fn serve(
     places: Places<'_>,
     (supervisor, keeper): (&mut dyn Supervisor, &mut dyn Keeper),
     inherited: Vec<(String, OwnedFd)>,
-    journal: &mut dyn Write,
+    journal: &mut dyn atomos_journal::Journal,
     rounds: Option<u64>,
 ) -> u8 {
     let sockets = Socket::announcements(GROUPS)

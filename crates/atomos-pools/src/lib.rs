@@ -1055,37 +1055,43 @@ fn recorded(guid: u64, devices: &[String]) -> String {
 }
 
 /// What the program says of what it `answered`, and how it exits: what it
-/// `noticed` on its standard error -- what it passed at the journal's
-/// warning level, what it took from a disk anybody can put in at its notice
-/// level, as a unit's, which the journal reads the priority before
-/// (sd-daemon(3)) -- and then the line on its standard output and 0, or why
-/// not on its standard error and 1.
+/// `noticed`, in `journal` -- what it passed at the journal's warning level,
+/// what it took from a disk anybody can put in at its notice level -- and
+/// then the line for its standard output and 0, or why not, in `journal`,
+/// and 1.
 #[must_use]
-pub fn told(noticed: &Noticed, answered: Result<String, Unanswered>) -> (String, String, i32) {
-    let said = |priority: atomos_journal::Priority, line: &str| {
-        format!("{priority}atomos-pools: {line}\n")
-    };
-    let mut error: String = noticed
-        .passed
-        .iter()
-        .map(|line| said(atomos_journal::Priority::Warning, line))
-        .chain(
-            noticed
-                .transported
-                .iter()
-                .map(|line| said(atomos_journal::Priority::Notice, line)),
-        )
-        .collect();
+pub fn told(
+    noticed: &Noticed,
+    answered: Result<String, Unanswered>,
+    journal: &mut dyn atomos_journal::Journal,
+) -> (String, i32) {
+    for line in &noticed.passed {
+        say(journal, atomos_journal::Priority::Warning, line);
+    }
+    for line in &noticed.transported {
+        say(journal, atomos_journal::Priority::Notice, line);
+    }
     match answered {
-        Ok(line) => (format!("{line}\n"), error, 0),
+        Ok(line) => (format!("{line}\n"), 0),
         Err(why) => {
-            error.push_str(&said(
+            say(
+                journal,
                 atomos_journal::Priority::Error,
                 &atomos_error::said(&why),
-            ));
-            (String::new(), error, 1)
+            );
+            (String::new(), 1)
         }
     }
+}
+
+/// Says `line` in `journal` at `priority`, from the line that calls it: the
+/// one place the program says a line (§5d rule 27).
+#[track_caller]
+fn say(journal: &mut dyn atomos_journal::Journal, priority: atomos_journal::Priority, line: &str) {
+    journal.record(&atomos_journal::entry::Entry::new(
+        priority,
+        &format!("atomos-pools: {line}"),
+    ));
 }
 
 #[cfg(test)]
@@ -1197,6 +1203,16 @@ mod tests {
             proptest::prop_assert!(name.encode_utf16().count() <= 36);
             proptest::prop_assert_eq!(member_of(&name), Some((pool.as_str(), number)));
         }
+    }
+
+    /// [`super::told`], with what it says in the journal as its text.
+    fn told(
+        noticed: &super::Noticed,
+        answered: Result<String, Unanswered>,
+    ) -> (String, String, i32) {
+        let mut journal = Vec::new();
+        let (out, code) = super::told(noticed, answered, &mut journal);
+        (out, String::from_utf8_lossy(&journal).into_owned(), code)
     }
 
     #[test]
@@ -2066,10 +2082,10 @@ mod tests {
     fn what_is_answered_is_told_on_its_stream_with_its_exit() {
         let none = super::Noticed::default();
         assert_eq!(
-            super::told(&none, Ok("made 1".to_owned())),
+            told(&none, Ok("made 1".to_owned())),
             ("made 1\n".to_owned(), String::new(), 0)
         );
-        let (out, error, code) = super::told(&none, Err(Unanswered::Refused("no".to_owned())));
+        let (out, error, code) = told(&none, Err(Unanswered::Refused("no".to_owned())));
         assert_eq!(
             (out.as_str(), error.as_str(), code),
             ("", "<3>atomos-pools: no\n", 1)
@@ -2081,14 +2097,14 @@ mod tests {
             transported: BTreeSet::from(["c".to_owned()]),
         };
         assert_eq!(
-            super::told(&passed, Ok("create /dev/vda2".to_owned())),
+            told(&passed, Ok("create /dev/vda2".to_owned())),
             (
                 "create /dev/vda2\n".to_owned(),
                 "<4>atomos-pools: a\n<4>atomos-pools: b\n<5>atomos-pools: c\n".to_owned(),
                 0
             )
         );
-        let (_, error, _) = super::told(&passed, Err(Unanswered::Refused("no".to_owned())));
+        let (_, error, _) = told(&passed, Err(Unanswered::Refused("no".to_owned())));
         assert_eq!(
             error,
             "<4>atomos-pools: a\n<4>atomos-pools: b\n<5>atomos-pools: c\n<3>atomos-pools: no\n"
@@ -2363,7 +2379,7 @@ mod tests {
             "/dev/sdap1 is the member 1 of the pool data, and its disk is on USB: it is taken as \
              the list on the ESP names it"
         );
-        let (_, said, _) = super::told(
+        let (_, said, _) = told(
             &super::Noticed {
                 passed: BTreeSet::new(),
                 transported: BTreeSet::from([noticed[2].clone()]),
@@ -2486,7 +2502,7 @@ mod tests {
         let why = answered(&internal, &faked.machine(), Instant::now()).expect_err("refused");
         assert_eq!(why.to_string(), said);
         assert_eq!(faked.recorded(), "");
-        let (_, error, code) = super::told(&super::Noticed::default(), Err(why));
+        let (_, error, code) = told(&super::Noticed::default(), Err(why));
         assert_eq!((error, code), (format!("<3>atomos-pools: {said}\n"), 1));
         // Created already, by an image that said external: imported by none
         // that does not.

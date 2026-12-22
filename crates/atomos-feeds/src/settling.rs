@@ -18,7 +18,6 @@
 //! ends well all the same, as the loader's does; one where what the sets
 //! hold cannot be put in place for the monitoring exits 2.
 
-use std::io::Write;
 use std::path::{Path, PathBuf};
 
 use atomos_journal::Priority;
@@ -38,7 +37,11 @@ pub fn pending(metrics: &Path) -> PathBuf {
 /// The settling's run with `settings`, in `context`, saying what it does to
 /// `journal`: its exit status -- 0, or 2 where what the sets hold could not
 /// be put where the monitoring reads it.
-pub fn run(settings: &Settings, context: &Context, journal: &mut dyn Write) -> u8 {
+pub fn run(
+    settings: &Settings,
+    context: &Context,
+    journal: &mut dyn atomos_journal::Journal,
+) -> u8 {
     let cover = crate::loading::blocked_networks(settings, context);
     match (context.forgetting)(&cover) {
         Ok(forgotten) => say(

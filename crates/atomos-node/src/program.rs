@@ -30,7 +30,6 @@
 //! (`WATCHDOG=1`).
 
 use std::collections::BTreeSet;
-use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
@@ -265,13 +264,20 @@ pub struct Shipper<R> {
 const DAY: i64 = 24 * 60 * 60;
 
 /// Say `text` to the journal at `priority`.
-pub fn say(journal: &mut dyn Write, priority: Priority, text: impl std::fmt::Display) {
-    // The journal is standard error; a line it does not take is a line
-    // nobody could be told of. One line, whatever it holds: what a
+#[track_caller]
+pub fn say(
+    journal: &mut dyn atomos_journal::Journal,
+    priority: Priority,
+    text: impl std::fmt::Display,
+) {
+    // One line, whatever it holds: what a
     // receiver answered is in some of them, and a line break in it would
     // begin a line of the receiver's own, at a priority it chose.
     let text = text.to_string().replace(['\n', '\r'], " ");
-    let _ = writeln!(journal, "{priority}atomos-node: {text}");
+    journal.record(&atomos_journal::entry::Entry::new(
+        priority,
+        &format!("atomos-node: {text}"),
+    ));
 }
 
 impl<R: Receiver> Shipper<R> {
@@ -284,7 +290,7 @@ impl<R: Receiver> Shipper<R> {
         machine: Machine,
         directory: &Path,
         kept: PathBuf,
-        out: &mut dyn Write,
+        out: &mut dyn atomos_journal::Journal,
     ) -> Self {
         let cursor = match std::fs::read_to_string(&kept) {
             Ok(text) => Cursor::read(&text).unwrap_or_else(|error| {
@@ -337,7 +343,7 @@ impl<R: Receiver> Shipper<R> {
     /// [`RENEWED_WITHIN`] days of it or past it: a build issues it anew in
     /// that time, and a machine not built is refused by the receiver once
     /// it ends -- its journal waiting on the machine meanwhile.
-    fn ending(&mut self, out: &mut dyn Write, now: u64) {
+    fn ending(&mut self, out: &mut dyn atomos_journal::Journal, now: u64) {
         let Some(ends) = self.ends else {
             return;
         };
@@ -374,7 +380,7 @@ impl<R: Receiver> Shipper<R> {
     /// the backoff, what it says said to `out`, `alive` told as it reads.
     pub fn round(
         &mut self,
-        out: &mut dyn Write,
+        out: &mut dyn atomos_journal::Journal,
         (now, draw): (u64, f64),
         alive: &mut dyn FnMut(),
     ) -> Round {
@@ -447,7 +453,7 @@ impl<R: Receiver> Shipper<R> {
     /// whose request was `size` bytes -- means for the cursor and the next round.
     fn answered(
         &mut self,
-        out: &mut dyn Write,
+        out: &mut dyn atomos_journal::Journal,
         outcome: Outcome,
         batch: crate::journal::Batch,
         full: bool,
@@ -526,7 +532,7 @@ impl<R: Receiver> Shipper<R> {
     }
 
     /// The cursor moved to `cursor`, and kept where it changed.
-    fn moved(&mut self, out: &mut dyn Write, cursor: Cursor) {
+    fn moved(&mut self, out: &mut dyn atomos_journal::Journal, cursor: Cursor) {
         if cursor == self.cursor {
             return;
         }
@@ -656,7 +662,7 @@ pub fn serve<R: Receiver>(
     shipper: &mut Shipper<R>,
     mut watch: Option<&mut dyn Woken>,
     supervisor: &mut dyn Supervisor,
-    (out, pace): (&mut dyn Write, Pace),
+    (out, pace): (&mut dyn atomos_journal::Journal, Pace),
     rounds: Option<u64>,
 ) {
     let beat = supervisor.watchdog().map_or(BEAT, |watchdog| watchdog / 2);
@@ -695,7 +701,7 @@ pub fn serve<R: Receiver>(
 fn idle<W: Woken + ?Sized>(
     watch: Option<&mut W>,
     supervisor: &mut dyn Supervisor,
-    (out, pace): (&mut dyn Write, Pace),
+    (out, pace): (&mut dyn atomos_journal::Journal, Pace),
     beat: Duration,
 ) {
     let changed = if let Some(watch) = watch {
@@ -805,7 +811,7 @@ pub fn started(context: &Context) -> Result<Started, Error> {
 /// The journal's directory watched, or nothing where it cannot be -- said,
 /// and looked at every [`POLL`] instead.
 #[must_use]
-pub fn watched(directory: &Path, out: &mut dyn Write) -> Option<Watch> {
+pub fn watched(directory: &Path, out: &mut dyn atomos_journal::Journal) -> Option<Watch> {
     Watch::of(directory)
         .map_err(|error| {
             say(
@@ -836,8 +842,11 @@ pub fn watched(directory: &Path, out: &mut dyn Write) -> Option<Watch> {
 /// Where it could not start: [`Error`] -- [`Error::Unagented`] where no
 /// agent could be made of the root and the certificate -- said to `out` as
 /// well.
-pub fn shipper(context: &Context, out: &mut dyn Write) -> Result<(Shipper<Https>, PathBuf), Error> {
-    let refused = |out: &mut dyn Write, error: Error| {
+pub fn shipper(
+    context: &Context,
+    out: &mut dyn atomos_journal::Journal,
+) -> Result<(Shipper<Https>, PathBuf), Error> {
+    let refused = |out: &mut dyn atomos_journal::Journal, error: Error| {
         say(out, Priority::Error, said(&error));
         error
     };
@@ -893,7 +902,7 @@ pub fn shipper(context: &Context, out: &mut dyn Write) -> Result<(Shipper<Https>
 /// ships for as long as the machine runs, or for `rounds`, a test's.
 pub fn ship_journal(
     context: &Context,
-    out: &mut dyn Write,
+    out: &mut dyn atomos_journal::Journal,
     rounds: Option<u64>,
 ) -> std::process::ExitCode {
     let Ok((mut shipper, directory)) = shipper(context, out) else {
