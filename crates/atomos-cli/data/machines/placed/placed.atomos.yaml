@@ -1,0 +1,59 @@
+# A virtual machine whose own test imports a file it places (roadmap M3.151,
+# decision 0277 section 4): readings, owned by the account that imports
+# them, and their SHA-256 sums, placed below /srv -- a pool's dataset,
+# mounted after the root was laid -- just before each ask of the test, and
+# taken away after it. The import uses the readings up, moving them into
+# its store, so each ask -- the first, and the one after each disturbance --
+# holds only where its files were placed for it anew. The test after it
+# finds the place free again.
+
+target: vm
+
+users:
+  # The account a service runs as, and nobody logs in as: the readings'.
+  - name: readings
+    service: true
+
+pools:
+  - name: data
+    capacity: 1GiB
+    disks: 1
+    mirrored: false
+    datasets:
+      - name: srv
+        path: /srv
+
+acknowledge:
+  - warning: data-without-backup
+    because: the test's disk is thrown away with the test
+  - warning: unbuilt-journal-sealing
+    because: a test of a test's files, whose journal nobody verifies later
+
+# The operator's own tests (Q-186), asked once on the running machine in
+# the order written here.
+tests:
+  # A program reads what the test places: each file whole, where it was
+  # written to be, on the dataset -- and the readings with the mode and the
+  # owner written for them, in root's group -- and imports the readings,
+  # moving them into its store.
+  - name: readings-are-imported
+    command:
+      - /bin/sh
+      - -c
+      - 'sha256sum --check --strict /srv/import/readings.sha256 && test $(stat -c %a:%U:%G /srv/import/readings.csv) = 640:readings:root && mkdir -p /srv/store && mv /srv/import/readings.csv /srv/store/readings.csv'
+    files:
+      - from: tests/readings.csv
+        to: /srv/import/readings.csv
+        mode: "0640"
+        owner: readings
+      - from: tests/readings.sha256
+        to: /srv/import/readings.sha256
+  # And nothing of it after: the directory made for the files is gone with
+  # them.
+  - name: the-import-is-taken-away
+    command: [/usr/bin/test, "!", -e, /srv/import]
+keyboard: us  # the console's layout, for a passphrase typed at boot
+locale: C.UTF-8  # messages and formats; a person's language where people use it
+journal: { keep: 90d }  # incidents surface late; nothing personal is kept longer than needed
+sleep: allowed  # lid, keys and idle time may suspend it; never for one that must stay up
+file_cache: 50%  # of the memory left once what the machine runs has its share

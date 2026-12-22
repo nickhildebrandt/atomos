@@ -305,3 +305,27 @@ fn a_test_asked_from_a_machine_is_refused_what_no_client_asks() {
         "{twice}"
     );
 }
+
+#[test]
+fn a_project_s_test_another_machine_asks_places_no_file() {
+    // Roadmap M3.151, decision 0277 §4: a file is placed on the machine whose
+    // daemon asks the test, just before it asks; this one the desk asks, at a
+    // moment the machine it is of does not know. Equivalence partition: a
+    // test asked by a machine, with files.
+    let refused = office_testing(
+        "tests:\n  - name: wiki-trusted\n    tls: wiki.office.example.com\n    by: desk\n    \
+         files:\n      - from: page.html\n        to: /srv/www/index.html\n",
+        &[
+            ("gw", ROUTER),
+            ("files", SERVER),
+            ("desk", DESK),
+            ("kiosk", KIOSK),
+        ],
+    )
+    .expect_err("refused")
+    .to_string();
+    assert!(
+        refused.contains("files placed for a test another machine asks"),
+        "{refused}"
+    );
+}

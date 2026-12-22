@@ -338,6 +338,27 @@ pub struct World {
     /// the project names: a test's own receiver stands there, and the
     /// shipper is told the authority the world certifies it by.
     pub telemetry: Option<String>,
+    /// The files its operator's tests place (roadmap M3.151), which `atomos
+    /// test` reads from the project and lays in the test's layer.
+    pub fixtures: Vec<Fixture>,
+}
+
+/// A file an operator's test places on the machine just before it is asked
+/// (roadmap M3.151): what the world says of it -- which test, where, with
+/// which mode and for whom -- and never its source or its contents: both
+/// are the project's, which `atomos test` reads from the configuration it
+/// has just read, so that nothing of them ships (Q-146).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Fixture {
+    /// The test's claim, `tests:<name>`.
+    pub claim: String,
+    /// The path on the machine it is placed at.
+    pub to: String,
+    /// Its mode, where the test declares one: Git's otherwise, which the
+    /// source's executable bit decides.
+    pub mode: Option<u32>,
+    /// Its owner, by name.
+    pub owner: String,
 }
 
 /// The backup hub a machine is pulled by, as the prober stands for it: the
@@ -573,16 +594,8 @@ pub fn world_read(text: &str) -> Result<World, Error> {
             }
             // The prober's to stand where, as a device (Q-159, Q-251).
             (Kind::Tunnel, [network, address, port, aside]) => {
-                read.tunnels.push(Tunnel {
-                    network: network.clone(),
-                    address: address.clone(),
-                    port: port.parse().map_err(|_| Error::Unnumbered {
-                        line: index + 1,
-                        field: port.clone(),
-                        what: "port",
-                    })?,
-                    aside: (aside != "-").then(|| aside.clone()),
-                });
+                read.tunnels
+                    .push(tunnel_read(index + 1, [network, address, port, aside])?);
             }
             (Kind::Provider, [network, account, entry]) => {
                 read.providers.push(Provider {
@@ -620,6 +633,10 @@ pub fn world_read(text: &str) -> Result<World, Error> {
                 });
             }
             (Kind::Telemetry, [to]) => read.telemetry = Some(to.clone()),
+            (Kind::Fixture, [claim, to, mode, owner]) => {
+                read.fixtures
+                    .push(fixture_read(index + 1, [claim, to, mode, owner])?);
+            }
             (Kind::Vault, [way]) => {
                 read.vault = Some(match way.as_str() {
                     "hypervisor" => Unlock::Hypervisor,
@@ -639,6 +656,46 @@ pub fn world_read(text: &str) -> Result<World, Error> {
         }
     }
     Ok(read)
+}
+
+/// A `tunnel` line of the world, the `line`th, read: the network `WireGuard`
+/// makes, the machine's address on it, the port it listens on, and the
+/// address set aside for a device of the test's own, `-` for none.
+fn tunnel_read(
+    line: usize,
+    [network, address, port, aside]: [&String; 4],
+) -> Result<Tunnel, Error> {
+    Ok(Tunnel {
+        network: network.clone(),
+        address: address.clone(),
+        port: port.parse().map_err(|_| Error::Unnumbered {
+            line,
+            field: port.clone(),
+            what: "port",
+        })?,
+        aside: (aside != "-").then(|| aside.clone()),
+    })
+}
+
+/// A `fixture` line of the world, the `line`th, read: the test that places
+/// a file, where, with which mode -- `-` for Git's -- and its owner
+/// (roadmap M3.151).
+fn fixture_read(line: usize, [claim, to, mode, owner]: [&String; 4]) -> Result<Fixture, Error> {
+    Ok(Fixture {
+        claim: claim.clone(),
+        to: to.clone(),
+        mode: match mode.as_str() {
+            "-" => None,
+            written => Some(crate::schema::files::parse_mode(written).ok_or_else(|| {
+                Error::Unnumbered {
+                    line,
+                    field: written.to_owned(),
+                    what: "mode",
+                }
+            })?),
+        },
+        owner: owner.clone(),
+    })
 }
 
 /// A `partition` line of the world, the `line`th, read: the pool `name`
@@ -816,6 +873,7 @@ pub fn world(config: &Config) -> String {
             world_line(&mut out, Kind::Name, &[&name.value, address]);
         }
     }
+    placed_by_tests(&mut out, config);
     for (mount, found) in config
         .mounts
         .iter()
@@ -977,6 +1035,26 @@ fn pulled_by(out: &mut String, config: &Config) {
             &config.name.value,
         ],
     );
+}
+
+/// The files `config`'s tests place (roadmap M3.151), a `fixture` line
+/// each: its test's claim, where it goes, its mode in four octal digits or
+/// `-` where it declares none, and its owner -- never its source or its
+/// contents, which are no part of what ships (Q-146).
+fn placed_by_tests(out: &mut String, config: &Config) {
+    for test in &config.tests {
+        let claim = format!("tests:{}", test.name.value);
+        for file in &test.files {
+            let mode = file
+                .declared_mode()
+                .map_or_else(|| "-".to_owned(), |bits| format!("{bits:04o}"));
+            world_line(
+                out,
+                Kind::Fixture,
+                &[&claim, &file.to.value, &mode, file.owner_or_default()],
+            );
+        }
+    }
 }
 
 /// The receiver `config` ships its journal to (roadmap M7.5), a `telemetry`
@@ -1933,6 +2011,7 @@ mod tests {
                 }],
                 hub: None,
                 telemetry: None,
+                fixtures: Vec::new(),
             })
         );
         // A fixed public address's router, where the world stands on its

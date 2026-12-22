@@ -317,7 +317,9 @@ fn built_by(build: Run, (at, configuration): (&Path, &str), test: bool, typed: &
         at,
         &atomos_engine::deliver::tested(
             &bytes,
-            &std::fs::read(shipped("atomos-testd")).expect("the daemon"),
+            &atomos_engine::deliver::Daemon::alone(
+                &std::fs::read(shipped("atomos-testd")).expect("the daemon"),
+            ),
             atomos_engine::deliver::TestParts::default(),
         )
         .unwrap_or_else(|why| panic!("the image made from it for a test: {why}")),

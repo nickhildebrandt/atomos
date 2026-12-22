@@ -90,12 +90,15 @@ pub(super) fn tested(
     let devices = devices((asked.building.keys, asked.root), networks, asked.borrowed)?;
     let logins = logins(asked.building.keys)?;
     let stood = stood_for(carried, shadow.as_ref(), (&display, asked.hub))?;
+    // The files its tests place, read from the project before anything
+    // boots, and said (roadmap M3.151).
+    let laid = super::fixtures::noted(&carried.world, asked.sources, (&display, output))?;
     let boot = Boot {
         path,
         display: &display,
         carried,
         root: &root,
-        testd: &testd,
+        testd: super::fixtures::Daemon::of(&testd, &laid),
         shadow: shadow.as_ref(),
         prober: prober.as_ref(),
         keys: Beside {
@@ -305,7 +308,28 @@ fn came_back(output: &Output, display: &str, disturbed: &[Disturbed], run: &Path
 
 #[cfg(test)]
 mod tests {
-    use super::super::tests::{wire, wired};
+    use super::super::tests::{asked_plainly, wire, wired};
+
+    #[test]
+    fn an_image_made_for_a_test_already_is_never_broken_and_one_that_ships_is_as_asked() {
+        // Q-239: the breaking run as asked -- but for an image a test was
+        // made from already, which cannot be made into one that breaks.
+        let asking = crate::vault::Asking::new(true);
+        let output = atomos_output::Output::new(false);
+        let shipped = wired("", "", Vec::new());
+        let fitted = super::super::Carried {
+            fitted: true,
+            ..wired("", "", Vec::new())
+        };
+        let asked = asked_plainly(&asking);
+        assert!(super::breaks(&asked, &shipped, "gw.efi", &output));
+        assert!(!super::breaks(&asked, &fitted, "gw.efi", &output));
+        let unbroken = super::super::Asked {
+            breaking: false,
+            ..asked_plainly(&asking)
+        };
+        assert!(!super::breaks(&unbroken, &shipped, "gw.efi", &output));
+    }
 
     #[test]
     fn an_end_of_a_link_is_tested_only_with_its_project() {

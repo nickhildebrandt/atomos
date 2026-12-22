@@ -25,6 +25,10 @@ pub(crate) const LINKED_UPLINKS: &str = "data/machines/linked-uplinks";
 /// machine alone, the prober standing for the hub.
 pub(crate) const BACKED_UP: &str = "data/machines/backup";
 
+/// A machine whose own test imports the files it places on a pool's dataset
+/// (roadmap M3.151, decision 0277 section 4), each read from the project.
+pub(crate) const PLACED: &str = "data/machines/placed";
+
 /// A router that goes out by two ways, fibre before LTE (Q-272, multi-WAN).
 pub(crate) const UPLINKS: &str = "data/machines/uplinks";
 

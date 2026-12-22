@@ -48,6 +48,7 @@ mod desktop;
 mod dhcp;
 mod disc;
 mod dns;
+mod fixtures;
 mod full;
 mod handshake;
 mod hardware;
@@ -130,7 +131,9 @@ fn main() -> ExitCode {
     // asked through them (Q-251).
     tunnels::keep();
     let failing = std::fs::read_to_string(FAILING).unwrap_or_default();
-    let (held, failed) = round(&claims, (&unreadable, &failing), &Monotonic, answer::about);
+    // Each operator's test asked with the files it places in place, placed
+    // just before and removed after (roadmap M3.151).
+    let (held, failed) = round(&claims, (&unreadable, &failing), &Monotonic, fixtures::ask);
 
     // Asked for on this boot: every claim that held, broken, asked again, and
     // mended (Q-230) -- at once, or once told to on the daemon's line, where it
@@ -156,7 +159,7 @@ fn main() -> ExitCode {
         asked::Command::Round => {
             rounds += 1;
             println!("TESTD round {rounds}");
-            let _ = round(&claims, (&[], &failing), &Monotonic, answer::about);
+            let _ = round(&claims, (&[], &failing), &Monotonic, fixtures::ask);
         }
         asked::Command::Breaking if breaking::asked() => {
             let _ = breaking::run_over(&claims, &held, (&breakers, &unbroken), systemd::FORGET);
@@ -418,7 +421,7 @@ fn round(
 /// The claim `id` asked once and said, or said to be none of the machine's.
 fn asked_once(claims: &[claim::Claim], id: &str) {
     match claim::by_id(claims, id) {
-        Some(claim) => tell(claim, &answer::about(claim)),
+        Some(claim) => tell(claim, &fixtures::ask(claim)),
         None => println!("TESTD failed {id} [-]\tnot asked: no such claim"),
     }
 }

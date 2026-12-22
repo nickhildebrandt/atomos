@@ -373,6 +373,7 @@ fn build_and_test(
                 neighbours: &[],
                 hub: None,
                 found: testing::Found::default(),
+                sources: Some(&made.sources),
             },
             output,
         ),
@@ -474,6 +475,9 @@ fn tested(
         neighbours: &[],
         hub: None,
         found: testing::Found::default(),
+        // A configuration's own, where its image is built for the test; an
+        // image tested as it is has none.
+        sources: None,
     };
     // Several machines of a project: booted together, each beside the
     // others -- what the project derives made before the first is built,
@@ -1020,6 +1024,11 @@ mod tests {
         assert!(root.ends_with("target/cache"));
         let absolute = std::path::PathBuf::from("/var/cache/atomos");
         assert_eq!(cache_root(Some(&absolute)).expect("found"), absolute);
+        // Named nowhere: the user's cache.
+        assert_eq!(
+            cache_root(None).map_err(|error| atomos_error::said(error.as_ref())),
+            super::default_cache().map_err(|error| atomos_error::said(error.as_ref()))
+        );
     }
 
     #[test]

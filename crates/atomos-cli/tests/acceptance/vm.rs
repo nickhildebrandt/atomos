@@ -234,7 +234,9 @@ pub(crate) fn broken_again(file: &Path, like: machine::Machine, at: &Path) {
                 &atomos_image::read::image(file)
                     .unwrap_or_else(|why| panic!("the disk: {why}"))
                     .uki,
-                &std::fs::read(shipped("atomos-testd")).expect("the daemon"),
+                &atomos_engine::deliver::Daemon::alone(
+                    &std::fs::read(shipped("atomos-testd")).expect("the daemon"),
+                ),
                 atomos_engine::deliver::TestParts {
                     shadow: None,
                     breaking: true,
@@ -379,7 +381,9 @@ pub(crate) fn written_in_each_format_and_booted(at: &Path, sector: atomos_image:
         at,
         &atomos_engine::deliver::tested(
             &std::fs::read(output(at, "efi")).expect("the UKI"),
-            &std::fs::read(shipped("atomos-testd")).expect("the daemon"),
+            &atomos_engine::deliver::Daemon::alone(
+                &std::fs::read(shipped("atomos-testd")).expect("the daemon"),
+            ),
             atomos_engine::deliver::TestParts::default(),
         )
         .unwrap_or_else(|why| panic!("the image made from it for a test: {why}")),
