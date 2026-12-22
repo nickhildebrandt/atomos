@@ -1108,8 +1108,8 @@ fn lookup_missing(
         why: "a machine of the project has a desktop session, and whom it asks where it is is \
               the project's: beaconDB, free and keyless, the service Debian's own location \
               service asks; google with a key of the project's, whose answers its terms allow \
-              on Google's maps alone; none, which leaves a desktop its site's position and its \
-              timezone's. Access points leave a machine only for an application granted its \
+              on Google's maps alone; none, which leaves a desktop no position to tell an \
+              application. Access points leave a machine only for an application granted its \
               precise position, while it asks"
             .to_owned(),
         command: format!("atomos project set location.lookup={word}"),

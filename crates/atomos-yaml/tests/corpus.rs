@@ -49,13 +49,14 @@ struct Former {
 /// The places of the repository the frozen files lie beneath, each named
 /// from this crate's directory, so that a change to one runs this test
 /// (M0.27).
-const PLACES: [&str; 6] = [
+const PLACES: [&str; 7] = [
     "../../crates/atomos-cli",
     "../../crates/atomos-testkit",
+    "../../crates/atomos-wayland-protocols",
     "../../docs",
     "../../examples",
-    "../../forks",
     "../../manual",
+    "../../site",
 ];
 
 /// The content of the repository's file at `path`, and its SHA-256 in

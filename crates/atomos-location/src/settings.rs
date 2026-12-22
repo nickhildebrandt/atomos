@@ -10,8 +10,6 @@
 //! url https://api.beacondb.net/v1/geolocate
 //! caller atomos-portal.service watch
 //! caller atomos-shell.service uses
-//! site 52.52 13.405 100
-//! zone 52.5 13.3667 500000
 //! ```
 //!
 //! - `service`: whom positions are looked up with, as the project's
@@ -27,15 +25,15 @@
 //!   (R22.35, [`crate::program`]), and a method its unit may not call is
 //!   answered `org.varlink.service.PermissionDenied`. Where none is
 //!   written, nobody may call.
-//! - `site`: the position of the machine's room or site, where the project
-//!   writes one -- latitude, longitude and radius in metres.
-//! - `zone`: the position of the site's timezone, as tzdata places it,
-//!   where it places it at all.
+//!
+//! Nothing of where the project says the machine stands -- its site's or
+//! its room's position, or the site's timezone -- is a setting: those are
+//! the project's data for managing its machines, never a source of the
+//! position an application is given (decision 0201's amendment of
+//! 2026-12-22). A file that writes one is refused as any unknown line is.
 
 use std::fmt;
 use std::str::FromStr;
-
-use crate::position::{self, Position};
 
 /// Where the build writes it.
 pub const FILE: &str = "/etc/atomos/location";
@@ -127,23 +125,19 @@ pub struct Lookup {
 }
 
 /// Everything the service is told.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Settings {
     /// Whom it looks positions up with, if anybody.
     pub lookup: Option<Lookup>,
     /// The units of a person's service manager that may call, each once.
     pub callers: Vec<Caller>,
-    /// The position of the machine's room or site, if written.
-    pub site: Option<Position>,
-    /// The position of the site's timezone, if tzdata gives one.
-    pub zone: Option<Position>,
 }
 
 /// A file that does not read.
-#[derive(Debug, Clone, PartialEq, thiserror::Error)]
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum Error {
     /// A line that is no setting this file has.
-    #[error("line {line}: {found:?} is no setting: service, url, caller, site or zone")]
+    #[error("line {line}: {found:?} is no setting: service, url or caller")]
     Unknown {
         /// The line, from 1.
         line: usize,
@@ -193,21 +187,6 @@ pub enum Error {
         /// What it says.
         found: String,
     },
-    /// A position that is not three numbers.
-    #[error("line {line}: a position is a latitude, a longitude and a radius in metres")]
-    Numbers {
-        /// The line, from 1.
-        line: usize,
-    },
-    /// A position that is no place.
-    #[error("line {line}")]
-    Position {
-        /// The line, from 1.
-        line: usize,
-        /// Why.
-        #[source]
-        source: position::Error,
-    },
     /// A service without its address, or an address without a service.
     #[error("service and url are written together or not at all")]
     Unpaired,
@@ -221,7 +200,7 @@ impl Settings {
     /// [`Error`] at the first line that is not a setting, or where `service`
     /// and `url` are not written together.
     pub fn read(text: &str) -> Result<Self, Error> {
-        let (mut service, mut url, mut site, mut zone) = (None, None, None, None);
+        let (mut service, mut url) = (None, None);
         let mut callers: Vec<Caller> = Vec::new();
         for (index, written) in text.lines().enumerate() {
             let line = index + 1;
@@ -271,16 +250,6 @@ impl Settings {
                         methods,
                     });
                 }
-                "site" => {
-                    if site.replace(position_of(line, value)?).is_some() {
-                        return Err(twice("site"));
-                    }
-                }
-                "zone" => {
-                    if zone.replace(position_of(line, value)?).is_some() {
-                        return Err(twice("zone"));
-                    }
-                }
                 _ => {
                     return Err(Error::Unknown {
                         line,
@@ -294,12 +263,7 @@ impl Settings {
             (None, None) => None,
             _ => return Err(Error::Unpaired),
         };
-        Ok(Self {
-            lookup,
-            callers,
-            site,
-            zone,
-        })
+        Ok(Self { lookup, callers })
     }
 
     /// What [`Settings::read`] reads back as these settings.
@@ -311,23 +275,11 @@ impl Settings {
                 format!("url {}\n", lookup.url),
             ]
         });
-        let positions = [("site", &self.site), ("zone", &self.zone)]
-            .into_iter()
-            .filter_map(|(setting, position)| {
-                position.map(|position| {
-                    format!(
-                        "{setting} {} {} {}\n",
-                        position.latitude(),
-                        position.longitude(),
-                        position.radius()
-                    )
-                })
-            });
         let callers = self.callers.iter().map(|caller| {
             let methods: Vec<&str> = caller.methods.iter().map(|method| method.word()).collect();
             format!("caller {} {}\n", caller.unit, methods.join(" "))
         });
-        lookup.chain(callers).chain(positions).collect()
+        lookup.chain(callers).collect()
     }
 
     /// What the program says it was told, once, as it starts.
@@ -342,9 +294,6 @@ impl Settings {
                 )
             },
         );
-        let known = |position: Option<&Position>| {
-            position.map_or_else(|| "none".to_owned(), ToString::to_string)
-        };
         let callers = if self.callers.is_empty() {
             "nobody may call".to_owned()
         } else {
@@ -359,11 +308,7 @@ impl Settings {
                 .collect();
             each.join(", ")
         };
-        format!(
-            "{lookup}; {callers}; the site's position: {}; the timezone's: {}",
-            known(self.site.as_ref()),
-            known(self.zone.as_ref())
-        )
+        format!("{lookup}; {callers}")
     }
 }
 
@@ -397,25 +342,11 @@ fn is_unit(name: &str) -> bool {
         })
 }
 
-/// Three numbers on `line` as a position.
-fn position_of(line: usize, value: &str) -> Result<Position, Error> {
-    let numbers: Vec<f64> = value
-        .split(' ')
-        .map(str::parse)
-        .collect::<Result<_, _>>()
-        .map_err(|_| Error::Numbers { line })?;
-    let [latitude, longitude, radius] = numbers[..] else {
-        return Err(Error::Numbers { line });
-    };
-    Position::new(latitude, longitude, radius).map_err(|source| Error::Position { line, source })
-}
-
 #[cfg(test)]
 mod tests {
     use atomos_error::said;
 
     use super::{Caller, Error, Lookup, Method, Service, Settings, UnknownService};
-    use crate::position::{self, Position};
 
     fn everything() -> Settings {
         Settings {
@@ -433,8 +364,6 @@ mod tests {
                     methods: vec![Method::Watch, Method::Uses],
                 },
             ],
-            site: Some(Position::new(52.52, 13.405, 100.0).expect("a site")),
-            zone: Some(Position::new(52.5, 13.3667, 500_000.0).expect("a zone")),
         }
     }
 
@@ -444,15 +373,12 @@ mod tests {
         assert_eq!(
             settings.written(),
             "service google\nurl https://geolocation.example.net/v1/geolocate\n\
-             caller atomos-portal.service watch\ncaller atomos-shell@1.service watch uses\n\
-             site 52.52 13.405 100\nzone 52.5 13.3667 500000\n"
+             caller atomos-portal.service watch\ncaller atomos-shell@1.service watch uses\n"
         );
         assert_eq!(Settings::read(&settings.written()), Ok(settings));
         let nothing = Settings {
             lookup: None,
             callers: Vec::new(),
-            site: None,
-            zone: None,
         };
         assert_eq!(nothing.written(), "");
         assert_eq!(Settings::read(""), Ok(nothing));
@@ -464,19 +390,13 @@ mod tests {
             everything().said(),
             "looks positions up with google at https://geolocation.example.net/v1/geolocate; \
              atomos-portal.service may call watch, atomos-shell@1.service may call watch and \
-             uses; the site's position: 52.52000, 13.40500 within 100 m; \
-             the timezone's: 52.50000, 13.36670 within 500000 m"
+             uses"
         );
         let nothing = Settings {
             lookup: None,
             callers: Vec::new(),
-            site: None,
-            zone: None,
         };
-        assert_eq!(
-            nothing.said(),
-            "looks nothing up; nobody may call; the site's position: none; the timezone's: none"
-        );
+        assert_eq!(nothing.said(), "looks nothing up; nobody may call");
     }
 
     #[test]
@@ -589,20 +509,6 @@ mod tests {
                 setting: "url"
             }
         );
-        assert_eq!(
-            refused("site 1 2 3\nsite 1 2 3\n"),
-            Error::Twice {
-                line: 2,
-                setting: "site"
-            }
-        );
-        assert_eq!(
-            refused("zone 1 2 3\nzone 1 2 3\n"),
-            Error::Twice {
-                line: 2,
-                setting: "zone"
-            }
-        );
         for url in [
             "http://a.example",
             "https://",
@@ -617,15 +523,6 @@ mod tests {
                 "{url}"
             );
         }
-        assert_eq!(refused("site 1 2\n"), Error::Numbers { line: 1 });
-        assert_eq!(refused("site 1 2 x\n"), Error::Numbers { line: 1 });
-        assert_eq!(
-            refused("zone 1 200 3\n"),
-            Error::Position {
-                line: 1,
-                source: position::Error::Longitude(200.0)
-            }
-        );
         assert_eq!(
             refused("colour blue\n"),
             Error::Unknown {
@@ -636,16 +533,8 @@ mod tests {
         assert_eq!(refused("service beacondb\n"), Error::Unpaired);
         assert_eq!(refused("url https://a.example\n"), Error::Unpaired);
         assert_eq!(
-            said(&refused("site 1 2\n")),
-            "line 1: a position is a latitude, a longitude and a radius in metres"
-        );
-        assert_eq!(
-            said(&refused("site 1 2 0\n")),
-            "line 1: the radius 0 m is not a distance on the Earth"
-        );
-        assert_eq!(
             refused("x\n").to_string(),
-            "line 1: \"x\" is no setting: service, url, caller, site or zone"
+            "line 1: \"x\" is no setting: service, url or caller"
         );
         assert_eq!(
             refused("url x\n").to_string(),
@@ -658,10 +547,30 @@ mod tests {
         assert_eq!(
             Error::Twice {
                 line: 2,
-                setting: "zone"
+                setting: "url"
             }
             .to_string(),
-            "line 2: zone is written twice"
+            "line 2: url is written twice"
         );
+    }
+
+    #[test]
+    fn where_the_project_places_the_machine_is_no_setting() {
+        // The site's or room's position, and the site's timezone's, as the
+        // settings once carried them: refused as any other unknown line,
+        // so that no build can hand the service a place it did not measure
+        // (decision 0201's amendment).
+        for line in ["site 52.52 13.405 100", "zone 52.5 13.3667 500000"] {
+            let text =
+                format!("service beacondb\nurl https://api.beacondb.net/v1/geolocate\n{line}\n");
+            assert_eq!(
+                Settings::read(&text),
+                Err(Error::Unknown {
+                    line: 3,
+                    found: line.to_owned()
+                }),
+                "{line}"
+            );
+        }
     }
 }

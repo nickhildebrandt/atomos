@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The project's `location` -- whom its desktops ask where they are -- and
-//! the `position` a site or a room of one writes (decision 0201; the
-//! owner's P-1 and P-3, 2026-12-20).
+//! the `position` a site or a room of one writes (decision 0201, amended
+//! 2026-12-22; the owner's P-1 and P-3, 2026-12-20).
 //!
 //! ```yaml
 //! location:
@@ -22,21 +22,22 @@
 //! the service Debian's own `GeoClue` asks; `google` takes the project's own
 //! key from the vault, and its terms allow its answers on Google's maps
 //! alone ([`crate::warnings::LOCATION_ON_GOOGLE_MAPS_ONLY`]); `none` asks
-//! nobody, and a desktop then knows its site's position and its timezone's
-//! alone. Access points leave a machine only for an application a person
-//! granted its precise position, while it asks, and never for one granted
-//! the approximate one (P-2) -- the service's rule, not the project's.
+//! nobody, and a desktop then knows no position at all: every application
+//! that asks is told at once that none is available. Access points leave a
+//! machine only for an application a person granted its precise position,
+//! while it asks, and never for one granted the approximate one (P-2) --
+//! the service's rule, not the project's.
 //!
-//! **A site's `position`** is the project's word: where the site is, and the
-//! radius its machines are within -- what a machine on a cable is placed
-//! at, which no lookup of its access points can find. A portable machine
-//! that left its site is placed there too, until a precise grant's access
-//! points say otherwise (decision 0201, the owner's question). Optional: a
-//! site without one is a site whose machines know their timezone's
-//! position and what a lookup finds.
-//! **Rooms** are a site's parts -- server rooms, floors, buildings -- each
-//! a name a machine's entry names (`room`), with a position of its own
-//! where one is written; a room without one stands at its site's. A
+//! **A site's `position`** is the project's own data: where the site is,
+//! and the radius its machines are within -- for managing them: the fleet,
+//! the risk analysis, physical security. It is never where an application
+//! is told the machine is (the owner, 2026-12-22): it says where a machine
+//! was meant to stand, not where it is: nothing of it reaches a machine's
+//! image, nor does the position of the site's timezone -- the timezone
+//! itself still sets every machine's clock. Optional.
+//! **Rooms** are a site's parts -- server rooms, floors, buildings, failure
+//! domains -- each a name a machine's entry names (`room`), with a position
+//! of its own where one is written, the project's data as its site's is. A
 //! device's own position never leaves it: no machine reports one, and
 //! nothing central collects one (the owner, 2026-12-20).
 
@@ -76,7 +77,8 @@ pub enum Lookup {
     Beacondb,
     /// Google's Geolocation API, with the project's own key.
     Google,
-    /// Nobody: a desktop knows its site's position and its timezone's.
+    /// Nobody: a desktop knows no position, and tells every application
+    /// that asks that none is available.
     None,
 }
 
@@ -118,7 +120,9 @@ impl fmt::Display for Lookup {
 }
 
 /// Where a site or a room is: a latitude and a longitude in degrees on WGS
-/// 84, as a map shows them, and the radius its machines are within.
+/// 84, as a map shows them, and the radius its machines are within -- the
+/// project's data for managing its machines, never a source of the
+/// position an application is given (decision 0201, amended 2026-12-22).
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Position {
@@ -136,7 +140,7 @@ pub struct Position {
 pub struct Room {
     /// Its name, unique within its site.
     pub name: Spanned<String>,
-    /// Where it is, where that is not its site's position.
+    /// Where it is, where the project writes it.
     #[serde(default)]
     pub position: Option<Spanned<Position>>,
 }

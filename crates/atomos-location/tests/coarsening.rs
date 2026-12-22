@@ -24,7 +24,7 @@ fn held_to_its_grid(coarse: Position, grid: f64) -> Result<(), String> {
     // A whole number but for the last bits of a product of its size.
     let row = coarse.latitude() * rows / 90.0;
     if (row - row.round()).abs() > 1e-12 * rows {
-        return Err(format!("{coarse}: between rows, at {row}"));
+        return Err(format!("{coarse:?}: between rows, at {row}"));
     }
     let parallel = 360.0 * METRES_PER_DEGREE * coarse.latitude().to_radians().cos();
     let columns = (parallel / grid).floor().max(1.0);
@@ -33,13 +33,13 @@ fn held_to_its_grid(coarse: Position, grid: f64) -> Result<(), String> {
         || !(-180.0..180.0).contains(&coarse.longitude())
     {
         return Err(format!(
-            "{coarse}: between columns, at {column} of {columns}"
+            "{coarse:?}: between columns, at {column} of {columns}"
         ));
     }
     let still = Offset::read("north 0\neast 0\nhour 0\n").expect("no offset");
     let again = coarsened(coarse, grid, &still);
     if (again.latitude(), again.longitude()) != (coarse.latitude(), coarse.longitude()) {
-        return Err(format!("{coarse}: snapped again to {again}"));
+        return Err(format!("{coarse:?}: snapped again to {again:?}"));
     }
     Ok(())
 }
@@ -69,7 +69,7 @@ fn covered(truth: Position, coarse: Position, grid: f64, offset: &Offset) -> Res
         Ok(())
     } else {
         Err(format!(
-            "{truth} is {distance} m from {coarse}, beyond {bound} m"
+            "{truth:?} is {distance} m from {coarse:?}, beyond {bound} m"
         ))
     }
 }

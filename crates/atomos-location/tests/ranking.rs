@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The ranking over everything the service may know: an approximate grant
-//! never causes access points to leave, and nothing at all where the
-//! project places the machine; nothing is asked where the project chose no
-//! service, nor again while an answer holds; and nothing is ever given
+//! never causes access points to leave; every position given is one a
+//! lookup measured and still holds, with that lookup's age, none invented;
+//! nothing is asked again while an answer holds; and nothing is ever given
 //! where nothing was allowed.
 
 use std::time::Duration;
@@ -55,9 +55,6 @@ proptest! {
     fn the_ranking_keeps_the_grant_s_promises(
         precise in proptest::bool::ANY,
         asked in 0_u32..=5,
-        site in any_place_on_a_meridian(),
-        zone in any_place_on_a_meridian(),
-        looks_up in proptest::bool::ANY,
         count in 0_u8..5,
         wireless in any_looked(),
         address in any_looked(),
@@ -65,26 +62,31 @@ proptest! {
         let grant = if precise { Grant::Precise } else { Grant::Approximate };
         let asked = Accuracy::of_portal(asked).expect("a level");
         let seen = points(count);
-        let known = Known { site, zone, looks_up, seen: &seen, wireless, address };
+        let known = Known { seen: &seen, wireless, address };
         let step = next(grant, asked, &known);
         if grant.allows(asked) <= Accuracy::City {
             prop_assert!(step != Step::Ask(Ask::Wireless));
         }
-        if !looks_up {
-            prop_assert!(!matches!(step, Step::Ask(_)));
-        }
         if asked == Accuracy::None {
             prop_assert!(step == Step::Nothing);
         }
-        if let Step::Give(_, Source::Wireless) = step {
+        if let Step::Give(_, Source::Wireless, _) = step {
             prop_assert!(wireless.is_some_and(|looked| looked.holds() && looked.found.is_some()));
             // Never a fix of the access points for a city's worth.
             prop_assert!(grant.allows(asked) > Accuracy::City);
         }
-        // Nothing leaves for a city's worth where the project places the
-        // machine.
-        if grant.allows(asked) <= Accuracy::City && (site.is_some() || zone.is_some()) {
-            prop_assert!(!matches!(step, Step::Ask(_)));
+        // Every position given is the one a lookup found, and that lookup
+        // still holds: none is invented, nor taken from what the project
+        // writes of the machine's site.
+        if let Step::Give(position, source, age) = step {
+            let looked = match source {
+                Source::Wireless => wireless,
+                Source::Address => address,
+            };
+            let measured = looked.is_some_and(|looked| {
+                looked.holds() && looked.found == Some(position) && looked.age == age
+            });
+            prop_assert!(measured);
         }
         // An answer that holds is not asked again.
         if wireless.is_some_and(|looked| looked.holds()) {

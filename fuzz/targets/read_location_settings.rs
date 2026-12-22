@@ -3,10 +3,11 @@
 //! The location service's settings, `/etc/atomos/location`, as
 //! `atomos-location` reads them at its start (§7: every parser boundary;
 //! decision 0201): the service positions are looked up with and its HTTPS
-//! address, the units that may call, the site's position and the
-//! timezone's.
+//! address, and the units that may call -- never where the project says the
+//! machine stands (decision 0201's amendment of 2026-12-22).
 //!
-//! What reads is written again and reads back as itself.
+//! What reads is written again and reads back as itself; a line that would
+//! place the machine, `site` or `zone`, never reads.
 
 use atomos_location::settings::Settings;
 
@@ -18,6 +19,11 @@ fn exercise(data: &[u8]) {
     let Ok(settings) = Settings::read(text) else {
         return;
     };
+    assert!(
+        !text
+            .lines()
+            .any(|line| matches!(line.split(' ').next(), Some("site" | "zone")))
+    );
     assert_eq!(Settings::read(&settings.written()), Ok(settings));
 }
 

@@ -2,5 +2,3 @@ service beacondb
 url https://api.beacondb.net/v1/geolocate
 caller atomos-portal.service watch
 caller atomos-shell.service uses
-site 52.52 13.405 100
-zone 52.5 13.3667 500000

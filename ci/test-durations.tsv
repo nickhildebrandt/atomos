@@ -311,6 +311,7 @@ crates/atomos-location/src/program.rs	Duration::from_secs(1)	the idle time a Run
 crates/atomos-location/src/ranking.rs	Duration::from_secs(1)	a lookup's age past its freshness, the subject: one second too old is asked again
 crates/atomos-location/src/ranking.rs	Duration::from_secs(3_600)	the hour an answer holds, the subject: the constant held to its value
 crates/atomos-location/src/ranking.rs	Duration::from_secs(60)	the minute an answer holds at least, the subject: the constant held to its value
+crates/atomos-location/src/ranking.rs	Duration::from_secs(7)	a lookup's age, the subject: given with the position the lookup found
 crates/atomos-location/src/service.rs	Duration::from_secs(5)	a moment the service is stepped at, the subject: within a session's interval
 crates/atomos-location/src/service.rs	Duration::from_secs(7)	a moment the service is stepped at, the subject: a lookup's answer seven seconds old
 crates/atomos-location/src/service.rs	Duration::from_secs(10)	a moment the service is stepped at and an interval's end, the subject

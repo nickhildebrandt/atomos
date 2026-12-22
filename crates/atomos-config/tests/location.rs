@@ -4,8 +4,10 @@
 //! (decision 0201): the lookup a choice where a desktop is, refused where
 //! none is; Google's key required and nobody else's taken; a position on
 //! the Earth within a site's radius; rooms named once and named by a
-//! machine's entry only where its site has them; and a machine assembled
-//! with its room's position, or its site's.
+//! machine's entry only where its site has them; and none of those
+//! positions in a machine assembled at the site, as they are the project's
+//! data for managing its machines and never where an application is told
+//! the machine is (decision 0201, amended 2026-12-22).
 
 mod common;
 
@@ -27,18 +29,26 @@ const VAULTED: &str = "users:\n  - name: ada\n    service: false\n    shell: /bi
 const CHOSEN: &str =
     "target: installation\nkeyboard: us\nlocale: C.UTF-8\njournal: { keep: 90d }\nsleep: allowed\n";
 
-/// The machine `gw`'s file `machine`, in a project of `blocks`, as
+/// The project file `source`'s one machine, its own file `machine`, as
 /// `validate` reads it: nothing left out written for it.
-fn assembled_gw(blocks: &str, machine: &str) -> Result<Config, Error> {
-    let source = format!(
-        "{blocks}name: gw\nproprietary: true\nmachines:\n  - name: gw\n    instances: one\n"
-    );
-    let read = project::read(project::FILE, &source)?;
+fn assembled_only(source: &str, machine: &str) -> Result<Config, Error> {
+    let read = project::read(project::FILE, source)?;
     let entry = &read.machines[0];
     let file = project::machine(&entry.file(), &format!("{CHOSEN}{machine}"))?;
     let mut every =
         project::assemble_every(&read, project::FILE, vec![(entry, entry.file(), file)])?;
     Ok(every.remove(0).2)
+}
+
+/// The machine `gw`'s file `machine`, in a project of `blocks`, as
+/// `validate` reads it.
+fn assembled_gw(blocks: &str, machine: &str) -> Result<Config, Error> {
+    assembled_only(
+        &format!(
+            "{blocks}name: gw\nproprietary: true\nmachines:\n  - name: gw\n    instances: one\n"
+        ),
+        machine,
+    )
 }
 
 /// `assembled_gw`, which must take it.
@@ -242,26 +252,50 @@ fn google_warns_of_its_terms_where_a_desktop_asks_it() {
     );
 }
 
+/// The project file of the machine `gw` at the Berlin site, its lines
+/// `more` at four spaces, in a room where `room`.
+fn at_berlin(more: &str, room: Option<&str>) -> String {
+    let room = room.map_or_else(String::new, |room| format!("    room: {room}\n"));
+    format!(
+        "{}location:\n  lookup: none\nname: gw\nproprietary: true\nmachines:\n  - name: gw\n    \
+         instances: one\n{room}",
+        site(more)
+    )
+}
+
 #[test]
-fn a_site_s_position_is_its_machines_position() {
-    let lookup = "location:\n  lookup: none\n";
-    let config = taken(
-        &format!(
-            "{}{lookup}",
-            site("    position: { latitude: 52.5200, longitude: 13.4050, radius: 100m }\n")
-        ),
-        DESKTOP,
+fn a_site_s_position_is_the_project_s_and_reaches_none_of_its_machines() {
+    // Distinct numbers, which nothing else in the files writes: where any
+    // of them shows in the machine assembled at the site, the position
+    // reached it.
+    let source = at_berlin(
+        "    position: { latitude: 52.517381, longitude: 13.388612, radius: 137m }\n    rooms:\n      \
+         - name: basement\n        position: { latitude: 52.516277, longitude: 13.377704, radius: \
+         23m }\n",
+        Some("basement"),
     );
-    let position = config.position.expect("the site's position");
-    assert_eq!(position.value.latitude.value, 52.52);
-    assert_eq!(position.value.longitude.value, 13.405);
-    assert_eq!(position.value.radius.value.metres(), 100);
-    // A site that writes none gives its machines none.
-    assert!(
-        taken(&format!("{}{lookup}", site("")), DESKTOP)
-            .position
-            .is_none()
+    let read = project::read(project::FILE, &source).expect("the project");
+    let position = read.sites[0]
+        .position
+        .as_ref()
+        .expect("the site's position");
+    assert_eq!(position.value.latitude.value, 52.517_381);
+    assert_eq!(position.value.longitude.value, 13.388_612);
+    assert_eq!(position.value.radius.value.metres(), 137);
+    let room = read.sites[0].rooms[0]
+        .position
+        .as_ref()
+        .expect("the room's position");
+    assert_eq!(room.value.radius.value.metres(), 23);
+    let project = format!("{:?}", read.sites);
+    let machine = format!(
+        "{:?}",
+        assembled_only(&source, DESKTOP).expect("the machine assembled")
     );
+    for number in ["52.517381", "13.388612", "52.516277", "13.377704"] {
+        assert!(project.contains(number), "{number}: {project}");
+        assert!(!machine.contains(number), "{number} reached the machine");
+    }
 }
 
 #[test]
@@ -288,14 +322,12 @@ fn a_position_off_the_earth_or_wider_than_a_site_is_refused() {
         assert_eq!((found.as_str(), at), (field, line), "{position}");
         assert!(problem.starts_with("no "), "{problem}");
     }
-    assert!(
-        taken(
-            &site("    position: { latitude: -90, longitude: 180, radius: 1000km }\n"),
-            ""
-        )
-        .position
-        .is_some()
+    let edge = format!(
+        "{}name: gw\nproprietary: true\nmachines:\n  - name: gw\n    instances: one\n",
+        site("    position: { latitude: -90, longitude: 180, radius: 1000km }\n")
     );
+    let read = project::read(project::FILE, &edge).expect("the edge of the Earth taken");
+    assert!(read.sites[0].position.is_some());
     // A radius is a distance, with its unit; every part is written.
     for position in [
         "latitude: 1, longitude: 2, radius: 100",
@@ -313,46 +345,18 @@ fn a_position_off_the_earth_or_wider_than_a_site_is_refused() {
 }
 
 #[test]
-fn a_machine_in_a_room_stands_at_the_room_s_position_or_its_site_s() {
-    let rooms = site(
-        "    position: { latitude: 52, longitude: 13, radius: 1km }\n    rooms:\n      - name: \
-         basement\n        position: { latitude: 52.1, longitude: 13.1, radius: 20m }\n      \
-         - name: attic\n",
-    );
-    let in_room = |room: &str| {
-        let source = format!(
-            "{rooms}name: gw\nproprietary: true\nmachines:\n  - name: gw\n    instances: one\n    \
-             room: {room}\n"
+fn a_machine_names_a_room_its_site_has() {
+    let rooms = "    position: { latitude: 52, longitude: 13, radius: 1km }\n    rooms:\n      - \
+                 name: basement\n        position: { latitude: 52.1, longitude: 13.1, radius: \
+                 20m }\n      - name: attic\n";
+    for room in ["basement", "attic"] {
+        assert!(
+            assembled_only(&at_berlin(rooms, Some(room)), DESKTOP).is_ok(),
+            "{room}"
         );
-        let read = project::read(project::FILE, &source)?;
-        let entry = &read.machines[0];
-        let file = project::machine(&entry.file(), CHOSEN).expect("the file reads");
-        project::assemble_every(&read, project::FILE, vec![(entry, entry.file(), file)])
-            .map(|mut every| every.remove(0).2)
-    };
-    let basement = in_room("basement").expect("the basement");
-    assert_eq!(
-        basement
-            .position
-            .expect("a position")
-            .value
-            .radius
-            .value
-            .metres(),
-        20
-    );
-    let attic = in_room("attic").expect("the attic");
-    assert_eq!(
-        attic
-            .position
-            .expect("a position")
-            .value
-            .radius
-            .value
-            .metres(),
-        1_000
-    );
-    let Err(Error::Invalid(invalid)) = in_room("garage") else {
+    }
+    let Err(Error::Invalid(invalid)) = assembled_only(&at_berlin(rooms, Some("garage")), DESKTOP)
+    else {
         panic!("a room the site has not taken");
     };
     assert_eq!(invalid.field, "machines.room");
