@@ -25,6 +25,9 @@
 //!   OpenSSH's `PROTOCOL.krl`: every host key the project revoked, by the
 //!   key itself, which revokes every certificate of that key as well -- what
 //!   `RevokedHostKeys` reads on every machine.
+//! - **Whether two host pattern lists overlap** ([`pattern::overlap`]), by
+//!   OpenSSH's own rules: what keeps two projects' authorities from being
+//!   trusted for one host.
 //!
 //! The machine's key is the machine's: made on it at its first boot and
 //! never anywhere else (Q-128). The authority signs its public half, which
@@ -33,6 +36,7 @@
 //! refuses it.
 
 mod certificate;
+pub mod pattern;
 mod revocation;
 
 use atomos_cryptography::Refused;

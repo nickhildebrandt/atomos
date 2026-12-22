@@ -1,0 +1,93 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! Whether two OpenSSH host pattern lists overlap, held to a reference
+//! matcher written from the manual's own rules (`ssh_config(5)`, PATTERNS;
+//! `sshd(8)`, `SSH_KNOWN_HOSTS` FILE FORMAT) -- independent of the automaton
+//! the decision searches -- over every name of a small alphabet: a name
+//! the decision gives is taken by both lists, and where it gives none, no
+//! name is (decision 0268).
+
+use proptest::prelude::*;
+
+/// Whether the pattern `pattern` matches all of `name`, as the manual says
+/// it: `*` any run of characters, none included; `?` exactly one; every
+/// other character itself, without regard to case.
+fn matches(pattern: &[u8], name: &[u8]) -> bool {
+    match pattern.split_first() {
+        None => name.is_empty(),
+        Some((b'*', rest)) => (0..=name.len()).any(|skipped| matches(rest, &name[skipped..])),
+        Some((&first, rest)) => name.split_first().is_some_and(|(&character, after)| {
+            (first == b'?' || first.eq_ignore_ascii_case(&character)) && matches(rest, after)
+        }),
+    }
+}
+
+/// Whether the comma-separated list `list` takes `name`: a pattern of it
+/// matches, and no pattern negated by `!` does.
+fn takes(list: &str, name: &[u8]) -> bool {
+    let patterns: Vec<&str> = list.split(',').collect();
+    let refused = patterns.iter().any(|pattern| {
+        pattern
+            .strip_prefix('!')
+            .is_some_and(|negated| matches(negated.as_bytes(), name))
+    });
+    let taken = patterns
+        .iter()
+        .any(|pattern| !pattern.starts_with('!') && matches(pattern.as_bytes(), name));
+    taken && !refused
+}
+
+/// Every name of the characters `a`, `b` and `.` -- those the patterns
+/// name -- and `c`, which none names, of one to `longest`.
+fn names(longest: usize) -> Vec<Vec<u8>> {
+    let mut all = Vec::new();
+    let mut last: Vec<Vec<u8>> = vec![Vec::new()];
+    for _ in 0..longest {
+        last = last
+            .iter()
+            .flat_map(|name| {
+                b"ab.c".map(|character| {
+                    let mut longer = name.clone();
+                    longer.push(character);
+                    longer
+                })
+            })
+            .collect();
+        all.extend(last.iter().cloned());
+    }
+    all
+}
+
+/// A list of one to three patterns, each of up to four of `a`, `B`, `.`,
+/// `*` and `?`, some negated.
+fn list() -> impl Strategy<Value = String> {
+    let pattern = ("!?", "[aB.*?]{0,4}").prop_map(|(negation, body)| format!("{negation}{body}"));
+    prop::collection::vec(pattern, 1..=3).prop_map(|patterns| patterns.join(","))
+}
+
+proptest! {
+    #[test]
+    fn the_overlap_decided_is_the_overlap_the_manual_s_rules_give(
+        first in list(),
+        second in list(),
+    ) {
+        match atomos_vault::ssh::pattern::overlap(&first, &second) {
+            Some(name) => {
+                prop_assert!(!name.is_empty());
+                prop_assert!(takes(&first, name.as_bytes()), "{first} does not take {name:?}");
+                prop_assert!(takes(&second, name.as_bytes()), "{second} does not take {name:?}");
+            }
+            // None of the names of up to seven characters, where a common
+            // name of lists this short is found.
+            None => {
+                for name in names(7) {
+                    prop_assert!(
+                        !(takes(&first, &name) && takes(&second, &name)),
+                        "{first} and {second} both take {:?}",
+                        String::from_utf8_lossy(&name)
+                    );
+                }
+            }
+        }
+    }
+}
