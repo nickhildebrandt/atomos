@@ -1968,8 +1968,10 @@ check_dependency_direction() {
         # does. And the TLS of the publisher a scan's tests fetch from, as
         # the policy's server profile says it (decision 0074), and the ZIP
         # archive it publishes OSV's records in, by the one writer (decision
-        # 0135; the review of M4.74, 2026-12-21, item 2).
-        "atomos-testkit: atomos-qemu atomos-image atomos-journal atomos-cryptography atomos-syscall atomos-error atomos-syscall-process atomos-archive atomos-secret"
+        # 0135; the review of M4.74, 2026-12-21, item 2). And the D-Bus bus
+        # of a test's own: atomos's own broker, which it hosts, and its
+        # client (the owner, 2026-12-22; CONTRIBUTING §7).
+        "atomos-testkit: atomos-qemu atomos-image atomos-journal atomos-cryptography atomos-syscall atomos-error atomos-syscall-process atomos-archive atomos-secret atomos-bus atomos-dbus"
         "atomos-init: atomos-journal atomos-version atomos-syscall atomos-error"
         # The check of a pool's members (Q-370): a table's entries by PID 1's
         # own reader, what carries a disk by the one definition the
@@ -10960,14 +10962,15 @@ oracle_groups() {
         # The three implementations of D-Bus the machine speaks with besides
         # atomos's own -- systemd's sd-bus, GLib's GDBus and libdbus -- each
         # calling an object atomos-dbus serves and signalling it, through
-        # Debian's dbus-daemon and against atomos-dbus's own server side
+        # atomos's own broker and against atomos-dbus's own server side
         # (decision 0150).
-        "atomos-dbus:dbus-daemon busctl gdbus dbus-send"
+        "atomos-dbus:busctl gdbus dbus-send"
         # The same three clients talking to atomos's own broker through a
         # relay that records both ways: each held to what it printed, and
         # its transcript to the broker's answer byte for byte (decision
-        # 0228).
-        "atomos-bus:busctl gdbus dbus-send"
+        # 0228); and Debian's dbus-daemon, the reference, held to the broker
+        # conversation for conversation (the differential tests).
+        "atomos-bus:busctl gdbus dbus-send dbus-daemon"
         # systemd's own Varlink tool, which validates the forecast service's
         # interface and calls the running program, and systemd's verifier,
         # which reads its units (decision 0206).
@@ -11970,13 +11973,13 @@ stage_mechanism() {
         fi
     done
     # And what the atomos Desktop's UI tests draw on (decision 0104): the
-    # headless compositor and the bus daemon atomos-desktop-testkit starts,
-    # the one font family a reference picture is drawn in, and the messages
+    # headless compositor atomos-desktop-testkit starts -- its bus is
+    # atomos's own broker, a thread of the test --, the one font family a reference picture is drawn in, and the messages
     # category of the C library's C.UTF-8, which the tests' own locale is;
     # and what the Camera's window tests start (decision 0223): PipeWire's
     # daemon and pw-link, on a runtime directory of the test's own.
     local needed
-    for needed in /usr/bin/weston /usr/bin/dbus-daemon /usr/bin/setpriv \
+    for needed in /usr/bin/weston /usr/bin/setpriv \
                   /usr/share/fonts/truetype/dejavu/DejaVuSans.ttf \
                   /usr/lib/locale/C.utf8/LC_MESSAGES/SYS_LC_MESSAGES \
                   /usr/bin/pipewire /usr/bin/pw-link; do
@@ -13425,6 +13428,28 @@ needs_of() {
         }' "$file" -
 }
 
+# Whether a scope of the person's own bounds a program's memory, asked in
+# the job's environment, where both buses are closed (atomos_ci::task::
+# NO_BUS): `systemd-run --user --scope` reaches the service manager through
+# its own socket, $XDG_RUNTIME_DIR/systemd/private, not the session bus
+# (`--wait` would need the bus, and no stage asks for it). Says `bounded`
+# where a scope's memory.max is the bound asked for; `none` where there is
+# no service manager of the person's to ask, with or without the session
+# bus; `blocked` where it answers only once the session bus is the
+# person's again -- the closed bus would then leave a stage unbounded; and
+# `unbounded` where the scope runs without its bound.
+user_scope_bound() {
+    local said
+    if said="$(systemd-run --user --scope -q -p MemoryMax=64M -- \
+        sh -c 'cat "/sys/fs/cgroup$(cut -d: -f3 /proc/self/cgroup)/memory.max"' 2>/dev/null)"; then
+        if [ "$said" = 67108864 ]; then echo bounded; else echo unbounded; fi
+    elif env -u DBUS_SESSION_BUS_ADDRESS systemd-run --user --scope -q true 2>/dev/null; then
+        echo blocked
+    else
+        echo none
+    fi
+}
+
 # The shell that calls it, $BASHPID, moved into a scope of the user's
 # service manager named $1 (a unit `$1.scope`), its control group delegated
 # to it (`Delegate=yes`): the scope `systemd-run --user --scope` makes for
@@ -13440,10 +13465,16 @@ needs_of() {
 # which until then shared the processors thread by thread, and a run of
 # twenty tests weighed as one unit got 3 to 11 of 64 processors beside two
 # gates, its builds past their deadlines (atomos-build5, 2026-12-22).
+# Asked over the user's own bus, at its socket in $XDG_RUNTIME_DIR, not at
+# the address the job's environment names, which is closed for the
+# programs the tests start (atomos_ci::task::NO_BUS): the scope is the
+# CI's own, and busctl speaks only to a bus, never to the manager's
+# private socket, which systemd-run and systemctl reach without one.
 delegated_scope() {
     local unit="$1.scope" self="$BASHPID" listed="" until=$((SECONDS + 10))
     local weight=$(( $2 * 100 > 10000 ? 10000 : $2 * 100 ))
-    if ! busctl --user --quiet call org.freedesktop.systemd1 /org/freedesktop/systemd1 \
+    if ! busctl --address="unix:path=$XDG_RUNTIME_DIR/bus" --quiet call \
+        org.freedesktop.systemd1 /org/freedesktop/systemd1 \
         org.freedesktop.systemd1.Manager StartTransientUnit 'ssa(sv)a(sa(sv))' "$unit" fail \
         4 PIDs au 1 "$self" Delegate b true CollectMode s inactive-or-failed \
         CPUWeight t "$weight" 0; then
@@ -13482,7 +13513,9 @@ delegated_scope() {
 # killed at its deadline, could not stop -- is killed with its groups, and
 # the scope is stopped once the run ends, with whatever is left in it.
 # Where there is no service manager, the tests run in the stage's own
-# group, unmeasured.
+# group, unmeasured; where there is one, but its scopes bound nothing in
+# the job's environment (user_scope_bound), the stage fails rather than
+# run them unmeasured.
 run_acceptance() {
     local ignored=""
     if [ "$1" = --ignored ]; then
@@ -13507,10 +13540,18 @@ run_acceptance() {
         deadline[$name]="$held"
     done < <(deadlines_of "$history" 900 "$unmeasured" "ok high moved" "${tests[@]}")
     MOST_AT_ONCE=0
-    if ! systemd-run --user --scope -q true 2>/dev/null; then
-        acceptance_admitted "" "$dir" "$binary" "$results" "$ignored" "${tests[@]}"
-        return
-    fi
+    local bound
+    bound="$(user_scope_bound)"
+    case "$bound" in
+        bounded) ;;
+        none)
+            acceptance_admitted "" "$dir" "$binary" "$results" "$ignored" "${tests[@]}"
+            return ;;
+        *)
+            fail "acceptance: a scope of the person's own is $bound in the job's environment, where both buses are closed"
+            action "systemd-run --user --scope reaches the service manager by its own socket; see user_scope_bound"
+            return ;;
+    esac
     ACCEPTANCE_RUNS=$((${ACCEPTANCE_RUNS:-0} + 1))
     local unit="atomos-acceptance-$BASHPID-$ACCEPTANCE_RUNS" most="$results/most-at-once" ended=0
     (
@@ -14018,10 +14059,18 @@ stage_mutation() {
     # growing: one grew for thirteen minutes before it was stopped. Run in a
     # scope of the user's own with a bound, the kernel stops that one program
     # -- a test that fails -- and nothing else on the machine.
-    if ! systemd-run --user --scope -q -p MemoryMax=1G true 2>/dev/null; then
-        skip "mutation: no user scope to bound the mutants' memory (systemd-run --user)"
-        return
-    fi
+    local bound
+    bound="$(user_scope_bound)"
+    case "$bound" in
+        bounded) ;;
+        none)
+            skip "mutation: no user scope to bound the mutants' memory (systemd-run --user)"
+            return ;;
+        *)
+            fail "mutation: a scope of the person's own is $bound in the job's environment, where both buses are closed"
+            action "systemd-run --user --scope reaches the service manager by its own socket; see user_scope_bound"
+            return ;;
+    esac
     # Where a line every test runs is still a line no test checks, a mutant
     # says so: over what changed since the last release in the release tier,
     # over the core (round 14) where the stage is named alone, over all of it

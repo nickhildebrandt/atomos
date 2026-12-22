@@ -231,7 +231,7 @@ fn the_world_s_resolvers_over_tls_answer_the_machine_as_a_test_image_trusts_them
     // daemons with it, and `--kill-child` ends it with `unshare`. A trap
     // cannot do this -- dash's `$(jobs -p)` is a subshell's, which has no
     // jobs -- and orphaned daemons kept a gate's lock (2026-12-18).
-    let out = std::process::Command::new("unshare")
+    let out = atomos_testkit::run::command("unshare")
         .args([
             "--user",
             "--map-root-user",

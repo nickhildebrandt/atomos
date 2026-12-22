@@ -8,7 +8,6 @@
 //! against the kernel the tests run on.
 
 use std::net::{Ipv4Addr, UdpSocket};
-use std::process::Command;
 
 use atomos_feeds::conntrack::forget;
 use atomos_feeds::networks::cover;
@@ -25,7 +24,7 @@ fn the_connections_to_a_set_s_networks_are_forgotten_and_the_rest_kept() {
         inside();
         return;
     }
-    let out = Command::new("timeout")
+    let out = atomos_testkit::run::command("timeout")
         .args(["90", "unshare", "--map-root-user", "--net"])
         .arg(std::env::current_exe().expect("the test's own binary"))
         .args(["--exact", NAME, "--nocapture", "--test-threads=1"])
@@ -46,7 +45,7 @@ fn the_connections_to_a_set_s_networks_are_forgotten_and_the_rest_kept() {
 /// two conversations, and the tracker told.
 fn inside() {
     let run = |program: &str, arguments: &[&str]| {
-        let out = Command::new(program)
+        let out = atomos_testkit::run::command(program)
             .args(arguments)
             .env("PATH", "/usr/sbin:/usr/bin:/sbin:/bin")
             .output()

@@ -330,7 +330,7 @@ fn systemd_verifies_the_unit_a_service_is_written_as() {
     ] {
         let (_directory, file) = unit_file(&common::built_case(source), name, Some(program));
         let argv = atomos_testkit::systemd::verify(&[&file]);
-        let out = std::process::Command::new(&argv[0])
+        let out = atomos_testkit::run::command(&argv[0])
             .args(&argv[1..])
             .output()
             .expect("systemd-analyze runs");
@@ -374,7 +374,7 @@ fn systemd_analyze_scores_every_service_under_its_ceiling() {
             built.text(&format!("/etc/systemd/system/{unit}")),
         )
         .expect("the unit");
-        let out = std::process::Command::new("systemd-analyze")
+        let out = atomos_testkit::run::command("systemd-analyze")
             .arg("security")
             .arg("--offline=true")
             .arg(format!("--root={}", root.display()))

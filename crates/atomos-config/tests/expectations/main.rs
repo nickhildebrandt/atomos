@@ -123,7 +123,7 @@ fn decides(check: &Check, tool: &str, answer: &str) -> bool {
         "#!/bin/sh\nprintf '%s\\n' \"$ANSWER\"\n",
         0o755,
     );
-    let status = std::process::Command::new(&argv[0])
+    let status = atomos_testkit::run::command(&argv[0])
         .args(&argv[1..])
         .env("PATH", format!("{}:/usr/bin:/bin", directory.display()))
         .env("ANSWER", answer)

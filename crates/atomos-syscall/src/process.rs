@@ -414,7 +414,6 @@ pub fn sigwait(set: &SignalSet) -> Result<Signal, Errno> {
 mod tests {
     use std::os::fd::AsFd as _;
     use std::os::unix::process::ExitStatusExt as _;
-    use std::process::Command;
 
     use atomos_syscall_process::Errno;
     use atomos_syscall_process::process::{WaitId, WaitIdOptions, waitid};
@@ -471,7 +470,7 @@ mod tests {
 
     #[test]
     fn a_process_s_descriptor_signals_it_and_waits_for_its_end() {
-        let mut child = Command::new("/bin/sleep")
+        let mut child = atomos_testkit::run::command("/bin/sleep")
             .arg("60")
             .spawn()
             .expect("started");
@@ -540,7 +539,7 @@ mod tests {
                 ) == Err(Errno::INVAL)
         });
         assert_eq!(status, 0);
-        let child = Command::new("/bin/sleep")
+        let child = atomos_testkit::run::command("/bin/sleep")
             .arg("60")
             .spawn()
             .expect("started");
@@ -724,7 +723,10 @@ mod tests {
 
     #[test]
     fn a_process_s_end_is_seen_through_its_pidfd_before_it_is_reaped() {
-        let mut child = Command::new("sleep").arg("30").spawn().expect("a child");
+        let mut child = atomos_testkit::run::command("sleep")
+            .arg("30")
+            .spawn()
+            .expect("a child");
         let pid = Pid::from_child(child.id()).expect("a child's ID");
         let process = super::pidfd_open(pid, PidfdFlags::empty()).expect("a pidfd");
         assert_eq!(pidfd_ended(&process), Ok(false), "a running process");

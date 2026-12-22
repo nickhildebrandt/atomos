@@ -8,8 +8,6 @@
 //! the settings, whose default is degrees, and writes the result in the
 //! automatic format with nine trailing digits.
 
-use std::process::Command;
-
 use atomos_calculator_model::budget::{Budget, Limits};
 use atomos_calculator_model::equation::{self, ENGLISH_KEYWORDS, Environment, Settings};
 use atomos_calculator_model::functions::Functions;
@@ -97,7 +95,7 @@ fn port_answer(expression: &str) -> Option<String> {
 /// and the C locale's radix point: the result's text, or `None` for a
 /// failure.
 fn upstream_answer(expression: &str) -> Option<String> {
-    let output = Command::new("gnome-calculator")
+    let output = atomos_testkit::run::command("gnome-calculator")
         .args(["--solve", expression])
         .env("LC_ALL", "C.UTF-8")
         .env("GSETTINGS_BACKEND", "memory")

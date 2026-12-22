@@ -583,7 +583,6 @@ fn in_the_sandbox(
 
 #[cfg(test)]
 mod tests {
-    use std::process::Command;
 
     use atomos_brake::class::Class;
 
@@ -606,7 +605,7 @@ mod tests {
             format!("#!/bin/sh\nexit {}\n", if account { 0 } else { 2 }),
             0o755,
         );
-        let out = Command::new("bash")
+        let out = atomos_testkit::run::command("bash")
             .args(["-c", &super::listening_for_nothing()])
             .env(
                 "PATH",
@@ -833,7 +832,7 @@ mod tests {
             at.display(),
             std::env::var("PATH").unwrap_or_default()
         );
-        let out = Command::new("bash")
+        let out = atomos_testkit::run::command("bash")
             .args(["-c", &super::resolved(&chronyc.display().to_string(), true)])
             .env("PATH", path)
             .output()
@@ -1024,7 +1023,7 @@ mod tests {
             if mark {
                 std::fs::write(clock.join("synchronised"), b"").expect("written");
             }
-            let out = Command::new("bash")
+            let out = atomos_testkit::run::command("bash")
                 .args([
                     "-c",
                     &super::CLOCK_UNSET_SEEN
@@ -1187,7 +1186,7 @@ echo '{said}'
         else {
             panic!("{:?}", claimed(&claims, "updates:receive_reached").check);
         };
-        let out = Command::new(&argv[0])
+        let out = atomos_testkit::run::command(&argv[0])
             .args(&argv[1..])
             .env(
                 "PATH",
@@ -1255,7 +1254,7 @@ echo '{said}'
                 &at.join("chronyc").display().to_string(),
             )
             .replace(&super::CLOCK_TIMEOUT.to_string(), "1");
-        let out = Command::new("bash")
+        let out = atomos_testkit::run::command("bash")
             .args(["-c", &script])
             .env(
                 "PATH",
@@ -1433,7 +1432,7 @@ echo '{said}'
     fn asked_here(script: &str, wrapper: &[&str]) -> (bool, String) {
         let mut argv: Vec<&str> = wrapper.to_vec();
         argv.extend(["bash", "-c", script]);
-        let out = Command::new(argv[0])
+        let out = atomos_testkit::run::command(argv[0])
             .args(&argv[1..])
             .env("LC_ALL", "C")
             .output()

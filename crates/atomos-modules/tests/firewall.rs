@@ -1756,7 +1756,7 @@ fn nftables_accepts(what: &str, written: &str) {
     let path = temporary.path();
     std::fs::write(path, written).expect("a writable temporary directory");
 
-    let asked = std::process::Command::new("unshare")
+    let asked = atomos_testkit::run::command("unshare")
         // By its full path: nft lives in /usr/sbin, which a user's PATH
         // need not carry.
         .args([
@@ -1803,7 +1803,7 @@ fn a_client_of_a_served_network_is_answered_through_the_ruleset() {
             .prefix("firewall-behaviour-")
             .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
             .expect("a directory of the test's own");
-        let asked = std::process::Command::new("timeout")
+        let asked = atomos_testkit::run::command("timeout")
             .args(["60", "unshare", "--map-root-user", "--net", "sh", script])
             .arg(temporary.path())
             .arg(mode)
@@ -1890,7 +1890,7 @@ fn answered(written: &str, name: &str, commands: &[&[String]]) -> Vec<(String, i
         script.push_str(" 2>&1\necho \"~~~$?\"\n");
     }
 
-    let asked = std::process::Command::new("unshare")
+    let asked = atomos_testkit::run::command("unshare")
         .args(["--map-root-user", "--net", "/bin/sh", "-c", &script, "sh"])
         .arg(path)
         .output()

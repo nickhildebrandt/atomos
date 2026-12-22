@@ -213,7 +213,7 @@ fn asked_of(states: &[&str], active: &[(&str, &str)]) -> (bool, String, usize) {
         states = at.join("states").display(),
     );
     atomos_testkit::executable::write(at.join("systemctl"), fake, 0o755);
-    let out = std::process::Command::new("/bin/sh")
+    let out = atomos_testkit::run::command("/bin/sh")
         .args(["-c", &argv[4]])
         .env(
             "PATH",
@@ -357,7 +357,7 @@ fn each_breaker_takes_its_condition_out_and_puts_it_back_byte_for_byte() {
             let command = command
                 .replace("/etc/", &format!("{}/etc/", at.display()))
                 .replace("/run/", &format!("{}/run/", at.display()));
-            std::process::Command::new("sh")
+            atomos_testkit::run::command("sh")
                 .args(["-c", &command])
                 .env(
                     "PATH",

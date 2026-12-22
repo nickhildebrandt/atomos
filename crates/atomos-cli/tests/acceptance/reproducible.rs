@@ -23,7 +23,7 @@ pub(crate) fn every_account_was_made_on_the_archive_s_day(at: &Path) {
     // The system the build wrote beside the UKI, for its slot (decision
     // 0061): the squashfs the machine mounts.
     let file = output(at, "root.raw");
-    let out = std::process::Command::new("/usr/bin/unsquashfs")
+    let out = atomos_testkit::run::command("/usr/bin/unsquashfs")
         .args(["-cat"])
         .arg(&file)
         .arg("etc/shadow")

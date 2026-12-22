@@ -350,7 +350,7 @@ fn holds_on(check: &Check, devices: &[(&str, &str, &str, u64)]) -> bool {
     };
     let script = argv[2].replace("/sys/class/block", &at.display().to_string());
     assert_ne!(script, argv[2], "the claim reads every block device");
-    std::process::Command::new(&argv[0])
+    atomos_testkit::run::command(&argv[0])
         .args([&argv[1], &script])
         .status()
         .expect("sh runs")

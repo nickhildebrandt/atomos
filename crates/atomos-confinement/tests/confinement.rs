@@ -485,7 +485,7 @@ fn attack(channel: &mut UnixStream, arguments: &[String], start: (u128, u128, u6
                 })
                 .map(|()| String::new()),
         ),
-        "execute" => outcome(Err(std::process::Command::new("/bin/true").exec())),
+        "execute" => outcome(Err(atomos_testkit::run::command("/bin/true").exec())),
         // A thread of the probe's, which says a word back to it.
         "thread" => outcome(
             std::thread::Builder::new()
@@ -499,12 +499,12 @@ fn attack(channel: &mut UnixStream, arguments: &[String], start: (u128, u128, u6
         // A process of the probe's: the C library's `posix_spawn`, a clone
         // of the process that shares its memory until it executes.
         "process" => outcome(
-            std::process::Command::new("/bin/true")
+            atomos_testkit::run::command("/bin/true")
                 .spawn()
                 .map(|_| String::new()),
         ),
         // A program of the test's, executed in the probe's place.
-        "run" => outcome(Err(std::process::Command::new(argument(1)).exec())),
+        "run" => outcome(Err(atomos_testkit::run::command(argument(1)).exec())),
         // Processor time used until `argument(1)` seconds of it are, on
         // the clock the kernel checks the probe's limit against: its
         // profiling clock, which the tick charges. The scheduler's exact
@@ -1255,9 +1255,8 @@ fn a_helper_outlives_the_thread_that_asked_for_it_and_ends_with_its_parent_and_w
     // Its parent process ended, without ending it: the parent-death signal
     // ends it; without the signal it lives on, an orphan, ended here.
     for (layers, ends) in [("all", true), ("privileges", false)] {
-        let out = std::process::Command::new(this_binary())
+        let out = atomos_testkit::run::cleared(this_binary())
             .args([PARENT, layers])
-            .env_clear()
             .envs(std::env::var_os("LLVM_PROFILE_FILE").map(|file| ("LLVM_PROFILE_FILE", file)))
             .output()
             .expect("the parent ran");

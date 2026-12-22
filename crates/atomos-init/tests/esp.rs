@@ -5,7 +5,6 @@
 
 use std::fs::File;
 use std::os::unix::fs::FileExt as _;
-use std::process::Command;
 
 use atomos_image::fat;
 use atomos_init::esp::shared::{Error, Shared};
@@ -14,7 +13,7 @@ use atomos_init::esp::shared::{Error, Shared};
 /// mtools told not to second-guess the geometry of a volume it is pointed
 /// into; the test fails, saying what it said, where it refused.
 fn ran(program: &str, arguments: &[&str]) -> Vec<u8> {
-    let produced = Command::new(program)
+    let produced = atomos_testkit::run::command(program)
         .args(arguments)
         .env("MTOOLS_SKIP_CHECK", "1")
         .output()

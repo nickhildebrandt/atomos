@@ -988,7 +988,7 @@ mod tests {
                 .expect("written"),
         )
         .expect("written");
-        let produced = std::process::Command::new("/usr/bin/efibootdump")
+        let produced = atomos_testkit::run::command("/usr/bin/efibootdump")
             .arg("-f")
             .arg(&file)
             .output()
@@ -1040,7 +1040,7 @@ mod tests {
                     .expect("written"),
             )
             .expect("written");
-            let produced = std::process::Command::new("/usr/bin/efibootdump")
+            let produced = atomos_testkit::run::command("/usr/bin/efibootdump")
                 .arg("-f")
                 .arg(&file)
                 .output()

@@ -25,7 +25,7 @@
 use std::collections::BTreeSet;
 use std::io::Read as _;
 use std::path::Path;
-use std::process::{Command, ExitCode};
+use std::process::ExitCode;
 
 use atomos_engine::build::{self, Assembled};
 use atomos_engine::secure_boot::Signer;
@@ -156,7 +156,7 @@ fn believed(at: &Path, module: &[u8], pkcs7: &[u8], certificate: &str) -> bool {
     ] {
         std::fs::write(at.join(name), bytes).expect("written");
     }
-    Command::new("openssl")
+    atomos_testkit::run::command("openssl")
         .args(["cms", "-verify", "-binary", "-inform", "DER", "-noverify"])
         .arg("-in")
         .arg(at.join("module.p7s"))
@@ -432,7 +432,7 @@ fn every_library_is_depended_on(at: &Path, image: &Rootfs, status: &str, listed:
             continue;
         }
         std::fs::write(&scratch, bytes).expect("written");
-        let dynamic = Command::new("readelf")
+        let dynamic = atomos_testkit::run::command("readelf")
             .args(["--dynamic", "--wide"])
             .arg(&scratch)
             .output()

@@ -2157,7 +2157,7 @@ fn shows_a_window(name: &str) -> bool {
 /// A launch of the program from `directory`, its data under `home`, its
 /// standard error into `error`.
 fn launch(directory: &Path, home: &Path, error: &Path, arguments: &[&str]) -> Command {
-    let mut command = Command::new(PROGRAM);
+    let mut command = atomos_testkit::run::command(PROGRAM);
     command
         .args(arguments)
         .current_dir(directory)

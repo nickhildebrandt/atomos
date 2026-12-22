@@ -10,7 +10,7 @@
 //! `rust-toolchain.toml` pins a release.
 
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Output};
+use std::process::{Child, Output};
 use std::time::Duration;
 
 use atomos_testkit::timeout::Timeout;
@@ -88,7 +88,7 @@ struct Place {
 impl Place {
     /// A refresh with `arguments` after `refresh`, started.
     fn start(&self, arguments: &[&Path], offline: bool) -> Child {
-        let mut command = Command::new("python3");
+        let mut command = atomos_testkit::run::command("python3");
         command
             .arg("-I")
             .arg(SNAPSHOT)
@@ -283,7 +283,7 @@ fn a_refresh_waits_for_the_one_running() {
     // The lock held by another process, util-linux's flock, until its
     // standard input closes; the mark says it holds it.
     let taken = dir.path().join("taken");
-    let mut holder = Command::new("/usr/bin/flock")
+    let mut holder = atomos_testkit::run::command("/usr/bin/flock")
         .arg(at.snapshot().join(".atomos-refresh.lock"))
         .args(["sh", "-c", "touch \"$0\"; read -r _; exit 0"])
         .arg(&taken)

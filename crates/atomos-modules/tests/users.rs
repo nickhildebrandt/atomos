@@ -276,7 +276,7 @@ fn shadow_s_own_checkers_find_nothing_wrong_with_the_accounts() {
         std::fs::write(root.join("etc").join(name), file(name)).expect("written");
     }
     let checked = || {
-        let out = std::process::Command::new("unshare")
+        let out = atomos_testkit::run::command("unshare")
             .args([
                 "--map-root-user",
                 "--mount",

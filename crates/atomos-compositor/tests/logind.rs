@@ -6,15 +6,16 @@
 //! read -- and none taken from anybody else. No machine's bus and no
 //! machine's logind is anywhere near.
 //!
-//! The bus is `dbus-daemon`, started for each test on a socket in a
-//! directory of its own; logind is a connection on a thread of the test
+//! The bus is a system bus of atomos's own broker, started for each test on
+//! a socket in a directory of its own, whose policy lets the test's logind
+//! alone own logind's name; logind is a connection on a thread of the test
 //! that holds logind's name and answers as logind does, keeping every call
 //! it was made for the test to read.
 
 mod common;
 
 use std::path::Path;
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 use std::time::{Duration, Instant};
 
 use atomos_compositor::logind::{Change, Error, Logind, Pausing};
@@ -22,7 +23,10 @@ use atomos_dbus::connection::{BUS, BUS_PATH, Connection};
 use atomos_dbus::message::Message;
 use atomos_testkit::timeout::Timeout;
 
-use common::logind::{Bus, FakeLogind, Flooder, Keeping, MANAGER, Misanswer, NULL, SESSION, Say};
+use common::logind::{
+    Bus, FakeLogind, Flooder, Keeping, MANAGER, Misanswer, NULL, SESSION, Say, flooded_system_bus,
+    system_bus,
+};
 
 /// How long a signal is waited for.
 const ANSWER: Duration = Timeout::Answer.duration();
@@ -50,7 +54,7 @@ fn session(bus: &Bus) -> Logind {
 
 #[test]
 fn the_session_named_is_controlled_and_its_seat_and_state_read() {
-    let bus = Bus::start("compositor-logind");
+    let bus = system_bus();
     let fake = FakeLogind::start(&bus, Keeping::default());
     let logind = session(&bus);
     assert_eq!(logind.seat(), "seat0");
@@ -70,7 +74,7 @@ fn the_session_named_is_controlled_and_its_seat_and_state_read() {
 
 #[test]
 fn without_a_name_the_session_is_the_one_of_this_process() {
-    let bus = Bus::start("compositor-logind");
+    let bus = system_bus();
     let fake = FakeLogind::start(&bus, Keeping::default());
     let _logind = Logind::connect_to_session(Some(bus.address()), None).expect("the session");
     assert_eq!(
@@ -86,9 +90,9 @@ fn the_session_and_the_bus_are_read_from_the_environment() {
         assert_eq!(logind.seat(), "seat0");
         return;
     }
-    let bus = Bus::start("compositor-logind");
+    let bus = system_bus();
     let fake = FakeLogind::start(&bus, Keeping::default());
-    let status = Command::new(std::env::current_exe().expect("the test binary"))
+    let status = atomos_testkit::run::command(std::env::current_exe().expect("the test binary"))
         .args([
             "--exact",
             "the_session_and_the_bus_are_read_from_the_environment",
@@ -105,7 +109,7 @@ fn the_session_and_the_bus_are_read_from_the_environment() {
 
 #[test]
 fn a_session_logind_does_not_know_or_no_logind_at_all_is_refused() {
-    let bus = Bus::start("compositor-logind");
+    let bus = system_bus();
     let refused =
         Logind::connect_to_session(Some(bus.address()), Some("31")).expect_err("no logind");
     assert!(
@@ -121,15 +125,15 @@ fn a_session_logind_does_not_know_or_no_logind_at_all_is_refused() {
         "{said}"
     );
     assert!(said.contains("No session '99' known"), "{said}");
-    let refused = Logind::connect_to_session(Some("unix:path=/nonexistent/atomos-bus"), None)
-        .expect_err("no bus");
+    let refused =
+        Logind::connect_to_session(Some(atomos_testkit::bus::CLOSED), None).expect_err("no bus");
     assert!(matches!(refused, Error::Connect(_)), "{refused:?}");
     assert_eq!(refused.to_string(), "the system bus could not be reached");
 }
 
 #[test]
 fn a_session_on_no_seat_or_controlled_by_another_is_refused() {
-    let bus = Bus::start("compositor-logind");
+    let bus = system_bus();
     let fake = FakeLogind::start(
         &bus,
         Keeping {
@@ -165,7 +169,7 @@ fn a_session_on_no_seat_or_controlled_by_another_is_refused() {
 
 #[test]
 fn a_device_is_taken_by_its_numbers_and_given_back() {
-    let bus = Bus::start("compositor-logind");
+    let bus = system_bus();
     let fake = FakeLogind::start(&bus, Keeping::default());
     let mut logind = session(&bus);
     let (fd, device) = logind
@@ -199,7 +203,7 @@ fn a_device_is_taken_by_its_numbers_and_given_back() {
 
 #[test]
 fn a_file_that_is_no_device_is_refused_before_logind_is_asked() {
-    let bus = Bus::start("compositor-logind");
+    let bus = system_bus();
     let fake = FakeLogind::start(&bus, Keeping::default());
     let mut logind = session(&bus);
     let file = tempfile::NamedTempFile::new().expect("a file");
@@ -223,7 +227,7 @@ fn a_file_that_is_no_device_is_refused_before_logind_is_asked() {
 
 #[test]
 fn every_pause_kind_is_read_and_an_asked_one_is_answered_when_the_compositor_says() {
-    let bus = Bus::start("compositor-logind");
+    let bus = system_bus();
     let fake = FakeLogind::start(&bus, Keeping::default());
     let mut logind = session(&bus);
     assert!(logind.changes().expect("nothing yet").is_empty());
@@ -270,7 +274,7 @@ fn every_pause_kind_is_read_and_an_asked_one_is_answered_when_the_compositor_say
 
 #[test]
 fn the_session_coming_to_the_front_and_leaving_it_is_read() {
-    let bus = Bus::start("compositor-logind");
+    let bus = system_bus();
     let fake = FakeLogind::start(&bus, Keeping::default());
     let mut logind = session(&bus);
     fake.say(Say::Active(false, true));
@@ -337,7 +341,7 @@ fn routed(connection: &mut Connection) {
 
 #[test]
 fn a_signal_from_anybody_but_logind_is_not_taken() {
-    let bus = Bus::start("compositor-logind");
+    let bus = system_bus();
     let fake = FakeLogind::start(&bus, Keeping::default());
     let mut logind = session(&bus);
     let mut impostor = Connection::open(bus.address(), ANSWER).expect("another connection");
@@ -376,7 +380,7 @@ fn a_logind_started_while_the_last_one_holds_its_name_takes_it_once_let_go() {
     // The name is asked for while the first holds it, and answered "it
     // exists"; it is the second's once the first's connection closed, as
     // when a test starts a logind again right after dropping one.
-    let bus = Bus::start("compositor-logind");
+    let bus = system_bus();
     let first = FakeLogind::start(&bus, Keeping::default());
     std::thread::scope(|scope| {
         let second = scope.spawn(|| FakeLogind::start(&bus, Keeping::default()));
@@ -389,7 +393,7 @@ fn a_logind_started_while_the_last_one_holds_its_name_takes_it_once_let_go() {
 
 #[test]
 fn the_terminal_is_switched_through_the_seat_where_the_session_has_one() {
-    let bus = Bus::start("compositor-logind");
+    let bus = system_bus();
     let fake = FakeLogind::start(&bus, Keeping::default());
     let mut logind = session(&bus);
     logind.switch_to(3).expect("switched");
@@ -413,7 +417,7 @@ fn the_terminal_is_switched_through_the_seat_where_the_session_has_one() {
 
 #[test]
 fn the_watched_descriptor_is_readable_when_logind_said_something() {
-    let bus = Bus::start("compositor-logind");
+    let bus = system_bus();
     let fake = FakeLogind::start(&bus, Keeping::default());
     let mut logind = session(&bus);
     let watched = logind.watch().expect("the socket");
@@ -439,7 +443,7 @@ fn the_watched_descriptor_is_readable_when_logind_said_something() {
 
 #[test]
 fn a_stranger_s_flood_is_discarded_and_logind_s_word_after_it_kept() {
-    let bus = Bus::start("compositor-logind");
+    let bus = flooded_system_bus();
     let fake = FakeLogind::start(
         &bus,
         Keeping {
@@ -476,7 +480,7 @@ fn a_stranger_s_flood_is_discarded_and_logind_s_word_after_it_kept() {
 
 #[test]
 fn logind_s_own_word_past_the_connection_s_bound_ends_the_session_said() {
-    let bus = Bus::start("compositor-logind");
+    let bus = flooded_system_bus();
     let _fake = FakeLogind::start(
         &bus,
         Keeping {
@@ -501,7 +505,7 @@ fn logind_s_own_word_past_the_connection_s_bound_ends_the_session_said() {
 
 #[test]
 fn an_answer_of_another_shape_than_its_method_s_is_refused() {
-    let bus = Bus::start("compositor-logind");
+    let bus = system_bus();
     for (misanswered, asked, method) in [
         (
             ("GetSession", Misanswer::Empty),
@@ -563,17 +567,26 @@ fn an_answer_of_another_shape_than_its_method_s_is_refused() {
 
 #[test]
 fn a_bus_gone_is_said_when_the_changes_are_read() {
-    let mut bus = Bus::start("compositor-logind");
+    let mut bus = system_bus();
     let _fake = FakeLogind::start(&bus, Keeping::default());
     let mut logind = session(&bus);
+    let watched = logind.watch().expect("the socket");
     bus.stop();
+    // The bus's end is closed once no process holds it: a child another
+    // test of this binary forks holds every descriptor of the test's
+    // process until its exec (CONTRIBUTING.md §5d rule 36), so the hang-up
+    // is waited for, an event, before the changes are read.
+    assert!(
+        atomos_testkit::peers::readable(&watched, Timeout::Answer),
+        "the bus's hang-up came"
+    );
     let refused = logind.changes().expect_err("the bus gone");
     assert!(matches!(refused, Error::Read(_)), "{refused:?}");
 }
 
 #[test]
 fn a_lock_an_unlock_and_sleep_are_read_from_logind_alone() {
-    let bus = Bus::start("compositor-logind");
+    let bus = system_bus();
     let fake = FakeLogind::start(&bus, Keeping::default());
     let mut logind = session(&bus);
     fake.say(Say::Lock);
@@ -629,7 +642,7 @@ fn a_lock_an_unlock_and_sleep_are_read_from_logind_alone() {
 
 #[test]
 fn an_inhibitor_of_sleep_is_a_descriptor_held_until_it_is_closed() {
-    let bus = Bus::start("compositor-logind");
+    let bus = system_bus();
     let fake = FakeLogind::start(&bus, Keeping::default());
     let mut logind = session(&bus);
     let inhibitor = logind.inhibit_sleep().expect("an inhibitor");
@@ -686,7 +699,7 @@ fn an_inhibitor_of_sleep_is_a_descriptor_held_until_it_is_closed() {
 
 #[test]
 fn an_inhibitor_refused_as_a_sleep_runs_says_the_sleep() {
-    let bus = Bus::start("compositor-logind");
+    let bus = system_bus();
     let _fake = FakeLogind::start(
         &bus,
         Keeping {
@@ -706,7 +719,7 @@ fn an_inhibitor_refused_as_a_sleep_runs_says_the_sleep() {
 
 #[test]
 fn whether_the_session_is_locked_is_told_to_logind() {
-    let bus = Bus::start("compositor-logind");
+    let bus = system_bus();
     let fake = FakeLogind::start(&bus, Keeping::default());
     let mut logind = session(&bus);
     logind.set_locked_hint(true).expect("told");

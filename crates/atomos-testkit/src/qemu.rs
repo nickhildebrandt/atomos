@@ -419,7 +419,7 @@ impl Machine {
         // nobody connected, QEMU takes what the machine says as written, and
         // the file has it all either way.
         let tpm = described.tpm.as_ref().map(emulated);
-        let mut guest = Command::new(QEMU)
+        let mut guest = crate::run::command(QEMU)
             .args(&prepared.arguments)
             .current_dir(&described.directory)
             .spawn()
@@ -761,10 +761,9 @@ pub fn manufactured(workspace: &Path) -> Tpm {
 /// `tpm` manufactured, as [`manufactured`] says.
 fn manufacture(tpm: &Tpm) {
     tpm.readied().expect("a writable workspace");
-    let setup = Command::new(SWTPM_SETUP)
+    let setup = crate::run::cleared(SWTPM_SETUP)
         .args(tpm.manufacture())
         .current_dir(tpm.directory())
-        .env_clear()
         .envs(MANUFACTURING_ENVIRONMENT)
         .stdin(Stdio::null())
         .stdout(Stdio::null())
@@ -814,7 +813,7 @@ fn logged(tpm: &Tpm) -> std::fs::File {
 fn emulated(tpm: &Tpm) -> Child {
     manufacture(tpm);
     let listening = tpm.listening().expect("a writable workspace");
-    Command::new(SWTPM)
+    crate::run::command(SWTPM)
         .args(tpm.emulator())
         .current_dir(tpm.directory())
         .stdin(Stdio::from(std::os::fd::OwnedFd::from(listening)))
@@ -848,7 +847,7 @@ impl Served {
         for socket in tpm.served_sockets() {
             let _ = std::fs::remove_file(socket);
         }
-        let process = Command::new(SWTPM)
+        let process = crate::run::command(SWTPM)
             .args(tpm.served())
             .current_dir(tpm.directory())
             .stdin(Stdio::null())
@@ -868,7 +867,7 @@ impl Served {
     /// `program` of `tpm2-tools`, to ask it, started in its directory.
     #[must_use]
     pub fn tool(&self, program: &str) -> Command {
-        let mut tool = Command::new(program);
+        let mut tool = crate::run::command(program);
         tool.current_dir(self.tpm.directory())
             .env("TPM2TOOLS_TCTI", self.tpm.served_by());
         tool
@@ -1329,7 +1328,7 @@ mod tests {
     #[test]
     fn a_program_waited_for_ends_or_is_stopped_once_its_patience_is_spent() {
         let started = |program: &str, arguments: &[&str]| {
-            std::process::Command::new(program)
+            crate::run::command(program)
                 .args(arguments)
                 .spawn()
                 .expect("it runs")
@@ -1352,7 +1351,7 @@ mod tests {
     /// asked for its list of tests -- standing for a QEMU that ended before
     /// it opened anything: ended, and not yet reaped.
     fn ended_at_once() -> std::process::Child {
-        let child = std::process::Command::new(std::env::current_exe().expect("this binary"))
+        let child = crate::run::command(std::env::current_exe().expect("this binary"))
             .arg("--list")
             .stdout(std::process::Stdio::null())
             .spawn()

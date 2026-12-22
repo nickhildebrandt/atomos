@@ -22,6 +22,9 @@ thiserror = { workspace = true }
 [dev-dependencies]
 # An error a test reports, said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
+# The one way a test starts a program, atomos_testkit::run::command: no
+# bus of the machine's reaches it (CONTRIBUTING.md §7).
+atomos-testkit = { workspace = true }
 proptest = { workspace = true }
 
 [lints]

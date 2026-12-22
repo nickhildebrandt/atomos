@@ -14,11 +14,10 @@
 //! the keyring's tests were refused every run (measurement 0170).
 //!
 //! **The ways, and when each is the one.** A server that says it listens
-//! -- `dbus-daemon`'s `--print-address`, read by [`crate::bus`] -- is
-//! waited for by that word, an event. A socket the test binds and listens
-//! on itself and hands the server -- the machine's TPM, given `swtpm` as
-//! its standard input (`atomos_qemu::tpm::Tpm::listening`) -- needs no
-//! wait. For a server that says nothing and binds by itself -- Weston,
+//! -- a unit's `READY=1` -- is waited for by that word, an event. A socket
+//! the test binds and listens on itself and hands the server -- the test's
+//! bus ([`crate::bus`]), the machine's TPM, given `swtpm` as its standard
+//! input (`atomos_qemu::tpm::Tpm::listening`) -- needs no wait. For a server that says nothing and binds by itself -- Weston,
 //! `swtpm` serving a tool -- [`accepts`] asks the kernel: a connection to
 //! the socket is accepted into its backlog once, and only once, it
 //! listens. The connection is closed at once; each of those servers takes

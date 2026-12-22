@@ -17,7 +17,10 @@ category counted on the program's own time -- the clock less what its
 main thread waited for a processor -- ends the program's whole process
 group at its end, and says how the time went. So the reading finds:
 
-- *STARTED*: `Command::new` handed a program of the workspace -- Cargo's
+- *STARTED*: a command made for a program of the workspace --
+  `atomos_testkit::run::command` or `run::cleared`, the one way a test
+  makes one, or std's `Command::new`, which a product says why it calls --
+  handed Cargo's
   `env!("CARGO_BIN_EXE_<name>")`, the acceptance tests' copy of `atomos`
   (`released::alone()`), or a `let`, `const` or `static` of the file bound
   to either, a `Path::new` around it included.
@@ -46,7 +49,7 @@ PROGRAM = r"(?:env!\s*\(\s*\"CARGO_BIN_EXE_[^\"]+\"\s*\)|\breleased\s*::\s*alone
 BOUND = re.compile(
     r"\b(?:let|const|static)\s+(?:mut\s+)?(\w+)\s*(?::[^=;]*)?=\s*"
     r"(?:(?:std\s*::\s*path\s*::\s*)?Path\s*::\s*new\s*\(\s*)?" + PROGRAM)
-STARTED = re.compile(r"\bCommand\s*::\s*new\s*\(\s*&?\s*(?:(?:\w+\s*::\s*)*?(" + PROGRAM
+STARTED = re.compile(r"\b(?:Command\s*::\s*new|run\s*::\s*(?:command|cleared))\s*\(\s*&?\s*(?:(?:\w+\s*::\s*)*?(" + PROGRAM
                      + r")|(?:\w+\s*::\s*)*(\w+)\b(?!\s*::))")
 
 
@@ -72,10 +75,16 @@ FIXED = [
     ("const DAEMON: &str = env!(\"CARGO_BIN_EXE_atomos-testd\");\nfn f() {\n    Command::new(DAEMON).spawn();\n}", [3]),
     ("let program = std::path::Path::new(env!(\"CARGO_BIN_EXE_x\"));\nlet c = Command::new(&program);", [2]),
     ("let atomos = released::alone();\nCommand::new(atomos)", [2]),
+    # Through the testkit's one way to make a command, a path before it or
+    # none.
+    ("let child = atomos_testkit::run::command(env!(\"CARGO_BIN_EXE_x\"))\n    .spawn();", [1]),
+    ("const DAEMON: &str = env!(\"CARGO_BIN_EXE_t\");\nrun::cleared(DAEMON).spawn();", [2]),
+    ("crate::run::command(released::alone())", [1]),
     # Through Run, or another program given the path: no start of its own.
     ("let out = Run::new(env!(\"CARGO_BIN_EXE_atomos\")).output();", []),
     ("let linked = atomos_testkit::linked::read(env!(\"CARGO_BIN_EXE_atomos\"));", []),
     ("Command::new(\"/usr/bin/ldd\").arg(env!(\"CARGO_BIN_EXE_atomos\"))", []),
+    ("atomos_testkit::run::command(\"/usr/bin/ldd\").arg(env!(\"CARGO_BIN_EXE_atomos\"))", []),
     ("const DAEMON: &str = env!(\"CARGO_BIN_EXE_t\");\nCommand::new(UNSHARE).arg(DAEMON)", []),
     # A name bound to something else, and a start a comment shows.
     ("let program = \"/bin/true\";\nCommand::new(program)", []),

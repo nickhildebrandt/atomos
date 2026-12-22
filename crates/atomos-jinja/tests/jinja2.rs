@@ -29,7 +29,7 @@
 
 use std::io::Write as _;
 use std::panic::{AssertUnwindSafe, catch_unwind};
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 
 use atomos_jinja::{Environment, Value};
 
@@ -588,7 +588,7 @@ fn every_character_reference_unescapes_as_jinja2_reads_it() {
 
 /// What a Python program prints.
 fn python_says(program: &str) -> String {
-    let output = Command::new("python3")
+    let output = atomos_testkit::run::command("python3")
         .args(["-c", program])
         .output()
         .unwrap_or_else(|error| panic!("python3: {}", atomos_error::said(&error)));
@@ -612,7 +612,7 @@ for line in sys.stdin:
         answer = {'error': type(error).__name__}
     print(json.dumps(answer))
 ";
-    let mut python = Command::new("python3")
+    let mut python = atomos_testkit::run::command("python3")
         .args(["-W", "ignore::SyntaxWarning", "-c", PROGRAM])
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())

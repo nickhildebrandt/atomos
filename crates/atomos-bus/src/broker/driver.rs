@@ -22,8 +22,14 @@
 //!   `BecomeMonitor`'s, and that is whoever the bus lets monitor it
 //!   ([`super::Monitoring`]).
 //! - `StartServiceByName` and `UpdateActivationEnvironment` wait for the
-//!   bus's activation through systemd (M22.39): a name nobody owns is
-//!   `ServiceUnknown`, as a name no service file names is.
+//!   bus's activation through systemd (M22.39): until then no name is
+//!   activatable, and `StartServiceByName` answers every name
+//!   `ServiceUnknown`, one owned and one that is no name among them, as
+//!   `dbus-daemon` 1.16 answers a name no service file names: it looks for
+//!   the name's activation before its owner, and reads no name's syntax
+//!   (the differential tests found the bus answering an owned name
+//!   `ALREADY_RUNNING`, and one that is no name `InvalidArgs`,
+//!   2026-12-22).
 //! - `ReloadConfig` answers, there being no configuration yet to reload:
 //!   the broker's policy comes with its launcher (M22.37).
 //! - `RequestName` is held to the bus's ownership policy
@@ -68,9 +74,6 @@ const INTERFACES: [&str; 1] = [MONITORING];
 /// property lists: it writes every header anew, without a field the spec
 /// does not name, and with the sender it knows.
 const FEATURES: [&str; 1] = ["HeaderFiltering"];
-
-/// `StartServiceByName`'s answer for a name that has an owner already.
-const ALREADY_RUNNING: u32 = 2;
 
 /// A method's refusal: the error's name, and what it says.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -248,14 +251,13 @@ impl Broker {
             }
             "StartServiceByName" => {
                 arguments(call, "su")?;
-                let name = text(call, 0);
-                match self.owner(&name)? {
-                    Some(_) => values(vec![Value::Uint32(ALREADY_RUNNING)]),
-                    None => Err(Refusal::new(
-                        "org.freedesktop.DBus.Error.ServiceUnknown",
-                        format!("the name {name} has no owner and is not activatable"),
-                    )),
-                }
+                Err(Refusal::new(
+                    "org.freedesktop.DBus.Error.ServiceUnknown",
+                    format!(
+                        "the name {:?} is not activatable: the bus starts no service",
+                        text(call, 0)
+                    ),
+                ))
             }
             "UpdateActivationEnvironment" => {
                 arguments(call, "a{ss}")?;

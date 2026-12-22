@@ -259,8 +259,6 @@ fn a_share_no_memory_is_or_more_kept_than_held_is_refused() {
 /// or the template it is of: every setting it prints of each, by the unit's
 /// name.
 fn as_systemd_reads(units: &[(&str, Bounded<'_>)]) -> BTreeMap<String, BTreeMap<String, String>> {
-    use std::process::Command;
-
     let temporary = tempfile::Builder::new()
         .prefix("atomos-bounded-")
         .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
@@ -293,7 +291,7 @@ fn as_systemd_reads(units: &[(&str, Bounded<'_>)]) -> BTreeMap<String, BTreeMap<
     )
     .expect("the target");
 
-    let out = Command::new("/usr/lib/systemd/systemd")
+    let out = atomos_testkit::run::command("/usr/lib/systemd/systemd")
         .args([
             "--test",
             "--system",

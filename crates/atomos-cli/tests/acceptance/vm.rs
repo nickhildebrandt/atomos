@@ -5,7 +5,6 @@
 //! filesystems and disks, its pool, and its disk in each format.
 
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 use atomos_qemu::machine::{self, Disk};
 use atomos_testkit::qemu::{Machine, bench, booted_from, described, plain};
@@ -129,7 +128,7 @@ pub(crate) fn filesystem(at: &Path, name: &str, command: &[&str]) -> PathBuf {
     std::fs::File::create(&file)
         .and_then(|made| made.set_len(128 << 20))
         .expect("a file for the filesystem");
-    let made = Command::new(command[0])
+    let made = atomos_testkit::run::command(command[0])
         .args(&command[1..])
         .arg(&file)
         .output()
@@ -281,7 +280,7 @@ pub(crate) fn root_logs_in(machine: &Machine, port: u16, key: &Path) {
 
 /// The common name of the certificate at `path`, as `openssl` reads it.
 pub(crate) fn common_name(path: &str) -> String {
-    let subject = Command::new("openssl")
+    let subject = atomos_testkit::run::command("openssl")
         .args([
             "x509",
             "-noout",
@@ -469,7 +468,7 @@ pub(crate) fn written_in_each_format_and_booted(at: &Path, sector: atomos_image:
 /// compared with each other: each write draws its members' GUIDs (Q-543).
 fn read_back_by_qemu(disk: &Path, format: &str) {
     let qemu_img = |arguments: &[&std::ffi::OsStr]| {
-        let out = Command::new("qemu-img")
+        let out = atomos_testkit::run::command("qemu-img")
             .args(arguments)
             .output()
             .expect("qemu-img runs");

@@ -12,7 +12,7 @@
 
 use std::io::{Read, Write as _};
 use std::net::{Ipv4Addr, TcpListener};
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
@@ -178,7 +178,7 @@ fn updates(message: &[u8]) -> Vec<Record> {
 /// `nsupdate` sending the update this crate sends, by TCP, to `server`;
 /// whether it believed the answer.
 fn nsupdate(server: &Server) -> std::process::Output {
-    let mut child = Command::new("nsupdate")
+    let mut child = atomos_testkit::run::command("nsupdate")
         .args([
             "-v",
             "-y",

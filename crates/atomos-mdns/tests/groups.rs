@@ -13,7 +13,6 @@
 mod common;
 
 use std::net::{Ipv4Addr, SocketAddr, UdpSocket};
-use std::process::Command;
 use std::time::Instant;
 
 use atomos_dns::message::{Message, TYPE_PTR};
@@ -123,7 +122,7 @@ fn every_card_is_asked_by_both_families_and_each_answers() {
         inside();
         return;
     }
-    let out = Command::new("timeout")
+    let out = atomos_testkit::run::command("timeout")
         .arg(Timeout::Start.duration().as_secs().to_string())
         .args(["unshare", "--user", "--map-root-user", "--net"])
         .arg(std::env::current_exe().expect("the test's own binary"))
@@ -154,7 +153,7 @@ fn every_card_is_asked_by_both_families_and_each_answers() {
 /// at the port of mDNS -- the namespace's own -- which must find all four.
 fn inside() {
     let run = |arguments: &[&str]| {
-        let out = Command::new("ip")
+        let out = atomos_testkit::run::command("ip")
             .args(arguments)
             .env("PATH", "/usr/sbin:/usr/bin:/sbin:/bin")
             .output()

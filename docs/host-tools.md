@@ -51,7 +51,7 @@ The stages are named as `cargo xtask ci --list` names them, or by a group: `all`
 | `valgrind` | Debian 13's | tests | memcheck, which the graphics crate's foreign calls run under (decision 0113) |
 | `xkb-data` | Debian 13's | tests | XKB's data, which the compositor's keymaps are compiled from (block D-3) |
 | `weston` | Debian 13's | tests | the headless compositor the atomos Desktop's UI tests draw on (decision 0104) |
-| `dbus-daemon` | Debian 13's | tests | the bus the atomos Desktop's UI tests register on (decision 0104) |
+| `dbus-daemon` | Debian 13's | tests | Debian's reference broker, the oracle atomos-bus's differential tests hold the broker to (decision 0228); every other test meets atomos's own broker |
 | `fonts-dejavu-core` | Debian 13's | tests | the one font family the UI tests' reference pictures are drawn in (decision 0104) |
 | `adwaita-icon-theme` | Debian 13's | tests | the icons the UI tests' reference pictures show (decision 0104) |
 | `gettext` | Debian 13's | tests | msgfmt, the oracle of atomos-gettext (decision 0105) |

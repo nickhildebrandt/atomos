@@ -24,6 +24,12 @@
 //! A target may name variables of its own ([`Harness::environment`]):
 //! they are written last, and so replace any of the above of the same
 //! name, the display's session bus or the settings schemas among them.
+//!
+//! The display gives no system bus: its address is the testkit's closed
+//! one. A target whose app is a system service's client, or whose fakes
+//! play one -- polkitd, localed, timedated, accountsservice -- asks for a
+//! system bus of the run's own ([`Harness::system_bus`]), configured as
+//! the machine's is: only the names it lists may be owned on it.
 
 use std::ffi::OsString;
 use std::io;
@@ -32,6 +38,7 @@ use std::process::{Child, ExitCode, ExitStatus};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use atomos_testkit::bus::{self, Bus, Configuration};
 use atomos_testkit::run::orphanless;
 use atomos_testkit::timeout::Timeout;
 use gtk::prelude::*;
@@ -141,6 +148,7 @@ pub struct Harness {
     schemas: Option<PathBuf>,
     data: Vec<PathBuf>,
     environment: Vec<(OsString, OsString)>,
+    system: Option<Configuration>,
 }
 
 impl Harness {
@@ -152,7 +160,18 @@ impl Harness {
             schemas: None,
             data: Vec::new(),
             environment: Vec::new(),
+            system: None,
         }
+    }
+
+    /// A system bus of the run's own, as `configuration` says, in place of
+    /// the closed address the display gives: started with the display and
+    /// stopped with it, its address the tests' process's
+    /// `DBUS_SYSTEM_BUS_ADDRESS`.
+    #[must_use]
+    pub fn system_bus(mut self, configuration: Configuration) -> Self {
+        self.system = Some(configuration);
+        self
     }
 
     /// The directory of compiled settings schemas the tests' process looks
@@ -220,18 +239,24 @@ impl Harness {
             return Ok(conclusion.exit_code());
         }
         let display = Display::start()?;
+        let system = self
+            .system
+            .clone()
+            .map(|configuration| Bus::configured("display-system", configuration));
         // The display ends however the tests did -- passed, failed, late or
         // never started -- and what it could not take away is said; where
         // the tests' run went wrong as well, that is said first.
-        let code = self.ran(&display).and_then(exit_code);
+        let code = self.ran(&display, system.as_ref()).and_then(exit_code);
+        drop(system);
         let ended = display.end().map_err(Error::End);
         let code = code?;
         ended?;
         Ok(code)
     }
 
-    /// Starts the test binary again on `display`, and waits for it to end.
-    fn ran(&self, display: &Display) -> Result<ExitStatus, Error> {
+    /// Starts the test binary again on `display`, with `system` as its
+    /// system bus where the target asked for one, and waits for it to end.
+    fn ran(&self, display: &Display, system: Option<&Bus>) -> Result<ExitStatus, Error> {
         let binary = std::env::current_exe().map_err(Error::Binary)?;
         // Under setpriv too: a harness killed past its deadline takes the
         // test process with it, as it takes the display.
@@ -241,6 +266,7 @@ impl Harness {
             .env_clear()
             .envs(kept(std::env::vars_os()))
             .envs(display.environment())
+            .envs(system.map(|bus| (bus::SYSTEM_BUS, bus.address())))
             .env(CHILD, "1");
         if let Some(schemas) = &self.schemas {
             command.env("GSETTINGS_SCHEMA_DIR", schemas);
@@ -349,7 +375,7 @@ fn kept(
 #[cfg(test)]
 mod tests {
     use std::ffi::OsString;
-    use std::process::{Command, ExitCode};
+    use std::process::ExitCode;
     use std::time::Duration;
 
     use super::{
@@ -464,7 +490,7 @@ mod tests {
 
     #[test]
     fn a_child_that_ends_in_time_is_waited_for_and_its_code_is_the_run_s() {
-        let mut child = Command::new("/usr/bin/sh")
+        let mut child = atomos_testkit::run::command("/usr/bin/sh")
             .args(["-c", "exit 3"])
             .spawn()
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
@@ -480,7 +506,7 @@ mod tests {
 
     #[test]
     fn a_child_that_does_not_end_in_time_is_killed() {
-        let mut child = Command::new("/usr/bin/sleep")
+        let mut child = atomos_testkit::run::command("/usr/bin/sleep")
             .arg("600")
             .spawn()
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));

@@ -435,7 +435,7 @@ fn fontconfig_configured(fc_cache: &str) -> (String, i32, String) {
          echo \"used: $before before, $(du -sb /var/log | cut -f1) after\"",
         stand_in.display()
     );
-    let out = std::process::Command::new("unshare")
+    let out = atomos_testkit::run::command("unshare")
         .args(["--user", "--map-root-user", "--mount", "sh", "-c", &script])
         .output()
         .expect("unshare runs");

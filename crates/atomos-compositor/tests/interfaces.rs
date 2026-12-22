@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The privileged interfaces on a bus of the test's own (Debian's
-//! `dbus-daemon`, which hands over a sender's pidfd), answering a client of
+//! The privileged interfaces on a bus of the test's own (atomos's broker,
+//! which hands over a sender's pidfd), answering a client of
 //! the test: a picture of the headless screen taken for a caller in a unit
 //! allowed and its flash shown, every refusal -- a caller outside the
 //! units, a unit transient or read from outside `/usr`, no manager, a
@@ -313,10 +313,13 @@ fn passed_on(client: &mut Connection) {
         .expect("the bus answers");
 }
 
-/// That the bus passes on a reply nobody asked for -- which a session bus's
-/// policy lets through -- so that a test of a forged answer passed over
-/// tests the compositor, not the bus.
-fn a_reply_nobody_asked_for_arrives(place: &Place) {
+/// That the bus drops a reply nobody asked for, as atomos's broker does on
+/// every bus where `dbus-daemon`'s session policy passes it on: a forged
+/// answer never reaches the compositor, the bus the first to stop it. What
+/// the compositor does with one that came all the same -- passed over
+/// unless it is of the connection asked -- its own tests hold
+/// (`interfaces::tests`).
+fn the_bus_drops_a_reply_nobody_asked_for(place: &Place) {
     let mut forger = place.client();
     let mut receiver = place.client();
     let receiving = receiver.unique_name().to_string();
@@ -327,15 +330,14 @@ fn a_reply_nobody_asked_for_arrives(place: &Place) {
         .expect("a question nobody asked");
     let unasked = Message::method_return(&question).expect("an answer");
     let _sent = forger.send(&unasked, PATIENCE).expect("sent");
+    // The bus routed the reply before it answered the forger; the
+    // receiver's own answer then comes behind it, had it been passed on.
     passed_on(&mut forger);
-    let start = Instant::now();
-    while answered(&mut receiver, NonZeroU32::MIN).is_none() {
-        assert!(
-            start.elapsed() < PATIENCE,
-            "the bus passed on no reply nobody asked for"
-        );
-        thread::sleep(Duration::from_millis(1));
-    }
+    passed_on(&mut receiver);
+    assert!(
+        answered(&mut receiver, NonZeroU32::MIN).is_none(),
+        "the bus passed on a reply nobody asked for"
+    );
 }
 
 /// A call of `member` of `interface` at `path`, with `body`.
@@ -883,7 +885,7 @@ fn an_answer_of_another_connection_with_the_question_s_serial_is_passed_over() {
     // serial the compositor's question may have, as an error: were any of
     // them taken for the bus's, the call would be refused as untold.
     let mut place = Place::in_unit(&OTHER);
-    a_reply_nobody_asked_for_arrives(&place);
+    the_bus_drops_a_reply_nobody_asked_for(&place);
     let mut forger = place.client();
     let compositor = forger
         .name_owner(NAME, PATIENCE)
@@ -999,7 +1001,7 @@ fn an_answer_of_another_connection_to_the_manager_s_question_is_passed_over() {
         }),
     );
     place.manager().answering = false;
-    a_reply_nobody_asked_for_arrives(&place);
+    the_bus_drops_a_reply_nobody_asked_for(&place);
     let at_us = now_us().expect("the clock");
     let serial = place.client.send(&screen(false), PATIENCE).expect("sent");
     let question = place.manager_asked(at_us);

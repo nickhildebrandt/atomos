@@ -975,7 +975,7 @@ fn fcitx5_started(socket: UnixStream, home: &Path) -> std::process::Child {
     // It runs within its category's bound, the namespaces' first process
     // ended with it.
     let bound = Timeout::Start.duration().as_secs().to_string();
-    std::process::Command::new("unshare")
+    atomos_testkit::run::command("unshare")
         .args([
             "--user",
             "--map-root-user",

@@ -5,7 +5,6 @@
 //! screen.
 
 use std::path::{Path, PathBuf};
-use std::process::Command;
 use std::time::Duration;
 
 use atomos_testkit::listening::{self, Transport};
@@ -197,7 +196,7 @@ impl Secure {
     pub(crate) fn start(directory: &Path, beside: &Path) -> Self {
         let key = beside.join("secure-key.pem");
         let certificate = beside.join("secure-certificate.pem");
-        let made = Command::new("openssl")
+        let made = atomos_testkit::run::command("openssl")
             .args(["req", "-x509", "-newkey", "ec", "-pkeyopt"])
             .args(["ec_paramgen_curve:prime256v1", "-nodes", "-days", "1"])
             .args([
@@ -229,7 +228,7 @@ impl Secure {
         let (server, port) = listening::started(
             Transport::Tcp,
             |port| {
-                Command::new("openssl")
+                atomos_testkit::run::command("openssl")
                     .args(["s_server", "-WWW", "-accept"])
                     .arg(format!("127.0.0.1:{port}"))
                     .arg("-cert")

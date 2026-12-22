@@ -180,7 +180,7 @@ mod tests {
         let (mut server, port) = listening::started(
             Transport::Tcp,
             |port| {
-                std::process::Command::new("busybox")
+                atomos_testkit::run::command("busybox")
                     .args(["httpd", "-f", "-p", &format!("127.0.0.1:{port}"), "-h"])
                     .arg(root)
                     .spawn()
@@ -193,7 +193,7 @@ mod tests {
             let resolve = format!("wiki.example:{port}:127.0.0.1");
             let url = format!("http://wiki.example:{port}{path}");
             let argv = curl_asking(&resolve, "5", None, &url);
-            let out = std::process::Command::new(argv[0])
+            let out = atomos_testkit::run::command(argv[0])
                 .args(&argv[1..])
                 .output()
                 .expect("curl runs");

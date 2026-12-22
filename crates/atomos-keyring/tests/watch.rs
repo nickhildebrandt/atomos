@@ -21,11 +21,21 @@ use atomos_keyring::issue::{self, Issued};
 use atomos_keyring::periods::Periods;
 use atomos_keyring::watch::Watch;
 use atomos_secret::SecretBox;
+use atomos_testkit::bus::Configuration;
 use atomos_testkit::timeout::Timeout;
 use atomos_vault::Vault;
 use atomos_vault::authority::{ENTRY, Root, SERVERS_CERTIFICATE, SERVERS_KEY};
 
 use common::Bus;
+
+/// The system bus, of the test's own, named after `topic`: its policy lets
+/// the test alone own systemd's name, as an image's lets systemd.
+fn systemd_s_bus(topic: &str) -> Bus {
+    Bus::configured(
+        topic,
+        Configuration::system().owning("org.freedesktop.systemd1"),
+    )
+}
 
 /// What the watch says, each line as the keyring writes it to the journal.
 fn lines(said: Vec<(Priority, String)>) -> Vec<String> {
@@ -40,11 +50,12 @@ const PATIENCE: Duration = Timeout::Answer.duration();
 /// A day.
 const DAY: u64 = 24 * 60 * 60;
 
-/// The bus of a watch that has no unit to restart: one nothing listens at,
+/// The bus of a watch that has no unit to restart: the testkit's closed
+/// address, which nothing can listen at,
 /// so that a restart asked by mistake is refused at once rather than put to
 /// the systemd of the machine the test runs on, which the watch's client
 /// reaches where it is named no bus (CONTRIBUTING §7, decision 0150).
-const NO_BUS: &str = "unix:path=/nonexistent/atomos-keyring-test-bus";
+const NO_BUS: &str = atomos_testkit::bus::CLOSED;
 
 /// `days` after `from`.
 fn after(from: SystemTime, days: u64) -> SystemTime {
@@ -143,7 +154,7 @@ fn given(issued: &RwLock<Issued>) -> (openssl::x509::X509, Vec<u8>) {
 
 #[test]
 fn the_intermediate_is_issued_again_before_it_ends_and_its_units_restarted() {
-    let bus = Bus::start("watch-renewed");
+    let bus = systemd_s_bus("watch-renewed");
     let made = SystemTime::now();
     let (vault, root) = vault_with_root(made);
     let issued = Arc::new(RwLock::new(
@@ -293,7 +304,7 @@ fn a_machine_given_nothing_of_the_ca_s_is_not_watched() {
 
 #[test]
 fn the_long_run_s_periods_issue_again_within_the_hour_and_not_before() {
-    let bus = Bus::start("watch-short");
+    let bus = systemd_s_bus("watch-short");
     let made = SystemTime::now();
     let (vault, _) = vault_with_root(made);
     let lasting = |vault: &Vault| {
@@ -339,7 +350,7 @@ fn an_intermediate_issued_by_a_clock_since_set_back_is_issued_again_and_its_unit
     // The long run's router (measurement 0108): its clock ran hours ahead
     // between two of chrony's starts, issued by it, and was stepped back --
     // and every client found what it served not yet valid.
-    let bus = Bus::start("watch-set-back");
+    let bus = systemd_s_bus("watch-set-back");
     let (restarted, restarts) = mpsc::channel();
     systemd(&bus, restarted);
     let set = SystemTime::now();
@@ -498,7 +509,7 @@ fn a_pair_member_given_a_kept_certificate_is_issued_another_at_the_next_look_and
 
     use atomos_keyring::runtime::{Kept, Place};
 
-    let bus = Bus::start("watch-kept");
+    let bus = systemd_s_bus("watch-kept");
     let made = SystemTime::now();
     let passphrase: SecretBox<str> = SecretBox::new(Box::from("a long passphrase"));
     let (vault, table, certificate) = a_member(&passphrase, made);
@@ -605,7 +616,7 @@ fn a_pair_member_s_certificate_issued_again_that_cannot_be_kept_or_restarted_is_
 
     use atomos_keyring::runtime::{FILE, Kept, Place};
 
-    let bus = Bus::start("watch-unkept");
+    let bus = systemd_s_bus("watch-unkept");
     let made = SystemTime::now();
     let passphrase: SecretBox<str> = SecretBox::new(Box::from("a long passphrase"));
     let (vault, table, certificate) = a_member(&passphrase, made);

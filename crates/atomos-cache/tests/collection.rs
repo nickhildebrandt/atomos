@@ -1192,7 +1192,7 @@ fn a_collection_killed_midway_leaves_every_entry_whole_or_gone() {
         .map(|key| ("steps", key.as_str()))
         .collect();
     cache.register(&Anchor::File(record), &reached, Registration::Replacing);
-    let mut child = std::process::Command::new(std::env::current_exe().expect("this test"))
+    let mut child = atomos_testkit::run::command(std::env::current_exe().expect("this test"))
         .args([
             "--exact",
             "a_collection_killed_midway_leaves_every_entry_whole_or_gone",

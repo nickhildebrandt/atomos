@@ -5,7 +5,6 @@
 //! byte for byte to `msgfmt`'s, the oracle.
 
 use std::fmt::Write as _;
-use std::process::Command;
 
 use atomos_gettext::{Catalogue, read};
 
@@ -261,7 +260,7 @@ fn the_mo_file_is_msgfmt_s_byte_for_byte() {
         let po = directory.path().join(format!("{index}.po"));
         let mo = directory.path().join(format!("{index}.mo"));
         std::fs::write(&po, case).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-        let status = Command::new("msgfmt")
+        let status = atomos_testkit::run::command("msgfmt")
             .arg("--output-file")
             .arg(&mo)
             .arg(&po)

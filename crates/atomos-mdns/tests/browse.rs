@@ -12,7 +12,6 @@
 mod common;
 
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, UdpSocket};
-use std::process::Command;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -359,7 +358,7 @@ fn is_alone(name: &str) -> bool {
 /// The test `name` run again, alone, in a process of its own, which it
 /// must pass.
 fn run_alone(name: &str) {
-    let out = Command::new("timeout")
+    let out = atomos_testkit::run::command("timeout")
         .arg(Timeout::Start.duration().as_secs().to_string())
         .arg(std::env::current_exe().expect("the test's own binary"))
         .args(["--exact", name, "--nocapture", "--test-threads=1"])

@@ -9,7 +9,7 @@ use proptest::prelude::*;
 /// What dpkg says of two versions.
 fn dpkgs(one: &str, other: &str) -> Ordering {
     let holds = |relation: &str| {
-        std::process::Command::new("dpkg")
+        atomos_testkit::run::command("dpkg")
             .args(["--compare-versions", one, relation, other])
             .status()
             .expect("dpkg runs")

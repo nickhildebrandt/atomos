@@ -182,7 +182,7 @@ fn systemd_tmpfiles_reads_the_owners_of_the_kept_places() {
         }
         std::fs::write(root.join("etc/passwd"), accounts).expect("written");
         std::fs::write(root.join("etc/group"), groups).expect("written");
-        std::process::Command::new("systemd-tmpfiles")
+        atomos_testkit::run::command("systemd-tmpfiles")
             .arg(format!("--root={}", root.display()))
             .args(["--dry-run", "--create"])
             .arg(&name)

@@ -789,8 +789,6 @@ fn udf_is_laid_under_every_signature_libblkid_finds_a_filesystem_as() {
 #[test]
 #[ignore = "an oracle: needs modprobe and a Debian kernel, and the mechanism stage runs it"]
 fn modprobe_reads_the_blocklist_the_way_it_is_meant() {
-    use std::process::Command;
-
     let blocklist = text(&build("", &Nothing), BLOCKLIST);
     let temporary = tempfile::Builder::new()
         .prefix("atomos-blocklist-")
@@ -802,7 +800,7 @@ fn modprobe_reads_the_blocklist_the_way_it_is_meant() {
     let config = format!("--config={}", file.display());
 
     let modprobe = |arguments: &[&str]| {
-        let out = Command::new("/usr/sbin/modprobe")
+        let out = atomos_testkit::run::command("/usr/sbin/modprobe")
             .arg(&config)
             .args(arguments)
             .output()
@@ -829,7 +827,7 @@ fn modprobe_reads_the_blocklist_the_way_it_is_meant() {
 
     // What the running kernel has, and what depends on what.
     let release = String::from_utf8(
-        Command::new("uname")
+        atomos_testkit::run::command("uname")
             .arg("-r")
             .output()
             .expect("uname runs")

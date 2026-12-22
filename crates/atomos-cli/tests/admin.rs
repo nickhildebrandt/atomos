@@ -17,7 +17,6 @@
 mod common;
 
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 use atomos_secret::SecretBox;
 use atomos_vault::administrator::{
@@ -216,7 +215,7 @@ fn admits(at: &Path, key: &Path, name: &str) {
 
 /// `git <arguments>` in `at`: whether it succeeded, and what it said.
 fn git(at: &Path, arguments: &[&str]) -> (bool, String) {
-    let out = Command::new("git")
+    let out = atomos_testkit::run::command("git")
         .args(arguments)
         .current_dir(at)
         .env("GIT_CONFIG_NOSYSTEM", "1")
@@ -895,7 +894,7 @@ fn git_signs_with_the_renewed_key_and_ssh_keygen_verifies_the_renewal() {
     std::fs::write(at.join("renewal.sig"), armoured).expect("written");
     std::fs::write(at.join("statement"), after[0].statement()).expect("written");
     let check = |namespace: &str| {
-        let out = Command::new("ssh-keygen")
+        let out = atomos_testkit::run::command("ssh-keygen")
             .args([
                 "-Y",
                 "check-novalidate",

@@ -370,7 +370,7 @@ fn journal_held(port: u16, key: &Path) -> BTreeMap<String, bool> {
         .split_whitespace()
         .filter(|name| name.ends_with(".journal"))
     {
-        let read = std::process::Command::new("ssh")
+        let read = atomos_testkit::run::command("ssh")
             .args(["-q", "-n", "-i"])
             .arg(key)
             .args([

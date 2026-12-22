@@ -386,7 +386,7 @@ fn a_tree_that_refuses_the_hostname_says_which_file() {
 /// What `program` prints with `arguments` and `environment`, and whether it
 /// ran to the end.
 fn asked(program: &str, arguments: &[&str], environment: &[(&str, &str)]) -> (bool, String) {
-    let out = std::process::Command::new(program)
+    let out = atomos_testkit::run::command(program)
         .args(arguments)
         .envs(environment.iter().copied())
         .env("LANG", "C")

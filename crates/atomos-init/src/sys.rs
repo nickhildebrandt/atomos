@@ -459,7 +459,7 @@ mod tests {
         let console = directory.path().join("console");
         std::fs::write(&console, b"").expect("made");
         let test = std::env::current_exe().expect("this test binary");
-        let status = std::process::Command::new("/bin/sh")
+        let status = atomos_testkit::run::command("/bin/sh")
             .arg("-c")
             .arg(r#"exec 0<&- 1>&- 2>&-; exec "$0" --exact "$1" --test-threads=1 --quiet"#)
             .arg(&test)

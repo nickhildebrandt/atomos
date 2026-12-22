@@ -18,7 +18,7 @@
 use std::fs::OpenOptions;
 use std::os::unix::process::ExitStatusExt;
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command};
+use std::process::Child;
 use std::sync::{Arc, Mutex, OnceLock};
 
 use atomos_console_host::inspect::Inspection;
@@ -427,12 +427,11 @@ fn shell(terminal: &Path, directory: &Path, command: &[String], home: &Path) -> 
     } else {
         command.to_vec()
     };
-    Command::new("setsid")
+    atomos_testkit::run::cleared("setsid")
         .arg("--ctty")
         .arg("--")
         .args(&program)
         .current_dir(directory)
-        .env_clear()
         .env("PATH", "/usr/bin:/bin")
         .env("HOME", home)
         .env("TERM", "xterm-256color")

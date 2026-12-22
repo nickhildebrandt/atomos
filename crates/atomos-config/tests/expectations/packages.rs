@@ -146,7 +146,7 @@ fn the_tooling_claim_holds_on_a_list_that_names_what_is_there_and_fails_broken()
             .replace(" /run/", &format!(" {root}/run/"))
     };
     let asked = || {
-        std::process::Command::new(&argv[0])
+        atomos_testkit::run::command(&argv[0])
             .arg(&argv[1])
             .arg(rooted(&argv[2]))
             .status()
@@ -155,7 +155,7 @@ fn the_tooling_claim_holds_on_a_list_that_names_what_is_there_and_fails_broken()
     };
     let run = |script: &str| {
         assert!(
-            std::process::Command::new("sh")
+            atomos_testkit::run::command("sh")
                 .args(["-c", &rooted(script)])
                 .status()
                 .expect("sh runs")

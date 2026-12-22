@@ -5,7 +5,6 @@
 
 use std::collections::BTreeSet;
 use std::path::Path;
-use std::process::Command;
 
 use super::building::output;
 use crate::common::summary::report_line;
@@ -53,7 +52,7 @@ fn named_for(format: &str) -> (&str, &str) {
 /// The SHA-256 of a file, as `sha256sum` says; a file that is not there is
 /// said, never an empty digest.
 fn sha256_of(file: &Path) -> String {
-    let out = Command::new("sha256sum")
+    let out = atomos_testkit::run::command("sha256sum")
         .arg(file)
         .output()
         .expect("sha256sum runs");
@@ -92,7 +91,7 @@ pub(crate) fn the_rescue_shell_runs(image: &[u8], at: &Path) {
     let data_at = (name_at + named.len()).div_ceil(4) * 4;
     let shell = at.join("busybox");
     atomos_testkit::executable::write(&shell, &image[data_at..data_at + size], 0o755);
-    let out = Command::new(&shell)
+    let out = atomos_testkit::run::command(&shell)
         .args(["sh", "-c", "echo $((6 * 7))"])
         .output()
         .expect("the shell runs");
@@ -316,7 +315,7 @@ fn the_bill_s_packages_are_the_image_s(
     assert_eq!(formed, removed, "the tooling taken out formed the image");
     // The image's own list of its packages, which every claim that asked
     // dpkg asks (decision 0064): the system's packages of the bill.
-    let list = Command::new("/usr/bin/unsquashfs")
+    let list = atomos_testkit::run::command("/usr/bin/unsquashfs")
         .args(["-cat"])
         .arg(system)
         .arg(atomos_config::expectations::PACKAGE_LIST.trim_start_matches('/'))
@@ -343,7 +342,7 @@ fn the_bill_s_packages_are_the_image_s(
     );
     // And not by the list alone, which the record writes too: the program
     // of each tool taken out is not in the system.
-    let programs = Command::new("/usr/bin/unsquashfs")
+    let programs = atomos_testkit::run::command("/usr/bin/unsquashfs")
         .args(["-lc"])
         .arg(system)
         .arg("usr/bin")
@@ -502,7 +501,7 @@ fn what_atomos_laid_is_in_the_bill_as_the_image_holds_it(
         .iter()
         .map(|(path, _)| path.trim_start_matches('/'))
         .filter(|path| !path.starts_with(&format!("{PROGRAMS}/")));
-    let out = Command::new("/usr/bin/unsquashfs")
+    let out = atomos_testkit::run::command("/usr/bin/unsquashfs")
         .args(["-no-xattrs", "-quiet", "-match", "-d"])
         .arg(&unpacked)
         .arg(system)

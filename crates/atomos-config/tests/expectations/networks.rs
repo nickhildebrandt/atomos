@@ -97,7 +97,7 @@ fn the_network_is_claimed_to_wait_for_the_firewall_wherever_there_is_one() {
             ),
             0o755,
         );
-        let ran = std::process::Command::new(&argv[0])
+        let ran = atomos_testkit::run::command(&argv[0])
             .args(&argv[1..])
             .env("PATH", format!("{}:/usr/bin:/bin", stand_in.display()))
             .status()
@@ -184,7 +184,7 @@ fn a_consumer_network_is_claimed_to_serve_nothing_where_this_machine_hands_addre
             ),
             0o755,
         );
-        let ran = std::process::Command::new(&argv[0])
+        let ran = atomos_testkit::run::command(&argv[0])
             .args(&argv[1..])
             .env("PATH", format!("{}:/usr/bin:/bin", stand_in.display()))
             .status()
@@ -639,7 +639,7 @@ fn agreed(check: &Check, path: &str, mode: &str) -> bool {
          *) exit 1 ;;\nesac\n",
         0o755,
     );
-    std::process::Command::new(&argv[0])
+    atomos_testkit::run::command(&argv[0])
         .args(&argv[1..])
         .env(
             "PATH",

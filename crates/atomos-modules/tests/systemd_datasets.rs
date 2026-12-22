@@ -317,7 +317,7 @@ fn systemd_verifies_a_held_snapshot_s_mount_and_the_unit_that_takes_it() {
         files.push(file);
     }
     let argv = atomos_testkit::systemd::verify(&files);
-    let verified = std::process::Command::new(&argv[0])
+    let verified = atomos_testkit::run::command(&argv[0])
         .args(&argv[1..])
         .output()
         .expect("systemd-analyze runs");
@@ -366,7 +366,7 @@ fn systemd_verifies_a_dataset_s_mount_and_the_import_it_waits_for() {
         files.push(file);
     }
     let argv = atomos_testkit::systemd::verify(&files);
-    let verified = std::process::Command::new(&argv[0])
+    let verified = atomos_testkit::run::command(&argv[0])
         .args(&argv[1..])
         .output()
         .expect("systemd-analyze runs");

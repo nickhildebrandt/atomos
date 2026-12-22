@@ -13,7 +13,6 @@
 mod common;
 
 use std::path::Path;
-use std::process::Command;
 
 use atomos_testkit::timeout::Timeout;
 
@@ -1486,7 +1485,7 @@ fn asked_of(at: &Path, script: &str) -> bool {
             "/run/atomos-vault.kept",
             &at.join("kept").display().to_string(),
         );
-    Command::new("sh")
+    atomos_testkit::run::command("sh")
         .args(["-c", &script])
         .status()
         .expect("sh runs")

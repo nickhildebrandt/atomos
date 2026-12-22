@@ -553,10 +553,9 @@ fn every_module_of_the_running_kernel_is_read_as_modinfo_reads_it() {
     // kernel has: the same `depends`, module by module, as the step reads
     // from the image's.
     use std::io::Read as _;
-    use std::process::Command;
 
     let release = String::from_utf8(
-        Command::new("uname")
+        atomos_testkit::run::command("uname")
             .arg("-r")
             .output()
             .expect("uname runs")
@@ -572,7 +571,7 @@ fn every_module_of_the_running_kernel_is_read_as_modinfo_reads_it() {
         .collect();
     assert!(files.len() > 1000, "{} modules", files.len());
     for batch in files.chunks(500) {
-        let out = Command::new("/usr/sbin/modinfo")
+        let out = atomos_testkit::run::command("/usr/sbin/modinfo")
             .args(["-0", "-F", "depends"])
             .args(batch)
             .output()

@@ -4,8 +4,10 @@
 //! secret agent's protocol from the other end, with no NetworkManager -- and
 //! no machine's bus -- anywhere near.
 //!
-//! The bus is `dbus-daemon`, started for each test on a socket in a directory
-//! of its own; the NetworkManager is a connection that holds the name and
+//! The bus is a system bus of atomos's own broker, started for each test on a
+//! socket in a directory of its own, whose policy lets the test's
+//! NetworkManager alone own NetworkManager's name, and every connection
+//! watch it; the NetworkManager is a connection that holds the name and
 //! answers `RegisterWithCapabilities`, as NetworkManager does, and asks
 //! `GetSecrets`, as it does -- through atomos-dbus, on the test's own
 //! thread, which waits on the bus for the keyring to register before it
@@ -26,10 +28,40 @@ use atomos_dbus::value::{Array, Value};
 use atomos_keyring::networkmanager::{self, IDENTIFIER};
 use atomos_keyring::secrets::{self, Table};
 use atomos_secret::SecretBox;
+use atomos_testkit::bus::Configuration;
 use atomos_testkit::timeout::Timeout;
 use atomos_vault::Vault;
 
 use common::Bus;
+
+/// The name the test's NetworkManager holds.
+const NETWORK_MANAGER: &str = "org.freedesktop.NetworkManager";
+
+/// The system bus, of the test's own, named after `topic`: its policy lets
+/// the test alone own NetworkManager's name, as an image's lets
+/// NetworkManager, and every connection watch it (`BecomeMonitor`), as on a
+/// test image's -- for the tests that watch who asks the bus what.
+fn network_manager_s_bus(topic: &str) -> Bus {
+    Bus::configured(
+        topic,
+        Configuration::system().owning(NETWORK_MANAGER).monitored(),
+    )
+}
+
+/// [`network_manager_s_bus`] with room for a flood of more than the keyring's
+/// connection keeps while a call waits: four times [`QUEUED_BYTES`], where
+/// the images' budget lets one sender fill no more than half of 8 MiB, and
+/// passes over the rest -- for the test of what the keyring does with a
+/// flood all the same.
+fn flooded_network_manager_s_bus(topic: &str) -> Bus {
+    Bus::configured(
+        topic,
+        Configuration::system()
+            .owning(NETWORK_MANAGER)
+            .monitored()
+            .outbox_budget(4 * QUEUED_BYTES),
+    )
+}
 
 /// The profiles' uuids, as the table names them.
 const EXTERNAL: &str = "0f4e3c2a-1b2c-8d3e-9f40-112233445566";
@@ -61,7 +93,7 @@ impl NetworkManager {
         // Replacing whoever holds it, and not queued: the primary owner.
         assert_eq!(
             connection
-                .request_name("org.freedesktop.NetworkManager", 2 | 4, PATIENCE)
+                .request_name(NETWORK_MANAGER, 2 | 4, PATIENCE)
                 .expect("the name"),
             1
         );
@@ -293,13 +325,13 @@ fn agent_call(agent: &str, interface: &str, member: &str, body: Vec<Value>) -> M
 
 #[test]
 fn network_manager_is_answered_for_the_secrets_the_table_names() {
-    let bus = Bus::start("answered");
+    let bus = network_manager_s_bus("answered");
     let (known, taken) = mpsc::channel();
     // The keyring is there before NetworkManager, as at boot: it asked who
     // holds the name, nobody did, and it waits.
     let mut watching = Watching::who_holds(&bus);
     agent(&bus, known);
-    watching.asked("org.freedesktop.NetworkManager");
+    watching.asked(NETWORK_MANAGER);
     let mut nm = NetworkManager::start(&bus);
     let (agent_name, identifier) = nm.registration();
     assert_eq!(identifier, IDENTIFIER);
@@ -348,7 +380,7 @@ fn network_manager_is_answered_for_the_secrets_the_table_names() {
 
 #[test]
 fn questions_the_agent_does_not_answer_are_refused_by_name() {
-    let bus = Bus::start("refusals");
+    let bus = network_manager_s_bus("refusals");
     let (known, _taken) = mpsc::channel();
     agent(&bus, known);
     let mut nm = NetworkManager::start(&bus);
@@ -430,7 +462,7 @@ fn questions_the_agent_does_not_answer_are_refused_by_name() {
 
 #[test]
 fn nobody_but_network_manager_is_answered() {
-    let bus = Bus::start("stranger");
+    let bus = network_manager_s_bus("stranger");
     let (known, _taken) = mpsc::channel();
     agent(&bus, known);
     let mut nm = NetworkManager::start(&bus);
@@ -459,14 +491,18 @@ fn nobody_but_network_manager_is_answered() {
 }
 
 #[test]
-fn a_stranger_s_signal_of_a_body_that_breaks_the_rules_is_passed_over() {
-    let bus = Bus::start("junk");
+fn a_stranger_s_message_that_breaks_the_rules_ends_the_stranger_and_never_the_keyring() {
+    let bus = network_manager_s_bus("junk");
     let (known, _taken) = mpsc::channel();
     agent(&bus, known);
     let mut nm = NetworkManager::start(&bus);
     let (agent_name, _) = nm.registration();
     // A signal to the keyring whose body is a descriptor's index, 5, and
-    // that carries none: the bus forwards it as it is.
+    // that carries none: the bus reads every message whole before it
+    // passes it on (decision 0228), and ends the connection that sent it.
+    // Such a body never reaches the keyring through the bus atomos ships;
+    // its client's own refusal of one, on a connection of its own, is
+    // atomos-dbus's (`tests/refusals.rs`).
     let mut stranger = common::connected(bus.address());
     let signal = Message::signal("/a", "org.atomos.Junk", "Junk")
         .and_then(|signal| signal.with_destination(&agent_name))
@@ -488,17 +524,23 @@ fn a_stranger_s_signal_of_a_body_that_breaks_the_rules_is_passed_over() {
         atomos_syscall::net::SendFlags::NOSIGNAL,
     )
     .expect("sent");
-    // The keyring is still there: it answers the stranger's Ping, which
-    // the bus hands it after the signal, and NetworkManager.
+    let (_, why) = bus.ending().expect("the stranger ended");
+    assert_eq!(why.to_string(), "it broke the protocol");
     let ping = agent_call(&agent_name, "org.freedesktop.DBus.Peer", "Ping", Vec::new());
-    called(&mut stranger, &ping).expect("answered after the signal");
+    assert!(
+        matches!(stranger.call(&ping, PATIENCE), Err(Error::Closed)),
+        "the stranger's connection outlived its message"
+    );
+    // The keyring is still there: it answers another's Ping, and
+    // NetworkManager.
+    called(&mut common::connected(bus.address()), &ping).expect("answered after the signal");
     let answer = ask(&mut nm.connection, &agent_name, EXTERNAL, "pppoe").expect("answered");
     assert_eq!(secret(&answer, "pppoe", "password"), "the ISP's password");
 }
 
 #[test]
 fn network_manager_there_first_is_registered_with_at_once() {
-    let bus = Bus::start("there-first");
+    let bus = network_manager_s_bus("there-first");
     let mut nm = NetworkManager::start(&bus);
     let (known, taken) = mpsc::channel();
     agent(&bus, known);
@@ -511,12 +553,12 @@ fn network_manager_there_first_is_registered_with_at_once() {
 
 #[test]
 fn a_stranger_s_flood_during_the_registration_is_let_go_and_the_bus_asked_again() {
-    let bus = Bus::start("flood");
+    let bus = flooded_network_manager_s_bus("flood");
     let mut watching = Watching::who_holds(&bus);
     let mut nm = NetworkManager::start(&bus);
     let (known, taken) = mpsc::channel();
     agent(&bus, known);
-    watching.asked("org.freedesktop.NetworkManager");
+    watching.asked(NETWORK_MANAGER);
     // While NetworkManager holds back its answer, a stranger sends the
     // keyring more than it keeps -- asking the bus something after, so that
     // the bus has passed the flood on before the answer -- and goes on in
@@ -570,12 +612,12 @@ fn a_stranger_s_flood_during_the_registration_is_let_go_and_the_bus_asked_again(
         "the ISP's password"
     );
     // What was let go is asked again of the bus.
-    watching.asked("org.freedesktop.NetworkManager");
+    watching.asked(NETWORK_MANAGER);
 }
 
 #[test]
 fn network_manager_coming_back_is_registered_with_again() {
-    let bus = Bus::start("restarted");
+    let bus = network_manager_s_bus("restarted");
     let (known, taken) = mpsc::channel();
     agent(&bus, known);
     let mut first = NetworkManager::start(&bus);
@@ -597,7 +639,7 @@ fn network_manager_coming_back_is_registered_with_again() {
 
 #[test]
 fn a_registration_refused_is_said_and_the_next_network_manager_asked_again() {
-    let bus = Bus::start("refused");
+    let bus = network_manager_s_bus("refused");
     let (known, taken) = mpsc::channel();
     agent(&bus, known);
     let mut first = NetworkManager::start(&bus);
@@ -621,7 +663,7 @@ fn a_registration_refused_is_said_and_the_next_network_manager_asked_again() {
 
 #[test]
 fn the_bus_going_while_network_manager_is_asked_ends_the_answering() {
-    let bus = Bus::start("gone");
+    let bus = network_manager_s_bus("gone");
     let (known, _taken) = mpsc::channel();
     let answering = agent(&bus, known);
     let mut nm = NetworkManager::start(&bus);

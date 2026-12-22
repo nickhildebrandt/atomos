@@ -732,7 +732,7 @@ fn systemd_analyze_scores_the_fetcher_and_the_loader_under_their_ceilings() {
             ("atomos-feeds.service", THREATS_EXPOSURE),
             ("atomos-feeds-load.service", THREATS_LOADER_EXPOSURE),
         ] {
-            let out = std::process::Command::new("systemd-analyze")
+            let out = atomos_testkit::run::command("systemd-analyze")
                 .arg("security")
                 .arg("--offline=true")
                 .arg(format!("--root={}", root.display()))

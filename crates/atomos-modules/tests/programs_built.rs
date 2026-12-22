@@ -40,7 +40,7 @@
 //! revision stated.
 
 use std::path::Path;
-use std::process::{Command, ExitCode};
+use std::process::ExitCode;
 
 use atomos_engine::lock::{Lock, Locking, Mode};
 use atomos_engine::programs::{self, Built, Inputs, Means, PROGRAMS, Program};
@@ -365,7 +365,7 @@ fn linking_only_the_environment(program: &Program, file: &Path) {
 
 /// What `readelf` says of `file`, asked with `flags`.
 fn readelf(flags: &[&str], file: &Path) -> String {
-    let output = Command::new("readelf")
+    let output = atomos_testkit::run::command("readelf")
         .args(flags)
         .arg("-W")
         .arg(file)
@@ -377,7 +377,7 @@ fn readelf(flags: &[&str], file: &Path) -> String {
 
 /// What `objdump` disassembles of `file`'s code.
 fn objdump(file: &Path) -> String {
-    let output = Command::new("objdump")
+    let output = atomos_testkit::run::command("objdump")
         .args(["-d", "--no-show-raw-insn", "-M", "att"])
         .arg(file)
         .output()

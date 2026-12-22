@@ -24,7 +24,7 @@
 use std::io::{BufRead as _, BufReader, Read as _, Write as _};
 use std::net::{TcpListener, TcpStream};
 use std::path::PathBuf;
-use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
+use std::process::{Child, ChildStdin, ChildStdout, Stdio};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, mpsc};
 use std::time::{Duration, Instant};
@@ -140,7 +140,7 @@ impl Stopper {
     /// Where [`SHELL`] cannot be started.
     #[must_use]
     fn start() -> Self {
-        let mut shell = Command::new(SHELL)
+        let mut shell = atomos_testkit::run::command(SHELL)
             .args(["-c", STOPPING, "sh", &std::process::id().to_string()])
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())

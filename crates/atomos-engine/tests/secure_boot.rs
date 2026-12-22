@@ -7,7 +7,6 @@
 //! OVMF with Secure Boot on.
 
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 use atomos_engine::secure_boot::{Error, Signer, Vouching};
 
@@ -274,7 +273,7 @@ impl Scratch {
 /// A db key and its certificate, as OpenSSL makes them: RSA, 2048 bits.
 fn certified_key(scratch: &Scratch, name: &str) -> (String, String) {
     let (key, certificate) = (format!("{name}.key"), format!("{name}.crt"));
-    let made = Command::new("openssl")
+    let made = atomos_testkit::run::command("openssl")
         .args([
             "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1", "-subj",
         ])
@@ -298,7 +297,7 @@ fn certified_key(scratch: &Scratch, name: &str) -> (String, String) {
 fn sbverify(scratch: &Scratch, image: &[u8], certificate: &Path) -> (bool, String) {
     let file = scratch.at("image.efi");
     std::fs::write(&file, image).expect("written");
-    let out = Command::new("sbverify")
+    let out = atomos_testkit::run::command("sbverify")
         .arg("--cert")
         .arg(certificate)
         .arg(&file)
@@ -419,7 +418,7 @@ fn openssl_believes_a_module_the_db_key_signs_and_nothing_else() {
     let verify = |content: &[u8]| {
         std::fs::write(scratch.at("module.ko"), content).expect("written");
         std::fs::write(scratch.at("module.p7s"), pkcs7).expect("written");
-        Command::new("openssl")
+        atomos_testkit::run::command("openssl")
             .args([
                 "cms",
                 "-verify",
@@ -471,7 +470,7 @@ fn a_module_is_signed_byte_for_byte_as_sign_file_signs_it() {
     let db = Signer::new(&key, &certificate).expect("a key and its certificate");
     let module = a_module();
     std::fs::write(scratch.at("module.ko"), &module).expect("written");
-    let signed = Command::new(sign_file)
+    let signed = atomos_testkit::run::command(sign_file)
         .arg("sha256")
         .arg(scratch.at("db.key"))
         .arg(scratch.at("db.crt"))

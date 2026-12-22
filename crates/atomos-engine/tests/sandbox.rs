@@ -1940,7 +1940,7 @@ fn replaced_before_the_sandbox(work: &Path) {
         std::fs::read(std::env::current_exe().expect("this binary")).expect("this binary, read"),
         0o755,
     );
-    let built = std::process::Command::new(&program)
+    let built = atomos_testkit::run::command(&program)
         .arg(BUILD_REPLACED)
         .arg(work)
         .output()

@@ -51,7 +51,7 @@
 use std::io::Write as _;
 use std::os::unix::fs::MetadataExt as _;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 
 use atomos_syscall::fs::{Locked, Untaken};
 
@@ -76,7 +76,7 @@ pub fn write(path: impl AsRef<Path>, contents: impl AsRef<[u8]>, mode: u32) {
         "{} is to be executable, and mode {mode:o} lets no one execute it",
         path.display()
     );
-    let mut writer = Command::new(WRITER)
+    let mut writer = crate::run::command(WRITER)
         .arg("-T")
         .arg("-m")
         .arg(format!("{mode:o}"))
@@ -326,7 +326,7 @@ mod tests {
     use std::io::ErrorKind;
     use std::os::unix::fs::PermissionsExt as _;
     use std::path::Path;
-    use std::process::{Command, Stdio};
+    use std::process::Stdio;
     use std::sync::atomic::{AtomicBool, Ordering};
     use std::time::Instant;
 
@@ -352,7 +352,7 @@ mod tests {
     /// Whether the program at `path` could be started: it ran and ended
     /// well, or the error it could not be started with.
     fn started(path: &Path) -> Result<(), std::io::Error> {
-        let status = Command::new(path).status()?;
+        let status = crate::run::command(path).status()?;
         assert!(
             status.success(),
             "{} ran and failed: {status}",
@@ -381,7 +381,9 @@ mod tests {
             for _ in 0..4 {
                 scope.spawn(|| {
                     while !stop.load(Ordering::Relaxed) {
-                        Command::new("/bin/true").status().expect("true runs");
+                        crate::run::command("/bin/true")
+                            .status()
+                            .expect("true runs");
                     }
                 });
             }
@@ -406,7 +408,7 @@ mod tests {
         let temporary = directory();
         let path = temporary.path().join("program");
         written_in_process(&path);
-        let mut holder = Command::new("/bin/cat")
+        let mut holder = crate::run::command("/bin/cat")
             .stdin(Stdio::piped())
             .stdout(
                 std::fs::OpenOptions::new()
@@ -538,7 +540,7 @@ mod tests {
 
     /// What the program at `path` printed, started now.
     fn printed(path: &Path) -> String {
-        let ran = Command::new(path).output().expect("started");
+        let ran = crate::run::command(path).output().expect("started");
         assert!(ran.status.success(), "{}: {}", path.display(), ran.status);
         String::from_utf8_lossy(&ran.stdout).trim().to_owned()
     }
@@ -787,7 +789,7 @@ mod tests {
         }
         let askers: Vec<std::process::Child> = (0..PROCESSES)
             .map(|round| {
-                Command::new(std::env::current_exe().expect("this test"))
+                crate::run::command(std::env::current_exe().expect("this test"))
                     .args([
                         "--exact",
                         "executable::tests::the_asker_of_a_copy_alone_a_test_starts_runs_only_where_it_is_asked_to",

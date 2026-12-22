@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! A `wpa_supplicant` of the tests' own on a bus of their own: Debian's
-//! `dbus-daemon` started on a socket in a directory of its own with
-//! `tests/fixtures/bus/bus.conf` -- nothing of the machine's read -- and a
+//! A `wpa_supplicant` of the tests' own on a bus of their own: a system
+//! bus of atomos's own broker, hosted by atomos-testkit (CONTRIBUTING.md
+//! §7), where the supplicant's name alone may be owned, as a machine's
+//! policy lets its user, and a stranger's forged signal still reaches the
+//! station -- the broker has no policy of what may be sent yet -- and a
 //! thread that holds `fi.w1.wpa_supplicant1` and answers as hostap 2.10's
 //! D-Bus API documents (`doc/dbus.doxygen`): its methods, its errors by
 //! name, and its signals in the order it sends them.
@@ -24,8 +26,6 @@
 //! off takes the card's link down, as cfg80211 does, and on again brings it
 //! up, as 2.10 does.
 
-use std::io::{BufRead as _, BufReader};
-use std::process::{Child, Command, Stdio};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
@@ -39,7 +39,10 @@ use atomos_dbus::value::{Array, Value};
 use atomos_network_manager::supplicant::network::dictionary;
 use atomos_network_manager::supplicant::{BSS, INTERFACE, PATH, ROOT, SERVICE};
 use atomos_network_manager::wifi::card::{self, Card, Hardware};
+use atomos_testkit::bus::Configuration;
 use atomos_testkit::timeout::Timeout;
+
+pub(crate) use atomos_testkit::bus::Bus;
 
 /// How long anything on the bus is waited for.
 pub(crate) const PATIENCE: Duration = Timeout::Answer.duration();
@@ -51,69 +54,9 @@ const TURN: Duration = Duration::from_millis(10);
 /// The interface the simulated supplicant makes.
 pub(crate) const IFACE: &str = "/fi/w1/wpa_supplicant1/Interfaces/0";
 
-/// A bus of the test's own, gone when the test is.
-pub(crate) struct Bus {
-    daemon: Child,
-    _directory: tempfile::TempDir,
-    /// Where it is, as a connection is told.
-    pub(crate) address: String,
-}
-
-impl Bus {
-    /// A bus, listening once this returns: `dbus-daemon` says its address
-    /// only after it bound its socket (`--print-address`).
-    pub(crate) fn start() -> Self {
-        // A shallow directory, not CARGO_TARGET_TMPDIR (§5d rule 31):
-        // dbus-daemon binds the socket by its path, which deep in a checkout
-        // is longer than a socket's address holds (108 bytes).
-        let directory =
-            atomos_testkit::shallow::directory("wifi").expect("a directory of the test's own");
-        let configuration = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/bus/bus.conf");
-        let mut daemon = Command::new("dbus-daemon")
-            .arg(format!("--config-file={configuration}"))
-            .arg("--nofork")
-            .arg("--nopidfile")
-            .arg("--print-address=1")
-            .arg(format!(
-                "--address=unix:path={}",
-                directory.path().join("bus").display()
-            ))
-            .stdout(Stdio::piped())
-            .stderr(Stdio::null())
-            .spawn()
-            .unwrap_or_else(|error| panic!("dbus-daemon: {}", atomos_error::said(&error)));
-        let said = daemon.stdout.take().expect("its standard output");
-        let (sender, received) = mpsc::channel();
-        std::thread::spawn(move || {
-            let mut line = String::new();
-            let _ = BufReader::new(said).read_line(&mut line);
-            let _ = sender.send(line);
-        });
-        let address = received
-            .recv_timeout(Timeout::Start.duration())
-            .expect("dbus-daemon says its address once it listens")
-            .trim()
-            .to_owned();
-        assert!(address.starts_with("unix:path="), "{address}");
-        Self {
-            daemon,
-            _directory: directory,
-            address,
-        }
-    }
-
-    /// A connection to it.
-    pub(crate) fn connect(&self) -> Connection {
-        Connection::open(&self.address, PATIENCE)
-            .unwrap_or_else(|error| panic!("a connection: {}", atomos_error::said(&error)))
-    }
-}
-
-impl Drop for Bus {
-    fn drop(&mut self) {
-        let _ = self.daemon.kill();
-        let _ = self.daemon.wait();
-    }
+/// The system bus of a test: `wpa_supplicant`'s name its only owned one.
+pub(crate) fn wpa_supplicant_s_bus() -> Bus {
+    Bus::configured("wifi", Configuration::system().owning(SERVICE))
 }
 
 /// An access point in the air.

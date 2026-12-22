@@ -11,8 +11,6 @@
 
 mod common;
 
-use std::process::Command;
-
 use atomos_image::disk::{self, BOOT_DISK, Data, ESP, Layout, SYSTEM, VERITY};
 use atomos_image::gpt::Kind;
 use atomos_image::sector::Size;
@@ -960,7 +958,7 @@ fn what_an_installed_disk_carries_beside_its_uki_reads_back_by_its_names() {
     }
     drop(file);
     let read = |name: &str| {
-        let out = Command::new("mtype")
+        let out = atomos_testkit::run::command("mtype")
             .args(["-i", &path.display().to_string(), name])
             .env("MTOOLS_SKIP_CHECK", "1")
             .output()
@@ -1357,7 +1355,7 @@ fn sfdisk_and_mtools_read_a_boot_disk_of_4096_byte_sectors_as_a_kernel_would() {
     drop(file);
     let path = raw.display().to_string();
     let run = |program: &str, arguments: &[&str]| {
-        let out = Command::new(program)
+        let out = atomos_testkit::run::command(program)
             .args(arguments)
             .env("MTOOLS_SKIP_CHECK", "1")
             .output()

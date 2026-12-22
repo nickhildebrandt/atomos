@@ -290,7 +290,7 @@ impl Publishing {
                 .as_nanos()
         ));
         let out = std::fs::File::create(&said).expect("where it says what it does");
-        let mut child = std::process::Command::new(crate::common::released::alone())
+        let mut child = atomos_testkit::run::command(crate::common::released::alone())
             .env("XDG_STATE_HOME", crate::common::state())
             .env("ATOMOS_ADMIN_KEY", ADMINISTRATOR_KEY)
             .arg("publish")
@@ -1471,7 +1471,7 @@ pub(crate) fn on_the_esp(disk: &Path, steps: &[(&str, Vec<String>)]) {
     use std::io::Read as _;
     let raw = disk.with_extension("raw");
     let converted = |from: &Path, (format, to): (&str, &Path)| {
-        let out = std::process::Command::new("/usr/bin/qemu-img")
+        let out = atomos_testkit::run::command("/usr/bin/qemu-img")
             .args(["convert", "-O", format])
             .args([from, to])
             .output()
@@ -1497,7 +1497,7 @@ pub(crate) fn on_the_esp(disk: &Path, steps: &[(&str, Vec<String>)]) {
         .expect("an ESP");
     let esp = format!("{}@@{}", raw.display(), esp.first * sector.bytes());
     for (tool, arguments) in steps {
-        let out = std::process::Command::new(tool)
+        let out = atomos_testkit::run::command(tool)
             .arg("-i")
             .arg(&esp)
             .args(arguments)

@@ -59,7 +59,7 @@ fn debian_says_the_keyring_s_libraries_come_with_the_packages_its_module_install
     /// The C library's own packages, in every image Debian's base is.
     const EVERY_IMAGE: [&str; 2] = ["libc6", "libgcc-s1"];
     for library in atomos_keyring::LINKED {
-        let out = std::process::Command::new("dpkg")
+        let out = atomos_testkit::run::command("dpkg")
             .args(["-S", &format!("/usr/lib/x86_64-linux-gnu/{library}")])
             .env("LANG", "C")
             .output()

@@ -1197,7 +1197,7 @@ mod tests {
         )
         .expect("a writable temporary directory");
         // The bogus name, whose signature was broken on the way, is not.
-        let out = std::process::Command::new("delv")
+        let out = atomos_testkit::run::command("delv")
             .args(["@127.0.0.1", "-p", &port.to_string(), "-a"])
             .arg(&anchors)
             .args(["+root=.", atomos_engine::world::BOGUS, "A"])
@@ -1228,7 +1228,7 @@ mod tests {
                 "; negative response, fully validated",
             ),
         ] {
-            let out = std::process::Command::new("delv")
+            let out = atomos_testkit::run::command("delv")
                 .arg("@127.0.0.1")
                 .args(["-p", &port.to_string(), "-a"])
                 .arg(&anchors)
@@ -1256,7 +1256,7 @@ mod tests {
             format!("trust-anchors {{ . static-key 257 3 15 \"{theirs}\"; }};\n"),
         )
         .expect("a writable temporary directory");
-        let out = std::process::Command::new("delv")
+        let out = atomos_testkit::run::command("delv")
             .args(["@127.0.0.1", "-p", &port.to_string(), "-a"])
             .arg(&anchors)
             .args(["+root=.", "a.root-servers.net", "A"])
@@ -1310,7 +1310,7 @@ mod tests {
             ),
         )
         .expect("a writable temporary directory");
-        std::process::Command::new("unshare")
+        atomos_testkit::run::command("unshare")
             .args(["--user", "--map-root-user", "--mount", "sh", "-c"])
             .arg(format!(
                 "{}; mount --bind {} /etc/unbound && mount -t tmpfs tmpfs /run && mkdir \
@@ -1327,7 +1327,7 @@ mod tests {
     /// name, after the options it is asked with, if any -- once: the
     /// image's, laid over this machine's.
     fn dig(port: u16, query: &str) -> String {
-        let out = std::process::Command::new("unshare")
+        let out = atomos_testkit::run::command("unshare")
             .args(["--user", "--map-root-user", "--mount", "sh", "-c"])
             .arg(format!(
                 "{}; exec dig @127.0.0.1 -p {port} +dnssec +tries=1 +time=2 {query}",

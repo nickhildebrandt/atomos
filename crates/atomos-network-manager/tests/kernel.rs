@@ -15,7 +15,6 @@ use std::collections::BTreeMap;
 use std::fmt::Write as _;
 use std::net::{IpAddr, Ipv4Addr};
 use std::os::fd::OwnedFd;
-use std::process::Command;
 use std::time::{Duration, Instant};
 
 use atomos_network_manager::control::Fact;
@@ -60,7 +59,7 @@ fn namespaced(name: &str, inside: fn()) {
         inside();
         return;
     }
-    let out = Command::new("timeout")
+    let out = atomos_testkit::run::command("timeout")
         .args(["90", "unshare", "--map-root-user", "--net"])
         .arg(std::env::current_exe().expect("the test's own binary"))
         .args(["--exact", name, "--nocapture", "--test-threads=1"])
@@ -78,7 +77,7 @@ fn namespaced(name: &str, inside: fn()) {
 
 /// `ip` with `arguments`, which has to succeed; what it wrote.
 fn ip(arguments: &[&str]) -> String {
-    let out = Command::new("ip")
+    let out = atomos_testkit::run::command("ip")
         .args(arguments)
         .env("PATH", "/usr/sbin:/usr/bin:/sbin:/bin")
         .output()

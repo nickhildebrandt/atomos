@@ -8,7 +8,6 @@
 mod common;
 
 use std::path::Path;
-use std::process::Command;
 
 use atomos_image::verity::{BLOCK, ROOTS, Verity, verify, write};
 
@@ -30,7 +29,7 @@ fn uuid_bytes() -> [u8; 16] {
 
 /// `veritysetup <arguments>`: whether it succeeded, and what it said.
 fn veritysetup(arguments: &[&str]) -> (bool, String) {
-    let found = Command::new(VERITYSETUP)
+    let found = atomos_testkit::run::command(VERITYSETUP)
         .args(arguments)
         // What it says, in the words the assertions look for.
         .env("LC_ALL", "C")

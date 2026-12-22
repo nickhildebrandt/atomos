@@ -624,7 +624,7 @@ fn sqv(message: &[u8]) -> (bool, String) {
     let (signed, out) = (work.join("InRelease"), work.join("out"));
     std::fs::write(&signed, message).expect("written");
     let keyring = Path::new(env!("CARGO_MANIFEST_DIR")).join("data/debian-archive-keyring.pgp");
-    let status = std::process::Command::new("sqv")
+    let status = atomos_testkit::run::command("sqv")
         .arg("--keyring")
         .arg(&keyring)
         .arg("--cleartext")
@@ -642,7 +642,7 @@ fn sqv(message: &[u8]) -> (bool, String) {
 fn gpgv(message: &[u8]) -> bool {
     use std::io::Write as _;
     let keyring = Path::new(env!("CARGO_MANIFEST_DIR")).join("data/debian-archive-keyring.pgp");
-    let mut child = std::process::Command::new("gpgv")
+    let mut child = atomos_testkit::run::command("gpgv")
         .arg("--keyring")
         .arg(&keyring)
         .arg("-")
@@ -667,7 +667,7 @@ fn detached_verdicts(data: &[u8], signature: &[u8]) -> (bool, bool) {
     std::fs::write(&signed, signature).expect("written");
     let keyring = Path::new(env!("CARGO_MANIFEST_DIR")).join("data/debian-archive-keyring.pgp");
     let holds = |program: &str| {
-        std::process::Command::new(program)
+        atomos_testkit::run::command(program)
             .arg("--keyring")
             .arg(&keyring)
             .arg(&signed)

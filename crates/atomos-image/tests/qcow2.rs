@@ -12,7 +12,6 @@ mod common;
 
 use std::io::Write as _;
 use std::path::PathBuf;
-use std::process::Command;
 
 use atomos_image::qcow2::{self, Error};
 use atomos_image::sparse::{self, Disk, Extent};
@@ -498,7 +497,7 @@ fn qemu_img_converts_it_back_to_what_was_put_on_the_disk() {
     );
     let raw = at.with_extension("raw");
 
-    let converted = Command::new("qemu-img")
+    let converted = atomos_testkit::run::command("qemu-img")
         .args(["convert", "-f", "qcow2", "-O", "raw"])
         .arg(&at)
         .arg(&raw)

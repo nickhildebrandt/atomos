@@ -551,7 +551,7 @@ fn asked_of_chromium(policy: &str, port: u16, addresses: &[&str]) -> Vec<String>
          done\n\
          rm -rf \"$home\"\n"
     );
-    let out = std::process::Command::new("unshare")
+    let out = atomos_testkit::run::command("unshare")
         .args([
             "--map-root-user",
             "--mount",

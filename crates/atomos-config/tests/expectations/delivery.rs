@@ -2,8 +2,6 @@
 
 //! What the build delivers: the id a machine keeps and the UKI.
 
-use std::process::Command;
-
 use atomos_config::expectations::{Breaker, Check, Expectation, Level};
 
 use super::common::claims::claims;
@@ -95,7 +93,7 @@ fn the_root_s_claims_are_bash_and_their_breakers_name_another_root() {
         let Check::CommandSucceeds { argv } = &claim.check else {
             panic!("{}: a command", claim.id);
         };
-        let read = Command::new("bash")
+        let read = atomos_testkit::run::command("bash")
             .args(["-n", "-c", &argv[2]])
             .status()
             .expect("bash runs");
@@ -109,7 +107,7 @@ fn the_root_s_claims_are_bash_and_their_breakers_name_another_root() {
             continue;
         };
         for script in [breaks, mends] {
-            let read = Command::new("bash")
+            let read = atomos_testkit::run::command("bash")
                 .args(["-n", "-c", script])
                 .status()
                 .expect("bash runs");
@@ -123,7 +121,7 @@ fn the_root_s_claims_are_bash_and_their_breakers_name_another_root() {
             .and_then(|rest| rest.split_once("' /proc/cmdline"))
             .map(|(expression, _)| expression)
             .expect("a sed expression");
-        let out = Command::new("sed")
+        let out = atomos_testkit::run::command("sed")
             .arg(substitution)
             .stdin(std::process::Stdio::piped())
             .stdout(std::process::Stdio::piped())

@@ -807,7 +807,7 @@ fn command_line() {
 /// the schema.
 fn compiled_schema() {
     let scratch = tempfile::tempdir().unwrap_or_else(|error| panic!("{}", said(&error)));
-    let status = std::process::Command::new("/usr/bin/glib-compile-schemas")
+    let status = atomos_testkit::run::command("/usr/bin/glib-compile-schemas")
         .arg("--strict")
         .arg("--targetdir")
         .arg(scratch.path())

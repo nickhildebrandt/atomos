@@ -657,7 +657,7 @@ mod tests {
             .expect("a file of the test's own");
         std::fs::write(file.path(), &report).expect("written");
         let well_formed = |path: &std::path::Path| {
-            std::process::Command::new("xmllint")
+            atomos_testkit::run::command("xmllint")
                 .arg("--noout")
                 .arg(path)
                 .output()
@@ -684,7 +684,7 @@ mod tests {
             "{refused:?}"
         );
         let asked = |expression: &str| {
-            let out = std::process::Command::new("xmllint")
+            let out = atomos_testkit::run::command("xmllint")
                 .arg("--xpath")
                 .arg(expression)
                 .arg(file.path())

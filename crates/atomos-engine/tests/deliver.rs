@@ -2304,7 +2304,7 @@ fn systemd_measure(
         std::fs::write(&path, bytes).expect("written");
         sections.push(format!("--{option}={}", path.display()));
     }
-    let out = std::process::Command::new("/usr/lib/systemd/systemd-measure")
+    let out = atomos_testkit::run::command("/usr/lib/systemd/systemd-measure")
         .arg(verb)
         .args(sections)
         .args(["--bank=sha256", "--json=short", "--phase=:"])
@@ -2422,7 +2422,7 @@ impl SoftwareTpm {
 
     /// `pcr` extended with the SHA-256 of `event`, as a measurement is.
     fn extend(&self, pcr: u8, event: &[u8]) {
-        let out = std::process::Command::new("tpm2_pcrextend")
+        let out = atomos_testkit::run::command("tpm2_pcrextend")
             .env("TPM2TOOLS_TCTI", &self.device)
             .arg(format!(
                 "{pcr}:sha256={}",
@@ -2440,7 +2440,7 @@ impl SoftwareTpm {
             .tempdir()
             .expect("a directory");
         let file = directory.path().join("value");
-        let out = std::process::Command::new("tpm2_pcrread")
+        let out = atomos_testkit::run::command("tpm2_pcrread")
             .env("TPM2TOOLS_TCTI", &self.device)
             .arg(format!("sha256:{pcr}"))
             .arg("-o")
@@ -2455,7 +2455,7 @@ impl SoftwareTpm {
     /// test's own -- which it is to be to work alone rather than ask the
     /// system's service.
     fn creds(&self, arguments: &[&str]) -> std::process::Output {
-        std::process::Command::new("unshare")
+        atomos_testkit::run::command("unshare")
             .args(["-r", "systemd-creds"])
             .args(arguments)
             .arg(format!("--tpm2-device={}", self.device))

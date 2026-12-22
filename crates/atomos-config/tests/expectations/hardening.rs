@@ -417,7 +417,7 @@ fn the_command_line_claim_fails_where_a_word_is_taken_back_or_missing() {
     );
     let asked = |line: &str| {
         std::fs::write(&file, line).expect("written");
-        let out = std::process::Command::new(&argv[0])
+        let out = atomos_testkit::run::command(&argv[0])
             .args(&argv[1..3])
             .arg(&file)
             .args(&argv[4..])
@@ -460,7 +460,7 @@ fn the_command_line_claim_fails_where_a_word_is_taken_back_or_missing() {
     assert!(!held, "{said}");
     assert_eq!(said.lines().count(), KERNEL_COMMAND_LINE.len(), "{said}");
     std::fs::remove_file(&file).expect("removed");
-    let out = std::process::Command::new(&argv[0])
+    let out = atomos_testkit::run::command(&argv[0])
         .args(&argv[1..3])
         .arg(&file)
         .args(&argv[4..])
@@ -486,7 +486,7 @@ fn the_no_snakeoil_claim_fails_where_any_of_the_pair_is() {
         .expect("a directory of the test's own");
     let root = directory.path();
     let asked = || {
-        let out = std::process::Command::new(&argv[0])
+        let out = atomos_testkit::run::command(&argv[0])
             .args(&argv[1..4])
             .arg(root)
             .output()
@@ -662,7 +662,7 @@ fn pids_against(units: &[(&str, &str, &str, &str, &str)]) -> (bool, String) {
     // Nor is a template, whose instances only systemd names.
     std::fs::write(written.join("worker@.service"), "[Service]\n").expect("written");
     let script = argv[2].replace("/etc/systemd/system/", &format!("{}/", written.display()));
-    let out = std::process::Command::new(&argv[0])
+    let out = atomos_testkit::run::command(&argv[0])
         .args([&argv[1], &script])
         .env(
             "PATH",

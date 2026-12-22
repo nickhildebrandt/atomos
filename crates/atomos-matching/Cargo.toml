@@ -14,6 +14,9 @@ description = "How every list, filter and search of the atomos Desktop matches w
 unicode-normalization = { workspace = true }
 
 [dev-dependencies]
+# The one way a test starts a program, atomos_testkit::run::command: no
+# bus of the machine's reaches it (CONTRIBUTING.md §7).
+atomos-testkit = { workspace = true }
 # The scorer held to every alignment of a small text, and the folding to
 # any text (§7).
 proptest = { workspace = true }

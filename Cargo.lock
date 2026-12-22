@@ -234,6 +234,7 @@ dependencies = [
  "atomos-giac",
  "atomos-matching",
  "atomos-multiprecision",
+ "atomos-testkit",
  "proptest",
  "tempfile",
  "thiserror",
@@ -944,6 +945,7 @@ name = "atomos-gettext"
 version = "0.1.0"
 dependencies = [
  "atomos-error",
+ "atomos-testkit",
  "proptest",
  "tempfile",
  "thiserror",
@@ -1033,6 +1035,7 @@ dependencies = [
  "atomos-error",
  "atomos-init",
  "atomos-pools",
+ "atomos-testkit",
  "flate2",
  "hex",
  "proptest",
@@ -1093,6 +1096,7 @@ name = "atomos-jinja"
 version = "0.1.0"
 dependencies = [
  "atomos-error",
+ "atomos-testkit",
  "proptest",
  "serde_json",
 ]
@@ -1216,6 +1220,7 @@ dependencies = [
 name = "atomos-matching"
 version = "0.1.0"
 dependencies = [
+ "atomos-testkit",
  "proptest",
  "unicode-normalization",
 ]
@@ -1524,6 +1529,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-error",
  "atomos-matching",
+ "atomos-testkit",
  "jiff",
  "proptest",
  "thiserror",
@@ -1971,6 +1977,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-secret",
  "atomos-syscall-process",
+ "atomos-testkit",
  "bitflags",
  "libc",
  "linux-raw-sys",
@@ -1983,6 +1990,7 @@ dependencies = [
 name = "atomos-syscall-process"
 version = "0.1.0"
 dependencies = [
+ "atomos-testkit",
  "bitflags",
  "libc",
  "linux-raw-sys",
@@ -2127,8 +2135,10 @@ name = "atomos-testkit"
 version = "0.1.0"
 dependencies = [
  "atomos-archive",
+ "atomos-bus",
  "atomos-config",
  "atomos-cryptography",
+ "atomos-dbus",
  "atomos-engine",
  "atomos-error",
  "atomos-image",
@@ -2181,6 +2191,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-error",
  "atomos-matching",
+ "atomos-testkit",
  "proptest",
  "serde",
  "serde_json",

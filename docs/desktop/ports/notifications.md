@@ -169,7 +169,8 @@ byte now writes five at the most.
   alone, a GLib notification replaced and removed by its own sender alone
   and by its names past their bound, and a restored notification
   belonging to no sender.
-- `tests/program.rs`: 12 tests against Debian's `dbus-daemon`: serving,
+- `tests/program.rs`: 12 tests on a bus of the test's own, atomos's broker
+  (Debian's `dbus-daemon` until 2026-12-22): serving,
   keeping across a restart, a burst written whole without a stop,
   `SIGTERM` right after a burst losing nothing, a flood of calls stopped a
   turn or two in with what it handled written, the shell's name owner

@@ -1145,7 +1145,7 @@ mod tests {
     #[test]
     fn the_dhcp_client_s_script_says_the_address_it_was_handed_and_by_whom_and_takes_nothing() {
         let ran = |event: &str| {
-            let out = std::process::Command::new("sh")
+            let out = atomos_testkit::run::command("sh")
                 .args(["-c", HANDED_TO, "sh", event])
                 .env("ip", "192.168.10.123")
                 .env("serverid", "192.168.10.1")
@@ -1170,7 +1170,7 @@ mod tests {
         // script says, which the lease is kept with.
         let stood_in = format!("ip() {{ :; }}\n{BOUND}");
         let ran = |event: &str| {
-            let out = std::process::Command::new("sh")
+            let out = atomos_testkit::run::command("sh")
                 .args(["-c", &stood_in, "sh", event])
                 .env("interface", "wire")
                 .env("ip", "192.168.10.123")

@@ -119,7 +119,7 @@ fn seen(steps: &str, name: &str) -> Segment {
 #[test]
 #[ignore = "an oracle: needs unshare, nsenter, ip, nft and busybox, and the mechanism stage runs it"]
 fn a_forged_handshake_is_answered_as_the_machine_s_guards_say() {
-    let ran = std::process::Command::new("unshare")
+    let ran = atomos_testkit::run::command("unshare")
         .args([
             "--user",
             "--map-root-user",

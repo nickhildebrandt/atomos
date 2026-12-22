@@ -337,6 +337,10 @@ impl Program {
     }
 
     /// The command, its environment fixed.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the CI's one way to start a program (§15.15): each job's environment is the driver's, both buses closed (atomos_ci::task)"
+    )]
     fn command(&self) -> Command {
         let mut command = Command::new(&self.file);
         command.args(&self.arguments);
@@ -1011,7 +1015,7 @@ mod tests {
         // The test again, in a process that ignores SIGCHLD -- a disposition
         // a program inherits through exec, which coreutils' env sets.
         let program = std::env::current_exe().expect("the test's own program");
-        let status = std::process::Command::new("/usr/bin/env")
+        let status = atomos_testkit::run::command("/usr/bin/env")
             .arg("--ignore-signal=CHLD")
             .arg(program)
             .args(["--exact", WAITED, "--test-threads", "1"])
@@ -1035,7 +1039,7 @@ mod tests {
         started.end();
         started.kill();
         assert!(!started.asked());
-        let child = std::process::Command::new("/bin/sh")
+        let child = atomos_testkit::run::command("/bin/sh")
             .args(["-c", "sleep 1"])
             .spawn()
             .expect("started");

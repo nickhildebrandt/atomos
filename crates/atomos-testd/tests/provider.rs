@@ -15,7 +15,7 @@
 
 use std::net::Ipv4Addr;
 use std::path::Path;
-use std::process::{Child, Command, Stdio};
+use std::process::{Child, Stdio};
 
 use atomos_config::expectations::wire::Keeper;
 use atomos_config::schema::dyndns::Protocol;
@@ -63,7 +63,7 @@ fn serving(argv: impl Fn(u16) -> Vec<String>) -> (u16, Running) {
         Transport::Tcp,
         |port| {
             let argv = argv(port);
-            Command::new(&argv[0])
+            atomos_testkit::run::command(&argv[0])
                 .args(&argv[1..])
                 .stdin(Stdio::null())
                 .spawn()
@@ -89,7 +89,7 @@ fn record(at: &Path) -> String {
 
 /// `nsupdate`, over TCP, with the key `secret`, sending `commands`.
 fn nsupdate(port: u16, secret: &str, commands: &str) -> std::process::Output {
-    let mut child = Command::new("nsupdate")
+    let mut child = atomos_testkit::run::command("nsupdate")
         .args(["-v", "-y", &format!("hmac-sha256:{KEY_NAME}:{secret}")])
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
@@ -141,7 +141,7 @@ fn the_provider_takes_what_nsupdate_and_the_program_sign_and_signs_its_answers()
     );
     assert_eq!(record(at), "203.0.113.7\n");
     // And asked by dig, the address it now holds.
-    let asked = Command::new("dig")
+    let asked = atomos_testkit::run::command("dig")
         .args([
             "@127.0.0.1",
             "-p",

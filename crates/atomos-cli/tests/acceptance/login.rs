@@ -4,7 +4,6 @@
 
 use std::num::NonZeroU64;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 use std::time::Duration;
 
 use atomos_qemu::machine;
@@ -34,7 +33,7 @@ pub(crate) fn logged_in(port: u16, key: &Path, script: &str) -> (bool, String) {
 /// [`logged_in`], as `user`.
 pub(crate) fn logged_in_as(user: &str, port: u16, key: &Path, script: &str) -> (bool, String) {
     let at = format!("{user}@127.0.0.1");
-    let out = Command::new("ssh")
+    let out = atomos_testkit::run::command("ssh")
         .args(["-q", "-n", "-i"])
         .arg(key)
         .args([
@@ -82,7 +81,7 @@ pub(crate) fn a_machine_of_its_project_to_log_in_to(
     told: impl FnOnce(&Path),
 ) -> (Machine, u16, PathBuf) {
     let key = at.join("key");
-    let made = Command::new("ssh-keygen")
+    let made = atomos_testkit::run::command("ssh-keygen")
         .args(["-q", "-t", "ed25519", "-N", "", "-C", "bounded@test", "-f"])
         .arg(&key)
         .status()

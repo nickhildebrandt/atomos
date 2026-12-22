@@ -5,8 +5,9 @@
 //! meet it, each fed by its service played in the tests' process -- the
 //! power service and the Network Manager on Varlink sockets of the test's
 //! own, PipeWire's `PulseAudio` server as a daemon of the test's own,
-//! localed, timedated and accountsservice on the harness's private bus --
-//! the changes
+//! localed, timedated and accountsservice on the run's own system bus,
+//! where their names and no others may be owned, as on a machine -- the
+//! changes
 //! a person makes asked of those services, the search, the keys, the
 //! dialogs, the styles, the translations and the command line.
 //!
@@ -26,6 +27,7 @@ use atomos_system_settings::settings;
 use atomos_system_settings::sources::Sources;
 use atomos_system_settings::window::Window;
 use atomos_system_settings_model::system::Release;
+use atomos_testkit::bus::Configuration;
 use atomos_testkit::timeout::Timeout;
 
 pub(crate) use services::{Buses, Place, Service};
@@ -56,6 +58,12 @@ fn main() -> ExitCode {
     Harness::new(tests)
         .schemas(fixture("settings"))
         .data(concat!(env!("CARGO_MANIFEST_DIR"), "/data"))
+        .system_bus(
+            Configuration::system()
+                .owning(services::LOCALE)
+                .owning(services::TIMEDATE)
+                .owning(services::ACCOUNTS),
+        )
         .run()
         .unwrap_or_else(|error| panic!("{}", said(&error)))
 }
@@ -134,13 +142,13 @@ pub(crate) fn window_on(sources: Sources) -> Window {
 }
 
 /// Sources no service answers on: sockets in `directory` nobody listens
-/// on, the private bus, and the fixture's list of layouts.
+/// on, the run's system bus, and the fixture's list of layouts.
 pub(crate) fn nowhere(directory: &Path) -> Sources {
     Sources {
         power: directory.join("power"),
         network: directory.join("network"),
         sound: directory.join("sound"),
-        bus: gio::BusType::Session,
+        bus: gio::BusType::System,
         layouts: fixture("xkb").join("evdev.lst"),
         answer: Timeout::Answer.duration(),
         clock,

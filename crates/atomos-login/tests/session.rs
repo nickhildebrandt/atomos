@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! A person's session started through systemd on a bus of the test's own:
+//! A person's session started through systemd on a bus of the test's own --
+//! a system bus of atomos's own broker, whose policy lets the test's systemd
+//! alone own systemd's name:
 //! `StartUnit` of the session unit's instance for the account, in mode
 //! `replace`; and a bus that is not there, said.
 
@@ -11,7 +13,7 @@ use atomos_dbus::message::{Kind, Message};
 use atomos_dbus::names::ObjectPath;
 use atomos_dbus::value::Value;
 use atomos_login::session::{Sessions as _, Systemd};
-use atomos_testkit::bus::Bus;
+use atomos_testkit::bus::{Bus, Configuration};
 use atomos_testkit::timeout::Timeout;
 
 /// A systemd on the bus: each `StartUnit` answered with a job and its unit
@@ -52,7 +54,10 @@ fn systemd(address: &str, started: mpsc::Sender<(String, String)>) {
 
 #[test]
 fn the_session_unit_of_the_person_is_started() {
-    let bus = Bus::start("login");
+    let bus = Bus::configured(
+        "login",
+        Configuration::system().owning("org.freedesktop.systemd1"),
+    );
     let (started, heard) = mpsc::channel();
     systemd(bus.address(), started);
     let systemd = Systemd {

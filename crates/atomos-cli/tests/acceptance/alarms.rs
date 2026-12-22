@@ -90,7 +90,7 @@ impl Desktop {
     /// `ssh` to `ada`, with `script` to run: its bytes in and out are the
     /// caller's, unread as text.
     fn ssh_as_ada(&self, script: &str) -> Command {
-        let mut ssh = Command::new("ssh");
+        let mut ssh = atomos_testkit::run::command("ssh");
         ssh.args(["-q", "-i"]).arg(&self.key).args([
             "-o",
             "StrictHostKeyChecking=no",
@@ -213,7 +213,7 @@ pub(crate) fn a_desktop_with(
     hardware: impl Fn(machine::Network) -> machine::Machine,
 ) -> Desktop {
     let key = at.join("key");
-    let made = Command::new("ssh-keygen")
+    let made = atomos_testkit::run::command("ssh-keygen")
         .args(["-q", "-t", "ed25519", "-N", "", "-C", "alarms@test", "-f"])
         .arg(&key)
         .status()
@@ -251,7 +251,7 @@ pub(crate) fn a_desktop_with(
         );
         std::thread::sleep(Duration::from_secs(3));
     }
-    let session = Command::new("ssh")
+    let session = atomos_testkit::run::command("ssh")
         .args(["-q", "-n", "-i"])
         .arg(&key)
         .args([

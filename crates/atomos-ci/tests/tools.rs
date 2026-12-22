@@ -286,7 +286,7 @@ fn a_device_the_tests_open_is_listed_for_them_and_given_to_the_person() {
 #[test]
 fn the_root_s_script_reads_its_command_line_before_it_asks_for_root() {
     let run = |arguments: &[&str]| {
-        let out = std::process::Command::new("bash")
+        let out = atomos_testkit::run::command("bash")
             .arg(HOST_SETUP)
             .args(arguments)
             .env_remove("SUDO_USER")
@@ -297,7 +297,7 @@ fn the_root_s_script_reads_its_command_line_before_it_asks_for_root() {
             String::from_utf8_lossy(&out.stderr).into_owned(),
         )
     };
-    let root = std::process::Command::new("id")
+    let root = atomos_testkit::run::command("id")
         .arg("-u")
         .output()
         .is_ok_and(|out| out.stdout.trim_ascii() == b"0");

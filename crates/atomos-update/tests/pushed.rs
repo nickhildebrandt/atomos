@@ -18,7 +18,7 @@ use std::io::{BufReader, Read as _, Write as _};
 use std::net::{TcpListener, TcpStream};
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::PathBuf;
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 
 use atomos_cryptography::tls::admission::Asked;
 use atomos_cryptography::tls::{self, Identity, Pin, Pinned, Uninterrupted};
@@ -641,7 +641,7 @@ fn started_by_systemd_the_program_takes_its_connection_from_its_standard_input()
     // machine's.
     client.write_all(&[22]).expect("said");
     let (accepted, _) = listener.accept().expect("accepted");
-    let mut child = Command::new(program)
+    let mut child = atomos_testkit::run::command(program)
         .arg("receive")
         .env("CREDENTIALS_DIRECTORY", receiving.credentials.path())
         .stdin(Stdio::from(std::os::fd::OwnedFd::from(accepted)))
@@ -660,7 +660,7 @@ fn started_by_systemd_the_program_takes_its_connection_from_its_standard_input()
     // machine, whose clock no unit of the updater's asked chrony about,
     // the verdict is a refusal, said on the connection.
     let (writer, administrator) = UnixStream::pair().expect("a pair");
-    let child = Command::new(program)
+    let child = atomos_testkit::run::command(program)
         .args(["take", "b"])
         .stdin(Stdio::from(std::os::fd::OwnedFd::from(writer)))
         .stdout(Stdio::null())

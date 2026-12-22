@@ -28,7 +28,7 @@ fn holds_here(check: &Check) -> bool {
         panic!("{check:?}")
     };
     let list = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/packages/list");
-    std::process::Command::new(&argv[0])
+    atomos_testkit::run::command(&argv[0])
         .args(
             argv[1..]
                 .iter()
@@ -722,7 +722,7 @@ fn a_ready_kind_is_held_to_what_it_takes() {
 
 #[test]
 fn an_operators_process_is_found_by_the_name_the_kernel_keeps() {
-    let mut sleeping = std::process::Command::new("sleep")
+    let mut sleeping = atomos_testkit::run::command("sleep")
         .arg("30")
         .spawn()
         .expect("sleep runs");

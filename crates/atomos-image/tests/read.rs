@@ -16,7 +16,6 @@ mod common;
 
 use std::fs::File;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 use atomos_image::disk::{self, Data, Layout};
 use atomos_image::read::Format;
@@ -1310,7 +1309,7 @@ fn what_qemu_img_writes_in_each_format_is_read_the_same() {
     let ours = disk_file(at, Format::Qcow2, &uki);
     let converted = |name: &str, arguments: &[&str]| -> PathBuf {
         let out = at.join(name);
-        let found = Command::new("qemu-img")
+        let found = atomos_testkit::run::command("qemu-img")
             .arg("convert")
             .args(["-f", "qcow2"])
             .args(arguments)

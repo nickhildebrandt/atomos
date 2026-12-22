@@ -165,7 +165,6 @@ fn outlived(place: &Place) -> String {
 
 #[cfg(test)]
 mod tests {
-    use std::process::Command;
 
     use super::{SAID, WITNESS, outlived};
     use crate::state::{LEASES, Place};
@@ -235,7 +234,7 @@ mod tests {
                 &boot.display().to_string(),
             )
             .replace(super::super::reading::TESTD, &testd.display().to_string());
-        let out = Command::new("sh")
+        let out = atomos_testkit::run::command("sh")
             .args(["-c", &script])
             .env(
                 "PATH",

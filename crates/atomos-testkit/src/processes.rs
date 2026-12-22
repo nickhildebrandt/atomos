@@ -72,7 +72,7 @@ fn listed_under(proc: &Path, process: u32) -> Vec<u32> {
 
 #[cfg(test)]
 mod tests {
-    use std::process::{Command, Stdio};
+    use std::process::Stdio;
 
     use super::{descendants, listed, listed_under};
 
@@ -103,7 +103,7 @@ mod tests {
         assert!(listed(), "this kernel lists each task's children");
         // A child that waits on its input: running until the test closes it,
         // so that it is listed whenever it is asked for.
-        let mut child = Command::new("cat")
+        let mut child = crate::run::command("cat")
             .stdin(Stdio::piped())
             .stdout(Stdio::null())
             .spawn()

@@ -20,7 +20,7 @@
 //! files; the oracle's are protoc's, so that the two share nothing.
 
 use std::io::Write as _;
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 
 use atomos_node::journal::file::File;
 use atomos_node::otlp::{Record, Request, Scope, Severity, Value};
@@ -96,7 +96,7 @@ fn the_schema_is_the_one_opentelemetry_proto_published() {
 /// Where protoc is not there, or fails.
 fn protoc(arguments: &[&str], input: &[u8]) -> Vec<u8> {
     pinned();
-    let mut child = Command::new("protoc")
+    let mut child = atomos_testkit::run::command("protoc")
         .args(arguments)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())

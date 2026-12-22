@@ -548,7 +548,7 @@ fn holds_with(check: &Check, tools: &[(&str, &str)], moments: &str) -> bool {
         );
     }
     std::fs::write(directory.join("moments"), moments).expect("written");
-    std::process::Command::new(&argv[0])
+    atomos_testkit::run::command(&argv[0])
         .args(&argv[1..])
         .env("PATH", format!("{}:/usr/bin:/bin", directory.display()))
         .env("MOMENTS", directory.join("moments"))
@@ -953,7 +953,7 @@ fn a_mode_is_claimed_as_stat_says_it() {
         std::os::unix::fs::PermissionsExt::from_mode(0o2755),
     )
     .expect("its mode");
-    let said = std::process::Command::new("stat")
+    let said = atomos_testkit::run::command("stat")
         .args(["-c", "%a"])
         .arg(directory.path())
         .output()

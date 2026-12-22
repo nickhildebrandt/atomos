@@ -174,7 +174,7 @@ mod tests {
                 echo "holds $(ls -A "$own" | wc -l)"
                 if touch "$own/written" 2>/dev/null; then echo "written"; exit 1; fi
             ' inner "$1""#;
-        let out = std::process::Command::new("unshare")
+        let out = atomos_testkit::run::command("unshare")
             .args([
                 "--user",
                 "--map-root-user",

@@ -20,7 +20,7 @@ fn inside(at: &std::path::Path, script: &str) -> (bool, String) {
          mount -t tmpfs tmpfs /run && PATH=/usr/sbin:/usr/bin:/sbin:/bin && {script}",
         at = at.display()
     );
-    let out = std::process::Command::new("unshare")
+    let out = atomos_testkit::run::command("unshare")
         .args([
             "--user",
             "--map-root-user",
@@ -54,7 +54,7 @@ fn update_ca_certificates_puts_the_root_the_module_writes_in_the_bundle_its_clai
         std::fs::create_dir_all(at.join(directory)).expect("a directory");
     }
     // A root as the build makes one: ECDSA over P-384, self-signed.
-    let made = std::process::Command::new("openssl")
+    let made = atomos_testkit::run::command("openssl")
         .args([
             "req",
             "-x509",
@@ -229,7 +229,7 @@ fn a_machine_asks_another_of_its_project_as_its_tests_say() {
          do i=$((i + 1)); [ $i -lt 100 ] || exit 1; sleep 0.1; done && sleep 0.5\n{asked}",
         at = at.display(),
     );
-    let out = std::process::Command::new("unshare")
+    let out = atomos_testkit::run::command("unshare")
         .args([
             "--user",
             "--map-root-user",
@@ -381,7 +381,7 @@ fn asked_with_the_test_s_bundle(
             let _ = writeln!(expected, "{name}={}", if held { "held" } else { "failed" });
         }
     }
-    let out = std::process::Command::new("timeout")
+    let out = atomos_testkit::run::command("timeout")
         .args(["120", "unshare", "--user", "--map-root-user", "--mount"])
         .args(["sh", "-c", &script])
         .output()
@@ -521,7 +521,7 @@ fn a_page_the_world_serves_is_trusted_where_the_test_names_its_authority() {
          else echo world=failed; fi\n",
         at = at.display(),
     );
-    let out = std::process::Command::new("unshare")
+    let out = atomos_testkit::run::command("unshare")
         .args([
             "--user",
             "--map-root-user",
@@ -551,7 +551,7 @@ fn a_page_the_world_serves_is_trusted_where_the_test_names_its_authority() {
 /// `site.key`.
 fn issued(at: &std::path::Path, site: &str) {
     let openssl = |arguments: &[&str]| {
-        let made = std::process::Command::new("openssl")
+        let made = atomos_testkit::run::command("openssl")
             .args(arguments)
             .current_dir(at)
             .output()

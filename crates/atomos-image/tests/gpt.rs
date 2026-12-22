@@ -12,7 +12,6 @@
 mod common;
 
 use std::io::Write as _;
-use std::process::Command;
 
 use atomos_image::gpt::{self, Error, Guid, Kind, Partition, Table};
 use atomos_image::sector::Size;
@@ -411,7 +410,7 @@ fn table_on_disk(name: &str, table: &Table) -> tempfile::NamedTempFile {
 fn partx_reads_back_the_partitions_that_were_written() {
     let disk = table_on_disk("partx", &two());
     let at = disk.path();
-    let found = Command::new("partx")
+    let found = atomos_testkit::run::command("partx")
         .args(["--show", "--bytes", "--noheadings"])
         .arg(at)
         .output()
@@ -606,7 +605,7 @@ fn a_table_sfdisk_wrote_takes_the_slots_and_sfdisk_reads_every_partition_as_it_w
                   start=2048, size=65536, type=C12A7328-F81F-11D2-BA4B-00A0C93EC93B, name=\"EFI\"\n\
                   start=67584, size=32768, type=EBD0A0A2-B9E5-4433-87C0-68B6B72699C7, \
                   name=\"Basic data partition\", attrs=\"RequiredPartition GUID:63\"\n";
-    let mut sfdisk = Command::new("/usr/sbin/sfdisk")
+    let mut sfdisk = atomos_testkit::run::command("/usr/sbin/sfdisk")
         .arg(&at)
         .stdin(std::process::Stdio::piped())
         .stdout(std::process::Stdio::null())
@@ -620,7 +619,7 @@ fn a_table_sfdisk_wrote_takes_the_slots_and_sfdisk_reads_every_partition_as_it_w
         .expect("written");
     assert!(sfdisk.wait().expect("ran").success());
     let listed = |at: &str| {
-        let produced = Command::new("/usr/sbin/sfdisk")
+        let produced = atomos_testkit::run::command("/usr/sbin/sfdisk")
             .args(["--dump", at])
             .output()
             .expect("sfdisk runs");
@@ -637,7 +636,7 @@ fn a_table_sfdisk_wrote_takes_the_slots_and_sfdisk_reads_every_partition_as_it_w
     let end = edited.len() - added.back.len();
     edited[end..].copy_from_slice(&added.back);
     std::fs::write(&at, &edited).expect("written");
-    let verified = Command::new("/usr/sbin/sfdisk")
+    let verified = atomos_testkit::run::command("/usr/sbin/sfdisk")
         .args(["--verify", &at])
         .output()
         .expect("sfdisk runs");
@@ -1022,7 +1021,7 @@ fn sfdisk_reads_a_table_of_4096_byte_sectors_as_it_was_written() {
     table.partitions.push(third_large("atomos"));
     let disk = table_on_disk("sfdisk-4096", &table);
     let at = disk.path().to_string_lossy().into_owned();
-    let verified = Command::new("/usr/sbin/sfdisk")
+    let verified = atomos_testkit::run::command("/usr/sbin/sfdisk")
         .args(["--sector-size", "4096", "--verify", &at])
         .output()
         .expect("sfdisk runs");
@@ -1034,7 +1033,7 @@ fn sfdisk_reads_a_table_of_4096_byte_sectors_as_it_was_written() {
         )
     };
     assert!(verified.status.success(), "{}", said(&verified));
-    let dumped = Command::new("/usr/sbin/sfdisk")
+    let dumped = atomos_testkit::run::command("/usr/sbin/sfdisk")
         .args(["--sector-size", "4096", "--dump", &at])
         .output()
         .expect("sfdisk runs");
@@ -1052,7 +1051,7 @@ fn sfdisk_reads_a_table_of_4096_byte_sectors_as_it_was_written() {
     }
     // Told the sectors are 512 bytes, it finds a disk with no table where
     // the header would be -- only the protective MBR.
-    let misread = Command::new("/usr/sbin/sfdisk")
+    let misread = atomos_testkit::run::command("/usr/sbin/sfdisk")
         .args(["--sector-size", "512", "--dump", &at])
         .output()
         .expect("sfdisk runs");

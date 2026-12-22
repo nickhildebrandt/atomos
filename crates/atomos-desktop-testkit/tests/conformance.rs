@@ -3,7 +3,8 @@
 //! The rulebook's checks (§23) on their own display: each says nothing of a
 //! window, a table, a directory or a manual that keeps the rule, and says
 //! what breaks it of one that does not -- the controls without which a check
-//! that never fails would pass every app.
+//! that never fails would pass every app. The target asks for no system
+//! bus of its own, and so also holds what a test is given then: none.
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -83,6 +84,7 @@ fn main() -> ExitCode {
         ),
         Test::new("an_app_that_keeps_every_rule_is_passed", conforming),
         Test::new("an_app_is_held_to_every_rule_at_once", departing),
+        Test::new("the_system_bus_is_none_of_the_machine_s", no_system_bus),
     ];
     Harness::new(tests)
         .run()
@@ -1235,4 +1237,23 @@ fn motion_unrecorded() {
     // A transition that never ends, given no time.
     assert!(motion::recorded(&stack, || (), || true, Duration::ZERO).is_none());
     window.destroy();
+}
+
+/// The system bus a test on the display is given, where its target asks
+/// for none -- as this one does not -- is the testkit's closed address,
+/// under which no socket can ever be: asked for it, GIO is refused at
+/// once, and nothing reaches the machine's systemd or polkit
+/// (CONTRIBUTING §7).
+fn no_system_bus() {
+    assert_eq!(
+        std::env::var("DBUS_SYSTEM_BUS_ADDRESS").as_deref(),
+        Ok(atomos_testkit::bus::CLOSED)
+    );
+    let refused = gtk::gio::bus_get_sync(gtk::gio::BusType::System, gtk::gio::Cancellable::NONE)
+        .expect_err("no system bus");
+    assert!(
+        refused.matches(gtk::gio::IOErrorEnum::NotDirectory),
+        "{}",
+        atomos_error::said(&refused)
+    );
 }

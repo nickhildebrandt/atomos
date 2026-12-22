@@ -14,14 +14,14 @@ use std::ffi::OsString;
 use std::io::{BufRead as _, BufReader};
 use std::os::fd::AsRawFd as _;
 use std::os::unix::net::{UnixDatagram, UnixListener, UnixStream};
-use std::process::{Child, Command, ExitStatus, Stdio};
+use std::process::{Child, ExitStatus, Stdio};
 use std::sync::mpsc;
 
 use atomos_syscall::io::FdFlags;
 use atomos_testkit::run::Run;
 use atomos_testkit::timeout::Timeout;
 
-use common::bus::Bus;
+use common::bus::{self, Bus};
 use common::compositor::{Compositor, Offered};
 use common::logind::{self, Said};
 
@@ -87,10 +87,10 @@ impl Drop for Driven {
 /// `named` in its environment and nothing else of Wayland's or systemd's:
 /// driven, and its journal line by line.
 fn driven(buses: (&Bus, &Bus), named: &[(&str, OsString)]) -> (Driven, mpsc::Receiver<String>) {
-    let mut command = Command::new(PROGRAM);
+    let mut command = atomos_testkit::run::command(PROGRAM);
     command
-        .env("DBUS_SYSTEM_BUS_ADDRESS", &buses.0.address)
-        .env("DBUS_SESSION_BUS_ADDRESS", &buses.1.address);
+        .env("DBUS_SYSTEM_BUS_ADDRESS", buses.0.address())
+        .env("DBUS_SESSION_BUS_ADDRESS", buses.1.address());
     for name in [
         "WAYLAND_SOCKET",
         "WAYLAND_DISPLAY",
@@ -134,8 +134,8 @@ fn seen(said: &mpsc::Receiver<String>, prefix: &str) -> String {
 
 #[test]
 fn the_program_serves_on_the_buses_named_and_the_compositor_s_connection_handed() {
-    let mut system = Bus::start();
-    let session = Bus::start();
+    let mut system = bus::logind_and_systemd_s_bus();
+    let session = bus::the_person_s_session_bus();
     let directory = tempfile::Builder::new()
         .prefix("atomos-settingsd-")
         .tempdir()
@@ -197,8 +197,8 @@ fn the_program_serves_on_the_buses_named_and_the_compositor_s_connection_handed(
 
 #[test]
 fn the_public_display_is_never_asked_for_the_idle_notifier() {
-    let mut system = Bus::start();
-    let session = Bus::start();
+    let mut system = bus::logind_and_systemd_s_bus();
+    let session = bus::the_person_s_session_bus();
     let directory = tempfile::Builder::new()
         .prefix("atomos-settingsd-")
         .tempdir()

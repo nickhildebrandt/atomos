@@ -198,7 +198,7 @@ fn tree(unit: &str, drop_in: Option<&str>) -> tempfile::TempDir {
 /// What `systemd-analyze security` says of a unit in this tree: whether it is
 /// under the ceiling, the line with the score, and everything it said.
 fn analysed(root: &std::path::Path, unit: &str, ceiling: u32) -> (bool, String, String) {
-    let out = std::process::Command::new("systemd-analyze")
+    let out = atomos_testkit::run::command("systemd-analyze")
         .arg("security")
         .arg("--offline=true")
         .arg(format!("--root={}", root.display()))
@@ -319,7 +319,7 @@ fn systemd_analyze_scores_the_sound_stack_s_services_under_their_ceilings() {
                 .expect("a directory of the test's own");
             let file = directory.path().join(unit);
             std::fs::write(&file, text).expect("written");
-            let out = std::process::Command::new("systemd-analyze")
+            let out = atomos_testkit::run::command("systemd-analyze")
                 .args(["security", "--offline=true"])
                 .arg(format!("--threshold={SOUND_EXPOSURE}"))
                 .arg(&file)

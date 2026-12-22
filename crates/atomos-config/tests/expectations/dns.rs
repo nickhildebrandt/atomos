@@ -237,7 +237,7 @@ fn a_forgery_is_refused_only_where_it_reached_the_resolver_and_its_signature_alo
             ),
             0o755,
         );
-        let ran = std::process::Command::new(&argv[0])
+        let ran = atomos_testkit::run::command(&argv[0])
             .args(&argv[1..])
             .env("PATH", format!("{}:/usr/bin:/bin", stand_in.display()))
             .status()

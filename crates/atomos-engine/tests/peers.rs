@@ -16,8 +16,6 @@
 
 mod common;
 
-use std::process::Command;
-
 use atomos_engine::material::{Given, Material, WireGuardPair};
 
 /// A machine whose VPN has a device whose pair the build makes, reached at
@@ -63,7 +61,7 @@ fn wireguard_takes_the_file_a_device_is_handed_as_the_build_meant_it() {
     // What `wg-quick up` would do with it, without bringing anything up:
     // strip what is its own, give the rest to the kernel's interface, and say
     // what that interface holds.
-    let said = Command::new("unshare")
+    let said = atomos_testkit::run::command("unshare")
         .args([
             "--map-root-user",
             "--net",

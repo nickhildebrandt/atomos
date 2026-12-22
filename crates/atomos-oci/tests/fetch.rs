@@ -1652,7 +1652,7 @@ fn a_build_process_killed_mid_write_leaves_its_lock_and_bytes_for_the_next_to_go
         ..Fault::default()
     };
     let one = hosted(&host, cache.path(), "/pool/firmware.deb", &large, slow);
-    let mut child = std::process::Command::new(std::env::current_exe().expect("this test"))
+    let mut child = atomos_testkit::run::command(std::env::current_exe().expect("this test"))
         .args([
             "--exact",
             "a_build_process_killed_mid_write_leaves_its_lock_and_bytes_for_the_next_to_go_on_with",

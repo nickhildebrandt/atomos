@@ -941,7 +941,6 @@ fn bash(script: &str) -> Check {
 mod tests {
     use std::fmt::Write as _;
     use std::path::Path;
-    use std::process::Command;
 
     use atomos_brake::class::Class;
 
@@ -1119,7 +1118,7 @@ mod tests {
             seconds: FLOOR_WAITS,
             unset,
         });
-        let out = Command::new(&argv[0])
+        let out = atomos_testkit::run::command(&argv[0])
             .args(&argv[1..])
             .env("PATH", first_on_the_path(&programs))
             .output()
@@ -1515,7 +1514,7 @@ mod tests {
             ),
             0o755,
         );
-        let out = Command::new("bash")
+        let out = atomos_testkit::run::command("bash")
             .args(["-c", super::CHECKS_ORDERED])
             .env("PATH", first_on_the_path(directory.path()))
             .output()
@@ -1579,7 +1578,7 @@ mod tests {
                 .replace(super::NAMED_AGAIN, &format!("rm {}", renamed.display()))
         };
         let ran = |command: &str| {
-            let out = Command::new("sh")
+            let out = atomos_testkit::run::command("sh")
                 .args(["-c", &here(command)])
                 .output()
                 .expect("sh runs");
@@ -1647,7 +1646,7 @@ mod tests {
         }
         answers.push_str("*) echo \"asked $*\" >&2; exit 1;;\nesac\n");
         atomos_testkit::executable::write(&systemctl, answers, 0o755);
-        let out = Command::new("bash")
+        let out = atomos_testkit::run::command("bash")
             .args(["-c", &checks_fall_back_asked()])
             .env("PATH", first_on_the_path(directory.path()))
             .output()
@@ -1769,7 +1768,7 @@ mod tests {
             esp: &text(&esp),
             seconds: 2,
         });
-        let out = Command::new(&argv[0])
+        let out = atomos_testkit::run::command(&argv[0])
             .args(&argv[1..])
             .env("PATH", first_on_the_path(at))
             .output()
@@ -1867,7 +1866,7 @@ mod tests {
                 variable.extend_from_slice(&unit.to_le_bytes());
             }
             std::fs::write(&file, variable).expect("written");
-            Command::new("bash")
+            atomos_testkit::run::command("bash")
                 .args(["-c", &super::selected(&path)])
                 .env("IMAGE_VERSION", version)
                 .status()
@@ -1890,7 +1889,7 @@ mod tests {
         }
         // What does not hold, said: the entry started beside the version.
         held("atomos_20261213t0900z.efi", "20261214T0900Z");
-        let said = Command::new("bash")
+        let said = atomos_testkit::run::command("bash")
             .args(["-c", &super::selected(&path)])
             .env("IMAGE_VERSION", "20261214T0900Z")
             .output()
@@ -1921,7 +1920,7 @@ mod tests {
             script.starts_with(&format!("cat \"{path}\" | ")),
             "{script}"
         );
-        let out = Command::new("bash")
+        let out = atomos_testkit::run::command("bash")
             .args(["-c", &script])
             .output()
             .expect("bash runs");
@@ -1955,7 +1954,7 @@ mod tests {
             std::fs::write(esp.join("loader/loader.conf"), conf).expect("written");
         }
         let text = |path: &Path| path.display().to_string();
-        let out = Command::new("bash")
+        let out = atomos_testkit::run::command("bash")
             .args(["-c", &super::unpinned(&text(&efivars), &text(&esp))])
             .output()
             .expect("bash runs");

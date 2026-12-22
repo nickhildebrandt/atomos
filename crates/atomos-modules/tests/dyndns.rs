@@ -356,7 +356,7 @@ fn systemd_analyze_scores_the_unit_under_its_ceiling() {
         let program = root.join(&PROGRAM[1..]);
         std::fs::create_dir_all(program.parent().expect("a directory")).expect("made");
         std::fs::write(&program, b"").expect("the program");
-        let out = std::process::Command::new("systemd-analyze")
+        let out = atomos_testkit::run::command("systemd-analyze")
             .arg("security")
             .arg("--offline=true")
             .arg(format!("--root={}", root.display()))

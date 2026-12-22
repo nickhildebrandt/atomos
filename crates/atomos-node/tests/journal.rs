@@ -12,7 +12,6 @@
 //! this test asks it.
 
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 use atomos_journal::file::{COMPRESSIONS, Header, Kind, padded};
 use atomos_node::journal::Journal;
@@ -82,7 +81,7 @@ fn written(directory: &Path, asked: &Asked) -> Vec<PathBuf> {
            | logger --journald; \
          journalctl --sync; kill $journald; wait $journald || true; \
          mv \"$directory\"/*.journal \"$journal\"/";
-    let out = Command::new("timeout")
+    let out = atomos_testkit::run::command("timeout")
         .arg(Timeout::Start.duration().as_secs().to_string())
         .args([
             "unshare",
@@ -134,7 +133,7 @@ type Exported = Vec<(String, Vec<u8>)>;
 /// What `journalctl` exports, asked with `selection` -- `--file=…` or
 /// `--directory=…`: every entry.
 fn exported(selection: &str) -> Vec<Exported> {
-    let out = Command::new("timeout")
+    let out = atomos_testkit::run::command("timeout")
         .arg(Timeout::Start.duration().as_secs().to_string())
         .args([sealed::JOURNALCTL, selection, "-o", "export"])
         .envs(sealed::ENVIRONMENT)

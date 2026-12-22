@@ -1027,8 +1027,6 @@ fn a_ceiling_on_open_files_that_raises_nothing_is_refused() {
 /// Answers what it printed, and its complaints about the units' own files.
 /// `test` names the directory, since the tests of one process run side by side.
 fn systemd_reads(test: &str, services: &[Service]) -> (String, Vec<String>) {
-    use std::process::Command;
-
     let temporary = tempfile::Builder::new()
         .prefix(&format!("atomos-{test}-"))
         .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
@@ -1053,7 +1051,7 @@ fn systemd_reads(test: &str, services: &[Service]) -> (String, Vec<String>) {
     )
     .expect("the target is written");
 
-    let out = Command::new("/usr/lib/systemd/systemd")
+    let out = atomos_testkit::run::command("/usr/lib/systemd/systemd")
         .args([
             "--test",
             "--system",
@@ -1432,7 +1430,7 @@ fn systemd_reads_every_unit_shape_without_a_complaint() {
         })
         .collect();
     let argv = atomos_testkit::systemd::verify(&files);
-    let out = std::process::Command::new(&argv[0])
+    let out = atomos_testkit::run::command(&argv[0])
         .args(&argv[1..])
         .output()
         .expect("systemd-analyze runs");
@@ -1950,8 +1948,6 @@ fn a_directory_in_memory_that_cannot_be_said_is_refused() {
 #[test]
 #[ignore = "an oracle: needs systemd, and the mechanism stage runs it"]
 fn systemd_reads_a_directory_in_memory_as_a_tmpfs_of_its_share() {
-    use std::process::Command;
-
     let temporary = tempfile::Builder::new()
         .prefix("atomos-in-memory-")
         .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
@@ -1967,7 +1963,7 @@ fn systemd_reads_a_directory_in_memory_as_a_tmpfs_of_its_share() {
         "[Unit]\nWants=var-lib-atomos\\x2dkiosk.mount\n",
     )
     .expect("the target");
-    let out = Command::new("/usr/lib/systemd/systemd")
+    let out = atomos_testkit::run::command("/usr/lib/systemd/systemd")
         .args([
             "--test",
             "--system",
@@ -2007,7 +2003,6 @@ fn systemd_reads_a_mount_s_device_wait_as_counted_from_udev_s_coldplug() {
     // which ran out on a machine that came up slowly, before udev had been
     // told of the disk (the effect stage, 2026-12-21) -- and the mount has
     // no job timeout of its own; nothing in it makes a cycle.
-    use std::process::Command;
 
     let temporary = tempfile::Builder::new()
         .prefix("atomos-device-")
@@ -2045,7 +2040,7 @@ fn systemd_reads_a_mount_s_device_wait_as_counted_from_udev_s_coldplug() {
         "[Unit]\nWants=srv.mount systemd-udev-trigger.service\n",
     )
     .expect("the target");
-    let out = Command::new("/usr/lib/systemd/systemd")
+    let out = atomos_testkit::run::command("/usr/lib/systemd/systemd")
         .args([
             "--test",
             "--system",
@@ -2100,7 +2095,6 @@ fn systemd_requires_a_kept_place_s_dataset_of_the_service_that_names_it() {
     // `StateDirectory=` a requirement on, and an order after, the mount --
     // so that a pool that did not import keeps Kea down rather than
     // starting it over a place in memory that the dataset would hide.
-    use std::process::Command;
 
     let temporary = tempfile::Builder::new()
         .prefix("atomos-kept-")
@@ -2138,7 +2132,7 @@ fn systemd_requires_a_kept_place_s_dataset_of_the_service_that_names_it() {
         "[Unit]\nWants=kea-dhcp4-server.service\n",
     )
     .expect("the target");
-    let out = Command::new("/usr/lib/systemd/systemd")
+    let out = atomos_testkit::run::command("/usr/lib/systemd/systemd")
         .args([
             "--test",
             "--system",
@@ -2165,8 +2159,6 @@ fn systemd_requires_a_kept_place_s_dataset_of_the_service_that_names_it() {
 #[test]
 #[ignore = "an oracle: needs systemd, and the mechanism stage runs it"]
 fn systemd_reads_a_change_as_it_was_written() {
-    use std::process::Command;
-
     let temporary = tempfile::Builder::new()
         .prefix("atomos-changed-")
         .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
@@ -2186,7 +2178,7 @@ fn systemd_reads_a_change_as_it_was_written() {
     )
     .expect("the target");
 
-    let out = Command::new("/usr/lib/systemd/systemd")
+    let out = atomos_testkit::run::command("/usr/lib/systemd/systemd")
         .args([
             "--test",
             "--system",
@@ -2402,7 +2394,7 @@ fn systemd_verifies_every_mount_under_the_name_it_insists_on() {
         .expect("a directory of the test's own");
     let at = temporary.path();
     for path in AWKWARD_PATHS {
-        let escaped = std::process::Command::new("systemd-escape")
+        let escaped = atomos_testkit::run::command("systemd-escape")
             .args(["--path", "--suffix=mount", "--", path])
             .output()
             .expect("systemd-escape runs");
@@ -2430,7 +2422,7 @@ fn systemd_verifies_every_mount_under_the_name_it_insists_on() {
         )
         .expect("written");
         let argv = atomos_testkit::systemd::verify(&[&file]);
-        let verified = std::process::Command::new(&argv[0])
+        let verified = atomos_testkit::run::command(&argv[0])
             .args(&argv[1..])
             .output()
             .expect("systemd-analyze runs");
@@ -2457,7 +2449,7 @@ fn systemd_verifies_every_mount_under_the_name_it_insists_on() {
     )
     .expect("written");
     let argv = atomos_testkit::systemd::verify(&[&file]);
-    let verified = std::process::Command::new(&argv[0])
+    let verified = atomos_testkit::run::command(&argv[0])
         .args(&argv[1..])
         .output()
         .expect("systemd-analyze runs");
@@ -2697,7 +2689,7 @@ fn systemd_verifies_a_timer_and_the_oneshot_it_starts() {
         directory.join("thing.timer"),
         directory.join("thing.service"),
     ]);
-    let out = std::process::Command::new(&argv[0])
+    let out = atomos_testkit::run::command(&argv[0])
         .args(&argv[1..])
         .output()
         .expect("systemd-analyze runs");

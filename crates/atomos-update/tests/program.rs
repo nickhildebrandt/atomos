@@ -12,7 +12,6 @@ mod common;
 use std::ffi::OsString;
 use std::io::{BufReader, Read as _};
 use std::os::unix::net::UnixListener;
-use std::process::Command;
 
 use atomos_image::disk;
 use atomos_testkit::timeout::Timeout;
@@ -996,7 +995,7 @@ fn the_machine_is_started_again_on_trial_only_where_a_version_keeps_a_try() {
 /// The program, started with `arguments` as `name`: its status and what it
 /// said on standard error.
 fn started(name: &std::path::Path, arguments: &[&str]) -> (Option<i32>, String) {
-    let output = Command::new(name)
+    let output = atomos_testkit::run::command(name)
         .args(arguments)
         .output()
         .expect("it runs");

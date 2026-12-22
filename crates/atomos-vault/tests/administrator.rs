@@ -8,7 +8,6 @@
 //! ask `git` and `ssh-keygen` themselves, each run.
 
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 use atomos_secret::SecretBox;
 use atomos_vault::administrator::{
@@ -106,7 +105,7 @@ fn private(path: &Path, contents: &str) {
 /// What `program` says, and whether it was content.
 fn run(program: &str, arguments: &[&str], at: &Path, input: Option<&[u8]>) -> (bool, String) {
     use std::io::Write as _;
-    let mut child = Command::new(program)
+    let mut child = atomos_testkit::run::command(program)
         .args(arguments)
         .current_dir(at)
         .env("GIT_CONFIG_NOSYSTEM", "1")
@@ -162,7 +161,7 @@ fn repository(at: &Path, key: &Path, passphrase: Option<&str>) -> PathBuf {
 
 /// A commit Git signs in `repository`, as `git cat-file` gives it.
 fn committed(repository: &Path, askpass: Option<&Path>) -> Vec<u8> {
-    let mut command = Command::new("git");
+    let mut command = atomos_testkit::run::command("git");
     command
         .args(["commit", "-q", "--allow-empty", "-S", "-m", "signed"])
         .current_dir(repository)

@@ -797,6 +797,10 @@ impl Drop for Emulator {
 /// # Errors
 ///
 /// As [`machine::Machine::arguments`].
+#[expect(
+    clippy::disallowed_methods,
+    reason = "atomos test's machine -- QEMU and the TPM's emulator -- started by the tester itself, a product's program and no test's (§3's clause for the testing programs)"
+)]
 fn qemu(described: &machine::Machine, errors: File) -> Result<Command, machine::Error> {
     let mut qemu = Command::new(QEMU);
     qemu.args(described.arguments()?)
@@ -816,6 +820,10 @@ fn qemu(described: &machine::Machine, errors: File) -> Result<Command, machine::
 /// # Errors
 ///
 /// Its state could not be made or manufactured, or `swtpm` not started.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "atomos test's machine -- QEMU and the TPM's emulator -- started by the tester itself, a product's program and no test's (§3's clause for the testing programs)"
+)]
 fn emulated(tpm: Tpm) -> Result<Emulator> {
     tpm.removed()
         .and_then(|()| tpm.readied())
@@ -846,6 +854,10 @@ fn emulated(tpm: Tpm) -> Result<Emulator> {
 ///
 /// Its log could not be opened, `swtpm_setup` not started, or it failed or
 /// did not end in `patience`: with what it said.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "atomos test's machine -- QEMU and the TPM's emulator -- started by the tester itself, a product's program and no test's (§3's clause for the testing programs)"
+)]
 fn manufactured(tpm: &Tpm, patience: Duration) -> Result<()> {
     let setup = Command::new(SWTPM_SETUP)
         .args(tpm.manufacture())
@@ -944,7 +956,7 @@ mod tests {
     /// A process to stand for a machine's TPM, its state named in `at`.
     fn stand_in_tpm(at: &Path) -> Emulator {
         Emulator {
-            process: std::process::Command::new("sleep")
+            process: atomos_testkit::run::command("sleep")
                 .arg("60")
                 .spawn()
                 .expect("sleep runs"),
@@ -973,7 +985,7 @@ mod tests {
         Running {
             name: "gw".to_owned(),
             directory: Directory::open(at).expect("the run's directory"),
-            guest: std::process::Command::new("sleep")
+            guest: atomos_testkit::run::command("sleep")
                 .arg("60")
                 .spawn()
                 .expect("sleep runs"),
@@ -1338,7 +1350,7 @@ mod tests {
             name: "gw".to_owned(),
             directory,
             // A process to stand for QEMU, stopped when the machine is.
-            guest: std::process::Command::new("sleep")
+            guest: atomos_testkit::run::command("sleep")
                 .arg("60")
                 .spawn()
                 .expect("sleep runs"),
@@ -1763,7 +1775,7 @@ mod tests {
         let temporary = tempfile::tempdir().expect("a directory of the test's own");
         let log = temporary.path().join("gw.tpm.log");
         let started = |script: &str| {
-            std::process::Command::new("sh")
+            atomos_testkit::run::command("sh")
                 .args(["-c", script])
                 .stderr(std::fs::File::create(&log).expect("the log"))
                 .spawn()
@@ -1789,7 +1801,7 @@ mod tests {
             "it ended well"
         );
         // And one that never started: said so, with why.
-        let never = std::process::Command::new(temporary.path().join("nothing")).spawn();
+        let never = atomos_testkit::run::command(temporary.path().join("nothing")).spawn();
         let refused = atomos_error::said(
             super::ended(never, &log, Timeout::Answer.duration())
                 .expect_err("not started")
@@ -1804,7 +1816,7 @@ mod tests {
     #[test]
     fn a_program_that_does_not_end_is_stopped_once_its_patience_is_spent() {
         let temporary = tempfile::tempdir().expect("a directory of the test's own");
-        let program = std::process::Command::new("sleep")
+        let program = atomos_testkit::run::command("sleep")
             .arg("60")
             .spawn()
             .expect("sleep runs");
@@ -1897,7 +1909,7 @@ mod tests {
         let mut running = Running {
             name: "gw".to_owned(),
             directory,
-            guest: std::process::Command::new("sleep")
+            guest: atomos_testkit::run::command("sleep")
                 .arg("60")
                 .spawn()
                 .expect("sleep runs"),

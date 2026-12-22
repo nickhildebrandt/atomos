@@ -87,7 +87,6 @@ mod routed;
 mod real_world;
 
 use std::path::Path;
-use std::process::Command;
 use std::time::Duration;
 
 use atomos_provider_simulator::Proof;
@@ -1200,7 +1199,7 @@ fn an_administrator_diagnoses_a_machine_only_where_the_right_reaches_it() {
     );
     assert!(!refused.lines().any(|line| line.trim() == "0"), "{refused}");
     // And no terminal: asked for one, sshd says so and gives none.
-    let tty = Command::new("ssh")
+    let tty = atomos_testkit::run::command("ssh")
         .args(["-tt", "-i"])
         .arg(&diagnosing.here)
         .args([

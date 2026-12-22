@@ -183,7 +183,7 @@ fn every_daemon_against(
         "  'show --property=FragmentPath '*) echo /usr/lib/systemd/system/$4 ;;\n  *) echo ;;\nesac\n",
     );
     atomos_testkit::executable::write(at.join("systemctl"), fake, 0o755);
-    let out = std::process::Command::new(&argv[0])
+    let out = atomos_testkit::run::command(&argv[0])
         .args(&argv[1..])
         .env(
             "PATH",

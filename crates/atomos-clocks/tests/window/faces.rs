@@ -639,7 +639,7 @@ fn enumerations() {
 /// the schema.
 fn compiled_schema() {
     let directory = crate::scratch("schemas-");
-    let status = std::process::Command::new("/usr/bin/glib-compile-schemas")
+    let status = atomos_testkit::run::command("/usr/bin/glib-compile-schemas")
         .arg("--strict")
         .arg("--targetdir")
         .arg(directory.path())
@@ -668,8 +668,7 @@ fn compiled_resource() {
     let directory = crate::scratch("resources-");
     let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("data/resources");
     let made = directory.path().join("clocks.gresource");
-    let status = std::process::Command::new("/usr/bin/glib-compile-resources")
-        .env_clear()
+    let status = atomos_testkit::run::cleared("/usr/bin/glib-compile-resources")
         .env("XMLLINT", "/usr/bin/xmllint")
         .arg("--sourcedir")
         .arg(&data)

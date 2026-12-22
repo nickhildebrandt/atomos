@@ -523,7 +523,7 @@ fn said(error: tls::Error) -> ureq::Error {
 mod tests {
     use std::io::BufRead as _;
     use std::path::Path;
-    use std::process::{Child, Command, Stdio};
+    use std::process::{Child, Stdio};
     use std::sync::{OnceLock, mpsc};
     use std::time::Duration;
 
@@ -535,7 +535,7 @@ mod tests {
 
     /// `openssl` with `arguments`, in `at`, which has to succeed.
     fn openssl(at: &Path, arguments: &[&str]) {
-        let done = Command::new("openssl")
+        let done = atomos_testkit::run::command("openssl")
             .args(arguments)
             .current_dir(at)
             .output()
@@ -617,7 +617,7 @@ mod tests {
 
         /// The same, with `more` arguments.
         fn started(at: &Path, more: &[&str]) -> Self {
-            let mut child = Command::new("openssl")
+            let mut child = atomos_testkit::run::command("openssl")
                 .args(["s_server", "-accept", "127.0.0.1:0", "-cert", "server.crt"])
                 .args(["-key", "server.key", "-www"])
                 .args(more)

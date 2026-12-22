@@ -663,6 +663,10 @@ fn in_this_zone(zone: &str) -> Answer {
 /// that `/etc/localtime` answers whatever zone this program was started in
 /// -- a `TZ` of the caller's was taken for the machine's, and the claim
 /// failed in a test run under another zone (the flake hunt, 2026-12-21).
+#[expect(
+    clippy::disallowed_methods,
+    reason = "what the in-image daemon asks the machine it answers for, a product's program and no test's: on that machine its buses are the machine's own"
+)]
 fn dated(zone: Option<&str>) -> Command {
     // Seconds are deliberately absent: the two runs are not simultaneous.
     let mut date = Command::new("date");
@@ -1005,6 +1009,10 @@ pub(crate) fn talk_to(argv: &[&str]) -> Result<Running, String> {
 }
 
 /// `argv` started, its standard input, output and error each `pipe`.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "what the in-image daemon asks the machine it answers for, a product's program and no test's: on that machine its buses are the machine's own"
+)]
 fn started(argv: &[&str], pipe: fn() -> std::process::Stdio) -> Result<Running, String> {
     let (program, arguments) = argv.split_first().ok_or("nothing to start")?;
     Command::new(program)
@@ -1053,6 +1061,10 @@ pub(crate) fn output_within(argv: &[&str], patience: std::time::Duration) -> Res
 }
 
 /// `argv` run once, within `patience`: how it ended, and what it said.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "what the in-image daemon asks the machine it answers for, a product's program and no test's: on that machine its buses are the machine's own"
+)]
 pub(crate) fn ran_once(argv: &[&str], patience: std::time::Duration) -> Result<Ran, String> {
     use std::io::Read as _;
     use std::process::Stdio;
@@ -2032,7 +2044,7 @@ mod tests {
         // Opening a pipe waits for a writer; one under the root would have
         // held the daemon until it was killed, with no summary.
         let scratch = directory("pipe");
-        let made = std::process::Command::new("mkfifo")
+        let made = atomos_testkit::run::command("mkfifo")
             .arg(scratch.directory.path().join("a-pipe"))
             .status()
             .expect("mkfifo runs");
@@ -2178,7 +2190,7 @@ mod tests {
         assert!(why.contains("could not be read"), "{why}");
         std::fs::write(at.join("cached_UTF-8_del.kmap"), "keycode 16 = +U+0071\n")
             .expect("written");
-        let gzipped = std::process::Command::new("gzip")
+        let gzipped = atomos_testkit::run::command("gzip")
             .args(["-f", "-n"])
             .arg(at.join("cached_UTF-8_del.kmap"))
             .status()

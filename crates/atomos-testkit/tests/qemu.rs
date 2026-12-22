@@ -2606,7 +2606,7 @@ fn disks_in(at: &Path, kinds: &[(u8, bool, bool, bool)]) -> Vec<machine::Disk> {
     };
     let qcow2 = |index: usize| {
         let path = at.join(format!("{index}.qcow2"));
-        let created = std::process::Command::new("qemu-img")
+        let created = atomos_testkit::run::command("qemu-img")
             .args(["create", "-q", "-f", "qcow2"])
             .arg(&path)
             .arg("64M")

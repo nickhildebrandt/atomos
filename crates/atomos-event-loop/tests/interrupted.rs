@@ -13,7 +13,7 @@
 //! these are a program of their own, each case after the other.
 
 use std::io::Write;
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
@@ -66,7 +66,7 @@ fn stop_while_waiting(held: Duration) -> JoinHandle<Instant> {
     let task = std::fs::read_link("/proc/thread-self").expect("the kernel's /proc");
     let syscall = std::path::Path::new("/proc").join(task).join("syscall");
     let us = std::process::id();
-    let mut stopper = Command::new("/bin/sh")
+    let mut stopper = atomos_testkit::run::command("/bin/sh")
         .arg("-c")
         .arg(format!(
             "read go && kill -STOP {us} && sleep {} && kill -CONT {us}",

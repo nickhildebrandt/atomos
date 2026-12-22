@@ -8,7 +8,7 @@
 
 use std::os::unix::process::ExitStatusExt as _;
 use std::path::Path;
-use std::process::{Child, Command};
+use std::process::Child;
 use std::time::{Duration, Instant};
 
 use atomos_system_monitor_model::proc::stat::{self, State};
@@ -20,7 +20,7 @@ use atomos_testkit::timeout::Timeout;
 
 /// A process of this user's that waits, long enough for any test.
 fn sleeper() -> Child {
-    Command::new("sleep")
+    atomos_testkit::run::command("sleep")
         .arg("120")
         .spawn()
         .expect("sleep started")

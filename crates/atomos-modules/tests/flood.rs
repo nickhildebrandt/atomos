@@ -78,7 +78,7 @@ fn measure() -> ExitCode {
     // On the build machine: the floor.
     let host = work.join("host");
     std::fs::create_dir_all(&host).expect("a directory");
-    let ran = std::process::Command::new("perl")
+    let ran = atomos_testkit::run::command("perl")
         .args(["-e", FLOOD, &host.display().to_string()])
         .status()
         .expect("perl on the build machine");

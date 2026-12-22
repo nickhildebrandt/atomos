@@ -66,7 +66,7 @@ sleep 0.01; done; eval \"$namespaced_name=$namespaced_pid\"; }";
 /// programs the oracles ask laid over the machine's in one overlay a
 /// directory (decision 0077): what it said, and whether it ended well.
 pub(crate) fn contained(layers: &[&std::path::Path], script: &str) -> (bool, String) {
-    let out = std::process::Command::new("unshare")
+    let out = atomos_testkit::run::command("unshare")
         .args([
             "--user",
             "--map-root-user",
@@ -131,7 +131,7 @@ pub(crate) fn behaviour(
         env!("CARGO_MANIFEST_DIR"),
         "/tests/fixtures/filtering/behaviour.sh"
     );
-    let asked = std::process::Command::new("timeout")
+    let asked = atomos_testkit::run::command("timeout")
         .args(["90", "unshare", "--map-root-user", "--net", "sh", script])
         .arg(ruleset.path())
         .arg(what)

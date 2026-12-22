@@ -7,7 +7,7 @@
 use std::io::{BufRead as _, BufReader, Read as _, Write as _};
 use std::os::unix::fs::PermissionsExt as _;
 use std::os::unix::net::{UnixDatagram, UnixStream};
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 use std::sync::mpsc;
 
 use atomos_cryptography::tls::Uninterrupted;
@@ -54,7 +54,7 @@ fn served(failures: Failures) {
     }
     // systemd's side of the readiness protocol, the test's.
     let notified = UnixDatagram::bind(directory.path().join("notify")).expect("bound");
-    let mut child = Command::new(PROGRAM)
+    let mut child = atomos_testkit::run::command(PROGRAM)
         .arg("--socket")
         .arg(&socket)
         .arg("--attempts")

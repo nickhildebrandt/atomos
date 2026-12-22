@@ -135,7 +135,7 @@ mod tests {
         )
         .expect("written");
         let argv = atomos_testkit::systemd::verify(&[path]);
-        let out = std::process::Command::new(&argv[0])
+        let out = atomos_testkit::run::command(&argv[0])
             .args(&argv[1..])
             .output()
             .expect("systemd-analyze runs");

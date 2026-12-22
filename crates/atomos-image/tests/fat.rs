@@ -11,7 +11,6 @@
 
 use std::io::Write as _;
 use std::path::Path;
-use std::process::Command;
 
 use atomos_image::fat::{self, Error, File};
 use atomos_image::sector::Size;
@@ -46,7 +45,7 @@ fn image_file(name: &str, image: &[u8]) -> Written {
 }
 
 fn mtools(arguments: &[&str]) -> String {
-    let produced = Command::new(arguments[0])
+    let produced = atomos_testkit::run::command(arguments[0])
         .args(&arguments[1..])
         .env("MTOOLS_SKIP_CHECK", "1")
         .output()
@@ -442,7 +441,7 @@ fn mtools_reads_long_names_beside_their_aliases() {
         ("atomos_20261209T0130Z.efi", &first),
         ("atomos_20261210T0800Z+3-0.efi", &second),
     ] {
-        let produced = Command::new("mtype")
+        let produced = atomos_testkit::run::command("mtype")
             .args(["-i", &path, &format!("::/EFI/Linux/{name}")])
             .env("MTOOLS_SKIP_CHECK", "1")
             .output()
@@ -538,7 +537,7 @@ fn mtools_reads_the_filesystem_and_finds_the_path_firmware_looks_for() {
     );
 
     // And the file itself, byte for byte, read back by somebody else's code.
-    let produced = Command::new("mtype")
+    let produced = atomos_testkit::run::command("mtype")
         .args(["-i", &path, "::/EFI/BOOT/BOOTX64.EFI"])
         .env("MTOOLS_SKIP_CHECK", "1")
         .output()
@@ -620,7 +619,7 @@ fn mtools_walks_a_tree_this_writer_made() {
         );
     }
 
-    let produced = Command::new("mtype")
+    let produced = atomos_testkit::run::command("mtype")
         .args(["-i", &path, "::/EFI/ATOMOS/TARGET"])
         .env("MTOOLS_SKIP_CHECK", "1")
         .output()
@@ -628,7 +627,7 @@ fn mtools_walks_a_tree_this_writer_made() {
     assert_eq!(produced.stdout, b"vm\n");
 
     // And the file whose chain crosses a cluster boundary, byte for byte.
-    let produced = Command::new("mtype")
+    let produced = atomos_testkit::run::command("mtype")
         .args(["-i", &path, "::/README.TXT"])
         .env("MTOOLS_SKIP_CHECK", "1")
         .output()
@@ -1148,7 +1147,7 @@ fn mtools_reads_a_volume_of_4096_byte_sectors() {
     assert!(information.contains("sector size: 4096"), "{information}");
     let listing = mtools(&["mdir", "-i", &path, "::/EFI/BOOT"]);
     assert!(listing.contains("BOOTX64  EFI"), "{listing}");
-    let produced = Command::new("mtype")
+    let produced = atomos_testkit::run::command("mtype")
         .args(["-i", &path, "::/EFI/BOOT/BOOTX64.EFI"])
         .env("MTOOLS_SKIP_CHECK", "1")
         .output()
@@ -1184,7 +1183,7 @@ fn fsck_fat_finds_a_volume_of_either_sector_size_clean() {
         // for a fault of its own kind, not of the sector size.
         image[71..82].copy_from_slice(b"NO NAME    ");
         let at = image_file("fsck", &image);
-        let checked = Command::new("/usr/sbin/fsck.fat")
+        let checked = atomos_testkit::run::command("/usr/sbin/fsck.fat")
             .args(["-n", "-v"])
             .arg(&*at)
             .output()

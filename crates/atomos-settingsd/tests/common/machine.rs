@@ -20,7 +20,7 @@ use atomos_settingsd::program::{Daemon, Error, Pace, Places};
 use atomos_testkit::timeout::Timeout;
 
 use super::Journal;
-use super::bus::Bus;
+use super::bus::{self, Bus};
 use super::compositor::{Compositor, Offered, Order};
 use super::logind::{self, Said};
 use super::peer::{Peer, Reply};
@@ -146,8 +146,8 @@ impl Machine {
             super::backlight(&backlights, name, kind, *max, *level);
         }
         setup.said.backlights.clone_from(&backlights);
-        let system = Bus::start();
-        let session = Bus::start();
+        let system = bus::logind_and_systemd_s_bus();
+        let session = bus::the_person_s_session_bus();
         let said = setup.said.clone();
         let logind = logind::start(&system, setup.said);
         let notifications = setup.notifications.then(|| notification_server(&session));
@@ -165,9 +165,9 @@ impl Machine {
             assert_eq!(owned, 1, "the name taken first");
         }
         let places = Places {
-            system_bus: system.address.clone(),
+            system_bus: system.address().to_owned(),
             session_bus: if setup.session_reachable {
-                session.address.clone()
+                session.address().to_owned()
             } else {
                 "unix:path=/nonexistent/atomos-settingsd/bus".to_owned()
             },

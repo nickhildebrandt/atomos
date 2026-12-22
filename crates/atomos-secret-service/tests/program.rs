@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The program on a session bus of the test's own (`dbus-daemon`) and on
+//! The program on a session bus of the test's own (atomos's broker) and on
 //! its own socket: a secret stored on the socket and read on the bus, with
 //! a monitor of the bus that finds the secret nowhere in what the bus
 //! carried -- the breaker -- and finds the item's attribute there, the
@@ -37,7 +37,7 @@ use atomos_testkit::peers::own_uid;
 
 use common::{
     Bus, DEFAULT, DH, PATIENCE, SERVICE, attributes, connected, item_properties, object_paths,
-    path, paths_of, secret,
+    path, paths_of, secret, watched_bus,
 };
 
 const SERVICE_INTERFACE: &str = "org.freedesktop.Secret.Service";
@@ -300,7 +300,7 @@ const PURPOSE: &str = "the breaker's control, 52a9f4b3e87d1e0c";
 
 #[test]
 fn a_secret_stored_on_the_socket_and_read_on_the_bus_never_crosses_the_bus_unencrypted() {
-    let bus = Bus::start("secrets");
+    let bus = watched_bus();
     let mut monitor = Monitor::of(&bus);
     let directory = atomos_testkit::shallow::directory("secrets").expect("a directory");
     let provider = Provider::start(
@@ -407,7 +407,7 @@ fn a_secret_stored_on_the_socket_and_read_on_the_bus_never_crosses_the_bus_unenc
 
 #[test]
 fn the_secret_portal_s_back_end_answers_its_front_end_alone() {
-    let bus = Bus::start("secrets");
+    let bus = watched_bus();
     let directory = atomos_testkit::shallow::directory("secrets").expect("a directory");
     // At first where the test's process runs cannot be read: no file.
     let processes = directory.path().join("processes");
@@ -504,7 +504,7 @@ fn the_secret_portal_s_back_end_answers_its_front_end_alone() {
 fn the_secrets_are_kept_sealed_across_a_restart_and_one_provider_serves_at_a_time() {
     let directory = atomos_testkit::shallow::directory("secrets").expect("a directory");
     let (item, said) = {
-        let mut bus = Bus::start("secrets");
+        let mut bus = watched_bus();
         let mut monitor = Monitor::of(&bus);
         let provider = Provider::start(
             places(directory.path(), &bus),
@@ -556,7 +556,7 @@ fn the_secrets_are_kept_sealed_across_a_restart_and_one_provider_serves_at_a_tim
         0o600
     );
 
-    let bus = Bus::start("secrets");
+    let bus = watched_bus();
     let mut monitor = Monitor::of(&bus);
     let provider = Provider::start(
         places(directory.path(), &bus),
@@ -596,7 +596,7 @@ fn the_secrets_are_kept_sealed_across_a_restart_and_one_provider_serves_at_a_tim
 
 #[test]
 fn a_caller_that_leaves_takes_its_sessions_and_the_socket_takes_so_many_people() {
-    let bus = Bus::start("secrets");
+    let bus = watched_bus();
     let mut monitor = Monitor::of(&bus);
     let directory = atomos_testkit::shallow::directory("secrets").expect("a directory");
     let provider = Provider::start(
@@ -682,7 +682,7 @@ fn raw(connection: &PeerConnection) -> UnixStream {
 
 #[test]
 fn a_peer_s_messages_are_answered_however_they_arrive_and_one_that_hears_no_more_is_let_go() {
-    let bus = Bus::start("secrets");
+    let bus = watched_bus();
     let mut monitor = Monitor::of(&bus);
     let directory = atomos_testkit::shallow::directory("secrets").expect("a directory");
     let provider = Provider::start(

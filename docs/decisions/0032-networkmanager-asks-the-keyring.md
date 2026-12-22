@@ -100,7 +100,8 @@ a bus of its own; the program's paths are the image's, and only a file under
 
 The table's reader refuses every malformed line by its number. The profiles'
 maker writes the table with the profiles' own uuids, and none where nothing is
-left to an agent. A test starts `dbus-daemon` on a socket of its own and plays
+left to an agent. A test starts a bus on a socket of its own (`dbus-daemon`
+when this was written, atomos's own broker since 2026-12-22) and plays
 NetworkManager on it: the keyring registers once NetworkManager is there and
 again when it comes back, answers the PPPoE password and the WLAN passphrase,
 refuses a setting or profile the table does not name and an entry that is not

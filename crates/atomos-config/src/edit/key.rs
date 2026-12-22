@@ -639,7 +639,7 @@ mod tests {
         let state = state();
         let makers: Vec<std::process::Child> = (0..8)
             .map(|_| {
-                std::process::Command::new(std::env::current_exe().expect("a test"))
+                atomos_testkit::run::command(std::env::current_exe().expect("a test"))
                     .args([
                         "--exact",
                         "edit::key::tests::the_key_maker_a_test_starts_runs_only_where_it_is_asked_to",

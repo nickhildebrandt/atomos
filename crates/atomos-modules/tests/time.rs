@@ -557,7 +557,7 @@ fn chronyd_reads_the_file_this_build_writes_for_it() {
         )
         .expect("written");
 
-        let asked = std::process::Command::new(&chronyd)
+        let asked = atomos_testkit::run::command(&chronyd)
             .arg("-p")
             .arg("-f")
             .arg(&file)
@@ -602,7 +602,7 @@ fn chronyd_reads_the_file_this_build_writes_for_it() {
             )
             .expect("written");
         }
-        let asked = std::process::Command::new(&chronyd)
+        let asked = atomos_testkit::run::command(&chronyd)
             .arg("-p")
             .arg("-f")
             .arg(&file)
@@ -795,7 +795,7 @@ fn asked_in_a_namespace(
             .collect::<Vec<_>>()
             .join(" ")
     );
-    let out = std::process::Command::new("unshare")
+    let out = atomos_testkit::run::command("unshare")
         .args([
             "--map-root-user",
             "--net",

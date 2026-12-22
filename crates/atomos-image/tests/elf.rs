@@ -3,11 +3,9 @@
 //! The ELF reader, held to what `readelf` says of real programs and
 //! libraries: Debian's own, as an image holds them.
 
-use std::process::Command;
-
 /// The interpreter and the needed libraries, as `readelf` prints them.
 fn readelf(path: &str) -> (Option<String>, Vec<String>) {
-    let out = Command::new("readelf")
+    let out = atomos_testkit::run::command("readelf")
         .args(["--program-headers", "--dynamic", "--wide", path])
         .output()
         .expect("readelf is installed; the mechanism stage checks for it");

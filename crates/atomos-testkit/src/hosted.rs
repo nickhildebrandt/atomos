@@ -1068,7 +1068,7 @@ mod tests {
         let hosted = Hosted::start();
         hosted.host("/file", vec![1; 64], Fault::default());
         let first = kept(&hosted, "/file", 64);
-        let mut carrying = std::process::Command::new("/bin/cat")
+        let mut carrying = crate::run::command("/bin/cat")
             .stdin(std::process::Stdio::piped())
             .stdout(std::os::fd::OwnedFd::from(
                 first.try_clone().expect("a copy"),

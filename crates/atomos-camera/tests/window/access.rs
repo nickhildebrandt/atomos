@@ -29,6 +29,10 @@ pub(crate) fn access_tests() -> Vec<Test> {
             undescribed,
         ),
         Test::new(
+            "a_remote_that_is_no_handle_shows_the_failure_page",
+            unhandled,
+        ),
+        Test::new(
             "a_provider_that_cannot_start_shows_the_failure_page",
             unstarted,
         ),
@@ -153,6 +157,11 @@ fn malformed() {
 /// The remote comes without its descriptor.
 fn undescribed() {
     portal_failure(Answers::Undescribed, "undescribed-");
+}
+
+/// The remote comes as something that is no handle.
+fn unhandled() {
+    portal_failure(Answers::Unhandled, "unhandled-");
 }
 
 /// The provider reaches no `PipeWire`.

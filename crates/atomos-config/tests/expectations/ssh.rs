@@ -915,7 +915,7 @@ fn decided_by_the_record(
             "/sys/class/tpm/tpm0/pcr-sha256/12",
             &pcr.display().to_string(),
         );
-    let ran = std::process::Command::new(&argv[0])
+    let ran = atomos_testkit::run::command(&argv[0])
         .arg(&argv[1])
         .arg(script)
         .env("PATH", format!("{}:/usr/bin:/bin", bin.display()))
@@ -963,7 +963,7 @@ fn decided_by_the_esp(
     let script = argv[2]
         .replace("/efi/EFI/atomos", &directory.display().to_string())
         .replace("/run/atomos-init", &at.join("run").display().to_string());
-    let ran = std::process::Command::new(&argv[0])
+    let ran = atomos_testkit::run::command(&argv[0])
         .arg(&argv[1])
         .arg(script)
         .env("PATH", format!("{}:/usr/bin:/bin", bin.display()))
@@ -997,7 +997,7 @@ fn decided_under(check: &Check, at: &std::path::Path, tools: &[(&str, &str)]) ->
             "/run/credentials/ssh.service",
             &at.join("credentials").display().to_string(),
         );
-    let ran = std::process::Command::new(&argv[0])
+    let ran = atomos_testkit::run::command(&argv[0])
         .arg(&argv[1])
         .arg(script)
         .env("PATH", format!("{}:/usr/bin:/bin", bin.display()))

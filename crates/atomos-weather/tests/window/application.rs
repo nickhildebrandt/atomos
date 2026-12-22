@@ -167,7 +167,7 @@ fn without_settings() {
 /// the schema.
 fn compiled_schema() {
     let directory = crate::scratch("schemas-");
-    let status = std::process::Command::new("/usr/bin/glib-compile-schemas")
+    let status = atomos_testkit::run::command("/usr/bin/glib-compile-schemas")
         .arg("--strict")
         .arg("--targetdir")
         .arg(directory.path())
@@ -196,7 +196,7 @@ fn compiled_resource() {
     let directory = crate::scratch("resources-");
     let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("data/resources");
     let made = directory.path().join("weather.gresource");
-    let status = std::process::Command::new("/usr/bin/glib-compile-resources")
+    let status = atomos_testkit::run::command("/usr/bin/glib-compile-resources")
         .env_clear()
         .env("XMLLINT", "/usr/bin/xmllint")
         .arg("--sourcedir")

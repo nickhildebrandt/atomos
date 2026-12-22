@@ -111,7 +111,7 @@ fn a_step_that_does_not_say_the_wires_it_answers_on_is_refused() {
 
 /// What `wg genkey` and `wg pubkey` make: a private half and its public one.
 fn pair() -> (String, String) {
-    let made = std::process::Command::new("wg")
+    let made = atomos_testkit::run::command("wg")
         .arg("genkey")
         .output()
         .expect("wg runs");
@@ -119,7 +119,7 @@ fn pair() -> (String, String) {
         .expect("a key")
         .trim()
         .to_owned();
-    let mut public = std::process::Command::new("wg")
+    let mut public = atomos_testkit::run::command("wg")
         .arg("pubkey")
         .stdin(std::process::Stdio::piped())
         .stdout(std::process::Stdio::piped())
@@ -189,7 +189,7 @@ fn a_link_s_claims_hold_of_two_tunnels_as_its_ends_are_and_fail_when_broken() {
         berlin.0,
         hamburg.0,
     );
-    let out = std::process::Command::new("unshare")
+    let out = atomos_testkit::run::command("unshare")
         .args([
             "--user",
             "--map-root-user",

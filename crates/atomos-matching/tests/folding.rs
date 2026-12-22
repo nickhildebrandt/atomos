@@ -11,7 +11,7 @@
 //! classes of an assigned character.
 
 use std::io::Write as _;
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 
 /// D146, its stacking marks removed, of every assigned character and of a few
 /// texts: one line each, the code points in hexadecimal, a tab, and the
@@ -63,7 +63,7 @@ fn characters(field: &str) -> String {
 #[test]
 #[ignore = "an oracle: needs python3, and the mechanism stage runs it"]
 fn the_folding_is_python_s_compatibility_caseless_match_without_stacking_marks() {
-    let mut python = Command::new("python3")
+    let mut python = atomos_testkit::run::command("python3")
         .args(["-I", "-c", PROGRAM])
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())

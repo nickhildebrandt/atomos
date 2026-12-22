@@ -132,7 +132,7 @@ pub(crate) struct Relay {
 impl Relay {
     /// A relay to the bus at `bus`, listening once this returns.
     pub(crate) fn start(bus: PathBuf) -> Self {
-        let (directory, listener) = super::bus::listening();
+        let (directory, listener) = super::bus::listening("bus-relay");
         let recorded = Arc::new(Mutex::new((Vec::new(), Vec::new())));
         let kept = Arc::clone(&recorded);
         let ended = std::thread::spawn(move || relay(&listener, &bus, &kept));

@@ -342,14 +342,14 @@ mod tests {
             .expect("the server listens on a port of its own")
         };
         let (busybox, clear) = on(&|port| {
-            let mut httpd = std::process::Command::new("busybox");
+            let mut httpd = atomos_testkit::run::command("busybox");
             httpd
                 .args(["httpd", "-f", "-p", &format!("127.0.0.1:{port}"), "-h"])
                 .arg(at);
             httpd
         });
         let (openssl, tls) = on(&|port| {
-            let mut server = std::process::Command::new("openssl");
+            let mut server = atomos_testkit::run::command("openssl");
             server
                 .args(["s_server", "-www", "-accept", &format!("127.0.0.1:{port}")])
                 .arg("-cert")
@@ -361,7 +361,7 @@ mod tests {
         // One that serves a site by its name and refuses any other, with an
         // alert.
         let (by_name, named) = on(&|port| {
-            let mut server = std::process::Command::new("openssl");
+            let mut server = atomos_testkit::run::command("openssl");
             server
                 .args(["s_server", "-www", "-accept", &format!("127.0.0.1:{port}")])
                 .args(["-servername", "site.example", "-servername_fatal", "-cert"])
@@ -377,7 +377,7 @@ mod tests {
         let mut servers = [busybox, openssl, by_name];
         let spec = format!("T:{clear},{nothing}");
         let argv = nmap_scanning(false, &spec, "127.0.0.1", false);
-        let scanned = std::process::Command::new(argv[0])
+        let scanned = atomos_testkit::run::command(argv[0])
             .args(&argv[1..])
             .output()
             .expect("nmap runs");
@@ -405,7 +405,7 @@ mod tests {
     /// certificate's file and the key's.
     fn self_signed(at: &std::path::Path) -> (std::path::PathBuf, std::path::PathBuf) {
         let (certificate, key) = (at.join("site.pem"), at.join("site.key"));
-        let made = std::process::Command::new("openssl")
+        let made = atomos_testkit::run::command("openssl")
             .args([
                 "req",
                 "-x509",
@@ -429,7 +429,7 @@ mod tests {
     fn spoken_on(port: u16) -> Spoke {
         let connect = format!("127.0.0.1:{port}");
         let argv = s_client_speaking(&connect);
-        let out = std::process::Command::new(argv[0])
+        let out = atomos_testkit::run::command(argv[0])
             .args(&argv[1..])
             .stdin(std::process::Stdio::null())
             .output()
@@ -527,7 +527,7 @@ mod tests {
                 at.join(format!("{name}.pem")),
                 at.join(format!("{name}.key")),
             );
-            let status = std::process::Command::new("openssl")
+            let status = atomos_testkit::run::command("openssl")
                 .args([
                     "req",
                     "-x509",
@@ -553,7 +553,7 @@ mod tests {
         let (mut server, port) = listening::started(
             Transport::Tcp,
             |port| {
-                std::process::Command::new("openssl")
+                atomos_testkit::run::command("openssl")
                     .args([
                         "s_server",
                         "-www",
@@ -576,7 +576,7 @@ mod tests {
         let asked = |name: &str, roots: &std::path::Path| {
             let roots = roots.display().to_string();
             let argv = s_client_asking(&connect, name, &roots);
-            let out = std::process::Command::new(argv[0])
+            let out = atomos_testkit::run::command(argv[0])
                 .args(&argv[1..])
                 .stdin(std::process::Stdio::null())
                 .output()

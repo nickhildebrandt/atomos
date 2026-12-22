@@ -128,7 +128,7 @@ fn said_over(tree: &[(&str, &str)]) -> String {
     }
     let script = atomos_modules::health::SENSORS_WATCHED
         .replace("/sys/class/hwmon", &root.display().to_string());
-    let out = std::process::Command::new("timeout")
+    let out = atomos_testkit::run::command("timeout")
         .args(["2", "sh", "-c", &script])
         .output()
         .expect("sh runs");

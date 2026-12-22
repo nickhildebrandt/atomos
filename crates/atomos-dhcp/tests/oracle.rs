@@ -19,7 +19,7 @@ use std::collections::VecDeque;
 use std::io::{ErrorKind, Read as _};
 use std::net::{Ipv4Addr, SocketAddrV4, UdpSocket};
 use std::os::fd::OwnedFd;
-use std::process::{Child, Command, Stdio};
+use std::process::{Child, Stdio};
 use std::sync::{Arc, LazyLock};
 use std::time::{Duration, Instant};
 
@@ -97,7 +97,7 @@ fn namespaced(name: &str, inside: fn()) {
         inside();
         return;
     }
-    let out = Command::new("timeout")
+    let out = atomos_testkit::run::command("timeout")
         .arg(Timeout::Start.duration().as_secs().to_string())
         .args([
             "unshare",
@@ -134,7 +134,7 @@ fn namespaced(name: &str, inside: fn()) {
 
 /// `program` with `arguments`, which has to succeed.
 fn run(program: &str, arguments: &[&str]) {
-    let out = Command::new(program)
+    let out = atomos_testkit::run::command(program)
         .args(arguments)
         .output()
         .unwrap_or_else(|error| panic!("{program} runs: {}", atomos_error::said(&error)));
@@ -390,7 +390,7 @@ fn lease_of(output: Output) -> Lease {
 /// other end of the card `client` in the test's, which carries the card's
 /// address the tests use. Kea and the namespace's holder, to be killed.
 fn kea() -> (Child, Child) {
-    let holder = Command::new("unshare")
+    let holder = atomos_testkit::run::command("unshare")
         .args(["--net", "sleep", "600"])
         .spawn()
         .expect("a network namespace for Kea");
@@ -437,7 +437,7 @@ fn kea() -> (Child, Child) {
     // of a pair of virtual cards a moment after both are up.
     let until = Instant::now() + Timeout::Answer.duration();
     loop {
-        let said = Command::new("nsenter")
+        let said = atomos_testkit::run::command("nsenter")
             .args(["-t", &pid, "-n", "ip", "-o", "link", "show", "server"])
             .output()
             .expect("ip runs");
@@ -448,7 +448,7 @@ fn kea() -> (Child, Child) {
         std::thread::sleep(Duration::from_millis(10));
     }
     std::fs::write("/run/kea-dhcp4.conf", KEA).expect("Kea's configuration written");
-    let server = Command::new("nsenter")
+    let server = atomos_testkit::run::command("nsenter")
         .args(["-t", &pid, "-n", "kea-dhcp4", "-c", "/run/kea-dhcp4.conf"])
         .env("KEA_LOCKFILE_DIR", "none")
         .env("KEA_PIDFILE_DIR", "/run")
@@ -663,7 +663,7 @@ fn busybox_discovers() {
     run("ip", &["link", "set", "client", "up"]);
     run("ip", &["link", "set", "server", "up"]);
     let hearing = packet_socket();
-    let mut client = Command::new("busybox")
+    let mut client = atomos_testkit::run::command("busybox")
         .args([
             "udhcpc",
             "-i",
@@ -753,7 +753,7 @@ fn time_to_an_address() {
     let mut busybox = Vec::new();
     for _ in 0..ACQUISITIONS {
         let started = Instant::now();
-        let done = Command::new("busybox")
+        let done = atomos_testkit::run::command("busybox")
             .args([
                 "udhcpc",
                 "-i",

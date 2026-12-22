@@ -2,12 +2,12 @@
 
 //! The codec and the client held to the implementations the rest of the
 //! machine speaks with (decision 0150): systemd's sd-bus (`busctl`),
-//! GLib's GDBus (`gdbus`) and libdbus (`dbus-send`). Through Debian's
-//! `dbus-daemon`, each calls an object this crate's client serves --
+//! GLib's GDBus (`gdbus`) and libdbus (`dbus-send`). Through atomos's own
+//! broker (`atomos-bus`), each calls an object this crate's client serves --
 //! answered in the byte order the machine does not use, so each reads the
 //! other -- and sends a signal this crate's client receives; and each
 //! authenticates against this crate's server side directly, with no
-//! `dbus-daemon` between, and calls it.
+//! broker between, and calls it.
 //!
 //! Oracles (§5d rule 33): they need the programs, and the mechanism stage
 //! runs them (`oracle_groups` in `ci/run-all.sh`).
@@ -373,7 +373,7 @@ fn echo_once(peer: &mut Peer, expected: &[Value]) {
 }
 
 #[test]
-#[ignore = "an oracle: needs dbus-daemon and busctl, and the mechanism stage runs it"]
+#[ignore = "an oracle: needs busctl, and the mechanism stage runs it"]
 fn sd_bus_calls_an_object_this_crate_serves() {
     let bus = Bus::start("dbus");
     let serving = serve(&bus);
@@ -382,7 +382,7 @@ fn sd_bus_calls_an_object_this_crate_serves() {
 }
 
 #[test]
-#[ignore = "an oracle: needs dbus-daemon and gdbus, and the mechanism stage runs it"]
+#[ignore = "an oracle: needs gdbus, and the mechanism stage runs it"]
 fn gdbus_calls_an_object_this_crate_serves() {
     let bus = Bus::start("dbus");
     let serving = serve(&bus);
@@ -391,7 +391,7 @@ fn gdbus_calls_an_object_this_crate_serves() {
 }
 
 #[test]
-#[ignore = "an oracle: needs dbus-daemon and dbus-send, and the mechanism stage runs it"]
+#[ignore = "an oracle: needs dbus-send, and the mechanism stage runs it"]
 fn libdbus_calls_an_object_this_crate_serves() {
     let bus = Bus::start("dbus");
     let serving = serve(&bus);
@@ -400,7 +400,7 @@ fn libdbus_calls_an_object_this_crate_serves() {
 }
 
 #[test]
-#[ignore = "an oracle: needs dbus-daemon and busctl, and the mechanism stage runs it"]
+#[ignore = "an oracle: needs busctl, and the mechanism stage runs it"]
 fn sd_bus_signals_this_crate_receives() {
     let bus = Bus::start("dbus");
     let mut connection = listening(&bus);
@@ -412,7 +412,7 @@ fn sd_bus_signals_this_crate_receives() {
 }
 
 #[test]
-#[ignore = "an oracle: needs dbus-daemon and gdbus, and the mechanism stage runs it"]
+#[ignore = "an oracle: needs gdbus, and the mechanism stage runs it"]
 fn gdbus_signals_this_crate_receives() {
     let bus = Bus::start("dbus");
     let mut connection = listening(&bus);
@@ -438,7 +438,7 @@ fn gdbus_signals_this_crate_receives() {
 }
 
 #[test]
-#[ignore = "an oracle: needs dbus-daemon and dbus-send, and the mechanism stage runs it"]
+#[ignore = "an oracle: needs dbus-send, and the mechanism stage runs it"]
 fn libdbus_signals_this_crate_receives() {
     let bus = Bus::start("dbus");
     let mut connection = listening(&bus);

@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! A logind of the test's own on a bus of the test's own: `dbus-daemon`,
-//! started on a socket in a directory of its own, and a connection on a
-//! thread of the test that holds logind's name and answers as logind does,
+//! A logind of the test's own on a bus of the test's own -- a system bus of
+//! atomos's own broker (`atomos_testkit::bus`), whose policy lets logind's
+//! name be owned by the test alone, as an image's lets it be logind's --
+//! and a connection on a thread of the test that holds logind's name and
+//! answers as logind does,
 //! keeping every call it was made for the test to read. No machine's bus
 //! and no machine's logind is anywhere near.
 
@@ -30,6 +32,29 @@ use super::devices::FakeDevices;
 /// A bus of the test's own, gone when the test is: atomos-testkit's,
 /// listening once it is started.
 pub(crate) use atomos_testkit::bus::Bus;
+
+/// The system bus logind is on, of the test's own: logind's name its
+/// policy's alone, as on a machine.
+pub(crate) fn system_bus() -> Bus {
+    Bus::configured(
+        "compositor-logind",
+        atomos_testkit::bus::Configuration::system().owning(logind::LOGIND),
+    )
+}
+
+/// [`system_bus`] with room for a flood of more than the compositor's
+/// connection keeps while a call waits: four times
+/// `atomos_dbus::connection::QUEUED_BYTES`, where the images' budget lets
+/// one sender fill no more than half of 8 MiB, and passes over the rest --
+/// for the tests of what the compositor does with a flood all the same.
+pub(crate) fn flooded_system_bus() -> Bus {
+    Bus::configured(
+        "compositor-logind",
+        atomos_testkit::bus::Configuration::system()
+            .owning(logind::LOGIND)
+            .outbox_budget(4 * atomos_dbus::connection::QUEUED_BYTES),
+    )
+}
 
 /// How long a bus or logind is waited for.
 const PATIENCE: Duration = Timeout::Start.duration();

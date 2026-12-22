@@ -1498,9 +1498,10 @@ inherited from the workspace, each by the crate it is:
   to put inside it, on `atomos-qemu`, which it boots them on, and on
   `atomos-journal`, as whose accepting loop the directory it serves a guest
   waits out a failure to accept. Today it links the hypervisor,
-  `atomos-image` and the journal's crate, and the table in `ci/legacy.sh`
-  permits those edges alone: one to `atomos-init` is added there when it is
-  made. The publisher a scan's tests fetch their feeds from is the harness's
+  `atomos-image` and the journal's crate, and, for the D-Bus bus of a
+  test's own, `atomos-bus`, the broker it hosts, and `atomos-dbus`, its
+  client; the table in `ci/legacy.sh` permits those edges alone: one to
+  `atomos-init` is added there when it is made. The publisher a scan's tests fetch their feeds from is the harness's
   too, and links what it publishes by: `atomos-cryptography`'s TLS (decision
   0074) and `atomos-archive`'s ZIP writer, OSV's archive written by the one
   writer (decision 0135). It is never linked
@@ -2460,8 +2461,9 @@ groups, both by `ci/source-order.py`, whose `derives --fix` and `imports
     for is an event the kernel or the code says -- a waiter the kernel lists
     blocked on a lock, a message the thread sends -- never a pause: a
     second locker given 300 ms had not asked yet under four test threads a
-    processor. A server a test starts is ready when it says so --
-    `dbus-daemon`'s address (`atomos_testkit::bus`), a unit's `READY=1` --
+    processor. A server a test starts is ready when it says so -- a
+    unit's `READY=1` -- or listens before it is handed over -- the test's
+    bus (`atomos_testkit::bus`), bound and listening before its loop runs --
     or, where it says nothing, when the kernel accepts a connection to it
     (`atomos_testkit::accepting::accepts`), never when its socket's file is
     there: the file is made at `bind(2)`, and a client before `listen(2)` is
@@ -3384,27 +3386,74 @@ desktop, for a unit no machine has, every time the test ran (2026-12-17).
   `PATH` the test gives the script, answering as the machine would.
 - **What only a running machine can answer is asked of one**, booted in QEMU:
   an acceptance test, never a test of the build machine.
-- **What atomos's own D-Bus client is to speak to is a bus of the test's
-  own**, named to the code under test wherever it would speak on one:
-  `atomos-dbus` reads no environment variable and goes to the machine's
-  system bus where it is named none (decision 0150), so no guard of the
-  environment stops it.
-- **A process a test starts with an environment of its own** is given the
-  same: the headless display's (`atomos-desktop-testkit`) has a system bus
-  at a socket its runtime directory never holds.
+- **Every test that speaks D-Bus speaks it on a bus of its own**, one per
+  test (the owner, 2026-12-22): `atomos_testkit::bus::Bus`, atomos's own
+  broker -- the one the images run (roadmap M22.39), so that a test meets
+  the bus atomos ships and finds its errors -- its loop a thread of the
+  test's process, gone with it however it ends. Its configuration says
+  which bus it stands for: `Configuration::session()`, every name anyone's,
+  or `Configuration::system()`, a name owned only where it lists it
+  (`owning`, the service the test stands in for: logind, NetworkManager,
+  systemd); `monitored()` where a test watches the bus. It activates
+  nothing and reads nothing of the machine's. The bus is named to the code
+  under test wherever it would speak on one: `atomos-dbus` reads no
+  environment variable and goes to the machine's system bus where it is
+  named none (decision 0150), so no guard of the environment stops it.
+  The headless display (`atomos-desktop-testkit`) has such a bus as its
+  session bus, and a window target whose app is a system service's client
+  asks its harness for a system one as well (`Harness::system_bus`: the
+  polkit agent's polkitd, the Settings' localed, timedated and
+  accountsservice): each stand-in on the bus the machine has its service
+  on. `dbus-daemon` is the oracle of `atomos-bus`'s differential tests
+  alone.
+- **A test starts a program one way, and gives it no bus of the
+  machine's**: `atomos_testkit::run::command` -- and `run::cleared`, for a
+  program whose environment the test writes whole -- is the one way a
+  test makes a program's command, and the testkit's own `Run`,
+  `orphanless`, `Kept`, a test's own binary, QEMU and the TPM are made by
+  it. It gives the program both buses at `atomos_testkit::bus::CLOSED`, a
+  path under `/dev/null` where no socket can ever be, whatever the test's
+  own environment says; the test names its own bus over that. std's
+  `Command::new` passes the test's environment on, the shell's buses
+  among them, and Clippy refuses it (`disallowed-methods` in
+  `clippy.toml`, run by every clippy stage): a product's one way to start
+  a program -- the CI's driver, the engine's sandbox, `atomos test`'s
+  machine, the in-image daemon -- says why in an `expect`. A program the
+  testkit started marks its environment (`bus::GIVEN`): its buses are the
+  testkit's, and a program it starts in turn is given the same -- a window
+  test's second instance of its app the display's bus.
+  The test's process itself keeps the environment it was started with:
+  under the CI's driver both its buses are closed (the guard, below);
+  under a bare `cargo test` they are the shell's, which only code the test
+  runs in its own process reaches -- what it speaks on, it is handed
+  (roadmap M0.103 names that as left).
+  `bus::tests::a_program_the_testkit_starts_reaches_no_bus_of_its_test_s_environment`
+  proves it: a test whose environment names a live bus, unmarked, starts
+  a client that is refused both buses, and one the testkit started on a
+  bus of its own passes that bus on.
 - **The guard:** the CI's driver (`cargo xtask ci`, which `ci/run-all.sh`
   runs) gives every job, and so every program a job runs -- cargo, each
-  test, what a test starts, the acceptance tests' programs -- the system bus
-  at an address where nothing listens (`DBUS_SYSTEM_BUS_ADDRESS`,
-  `atomos_ci::task::NO_SYSTEM_BUS`), over the shell's. A stage of
+  test's own process, what a test starts, the acceptance tests' programs --
+  both buses at an address where nothing listens
+  (`DBUS_SYSTEM_BUS_ADDRESS` and `DBUS_SESSION_BUS_ADDRESS`,
+  `atomos_ci::task::NO_BUS`), over the shell's. A stage of
   `ci/legacy.sh` runs only as the driver's job, and refuses to run by
   itself. What honours it as an unprivileged user -- `systemctl`,
   `systemd-run` without `--user`, `busctl`, libdbus, sd-bus and GIO -- is
   refused at once, and polkit is never asked. It is no wall: a set-user-ID
   program (`pkexec`) ignores the variable, systemd's tools run as root speak
   to its private socket, and the journal and Varlink are no bus; those the
-  first two rules keep out, and roadmap M0.74's sandbox closes. The session
-  bus, and with it `systemd-run --user`, stays the person's.
+  first two rules keep out, and roadmap M0.74's sandbox closes. The
+  person's own systemd is no bus either: `systemctl --user` and
+  `systemd-run --user --scope` reach it through
+  `$XDG_RUNTIME_DIR/systemd/private` whatever the variables say -- so the
+  acceptance and mutation stages still bound their programs' memory in a
+  scope, and hold that the bound is applied in the job's environment
+  (`user_scope_bound` in `ci/legacy.sh`) -- and the first two rules keep a
+  test from it. The acceptance stage's own delegated scope, made for its
+  running shell by the manager's `StartTransientUnit`, is asked by `busctl`,
+  which speaks only to a bus: over the person's bus at its socket,
+  `$XDG_RUNTIME_DIR/bus`, the CI's own call and never a test's.
 
 ### Unit test your operating system
 

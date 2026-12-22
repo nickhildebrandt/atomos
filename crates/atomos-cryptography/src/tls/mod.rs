@@ -440,7 +440,7 @@ pub(crate) mod tests {
     use std::io::{BufRead as _, Read as _, Write as _};
     use std::net::TcpStream;
     use std::path::Path;
-    use std::process::{Child, Command, Stdio};
+    use std::process::{Child, Stdio};
     use std::sync::mpsc;
 
     use atomos_testkit::timeout::Timeout;
@@ -459,7 +459,7 @@ pub(crate) mod tests {
     ///
     /// Where it does not run, or fails.
     pub(crate) fn openssl(at: &Path, arguments: &[&str]) {
-        let done = Command::new("openssl")
+        let done = atomos_testkit::run::command("openssl")
             .args(arguments)
             .current_dir(at)
             .output()
@@ -609,7 +609,7 @@ pub(crate) mod tests {
         /// time.
         #[must_use]
         pub(crate) fn start(at: &Path, more: &[&str]) -> Self {
-            let mut child = Command::new("openssl")
+            let mut child = atomos_testkit::run::command("openssl")
                 .args([
                     "s_server",
                     "-accept",
@@ -943,7 +943,7 @@ pub(crate) mod tests {
     /// environment, its end awaited for a minute: passed, and as the one
     /// test it names -- a filter that matched nothing would pass too.
     pub(crate) fn again(name: &str, set: &[(&str, &std::ffi::OsStr)], removed: &[&str]) {
-        let mut command = Command::new(std::env::current_exe().expect("this test"));
+        let mut command = atomos_testkit::run::command(std::env::current_exe().expect("this test"));
         command
             .args(["--exact", name, "--test-threads=1"])
             .stdout(Stdio::piped())

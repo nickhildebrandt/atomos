@@ -285,7 +285,7 @@ fn an_account_s_breakers_do_to_the_account_database_what_they_say() {
         let command = command
             .replace("/etc/", &format!("{}/etc/", at.display()))
             .replace("/run/", &format!("{}/run/", at.display()));
-        let status = std::process::Command::new("sh")
+        let status = atomos_testkit::run::command("sh")
             .args(["-c", &command])
             .status()
             .expect("sh runs");
@@ -385,7 +385,7 @@ fn mended_on(
     ] {
         atomos_testkit::executable::write(at.join(program), format!("#!/bin/sh\n{body}"), 0o755);
     }
-    let held = std::process::Command::new("sh")
+    let held = atomos_testkit::run::command("sh")
         .args(["-c", mends])
         .env("PATH", format!("{}:/usr/bin:/bin", at.display()))
         .status()
@@ -468,7 +468,7 @@ fn broken_on(breaks: &str, lingers: bool) -> (Vec<String>, bool, String) {
     ] {
         atomos_testkit::executable::write(at.join(program), format!("#!/bin/sh\n{body}"), 0o755);
     }
-    let ran = std::process::Command::new("sh")
+    let ran = atomos_testkit::run::command("sh")
         .args(["-c", breaks])
         .env("PATH", format!("{}:/usr/bin:/bin", at.display()))
         .output()

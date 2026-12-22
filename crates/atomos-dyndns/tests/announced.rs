@@ -15,7 +15,6 @@
 //! is laid over with a directory that holds them, inside the namespace alone.
 
 use std::path::Path;
-use std::process::Command;
 use std::time::Duration;
 
 /// What runs inside the namespace: the network, the provider, the program,
@@ -112,7 +111,7 @@ fn namespace_changes_within_a_minute_are_kept_once_when_it_is_over() {
     .expect("the credential");
     std::fs::write(at.join("provider.py"), PROVIDER).expect("the provider");
     // The provider's certificate, for its address, which the program trusts.
-    let made = Command::new("openssl")
+    let made = atomos_testkit::run::command("openssl")
         .args([
             "req",
             "-x509",
@@ -138,7 +137,7 @@ fn namespace_changes_within_a_minute_are_kept_once_when_it_is_over() {
 
     // A process namespace of its own as well: whatever the script started
     // goes with it, however it ends.
-    let out = Command::new("timeout")
+    let out = atomos_testkit::run::command("timeout")
         .arg("120")
         .args([
             "unshare",

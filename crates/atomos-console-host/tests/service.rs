@@ -472,7 +472,7 @@ fn a_caller_that_ends_while_it_is_identified_is_refused() {
         },
     );
     world.listen_for_ends();
-    let mut caller = std::process::Command::new(std::env::current_exe().expect("this test"))
+    let mut caller = atomos_testkit::run::command(std::env::current_exe().expect("this test"))
         .args([
             "--exact",
             "a_caller_that_ends_while_it_is_identified_is_refused",
@@ -973,7 +973,7 @@ fn a_shell_s_end_another_sender_says_is_not_taken() {
 #[test]
 fn a_service_started_again_takes_up_the_shells_that_run() {
     let unit = shell::unit_name([7; 16]);
-    let shell = std::process::Command::new("/bin/sh")
+    let shell = atomos_testkit::run::command("/bin/sh")
         .args(["-c", "read -r line; exit 6"])
         .stdin(std::process::Stdio::piped())
         .spawn()
@@ -1060,6 +1060,47 @@ fn a_shell_s_end_the_manager_cannot_say_is_asked_again() {
     assert!(!world.service.as_ref().expect("the service").is_finished());
     world.systemd.state.lock().expect("the state").fault = Fault::Quiet;
     assert_eq!(world.exited(PATIENCE), Some((unit, interface::EXITED, 4)));
+    world.end().expect("the service ends with its bus");
+}
+
+/// An answer of the manager's that comes after the service gave up on it
+/// is passed over: the service asks again, and says the shell's end.
+#[test]
+fn an_answer_that_comes_after_the_service_gave_up_is_passed_over() {
+    let mut world = World::new(
+        "console-late",
+        Making {
+            state: State {
+                fault: Fault::Late,
+                ..State::default()
+            },
+            idle: Duration::from_millis(300),
+            ..Making::default()
+        },
+    );
+    world.listen_for_ends();
+    // A shell that runs on, until its terminal closes after the test: the
+    // service with it serves on after the late answer, and reads it.
+    let mut running = world
+        .open(vec![(
+            interface::COMMAND,
+            strings(&["/bin/sh", "-c", "read -r line; exit 6"]),
+        )])
+        .expect("opened");
+    let (_running, _) = Terminal::of(&mut running);
+    let mut answer = world
+        .open(vec![(
+            interface::COMMAND,
+            strings(&["/bin/sh", "-c", "exit 4"]),
+        )])
+        .expect("opened");
+    let (_terminal, unit) = Terminal::of(&mut answer);
+    assert_eq!(world.exited(PATIENCE), Some((unit, interface::EXITED, 4)));
+    assert_eq!(
+        world.systemd.state.lock().expect("the state").fault,
+        Fault::Quiet,
+        "the late answer was given"
+    );
     world.end().expect("the service ends with its bus");
 }
 
