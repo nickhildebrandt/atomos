@@ -28,6 +28,7 @@ use std::collections::BTreeMap;
 use std::os::fd::{AsRawFd, OwnedFd};
 
 use atomos_camera_model::camera::{self, Camera};
+use atomos_camera_model::path::{CONVERTERS, JPEG_DECODERS, Unit};
 use gstreamer::prelude::*;
 
 use crate::modes;
@@ -36,19 +37,32 @@ use crate::settings::SCHEMA;
 /// Makes the microphone's source.
 pub type Maker = fn() -> Result<gstreamer::Element, glib::BoolError>;
 
-/// The provider of the cameras and the microphone a window records from.
+/// The provider of the cameras and the microphone a window records from,
+/// the decoders of a camera's JPEG frames, and the converters of a format
+/// GTK does not take.
 #[derive(Debug, Clone, Copy)]
 pub struct Devices {
     /// The factory of the device provider that lists the cameras.
     pub provider: &'static str,
     /// Makes the source of a video's sound.
     pub microphone: Maker,
+    /// The decoders of a JPEG camera's frames by their factories, the
+    /// first `GStreamer` has taken first.
+    pub jpeg_decoders: &'static [(&'static str, Unit)],
+    /// The converters of a format GTK takes neither as a DMA-BUF nor from
+    /// system memory, each a chain of factories, the first that can taken
+    /// first; the processor's `videoconvert` where none can.
+    pub converters: &'static [(&'static [&'static str], Unit)],
 }
 
-/// The session's own: `PipeWire`'s cameras and the default microphone.
+/// The session's own: `PipeWire`'s cameras, the default microphone, and
+/// the graphics processor's decoder of JPEG and converters before the
+/// processor's.
 pub const SESSION: Devices = Devices {
     provider: "pipewiredeviceprovider",
     microphone,
+    jpeg_decoders: &JPEG_DECODERS,
+    converters: &CONVERTERS,
 };
 
 impl Default for Devices {

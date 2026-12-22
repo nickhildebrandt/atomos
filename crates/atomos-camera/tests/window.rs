@@ -24,6 +24,7 @@ use atomos_camera::places::Places;
 use atomos_camera::settings;
 use atomos_camera::window::Window;
 use atomos_camera_model::capture::State;
+use atomos_camera_model::path::JPEG_DECODERS;
 use atomos_desktop_testkit::harness::Harness;
 use atomos_desktop_testkit::{accessibility, picture};
 use atomos_testkit::timeout::Timeout;
@@ -40,6 +41,8 @@ mod capture;
 mod common;
 #[path = "window/devices.rs"]
 mod devices;
+#[path = "window/path.rs"]
+mod path;
 #[path = "window/pipewire.rs"]
 mod pipewire;
 
@@ -48,6 +51,7 @@ fn main() -> ExitCode {
     tests.extend(access::access_tests());
     tests.extend(capture::capture_tests());
     tests.extend(devices::devices_tests());
+    tests.extend(path::path_tests());
     tests.extend(pipewire::pipewire_tests());
     tests.extend(application_run::application_tests());
     // The app's own data first, where its icons are found.
@@ -119,11 +123,17 @@ pub(crate) fn places(root: &Path) -> Places {
     Places::new(root.join("Pictures"), root.join("Videos"))
 }
 
-/// The tests' devices: their provider, and a live test tone for the
-/// microphone.
+/// The tests' devices: their provider, a live test tone for the
+/// microphone, and no converter of the graphics processor's -- the machines
+/// that run the tests have none, and whether `GStreamer`'s GL reaches one
+/// there is the machine's: the processor's way, the same on every one. The
+/// graphics processor's converters are the tests of their own
+/// (`window/path.rs`).
 pub(crate) const TESTED: Devices = Devices {
     provider: provider::NAME,
     microphone: tone,
+    jpeg_decoders: &JPEG_DECODERS,
+    converters: &[],
 };
 
 /// A live test tone, for the microphone.
@@ -236,6 +246,25 @@ pub(crate) fn part<T: IsA<gtk::Widget>>(root: &impl IsA<gtk::Widget>, identifier
         .find(|widget| widget.buildable_id().as_deref() == Some(identifier))
         .and_then(|widget| widget.downcast::<T>().ok())
         .unwrap_or_else(|| panic!("no {identifier}"))
+}
+
+/// The turn the viewfinder's paintable draws its frames in, as the
+/// program names it ([`atomos_camera::pipeline::drawn`]): its value's nick,
+/// compared without dashes as the program compares it.
+pub(crate) fn turn(viewfinder: &gtk::Picture) -> String {
+    let paintable = viewfinder
+        .paintable()
+        .unwrap_or_else(|| panic!("the viewfinder shows no paintable"));
+    let value = paintable.property_value("orientation");
+    let (_, turn) = glib::EnumValue::from_value(&value)
+        .unwrap_or_else(|| panic!("the paintable's orientation is no enumeration"));
+    turn.nick().replace('-', "")
+}
+
+/// The turn the program asks of the paintable for `orientation`, spelled
+/// as [`turn`] reads it.
+pub(crate) fn asked_turn(orientation: atomos_camera_model::orientation::Orientation) -> String {
+    atomos_camera::pipeline::drawn(orientation).replace('-', "")
 }
 
 /// Runs the main context until a toast of the window says `words`.

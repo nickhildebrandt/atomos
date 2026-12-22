@@ -9,8 +9,9 @@
 //! The camera is reached only through the Camera portal and `PipeWire`
 //! (the rulebook, R22.22): the [`portal`] grants the access and opens the
 //! `PipeWire` remote, the [`devices`] list the cameras on it, and the
-//! [`pipeline`] shows and captures one. The program never opens a video
-//! device itself.
+//! [`pipeline`] shows and captures one -- handing GTK the camera's own
+//! DMA-BUF wherever it can, through an element of its own ([`dmadrm`]).
+//! The program never opens a video device itself.
 //!
 //! The program is `src/main.rs`, which only runs [`application::run`]. The
 //! rest is a library so that the UI tests in `tests/window.rs` (a
@@ -22,6 +23,7 @@
 
 pub mod application;
 pub mod devices;
+pub mod dmadrm;
 pub mod keys;
 pub mod messages;
 pub mod modes;

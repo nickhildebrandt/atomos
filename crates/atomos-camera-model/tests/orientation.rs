@@ -95,6 +95,22 @@ fn the_viewfinder_mirrors_every_camera_but_one_facing_away() {
     assert_eq!(mirrored, [true, false, true, true]);
 }
 
+#[test]
+fn the_viewfinder_turns_every_camera_as_its_pictures_and_mirrors_all_but_a_back_one() {
+    for location in Location::ALL {
+        for rotation in Rotation::ALL {
+            let camera = mounted(location, rotation);
+            assert_eq!(
+                orientation::viewfinder(&camera),
+                Orientation {
+                    rotation,
+                    mirrored: orientation::viewfinder_mirrored(&camera)
+                }
+            );
+        }
+    }
+}
+
 /// Where `videoflip`'s direction `word` takes the pixel `(x, y)` of a
 /// frame `width` by `height`: `GStreamer`'s `GstVideoOrientationMethod`s.
 fn flipped(word: &str, width: u32, height: u32, (x, y): (u32, u32)) -> (u32, u32) {
