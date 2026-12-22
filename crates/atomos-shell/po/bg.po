@@ -16,6 +16,9 @@ msgstr "Предния месец"
 msgid "Next month"
 msgstr "Следващия месец"
 
+msgid "World Clocks and Weather"
+msgstr ""
+
 msgid "Overview"
 msgstr "Преглед"
 
@@ -27,6 +30,9 @@ msgstr "Прозорци"
 
 msgid "Search"
 msgstr "Търсене"
+
+msgid "Search Results of the Apps"
+msgstr ""
 
 msgid "No results"
 msgstr "Няма съвпадения"
@@ -41,6 +47,9 @@ msgstr "Горна лента"
 #. in your language, you can use the word for "Overview".
 msgid "Activities"
 msgstr "Дейности"
+
+msgid "Live Items"
+msgstr ""
 
 #. Translators: This is the time format with full date
 #. plus day used in 24-hour mode. Please keep the under-

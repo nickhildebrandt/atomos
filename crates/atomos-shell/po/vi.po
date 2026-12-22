@@ -16,6 +16,9 @@ msgstr "Tháng trước"
 msgid "Next month"
 msgstr "Tháng tới"
 
+msgid "World Clocks and Weather"
+msgstr ""
+
 msgid "Overview"
 msgstr "Tổng quan"
 
@@ -27,6 +30,9 @@ msgstr "Cửa sổ"
 
 msgid "Search"
 msgstr "Tìm"
+
+msgid "Search Results of the Apps"
+msgstr ""
 
 msgid "No results"
 msgstr "Không tìm thấy kết quả"
@@ -41,6 +47,9 @@ msgstr "Thanh đỉnh"
 #. in your language, you can use the word for "Overview".
 msgid "Activities"
 msgstr "Tổng quan"
+
+msgid "Live Items"
+msgstr ""
 
 #. Translators: This is the time format with full date
 #. plus day used in 24-hour mode. Please keep the under-

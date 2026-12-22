@@ -1503,6 +1503,7 @@ GPL_CRATES+=(atomos-polkit-agent atomos-polkit-agent-model)
 GPL_CRATES+=(atomos-shell atomos-shell-model atomos-notifications)
 GPL_CRATES+=(atomos-settingsd)
 GPL_CRATES+=(atomos-document-scanner atomos-document-scanner-model atomos-scanner-interface)
+GPL_CRATES+=(atomos-shell-interface)
 
 # The crates of the atomos Desktop that run on GLib's main loop (§14,
 # decision 0103): the apps, their kit and their harness, which alone may be
@@ -2329,14 +2330,14 @@ check_dependency_direction() {
         "atomos-places: atomos-matching"
         "atomos-clocks-model: atomos-gettext atomos-places"
         "atomos-clocks-interface: atomos-clocks-model atomos-gettext"
-        "atomos-clocks-alarms: atomos-clocks-interface atomos-clocks-model atomos-gettext atomos-journal atomos-syscall atomos-textdomain atomos-version atomos-error atomos-syscall-process"
-        "atomos-clocks: atomos-clocks-interface atomos-clocks-model atomos-desktop-kit atomos-gettext atomos-journal atomos-places atomos-version atomos-syscall atomos-error atomos-syscall-process"
+        "atomos-clocks-alarms: atomos-clocks-interface atomos-clocks-model atomos-gettext atomos-journal atomos-syscall atomos-textdomain atomos-version atomos-error atomos-syscall-process atomos-shell-interface atomos-shell-model"
+        "atomos-clocks: atomos-clocks-interface atomos-clocks-model atomos-desktop-kit atomos-gettext atomos-journal atomos-places atomos-version atomos-syscall atomos-error atomos-syscall-process atomos-shell-interface atomos-shell-model"
         # The Weather (decision 0206): its model reads the forecast
         # service's answer and the places; the program asks the service
         # over atomos's own Varlink, the protocol of the system layer the
         # service belongs to.
         "atomos-weather-model: atomos-gettext atomos-matching atomos-places"
-        "atomos-weather: atomos-weather-model atomos-desktop-kit atomos-error atomos-gettext atomos-journal atomos-places atomos-varlink atomos-version"
+        "atomos-weather: atomos-weather-model atomos-desktop-kit atomos-error atomos-gettext atomos-journal atomos-places atomos-shell-interface atomos-shell-model atomos-varlink atomos-version"
         # The Sound Recorder: its search by the desktop's one matching
         # (decision 0205).
         "atomos-sound-recorder-model: atomos-gettext atomos-matching"
@@ -2395,7 +2396,8 @@ check_dependency_direction() {
         # its client side is generated and checked in with every protocol's
         # (roadmap M22.74).
         "atomos-shell-model: atomos-gettext"
-        "atomos-shell: atomos-shell-model atomos-desktop-kit atomos-gettext atomos-error atomos-journal atomos-syscall atomos-syscall-process atomos-version atomos-wayland-protocols"
+        "atomos-shell-interface: atomos-shell-model"
+        "atomos-shell: atomos-shell-model atomos-shell-interface atomos-desktop-kit atomos-gettext atomos-error atomos-journal atomos-syscall atomos-syscall-process atomos-version atomos-wayland-protocols"
         "atomos-notifications: atomos-dbus atomos-event-loop atomos-error atomos-journal atomos-syscall-process atomos-version"
         # A bill of materials held to CycloneDX's own JSON Schema (decision
         # 0119): on no line's right-hand side, so that it is only ever a

@@ -129,6 +129,7 @@ members = [
     "crates/atomos-search-feed",
     "crates/atomos-portal",
     "crates/atomos-shell-model",
+    "crates/atomos-shell-interface",
     "crates/atomos-shell",
     "crates/atomos-notifications",
     "crates/atomos-secret-service",
@@ -409,6 +410,7 @@ atomos-scan = { path = "crates/atomos-scan", version = "0.1.0" }
 atomos-scand = { path = "crates/atomos-scand", version = "0.1.0" }
 atomos-secret = { path = "crates/atomos-secret", version = "0.1.0" }
 atomos-settings = { path = "crates/atomos-settings", version = "0.1.0" }
+atomos-shell-interface = { path = "crates/atomos-shell-interface", version = "0.1.0" }
 atomos-shell-model = { path = "crates/atomos-shell-model", version = "0.1.0" }
 atomos-syscall = { path = "crates/atomos-syscall", version = "0.1.0" }
 atomos-system-monitor-model = { path = "crates/atomos-system-monitor-model", version = "0.1.0" }

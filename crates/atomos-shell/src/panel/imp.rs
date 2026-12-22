@@ -6,6 +6,7 @@ use std::cell::RefCell;
 
 use glib::prelude::*;
 use glib::subclass::prelude::*;
+use gtk::prelude::*;
 use gtk::subclass::prelude::*;
 
 use crate::calendar::Calendar;
@@ -37,6 +38,9 @@ pub struct Panel {
     /// The clock's button.
     #[template_child(id = "clock")]
     pub(super) clock_button: gtk::TemplateChild<gtk::MenuButton>,
+    /// The providers' live items.
+    #[template_child]
+    pub(super) live: gtk::TemplateChild<gtk::FlowBox>,
 }
 
 #[glib::object_subclass]
@@ -47,12 +51,25 @@ impl ObjectSubclass for Panel {
 
     fn class_init(class: &mut Self::Class) {
         State::ensure_type();
+        crate::provided::Provided::ensure_type();
         WallClock::ensure_type();
         WorkspaceDots::ensure_type();
         class.bind_template();
         class.install_action("panel.toggle-overview", None, |panel, _, _| {
             panel.state().toggle_overview();
         });
+        class.install_action(
+            super::RUN_LIVE_ACTION,
+            Some(&<(u32, u32)>::static_variant_type()),
+            // GTK hands the action no target of another type; were it to,
+            // the place of no item runs nothing, as one no longer shown.
+            |panel, _, target| {
+                let (position, index) = target
+                    .and_then(glib::Variant::get::<(u32, u32)>)
+                    .unwrap_or((u32::MAX, u32::MAX));
+                super::run_live_action(&panel.state().provided(), position, index);
+            },
+        );
     }
 
     fn instance_init(object: &glib::subclass::InitializingObject<Self>) {
@@ -73,13 +90,36 @@ impl ObjectImpl for Panel {
                 if button.popover().is_some() {
                     return;
                 }
+                let provided = panel.state().provided();
                 let popover = gtk::Popover::builder()
-                    .child(&DateMenu::new(&panel.calendar()))
+                    .child(&DateMenu::new(&panel.calendar(), &provided))
                     .css_classes(["datemenu-popover"])
                     .build();
+                // Each opening asks the date menu's providers again
+                // (decision 0262, point 6).
+                popover.connect_show(move |_| provided.refresh_date_menu());
                 button.set_popover(Some(&popover));
             }
         ));
+        let panel = self.obj();
+        let provided = panel.state().provided();
+        provided.set_clock(&panel.clock());
+        self.live.bind_model(
+            Some(&provided.live_items()),
+            glib::clone!(
+                #[weak]
+                provided,
+                #[upgrade_or_else]
+                || gtk::FlowBoxChild::new().upcast(),
+                move |item| {
+                    let position = provided
+                        .live_items()
+                        .find(item)
+                        .unwrap_or(gtk::INVALID_LIST_POSITION);
+                    super::live_item(item, position)
+                }
+            ),
+        );
     }
 }
 

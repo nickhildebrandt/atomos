@@ -28,6 +28,7 @@ use crate::launcher_entry;
 use crate::messages::DOMAIN;
 use crate::overview::Overview;
 use crate::panel::Panel;
+use crate::providers;
 use crate::role::Role;
 use crate::state::{Installed, State};
 use crate::switcher::Switcher;
@@ -182,6 +183,7 @@ pub fn start(
             let interface = settings::open(INTERFACE).ok();
             let clock = WallClock::system(wall_clock::format_of(interface.as_ref()));
             panel(application, &state, interface, clock);
+            reach_providers(&state, Role::Panel);
         }
         Role::Overview => {
             let overview = Overview::new(application, &state);
@@ -198,6 +200,7 @@ pub fn start(
                 move |_| read_apps(&state)
             ));
             listen_to_launchers(&state);
+            reach_providers(&state, Role::Overview);
             overview.set_visible(false);
         }
         Role::Switcher => {
@@ -325,6 +328,43 @@ pub fn favourites(settings: Result<gio::Settings, settings::Error>) -> Vec<Strin
             );
             Vec::new()
         }
+    }
+}
+
+/// The providers the image declares (decision 0262), reached on the
+/// session bus once it is: followed by the top bar, asked by the overview's
+/// search; a bus that cannot be reached is said to the journal.
+fn reach_providers(state: &State, role: Role) {
+    glib::spawn_future_local(glib::clone!(
+        #[weak]
+        state,
+        async move {
+            providers_on(
+                &state,
+                role,
+                gio::bus_get_future(gio::BusType::Session).await,
+            )
+        }
+    ));
+}
+
+/// The providers declared, reached on `bus` by the component `role`: the
+/// top bar follows them, the overview asks them; a bus that could not be
+/// reached is said to the journal, and nothing is provided.
+pub fn providers_on(state: &State, role: Role, bus: Result<gio::DBusConnection, glib::Error>) {
+    match bus {
+        Ok(bus) => {
+            let declared = providers::declared(&glib::user_data_dir());
+            match role {
+                Role::Panel => state.provided().follow(&bus, declared),
+                Role::Overview | Role::Switcher => state.provided().reach_on(&bus, declared),
+            }
+        }
+        Err(error) => journal::failed(
+            Priority::Warning,
+            "the session bus could not be reached for the providers",
+            &error,
+        ),
     }
 }
 

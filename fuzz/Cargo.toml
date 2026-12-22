@@ -218,8 +218,9 @@ atomos-multiprecision = { path = "../crates/atomos-multiprecision" }
 # The records of the Clocks' alarms, timers and stopwatches
 # (`check_clocks_records`).
 atomos-clocks-model = { path = "../crates/atomos-clocks-model" }
-# The shell's state as the compositor tells it, and the launcher entries
-# apps send its dock (`drive_shell_desktop`, `drive_launcher_entries`).
+# The shell's state as the compositor tells it, the launcher entries
+# apps send its dock, and the items its providers send
+# (`drive_shell_desktop`, `drive_launcher_entries`, `read_provided_items`).
 atomos-shell-model = { path = "../crates/atomos-shell-model" }
 # The notification daemon's record on disk and the markup of a body
 # (`read_notification_record`).
@@ -810,6 +811,10 @@ path = "targets/drive_shell_desktop.rs"
 [[bin]]
 name = "drive_launcher_entries"
 path = "targets/drive_launcher_entries.rs"
+
+[[bin]]
+name = "read_provided_items"
+path = "targets/read_provided_items.rs"
 
 [[bin]]
 name = "read_notification_record"

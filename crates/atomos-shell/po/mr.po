@@ -16,6 +16,9 @@ msgstr "मागील महिना"
 msgid "Next month"
 msgstr "पुढील महिना"
 
+msgid "World Clocks and Weather"
+msgstr ""
+
 msgid "Overview"
 msgstr "पूर्वावलोकन"
 
@@ -27,6 +30,9 @@ msgstr "पटल"
 
 msgid "Search"
 msgstr "शोधा"
+
+msgid "Search Results of the Apps"
+msgstr ""
 
 msgid "No results"
 msgstr ""
@@ -41,6 +47,9 @@ msgstr "वरची पट्टी"
 #. in your language, you can use the word for "Overview".
 msgid "Activities"
 msgstr "क्रिया"
+
+msgid "Live Items"
+msgstr ""
 
 #. Translators: This is the time format with full date
 #. plus day used in 24-hour mode. Please keep the under-

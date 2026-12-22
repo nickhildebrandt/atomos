@@ -16,6 +16,9 @@ msgstr "Li precedent mensu"
 msgid "Next month"
 msgstr "Li sequent mensu"
 
+msgid "World Clocks and Weather"
+msgstr ""
+
 msgid "Overview"
 msgstr "Compendie"
 
@@ -27,6 +30,9 @@ msgstr "Fenestres"
 
 msgid "Search"
 msgstr "Serchar"
+
+msgid "Search Results of the Apps"
+msgstr ""
 
 msgid "No results"
 msgstr ""
@@ -41,6 +47,9 @@ msgstr ""
 #. in your language, you can use the word for "Overview".
 msgid "Activities"
 msgstr "Activitás"
+
+msgid "Live Items"
+msgstr ""
 
 #. Translators: This is the time format with full date
 #. plus day used in 24-hour mode. Please keep the under-

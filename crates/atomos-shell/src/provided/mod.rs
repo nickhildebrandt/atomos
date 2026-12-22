@@ -1,0 +1,531 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! What the providers give the shell, as its `ViewModel` holds it (decision
+//! 0262; the rulebook, R4.2): the top bar's live items, the date menu's
+//! entries and the search's sections, each a list the views bind to, and
+//! the commands the person gives them -- an item's action, a result opened.
+//!
+//! Nothing is polled, and no provider is started for nothing:
+//!
+//! - a live-items provider is asked for its items when its name gains an
+//!   owner, followed by `ItemsChanged` from that owner alone, and its items
+//!   go when it leaves the bus;
+//! - a date-menu provider is asked when the date menu opens
+//!   ([`Provided::refresh_date_menu`]) -- the call starts it -- and
+//!   followed while it runs; what it said last is shown meanwhile;
+//! - a search provider is asked as the person types, each with the
+//!   providers' deadline, and an answer of a query no longer shown is
+//!   passed over.
+//!
+//! The shell draws a count's time itself, from the one moment the provider
+//! gave ([`Item::counted`]), and wakes at the next second a count shows
+//! only while one runs; a clock's time follows the top bar's clock, which
+//! wakes on the minute (R21.1, R22.5).
+
+mod imp;
+
+use std::collections::BTreeMap;
+
+use atomos_desktop_kit::{journal, translation};
+use atomos_journal::Priority;
+use atomos_shell_interface::interface::ITEMS_CHANGED;
+use atomos_shell_interface::items;
+use atomos_shell_model::clock::{self, Format};
+use atomos_shell_model::provided::{self, Action, Item, Kind, SHOWN, Time};
+use atomos_syscall::time::ClockId;
+use gio::prelude::*;
+use glib::subclass::prelude::*;
+
+use crate::messages::DOMAIN;
+use crate::provided_item::ProvidedItem;
+use crate::providers::{self, Declared};
+use crate::search_section::SearchSection;
+use crate::wall_clock::{WallClock, local};
+
+/// What `CLOCK_BOOTTIME` says now, in nanoseconds: the system's
+/// ([`boot_time`]), or a test's.
+pub type BootClock = fn() -> i64;
+
+/// `CLOCK_BOOTTIME` now, in nanoseconds; nought where the kernel refused
+/// it, which it does for no kernel atomos runs on.
+#[must_use]
+pub fn boot_time() -> i64 {
+    atomos_syscall::time::clock_gettime(ClockId::Boottime).map_or(0, |time| {
+        time.tv_sec
+            .saturating_mul(1_000_000_000)
+            .saturating_add(time.tv_nsec)
+    })
+}
+
+/// A provider followed: the watch of its name and its signals, both ended
+/// when it is dropped.
+#[derive(Debug)]
+pub struct Following {
+    /// The watch of its name.
+    watch: Option<gio::WatcherId>,
+    /// Its `ItemsChanged`, of each interface it serves.
+    _signals: Vec<gio::SignalSubscription>,
+}
+
+impl Drop for Following {
+    fn drop(&mut self) {
+        self.watch
+            .take()
+            .into_iter()
+            .for_each(gio::bus_unwatch_name);
+    }
+}
+
+glib::wrapper! {
+    /// What the providers give the shell.
+    pub struct Provided(ObjectSubclass<imp::Provided>);
+}
+
+impl Default for Provided {
+    fn default() -> Self {
+        glib::Object::new()
+    }
+}
+
+/// What a search provider was asked last, and answered.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Asked {
+    /// The terms.
+    pub terms: Vec<String>,
+    /// The identifiers it answered.
+    pub results: Vec<String>,
+}
+
+/// The interfaces the shell follows, with the kind each is.
+const FOLLOWED: [(Kind, &str); 2] = [
+    (Kind::LiveItems, provided::LIVE_ITEMS),
+    (Kind::DateMenu, provided::DATE_MENU),
+];
+
+impl Provided {
+    /// Nothing provided yet.
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Reads `CLOCK_BOOTTIME` by `clock` from now on: a test's fixed time.
+    pub fn set_boot_clock(&self, clock: BootClock) {
+        self.imp().boot_clock.set(clock);
+        self.shown_again();
+    }
+
+    /// Shows the date menu's clocks by `clock`'s time and format, written
+    /// again whenever its own text changes.
+    pub fn set_clock(&self, clock: &WallClock) {
+        clock.connect_text_notify(glib::clone!(
+            #[weak(rename_to = model)]
+            self,
+            move |_| model.shown_again()
+        ));
+        self.imp().clock.replace(Some(clock.clone()));
+        self.shown_again();
+    }
+
+    /// The providers declared.
+    #[must_use]
+    pub fn providers(&self) -> Vec<Declared> {
+        self.imp().providers.borrow().clone()
+    }
+
+    /// Reaches `providers` on `bus` from now on, following none: the
+    /// overview's, which only searches.
+    pub fn reach_on(&self, bus: &gio::DBusConnection, providers: Vec<Declared>) {
+        let imp = self.imp();
+        imp.bus.replace(Some(bus.clone()));
+        imp.providers.replace(providers);
+    }
+
+    /// Reaches `providers` on `bus`, and follows them: each live-items and
+    /// date-menu provider's name watched, and its `ItemsChanged` heard from
+    /// the name's owner alone -- the top bar's.
+    pub fn follow(&self, bus: &gio::DBusConnection, providers: Vec<Declared>) {
+        let following = providers
+            .iter()
+            .filter(|provider| FOLLOWED.iter().any(|(kind, _)| provider.provides(*kind)))
+            .map(|provider| self.followed(bus, provider))
+            .collect();
+        self.reach_on(bus, providers);
+        self.imp().following.replace(following);
+    }
+
+    /// The watch and the signals of `provider`.
+    fn followed(&self, bus: &gio::DBusConnection, provider: &Declared) -> Following {
+        let signals = FOLLOWED
+            .iter()
+            .filter(|(kind, _)| provider.provides(*kind))
+            .map(|(kind, interface)| {
+                let (kind, name) = (*kind, provider.bus_name.clone());
+                bus.subscribe_to_signal(
+                    Some(&provider.bus_name),
+                    Some(interface),
+                    Some(ITEMS_CHANGED),
+                    Some(&provider.path),
+                    None,
+                    gio::DBusSignalFlags::NONE,
+                    glib::clone!(
+                        #[weak(rename_to = model)]
+                        self,
+                        move |signal| model.told(kind, &name, signal.parameters)
+                    ),
+                )
+            })
+            .collect();
+        let (appeared, asked_on) = (provider.clone(), bus.clone());
+        let vanished = provider.bus_name.clone();
+        let watch = gio::bus_watch_name_on_connection(
+            bus,
+            &provider.bus_name,
+            gio::BusNameWatcherFlags::NONE,
+            glib::clone!(
+                #[weak(rename_to = model)]
+                self,
+                move |_, _, _| model.ask(&asked_on, &appeared, Kind::LiveItems)
+            ),
+            glib::clone!(
+                #[weak(rename_to = model)]
+                self,
+                move |_, _| model.set_items(Kind::LiveItems, &vanished, Vec::new())
+            ),
+        );
+        Following {
+            watch: Some(watch),
+            _signals: signals,
+        }
+    }
+
+    /// Asks `provider` on `bus` for its items of `kind`, where it provides
+    /// them; what it answers replaces what it said before, and a failure is
+    /// said to the journal.
+    fn ask(&self, bus: &gio::DBusConnection, provider: &Declared, kind: Kind) {
+        if !provider.provides(kind) {
+            return;
+        }
+        let (bus, provider) = (bus.clone(), provider.clone());
+        glib::spawn_future_local(glib::clone!(
+            #[weak(rename_to = model)]
+            self,
+            async move {
+                match providers::items_of(&bus, &provider, kind.interface()).await {
+                    Ok(items) => model.set_items(kind, &provider.bus_name, items),
+                    Err(error) => journal::failed(
+                        Priority::Notice,
+                        "a provider's items were not taken",
+                        &error,
+                    ),
+                }
+            }
+        ));
+    }
+
+    /// Asks every date-menu provider for its entries, starting those that
+    /// do not run: the date menu opens.
+    pub fn refresh_date_menu(&self) {
+        let bus = self.imp().bus.borrow().clone();
+        if let Some(bus) = bus {
+            for provider in self.providers() {
+                self.ask(&bus, &provider, Kind::DateMenu);
+            }
+        }
+    }
+
+    /// `ItemsChanged`'s `parameters`, of `kind`, from the provider named
+    /// `provider`: its items from now on, or said to the journal and passed
+    /// over where they do not read.
+    pub fn told(&self, kind: Kind, provider: &str, parameters: &glib::Variant) {
+        let read = if parameters.n_children() == 1 {
+            items::read(&parameters.child_value(0))
+        } else {
+            Err(provided::Malformed::Shape)
+        };
+        match read {
+            Ok(items) => self.set_items(kind, provider, items),
+            Err(error) => journal::failed(
+                Priority::Notice,
+                "a provider's items were not taken",
+                &error,
+            ),
+        }
+    }
+
+    /// `items` of `kind` the provider named `provider` holds from now on,
+    /// and the list shown again.
+    pub fn set_items(&self, kind: Kind, provider: &str, items: Vec<Item>) {
+        let imp = self.imp();
+        let held = match kind {
+            Kind::DateMenu => &imp.dated,
+            _ => &imp.live,
+        };
+        let mut held = held.borrow_mut();
+        if items.is_empty() {
+            held.remove(provider);
+        } else {
+            held.insert(provider.to_owned(), items);
+        }
+        drop(held);
+        self.listed(kind);
+    }
+
+    /// The list of `kind` made again from what each provider holds, in the
+    /// providers' order.
+    fn listed(&self, kind: Kind) {
+        let imp = self.imp();
+        let (held, store) = match kind {
+            Kind::DateMenu => (&imp.dated, &imp.date_entries),
+            _ => (&imp.live, &imp.live_items),
+        };
+        let order = self.providers();
+        let held = held.borrow();
+        let made: Vec<ProvidedItem> = ordered(&order, &held)
+            .flat_map(|(provider, items)| {
+                items
+                    .iter()
+                    .map(move |item| ProvidedItem::of(provider, item))
+            })
+            .collect();
+        drop(held);
+        store.remove_all();
+        store.extend_from_slice(&made);
+        let any = !made.is_empty();
+        match kind {
+            Kind::DateMenu if imp.has_date_entries.replace(any) != any => {
+                self.notify_has_date_entries();
+            }
+            Kind::LiveItems if imp.has_live_items.replace(any) != any => {
+                self.notify_has_live_items();
+            }
+            _ => {}
+        }
+        self.shown_again();
+    }
+
+    /// Every item's text written again, and the next wake set where a
+    /// count runs.
+    pub fn shown_again(&self) {
+        let imp = self.imp();
+        let now = (imp.boot_clock.get())();
+        let clock = imp.clock.borrow().clone();
+        let mut next: Option<i64> = None;
+        for store in [&imp.live_items, &imp.date_entries] {
+            for item in store.iter::<ProvidedItem>().flatten() {
+                let held = item.item();
+                let text = text_of(&held, now, clock.as_ref());
+                if item.text() != text {
+                    item.set_text(text);
+                }
+                if let Some(change) = held.next_change(now) {
+                    next = Some(next.map_or(change, |next| next.min(change)));
+                }
+            }
+        }
+        if let Some(wake) = imp.wake.take() {
+            wake.remove();
+        }
+        if let Some(next) = next {
+            // Rounded up to GLib's millisecond: a wake a fraction early
+            // would find the second unchanged and wake again at once.
+            let after = std::time::Duration::from_millis(next.unsigned_abs().div_ceil(1_000_000));
+            let wake = glib::timeout_add_local_once(
+                after,
+                glib::clone!(
+                    #[weak(rename_to = model)]
+                    self,
+                    move || {
+                        model.imp().wake.take();
+                        model.shown_again();
+                    }
+                ),
+            );
+            imp.wake.replace(Some(wake));
+        }
+    }
+
+    /// Runs `action` of the provider of `item`, or its own action where
+    /// `action` is none; a failure is said to the journal.
+    pub fn activate(&self, item: &ProvidedItem, action: Option<&Action>) {
+        let held = item.item();
+        let action = action.or(held.action.as_ref()).cloned();
+        if let (Some(action), Some((bus, provider))) = (action, self.reach(&item.provider())) {
+            glib::spawn_future_local(async move {
+                if let Err(error) = providers::activate_action(&bus, &provider, &action).await {
+                    journal::failed(Priority::Warning, "a provider's action failed", &error);
+                }
+            });
+        }
+    }
+
+    /// The bus and the provider named `name`, where both are known.
+    fn reach(&self, name: &str) -> Option<(gio::DBusConnection, Declared)> {
+        let bus = self.imp().bus.borrow().clone()?;
+        let provider = self
+            .providers()
+            .into_iter()
+            .find(|provider| provider.bus_name == name)?;
+        Some((bus, provider))
+    }
+
+    /// Searches the search providers for `text`: each asked, its section
+    /// shown as it answers, in the providers' order; the sections of the
+    /// last text go at once, and an answer of it that comes late is passed
+    /// over. An empty text asks nobody.
+    pub fn search(&self, text: &str) {
+        let imp = self.imp();
+        let generation = imp.generation.get().wrapping_add(1);
+        imp.generation.set(generation);
+        imp.sections.remove_all();
+        let terms = provided::terms(text);
+        if terms.is_empty() {
+            imp.previous.borrow_mut().clear();
+        }
+        let bus = imp.bus.borrow().clone();
+        let asked = bus.iter().filter(|_| !terms.is_empty()).flat_map(|bus| {
+            self.providers()
+                .into_iter()
+                .filter(|provider| provider.provides(Kind::Search))
+                .map(move |provider| (bus.clone(), provider))
+        });
+        for (bus, provider) in asked {
+            let terms = terms.clone();
+            glib::spawn_future_local(glib::clone!(
+                #[weak(rename_to = model)]
+                self,
+                async move {
+                    let previous = model
+                        .imp()
+                        .previous
+                        .borrow()
+                        .get(&provider.bus_name)
+                        .cloned();
+                    let asked = previous
+                        .as_ref()
+                        .map(|asked| (asked.terms.as_slice(), asked.results.as_slice()));
+                    let found = providers::results(&bus, &provider, asked, &terms).await;
+                    let found = match found {
+                        Ok(found) => found,
+                        Err(error) => {
+                            journal::failed(Priority::Notice, "a search provider failed", &error);
+                            return;
+                        }
+                    };
+                    if !model.current(generation) {
+                        return;
+                    }
+                    model.imp().previous.borrow_mut().insert(
+                        provider.bus_name.clone(),
+                        Asked {
+                            terms: terms.clone(),
+                            results: found.clone(),
+                        },
+                    );
+                    let shown: Vec<String> = found.into_iter().take(SHOWN).collect();
+                    if shown.is_empty() {
+                        return;
+                    }
+                    match providers::metas(&bus, &provider, &shown).await {
+                        Ok(metas) => {
+                            if model.current(generation) {
+                                model.add_section(&SearchSection::of(&provider, &terms, &metas));
+                            }
+                        }
+                        Err(error) => {
+                            journal::failed(Priority::Notice, "a search provider failed", &error);
+                        }
+                    }
+                }
+            ));
+        }
+    }
+
+    /// Whether `generation` is the search shown.
+    fn current(&self, generation: u64) -> bool {
+        self.imp().generation.get() == generation
+    }
+
+    /// `section` shown, in its provider's place among those shown. The
+    /// list is replaced whole, so that every row is made again with its
+    /// section's place: a row's actions name its section by its place.
+    fn add_section(&self, section: &SearchSection) {
+        let order = self.providers();
+        let rank = |name: &str| order.iter().position(|provider| provider.bus_name == name);
+        let sections = &self.imp().sections;
+        let mut shown: Vec<SearchSection> = sections.iter::<SearchSection>().flatten().collect();
+        let at = shown
+            .iter()
+            .take_while(|shown| rank(&shown.provider()) < rank(&section.provider()))
+            .count();
+        shown.insert(at, section.clone());
+        sections.splice(0, sections.n_items(), &shown);
+    }
+
+    /// Opens a result of `section` in its provider, or with no result the
+    /// provider's own search of the section's terms; a failure is said to
+    /// the journal.
+    pub fn open_result(&self, section: &SearchSection, result: Option<&ProvidedItem>) {
+        if let Some((bus, provider)) = self.reach(&section.provider()) {
+            let identifier = result.map(|result| result.item().id);
+            let terms = section.terms();
+            glib::spawn_future_local(async move {
+                let opened = providers::activate_result(
+                    &bus,
+                    &provider,
+                    identifier.as_deref(),
+                    &terms,
+                    gtk::gdk::CURRENT_TIME,
+                )
+                .await;
+                if let Err(error) = opened {
+                    journal::failed(
+                        Priority::Warning,
+                        "a search result could not be opened",
+                        &error,
+                    );
+                }
+            });
+        }
+    }
+}
+
+/// The providers' lists in `order`, each with its bus name.
+fn ordered<'a>(
+    order: &'a [Declared],
+    held: &'a BTreeMap<String, Vec<Item>>,
+) -> impl Iterator<Item = (&'a str, &'a Vec<Item>)> {
+    order.iter().filter_map(|provider| {
+        held.get(&provider.bus_name)
+            .map(|items| (provider.bus_name.as_str(), items))
+    })
+}
+
+/// The text shown beside `item` at `now`: a count's time, a clock's time
+/// or a moment's time of day by `clock`'s format -- the hours and minutes
+/// alone -- or nothing: a zone or a moment the system cannot place.
+fn text_of(item: &Item, now: i64, clock: Option<&WallClock>) -> String {
+    if let Some(counted) = item.counted(now) {
+        return provided::clock_text(counted);
+    }
+    match (&item.time, clock) {
+        (Some(Time::Zone(zone)), Some(clock)) => jiff::tz::TimeZone::get(zone)
+            .map_or_default(|zone| time_of_day(clock.timestamp(), &zone, clock)),
+        (Some(Time::At(at)), Some(clock)) => jiff::Timestamp::from_second(*at)
+            .map_or_default(|at| time_of_day(at, &clock.zone(), clock)),
+        _ => String::new(),
+    }
+}
+
+/// The time of day `instant` falls at in `zone`, in `clock`'s 12- or
+/// 24-hour format: the hours and minutes alone.
+fn time_of_day(instant: jiff::Timestamp, zone: &jiff::tz::TimeZone, clock: &WallClock) -> String {
+    let format = Format {
+        twelve_hours: clock.format().twelve_hours,
+        ..Format::default()
+    };
+    let translated = translation::message(DOMAIN, &format.message());
+    local(instant, zone)
+        .and_then(|time| time.format(&clock::prepared(&translated)).ok())
+        .map_or_default(|formatted| clock::finished(formatted.trim()))
+}

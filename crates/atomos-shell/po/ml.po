@@ -16,6 +16,9 @@ msgstr "കഴിഞ്ഞ മാസം"
 msgid "Next month"
 msgstr "അടുത്ത മാസം"
 
+msgid "World Clocks and Weather"
+msgstr ""
+
 msgid "Overview"
 msgstr "അവലോകനം"
 
@@ -27,6 +30,9 @@ msgstr "ജാലകങ്ങള്‍"
 
 msgid "Search"
 msgstr "തിരയല്‍"
+
+msgid "Search Results of the Apps"
+msgstr ""
 
 msgid "No results"
 msgstr ""
@@ -41,6 +47,9 @@ msgstr "മുകളിലുള്ള ബാര്‍"
 #. in your language, you can use the word for "Overview".
 msgid "Activities"
 msgstr "പ്രവര്‍ത്തനങ്ങള്‍"
+
+msgid "Live Items"
+msgstr ""
 
 #. Translators: This is the time format with full date
 #. plus day used in 24-hour mode. Please keep the under-

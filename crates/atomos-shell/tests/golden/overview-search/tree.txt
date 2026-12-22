@@ -22,6 +22,7 @@ Window AtomosShellOverview [named]
                 Generic GtkBox
                   Img GtkImage
                   Label GtkLabel "Clocks" [named]
+          List GtkListBox [named]
       Generic GtkBox
         Generic GtkScrolledWindow
           List GtkListView [named]

@@ -16,6 +16,7 @@ pub mod bell;
 pub mod clocks;
 pub mod engine;
 pub mod journal;
+pub mod live;
 pub mod messages;
 pub mod program;
 pub mod service;

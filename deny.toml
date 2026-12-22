@@ -92,6 +92,7 @@ exceptions = [
     { crate = "atomos-polkit-agent", allow = ["GPL-3.0-or-later"] },
     { crate = "atomos-polkit-agent-model", allow = ["GPL-3.0-or-later"] },
     { crate = "atomos-shell", allow = ["GPL-3.0-or-later"] },
+    { crate = "atomos-shell-interface", allow = ["GPL-3.0-or-later"] },
     { crate = "atomos-notifications", allow = ["GPL-3.0-or-later"] },
     { crate = "atomos-shell-model", allow = ["GPL-3.0-or-later"] },
     { crate = "atomos-settingsd", allow = ["GPL-3.0-or-later"] },

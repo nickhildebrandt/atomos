@@ -34,6 +34,9 @@ pub struct Overview {
     /// The search's results and their status.
     #[template_child]
     pub(super) results_box: gtk::TemplateChild<gtk::Box>,
+    /// The search providers' sections.
+    #[template_child]
+    pub(super) sections: gtk::TemplateChild<gtk::ListBox>,
     /// The dash's background.
     #[template_child]
     pub(super) dash: gtk::TemplateChild<gtk::Box>,
@@ -90,6 +93,26 @@ impl ObjectSubclass for Overview {
                 if let Some(item) = item {
                     overview.activate(&item);
                 }
+            },
+        );
+        class.install_action(
+            super::OPEN_RESULT,
+            Some(&<(u32, u32)>::static_variant_type()),
+            // GTK hands the action no target of another type; were it to,
+            // the place of no section opens nothing, as one no longer shown.
+            |overview, _, target| {
+                let (section, result) = target
+                    .and_then(glib::Variant::get::<(u32, u32)>)
+                    .unwrap_or((u32::MAX, u32::MAX));
+                overview.open_result(section, Some(result));
+            },
+        );
+        class.install_action(
+            super::LAUNCH_SEARCH,
+            Some(glib::VariantTy::UINT32),
+            |overview, _, target| {
+                let section = target.and_then(u32::from_variant);
+                overview.open_result(section.unwrap_or(u32::MAX), None);
             },
         );
         class.install_action(
@@ -162,7 +185,25 @@ impl super::Overview {
 }
 
 #[glib::derived_properties]
-impl ObjectImpl for Overview {}
+impl ObjectImpl for Overview {
+    fn constructed(&self) {
+        self.parent_constructed();
+        let sections = self.obj().state().provided().sections();
+        self.sections.bind_model(
+            Some(&sections),
+            glib::clone!(
+                #[weak]
+                sections,
+                #[upgrade_or_else]
+                || gtk::ListBoxRow::new().upcast(),
+                move |item| super::section(
+                    item,
+                    sections.find(item).unwrap_or(gtk::INVALID_LIST_POSITION)
+                )
+            ),
+        );
+    }
+}
 
 impl WidgetImpl for Overview {
     fn size_allocate(&self, width: i32, height: i32, baseline: i32) {

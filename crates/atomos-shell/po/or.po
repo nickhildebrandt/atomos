@@ -16,6 +16,9 @@ msgstr "ପୂର୍ବ ମାସ"
 msgid "Next month"
 msgstr "ପର ମାସ"
 
+msgid "World Clocks and Weather"
+msgstr ""
+
 msgid "Overview"
 msgstr "ସମୀକ୍ଷା"
 
@@ -27,6 +30,9 @@ msgstr "Windows"
 
 msgid "Search"
 msgstr "ସନ୍ଧାନ କରନ୍ତୁ"
+
+msgid "Search Results of the Apps"
+msgstr ""
 
 msgid "No results"
 msgstr ""
@@ -41,6 +47,9 @@ msgstr "ଉପର ପଟି"
 #. in your language, you can use the word for "Overview".
 msgid "Activities"
 msgstr "କାର୍ଯ୍ୟକ୍ରମଗୁଡ଼ିକ"
+
+msgid "Live Items"
+msgstr ""
 
 #. Translators: This is the time format with full date
 #. plus day used in 24-hour mode. Please keep the under-

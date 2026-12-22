@@ -292,8 +292,17 @@ window.overview-window {
 }
 
 .search-results,
-.search-results > row {
+.search-results > row,
+.search-providers,
+.search-providers > row,
+.list-search-results,
+.list-search-results > row {
   background: none;
+}
+
+.search-section {
+  /* the gap between two providers' sections */
+  margin-top: 12px;
 }
 
 .search-statustext {

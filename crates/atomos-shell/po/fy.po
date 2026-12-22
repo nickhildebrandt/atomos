@@ -16,6 +16,9 @@ msgstr "Ferline moanne"
 msgid "Next month"
 msgstr "Oankommende moanne"
 
+msgid "World Clocks and Weather"
+msgstr ""
+
 msgid "Overview"
 msgstr "Oersjoch"
 
@@ -27,6 +30,9 @@ msgstr "Finsters"
 
 msgid "Search"
 msgstr "Sykje"
+
+msgid "Search Results of the Apps"
+msgstr ""
 
 msgid "No results"
 msgstr ""
@@ -41,6 +47,9 @@ msgstr "Boppeste Balke"
 #. in your language, you can use the word for "Overview".
 msgid "Activities"
 msgstr "Aktiviteiten"
+
+msgid "Live Items"
+msgstr ""
 
 #. Translators: This is the time format with full date
 #. plus day used in 24-hour mode. Please keep the under-
