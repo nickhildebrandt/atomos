@@ -25,6 +25,10 @@
 //! an image has them, never in the machine's own configuration:
 //! [`systemd`]. And an eSCL scanner a test stands up, scripted to fail
 //! as real devices fail, over HTTP and over TLS: [`escl`].
+//! And a D-Bus [`bus`] of a test's own, listening once it is started; and
+//! whether a program a test started is [`accepting`] on its socket. And the
+//! [`own_time`] of a piece of work: the clock less what its thread waited
+//! for a processor.
 //! And a directory in the system's temporary directory whose path does not
 //! depend on where the checkout lies, for a test's sockets reached by their
 //! paths and the paths a test reads back whole: [`shallow`].
@@ -37,6 +41,8 @@
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
 
+pub mod accepting;
+pub mod bus;
 pub mod credentials;
 pub mod escl;
 pub mod executable;
@@ -47,6 +53,7 @@ pub mod linked;
 pub mod listening;
 pub mod measured;
 pub mod oracle;
+pub mod own_time;
 pub mod pairwise;
 pub mod peers;
 pub mod prefaced;

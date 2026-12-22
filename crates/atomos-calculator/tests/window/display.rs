@@ -660,13 +660,28 @@ fn completion_list(window: &Window, kind: &str, typed: &str) -> CompletionShown 
     // window of the headless display does not get; its signal is what the
     // keys' binding emits.
     view.completion().emit_show();
-    // The list box redraws its rows on a frame clock tick, not on an idle,
-    // so a drained main context can still show the rows of the list before.
+    // The list box fills its rows on a frame clock tick, not on an idle, so
+    // a drained main context can still show the rows of the list before --
+    // which a prefix alone does not tell apart from the new ones, "sin"
+    // after "sin". The context `show` made is the list box's at once; the
+    // list is the one for the typed word once that context has stopped
+    // populating and the rows show its first page of proposals.
+    let context = completion_shown(&view)
+        .listbox
+        .property::<sourceview5::CompletionContext>("context");
+    let page = view.completion().page_size();
     super::until("the completion's rows for the typed prefix", || {
-        let labels = completion_shown(&view).labels;
-        !labels.is_empty() && labels.iter().all(|label| label.starts_with(typed))
+        !context.is_busy() && completion_shown(&view).labels == first_labels(&context, page)
     });
     completion_shown(&view)
+}
+
+/// The labels of the first `page` proposals of `context`.
+fn first_labels(context: &sourceview5::CompletionContext, page: u32) -> Vec<String> {
+    (0..context.n_items().min(page))
+        .filter_map(|position| context.item(position).and_downcast::<CompletionProposal>())
+        .map(|proposal| proposal.label())
+        .collect()
 }
 
 /// What the completion's list of `view` shows now.

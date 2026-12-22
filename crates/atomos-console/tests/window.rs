@@ -418,8 +418,10 @@ fn titles() {
     assert_eq!(tab.directory(), None);
     assert_eq!(heading(&window).1, "");
     // A title of controls alone is none: the fallback comes back.
-    typed(&tab, "printf '\\033]2;\\033\\\\'\n");
-    showing(&tab, "$ ");
+    // The shell's word after the title is read after it.
+    typed(&tab, "printf '\\033]2;\\033\\\\'; echo untitled-$((1+1))\n");
+    showing(&tab, "untitled-2");
+    assert_eq!(tab.title(), "Shell");
     closed();
 }
 
@@ -615,7 +617,10 @@ fn paste_question() {
     drawn_and_named(&window, "paste");
     respond(&window, "_Cancel");
     settled();
-    waited(Duration::from_millis(200));
+    // What the shell is given it runs in order: once a line typed after the
+    // cancel has run, a paste the cancel had let through would have too.
+    typed(&tab, "echo cancelled-$((3+4))\n");
+    showing(&tab, "cancelled-7");
     assert!(
         !screen(&tab).contains("sudo-4"),
         "a cancelled paste does not run"
@@ -1173,9 +1178,20 @@ fn preferences() {
     part::<adw::SwitchRow>(&dialog, "audible_bell").set_active(false);
     assert!(!tab.terminal().is_audible_bell());
     part::<adw::SwitchRow>(&dialog, "visual_bell").set_active(false);
-    typed(&tab, "printf '\\a'\n");
-    waited(Duration::from_millis(200));
-    assert!(!tab.ringing(), "the visual bell is off");
+    let rung = std::rc::Rc::new(std::cell::Cell::new(0));
+    tab.connect_notify_local(
+        Some("ringing"),
+        glib::clone!(
+            #[strong]
+            rung,
+            move |_, _| rung.set(rung.get() + 1)
+        ),
+    );
+    // The terminal reads what the shell writes in order: once the word
+    // written after the bell shows, the terminal has read the bell.
+    typed(&tab, "printf '\\a'; echo rung-$((2+3))\n");
+    showing(&tab, "rung-5");
+    assert_eq!(rung.get(), 0, "the visual bell is off");
     dialog.close();
     closed();
 }
@@ -1415,9 +1431,10 @@ fn show_in_files() {
     let host = glib::host_name();
     typed(
         &tab,
-        &format!("printf '\\033]7;file://{host}/usr\\007\\033]2;Shell\\007'; echo same\n"),
+        &format!("printf '\\033]7;file://{host}/usr\\007\\033]2;Shell\\007'; echo same-$((1+1))\n"),
     );
-    showing(&tab, "same");
+    // The typed line's echo shows the sum; the shell's answer, its value.
+    showing(&tab, "same-2");
     until("the terminal says the place and the title again", || {
         heard.iter().all(|said| said.get())
     });

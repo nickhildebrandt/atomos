@@ -3,10 +3,8 @@
 //! The program, `atomos-console-host`: it serves on the session bus it is
 //! told of, ends with the bus, and says why where it cannot serve.
 
-/// The bus and the service manager of the test's own; the world of the
-/// service's tests is not needed here.
-#[path = "common/bus.rs"]
-mod bus;
+/// The service manager of the test's own; the world of the service's
+/// tests is not needed here.
 #[path = "common/systemd.rs"]
 mod systemd;
 
@@ -14,10 +12,10 @@ use std::process::{Command, Stdio};
 
 use atomos_console_model::interface;
 use atomos_dbus::connection::Connection;
+use atomos_testkit::bus::Bus;
 use atomos_testkit::run::{Run, ended};
 use atomos_testkit::timeout::Timeout;
 
-use bus::Bus;
 use systemd::{Fault, State, Systemd};
 
 const PROGRAM: &str = env!("CARGO_BIN_EXE_atomos-console-host");

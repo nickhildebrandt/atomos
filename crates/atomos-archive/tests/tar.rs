@@ -1081,14 +1081,16 @@ fn a_pax_1_0_map_is_read_once_however_long_and_its_count_is_held() {
         padded(&map),
     ]
     .concat();
-    let started = std::time::Instant::now();
-    let _ = read_with(&bytes, Limits::default());
     // Linear, it is a matter of milliseconds; read again from the start
-    // with every block, it took minutes.
+    // with every block, it took minutes. Counted in the reading thread's
+    // own time, which the reading fills and a loaded machine's run queue
+    // does not (§5d rule 45).
+    let ((), took) = atomos_testkit::own_time::own_time(|| {
+        let _ = read_with(&bytes, Limits::default());
+    });
     assert!(
-        started.elapsed() < atomos_testkit::timeout::Timeout::Answer.duration(),
-        "{:?}",
-        started.elapsed()
+        took < atomos_testkit::timeout::Timeout::Answer.duration(),
+        "{took:?}"
     );
 }
 

@@ -298,7 +298,7 @@ pub(crate) mod tests {
     use std::sync::{Arc, Mutex, PoisonError};
     use std::time::{Duration, Instant};
 
-    use super::{Board, Line};
+    use super::{Board, Line, TICK};
     use crate::look::Look;
 
     /// Bytes written, kept for the test to read.
@@ -468,9 +468,14 @@ pub(crate) mod tests {
         let (board, kept) = board(60);
         board.add(step("Squash the root filesystem"), None);
         let before = kept.0.lock().unwrap_or_else(PoisonError::into_inner).len();
-        std::thread::sleep(Duration::from_millis(350));
-        let after = kept.0.lock().unwrap_or_else(PoisonError::into_inner).len();
-        assert!(after > before, "drawn again without anything said");
+        // The ticker's drawing waited for, a tick at a time, for a minute
+        // at most -- never a pause it must have drawn within, which a loaded
+        // machine's scheduler outlasts.
+        let drawn = (0..600).any(|_| {
+            std::thread::sleep(TICK);
+            kept.0.lock().unwrap_or_else(PoisonError::into_inner).len() > before
+        });
+        assert!(drawn, "drawn again without anything said");
         assert_eq!(seen(&kept).len(), 1, "and still one line");
     }
 

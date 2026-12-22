@@ -1793,6 +1793,7 @@ dependencies = [
  "atomos-syscall",
  "atomos-syscall-process",
  "flate2",
+ "hex",
  "jiff",
  "liblzma",
  "proptest",

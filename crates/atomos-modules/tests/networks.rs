@@ -13,6 +13,7 @@ use atomos_engine::run;
 use atomos_engine::store::Cache;
 use atomos_modulekit::rootfs::Rootfs;
 use atomos_modulekit::sources::Sources;
+use atomos_testkit::timeout::Timeout;
 
 use common::files::text;
 use common::oracle::{contained, laid_out, scratch};
@@ -1932,6 +1933,18 @@ fn a_breaker_of_a_lease_s_name_gives_the_name_it_refuses_and_its_mending_takes_i
                  do i=$((i + 1)); sleep 0.1; done; echo \"{step}=$(asked {name})\"\n"
             )
         };
+        // Mended, the name the broken service gave is taken back: asked
+        // until it is no longer answered, within an answer's bound. Asked
+        // as above, the name the resolver still held from the broken step
+        // was read at once, before the mending reached it (waylandgen's
+        // stage 2, 2026-12-21: `mail-mended=192.168.10.100`).
+        let taken_back = |step: &str| {
+            format!(
+                "lease {asking} {label} && i=0 && while [ -n \"$(asked {name})\" ] && [ $i -lt {bound} ]; \
+                 do i=$((i + 1)); sleep 0.1; done; echo \"{step}=$(asked {name})\"\n",
+                bound = Timeout::Answer.duration().as_millis() / 100
+            )
+        };
         script.push('\n');
         script.push_str(&asked(&format!("{label}-before")));
         script.push_str(breaks);
@@ -1939,7 +1952,7 @@ fn a_breaker_of_a_lease_s_name_gives_the_name_it_refuses_and_its_mending_takes_i
         script.push_str(&asked(&format!("{label}-broken")));
         script.push_str(mends);
         script.push('\n');
-        script.push_str(&asked(&format!("{label}-mended")));
+        script.push_str(&taken_back(&format!("{label}-mended")));
         if label == "mail" {
             // Kea's subnet file drifted from the form the breaker edits: it
             // stops before Kea starts again, rather than break nothing and

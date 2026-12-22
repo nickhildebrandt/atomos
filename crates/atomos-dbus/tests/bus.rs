@@ -21,7 +21,7 @@ use atomos_dbus::names::ObjectPath;
 use atomos_dbus::signature::{Signature, Type};
 use atomos_dbus::value::{Array, Value};
 
-use common::bus::{Bus, PATIENCE};
+use common::bus::{Bus, PATIENCE, connected};
 use common::fake::{contents, file};
 
 /// The name the serving connection holds.
@@ -68,7 +68,7 @@ fn every_type() -> Vec<Value> {
 
 /// A connection that holds [`SERVICE`].
 fn service(bus: &Bus) -> Connection {
-    let mut service = bus.connect();
+    let mut service = connected(bus);
     assert_eq!(
         service
             .request_name(SERVICE, DO_NOT_QUEUE, PATIENCE)
@@ -102,8 +102,8 @@ fn call(member: &str, body: Vec<Value>) -> Message {
 
 #[test]
 fn a_connection_is_greeted_with_a_unique_name_and_holds_a_name() {
-    let bus = Bus::start();
-    let mut first = bus.connect();
+    let bus = Bus::start("dbus");
+    let mut first = connected(&bus);
     assert!(first.unique_name().is_unique(), "{}", first.unique_name());
     assert!(first.unix_fds());
     assert_eq!(
@@ -112,7 +112,7 @@ fn a_connection_is_greeted_with_a_unique_name_and_holds_a_name() {
             .expect("asked"),
         1
     );
-    let mut second = bus.connect();
+    let mut second = connected(&bus);
     assert_ne!(second.unique_name(), first.unique_name());
     assert_eq!(
         second
@@ -147,9 +147,9 @@ fn a_connection_is_greeted_with_a_unique_name_and_holds_a_name() {
 
 #[test]
 fn a_call_with_every_type_is_answered_in_both_byte_orders() {
-    let bus = Bus::start();
+    let bus = Bus::start("dbus");
     let mut server = service(&bus);
-    let mut client = bus.connect();
+    let mut client = connected(&bus);
     let answering = std::thread::spawn(move || {
         for order in [Endianness::Big, Endianness::Little] {
             let asked = next_call(&mut server);
@@ -175,9 +175,9 @@ fn a_call_with_every_type_is_answered_in_both_byte_orders() {
 
 #[test]
 fn descriptors_pass_through_the_bus_both_ways() {
-    let bus = Bus::start();
+    let bus = Bus::start("dbus");
     let mut server = service(&bus);
-    let mut client = bus.connect();
+    let mut client = connected(&bus);
     let answering = std::thread::spawn(move || {
         let mut asked = next_call(&mut server);
         assert_eq!(
@@ -204,15 +204,15 @@ fn descriptors_pass_through_the_bus_both_ways() {
 
 #[test]
 fn a_signal_reaches_the_connection_whose_rule_matches_it_alone() {
-    let bus = Bus::start();
-    let mut listener = bus.connect();
+    let bus = Bus::start("dbus");
+    let mut listener = connected(&bus);
     let rule = MatchRule::new()
         .kind(Kind::Signal)
         .interface("org.atomos.Test")
         .and_then(|rule| rule.argument(0, "wanted"))
         .expect("a rule");
     listener.add_match(&rule, PATIENCE).expect("asked for");
-    let mut emitter = bus.connect();
+    let mut emitter = connected(&bus);
     let signal = |argument: &str| {
         Message::signal("/a", "org.atomos.Test", "Changed")
             .and_then(|signal| signal.with_body(vec![argument.into()]))
@@ -260,8 +260,8 @@ fn a_signal_reaches_the_connection_whose_rule_matches_it_alone() {
 
 #[test]
 fn an_answer_that_is_an_error_is_said_with_its_name() {
-    let bus = Bus::start();
-    let mut client = bus.connect();
+    let bus = Bus::start("dbus");
+    let mut client = connected(&bus);
     let unknown = Message::method_call("/org/freedesktop/DBus", "NoSuchMethod")
         .and_then(|call| call.with_interface("org.freedesktop.DBus"))
         .and_then(|call| call.with_destination("org.freedesktop.DBus"))
@@ -283,9 +283,9 @@ fn an_answer_that_is_an_error_is_said_with_its_name() {
 
 #[test]
 fn a_property_is_read_out_of_its_variant() {
-    let bus = Bus::start();
+    let bus = Bus::start("dbus");
     let mut server = service(&bus);
-    let mut client = bus.connect();
+    let mut client = connected(&bus);
     let answering = std::thread::spawn(move || {
         let asked = next_call(&mut server);
         assert_eq!(
@@ -314,9 +314,9 @@ fn a_property_is_read_out_of_its_variant() {
 
 #[test]
 fn what_arrives_while_a_call_waits_is_kept_in_order_and_said_pending() {
-    let bus = Bus::start();
+    let bus = Bus::start("dbus");
     let mut server = service(&bus);
-    let mut client = bus.connect();
+    let mut client = connected(&bus);
     // NameAcquired, which the bus sent at once, read away first.
     let acquired = client
         .receive(PATIENCE)
@@ -355,9 +355,9 @@ fn what_arrives_while_a_call_waits_is_kept_in_order_and_said_pending() {
 
 #[test]
 fn a_message_larger_than_the_socket_holds_crosses_whole() {
-    let bus = Bus::start();
+    let bus = Bus::start("dbus");
     let mut server = service(&bus);
-    let mut client = bus.connect();
+    let mut client = connected(&bus);
     let large: Vec<Value> = (0_u8..=255)
         .cycle()
         .take(4 << 20)
@@ -382,8 +382,8 @@ fn a_message_larger_than_the_socket_holds_crosses_whole() {
 
 #[test]
 fn a_bus_that_goes_away_ends_the_connection_and_a_call_waits_its_time() {
-    let mut bus = Bus::start();
-    let mut client = bus.connect();
+    let mut bus = Bus::start("dbus");
+    let mut client = connected(&bus);
     let _server = service(&bus);
     // A call the holder never answers waits as long as it was given.
     let given = Duration::from_millis(200);

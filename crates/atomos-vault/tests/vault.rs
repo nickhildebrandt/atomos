@@ -123,8 +123,11 @@ fn a_derivation_no_machine_finishes_is_refused_before_it_is_started() {
     let (_, written) = two_entries();
     let endless = written.replace("t=3", "t=4294967295");
 
-    let started = std::time::Instant::now();
-    let Err(error) = Vault::open(&endless, &phrase("a long passphrase")) else {
+    // Counted in the thread's own time, which a derivation would fill and
+    // a loaded machine's run queue does not (§5d rule 45).
+    let (opened, took) =
+        atomos_testkit::own_time::own_time(|| Vault::open(&endless, &phrase("a long passphrase")));
+    let Err(error) = opened else {
         panic!("a vault that costly is not one to open");
     };
     assert!(
@@ -132,7 +135,7 @@ fn a_derivation_no_machine_finishes_is_refused_before_it_is_started() {
         "{}",
         atomos_error::said(&error)
     );
-    assert!(started.elapsed() < std::time::Duration::from_secs(5));
+    assert!(took < std::time::Duration::from_secs(5), "{took:?}");
 
     let Err(error) = Vault::create(
         &phrase("a long passphrase"),

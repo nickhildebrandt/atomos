@@ -45,12 +45,12 @@ fn changes(logind: &mut Logind, count: usize) -> Vec<Change> {
 
 /// The session on `bus`, by its id.
 fn session(bus: &Bus) -> Logind {
-    Logind::connect_to_session(Some(&bus.address), Some("31")).expect("the session")
+    Logind::connect_to_session(Some(bus.address()), Some("31")).expect("the session")
 }
 
 #[test]
 fn the_session_named_is_controlled_and_its_seat_and_state_read() {
-    let bus = Bus::start();
+    let bus = Bus::start("compositor-logind");
     let fake = FakeLogind::start(&bus, Keeping::default());
     let logind = session(&bus);
     assert_eq!(logind.seat(), "seat0");
@@ -70,9 +70,9 @@ fn the_session_named_is_controlled_and_its_seat_and_state_read() {
 
 #[test]
 fn without_a_name_the_session_is_the_one_of_this_process() {
-    let bus = Bus::start();
+    let bus = Bus::start("compositor-logind");
     let fake = FakeLogind::start(&bus, Keeping::default());
-    let _logind = Logind::connect_to_session(Some(&bus.address), None).expect("the session");
+    let _logind = Logind::connect_to_session(Some(bus.address()), None).expect("the session");
     assert_eq!(
         fake.calls()[0],
         format!("GetSessionByPID {}", std::process::id())
@@ -86,7 +86,7 @@ fn the_session_and_the_bus_are_read_from_the_environment() {
         assert_eq!(logind.seat(), "seat0");
         return;
     }
-    let bus = Bus::start();
+    let bus = Bus::start("compositor-logind");
     let fake = FakeLogind::start(&bus, Keeping::default());
     let status = Command::new(std::env::current_exe().expect("the test binary"))
         .args([
@@ -95,7 +95,7 @@ fn the_session_and_the_bus_are_read_from_the_environment() {
         ])
         .env(CHILD, "1")
         .env("XDG_SESSION_ID", "31")
-        .env("DBUS_SYSTEM_BUS_ADDRESS", &bus.address)
+        .env("DBUS_SYSTEM_BUS_ADDRESS", bus.address())
         .stdout(Stdio::null())
         .status()
         .expect("the test again");
@@ -105,16 +105,16 @@ fn the_session_and_the_bus_are_read_from_the_environment() {
 
 #[test]
 fn a_session_logind_does_not_know_or_no_logind_at_all_is_refused() {
-    let bus = Bus::start();
+    let bus = Bus::start("compositor-logind");
     let refused =
-        Logind::connect_to_session(Some(&bus.address), Some("31")).expect_err("no logind");
+        Logind::connect_to_session(Some(bus.address()), Some("31")).expect_err("no logind");
     assert!(
         matches!(refused, Error::Refused { asked, .. } if asked == "hold its name on the bus"),
         "{refused:?}"
     );
     let _fake = FakeLogind::start(&bus, Keeping::default());
-    let refused =
-        Logind::connect_to_session(Some(&bus.address), Some("99")).expect_err("an unknown session");
+    let refused = Logind::connect_to_session(Some(bus.address()), Some("99"))
+        .expect_err("an unknown session");
     let said = atomos_error::said(&refused);
     assert!(
         said.contains("logind did not name the compositor's session"),
@@ -129,7 +129,7 @@ fn a_session_logind_does_not_know_or_no_logind_at_all_is_refused() {
 
 #[test]
 fn a_session_on_no_seat_or_controlled_by_another_is_refused() {
-    let bus = Bus::start();
+    let bus = Bus::start("compositor-logind");
     let fake = FakeLogind::start(
         &bus,
         Keeping {
@@ -137,7 +137,7 @@ fn a_session_on_no_seat_or_controlled_by_another_is_refused() {
             ..Keeping::default()
         },
     );
-    let refused = Logind::connect_to_session(Some(&bus.address), Some("31")).expect_err("no seat");
+    let refused = Logind::connect_to_session(Some(bus.address()), Some("31")).expect_err("no seat");
     assert!(matches!(refused, Error::NoSeat), "{refused:?}");
     assert!(
         !fake
@@ -153,8 +153,8 @@ fn a_session_on_no_seat_or_controlled_by_another_is_refused() {
             ..Keeping::default()
         },
     );
-    let refused =
-        Logind::connect_to_session(Some(&bus.address), Some("31")).expect_err("another controller");
+    let refused = Logind::connect_to_session(Some(bus.address()), Some("31"))
+        .expect_err("another controller");
     let said = atomos_error::said(&refused);
     assert!(
         said.contains("give the compositor control of its session"),
@@ -165,7 +165,7 @@ fn a_session_on_no_seat_or_controlled_by_another_is_refused() {
 
 #[test]
 fn a_device_is_taken_by_its_numbers_and_given_back() {
-    let bus = Bus::start();
+    let bus = Bus::start("compositor-logind");
     let fake = FakeLogind::start(&bus, Keeping::default());
     let mut logind = session(&bus);
     let (fd, device) = logind
@@ -199,7 +199,7 @@ fn a_device_is_taken_by_its_numbers_and_given_back() {
 
 #[test]
 fn a_file_that_is_no_device_is_refused_before_logind_is_asked() {
-    let bus = Bus::start();
+    let bus = Bus::start("compositor-logind");
     let fake = FakeLogind::start(&bus, Keeping::default());
     let mut logind = session(&bus);
     let file = tempfile::NamedTempFile::new().expect("a file");
@@ -223,7 +223,7 @@ fn a_file_that_is_no_device_is_refused_before_logind_is_asked() {
 
 #[test]
 fn every_pause_kind_is_read_and_an_asked_one_is_answered_when_the_compositor_says() {
-    let bus = Bus::start();
+    let bus = Bus::start("compositor-logind");
     let fake = FakeLogind::start(&bus, Keeping::default());
     let mut logind = session(&bus);
     assert!(logind.changes().expect("nothing yet").is_empty());
@@ -270,7 +270,7 @@ fn every_pause_kind_is_read_and_an_asked_one_is_answered_when_the_compositor_say
 
 #[test]
 fn the_session_coming_to_the_front_and_leaving_it_is_read() {
-    let bus = Bus::start();
+    let bus = Bus::start("compositor-logind");
     let fake = FakeLogind::start(&bus, Keeping::default());
     let mut logind = session(&bus);
     fake.say(Say::Active(false, true));
@@ -306,10 +306,10 @@ fn the_session_coming_to_the_front_and_leaving_it_is_read() {
 
 #[test]
 fn a_signal_from_anybody_but_logind_is_not_taken() {
-    let bus = Bus::start();
+    let bus = Bus::start("compositor-logind");
     let fake = FakeLogind::start(&bus, Keeping::default());
     let mut logind = session(&bus);
-    let mut impostor = Connection::open(&bus.address, ANSWER).expect("another connection");
+    let mut impostor = Connection::open(bus.address(), ANSWER).expect("another connection");
     let pause = || {
         Message::signal(SESSION, "org.freedesktop.login1.Session", "PauseDevice")
             .and_then(|pause| {
@@ -353,7 +353,7 @@ fn a_signal_from_anybody_but_logind_is_not_taken() {
 
 #[test]
 fn the_terminal_is_switched_through_the_seat_where_the_session_has_one() {
-    let bus = Bus::start();
+    let bus = Bus::start("compositor-logind");
     let fake = FakeLogind::start(&bus, Keeping::default());
     let mut logind = session(&bus);
     logind.switch_to(3).expect("switched");
@@ -377,7 +377,7 @@ fn the_terminal_is_switched_through_the_seat_where_the_session_has_one() {
 
 #[test]
 fn the_watched_descriptor_is_readable_when_logind_said_something() {
-    let bus = Bus::start();
+    let bus = Bus::start("compositor-logind");
     let fake = FakeLogind::start(&bus, Keeping::default());
     let mut logind = session(&bus);
     let watched = logind.watch().expect("the socket");
@@ -403,7 +403,7 @@ fn the_watched_descriptor_is_readable_when_logind_said_something() {
 
 #[test]
 fn a_stranger_s_flood_is_discarded_and_logind_s_word_after_it_kept() {
-    let bus = Bus::start();
+    let bus = Bus::start("compositor-logind");
     let fake = FakeLogind::start(
         &bus,
         Keeping {
@@ -440,7 +440,7 @@ fn a_stranger_s_flood_is_discarded_and_logind_s_word_after_it_kept() {
 
 #[test]
 fn logind_s_own_word_past_the_connection_s_bound_ends_the_session_said() {
-    let bus = Bus::start();
+    let bus = Bus::start("compositor-logind");
     let _fake = FakeLogind::start(
         &bus,
         Keeping {
@@ -465,7 +465,7 @@ fn logind_s_own_word_past_the_connection_s_bound_ends_the_session_said() {
 
 #[test]
 fn an_answer_of_another_shape_than_its_method_s_is_refused() {
-    let bus = Bus::start();
+    let bus = Bus::start("compositor-logind");
     for (misanswered, asked, method) in [
         (
             ("GetSession", Misanswer::Empty),
@@ -501,7 +501,7 @@ fn an_answer_of_another_shape_than_its_method_s_is_refused() {
             },
         );
         let refused =
-            Logind::connect_to_session(Some(&bus.address), Some("31")).expect_err(misanswered.0);
+            Logind::connect_to_session(Some(bus.address()), Some("31")).expect_err(misanswered.0);
         assert_eq!(
             atomos_error::said(&refused),
             format!("logind did not {asked}: the answer to {method} is not of its method's shape"),
@@ -527,7 +527,7 @@ fn an_answer_of_another_shape_than_its_method_s_is_refused() {
 
 #[test]
 fn a_bus_gone_is_said_when_the_changes_are_read() {
-    let mut bus = Bus::start();
+    let mut bus = Bus::start("compositor-logind");
     let _fake = FakeLogind::start(&bus, Keeping::default());
     let mut logind = session(&bus);
     bus.stop();

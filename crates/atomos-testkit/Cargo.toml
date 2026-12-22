@@ -70,6 +70,9 @@ atomos-init = { workspace = true }
 atomos-modules = { workspace = true }
 # Fetching from the archive, and a package held to its hash.
 atomos-oci = { workspace = true }
+# The user ID a test of the test bus authenticates as, in the hexadecimal
+# D-Bus's EXTERNAL mechanism asks for (decision 0053's one place).
+hex = { workspace = true }
 # A kernel module unpacked as Debian compresses it, by Debian's liblzma, so
 # that what it depends on and the devices it is for are read out of its own
 # `.modinfo`, as depmod reads them.

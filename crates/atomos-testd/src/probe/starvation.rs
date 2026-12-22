@@ -126,8 +126,8 @@ impl Flood {
     }
 }
 
-/// The mark of the flood's transactions, in their first byte, so that an
-/// answer to another client is not counted.
+/// The mark of the flood's transactions, in their first byte; the other
+/// three are the made-up client's index ([`flooder`]).
 const MARK: u32 = 0xa7 << 24;
 
 /// The hardware address of the flood's `index`th made-up client, `salt`
@@ -514,19 +514,32 @@ fn card_of_a_client(socket: impl AsFd, until: Instant) -> std::io::Result<Socket
     ))
 }
 
+/// The index of the flood's made-up client `answer` is for, where it is
+/// for one of this flood's, its salt `salt`: its transaction carries the
+/// [`MARK`] and that client's index, and it names that client's hardware
+/// address. The mark alone is no proof: every other client on the card
+/// draws its transactions at random -- busybox's, which the prober runs
+/// beside the flood, the full 32 bits -- one in 256 of them with the
+/// mark, and its offer and acknowledgements were counted as the flood's
+/// ("made-up: 50002 50003 50006", an offer and four leases more than the
+/// flood's own, 2026-12-18 to 2026-12-21).
+fn flooded_by(answer: &Answered, salt: [u8; 2]) -> Option<u32> {
+    let index = answer.xid & 0x00ff_ffff;
+    (answer.xid & 0xff00_0000 == MARK && answer.hardware == flooder(salt, index)).then_some(index)
+}
+
 /// What the flood's listener does with a server's answer: an offer to one
-/// of the flood's transactions counted and taken with a request, an
-/// acknowledgement to one counted as a lease.
+/// of the flood's transactions ([`flooded_by`]) counted and taken with a
+/// request, an acknowledgement to one counted as a lease.
 fn heard(
     answer: Answered,
     salt: [u8; 2],
     send: &mut dyn FnMut(&[u8]),
     (offers, leases): (&mut u64, &mut u64),
 ) {
-    if answer.xid & 0xff00_0000 != MARK {
+    let Some(index) = flooded_by(&answer, salt) else {
         return;
-    }
-    let index = answer.xid & 0x00ff_ffff;
+    };
     match (answer.kind, answer.server) {
         (Kind::Offer, Some(server)) => {
             *offers += 1;
@@ -616,8 +629,8 @@ mod tests {
     use super::super::{Address, Internet, Network, Side, Stand};
     use super::{
         CLIENT, CLIENT_HARDWARE, Flood, INTO_THE_FLOOD, KNOWN_WITHIN, MARK, STARVATION, Seen,
-        Starvation, Starved, bound, card_of_a_client, flood_discoveries, flooded, flooder, heard,
-        new_client, offered, packet_socket, starved, withstood,
+        Starvation, Starved, bound, card_of_a_client, flood_discoveries, flooded, flooded_by,
+        flooder, heard, new_client, offered, packet_socket, starved, withstood,
     };
     use crate::answer::Answer;
     use crate::ingress::frames::{Answered, discovery, sent_from, tagged};
@@ -1049,8 +1062,9 @@ mod tests {
         let mut sent: Vec<Vec<u8>> = Vec::new();
         let (mut offers, mut leases) = (0, 0);
         let mut record = |frame: &[u8]| sent.push(frame.to_vec());
-        let answer = |xid, kind, server| Answered {
+        let answer = |xid: u32, kind, server| Answered {
             xid,
+            hardware: flooder([1, 2], xid & 0x00ff_ffff),
             kind,
             address: offered,
             server,
@@ -1068,6 +1082,44 @@ mod tests {
         assert_eq!(sent.len(), 1);
         assert_eq!(&sent[0][6..12], &flooder([1, 2], 3));
         assert_eq!(&sent[0][42 + 240..42 + 243], &[53, 1, 3]);
+    }
+
+    #[test]
+    fn an_answer_to_another_client_is_not_counted_though_it_bears_the_mark() {
+        // busybox's client on the flood's card, its transaction drawn with
+        // the mark in its first byte -- one in 256 -- offered once and
+        // acknowledged three times, as the oracle's client was, which asked
+        // three times: none of it counted, and no request sent for its
+        // offer.
+        let server = Some(Ipv4Addr::new(10, 30, 0, 1));
+        let client = [0x7e, 0x5a, 0x5f, 0xf9, 0x4e, 0x45];
+        let to_the_client = |kind| Answered {
+            xid: MARK | 0x80_804c,
+            hardware: client,
+            kind,
+            address: Ipv4Addr::new(10, 30, 0, 50),
+            server,
+        };
+        // Nor one for another run's flood, of another salt.
+        let another_run = Answered {
+            hardware: flooder([9, 9], 3),
+            xid: MARK | 3,
+            ..to_the_client(Kind::Offer)
+        };
+        let mut sent = 0;
+        let (mut offers, mut leases) = (0, 0);
+        for each in [
+            to_the_client(Kind::Offer),
+            to_the_client(Kind::Ack),
+            to_the_client(Kind::Ack),
+            to_the_client(Kind::Ack),
+            another_run,
+        ] {
+            heard(each, [1, 2], &mut |_| sent += 1, (&mut offers, &mut leases));
+        }
+        assert_eq!((offers, leases, sent), (0, 0, 0));
+        assert_eq!(flooded_by(&another_run, [1, 2]), None);
+        assert_eq!(flooded_by(&another_run, [9, 9]), Some(3));
     }
 
     #[test]

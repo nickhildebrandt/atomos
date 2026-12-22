@@ -169,6 +169,7 @@ pub fn alone(source: &Path, under: &Path) -> Alone {
     let content = format!("{:016x}", u64::from_be_bytes(first));
     let directory = under.join(&content);
     let program = directory.join(source.file_name().expect("a program's file name"));
+    std::fs::create_dir_all(under).expect("the directory of the copies");
     // Again where the directory was taken away between its lock opened and
     // held: the lock held is then of no file there.
     let using = std::iter::repeat_with(|| made(&directory, &program, (&content, &bytes)))
@@ -194,7 +195,16 @@ pub fn alone(source: &Path, under: &Path) -> Alone {
 /// its making -- unless another made it while this one waited for that.
 /// None where the directory was taken away meanwhile.
 fn made(directory: &Path, program: &Path, (content, bytes): (&str, &[u8])) -> Option<Locked> {
-    std::fs::create_dir_all(directory).expect("the copy's directory");
+    // Made, or found there: a directory another process takes away a
+    // moment later is the lock's to find, below. Not `create_dir_all`,
+    // which takes mkdir's EEXIST for a failure where its own look at the
+    // name after it finds the directory taken away by then.
+    match std::fs::create_dir(directory) {
+        Err(error) if error.kind() != std::io::ErrorKind::AlreadyExists => {
+            panic!("the copy's directory: {}", atomos_error::said(&error))
+        }
+        _ => {}
+    }
     let using = held(&directory.join(USING), Held::Shared, WAITED)?;
     if std::fs::symlink_metadata(program).is_err() {
         let making = held(&directory.join(MAKING), Held::Alone, WAITED)?;
@@ -623,6 +633,60 @@ mod tests {
         }
         assert!(!kept.exists(), "a copy nobody holds is taken away");
         assert!(under.join("stray").exists() && under.join("unlocked").exists());
+    }
+
+    #[test]
+    #[should_panic(expected = "the copy's directory: ")]
+    fn a_copy_s_directory_that_cannot_be_made_is_said_with_its_cause() {
+        let temporary = directory();
+        let sources = directory();
+        let source = program(sources.path(), "atomos", "this build");
+        let under = temporary.path().join("alone");
+        std::fs::create_dir(&under).expect("made");
+        std::fs::set_permissions(&under, std::fs::Permissions::from_mode(0o555))
+            .expect("made read-only");
+        drop(alone(&source, &under));
+    }
+
+    #[test]
+    fn two_builds_asked_for_in_turn_take_each_other_away_and_each_is_made_again() {
+        // Each ask for one build takes the other's copy away once nobody
+        // holds it, while another thread asks for that other build: its
+        // directory is there when the asking thread makes it and gone a
+        // moment later. `create_dir_all` failed there with `AlreadyExists`
+        // (mkdir's EEXIST, then its own `is_dir` of a directory taken away
+        // meanwhile; executable.rs:197 in flakes2's report, 2026-12-21).
+        // Run under `strace -f`, whose stop at every system call widens that
+        // moment, it failed 20 runs of 20 so, and passes 20 of 20 since
+        // (measurement 0170).
+        let temporary = directory();
+        let sources = directory();
+        let this = program(sources.path(), "atomos", "this build");
+        let other = directory();
+        let earlier = program(other.path(), "atomos", "another build");
+        let under = temporary.path().join("alone");
+        std::thread::scope(|scope| {
+            for thread in 0_u32..4 {
+                let (this, earlier, under) = (&this, &earlier, &under);
+                scope.spawn(move || {
+                    let (first, second, said) = if thread.is_multiple_of(2) {
+                        (this, earlier, ["this build", "another build"])
+                    } else {
+                        (earlier, this, ["another build", "this build"])
+                    };
+                    for _ in 0..200 {
+                        for (source, said) in [(first, said[0]), (second, said[1])] {
+                            let copy = alone(source, under);
+                            assert_eq!(
+                                std::fs::read(copy.program()).expect("the copy"),
+                                std::fs::read(source).expect("the program"),
+                                "{said}"
+                            );
+                        }
+                    }
+                });
+            }
+        });
     }
 
     /// The variable that names the directory a process a test starts asks

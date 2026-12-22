@@ -52,8 +52,11 @@ fn the_groups_are_asked_out_of_each_card_and_a_send_that_fails_is_passed_over() 
         LOOPBACK,
         answering("Second"),
     );
+    // A window no load runs a browse to while it ends for quiet (as
+    // `tests/browse.rs` holds it).
+    let window = Timeout::Answer.duration();
     let started = Instant::now();
-    let found = Browse::new(vec![uscan()], WINDOW * 4)
+    let found = Browse::new(vec![uscan()], window)
         .on(vec![LOOPBACK.index, ABSENT], port)
         .run()
         .unwrap_or_else(|error| panic!("the browse failed: {}", said(&error)));
@@ -69,7 +72,10 @@ fn the_groups_are_asked_out_of_each_card_and_a_send_that_fails_is_passed_over() 
     // and neither family's out of a card no machine has.
     assert_eq!(found.unsent, 3, "{found:?}");
     assert_eq!(found.passed_over, 0, "{found:?}");
-    assert!(took < WINDOW, "ended for quiet: {took:?}");
+    assert!(
+        took < window,
+        "ended for quiet, before its window: {took:?}"
+    );
     for each in &heard {
         assert_eq!(each.len(), 1, "one query, one card: {each:?}");
         assert_eq!(each[0].0.questions, [question(&uscan(), TYPE_PTR)]);

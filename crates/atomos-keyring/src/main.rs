@@ -1023,15 +1023,25 @@ mod tests {
             unit_of: |_| Some((*ASKING_AS.lock().expect("held")).to_owned()),
         };
         let until = std::time::Instant::now() + Timeout::Answer.duration();
+        // Asked once the unit says it is ready, as systemd waits for it: its
+        // socket's file is there from bind(2), and a connection before
+        // listen(2) is refused (the flakes3 block, 2026-12-21).
+        let notify = at.path().join("notify");
+        let told = std::os::unix::net::UnixDatagram::bind(&notify).expect("a notify socket");
         let served = {
             let socket = socket.clone();
-            std::thread::spawn(move || early_given(giving, &socket, None, until))
+            let notify = notify.to_str().expect("a path of text").to_owned();
+            std::thread::spawn(move || early_given(giving, &socket, Some(&notify), until))
         };
-        let waited = std::time::Instant::now();
-        while !socket.exists() {
-            assert!(waited.elapsed() < Timeout::Answer.duration(), "no socket");
-            std::thread::yield_now();
-        }
+        let mut said = [0_u8; 256];
+        let read = atomos_cryptography::tls::Uninterrupted::new(&told, Timeout::Answer.duration())
+            .received(|socket| socket.recv(&mut said))
+            .expect("told it is ready");
+        assert!(
+            said[..read].starts_with(b"READY=1\n"),
+            "{}",
+            String::from_utf8_lossy(&said[..read])
+        );
         // systemd, for the unit that loads it, its end named as it names it:
         // the key, and the key sealed.
         *ASKING_AS.lock().expect("held") = early::KEY_UNIT;

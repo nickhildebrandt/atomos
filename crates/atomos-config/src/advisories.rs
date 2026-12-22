@@ -25,7 +25,7 @@
 //! refused — sooner than the build would find a misspelling, after the base
 //! image and the packages.
 
-use std::io::{Read as _, Write as _};
+use std::io::{Read, Write};
 use std::net::{IpAddr, SocketAddr, TcpStream};
 use std::time::Duration;
 
@@ -155,20 +155,30 @@ fn answers(at: SocketAddr) -> bool {
     // A signal -- `Ctrl-Z` and `fg` on the build -- is no resolver missing.
     // A timeout the kernel refused, which was ignored before and left the
     // exchange unbounded, is now said at the first write: no answer.
-    let mut stream = Uninterrupted::new(stream, PATIENCE);
+    answered(&mut Uninterrupted::new(stream, PATIENCE))
+}
 
-    // Two bytes of length and a header is enough: what is being asked is
-    // whether a resolver is there, not what it thinks. Asking and hearing are
-    // one step, because a failure at either is the same answer.
-    let mut answer = [0u8; 14];
-    let asked = stream.write_all(&query());
-    let Ok(read) = asked.and_then(|()| stream.read(&mut answer)) else {
+/// Whether what `stream` answers the query with is a resolver's answer.
+///
+/// Two bytes of length and the first bytes of the header are enough: what
+/// is being asked is whether a resolver is there, not what it thinks. They
+/// are read whole, however TCP hands them over: one read is no message,
+/// and a resolver whose length came apart from its header -- two writes,
+/// or a segment cut short -- was read as no resolver. Asking and hearing
+/// are one step, because a failure at either is the same answer.
+fn answered(stream: &mut (impl Read + Write)) -> bool {
+    let mut answer = [0u8; 6];
+    if stream
+        .write_all(&query())
+        .and_then(|()| stream.read_exact(&mut answer))
+        .is_err()
+    {
         return false;
-    };
+    }
     // The identifier comes back in the first two bytes after the length, and a
     // reply has the response bit set. Both, so that something else listening
     // on 53 does not read as a resolver.
-    read >= 6 && answer[2..4] == QUERY_ID && answer[4] & 0x80 != 0
+    answer[2..4] == QUERY_ID && answer[4] & 0x80 != 0
 }
 
 /// The identifier the query carries and the answer has to echo.
@@ -203,7 +213,7 @@ mod tests {
     use std::io::{Read as _, Write as _};
     use std::net::{Ipv4Addr, SocketAddr, TcpListener};
 
-    use super::{QUERY_ID, answers, gather, query};
+    use super::{QUERY_ID, answered, answers, gather, query};
 
     /// Something that listens on a port of its own and answers the way the
     /// test tells it to. A real resolver is not needed to find out whether a
@@ -242,6 +252,47 @@ mod tests {
         assert!(answers(listening(Some(reply(QUERY_ID, true)))));
     }
 
+    /// A stream that hands over what it holds a byte at a time, as TCP may
+    /// cut an answer anywhere, and takes whatever is written.
+    struct Trickle(std::collections::VecDeque<u8>);
+
+    impl std::io::Read for Trickle {
+        fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
+            match (self.0.pop_front(), buffer.first_mut()) {
+                (Some(byte), Some(first)) => {
+                    *first = byte;
+                    Ok(1)
+                }
+                _ => Ok(0),
+            }
+        }
+    }
+
+    impl std::io::Write for Trickle {
+        fn write(&mut self, buffer: &[u8]) -> std::io::Result<usize> {
+            Ok(buffer.len())
+        }
+
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn an_answer_handed_over_a_byte_at_a_time_is_read_whole() {
+        // Read by one read, this answer was its length's first byte alone,
+        // and no resolver.
+        let mut whole = Trickle(reply(QUERY_ID, true).into());
+        assert!(answered(&mut whole));
+        // What it was written it holds nothing of: there is nothing to send.
+        assert!(std::io::Write::flush(&mut whole).is_ok());
+        assert!(!answered(&mut Trickle(reply(QUERY_ID, false).into())));
+        // An answer that ends before its header is none.
+        assert!(!answered(&mut Trickle(
+            reply(QUERY_ID, true)[..5].to_vec().into()
+        )));
+    }
+
     #[test]
     fn something_else_listening_on_the_port_does_not() {
         // A reply to a question nobody asked, and a reply that is a question:
@@ -272,13 +323,15 @@ mod tests {
     #[test]
     fn silence_runs_out_rather_than_waiting_for_ever() {
         // The wait is short on purpose: this runs on somebody's build machine
-        // while they watch.
-        let started = std::time::Instant::now();
-        assert!(!answers(listening_silently()));
+        // while they watch. Counted in the asking thread's own time -- the
+        // wait for the silent resolver is its own, a loaded machine's run
+        // queue is not (§5d rule 45).
+        let at = listening_silently();
+        let (answered, took) = atomos_testkit::own_time::own_time(|| answers(at));
+        assert!(!answered);
         assert!(
-            started.elapsed() < std::time::Duration::from_secs(3),
-            "it waited {:?}, which is longer than it said it would",
-            started.elapsed()
+            took < std::time::Duration::from_secs(3),
+            "it waited {took:?}, which is longer than it said it would"
         );
     }
 

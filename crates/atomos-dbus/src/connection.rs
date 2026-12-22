@@ -117,7 +117,8 @@ pub enum Error {
     /// A match rule made of names that break their grammar.
     #[error("a match rule broke its grammar")]
     Rule(#[from] matching::Error),
-    /// The bus closed the connection.
+    /// The bus closed the connection: its end of file read, or the reset
+    /// or the broken pipe a peer that went away leaves (`peer_closed`).
     #[error("the bus closed the connection")]
     Closed,
     /// What was waited for did not come in time.
@@ -190,20 +191,7 @@ impl Connection {
     /// [`Error`] for what failed first.
     pub fn open(address: &str, within: Duration) -> Result<Self, Error> {
         let deadline = Deadline::after(within);
-        let mut wire = Wire {
-            socket: connected(address, deadline)?,
-            unix_fds: false,
-            serial: 0,
-            incoming: Vec::new(),
-            descriptors: VecDeque::new(),
-            queued: VecDeque::new(),
-            queued_bytes: 0,
-            queued_fds: 0,
-            let_go: 0,
-            kept_from: None,
-            chunk: vec![0_u8; CHUNK],
-            broken: false,
-        };
+        let mut wire = Wire::of(connected(address, deadline)?);
         // The whole of the authentication and the greeting in one write,
         // as sd-bus sends them: one round trip.
         let serial = wire.next_serial();
@@ -430,6 +418,24 @@ impl Connection {
 }
 
 impl Wire {
+    /// `socket`, connected and not blocking, before anything came on it.
+    fn of(socket: OwnedFd) -> Self {
+        Self {
+            socket,
+            unix_fds: false,
+            serial: 0,
+            incoming: Vec::new(),
+            descriptors: VecDeque::new(),
+            queued: VecDeque::new(),
+            queued_bytes: 0,
+            queued_fds: 0,
+            let_go: 0,
+            kept_from: None,
+            chunk: vec![0_u8; CHUNK],
+            broken: false,
+        }
+    }
+
     /// The serial of the next message sent: never 0.
     fn next_serial(&mut self) -> NonZeroU32 {
         self.serial = self.serial.checked_add(1).unwrap_or(1);
@@ -558,6 +564,7 @@ impl Wire {
                     }
                     return Ok(false);
                 }
+                Err(error) if peer_closed(error) => return Err(Error::Closed),
                 Err(error) => return Err(Error::Socket(error)),
             };
             if received.length == 0 {
@@ -599,11 +606,29 @@ impl Wire {
                         return Err(Error::TimedOut(deadline.within));
                     }
                 }
+                Err(error) if peer_closed(error) => return Err(Error::Closed),
                 Err(error) => return Err(Error::Socket(error)),
             }
         }
         Ok(())
     }
+}
+
+/// Whether `error` says the peer closed the connection. A peer that
+/// closes its end with bytes it had not read -- in flight to it, or come
+/// and unread -- resets the stream: the next read here fails with
+/// `ECONNRESET` rather than reading the end of file. A write after the
+/// peer closed fails with `EPIPE`. Either way the peer went away and the
+/// socket is as gone as at the end of file; which of the three is said
+/// depends only on how far the peer had read when it went, which is the
+/// peer's timing, not a different end. A session's bus that ends while a
+/// program writes to it, or with the program's last message unread, has
+/// ended all the same.
+fn peer_closed(error: Errno) -> bool {
+    matches!(
+        error.kind(),
+        std::io::ErrorKind::ConnectionReset | std::io::ErrorKind::BrokenPipe
+    )
 }
 
 impl AsFd for Connection {
@@ -702,6 +727,94 @@ fn connect(unix: &SocketAddrUnix, deadline: Deadline) -> Result<OwnedFd, Errno> 
                 pause = (pause * 2).min(LONGEST_BACKOFF);
             }
             connected => return connected.map(|()| socket),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::io::Write as _;
+    use std::os::fd::OwnedFd;
+    use std::os::unix::net::UnixStream;
+
+    use atomos_syscall_process::Errno;
+
+    use super::{Deadline, Error, Wire, peer_closed};
+
+    /// A wire on one end of a stream, and the peer's end.
+    fn wire_and_peer() -> (Wire, UnixStream) {
+        let (here, peer) = UnixStream::pair().expect("a pair of sockets");
+        here.set_nonblocking(true).expect("not blocking");
+        (Wire::of(OwnedFd::from(here)), peer)
+    }
+
+    /// A wait an answer is given.
+    fn soon() -> Deadline {
+        Deadline::after(atomos_testkit::timeout::Timeout::Answer.duration())
+    }
+
+    #[test]
+    fn a_peer_that_closed_with_nothing_unread_is_an_end() {
+        let (mut wire, peer) = wire_and_peer();
+        drop(peer);
+        assert!(matches!(wire.fill(soon()), Err(Error::Closed)));
+    }
+
+    #[test]
+    fn a_peer_that_closed_with_bytes_unread_is_an_end_and_not_a_failure() {
+        let (mut wire, peer) = wire_and_peer();
+        // Sent and never read: the peer's close resets the stream.
+        wire.write(b"unread", &[], soon()).expect("written");
+        drop(peer);
+        let ended = wire.fill(soon());
+        assert!(matches!(ended, Err(Error::Closed)), "{ended:?}");
+    }
+
+    #[test]
+    fn a_write_to_a_peer_that_closed_is_an_end_and_not_a_failure() {
+        let (mut wire, peer) = wire_and_peer();
+        drop(peer);
+        // The end read first: a fork of another thread may hold a copy of
+        // the peer's descriptor for a moment (§5d rule 42).
+        assert!(matches!(wire.fill(soon()), Err(Error::Closed)));
+        let ended = wire.write(b"late", &[], soon());
+        assert!(matches!(ended, Err(Error::Closed)), "{ended:?}");
+    }
+
+    #[test]
+    fn what_the_peer_wrote_before_it_reset_the_stream_is_read_before_the_end() {
+        let (mut wire, mut peer) = wire_and_peer();
+        wire.write(b"unread", &[], soon()).expect("written");
+        peer.write_all(b"last").expect("written");
+        drop(peer);
+        assert!(wire.fill(soon()).expect("read"));
+        assert_eq!(wire.incoming, b"last");
+        let ended = wire.fill(soon());
+        assert!(matches!(ended, Err(Error::Closed)), "{ended:?}");
+    }
+
+    #[test]
+    fn a_descriptor_that_is_no_socket_fails_as_the_socket_s_error() {
+        // Neither the peer's close nor a wait: what the kernel answered,
+        // reading and writing alike.
+        let file = std::fs::File::open("/dev/null").expect("/dev/null");
+        let mut wire = Wire::of(OwnedFd::from(file));
+        let read = wire.fill(soon());
+        assert!(
+            matches!(read, Err(Error::Socket(Errno::NOTSOCK))),
+            "{read:?}"
+        );
+        let written = wire.write(b"x", &[], soon());
+        assert!(
+            matches!(written, Err(Error::Socket(Errno::NOTSOCK))),
+            "{written:?}"
+        );
+    }
+
+    #[test]
+    fn only_a_reset_and_a_broken_pipe_are_the_peer_s_close() {
+        for other in [Errno::IO, Errno::AGAIN, Errno::BADF, Errno::NOBUFS] {
+            assert!(!peer_closed(other), "{other:?}");
         }
     }
 }

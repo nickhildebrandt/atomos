@@ -714,16 +714,18 @@ fn stopped(child: &mut Child) {
     let _ = child.wait();
 }
 
-/// Wait for `program` to open its socket at `socket`, for at most
+/// Wait for `program` to listen on its socket at `socket`, for at most
 /// `patience`: a test that cannot reach the program fails saying which.
+/// Listening, not only bound: its file is there from `bind(2)`, and a
+/// connection before `listen(2)` is refused ([`crate::accepting`]).
 fn socket_opened(program: &str, socket: &Path, patience: Duration) {
     let until = Instant::now() + patience;
-    while !socket.exists() {
-        // Asked again after a moment, and given up on only where it is still
-        // not there once the patience is spent.
+    while !crate::accepting::accepts(socket) {
+        // Asked again after a moment, and given up on only where it still
+        // does not accept once the patience is spent.
         std::thread::sleep(Duration::from_millis(20));
         assert!(
-            socket.exists() || Instant::now() < until,
+            crate::accepting::accepts(socket) || Instant::now() < until,
             "{program} did not open {} within {patience:?}",
             socket.display()
         );
@@ -1469,10 +1471,21 @@ mod tests {
     }
 
     #[test]
-    fn a_socket_already_there_is_waited_for_no_longer() {
+    fn a_socket_already_listened_on_is_waited_for_no_longer() {
         let temporary = tempfile::tempdir().expect("a directory of the test's own");
         let socket = temporary.path().join("tpm.sock");
-        std::fs::write(&socket, "").expect("a stand-in for the socket");
+        let _listening =
+            std::os::unix::net::UnixListener::bind(&socket).expect("a stand-in for swtpm");
+        socket_opened("swtpm", &socket, Duration::ZERO);
+    }
+
+    #[test]
+    #[should_panic(expected = "swtpm did not open")]
+    fn a_socket_only_bound_is_not_taken_for_one_listened_on() {
+        // Its file there, as from swtpm's bind(2) until its listen(2).
+        let temporary = tempfile::tempdir().expect("a directory of the test's own");
+        let socket = temporary.path().join("tpm.sock");
+        let _bound = std::os::unix::net::UnixDatagram::bind(&socket).expect("bound");
         socket_opened("swtpm", &socket, Duration::ZERO);
     }
 

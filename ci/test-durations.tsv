@@ -207,7 +207,7 @@ crates/atomos-compositor/tests/screen.rs	Duration::from_millis(10)	the pause a r
 crates/atomos-console-host/tests/common/systemd.rs	Duration::from_millis(20)	how often the test's service manager looks at its stop flag between calls, a pause in its loop
 crates/atomos-console-host/tests/service.rs	Duration::from_millis(300)	a value handed to the code: how long the test's manager waits before it announces a job's end, and how long the service waits for a call before it ends; and a window: the terminal a left job holds is not to end within it
 crates/atomos-console-host/tests/service.rs	Duration::from_millis(900)	a window three times the service's idle time: no end is to be said within it while the shell runs, nor is the service to end; nor once the shell's unit is gone, whose end nobody can tell
-crates/atomos-console/tests/window.rs	Duration::from_millis(200)	a window: nothing is to arrive within it -- a cancelled paste's line, a bell the settings silenced, a paste of no text
+crates/atomos-console/tests/window.rs	Duration::from_millis(200)	a window: nothing is to arrive within it -- a paste of no text; no shell asked for by a tab closed before it asked
 crates/atomos-console/tests/window.rs	Duration::from_millis(800)	a window past the 500 ms the tab waits before it asks the service: the status is not to change within it
 crates/atomos-console/tests/window/host.rs	Duration::from_millis(50)	how often the tests' host service looks for shells that ended between calls, a pause in its loop
 crates/atomos-dbus/tests/bus.rs	Duration::from_millis(200)	the deadline a call is given, which the client is to end the call at, and the error to name
@@ -274,6 +274,7 @@ crates/atomos-node/src/watching.rs	Duration::from_millis(10)	a window in which n
 crates/atomos-testkit/src/run.rs	Duration::from_secs(2)	the bound of its own time handed to the waiting under test, which a program that never ends is to pass
 crates/atomos-testkit/src/run.rs	Duration::from_millis(6080)	a wait on the run queue, read from a schedstat line
 crates/atomos-testkit/src/run.rs	Duration::from_millis(2500)	a wait for block I/O, read from a stat line in hundredths of a second
+crates/atomos-testkit/src/own_time.rs	Duration::from_millis(1)	the unit the tests' spans are made of: values handed to the code, and a pause
 crates/atomos-dhcp/tests/oracle.rs	Duration::from_millis(4_750)	the earliest a renewal may come: T1 of 5 s brought forward by a twentieth at most, asserted of what Kea and the client did
 crates/atomos-clocks-model/tests/schedule.rs	Duration::from_hours(1)	an hour, the unit the tests move their clocks and spans by
 crates/atomos-clocks-model/tests/schedule.rs	Duration::from_secs(1)	a second, the unit the tests move their clocks and spans by
@@ -322,7 +323,7 @@ crates/atomos-scand/tests/service.rs	Duration::from_millis(300)	the service's id
 crates/atomos-escl/tests/client.rs	Duration::from_millis(200)	the bound a silent scanner is held to, the test's subject
 crates/atomos-scand/tests/service.rs	Duration::from_millis(200)	the service's patience with a reader made short, the stall the test proves
 crates/atomos-scand/tests/service.rs	Duration::from_millis(100)	a browse's window made short, at a responder that never answers or a destination no browse may send to
-crates/atomos-event-loop/src/poll.rs	Duration::from_millis(500)	how far a timer's deadline lies, which a shorter timeout must end the wait before and a wait without one must reach
+crates/atomos-event-loop/src/poll.rs	Duration::from_millis(500)	how far a timer's deadline lies, which a wait without a timeout must reach
 crates/atomos-event-loop/src/poll.rs	Duration::from_millis(1)	a wait's timeout, which ends it before the timer's deadline
 crates/atomos-event-loop/src/poll.rs	Duration::from_millis(200)	a wait's timeout, which arms the timer descriptor that a descriptor's event then ends the wait before
 crates/atomos-event-loop/src/poll.rs	Duration::from_secs(1)	a wait's timeout, which the timer descriptor cannot be armed for

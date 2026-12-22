@@ -2173,7 +2173,11 @@ groups, both by `ci/source-order.py`, whose `derives --fix` and `imports
     port is the server's as the kernel says it is (rule 37), and traffic
     that could reach another's goes in a network namespace of the test's
     own. A mark a test looks for carries the name of the run's own
-    directory too, as a second guard. The sandbox's test took another
+    directory too, as a second guard, and a mark a test puts on its own
+    traffic is matched whole -- every field it set, not one byte of one: a
+    DHCP client beside testd's starvation flood drew the flood's one-byte
+    mark in its random transaction number one run in 256, and its answers
+    were counted as the flood's (measurement 0170). The sandbox's test took another
     gate's held program for its own and left its own held: two cases
     failed 10 runs in 10 on a build machine where another gate's run held
     (2026-12-21).
@@ -2194,9 +2198,47 @@ groups, both by `ci/source-order.py`, whose `derives --fix` and `imports
     for is an event the kernel or the code says -- a waiter the kernel lists
     blocked on a lock, a message the thread sends -- never a pause: a
     second locker given 300 ms had not asked yet under four test threads a
-    processor. The `flakes` stage of stage 3 runs the tests under varied
+    processor. A server a test starts is ready when it says so --
+    `dbus-daemon`'s address (`atomos_testkit::bus`), a unit's `READY=1` --
+    or, where it says nothing, when the kernel accepts a connection to it
+    (`atomos_testkit::accepting::accepts`), never when its socket's file is
+    there: the file is made at `bind(2)`, and a client before `listen(2)`
+    is refused, as the keyring's tests were under load. What a program
+    writes on a terminal is read between marks it prints itself, made so
+    that the terminal's echo of the typed line cannot show them (the
+    shell's own arithmetic, `end-$((N))`), never by where a prompt falls:
+    a prompt comes before or after a line's echo as the shell is quick or
+    slow (measurement 0170). The `flakes` stage of stage 3 runs the tests under varied
     threads, zones, umasks and networks, beside each other (§10; the flake hunt,
     [measurement 0154](docs/measurements/0154-the-flake-hunt.md)).
+45. **A performance budget in a gate is counted in what the code
+    controls, never on the wall clock alone.** A gate shares its machine
+    with other gates, and the wall clock counts every wait in their run
+    queue: atomos-confinement's start, 0.11 to 0.16 ms of work, was held to
+    3 ms at the 95th percentile on the clock and failed 90 of 216 runs on
+    four loaded processors, each failure three starts set aside for a slice
+    or more (measurement 0170). So a test that holds code to a cost counts
+    it as the code spends it: the processor time of the process or thread
+    that does the work (`atomos_syscall::time::ClockId::ProcessCpuTime`,
+    which reads any process's -- a helper that may not ask is read by its
+    parent), the clock less what the thread waited for a processor
+    (`atomos_testkit::own_time::own_time`), or a count -- system calls in a trace,
+    requests, passes. That nothing waits is held by what is called, never
+    by a short clock. A latency on the wall clock, what a person waits, is
+    a measurement, run on a quiet machine reserved for it and recorded
+    (an ignored test, `"a measurement: ..."`, rule 33), never a gate.
+    Three kinds of wall-clock bound stay, since load cannot turn them into
+    a verdict on speed: a liveness bound (rule 35's categories), which ends
+    a wait that would otherwise hang; a lower bound, that a wait really
+    waited, which load only lengthens; and a bound the code under test
+    keeps on the wall clock, whose test holds that the bound ended the
+    wait, by its cause. A bound written for something else that load can
+    reach first -- a precondition "before the deadline", a pause the test
+    takes to be long enough -- is a budget too, and is written away: the
+    event waited for, or the deadline put beyond any delay. Each budget has
+    its breaker in the test itself: the fault laid into the measured span,
+    work for a processor time, a timed wait for a trace. The bounds of
+    2026-12-21 and what became of each are measurement 0170's appendix.
 
 44. **A macro is for generated code and for clear repetition alone** (the
     owner's decision of 2026-12-21): the code a generator's macro writes --
@@ -2787,7 +2829,28 @@ Two rules govern them, and the second is the one that gets forgotten:
 - **Fuzzing** at every parser boundary, with a committed corpus that grows over
   time, on the server around the clock and in none of the three stages
   (§10); every input that ever crashed a target is replayed in stages 2 and 3
-  as an ordinary regression test. The tools are **`afl.rs`** for coverage-guided fuzzing and
+  as an ordinary regression test. A seed is small: each seed of a target
+  runs in the instrumented program AFL runs within 250 ms of the processor
+  -- user and system time, as the kernel accounts the child, never the
+  clock -- and waits no longer than that neither on a processor nor for
+  one; the `fuzz` stage fails a seed past either in two measurements, one
+  that a ceiling of its own -- a second of the processor, ten minutes of
+  the clock -- ended, and one the program fails on (`ci/fuzz-seeds.py
+  measure`); what is slow by
+  design is a unit test that asserts its bound. AFL's timeout of each
+  target, which is the clock's, is derived from that measurement: five
+  times the target's slowest seed, times the turns its processor will give
+  -- the targets the stage runs on each, and the other work the seeds'
+  runs waited for -- in steps of 20 ms. It decides what AFL does, never the
+  verdict: AFL runs without its dry run (`AFL_NO_STARTUP_CALIBRATION`),
+  whose only verdict on a seed -- crashing, or past the clock -- is the
+  measurement's, so no seed is put aside by a loaded machine's clock; a
+  target with a seed that fails is not fuzzed, and the stage judges how
+  AFL ended and what it saved as a crash (`ci/fuzz-seeds.py judge`;
+  measurement 0170: three seeds of 2 to 4 ms of the processor timed out at
+  AFL's 1.25 s of a loaded machine's clock and ended their targets' runs,
+  and one of 1.9 ms, put aside past a `-t` of 40 ms, left its target
+  unfuzzed). The tools are **`afl.rs`** for coverage-guided fuzzing and
   **`proptest`** (with `arbitrary` for structured input) for fast bounded
   property tests that run inside every `cargo test`. `cargo-fuzz` is not used:
   libFuzzer needs Rust's sanitizer flags, which have never been stabilised, and

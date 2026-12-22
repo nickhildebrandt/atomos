@@ -1648,7 +1648,7 @@ fn shown_by_sshd(
                     at.join("sshd.pid").display()
                 ),
             )?;
-            std::process::Command::new("/usr/sbin/sshd")
+            atomos_testkit::run::orphanless("/usr/sbin/sshd")
                 .args(["-D", "-e", "-f"])
                 .arg(&file)
                 .stderr(std::fs::File::create(&log)?)

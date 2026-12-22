@@ -133,3 +133,45 @@ as before.
   with the desktop's benchmark gate (SE-3's `desktop-bench`, M12.26's
   measurements), and a helper binary of a reader's size rather than a test
   binary.
+
+## Addendum (2026-12-21, M0.115): the latency claim moves here
+
+The crate's gate no longer holds the layers to SE-3's 3 ms on the wall
+clock. `the_layers_are_laid_within_the_start_budget` failed whenever the
+machine running it was loaded: effectred's stage 2 twice on atomos-build3
+(load 48 on 64 processors, p95 6.2 ms), the `flakes` stage at a pressure of
+67 % (three starts of 4.7 to 10.8 ms beside 0.13 to 0.23 ms), flakes2 2 of
+72 runs. Reproduced on atomos-build8 with the probe and the noise pinned to
+four processors: 2 of 216 runs beside 16 wakers, 90 of 216 beside 8 busy
+loops and 16 wakers at nice 0, each failure 37 starts of 0.11 to 0.16 ms
+and three or more of 3.4 ms to 983 ms -- a slice, or many, spent runnable
+on a queue. The code's work did not change; the clock counted the queue.
+
+So the latency is what this measurement says, taken where the machine has
+room, and the gate holds what the code controls (CONTRIBUTING §5d rule 45):
+
+- `the_layers_are_laid_in_their_order_and_nothing_in_the_start_waits`:
+  the trace of the real probe, from its reading of its processor time
+  before the layers to its first word, holds the twelve calls of the
+  layers in their order and then the word, and beside them only calls
+  that return without waiting -- so no timer and no event is waited for
+  in the start. A 1 ms sleep laid into the span fails it (its breaker).
+- `the_layers_take_within_the_start_budget_of_processor_time`: SE-3's
+  3 ms at the 95th percentile of 40 starts, counted in the probe's
+  processor time (`CLOCK_PROCESS_CPUTIME_ID`, the scheduler's exact count,
+  read by the probe before its layers and by its parent once it has said
+  its first word -- the filter keeps the probe from reading it after).
+  Twice the budget's work laid into the span is counted (its breaker).
+
+Under the load that failed the old test 90 times in 216, both passed 216
+of 216. Together they bound the wall latency on a machine with room: a
+start that waits for nothing and computes 0.27 ms (p95, debug build) is
+delayed on the clock only by the run queue.
+
+`the_start_budget_measured` now prints the layers' wall-clock and
+processor-time percentiles side by side, and the start to the first word.
+Run it on a quiet, reserved VM (not one running gates), release build, as
+above. On atomos-build8 at a load of about 8 (other gates), debug build:
+wall p50 151 us, p95 219 us, max 336 us; processor p50 185 us, p95 268 us
+(the processor span also holds the word's write); started to first word
+p50 1.20 ms, p95 1.57 ms.
