@@ -861,17 +861,26 @@ fn lay_over_a_test() -> Result<(), Failure> {
 }
 
 /// Everything below `from` written at the same place below `to`: directories
-/// made, files copied with their modes, links made again. How many there
-/// were.
+/// the root lacks made with their modes -- never wider, from the moment they
+/// are made: the daemon's directory of the files a test places is root's
+/// alone -- and those it has kept as they are, files copied with their
+/// modes, links made again. How many files and links there were.
 fn lay(from: &Path, to: &Path) -> std::io::Result<usize> {
-    use std::os::unix::fs::PermissionsExt as _;
+    use std::os::unix::fs::{DirBuilderExt as _, PermissionsExt as _};
     let mut laid = 0;
     for entry in std::fs::read_dir(from)? {
         let entry = entry?;
         let (source, target) = (entry.path(), to.join(entry.file_name()));
         let kind = entry.file_type()?;
         if kind.is_dir() {
-            std::fs::create_dir_all(&target)?;
+            let mode = entry.metadata()?.permissions().mode() & 0o7777;
+            // Made with its mode, which the umask may narrow and nothing
+            // widens, and then given it whole.
+            match std::fs::DirBuilder::new().mode(mode).create(&target) {
+                Ok(()) => std::fs::set_permissions(&target, std::fs::Permissions::from_mode(mode))?,
+                Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {}
+                Err(error) => return Err(error),
+            }
             laid += lay(&source, &target)?;
         } else if kind.is_symlink() {
             // What was there -- a package's own link -- gives way to the test's.
@@ -1188,5 +1197,72 @@ mod tests {
             std::path::Path::new("/etc/systemd/system/atomos-testd.service")
         );
         assert_eq!(hostname, "gw");
+    }
+
+    #[test]
+    fn a_directory_the_layer_makes_has_its_mode_from_the_moment_it_is_made() {
+        // Roadmap M3.151, QA's security review -- requirement: the files a
+        // test places, laid over the root below the daemon's own directory,
+        // are root's alone (`0700`) as the test layer says, so that a file
+        // declared private, or set-user-ID, is no other account's to read
+        // or run before it is placed. Technique: equivalence partitions of
+        // a directory of the layer -- one the root lacks, made with the
+        // layer's mode however narrow or wide, and one the root has, kept
+        // as it is. Oracles: the modes found below the root afterwards, and
+        // what each directory's mode was as each file below it was laid.
+        use std::os::unix::fs::{DirBuilderExt as _, PermissionsExt as _};
+
+        let temporary = tempfile::Builder::new()
+            .prefix("atomos-init-lay-modes-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let at = temporary.path();
+        let (layer, root) = (at.join("layer"), at.join("root"));
+        let fixtures = "usr/lib/atomos/fixtures";
+        std::fs::create_dir_all(layer.join("usr/lib/atomos")).expect("a directory");
+        std::fs::create_dir_all(root.join("usr/lib/atomos")).expect("a directory");
+        let a_directory = |path: &std::path::Path, mode: u32| {
+            std::fs::DirBuilder::new()
+                .mode(mode)
+                .create(path)
+                .expect("made");
+            std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode))
+                .expect("its mode");
+        };
+        a_directory(&layer.join(fixtures), 0o700);
+        a_directory(&layer.join(fixtures).join("srv"), 0o755);
+        std::fs::write(layer.join(fixtures).join("srv/readings.csv"), "4,2\n").expect("a file");
+        std::fs::set_permissions(
+            layer.join(fixtures).join("srv/readings.csv"),
+            std::fs::Permissions::from_mode(0o644),
+        )
+        .expect("its mode");
+        atomos_testkit::executable::write(layer.join(fixtures).join("import"), "x", 0o4755);
+        // The root's own directory, wider than the layer's entry for it:
+        // kept, as the image ships it.
+        std::fs::set_permissions(
+            root.join("usr/lib/atomos"),
+            std::fs::Permissions::from_mode(0o755),
+        )
+        .expect("its mode");
+        std::fs::set_permissions(
+            layer.join("usr/lib/atomos"),
+            std::fs::Permissions::from_mode(0o700),
+        )
+        .expect("its mode");
+
+        assert_eq!(lay(&layer, &root).expect("laid"), 2);
+        let mode = |path: &str| {
+            std::fs::symlink_metadata(root.join(path))
+                .expect("there")
+                .permissions()
+                .mode()
+                & 0o7777
+        };
+        assert_eq!(mode(fixtures), 0o700, "root's alone, as the layer says");
+        assert_eq!(mode(&format!("{fixtures}/srv")), 0o755);
+        assert_eq!(mode(&format!("{fixtures}/srv/readings.csv")), 0o644);
+        assert_eq!(mode(&format!("{fixtures}/import")), 0o4755);
+        assert_eq!(mode("usr/lib/atomos"), 0o755, "the root's own, kept");
     }
 }

@@ -1821,9 +1821,10 @@ note: gw01.atomos.yaml: tests:readings-are-imported places /srv/import/readings.
 They go into the test's layer alone, below the test daemon's directory, and
 the daemon copies each into place just before it asks its test and removes
 it after ([a test's files](boot/testd.md#a-tests-files)); the image that ships
-holds none of them. A test image made with them is kept in the cache under
-their digest besides the image's, so that a changed file is a new test image
-and the same files the same one. An image tested as it is, without its
+holds none of them. A test image made with them is the run's own, written
+only into the run's directory, which is the user's alone, and never kept in
+the cache, as one carrying the copy of a vault is not: a file a test places
+may be a project's secret. An image tested as it is, without its
 project, has no source to read: the run says each file not handed --
 `tests:readings-are-imported: /srv/import/readings.csv is not handed to the
 test, which reads a test's files from the project that names them: test the
