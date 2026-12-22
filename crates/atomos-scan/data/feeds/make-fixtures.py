@@ -23,6 +23,13 @@ an image `gw` whose packages the feeds say things of:
 - atomos-openzfs, which atomos built from OpenZFS 2.4.5: matched as Debian's
   zfs-linux at that release, CVE-2026-6, fixed at 2.4.6-1 -- in OpenZFS
   2.4.6.
+- The programs atomos laid, as `atomos build` names them (roadmap M4.102):
+  atomos-init, built from smallvec 1.15.1 -- past every fix of
+  RUSTSEC-2021-0003 -- and cggmp21 0.3.0, which RUSTSEC-2024-0393 affects
+  (fixed at 0.4.0, rated low by GitHub's GHSA-rm66-9gh4-4gp8, no CVE); and
+  atomos-pools, built from cggmp21 0.3.0 too and from lzw 0.10.0, which
+  RustSec holds unmaintained (RUSTSEC-2020-0144): no vulnerability. A
+  procedural macro's crate, `excluded`, is no part of what runs.
 
 OSV's archive holds Debian's advisory DSA-5724-1 and its own record of the
 tracker's DEBIAN-CVE-2024-6387 too, each naming CVE-2024-6387 as its
@@ -32,6 +39,12 @@ which Debian 12's openssh is affected by and Debian 13's is not, and
 Debian 12's advisory DLA-4000-1 of openssl -- neither a finding of trixie's.
 
 The tracker's export is there gzip-compressed too, as its server sends it.
+
+`osv-crates/` holds records of OSV's archive of `crates.io`, each as the
+archive of 2026-12-22 held it, byte for byte (`unzip -p all.zip <id>.json`):
+RustSec's (CC0-1.0), GitHub's (CC-BY-4.0, the GitHub Advisory Database) and
+OpenSSF's malicious packages (Apache-2.0). They are not made here; the test
+publisher writes them into an archive, dated as it publishes it.
 
 Run from this directory: python3 make-fixtures.py
 """
@@ -229,6 +242,22 @@ def package(name, version, source, source_version, built_using=(), part=None,
         component["properties"] = [{"name": "atomos:part", "value": part}]
     return component
 
+def program(name, crates, part=None):
+    """A program atomos laid, as `atomos build` names one, with the crates it
+    is built from within it: `(name, version, scope)` each."""
+    component = {"type": "application", "bom-ref": f"laid-program-{name}",
+                 "supplier": {"name": "atomos"}, "name": name, "version": "0.1.0",
+                 "hashes": [{"alg": "SHA-256", "content": "cd" * 32}],
+                 "properties": [{"name": "atomos:path", "value": f"/usr/lib/atomos/{name}"}],
+                 "components": [{"type": "library", "name": crate, "version": version,
+                                 "scope": scope,
+                                 "hashes": [{"alg": "SHA-256", "content": "ef" * 32}],
+                                 "purl": f"pkg:cargo/{crate}@{version}"}
+                                for crate, version, scope in crates]}
+    if part:
+        component["properties"].append({"name": "atomos:part", "value": part})
+    return component
+
 def quote(text):
     return text.replace(":", "%3A").replace("+", "%2B")
 
@@ -255,6 +284,11 @@ bill = {
          "version": "2.4.5", "purl": "pkg:deb/atomos/atomos-openzfs@2.4.5?arch=amd64&distro=trixie",
          "externalReferences": [{"type": "source-distribution", "url":
              "https://github.com/openzfs/zfs/releases/download/zfs-2.4.5/zfs-2.4.5.tar.gz"}]},
+        program("atomos-init", [("smallvec", "1.15.1", "required"),
+                                ("cggmp21", "0.3.0", "required"),
+                                ("serde_derive", "1.0.228", "excluded")], part="initramfs"),
+        program("atomos-pools", [("cggmp21", "0.3.0", "required"),
+                                 ("lzw", "0.10.0", "required")]),
     ],
 }
 write("gw.cdx.json", (json.dumps(bill, indent=2) + "\n").encode())

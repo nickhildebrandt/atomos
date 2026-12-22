@@ -1,33 +1,35 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! OSV's archive of an ecosystem's records, read for one release's.
+//! OSV's archive of an ecosystem's records, read for one ecosystem as OSV
+//! names it in a record: a Debian release (`Debian:13`), or `crates.io`.
 //!
 //! OSV publishes every record of an ecosystem in one archive under the
-//! ecosystem's name -- `Debian/all.zip`, every Debian release's records,
-//! eighty thousand of them -- and no longer one of a release alone: the
-//! archive of `Debian:13` stopped on 2024-10-04 and was still served two
-//! years later, unchanged (measurement 0135). A record names the release it
-//! is about in each package it affects (`Debian:13`), one record often
-//! naming several releases -- each with its own versions -- so a record is
-//! taken for the release's packages alone, its other releases' never read
-//! as this one's ([`super::Affected`]).
+//! ecosystem's name. Debian's, `Debian/all.zip`, holds every Debian
+//! release's records, eighty thousand of them, and no longer is there one of
+//! a release alone: the archive of `Debian:13` stopped on 2024-10-04 and was
+//! still served two years later, unchanged (measurement 0135). A record
+//! names the ecosystem it is about in each package it affects (`Debian:13`),
+//! one record often naming several -- Debian's releases, each with its own
+//! versions; Python's registry beside `crates.io` -- so a record is taken
+//! for the ecosystem's packages alone, another ecosystem's never read as
+//! this one's ([`super::Affected`]).
 //!
 //! The archive is read where it is kept, an entry at a time, every entry a
 //! record, and kept of it is only what a scan matches: the records that
-//! affect a package of the release named among those wanted. And how
-//! current the archive is for that release: the newest `modified` of all
-//! of the release's records, wanted or not -- OSV rewrites Debian's every
+//! affect a package of the ecosystem named among those wanted. And how
+//! current the archive is for that ecosystem: the newest `modified` of all
+//! of the ecosystem's records, wanted or not -- OSV rewrites Debian's every
 //! few hours, so an archive whose newest is days old is frozen at its
-//! source, however recently it was fetched. Every record of the release
+//! source, however recently it was fetched. Every record of the ecosystem
 //! says when it last changed, as the schema requires, or the archive does
-//! not read for that release -- a record of another release is judged by
-//! that release's scan, and one OSV writes oddly for Debian 10 leaves a
-//! scan of trixie as it was; a record that says a moment past this
-//! machine's clock by more than clocks disagree dates nothing
-//! ([`crate::feeds::credible`]), so that one record of a clock gone wrong
-//! neither makes a frozen archive look current nor leaves a current one
-//! undated. Every entry is still an OSV record, or the archive is none:
-//! which release an entry is of, only the record says.
+//! not read for that ecosystem -- a record of another is judged by that
+//! ecosystem's scan, and one OSV writes oddly for Debian 10 leaves a scan of
+//! trixie as it was; a record that says a moment past this machine's clock
+//! by more than clocks disagree dates nothing ([`crate::feeds::credible`]),
+//! so that one record of a clock gone wrong neither makes a frozen archive
+//! look current nor leaves a current one undated. Every entry is still an
+//! OSV record, or the archive is none: which ecosystem an entry is of, only
+//! the record says.
 
 use std::collections::BTreeSet;
 use std::io::{Read, Seek};
@@ -37,15 +39,15 @@ use atomos_archive::zip;
 
 use super::Record;
 
-/// What a scan takes of an archive for one release.
+/// What a scan takes of an archive for one ecosystem.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Release {
-    /// Every record that affects a package of the release named among those
-    /// wanted, in the archive's order.
+pub struct Ecosystem {
+    /// Every record that affects a package of the ecosystem named among
+    /// those wanted, in the archive's order.
     pub records: Vec<Record>,
-    /// The newest credible `modified` of any record of the release, wanted
-    /// or not: the moment the archive is current to for that release. None
-    /// where it holds no record of the release, or none credible.
+    /// The newest credible `modified` of any record of the ecosystem, wanted
+    /// or not: the moment the archive is current to for it. None where it
+    /// holds no record of the ecosystem, or none credible.
     pub newest: Option<SystemTime>,
 }
 
@@ -65,10 +67,10 @@ pub enum Error {
         #[source]
         error: super::Error,
     },
-    /// A record of the release whose `modified` is none, or no RFC 3339
+    /// A record of the ecosystem whose `modified` is none, or no RFC 3339
     /// moment.
     #[error(
-        "OSV's archive's entry {name}, a record of the release, says no moment it was \
+        "OSV's archive's entry {name}, a record of the ecosystem, says no moment it was \
          modified: {}",
         .modified.as_deref().unwrap_or("none")
     )]
@@ -80,9 +82,9 @@ pub enum Error {
     },
 }
 
-/// What `input`, OSV's archive of an ecosystem, holds for the release
-/// `ecosystem` -- `Debian:13` -- of the packages `wanted`, read at `now`
-/// by this machine's clock.
+/// What `input`, OSV's archive of an ecosystem, holds for `ecosystem` --
+/// `Debian:13`, `crates.io` -- of the packages `wanted`, read at `now` by
+/// this machine's clock.
 ///
 /// # Errors
 ///
@@ -93,9 +95,9 @@ pub fn read(
     ecosystem: &str,
     wanted: &BTreeSet<String>,
     now: SystemTime,
-) -> Result<Release, Error> {
+) -> Result<Ecosystem, Error> {
     let archive = zip::read(input, &super::bounds())?;
-    let mut release = Release {
+    let mut taken = Ecosystem {
         records: Vec::new(),
         newest: None,
     };
@@ -105,13 +107,13 @@ pub fn read(
             name: entry.name.clone(),
             error,
         })?;
-        let of_release = || {
+        let of_ecosystem = || {
             record
                 .affected
                 .iter()
                 .filter(|affected| affected.package.ecosystem == ecosystem)
         };
-        if of_release().next().is_none() {
+        if of_ecosystem().next().is_none() {
             continue;
         }
         let modified = record
@@ -122,14 +124,14 @@ pub fn read(
                 name: entry.name.clone(),
                 modified: record.modified.clone(),
             })?;
-        release.newest = release
+        taken.newest = taken
             .newest
             .max(crate::feeds::credible(Some(modified), now));
-        if of_release().any(|affected| wanted.contains(&affected.package.name)) {
-            release.records.push(record);
+        if of_ecosystem().any(|affected| wanted.contains(&affected.package.name)) {
+            taken.records.push(record);
         }
     }
-    Ok(release)
+    Ok(taken)
 }
 
 #[cfg(test)]
@@ -363,8 +365,8 @@ mod tests {
             assert_eq!(
                 refused.to_string(),
                 format!(
-                    "OSV's archive's entry DSA-2.json, a record of the release, says no moment it \
-                     was modified: {said}"
+                    "OSV's archive's entry DSA-2.json, a record of the ecosystem, says no moment \
+                     it was modified: {said}"
                 )
             );
         }

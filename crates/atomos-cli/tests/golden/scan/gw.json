@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 2,
   "result": {
     "feeds": [
       {
@@ -19,6 +19,15 @@
         "size": "<as published then>",
         "fetched": "<when it was fetched>",
         "entity_tag": "\"osv-1\"",
+        "dated": "<when its content is of>"
+      },
+      {
+        "feed": "osv-crates.io",
+        "url": "https://localhost:<port>/osv/crates.io/all.zip",
+        "sha256": "<as published then>",
+        "size": "<as published then>",
+        "fetched": "<when it was fetched>",
+        "entity_tag": "\"osv-crates-1\"",
         "dated": "<when its content is of>"
       },
       {
@@ -75,12 +84,15 @@
           "sha256": "abababababababababababababababababababababababababababababababab"
         },
         "release": "trixie",
-        "assessed": 9,
+        "assessed": {
+          "source_packages": 9,
+          "crates": 3
+        },
         "counts": {
           "critical": 1,
           "high": 1,
           "medium": 3,
-          "low": 0,
+          "low": 1,
           "negligible": 1,
           "unknown": 1,
           "blocking": 2
@@ -244,6 +256,40 @@
             ]
           },
           {
+            "id": "RUSTSEC-2024-0393",
+            "aliases": [
+              "GHSA-rm66-9gh4-4gp8"
+            ],
+            "package": {
+              "ecosystem": "crates.io",
+              "name": "cggmp21",
+              "version": "0.3.0",
+              "binaries": [],
+              "carried_by": [
+                "atomos-init",
+                "atomos-pools"
+              ]
+            },
+            "status": "fixable",
+            "fixed": "0.4.0",
+            "severity": "low",
+            "advisory": {
+              "cvss": {
+                "version": "4.0",
+                "vector": "CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:N/VI:L/VA:N/SC:N/SI:N/SA:N/E:U",
+                "score": 2.7,
+                "source": "GHSA-rm66-9gh4-4gp8"
+              },
+              "rating": "low",
+              "malicious": false,
+              "unsound": false
+            },
+            "description": "cggmp21 vulnerable to ambiguous challenge derivation",
+            "sources": [
+              "osv-crates.io"
+            ]
+          },
+          {
             "id": "CVE-2008-3844",
             "aliases": [],
             "package": {
@@ -296,6 +342,28 @@
             "description": "busybox's wget follows a redirect to a file.",
             "sources": [
               "osv-debian-13"
+            ]
+          }
+        ],
+        "maintenance": [
+          {
+            "id": "RUSTSEC-2020-0144",
+            "aliases": [],
+            "package": {
+              "ecosystem": "crates.io",
+              "name": "lzw",
+              "version": "0.10.0",
+              "binaries": [],
+              "carried_by": [
+                "atomos-pools"
+              ]
+            },
+            "informational": "unmaintained",
+            "status": "fixable",
+            "fixed": "0.10.1-0",
+            "description": "lzw is unmaintained",
+            "sources": [
+              "osv-crates.io"
             ]
           }
         ],

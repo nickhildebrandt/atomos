@@ -1589,15 +1589,17 @@ it runs where images are built, never on a device.
 The feeds are fetched live, where they changed since the last scan kept
 them, in the cache under `scan/`, each held to its SHA-256; the report names
 each by it. The first scan fetches some hundreds of megabytes -- the one
-below, of the test fixture's bill on 2026-12-20, took 65 seconds from an
-empty cache; with the feeds kept and asked only whether they changed, 15;
-and the same bill with `--feeds` of that report 10 (a debug build, on a
-machine under load): the feeds are read as they are kept, and only the
-packages the image holds are kept of them.
+below, of the test fixture's bill on 2026-12-22, took 71 seconds from an
+empty cache; with the feeds kept and asked only whether they changed, 16;
+and the same bill with `--feeds` of that report 12 (a debug build, on a
+build machine): the feeds are read as they are kept, and only the
+packages and crates the image holds are kept of them.
 
 **It exits with 0 where every image was assessed against current feeds and
-no finding holds one back; with 4 where one does** -- a critical finding, or
-one CISA knows exploited in the wild (round 16, Q-338); **with 3 where it
+no finding holds one back; with 4 where one does** -- a critical finding,
+by a CVSS score or as malicious code but not by GitHub's rating alone, or
+one CISA knows exploited in the wild (round 16, Q-338, [decision
+0287](decisions/0287-the-crates-of-crates-io-in-the-scan.md)); **with 3 where it
 holds no verdict** -- any package of an image not assessed, nothing of an
 image assessed, a feed older than a day or never fetched here, or one
 frozen at its source: its content older than its publisher ever leaves it,
@@ -1612,14 +1614,14 @@ atomos scan --bill-of-materials gw.cdx.json
 
 ```text
  ✓ [1] Read the bill of materials                                                              0.0 s
- ✓ [2] Fetch Debian's tracker, OSV, CISA's KEV and FIRST's EPSS                                8.6 s
- ✓ [3] Match the packages                                                                      1.7 s
- ✓ [4] Fetch NVD's assessments, 21 years                                                      54.4 s
+ ✓ [2] Fetch Debian's tracker, OSV, CISA's KEV and FIRST's EPSS                               10.0 s
+ ✓ [3] Match the packages                                                                      1.9 s
+ ✓ [4] Fetch NVD's assessments, 21 years                                                      58.1 s
 ┌─ Scan of gw ─────────────────────────────────────────────────────────────────────────────────────┐
 │ Bill of materials  gw.cdx.json                                                                   │
 │ Debian             trixie                                                                        │
-│ Assessed           9 source packages                                                             │
-│ Found              514 critical, 3097 high, 1596 medium, 33 low, 77 negligible, 4331 unknown     │
+│ Assessed           9 source packages, 3 crates                                                   │
+│ Found              515 critical, 3097 high, 1597 medium, 34 low, 77 negligible, 4333 unknown     │
 ├─ Vulnerabilities ────────────────────────────────────────────────────────────────────────────────┤
 │ SEVERITY                                                                                         │
 │ VULNERABILITY                                                                                    │
@@ -1628,44 +1630,62 @@ atomos scan --bill-of-materials gw.cdx.json
 │ CVE-2026-98432                                                                                   │
 │                linux        no          85.1%   6.12.113-1                                       │
 │ critical                                                                                         │
+│ CVE-2023-38408                                                                                   │
+│                openssh      no          79.7%   1:9.3p2-1                                        │
+│ critical                                                                                         │
+│ CVE-2026-99362                                                                                   │
+│                linux        no          8.3%    6.12.117-1                                       │
 ...
 ├─ Packages ───────────────────────────────────────────────────────────────────────────────────────┤
-│ linux        6.12.57-1                 9391 findings, held by linux-image-6.12.57+deb13-amd64    │
+│ linux        6.12.57-1                 9393 findings, held by linux-image-6.12.57+deb13-amd64    │
 │ openssh      1:9.2p1-2                 48 findings, held by openssh-client, openssh-server       │
 │ openssl      3.5.1-1                   75 findings, held by libssl3t64                           │
 │ busybox      1:1.37.0-6                42 findings, held by busybox-static                       │
 │ golang-1.24  1.24.4-1                  86 findings, held by containerd                           │
+│ cggmp21      crate 0.3.0               3 findings, held by atomos-init, atomos-pools             │
 │ containerd   1.7.24-1                  4 findings, held by containerd                            │
 │ zlib         1:1.3.dfsg+really1.3.1-1  2 findings, held by zlib1g                                │
+├─ Maintenance: advisories of no vulnerability ────────────────────────────────────────────────────┤
+│ KIND          ADVISORY           PACKAGE     GITHUB'S RATING  FIXED IN                           │
+│ unmaintained  RUSTSEC-2020-0144  lzw 0.10.0  -                0.10.1-0                           │
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
 ┌─ Feeds: fetched, of, and their SHA-256 ──────────────────────────────────────────────────────────┐
 │ debian-security-tracker                                                                          │
-│                2026-12-20T18:46:10Z  2026-12-20T17:44:58Z                                        │
-│ 7b52a7b48430b3a04ee0a93a8cb2d2ca18d609d0e9d109b02f1417db0ffff917                                 │
-│ osv-debian-13  2026-12-20T18:46:13Z  2026-12-20T18:00:07Z                                        │
-│ ebfa9437e5f39e63849a43251ad3eca8112224525f0c09a0183c67ae09c96f59                                 │
-│ cisa-kev       2026-12-20T18:46:10Z  2026-12-18T19:46:51Z                                        │
-│ 995789d1d2691cf7b98643f2a1bf927ad3aeb4bc507d8ffbdd6b7907c1268bd1                                 │
+│                2026-12-22T15:56:34Z  2026-12-22T15:49:03Z                                        │
+│ c9df9a8a24fccef00523006486d10ad28ec5268742f39d0872d25753726a8e60                                 │
+│ osv-debian-13  2026-12-22T15:56:37Z  2026-12-22T15:00:07Z                                        │
+│ 78a92f766c9c2b57c4f5022c15e05f6b1cb7fccf6036ba93c74fabf1c2eb6dcb                                 │
+│ osv-crates.io  2026-12-22T15:56:34Z  2026-12-22T09:45:02Z                                        │
+│ 621775a8136f001db366de333f62b20baedc837ccfaaf45811b7114dcc6ce1f2                                 │
+│ cisa-kev       2026-12-22T15:56:34Z  2026-12-22T14:43:26Z                                        │
+│ f005724de92dc22c66ff888592ef020f83c3feb13d50e5f0de8a89f2cff2e8f8                                 │
 ...
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
-note: 519 findings hold the scan to failing: critical, or exploited in the wild
+note: the cache: nothing freed; 454.6 MiB kept
+note: 520 findings hold the scan to failing: critical by a CVSS score or as malicious code, or exploited in the wild
 ```
 
 (A bill of old versions, the scan's test fixture: trixie's own are some
 hundred kernel updates on. Its ninth source package is `atomos-openzfs`,
 assessed as the OpenZFS 2.4.5 it was built from against Debian's
-`zfs-linux`, of which nothing affects it. A table wider than the frame is
-set a cell to a line, as every summary is.) Each finding says whether CISA knows it
+`zfs-linux`, of which nothing affects it; its three crates are those of two
+of atomos's programs, a crate's findings named `crate <version>` and held
+by the programs built from it. A table wider than the frame is set a cell
+to a line, as every summary is.) Each finding says whether CISA knows it
 exploited, since when; its EPSS probability; and the version that fixes it,
-`not yet` where none does, `undetermined` where Debian has not looked. The
-last frame names every feed by its digest, when it was fetched and the
-moment its content is of: OSV's newest record of trixie, CISA's release,
-the tracker's `Last-Modified`.
+`not yet` where none does, `undetermined` where Debian has not looked. An
+advisory of a crate that is no vulnerability -- RustSec's word that it is
+unmaintained, or a notice -- is said under `Maintenance`, with the rating
+a mirror of GitHub's gives it, and holds nothing back ([the
+scan](build/scan.md#a-crate)). The last frame names every feed by its
+digest, when it was fetched and the moment its content is of: OSV's newest
+record of trixie and of `crates.io`, CISA's release, the tracker's
+`Last-Modified`.
 
 | Option | Meaning |
 | --- | --- |
 | `--bill-of-materials <file>` | An image's bill of materials; given again for each image |
-| `--json` | The report on standard output in the versioned envelope of roadmap M3.19: `{"version": 1, "result": {"feeds": [...], "images": [...]}, "warnings": [{"id": ..., "text": ...}]}` |
+| `--json` | The report on standard output in the versioned envelope of roadmap M3.19: `{"version": 2, "result": {"feeds": [...], "images": [...]}, "warnings": [{"id": ..., "text": ...}]}` -- version 2 since an image's `assessed` counts each kind and its crates' `maintenance` is said |
 | `--feeds <report>` | Fetch nothing: exactly the feeds an earlier `--json` report names, by their digests, as they are kept here -- a reproduction of that report, said as one; feeds older than a day, or of content older than its publisher ever leaves it, exit 3 |
 | `--cache`, `--cache-size <size>` | Where the feeds are kept, as `build`'s |
 

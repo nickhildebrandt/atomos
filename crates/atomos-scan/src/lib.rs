@@ -11,8 +11,9 @@
 //!   takes them again, each held to its digest.
 //! - [`matching`] finds what affects the image's source packages and what
 //!   each finding means, the packages atomos built held to their upstream
-//!   by [`upstream`]; [`finding`] is what a scan finds, one model for every
-//!   kind; [`report`] is what it says.
+//!   by [`upstream`], the crates in [`semver`]'s order, and a CVSS vector
+//!   scored by [`cvss`]; [`finding`] is what a scan finds, one model for
+//!   every kind; [`report`] is what it says.
 //! - [`scanning`] is a scan from the bills to the report, in the steps
 //!   `atomos scan` shows; [`verdict`] is what it holds of them, and what
 //!   it says beside.
@@ -26,6 +27,7 @@
 #![warn(missing_docs)]
 
 pub mod bill;
+pub mod cvss;
 pub mod feeds;
 pub mod fetch;
 pub mod finding;
@@ -33,5 +35,6 @@ pub mod matching;
 pub mod purl;
 pub mod report;
 pub mod scanning;
+pub mod semver;
 pub mod upstream;
 pub mod verdict;

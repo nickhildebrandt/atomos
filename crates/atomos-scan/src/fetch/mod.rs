@@ -176,6 +176,8 @@ pub struct Feeds {
     /// OSV's records of the release's ecosystem, of the source packages
     /// wanted.
     pub records: Vec<osv::Record>,
+    /// OSV's records of `crates.io`, of the crates wanted.
+    pub crates: Vec<osv::Record>,
     /// CISA's catalogue of known exploited vulnerabilities.
     pub catalogue: kev::Catalogue,
     /// FIRST's scores.
@@ -542,10 +544,12 @@ impl Keeper {
 
     /// The tracker and OSV's records of `ecosystem` -- a release's,
     /// `Debian:13`, from OSV's archive of every release's -- each of the
-    /// source packages `wanted` alone, CISA's catalogue and FIRST's scores,
-    /// taken as `taking` says -- the four at once, none waiting for another
-    /// -- and read as they stream from the store, each dated as
-    /// [`Feed::dating`] says.
+    /// source packages `wanted` alone, OSV's records of `crates.io` of the
+    /// crates `crates` alone, CISA's catalogue and FIRST's scores, taken as
+    /// `taking` says -- the five at once, none waiting for another -- and
+    /// read as they stream from the store, each dated as [`Feed::dating`]
+    /// says. OSV's crates are taken whether or not any is wanted: a scan
+    /// names the same feeds whatever its images hold.
     ///
     /// # Errors
     ///
@@ -554,22 +558,26 @@ impl Keeper {
         &self,
         ecosystem: &str,
         wanted: &BTreeSet<String>,
+        crates: &BTreeSet<String>,
         taking: &Taking,
     ) -> Result<Feeds, Error> {
         let osv = Feed::Osv(ecosystem.to_owned());
-        let (tracker, osv, kev, epss) = std::thread::scope(|scope| {
-            let osv = scope.spawn(|| {
-                self.read(&osv, taking, |taken| {
-                    let release = document::records(
-                        &self.store,
-                        &taken.kept,
-                        ecosystem,
-                        wanted,
-                        SystemTime::now(),
-                    )?;
-                    Ok((release.records, release.newest))
-                })
-            });
+        let registry = Feed::Osv(osv::CRATES_IO.to_owned());
+        let records = |feed: &Feed, ecosystem: &str, wanted: &BTreeSet<String>| {
+            self.read(feed, taking, |taken| {
+                let records = document::records(
+                    &self.store,
+                    &taken.kept,
+                    ecosystem,
+                    wanted,
+                    SystemTime::now(),
+                )?;
+                Ok((records.records, records.newest))
+            })
+        };
+        let (tracker, osv, registry, kev, epss) = std::thread::scope(|scope| {
+            let osv = scope.spawn(|| records(&osv, ecosystem, wanted));
+            let registry = scope.spawn(|| records(&registry, osv::CRATES_IO, crates));
             let kev = scope.spawn(|| {
                 self.read(&Feed::Kev, taking, |taken| {
                     let catalogue =
@@ -602,20 +610,34 @@ impl Keeper {
                     .and_then(crate::feeds::of_http_date);
                 Ok((tracker, modified))
             });
-            (tracker, joined(osv), joined(kev), joined(epss))
+            (
+                tracker,
+                joined(osv),
+                joined(registry),
+                joined(kev),
+                joined(epss),
+            )
         });
         let (
             (tracker, tracker_taken),
             (records, osv_taken),
+            (crates, registry_taken),
             (catalogue, kev_taken),
             (scores, epss_taken),
-        ) = (tracker?, osv?, kev?, epss?);
+        ) = (tracker?, osv?, registry?, kev?, epss?);
         Ok(Feeds {
             tracker,
             records,
+            crates,
             catalogue,
             scores,
-            taken: vec![tracker_taken, osv_taken, kev_taken, epss_taken],
+            taken: vec![
+                tracker_taken,
+                osv_taken,
+                registry_taken,
+                kev_taken,
+                epss_taken,
+            ],
         })
     }
 
