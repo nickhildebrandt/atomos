@@ -229,8 +229,21 @@ fn what_is_no_kept_model_s_json_is_malformed() {
         br#"{"version":"0.1.0","model":{"generation":0,"entries":[],"history":[]},"more":1}"#,
     ] {
         let error = read(input).expect_err("no kept model");
-        assert!(matches!(error, Error::Malformed(_)));
-        assert_eq!(error.to_string(), "it is no JSON of a kept model's form");
+        assert!(
+            matches!(error, Error::Malformed { line: 1, column } if column > 0),
+            "{}",
+            atomos_error::said(&error)
+        );
+        // Where it breaks, and nothing of what serde found there: no field
+        // it names, no text it quotes.
+        let said = error.to_string();
+        assert!(
+            said.starts_with("it is no JSON of a kept model's form, from line 1, column ")
+                && !said.contains("more")
+                && !said.contains("version")
+                && !said.contains("ident"),
+            "{said}"
+        );
     }
 }
 
@@ -489,7 +502,11 @@ fn a_model_of_another_version_is_refused() {
 fn a_kept_model_that_cannot_be_read_is_refused() {
     let malformed = sealed(b"{").expect("a memfd");
     let error = taken_up(vec![(NAMES[0].to_owned(), malformed)]).expect_err("refused");
-    assert!(matches!(error, Error::Malformed(_)));
+    assert!(
+        matches!(error, Error::Malformed { .. }),
+        "{}",
+        atomos_error::said(&error)
+    );
     // A pipe cannot be read from its start.
     let (reader, mut writer) = std::io::pipe().expect("a pipe");
     writer.write_all(b"{}").expect("written");

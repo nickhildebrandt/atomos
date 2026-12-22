@@ -735,13 +735,17 @@ dependencies = [
 name = "atomos-network-manager"
 version = "0.1.0"
 dependencies = [
+ "atomos-cryptography",
+ "atomos-dbus",
  "atomos-error",
  "atomos-journal",
  "atomos-network-plan",
+ "atomos-secret",
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-varlink",
  "atomos-version",
+ "hex",
  "netlink-packet-core",
  "netlink-packet-route",
  "serde",

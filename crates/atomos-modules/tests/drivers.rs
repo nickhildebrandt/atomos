@@ -475,3 +475,58 @@ fn a_step_that_lost_its_country_falls_back_to_the_world_domain() {
         String::from_utf8(image.read(REGULATORY).expect("the file").to_vec()).expect("text");
     assert!(written.contains("ieee80211_regdom=00"), "{written}");
 }
+
+#[test]
+fn the_supplicant_runs_as_a_user_of_its_own_with_two_capabilities() {
+    // Decision 0243, point 9: not root. Its own account, no way in; its
+    // unit told the user and the two capabilities its hardening bounds it
+    // to; and the bus told that the user may hold its name.
+    use atomos_modules::drivers::{SUPPLICANT_ACCOUNT, SUPPLICANT_POLICY};
+
+    const SUPPLICANT_USER: &str =
+        "/etc/systemd/system/wpa_supplicant.service.d/91-atomos-user.conf";
+
+    let (image, _) = build_asking_on(&sited_in("Europe/Vienna"), "hardware: [wifi]\n");
+    let text = |path: &str| {
+        String::from_utf8(
+            image
+                .read(path)
+                .unwrap_or_else(|| panic!("no {path}"))
+                .to_vec(),
+        )
+        .expect("text")
+    };
+    let account = text("/etc/passwd")
+        .lines()
+        .find(|line| line.starts_with(&format!("{SUPPLICANT_ACCOUNT}:")))
+        .map(str::to_owned)
+        .expect("the supplicant's account");
+    assert!(
+        account.ends_with(":/nonexistent:/usr/sbin/nologin"),
+        "{account}"
+    );
+    let unit = text(SUPPLICANT_USER);
+    assert!(unit.contains("\nUser=atomos-wpa-supplicant\n"), "{unit}");
+    assert!(
+        unit.contains("\nAmbientCapabilities=\nAmbientCapabilities=CAP_NET_ADMIN CAP_NET_RAW\n"),
+        "{unit}"
+    );
+    // The capabilities handed over are within what the hardening keeps.
+    let hardening = text("/etc/systemd/system/wpa_supplicant.service.d/90-atomos-hardening.conf");
+    assert!(
+        hardening.contains("\nCapabilityBoundingSet=CAP_NET_ADMIN CAP_NET_RAW\n"),
+        "{hardening}"
+    );
+    let policy = text(SUPPLICANT_POLICY);
+    assert!(policy.starts_with("<?xml version=\"1.0\"?>\n"), "{policy}");
+    assert!(
+        policy.contains(
+            "<policy user=\"atomos-wpa-supplicant\">\n    <allow own=\"fi.w1.wpa_supplicant1\"/>\n  </policy>"
+        ),
+        "{policy}"
+    );
+    assert!(!policy.contains("send_"), "it asks nothing else: {policy}");
+    // A machine without a wireless card has none of it.
+    let (image, _) = build_asking_on(&sited_in("Europe/Berlin"), "hardware: [audio]\n");
+    assert!(!image.exists(SUPPLICANT_USER) && !image.exists(SUPPLICANT_POLICY));
+}

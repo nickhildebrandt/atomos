@@ -1,0 +1,15 @@
+{
+  "name": "Home",
+  "owner": {
+    "user": 1000
+  },
+  "autoconnect": true,
+  "kind": {
+    "wlan": {
+      "ssid": "686f6d65",
+      "hidden": false,
+      "proven": "sae",
+      "passphrase": null
+    }
+  }
+}

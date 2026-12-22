@@ -323,7 +323,7 @@ fn an_unreadable_answer_refuses_the_look_and_is_counted() {
             journal.contains(&format!(
                 "<3>atomos-network-manager: the kernel could not be read (unreadable answers \
                  since the start: {count}): the kernel's answer cannot be read as route netlink \
-                 messages: an attribute of no known kind\n"
+                 messages\n"
             )),
             "{journal}"
         );

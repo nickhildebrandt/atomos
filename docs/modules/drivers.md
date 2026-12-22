@@ -133,11 +133,21 @@ What it holds to:
   baseline every unit of atomos's carries and on top of it what driving a
   radio takes: `CAP_NET_ADMIN` and `CAP_NET_RAW`, netlink, a packet socket
   for the key exchange, an internet socket for the interface's ioctl, local
-  sockets for the bus and its control sockets, and `/dev/rfkill`. It stays
-  root, because the bus lets only root own its name. That scores 2.5, under a
-  ceiling of 2.8, and the running machine is asked
+  sockets for the bus and its control sockets, and `/dev/rfkill`. That
+  scores 2.5, under a ceiling of 2.8, and the running machine is asked
   (`hardening:confined/wpa_supplicant.service`,
   [measurement 0064](../measurements/0064-a-radio-of-its-own.md)).
+- **And as a user of its own**, `atomos-wpa-supplicant` ([decision
+  0243](../decisions/0243-wi-fi-personal-over-wpa-supplicant.md), point 9):
+  an account with no home, no shell and no password; a second drop-in,
+  written through the [unit module](systemd-unit.md)'s `run_as`, that names
+  the user and hands it the two capabilities the hardening keeps
+  (`AmbientCapabilities=`), its group staying Debian's `netdev`, in which its
+  control sockets are made; and a bus policy,
+  `/etc/dbus-1/system.d/atomos-wpa-supplicant.conf`, that lets that user
+  hold `fi.w1.wpa_supplicant1` and ask the bus for nothing else. Who may
+  call it stays Debian's policy's -- root, which NetworkManager runs as, and
+  `netdev` -- until the atomos Network Manager takes NetworkManager's place.
 
 ## Cut to atomos
 
@@ -159,9 +169,11 @@ supplicant joins its network as before under it — on the kernel's simulated
 radios, through an access point the test stands for — and what that costs,
 nothing, is [measurement 0064](../measurements/0064-a-radio-of-its-own.md).
 
-Not taken: running it as an account of its own. The bus's policy for its
-name is Debian's, and a supplicant that cannot own it is one NetworkManager
-cannot reach (§12a).
+Taken since (2026-12-21, decision 0243): running it as an account of its
+own. Debian's bus policy lets only root own its name, so a policy of
+atomos's own, beside Debian's, lets the account own it too; Debian's file
+is left as it is (§12a), and NetworkManager reaches the supplicant as
+before.
 
 ## Tests
 
