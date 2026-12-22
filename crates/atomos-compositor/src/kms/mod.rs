@@ -80,7 +80,7 @@ use crate::desktop::Desktop;
 use crate::logind::DeviceNumber;
 use crate::monitor::Candidate;
 use crate::monitor::edid;
-use crate::paint::BACKGROUND;
+use crate::paint::{BACKGROUND, HANDOVER_BLACK};
 use crate::scene::Painted;
 use crate::session::{self, Head, Rendered, Screen, Session};
 use crate::time::now_us;
@@ -653,16 +653,32 @@ impl Kms {
     }
 
     /// Sets the heads' configuration: each head without a picture yet
-    /// given one of the background, the whole tested, then made in one
-    /// blocking commit; the heads gone dropped after it. Where the device
-    /// refuses the whole -- a dock or a link that cannot drive every
-    /// monitor at once -- the heads are given up from the last, the
+    /// given one -- the head at `drawn`, the frame of `area` of `desktop`
+    /// it is to show, so that the picture the screen had meets the same
+    /// picture (decision 0269), each other the background, or black where
+    /// the desktop's handover frame covers it --, the whole tested, then
+    /// made in one blocking commit; the heads gone dropped after it. Where
+    /// the device refuses the whole -- a dock or a link that cannot drive
+    /// every monitor at once -- the heads are given up from the last, the
     /// primary never, until it takes what is left; each given up is said,
-    /// and read again at the next hot plug.
-    fn configure(&mut self) -> Result<(), session::Error> {
+    /// and read again at the next hot plug. Whether the head at `drawn`
+    /// was given its frame.
+    fn configure(
+        &mut self,
+        drawn: usize,
+        desktop: &mut Desktop,
+        area: Rectangle<Logical>,
+    ) -> Result<bool, session::Error> {
+        let covered = desktop.handover_frame().is_some();
+        let mut framed = false;
         for index in 0..self.heads.len() {
             if self.heads[index].shown.is_none() && self.heads[index].flipping.is_none() {
-                let scanout = self.background(index)?;
+                let scanout = if index == drawn {
+                    framed = true;
+                    self.first_frame(index, desktop, area)?
+                } else {
+                    self.background(index, if covered { HANDOVER_BLACK } else { BACKGROUND })?
+                };
                 self.heads[index].shown = Some(scanout);
             }
         }
@@ -706,7 +722,7 @@ impl Kms {
         for retired in std::mem::take(&mut self.retired) {
             self.drop_head(retired);
         }
-        Ok(())
+        Ok(framed && drawn < self.heads.len())
     }
 
     /// Makes the configuration of the first `count` heads as `commit`
@@ -734,14 +750,39 @@ impl Kms {
         })
     }
 
-    /// A frame of the background alone for the head at `index`: what a new
-    /// head shows from its mode set to its first frame.
-    fn background(&mut self, index: usize) -> Result<Scanout, session::Error> {
+    /// A frame of `colour` alone for the head at `index`: what a new head
+    /// shows from its mode set to its first frame.
+    fn background(
+        &mut self,
+        index: usize,
+        colour: atomos_graphics::Colour,
+    ) -> Result<Scanout, session::Error> {
         let running = &mut self.heads[index];
         let size = running.target.size();
         let mut frame = running.target.frame(&mut self.renderer)?;
-        frame.clear(BACKGROUND, &[atomos_graphics::Rect::of(size)]);
+        frame.clear(colour, &[atomos_graphics::Rect::of(size)]);
         frame.finish()?;
+        let buffer = running.target.present()?;
+        let framebuffer = framebuffer_of(&self.card, &running.target, &buffer)?;
+        Ok(Scanout {
+            _buffer: buffer,
+            framebuffer,
+        })
+    }
+
+    /// The frame of `area` of `desktop` for the head at `index`, drawn
+    /// whole: what it shows from its mode set on.
+    fn first_frame(
+        &mut self,
+        index: usize,
+        desktop: &mut Desktop,
+        area: Rectangle<Logical>,
+    ) -> Result<Scanout, session::Error> {
+        let running = &mut self.heads[index];
+        running.composer.invalidate();
+        running
+            .composer
+            .compose(&mut self.renderer, &mut running.target, desktop, area)?;
         let buffer = running.target.present()?;
         let framebuffer = framebuffer_of(&self.card, &running.target, &buffer)?;
         Ok(Scanout {
@@ -801,6 +842,15 @@ impl Screen for Kms {
     /// when it was shown; sets the configuration first where it is not on
     /// the device. A frame that changed nothing on the head is neither
     /// drawn nor committed.
+    ///
+    /// A head the configuration gave its first frame draws it again at
+    /// once, whole, and commits it: setting a mode may take what the frame
+    /// drew from under it -- QEMU's standard VGA clears the first screen of
+    /// its video memory whenever `bochs-drm` enables the display
+    /// (`hw/display/vga.c`, `VBE_DISPI_INDEX_ENABLE` without
+    /// `VBE_DISPI_NOCLEARMEM`), which is black on the screen until the next
+    /// frame (measurement 0187) -- and the frame after it is whole. What is
+    /// black until its flip is the kernel's to end.
     fn render(
         &mut self,
         head: usize,
@@ -808,8 +858,8 @@ impl Screen for Kms {
         area: Rectangle<Logical>,
         _interval_us: i64,
     ) -> Result<Rendered, session::Error> {
-        if self.standing != Standing::Set {
-            self.configure()?;
+        if self.standing != Standing::Set && self.configure(head, desktop, area)? {
+            self.heads[head].composer.invalidate();
         }
         let Some(running) = self.heads.get_mut(head) else {
             // Given up by the configuration just set: nothing to show.

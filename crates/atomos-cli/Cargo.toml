@@ -201,10 +201,14 @@ atomos-cyclonedx = { workspace = true }
 # The lock, read for the SHA-256 the list of a program's crates the release
 # step writes is held to (tests/released.rs).
 atomos-epoch = { workspace = true }
-# The login daemon's sessions, and atomos-peer's judging of a session's
-# processes, held against a real session's records read from a booted
-# kiosk (the DQ-3 spike).
+# The login daemon's sessions held against a real session's records read
+# from a booted kiosk (the DQ-3 spike).
 atomos-login = { workspace = true }
+# The desktop's one duration (decision 0257) the handover frame's reveal
+# is held to on a booted desktop (decision 0269).
+atomos-motion = { workspace = true }
+# atomos-peer's judging of a session's processes, held against the same
+# kiosk's records (the DQ-3 spike).
 atomos-peer = { workspace = true }
 # The harness the acceptance test boots the example configurations with, and
 # their pairwise variants; and each command a page of the manual shows, run

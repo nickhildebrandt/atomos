@@ -13,7 +13,7 @@
 //! what the bill says is what the image carries. Each program with the
 //! crates the list handed with it names ([`crate::sbom::crates`]).
 
-use atomos_config::schema::desktop::MANUAL;
+use atomos_config::schema::desktop::{CONSOLES_PROGRAM, MANUAL};
 use atomos_modulekit::rootfs::Rootfs;
 
 use crate::desktop::{Desktop, named};
@@ -48,13 +48,13 @@ fn held(rootfs: &Rootfs, path: String) -> Option<LaidFile> {
     Some(LaidFile { path, sha256 })
 }
 
-/// One program of one file, with the crates `lists` names it built from.
-fn program(name: &str, part: Option<&'static str>, file: LaidFile, lists: &Lists) -> Laid {
+/// One program of `files`, with the crates `lists` names it built from.
+fn program(name: &str, part: Option<&'static str>, files: Vec<LaidFile>, lists: &Lists) -> Laid {
     Laid {
         name: name.to_owned(),
         kind: Kind::Program,
         part,
-        files: vec![file],
+        files,
         crates: lists.get(name).cloned(),
     }
 }
@@ -86,10 +86,15 @@ pub(crate) fn laid(
         sha256: digest(init),
         path,
     };
-    let mut laid = vec![program("atomos-init", Some("initramfs"), init, lists)];
+    // A machine with a screen carries the same program in the system's root
+    // too, for the unit that puts its consoles back on the screen (decision
+    // 0269): a further file of it, beside its first in the initramfs.
+    let mut files = vec![init];
+    files.extend(held(rootfs, CONSOLES_PROGRAM.to_owned()));
+    let mut laid = vec![program("atomos-init", Some("initramfs"), files, lists)];
     for place in PROGRAMS {
         if let Some(file) = held(rootfs, place.to_owned()) {
-            laid.push(program(named(place), None, file, lists));
+            laid.push(program(named(place), None, vec![file], lists));
         }
     }
     let object = atomos_ingress::xdp::layout::OBJECT;
@@ -107,7 +112,7 @@ pub(crate) fn laid(
             .filter_map(|(file, program)| Some((held(rootfs, format!("/{file}"))?, program)));
         for (file, named_program) in held_files {
             match named_program {
-                Some(name) => laid.push(program(name, None, file, lists)),
+                Some(name) => laid.push(program(name, None, vec![file], lists)),
                 None => files.push(file),
             }
         }
@@ -128,7 +133,7 @@ pub(crate) fn laid(
 mod tests {
     //! What atomos laid, named from the tree a build fitted out.
 
-    use atomos_config::schema::desktop::{APPS, INTERNAL_PROGRAMS, MANUAL};
+    use atomos_config::schema::desktop::{APPS, CONSOLES_PROGRAM, INTERNAL_PROGRAMS, MANUAL};
     use atomos_modulekit::rootfs::Rootfs;
 
     use super::laid;
@@ -197,6 +202,7 @@ mod tests {
         for (place, bytes) in [
             (atomos_config::schema::storage::CHECKER, &b"pools"[..]),
             (atomos_config::schema::vault::PROGRAM, &b"keyring"[..]),
+            (CONSOLES_PROGRAM, &b"init"[..]),
             (atomos_ingress::xdp::layout::OBJECT, &b"\x7fELF object"[..]),
         ] {
             rootfs.write(place, bytes, 0o755).expect("written");
@@ -228,10 +234,13 @@ mod tests {
 
         let init = found(&laid, "atomos-init");
         assert_eq!((init.kind, init.part), (Kind::Program, Some("initramfs")));
-        assert_eq!(
-            (init.files[0].path.as_str(), init.files[0].sha256.as_str()),
-            ("/init", INIT)
-        );
+        let files: Vec<(&str, &str)> = init
+            .files
+            .iter()
+            .map(|file| (file.path.as_str(), file.sha256.as_str()))
+            .collect();
+        // Its first in the initramfs, and its copy in a desktop's root.
+        assert_eq!(files, [("/init", INIT), (CONSOLES_PROGRAM, INIT)]);
         for (name, place, sha256) in [
             ("atomos-pools", "/usr/lib/atomos/atomos-pools", POOLS),
             ("atomos-keyring", "/usr/lib/atomos/atomos-keyring", KEYRING),

@@ -24,6 +24,7 @@ pub mod capture;
 pub mod compose;
 pub mod cursor;
 pub mod desktop;
+pub mod firmware_logo;
 pub mod frame_clock;
 pub mod headless;
 pub mod input;

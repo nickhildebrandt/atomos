@@ -2818,6 +2818,7 @@ proptest::proptest! {
             proptest::prop_oneof![
                 proptest::strategy::Just(machine::Display::None),
                 proptest::strategy::Just(machine::Display::Vga),
+                proptest::strategy::Just(machine::Display::VirtioVga),
             ],
             proptest::sample::select(vec![machine::Sound::None, machine::Sound::Hda]),
         ),

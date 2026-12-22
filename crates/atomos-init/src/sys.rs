@@ -272,6 +272,41 @@ pub(crate) fn console_as_standard_streams() -> io::Result<()> {
     as_standard_streams(Path::new("/dev/console"))
 }
 
+/// Put the virtual consoles on the screen: the framebuffer console takes
+/// every one onto the first framebuffer, `/dev/fb0`, and draws what each
+/// holds -- what was written to them while none was drawn, a desktop
+/// machine's whose kernel line maps them to no framebuffer
+/// (`fbcon=map:9`, decision 0269), as well. Where they are drawn already,
+/// the call changes nothing. What is to be said where it failed: nothing
+/// where there is no framebuffer, whose consoles are a serial line's
+/// alone; a line why, otherwise.
+pub(crate) fn consoles_onto_the_screen() -> String {
+    consoles_onto(Path::new(FRAMEBUFFER))
+}
+
+/// The first framebuffer's device, which the consoles are put on.
+pub(crate) const FRAMEBUFFER: &str = "/dev/fb0";
+
+/// [`consoles_onto_the_screen`], asked of the framebuffer device at
+/// `path`.
+pub(crate) fn consoles_onto(path: &Path) -> String {
+    match map_consoles(path) {
+        Err(error) if error.kind() != io::ErrorKind::NotFound => format!(
+            "atomos-init: the consoles could not be put on the screen: {}\n",
+            atomos_error::said(&error)
+        ),
+        _ => String::new(),
+    }
+}
+
+/// Map virtual console 1, and with it every one the framebuffer console
+/// takes, to the first framebuffer, asked of the framebuffer device at
+/// `path`.
+fn map_consoles(path: &Path) -> io::Result<()> {
+    let device = std::fs::OpenOptions::new().write(true).open(path)?;
+    Ok(atomos_syscall::fs::ioctl_fbioput_con2fbmap(&device, 1, 0)?)
+}
+
 /// Make the file at `path` this process's standard input, output and
 /// error: opened, copied onto all three, and kept open where it opened as
 /// one of them -- a process started with none of them open gets 0, 1 or 2
@@ -353,6 +388,19 @@ mod tests {
         assert_eq!(
             long.raw_os_error(),
             Some(atomos_syscall_process::Errno::NAMETOOLONG.raw_os_error())
+        );
+    }
+
+    #[test]
+    fn the_consoles_are_mapped_only_through_a_framebuffer_device() {
+        // No framebuffer: nothing to map, and nothing to say.
+        assert_eq!(super::consoles_onto(Path::new("/nonexistent/fb0")), "");
+        // A device that is none: said, with the kernel's answer.
+        let said = super::consoles_onto(Path::new("/dev/null"));
+        assert!(
+            said.starts_with("atomos-init: the consoles could not be put on the screen: ")
+                && said.ends_with("(os error 25)\n"),
+            "{said}"
         );
     }
 

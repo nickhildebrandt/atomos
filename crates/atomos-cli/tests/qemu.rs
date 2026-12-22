@@ -45,8 +45,8 @@ mod sealed;
 // A kernel that panics, read back at the next start, and not once pstore is off (decision 0250).
 #[path = "qemu/crashed.rs"]
 mod crashed;
-// A person's desktop session: a timer waking the suspended machine
-// (decision 0138), and sound played and recorded through a card (0220).
+// A person's desktop session: its start from power-on (decision 0269), a timer
+// waking the suspended machine (0138), sound through a card (0220).
 #[path = "qemu/desktop_session.rs"]
 mod desktop_session;
 

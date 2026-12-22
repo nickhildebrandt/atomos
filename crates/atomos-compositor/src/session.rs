@@ -67,6 +67,7 @@ use crate::capture::{self, Asked, Flash, Picture};
 use crate::compose::Check;
 use crate::cursor;
 use crate::desktop::Desktop;
+use crate::firmware_logo::{self, Logo};
 use crate::frame_clock::{FrameClock, Presentation, Target};
 use crate::input::keyboard::{Keyboard, Leds};
 use crate::input::libinput::Context;
@@ -396,6 +397,10 @@ pub struct Session<S> {
     checking: bool,
     said: Vec<(Priority, String)>,
     stopping: bool,
+    /// When the session began giving the screen up, asked to stop: the
+    /// handover frame conceals the content from then on, within
+    /// [`STOP_BOUND_US`].
+    stop_asked_us: Option<i64>,
     in_front: bool,
     leds: Leds,
     shell: Option<Supervisor<ShellRole>>,
@@ -442,6 +447,7 @@ impl<S: Screen> Session<S> {
             checking: false,
             said: Vec::new(),
             stopping: false,
+            stop_asked_us: None,
             in_front: true,
             leds: Leds::default(),
             shell: None,
@@ -538,6 +544,97 @@ impl<S: Screen> Session<S> {
     #[must_use]
     pub const fn is_stopping(&self) -> bool {
         self.stopping
+    }
+
+    /// Asks the session to stop, as `who` did: it stops once it may
+    /// ([`Session::may_stop`]).
+    pub fn ask_to_stop(&mut self, who: &str) {
+        self.stopping = true;
+        self.said
+            .push((Priority::Notice, format!("stopping, as {who} asked")));
+    }
+
+    /// Takes the screen from its last holder (decision 0269): the handover
+    /// frame, showing the firmware's `logo` where there is one, is drawn on
+    /// every head at once, and covers the content until a client draws
+    /// where the compositor `awaits_a_client` of its own
+    /// ([`Desktop::take_screen`]).
+    pub fn take_screen(&mut self, logo: Option<Logo>, awaits_a_client: bool, now_us: i64) {
+        self.desktop.take_screen(logo, awaits_a_client);
+        self.want_frames(now_us);
+    }
+
+    /// Takes the screen from the firmware, or from another session's
+    /// compositor that left the firmware's picture on it (decision 0269):
+    /// its logo read from `firmware`, the directory of its BGRT
+    /// ([`firmware_logo::DIRECTORY`]), and drawn in the handover frame
+    /// ([`Session::take_screen`]), covering the content until a client
+    /// draws where the compositor `awaits_a_client` of its own. `None` is a
+    /// screen nobody handed over -- the headless one --, left as it is.
+    /// What was read is said.
+    pub fn take_screen_from(
+        &mut self,
+        firmware: Option<&Path>,
+        awaits_a_client: bool,
+        now_us: i64,
+    ) {
+        let Some(directory) = firmware else {
+            return;
+        };
+        let logo = match firmware_logo::read(directory) {
+            Ok(Some(logo)) => {
+                self.said.push((
+                    Priority::Info,
+                    format!(
+                        "the firmware's logo, {}x{} at {},{}, is the handover frame's",
+                        logo.image.width, logo.image.height, logo.x, logo.y
+                    ),
+                ));
+                Some(logo)
+            }
+            Ok(None) => {
+                self.said.push((
+                    Priority::Info,
+                    String::from("the firmware describes no logo: the handover frame is black"),
+                ));
+                None
+            }
+            Err(error) => {
+                self.said.push((
+                    Priority::Warning,
+                    format!(
+                        "the firmware's logo is not drawn: {}",
+                        atomos_error::said(&error)
+                    ),
+                ));
+                None
+            }
+        };
+        self.take_screen(logo, awaits_a_client, now_us);
+    }
+
+    /// Whether the session, asked to stop, may stop at `now_us`: once the
+    /// handover frame conceals the content and every head's last frame is
+    /// on the screen -- at once where the screen was never handed over, or
+    /// the session is away from the front, where nothing is drawn --, or
+    /// [`STOP_BOUND_US`] after it was asked, however far the concealing
+    /// got. The first call after the session was asked starts the
+    /// concealing.
+    pub fn may_stop(&mut self, now_us: i64) -> bool {
+        if !self.stopping {
+            return false;
+        }
+        let asked = if let Some(asked) = self.stop_asked_us {
+            asked
+        } else {
+            self.desktop.conceal();
+            self.want_frames(now_us);
+            *self.stop_asked_us.insert(now_us)
+        };
+        !self.in_front
+            || (self.desktop.is_concealed()
+                && (0..self.heads.len()).all(|index| !self.screen.is_busy(index)))
+            || now_us.saturating_sub(asked) >= STOP_BOUND_US
     }
 
     /// Whether the session is in front of its seat: always, without one.
@@ -986,6 +1083,11 @@ impl<S: Screen> Session<S> {
             .chain(self.desktop.retired_deadline())
             .chain(self.desktop.deadline())
             .chain(restart)
+            .chain(self.desktop.handover_deadline())
+            .chain(
+                self.stop_asked_us
+                    .map(|asked| asked.saturating_add(STOP_BOUND_US)),
+            )
             .min()
     }
 
@@ -1000,6 +1102,12 @@ impl<S: Screen> Session<S> {
     /// When the screen fails to draw.
     pub fn advance(&mut self, now_us: i64) -> Result<(), Error> {
         self.desktop.advance(now_us);
+        // The handover frame waited for content until its deadline: what
+        // there is is revealed, from the next frame where one is drawn --
+        // away from the front, the deadline is past all the same.
+        if self.desktop.reveal_past_deadline(now_us, self.in_front) {
+            self.want_frames(now_us);
+        }
         self.desktop
             .remove_retired_globals(&self.display.handle(), now_us);
         // What the desktop's own changed -- the switcher's popup shown --
@@ -1549,10 +1657,7 @@ pub fn event_loop<S: Screen + 'static>(
             session.set_checking(!session.checking);
             return;
         }
-        session.stopping = true;
-        session
-            .said
-            .push((Priority::Notice, format!("stopping, as {signal} asked")));
+        session.ask_to_stop(&signal.to_string());
     })?;
     session.screen.register(&handle)?;
     watch_seat(&handle, session)?;
@@ -1661,7 +1766,7 @@ pub fn serve<S: Screen + 'static>(
         for (priority, line) in session.take_said() {
             say(priority, &line);
         }
-        if session.is_stopping() {
+        if session.may_stop(now_us()?) {
             break;
         }
         turn(event_loop, session, LONGEST_WAIT)?;
@@ -1670,6 +1775,11 @@ pub fn serve<S: Screen + 'static>(
     say(Priority::Info, &session.statistics().said());
     Ok(())
 }
+
+/// The longest a session asked to stop takes to give the screen up, in
+/// microseconds: the handover frame's concealing
+/// ([`crate::desktop::handover::PASSAGE_US`]) and a slow frame's margin.
+pub const STOP_BOUND_US: i64 = crate::desktop::handover::PASSAGE_US + 250_000;
 
 /// The longest a turn of the loop sleeps without a reason to wake.
 const LONGEST_WAIT: Duration = Duration::from_secs(60);

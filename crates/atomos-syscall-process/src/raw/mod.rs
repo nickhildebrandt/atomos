@@ -222,6 +222,10 @@ mod tests {
             // udev's monitor group heard through a socket filter (decision
             // 0112's amendment on hot plug).
             "attach_filter",
+            // the virtual consoles put on the screen again where a boot
+            // ends, on a machine whose kernel line keeps them off it
+            // (decision 0269).
+            "ioctl_fbioput_con2fbmap",
         ];
         // And gone since the move: the legacy mode set and page flip, which
         // the atomic commit replaced (decision 0157's amendment).
