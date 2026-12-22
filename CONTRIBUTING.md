@@ -3409,8 +3409,8 @@ requirements' ISO/IEC/IEEE 29148's and EARS's, the quality model ISO/IEC
    | --- | --- | --- | --- | --- | --- | --- |
    | `REQ-VAULT-12` | If a line under a vault's seal is changed, added, taken away or put back, then the vault shall refuse to open. | [0019](docs/decisions/0019-the-vault-sealed-whole.md) | in force | security.integrity | critical | test: partition, property |
 
-   - **ID**: `REQ-`, the area's name in capitals, a number. A number is
-     never given twice.
+   - **ID**: `REQ-`, the area's name in capitals, a number, claimed with
+     `claim-number.sh REQ-<AREA>`. A number is never given twice.
    - **Requirement**: one sentence in one of EARS's five patterns --
      `The <system> shall <response>`; `When <trigger>, the <system>
      shall ...`; `While <state>, ...`; `If <unwanted condition>, then
@@ -3419,8 +3419,8 @@ requirements' ISO/IEC/IEEE 29148's and EARS's, the quality model ISO/IEC
      verifiable (29148, 5.2.5). A quality requirement says its measure,
      its threshold and where it is measured: "the Calculator shall hold
      at most 150 MiB PSS with a typical document, on the test laptop".
-   - **Source**: the decision, question, roadmap row, CONTRIBUTING
-     paragraph or desktop rule that asks for it, and the latest
+   - **Source**: the decision, question, roadmap row or CONTRIBUTING
+     paragraph that asks for it, and the latest
      amendment of it (`0059, amended by 0200`); or `derived from
      REQ-...`, a requirement the design adds to meet another -- a
      component's contract, which today often lives in rustdoc alone --
@@ -3436,6 +3436,19 @@ requirements' ISO/IEC/IEEE 29148's and EARS's, the quality model ISO/IEC
      it; or `inspection:` or `analysis:` and the artefact or check that
      verifies it where no test can -- a licence by the `deps` stage, a
      wording by review.
+
+   **One registry of ids.** Every id a test may name is bare -- no book
+   prefix -- and unique across the one registry of ids (roadmap M0.2),
+   which knows each book that defines ids: the specification's pages
+   (`REQ-SEC-1`), the standards (`STD-SEC-32`, `CLI-004`) and the desktop
+   rulebook (`R22.35`). The registry refuses an id with a book's prefix,
+   an id no book defines, and an id two books define. **The desktop
+   rulebook's R-ids are the desktop's requirement ids**: a rule of the
+   rulebook gets no second, `REQ-` id, and its tests trace to it as
+   `Verifies: R22.35`; what a row of this table adds -- its source,
+   status, quality key and level -- the rulebook records beside each of
+   its rules, from phase 2 on (M0.129), beginning with its sections 22
+   and 16.
 2. **Every decision yields its requirements** -- every decision record,
    the oldest included, with its amendments; every settled question of
    `docs/QUESTIONS.md`; every entry of `docs/planning/decided.md`. Each
@@ -3451,15 +3464,20 @@ requirements' ISO/IEC/IEEE 29148's and EARS's, the quality model ISO/IEC
 ### The trace
 
 4. **Every test names what it verifies, how its inputs were chosen and
-   what decides it**, in its doc comment's first line, which starts with
-   `Verifies:`:
+   what decides it**, in its doc comment's first line, in the one trace
+   form every part of atomos uses, `Verifies: <id>`:
 
    ```rust
    /// Verifies: REQ-VAULT-12. Technique: partition. Oracle: specification.
+   /// Verifies: R22.35, REQ-SEC-1. Technique: decision-table. Oracle: observation.
    ```
 
-   Several requirements are separated by commas, as are several
-   techniques. The line goes on every `#[test]` function, a property
+   `Verifies: ` is followed by one id or more, each bare and known to the
+   registry (rule 1), separated by `, `; the list ends at the first
+   character that continues no id. No other key names what a test
+   verifies -- no `Holds:`, no `Requirement:`. `Technique:` and
+   `Oracle:` follow on the same line, several techniques separated by
+   `, `. The line goes on every `#[test]` function, a property
    test's function inside `proptest!`, an oracle test, a measurement, an
    acceptance test, the function a `harness = false` target's test
    calls, and, as `//!`, at the top of each fuzz target. A test whose
@@ -3635,7 +3653,7 @@ requirements' ISO/IEC/IEEE 29148's and EARS's, the quality model ISO/IEC
     escapes per month by class.
 15. **A flaky test -- one that passes now and then -- is mended at its
     cause, never retried** (§7). *Proposed, the owner's to decide
-    (decision 0259, question 2), and built by M0.134; until then §10's
+    (decision 0259, Q-553), and built by M0.134; until then §10's
     `flakes` stage and every gate fail on it as they do:* until it is
     mended it is in quarantine, a row of `ci/quarantine.tsv` with the
     test, the roadmap row that mends it, its failures and runs as
@@ -3702,8 +3720,9 @@ requirements' ISO/IEC/IEEE 29148's and EARS's, the quality model ISO/IEC
     `wrappers` and `[[bans.features]]`). A text scan is neither.
 
 **Enforcement:** review holds this section until its gates land, each in
-the CI's driver with its breakers: the traceability check (M0.131) fails
-a test without its line or naming what does not exist or is superseded,
+the CI's driver with its breakers: the traceability check (M0.131),
+on the registry's reader of the trace line (M0.2) and never a second
+one, fails a test without its line or naming what does not exist or is superseded,
 a requirement in force that no test verifies, a technique a row demands
 that no test of it uses, and a decision, question or amendment that
 yields nothing unlisted -- `ci/untraced-tests.tsv`, which only shrinks,
@@ -3712,8 +3731,7 @@ code to every region from llvm-cov's export; the mutation thresholds
 (M0.133) hold the router's runs to rule 11; the quarantine (M0.134) holds
 rule 15; M0.155 converts the absence checks rule 17 does not keep, and
 review holds rule 17 for new ones. The test-kinds table and
-`check_test_kinds` stay beside them.
-Where the gates and this section disagree, this section is the rule and
+`check_test_kinds` stay beside them. Where the gates and this section disagree, this section is the rule and
 the gates the debt.
 
 ## §8 Documentation
