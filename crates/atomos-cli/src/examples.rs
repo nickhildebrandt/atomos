@@ -75,6 +75,10 @@ const AFTER_BUILDS: &str =
 /// installed machine wrote, is not run.
 const MACHINE: &str = "it works on the hardware it runs on, or on what an installed machine wrote";
 
+/// Why an example that reads what a run of `atomos test` recorded is not
+/// run.
+const RECORDED: &str = "it needs the coverage record a run of `atomos test` wrote";
+
 /// Why an example that restores a machine's pools is not run.
 const BACKED_UP: &str = "it needs a machine whose pools a hub backs up";
 
@@ -258,6 +262,29 @@ pub const EXAMPLES: &[(&str, &[Example])] = &[
             line: "atomos completions bash",
             runs: Runs::InTheProject,
         }],
+    ),
+    (
+        "atomos coverage",
+        &[Example {
+            does: "Show how much of each machine's declared surface the project's tests reach.",
+            line: "atomos coverage show",
+            runs: Runs::InTheProject,
+        }],
+    ),
+    (
+        "atomos coverage show",
+        &[
+            Example {
+                does: "Show how much of each machine's declared surface the project's tests reach.",
+                line: "atomos coverage show",
+                runs: Runs::InTheProject,
+            },
+            Example {
+                does: "Show it for one machine, with the ports a test run saw connected.",
+                line: "atomos coverage show -m first-image --record coverage.json",
+                runs: Runs::Elsewhere(RECORDED),
+            },
+        ],
     ),
     (
         "atomos dns",

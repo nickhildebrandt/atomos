@@ -11,8 +11,8 @@
 use std::net::Ipv4Addr;
 
 use atomos_config::expectations::traffic::{
-    Answered, CLAIM, Card, Clear, Declared, Error, NamesAsked, Speaks, Verdict, answered,
-    classified, declared_in, findings, read,
+    Answered, CLAIM, Card, Clear, Declared, Error, NamesAsked, Speaks, Taken, Verdict, answered,
+    classified, declared_in, findings, read, taken,
 };
 use atomos_config::expectations::{Breaker, Check, Expectation, Level, Origin, wire};
 use atomos_config::schema::firewall::{Port, Protocol};
@@ -1339,4 +1339,160 @@ fn a_run_s_captures_are_answered_against_the_claim_the_image_carries() {
             "{claims:?}"
         );
     }
+}
+
+/// A TCP segment's frame from `cards.0` to `cards.1`, tagged with `vlan`
+/// where it is, from `from` to `to`, with the flags `flags`.
+fn addressed(
+    cards: ([u8; 6], [u8; 6]),
+    vlan: Option<u16>,
+    (protocol, flags): (Protocol, u8),
+    (from, to): (([u8; 4], u16), ([u8; 4], u16)),
+) -> Vec<u8> {
+    let mut segment = segment(protocol, from.1, to.1, false, b"");
+    if protocol == Protocol::Tcp {
+        segment[13] = flags;
+    }
+    let number = match protocol {
+        Protocol::Tcp => 6,
+        Protocol::Udp => 17,
+    };
+    let mut out = cards.1.to_vec();
+    out.extend(cards.0);
+    if let Some(vlan) = vlan {
+        out.extend(0x8100_u16.to_be_bytes());
+        out.extend(vlan.to_be_bytes());
+    }
+    out.extend(0x0800_u16.to_be_bytes());
+    out.extend(ip(number, from.0, to.0, &segment));
+    out
+}
+
+/// The frames of one capture of a machine's surface, `other` a card
+/// that is neither the machine's nor the prober's: a listener's SYN-ACK,
+/// plain and tagged; a bare ACK; a UDP answer to a datagram the prober
+/// began, and one to a conversation the machine began; a SYN-ACK from an
+/// address the card does not claim, and one to another card.
+fn surface_frames(other: [u8; 6]) -> [Vec<u8>; 12] {
+    const SYN: u8 = 0x02;
+    const SYN_ACK: u8 = 0x12;
+    const ACK: u8 = 0x10;
+    let asked = (CLIENT, MACHINE);
+    let answers = (MACHINE, CLIENT);
+    [
+        arp(MACHINE, OFFICE),
+        addressed(
+            asked,
+            None,
+            (Protocol::Tcp, SYN),
+            ((LAPTOP, 40000), (OFFICE, 443)),
+        ),
+        addressed(
+            answers,
+            None,
+            (Protocol::Tcp, SYN_ACK),
+            ((OFFICE, 443), (LAPTOP, 40000)),
+        ),
+        addressed(
+            answers,
+            None,
+            (Protocol::Tcp, ACK),
+            ((OFFICE, 443), (LAPTOP, 40000)),
+        ),
+        addressed(
+            answers,
+            Some(20),
+            (Protocol::Tcp, SYN_ACK),
+            ((OFFICE, 22), (LAPTOP, 40001)),
+        ),
+        addressed(
+            asked,
+            None,
+            (Protocol::Udp, 0),
+            ((LAPTOP, 5300), (OFFICE, 53)),
+        ),
+        addressed(
+            answers,
+            None,
+            (Protocol::Udp, 0),
+            ((OFFICE, 53), (LAPTOP, 5300)),
+        ),
+        addressed(
+            answers,
+            None,
+            (Protocol::Udp, 0),
+            ((OFFICE, 123), (LAPTOP, 123)),
+        ),
+        addressed(
+            asked,
+            None,
+            (Protocol::Udp, 0),
+            ((LAPTOP, 123), (OFFICE, 123)),
+        ),
+        addressed(
+            answers,
+            None,
+            (Protocol::Udp, 0),
+            ((OFFICE, 123), (LAPTOP, 123)),
+        ),
+        addressed(
+            answers,
+            None,
+            (Protocol::Tcp, SYN_ACK),
+            ((WORLD, 80), (LAPTOP, 40002)),
+        ),
+        addressed(
+            (MACHINE, other),
+            None,
+            (Protocol::Tcp, SYN_ACK),
+            ((OFFICE, 25), (LAPTOP, 40003)),
+        ),
+    ]
+}
+
+/// Verifies the reader of what a run saw of a machine's surface (decision
+/// 0277 §9). Technique: equivalence partitioning over the frames of one
+/// capture -- a listener's SYN-ACK, plain and tagged; a bare ACK; a UDP
+/// answer to a datagram the prober began, and one to a conversation the
+/// machine began; a SYN-ACK from an address the card does not claim, and
+/// one to another card. Oracle: RFC 9293 section 3.5 (SYN with ACK takes a
+/// connection), IEEE 802.1Q's VID, and pcap's record layout, which gives
+/// each frame's offset.
+#[test]
+fn a_port_took_a_connection_where_the_machine_answered_the_prober_from_its_own_address() {
+    const OTHER: [u8; 6] = [0x52, 0x54, 0x00, 0xb0, 0x00, 0x00];
+    let frames = surface_frames(OTHER);
+    // Where each frame's record begins: after the file's header, each
+    // record a header of 16 bytes and the frame.
+    let at: Vec<usize> = frames
+        .iter()
+        .scan(24, |next, frame| {
+            let here = *next;
+            *next += 16 + frame.len();
+            Some(here)
+        })
+        .collect();
+    let read = read(&capture(&frames)).expect("pcap");
+    assert_eq!(
+        taken(&read, Card(MACHINE), Card(CLIENT)),
+        [
+            Taken {
+                at_byte: at[2],
+                vlan: None,
+                port: Port::tcp(443),
+            },
+            Taken {
+                at_byte: at[4],
+                vlan: Some(20),
+                port: Port::tcp(22),
+            },
+            Taken {
+                at_byte: at[6],
+                vlan: None,
+                port: Port::udp(53),
+            },
+        ]
+    );
+    // Seen from another card, the same frames took nothing of its.
+    assert_eq!(taken(&read, Card(OTHER), Card(CLIENT)), []);
 }
