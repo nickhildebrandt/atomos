@@ -88,6 +88,54 @@ fn what_keeps_the_clock_is_started() {
 }
 
 #[test]
+fn what_waits_for_the_clock_waits_until_chrony_has_set_it() {
+    // Decision 0255: time-sync.target means the clock is synchronised. The
+    // package's unit that waits for chrony is enabled -- it pulls the target
+    // in and orders itself before it -- and asks over chrony's Unix socket,
+    // as _chrony, since this machine opens no command port (cmdport 0).
+    let image = common::build_case(LAPTOP, &Recording::default());
+    assert_eq!(
+        image
+            .entry("/etc/systemd/system/multi-user.target.wants/chrony-wait.service")
+            .expect("enabled")
+            .content,
+        Content::Symlink("/usr/lib/systemd/system/chrony-wait.service".to_owned())
+    );
+    // It requires chrony by the name chrony's unit is enabled under too.
+    assert_eq!(
+        image
+            .entry("/etc/systemd/system/chronyd.service")
+            .expect("the alias")
+            .content,
+        Content::Symlink("/usr/lib/systemd/system/chrony.service".to_owned())
+    );
+    let changed = text(
+        &image,
+        "/etc/systemd/system/chrony-wait.service.d/20-atomos-socket.conf",
+    );
+    assert!(
+        changed.ends_with(
+            "[Service]\nDynamicUser=no\nUser=_chrony\nGroup=_chrony\nExecStart=\n\
+             ExecStart=/usr/bin/chronyc -n waitsync 0 0.1 0.0 1\n"
+        ),
+        "{changed}"
+    );
+    // Confined to the socket and the directory chronyc binds its end in.
+    let hardened = text(
+        &image,
+        "/etc/systemd/system/chrony-wait.service.d/90-atomos-hardening.conf",
+    );
+    for line in [
+        "\nRestrictAddressFamilies=AF_UNIX\n",
+        "\nCapabilityBoundingSet=\n",
+        "\nReadWritePaths=/run/chrony\n",
+        "\nPrivateDevices=yes\n",
+    ] {
+        assert!(hardened.contains(line), "{line:?} in {hardened}");
+    }
+}
+
+#[test]
 fn the_clock_comes_from_ptb_and_netnod_over_nts_and_from_nothing_unproven() {
     // Q-150: two servers each of two national time institutes, each proving
     // who it is -- and neither Debian's pool nor the servers DHCP names,

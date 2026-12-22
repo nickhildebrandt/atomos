@@ -1290,6 +1290,7 @@ fn zed(image: &mut Rootfs) -> Result<(), Error> {
             part_of: &[],
             start_before: &[],
             reloaded: &[],
+            account: None,
         },
     )?;
     systemd::harden(

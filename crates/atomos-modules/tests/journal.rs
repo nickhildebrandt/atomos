@@ -105,16 +105,117 @@ const SEALABLE: &str = "target: vm\nnetworks:\n  - network: lan\nusers:\n  - nam
                         path: /srv\n";
 
 const SEALING_UNIT: &str = "/etc/systemd/system/atomos-journal-seal.service";
+const SEALED_UNIT: &str = "/etc/systemd/system/atomos-journal-sealed.service";
 const RECIPIENTS: &str = "/etc/atomos/journal-recipients";
 
+/// A machine of [`SEALABLE`] whose project escrows to one administrator.
+fn sealable() -> atomos_config::schema::Config {
+    let mut config = on(SEALABLE_PROJECT, SEALABLE);
+    config.recipients = vec![
+        PrivateKey::generate()
+            .expect("a key")
+            .public()
+            .expect("public"),
+    ];
+    config
+}
+
 #[test]
-fn a_journal_kept_where_the_keyring_escrows_its_key_is_sealed_from_its_first_file() {
-    // Q-439: journald told to seal, the keys escrowed to listed one a line,
-    // and the unit that makes the pair before journald writes its first
-    // file to the pool -- as root, with no socket and no capability, the
-    // journal's directory and the sealing key's alone to write; written
-    // within a minute of each epoch's end; the escrow's SHA-256 on the
-    // console; and whatever fails, journalctl among it, taken away.
+fn a_sealed_journal_s_key_is_presented_to_journald_while_the_clock_is_trusted() {
+    // Decision 0255.
+    // The unit that seals: the key presented once the clock is trusted, a
+    // new file begun, and at its stop the key withdrawn and a file begun
+    // again -- root reaching journald's varlink socket and nothing else of
+    // /run (§12b), following journald's restarts.
+    let image = build_config(&sealable(), &Nothing);
+    let sealed = text(&image, SEALED_UNIT);
+    for line in [
+        "Wants=atomos-journal-seal.service\n",
+        "After=time-sync.target systemd-journald.service systemd-journal-flush.service \
+         atomos-journal-seal.service\n",
+        "PartOf=systemd-journald.service\n",
+        "RequiresMountsFor=/var/log/journal /var/lib/atomos-journal-sealing\n",
+        "Type=oneshot\n",
+        "RemainAfterExit=yes\n",
+        "ExecStartPre=/bin/ln -s /var/lib/atomos-journal-sealing/fss \
+         /run/atomos-journal-sealing/fss\n",
+        "ExecStart=/usr/bin/journalctl --flush\n",
+        "User=root\n",
+        "PrivatePIDs=yes\n",
+        "PrivateNetwork=yes\n",
+        "RestrictAddressFamilies=AF_UNIX\n",
+        "TemporaryFileSystem=/run\n",
+        "BindReadOnlyPaths=/run/systemd/journal/io.systemd.journal\n",
+        "RuntimeDirectory=atomos-journal-sealing\n",
+        "CapabilityBoundingSet=\n",
+        "ProcSubset=pid\n",
+        "# As root (§12b): this unit presents the journal's sealing key",
+        "WantedBy=multi-user.target\n",
+    ] {
+        assert!(sealed.contains(line), "{line:?} in:\n{sealed}");
+    }
+    // Ordered after the trusted clock, never pulling it in: the time
+    // service does that (systemd.special).
+    assert!(
+        !sealed.contains("Wants=time-sync.target"),
+        "pulls the trusted clock in:\n{sealed}"
+    );
+    // The sealed file begun, then its beginning said in it -- the line the
+    // verifier finds a boot's sealing beginning by.
+    let starts: Vec<&str> = sealed
+        .lines()
+        .filter(|line| line.starts_with("ExecStartPost="))
+        .collect();
+    assert_eq!(
+        starts,
+        [
+            "ExecStartPost=/usr/bin/journalctl --rotate",
+            "ExecStartPost=/bin/echo \"The journal\\'s sealing key is presented: journald seals \
+             what follows (decision 0255)\"",
+        ],
+        "the beginning said once the sealed file is begun"
+    );
+    let stops: Vec<&str> = sealed
+        .lines()
+        .filter(|line| line.starts_with("ExecStopPost="))
+        .collect();
+    assert_eq!(
+        stops,
+        [
+            "ExecStopPost=/bin/echo \"The journal\\'s sealing key is withdrawn next: journald \
+             seals nothing after this (decision 0255)\"",
+            "ExecStopPost=/usr/bin/journalctl --sync",
+            "ExecStopPost=/bin/rm -f /run/atomos-journal-sealing/fss",
+            "ExecStopPost=/usr/bin/journalctl --rotate",
+            "ExecStopPost=/usr/bin/journalctl --sync"
+        ],
+        "the end said and written while the key is there; the key withdrawn before journald \
+         begins its next file, which is synced before journald may stop"
+    );
+    // Word for word the lines the verifier knows.
+    for line in [
+        atomos_vault::sealing::PRESENTED_LINE,
+        atomos_vault::sealing::WITHDRAWN_LINE,
+    ] {
+        assert!(
+            sealed.contains(&line.replace('\'', "\\'")),
+            "{line:?} in:\n{sealed}"
+        );
+    }
+    assert!(
+        image.exists("/etc/systemd/system/multi-user.target.wants/atomos-journal-sealed.service")
+    );
+}
+
+#[test]
+fn a_journal_kept_where_the_keyring_escrows_its_key_is_sealed_from_the_trusted_clock_on() {
+    // Q-439, decision 0255: journald told to seal, the keys escrowed to
+    // listed one a line; the unit that makes the pair once the clock is
+    // trusted and journald writes to the pool, linking the key through
+    // /run -- as root, with no socket and no capability, the journal's
+    // directory and the sealing key's alone to write; written within a
+    // minute of each epoch's end; the escrow's SHA-256 on the console; and
+    // whatever fails, journalctl among it, taken away.
     let keys = [
         PrivateKey::generate()
             .expect("a key")
@@ -129,7 +230,7 @@ fn a_journal_kept_where_the_keyring_escrows_its_key_is_sealed_from_its_first_fil
     config.recipients = keys.to_vec();
     let image = build_config(&config, &Nothing);
     let configuration = text(&image, CONFIGURATION);
-    for setting in ["Seal=yes", "SyncIntervalSec=1m"] {
+    for setting in ["Seal=yes", "SyncIntervalSec=1m", "SplitMode=none"] {
         assert!(
             settings(&configuration).contains(&setting),
             "{setting} in {configuration}"
@@ -141,8 +242,7 @@ fn a_journal_kept_where_the_keyring_escrows_its_key_is_sealed_from_its_first_fil
     );
     let unit = text(&image, SEALING_UNIT);
     for line in [
-        "DefaultDependencies=no\n",
-        "Before=systemd-journal-flush.service\n",
+        "After=time-sync.target systemd-journal-flush.service\n",
         "RequiresMountsFor=/var/log/journal /var/lib/atomos-journal-sealing\n",
         // This machine's own directory, by its ID: never another's.
         "ConditionPathExists=!/var/log/journal/%m/verification-key.vault\n",
@@ -157,12 +257,17 @@ fn a_journal_kept_where_the_keyring_escrows_its_key_is_sealed_from_its_first_fil
         "set -o pipefail; ",
         "journalctl --setup-keys --force --interval=60s | \
          /usr/lib/atomos/atomos-keyring escrow /etc/atomos/journal-recipients \
-         \\\"$$directory\\\" /var/lib/atomos-journal-sealing\"\n",
-        "WantedBy=systemd-journal-flush.service\n",
+         \\\"$$directory\\\" /var/lib/atomos-journal-sealing /run/atomos-journal-sealing\"\n",
     ] {
         assert!(unit.contains(line), "{line:?} in:\n{unit}");
     }
-    assert!(image.exists(
+    // Before the flush no longer: journald copies the boot it held in
+    // memory into a sealed file without a seal of its own.
+    // Nor does it pull the trusted clock in, which is the time service's.
+    for line in ["DefaultDependencies=no", "Before=", "WantedBy=", "Wants="] {
+        assert!(!unit.contains(line), "{line:?} in:\n{unit}");
+    }
+    assert!(!image.exists(
         "/etc/systemd/system/systemd-journal-flush.service.wants/atomos-journal-seal.service"
     ));
 
@@ -231,7 +336,7 @@ fn a_journal_with_no_keyring_or_nobody_to_escrow_to_is_kept_unsealed() {
         build(WITH_A_POOL, &Nothing),
         build_config(&nobody, &Nothing),
     ] {
-        for setting in ["Seal=", "SyncIntervalSec="] {
+        for setting in ["Seal=", "SyncIntervalSec=", "SplitMode="] {
             assert!(
                 !text(&image, CONFIGURATION).contains(setting),
                 "{setting} in {}",
@@ -239,6 +344,7 @@ fn a_journal_with_no_keyring_or_nobody_to_escrow_to_is_kept_unsealed() {
             );
         }
         assert!(!image.exists(SEALING_UNIT));
+        assert!(!image.exists(SEALED_UNIT));
         assert!(!image.exists(RECIPIENTS));
     }
 }

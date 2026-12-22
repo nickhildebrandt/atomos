@@ -58,9 +58,10 @@ pub const DIRECTORY: &str = "/var/log/journal";
 /// The dataset the journal's sealing key is kept in where the journal is
 /// sealed (Q-439): on the state pool, beside the journal's and never inside
 /// it. journald reads the key at `<`[`DIRECTORY`]`>/<machine ID>/fss`, a
-/// link here. Every copy of the key a snapshot or a backup kept would let a
-/// root intruder take an older epoch's key and seal again whatever was
-/// written since, so nothing snapshots this dataset and no backup takes it
+/// link that leads here through [`PRESENTED`] while the journal is sealed.
+/// Every copy of the key a snapshot or a backup kept would let a root
+/// intruder take an older epoch's key and seal again whatever was written
+/// since, so nothing snapshots this dataset and no backup takes it
 /// ([`crate::schema::Config::never_snapshotted`]).
 pub const SEALING_DATASET: &str = "atomos-journal-sealing";
 
@@ -76,6 +77,24 @@ pub const RECIPIENTS: &str = "/etc/atomos/journal-recipients";
 /// The unit that makes the journal's sealing key at the machine's first
 /// start and escrows the key that verifies it (Q-439).
 pub const SEALING: &str = "atomos-journal-seal";
+
+/// The unit that seals the journal (Q-439, decision 0255): from the moment
+/// the machine's clock is trusted (`time-sync.target`) until it stops, it
+/// presents the sealing key to journald at [`PRESENTED`] and has journald
+/// begin a new file, sealed; at its stop it withdraws the key and has
+/// journald begin one again, unsealed -- so that journald never copies a
+/// boot it held in memory into a sealed file, nor reopens one. The verifier
+/// knows it by this name: the lines it logs as the key is presented and
+/// withdrawn mark where a boot's sealing begins and ends.
+pub const SEALED: &str = atomos_vault::sealing::PRESENTING;
+
+/// Where journald finds the sealing key while the journal is sealed: a
+/// directory under `/run`, made by [`SEALED`] and gone when it stops, and
+/// gone at every boot -- journald reads the key at
+/// `<`[`DIRECTORY`]`>/<machine ID>/fss`, a link to its name here, which
+/// is a link to the key in [`SEALING_DIRECTORY`] only while it is
+/// presented.
+pub const PRESENTED: &str = "/run/atomos-journal-sealing";
 
 /// The group the journal's directory belongs to, which journald writes it
 /// as and its readers read it through: systemd's own rule of `tmpfiles.d`

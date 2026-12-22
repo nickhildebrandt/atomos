@@ -54,6 +54,16 @@
 //!   port -- `chronyc` reaches it over its Unix socket, which root and
 //!   `_chrony` alone can open -- and where it serves, it answers each address
 //!   at chrony's own rate limit.
+//! - **Whatever waits for the clock waits until chrony has set it.** Debian's
+//!   `chrony-wait.service` runs `chronyc waitsync`, orders itself before
+//!   `time-sync.target` and pulls it in; enabled, it is what makes the target
+//!   mean "the clock is synchronised" -- what the sealed journal begins on
+//!   (decision 0255). Its packaged command asks chrony over the UDP command
+//!   port, which this machine closes, as a dynamic account that may not open
+//!   chrony's Unix socket: a drop-in has it ask over the socket as `_chrony`,
+//!   who may. It waits three minutes at most, as Debian's unit does; a machine
+//!   that finds no server in that time goes on on the clock it has. It goes
+//!   with chrony, when atomos's own time service provides the target itself.
 //! - **What a test adds is read last**, from `/etc/chrony/conf.d`, empty on a
 //!   machine that ships: the authority the test's world signs its clock with,
 //!   which a test image alone trusts.
@@ -85,6 +95,40 @@ const AUTHORITIES: &str = "ca-certificates";
 
 /// The unit that comes with the package.
 const UNIT: &str = "chrony.service";
+
+/// The other name chrony's unit asks `systemctl enable` for (`Alias=`), which
+/// the package's script made and the package facility takes back (Q-398):
+/// [`WAITING`] requires chrony by it.
+const ALIAS: &str = "chronyd.service";
+
+/// The unit that comes with the package, enabled here, that waits for chrony
+/// to set the clock before `time-sync.target`.
+const WAITING: &str = "chrony-wait.service";
+
+/// What it asks chrony, over chrony's Unix socket rather than the UDP port the
+/// package's unit names: whether the clock is set and its remaining correction
+/// under a tenth of a second, once a second, for as long as the unit's own
+/// three minutes let it.
+const WAIT: &[&str] = &["/usr/bin/chronyc", "-n", "waitsync", "0", "0.1", "0.0", "1"];
+
+/// What the waiting unit can live with: a socket of the machine's own to ask
+/// chrony over, and the directory chronyc binds its end of it in.
+const WAITING_HARDENED: systemd::Daemon<'static> = systemd::Daemon {
+    unit: WAITING,
+    because: &[
+        "chrony-wait asks chrony whether the clock is set, over chrony's Unix socket as",
+        "_chrony: it binds its own end in /run/chrony, and opens nothing else.",
+    ],
+    families: &["AF_UNIX"],
+    capabilities: &[],
+    writes: &["/run/chrony"],
+    runtime: None,
+    state: None,
+    configuration_mode: None,
+    devices: &[],
+    system_calls: &[],
+    lifted: &[],
+};
 
 /// What chrony can live with (Q-091). Debian's unit confines it already --
 /// `systemd-analyze security` scores it 3.5 -- and the drop-in takes it the
@@ -210,9 +254,9 @@ impl Module for Time {
         &[systemfile::ID, systemd::ID, apt::ID]
     }
 
-    /// chrony's unit, which this module enables itself.
+    /// chrony's units, which this module enables itself.
     fn package_units(&self) -> &'static [&'static str] {
-        &[UNIT]
+        &[UNIT, WAITING]
     }
 
     fn steps(&self, config: &Config, _generated: &Generated) -> Result<Vec<Step>, Error> {
@@ -289,6 +333,7 @@ impl Module for Time {
             &HARDENED
         };
         systemd::harden(build.image, hardened)?;
+        waiting(build.image)?;
 
         let routers = step.inputs.get("routers").map_or("", String::as_str);
         let mut contents = if guest {
@@ -425,8 +470,44 @@ fn served_over_nts(image: &mut atomos_modulekit::rootfs::Rootfs, names: &str) ->
             part_of: &[],
             start_before: &[],
             reloaded: &[],
+            account: None,
         },
     )
+}
+
+/// chrony's unit that waits for the clock, enabled, asking over the socket
+/// this machine's chrony answers on, and confined to it.
+fn waiting(image: &mut atomos_modulekit::rootfs::Rootfs) -> Result<(), Error> {
+    systemd::alias(image, UNIT, ALIAS)?;
+    systemd::enable(image, WAITING, "multi-user.target")?;
+    systemd::change(
+        image,
+        &systemd::Changed {
+            unit: WAITING,
+            name: "20-atomos-socket",
+            because: &[
+                "Whatever orders itself after time-sync.target waits for chrony to set the",
+                "clock (decision 0255). chronyd opens no command port here (cmdport 0), and",
+                "its Unix socket is root's and _chrony's alone: the wait asks over the",
+                "socket, as _chrony.",
+            ],
+            description: None,
+            requires: &[],
+            after: &[],
+            bound_to: &[],
+            wants: &[],
+            part_of: &[],
+            start_before: &[],
+            start: WAIT,
+            then: &[],
+            credentials: &[],
+            environment: &[],
+            groups: &[],
+            reloaded: &[],
+            account: Some("_chrony"),
+        },
+    )?;
+    systemd::harden(image, &WAITING_HARDENED)
 }
 
 /// The hypervisor's clock, on a virtual machine (round 16, M5.7), and what

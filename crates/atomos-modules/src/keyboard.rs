@@ -228,6 +228,7 @@ fn compiled_once(image: &mut atomos_modulekit::rootfs::Rootfs) -> Result<(), Err
             part_of: &[],
             start_before: &[],
             reloaded: &[],
+            account: None,
         },
     )
 }

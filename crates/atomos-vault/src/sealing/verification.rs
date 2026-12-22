@@ -72,7 +72,7 @@ use atomos_journal::file::{
 };
 
 use super::file::Journal;
-use super::{Entries, Mark, Proof};
+use super::{BootEntries, Entries, Mark, Marked, Marker, Proof};
 
 /// The key of every epoch a journal was sealed in, from its verification
 /// key: the master key its seed gives, made once. Nothing of one file's
@@ -247,7 +247,7 @@ pub(super) fn verified(journal: &Journal<'_>, epochs: &Epochs) -> Result<Proof, 
         sealed: walk.sealed.map_or(0, |sealed| sealed.count),
     };
     let chained = second.data_hash_table()?;
-    second.entry_array(&chained)?;
+    let marked = second.entry_array(&chained)?;
     let mut sequence = [0u8; 16];
     sequence.copy_from_slice(
         journal
@@ -261,6 +261,8 @@ pub(super) fn verified(journal: &Journal<'_>, epochs: &Epochs) -> Result<Proof, 
         last_seal: walk
             .last_tag_end
             .map(|end| SystemTime::UNIX_EPOCH + Duration::from_micros(end)),
+        boots: walk.boots,
+        marked,
     })
 }
 
@@ -294,6 +296,11 @@ struct Walk<'j, 'a, 'e> {
     sealed: Option<Entries>,
     /// The entries since the last tag.
     pending: Option<Entries>,
+    /// Every entry, boot by boot, each boot where its first entry came.
+    boots: Vec<BootEntries>,
+    /// Where each boot is among them: a lookup, so that a forged file of
+    /// many boots is walked in linear time.
+    boot_at: HashMap<[u8; 16], usize>,
     /// The offsets gathered for the second pass.
     gathered: Gathered,
     /// Objects of each count the header keeps.
@@ -338,6 +345,8 @@ impl<'j, 'a, 'e> Walk<'j, 'a, 'e> {
             open: journal.header().state() != file::State::Archived,
             sealed: None,
             pending: None,
+            boots: Vec::new(),
+            boot_at: HashMap::new(),
             gathered: Gathered::default(),
             objects: 0,
             fields: 0,
@@ -499,14 +508,27 @@ impl<'j, 'a, 'e> Walk<'j, 'a, 'e> {
         self.entry_realtime = Some(realtime);
         self.max_entry_realtime = self.max_entry_realtime.max(realtime);
         self.min_entry_realtime = self.min_entry_realtime.min(realtime);
-        self.pending = Some(followed(
-            self.pending,
-            Mark {
-                seqnum,
-                realtime: SystemTime::UNIX_EPOCH + Duration::from_micros(realtime),
-            },
-        ));
+        let mark = Mark {
+            seqnum,
+            realtime: SystemTime::UNIX_EPOCH + Duration::from_micros(realtime),
+        };
+        self.pending = Some(followed(self.pending, mark));
+        self.booted(boot, mark);
         Ok(())
+    }
+
+    /// The entry `mark` counted with the entries of the boot `boot`.
+    fn booted(&mut self, boot: [u8; 16], mark: Mark) {
+        if let Some(&at) = self.boot_at.get(&boot) {
+            let held = &mut self.boots[at];
+            held.entries = followed(Some(held.entries), mark);
+        } else {
+            self.boot_at.insert(boot, self.boots.len());
+            self.boots.push(BootEntries {
+                boot,
+                entries: followed(None, mark),
+            });
+        }
     }
 
     /// A tag: in a sealed file, its sequence number the next, its epoch the
@@ -929,12 +951,15 @@ impl Second<'_, '_, '_> {
 
     /// The main entry array: a chain of arrays without a cycle, as long as
     /// the header's count of entries, every item an entry, in the order of
-    /// the file, and every entry verified (`verify_entry_array`).
-    fn entry_array(&self, chained: &Chained) -> Result<(), Broken> {
+    /// the file, and every entry verified (`verify_entry_array`). The
+    /// presenting unit's markers among the entries the tags seal, each
+    /// once its entry is verified.
+    fn entry_array(&self, chained: &Chained) -> Result<Vec<Marked>, Broken> {
         let journal = self.journal;
         let total = journal.header().entries();
         let mut array = journal.header().entry_array_offset();
         let (mut index, mut last) = (0u64, 0u64);
+        let mut marked = Vec::new();
         while index < total {
             if array == 0 {
                 return broken(
@@ -982,12 +1007,34 @@ impl Second<'_, '_, '_> {
                 }
                 let entry = journal.object(offset, Some(Kind::Entry))?;
                 self.entry(chained, &entry, index + 1 == total)?;
+                if index < self.sealed {
+                    marked.extend(self.marked(&entry));
+                }
                 index += 1;
                 item += 1;
             }
             array = next;
         }
-        Ok(())
+        Ok(marked)
+    }
+
+    /// The marker the verified entry `entry` is, if it is one
+    /// ([`Marker::of`]): by its data objects' payloads -- those journald
+    /// stored as they are; a compressed one is no marker's.
+    fn marked(&self, entry: &Object<'_>) -> Option<Marked> {
+        let payloads = entry
+            .entry_items()
+            .filter_map(|offset| self.journal.object(offset, Some(Kind::Data)).ok())
+            .filter(|data| data.flags() & COMPRESSED == 0)
+            .map(|data| data.payload());
+        let marker = Marker::of(payloads)?;
+        let mut boot = [0u8; 16];
+        boot.copy_from_slice(&entry.bytes()[entry::BOOT_ID..entry::BOOT_ID + 16]);
+        Some(Marked {
+            boot,
+            seqnum: entry.field(entry::SEQNUM),
+            marker,
+        })
     }
 
     /// An entry: every data object it names is one, in the data hash table,
@@ -1397,10 +1444,13 @@ mod tests {
         let empty = Forged::of(UNSEALED).emptied();
         assert!(passes(&empty.0));
         assert!(passes(&empty.clone().put(field(at::HEADER_SIZE), 208).0));
-        assert!(matches!(
-            judged(&empty.0),
-            Verdict::Unverified(Unverified::NotSealed { .. })
-        ));
+        let Verdict::Plain(nothing) = judged(&empty.0) else {
+            panic!("a file with no seal and no entry is not said as one with no seal");
+        };
+        assert_eq!(
+            (nothing.sealed, nothing.unsealed, nothing.boots),
+            (None, None, Vec::new())
+        );
         // And the file journald puts away before its first entry: sealed,
         // with nothing in it to prove.
         let sealed_empty = Forged::of(ARCHIVED).sealed_empty();
@@ -1441,6 +1491,55 @@ mod tests {
             judged(&atomos_testkit::sealed::final_seal_cut(ACTIVE)),
             Verdict::Unsealed(_)
         ));
+    }
+
+    #[test]
+    fn every_entry_is_counted_with_its_boot_sealed_or_not_in_the_order_of_the_file() {
+        // One boot, its every entry: those the seals cover and the one
+        // after the last seal alike.
+        let cut = proved(&atomos_testkit::sealed::final_seal_cut(ARCHIVED));
+        let [one] = cut.boots.as_slice() else {
+            panic!("not one boot: {:?}", cut.boots);
+        };
+        let (sealed, unsealed) = (
+            cut.sealed.expect("sealed entries"),
+            cut.unsealed.expect("an entry after the last seal"),
+        );
+        assert_eq!(
+            one.boot[..],
+            ARCHIVED[at::TAIL_ENTRY_BOOT_ID..at::SEQNUM_ID]
+        );
+        assert_eq!(
+            (one.entries.first, one.entries.last, one.entries.count),
+            (sealed.first, unsealed.last, 8)
+        );
+        // A file with no seal whose middle entry another boot wrote: each
+        // boot once, where its first entry comes, the first boot's entries
+        // on both sides of the other's counted together.
+        let entries = of_kind(UNSEALED, Kind::Entry);
+        let boot = in_object(entries[1], entry::BOOT_ID);
+        let other = Forged::of(UNSEALED).put(boot, 7).put(boot + 8, 7);
+        let proof = proved(&other.0);
+        let seqnums: Vec<(u64, u64, u64)> = proof
+            .boots
+            .iter()
+            .map(|held| {
+                (
+                    held.entries.first.seqnum,
+                    held.entries.last.seqnum,
+                    held.entries.count,
+                )
+            })
+            .collect();
+        assert_eq!(seqnums, [(8, 10, 2), (9, 9, 1)]);
+        assert_eq!(
+            proof.boots[1].boot,
+            [7, 0, 0, 0, 0, 0, 0, 0, 7, 0, 0, 0, 0, 0, 0, 0]
+        );
+        assert_eq!(
+            proof.boots[0].boot[..],
+            UNSEALED[at::TAIL_ENTRY_BOOT_ID..at::SEQNUM_ID]
+        );
     }
 
     #[test]

@@ -8,15 +8,18 @@
 //! input is judged twice: as it is, and with every tag sealed again over
 //! what it holds now (`atomos_testkit::sealed::Resealer`), so that a byte
 //! the fuzzer changed under a seal reaches the checks behind it rather than
-//! stopping at the tag. The verifier keeps nothing of one file for the next
-//! -- it is judged through a shared reference -- so a crash reproduces from
-//! its input alone. The file is whatever whoever was root on the machine
-//! wrote.
+//! stopping at the tag. The two verdicts are then held to each other as
+//! two files of one copy are: the sealed span of each boot and its markers,
+//! whether a file with no seal holds entries inside it, and whether one
+//! beside it lacks the marker of its side. The verifier keeps nothing of
+//! one file for the next -- it is judged through a shared reference -- so a
+//! crash reproduces from its input alone. The file is whatever whoever was
+//! root on the machine wrote.
 
 use std::path::Path;
 
 use atomos_testkit::sealed::Resealer;
-use atomos_vault::sealing::{Verdict, VerificationKey, Verifier};
+use atomos_vault::sealing::{SealedSpans, Verdict, VerificationKey, Verifier};
 
 /// The key `journalctl --setup-keys` printed for the tests' journals,
 /// which seals nothing else.
@@ -41,18 +44,26 @@ fn made() -> (Verifier, Resealer) {
     (verifier, resealer)
 }
 
-/// One run: the bytes as a file put away, as they are and sealed again.
+/// One run: the bytes as a file put away, as they are and sealed again,
+/// and the two verdicts held to each other as files of one copy.
 fn exercise((verifier, resealer): &(Verifier, Resealer), data: &[u8]) {
-    let judged = |bytes: &[u8]| {
-        if let Verdict::Unverified(unverified) =
-            verifier.judged(Path::new("system@fuzzed.journal"), bytes)
-        {
-            let _ = unverified.to_string();
-        }
-    };
-    judged(data);
+    let judged = |bytes: &[u8]| verifier.judged(Path::new("system@fuzzed.journal"), bytes);
+    let mut verdicts = vec![judged(data)];
     if let Some(resealed) = resealer.resealed(data) {
-        judged(&resealed);
+        verdicts.push(judged(&resealed));
+    }
+    let spans = SealedSpans::of(&verdicts);
+    for verdict in &verdicts {
+        match verdict {
+            Verdict::Unverified(unverified) => {
+                let _ = unverified.to_string();
+            }
+            Verdict::Plain(proof) => {
+                let _ = spans.paused(proof);
+                let _ = spans.unmarked(proof);
+            }
+            _ => {}
+        }
     }
 }
 

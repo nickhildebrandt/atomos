@@ -12,8 +12,8 @@ mod common;
 
 use atomos_modulekit::rootfs::Rootfs;
 use atomos_modules::systemd::{
-    self, Backoff, Capability, Device, Kind, Mounting, Network, Recovery, Restart, Root, Service,
-    Succeeding, SystemCalls, User,
+    self, Backoff, Capability, DaemonSocket, Device, Kind, Mounting, Network, Recovery, Restart,
+    Root, Service, Succeeding, SystemCalls, User,
 };
 
 use common::units::{directives, plain, unit_of};
@@ -117,6 +117,120 @@ fn root_is_one_of_the_cases_argued_here_said_in_the_unit_and_never_a_name() {
             )),
             "{}",
             atomos_error::said(&refused)
+        );
+    }
+}
+
+#[test]
+fn root_reaches_one_named_socket_of_a_daemon_s_and_nothing_else_of_run() {
+    // §12b, decision 0255: a daemon that does what the unit is for for root
+    // alone -- journald rotating its file -- is reached by a unit of root's,
+    // over that one socket: its `/run` an empty directory of its own with
+    // the socket bound into it, so neither systemd's private socket nor the
+    // bus is there; a network namespace of its own, so no abstract socket of
+    // anybody's is either; local sockets and no other family.
+    let rooted = |kind: Kind| Service {
+        user: User::Root(Root::JournalPresentation),
+        kind,
+        restart: Restart::Never,
+        daemon_socket: Some(DaemonSocket::Journal),
+        ..plain().reaching(Network::Unix)
+    };
+    for kind in [Kind::Oneshot, Kind::Standing] {
+        let unit = unit_of(&rooted(kind));
+        let rendered = directives(&unit);
+        for (key, value) in [
+            ("User", "root"),
+            ("PrivatePIDs", "yes"),
+            ("PrivateNetwork", "yes"),
+            ("RestrictAddressFamilies", "AF_UNIX"),
+            (
+                "BindReadOnlyPaths",
+                "/run/systemd/journal/io.systemd.journal",
+            ),
+            ("NoNewPrivileges", "yes"),
+            ("ProtectSystem", "strict"),
+        ] {
+            assert_eq!(
+                rendered.get(key).map(String::as_str),
+                Some(value),
+                "{kind:?} {key}: {unit}"
+            );
+        }
+        // Beside the baseline's own `/dev/shm`, which systemd adds to it.
+        assert!(unit.contains("\nTemporaryFileSystem=/run\n"), "{unit}");
+        assert!(
+            unit.contains("\nTemporaryFileSystem=/dev/shm:mode=1777\n"),
+            "{unit}"
+        );
+        // Said where a reader of the unit finds it, with why.
+        assert!(
+            unit.contains(
+                "# Reaches /run/systemd/journal/io.systemd.journal alone: journald's varlink \
+                 socket, whose methods journald answers to root alone"
+            ),
+            "{unit}"
+        );
+        assert!(
+            unit.contains("# As root (§12b): this unit presents the journal's sealing key"),
+            "{unit}"
+        );
+    }
+    // No unit without the socket says it: `/run` is whole for every other.
+    let unit = unit_of(&plain().reaching(Network::Unix));
+    assert!(!unit.contains("TemporaryFileSystem=/run"), "{unit}");
+    assert!(!unit.contains("BindReadOnlyPaths="), "{unit}");
+    // Root with the socket and anything more is refused as root with a
+    // socket: another family, netlink, or a program that keeps running.
+    for (service, families) in [
+        (
+            Service {
+                network: Network::Internet,
+                ..rooted(Kind::Oneshot)
+            },
+            "AF_UNIX AF_INET AF_INET6",
+        ),
+        (
+            Service {
+                netlink: true,
+                ..rooted(Kind::Oneshot)
+            },
+            "AF_UNIX AF_NETLINK",
+        ),
+        (rooted(Kind::Simple), "AF_UNIX"),
+        (rooted(Kind::Held), "AF_UNIX"),
+    ] {
+        let refused = systemd::install(&mut Rootfs::new(), &service)
+            .expect_err("root with more than its socket")
+            .to_string();
+        assert!(
+            refused.contains(&format!(
+                "it runs as root and may open sockets ({families})"
+            )),
+            "{refused}"
+        );
+    }
+    // The socket given to anybody but root that reaches local sockets is
+    // refused: an account reaches what its own groups grant it.
+    for service in [
+        Service {
+            daemon_socket: Some(DaemonSocket::Journal),
+            ..plain().reaching(Network::Unix)
+        },
+        Service {
+            network: Network::None,
+            ..rooted(Kind::Oneshot)
+        },
+    ] {
+        let refused = systemd::install(&mut Rootfs::new(), &service)
+            .expect_err("a daemon's socket given where it may not be")
+            .to_string();
+        assert!(
+            refused.contains(
+                "it is given a daemon's socket, which only a unit of root's that reaches local \
+                 sockets is"
+            ),
+            "{refused}"
         );
     }
 }

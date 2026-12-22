@@ -9,12 +9,13 @@
 //! memory there -- and nowhere but in memory where there is not; and that
 //! nothing is handed to a syslog daemon there is none of.
 //!
-//! Where the journal is kept, it is sealed (Q-439): every file of the
-//! machine's journal carries journald's seal, the sealing key is root's
-//! alone, and the escrow of the key that verifies it lies beside it. That
-//! the seal holds against a changed file is asked by an administrator with
-//! the escrowed key, off the machine: the acceptance test does so, and
-//! breaks it with a byte flipped in a file sealed before.
+//! Where the journal is kept, it is sealed (Q-439, decision 0255): from the
+//! moment the clock is trusted every file journald begins carries its seal,
+//! the sealing key is root's alone, and the escrow of the key that verifies
+//! it lies beside it. That the seal holds against a changed file is asked by
+//! an administrator with the escrowed key, off the machine: the acceptance
+//! test does so across reboots with a wrong clock, and breaks it with a byte
+//! flipped in a file sealed before.
 //!
 //! What is asked of systemd's own view of the configuration rather than of
 //! journald: how long, and how much. journald does not report how long it
@@ -28,7 +29,7 @@ use super::{Breaker, Check, Expectation, Level, Origin, Why, answers, quoted};
 use crate::schema::Config;
 use crate::schema::backup::DATASETS;
 use crate::schema::journal::{
-    DATASET, DIRECTORY, SEALING_DATASET, SEALING_DIRECTORY, for_journald,
+    DATASET, DIRECTORY, PRESENTED, SEALING_DATASET, SEALING_DIRECTORY, for_journald,
 };
 use crate::schema::storage::dataset;
 
@@ -268,6 +269,7 @@ fn where_kept(config: &Config) -> Vec<Expectation> {
         },
     });
     out.push(sealed(config, on_the_pool.clone()));
+    out.push(one_file(config, on_the_pool.clone()));
     out.push(never_snapshotted(
         config,
         &pool.name.value,
@@ -313,43 +315,36 @@ fn boot_kept(origin: Origin) -> Expectation {
 /// The machine's own journal directory, as a script on it names it.
 const OWN: &str = "/var/log/journal/$(cat /etc/machine-id)";
 
-/// A script that fails unless every file of the machine's journal carries
-/// journald's continuous seal ([`CONTINUOUS`]: the one IACR ePrint
-/// 2023/867's correction verifies) -- and, where `else_remove`, takes away
-/// each that does not rather than failing.
-fn every_file_sealed(else_remove: bool) -> String {
-    let otherwise = if else_remove {
-        "rm \"$file\""
-    } else {
-        "exit 1"
-    };
-    format!(
-        "for file in {OWN}/*.journal; do journalctl --header --file=\"$file\" \
-         | grep -Eq '^Compatible flags:.* {CONTINUOUS}( |$)' || {otherwise}; done"
-    )
-}
-
-/// The journal sealed (Q-439, decision 0083): its sealing key root's alone,
-/// kept in its own dataset and linked from where journald reads it, the
-/// escrow of its verification key beside the journal, and every file of it
-/// sealed continuously. That nothing copies the key is
-/// [`never_snapshotted`]'s. Broken by journald told not to seal and a file begun without it;
-/// mended by journald sealing again and the file that is not taken away.
-/// Where the machine does not seal its journal, said to be not built, and
-/// why.
+/// The journal sealed (Q-439, decisions 0083 and 0255): its sealing key
+/// root's alone, kept in its own dataset; the link journald reads it through
+/// leading there by way of [`PRESENTED`], which is there only while the
+/// clock is trusted; the escrow of its verification key beside the journal;
+/// and the file journald writes now sealed continuously ([`CONTINUOUS`]: the
+/// one IACR ePrint 2023/867's correction verifies). Each boot's first file,
+/// written before the clock is trusted, is not sealed, and a file sealed
+/// before is never reopened: that the sealed files verify, and that a
+/// changed one does not, is asked by an administrator with the escrowed key,
+/// off the machine. That nothing copies the key is [`never_snapshotted`]'s.
+/// Broken by journald told not to seal and restarted, which has the unit
+/// that presents the key begin a file without it; mended by journald
+/// sealing again and restarted. Where the machine does not seal its
+/// journal, said to be not built, and why.
 fn sealed(config: &Config, origin: Origin) -> Expectation {
-    let restarted = "systemctl restart systemd-journald && journalctl --rotate";
     let broken = "/run/systemd/journald.conf.d/zz-atomos-broken.conf";
+    let kept = format!("{SEALING_DIRECTORY}/{SEALING_KEY}");
     let check = Check::CommandSucceeds {
         argv: vec![
             "sh".to_owned(),
             "-c".to_owned(),
             format!(
-                "test \"$(readlink {OWN}/{SEALING_KEY})\" = {kept} && \
+                "test \"$(readlink {OWN}/{SEALING_KEY})\" = {presented} && \
+                 test \"$(readlink {presented})\" = {kept} && \
                  test \"$(stat -c %a:%U {kept})\" = 600:root && \
-                 head -n 1 {OWN}/{ESCROW} | grep -qx 'atomos project vault' && {}",
-                every_file_sealed(false),
-                kept = quoted(&format!("{SEALING_DIRECTORY}/{SEALING_KEY}")),
+                 head -n 1 {OWN}/{ESCROW} | grep -qx 'atomos project vault' && \
+                 journalctl --header --file={OWN}/system.journal \
+                 | grep -Eq '^Compatible flags:.* {CONTINUOUS}( |$)'",
+                presented = quoted(&format!("{PRESENTED}/{SEALING_KEY}")),
+                kept = quoted(&kept),
             ),
         ],
     };
@@ -365,13 +360,37 @@ fn sealed(config: &Config, origin: Origin) -> Expectation {
         breaker: Breaker::Commands {
             breaks: format!(
                 "mkdir -p /run/systemd/journald.conf.d && printf %s {} > {broken} && \
-                 {restarted}",
+                 systemctl restart systemd-journald",
                 quoted("[Journal]\nSeal=no\n")
             ),
-            mends: format!("rm {broken} && {restarted} && {}", every_file_sealed(true)),
+            mends: format!("rm {broken} && systemctl restart systemd-journald"),
         },
         id: "journal:sealed".to_owned(),
         level: Level::Three,
+        origin,
+        check,
+    }
+}
+
+/// One sealed file for everybody where the journal is sealed (decision
+/// 0255): `SplitMode=none` in effect, so that journald keeps no file of a
+/// person's, which would share the sealing key's state with the machine's
+/// and fail. Broken by splitting by user again; where the machine does not
+/// seal its journal, said to be not built, and why.
+fn one_file(config: &Config, origin: Origin) -> Expectation {
+    let check = is("SplitMode", "none");
+    let check = if config.seals_its_journal() {
+        check
+    } else {
+        Check::Unbuilt {
+            why: unsealed(config).to_owned(),
+            claim: Box::new(check),
+        }
+    };
+    Expectation {
+        breaker: set("SplitMode", "uid"),
+        id: "journal:one_file".to_owned(),
+        level: Level::Two,
         origin,
         check,
     }

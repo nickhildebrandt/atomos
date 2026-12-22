@@ -97,7 +97,7 @@ use acceptance::login::{
 };
 use acceptance::manual::every_page_followed;
 use acceptance::pooled::{
-    loads_the_openzfs_its_build_signed, seals_its_journal_against_a_changed_file,
+    loads_the_openzfs_its_build_signed, seals_its_journal_from_the_trusted_clock_across_boots,
 };
 use acceptance::portal::only_the_portal_takes_a_picture;
 use acceptance::prober::{
@@ -1648,19 +1648,19 @@ fn a_machine_with_a_pool_loads_the_openzfs_its_build_signed() {
 }
 
 #[test]
-fn a_machine_with_a_pool_seals_its_journal_and_a_changed_file_fails_its_verification() {
-    // Q-439, decision 0083: the journal kept on the pool sealed from its
-    // first file, the verification key escrowed to the project's
-    // administrator at the first start and nowhere else on the machine,
-    // held to the SHA-256 its console showed, opened off it with the
-    // administrator's key, and every file verified with it by journalctl on
-    // the machine -- the oracle -- sealed to its last entry and continuously,
-    // until an entry's time is a microsecond off, which the seal alone
-    // notices, or the key is another pair's. And a copy of the journal
-    // verified off the machine by `atomos journal verify` itself (decisions
-    // 0093 and 0095), the file journald writes proved to its last seal, and
-    // a changed copy failing it, whatever it is named.
-    seals_its_journal_against_a_changed_file(&workspace("built-sealed"));
+fn a_machine_with_a_pool_seals_its_journal_across_boots_and_a_changed_file_fails() {
+    // Q-439, decisions 0083 and 0255: the journal kept on the pool sealed
+    // from the moment the clock is trusted, across three boots with the
+    // clock wrong at two; a person's lines in the one sealed file; the
+    // escrow held to the SHA-256 its console showed and opened off the
+    // machine; every file verified by journalctl on the machine -- the
+    // oracle -- and by `atomos journal verify` off it (decisions 0093 and
+    // 0095), each sealed one to its end and each boot's file with no seal
+    // at its edge; an entry's time a microsecond off, or another pair's
+    // key, failing; journald restarted while it seals, a pause the command
+    // line names; sealed files taken away, unmarked edges; and the clock
+    // stepped back, an older entry after a newer tag.
+    seals_its_journal_from_the_trusted_clock_across_boots(&workspace("built-sealed"));
 }
 
 // --- atomos test ------------------------------------------------------------

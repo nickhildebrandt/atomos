@@ -5142,15 +5142,38 @@ must own what it leaves runs as a service account of its own, made through
 the `account` module — the backup's restore as `atomos-restore`. **Root is
 only ever without a network**: where there is no other way, a service runs as
 root, and that is a **case**, never a name — a closed list in the unit
-module, each argued there and said in the unit it writes: today two, what
-makes a pool or a dataset, and what makes the journal's sealing key, which
-journald reads and nobody else may (Q-439). Root adds
+module, each argued there and said in the unit it writes: what makes a pool
+or a dataset, what makes the journal's sealing key, which journald reads and
+nobody else may (Q-439), what keeps the SSH host key sealed to the TPM, and
+what presents the journal's sealing key to journald once the clock is
+trusted (decision 0255). Root adds
 ownership and nothing else; its powers stay the capabilities it is granted,
 under the whole baseline, and it opens no socket of any family
-(`RestrictAddressFamilies=none`). systemd and D-Bus take any process of
-root's that reaches them for an administrator, whatever its capabilities,
-and the keyring takes a process of root's in a unit for systemd setting
-that unit's credentials up. **Root signals nobody**: each process of a unit
+(`RestrictAddressFamilies=none`) but the one daemon's socket below.
+systemd and D-Bus take any process of root's that reaches them for an
+administrator, whatever its capabilities, and the keyring takes a process of root's in a unit for systemd setting
+that unit's credentials up.
+
+**Root reaches one daemon's socket where the daemon does the unit's work
+for root alone** (decision 0255): a unit of root's that runs to its end may
+reach exactly one named local socket of a system daemon whose interface
+restricts the operation to root -- journald's varlink socket, whose
+`Rotate` and `FlushToVar` systemd 257 answers to root alone
+(`SD_VARLINK_SERVER_ROOT_ONLY`), so no account of the unit's own could ask
+it. Its `/run` is an empty directory of its own (`TemporaryFileSystem=/run`)
+with that one socket bound in read-only and its own runtime directory beside
+it, so neither systemd's private socket nor the bus is there to reach; it
+has a network namespace of its own (`PrivateNetwork=yes`), so no abstract
+socket of anybody's is either; it reaches local sockets and no other family
+(`RestrictAddressFamilies=AF_UNIX`); and the rest of the baseline stays
+whole. A path socket elsewhere in its file system view -- the baseline
+leaves most of it read-only, not hidden -- is what the address family
+alone does not close; a daemon there that takes root for an administrator
+is no case of this list. The sockets are a closed list in the unit module
+(`DaemonSocket`), each named and argued there and said in the unit; a
+second use names its socket there or is refused. Today one: journald's.
+
+**Root signals nobody**: each process of a unit
 of root's is the first of a PID namespace of its own (`PrivatePIDs=yes`),
 since `kill(2)` lets root signal every process of root's -- the keyring and
 PID 1 among them -- capability or none; so root runs only what runs to its
@@ -5163,7 +5186,9 @@ for. A unit of root's that needs the machine's process numbers says why
 existence (§5a), and a service account made through it has no shell, no home and
 a group of its own by construction. A test asserts each of the six, because a
 pattern nobody checks is a habit. The unit module refuses `root` or `0` as a
-named user; root with a socket of any family; a user of the moment that
+named user; root with a socket of any family but its one daemon's socket of
+the closed list, and that socket given to any unit but one of root's that
+reaches local sockets and runs to its end; a user of the moment that
 reaches ZFS or may write a path beside its own directories without its
 declaration; and, as a second guard whatever it declares, one whose commands
 — or a script of atomos's own the same step wrote — run `zpool create` or

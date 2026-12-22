@@ -6,7 +6,8 @@ the journalctl half of [0093](0093-journal-verification-off-the-machine.md);
 amended the same day after its review: every file verified to its last
 seal, the entries after it said apart; amended again the same day by the
 coordinator: a file not proved to its end leaves the verification
-incomplete, with an exit code of its own
+incomplete, with an exit code of its own; amended 2026-12-22: a file
+journald wrote with no seal is held to the sealed span of each boot
 **Paragraphs:** §3, §4 (its one exception for an audited port), §7, §15.14
 
 ## Context
@@ -87,9 +88,10 @@ code, held to systemd's own answers.
   `SystemMaxFileSize`, a pool at `SystemKeepFree`), and what an intruder who
   cut seals away leaves -- not proved to its end, on a row of its own, which
   leaves the verification incomplete. A file that is no journal file
-  systemd 257 reads, one that carries no seal, one not sealed continuously
-  and one whose verification fails are each said why, each on a row of
-  its own, and fail the command. 0093's excuse of a file by its active name is gone: a file's
+  systemd 257 reads, one not sealed continuously and one whose
+  verification fails are each said why, each on a row of its own, and
+  fail the command; a file that carries no seal did too, until the
+  amendment of 2026-12-22 below. 0093's excuse of a file by its active name is gone: a file's
   name and state are outside its seal and decide only how its unsealed
   entries are said.
 - **A file journald was still writing** -- any state but `ARCHIVED` -- is
@@ -124,6 +126,45 @@ code, held to systemd's own answers.
   A file cut back to an earlier seal leaves one before the next file, as
   does a file journald vacuumed or one left out of the copy: a gap is said,
   and does not fail the command, since nothing in the copy tells which.
+- **Files with no seal, and the sealed span of a boot** (amended
+  2026-12-22). journald holds each boot in `/run` first and copies it to
+  the pool, and systemd 257 copies those entries without seals; reopening
+  a sealed file breaks it. So atomos presents journald the sealing key
+  only from `time-sync.target` until the machine stops, and at either end
+  `journalctl --rotate` begins a new file: every boot leaves one file
+  journald wrote with no seal at all -- its header without `SEALED` --
+  holding the previous boot's shutdown after its key was withdrawn and
+  this boot's start until its clock was trusted. Such a file, its
+  structure verified, is no longer refused but given a verdict of its own,
+  `Plain`, which proves nothing of its entries and records them boot by
+  boot (`Proof::boots`: each boot's first and last sequence number and
+  how many, from the boot ID every entry carries). The copy decides what
+  it is (`sealing::SealedSpans`): a boot's **sealed span** is the lowest
+  and the highest number, in its sequence, of the boot's entries in the
+  files whose seals hold -- `Sealed`, `Active` and `Unsealed`, their
+  entries after the last seal counted, since journald wrote those while
+  it held the key. A file with no seal whose entries of each boot lie
+  wholly below that span, where the span holds the start line the unit
+  that presents the key logs, sealed, or wholly above it, where it holds
+  the end line (decision 0255; `sealing::Marker`, known only under the
+  unit's `_SYSTEMD_UNIT`, which journald sets), is at a boot's edge:
+  listed with what it holds, and the copy is still proved. Where the span
+  holds no line of that side, the sealed files that held it are missing --
+  deleted and written again with no seal, or left out of the copy -- and
+  the copy fails (4, `SealedSpans::unmarked`). One whose entries of a boot reach into the
+  span -- an entry inside it, or entries on both sides of it in one file
+  -- was written while sealing paused in the middle of a boot: journald
+  restarted by an administrator, or the key withdrawn by an intruder,
+  which nothing in the copy tells apart. Each such pause is named with its
+  boot and its numbers, and leaves the verification incomplete (3); so does
+  every file with no seal that holds a boot no sealed entry of the copy
+  holds, since nothing proves any of that boot. Files with no seal hold
+  their numbers for the gaps as any other file does. What the rule cannot
+  see: the sealed files deleted on the far side of a pause the boot
+  already has, whose sealed file after it holds a start line of its own
+  (decision 0255 names the complete answer, numbered lines), and entries
+  cut from the edge files themselves, which nothing seals; the gaps
+  between files still show a file taken out.
 - **The copy is untrusted.** A file is read only as a regular file, never
   through a link, and never above 4 GiB, all that journald's compact format
   addresses; the escrow never above 1 MiB.

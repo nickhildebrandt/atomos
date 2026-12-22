@@ -10968,6 +10968,11 @@ oracle_groups() {
         # key an administrator opens, and refused by both once a sealed file
         # is changed (Q-439).
         "atomos-keyring:journalctl /usr/lib/systemd/systemd-journald unshare:journalctl_"
+        # The journal sealed only while its key is presented, through three
+        # boots of a journald of its own, verifying; and the control, the key
+        # presented all along, failing where systemd copies and reopens
+        # (decision 0255).
+        "atomos-keyring:journalctl systemd-cat /usr/lib/systemd/systemd-journald unshare:a_journal_sealed_"
         # atomos's own verifier of a sealed journal held to journalctl's
         # over every file journald seals and every change to one (decision
         # 0095).

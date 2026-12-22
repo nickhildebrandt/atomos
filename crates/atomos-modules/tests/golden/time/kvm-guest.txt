@@ -97,6 +97,62 @@ DevicePolicy=closed
 [Install]
 WantedBy=chrony.service
 == /etc/systemd/system/boot-complete.target.requires/chrony.service  link to /usr/lib/systemd/system/chrony.service, 0777, 0:0
+== /etc/systemd/system/chrony-wait.service.d/20-atomos-socket.conf  file, 0644, 0:0
+# Written by atomos: what this image changes of chrony-wait.service.
+# Changes here are replaced on the next build; change the configuration instead.
+# Whatever orders itself after time-sync.target waits for chrony to set the
+# clock (decision 0255). chronyd opens no command port here (cmdport 0), and
+# its Unix socket is root's and _chrony's alone: the wait asks over the
+# socket, as _chrony.
+[Service]
+DynamicUser=no
+User=_chrony
+Group=_chrony
+ExecStart=
+ExecStart=/usr/bin/chronyc -n waitsync 0 0.1 0.0 1
+== /etc/systemd/system/chrony-wait.service.d/90-atomos-hardening.conf  file, 0644, 0:0
+# Written by atomos: the hardening of chrony-wait.service (Q-091).
+# Changes here are replaced on the next build; change the configuration instead.
+[Service]
+# chrony-wait asks chrony whether the clock is set, over chrony's Unix socket as
+# _chrony: it binds its own end in /run/chrony, and opens nothing else.
+#
+# The unit is not atomos's -- a package's, or a generator's; this is the baseline
+# every unit of atomos's carries (§12), and what this daemon is granted on top of it.
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=disconnected
+TemporaryFileSystem=/dev/shm:mode=1777
+ProtectProc=invisible
+ProcSubset=pid
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RemoveIPC=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=
+SystemCallArchitectures=native
+SystemCallFilter=
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+MemoryDenyWriteExecute=yes
+UMask=0077
+DevicePolicy=closed
+RestrictAddressFamilies=
+RestrictAddressFamilies=AF_UNIX
+CapabilityBoundingSet=
+CapabilityBoundingSet=
+ReadWritePaths=
+ReadWritePaths=/run/chrony
+DeviceAllow=
+PrivateDevices=yes
 == /etc/systemd/system/chrony.service.d/10-atomos-boot-check.conf  file, 0644, 0:0
 # Written by atomos: chrony.service, a check boot-complete.target is ordered after.
 # Changes here are replaced on the next build; change the configuration instead.
@@ -159,6 +215,7 @@ DeviceAllow=char-rtc rw
 DeviceAllow=char-ptp r
 # Lifted from the baseline: ProtectClock, because setting the clock is what chrony is for.
 == /etc/systemd/system/chrony.service.wants/atomos-ptp-kvm.service  link to ../atomos-ptp-kvm.service, 0777, 0:0
+== /etc/systemd/system/chronyd.service  link to /usr/lib/systemd/system/chrony.service, 0777, 0:0
 == /etc/systemd/system/modprobe@ptp_kvm.service.d/10-atomos.conf  file, 0644, 0:0
 # Written by atomos: the conditions of modprobe@ptp_kvm.service.
 # Changes here are replaced on the next build; change the configuration instead.
@@ -172,4 +229,5 @@ DeviceAllow=char-ptp r
 ConditionPathExists=
 ConditionCapability=CAP_SYS_MODULE
 ConditionVirtualization=kvm
+== /etc/systemd/system/multi-user.target.wants/chrony-wait.service  link to /usr/lib/systemd/system/chrony-wait.service, 0777, 0:0
 == /etc/systemd/system/multi-user.target.wants/chrony.service  link to /usr/lib/systemd/system/chrony.service, 0777, 0:0

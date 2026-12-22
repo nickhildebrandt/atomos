@@ -51,16 +51,67 @@ systemd 255 corrected a weakness in how the seals were checked (IACR ePrint
 
 {{#diagram sealed-journals}}
 
-At the machine's first start, before journald writes its first file to the
-pool, a unit of atomos runs `journalctl --setup-keys`. The verification key
+At the machine's first start, once its clock is trusted, a unit of atomos
+runs `journalctl --setup-keys`. The verification key
 goes through a pipe to `atomos-keyring escrow`. The keyring first moves the
 sealing key into a place of its own, readable by root alone, where nothing
 snapshots it or backs it up (see below), and leaves a link where journald
-looks for it. Then it encrypts the verification key to every administrator
+looks for it -- a link that leads to the key only while it is presented
+(see the next section). Then it encrypts the verification key to every administrator
 of the project and to the recovery key, in the same way the project's vault
 is encrypted, writes the result -- the escrow -- next to the journal, and
 wipes the key from memory. The key is never written to any disk in the
 clear. Last, it says the escrow's SHA-256 on the machine's console.
+
+### The seal begins once the clock is trusted
+
+journald seals a file only if it can read the sealing key when it begins
+that file, and two things systemd does decide when that may be:
+
+- **At boot, journald holds the journal in memory** until the pool is
+  ready, and then copies it there. The copy carries no seals. A file sealed
+  before the copy would hold entries older than its first seal and fail its
+  verification -- measured on Debian 13, at every boot.
+- **journald opens again, at the next boot, the file it closed at the
+  last.** A sealed file it opened again would carry a second seal of the
+  same minute and fail its verification too.
+
+So the key is presented to journald only from the moment the machine's time
+service says it has set the clock (`time-sync.target`) until the machine
+stops. The time service atomos ships today, chrony, says so through its own
+unit for it, `chrony-wait`, which waits for chrony's first setting of the
+clock -- three minutes at most. Then a unit of atomos links the key where
+journald looks for it and has journald begin a new file, which journald
+seals; before the machine stops, it takes the link away and has journald
+begin a file again, without the seal. Every sealed file is one journald
+began, and journald never opens one again. A clock that was wrong at boot
+is put right before the first seal wherever the time service reaches a
+server within that wait, so no seal is made with a wrong time.
+
+The unit says each end in the sealed file itself: a line as the key is
+presented, and another as it is about to be withdrawn, both sealed, and
+both recorded by journald under the unit's own name, which no other
+process can give a line.
+
+Each boot therefore leaves one file with no seal: the end of the previous
+boot, after the key was taken away, and the start of this one, until the
+clock was trusted. Nothing proves those entries, and the check says so --
+by file and by boot. It also holds the file against the sealed files around
+it: entries of a boot that lie inside the stretch its sealed files cover
+mean sealing paused in the middle of the boot, and a boot no sealed file
+holds at all means nothing of it is proved -- its clock never trusted, or
+its sealed files missing -- and the check says that the copy is
+incomplete. Entries before the stretch stand only where the sealed files
+hold the line that began the boot's sealing, and entries after it only
+where they hold the line that ended it. Where that line is missing, so are
+the sealed files that held it: somebody deleted them and wrote a file with
+no seal in their place, or the copy left them out -- and the check fails
+the copy.
+
+The unit that presents the key is one of root's: journald begins a new file
+only when root asks. It reaches journald's own socket and nothing else --
+its view of `/run` holds that one socket and its own directory, and it has
+no network.
 
 ### The sealing key is kept where no copy is made
 
@@ -126,21 +177,31 @@ machine:
   command takes a copy of the journal's directory and the escrow's recorded
   SHA-256, and checks every file itself; the section below explains it.
 - **In atomos's own tests.** The test that boots a machine with a pool
-  takes the escrow's SHA-256 from the machine's console, opens the escrow
-  with the test project's administrator key and checks every file. Then it
+  starts it three times more, the clock ten minutes behind at the first and
+  ten minutes ahead at the second. It takes the escrow's SHA-256 from the
+  machine's console, opens the escrow with the test project's administrator
+  key and checks every file: each sealed one to its end, and each boot's
+  file with no seal intact. Then it
   changes, in a copy of a file, the last digit of one entry's time by a
   microsecond -- a change only the seal can notice, since the file's own
   checksums do not cover it -- and shows that the check fails at the seal;
-  and it shows that a key of another pair fails every file. Last, it
+  and it shows that a key of another pair fails every file. Then it
   copies the journal's directory off the machine and checks the copy with
   `atomos journal verify`, and a copy holding the changed file fails it.
+  It restarts journald while it seals, and the check names the pause.
+  It plays the intruder who deletes the sealed files: a copy without them,
+  the files with no seal left in front of the file still written, fails.
+  Last, it sets the clock ten minutes back while journald seals, and both
+  `journalctl` and `atomos journal verify` fail the file written after.
 
 `journalctl --verify` alone is not yet proof that a file is sealed: it also
 passes a file that carries no seal at all, and one whose last entries came
-after its last seal. So atomos holds each file to two more things: it is
-sealed up to its last object, and its header says it was sealed without a
-gap from its first entry on (the flag `SEALED_CONTINUOUS`, which systemd's
-correction of 2023 needs).
+after its last seal. So atomos holds each sealed file to two more things: it
+is sealed up to its last object, and its header says it was sealed without
+a gap from its first entry on (the flag `SEALED_CONTINUOUS`, which systemd's
+correction of 2023 needs). A file with no seal at all is checked for what
+it is -- intact, proved by nothing -- and held against the sealed files
+around it, as the previous section says.
 
 ## Verifying a copy with atomos journal verify
 
@@ -320,10 +381,10 @@ outcome apart.
 
 | Exit | Conclusion | Where |
 | --- | --- | --- |
-| 0 | Proved | Every file is sealed to its end, empty, or the file journald still writes, proved to its last seal. |
-| 3 | Incomplete | No file failed and none was left unread, but a file journald no longer writes holds entries after its last seal -- its final seal missed, the machine stopped, a file journald set aside as `.journal~` -- or no entry of the copy was proved at all. |
+| 0 | Proved | Every file with a seal is sealed to its end, empty, or the file journald still writes, proved to its last seal, and every file with no seal lies at a boot's edge, beside the line that began or ended the boot's sealing. |
+| 3 | Incomplete | No file failed and none was left unread, but a file journald no longer writes holds entries after its last seal -- its final seal missed, the machine stopped, a file journald set aside as `.journal~` -- a file with no seal holds entries inside the span a boot's sealed files cover, or of a boot no sealed file holds, where sealing paused, or no entry of the copy was proved at all. |
 | 1 | Not read | A file could not be read, and nothing is said of it. |
-| 4 | Failed | A file failed its verification, carries no seal or none continuously, or is no journal file. |
+| 4 | Failed | A file failed its verification, is not sealed continuously, or is no journal file -- or a file with no seal lies beside a boot's sealed files that hold no line beginning, or ending, the boot's sealing on its side, so the sealed files that held it are missing. |
 
 *Incomplete* is never a pass and never a failure. Every seal of the file
 holds, so what the seals cover is proved; the entries after the last seal
@@ -384,6 +445,50 @@ sealed. It does not prove more than that:
   holds. It keeps its journal unsealed until the escrow is taken away and a
   new pair is made -- and the claim `journal:sealed` says so at every
   start.
+- What a boot writes before its clock is trusted, and after its key is
+  taken away as it stops, is in a file with no seal. An intruder who takes
+  the key away near the end of a boot leaves a file that reads like that
+  boot's stop: the unit says the end as it withdraws the key, whoever
+  stops it.
+- An intruder who deletes the sealed files of a boot from its start up to
+  a pause the boot already has -- journald restarted in the middle of it --
+  is not caught by the lines: the sealed file after the pause holds a start
+  line of its own. The pause still leaves the copy incomplete. Numbering
+  the lines, so that a missing one is counted, would close this; it is not
+  built.
+- The trusted clock is only as good as the wait for it. A machine whose
+  time service reaches no server within its three minutes seals from the
+  clock it has. And the seal rests on the time service never stepping the
+  clock back once it has set it: a clock stepped back after the seal began
+  makes journald write entries older than its newest seal, and that file
+  fails its verification -- caught, not accepted, but a failure all the
+  same. atomos's own time service is to slew only after its first setting
+  of the clock; chrony, as shipped today, may still step in its second or
+  third update.
+- A machine stopped without stopping its services (`systemctl reboot
+  --force`) leaves its sealed file closed but never put away. journald
+  cannot open it again without the key, so it keeps the boot in memory
+  until the key is presented, then writes it there -- nothing is lost --
+  and that file fails its verification where journald sealed one minute a
+  second time. A power loss leaves the file unfinished, and journald sets
+  it aside unopened.
+- systemd writes a file's last seal when it puts the file away, and again
+  when it closes it. The second fails once the file is put away, but
+  succeeds -- two seals of one minute -- if journald closes the file before
+  it has finished putting it away: when journald stops, puts away another
+  file or opens a new one at that moment. atomos has journald write
+  everything to disk after it puts away the sealed file as the machine
+  stops, before journald itself may stop, which closed that window in
+  every test; a file journald puts away of its own accord, when it grows
+  too large, is not covered.
+- A sealed machine keeps one journal for everybody. journald would keep a
+  file for each person who logs in and seal it with the same running key
+  as the machine's file; while the person's file sits idle, the machine's
+  steps the key forward, and the person's next seal no longer matches --
+  measured on Debian 13, such a file fails its verification. So no such
+  file is kept, and a person who is not an administrator cannot read even
+  their own entries on a sealed machine; root and the administrators read
+  the journal.
 - The journal is still on the machine. A copy sent off the machine as each
   line is written is stronger evidence, because an intruder never reaches it.
 

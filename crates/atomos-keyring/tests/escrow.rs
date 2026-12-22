@@ -11,6 +11,7 @@ use std::process::{Command, Output};
 
 use atomos_testkit::run::Run;
 use atomos_testkit::sealed::{self, Said};
+use atomos_testkit::timeout::Timeout;
 use atomos_vault::administrator::PrivateKey;
 use atomos_vault::sealing::{self, ESCROW, SEALING_KEY, Unverified, Verdict};
 
@@ -79,6 +80,10 @@ fn recorded(said: &str) -> String {
         )
 }
 
+/// Where the tests' journald finds the sealing key while the journal is
+/// sealed, as the machine's does at `/run/atomos-journal-sealing`.
+const PRESENTED: &str = "/run/atomos-journal-sealing";
+
 /// What the program says and does, `input` on its standard input.
 fn escrowed(recipients: &Path, journal: &Path, sealing: &Path, input: &str) -> Output {
     Run::new(env!("CARGO_BIN_EXE_atomos-keyring"))
@@ -87,6 +92,7 @@ fn escrowed(recipients: &Path, journal: &Path, sealing: &Path, input: &str) -> O
             recipients.as_os_str(),
             journal.as_os_str(),
             sealing.as_os_str(),
+            PRESENTED.as_ref(),
         ])
         .stdin(input)
         .output()
@@ -117,6 +123,9 @@ fn the_program_escrows_what_it_reads_and_says_so_at_the_journal_s_notice_level()
         said.starts_with("<5>atomos-keyring: the journal is sealed, an epoch every 900 s")
             && said.contains("to 1 of the project's keys")
             && said.contains(&format!("kept at {}", sealing.join(SEALING_KEY).display()))
+            && said.contains(&format!(
+                "journald finds it at {PRESENTED}/fss once the clock"
+            ))
             && said.contains("Record the SHA-256"),
         "{said}"
     );
@@ -132,7 +141,10 @@ fn the_program_escrows_what_it_reads_and_says_so_at_the_journal_s_notice_level()
         PRINTED.trim_end()
     );
     assert!(sealing.join(SEALING_KEY).is_file());
-    assert!(journal.join(SEALING_KEY).is_symlink());
+    assert_eq!(
+        std::fs::read_link(journal.join(SEALING_KEY)).expect("a link"),
+        Path::new(PRESENTED).join(SEALING_KEY)
+    );
 }
 
 #[test]
@@ -199,7 +211,8 @@ fn whatever_fails_all_that_was_made_is_taken_away() {
 #[test]
 fn an_escrow_short_of_its_directories_is_no_escrow_and_opens_no_vault() {
     // `escrow` with its recipients and the journal's directory alone -- no
-    // directory for the sealing key -- is no escrow: nothing is read, made
+    // directory for the sealing key, and none it is presented through -- is
+    // no escrow: nothing is read, made
     // or taken away, and the program is the keyring it otherwise is, which
     // with no vault stops at once, saying why.
     assert!(
@@ -235,7 +248,7 @@ fn an_escrow_short_of_its_directories_is_no_escrow_and_opens_no_vault() {
 /// PID namespace of its own, `/run`, `/etc/systemd` and `/var/log` its own
 /// -- `/var/log/journal` the test's `journal` -- and `program`,
 /// `recipients` and the sealing key's directory `sealing` named to it as
-/// `$1`, `$2` and `$4`.
+/// `$1`, `$2` and `$4`; [`PRESENTED`] is in its `/run`.
 fn in_a_namespace(
     journal: &Path,
     sealing: &Path,
@@ -244,8 +257,10 @@ fn in_a_namespace(
     script: &str,
 ) -> Output {
     // The keyring the script starts is the workspace's: run to its end
-    // within a bound of its own time (§5d rule 35).
+    // within a bound of its own time (§5d rule 35) -- the boots of
+    // [`three_boots`], a second an epoch, take some forty seconds.
     Run::new("unshare")
+        .timeout(Timeout::Start)
         .args([
             "--map-root-user",
             "--mount",
@@ -314,7 +329,9 @@ fn journalctl_and_atomos_verify_a_journal_sealed_with_the_escrowed_key_and_fail_
         &recipients,
         "set -o pipefail; directory=/var/log/journal/$(cat /etc/machine-id); \
          mkdir -p \"$directory\"; \
-         journalctl --setup-keys --force --interval=1s | \"$1\" escrow \"$2\" \"$directory\" \"$4\"; \
+         journalctl --setup-keys --force --interval=1s | \"$1\" escrow \"$2\" \"$directory\" \"$4\" \
+           /run/atomos-journal-sealing; \
+         mkdir /run/atomos-journal-sealing; ln -s \"$4/fss\" /run/atomos-journal-sealing/fss; \
          mkdir /etc/systemd/journald.conf.d; \
          printf '[Journal]\\nStorage=persistent\\nSeal=yes\\n' \
            > /etc/systemd/journald.conf.d/atomos.conf; \
@@ -324,7 +341,8 @@ fn journalctl_and_atomos_verify_a_journal_sealed_with_the_escrowed_key_and_fail_
            sleep 1; done; \
          journalctl --sync; journalctl --rotate; echo after | systemd-cat -t atomos; \
          journalctl --sync; kill $journald; wait $journald || true; \
-         stat -c '%a %U' \"$4/fss\"; readlink \"$directory/fss\"",
+         stat -c '%a %U' \"$4/fss\"; readlink \"$directory/fss\"; \
+         readlink /run/atomos-journal-sealing/fss",
     );
     let said = format!(
         "{}{}",
@@ -342,8 +360,11 @@ fn journalctl_and_atomos_verify_a_journal_sealed_with_the_escrowed_key_and_fail_
     );
     assert!(
         said.lines()
-            .any(|line| Path::new(line) == sealing.join(SEALING_KEY)),
-        "journald did not read the sealing key through its link:\n{said}"
+            .any(|line| Path::new(line) == Path::new(PRESENTED).join(SEALING_KEY))
+            && said
+                .lines()
+                .any(|line| Path::new(line) == sealing.join(SEALING_KEY)),
+        "journald did not read the sealing key through its links:\n{said}"
     );
 
     // Off the machine: the escrow held to the SHA-256 the console showed,
@@ -482,4 +503,228 @@ fn journal_files(machine: &Path) -> Vec<PathBuf> {
         .collect();
     files.sort();
     files
+}
+
+/// The machine's journal across boots, as the journal module's units lay it
+/// out, in a namespace of the test's own at a second an epoch -- and, with
+/// `presented_from_the_start`, as it was before them: the key presented to
+/// journald all along. What `script`-level commands the units run, in the
+/// order a machine runs them: journald holding the boot in memory, the
+/// flush to the pool, then once the clock is trusted the key presented, a
+/// flush and a rotation; before the machine stops the key withdrawn, a
+/// rotation and a sync, then journald relinquishing the pool. A second boot's journald
+/// is restarted while it seals, as `PartOf=` restarts the presentation with
+/// it. Each boot's memory is a `/run` emptied. The sealing key's directory
+/// is named once, as `sealing`: inside a function of the script `$4` is the
+/// function's own argument. What it said, and the machine's directory.
+fn three_boots(
+    temporary: &Path,
+    recipients: &Path,
+    presented_from_the_start: bool,
+) -> (String, PathBuf) {
+    let (journal, sealing) = (temporary.join("journal"), temporary.join("sealing"));
+    std::fs::create_dir(&journal).expect("the journal's directory");
+    std::fs::create_dir(&sealing).expect("the sealing key's");
+    let (present, withdraw) = if presented_from_the_start {
+        (":", "journalctl --rotate")
+    } else {
+        (
+            "mkdir -p /run/atomos-journal-sealing && ln -s \"$sealing/fss\" /run/atomos-journal-sealing/fss",
+            "rm /run/atomos-journal-sealing/fss && journalctl --rotate && journalctl --sync",
+        )
+    };
+    let always = if presented_from_the_start {
+        "mkdir -p /run/atomos-journal-sealing && ln -s \"$sealing/fss\" /run/atomos-journal-sealing/fss"
+    } else {
+        ":"
+    };
+    let out = in_a_namespace(
+        &journal,
+        &sealing,
+        Path::new(env!("CARGO_BIN_EXE_atomos-keyring")),
+        recipients,
+        &format!(
+            "set -o pipefail; directory=/var/log/journal/$(cat /etc/machine-id); sealing=\"$4\"; \
+             mkdir -p \"$directory\"; \
+             journalctl --setup-keys --force --interval=1s | \"$1\" escrow \"$2\" \"$directory\" \
+               \"$4\" /run/atomos-journal-sealing; \
+             mkdir /etc/systemd/journald.conf.d; \
+             printf '[Journal]\\nStorage=persistent\\nSeal=yes\\n' \
+               > /etc/systemd/journald.conf.d/atomos.conf; \
+             say() {{ echo \"atomos-$1\" | systemd-cat -t atomos; }}; \
+             present() {{ {present}; }}; withdraw() {{ {withdraw}; }}; \
+             started() {{ SYSTEMD_LOG_LEVEL=debug SYSTEMD_LOG_TARGET=console \
+               /usr/lib/systemd/systemd-journald 2>> /var/log/journald.said & journald=$!; \
+               sleep 1; }}; \
+             stopped() {{ kill $journald; wait $journald || true; }}; \
+             boot() {{ rm -rf /run/log/journal /run/systemd/journal /run/atomos-journal-sealing; \
+               {always}; started; \
+               say $1-held-1; sleep 1.5; say $1-held-2; sleep 1.5; journalctl --flush; \
+               say $1-flushed; sleep 1.2; present; journalctl --flush; journalctl --rotate; \
+               for n in 1 2 3; do say $1-sealed-$n; sleep 1.2; done; }}; \
+             halt() {{ withdraw; say $1-stopping; journalctl --sync; journalctl --relinquish-var; \
+               stopped; }}; \
+             boot first; halt first; \
+             boot second; withdraw; stopped; started; say second-restarted; present; \
+               journalctl --flush; journalctl --rotate; say second-resealed; sleep 1.2; \
+               say second-resealed-again; sleep 1.2; halt second; \
+             boot third; halt third; \
+             for file in \"$directory\"/*.journal; do echo \"file $file\"; \
+               journalctl --header --file=\"$file\" | grep -E '^(State|Compatible flags|Tag objects):'; \
+             done; ls -l \"$directory\" \"$sealing\"; \
+             grep -E 'tag|FSPRG|otat|lush|fss|Journal file|offline|eferred' /var/log/journald.said \
+               | cut -c1-200 || true"
+        ),
+    );
+    let said = format!(
+        "{}{}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert!(out.status.success(), "{said}");
+    let machine = std::fs::read_dir(&journal)
+        .expect("the journal")
+        .map(|entry| entry.expect("an entry").path())
+        .find(|path| path.is_dir())
+        .expect("the machine's directory");
+    (said, machine)
+}
+
+/// The lines `atomos` said into `file`, as journalctl reads them.
+fn lines_in(file: &Path) -> Vec<String> {
+    let (read, said) = ran(&[
+        "journalctl".to_owned(),
+        format!("--file={}", file.display()),
+        "--identifier=atomos".to_owned(),
+        "--output=cat".to_owned(),
+    ]);
+    assert!(read, "{}: {said}", file.display());
+    said.lines()
+        .filter(|line| line.starts_with("atomos-"))
+        .map(str::to_owned)
+        .collect()
+}
+
+#[test]
+#[ignore = "an oracle: needs journalctl, systemd-journald and unshare, and the mechanism stage runs it"]
+fn a_journal_sealed_only_while_its_key_is_presented_verifies_across_flushes_restarts_and_boots() {
+    let temporary = escrow_directory();
+    let administrator = PrivateKey::generate().expect("a key");
+    let recipients = listed(temporary.path(), &[&administrator]);
+    let (said, machine) = three_boots(temporary.path(), &recipients, false);
+    let escrow = std::fs::read_to_string(machine.join(ESCROW)).expect("the escrow");
+    let key = sealing::opened(&escrow, &recorded(&said), &administrator)
+        .expect("opened by the administrator");
+    let files = journal_files(&machine);
+    let every: Vec<&Path> = files.iter().map(PathBuf::as_path).collect();
+    let mut sealed_lines = Vec::new();
+    let mut plain_lines = Vec::new();
+    for (file, (verdict, oracle)) in every.iter().zip(judged(&key, &every)) {
+        let header = ran(&sealed::header(&file.to_string_lossy())).1;
+        let lines = lines_in(file);
+        if sealed::sealed_continuously(&header) {
+            // Every file journald sealed holds: put away to its last entry,
+            // the one it writes still proved to its last seal.
+            assert!(
+                matches!(
+                    verdict,
+                    Verdict::Sealed(_) | Verdict::Active(_) | Verdict::Empty
+                ),
+                "{}: {verdict:?}\n{lines:?}\n{said}",
+                file.display()
+            );
+            assert!(
+                matches!(
+                    oracle,
+                    Said::Sealed { continuous: true } | Said::NotArchived(_)
+                ),
+                "{}: {oracle:?}\n{lines:?}",
+                file.display()
+            );
+            sealed_lines.extend(lines);
+        } else {
+            // A file begun while the key was withdrawn carries no seal at
+            // all, and journalctl passes it as one that never had any.
+            assert!(
+                matches!(verdict, Verdict::Plain(_)),
+                "{}: {verdict:?}",
+                file.display()
+            );
+            assert!(
+                matches!(oracle, Said::NotSealed | Said::NotArchived(_)),
+                "{}: {oracle:?}",
+                file.display()
+            );
+            plain_lines.extend(lines);
+        }
+    }
+    // What was said while the key was presented is sealed, and only that:
+    // the boot held in memory and flushed, and what was said after the key
+    // was withdrawn -- at a stop, or for a restart of journald -- is not.
+    for boot in ["first", "second", "third"] {
+        for n in 1..=3 {
+            let line = format!("atomos-{boot}-sealed-{n}");
+            assert!(
+                sealed_lines.contains(&line),
+                "{line} not sealed:\n{sealed_lines:?}\n{plain_lines:?}\n{said}"
+            );
+        }
+        for kind in ["held-1", "held-2", "flushed", "stopping"] {
+            let line = format!("atomos-{boot}-{kind}");
+            assert!(
+                plain_lines.contains(&line),
+                "{line} not kept unsealed:\n{sealed_lines:?}\n{plain_lines:?}"
+            );
+        }
+    }
+    for line in ["atomos-second-resealed", "atomos-second-resealed-again"] {
+        assert!(
+            sealed_lines.contains(&line.to_owned()),
+            "{line}:\n{sealed_lines:?}"
+        );
+    }
+    assert!(
+        plain_lines.contains(&"atomos-second-restarted".to_owned()),
+        "{plain_lines:?}"
+    );
+}
+
+#[test]
+#[ignore = "an oracle: needs journalctl, systemd-journald and unshare, and the mechanism stage runs it"]
+fn a_journal_sealed_from_before_its_flush_fails_where_systemd_copies_and_reopens() {
+    // The control: the same boots with the key presented all along, as
+    // atomos sealed before decision NNNN -- journald copies the boot it held
+    // in memory into a sealed file without a seal of its own, and reopens a
+    // sealed file at the next boot and after a restart, each of which fails
+    // its verification (systemd 257).
+    let temporary = escrow_directory();
+    let administrator = PrivateKey::generate().expect("a key");
+    let recipients = listed(temporary.path(), &[&administrator]);
+    let (said, machine) = three_boots(temporary.path(), &recipients, true);
+    let escrow = std::fs::read_to_string(machine.join(ESCROW)).expect("the escrow");
+    let key = sealing::opened(&escrow, &recorded(&said), &administrator)
+        .expect("opened by the administrator");
+    let files = journal_files(&machine);
+    let every: Vec<&Path> = files.iter().map(PathBuf::as_path).collect();
+    let failed: Vec<String> = every
+        .iter()
+        .zip(judged(&key, &every))
+        .filter_map(|(file, (verdict, oracle))| match (verdict, oracle) {
+            (Verdict::Unverified(Unverified::Failed { said, .. }), Said::Failed(why)) => {
+                Some(format!("{}: {said} / {why}", file.display()))
+            }
+            _ => None,
+        })
+        .collect();
+    let all = failed.join("\n");
+    assert!(
+        failed
+            .iter()
+            .any(|line| line.contains("too late") || line.contains("out of synchroni")),
+        "no file failed where the flush copied the boot held in memory:\n{all}\n{said}"
+    );
+    assert!(
+        failed.iter().any(|line| line.contains("not continuous")),
+        "no file failed where journald reopened a sealed file:\n{all}"
+    );
 }

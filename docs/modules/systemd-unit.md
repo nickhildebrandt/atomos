@@ -45,7 +45,7 @@ module that needs it -- [dyndns](dyndns.md), [services](services.md), the
 | `alias(rootfs, unit, alias)` | Links a unit a package shipped under another name beside the units, as its `Alias=` asks `systemctl enable` for: the name the bus starts it by. [networkmanager](networkmanager.md) for the dispatcher, [drivers](drivers.md) for the supplicant |
 | `disable(rootfs, unit, target)` | Removes that link, and says whether there was one — a unit nothing enabled is not an error |
 | `condition(rootfs, &Conditions)` | Replaces the conditions of a unit a package shipped, in a drop-in `<unit>.d/10-atomos.conf`: an empty condition first, which resets every condition the unit had, then each one it is to ask. A caller lists the whole set — there is no way to drop one condition and keep the others by accident |
-| `change(rootfs, &Changed)` | Changes what else of a unit a package shipped this image decides, in a drop-in `<unit>.d/<name>.conf`: its description, what it requires (`Requires=`), what it starts after, the command it runs — the package's reset first with an empty `ExecStart=`, since a drop-in's command is otherwise run after it — what runs once that has (`ExecStartPost=`), the credentials systemd reads into its credential directory (`LoadCredential=`), what its processes find in their environment (`Environment=`), and what runs once it reloaded, after the package's own reload (`ExecReload=`) -- nftables' reload filling the firewall's sets again ([threats](threats.md)). Every word escaped as a service's are; nothing here can take anything from the unit's confinement |
+| `change(rootfs, &Changed)` | Changes what else of a unit a package shipped this image decides, in a drop-in `<unit>.d/<name>.conf`: its description, what it requires (`Requires=`), what it starts after, the command it runs — the package's reset first with an empty `ExecStart=`, since a drop-in's command is otherwise run after it — what runs once that has (`ExecStartPost=`), the credentials systemd reads into its credential directory (`LoadCredential=`), what its processes find in their environment (`Environment=`), and what runs once it reloaded, after the package's own reload (`ExecReload=`) -- nftables' reload filling the firewall's sets again ([threats](threats.md)) -- and the account it runs as in place of the package's (`DynamicUser=no`, `User=`, `Group=`), a package's account by name and never root's -- `chrony-wait` as `_chrony`, who alone beside root opens chrony's socket ([time](time.md)). Every word escaped as a service's are; nothing here can take anything from the unit's confinement |
 | `held(rootfs, &Held)` | A ZFS dataset or snapshot mounted for as long as a service needs it (M19.6): `What=` the dataset or `<pool>/<name>@<snapshot>`, `Type=zfs`, `nodev,nosuid` and the options given; bound to the unit that makes what is mounted (`BindsTo=`, `After=`), `StopWhenUnneeded=yes`, none of a mount's default dependencies and stopped at `umount.target`, its directories made root's alone (`DirectoryMode=0700`), `TimeoutSec=10s`, enabled by nothing; says the unit's name, which the service that needs it requires. Mounted by systemd, in the machine's namespace, so that the service needs no power to mount. The [backup](backup.md)'s snapshots and its check's dataset |
 | `in_memory(rootfs, path, share, because)` | A file system in memory of its own at `path`, of `share` percent of the machine's memory at most: a tmpfs mount unit, root's until systemd makes a service's directory of it, enabled for the local file systems, its `%` doubled since a unit reads `%` as a specifier (Q-229). The [kiosk](kiosk.md)'s state |
 | `bpf(rootfs, path, (uid, gid), because)` | A BPF file system of its own at `path` (decision 0086): a mount unit, `Type=bpf`, `nodev,nosuid,noexec`, mode 0750 and owned by the account and group given, enabled for the local file systems -- what is pinned there is reached by its path, under each pin's mode |
@@ -248,8 +248,8 @@ What is **deliberately absent** ([§12](../../CONTRIBUTING.md#two-directives-dec
   the exceptions are, and said in the unit -- §12b's "never as root unless
   there is no other way". Root adds ownership and nothing else: the bounding
   set is still the grant, the baseline is whole, and **root opens no socket
-  of any family** -- `install` refuses root with a network, netlink or a
-  session. systemd takes any process of root's that reaches
+  of any family** but one daemon's (below) -- `install` refuses root with a
+  network, netlink or a session. systemd takes any process of root's that reaches
   `/run/systemd/private` or D-Bus for an administrator, whatever its
   capabilities, and starts what it asks for outside every confinement; and
   the keyring takes a process of root's in a unit for systemd setting that
@@ -268,11 +268,34 @@ What is **deliberately absent** ([§12](../../CONTRIBUTING.md#two-directives-dec
   `install` refuses root of a kind that keeps running (`Simple`, `Exec`,
   `Notify`, `Forking`) -- root runs what runs to its end. A user of the moment and a
   service account of its own share their uid with nobody, so the namespace
-  would protect nothing there and is root's alone. One case today:
+  would protect nothing there and is root's alone. The cases:
   - `Root::Storage` -- what makes a pool or a dataset ([storage](storage.md),
     the [backup](backup.md)'s check): ZFS gives a new filesystem's root to
     the uid that makes it, which must be root's, never a uid the next
     service is given.
+  - `Root::JournalSealing` -- what makes the journal's sealing key, which
+    journald reads and nobody else may ([journal](journal.md#sealed)).
+  - `Root::HostKey` -- what keeps the SSH host key sealed to the TPM, on the
+    ESP: `systemd-creds` works as root alone.
+  - `Root::JournalPresentation` -- what presents the journal's sealing key to
+    journald once the clock is trusted and withdraws it before the machine
+    stops, each time having journald begin a new file (decision 0255).
+
+  **Root reaches one daemon's socket where the daemon does the unit's work
+  for root alone** (§12b, decision 0255): `daemon_socket`, one of a closed
+  list (`DaemonSocket`) -- today journald's varlink socket, whose `Rotate`
+  and `FlushToVar` systemd 257 answers to root alone. Such a unit reaches
+  local sockets and nothing more (`RestrictAddressFamilies=AF_UNIX`,
+  `PrivateNetwork=yes`, so no abstract socket of anybody's), and its `/run`
+  is an empty directory of its own (`TemporaryFileSystem=/run`) with that
+  one socket bound in read-only (`BindReadOnlyPaths=`) and its own runtime
+  directory, which systemd binds in after it: neither
+  `/run/systemd/private` nor the bus is there to reach. A path socket
+  elsewhere in its view, which the baseline leaves read-only rather than
+  hidden, the address family alone does not close; a daemon there that
+  takes root for an administrator is no case of the list. `install` refuses
+  the socket on any unit but one of root's that reaches local sockets and
+  runs to its end, and root with a socket in any other shape.
 
   A service that must own what it leaves and reach a network -- the
   [backup](backup.md)'s restore -- runs as a service account of its own,
@@ -345,6 +368,7 @@ written there without either breaks it.
 | `nothing_a_caller_can_say_turns_a_baseline_directive_off` | L1 | Granting paths, capabilities and the network leaves `ProtectSystem=strict` in place |
 | `a_service_runs_as_a_user_of_its_own`, `a_named_account_is_rendered_for_a_service_that_owns_files` | L1 | `DynamicUser=yes` by default; `User=` and `Group=` when named, and never both |
 | `root_is_one_of_the_cases_argued_here_said_in_the_unit_and_never_a_name` | L1 | Each case writes `User=root` and `Group=root` with its reason above them and `PrivatePIDs=yes`, keeps its bounding set, the baseline and `RestrictAddressFamilies=none`; root with local sockets, the network or netlink refused; root of a kind that keeps running refused; `root`, `0` and `00` as a name refused; a user of the moment given no PID namespace |
+| `root_reaches_one_named_socket_of_a_daemon_s_and_nothing_else_of_run` | L1 | A oneshot or standing unit of root's given journald's socket writes `PrivateNetwork=yes`, `RestrictAddressFamilies=AF_UNIX`, `TemporaryFileSystem=/run` and `BindReadOnlyPaths=` of the socket, with the reason above them, and the whole baseline; no other unit writes either; root with the socket and another family, netlink or a kind that keeps running refused; the socket on a unit not root's, or root's without local sockets, refused |
 | `a_unit_of_roots_written_for_the_machine_runs_in_a_pid_namespace_of_its_own` (engine, `tests/audit.rs`) | L1 | The audit's third rule: a unit of root's in `/etc/systemd/system` without `PrivatePIDs=yes` -- none, `no`, taken back by a later line or a drop-in, or written outside `[Service]` -- or with an empty declaration refused; every way systemd reads yes, the declaration, a drop-in that gives it, a user of the moment, an account and a package's unit let through |
 | `a_user_of_the_moment_says_why_it_leaves_nothing_behind` | L1 | A dynamic user that may write a path, or reaches ZFS, refused without `leaves_nothing` and let through with it, the unit saying `X-AtomosLeavesNothing=`; one that makes a dataset refused whatever it says; a declaration from a named account or root, or one that is not a line, refused |
 | `a_user_of_the_moment_that_may_leave_something_behind_is_refused`, `a_user_of_the_moment_that_leaves_nothing_behind_is_let_through`, `a_unit_of_roots_that_may_reach_the_keyring_it_is_given_by_is_refused`, `the_finished_image_is_asked_who_its_services_run_as` (engine, `tests/audit.rs`) | L1 | The audit of every unit: a path beside its own directories however it is said -- quoted, continued, bound -- and `/dev/zfs` by path or class refused, from a package's unit and through every kind of drop-in; its own directories, the declaration, a value taken back, a named account, `/etc` over a package's, and a masked unit let through. Root given the keyring's credential refused wherever `AF_UNIX` is left open, as systemd reads every way to say the list, and let through with none of it, or as another user |
@@ -380,6 +404,7 @@ written there without either breaks it.
 | `a_drop_in_resets_the_conditions_before_it_asks_its_own`, `what_a_drop_in_cannot_say_as_it_was_given_is_refused` | L1 | `condition` writes the reasons, one empty condition, then each condition asked, a `%` doubled; each value a drop-in cannot hold as given is refused, and nothing is written |
 | `systemd_reads_exactly_the_conditions_a_drop_in_lays_over_a_unit` | oracle | With Debian's keygen unit beside the drop-in, systemd lists exactly the conditions asked — the first boot gone, the `%` a `%` |
 | `a_change_replaces_the_command_rather_than_adding_one`, `a_change_of_one_part_writes_that_part_alone`, `what_a_change_cannot_say_as_it_was_given_is_refused` | L1 | `change` writes the reasons, the description with its `%` doubled, the reset and the new command, what runs after it the credential, the environment and what runs once it reloaded; a change of credentials alone leaves the command alone, and one of the description alone writes no service part; each value it cannot hold as given is refused -- a variable's name that is none, a value of two words, with a `$` or empty -- and nothing is written |
+| `a_change_of_its_account_alone_writes_a_service_part_that_runs_as_it`, `an_account_a_drop_in_cannot_run_as_is_refused` | L1 | An account alone writes a service part of `DynamicUser=no`, `User=` and `Group=` it; root's, a name in upper case and none at all are refused, and nothing is written |
 | `systemd_reads_a_change_as_it_was_written` | oracle | With Debian's keygen unit beside the drop-in, systemd runs one command where the package ran its own, and then the second — each word the word it was, a space, a quote, an empty word, a `%` and a `$` among them — requires and starts it after what was named, calls it what it was called, and complains about no line, the credential's included |
 | `a_slice_is_bounded_by_a_share_of_the_memory_and_swaps_only_where_it_may`, `what_a_bound_cannot_say_is_refused` | L1 | `bound` writes the reasons and the share in the section named for the unit's kind, and the swap's bound only where it may not swap; each value it cannot hold as given is refused, and nothing is written |
 | `a_directory_in_memory_of_its_own_is_a_tmpfs_of_a_share_of_the_memory`, `a_directory_in_memory_that_cannot_be_said_is_refused` | L1 | `in_memory` writes a tmpfs mount at the path, its share with the `%` doubled, and enables it; a path that is not absolute, a reason with a `%` and a share of none or more than all are refused, and nothing is written |
@@ -395,7 +420,8 @@ They are in `crates/atomos-modules/tests/systemd.rs`, those of who a
 service runs as in `crates/atomos-modules/tests/systemd_users.rs`, and those
 of a dataset's and a held mount in
 `crates/atomos-modules/tests/systemd_datasets.rs`, those of the closed list
-of exceptions in `crates/atomos-modules/tests/systemd_exceptions.rs`, and
+of exceptions in `crates/atomos-modules/tests/systemd_exceptions.rs`,
+those of a mount in `crates/atomos-modules/tests/systemd_mounts.rs`, and
 those of the XDP program's file system in
 `crates/atomos-modules/tests/systemd_ingress.rs`.
 They read the unit back, which is level one and proves only that the text is

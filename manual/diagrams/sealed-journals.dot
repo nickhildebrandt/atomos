@@ -29,7 +29,7 @@ digraph "Where the keys of a sealed journal go" {
 
     setup -> sealing [label="stays"];
     setup -> escrow [label="verification key,\nthrough a pipe"];
-    sealing -> journald;
+    sealing -> journald [label="presented while\nthe clock is trusted"];
     journald -> files;
     escrow -> envelope;
     escrow -> console;

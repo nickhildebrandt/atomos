@@ -35,6 +35,7 @@
 
 mod mounts;
 pub mod person;
+mod reaching;
 mod sealing;
 mod session;
 
@@ -55,11 +56,13 @@ use atomos_modulekit::step::Step;
 
 use crate::systemfile::{self, SystemFile};
 use escaping::{command_line, listed, quoted};
+use reaching::what_it_reaches;
 use sayable::{is_condition, left_behind, sayable_value, unsayable};
 use session::session_confined;
 
 pub(crate) use mounts::written_at_boot;
 pub use mounts::{Dataset, Held, Mount, bpf, dataset, held, in_memory, mount};
+pub use reaching::{DaemonSocket, Network};
 pub use sealing::{TPM_GROUP, TPM_STACK, hold_the_pcr_barrier};
 pub use session::{PersonBus, RENDER_NODES, Screen, Session};
 
@@ -143,6 +146,11 @@ pub struct Service {
     pub optional_credentials: Vec<String>,
     /// What it may reach over the network.
     pub network: Network,
+    /// The one socket of a system daemon it reaches, for a unit of root's
+    /// that reaches local sockets ([`Network::Unix`]) at all: its `/run`
+    /// holds that socket and its own directories alone (§12b,
+    /// [`DaemonSocket`]). Nothing for any other unit.
+    pub daemon_socket: Option<DaemonSocket>,
     /// Whether it asks the kernel over netlink (rtnetlink(7)): an interface's
     /// addresses, and the announcement of each one added or taken away. A
     /// family of its own rather than a [`Network`], because what it reaches is
@@ -419,6 +427,13 @@ pub enum Root {
     /// the next service, which could then seal again whatever an intruder
     /// changed in the journal.
     JournalSealing,
+    /// What presents the journal's sealing key to journald once the
+    /// machine's clock is trusted, and withdraws it before the machine
+    /// stops, each time having journald begin a new file (Q-439, decision
+    /// 0255): the link it makes is the one journald reads the key through,
+    /// root's, and journald begins a file -- `journalctl --rotate`, over its
+    /// varlink socket -- for root alone ([`DaemonSocket::Journal`]).
+    JournalPresentation,
     /// What keeps a machine's SSH host key sealed to its TPM on the ESP --
     /// its directory made, the key opened and sealed (decision 0065): the key
     /// and its sealed copy are root's; `systemd-creds` works as root alone.
@@ -437,6 +452,11 @@ impl Root {
             Self::JournalSealing => {
                 "makes the journal's sealing key, which journald reads and nobody else may: \
                  root's, never a user's of the moment, whose uid the next service is given"
+            }
+            Self::JournalPresentation => {
+                "presents the journal's sealing key to journald while the clock is trusted and has \
+                 journald begin a new file, which journald does for root alone: the link it makes \
+                 is root's, never a user's of the moment, whose uid the next service is given"
             }
             Self::HostKey => {
                 "keeps the machine's SSH host key sealed to its TPM, on the ESP: the key and its \
@@ -646,33 +666,6 @@ pub struct Backoff {
     pub steps: u32,
     /// The longest wait.
     pub last: &'static str,
-}
-
-/// What a service may reach.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Network {
-    /// Nothing. A network namespace of its own with nothing in it.
-    None,
-    /// Local sockets only: a network namespace of its own, and the sockets
-    /// bound to paths, which are reached across it.
-    Unix,
-    /// The network.
-    Internet,
-    /// The machine's interfaces and no socket at all: the machine's own
-    /// network namespace, whose interfaces a program is attached to, and
-    /// no address family -- what loading a packet filter is (decision
-    /// 0086). A link that attaches it is made by the `bpf` call; netlink's
-    /// way, which outlives the process, is closed.
-    Interfaces,
-    /// The kernel's own view of the network, and nothing of the network
-    /// itself: the machine's network namespace, and netlink alone -- what
-    /// changing the firewall's sets is, with no socket a packet leaves by.
-    Kernel,
-    /// The machine's interfaces down to their frames, over IPv4: the
-    /// machine's network namespace, local sockets, IPv4's, and packet
-    /// sockets -- what a DHCP server is, which answers a client that has no
-    /// address yet on the interface it asked on. No IPv6.
-    Link,
 }
 
 /// A capability a service was granted.
@@ -919,6 +912,7 @@ impl Service {
             credentials: Vec::new(),
             optional_credentials: Vec::new(),
             network: Network::None,
+            daemon_socket: None,
             netlink: false,
             capabilities: Vec::new(),
             groups: Vec::new(),
@@ -1094,21 +1088,6 @@ impl Restart {
             Self::Never | Self::Backing(_) => "no",
             Self::Always => "always",
             Self::OnFailure | Self::Recovering(_) => "on-failure",
-        }
-    }
-}
-
-impl Network {
-    /// The address families a service may open a socket in.
-    fn families(self) -> &'static str {
-        match self {
-            // Nothing at all, said as `none` rather than left out: an absent
-            // directive allows every family, and so would an empty one.
-            Self::None | Self::Interfaces => "none",
-            Self::Unix => "AF_UNIX",
-            Self::Internet => "AF_UNIX AF_INET AF_INET6",
-            Self::Kernel => "AF_NETLINK",
-            Self::Link => "AF_UNIX AF_INET AF_PACKET",
         }
     }
 }
@@ -1423,42 +1402,10 @@ fn session_on_its_console(out: &mut String, session: &Session) {
     let _ = writeln!(out, "UtmpMode=user");
 }
 
-/// The address families a service may open a socket in: what its network
-/// says; for a session on the screen what a compositor needs whatever it
-/// reaches -- a local socket its clients connect to, and netlink, over which
-/// udev says that a screen or a keyboard came or went; and netlink for a
-/// service that asks the kernel over it.
-fn families(service: &Service) -> String {
-    let network = service.network.families();
-    let mut needed = Vec::new();
-    if service.session.is_some() {
-        needed.extend(["AF_UNIX", "AF_NETLINK"]);
-    }
-    if service.netlink {
-        needed.push("AF_NETLINK");
-    }
-    if needed.is_empty() {
-        return network.to_owned();
-    }
-    let mut families: Vec<&str> = network.split(' ').filter(|f| *f != "none").collect();
-    for family in needed {
-        if !families.contains(&family) {
-            families.push(family);
-        }
-    }
-    families.join(" ")
-}
-
 /// The part of `[Service]` this project decided, and the caller did not.
 fn what_was_decided(out: &mut String, service: &Service) {
     let _ = writeln!(out, "\n# Decided by atomos, not by the service (§12).");
-    // A network namespace of its own for one that reaches no network, and
-    // for one that reaches local sockets alone: a socket bound to a path is
-    // reached across it, as a database's is.
-    if matches!(service.network, Network::None | Network::Unix) {
-        let _ = writeln!(out, "PrivateNetwork=yes");
-    }
-    let _ = writeln!(out, "RestrictAddressFamilies={}", families(service));
+    what_it_reaches(out, service);
 
     // Sorted and deduplicated: a granted capability is reviewed, and the same
     // set written two ways would read as two different grants.
@@ -2120,6 +2067,12 @@ pub struct Changed<'a> {
     /// the package's own: a reload of nftables' ruleset, which empties the
     /// firewall's sets, has them filled again.
     pub reloaded: &'a [&'a [&'a str]],
+    /// The account its processes run as in place of the package's, by name,
+    /// with its group: one a package made, never root's -- for a unit the
+    /// package runs as a user of the moment (`DynamicUser=`) that has to
+    /// reach what that account alone may, as `chrony-wait` reaches chrony's
+    /// Unix socket. None keeps the package's.
+    pub account: Option<&'a str>,
 }
 
 /// Whether `unit` is a unit's name as systemd spells one.
@@ -2209,6 +2162,15 @@ fn unsayable_change(changed: &Changed<'_>) -> Option<String> {
         return Some(format!(
             "the group {group:?} is not a group's name: a lower-case letter or `_` first, then \
              lower-case letters, digits, `_` and `-`"
+        ));
+    }
+    if let Some(account) = changed
+        .account
+        .filter(|account| !group_name(account) || *account == "root")
+    {
+        return Some(format!(
+            "the account {account:?} is not one a drop-in may run a package's unit as: an \
+             account's name, and never root's (§12b)"
         ));
     }
     unloadable(changed.credentials.iter().copied())
@@ -2360,8 +2322,12 @@ pub fn change(rootfs: &mut Rootfs, changed: &Changed<'_>) -> Result<(), Error> {
         || !changed.environment.is_empty()
         || !changed.groups.is_empty()
         || !changed.reloaded.is_empty()
+        || changed.account.is_some()
     {
         out.push_str("[Service]\n");
+        if let Some(account) = changed.account {
+            let _ = writeln!(out, "DynamicUser=no\nUser={account}\nGroup={account}");
+        }
         for before in changed.start_before {
             let _ = writeln!(out, "ExecStartPre={}", command(before));
         }

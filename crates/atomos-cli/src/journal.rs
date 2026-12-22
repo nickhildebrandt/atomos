@@ -25,12 +25,20 @@
 //!   to its last seal and its entries after it are said apart -- sealed as
 //!   their epoch ends -- and any other file with entries after its last
 //!   seal is not proved to its end, since nothing tells journald's missed
-//!   final seal from seals cut away. The summary counts each kind of
-//!   outcome apart and names every run of sequence numbers no file of the
-//!   copy holds -- where a file cut back or taken away shows.
+//!   final seal from seals cut away. A file journald wrote with no seal --
+//!   a boot's start before its clock was trusted, its shutdown after the
+//!   key was withdrawn -- proves nothing, and is held to the copy's sealed
+//!   files ([`atomos_vault::sealing::SealedSpans`]): at a boot's edge it is
+//!   what every boot leaves; inside the span a boot's sealed files cover,
+//!   or of a boot no sealed file holds, sealing paused there.
+//!   The summary counts each kind of outcome apart and names every run of
+//!   sequence numbers no file of the copy holds -- where a file cut back or
+//!   taken away shows.
 //! - **The exit.** One [`Conclusion`] for the copy, its worst file's: 0
-//!   where every file is proved; [`INCOMPLETE`], 3, where every seal holds
-//!   and a file is not proved to its end, or no entry was proved at all;
+//!   where every sealed file is proved and every file with no seal lies at
+//!   a boot's edge; [`INCOMPLETE`], 3, where every seal holds
+//!   and a file is not proved to its end, sealing paused, or no entry was
+//!   proved at all;
 //!   1 where a file could not be read; [`FAILED`], 4, where a file failed
 //!   -- the codes `atomos scan` gives no verdict and a subject that is
 //!   wrong (decision 0075, roadmap M3.42).
@@ -45,7 +53,10 @@ use std::process::ExitCode;
 use anyhow::{Context as _, Result};
 use atomos_cli::arguments::Journals;
 use atomos_output::{Ended, Outcome, Output, Summary};
-use atomos_vault::sealing::{self, Entries, Proof, Unverified, Verdict, VerificationKey, Verifier};
+use atomos_vault::sealing::{
+    self, Entries, Marker, Pause, Proof, SealedSpans, Unmarked, Unverified, Verdict,
+    VerificationKey, Verifier,
+};
 
 use crate::reading::{self, Place};
 use crate::vault::Asking;
@@ -67,15 +78,16 @@ const MOST_OF_AN_ESCROW: u64 = 1 << 20;
 /// What `atomos journal verify` exits with where no file failed and not
 /// all of the journal is proved: a file with entries after its last seal
 /// that journald no longer writes -- its final seal missed, the machine
-/// stopped, a file set aside as `.journal~` -- or no entry proved at all.
-/// Never a pass and never a failure: what is proved holds, and the rest is
-/// proved neither way. The code `atomos scan` exits with where it holds no
-/// verdict (decision 0075).
+/// stopped, a file set aside as `.journal~` -- a file with no seal holding
+/// entries inside the span a boot's sealed files cover, where sealing
+/// paused, or no entry proved at all. Never a pass and never a failure:
+/// what is proved holds, and the rest is proved neither way. The code
+/// `atomos scan` exits with where it holds no verdict (decision 0075).
 pub(crate) const INCOMPLETE: u8 = 3;
 
 /// What `atomos journal verify` exits with where a file failed: a seal
-/// that does not hold, an object not as the format says, a file never
-/// sealed or not sealed continuously, a file that is no journal file. What
+/// that does not hold, an object not as the format says, a file not
+/// sealed continuously, a file that is no journal file. What
 /// is wrong with the subject -- the code roadmap M3.42 gives every command
 /// for it -- above every other outcome.
 pub(crate) const FAILED: u8 = 4;
@@ -385,6 +397,32 @@ fn unsealed_part(proof: &Proof) -> String {
     )
 }
 
+/// What a file with no seal holds, boot by boot, as a verdict says it.
+fn booted(proof: &Proof) -> String {
+    if proof.boots.is_empty() {
+        return "no entry".to_owned();
+    }
+    proof
+        .boots
+        .iter()
+        .map(|held| {
+            format!(
+                "{} of boot {}",
+                spanned(&held.entries),
+                hex::encode(held.boot)
+            )
+        })
+        .collect::<Vec<_>>()
+        .join("; ")
+}
+
+/// What is said of a file journald wrote with no seal, as it is verified:
+/// why journald writes one, and where whether this one is such is said.
+const WITHOUT_SEAL: &str = "nothing proves these entries. journald writes a file so before a boot's \
+                            clock is trusted and after its sealing key is withdrawn at the stop; \
+                            the summary says whether they lie outside the span the boot's sealed \
+                            files cover";
+
 /// What is said of the entries after the last seal of the file journald
 /// still writes: why they are not proved yet, and how they are.
 const STILL_WRITTEN: &str = "journald seals them as their epoch ends; `journalctl --rotate` on the \
@@ -437,6 +475,11 @@ fn told(output: &Output, file: &Path, judgement: &Judgement) {
                 unsealed_part(proof)
             ),
         ),
+        Ok(Verdict::Plain(proof)) => output.outcome(
+            Outcome::Unchecked,
+            &what,
+            &format!("written with no seal: {}; {WITHOUT_SEAL}", booted(proof)),
+        ),
         Ok(Verdict::Unverified(why)) => {
             output.outcome(Outcome::Failed, &what, &escaped(&atomos_error::said(why)));
         }
@@ -450,7 +493,8 @@ fn told(output: &Output, file: &Path, judgement: &Judgement) {
 
 /// What a verification ends with: the escrow, the verifier, how many files
 /// came out each way, every file still written with what of it is proved,
-/// and every run of sequence numbers no file holds.
+/// every file with no seal -- at a boot's edge, or where sealing paused --
+/// with what it holds, and every run of sequence numbers no file holds.
 fn summary(name: &str, recorded: &str, judgements: &[(String, Judgement)]) -> Summary {
     let count = |kind: fn(&Judgement) -> bool| {
         judgements
@@ -486,19 +530,18 @@ fn summary(name: &str, recorded: &str, judgements: &[(String, Judgement)]) -> Su
         })
         .collect();
     rows(&mut summary, "Still written", &active);
+    summary.row([
+        "Not proved to its end".to_owned(),
+        count(|judgement| matches!(judgement, Ok(Verdict::Unsealed(_)))),
+    ]);
+    without_seal(&mut summary, judgements);
     summary
         .row([
-            "Not proved to its end".to_owned(),
-            count(|judgement| matches!(judgement, Ok(Verdict::Unsealed(_)))),
-        ])
-        .row([
-            "Not proved sealed".to_owned(),
+            "Not sealed continuously".to_owned(),
             count(|judgement| {
                 matches!(
                     judgement,
-                    Ok(Verdict::Unverified(
-                        Unverified::NotSealed { .. } | Unverified::Discontinuous { .. }
-                    ))
+                    Ok(Verdict::Unverified(Unverified::Discontinuous { .. }))
                 )
             }),
         ])
@@ -524,16 +567,87 @@ fn summary(name: &str, recorded: &str, judgements: &[(String, Judgement)]) -> Su
             "Could not be read".to_owned(),
             count(|judgement| judgement.as_ref().ok().is_none()),
         ]);
-    let proofs: Vec<Proof> = judgements
+    rows(&mut summary, "Gaps", &gaps(judgements));
+    summary
+}
+
+/// The rows of `summary` for the files of `judgements` with no seal: each
+/// at a boot's edge with what it holds, every pause, and every file beside
+/// a span that holds no marker of its side.
+fn without_seal(summary: &mut Summary, judgements: &[(String, Judgement)]) {
+    let pauses = paused(judgements);
+    let unmarked = unmarked(judgements);
+    let at_an_edge: Vec<String> = judgements
         .iter()
-        .filter_map(|(_, judgement)| match judgement {
-            Ok(Verdict::Sealed(proof) | Verdict::Active(proof) | Verdict::Unsealed(proof)) => {
-                Some(*proof)
+        .filter_map(|(file, judgement)| match judgement {
+            Ok(Verdict::Plain(proof))
+                if !pauses.iter().any(|(paused, _)| paused == file)
+                    && !unmarked.iter().any(|(unmarked, _)| unmarked == file) =>
+            {
+                Some(format!(
+                    "{file}, written before its boot's clock was trusted or after its key was \
+                     withdrawn: {}",
+                    booted(proof)
+                ))
             }
             _ => None,
         })
         .collect();
-    let gaps: Vec<String> = sealing::gaps(&proofs)
+    rows(summary, "No seal, at a boot's edge", &at_an_edge);
+    let inside: Vec<String> = pauses
+        .iter()
+        .map(|(file, pause)| match pause.sealed {
+            Some((lowest, highest)) => format!(
+                "{file}: {} of boot {}, inside the span its sealed files cover, numbers {lowest} \
+                 to {highest}",
+                spanned(&pause.entries),
+                hex::encode(pause.boot)
+            ),
+            None => format!(
+                "{file}: {} of boot {}, which no sealed file of the copy holds",
+                spanned(&pause.entries),
+                hex::encode(pause.boot)
+            ),
+        })
+        .collect();
+    rows(summary, "No seal, sealing paused", &inside);
+    let beside: Vec<String> = unmarked
+        .iter()
+        .map(|(file, unmarked)| {
+            let (lowest, highest) = unmarked.sealed;
+            let (side, marked) = match unmarked.missing {
+                Marker::Presented => ("before", "start"),
+                Marker::Withdrawn => ("after", "end"),
+            };
+            format!(
+                "{file}: {} of boot {}, {side} the span its sealed files cover, numbers {lowest} \
+                 to {highest}, which holds no {marked} of the boot's sealing",
+                spanned(&unmarked.entries),
+                hex::encode(unmarked.boot)
+            )
+        })
+        .collect();
+    rows(summary, "No seal, unmarked edge", &beside);
+}
+
+/// Every run of sequence numbers no file of `judgements` holds, as the
+/// summary says it.
+fn gaps(judgements: &[(String, Judgement)]) -> Vec<String> {
+    // A file with no seal holds its numbers as any other: every boot's
+    // edges would read as gaps without it.
+    let proofs: Vec<Proof> = judgements
+        .iter()
+        .filter_map(|(_, judgement)| match judgement {
+            Ok(
+                Verdict::Sealed(proof)
+                | Verdict::Active(proof)
+                | Verdict::Unsealed(proof)
+                | Verdict::Plain(proof),
+            ) => Some(proof.clone()),
+            _ => None,
+        })
+        .collect();
+    sealing::gaps(&proofs)
         .into_iter()
         .map(|(sequence, first, last)| {
             format!(
@@ -541,9 +655,7 @@ fn summary(name: &str, recorded: &str, judgements: &[(String, Judgement)]) -> Su
                 hex::encode(sequence)
             )
         })
-        .collect();
-    rows(&mut summary, "Gaps", &gaps);
-    summary
+        .collect()
 }
 
 /// `lines` as rows of `summary` under `label`, the label on the first:
@@ -557,15 +669,64 @@ fn rows(summary: &mut Summary, label: &str, lines: &[String]) {
     }
 }
 
+/// Every pause the files of `judgements` with no seal show, each beside
+/// its file's name: every such file held to the sealed spans of the whole
+/// copy.
+fn paused(judgements: &[(String, Judgement)]) -> Vec<(String, Pause)> {
+    let spans = spans(judgements);
+    judgements
+        .iter()
+        .flat_map(|(file, judgement)| match judgement {
+            Ok(Verdict::Plain(proof)) => spans
+                .paused(proof)
+                .into_iter()
+                .map(|pause| (file.clone(), pause))
+                .collect(),
+            _ => Vec::new(),
+        })
+        .collect()
+}
+
+/// Every file of `judgements` with no seal beside a boot's sealed span that
+/// holds no marker of its side ([`SealedSpans::unmarked`]), by its file's
+/// name: every such file held to the sealed spans and markers of the whole
+/// copy.
+fn unmarked(judgements: &[(String, Judgement)]) -> Vec<(String, Unmarked)> {
+    let spans = spans(judgements);
+    judgements
+        .iter()
+        .flat_map(|(file, judgement)| match judgement {
+            Ok(Verdict::Plain(proof)) => spans
+                .unmarked(proof)
+                .into_iter()
+                .map(|unmarked| (file.clone(), unmarked))
+                .collect(),
+            _ => Vec::new(),
+        })
+        .collect()
+}
+
+/// The sealed spans and markers of the files of `judgements` that were read.
+fn spans(judgements: &[(String, Judgement)]) -> SealedSpans {
+    SealedSpans::of(
+        judgements
+            .iter()
+            .filter_map(|(_, judgement)| judgement.as_ref().ok()),
+    )
+}
+
 /// What a verification comes to, a file's or the whole copy's: ordered
 /// from the best to the worst, and the copy's that of its worst file.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 enum Conclusion {
     /// Proved: sealed to its end, empty, or the file journald still writes,
-    /// proved to its last seal.
+    /// proved to its last seal. A file with no seal comes to it by itself,
+    /// and the copy to [`Self::Incomplete`] where it shows sealing paused,
+    /// and to [`Self::Failed`] where it stands beside a boot's sealed span
+    /// that holds no marker of its side.
     Proved,
     /// Every seal holds, and entries after the last one are proved neither
-    /// way: [`INCOMPLETE`].
+    /// way: [`INCOMPLETE`]. A copy, also where sealing paused.
     Incomplete,
     /// It could not be read, and nothing is said of it: 1, a verification
     /// that could not be made.
@@ -578,7 +739,9 @@ impl Conclusion {
     /// What `judgement` comes to.
     fn of(judgement: &Judgement) -> Self {
         match judgement {
-            Ok(Verdict::Sealed(_) | Verdict::Empty | Verdict::Active(_)) => Self::Proved,
+            Ok(Verdict::Sealed(_) | Verdict::Empty | Verdict::Active(_) | Verdict::Plain(_)) => {
+                Self::Proved
+            }
             Ok(Verdict::Unsealed(_)) => Self::Incomplete,
             Ok(Verdict::Unverified(_)) => Self::Failed,
             Err(_) => Self::Unread,
@@ -605,9 +768,50 @@ fn files(count: usize) -> String {
     }
 }
 
-/// What the copy of `judgements` comes to -- its worst file's, and no
-/// entry proved at all is incomplete, since verifying nothing is no pass --
-/// and why, as the command says it last.
+/// `count` pauses, as a conclusion says them.
+fn times(count: usize) -> String {
+    if count == 1 {
+        "once".to_owned()
+    } else {
+        format!("{count} times")
+    }
+}
+
+/// Why a copy failed, as the command says it last: `failed` files failed
+/// their verification, and `beside` files with no seal stand beside a
+/// boot's sealed span that holds no marker of their side.
+fn failed(failed: usize, beside: usize) -> String {
+    let said = [
+        (failed > 0).then(|| {
+            format!(
+                "{} failed: changed, not sealed as journald seals a file, or no journal file at \
+                 all",
+                files(failed)
+            )
+        }),
+        (beside > 0).then(|| {
+            format!(
+                "{} with no seal beside a boot's sealed span that holds no start, or no end, of \
+                 the boot's sealing on its side, each named under \"No seal, unmarked edge\": \
+                 the sealed files that held it are missing -- taken away and written again with \
+                 no seal, or left out of the copy",
+                files(beside)
+            )
+        }),
+    ];
+    format!(
+        "{}. Treat each as changed until something outside the copy says otherwise; the command \
+         exits with {FAILED}",
+        said.into_iter()
+            .flatten()
+            .collect::<Vec<_>>()
+            .join("; and ")
+    )
+}
+
+/// What the copy of `judgements` comes to -- its worst file's, sealing
+/// paused is incomplete, and no entry proved at all is too, since verifying
+/// nothing is no pass -- and why, as the command says it last.
 fn concluded(judgements: &[(String, Judgement)]) -> (Conclusion, String) {
     let counted = |conclusion: Conclusion| {
         judgements
@@ -615,9 +819,17 @@ fn concluded(judgements: &[(String, Judgement)]) -> (Conclusion, String) {
             .filter(|(_, judgement)| Conclusion::of(judgement) == conclusion)
             .count()
     };
+    let pauses = paused(judgements).len();
+    let mut beside: Vec<String> = unmarked(judgements)
+        .into_iter()
+        .map(|(file, _)| file)
+        .collect();
+    beside.dedup();
     let worst = judgements
         .iter()
         .map(|(_, judgement)| Conclusion::of(judgement))
+        .chain((pauses > 0).then_some(Conclusion::Incomplete))
+        .chain((!beside.is_empty()).then_some(Conclusion::Failed))
         .max()
         .unwrap_or(Conclusion::Proved);
     let proved_any = judgements.iter().any(|(_, judgement)| {
@@ -631,15 +843,7 @@ fn concluded(judgements: &[(String, Judgement)]) -> (Conclusion, String) {
         )
     });
     match worst {
-        Conclusion::Failed => (
-            worst,
-            format!(
-                "{} failed: changed, not sealed as journald seals a file, or no journal file at \
-                 all. Treat each as changed until something outside the copy says otherwise; the \
-                 command exits with {FAILED}",
-                files(counted(Conclusion::Failed))
-            ),
-        ),
+        Conclusion::Failed => (worst, failed(counted(Conclusion::Failed), beside.len())),
         Conclusion::Unread => (
             worst,
             format!(
@@ -648,18 +852,41 @@ fn concluded(judgements: &[(String, Judgement)]) -> (Conclusion, String) {
                 files(counted(Conclusion::Unread))
             ),
         ),
-        Conclusion::Incomplete => (
-            worst,
-            format!(
-                "every seal holds, and {} not proved to the end: what their seals cover is \
-                 proved, the entries after the last seal neither way. The command exits with \
-                 {INCOMPLETE}",
-                match counted(Conclusion::Incomplete) {
-                    1 => "1 file is".to_owned(),
-                    count => format!("{count} files are"),
-                }
-            ),
-        ),
+        Conclusion::Incomplete => {
+            let unproved = match counted(Conclusion::Incomplete) {
+                0 => None,
+                1 => Some("1 file is".to_owned()),
+                count => Some(format!("{count} files are")),
+            }
+            .map(|files| {
+                format!(
+                    "{files} not proved to the end: what their seals cover is proved, the \
+                     entries after the last seal neither way"
+                )
+            });
+            let pausing = (pauses > 0).then(|| {
+                format!(
+                    "sealing paused {}: a file with no seal holds entries of a boot inside the \
+                     span its sealed files cover, or of a boot no sealed file holds, each named \
+                     under \"No seal, sealing paused\" -- nothing proves them, and nothing in \
+                     the copy tells journald restarted by an administrator, or a clock never \
+                     trusted, from its key withdrawn, or its sealed files taken away, by an \
+                     intruder",
+                    times(pauses)
+                )
+            });
+            (
+                worst,
+                format!(
+                    "every seal holds, and {}. The command exits with {INCOMPLETE}",
+                    [unproved, pausing]
+                        .into_iter()
+                        .flatten()
+                        .collect::<Vec<_>>()
+                        .join("; and ")
+                ),
+            )
+        }
         Conclusion::Proved if !proved_any => (
             Conclusion::Incomplete,
             format!(
@@ -670,7 +897,8 @@ fn concluded(judgements: &[(String, Judgement)]) -> (Conclusion, String) {
         ),
         Conclusion::Proved => (
             worst,
-            "every file is proved, to its end or, still written, to its last seal".to_owned(),
+            "every sealed file is proved, to its end or, still written, to its last seal"
+                .to_owned(),
         ),
     }
 }
@@ -684,9 +912,14 @@ mod tests {
 
     use atomos_cli::arguments::{JournalVerifyArguments, Journals};
     use atomos_output::Output;
-    use atomos_testkit::sealed::{ACTIVE, ARCHIVED, RESTARTED, VERIFICATION_KEY, final_seal_cut};
+    use atomos_testkit::sealed::{
+        ACTIVE, ARCHIVED, RESTARTED, UNSEALED, VERIFICATION_KEY, WIDE, final_seal_cut,
+    };
     use atomos_vault::administrator::PrivateKey;
-    use atomos_vault::sealing::{self, Entries, Mark, Proof, Unverified, Verdict, VerificationKey};
+    use atomos_vault::sealing::{
+        self, BootEntries, Entries, Mark, Marked, Marker, Proof, Unverified, Verdict,
+        VerificationKey,
+    };
 
     use super::{
         Asked, Conclusion, Copy, FAILED, INCOMPLETE, Judgement, MOST_OF_A_FILE, Machine, command,
@@ -901,6 +1134,49 @@ mod tests {
         // Every file proved: a pass.
         removed(&["system@4.journal"]);
         assert_eq!(run().expect("verified"), ExitCode::SUCCESS);
+        // A file journald wrote with no seal, its entries 8 to 10 after the
+        // 1 to 5 a sealed file of their sequence and boot holds -- which
+        // holds no end of the boot's sealing: the sealed files that did are
+        // missing, and the copy fails (decision 0255).
+        journal_of(
+            &journal,
+            &[("system@6.journal", WIDE), ("system@7.journal", UNSEALED)],
+        );
+        assert_eq!(run().expect("verified"), ExitCode::from(FAILED));
+        // The same entries numbered 2 to 4, inside that span: sealing
+        // paused, and the copy is incomplete.
+        journal_of(&journal, &[("system@7.journal", &renumbered(UNSEALED, 2))]);
+        assert_eq!(run().expect("verified"), ExitCode::from(INCOMPLETE));
+    }
+
+    /// `bytes`, a file with no seal, its entries numbered again from
+    /// `first`, its header's first and last number with them: no seal
+    /// covers a number, so the file still verifies.
+    fn renumbered(bytes: &[u8], first: u64) -> Vec<u8> {
+        // The header's size, its tail object, its last and first entry's
+        // number; an object's size; an entry's number. An entry is an
+        // object of type 3.
+        let (header_size, tail_object, tail_seqnum, head_seqnum) = (88, 136, 160, 168);
+        let (size, seqnum) = (8, 16);
+        let word = |at: usize| {
+            usize::try_from(u64::from_le_bytes(
+                bytes[at..at + 8].try_into().expect("eight bytes"),
+            ))
+            .expect("an offset")
+        };
+        let mut renumbered = bytes.to_vec();
+        let mut next = first;
+        let mut at = word(header_size);
+        while at <= word(tail_object) {
+            if bytes[at] == 3 {
+                renumbered[at + seqnum..at + seqnum + 8].copy_from_slice(&next.to_le_bytes());
+                next += 1;
+            }
+            at += (word(at + size) + 7) & !7;
+        }
+        renumbered[head_seqnum..head_seqnum + 8].copy_from_slice(&first.to_le_bytes());
+        renumbered[tail_seqnum..tail_seqnum + 8].copy_from_slice(&(next - 1).to_le_bytes());
+        renumbered
     }
 
     #[test]
@@ -1020,13 +1296,80 @@ mod tests {
         }
     }
 
-    /// A proof of sequence 1, its sealed and unsealed entries as given.
+    /// A proof of sequence 1, its sealed and unsealed entries as given --
+    /// each its first number and how many -- all of them of boot 7.
     fn proof(sealed: Option<(u64, u64)>, unsealed: Option<(u64, u64)>) -> Proof {
+        let sealed = sealed.map(|(first, count)| entries(first, count));
+        let unsealed = unsealed.map(|(first, count)| entries(first, count));
+        let boots = match (sealed, unsealed) {
+            (Some(sealed), Some(unsealed)) => vec![Entries {
+                last: unsealed.last,
+                count: sealed.count + unsealed.count,
+                ..sealed
+            }],
+            (only, None) | (None, only) => only.into_iter().collect(),
+        };
         Proof {
             sequence: [1; 16],
-            sealed: sealed.map(|(first, count)| entries(first, count)),
-            unsealed: unsealed.map(|(first, count)| entries(first, count)),
+            sealed,
+            unsealed,
             last_seal: None,
+            boots: boots
+                .into_iter()
+                .map(|entries| BootEntries {
+                    boot: [7; 16],
+                    entries,
+                })
+                .collect(),
+            marked: Vec::new(),
+        }
+    }
+
+    /// `proof` with the presenting unit's `markers` sealed in it: each a
+    /// boot, its entry's number and what it marks.
+    fn marking(proof: Proof, markers: &[(u8, u64, Marker)]) -> Proof {
+        Proof {
+            marked: markers
+                .iter()
+                .map(|&(boot, seqnum, marker)| Marked {
+                    boot: [boot; 16],
+                    seqnum,
+                    marker,
+                })
+                .collect(),
+            ..proof
+        }
+    }
+
+    /// A file of sequence 1 with no seal, its entries `boots`: each a boot,
+    /// its first number and how many.
+    fn plain(boots: &[(u8, u64, u64)]) -> Verdict {
+        Verdict::Plain(held(boots))
+    }
+
+    /// What a file of sequence 1 holds, its entries `boots`: each a boot, its
+    /// first number and how many.
+    fn held(boots: &[(u8, u64, u64)]) -> Proof {
+        let all = boots
+            .first()
+            .zip(boots.last())
+            .map(|((_, first, _), (_, start, count))| Entries {
+                count: boots.iter().map(|(_, _, count)| count).sum(),
+                ..entries(*first, start + count - first)
+            });
+        Proof {
+            sequence: [1; 16],
+            sealed: None,
+            unsealed: all,
+            last_seal: None,
+            boots: boots
+                .iter()
+                .map(|(boot, first, count)| BootEntries {
+                    boot: [*boot; 16],
+                    entries: entries(*first, *count),
+                })
+                .collect(),
+            marked: Vec::new(),
         }
     }
 
@@ -1047,7 +1390,8 @@ mod tests {
             concluded(&[sealed.clone(), active.clone(), empty.clone()]),
             (
                 Conclusion::Proved,
-                "every file is proved, to its end or, still written, to its last seal".to_owned()
+                "every sealed file is proved, to its end or, still written, to its last seal"
+                    .to_owned()
             )
         );
         // The file still written proves its sealed entries alone.
@@ -1118,7 +1462,93 @@ mod tests {
     }
 
     #[test]
-    fn the_summary_tells_each_outcome_apart_and_names_each_gap() {
+    fn a_file_with_no_seal_lowers_the_copy_only_where_sealing_paused() {
+        let file = |judgement: Judgement| ("a".to_owned(), judgement);
+        let failed = file(Ok(Verdict::Unverified(Unverified::Discontinuous {
+            file: "a".to_owned(),
+        })));
+        let sealed = file(Ok(Verdict::Sealed(marking(
+            proof(Some((1, 2)), None),
+            &[(7, 1, Marker::Presented), (7, 2, Marker::Withdrawn)],
+        ))));
+        let unsealed = file(Ok(Verdict::Unsealed(proof(Some((3, 1)), Some((4, 1))))));
+        // A file with no seal at its boot's edge -- entries 3 and 4, after
+        // the sealed 1 and 2, which hold the end of the boot's sealing --
+        // proves nothing and lowers nothing.
+        let edge = file(Ok(plain(&[(7, 3, 2)])));
+        assert_eq!(
+            concluded(&[sealed.clone(), edge.clone()]),
+            (
+                Conclusion::Proved,
+                "every sealed file is proved, to its end or, still written, to its last seal"
+                    .to_owned()
+            )
+        );
+        // One that holds the sealed 2 again: sealing paused, incomplete --
+        // beside a file not proved to its end, both said.
+        let paused = file(Ok(plain(&[(7, 2, 1)])));
+        assert_eq!(
+            concluded(&[sealed.clone(), paused.clone(), edge.clone()]),
+            (
+                Conclusion::Incomplete,
+                "every seal holds, and sealing paused once: a file with no seal holds entries of a \
+                 boot inside the span its sealed files cover, or of a boot no sealed file holds, \
+                 each named under \"No seal, sealing paused\" -- nothing proves them, and \
+                 nothing in the copy tells journald restarted by an administrator, or a clock \
+                 never trusted, from its key withdrawn, or its sealed files taken away, by an \
+                 intruder. The command exits with 3"
+                    .to_owned()
+            )
+        );
+        let (worst, why) = concluded(&[sealed.clone(), unsealed, paused.clone(), paused.clone()]);
+        assert_eq!(worst, Conclusion::Incomplete);
+        assert!(
+            why.starts_with(
+                "every seal holds, and 1 file is not proved to the end: what their seals cover is \
+                 proved, the entries after the last seal neither way; and sealing paused 2 times: \
+                 a file with no seal"
+            ),
+            "{why}"
+        );
+        // A failure stands above a pause; and a file with no seal alone
+        // holds a boot no sealed file does: a pause, never a proof.
+        assert_eq!(
+            concluded(&[sealed, paused, failed.clone()]).0,
+            Conclusion::Failed
+        );
+        let (worst, why) = concluded(std::slice::from_ref(&edge));
+        assert_eq!(worst, Conclusion::Incomplete);
+        assert!(
+            why.starts_with("every seal holds, and sealing paused once"),
+            "{why}"
+        );
+        // Beside a span that holds no end of its boot's sealing: the sealed
+        // files after it are missing -- a failure, said beside any other.
+        let unmarked = file(Ok(Verdict::Sealed(proof(Some((1, 2)), None))));
+        assert_eq!(
+            concluded(&[unmarked.clone(), edge.clone()]),
+            (
+                Conclusion::Failed,
+                "1 file with no seal beside a boot's sealed span that holds no start, or no end, \
+                 of the boot's sealing on its side, each named under \"No seal, unmarked edge\": \
+                 the sealed files that held it are missing -- taken away and written again with \
+                 no seal, or left out of the copy. Treat each as changed until something outside \
+                 the copy says otherwise; the command exits with 4"
+                    .to_owned()
+            )
+        );
+        let (_, why) = concluded(&[unmarked, edge, failed]);
+        assert!(
+            why.starts_with(
+                "1 file failed: changed, not sealed as journald seals a file, or no journal file \
+                 at all; and 1 file with no seal beside"
+            ),
+            "{why}"
+        );
+    }
+
+    #[test]
+    fn a_run_of_entries_is_said_by_its_numbers_and_times_one_entry_singular() {
         assert_eq!(
             spanned(&entries(1, 3)),
             "3 entries, numbers 1 to 3, from 2025-12-15T18:41:47Z to 2025-12-15T18:41:49Z"
@@ -1127,11 +1557,18 @@ mod tests {
             spanned(&entries(7, 1)),
             "1 entry, numbers 7 to 7, from 2025-12-15T18:41:53Z to 2025-12-15T18:41:53Z"
         );
+    }
+
+    #[test]
+    fn the_summary_tells_each_outcome_apart_and_names_each_gap() {
         let unverified = |which: Unverified| Ok(Verdict::Unverified(which));
         let judgements = [
             (
                 "system@1.journal".to_owned(),
-                Ok(Verdict::Sealed(proof(Some((1, 3)), None))),
+                Ok(Verdict::Sealed(marking(
+                    proof(Some((1, 3)), None),
+                    &[(7, 1, Marker::Presented), (7, 3, Marker::Withdrawn)],
+                ))),
             ),
             ("system@2.journal".to_owned(), Ok(Verdict::Empty)),
             (
@@ -1146,12 +1583,10 @@ mod tests {
                 "system@3.journal".to_owned(),
                 Ok(Verdict::Unsealed(proof(Some((4, 2)), Some((6, 1))))),
             ),
-            (
-                "system@4.journal".to_owned(),
-                unverified(Unverified::NotSealed {
-                    file: "system@4.journal".to_owned(),
-                }),
-            ),
+            // Its boot's shutdown after the sealed 1 to 12, and one inside
+            // that span.
+            ("system@4.journal".to_owned(), Ok(plain(&[(7, 13, 2)]))),
+            ("system@9.journal".to_owned(), Ok(plain(&[(7, 8, 1)]))),
             (
                 "system@5.journal".to_owned(),
                 unverified(Unverified::Discontinuous {
@@ -1193,16 +1628,44 @@ mod tests {
                 "user-1000.journal, no entry sealed yet; nothing after its last seal",
             ])
             .row(["Not proved to its end", "1"])
-            .row(["Not proved sealed", "2"])
+            .row([
+                "No seal, at a boot's edge",
+                "system@4.journal, written before its boot's clock was trusted or after its key \
+                 was withdrawn: 2 entries, numbers 13 to 14, from 2025-12-15T18:41:59Z to \
+                 2025-12-15T18:42:00Z of boot 07070707070707070707070707070707",
+            ])
+            .row([
+                "No seal, sealing paused",
+                "system@9.journal: 1 entry, numbers 8 to 8, from 2025-12-15T18:41:54Z to \
+                 2025-12-15T18:41:54Z of boot 07070707070707070707070707070707, inside the span \
+                 its sealed files cover, numbers 1 to 12",
+            ])
+            .row(["No seal, unmarked edge", "none"])
+            .row(["Not sealed continuously", "1"])
             .row(["Failed its verification", "1"])
             .row(["No journal file", "1"])
             .row(["Could not be read", "1"])
             .row([
                 "Gaps",
-                "numbers 7 to 9 of sequence 01010101010101010101010101010101, in no file of the \
+                "numbers 7 to 7 of sequence 01010101010101010101010101010101, in no file of the \
+                 copy",
+            ])
+            .row([
+                "",
+                "numbers 9 to 9 of sequence 01010101010101010101010101010101, in no file of the \
                  copy",
             ]);
         assert_eq!(summary("files", "SHA256:x", &judgements), expected);
+    }
+
+    #[test]
+    fn a_summary_with_nothing_of_a_kind_says_none() {
+        let verifier = "atomos's own, as systemd 257's journalctl --verify checks a file, no \
+                        journalctl run";
+        let judgements = [(
+            "system@1.journal".to_owned(),
+            Ok(Verdict::Sealed(proof(Some((1, 3)), None))),
+        )];
         // None still written, no gap: said so.
         let mut expected = atomos_output::Summary::new("Journal of files");
         expected
@@ -1212,11 +1675,99 @@ mod tests {
             .row(["Empty", "0"])
             .row(["Still written", "none"])
             .row(["Not proved to its end", "0"])
-            .row(["Not proved sealed", "0"])
+            .row(["No seal, at a boot's edge", "none"])
+            .row(["No seal, sealing paused", "none"])
+            .row(["No seal, unmarked edge", "none"])
+            .row(["Not sealed continuously", "0"])
             .row(["Failed its verification", "0"])
             .row(["No journal file", "0"])
             .row(["Could not be read", "0"])
             .row(["Gaps", "none"]);
-        assert_eq!(summary("files", "SHA256:x", &judgements[..1]), expected);
+        assert_eq!(summary("files", "SHA256:x", &judgements), expected);
+    }
+
+    #[test]
+    fn a_file_with_no_seal_is_listed_with_its_boots_once_whether_at_an_edge_or_paused() {
+        let judgements = [
+            (
+                "system@1.journal".to_owned(),
+                Ok(Verdict::Sealed(marking(
+                    proof(Some((5, 3)), None),
+                    &[(7, 5, Marker::Presented), (7, 7, Marker::Withdrawn)],
+                ))),
+            ),
+            // The next boot, sealed at 11 and 12, its start and its end.
+            (
+                "system@7.journal".to_owned(),
+                Ok(Verdict::Sealed(marking(
+                    held(&[(8, 11, 2)]),
+                    &[(8, 11, Marker::Presented), (8, 12, Marker::Withdrawn)],
+                ))),
+            ),
+            // A boot sealed at 20 and 21 with no start said, and a file
+            // with no seal before it.
+            (
+                "system@8.journal".to_owned(),
+                Ok(Verdict::Sealed(held(&[(11, 20, 2)]))),
+            ),
+            ("system@9.journal".to_owned(), Ok(plain(&[(11, 18, 1)]))),
+            // The next boot's start beside its boot's shutdown; no entry;
+            // a file of an edge and a pause, listed with its pause; and a
+            // boot no sealed file holds, in two files with no seal.
+            (
+                "system@2.journal".to_owned(),
+                Ok(plain(&[(7, 8, 2), (8, 10, 1)])),
+            ),
+            ("system@3.journal".to_owned(), Ok(plain(&[]))),
+            (
+                "system@4.journal".to_owned(),
+                Ok(plain(&[(7, 6, 1), (8, 13, 1)])),
+            ),
+            ("system@5.journal".to_owned(), Ok(plain(&[(10, 14, 1)]))),
+            ("system@6.journal".to_owned(), Ok(plain(&[(10, 16, 1)]))),
+        ];
+        let mut said = atomos_output::Summary::new("Journal of files");
+        super::without_seal(&mut said, &judgements);
+        let mut expected = atomos_output::Summary::new("Journal of files");
+        expected
+            .row([
+                "No seal, at a boot's edge",
+                "system@2.journal, written before its boot's clock was trusted or after its key \
+                 was withdrawn: 2 entries, numbers 8 to 9, from 2025-12-15T18:41:54Z to \
+                 2025-12-15T18:41:55Z of boot 07070707070707070707070707070707; 1 entry, numbers \
+                 10 to 10, from 2025-12-15T18:41:56Z to 2025-12-15T18:41:56Z of boot \
+                 08080808080808080808080808080808",
+            ])
+            .row([
+                "",
+                "system@3.journal, written before its boot's clock was trusted or after its key \
+                 was withdrawn: no entry",
+            ])
+            .row([
+                "No seal, sealing paused",
+                "system@4.journal: 1 entry, numbers 6 to 6, from 2025-12-15T18:41:52Z to \
+                 2025-12-15T18:41:52Z of boot 07070707070707070707070707070707, inside the span \
+                 its sealed files cover, numbers 5 to 7",
+            ])
+            .row([
+                "",
+                "system@5.journal: 1 entry, numbers 14 to 14, from 2025-12-15T18:42:00Z to \
+                 2025-12-15T18:42:00Z of boot 0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a, which no sealed \
+                 file of the copy holds",
+            ])
+            .row([
+                "",
+                "system@6.journal: 1 entry, numbers 16 to 16, from 2025-12-15T18:42:02Z to \
+                 2025-12-15T18:42:02Z of boot 0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a, which no sealed \
+                 file of the copy holds",
+            ])
+            .row([
+                "No seal, unmarked edge",
+                "system@9.journal: 1 entry, numbers 18 to 18, from 2025-12-15T18:42:04Z to \
+                 2025-12-15T18:42:04Z of boot 0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b, before the span \
+                 its sealed files cover, numbers 20 to 21, which holds no start of the boot's \
+                 sealing",
+            ]);
+        assert_eq!(said, expected);
     }
 }

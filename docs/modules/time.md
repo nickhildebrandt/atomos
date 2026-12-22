@@ -231,6 +231,26 @@ weight, and still under Debian's own 3.5, so that a drop-in that did not apply
 fails. An oracle holds Debian's unit with the drop-in under it offline, and the
 running machine is asked the same.
 
+**What waits for the clock waits until chrony has set it**
+([decision 0255](../decisions/0255-the-journal-is-sealed-from-the-trusted-clock-on.md)).
+Debian's own `chrony-wait.service` is enabled: it runs `chronyc waitsync`,
+orders itself before `time-sync.target` and pulls the target in, so that the
+target means the clock is set -- what the sealed journal begins on. Its
+packaged command asks chrony over the UDP port this machine does not open, as
+a dynamic account chrony's socket refuses; the drop-in
+`/etc/systemd/system/chrony-wait.service.d/20-atomos-socket.conf` has it run
+`chronyc -n waitsync 0 0.1 0.0 1` as `_chrony` (`DynamicUser=no`), over the
+Unix socket root and `_chrony` alone may open, and the hardening drop-in
+confines it to `AF_UNIX` and to `/run/chrony`, where `chronyc` binds its own
+end, with no capability and no device: `systemd-analyze security` scores it
+0.9, as Debian's unit with its dynamic account scores, where the account
+alone would raise it to 1.5 (measured offline, 2026-12-22). It requires chrony by the name chrony's
+unit is enabled under, `chronyd.service`, which the module links as
+`systemctl enable` would. It waits three minutes at most, as Debian's unit
+does: a machine that reaches no server in that time goes on, the target
+reached, on the clock it has. It goes with chrony: the time service that
+replaces it (roadmap M5.133) provides the target itself.
+
 ## Cut to atomos
 
 **Checked:** 2026-10-20
@@ -281,6 +301,7 @@ it was asked to install:
 | --- | --- |
 | A machine that only joins a network still asks for `chrony`, and `ca-certificates` | Every machine keeps time, and NTS checks certificates against the authorities |
 | `multi-user.target.wants/chrony.service` links to the packaged unit | What keeps the clock is started |
+| `multi-user.target.wants/chrony-wait.service` and `chronyd.service` link to the packaged units; its drop-in runs `chronyc -n waitsync 0 0.1 0.0 1` as `_chrony`, and its hardening allows `AF_UNIX`, writes `/run/chrony`, keeps no capability and no device | `time-sync.target` means the clock is set, asked over the socket this machine's chrony answers on |
 | The four servers, each `iburst nts`, `authselectmode require`, `nocerttimecheck 1`, and no `pool`, `sourcedir` or `keyfile` line | PTB's and Netnod's over NTS, and nothing that has not proven who it is |
 | `time.servers` in their place, still `nts` | The configuration's own clock, over NTS as well |
 | A gateway gets `allow 192.168.10.0/24` and `allow 10.20.16.0/20`, and never `192.168.10.1/24` | Served exactly where addresses are served, as the network and not the address |

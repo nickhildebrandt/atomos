@@ -64,6 +64,9 @@ pub struct Escrowed {
     pub interval: Duration,
     /// Where the sealing key is kept.
     pub sealing_key: PathBuf,
+    /// Where journald finds it while the journal is sealed: the link the
+    /// journal's directory holds points here.
+    pub presented: PathBuf,
 }
 
 /// Why the key was not escrowed.
@@ -127,7 +130,8 @@ pub enum Error {
 /// Escrows the verification key read from `input` to the keys `recipients`
 /// lists, into the journal's directory `journal`, where `journalctl` wrote
 /// the sealing key -- which is moved into `sealing` first, root's alone,
-/// and linked from where it was.
+/// and linked from where it was to its name in `presented`, where it is
+/// there for journald only while the journal is sealed.
 ///
 /// # Errors
 ///
@@ -138,6 +142,7 @@ pub fn escrow(
     recipients: &Path,
     journal: &Path,
     sealing: &Path,
+    presented: &Path,
 ) -> Result<Escrowed, Error> {
     let mut read = Zeroizing::new(Vec::new());
     input
@@ -151,7 +156,7 @@ pub fn escrow(
         })?;
 
     let (from, to) = (journal.join(SEALING_KEY), sealing.join(SEALING_KEY));
-    moved(journal, sealing).map_err(|source| Error::Moved {
+    moved(journal, sealing, presented).map_err(|source| Error::Moved {
         from: from.clone(),
         to: to.clone(),
         source,
@@ -180,20 +185,22 @@ pub fn escrow(
         recipients: keys.len(),
         interval: key.interval(),
         sealing_key: to,
+        presented: presented.join(SEALING_KEY),
     })
 }
 
 /// The sealing key in `journal` moved into `sealing`: the directory made
 /// root's alone first -- ZFS makes a dataset's root `0755` -- then the key
-/// written there whole, root's alone, onto the disk, and a link to it put
-/// in its place, which takes the file in `journal` away in one step.
-fn moved(journal: &Path, sealing: &Path) -> std::io::Result<()> {
+/// written there whole, root's alone, onto the disk, and a link to its name
+/// in `presented` put in its place, which takes the file in `journal` away
+/// in one step.
+fn moved(journal: &Path, sealing: &Path, presented: &Path) -> std::io::Result<()> {
     let (from, to) = (journal.join(SEALING_KEY), sealing.join(SEALING_KEY));
     std::fs::set_permissions(sealing, std::fs::Permissions::from_mode(DIRECTORY_MODE))?;
     let bytes = Zeroizing::new(std::fs::read(&from)?);
     written_whole(sealing, &to, &bytes, ROOT_ALONE)?;
     let link = from.with_extension(BESIDE);
-    std::os::unix::fs::symlink(&to, &link)?;
+    std::os::unix::fs::symlink(presented.join(SEALING_KEY), &link)?;
     std::fs::rename(&link, &from)?;
     std::fs::File::open(journal)?.sync_all()
 }
@@ -307,12 +314,17 @@ mod tests {
             self.temporary.path().join("recipients")
         }
 
+        fn presented(&self) -> PathBuf {
+            self.temporary.path().join("presented")
+        }
+
         fn escrowed(&self, input: &[u8]) -> Result<super::Escrowed, Error> {
             escrow(
                 &mut &input[..],
                 &self.recipients(),
                 &self.journal(),
                 &self.sealing(),
+                &self.presented(),
             )
         }
 
@@ -373,9 +385,18 @@ mod tests {
             0o700,
             "the directory root's alone"
         );
+        // The link where journald reads it leads through the directory
+        // that holds the key only while the journal is sealed -- which
+        // nothing here makes, so journald would begin a file unsealed.
         let link = machine.journal().join(SEALING_KEY);
         assert!(link.symlink_metadata().expect("there").is_symlink());
-        assert_eq!(std::fs::read_link(&link).expect("a link"), kept);
+        let presented = machine.presented().join(SEALING_KEY);
+        assert_eq!(std::fs::read_link(&link).expect("a link"), presented);
+        assert_eq!(escrowed.presented, presented);
+        assert!(
+            std::fs::metadata(&link).is_err(),
+            "the link leads nowhere yet"
+        );
         assert_eq!(mode(&escrowed.path), 0o640);
         assert_eq!(
             machine.left(),
@@ -419,6 +440,7 @@ mod tests {
             &machine.recipients(),
             &machine.journal(),
             &machine.sealing(),
+            &machine.presented(),
         )
         .expect_err("nothing read");
         assert!(matches!(refused, Error::Input(_)), "{refused:?}");

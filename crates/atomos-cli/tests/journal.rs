@@ -18,7 +18,7 @@ use std::path::Path;
 
 use atomos_cryptography::secret::SecretBox;
 use atomos_testkit::sealed::{
-    ACTIVE, ARCHIVED, RESTARTED, TAG_FAILED, UNSEALED, VERIFICATION_KEY, final_seal_cut,
+    ACTIVE, ARCHIVED, RESTARTED, TAG_FAILED, UNSEALED, VERIFICATION_KEY, WIDE, final_seal_cut,
     put_away_empty,
 };
 use atomos_vault::administrator::PrivateKey;
@@ -113,7 +113,7 @@ fn a_copy_of_sealed_files_passes_and_the_file_still_written_is_proved_to_its_las
         "journalctl --rotate` on the machine puts the file away",
         "system@0002-0002-0002.journal: put away holding no entry: sealed, with nothing in it to \
          prove",
-        "note: every file is proved, to its end or, still written, to its last seal",
+        "note: every sealed file is proved, to its end or, still written, to its last seal",
     ] {
         assert!(said.contains(shown), "{shown} is not said:\n{said}");
     }
@@ -156,16 +156,19 @@ fn a_file_that_fails_is_said_as_why_and_fails_the_command_above_all_else() {
         ],
     );
     let (code, said) = verified(&at, &recorded);
-    // A file not proved to its end is said so, and the failures decide.
+    // A file not proved to its end is said so, and the failures decide. The
+    // file with no seal is said with what it holds, and as a pause: no sealed
+    // file of its sequence is in the copy, so nothing proves its boot.
     assert_eq!(code, Some(4), "{said}");
     for shown in [
         TAG_FAILED,
-        "system@0003-0003-0003.journal carries no seal",
+        "? system@0003-0003-0003.journal: written with no seal: 3 entries, numbers 8 to 10, from \
+         20",
         "system@0004-0004-0004.journal: not proved to its end; every seal holds, sealed: 7 \
          entries",
         "after its last seal: 1 entry, numbers 8 to 8",
         "is no journal file systemd 257 reads: shorter than a header",
-        "note: 4 files failed: changed, not sealed as journald seals a file, or no journal file \
+        "note: 3 files failed: changed, not sealed as journald seals a file, or no journal file \
          at all. Treat each as changed until something outside the copy says otherwise; the \
          command exits with 4",
     ] {
@@ -173,9 +176,52 @@ fn a_file_that_fails_is_said_as_why_and_fails_the_command_above_all_else() {
     }
     for row in [
         "Not proved to its end 1",
-        "Not proved sealed 1",
+        "No seal, at a boot's edge none",
+        "No seal, sealing paused system@0003-0003-0003.journal: 3 entries, numbers 8 to 10",
+        "which no sealed file of the copy holds",
+        "Not sealed continuously 0",
         "Failed its verification 2",
         "No journal file 1",
+    ] {
+        assert!(says_whole(&said, row), "{row} is not said:\n{said}");
+    }
+}
+
+#[test]
+fn a_file_with_no_seal_after_a_span_that_holds_no_end_of_sealing_fails_the_command() {
+    // Decision 0255: the sealed file of a boot, and after its span a file
+    // with no seal of the same boot -- but the sealed file holds no line of
+    // the unit that presents the key, so nothing says the boot's sealing
+    // ended there: the sealed files that held the end are missing, and the
+    // file with no seal stands in their place.
+    let at = Workspace::new("journal-unmarked");
+    let recorded = journal_copied(
+        &at,
+        &[
+            ("system@0001-0001-0001.journal", WIDE),
+            ("system@0002-0002-0002.journal", UNSEALED),
+        ],
+    );
+    let (code, said) = verified(&at, &recorded);
+    assert_eq!(code, Some(4), "{said}");
+    assert!(
+        said.contains(
+            "note: 1 file with no seal beside a boot's sealed span that holds no start, or no \
+             end, of the boot's sealing on its side, each named under \"No seal, unmarked \
+             edge\": the sealed files that held it are missing -- taken away and written again \
+             with no seal, or left out of the copy. Treat each as changed until something \
+             outside the copy says otherwise; the command exits with 4"
+        ),
+        "{said}"
+    );
+    for row in [
+        "Sealed 1",
+        "No seal, at a boot's edge none",
+        "No seal, sealing paused none",
+        "No seal, unmarked edge system@0002-0002-0002.journal: 3 entries, numbers 8 to 10",
+        "after the span its sealed files cover, numbers 1 to 5, which holds no end of the \
+         boot's sealing",
+        "Failed its verification 0",
     ] {
         assert!(says_whole(&said, row), "{row} is not said:\n{said}");
     }

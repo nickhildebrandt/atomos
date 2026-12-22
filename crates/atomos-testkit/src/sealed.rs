@@ -43,6 +43,17 @@ pub const WIDE: &[u8] = include_bytes!("../data/journal/wide.journal");
 /// A file put away by a journald that did not seal.
 pub const UNSEALED: &[u8] = include_bytes!("../data/journal/unsealed.journal");
 
+/// A file journald put away holding what the unit that presents the
+/// sealing key says (decision 0255), as journald records it under the
+/// unit's name: a line, the start of sealing, the same words said by a
+/// process outside the unit, a line, the end of sealing
+/// (`data/journal/make-marked-fixture.sh`, systemd 257.13).
+pub const MARKED: &[u8] = include_bytes!("../data/journal/marked.journal");
+
+/// The verification key `journalctl --setup-keys` printed for [`MARKED`]: a
+/// pair of its own, which seals nothing else.
+pub const MARKED_KEY: &str = include_str!("../data/journal/marked-key");
+
 /// journald's sealing key file after the sealed files' run: its header and
 /// the FSPRG state of the last epoch it reached.
 pub const SEALING_KEY_FILE: &[u8] = include_bytes!("../data/journal/fss");

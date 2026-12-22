@@ -273,7 +273,7 @@ fn standing(
             tag_failed(said) == theirs
         }
         (Verdict::Unverified(Unverified::Unread { .. }), Heard::Failed(_)) => theirs.is_none(),
-        (Verdict::Unverified(Unverified::NotSealed { .. }), Heard::Unsealed) => true,
+        (Verdict::Plain(_), Heard::Unsealed) => true,
         (Verdict::Unverified(Unverified::Discontinuous { .. }), Heard::Passed(_)) => !continuous,
         (
             Verdict::Sealed(proof) | Verdict::Active(proof) | Verdict::Unsealed(proof),
@@ -300,7 +300,8 @@ fn standing(
                 tag_failed(said).is_some_and(|tag| tag > *at)
             }
             Verdict::Sealed(_) | Verdict::Active(_) | Verdict::Unsealed(_) | Verdict::Empty => true,
-            Verdict::Unverified(_) => false,
+            // A file with no seal holds its payloads by nothing.
+            Verdict::Plain(_) | Verdict::Unverified(_) => false,
         };
         if after_it {
             return Standing::Departs("a payload held by its seal, not by its hash");

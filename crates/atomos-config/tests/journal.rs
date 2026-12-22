@@ -21,8 +21,12 @@ fn journal_claims(source: &str) -> Vec<Expectation> {
         assert!(
             !matches!(claim.check, Check::Unbuilt { .. })
                 || !claim.id.starts_with("journal:")
-                || ["journal:sealed", "journal:sealing_key_never_snapshotted"]
-                    .contains(&claim.id.as_str()),
+                || [
+                    "journal:sealed",
+                    "journal:sealing_key_never_snapshotted",
+                    "journal:one_file",
+                ]
+                .contains(&claim.id.as_str()),
             "{} is said to be not built",
             claim.id
         );
@@ -375,10 +379,13 @@ fn what_journald_writes_now_is_claimed_found_in_the_kept_journal() {
 
 #[test]
 fn a_journal_kept_where_the_keyring_escrows_its_key_is_asked_to_be_sealed() {
-    // Q-439: the sealing key root's alone, the escrow beside it a project's
-    // vault, and every file of the machine's journal sealed. Broken by
-    // journald told not to seal and a file begun without it; mended by
-    // sealing again and the file that is not taken away.
+    // Q-439, decision 0255: the sealing key root's alone, journald reading
+    // it through the link that leads there only while the clock is trusted,
+    // the escrow beside it a project's vault, and the file journald writes
+    // now sealed -- not every file: each boot's first, written before the
+    // clock is trusted, is not. Broken by journald told not to seal and
+    // restarted, which has the presenting unit begin a file without it;
+    // mended by sealing again and restarting -- no file is taken away.
     use atomos_config::expectations::Breaker;
     let claims = sealed_claims(&format!("{WITH_A_POOL}{SEALABLE}"), vec![recipient()]);
     let sealed = claim(&claims, "journal:sealed");
@@ -389,29 +396,61 @@ fn a_journal_kept_where_the_keyring_escrows_its_key_is_asked_to_be_sealed() {
     let script = &argv[2];
     for part in [
         "test \"$(readlink /var/log/journal/$(cat /etc/machine-id)/fss)\" = \
+         '/run/atomos-journal-sealing/fss'",
+        "test \"$(readlink '/run/atomos-journal-sealing/fss')\" = \
          '/var/lib/atomos-journal-sealing/fss'",
         "test \"$(stat -c %a:%U '/var/lib/atomos-journal-sealing/fss')\" = 600:root",
         "head -n 1 /var/log/journal/$(cat /etc/machine-id)/verification-key.vault \
          | grep -qx 'atomos project vault'",
         // Sealed continuously, the flag ePrint 2023/867's correction needs.
-        "grep -Eq '^Compatible flags:.* SEALED_CONTINUOUS( |$)' || exit 1",
+        "journalctl --header --file=/var/log/journal/$(cat /etc/machine-id)/system.journal \
+         | grep -Eq '^Compatible flags:.* SEALED_CONTINUOUS( |$)'",
     ] {
         assert!(script.contains(part), "{part:?} in:\n{script}");
     }
+    // Not every file: the boot's first is unsealed by design.
+    assert!(!script.contains("*.journal"), "{script}");
     // That nothing copies the key is a claim of its own, with its breaker.
     assert!(!script.contains("zfs list"), "{script}");
     let Breaker::Commands { breaks, mends } = &sealed.breaker else {
         panic!("{:?}", sealed.breaker);
     };
     assert!(
-        breaks.contains("Seal=no")
-            && breaks.ends_with("systemctl restart systemd-journald && journalctl --rotate"),
+        breaks.contains("Seal=no") && breaks.ends_with("&& systemctl restart systemd-journald"),
         "{breaks}"
     );
+    assert_eq!(
+        mends,
+        "rm /run/systemd/journald.conf.d/zz-atomos-broken.conf && systemctl restart \
+         systemd-journald"
+    );
+}
+
+#[test]
+fn a_sealed_journal_is_asked_to_be_kept_in_one_file_for_everybody() {
+    // Decision 0255: journald would seal a person's own file with the
+    // state it seals its own with, and that file fails; what is in effect
+    // says `SplitMode=none`. Broken by splitting by user again, in a file of
+    // journald's configuration read after every other.
+    use atomos_config::expectations::Breaker;
+    let claims = sealed_claims(&format!("{WITH_A_POOL}{SEALABLE}"), vec![recipient()]);
+    let one = claim(&claims, "journal:one_file");
+    assert_eq!(one.level, Level::Two);
+    let Check::CommandSucceeds { argv } = &one.check else {
+        panic!("{:?}", one.check);
+    };
     assert!(
-        mends.starts_with("rm /run/systemd/journald.conf.d/zz-atomos-broken.conf && ")
-            && mends.contains("|| rm \"$file\""),
-        "{mends}"
+        argv[2].contains("sed -n 's/^SplitMode=//p'")
+            && argv[2].contains("test \"$value\" = 'none'"),
+        "{argv:?}"
+    );
+    let Breaker::Commands { breaks, mends } = &one.breaker else {
+        panic!("{:?}", one.breaker);
+    };
+    assert!(breaks.contains("SplitMode=uid"), "{breaks}");
+    assert_eq!(
+        mends,
+        "rm /run/systemd/journald.conf.d/zz-atomos-broken.conf"
     );
 }
 
@@ -536,7 +575,11 @@ fn a_journal_kept_with_no_keyring_or_nobody_to_escrow_to_is_said_to_be_unsealed(
         ),
     ] {
         let claims = sealed_claims(&source, recipients.clone());
-        for id in ["journal:sealed", "journal:sealing_key_never_snapshotted"] {
+        for id in [
+            "journal:sealed",
+            "journal:sealing_key_never_snapshotted",
+            "journal:one_file",
+        ] {
             let Check::Unbuilt {
                 why: said,
                 claim: sealed,

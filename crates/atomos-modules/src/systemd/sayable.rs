@@ -6,9 +6,10 @@
 
 use atomos_modulekit::rootfs::Rootfs;
 
+use super::reaching::families;
 use super::{
     Checked, Device, Kind, Mounting, Network, Restart, Service, Succeeding, SystemCalls, User,
-    families, unloadable,
+    unloadable,
 };
 
 /// What in a service a unit file cannot say so that systemd reads it back as
@@ -203,8 +204,10 @@ fn unsayable_effects(service: &Service) -> Option<String> {
 }
 
 /// What in who a service runs as a unit may not say, if anything: root by a
-/// name, root with any socket, and a declaration that it leaves nothing
-/// behind from anybody but a user of the moment, or one that is not a line.
+/// name, root with any socket but one daemon's named in
+/// [`DaemonSocket`](super::DaemonSocket), a daemon's socket given to anybody
+/// else, and a declaration that it leaves nothing behind from anybody but a
+/// user of the moment, or one that is not a line.
 fn unsayable_user(service: &Service) -> Option<String> {
     match &service.user {
         User::Fixed(name) if name == "root" || name.parse::<u32>() == Ok(0) => {
@@ -216,7 +219,15 @@ fn unsayable_user(service: &Service) -> Option<String> {
         // systemd takes any process of root's that reaches its private
         // socket or D-Bus for an administrator, whatever its capabilities,
         // and starts what it asks for outside every confinement; a socket
-        // of any family is a way there.
+        // of any family is a way there -- but for a oneshot of root's that
+        // reaches one socket of a daemon's, named in the closed list, whose
+        // `/run` holds that socket and nothing of systemd's or the bus's.
+        User::Root(_)
+            if service.daemon_socket.is_some()
+                && service.network == Network::Unix
+                && !service.netlink
+                && service.session.is_none()
+                && matches!(service.kind, Kind::Oneshot | Kind::Standing) => {}
         User::Root(_) if families(service) != Network::None.families() => {
             return Some(format!(
                 "it runs as root and may open sockets ({}), and a process of root's that \
@@ -238,6 +249,15 @@ fn unsayable_user(service: &Service) -> Option<String> {
             );
         }
         _ => {}
+    }
+    if service.daemon_socket.is_some()
+        && !(matches!(service.user, User::Root(_)) && service.network == Network::Unix)
+    {
+        return Some(
+            "it is given a daemon's socket, which only a unit of root's that reaches local \
+             sockets is: any other account reaches what its own groups grant it (§12b)"
+                .to_owned(),
+        );
     }
     match &service.leaves_nothing {
         Some(_) if service.user != User::Dynamic => Some(
