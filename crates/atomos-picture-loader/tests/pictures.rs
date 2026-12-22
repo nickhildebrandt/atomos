@@ -1,0 +1,944 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! The helper's work in the test's own process: what it makes of each
+//! format, size and colour description, what it refuses, the record it
+//! hands over, and its answers on a channel -- the frames' memory sealed.
+
+mod common;
+
+use std::io::{self, Cursor, Read};
+use std::os::unix::fs::FileExt as _;
+use std::os::unix::net::UnixDatagram;
+
+use atomos_image_viewer_model::metadata::{self, Record};
+use atomos_picture::protocol::{
+    self, Colour, Format, LONGEST_MESSAGE, MAXIMUM_IMAGE_BYTES, MemoryFormat, Message,
+    REQUEST_LENGTH, Refusal, Request, Size, Space,
+};
+use atomos_picture_loader::colour::{self, TOLERANCE};
+use atomos_picture_loader::decode::{self, Description, Raster};
+use atomos_picture_loader::{
+    Answer, Given, LARGEST_FRAME, LIMITS, SYSTEM_CALLS, answer, memory, resize, serve,
+    system_calls, work,
+};
+use atomos_syscall::fs::SealFlags;
+use atomos_syscall::net::{RecvFlags, recvmsg};
+use moxcms::{ColorProfile, DataColorSpace};
+use proptest::prelude::{
+    Just, ProptestConfig, Strategy, TestCaseError, any, prop_assert_eq, prop_oneof, proptest,
+};
+
+use common::{difference, images};
+
+/// A request for a frame fitted into `width` by `height`, in the picture's
+/// own space.
+fn fitted(width: u32, height: u32) -> Request {
+    Request::fitted(width, height, Colour::Native).expect("a box")
+}
+
+/// The answer for `bytes` that `request` asks for, made.
+fn made(bytes: &[u8], request: Request) -> Answer {
+    answer(bytes, request)
+        .unwrap_or_else(|refusal| panic!("refused: {}", atomos_error::said(&refusal)))
+}
+
+/// The mean of each of the first three samples of `pixels`, eight-bit, of
+/// `channels` samples each.
+fn means(pixels: &[u8], channels: usize) -> [f64; 3] {
+    let mut sums = [0.0; 3];
+    let mut count = 0.0;
+    for pixel in pixels.chunks_exact(channels) {
+        for (sum, &sample) in sums.iter_mut().zip(pixel) {
+            *sum += f64::from(sample);
+        }
+        count += 1.0;
+    }
+    sums.map(|sum| sum / count)
+}
+
+#[test]
+fn a_jpeg_is_decoded_whole_and_says_its_stored_size_and_colours() {
+    let jpeg = images::photo_jpeg(1600, 1200);
+    let decoded = decode::decode(Format::Jpeg, &jpeg, None).expect("decoded");
+    assert_eq!((decoded.raster.width, decoded.raster.height), (1600, 1200));
+    assert_eq!((decoded.stored_width, decoded.stored_height), (1600, 1200));
+    assert_eq!(decoded.raster.memory, MemoryFormat::R8g8b8);
+    assert_eq!(decoded.raster.pixels.len(), 1600 * 1200 * 3);
+    assert_eq!(decoded.description, Description::Unmanaged);
+}
+
+#[test]
+fn a_jpeg_frame_is_exactly_the_fit_and_shows_the_pictures_colours() {
+    let width = 1600;
+    let height = 1200;
+    let pixels = images::photo(width, height);
+    let jpeg = images::jpeg(width, height, &pixels, false, 90);
+    let answer = made(&jpeg, fitted(500, 500));
+    let header = answer.header;
+    assert_eq!((header.width, header.height), (500, 375));
+    assert_eq!((header.stored_width, header.stored_height), (1600, 1200));
+    assert_eq!(header.format, Format::Jpeg);
+    assert_eq!(header.memory, MemoryFormat::R8g8b8);
+    assert_eq!(header.space, Space::Srgb);
+    assert_eq!(header.stride, 500 * 3);
+    assert!(!header.more_images);
+    assert_eq!(answer.pixels.len(), 500 * 375 * 3);
+    let shown = means(&answer.pixels, 3);
+    let original = means(&pixels, 3);
+    for (shown, original) in shown.iter().zip(original) {
+        assert!(
+            (shown - original).abs() < 2.0,
+            "the frame's means {shown} against the picture's {original}"
+        );
+    }
+    let whole = made(&jpeg, Request::whole(Colour::Native));
+    assert_eq!((whole.header.width, whole.header.height), (1600, 1200));
+    assert_eq!(whole.pixels.len(), 1600 * 1200 * 3);
+}
+
+#[test]
+fn a_grey_jpeg_stays_grey() {
+    let jpeg = images::grey_jpeg(320, 240);
+    let answer = made(&jpeg, fitted(160, 160));
+    assert_eq!(answer.header.memory, MemoryFormat::G8);
+    assert_eq!((answer.header.width, answer.header.height), (160, 120));
+    assert_eq!(answer.pixels.len(), 160 * 120);
+}
+
+#[test]
+fn the_box_is_turned_where_the_orientation_turns_the_picture_and_the_pixels_are_not() {
+    let jpeg = images::with_exif(&images::photo_jpeg(1600, 1200), &images::exif(6, "Camera"));
+    // Shown turned a quarter: a portrait box of 300 by 400 fits the stored
+    // landscape at 400 by 300.
+    let answer = made(&jpeg, fitted(300, 400));
+    assert_eq!((answer.header.width, answer.header.height), (400, 300));
+    assert!(answer.record.file_orientation().transposes());
+    let upright = images::with_exif(&images::photo_jpeg(1600, 1200), &images::exif(1, "Camera"));
+    let answer = made(&upright, fitted(300, 400));
+    assert_eq!((answer.header.width, answer.header.height), (300, 225));
+}
+
+#[test]
+fn the_record_is_the_one_readers_and_travels_as_the_block_its_writer_makes() {
+    let jpeg = images::with_exif(&images::photo_jpeg(64, 48), &images::exif(3, "Camera"));
+    let answer = made(&jpeg, fitted(32, 32));
+    assert_eq!(answer.record, metadata::read(&jpeg).expect("read"));
+    let block = answer.metadata().expect("written");
+    let again = metadata::read(&block).expect("read again");
+    assert_eq!(again.orientation, Some(3));
+    assert_eq!(again.entries, answer.record.entries);
+    // A picture without metadata travels as an empty block.
+    let plain = made(&images::photo_jpeg(64, 48), fitted(32, 32));
+    assert_eq!(plain.record, Record::default());
+    assert_eq!(plain.metadata().expect("written"), Vec::<u8>::new());
+    // Entries without an orientation travel with the upright one.
+    let mut unturned = answer.clone();
+    unturned.record.orientation = None;
+    let again = metadata::read(&unturned.metadata().expect("written")).expect("read again");
+    assert_eq!(again.orientation, Some(1));
+    assert_eq!(again.entries, answer.record.entries);
+    // A file whose metadata does not read is a picture without it.
+    let broken = images::with_exif(&images::photo_jpeg(64, 48), b"MM\0*\0\0\0\x08\xff");
+    assert!(metadata::read(&broken).is_err());
+    assert_eq!(made(&broken, fitted(32, 32)).record, Record::default());
+}
+
+/// RGBA samples of `width` by `height`: four quarters, the last half
+/// transparent.
+fn quarters(width: u32, height: u32) -> Vec<u8> {
+    let mut data = Vec::new();
+    for y in 0..height {
+        for x in 0..width {
+            data.extend(match (x >= width / 2, y >= height / 2) {
+                (false, false) => [255, 0, 0, 255],
+                (true, false) => [0, 255, 0, 255],
+                (false, true) => [0, 0, 255, 255],
+                (true, true) => [255, 255, 255, 128],
+            });
+        }
+    }
+    data
+}
+
+#[test]
+fn a_png_of_every_kind_of_pixel_is_decoded_to_its_memory_format() {
+    let rgba = quarters(8, 8);
+    let rgb: Vec<u8> = rgba
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .flat_map(|pixel| pixel[..3].to_vec())
+        .collect();
+    let grey: Vec<u8> = rgba
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .map(|pixel| pixel[1])
+        .collect();
+    let grey_alpha: Vec<u8> = rgba
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .flat_map(|pixel| [pixel[1], pixel[3]])
+        .collect();
+    let sixteen: Vec<u8> = rgb.iter().flat_map(|&sample| [sample, 0x12]).collect();
+    let cases: [(u8, u8, Vec<u8>, MemoryFormat); 6] = [
+        (images::RGBA, 8, rgba.clone(), MemoryFormat::R8g8b8a8),
+        (images::RGB, 8, rgb, MemoryFormat::R8g8b8),
+        (images::GREY, 8, grey.clone(), MemoryFormat::G8),
+        (images::GREY_ALPHA, 8, grey_alpha, MemoryFormat::G8a8),
+        (images::RGB, 16, sixteen, MemoryFormat::R16g16b16),
+        (
+            images::GREY,
+            16,
+            grey.iter().flat_map(|&sample| [sample, 0]).collect(),
+            MemoryFormat::G16,
+        ),
+    ];
+    for (kind, depth, data, memory) in cases {
+        let png = images::png(8, 8, kind, depth, &data, &[]);
+        let answer = made(&png, Request::whole(Colour::Native));
+        assert_eq!(answer.header.memory, memory, "kind {kind} at {depth} bits");
+        assert_eq!(answer.header.format, Format::Png);
+        assert_eq!(answer.header.space, Space::Srgb);
+        assert_eq!(
+            answer.pixels.len(),
+            64 * memory.pixel_bytes(),
+            "kind {kind} at {depth} bits"
+        );
+    }
+    // Sixteen-bit samples are turned little-endian: 0xff12 is 12 ff.
+    let red: Vec<u8> = [0xff, 0x12, 0, 0, 0, 0].repeat(4);
+    let answer = made(
+        &images::png(2, 2, images::RGB, 16, &red, &[]),
+        Request::whole(Colour::Native),
+    );
+    assert_eq!(answer.pixels[..6], [0x12, 0xff, 0, 0, 0, 0]);
+    // A palette with transparency expands to RGBA.
+    let palette = images::png(
+        2,
+        1,
+        images::PALETTE,
+        8,
+        &[0, 1],
+        &[
+            (*b"PLTE", vec![255, 0, 0, 0, 0, 255]),
+            (*b"tRNS", vec![255, 0]),
+        ],
+    );
+    let answer = made(&palette, Request::whole(Colour::Native));
+    assert_eq!(answer.header.memory, MemoryFormat::R8g8b8a8);
+    assert_eq!(answer.pixels, [255, 0, 0, 255, 0, 0, 255, 0]);
+}
+
+#[test]
+fn a_palette_of_broken_or_too_many_entries_is_refused_as_corrupt() {
+    let indices = [0_u8; 16];
+    // Two entries and two bytes of a third, and 257 whole entries.
+    for palette in [vec![255_u8; 8], vec![255_u8; 257 * 3]] {
+        let png = images::png(4, 4, images::PALETTE, 8, &indices, &[(*b"PLTE", palette)]);
+        assert_eq!(answer(&png, fitted(64, 64)), Err(Refusal::Corrupt));
+    }
+}
+
+#[test]
+fn a_transparent_pixel_lends_its_neighbours_no_colour_when_a_png_is_resized() {
+    // A red picture whose right half is fully transparent green.
+    let mut data = Vec::new();
+    for _ in 0..64 {
+        for x in 0..64 {
+            data.extend(if x < 32 {
+                [255, 0, 0, 255]
+            } else {
+                [0, 255, 0, 0]
+            });
+        }
+    }
+    let png = images::png(64, 64, images::RGBA, 8, &data, &[]);
+    let answer = made(&png, fitted(16, 16));
+    assert_eq!((answer.header.width, answer.header.height), (16, 16));
+    for pixel in answer.pixels.as_chunks::<4>().0 {
+        if pixel[3] > 0 {
+            assert!(pixel[1] <= 2, "green bled into {pixel:?}");
+        }
+    }
+}
+
+/// `profile` encoded as ICC bytes.
+fn encoded(profile: &ColorProfile) -> Vec<u8> {
+    profile.encode().expect("an ICC profile")
+}
+
+#[test]
+fn a_display_p3_photo_keeps_its_pixels_and_says_its_space() {
+    let jpeg = images::photo_jpeg(256, 192);
+    let p3 = images::with_profile(&jpeg, &encoded(&ColorProfile::new_display_p3()));
+    let plain = made(&jpeg, fitted(128, 128));
+    let wide = made(&p3, fitted(128, 128));
+    assert_eq!(wide.header.space, Space::DisplayP3);
+    assert_eq!(wide.header.memory, MemoryFormat::R8g8b8);
+    assert_eq!(wide.pixels, plain.pixels);
+    // Asked for in sRGB, its colours are converted: a saturated photo
+    // moves.
+    let request = Request::fitted(128, 128, Colour::Into(Space::Srgb)).expect("a box");
+    let converted = made(&p3, request);
+    assert_eq!(converted.header.space, Space::Srgb);
+    assert_eq!(converted.header.memory, MemoryFormat::R8g8b8);
+    assert_ne!(converted.pixels, plain.pixels);
+}
+
+#[test]
+fn an_srgb_profile_written_by_another_hand_is_srgb_and_changes_nothing() {
+    let jpeg = images::photo_jpeg(256, 192);
+    let srgb = images::with_profile(&jpeg, &encoded(&ColorProfile::new_srgb()));
+    let plain = made(&jpeg, fitted(128, 128));
+    let profiled = made(&srgb, fitted(128, 128));
+    assert_eq!(profiled.header.space, Space::Srgb);
+    assert_eq!(profiled.pixels, plain.pixels);
+}
+
+#[test]
+fn a_photo_of_another_profile_is_converted_into_rec2020_at_sixteen_bits() {
+    let jpeg = images::photo_jpeg(256, 192);
+    let adobe = images::with_profile(&jpeg, &encoded(&ColorProfile::new_adobe_rgb()));
+    let answer = made(&adobe, fitted(128, 128));
+    assert_eq!(answer.header.space, Space::Rec2020);
+    assert_eq!(answer.header.memory, MemoryFormat::R16g16b16);
+    assert_eq!(answer.header.stride, 128 * 6);
+    assert_eq!(answer.pixels.len(), 128 * 96 * 6);
+    // And an sRGB photo asked for in Rec.2020 likewise.
+    let request = Request::fitted(128, 128, Colour::Into(Space::Rec2020)).expect("a box");
+    let answer = made(&jpeg, request);
+    assert_eq!(answer.header.space, Space::Rec2020);
+    assert_eq!(answer.header.memory, MemoryFormat::R16g16b16);
+}
+
+#[test]
+fn a_profile_that_does_not_read_or_describes_other_pixels_is_no_description() {
+    let jpeg = images::photo_jpeg(64, 48);
+    let plain = made(&jpeg, fitted(32, 32));
+    let grey_profile = encoded(&ColorProfile::new_gray_with_gamma(2.2));
+    for profile in [b"not a profile".to_vec(), grey_profile] {
+        let answer = made(&images::with_profile(&jpeg, &profile), fitted(32, 32));
+        assert_eq!(answer.header.space, Space::Srgb);
+        assert_eq!(answer.pixels, plain.pixels);
+    }
+}
+
+#[test]
+fn a_grey_picture_of_a_grey_profile_unlike_srgb_is_converted_to_colour() {
+    let grey: Vec<u8> = (0..=255).collect();
+    let profile = encoded(&ColorProfile::new_gray_with_gamma(2.2));
+    let png = images::png(
+        16,
+        16,
+        images::GREY,
+        8,
+        &grey,
+        &[(*b"iCCP", images::iccp(&profile))],
+    );
+    let answer = made(&png, Request::whole(Colour::Native));
+    assert_eq!(answer.header.space, Space::Rec2020);
+    assert_eq!(answer.header.memory, MemoryFormat::R16g16b16);
+    // Grey with alpha, sixteen bits, keeps its alpha.
+    let grey_alpha: Vec<u8> = (0..=255_u8).flat_map(|grey| [grey, 0, 0x80, 0]).collect();
+    let png = images::png(
+        16,
+        16,
+        images::GREY_ALPHA,
+        16,
+        &grey_alpha,
+        &[(*b"iCCP", images::iccp(&profile))],
+    );
+    let answer = made(&png, Request::whole(Colour::Native));
+    assert_eq!(answer.header.memory, MemoryFormat::R16g16b16a16);
+    assert!(
+        answer
+            .pixels
+            .as_chunks::<8>()
+            .0
+            .iter()
+            .all(|pixel| pixel[6..] == [0, 0x80])
+    );
+}
+
+#[test]
+fn a_pngs_code_points_come_before_its_profile() {
+    let rgb: Vec<u8> = images::photo(16, 16);
+    let adobe = images::iccp(&encoded(&ColorProfile::new_adobe_rgb()));
+    // Display P3's code points, beside a profile they take precedence over.
+    let png = images::png(
+        16,
+        16,
+        images::RGB,
+        8,
+        &rgb,
+        &[(*b"cICP", vec![12, 13, 0, 1]), (*b"iCCP", adobe.clone())],
+    );
+    let answer = made(&png, Request::whole(Colour::Native));
+    assert_eq!(answer.header.space, Space::DisplayP3);
+    assert_eq!(answer.pixels, rgb);
+    // Code points that name nothing known are no description.
+    let png = images::png(
+        16,
+        16,
+        images::RGB,
+        8,
+        &rgb,
+        &[(*b"cICP", vec![99, 13, 0, 1])],
+    );
+    let answer = made(&png, Request::whole(Colour::Native));
+    assert_eq!(answer.header.space, Space::Srgb);
+    assert_eq!(answer.pixels, rgb);
+    // Rec.2020's own code points keep their pixels, eight bits.
+    let png = images::png(
+        16,
+        16,
+        images::RGB,
+        8,
+        &rgb,
+        &[(*b"cICP", vec![9, 13, 0, 1])],
+    );
+    let answer = made(&png, Request::whole(Colour::Native));
+    assert_eq!(answer.header.space, Space::Rec2020);
+    assert_eq!(answer.header.memory, MemoryFormat::R8g8b8);
+    assert_eq!(answer.pixels, rgb);
+    // A sixteen-bit RGBA picture converted keeps sixteen bits and alpha.
+    let rgba16: Vec<u8> = quarters(4, 4)
+        .iter()
+        .flat_map(|&sample| [sample, 0])
+        .collect();
+    let png = images::png(4, 4, images::RGBA, 16, &rgba16, &[(*b"iCCP", adobe)]);
+    let answer = made(&png, Request::whole(Colour::Into(Space::DisplayP3)));
+    assert_eq!(answer.header.space, Space::DisplayP3);
+    assert_eq!(answer.header.memory, MemoryFormat::R16g16b16a16);
+}
+
+#[test]
+fn a_profile_is_a_space_only_where_no_colour_moves_by_more_than_the_tolerance() {
+    let srgb = ColorProfile::new_srgb();
+    let p3 = ColorProfile::new_display_p3();
+    assert!(colour::same(&srgb, MemoryFormat::R8g8b8, Space::Srgb));
+    assert!(colour::same(&p3, MemoryFormat::R8g8b8, Space::DisplayP3));
+    assert!(!colour::same(&p3, MemoryFormat::R8g8b8, Space::Srgb));
+    assert!(!colour::same(&srgb, MemoryFormat::R8g8b8, Space::Rec2020));
+    // A profile no transform is made from -- one of other pixels than the
+    // probe's -- is no space.
+    let mut cmyk = ColorProfile::new_srgb();
+    cmyk.color_space = DataColorSpace::Cmyk;
+    assert!(!colour::same(&cmyk, MemoryFormat::R8g8b8, Space::Srgb));
+    assert_eq!(TOLERANCE, 1);
+    let profile = |description: &Description, memory| colour::profile(description, memory);
+    assert!(profile(&Description::Unmanaged, MemoryFormat::R8g8b8).is_none());
+    assert!(profile(&Description::Cicp([1, 13, 0, 1]), MemoryFormat::G8).is_none());
+    assert!(profile(&Description::Cicp([1, 13, 0, 1]), MemoryFormat::R8g8b8).is_some());
+    assert!(profile(&Description::Cicp([1, 255, 0, 1]), MemoryFormat::R8g8b8).is_none());
+    assert!(profile(&Description::Cicp([1, 13, 255, 1]), MemoryFormat::R8g8b8).is_none());
+    // Primaries or a transfer unspecified or reserved name nothing.
+    assert!(profile(&Description::Cicp([2, 13, 0, 1]), MemoryFormat::R8g8b8).is_none());
+    assert!(profile(&Description::Cicp([3, 13, 0, 1]), MemoryFormat::R8g8b8).is_none());
+    assert!(profile(&Description::Cicp([1, 2, 0, 1]), MemoryFormat::R8g8b8).is_none());
+    // A picture without a description is sRGB's, grey or colour.
+    assert_eq!(
+        colour::assumed(MemoryFormat::G16).color_space,
+        DataColorSpace::Gray
+    );
+    assert_eq!(
+        colour::assumed(MemoryFormat::R8g8b8a8).color_space,
+        DataColorSpace::Rgb
+    );
+}
+
+#[test]
+fn every_refusal_of_the_work_is_said_with_its_reason() {
+    let jpeg = images::photo_jpeg(64, 48);
+    let request = fitted(32, 32);
+    let png = images::png(8, 8, images::RGBA, 8, &quarters(8, 8), &[]);
+    // A PNG a pixel wider than a side may be.
+    let wide = images::png(65_536, 1, images::GREY, 8, &vec![0; 65_536], &[]);
+    let cases: [(&str, Vec<u8>, Refusal); 6] = [
+        (
+            "a GIF",
+            b"GIF89a\x01\x00\x01\x00".to_vec(),
+            Refusal::Unsupported,
+        ),
+        (
+            "a JPEG of too many pixels",
+            images::declaring(&jpeg, 65_535, 65_535),
+            Refusal::TooManyPixels,
+        ),
+        (
+            "a JPEG cut short",
+            images::cut(&jpeg, jpeg.len() / 2),
+            Refusal::Corrupt,
+        ),
+        (
+            "a PNG cut short",
+            images::cut(&png, png.len() - 30),
+            Refusal::Corrupt,
+        ),
+        ("a PNG too wide", wide, Refusal::TooManyPixels),
+        (
+            "a JPEG of no frame",
+            images::cut(&jpeg, 4),
+            Refusal::Corrupt,
+        ),
+    ];
+    for (what, bytes, refusal) in cases {
+        assert_eq!(answer(&bytes, request), Err(refusal), "{what}");
+    }
+    // The JPEG cut short is refused whether its transform reduces it -- for
+    // the box above, at a half -- or it is decoded whole.
+    assert_eq!(
+        answer(
+            &images::cut(&jpeg, jpeg.len() / 2),
+            Request::whole(Colour::Native)
+        ),
+        Err(Refusal::Corrupt)
+    );
+}
+
+#[test]
+fn the_bounds_hold_each_side_and_the_pixels_together() {
+    assert_eq!(decode::bounded(1, 1), Ok(()));
+    assert_eq!(decode::bounded(65_535, 4096), Ok(()));
+    assert_eq!(decode::bounded(0, 1), Err(Refusal::TooManyPixels));
+    assert_eq!(decode::bounded(65_536, 1), Err(Refusal::TooManyPixels));
+    assert_eq!(decode::bounded(65_535, 65_535), Err(Refusal::TooManyPixels));
+}
+
+#[test]
+fn a_raster_at_its_size_is_not_resized_and_one_whose_pixels_are_short_is_refused() {
+    let raster = Raster {
+        width: 2,
+        height: 2,
+        memory: MemoryFormat::G16a16,
+        pixels: vec![7; 16],
+    };
+    assert_eq!(resize::resized(raster.clone(), 2, 2), Ok(raster.clone()));
+    let short = Raster {
+        pixels: vec![0; 3],
+        ..raster
+    };
+    assert_eq!(resize::resized(short, 1, 1), Err(Refusal::Corrupt));
+    for memory in MemoryFormat::ALL {
+        let raster = Raster {
+            width: 4,
+            height: 4,
+            memory,
+            pixels: vec![200; 16 * memory.pixel_bytes()],
+        };
+        let resized = resize::resized(raster, 2, 2).expect("resized");
+        assert_eq!(resized.pixels.len(), 4 * memory.pixel_bytes(), "{memory:?}");
+    }
+}
+
+#[test]
+fn a_jpeg_is_decoded_at_the_smallest_scale_of_its_transform_that_holds_its_frame() {
+    // Boundary values of the choice: each box's frame of a picture of 1600
+    // by 1200 against the eighth (200 by 150), the quarter (400 by 300)
+    // and the half (800 by 600) the transform can make.
+    let jpeg = images::photo_jpeg(1600, 1200);
+    for (within, decoded) in [
+        (None, (1600, 1200)),
+        (Some((1600, 1200)), (1600, 1200)),
+        (Some((801, 601)), (1600, 1200)),
+        (Some((800, 600)), (800, 600)),
+        (Some((401, 400)), (800, 600)),
+        (Some((400, 300)), (400, 300)),
+        (Some((201, 200)), (400, 300)),
+        (Some((200, 150)), (200, 150)),
+        (Some((1, 1)), (200, 150)),
+        // Either way round: fitted as it is given, this box's frame is 400
+        // by 300, which the quarter holds; turned, 533 by 400, which only
+        // the half does -- and the orientation is not known to the decode.
+        (Some((400, 1000)), (800, 600)),
+    ] {
+        let made = decode::decode(Format::Jpeg, &jpeg, within).expect("decoded");
+        assert_eq!(
+            (made.raster.width, made.raster.height),
+            decoded,
+            "{within:?}"
+        );
+        assert_eq!((made.stored_width, made.stored_height), (1600, 1200));
+        let length = usize::try_from(decoded.0 * decoded.1 * 3).expect("a length");
+        assert_eq!(made.raster.pixels.len(), length);
+    }
+    // A PNG has no such transform: it decodes whole whatever the box.
+    let png = images::png(64, 48, images::RGB, 8, &[90; 64 * 48 * 3], &[]);
+    let made = decode::decode(Format::Png, &png, Some((8, 6))).expect("decoded");
+    assert_eq!((made.raster.width, made.raster.height), (64, 48));
+}
+
+#[test]
+fn a_frame_from_a_reduced_decode_lies_within_sight_of_the_whole_decode_resized() {
+    // The oracle: the photo decoded whole and resized in linear light
+    // alone. The helper's frame comes from the half its transform makes,
+    // which averages the samples as they are stored over two pixels.
+    let jpeg = images::photo_jpeg(1600, 1200);
+    let made = made(&jpeg, fitted(700, 700));
+    assert_eq!((made.header.width, made.header.height), (700, 525));
+    let whole = decode::decode(Format::Jpeg, &jpeg, None).expect("decoded");
+    let reference = resize::resized(whole.raster, 700, 525).expect("resized");
+    let (mean, largest) = difference::differences(&reference.pixels, &made.pixels);
+    println!("CIEDE2000 from the whole decode: mean {mean:.3}, largest {largest:.3}");
+    assert!(mean < 1.0, "mean {mean}");
+    assert!(largest < 10.0, "largest {largest}");
+}
+
+#[test]
+fn the_colour_difference_holds_to_its_published_pairs() {
+    difference::the_formula_holds_to_its_published_pairs();
+}
+
+#[test]
+fn a_raster_whose_samples_do_not_fill_its_pixels_is_refused_its_conversion() {
+    // Five samples of a raster of RGB: a pixel and two thirds of one. The
+    // engine converts whole pixels alone, at eight bits and at sixteen.
+    for (memory, pixels) in [
+        (MemoryFormat::R8g8b8, vec![9_u8; 5]),
+        (MemoryFormat::R16g16b16, vec![9_u8; 10]),
+    ] {
+        let raster = Raster {
+            width: 2,
+            height: 1,
+            memory,
+            pixels,
+        };
+        assert_eq!(
+            colour::managed(
+                raster,
+                &Description::Unmanaged,
+                Colour::Into(Space::DisplayP3)
+            ),
+            Err(Refusal::Colour),
+            "{memory:?}"
+        );
+    }
+}
+
+#[test]
+fn a_resize_averages_light_and_not_the_samples_that_encode_it() {
+    // Columns of black and white, one pixel wide, halved: half of white's
+    // light, which sRGB's transfer encodes at 0.7354 of its range (188 of
+    // 255) -- not at half of it, 128, as an average of the samples would.
+    for memory in MemoryFormat::ALL {
+        let top: u16 = if memory.sixteen_bits() { u16::MAX } else { 255 };
+        let mut pixels = Vec::new();
+        for _ in 0..32 {
+            for x in 0..32_u16 {
+                for channel in 0..memory.channels() {
+                    let alpha = memory.has_alpha() && channel + 1 == memory.channels();
+                    let sample = if alpha || x % 2 == 1 { top } else { 0 };
+                    if memory.sixteen_bits() {
+                        pixels.extend(sample.to_le_bytes());
+                    } else {
+                        pixels.push(u8::try_from(sample).expect("eight bits"));
+                    }
+                }
+            }
+        }
+        let raster = Raster {
+            width: 32,
+            height: 32,
+            memory,
+            pixels,
+        };
+        let halved = resize::resized(raster, 16, 16).expect("resized");
+        // The middle pixel, away from the edges' ringing.
+        let at = (8 * 16 + 8) * memory.pixel_bytes();
+        let sample = if memory.sixteen_bits() {
+            f64::from(u16::from_le_bytes([
+                halved.pixels[at],
+                halved.pixels[at + 1],
+            ]))
+        } else {
+            f64::from(halved.pixels[at])
+        };
+        let share = sample / f64::from(top);
+        assert!((share - 0.7354).abs() < 0.01, "{memory:?}: {share}");
+    }
+}
+
+#[test]
+fn a_reduction_by_three_weighs_each_sample_by_lanczos_s_window_at_its_distance() {
+    // Lanczos3 stretched by three: a sample at the frame pixel's centre
+    // takes the window's peak, one three pixels on its first zero, one
+    // nine on its edge. Every third column white, on the frame's centres:
+    // each frame pixel sums its own column alone -- the window is nought
+    // at every other white one -- so its light is the peak's share of the
+    // window's whole sum. The oracle: the window by its definition.
+    let window = |x: f64| {
+        if x == 0.0 {
+            1.0
+        } else {
+            let x = x * std::f64::consts::PI;
+            3.0 * x.sin() * (x / 3.0).sin() / (x * x)
+        }
+    };
+    let whole: f64 = (-8..=8).map(|offset| window(f64::from(offset) / 3.0)).sum();
+    let light = 1.0 / whole;
+    let encoded = if light <= 0.003_130_8 {
+        12.92 * light
+    } else {
+        1.055 * light.powf(1.0 / 2.4) - 0.055
+    };
+    let pixels: Vec<u8> = (0..3)
+        .flat_map(|_| (0..27).map(|column| if column % 3 == 1 { 255 } else { 0 }))
+        .collect();
+    let raster = Raster {
+        width: 27,
+        height: 3,
+        memory: MemoryFormat::G8,
+        pixels,
+    };
+    let reduced = resize::resized(raster, 9, 1).expect("resized");
+    // The middle pixel, its window wholly on the picture.
+    let sample = f64::from(reduced.pixels[4]);
+    assert!(
+        (sample - encoded * 255.0).abs() <= 1.0,
+        "{sample} against {}",
+        encoded * 255.0
+    );
+}
+
+#[test]
+fn a_resize_keeps_a_flat_grey_by_black_to_its_last_bit() {
+    // A flat grey has the light of its every pixel, and is put back into
+    // the transfer as the value it was: by black too, where the transfer
+    // is steepest and a coarse table of linear light would skip values.
+    for (memory, values) in [
+        (MemoryFormat::G16, [1_u16, 2, 7, 13, 100, 333, 2_000]),
+        (MemoryFormat::G8, [1, 2, 3, 5, 9, 17, 40]),
+    ] {
+        for value in values {
+            let pixels: Vec<u8> = if memory.sixteen_bits() {
+                [value; 64 * 64]
+                    .iter()
+                    .flat_map(|v| v.to_le_bytes())
+                    .collect()
+            } else {
+                vec![u8::try_from(value).expect("eight bits"); 64 * 64]
+            };
+            let raster = Raster {
+                width: 64,
+                height: 64,
+                memory,
+                pixels,
+            };
+            let reduced = resize::resized(raster, 20, 15).expect("resized");
+            let samples: Vec<u16> = if memory.sixteen_bits() {
+                reduced
+                    .pixels
+                    .as_chunks::<2>()
+                    .0
+                    .iter()
+                    .map(|&pair| u16::from_le_bytes(pair))
+                    .collect()
+            } else {
+                reduced
+                    .pixels
+                    .iter()
+                    .map(|&sample| u16::from(sample))
+                    .collect()
+            };
+            assert!(
+                samples.iter().all(|&sample| sample.abs_diff(value) <= 1),
+                "{memory:?} {value}: {:?}",
+                &samples[..4]
+            );
+        }
+    }
+}
+
+#[test]
+fn the_limits_hold_the_largest_frame_and_the_list_reads() {
+    assert_eq!(LARGEST_FRAME, (1 << 28) * 8);
+    // A whole picture of the most pixels, its colours converted beside it,
+    // and its file.
+    const { assert!(LIMITS.address_space > 2 * LARGEST_FRAME + MAXIMUM_IMAGE_BYTES) };
+    assert_eq!(LIMITS.file_size, LARGEST_FRAME);
+    assert!(
+        atomos_confinement::system_calls::AllowList::read(SYSTEM_CALLS).is_ok(),
+        "the list reads"
+    );
+    assert_ne!(system_calls().entries(), []);
+}
+
+#[test]
+fn a_frames_memory_is_sealed_against_every_change() {
+    let memory = memory::sealed(&[1, 2, 3, 4]).expect("sealed");
+    let seals = atomos_syscall::fs::fcntl_get_seals(&memory).expect("its seals");
+    assert!(
+        seals.contains(SealFlags::WRITE | SealFlags::GROW | SealFlags::SHRINK | SealFlags::SEAL)
+    );
+    let mut read = [0; 4];
+    memory.read_exact_at(&mut read, 0).expect("read");
+    assert_eq!(read, [1, 2, 3, 4]);
+    assert!(memory.write_at(&[9], 0).is_err(), "a sealed byte written");
+    assert!(memory.set_len(8).is_err(), "a sealed memory grown");
+}
+
+/// The messages `serve` answers `request` with on `ours`, and the
+/// descriptors beside each.
+fn answered(ours: &UnixDatagram, request: &[u8]) -> Vec<(Message, usize)> {
+    ours.send(request).expect("sent");
+    let mut messages = Vec::new();
+    loop {
+        let mut buffer = vec![0; LONGEST_MESSAGE + 1];
+        let received = recvmsg(ours, &mut buffer, RecvFlags::empty()).expect("received");
+        let message = protocol::read(&buffer[..received.length]).expect("a message");
+        let last = !matches!(message, Message::Metadata(_));
+        messages.push((message, received.descriptors.len()));
+        if last {
+            return messages;
+        }
+    }
+}
+
+#[test]
+fn the_helper_answers_each_request_on_its_channel_until_the_channel_fails() {
+    let (ours, theirs) = UnixDatagram::pair().expect("a channel");
+    let jpeg = images::photo_jpeg(64, 48);
+    let ending = theirs.try_clone().expect("a copy");
+    let server = std::thread::spawn(move || serve(&mut Cursor::new(jpeg), &theirs));
+    let messages = answered(&ours, &fitted(32, 32).bytes());
+    assert!(matches!(messages[0], (Message::Metadata(_), 0)));
+    assert!(
+        matches!(messages[1], (Message::Frame(header), 1) if (header.width, header.height) == (32, 24))
+    );
+    let messages = answered(&ours, &[0; REQUEST_LENGTH]);
+    assert_eq!(messages, [(Message::Refused(Refusal::Request), 0)]);
+    // The helper goes on serving after a refusal: the whole picture, in
+    // sRGB.
+    let wide = Request::whole(Colour::Into(Space::Srgb)).bytes();
+    assert!(matches!(answered(&ours, &wide)[1], (Message::Frame(_), 1)));
+    ending.shutdown(std::net::Shutdown::Both).expect("shut");
+    server.join().expect("the helper's work ended");
+}
+
+/// A picture whose reading fails.
+struct Unreadable;
+
+impl Read for Unreadable {
+    fn read(&mut self, _: &mut [u8]) -> io::Result<usize> {
+        Err(io::Error::other("unreadable"))
+    }
+}
+
+#[test]
+fn a_picture_that_cannot_be_read_or_is_too_long_is_refused_for_every_request() {
+    let (ours, theirs) = UnixDatagram::pair().expect("a channel");
+    let ending = theirs.try_clone().expect("a copy");
+    let server = std::thread::spawn(move || serve(&mut Unreadable, &theirs));
+    let request = fitted(32, 32).bytes();
+    assert_eq!(
+        answered(&ours, &request),
+        [(Message::Refused(Refusal::Unreadable), 0)]
+    );
+    ending.shutdown(std::net::Shutdown::Both).expect("shut");
+    server.join().expect("ended");
+    let (ours, theirs) = UnixDatagram::pair().expect("a channel");
+    let ending = theirs.try_clone().expect("a copy");
+    let server = std::thread::spawn(move || {
+        serve(&mut io::repeat(0).take(MAXIMUM_IMAGE_BYTES + 1), &theirs);
+    });
+    assert_eq!(
+        answered(&ours, &request),
+        [(Message::Refused(Refusal::TooLarge), 0)]
+    );
+    ending.shutdown(std::net::Shutdown::Both).expect("shut");
+    server.join().expect("ended");
+}
+
+#[test]
+fn a_helper_handed_no_descriptors_has_nothing_to_answer_on_and_returns() {
+    work(&mut Err::<Given, _>(io::Error::other("no descriptors")));
+}
+
+/// Any colour a request may ask for.
+fn colours() -> impl Strategy<Value = Colour> {
+    prop_oneof![
+        Just(Colour::Native),
+        proptest::sample::select(Space::ALL.to_vec()).prop_map(Colour::Into)
+    ]
+}
+
+/// The frame `answer` made for a picture stored at `stored` that `request`
+/// asked for holds to the protocol: its size the fit, its pixels its
+/// header's length, its header read back as itself.
+fn holds(answer: &Answer, stored: (u32, u32), request: Request) -> Result<(), TestCaseError> {
+    let header = answer.header;
+    prop_assert_eq!((header.stored_width, header.stored_height), stored);
+    let size = match request.size() {
+        Size::Fitted { width, height } => protocol::fitted(stored.0, stored.1, width, height),
+        Size::Whole => stored,
+    };
+    prop_assert_eq!((header.width, header.height), size);
+    prop_assert_eq!(answer.pixels.len() as u64, header.length());
+    prop_assert_eq!(
+        protocol::read(&Message::Frame(header).bytes()),
+        Ok(Message::Frame(header))
+    );
+    if let Colour::Into(space) = request.colour() {
+        prop_assert_eq!(header.space, space);
+    }
+    Ok(())
+}
+
+proptest! {
+    // Each case encodes a picture and works it whole -- decoded, resized and
+    // its colours managed; four dozen show the law.
+    #![proptest_config(ProptestConfig::with_cases(48))]
+
+    #[test]
+    fn any_png_is_answered_with_a_frame_that_holds_to_the_protocol(
+        width in 1..=40_u32,
+        height in 1..=40_u32,
+        kind in proptest::sample::select(vec![
+            (images::GREY, 1), (images::GREY_ALPHA, 2), (images::RGB, 3), (images::RGBA, 4),
+        ]),
+        sixteen in any::<bool>(),
+        seed in any::<u64>(),
+        box_width in 1..=64_u32,
+        box_height in 1..=64_u32,
+        whole in any::<bool>(),
+        colour in colours(),
+    ) {
+        let (code, channels) = kind;
+        let depth = if sixteen { 16 } else { 8 };
+        let length = width as usize * height as usize * channels * usize::from(depth / 8);
+        let mut noise = images::Noise::new(seed);
+        let data: Vec<u8> = (0..length).map(|_| noise.byte()).collect();
+        let png = images::png(width, height, code, depth, &data, &[]);
+        let request = if whole {
+            Request::whole(colour)
+        } else {
+            Request::fitted(box_width, box_height, colour).expect("a box")
+        };
+        let answer = made(&png, request);
+        holds(&answer, (width, height), request)?;
+        if colour == Colour::Native {
+            prop_assert_eq!(answer.header.memory.channels(), channels);
+            prop_assert_eq!(answer.header.memory.sixteen_bits(), sixteen);
+        }
+    }
+
+    #[test]
+    fn any_jpeg_is_answered_with_a_frame_of_its_fit_in_the_box_turned_by_its_orientation(
+        width in 1..=96_u32,
+        height in 1..=96_u32,
+        turned in 1..=8_u16,
+        box_width in 1..=128_u32,
+        box_height in 1..=128_u32,
+        colour in colours(),
+    ) {
+        let jpeg = images::with_exif(&images::photo_jpeg(width, height), &images::exif(turned, "Camera"));
+        let request = Request::fitted(box_width, box_height, colour).expect("a box");
+        let answer = made(&jpeg, request);
+        let stored_box = if turned >= 5 { (box_height, box_width) } else { (box_width, box_height) };
+        let stored_request = Request::fitted(stored_box.0, stored_box.1, colour).expect("a box");
+        holds(&answer, (width, height), stored_request)?;
+        prop_assert_eq!(answer.record.orientation, Some(turned));
+    }
+}

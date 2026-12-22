@@ -59,16 +59,14 @@
 
 use std::ffi::{OsStr, OsString};
 use std::fmt;
-use std::fs::File;
 use std::io::{self, Read as _, Write as _};
 use std::os::fd::AsFd as _;
 use std::os::unix::net::UnixStream;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::time::{Duration, Instant};
 
 use atomos_confinement::launch::{self, Helper, Program};
 use atomos_syscall::event::{PollFd, PollFlags, poll};
-use atomos_syscall::fs::{Mode, OFlags};
 use atomos_syscall::process::ChildStatus;
 use atomos_syscall::time::Timespec;
 
@@ -454,29 +452,10 @@ pub enum Error {
         /// The size.
         size: u32,
     },
-    /// The image could not be opened, or its status read.
-    #[error("the image {path:?} could not be opened")]
-    Open {
-        /// The image.
-        path: PathBuf,
-        /// Why.
-        #[source]
-        source: io::Error,
-    },
-    /// The image is no regular file: a folder, a device, a pipe.
-    #[error("the image {path:?} is no regular file")]
-    Special {
-        /// The image.
-        path: PathBuf,
-    },
-    /// The image is longer than the thumbnailer reads.
-    #[error("the image {path:?} is {bytes} bytes long, more than the thumbnailer reads")]
-    TooLarge {
-        /// The image.
-        path: PathBuf,
-        /// Its length.
-        bytes: u64,
-    },
+    /// The image could not be opened, is no regular file, or is longer than
+    /// the thumbnailer reads.
+    #[error("the image could not be handed to the thumbnailer")]
+    File(#[source] launch::Input),
     /// The channel could not be made, written or read.
     #[error("the thumbnailer's channel failed")]
     Channel(#[source] io::Error),
@@ -491,7 +470,7 @@ pub enum Error {
     },
     /// The thumbnailer ended before its answer was whole: a limit or its
     /// filter ended it, or it crashed.
-    #[error("the thumbnailer ended before it answered: {}", Ending(*.status))]
+    #[error("the thumbnailer ended before it answered: {}", launch::Ending(*.status))]
     Ended {
         /// How it ended.
         status: ChildStatus,
@@ -508,24 +487,6 @@ pub enum Error {
         /// Why.
         refusal: Refusal,
     },
-}
-
-/// How a helper ended, as an error says it.
-#[derive(Debug, Clone, Copy)]
-struct Ending(ChildStatus);
-
-impl fmt::Display for Ending {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self.0 {
-            ChildStatus::Exited(code) => write!(formatter, "it exited with {code}"),
-            ChildStatus::Killed(signal) => {
-                write!(formatter, "signal {} ended it", signal.as_raw())
-            }
-            ChildStatus::Dumped(signal) => {
-                write!(formatter, "signal {} ended it with a dump", signal.as_raw())
-            }
-        }
-    }
 }
 
 /// The bytes read from the channel at a time, at most.
@@ -547,8 +508,8 @@ const CHUNK: usize = 64 << 10;
 ///
 /// # Errors
 ///
-/// [`Error::Size`], [`Error::Open`], [`Error::Special`] and
-/// [`Error::TooLarge`] before anything is started; [`Error::Start`],
+/// [`Error::Size`] and [`Error::File`] before anything is started;
+/// [`Error::Start`],
 /// [`Error::Channel`]; [`Error::Deadline`]; [`Error::Ended`] for a helper
 /// that ended, or closed its channel, before its answer was whole;
 /// [`Error::Answer`] for an answer that does not read or is larger than
@@ -557,9 +518,9 @@ const CHUNK: usize = 64 << 10;
 pub fn make(helper: &Path, image: &Path, size: u32, within: Duration) -> Result<Thumbnail, Error> {
     let deadline = Instant::now().checked_add(within);
     let request = Request::new(size).map_err(|_| Error::Size { size })?;
-    let file = opened(image)?;
+    let file = launch::opened(image, MAXIMUM_IMAGE_BYTES).map_err(Error::File)?;
     let (mut channel, theirs) = UnixStream::pair().map_err(Error::Channel)?;
-    let environment = environment();
+    let environment = launch::environment();
     let environment: Vec<&OsStr> = environment.iter().map(OsString::as_os_str).collect();
     let standard_error = io::stderr();
     let mut started = Helper::start(&Program {
@@ -594,45 +555,6 @@ pub fn make(helper: &Path, image: &Path, size: u32, within: Duration) -> Result<
         Answer::Made(thumbnail) => Ok(thumbnail),
         Answer::Refused(refusal) => Err(Error::Refused { refusal }),
     }
-}
-
-/// `path` opened for the helper: read-only, no terminal taken, and without
-/// waiting where it is a pipe; a regular file of at most
-/// [`MAXIMUM_IMAGE_BYTES`].
-fn opened(path: &Path) -> Result<File, Error> {
-    let refused = |source: io::Error| Error::Open {
-        path: path.to_path_buf(),
-        source,
-    };
-    let flags = OFlags::RDONLY | OFlags::CLOEXEC | OFlags::NOCTTY | OFlags::NONBLOCK;
-    let opened = atomos_syscall::fs::open(path, flags, Mode::empty()).map_err(io::Error::from);
-    let file = File::from(opened.map_err(refused)?);
-    let metadata = file.metadata().map_err(refused)?;
-    if !metadata.is_file() {
-        return Err(Error::Special {
-            path: path.to_path_buf(),
-        });
-    }
-    if metadata.len() > MAXIMUM_IMAGE_BYTES {
-        return Err(Error::TooLarge {
-            path: path.to_path_buf(),
-            bytes: metadata.len(),
-        });
-    }
-    Ok(file)
-}
-
-/// The helper's environment: where a build measured for coverage counts,
-/// if anywhere, and nothing else.
-fn environment() -> Vec<OsString> {
-    std::env::var_os("LLVM_PROFILE_FILE")
-        .map(|file| {
-            let mut variable = OsString::from("LLVM_PROFILE_FILE=");
-            variable.push(file);
-            variable
-        })
-        .into_iter()
-        .collect()
 }
 
 /// A request and its answer on the channel of a started helper.

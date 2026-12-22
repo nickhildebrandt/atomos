@@ -1,0 +1,32 @@
+[package]
+name = "atomos-picture"
+version.workspace = true
+edition.workspace = true
+license = "GPL-3.0-or-later"
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "A picture a program must not trust, opened through the decode helper: the protocol the helper answers in, and the parent's side of it -- the helper started, asked for a frame at the size it is shown at, and its answer held to the protocol before a pixel is read"
+
+[dependencies]
+# The helper started with its map of descriptors, waited for and ended
+# (decision 0139).
+atomos-confinement = { workspace = true }
+# The one metadata reader (decision 0233): the record the helper hands over
+# is read again here by the reader that made it.
+atomos-image-viewer-model = { workspace = true }
+# A frame's sealed memory, its seals and size checked, the helper's
+# messages and the descriptor beside a frame received, and the wait on
+# both.
+atomos-syscall = { workspace = true }
+# The kernel's error numbers: a request the helper leaves unread.
+atomos-syscall-process = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+atomos-testkit = { workspace = true }
+proptest = { workspace = true }
+tempfile = { workspace = true }
+
+[lints]
+workspace = true
