@@ -3,7 +3,11 @@
 //! The renderer on the surfaceless display: what a frame draws, read back
 //! pixel by pixel, and what it refuses before GL is called.
 
-use atomos_graphics::{Colour, Display, Error, Format, Misfit, Offscreen, Rect, Renderer, Size};
+mod common;
+
+use atomos_graphics::{Colour, Error, Format, Misfit, Offscreen, Rect, Renderer, Size};
+
+use common::{pixel, renderer};
 
 const RED: [u8; 4] = [255, 0, 0, 255];
 const GREEN: [u8; 4] = [0, 255, 0, 255];
@@ -15,10 +19,6 @@ const WHITE: Colour = Colour {
     alpha: 1.0,
 };
 
-fn renderer() -> Renderer {
-    Renderer::new(&Display::surfaceless().expect("the surfaceless display")).expect("a renderer")
-}
-
 /// An offscreen output of `size`, cleared black.
 fn output(renderer: &mut Renderer, size: Size) -> Offscreen {
     let mut output = renderer.offscreen(size).expect("an offscreen framebuffer");
@@ -26,12 +26,6 @@ fn output(renderer: &mut Renderer, size: Size) -> Offscreen {
     frame.clear(Colour::BLACK, &[Rect::of(size)]);
     frame.finish().expect("the frame");
     output
-}
-
-/// The pixel at `x`, `y` of what `pixels`, `width` pixels a row, hold.
-fn pixel(pixels: &[u8], width: u32, x: u32, y: u32) -> [u8; 4] {
-    let start = ((y * width + x) * 4) as usize;
-    pixels[start..start + 4].try_into().expect("four bytes")
 }
 
 /// Red then green, two pixels in `format`'s byte order, with `alpha` in an
@@ -96,7 +90,7 @@ fn every_format_is_sampled_as_its_colours() {
         let texture = renderer
             .upload(format, size, 8, &red_then_green(format))
             .expect("the texture");
-        assert_eq!((texture.size(), texture.format()), (size, format));
+        assert_eq!((texture.size(), texture.format()), (size, Some(format)));
         let mut frame = renderer.frame(&mut output).expect("a frame");
         frame.draw(
             &texture,

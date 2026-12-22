@@ -195,6 +195,23 @@ fn a_source_outside_the_buffer_is_refused_at_the_commit_after_transform_and_scal
 }
 
 #[test]
+fn a_dmabuf_bounds_a_source_as_a_buffer_of_shared_memory_does() {
+    // A DMA-BUF of 32 by 16 at scale 2 measures 16 by 8: a source of
+    // 16 by 8 fits, one of 17 by 8 lies outside it -- the same boundary as
+    // for a buffer of shared memory, not none.
+    let (mut world, _viewporter, surface, viewport) = viewported();
+    let buffer = world.dmabuf_buffer(32, 16);
+    surface.attach(Some(&buffer), 0, 0);
+    surface.set_buffer_scale(2);
+    viewport.set_source(0.0, 0.0, 16.0, 8.0);
+    surface.commit();
+    world.assert_served();
+    viewport.set_source(0.0, 0.0, 17.0, 8.0);
+    surface.commit();
+    world.assert_refused("wp_viewport", OUT_OF_BUFFER);
+}
+
+#[test]
 fn a_surface_without_a_buffer_is_never_out_of_it() {
     let (mut world, _viewporter, surface, viewport) = viewported();
     viewport.set_source(0.0, 0.0, 500.0, 500.0);

@@ -9,7 +9,11 @@
 //! commit only records what changed -- the newest buffer, its damage, the
 //! frame callbacks -- and the frame reads and uploads it ([`Desktop::upload`]),
 //! so that a client committing faster than the screen refreshes costs one
-//! read per frame, not one per commit.
+//! read per frame, not one per commit. A buffer a client drew on its GPU
+//! and shares as DMA-BUFs is imported once, when it is made
+//! ([`Desktop::serve_dmabuf`]), and sampled where it lies: never read, and
+//! held from the frame that shows it until a later buffer takes its place,
+//! as Mutter holds it.
 //!
 //! Window management follows Mutter's: a new window is told the output's
 //! size as its bounds, is placed when it maps -- over its parent, or
@@ -59,21 +63,24 @@ mod workspace;
 
 use std::collections::HashMap;
 use std::mem;
+use std::os::fd::AsFd as _;
+use std::rc::Rc;
 use std::sync::Arc;
 
-use atomos_graphics::{Colour, Format, Rect, Renderer, Texture};
+use atomos_graphics::{Colour, DmabufPlane, Format, Importer, Rect, Renderer, Texture};
 use atomos_journal::Priority;
-use atomos_wayland::access::{self, Privilege};
+use atomos_wayland::access::{self, ClientAccess, Privilege};
 use atomos_wayland::activation::ActivationState;
 use atomos_wayland::compositor::{
-    Attached, BufferAssignment, CompositorHandler, CompositorState, Damage, Role, layers, role,
-    surface_tree, with_state,
+    Attached, BufferAssignment, CompositorHandler, CompositorState, Damage, Role, buffer_size,
+    layers, role, surface_tree, with_state,
 };
 use atomos_wayland::data_device::{DataDeviceHandler, DataDeviceState};
 use atomos_wayland::fractional_scale::{self, FractionalScaleState};
 use atomos_wayland::geometry::{Buffer, Logical, Point, Rectangle, Size};
 use atomos_wayland::input_method::InputMethodState;
 use atomos_wayland::layer_shell::{Layer, LayerShellState};
+use atomos_wayland::linux_dmabuf::{self, Dmabuf, DmabufHandler, DmabufState, FormatTable};
 use atomos_wayland::output::Output;
 use atomos_wayland::presentation::PresentationState;
 use atomos_wayland::seat::{CursorImage, KeymapFile, Modifiers, Repeat, SeatHandler, SeatState};
@@ -89,9 +96,10 @@ use atomos_wayland::xdg::{
 };
 use atomos_wayland::{
     delegate_activation, delegate_compositor, delegate_data_device, delegate_fractional_scale,
-    delegate_input_method, delegate_layer_shell, delegate_output, delegate_presentation,
-    delegate_seat, delegate_security_context, delegate_session_lock, delegate_shm,
-    delegate_text_input, delegate_viewporter, delegate_virtual_keyboard, delegate_xdg_shell,
+    delegate_input_method, delegate_layer_shell, delegate_linux_dmabuf, delegate_output,
+    delegate_presentation, delegate_seat, delegate_security_context, delegate_session_lock,
+    delegate_shm, delegate_text_input, delegate_viewporter, delegate_virtual_keyboard,
+    delegate_xdg_shell,
 };
 use atomos_wayland_protocols::presentation_time::server::wp_presentation_feedback::WpPresentationFeedback;
 use atomos_wayland_protocols::text_input::server::zwp_text_input_v3::ZwpTextInputV3;
@@ -100,7 +108,7 @@ use atomos_wayland_protocols::wayland::server::wl_callback::WlCallback;
 use atomos_wayland_protocols::wayland::server::wl_surface::WlSurface;
 use atomos_wayland_protocols::xdg_shell::server::xdg_toplevel;
 use wayland_server::backend::{ClientId, ObjectId};
-use wayland_server::{DisplayHandle, Resource};
+use wayland_server::{Client, DisplayHandle, Resource};
 
 use crate::cursor;
 use crate::time::callback_time;
@@ -163,7 +171,12 @@ struct Content {
     /// commit's release callbacks.
     pending: Option<Attached>,
     damage: Option<Rectangle<Buffer>>,
-    texture: Option<Texture>,
+    /// Its pixels: uploaded from shared memory, or a client's DMA-BUFs
+    /// imported, which the import's buffer shares until it is destroyed.
+    texture: Option<Rc<Texture>>,
+    /// The DMA-BUF buffer the texture samples where it lies: held, not
+    /// released, until a later buffer takes its place.
+    shown: Option<Attached>,
     size: Size<Buffer>,
     scale: i32,
     /// Why its last buffer was refused, as said: the same refusal again is
@@ -299,6 +312,13 @@ pub struct Desktop {
     /// When the clients' requests now read were read, in microseconds of
     /// `CLOCK_MONOTONIC`: the time a frame callback answered at once says.
     pub(crate) dispatched_us: i64,
+    /// `zwp_linux_dmabuf_v1`, once served, and the importer of clients'
+    /// DMA-BUFs it is served with: the one never without the other, so a
+    /// client's buffer is only ever made while the importer is held.
+    dmabuf: Option<(DmabufState, Importer)>,
+    /// Each DMA-BUF buffer's texture, by its id, from when it is made
+    /// until it is destroyed.
+    imported: HashMap<u64, Rc<Texture>>,
 }
 
 /// Something a frame shows, bottom to top: a surface's tree, or a colour.
@@ -440,7 +460,63 @@ impl Desktop {
             management: window::Management::default(),
             flash: None,
             dispatched_us: 0,
+            dmabuf: None,
+            imported: HashMap::new(),
         }
+    }
+
+    /// Serves `zwp_linux_dmabuf_v1` on `display`: each format and modifier
+    /// `importer` imports, on the DRM device its renderer draws on -- the
+    /// one Mesa's clients then draw on too. Returns the line that says
+    /// what is served, or, where there is no importer or nothing it
+    /// imports, that clients draw into shared memory, in software.
+    pub fn serve_dmabuf(
+        &mut self,
+        display: &DisplayHandle,
+        importer: Result<Importer, atomos_graphics::Error>,
+    ) -> (Priority, String) {
+        let served = self.dmabuf_served(display, importer);
+        match served {
+            Ok((version, rows, device)) => (
+                Priority::Info,
+                format!(
+                    "DMA-BUF buffers are served (zwp_linux_dmabuf_v1 version {version}): {rows} formats and modifiers, {}",
+                    sampled_on(device)
+                ),
+            ),
+            Err(why) => (
+                Priority::Warning,
+                format!(
+                    "DMA-BUF buffers are not served, so clients draw in software into shared memory: {}",
+                    atomos_error::said(&why)
+                ),
+            ),
+        }
+    }
+
+    /// `zwp_linux_dmabuf_v1` made on `display` with `importer`'s formats,
+    /// and the importer held: the version served, the table's rows, and
+    /// the device clients are told.
+    fn dmabuf_served(
+        &mut self,
+        display: &DisplayHandle,
+        importer: Result<Importer, atomos_graphics::Error>,
+    ) -> Result<(u32, usize, Option<u64>), NotServed> {
+        let importer = importer?;
+        let formats = importer
+            .formats()
+            .iter()
+            .map(|format| linux_dmabuf::Format {
+                fourcc: format.fourcc,
+                modifier: format.modifier,
+            });
+        let table = FormatTable::new(formats)?;
+        let rows = table.formats().len();
+        let device = importer.device();
+        let state = DmabufState::new::<Self>(display, table, device);
+        let version = state.version();
+        self.dmabuf = Some((state, importer));
+        Ok((version, rows, device))
     }
 
     /// The windows, bottom to top.
@@ -553,7 +629,7 @@ impl Desktop {
         let mut held: HashMap<Option<ClientId>, u64> = HashMap::new();
         for content in self.contents.values() {
             if let Some(texture) = &content.texture {
-                *held.entry(content.client.clone()).or_default() += texture_bytes(texture);
+                *held.entry(content.client.clone()).or_default() += uploaded_bytes(texture);
             }
         }
         for id in shown {
@@ -571,21 +647,34 @@ impl Desktop {
             match refresh(
                 renderer,
                 content,
-                buffer.buffer(),
+                (buffer.buffer(), &self.imported),
                 damage,
                 &mut rows,
                 holding,
             ) {
-                Ok(()) => content.refused = None,
+                Ok(sampled) => {
+                    content.refused = None;
+                    // The buffer shown before is done with -- released unless
+                    // this one is it again, or another surface holds it; this
+                    // one is held while it is sampled.
+                    if let Some(before) = content.shown.take() {
+                        before.release();
+                    }
+                    if sampled {
+                        content.shown = Some(buffer);
+                    } else {
+                        buffer.release();
+                    }
+                }
                 Err(why) => {
                     let line = format!("a surface's buffer was not shown: {why}");
                     if content.refused.as_ref() != Some(&line) {
                         self.said.push((Priority::Warning, line.clone()));
                     }
                     content.refused = Some(line);
+                    buffer.release();
                 }
             }
-            buffer.release();
         }
         rows.clear();
         rows.shrink_to(KEPT_ROWS);
@@ -894,7 +983,7 @@ impl Desktop {
     /// shown at the size they have.
     fn drawn(&self, surface: &WlSurface) -> Option<(&Texture, Size<Logical>)> {
         let content = self.contents.get(&surface.id())?;
-        let texture = content.texture.as_ref()?;
+        let texture = content.texture.as_deref()?;
         let size = texture.size();
         let pixels = Size::<Buffer>::new(
             i32::try_from(size.width).unwrap_or(i32::MAX),
@@ -1052,24 +1141,54 @@ impl Desktop {
     }
 }
 
-/// The bytes `texture` holds.
-fn texture_bytes(texture: &Texture) -> u64 {
+/// The bytes `texture` holds of the compositor's own: what was uploaded
+/// into it, and nothing of a client's buffer imported, which is the
+/// client's memory.
+fn uploaded_bytes(texture: &Texture) -> u64 {
     let size = texture.size();
-    u64::from(size.width) * u64::from(size.height) * 4
+    texture.format().map_or(0, |format| {
+        u64::from(size.width) * u64::from(size.height) * format.bytes_per_pixel() as u64
+    })
 }
 
-/// Reads `buffer` into `content`'s texture: the damaged rows where the
-/// texture has the buffer's size and format and holds the buffer before
-/// it, the whole buffer otherwise. `holding` is what its client's textures
-/// hold, kept up to date.
+/// Where DMA-BUF buffers are sampled, as the line that says they are
+/// served says it: on the DRM device numbered `device`, by its major and
+/// minor numbers, or on none.
+fn sampled_on(device: Option<u64>) -> String {
+    device.map_or_else(
+        || String::from("on no DRM device, so clients draw in software"),
+        |device| {
+            format!(
+                "sampled on the DRM device {}:{}",
+                atomos_syscall::fs::major(device),
+                atomos_syscall::fs::minor(device)
+            )
+        },
+    )
+}
+
+/// Makes `buffer` `content`'s texture. A DMA-BUF buffer is the texture
+/// imported when it was made, looked up in `imported`, and is sampled
+/// where it lies: `Ok(true)`. A shared-memory buffer is read: the damaged
+/// rows where the texture has the buffer's size and format and holds the
+/// buffer before it, the whole buffer otherwise; `holding` is what its
+/// client's textures hold, kept up to date: `Ok(false)`, the buffer done
+/// with.
 fn refresh(
     renderer: &mut Renderer,
     content: &mut Content,
-    buffer: &WlBuffer,
+    (buffer, imported): (&WlBuffer, &HashMap<u64, Rc<Texture>>),
     damage: Option<Rectangle<Buffer>>,
     rows: &mut Vec<u8>,
     holding: &mut u64,
-) -> Result<(), Refused> {
+) -> Result<bool, Refused> {
+    if let Some(dmabuf) = buffer.data::<Dmabuf>() {
+        let texture = imported.get(&dmabuf.id()).ok_or(Refused::Destroyed)?;
+        let old = content.texture.as_deref().map_or(0, uploaded_bytes);
+        *holding = holding.saturating_sub(old);
+        content.texture = Some(Rc::clone(texture));
+        return Ok(true);
+    }
     let layout = buffer
         .data::<shm::BufferData>()
         .ok_or(Refused::Foreign)?
@@ -1094,7 +1213,7 @@ fn refresh(
     let reusable = content
         .texture
         .as_ref()
-        .filter(|texture| texture.size() == size && texture.format() == format)
+        .filter(|texture| texture.size() == size && texture.format() == Some(format))
         .filter(|_| content.refused.is_none());
     match (reusable, damage) {
         (Some(texture), Some(damage)) => {
@@ -1109,25 +1228,29 @@ fn refresh(
         }
         (Some(_), None) => {}
         (None, _) => {
-            let old = content.texture.as_ref().map_or(0, texture_bytes);
+            let old = content.texture.as_deref().map_or(0, uploaded_bytes);
             let new = u64::from(size.width) * u64::from(size.height) * 4;
             if holding.saturating_sub(old).saturating_add(new) > TEXTURE_BYTES {
                 return Err(Refused::Budget { held: *holding });
             }
             shm::read_rows(buffer, None, rows)?;
-            content.texture = Some(renderer.upload(format, size, stride, rows)?);
+            content.texture = Some(Rc::new(renderer.upload(format, size, stride, rows)?));
             *holding = holding.saturating_sub(old).saturating_add(new);
         }
     }
-    Ok(())
+    Ok(false)
 }
 
 /// Why a buffer was not shown.
 #[derive(Debug, thiserror::Error)]
 enum Refused {
-    /// It is no shared-memory buffer: dmabuf is not served yet.
-    #[error("it is not a shared-memory buffer")]
+    /// It is of no protocol the compositor serves buffers of.
+    #[error("it is neither a shared-memory nor a DMA-BUF buffer")]
     Foreign,
+    /// Its client destroyed it, a DMA-BUF buffer, before a frame showed it:
+    /// what was imported of it went with it.
+    #[error("its client destroyed it before it was shown")]
+    Destroyed,
     /// It is larger than a texture GL takes.
     #[error("its size, {}x{}, is larger than the largest texture, {largest}", size.width, size.height)]
     Large {
@@ -1223,10 +1346,8 @@ impl CompositorHandler for Desktop {
             self.damaged = true;
         }
         match buffer {
-            Some(BufferAssignment::New(buffer)) => {
-                let size = buffer
-                    .data::<shm::BufferData>()
-                    .map_or_else(Size::default, |data| data.layout().size);
+            Some(BufferAssignment::New(held)) => {
+                let size = buffer_size(held.buffer()).unwrap_or_default();
                 let fresh = buffer_damage(&damage, size, scale.max(1));
                 content.damage = if size == content.size {
                     match (content.damage, fresh) {
@@ -1240,16 +1361,20 @@ impl CompositorHandler for Desktop {
                 };
                 content.size = size;
                 // Never read for its commit: done with, and released where
-                // this commit attached another buffer.
+                // nothing else -- this commit, the buffer shown, another
+                // surface -- holds it.
                 if let Some(replaced) = content.pending.take() {
-                    replaced.superseded_by(Some(&buffer));
+                    replaced.release();
                 }
-                content.pending = Some(Attached::new(buffer, releases));
+                content.pending = Some(Attached::new(held, releases));
                 self.damaged = true;
             }
             Some(BufferAssignment::Removed) => {
-                if let Some(replaced) = content.pending.take() {
-                    replaced.release();
+                for done in [content.pending.take(), content.shown.take()]
+                    .into_iter()
+                    .flatten()
+                {
+                    done.release();
                 }
                 content.texture = None;
                 content.damage = None;
@@ -1318,9 +1443,9 @@ impl CompositorHandler for Desktop {
             atomos_wayland::presentation::discarded(feedback);
         }
         if let Some(content) = self.contents.remove(&surface.id()) {
-            if let Some(unread) = content.pending {
-                // Its client may keep the buffer, and reuse it.
-                unread.release();
+            // Its client may keep the buffers, and reuse them.
+            for done in [content.pending, content.shown].into_iter().flatten() {
+                done.release();
             }
             // Its pixels go, and its subsurfaces' with it from the tree.
             self.damaged |= content.texture.is_some() || content.layout.tree.len() > 1;
@@ -1451,8 +1576,82 @@ impl SeatHandler for Desktop {
     }
 }
 
+/// Why `zwp_linux_dmabuf_v1` is not served.
+#[derive(Debug, thiserror::Error)]
+enum NotServed {
+    /// The renderer has no importer.
+    #[error(transparent)]
+    Importer(#[from] atomos_graphics::Error),
+    /// Its formats make no table.
+    #[error(transparent)]
+    Table(#[from] linux_dmabuf::Untabled),
+}
+
+impl DmabufHandler for Desktop {
+    type Unimported = atomos_graphics::Error;
+
+    fn import_dmabuf(
+        &mut self,
+        client: &Client,
+        dmabuf: &Dmabuf,
+    ) -> Option<Result<(), atomos_graphics::Error>> {
+        let (_, importer) = self.dmabuf.as_ref()?;
+        let planes: Vec<DmabufPlane<'_>> = dmabuf
+            .planes()
+            .iter()
+            .map(|plane| DmabufPlane {
+                fd: plane.fd().as_fd(),
+                offset: plane.offset(),
+                stride: plane.stride(),
+            })
+            .collect();
+        let size = dmabuf.size();
+        let texture = importer.import(&atomos_graphics::Dmabuf {
+            // The protocol took only positive sides.
+            size: atomos_graphics::Size {
+                width: u32::try_from(size.width).unwrap_or_default(),
+                height: u32::try_from(size.height).unwrap_or_default(),
+            },
+            fourcc: dmabuf.format().fourcc,
+            modifier: dmabuf.format().modifier,
+            planes: &planes,
+            y_inverted: dmabuf.is_y_inverted(),
+        });
+        Some(match texture {
+            Ok(texture) => {
+                self.imported.insert(dmabuf.id(), Rc::new(texture));
+                Ok(())
+            }
+            Err(error) => {
+                // Said of each client once, whatever it sends after: what
+                // a client chooses never floods the journal.
+                if client
+                    .get_data::<ClientAccess>()
+                    .is_some_and(ClientAccess::first_dmabuf_refusal)
+                {
+                    self.said.push((
+                        Priority::Warning,
+                        format!(
+                            "a client's DMA-BUF buffer was refused: {}",
+                            atomos_error::said(&error)
+                        ),
+                    ));
+                }
+                Err(error)
+            }
+        })
+    }
+
+    fn dmabuf_destroyed(&mut self, dmabuf: &Dmabuf) {
+        // A surface showing it keeps its texture until a later buffer
+        // takes its place.
+        self.imported.remove(&dmabuf.id());
+    }
+}
+
 delegate_compositor!(Desktop);
 delegate_shm!(Desktop);
+delegate_linux_dmabuf!(Desktop);
 delegate_output!(Desktop);
 delegate_xdg_shell!(Desktop);
 delegate_data_device!(Desktop);
@@ -1470,10 +1669,70 @@ delegate_fractional_scale!(Desktop);
 
 #[cfg(test)]
 mod tests {
+    use atomos_journal::Priority;
     use atomos_wayland::compositor::Damage;
-    use atomos_wayland::geometry::{Point, Rectangle, Size};
+    use atomos_wayland::geometry::{Point, Rectangle, Size, Transform};
+    use atomos_wayland::output::{Identity, Mode, Output, State};
+    use atomos_wayland::seat::KeymapFile;
+    use wayland_server::Display;
 
-    use super::{buffer_damage, grown};
+    use super::{Desktop, buffer_damage, grown, sampled_on};
+
+    #[test]
+    fn a_device_is_named_by_its_major_and_minor_numbers_and_none_is_said_too() {
+        // glibc's makedev(226, 128): the first render node.
+        assert_eq!(
+            sampled_on(Some((226 << 8) | 128)),
+            "sampled on the DRM device 226:128"
+        );
+        assert_eq!(
+            sampled_on(None),
+            "on no DRM device, so clients draw in software"
+        );
+    }
+
+    #[test]
+    fn without_an_importer_no_dmabuf_is_served_and_that_is_said() {
+        let display = Display::<Desktop>::new().expect("a display");
+        let output = Output::new(
+            Identity {
+                name: String::from("HEADLESS-1"),
+                description: String::from("a screen of no device"),
+                make: String::from("atomos"),
+                model: String::from("headless"),
+                size_millimetres: Size::default(),
+            },
+            State {
+                mode: Mode {
+                    size: Size::new(64, 48),
+                    refresh: 60_000,
+                },
+                transform: Transform::Normal,
+                scale: 1,
+                location: Point::default(),
+            },
+        );
+        let keymap = KeymapFile::new("xkb_keymap {};").expect("a keymap");
+        // No cursor theme read: what is served does not depend on one.
+        let cursor = Err(crate::cursor::Error::Missing);
+        let mut desktop = Desktop::new(&display.handle(), output, keymap, cursor);
+        let said = desktop.serve_dmabuf(
+            &display.handle(),
+            Err(atomos_graphics::Error::EglExtension {
+                name: "EGL_EXT_image_dma_buf_import_modifiers",
+            }),
+        );
+        assert_eq!(
+            said,
+            (
+                Priority::Warning,
+                String::from(
+                    "DMA-BUF buffers are not served, so clients draw in software into shared memory: the EGL display lacks EGL_EXT_image_dma_buf_import_modifiers"
+                )
+            )
+        );
+        assert!(desktop.dmabuf.is_none());
+    }
 
     #[test]
     fn a_rectangle_grows_by_its_margin_on_every_side_and_saturates() {

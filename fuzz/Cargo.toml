@@ -290,13 +290,16 @@ atomos-camera-model = { path = "../crates/atomos-camera-model" }
 # (`extract_archive`).
 atomos-archive-manager-model = { path = "../crates/atomos-archive-manager-model" }
 # The geometry of a client's pixels, checked before GL reads them
-# (`check_texture_upload`): the graphics crate's one pure check.
+# (`check_texture_upload`), and the planes of its DMA-BUFs before EGL
+# imports them (`check_dmabuf_layout`): the graphics crate's pure checks.
 atomos-graphics = { path = "../crates/atomos-graphics" }
 # A client's shared-memory buffer, checked against its pool before the
 # compositor reads it (`check_shm_buffer`); a client's and an input
-# method's text, checked before it is kept (`check_text_input`); and each
-# protocol driven from a client's side against the crate's reference
-# compositor (`drive_*`, the `harness` feature).
+# method's text, checked before it is kept (`check_text_input`); the
+# DMA-BUF buffer a client asks for, as the protocol checks it
+# (`check_dmabuf_params`); and each protocol driven from a client's side
+# against the crate's reference compositor (`drive_*`, the `harness`
+# feature).
 atomos-wayland = { path = "../crates/atomos-wayland", features = ["harness"] }
 # The machine's keyboard layout, its input devices' keys and the theme's
 # pointer image, as the compositor reads them (`read_keyboard_layout`,
@@ -951,6 +954,14 @@ path = "targets/drive_xdg_activation.rs"
 [[bin]]
 name = "read_activation_token"
 path = "targets/read_activation_token.rs"
+
+[[bin]]
+name = "check_dmabuf_params"
+path = "targets/check_dmabuf_params.rs"
+
+[[bin]]
+name = "check_dmabuf_layout"
+path = "targets/check_dmabuf_layout.rs"
 
 [[bin]]
 name = "read_keyboard_layout"

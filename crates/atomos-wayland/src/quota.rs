@@ -216,6 +216,14 @@ pub const SECURITY_CONTEXTS_PER_CLIENT: usize = 64;
 /// the protocol's `invalid_metadata`.
 pub const SANDBOX_METADATA_BYTES: usize = 255;
 
+/// DMA-BUF planes one client may have the compositor hold, added to a
+/// `zwp_linux_buffer_params_v1` or in a buffer made of them; past it, the
+/// client is ended with `wl_display.no_memory`. Each is a descriptor the
+/// compositor keeps open. GTK holds a few buffers a window, of one to four
+/// planes each. The compositor's unit may hold the planes of 256 clients
+/// at this quota open (`atomos_modules::desktop`'s `COMPOSITOR_FILES`).
+pub const DMABUF_PLANES: usize = 256;
+
 /// The text `text` cut to at most `bytes`, at a character's boundary.
 pub(crate) fn cut(mut text: String, bytes: usize) -> String {
     if text.len() > bytes {

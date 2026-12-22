@@ -162,6 +162,16 @@ pub const ENVIRONMENT: &str = "/etc/environment.d/60-atomos-desktop.conf";
 /// which starts every app of the kit and binds `graphical-session.target`.
 const UNITS: &str = "atomos-desktop";
 
+/// How many files the compositor may hold open, soft and hard alike: the
+/// DMA-BUF planes of 256 clients each at its whole quota
+/// (`atomos_wayland::quota::DMABUF_PLANES`, 256 a client), and systemd's
+/// own 1024 for everything else -- its sockets, the devices logind hands
+/// it, its clients' pools and keymaps. At systemd's 1024 alone, four
+/// clients at their quota left no descriptor for the next to connect. The
+/// 256 clients are a size, not a bound: the compositor takes any number,
+/// and backs off at its ceiling (the accepting socket's F-3).
+const COMPOSITOR_FILES: u32 = 256 * 256 + 1024;
+
 /// What an app is started again after, once it was closed or ended.
 const RESTARTED_AFTER: &str = "2s";
 
@@ -859,6 +869,7 @@ fn unit(person: &str, uid: Option<u32>) -> Service {
         COMPOSITOR.to_owned(),
     ];
     service.kind = Kind::Simple;
+    service.limits.files = Some(COMPOSITOR_FILES);
     service.user = User::Fixed(person.to_owned());
     service.restart = Restart::Always;
     service.session = Some(Session {

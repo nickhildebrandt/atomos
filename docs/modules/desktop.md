@@ -226,6 +226,27 @@ rasteriser. So the unit names softpipe (`GALLIUM_DRIVER=softpipe`), which
 reaches only the software path; a card's own driver compiles for the card,
 not for the processor, and is untouched.
 
+**Where there is a GPU, an app's pixels reach the screen without a copy.**
+The compositor serves `zwp_linux_dmabuf_v1` (version 5) and names in it the
+device it draws on -- the GPU's render node, or the card where it has
+none; Mesa in each app opens that device's render node, draws there, and hands the compositor each finished frame as DMA-BUFs --
+buffers in the card's memory -- which the compositor samples where they lie
+and gives back once nothing on the screen still shows them. Where the
+card has no render node -- a virtual machine's display, `bochs-drm` among
+them -- or the compositor draws on no card at all, Mesa in each app finds
+nothing to draw on and draws in software into shared memory (`wl_shm`),
+which the compositor reads each frame. The compositor says at its start
+what it serves -- the version, and the device by its number, `226:128` for
+a GPU's first render node, `226:0` for a virtual machine's first card -- or
+why it serves no DMA-BUF. A
+DMA-BUF is judged before it is imported, because Mesa's software
+rasteriser maps it and reads it as far as its planes say: a descriptor that
+is no DMA-BUF, or planes that reach past their buffer, are refused, never
+read (`docs/desktop/ports/compositor.md`, F-17). The descriptors an app may
+have the compositor hold are bounded (`quota::DMABUF_PLANES`), and the
+session's unit lets the compositor hold the planes of 256 apps at that
+bound open (`LimitNOFILE=66560`).
+
 **Its devices come from logind alone**
 (`atomos_modules::systemd::Screen::NodesFromLogind`): its `/dev` holds the
 pseudo devices and the console and nothing of the seat's -- no `/dev/dri`,

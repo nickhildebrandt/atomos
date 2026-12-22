@@ -50,6 +50,7 @@
 #![warn(missing_docs)]
 
 pub mod device_mapper;
+pub mod dmabuf;
 pub mod drm;
 pub mod event;
 pub mod fs;

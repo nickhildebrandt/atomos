@@ -74,10 +74,11 @@ pub fn ioctl_blksszget(device: impl AsFd) -> Result<u32, Errno> {
 /// What the kernel answered: [`Errno::NXIO`] past the last data or hole.
 pub fn seek(file: impl AsFd, from: SeekFrom) -> Result<u64, Errno> {
     let (offset, whence) = match from {
-        SeekFrom::Data(offset) => (offset, libc::SEEK_DATA),
-        SeekFrom::Hole(offset) => (offset, libc::SEEK_HOLE),
+        SeekFrom::Data(offset) => (i64::try_from(offset), libc::SEEK_DATA),
+        SeekFrom::Hole(offset) => (i64::try_from(offset), libc::SEEK_HOLE),
+        SeekFrom::End(offset) => (Ok(offset), libc::SEEK_END),
     };
-    let offset = i64::try_from(offset).map_err(|_| Errno::INVAL)?;
+    let offset = offset.map_err(|_| Errno::INVAL)?;
     raw::fs::lseek(file.as_fd(), offset, whence)
 }
 
@@ -319,6 +320,16 @@ mod tests {
             super::seek(&file, SeekFrom::Hole(u64::MAX)),
             Err(Errno::INVAL)
         );
+    }
+
+    #[test]
+    fn a_seek_to_the_end_is_the_file_s_length_and_never_before_its_start() {
+        let (_directory, file) = temporary();
+        file.set_len(4096).expect("grown");
+        assert_eq!(super::seek(&file, SeekFrom::End(0)), Ok(4096));
+        assert_eq!(super::seek(&file, SeekFrom::End(-96)), Ok(4000));
+        // Before the file's start is refused, as lseek(2) says.
+        assert_eq!(super::seek(&file, SeekFrom::End(-4097)), Err(Errno::INVAL));
     }
 
     /// A file in memory, on the kernel's tmpfs whatever the test's

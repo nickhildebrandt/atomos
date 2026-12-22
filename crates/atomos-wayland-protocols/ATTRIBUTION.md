@@ -75,6 +75,8 @@ one `protocols/pins.yaml` names, and an update whose XML changes a
 - `protocols/wlr-layer-shell-unstable-v1.xml`, from wlroots: Copyright ©
   2017 Drew DeVault; under its own permission, the same as text-input-v3's,
   below.
+- `protocols/linux-dmabuf-v1.xml`, from wayland-protocols: Copyright ©
+  2014, 2015 Collabora, Ltd.
 
 The input method's two protocols and wlr-layer-shell come from wlroots,
 whose `protocol/` directory carries them and no release of wayland or

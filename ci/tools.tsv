@@ -97,7 +97,7 @@ package	busybox-static	-	tests	the root the build sandbox's tests and the policy
 package	publicsuffix	-	tests	the Public Suffix List, whose suffixes atomos-dhcp refuses as search domains, read by its tests as an image reads it (decision 0137)
 package	mandoc	-	tests	reads the manual pages atomos writes (decision 0071)
 package	groff	-	tests	reads the manual pages atomos writes (decision 0071)
-package	acl	-	effect,measurements	setfacl, which gives the person vhost-net in ci/host-setup.sh
+package	acl	-	tests,effect,measurements	setfacl, which gives the person vhost-net and udmabuf in ci/host-setup.sh
 package	qemu-system-x86	-	effect,measurements,readme	the hypervisor every acceptance test starts its machines on (section 15.9)
 package	dbus-user-session	-	effect,measurements	the person's own bus, over which a run of acceptance tests asks the person's service manager for the scope its control groups are laid in (atomos_ci::control_groups)
 # What a stage of its own needs.
@@ -115,5 +115,6 @@ cargo	cargo-deb	3.8.0	package	the release's Debian package (decision 0069)
 program	vale	3.31.0	docs,docbuild	the manual's style (decision 0073), installed by ci/install-vale.sh, which Debian does not package
 device	/dev/kvm	-	effect,measurements,readme	every acceptance test's machines run under KVM (section 15.9)
 device	/dev/vhost-net	-	effect,measurements	the virtual 10 GbE links between test machines are fast only with vhost-net
+device	/dev/udmabuf	-	tests	the DMA-BUFs the compositor's, the importer's and the protocol's tests make of memory, as a client without a GPU does (decision 0113)
 setting	subordinate-ids	-	tests,effect,measurements	a range of 65536 subordinate IDs the build sandbox maps (decision 0055)
 setting	perf-events	-	tests	perf may profile the person's own processes, the kernel's own default; Debian's 3 forbids it

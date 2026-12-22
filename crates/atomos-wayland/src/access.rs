@@ -40,6 +40,7 @@
 //! another type is public: the least privilege is the default.
 
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use wayland_server::Client;
 use wayland_server::backend::protocol::ProtocolError;
@@ -144,13 +145,15 @@ pub enum Access {
     Shell(ShellRole),
 }
 
-/// What the display holds for each client: its [`Access`], and why it was
-/// disconnected once it was. Every client of the compositor is inserted
-/// with one.
+/// What the display holds for each client: its [`Access`], why it was
+/// disconnected once it was, and whether a refusal of its DMA-BUF buffers
+/// was said -- what lasts exactly as long as the client, and goes with it.
+/// Every client of the compositor is inserted with one.
 #[derive(Debug)]
 pub struct ClientAccess {
     access: Access,
     ended: Mutex<Option<DisconnectReason>>,
+    dmabuf_refused: AtomicBool,
 }
 
 impl ClientAccess {
@@ -160,6 +163,7 @@ impl ClientAccess {
         Self {
             access,
             ended: Mutex::new(None),
+            dmabuf_refused: AtomicBool::new(false),
         }
     }
 
@@ -202,6 +206,13 @@ impl ClientAccess {
             Some(DisconnectReason::ConnectionClosed) | None => None,
         }
     }
+
+    /// Whether this is the first refusal of the client's DMA-BUF buffers:
+    /// the one a compositor says, once of each client, so that a client
+    /// refused again and again fills no journal.
+    pub fn first_dmabuf_refusal(&self) -> bool {
+        !self.dmabuf_refused.swap(true, Ordering::Relaxed)
+    }
 }
 
 impl ClientData for ClientAccess {
@@ -241,7 +252,7 @@ pub fn permits(client: &Client, privilege: Privilege) -> bool {
 mod tests {
     use std::collections::HashSet;
 
-    use super::{Privilege, ROLES, ShellRole, privileges};
+    use super::{ClientAccess, Privilege, ROLES, ShellRole, privileges};
 
     /// Every role, so that a role added without a row of the table is
     /// found by the test below.
@@ -255,6 +266,16 @@ mod tests {
         ShellRole::Launcher,
         ShellRole::InputMethod,
     ];
+
+    #[test]
+    fn a_client_s_first_dmabuf_refusal_is_its_only_first_and_another_s_is_its_own() {
+        let client = ClientAccess::public();
+        assert!(client.first_dmabuf_refusal());
+        assert!(!client.first_dmabuf_refusal());
+        assert!(!client.first_dmabuf_refusal());
+        let another = ClientAccess::shell(ShellRole::Panel);
+        assert!(another.first_dmabuf_refusal());
+    }
 
     #[test]
     fn every_role_has_exactly_one_row_and_no_privilege_twice() {

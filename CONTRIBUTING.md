@@ -878,7 +878,7 @@ can test.
 | `atomos-escl` | eSCL, the scan protocol of AirScan and Mopria, as a client speaks it (decision 0224): a scanner's capabilities and status read, a job's settings chosen and written, its pages fetched as a stream, retried, and cancelled as devices need, over the one HTTPS client |
 | `atomos-scand` | The atomos scan service (decision 0224): the one owner of every scanner the machine reaches, found by DNS-SD, spoken to in eSCL over TLS held to a key a person confirmed, and served to the desktop's apps over Varlink as org.atomos.Scanner, each page a descriptor streamed in bounded pieces |
 | `atomos-syscall-process` | A process's own system calls, beneath atomos-syscall, which each caller names here: the error number, the signals it notes and sends, the process groups and children it ends and waits for, the orphans it reaps, the parent whose end it hears, its mask and its terminal; moved there so that the CI's driver builds while atomos-syscall does not (§3, decision 0200) |
-| `atomos-graphics` | The one place atomos talks to Mesa: EGL displays and contexts, GLES textures, frames and their pixels read back, and GBM surfaces for scanout, behind a safe interface |
+| `atomos-graphics` | The one place atomos talks to Mesa: EGL displays and contexts, GLES textures, clients' DMA-BUFs imported as textures, frames and their pixels read back, and GBM surfaces for scanout, behind a safe interface |
 | `atomos-event-loop` | The atomos compositor's event loop: descriptors, timers, signals and wakeups from other threads waited for on epoll, each source's events handed to its callback (adopted from calloop) |
 | `atomos-wayland` | The Wayland protocol as the atomos compositor serves it: Smithay's protocol frontend, adopted and trimmed |
 | `atomos-wayland-scanner` | Rust code generated from the XML of Wayland protocols, read strictly and laid out as one file an interface and side: wayland-scanner adopted, run by cargo xtask, never at build time |
@@ -1027,6 +1027,11 @@ inherited from the workspace, each by the crate it is:
   MET's answer (decision 0206). It runs on a desktop machine, the one
   process with the network for the weather; nothing depends on it, and the
   Weather reads its answers through its interface alone.
+- `atomos-graphics` depends on `atomos-syscall` alone, which asks each
+  descriptor a client hands over as a DMA-BUF what it is and how long,
+  without waiting on any other process, before EGL imports it (decision
+  0113, amended 2026-12-22): Mesa's software rasteriser reads a DMA-BUF as
+  far as its planes say. Nothing else of atomos's is beneath it.
 - `atomos-compositor` depends on `atomos-graphics`, which it draws through,
   `atomos-wayland`, whose protocol it serves, `atomos-event-loop`,
   `atomos-error`, `atomos-journal`, `atomos-syscall` and
