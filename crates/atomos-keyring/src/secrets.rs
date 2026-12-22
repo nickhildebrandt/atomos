@@ -46,6 +46,14 @@ pub struct Malformed {
     why: &'static str,
 }
 
+impl Malformed {
+    /// The number of the line refused, from one.
+    #[must_use]
+    pub fn line(&self) -> usize {
+        self.line
+    }
+}
+
 /// The table, from its text.
 ///
 /// # Errors
@@ -205,6 +213,11 @@ mod tests {
             );
         }
         let error = read(&format!("# a remark\n\n{UUID}\tx")).expect_err("a short line");
+        assert_eq!(
+            error.line(),
+            3,
+            "counted from one, remarks and empty lines among them"
+        );
         assert!(
             error.to_string().starts_with("line 3 of "),
             "{}",
@@ -212,11 +225,101 @@ mod tests {
         );
     }
 
+    /// A line as the profiles' maker writes it (`atomos-settings`'
+    /// `profiles::secrets`, decision 0032): the uuid, the network, the
+    /// setting, its key and the entry, apart by tabs.
+    fn line_of(uuid: &str, network: &str, (setting, key): (&str, &str), entry: &str) -> String {
+        format!("{uuid}\t{network}\t{setting}\t{key}\t{entry}\n")
+    }
+
+    /// A secret of the table: a uuid, a network's name, which of the
+    /// settings left to an agent, and an entry's name -- each of the forms
+    /// the module says the maker writes.
+    fn a_secret() -> impl proptest::strategy::Strategy<Value = (String, String, usize, String)> {
+        (
+            "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}",
+            "[!-~]{1,15}",
+            0..super::LEFT_TO_AN_AGENT.len(),
+            "[a-z0-9_-]{1,24}",
+        )
+    }
+
     proptest::proptest! {
-        /// Whatever the table holds, it is read or refused at a line.
+        /// Totality (§7: a parser answers or refuses): whatever the table
+        /// holds, it is read -- never more secrets than it has lines -- or
+        /// refused at one of its lines.
         #[test]
         fn any_table_is_read_or_refused(text in "(([0-9a-f-]{0,40}|[^\n]{0,20})\t?){0,6}(\n[^\n]{0,60}){0,4}") {
-            let _ = read(&text);
+            let lines = text.lines().count();
+            match read(&text) {
+                Ok(table) => proptest::prop_assert!(table.len() <= lines),
+                Err(malformed) => proptest::prop_assert!((1..=lines).contains(&malformed.line)),
+            }
+        }
+
+        /// Round trip with the maker's form (decision 0032): the lines the
+        /// profiles' maker writes for any secrets -- each profile's setting
+        /// once -- read as those secrets, whatever header, empty lines and
+        /// remarks lie between them (a metamorphic relation: they change
+        /// nothing).
+        #[test]
+        fn the_lines_the_maker_writes_read_back_as_its_secrets(
+            secrets in proptest::collection::vec(a_secret(), 0..8),
+            remarks in proptest::collection::vec(proptest::option::of("(# [ -~]{0,20})?"), 8),
+        ) {
+            let mut wanted = super::Table::new();
+            let mut text = "# Written by atomos for gw: which vault entry each secret its\n".to_owned();
+            for ((uuid, network, setting, entry), remark) in secrets.iter().zip(&remarks) {
+                let (setting, key) = super::LEFT_TO_AN_AGENT[*setting];
+                let listed = (uuid.clone(), setting.to_owned());
+                if wanted.contains_key(&listed) {
+                    continue;
+                }
+                wanted.insert(listed, Secret { network: network.clone(), key, entry: entry.clone() });
+                if let Some(remark) = remark {
+                    text.push_str(remark);
+                    text.push('\n');
+                }
+                text.push_str(&line_of(uuid, network, (setting, key), entry));
+            }
+            proptest::prop_assert_eq!(read(&text), Ok(wanted));
+        }
+
+        /// Error guessing, one field of each kind put out of form, with the
+        /// module's specification as the oracle (decision 0032: no part of
+        /// the table is answered from): good lines, then one the maker
+        /// would not write, then anything, is refused at that line's number.
+        #[test]
+        fn a_table_is_refused_at_its_first_line_out_of_form(
+            secrets in proptest::collection::vec(a_secret(), 0..5),
+            broken in (a_secret(), 0usize..6),
+            rest in "[ -~\t\n]{0,40}",
+        ) {
+            let mut text = String::new();
+            let mut held = std::collections::BTreeSet::new();
+            for (uuid, network, setting, entry) in &secrets {
+                if held.insert((uuid.clone(), *setting)) {
+                    text.push_str(&line_of(uuid, network, super::LEFT_TO_AN_AGENT[*setting], entry));
+                }
+            }
+            let at = text.lines().count() + 1;
+            let ((uuid, network, setting, entry), field) = broken;
+            let pair = super::LEFT_TO_AN_AGENT[setting];
+            let out_of_form = match field {
+                0 => {
+                    let upper = uuid.to_uppercase().replace(|c: char| c.is_ascii_digit(), "G");
+                    line_of(&upper, &network, pair, &entry)
+                }
+                1 => line_of(&uuid, &format!("{network} x"), pair, &entry),
+                2 => line_of(&uuid, &network, ("802-1x", "password"), &entry),
+                3 => line_of(&uuid, &network, pair, &format!("{entry}!")),
+                4 => format!("{uuid}\t{network}\t{}\t{}\n", pair.0, pair.1),
+                _ => line_of(&uuid, &network, pair, &entry).repeat(2),
+            };
+            text.push_str(&out_of_form);
+            text.push_str(&rest);
+            let at = if field == 5 && !held.contains(&(uuid, setting)) { at + 1 } else { at };
+            proptest::prop_assert_eq!(read(&text).map_err(|malformed| malformed.line), Err(at));
         }
     }
 }

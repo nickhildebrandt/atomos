@@ -458,6 +458,7 @@ dependencies = [
  "atomos-init",
  "atomos-jinja",
  "atomos-journal",
+ "atomos-keyring",
  "atomos-location",
  "atomos-login",
  "atomos-matching",
@@ -628,6 +629,22 @@ name = "atomos-journal"
 version = "0.1.0"
 dependencies = [
  "atomos-error",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-keyring"
+version = "0.1.0"
+dependencies = [
+ "atomos-cryptography",
+ "atomos-dbus",
+ "atomos-error",
+ "atomos-journal",
+ "atomos-secret",
+ "atomos-syscall",
+ "atomos-syscall-process",
+ "atomos-vault",
+ "atomos-version",
  "thiserror",
 ]
 

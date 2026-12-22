@@ -25,7 +25,7 @@
 //! how the key it is sealed with is derived from the passphrase, and the
 //! early key sealed with that key against the two before it.
 
-use atomos_cryptography::password::Cost;
+use atomos_cryptography::password::{self, Cost};
 use atomos_cryptography::{random, seal};
 use atomos_secret::SecretBox;
 
@@ -80,35 +80,76 @@ impl EarlyKey {
     /// vault may be made with; [`Error::Unusable`] if the machine cannot
     /// produce randomness or derive a key.
     pub fn sealed(&self, passphrase: &SecretBox<str>, cost: Cost) -> Result<String, Error> {
-        let header = format::header(cost, &format::salt()?);
-        let wrapping = format::derive(passphrase, &header)?;
-        let sealed = seal::seal(
+        let salt = format::salt()?.to_vec();
+        let wrapping = password::derive(passphrase, cost, password::Salt::new(&salt)?)?;
+        let header = format::header(cost, &salt);
+        let body = seal::seal(
             &wrapping,
             self.0.expose_secret().as_slice(),
             bound(&header).as_bytes(),
         )?;
-        Ok(format!(
-            "{MAGIC} {header} {}",
-            format::base64::encode(&sealed)
-        ))
+        Ok(SealedEarlyKey { cost, salt, body }.to_string())
     }
 
-    /// The key `sealed` holds, opened with `passphrase`: what is read is held
-    /// to the line [`Self::sealed`] writes before anything is derived, and
-    /// to its seal after.
+    /// The key `sealed` holds, opened with `passphrase`: the line read
+    /// ([`SealedEarlyKey::read`]) before anything is derived, and held to
+    /// its seal after.
     ///
     /// # Errors
     ///
-    /// [`Error::Damaged`] for a line that is no sealed early key;
-    /// [`Error::Weak`] or [`Error::Excessive`] for a header that asks for a
-    /// derivation nobody should accept; [`Error::Passphrase`] where the
-    /// passphrase does not open it -- or where the line was changed, which
-    /// nothing here can tell apart.
+    /// What [`SealedEarlyKey::read`] refuses; [`Error::Passphrase`] where
+    /// the passphrase does not open it -- or where the line was changed,
+    /// which nothing here can tell apart.
     pub fn open(sealed: &str, passphrase: &SecretBox<str>) -> Result<Self, Error> {
+        let sealed = SealedEarlyKey::read(sealed)?;
+        let wrapping =
+            password::derive(passphrase, sealed.cost, password::Salt::new(&sealed.salt)?)?;
+        let header = format::header(sealed.cost, &sealed.salt);
+        let opened = seal::unseal(&wrapping, &sealed.body, bound(&header).as_bytes())
+            .map_err(|seal::Shut| Error::Passphrase)?;
+        if opened.expose_secret().len() != EARLY_KEY {
+            return Err(Error::Damaged {
+                what: "the early key is not the size the key is".to_owned(),
+            });
+        }
+        Ok(Self(SecretBox::init_with_mut(
+            |key: &mut [u8; EARLY_KEY]| {
+                key.copy_from_slice(opened.expose_secret());
+            },
+        )))
+    }
+}
+
+/// A sealed early key as its line says it: what it is, the cost and the
+/// salt of the derivation of the key it is sealed with, and what is sealed.
+/// Its reading is a pure function of the line (§5d rule 17), apart from
+/// [`EarlyKey::open`]'s derivation and unsealing, so that the line anyone
+/// holding the disk writes -- the ZFS property is not sealed -- is a parser
+/// boundary a fuzzer reaches without paying for Argon2id. The header is
+/// parsed once, here, and the derivation takes its cost and salt as read.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SealedEarlyKey {
+    cost: Cost,
+    salt: Vec<u8>,
+    body: Vec<u8>,
+}
+
+impl SealedEarlyKey {
+    /// The sealed key a line says.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Damaged`] for a line that is no sealed early key, whose
+    /// header is none or is not written as atomos writes one -- its salt
+    /// shorter than a salt among them; [`Error::Weak`] or [`Error::Excessive`] for
+    /// a header that asks for a derivation below the vault's floor or above
+    /// its ceiling (decision 0001), as the derivation itself would refuse
+    /// it.
+    pub fn read(line: &str) -> Result<Self, Error> {
         let damaged = |what: &str| Error::Damaged {
             what: format!("the early key {what}"),
         };
-        let mut parts = sealed.split(' ');
+        let mut parts = line.split(' ');
         if parts.next() != Some(MAGIC) {
             return Err(damaged(&format!("does not start with {MAGIC:?}")));
         }
@@ -116,17 +157,36 @@ impl EarlyKey {
             return Err(damaged("is not its three parts, apart by spaces"));
         };
         let body = format::base64::decode(body).ok_or_else(|| damaged("is not base64"))?;
-        let wrapping = format::derive(passphrase, header)?;
-        let opened = seal::unseal(&wrapping, &body, bound(header).as_bytes())
-            .map_err(|seal::Shut| Error::Passphrase)?;
-        if opened.expose_secret().len() != EARLY_KEY {
-            return Err(damaged("is not the size the key is"));
+        let (cost, salt) = format::parameters(header)?;
+        if format::header(cost, &salt) != header {
+            return Err(damaged("has a header atomos does not write so"));
         }
-        Ok(Self(SecretBox::init_with_mut(
-            |key: &mut [u8; EARLY_KEY]| {
-                key.copy_from_slice(opened.expose_secret());
-            },
-        )))
+        if !cost.is_sound() {
+            return Err(Error::Weak { asked: cost });
+        }
+        if !cost.is_bounded() {
+            return Err(Error::Excessive { asked: cost });
+        }
+        Ok(Self { cost, salt, body })
+    }
+
+    /// What deriving the key it is sealed with costs.
+    #[must_use]
+    pub fn cost(&self) -> Cost {
+        self.cost
+    }
+}
+
+impl std::fmt::Display for SealedEarlyKey {
+    /// The one line kept beside the pool: what it is, the header, and what
+    /// is sealed, in base64, apart by spaces.
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            formatter,
+            "{MAGIC} {} {}",
+            format::header(self.cost, &self.salt),
+            format::base64::encode(&self.body)
+        )
     }
 }
 
@@ -142,7 +202,7 @@ mod tests {
     use atomos_cryptography::password::Cost;
     use atomos_secret::SecretBox;
 
-    use super::{EARLY_KEY, EarlyKey};
+    use super::{EARLY_KEY, EarlyKey, SealedEarlyKey};
     use crate::Error;
 
     fn phrase(text: &str) -> SecretBox<str> {
@@ -227,6 +287,17 @@ mod tests {
                 "atomos-early-key $argon2id$v=19$m=65536,t=3,p=4$c2FsdHNhbHRzYWx0c2FsdA !!",
                 "base64",
             ),
+            // A header whose parameters say the floor in another order, and
+            // one with a number written with a nought before it: what the
+            // writer never writes is not read, before anything is derived.
+            (
+                "atomos-early-key $argon2id$v=19$t=3,m=65536,p=4$c2FsdHNhbHRzYWx0c2FsdA AAAA",
+                "does not write so",
+            ),
+            (
+                "atomos-early-key $argon2id$v=19$m=065536,t=3,p=4$c2FsdHNhbHRzYWx0c2FsdA AAAA",
+                "does not write so",
+            ),
         ] {
             let Err(Error::Damaged { what }) = EarlyKey::open(line, &phrase("p")) else {
                 panic!("{line:?} was read");
@@ -278,7 +349,64 @@ mod tests {
         ));
     }
 
+    /// Boundary values of the derivation a line may ask for (decision
+    /// 0001's floor and ceiling): the line read before anything is derived
+    /// takes both bounds and refuses one pass past either, so that a line
+    /// anyone holding the disk wrote never costs a derivation the vault
+    /// would not make.
+    #[test]
+    fn a_line_asking_a_derivation_past_the_vault_s_bounds_is_refused_unread() {
+        let line = |cost: Cost| {
+            SealedEarlyKey {
+                cost,
+                salt: vec![7; 16],
+                body: vec![1; 60],
+            }
+            .to_string()
+        };
+        let (floor, ceiling) = (Cost::FLOOR, Cost::CEILING);
+        for bound in [floor, ceiling] {
+            let read = SealedEarlyKey::read(&line(bound)).expect("within the bounds");
+            assert_eq!(read.cost(), bound);
+            assert_eq!(read.to_string(), line(bound), "written as it was read");
+        }
+        let below = Cost::new(floor.memory(), floor.passes() - 1, floor.lanes());
+        assert!(matches!(
+            SealedEarlyKey::read(&line(below)),
+            Err(Error::Weak { asked }) if asked == below
+        ));
+        let above = Cost::new(ceiling.memory(), ceiling.passes() + 1, ceiling.lanes());
+        assert!(matches!(
+            SealedEarlyKey::read(&line(above)),
+            Err(Error::Excessive { asked }) if asked == above
+        ));
+        // Opening it is refused the same way, before the passphrase is used.
+        assert!(matches!(
+            EarlyKey::open(&line(above), &phrase("p")),
+            Err(Error::Excessive { .. })
+        ));
+    }
+
     proptest::proptest! {
+        /// Round trip (§5d rule 17, a writer and its reader): any line
+        /// [`EarlyKey::sealed`]'s writing makes -- a cost within the
+        /// vault's bounds, any salt, anything sealed -- reads as the sealed
+        /// key it was written from, its cost the header's.
+        #[test]
+        fn any_sealed_line_written_reads_as_what_it_was_written_from(
+            memory in Cost::FLOOR.memory()..=Cost::CEILING.memory(),
+            passes in Cost::FLOOR.passes()..=Cost::CEILING.passes(),
+            lanes in Cost::FLOOR.lanes()..=Cost::CEILING.lanes(),
+            salt in proptest::collection::vec(proptest::num::u8::ANY, 16..40),
+            body in proptest::collection::vec(proptest::num::u8::ANY, 0..80),
+        ) {
+            let cost = Cost::new(memory, passes, lanes);
+            let written = SealedEarlyKey { cost, salt, body };
+            let read = SealedEarlyKey::read(&written.to_string())
+                .map_err(|error| proptest::test_runner::TestCaseError::fail(atomos_error::said(&error)))?;
+            proptest::prop_assert_eq!(read, written);
+        }
+
         /// Whatever the line says, it is refused before a key is derived
         /// unless it starts as a sealed early key does.
         #[test]

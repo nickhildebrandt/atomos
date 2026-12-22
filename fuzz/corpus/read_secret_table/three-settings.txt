@@ -1,0 +1,5 @@
+# Written by atomos for gw: which vault entry each secret its
+# profiles leave to an agent is.
+0f4e3c2a-1b2c-8d3e-9f40-112233445566	external	pppoe	password	isp
+0f4e3c2a-1b2c-8d3e-9f40-aabbccddeeff	guests	802-11-wireless-security	psk	wlan
+0f4e3c2a-1b2c-8d3e-9f40-ffeeddccbbaa	vpn	wireguard	private-key	wireguard_vpn

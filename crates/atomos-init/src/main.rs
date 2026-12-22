@@ -493,7 +493,7 @@ fn mount_root(
         &format!("lowerdir={LOWER},upperdir={upper},workdir={work}"),
     )
     .map_err(|error| Failure::new("stacking the writable layer over the image", error))?;
-    Ok((slot, entry, root.root_hash))
+    Ok((slot, entry, root.root_hash().to_owned()))
 }
 
 /// What the running machine is told of the slot it booted from, `slot` the
@@ -798,7 +798,7 @@ fn verified_root(
         &format!(
             "atomos-init: the system is read from {} through dm-verity, root hash {}\n",
             data.display(),
-            root.root_hash
+            root.root_hash()
         ),
     );
     let device =

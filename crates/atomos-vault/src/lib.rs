@@ -50,7 +50,7 @@ use atomos_secret::{KEY, Key, SecretBox};
 
 use format::Half;
 
-pub use early::{EARLY_KEY, EarlyKey};
+pub use early::{EARLY_KEY, EarlyKey, SealedEarlyKey};
 pub use format::Error;
 
 /// Whether a name is one a vault can hold — asked before anything is typed,

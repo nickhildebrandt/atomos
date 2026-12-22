@@ -713,7 +713,7 @@ pub(crate) fn slot_holding(
 fn tops(root: &atomos_init::verity::Root, verity: &Path) -> Result<bool, Error> {
     let mut top = vec![0u8; usize::try_from(atomos_init::verity::BLOCK).unwrap_or(4096)];
     let read = std::fs::File::open(verity).and_then(|mut device| {
-        device.seek(SeekFrom::Start(root.hash_offset))?;
+        device.seek(SeekFrom::Start(root.hash_offset()))?;
         device.read_exact(&mut top)
     });
     if read.is_err() {

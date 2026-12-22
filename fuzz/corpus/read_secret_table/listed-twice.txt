@@ -1,0 +1,2 @@
+0f4e3c2a-1b2c-8d3e-9f40-112233445566	external	pppoe	password	isp
+0f4e3c2a-1b2c-8d3e-9f40-112233445566	other	pppoe	password	isp2

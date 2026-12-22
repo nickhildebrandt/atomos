@@ -714,6 +714,111 @@ mod tests {
         }
     }
 
+    /// The seeds of the fuzz target `read_build_record`
+    /// (`fuzz/corpus/read_build_record`), each written by [`written`], the
+    /// build's own writing of a record, and held byte for byte to what it
+    /// writes now -- `ATOMOS_BLESS=1 cargo test -p atomos-engine --lib
+    /// recorded` writes them again -- so that a change of the record's form
+    /// names the seeds to write, rather than leaving them read short of the
+    /// reader. Each is in its partition as this atomos reads it: the record
+    /// (with the two files the installer's reader names) and the one that
+    /// installed nothing are taken, the dirty one by its own mark; the one
+    /// by another atomos is refused for its version, and the one whose
+    /// release files do not make its state for that.
+    #[test]
+    fn the_fuzz_target_s_seeds_are_written_by_the_build_s_writer() {
+        let corpus = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../fuzz/corpus/read_build_record");
+        let dirty = format!("{BUILDER}-dirty");
+        let seeds = [
+            (
+                "record.json",
+                written(|value| {
+                    value["outputs"] = serde_json::json!([
+                        {"format": "uki", "bytes": 1, "sha256": "ab".repeat(32)},
+                        {"format": "root", "bytes": 2, "sha256": "ef".repeat(32)},
+                    ]);
+                }),
+            ),
+            (
+                "nothing-installed.json",
+                written(|value| {
+                    value["archive"] = serde_json::Value::Null;
+                    for none in ["packages", "steps", "initramfs"] {
+                        value[none] = serde_json::json!([]);
+                    }
+                }),
+            ),
+            (
+                "another-atomos.json",
+                written(|value| value["atomos"] = "0.0.1".into()),
+            ),
+            (
+                "dirty.json",
+                written(|value| value["commit"] = dirty.as_str().into()),
+            ),
+            (
+                "state-not-made.json",
+                written(|value| value["archive"]["releases"][0]["date"] = 1.into()),
+            ),
+        ];
+        let blessing = std::env::var_os("ATOMOS_BLESS").is_some_and(|value| value == "1");
+        for (name, text) in &seeds {
+            let path = corpus.join(name);
+            if blessing {
+                std::fs::write(&path, text).expect("the seed written");
+            }
+            let kept = std::fs::read_to_string(&path).unwrap_or_else(|error| {
+                panic!(
+                    "{} could not be read; ATOMOS_BLESS=1 writes it: {}",
+                    path.display(),
+                    atomos_error::said(&error)
+                )
+            });
+            assert!(
+                &kept == text,
+                "{} is other than the build writes a record; ATOMOS_BLESS=1 writes it again",
+                path.display()
+            );
+        }
+        let seed = |name: &str| {
+            seeds
+                .iter()
+                .find_map(|(file, text)| (*file == name).then_some(text.as_str()))
+                .unwrap_or_default()
+        };
+        for (name, commit) in [
+            ("record.json", BUILDER),
+            ("nothing-installed.json", BUILDER),
+            ("dirty.json", dirty.as_str()),
+        ] {
+            let taken = Recorded::read(seed(name), Some(commit));
+            assert!(taken.is_ok(), "{name}: {taken:?}");
+        }
+        let nothing = Recorded::read(seed("nothing-installed.json"), Some(BUILDER))
+            .unwrap_or_else(|refusal| panic!("{}", refusal.0));
+        assert_eq!((nothing.archive, nothing.packages.len()), (None, 0));
+        assert_eq!(
+            Recorded::read(seed("another-atomos.json"), Some(BUILDER)),
+            Err(Refusal(format!(
+                "the record was built by atomos 0.0.1, and this is atomos {ATOMOS}: the atomos \
+                 that builds is an input too"
+            ))),
+            "refused for its version, and for nothing else"
+        );
+        assert_eq!(
+            Recorded::read(seed("state-not-made.json"), Some(BUILDER)),
+            Err(Refusal(
+                "the record's release files do not make the state of the archive it names: it \
+                 was changed after it was written"
+                    .to_owned()
+            ))
+        );
+        let finished = crate::manifest::Finished::read(seed("record.json"))
+            .unwrap_or_else(|unread| panic!("{}", unread.why));
+        assert_eq!(finished.sha256s(|_| true).len(), 2);
+    }
+
     #[test]
     fn the_build_before_is_read_whichever_atomos_wrote_it() {
         let other = written(|value| value["atomos"] = "0.0.1".into());

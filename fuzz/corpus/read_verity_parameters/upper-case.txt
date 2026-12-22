@@ -1,0 +1,1 @@
+roothash=3F0C7A0B5E6D4C3B2A1908F7E6D5C4B3A29180F7E6D5C4B3A29180F7E6D5C4B3 systemd.verity_root_options=superblock=false,format=1,hash=sha256,data-block-size=4096,hash-block-size=4096,data-blocks=60251,hash-offset=4096,salt=0909090909090909090909090909090909090909090909090909090909090909,fec-offset=1953792,fec-roots=2

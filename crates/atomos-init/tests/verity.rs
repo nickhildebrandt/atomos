@@ -17,14 +17,14 @@ fn what_the_build_writes_on_the_command_line_is_the_root_atomos_init_reads() {
     let root = atomos_init::verity::read(&line)
         .expect("read")
         .expect("a verified root");
-    assert_eq!(root.root_hash, held.root_hash());
-    assert_eq!(root.salt, "05".repeat(32));
-    assert_eq!(root.data_blocks, 200);
-    assert_eq!(root.hash_offset, held.hash_offset());
-    assert_eq!(root.parity, (held.parity_offset(), 2));
+    assert_eq!(root.root_hash(), held.root_hash());
+    assert_eq!(root.salt(), "05".repeat(32));
+    assert_eq!(root.data_blocks(), 200);
+    assert_eq!(root.hash_offset(), held.hash_offset());
+    assert_eq!(root.parity(), (held.parity_offset(), 2));
     // The slot holding it is told by its verity partition's top block,
     // hashed with the salt as the build hashed it.
-    let at = usize::try_from(root.hash_offset).expect("small");
+    let at = usize::try_from(root.hash_offset()).expect("small");
     let top = &written.partition[at..at + verity::BLOCK];
     assert!(held.tops(top));
     assert_eq!(root.top(top), [&[5u8; 32][..], top].concat());
@@ -57,7 +57,7 @@ fn the_signed_command_line_alone_says_where_the_system_comes_from() {
     let named = format!("quiet {}", written.verity.cmdline());
 
     assert_eq!(
-        system(&named).expect("the slot").root_hash,
+        system(&named).expect("the slot").root_hash(),
         written.verity.root_hash(),
         "a line naming a root: the slot, held to that root hash"
     );
@@ -73,5 +73,29 @@ fn the_signed_command_line_alone_says_where_the_system_comes_from() {
     assert_eq!(
         Error::Unnamed.to_string(),
         "the command line names no verified root, and every machine reads its system from its slot"
+    );
+}
+
+/// Boundary value of the image's size (decision 0061): an image of one
+/// block has a tree of none -- its root hash is that block's digest, and
+/// the parity begins where the tree would -- and the line the build writes
+/// for it is read as its root, as dm-verity takes it.
+#[test]
+fn the_line_the_build_writes_for_an_image_of_one_block_is_read() {
+    let image = vec![9u8; verity::BLOCK];
+    let written = verity::write(&image, [3; 32], [4; 16]).expect("one block");
+    let held = written.verity;
+    assert_eq!(held.hash_blocks, 0, "no tree below the root");
+    assert_eq!(held.parity_offset(), held.hash_offset());
+    let root = atomos_init::verity::read(&held.cmdline())
+        .expect("read")
+        .expect("a verified root");
+    assert_eq!(root.root_hash(), held.root_hash());
+    assert_eq!(root.data_blocks(), 1);
+    assert_eq!(root.parity(), (held.hash_offset(), 2));
+    assert!(
+        root.table("d", "h").ends_with("fec_blocks 1 fec_start 1"),
+        "{}",
+        root.table("d", "h")
     );
 }

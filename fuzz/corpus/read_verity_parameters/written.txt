@@ -1,0 +1,1 @@
+quiet roothash=3f0c7a0b5e6d4c3b2a1908f7e6d5c4b3a29180f7e6d5c4b3a29180f7e6d5c4b3 systemd.verity_root_options=superblock=false,format=1,hash=sha256,data-block-size=4096,hash-block-size=4096,data-blocks=60251,hash-offset=4096,salt=0909090909090909090909090909090909090909090909090909090909090909,fec-offset=1953792,fec-roots=2 console=ttyS0
