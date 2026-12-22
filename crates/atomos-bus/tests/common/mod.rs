@@ -9,4 +9,5 @@
 )]
 
 pub(crate) mod bus;
+pub(crate) mod driven;
 pub(crate) mod transcript;

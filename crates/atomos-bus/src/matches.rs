@@ -3,9 +3,10 @@
 //! The match rules of a bus's connections (`AddMatch`, `RemoveMatch`), and
 //! who a broadcast goes to.
 //!
-//! A connection's rules are a list, each with how often it was added: the
-//! spec has a rule added twice need removing twice. A broadcast goes to
-//! every connection with a rule that matches it, once however many do.
+//! A connection's rules are kept by rule, each with how often it was
+//! added: the spec has a rule added twice need removing twice. A broadcast
+//! goes to every connection with a rule that matches it, once however many
+//! do.
 //!
 //! **The index.** A rule that names a sender can match only a message
 //! from that sender, so the rules are kept by the sender they name: a
@@ -17,6 +18,21 @@
 //! the bus, a signal is held to the rules of the few that asked for its
 //! sender and not to the thousand rules of the bus (`research/dbus-broker.md`
 //! counted 1 127 rules among 107 connections).
+//!
+//! **Adding and removing cost the same with one rule as with the most a
+//! connection may hold.** A connection's rules are a list, which a
+//! broadcast runs through, and a hash map from each rule -- read into its
+//! one canonical form -- to its place in the list, by which `AddMatch` and
+//! `RemoveMatch` find it at once; a rule removed for the last time leaves
+//! its place to the list's last, so the list keeps the order of adding
+//! only until a rule is removed, and no order is promised. A list
+//! scanned for the rule made both grow with the rules, and a hash map
+//! alone made a broadcast half as slow again, its order losing the first
+//! rule that matches (measurement 0171). The connections are kept in order
+//! by their numbers, so that a broadcast's recipients come in order.
+//!
+//! How many rules a connection may hold is the broker's to say
+//! ([`crate::broker::Limits`]); [`Rules::count`] tells it.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
@@ -26,11 +42,56 @@ use atomos_dbus::names::BusName;
 
 use crate::broker::PeerId;
 
+/// One connection's rules: each with how often it was added, in a list a
+/// broadcast runs through, and found in it by the rule.
+#[derive(Debug, Default)]
+struct Held {
+    /// The rules, each with how often it was added, in no order.
+    rules: Vec<(MatchRule, usize)>,
+    /// Where each rule is in `rules`.
+    places: HashMap<MatchRule, usize>,
+    /// How many additions the rules make.
+    count: usize,
+}
+
+impl Held {
+    /// `rule` added once more.
+    fn add(&mut self, rule: MatchRule) {
+        if let Some(&place) = self.places.get(&rule) {
+            self.rules[place].1 += 1;
+        } else {
+            self.places.insert(rule.clone(), self.rules.len());
+            self.rules.push((rule, 1));
+        }
+        self.count += 1;
+    }
+
+    /// `rule` removed once: whether it was there. A rule removed for the
+    /// last time leaves its place to the last rule of the list.
+    fn remove(&mut self, rule: &MatchRule) -> bool {
+        let Some(&place) = self.places.get(rule) else {
+            return false;
+        };
+        self.count -= 1;
+        self.rules[place].1 -= 1;
+        if self.rules[place].1 == 0 {
+            self.places.remove(rule);
+            self.rules.swap_remove(place);
+            if let Some((moved, _)) = self.rules.get(place)
+                && let Some(slot) = self.places.get_mut(moved)
+            {
+                *slot = place;
+            }
+        }
+        true
+    }
+}
+
 /// The match rules of every connection.
 #[derive(Debug, Default)]
 pub struct Rules {
-    /// Each connection's rules, each with how often it was added.
-    by_peer: BTreeMap<PeerId, Vec<(MatchRule, usize)>>,
+    /// Each connection's rules.
+    by_peer: BTreeMap<PeerId, Held>,
     /// The connections with a rule of no sender, each with how many.
     any_sender: BTreeMap<PeerId, usize>,
     /// The connections with a rule of a sender, by that sender, each with
@@ -47,79 +108,69 @@ impl Rules {
 
     /// `rule` added for `peer`.
     pub fn add(&mut self, peer: PeerId, rule: MatchRule) {
-        let index = match rule.of_sender() {
-            Some(sender) => self.by_sender.entry(sender.to_string()).or_default(),
-            None => &mut self.any_sender,
-        };
-        *index.entry(peer).or_default() += 1;
-        let rules = self.by_peer.entry(peer).or_default();
-        match rules.iter_mut().find(|(known, _)| *known == rule) {
-            Some((_, count)) => *count += 1,
-            None => rules.push((rule, 1)),
+        match rule.of_sender() {
+            // Looked up by the name it holds, and written out only for a
+            // sender no rule named yet.
+            Some(sender) => {
+                if let Some(index) = self.by_sender.get_mut(&**sender) {
+                    *index.entry(peer).or_default() += 1;
+                } else {
+                    self.by_sender
+                        .insert(sender.to_string(), BTreeMap::from([(peer, 1)]));
+                }
+            }
+            None => *self.any_sender.entry(peer).or_default() += 1,
         }
+        self.by_peer.entry(peer).or_default().add(rule);
     }
 
     /// `rule` removed once for `peer`: whether it had it.
     pub fn remove(&mut self, peer: PeerId, rule: &MatchRule) -> bool {
-        let Some(rules) = self.by_peer.get_mut(&peer) else {
+        let Some(held) = self.by_peer.get_mut(&peer) else {
             return false;
         };
-        let Some(place) = rules.iter().position(|(known, _)| known == rule) else {
+        if !held.remove(rule) {
             return false;
-        };
-        rules[place].1 -= 1;
-        if rules[place].1 == 0 {
-            rules.remove(place);
         }
-        if rules.is_empty() {
+        if held.count == 0 {
             self.by_peer.remove(&peer);
         }
-        match rule.of_sender().map(ToString::to_string) {
-            Some(sender) => {
-                let emptied = self
-                    .by_sender
-                    .get_mut(&sender)
-                    .is_some_and(|index| unindex(index, peer, false));
-                if emptied {
-                    self.by_sender.remove(&sender);
-                }
-            }
-            None => {
-                unindex(&mut self.any_sender, peer, false);
-            }
-        }
+        self.unindex(peer, rule, 1);
         true
     }
 
     /// Every rule of `peer` removed, as its disconnect removes them.
     pub fn remove_all(&mut self, peer: PeerId) {
-        let rules = self.by_peer.remove(&peer).unwrap_or_default();
-        for (rule, _) in rules {
-            match rule.of_sender().map(ToString::to_string) {
-                Some(sender) => {
-                    let emptied = self
-                        .by_sender
-                        .get_mut(&sender)
-                        .is_some_and(|index| unindex(index, peer, true));
-                    if emptied {
-                        self.by_sender.remove(&sender);
-                    }
+        let held = self.by_peer.remove(&peer).unwrap_or_default();
+        for (rule, count) in held.rules {
+            self.unindex(peer, &rule, count);
+        }
+    }
+
+    /// `peer` counted `times` less in the index `rule` is kept in, and let
+    /// go of where it is counted no more, the index too where it is empty.
+    fn unindex(&mut self, peer: PeerId, rule: &MatchRule, times: usize) {
+        match rule.of_sender() {
+            Some(sender) => {
+                let emptied = self
+                    .by_sender
+                    .get_mut(&**sender)
+                    .is_some_and(|index| uncount(index, peer, times));
+                if emptied {
+                    self.by_sender.remove(&**sender);
                 }
-                None => {
-                    unindex(&mut self.any_sender, peer, true);
-                }
+            }
+            None => {
+                uncount(&mut self.any_sender, peer, times);
             }
         }
     }
 
-    /// How many rules `peer` has, each counted as often as it was added:
-    /// what the tests hold the index's bookkeeping to.
-    #[cfg(test)]
+    /// How many rules `peer` holds, each counted as often as it was added:
+    /// what a connection's budget of rules is held to.
     #[must_use]
-    pub(crate) fn count(&self, peer: PeerId) -> usize {
-        self.by_peer
-            .get(&peer)
-            .map_or(0, |rules| rules.iter().map(|(_, count)| count).sum())
+    pub fn count(&self, peer: PeerId) -> usize {
+        self.by_peer.get(&peer).map_or(0, |held| held.count)
     }
 
     /// The connections a broadcast `message` goes to, in order, each once:
@@ -138,8 +189,8 @@ impl Rules {
         candidates
             .into_iter()
             .filter(|peer| {
-                self.by_peer.get(peer).is_some_and(|rules| {
-                    rules
+                self.by_peer.get(peer).is_some_and(|held| {
+                    held.rules
                         .iter()
                         .any(|(rule, _)| rule.matches_from(message, is_sender))
                 })
@@ -148,12 +199,12 @@ impl Rules {
     }
 }
 
-/// `peer` counted once less in `index`, or not at all where `all`:
-/// whether the index is empty after.
-fn unindex(index: &mut BTreeMap<PeerId, usize>, peer: PeerId, all: bool) -> bool {
+/// `peer` counted `times` less in `index`, and let go of where it is
+/// counted no more: whether the index is empty after.
+fn uncount(index: &mut BTreeMap<PeerId, usize>, peer: PeerId, times: usize) -> bool {
     let gone = index.get_mut(&peer).is_some_and(|count| {
-        *count -= 1;
-        all || *count == 0
+        *count -= times;
+        *count == 0
     });
     if gone {
         index.remove(&peer);
@@ -305,6 +356,12 @@ mod tests {
             expected.sort_unstable();
             expected.dedup();
             prop_assert_eq!(rules.recipients(&message, &senders), expected);
+            // Each connection's count, which its budget holds, is the
+            // additions it has not removed.
+            for number in 1_u64..5 {
+                let held = model.iter().filter(|(each, _)| *each == peer(number)).count();
+                prop_assert_eq!(rules.count(peer(number)), held);
+            }
         }
     }
 }

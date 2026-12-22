@@ -10,7 +10,9 @@ use std::sync::mpsc;
 use std::thread::JoinHandle;
 use std::time::Duration;
 
-use atomos_bus::broker::{Broker, Monitoring, Options};
+use atomos_bus::broker::{
+    Broker, Ending, Limits, Monitoring, Options, Ownership, PeerId, Unlisted,
+};
 use atomos_bus::event_loop::{self, EventLoop};
 use atomos_dbus::authentication::Guid;
 use atomos_dbus::connection::Connection;
@@ -28,6 +30,11 @@ pub(crate) fn options(monitoring: Monitoring) -> Options {
         guid: GUID,
         machine_id: Some("0123456789abcdef0123456789abcdef".to_owned()),
         monitoring,
+        ownership: Ownership {
+            unlisted: Unlisted::Permitted,
+            grants: std::collections::BTreeMap::new(),
+        },
+        limits: Limits::default(),
         own_uid: atomos_syscall::process::getuid().as_raw(),
         own_pid: std::process::id(),
     }
@@ -42,6 +49,8 @@ pub(crate) struct Bus {
     pub(crate) path: std::path::PathBuf,
     stop: Option<UnixStream>,
     ended: Option<JoinHandle<Result<(), event_loop::Error>>>,
+    /// Each connection the bus ended, with why, as the loop hands it on.
+    endings: mpsc::Receiver<(PeerId, Ending)>,
     _directory: tempfile::TempDir,
 }
 
@@ -60,9 +69,12 @@ impl Bus {
     /// The bus on `listener`, in `directory`, made with `options`.
     pub(crate) fn serve(directory: tempfile::TempDir, listener: OwnedFd, options: Options) -> Self {
         let (stop, stopped) = UnixStream::pair().expect("a pair");
+        let (said, endings) = mpsc::channel();
         let ended = std::thread::spawn(move || {
             let mut event_loop = EventLoop::new(listener, Broker::new(options))?;
-            event_loop.run(stopped.as_fd())
+            event_loop.run(stopped.as_fd(), &mut |peer, why| {
+                let _ = said.send((peer, why.clone()));
+            })
         });
         let path = directory.path().join("bus");
         Self {
@@ -70,6 +82,7 @@ impl Bus {
             path,
             stop: Some(stop),
             ended: Some(ended),
+            endings,
             _directory: directory,
         }
     }
@@ -78,6 +91,13 @@ impl Bus {
     pub(crate) fn connect(&self) -> Connection {
         Connection::open(&self.address, PATIENCE)
             .unwrap_or_else(|error| panic!("a connection: {}", atomos_error::said(&error)))
+    }
+
+    /// The next connection the bus ended, with why.
+    pub(crate) fn ending(&self) -> (PeerId, Ending) {
+        self.endings
+            .recv_timeout(PATIENCE)
+            .expect("a connection ended in time")
     }
 
     /// A socket connected to it, nothing said.

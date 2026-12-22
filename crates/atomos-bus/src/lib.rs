@@ -16,7 +16,10 @@
 //! the policy (M22.37). Until then this crate is the library its program,
 //! its tests, its transcripts' replay and its fuzz target link.
 //!
-//! - [`broker`]: the core, without a socket -- bytes in, bytes out.
+//! - [`broker`]: the core, without a socket -- bytes in, bytes out --
+//!   with the ownership policy and each connection's budget its launcher
+//!   hands it ([decision
+//!   0240](../../../docs/decisions/0240-the-broker-s-name-ownership-and-each-connection-s-budget.md)).
 //! - [`names`]: well-known names and their queues.
 //! - [`matches`](mod@matches): match rules, and whom a broadcast goes to.
 //! - [`replies`]: the replies a bus waits for, bound to caller, serial

@@ -1,0 +1,212 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! What each connection may hold of the bus: its budget (decision 0240).
+//!
+//! A connection's outbox, match rules, pending replies and owned names each
+//! have a budget, counted per connection, so that what one connection
+//! holds counts against no other's (CONTRIBUTING §12, "Everything has a
+//! rate limit"). Over budget, the bus answers the sender with
+//! `org.freedesktop.DBus.Error.LimitsExceeded` where the sender asked for
+//! what would go over -- a rule, a name, one call too many waiting, a call
+//! beyond its share of its callee's outbox -- as `dbus-broker` does.
+//!
+//! **An outbox is shared out** ([`crate::broker::Outbox`]): what a
+//! connection is sent unasked is charged to its sender, each sender held
+//! to a fair share; the replies to its own calls, and the bus's own
+//! messages, each have the budget besides. So no sender's messages, nor
+//! any number of senders', end a connection: a reader is ended only where
+//! it takes nothing of an outbox over its budget for [`Limits::stall`], or
+//! leaves a whole budget of the bus's own messages unread -- about 30 000
+//! `NameOwnerChanged`, which a reader that pauses while others make the bus
+//! say that much, taking and giving back names, can reach before its
+//! patience is up, as `dbus-broker` ends it at its quota. The bus never drops a
+//! message somebody waits for and goes on as if it had been delivered: a
+//! reply with no room is answered by the bus's `LimitsExceeded` in its
+//! place, and a client that leaves the bus's own unread is ended -- one
+//! that missed a `NameOwnerChanged` would go on with a wrong picture of
+//! the bus, where a client whose connection ends knows it.
+//!
+//! **The numbers** sit high on purpose, so that nothing in ordinary use
+//! meets them, and each is said with its reason below. They were held to a
+//! desktop's session bus measured over ten days (measurement 0171) and to
+//! the two references: `dbus-daemon` 1.16's system bus and `dbus-broker`
+//! 37's launcher. The system bus's ([`Limits::default`]) and the session
+//! bus's ([`Limits::session`]) differ where the session bus's clients hold
+//! more: match rules.
+
+use std::time::Duration;
+
+/// The longest match rule a connection may add, in bytes of its text:
+/// `dbus-daemon`'s `DBUS_MAXIMUM_MATCH_RULE_LENGTH`, which it refuses
+/// longer ones by with `LimitsExceeded` as the bus does, and four times
+/// the longest rule measured on a desktop's session bus, 269 bytes. With
+/// [`Limits::match_rules`] it bounds the memory a connection's rules hold.
+pub const LONGEST_MATCH_RULE: usize = 1024;
+
+/// What each connection may hold of the bus. A record: the launcher may set
+/// other numbers for a bus of its own, a test lowers them to reach them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct Limits {
+    /// The bytes that may wait in a connection's outbox, each frame
+    /// counted with its place in the queue: for its senders together, for
+    /// the replies to its calls, and for the bus's own messages, each. Where
+    /// nothing of one of them waits, a frame of it is taken whatever its
+    /// length, so that a message as long as a message may be still reaches
+    /// a reader that drains.
+    pub outbox_bytes: usize,
+    /// The descriptors that may wait in a connection's outbox, the bus's
+    /// own until they are written, shared out as its bytes are.
+    pub outbox_fds: usize,
+    /// The match rules a connection may hold, each counted as often as it
+    /// was added.
+    pub match_rules: usize,
+    /// The calls a connection may wait for replies to at once.
+    pub pending_replies: usize,
+    /// The well-known names a connection may own or wait for at once.
+    pub names: usize,
+    /// How long a connection may take nothing of an outbox over its budget
+    /// before the bus ends it.
+    pub stall: Duration,
+}
+
+impl Limits {
+    /// The bytes that may wait for a connection: 8 MiB, the figure per
+    /// connection `dbus-broker`'s launcher starts from (it charges 64 times
+    /// as much to each user), and 15 times the most that waited for any
+    /// connection on a desktop's session bus in ten days, 530 141 bytes
+    /// for its shell. `dbus-daemon`'s system bus allows 127 MiB, 16 times
+    /// as much, which lets a few hundred stalled readers hold tens of
+    /// gigabytes.
+    pub const OUTBOX_BYTES: usize = 8 * 1024 * 1024;
+
+    /// The descriptors that may wait for a connection: 64, as both
+    /// references allow (`max_outgoing_unix_fds`), and 21 times the most
+    /// that waited on the session bus measured, 3.
+    pub const OUTBOX_FDS: usize = 64;
+
+    /// The match rules a connection may hold: 512, `dbus-daemon`'s system
+    /// bus, and 2.4 times the most any connection held on the session bus
+    /// measured, 209 for its shell -- where `dbus-broker`'s 256 would leave
+    /// it 1.2 times.
+    pub const MATCH_RULES: usize = 512;
+
+    /// The calls a connection may wait for at once, on either bus: 1 024,
+    /// eight times `dbus-daemon`'s system bus (128), which its services have
+    /// lived with for years, for the session bus's clients that call many
+    /// services at once. A waiting call costs the bus about a hundred
+    /// bytes, so the budget holds a connection to about 100 KiB of them.
+    /// `dbus-daemon` keeps no peak of them, so the session bus was watched
+    /// as a monitor for 15 minutes (measurement 0171): no caller waited for
+    /// more than 2 at once, an idle desktop's floor, which sizes no budget
+    /// below this one.
+    pub const PENDING_REPLIES: usize = 1024;
+
+    /// The names a connection may own or wait for: 512, `dbus-daemon`'s
+    /// system bus, and 27 times the most any connection held on the session
+    /// bus measured, 19 for its shell.
+    pub const NAMES: usize = 512;
+
+    /// How long a connection may take nothing of an outbox over its budget:
+    /// 25 s, how long libdbus and GDBus wait for a reply by default. A
+    /// client that reads nothing for as long has given up on every call it
+    /// made; one that reads anything in that time is waited for again.
+    pub const STALL: Duration = Duration::from_secs(25);
+
+    /// The match rules a connection may hold on a session bus: 4 096, 19.6
+    /// times the most any connection held on the session bus measured, 209
+    /// for its shell, the room the other budgets have (15 to 27 times).
+    /// `dbus-daemon`'s `session.conf` allows 50 000; a rule of at most
+    /// [`LONGEST_MATCH_RULE`] bytes, kept twice by the match index, holds
+    /// the bus to 8 MiB of them for a connection, as its outbox may.
+    pub const SESSION_MATCH_RULES: usize = 4096;
+
+    /// The budgets of a system bus, which its services share with every
+    /// user's programs.
+    #[must_use]
+    pub const fn system() -> Self {
+        Self {
+            outbox_bytes: Self::OUTBOX_BYTES,
+            outbox_fds: Self::OUTBOX_FDS,
+            match_rules: Self::MATCH_RULES,
+            pending_replies: Self::PENDING_REPLIES,
+            names: Self::NAMES,
+            stall: Self::STALL,
+        }
+    }
+
+    /// The budgets of a session bus, one user's own: more match rules than
+    /// a system bus's, for a desktop's shell and its programs, which the
+    /// launcher chooses for a session bus.
+    #[must_use]
+    pub const fn session() -> Self {
+        Self {
+            match_rules: Self::SESSION_MATCH_RULES,
+            ..Self::system()
+        }
+    }
+}
+
+impl Default for Limits {
+    /// A system bus's, the stricter: [`Limits::system`].
+    fn default() -> Self {
+        Self::system()
+    }
+}
+
+/// What a connection holds of the bus, against its [`Limits`]: what
+/// `dbus-daemon`'s `GetConnectionStats` tells, and what the tests hold the
+/// budgets to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub struct Usage {
+    /// The bytes waiting in its outbox, each frame counted with its place.
+    pub outbox_bytes: usize,
+    /// The descriptors waiting in its outbox.
+    pub outbox_fds: usize,
+    /// The frames waiting in its outbox.
+    pub outbox_frames: usize,
+    /// Its match rules, each counted as often as it was added.
+    pub match_rules: usize,
+    /// The calls it waits for replies to.
+    pub pending_replies: usize,
+    /// The well-known names it owns or waits for.
+    pub names: usize,
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::Duration;
+
+    use super::{LONGEST_MATCH_RULE, Limits};
+
+    #[test]
+    fn the_default_budgets_are_the_derived_numbers() {
+        let limits = Limits::default();
+        assert_eq!(limits.outbox_bytes, 8 << 20);
+        assert_eq!(limits.outbox_fds, 64);
+        assert_eq!(limits.match_rules, 512);
+        assert_eq!(limits.pending_replies, 1024);
+        assert_eq!(limits.names, 512);
+        assert_eq!(limits.stall, Duration::from_secs(25));
+        assert_eq!(LONGEST_MATCH_RULE, 1024);
+        // Above what a desktop's session bus was measured to hold.
+        assert!(limits.outbox_bytes > 15 * 530_141);
+        assert!(limits.match_rules > 2 * 209);
+        assert!(limits.names > 19 && limits.outbox_fds > 3);
+        assert_eq!(limits, Limits::system());
+    }
+
+    #[test]
+    fn a_session_bus_holds_more_rules_and_the_rest_alike() {
+        let session = Limits::session();
+        assert_eq!(session.match_rules, 4096);
+        // The room every other budget has over the session bus measured.
+        assert!(session.match_rules >= 15 * 209 && session.match_rules <= 27 * 209);
+        assert_eq!(
+            Limits {
+                match_rules: 512,
+                ..session
+            },
+            Limits::system()
+        );
+    }
+}
