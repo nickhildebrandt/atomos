@@ -58,6 +58,14 @@ impl Screen for Flipping {
         self.inner.renderer()
     }
 
+    fn blank(&mut self) -> Result<(), Error> {
+        self.inner.blank()
+    }
+
+    fn unblank(&mut self) {
+        self.inner.unblank();
+    }
+
     fn render(
         &mut self,
         head: usize,
@@ -72,8 +80,8 @@ impl Screen for Flipping {
         Ok(Rendered::Flipping)
     }
 
-    fn is_busy(&self, _head: usize) -> bool {
-        self.busy
+    fn is_busy(&self, head: usize) -> bool {
+        self.busy || self.inner.is_busy(head)
     }
 
     fn flips(&mut self) -> Result<Vec<(usize, Flip)>, Error> {
@@ -96,6 +104,14 @@ impl Screen for Refusing {
 
     fn renderer(&mut self) -> &mut atomos_graphics::Renderer {
         self.0.renderer()
+    }
+
+    fn blank(&mut self) -> Result<(), Error> {
+        self.0.blank()
+    }
+
+    fn unblank(&mut self) {
+        self.0.unblank();
     }
 
     fn render(
@@ -154,6 +170,14 @@ impl Screen for Mastered {
         self.inner.renderer()
     }
 
+    fn blank(&mut self) -> Result<(), Error> {
+        self.inner.blank()
+    }
+
+    fn unblank(&mut self) {
+        self.inner.unblank();
+    }
+
     fn render(
         &mut self,
         head: usize,
@@ -171,8 +195,8 @@ impl Screen for Mastered {
         self.inner.render(head, desktop, area, interval_us)
     }
 
-    fn is_busy(&self, _head: usize) -> bool {
-        !self.active
+    fn is_busy(&self, head: usize) -> bool {
+        !self.active || self.inner.is_busy(head)
     }
 
     fn set_active(&mut self, active: bool) {
@@ -947,6 +971,14 @@ impl Stored {
 }
 
 impl Screen for Stored {
+    fn blank(&mut self) -> Result<(), Error> {
+        unreachable!("a stored screen serves no kiosk, which alone blanks")
+    }
+
+    fn unblank(&mut self) {
+        unreachable!("a stored screen serves no kiosk, which alone blanks")
+    }
+
     fn heads(&self) -> Vec<Head> {
         vec![Head {
             name: String::from("STORED-1"),

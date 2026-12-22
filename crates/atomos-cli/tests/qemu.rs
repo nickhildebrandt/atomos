@@ -119,10 +119,10 @@ use acceptance::booted::{
     nothing_failed_to_start, pool_disks, pool_listed, reported, tail, the_system_came_up,
 };
 use acceptance::building::{
-    SIGNED_CONFIGURATION, Starting, after_staging, around, atomos_build, build_for, build_from,
-    build_the_image, built, built_answering, created_on_its_member, enrolled_firmware,
-    flagship_bound, flagship_staged, listed_on, output, shipped, signed_as_built, signing_keys,
-    started_from, wire,
+    SIGNED_CONFIGURATION, Starting, after_staging, around, atomos_build,
+    build_for_with_its_compositor, build_from, build_the_image, built, built_answering,
+    created_on_its_member, enrolled_firmware, flagship_bound, flagship_staged, listed_on, output,
+    shipped, signed_as_built, signing_keys, started_from, wire,
 };
 use acceptance::desktop::{
     SERVED_WITHIN, a_desktop_machine, an_alarm_opens_the_clocks, dmabuf_line, every_app_draws,
@@ -362,8 +362,15 @@ fn a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws() {
     // pressure read out (Q-229, measurement 0193).
     let at = workspace();
     let (mut machine, port, key) = a_desktop_machine(&at);
+    let powered_on = std::time::Instant::now();
+    acceptance::building::say_what_was_built(&at);
     let after = served(&machine);
+    // From power-on to the first app's window, read from the screen only
+    // once the compositor serves, so as not to slow the start measured
+    // above: what the kiosk's power-on time is compared with.
+    let first_app = acceptance::desktop::first_app_frame(&machine, powered_on, after);
     println!("the compositor served {after:?} after the kernel started");
+    println!("the first app's window: {first_app:?} after power-on");
     atomos_testkit::timed::within(
         "the compositor served",
         &machine.said(),
@@ -383,6 +390,13 @@ fn a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws() {
         "{dmabuf}"
     );
     it_handed_over(&said);
+    // A machine with a session for people never carries the kiosk's login
+    // (M22.15): its unit is no unit systemd knows, held by the machine itself.
+    let no_kiosk = reported(&said)
+        .into_iter()
+        .find(|line| line.starts_with("TESTD ok desktop:no-kiosk "))
+        .unwrap_or_else(|| panic!("desktop:no-kiosk was not held:\n{}", tail(&said)));
+    println!("{no_kiosk}");
     the_manual_and_its_browser_answered(&said);
     every_claim_it_makes_about_itself(&said, &[], 30);
     nothing_failed_to_start(&said);
@@ -463,7 +477,7 @@ fn a_kiosk_starts_from_its_disk_into_the_page_it_shows() {
     );
 
     // Bound to its one card, whose wiring is known when it is built (Q-052).
-    let image = build_for(
+    let image = build_for_with_its_compositor(
         &at,
         configuration.to_str().expect("a path that is text"),
         &format!(
@@ -531,6 +545,52 @@ fn a_kiosk_starts_from_its_disk_into_the_page_it_shows() {
         &said,
     );
     it_goes_only_where_it_may(&machine, &allowed, &refused, &said);
+}
+
+#[test]
+fn a_kiosk_shows_its_one_program_full_screen_and_lets_nobody_out() {
+    // The atomos Desktop's kiosk profile (M22.15; the owner, 2026-12-22):
+    // the minimal image -- the desktop's compositor alone, one program, what
+    // both run on -- started from its disk with a screen. It shows the
+    // program from edge to edge with nothing of the shell running and no
+    // socket another client could reach the screen by; no chord that leaves
+    // a desktop leaves it; the administrator's chord switches to the second
+    // console; the program killed comes back, started again by its unit;
+    // the program, an account of its own in a PID namespace of its own,
+    // can neither stop the compositor nor end its session; the compositor
+    // killed comes back with its program, and so does a compositor stopped,
+    // by systemd's watchdog; and the screen blanks when it is told to and
+    // wakes to a key. How long
+    // its first frame took, from the kernel's start and from power-on, and
+    // how large the image is, said for the report.
+    use acceptance::kiosk_session::{
+        a_compositor_killed_comes_back, a_kiosk_of_one_program, a_program_killed_comes_back,
+        a_stalled_compositor_comes_back, first_frame, it_came_up, no_key_leads_out,
+        nothing_but_the_program, reachable, running, the_administrator_s_key_leads_to_the_console,
+        the_program_cannot_reach_the_compositor, the_program_fills_the_screen,
+        the_screen_blanks_and_wakes,
+    };
+    let at = workspace();
+    let kiosk = a_kiosk_of_one_program(&at);
+    let (kernel, power) = first_frame(&kiosk);
+    println!(
+        "the program's first frame: {kernel:?} after the kernel started, {power:?} after \
+         power-on"
+    );
+    reachable(&kiosk);
+    it_came_up(&kiosk);
+    the_program_fills_the_screen(&kiosk, "the kiosk as it starts");
+    let now = running(&kiosk);
+    assert_eq!(now.console, "tty1", "{now:?}");
+    nothing_but_the_program(&kiosk, &now);
+    no_key_leads_out(&kiosk, &now);
+    the_administrator_s_key_leads_to_the_console(&kiosk, &now);
+    a_program_killed_comes_back(&kiosk, &now);
+    let now = running(&kiosk);
+    the_program_cannot_reach_the_compositor(&kiosk, &now);
+    let now = a_compositor_killed_comes_back(&kiosk, &now);
+    let now = a_stalled_compositor_comes_back(&kiosk, &now);
+    the_screen_blanks_and_wakes(&kiosk, &now);
 }
 
 #[test]

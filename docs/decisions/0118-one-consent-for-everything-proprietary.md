@@ -153,6 +153,11 @@ Q-466), in one place, `atomos_config::proprietary`:
   is shown in Chromium; both are on the list, so the build would refuse
   either, and `validate` says so at the kiosk. An application on
   `display: text` is unaffected. An oracle holds both to Debian's records.
+  **Amended 2026-12-22** (block desktopkiosk, roadmap M22.15): Weston left
+  every image; the atomos compositor draws a graphical kiosk and links no
+  codec -- the oracle reads Debian's records of the compositor's runtime and
+  finds no package of a patent pool in it -- so only a page is refused under
+  `false`; an application, graphical or on the console, is not.
 - **A residue, said:** Debian builds Mesa's Vulkan drivers with Vulkan
   Video's H.264 and H.265 decoding in them, and Mesa's shared library,
   which OpenGL needs, carries the gallium decoders that the VA-API and

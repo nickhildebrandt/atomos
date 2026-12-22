@@ -364,41 +364,36 @@ fn a_codec_under_a_patent_pool_is_named_by_its_source_or_by_its_own_name() {
 }
 
 #[test]
-fn a_graphical_kiosk_is_refused_where_the_project_takes_nothing_proprietary() {
+fn a_kiosk_s_page_is_refused_where_the_project_takes_nothing_proprietary() {
     let kiosk = |shows: &str| {
         format!("users:\n  - name: kiosk\n    service: true\nkiosk:\n  user: kiosk\n{shows}")
     };
-    let said = |shows: &str| {
-        let refused = common::projects::on(&without(""), &kiosk(shows))
-            .expect_err("a graphical kiosk without consent");
-        atomos_error::said(&refused)
-    };
-    // Weston draws every graphical kiosk, and its library is linked with
-    // FFmpeg; a page is Chromium's besides.
-    let weston = "a graphical kiosk is drawn by Weston, whose library Debian links with FFmpeg \
-                  through its VNC backend -- H.264, HEVC, VC-1 and AAC, decoded and encoded";
-    let page = said("  url: https://example.org/\n");
+    // A page is Chromium's, which Debian builds with patent-pooled codecs.
+    let refused = common::projects::on(&without(""), &kiosk("  url: https://example.org/\n"))
+        .expect_err("a page without consent");
+    let page = atomos_error::said(&refused);
     assert!(
-        page.contains(&format!(
-            "{weston}; and its page is shown in Chromium -- a browser Debian builds with \
+        page.contains(
+            "a kiosk's page is shown in Chromium -- a browser Debian builds with \
              proprietary_codecs, H.264 and AAC in its own FFmpeg -- and the project takes \
              nothing proprietary (proprietary: false, line 1 of its file)"
-        )),
+        ),
         "{page}"
     );
     assert!(page.contains("kiosk.url"), "{page}");
-    let application = said("  command: [/usr/bin/foot]\n  display: graphical\n");
-    assert!(
-        application.contains(&format!(
-            "{weston} -- and the project takes nothing proprietary"
-        )),
-        "{application}"
-    );
-    assert!(application.contains("kiosk.display"), "{application}");
-    // An application on the console needs neither, and a consenting
-    // project shows anything.
-    let console = kiosk("  command: [/usr/bin/top, -b]\n  display: text\n");
-    assert!(common::projects::on(&without(""), &console).is_ok());
+    // An application needs neither on the console nor on a graphical
+    // display: the atomos Desktop's compositor, which draws it, links no
+    // codec (Weston's library, which linked FFmpeg, left with M22.15). And
+    // a consenting project shows anything.
+    for application in [
+        kiosk("  command: [/usr/bin/top, -b]\n  display: text\n"),
+        kiosk("  command: [/usr/bin/foot]\n  display: graphical\n"),
+    ] {
+        assert!(
+            common::projects::on(&without(""), &application).is_ok(),
+            "{application}"
+        );
+    }
     assert!(
         common::projects::on(
             "proprietary: true\n",

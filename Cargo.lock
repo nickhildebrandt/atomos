@@ -475,6 +475,7 @@ dependencies = [
  "atomos-event-loop",
  "atomos-graphics",
  "atomos-journal",
+ "atomos-kiosk-options",
  "atomos-motion",
  "atomos-peer",
  "atomos-syscall",
@@ -507,6 +508,7 @@ dependencies = [
  "atomos-hardware",
  "atomos-image",
  "atomos-ingress",
+ "atomos-kiosk-options",
  "atomos-password-policy",
  "atomos-secret",
  "atomos-syscall",
@@ -1161,6 +1163,14 @@ dependencies = [
  "openssl",
  "proptest",
  "tempfile",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-kiosk-options"
+version = "0.1.0"
+dependencies = [
+ "proptest",
  "thiserror",
 ]
 
