@@ -16,6 +16,8 @@
 //! recording with the time of one already listed goes before it, as
 //! upstream inserts.
 
+use atomos_matching::{Candidate, Pattern};
+
 /// Whether a file of the recordings directory named `name`, `regular` or
 /// not, whose content is of `content_type` as shared-mime-info says it, is
 /// a recording the list shows: a regular file, not hidden, of an `audio/`
@@ -42,10 +44,12 @@ pub fn place(times: impl IntoIterator<Item = i64>, time: i64) -> u32 {
 }
 
 /// Whether a search for `query` finds the recording named `name`: the
-/// name holds the query, letters compared without their case; an empty
-/// query, or one of white space alone, finds every recording.
+/// name holds every word of the query, in any order, by the desktop's one
+/// matching ([`atomos_matching::Pattern::contained`], decision 0205) --
+/// case, accents and compatibility forms aside, as the Archive Manager's
+/// filter finds; a query with no word --
+/// empty, white space or marks alone -- finds every recording.
 #[must_use]
 pub fn found(name: &str, query: &str) -> bool {
-    let query = query.trim();
-    query.is_empty() || name.to_lowercase().contains(&query.to_lowercase())
+    Pattern::new(query).is_none_or(|pattern| pattern.contained(&Candidate::new(name)).is_some())
 }

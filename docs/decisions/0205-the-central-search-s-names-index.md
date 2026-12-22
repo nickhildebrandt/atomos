@@ -102,6 +102,33 @@ depends on -- a model crate may (R3.1 amended).
    and folding would make `\u{C5}`, the angstrom, and `A`, the ampere, one
    key.
 
+   > **Amended 2026-12-22** (roadmap M22.179): the matches the first slice
+   > left behind moved onto it too. Files' search folds each word and each
+   > name by `folded` -- its own NFD and lowering had put a text's marks in
+   > canonical order with a mark after it, so that `\u{E8}` missed a name
+   > where U+0316 or U+10EF0 follows it -- and keeps upstream's rank over
+   > the folding until M22.54 takes it to the index; the Settings' panel
+   > search, the System Monitor's process filter, the Text Editor's
+   > language and encoding search and the Calculator's history filter fold
+   > by it, each keeping upstream's way of combining words; the Sound
+   > Recorder's search is the contained match. Each splits what is typed
+   > into words at white space -- Unicode's, the ideographic space an input
+   > method types too -- before it folds, as 3. has it. Still apart, as no
+   > search of text: the Calculator's units and functions, which it looks
+   > up and completes, being identifiers (the angstrom `\u{C5}` and the
+   > ampere `A` are two), the Archive Manager's "Files:" patterns, which
+   > choose the files an extraction or a deletion takes, and the order of
+   > names (a collation). Still apart
+   > until their rows: the overview's search of the apps, GLib's
+   > `g_desktop_app_info_search` with GLib's folding (M22.50), and the
+   > search within a document -- the Text Editor's search bar and the
+   > Console's find, with their own options of case and of regular
+   > expressions. Open: the folding keeps the default-ignorable code points
+   > -- the soft hyphen U+00AD among them, which GNOME Settings drops --
+   > so that "bildschirm" misses `Bild\u{AD}schirm`; block 04-foldignorables
+   > drops them, save the zero-width joiner and non-joiner, which shape
+   > Persian and Indic text, and updates the CPython oracle.
+
 ### The names index: `atomos-search`
 
 1. **In memory, one scan.** Every name of the home is a node: its

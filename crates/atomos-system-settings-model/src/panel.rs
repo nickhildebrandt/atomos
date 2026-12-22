@@ -16,15 +16,20 @@
 //!
 //! The search is upstream's `filter_func` (`shell/cc-panel-list.c`):
 //! every word of the query matches, each as a prefix of a keyword or
-//! anywhere in the name or description, all folded as
-//! `cc_util_normalize_casefold_and_unaccent` folds them (NFKD, case folded,
-//! combining marks dropped). The matches keep the sidebar's sections and
+//! anywhere in the name or description, all folded by the desktop's one
+//! folding ([`atomos_matching::folded`], decision 0205). Upstream's
+//! `cc_util_normalize_casefold_and_unaccent` (`panels/common/cc-util.c`)
+//! folds by NFKD and case alike, but drops only the marks of the four
+//! blocks of combining diacritical marks and the soft hyphen U+00AD: the
+//! one folding drops every mark that stacks on its base -- Hebrew's
+//! points, Arabic's vowel marks and Thai's tone marks too -- and keeps a
+//! soft hyphen, so that a word typed across one does not find it. The
+//! matches keep the sidebar's sections and
 //! order, where upstream's `search_sort_function` sorts them by where the
 //! query stands in the name (the port record's D2).
 
 use atomos_gettext::Message;
-use unicode_normalization::UnicodeNormalization;
-use unicode_normalization::char::is_combining_mark;
+use atomos_matching::folded;
 
 /// A panel, or a subpage of System.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -355,20 +360,10 @@ pub struct Searched {
     pub keywords: String,
 }
 
-/// `text` as the search compares it: decomposed for compatibility, case
-/// folded, without its combining marks, and without the white space at
-/// its ends.
-#[must_use]
-pub fn folded(text: &str) -> String {
-    text.nfkd()
-        .filter(|character| !is_combining_mark(*character))
-        .flat_map(char::to_lowercase)
-        .collect::<String>()
-        .trim()
-        .to_owned()
-}
-
-/// Whether `panel` matches every word of `query`.
+/// Whether `panel` matches every word of `query`: the query split at white
+/// space before each word is folded, as the desktop's one matching splits,
+/// so that a space the folding makes -- the spacing diaeresis' -- stays a
+/// part of its word.
 #[must_use]
 pub fn matches(panel: &Searched, query: &str) -> bool {
     let title = folded(&panel.title);
@@ -376,13 +371,13 @@ pub fn matches(panel: &Searched, query: &str) -> bool {
     let keywords: Vec<String> = panel
         .keywords
         .split(';')
-        .map(folded)
+        .map(|keyword| folded(keyword).trim().to_owned())
         .filter(|keyword| !keyword.is_empty())
         .collect();
-    folded(query).split_whitespace().all(|word| {
-        keywords.iter().any(|keyword| keyword.starts_with(word))
-            || title.contains(word)
-            || description.contains(word)
+    query.split_whitespace().map(folded).all(|word| {
+        keywords.iter().any(|keyword| keyword.starts_with(&word))
+            || title.contains(&word)
+            || description.contains(&word)
     })
 }
 
@@ -390,7 +385,7 @@ pub fn matches(panel: &Searched, query: &str) -> bool {
 mod tests {
     use proptest::prelude::*;
 
-    use super::{ALL, Availability, Category, Panel, Searched, folded, matches};
+    use super::{ALL, Availability, Category, Panel, Searched, matches};
 
     fn english(panel: Panel) -> Searched {
         Searched {
@@ -512,22 +507,43 @@ mod tests {
     }
 
     #[test]
-    fn folding_drops_case_and_accents_as_upstream_does() {
+    fn the_search_folds_by_the_desktops_one_folding() {
         // Written escaped, as the sources are English throughout: an E
         // with its acute accent, composed and decomposed, and the fi
         // ligature.
-        assert_eq!(folded(" \u{c9}nergie "), "energie");
-        assert_eq!(folded("E\u{301}nergie"), "energie");
-        assert_eq!(folded("\u{fb01}"), "fi");
         let translated = Searched {
             panel: Panel::Power,
             title: String::from("\u{c9}nergie"),
-            description: String::new(),
-            keywords: String::from("Batterie;"),
+            description: String::from("E\u{301}tat de la \u{fb01}abilit\u{e9}"),
+            keywords: String::from(" Batterie ;"),
         };
         assert!(matches(&translated, "ENER"));
-        assert!(matches(&translated, "batt"));
+        assert!(matches(&translated, "\u{e9}nergie"));
+        assert!(matches(&translated, "etat FIABILITE"));
+        assert!(matches(&translated, "etat\u{3000}FIABILITE"));
+        // The spacing diaeresis folds to a space, which parts no words.
+        assert!(!matches(&translated, "etat\u{a8}fiabilite"));
+        assert!(matches(&translated, "batt"), "a keyword's own spaces aside");
         assert!(!matches(&translated, "power"));
+        // A Hindi title: its vowel signs (class 0) are kept, as upstream
+        // keeps them, so that the other vowel finds nothing.
+        let hindi = Searched {
+            panel: Panel::Power,
+            title: String::from("\u{915}\u{93F}\u{924}\u{93E}\u{92C}"),
+            description: String::new(),
+            keywords: String::new(),
+        };
+        assert!(matches(&hindi, "\u{915}\u{93F}"));
+        assert!(!matches(&hindi, "\u{915}\u{93E}"));
+        // A Hebrew title with its points, which stack on their letters:
+        // found by the letters alone, where upstream keeps the points.
+        let hebrew = Searched {
+            panel: Panel::Power,
+            title: String::from("\u{5E9}\u{5C1}\u{5B8}\u{5DC}\u{5D5}\u{5B9}\u{5DD}"),
+            description: String::new(),
+            keywords: String::new(),
+        };
+        assert!(matches(&hebrew, "\u{5E9}\u{5DC}\u{5D5}\u{5DD}"));
     }
 
     proptest! {

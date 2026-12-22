@@ -13,6 +13,10 @@ description = "The Calculator's engine, without a screen: GNOME Calculator's lan
 # the program fills translations with too: Apache-licensed and GTK-free, so
 # the engine stays free of GTK.
 atomos-gettext = { workspace = true }
+# The history's search folds by the desktop's one folding (decision 0205);
+# the units and functions the engine looks up are identifiers, never
+# folded.
+atomos-matching = { workspace = true }
 # GMP, MPFR and MPC, Debian's, linked and never built: the numbers the
 # engine counts with (decisions 0106 and 0131).
 atomos-multiprecision = { workspace = true }

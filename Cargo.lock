@@ -232,6 +232,7 @@ dependencies = [
  "atomos-error",
  "atomos-gettext",
  "atomos-giac",
+ "atomos-matching",
  "atomos-multiprecision",
  "proptest",
  "tempfile",
@@ -841,6 +842,7 @@ dependencies = [
  "atomos-confinement",
  "atomos-error",
  "atomos-gettext",
+ "atomos-matching",
  "atomos-mounts",
  "atomos-syscall",
  "atomos-syscall-process",
@@ -1853,6 +1855,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-error",
  "atomos-gettext",
+ "atomos-matching",
  "proptest",
  "thiserror",
 ]
@@ -1907,6 +1910,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-error",
  "atomos-gettext",
+ "atomos-matching",
  "atomos-mounts",
  "atomos-syscall",
  "atomos-syscall-process",
@@ -1949,12 +1953,12 @@ version = "0.1.0"
 dependencies = [
  "atomos-error",
  "atomos-gettext",
+ "atomos-matching",
  "atomos-pulseaudio",
  "proptest",
  "serde",
  "serde_json",
  "thiserror",
- "unicode-normalization",
 ]
 
 [[package]]

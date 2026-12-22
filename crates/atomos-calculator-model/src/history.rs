@@ -27,6 +27,8 @@
 use std::collections::VecDeque;
 use std::fmt;
 
+use atomos_matching::folded;
+
 /// The most calculations a history holds, and so its tape.
 pub const LIMIT: usize = 100;
 
@@ -55,13 +57,18 @@ impl Calculation {
     }
 
     /// Whether a search for `query` keeps the calculation: its equation or
-    /// its answer holds the query, every character compared by its
-    /// lower-case form. An empty query keeps every calculation.
+    /// its answer holds the query, both folded by the desktop's one folding
+    /// ([`atomos_matching::folded`], decision 0205) -- case, accents and
+    /// compatibility forms aside, as every text filter of the desktop
+    /// folds. An empty query, or one that folds to nothing, keeps every
+    /// calculation.
     ///
-    /// Each character is folded alone (`char::to_lowercase`), never the
-    /// text as a whole: `str::to_lowercase` writes a capital sigma at the
-    /// end of a word as the final sigma, so that a piece of a text would
-    /// fold otherwise than the same piece inside it.
+    /// The folding is of each character alone, never of the text as a
+    /// whole, so that a piece of a text folds as the same piece inside it:
+    /// `str::to_lowercase` would write a capital sigma at the end of a word
+    /// as the final sigma. The unit symbols and function names the engine
+    /// looks up are not folded: they are identifiers, where the angstrom
+    /// and the ampere are two.
     #[must_use]
     pub fn matches(&self, query: &str) -> bool {
         let query = folded(query);
@@ -75,11 +82,6 @@ impl fmt::Display for Calculation {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(formatter, "{} = {}", self.equation, self.answer)
     }
-}
-
-/// A text with each character in its lower-case form.
-fn folded(text: &str) -> String {
-    text.chars().flat_map(char::to_lowercase).collect()
 }
 
 /// What [`History::add`] did, which a list that shows the history does

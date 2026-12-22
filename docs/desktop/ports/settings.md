@@ -49,7 +49,7 @@ every reader a `read` with a fuzz target):
 | Upstream | Content | Rust target | Notes |
 |---|---|---|---|
 | `panels/*/gnome-*-panel.desktop.in`, `shell/cc-panel-loader.c` | each panel's identifier, name, description, keywords, icon and category | `panel` | eleven panels of this slice; Displays without Night Light's words |
-| `shell/cc-panel-list.c`, `shell/cc-shell-model.c` | the search: every word of the query against name, description and keywords, folded and unaccented | `panel::matches`, `panel::folded` | its order is the sidebar's (11.1, D2) |
+| `shell/cc-panel-list.c`, `shell/cc-shell-model.c` | the search: every word of the query against name, description and keywords, folded and unaccented | `panel::matches` | folded by the desktop's one folding, `atomos_matching::folded` (decision 0205; 2026-12-22): every mark that stacks on its base dropped (Hebrew's points, Arabic's vowel marks, Thai's tone marks too), where upstream drops the combining diacritical marks' four blocks alone, and the soft hyphen U+00AD kept, where upstream drops it (block 04-foldignorables drops it); each word parted at white space before it is folded; its order is the sidebar's (11.1, D2) |
 | `panels/power/cc-power-panel.c`, `cc-battery-row.c`, `cc-power-profile-row.c` | battery level and state; the power modes and their notices | `power` | the atomos power service's state in place of UPower's and power-profiles-daemon's |
 | `panels/network/net-device-ethernet.c`, `panel-common.c` | a wired network's row, state and addresses | `network` | the atomos Network Manager's models; read-only |
 | `panels/system/datetime/cc-datetime-page.c` | date and time, time zone, time format | `datetime` | the zone read-only; no manual time |

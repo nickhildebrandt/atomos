@@ -13,6 +13,8 @@ description = "The Sound Recorder's model, without a screen: GNOME Sound Recorde
 # message's placeholders, which the program names and fills translations
 # with too: Apache-licensed and GTK-free, so the model stays free of GTK.
 atomos-gettext = { workspace = true }
+# The search's match, the desktop's one (decision 0205).
+atomos-matching = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
