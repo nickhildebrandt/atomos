@@ -252,6 +252,10 @@ pub(crate) fn atomos_test_run(
     )
 }
 
+/// A virtual machine with two services of its operator's on a network, one
+/// of which a test of the project's asks (roadmap M3.154).
+pub(crate) const SERVED_CONFIGURATION: &str = "data/machines/served/served.atomos.yaml";
+
 /// A virtual machine that mounts two subvolumes of one file system found by
 /// its label, and another found by its UUID: disks a machine of its own
 /// would be given, which `atomos test` stands in for (M3.24) -- one for each

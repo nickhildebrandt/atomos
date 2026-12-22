@@ -15,6 +15,7 @@ use atomos_output::Output;
 use super::booting::asked_by_both;
 use super::breaking::{broken_by, broken_summary};
 use super::building::prober;
+use super::connections::Windows;
 use super::disturbing::{Disturbance, Disturbed};
 use super::handing::{copied, devices, instance_root, logins, stood_for};
 use super::record::{Phase, Recorder};
@@ -100,11 +101,9 @@ fn asked_and_recorded(
     // The copy of its vault the image opens instead of the operator's, made
     // before anything that takes minutes: its passphrase is asked for.
     let shadow = copied(asked, carried, &display)?;
-    let prober = if carried.wires.is_empty() {
-        None
-    } else {
-        Some(prober(&root, asked, &testd, output)?)
-    };
+    let prober = (!carried.wires.is_empty())
+        .then(|| prober(&root, asked, &testd, output))
+        .transpose()?;
     let authority = instance_root(asked.root)?;
     let networks = (carried.tunnels.as_slice(), carried.claims.as_str());
     let devices = devices((asked.building.keys, asked.root), networks, asked.borrowed)?;
@@ -139,13 +138,14 @@ fn asked_and_recorded(
         recorder,
     };
 
+    let mut windows = Windows::of(run, carried.wires.len(), capture);
     let (image_said, prober_said, disturbed) =
         boot.booted(run, false, |image, prober, providers, links| {
             asked_by_both(
                 output,
                 (&display, &disturbing, &left),
                 carried,
-                run,
+                (run, &mut windows),
                 (image, prober),
                 (providers, links),
                 recorder.listening(Phase::First),
@@ -160,6 +160,10 @@ fn asked_and_recorded(
         .filter(|claim| matches!(claim.answer, Answer::Failed(_)))
         .count();
     output.summary(&summary(&display, plan::networks(&carried.wires), &claims));
+    // Whether every claim held or not: what the run saw of the surface is
+    // taken into the record -- a claim that does not hold said before a
+    // record that could not be written.
+    let seen = seen((&display, carried), &windows, recorder, output);
     if prober_doubts_itself(&prober_said) {
         crate::reading::warn(
             output,
@@ -186,6 +190,7 @@ fn asked_and_recorded(
         &recorder.subject,
         &first,
     ))?;
+    seen?;
     came_back(output, &display, &disturbed, run)?;
     if breaking {
         broke(output, &boot, run, &prober_said)?;
@@ -196,6 +201,38 @@ fn asked_and_recorded(
 /// The claim the run answers itself, of what crossed the wires (round 14's
 /// security scan): neither daemon sees them.
 pub(super) const WIRES: &str = traffic::CLAIM;
+
+/// What the run of `display` saw of the surface its configuration
+/// declares -- the connections each of its ports took while a test of the
+/// project's was asked, read from the captures before a run that passes
+/// takes them away -- taken into the coverage record by `recorder`, where
+/// one is asked for; said where the run kept no capture, or the machine
+/// makes its name at boot.
+fn seen(
+    (display, carried): (&str, &Carried),
+    windows: &Windows,
+    recorder: &Recorder<'_>,
+    output: &Output,
+) -> Result<(), Error> {
+    if !recorder.surveys() {
+        return Ok(());
+    }
+    if !windows.kept() {
+        output.note(&format!(
+            "{display}: the run kept no capture of its cards, so the coverage record holds \
+             nothing it saw of them"
+        ));
+    }
+    let Some(machine) = carried.host_name() else {
+        output.note(&format!(
+            "{display} is a class's device, which makes its name at boot: the coverage record \
+             holds nothing of it, as `atomos coverage show` finds a machine there by its name"
+        ));
+        return Ok(());
+    };
+    let connections = windows.connections(&machine, &carried.wires, &carried.networks)?;
+    recorder.connected(connections)
+}
 
 /// Whether the run keeps every frame of the image's cards, in its first
 /// boot: where the image claims what crosses them is encrypted, the claim is
@@ -340,7 +377,15 @@ fn came_back(
 mod tests {
     use std::collections::BTreeMap;
 
+    use atomos_config::coverage::record::Connection;
+    use atomos_config::schema::firewall::Port;
+    use atomos_output::Output;
+
+    use super::super::connections::Windows;
+    use super::super::connections::tests::{begun, handshake};
+    use super::super::record::{Recorder, Recording, Subject};
     use super::super::tests::{asked_plainly, wire, wired};
+    use crate::command_line::arguments::{Report, ReportFormat};
 
     #[test]
     fn an_image_made_for_a_test_already_is_never_broken_and_one_that_ships_is_as_asked() {
@@ -435,6 +480,135 @@ mod tests {
             ),
             &nothing_left
         ));
+    }
+
+    /// A machine that names itself `gw`, as its image claims.
+    const NAMED: &str = "base:microcode/revision\t2\tbase\tfile-contains\t/proc/cpuinfo\tmicrocode\n\
+        system:hostname/file\t1\tname:3\tfile-equals\t/etc/hostname\tgw\n";
+
+    /// A recording that asks for the coverage record at `file` alone, and a
+    /// subject of its run in `run`.
+    fn surveying(file: &std::path::Path, run: &std::path::Path) -> (Recording, Subject) {
+        let recording = Recording::new(
+            &[Report {
+                format: ReportFormat::Coverage,
+                file: file.to_owned(),
+            }],
+            std::time::SystemTime::now(),
+        )
+        .expect("begun");
+        let subject = Subject::new("gw", (std::path::Path::new("gw.efi"), None, None), run);
+        (recording, subject)
+    }
+
+    #[test]
+    fn a_coverage_record_gains_the_ports_a_run_saw_connected_while_a_test_was_asked() {
+        // A state transition of the run's record: an earlier machine's
+        // connections, then this one's taken in beside them -- the port the
+        // prober's handshake reached while `tests:releases` was asked, read
+        // from the run's capture of its one card. Oracle: pcap's and TCP's
+        // formats (the capture built of them) and the record's documented
+        // form (atomos_config::coverage::record).
+        let directory = tempfile::tempdir().expect("a directory");
+        let file = directory.path().join("coverage.json");
+        let capture = directory.path().join("card0.pcap");
+        std::fs::write(&capture, begun()).expect("written");
+        let mut windows = Windows::of(directory.path(), 1, true);
+        windows
+            .around("tests:releases", || {
+                std::fs::write(&capture, [begun(), handshake(80, None)].concat())?;
+                Ok(())
+            })
+            .expect("asked");
+        // The machine's card and the prober's, as the capture has them.
+        let carried = wired(
+            "",
+            NAMED,
+            vec![super::super::plan::Wire {
+                card: "52:54:00:a0:00:00".to_owned(),
+                ..wire("52:54:00:a1:00:00", "home")
+            }],
+        );
+        let (recording, subject) = surveying(&file, directory.path());
+        let recorder = Recorder::new(Some(&recording), subject, NAMED);
+        let earlier = Connection {
+            machine: "nas".to_owned(),
+            test: "tests:shares".to_owned(),
+            network: "home".to_owned(),
+            port: Port::tcp(445),
+        };
+        recorder.connected(vec![earlier]).expect("written");
+        let output = Output::new(false);
+        super::seen(("gw.atomos.yaml", &carried), &windows, &recorder, &output).expect("seen");
+        assert_eq!(
+            std::fs::read_to_string(&file).expect("read"),
+            "{\n  \"connections\": [\n    {\n      \"machine\": \"gw\",\n      \
+             \"test\": \"tests:releases\",\n      \"network\": \"home\",\n      \
+             \"port\": \"tcp/80\"\n    },\n    {\n      \"machine\": \"nas\",\n      \
+             \"test\": \"tests:shares\",\n      \"network\": \"home\",\n      \
+             \"port\": \"tcp/445\"\n    }\n  ]\n}\n"
+        );
+    }
+
+    #[test]
+    fn a_run_s_surface_is_read_only_where_a_record_asks_and_it_can_be_seen() {
+        // Technique: equivalence partitioning over the run -- no coverage
+        // record asked, one that kept no capture, a class's device that
+        // names itself at boot, and a capture that cannot be read. Oracle:
+        // the record's documented empty form, unchanged, and the file the
+        // error names.
+        let directory = tempfile::tempdir().expect("a directory");
+        let file = directory.path().join("coverage.json");
+        let output = Output::new(false);
+        let missing = Windows::of(directory.path(), 1, true);
+        let carried = |claims: &str| {
+            wired(
+                "",
+                claims,
+                vec![super::super::plan::Wire {
+                    card: "52:54:00:a0:00:00".to_owned(),
+                    ..wire("52:54:00:a1:00:00", "home")
+                }],
+            )
+        };
+        let named = carried(NAMED);
+        // Asked for nothing: the capture, not there, is never read.
+        let unasked = Recorder::new(None, surveying(&file, directory.path()).1, NAMED);
+        super::seen(("gw.atomos.yaml", &named), &missing, &unasked, &output).expect("not asked");
+        let (recording, subject) = surveying(&file, directory.path());
+        let recorder = Recorder::new(Some(&recording), subject, NAMED);
+        super::seen(
+            ("gw.atomos.yaml", &named),
+            &Windows::default(),
+            &recorder,
+            &output,
+        )
+        .expect("nothing kept");
+        super::seen(
+            ("gw.atomos.yaml", &carried("")),
+            &missing,
+            &recorder,
+            &output,
+        )
+        .expect("a class's device");
+        recording.finished().expect("written");
+        assert_eq!(
+            std::fs::read_to_string(&file).expect("read"),
+            "{\n  \"connections\": []\n}\n"
+        );
+        // A capture the run kept that is not there is said by its file.
+        let mut asked = Windows::of(directory.path(), 1, true);
+        asked.around("tests:releases", || Ok(())).expect("asked");
+        let unread = super::seen(("gw.atomos.yaml", &named), &asked, &recorder, &output)
+            .expect_err("no capture");
+        assert!(
+            atomos_error::said(unread.as_ref()).starts_with(&format!(
+                "reading {}: ",
+                directory.path().join("card0.pcap").display()
+            )),
+            "{}",
+            atomos_error::said(unread.as_ref())
+        );
     }
 
     #[test]

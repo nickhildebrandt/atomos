@@ -15,6 +15,7 @@
 
 use std::collections::BTreeMap;
 
+use atomos_config::expectations::OPERATORS_TEST;
 use atomos_test_world::answer::{Answer as Line, Speaker, Verdict};
 
 /// How a claim came out.
@@ -228,17 +229,14 @@ pub(crate) fn broken(line: &str) -> Option<BrokenClaim> {
     })
 }
 
-/// How the id of each of the operator's own tests begins (Q-186).
-const OPERATORS: &str = "tests:";
-
 /// Whether the claim `id` is one of the operator's own tests.
 pub(crate) fn operators(id: &str) -> bool {
-    id.starts_with(OPERATORS)
+    id.starts_with(OPERATORS_TEST)
 }
 
 /// Whether a claims file holds any of the operator's own tests.
 pub(crate) fn tests_in(claims: &str) -> bool {
-    claims.lines().any(|line| line.starts_with(OPERATORS))
+    claims.lines().any(|line| line.starts_with(OPERATORS_TEST))
 }
 
 /// The operator's own tests the image's daemon left to the prober: each it
@@ -246,7 +244,7 @@ pub(crate) fn tests_in(claims: &str) -> bool {
 pub(crate) fn left_to_the_prober(said: &str) -> Vec<String> {
     let mut left: Vec<String> = Vec::new();
     for line in said.lines().filter_map(|line| one(line, Speaker::Machine)) {
-        if line.id.starts_with(OPERATORS)
+        if line.id.starts_with(OPERATORS_TEST)
             && line.verdict == Verdict::Elsewhere
             && !left.contains(&line.id)
         {
