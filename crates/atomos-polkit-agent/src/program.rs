@@ -28,6 +28,7 @@ use atomos_syscall_process::process::Signal;
 use gio::prelude::*;
 
 use crate::agent::{self, Agent, Settings};
+use crate::authentication;
 use crate::fault;
 use crate::messages::DOMAIN;
 use crate::session::{Places, Session};
@@ -58,7 +59,7 @@ pub fn machine() -> Settings {
         places: Places::machine(),
         accounts: PathBuf::from(ACCOUNTS),
         locale: locale(|name| std::env::var(name).ok()),
-        journal: Rc::new(journal::say),
+        journal: Rc::new(RefCell::new(atomos_journal::Process)),
     }
 }
 
@@ -132,7 +133,8 @@ pub fn serve(
     let session = match Session::of(&settings.places, uid, pid) {
         Ok(session) => session,
         Err(error) => {
-            (settings.journal)(
+            authentication::say(
+                &settings.journal,
                 Priority::Error,
                 &format!(
                     "the polkit agent has no session to serve: {}",
@@ -149,7 +151,11 @@ pub fn serve(
         let main_loop = main_loop.clone();
         async move {
             if let Err(error) = served(settings.clone(), session, bus, until).await {
-                (settings.journal)(Priority::Error, &atomos_error::said(&error));
+                authentication::say(
+                    &settings.journal,
+                    Priority::Error,
+                    &atomos_error::said(&error),
+                );
                 code.set(ExitCode::from(UNAVAILABLE));
             }
             main_loop.quit();
@@ -208,7 +214,8 @@ async fn served(
     .await;
     let ended = lost.take();
     if let Err(error) = agent.unregister().await {
-        journal(
+        authentication::say(
+            &journal,
             Priority::Notice,
             &format!(
                 "the agent ends unregistered by polkitd: {}",

@@ -793,6 +793,7 @@ dependencies = [
  "atomos-dbus",
  "atomos-error",
  "atomos-frametrace",
+ "atomos-journal",
  "atomos-mounts",
  "atomos-syscall",
  "atomos-syscall-process",
