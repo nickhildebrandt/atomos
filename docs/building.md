@@ -227,6 +227,18 @@ schemas, the one program the tree needs. `atomos` lays the tree into every
 image with a desktop session, and the release step packs it into
 `/usr/lib/atomos/desktop`.
 
+`release_crates` writes, for each of those programs, the crates it is built
+from into `target/release/crates`, one file a program: `cargo tree` over the
+release's packages together, for its platform, along normal dependencies,
+each crate of crates.io with the SHA-256 the lock pins and its scope
+(`excluded` for what only a procedural macro brings in). `atomos` reads the
+list beside each program it lays into an image and names its crates in the
+image's bill of materials ([the bill of
+materials](build/manifest.md#the-bill-of-materials)); the release step packs
+them into `/usr/lib/atomos/crates`. A program a working copy's `cargo build`
+made has no list until `release_crates` writes one, and its bill says its
+crates are not known.
+
 ## 5. The checks
 
 Everything the pipeline runs, runs on the build machine, as

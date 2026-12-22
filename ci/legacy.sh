@@ -11154,6 +11154,11 @@ oracle_groups() {
         # The manual pages clap_mangen writes, read by mandoc's lint and by
         # groff, the two readers of man(7) on a Debian machine (decision 0071).
         "atomos-cli:mandoc groff:mandoc_and_groff_read"
+        # The list of the crates each program a release ships is built
+        # from, which the release step writes beside it for every image's
+        # bill of materials (roadmap M4.102): cargo's answer, held to the
+        # lock and to cargo's metadata.
+        "atomos-cli:cargo bash python3:release_crates_writes_"
         # Every test machine's TPM manufactured as the TCG PC Client
         # profile's (decision 0063), as tpm2-tools read it: its PCR banks,
         # its endorsement keys and their certificates.
@@ -12532,6 +12537,11 @@ coverage_machines() {
         fail "the machines' coverage: the atomos Desktop could not be gathered beside the programs"
         return 1
     fi
+    if ! release_crates "$REPO_ROOT" "$build" >>"$said" 2>&1; then
+        cat -- "$said" >&2
+        fail "the machines' coverage: the lists of the programs' crates could not be written beside them"
+        return 1
+    fi
     local programs
     if ! programs="$(coverage_programs "$machines/programs.json")"; then
         fail "the machines' coverage: cargo's messages of its build name no program"
@@ -13072,6 +13082,14 @@ stage_effect() {
     if ! release_desktop "$REPO_ROOT/target" "${RELEASE_CONFIG[@]}"; then
         fail "L3-L4 tests: the atomos Desktop could not be built and gathered beside the programs (above)"
         action "ci/release-flags.sh's release_desktop says what failed: cargo's build, a program not built, a catalogue, or GLib's schema compiler"
+        return
+    fi
+    # And the list of the crates each program is built from beside them,
+    # which `atomos` names beneath each program in an image's bill of
+    # materials, as a release writes it (M4.102).
+    if ! release_crates "$REPO_ROOT" "$REPO_ROOT/target"; then
+        fail "L3-L4 tests: the lists of the programs' crates could not be written beside them (above)"
+        action "ci/release-flags.sh's release_crates says what failed: cargo tree, or a crate the lock pins no SHA-256 of"
         return
     fi
 

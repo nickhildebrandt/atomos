@@ -7,20 +7,22 @@
 //! image itself as the document's subject, and every package in it as a
 //! component with its package URL -- and, as the component's pedigree, the
 //! source package it was built from and those it was built using, which is
-//! what a vulnerability is filed against. Only what a scan needs is read,
-//! and the rest of the document passed over, as a tolerant reader does: a
-//! later CycloneDX, or a bill another tool wrote, still reads.
+//! what a vulnerability is filed against -- and every program atomos laid,
+//! with the crates it is built from within it (roadmap M4.102). A
+//! component within another is read as one of the document's own, after
+//! the one it is in: what a program is built from is in the image as much
+//! as the program. A component scoped `excluded` is not -- CycloneDX's word
+//! for one no part of what runs, a crate only a procedural macro brings
+//! in -- and is passed over. So is the document's `formulation`: what the
+//! image was formed with and does not hold, the package tooling taken out
+//! (decision 0064). Only what a scan needs is read, and the rest of the
+//! document passed over, as a tolerant reader does: a later CycloneDX, or a
+//! bill another tool wrote, still reads.
 
+use atomos_engine::sbom::{CRATES, PART, RELATION, UNKNOWN};
 use serde::Deserialize;
 
 use crate::purl::{self, Purl};
-
-/// The property atomos writes on an ancestor to say how a package came
-/// from it.
-const RELATION: &str = "atomos:relation";
-
-/// The property atomos writes on a package the initramfs carries.
-const PART: &str = "atomos:part";
 
 /// What a bill of materials says.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -28,7 +30,8 @@ pub struct Bill {
     /// What the document describes: the image, by its name and SHA-256,
     /// where it names one.
     pub subject: Option<Subject>,
-    /// Every component, in the document's order.
+    /// Every component, each one within another after it, in the
+    /// document's order: none scoped `excluded`.
     pub components: Vec<Component>,
 }
 
@@ -59,6 +62,10 @@ pub struct Component {
     /// (CycloneDX's external reference `source-distribution`): what a
     /// package atomos built is built from (Q-084).
     pub source_distribution: Option<String>,
+    /// Whether the bill says the crates it is built from are not known: a
+    /// program atomos laid that was handed with no list of them, whose
+    /// code no component within it names.
+    pub crates_unknown: bool,
 }
 
 /// A package a component was made from.
@@ -154,6 +161,9 @@ struct Written {
     pedigree: Option<Pedigree>,
     #[serde(default)]
     external_references: Vec<Reference>,
+    scope: Option<String>,
+    #[serde(default)]
+    components: Vec<Written>,
 }
 
 #[derive(Deserialize)]
@@ -204,6 +214,58 @@ impl Written {
     }
 }
 
+/// `written` and every component within it, in the document's order, onto
+/// `components`; none of those scoped `excluded`, which are no part of what
+/// runs.
+///
+/// # Errors
+///
+/// [`Error`], for a package URL or an ancestor that does not read.
+fn read_into(written: Written, components: &mut Vec<Component>) -> Result<(), Error> {
+    if written.scope.as_deref() == Some("excluded") {
+        return Ok(());
+    }
+    let ancestors = written
+        .pedigree
+        .iter()
+        .flat_map(|pedigree| &pedigree.ancestors)
+        .map(|ancestor| {
+            let relation = match ancestor.property(RELATION) {
+                Some("source") => Relation::Source,
+                Some("built-using") => Relation::BuiltUsing,
+                Some("static-built-using") => Relation::StaticBuiltUsing,
+                _ => {
+                    return Err(Error::Relation {
+                        component: written.name.clone(),
+                    });
+                }
+            };
+            let purl = ancestor.purl()?.ok_or_else(|| Error::Purl {
+                component: written.name.clone(),
+                error: purl::Error::Scheme,
+            })?;
+            Ok(Ancestor { purl, relation })
+        })
+        .collect::<Result<Vec<_>, Error>>()?;
+    components.push(Component {
+        purl: written.purl()?,
+        part: written.property(PART).map(str::to_owned),
+        crates_unknown: written.property(CRATES) == Some(UNKNOWN),
+        ancestors,
+        source_distribution: written
+            .external_references
+            .iter()
+            .find(|reference| reference.kind == "source-distribution")
+            .map(|reference| reference.url.clone()),
+        name: written.name,
+        version: written.version,
+    });
+    for within in written.components {
+        read_into(within, components)?;
+    }
+    Ok(())
+}
+
 /// The bill of materials `input` holds.
 ///
 /// # Errors
@@ -225,46 +287,10 @@ pub fn read(input: &[u8]) -> Result<Bill, Error> {
             .map(|hash| hash.content.clone()),
         name: subject.name,
     });
-    let components = document
-        .components
-        .into_iter()
-        .map(|written| {
-            let ancestors = written
-                .pedigree
-                .iter()
-                .flat_map(|pedigree| &pedigree.ancestors)
-                .map(|ancestor| {
-                    let relation = match ancestor.property(RELATION) {
-                        Some("source") => Relation::Source,
-                        Some("built-using") => Relation::BuiltUsing,
-                        Some("static-built-using") => Relation::StaticBuiltUsing,
-                        _ => {
-                            return Err(Error::Relation {
-                                component: written.name.clone(),
-                            });
-                        }
-                    };
-                    let purl = ancestor.purl()?.ok_or_else(|| Error::Purl {
-                        component: written.name.clone(),
-                        error: purl::Error::Scheme,
-                    })?;
-                    Ok(Ancestor { purl, relation })
-                })
-                .collect::<Result<Vec<_>, Error>>()?;
-            Ok(Component {
-                purl: written.purl()?,
-                part: written.property(PART).map(str::to_owned),
-                ancestors,
-                source_distribution: written
-                    .external_references
-                    .iter()
-                    .find(|reference| reference.kind == "source-distribution")
-                    .map(|reference| reference.url.clone()),
-                name: written.name,
-                version: written.version,
-            })
-        })
-        .collect::<Result<Vec<_>, Error>>()?;
+    let mut components = Vec::new();
+    for written in document.components {
+        read_into(written, &mut components)?;
+    }
     Ok(Bill {
         subject,
         components,
@@ -377,6 +403,75 @@ mod tests {
             ),
             "an ancestor without a package URL names nothing a scan could match"
         );
+    }
+
+    #[test]
+    fn what_a_program_is_built_from_is_read_after_it_and_what_does_not_run_passed_over() {
+        // Requirement: the scan reads the crates atomos's programs are
+        // built from, where they are not known, and nothing the image does
+        // not hold (roadmap M4.102, decision 0162). Technique: an example of each form. Oracle:
+        // CycloneDX 1.7 -- a component's `components` are within it, the
+        // scope `excluded` names one no part of what runs, and
+        // `formulation` what formed the subject.
+        let bill = read(
+            br#"{"bomFormat": "CycloneDX",
+              "components": [
+                {"type": "application", "name": "atomos-init",
+                 "properties": [{"name": "atomos:part", "value": "initramfs"}],
+                 "components": [
+                   {"type": "library", "name": "libc", "version": "0.2.191",
+                    "scope": "required", "purl": "pkg:cargo/libc@0.2.191"},
+                   {"type": "library", "name": "syn", "version": "3.0.10",
+                    "scope": "excluded", "purl": "pkg:cargo/syn@3.0.10"},
+                   {"type": "library", "name": "inner", "version": "1",
+                    "purl": "pkg:cargo/inner@1",
+                    "components": [{"type": "library", "name": "deepest",
+                                    "purl": "pkg:cargo/deepest@2"}]}
+                 ]},
+                {"type": "data", "name": "atomos-manual",
+                 "components": [{"type": "file", "name": "/usr/share/atomos/manual/index.html"}]},
+                {"type": "application", "name": "atomos-keyring",
+                 "properties": [{"name": "atomos:crates", "value": "unknown"}]}
+              ],
+              "formulation": [{"bom-ref": "package-tooling", "components": [
+                {"type": "library", "name": "dpkg",
+                 "purl": "pkg:deb/debian/dpkg@1.22.21?arch=amd64&distro=trixie"}]}]}"#,
+        )
+        .expect("a bill");
+        assert_eq!(
+            bill.components
+                .iter()
+                .map(|component| (
+                    component.name.as_str(),
+                    component.purl.as_ref().map(|purl| purl.kind.as_str())
+                ))
+                .collect::<Vec<_>>(),
+            [
+                ("atomos-init", None),
+                ("libc", Some("cargo")),
+                ("inner", Some("cargo")),
+                ("deepest", Some("cargo")),
+                ("atomos-manual", None),
+                ("/usr/share/atomos/manual/index.html", None),
+                ("atomos-keyring", None)
+            ]
+        );
+        assert_eq!(bill.components[0].part.as_deref(), Some("initramfs"));
+        // A program handed with no list of its crates, as the bill says.
+        assert_eq!(
+            bill.components
+                .iter()
+                .map(|component| component.crates_unknown)
+                .collect::<Vec<_>>(),
+            [false, false, false, false, false, false, true]
+        );
+        // A crate within whose package URL does not read is refused, named.
+        let broken = read(
+            br#"{"bomFormat": "CycloneDX", "components": [{"name": "atomos-init",
+                 "components": [{"name": "libc", "purl": "cargo/libc@1"}]}]}"#,
+        )
+        .expect_err("no purl");
+        assert_eq!(broken.to_string(), "the package URL of `libc`");
     }
 
     proptest! {

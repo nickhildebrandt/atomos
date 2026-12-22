@@ -253,6 +253,7 @@ fn record() -> atomos_engine::manifest::Manifest {
                 built_using: Vec::new(),
                 static_built_using: Vec::new(),
             }],
+            laid: Vec::new(),
             warnings: Vec::new(),
             requirements: atomos_hardware::requirements::Requirements::default(),
             hardware_warnings: atomos_config::requirements::Acknowledged {
@@ -260,6 +261,101 @@ fn record() -> atomos_engine::manifest::Manifest {
             },
         }
     }
+}
+
+/// A package of the package tooling, as the record names one dpkg
+/// installed from the archive.
+fn tooling(name: &str) -> atomos_engine::manifest::Package {
+    atomos_engine::manifest::Package {
+        name: name.to_owned(),
+        version: "1.0".to_owned(),
+        architecture: "amd64".to_owned(),
+        sha256: Some("0f".repeat(32)),
+        url: None,
+        built_from: None,
+        source: Some(atomos_engine::manifest::Source {
+            name: name.to_owned(),
+            version: "1.0".to_owned(),
+        }),
+        built_using: Vec::new(),
+        static_built_using: Vec::new(),
+    }
+}
+
+/// The crates the init of [`laid_by_atomos`] is built from, each as its
+/// name, version, SHA-256 and scope: one it carries, one of a version with
+/// a build's metadata, and a procedural macro.
+const INIT_CRATES: [[&str; 4]; 3] = [
+    ["libc", "0.2.177", "b1", "required"],
+    ["semver-like", "1.0.0+build.7", "b2", "required"],
+    ["thiserror-impl", "2.0.17", "b3", "excluded"],
+];
+
+/// What atomos laid into an image, as the record names it: its init in the
+/// initramfs, with the crates of [`INIT_CRATES`]; two programs of
+/// `/usr/lib/atomos` -- the keyring, handed with no list of its crates,
+/// and the loader of the XDP object, whose name is the object's but for one
+/// character, of the workspace's crates alone -- the object, and the
+/// manual's tree of two files.
+fn laid_by_atomos() -> Vec<atomos_engine::manifest::Laid> {
+    use atomos_engine::manifest::{Crate, Kind, Laid, LaidFile, Scope};
+    let file = |path: &str, sha256: &str| LaidFile {
+        path: path.to_owned(),
+        sha256: sha256.repeat(32),
+    };
+    let init_crates = INIT_CRATES
+        .iter()
+        .map(|[name, version, sha256, scope]| Crate {
+            name: (*name).to_owned(),
+            version: (*version).to_owned(),
+            sha256: sha256.repeat(32),
+            scope: if *scope == "required" {
+                Scope::Required
+            } else {
+                Scope::Excluded
+            },
+        })
+        .collect();
+    vec![
+        Laid {
+            name: "atomos-init".to_owned(),
+            kind: Kind::Program,
+            part: Some("initramfs"),
+            files: vec![file("/init", "a1")],
+            crates: Some(init_crates),
+        },
+        Laid {
+            name: "atomos-keyring".to_owned(),
+            kind: Kind::Program,
+            part: None,
+            files: vec![file("/usr/lib/atomos/atomos-keyring", "a2")],
+            crates: None,
+        },
+        Laid {
+            name: "atomos-manual".to_owned(),
+            kind: Kind::Tree,
+            part: None,
+            files: vec![
+                file("/usr/share/atomos/manual/index.html", "a3"),
+                file("/usr/share/atomos/manual/css/general.css", "a4"),
+            ],
+            crates: None,
+        },
+        Laid {
+            name: "atomos-ingress".to_owned(),
+            kind: Kind::Program,
+            part: None,
+            files: vec![file("/usr/lib/atomos/atomos-ingress", "a6")],
+            crates: Some(Vec::new()),
+        },
+        Laid {
+            name: "atomos_ingress".to_owned(),
+            kind: Kind::Object,
+            part: None,
+            files: vec![file("/usr/lib/atomos/xdp/ingress.o", "a5")],
+            crates: None,
+        },
+    ]
 }
 
 #[test]
@@ -438,6 +534,265 @@ fn the_sbom_is_cyclonedx_with_the_image_and_every_package_in_it() {
     }
 }
 
+#[test]
+fn the_tooling_taken_out_forms_the_image_and_is_no_component_of_it() {
+    // Requirement: the bill names what the finished image holds (decision
+    // 0162); the tooling taken out of it (decision 0064) is what formed
+    // it, CycloneDX's `formulation`. Technique: exhaustive enumeration of
+    // every choice of the tooling taken out, among them one named like the
+    // initramfs's package, which the root's taking out leaves in the
+    // initramfs. Oracle: the record -- the packages dpkg installed less
+    // those taken out, and the initramfs's -- and CycloneDX's rule that a
+    // dependency names a component of the document.
+    let names = ["apt", "busybox-static", "dpkg", "perl-base"];
+    for chosen in 0..1_u8 << names.len() {
+        let mut record = record();
+        record.packages.extend(names.map(tooling));
+        record.tooling.removed = names
+            .iter()
+            .enumerate()
+            .filter(|(at, _)| chosen >> at & 1 == 1)
+            .map(|(_, name)| (*name).to_owned())
+            .collect();
+        let sbom: serde_json::Value =
+            serde_json::from_str(&atomos_engine::sbom::cyclonedx(&record)).expect("JSON");
+        let packaged = |components: &serde_json::Value| -> Vec<String> {
+            components
+                .as_array()
+                .expect("components")
+                .iter()
+                .filter(|component| component.get("purl").is_some())
+                .map(|component| component["name"].as_str().expect("a name").to_owned())
+                .collect()
+        };
+        let held: Vec<String> = record
+            .packages
+            .iter()
+            .filter(|package| !record.tooling.removed.contains(&package.name))
+            .chain(&record.initramfs)
+            .map(|package| package.name.clone())
+            .collect();
+        assert_eq!(packaged(&sbom["components"]), held, "{chosen:04b}");
+        assert!(
+            held.contains(&"busybox-static".to_owned()),
+            "the initramfs's, whatever the root's"
+        );
+        if record.tooling.removed.is_empty() {
+            assert!(sbom.get("formulation").is_none(), "{chosen:04b}");
+        } else {
+            let formula = &sbom["formulation"][0];
+            assert_eq!(formula["bom-ref"], "package-tooling");
+            assert_eq!(
+                formula["properties"],
+                serde_json::json!([{"name": "atomos:formula", "value": "package-tooling"}])
+            );
+            assert_eq!(
+                packaged(&formula["components"]),
+                record.tooling.removed,
+                "{chosen:04b}"
+            );
+        }
+        let contained: Vec<&serde_json::Value> = sbom["components"]
+            .as_array()
+            .expect("components")
+            .iter()
+            .map(|component| &component["bom-ref"])
+            .collect();
+        for named in sbom["dependencies"][0]["dependsOn"]
+            .as_array()
+            .expect("a list")
+        {
+            assert!(contained.contains(&named), "{named} is named and not there");
+        }
+    }
+}
+
+#[test]
+fn every_thing_atomos_laid_is_a_component_of_its_hash_supplied_by_atomos_with_its_crates() {
+    // Requirement: every program and tree atomos places itself is a
+    // component -- its name, the atomos version and commit (decision 0068),
+    // the SHA-256 of the bytes laid, and the crates it is built from as
+    // nested components of `pkg:cargo` package URLs, as the list handed
+    // with it names them (roadmap M4.102). Technique: an example of each
+    // way a program is handed -- with a list, with an empty one, with none.
+    // Oracle: the record.
+    let mut record = record();
+    record.laid = laid_by_atomos();
+    let sbom: serde_json::Value =
+        serde_json::from_str(&atomos_engine::sbom::cyclonedx(&record)).expect("JSON");
+    let commit =
+        serde_json::json!({"name": "atomos:commit", "value": format!("{}-dirty", "01".repeat(20))});
+
+    let init = component(&sbom, "atomos-init");
+    assert_eq!(init["type"], "application");
+    assert_eq!(init["bom-ref"], "laid-program-atomos-init");
+    assert_eq!(init["supplier"]["name"], "atomos");
+    assert_eq!(init["version"], "0.1.0");
+    assert_eq!(
+        init["hashes"],
+        serde_json::json!([{"alg": "SHA-256", "content": "a1".repeat(32)}])
+    );
+    assert!(
+        init.get("purl").is_none(),
+        "published in no ecosystem a feed knows"
+    );
+    assert_eq!(
+        init["properties"],
+        serde_json::json!([
+            commit,
+            {"name": "atomos:path", "value": "/init"},
+            {"name": "atomos:part", "value": "initramfs"}
+        ])
+    );
+    let crates: Vec<[String; 4]> = init["components"]
+        .as_array()
+        .expect("its crates")
+        .iter()
+        .map(|linked| {
+            assert_eq!(linked["type"], "library");
+            assert_eq!(
+                linked["purl"],
+                format!(
+                    "pkg:cargo/{}@{}",
+                    linked["name"].as_str().expect("a name"),
+                    linked["version"]
+                        .as_str()
+                        .expect("a version")
+                        .replace('+', "%2B")
+                )
+            );
+            assert_eq!(linked["hashes"][0]["alg"], "SHA-256");
+            ["name", "version"]
+                .map(|field| linked[field].as_str().expect("a string").to_owned())
+                .into_iter()
+                .chain([
+                    linked["hashes"][0]["content"]
+                        .as_str()
+                        .expect("a hash")
+                        .to_owned(),
+                    linked["scope"].as_str().expect("a scope").to_owned(),
+                ])
+                .collect::<Vec<_>>()
+                .try_into()
+                .expect("four")
+        })
+        .collect();
+    assert_eq!(
+        crates,
+        INIT_CRATES.map(|[name, version, sha256, scope]| [
+            name.to_owned(),
+            version.to_owned(),
+            sha256.repeat(32),
+            scope.to_owned()
+        ])
+    );
+    assert_eq!(
+        init["components"][1]["purl"],
+        "pkg:cargo/semver-like@1.0.0%2Bbuild.7"
+    );
+
+    let keyring = component(&sbom, "atomos-keyring");
+    assert_eq!(
+        keyring["properties"][1]["value"],
+        "/usr/lib/atomos/atomos-keyring"
+    );
+    // Handed with no list: no crate is made up, and the bill says its
+    // crates are not known -- in the system, where no part is named.
+    assert_eq!(
+        keyring["properties"],
+        serde_json::json!([
+            commit,
+            {"name": "atomos:path", "value": "/usr/lib/atomos/atomos-keyring"},
+            {"name": "atomos:crates", "value": "unknown"}
+        ])
+    );
+    assert!(keyring.get("components").is_none());
+    // An empty list: the workspace's crates alone, which are atomos.
+    let loader = component(&sbom, "atomos-ingress");
+    assert!(loader.get("components").is_none());
+    assert_eq!(
+        loader["properties"].as_array().expect("a list").len(),
+        2,
+        "its commit and path, its crates known"
+    );
+}
+
+#[test]
+fn the_object_and_the_trees_atomos_laid_are_components_of_the_image_too() {
+    // Requirement: the XDP object and every tree atomos places are
+    // components of the image, by their hashes (roadmap M4.102).
+    // Technique: an example of each kind. Oracle: the record.
+    let mut record = record();
+    record.laid = laid_by_atomos();
+    let sbom: serde_json::Value =
+        serde_json::from_str(&atomos_engine::sbom::cyclonedx(&record)).expect("JSON");
+    let commit =
+        serde_json::json!({"name": "atomos:commit", "value": format!("{}-dirty", "01".repeat(20))});
+
+    let object = component(&sbom, "atomos_ingress");
+    assert_eq!(object["type"], "application");
+    assert_eq!(object["hashes"][0]["content"], "a5".repeat(32));
+    assert!(
+        object.get("components").is_none(),
+        "compiled from C, of no crate"
+    );
+
+    let manual = component(&sbom, "atomos-manual");
+    assert_eq!(manual["type"], "data");
+    assert!(manual.get("hashes").is_none(), "a tree has none of its own");
+    assert_eq!(manual["properties"], serde_json::json!([commit]));
+    assert_eq!(
+        manual["components"],
+        serde_json::json!([
+            {"type": "file", "name": "/usr/share/atomos/manual/index.html",
+             "hashes": [{"alg": "SHA-256", "content": "a3".repeat(32)}]},
+            {"type": "file", "name": "/usr/share/atomos/manual/css/general.css",
+             "hashes": [{"alg": "SHA-256", "content": "a4".repeat(32)}]}
+        ])
+    );
+
+    // Each is in the image, by a reference of its own -- the object and
+    // the program that loads it too -- and of the kind the record says.
+    let held = sbom["dependencies"][0]["dependsOn"]
+        .as_array()
+        .expect("a list");
+    let written: serde_json::Value = serde_json::from_str(&record.json()).expect("JSON");
+    for laid in written["laid"].as_array().expect("what atomos laid") {
+        let (kind, name) = (
+            laid["kind"].as_str().expect("a kind"),
+            laid["name"].as_str().expect("a name"),
+        );
+        let reference = format!("laid-{kind}-{}", name.replace('_', "-"));
+        assert_eq!(
+            held.iter().filter(|named| **named == reference).count(),
+            1,
+            "{reference}"
+        );
+    }
+    assert_eq!(
+        written["laid"][0],
+        serde_json::json!({
+            "name": "atomos-init", "kind": "program", "part": "initramfs",
+            "files": [{"path": "/init", "sha256": "a1".repeat(32)}],
+            "crates": INIT_CRATES.map(|[name, version, sha256, scope]| serde_json::json!({
+                "name": name, "version": version, "sha256": sha256.repeat(32), "scope": scope
+            }))
+        })
+    );
+    // A program whose crates are not known names none in the record.
+    assert!(written["laid"][1].get("crates").is_none());
+    assert_eq!(written["laid"][3]["crates"], serde_json::json!([]));
+    // Without a commit, none is said.
+    record.commit = None;
+    let sbom: serde_json::Value =
+        serde_json::from_str(&atomos_engine::sbom::cyclonedx(&record)).expect("JSON");
+    assert!(
+        component(&sbom, "atomos-manual")
+            .get("properties")
+            .is_none()
+    );
+}
+
 /// The component of the bill of materials `sbom` named `name`.
 fn component<'a>(sbom: &'a serde_json::Value, name: &str) -> &'a serde_json::Value {
     sbom["components"]
@@ -545,6 +900,38 @@ fn the_sbom_is_valid_cyclonedx() {
         serde_json::from_str(&atomos_engine::sbom::cyclonedx(&record)).expect("JSON");
     let found = violations(&bare);
     assert!(found.is_empty(), "{found:#?}");
+    // With what atomos laid, each program's crates within it, and the
+    // tooling taken out as what formed the image.
+    record.laid = laid_by_atomos();
+    record.packages.push(tooling("dpkg"));
+    record.tooling.removed = vec!["dpkg".to_owned()];
+    let whole: serde_json::Value =
+        serde_json::from_str(&atomos_engine::sbom::cyclonedx(&record)).expect("JSON");
+    let found = violations(&whole);
+    assert!(found.is_empty(), "{found:#?}");
+    let at = whole["components"]
+        .as_array()
+        .expect("components")
+        .iter()
+        .position(|component| component["name"] == "atomos-init")
+        .expect("listed");
+    let mut unscoped = whole;
+    unscoped["components"][at]["components"][0]["scope"] = "sometimes".into();
+    unscoped["formulation"][0]["components"][0]["type"] = "tool".into();
+    let found = violations(&unscoped);
+    assert_eq!(found.len(), 2, "{found:#?}");
+    assert!(
+        found
+            .iter()
+            .any(|said| said.starts_with(&format!("/components/{at}/components/0/scope: "))),
+        "{found:#?}"
+    );
+    assert!(
+        found
+            .iter()
+            .any(|said| said.starts_with("/formulation/0/components/0/type: ")),
+        "{found:#?}"
+    );
     // And the schema is not one that takes anything: a document that breaks
     // it is refused, at each place it breaks it.
     let mut broken = document;
