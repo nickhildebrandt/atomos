@@ -491,13 +491,14 @@ pub async fn add_paths(window: &Window, paths: Vec<PathBuf>) -> bool {
     let session = window.session();
     let level = level(window);
     let into = session.folder();
+    let reader = session.reader();
     let (result, heading) = if let Some((target, format)) = session.pending() {
         let message = filled(messages::CREATING, &[&display_name(&target)]);
         let result = session
             .run(Scope::Write, &message, move |control| {
                 let additions = sources::gathered(&paths, &into, &Limits::default(), control)?;
                 writing::create(&target, format, level, &additions, &Local, control)?;
-                reading::open(&target, &Limits::default(), control)
+                reading::open(&reader, &target, &Limits::default(), control)
             })
             .await;
         (result, messages::COULD_NOT_CREATE)
@@ -515,7 +516,7 @@ pub async fn add_paths(window: &Window, paths: Vec<PathBuf>) -> bool {
                 }
                 let additions = sources::gathered(&paths, &into, &Limits::default(), control)?;
                 writing::add(&archive, &additions, level, &Local, control)?;
-                reading::open(&archive.path, &Limits::default(), control)
+                reading::open(&reader, &archive.path, &Limits::default(), control)
             })
             .await;
         (result, messages::ADDING_FAILED)
@@ -558,11 +559,12 @@ pub fn delete(window: &Window) {
 async fn delete_positions(window: &Window, archive: Arc<Archive>, positions: Vec<usize>) {
     let session = window.session();
     let level = level(window);
+    let reader = session.reader();
     let message = filled(messages::DELETING, &[&display_name(&archive.path)]);
     let result = session
         .run(Scope::Write, &message, move |control| {
             writing::delete(&archive, &positions, level, &Local, control)?;
-            reading::open(&archive.path, &Limits::default(), control)
+            reading::open(&reader, &archive.path, &Limits::default(), control)
         })
         .await;
     window.update_actions();
@@ -681,11 +683,12 @@ async fn renamed(window: &Window, archive: Arc<Archive>, item: &Item, name: &str
     let level = level(window);
     let from = item.path();
     let new_name = name.to_owned();
+    let reader = session.reader();
     let message = filled(messages::RENAMING, &[&display_name(&archive.path)]);
     let result = session
         .run(Scope::Write, &message, move |control| {
             writing::rename(&archive, &from, &new_name, level, &Local, control)?;
-            reading::open(&archive.path, &Limits::default(), control)
+            reading::open(&reader, &archive.path, &Limits::default(), control)
         })
         .await;
     window.update_actions();

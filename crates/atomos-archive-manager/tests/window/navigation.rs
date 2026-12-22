@@ -19,8 +19,8 @@ use atomos_desktop_testkit::harness::Test;
 use gtk::gdk::{Key, ModifierType};
 
 use super::{
-    act, activate_row, dialog, dismissed, enabled, laid_out, made, made_of, names, opened, part,
-    registered, said, scratch, select, settled, window, window_with,
+    act, activate_row, dialog, dismissed, enabled, laid_out, linked_reader, made, made_of, names,
+    opened, part, registered, said, scratch, select, settled, window, window_with,
 };
 
 /// The tests of this module.
@@ -804,13 +804,13 @@ fn sort_kept() {
         !settings.boolean(setting::VIEW_SIDEBAR),
         "hidden, where it showed at first"
     );
-    let reopened = Window::new(&registered(), &settings);
+    let reopened = Window::new(&registered(), &settings, &linked_reader());
     assert_eq!(reopened.default_size(), (700, 500));
     reopened.destroy();
     // A window narrow enough to fold its sidebar away leaves the setting as
     // it was: the sidebar hidden there is the width's, not the person's.
     let _ = settings.set_boolean(setting::VIEW_SIDEBAR, true);
-    let narrow = Window::new(&registered(), &settings);
+    let narrow = Window::new(&registered(), &settings, &linked_reader());
     // A window is saved as it closes once it was shown.
     narrow.present();
     settled();

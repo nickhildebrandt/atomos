@@ -6,10 +6,6 @@
 //! archive it may not write -- each said as what it is, nothing left
 //! half-written behind.
 
-#[expect(
-    dead_code,
-    reason = "the helpers of the other test targets, which this one does not need"
-)]
 mod common;
 
 use std::collections::BTreeMap;
@@ -766,7 +762,12 @@ fn damaged_and_unnamed_compressed_files_are_said() {
         b"\x1f\x8b\x08\x00garbage that inflates to nothing",
     )
     .unwrap_or_else(|error| panic!("{}", said(&error)));
-    let result = reading::open(&garbage, &Limits::default(), &Control::new());
+    let result = reading::open(
+        &common::reader(),
+        &garbage,
+        &Limits::default(),
+        &Control::new(),
+    );
     assert!(matches!(result, Err(Error::Damaged { .. })), "{result:?}");
     let source = root.path().join("x");
     fs::write(&source, b"x").unwrap_or_else(|error| panic!("{}", said(&error)));
@@ -779,7 +780,12 @@ fn damaged_and_unnamed_compressed_files_are_said() {
         },
         &[source],
     );
-    let result = reading::open(&dotted, &Limits::default(), &Control::new());
+    let result = reading::open(
+        &common::reader(),
+        &dotted,
+        &Limits::default(),
+        &Control::new(),
+    );
     assert!(
         matches!(result, Err(Error::Unsupported { .. })),
         "{result:?}"
@@ -937,7 +943,7 @@ fn a_zip_archive_of_more_entries_than_the_limit_is_refused() {
         entries: 1,
         ..Limits::default()
     };
-    let result = reading::open(&path, &limits, &Control::new());
+    let result = reading::open(&common::reader(), &path, &limits, &Control::new());
     assert!(
         matches!(result, Err(Error::TooManyEntries { limit: 1 })),
         "{result:?}"
@@ -968,8 +974,41 @@ fn a_zip_link_without_a_target_or_with_a_damaged_one_is_said() {
         .unwrap_or_else(|| panic!("no target"));
     bytes[at] = b'y';
     fs::write(&path, &bytes).unwrap_or_else(|error| panic!("{}", said(&error)));
-    let result = reading::open(&path, &Limits::default(), &Control::new());
+    let result = reading::open(
+        &common::reader(),
+        &path,
+        &Limits::default(),
+        &Control::new(),
+    );
     assert!(matches!(result, Err(Error::Damaged { .. })), "{result:?}");
+}
+
+/// A ZIP archive whose link the engine lists as a special file -- its
+/// target empty -- is changed with that entry copied as it is stored: the
+/// reader's record of a link matches the special file it was listed as.
+#[test]
+fn a_zip_link_listed_as_special_survives_a_change_of_its_archive() {
+    let root = scratch();
+    let path = root.path().join("kept.zip");
+    zip_at(
+        &path,
+        &[
+            (zip::Header::symlink("empty"), b""),
+            (zip::Header::file("gone.txt"), b"gone"),
+        ],
+    );
+    let archive = opened(&path);
+    assert_eq!(archive.listing.entries()[0].kind, EntryKind::Special);
+    writing::delete(&archive, &[1], Level::Normal, &Utc, &Control::new())
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    let changed = opened(&path);
+    let kept: Vec<_> = changed
+        .listing
+        .entries()
+        .iter()
+        .map(|entry| (entry.path.as_bytes().to_vec(), entry.kind.clone()))
+        .collect();
+    assert_eq!(kept, [(b"empty".to_vec(), EntryKind::Special)]);
 }
 
 #[test]
@@ -1223,7 +1262,7 @@ fn hard_links_and_special_members_survive_or_leave_a_rewrite_as_they_must() {
 
 /// A tar archive at `path` of the file `data` and the hard links `again`
 /// and `more` to it.
-fn linked(path: &Path) {
+fn tar_with_hard_links(path: &Path) {
     tar_at(
         path,
         &[
@@ -1240,7 +1279,7 @@ fn linked(path: &Path) {
 fn hard_links_to_a_file_replaced_link_the_new_file() {
     let root = scratch();
     let path = root.path().join("links.tar");
-    linked(&path);
+    tar_with_hard_links(&path);
     lay_out(root.path(), &[("in/data", "new")]);
     let additions = sources::gathered(
         &[root.path().join("in/data")],
@@ -1288,7 +1327,7 @@ fn hard_links_to_a_file_replaced_link_the_new_file() {
 fn hard_links_chosen_without_their_file_share_one_copy() {
     let root = scratch();
     let path = root.path().join("links.tar");
-    linked(&path);
+    tar_with_hard_links(&path);
     let out = root.path().join("out");
     fs::create_dir(&out).unwrap_or_else(|error| panic!("{}", said(&error)));
     let report = extract(
@@ -1397,7 +1436,12 @@ fn a_header_that_does_not_hold_is_said_as_damage() {
     bytes[central + 42] = 1;
     fs::write(&zipped, &bytes).unwrap_or_else(|error| panic!("{}", said(&error)));
     for path in [tarred, zipped] {
-        let result = reading::open(&path, &Limits::default(), &Control::new());
+        let result = reading::open(
+            &common::reader(),
+            &path,
+            &Limits::default(),
+            &Control::new(),
+        );
         assert!(
             matches!(result, Err(Error::Damaged { .. })),
             "{}: {result:?}",

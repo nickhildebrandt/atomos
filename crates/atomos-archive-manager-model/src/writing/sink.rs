@@ -5,15 +5,16 @@
 
 use std::ffi::OsStr;
 use std::fs::File;
-use std::io::{self, Read};
+use std::io::{self, BufReader, Read};
 use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 
 use atomos_archive::tar::{self, Kind};
 use atomos_archive::zip::{self, Method};
+use atomos_archive_encoder::Encoder;
 
-use crate::codec::{Encoder, Level};
-use crate::control::{Control, copied};
+use crate::codec::{self, Level};
+use crate::control::{Control, PIECE, copied};
 use crate::error::Error;
 use crate::format::{Compression, Container, Format};
 use crate::path::{EntryPath, Refusal};
@@ -97,7 +98,7 @@ pub(crate) fn sink<'a>(
 ) -> Result<Box<dyn Sink + 'a>, Error> {
     Ok(match holder {
         Holder::Tar(compression) => {
-            let encoder = Encoder::new(compression, level, file).map_err(writer_error(path))?;
+            let encoder = codec::encoder(compression, level, file).map_err(writer_error(path))?;
             Box::new(Tar {
                 writer: tar::Writer::new(encoder, tar::Format::Pax),
                 path: path.to_owned(),
@@ -130,8 +131,11 @@ pub(crate) fn compressed(
         path: addition.source.clone(),
         source,
     };
-    let mut data = super::source_file(&addition.source, size).map_err(&unreadable)?;
-    let mut encoder = Encoder::new(compression, level, file).map_err(&unwritable)?;
+    let mut data = BufReader::with_capacity(
+        PIECE,
+        super::source_file(&addition.source, size).map_err(&unreadable)?,
+    );
+    let mut encoder = codec::encoder(compression, level, file).map_err(&unwritable)?;
     copied(
         &mut data,
         &mut encoder,

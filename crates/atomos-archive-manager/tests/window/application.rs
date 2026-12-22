@@ -8,6 +8,7 @@ use std::cell::RefCell;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
+use std::sync::Arc;
 
 use adw::prelude::*;
 use atomos_activation::Request;
@@ -24,8 +25,9 @@ use atomos_desktop_testkit::harness::Test;
 use atomos_testkit::timeout::Timeout;
 
 use super::{
-    alert, dialog, dialog_compared, dismissed, fresh_settings, laid_out, made, made_of, names,
-    opened, part, registered, respond, said, scratch, settled, toasted, until, window,
+    alert, dialog, dialog_compared, dismissed, fresh_settings, laid_out, linked_reader, made,
+    made_of, names, opened, part, program_path, registered, respond, said, scratch, settled,
+    toasted, until, window,
 };
 
 /// The tests of this module.
@@ -119,13 +121,19 @@ fn before_the_command_line() {
 /// parses a command line once): each archive given opens in a window of
 /// its own; an archive a launcher hands over the bus (`Open`, decision
 /// 0239) opens in a window of its own too; and an activation then
-/// presents the window shown last, and opens none.
+/// presents the window shown last, and opens none; an archive a launcher
+/// hands again while it is open presents its window again, read by the one
+/// reader it has.
 fn archives_given() {
     let root = scratch("given-");
     let first = made(root.path(), "first.tar.gz");
     let second = made(root.path(), "second.zip");
     let launched = made(root.path(), "launched.tar.gz");
     let uri = gio::File::for_path(&launched).uri().to_string();
+    // The first archive again, by another spelling of its path.
+    let again = gio::File::for_path(root.path().join(".").join("first.tar.gz"))
+        .uri()
+        .to_string();
     let seen = Rc::new(RefCell::new(Vec::new()));
     let held = seen.clone();
     let code = run(
@@ -149,6 +157,37 @@ fn archives_given() {
             for shown in windows(application) {
                 until("the archive opens", || shown.session().archive().is_some());
             }
+            // An archive asked for again while it is open: its window is
+            // presented again, and no second window -- no second reader --
+            // reads it again.
+            let read = |application: &adw::Application| -> Vec<_> {
+                windows(application)
+                    .iter()
+                    .map(|shown| {
+                        shown
+                            .session()
+                            .archive()
+                            .map(|archive| Arc::as_ptr(&archive))
+                    })
+                    .collect()
+            };
+            let before = read(application);
+            activation::ask(
+                application::PROGRAM.identifier,
+                Request::Open(std::slice::from_ref(&again)),
+                Some(activation::TOKEN),
+            )
+            .unwrap_or_else(|error| panic!("{}", said(&error)));
+            settled();
+            held.borrow_mut().push(format!(
+                "again: {} windows, {}",
+                windows(application).len(),
+                if read(application) == before {
+                    "none read again"
+                } else {
+                    "read again"
+                }
+            ));
             application.activate();
             settled();
             held.borrow_mut().push(format!(
@@ -184,6 +223,7 @@ fn archives_given() {
         [
             "3 windows, 0 empty",
             "after closing: 1 windows, 1 empty",
+            "again: 3 windows, none read again",
             "first.tar.gz",
             "second.zip"
         ]
@@ -191,10 +231,12 @@ fn archives_given() {
     );
 }
 
-/// The program run as a person runs it, for a batch that asks nothing:
-/// its exit code.
+/// The program run as a person runs it, for a batch that asks nothing --
+/// this program linked under the program's name, which runs the Archive
+/// Manager's own run with the reader the tests built, as the program runs
+/// it with the installed one, which an image alone carries: its exit code.
 fn program(arguments: &[&str]) -> Option<i32> {
-    atomos_testkit::run::Run::new(env!("CARGO_BIN_EXE_atomos-archive-manager"))
+    atomos_testkit::run::Run::new(program_path())
         .args(arguments)
         .output()
         .unwrap_or_else(|error| panic!("{}", said(&error)))
@@ -270,7 +312,13 @@ fn options() {
 fn batched(batch: &Batch, paths: &[PathBuf], body: impl FnOnce(&Window)) {
     let application = registered();
     let before = windows(&application);
-    batch::run(&application, &fresh_settings(), batch, paths);
+    batch::run(
+        &application,
+        &fresh_settings(),
+        &linked_reader(),
+        batch,
+        paths,
+    );
     let shown = windows(&application)
         .into_iter()
         .find(|shown| !before.contains(shown))
@@ -497,7 +545,7 @@ fn batch_added() {
     });
     std::fs::set_permissions(&locked, std::os::unix::fs::PermissionsExt::from_mode(0o700))
         .unwrap_or_else(|error| panic!("{}", said(&error)));
-    // The program itself, from its command line.
+    // The program's application, from its command line.
     let made = root.path().join("program.zip");
     assert_eq!(
         program(&["--add-to", &made.to_string_lossy(), &file.to_string_lossy()]),
@@ -591,7 +639,7 @@ fn batch_extracted() {
         assert!(!shown.session().loaded());
         shown.close();
     });
-    // The program itself, from its command line.
+    // The program's application, from its command line.
     let program_into = root.path().join("program");
     assert_eq!(
         program(&[

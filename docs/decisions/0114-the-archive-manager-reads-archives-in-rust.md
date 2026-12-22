@@ -25,6 +25,28 @@ rules R22.16 ·
 >   archives open like folders (the owner's desktop feedback, 2026-12-20,
 >   confirmed by voice about 19:20; research `desktop-unification.md`
 >   §1). The standalone app is interim.
+>
+> **The first of them built 2026-12-22** (roadmap M12.26, block
+> archivereader): the engine parses no archive. Each open archive has its
+> reader, `atomos-archive-reader`, a helper of decision 0139's shape
+> started through `atomos-confinement`'s launcher with the archive as a
+> read-only descriptor and a `SOCK_SEQPACKET` channel; it identifies,
+> lists and decodes -- with the crates this record names, which left the
+> engine for it -- and answers in fixed messages of at most 64 KiB
+> (`atomos_archive_manager_model::protocol`). The engine checks every name,
+> size and link again (`reading::members`), ends a reader that says
+> nothing for 30 s, that is stopped or that answers out of turn by
+> `SIGKILL`, and keeps the encoders alone, for what it writes itself: the
+> compressions' through `atomos-archive-encoder`, an encoder of that
+> crate's own, so that it depends on no compression's crate and names no
+> decoder of one; a ZIP entry copied as stored by a record with no read
+> methods (`atomos_archive::zip::Stored`). Not yet held by construction:
+> `atomos-archive`'s own readers -- `tar::Reader`, `zip::read`, a ZIP
+> entry's `data` with its Deflate -- share the crate with the writers the
+> engine needs, so the engine could still name them; it names none in its
+> code. Splitting the readers into a crate of their own is the block
+> `archivesplit` (the coordinator, 2026-12-22). §3's extraction stands as written; §4's
+> bounds are now the reader's and the engine's both.
 
 > **Superseded in part 2026-12-20** by [decision 0125](0125-atomos-syscall.md)
 > (the owner's A-2 of 2026-12-18; marked by reconciliation R-51): the

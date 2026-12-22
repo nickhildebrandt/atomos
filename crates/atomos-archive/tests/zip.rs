@@ -16,7 +16,7 @@ use std::path::Path;
 
 use atomos_archive::limits::Limits;
 use atomos_archive::zip::{
-    self, Civil, Encryption, Entry, Error, Header, Kind, Method, System, Writer,
+    self, Civil, Encryption, Entry, Error, Header, Kind, Method, Stored, System, Writer,
 };
 use proptest::prelude::*;
 
@@ -244,7 +244,9 @@ fn an_entry_copied_as_it_is_stored_reads_as_it_did_encrypted_or_not() {
         let mut writer = Writer::new(Cursor::new(Vec::new())).expect("a writer");
         for entry in &read.entries {
             let renamed = format!("copied/{}", entry.name.trim_end_matches('/'));
-            writer.copy(&mut input, entry, &renamed).expect("copied");
+            writer
+                .copy(&mut input, &entry.stored(), &renamed)
+                .expect("copied");
         }
         let copied = writer.finish().expect("finished").into_inner();
         let again = listed_with(&copied, &Limits::default())
@@ -627,7 +629,8 @@ fn an_entry_past_four_gibibytes_is_written_read_and_copied_in_zip64() {
     // Copied as it is stored, into an archive of its own.
     let mut copy = Writer::new(Sparse::default()).expect("a writer");
     for entry in &read.entries {
-        copy.copy(&mut store, entry, &entry.name).expect("copied");
+        copy.copy(&mut store, &entry.stored(), &entry.name)
+            .expect("copied");
     }
     let mut copied = copy.finish().expect("finished");
     let again = zip::read(&mut copied, &Limits::default()).expect("read");
@@ -785,26 +788,49 @@ fn what_the_writer_cannot_write_is_refused_by_why() {
     let mut input = Cursor::new(&bytes);
     let mut writer = Writer::new(Cursor::new(Vec::new())).expect("a writer");
     unwritable(
-        writer.copy(&mut input, &read.entries[1], ""),
+        writer.copy(&mut input, &read.entries[1].stored(), ""),
         "has a name ZIP cannot hold",
     );
     writer
-        .copy(&mut input, &read.entries[0], "tree")
+        .copy(&mut input, &read.entries[0].stored(), "tree")
         .expect("copied");
     unwritable(
-        writer.copy(&mut input, &read.entries[0], "tree/"),
+        writer.copy(&mut input, &read.entries[0].stored(), "tree/"),
         "has the name of an entry already written",
     );
     // From an archive that ends before the entry's bytes do.
     let cut = &bytes[..usize::try_from(read.entries[4].at + 3).expect("small")];
     assert!(matches!(
-        writer.copy(&mut Cursor::new(cut), &read.entries[4], "cut"),
+        writer.copy(&mut Cursor::new(cut), &read.entries[4].stored(), "cut"),
         Err(Error::Short("entry"))
     ));
     assert!(matches!(
-        writer.copy(&mut common::Failing, &read.entries[4], "failing"),
+        writer.copy(&mut common::Failing, &read.entries[4].stored(), "failing"),
         Err(Error::Read(_))
     ));
+    // From an archive whose disk fails within the entry's bytes: a failure
+    // of what is read, not of what is written.
+    let entry = &read.entries[4];
+    assert!(entry.compressed > 2, "{entry:?}");
+    assert!(matches!(
+        writer.copy(
+            &mut common::FailingAfter::new(&bytes, entry.at + 2),
+            &entry.stored(),
+            "failing within"
+        ),
+        Err(Error::Read(_))
+    ));
+    // Read in pieces, each interrupted once, the copy is whole.
+    let mut writer = Writer::new(Cursor::new(Vec::new())).expect("a writer");
+    writer
+        .copy(
+            &mut common::Interrupted::new(&bytes),
+            &entry.stored(),
+            "interrupted",
+        )
+        .expect("copied");
+    let copied = contents(&writer.finish().expect("finished").into_inner());
+    assert_eq!(copied["interrupted"].1, contents(&bytes)[&entry.name].1);
 }
 
 #[test]
@@ -1394,7 +1420,11 @@ fn every_method_s_code_reads_as_its_name_and_is_copied_as_it_was() {
         assert_eq!(read.entries[0].method, method);
         let mut writer = Writer::new(Cursor::new(Vec::new())).expect("a writer");
         writer
-            .copy(&mut Cursor::new(&coded), &read.entries[0], "copied")
+            .copy(
+                &mut Cursor::new(&coded),
+                &read.entries[0].stored(),
+                "copied",
+            )
             .expect("copied");
         let copied = writer.finish().expect("finished").into_inner();
         assert_eq!(self::listed(&copied).entries[0].method, method);
@@ -1422,7 +1452,11 @@ fn each_system_s_attributes_mean_what_that_system_says() {
         // Copied as it was made.
         let mut writer = Writer::new(Cursor::new(Vec::new())).expect("a writer");
         writer
-            .copy(&mut Cursor::new(&made(code, 0)), &read.entries[0], "a")
+            .copy(
+                &mut Cursor::new(&made(code, 0)),
+                &read.entries[0].stored(),
+                "a",
+            )
             .expect("copied");
         let copied = writer.finish().expect("finished").into_inner();
         assert_eq!(self::listed(&copied).entries[0].system, system);
@@ -1540,7 +1574,7 @@ fn every_strength_of_winzip_s_aes_and_pkware_s_strong_encryption_is_named() {
     // refused, rather than written unreadable.
     let mut writer = Writer::new(Cursor::new(Vec::new())).expect("a writer");
     let refused = writer
-        .copy(&mut Cursor::new(&strong), &read.entries[0], "a")
+        .copy(&mut Cursor::new(&strong), &read.entries[0].stored(), "a")
         .expect_err("refused");
     assert!(
         matches!(&refused, Error::Unwritable { name, .. } if name == "a"),
@@ -1559,9 +1593,9 @@ fn a_described_entry_past_thirty_two_bits_is_copied_with_a_descriptor_of_wide_si
         .expect("lines.txt");
     // Said to be wider than it is: its descriptor is written with eight
     // bytes a size, as ZIP64 has it.
-    let wide = Entry {
+    let wide = Stored {
         size: 5 << 30,
-        ..lines.clone()
+        ..lines.stored()
     };
     let mut writer = Writer::new(Cursor::new(Vec::new())).expect("a writer");
     writer

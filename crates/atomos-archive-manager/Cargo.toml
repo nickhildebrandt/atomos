@@ -42,6 +42,14 @@ thiserror = { workspace = true }
 # The one launcher of D-Bus activation, which the tests ask the app by
 # as Files and the dock ask it (decision 0239).
 atomos-activation = { workspace = true }
+# The reader's work, which the window tests' own program does when it is
+# started under the reader's name, confined as the reader confines itself:
+# the archives the windows show are read by the helper.
+atomos-archive-reader = { workspace = true }
+# The path the Apache side of the image lays the reader at, held to the one
+# the app starts it from (§11: the Apache crates depend on none of the
+# GPL's, so they write it again).
+atomos-config = { workspace = true }
 # The headless display, the harness, the reference pictures and the
 # accessibility trees of the UI tests (decision 0104).
 atomos-desktop-testkit = { workspace = true }

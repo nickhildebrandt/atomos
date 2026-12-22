@@ -191,6 +191,25 @@ pub fn socket(
     )
 }
 
+/// `socketpair(2)`: two sockets of a Unix family connected to each other,
+/// each closed when the process executes a program -- a parent's end and
+/// the end it hands a helper.
+///
+/// # Errors
+///
+/// What the kernel answered: `EOPNOTSUPP` for a family that has no pairs.
+pub fn socketpair(
+    family: AddressFamily,
+    kind: SocketType,
+    protocol: Option<Protocol>,
+) -> Result<(OwnedFd, OwnedFd), Errno> {
+    raw::net::socketpair(
+        i32::from(family.0),
+        kind.0 | libc::SOCK_CLOEXEC,
+        protocol.map_or(0, |protocol| protocol.0.cast_signed()),
+    )
+}
+
 /// `bind(2)`: the socket given its address.
 ///
 /// # Errors
@@ -333,6 +352,43 @@ mod tests {
         // No socket: a pipe's end.
         let (end, _other) = std::io::pipe().expect("a pipe");
         assert_eq!(super::shutdown_reading(&end), Err(Errno::NOTSOCK));
+    }
+
+    #[test]
+    fn a_pair_of_records_keeps_each_record_whole_and_closes_on_execution() {
+        use crate::io::{FdFlags, fcntl_getfd};
+        use crate::net::{SendFlags, sendmsg};
+
+        let (one, other) =
+            super::socketpair(AddressFamily::UNIX, SocketType::SEQPACKET, None).expect("made");
+        for end in [&one, &other] {
+            assert!(
+                fcntl_getfd(end)
+                    .expect("its flags")
+                    .contains(FdFlags::CLOEXEC)
+            );
+        }
+        assert_eq!(sendmsg(&one, b"first", &[], SendFlags::NOSIGNAL), Ok(5));
+        assert_eq!(sendmsg(&one, b"second", &[], SendFlags::NOSIGNAL), Ok(6));
+        let mut buffer = [0_u8; 3];
+        // A record longer than the buffer is cut, and says how long it was.
+        assert_eq!(
+            super::recv(&other, &mut buffer, RecvFlags::TRUNC),
+            Ok((3, 5))
+        );
+        let mut buffer = [0_u8; 16];
+        assert_eq!(
+            super::recv(&other, &mut buffer, RecvFlags::TRUNC),
+            Ok((6, 6))
+        );
+        assert_eq!(&buffer[..6], b"second");
+        // Whether a dropped end closes the other is not asked here: a
+        // process another test forks at the time holds both ends until it
+        // executes its program (section 5d, rule 36).
+        assert_eq!(
+            super::socketpair(AddressFamily::INET, SocketType::STREAM, None).map(drop),
+            Err(Errno::OPNOTSUPP)
+        );
     }
 
     #[test]

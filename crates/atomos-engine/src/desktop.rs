@@ -3,12 +3,13 @@
 //! The atomos Desktop, laid into the image of a machine with a desktop
 //! session (Q-465, roadmap M12.1): its internal programs -- the compositor,
 //! the Clocks' alarm service and the broker that wakes the machine for it
-//! (decision 0138), and Files's thumbnailer (decision 0139) -- every app of
-//! the kit, and what each app needs beside its program -- its desktop
-//! entry, its icons, its message catalogues and its compiled settings
-//! schema -- and the index GIO finds an app for a type by,
-//! `/usr/share/applications/mimeinfo.cache`, written over every entry the
-//! image has once the desktop is laid.
+//! (decision 0138), the Secret Service (decision 0242), and the helpers
+//! apps start, Files's thumbnailer and the Archive Manager's archive reader
+//! (decision 0139) -- every app of the kit, and what each app needs beside
+//! its program -- its desktop entry, its icons, its message catalogues and
+//! its compiled settings schema -- and the index GIO finds an app for a
+//! type by, `/usr/share/applications/mimeinfo.cache`, written over every
+//! entry the image has once the desktop is laid.
 //!
 //! The desktop is atomos's own, as its programs and its manual are, and
 //! reaches an image as they do: the release step builds it into a directory
@@ -101,10 +102,10 @@ pub(crate) fn named(path: &'static str) -> &'static str {
 /// What `file` -- a path under the image's root, without the leading `/` --
 /// is of the desktop, or `None` where no part of it goes there: an internal
 /// program -- the compositor, the broker that wakes the machine, the alarm
-/// service and Files's thumbnailer; an app's program, desktop entry,
-/// metadata, compiled schema and its source; an icon named by an app's
-/// identifier in the `hicolor` theme; and a message catalogue of an app's
-/// domain, its program's name.
+/// service, the Secret Service, Files's thumbnailer and the archive
+/// reader; an app's program, desktop entry, metadata, compiled schema and
+/// its source; an icon named by an app's identifier in the `hicolor` theme;
+/// and a message catalogue of an app's domain, its program's name.
 fn placed(file: &str) -> Option<Placed> {
     if let Some(program) = INTERNAL_PROGRAMS
         .into_iter()
@@ -346,7 +347,8 @@ pub(crate) mod tests {
     use std::path::Path;
 
     use atomos_config::schema::desktop::{
-        ALARMS, APPS, COMPOSITOR, FILES_THUMBNAILER, SCHEMAS, SECRETS, WAKE,
+        ALARMS, APPS, ARCHIVE_READER, COMPOSITOR, FILES_THUMBNAILER, INTERNAL_PROGRAMS, SCHEMAS,
+        SECRETS, WAKE,
     };
     use atomos_modulekit::rootfs::Rootfs;
 
@@ -397,6 +399,7 @@ pub(crate) mod tests {
             (ALARMS, "atomos-clocks-alarms"),
             (SECRETS, "atomos-secret-service"),
             (FILES_THUMBNAILER, "atomos-files-thumbnailer"),
+            (ARCHIVE_READER, "atomos-archive-reader"),
         ] {
             assert_eq!(placed(&program[1..]), Some(Placed::Program(name)));
         }
@@ -507,7 +510,7 @@ pub(crate) mod tests {
         let desktop = Desktop::read(directory.path()).expect("read");
         let mut programs: Vec<&str> = desktop.programs().collect();
         programs.sort_unstable();
-        let mut expected: Vec<&str> = [COMPOSITOR, WAKE, ALARMS, SECRETS, FILES_THUMBNAILER]
+        let mut expected: Vec<&str> = INTERNAL_PROGRAMS
             .into_iter()
             .map(super::named)
             .chain(APPS.iter().map(|app| app.program))
@@ -532,7 +535,7 @@ pub(crate) mod tests {
         let mut rootfs = Rootfs::new();
         written(&config, &mut rootfs, Some(&desktop)).expect("written");
         let entry = |path: &str| rootfs.entries().get(&path[1..]).cloned().expect(path);
-        for internal in [COMPOSITOR, WAKE, ALARMS, SECRETS, FILES_THUMBNAILER] {
+        for internal in INTERNAL_PROGRAMS {
             assert_eq!(entry(internal).mode, 0o755, "{internal}");
             assert_eq!(rootfs.read(internal), Some(program.as_slice()));
         }

@@ -24,8 +24,9 @@
 //!
 //! - **the atomos Desktop**: the person's session at boot -- the compositor,
 //!   at [`COMPOSITOR`], and every app of the kit, [`APPS`], with their
-//!   settings schemas at [`SCHEMAS`] (roadmap M12.1), and Files's
-//!   thumbnailer at [`FILES_THUMBNAILER`].
+//!   settings schemas at [`SCHEMAS`] (roadmap M12.1), and the helpers an
+//!   app starts, Files's thumbnailer at [`FILES_THUMBNAILER`] and the
+//!   Archive Manager's archive reader at [`ARCHIVE_READER`] (decision 0139).
 //!
 //! Until the login screen exists (M22.17) the session opens at boot, for
 //! the block's **one** person.
@@ -88,14 +89,32 @@ pub const COMPOSITOR: &str = "/usr/lib/atomos/atomos-compositor";
 /// §11), and held equal to it by Files's test.
 pub const FILES_THUMBNAILER: &str = "/usr/libexec/atomos/atomos-files-thumbnailer";
 
+/// The Archive Manager's archive reader, as the image carries it: the
+/// confined helper that parses each archive the app opens, in a process of
+/// its own (decisions 0114 and 0139), which no person starts by name. The
+/// GPL crate's `application::READER`, written here again because an Apache
+/// crate depends on none of the GPL's (CONTRIBUTING §11), and held equal to
+/// it by that crate's test.
+pub const ARCHIVE_READER: &str = "/usr/libexec/atomos/atomos-archive-reader";
+
 /// The atomos Desktop's internal programs, as the Filesystem Hierarchy
 /// Standard has `/usr/lib`'s and `/usr/libexec`'s: those a unit runs and no
 /// person starts by name -- the compositor, the broker that wakes the
 /// machine, the alarm service and the Secret Service, under
-/// `/usr/lib/atomos` with atomos's others -- and the helper an app runs,
-/// Files's thumbnailer, under `/usr/libexec/atomos`; each delivered with
-/// the desktop and laid into every image with a desktop session.
-pub const INTERNAL_PROGRAMS: [&str; 5] = [COMPOSITOR, WAKE, ALARMS, SECRETS, FILES_THUMBNAILER];
+/// `/usr/lib/atomos` with atomos's others -- and the helpers an app runs,
+/// Files's thumbnailer and the Archive Manager's archive reader, under
+/// `/usr/libexec/atomos`; each delivered with the desktop and laid into
+/// every image with a desktop session. The one list of them: the
+/// packaging, the manual's bundle, the release's flags and the package
+/// check all read it.
+pub const INTERNAL_PROGRAMS: [&str; 6] = [
+    COMPOSITOR,
+    WAKE,
+    ALARMS,
+    SECRETS,
+    FILES_THUMBNAILER,
+    ARCHIVE_READER,
+];
 
 /// Where the kit's compiled settings schemas are, with the schema files
 /// they are compiled from: a directory of the atomos Desktop's own, named

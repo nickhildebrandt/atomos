@@ -220,8 +220,13 @@ mod tests {
             "destroy_blob",
             "atomic",
             // udev's monitor group heard through a socket filter (decision
-            // 0112's amendment on hot plug).
+            // 0112's amendment on hot plug);
             "attach_filter",
+            // a connected pair of sockets, the archive reader's channel
+            // (decision 0139, roadmap M12.26): the call, and its two
+            // descriptors owned.
+            "socketpair",
+            "socketpair's descriptors",
         ];
         // And gone since the move: the legacy mode set and page flip, which
         // the atomic commit replaced (decision 0157's amendment).

@@ -5,10 +5,6 @@
 //! adding, deleting, renaming, saving as another type -- leaving the
 //! archive it changed whole.
 
-#[expect(
-    dead_code,
-    reason = "the helpers of the other test targets, which this one does not need"
-)]
 mod common;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -499,7 +495,7 @@ fn a_stopped_operation_leaves_nothing_half_written() {
             reading::test(&archive, &control),
             Err(Error::Cancelled)
         ));
-        let listed = reading::open(&path, &Limits::default(), &control);
+        let listed = reading::open(&common::reader(), &path, &Limits::default(), &control);
         assert!(
             matches!(listed, Err(Error::Cancelled)),
             "{extension}: {listed:?}"
@@ -641,13 +637,19 @@ fn an_archive_is_told_by_its_content_and_raw_lzma_by_its_name() {
     let empty = root.path().join("empty.tar");
     fs::write(&empty, b"").unwrap_or_else(|error| panic!("{}", said(&error)));
     for unsupported in [text, empty] {
-        let result = reading::open(&unsupported, &Limits::default(), &Control::new());
+        let result = reading::open(
+            &common::reader(),
+            &unsupported,
+            &Limits::default(),
+            &Control::new(),
+        );
         assert!(
             matches!(result, Err(Error::Unsupported { .. })),
             "{result:?}"
         );
     }
     let missing = reading::open(
+        &common::reader(),
         &root.path().join("gone.zip"),
         &Limits::default(),
         &Control::new(),

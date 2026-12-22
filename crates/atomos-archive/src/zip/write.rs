@@ -7,8 +7,8 @@ use std::collections::HashSet;
 use std::io::{self, Read, Seek, SeekFrom, Write};
 
 use super::{
-    AES, CENTRAL, Civil, DESCRIBED, DESCRIPTOR, ENCRYPTED, END, END64, Encryption, Entry, Error,
-    Kind, LOCAL, LOCATOR64, MAXED, Method, System, TIMESTAMP, UTF8, ZIP64,
+    AES, CENTRAL, Civil, DESCRIBED, DESCRIPTOR, ENCRYPTED, END, END64, Encryption, Error, Kind,
+    LOCAL, LOCATOR64, MAXED, Method, System, TIMESTAMP, UTF8, ZIP64,
 };
 
 /// The version of APPNOTE a writer says it follows: 6.3.
@@ -22,6 +22,42 @@ const NEEDED64: u16 = 45;
 /// MS-DOS's first day, 1980-01-01 at midnight: the time of an entry whose
 /// time MS-DOS cannot say.
 const EPOCH_DOS: (u16, u16) = (0x21, 0);
+
+/// An entry to be copied as it is stored ([`Writer::copy`]): what its
+/// headers say of it and where its stored bytes lie in the archive it is
+/// copied from. A record of the writer's, with nothing that reads, checks
+/// or decodes an entry's data -- so that a writer of archives that reads
+/// none, the Archive Manager's engine (decision 0114 as amended
+/// 2026-12-20), copies an entry by what its reader said of it.
+/// [`super::Entry::stored`] is an entry's own.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct Stored {
+    /// What it is.
+    pub kind: Kind,
+    /// How its data is compressed.
+    pub method: Method,
+    /// How it is encrypted, where it is.
+    pub encryption: Option<Encryption>,
+    /// The system it was made on.
+    pub system: System,
+    /// Its directory record's external attributes.
+    pub attributes: u32,
+    /// Its directory record's flags.
+    pub flags: u16,
+    /// Its MS-DOS date and time.
+    pub dos: (u16, u16),
+    /// When it was last modified, in seconds since the epoch, where Info-ZIP's
+    /// extended timestamp says so.
+    pub mtime: Option<i64>,
+    /// The CRC-32 of its data.
+    pub crc32: u32,
+    /// How large its data is.
+    pub size: u64,
+    /// How many bytes it stores.
+    pub compressed: u64,
+    /// Where its stored bytes start in the archive it is copied from.
+    pub at: u64,
+}
 
 /// What an entry is, to be written.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -266,7 +302,8 @@ impl Planned {
 
 impl System {
     /// Its code in a directory record's "version made by".
-    fn code(self) -> u8 {
+    #[must_use]
+    pub fn code(self) -> u8 {
         match self {
             Self::Dos => 0,
             Self::Unix => 3,
@@ -406,12 +443,12 @@ impl<W: Write + Seek> Writer<W> {
     ///
     /// [`Error::Unwritable`] for a name ZIP cannot hold or an entry of
     /// PKWARE's strong encryption, [`Error::Read`]
-    /// where `input` cannot be read or ends early, and [`Error::Write`]
-    /// where `out` fails.
+    /// where `input` cannot be read, [`Error::Short`] where it ends before
+    /// the entry's bytes do, and [`Error::Write`] where `out` fails.
     pub fn copy(
         &mut self,
         input: &mut (impl Read + Seek),
-        entry: &Entry,
+        entry: &Stored,
         name: &str,
     ) -> Result<(), Error> {
         let mut bytes = name.as_bytes().to_vec();
@@ -459,9 +496,19 @@ impl<W: Write + Seek> Writer<W> {
         };
         let local = planned.local_header();
         self.written(&local)?;
-        let copied = io::copy(&mut entry.raw(input)?, &mut self.out).map_err(Error::Write)?;
-        if copied != entry.compressed {
-            return Err(Error::Short("entry"));
+        input.seek(SeekFrom::Start(entry.at))?;
+        let mut left = entry.compressed;
+        let mut piece = vec![0u8; 64 * 1024];
+        while left > 0 {
+            let wanted = usize::try_from(left).unwrap_or(usize::MAX).min(piece.len());
+            let got = match input.read(&mut piece[..wanted]) {
+                Ok(0) => return Err(Error::Short("entry")),
+                Ok(got) => got,
+                Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
+                Err(error) => return Err(Error::Read(error)),
+            };
+            self.out.write_all(&piece[..got]).map_err(Error::Write)?;
+            left -= got as u64;
         }
         self.settled(&planned, local.len() as u64)
     }

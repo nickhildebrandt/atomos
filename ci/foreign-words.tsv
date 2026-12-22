@@ -19,6 +19,7 @@ path_buf	std's PathBuf and Path::to_path_buf
 buf_read	std::io::BufRead
 buf_reader	std::io::BufReader
 buf_writer	std::io::BufWriter
+fill_buf	std::io::BufRead::fill_buf, which an implementation of BufRead names
 canonicalize	std::fs::canonicalize
 serialize	serde's Serialize
 deserialize	serde's Deserialize, DeserializeOwned and Deserializer::deserialize_any
