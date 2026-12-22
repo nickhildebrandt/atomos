@@ -6,7 +6,8 @@
 [decision 0125](0125-atomos-syscall.md) (SC-4, SC-7, the `drm` module) and
 [decision 0113](0113-the-graphics-exception-crate.md) (the scanout buffer's
 dmabuf and modifier, `libdrm-dev`) · [measurement
-0143](../measurements/0143-kernel-mode-setting-on-vkms.md)
+0143](../measurements/0143-kernel-mode-setting-on-vkms.md) · **Amended:**
+2026-12-21, atomic kernel mode setting alone (below)
 
 ## Context
 
@@ -155,3 +156,94 @@ Roadmap M22.31's harness makes those tests a gate. Until then they are run
 by hand. The guest is no atomos machine, so the script that starts it is
 not in `ci/`: CONTRIBUTING §5 has every QEMU command line said by
 `atomos_qemu::machine` alone.
+
+## Amendment of 2026-12-21: atomic kernel mode setting alone
+
+Roadmap M22.9's first slice drives every monitor of the card, and does so
+through the atomic interface alone, as Mutter's KMS back end does where the
+driver offers it (`meta-kms-impl-device-atomic.c`). The client
+capabilities for universal planes and atomic commits are set at the start;
+each CRTC's, connector's and plane's properties are read by name; a mode
+set of the whole state is tried with `DRM_MODE_ATOMIC_TEST_ONLY` before it
+is committed; and each frame is a non-blocking commit of its head's
+primary plane with a page-flip event. Each such commit carries a number of
+its own in the request's `user_data`, which its event carries back
+(`Flip::number`): an event is matched to the commit that asked for it, so
+the late event of a head given up is never taken for the frame of the head
+that took its CRTC.
+
+So `atomos_syscall::drm` gains the requests that needs -- `SET_CLIENT_CAP`,
+`GETPLANERESOURCES`, `GETPLANE`, `OBJ_GETPROPERTIES`, `GETPROPERTY`,
+`GETPROPBLOB`, `CREATEPROPBLOB`, `DESTROYPROPBLOB` and `ATOMIC` -- and
+loses `set_crtc` and `page_flip`, which nothing calls any more. The
+decision's other requests stay, among them `PRIME_FD_TO_HANDLE` and
+`GEM_CLOSE`, by which the compositor scans out what its render node drew.
+Every structure that carries arrays has its pure builder (SC-7); where the
+kernel reads several arrays of one count -- an object's properties and
+their values, an atomic request's objects, counts, properties and values --
+slices whose lengths do not agree are refused with `EINVAL` before the
+call. A `Connector` says its kind, its kernel name (`eDP-1`) and its size
+in millimetres; an `Encoder` and a `Plane` the CRTCs they can be on.
+
+**Asking again.** The point above on `SETCRTC` and `PAGE_FLIP` now holds
+for `ATOMIC`: Linux 6.12 takes its mode-setting locks interruptibly and
+waits for the CRTC's earlier commit interruptibly, both before the new
+state is swapped in, and answers `EINTR` before anything changed. So an
+atomic commit a signal interrupted is made again, the same request with
+the same number, as libdrm's `drmIoctl` makes it again under Mutter's
+`drmModeAtomicCommit`. None of the other requests waits interruptibly:
+the readers of properties and planes take their locks uninterruptibly.
+
+**No address for the kernel to write.** A property's value is a number,
+an object's ID or a blob's -- but for `OUT_FENCE_PTR` of a CRTC and
+`WRITEBACK_OUT_FENCE_PTR` of a writeback connector, which the kernel takes
+as an address in the caller's memory and writes a fence's descriptor to,
+`OUT_FENCE_PTR` at once, `-1`, even for a commit only tested
+(`drm_atomic_crtc_set_property`). A safe function that set one could have
+the kernel write into any object of the process. So the raw call asks each
+property of the request its name, on the same descriptor -- property IDs
+are the device's, and an ID read from one card may name another property
+on another --, and refuses one whose name ends in `_PTR`, the kernel's own
+name for such a property, with `EPERM` before the commit (SC-15). The cost
+is one `GETPROPERTY` for each property of a commit; a frame sets one,
+`FB_ID`. The compositor asks no fence of the kernel: it waits for the
+page-flip event.
+
+**Why atomic alone.** The legacy requests set one CRTC at a time and know
+no planes: a second monitor's mode could leave the first set and the
+second refused, with nothing tried first; a cursor or overlay plane, the
+link's state after a failed training, and variable refresh are properties
+only the atomic interface sets. Every driver a supported machine has --
+i915, amdgpu, nouveau's newer chips, virtio-gpu and vkms -- offers it; a
+driver without it is refused at the start, and the compositor says so,
+rather than kept on a second path that the tests would seldom reach (one
+code path per function).
+
+**What the kernel answers** now, in place of the table's rows on
+`SETCRTC` and `PAGE_FLIP`; the tests on vkms assert each:
+
+| Request | Answer | When |
+|---|---|---|
+| `ATOMIC` | `EACCES` | the open is not DRM's master; a test commit as much as a real one |
+| `ATOMIC` | `ENOENT` | an object of no such ID |
+| `ATOMIC` | `EINVAL` | an object property set to a value that is no object of its kind -- an `FB_ID` or a `CRTC_ID` of no such ID (`drm_property_change_valid_get`) -- or a `MODE_ID` blob that is no valid mode, one of no clock (`drm_mode_convert_umode`) |
+| `ATOMIC` | `ENOSPC` | a framebuffer smaller than the plane's source rectangle (`drm_atomic_plane_check`) |
+| `ATOMIC` | `EINVAL` | a commit that needs a mode set without `ALLOW_MODESET`; a flip of a plane on no CRTC, as after the framebuffer shown was removed |
+| `ATOMIC` | `EBUSY` | a non-blocking commit while the CRTC's last one has not completed |
+| `ATOMIC` | `EPERM` | a property named `*_PTR`, refused by atomos before the call (SC-15) |
+| `GETPLANE`, `GETPROPERTY`, `GETPROPBLOB`, `DESTROYPROPBLOB` | `ENOENT` | no object of that ID |
+
+A flip may change the framebuffer's format to another the plane scans
+out, where a legacy page flip answered `EINVAL`.
+
+**How it is tested.** The new structures are held to `drm_mode.h` and
+`drm.h` as the old were, and their request numbers to `DRM_IOW` and
+`DRM_IOWR` there; each builder's addresses and counts to its slices; every
+request on `/dev/null` is `ENOTTY`; a simulated kernel answers the plane,
+property and blob readings; a commit interrupted twice is made a third
+time, the same. On vkms, in measurement 0143's guest: the capabilities
+set, a mode blob made, the mode set tested and committed, eight flips each
+a vertical blank after the one before, each event carrying its commit's
+number back, and every answer of the table above. vkms in 6.12 has one
+connector, so two monitors and a hot plug are tried on two virtio-gpu heads
+in QEMU (roadmap M22.9's row).

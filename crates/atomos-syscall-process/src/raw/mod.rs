@@ -204,7 +204,28 @@ mod tests {
             "UI_ABS_SETUP",
             "UI_DEV_CREATE and UI_DEV_DESTROY",
             "UI_GET_SYSNAME",
+            // atomic kernel mode setting (decision 0157's amendment of
+            // 2026-12-21): the client capabilities, the planes, every
+            // object's properties, the blobs and the commit;
+            "set_client_cap",
+            "get_plane_resources",
+            "get_plane",
+            "get_object_properties",
+            "get_property",
+            "get_blob",
+            "create_mode_blob",
+            "destroy_blob",
+            "atomic",
+            // udev's monitor group heard through a socket filter (decision
+            // 0112's amendment on hot plug).
+            "attach_filter",
         ];
-        assert_eq!(unsafe_sites(), 211 + added.len() + since.len());
+        // And gone since the move: the legacy mode set and page flip, which
+        // the atomic commit replaced (decision 0157's amendment).
+        let removed = ["set_crtc", "page_flip"];
+        assert_eq!(
+            unsafe_sites(),
+            211 + added.len() + since.len() - removed.len()
+        );
     }
 }

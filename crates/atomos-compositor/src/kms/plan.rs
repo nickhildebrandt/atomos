@@ -1,0 +1,1154 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! The monitors of a DRM device planned without the device: which
+//! connected connector is shown by which CRTC through which planes, in
+//! which mode and at which scale, and the properties an atomic commit sets
+//! to show it -- the work of Mutter's `MetaMonitorConfigManager` and
+//! `MetaKmsUpdate` that needs no kernel.
+//!
+//! The device is read into an [`Inventory`] of plain values -- its CRTCs,
+//! connectors and planes by their place in the device's lists -- and
+//! [`plan`] answers the [`Head`]s to show: every connected monitor a CRTC
+//! that can drive it and a primary plane on that CRTC that scans the
+//! renderer's format can be found for, the built-in panel first. CRTCs are
+//! matched to monitors by augmenting paths (Kuhn's algorithm), so that a
+//! monitor that can only be on one CRTC is never left dark because another
+//! took it first; a monitor's current CRTC is tried before the others, so
+//! that the console's picture is taken over where it is.
+//!
+//! A mode set is the whole state of the device ([`modeset`]): every
+//! connector, CRTC and plane is named, those of no head turned off, so
+//! that nothing another program left -- the console's cursor, a CRTC of a
+//! monitor unplugged -- stays on the screen. Variable refresh is off on
+//! every CRTC that has it: it is used on demand, for a full-screen client,
+//! never by default (desktop-quality FL-9). A flip sets one property, the
+//! primary plane's framebuffer ([`flip`]).
+
+use crate::monitor::edid::Edid;
+use crate::monitor::{self, Candidate, Identity, Scale};
+
+/// A plane's kind, as its `type` property says.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PlaneKind {
+    /// Under everything a CRTC shows.
+    Primary,
+    /// On top: the pointer's.
+    Cursor,
+    /// Between the two.
+    Overlay,
+}
+
+/// A CRTC as the plan needs it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Crtc {
+    /// Whether it has the `VRR_ENABLED` property, which every atomic CRTC
+    /// has; whether a monitor can refresh at a variable rate is its
+    /// connector's `vrr_capable`, not read yet. A modeset sets it off.
+    pub variable_refresh: bool,
+}
+
+/// A connector as the plan needs it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Connector {
+    /// Its name, `eDP-1`.
+    pub name: String,
+    /// Whether it is the machine's own panel.
+    pub built_in: bool,
+    /// Whether a display is on it.
+    pub connected: bool,
+    /// The display's size in millimetres, as the kernel says it.
+    pub size_millimetres: (u32, u32),
+    /// Its EDID, where it has one that reads.
+    pub edid: Option<Edid>,
+    /// Its modes, in the kernel's order.
+    pub modes: Vec<Candidate>,
+    /// The CRTCs its encoders can drive: bit `n` for the `n`th CRTC.
+    pub crtcs: u32,
+    /// The CRTC that drives it now, by its place.
+    pub current: Option<usize>,
+    /// Whether its link failed (`link-status` BAD), where it has the
+    /// property: a `DisplayPort` link the kernel could not train, which only
+    /// a new mode set mends.
+    pub link_status: Option<bool>,
+}
+
+/// A plane as the plan needs it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Plane {
+    /// Its kind.
+    pub kind: PlaneKind,
+    /// The CRTCs it can be on: bit `n` for the `n`th CRTC.
+    pub crtcs: u32,
+    /// Whether it scans out the renderer's format, `XRGB8888`.
+    pub scans_renderer_format: bool,
+    /// The CRTC it is on now, by its place.
+    pub current: Option<usize>,
+}
+
+/// A device's CRTCs, connectors and planes, each by its place in the
+/// device's lists.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Inventory {
+    /// The CRTCs.
+    pub crtcs: Vec<Crtc>,
+    /// The connectors.
+    pub connectors: Vec<Connector>,
+    /// The planes.
+    pub planes: Vec<Plane>,
+}
+
+/// A monitor to show, and how.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Head {
+    /// Its connector, by its place.
+    pub connector: usize,
+    /// The CRTC that drives it.
+    pub crtc: usize,
+    /// The plane the desktop is drawn on.
+    pub primary: usize,
+    /// The cursor plane of its CRTC, where it has one: turned off in this
+    /// slice, the pointer drawn on the primary plane.
+    pub cursor: Option<usize>,
+    /// Its mode, by its place in the connector's list.
+    pub mode: usize,
+    /// The scale chosen for it.
+    pub scale: Scale,
+    /// Who it is.
+    pub identity: Identity,
+}
+
+/// What [`plan`] could not show, and why: said, never silent.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Unshown {
+    /// A connected monitor with no mode.
+    NoMode(String),
+    /// A connected monitor no free CRTC can drive.
+    NoCrtc(String),
+    /// A monitor whose CRTC has no free primary plane that scans the
+    /// renderer's format.
+    NoPlane(String),
+}
+
+impl std::fmt::Display for Unshown {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::NoMode(name) => write!(formatter, "{name} is connected but lists no mode"),
+            Self::NoCrtc(name) => {
+                write!(formatter, "{name} is connected but no free CRTC drives it")
+            }
+            Self::NoPlane(name) => write!(
+                formatter,
+                "{name} has no free primary plane that scans XRGB8888"
+            ),
+        }
+    }
+}
+
+/// The size of `connector`'s monitor in millimetres: the kernel's, which
+/// its table of quirks has corrected for monitors known to say centimetres
+/// or an aspect ratio there; the EDID's where the kernel says none; nought
+/// where neither does.
+#[must_use]
+pub fn size_millimetres(connector: &Connector) -> (u32, u32) {
+    let (across, down) = connector.size_millimetres;
+    if across > 0 && down > 0 {
+        return (across, down);
+    }
+    connector
+        .edid
+        .as_ref()
+        .and_then(|edid| edid.size_millimetres)
+        .unwrap_or_default()
+}
+
+/// The heads to show of `inventory`, the primary first -- the built-in
+/// panel, or the first monitor connected -- then the others in the
+/// device's order; and the connected monitors that cannot be shown, each
+/// with why.
+#[must_use]
+pub fn plan(inventory: &Inventory) -> (Vec<Head>, Vec<Unshown>) {
+    let mut unshown = Vec::new();
+    let mut order: Vec<usize> = Vec::new();
+    for (index, connector) in inventory.connectors.iter().enumerate() {
+        if !connector.connected {
+            continue;
+        }
+        if connector.modes.is_empty() {
+            unshown.push(Unshown::NoMode(connector.name.clone()));
+            continue;
+        }
+        order.push(index);
+    }
+    let built_in: Vec<bool> = order
+        .iter()
+        .map(|&index| inventory.connectors[index].built_in)
+        .collect();
+    if let Some(first) = monitor::primary(&built_in) {
+        let primary = order.remove(first);
+        order.insert(0, primary);
+    }
+    let crtcs = match_crtcs(inventory, &order);
+    let mut taken = vec![false; inventory.planes.len()];
+    let mut heads = Vec::new();
+    for (&connector, crtc) in order.iter().zip(crtcs) {
+        let found = &inventory.connectors[connector];
+        let Some(crtc) = crtc else {
+            unshown.push(Unshown::NoCrtc(found.name.clone()));
+            continue;
+        };
+        let Some(primary) = plane_for(inventory, &taken, crtc, PlaneKind::Primary) else {
+            unshown.push(Unshown::NoPlane(found.name.clone()));
+            continue;
+        };
+        taken[primary] = true;
+        let cursor = plane_for(inventory, &taken, crtc, PlaneKind::Cursor);
+        if let Some(cursor) = cursor {
+            taken[cursor] = true;
+        }
+        // Every connector here has a mode: those without were set aside.
+        let preferred = found.edid.as_ref().and_then(|edid| edid.preferred.as_ref());
+        let mode = monitor::choose_mode(&found.modes, preferred).unwrap_or_default();
+        let (across, down) = size_millimetres(found);
+        let size_millimetres = (across > 0 && down > 0).then_some((across, down));
+        heads.push(Head {
+            connector,
+            crtc,
+            primary,
+            cursor,
+            mode,
+            scale: monitor::choose_scale(found.modes[mode].size, size_millimetres, found.built_in),
+            identity: Identity::of(&found.name, found.edid.as_ref()),
+        });
+    }
+    (heads, unshown)
+}
+
+/// A CRTC for each connector of `order`, by its place, where one can be
+/// found: a maximum matching of connectors to the CRTCs their encoders can
+/// drive, earlier connectors served first, each trying its current CRTC
+/// before the others.
+fn match_crtcs(inventory: &Inventory, order: &[usize]) -> Vec<Option<usize>> {
+    let mut owner: Vec<Option<usize>> = vec![None; inventory.crtcs.len()];
+    for slot in 0..order.len() {
+        let mut seen = vec![false; inventory.crtcs.len()];
+        augment(inventory, order, slot, &mut owner, &mut seen);
+    }
+    let mut matched = vec![None; order.len()];
+    for (crtc, slot) in owner.iter().enumerate() {
+        if let Some(slot) = slot {
+            matched[*slot] = Some(crtc);
+        }
+    }
+    matched
+}
+
+/// Finds the connector at `slot` of `order` a CRTC: a free one it can be
+/// on if there is one, its current one first; else one taken from a
+/// connector that can move to another -- Kuhn's augmenting path, which
+/// leaves every connector that had a CRTC with one.
+fn augment(
+    inventory: &Inventory,
+    order: &[usize],
+    slot: usize,
+    owner: &mut [Option<usize>],
+    seen: &mut [bool],
+) -> bool {
+    let connector = &inventory.connectors[order[slot]];
+    let candidates: Vec<usize> = connector
+        .current
+        .into_iter()
+        .chain(0..owner.len())
+        .filter(|&crtc| crtc < owner.len() && can(connector.crtcs, crtc))
+        .collect();
+    if let Some(&free) = candidates.iter().find(|&&crtc| owner[crtc].is_none()) {
+        owner[free] = Some(slot);
+        return true;
+    }
+    for crtc in candidates {
+        if seen[crtc] {
+            continue;
+        }
+        seen[crtc] = true;
+        let moved = owner[crtc].is_some_and(|other| augment(inventory, order, other, owner, seen));
+        if moved {
+            owner[crtc] = Some(slot);
+            return true;
+        }
+    }
+    false
+}
+
+/// Whether `mask` names the CRTC at `crtc`: bit `n` for the `n`th, and
+/// none past the 32nd.
+fn can(mask: u32, crtc: usize) -> bool {
+    u32::try_from(crtc)
+        .ok()
+        .and_then(|bit| 1_u32.checked_shl(bit))
+        .is_some_and(|bit| mask & bit != 0)
+}
+
+/// A plane of `kind` not `taken` that can be on `crtc` -- one that scans
+/// the renderer's format, for a primary plane -- the one on it now first.
+fn plane_for(inventory: &Inventory, taken: &[bool], crtc: usize, kind: PlaneKind) -> Option<usize> {
+    let fits = |(index, plane): &(usize, &Plane)| {
+        !taken[*index]
+            && plane.kind == kind
+            && can(plane.crtcs, crtc)
+            && (kind != PlaneKind::Primary || plane.scans_renderer_format)
+    };
+    let planes = || inventory.planes.iter().enumerate().filter(fits);
+    planes()
+        .find(|(_, plane)| plane.current == Some(crtc))
+        .or_else(|| planes().next())
+        .map(|(index, _)| index)
+}
+
+/// An object a commit sets a property of, by its place in the device's
+/// lists.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Object {
+    /// A connector.
+    Connector(usize),
+    /// A CRTC.
+    Crtc(usize),
+    /// A plane.
+    Plane(usize),
+}
+
+/// A value a commit sets a property to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Value {
+    /// A number as it is.
+    Number(u64),
+    /// The CRTC at this place.
+    Crtc(usize),
+    /// The blob of the mode of the head at this place.
+    Mode(usize),
+    /// The framebuffer the head at this place shows.
+    Framebuffer(usize),
+}
+
+/// One property set by a commit.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Assignment {
+    /// Whose.
+    pub object: Object,
+    /// Its name, as the kernel names it.
+    pub property: &'static str,
+    /// What it is set to.
+    pub value: Value,
+}
+
+/// Whether the link of a monitor of `heads` failed, and the heads must be
+/// set anew though the plan is the same.
+#[must_use]
+pub fn link_failed(inventory: &Inventory, heads: &[Head]) -> bool {
+    heads
+        .iter()
+        .any(|head| inventory.connectors[head.connector].link_status == Some(true))
+}
+
+/// The properties of a mode set that shows `heads` of `inventory`, each
+/// head's mode of `sizes` (by the head's place), and turns everything else
+/// off.
+#[must_use]
+pub fn modeset(inventory: &Inventory, heads: &[Head], sizes: &[(u16, u16)]) -> Vec<Assignment> {
+    let mut set = Vec::new();
+    let mut put = |object, property, value| {
+        set.push(Assignment {
+            object,
+            property,
+            value,
+        });
+    };
+    let head_of = |find: &dyn Fn(&Head) -> bool| heads.iter().position(find);
+    for (connector, found) in inventory.connectors.iter().enumerate() {
+        let head = head_of(&|head| head.connector == connector);
+        let value = head.map_or(Value::Number(0), |head| Value::Crtc(heads[head].crtc));
+        put(Object::Connector(connector), "CRTC_ID", value);
+        if head.is_some() && found.link_status.is_some() {
+            // DRM_MODE_LINK_STATUS_GOOD: the link trained anew.
+            put(
+                Object::Connector(connector),
+                "link-status",
+                Value::Number(0),
+            );
+        }
+    }
+    for (crtc, found) in inventory.crtcs.iter().enumerate() {
+        let object = Object::Crtc(crtc);
+        let (mode, active) = head_of(&|head| head.crtc == crtc)
+            .map_or((Value::Number(0), 0), |head| (Value::Mode(head), 1));
+        put(object, "MODE_ID", mode);
+        put(object, "ACTIVE", Value::Number(active));
+        if found.variable_refresh {
+            put(object, "VRR_ENABLED", Value::Number(0));
+        }
+    }
+    for plane in 0..inventory.planes.len() {
+        let object = Object::Plane(plane);
+        let Some(head) = head_of(&|head| head.primary == plane) else {
+            put(object, "FB_ID", Value::Number(0));
+            put(object, "CRTC_ID", Value::Number(0));
+            continue;
+        };
+        let (width, height) = sizes.get(head).copied().unwrap_or_default();
+        let (width, height) = (u64::from(width), u64::from(height));
+        put(object, "FB_ID", Value::Framebuffer(head));
+        put(object, "CRTC_ID", Value::Crtc(heads[head].crtc));
+        for (property, value) in [
+            ("SRC_X", 0),
+            ("SRC_Y", 0),
+            // In 16.16 fixed point.
+            ("SRC_W", width << 16),
+            ("SRC_H", height << 16),
+            ("CRTC_X", 0),
+            ("CRTC_Y", 0),
+            ("CRTC_W", width),
+            ("CRTC_H", height),
+        ] {
+            put(object, property, Value::Number(value));
+        }
+    }
+    set
+}
+
+/// The properties of a flip of the head at `head`, whose primary plane is
+/// `primary`, to its newest framebuffer.
+#[must_use]
+pub fn flip(head: usize, primary: usize) -> Vec<Assignment> {
+    vec![Assignment {
+        object: Object::Plane(primary),
+        property: "FB_ID",
+        value: Value::Framebuffer(head),
+    }]
+}
+
+/// The number a framebuffer is known by in the commits: its ID.
+pub type FramebufferNumber = u64;
+
+/// The value `value` is set to, as the kernel takes it: a number as it
+/// is; the ID of the CRTC at its place among `crtcs`; the blob of the mode
+/// of the head at its place among `blobs`, nought for a head without one;
+/// and for a head's framebuffer, of `framebuffers` -- each head's flipping
+/// one and the one it shows --, the flipping one, which shows next, else
+/// the one shown, else nought.
+#[must_use]
+pub fn resolve(
+    value: Value,
+    crtcs: &[u64],
+    blobs: &[u64],
+    framebuffers: &[(Option<FramebufferNumber>, Option<FramebufferNumber>)],
+) -> u64 {
+    match value {
+        Value::Number(number) => number,
+        Value::Crtc(crtc) => crtcs.get(crtc).copied().unwrap_or_default(),
+        Value::Mode(head) => blobs.get(head).copied().unwrap_or_default(),
+        Value::Framebuffer(head) => framebuffers
+            .get(head)
+            .and_then(|&(flipping, shown)| flipping.or(shown))
+            .unwrap_or_default(),
+    }
+}
+
+/// What becomes of a head the plan shows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Carried {
+    /// It goes on being the head shown at this place: the same monitor on
+    /// the same connector and CRTC, in the same mode, its surface, its
+    /// picture and its serial kept.
+    Kept(usize),
+    /// It is new, under this serial.
+    New(u64),
+}
+
+/// Each head of `planned` -- a head and its mode -- carried over from
+/// `shown`: kept where one shown is it, each shown one kept at most once;
+/// new otherwise, numbered on from `last`. And the last serial given.
+#[must_use]
+pub fn carry<M: PartialEq>(
+    shown: &[(&Head, &M)],
+    planned: &[(&Head, &M)],
+    last: u64,
+) -> (Vec<Carried>, u64) {
+    let mut taken = vec![false; shown.len()];
+    let mut serial = last;
+    let mut carried = Vec::new();
+    for &(head, mode) in planned {
+        let same = shown.iter().enumerate().position(|(index, &(was, its))| {
+            !taken[index]
+                && was.connector == head.connector
+                && was.crtc == head.crtc
+                && its == mode
+                && was.identity == head.identity
+        });
+        carried.push(if let Some(index) = same {
+            taken[index] = true;
+            Carried::Kept(index)
+        } else {
+            serial += 1;
+            Carried::New(serial)
+        });
+    }
+    (carried, serial)
+}
+
+/// Whether `planned` -- each head and its mode -- is what is shown, head
+/// for head in the same order: nothing to set anew.
+#[must_use]
+pub fn unchanged<M: PartialEq>(shown: &[(&Head, &M)], planned: &[(&Head, &M)]) -> bool {
+    shown.len() == planned.len()
+        && shown
+            .iter()
+            .zip(planned)
+            .all(|((was, its), (head, mode))| was == head && its == mode)
+}
+
+/// How many of the first `count` heads a device takes, and those given up,
+/// each by its place with its refusal: `test` is asked for the first `n`,
+/// `n` from `count` down -- the last head given up at each refusal, the
+/// primary never --, until it takes them. A refusal `ends` says is no
+/// answer to the configuration -- the session is away -- and ends the
+/// asking, as does a refusal of the primary alone.
+///
+/// # Errors
+///
+/// The refusal that ended the asking.
+pub fn fit<E>(
+    count: usize,
+    mut test: impl FnMut(usize) -> Result<(), E>,
+    ends: impl Fn(&E) -> bool,
+) -> Result<(usize, Vec<(usize, E)>), E> {
+    let mut shown = count;
+    let mut given_up = Vec::new();
+    loop {
+        match test(shown) {
+            Ok(()) => return Ok((shown, given_up)),
+            Err(error) if shown > 1 && !ends(&error) => {
+                shown -= 1;
+                given_up.push((shown, error));
+            }
+            Err(error) => return Err(error),
+        }
+    }
+}
+
+/// The head whose flip is the commit numbered `number`, of the heads'
+/// commits waiting for theirs, each by its place; none where it is no
+/// head's -- one given up, or set anew since.
+#[must_use]
+pub fn flipped(waiting: &[Option<u64>], number: u64) -> Option<usize> {
+    waiting.iter().position(|&each| each == Some(number))
+}
+
+/// What the session learns of `connector`'s monitor shown as `planned` in
+/// a mode of `size` timed as `timing`, the head numbered `serial`: its
+/// name, what it is for a person -- `Built-in display` for a panel, its
+/// EDID's name otherwise --, its maker and model by the EDID -- the
+/// product's number where it names none, the connector's name and
+/// `Unknown` without one --, its size, mode and scale.
+#[must_use]
+pub fn describe(
+    connector: &Connector,
+    planned: &Head,
+    size: (u16, u16),
+    timing: &crate::timing::Timing,
+    serial: u64,
+) -> crate::session::Head {
+    let edid = connector.edid.as_ref();
+    let model = edid
+        .and_then(|edid| edid.name.clone())
+        .or_else(|| edid.map(|edid| format!("0x{:04x}", edid.product)))
+        .unwrap_or_else(|| connector.name.clone());
+    let description = if connector.built_in {
+        String::from("Built-in display")
+    } else {
+        model.clone()
+    };
+    crate::session::Head {
+        name: connector.name.clone(),
+        description,
+        make: edid.map_or_else(|| String::from("Unknown"), |edid| edid.manufacturer.clone()),
+        model,
+        size_millimetres: size_millimetres(connector),
+        size: atomos_graphics::Size {
+            width: u32::from(size.0),
+            height: u32::from(size.1),
+        },
+        refresh_millihertz: timing.refresh_millihertz(),
+        vblank_duration_us: timing.vblank_duration_us(),
+        scale: planned.scale,
+        serial,
+    }
+}
+
+/// The line said of a monitor that comes to be shown, `head`, a built-in
+/// panel where `built_in` says so: its name, maker and model, mode and
+/// scale.
+#[must_use]
+pub fn introduction(head: &crate::session::Head, built_in: bool) -> String {
+    format!(
+        "{}: {}{} {}, {}x{} at {}.{:03} Hz, scale {}",
+        head.name,
+        if built_in { "built-in display, " } else { "" },
+        head.make,
+        head.model,
+        head.size.width,
+        head.size.height,
+        head.refresh_millihertz / 1000,
+        head.refresh_millihertz % 1000,
+        head.scale
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use proptest::prelude::{any, prop, proptest};
+
+    use super::{
+        Assignment, Carried, Connector, Crtc, Inventory, Object, Plane, PlaneKind, Unshown, Value,
+        can, carry, describe, fit, flip, flipped, introduction, link_failed, match_crtcs, modeset,
+        plan, resolve, size_millimetres, unchanged,
+    };
+    use crate::monitor::edid::Edid;
+    use crate::monitor::{Candidate, Scale};
+
+    fn mode(width: u16, height: u16, preferred: bool) -> Candidate {
+        Candidate {
+            size: (width, height),
+            refresh_millihertz: 60_000,
+            preferred,
+            interlaced: false,
+        }
+    }
+
+    fn connector(name: &str, built_in: bool, crtcs: u32) -> Connector {
+        Connector {
+            name: name.to_owned(),
+            built_in,
+            connected: true,
+            size_millimetres: (0, 0),
+            edid: None,
+            modes: vec![mode(1280, 720, false), mode(1920, 1080, true)],
+            crtcs,
+            current: None,
+            link_status: None,
+        }
+    }
+
+    fn plane(kind: PlaneKind, crtcs: u32) -> Plane {
+        Plane {
+            kind,
+            crtcs,
+            scans_renderer_format: true,
+            current: None,
+        }
+    }
+
+    /// A laptop's device: three CRTCs, each with its primary and cursor
+    /// plane, an eDP panel and two external connectors, the panel listed
+    /// last.
+    fn laptop() -> Inventory {
+        let crtc = Crtc {
+            variable_refresh: true,
+        };
+        let mut planes = Vec::new();
+        for index in 0..3 {
+            planes.push(plane(PlaneKind::Primary, 1 << index));
+            planes.push(plane(PlaneKind::Overlay, 1 << index));
+            planes.push(plane(PlaneKind::Cursor, 1 << index));
+        }
+        let mut hdmi = connector("HDMI-A-1", false, 0b111);
+        hdmi.connected = false;
+        Inventory {
+            crtcs: vec![crtc; 3],
+            connectors: vec![
+                hdmi,
+                connector("DP-1", false, 0b111),
+                connector("eDP-1", true, 0b111),
+            ],
+            planes,
+        }
+    }
+
+    #[test]
+    fn the_built_in_panel_is_the_first_head_and_the_external_monitor_the_second() {
+        let (heads, unshown) = plan(&laptop());
+        assert_eq!(unshown, []);
+        let shown: Vec<(&str, usize, usize, Option<usize>, usize)> = heads
+            .iter()
+            .map(|head| {
+                (
+                    head.identity.connector.as_str(),
+                    head.crtc,
+                    head.primary,
+                    head.cursor,
+                    head.mode,
+                )
+            })
+            .collect();
+        // Each on the first free CRTC, with that CRTC's primary and cursor
+        // planes, in its preferred mode.
+        assert_eq!(
+            shown,
+            [("eDP-1", 0, 0, Some(2), 1), ("DP-1", 1, 3, Some(5), 1)]
+        );
+    }
+
+    #[test]
+    fn a_monitor_keeps_the_crtc_and_plane_it_is_shown_by() {
+        let mut inventory = laptop();
+        inventory.connectors[2].current = Some(2);
+        inventory.planes[6].current = Some(2);
+        let (heads, _) = plan(&inventory);
+        assert_eq!((heads[0].crtc, heads[0].primary), (2, 6));
+        assert_eq!(heads[1].crtc, 0);
+    }
+
+    #[test]
+    fn a_monitor_that_can_only_be_on_one_crtc_gets_it_from_one_that_can_move() {
+        // The panel is first and could take CRTC 0, which is all the
+        // external one can be on: the matching moves the panel to CRTC 1.
+        let mut inventory = laptop();
+        inventory.connectors[1].crtcs = 0b001;
+        inventory.connectors[2].crtcs = 0b011;
+        let (heads, unshown) = plan(&inventory);
+        assert_eq!(unshown, []);
+        let crtcs: Vec<(String, usize)> = heads
+            .iter()
+            .map(|head| (head.identity.connector.clone(), head.crtc))
+            .collect();
+        assert_eq!(
+            crtcs,
+            [(String::from("eDP-1"), 1), (String::from("DP-1"), 0)]
+        );
+    }
+
+    #[test]
+    fn what_cannot_be_shown_is_said_with_why() {
+        let mut inventory = laptop();
+        // One CRTC for three monitors; one monitor of no modes.
+        inventory.crtcs.truncate(1);
+        inventory.connectors[0].connected = true;
+        inventory.connectors[0].modes.clear();
+        let (heads, unshown) = plan(&inventory);
+        assert_eq!(heads.len(), 1);
+        assert_eq!(
+            unshown,
+            [
+                Unshown::NoMode(String::from("HDMI-A-1")),
+                Unshown::NoCrtc(String::from("DP-1")),
+            ]
+        );
+        // A CRTC whose primary plane cannot scan the renderer's format.
+        let mut inventory = laptop();
+        inventory.planes[0].scans_renderer_format = false;
+        let (heads, unshown) = plan(&inventory);
+        assert_eq!(heads.len(), 1);
+        assert_eq!(unshown, [Unshown::NoPlane(String::from("eDP-1"))]);
+        let said: Vec<String> = [
+            Unshown::NoMode(String::from("A")),
+            Unshown::NoCrtc(String::from("B")),
+            Unshown::NoPlane(String::from("C")),
+        ]
+        .iter()
+        .map(ToString::to_string)
+        .collect();
+        assert_eq!(
+            said,
+            [
+                "A is connected but lists no mode",
+                "B is connected but no free CRTC drives it",
+                "C has no free primary plane that scans XRGB8888",
+            ]
+        );
+    }
+
+    #[test]
+    fn without_a_panel_the_first_monitor_is_the_primary_and_a_cursor_plane_may_lack() {
+        let mut inventory = laptop();
+        inventory.connectors.truncate(2);
+        inventory.connectors[0].connected = true;
+        inventory
+            .planes
+            .retain(|plane| plane.kind != PlaneKind::Cursor);
+        let (heads, _) = plan(&inventory);
+        let names: Vec<&str> = heads
+            .iter()
+            .map(|head| head.identity.connector.as_str())
+            .collect();
+        assert_eq!(names, ["HDMI-A-1", "DP-1"]);
+        assert!(heads.iter().all(|head| head.cursor.is_none()));
+        assert_eq!(plan(&Inventory::default()), (Vec::new(), Vec::new()));
+    }
+
+    #[test]
+    fn the_scale_is_chosen_from_the_kernel_s_size_or_else_the_edid_s() {
+        let mut inventory = laptop();
+        let panel = &mut inventory.connectors[2];
+        panel.size_millimetres = (309, 174);
+        let (heads, _) = plan(&inventory);
+        assert_eq!(heads[0].scale.to_string(), "1.2");
+        // The kernel's size, quirks applied, comes before the EDID's.
+        inventory.connectors[2].edid = Some(Edid {
+            manufacturer: String::from("BOE"),
+            product: 1,
+            serial: Some(2),
+            serial_text: None,
+            name: None,
+            size_millimetres: Some((344, 194)),
+            preferred: None,
+        });
+        let (heads, _) = plan(&inventory);
+        assert_eq!(heads[0].scale.to_string(), "1.2");
+        assert_eq!(heads[0].identity.manufacturer.as_deref(), Some("BOE"));
+        assert_eq!(size_millimetres(&inventory.connectors[2]), (309, 174));
+        // The EDID's where the kernel says none.
+        inventory.connectors[2].size_millimetres = (0, 174);
+        let (heads, _) = plan(&inventory);
+        assert_eq!(heads[0].scale, Scale::ONE);
+        assert_eq!(size_millimetres(&inventory.connectors[2]), (344, 194));
+        inventory.connectors[2].edid = None;
+        assert_eq!(size_millimetres(&inventory.connectors[2]), (0, 0));
+    }
+
+    #[test]
+    fn a_mode_set_names_every_object_and_turns_off_what_no_head_shows() {
+        let inventory = laptop();
+        let (heads, _) = plan(&inventory);
+        let set = modeset(&inventory, &heads, &[(1920, 1080), (1920, 1080)]);
+        let of = |object| -> Vec<(&str, Value)> {
+            set.iter()
+                .filter(|assignment| assignment.object == object)
+                .map(|assignment| (assignment.property, assignment.value))
+                .collect()
+        };
+        assert_eq!(of(Object::Connector(0)), [("CRTC_ID", Value::Number(0))]);
+        assert_eq!(of(Object::Connector(1)), [("CRTC_ID", Value::Crtc(1))]);
+        assert_eq!(of(Object::Connector(2)), [("CRTC_ID", Value::Crtc(0))]);
+        assert_eq!(
+            of(Object::Crtc(0)),
+            [
+                ("MODE_ID", Value::Mode(0)),
+                ("ACTIVE", Value::Number(1)),
+                ("VRR_ENABLED", Value::Number(0)),
+            ]
+        );
+        assert_eq!(
+            of(Object::Crtc(2)),
+            [
+                ("MODE_ID", Value::Number(0)),
+                ("ACTIVE", Value::Number(0)),
+                ("VRR_ENABLED", Value::Number(0)),
+            ]
+        );
+        assert_eq!(
+            of(Object::Plane(3)),
+            [
+                ("FB_ID", Value::Framebuffer(1)),
+                ("CRTC_ID", Value::Crtc(1)),
+                ("SRC_X", Value::Number(0)),
+                ("SRC_Y", Value::Number(0)),
+                ("SRC_W", Value::Number(1920 << 16)),
+                ("SRC_H", Value::Number(1080 << 16)),
+                ("CRTC_X", Value::Number(0)),
+                ("CRTC_Y", Value::Number(0)),
+                ("CRTC_W", Value::Number(1920)),
+                ("CRTC_H", Value::Number(1080)),
+            ]
+        );
+        // The cursor and overlay planes, and the third CRTC's, are off.
+        for plane in [1, 2, 5, 6, 7, 8] {
+            assert_eq!(
+                of(Object::Plane(plane)),
+                [("FB_ID", Value::Number(0)), ("CRTC_ID", Value::Number(0))],
+                "{plane}"
+            );
+        }
+        // A CRTC without variable refresh is not told of it.
+        let mut fixed = inventory.clone();
+        fixed.crtcs[0].variable_refresh = false;
+        let set = modeset(&fixed, &heads, &[(1920, 1080), (1920, 1080)]);
+        assert!(!set.iter().any(|assignment| {
+            assignment.object == Object::Crtc(0) && assignment.property == "VRR_ENABLED"
+        }));
+    }
+
+    #[test]
+    fn a_failed_link_is_trained_anew_by_a_mode_set() {
+        let mut inventory = laptop();
+        let (heads, _) = plan(&inventory);
+        assert!(!link_failed(&inventory, &heads));
+        inventory.connectors[1].link_status = Some(true);
+        inventory.connectors[2].link_status = Some(false);
+        assert!(link_failed(&inventory, &heads));
+        let set = modeset(&inventory, &heads, &[(1920, 1080), (1920, 1080)]);
+        let links: Vec<(Object, Value)> = set
+            .iter()
+            .filter(|assignment| assignment.property == "link-status")
+            .map(|assignment| (assignment.object, assignment.value))
+            .collect();
+        assert_eq!(
+            links,
+            [
+                (Object::Connector(1), Value::Number(0)),
+                (Object::Connector(2), Value::Number(0)),
+            ]
+        );
+        // A connector no head shows is not trained.
+        inventory.connectors[0].link_status = Some(true);
+        let set = modeset(&inventory, &heads, &[(1920, 1080), (1920, 1080)]);
+        assert!(!set.iter().any(|assignment| {
+            assignment.object == Object::Connector(0) && assignment.property == "link-status"
+        }));
+    }
+
+    #[test]
+    fn a_flip_sets_the_primary_plane_s_framebuffer_alone() {
+        assert_eq!(
+            flip(1, 3),
+            [Assignment {
+                object: Object::Plane(3),
+                property: "FB_ID",
+                value: Value::Framebuffer(1),
+            }]
+        );
+    }
+
+    #[test]
+    fn a_mask_names_no_crtc_past_its_32nd() {
+        assert!(can(1 << 31, 31));
+        assert!(!can(u32::MAX, 32));
+        assert!(!can(u32::MAX, usize::MAX));
+        // A current CRTC past the device's list is passed over.
+        let mut inventory = laptop();
+        inventory.connectors[2].current = Some(40);
+        let (heads, _) = plan(&inventory);
+        assert_eq!(heads[0].crtc, 0);
+    }
+
+    #[test]
+    fn an_unshown_head_is_none_of_the_matching() {
+        let inventory = Inventory {
+            crtcs: vec![
+                Crtc {
+                    variable_refresh: false
+                };
+                1
+            ],
+            connectors: vec![connector("DP-1", false, 0b10)],
+            planes: Vec::new(),
+        };
+        assert_eq!(match_crtcs(&inventory, &[0]), [None]);
+    }
+
+    proptest! {
+        #[test]
+        fn every_crtc_and_plane_shows_one_head_at_most_and_each_head_can_be_on_its_crtc(
+            masks in prop::collection::vec((any::<bool>(), 0_u32..16, any::<bool>()), 0..6),
+            crtcs in 0_usize..5,
+            planes in prop::collection::vec((0_u8..3, 0_u32..16, any::<bool>()), 0..10),
+        ) {
+            let inventory = Inventory {
+                crtcs: vec![Crtc { variable_refresh: false }; crtcs],
+                connectors: masks
+                    .iter()
+                    .enumerate()
+                    .map(|(index, &(built_in, mask, connected))| Connector {
+                        connected,
+                        ..connector(&format!("DP-{index}"), built_in, mask)
+                    })
+                    .collect(),
+                planes: planes
+                    .iter()
+                    .map(|&(kind, mask, scans)| Plane {
+                        kind: [PlaneKind::Primary, PlaneKind::Cursor, PlaneKind::Overlay]
+                            [usize::from(kind)],
+                        crtcs: mask,
+                        scans_renderer_format: scans,
+                        current: None,
+                    })
+                    .collect(),
+            };
+            let (heads, unshown) = plan(&inventory);
+            let connected = masks.iter().filter(|(_, _, connected)| *connected).count();
+            assert_eq!(heads.len() + unshown.len(), connected);
+            for (index, head) in heads.iter().enumerate() {
+                assert!(head.crtc < crtcs);
+                assert_ne!(inventory.connectors[head.connector].crtcs & (1 << head.crtc), 0);
+                assert_ne!(inventory.planes[head.primary].crtcs & (1 << head.crtc), 0);
+                for other in &heads[index + 1..] {
+                    assert_ne!(head.crtc, other.crtc);
+                    assert_ne!(head.primary, other.primary);
+                    assert!(head.cursor.is_none() || head.cursor != other.cursor);
+                }
+            }
+            // The first connected panel, where it is shown, is the first
+            // head.
+            let panel = masks.iter().position(|&(built_in, _, connected)| built_in && connected);
+            if let Some(panel) = panel.filter(|&panel| heads.iter().any(|head| head.connector == panel)) {
+                assert_eq!(heads[0].connector, panel);
+            }
+        }
+    }
+
+    #[test]
+    fn a_value_is_resolved_and_a_head_s_flipping_framebuffer_shows_before_its_shown_one() {
+        let crtcs = [61, 62];
+        let blobs = [301];
+        let framebuffers = [(Some(91), Some(90)), (None, Some(80)), (None, None)];
+        let value = |value| resolve(value, &crtcs, &blobs, &framebuffers);
+        assert_eq!(value(Value::Number(7)), 7);
+        assert_eq!(value(Value::Crtc(1)), 62);
+        assert_eq!(value(Value::Mode(0)), 301);
+        // A head without a blob, a CRTC or a head the lists do not have.
+        assert_eq!(value(Value::Mode(1)), 0);
+        assert_eq!(value(Value::Crtc(5)), 0);
+        assert_eq!(value(Value::Framebuffer(0)), 91, "the flipping one first");
+        assert_eq!(value(Value::Framebuffer(1)), 80, "else the one shown");
+        assert_eq!(value(Value::Framebuffer(2)), 0);
+        assert_eq!(value(Value::Framebuffer(9)), 0);
+    }
+
+    #[test]
+    fn a_head_shown_is_kept_once_where_monitor_connector_crtc_and_mode_stay() {
+        let (heads, _) = plan(&laptop());
+        let (panel, external) = (&heads[0], &heads[1]);
+        let shown = [(panel, &1_u32), (external, &2_u32)];
+        // The same: both kept, nothing numbered.
+        let (carried, last) = carry(&shown, &shown, 10);
+        assert_eq!(carried, [Carried::Kept(0), Carried::Kept(1)]);
+        assert_eq!(last, 10);
+        assert!(unchanged(&shown, &shown));
+        // The external in another mode, and the order turned: the panel kept
+        // where it is, the external new under the next serial.
+        let planned = [(external, &3_u32), (panel, &1_u32)];
+        let (carried, last) = carry(&shown, &planned, 10);
+        assert_eq!(carried, [Carried::New(11), Carried::Kept(0)]);
+        assert_eq!(last, 11);
+        assert!(!unchanged(&shown, &planned));
+        assert!(!unchanged(&shown, &[(external, &2_u32), (panel, &1_u32)]));
+        assert!(!unchanged(&shown, &shown[..1]));
+        // Another CRTC, or another monitor on the connector: new.
+        let mut moved = panel.clone();
+        moved.crtc = 1;
+        let mut other = panel.clone();
+        other.identity.serial = Some(String::from("another"));
+        let (carried, last) = carry(&shown, &[(&moved, &1), (&other, &1)], 0);
+        assert_eq!(carried, [Carried::New(1), Carried::New(2)]);
+        assert_eq!(last, 2);
+        // A head shown is kept once, though two planned are it.
+        let (carried, _) = carry(&shown, &[(panel, &1), (panel, &1)], 0);
+        assert_eq!(carried, [Carried::Kept(0), Carried::New(1)]);
+    }
+
+    #[test]
+    fn heads_are_given_up_from_the_last_until_the_device_takes_the_rest() {
+        // The device takes two of four.
+        let mut asked = Vec::new();
+        let fitted = fit(
+            4,
+            |count| {
+                asked.push(count);
+                if count <= 2 { Ok(()) } else { Err(count) }
+            },
+            |_| false,
+        );
+        assert_eq!(fitted, Ok((2, vec![(3, 4), (2, 3)])));
+        assert_eq!(asked, [4, 3, 2]);
+        // All taken at once: none given up.
+        assert_eq!(
+            fit(2, |_| Ok::<(), ()>(()), |()| false),
+            Ok((2, Vec::new()))
+        );
+        // The primary is never given up: its refusal ends the asking.
+        assert_eq!(fit(3, Err, |_| false), Err(1));
+        // A refusal that is no answer to the configuration -- the session
+        // away -- ends it at once, the heads all kept.
+        let mut tried = 0;
+        assert_eq!(
+            fit(
+                3,
+                |count| {
+                    tried += 1;
+                    Err(count)
+                },
+                |&refusal| refusal == 3
+            ),
+            Err(3)
+        );
+        assert_eq!(tried, 1);
+    }
+
+    #[test]
+    fn a_flip_is_its_own_commit_s_and_of_no_head_that_took_its_crtc_since() {
+        let waiting = [None, Some(17), Some(18)];
+        assert_eq!(flipped(&waiting, 17), Some(1));
+        assert_eq!(flipped(&waiting, 18), Some(2));
+        // A head given up, or a commit before a mode set: no head's.
+        assert_eq!(flipped(&waiting, 16), None);
+        assert_eq!(flipped(&[], 1), None);
+    }
+
+    #[test]
+    fn a_monitor_is_described_by_its_edid_or_else_by_its_connector() {
+        let inventory = laptop();
+        let (heads, _) = plan(&inventory);
+        let timing = crate::timing::Timing {
+            clock_khz: 148_500,
+            htotal: 2200,
+            vdisplay: 1080,
+            vtotal: 1125,
+            double_scan: false,
+            interlace: false,
+            vscan: 0,
+        };
+        let mut panel = inventory.connectors[heads[0].connector].clone();
+        panel.size_millimetres = (309, 174);
+        let described = describe(&panel, &heads[0], (1920, 1080), &timing, 5);
+        assert_eq!(described.name, "eDP-1");
+        assert_eq!(described.description, "Built-in display");
+        assert_eq!(
+            (described.make.as_str(), described.model.as_str()),
+            ("Unknown", "eDP-1")
+        );
+        assert_eq!(described.size_millimetres, (309, 174));
+        assert_eq!((described.size.width, described.size.height), (1920, 1080));
+        assert_eq!(described.refresh_millihertz, 60_000);
+        assert_eq!(described.serial, 5);
+        assert_eq!(
+            introduction(&described, true),
+            "eDP-1: built-in display, Unknown eDP-1, 1920x1080 at 60.000 Hz, scale 1"
+        );
+        // A desk monitor by its EDID: its name, or its product's number.
+        let mut monitor = inventory.connectors[heads[1].connector].clone();
+        let mut edid = Edid {
+            manufacturer: String::from("DEL"),
+            product: 0xa0b1,
+            serial: None,
+            serial_text: None,
+            name: Some(String::from("DELL U2720Q")),
+            size_millimetres: None,
+            preferred: None,
+        };
+        monitor.edid = Some(edid.clone());
+        let described = describe(&monitor, &heads[1], (3840, 2160), &timing, 6);
+        assert_eq!(described.description, "DELL U2720Q");
+        assert_eq!(
+            (described.make.as_str(), described.model.as_str()),
+            ("DEL", "DELL U2720Q")
+        );
+        assert_eq!(
+            introduction(&described, false),
+            format!(
+                "{}: DEL DELL U2720Q, 3840x2160 at 60.000 Hz, scale {}",
+                monitor.name, described.scale
+            )
+        );
+        edid.name = None;
+        monitor.edid = Some(edid);
+        let described = describe(&monitor, &heads[1], (3840, 2160), &timing, 6);
+        assert_eq!(described.model, "0xa0b1");
+        assert_eq!(described.description, "0xa0b1");
+    }
+}

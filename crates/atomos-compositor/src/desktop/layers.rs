@@ -110,8 +110,9 @@ impl Desktop {
     /// its place where that changed, a surface given no room closed, and
     /// the work area left for windows recomputed.
     pub(super) fn arrange_layers(&mut self) {
-        let mode = self.output.state().mode.size;
-        let output = Size::new(mode.width, mode.height);
+        // The shell's parts are on the primary output, whose corner is the
+        // logical space's origin (`crate::session`'s layout).
+        let output = self.output_rect().size;
         // A surface given no place is closed, and so leaves the
         // arrangement, which is made again without it: the zone the
         // arrangement held for it is the windows' again. Each pass closes

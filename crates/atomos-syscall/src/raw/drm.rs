@@ -61,18 +61,34 @@ pub(crate) const fn write(number: libc::Ioctl, size: usize) -> libc::Ioctl {
 pub(crate) const GEM_CLOSE: libc::Ioctl = write(0x09, size_of::<GemClose>());
 /// `DRM_IOCTL_PRIME_FD_TO_HANDLE`.
 pub(crate) const PRIME_FD_TO_HANDLE: libc::Ioctl = read_write(0x2E, size_of::<PrimeHandle>());
+/// `DRM_IOCTL_SET_CLIENT_CAP`.
+pub(crate) const SET_CLIENT_CAP: libc::Ioctl = write(0x0D, size_of::<SetClientCap>());
 /// `DRM_IOCTL_MODE_GETRESOURCES`.
 pub(crate) const GET_RESOURCES: libc::Ioctl = read_write(0xA0, size_of::<CardResources>());
-/// `DRM_IOCTL_MODE_SETCRTC`.
-pub(crate) const SET_CRTC: libc::Ioctl = read_write(0xA2, size_of::<SetCrtc>());
 /// `DRM_IOCTL_MODE_GETENCODER`.
 pub(crate) const GET_ENCODER: libc::Ioctl = read_write(0xA6, size_of::<GetEncoder>());
 /// `DRM_IOCTL_MODE_GETCONNECTOR`.
 pub(crate) const GET_CONNECTOR: libc::Ioctl = read_write(0xA7, size_of::<GetConnector>());
 /// `DRM_IOCTL_MODE_RMFB`, defined with an `unsigned int`.
 pub(crate) const REMOVE_FRAMEBUFFER: libc::Ioctl = read_write(0xAF, size_of::<libc::c_uint>());
-/// `DRM_IOCTL_MODE_PAGE_FLIP`.
-pub(crate) const PAGE_FLIP: libc::Ioctl = read_write(0xB0, size_of::<CrtcPageFlip>());
+/// `DRM_IOCTL_MODE_GETPROPERTY`.
+pub(crate) const GET_PROPERTY: libc::Ioctl = read_write(0xAA, size_of::<GetProperty>());
+/// `DRM_IOCTL_MODE_GETPROPBLOB`.
+pub(crate) const GET_BLOB: libc::Ioctl = read_write(0xAC, size_of::<GetBlob>());
+/// `DRM_IOCTL_MODE_GETPLANERESOURCES`.
+pub(crate) const GET_PLANE_RESOURCES: libc::Ioctl =
+    read_write(0xB5, size_of::<GetPlaneResources>());
+/// `DRM_IOCTL_MODE_GETPLANE`.
+pub(crate) const GET_PLANE: libc::Ioctl = read_write(0xB6, size_of::<GetPlane>());
+/// `DRM_IOCTL_MODE_OBJ_GETPROPERTIES`.
+pub(crate) const GET_OBJECT_PROPERTIES: libc::Ioctl =
+    read_write(0xB9, size_of::<GetObjectProperties>());
+/// `DRM_IOCTL_MODE_ATOMIC`.
+pub(crate) const ATOMIC: libc::Ioctl = read_write(0xBC, size_of::<Atomic>());
+/// `DRM_IOCTL_MODE_CREATEPROPBLOB`.
+pub(crate) const CREATE_BLOB: libc::Ioctl = read_write(0xBD, size_of::<CreateBlob>());
+/// `DRM_IOCTL_MODE_DESTROYPROPBLOB`.
+pub(crate) const DESTROY_BLOB: libc::Ioctl = read_write(0xBE, size_of::<DestroyBlob>());
 /// `DRM_IOCTL_MODE_ADDFB2`.
 pub(crate) const ADD_FRAMEBUFFER: libc::Ioctl = read_write(0xB8, size_of::<FramebufferCommand>());
 /// `DRM_IOCTL_MODE_CREATE_DUMB`: the tests' buffers, which a device without
@@ -82,9 +98,6 @@ pub(crate) const CREATE_DUMB: libc::Ioctl = read_write(0xB2, size_of::<CreateDum
 /// `DRM_IOCTL_MODE_DESTROY_DUMB`.
 #[cfg(test)]
 pub(crate) const DESTROY_DUMB: libc::Ioctl = read_write(0xB4, size_of::<DestroyDumb>());
-
-/// `DRM_MODE_PAGE_FLIP_EVENT`: the flip's completion is sent as an event.
-pub(crate) const PAGE_FLIP_EVENT: u32 = 0x01;
 
 /// `struct drm_mode_modeinfo`: a display mode, as the kernel lists it and is
 /// handed it back.
@@ -124,21 +137,6 @@ pub(crate) struct CardResources {
     pub(crate) max_width: u32,
     pub(crate) min_height: u32,
     pub(crate) max_height: u32,
-}
-
-/// `struct drm_mode_crtc`.
-#[repr(C)]
-#[derive(Debug, Default)]
-pub(crate) struct SetCrtc {
-    pub(crate) set_connectors_ptr: u64,
-    pub(crate) count_connectors: u32,
-    pub(crate) crtc_id: u32,
-    pub(crate) fb_id: u32,
-    pub(crate) x: u32,
-    pub(crate) y: u32,
-    pub(crate) gamma_size: u32,
-    pub(crate) mode_valid: u32,
-    pub(crate) mode: ModeInfo,
 }
 
 /// `struct drm_mode_get_encoder`.
@@ -189,14 +187,104 @@ pub(crate) struct FramebufferCommand {
     pub(crate) modifier: [u64; 4],
 }
 
-/// `struct drm_mode_crtc_page_flip`.
+/// `struct drm_set_client_cap`.
 #[repr(C)]
 #[derive(Debug, Default)]
-pub(crate) struct CrtcPageFlip {
+pub(crate) struct SetClientCap {
+    pub(crate) capability: u64,
+    pub(crate) value: u64,
+}
+
+/// `struct drm_mode_get_plane_res`.
+#[repr(C)]
+#[derive(Debug, Default)]
+pub(crate) struct GetPlaneResources {
+    pub(crate) plane_id_ptr: u64,
+    pub(crate) count_planes: u32,
+}
+
+/// `struct drm_mode_get_plane`.
+#[repr(C)]
+#[derive(Debug, Default)]
+pub(crate) struct GetPlane {
+    pub(crate) plane_id: u32,
     pub(crate) crtc_id: u32,
     pub(crate) fb_id: u32,
+    pub(crate) possible_crtcs: u32,
+    pub(crate) gamma_size: u32,
+    pub(crate) count_format_types: u32,
+    pub(crate) format_type_ptr: u64,
+}
+
+/// `struct drm_mode_obj_get_properties`.
+#[repr(C)]
+#[derive(Debug, Default)]
+pub(crate) struct GetObjectProperties {
+    pub(crate) props_ptr: u64,
+    pub(crate) prop_values_ptr: u64,
+    pub(crate) count_props: u32,
+    pub(crate) obj_id: u32,
+    pub(crate) obj_type: u32,
+}
+
+/// `struct drm_mode_get_property`.
+#[repr(C)]
+#[derive(Debug, Default)]
+pub(crate) struct GetProperty {
+    pub(crate) values_ptr: u64,
+    pub(crate) enum_blob_ptr: u64,
+    pub(crate) prop_id: u32,
     pub(crate) flags: u32,
-    pub(crate) reserved: u32,
+    pub(crate) name: [u8; 32],
+    pub(crate) count_values: u32,
+    pub(crate) count_enum_blobs: u32,
+}
+
+/// `struct drm_mode_property_enum`: one value an enumerated property may
+/// take, and its name.
+#[repr(C)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub(crate) struct PropertyEnum {
+    pub(crate) value: u64,
+    pub(crate) name: [u8; 32],
+}
+
+/// `struct drm_mode_get_blob`.
+#[repr(C)]
+#[derive(Debug, Default)]
+pub(crate) struct GetBlob {
+    pub(crate) blob_id: u32,
+    pub(crate) length: u32,
+    pub(crate) data: u64,
+}
+
+/// `struct drm_mode_create_blob`.
+#[repr(C)]
+#[derive(Debug, Default)]
+pub(crate) struct CreateBlob {
+    pub(crate) data: u64,
+    pub(crate) length: u32,
+    pub(crate) blob_id: u32,
+}
+
+/// `struct drm_mode_destroy_blob`.
+#[repr(C)]
+#[derive(Debug, Default)]
+pub(crate) struct DestroyBlob {
+    pub(crate) blob_id: u32,
+}
+
+/// `struct drm_mode_atomic`.
+#[repr(C)]
+#[derive(Debug, Default)]
+pub(crate) struct Atomic {
+    pub(crate) flags: u32,
+    pub(crate) count_objs: u32,
+    pub(crate) objs_ptr: u64,
+    pub(crate) count_props_ptr: u64,
+    pub(crate) props_ptr: u64,
+    pub(crate) prop_values_ptr: u64,
+    pub(crate) reserved: u64,
     pub(crate) user_data: u64,
 }
 
@@ -344,43 +432,6 @@ pub(crate) fn get_encoder(card: BorrowedFd<'_>, request: &mut GetEncoder) -> Res
         .map(drop)
 }
 
-/// The `struct drm_mode_crtc` that sets `crtc` to show `framebuffer` from
-/// its top left corner in `mode`, on `connectors`: their array's address
-/// and count from the one slice (SC-7).
-fn crtc_request(
-    crtc: u32,
-    framebuffer: u32,
-    connectors: &[u32],
-    mode: &ModeInfo,
-) -> Result<SetCrtc, Errno> {
-    Ok(SetCrtc {
-        set_connectors_ptr: address(connectors),
-        count_connectors: count(connectors)?,
-        crtc_id: crtc,
-        fb_id: framebuffer,
-        mode_valid: 1,
-        mode: *mode,
-        ..SetCrtc::default()
-    })
-}
-
-/// `ioctl(DRM_IOCTL_MODE_SETCRTC)`: `crtc` shows `framebuffer` from its
-/// top left corner in `mode`, on `connectors`.
-pub(crate) fn set_crtc(
-    card: BorrowedFd<'_>,
-    crtc: u32,
-    framebuffer: u32,
-    connectors: &[u32],
-    mode: &ModeInfo,
-) -> Result<(), Errno> {
-    let mut request = crtc_request(crtc, framebuffer, connectors, mode)?;
-    // SAFETY: SC-2; SC-4 -- a `struct drm_mode_crtc`, borrowed for the call;
-    // SC-7 -- `SET_CRTC` is defined with it, and the connectors' address is
-    // a slice of IDs beside its count, borrowed for the call, which the
-    // kernel only reads.
-    checked(unsafe { libc::ioctl(card.as_raw_fd(), SET_CRTC, &raw mut request) }).map(drop)
-}
-
 /// `ioctl(DRM_IOCTL_MODE_ADDFB2)`: the framebuffer `request` describes,
 /// whose ID it says after it.
 pub(crate) fn add_framebuffer(
@@ -408,19 +459,342 @@ pub(crate) fn remove_framebuffer(card: BorrowedFd<'_>, framebuffer: u32) -> Resu
     checked(unsafe { libc::ioctl(card.as_raw_fd(), REMOVE_FRAMEBUFFER, &raw mut id) }).map(drop)
 }
 
-/// `ioctl(DRM_IOCTL_MODE_PAGE_FLIP)` with `DRM_MODE_PAGE_FLIP_EVENT`:
-/// `crtc` shows `framebuffer` from its next vertical blank on, and the
-/// kernel sends an event when it does.
-pub(crate) fn page_flip(card: BorrowedFd<'_>, crtc: u32, framebuffer: u32) -> Result<(), Errno> {
-    let mut request = CrtcPageFlip {
-        crtc_id: crtc,
-        fb_id: framebuffer,
-        flags: PAGE_FLIP_EVENT,
-        ..CrtcPageFlip::default()
-    };
-    // SAFETY: SC-2; SC-4 -- a `struct drm_mode_crtc_page_flip` of integers,
-    // borrowed for the call; SC-7, the request it is defined with.
-    checked(unsafe { libc::ioctl(card.as_raw_fd(), PAGE_FLIP, &raw mut request) }).map(drop)
+/// `ioctl(DRM_IOCTL_SET_CLIENT_CAP)`: the open of the device told that its
+/// program understands `capability`, set to `value`.
+pub(crate) fn set_client_cap(
+    card: BorrowedFd<'_>,
+    capability: u64,
+    value: u64,
+) -> Result<(), Errno> {
+    let mut request = SetClientCap { capability, value };
+    // SAFETY: SC-2; SC-4 -- a `struct drm_set_client_cap` of two integers,
+    // borrowed for the call, which the kernel only reads; SC-7, the request
+    // it is defined with.
+    checked(unsafe { libc::ioctl(card.as_raw_fd(), SET_CLIENT_CAP, &raw mut request) }).map(drop)
+}
+
+/// The `struct drm_mode_get_plane_res` that asks for `planes`: the
+/// array's address and count from its one slice (SC-7).
+fn plane_resources_request(planes: &mut [u32]) -> Result<GetPlaneResources, Errno> {
+    Ok(GetPlaneResources {
+        plane_id_ptr: address_mut(planes),
+        count_planes: count(planes)?,
+    })
+}
+
+/// `ioctl(DRM_IOCTL_MODE_GETPLANERESOURCES)`: the device's planes, as many
+/// as `planes` holds; `request` says after it how many there are.
+pub(crate) fn get_plane_resources(
+    card: BorrowedFd<'_>,
+    request: &mut GetPlaneResources,
+    planes: &mut [u32],
+) -> Result<(), Errno> {
+    *request = plane_resources_request(planes)?;
+    // SAFETY: SC-2; SC-4 -- a `struct drm_mode_get_plane_res`, borrowed for
+    // the call; SC-7 -- `GET_PLANE_RESOURCES` is defined with it, and the
+    // planes' address is the slice beside its count, borrowed mutably for
+    // the call; the kernel writes IDs one by one, never more than the count
+    // holds (`drm_mode_getplane_res`), `u32`s of which any bytes are a
+    // value.
+    checked(unsafe {
+        libc::ioctl(
+            card.as_raw_fd(),
+            GET_PLANE_RESOURCES,
+            std::ptr::from_mut(request),
+        )
+    })
+    .map(drop)
+}
+
+/// The `struct drm_mode_get_plane` that asks for the plane `plane` and its
+/// `formats`: the array's address and count from its one slice (SC-7).
+fn plane_request(plane: u32, formats: &mut [u32]) -> Result<GetPlane, Errno> {
+    Ok(GetPlane {
+        plane_id: plane,
+        count_format_types: count(formats)?,
+        format_type_ptr: address_mut(formats),
+        ..GetPlane::default()
+    })
+}
+
+/// `ioctl(DRM_IOCTL_MODE_GETPLANE)`: the plane `plane`, its formats written
+/// where `formats` holds them all; `request` says after it how many there
+/// are, the CRTC and framebuffer it shows, and the mask of the CRTCs it can
+/// be on.
+pub(crate) fn get_plane(
+    card: BorrowedFd<'_>,
+    plane: u32,
+    request: &mut GetPlane,
+    formats: &mut [u32],
+) -> Result<(), Errno> {
+    *request = plane_request(plane, formats)?;
+    // SAFETY: SC-2; SC-4 -- a `struct drm_mode_get_plane`, borrowed for the
+    // call; SC-7 -- `GET_PLANE` is defined with it, and the formats' address
+    // is the slice beside its count, borrowed mutably for the call; the
+    // kernel copies the formats only where the count holds them all,
+    // `u32`s of which any bytes are a value.
+    checked(unsafe { libc::ioctl(card.as_raw_fd(), GET_PLANE, std::ptr::from_mut(request)) })
+        .map(drop)
+}
+
+/// The `struct drm_mode_obj_get_properties` that asks for the properties
+/// of the object `object` of type `kind` and their values: both arrays'
+/// addresses from their slices, which must be as long as each other for
+/// the one count (SC-7), [`Errno::INVAL`] otherwise.
+fn object_properties_request(
+    object: u32,
+    kind: u32,
+    properties: &mut [u32],
+    values: &mut [u64],
+) -> Result<GetObjectProperties, Errno> {
+    if properties.len() != values.len() {
+        return Err(Errno::INVAL);
+    }
+    Ok(GetObjectProperties {
+        props_ptr: address_mut(properties),
+        prop_values_ptr: address_mut(values),
+        count_props: count(properties)?,
+        obj_id: object,
+        obj_type: kind,
+    })
+}
+
+/// `ioctl(DRM_IOCTL_MODE_OBJ_GETPROPERTIES)`: the properties of the object
+/// `object` of type `kind` and their values, each pair written where the
+/// slices hold them all; `request` says after it how many there are.
+///
+/// The kernel is told one count for both slices, so they must be as long
+/// as each other: [`Errno::INVAL`] otherwise, before any call.
+pub(crate) fn get_object_properties(
+    card: BorrowedFd<'_>,
+    object: u32,
+    kind: u32,
+    request: &mut GetObjectProperties,
+    properties: &mut [u32],
+    values: &mut [u64],
+) -> Result<(), Errno> {
+    *request = object_properties_request(object, kind, properties, values)?;
+    // SAFETY: SC-2; SC-4 -- a `struct drm_mode_obj_get_properties`, borrowed
+    // for the call; SC-7 -- `GET_OBJECT_PROPERTIES` is defined with it, and
+    // both addresses are slices of the one count, checked above, borrowed
+    // mutably for the call; the kernel writes at most that count of IDs and
+    // of values, integers of which any bytes are a value.
+    checked(unsafe {
+        libc::ioctl(
+            card.as_raw_fd(),
+            GET_OBJECT_PROPERTIES,
+            std::ptr::from_mut(request),
+        )
+    })
+    .map(drop)
+}
+
+/// The `struct drm_mode_get_property` that asks for the property
+/// `property`, its `values` and its enumeration's `enums`: each array's
+/// address and count from its one slice (SC-7).
+fn property_request(
+    property: u32,
+    values: &mut [u64],
+    enums: &mut [PropertyEnum],
+) -> Result<GetProperty, Errno> {
+    Ok(GetProperty {
+        values_ptr: address_mut(values),
+        enum_blob_ptr: address_mut(enums),
+        prop_id: property,
+        count_values: count(values)?,
+        count_enum_blobs: count(enums)?,
+        ..GetProperty::default()
+    })
+}
+
+/// `ioctl(DRM_IOCTL_MODE_GETPROPERTY)`: the property `property` -- its
+/// name and flags -- and, where each slice holds the whole list, its
+/// values and its enumeration's names; `request` says after it how many
+/// there are of each.
+pub(crate) fn get_property(
+    card: BorrowedFd<'_>,
+    property: u32,
+    request: &mut GetProperty,
+    values: &mut [u64],
+    enums: &mut [PropertyEnum],
+) -> Result<(), Errno> {
+    *request = property_request(property, values, enums)?;
+    // SAFETY: SC-2; SC-4 -- a `struct drm_mode_get_property`, borrowed for
+    // the call; SC-7 -- `GET_PROPERTY` is defined with it, the values'
+    // address is a slice of `__u64` and the enumeration's one of `struct
+    // drm_mode_property_enum`, each beside its count and borrowed mutably
+    // for the call; the kernel copies a list only where its count holds the
+    // whole of it, integers and bytes of which any are a value.
+    checked(unsafe { libc::ioctl(card.as_raw_fd(), GET_PROPERTY, std::ptr::from_mut(request)) })
+        .map(drop)
+}
+
+/// The `struct drm_mode_get_blob` that asks for the bytes of the blob
+/// `blob` into `data`: its address and length from the one slice (SC-7).
+fn blob_request(blob: u32, data: &mut [u8]) -> Result<GetBlob, Errno> {
+    Ok(GetBlob {
+        blob_id: blob,
+        length: count(data)?,
+        data: address_mut(data),
+    })
+}
+
+/// `ioctl(DRM_IOCTL_MODE_GETPROPBLOB)`: the bytes of the blob `blob`,
+/// written where `data` holds them all; `request` says after it how many
+/// there are.
+pub(crate) fn get_blob(
+    card: BorrowedFd<'_>,
+    blob: u32,
+    request: &mut GetBlob,
+    data: &mut [u8],
+) -> Result<(), Errno> {
+    *request = blob_request(blob, data)?;
+    // SAFETY: SC-2; SC-4 -- a `struct drm_mode_get_blob`, borrowed for the
+    // call; SC-7 -- `GET_BLOB` is defined with it, and the data's address is
+    // the slice beside its length, borrowed mutably for the call; the kernel
+    // copies the blob's bytes only where the length is the blob's exactly,
+    // so never past the slice.
+    checked(unsafe { libc::ioctl(card.as_raw_fd(), GET_BLOB, std::ptr::from_mut(request)) })
+        .map(drop)
+}
+
+/// The `struct drm_mode_create_blob` of the bytes of `mode`: its address
+/// and its own size (SC-7).
+fn mode_blob_request(mode: &ModeInfo) -> Result<CreateBlob, Errno> {
+    Ok(CreateBlob {
+        data: std::ptr::from_ref(mode).expose_provenance() as u64,
+        length: u32::try_from(size_of::<ModeInfo>()).map_err(|_| Errno::INVAL)?,
+        blob_id: 0,
+    })
+}
+
+/// `ioctl(DRM_IOCTL_MODE_CREATEPROPBLOB)` of the bytes of `mode`: a blob a
+/// CRTC's `MODE_ID` names, its ID written into `request`.
+pub(crate) fn create_mode_blob(
+    card: BorrowedFd<'_>,
+    mode: &ModeInfo,
+    request: &mut CreateBlob,
+) -> Result<(), Errno> {
+    *request = mode_blob_request(mode)?;
+    // SAFETY: SC-2; SC-4 -- a `struct drm_mode_create_blob`, borrowed for the
+    // call and read after it; SC-7 -- `CREATE_BLOB` is defined with it, and
+    // its data is `mode`, a `struct drm_mode_modeinfo` borrowed for the call
+    // with its own size as the length, which the kernel only reads.
+    checked(unsafe { libc::ioctl(card.as_raw_fd(), CREATE_BLOB, std::ptr::from_mut(request)) })
+        .map(drop)
+}
+
+/// `ioctl(DRM_IOCTL_MODE_DESTROYPROPBLOB)`.
+pub(crate) fn destroy_blob(card: BorrowedFd<'_>, blob: u32) -> Result<(), Errno> {
+    let mut request = DestroyBlob { blob_id: blob };
+    // SAFETY: SC-2; SC-4 -- a `struct drm_mode_destroy_blob`, one integer;
+    // SC-7, the request it is defined with.
+    checked(unsafe { libc::ioctl(card.as_raw_fd(), DESTROY_BLOB, &raw mut request) }).map(drop)
+}
+
+/// The `struct drm_mode_atomic` with `flags` and `user_data` of `arrays` --
+/// the objects, each one's count of properties, and the properties and
+/// their values -- each array's address from its slice (SC-7), where the
+/// slices agree as [`atomic`] says, [`Errno::INVAL`] otherwise.
+fn atomic_request(
+    flags: u32,
+    user_data: u64,
+    arrays: (&[u32], &[u32], &[u32], &[u64]),
+) -> Result<Atomic, Errno> {
+    let (objects, counts, properties, values) = arrays;
+    let pairs = counts.iter().try_fold(0_usize, |sum, &count| {
+        sum.checked_add(usize::try_from(count).ok()?)
+    });
+    if counts.len() != objects.len()
+        || pairs != Some(properties.len())
+        || properties.len() != values.len()
+    {
+        return Err(Errno::INVAL);
+    }
+    Ok(Atomic {
+        flags,
+        count_objs: count(objects)?,
+        objs_ptr: address(objects),
+        count_props_ptr: address(counts),
+        props_ptr: address(properties),
+        prop_values_ptr: address(values),
+        user_data,
+        ..Atomic::default()
+    })
+}
+
+/// The ending of the name of a property whose value the kernel takes as an
+/// address in the caller's memory and writes to: `OUT_FENCE_PTR` of a CRTC,
+/// which the kernel writes a fence's descriptor to (and `-1` at once, even
+/// for a commit only tested), and `WRITEBACK_OUT_FENCE_PTR` of a writeback
+/// connector (`drm_atomic_uapi.c`) -- the kernel's own name for such a
+/// property.
+const ADDRESS: &[u8] = b"_PTR";
+
+/// Whether the property named `name`, as the kernel writes it into a fixed
+/// array of C, takes an address the kernel writes to ([`ADDRESS`]).
+fn takes_an_address(name: &[u8; 32]) -> bool {
+    let length = name
+        .iter()
+        .position(|&byte| byte == 0)
+        .unwrap_or(name.len());
+    name[..length].ends_with(ADDRESS)
+}
+
+/// [`Errno::PERM`] where one of `properties` -- each asked once, by
+/// `name_of` -- takes an address the kernel writes to: safe code hands no
+/// address of its memory to the kernel to write, so no such property is
+/// set (SC-15).
+fn refuse_addresses(
+    properties: &[u32],
+    mut name_of: impl FnMut(u32) -> Result<[u8; 32], Errno>,
+) -> Result<(), Errno> {
+    for (at, &property) in properties.iter().enumerate() {
+        if properties[..at].contains(&property) {
+            continue;
+        }
+        if takes_an_address(&name_of(property)?) {
+            return Err(Errno::PERM);
+        }
+    }
+    Ok(())
+}
+
+/// The name of `property` of `card`, asked with no room for its values or
+/// its enumeration: the kernel writes the name either way.
+fn property_name(card: BorrowedFd<'_>, property: u32) -> Result<[u8; 32], Errno> {
+    let mut answer = GetProperty::default();
+    get_property(card, property, &mut answer, &mut [], &mut []).map(|()| answer.name)
+}
+
+/// `ioctl(DRM_IOCTL_MODE_ATOMIC)` with `flags`: each of `objects` given as
+/// many of the property and value pairs, in order, as its count in `counts`
+/// says.
+///
+/// The kernel reads as many counts as objects, and as many properties and
+/// values as the counts add up to: [`Errno::INVAL`], before any call, where
+/// the slices do not agree so. Each property is first asked its name, on
+/// the same descriptor, and one that takes an address the kernel writes to
+/// is refused with [`Errno::PERM`], the call not made (SC-15).
+pub(crate) fn atomic(
+    card: BorrowedFd<'_>,
+    flags: u32,
+    user_data: u64,
+    objects: &[u32],
+    counts: &[u32],
+    properties: &[u32],
+    values: &[u64],
+) -> Result<(), Errno> {
+    let mut request = atomic_request(flags, user_data, (objects, counts, properties, values))?;
+    refuse_addresses(properties, |property| property_name(card, property))?;
+    // SAFETY: SC-2; SC-4 -- a `struct drm_mode_atomic`, borrowed for the
+    // call; SC-7 -- `ATOMIC` is defined with it; the objects' and the
+    // counts' addresses are slices of `count_objs` IDs each, and the
+    // properties' and values' slices of as many as the counts add up to, as
+    // checked above, all borrowed for the call, which the kernel only reads;
+    // SC-15 -- no value is one the kernel takes as an address to write, each
+    // property's name read from this descriptor's device just before.
+    checked(unsafe { libc::ioctl(card.as_raw_fd(), ATOMIC, &raw mut request) }).map(drop)
 }
 
 /// `ioctl(DRM_IOCTL_PRIME_FD_TO_HANDLE)`: the handle on this open of the
@@ -486,7 +860,11 @@ pub(crate) fn destroy_dumb(card: BorrowedFd<'_>, handle: u32) -> Result<(), Errn
 mod tests {
     use atomos_syscall_process::Errno;
 
-    use super::{ModeInfo, connector_request, count, crtc_request, read_write, resources_request};
+    use super::{
+        ModeInfo, PropertyEnum, atomic_request, blob_request, connector_request, count,
+        mode_blob_request, object_properties_request, plane_request, plane_resources_request,
+        property_request, read_write, refuse_addresses, resources_request, takes_an_address,
+    };
 
     /// A slice's address, as the kernel is to follow it.
     fn at<T>(slice: &[T]) -> u64 {
@@ -529,21 +907,143 @@ mod tests {
     }
 
     #[test]
-    fn a_mode_set_carries_its_connectors_by_their_address_and_length() {
-        let connectors = [40_u32, 41];
+    fn a_plane_request_carries_its_list_by_its_own_address_and_length() {
+        let mut planes = [0_u32; 3];
+        let request = plane_resources_request(&mut planes).expect("a request");
+        assert_eq!(
+            (request.plane_id_ptr, request.count_planes),
+            (at(&planes), 3)
+        );
+        let mut formats = [0_u32; 6];
+        let request = plane_request(31, &mut formats).expect("a request");
+        assert_eq!(request.plane_id, 31);
+        assert_eq!(
+            (request.format_type_ptr, request.count_format_types),
+            (at(&formats), 6)
+        );
+    }
+
+    #[test]
+    fn a_properties_request_carries_both_lists_by_their_addresses_and_one_count() {
+        let (mut properties, mut values) = ([0_u32; 4], [0_u64; 4]);
+        let request = object_properties_request(61, 0xcccc_cccc, &mut properties, &mut values)
+            .expect("a request");
+        assert_eq!((request.obj_id, request.obj_type), (61, 0xcccc_cccc));
+        assert_eq!(
+            (
+                request.props_ptr,
+                request.prop_values_ptr,
+                request.count_props
+            ),
+            (at(&properties), at(&values), 4)
+        );
+        // One count for two lists: lists of two lengths are refused.
+        let mut fewer = [0_u64; 3];
+        assert_eq!(
+            object_properties_request(61, 0xcccc_cccc, &mut properties, &mut fewer).err(),
+            Some(Errno::INVAL)
+        );
+    }
+
+    #[test]
+    fn a_property_request_carries_each_list_by_its_own_address_and_length() {
+        let mut values = [0_u64; 3];
+        let mut enums = [PropertyEnum::default(); 2];
+        let request = property_request(7, &mut values, &mut enums).expect("a request");
+        assert_eq!(request.prop_id, 7);
+        assert_eq!((request.values_ptr, request.count_values), (at(&values), 3));
+        assert_eq!(
+            (request.enum_blob_ptr, request.count_enum_blobs),
+            (at(&enums), 2)
+        );
+    }
+
+    #[test]
+    fn a_blob_is_read_into_its_slice_and_a_mode_s_made_of_its_own_bytes() {
+        let mut data = [0_u8; 128];
+        let request = blob_request(41, &mut data).expect("a request");
+        assert_eq!(
+            (request.blob_id, request.data, request.length),
+            (41, at(&data), 128)
+        );
         let mode = ModeInfo {
             hdisplay: 1024,
-            vdisplay: 768,
             ..ModeInfo::default()
         };
-        let request = crtc_request(33, 88, &connectors, &mode).expect("a request");
+        let request = mode_blob_request(&mode).expect("a request");
+        assert_eq!(request.data, at(std::slice::from_ref(&mode)));
+        assert_eq!(request.length, 68, "struct drm_mode_modeinfo's size");
+        assert_eq!(request.blob_id, 0);
+    }
+
+    /// `name` as the kernel writes a property's name: in 32 bytes, the rest
+    /// zero.
+    fn c_named(name: &str) -> [u8; 32] {
+        let mut bytes = [0; 32];
+        bytes[..name.len()].copy_from_slice(name.as_bytes());
+        bytes
+    }
+
+    #[test]
+    fn a_property_the_kernel_writes_through_is_refused_before_the_commit() {
+        let names = |property: u32| match property {
+            1 => Ok(c_named("FB_ID")),
+            2 => Ok(c_named("OUT_FENCE_PTR")),
+            3 => Ok(c_named("WRITEBACK_OUT_FENCE_PTR")),
+            4 => Ok([b'X'; 32]),
+            5 => Ok(c_named("PTR_IN_FRONT")),
+            _ => Err(Errno::NOENT),
+        };
+        assert_eq!(refuse_addresses(&[], names), Ok(()));
+        assert_eq!(refuse_addresses(&[1, 4, 5], names), Ok(()));
+        assert_eq!(refuse_addresses(&[1, 2], names), Err(Errno::PERM));
+        assert_eq!(refuse_addresses(&[3, 1], names), Err(Errno::PERM));
+        // A property the device has not is said as the kernel said it.
+        assert_eq!(refuse_addresses(&[1, 9, 2], names), Err(Errno::NOENT));
+        // Each property is asked once, however often it is set.
+        let mut asked = Vec::new();
+        let counted = refuse_addresses(&[1, 4, 1, 4, 1], |property| {
+            asked.push(property);
+            names(property)
+        });
+        assert_eq!((counted, asked), (Ok(()), vec![1, 4]));
+        // A name that fills its 32 bytes is read whole.
+        let mut full = [b'A'; 32];
+        full[28..].copy_from_slice(b"_PTR");
+        assert!(takes_an_address(&full));
+    }
+
+    #[test]
+    fn an_atomic_request_carries_its_four_lists_where_they_agree() {
+        let (objects, counts) = ([40_u32, 61], [1_u32, 2]);
+        let (properties, values) = ([1_u32, 2, 4], [61_u64, 0, 41]);
+        let request = atomic_request(0x0201, 9, (&objects, &counts, &properties, &values))
+            .expect("a request");
+        assert_eq!((request.flags, request.user_data), (0x0201, 9));
+        assert_eq!((request.objs_ptr, request.count_objs), (at(&objects), 2));
+        assert_eq!(request.count_props_ptr, at(&counts));
         assert_eq!(
-            (request.set_connectors_ptr, request.count_connectors),
-            (at(&connectors), 2)
+            (request.props_ptr, request.prop_values_ptr),
+            (at(&properties), at(&values))
         );
-        assert_eq!((request.crtc_id, request.fb_id), (33, 88));
-        assert_eq!((request.x, request.y), (0, 0));
-        assert_eq!((request.mode_valid, request.mode), (1, mode));
+        assert_eq!(request.reserved, 0);
+        // A count for each object; as many pairs as the counts add up to.
+        for (objects, counts, properties, values) in [
+            (&[40_u32][..], &counts[..], &properties[..], &values[..]),
+            (&objects[..], &[1_u32, 1][..], &properties[..], &values[..]),
+            (&objects[..], &counts[..], &properties[..], &values[..2]),
+            (
+                &objects[..],
+                &[1, u32::MAX][..],
+                &properties[..],
+                &values[..],
+            ),
+        ] {
+            assert_eq!(
+                atomic_request(0, 0, (objects, counts, properties, values)).err(),
+                Some(Errno::INVAL)
+            );
+        }
     }
 
     #[test]

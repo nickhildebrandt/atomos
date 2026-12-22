@@ -146,7 +146,7 @@ pub(crate) fn settled(machine: &Machine, what: &str) -> Picture {
 const BEFORE_THE_PICTURE: &[(&str, &[&str])] = &[("atomos-clocks", &["alt", "2"])];
 
 /// What the compositor says once it serves, on the machine's screen.
-const SERVING: &str = "serving wayland-1 on DISPLAY-1, 1280x800";
+const SERVING: &str = "serving wayland-1 on Virtual-1, 1280x800";
 
 /// What the compositor says of DMA-BUF buffers before it serves.
 const DMABUF_SERVED: &str = "DMA-BUF buffers are";

@@ -4,17 +4,22 @@
 // `drm/drm_mode.h` and its documentation of them (Linux 6.12), in place of
 // the drm crate (decision 0157).
 
-//! Kernel mode setting through a DRM device's card node: the device's CRTCs
-//! and connectors, a connector's modes and encoders, framebuffers made of
-//! buffer objects, a mode set, page flips, and the events that say a flip
-//! completed -- the legacy KMS interface, as the compositor's one monitor
-//! uses it.
+//! Kernel mode setting through a DRM device's card node, as the
+//! compositor drives its monitors: the device's CRTCs, connectors, encoders
+//! and planes, their properties, a connector's modes and EDID, framebuffers
+//! made of buffer objects, atomic commits -- tested first, then made -- and
+//! the events that say a commit's page flip completed.
 //!
 //! Each function is named for the request it makes, as the kernel's
-//! `DRM_IOCTL_MODE_*` names it. The device is a card node the caller opened
-//! (logind's, for a session); the requests that change what is shown --
-//! [`set_crtc`] and [`page_flip`] -- need DRM's master on it, and the
-//! kernel refuses them with [`Errno::ACCESS`] without.
+//! `DRM_IOCTL_*` names it. The device is a card node the caller opened
+//! (logind's, for a session), told first that its program speaks the
+//! atomic interface ([`set_client_capability`]); the request that changes
+//! what is shown, [`atomic_commit`], needs DRM's master on it, and the
+//! kernel refuses it with [`Errno::ACCESS`] without. The legacy requests
+//! that set a CRTC or flip a page alone are not made: an atomic commit does
+//! both, all of a configuration at once, and the kernel can be asked
+//! whether it would take one before it is made (Mutter's `MetaKmsImplDevice`
+//! takes the same way, decision 0157's amendment of 2026-12-21).
 //!
 //! A list the kernel writes is asked for twice: once for its length, then
 //! with room for it; where it grew in between -- a display plugged in -- it
@@ -25,20 +30,31 @@
 //! mode and the caller is DRM's master, and every later asking has room
 //! for one at the least.
 //!
-//! [`set_crtc`] and [`page_flip`] are made again where a signal interrupted
-//! them: Linux 6.12 takes their mode-setting locks interruptibly
-//! (`DRM_MODESET_ACQUIRE_INTERRUPTIBLE`), and answers `EINTR` before
-//! anything changed. None of the other five requests waits interruptibly
-//! there -- `RMFB` removes a framebuffer shown in a worker of its own for
-//! that reason -- so none of them is made again. `EAGAIN`, which libdrm's
-//! `drmIoctl` makes again too, none of the seven answers, and making it
-//! again would spin.
+//! [`atomic_commit`] is made again where a signal interrupted it: Linux
+//! 6.12 takes its mode-setting locks interruptibly
+//! (`DRM_MODESET_ACQUIRE_INTERRUPTIBLE`) and waits for an earlier commit
+//! of the same CRTC interruptibly, both before the new state is swapped in,
+//! and answers `EINTR` before anything changed, as libdrm's `drmIoctl`
+//! assumes for every request. None of the other requests waits
+//! interruptibly there -- `RMFB` removes a framebuffer shown in a worker of
+//! its own for that reason, and the property and plane readers take their
+//! locks uninterruptibly -- so none of them is made again. `EAGAIN`, which
+//! `drmIoctl` makes again too, none of them answers, and making it again
+//! would spin.
+
+mod atomic;
 
 use std::os::fd::{AsFd, AsRawFd as _, RawFd};
 
 use atomos_syscall_process::Errno;
 
-use crate::{io, raw};
+use crate::raw;
+
+pub use atomic::{
+    AtomicRequest, ClientCapability, Commit, Object, Plane, Property, atomic_commit,
+    create_mode_blob, destroy_blob, get_blob, get_plane, get_plane_resources, get_properties,
+    get_property, set_client_capability,
+};
 
 /// How many times a list is asked for before [`Errno::AGAIN`]: it grows
 /// only by hardware coming in between two askings.
@@ -58,7 +74,28 @@ const FLAG_INTERLACE: u32 = 1 << 4;
 /// `DRM_MODE_FLAG_DBLSCAN`.
 const FLAG_DOUBLE_SCAN: u32 = 1 << 5;
 
-/// `DRM_EVENT_FLIP_COMPLETE`: the event of a page flip asked with
+/// `DRM_MODE_OBJECT_CRTC`.
+const OBJECT_CRTC: u32 = 0xcccc_cccc;
+
+/// `DRM_MODE_OBJECT_CONNECTOR`.
+const OBJECT_CONNECTOR: u32 = 0xc0c0_c0c0;
+
+/// `DRM_MODE_OBJECT_PLANE`.
+const OBJECT_PLANE: u32 = 0xeeee_eeee;
+
+/// `DRM_MODE_PAGE_FLIP_EVENT`: the commit's completion is sent as an event.
+const PAGE_FLIP_EVENT: u32 = 0x01;
+
+/// `DRM_MODE_ATOMIC_TEST_ONLY`.
+const ATOMIC_TEST_ONLY: u32 = 0x0100;
+
+/// `DRM_MODE_ATOMIC_NONBLOCK`.
+const ATOMIC_NONBLOCK: u32 = 0x0200;
+
+/// `DRM_MODE_ATOMIC_ALLOW_MODESET`.
+const ATOMIC_ALLOW_MODESET: u32 = 0x0400;
+
+/// `DRM_EVENT_FLIP_COMPLETE`: the event of a commit asked with
 /// `DRM_MODE_PAGE_FLIP_EVENT`.
 const FLIP_COMPLETE: u32 = 0x02;
 
@@ -88,6 +125,58 @@ pub struct EncoderId(u32);
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct FramebufferId(u32);
 
+/// A plane: a framebuffer, or a part of one, that a CRTC blends onto what
+/// it shows -- the primary plane under everything, a cursor plane on top.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct PlaneId(u32);
+
+/// A property of a CRTC, a connector or a plane, by the ID the device gave
+/// it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct PropertyId(u32);
+
+/// A blob: bytes the kernel holds for a property -- a connector's EDID, a
+/// CRTC's mode.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct BlobId(u32);
+
+impl CrtcId {
+    /// The CRTC as a property's value: what a connector's or a plane's
+    /// `CRTC_ID` is set to.
+    #[must_use]
+    pub const fn value(self) -> u64 {
+        self.0 as u64
+    }
+}
+
+impl FramebufferId {
+    /// The framebuffer as a plane's `FB_ID`.
+    #[must_use]
+    pub const fn value(self) -> u64 {
+        self.0 as u64
+    }
+}
+
+impl BlobId {
+    /// The blob as a property's value: what a CRTC's `MODE_ID` is set to.
+    #[must_use]
+    pub const fn value(self) -> u64 {
+        self.0 as u64
+    }
+
+    /// The blob a property's `value` names; none for the kernel's 0, which
+    /// is no blob, or a value no blob ID can be.
+    #[must_use]
+    pub fn of(value: u64) -> Option<Self> {
+        u32::try_from(value).ok().filter(|&id| id != 0).map(Self)
+    }
+}
+
+/// The CRTCs an encoder or a plane can be on: bit `n` for the `n`th CRTC
+/// of the device's list.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct CrtcMask(u32);
+
 /// A device's CRTCs and connectors, in the kernel's order.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Resources {
@@ -102,28 +191,168 @@ impl Resources {
         &self.connectors
     }
 
-    /// The CRTCs `encoder` can drive: those its `possible_crtcs` mask names,
-    /// bit `n` for the `n`th CRTC of the device's list.
-    pub fn possible_crtcs(&self, encoder: &Encoder) -> impl Iterator<Item = CrtcId> + '_ {
-        let mask = encoder.possible_crtcs;
+    /// The CRTCs, in the device's order.
+    #[must_use]
+    pub fn crtcs(&self) -> &[CrtcId] {
+        &self.crtcs
+    }
+
+    /// The CRTCs `mask` names, in the device's order.
+    pub fn crtcs_in(&self, mask: CrtcMask) -> impl Iterator<Item = CrtcId> + '_ {
         self.crtcs
             .iter()
             .zip(0..u32::BITS)
-            .filter(move |&(_, bit)| mask & (1 << bit) != 0)
+            .filter(move |&(_, bit)| mask.0 & (1 << bit) != 0)
             .map(|(&crtc, _)| crtc)
     }
 }
 
-/// A connector: whether a display is on it, its modes, and the encoders
-/// that can drive it.
+/// A connector: its kind and number, whether a display is on it, the
+/// display's size, its modes, and the encoders that can drive it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Connector {
+    kind: ConnectorKind,
+    number: u32,
     connected: bool,
+    size_millimetres: (u32, u32),
     modes: Vec<Mode>,
     encoders: Vec<EncoderId>,
 }
 
+/// What a connector is, as the kernel's `DRM_MODE_CONNECTOR_*` says.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum ConnectorKind {
+    /// `DRM_MODE_CONNECTOR_VGA`.
+    Vga,
+    /// `DRM_MODE_CONNECTOR_DVII`.
+    DviI,
+    /// `DRM_MODE_CONNECTOR_DVID`.
+    DviD,
+    /// `DRM_MODE_CONNECTOR_DVIA`.
+    DviA,
+    /// `DRM_MODE_CONNECTOR_Composite`.
+    Composite,
+    /// `DRM_MODE_CONNECTOR_SVIDEO`.
+    Svideo,
+    /// `DRM_MODE_CONNECTOR_LVDS`: a laptop's panel, of old.
+    Lvds,
+    /// `DRM_MODE_CONNECTOR_Component`.
+    Component,
+    /// `DRM_MODE_CONNECTOR_9PinDIN`.
+    Din,
+    /// `DRM_MODE_CONNECTOR_DisplayPort`.
+    DisplayPort,
+    /// `DRM_MODE_CONNECTOR_HDMIA`.
+    HdmiA,
+    /// `DRM_MODE_CONNECTOR_HDMIB`.
+    HdmiB,
+    /// `DRM_MODE_CONNECTOR_TV`.
+    Tv,
+    /// `DRM_MODE_CONNECTOR_eDP`: a laptop's panel.
+    EmbeddedDisplayPort,
+    /// `DRM_MODE_CONNECTOR_VIRTUAL`: a virtual machine's or vkms's.
+    Virtual,
+    /// `DRM_MODE_CONNECTOR_DSI`: a tablet's or a phone's panel.
+    Dsi,
+    /// `DRM_MODE_CONNECTOR_DPI`.
+    Dpi,
+    /// `DRM_MODE_CONNECTOR_WRITEBACK`: no display, but a CRTC's pixels
+    /// written back to memory.
+    Writeback,
+    /// `DRM_MODE_CONNECTOR_SPI`.
+    Spi,
+    /// `DRM_MODE_CONNECTOR_USB`.
+    Usb,
+    /// `DRM_MODE_CONNECTOR_Unknown`, or a number this crate does not know.
+    Unknown,
+}
+
+impl ConnectorKind {
+    /// The kind the kernel's number `number` is.
+    const fn of(number: u32) -> Self {
+        match number {
+            1 => Self::Vga,
+            2 => Self::DviI,
+            3 => Self::DviD,
+            4 => Self::DviA,
+            5 => Self::Composite,
+            6 => Self::Svideo,
+            7 => Self::Lvds,
+            8 => Self::Component,
+            9 => Self::Din,
+            10 => Self::DisplayPort,
+            11 => Self::HdmiA,
+            12 => Self::HdmiB,
+            13 => Self::Tv,
+            14 => Self::EmbeddedDisplayPort,
+            15 => Self::Virtual,
+            16 => Self::Dsi,
+            17 => Self::Dpi,
+            18 => Self::Writeback,
+            19 => Self::Spi,
+            20 => Self::Usb,
+            _ => Self::Unknown,
+        }
+    }
+
+    /// The word the kernel names the kind by, in a connector's name and
+    /// sysfs (`drm_connector_enum_list`).
+    #[must_use]
+    pub const fn word(self) -> &'static str {
+        match self {
+            Self::Vga => "VGA",
+            Self::DviI => "DVI-I",
+            Self::DviD => "DVI-D",
+            Self::DviA => "DVI-A",
+            Self::Composite => "Composite",
+            Self::Svideo => "SVIDEO",
+            Self::Lvds => "LVDS",
+            Self::Component => "Component",
+            Self::Din => "DIN",
+            Self::DisplayPort => "DP",
+            Self::HdmiA => "HDMI-A",
+            Self::HdmiB => "HDMI-B",
+            Self::Tv => "TV",
+            Self::EmbeddedDisplayPort => "eDP",
+            Self::Virtual => "Virtual",
+            Self::Dsi => "DSI",
+            Self::Dpi => "DPI",
+            Self::Writeback => "Writeback",
+            Self::Spi => "SPI",
+            Self::Usb => "USB",
+            Self::Unknown => "Unknown",
+        }
+    }
+
+    /// Whether a display on it is the machine's own panel -- eDP, LVDS or
+    /// DSI -- as Mutter's `meta_output_is_laptop` says.
+    #[must_use]
+    pub const fn is_built_in(self) -> bool {
+        matches!(self, Self::EmbeddedDisplayPort | Self::Lvds | Self::Dsi)
+    }
+}
+
 impl Connector {
+    /// Its kind.
+    #[must_use]
+    pub fn kind(&self) -> ConnectorKind {
+        self.kind
+    }
+
+    /// Its name, as the kernel names it: its kind's word and its number
+    /// among the device's connectors of that kind, `eDP-1`, `HDMI-A-2`.
+    #[must_use]
+    pub fn name(&self) -> String {
+        format!("{}-{}", self.kind.word(), self.number)
+    }
+
+    /// The display's size in millimetres, across and down, as the kernel
+    /// read it from its EDID; 0 where it did not say.
+    #[must_use]
+    pub fn size_millimetres(&self) -> (u32, u32) {
+        self.size_millimetres
+    }
+
     /// Whether a display is on it; `false` where the kernel says it is not,
     /// or cannot tell.
     #[must_use]
@@ -145,8 +374,8 @@ impl Connector {
 }
 
 /// A display mode as the kernel listed it, `struct drm_mode_modeinfo`; the
-/// one value [`set_crtc`] takes, so that the mode set is always one the
-/// kernel gave.
+/// one value a mode's blob is made of ([`create_mode_blob`]), so that the
+/// mode set is always one the kernel gave.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Mode(raw::drm::ModeInfo);
 
@@ -200,18 +429,17 @@ impl Mode {
     }
 }
 
-/// An encoder: the CRTC it drives, and those it can.
+/// An encoder: the CRTCs it can drive.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Encoder {
-    crtc: Option<CrtcId>,
-    possible_crtcs: u32,
+    possible_crtcs: CrtcMask,
 }
 
 impl Encoder {
-    /// The CRTC it drives now, if any.
+    /// The CRTCs it can drive.
     #[must_use]
-    pub fn crtc(&self) -> Option<CrtcId> {
-        self.crtc
+    pub fn possible_crtcs(&self) -> CrtcMask {
+        self.possible_crtcs
     }
 }
 
@@ -234,17 +462,17 @@ pub struct Buffer {
 /// A page flip the kernel completed: a `DRM_EVENT_FLIP_COMPLETE` event.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Flip {
-    crtc: Option<CrtcId>,
     time_us: i64,
     sequence: u32,
+    number: u64,
 }
 
 impl Flip {
-    /// The CRTC that flipped; `None` where the kernel did not say (before
-    /// Linux 4.12).
+    /// The number the commit was made with ([`Commit::Flip`]), as the
+    /// event's `user_data` carries it back.
     #[must_use]
-    pub fn crtc(&self) -> Option<CrtcId> {
-        self.crtc
+    pub fn number(&self) -> u64 {
+        self.number
     }
 
     /// When the flip was shown -- the vertical blank it took effect at --
@@ -281,11 +509,13 @@ impl Flip {
             let (event, after) = rest.split_at(length);
             if word(header, 0) == FLIP_COMPLETE {
                 let flip: &[u8; VBLANK_EVENT] = event.first_chunk().ok_or(Errno::INVAL)?;
-                let crtc = word(flip, 28);
                 flips.push(Self {
-                    crtc: (crtc != 0).then_some(CrtcId(crtc)),
                     time_us: i64::from(word(flip, 16)) * 1_000_000 + i64::from(word(flip, 20)),
                     sequence: word(flip, 24),
+                    number: u64::from_ne_bytes([
+                        flip[8], flip[9], flip[10], flip[11], flip[12], flip[13], flip[14],
+                        flip[15],
+                    ]),
                 });
             }
             rest = after;
@@ -402,7 +632,10 @@ fn connector_of(
             modes.truncate(mode_count);
             encoders.truncate(encoder_count);
             return Ok(Connector {
+                kind: ConnectorKind::of(answer.connector_type),
+                number: answer.connector_type_id,
                 connected: answer.connection == CONNECTED,
+                size_millimetres: (answer.mm_width, answer.mm_height),
                 modes: modes.into_iter().map(Mode).collect(),
                 encoders: encoders.into_iter().map(EncoderId).collect(),
             });
@@ -425,8 +658,8 @@ pub fn get_encoder(card: impl AsFd, encoder: EncoderId) -> Result<Encoder, Errno
     encoder_of(encoder, |request| raw::drm::get_encoder(card, request))
 }
 
-/// The encoder `encoder` as `ask` answers for it: the CRTC it drives, none
-/// for the kernel's 0.
+/// The encoder `encoder` as `ask` answers for it: the CRTCs it can
+/// drive.
 fn encoder_of(
     encoder: EncoderId,
     ask: impl FnOnce(&mut raw::drm::GetEncoder) -> Result<(), Errno>,
@@ -437,8 +670,7 @@ fn encoder_of(
     };
     ask(&mut request)?;
     Ok(Encoder {
-        crtc: (request.crtc_id != 0).then_some(CrtcId(request.crtc_id)),
-        possible_crtcs: request.possible_crtcs,
+        possible_crtcs: CrtcMask(request.possible_crtcs),
     })
 }
 
@@ -473,8 +705,9 @@ fn framebuffer_of(
     Ok(FramebufferId(request.fb_id))
 }
 
-/// `DRM_IOCTL_MODE_RMFB`: `framebuffer` removed; a CRTC that shows it is
-/// turned off.
+/// `DRM_IOCTL_MODE_RMFB`: `framebuffer` removed; a plane that shows it is
+/// turned off, and its CRTC with it only where the driver refuses the CRTC
+/// on without that plane (`drm_framebuffer_remove`).
 ///
 /// # Errors
 ///
@@ -527,77 +760,6 @@ pub fn close_buffer(card: impl AsFd, handle: u32) -> Result<(), Errno> {
     raw::drm::gem_close(card.as_fd(), handle)
 }
 
-/// `DRM_IOCTL_MODE_SETCRTC`: `crtc` shows `framebuffer` from its top left
-/// corner, in `mode`, on `connectors`.
-///
-/// # Errors
-///
-/// What the kernel answered: [`Errno::ACCESS`] without DRM's master,
-/// [`Errno::NOENT`] for a CRTC, framebuffer or connector of no such ID,
-/// [`Errno::NOSPC`] for a framebuffer smaller than the mode, and
-/// [`Errno::INVAL`] for a mode it refuses or a framebuffer the CRTC cannot
-/// show.
-pub fn set_crtc(
-    card: impl AsFd,
-    crtc: CrtcId,
-    framebuffer: FramebufferId,
-    connectors: &[ConnectorId],
-    mode: &Mode,
-) -> Result<(), Errno> {
-    let card = card.as_fd();
-    mode_set(
-        crtc,
-        framebuffer,
-        connectors,
-        mode,
-        |crtc, framebuffer, connectors, mode| {
-            raw::drm::set_crtc(card, crtc, framebuffer, connectors, mode)
-        },
-    )
-}
-
-/// The mode set `ask` makes, of the kernel's IDs: made again where a signal
-/// interrupted it.
-fn mode_set(
-    crtc: CrtcId,
-    framebuffer: FramebufferId,
-    connectors: &[ConnectorId],
-    mode: &Mode,
-    mut ask: impl FnMut(u32, u32, &[u32], &raw::drm::ModeInfo) -> Result<(), Errno>,
-) -> Result<(), Errno> {
-    let connectors: Vec<u32> = connectors.iter().map(|connector| connector.0).collect();
-    io::retry_on_intr(|| ask(crtc.0, framebuffer.0, &connectors, &mode.0))
-}
-
-/// `DRM_IOCTL_MODE_PAGE_FLIP` with `DRM_MODE_PAGE_FLIP_EVENT`: `crtc`
-/// shows `framebuffer` from its next vertical blank on, and the kernel says
-/// when it did as a [`Flip`] read from the device.
-///
-/// # Errors
-///
-/// What the kernel answered: [`Errno::ACCESS`] without DRM's master,
-/// [`Errno::NOENT`] for a CRTC or framebuffer of no such ID,
-/// [`Errno::BUSY`] while a flip of the CRTC is still waiting or where it
-/// shows no framebuffer, [`Errno::NOSPC`] for a framebuffer smaller than
-/// its mode, and [`Errno::INVAL`] for one of another format than the one
-/// shown.
-pub fn page_flip(card: impl AsFd, crtc: CrtcId, framebuffer: FramebufferId) -> Result<(), Errno> {
-    let card = card.as_fd();
-    flip(crtc, framebuffer, |crtc, framebuffer| {
-        raw::drm::page_flip(card, crtc, framebuffer)
-    })
-}
-
-/// The flip `ask` asks for, of the kernel's IDs: asked again where a signal
-/// interrupted it.
-fn flip(
-    crtc: CrtcId,
-    framebuffer: FramebufferId,
-    mut ask: impl FnMut(u32, u32) -> Result<(), Errno>,
-) -> Result<(), Errno> {
-    io::retry_on_intr(|| ask(crtc.0, framebuffer.0))
-}
-
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeMap;
@@ -609,15 +771,18 @@ mod tests {
     use proptest::prelude::{any, prop, proptest};
 
     use super::{
-        ATTEMPTS, Buffer, ConnectorId, CrtcId, EVENT_HEADER, Encoder, EncoderId, FLIP_COMPLETE,
-        Flip, FramebufferId, Mode, Resources, VBLANK_EVENT, connector_of, encoder_of, flip,
-        framebuffer_of, mode_set, resources,
+        ATTEMPTS, Buffer, ConnectorId, CrtcId, CrtcMask, EVENT_HEADER, Encoder, EncoderId,
+        FLIP_COMPLETE, Flip, FramebufferId, Mode, Resources, VBLANK_EVENT, connector_of,
+        encoder_of, framebuffer_of, resources,
     };
     use crate::raw::drm::{
-        ADD_FRAMEBUFFER, CREATE_DUMB, CardResources, CreateDumb, CrtcPageFlip, DESTROY_DUMB,
-        DestroyDumb, FramebufferCommand, GEM_CLOSE, GET_CONNECTOR, GET_ENCODER, GET_RESOURCES,
-        GemClose, GetConnector, GetEncoder, ModeInfo, PAGE_FLIP, PAGE_FLIP_EVENT,
-        PRIME_FD_TO_HANDLE, PrimeHandle, REMOVE_FRAMEBUFFER, SET_CRTC, SetCrtc, read_write, write,
+        ADD_FRAMEBUFFER, ATOMIC, Atomic, CREATE_BLOB, CREATE_DUMB, CardResources, CreateBlob,
+        CreateDumb, DESTROY_BLOB, DESTROY_DUMB, DestroyBlob, DestroyDumb, FramebufferCommand,
+        GEM_CLOSE, GET_BLOB, GET_CONNECTOR, GET_ENCODER, GET_OBJECT_PROPERTIES, GET_PLANE,
+        GET_PLANE_RESOURCES, GET_PROPERTY, GET_RESOURCES, GemClose, GetBlob, GetConnector,
+        GetEncoder, GetObjectProperties, GetPlane, GetPlaneResources, GetProperty, ModeInfo,
+        PRIME_FD_TO_HANDLE, PrimeHandle, PropertyEnum, REMOVE_FRAMEBUFFER, SET_CLIENT_CAP,
+        SetClientCap, read_write, write,
     };
 
     /// The kernel's UAPI header the structures are declared in, as Debian's
@@ -730,13 +895,15 @@ mod tests {
 
     mod kernel {
         use super::{
-            ADD_FRAMEBUFFER, BTreeMap, CREATE_DUMB, CardResources, CreateDumb, CrtcPageFlip,
-            DESTROY_DUMB, DestroyDumb, EVENT_HEADER, EVENTS_HEADER, FLIP_COMPLETE,
-            FramebufferCommand, GEM_CLOSE, GET_CONNECTOR, GET_ENCODER, GET_RESOURCES, GemClose,
-            GetConnector, GetEncoder, HEADER, ModeInfo, PAGE_FLIP, PAGE_FLIP_EVENT,
-            PRIME_FD_TO_HANDLE, PrimeHandle, REMOVE_FRAMEBUFFER, SET_CRTC, SetCrtc, VBLANK_EVENT,
-            defined, holds, layout, offset_of, read_write, size_of, size_of_val, uncommented,
-            write,
+            ADD_FRAMEBUFFER, ATOMIC, Atomic, BTreeMap, CREATE_BLOB, CREATE_DUMB, CardResources,
+            CreateBlob, CreateDumb, DESTROY_BLOB, DESTROY_DUMB, DestroyBlob, DestroyDumb,
+            EVENT_HEADER, EVENTS_HEADER, FLIP_COMPLETE, FramebufferCommand, GEM_CLOSE, GET_BLOB,
+            GET_CONNECTOR, GET_ENCODER, GET_OBJECT_PROPERTIES, GET_PLANE, GET_PLANE_RESOURCES,
+            GET_PROPERTY, GET_RESOURCES, GemClose, GetBlob, GetConnector, GetEncoder,
+            GetObjectProperties, GetPlane, GetPlaneResources, GetProperty, HEADER, ModeInfo,
+            PRIME_FD_TO_HANDLE, PrimeHandle, PropertyEnum, REMOVE_FRAMEBUFFER, SET_CLIENT_CAP,
+            SetClientCap, VBLANK_EVENT, defined, holds, layout, offset_of, read_write, size_of,
+            size_of_val, uncommented, write,
         };
 
         #[test]
@@ -785,23 +952,6 @@ mod tests {
                 &ours,
                 size_of::<CardResources>(),
             );
-        }
-
-        #[test]
-        fn a_mode_set_is_laid_out_as_the_kernel_s_header_lays_it_out() {
-            let ours = fields!(SetCrtc {
-                "set_connectors_ptr": set_connectors_ptr,
-                "count_connectors": count_connectors,
-                "crtc_id": crtc_id,
-                "fb_id": fb_id,
-                "x": x,
-                "y": y,
-                "gamma_size": gamma_size,
-                "mode_valid": mode_valid,
-                "mode": mode,
-            });
-            let header = uncommented(HEADER);
-            holds(&header, "drm_mode_crtc", &ours, size_of::<SetCrtc>());
         }
 
         #[test]
@@ -874,21 +1024,117 @@ mod tests {
         }
 
         #[test]
-        fn a_page_flip_is_laid_out_as_the_kernel_s_header_lays_it_out() {
-            let ours = fields!(CrtcPageFlip {
+        fn the_planes_and_properties_are_laid_out_as_the_kernel_s_headers_lay_them_out() {
+            let header = uncommented(HEADER);
+            let events = uncommented(EVENTS_HEADER);
+            let ours = fields!(SetClientCap {
+                "capability": capability,
+                "value": value,
+            });
+            holds(
+                &events,
+                "drm_set_client_cap",
+                &ours,
+                size_of::<SetClientCap>(),
+            );
+            let ours = fields!(GetPlaneResources {
+                "plane_id_ptr": plane_id_ptr,
+                "count_planes": count_planes,
+            });
+            holds(
+                &header,
+                "drm_mode_get_plane_res",
+                &ours,
+                size_of::<GetPlaneResources>(),
+            );
+            let ours = fields!(GetPlane {
+                "plane_id": plane_id,
                 "crtc_id": crtc_id,
                 "fb_id": fb_id,
+                "possible_crtcs": possible_crtcs,
+                "gamma_size": gamma_size,
+                "count_format_types": count_format_types,
+                "format_type_ptr": format_type_ptr,
+            });
+            holds(&header, "drm_mode_get_plane", &ours, size_of::<GetPlane>());
+            let ours = fields!(GetObjectProperties {
+                "props_ptr": props_ptr,
+                "prop_values_ptr": prop_values_ptr,
+                "count_props": count_props,
+                "obj_id": obj_id,
+                "obj_type": obj_type,
+            });
+            holds(
+                &header,
+                "drm_mode_obj_get_properties",
+                &ours,
+                size_of::<GetObjectProperties>(),
+            );
+            let ours = fields!(GetProperty {
+                "values_ptr": values_ptr,
+                "enum_blob_ptr": enum_blob_ptr,
+                "prop_id": prop_id,
                 "flags": flags,
+                "name": name,
+                "count_values": count_values,
+                "count_enum_blobs": count_enum_blobs,
+            });
+            holds(
+                &header,
+                "drm_mode_get_property",
+                &ours,
+                size_of::<GetProperty>(),
+            );
+            let ours = fields!(PropertyEnum {
+                "value": value,
+                "name": name,
+            });
+            holds(
+                &header,
+                "drm_mode_property_enum",
+                &ours,
+                size_of::<PropertyEnum>(),
+            );
+        }
+
+        #[test]
+        fn the_blobs_and_the_atomic_commit_are_laid_out_as_the_kernel_s_header_lays_them_out() {
+            let header = uncommented(HEADER);
+            let ours = fields!(GetBlob {
+                "blob_id": blob_id,
+                "length": length,
+                "data": data,
+            });
+            holds(&header, "drm_mode_get_blob", &ours, size_of::<GetBlob>());
+            let ours = fields!(CreateBlob {
+                "data": data,
+                "length": length,
+                "blob_id": blob_id,
+            });
+            holds(
+                &header,
+                "drm_mode_create_blob",
+                &ours,
+                size_of::<CreateBlob>(),
+            );
+            let ours = fields!(DestroyBlob { "blob_id": blob_id });
+            holds(
+                &header,
+                "drm_mode_destroy_blob",
+                &ours,
+                size_of::<DestroyBlob>(),
+            );
+            let ours = fields!(Atomic {
+                "flags": flags,
+                "count_objs": count_objs,
+                "objs_ptr": objs_ptr,
+                "count_props_ptr": count_props_ptr,
+                "props_ptr": props_ptr,
+                "prop_values_ptr": prop_values_ptr,
                 "reserved": reserved,
                 "user_data": user_data,
             });
-            let header = uncommented(HEADER);
-            holds(
-                &header,
-                "drm_mode_crtc_page_flip",
-                &ours,
-                size_of::<CrtcPageFlip>(),
-            );
+            holds(&header, "drm_mode_atomic", &ours, size_of::<Atomic>());
         }
 
         #[test]
@@ -965,34 +1211,54 @@ mod tests {
             // the type 'd', the number.
             assert_eq!(defined(&header, "DRM_IOCTL_BASE"), "'d'");
             let requests = [
+                ("DRM_IOCTL_SET_CLIENT_CAP", SET_CLIENT_CAP),
                 ("DRM_IOCTL_MODE_GETRESOURCES", GET_RESOURCES),
-                ("DRM_IOCTL_MODE_SETCRTC", SET_CRTC),
                 ("DRM_IOCTL_MODE_GETENCODER", GET_ENCODER),
                 ("DRM_IOCTL_MODE_GETCONNECTOR", GET_CONNECTOR),
+                ("DRM_IOCTL_MODE_GETPROPERTY", GET_PROPERTY),
+                ("DRM_IOCTL_MODE_GETPROPBLOB", GET_BLOB),
                 ("DRM_IOCTL_MODE_RMFB", REMOVE_FRAMEBUFFER),
-                ("DRM_IOCTL_MODE_PAGE_FLIP", PAGE_FLIP),
+                ("DRM_IOCTL_MODE_GETPLANERESOURCES", GET_PLANE_RESOURCES),
+                ("DRM_IOCTL_MODE_GETPLANE", GET_PLANE),
                 ("DRM_IOCTL_MODE_ADDFB2", ADD_FRAMEBUFFER),
+                ("DRM_IOCTL_MODE_OBJ_GETPROPERTIES", GET_OBJECT_PROPERTIES),
+                ("DRM_IOCTL_MODE_ATOMIC", ATOMIC),
+                ("DRM_IOCTL_MODE_CREATEPROPBLOB", CREATE_BLOB),
+                ("DRM_IOCTL_MODE_DESTROYPROPBLOB", DESTROY_BLOB),
                 ("DRM_IOCTL_MODE_CREATE_DUMB", CREATE_DUMB),
                 ("DRM_IOCTL_MODE_DESTROY_DUMB", DESTROY_DUMB),
             ];
             for (name, ours) in requests {
-                let (number, kind) = defined(&header, name)
+                let definition = defined(&header, name);
+                // `DRM_IOW` hands the kernel the structure, `DRM_IOWR` takes
+                // it back too: the direction's two bits.
+                let (direction, rest) = definition
                     .strip_prefix("DRM_IOWR(")
-                    .and_then(|rest| rest.strip_suffix(')'))
+                    .map(|rest| (3_u64, rest))
+                    .or_else(|| definition.strip_prefix("DRM_IOW(").map(|rest| (1, rest)))
+                    .unwrap_or_else(|| panic!("{name} is no DRM_IOWR or DRM_IOW"));
+                let (number, kind) = rest
+                    .strip_suffix(')')
                     .and_then(|rest| rest.split_once(','))
-                    .unwrap_or_else(|| panic!("{name} is no DRM_IOWR"));
+                    .unwrap_or_else(|| panic!("{name}'s arguments"));
                 let number = u64::from_str_radix(number.trim().trim_start_matches("0x"), 16)
                     .expect("a number in hexadecimal");
                 let size = match kind.trim() {
                     "unsigned int" => 4,
+                    "struct drm_set_client_cap" => super::layout(&header, "drm_set_client_cap").1,
                     structure => {
                         let structure = structure.strip_prefix("struct ").expect("a structure");
                         super::layout(&structures, structure).1
                     }
                 };
-                let theirs = (3 << 30) | ((size as u64) << 16) | (0x64 << 8) | number;
+                let theirs = (direction << 30) | ((size as u64) << 16) | (0x64 << 8) | number;
                 assert_eq!(ours, theirs, "{name}");
-                assert_eq!(read_write(number, size), theirs, "{name}, made at run time");
+                let made = if direction == 3 {
+                    read_write(number, size)
+                } else {
+                    write(number, size)
+                };
+                assert_eq!(made, theirs, "{name}, made at run time");
             }
         }
 
@@ -1007,9 +1273,71 @@ mod tests {
             assert_eq!(defined(&header, "DRM_MODE_FLAG_DBLSCAN"), "(1<<5)");
             assert_eq!(crate::drm::FLAG_DOUBLE_SCAN, 1 << 5);
             assert_eq!(defined(&header, "DRM_MODE_PAGE_FLIP_EVENT"), "0x01");
+            assert_eq!(crate::drm::PAGE_FLIP_EVENT, 0x01);
             assert_eq!(defined(&events, "DRM_EVENT_FLIP_COMPLETE"), "0x02");
             assert_eq!(FLIP_COMPLETE, 0x02);
-            assert_eq!(PAGE_FLIP_EVENT, 0x01);
+            assert_eq!(defined(&header, "DRM_MODE_ATOMIC_TEST_ONLY"), "0x0100");
+            assert_eq!(crate::drm::ATOMIC_TEST_ONLY, 0x0100);
+            assert_eq!(defined(&header, "DRM_MODE_ATOMIC_NONBLOCK"), "0x0200");
+            assert_eq!(crate::drm::ATOMIC_NONBLOCK, 0x0200);
+            assert_eq!(defined(&header, "DRM_MODE_ATOMIC_ALLOW_MODESET"), "0x0400");
+            assert_eq!(crate::drm::ATOMIC_ALLOW_MODESET, 0x0400);
+            assert_eq!(defined(&header, "DRM_MODE_OBJECT_CRTC"), "0xcccccccc");
+            assert_eq!(crate::drm::OBJECT_CRTC, 0xcccc_cccc);
+            assert_eq!(defined(&header, "DRM_MODE_OBJECT_CONNECTOR"), "0xc0c0c0c0");
+            assert_eq!(crate::drm::OBJECT_CONNECTOR, 0xc0c0_c0c0);
+            assert_eq!(defined(&header, "DRM_MODE_OBJECT_PLANE"), "0xeeeeeeee");
+            assert_eq!(crate::drm::OBJECT_PLANE, 0xeeee_eeee);
+            // The client capabilities, by their numbers.
+            for (name, capability) in [
+                (
+                    "DRM_CLIENT_CAP_UNIVERSAL_PLANES",
+                    crate::drm::ClientCapability::UniversalPlanes,
+                ),
+                (
+                    "DRM_CLIENT_CAP_ATOMIC",
+                    crate::drm::ClientCapability::Atomic,
+                ),
+            ] {
+                assert_eq!(
+                    defined(&events, name),
+                    capability.number().to_string(),
+                    "{name}"
+                );
+            }
+            // Every connector's kind by the kernel's number, and the word
+            // the kernel's `drm_connector_enum_list` names it by.
+            for (number, name, word) in [
+                (0, "Unknown", "Unknown"),
+                (1, "VGA", "VGA"),
+                (2, "DVII", "DVI-I"),
+                (3, "DVID", "DVI-D"),
+                (4, "DVIA", "DVI-A"),
+                (5, "Composite", "Composite"),
+                (6, "SVIDEO", "SVIDEO"),
+                (7, "LVDS", "LVDS"),
+                (8, "Component", "Component"),
+                (9, "9PinDIN", "DIN"),
+                (10, "DisplayPort", "DP"),
+                (11, "HDMIA", "HDMI-A"),
+                (12, "HDMIB", "HDMI-B"),
+                (13, "TV", "TV"),
+                (14, "eDP", "eDP"),
+                (15, "VIRTUAL", "Virtual"),
+                (16, "DSI", "DSI"),
+                (17, "DPI", "DPI"),
+                (18, "WRITEBACK", "Writeback"),
+                (19, "SPI", "SPI"),
+                (20, "USB", "USB"),
+            ] {
+                let defined_as = defined(&header, &format!("DRM_MODE_CONNECTOR_{name}"));
+                assert_eq!(defined_as, number.to_string(), "{name}");
+                assert_eq!(crate::drm::ConnectorKind::of(number).word(), word, "{name}");
+            }
+            assert_eq!(
+                crate::drm::ConnectorKind::of(21),
+                crate::drm::ConnectorKind::Unknown
+            );
         }
 
         #[test]
@@ -1113,9 +1441,9 @@ mod tests {
 
     mod lists {
         use super::{
-            ATTEMPTS, Buffer, CardResources, ConnectorId, CrtcId, Device, EncoderId, Errno,
-            FramebufferCommand, FramebufferId, GetConnector, GetEncoder, Mode, ModeInfo,
-            connector_of, encoder_of, flip, framebuffer_of, mode, mode_set, resources,
+            ATTEMPTS, Buffer, CardResources, ConnectorId, CrtcId, CrtcMask, Device, EncoderId,
+            Errno, FramebufferCommand, FramebufferId, GetConnector, GetEncoder, Mode, ModeInfo,
+            connector_of, encoder_of, framebuffer_of, mode, resources,
         };
 
         /// The device's resources as `drm_mode_getresources` answers.
@@ -1235,59 +1563,6 @@ mod tests {
         }
 
         #[test]
-        fn a_mode_set_a_signal_interrupted_is_made_again_with_the_same_ids() {
-            // drm_mode_setcrtc's interruptible modeset locks answer EINTR
-            // before anything changed.
-            let shown = mode(1920, 1080, 0, 0);
-            let mut asked = Vec::new();
-            let set = mode_set(
-                CrtcId(33),
-                FramebufferId(7),
-                &[ConnectorId(40), ConnectorId(41)],
-                &Mode(shown),
-                |crtc, framebuffer, connectors, mode| {
-                    asked.push((crtc, framebuffer, connectors.to_vec(), *mode));
-                    if asked.len() == 1 {
-                        Err(Errno::INTR)
-                    } else {
-                        Ok(())
-                    }
-                },
-            );
-            assert_eq!(set, Ok(()));
-            let once = (33, 7, vec![40, 41], shown);
-            assert_eq!(asked, [once.clone(), once]);
-            // Any other refusal is the caller's.
-            let refused = mode_set(
-                CrtcId(33),
-                FramebufferId(7),
-                &[],
-                &Mode(shown),
-                |_, _, _, _| Err(Errno::NOSPC),
-            );
-            assert_eq!(refused, Err(Errno::NOSPC));
-        }
-
-        #[test]
-        fn a_flip_a_signal_interrupted_is_asked_again_with_the_same_ids() {
-            let mut asked = Vec::new();
-            let flipped = flip(CrtcId(33), FramebufferId(8), |crtc, framebuffer| {
-                asked.push((crtc, framebuffer));
-                if asked.len() == 1 {
-                    Err(Errno::INTR)
-                } else {
-                    Ok(())
-                }
-            });
-            assert_eq!(flipped, Ok(()));
-            assert_eq!(asked, [(33, 8), (33, 8)]);
-            assert_eq!(
-                flip(CrtcId(33), FramebufferId(8), |_, _| Err(Errno::BUSY)),
-                Err(Errno::BUSY)
-            );
-        }
-
-        #[test]
         fn a_request_that_waits_on_nothing_interruptible_hands_eintr_on() {
             // None of the four waits interruptibly in Linux 6.12, so an
             // EINTR is no signal's, and is not hidden by asking again.
@@ -1386,25 +1661,21 @@ mod tests {
         }
 
         #[test]
-        fn an_encoder_is_asked_by_its_id_and_drives_the_crtc_the_kernel_says() {
+        fn an_encoder_is_asked_by_its_id_and_says_the_crtcs_the_kernel_says() {
             let mut asked = Vec::new();
-            let driving = encoder_of(EncoderId(50), |request: &mut GetEncoder| {
-                asked.push(request.encoder_id);
-                request.crtc_id = 33;
-                request.possible_crtcs = 0b11;
-                Ok(())
-            })
-            .expect("the encoder");
-            assert_eq!(driving.crtc(), Some(CrtcId(33)));
-            assert_eq!(driving.possible_crtcs, 0b11);
-            // The kernel's 0 is no CRTC.
-            let idle = encoder_of(EncoderId(51), |request: &mut GetEncoder| {
-                asked.push(request.encoder_id);
-                request.possible_crtcs = 0b10;
-                Ok(())
-            })
-            .expect("the encoder");
-            assert_eq!(idle.crtc(), None);
+            for (id, crtcs) in [(50, 0b11), (51, 0b10)] {
+                let encoder = encoder_of(EncoderId(id), |request: &mut GetEncoder| {
+                    asked.push(request.encoder_id);
+                    request.possible_crtcs = crtcs;
+                    Ok(())
+                })
+                .expect("the encoder");
+                assert_eq!(encoder.possible_crtcs(), CrtcMask(crtcs));
+            }
+            assert_eq!(
+                encoder_of(EncoderId(52), |_| Err(Errno::NOENT)),
+                Err(Errno::NOENT)
+            );
             assert_eq!(asked, [50, 51]);
         }
 
@@ -1433,7 +1704,10 @@ mod tests {
     }
 
     mod values {
-        use super::{CrtcId, Encoder, Mode, ModeInfo, Resources, mode};
+        use super::{
+            CrtcId, CrtcMask, Encoder, FramebufferId, Mode, ModeInfo, Resources, connector_of, mode,
+        };
+        use crate::drm::{BlobId, ConnectorKind};
 
         #[test]
         fn a_mode_says_what_the_kernel_listed() {
@@ -1466,18 +1740,53 @@ mod tests {
                 connectors: Vec::new(),
             };
             let encoder = Encoder {
-                crtc: None,
-                possible_crtcs: 0b1010 | (1 << 31),
+                possible_crtcs: CrtcMask(0b1010 | (1 << 31)),
             };
-            let possible: Vec<CrtcId> = resources.possible_crtcs(&encoder).collect();
+            let possible: Vec<CrtcId> = resources.crtcs_in(encoder.possible_crtcs()).collect();
             // Bit n is the nth CRTC; none past the 32nd is any mask's.
             assert_eq!(possible, [crtcs[1], crtcs[3], crtcs[31]]);
+            assert_eq!(resources.crtcs(), crtcs);
             let none = Encoder {
-                crtc: Some(crtcs[0]),
-                possible_crtcs: 0,
+                possible_crtcs: CrtcMask(0),
             };
-            assert_eq!(resources.possible_crtcs(&none).count(), 0);
-            assert_eq!(none.crtc(), Some(crtcs[0]));
+            assert_eq!(resources.crtcs_in(none.possible_crtcs()).count(), 0);
+        }
+
+        #[test]
+        fn a_blob_is_named_by_a_property_s_value_but_for_nought() {
+            assert_eq!(BlobId::of(0), None);
+            assert_eq!(BlobId::of(41), Some(BlobId(41)));
+            assert_eq!(BlobId::of(1 << 32), None);
+            assert_eq!(BlobId(41).value(), 41);
+            assert_eq!(CrtcId(61).value(), 61);
+            assert_eq!(FramebufferId(90).value(), 90);
+        }
+
+        #[test]
+        fn a_connector_is_named_by_its_kind_and_number_and_says_its_display_s_size() {
+            let found = connector_of(|answer, _, _| {
+                answer.connector_type = 14;
+                answer.connector_type_id = 1;
+                answer.mm_width = 309;
+                answer.mm_height = 174;
+                answer.connection = 1;
+                Ok(())
+            })
+            .expect("the connector");
+            assert_eq!(found.name(), "eDP-1");
+            assert_eq!(found.kind(), ConnectorKind::EmbeddedDisplayPort);
+            assert_eq!(found.size_millimetres(), (309, 174));
+            let kinds = [
+                (ConnectorKind::EmbeddedDisplayPort, true),
+                (ConnectorKind::Lvds, true),
+                (ConnectorKind::Dsi, true),
+                (ConnectorKind::HdmiA, false),
+                (ConnectorKind::DisplayPort, false),
+                (ConnectorKind::Virtual, false),
+            ];
+            for (kind, built_in) in kinds {
+                assert_eq!(kind.is_built_in(), built_in, "{kind:?}");
+            }
         }
     }
 
@@ -1497,17 +1806,22 @@ mod tests {
     }
 
     mod events {
-        use super::{CrtcId, Errno, FLIP_COMPLETE, Flip, event};
+        use super::{Errno, FLIP_COMPLETE, Flip, event};
 
         #[test]
-        fn a_flip_s_event_says_its_crtc_its_time_and_its_sequence() {
+        fn a_flip_s_event_says_its_time_its_sequence_and_its_commit_s_number() {
             let mut bytes = event(FLIP_COMPLETE, 32, 12, 345_678, 61);
             bytes[24..28].copy_from_slice(&0x0102_0304_u32.to_ne_bytes());
             let flips = Flip::read(&bytes).expect("a flip");
             assert_eq!(flips.len(), 1);
-            assert_eq!(flips[0].crtc(), Some(CrtcId(61)));
             assert_eq!(flips[0].time_us(), 12_345_678);
             assert_eq!(flips[0].sequence(), 0x0102_0304);
+            assert_eq!(flips[0].number(), 0xfeed);
+            // All 64 bits of the number come back.
+            let mut wide = bytes.clone();
+            wide[8..16].copy_from_slice(&u64::MAX.to_ne_bytes());
+            let flips = Flip::read(&wide).expect("a flip");
+            assert_eq!(flips[0].number(), u64::MAX);
         }
 
         #[test]
@@ -1521,11 +1835,8 @@ mod tests {
             bytes.extend(event(0x8000_0000, 48, 4, 0, 61));
             bytes.extend(event(FLIP_COMPLETE, 40, 5, 6, 62));
             let flips = Flip::read(&bytes).expect("the flips");
-            let read: Vec<(Option<CrtcId>, i64)> = flips
-                .iter()
-                .map(|flip| (flip.crtc(), flip.time_us()))
-                .collect();
-            assert_eq!(read, [(None, 2_000_000), (Some(CrtcId(62)), 5_000_006)]);
+            let read: Vec<i64> = flips.iter().map(Flip::time_us).collect();
+            assert_eq!(read, [2_000_000, 5_000_006]);
         }
 
         #[test]
@@ -1595,16 +1906,13 @@ mod tests {
                 let kind = if flip { FLIP_COMPLETE } else { 0x01 };
                 bytes.extend(event(kind, length, seconds, microseconds, crtc));
                 if flip {
-                    expected.push((
-                        (crtc != 0).then_some(CrtcId(crtc)),
-                        i64::from(seconds) * 1_000_000 + i64::from(microseconds),
-                    ));
+                    expected.push(i64::from(seconds) * 1_000_000 + i64::from(microseconds));
                 }
             }
-            let read: Vec<(Option<CrtcId>, i64)> = Flip::read(&bytes)
+            let read: Vec<i64> = Flip::read(&bytes)
                 .expect("events the kernel's shape")
                 .iter()
-                .map(|flip| (flip.crtc(), flip.time_us()))
+                .map(Flip::time_us)
                 .collect();
             assert_eq!(read, expected);
         }
@@ -1618,8 +1926,10 @@ mod tests {
             FramebufferId, Mode, UnixStream, event, mode,
         };
         use crate::drm::{
-            add_framebuffer, close_buffer, get_connector, get_encoder, get_resources,
-            import_buffer, imported, page_flip, remove_framebuffer, set_crtc,
+            AtomicRequest, BlobId, ClientCapability, Commit, PlaneId, PropertyId, add_framebuffer,
+            atomic_commit, close_buffer, create_mode_blob, destroy_blob, get_blob, get_connector,
+            get_encoder, get_plane, get_plane_resources, get_properties, get_property,
+            get_resources, import_buffer, imported, remove_framebuffer, set_client_capability,
         };
 
         #[test]
@@ -1644,13 +1954,26 @@ mod tests {
                 remove_framebuffer(&null, FramebufferId(1)).err(),
                 not_a_device
             );
-            let mode = Mode(mode(64, 64, 0, 0));
             assert_eq!(
-                set_crtc(&null, CrtcId(1), FramebufferId(1), &[ConnectorId(1)], &mode).err(),
+                set_client_capability(&null, ClientCapability::Atomic).err(),
+                not_a_device
+            );
+            assert_eq!(get_plane_resources(&null).err(), not_a_device);
+            assert_eq!(get_plane(&null, PlaneId(1)).err(), not_a_device);
+            assert_eq!(get_properties(&null, CrtcId(1)).err(), not_a_device);
+            assert_eq!(get_property(&null, PropertyId(1)).err(), not_a_device);
+            assert_eq!(get_blob(&null, BlobId(1)).err(), not_a_device);
+            let mode = Mode(mode(64, 64, 0, 0));
+            assert_eq!(create_mode_blob(&null, &mode).err(), not_a_device);
+            assert_eq!(destroy_blob(&null, BlobId(1)).err(), not_a_device);
+            let mut request = AtomicRequest::new();
+            request.set(ConnectorId(1), PropertyId(2), 3);
+            assert_eq!(
+                atomic_commit(&null, &request, Commit::Flip(1)).err(),
                 not_a_device
             );
             assert_eq!(
-                page_flip(&null, CrtcId(1), FramebufferId(1)).err(),
+                atomic_commit(&null, &AtomicRequest::new(), Commit::TestModeset).err(),
                 not_a_device
             );
             assert_eq!(import_buffer(&null, &null).err(), not_a_device);
@@ -1666,6 +1989,41 @@ mod tests {
             });
             assert_eq!(answered, Ok(42));
             assert_eq!(imported(7, |_| Err(Errno::BADF)), Err(Errno::BADF));
+        }
+
+        #[test]
+        fn arrays_the_kernel_would_read_past_are_refused_before_any_call() {
+            // /dev/null would answer ENOTTY: EINVAL is the check's.
+            let null = File::open("/dev/null").expect("/dev/null");
+            let card = std::os::fd::AsFd::as_fd(&null);
+            let mut answer = crate::raw::drm::GetObjectProperties::default();
+            assert_eq!(
+                crate::raw::drm::get_object_properties(
+                    card,
+                    1,
+                    2,
+                    &mut answer,
+                    &mut [0; 2],
+                    &mut [0; 1]
+                ),
+                Err(Errno::INVAL)
+            );
+            for (objects, counts, properties, values) in [
+                (&[1_u32][..], &[1_u32, 1][..], &[1_u32][..], &[1_u64][..]),
+                (&[1], &[2], &[1], &[1]),
+                (&[1], &[1], &[1], &[1, 2]),
+                (&[1, 2], &[u32::MAX, 2], &[1], &[1]),
+            ] {
+                assert_eq!(
+                    crate::raw::drm::atomic(card, 0, 0, objects, counts, properties, values),
+                    Err(Errno::INVAL),
+                    "{objects:?} {counts:?} {properties:?} {values:?}"
+                );
+            }
+            assert_eq!(
+                crate::raw::drm::atomic(card, 0, 0, &[1], &[1], &[1], &[1]),
+                Err(Errno::NOTTY)
+            );
         }
 
         #[test]
@@ -1698,20 +2056,24 @@ mod tests {
     }
 
     /// The requests made of a vkms card, the kernel's virtual KMS driver:
-    /// a mode set, page flips and their events, and what the kernel
-    /// refuses. They run where the vkms driver is loaded and nothing else
-    /// holds DRM's master of its card -- a guest, never a build machine --
-    /// with the `kms` feature, as measurement 0143 records (decision 0157).
+    /// an atomic mode set tested and made, page flips committed and their
+    /// events, and what the kernel refuses. They run where the vkms driver
+    /// is loaded and nothing else holds DRM's master of its card -- a guest,
+    /// never a build machine -- with the `kms` feature, as measurement 0143
+    /// records (decision 0157).
     #[cfg(feature = "kms")]
     mod vkms {
+        use std::collections::BTreeMap;
         use std::fs::File;
         use std::os::fd::AsFd as _;
         use std::sync::{Mutex, PoisonError};
 
         use super::{Buffer, Errno, Flip, FramebufferId};
         use crate::drm::{
-            ConnectorId, CrtcId, Mode, add_framebuffer, get_connector, get_encoder, get_resources,
-            page_flip, remove_framebuffer, set_crtc,
+            AtomicRequest, BlobId, ClientCapability, Commit, ConnectorId, CrtcId, Mode, Object,
+            PlaneId, PropertyId, add_framebuffer, atomic_commit, create_mode_blob, destroy_blob,
+            get_connector, get_encoder, get_plane, get_plane_resources, get_properties,
+            get_property, get_resources, remove_framebuffer, set_client_capability,
         };
         use crate::event::{PollFd, PollFlags, poll};
         use crate::raw;
@@ -1724,9 +2086,9 @@ mod tests {
         /// `DRM_FORMAT_XRGB8888`, the format every scanout plane has.
         const XRGB8888: u32 = u32::from_le_bytes(*b"XR24");
 
-        /// The vkms device's card node, opened for reading and writing: the
-        /// card of the platform device vkms registers, `vkms`, which no
-        /// driver of sysfs's is bound to.
+        /// The vkms device's card node, opened for reading and writing and
+        /// told it is spoken to atomically: the card of the platform device
+        /// vkms registers, `vkms`, which no driver of sysfs's is bound to.
         fn card() -> File {
             let devices = std::fs::read_dir("/sys/class/drm").expect("sysfs's DRM devices");
             for device in devices {
@@ -1738,24 +2100,93 @@ mod tests {
                 let device = std::fs::read_link(format!("/sys/class/drm/{name}/device"))
                     .expect("the card's device");
                 if device.file_name().is_some_and(|device| device == "vkms") {
-                    return File::options()
+                    let card = File::options()
                         .read(true)
                         .write(true)
                         .open(format!("/dev/dri/{name}"))
                         .expect("the vkms card");
+                    set_client_capability(&card, ClientCapability::UniversalPlanes)
+                        .expect("universal planes");
+                    set_client_capability(&card, ClientCapability::Atomic).expect("atomic");
+                    return card;
                 }
             }
             panic!("no vkms card: the kms tests run where the vkms driver is loaded");
         }
 
+        /// The IDs of `object`'s properties by their names.
+        fn named(card: &File, object: impl Into<Object>) -> BTreeMap<String, PropertyId> {
+            get_properties(card, object)
+                .expect("the properties")
+                .into_iter()
+                .map(|(id, _)| {
+                    (
+                        get_property(card, id)
+                            .expect("a property")
+                            .name()
+                            .to_owned(),
+                        id,
+                    )
+                })
+                .collect()
+        }
+
         /// What the tests show: the connector, its preferred mode, the CRTC
-        /// that drives it, and two framebuffers of that size, each with the
-        /// dumb buffer it is made of.
+        /// that drives it, its primary plane, the properties each is set
+        /// by, and two framebuffers of the mode's size, each with the dumb
+        /// buffer it is made of.
         struct Screen {
             connector: ConnectorId,
             mode: Mode,
             crtc: CrtcId,
+            plane: PlaneId,
+            properties: [BTreeMap<String, PropertyId>; 3],
             framebuffers: [(u32, FramebufferId); 2],
+        }
+
+        impl Screen {
+            /// The configuration that shows `framebuffer` in the mode of
+            /// the blob `mode`, the whole of it on the whole screen.
+            fn shown(&self, mode: BlobId, framebuffer: FramebufferId) -> AtomicRequest {
+                let [connector, crtc, plane] = &self.properties;
+                let (width, height) = self.mode.size();
+                let mut request = AtomicRequest::new();
+                request.set(self.connector, connector["CRTC_ID"], self.crtc.value());
+                request.set(self.crtc, crtc["MODE_ID"], mode.value());
+                request.set(self.crtc, crtc["ACTIVE"], 1);
+                for (name, value) in [
+                    ("FB_ID", framebuffer.value()),
+                    ("CRTC_ID", self.crtc.value()),
+                    ("SRC_X", 0),
+                    ("SRC_Y", 0),
+                    ("SRC_W", u64::from(width) << 16),
+                    ("SRC_H", u64::from(height) << 16),
+                    ("CRTC_X", 0),
+                    ("CRTC_Y", 0),
+                    ("CRTC_W", u64::from(width)),
+                    ("CRTC_H", u64::from(height)),
+                ] {
+                    request.set(self.plane, plane[name], value);
+                }
+                request
+            }
+
+            /// A flip to `framebuffer`: the primary plane's `FB_ID` alone.
+            fn flip(&self, framebuffer: FramebufferId) -> AtomicRequest {
+                let mut request = AtomicRequest::new();
+                request.set(self.plane, self.properties[2]["FB_ID"], framebuffer.value());
+                request
+            }
+
+            /// The framebuffers and their buffers given back.
+            fn release(&self, card: &File) {
+                for (handle, framebuffer) in self.framebuffers {
+                    remove_framebuffer(card, framebuffer).expect("removed");
+                    // A framebuffer removed is no framebuffer of the card's.
+                    assert_eq!(remove_framebuffer(card, framebuffer), Err(Errno::NOENT));
+                    raw::drm::destroy_dumb(card.as_fd(), handle).expect("destroyed");
+                }
+            }
         }
 
         /// The screen of `card`, chosen as the compositor chooses it.
@@ -1767,16 +2198,43 @@ mod tests {
                 .expect("vkms's virtual connector");
             let found = get_connector(card, connector).expect("the connector");
             assert!(found.is_connected(), "vkms's connector is always connected");
+            assert_eq!(found.name(), "Virtual-1");
             let mode = *found
                 .modes()
                 .iter()
                 .find(|mode| mode.is_preferred())
                 .expect("a preferred mode");
             let encoder = get_encoder(card, found.encoders()[0]).expect("its encoder");
-            let crtc = encoder
-                .crtc()
-                .or_else(|| resources.possible_crtcs(&encoder).next())
+            let crtc = resources
+                .crtcs_in(encoder.possible_crtcs())
+                .next()
                 .expect("a CRTC");
+            let index = resources
+                .crtcs()
+                .iter()
+                .position(|&each| each == crtc)
+                .expect("a CRTC of the card's");
+            let plane = get_plane_resources(card)
+                .expect("the planes")
+                .into_iter()
+                .find(|&plane| {
+                    let on = get_plane(card, plane).expect("a plane");
+                    let kinds = named(card, plane);
+                    let kind = get_properties(card, plane)
+                        .expect("the plane's properties")
+                        .into_iter()
+                        .find(|&(id, _)| id == kinds["type"])
+                        .map(|(_, value)| value);
+                    let primary = get_property(card, kinds["type"])
+                        .expect("the type")
+                        .value_named("Primary");
+                    let on_crtc = resources
+                        .crtcs_in(on.possible_crtcs())
+                        .any(|each| each == crtc);
+                    on_crtc && kind.is_some() && kind == primary && on.formats().contains(&XRGB8888)
+                })
+                .expect("the CRTC's primary plane");
+            assert!(index < 32);
             let (width, height) = (u32::from(mode.size().0), u32::from(mode.size().1));
             let framebuffer = || {
                 let (handle, pitch) =
@@ -1797,14 +2255,20 @@ mod tests {
                 connector,
                 mode,
                 crtc,
+                plane,
+                properties: [
+                    named(card, connector),
+                    named(card, crtc),
+                    named(card, plane),
+                ],
                 framebuffers: [framebuffer(), framebuffer()],
             }
         }
 
-        /// The flips `card` says it completed since a flip was asked of the
-        /// CRTC whose frame lasts `frame_us`: an event is what the test
-        /// expects within a few frames, as a flip completes at the next
-        /// vertical blank, which vkms's timer makes every frame. Thirty
+        /// The flips `card` says it completed since a commit asked for an
+        /// event of the CRTC whose frame lasts `frame_us`: an event is what
+        /// the test expects within a few frames, as a flip completes at the
+        /// next vertical blank, which vkms's timer makes every frame. Thirty
         /// frames leave the guest's timer room under a busy host.
         fn flips(card: &File, frame_us: i64) -> Vec<Flip> {
             let mut ready = [PollFd::new(card, PollFlags::IN)];
@@ -1822,28 +2286,36 @@ mod tests {
         }
 
         #[test]
-        fn a_mode_is_set_and_every_flip_is_shown_at_a_vertical_blank_its_event_says() {
+        fn a_mode_is_tested_then_set_and_every_flip_is_shown_at_a_vertical_blank_its_event_says() {
             let _alone = CARD.lock().unwrap_or_else(PoisonError::into_inner);
             let card = card();
             let screen = screen(&card);
             // vkms prefers XRES_DEF by YRES_DEF.
             assert_eq!(screen.mode.size(), (1024, 768));
             let [(_, first), (_, second)] = screen.framebuffers;
-            set_crtc(&card, screen.crtc, first, &[screen.connector], &screen.mode)
-                .expect("the mode set");
+            let mode = create_mode_blob(&card, &screen.mode).expect("the mode's blob");
+            let shown = screen.shown(mode, first);
+            atomic_commit(&card, &shown, Commit::TestModeset).expect("the mode set, tested");
+            atomic_commit(&card, &shown, Commit::Modeset).expect("the mode set");
+            // A blob a commit holds may be destroyed: the CRTC keeps it.
+            destroy_blob(&card, mode).expect("the blob destroyed");
             let frame_us = i64::from(screen.mode.htotal()) * i64::from(screen.mode.vtotal()) * 1000
                 / i64::from(screen.mode.clock_khz());
             let mut times = Vec::new();
             for round in 0..8 {
                 let next = if round % 2 == 0 { second } else { first };
-                page_flip(&card, screen.crtc, next).expect("a flip");
+                let number = 0x1000_0000_0000 + round;
+                atomic_commit(&card, &screen.flip(next), Commit::Flip(number)).expect("a flip");
                 if round == 0 {
                     // A second flip while the first waits is refused.
-                    assert_eq!(page_flip(&card, screen.crtc, first), Err(Errno::BUSY));
+                    assert_eq!(
+                        atomic_commit(&card, &screen.flip(first), Commit::Flip(1)),
+                        Err(Errno::BUSY)
+                    );
                 }
                 let flips = flips(&card, frame_us);
                 assert_eq!(flips.len(), 1, "one event a flip");
-                assert_eq!(flips[0].crtc(), Some(screen.crtc));
+                assert_eq!(flips[0].number(), number, "the commit's own number back");
                 times.push(flips[0].time_us());
             }
             let now = clock_gettime(ClockId::Monotonic).expect("the monotonic clock");
@@ -1865,16 +2337,20 @@ mod tests {
                     "{gap} us is no whole number of {frame_us} us frames"
                 );
             }
-            for (handle, framebuffer) in screen.framebuffers {
-                remove_framebuffer(&card, framebuffer).expect("removed");
-                // A framebuffer removed is no framebuffer of the card's.
-                assert_eq!(remove_framebuffer(&card, framebuffer), Err(Errno::NOENT));
-                raw::drm::destroy_dumb(card.as_fd(), handle).expect("destroyed");
-            }
+            // A mode set is no flip: refused as one, the CRTC left as it is.
+            let other = create_mode_blob(&card, &screen.mode).expect("another blob");
+            let mut modeset = screen.shown(other, first);
+            modeset.set(screen.crtc, screen.properties[1]["ACTIVE"], 0);
+            assert_eq!(
+                atomic_commit(&card, &modeset, Commit::Flip(1)),
+                Err(Errno::INVAL)
+            );
+            destroy_blob(&card, other).expect("the other blob destroyed");
+            screen.release(&card);
         }
 
         #[test]
-        fn an_open_of_the_card_beside_its_master_is_refused_a_mode_and_a_flip() {
+        fn an_open_of_the_card_beside_its_master_is_refused_every_commit() {
             // The refusal the compositor takes for its session's being away
             // (`kms::refusal`): EACCES, the kernel's drm_ioctl_permit.
             let _alone = CARD.lock().unwrap_or_else(PoisonError::into_inner);
@@ -1882,31 +2358,24 @@ mod tests {
             let screen = screen(&master);
             let beside = card();
             let [(_, first), (_, second)] = screen.framebuffers;
+            let mode = create_mode_blob(&master, &screen.mode).expect("the mode's blob");
+            let shown = screen.shown(mode, first);
+            for commit in [Commit::TestModeset, Commit::Modeset] {
+                assert_eq!(
+                    atomic_commit(&beside, &shown, commit),
+                    Err(Errno::ACCESS),
+                    "{commit:?}"
+                );
+            }
+            atomic_commit(&master, &shown, Commit::Modeset).expect("the master's mode set");
             assert_eq!(
-                set_crtc(
-                    &beside,
-                    screen.crtc,
-                    first,
-                    &[screen.connector],
-                    &screen.mode
-                ),
+                atomic_commit(&beside, &screen.flip(second), Commit::Flip(1)),
                 Err(Errno::ACCESS)
             );
-            set_crtc(
-                &master,
-                screen.crtc,
-                first,
-                &[screen.connector],
-                &screen.mode,
-            )
-            .expect("the master's mode set");
-            assert_eq!(page_flip(&beside, screen.crtc, second), Err(Errno::ACCESS));
             // What it may still do: read the card's resources.
             assert_eq!(get_resources(&beside), get_resources(&master));
-            for (handle, framebuffer) in screen.framebuffers {
-                remove_framebuffer(&master, framebuffer).expect("removed");
-                raw::drm::destroy_dumb(master.as_fd(), handle).expect("destroyed");
-            }
+            destroy_blob(&master, mode).expect("the blob destroyed");
+            screen.release(&master);
         }
 
         #[test]
@@ -1923,39 +2392,26 @@ mod tests {
                 get_encoder(&card, super::EncoderId(unknown)),
                 Err(Errno::NOENT)
             );
-            let shown = screen.framebuffers[0].1;
-            set_crtc(&card, screen.crtc, shown, &[screen.connector], &screen.mode)
-                .expect("the mode set");
-            // drm_mode_setcrtc looks each of its objects up, and refuses a
-            // mode drm_mode_validate_basic finds no mode: one of no clock.
-            // A framebuffer ID of all ones is no unknown one there but the
-            // kernel's "the one the CRTC shows", so the unknown one is the
-            // next below it.
-            let no_framebuffer = FramebufferId(unknown - 1);
-            for (crtc, framebuffer, connector) in [
-                (CrtcId(unknown), shown, screen.connector),
-                (screen.crtc, no_framebuffer, screen.connector),
-                (screen.crtc, shown, ConnectorId(unknown)),
-            ] {
-                assert_eq!(
-                    set_crtc(&card, crtc, framebuffer, &[connector], &screen.mode),
-                    Err(Errno::NOENT),
-                    "{crtc:?} {framebuffer:?} {connector:?}"
-                );
-            }
-            let no_clock = Mode(raw::drm::ModeInfo {
-                clock: 0,
-                ..screen.mode.0
-            });
+            assert_eq!(get_plane(&card, PlaneId(unknown)), Err(Errno::NOENT));
+            assert_eq!(get_property(&card, PropertyId(unknown)), Err(Errno::NOENT));
             assert_eq!(
-                set_crtc(&card, screen.crtc, shown, &[screen.connector], &no_clock),
-                Err(Errno::INVAL)
-            );
-            // A flip of a CRTC that shows a framebuffer.
-            assert_eq!(page_flip(&card, CrtcId(unknown), shown), Err(Errno::NOENT));
-            assert_eq!(
-                page_flip(&card, screen.crtc, no_framebuffer),
+                crate::drm::get_blob(&card, BlobId(unknown)),
                 Err(Errno::NOENT)
+            );
+            assert_eq!(destroy_blob(&card, BlobId(unknown)), Err(Errno::NOENT));
+            // A plane of no such ID is no object: ENOENT. A framebuffer of
+            // no such ID is a value an object property cannot take, which
+            // drm_property_change_valid_get refuses: EINVAL (seen on vkms,
+            // 2026-12-21).
+            let mut nowhere = AtomicRequest::new();
+            nowhere.set(PlaneId(unknown), screen.properties[2]["FB_ID"], 0);
+            assert_eq!(
+                atomic_commit(&card, &nowhere, Commit::Flip(1)),
+                Err(Errno::NOENT)
+            );
+            assert_eq!(
+                atomic_commit(&card, &screen.flip(FramebufferId(unknown)), Commit::Flip(1)),
+                Err(Errno::INVAL)
             );
             // A buffer object of no such handle; no handle at all, which
             // framebuffer_check refuses before any is looked up; and a
@@ -1980,23 +2436,60 @@ mod tests {
                 ..buffer
             };
             assert_eq!(add_framebuffer(&card, &unknown_format), Err(Errno::INVAL));
-            for (handle, framebuffer) in screen.framebuffers {
-                remove_framebuffer(&card, framebuffer).expect("removed");
-                raw::drm::destroy_dumb(card.as_fd(), handle).expect("destroyed");
-            }
+            screen.release(&card);
         }
 
         #[test]
-        fn a_framebuffer_the_crtc_cannot_show_is_refused() {
+        fn a_configuration_the_crtc_cannot_show_is_refused() {
             let _alone = CARD.lock().unwrap_or_else(PoisonError::into_inner);
             let card = card();
             let screen = screen(&card);
-            let shown = screen.framebuffers[0].1;
-            set_crtc(&card, screen.crtc, shown, &[screen.connector], &screen.mode)
+            let [(first_handle, first), (_, second)] = screen.framebuffers;
+            // A blob holds any bytes; a mode of no clock is refused as the
+            // CRTC's MODE_ID is set to it: drm_mode_convert_umode finds it
+            // no mode by drm_mode_validate_basic.
+            let no_clock = Mode(raw::drm::ModeInfo {
+                clock: 0,
+                ..screen.mode.0
+            });
+            let broken = create_mode_blob(&card, &no_clock).expect("a blob of any mode");
+            assert_eq!(
+                atomic_commit(&card, &screen.shown(broken, first), Commit::TestModeset),
+                Err(Errno::INVAL)
+            );
+            destroy_blob(&card, broken).expect("the blob destroyed");
+            // A connector set on a CRTC of no such ID: a value its CRTC_ID
+            // cannot take (drm_property_change_valid_get).
+            let blob = create_mode_blob(&card, &screen.mode).expect("the mode's blob");
+            let mut elsewhere = screen.shown(blob, first);
+            elsewhere.set(
+                screen.connector,
+                screen.properties[0]["CRTC_ID"],
+                u64::from(u32::MAX - 1),
+            );
+            assert_eq!(
+                atomic_commit(&card, &elsewhere, Commit::TestModeset),
+                Err(Errno::INVAL)
+            );
+            // The CRTC's OUT_FENCE_PTR, which the kernel would write -1
+            // through at once: refused before the call, the memory it names
+            // untouched (SC-15).
+            let fence = std::cell::Cell::new(0_i32);
+            let mut fenced = screen.shown(blob, first);
+            fenced.set(
+                screen.crtc,
+                screen.properties[1]["OUT_FENCE_PTR"],
+                fence.as_ptr() as u64,
+            );
+            assert_eq!(
+                atomic_commit(&card, &fenced, Commit::TestModeset),
+                Err(Errno::PERM)
+            );
+            assert_eq!(fence.get(), 0);
+            atomic_commit(&card, &screen.shown(blob, first), Commit::Modeset)
                 .expect("the mode set");
-            // A framebuffer smaller than the mode -- drm_crtc_check_viewport's
-            // ENOSPC, to a mode set and to a flip alike -- and one of another
-            // format than the one shown, which a flip may not change.
+            let frame_us = i64::from(screen.mode.htotal()) * i64::from(screen.mode.vtotal()) * 1000
+                / i64::from(screen.mode.clock_khz());
             let made = |width: u32, height: u32, format: u32| {
                 let (handle, pitch) =
                     raw::drm::create_dumb(card.as_fd(), width, height).expect("a dumb buffer");
@@ -2016,32 +2509,37 @@ mod tests {
                 u32::from(screen.mode.size().0),
                 u32::from(screen.mode.size().1),
             );
+            // A framebuffer smaller than the plane's source rectangle:
+            // drm_atomic_plane_check's ENOSPC.
             let small = made(64, 64, XRGB8888);
-            let alpha = made(width, height, u32::from_le_bytes(*b"AR24"));
             assert_eq!(
-                set_crtc(
-                    &card,
-                    screen.crtc,
-                    small.1,
-                    &[screen.connector],
-                    &screen.mode
-                ),
+                atomic_commit(&card, &screen.flip(small.1), Commit::Flip(1)),
                 Err(Errno::NOSPC)
             );
-            assert_eq!(page_flip(&card, screen.crtc, small.1), Err(Errno::NOSPC));
-            assert_eq!(page_flip(&card, screen.crtc, alpha.1), Err(Errno::INVAL));
-            // The framebuffer shown removed turns the CRTC off, and a CRTC
-            // that shows none is refused a flip.
-            remove_framebuffer(&card, shown).expect("removed");
+            // One of another format the plane scans out is flipped to: an
+            // atomic commit may change the format, where a legacy page flip
+            // may not.
+            let alpha = made(width, height, u32::from_le_bytes(*b"AR24"));
+            atomic_commit(&card, &screen.flip(alpha.1), Commit::Flip(2))
+                .expect("a flip to ARGB8888");
+            assert_eq!(flips(&card, frame_us).len(), 1);
+            atomic_commit(&card, &screen.flip(first), Commit::Flip(3)).expect("a flip back");
+            assert_eq!(flips(&card, frame_us).len(), 1);
+            // The framebuffer shown removed turns its plane off
+            // (drm_framebuffer_remove; vkms keeps the CRTC on without it); a
+            // flip then gives a framebuffer to a plane on no CRTC, which
+            // drm_atomic_plane_check refuses.
+            remove_framebuffer(&card, first).expect("removed");
             assert_eq!(
-                page_flip(&card, screen.crtc, screen.framebuffers[1].1),
-                Err(Errno::BUSY)
+                atomic_commit(&card, &screen.flip(second), Commit::Flip(4)),
+                Err(Errno::INVAL)
             );
-            raw::drm::destroy_dumb(card.as_fd(), screen.framebuffers[0].0).expect("destroyed");
+            raw::drm::destroy_dumb(card.as_fd(), first_handle).expect("destroyed");
             for (handle, framebuffer) in [screen.framebuffers[1], small, alpha] {
                 remove_framebuffer(&card, framebuffer).expect("removed");
                 raw::drm::destroy_dumb(card.as_fd(), handle).expect("destroyed");
             }
+            destroy_blob(&card, blob).expect("the blob destroyed");
         }
     }
 }

@@ -40,7 +40,7 @@ use atomos_testkit::peers::{own_uid, written};
 use atomos_testkit::timeout::Timeout;
 
 use common::logind::Bus;
-use common::world::{HEIGHT, WIDTH, World, background, near};
+use common::world::{HEIGHT, WIDTH, World, background, near, pixel};
 
 /// The unit the tests allow.
 const ASKING: UserUnit<'static> = UserUnit {
@@ -420,12 +420,6 @@ fn flash_waited_out(world: &mut World) {
         |session| session.desktop().flash().is_none(),
         "the frame after the flash",
     );
-}
-
-/// The pixel at `x`, `y` of a picture `width` pixels wide.
-fn pixel(pixels: &[u8], width: u32, x: u32, y: u32) -> [u8; 4] {
-    let at = usize::try_from((y * width + x) * 4).expect("an index");
-    pixels[at..at + 4].try_into().expect("four bytes")
 }
 
 #[test]
