@@ -335,6 +335,21 @@ pub fn press_together(socket: &Path, keys: &[&str]) -> Result<(), Error> {
     Ok(())
 }
 
+/// Hold the key `key` down, or let it go, as QEMU names keys: what a person
+/// does who holds Alt while a switcher shows; asked over `qmp`, as
+/// [`point`] is.
+///
+/// # Errors
+///
+/// [`Error`] when QEMU cannot be asked, or does not know the key.
+pub fn hold(qmp: &mut Qmp, key: &str, down: bool) -> Result<(), Error> {
+    qmp.execute(&format!(
+        r#"{{"execute":"input-send-event","arguments":{{"events":[{{"type":"key","data":{{"down":{down},"key":{}}}}}]}}}}"#,
+        qcode(key)?
+    ))?;
+    Ok(())
+}
+
 /// The largest coordinate QMP's absolute axes take, the far edge of the
 /// screen (QEMU's `INPUT_EVENT_ABS_MAX`).
 const ABSOLUTE: u64 = 0x7fff;

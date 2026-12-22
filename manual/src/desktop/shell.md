@@ -28,6 +28,12 @@ overview:
 - **Every window** of the current workspace is shown side by side, scaled
   down, each with its app's icon and its title under it, as GNOME arranges
   them. A click takes you to that window.
+- **The window under the pointer** is lifted a little, outlined in the
+  accent colour, and shows a **close button** on its top-right corner;
+  clicking the button asks the window to close, and the overview stays
+  open. Without the pointer, the arrow keys, Tab and Shift+Tab move the
+  same highlight from window to window, and Enter takes you to the window
+  highlighted.
 - **A search entry** sits on top. Type, and the apps whose names match are
   shown; Enter starts the first. Typing right after Super goes into the
   search, as in GNOME.
@@ -42,11 +48,29 @@ overview:
 
 ## The window switcher
 
-Alt+Tab switches between apps, not between windows: a popup in the middle
-of the screen shows one icon for each running app, most recently used
-first. Hold Alt and press Tab again to move along, Shift+Tab to move back;
-let go of Alt to switch. An app with several windows brings the one you
-used last.
+Alt+Tab switches between apps, not between windows, as in GNOME: a
+quick Alt+Tab goes straight back to the app used before; held a moment
+longer, a popup in the middle of the screen shows one picture for each
+running app, most recently used first, with a small arrow under an app
+that has several windows. While Alt is held:
+
+| Key | What it does |
+|---|---|
+| Tab, Shift+Tab | the next app, the one before |
+| the key over Tab (Alt+\`) | the next window of the same app; with Shift, the one before |
+| Left, Right | the app, or the app's window, beside the one chosen |
+| Down | the chosen app's windows, in a row of their own below |
+| Up | back from the windows to the apps |
+| W or F4 | while the windows are shown, close the chosen one |
+| Q | close every window of the chosen app |
+| Enter or Space | switch now |
+| Escape | cancel: nothing changes |
+
+An app with several windows, chosen for half a second, shows its windows
+below by itself; Down then chooses among them. Let go of Alt to switch.
+An app chosen without a window of its own chosen brings the one you used
+last. A window that closes while the popup is
+shown leaves it, and the choice moves to the next.
 
 ## What the apps add
 
@@ -156,13 +180,16 @@ This is the shell's first part. Still to come:
 
 - the notifications' banners and their list in the date menu, and the
   mark in the bar while Do Not Disturb is on;
-- Super+V for the date menu, and a close button on each window in the
-  overview;
+- Super+V for the date menu;
 - quick settings: the network, sound, brightness, power and Do Not
   Disturb in one menu at the right of the bar;
 - the screenshot tool, the on-screen keyboard, and the prompts for a
   password the system asks;
 - the shell on a desktop machine of its own, started with the session.
+  Until then a desktop machine shows the overview and the switcher as
+  the compositor draws them itself: the windows and their highlight, but
+  no titles, search or dock, and pictures of the windows in the switcher
+  in place of the apps' icons.
 
 ## Related
 
