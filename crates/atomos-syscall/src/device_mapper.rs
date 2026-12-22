@@ -85,6 +85,10 @@ mod tests {
         buffer
     }
 
+    /// A buffer shorter than its header, or a header that says a length past
+    /// its buffer, is refused before the `ioctl` is made.
+    ///
+    /// Verifies: SC-7
     #[test]
     fn a_header_that_reaches_past_its_buffer_never_reaches_the_kernel() {
         let null = std::fs::File::open("/dev/null").expect("/dev/null");

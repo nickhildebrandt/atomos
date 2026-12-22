@@ -376,6 +376,11 @@ mod tests {
         );
     }
 
+    /// The instructions a filter is made of are the kernel's codes and offsets:
+    /// loads of the call's number and architecture, jumps on constants, and
+    /// returns of the actions `Action` names.
+    ///
+    /// Verifies: SC-12
     #[test]
     fn the_instructions_are_the_kernel_s_codes_and_offsets() {
         use linux_raw_sys::ptrace as kernel;
@@ -446,6 +451,10 @@ mod tests {
         ]
     }
 
+    /// A call the filter refuses ends the process, and one it lets through runs
+    /// and answers as it would without the filter.
+    ///
+    /// Verifies: SC-12
     #[test]
     fn a_refused_call_ends_the_process_and_an_allowed_one_runs() {
         let status = forked(|| {

@@ -127,6 +127,10 @@ mod tests {
         assert!(size.is_power_of_two());
     }
 
+    /// A host name set from a slice is the slice's bytes, read back whole,
+    /// and one longer than the kernel takes is refused.
+    ///
+    /// Verifies: SC-18
     #[test]
     fn a_host_name_of_its_own_is_set_in_a_namespace() {
         let status = forked(|| {
@@ -145,6 +149,10 @@ mod tests {
         assert_eq!(status, 0);
     }
 
+    /// The node name, read from the `struct utsname` that starts all zero once
+    /// the kernel wrote it, is the host name the kernel keeps.
+    ///
+    /// Verifies: SC-4
     #[test]
     fn the_node_name_is_the_host_name_the_kernel_keeps() {
         let kept = std::fs::read("/proc/sys/kernel/hostname").expect("the host name");
@@ -154,6 +162,10 @@ mod tests {
         );
     }
 
+    /// The `struct utsname` `uname` writes is the kernel's layout: six names of
+    /// 65 bytes, the node name the second.
+    ///
+    /// Verifies: SC-4
     #[test]
     fn uname_s_structure_is_the_kernel_s() {
         // `struct new_utsname` of Linux 6.12's `<linux/utsname.h>`, which

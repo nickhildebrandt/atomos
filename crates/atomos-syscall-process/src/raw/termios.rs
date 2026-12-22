@@ -44,9 +44,9 @@ pub(crate) fn tcgetwinsize(terminal: BorrowedFd<'_>) -> Result<libc::winsize, Er
 pub(crate) fn pseudo_terminal() -> (std::os::fd::OwnedFd, std::os::fd::OwnedFd) {
     use std::os::fd::FromRawFd as _;
     let (mut controller, mut side) = (-1, -1);
-    // SAFETY: two integers the call writes the descriptors into, and null
-    // for the name, the settings and the size, which it then leaves as
-    // they are.
+    // SAFETY: SC-4 -- two integers the call writes the descriptors into,
+    // and null for the name, the settings and the size, which it then
+    // leaves as they are.
     let opened = unsafe {
         libc::openpty(
             &raw mut controller,

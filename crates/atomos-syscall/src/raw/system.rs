@@ -17,7 +17,8 @@ use super::{checked, checked_long, zeroed};
 
 /// `sethostname(2)`.
 pub(crate) fn sethostname(name: &[u8]) -> Result<(), Errno> {
-    // SAFETY: a slice the call reads and its length; the name needs no NUL.
+    // SAFETY: SC-18 -- a slice the call reads and its length; the name
+    // needs no NUL.
     checked(unsafe { libc::sethostname(name.as_ptr().cast(), name.len()) }).map(drop)
 }
 
@@ -50,22 +51,24 @@ pub(crate) fn finit_module(
 
 /// `sysconf(_SC_PAGESIZE)`: the size of a page of memory.
 pub(crate) fn page_size() -> Result<usize, Errno> {
-    // SAFETY: an integer naming what is asked; the call reads no memory.
+    // SAFETY: SC-16 -- an integer naming what is asked; the call reads no
+    // memory.
     let size = unsafe { libc::sysconf(libc::_SC_PAGESIZE) };
     usize::try_from(size).map_err(|_| Errno::INVAL)
 }
 
 /// `sync(2)`.
 pub(crate) fn sync() {
-    // SAFETY: no argument; it only writes out the kernel's buffers.
+    // SAFETY: SC-16 -- no argument; it only writes out the kernel's
+    // buffers.
     unsafe { libc::sync() };
 }
 
 /// `reboot(2)` with a command that ends the machine, or the PID namespace
 /// of a process that is its first; returns only where the kernel refused.
 pub(crate) fn reboot(command: libc::c_int) -> Errno {
-    // SAFETY: an integer the kernel checks; the commands this crate passes
-    // (`RB_AUTOBOOT`, `RB_HALT_SYSTEM`) read no memory.
+    // SAFETY: SC-16 -- an integer the kernel checks; the commands this
+    // crate passes (`RB_AUTOBOOT`, `RB_HALT_SYSTEM`) read no memory.
     unsafe { libc::reboot(command) };
     Errno::last()
 }

@@ -92,10 +92,11 @@ struct PamHandleT {
 }
 
 #[link(name = "pam")]
-// SAFETY: the declarations are Linux-PAM 1.7's, in its headers' types: each
-// pointer a `const` one where the header says `const`, each integer a
-// `c_int`; a wrong declaration would be a call with the wrong arguments,
-// which the tests of `crate::pam` would see fail against the library.
+// SAFETY: SC-17 -- the declarations are Linux-PAM 1.7's, in its headers'
+// types: each pointer a `const` one where the header says `const`, each
+// integer a `c_int`; a wrong declaration would be a call with the wrong
+// arguments, which the tests of `crate::pam` would see fail against the
+// library.
 unsafe extern "C" {
     fn pam_start_confdir(
         service_name: *const c_char,
@@ -234,8 +235,9 @@ fn succeeded(status: c_int) -> Result<(), c_int> {
 
 /// `malloc(3)` of `size` bytes, or `None`.
 fn allocate(size: usize) -> Option<NonNull<c_void>> {
-    // SAFETY: an integer the allocator checks; what it returns is checked
-    // for null and handed to PAM, which frees it (PAM-4).
+    // SAFETY: SC-16, PAM-4 -- an integer the allocator checks; what it
+    // returns is checked for null and handed to PAM, which frees it
+    // (PAM-4).
     NonNull::new(unsafe { libc::malloc(size) })
 }
 
@@ -412,7 +414,7 @@ mod tests {
     }
 
     fn unboxed(data: *mut Box<dyn Conversation>) {
-        // SAFETY: test-only: the box `boxed` made, released once.
+        // SAFETY: PAM-2 -- test-only: the box `boxed` made, released once.
         drop(unsafe { Box::from_raw(data) });
     }
 
@@ -420,10 +422,12 @@ mod tests {
     fn taken(array: *mut PamResponse, count: usize) -> Vec<Option<Vec<u8>>> {
         let mut read = Vec::new();
         for index in 0..count {
-            // SAFETY: test-only: the array converse allocated, `count` long.
+            // SAFETY: PAM-4 -- test-only: the array converse allocated,
+            // `count` long.
             let response = unsafe { array.add(index).read() };
             read.push(NonNull::new(response.resp).map(|resp| {
-                // SAFETY: test-only: an answer converse wrote, NUL-terminated.
+                // SAFETY: PAM-4 -- test-only: an answer converse wrote,
+                // NUL-terminated.
                 let bytes = unsafe { CStr::from_ptr(resp.as_ptr()) }.to_bytes().to_vec();
                 release(resp.cast());
                 bytes
@@ -433,6 +437,11 @@ mod tests {
         read
     }
 
+    /// The conversation reached through its `appdata_ptr` answers each prompt,
+    /// and the answers are handed back as an array and strings of the C
+    /// library's allocator.
+    ///
+    /// Verifies: PAM-2, PAM-4
     #[test]
     fn a_conversation_s_answers_are_handed_back_in_the_c_library_s_memory() {
         let data = boxed(Echo {
@@ -453,12 +462,17 @@ mod tests {
         let status = converse(2, pointers.as_mut_ptr(), &raw mut array, data.cast());
         assert_eq!(status, SUCCESS);
         assert_eq!(taken(array, 2), [Some(b" :drowssaP".to_vec()), None]);
-        // SAFETY: test-only: the box is still this test's.
+        // SAFETY: PAM-2 -- test-only: the box is still this test's.
         let asked = unsafe { &*data.cast::<Box<Echo>>() }.asked.clone();
         assert_eq!(asked, [(1, "Password: ".to_owned()), (4, String::new())]);
         unboxed(data);
     }
 
+    /// A count outside 1 to `PAM_MAX_NUM_MSG`, or a null pointer for the
+    /// messages, the answers, the conversation or a message, is refused before
+    /// anything is read.
+    ///
+    /// Verifies: PAM-3
     #[test]
     fn a_conversation_refuses_what_pam_never_sends() {
         let data = boxed(Echo {
@@ -500,6 +514,10 @@ mod tests {
         unboxed(data);
     }
 
+    /// A conversation that fails, or answers fewer messages than it was asked,
+    /// hands PAM back nothing.
+    ///
+    /// Verifies: PAM-4
     #[test]
     fn a_conversation_that_fails_or_answers_short_hands_back_nothing() {
         let message = PamMessage {
@@ -554,6 +572,11 @@ mod tests {
         }
     }
 
+    /// Where an allocation fails, every block made before is wiped and freed
+    /// and nothing is handed back, and the allocator refuses a size no address
+    /// space holds.
+    ///
+    /// Verifies: PAM-4, SC-16
     #[test]
     fn the_answers_are_released_when_an_allocation_fails() {
         // The allocator fails at its n-th call: the array first, then each
@@ -578,8 +601,9 @@ mod tests {
             // before it goes back to the allocator.
             let released = std::cell::RefCell::new(Vec::new());
             let read = |memory: NonNull<c_void>| {
-                // SAFETY: test-only: a block `allocate` made, of three bytes
-                // at least -- an answer's copy, or an array of responses.
+                // SAFETY: PAM-4 -- test-only: a block `allocate` made, of
+                // three bytes at least -- an answer's copy, or an array of
+                // responses.
                 let first = unsafe { std::slice::from_raw_parts(memory.as_ptr().cast::<u8>(), 3) };
                 released.borrow_mut().push(first.to_vec());
                 release(memory);

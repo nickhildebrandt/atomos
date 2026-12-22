@@ -125,6 +125,10 @@ mod tests {
         assert_eq!(super::name_to_index(&socket, "l\0o"), Err(Errno::NODEV));
     }
 
+    /// Every card of the C library's list is read once, by index, up to the
+    /// entry that ends it, with the name its index is found by.
+    ///
+    /// Verifies: SC-14
     #[test]
     fn every_card_is_listed_once_by_index_with_the_name_its_index_is_found_by() {
         let socket =

@@ -52,6 +52,10 @@ fn one_life() {
     drop(output);
 }
 
+/// Contexts of the surfaceless display are kept, never destroyed, so no
+/// thread's EGL call waits behind another's.
+///
+/// Verifies: GR-14
 #[test]
 fn renderers_made_and_dropped_on_many_threads_at_once_never_wait_on_each_other_gr_14() {
     let (done, finished) = mpsc::channel();

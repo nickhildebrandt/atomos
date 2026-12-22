@@ -14,8 +14,9 @@ use crate::Errno;
 
 /// `kill(2)`: a process by its ID, or a group by the negated ID.
 pub(crate) fn kill(target: i32, signal: i32) -> Result<(), Errno> {
-    // SAFETY: integers only; the signal goes to another process, or to
-    // this one, whose handlers the standard library and the caller own.
+    // SAFETY: SC-16 -- integers only; the signal goes to another process,
+    // or to this one, whose handlers the standard library and the caller
+    // own.
     checked(unsafe { libc::kill(target, signal) }).map(drop)
 }
 
@@ -74,15 +75,15 @@ pub(crate) fn waitid(kind: libc::idtype_t, id: u32, options: i32) -> Result<Opti
 
 /// `umask(2)`.
 pub(crate) fn umask(mask: u32) -> u32 {
-    // SAFETY: an integer; it cannot fail.
+    // SAFETY: SC-16 -- an integer; it cannot fail.
     unsafe { libc::umask(mask) }
 }
 
 /// `prctl(PR_SET_CHILD_SUBREAPER)`: whether this process takes in the
 /// orphans among its descendants.
 pub(crate) fn set_child_subreaper(set: bool) -> Result<(), Errno> {
-    // SAFETY: integers only, the option's fixed argument and the three it
-    // ignores nought; it changes this process's attribute alone.
+    // SAFETY: SC-16 -- integers only, the option's fixed argument and the
+    // three it ignores nought; it changes this process's attribute alone.
     checked(unsafe {
         libc::prctl(
             libc::PR_SET_CHILD_SUBREAPER,
@@ -99,8 +100,8 @@ pub(crate) fn set_child_subreaper(set: bool) -> Result<(), Errno> {
 /// thread that started it ends, nought for none.
 pub(crate) fn set_parent_death_signal(signal: i32) -> Result<(), Errno> {
     let signal = libc::c_ulong::try_from(signal).map_err(|_| Errno::INVAL)?;
-    // SAFETY: integers only, the option's one argument and the three it
-    // ignores nought; it changes this process's attribute alone.
+    // SAFETY: SC-16 -- integers only, the option's one argument and the
+    // three it ignores nought; it changes this process's attribute alone.
     checked(unsafe { libc::prctl(libc::PR_SET_PDEATHSIG, signal, 0_u64, 0_u64, 0_u64) }).map(drop)
 }
 

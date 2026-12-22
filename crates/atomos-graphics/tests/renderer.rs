@@ -489,6 +489,10 @@ fn what_does_not_fit_a_texture_or_an_output_is_refused_before_gl_is_called() {
     ));
 }
 
+/// Each renderer makes its own context current before it calls GL, so two on
+/// one thread never draw into each other's objects.
+///
+/// Verifies: GR-3
 #[test]
 fn two_renderers_on_one_thread_each_draw_in_their_own_context_gr_3() {
     // GR-3: each call makes its own context current first, so names of one
@@ -534,6 +538,10 @@ fn two_renderers_on_one_thread_each_draw_in_their_own_context_gr_3() {
     );
 }
 
+/// A texture is deleted once, in its own context, even after its renderer
+/// went.
+///
+/// Verifies: GR-8
 #[test]
 fn a_texture_outlives_its_renderer_and_is_deleted_in_its_own_context_gr_8() {
     // GR-8: the texture keeps the context, and deletes its name in it.
@@ -598,6 +606,10 @@ fn a_texture_outlives_its_renderer_and_is_deleted_in_its_own_context_gr_8() {
     );
 }
 
+/// The arrays EGL fills are zero-filled at the size it is told, so what it
+/// leaves unwritten reads as nought.
+///
+/// Verifies: GR-5
 #[test]
 fn the_display_s_dmabuf_formats_are_read_into_zeroed_memory_gr_5() {
     // GR-5: Smithay read `external_only` from memory it had reserved and
@@ -630,6 +642,10 @@ fn the_renderer_names_itself_and_waits_for_gl() {
     renderer.finish().expect("finished");
 }
 
+/// A frame makes its context current again before each call, whatever a drop
+/// made current in between.
+///
+/// Verifies: GR-3
 #[test]
 fn a_frame_draws_in_its_own_context_whatever_a_drop_made_current_gr_3() {
     // GR-3: renderer A's texture, dropped while B's frame is drawn, makes
@@ -676,6 +692,9 @@ fn a_frame_draws_in_its_own_context_whatever_a_drop_made_current_gr_3() {
     assert_eq!(pixel(&pixels, 2, 1, 1), GREEN);
 }
 
+/// An object another renderer made is refused before GL is called.
+///
+/// Verifies: GR-3
 #[test]
 fn what_another_renderer_made_is_refused_and_never_reaches_gl_gr_3() {
     let size = Size {

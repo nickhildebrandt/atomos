@@ -127,11 +127,19 @@ mod tests {
         Input::new(text).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
     }
 
+    /// `caseval` is found by name in `libgiac.so.0` and, called through its
+    /// declaration, answers a sum with its value.
+    ///
+    /// Verifies: GI-1
     #[test]
     fn gi_1_caseval_is_linked_and_evaluates() {
         assert_eq!(evaluate(&input("1+1")), Ok(b"2".to_vec()));
     }
 
+    /// An input ends at its one zero byte, and Giac evaluates the text before
+    /// it and nothing beyond.
+    ///
+    /// Verifies: GI-2
     #[test]
     fn gi_2_the_text_is_read_up_to_its_one_zero_byte() {
         let text = input("6*7");
@@ -139,6 +147,10 @@ mod tests {
         assert_eq!(evaluate(&text), Ok(b"42".to_vec()));
     }
 
+    /// Two answers asked one after the other are each whole: the first was
+    /// copied before the second call reused Giac's storage.
+    ///
+    /// Verifies: GI-3
     #[test]
     fn gi_3_an_answer_is_copied_before_the_next_call_overwrites_it() {
         let first = evaluate(&input("2^64"));
@@ -147,6 +159,10 @@ mod tests {
         assert_eq!(second, Ok(b"12157665459056928801".to_vec()));
     }
 
+    /// Eight threads ask Giac at once, and each gets the answer to its own
+    /// question, as one call at a time gives.
+    ///
+    /// Verifies: GI-4
     #[test]
     fn gi_4_calls_from_several_threads_are_taken_one_at_a_time() {
         let threads: Vec<_> = (1..=8_u32)
@@ -166,11 +182,18 @@ mod tests {
         }
     }
 
+    /// The text that asks for the address of Giac's context is no input.
+    ///
+    /// Verifies: GI-5
     #[test]
     fn gi_5_the_context_s_address_cannot_be_asked() {
         assert!(Input::new("caseval contextptr").is_err());
     }
 
+    /// The watchdog's time is set before the first evaluation, no input sets
+    /// it again, and `caseval` still holds the time this module set.
+    ///
+    /// Verifies: GI-6
     #[test]
     fn gi_6_the_watchdog_is_out_of_reach_before_any_evaluation() {
         assert_eq!(evaluate(&input("0")), Ok(b"0".to_vec()));

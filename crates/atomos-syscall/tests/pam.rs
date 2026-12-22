@@ -74,6 +74,11 @@ fn started(
     (pam, asked)
 }
 
+/// The right password, given through the conversation PAM calls back,
+/// authenticates on the handle `pam_start_confdir` wrote, which serves every
+/// call after it.
+///
+/// Verifies: PAM-1, PAM-2, SC-17
 #[test]
 fn the_right_password_authenticates_through_the_conversation() {
     let directory = stack(CHECKED);
@@ -170,6 +175,10 @@ fn a_line_a_module_shows_reaches_the_conversation_unanswered() {
     assert!(asked.borrow().is_empty());
 }
 
+/// An account not given at the start is none until the conversation names it,
+/// and is then read back whole from PAM's item.
+///
+/// Verifies: PAM-5
 #[test]
 fn an_account_not_given_is_asked_for() {
     let directory = stack("auth required pam_permit.so\n");
@@ -180,6 +189,10 @@ fn an_account_not_given_is_asked_for() {
     assert_eq!(asked.borrow()[0].style, Style::Visible);
 }
 
+/// The remote user set on the handle is the one the modules see, and a value
+/// with a NUL inside is refused before PAM is handed it.
+///
+/// Verifies: PAM-5
 #[test]
 fn the_remote_user_set_is_the_one_the_modules_see_and_a_nul_is_refused() {
     // pam_exec hands its program the item as PAM_RUSER.

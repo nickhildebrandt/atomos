@@ -355,6 +355,10 @@ mod tests {
         assert_eq!(status, 0);
     }
 
+    /// `CLONE_FILES`, retained into the flags past their constants, is refused
+    /// before `unshare` is made, alone or beside a flag it names.
+    ///
+    /// Verifies: SC-8
     #[test]
     fn a_flag_this_crate_does_not_name_never_reaches_the_kernel() {
         // CLONE_FILES, retained into the flags past their constants: the

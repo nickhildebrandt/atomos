@@ -37,9 +37,9 @@
 
 use std::ffi::{CStr, c_char};
 
-// SAFETY: the declarations are `<libintl.h>`'s: each function takes two
-// pointers to zero-ended strings and returns one into the C library's own
-// storage, or null where it refuses (TD-1, TD-2).
+// SAFETY: TD-1, TD-2, the declarations are `<libintl.h>`'s: each function
+// takes two pointers to zero-ended strings and returns one into the C
+// library's own storage, or null where it refuses.
 unsafe extern "C" {
     fn bindtextdomain(domain: *const c_char, directory: *const c_char) -> *mut c_char;
     fn bind_textdomain_codeset(domain: *const c_char, codeset: *const c_char) -> *mut c_char;
@@ -82,7 +82,7 @@ mod tests {
             // SAFETY: TD-2, a non-null answer is the C library's own
             // zero-ended string, valid until the domain is bound again.
             .then(|| unsafe { CStr::from_ptr(directory) }.to_owned());
-        // SAFETY: as above.
+        // SAFETY: TD-1, TD-2, as above.
         let codeset = unsafe { bind_textdomain_codeset(domain.as_ptr(), ptr::null()) };
         let codeset = (!codeset.is_null())
             // SAFETY: TD-2, as above.
@@ -90,6 +90,10 @@ mod tests {
         (directory, codeset)
     }
 
+    /// The C library reads each string it is told up to its zero byte, and
+    /// what it hands back, copied at once, is what it was told.
+    ///
+    /// Verifies: TD-1, TD-2
     #[test]
     fn the_c_library_holds_the_directory_and_codeset_it_was_told() {
         let domain = c"atomos-textdomain-held";
@@ -114,6 +118,10 @@ mod tests {
         assert!(!bind_codeset(c"", c"UTF-8"));
     }
 
+    /// Eight threads bind domains of their own at once, and each binding is
+    /// held afterwards as its thread made it.
+    ///
+    /// Verifies: TD-3
     #[test]
     fn bindings_made_from_several_threads_at_once_are_each_held() {
         // TD-3: each thread binds a domain of its own, many times over.

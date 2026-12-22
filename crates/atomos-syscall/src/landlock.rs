@@ -204,6 +204,8 @@ mod tests {
         );
     }
 
+    /// The kernel answers the question of its ABI, asked with a null attribute
+    /// of size nought, with a number.
     #[test]
     fn the_kernel_speaks_abi_6_at_least() {
         // Linux 6.12, the one atomos runs on and builds on.

@@ -1681,6 +1681,10 @@ mod tests {
         ]
     }
 
+    /// The libraries linked name the major versions whose ABI the
+    /// declarations follow.
+    ///
+    /// Verifies: MP-1
     #[test]
     fn the_libraries_are_the_major_versions_whose_abi_is_declared_mp_1() {
         // SAFETY: MP-1 -- a constant GMP sets once.
@@ -1694,6 +1698,10 @@ mod tests {
         assert!(mpc.starts_with("1."), "MPC {mpc}");
     }
 
+    /// The structures have the headers' sizes, and their fields read what the
+    /// libraries' own functions read.
+    ///
+    /// Verifies: MP-1
     #[test]
     fn the_structures_are_laid_out_as_the_headers_lay_them_mp_1() {
         assert_eq!(size_of::<Integer>(), 16);
@@ -1735,6 +1743,10 @@ mod tests {
         assert_eq!(complex.imaginary().to_f64(), -2.0);
     }
 
+    /// Values and their clones are dropped many times over without a second
+    /// free, and a clone keeps its value when the original changes.
+    ///
+    /// Verifies: MP-2
     #[test]
     fn every_value_is_cleared_once_and_a_clone_is_its_own_mp_2() {
         // A rational or a complex number cleared by itself and by its
@@ -1761,6 +1773,9 @@ mod tests {
         assert_eq!((original.to_i64(), copy.to_i64()), (Some(-1), Some(1)));
     }
 
+    /// A precision of nought bits is taken as MPFR's least, one.
+    ///
+    /// Verifies: MP-3
     #[test]
     fn a_precision_below_one_bit_is_one_mp_3() {
         assert_eq!(Float::not_a_number(0).precision(), 1);
@@ -1826,6 +1841,10 @@ mod tests {
         }
     }
 
+    /// Each operation with its target as an operand too gives what it gives
+    /// into a value apart.
+    ///
+    /// Verifies: MP-4
     #[test]
     fn an_operation_in_place_is_the_one_on_a_copy_mp_4() {
         use super::{IntegerOperation, RationalOperation};
@@ -1869,6 +1888,10 @@ mod tests {
         assert_eq!(negative.to_f64(), -1.5);
     }
 
+    /// A text written in every radix fits the buffer the manuals ask for and
+    /// is read back up to its NUL, at the length `mpz_sizeinbase` says.
+    ///
+    /// Verifies: MP-6
     #[test]
     fn a_text_is_read_to_its_nul_and_written_within_its_buffer_mp_6() {
         let huge = Integer::from(1) << 4_000;
@@ -1896,6 +1919,10 @@ mod tests {
         assert_eq!(super::float_hexadecimal_digits(&negative_float).1, 0);
     }
 
+    /// The exponent of zero, an infinity and NaN, and the unsigned floor of
+    /// NaN, are none, and MPFR is asked only of the others.
+    ///
+    /// Verifies: MP-7
     #[test]
     fn an_exponent_and_an_unsigned_floor_are_asked_only_of_what_has_one_mp_7() {
         assert_eq!(Float::new(8).exponent(), None);
@@ -1906,6 +1933,10 @@ mod tests {
         assert_eq!(Float::from(-3).floor_to_u32(), Some(0));
     }
 
+    /// A value read from eight threads at once gives what one thread reads,
+    /// and a value moved to another thread and back keeps its value.
+    ///
+    /// Verifies: MP-8
     #[test]
     fn values_move_between_threads_and_are_read_from_several_at_once_mp_8() {
         let shared = Complex::with_rounded_parts(256, &Float::pi(256), &Float::from(-1));
@@ -1932,6 +1963,10 @@ mod tests {
         }
     }
 
+    /// A thread that made a float is marked to free MPFR's caches as it
+    /// ends.
+    ///
+    /// Verifies: MP-8
     #[test]
     fn a_thread_that_made_a_float_frees_its_caches_as_it_ends_mp_8() {
         // A thread that panicked gives zeros, which the assertions refuse.
@@ -1970,6 +2005,10 @@ mod tests {
         assert_eq!(ENDED.load(Ordering::SeqCst), 1);
     }
 
+    /// The MPFR linked was built with its flags and caches per thread and no
+    /// cache shared.
+    ///
+    /// Verifies: MP-8
     #[test]
     fn mpfr_keeps_its_flags_and_caches_per_thread_and_shares_none_mp_8() {
         // SAFETY: MP-1 -- both functions take nothing and say how the
@@ -2002,6 +2041,9 @@ mod tests {
         super::refuse_unless_thread_safe(0, 0);
     }
 
+    /// Every function GMP divides in refuses a zero divisor before the call.
+    ///
+    /// Verifies: MP-5
     #[test]
     fn a_zero_divisor_never_reaches_gmp_mp_5() {
         let attempts: [fn(); 9] = [
@@ -2062,6 +2104,10 @@ mod tests {
         }
     }
 
+    /// A rational made of two integers, and one made by an operation, is in
+    /// its lowest terms with a positive denominator.
+    ///
+    /// Verifies: MP-9
     #[test]
     fn a_rational_is_kept_in_its_lowest_terms_with_a_positive_denominator_mp_9() {
         let fraction = Rational::fraction(6, -4);
