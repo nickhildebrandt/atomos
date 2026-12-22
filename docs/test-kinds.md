@@ -79,6 +79,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-crc | yes | yes | yes | no -- it reads no structure: a total function of any bytes, held to the bitwise definition on arbitrary input by its property tests, and run on every chunk `read_png` and `read_picture_metadata` read of a PNG |
 | atomos-png | yes | yes | yes | yes |
 | atomos-graph | yes | yes | yes | yes |
+| atomos-composition | yes | yes | yes | yes |
 | atomos-graphics | yes | yes | yes | yes |
 | atomos-multiprecision | yes | yes | yes | yes |
 | atomos-giac | yes | yes | yes | yes |

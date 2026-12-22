@@ -76,8 +76,12 @@ atomos-files-model = { path = "../crates/atomos-files-model" }
 # (`decode_thumbnail`).
 atomos-files-thumbnailer = { path = "../crates/atomos-files-thumbnailer" }
 # Any graph, every analysis of the dependency model's engine run on it
-# (`analyse_graph`, decision 0159).
+# (`analyse_graph`, decision 0159), and a graph's canonical form read
+# (`read_graph`, roadmap M3.108).
 atomos-graph = { path = "../crates/atomos-graph" }
+# A composition record read, every node's and reason's text in it
+# (`read_composition`, decision 0264).
+atomos-composition = { path = "../crates/atomos-composition" }
 # An error the journal's reader refuses with, said whole as the shipper
 # says it (`read_journal_entries`, §5d rule 39).
 atomos-error = { path = "../crates/atomos-error" }
@@ -1347,3 +1351,11 @@ path = "targets/merge_fold_sides.rs"
 [[bin]]
 name = "read_machine_times"
 path = "targets/read_machine_times.rs"
+
+[[bin]]
+name = "read_graph"
+path = "targets/read_graph.rs"
+
+[[bin]]
+name = "read_composition"
+path = "targets/read_composition.rs"

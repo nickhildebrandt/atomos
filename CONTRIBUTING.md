@@ -686,6 +686,13 @@ and [decision 0159](docs/decisions/0159-the-dependency-model-s-engine.md),
 which made the one place atomos's graphs are read -- an order with every
 cycle and why, closures, the structure function of what fails with what --
 a pure leaf every side reaches, in place of a walk written for each place;
+and [decision
+0264](docs/decisions/0264-one-composition-model-for-everything-an-image-ships.md),
+which made what an image is made of one graph per build in one vocabulary
+-- in place of some fifty hand-written lists -- a leaf of its own, which
+decision 0275's resources share (0275 proposed, not yet on develop; its
+build row is roadmap M3.136), so that the build, its checks and the bill
+of materials speak of one composition one way;
 and [decision 0201](docs/decisions/0201-the-location-service.md), which made
 where the machine is a system service of its own, `atomos-location`, in
 place of GeoClue: one process that holds the access points, the lookup's
@@ -886,6 +893,7 @@ can test.
 | `atomos-text-editor-model` | The Text Editor's model, without a screen: the settings a document discovers from its modelines, its EditorConfig files and its language, and the session, drafts and recent documents kept between runs, every input bounded |
 | `atomos-text-editor` | The Text Editor of the atomos Desktop: GNOME Text Editor ported to Rust on GTK 4, libadwaita and GtkSourceView |
 | `atomos-graph` | The one dependency model's engine (decision 0159): nodes of the caller's own types, the relations atomos names, and the analyses every graph of atomos is read by -- an order in levels with every cycle and why, closures and the chain that explains each, and k-of-n structure functions with their minimal cut sets -- pure, and the same to the byte for the same graph |
+| `atomos-composition` | The composition model's vocabulary and record (decision 0264, and 0275, proposed and not yet on develop): what an image is made of -- artefacts, roots of intent, components, the interfaces they need and provide, the objects a resource owns, and files -- with every edge's derivation and evidence, one table of namespaces, a file's owner and its writer apart, a resource's provenance, the accounts and groups Debian makes, and the record in one canonical text with its digest, read back by a fuzzed reader -- pure, no input or output |
 | `atomos-files-model` | Files's model, without a screen: folders listed and sorted, locations read, names checked, a folder searched, files copied, moved, renamed and put in the trash with undo, starred files, and the thumbnailer's protocol, every input bounded |
 | `atomos-files` | Files of the atomos Desktop: GNOME Files ported to Rust on GTK 4 and libadwaita |
 | `atomos-files-thumbnailer` | The helper that makes Files's thumbnails: an image it must not trust decoded and scaled in a confinement it lays before it reads a byte |
@@ -1306,6 +1314,15 @@ inherited from the workspace, each by the crate it is:
   read their graphs by it alike, so that one graph gives one answer
   wherever it is read ([decision
   0159](docs/decisions/0159-the-dependency-model-s-engine.md)).
+- `atomos-composition` depends on `atomos-graph`, whose graph it keeps,
+  and on `atomos-cryptography`, for the record's digest, and on nothing
+  else of this project. It is the vocabulary of what an image is made of
+  -- artefacts, roots of intent, components, interfaces, owned objects and
+  files, why each edge is drawn, and the record they are kept in -- and
+  reads no file, resolves no package and runs no program: the derivers
+  that draw its edges, the checks of every artefact and the bill of
+  materials depend on it, never it on them ([decision
+  0264](docs/decisions/0264-one-composition-model-for-everything-an-image-ships.md)).
 - `atomos-mdns` depends on `atomos-cryptography`, for a query's random
   identifier, and on `atomos-syscall`, for the cards a query goes out of
   and each named to its socket (`IP_MULTICAST_IF`, `IPV6_MULTICAST_IF`)

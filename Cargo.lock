@@ -430,6 +430,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-composition"
+version = "0.1.0"
+dependencies = [
+ "atomos-cryptography",
+ "atomos-error",
+ "atomos-graph",
+ "hex",
+ "proptest",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-compositor"
 version = "0.1.0"
 dependencies = [

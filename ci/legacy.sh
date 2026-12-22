@@ -2268,6 +2268,12 @@ check_dependency_direction() {
         # registry orders its modules with and the modules' build script
         # closes their reach and their foundation with.
         "atomos-graph:"
+        # The composition model's vocabulary and record (decision 0264, as
+        # 0275 amends it): what an image is made of, kept as a graph on the
+        # engine, its digest taken through the one cryptography crate. A
+        # leaf of the build side, which every deriver, check and bill of
+        # materials of the composition will read.
+        "atomos-composition: atomos-graph atomos-cryptography"
         # The one CRC-32 (§5d rule 28): the IEEE and Castagnoli polynomials
         # from tables made at compile time. A leaf, so that a GPT's, a PNG's,
         # a ZIP's and btrfs's checksums are one code below any edge.

@@ -1,0 +1,25 @@
+[package]
+name = "atomos-composition"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The composition model's vocabulary and record (decision 0264, and 0275, proposed and not yet on develop): what an image is made of -- artefacts, roots of intent, components, the interfaces they need and provide, the objects a resource owns, and files -- with every edge's derivation and evidence, one table of namespaces, a file's owner and its writer apart, a resource's provenance, the accounts and groups Debian makes, and the record in one canonical text with its digest, read back by a fuzzed reader -- pure, no input or output"
+
+[dependencies]
+atomos-cryptography = { workspace = true }
+atomos-graph = { workspace = true }
+hex = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# An error a test reports, said with every cause under it (§5d rule 39).
+atomos-error = { workspace = true }
+# The record held to its canonical form over any composition (§7, §5d
+# rule 41).
+proptest = { workspace = true }
+
+[lints]
+workspace = true
