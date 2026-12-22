@@ -297,26 +297,40 @@ pub fn main(arguments: &[String]) -> ExitCode {
     }
 }
 
-/// The rows of `ci/adopted.tsv`, read from `text`.
+/// The rows of `ci/adopted.tsv`, read from `text`: five fields and the
+/// row's why, as the list declares its columns; a debt's and a grant's
+/// cells, which C-LISTS-1 holds (CONTRIBUTING §10), passed over.
 ///
 /// # Errors
 ///
-/// A row of other than five fields.
+/// A row of other than five fields and a why that says something.
 pub fn registry(text: &str) -> Result<Vec<Row>, Error> {
     records(text)
-        .map(|line| match line.split('\t').collect::<Vec<_>>()[..] {
-            [directory, upstream, base, follows, checksum] => Ok(Row {
-                directory: directory.to_owned(),
-                upstream: upstream.to_owned(),
-                base: base.to_owned(),
-                follows: follows.to_owned(),
-                checksum: checksum.to_owned(),
-            }),
-            ref fields => Err(malformed(
-                REGISTRY,
-                line,
-                format!("has {} fields, not 5", fields.len()),
-            )),
+        .map(|line| {
+            let fields: Vec<&str> = line
+                .split('\t')
+                .filter(|field| {
+                    !["until: ", "row: ", "granted: "]
+                        .iter()
+                        .any(|cell| field.starts_with(cell))
+                })
+                .collect();
+            match fields[..] {
+                [directory, upstream, base, follows, checksum, why] if !why.trim().is_empty() => {
+                    Ok(Row {
+                        directory: directory.to_owned(),
+                        upstream: upstream.to_owned(),
+                        base: base.to_owned(),
+                        follows: follows.to_owned(),
+                        checksum: checksum.to_owned(),
+                    })
+                }
+                _ => Err(malformed(
+                    REGISTRY,
+                    line,
+                    format!("has {} fields, not 5 and why", fields.len()),
+                )),
+            }
         })
         .collect()
 }
@@ -881,7 +895,7 @@ mod tests {
                 (
                     "ci/adopted.tsv",
                     &format!(
-                        "# directory, upstream, base, follows, checksum\n\ncrates/atomos-a\tupstream\t1.0.0\t1.0.0\t{}\n",
+                        "# directory, upstream, base, follows, checksum, why\n\ncrates/atomos-a\tupstream\t1.0.0\t1.0.0\t{}\ta\n",
                         digest('0')
                     ),
                 ),
@@ -921,7 +935,9 @@ mod tests {
     }
 
     mod the_record {
-        use super::{Error, Finding, check, digest, fail, kept, note, registry, whole, written};
+        use super::{
+            Error, Finding, Row, check, digest, fail, kept, note, registry, whole, written,
+        };
 
         /// Equivalence class "whole": every row's crate there, its versions
         /// releases in order, its files kept and attributed.
@@ -950,7 +966,7 @@ mod tests {
                     (
                         "ci/adopted.tsv",
                         &format!(
-                            "crates/atomos-a\tupstream\t1.0.0\t1.0.0\t{0}\ncrates/atomos-a\tother\t2.0.0\t2.1.0\t{0}\n",
+                            "crates/atomos-a\tupstream\t1.0.0\t1.0.0\t{0}\ta\ncrates/atomos-a\tother\t2.0.0\t2.1.0\t{0}\tb\n",
                             digest('0')
                         ),
                     ),
@@ -982,15 +998,15 @@ mod tests {
             whole(root);
             let rows = [
                 format!(
-                    "crates/atomos-gone\tupstream\t1.0.0\t1.0.0\t{}",
+                    "crates/atomos-gone\tupstream\t1.0.0\t1.0.0\t{}\twhy",
                     digest('0')
                 ),
-                format!("crates/atomos-b\tb\t1.0\t1.0.0\t{}", digest('0')),
-                format!("crates/atomos-c\tc\t1.2.0\t1.1.0\t{}", digest('0')),
-                "crates/atomos-d\td\t1.0.0\t1.0.0\tABC".to_owned(),
-                format!("crates/atomos-e\te\t1.0.0\t1.0.0\t{}", digest('0')),
-                format!("crates/atomos-f\tf\t1.0.0\t1.0.0\t{}", digest('0')),
-                format!("crates/atomos-g\tg\t1.0.0\t1.0.0\t{}", digest('0')),
+                format!("crates/atomos-b\tb\t1.0\t1.0.0\t{}\twhy", digest('0')),
+                format!("crates/atomos-c\tc\t1.2.0\t1.1.0\t{}\twhy", digest('0')),
+                "crates/atomos-d\td\t1.0.0\t1.0.0\tABC\twhy".to_owned(),
+                format!("crates/atomos-e\te\t1.0.0\t1.0.0\t{}\twhy", digest('0')),
+                format!("crates/atomos-f\tf\t1.0.0\t1.0.0\t{}\twhy", digest('0')),
+                format!("crates/atomos-g\tg\t1.0.0\t1.0.0\t{}\twhy", digest('0')),
             ];
             written(
                 root,
@@ -1083,18 +1099,42 @@ mod tests {
             );
         }
 
-        /// Boundary values of a row's shape: five fields, no more or fewer;
+        /// Boundary values of a row's shape: five fields and a why, no more
+        /// or fewer, the why saying something; a debt's cells passed over;
         /// a comment and an empty line say nothing.
         #[test]
-        fn a_row_of_other_than_five_fields_is_refused() {
+        fn a_row_of_other_than_five_fields_and_a_why_is_refused() {
             assert_eq!(registry("# a comment\n\n").expect("read"), []);
+            let row = Row {
+                directory: "a".to_owned(),
+                upstream: "b".to_owned(),
+                base: "c".to_owned(),
+                follows: "d".to_owned(),
+                checksum: "e".to_owned(),
+            };
             assert_eq!(
-                registry("a\tb\tc\td\n").expect_err("four").to_string(),
-                "ci/adopted.tsv: \"a\\tb\\tc\\td\" has 4 fields, not 5"
+                registry("a\tb\tc\td\te\tf\n").expect("six"),
+                std::slice::from_ref(&row)
             );
             assert_eq!(
-                registry("a\tb\tc\td\te\tf\n").expect_err("six").to_string(),
-                "ci/adopted.tsv: \"a\\tb\\tc\\td\\te\\tf\" has 6 fields, not 5"
+                registry("a\tb\tc\td\te\tuntil: 2027-01-15\tf\trow: M0.1\n").expect("a debt's"),
+                [row]
+            );
+            assert_eq!(
+                registry("a\tb\tc\td\te\n").expect_err("five").to_string(),
+                "ci/adopted.tsv: \"a\\tb\\tc\\td\\te\" has 5 fields, not 5 and why"
+            );
+            assert_eq!(
+                registry("a\tb\tc\td\te\t \n")
+                    .expect_err("no why")
+                    .to_string(),
+                "ci/adopted.tsv: \"a\\tb\\tc\\td\\te\\t \" has 6 fields, not 5 and why"
+            );
+            assert_eq!(
+                registry("a\tb\tc\td\te\tf\tg\n")
+                    .expect_err("seven")
+                    .to_string(),
+                "ci/adopted.tsv: \"a\\tb\\tc\\td\\te\\tf\\tg\" has 7 fields, not 5 and why"
             );
             assert_eq!(
                 kept(&format!("{}  src/a.rs\n", digest('a')), "x.sha256").expect("read")["src/a.rs"],

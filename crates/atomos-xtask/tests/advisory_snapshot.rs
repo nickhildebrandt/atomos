@@ -52,8 +52,8 @@ done
 "#;
 
 /// The checkout's `ci/adopted.tsv`: the versions adopted code follows.
-const ADOPTED: &str = "crates/atomos-multiprecision\trug\t1.27.0\t1.28.0\t0000000000000000000000000000000000000000000000000000000000000000\n\
-                       crates/atomos-event-loop\tcalloop\t0.14.3\t0.14.3\t1111111111111111111111111111111111111111111111111111111111111111\n";
+const ADOPTED: &str = "crates/atomos-multiprecision\trug\t1.27.0\t1.28.0\t0000000000000000000000000000000000000000000000000000000000000000\ta why\n\
+                       crates/atomos-event-loop\tcalloop\t0.14.3\t0.14.3\t1111111111111111111111111111111111111111111111111111111111111111\ta why\n";
 
 /// A lock handed to `--adopted`: a crate more, and a newer version of one
 /// recorded.
@@ -310,7 +310,7 @@ fn the_refresh_keeps_the_index_entries_the_yanked_check_reads() {
     let (status, said) = at.run(&[&checkout], false);
     assert_eq!(status, 0, "{said}");
     assert!(
-        said.contains("gives no adopted crates or no Rust release (the checkout's adopted code could not be read: ci/adopted.tsv: \"no list\" has 1 fields, not 5): the crates recorded are refreshed")
+        said.contains("gives no adopted crates or no Rust release (the checkout's adopted code could not be read: ci/adopted.tsv: \"no list\" has 1 fields, not 5 and why): the crates recorded are refreshed")
             && said.contains("the index entries of 3 crate(s) refreshed"),
         "{said}"
     );

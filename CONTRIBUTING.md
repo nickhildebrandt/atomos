@@ -2307,8 +2307,9 @@ module named `tests` without `#[cfg(test)]`; `check_test_names` a test name of
 fewer than three words; `clippy::redundant_test_prefix` at `deny`;
 `check_parser_names` a function `parse` or `from_text` visible beyond its
 module, and a fuzz target `read_*` that calls no `read`, against
-`ci/parser-names.tsv`, which only shrinks. Whether a `why` binds a `String`
-the compiler alone knows, and review holds it.
+`ci/parser-names.tsv`, a list of data whose stale rows fail and whose debts
+expire (§10). Whether a `why` binds a `String` the compiler alone knows, and
+review holds it.
 
 ### Writing
 
@@ -3625,30 +3626,28 @@ Two rules govern them, and the second is the one that gets forgotten:
   exception is the owner's to approve, and one that comes out whole is taken
   off; one of some lines alone names them in a column of their own
   (`lines: 130-134`), the rest of its file held to 100 % and a named line a
-  test reaches failed, so that it is narrowed; a temporary one -- the
-  owner's to grant, on the condition (2026-12-22) that it goes soon and
-  cannot be forgotten -- says when it ends and what ends it, each in a
-  column of its own after the path, and after the column naming its lines
-  where it has one:
+  test reaches failed, so that it is narrowed; every entry is a debt or the
+  owner's grant -- on the owner's condition (2026-12-22) that an exception
+  goes soon and cannot be forgotten -- each in a column of its own after
+  the path, and after the column naming its lines where it has one:
   `until: <YYYY-MM-DD>`, its last day, no more than 92 days ahead, and
-  `row: M<row>`, the roadmap row whose work removes it; the contract stage's
-  `check_temporary_exceptions` fails every gate that runs it (stage 2 and
-  stage 3) once the day has passed, once the row is built (90 % or more)
-  while the entry stands, and for a row the roadmap does not hold, a column
-  misspelt, empty or out of place, a row said in the prose, or an entry
-  called temporary without the columns (roadmap M0.124);
+  `row: M<row>`, the roadmap row whose work removes it, or `granted:
+  Q-<n>`, a settled question; the lists' rule C-LISTS-1 (§10, "Lists of data
+  and lists of exceptions") fails every gate once the day has passed or the
+  row is built (90 % or more) while the entry stands (roadmap M0.124,
+  M0.161);
   `ci/coverage-machines.tsv`, code only a running machine reaches whose
   machines are measured (roadmap M0.101), each with the QEMU tests that
   reach it -- excepted below the release tier, and in it short by no more
   lines than its entry says (none, or those its tests do not reach, named)
-  and by no fewer -- the entry is lowered with them, and never raised but by
-  the owner's grant, a column `granted: <YYYY-MM-DD>` new beside the figure,
-  which the contract stage's `check_machine_figures` holds against the
-  affected stage's base (roadmap M0.124), each test named by the path
-  cargo's harness lists it under, `<crate>/<target>::<module>::<test>` for
-  one in `tests/<target>/<module>.rs`, which the contract stage's
-  `check_machine_tests` finds in the target's sources before any machine
-  starts -- but where it says
+  and by no fewer -- the entry is lowered with them, and a crate's figures,
+  summed with its gaps', never raised but by the owner's grant, `granted:
+  Q-<n>` before the why, naming the list and new to it, which rule
+  C-LISTS-2 holds against the change's base (§10; roadmap M0.124, M0.161),
+  each test named by the path cargo's harness lists it under,
+  `<crate>/<target>::<module>::<test>` for one in `tests/<target>/<module>.rs`,
+  which the contract stage's `check_machine_tests` finds in the target's
+  sources before any machine starts -- but where it says
   `varies:` and why, a file its machines reach by their timing, where the
   `coverage` stage boots those tests with the
   release's programs built for measuring -- what `atomos-init` and every
@@ -5638,8 +5637,9 @@ why. A check asks its breakers before it answers; one a breaker passes
 fails, and answers nothing of the tree. `check_breaker_list` holds the list
 to the script's functions: every breaker a row, every row's check asks it,
 and every `check_` function asks breakers -- but those written before the
-rule, which `AWAITING_BREAKERS` names and which only shrinks: a check given
-breakers leaves it, and a new check without them fails. The research of 2026-12-20 found
+rule, which `ci/awaiting-breakers.tsv` names, each a debt on the row of
+its port to the driver, and which only shrinks: a check given breakers
+leaves it, and a new check without them fails. The research of 2026-12-20 found
 five checks that could not fail -- an Argon2 check reading names the code
 never had, a secrets scan blind to history, character classes a C locale
 reads as nothing, a §3 scan an alias passed, a §12 scan blind to a lone
@@ -5656,6 +5656,91 @@ yet -- must be allowed; and a test does not print a skip of its own (`skipped:
 what it lacks. And every cargo tool a stage runs is one `ci/host-setup.sh`
 installs at a version of its own (`check_host_tools`), so that a machine
 the script set up runs every stage.
+
+### Lists of data and lists of exceptions (C-LISTS-1, C-LISTS-2)
+
+Every list in `ci/` -- a `.tsv` file the checks read -- says what its rows
+are (decision 0279 §5; the owner, 2026-12-22: exceptions expire and
+cannot be forgotten). Its header, the comment lines before its first row,
+declares it in two lines, each once, and a third where it applies:
+
+- `# kind: data` -- each row states a fact a rule needs: a word another
+  API fixes, a test's literal duration that is its subject, a fixture shaped
+  like a secret -- or `# kind: exceptions` -- each row admits a breach of a
+  rule: an uncovered file, a check without breakers, a skip. The header's
+  prose says why the list is of its kind.
+- `# columns:` and its rows' columns, a tab before each: a name for a
+  column every row has; `why`, the row's reason, which every list has but
+  the coverage gaps'; `#<unit>`, a figure, a whole number of the unit
+  (`#lines`); `[<key>:]`, a column a row may have, written `<key>: <value>`
+  in its place, the key in lower case.
+- `# whole: #<unit>` -- a row without any of its `[key:]` columns excepts
+  the whole of its subject in that unit: `ci/coverage-exceptions.tsv`
+  excepts a whole file's lines, and its `lines: 130-134` narrows a row to
+  those lines.
+
+A data row says why. A row that admits a breach -- every row of an
+exception list, and a row of a data list that says so -- is a **debt** or
+stands by the owner's **grant**, in columns of the rule's own before the
+why (at the row's end in a list without one), in this order:
+
+- `until: <YYYY-MM-DD>`, the debt's last day, no more than 92 days ahead,
+  and `row: M<milestone>.<item>`, the roadmap row whose work ends it --
+  both, or neither;
+- `granted: Q-<n>`, a settled question of `docs/QUESTIONS.md`: a standing
+  exception the owner granted, or a later day or a rise the owner granted.
+  A question carries its date; a grant is never written as a bare date.
+
+A data list whose reasons mark a debt by their first word --
+`ci/macros.tsv`'s `debt:` -- gives every row so marked a debt's columns.
+
+**C-LISTS-1** (class P, stage 1, `atomos-conformance`): a list without its
+declaration; a row not of its columns -- an empty column, one too many, a
+key misspelt or out of place; a data row without its reason; an exception
+that is neither a debt nor a grant; a row marked a debt by its reason
+without a debt's columns; a debt past its day or more than 92
+days ahead; a debt whose row the roadmap does not hold, says no share of,
+or shows built -- 90 % or more, where a row built and landed waits for
+stage 3 -- and a grant that names no settled question fail. The driver says
+each debt in its last 14 days.
+
+**C-LISTS-2** (class B, stage 1) compares the change with its base: what
+`ATOMOS_AFFECTED_BASE` names; else, on a branch ahead of `develop` -- a
+block's commits, or QA's stack of blocks -- the commit where the two part;
+else `HEAD` where the index has changes, and `HEAD~1` where it has none,
+whatever the working tree holds besides. The base is read from Git's
+objects, as the index is, and a base Git's history gives that names no
+commit -- none yet, or the first one's parent -- is an empty tree.
+
+Rows are matched by subject, each base row to one row of the change. A
+breach whose subject the base's list has not -- one added, one swapped for
+another, one written twice -- fails, unless it takes the place of a base row
+gone with every other column the same: a file renamed keeps its day, its
+row, its grant, its reason and its keyed columns. A debt's last day moved
+later or dropped, a breach made data, a list of exceptions declared data,
+and, in a `# whole:` list, a keyed column changed or dropped (a row without
+`lines:` excepts the whole file) fail; and so does a crate's figure of a unit risen, summed over every
+list that counts that unit -- the coverage gaps' and the machines' lines
+together, so that lines moved from one list to the other, or from file to
+file of one crate, are no rise; a file a `# whole:` list excepted whole and
+now counted line by line is narrowed, no rise. Each stands only by the
+owner's grant beside it: a question settled in the **base's**
+`docs/QUESTIONS.md` -- a question the change writes and settles itself
+grants nothing (§15) -- that names the list by its path, `ci/<name>.tsv`,
+and that the base's list cites on no row: a grant is given for what it
+comes with, and a figure rises by no more than the granted rows rose by. A list the base has not is new as a whole -- a new
+check lists its breaches as debts (decision 0279 §6) -- and only its grants
+are asked for. A base that declares no list yet compares nothing.
+
+Two lists are outside these rules while the owner decides them:
+`ci/stale-components-allowed.tsv` (standardsgate's question F5) whole, and
+the rows of `ci/coverage-gaps.tsv` (F-C3), whose figures only fall all the
+same. A list a program of the workspace writes -- `ci/continuous-jobs.tsv`,
+`ci/fuzz-crashes.tsv` and `ci/mutants-survived.tsv`, written by `cargo xtask
+continuous import` -- is judged as the data it wrote, not as a list kept by
+hand: its rows need no reason and admit no breach of their own, and its
+figures only fall per crate all the same. `.cargo/mutants.toml`'s exclusions are equivalent mutants, each with
+its reason: data, outside `ci/`.
 
 **Enforcement:** the script itself. Stage output follows §6: a failure names the
 stage, the file, what was expected, and what to do about it.

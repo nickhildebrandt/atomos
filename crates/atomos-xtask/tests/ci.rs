@@ -113,9 +113,10 @@ print("ATOMOS_FIXTURE_REVISION=0123abc")
 print("ATOMOS_FIXTURE_DIRTY=0")
 "#;
 
-/// A list of the host's tools every machine has: `/dev/null`.
-const TOOLS: &str =
-    "# kind\tname\tversion\tstages\twhy\ndevice\t/dev/null\t-\tall\tthe tests' one need\n";
+/// A list of the host's tools every machine has: `/dev/null`, declared as
+/// every list of `ci/` is (CONTRIBUTING §10, C-LISTS-1).
+const TOOLS: &str = "# kind: data\n# columns:\tkind\tname\tversion\tstages\twhy\n\
+                     device\t/dev/null\t-\tall\tthe tests' one need\n";
 
 /// What makes a fixture's repository one stage 1 passes, beside its own
 /// files: each file and its text.
@@ -154,11 +155,11 @@ const CONFORMANT: &[(&str, &str)] = &[
     ),
     (
         "ci/gtk-macros.tsv",
-        "# The gtk-rs macros atomos code may use.\n",
+        "# The gtk-rs macros atomos code may use.\n# kind: data\n# columns:\tname\twhy\n",
     ),
     (
         "ci/secrets-allowed.tsv",
-        "# The findings made on purpose.\n",
+        "# The findings made on purpose.\n# kind: data\n# columns:\tpath\tdigest\twhy\n",
     ),
     ("manual/.vale.ini", "MinAlertLevel = warning\n"),
     ("manual/src/index.md", "# The manual\n"),

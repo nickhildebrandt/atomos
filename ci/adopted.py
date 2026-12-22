@@ -111,10 +111,12 @@ def registry(root):
         line = line.rstrip("\n")
         if not line or line.startswith("#"):
             continue
-        fields = line.split("\t")
-        if len(fields) != 5:
-            raise ValueError(f"ci/adopted.tsv: {line!r} has {len(fields)} fields, not 5")
-        rows.append(fields)
+        # A debt's and a grant's columns, which the driver's rule C-LISTS-1
+        # holds (CONTRIBUTING §10), passed over.
+        fields = [field for field in line.split("\t") if not field.startswith(("until: ", "row: ", "granted: "))]
+        if len(fields) != 6 or not fields[5].strip():
+            raise ValueError(f"ci/adopted.tsv: {line!r} has {len(fields)} fields, not 5 and why")
+        rows.append(fields[:5])
     return rows
 
 
