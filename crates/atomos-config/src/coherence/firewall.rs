@@ -378,11 +378,7 @@ fn each_permission_is_stated_once(path: &str, config: &Config) -> Result<(), Err
 /// A machine that runs no network of its own is not a router, and a route
 /// through it would silently do nothing — or, worse, quietly make it one.
 fn a_machine_that_serves_nothing_routes_nothing(path: &str, config: &Config) -> Result<(), Error> {
-    if config
-        .networks
-        .iter()
-        .any(|n| n.role.value == Role::Provider)
-    {
+    if config.provides_a_network() {
         return Ok(());
     }
     let Some(route) = config.firewall.routes.first() else {

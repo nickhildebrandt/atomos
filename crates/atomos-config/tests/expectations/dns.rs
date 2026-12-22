@@ -353,7 +353,8 @@ fn how_the_machine_itself_resolves_follows_from_its_roles() {
 
     // A fixed address on a network nobody runs, which is no way out, and no
     // `dns` block: told nothing, it asks nobody, and that alone is claimed;
-    // given resolvers of its own, it is told them.
+    // given resolvers of its own, it asks them through its own resolver
+    // (`Config::resolution`), as a machine that runs a network does.
     let lab = "networks:\n  - name: lab\n    range: 10.9.0.0/24\n    internet: none\n";
     let fixed = "networks:\n  - network: lab\n    address: 10.9.0.20\n";
     let untold = ids(lab, fixed);
@@ -365,7 +366,7 @@ fn how_the_machine_itself_resolves_follows_from_its_roles() {
         lab,
         &format!("{fixed}dns:\n  upstream: [10.9.0.1, 10.9.0.2]\n  tls_name: none\n"),
     );
-    for id in told {
+    for id in asks_itself {
         assert!(upstream.contains(id), "{id}: {upstream:?}");
     }
     assert!(!upstream.contains("dns:the_machine_asks_nobody"));

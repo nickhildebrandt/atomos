@@ -183,7 +183,7 @@ fn a_machine_is_assembled_from_its_entry_its_file_and_its_project() {
     let lan = &gw.networks[0];
     assert_eq!(lan.role.value, Role::Provider);
     // A provider's address is the range's first host, derived.
-    assert_eq!(lan.address.value, "192.168.10.1/24");
+    assert_eq!(lan.address.value.to_string(), "192.168.10.1/24");
     assert_eq!(lan.vlan.as_ref().map(|vlan| vlan.value), Some(10));
     assert_eq!(
         lan.dhcp.as_ref().map(|dhcp| dhcp.range.value.as_str()),
@@ -199,7 +199,10 @@ fn a_machine_s_address_on_a_network_with_a_range_takes_the_range_s_prefix() {
         "networks:\n  - network: lan\n    role: consumer\n    address: 192.168.10.5\n",
     )
     .expect("the server assembles");
-    assert_eq!(server.networks[0].address.value, "192.168.10.5/24");
+    assert_eq!(
+        server.networks[0].address.value.to_string(),
+        "192.168.10.5/24"
+    );
     let written = refused(of_the_office(
         "files",
         "networks:\n  - network: lan\n    role: consumer\n    address: 192.168.10.5/24\n",
@@ -216,7 +219,10 @@ fn a_machine_s_address_on_a_network_with_a_range_takes_the_range_s_prefix() {
 fn a_class_takes_its_address_from_dhcp_and_provides_nothing() {
     let desk = of_the_office("desk", "networks:\n  - network: lan\n    role: consumer\n")
         .expect("a desk assembles");
-    assert_eq!(desk.networks[0].address.value, "dhcp");
+    assert_eq!(
+        desk.networks[0].address.value,
+        atomos_config::schema::networks::Addressing::Dhcp
+    );
     let fixed = refused(of_the_office(
         "desk",
         "networks:\n  - network: lan\n    role: consumer\n    address: 192.168.10.9\n",
@@ -570,4 +576,245 @@ fn what_only_a_single_machine_may_say_is_refused_in_a_class() {
         "{}",
         refused_keeping.problem
     );
+}
+
+/// A lab whose router runs `lan` with no way out (Q-268), a second router
+/// that runs `bench` and joins `lan`, and a server on `lan` whose own way
+/// out is somebody else's router, its resolvers named in its `dns` block.
+const LAB: &str = "\
+name: lab
+domain: lab.example.com
+sites:
+  - name: berlin
+    timezone: Europe/Berlin
+networks:
+  - name: lan
+    range: 192.168.10.0/24
+    vlan: 10
+    subdomain: lan
+    dhcp: 192.168.10.100-192.168.10.200
+  - name: studio
+    range: 192.168.20.0/24
+    vlan: 20
+  - name: bench
+    range: 192.168.30.0/24
+    vlan: 30
+  - name: east
+    range: 192.168.50.0/25
+    vlan: 50
+  - name: west
+    range: 192.168.50.128/25
+    vlan: 51
+  - name: isp
+    internet: outbound
+    range: 203.0.113.0/24
+machines:
+  - name: gw
+    instances: one
+  - name: gw2
+    instances: one
+  - name: files
+    instances: one
+";
+
+/// The lab's machines, `files` written as `server`: `gw` runs `lan`,
+/// `studio` and `east`, `gw2` runs `bench` and `west` and joins `lan`.
+fn lab(server: &str) -> Result<Vec<atomos_config::schema::Config>, Error> {
+    atomos_config::recommended::by_name(
+        LAB,
+        &[
+            (
+                "gw",
+                "networks:\n  - network: lan\n    role: provider\n  - network: studio\n    \
+                 role: provider\n  - network: east\n    role: provider\nvault:\n  unlock: \
+                 passphrase\n",
+            ),
+            (
+                "gw2",
+                "networks:\n  - network: bench\n    role: provider\n  - network: west\n    \
+                 role: provider\n  - network: lan\n    role: consumer\n    address: \
+                 192.168.10.2\nvault:\n  unlock: passphrase\n",
+            ),
+            ("files", server),
+        ],
+    )
+}
+
+#[test]
+fn a_machine_that_runs_its_own_resolver_asks_the_project_s_for_the_project_s_names() {
+    // The owner's answer of 2026-12-22 (item 11.8): a server whose `dns`
+    // block names its resolvers asks them through a resolver of its own --
+    // and asks the project's names of the machine that runs the network it
+    // is on, which alone knows them: the instance's domain and the network's
+    // reverse zone. Partitioned by how the server is on `lan` (a fixed
+    // address, a lease), and by what asks: a router that runs a network of
+    // its own and joins another's asks so too, though it has no way out
+    // (Q-268); the router that runs `lan` asks itself. Oracle: the zones
+    // follow from the project file alone.
+    let asked = |zones: Vec<atomos_config::schema::dns::ProjectZone>| -> Vec<(String, Vec<String>, String)> {
+        zones
+            .into_iter()
+            .map(|zone| (zone.zone, zone.resolvers, zone.network))
+            .collect()
+    };
+    let lans = |resolver: &str| {
+        vec![
+            (
+                "lab.example.com".to_owned(),
+                vec![resolver.to_owned()],
+                "lan".to_owned(),
+            ),
+            (
+                "10.168.192.in-addr.arpa".to_owned(),
+                vec![resolver.to_owned()],
+                "lan".to_owned(),
+            ),
+        ]
+    };
+    for on_lan in ["address: 192.168.10.5", "address: dhcp"] {
+        let machines = lab(&format!(
+            "networks:\n  - network: lan\n    role: consumer\n    {on_lan}\n  - network: isp\n    \
+             role: consumer\n    address: 203.0.113.5\n    gateway: 203.0.113.1\n\
+             dns:\n  upstream: [9.9.9.9, 149.112.112.112]\n"
+        ))
+        .unwrap_or_else(|error| panic!("{on_lan}: {}", atomos_error::said(&error)));
+        let named = |name: &str| {
+            machines
+                .iter()
+                .find(|config| config.name.value == name)
+                .unwrap_or_else(|| panic!("the lab has {name}"))
+        };
+        let files = named("files");
+        assert!(files.forwards_to().is_some(), "{on_lan}");
+        assert_eq!(
+            asked(files.project_zones()),
+            lans("192.168.10.1"),
+            "{on_lan}"
+        );
+        assert_eq!(files.profile_resolver(&files.networks[0]), None, "{on_lan}");
+        assert_eq!(asked(named("gw2").project_zones()), lans("192.168.10.1"));
+        // Claimed of what Unbound is told, and said as a decision.
+        let claimed = atomos_config::expectations::derive(files)
+            .into_iter()
+            .find(|claim| claim.id == "dns:asks_the_project/lab.example.com")
+            .unwrap_or_else(|| panic!("{on_lan}: the project's domain is claimed"));
+        assert_eq!(
+            claimed.check,
+            atomos_config::expectations::Check::FileContains {
+                path: "/etc/unbound/unbound.conf".to_owned(),
+                needle: "name: \"lab.example.com.\"\n    forward-first: no\n    forward-addr: \
+                         192.168.10.1\n"
+                    .to_owned(),
+            }
+        );
+        let decided = atomos_config::decisions::derive(files)
+            .into_iter()
+            .find(|decision| decision.about == "project names")
+            .unwrap_or_else(|| panic!("{on_lan}: the project's names are a decision"));
+        assert_eq!(
+            (decided.decided.as_str(), decided.because.as_str()),
+            (
+                "asked of 192.168.10.1, in the clear and unchecked",
+                "the project's machines that run lan alone know them, and sign none of them"
+            )
+        );
+        assert_eq!(named("gw").project_zones(), Vec::new());
+    }
+    // Without the block it asks the router itself, whose resolver is
+    // the project's: nothing to ask it apart.
+    let told = lab("networks:\n  - network: lan\n    role: consumer\n    address: 192.168.10.5\n")
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let files = told
+        .iter()
+        .find(|config| config.name.value == "files")
+        .expect("the lab has files");
+    assert_eq!(files.project_zones(), Vec::new());
+    assert!(
+        atomos_config::decisions::derive(files)
+            .iter()
+            .all(|decision| decision.about != "project names")
+    );
+    assert_eq!(
+        files.profile_resolver(&files.networks[0]),
+        Some("192.168.10.1")
+    );
+}
+
+#[test]
+fn a_machine_on_two_networks_of_one_router_asks_it_for_each_reverse_zone() {
+    // The other side of the partition above: `files` on two networks `gw`
+    // runs, `lan` and `studio`. The project file names `gw` on the first
+    // alone and the second beside it (`NamedBy::also`), as the lease service
+    // names one lease; so the domain is asked of `gw` once, on `lan`, and
+    // each network's reverse zone of it too, at the address it is told on.
+    // Oracle: the zones follow from the project file alone.
+    let machines = lab(
+        "networks:\n  - network: lan\n    role: consumer\n    address: 192.168.10.5\n  - network: \
+         studio\n    role: consumer\n    address: 192.168.20.5\n  - network: isp\n    role: \
+         consumer\n    address: 203.0.113.5\n    gateway: 203.0.113.1\ndns:\n  upstream: [9.9.9.9, \
+         149.112.112.112]\n",
+    )
+    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let files = machines
+        .iter()
+        .find(|config| config.name.value == "files")
+        .expect("the lab has files");
+    let zone = |zone: &str, network: &str| atomos_config::schema::dns::ProjectZone {
+        zone: zone.to_owned(),
+        resolvers: vec!["192.168.10.1".to_owned()],
+        network: network.to_owned(),
+    };
+    assert_eq!(
+        files.project_zones(),
+        vec![
+            zone("lab.example.com", "lan"),
+            zone("10.168.192.in-addr.arpa", "lan"),
+            zone("20.168.192.in-addr.arpa", "studio"),
+        ]
+    );
+}
+
+#[test]
+fn the_halves_of_one_24_run_by_two_routers_are_each_asked_of_its_own() {
+    // Boundary of the reverse zones' depth: `east` and `west` are the two
+    // /25s of 192.168.50.0/24, run by `gw` and `gw2`. The /24's zone would
+    // hold both halves' names, and either router answers only its own; so
+    // each address's name is asked of the router that runs its half, and the
+    // /24's zone of nobody. Oracle: the zones follow from the project file
+    // alone.
+    let machines = lab(
+        "networks:\n  - network: east\n    role: consumer\n    address: 192.168.50.5\n  - \
+         network: west\n    role: consumer\n    address: 192.168.50.200\n  - network: isp\n    \
+         role: consumer\n    address: 203.0.113.5\n    gateway: 203.0.113.1\ndns:\n  upstream: \
+         [9.9.9.9, 149.112.112.112]\n",
+    )
+    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let files = machines
+        .iter()
+        .find(|config| config.name.value == "files")
+        .expect("the lab has files");
+    let zones = files.project_zones();
+    let asked_of = |zone: &str| {
+        zones
+            .iter()
+            .find(|asked| asked.zone == zone)
+            .map(|asked| (asked.resolvers.clone(), asked.network.clone()))
+    };
+    assert_eq!(zones.len(), 1 + 128 + 128);
+    assert_eq!(
+        asked_of("lab.example.com"),
+        Some((
+            vec!["192.168.50.1".to_owned(), "192.168.50.129".to_owned()],
+            "east".to_owned()
+        ))
+    );
+    assert_eq!(
+        asked_of("127.50.168.192.in-addr.arpa"),
+        Some((vec!["192.168.50.1".to_owned()], "east".to_owned()))
+    );
+    assert_eq!(
+        asked_of("128.50.168.192.in-addr.arpa"),
+        Some((vec!["192.168.50.129".to_owned()], "west".to_owned()))
+    );
+    assert_eq!(asked_of("50.168.192.in-addr.arpa"), None);
 }

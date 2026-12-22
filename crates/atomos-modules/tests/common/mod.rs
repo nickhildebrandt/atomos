@@ -243,10 +243,23 @@ pub(crate) fn on(blocks: &str, source: &str) -> atomos_config::schema::Config {
         .unwrap_or_else(|error| panic!("the case reads: {}", atomos_error::said(&error)))
 }
 
+/// An OpenSSH public key, as a build reads one from beside the project.
+const BESIDE_THE_PROJECT: &str =
+    "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl";
+
 /// One of the examples, built in process: what the modules write, without
 /// what packages bring.
 pub(crate) fn example(example: &str) -> (atomos_config::schema::Config, Rootfs) {
-    let (config, sources) = assembled(example);
+    let (mut config, sources) = assembled(example);
+    // The keys a build reads from beside the project, which one in process
+    // has none of: a backup's refuses a key it was not given.
+    if let Some(backup) = config.backup.as_mut()
+        && let Some(hub) = backup.to.as_mut()
+    {
+        hub.key = Some(BESIDE_THE_PROJECT.to_owned());
+        hub.host_key = Some(BESIDE_THE_PROJECT.to_owned());
+        backup.signer = Some(BESIDE_THE_PROJECT.to_owned());
+    }
     let registry = atomos_modules::registry().expect("it registers");
     let auxiliary = atomos_engine::plan::gather(
         &config,

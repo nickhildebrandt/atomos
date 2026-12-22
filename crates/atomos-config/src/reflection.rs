@@ -24,7 +24,7 @@
 use crate::openings::{self, Hairpin};
 use crate::schema::Config;
 use crate::schema::firewall::Protocol;
-use crate::schema::networks::{Internet, Network, Role, parse_cidr};
+use crate::schema::networks::{Internet, Network, Role};
 
 /// Where the reflector's program is on a machine: put there by the build
 /// where anything is reflected, beside atomos's other programs.
@@ -89,7 +89,7 @@ fn takes_part(config: &Config, network: &Network) -> bool {
     network.role.value == Role::Provider
         && network.internet() == Internet::None
         && !config.is_tunnel(network)
-        && parse_cidr(&network.address.value).is_some()
+        && network.address.value.fixed().is_some()
 }
 
 /// The networks that take part in at least one pair, in the order the
@@ -112,7 +112,7 @@ pub fn networks_of(config: &Config, paired: &[Pair]) -> Vec<Reflected> {
             })
         })
         .filter_map(|network| {
-            let (address, prefix) = parse_cidr(&network.address.value)?;
+            let (address, prefix) = network.address.value.fixed()?.cidr();
             Some(Reflected {
                 name: network.name.value.clone(),
                 address,

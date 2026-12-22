@@ -257,7 +257,7 @@ pub fn network_tag(network: &str) -> String {
 /// [`crate::schema::dns::RESILIENT`] resolvers.
 #[must_use]
 pub fn of(config: &Config) -> Option<Protection> {
-    config.dns.as_ref().map(|dns| derived(config, &dns.value))
+    config.forwards_to().map(|dns| derived(config, &dns.value))
 }
 
 /// The project's feeds `config` takes, in the catalogue's order: each its
@@ -281,7 +281,7 @@ fn taken(config: &Config) -> Vec<Feed> {
 /// upstream -- carried in its vault.
 #[must_use]
 pub fn keys(config: &Config) -> Vec<&Spanned<crate::schema::VaultRef>> {
-    if config.dns.is_none() {
+    if config.forwards_to().is_none() {
         return Vec::new();
     }
     config
@@ -318,7 +318,7 @@ pub fn left_out(config: &Config) -> Vec<Feed> {
         .iter()
         .filter_map(crate::schema::threats::Threat::of)
         .collect();
-    let resolves = config.dns.is_some();
+    let resolves = config.forwards_to().is_some();
     let forwards = !config.firewall.routes.is_empty();
     crate::schema::threats::recommended()
         .into_iter()
@@ -521,7 +521,7 @@ fn passed(config: &Config, feeds: &[Feed]) -> Vec<Passed> {
     {
         wanted.push((in_use.name, in_use.what.to_owned()));
     }
-    if let Some(name) = config.dns.as_ref().and_then(|dns| dns.value.proven_name()) {
+    if let Some(name) = config.forwards_to().and_then(|dns| dns.value.proven_name()) {
         wanted.push((
             name.value.clone(),
             "the name the resolvers prove over TLS".to_owned(),
@@ -606,7 +606,11 @@ pub fn needed(config: &Config) -> Vec<Needed> {
             out.push(Needed { address, what });
         }
     };
-    for upstream in config.dns.iter().flat_map(|dns| &dns.value.upstream) {
+    for upstream in config
+        .forwards_to()
+        .into_iter()
+        .flat_map(|dns| &dns.value.upstream)
+    {
         add(
             &upstream.value,
             "a resolver the machine asks upstream".to_owned(),

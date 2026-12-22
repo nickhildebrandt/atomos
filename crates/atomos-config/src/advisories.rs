@@ -89,7 +89,7 @@ fn an_unknown_timezone(config: &Config) -> Option<Advisory> {
 
 /// The resolvers this machine asked and heard nothing from.
 fn resolvers_that_do_not_answer(config: &Config) -> Vec<Advisory> {
-    let Some(dns) = config.dns.as_ref().map(|dns| &dns.value) else {
+    let Some(dns) = config.forwards_to().map(|dns| &dns.value) else {
         return Vec::new();
     };
 

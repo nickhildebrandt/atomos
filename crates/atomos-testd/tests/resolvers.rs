@@ -131,16 +131,30 @@ fn handed(at: &Path) {
 /// The environment the test's drop-ins give Unbound -- after the module's,
 /// which names the policy -- and the daemon.
 fn layered(layer: &Path, world: &str) -> (String, String) {
-    laid(
+    layered_asking(
         layer,
-        "/etc/unbound/unbound.conf",
-        &atomos_modules::unbound::configuration(&atomos_modules::unbound::Upstream {
+        world,
+        &atomos_modules::unbound::Upstream {
             resolvers: RESOLVERS.map(str::to_owned).to_vec(),
             tls: Some(PROVEN.to_owned()),
             refuse_rebinding: true,
             validate: true,
             protected: true,
-        }),
+            project: Vec::new(),
+        },
+    )
+}
+
+/// [`layered`], Unbound told `upstream`.
+fn layered_asking(
+    layer: &Path,
+    world: &str,
+    upstream: &atomos_modules::unbound::Upstream,
+) -> (String, String) {
+    laid(
+        layer,
+        "/etc/unbound/unbound.conf",
+        &atomos_modules::unbound::configuration(upstream),
     );
     laid(
         layer,
@@ -303,6 +317,208 @@ fn held(printed: &str, needle: &str) {
             under(printed, label).contains(needle),
             holds,
             "{label}: {printed}"
+        );
+    }
+}
+
+/// The project's resolver, as the lab's router answers on `lan`.
+const PROJECT_S: &str = "192.168.10.1";
+
+/// A project name its resolver answers, there.
+const PROJECT_NAME: &str = "gw.lab.example.com";
+
+/// What the lab's `name` asks the project's resolvers for, as the build
+/// derives it: a server whose way out is somebody else's router and whose
+/// `dns` block names Quad9, or a router with no way out (Q-268) that joins
+/// `lan` -- each on `lan`, which the lab's router runs.
+fn of_the_lab(name: &str) -> (Vec<atomos_modules::unbound::Zone>, String) {
+    let machines = atomos_config::recommended::by_name(
+        "name: lab\ndomain: lab.example.com\nsites:\n  - name: berlin\n    timezone: \
+         Europe/Berlin\nnetworks:\n  - name: lan\n    range: 192.168.10.0/24\n    vlan: 10\n  \
+         - name: bench\n    range: 192.168.30.0/24\n    vlan: 30\n  - name: isp\n    internet: outbound\n    \
+         range: 203.0.113.0/24\nmachines:\n  - name: gw\n    instances: one\n  - name: \
+         gw2\n    instances: one\n  - name: files\n    instances: one\n",
+        &[
+            (
+                "gw",
+                "networks:\n  - network: lan\n    role: provider\nvault:\n  unlock: passphrase\n",
+            ),
+            (
+                "gw2",
+                "networks:\n  - network: bench\n    role: provider\n  - network: lan\n    \
+                 role: consumer\n    address: 192.168.10.2\nvault:\n  unlock: passphrase\n",
+            ),
+            (
+                "files",
+                "networks:\n  - network: lan\n    role: consumer\n    address: 192.168.10.5\n  \
+                 - network: isp\n    role: consumer\n    address: 203.0.113.5\n    \
+                 gateway: 203.0.113.1\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n",
+            ),
+        ],
+    )
+    .unwrap_or_else(|error| panic!("the lab: {}", atomos_error::said(&error)));
+    let named = |name: &str| {
+        machines
+            .iter()
+            .find(|config| config.name.value == name)
+            .unwrap_or_else(|| panic!("the lab has {name}"))
+    };
+    (
+        named(name)
+            .project_zones()
+            .into_iter()
+            .map(|zone| atomos_modules::unbound::Zone {
+                name: zone.zone,
+                resolvers: zone.resolvers,
+            })
+            .collect(),
+        // The world the server's test stands for -- Quad9, proving its name
+        // -- which the router's no way out never reaches.
+        atomos_config::expectations::wire::world(named("files")),
+    )
+}
+
+/// What Unbound, told `upstream`, answers of the project's names and of
+/// the world's, the world standing at Quad9's addresses over TLS and the
+/// project's resolver at [`PROJECT_S`] in the clear, each the daemon's
+/// `serve-dns` from one zone that has [`PROJECT_NAME`] at the project's
+/// resolver's own address.
+fn asked_of(upstream: &atomos_modules::unbound::Upstream, world: &str) -> String {
+    let temporary = tempfile::Builder::new()
+        .prefix("atomos-resolvers-")
+        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+        .expect("a directory of the test's own");
+    let at = temporary.path();
+    let signed = atomos_engine::world::signed_naming(
+        std::time::SystemTime::now(),
+        &[],
+        &[(PROJECT_NAME.to_owned(), PROJECT_S.parse().ok())],
+        &[PROVEN.to_owned()],
+    )
+    .expect("the world, signed");
+    let key_at = signed
+        .clock
+        .find("-----BEGIN PRIVATE KEY-----")
+        .expect("the key after the certificate");
+    std::fs::write(at.join("zone"), &signed.zone).expect("written");
+    std::fs::write(at.join("certificate.pem"), &signed.clock[..key_at]).expect("written");
+    std::fs::write(at.join("key.pem"), &signed.clock[key_at..]).expect("written");
+    let layer = at.join("layer");
+    let (resolver_s, _) = layered_asking(&layer, world, upstream);
+    let script = format!(
+        "{laid}\n\
+         export PATH=/usr/sbin:/usr/bin:/sbin:/bin\n\
+         ip link set lo up || exit 1\n\
+         for address in 9.9.9.9 149.112.112.112 {project}; do ip address add $address/32 dev lo \
+         || exit 1; done\n\
+         mount -t tmpfs tmpfs /run && mkdir /run/unbound || exit 1\n\
+         for resolver in 9.9.9.9 149.112.112.112; do {daemon} serve-dns $resolver {at}/zone \
+         {at}/certificate.pem {at}/key.pem >> {at}/world.log 2>&1 & done\n\
+         {daemon} serve-dns {project} {at}/zone >> {at}/world.log 2>&1 &\n\
+         i=0; until [ \"$(ss -Hltn 'sport = :53' | wc -l)\" -eq 3 ] && [ \"$(ss -Hltn \
+         'sport = :853' | wc -l)\" -eq 2 ]; do i=$((i + 1)); [ $i -lt 100 ] || {{ echo '== the \
+         world never listened'; exit 1; }}; sleep 0.1; done\n\
+         asked() {{ echo \"== $1\"; shift; \"$@\" 2>&1; }}\n\
+         env {resolver_s} unbound -d > {at}/unbound.log 2>&1 &\n\
+         i=0; until unbound-control status > /dev/null 2>&1; do i=$((i + 1)); [ $i -lt 100 ] || \
+         {{ echo '== never started'; cat {at}/unbound.log; exit 1; }}; sleep 0.1; done\n\
+         asked project dig @127.0.0.1 +tries=1 +time=5 {name} A\n\
+         asked project-asked unbound-control lookup {name}\n\
+         asked reverse-held unbound-control list_local_zones\n\
+         asked reverse-asked unbound-control lookup 1.10.168.192.in-addr.arpa\n\
+         asked world dig @127.0.0.1 +tries=1 +time=5 a.root-servers.net A\n\
+         echo '== end'\n",
+        laid = atomos_testkit::oracle::laid_over_with(&[&layer]),
+        daemon = quoted(DAEMON),
+        at = at.display(),
+        project = PROJECT_S,
+        name = PROJECT_NAME,
+    );
+    let out = atomos_testkit::run::command("unshare")
+        .args([
+            "--user",
+            "--map-root-user",
+            "--net",
+            "--mount",
+            "--pid",
+            "--fork",
+            "--kill-child",
+            "sh",
+            "-c",
+        ])
+        .arg(&script)
+        .output()
+        .expect("unshare runs; the mechanism stage checks that it is installed");
+    let printed = format!(
+        "{}{}\n-- the world's daemons said:\n{}\n-- unbound said:\n{}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr),
+        std::fs::read_to_string(at.join("world.log")).unwrap_or_default(),
+        std::fs::read_to_string(at.join("unbound.log")).unwrap_or_default()
+    );
+    assert!(
+        out.status.success() && printed.contains("== end"),
+        "{printed}"
+    );
+    printed
+}
+
+#[test]
+#[ignore = "an oracle: needs the pinned unbound, unbound-control, dig, ip and ss, and unshare, and the mechanism stage runs it"]
+fn a_machine_s_own_resolver_asks_the_project_s_for_the_project_s_names() {
+    // The owner's answer of 2026-12-22 (item 11.8): a machine that runs a
+    // resolver of its own asks it, and it asks the project's names of the
+    // project's resolver -- the instance's domain and the reverse zone of
+    // the network that one runs -- in the clear on the project's network,
+    // unchecked, their private addresses let through. Partitioned by what
+    // the machine forwards the rest to: Quad9 over TLS, every private
+    // address in an answer refused; or nobody (Q-268), every other name
+    // refused at once. Oracle: Unbound's own answers and its own account of
+    // whom it asks.
+    let (files, world) = of_the_lab("files");
+    let (gw2, _) = of_the_lab("gw2");
+    let server = atomos_modules::unbound::Upstream {
+        resolvers: RESOLVERS.map(str::to_owned).to_vec(),
+        tls: Some(PROVEN.to_owned()),
+        refuse_rebinding: true,
+        validate: true,
+        protected: false,
+        project: files,
+    };
+    let router = atomos_modules::unbound::Upstream {
+        resolvers: Vec::new(),
+        tls: None,
+        refuse_rebinding: false,
+        validate: true,
+        protected: false,
+        project: gw2,
+    };
+    for (what, upstream, answered) in [
+        ("forwarding", server, "198.41.0.4"),
+        ("alone", router, "status: REFUSED"),
+    ] {
+        let printed = asked_of(&upstream, &world);
+        let project = under(&printed, "project");
+        assert!(
+            project.contains("status: NOERROR") && project.contains(PROJECT_S),
+            "{what}: {printed}"
+        );
+        let asked = under(&printed, "project-asked");
+        assert!(
+            asked.contains(PROJECT_S) && !asked.contains("9.9.9.9"),
+            "{what}: {printed}"
+        );
+        assert!(
+            under(&printed, "reverse-held").contains("10.168.192.in-addr.arpa. transparent"),
+            "{what}: {printed}"
+        );
+        assert!(
+            under(&printed, "reverse-asked").contains(PROJECT_S),
+            "{what}: {printed}"
+        );
+        assert!(
+            under(&printed, "world").contains(answered),
+            "{what}: {printed}"
         );
     }
 }

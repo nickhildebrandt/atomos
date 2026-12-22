@@ -133,7 +133,8 @@ fn assembled_from_text(
 
 #[test]
 fn the_names_settings_take_are_the_names_an_image_gives() {
-    // The settings crate depends on nothing, so it holds the image's naming rule
+    // The settings crate depends on no crate of the configuration's, so it
+    // holds the image's naming rule
     // in a copy of its own. A copy that drifted would accept a binding to a
     // name no image can have, or refuse one an image does; this is where both
     // crates are in reach to be asked the same question.
@@ -197,5 +198,52 @@ fn the_names_settings_take_are_the_names_an_image_gives() {
             settings.is_err(),
             "the pool {name:?}: the image says {image:?}, the settings {settings:?}"
         );
+    }
+}
+
+#[test]
+fn the_host_names_settings_take_are_the_names_a_machine_is_given() {
+    // Equivalence of two rules, over the partitions of a name -- a letter
+    // first or a digit, the case, the characters, a hyphen at either end, a
+    // dot, the empty name and the label's sixty-three characters either side.
+    // The oracle is the image's own rule: a machine's settings name the
+    // machine the image was built for, and the image refuses one its
+    // configuration names otherwise (`atomos_config::schema::Config::bind`),
+    // so a host name the settings take is one a single machine of a project
+    // may have, and one they refuse, one none may.
+    let names = [
+        "gw01".to_owned(),
+        "a".to_owned(),
+        "gw-01".to_owned(),
+        "n".repeat(63),
+        "n".repeat(64),
+        String::new(),
+        "1gw".to_owned(),
+        "-gw".to_owned(),
+        "gw-".to_owned(),
+        "GW01".to_owned(),
+        "gw_01".to_owned(),
+        "gw01.office".to_owned(),
+        "g\u{e4}".to_owned(),
+    ];
+    for name in &names {
+        let image = atomos_config::project::read(
+            atomos_config::project::FILE,
+            &format!(
+                "name: t\nsites:\n  - name: lab\n    timezone: UTC\n    people: 1\nmachines:\n  \
+                 - name: {name:?}\n    instances: one\n"
+            ),
+        );
+        let settings = atomos_settings::Settings::read(&format!("hostname: {name:?}\n"));
+        let refused = matches!(
+            &image,
+            Err(atomos_config::error::Error::Invalid(invalid)) if invalid.field == "machines.name"
+        );
+        assert_eq!(
+            refused,
+            settings.is_err(),
+            "the machine {name:?}: the image says {image:?}, the settings {settings:?}"
+        );
+        assert_eq!(image.is_ok(), settings.is_ok(), "{name:?}");
     }
 }

@@ -117,7 +117,7 @@ fn tagged(config: &Config, used: &BTreeSet<String>) -> Vec<Tagged> {
                 return None;
             }
             Some(Tagged {
-                clients: atomos_config::schema::networks::subnet(&network.address.value)?,
+                clients: network.address.value.fixed()?.subnet(),
                 tags: vec![tag],
             })
         })
@@ -152,7 +152,7 @@ impl Module for Threats {
             return Ok(Vec::new());
         };
         let protection = atomos_config::threats::of(config);
-        let dns = config.dns.as_ref();
+        let dns = config.forwards_to();
         let words = |feeds: &[Feed]| -> String {
             feeds
                 .iter()

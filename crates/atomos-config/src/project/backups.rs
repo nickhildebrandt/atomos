@@ -254,22 +254,14 @@ fn encrypted(path: &str, config: &Config, hub: &str) -> Result<(), Error> {
 /// the first network of `source`'s that both are on with one.
 fn shared(source: &Config, hub: &Config) -> Option<(String, String, String)> {
     source.networks.iter().find_map(|network| {
-        let mine = fixed(&network.address.value)?;
+        let mine = network.address.value.fixed()?.host().to_string();
         let theirs = hub
             .networks
             .iter()
             .find(|other| other.name.value == network.name.value)
-            .and_then(|other| fixed(&other.address.value))?;
-        Some((
-            network.name.value.clone(),
-            mine.to_owned(),
-            theirs.to_owned(),
-        ))
+            .and_then(|other| other.address.value.fixed())?
+            .host()
+            .to_string();
+        Some((network.name.value.clone(), mine, theirs))
     })
-}
-
-/// An address with its prefix length, without it: none for `dhcp` or
-/// `pppoe`, which are no fixed address.
-fn fixed(address: &str) -> Option<&str> {
-    address.split_once('/').map(|(address, _)| address)
 }
