@@ -87,7 +87,8 @@ costs what the programs change, not what the image is:
    overlay showed it to the programs — what they took away goes, everything
    else is moved in from the upper layer by renaming it — so that the next run
    starts from the image again. When the build ends, the tree goes, from inside
-   a namespace: its files belong to ids that exist only in one.
+   a namespace: its files belong to ids that exist only in one -- and when
+   the build is killed, it goes all the same (below).
 
 The overlay is mounted **`volatile`**: nothing in it is ever synced, neither
 when it is taken down nor when a program asks — dpkg's syncs of its database
@@ -363,17 +364,83 @@ and has to come back setuid, and one over a real package install, where every
 setuid and setgid file Debian's root ships — `su`, `mount`, `passwd` and the
 rest — has to still be what its package says.
 
-## It takes its tree away again
+## It takes its tree away again, killed or not
 
 The tree is kept from one run to the next, and when the build ends the sandbox
-**removes it** — from inside a namespace, where it is `root` and can, on every
-core. Everything in it belongs to ids that exist only in such a namespace, so a
+**removes it** — from inside a namespace, where it is `root` and can.
+Everything in it belongs to ids that exist only in such a namespace, so a
 build that left it behind would leave something only another sandbox could
 remove, as well as a root filesystem per build on somebody's disk.
 
-A build that was killed halfway leaves exactly that, and the answer is the same
-thing again: the next build tries to take the old tree away, and if it cannot,
-it starts a sandbox with nothing to run and lets that do it.
+A build that is killed runs none of its own clean-up: a gate stopped by
+`timeout(1)`, Ctrl-C at a terminal, a service manager's stop, `SIGKILL`. So the
+removal is not the build's to do. Before its first run writes anything, the
+sandbox starts a **warden** -- the same binary again, in a user namespace of
+its own given the sandbox's ids, and nothing else -- which waits on the end of
+a pipe only the build holds:
+
+```text
+  the build                          the warden
+  ---------                          ----------
+  start it  ─────────────────────▶   notes SIGINT, SIGTERM, SIGHUP
+                                     unshare(user)
+  wait                    ◀───────   "u": a namespace of its own
+  newuidmap, newgidmap
+  "g"  ──────────────────────────▶   waits for its standard input to end
+  ... the build runs ...
+  dropped, or killed: the pipe ends ▶ takes the sandbox's directory away
+                                     and ends
+```
+
+The pipe ends when the sandbox is dropped, and when the kernel closes the
+build's descriptors as it ends, however it ends -- the one event no way of
+dying skips. The warden is a process group of its own, so what ends the
+build's group -- a terminal's Ctrl-C, `timeout(1)`, a test harness's deadline
+-- does not reach it, and it notes the interrupt, the hang-up and the
+termination rather than ending on them where they reach it all the same; it
+ends by itself once its one job is done. The build's runs end with it: the
+sandbox's outermost part and the first process of its PID namespace are each
+sent `SIGKILL` as their parent ends (`PR_SET_PDEATHSIG`), and that first
+process takes everything in its namespace with it -- the programs' process
+and the programs. The kernel closes the build's pipe a moment before it sends
+those signals, so a program may still make a name while the warden removes;
+a directory found not empty is removed again, a few passes at most, each
+after the last ended.
+
+A signal asked for as a parent ends is asked for by the child, once it runs:
+a part killed between starting the first process and that process asking
+would leave it running on, a build's programs to their end for no build. The
+pipe its commands come on closes that moment. Each part of a run writes the
+next one's commands as their length and then them, and holds the pipe open for
+as long as the next part runs; the kernel closes it as the writer ends,
+however it ends. So a part that has read its commands and asked for its
+signal looks at the pipe once more: hung up, the part above is gone -- before
+it could be signalled -- and it ends before it runs anything. One moment
+stays open: a program still writing after the last pass leaves what it
+wrote, a directory whose lock nobody holds, which the next build clears
+(below).
+
+The removal never follows a link, and it is on every core. Each directory is
+opened beneath the tree's own descriptor with no link and no mount anywhere
+on the way (`openat2`, `RESOLVE_BENEATH | RESOLVE_NO_SYMLINKS |
+RESOLVE_NO_XDEV`) and emptied through that descriptor, so a link a program
+put where a directory was is a name removed, never a way out of the tree,
+and a file system mounted in it is refused, never emptied; a tree deeper
+than a path the kernel takes at once is walked a name at a time. A level at
+a time, each level's directories on every core, and the directories
+themselves after, deepest first. On a tree of
+a finished image's size it takes what the removal path by path on every core
+took, and a fifth to a quarter of the time one path after another takes:
+about 0.15 s against 0.7 s on a build machine's XFS
+([measurement 0206](../measurements/0206-the-tree-taken-away-through-descriptors.md)).
+
+The same warden, let go as soon as it has its ids, is **the one way** a tree
+only a namespace can remove is removed: the tree written anew after a run that
+failed, a killed build's directory the next build finds (below), and a test's
+directory an earlier run left -- what a run killed together with its warden
+leaves, a gate stopped by `SIGKILL` to its whole group or a build machine taken
+away -- which the test harness asks `atomos` to take away
+(`atomos __sandbox <path> take-away`).
 
 ## One directory per build
 
@@ -387,10 +454,13 @@ tree away.
 A build holds a lock on a file in its directory for as long as it lives. That is
 the whole rule for what a crashed build leaves behind: **a directory whose lock
 nobody holds belongs to a build that no longer exists**, and the next build to
-start clears it, entering a namespace when the tree holds files only one can
-remove. One whose lock cannot even be opened is left alone: not knowing is no
-reason to delete somebody's tree. A kill is the only way to leave one, because a build takes its directory
-with it when it ends. Making a directory and locking it happen under one more
+start clears it, through a warden when the tree holds files only a namespace
+can remove -- a directory the killed build's own warden may be taking away at
+the same moment, which both count as taken away as they go. One whose lock
+cannot even be opened is left alone: not knowing is no reason to delete
+somebody's tree. Only a kill that takes the warden with the build leaves one,
+because a build's directory goes with it when it ends, by its own hand or its
+warden's. Making a directory and locking it happen under one more
 lock, beside them all, so no build ever sees another's directory in between and
 mistakes it for left behind.
 
