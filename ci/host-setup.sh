@@ -23,6 +23,8 @@ fi
 # Whom the device access below is for: the user who ran sudo.
 who=${SUDO_USER:?run it through sudo, so it knows whose machine it is}
 here=$(cd "$(dirname "$0")" && pwd)
+# The checkout this script is part of, where the advisory snapshot is kept.
+checkout=$(dirname "$here")
 
 # The rows to set up: those named, each a name of the list; none named,
 # every row.
