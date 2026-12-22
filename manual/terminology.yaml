@@ -728,3 +728,39 @@
   definition: The atomos Desktop's app that shows the processes, the use of the processor, memory, network and disks, and the file systems, rewritten in Rust from GNOME's.
   also: [GNOME System Monitor]
   exact: true
+
+# The concepts: Data and availability.
+
+- term: Kubernetes Lease
+  definition: The object of Kubernetes' coordination API that names one holder of a right and the time it last renewed it, written by compare-and-swap.
+  exact: true
+  explained: concepts/leases-and-self-fencing.md
+
+- term: holder
+  definition: The server whose workload uses a volume that atomos replicates, the one its Kubernetes Lease names and the only one that may write it.
+  explained: concepts/leases-and-self-fencing.md
+
+- term: self-fencing
+  definition: A holder's stop of its own workload before its belief that it holds may have run out, so that no successor can overlap it.
+  also: [self-fence]
+  explained: concepts/leases-and-self-fencing.md
+
+- term: data class
+  definition: One of the six kinds of data a project keeps, which decides the one way the data is copied between servers.
+  explained: concepts/data-classes.md
+
+- term: scratch
+  definition: A path a workload writes that may vanish at any restart, replacement or move, kept in memory or on disk and never backed up.
+  explained: concepts/data-classes.md
+
+- term: single-active
+  definition: Said of a workload that must never run twice at once, and that therefore runs only while it holds a Kubernetes Lease.
+  explained: concepts/high-availability-in-the-app.md
+
+- term: standby site
+  definition: The site that takes another site's movable services over when that site is lost, and keeps their copies until then.
+  explained: concepts/replication-and-failover.md
+
+- term: drain
+  definition: The planned emptying of a server before it stops, its workloads moved elsewhere one at a time under their disruption budgets.
+  explained: concepts/planned-operations-and-outages.md

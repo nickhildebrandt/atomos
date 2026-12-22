@@ -1,0 +1,41 @@
+// SPDX-License-Identifier: Apache-2.0
+//
+// Planned operations and outages
+// (manual/src/concepts/planned-operations-and-outages.md, roadmap M16.15):
+// a project made smaller by moving to a new cluster set up as a standby of
+// the old. Not built yet: every step is planned.
+
+digraph "How a project moves to a new, smaller cluster" {
+    rankdir=LR;
+    node [class="planned"];
+    edge [class="planned"];
+
+    subgraph cluster_old {
+        label="The old cluster, five servers (planned)";
+        class="atomos";
+        old_databases [label="Databases\nthe primaries", class="store planned"];
+        old_objects [label="S3 store\nthe objects", class="store planned"];
+        old_volumes [label="Replicated volumes\nthe holders", class="store planned"];
+    }
+
+    subgraph cluster_new {
+        label="The new cluster, three servers (planned)";
+        class="atomos";
+        new_databases [label="Replica clusters\nfollowing the primaries", class="store planned"];
+        new_objects [label="S3 store\nreceiving the objects", class="store planned"];
+        new_volumes [label="Copies\npulling raw sends", class="store planned"];
+    }
+
+    plan [label="The plan\neach service's pause shown first", class="check planned"];
+    switch [label="Each workload switched\nat a planned moment, its data caught up"];
+    retire [label="The old cluster retired\nwith the proof that every piece of data moved", class="good planned"];
+
+    old_databases -> new_databases [label="replicates"];
+    old_objects -> new_objects [label="replicates"];
+    old_volumes -> new_volumes [label="raw sends, pulled"];
+    new_databases -> plan;
+    new_objects -> plan;
+    new_volumes -> plan;
+    plan -> switch -> retire;
+    {rank=same; plan; switch; retire;}
+}

@@ -175,7 +175,7 @@ cut off: unless something fences it, the old pod may still be running.
   Kubernetes objects. These parts are planned.
 - A volume atomos replicates is held by one node at a time through a
   Kubernetes Lease, whose transitions are the fencing token, as
-  [Replication and failover](../../concepts/replication-and-failover.md)
+  [Leases, self-fencing and generations](../../concepts/leases-and-self-fencing.md)
   explains.
 - Every container image atomos runs is to be pinned by digest, its
   signature checked against trust roots fixed in atomos, listed in the bill

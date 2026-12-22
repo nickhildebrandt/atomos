@@ -1,0 +1,34 @@
+// SPDX-License-Identifier: Apache-2.0
+//
+// High availability in the app
+// (manual/src/concepts/high-availability-in-the-app.md): stateless
+// workloads keep their state in platform services that copy themselves; a
+// volume atomos copies is the exception for an app that cannot cluster,
+// and a replicated block disk is not offered. Not built yet: every part
+// but the refusal is planned.
+
+digraph "Where a service's state lives when its servers can be replaced" {
+    node [class="planned"];
+    edge [class="planned"];
+
+    workloads [label="Stateless workloads\ncontainers and virtual machine sets,\nreplaced at any time"];
+    single [label="An app that cannot cluster\none instance, a container or a virtual machine"];
+
+    subgraph cluster_platform {
+        label="Platform services, each keeps its own copies (planned)";
+        class="atomos";
+        postgresql [label="PostgreSQL\nquorum-synchronous replicas", class="store planned"];
+        valkey [label="Valkey\nreplicas and Sentinel", class="store planned"];
+        s3 [label="S3 store\nobjects spread over servers", class="store planned"];
+    }
+
+    volume [label="A volume atomos copies\nto other servers, with a stated loss", class="accent store planned"];
+    disk [label="A replicated block disk\nnot offered", class="refused"];
+
+    workloads -> postgresql [label="transactions"];
+    workloads -> valkey [label="keys"];
+    workloads -> s3 [label="files"];
+    s3 -> postgresql [label="its index"];
+    single -> volume [label="its acknowledged volume"];
+    single -> disk [label="never beneath it", class=""];
+}

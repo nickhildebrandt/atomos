@@ -181,7 +181,8 @@ answers, and it fails exactly when the network to it fails.
 - A volume atomos replicates has exactly one holder, named by a Kubernetes
   Lease; the holder fences itself before its belief runs out, a watchdog
   stops it if it hangs, and every snapshot carries the holder's
-  generation, as [Replication and failover](../../concepts/replication-and-failover.md)
+  generation, as
+  [Leases, self-fencing and generations](../../concepts/leases-and-self-fencing.md)
   explains.
 - Between sites, atomos switches automatically only from three sites on,
   by majority, and with two sites only by an administrator's command; a

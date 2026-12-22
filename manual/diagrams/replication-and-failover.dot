@@ -1,38 +1,35 @@
 // SPDX-License-Identifier: Apache-2.0
 //
 // Replication and failover (manual/src/concepts/replication-and-failover.md,
-// decision 0127): one holder named by the Lease, copies pulled from it, and
-// the four conditions of a takeover. Not built yet: every step is planned.
+// decision 0127): a class-C volume's holder, the copies that pull from it
+// in its site and at the standby site, and the hubs that back it up. Not
+// built yet: every step is planned.
 
-digraph "How a copy takes a volume over" {
+digraph "Where a volume's copies are, and what each pulls from its holder" {
     node [class="planned"];
     edge [class="planned"];
 
-    subgraph cluster_holder {
-        label="The holder (planned)";
-        holder [label="Serves the volume\nrenews the Lease every 5 s", class="accent planned"];
-        fence [label="May hold no more\nstops its workload,\ntakes a final snapshot"];
+    subgraph cluster_site {
+        label="The volume's site (planned)";
+        class="atomos";
+        holder [label="The holder\nserves the volume, snapshots it", class="accent planned"];
+        lease [label="The Lease\nthe holder and its generation", class="store planned"];
+        copy [label="A copy in the site\npulls every five minutes"];
+        hub [label="The site's hub\nthe backup, once a day", class="store planned"];
     }
 
-    subgraph cluster_cluster {
-        label="Kubernetes (planned)";
+    subgraph cluster_standby {
+        label="The standby site (planned)";
         labelloc=t;
-        labeljust=l;
-        lease [label="The Lease\nholder and generation", class="store planned"];
-        verdict [label="The server declared lost", class="check planned"];
+        class="atomos";
+        standby [label="The standby's copy\npulls every fifteen minutes,\nno key before a switch"];
+        standby_hub [label="The standby site's hub\nthe backup, once a day", class="store planned"];
     }
 
-    subgraph cluster_copy {
-        label="A copy (planned)";
-        copy [label="Pulls the holder's snapshots\nincremental raw ZFS sends"];
-        takeover [label="Takes over\nwaited the Lease out, holds the newest copy,\nraises the generation"];
-    }
-
-    holder -> lease [label="renewals"];
-    holder -> fence [label="renewals fail"];
-    holder -> copy [label="snapshots, pulled"];
-    lease -> takeover [label="unchanged long enough"];
-    verdict -> takeover [label="lost"];
-    copy -> takeover;
-    takeover -> lease [label="one write"];
+    holder -> lease [label="renews"];
+    copy -> lease [label="reads who holds"];
+    copy -> holder [label="pulls raw sends"];
+    standby -> holder [label="pulls raw sends"];
+    hub -> holder [label="pulls the backup"];
+    standby_hub -> holder [label="pulls the backup"];
 }

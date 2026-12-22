@@ -166,8 +166,9 @@ machine.
   is to describe.
 - On a cluster, virtual machines run through KubeVirt and are treated like
   pods: interchangeable sets are replaced rather than updated in place,
-  and every live migration carries a bandwidth limit. This part is
-  planned.
+  and every live migration carries a bandwidth limit, as
+  [High availability in the app](../../concepts/high-availability-in-the-app.md)
+  explains. This part is planned.
 - A virtual machine's disk on a cluster is a ZFS volume that atomos
   replicates when the app inside does not, as
   [Replication and failover](../../concepts/replication-and-failover.md)
