@@ -74,7 +74,7 @@
             <property name="accessible-role">presentation</property>
             <property name="icon-name">object-select-symbolic</property>
             <binding name="visible">
-              <lookup name="selected" type="AtomosClocksLocationItem">
+              <lookup name="added" type="AtomosClocksLocationItem">
                 <lookup name="item">AtomosClocksLocationRow</lookup>
               </lookup>
             </binding>

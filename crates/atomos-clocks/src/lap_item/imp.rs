@@ -2,7 +2,7 @@
 
 //! The lap item's subclass.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 
 use glib::prelude::*;
 use glib::subclass::prelude::*;
@@ -24,6 +24,12 @@ pub struct LapItem {
     /// a faster one, empty otherwise.
     #[property(get)]
     pub(super) delta_class: RefCell<String>,
+    /// Its mark among the laps: "Fastest" or "Slowest", or empty.
+    #[property(get)]
+    pub(super) mark: RefCell<String>,
+    /// Whether it has a mark.
+    #[property(get)]
+    pub(super) marked: Cell<bool>,
 }
 
 #[glib::object_subclass]

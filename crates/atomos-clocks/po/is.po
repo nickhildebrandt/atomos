@@ -10,8 +10,14 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=n != 1;\n"
 
-msgid "Add A_larm…"
-msgstr "Bæta við á_minningu…"
+msgid "No Alarms"
+msgstr ""
+
+msgid "Add A_larm"
+msgstr "Bæta við á_minningu"
+
+msgid "Select"
+msgstr ""
 
 msgid "Repeats"
 msgstr "Endurtekningar"
@@ -22,7 +28,6 @@ msgstr ""
 msgid "Delete"
 msgstr "Eyða"
 
-#. Translators: Tooltip for the + button
 msgid "New Alarm"
 msgstr "Ný áminning"
 
@@ -43,6 +48,9 @@ msgstr ""
 
 msgid "Name"
 msgstr "Heiti"
+
+msgid "Colour"
+msgstr ""
 
 msgid "Alarm Sound"
 msgstr ""
@@ -65,6 +73,7 @@ msgstr "Tími"
 msgid "Difference"
 msgstr "Mismunur"
 
+#. Translators: Tooltip for the + button
 msgid "Add World Clock"
 msgstr ""
 
@@ -92,10 +101,10 @@ msgstr ""
 msgid "No Stopwatches"
 msgstr ""
 
-msgid "_New Stopwatch"
+msgid "_Add Stopwatch"
 msgstr ""
 
-msgid "_Rename…"
+msgid "_Edit…"
 msgstr ""
 
 msgid "_Copy Laps"
@@ -122,11 +131,14 @@ msgstr "Byrja"
 msgid "Pause"
 msgstr "Hlé"
 
-msgid "St_art"
+msgid "New Stopwatch"
 msgstr ""
 
-msgid "Title…"
-msgstr "Titill…"
+msgid "No Timers"
+msgstr ""
+
+msgid "_Add Timer"
+msgstr ""
 
 msgid "Quick Start"
 msgstr ""
@@ -201,11 +213,11 @@ msgstr ""
 msgid "Seconds"
 msgstr ""
 
-msgid "Title"
-msgstr ""
-
 msgid "New Timer"
 msgstr "Ný niðurtalning"
+
+msgid "_Start"
+msgstr ""
 
 msgid "Clocks"
 msgstr "Klukkur"
@@ -225,6 +237,9 @@ msgstr "_Skeiðklukka"
 msgid "_Timer"
 msgstr "_Niðurtalning"
 
+msgid "Select _All"
+msgstr ""
+
 msgid "Clock"
 msgstr ""
 
@@ -234,8 +249,11 @@ msgstr ""
 msgid "Alarm Ringing"
 msgstr ""
 
-msgid "_Add World Clock…"
-msgstr "Bæt_a við heimsklukku…"
+msgid "No World Clocks"
+msgstr ""
+
+msgid "_Add World Clock"
+msgstr "Bæt_a við heimsklukku"
 
 msgid "Sunrise"
 msgstr "Sólarupprás"
@@ -626,9 +644,11 @@ msgstr "_Um klukkuforritið"
 msgid "Print version information and exit"
 msgstr "Birta upplýsingar um útgáfu og hætta"
 
-#. Translators: Tooltip for the + button
-msgid "Add Location"
-msgstr "Bæta við staðsetningu"
+msgid "Edit Timer"
+msgstr ""
+
+msgid "Timer"
+msgstr ""
 
 msgid "Edit Alarm"
 msgstr "Breyta áminningu"
@@ -667,11 +687,13 @@ msgstr ""
 msgid "R_esume"
 msgstr ""
 
+msgid "St_art"
+msgstr ""
+
 msgid "_Clear"
 msgstr ""
 
-#. Translators: Tooltip for the + button
-msgid "New Stopwatch"
+msgid "Edit Stopwatch"
 msgstr ""
 
 #. Translators: %s is how many laps a stopwatch took, such as 3.
@@ -680,16 +702,83 @@ msgid_plural "%s laps"
 msgstr[0] ""
 msgstr[1] ""
 
-msgid "Rename Stopwatch"
+msgid "Fastest"
 msgstr ""
 
-msgid "_Rename"
-msgstr ""
-
-msgid "Stopwatch deleted"
+msgid "Slowest"
 msgstr ""
 
 msgid "_Undo"
+msgstr ""
+
+#. Translators: %s is how many were deleted, such as 3.
+msgid "%s world clock deleted"
+msgid_plural "%s world clocks deleted"
+msgstr[0] ""
+msgstr[1] ""
+
+#. Translators: %s is how many were deleted, such as 3.
+msgid "%s alarm deleted"
+msgid_plural "%s alarms deleted"
+msgstr[0] ""
+msgstr[1] ""
+
+#. Translators: %s is how many were deleted, such as 3.
+msgid "%s stopwatch deleted"
+msgid_plural "%s stopwatches deleted"
+msgstr[0] ""
+msgstr[1] ""
+
+#. Translators: %s is how many were deleted, such as 3.
+msgid "%s timer deleted"
+msgid_plural "%s timers deleted"
+msgstr[0] ""
+msgstr[1] ""
+
+#. Translators: %s is how many items are selected, such as 3.
+msgid "%s Selected"
+msgid_plural "%s Selected"
+msgstr[0] ""
+msgstr[1] ""
+
+msgctxt "label colour"
+msgid "None"
+msgstr ""
+
+msgctxt "label colour"
+msgid "Blue"
+msgstr ""
+
+msgctxt "label colour"
+msgid "Teal"
+msgstr ""
+
+msgctxt "label colour"
+msgid "Green"
+msgstr ""
+
+msgctxt "label colour"
+msgid "Yellow"
+msgstr ""
+
+msgctxt "label colour"
+msgid "Orange"
+msgstr ""
+
+msgctxt "label colour"
+msgid "Red"
+msgstr ""
+
+msgctxt "label colour"
+msgid "Pink"
+msgstr ""
+
+msgctxt "label colour"
+msgid "Purple"
+msgstr ""
+
+msgctxt "label colour"
+msgid "Slate"
 msgstr ""
 
 msgid "Laps copied"
@@ -748,6 +837,14 @@ msgstr "Fara í Skeiðklukku-hlutann"
 msgctxt "shortcut window"
 msgid "Go to the Timer Section"
 msgstr "Fara í Niðurtalningar-hlutann"
+
+msgctxt "shortcut window"
+msgid "Select All"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Delete the Selected Items"
+msgstr ""
 
 msgctxt "shortcut window"
 msgid "World Clocks"

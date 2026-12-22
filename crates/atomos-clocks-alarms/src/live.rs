@@ -166,6 +166,7 @@ mod tests {
             id: id.to_owned(),
             duration: 300,
             name: name.to_owned(),
+            colour: None,
             progress,
         }
     }

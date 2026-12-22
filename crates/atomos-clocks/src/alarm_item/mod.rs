@@ -3,7 +3,8 @@
 //! An alarm as the window shows it (GNOME Clocks 51.0's `Alarm.Item`,
 //! `src/alarm-item.vala`, whose state machine is the model's
 //! [`Alarm`]): its time, its days and its title in the desktop's clock
-//! format, and whether it is on, rings, is snoozed or was missed.
+//! format, its colour, and whether it is on, rings, is snoozed or was
+//! missed, and is selected.
 //!
 //! The alarm is the alarm service's (decision 0138): the item shows the
 //! record the service last said ([`AlarmItem::update`]) and asks the
@@ -15,6 +16,7 @@ mod imp;
 use std::cell::{Cell, RefCell};
 
 use atomos_clocks_interface::interface::Call;
+use atomos_clocks_interface::messages as service;
 use atomos_clocks_model::alarm::{self, Alarm, State};
 use atomos_clocks_model::clock_face;
 use glib::prelude::*;
@@ -152,11 +154,19 @@ impl AlarmItem {
         if replaced(&imp.days_label, days_label) {
             self.notify_days_label();
         }
-        if set(&imp.titled, !title.is_empty()) {
-            self.notify_titled();
-        }
+        let title = if title.is_empty() {
+            messages::translated(service::ALARM)
+        } else {
+            title
+        };
         if replaced(&imp.title, title) {
             self.notify_title();
+        }
+        let colour = alarm
+            .colour
+            .map_or_default(|colour| colour.word().to_owned());
+        if replaced(&imp.colour, colour) {
+            self.notify_colour();
         }
         if set(&imp.active, alarm.is_active()) {
             self.notify_active();

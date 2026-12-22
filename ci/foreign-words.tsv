@@ -77,3 +77,6 @@ crates/atomos-picture-loader/src/decode/png.rs:color	png's Info::color_type and 
 crates/atomos-picture-loader/tests/confined.rs:color	moxcms's ColorProfile, which writes the reference work's profiles
 crates/atomos-picture-loader/tests/pictures.rs:color	moxcms's ColorProfile, which writes the profiles the tests embed
 crates/atomos-picture-loader/tests/pictures.rs:gray	moxcms's ColorProfile::new_gray_with_gamma, as that crate names it
+crates/atomos-desktop-kit/src/colour.rs:color	libadwaita's adw::AccentColor, the palette of the label colours
+crates/atomos-desktop-kit/tests/patterns.rs:color	libadwaita's adw::AccentColor and its to_standalone_rgba, and GTK's Widget::color, which the tests read the drawn colours by
+crates/atomos-clocks/src/colour.rs:color	libadwaita's adw::AccentColor, the palette a label colour is drawn from (decision 0267)

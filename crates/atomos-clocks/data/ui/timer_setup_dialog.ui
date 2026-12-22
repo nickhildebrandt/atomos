@@ -1,40 +1,58 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
-<!-- Ported from GNOME Clocks 51.0's data/ui/timer-setup-dialog.ui. -->
+<!-- From GNOME Clocks 51.0's data/ui/timer-setup-dialog.ui, in the shape of
+     the alarm's dialog (decision 0267): Cancel and Start in the header, then
+     the duration with its quick starts, the name and the colour. Editing a
+     timer shows the name and the colour alone. -->
 <interface domain="atomos-clocks">
   <requires lib="gtk" version="4.18"/>
   <template class="AtomosClocksTimerSetupDialog" parent="AdwDialog">
     <property name="title" translatable="yes">New Timer</property>
+    <property name="content-width">520</property>
     <property name="child">
       <object class="AdwToolbarView">
         <child type="top">
           <object class="AdwHeaderBar">
-            <property name="show-title">False</property>
+            <property name="show-start-title-buttons">False</property>
+            <property name="show-end-title-buttons">False</property>
+            <child>
+              <object class="GtkButton">
+                <property name="label" translatable="yes">_Cancel</property>
+                <property name="use-underline">True</property>
+                <property name="action-name">timer-dialog.cancel</property>
+              </object>
+            </child>
+            <child type="end">
+              <object class="GtkButton" id="start_button">
+                <property name="label" translatable="yes">_Start</property>
+                <property name="use-underline">True</property>
+                <property name="action-name">timer-dialog.start</property>
+                <style>
+                  <class name="suggested-action"/>
+                </style>
+              </object>
+            </child>
           </object>
         </child>
         <property name="content">
-          <object class="GtkScrolledWindow">
-            <property name="hscrollbar-policy">never</property>
-            <property name="propagate-natural-height">True</property>
-            <property name="propagate-natural-width">True</property>
+          <object class="AdwPreferencesPage">
             <child>
-              <object class="GtkBox">
-                <property name="orientation">vertical</property>
+              <object class="AdwPreferencesGroup" id="duration_group">
                 <child>
                   <object class="AtomosClocksTimerSetup" id="timer_setup"/>
                 </child>
+              </object>
+            </child>
+            <child>
+              <object class="AdwPreferencesGroup">
                 <child>
-                  <object class="GtkButton" id="start_button">
-                    <property name="halign">center</property>
-                    <property name="valign">center</property>
-                    <property name="margin-top">26</property>
-                    <property name="margin-bottom">30</property>
-                    <property name="label" translatable="yes">Start</property>
-                    <property name="action-name">timer-dialog.start</property>
-                    <style>
-                      <class name="pill"/>
-                      <class name="suggested-action"/>
-                    </style>
+                  <object class="AdwEntryRow" id="name_entry">
+                    <property name="title" translatable="yes">Name</property>
+                  </object>
+                </child>
+                <child>
+                  <object class="AdwComboRow" id="colour_row">
+                    <property name="title" translatable="yes">Colour</property>
                   </object>
                 </child>
               </object>

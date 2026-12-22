@@ -10,8 +10,14 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2);\n"
 
-msgid "Add A_larm…"
-msgstr "Dodaj a_larm …"
+msgid "No Alarms"
+msgstr ""
+
+msgid "Add A_larm"
+msgstr "Dodaj a_larm"
+
+msgid "Select"
+msgstr ""
 
 msgid "Repeats"
 msgstr "Ponovi"
@@ -22,7 +28,6 @@ msgstr ""
 msgid "Delete"
 msgstr "Obriši"
 
-#. Translators: Tooltip for the + button
 msgid "New Alarm"
 msgstr "Novi alarm"
 
@@ -43,6 +48,9 @@ msgstr ""
 
 msgid "Name"
 msgstr "Naziv"
+
+msgid "Colour"
+msgstr ""
 
 msgid "Alarm Sound"
 msgstr ""
@@ -65,6 +73,7 @@ msgstr "Vrijeme"
 msgid "Difference"
 msgstr "Razlika"
 
+#. Translators: Tooltip for the + button
 msgid "Add World Clock"
 msgstr ""
 
@@ -92,10 +101,10 @@ msgstr ""
 msgid "No Stopwatches"
 msgstr ""
 
-msgid "_New Stopwatch"
+msgid "_Add Stopwatch"
 msgstr ""
 
-msgid "_Rename…"
+msgid "_Edit…"
 msgstr ""
 
 msgid "_Copy Laps"
@@ -122,11 +131,14 @@ msgstr "Pokreni"
 msgid "Pause"
 msgstr "Pauza"
 
-msgid "St_art"
+msgid "New Stopwatch"
 msgstr ""
 
-msgid "Title…"
-msgstr "Naslov …"
+msgid "No Timers"
+msgstr ""
+
+msgid "_Add Timer"
+msgstr ""
 
 msgid "Quick Start"
 msgstr ""
@@ -201,11 +213,11 @@ msgstr ""
 msgid "Seconds"
 msgstr ""
 
-msgid "Title"
-msgstr ""
-
 msgid "New Timer"
 msgstr "Novo odbrojavanje"
+
+msgid "_Start"
+msgstr ""
 
 msgid "Clocks"
 msgstr "Satovi"
@@ -225,6 +237,9 @@ msgstr "Š_toperica"
 msgid "_Timer"
 msgstr "_Odbrojavanje"
 
+msgid "Select _All"
+msgstr ""
+
 msgid "Clock"
 msgstr "Sat"
 
@@ -234,8 +249,11 @@ msgstr ""
 msgid "Alarm Ringing"
 msgstr "Zvonjava alarma"
 
-msgid "_Add World Clock…"
-msgstr "_Dodaj svjetski sat …"
+msgid "No World Clocks"
+msgstr ""
+
+msgid "_Add World Clock"
+msgstr "_Dodaj svjetski sat"
 
 msgid "Sunrise"
 msgstr "Izlazak sunca"
@@ -638,9 +656,11 @@ msgstr "_O aplikaciji Satovi"
 msgid "Print version information and exit"
 msgstr "Ispiši podatke o inačici i izađi"
 
-#. Translators: Tooltip for the + button
-msgid "Add Location"
-msgstr "Dodaj lokaciju"
+msgid "Edit Timer"
+msgstr ""
+
+msgid "Timer"
+msgstr ""
 
 msgid "Edit Alarm"
 msgstr "Uredi alarm"
@@ -679,11 +699,13 @@ msgstr ""
 msgid "R_esume"
 msgstr ""
 
+msgid "St_art"
+msgstr ""
+
 msgid "_Clear"
 msgstr ""
 
-#. Translators: Tooltip for the + button
-msgid "New Stopwatch"
+msgid "Edit Stopwatch"
 msgstr ""
 
 #. Translators: %s is how many laps a stopwatch took, such as 3.
@@ -693,16 +715,88 @@ msgstr[0] ""
 msgstr[1] ""
 msgstr[2] ""
 
-msgid "Rename Stopwatch"
+msgid "Fastest"
 msgstr ""
 
-msgid "_Rename"
-msgstr ""
-
-msgid "Stopwatch deleted"
+msgid "Slowest"
 msgstr ""
 
 msgid "_Undo"
+msgstr ""
+
+#. Translators: %s is how many were deleted, such as 3.
+msgid "%s world clock deleted"
+msgid_plural "%s world clocks deleted"
+msgstr[0] ""
+msgstr[1] ""
+msgstr[2] ""
+
+#. Translators: %s is how many were deleted, such as 3.
+msgid "%s alarm deleted"
+msgid_plural "%s alarms deleted"
+msgstr[0] ""
+msgstr[1] ""
+msgstr[2] ""
+
+#. Translators: %s is how many were deleted, such as 3.
+msgid "%s stopwatch deleted"
+msgid_plural "%s stopwatches deleted"
+msgstr[0] ""
+msgstr[1] ""
+msgstr[2] ""
+
+#. Translators: %s is how many were deleted, such as 3.
+msgid "%s timer deleted"
+msgid_plural "%s timers deleted"
+msgstr[0] ""
+msgstr[1] ""
+msgstr[2] ""
+
+#. Translators: %s is how many items are selected, such as 3.
+msgid "%s Selected"
+msgid_plural "%s Selected"
+msgstr[0] ""
+msgstr[1] ""
+msgstr[2] ""
+
+msgctxt "label colour"
+msgid "None"
+msgstr ""
+
+msgctxt "label colour"
+msgid "Blue"
+msgstr ""
+
+msgctxt "label colour"
+msgid "Teal"
+msgstr ""
+
+msgctxt "label colour"
+msgid "Green"
+msgstr ""
+
+msgctxt "label colour"
+msgid "Yellow"
+msgstr ""
+
+msgctxt "label colour"
+msgid "Orange"
+msgstr ""
+
+msgctxt "label colour"
+msgid "Red"
+msgstr ""
+
+msgctxt "label colour"
+msgid "Pink"
+msgstr ""
+
+msgctxt "label colour"
+msgid "Purple"
+msgstr ""
+
+msgctxt "label colour"
+msgid "Slate"
 msgstr ""
 
 msgid "Laps copied"
@@ -761,6 +855,14 @@ msgstr "Idi na odjeljak Štoperica"
 msgctxt "shortcut window"
 msgid "Go to the Timer Section"
 msgstr "Idi na odjeljak Odbrojavanje"
+
+msgctxt "shortcut window"
+msgid "Select All"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Delete the Selected Items"
+msgstr ""
 
 msgctxt "shortcut window"
 msgid "World Clocks"

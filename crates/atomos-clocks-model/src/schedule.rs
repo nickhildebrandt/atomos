@@ -249,8 +249,8 @@ impl Schedule {
         Ok(())
     }
 
-    /// Sets a timer, new or edited: an edited one keeps its place and its
-    /// countdown.
+    /// Sets a timer, new or edited: an edited one takes the new duration,
+    /// title and colour, and keeps its place and its countdown.
     ///
     /// # Errors
     ///
@@ -259,6 +259,7 @@ impl Schedule {
         if let Some(kept) = self.timers.iter_mut().find(|kept| kept.id == timer.id) {
             kept.duration = timer.duration;
             kept.name = timer.name;
+            kept.colour = timer.colour;
             return Ok(());
         }
         if self.timers.len() >= TIMER_LIMIT {

@@ -16,8 +16,12 @@
 //! be read, the journal says so, one fresh stopwatch is shown, and the
 //! file is left as it is until the stopwatches change.
 //!
-//! Escape pauses every running stopwatch. A stopwatch deleted is kept, and
-//! counts on, while its toast offers Undo.
+//! The list has the one shape of the four (decision 0267,
+//! [`crate::overview`]): the kit's empty state without stopwatches, and
+//! "+" opens the dialog that names and colours a new one. Escape pauses
+//! every running stopwatch. Stopwatches deleted -- by a row's button, the
+//! page's Delete or the selection's -- are kept, and count on, while their
+//! toast offers Undo.
 
 mod imp;
 
@@ -28,18 +32,19 @@ use std::time::Duration;
 use adw::prelude::*;
 use adw::subclass::prelude::*;
 use atomos_clocks_interface::files;
+use atomos_clocks_model::colour::Colour;
 use atomos_clocks_model::moment::Moment;
 use atomos_clocks_model::record;
 use atomos_clocks_model::stopwatch::{LIMIT, Named};
 use atomos_desktop_kit::journal;
 use atomos_journal::Priority;
 
-use crate::binding;
 use crate::clock::Clock;
-use crate::messages::{self, translated};
+use crate::selection::Selection;
 use crate::stopwatch_item::StopwatchItem;
 use crate::stopwatch_row::StopwatchRow;
-use crate::stopwatches;
+use crate::stopwatch_setup_dialog::StopwatchSetupDialog;
+use crate::{binding, messages, overview, stopwatches};
 
 /// How long the stopwatches settle after a change before they are written.
 pub const SETTLE: Duration = Duration::from_millis(500);
@@ -55,18 +60,27 @@ impl StopwatchFace {
     /// Binds the list (from `constructed`).
     fn wire(&self) {
         let imp = self.imp();
-        imp.list.bind_model(Some(self.store()), |item| {
-            binding::row_of(item, StopwatchRow::new)
+        let selection = imp.selection.clone();
+        imp.list.bind_model(Some(self.store()), move |item| {
+            binding::row_of(item, |item: &StopwatchItem| {
+                let row = StopwatchRow::new(item);
+                selection.join(item, &row.select_check(), &row.delete_button());
+                row
+            })
         });
         imp.list.connect_row_activated(glib::clone!(
             #[weak(rename_to = face)]
             self,
             move |_, row| {
                 if let Some(row) = row.downcast_ref::<StopwatchRow>() {
-                    face.emit_by_name::<()>("show-stopwatch", &[&row.item()]);
+                    let item = row.item();
+                    face.imp().selection.activated(&item, || {
+                        face.emit_by_name::<()>("show-stopwatch", &[&item]);
+                    });
                 }
             }
         ));
+        self.imp().selection.follow(self.store());
         self.store().connect_items_changed(glib::clone!(
             #[weak(rename_to = face)]
             self,
@@ -118,9 +132,14 @@ impl StopwatchFace {
         let item = StopwatchItem::new(clock);
         self.append(&item);
         self.changed();
+        self.focus_last();
+        Some(item)
+    }
+
+    /// Moves the focus to the last stopwatch's row.
+    fn focus_last(&self) {
         let last = i32::try_from(self.store().n_items()).unwrap_or(i32::MAX) - 1;
         self.imp().focus_row(last);
-        Some(item)
     }
 
     /// Pauses every running stopwatch; whether there was one (Escape).
@@ -133,67 +152,124 @@ impl StopwatchFace {
         paused
     }
 
-    /// Deletes a stopwatch, in a toast that offers Undo while it shows;
-    /// the toast, where the stopwatch was listed.
+    /// Opens the dialog that adds a stopwatch, named and coloured
+    /// (`win.new`); none before the face is attached to a clock, or beside
+    /// [`LIMIT`] stopwatches.
     #[must_use]
-    pub fn delete(&self, item: &StopwatchItem) -> Option<adw::Toast> {
-        let position = self.store().find(item)?;
-        self.store().remove(position);
+    pub fn activate_new(&self) -> Option<StopwatchSetupDialog> {
+        self.imp().clock.get()?;
+        if self.store().n_items() as usize >= LIMIT {
+            return None;
+        }
+        let dialog = StopwatchSetupDialog::new(None);
+        dialog.connect_done(glib::clone!(
+            #[weak(rename_to = face)]
+            self,
+            move |dialog| {
+                if let Some(item) = face.add() {
+                    item.set_name(dialog.name());
+                    item.set_colour(dialog.colour().map_or("", Colour::word));
+                    // The new row takes the focus once the dialog gave back
+                    // the one it took.
+                    dialog.connect_closed(glib::clone!(
+                        #[weak]
+                        face,
+                        move |_| face.focus_last()
+                    ));
+                }
+                dialog.close();
+            }
+        ));
+        dialog.present(Some(self));
+        Some(dialog)
+    }
+
+    /// Deletes the stopwatch `identifier` (its row's delete button).
+    pub fn remove(&self, identifier: &str) {
+        if let Some(item) = self
+            .stopwatches()
+            .into_iter()
+            .find(|item| item.identifier() == identifier)
+        {
+            drop(self.delete(&[item]));
+        }
+    }
+
+    /// Deletes the stopwatches selected.
+    pub fn delete_selected(&self) {
+        drop(self.delete(&overview::selected(self.store())));
+    }
+
+    /// Whether it selects, and how many of its items are selected.
+    #[must_use]
+    pub fn selection(&self) -> Selection {
+        self.imp().selection.clone()
+    }
+
+    /// The store the face selects in.
+    #[must_use]
+    pub fn selection_store(&self) -> gio::ListStore {
+        self.store().clone()
+    }
+
+    /// Deletes `items`, in a toast that offers Undo while it shows; the
+    /// toast, where the face is in a window. They are kept, and count on,
+    /// until the toast ends.
+    #[must_use]
+    pub fn delete(&self, items: &[StopwatchItem]) -> Option<adw::Toast> {
+        let taken = overview::take_out(self.store(), items);
+        if taken.is_empty() {
+            return None;
+        }
         self.imp()
             .deleted
             .borrow_mut()
-            .push((position, item.clone()));
-        let toast = adw::Toast::builder()
-            .title(translated(messages::STOPWATCH_DELETED))
-            .button_label(translated(messages::UNDO))
-            .build();
-        toast.connect_button_clicked(glib::clone!(
-            #[weak(rename_to = face)]
+            .extend(taken.iter().cloned());
+        let gone: Vec<StopwatchItem> = taken.iter().map(|(_, item)| item.clone()).collect();
+        overview::offer_undo(
             self,
-            #[weak]
-            item,
-            move |_| face.undelete(&item)
-        ));
-        toast.connect_dismissed(glib::clone!(
-            #[weak(rename_to = face)]
-            self,
-            #[weak]
-            item,
-            move |_| face.forget(&item)
-        ));
-        if let Some(overlay) = self
-            .ancestor(adw::ToastOverlay::static_type())
-            .and_downcast::<adw::ToastOverlay>()
-        {
-            overlay.add_toast(toast.clone());
-        }
-        Some(toast)
+            messages::STOPWATCHES_DELETED,
+            taken.len(),
+            glib::clone!(
+                #[weak(rename_to = face)]
+                self,
+                #[strong]
+                gone,
+                move || face.undelete(&gone)
+            ),
+            glib::clone!(
+                #[weak(rename_to = face)]
+                self,
+                move || face.forget(&gone)
+            ),
+        )
     }
 
-    /// Undo: the stopwatch deleted back where it was.
-    fn undelete(&self, item: &StopwatchItem) {
-        let position = {
+    /// Undo: the stopwatches deleted back where they were, as many as the
+    /// list has room for -- a stopwatch added since takes the place of one
+    /// deleted, which is then gone -- and kept so.
+    fn undelete(&self, items: &[StopwatchItem]) {
+        let mut taken: Vec<(u32, StopwatchItem)> = {
             let mut deleted = self.imp().deleted.borrow_mut();
-            let Some(index) = deleted.iter().position(|(_, of)| of == item) else {
-                return;
-            };
-            deleted.remove(index).0
+            let (back, kept) = deleted
+                .drain(..)
+                .partition(|(_, item)| items.contains(item));
+            *deleted = kept;
+            back
         };
-        let store = self.store();
-        store.insert(position.min(store.n_items()), item);
+        let listed = usize::try_from(self.store().n_items()).unwrap_or(usize::MAX);
+        taken.truncate(LIMIT.saturating_sub(listed));
+        overview::put_back(self.store(), &taken);
+        self.changed();
     }
 
-    /// The toast of a stopwatch deleted ended: it is no longer kept.
-    fn forget(&self, item: &StopwatchItem) {
-        let forgotten = {
-            let mut deleted = self.imp().deleted.borrow_mut();
-            let before = deleted.len();
-            deleted.retain(|(_, of)| of != item);
-            deleted.len() != before
-        };
-        if forgotten {
-            self.changed();
-        }
+    /// The toast of stopwatches deleted ended: they are no longer kept.
+    fn forget(&self, items: &[StopwatchItem]) {
+        self.imp()
+            .deleted
+            .borrow_mut()
+            .retain(|(_, item)| !items.contains(item));
+        self.changed();
     }
 
     /// The list changed: the list shown, or the page without stopwatches.
@@ -416,7 +492,9 @@ impl StopwatchFace {
     /// Undo is no longer offered.
     pub fn flush(&self) {
         let imp = self.imp();
-        imp.deleted.borrow_mut().clear();
+        // Deleted, their toast still showing: gone for good now, and the
+        // file is to say so.
+        let forgotten = !imp.deleted.take().is_empty();
         if let Some(source) = imp.waiting.take() {
             source.remove();
         }
@@ -448,7 +526,7 @@ impl StopwatchFace {
         if !passed.get() {
             bound.remove();
         }
-        if !imp.dirty.replace(false) {
+        if !imp.dirty.replace(false) && !forgotten {
             return;
         }
         let bytes = stopwatches::written(&self.kept(&now));

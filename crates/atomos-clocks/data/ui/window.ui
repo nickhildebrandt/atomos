@@ -18,7 +18,6 @@
       <object class="AdwBreakpoint">
         <condition>max-width: 600sp</condition>
         <setter object="switcher_bar" property="reveal">True</setter>
-        <setter object="header_bar" property="title-widget"/>
       </object>
     </child>
     <!-- Phone width: the narrow layout, and the stopwatch's time smaller,
@@ -30,7 +29,6 @@
       <object class="AdwBreakpoint">
         <condition>max-width: 400sp</condition>
         <setter object="switcher_bar" property="reveal">True</setter>
-        <setter object="header_bar" property="title-widget"/>
         <setter object="stopwatch_page" property="compact">True</setter>
       </object>
     </child>
@@ -46,7 +44,7 @@
                     <child type="top">
                       <object class="AdwHeaderBar" id="header_bar">
                         <property name="title-widget">
-                          <object class="AdwViewSwitcher">
+                          <object class="AdwViewSwitcher" id="switcher">
                             <property name="stack">stack</property>
                             <property name="policy">wide</property>
                           </object>
@@ -65,6 +63,17 @@
                             <property name="primary">True</property>
                             <accessibility>
                               <property name="label" translatable="yes">Main Menu</property>
+                            </accessibility>
+                          </object>
+                        </child>
+                        <!-- GNOME's selection mode (decision 0267): a toggle
+                             of the view, inward of the primary menu (R23.1). -->
+                        <child type="end">
+                          <object class="GtkToggleButton" id="select_button">
+                            <property name="icon-name">selection-mode-symbolic</property>
+                            <property name="tooltip-text" translatable="yes">Select</property>
+                            <accessibility>
+                              <property name="label" translatable="yes">Select</property>
                             </accessibility>
                           </object>
                         </child>
@@ -123,6 +132,29 @@
                     <child type="bottom">
                       <object class="AdwViewSwitcherBar" id="switcher_bar">
                         <property name="stack">stack</property>
+                      </object>
+                    </child>
+                    <!-- While the face selects: Select All, and Delete. -->
+                    <child type="bottom">
+                      <object class="GtkActionBar" id="selection_bar">
+                        <property name="revealed">False</property>
+                        <child type="start">
+                          <object class="GtkButton">
+                            <property name="label" translatable="yes">Select _All</property>
+                            <property name="use-underline">True</property>
+                            <property name="action-name">win.select-all</property>
+                          </object>
+                        </child>
+                        <child type="end">
+                          <object class="GtkButton" id="delete_selected_button">
+                            <property name="label" translatable="yes">_Delete</property>
+                            <property name="use-underline">True</property>
+                            <property name="action-name">win.delete-selected</property>
+                            <style>
+                              <class name="destructive-action"/>
+                            </style>
+                          </object>
+                        </child>
                       </object>
                     </child>
                   </object>

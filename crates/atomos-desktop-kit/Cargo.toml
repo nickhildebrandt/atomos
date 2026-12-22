@@ -40,6 +40,11 @@ harness = false
 name = "location"
 harness = false
 
+# The empty state and the label colours, on their own display.
+[[test]]
+name = "patterns"
+harness = false
+
 [dependencies]
 adw = { workspace = true }
 atomos-error = { workspace = true }

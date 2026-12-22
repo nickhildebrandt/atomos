@@ -33,6 +33,7 @@ use jiff::civil::{Date, Time};
 use jiff::tz::TimeZone;
 use jiff::{SignedDuration, Timestamp, ZonedDateTime};
 
+use crate::colour::Colour;
 use crate::sound::Sound;
 use crate::text::{
     FIFTEEN_MINUTES, FIVE_MINUTES, MISSED, MISSED_NAMED, ONE_MINUTE, SNOOZED, SNOOZED_NAMED,
@@ -131,6 +132,8 @@ pub struct Alarm {
     pub ring_minutes: u8,
     /// What it rings with.
     pub sound: Sound,
+    /// The colour of its name, if a person gave it one.
+    pub colour: Option<Colour>,
     /// When it rings next, and its state.
     pub schedule: Schedule,
 }
@@ -150,6 +153,7 @@ impl Alarm {
             snooze_minutes: SNOOZE_MINUTES,
             ring_minutes: RING_MINUTES,
             sound: Sound::default(),
+            colour: None,
             schedule: Schedule::default(),
         }
     }

@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
-<!-- Ported from GNOME Clocks 51.0's data/ui/world-face.ui. -->
+<!-- Ported from GNOME Clocks 51.0's data/ui/world-face.ui; its empty page
+     the kit's empty state (decision 0267). -->
 <interface domain="atomos-clocks">
   <requires lib="gtk" version="4.18"/>
   <template class="AtomosClocksWorldFace" parent="AdwBin">
@@ -12,21 +13,11 @@
           <object class="AdwViewStackPage">
             <property name="name">empty</property>
             <property name="child">
-              <object class="AdwStatusPage" id="empty_view">
+              <object class="AtomosKitEmptyState" id="empty_view">
                 <property name="icon-name">globe-centered-symbolic</property>
-                <child>
-                  <object class="GtkButton">
-                    <property name="action-name">win.new</property>
-                    <property name="label" translatable="yes">_Add World Clock…</property>
-                    <property name="use-underline">True</property>
-                    <property name="can-shrink">True</property>
-                    <property name="halign">center</property>
-                    <style>
-                      <class name="suggested-action"/>
-                      <class name="pill"/>
-                    </style>
-                  </object>
-                </child>
+                <property name="title" translatable="yes">No World Clocks</property>
+                <property name="label" translatable="yes">_Add World Clock</property>
+                <property name="action-name">win.new</property>
               </object>
             </property>
           </object>

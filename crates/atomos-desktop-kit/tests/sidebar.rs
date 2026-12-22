@@ -6,23 +6,24 @@
 //! context menu, its two modes, the focus it takes, its accessibility tree
 //! and its pictures.
 
+#[path = "common/app.rs"]
+mod app;
 #[path = "common/pictures.rs"]
 mod pictures;
 
 use std::cell::{Cell, RefCell};
 use std::process::ExitCode;
 use std::rc::Rc;
-use std::time::Instant;
 
 use adw::prelude::*;
 use atomos_desktop_kit::program::{self, Keyboard, Licence, Origin, Program};
 use atomos_desktop_kit::sidebar::{Sidebar, SidebarItem, SidebarMode, SidebarSection};
 use atomos_desktop_testkit::harness::{Harness, Test};
-use atomos_desktop_testkit::{accessibility, layout, picture, warnings};
+use atomos_desktop_testkit::{accessibility, layout, picture};
 use atomos_error::said;
-use atomos_testkit::timeout::Timeout;
 use gtk::gdk;
 
+use app::{drained, eventually, in_window, unwarned};
 use pictures::golden;
 
 /// The program the tests make an app of, whose start puts the kit's
@@ -98,46 +99,6 @@ fn main() -> ExitCode {
     Harness::new(tests)
         .run()
         .unwrap_or_else(|error| panic!("{}", said(&error)))
-}
-
-thread_local! {
-    /// The test app: one per process, as GApplication exports one object
-    /// per identifier on the bus.
-    static APPLICATION: adw::Application =
-        program::application(&PROGRAM, gio::ApplicationFlags::NON_UNIQUE);
-}
-
-/// The test app, registered: its startup has run, and the kit's
-/// stylesheet is on the display.
-fn started() -> adw::Application {
-    let application = APPLICATION.with(Clone::clone);
-    application
-        .register(gio::Cancellable::NONE)
-        .unwrap_or_else(|error| panic!("the test app could not be registered: {}", said(&error)));
-    application
-}
-
-/// Runs the main context until nothing is pending.
-fn drained() {
-    let context = glib::MainContext::default();
-    while context.iteration(false) {}
-}
-
-/// Runs the main context until `done`, an answer's time at most; whether
-/// it is done.
-fn eventually(done: impl Fn() -> bool) -> bool {
-    let deadline = Instant::now() + Timeout::Answer.duration();
-    let context = glib::MainContext::default();
-    while !done() && Instant::now() < deadline {
-        context.iteration(false);
-    }
-    done()
-}
-
-/// Asserts that nothing was warned of since the last look.
-#[track_caller]
-fn unwarned() {
-    assert_eq!(warnings::taken(), Vec::<String>::new());
 }
 
 /// An item titled `title` with the icon `icon`.
@@ -293,19 +254,6 @@ fn press(widget: &impl IsA<gtk::Widget>, key: gdk::Key, modifiers: gdk::Modifier
     taken
 }
 
-/// A window of the test app showing `child` at `width` by `height`,
-/// presented and drawn.
-fn in_window(child: &impl IsA<gtk::Widget>, width: i32, height: i32) -> adw::ApplicationWindow {
-    let window = adw::ApplicationWindow::builder()
-        .application(&started())
-        .default_width(width)
-        .default_height(height)
-        .content(child)
-        .build();
-    picture::presented(&window).unwrap_or_else(|error| panic!("{}", said(&error)));
-    window
-}
-
 /// The window the pictures show: a navigation split view, the sidebar of
 /// places beside its content, or collapsed to the sidebar's page -- with
 /// one item fewer in each section, so that both are seen in the smallest
@@ -352,7 +300,7 @@ fn split(collapsed: bool, width: i32, height: i32) -> (adw::ApplicationWindow, S
     ));
     view.set_collapsed(collapsed);
     view.set_show_content(false);
-    let window = in_window(&view, width, height);
+    let window = in_window(&PROGRAM, &view, width, height);
     (window, sidebar)
 }
 
@@ -545,7 +493,7 @@ fn live_items() {
     let item = SidebarItem::new("Title");
     section.append(&item);
     sidebar.append(&section);
-    let window = in_window(&sidebar, 400, 300);
+    let window = in_window(&PROGRAM, &sidebar, 400, 300);
     let said_changes = Rc::new(RefCell::new(Vec::new()));
     item.connect_notify_local(None, {
         let said_changes = said_changes.clone();
@@ -642,7 +590,7 @@ fn selection_both_ways() {
     let sidebar = places();
     // The first item added to an empty sidebar is selected.
     assert_eq!(sidebar.selected(), 0);
-    let window = in_window(&sidebar, 400, 400);
+    let window = in_window(&PROGRAM, &sidebar, 400, 400);
     let said_changes = Rc::new(Cell::new((0, 0)));
     sidebar.connect_selected_notify({
         let said_changes = said_changes.clone();
@@ -723,7 +671,7 @@ fn activation_and_keys() {
     let column = gtk::Box::new(gtk::Orientation::Vertical, 0);
     column.append(&entry_field);
     column.append(&sidebar);
-    let window = in_window(&column, 400, 500);
+    let window = in_window(&PROGRAM, &column, 400, 500);
     let activated = Rc::new(RefCell::new(Vec::new()));
     sidebar.connect_activated({
         let activated = activated.clone();
@@ -842,7 +790,7 @@ fn headers_of(sidebar: &Sidebar) -> Vec<String> {
 
 fn filtering() {
     let sidebar = places();
-    let window = in_window(&sidebar, 400, 400);
+    let window = in_window(&PROGRAM, &sidebar, 400, 400);
     let said_changes = Rc::new(Cell::new(0));
     sidebar.connect_filter_notify({
         let said_changes = said_changes.clone();
@@ -902,7 +850,7 @@ fn filtering() {
 
 fn placeholders() {
     let sidebar = places();
-    let window = in_window(&sidebar, 400, 400);
+    let window = in_window(&PROGRAM, &sidebar, 400, 400);
     let said_changes = Rc::new(Cell::new(0));
     sidebar.connect_placeholder_notify({
         let said_changes = said_changes.clone();
@@ -981,7 +929,7 @@ fn with_menu() -> (adw::ApplicationWindow, Sidebar, gio::Menu) {
     let model = gio::Menu::new();
     model.append(Some("_Copy"), Some("app.copy"));
     sidebar.set_menu_model(Some(model.upcast_ref::<gio::MenuModel>()));
-    let window = in_window(&sidebar, 400, 400);
+    let window = in_window(&PROGRAM, &sidebar, 400, 400);
     (window, sidebar, model)
 }
 
@@ -1041,7 +989,7 @@ fn menu_closed_for(menu: &gtk::PopoverMenu, asked: &RefCell<MenuSetUps>) {
 
 fn menus_by_pointer() {
     let sidebar = places();
-    let window = in_window(&sidebar, 400, 400);
+    let window = in_window(&PROGRAM, &sidebar, 400, 400);
     let asked = asked_of(&sidebar);
     let menu = popover_menu(&sidebar);
     // Without a menu model, nothing opens, and no key is taken.
@@ -1192,7 +1140,7 @@ fn menus_by_key() {
 
 fn modes_at_run_time() {
     let sidebar = places();
-    let window = in_window(&sidebar, 400, 500);
+    let window = in_window(&PROGRAM, &sidebar, 400, 500);
     let said_changes = Rc::new(Cell::new(0));
     sidebar.connect_mode_notify({
         let said_changes = said_changes.clone();
@@ -1303,7 +1251,7 @@ fn modes_at_run_time() {
 
 fn focus_given() {
     let sidebar = places();
-    let window = in_window(&sidebar, 400, 500);
+    let window = in_window(&PROGRAM, &sidebar, 400, 500);
     let rows = navigation_rows(&sidebar);
     // The selected row, or the first.
     sidebar.set_selected(2);
@@ -1339,7 +1287,7 @@ fn focus_given() {
     window.destroy();
     // An empty sidebar takes none.
     let empty = Sidebar::new();
-    let window = in_window(&empty, 200, 200);
+    let window = in_window(&PROGRAM, &empty, 200, 200);
     assert!(!empty.grab_focus());
     window.destroy();
     unwarned();

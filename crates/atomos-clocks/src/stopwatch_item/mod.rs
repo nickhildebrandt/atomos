@@ -20,6 +20,7 @@ mod imp;
 use std::time::Duration;
 
 use atomos_clocks_model::alarm::new_id;
+use atomos_clocks_model::colour::Colour;
 use atomos_clocks_model::moment::Moment;
 use atomos_clocks_model::stopwatch::{self, Lap, Named, State, Stopwatch};
 use atomos_clocks_model::text::Text;
@@ -39,7 +40,7 @@ impl StopwatchItem {
     /// A new stopwatch, at zero and unnamed, counting by `clock`.
     #[must_use]
     pub fn new(clock: &Clock) -> Self {
-        Self::of(new_id(), String::new(), Stopwatch::new(), clock)
+        Self::of(new_id(), String::new(), None, Stopwatch::new(), clock)
     }
 
     /// The stopwatch a person kept, counted on from `now`, by `clock`.
@@ -48,22 +49,32 @@ impl StopwatchItem {
         Self::of(
             named.id.clone(),
             named.name.clone(),
+            named.colour,
             Stopwatch::restored(&named.kept, now),
             clock,
         )
     }
 
-    /// The item of a stopwatch, its identifier and name.
-    fn of(id: String, name: String, stopwatch: Stopwatch, clock: &Clock) -> Self {
+    /// The item of a stopwatch, its identifier, name and colour.
+    fn of(
+        id: String,
+        name: String,
+        colour: Option<Colour>,
+        stopwatch: Stopwatch,
+        clock: &Clock,
+    ) -> Self {
         let item: Self = glib::Object::builder().property("clock", clock).build();
         let imp = item.imp();
         imp.identifier.replace(id);
         imp.name.replace(name);
+        imp.colour
+            .replace(colour.map_or_default(|colour| colour.word().to_owned()));
         let laps = item.laps_store();
         for lap in stopwatch.laps() {
             laps.insert(0, &LapItem::new(lap));
         }
         imp.stopwatch.replace(stopwatch);
+        item.mark_laps();
         item.retitle();
         item.restate();
         item
@@ -76,6 +87,7 @@ impl StopwatchItem {
         Named {
             id: self.identifier(),
             name: self.name(),
+            colour: Colour::of_word(&self.colour()),
             kept: self.imp().stopwatch.borrow().kept(now),
         }
     }
@@ -185,7 +197,31 @@ impl StopwatchItem {
         let lap = self.imp().stopwatch.borrow_mut().lap(now);
         if let Some(lap) = lap {
             self.laps_store().insert(0, &LapItem::new(&lap));
+            self.mark_laps();
             self.changed();
+        }
+    }
+
+    /// Marks the fastest and the slowest lap anew, the others unmarked.
+    fn mark_laps(&self) {
+        let durations: Vec<Duration> = self
+            .imp()
+            .stopwatch
+            .borrow()
+            .laps()
+            .iter()
+            .map(|lap| lap.duration)
+            .collect();
+        let extremes = stopwatch::extremes(&durations);
+        // The store holds the newest first.
+        let last = durations.len().saturating_sub(1);
+        for (position, item) in self.lap_items().iter().enumerate() {
+            let index = last.saturating_sub(position);
+            item.set_mark(match extremes {
+                Some((fastest, _)) if fastest == index => Some(messages::FASTEST),
+                Some((_, slowest)) if slowest == index => Some(messages::SLOWEST),
+                _ => None,
+            });
         }
     }
 

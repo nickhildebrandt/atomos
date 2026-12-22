@@ -5,6 +5,7 @@
 use std::cell::{Cell, OnceCell, RefCell};
 use std::sync::LazyLock;
 
+use atomos_clocks_model::colour::Colour;
 use atomos_clocks_model::record::NAME_LIMIT;
 use atomos_clocks_model::stopwatch::Stopwatch;
 use glib::prelude::*;
@@ -55,6 +56,12 @@ pub struct StopwatchItem {
     /// Whether it is stopped part way.
     #[property(get)]
     pub(super) paused: Cell<bool>,
+    /// Its colour's word, empty for none ([`atomos_clocks_model::colour`]).
+    #[property(get, set = Self::set_colour)]
+    pub(super) colour: RefCell<String>,
+    /// Whether it is selected, while its face selects.
+    #[property(get, set)]
+    pub(super) selected: Cell<bool>,
     /// The laps' items, the newest first.
     pub(super) laps: OnceCell<gio::ListStore>,
 }
@@ -77,6 +84,22 @@ impl StopwatchItem {
         item.retitle();
         item.emit_by_name::<()>("changed", &[]);
     }
+
+    /// Colours the stopwatch: a colour's word, or none for any other.
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "the property's setter takes its value as glib::Properties hands it"
+    )]
+    fn set_colour(&self, word: String) {
+        let word = Colour::of_word(&word).map_or_default(|colour| colour.word().to_owned());
+        if *self.colour.borrow() == word {
+            return;
+        }
+        self.colour.replace(word);
+        let item = self.obj();
+        item.notify_colour();
+        item.emit_by_name::<()>("changed", &[]);
+    }
 }
 
 #[glib::object_subclass]
@@ -89,7 +112,8 @@ impl ObjectSubclass for StopwatchItem {
 impl ObjectImpl for StopwatchItem {
     fn signals() -> &'static [Signal] {
         static SIGNALS: LazyLock<Vec<Signal>> = LazyLock::new(|| {
-            // It changed -- its state, its laps or its name -- and is to be
+            // It changed -- its state, its laps, its name or its colour --
+            // and is to be
             // kept.
             vec![Signal::builder("changed").build()]
         });

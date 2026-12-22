@@ -96,8 +96,8 @@ impl ObjectSubclass for StopwatchPage {
         class.bind_template();
         class.install_action("stopwatch.primary", None, |page, _, _| page.primary());
         class.install_action("stopwatch.secondary", None, |page, _, _| page.secondary());
-        class.install_action("stopwatch.rename", None, |page, _, _| {
-            drop(page.rename());
+        class.install_action("stopwatch.edit", None, |page, _, _| {
+            drop(page.edit());
         });
         class.install_action("stopwatch.copy-laps", None, |page, _, _| page.copy_laps());
         class.install_action("stopwatch.export-laps", None, |page, _, _| {

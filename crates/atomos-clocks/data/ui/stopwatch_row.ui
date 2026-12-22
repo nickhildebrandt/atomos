@@ -1,18 +1,33 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 <!-- New in the port: a row of the list of stopwatches (the owner,
-     2026-12-20), in the shape of the timers' rows. -->
+     2026-12-20), in the one row shape of the four lists (decision 0267):
+     the selection's check, the swatch and the title, the time and the
+     laps, Lap and Start or Pause, and the delete button. -->
 <interface domain="atomos-clocks">
   <requires lib="gtk" version="4.18"/>
   <template class="AtomosClocksStopwatchRow" parent="GtkListBoxRow">
     <property name="activatable">True</property>
     <child>
-      <object class="GtkBox">
+      <object class="GtkBox" id="content">
         <property name="margin-top">12</property>
         <property name="margin-bottom">12</property>
         <property name="margin-start">12</property>
         <property name="margin-end">12</property>
         <property name="spacing">12</property>
+        <child>
+          <object class="GtkCheckButton" id="select_check">
+            <property name="visible">False</property>
+            <property name="valign">center</property>
+            <property name="tooltip-text" translatable="yes">Select</property>
+            <accessibility>
+              <property name="label" translatable="yes">Select</property>
+            </accessibility>
+            <style>
+              <class name="selection-mode"/>
+            </style>
+          </object>
+        </child>
         <child>
           <object class="GtkBox">
             <property name="hexpand">True</property>
@@ -20,12 +35,28 @@
             <property name="orientation">vertical</property>
             <property name="spacing">3</property>
             <child>
-              <object class="GtkLabel" id="name_label">
-                <property name="halign">start</property>
-                <property name="ellipsize">end</property>
-                <style>
-                  <class name="heading"/>
-                </style>
+              <object class="GtkBox">
+                <property name="spacing">6</property>
+                <child>
+                  <object class="GtkBox" id="swatch">
+                    <property name="visible">False</property>
+                    <property name="valign">center</property>
+                    <style>
+                      <class name="colour-swatch"/>
+                    </style>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkLabel" id="name_label">
+                    <property name="hexpand">True</property>
+                    <property name="xalign">0</property>
+                    <property name="ellipsize">end</property>
+                    <style>
+                      <class name="heading"/>
+                      <class name="coloured"/>
+                    </style>
+                  </object>
+                </child>
               </object>
             </child>
             <child>
@@ -33,7 +64,7 @@
                 <property name="halign">start</property>
                 <style>
                   <class name="numeric"/>
-                  <class name="stopwatch-row-time"/>
+                  <class name="overview-time"/>
                 </style>
               </object>
             </child>
@@ -106,6 +137,21 @@
                 </property>
               </object>
             </child>
+          </object>
+        </child>
+        <child>
+          <object class="GtkButton" id="delete_button">
+            <property name="valign">center</property>
+            <property name="icon-name">edit-delete-symbolic</property>
+            <property name="tooltip-text" translatable="yes">Delete</property>
+            <property name="action-name">stopwatch.remove</property>
+            <accessibility>
+              <property name="label" translatable="yes">Delete</property>
+            </accessibility>
+            <style>
+              <class name="circular"/>
+              <class name="flat"/>
+            </style>
           </object>
         </child>
       </object>

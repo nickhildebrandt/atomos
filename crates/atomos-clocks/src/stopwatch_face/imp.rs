@@ -6,11 +6,13 @@ use std::cell::{Cell, OnceCell, RefCell};
 use std::sync::LazyLock;
 
 use adw::subclass::prelude::*;
+use atomos_desktop_kit::empty_state::EmptyState;
 use glib::prelude::*;
 use glib::subclass::Signal;
 use gtk::prelude::*;
 
 use crate::clock::Clock;
+use crate::selection::Selection;
 use crate::stopwatch_item::StopwatchItem;
 
 /// Where the stopwatches are kept, once the boot's identity is read.
@@ -32,9 +34,9 @@ pub struct StopwatchFace {
     /// The list of stopwatches.
     #[template_child]
     pub(super) list: TemplateChild<gtk::ListBox>,
-    /// The button that adds the first stopwatch.
+    /// The page without stopwatches.
     #[template_child]
-    pub(super) first_button: TemplateChild<gtk::Button>,
+    pub(super) empty_view: TemplateChild<EmptyState>,
     /// The stopwatches, in the order they were added.
     pub(super) stopwatches: OnceCell<gio::ListStore>,
     /// The stopwatches deleted whose toast still offers Undo, each with
@@ -46,6 +48,8 @@ pub struct StopwatchFace {
     pub(super) keeping: RefCell<Option<Keeping>>,
     /// The write waiting for the changes to settle.
     pub(super) waiting: RefCell<Option<glib::SourceId>>,
+    /// Whether it selects, and how many of its items are selected.
+    pub(super) selection: Selection,
     /// Whether a write is under way.
     pub(super) writing: Cell<bool>,
     /// Whether they changed since the last write began.
@@ -60,7 +64,15 @@ impl ObjectSubclass for StopwatchFace {
 
     fn class_init(class: &mut Self::Class) {
         StopwatchItem::ensure_type();
+        EmptyState::ensure_type();
         class.bind_template();
+        class.install_action(
+            "stopwatch.remove",
+            Some(glib::VariantTy::STRING),
+            |face, _, stopwatch| {
+                face.remove(stopwatch.and_then(glib::Variant::str).unwrap_or_default());
+            },
+        );
     }
 
     fn instance_init(object: &glib::subclass::InitializingObject<Self>) {
@@ -109,7 +121,7 @@ impl StopwatchFace {
 impl WidgetImpl for StopwatchFace {
     fn grab_focus(&self) -> bool {
         let listed = self.stack.visible_child_name().as_deref() == Some("list");
-        (listed && self.focus_row(0)) || self.first_button.grab_focus()
+        (listed && self.focus_row(0)) || self.empty_view.grab_focus()
     }
 }
 

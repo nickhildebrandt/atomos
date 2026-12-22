@@ -10,8 +10,14 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=1; plural=0;\n"
 
-msgid "Add A_larm…"
-msgstr "알림 추가(_L)…"
+msgid "No Alarms"
+msgstr ""
+
+msgid "Add A_larm"
+msgstr "알림 추가(_L)"
+
+msgid "Select"
+msgstr ""
 
 msgid "Repeats"
 msgstr "반복"
@@ -22,7 +28,6 @@ msgstr "알림 울리기"
 msgid "Delete"
 msgstr "삭제"
 
-#. Translators: Tooltip for the + button
 msgid "New Alarm"
 msgstr "새 알림"
 
@@ -43,6 +48,9 @@ msgstr "분"
 
 msgid "Name"
 msgstr "이름"
+
+msgid "Colour"
+msgstr ""
 
 msgid "Alarm Sound"
 msgstr "알림음"
@@ -65,6 +73,7 @@ msgstr "시간"
 msgid "Difference"
 msgstr "차이"
 
+#. Translators: Tooltip for the + button
 msgid "Add World Clock"
 msgstr "세계 시계 추가"
 
@@ -92,10 +101,10 @@ msgstr "다시 알림(_N)"
 msgid "No Stopwatches"
 msgstr ""
 
-msgid "_New Stopwatch"
+msgid "_Add Stopwatch"
 msgstr ""
 
-msgid "_Rename…"
+msgid "_Edit…"
 msgstr ""
 
 msgid "_Copy Laps"
@@ -122,11 +131,14 @@ msgstr "시작"
 msgid "Pause"
 msgstr "일시정지"
 
-msgid "St_art"
-msgstr "시작(_A)"
+msgid "New Stopwatch"
+msgstr ""
 
-msgid "Title…"
-msgstr "제목…"
+msgid "No Timers"
+msgstr ""
+
+msgid "_Add Timer"
+msgstr ""
 
 msgid "Quick Start"
 msgstr "빠른 시작"
@@ -201,11 +213,11 @@ msgstr "타이머 설정"
 msgid "Seconds"
 msgstr "초"
 
-msgid "Title"
-msgstr "제목"
-
 msgid "New Timer"
 msgstr "새 타이머"
+
+msgid "_Start"
+msgstr ""
 
 msgid "Clocks"
 msgstr "시계"
@@ -225,6 +237,9 @@ msgstr "스톱워치(_S)"
 msgid "_Timer"
 msgstr "타이머(_T)"
 
+msgid "Select _All"
+msgstr ""
+
 msgid "Clock"
 msgstr "시계"
 
@@ -234,8 +249,11 @@ msgstr ""
 msgid "Alarm Ringing"
 msgstr "알림 소리 울리기"
 
-msgid "_Add World Clock…"
-msgstr "세계 시계 추가(_A)…"
+msgid "No World Clocks"
+msgstr ""
+
+msgid "_Add World Clock"
+msgstr "세계 시계 추가(_A)"
 
 msgid "Sunrise"
 msgstr "일출"
@@ -617,9 +635,11 @@ msgstr "시계 정보(_A)"
 msgid "Print version information and exit"
 msgstr "버전 정보를 출력하고 나갑니다"
 
-#. Translators: Tooltip for the + button
-msgid "Add Location"
-msgstr "위치 추가"
+msgid "Edit Timer"
+msgstr ""
+
+msgid "Timer"
+msgstr ""
 
 msgid "Edit Alarm"
 msgstr "알림 편집"
@@ -658,11 +678,13 @@ msgstr "랩(_L)"
 msgid "R_esume"
 msgstr "재개(_E)"
 
+msgid "St_art"
+msgstr "시작(_A)"
+
 msgid "_Clear"
 msgstr "지우기(_C)"
 
-#. Translators: Tooltip for the + button
-msgid "New Stopwatch"
+msgid "Edit Stopwatch"
 msgstr ""
 
 #. Translators: %s is how many laps a stopwatch took, such as 3.
@@ -670,16 +692,78 @@ msgid "%s lap"
 msgid_plural "%s laps"
 msgstr[0] ""
 
-msgid "Rename Stopwatch"
+msgid "Fastest"
 msgstr ""
 
-msgid "_Rename"
-msgstr ""
-
-msgid "Stopwatch deleted"
+msgid "Slowest"
 msgstr ""
 
 msgid "_Undo"
+msgstr ""
+
+#. Translators: %s is how many were deleted, such as 3.
+msgid "%s world clock deleted"
+msgid_plural "%s world clocks deleted"
+msgstr[0] ""
+
+#. Translators: %s is how many were deleted, such as 3.
+msgid "%s alarm deleted"
+msgid_plural "%s alarms deleted"
+msgstr[0] ""
+
+#. Translators: %s is how many were deleted, such as 3.
+msgid "%s stopwatch deleted"
+msgid_plural "%s stopwatches deleted"
+msgstr[0] ""
+
+#. Translators: %s is how many were deleted, such as 3.
+msgid "%s timer deleted"
+msgid_plural "%s timers deleted"
+msgstr[0] ""
+
+#. Translators: %s is how many items are selected, such as 3.
+msgid "%s Selected"
+msgid_plural "%s Selected"
+msgstr[0] ""
+
+msgctxt "label colour"
+msgid "None"
+msgstr ""
+
+msgctxt "label colour"
+msgid "Blue"
+msgstr ""
+
+msgctxt "label colour"
+msgid "Teal"
+msgstr ""
+
+msgctxt "label colour"
+msgid "Green"
+msgstr ""
+
+msgctxt "label colour"
+msgid "Yellow"
+msgstr ""
+
+msgctxt "label colour"
+msgid "Orange"
+msgstr ""
+
+msgctxt "label colour"
+msgid "Red"
+msgstr ""
+
+msgctxt "label colour"
+msgid "Pink"
+msgstr ""
+
+msgctxt "label colour"
+msgid "Purple"
+msgstr ""
+
+msgctxt "label colour"
+msgid "Slate"
 msgstr ""
 
 msgid "Laps copied"
@@ -738,6 +822,14 @@ msgstr "초시계 섹션으로 이동"
 msgctxt "shortcut window"
 msgid "Go to the Timer Section"
 msgstr "타이머 섹션으로 이동"
+
+msgctxt "shortcut window"
+msgid "Select All"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Delete the Selected Items"
+msgstr ""
 
 msgctxt "shortcut window"
 msgid "World Clocks"

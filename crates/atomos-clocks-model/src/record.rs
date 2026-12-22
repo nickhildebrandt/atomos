@@ -11,7 +11,7 @@
 //! program reads the variant into a [`Record`] -- each key with its value,
 //! a type this crate does not take kept as its `GVariant` type string -- and
 //! hands it here. A record is untrusted input (rules R18.2): one with a
-//! key of the wrong type, a value out of range, an unknown sound or day, a
+//! key of the wrong type, a value out of range, an unknown sound, colour or day, a
 //! key given twice or a required key missing is refused whole with an
 //! [`Error`] naming the key, where upstream's `(int32) val` casts aborted
 //! (F36). Unknown keys are passed over. There are no fallbacks for
@@ -28,9 +28,11 @@
 //! | alarm | `state` | s | `ready`, `ringing`, `snoozing` or `missed` ([`alarm::State::word`]); `ready` or `missed` when off |
 //! | alarm | `snooze-minutes`, `ring-minutes` | x | one of [`DURATIONS`] |
 //! | alarm | `sound` | s | a sound's word ([`Sound::word`]) |
+//! | alarm | `colour` | s | its name's colour's word ([`Colour::word`]); absent for none |
 //! | timer | `id` | s | 32 lowercase hexadecimal digits |
 //! | timer | `duration` | x | seconds, 1 to [`MAXIMUM`] |
 //! | timer | `name` | s | the title, possibly empty, 1,000 characters at most |
+//! | timer | `colour` | s | its title's colour's word ([`Colour::word`]); absent for none |
 //! | timer | `state` | s | `stopped`, `running` or `paused` ([`timer::State::word`]) |
 //! | timer | `remaining` | x | paused only: nanoseconds that remained, no more than its duration |
 //! | timer | `ends-boot` | s | running only: the boot whose clock it ends by, a UUID ([`moment::is_boot`]) |
@@ -38,6 +40,7 @@
 //! | timer | `ends-wall` | s | running only: RFC 3339 instant it ends at, to the nanosecond |
 //! | stopwatch | `id` | s | 32 lowercase hexadecimal digits |
 //! | stopwatch | `name` | s | the name, possibly empty, 1,000 characters at most |
+//! | stopwatch | `colour` | s | its name's colour's word ([`Colour::word`]); absent for none |
 //! | stopwatch | `state` | s | `reset`, `running` or `stopped` ([`State::word`]) |
 //! | stopwatch | `counted` | x | nanoseconds counted before it last started; stopped, all it counted |
 //! | stopwatch | `started-boot` | s | running only: the boot it last started in, a UUID ([`moment::is_boot`]) |
@@ -54,6 +57,7 @@ use std::time::Duration;
 use jiff::Timestamp;
 
 use crate::alarm::{self, Alarm, DURATIONS};
+use crate::colour::Colour;
 use crate::moment::{self, Moment};
 use crate::sound::Sound;
 use crate::stopwatch::{Kept, LAP_LIMIT, Named, State};
@@ -139,6 +143,12 @@ pub enum Error {
     /// A sound no word of [`Sound`] names.
     #[error("the sound of the record, {word:?}, is no sound of the Clocks")]
     UnknownSound {
+        /// The word, its first characters.
+        word: String,
+    },
+    /// A colour no word of [`Colour`] names.
+    #[error("the colour of the record, {word:?}, is no colour of the Clocks")]
+    UnknownColour {
         /// The word, its first characters.
         word: String,
     },
@@ -335,6 +345,18 @@ impl<'a> Fields<'a> {
         Ok(())
     }
 
+    /// The colour of a name: none where the record gives none, and a word
+    /// of [`Colour`] where it gives one.
+    fn colour(&self) -> Result<Option<Colour>, Error> {
+        match self.optional("colour")? {
+            None => Ok(None),
+            Some(Value::Text(word)) => Colour::of_word(word)
+                .map(Some)
+                .ok_or_else(|| Error::UnknownColour { word: quoted(word) }),
+            Some(other) => Err(wrong("colour", "s", other)),
+        }
+    }
+
     /// A number of minutes, one of [`DURATIONS`].
     fn minutes(&self, key: &'static str) -> Result<u8, Error> {
         let value = self.integer(key, 0, 255)?;
@@ -403,8 +425,10 @@ pub fn alarm(record: &[(String, Value)]) -> Result<Alarm, Error> {
     let ring_minutes = fields.minutes("ring-minutes")?;
     let word = fields.text("sound")?;
     let sound = Sound::of_word(word).ok_or_else(|| Error::UnknownSound { word: quoted(word) })?;
+    let colour = fields.colour()?;
     let mut alarm = Alarm::new(id, hour, minute);
     alarm.name = name;
+    alarm.colour = colour;
     alarm.days = days;
     alarm.snooze_minutes = snooze_minutes;
     alarm.ring_minutes = ring_minutes;
@@ -420,10 +444,13 @@ pub fn alarm_record(alarm: &Alarm) -> Record {
     let mut record = vec![
         ("id".to_owned(), Value::Text(alarm.id.clone())),
         ("name".to_owned(), Value::Text(alarm.name.clone())),
+    ];
+    record.extend(coloured(alarm.colour));
+    record.extend([
         ("hour".to_owned(), Value::Integer(i64::from(alarm.hour))),
         ("minute".to_owned(), Value::Integer(i64::from(alarm.minute))),
         ("days".to_owned(), Value::Integers(alarm.days.iso_numbers())),
-    ];
+    ]);
     if let Some(ring_time) = alarm.ring_time() {
         record.push(("ring-time".to_owned(), Value::Text(ring_time.to_string())));
     }
@@ -446,6 +473,11 @@ pub fn alarm_record(alarm: &Alarm) -> Record {
         ),
     ]);
     record
+}
+
+/// The `colour` key of a name's colour: none where it has none.
+fn coloured(colour: Option<Colour>) -> Option<(String, Value)> {
+    colour.map(|colour| ("colour".to_owned(), Value::Text(colour.word().to_owned())))
 }
 
 /// The timer a record holds, read `now`: stopped, paused with what
@@ -472,8 +504,10 @@ pub fn timer(record: &[(String, Value)], now: &Moment) -> Result<Timer, Error> {
         kind: "a timer",
         word: quoted(word),
     })?;
+    let colour = fields.colour()?;
     let mut timer = Timer::new(u32::try_from(duration).unwrap_or(MAXIMUM), name);
     timer.id = id;
+    timer.colour = colour;
     let kind = "a timer";
     timer.progress = match state {
         timer::State::Stopped => {
@@ -523,11 +557,12 @@ pub fn timer_record(timer: &Timer, now: &Moment) -> Record {
             Value::Integer(i64::from(timer.duration)),
         ),
         ("name".to_owned(), Value::Text(timer.name.clone())),
-        (
-            "state".to_owned(),
-            Value::Text(timer.state().word().to_owned()),
-        ),
     ];
+    record.extend(coloured(timer.colour));
+    record.push((
+        "state".to_owned(),
+        Value::Text(timer.state().word().to_owned()),
+    ));
     match timer.progress {
         Progress::Stopped => {}
         Progress::Paused { remaining } => {
@@ -566,6 +601,7 @@ pub fn stopwatch(record: &[(String, Value)]) -> Result<Named, Error> {
     let fields = Fields { record };
     let id = fields.id()?;
     let name = fields.name("name")?;
+    let colour = fields.colour()?;
     let word = fields.text("state")?;
     let state = State::of_word(word).ok_or_else(|| Error::UnknownState {
         kind: "a stopwatch",
@@ -621,6 +657,7 @@ pub fn stopwatch(record: &[(String, Value)]) -> Result<Named, Error> {
     Ok(Named {
         id,
         name,
+        colour,
         kept: Kept {
             state,
             counted,
@@ -641,6 +678,9 @@ pub fn stopwatch_record(named: &Named) -> Record {
     let mut record = vec![
         ("id".to_owned(), Value::Text(named.id.clone())),
         ("name".to_owned(), Value::Text(named.name.clone())),
+    ];
+    record.extend(coloured(named.colour));
+    record.extend([
         (
             "state".to_owned(),
             Value::Text(kept.state.word().to_owned()),
@@ -649,7 +689,7 @@ pub fn stopwatch_record(named: &Named) -> Record {
             "counted".to_owned(),
             Value::Integer(nanoseconds(kept.counted)),
         ),
-    ];
+    ]);
     if let Some(started) = &kept.started {
         record.extend([
             ("started-boot".to_owned(), Value::Text(started.boot.clone())),
@@ -686,6 +726,7 @@ mod tests {
         timer, timer_record,
     };
     use crate::alarm::Alarm;
+    use crate::colour::Colour;
     use crate::moment::Moment;
     use crate::stopwatch::{Kept, LAP_LIMIT, Named, State};
     use crate::timer::Timer;
@@ -1100,8 +1141,58 @@ mod tests {
             Some(told(&Error::Missing { key: "sound" }))
         );
         let mut unknown = written();
-        unknown.push(("colour".to_owned(), Value::Other("b".to_owned())));
+        unknown.push(("shade".to_owned(), Value::Other("b".to_owned())));
         assert!(alarm(&unknown).is_ok(), "an unknown key is passed over");
+    }
+
+    #[test]
+    fn a_colour_is_kept_by_its_word_after_the_name_and_an_unknown_one_is_refused() {
+        let mut coloured = Alarm::new("0123456789abcdef0123456789abcdef".to_owned(), 7, 30);
+        coloured.colour = Some(Colour::Teal);
+        let written = alarm_record(&coloured);
+        assert_eq!(
+            written.get(2),
+            Some(&("colour".to_owned(), Value::Text("teal".to_owned()))),
+            "the colour follows the name"
+        );
+        assert_eq!(alarm(&written).ok(), Some(coloured));
+        let plain = Alarm::new("0123456789abcdef0123456789abcdef".to_owned(), 7, 30);
+        assert!(
+            alarm_record(&plain).iter().all(|(key, _)| key != "colour"),
+            "no colour, no key"
+        );
+        let now = moment_of(BOOT, 1, 1);
+        let mut timed = Timer::new(60, "Tea".to_owned());
+        timed.colour = Some(Colour::Yellow);
+        assert_eq!(timer(&timer_record(&timed, &now), &now).ok(), Some(timed));
+        let named = Named {
+            colour: Some(Colour::Slate),
+            ..running()
+        };
+        assert_eq!(stopwatch(&stopwatch_record(&named)).ok(), Some(named));
+        let refused = |record: Vec<(String, Value)>| alarm(&record).err().map(|error| told(&error));
+        let mut unknown = written.clone();
+        unknown[2].1 = Value::Text("chartreuse".to_owned());
+        assert_eq!(
+            refused(unknown),
+            Some("the colour of the record, \"chartreuse\", is no colour of the Clocks".to_owned())
+        );
+        let mut typed = written.clone();
+        typed[2].1 = Value::Integer(3);
+        assert_eq!(
+            refused(typed),
+            Some(told(&Error::WrongType {
+                key: "colour",
+                expected: "s",
+                found: "x".to_owned()
+            }))
+        );
+        let mut twice = written;
+        twice.push(("colour".to_owned(), Value::Text("red".to_owned())));
+        assert_eq!(
+            refused(twice),
+            Some(told(&Error::Repeated { key: "colour" }))
+        );
     }
 
     #[test]
@@ -1135,6 +1226,7 @@ mod tests {
         Named {
             id: "fedcba9876543210fedcba9876543210".to_owned(),
             name: "Intervals".to_owned(),
+            colour: None,
             kept: Kept {
                 state: State::Running,
                 counted: Duration::new(1, 500_000_000),

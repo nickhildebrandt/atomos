@@ -12,6 +12,11 @@
 //! ([`AlarmService`]) and asks it for every change a person makes; an
 //! alarm the service says rings brings the ringing page.
 //!
+//! The list has the one shape of the four (decision 0267,
+//! [`crate::overview`]): activating a row edits its alarm, or selects it
+//! while the face selects, and alarms deleted come back by the toast's
+//! Undo as they were.
+//!
 //! Upstream also toasted when an alarm was set again by itself: after it
 //! was missed, or the zone changed. Only a person's change says when it
 //! rings next.
@@ -33,9 +38,9 @@ use crate::alarm_item::AlarmItem;
 use crate::alarm_row::AlarmRow;
 use crate::alarm_service::AlarmService;
 use crate::alarm_setup::AlarmSetup;
-use crate::binding;
 use crate::clock::Clock;
-use crate::messages;
+use crate::selection::Selection;
+use crate::{binding, messages, overview};
 
 glib::wrapper! {
     /// The alarms.
@@ -52,8 +57,26 @@ impl AlarmFace {
         let _ = imp.service.set(service.clone());
         let alarms = self.alarms_store();
         let ordered = gtk::SortListModel::new(Some(alarms.clone()), Some(self.sorter().clone()));
-        imp.listbox
-            .bind_model(Some(&ordered), |item| binding::row_of(item, AlarmRow::new));
+        let selection = imp.selection.clone();
+        imp.listbox.bind_model(Some(&ordered), move |item| {
+            binding::row_of(item, |item: &AlarmItem| {
+                let row = AlarmRow::new(item);
+                selection.join(item, &row.select_check(), &row.delete_button());
+                row
+            })
+        });
+        imp.listbox.connect_row_activated(glib::clone!(
+            #[weak(rename_to = face)]
+            self,
+            move |_, row| {
+                if let Some(item) = row.downcast_ref::<AlarmRow>().and_then(AlarmRow::item) {
+                    face.imp()
+                        .selection
+                        .activated(&item, || drop(face.edit(&item.identifier())));
+                }
+            }
+        ));
+        self.imp().selection.follow(alarms);
         alarms
             .bind_property("n-items", &*imp.stack, "visible-child-name")
             .transform_to(|_, count: u32| Some(if count == 0 { "empty" } else { "alarms" }))
@@ -203,10 +226,58 @@ impl AlarmFace {
         self.toast(at, &set.id, clock);
     }
 
-    /// Removes an alarm.
+    /// Removes an alarm (its row's delete button, or its dialog's).
     pub fn remove(&self, identifier: &str) {
-        self.dismiss(Some(identifier));
-        self.ask(&Call::RemoveAlarm(identifier.to_owned()));
+        if let Some(item) = self.item(identifier) {
+            drop(self.delete(&[item]));
+        }
+    }
+
+    /// Deletes `items`, in a toast that offers Undo while it shows, which
+    /// sets them again as they were; the toast, where the face is in a
+    /// window.
+    pub fn delete(&self, items: &[AlarmItem]) -> Option<adw::Toast> {
+        if items.is_empty() {
+            return None;
+        }
+        let kept: Vec<Alarm> = items.iter().map(AlarmItem::alarm).collect();
+        for item in items {
+            let identifier = item.identifier();
+            self.dismiss(Some(&identifier));
+            self.ask(&Call::RemoveAlarm(identifier));
+        }
+        overview::offer_undo(
+            self,
+            messages::ALARMS_DELETED,
+            kept.len(),
+            glib::clone!(
+                #[weak(rename_to = face)]
+                self,
+                move || {
+                    for alarm in &kept {
+                        face.ask(&Call::SetAlarm(record::alarm_record(alarm)));
+                    }
+                }
+            ),
+            || {},
+        )
+    }
+
+    /// Deletes the alarms selected.
+    pub fn delete_selected(&self) {
+        drop(self.delete(&overview::selected(self.alarms_store())));
+    }
+
+    /// Whether it selects, and how many of its items are selected.
+    #[must_use]
+    pub fn selection(&self) -> Selection {
+        self.imp().selection.clone()
+    }
+
+    /// The store the face selects in.
+    #[must_use]
+    pub fn store(&self) -> gio::ListStore {
+        self.alarms_store().clone()
     }
 
     /// Stops an alarm, answered (`app.stop-alarm`).

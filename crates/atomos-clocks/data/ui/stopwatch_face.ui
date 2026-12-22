@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 <!-- New in the port: the list of stopwatches (the owner, 2026-12-20), in
-     the shape of the timers' list; a stopwatch's time and laps are on its
+     the one shape of the four lists (decision 0267); a stopwatch's time and laps are on its
      page (stopwatch_page.ui, from GNOME Clocks 51.0's
      data/ui/stopwatch-face.ui). -->
 <interface domain="atomos-clocks">
@@ -13,21 +13,11 @@
           <object class="AdwViewStackPage">
             <property name="name">empty</property>
             <property name="child">
-              <object class="AdwStatusPage">
+              <object class="AtomosKitEmptyState" id="empty_view">
                 <property name="icon-name">stopwatch-symbolic</property>
                 <property name="title" translatable="yes">No Stopwatches</property>
-                <property name="child">
-                  <object class="GtkButton" id="first_button">
-                    <property name="halign">center</property>
-                    <property name="use-underline">True</property>
-                    <property name="label" translatable="yes">_New Stopwatch</property>
-                    <property name="action-name">win.new</property>
-                    <style>
-                      <class name="pill"/>
-                      <class name="suggested-action"/>
-                    </style>
-                  </object>
-                </property>
+                <property name="label" translatable="yes">_Add Stopwatch</property>
+                <property name="action-name">win.new</property>
               </object>
             </property>
           </object>

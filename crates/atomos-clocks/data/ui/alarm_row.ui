@@ -1,31 +1,52 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
-<!-- Ported from GNOME Clocks 51.0's data/ui/alarm-row.ui. -->
+<!-- From GNOME Clocks 51.0's data/ui/alarm-row.ui, in the one row shape of
+     the four lists (decision 0267): the selection's check, the swatch and
+     the title, the time and the days it repeats on, the switch, and the
+     delete button. -->
 <interface domain="atomos-clocks">
   <requires lib="gtk" version="4.18"/>
   <template class="AtomosClocksAlarmRow" parent="GtkListBoxRow">
     <property name="activatable">True</property>
     <property name="selectable">False</property>
-    <property name="action-name">alarm.edit</property>
     <child>
-      <object class="GtkBox">
-        <property name="valign">center</property>
-        <property name="margin-start">12</property>
-        <property name="margin-end">12</property>
+      <object class="GtkBox" id="content">
         <property name="margin-top">12</property>
         <property name="margin-bottom">12</property>
-        <property name="hexpand">True</property>
+        <property name="margin-start">12</property>
+        <property name="margin-end">12</property>
+        <property name="spacing">12</property>
+        <child>
+          <object class="GtkCheckButton" id="select_check">
+            <property name="visible">False</property>
+            <property name="valign">center</property>
+            <property name="tooltip-text" translatable="yes">Select</property>
+            <accessibility>
+              <property name="label" translatable="yes">Select</property>
+            </accessibility>
+            <style>
+              <class name="selection-mode"/>
+            </style>
+          </object>
+        </child>
         <child>
           <object class="GtkBox">
+            <property name="hexpand">True</property>
+            <property name="valign">center</property>
             <property name="orientation">vertical</property>
+            <property name="spacing">3</property>
             <child>
-              <object class="GtkRevealer">
-                <property name="transition-type">slide-up</property>
-                <binding name="reveal-child">
-                  <lookup name="titled" type="AtomosClocksAlarmItem">
-                    <lookup name="item">AtomosClocksAlarmRow</lookup>
-                  </lookup>
-                </binding>
+              <object class="GtkBox">
+                <property name="spacing">6</property>
+                <child>
+                  <object class="GtkBox" id="swatch">
+                    <property name="visible">False</property>
+                    <property name="valign">center</property>
+                    <style>
+                      <class name="colour-swatch"/>
+                    </style>
+                  </object>
+                </child>
                 <child>
                   <object class="GtkLabel" id="title">
                     <property name="hexpand">True</property>
@@ -38,6 +59,7 @@
                     </binding>
                     <style>
                       <class name="heading"/>
+                      <class name="coloured"/>
                     </style>
                   </object>
                 </child>
@@ -53,67 +75,57 @@
                   </lookup>
                 </binding>
                 <style>
-                  <class name="alarm-time"/>
+                  <class name="overview-time"/>
                   <class name="numeric"/>
                 </style>
               </object>
             </child>
             <child>
-              <object class="GtkRevealer">
-                <binding name="reveal-child">
+              <object class="GtkLabel">
+                <property name="tooltip-text" translatable="yes">Repeats</property>
+                <property name="hexpand">True</property>
+                <property name="ellipsize">end</property>
+                <property name="xalign">0</property>
+                <binding name="visible">
                   <lookup name="repeating" type="AtomosClocksAlarmItem">
                     <lookup name="item">AtomosClocksAlarmRow</lookup>
                   </lookup>
                 </binding>
-                <child>
-                  <object class="GtkLabel">
-                    <property name="tooltip-text" translatable="yes">Repeats</property>
-                    <property name="hexpand">True</property>
-                    <property name="ellipsize">end</property>
-                    <property name="xalign">0</property>
-                    <binding name="label">
-                      <lookup name="days-label" type="AtomosClocksAlarmItem">
-                        <lookup name="item">AtomosClocksAlarmRow</lookup>
-                      </lookup>
-                    </binding>
-                    <style>
-                      <class name="dimmed"/>
-                      <class name="caption"/>
-                    </style>
-                  </object>
-                </child>
+                <binding name="label">
+                  <lookup name="days-label" type="AtomosClocksAlarmItem">
+                    <lookup name="item">AtomosClocksAlarmRow</lookup>
+                  </lookup>
+                </binding>
+                <style>
+                  <class name="dimmed"/>
+                  <class name="caption"/>
+                </style>
               </object>
             </child>
           </object>
         </child>
         <child>
-          <object class="GtkBox">
-            <property name="spacing">12</property>
-            <child>
-              <object class="GtkSwitch" id="toggle">
-                <property name="valign">center</property>
-                <property name="tooltip-text" translatable="yes">Enable Alarm</property>
-                <accessibility>
-                  <property name="label" translatable="yes">Enable Alarm</property>
-                </accessibility>
-              </object>
-            </child>
-            <child>
-              <object class="GtkButton" id="delete_button">
-                <property name="tooltip-text" translatable="yes">Delete</property>
-                <property name="halign">center</property>
-                <property name="valign">center</property>
-                <property name="icon-name">edit-delete-symbolic</property>
-                <property name="action-name">alarm.remove</property>
-                <accessibility>
-                  <property name="label" translatable="yes">Delete</property>
-                </accessibility>
-                <style>
-                  <class name="circular"/>
-                  <class name="flat"/>
-                </style>
-              </object>
-            </child>
+          <object class="GtkSwitch" id="toggle">
+            <property name="valign">center</property>
+            <property name="tooltip-text" translatable="yes">Enable Alarm</property>
+            <accessibility>
+              <property name="label" translatable="yes">Enable Alarm</property>
+            </accessibility>
+          </object>
+        </child>
+        <child>
+          <object class="GtkButton" id="delete_button">
+            <property name="tooltip-text" translatable="yes">Delete</property>
+            <property name="valign">center</property>
+            <property name="icon-name">edit-delete-symbolic</property>
+            <property name="action-name">alarm.remove</property>
+            <accessibility>
+              <property name="label" translatable="yes">Delete</property>
+            </accessibility>
+            <style>
+              <class name="circular"/>
+              <class name="flat"/>
+            </style>
           </object>
         </child>
       </object>

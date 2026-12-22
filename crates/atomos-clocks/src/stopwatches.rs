@@ -88,6 +88,7 @@ mod tests {
         Named {
             id: "0123456789abcdef0123456789abcdef".to_owned(),
             name: "Run".to_owned(),
+            colour: None,
             kept: Kept {
                 state: State::Running,
                 counted: Duration::new(1, 500_000_000),

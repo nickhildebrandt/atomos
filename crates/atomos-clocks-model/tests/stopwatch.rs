@@ -6,7 +6,8 @@
 //! before, and the text of a lap is cut to the tenth, never rounded. A
 //! stopwatch kept and restored in its boot is the stopwatch it was; across
 //! a restart it counts on by the wall clock, never below what it counted
-//! (decision 0138, section 4).
+//! (decision 0138, section 4). Of three laps or more that differ, the
+//! fastest and the slowest are named, the earliest of equals.
 
 mod common;
 
@@ -14,7 +15,9 @@ use std::cmp::Ordering;
 
 use atomos_clocks_model::Timestamp;
 use atomos_clocks_model::moment::Moment;
-use atomos_clocks_model::stopwatch::{Kept, State, Stopwatch, face, lap_text};
+use atomos_clocks_model::stopwatch::{
+    EXTREMES_FROM, Kept, State, Stopwatch, extremes, face, lap_text,
+};
 use proptest::prelude::*;
 
 use common::moments::boot;
@@ -68,6 +71,26 @@ fn run(steps: &[(u64, u8)]) -> (Stopwatch, u64) {
 }
 
 proptest! {
+    #[test]
+    fn the_fastest_and_the_slowest_are_the_least_and_the_most_and_the_earliest_of_equals(
+        laps in proptest::collection::vec(0_u64..6, 0..12),
+    ) {
+        let laps: Vec<std::time::Duration> =
+            laps.into_iter().map(std::time::Duration::from_secs).collect();
+        match extremes(&laps) {
+            None => prop_assert!(
+                laps.len() < EXTREMES_FROM || laps.iter().all(|lap| *lap == laps[0])
+            ),
+            Some((fastest, slowest)) => {
+                prop_assert!(laps.len() >= EXTREMES_FROM);
+                prop_assert!(laps[fastest] < laps[slowest]);
+                prop_assert!(laps.iter().all(|lap| laps[fastest] <= *lap && *lap <= laps[slowest]));
+                prop_assert!(laps[..fastest].iter().all(|lap| *lap > laps[fastest]));
+                prop_assert!(laps[..slowest].iter().all(|lap| *lap < laps[slowest]));
+            }
+        }
+    }
+
     #[test]
     fn a_stopwatch_kept_and_restored_within_its_boot_is_unchanged(
         steps in proptest::collection::vec((0_u64..100_000, 0_u8..5), 0..40),

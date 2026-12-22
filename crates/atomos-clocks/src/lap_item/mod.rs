@@ -4,7 +4,10 @@
 //! `Stopwatch.Lap`, `src/stopwatch-lap.vala`, and the texts of
 //! `Stopwatch.LapsRow`, `src/stopwatch-laps-row.vala`): its number, its
 //! duration, and its difference to the lap before, which the model keeps
-//! with the lap (F20).
+//! with the lap (F20); and, new in the port (decision 0267), whether it was
+//! the fastest or the slowest of three laps or more
+//! ([`stopwatch::extremes`]), as Apple's stopwatch marks its best and
+//! worst lap.
 
 mod imp;
 
@@ -35,6 +38,19 @@ impl LapItem {
             imp.delta_class.replace(class(delta.0).to_owned());
         }
         item
+    }
+
+    /// Marks it the fastest lap, the slowest, or neither.
+    pub fn set_mark(&self, mark: Option<atomos_gettext::Message>) {
+        let imp = self.imp();
+        let text = mark.map_or_default(messages::translated);
+        if *imp.mark.borrow() != text {
+            imp.mark.replace(text);
+            self.notify_mark();
+        }
+        if imp.marked.replace(mark.is_some()) != mark.is_some() {
+            self.notify_marked();
+        }
     }
 }
 

@@ -24,6 +24,7 @@
 use std::cmp::Ordering;
 use std::time::Duration;
 
+use crate::colour::Colour;
 use crate::moment::Moment;
 use crate::text::{LAP, Text};
 
@@ -98,6 +99,8 @@ pub struct Named {
     pub id: String,
     /// Its name, possibly empty.
     pub name: String,
+    /// The colour of its name, if a person gave it one.
+    pub colour: Option<Colour>,
     /// The stopwatch.
     pub kept: Kept,
 }
@@ -314,6 +317,33 @@ pub fn delta_text(delta: (Ordering, Duration)) -> String {
     format!("{sign} {}", lap_text(delta.1))
 }
 
+/// The fewest laps whose fastest and slowest are named: with two, the
+/// difference each row shows already says which was faster.
+pub const EXTREMES_FROM: usize = 3;
+
+/// The fastest and the slowest of `laps`, the oldest first, by their
+/// indexes there -- as Apple's stopwatch marks its best and worst lap
+/// (new in the port, the owner, 2026-12-22): none for fewer than
+/// [`EXTREMES_FROM`] laps, or for laps that all took as long. Of laps as
+/// fast, or as slow, the earliest is named.
+#[must_use]
+pub fn extremes(laps: &[Duration]) -> Option<(usize, usize)> {
+    if laps.len() < EXTREMES_FROM {
+        return None;
+    }
+    let mut fastest = 0;
+    let mut slowest = 0;
+    for (index, lap) in laps.iter().enumerate().skip(1) {
+        if *lap < laps[fastest] {
+            fastest = index;
+        }
+        if *lap > laps[slowest] {
+            slowest = index;
+        }
+    }
+    (laps[fastest] != laps[slowest]).then_some((fastest, slowest))
+}
+
 /// A lap's label, "Lap %i".
 #[must_use]
 pub fn lap_label(index: u32) -> Text {
@@ -328,7 +358,8 @@ mod tests {
     use jiff::Timestamp;
 
     use super::{
-        Face, Kept, LAP_LIMIT, Lap, State, Stopwatch, delta_text, face, lap_label, lap_text,
+        Face, Kept, LAP_LIMIT, Lap, State, Stopwatch, delta_text, extremes, face, lap_label,
+        lap_text,
     };
     use crate::moment::Moment;
 
@@ -562,5 +593,26 @@ mod tests {
             "+ 00\u{200e} \u{2236} 00\u{200e} \u{2236} 00. 0"
         );
         assert_eq!(lap_label(12).to_string(), "Lap 12");
+    }
+
+    #[test]
+    fn the_fastest_and_the_slowest_lap_are_named_from_three_laps_on() {
+        let laps = |seconds: &[u64]| -> Vec<Duration> {
+            seconds.iter().copied().map(Duration::from_secs).collect()
+        };
+        assert_eq!(extremes(&[]), None);
+        assert_eq!(
+            extremes(&laps(&[3, 1])),
+            None,
+            "two laps say it by their difference"
+        );
+        assert_eq!(extremes(&laps(&[2, 1, 3])), Some((1, 2)));
+        assert_eq!(extremes(&laps(&[5, 5, 5])), None, "all as fast");
+        assert_eq!(
+            extremes(&laps(&[4, 1, 7, 1, 7])),
+            Some((1, 2)),
+            "the earliest of equals"
+        );
+        assert_eq!(extremes(&laps(&[1, 2, 2])), Some((0, 1)));
     }
 }

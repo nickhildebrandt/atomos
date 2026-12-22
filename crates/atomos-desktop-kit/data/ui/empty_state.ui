@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- The empty state (src/empty_state): a large icon, the title that says
+     what is not there, and the one button that adds the first of it. No
+     text is written here: the app gives every word in its own domain. -->
+<interface>
+  <requires lib="gtk" version="4.18"/>
+  <template class="AtomosKitEmptyState" parent="AdwBin">
+    <property name="child">
+      <object class="AdwStatusPage" id="status_page">
+        <binding name="icon-name">
+          <lookup name="icon-name">AtomosKitEmptyState</lookup>
+        </binding>
+        <binding name="title">
+          <lookup name="title">AtomosKitEmptyState</lookup>
+        </binding>
+        <property name="child">
+          <object class="GtkButton" id="button">
+            <property name="halign">center</property>
+            <property name="use-underline">True</property>
+            <property name="can-shrink">True</property>
+            <binding name="label">
+              <lookup name="label">AtomosKitEmptyState</lookup>
+            </binding>
+            <binding name="action-name">
+              <lookup name="action-name">AtomosKitEmptyState</lookup>
+            </binding>
+            <style>
+              <class name="pill"/>
+              <class name="suggested-action"/>
+            </style>
+          </object>
+        </property>
+      </object>
+    </property>
+  </template>
+</interface>

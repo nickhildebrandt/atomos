@@ -7,7 +7,7 @@
 //! The timer is the alarm service's (decision 0138), which counts it, rings
 //! it when it ends and keeps it across a restart: the item shows the record
 //! the service last said ([`TimerItem::update`]) and asks the service for
-//! every change -- started, paused, reset, retitled.
+//! every change -- started, paused, reset, named and coloured.
 //!
 //! Upstream counted with `GLib.Timer`, which stops while the machine
 //! sleeps (F7), and polled it every 100 ms, also with the window hidden
@@ -22,6 +22,7 @@ mod imp;
 use std::time::Duration;
 
 use atomos_clocks_interface::interface::Call;
+use atomos_clocks_model::colour::Colour;
 use atomos_clocks_model::record;
 use atomos_clocks_model::timer::{self, State, Timer};
 use atomos_desktop_kit::journal;
@@ -56,9 +57,30 @@ impl TimerItem {
         if named {
             imp.name.replace(timer.name.clone());
         }
+        let colour = timer
+            .colour
+            .map_or_default(|colour| colour.word().to_owned());
+        let coloured = *imp.colour.borrow() != colour;
+        if coloured {
+            imp.colour.replace(colour);
+        }
+        let seconds = timer.duration;
+        // Each part is below 60, which a u8 holds.
+        let part = |value: u32| u8::try_from(value % 60).unwrap_or_default();
+        let duration = timer::countdown_text(seconds / 3600, part(seconds / 60), part(seconds));
+        let lasting = *imp.duration_label.borrow() != duration;
+        if lasting {
+            imp.duration_label.replace(duration);
+        }
         imp.timer.replace(timer);
         if named {
             self.notify_name();
+        }
+        if lasting {
+            self.notify_duration_label();
+        }
+        if coloured {
+            self.notify_colour();
         }
         self.changed_state();
     }
@@ -103,13 +125,17 @@ impl TimerItem {
         self.ask(&Call::ResetTimer(self.identifier()));
     }
 
-    /// Its title changed: asked of the service, which keeps its countdown.
-    fn retitled(&self) {
+    /// Names and colours it anew: asked of the service, which keeps its
+    /// countdown, and shown once the service says it.
+    pub fn edit(&self, name: &str, colour: Option<Colour>) {
         let service = self.imp().service.borrow().clone();
         if let Some(service) = service
             && let Some(now) = service.moment(&self.clock())
         {
-            service.call(&Call::SetTimer(record::timer_record(&self.timer(), &now)));
+            let mut timer = self.timer();
+            name.clone_into(&mut timer.name);
+            timer.colour = colour;
+            service.call(&Call::SetTimer(record::timer_record(&timer, &now)));
         }
     }
 

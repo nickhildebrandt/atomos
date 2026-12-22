@@ -46,6 +46,8 @@ mod application_run;
 mod faces;
 #[path = "window/interaction.rs"]
 mod interaction;
+#[path = "window/overview.rs"]
+mod overview;
 #[path = "window/provider.rs"]
 mod provider;
 #[path = "window/stopwatch.rs"]
@@ -66,6 +68,7 @@ fn main() -> ExitCode {
     tests.extend(provider::provider_tests());
     tests.extend(stopwatch::stopwatch_tests());
     tests.extend(timers::timer_tests());
+    tests.extend(overview::overview_tests());
     tests.extend(application_run::application_tests());
     tests.extend(faces::last_tests());
     Harness::new(tests)
@@ -308,6 +311,98 @@ pub(crate) fn key_pressed(
     handled
 }
 
+/// Routes a key press through `window` as GTK routes one, and answers
+/// whether a widget took it: first the capture phase, from the window down
+/// to the widget with the focus, then the target's and the bubble phase,
+/// from that widget up -- each widget's controllers in the order they were
+/// added, a key controller by its `key-pressed`, a shortcut controller of
+/// the widget's own scope by a shortcut of the key, whose action it
+/// activates -- until one takes it. GTK makes no key event a test could
+/// hand it, so the walk follows its documentation ("The event system"),
+/// and leaves the key controllers of the target and bubble phases out:
+/// GTK's own, an entry's among them, ask the event itself, which a test
+/// has not. A widget's own keys are shortcuts, such as a list's Ctrl+A.
+pub(crate) fn routed(
+    window: &impl IsA<gtk::Window>,
+    key: gtk::gdk::Key,
+    modifiers: gtk::gdk::ModifierType,
+) -> bool {
+    let window = window.as_ref();
+    let target =
+        gtk::prelude::GtkWindowExt::focus(window).unwrap_or_else(|| window.clone().upcast());
+    let path: Vec<gtk::Widget> =
+        std::iter::successors(Some(target.clone()), gtk::Widget::parent).collect();
+    let handled = path.iter().rev().any(|widget| {
+        takes(
+            widget,
+            key,
+            modifiers,
+            |phase| phase == gtk::PropagationPhase::Capture,
+            true,
+        )
+    }) || path.iter().any(|widget| {
+        takes(
+            widget,
+            key,
+            modifiers,
+            |phase| {
+                phase == gtk::PropagationPhase::Bubble
+                    || (phase == gtk::PropagationPhase::Target && *widget == target)
+            },
+            false,
+        )
+    });
+    settled();
+    handled
+}
+
+/// Whether one of `widget`'s controllers of a phase `phase` admits takes
+/// the key: a shortcut controller of the widget's own scope by a shortcut
+/// of the key, and a key controller where `keyed`.
+fn takes(
+    widget: &gtk::Widget,
+    key: gtk::gdk::Key,
+    modifiers: gtk::gdk::ModifierType,
+    phase: impl Fn(gtk::PropagationPhase) -> bool,
+    keyed: bool,
+) -> bool {
+    let controllers = widget.observe_controllers();
+    let wanted = gtk::KeyvalTrigger::new(key, modifiers);
+    (0..controllers.n_items())
+        .filter_map(|position| {
+            controllers
+                .item(position)
+                .and_downcast::<gtk::EventController>()
+        })
+        .filter(|controller| phase(controller.propagation_phase()))
+        .any(|controller| {
+            if let Some(keys) = controller.downcast_ref::<gtk::EventControllerKey>() {
+                return keyed
+                    && keys.emit_by_name::<bool>("key-pressed", &[&key, &0_u32, &modifiers]);
+            }
+            let Some(shortcuts) = controller
+                .downcast_ref::<gtk::ShortcutController>()
+                .filter(|shortcuts| shortcuts.scope() == gtk::ShortcutScope::Local)
+            else {
+                return false;
+            };
+            (0..shortcuts.n_items())
+                .filter_map(|position| shortcuts.item(position).and_downcast::<gtk::Shortcut>())
+                .any(|shortcut| {
+                    shortcut
+                        .trigger()
+                        .is_some_and(|trigger| trigger.equal(&wanted))
+                        && shortcut.action().is_some_and(|action| {
+                            action.activate(
+                                gtk::ShortcutActionFlags::EXCLUSIVE,
+                                widget,
+                                shortcut.arguments().as_ref(),
+                            )
+                        })
+                })
+        })
+}
+
 /// Compares a widget's picture and accessibility tree with the goldens of
 /// `topic`, and finds no control unnamed.
 pub(crate) fn looks(widget: &(impl IsA<gtk::Widget> + IsA<gtk::Accessible>), topic: &str) {
@@ -395,6 +490,18 @@ pub(crate) fn part<T: IsA<gtk::Widget>>(root: &impl IsA<gtk::Widget>, id: &str) 
         .find(|widget| widget.buildable_id().as_deref() == Some(id))
         .and_downcast::<T>()
         .unwrap_or_else(|| panic!("no {id} of the type {}", T::static_type().name()))
+}
+
+/// Answers the toast the window shows by its Undo.
+pub(crate) fn undo(window: &Window) {
+    let button = descendants(window.upcast_ref())
+        .into_iter()
+        .filter(|widget| widget.ancestor(adw::ToastOverlay::static_type()).is_some())
+        .filter_map(|widget| widget.downcast::<gtk::Button>().ok())
+        .find(|button| button.label().as_deref() == Some("_Undo"))
+        .unwrap_or_else(|| panic!("no toast offers Undo"));
+    button.emit_clicked();
+    settled();
 }
 
 /// Runs the main context until `done`, an answer's bound at most.

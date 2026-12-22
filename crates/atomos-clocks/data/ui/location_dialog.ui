@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
-<!-- Ported from GNOME Clocks 51.0's data/ui/world-location-dialog.ui. -->
+<!-- Ported from GNOME Clocks 51.0's data/ui/world-location-dialog.ui, laid
+     out as the owner's brief asks (decision 0267). -->
 <interface domain="atomos-clocks">
   <requires lib="gtk" version="4.18"/>
   <template class="AtomosClocksLocationDialog" parent="AdwDialog">
@@ -11,39 +12,20 @@
     <property name="child">
       <object class="AdwToolbarView">
         <child type="top">
-          <object class="AdwHeaderBar">
-            <property name="show-end-title-buttons">False</property>
-            <property name="show-start-title-buttons">False</property>
-            <child>
-              <object class="GtkButton">
-                <property name="label" translatable="yes">_Cancel</property>
-                <property name="use-underline">True</property>
-                <property name="valign">center</property>
-                <property name="action-name">location.cancel</property>
-              </object>
-            </child>
-            <child type="end">
-              <object class="GtkButton">
-                <property name="label" translatable="yes">_Add</property>
-                <property name="use-underline">True</property>
-                <property name="valign">center</property>
-                <property name="action-name">location.add</property>
-                <style>
-                  <class name="suggested-action"/>
-                </style>
-              </object>
-            </child>
-          </object>
+          <object class="AdwHeaderBar"/>
         </child>
+        <!-- The search fills the dialog's width, as the brief asks after
+             GNOME Clocks main, whose sources this port did not read
+             (decision 0267): a person chooses a place by activating it, and
+             the dialog closes; there is neither Cancel nor Add. -->
         <child type="top">
-          <object class="GtkSearchBar" id="search_bar">
-            <property name="search-mode-enabled">True</property>
-            <property name="receives-default">True</property>
-            <property name="child">
-              <object class="GtkSearchEntry" id="location_entry">
-                <property name="placeholder-text" translatable="yes">Search cities</property>
-              </object>
-            </property>
+          <object class="GtkSearchEntry" id="location_entry">
+            <property name="hexpand">True</property>
+            <property name="margin-start">12</property>
+            <property name="margin-end">12</property>
+            <property name="margin-top">6</property>
+            <property name="margin-bottom">6</property>
+            <property name="placeholder-text" translatable="yes">Search cities</property>
           </object>
         </child>
         <child>

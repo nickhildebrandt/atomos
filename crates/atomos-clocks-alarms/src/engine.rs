@@ -85,6 +85,25 @@ enum Rung {
     Timer,
 }
 
+impl Rung {
+    /// How long its ring fades in: an alarm's [`ALARM_FADE`], a timer's
+    /// not at all -- a timer's end is heard at once.
+    fn fade(&self) -> Option<Duration> {
+        match self {
+            Self::Alarm(_) => Some(ALARM_FADE),
+            Self::Timer => None,
+        }
+    }
+}
+
+/// How long an alarm's sound takes to rise from its floor to full: the
+/// owner asked for a gently fading-in alarm (2026-12-22), as Android's
+/// clock offers its "gradually increase volume" up to a minute and iOS's
+/// does not at all; half a minute wakes gently and is full within the five
+/// minutes an alarm rings by default, so that one who sleeps deeply is not
+/// left to a quiet bell.
+pub const ALARM_FADE: Duration = Duration::from_secs(30);
+
 /// A person's alarms and timers, kept and rung.
 pub struct Engine {
     /// The alarms and timers.
@@ -467,7 +486,7 @@ impl Engine {
         }
         match next {
             Some((rung, file)) => journal::failed_if(
-                self.bell.ring(file, rung != Rung::Timer),
+                self.bell.ring(file, rung != Rung::Timer, rung.fade()),
                 Priority::Warning,
                 "the bell could not ring",
             ),

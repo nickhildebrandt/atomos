@@ -16,15 +16,14 @@ Window AtomosClocksWindow [named]
                             Generic GtkViewport
                               Group AdwClamp
                                 List GtkListBox
-                                  ListItem AtomosClocksWorldRow [named] [described]
+                                  ListItem AtomosClocksWorldRow
                                     Generic GtkBox
                                       Generic GtkBox
                                         Label GtkLabel "Berlin" [named]
-                                        Label GtkLabel "Current timezone" [named]
-                                      Generic GtkBox
                                         Label GtkLabel "09\u{200e}\u{2236}41" [named]
-                                        Button GtkButton [named]
-                                          Presentation GtkImage
+                                        Label GtkLabel "Current timezone" [named]
+                                      Button GtkButton [named]
+                                        Presentation GtkImage
                   TabPanel AdwViewStackPage [named]
                   TabPanel AdwViewStackPage [named]
                   TabPanel AdwViewStackPage [named]
@@ -82,6 +81,8 @@ Window AtomosClocksWindow [named]
                                     TabPanel GtkStackPage
                             Generic AdwGizmo
                               Generic GtkBox
+                                ToggleButton GtkToggleButton [named]
+                                  Presentation GtkImage
                                 Button GtkMenuButton [named]
                                   ToggleButton GtkToggleButton [named]
                                     Generic GtkBox
@@ -99,6 +100,8 @@ Window AtomosClocksWindow [named]
                       Generic AdwViewSwitcherBar
                         Generic GtkActionBar
                           Group GtkRevealer
+                      Generic GtkActionBar
+                        Group GtkRevealer
     Dialog AtomosClocksLocationDialog [named]
       Generic AdwBreakpointBin
         Generic AdwFloatingSheet
@@ -133,22 +136,17 @@ Window AtomosClocksWindow [named]
                         Generic GtkWindowHandle
                           Generic GtkCenterBox
                             Generic AdwGizmo
-                              Generic GtkBox
-                                Button GtkButton "_Cancel" [named]
-                                  Label GtkLabel "_Cancel" [named]
                             Generic AdwBin
                               Label GtkLabel "Add World Clock" [named]
                             Generic AdwGizmo
                               Generic GtkBox
-                                Button GtkButton "_Add" [named]
-                                  Label GtkLabel "_Add" [named]
-                      Search GtkSearchBar
-                        Group GtkRevealer
-                          Generic GtkCenterBox
-                            SearchBox GtkSearchEntry "Tokyo"
-                              Presentation GtkImage
-                              None GtkText "Tokyo"
-                              Presentation GtkImage
+                                Group AdwSheetControls
+                                  Button GtkButton [named] [described]
+                                    Presentation GtkImage
+                      SearchBox GtkSearchEntry "Tokyo"
+                        Presentation GtkImage
+                        None GtkText "Tokyo"
+                        Presentation GtkImage
                 Group GtkRevealer
                   Generic GtkWindowHandle
                     Generic GtkBox

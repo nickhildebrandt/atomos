@@ -14,30 +14,30 @@ use crate::timer_item::TimerItem;
 #[properties(wrapper_type = super::TimerRow)]
 #[template(file = "../../data/ui/timer_row.ui")]
 pub struct TimerRow {
+    /// What the row shows, which carries its colour.
+    #[template_child]
+    pub(super) content: TemplateChild<gtk::Box>,
+    /// The check that selects the timer, shown while its face selects.
+    #[template_child]
+    pub(super) select_check: TemplateChild<gtk::CheckButton>,
+    /// The swatch of the timer's colour, shown where it has one.
+    #[template_child]
+    pub(super) swatch: TemplateChild<gtk::Box>,
+    /// The title: the timer's name, or "Timer".
+    #[template_child]
+    pub(super) timer_name: TemplateChild<gtk::Label>,
     /// The countdown.
     #[template_child]
     pub(super) countdown_label: TemplateChild<gtk::Label>,
-    /// The title, shown while it has one or the timer is stopped.
+    /// The timer's whole duration.
     #[template_child]
-    pub(super) name_revealer: TemplateChild<gtk::Revealer>,
-    /// The title's entry or its label.
+    pub(super) duration_label: TemplateChild<gtk::Label>,
+    /// Reset, shown while the timer is paused.
     #[template_child]
-    pub(super) name_stack: TemplateChild<gtk::Stack>,
-    /// The title's entry.
-    #[template_child]
-    pub(super) title: TemplateChild<gtk::Entry>,
-    /// The title's label.
-    #[template_child]
-    pub(super) timer_name: TemplateChild<gtk::Label>,
+    pub(super) reset_button: TemplateChild<gtk::Button>,
     /// Start or Pause.
     #[template_child]
     pub(super) start_stack: TemplateChild<gtk::Stack>,
-    /// Reset, or nothing.
-    #[template_child]
-    pub(super) reset_stack: TemplateChild<gtk::Stack>,
-    /// Delete, or nothing.
-    #[template_child]
-    pub(super) delete_stack: TemplateChild<gtk::Stack>,
     /// The button that removes the timer.
     #[template_child]
     pub(super) delete_button: TemplateChild<gtk::Button>,

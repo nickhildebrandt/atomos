@@ -48,7 +48,7 @@ planned.
 | src/geocoding.vala (152) | GeoClue + geocode-glib -> nearest GWeather city | **dropped** | R1.4: no location service |
 | src/world-item.vala (451) | `World.Item`: names, sun state, sunrise/sunset labels, day label, offset, serialisation | model `world.rs`; `atomos-places` (the place, `sun.rs`); app `world_item/` | |
 | src/world-face.vala (174), world-face.ui | list of world clocks, sorted by standard offset | app `world_face/` | F38 |
-| src/world-row.vala (98), world-row.ui | `AdwActionRow` per clock | app `world_row/` | |
+| src/world-row.vala (98), world-row.ui | `AdwActionRow` per clock | app `world_row/` | a `GtkListBoxRow` in the one row shape (decision 0267) |
 | src/world-standalone.vala (66), world-standalone.ui | one clock large, with sunrise and sunset | app `world_standalone/` | |
 | src/world-location-dialog.vala (189), -row.vala (70), .ui | the search for a city | app `location_dialog/`, `location_row/`, `location_item/`; `atomos-places` `search.rs` | F9-F11 |
 | src/world-shell-world-clocks.vala (82) | `org.gnome.Shell.ClocksIntegration` | app `provider.rs`, the atomos shell's interfaces instead (decision 0262) | §8 |
@@ -62,7 +62,8 @@ planned.
 | src/alarm-sound-model.vala (127), sound.vala (45), sound-chooser*.vala (161), .ui | the 22 sounds, the chooser page | model `sound.rs`; app `sound_chooser/`, `sound_row/`, `sound_item/` | sounds by name (F19) |
 | src/stopwatch-face.vala (301), -laps-row.vala (92), -lap.vala (34), .ui | stopwatch, laps | model `stopwatch.rs`, `moment.rs`, `export.rs`; app `stopwatch_face/` (the list), `stopwatch_row/`, `stopwatch_page/`, `stopwatch_item/`, `stopwatches.rs` (the file), `lap_item/`, `lap_row/` | F20, F21, F39, D22 |
 | src/timer-item.vala (218) | countdown state machine on a 100 ms poll | model `timer.rs`; app `timer_item/` | F7, F8, F23-F25 |
-| src/timer-face.vala (194), -row.vala (183), -setup.vala (136), -setup-dialog.vala (52), .ui | timers list, setup, dialog | app `timer_face/`, `timer_row/`, `timer_setup/`, `timer_setup_dialog/` | |
+| src/timer-face.vala (194), -row.vala (183), -setup.vala (136), -setup-dialog.vala (52), .ui | timers list, setup, dialog | app `timer_face/`, `timer_row/`, `timer_setup/`, `timer_setup_dialog/` | the setup only inside the dialog, which also names, colours and edits a timer (decision 0267) |
+| -- | the one overview: the rows' shape, deletion with Undo, the selection, the label colours, a stopwatch's dialog | app `overview.rs`, `selection/`, `colour.rs`, `stopwatch_setup_dialog/`; the kit's `empty_state/` and `colour.rs`; model `colour.rs` | new in the port (decision 0267, §9.8) |
 | src/widgets.vala (151) | `ContentStore`, `AmPmToggleButton` | `gio::ListStore` directly; the toggle in `alarm_setup.ui` (a button over a stack, `setup.toggle-period`) | one user, no widget of its own |
 | data/ui/shortcuts-dialog.ui | `AdwShortcutsDialog` (libadwaita 1.8) | app `keys.rs` and the kit's dialog (R7.4) | F27 |
 | data/css/gnome-clocks.css (127) | stylesheet | app `data/style.css` | `.hidden` dropped with the automatic clock |
@@ -108,6 +109,7 @@ fallbacks (no compatibility before 1.0):
 |---|---|---|---|
 | alarm | `id` | s | a 128-bit identifier, hexadecimal |
 | alarm | `name` | s | the name, possibly empty |
+| alarm | `colour` | s | the name's colour, one of libadwaita's nine accent colours by its name (`blue` ... `slate`); absent for none (new in the port, the owner, 2026-12-22) |
 | alarm | `hour`, `minute` | x | the wall-clock time |
 | alarm | `days` | ax | ISO weekdays it repeats on |
 | alarm | `ring-time` | s | RFC 3339 instant of the next ring, absent when off |
@@ -115,8 +117,10 @@ fallbacks (no compatibility before 1.0):
 | alarm | `sound` | s | a sound's name (`toys`, `silent`) |
 | timer | `duration` | x | seconds, 1 to 359,999 |
 | timer | `name` | s | the title, possibly empty |
+| timer | `colour` | s | the title's colour, one of libadwaita's nine accent colours by its name (`blue` ... `slate`); absent for none (new in the port, the owner, 2026-12-22) |
 | stopwatch | `id` | s | a 128-bit identifier, hexadecimal |
 | stopwatch | `name` | s | the name, possibly empty |
+| stopwatch | `colour` | s | the name's colour, one of libadwaita's nine accent colours by its name (`blue` ... `slate`); absent for none (new in the port, the owner, 2026-12-22) |
 | stopwatch | `state` | s | `reset`, `running` or `stopped` |
 | stopwatch | `counted` | x | nanoseconds counted before it last started; stopped, all it counted |
 | stopwatch | `started-boot` | s | running only: the boot it last started in, the kernel's UUID |
@@ -189,20 +193,21 @@ identifier libgweather looks them up with (decision 0108).
 
 | Window or dialog | Widgets | Actions and keys | CSS |
 |---|---|---|---|
-| Window (`AdwApplicationWindow`, hide on close) | `AdwToastOverlay`, `AdwNavigationView` with the main page (`AdwToolbarView`, `AdwHeaderBar`, `AdwViewSwitcher`, `AdwViewStack` of four faces, `AdwViewSwitcherBar` below 600 sp; below 400 sp also the stopwatch's time smaller), the standalone page, the ringing page; 360 by 294 at the least | `win.new` Ctrl+N, `win.navigate-forward` Ctrl+Alt+Page Down, `win.navigate-backward` Ctrl+Alt+Page Up, `win.set-page` Alt+1…4, Escape, F10, the kit's `app.help` F1, `app.quit` Ctrl+Q, `window.close` Ctrl+W, `app.shortcuts` Ctrl+?, `app.about` | |
-| World face | `AdwStatusPage` (empty: the machine's own time and weekday, §8), `GtkListBox.boxed-list` of rows | row activation opens the standalone page | `.clock-time` pill, `.none/.night/.astro/.naut/.civil/.day` |
-| World row (`AdwActionRow`) | title, subtitle, time pill, delete | delete | |
+| Window (`AdwApplicationWindow`, hide on close) | `AdwToastOverlay`, `AdwNavigationView` with the main page (`AdwToolbarView`, `AdwHeaderBar` with "+" at its start and the select toggle before the primary menu, `AdwViewSwitcher`, `AdwViewStack` of four faces, `AdwViewSwitcherBar` below 600 sp, and while a face selects the "N Selected" title and a `GtkActionBar` of Select All and Delete; below 400 sp also the stopwatch's time smaller), the standalone page, the ringing page; 360 by 294 at the least | `win.select-all` Ctrl+A, `win.delete-selected` Delete, `win.new` Ctrl+N, `win.navigate-forward` Ctrl+Alt+Page Down, `win.navigate-backward` Ctrl+Alt+Page Up, `win.set-page` Alt+1…4, Escape, F10, the kit's `app.help` F1, `app.quit` Ctrl+Q, `window.close` Ctrl+W, `app.shortcuts` Ctrl+?, `app.about` | |
+| World face | the kit's empty state (No World Clocks, Add World Clock), `GtkListBox.boxed-list` of rows | row activation opens the standalone page, or selects | `.clock-time` pill, `.none/.night/.astro/.naut/.civil/.day` |
+| World row (`GtkListBoxRow`) | the one row shape: check, place, time pill, day and offset, delete | `world.remove` | `.overview-time` |
 | Standalone page (`AdwBreakpointBin`) | header with title and subtitle, the time large (small below 400 sp), the day, sunrise and sunset | Escape pops | `.clocks-standalone-label`, `-small`, `.clocks-secondary-standalone-label` |
-| Location dialog (`AdwDialog`) | search bar, three status pages, result rows | Escape keeps the search open; Enter on a row selects it | |
-| Alarm face | status page, rows | Enter on a row edits | `.alarm-time` |
-| Alarm row (`GtkListBoxRow`) | title revealer, time, repeats, switch, delete | | `.active` |
-| Alarm setup (`AdwDialog`, navigation view) | banner, hour and minute spin buttons, AM/PM toggle, day picker, name entry, sound row, ring and snooze combo rows, remove row; the sound chooser page | | `.clocks-alarm-setup-time`, `.clocks-ampm-toggle-button` |
+| Location dialog (`AdwDialog`) | a plain header with its close button, the search entry the dialog's full width, three status pages, result rows; no Cancel, no Add | a result chosen adds its place and closes the dialog; Escape closes it | |
+| Alarm face | the kit's empty state (No Alarms, Add Alarm), rows | Enter on a row edits, or selects | |
+| Alarm row (`GtkListBoxRow`) | the one row shape: check, swatch and title, time, repeats, switch, delete | `alarm.remove` | `.active`, `.overview-time`, `.coloured`, `.colour-swatch` |
+| Alarm setup (`AdwDialog`, navigation view) | banner, hour and minute spin buttons, AM/PM toggle, day picker, name entry, colour row, sound row, ring and snooze combo rows, remove row; the sound chooser page | | `.clocks-alarm-setup-time`, `.clocks-ampm-toggle-button` |
 | Ringing page | time, name, Stop, Snooze | `app.stop-alarm(s)`, `app.snooze-alarm(s)` | `.clocks-ringing-label`, `.clocks-ringing-title`, `.large-button` |
-| Stopwatch face | the list of stopwatches (rows: name, time, count of laps, Lap, Start/Pause), the page without stopwatches | `win.new` Ctrl+N, Escape (pauses all) | `.stopwatch-row-time` |
-| Stopwatch page (`AdwNavigationPage`) | h:m:s.d labels, Lap/Reset and Start/Pause round buttons under the time, the laps below; menu Rename…, Copy Laps, Export Laps… (`GtkFileDialog`), Delete (toast with Undo) | `stopwatch.primary`, `stopwatch.secondary`, `stopwatch.rename`, `stopwatch.copy-laps`, `stopwatch.export-laps`, `stopwatch.delete`; Escape pauses, resets, leaves | `.stopped-/running-/paused-stopwatch`, `.lap-time`, `.compact` below 400 sp |
-| Timer face | setup (quick start, spin buttons, title), Start; or the list of timers | Escape pauses all | `.clocks-spinbutton`, `.clocks-timer-label`, `.timer-countdown` |
-| Timer row | countdown, title entry or label, start/pause, reset, delete | | pause blink by `adw::TimedAnimation` |
-| Timer setup dialog | the setup and Start | | |
+| Stopwatch face | the list of stopwatches (the one row shape: check, swatch and name, time, count of laps, Lap, Start/Pause, delete), the kit's empty state (No Stopwatches, Add Stopwatch) | `win.new` Ctrl+N opens the stopwatch's dialog, Escape (pauses all), `stopwatch.remove` | `.overview-time` |
+| Stopwatch dialog (`AdwDialog`) | Cancel and Add (Done when editing), name entry, colour row | `stopwatch-dialog.cancel`, `stopwatch-dialog.add` | |
+| Stopwatch page (`AdwNavigationPage`) | h:m:s.d labels, Lap/Reset and Start/Pause round buttons under the time, the laps below, the fastest and the slowest marked from three laps; menu Edit…, Copy Laps, Export Laps… (`GtkFileDialog`), Delete (toast with Undo) | `stopwatch.primary`, `stopwatch.secondary`, `stopwatch.edit`, `stopwatch.copy-laps`, `stopwatch.export-laps`, `stopwatch.delete`; Escape pauses, resets, leaves | `.stopped-/running-/paused-stopwatch`, `.lap-time`, `.compact` below 400 sp |
+| Timer face | the kit's empty state (No Timers, Add Timer), or the list of timers | Escape pauses all; a row's activation opens Edit Timer, or selects | |
+| Timer row | the one row shape: check, swatch and name, countdown, the whole duration, Reset while paused, Start/Pause, delete | `timer.remove` | `.overview-time`; pause blink by `adw::TimedAnimation` |
+| Timer setup dialog | Cancel and Start (Done when editing); the setup (quick start, spin buttons), name entry, colour row; editing, the name and the colour alone | `timer-dialog.cancel`, `timer-dialog.start` | `.clocks-spinbutton`, `.clocks-timer-label` |
 | Shortcuts dialog | the kit's (R7.4) | | |
 | About dialog | the kit's | | |
 
@@ -287,12 +292,12 @@ Upstream has none. The port's:
   Upstream's World page with no clock shows a globe and **Add World
   Clock…** and nothing of the time (`world-face.ui`, read from GNOME
   Clocks 48.0's resource as Debian ships it): the automatic clock was what
-  showed the time there. The machine's zone needs no location service, so
-  the port's empty page shows the machine's own time as its title and the
-  day of the week as its description, read anew at every tick, across a
-  change of zone and of the 12-hour setting -- a departure asked for by the
-  desktop machine's block (2026-12-21) after the live demonstration, whose
-  World page was hidden behind other windows and read as blank.
+  showed the time there. The port's empty page showed the machine's own
+  time and weekday from 2026-12-21 (the desktop machine's block, after the
+  live demonstration); since decision 0267 every empty face is the kit's
+  one empty state -- icon, "No World Clocks", "Add World Clock" -- by the
+  owner's word of 2026-12-22, and the machine's time is the shell's top
+  bar's.
 
   Since the owner's P-1 to P-4 (2026-12-20) atomos has a location service
   of its own ([decision 0201](../../decisions/0201-the-location-service.md));
@@ -504,6 +509,35 @@ is decided. "#N" = <https://gitlab.gnome.org/GNOME/gnome-clocks/-/issues/N>,
     supposed. Below 400 sp the window makes the stopwatch `compact`, which
     draws the time a fifth smaller (56 px, the tenths 40 px).
 
+### 9.8 One overview (decision 0267)
+
+41. **D** The four faces had four shapes (an action row, the time above
+    or below its title, the controls beside or below the row). One row
+    shape for all four: check, texts (title, time, line), controls,
+    delete; a world clock, an alarm, a stopwatch or a timer opened by its
+    row's activation.
+42. **D** Only alarms and world clocks were deleted from their rows, at
+    once and for good. Every face deletes from its rows and by GNOME's
+    selection mode, in one counted toast whose Undo brings back what it
+    deleted.
+43. **D** The faces' empty pages differed, and the timers' showed the
+    setup. One empty state, the kit's; the quick start inside the add-timer
+    dialog; "Add Alarm", "Add World Clock" without upstream's ellipsis,
+    translated as upstream's were, without it (`atomos_gettext`'s
+    ellipsis transform).
+44. **D** A stopwatch was named on its page, a timer by a title entry on
+    its row. Both are named, and coloured, in dialogs like the alarm's;
+    the timer row's title entry is gone.
+45. **D** The location dialog's Cancel and Add, and its search bar under
+    the header: a full-width search entry, a result chosen adds and
+    closes, as the owner's brief asks after GNOME Clocks main (whose
+    sources were not read; decision 0267).
+46. **D** Label colours for alarms, stopwatches and timers (R23.16), kept
+    in the records (§2.4) and the stopwatches' file.
+47. **D** The fastest and the slowest lap marked from three laps
+    (`stopwatch::extremes`); an alarm's bell fades in over 30 s (the
+    alarm service's `bell::loudness`).
+
 ## 10. The model's API
 
 The model, `atomos-clocks-model`, knows no GLib: the program hands it the
@@ -550,13 +584,14 @@ The Clocks against the rulebook's §23 and against upstream's main
 
 | Pattern | The Clocks | Upstream main | State |
 |---|---|---|---|
-| Header (R23.1) | start: the "new" button of the face shown (Add Location, New Alarm, New Stopwatch, New Timer; none on the timers while their setup shows), named by its tooltip; centre: the view switcher, the title "Clocks" below 600 sp; end: the primary menu | the same (`header-bar.ui`), none on the stopwatch | kept; New Stopwatch new with several stopwatches |
+| Header (R23.1) | start: "+" on every face, named by its tooltip in upstream's words (Add World Clock, New Alarm, New Stopwatch, New Timer); centre: the view switcher, the title "Clocks" below 600 sp, "N Selected" while a face selects; end: the select toggle, insensitive on a face without items, and the primary menu | the same (`header-bar.ui`), none on the stopwatch | kept; the select toggle new (decision 0267) |
 | Primary menu (R23.2) | the kit's standard group alone: Keyboard Shortcuts, Help, About Clocks; no Preferences, no New Window, no tabs (the owner, 2026-12-20). The template's menu is empty; the kit fills it | Keyboard Shortcuts, Help, About Clocks | kept; a test holds it to the rules (`menu::violations`) |
 | Keys (R23.9) | the kit's table type: F1 `app.help`, F10, Ctrl+?, Ctrl+W, Ctrl+Q, Ctrl+Alt+Page Down and Up, Alt+1 to 4, Ctrl+N and Escape per face | `win.help` F1; Ctrl+W unlisted | fixed: `win.help` is the kit's `app.help`, Ctrl+W is listed; a test holds the table to the rules (`keys::violations`) |
 | Widths (R23.7) | the window `max-width: 600sp` (narrow: the switcher to the bottom bar), `max-width: 400sp` (compact: also the stopwatch's time smaller, F40); the standalone page `max-width: 400sp`; 360 by 294 at the least | `max-width: 600sp` | fixed: no face asks for more than 360 by 294, nothing warns there, and each has its picture (`tests/golden/<face>/narrowest.png`) |
 | Search (R23.4) | the location dialog's search entry; the world clock list has none | the same | departure: type-to-search on the world clock list (design §2.4) waits for a later step |
 | Long work (R23.5) | none: no work of the Clocks outlasts a second | none | kept |
-| Dialogs (R23.8) | the location, alarm setup and timer setup dialogs, `AdwDialog`s; a clock, an alarm or a timer is deleted at once, without an Undo toast | the same | departure: the Undo toast of a deletion (design §2.8) waits for a later step |
+| Dialogs (R23.8) | the location, alarm setup, timer setup and stopwatch dialogs, `AdwDialog`s; every deletion offers Undo in its toast | the same, deletions without Undo | fixed (decision 0267) |
+| States (R23.6) | every empty face the kit's empty state, its button opening the "+" button's dialog | a status page per face, the timers' setup | fixed (decision 0267) |
 | Preferences (R23.10) | none: the clock format is the desktop's | none | kept |
 | Help (R23.11) | the kit's `app.help`: the manual's page on the machine, offline | `help:gnome-clocks` in Yelp | fixed (§8) |
 | About (R23.12) | the kit's dialog: atomos and its developer, GNOME Clocks 51.0's developers as its about dialog lists them, its copyright and GPL-2.0-or-later, the port's GPL-3.0-or-later | upstream's own | fixed |

@@ -38,12 +38,18 @@ pub const ABOUT: Message = Message::new("_About Clocks");
 /// The option `--version`.
 pub const OPTION_VERSION: Message = Message::new("Print version information and exit");
 
-/// The world face's "new" button: its tooltip and its accessible name.
-pub const ADD_LOCATION: Message = Message::new("Add Location");
-/// The alarm face's "new" button, and the title of the alarm setup.
+/// The world face's "+" button: its tooltip and its accessible name.
+pub const ADD_WORLD_CLOCK: Message = Message::new("Add World Clock");
+/// The title of the alarm setup that adds an alarm, and the alarm face's
+/// "+" button: upstream's words, which its catalogues translate (R9.5).
 pub const NEW_ALARM: Message = Message::new("New Alarm");
-/// The timer face's "new" button.
+/// The title of the dialog that adds a timer, and the timer face's "+"
+/// button.
 pub const NEW_TIMER: Message = Message::new("New Timer");
+/// The title of the dialog that names and colours a timer.
+pub const EDIT_TIMER: Message = Message::new("Edit Timer");
+/// The title of a timer without a name.
+pub const TIMER: Message = Message::new("Timer");
 /// The title of the alarm setup that edits an alarm.
 pub const EDIT_ALARM: Message = Message::new("Edit Alarm");
 /// The alarm setup's confirmation where it edits an alarm.
@@ -67,24 +73,55 @@ pub const START: Message = Message::new("St_art");
 /// The stopwatch's second button while it is paused.
 pub const CLEAR: Message = Message::new("_Clear");
 
-/// The stopwatches' "new" button: its tooltip and its accessible name.
+/// The title of the dialog that adds a stopwatch, and the stopwatch face's
+/// "+" button.
 pub const NEW_STOPWATCH: Message = Message::new("New Stopwatch");
+/// The title of the dialog that names and colours a stopwatch.
+pub const EDIT_STOPWATCH: Message = Message::new("Edit Stopwatch");
 /// The title of a stopwatch without a name.
 pub const STOPWATCH: Message = Message::new("Stopwatch");
 /// How many laps a stopwatch took, as its row says.
 pub const LAPS: Message = Message::counted("%s lap", "%s laps");
-/// The heading of the dialog that renames a stopwatch.
-pub const RENAME_STOPWATCH: Message = Message::new("Rename Stopwatch");
-/// The placeholder of a stopwatch's name.
-pub const NAME: Message = Message::new("Name");
-/// The dialog's answer that renames the stopwatch.
-pub const RENAME: Message = Message::new("_Rename");
-/// The dialog's answer that leaves it as it is.
-pub const CANCEL: Message = Message::new("_Cancel");
-/// The toast after a stopwatch is deleted.
-pub const STOPWATCH_DELETED: Message = Message::new("Stopwatch deleted");
-/// The toast's button that brings the deleted stopwatch back.
+/// The mark of a stopwatch's fastest lap.
+pub const FASTEST: Message = Message::new("Fastest");
+/// The mark of a stopwatch's slowest lap.
+pub const SLOWEST: Message = Message::new("Slowest");
+/// The toast's button that brings what was deleted back.
 pub const UNDO: Message = Message::new("_Undo");
+/// The toast after world clocks are deleted.
+pub const WORLD_CLOCKS_DELETED: Message =
+    Message::counted("%s world clock deleted", "%s world clocks deleted");
+/// The toast after alarms are deleted.
+pub const ALARMS_DELETED: Message = Message::counted("%s alarm deleted", "%s alarms deleted");
+/// The toast after stopwatches are deleted.
+pub const STOPWATCHES_DELETED: Message =
+    Message::counted("%s stopwatch deleted", "%s stopwatches deleted");
+/// The toast after timers are deleted.
+pub const TIMERS_DELETED: Message = Message::counted("%s timer deleted", "%s timers deleted");
+/// The title of the header while items are selected: how many.
+pub const SELECTED: Message = Message::counted("%s Selected", "%s Selected");
+/// The context of the label colours' names.
+const COLOUR: &str = "label colour";
+/// A label without a colour.
+pub const NO_COLOUR: Message = Message::in_context(COLOUR, "None");
+/// libadwaita's accent colours, by their names (decision 0267).
+pub const BLUE: Message = Message::in_context(COLOUR, "Blue");
+/// Teal.
+pub const TEAL: Message = Message::in_context(COLOUR, "Teal");
+/// Green.
+pub const GREEN: Message = Message::in_context(COLOUR, "Green");
+/// Yellow.
+pub const YELLOW: Message = Message::in_context(COLOUR, "Yellow");
+/// Orange.
+pub const ORANGE: Message = Message::in_context(COLOUR, "Orange");
+/// Red.
+pub const RED: Message = Message::in_context(COLOUR, "Red");
+/// Pink.
+pub const PINK: Message = Message::in_context(COLOUR, "Pink");
+/// Purple.
+pub const PURPLE: Message = Message::in_context(COLOUR, "Purple");
+/// Slate.
+pub const SLATE: Message = Message::in_context(COLOUR, "Slate");
 /// The toast after the laps are copied.
 pub const LAPS_COPIED: Message = Message::new("Laps copied");
 /// The title of the dialog that exports the laps.
@@ -118,6 +155,11 @@ pub const SHORTCUT_STOPWATCH: Message =
     Message::in_context(SHORTCUTS, "Go to the Stopwatch Section");
 /// The timer section's shortcut.
 pub const SHORTCUT_TIMER: Message = Message::in_context(SHORTCUTS, "Go to the Timer Section");
+/// Selecting every item of the face shown (decision 0267).
+pub const SHORTCUT_SELECT_ALL: Message = Message::in_context(SHORTCUTS, "Select All");
+/// Deleting the items selected.
+pub const SHORTCUT_DELETE_SELECTED: Message =
+    Message::in_context(SHORTCUTS, "Delete the Selected Items");
 /// The world clocks' section.
 pub const SECTION_WORLD: Message = Message::in_context(SHORTCUTS, "World Clocks");
 /// Adding a world clock.
@@ -152,9 +194,11 @@ pub fn all() -> Vec<Message> {
         SUMMARY,
         ABOUT,
         OPTION_VERSION,
-        ADD_LOCATION,
+        ADD_WORLD_CLOCK,
         NEW_ALARM,
         NEW_TIMER,
+        EDIT_TIMER,
+        TIMER,
         EDIT_ALARM,
         DONE,
         // The alarm service's notifications' messages, whose domain is this
@@ -172,14 +216,27 @@ pub fn all() -> Vec<Message> {
         START,
         CLEAR,
         NEW_STOPWATCH,
+        EDIT_STOPWATCH,
         STOPWATCH,
         LAPS,
-        RENAME_STOPWATCH,
-        NAME,
-        RENAME,
-        CANCEL,
-        STOPWATCH_DELETED,
+        FASTEST,
+        SLOWEST,
         UNDO,
+        WORLD_CLOCKS_DELETED,
+        ALARMS_DELETED,
+        STOPWATCHES_DELETED,
+        TIMERS_DELETED,
+        SELECTED,
+        NO_COLOUR,
+        BLUE,
+        TEAL,
+        GREEN,
+        YELLOW,
+        ORANGE,
+        RED,
+        PINK,
+        PURPLE,
+        SLATE,
         LAPS_COPIED,
         EXPORT_LAPS,
         LAPS_NOT_WRITTEN,
@@ -195,6 +252,8 @@ pub fn all() -> Vec<Message> {
         SHORTCUT_ALARMS,
         SHORTCUT_STOPWATCH,
         SHORTCUT_TIMER,
+        SHORTCUT_SELECT_ALL,
+        SHORTCUT_DELETE_SELECTED,
         SECTION_WORLD,
         SHORTCUT_ADD_CLOCK,
         SECTION_ALARM,
@@ -213,8 +272,12 @@ pub fn all() -> Vec<Message> {
 #[must_use]
 pub fn note(message: Message) -> Option<&'static str> {
     match message {
-        ADD_LOCATION | NEW_ALARM | NEW_STOPWATCH => Some("Translators: Tooltip for the + button"),
+        ADD_WORLD_CLOCK => Some("Translators: Tooltip for the + button"),
         LAPS => Some("Translators: %s is how many laps a stopwatch took, such as 3."),
+        WORLD_CLOCKS_DELETED | ALARMS_DELETED | STOPWATCHES_DELETED | TIMERS_DELETED => {
+            Some("Translators: %s is how many were deleted, such as 3.")
+        }
+        SELECTED => Some("Translators: %s is how many items are selected, such as 3."),
         ALARM_SET => {
             Some("Translators: %s is how long until the alarm rings, such as 7 hours, 30 minutes.")
         }

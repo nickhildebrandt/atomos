@@ -61,6 +61,9 @@ pub struct WorldItem {
     pub(super) offset: Cell<i64>,
     /// The place and its zone.
     pub(super) located: OnceCell<(&'static Place, TimeZone)>,
+    /// Whether it is selected, while its face selects.
+    #[property(get, set)]
+    pub(super) selected: Cell<bool>,
     /// The sunrise and sunset of the day they were computed for, computed
     /// once a day (F4).
     pub(super) sun_day: RefCell<Option<(Date, Day)>>,

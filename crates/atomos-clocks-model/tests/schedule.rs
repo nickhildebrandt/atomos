@@ -17,6 +17,7 @@ mod common;
 use std::time::Duration;
 
 use atomos_clocks_model::alarm::{Alarm, State};
+use atomos_clocks_model::colour::Colour;
 use atomos_clocks_model::moment::Moment;
 use atomos_clocks_model::schedule::{
     ALARM_LIMIT, Error, Event, Reading, Schedule, TIMER_LIMIT, WAKE_LEAD,
@@ -530,6 +531,7 @@ fn a_timer_ends_once_at_its_deadline_and_counts_the_time_slept() {
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let mut edited = Timer::new(300, "Green tea".to_owned());
     edited.id = id.clone();
+    edited.colour = Some(Colour::Green);
     schedule
         .set_timer(edited)
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
@@ -537,6 +539,10 @@ fn a_timer_ends_once_at_its_deadline_and_counts_the_time_slept() {
     assert_eq!(
         kept.as_ref().map(|timer| timer.name.as_str()),
         Some("Green tea")
+    );
+    assert_eq!(
+        kept.as_ref().and_then(|timer| timer.colour),
+        Some(Colour::Green)
     );
     assert_eq!(
         kept.map(|timer| timer.remaining(Duration::ZERO)),

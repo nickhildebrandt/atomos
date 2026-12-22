@@ -21,22 +21,18 @@ Window AtomosClocksWindow [named]
                                 List GtkListBox
                                   ListItem AtomosClocksTimerRow
                                     Generic GtkBox
-                                      Label GtkLabel "00 \u{2236} 01 \u{2236} 00" [named]
-                                      Group GtkRevealer
-                                      Generic GtkGrid
-                                        Group GtkStack
-                                          TabPanel GtkStackPage
-                                            Button GtkButton [named]
-                                              Presentation GtkImage
-                                          TabPanel GtkStackPage
-                                        Group GtkStack
-                                          TabPanel GtkStackPage
-                                          TabPanel GtkStackPage
-                                            Generic AdwBin
-                                        Group GtkStack
-                                          TabPanel GtkStackPage
-                                          TabPanel GtkStackPage
-                                            Generic AdwBin
+                                      Generic GtkBox
+                                        Generic GtkBox
+                                          Label GtkLabel "Timer" [named]
+                                        Label GtkLabel "00 \u{2236} 01 \u{2236} 00" [named]
+                                        Label GtkLabel "00 \u{2236} 01 \u{2236} 00" [named]
+                                      Group GtkStack
+                                        TabPanel GtkStackPage
+                                        TabPanel GtkStackPage
+                                          Button GtkButton [named]
+                                            Presentation GtkImage
+                                      Button GtkButton [named]
+                                        Presentation GtkImage
                 Group GtkRevealer
                   Generic GtkWindowHandle
                     Generic GtkBox
@@ -91,6 +87,8 @@ Window AtomosClocksWindow [named]
                                     TabPanel GtkStackPage
                             Generic AdwGizmo
                               Generic GtkBox
+                                ToggleButton GtkToggleButton [named]
+                                  Presentation GtkImage
                                 Button GtkMenuButton [named]
                                   ToggleButton GtkToggleButton [named]
                                     Generic GtkBox
@@ -108,6 +106,8 @@ Window AtomosClocksWindow [named]
                       Generic AdwViewSwitcherBar
                         Generic GtkActionBar
                           Group GtkRevealer
+                      Generic GtkActionBar
+                        Group GtkRevealer
     Dialog AtomosClocksTimerSetupDialog [named]
       Generic AdwBreakpointBin
         Generic AdwFloatingSheet
@@ -115,61 +115,83 @@ Window AtomosClocksWindow [named]
           Generic AdwGizmo
             Generic AdwBreakpointBin
               Group AdwToolbarView
-                Generic GtkScrolledWindow
-                  Generic GtkViewport
-                    Generic GtkBox
-                      Generic AtomosClocksTimerSetup
-                        Group AdwClamp
-                          Generic GtkBox
-                            Label GtkLabel "Quick Start" [named]
-                            Group AdwWrapBox
-                              Button GtkButton [named]
-                                Presentation GtkLabel "1 m"
-                              Button GtkButton [named]
-                                Presentation GtkLabel "2 m"
-                              Button GtkButton [named]
-                                Presentation GtkLabel "3 m"
-                              Button GtkButton [named]
-                                Presentation GtkLabel "5 m"
-                              Button GtkButton [named]
-                                Presentation GtkLabel "30 m"
-                              Button GtkButton [named]
-                                Presentation GtkLabel "15 m"
-                              Button GtkButton [named]
-                                Presentation GtkLabel "45 m"
-                              Button GtkButton [named]
-                                Presentation GtkLabel "1 h"
-                            Label GtkLabel "Set Timer" [named]
+                Group AdwPreferencesPage [described]
+                  Generic GtkScrolledWindow
+                    Generic GtkViewport
+                      Group AdwClamp
+                        Generic GtkBox
+                          Group AdwPreferencesGroup
                             Generic GtkBox
-                              Generic GtkGrid
-                                Label GtkLabel ""
-                                SpinButton GtkSpinButton "00" [named]
-                                  None GtkButton
-                                    Presentation GtkImage
-                                  None GtkText "00"
-                                  None GtkButton
-                                    Presentation GtkImage
-                                Label GtkLabel "\u{2236}" [named]
-                                SpinButton GtkSpinButton "02" [named]
-                                  None GtkButton
-                                    Presentation GtkImage
-                                  None GtkText "02"
-                                  None GtkButton
-                                    Presentation GtkImage
-                                Label GtkLabel "\u{2236}" [named]
-                                SpinButton GtkSpinButton "00" [named]
-                                  None GtkButton
-                                    Presentation GtkImage
-                                  None GtkText "00"
-                                  None GtkButton
-                                    Presentation GtkImage
-                                Label GtkLabel ""
-                            Group AdwClamp
-                              TextBox GtkEntry ""
-                                None GtkText ""
-                                  Label GtkLabel "Title" [named]
-                      Button GtkButton "Start" [named]
-                        Label GtkLabel "Start" [named]
+                              Generic GtkBox
+                                Generic AtomosClocksTimerSetup
+                                  Group AdwClamp
+                                    Generic GtkBox
+                                      Label GtkLabel "Quick Start" [named]
+                                      Group AdwWrapBox
+                                        Button GtkButton [named]
+                                          Presentation GtkLabel "1 m"
+                                        Button GtkButton [named]
+                                          Presentation GtkLabel "2 m"
+                                        Button GtkButton [named]
+                                          Presentation GtkLabel "3 m"
+                                        Button GtkButton [named]
+                                          Presentation GtkLabel "5 m"
+                                        Button GtkButton [named]
+                                          Presentation GtkLabel "30 m"
+                                        Button GtkButton [named]
+                                          Presentation GtkLabel "15 m"
+                                        Button GtkButton [named]
+                                          Presentation GtkLabel "45 m"
+                                        Button GtkButton [named]
+                                          Presentation GtkLabel "1 h"
+                                      Label GtkLabel "Set Timer" [named]
+                                      Generic GtkBox
+                                        Generic GtkGrid
+                                          Label GtkLabel ""
+                                          SpinButton GtkSpinButton "00" [named]
+                                            None GtkButton
+                                              Presentation GtkImage
+                                            None GtkText "00"
+                                            None GtkButton
+                                              Presentation GtkImage
+                                          Label GtkLabel "\u{2236}" [named]
+                                          SpinButton GtkSpinButton "02" [named]
+                                            None GtkButton
+                                              Presentation GtkImage
+                                            None GtkText "02"
+                                            None GtkButton
+                                              Presentation GtkImage
+                                          Label GtkLabel "\u{2236}" [named]
+                                          SpinButton GtkSpinButton "00" [named]
+                                            None GtkButton
+                                              Presentation GtkImage
+                                            None GtkText "00"
+                                            None GtkButton
+                                              Presentation GtkImage
+                                          Label GtkLabel ""
+                          Group AdwPreferencesGroup
+                            Generic GtkBox
+                              Generic GtkBox
+                                List GtkListBox [named] [described]
+                                  ListItem AdwEntryRow "Pizza" [named]
+                                    Generic GtkBox
+                                      Generic AdwGizmo
+                                        Label GtkLabel "Name" [named]
+                                        Label GtkLabel "Name" [named]
+                                        TextBox GtkText "Pizza" [named]
+                                        Presentation GtkImage
+                                  ComboBox AdwComboRow [named] [described]
+                                    Generic GtkBox
+                                      Generic GtkBox
+                                        Label GtkLabel "Colour" [named]
+                                      Generic GtkBox
+                                        List GtkListView
+                                          ListItem GtkListItemWidget
+                                            Generic GtkBox
+                                              Generic GtkBox
+                                              Label GtkLabel "Red" [named]
+                                        Generic GtkBox
+                                          Presentation GtkImage
                 Group GtkRevealer
                   Generic GtkWindowHandle
                     Generic GtkBox
@@ -177,11 +199,15 @@ Window AtomosClocksWindow [named]
                         Generic GtkWindowHandle
                           Generic GtkCenterBox
                             Generic AdwGizmo
+                              Generic GtkBox
+                                Button GtkButton "_Cancel" [named]
+                                  Label GtkLabel "_Cancel" [named]
+                            Generic AdwBin
+                              Label GtkLabel "New Timer" [named]
                             Generic AdwGizmo
                               Generic GtkBox
-                                Group AdwSheetControls
-                                  Button GtkButton [named] [described]
-                                    Presentation GtkImage
+                                Button GtkButton "_Start" [named]
+                                  Label GtkLabel "_Start" [named]
                 Group GtkRevealer
                   Generic GtkWindowHandle
                     Generic GtkBox

@@ -10,7 +10,6 @@ use adw::subclass::prelude::*;
 use glib::subclass::Signal;
 
 use crate::clock::Clock;
-use crate::location_item::LocationItem;
 use crate::world_face::WorldFace;
 
 /// The location dialog's subclass.
@@ -18,9 +17,6 @@ use crate::world_face::WorldFace;
 #[properties(wrapper_type = super::LocationDialog)]
 #[template(file = "../../data/ui/location_dialog.ui")]
 pub struct LocationDialog {
-    /// The bar that holds the search entry, kept open.
-    #[template_child]
-    pub(super) search_bar: TemplateChild<gtk::SearchBar>,
     /// The search entry.
     #[template_child]
     pub(super) location_entry: TemplateChild<gtk::SearchEntry>,
@@ -32,8 +28,6 @@ pub struct LocationDialog {
     pub(super) listbox: TemplateChild<gtk::ListBox>,
     /// The results' items.
     pub(super) results: OnceCell<gio::ListStore>,
-    /// The chosen result, which "Add" adds.
-    pub(super) chosen: RefCell<Option<LocationItem>>,
     /// The search under way, its results' zones being read; aborted when
     /// another is typed, and with the dialog (R12.3).
     pub(super) searching: RefCell<Option<glib::JoinHandle<()>>>,
@@ -53,10 +47,6 @@ impl ObjectSubclass for LocationDialog {
 
     fn class_init(class: &mut Self::Class) {
         class.bind_template();
-        class.install_action("location.add", None, |dialog, _, _| dialog.add());
-        class.install_action("location.cancel", None, |dialog, _, _| {
-            dialog.close();
-        });
     }
 
     fn instance_init(object: &glib::subclass::InitializingObject<Self>) {
@@ -69,7 +59,7 @@ impl ObjectImpl for LocationDialog {
     fn signals() -> &'static [Signal] {
         static SIGNALS: LazyLock<Vec<Signal>> = LazyLock::new(|| {
             vec![
-                // The chosen place is to be added; its identifier.
+                // A place was chosen, to be added; its identifier.
                 Signal::builder("location-added")
                     .param_types([String::static_type()])
                     .build(),

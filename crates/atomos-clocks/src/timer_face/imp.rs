@@ -5,27 +5,25 @@
 use std::cell::{Cell, OnceCell};
 
 use adw::subclass::prelude::*;
+use atomos_desktop_kit::empty_state::EmptyState;
 use glib::prelude::*;
 use gtk::prelude::*;
 
 use crate::alarm_service::AlarmService;
 use crate::clock::Clock;
-use crate::timer_setup::TimerSetup;
+use crate::selection::Selection;
 
 /// The timer face's subclass.
 #[derive(Debug, Default, gtk::CompositeTemplate, glib::Properties)]
 #[properties(wrapper_type = super::TimerFace)]
 #[template(file = "../../data/ui/timer_face.ui")]
 pub struct TimerFace {
-    /// The setup page or the list.
+    /// The empty page or the list.
     #[template_child]
     pub(super) stack: TemplateChild<adw::ViewStack>,
-    /// The setup of the first timer.
+    /// The empty page.
     #[template_child]
-    pub(super) timer_setup: TemplateChild<TimerSetup>,
-    /// Its Start.
-    #[template_child]
-    pub(super) start_button: TemplateChild<gtk::Button>,
+    pub(super) empty_view: TemplateChild<EmptyState>,
     /// The list of timers.
     #[template_child]
     pub(super) timers_list: TemplateChild<gtk::ListBox>,
@@ -37,9 +35,8 @@ pub struct TimerFace {
     pub(super) clock: OnceCell<Clock>,
     /// The alarm service, which holds them.
     pub(super) service: OnceCell<AlarmService>,
-    /// Whether there are timers.
-    #[property(get)]
-    pub(super) has_timers: Cell<bool>,
+    /// Whether it selects, and how many of its items are selected.
+    pub(super) selection: Selection,
     /// Whether a timer runs.
     #[property(get)]
     pub(super) running: Cell<bool>,
@@ -52,9 +49,8 @@ impl ObjectSubclass for TimerFace {
     type ParentType = adw::Bin;
 
     fn class_init(class: &mut Self::Class) {
-        TimerSetup::ensure_type();
+        EmptyState::ensure_type();
         class.bind_template();
-        class.install_action("timer.start", None, |face, _, _| face.start_set_up());
         class.install_action(
             "timer.remove",
             Some(glib::VariantTy::STRING),
@@ -80,10 +76,14 @@ impl ObjectImpl for TimerFace {
 
 impl WidgetImpl for TimerFace {
     fn grab_focus(&self) -> bool {
-        if self.obj().has_timers() {
+        if self
+            .timers
+            .get()
+            .is_some_and(|timers| timers.n_items() != 0)
+        {
             return false;
         }
-        self.start_button.grab_focus()
+        self.empty_view.grab_focus()
     }
 }
 

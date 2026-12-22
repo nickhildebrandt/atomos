@@ -287,6 +287,9 @@ crates/atomos-clocks-model/tests/schedule.rs	Duration::from_secs(1)	a second, th
 crates/atomos-clocks-model/tests/record.rs	Duration::from_hours(1)	an hour, the unit the tests move their clocks and spans by
 crates/atomos-clocks-model/src/moment.rs	Duration::from_secs(1)	a second, the unit the tests move their clocks and spans by
 crates/atomos-clocks-model/src/record.rs	Duration::from_secs(1)	a second, the unit the tests move their clocks and spans by
+crates/atomos-clocks-alarms/src/bell.rs	Duration::from_secs(30)	the fade whose curve the test reads at its start, its middle and its end, the alarms' own fade (engine::ALARM_FADE)
+crates/atomos-clocks-alarms/src/bell.rs	Duration::from_secs(60)	a fade longer than the sound's repeat, so that the repeat is heard part way up the curve
+crates/atomos-clocks-alarms/src/bell.rs	Duration::from_millis(100)	a fade shorter than the sound, so that its first repeat is heard past the fade, at full
 crates/atomos-clocks-alarms/src/clocks.rs	Duration::from_secs(1)	a second, the unit the tests move their clocks and spans by
 crates/atomos-clocks-alarms/src/clocks.rs	Duration::from_millis(1)	a millisecond, the unit of the spans the tests read a clock in
 crates/atomos-clocks-alarms/src/store.rs	Duration::from_secs(1)	a second, the unit the tests move their clocks and spans by

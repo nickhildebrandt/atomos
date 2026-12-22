@@ -53,6 +53,9 @@ pub struct AlarmSetup {
     /// The name.
     #[template_child]
     pub(super) name_entry: TemplateChild<adw::EntryRow>,
+    /// The colour.
+    #[template_child]
+    pub(super) colour_row: TemplateChild<adw::ComboRow>,
     /// The row that opens the sound chooser.
     #[template_child]
     pub(super) sound_row: TemplateChild<adw::ActionRow>,
@@ -97,6 +100,7 @@ impl Default for AlarmSetup {
             pm_label: TemplateChild::default(),
             repeats: TemplateChild::default(),
             name_entry: TemplateChild::default(),
+            colour_row: TemplateChild::default(),
             sound_row: TemplateChild::default(),
             sound_label: TemplateChild::default(),
             ring_duration: TemplateChild::default(),

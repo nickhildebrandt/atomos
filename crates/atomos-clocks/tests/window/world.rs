@@ -19,6 +19,7 @@ use atomos_clocks::world_item::WorldItem;
 use atomos_clocks::world_row::WorldRow;
 use atomos_clocks::world_standalone::WorldStandalone;
 use atomos_clocks_model::TimeZone;
+use atomos_desktop_kit::empty_state::EmptyState;
 use atomos_desktop_kit::window_state;
 use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::picture;
@@ -50,23 +51,23 @@ pub(crate) fn tests() -> Vec<Test> {
         ),
         test("the_world_clocks_follow_the_clock", followed),
         test(
-            "the_world_page_without_a_clock_shows_the_machine_s_own_time",
-            own_time,
+            "the_world_page_without_a_clock_offers_one_in_the_kit_s_empty_state",
+            empty_page,
         ),
         test(
             "the_location_dialog_searches_ranks_and_says_what_it_found",
             searched,
         ),
         test(
-            "the_location_dialog_chooses_one_place_and_never_an_added_one",
+            "activating_a_place_adds_its_clock_and_never_an_added_one",
             chosen,
         ),
         test(
-            "the_location_dialog_adds_the_chosen_place_and_closes",
+            "the_location_dialog_s_search_fills_its_width_and_adds_what_is_chosen",
             added,
         ),
         test(
-            "the_location_dialog_is_cancelled_and_keeps_its_search_open",
+            "escape_closes_the_location_dialog_and_adds_nothing",
             cancelled,
         ),
         test("a_world_clock_is_shown_alone_with_its_seconds", standalone),
@@ -249,59 +250,30 @@ fn followed() {
     window.destroy();
 }
 
-/// The world page without a clock: the machine's own time and day on its
-/// empty page, beside the button that adds a clock, followed at each tick,
-/// across midnight, into another zone and on the 12-hour clock; gone with
-/// the first clock added.
-fn own_time() {
+/// The world page without a clock is the kit's empty state, the same as
+/// every list's: its icon, "No World Clocks" and the button that adds one,
+/// as the header's "+" does; gone with the first clock added.
+fn empty_page() {
     let clock = clock();
     let window = world_window(&clock, &[]);
     let world = window.world();
-    let page: adw::StatusPage = descendant(&world);
+    let empty: EmptyState = descendant(&world);
     let stack: adw::ViewStack = descendant(&world);
     assert_eq!(stack.visible_child_name().as_deref(), Some("empty"));
-    assert!(page.is_drawable(), "the empty page is shown");
-    let read = |page: &adw::StatusPage| {
-        (
-            page.title().to_string(),
-            page.description().map(|text| text.to_string()),
-        )
-    };
-    // Tuesday, 09:41 in Berlin, the fixed clock's start.
+    assert!(empty.is_drawable(), "the empty page is shown");
     assert_eq!(
-        read(&page),
+        (empty.icon_name(), empty.title(), empty.label()),
         (
-            "09\u{200e}\u{2236}41".to_owned(),
-            Some("Tuesday".to_owned())
+            "globe-centered-symbolic".to_owned(),
+            "No World Clocks".to_owned(),
+            "_Add World Clock".to_owned()
         )
     );
-    assert_eq!(page.icon_name().as_deref(), Some("globe-centered-symbolic"));
-    // Past midnight: the next day's.
-    clock.advance(MINUTE * 60 * 15);
+    empty.button().emit_clicked();
     settled();
-    assert_eq!(
-        read(&page),
-        (
-            "00\u{200e}\u{2236}41".to_owned(),
-            Some("Wednesday".to_owned())
-        )
-    );
-    // The machine moved to Honolulu: its time there, the day before.
-    clock.set_zone(
-        TimeZone::get("Pacific/Honolulu").unwrap_or_else(|error| panic!("{}", said(&error))),
-    );
-    settled();
-    assert_eq!(
-        read(&page),
-        (
-            "13\u{200e}\u{2236}41".to_owned(),
-            Some("Tuesday".to_owned())
-        )
-    );
-    // The 12-hour clock writes it anew, in the locale's period.
-    clock.set_twelve_hour(true);
-    settled();
-    assert_eq!(page.title(), "01\u{200e}\u{2236}41\u{2009}PM");
+    let dialog: LocationDialog = dialog(&window);
+    dialog.force_close();
+    closed(&window);
     // A clock added: the list, and the empty page no longer shown.
     world.add(TOKYO);
     until("Tokyo's zone", || {
@@ -393,69 +365,87 @@ fn searched() {
     window.destroy();
 }
 
-/// One result is chosen at a time, chosen again it is unchosen, and a place
-/// that has a clock is marked and cannot be chosen.
+/// Activating a result adds its place at once and closes the dialog; a
+/// place that has a clock is marked, and activating it adds nothing.
 fn chosen() {
     let window = world_window(&clock(), &[BERLIN]);
     let dialog = opened(&window);
-    let add: gtk::Button = of_type::<gtk::Button>(&dialog)
-        .into_iter()
-        .find(|button| button.action_name().as_deref() == Some("location.add"))
-        .unwrap_or_else(|| panic!("no Add"));
-    assert!(!add.is_sensitive(), "Add without a choice");
+    let heard = std::rc::Rc::new(std::cell::RefCell::new(Vec::<String>::new()));
+    dialog.connect_location_added({
+        let heard = heard.clone();
+        move |_, identifier| heard.borrow_mut().push(identifier)
+    });
     found_for(&dialog, "Berlin");
     let results = dialog.results();
     let berlin = results
         .iter()
         .find(|item| item.identifier() == BERLIN)
         .unwrap_or_else(|| panic!("no Berlin"));
-    assert!(berlin.added() && berlin.selected());
+    assert!(berlin.added());
     dialog.choose(berlin);
-    assert!(dialog.chosen().is_none(), "an added place is not chosen");
+    assert!(
+        heard.borrow().is_empty(),
+        "an added place is not added again"
+    );
+    // A row that carries no result adds nothing.
+    let rows: Vec<LocationRow> = of_type(&dialog);
+    let listbox = rows[0]
+        .parent()
+        .and_downcast::<gtk::ListBox>()
+        .unwrap_or_else(|| panic!("a row outside a list"));
+    listbox.emit_by_name::<()>("row-activated", &[&gtk::ListBoxRow::new()]);
+    settled();
+    assert!(heard.borrow().is_empty());
     found_for(&dialog, "Lon");
     let results = dialog.results();
-    let others: Vec<&LocationItem> = results.iter().filter(|item| !item.added()).collect();
-    let (first, second) = (others[0], others[1]);
-    // Activating a row chooses its place.
+    let first = results
+        .iter()
+        .find(|item| !item.added())
+        .unwrap_or_else(|| panic!("no place to add"));
+    // Activating a row adds its place.
     let rows: Vec<LocationRow> = of_type(&dialog);
     let row = rows
         .iter()
         .find(|row| row.item().as_ref() == Some(first))
         .unwrap_or_else(|| panic!("no row of {}", first.identifier()));
-    let listbox = row
-        .parent()
-        .and_downcast::<gtk::ListBox>()
-        .unwrap_or_else(|| panic!("a row outside a list"));
     listbox.emit_by_name::<()>("row-activated", &[row]);
-    settled();
-    assert_eq!(dialog.chosen().as_ref(), Some(first));
-    assert!(first.selected());
-    assert!(add.is_sensitive(), "Add with a choice");
-    dialog.choose(second);
-    assert_eq!(dialog.chosen().as_ref(), Some(second));
-    assert!(!first.selected() && second.selected());
-    dialog.choose(second);
-    assert!(dialog.chosen().is_none());
-    assert!(!second.selected());
-    // A row that carries no result chooses nothing.
-    listbox.emit_by_name::<()>("row-activated", &[&gtk::ListBoxRow::new()]);
-    settled();
-    assert!(dialog.chosen().is_none());
-    assert!(!add.is_sensitive(), "Add without a choice");
-    // A new search chooses nothing.
-    dialog.choose(first);
-    found_for(&dialog, "Tokyo");
-    assert!(dialog.chosen().is_none());
-    dialog.force_close();
+    closed(&window);
+    assert_eq!(*heard.borrow(), [first.identifier()]);
+    until("the clock's zone", || window.world().is_ready());
+    assert!(window.world().item(&first.identifier()).is_some());
     window.destroy();
 }
 
-/// "Add" adds the chosen place, which the settings keep, and closes the
-/// dialog.
+/// The search entry fills the dialog's width, which has neither Cancel nor
+/// Add; the place chosen is added, the settings keep it, and the dialog
+/// closes.
 fn added() {
     let settings = fresh_settings();
     let window = window_with(&clock(), &settings);
     let dialog = opened(&window);
+    // Laid out and drawn first, as a measure of a dialog just opened reads
+    // no width yet.
+    picture::presented(&window).unwrap_or_else(|error| panic!("{}", said(&error)));
+    let entry: gtk::SearchEntry = descendant(&dialog);
+    let content = entry
+        .parent()
+        .unwrap_or_else(|| panic!("an entry outside the dialog"));
+    assert!(content.width() > 0, "the dialog laid out");
+    let drawn = entry
+        .compute_bounds(&content)
+        .unwrap_or_else(|| panic!("the entry is not drawn"));
+    assert!(entry.hexpands());
+    assert_eq!(
+        (f64::from(drawn.x()), f64::from(drawn.width())),
+        (12.0, f64::from(content.width() - 24)),
+        "the search fills the width, but for its margins"
+    );
+    assert!(
+        of_type::<gtk::Button>(&dialog)
+            .iter()
+            .all(|button| button.label().is_none()),
+        "no Cancel, no Add"
+    );
     found_for(&dialog, "Tokyo");
     let tokyo = dialog
         .results()
@@ -463,7 +453,6 @@ fn added() {
         .find(|item| item.identifier() == TOKYO)
         .unwrap_or_else(|| panic!("no Tokyo"));
     dialog.choose(&tokyo);
-    act(&dialog, "location.add", None);
     closed(&window);
     until("Tokyo's zone", || window.world().is_ready());
     assert!(window.world().item(TOKYO).is_some());
@@ -471,17 +460,14 @@ fn added() {
     window.destroy();
 }
 
-/// "Cancel" closes the dialog and adds nothing; Escape on the search bar
-/// leaves it open; a place said added is added and the dialog closes; a
-/// dialog closed while it searches ends its search.
+/// Escape in the search closes the dialog and adds nothing; a place said
+/// added is added and the dialog closes; a dialog closed while it searches
+/// ends its search.
 fn cancelled() {
     let window = world_window(&clock(), &[]);
     let dialog = opened(&window);
-    let bar: gtk::SearchBar = descendant(&dialog);
-    bar.set_search_mode(false);
-    settled();
-    assert!(bar.is_search_mode(), "the search stays open");
-    act(&dialog, "location.cancel", None);
+    let entry: gtk::SearchEntry = descendant(&dialog);
+    entry.emit_by_name::<()>("stop-search", &[]);
     closed(&window);
     assert_eq!(window.world().clocks(), Vec::<WorldItem>::new());
     let dialog = opened(&window);
@@ -490,9 +476,6 @@ fn cancelled() {
         let heard = heard.clone();
         move |_, identifier| heard.replace(identifier).clear()
     });
-    // Nothing chosen, nothing is added.
-    dialog.add();
-    assert_eq!(*heard.borrow(), "");
     dialog.emit_by_name::<()>("location-added", &[&UTC]);
     closed(&window);
     assert_eq!(*heard.borrow(), UTC);
@@ -625,7 +608,7 @@ fn unknown_zone() {
     assert_eq!(result.description(), "Nowhere/Lost City");
     assert_eq!(result.name(), "Atlantis");
     assert_eq!(result.country(), None);
-    assert!(!result.added() && !result.selected());
+    assert!(!result.added());
 }
 
 /// A list of world clocks given another object shows an empty label, and

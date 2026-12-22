@@ -1538,7 +1538,16 @@ own test.
     that knows how far it is, in whole percent and only when the percent
     changes or the progress shows or goes; no `count`. The dock accepts it
     only from the app the broker identifies (roadmap M12.33).
-- **R23.6 Empty, loading and error states.** An empty view is an
+- **R23.6 Empty, loading and error states.** An empty view is the kit's
+  `empty_state::EmptyState` (the owner, 2026-12-22; [decision
+  0267](../decisions/0267-one-overview-shape.md)), one shape in every view
+  of every app: a large symbolic icon, the title that says what is not
+  there ("No Alarms"), and under it the one button that adds the first of
+  it ("Add Alarm"), which opens the same add dialog as the header's "+" at
+  its start. The app gives the words; the kit carries no text of its own.
+  A button's label is written in title case with its mnemonic and never
+  ends in an ellipsis ("Add Alarm", not "Add Alarm…"), the label style of
+  every app, stated here once. Another empty-looking view is an
   `AdwStatusPage` with a symbolic icon, a heading in title case and a hint
   that names the first action; a search without results says "No Results"
   in the list's place; a view that cannot be shown says what failed and
@@ -1660,6 +1669,22 @@ own test.
     `Inhibit` asked by name, in the kit and the crates on it. Its tests
     read it back from the test kit's session manager fake
     (`session::Services`).
+- **R23.16 Label colours** (the owner, 2026-12-22; decision 0267). An item
+  a person names -- an alarm, a stopwatch, a timer -- may carry a colour,
+  one of libadwaita's nine accent colours (`AdwAccentColor`: blue, teal,
+  green, yellow, orange, red, pink, purple, slate), kept by its word and
+  marked with the kit's `colour::apply`. It shows as the item's title
+  written in the colour (`.coloured`) and a small round swatch
+  (`.colour-swatch`), both in libadwaita's standalone form of the colour,
+  the form its own accent takes as text. No app defines colours of its
+  own. The kit's tests hold every colour, as drawn, to libadwaita's
+  standalone colour, in the light and the dark style, and its contrast: a
+  title 4.5:1 at least on the window, a view, a card in the window and a
+  dialog; a swatch 3:1 at least there and on a card in a dialog, where a
+  coloured title is not written (libadwaita's red reaches 4.1:1 on it in
+  the dark style). A
+  colour is never the only carrier of a meaning (WCAG 2.2, 1.4.1): the
+  item keeps its name, and a colour adds to it.
 
 ## What this page adds to CONTRIBUTING
 
@@ -1689,4 +1714,4 @@ own test.
 | R20.1-R20.5 | §7, §14 | GSK's GPU renderers, no renderer variables; frame-time budgets; zero dropped frames at 60/120/144 Hz; tick callbacks and libadwaita's animations |
 | R21.1-R21.6 | §7 | the shell's and Settings' acceptance criteria: top bar, notifications, Do Not Disturb, power, screenshots and recording, the apps' providers |
 | R22.1-R22.60 | §3, §6, §7, §14, §15 | desktop-quality §15's rules, those pending an owner question marked with its DQ number |
-| R23.1-R23.15 | §6b, §8 | the interaction patterns: header bars, the primary menu and its kit-made standard group, tabs, search in the kit's path bar and the View Options, long work as the kit's operations and its one indicator (decision 0140), the question at closing while work writes, the dock's progress and the one inhibitor through the session (decision 0209), states, the three widths and 360×294, dialogs, keys, preferences without look settings, help through the local manual, the about dialog, window state, the interaction review; the test kit's checks that hold them |
+| R23.1-R23.16 | §6b, §8 | the interaction patterns: header bars, the primary menu and its kit-made standard group, tabs, search in the kit's path bar and the View Options, long work as the kit's operations and its one indicator (decision 0140), the question at closing while work writes, the dock's progress and the one inhibitor through the session (decision 0209), states and the kit's one empty state with the label style (decision 0267), label colours from libadwaita's accent palette, the three widths and 360×294, dialogs, keys, preferences without look settings, help through the local manual, the about dialog, window state, the interaction review; the test kit's checks that hold them |

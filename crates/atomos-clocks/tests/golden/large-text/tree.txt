@@ -16,33 +16,30 @@ Window AtomosClocksWindow [named]
                             Generic GtkViewport
                               Group AdwClamp
                                 List GtkListBox
-                                  ListItem AtomosClocksWorldRow [named] [described]
+                                  ListItem AtomosClocksWorldRow
                                     Generic GtkBox
                                       Generic GtkBox
                                         Label GtkLabel "Reykjav\u{ed}k" [named]
-                                        Label GtkLabel "1 hour behind" [named]
-                                      Generic GtkBox
                                         Label GtkLabel "08\u{200e}\u{2236}41" [named]
-                                        Button GtkButton [named]
-                                          Presentation GtkImage
-                                  ListItem AtomosClocksWorldRow [named] [described]
+                                        Label GtkLabel "1 hour behind" [named]
+                                      Button GtkButton [named]
+                                        Presentation GtkImage
+                                  ListItem AtomosClocksWorldRow
                                     Generic GtkBox
                                       Generic GtkBox
                                         Label GtkLabel "Berlin" [named]
-                                        Label GtkLabel "Current timezone" [named]
-                                      Generic GtkBox
                                         Label GtkLabel "09\u{200e}\u{2236}41" [named]
-                                        Button GtkButton [named]
-                                          Presentation GtkImage
-                                  ListItem AtomosClocksWorldRow [named] [described]
+                                        Label GtkLabel "Current timezone" [named]
+                                      Button GtkButton [named]
+                                        Presentation GtkImage
+                                  ListItem AtomosClocksWorldRow
                                     Generic GtkBox
                                       Generic GtkBox
                                         Label GtkLabel "Tokyo" [named]
-                                        Label GtkLabel "8 hours ahead" [named]
-                                      Generic GtkBox
                                         Label GtkLabel "17\u{200e}\u{2236}41" [named]
-                                        Button GtkButton [named]
-                                          Presentation GtkImage
+                                        Label GtkLabel "8 hours ahead" [named]
+                                      Button GtkButton [named]
+                                        Presentation GtkImage
                   TabPanel AdwViewStackPage [named]
                   TabPanel AdwViewStackPage [named]
                   TabPanel AdwViewStackPage [named]
@@ -60,6 +57,8 @@ Window AtomosClocksWindow [named]
                               Label GtkLabel "Clocks" [named]
                             Generic AdwGizmo
                               Generic GtkBox
+                                ToggleButton GtkToggleButton [named]
+                                  Presentation GtkImage
                                 Button GtkMenuButton [named]
                                   ToggleButton GtkToggleButton [named]
                                     Generic GtkBox
@@ -121,3 +120,5 @@ Window AtomosClocksWindow [named]
                                           Presentation GtkImage
                                         Label GtkLabel "_Timer" [named]
                               Generic GtkBox
+                      Generic GtkActionBar
+                        Group GtkRevealer

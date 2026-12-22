@@ -102,10 +102,12 @@ pub(crate) fn its_hardware(at: &Path, network: machine::Network) -> machine::Mac
 }
 
 /// How many pictures a second apart are the same once the screen is still:
-/// four, three seconds, so that a text cursor still blinking -- GTK blinks
-/// it every 1.2 seconds for the first ten after a window has the focus --
-/// is not taken for a still screen.
-const STILL: usize = 4;
+/// five, four seconds, so that neither a text cursor still blinking -- GTK
+/// blinks it every 1.2 seconds for the first ten after a window has the
+/// focus -- nor a focus ring a key press made visible -- GTK hides it three
+/// seconds after the last key (`gtk_window_set_focus_visible`) -- is taken
+/// for a still screen.
+const STILL: usize = 5;
 
 /// The screen once it is still: [`STILL`] pictures a second apart the same.
 pub(crate) fn settled(machine: &Machine, what: &str) -> Picture {
@@ -138,9 +140,9 @@ pub(crate) fn settled(machine: &Machine, what: &str) -> Picture {
 }
 
 /// Keys pressed in an app's window before its picture is taken: the Clocks
-/// open on the World page, which shows the time of day with no world clock,
-/// and a picture of the time is a picture of the moment it was taken; so
-/// the Alarms page, `Alt+2`, whose empty state is the same at any hour.
+/// open on the World page, and the picture is of the Alarms page, `Alt+2`,
+/// whose empty state -- the kit's, as every face's (decision 0267) -- is
+/// the same at any hour.
 const BEFORE_THE_PICTURE: &[(&str, &[&str])] = &[("atomos-clocks", &["alt", "2"])];
 
 /// What the compositor says once it serves, on the machine's screen.
