@@ -361,6 +361,8 @@ dependencies = [
  "atomos-gettext",
  "atomos-journal",
  "atomos-places",
+ "atomos-shell-interface",
+ "atomos-shell-model",
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-testkit",
@@ -386,6 +388,8 @@ dependencies = [
  "atomos-error",
  "atomos-gettext",
  "atomos-journal",
+ "atomos-shell-interface",
+ "atomos-shell-model",
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-testkit",
@@ -1796,6 +1800,7 @@ dependencies = [
  "atomos-error",
  "atomos-gettext",
  "atomos-journal",
+ "atomos-shell-interface",
  "atomos-shell-model",
  "atomos-syscall",
  "atomos-syscall-process",
@@ -1814,6 +1819,19 @@ dependencies = [
  "thiserror",
  "wayland-client",
  "wayland-server",
+]
+
+[[package]]
+name = "atomos-shell-interface"
+version = "0.1.0"
+dependencies = [
+ "atomos-desktop-testkit",
+ "atomos-error",
+ "atomos-shell-model",
+ "atomos-testkit",
+ "gio",
+ "glib",
+ "proptest",
 ]
 
 [[package]]
@@ -2235,6 +2253,8 @@ dependencies = [
  "atomos-gettext",
  "atomos-journal",
  "atomos-places",
+ "atomos-shell-interface",
+ "atomos-shell-model",
  "atomos-testkit",
  "atomos-varlink",
  "atomos-version",

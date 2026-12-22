@@ -19,6 +19,10 @@
 //! [`workspace_item`], [`day_item`]) are what its lists hold; the windows
 //! ([`panel`], [`overview`], [`switcher`]) and the date menu
 //! ([`date_menu`], over [`calendar`]) bind to them in their templates.
+//! What apps provide the shell (decision 0262) -- live items, date-menu
+//! entries, search results -- is [`provided`]'s, read from the
+//! [`providers`] the desktop entries declare, its items
+//! [`provided_item`]s and the search's [`search_section`]s.
 
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
@@ -35,7 +39,11 @@ pub mod launcher_entry;
 pub mod messages;
 pub mod overview;
 pub mod panel;
+pub mod provided;
+pub mod provided_item;
+pub mod providers;
 pub mod role;
+pub mod search_section;
 pub mod state;
 pub mod switcher;
 pub mod wall_clock;

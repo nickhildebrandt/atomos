@@ -16,6 +16,9 @@ msgstr "חודש קודם"
 msgid "Next month"
 msgstr "חודש הבא"
 
+msgid "World Clocks and Weather"
+msgstr ""
+
 msgid "Overview"
 msgstr "סקירה"
 
@@ -27,6 +30,9 @@ msgstr "חלונות"
 
 msgid "Search"
 msgstr "חיפוש"
+
+msgid "Search Results of the Apps"
+msgstr ""
 
 msgid "No results"
 msgstr "אין תוצאות"
@@ -41,6 +47,9 @@ msgstr "הסרגל העליון"
 #. in your language, you can use the word for "Overview".
 msgid "Activities"
 msgstr "פעילויות"
+
+msgid "Live Items"
+msgstr ""
 
 #. Translators: This is the time format with full date
 #. plus day used in 24-hour mode. Please keep the under-

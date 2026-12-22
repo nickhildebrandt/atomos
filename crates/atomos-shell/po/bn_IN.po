@@ -16,6 +16,9 @@ msgstr "পূর্ববর্তী মাস"
 msgid "Next month"
 msgstr "পরবর্তী মাস"
 
+msgid "World Clocks and Weather"
+msgstr ""
+
 msgid "Overview"
 msgstr "সংক্ষিপ্ত বর্ণনা"
 
@@ -27,6 +30,9 @@ msgstr "Windows"
 
 msgid "Search"
 msgstr "অনুসন্ধান"
+
+msgid "Search Results of the Apps"
+msgstr ""
 
 msgid "No results"
 msgstr ""
@@ -41,6 +47,9 @@ msgstr "শীর্ষ দন্ড"
 #. in your language, you can use the word for "Overview".
 msgid "Activities"
 msgstr "ক্রিয়াকলাপ"
+
+msgid "Live Items"
+msgstr ""
 
 #. Translators: This is the time format with full date
 #. plus day used in 24-hour mode. Please keep the under-

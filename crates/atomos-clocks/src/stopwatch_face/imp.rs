@@ -71,11 +71,14 @@ impl ObjectSubclass for StopwatchFace {
 impl ObjectImpl for StopwatchFace {
     fn signals() -> &'static [Signal] {
         static SIGNALS: LazyLock<Vec<Signal>> = LazyLock::new(|| {
-            // A stopwatch's row was activated: its page is to be shown.
             vec![
+                // A stopwatch's row was activated: its page is to be shown.
                 Signal::builder("show-stopwatch")
                     .param_types([StopwatchItem::static_type()])
                     .build(),
+                // A stopwatch was added, taken away or changed: what the
+                // shell is told of them is to be told anew (decision 0262).
+                Signal::builder("stopwatches-changed").build(),
             ]
         });
         SIGNALS.as_ref()

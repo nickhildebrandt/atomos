@@ -1,0 +1,226 @@
+# 0262 -- Apps contribute to the shell as declared providers, one interface a kind
+
+**Date:** 2026-12-22 · **Status:** accepted (the owner, voice, 2026-12-22
+~13:45: "one provider for search and other shell things, so our apps always
+work perfectly with the shell"; the design left to the evidence, ~13:58) ·
+**Paragraphs:** §5, §13a · rulebook R4.6, R12.3, R14.1, R18.2, R21.1, R22.4,
+R22.5, R22.36 · roadmap M22.12, M22.50, M22.52, M22.60, M22.154 ·
+**Builds on:** [0138](0138-alarms-ring-in-a-service-of-the-person-s-and-the-machine-wakes-by-a-broker.md)
+(the Clocks' alarm service),
+[0150](0150-atomos-dbus.md) (GDBus in every GLib process),
+[0205](0205-the-central-search-s-names-index.md) (apps as
+`org.gnome.Shell.SearchProvider2` providers, the shell's side improved),
+[0206](0206-the-weather-app-and-its-forecast-service.md) point 8,
+[0238](0238-apps-are-launched-by-d-bus-activation.md) (an app reached by
+its well-known name)
+
+## Context
+
+The owner asked for one modular way by which an app contributes to the
+shell -- search results, live items such as a running timer, entries of
+the date menu such as world clocks and the weather, media controls, quick
+actions, notifications -- so that every app of the desktop meets the shell
+the same way, and Weather's and the Clocks' integrations are not each a
+coupling of their own.
+
+What upstream does, and why it is not taken whole:
+
+- **GNOME** has one mechanism per feature, each a coupling of its own: the
+  search through `org.gnome.Shell.SearchProvider2` and a key file in
+  `gnome-shell/search-providers/`; the world clocks by the shell reading
+  `org.gnome.clocks`' GSettings key and libgweather; the weather by the
+  shell running libgweather itself, told the Weather app's places by
+  `org.gnome.Shell.WeatherIntegration`; timers not at all (a running timer
+  shows only as Clocks' notification when it ends). The shell depends on
+  each app's private settings schema.
+- **KDE Plasma** has KRunner's D-Bus runners (`org.kde.krunner1`, declared
+  by a desktop file) and StatusNotifierItem for tray icons, which carry an
+  app's own menu, not structured state.
+- **Apple's Live Activities** (iOS 16.1) show an app's ongoing task on the
+  Lock Screen and the Dynamic Island: the app hands the system a small,
+  bounded state, and the system draws it, a timer counting by itself
+  from a date the app gave -- the app is not woken each second.
+- **The Desktop Entry Specification** (1.5, "Interfaces") has `Implements=`:
+  a desktop entry lists the D-Bus interfaces its app serves "on the same
+  object path" as its `org.freedesktop.Application`, the app being
+  `DBusActivatable`; an interface may ask for a group of keys of its own
+  name. That is a standard declaration, already read by everyone who reads
+  desktop entries, for exactly this.
+
+What atomos already holds: Weather serves `SearchProvider2` (M22.60); the
+Clocks' timers and alarms live in their alarm service on the session bus,
+`de.ts13.atomos.Clocks.Alarms`, which says every change whole by `Changed`
+(decision 0138); notifications are served by `atomos-notifications` over
+the two standard interfaces (M22.12); the dock reads
+`com.canonical.Unity.LauncherEntry` (decision 0209).
+
+## Decision
+
+1. **A provider is declared by its desktop entry's `Implements=`** (the
+   Desktop Entry Specification, "Interfaces"), and served on the session
+   bus by the app's well-known name -- its desktop file ID without
+   `.desktop` -- at the app's object path, the one its
+   `org.freedesktop.Application` is at (decision 0238). No key file of a
+   second format, no `gnome-shell/search-providers/`: the one file the
+   shell reads anyway says it. Weather's `.search-provider.ini` goes.
+   A helper that is no app (the Clocks' alarm service) declares itself by
+   its own hidden desktop entry (`NoDisplay=true`), as it does already.
+2. **The shell trusts only what is declared, where the image put it**: an
+   entry is read from the system's data directories (`XDG_DATA_DIRS`),
+   never from the person's (`XDG_DATA_HOME`), and a signal is taken only
+   from the connection that owns the declared name. Who may own a name is
+   the bus broker's policy (decision 0240, M22.37); until a confined app
+   is refused the `de.ts13.atomos` names, any process of the person's could
+   own an app's name first -- the same hole decision 0240's row names for
+   the shell's own name, closed by the same row.
+3. **One interface a kind; a standard where one exists:**
+
+   | Kind | Interface | Declared |
+   |---|---|---|
+   | Search results | `org.gnome.Shell.SearchProvider2` (GNOME's, its semantics kept) | `Implements=` |
+   | Live items: an ongoing task -- a running timer or stopwatch, a ringing alarm, the next alarm | `de.ts13.atomos.Shell.LiveItems1` | `Implements=` |
+   | Date-menu entries: world clocks, the weather | `de.ts13.atomos.Shell.DateMenu1` | `Implements=` |
+   | Media controls | `org.mpris.MediaPlayer2` (MPRIS 2.2) | `Implements=` and the player's `DesktopEntry` property |
+   | Quick actions | the Desktop Entry Specification's `Actions=`, run by `org.freedesktop.Application.ActivateAction` | the entry itself |
+   | Notifications | `org.freedesktop.Notifications` 1.2 and `org.gtk.Notifications` (decision 0205's rows, M22.12) | GNOME's `X-GNOME-UsesNotifications=true`, which Settings lists |
+
+   atomos's own two interfaces are named under the shell's name, as GNOME
+   names the interface its shell asks of apps, and carry their major
+   version in the name, as the D-Bus API design guidelines ask
+   (`SearchProvider2`, `Notifications1`). Before 1.0 the version is never
+   raised for compatibility (decision 0082): a change breaks, and every
+   provider is changed with it.
+4. **The two own interfaces have one shape**, the alarm service's
+   (decision 0138): `GetItems() -> aa{sv}` and the signal
+   `ItemsChanged(aa{sv})`, every item whole after any change, never a
+   delta. An item is a dictionary:
+
+   | Key | Type | What |
+   |---|---|---|
+   | `id` | `s` | the provider's own, unique in its list |
+   | `title` | `s` | what it is: the timer's name, the city |
+   | `subtitle` | `s` | a line more: "Clear sky, 14 °C" |
+   | `icon` | `s` | a themed icon's name |
+   | `counts-down-to` | `x` | a running countdown: its end in `CLOCK_BOOTTIME` nanoseconds |
+   | `counts-up-from` | `x` | a running count: the `CLOCK_BOOTTIME` nanosecond it would have been nought, before the boot for a count begun in an earlier one |
+   | `stands-at` | `x` | a count held: the nanoseconds it shows |
+   | `zone` | `s` | a clock: an IANA time zone, whose wall time the shell shows |
+   | `at` | `x` | a moment of the wall clock, in seconds since the Unix epoch: shown as the time of day it falls at, in the person's zone and format, never counted (the next alarm) |
+   | `urgent` | `b` | it asks for attention: an alarm ringing |
+   | `action` | `s` | what a click on it does: a detailed action name, `app.show-timer::<id>` |
+   | `buttons` | `a(ss)` | at most three buttons: a label and a detailed action name each |
+
+   At most one of the five keys of time. **The shell draws the time
+   itself**, from the one moment the provider gave, as a Live Activity's
+   timer counts: a provider says a running countdown once, not each
+   second, and is woken by nothing while it runs. `CLOCK_BOOTTIME` is the
+   clock the Clocks count by (decision 0110): it goes on through a suspend,
+   as a kitchen timer does, and no change of the wall clock moves it.
+5. **An action is the app's own action**, run by
+   `org.freedesktop.Application.ActivateAction` on its name and path --
+   the way a notification's button runs one (`org.gtk.Notifications`) --
+   so a provider adds no method for what the person does: pausing a timer
+   from the top bar is the alarm service's `pause-timer` action, the same
+   one its own window could run. The shell parses the detailed name with
+   GIO's own rule (`g_action_parse_detailed_name`) and refuses an action
+   under any group but `app.`.
+6. **Nothing is polled, and nothing is started for nothing.**
+   - Search providers are started by the bus when the person types (the
+     call activates them), each call with a deadline (1 s; a provider
+     past it shows nothing for that query), and the answers to a query
+     typed over are dropped as they come (a counter of the queries: a
+     provider's own work cannot be cancelled over the bus, so a
+     `Cancellable` would end only the shell's wait). A query that narrows the last
+     -- as many terms, each starting with the term before -- asks
+     `GetSubsearchResultSet` with the provider's last results, as GNOME's
+     `_isSubSearch` does. Each provider's section is shown as it answers.
+   - Live items are read from the providers that run: the shell asks
+     `GetItems` of a declared provider when its name gains an owner and
+     listens to `ItemsChanged`; a provider that leaves the bus takes its
+     items with it. **A provider with a live item keeps itself on the bus
+     while the item lives** -- the alarm service does already while a
+     timer runs; the Clocks' window hides when it is closed, so that the
+     application, and its stopwatches' items, stay until the person quits
+     it -- so the shell never starts a provider to find out whether it has
+     one.
+   - Date-menu entries are asked of the declared providers when the date
+     menu opens -- the menu shows what it was told last at once and
+     replaces it as answers come -- and followed by `ItemsChanged` while
+     the provider runs.
+   - The shell wakes once a second only while a running count is shown,
+     at the second's edge; otherwise the minute's timer of the clock
+     (R21.1) is the only wake (R22.5).
+7. **What another process sends is untrusted** (R18.2): every
+   identifier, icon name, zone and action is bounded, an item list is held
+   to 16 items a provider, a list with an item that does not read is
+   refused whole and said to the journal, and the reader is fuzzed
+   (`read_provided_items`). A text shown -- a title, a subtitle, a
+   button's label, a result's name and description -- is cut at its bound
+   (512 bytes) at a character's boundary instead, as the shell's protocol
+   client cuts a window's title: an app's long name for a timer (the
+   Clocks allow 1000 characters) must not hide its other items. A result's
+   icon is a themed icon's name alone: a file or a URI as an icon would
+   have the shell open what a provider names.
+8. **The lock screen** shows of a live item its icon and its time alone,
+   never its title, subtitle or buttons, as it shows a notification's app
+   and count alone (R21.2, R22.36); no date-menu entry and no search. A
+   setting of the person's that shows more is the owner's question
+   (Q-number on request, below), not built.
+9. **The code**: the item, its bounds, its reading, the declaration's
+   reading and the search's narrowing are the shell's engine's
+   (`atomos-shell-model::provided`, GTK-free, fuzzed); the interfaces'
+   names and introspection, an item list as a `GVariant` both ways, and
+   the serving of an item list on a connection are `atomos-shell-interface`,
+   which the shell and every provider share, as the Clocks and their
+   service share `atomos-clocks-interface`. It is GPL-3.0-or-later, as the
+   shell and the apps are (decision 0103): no Apache-2.0 crate needs it.
+
+## The first providers (M22.154)
+
+- **The Clocks' alarm service**: a live item for each ringing alarm
+  (urgent, first) and each running or paused timer; buttons pause or
+  resume, and reset a timer, stop and snooze an alarm, through the
+  service's actions; and the next alarm -- on, not ringing, the soonest,
+  a snoozed one included -- as an item whose time is the moment it rings
+  (`at`), shown as a time of day, without buttons (the owner, 2026-12-22
+  ~13:35: "the next alarm" shown in the shell). An alarm set stands in the
+  top bar as long as it is on, as a phone's status bar shows it.
+- **The Clocks**: a live item for each stopwatch that runs or holds a
+  count, with pause, resume and reset; the world clocks as date-menu
+  entries, each its city and zone.
+- **Weather**: a date-menu entry of the place it shows -- the forecast the
+  forecast service holds (`Held`), never a request -- and its search
+  provider, now declared by `Implements=` and served at the app's path.
+- **Files**: a search provider over its own search (GNOME Files'
+  `nautilus-shell-search-provider` over its search engine), in the home,
+  with a budget of its own below the shell's deadline.
+- **The shell**: the top bar's live items, each a button with its time and
+  a popover of its buttons; the date menu's entries; the overview's
+  providers' sections under the apps.
+
+## Consequences
+
+- The shell reads no app's settings schema and no app's files: the world
+  clocks reach it through the Clocks, the weather through Weather.
+- A new kind is a new interface name and a new key in the same table, not a
+  new mechanism.
+- Files' results and the central search's (decision 0205's M22.48, which
+  plans `atomos-search serve` as a provider of its own) would be two
+  sections of the same files. Recommended: the search service becomes
+  Files' engine (M22.54), and Files stays the one provider of files, as
+  Nautilus is GNOME's.
+
+## Left open
+
+- **MPRIS** in the date menu, with the Video Player (M22.79) that first
+  plays media; **quick actions** in the dock's menu and the search
+  (M22.50); both declared here, neither built.
+- **The lock screen's** showing of live items: the lock screen's row
+  (M22.11).
+- **The image**: no image yet starts the shell (M22.124) or holds the
+  providers' bus files (M22.134), so the QEMU claim -- a timer started in
+  the Clocks shows in the top bar, and pausing it there pauses the Clocks
+  -- waits for those rows. Until then the contract is held from both
+  sides on private buses: the shell's window tests against fake providers
+  that speak the interfaces, and each provider's tests against the
+  interfaces' reader, the alarm service's with its real schedule.

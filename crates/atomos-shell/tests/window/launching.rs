@@ -81,7 +81,7 @@ fn info(id: &str) -> gio::AppInfo {
 }
 
 /// The session bus of the test's.
-fn bus() -> gio::DBusConnection {
+pub(crate) fn bus() -> gio::DBusConnection {
     gio::bus_get_sync(gio::BusType::Session, gio::Cancellable::NONE)
         .unwrap_or_else(|error| panic!("{}", said(&error)))
 }

@@ -327,9 +327,12 @@ desktop and its apps on D-Bus.
    compatibility before 1.0, decision 0082).
 
 8. **The search provider** is the app itself, D-Bus-activated, serving
-   `org.gnome.Shell.SearchProvider2` at
-   `/de/ts13/atomos/Weather/SearchProvider` through GDBus (R14.1), with its
-   `.search-provider.ini` installed beside it. It matches the places a
+   `org.gnome.Shell.SearchProvider2` at the application's path,
+   `/de/ts13/atomos/Weather`, through GDBus (R14.1), declared by its desktop
+   entry's `Implements=` (*amended 2026-12-22 by
+   [decision 0262](0262-apps-contribute-to-the-shell-as-declared-providers.md):
+   no `.search-provider.ini`; the app gives the date menu the place it
+   shows, with its held forecast, as well*). It matches the places a
    person keeps -- by name, state and country, by the desktop's one
    matching as the table's search is (decision 0205) -- and the app's
    keywords (a query of "weather" alone

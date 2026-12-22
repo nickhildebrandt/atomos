@@ -16,6 +16,9 @@ msgstr "Mes anterior"
 msgid "Next month"
 msgstr "Siguiente mes"
 
+msgid "World Clocks and Weather"
+msgstr ""
+
 msgid "Overview"
 msgstr "Vista general"
 
@@ -27,6 +30,9 @@ msgstr "Ventanas"
 
 msgid "Search"
 msgstr "Buscar"
+
+msgid "Search Results of the Apps"
+msgstr ""
 
 msgid "No results"
 msgstr "No hay resultados"
@@ -41,6 +47,9 @@ msgstr "Barra superior"
 #. in your language, you can use the word for "Overview".
 msgid "Activities"
 msgstr "Actividades"
+
+msgid "Live Items"
+msgstr ""
 
 #. Translators: This is the time format with full date
 #. plus day used in 24-hour mode. Please keep the under-

@@ -1126,14 +1126,14 @@ fn toasts_said(toasts: &gtk::Widget) -> Vec<String> {
 
 /// The app of the test's own: `de.ts13.atomos.Viewer` on the private bus,
 /// which records what it is asked to open.
-const VIEWER: &str = "de.ts13.atomos.Viewer";
+pub(crate) const VIEWER: &str = "de.ts13.atomos.Viewer";
 
 /// The apps of the types the test opens, each the person's default: the
 /// test's activatable viewer of text, a player of sound that is reached by
 /// its command alone, and nothing for the rest. GIO lists no app whose
 /// command it cannot find, so the player's is one every machine has;
 /// nothing ever starts it.
-fn apps() {
+pub(crate) fn apps() {
     let data = glib::user_data_dir().join("applications");
     std::fs::create_dir_all(&data).unwrap_or_else(|error| panic!("{}", said(&error)));
     std::fs::write(

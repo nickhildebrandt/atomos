@@ -51,7 +51,7 @@ planned.
 | src/world-row.vala (98), world-row.ui | `AdwActionRow` per clock | app `world_row/` | |
 | src/world-standalone.vala (66), world-standalone.ui | one clock large, with sunrise and sunset | app `world_standalone/` | |
 | src/world-location-dialog.vala (189), -row.vala (70), .ui | the search for a city | app `location_dialog/`, `location_row/`, `location_item/`; `atomos-places` `search.rs` | F9-F11 |
-| src/world-shell-world-clocks.vala (82) | `org.gnome.Shell.ClocksIntegration` | **dropped** | §8 |
+| src/world-shell-world-clocks.vala (82) | `org.gnome.Shell.ClocksIntegration` | app `provider.rs`, the atomos shell's interfaces instead (decision 0262) | §8 |
 | src/search-provider.vala (189) | GNOME Shell search provider | **dropped** | §8 |
 | src/alarm-item.vala (386) | `Alarm.Item`: time, days, ring time, state machine, serialisation | model `alarm.rs`, `record.rs`; app `alarm_item/` | F6, F14, F16, F19 |
 | src/alarm-face.vala (221), alarm-face.ui | list, toast, setup and edit | app `alarm_face/` | |
@@ -301,8 +301,15 @@ Upstream has none. The port's:
 - **The GNOME Shell search provider** (`search-provider.vala`, the
   `.search-provider.ini`) and **`org.gnome.Shell.ClocksIntegration`**
   (`world-shell-world-clocks.vala`), with `app.add-location`: there is no
-  GNOME Shell, and serving on D-Bus waits for the amendment of decision
-  0041 (R14.2). The atomos shell's world clocks are its own block's.
+  GNOME Shell. The Clocks are the atomos shell's provider instead
+  ([decision 0262](../../decisions/0262-apps-contribute-to-the-shell-as-declared-providers.md),
+  `provider.rs`): each world clock a date-menu entry
+  (`de.ts13.atomos.Shell.DateMenu1`), its city and zone, whose time the
+  shell draws; each stopwatch that runs or holds a count a live item
+  (`de.ts13.atomos.Shell.LiveItems1`) with the application's actions
+  `pause-stopwatch`, `start-stopwatch` and `reset-stopwatch`; the timers
+  ringing alarms and the next alarm are the alarm service's live items. A search of the
+  world clocks' places is not served yet (M22.52).
 - **The Settings portal** for the clock format: a D-Bus question (R14.2);
   GSettings is read instead (§4).
 - **`gnome-desktop`'s `GnomeWallClock`**: a `timerfd` with

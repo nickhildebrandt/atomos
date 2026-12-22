@@ -202,6 +202,17 @@
                       </object>
                     </child>
                     <child>
+                      <object class="GtkListBox" id="sections">
+                        <property name="selection-mode">none</property>
+                        <accessibility>
+                          <property name="label" translatable="yes">Search Results of the Apps</property>
+                        </accessibility>
+                        <style>
+                          <class name="search-providers"/>
+                        </style>
+                      </object>
+                    </child>
+                    <child>
                       <object class="GtkLabel">
                         <property name="label" translatable="yes">No results</property>
                         <binding name="visible">

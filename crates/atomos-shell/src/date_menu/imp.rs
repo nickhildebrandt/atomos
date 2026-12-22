@@ -9,6 +9,7 @@ use glib::subclass::prelude::*;
 use gtk::subclass::prelude::*;
 
 use crate::calendar::Calendar;
+use crate::provided::Provided;
 
 /// The date menu's subclass.
 #[derive(Debug, Default, gtk::CompositeTemplate, glib::Properties)]
@@ -18,6 +19,12 @@ pub struct DateMenu {
     /// What it shows.
     #[property(get, construct_only)]
     pub(super) calendar: RefCell<Calendar>,
+    /// The providers' entries it shows.
+    #[property(get, construct_only)]
+    pub(super) provided: RefCell<Provided>,
+    /// The providers' entries.
+    #[template_child]
+    pub(super) entries: gtk::TemplateChild<gtk::ListBox>,
     /// The weekdays' headings.
     #[template_child]
     pub(super) headings: gtk::TemplateChild<gtk::FlowBox>,
@@ -37,6 +44,7 @@ impl ObjectSubclass for DateMenu {
 
     fn class_init(class: &mut Self::Class) {
         Calendar::ensure_type();
+        Provided::ensure_type();
         crate::day_item::DayItem::ensure_type();
         class.bind_template();
         class.install_action("date-menu.previous", None, |menu, _, _| {
@@ -48,6 +56,16 @@ impl ObjectSubclass for DateMenu {
         class.install_action("date-menu.today", None, |menu, _, _| {
             menu.calendar().show_today();
         });
+        class.install_action(
+            super::OPEN_ENTRY,
+            Some(&u32::static_variant_type()),
+            // GTK hands the action no target of another type; were it to,
+            // the place of no entry opens nothing, as one no longer shown.
+            |menu, _, target| {
+                let position = target.and_then(glib::Variant::get::<u32>);
+                super::open_entry(&menu.provided(), position.unwrap_or(u32::MAX));
+            },
+        );
     }
 
     fn instance_init(object: &glib::subclass::InitializingObject<Self>) {
@@ -67,6 +85,17 @@ impl ObjectImpl for DateMenu {
         ] {
             grid.bind_model(Some(&cells), super::cell);
         }
+        let entries = self.obj().provided().date_entries();
+        self.entries.bind_model(
+            Some(&entries),
+            glib::clone!(
+                #[weak]
+                entries,
+                #[upgrade_or_else]
+                || gtk::ListBoxRow::new().upcast(),
+                move |item| super::entry(item, entries.find(item))
+            ),
+        );
     }
 }
 

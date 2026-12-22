@@ -22,6 +22,7 @@
 
 pub mod application;
 pub mod clock;
+pub mod date_menu;
 pub mod day_item;
 pub mod day_row;
 pub mod forecasts;

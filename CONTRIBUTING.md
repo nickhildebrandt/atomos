@@ -869,6 +869,7 @@ can test.
 | `atomos-wayland-protocols` | The Wayland protocols the atomos Desktop speaks, as Rust generated from their pinned XML and checked in: each interface's table, and its server and client side behind the feature of the side's name |
 | `atomos-compositor` | The atomos Desktop's compositor: one program for the desktop, the login screen and the kiosk, drawing on the GPU |
 | `atomos-shell-model` | The atomos Desktop shell's engine, without a screen: gnome-shell's top bar, overview, dock and window switcher state ported |
+| `atomos-shell-interface` | What the atomos Desktop's shell and its providers share: the live items' and the date menu's interfaces on the session bus, their items as GVariants both ways, and a provider's list served on its connection |
 | `atomos-shell` | The atomos Desktop's shell: gnome-shell's top bar, activities overview, dock and window switcher, each a GTK 4 process the compositor starts |
 | `atomos-notifications` | The atomos Desktop's notification daemon: both notification interfaces served without GTK, Do Not Disturb and the unread count kept on disk |
 | `atomos-settingsd` | The settings daemon of the atomos Desktop: a person's session's power -- the panel's brightness, the dim, lock, dark display and suspend of an absence with logind's inhibitors honoured, the lid and the battery's warnings -- ported from gnome-settings-daemon |
@@ -1428,6 +1429,12 @@ inherited from the workspace, each by the crate it is:
   the power service's interface by its own client, depending on no crate
   of the power service's -- its tests do, to hold that client to the
   service's own replies --, and nothing depends on it.
+  What the shell and the apps that provide it share (decision 0262) -- the
+  live items' and the date menu's interfaces on the bus, their items as
+  `GVariant`s and a provider's list served -- is
+  `atomos-shell-interface`, on `atomos-shell-model` alone, whose
+  `provided` module reads and bounds an item: the shell and every
+  provider depend on both, and no provider on the shell.
   `atomos-textdomain` depends on nothing of this project: it is the C
   library's two calls that bind a domain, behind a safe interface, and
   nothing else (§3).

@@ -10,8 +10,11 @@
 //! not (D31, decision 0138). The settings are opened before anything
 //! else, so that a missing schema is said on the command line and the
 //! program ends, rather than GLib aborting it. Upstream's search provider
-//! and its service for GNOME Shell's world clocks, both served on the
-//! session bus, are not ported (the porting specification's section 8).
+//! and its service for GNOME Shell's world clocks are not ported (the
+//! porting specification's section 8): the Clocks are the atomos shell's
+//! provider of their stopwatches and world clocks instead (decision 0262,
+//! [`crate::provider`]), and the actions of a stopwatch's live item are the
+//! application's.
 
 use std::cell::RefCell;
 use std::ops::ControlFlow;
@@ -28,8 +31,10 @@ use crate::clock::{self, Clock};
 use crate::keys;
 use crate::locale;
 use crate::messages::{self, DOMAIN, translated};
+use crate::provider;
 use crate::resources;
 use crate::settings::{SCHEMA, desktop_interface};
+use crate::stopwatch_item::StopwatchItem;
 use crate::stopwatches;
 use crate::window::Window;
 
@@ -132,7 +137,12 @@ pub fn application() -> adw::Application {
             ControlFlow::Continue(())
         }
     });
-    application.connect_startup(|_| started(resources::register()));
+    application.connect_startup(|application| {
+        started(resources::register());
+        // Held by the handlers it connects to the application, which lasts
+        // as long as the process.
+        let _ = provider::provided(application, settings::open(SCHEMA));
+    });
     application.connect_shutdown(|application| {
         for window in windows_of(application) {
             // The stopwatches' last change, which would wait half a second
@@ -222,8 +232,9 @@ fn windows_of(application: &adw::Application) -> impl Iterator<Item = Window> {
         .filter_map(|window| window.downcast::<Window>().ok())
 }
 
-/// The actions of a ringing alarm's notification and page: stop and
-/// snooze, with the alarm's identifier.
+/// The actions of a ringing alarm's notification and page -- stop and
+/// snooze, with the alarm's identifier -- and of a stopwatch's live item in
+/// the shell: pause, start again and reset, with the stopwatch's.
 fn actions(application: &adw::Application) {
     let stop = gio::ActionEntry::builder("stop-alarm")
         .parameter_type(Some(glib::VariantTy::STRING))
@@ -242,17 +253,44 @@ fn actions(application: &adw::Application) {
         })
         .build();
     application.add_action_entries([stop, snooze]);
+    for (name, act) in [
+        (
+            provider::PAUSE_ACTION,
+            (|stopwatch: &StopwatchItem| {
+                let _ = stopwatch.pause();
+            }) as fn(&StopwatchItem),
+        ),
+        (provider::START_ACTION, StopwatchItem::resume),
+        (provider::RESET_ACTION, StopwatchItem::clear),
+    ] {
+        let action = gio::ActionEntry::builder(name)
+            .parameter_type(Some(glib::VariantTy::STRING))
+            .activate(move |application: &adw::Application, _, stopwatch| {
+                answered(application, stopwatch, |window, stopwatch| {
+                    if let Some(item) = window
+                        .stopwatch()
+                        .stopwatches()
+                        .into_iter()
+                        .find(|item| item.identifier() == stopwatch)
+                    {
+                        act(&item);
+                    }
+                });
+            })
+            .build();
+        application.add_action_entries([action]);
+    }
 }
 
-/// Answers the alarm `alarm` names in the window.
+/// Answers the alarm or the stopwatch `target` names in the window.
 fn answered(
     application: &adw::Application,
-    alarm: Option<&glib::Variant>,
+    target: Option<&glib::Variant>,
     answer: impl Fn(&Window, &str),
 ) {
-    if let (Some(window), Some(alarm)) =
-        (window_of(application), alarm.and_then(glib::Variant::str))
+    if let (Some(window), Some(target)) =
+        (window_of(application), target.and_then(glib::Variant::str))
     {
-        answer(&window, alarm);
+        answer(&window, target);
     }
 }

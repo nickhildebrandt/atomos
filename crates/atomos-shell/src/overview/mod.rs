@@ -2,8 +2,9 @@
 
 //! The activities overview's own layer: gnome-shell's `ControlsManager`
 //! (`js/ui/overviewControls.js`, main at 9f080c59) without the windows --
-//! the search entry, the workspace strip, the search's results, the
-//! windows' captions and the dash. The compositor draws the windows beneath
+//! the search entry, the workspace strip, the search's results -- the apps,
+//! then each search provider's section (decision 0262) --, the windows'
+//! captions and the dash. The compositor draws the windows beneath
 //! it, in the area this window leaves free and tells it after each
 //! allocation (`set_overview_areas`); everything but its widgets is
 //! transparent, and its input region is its widgets alone, so that a click
@@ -22,6 +23,8 @@ use gtk::prelude::*;
 
 use crate::app_item::AppItem;
 use crate::caption_item::CaptionItem;
+use crate::provided_item::ProvidedItem;
+use crate::search_section::SearchSection;
 use crate::state::State;
 
 /// The size of a caption's app icon (`js/ui/windowPreview.js`,
@@ -164,4 +167,131 @@ impl Overview {
             fixed.put(&shown, x, y);
         }
     }
+}
+
+/// The action a provider's result runs: its section's position and its
+/// own, `(uu)`; the result is opened in its provider and the overview left.
+pub const OPEN_RESULT: &str = "overview.open-result";
+
+/// The action a provider's heading runs: its section's position, `u`; the
+/// provider's own search of the terms is opened and the overview left.
+pub const LAUNCH_SEARCH: &str = "overview.launch-search";
+
+impl Overview {
+    /// Opens the result `result` of the section at `section` in its
+    /// provider -- with no result, the provider's own search -- and leaves
+    /// the overview; a section or a result no longer shown opens nothing.
+    pub fn open_result(&self, section: u32, result: Option<u32>) {
+        let state = self.state();
+        let provided = state.provided();
+        let Some(section) = provided
+            .sections()
+            .item(section)
+            .and_downcast::<SearchSection>()
+        else {
+            return;
+        };
+        let result = match result {
+            Some(result) => {
+                let Some(found) = section
+                    .results()
+                    .item(result)
+                    .and_downcast::<ProvidedItem>()
+                else {
+                    return;
+                };
+                Some(found)
+            }
+            None => None,
+        };
+        provided.open_result(&section, result.as_ref());
+        state.leave_overview();
+    }
+}
+
+/// The widget of a provider's section at `position`: its heading -- the
+/// provider's icon and name, which open its own search ([`LAUNCH_SEARCH`])
+/// -- over its results, each its icon, its name and its description, each
+/// opened in the provider ([`OPEN_RESULT`]); gnome-shell's
+/// `ListSearchResults` and `ListSearchResult` (`js/ui/search.js`). The list
+/// holds nothing but [`SearchSection`]s; an object of another type gets an
+/// empty row rather than a panic.
+#[must_use]
+pub fn section(item: &glib::Object, position: u32) -> gtk::Widget {
+    let Some(section) = item.downcast_ref::<SearchSection>() else {
+        return gtk::ListBoxRow::new().upcast();
+    };
+    let heading = gtk::Box::new(gtk::Orientation::Vertical, 6);
+    if let Some(icon) = section.icon() {
+        let image = gtk::Image::from_gicon(&icon);
+        image.set_pixel_size(48);
+        heading.append(&image);
+    }
+    heading.append(&gtk::Label::new(Some(&section.name())));
+    let provider = gtk::Button::builder()
+        .child(&heading)
+        .action_name(LAUNCH_SEARCH)
+        .action_target(&position.to_variant())
+        .valign(gtk::Align::Start)
+        .css_classes(["list-search-provider-details", "flat"])
+        .build();
+    provider.update_property(&[gtk::accessible::Property::Label(&section.name())]);
+    let results = gtk::ListBox::builder()
+        .selection_mode(gtk::SelectionMode::None)
+        .hexpand(true)
+        .css_classes(["list-search-results"])
+        .build();
+    for (index, found) in (0_u32..).zip(section.results().iter::<ProvidedItem>().flatten()) {
+        results.append(&result_row(&found, position, index));
+    }
+    let content = gtk::Box::builder()
+        .spacing(12)
+        .css_classes(["search-section-content"])
+        .build();
+    content.append(&provider);
+    content.append(&results);
+    gtk::ListBoxRow::builder()
+        .child(&content)
+        .activatable(false)
+        .css_classes(["search-section"])
+        .build()
+        .upcast()
+}
+
+/// The row of the result `found`, the `index`th of the section at
+/// `section`.
+fn result_row(found: &ProvidedItem, section: u32, index: u32) -> gtk::ListBoxRow {
+    let content = gtk::Box::new(gtk::Orientation::Horizontal, 12);
+    if let Some(icon) = found.icon() {
+        let image = gtk::Image::from_gicon(&icon);
+        image.set_pixel_size(32);
+        content.append(&image);
+    }
+    let words = gtk::Box::new(gtk::Orientation::Vertical, 2);
+    words.append(
+        &gtk::Label::builder()
+            .label(found.title())
+            .xalign(0.0)
+            .ellipsize(gtk::pango::EllipsizeMode::End)
+            .css_classes(["list-search-result-title"])
+            .build(),
+    );
+    if !found.subtitle().is_empty() {
+        words.append(
+            &gtk::Label::builder()
+                .label(found.subtitle())
+                .xalign(0.0)
+                .ellipsize(gtk::pango::EllipsizeMode::End)
+                .css_classes(["list-search-result-description", "dim-label"])
+                .build(),
+        );
+    }
+    content.append(&words);
+    let row = gtk::ListBoxRow::builder()
+        .child(&content)
+        .action_name(OPEN_RESULT)
+        .action_target(&(section, index).to_variant())
+        .build();
+    row.update_property(&[gtk::accessible::Property::Label(&found.title())]);
+    row
 }

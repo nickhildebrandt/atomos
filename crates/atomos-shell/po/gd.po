@@ -16,6 +16,9 @@ msgstr "Am mìos roimhe"
 msgid "Next month"
 msgstr "An ath mhìos"
 
+msgid "World Clocks and Weather"
+msgstr ""
+
 msgid "Overview"
 msgstr "Foir-shealladh"
 
@@ -27,6 +30,9 @@ msgstr "Uinneagan"
 
 msgid "Search"
 msgstr "Lorg"
+
+msgid "Search Results of the Apps"
+msgstr ""
 
 msgid "No results"
 msgstr ""
@@ -41,6 +47,9 @@ msgstr "Bàr a’ bharra"
 #. in your language, you can use the word for "Overview".
 msgid "Activities"
 msgstr "Gnìomhachdan"
+
+msgid "Live Items"
+msgstr ""
 
 #. Translators: This is the time format with full date
 #. plus day used in 24-hour mode. Please keep the under-

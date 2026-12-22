@@ -103,7 +103,7 @@ pub(crate) fn menu_window(menu: &DateMenu) -> gtk::Window {
     // The menu draws its own surface (.datemenu): the window adds none.
     let window = gtk::Window::builder()
         .decorated(false)
-        .child(&DateMenu::new(&calendar))
+        .child(&DateMenu::new(&calendar, &menu.provided()))
         .css_classes(["datemenu-window"])
         .build();
     window.present();

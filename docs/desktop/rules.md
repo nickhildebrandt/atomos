@@ -1010,6 +1010,24 @@ the shell's or Settings' block before it lands, in the kind named.)*
     the lock screen, prompts and other trusted surfaces are never in a
     picture (R22.37).
   - Recording drops no frame of the desktop it records (R20.3).
+- **R21.6 The apps' providers** ([decision 0262](../decisions/0262-apps-contribute-to-the-shell-as-declared-providers.md)).
+  - An app contributes to the shell through one interface per kind,
+    declared by its desktop entry's `Implements=`: search
+    (`org.gnome.Shell.SearchProvider2`), live items
+    (`de.ts13.atomos.Shell.LiveItems1`), the date menu's entries
+    (`de.ts13.atomos.Shell.DateMenu1`), media (MPRIS 2.2), quick actions
+    (the entry's `Actions=`). The shell trusts the image's entries alone,
+    never one in the person's home.
+  - Nothing is polled: the whole list is pushed with `ItemsChanged`; a
+    count is an instant on the boot clock, drawn by the shell, which wakes
+    once a second only while one runs (R22.4).
+  - A button is an application action, run by `ActivateAction`; the shell
+    holds no app's state.
+  - Each search provider answers within 1 s or is passed over; a narrower
+    text is asked within the last results; a section shows as it comes.
+  - Every answer is read within the bounds of
+    `atomos-shell-model::provided` or refused whole, and said to the
+    journal (R18.2).
 
 ## 22. Quality rules
 
@@ -1676,6 +1694,6 @@ own test.
 | R18.1-R18.8 | §6, §15 | no root, bounded input, no network unless the app's function is one; the terminal unconfined; which layer confines what; trusted prompts without a secure attention key; PipeWire the one sound stack; an app's network declared |
 | R19.1-R19.3 | §8 | the upstream version recorded; fixes and departures recorded; upstream's releases read |
 | R20.1-R20.5 | §7, §14 | GSK's GPU renderers, no renderer variables; frame-time budgets; zero dropped frames at 60/120/144 Hz; tick callbacks and libadwaita's animations |
-| R21.1-R21.5 | §7 | the shell's and Settings' acceptance criteria: top bar, notifications, Do Not Disturb, power, screenshots and recording |
+| R21.1-R21.6 | §7 | the shell's and Settings' acceptance criteria: top bar, notifications, Do Not Disturb, power, screenshots and recording, the apps' providers |
 | R22.1-R22.60 | §3, §6, §7, §14, §15 | desktop-quality §15's rules, those pending an owner question marked with its DQ number |
 | R23.1-R23.15 | §6b, §8 | the interaction patterns: header bars, the primary menu and its kit-made standard group, tabs, search in the kit's path bar and the View Options, long work as the kit's operations and its one indicator (decision 0140), the question at closing while work writes, the dock's progress and the one inhibitor through the session (decision 0209), states, the three widths and 360×294, dialogs, keys, preferences without look settings, help through the local manual, the about dialog, window state, the interaction review; the test kit's checks that hold them |

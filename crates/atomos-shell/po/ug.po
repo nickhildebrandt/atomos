@@ -16,6 +16,9 @@ msgstr "ئالدىنقى ئاي"
 msgid "Next month"
 msgstr "كېيىنكى ئاي"
 
+msgid "World Clocks and Weather"
+msgstr ""
+
 msgid "Overview"
 msgstr "ئىخچام كۆرۈنۈش"
 
@@ -27,6 +30,9 @@ msgstr "كۆزنەك"
 
 msgid "Search"
 msgstr "ئىزدە"
+
+msgid "Search Results of the Apps"
+msgstr ""
 
 msgid "No results"
 msgstr "نەتىجە يوق"
@@ -41,6 +47,9 @@ msgstr "چوققا بالداق"
 #. in your language, you can use the word for "Overview".
 msgid "Activities"
 msgstr "پائالىيەت"
+
+msgid "Live Items"
+msgstr ""
 
 #. Translators: This is the time format with full date
 #. plus day used in 24-hour mode. Please keep the under-

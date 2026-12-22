@@ -4,7 +4,9 @@
      (js/ui/dateMenu.js, js/ui/calendar.js, main at 9f080c59): today's
      weekday and date, and the month's calendar with its header. The
      notification list beside it, upstream's left column, comes with the
-     notification daemon; the box "messages" is where it goes. -->
+     notification daemon; the box "messages" is where it goes. Under the
+     calendar, the providers' entries (decision 0262): the world clocks and
+     the weather, as upstream's World Clocks and Weather sections. -->
 <interface domain="atomos-shell">
   <template class="AtomosShellDateMenu" parent="GtkBox">
     <property name="orientation">horizontal</property>
@@ -165,6 +167,23 @@
                 </child>
               </object>
             </child>
+          </object>
+        </child>
+        <child>
+          <object class="GtkListBox" id="entries">
+            <property name="selection-mode">none</property>
+            <binding name="visible">
+              <lookup name="has-date-entries" type="AtomosShellProvided">
+                <lookup name="provided">AtomosShellDateMenu</lookup>
+              </lookup>
+            </binding>
+            <accessibility>
+              <property name="label" translatable="yes">World Clocks and Weather</property>
+            </accessibility>
+            <style>
+              <class name="datemenu-entries"/>
+              <class name="boxed-list"/>
+            </style>
           </object>
         </child>
       </object>

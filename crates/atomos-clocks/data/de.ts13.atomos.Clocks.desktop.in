@@ -13,4 +13,5 @@ Type=Application
 StartupNotify=true
 Categories=GTK;Utility;Clock;
 X-GNOME-UsesNotifications=true
+Implements=de.ts13.atomos.Shell.LiveItems1;de.ts13.atomos.Shell.DateMenu1;
 X-Purism-FormFactor=Workstation;Mobile;

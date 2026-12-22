@@ -543,8 +543,21 @@ Dropped:
 | The indexer (TinySPARQL, localsearch): full-text search, Search Everywhere, the search filter popover, Recent by the indexer | the row: no indexer; search is the folder's own crawler |
 | Tags beyond the star | the row: no tags |
 | Extensions (`libnautilus-extension`, Python, scripts) | the row: no extensions; an app runs no plug-in (§3) |
-| `org.freedesktop.FileManager1`, `org.gnome.Nautilus.FileOperations2`, the Shell search provider | R14.2's GDBus amendment is pending; no client of them on the atomos Desktop yet |
+| `org.freedesktop.FileManager1`, `org.gnome.Nautilus.FileOperations2` | R14.2's GDBus amendment is pending; no client of them on the atomos Desktop yet |
 | The file chooser portal's back end | the desktop's portal is another row's |
+
+The Shell search provider (`src/nautilus-shell-search-provider.c`) is
+ported (decision 0262, `src/search_provider.rs`):
+`org.gnome.Shell.SearchProvider2` at the application's path, declared by
+the desktop entry's `Implements=`; the person's files beneath the home
+folder by name through Files's own search (the simple engine's port),
+hidden ones passed over, within 400 ms and 64 results, the most relevant
+first; a result its file's URI, read back strictly; its meta its name, its
+folder with the home written `~` and its type's icon; a file activated
+opens in its type's app by D-Bus activation, a folder in Files, and
+`LaunchSearch` opens a window of the home folder searching for the terms.
+Upstream searched through Tracker's index as well; the central search's
+names index takes that place once it is Files's engine (M22.54).
 | The autorun helper (`nautilus-autorun-software`) | runs programs from media |
 | Running a program by activation, "Run as a Program" | F3, D13 |
 | `--quit`, `--select`, `--new-window`, the hidden options | §5 |

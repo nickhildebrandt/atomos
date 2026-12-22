@@ -1,14 +1,16 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! The application: what the Weather is, its command line, its actions
-//! `show-place` and `show-search`, its search provider, and the window
+//! `show-place` and `show-search`, its search provider and its date-menu
+//! entry, and the window
 //! (GNOME Weather 50.0's `src/app/application.ts` and `src/app/main.ts`).
 //!
 //! The application is unique, as upstream: a second launch shows the
 //! window of the first. It is D-Bus-activatable (its desktop entry's
 //! `DBusActivatable`, its `.service` file): the shell starts it with
-//! `--gapplication-service` to ask its search provider, which it serves
-//! itself (decision 0206 point 8) where upstream ran a second process. A
+//! `--gapplication-service` to ask its search provider and its date-menu
+//! entry, which it serves itself at its own path (decision 0206 point 8,
+//! decision 0262) where upstream ran a second process. A
 //! service-only instance holds itself while it answers a call and ends
 //! [`INACTIVITY`] after the last, as `GApplication`'s inactivity timeout
 //! ends it. The settings are opened before anything else, so that a missing
@@ -27,6 +29,7 @@ use atomos_journal::Priority;
 use atomos_weather_model::search::Found;
 
 use crate::clock::Clock;
+use crate::date_menu;
 use crate::forecasts::Service;
 use crate::keys;
 use crate::messages::{self, DOMAIN, translated};
@@ -165,8 +168,17 @@ pub fn application(sources: &Sources) -> adw::Application {
             started(resources::register());
             // The object is served as long as the connection lasts: nothing
             // unregisters it.
+            let connection = application.dbus_connection();
             let _ = search_provider::registered(
-                application.dbus_connection().as_ref(),
+                connection.as_ref(),
+                application,
+                &sources,
+                search_provider::Places::system(),
+            );
+            // The entry lives as long as the application: the handlers
+            // that work it out again hold it.
+            let _ = date_menu::registered(
+                connection.as_ref(),
                 application,
                 &sources,
                 search_provider::Places::system(),

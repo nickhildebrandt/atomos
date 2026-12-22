@@ -16,6 +16,9 @@ msgstr "Luna precedentă"
 msgid "Next month"
 msgstr "Luna următoare"
 
+msgid "World Clocks and Weather"
+msgstr ""
+
 msgid "Overview"
 msgstr "Prezentare generală"
 
@@ -27,6 +30,9 @@ msgstr "Ferestre"
 
 msgid "Search"
 msgstr "Caută"
+
+msgid "Search Results of the Apps"
+msgstr ""
 
 msgid "No results"
 msgstr "Niciun rezultat"
@@ -41,6 +47,9 @@ msgstr "Bara de sus"
 #. in your language, you can use the word for "Overview".
 msgid "Activities"
 msgstr "Activități"
+
+msgid "Live Items"
+msgstr ""
 
 #. Translators: This is the time format with full date
 #. plus day used in 24-hour mode. Please keep the under-

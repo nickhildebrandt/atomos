@@ -93,10 +93,10 @@ carrying their own.
   `data/style.css`, the dark and high-contrast rules under the window's
   `dark` and `high-contrast` classes.
 - `data/org.gnome.Weather.gschema.xml`, `data/org.gnome.Weather.desktop.in.in`,
-  `data/org.gnome.Weather.metainfo.xml.in.in`,
-  `data/org.gnome.Weather.search-provider.ini.in` and
+  `data/org.gnome.Weather.metainfo.xml.in.in` and
   `data/org.gnome.Weather.service.in` -> the files of `data/` named
-  `de.ts13.atomos.Weather.*`.
+  `de.ts13.atomos.Weather.*`; `data/org.gnome.Weather.search-provider.ini.in`
+  -> the desktop entry's `Implements=` (decision 0262).
 - `data/icons/hicolor/scalable/apps/org.gnome.Weather.svg` and
   `data/icons/hicolor/symbolic/apps/org.gnome.Weather-symbolic.svg` -> the
   app icons under `data/icons/`; the condition pictures and

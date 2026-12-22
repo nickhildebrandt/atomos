@@ -16,6 +16,9 @@ msgstr "Edellinen kuukausi"
 msgid "Next month"
 msgstr "Seuraava kuukausi"
 
+msgid "World Clocks and Weather"
+msgstr ""
+
 msgid "Overview"
 msgstr "Yleisnäkymä"
 
@@ -27,6 +30,9 @@ msgstr "Ikkunat"
 
 msgid "Search"
 msgstr "Haku"
+
+msgid "Search Results of the Apps"
+msgstr ""
 
 msgid "No results"
 msgstr "Ei tuloksia"
@@ -41,6 +47,9 @@ msgstr "Yläpalkki"
 #. in your language, you can use the word for "Overview".
 msgid "Activities"
 msgstr "Toiminnot"
+
+msgid "Live Items"
+msgstr ""
 
 #. Translators: This is the time format with full date
 #. plus day used in 24-hour mode. Please keep the under-
