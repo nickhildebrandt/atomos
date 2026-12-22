@@ -238,11 +238,15 @@ governor is on demand, which is every laptop. It costs throughput, and for a
 smoke run throughput is not the point. For a real campaign, switch the governor
 as AFL suggests.
 
-`cargo xtask ci fuzz` does a 30-second smoke run of the same thing, by name
-only: fuzzing is in no tier ([decision
+`cargo xtask ci fuzz` does a run of the same thing, `ATOMOS_FUZZ_SECONDS`
+long (two minutes unless named), by name only: fuzzing is in no tier ([decision
 0059](../docs/decisions/0059-the-test-strategy.md)). The coverage-guided runs
 happen on the server around the clock, and anything they find becomes a corpus
 entry and a regression test, which then runs in stages 2 and 3.
+
+The gates fuzz nothing: the `replay` stage, in stages 2 and 3, builds every
+target as below and runs it once over every input its corpus holds in the
+index -- an ordinary regression test (`cargo xtask ci replay`).
 
 ## Reproducing a crash
 
@@ -252,8 +256,8 @@ Every target also compiles without AFL, reading one input from stdin:
 cargo run --manifest-path fuzz/Cargo.toml --bin check_machine < fuzz/out/check_machine/crashes/id:000000,...
 ```
 
-That is the form to use under a debugger, and it is why the fuzz stage can
-check that the targets still compile on a machine that has no fuzzer installed.
+That is the form to use under a debugger, and the form the `replay` stage runs
+every committed input in, on a machine that has no fuzzer installed.
 
 ## The corpus is committed
 
@@ -263,9 +267,10 @@ minutes rediscovering that the file begins with `schema:`. The seeds under
 the empty file, and one file per area that reaches a different part of the
 model.
 
-Every seed is run through its target before the smoke run. A seed that already
-crashes would make the run fail for a reason that has nothing to do with the
-commit under test, and the stage would report the wrong thing.
+Every seed is run through its target in every gate (`replay`), and again,
+instrumented and timed, before a campaign. A seed that already crashes would
+make the campaign fail for a reason that has nothing to do with the commit
+under test, and the stage would report the wrong thing.
 
 **A campaign's queue is not committed wholesale.** Thirty seconds already
 produces some fifteen hundred inputs, and `cargo afl cmin` narrows that to
@@ -275,12 +280,16 @@ opens. What gets promoted into `corpus/` is an input that found something: a
 crash, or a genuinely new shape. It gets a name saying what it is, like every
 seed already there.
 
-## What the fuzz stage actually checks
+## What the replay and fuzz stages actually check
 
-Three things, and each was verified by causing it to fail:
+Four things, and each was verified by causing it to fail:
 
-1. the targets still compile, on a machine with no fuzzer installed;
-2. no committed seed crashes its target;
-3. a 30-second instrumented run saves no crash — AFL reports a finding by
+1. the targets still compile, on a machine with no fuzzer installed (`replay`);
+2. every target has a committed corpus, and no committed input crashes its
+   target, takes more than 4 GiB of address space, or runs past 20 s of the
+   processor or 120 s of the clock (`replay`; a target past a bound is not
+   run on its later inputs, and the finding says how many);
+3. every seed runs within its budget in the instrumented program (`fuzz`);
+4. an instrumented run saves no crash (`fuzz`) — AFL reports a finding by
    writing it to disk rather than by failing, so a stage that only looked at
    the exit status would pass with crashes sitting in `out/`.

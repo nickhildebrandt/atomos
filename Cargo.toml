@@ -145,7 +145,8 @@ members = [
     "crates/atomos-dns",
 ]
 # The fuzz targets build with AFL's instrumentation, which the rest of the tree
-# must not inherit. They are a project of their own, built by the fuzz stage.
+# must not inherit. They are a project of their own, built plain by the replay
+# stage in every gate of stages 2 and 3, and instrumented by the fuzz stage.
 exclude = ["fuzz"]
 
 [workspace.package]

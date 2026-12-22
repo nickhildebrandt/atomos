@@ -11,7 +11,7 @@ cargo xtask setup
 
 `cargo xtask setup` installs what the machine lacks: the packages, Vale, the devices' access and the settings through `ci/host-setup.sh`, as root, the one part that needs it, and the programs cargo installs as the person, at the versions pinned below. `cargo xtask setup --check` only says what is missing. `--for` names the stages or groups to set up for -- `--for package` what building and packaging atomos needs, as the README does -- and none, every stage. Every run of `cargo xtask ci` looks first at what its stages need, and starts no job on a machine that lacks any of it. A device only the machine can offer is said by the setup, and the stages that need it do not start without it.
 
-The stages are named as `cargo xtask ci --list` names them, or by a group: `all`, every stage; `compile`, every stage that compiles; `workspace`, those that compile every crate, the atomos Desktop's among them -- clippy, docbuild, affected, mechanism, coverage, fuzz and mutation; `tests`, those that run the crates' tests -- affected, mechanism and coverage.
+The stages are named as `cargo xtask ci --list` names them, or by a group: `all`, every stage; `compile`, every stage that compiles; `workspace`, those that compile every crate, the atomos Desktop's among them -- clippy, docbuild, replay, affected, mechanism, coverage, flakes, fuzz and mutation; `tests`, those that run the crates' tests -- affected, mechanism, coverage and flakes.
 
 ## Debian's packages
 
@@ -98,6 +98,7 @@ The stages are named as `cargo xtask ci --list` names them, or by a group: `all`
 | `qemu-system-x86` | Debian 13's | effect, measurements, readme | the hypervisor every acceptance test starts its machines on (section 15.9) |
 | `dbus-user-session` | Debian 13's | effect, measurements | the person's own bus, over which a run of acceptance tests asks the person's service manager for the scope its control groups are laid in (atomos_ci::control_groups) |
 | `graphviz` | Debian 13's | docbuild, package | dot, which draws the manual's diagrams, in docbuild and in the manual the package carries (decision 0087) |
+| `util-linux` | Debian 13's | replay | prlimit, which ends each fuzz target the replay runs past its bound of the processor (CONTRIBUTING section 7) |
 | `dpkg-dev` | Debian 13's | package | dpkg-shlibdeps, which reads the release package's dependencies from the command line's ELF (decision 0069) |
 | `mmdebstrap` | Debian 13's | package | the new Debian 13 the release package is installed on and lintian runs in (decision 0069) |
 | `xz-utils` | Debian 13's | package | xz, which ci/package-check.sh reads the package's members with (decision 0069) |

@@ -4,12 +4,15 @@
 //! takes, what each needs of the machine, and why it is in the run
 //! (decision 0200).
 //!
-//! A stage is a set of jobs. Until a stage is ported, its one job is the
-//! stage of the shell script, `bash ci/legacy.sh <stage>`, which runs it as
-//! the script always has; the lint stage has a second job, the repository's
-//! rules read from the syntax tree (`atomos-conformance`), in the driver's
-//! own process. Every job of a run is independent of the others, so they
-//! run side by side as far as the machine has room, the cheapest first.
+//! A stage is a set of jobs. Until a stage is ported, its job is the stage
+//! of the shell script, `bash ci/legacy.sh <stage>`, which runs it as the
+//! script always has. Beside it, or in its place, jobs of the driver's own:
+//! the lint stage's repository's rules read from the syntax tree
+//! (`atomos-conformance`), the docbuild stage's doc tests (a cargo the
+//! driver starts itself, [`Work::Cargo`]), and the replay stage's fuzz
+//! targets built and their corpora replayed ([`crate::replay`]). Every job
+//! of a run is independent of the others, so they run side by side as far
+//! as the machine has room, the cheapest first.
 //!
 //! The plan is a pure function of what it is handed -- the same command
 //! line and machine give the same plan, which `--plan` says in a form a
@@ -56,6 +59,16 @@ pub enum Work {
     },
     /// The repository's rules, read from the index by the driver itself.
     Rules,
+    /// cargo, started by the driver with these arguments in the
+    /// repository's root and handed the run's jobserver: it passes where
+    /// cargo ends with status 0, and fails otherwise -- cargo knows no skip.
+    Cargo {
+        /// What cargo is handed.
+        arguments: Vec<String>,
+    },
+    /// Every fuzz target built and run once over every committed input of
+    /// its corpus, by the driver itself ([`crate::replay`]).
+    Replay,
 }
 
 /// What a job needs of the machine while it runs.
@@ -120,6 +133,12 @@ impl Job {
                 format!("bash ci/legacy.sh {} {}", self.stage, arguments.join(" "))
             }
             Work::Rules => "the repository's rules over the index, in the driver".to_owned(),
+            Work::Cargo { arguments } => {
+                format!("cargo {}, started by the driver", arguments.join(" "))
+            }
+            Work::Replay => "every fuzz target built, and run once over each committed input \
+                             of its corpus, in the driver"
+                .to_owned(),
         }
     }
 }
@@ -195,6 +214,14 @@ pub fn need_of(stage: Stage, tier: Tier, machine: &Machine) -> Need {
             build: Some(TARGET),
             ..light
         },
+        // The fuzz workspace built as cargo builds it, into a directory of
+        // its own (crate::replay), the size of a workspace's build; its
+        // targets then run one at a time.
+        Stage::Replay => Need {
+            memory: 8 * GIB,
+            build: Some(crate::replay::BUILD),
+            ..light
+        },
         Stage::Affected | Stage::Mechanism => tests,
         // Built for coverage into a directory of its own, whatever
         // CARGO_TARGET_DIR says (stage_coverage), its breaker's fixture
@@ -226,17 +253,91 @@ pub fn need_of(stage: Stage, tier: Tier, machine: &Machine) -> Need {
         // once, each with its threads, the machine loaded by the others
         // (stage_flakes), as the hunt ran them; fuzzing
         // and the mutants take what they are given, each building in its
-        // own directory: the fuzz workspace's (stage_fuzz), and the copies
-        // cargo-mutants makes under its TMPDIR (stage_mutation).
+        // own directory: the fuzz workspace's, instrumented by AFL
+        // (stage_fuzz), and the copies cargo-mutants makes under its TMPDIR
+        // (stage_mutation).
         Stage::Effect | Stage::Flakes | Stage::Measurements => whole,
         Stage::Fuzz => Need {
-            build: Some("fuzz/target"),
+            build: Some("fuzz/target-afl"),
             ..whole
         },
         Stage::Mutation => Need {
             build: Some("target/mutants-tmp"),
             ..whole
         },
+    }
+}
+
+/// What cargo is asked for the doc tests: those of every crate of the
+/// workspace, its lock held as it is -- a gate never writes it.
+///
+/// Its rule, as the job's failure says it (decision 0279's draft of
+/// classes, until the registry of rules lands): the owner's test kinds of
+/// 2026-12-06, every kind of test for every change, and §7 -- a doc test,
+/// and a `compile_fail` block's proof that a type is not `Send`, are tests
+/// a gate runs; class T, the examples run as tests.
+pub const DOC_TESTS: [&str; 4] = ["test", "--locked", "--doc", "--workspace"];
+
+/// The jobs of `stage` in `tier` on `machine`, each in the run for `why`:
+/// the stage of the shell script, handed `arguments`, until the stage is
+/// ported, and the driver's own jobs beside it or in its place.
+fn jobs_of(
+    stage: Stage,
+    tier: Tier,
+    machine: &Machine,
+    arguments: Vec<String>,
+    why: &str,
+) -> Vec<Job> {
+    let job = |name, work, need| Job {
+        stage,
+        name,
+        work,
+        need,
+        why: why.to_owned(),
+    };
+    let legacy = Work::Legacy { arguments };
+    match stage {
+        Stage::Lint => vec![
+            job("legacy", legacy, need_of(stage, tier, machine)),
+            job(
+                "rules",
+                Work::Rules,
+                Need {
+                    cores: 1,
+                    memory: GIB / 2,
+                    tests: false,
+                    build: None,
+                },
+            ),
+        ],
+        // Every crate's doc tests, the whole workspace in either tier: 50 s
+        // on a build VM from nothing, 10 s built (2026-12-22), so that a
+        // scope would spare less than a minute. rustdoc runs them, outside
+        // the runner of test programs (decision 0144); its programs are
+        // tests, and the tests' turn is one job's.
+        Stage::Docbuild => vec![
+            job("legacy", legacy, need_of(stage, tier, machine)),
+            job(
+                "doctests",
+                Work::Cargo {
+                    arguments: DOC_TESTS.iter().map(|word| (*word).to_owned()).collect(),
+                },
+                Need {
+                    cores: 1,
+                    memory: 8 * GIB,
+                    tests: true,
+                    build: Some(TARGET),
+                },
+            ),
+        ],
+        // The driver's alone: every target built and every corpus
+        // replayed, in either tier -- 3 min 18 s on a loaded build VM from
+        // nothing, 2 min 37 s of it the build (29 s on a quiet one) and
+        // 41 s the 965 inputs of 201 targets (2026-12-22), beside stage 2's
+        // coverage of many minutes; a scope would spare part of the build's
+        // links alone.
+        Stage::Replay => vec![job("corpus", Work::Replay, need_of(stage, tier, machine))],
+        _ => vec![job("legacy", legacy, need_of(stage, tier, machine))],
     }
 }
 
@@ -271,27 +372,7 @@ pub fn plan(asked: &Asked, machine: &Machine) -> Plan {
         } else {
             Vec::new()
         };
-        jobs.push(Job {
-            stage: *stage,
-            name: "legacy",
-            work: Work::Legacy { arguments },
-            need: need_of(*stage, tier, machine),
-            why: why.clone(),
-        });
-        if *stage == Stage::Lint {
-            jobs.push(Job {
-                stage: *stage,
-                name: "rules",
-                work: Work::Rules,
-                need: Need {
-                    cores: 1,
-                    memory: GIB / 2,
-                    tests: false,
-                    build: None,
-                },
-                why,
-            });
-        }
+        jobs.extend(jobs_of(*stage, tier, machine, arguments, &why));
     }
     Plan {
         tier,
@@ -448,7 +529,69 @@ mod tests {
         );
         assert!(planned.whole && !planned.strict);
         assert_eq!(planned.kept, Some(Tier::Commit));
-        assert_eq!(planned.left_out.len(), 14);
+        assert_eq!(planned.left_out.len(), 15);
+    }
+
+    /// Verifies: REQ-CI-8, REQ-CI-9. Technique: equivalence partitioning by
+    /// tier. Oracle: the stage table of CONTRIBUTING §10 -- stages 2 and 3 run
+    /// the doc tests and replay the fuzz targets' corpora, stage 1 neither, and
+    /// the replay is the driver's own, never a stage of the shell script.
+    #[test]
+    fn stages_2_and_3_run_the_doc_tests_and_replay_the_corpora() {
+        let large = machine(64, 128);
+        for tier in [Tier::Feature, Tier::Release] {
+            let planned = plan(
+                &Asked {
+                    tier: Some(tier),
+                    ..Asked::default()
+                },
+                &large,
+            );
+            let job = |id: &str| {
+                planned
+                    .jobs
+                    .iter()
+                    .find(|job| job.id() == id)
+                    .unwrap_or_else(|| panic!("{id} planned in {tier:?}"))
+            };
+            let doctests = job("docbuild/doctests");
+            assert_eq!(
+                doctests.does(),
+                "cargo test --locked --doc --workspace, started by the driver"
+            );
+            assert_eq!(
+                doctests.work,
+                Work::Cargo {
+                    arguments: ["test", "--locked", "--doc", "--workspace"]
+                        .map(str::to_owned)
+                        .to_vec()
+                }
+            );
+            assert!(
+                doctests.need.tests,
+                "rustdoc's test programs take the tests' turn"
+            );
+            assert_eq!(doctests.need.build, Some(TARGET));
+            let replay = job("replay/corpus");
+            assert_eq!(replay.work, Work::Replay);
+            assert_eq!(
+                replay.does(),
+                "every fuzz target built, and run once over each committed input of its corpus, \
+                 in the driver"
+            );
+            assert_eq!(replay.need.build, Some("fuzz/target"));
+            assert!(!replay.need.tests, "its targets run one at a time");
+            // The replay's one job is the driver's.
+            let replays: Vec<String> = planned
+                .jobs
+                .iter()
+                .filter(|job| job.stage == Stage::Replay)
+                .map(super::Job::id)
+                .collect();
+            assert_eq!(replays, ["replay/corpus"]);
+        }
+        let commit = plan(&Asked::default(), &large);
+        assert!(commit.left_out.contains(&Stage::Replay));
     }
 
     #[test]
@@ -542,7 +685,8 @@ mod tests {
         }
         // Directories of their own.
         assert_eq!(build(Stage::Coverage), Some("target/llvm-cov-target"));
-        assert_eq!(build(Stage::Fuzz), Some("fuzz/target"));
+        assert_eq!(build(Stage::Replay), Some("fuzz/target"));
+        assert_eq!(build(Stage::Fuzz), Some("fuzz/target-afl"));
         assert_eq!(build(Stage::Mutation), Some("target/mutants-tmp"));
         // Nothing compiled here.
         for stage in Stage::ALL.into_iter().filter(|stage| !stage.compiles()) {
@@ -591,6 +735,7 @@ mod tests {
         );
         assert!(list.contains("  flakes       release\n"), "{list}");
         assert!(list.contains("  measurements release\n"), "{list}");
+        assert!(list.contains("  replay       feature release\n"), "{list}");
         assert_eq!(list.lines().count(), 1 + Stage::ALL.len());
     }
 

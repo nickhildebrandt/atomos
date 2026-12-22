@@ -3173,8 +3173,19 @@ Two rules govern them, and the second is the one that gets forgotten:
 
 - **Fuzzing** at every parser boundary, with a committed corpus that grows over
   time, on the server around the clock and in none of the three stages
-  (§10); every input that ever crashed a target is replayed in stages 2 and 3
-  as an ordinary regression test. A seed is small: each seed of a target
+  (§10). What stages 2 and 3 do with the targets is replay them, an ordinary
+  regression test and no fuzzing: the `replay` stage builds every target as
+  cargo builds it (`--locked`, the fuzz workspace's own lock) and runs it
+  once, through its standard-input entry point, over every input its corpus
+  holds in the index -- the seeds, and every input that ever crashed it --
+  failing on a crash -- an allocation past 4 GiB of address space
+  (`RLIMIT_AS`) among them -- on an input past 20 s of the processor (the
+  kernel's `RLIMIT_CPU`, both set by `prlimit(1)`) or past 120 s of the
+  clock, on a target without a committed corpus and on a corpus of no
+  target. A target past a bound is run on none of its later inputs, and the
+  finding says how many, so that a loop every input drives it into costs
+  the stage one bound rather than one an input. A seed is
+  small: each seed of a target
   runs in the instrumented program AFL runs within 250 ms of the processor
   -- user and system time, as the kernel accounts the child, never the
   clock -- and waits no longer than that neither on a processor nor for
@@ -3482,7 +3493,7 @@ Full specification: section 23 of
 The `contract` stage fails when a schema field — by its full path — has neither
 a derived expectation nor an argued entry in the unassertable list, and when a
 module is named by no test. The `effect` stage runs the L3 and L4 tests
-themselves, and the `fuzz` stage fails a target that has no
+themselves, and the `replay` stage fails a target that has no
 committed corpus.
 
 ## §7a The test strategy
@@ -4504,7 +4515,8 @@ than after a QEMU boot, and the tiers that run each:
 | `docs` | the documentation's structure: links and heading jumps, unique numbers, every module's page, the warnings catalogue | commit, feature, release |
 | `contract` | the contracts between configuration, modules, plan and documentation | feature, release |
 | `clippy` | clippy, all features, every warning an error | feature, release |
-| `docbuild` | rustdoc without a warning, every documented YAML example, every shown command output | feature, release |
+| `docbuild` | rustdoc without a warning, every documented YAML example, every shown command output; and every crate's doc tests, `cargo test --locked --doc --workspace`, a job the driver starts itself -- rustdoc runs them, outside the runner of test programs (decision 0144), and its `compile_fail` blocks are the proof that a type is not `Send` | feature, release |
+| `replay` | every fuzz target built and run once over every input its committed corpus holds: a crash, an input past 20 s of the processor or 120 s of the clock, a target without a corpus and a corpus of no target fail it (§7); the driver's own job, an ordinary test and no fuzzing | feature, release |
 | `affected` | the tests of the crates a block changed and of those depending on them | feature |
 | `mechanism` | every L1--L2 test | release |
 | `coverage` | §7's coverage; in the release tier with the machines of the tests `ci/coverage-machines.tsv` names, measured inside them | feature, release |
@@ -4514,7 +4526,7 @@ than after a QEMU boot, and the tiers that run each:
 | `readme` | the README's way to atomos followed on a new Debian 13 booted from Debian's cloud image: the source cloned, the host set up, the programs built, the package made and installed with `apt`, every command as the README writes it, and the atomos installed so held to the commit and an example (§8); and on a second new Debian 13, a gate host's slots (§2) made twice by `ci/host-setup.sh --slots 2` and held to its promises (`ci/slots-install.sh`) | release |
 | `outstanding` | what stage 3 asks for and is not built yet, each named as a skip | release |
 | `measurements` | the measurements that ask services outside the host (§5d rule 33): the ignored tests of atomos-cli's acceptance target built with `real-world`, each run with `--ignored` and recorded -- what it printed in the run's log, its time and verdict in the history -- and never failing the stage: a measurement's verdict is no gate's (§7). What is the tree's or the host's fails it: the programs or the target not built, a listing that cannot be read, a run that said nothing of how it came out or whose program passed it over. The programs a release ships are built with the effect stage's command, which after it compiles nothing, so that the release step still finds the bytes the effect stage tested; run alone, the stage needs GTK as the effect stage does ([measurement 0176](docs/measurements/0176-dot-to-the-real-quad9.md)) | release |
-| `fuzz`, `mutation` | in no tier: the server runs them around the clock, by name | -- |
+| `fuzz`, `mutation` | in no tier: the server runs them around the clock, by name -- the fuzz targets' campaigns, and the mutants | -- |
 
 ### The advisory snapshot, a portable job
 
@@ -4771,7 +4783,8 @@ through `ci/test-programs.py record` as its runner, which notes each
 program's arguments, directory and whole environment and starts nothing, and
 a step fails where cargo says it ran a program the runner did not note, or
 doc tests, which rustdoc runs past it, and where its command starts no
-cargo, which would run its tests itself. A crate's binary, which its
+cargo, which would run its tests itself; the doc tests are a job of the
+docbuild stage's own, which the driver starts as cargo itself. A crate's binary, which its
 integration tests start by `CARGO_BIN_EXE_<name>`, is linked to one path by
 every build of the crate, whatever the features its dependencies were
 resolved with -- `-p` and `--workspace` resolve them apart -- so a step
@@ -4856,7 +4869,7 @@ stage repeats the one below it over its own scope.
 | Stage | When, and where | What |
 | --- | --- | --- |
 | **1, commit** | every commit, on the development machine; under a minute the aim, three the hard bound; compiles nothing, so a commit may hold unfinished code | `commit`, `format`, `lint`, `unsafe`, `deps`, a secrets scan, and `docs` for the documentation's structure: every link and heading jump, every module's page, every warning's page, every number unique |
-| **2, feature end** | a finished block, before `develop` moves to it (§9); on the development machine, which boots no virtual machine | stage 1 over the block; the build without a warning, `clippy`, `contract`; the tests of every crate the block changed and of every crate depending on one; coverage of new and changed code to 100 %, but for a named list of lines only a virtual machine reaches; every new module feature's checks for `atomos test`; `docs` built -- rustdoc, the YAML examples, the shown command outputs; every input that ever crashed a fuzz target, as a regression test. No virtual machine, no fuzzing, no mutation |
+| **2, feature end** | a finished block, before `develop` moves to it (§9); on the development machine, which boots no virtual machine | stage 1 over the block; the build without a warning, `clippy`, `contract`; the tests of every crate the block changed and of every crate depending on one; coverage of new and changed code to 100 %, but for a named list of lines only a virtual machine reaches; every new module feature's checks for `atomos test`; `docs` built -- rustdoc, every crate's doc tests, the YAML examples, the shown command outputs; every fuzz target built and run over every committed input of its corpus, every input that ever crashed one among them, as a regression test (`replay`). No virtual machine, no fuzzing, no mutation |
 | **3, release** | continuously against the newest `develop`; every virtual machine on the build VM, the release and the nightly builds on the release VM (`atomos-build4`), signed on the test laptop; one to two days a run; every green run a release candidate, and only a green run published | stages 1 and 2 over the whole code; the acceptance tests in QEMU; a library of example projects, each built and started; `atomos test`'s full arsenal against every image of it, penetration tests and the migration from the last release included; the command line end to end; the performance of atomos and of its images, the release before and the candidate measured in turn; reproducibility on two machines; `flakes`, the tests of what changed since the last release run 42 rounds under varied conditions; `package`, the release's Debian package made of the tested programs, compared with a second compiled anew from another checkout, installed on a new Debian 13 and held to lintian (decision 0069); `readme`, the README's build, package and install followed as written on a new Debian 13 (§8); signed release artefacts with their bill of materials and provenance; the coverage the QEMU runs reach; `measurements`, what asks services outside the host -- the real Quad9 over TLS (measurement 0176) -- run and recorded and never gating; and `outstanding`, which names as a skip each check the stage asks for and is not built yet |
 
 *(Decided 2026-12-20, lands with CI-5: Q-625, question 1.)* The owner
@@ -4956,7 +4969,9 @@ run, and a check nobody runs is a check that does not exist. §11a ranks that fr
 for a reason.
 
 **Fuzzing and mutation: the server, around the clock.** Neither runs in
-any of the three stages, not even briefly. A virtual machine of the owner's
+any of the three stages, not even briefly: what the gates run of the fuzz
+targets is the `replay` stage, their build and their corpora as ordinary
+regression tests. A virtual machine of the owner's
 (the router's, Q-327) runs both for good -- it is permanent, not a
 development aid: each fuzz target in campaigns of hours with its corpus
 carried forward, rebuilt at a new state of `develop`, the changed crates
