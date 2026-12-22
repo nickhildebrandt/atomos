@@ -1,0 +1,41 @@
+// SPDX-License-Identifier: Apache-2.0
+//
+// Journal integrity (manual/src/concepts/journal-integrity.md): where a
+// machine's journal is kept, who reads which part of it, and which copy
+// lies beyond the reach of whoever becomes root on the machine. A dashed
+// node or edge is decided and not built yet: atomos's own sealer (roadmap
+// M4.123).
+
+digraph "Where a machine's journal is kept, and which copy root cannot change" {
+    rankdir=LR;
+    subgraph cluster_machine {
+        label="The machine, with a pool";
+        labelloc=t;
+        class="atomos";
+        programs [label="Every program\nservices, the kernel, each person's"];
+        journald [label="journald\nSeal=no, SplitMode=uid"];
+        system [label="system.journal\nread by administrators (adm)", class="store"];
+        person [label="user-<uid>.journal\nread by that person too", class="store"];
+        root [label="root\nchanges or removes any entry, unseen", class="refused"];
+        shipper [label="atomos-node ship-journal\nreads the files where they lie"];
+        sealer [label="atomos's own sealer\ncheckpoints in atomos-ledger", class="planned"];
+    }
+
+    subgraph cluster_receiver {
+        label="Off the machine";
+        labelloc=t;
+        receiver [label="The project's receiver\nwhat it took stays as it was", class="good"];
+        verify [label="atomos journal verify\nno verdict until the sealer", class="check"];
+    }
+
+    programs -> journald;
+    journald -> system;
+    journald -> person;
+    root -> system [label="unseen"];
+    root -> person [label="unseen"];
+    system -> shipper;
+    person -> shipper;
+    shipper -> receiver [label="mutual TLS"];
+    system -> sealer [class="planned"];
+    sealer -> verify [label="checkpoints,\nthe device's public keys", class="planned"];
+}

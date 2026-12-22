@@ -184,8 +184,6 @@ pools:
 acknowledge:
   - warning: data-without-backup
     because: the page shows the machine alone, without the hub its site would have
-  - warning: unbuilt-journal-sealing
-    because: the journal is sealed once the keyring escrows its key, and is kept unsealed until then
 ```
 
 Realistic: [the office's file server](../../examples/office/files.atomos.yaml).

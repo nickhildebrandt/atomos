@@ -4,6 +4,10 @@
 [Journal]
 # Kept on the pool system, in the dataset mounted here.
 Storage=persistent
+# Kept on a disk, each person's entries are a file they read; administrators read all.
+SplitMode=uid
+# Not sealed: not tamper-evident until atomos seals the journal itself.
+Seal=no
 RuntimeMaxUse=64M
 Compress=yes
 MaxRetentionSec=90d

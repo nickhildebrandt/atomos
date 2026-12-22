@@ -70,8 +70,8 @@ pub const MACHINE_PIDS: &str = "X-AtomosMachinePIDs";
 /// What a unit written for the machine that keeps the baseline says,
 /// positively, where it sees the whole of `/proc` rather than its own
 /// processes (`ProcSubset=pid` lifted): why -- which only an exception
-/// CONTRIBUTING §15 grants is, the browser's (§15.6) and the making of the
-/// journal's key pair (§15.13), and the unit module writes for them alone.
+/// CONTRIBUTING §15 grants is, the browser's (§15.6), and the unit module
+/// writes for it alone.
 /// Read past by systemd, as [`LEAVES_NOTHING`] is, and read by the build's
 /// audit, which refuses every other unit of every image that lifts it
 /// (decision 0099).
