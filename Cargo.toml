@@ -102,6 +102,7 @@ members = [
     "crates/atomos-composition",
     "crates/atomos-location",
     "crates/atomos-peer",
+    "crates/atomos-permissions",
     "crates/atomos-polkit-agent-model",
     "crates/atomos-polkit-agent",
     "crates/atomos-system-monitor-model",

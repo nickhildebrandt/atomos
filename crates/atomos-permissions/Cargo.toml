@@ -1,0 +1,26 @@
+[package]
+name = "atomos-permissions"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The one permission model of atomos (decision 0274): which app, service or program of a person's may have a sensitive resource -- by the person's consent, asked once and remembered, or by the project's grant in the signed image --, in one vocabulary, one table format, one decision and one access history"
+
+[dependencies]
+# A byte of a program's path written as two hexadecimal digits, in
+# systemd's escaped form (§5d rule 28).
+hex = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# An error said with every cause under it (§5d rule 39), as the tests
+# hold a table's errors to.
+atomos-error = { workspace = true }
+# The tables' and the history's readers and the decision held to any input
+# (§7); the afl targets are fuzz/targets/read_permissions_*.rs.
+proptest = { workspace = true }
+
+[lints]
+workspace = true

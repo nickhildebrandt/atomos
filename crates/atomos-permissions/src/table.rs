@@ -1,0 +1,866 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! A table of grants, the one format of the one store (decision 0274): the
+//! project's, which the build writes into the signed image
+//! ([`crate::PROJECT`]), and each person's, which only the permission
+//! service writes, where no process of the person's may ([`crate::STATE`]).
+//!
+//! **The format.** One grant a line, its fields apart by one space:
+//!
+//! ```text
+//! app:org.gnome.Maps location approximate
+//! app:org.gnome.Maps camera denied
+//! app:org.example.Mail secrets allowed app:org.example.Wallet
+//! unit:backup.service location precise
+//! ```
+//!
+//! - the subject, [`crate::subject`];
+//! - the resource, [`crate::resource`];
+//! - the answer: for the location `precise` or `approximate`, for every
+//!   other resource `allowed`, and `denied` for any;
+//! - for a resource per object alone ([`Resource::per_object`]), the
+//!   object: for secrets the subject whose secrets -- an app, a unit or a
+//!   program of the person's --, for a file the document's id, for a
+//!   device the device's.
+//!
+//! Each line ends in a line feed. The lines are in the order of their keys
+//! -- the subject's kind (app, service, unit, program), its name, the
+//! resource in the order [`Resource::ALL`] lists them, the object -- and no
+//! key twice, so that a table has one text and a text read is written
+//! again byte for byte. Nothing else is in it: no comment, no blank line.
+//!
+//! **Who may be granted what, and by whom** ([`Origin`]). The project
+//! grants apps and the image's services, by their identity; it denies
+//! nothing, since what it does not grant a service does not have and an
+//! app is asked for. A person grants and denies apps, the person's own
+//! units and programs, and never a service, which the person's word does
+//! not reach, nor a subject nothing names again -- a unit whose name
+//! systemd made up, an unlinked program ([`Subject::remembered`]) --, which
+//! is asked "only this time" alone.
+//!
+//! "Only this time" is never written: it lasts while the app's instance
+//! runs, in the service's memory ([`crate::once`]).
+
+use std::collections::BTreeMap;
+use std::fmt::{self, Write as _};
+use std::str::FromStr;
+
+use crate::resource::{self, Access, Resource};
+use crate::subject::{self, Kind, Subject};
+
+/// Bytes a table reads at most.
+pub const SIZE: usize = 4 << 20;
+
+/// Bytes of an object's name at most.
+pub const OBJECT: usize = 255;
+
+/// Whose table it is, which says who may be granted what in it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Origin {
+    /// The project's, written by the build into the signed image: grants
+    /// alone, for apps and services.
+    Project,
+    /// A person's, written by the permission service on the person's
+    /// answer: grants and denials, for apps, units and programs.
+    Person,
+}
+
+/// A person's answer, or the project's grant.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Answer {
+    /// The location, precise.
+    Precise,
+    /// The location, coarsened to a city's grid.
+    Approximate,
+    /// Any other resource, whole.
+    Allowed,
+    /// Nothing, and the subject is not asked again.
+    Denied,
+}
+
+/// What a grant is of: who, what, and for a resource per object, which.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Key {
+    subject: Subject,
+    resource: Resource,
+    object: Option<String>,
+}
+
+/// A grant's key or answer that cannot be.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum Refused {
+    /// A resource per object without one.
+    #[error("{0} is granted per object, and none is named")]
+    NoObject(Resource),
+    /// An object for a resource granted whole.
+    #[error("{0} is granted whole, and names no object")]
+    Object(Resource),
+    /// An object whose name cannot be.
+    #[error(
+        "{0:?} is no object: for secrets an app, a unit or a program of the person's, else \
+         letters, digits and `._:@+-`, 255 bytes at most"
+    )]
+    ObjectName(String),
+    /// An answer the resource does not take.
+    #[error("{resource} is never {answer}")]
+    Answer {
+        /// The resource.
+        resource: Resource,
+        /// The answer it does not take.
+        answer: Answer,
+    },
+    /// A subject whose table it may not be in.
+    #[error("{subject} is granted nothing in {origin}")]
+    Subject {
+        /// The subject.
+        subject: Subject,
+        /// Whose table.
+        origin: Origin,
+    },
+    /// A subject nothing names again -- a unit whose name systemd made up,
+    /// an unlinked program --, in a person's table.
+    #[error("{0} is named by nothing that names it again, and is asked only this time: never kept")]
+    Unremembered(Subject),
+    /// A denial in the project's table.
+    #[error("{origin} grants, and denies nothing: what it does not grant is asked for")]
+    Denial {
+        /// Whose table.
+        origin: Origin,
+    },
+}
+
+/// A table that does not read.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum Error {
+    /// Larger than [`SIZE`].
+    #[error("the table is {0} bytes, more than the {SIZE} it may be")]
+    Size(usize),
+    /// Not UTF-8.
+    #[error("the table is not UTF-8")]
+    Encoding,
+    /// The last line without its line feed.
+    #[error("the last line ends without a line feed")]
+    Unterminated,
+    /// A line of too few or too many fields.
+    #[error("line {line}: {fields} fields, where a grant has three, or four with its object")]
+    Fields {
+        /// The line, from 1.
+        line: usize,
+        /// How many it has.
+        fields: usize,
+    },
+    /// A subject that does not read.
+    #[error("line {line}")]
+    Subject {
+        /// The line, from 1.
+        line: usize,
+        /// Why.
+        #[source]
+        source: subject::Error,
+    },
+    /// A resource that does not read.
+    #[error("line {line}")]
+    Resource {
+        /// The line, from 1.
+        line: usize,
+        /// Why.
+        #[source]
+        source: resource::Unknown,
+    },
+    /// An answer that does not read.
+    #[error("line {line}: {word:?} is no answer: precise, approximate, allowed or denied")]
+    Answer {
+        /// The line, from 1.
+        line: usize,
+        /// The word.
+        word: String,
+    },
+    /// A grant that cannot be.
+    #[error("line {line}")]
+    Refused {
+        /// The line, from 1.
+        line: usize,
+        /// Why.
+        #[source]
+        source: Refused,
+    },
+    /// A key out of order, or twice.
+    #[error("line {line}: {key} comes after the line before it, and only once")]
+    Order {
+        /// The line, from 1.
+        line: usize,
+        /// The key.
+        key: Key,
+    },
+}
+
+/// A table of grants.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Table {
+    origin: Origin,
+    grants: BTreeMap<Key, Answer>,
+}
+
+impl Origin {
+    /// Whether `subject` may be granted anything in its table.
+    #[must_use]
+    pub fn takes(self, subject: &Subject) -> bool {
+        match self {
+            Self::Project => matches!(subject.kind(), Kind::App | Kind::Service),
+            Self::Person => subject.kind() != Kind::Service,
+        }
+    }
+}
+
+impl fmt::Display for Origin {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(match self {
+            Self::Project => "the project's table",
+            Self::Person => "a person's table",
+        })
+    }
+}
+
+impl Answer {
+    /// Every answer.
+    pub const ALL: [Self; 4] = [
+        Self::Precise,
+        Self::Approximate,
+        Self::Allowed,
+        Self::Denied,
+    ];
+
+    /// The word the table writes it with.
+    #[must_use]
+    pub fn word(self) -> &'static str {
+        match self {
+            Self::Precise => "precise",
+            Self::Approximate => "approximate",
+            Self::Allowed => "allowed",
+            Self::Denied => "denied",
+        }
+    }
+
+    /// What it gives: nothing for a denial.
+    #[must_use]
+    pub fn access(self) -> Option<Access> {
+        match self {
+            Self::Precise | Self::Allowed => Some(Access::Whole),
+            Self::Approximate => Some(Access::Approximate),
+            Self::Denied => None,
+        }
+    }
+
+    /// The answer that gives `access` of `resource`.
+    #[must_use]
+    pub fn giving(resource: Resource, access: Access) -> Self {
+        match (resource.coarsens(), access) {
+            (true, Access::Whole) => Self::Precise,
+            (true, Access::Approximate) => Self::Approximate,
+            (false, _) => Self::Allowed,
+        }
+    }
+
+    /// Whether `resource` takes it: the location is precise, approximate
+    /// or denied, every other resource allowed or denied.
+    #[must_use]
+    pub fn fits(self, resource: Resource) -> bool {
+        match self {
+            Self::Precise | Self::Approximate => resource.coarsens(),
+            Self::Allowed => !resource.coarsens(),
+            Self::Denied => true,
+        }
+    }
+}
+
+impl fmt::Display for Answer {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(self.word())
+    }
+}
+
+impl Key {
+    /// The key of a grant of `resource` to `subject`, of `object` where the
+    /// resource is granted per object.
+    ///
+    /// # Errors
+    ///
+    /// [`Refused`] for an object missing, an object where the resource has
+    /// none, and an object's name that cannot be.
+    pub fn new(
+        subject: Subject,
+        resource: Resource,
+        object: Option<String>,
+    ) -> Result<Self, Refused> {
+        match (&object, resource.per_object()) {
+            (None, true) => return Err(Refused::NoObject(resource)),
+            (Some(_), false) => return Err(Refused::Object(resource)),
+            (Some(name), true) if !is_object(resource, name) => {
+                return Err(Refused::ObjectName(name.clone()));
+            }
+            _ => {}
+        }
+        Ok(Self {
+            subject,
+            resource,
+            object,
+        })
+    }
+
+    /// Who.
+    #[must_use]
+    pub fn subject(&self) -> &Subject {
+        &self.subject
+    }
+
+    /// What.
+    #[must_use]
+    pub fn resource(&self) -> Resource {
+        self.resource
+    }
+
+    /// Which, for a resource per object.
+    #[must_use]
+    pub fn object(&self) -> Option<&str> {
+        self.object.as_deref()
+    }
+}
+
+impl fmt::Display for Key {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match &self.object {
+            Some(object) => write!(formatter, "{} {} of {object}", self.subject, self.resource),
+            None => write!(formatter, "{} {}", self.subject, self.resource),
+        }
+    }
+}
+
+impl Table {
+    /// An empty table of `origin`.
+    #[must_use]
+    pub fn new(origin: Origin) -> Self {
+        Self {
+            origin,
+            grants: BTreeMap::new(),
+        }
+    }
+
+    /// Reads `input` as a table of `origin`.
+    ///
+    /// # Errors
+    ///
+    /// [`Error`] for anything but a table in its one form, every grant one
+    /// `origin` may hold.
+    pub fn read(input: &[u8], origin: Origin) -> Result<Self, Error> {
+        if input.len() > SIZE {
+            return Err(Error::Size(input.len()));
+        }
+        let text = std::str::from_utf8(input).map_err(|_| Error::Encoding)?;
+        let body = match text.strip_suffix('\n') {
+            Some(body) => body,
+            None if text.is_empty() => return Ok(Self::new(origin)),
+            None => return Err(Error::Unterminated),
+        };
+        let mut table = Self::new(origin);
+        let mut last: Option<Key> = None;
+        for (index, text) in body.split('\n').enumerate() {
+            let line = index + 1;
+            let (key, answer) = grant(line, text)?;
+            if last.as_ref().is_some_and(|last| *last >= key) {
+                return Err(Error::Order { line, key });
+            }
+            table
+                .set(key.clone(), answer)
+                .map_err(|source| Error::Refused { line, source })?;
+            last = Some(key);
+        }
+        Ok(table)
+    }
+
+    /// Its one text, which [`Table::read`] reads back as itself.
+    #[must_use]
+    pub fn written(&self) -> String {
+        let mut text = String::new();
+        for (key, answer) in &self.grants {
+            let _ = write!(text, "{} {} {answer}", key.subject, key.resource);
+            if let Some(object) = &key.object {
+                let _ = write!(text, " {object}");
+            }
+            text.push('\n');
+        }
+        text
+    }
+
+    /// Whose table it is.
+    #[must_use]
+    pub fn origin(&self) -> Origin {
+        self.origin
+    }
+
+    /// The answer it holds for `key`, if any.
+    #[must_use]
+    pub fn answer(&self, key: &Key) -> Option<Answer> {
+        self.grants.get(key).copied()
+    }
+
+    /// Holds `answer` for `key`, in place of any before.
+    ///
+    /// # Errors
+    ///
+    /// [`Refused`] for an answer the resource does not take, a subject the
+    /// table's origin grants nothing, and a denial in the project's.
+    pub fn set(&mut self, key: Key, answer: Answer) -> Result<(), Refused> {
+        if !answer.fits(key.resource) {
+            return Err(Refused::Answer {
+                resource: key.resource,
+                answer,
+            });
+        }
+        if !self.origin.takes(&key.subject) {
+            return Err(Refused::Subject {
+                subject: key.subject,
+                origin: self.origin,
+            });
+        }
+        if self.origin == Origin::Person && !key.subject.remembered() {
+            return Err(Refused::Unremembered(key.subject));
+        }
+        if self.origin == Origin::Project && answer == Answer::Denied {
+            return Err(Refused::Denial {
+                origin: self.origin,
+            });
+        }
+        self.grants.insert(key, answer);
+        Ok(())
+    }
+
+    /// Forgets the answer for `key`, so that the subject is asked again;
+    /// the answer it held, if any.
+    pub fn remove(&mut self, key: &Key) -> Option<Answer> {
+        self.grants.remove(key)
+    }
+
+    /// Forgets every answer for `subject` -- an app taken off the machine
+    /// --; how many it held.
+    pub fn forget(&mut self, subject: &Subject) -> usize {
+        let before = self.grants.len();
+        self.grants.retain(|key, _| key.subject != *subject);
+        before - self.grants.len()
+    }
+
+    /// Every grant, in the table's order.
+    pub fn grants(&self) -> impl Iterator<Item = (&Key, Answer)> {
+        self.grants.iter().map(|(key, answer)| (key, *answer))
+    }
+
+    /// The grants of `subject`: its privacy page.
+    pub fn of<'a>(&'a self, subject: &'a Subject) -> impl Iterator<Item = (&'a Key, Answer)> {
+        self.grants()
+            .filter(move |(key, _)| key.subject == *subject)
+    }
+
+    /// The grants of `resource`: the resource's privacy page.
+    pub fn for_resource(&self, resource: Resource) -> impl Iterator<Item = (&Key, Answer)> {
+        self.grants()
+            .filter(move |(key, _)| key.resource == resource)
+    }
+
+    /// How many grants it holds.
+    #[must_use]
+    pub fn len(&self) -> usize {
+        self.grants.len()
+    }
+
+    /// Whether it holds none.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.grants.is_empty()
+    }
+}
+
+/// Reads line `line`, `text`, as a grant: its key and answer.
+fn grant(line: usize, text: &str) -> Result<(Key, Answer), Error> {
+    let fields: Vec<&str> = text.split(' ').collect();
+    let (subject, resource, answer, object) = match fields[..] {
+        [subject, resource, answer] => (subject, resource, answer, None),
+        [subject, resource, answer, object] => (subject, resource, answer, Some(object)),
+        _ => {
+            return Err(Error::Fields {
+                line,
+                fields: fields.len(),
+            });
+        }
+    };
+    let subject = Subject::from_str(subject).map_err(|source| Error::Subject { line, source })?;
+    let resource =
+        Resource::from_str(resource).map_err(|source| Error::Resource { line, source })?;
+    let answer = Answer::ALL
+        .into_iter()
+        .find(|known| known.word() == answer)
+        .ok_or_else(|| Error::Answer {
+            line,
+            word: answer.to_owned(),
+        })?;
+    let key = Key::new(subject, resource, object.map(str::to_owned))
+        .map_err(|source| Error::Refused { line, source })?;
+    Ok((key, answer))
+}
+
+/// Whether `name` may name an object of `resource`: for secrets a subject
+/// a person's table may hold, else 1 to [`OBJECT`] bytes of ASCII letters,
+/// digits and `._:@+-`.
+fn is_object(resource: Resource, name: &str) -> bool {
+    if resource == Resource::Secrets {
+        return Subject::from_str(name)
+            .is_ok_and(|owner| Origin::Person.takes(&owner) && owner.remembered());
+    }
+    !name.is_empty()
+        && name.len() <= OBJECT
+        && name
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || b"._:@+-".contains(&byte))
+}
+
+#[cfg(test)]
+mod tests {
+    use std::str::FromStr as _;
+
+    use super::{Answer, Error, Key, Origin, Refused, SIZE, Table};
+    use crate::resource::{Access, Resource};
+    use crate::subject::Subject;
+
+    fn subject(text: &str) -> Subject {
+        Subject::from_str(text).unwrap()
+    }
+
+    fn key(text: &str, resource: Resource) -> Key {
+        Key::new(subject(text), resource, None).unwrap()
+    }
+
+    const PERSON: &str = "app:org.example.Mail secrets allowed app:org.example.Wallet\n\
+                          app:org.gnome.Maps location approximate\n\
+                          app:org.gnome.Maps camera denied\n\
+                          unit:backup.service location precise\n\
+                          program:/usr/bin/ffmpeg microphone allowed\n";
+
+    #[test]
+    fn a_person_s_table_reads_and_is_written_again_byte_for_byte() {
+        let table = Table::read(PERSON.as_bytes(), Origin::Person).unwrap();
+        assert_eq!(table.len(), 5);
+        assert_eq!(table.written(), PERSON);
+        assert_eq!(
+            table.answer(&key("app:org.gnome.Maps", Resource::Location)),
+            Some(Answer::Approximate)
+        );
+        assert_eq!(
+            table.answer(&key("app:org.gnome.Maps", Resource::Microphone)),
+            None
+        );
+    }
+
+    #[test]
+    fn an_empty_input_is_an_empty_table() {
+        let table = Table::read(b"", Origin::Project).unwrap();
+        assert!(table.is_empty());
+        assert_eq!(table.origin(), Origin::Project);
+        assert_eq!(table.written(), "");
+    }
+
+    #[test]
+    fn a_table_that_is_too_large_is_refused_unread() {
+        let input = vec![b'x'; SIZE + 1];
+        assert_eq!(
+            Table::read(&input, Origin::Person),
+            Err(Error::Size(SIZE + 1))
+        );
+    }
+
+    #[test]
+    fn a_table_s_form_is_its_one_form() {
+        for (input, expected) in [
+            (&b"\xff\n"[..], Error::Encoding),
+            (b"app:a.b camera allowed", Error::Unterminated),
+            (b"\n", Error::Fields { line: 1, fields: 1 }),
+            (
+                b"app:a.b  camera allowed\n",
+                Error::Resource {
+                    line: 1,
+                    source: crate::resource::Unknown(String::new()),
+                },
+            ),
+            (
+                b"app:a.b camera allowed x y\n",
+                Error::Fields { line: 1, fields: 5 },
+            ),
+            (
+                b"app:a.b camera allowed\r\n",
+                Error::Answer {
+                    line: 1,
+                    word: "allowed\r".to_owned(),
+                },
+            ),
+        ] {
+            assert_eq!(Table::read(input, Origin::Person), Err(expected));
+        }
+    }
+
+    #[test]
+    fn a_line_s_error_names_the_line_and_its_cause() {
+        let input = b"app:a.b camera allowed\napp:a camera allowed\n";
+        let error = Table::read(input, Origin::Person).unwrap_err();
+        assert!(matches!(error, Error::Subject { line: 2, .. }));
+        assert_eq!(
+            atomos_error::said(&error),
+            "line 2: \"a\" is no app's id: two or more elements of letters, digits, `_` and \
+             `-`, joined by dots, none beginning with a digit, 255 bytes at most"
+        );
+        let error = Table::read(b"app:a.b contacts allowed\n", Origin::Person).unwrap_err();
+        assert!(matches!(error, Error::Resource { line: 1, .. }));
+        assert_eq!(
+            Table::read(b"app:a.b camera yes\n", Origin::Person),
+            Err(Error::Answer {
+                line: 1,
+                word: "yes".to_owned()
+            })
+        );
+    }
+
+    #[test]
+    fn keys_are_in_order_and_once() {
+        let twice = b"app:a.b camera allowed\napp:a.b camera denied\n";
+        assert_eq!(
+            Table::read(twice, Origin::Person),
+            Err(Error::Order {
+                line: 2,
+                key: key("app:a.b", Resource::Camera)
+            })
+        );
+        assert_eq!(
+            Table::read(twice, Origin::Person).unwrap_err().to_string(),
+            "line 2: app:a.b camera comes after the line before it, and only once"
+        );
+        let reversed = b"unit:a.service camera allowed\napp:a.b camera allowed\n";
+        assert!(matches!(
+            Table::read(reversed, Origin::Person),
+            Err(Error::Order { line: 2, .. })
+        ));
+        let resources = b"app:a.b camera allowed\napp:a.b location precise\n";
+        assert!(matches!(
+            Table::read(resources, Origin::Person),
+            Err(Error::Order { line: 2, .. })
+        ));
+    }
+
+    #[test]
+    fn a_resource_per_object_names_one_and_no_other_does() {
+        assert_eq!(
+            Table::read(b"app:a.b secrets allowed\n", Origin::Person),
+            Err(Error::Refused {
+                line: 1,
+                source: Refused::NoObject(Resource::Secrets)
+            })
+        );
+        assert_eq!(
+            Table::read(b"app:a.b camera allowed c.d\n", Origin::Person),
+            Err(Error::Refused {
+                line: 1,
+                source: Refused::Object(Resource::Camera)
+            })
+        );
+        assert_eq!(
+            Table::read(b"app:a.b secrets allowed wallet\n", Origin::Person),
+            Err(Error::Refused {
+                line: 1,
+                source: Refused::ObjectName("wallet".to_owned())
+            })
+        );
+        assert!(Table::read(b"app:a.b devices allowed usb:1d6b:0002\n", Origin::Person).is_ok());
+        assert!(Table::read(b"app:a.b files allowed d/1\n", Origin::Person).is_err());
+        let longest = format!("app:a.b files allowed {}\n", "f".repeat(255));
+        assert!(Table::read(longest.as_bytes(), Origin::Person).is_ok());
+        let longer = format!("app:a.b files allowed {}\n", "f".repeat(256));
+        assert!(Table::read(longer.as_bytes(), Origin::Person).is_err());
+    }
+
+    #[test]
+    fn secrets_are_named_by_an_owner_a_person_s_table_may_hold() {
+        for owner in ["app:c.d", "unit:vault.service", "program:/usr/bin/pass"] {
+            let line = format!("app:a.b secrets allowed {owner}\n");
+            assert!(
+                Table::read(line.as_bytes(), Origin::Person).is_ok(),
+                "{owner}"
+            );
+        }
+        for owner in ["service:a.service", "unit:run-u1.service", "c.d"] {
+            let line = format!("app:a.b secrets allowed {owner}\n");
+            assert_eq!(
+                Table::read(line.as_bytes(), Origin::Person),
+                Err(Error::Refused {
+                    line: 1,
+                    source: Refused::ObjectName(owner.to_owned())
+                })
+            );
+        }
+    }
+
+    #[test]
+    fn a_subject_nothing_names_again_is_never_kept() {
+        let error =
+            Table::read(b"unit:run-u42.service camera allowed\n", Origin::Person).unwrap_err();
+        assert_eq!(
+            atomos_error::said(&error),
+            "line 1: unit:run-u42.service is named by nothing that names it again, and is asked \
+             only this time: never kept"
+        );
+        let unlinked = b"unlinked:/usr/bin/rec\\x20(deleted) microphone allowed\n";
+        assert!(matches!(
+            Table::read(unlinked, Origin::Person),
+            Err(Error::Refused {
+                source: Refused::Unremembered(_),
+                ..
+            })
+        ));
+    }
+
+    #[test]
+    fn a_program_at_any_path_is_kept_in_its_escaped_form() {
+        let text = "program:/home/ana/T\\xc3\\xa9l\\xc3\\xa9chargements/rec microphone allowed\n";
+        let table = Table::read(text.as_bytes(), Origin::Person).unwrap();
+        assert_eq!(table.written(), text);
+        let program =
+            Subject::executable("/home/ana/T\u{e9}l\u{e9}chargements/rec".as_bytes()).unwrap();
+        let key = Key::new(program, Resource::Microphone, None).unwrap();
+        assert_eq!(table.answer(&key), Some(Answer::Allowed));
+    }
+
+    #[test]
+    fn the_location_alone_is_precise_or_approximate() {
+        assert_eq!(
+            Table::read(b"app:a.b location allowed\n", Origin::Person),
+            Err(Error::Refused {
+                line: 1,
+                source: Refused::Answer {
+                    resource: Resource::Location,
+                    answer: Answer::Allowed
+                }
+            })
+        );
+        assert!(Table::read(b"app:a.b camera approximate\n", Origin::Person).is_err());
+        assert!(Table::read(b"app:a.b camera precise\n", Origin::Person).is_err());
+        assert!(Table::read(b"app:a.b location denied\n", Origin::Person).is_ok());
+    }
+
+    #[test]
+    fn a_person_grants_no_service() {
+        let error =
+            Table::read(b"service:a.service location precise\n", Origin::Person).unwrap_err();
+        assert_eq!(
+            error,
+            Error::Refused {
+                line: 1,
+                source: Refused::Subject {
+                    subject: subject("service:a.service"),
+                    origin: Origin::Person
+                }
+            }
+        );
+        assert_eq!(
+            atomos_error::said(&error),
+            "line 1: service:a.service is granted nothing in a person's table"
+        );
+    }
+
+    #[test]
+    fn the_project_grants_apps_and_services_alone_and_denies_nothing() {
+        let project = "app:org.gnome.Weather location approximate\n\
+                       service:atomos-forecasts.service location precise\n";
+        assert_eq!(
+            Table::read(project.as_bytes(), Origin::Project)
+                .unwrap()
+                .written(),
+            project
+        );
+        for consent in [
+            "unit:a.service camera allowed\n",
+            "program:/a camera allowed\n",
+        ] {
+            assert!(matches!(
+                Table::read(consent.as_bytes(), Origin::Project),
+                Err(Error::Refused {
+                    source: Refused::Subject { .. },
+                    ..
+                })
+            ));
+        }
+        let error = Table::read(b"app:a.b camera denied\n", Origin::Project).unwrap_err();
+        assert_eq!(
+            atomos_error::said(&error),
+            "line 1: the project's table grants, and denies nothing: what it does not grant \
+             is asked for"
+        );
+    }
+
+    #[test]
+    fn an_answer_set_replaces_the_one_before_and_removed_is_asked_again() {
+        let mut table = Table::new(Origin::Person);
+        let maps = key("app:org.gnome.Maps", Resource::Location);
+        table.set(maps.clone(), Answer::Precise).unwrap();
+        table.set(maps.clone(), Answer::Approximate).unwrap();
+        assert_eq!(table.answer(&maps), Some(Answer::Approximate));
+        assert_eq!(table.remove(&maps), Some(Answer::Approximate));
+        assert_eq!(table.remove(&maps), None);
+        assert!(table.is_empty());
+    }
+
+    #[test]
+    fn an_app_taken_off_is_forgotten_whole() {
+        let mut table = Table::read(PERSON.as_bytes(), Origin::Person).unwrap();
+        assert_eq!(table.forget(&subject("app:org.gnome.Maps")), 2);
+        assert_eq!(table.forget(&subject("app:org.gnome.Maps")), 0);
+        assert_eq!(table.len(), 3);
+    }
+
+    #[test]
+    fn a_privacy_page_lists_a_subject_s_or_a_resource_s_grants() {
+        let table = Table::read(PERSON.as_bytes(), Origin::Person).unwrap();
+        let maps = subject("app:org.gnome.Maps");
+        let of_maps: Vec<(Resource, Answer)> = table
+            .of(&maps)
+            .map(|(key, answer)| (key.resource(), answer))
+            .collect();
+        assert_eq!(
+            of_maps,
+            [
+                (Resource::Location, Answer::Approximate),
+                (Resource::Camera, Answer::Denied)
+            ]
+        );
+        let located: Vec<String> = table
+            .for_resource(Resource::Location)
+            .map(|(key, _)| key.subject().to_string())
+            .collect();
+        assert_eq!(located, ["app:org.gnome.Maps", "unit:backup.service"]);
+        let secrets = table.for_resource(Resource::Secrets).next().unwrap().0;
+        assert_eq!(secrets.object(), Some("app:org.example.Wallet"));
+        assert_eq!(
+            secrets.to_string(),
+            "app:org.example.Mail secrets of app:org.example.Wallet"
+        );
+    }
+
+    #[test]
+    fn an_answer_gives_what_its_word_says() {
+        assert_eq!(Answer::Precise.access(), Some(Access::Whole));
+        assert_eq!(Answer::Allowed.access(), Some(Access::Whole));
+        assert_eq!(Answer::Approximate.access(), Some(Access::Approximate));
+        assert_eq!(Answer::Denied.access(), None);
+        for resource in Resource::ALL {
+            for access in [Access::Approximate, Access::Whole] {
+                let answer = Answer::giving(resource, access);
+                assert!(answer.fits(resource));
+                let given = answer.access().unwrap();
+                assert!(given == access || !resource.coarsens());
+            }
+        }
+    }
+}

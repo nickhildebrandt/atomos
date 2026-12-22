@@ -840,6 +840,7 @@ can test.
 | `atomos-varlink` | Varlink, synchronous (decision 0136): its messages read and written, a connection over a Unix stream socket that passes descriptors beside its messages, a client that waits by its deadline, and the service interface every Varlink service answers |
 | `atomos-location` | The location service of the atomos Desktop (decision 0201): where the machine is, for the applications a person granted it precisely or approximately, measured from the access points around or the public address, never taken from the project's site -- a coarsened position for an approximate grant, and access points sent only for a precise one |
 | `atomos-peer` | A caller named and judged by its pidfd (decision 0216): the process at the other end of a Unix socket and the user it connected as, the unit of the system's or a logged-in person's own manager it runs in, the logind session it is in, each still there once judged -- the one way every service names and judges who connected |
+| `atomos-permissions` | The one permission model of atomos (decision 0274): which app, service or program of a person's may have a sensitive resource -- by the person's consent, asked once and remembered, or by the project's grant in the signed image --, in one vocabulary, one table format, one decision and one access history |
 | `atomos-power` | The power service of atomos (decision 0202): the power profiles written to what the machine's hardware has -- the processor's governor, energy-performance preference and bias, boost and lowest frequency, and the firmware's platform profile -- each value read back; holds by programs, power-saver held at a low battery, and the profiles served over Varlink as org.atomos.Power |
 | `atomos-secret-service` | A person's own Secret Service (decision 0242): the freedesktop Secret Service API's collections, items and sessions, the person's secrets sealed at rest and unlocked with the session, handed out over the session bus only encrypted, plain over a socket of its own, and to confined apps through the Secret portal's back end |
 | `atomos-testd` | Assertion daemon running inside the guest |
@@ -1128,6 +1129,13 @@ inherited from the workspace, each by the crate it is:
   its program is, the configuration says, with the desktop's other
   internal programs (`atomos_config::schema::desktop::WAKE`): it reaches
   an image in the atomos Desktop's bundle.
+- `atomos-permissions` depends on nothing of this project. It is the
+  permission model's one definition -- its resources and subjects, the
+  table of grants and the access history with their readers and writers,
+  and the decision (decision 0274) -- which the build writes the project's
+  grants by, and the permission service and every mediator on the machine
+  decide by: whoever reads a grant inherits nothing through it, and no
+  mediator decides a second way.
 - `atomos-peer` depends on `atomos-syscall`, whose `SO_PEERCRED`,
   `SO_PEERPIDFD` and `poll(2)` name the peer and tell that it is still
   there (decision 0216), and on `atomos-syscall-process`, the error number
@@ -2033,7 +2041,7 @@ only shrinks: four files that read another crate's source as source), and a
     A crate whose modules are its vocabulary has `pub` modules and at its root
     only what `lib.rs` defines: archive, config, confinement, cryptography,
     dns, dyndns, engine, escl, hardware, image, init, keyring, location, mdns,
-    modulekit, modules, oci, peer, portal, pppoe, qemu, scan, scand,
+    modulekit, modules, oci, peer, permissions, portal, pppoe, qemu, scan, scand,
     secret, testkit. A crate with a small surface keeps its modules private behind the root: jinja,
     network-pppoe, output, provider-simulator, settings, template. A crate may
     have a module of each kind -- vault's `authority` is `pub` beside a

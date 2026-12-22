@@ -2056,6 +2056,10 @@ check_dependency_direction() {
         # it says, its version, the poll(2) and timer it waits on, and
         # ext-idle-notify-v1's generated client; nothing from the build side.
         "atomos-settingsd: atomos-dbus atomos-journal atomos-syscall atomos-varlink atomos-version atomos-error atomos-syscall-process atomos-wayland-protocols"
+        # The one permission model (decision 0274): a vocabulary, a table's
+        # format and a decision, which the build and every mediator share;
+        # nothing of this project.
+        "atomos-permissions:"
         # One HTTPS client (Q-237): both sides ask over it, so it depends on
         # nothing of this project but the policy's TLS client.
         "atomos-https: atomos-cryptography atomos-secret"

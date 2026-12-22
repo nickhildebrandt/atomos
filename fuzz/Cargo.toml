@@ -155,6 +155,10 @@ atomos-oci = { path = "../crates/atomos-oci" }
 # where a process runs in a person's service manager, read from its group
 # file (`read_portal_input`, decision 0227).
 atomos-peer = { path = "../crates/atomos-peer" }
+# A table of grants, the project's or a person's, and a person's access
+# history (`read_permissions_table`, `read_permissions_history`, decision
+# 0274).
+atomos-permissions = { path = "../crates/atomos-permissions" }
 # PostgreSQL's protocol as the pooler reads it: a client's first packet
 # (`read_pgwire_startup`), a stream of messages (`read_pgwire_messages`),
 # and SQL lexed and classified (`lex_sql`).
@@ -1161,6 +1165,14 @@ path = "targets/read_location_settings.rs"
 [[bin]]
 name = "read_location_offset"
 path = "targets/read_location_offset.rs"
+
+[[bin]]
+name = "read_permissions_table"
+path = "targets/read_permissions_table.rs"
+
+[[bin]]
+name = "read_permissions_history"
+path = "targets/read_permissions_history.rs"
 
 [[bin]]
 name = "read_proc"

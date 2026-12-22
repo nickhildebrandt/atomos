@@ -1,0 +1,2 @@
+app:org.gnome.Weather location approximate
+service:atomos-forecasts.service location precise

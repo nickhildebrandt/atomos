@@ -1523,6 +1523,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-permissions"
+version = "0.1.0"
+dependencies = [
+ "atomos-error",
+ "hex",
+ "proptest",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-pgwire"
 version = "0.1.0"
 dependencies = [

@@ -505,6 +505,7 @@ dependencies = [
  "atomos-openraster",
  "atomos-password-policy",
  "atomos-peer",
+ "atomos-permissions",
  "atomos-pgwire",
  "atomos-picture",
  "atomos-picture-loader",
@@ -941,6 +942,14 @@ version = "0.1.0"
 dependencies = [
  "atomos-syscall",
  "atomos-syscall-process",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-permissions"
+version = "0.1.0"
+dependencies = [
+ "hex",
  "thiserror",
 ]
 

@@ -287,3 +287,18 @@ tests pass on a build machine.
   trash or as the trash, passed over and never followed.
 - `atomos-peer`'s `placed` with real pidfds, for a live process and for
   one that ended.
+
+## Amended 2026-12-22: the host is asked for a sensitive resource
+
+"Every other process of the person is the host" stands for the Settings
+and Trash portals. For a sensitive resource the owner's permission model
+([decision 0274](0274-one-permission-model-one-store-two-ways-to-grant.md))
+holds: a host process is a person's own unit or program, granted by the
+person's consent alone, and every portal that asks once asks the one
+permission service, which keeps no table in the person's home (roadmap
+M22.98's store moves to M22.174). The permission service refuses a
+mediator in a unit of the person's own manager, whose group any process of
+the person's may join; which unit the front end takes instead -- a system
+unit with `User=` (R22.51) is recommended -- is the owner's open question
+(0274's question 3, tied to N2), and the compositor's agreement on its
+unit moves with the answer.

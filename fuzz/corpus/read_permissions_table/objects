@@ -1,0 +1,3 @@
+app:a.b devices denied usb:1d6b:0002
+app:a.b files allowed d1
+app:a.b secrets allowed unit:vault.service

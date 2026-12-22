@@ -330,3 +330,11 @@ as modules, and Q-064's blocklist names `vivid` alone. It needs a feeder
 speaking the UVC gadget's events, which no Debian package ships; it is
 proposed as a test-only follow-up, the owner's to allow in the test image
 (the brief: "a test-only loopback is fine if it is test-only").
+
+## Amended 2026-12-22: the indicator is the one permission service's
+
+Point 7's reading of the PipeWire graph stands, and is told to the
+permission service, whose `Uses` the shell's top bar shows for the camera
+as for every other resource; the Camera portal's `AccessCamera` asks the
+one decision ([decision 0274](0274-one-permission-model-one-store-two-ways-to-grant.md),
+roadmap M22.175).

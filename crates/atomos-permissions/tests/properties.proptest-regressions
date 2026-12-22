@@ -1,0 +1,8 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 149160956b8b855af5dcd9368cba7ecb230ee5051d532288c79de4df909be609 # shrinks to key = Key { subject: Subject { kind: Unit, name: "run-a.service" }, resource: Location, object: None }, instance = 0, reply = Never
+cc 08358f53468fc3a26d298563a7138ac4f9263183fd9a0b9308c8fe1555f245d3 # shrinks to person = [], key = Key { subject: Subject { kind: Unit, name: "run-a.service" }, resource: Location, object: None }, never = true
