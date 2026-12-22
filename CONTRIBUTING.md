@@ -134,11 +134,14 @@ demands.
 ## §3 `unsafe` and the no-C policy
 
 Every crate except `atomos-syscall` (with `atomos-syscall-process` beneath
-it), `atomos-graphics`, `atomos-textdomain`, `atomos-multiprecision` and
-`atomos-giac` carries `#![forbid(unsafe_code)]` at the crate root.
+it), `atomos-graphics`, `atomos-textdomain`, `atomos-multiprecision`,
+`atomos-giac` and `atomos-openssl` carries `#![forbid(unsafe_code)]` at the
+crate root.
 
-They are the **five** exceptions, each because it holds a clearly delimited
-module that cannot do its job without `unsafe`:
+They are the **six** exceptions, each because it holds a clearly delimited
+module that cannot do its job without `unsafe`, each under an identifier of
+its own that stays when another is granted or withdrawn (SC, GR, TD, MP,
+GI, OS -- the prefixes of their preconditions):
 
 - `atomos-syscall`, its `raw` module (`src/raw/`): every system call atomos
   makes beyond the standard library's -- PID 1's `finit_module`, `mount`,
@@ -204,7 +207,23 @@ module that cannot do its job without `unsafe`:
   watchdog, measured to corrupt the process, is never armed. Giac runs in
   a helper process of the Calculator's alone, never in the program's.
 
-A further exception is argued on its own, never a widening of these five.
+- `atomos-openssl`, its `raw` module (`src/raw/`): the one place atomos
+  talks to OpenSSL 3.5's libssl and libcrypto (Debian 13's today, atomos's
+  own build of the official release after the owner's exit from Debian,
+  2026-12-23 02:06), which every hash, key, signature, cipher, certificate
+  and TLS connection of atomos's own goes through (§4). The crate is rust-openssl adopted (the owner, 2026-12-22;
+  [decision 0261](docs/decisions/0261-atomos-openssl-the-one-openssl-boundary.md)):
+  its safe layer trimmed to what atomos calls and to OpenSSL 3.5, and the
+  bindings bindgen made from OpenSSL's headers, for a listed set of
+  symbols (`bindings.list`), by `generate/generate.sh` alone -- the `deps`
+  stage writes them again and fails a file that differs by a byte -- both
+  under `raw/`, as the ownership of
+  OpenSSL's objects and the calls that hand them over cannot be split
+  apart. Each `SAFETY:` comment names the preconditions (OS-1 to OS-n,
+  defined in `raw/mod.rs`) it relies on. `atomos-cryptography` alone
+  depends on it (§4), and it is watched upstream as `atomos-syscall` is.
+
+A further exception is argued on its own, never a widening of these six.
 
 Each carries `#![deny(unsafe_code)]` instead, and exactly one
 `#[allow(unsafe_code)]`, on its module (`raw/mod.rs` for a module of
@@ -215,7 +234,7 @@ module at the same time. The strength that `forbid` would have given is supplied
 by the check instead, which is why that check is not optional. See
 [Q-004](docs/QUESTIONS.md).
 
-In those five modules:
+In those six modules:
 
 - They are the only places in the entire workspace with `unsafe`. Not "the
   main places" — the only ones.
@@ -398,10 +417,10 @@ the C library itself under another name, an `extern crate` included. Test code i
 reads comments and literals, not a directory named `tests` anywhere else;
 its breakers hold each way around it the research of 2026-12-20 found (§10).
 The `unsafe` stage verifies that
-`#![forbid(unsafe_code)]` is present in every crate root except the five
-exceptions' six crates; that each of them carries `#![deny(unsafe_code)]`;
-that exactly six hard-coded module paths carry `#[allow(unsafe_code)]`, one
-in each; that `unsafe` appears nowhere but under those six modules; and that
+`#![forbid(unsafe_code)]` is present in every crate root except the six
+exceptions' seven crates; that each of them carries `#![deny(unsafe_code)]`;
+that exactly seven hard-coded module paths carry `#[allow(unsafe_code)]`, one
+in each; that `unsafe` appears nowhere but under those seven modules; and that
 every `unsafe` block is immediately preceded by a `// SAFETY:` comment.
 
 ## §4 Dependencies
@@ -512,9 +531,14 @@ plan or the standing exception that ends it. None of OpenSSL's types
 leaves the crate -- a refusal is its `Refused`, words and nothing to
 call. Secrets it makes or decodes live in its `secret` types, wiped and
 never printed, and are compared there in constant time; randomness for what
-stays secret is drawn from OpenSSL's private generator. The TLS checker's
+stays secret is drawn from OpenSSL's private generator. It is the one
+crate that depends on `atomos-openssl`, OpenSSL's binding ([decision
+0261](docs/decisions/0261-atomos-openssl-the-one-openssl-boundary.md),
+§3): no other crate links OpenSSL at all, in its code or its tests (a test
+may still run the `openssl` program as a reference, §3). The TLS checker's
 handshake, which offers what the policy refuses (OpenSSL's security level
-nought), is the test daemon's alone: a program no crate can link.
+nought), is its module `tls::audit`, compiled only with its feature
+`audit`, which the test daemon alone enables and names.
 
 **Enforcement:** the `contract` stage's `check_cryptography_dependents`
 (`ci/cryptography.py`) holds the rule on what `cargo metadata
@@ -549,6 +573,11 @@ however it is renamed, and through whatever crate pulls it in:
    alone. A row of atomos's own code that the `affected` stage's base has
    not, or that admits more than it did, fails, and a row that matches
    nothing fails: the list only shrinks.
+6. `atomos-openssl` is a cryptography crate by its name, and an edge into
+   it from any member but `atomos-cryptography` fails, whatever a row
+   says: no row admits it (decision 0261).
+7. A member but `atomos-testd` that enables `atomos-cryptography`'s
+   feature `audit`, or whose Rust names `tls::audit`, fails.
 
 The script asks itself fixed cases and a breaker for each way around the
 rule first. What it cannot see, said: an algorithm named in a string
@@ -561,6 +590,13 @@ through `atomos-https` ([Q-237](docs/QUESTIONS.md#settled)), and so is the
 vault's cipher, AES-256-GCM-SIV ([Q-236](docs/QUESTIONS.md#settled)) --
 and `chacha20poly1305`, which read a vault sealed before it, went with
 [decision 0082](docs/decisions/0082-no-compatibility-before-1-0.md).
+`openssl` and `openssl-sys` went with [decision
+0261](docs/decisions/0261-atomos-openssl-the-one-openssl-boundary.md):
+OpenSSL's binding is `atomos-openssl`, adopted, and every crate that named
+OpenSSL itself -- the engine, the vault, the test daemon, the modules, the
+OCI client, the keyring's and the command's tests -- asks
+`atomos-cryptography`, so `ci/cryptography-dependents.tsv` holds no row of
+OpenSSL's.
 Every client offers the hybrid key exchange, and the claims of every TLS
 server hold the group it agrees; chrony's GnuTLS has no
 hybrid in Debian 13, and the internal CA is P-384 (Q-202) until roadmap
@@ -890,6 +926,7 @@ can test.
 | `atomos-ci` | The CI's driver, run as `cargo xtask ci`: the stages planned as jobs on the machine's measured cores and memory, the one jobserver every cargo shares, each program started supervised, each run's times kept and judged, and the host's tools checked before a job starts and set up on asking; adopted code's record and the advisories against it judged for the `deps` stage, as `cargo xtask adopted`; the desktop's fluidity harness given its commands' grammar, as `cargo xtask frametrace`; the hardware test harness's program copied to a machine under test over SSH, its records kept as the machine's trend, as `cargo xtask hardware`; and the features cargo resolves in each build root written down for the cache epochs, as `cargo xtask features`; never shipped |
 | `atomos-conformance` | The repository's rules as pure functions over the tree a commit holds, each read from the syntax tree of its files, each with the breakers that show it can fail |
 | `atomos-manual-build` | The atomos Manual built and checked, the atomos Desktop gathered as a release lays it, the website built with the manual, the Debian packages the oracles ask pinned and laid out, and the Wayland protocols' code generated, checked and updated: the workspace's tasks that link the product, started by `cargo xtask` as a program of their own; never shipped |
+| `atomos-openssl` | OpenSSL's binding, libssl and libcrypto of OpenSSL 3.5 (the LTS series): rust-openssl adopted, trimmed to what atomos calls and to OpenSSL 3.5, its bindings generated once from OpenSSL's headers -- the one crate whose `unsafe` touches OpenSSL, which `atomos-cryptography` alone depends on (decision 0261) |
 | `atomos-cryptography` | The one place atomos's own code chooses cryptography (decision 0074): the policy as data, and the digests, randomness, secrets, seals, password and key derivation, MACs and TLS every other crate asks it for -- with the socket TLS is made over, which every socket given a timeout is read through (§5d rule 38) |
 | `atomos-secret` | A secret in memory, the one way (decisions 0156 and 0074): the box every secret of atomos's own is held in, wiped when it goes and never printed, and the one reader of a credential systemd hands a service -- a leaf on nothing of this project and no OpenSSL, which every crate reaches, PID 1 among them |
 | `atomos-kiosk-options` | What a kiosk's configuration hands its compositor, in the one form both take: the administrator's key chord -- modifiers held and a function key pressed with them -- read and written, and the longest the screen may stay lit before it blanks |
@@ -1316,11 +1353,14 @@ inherited from the workspace, each by the crate it is:
   `atomos-node` on the machine built -- so it carries nothing either side could not.
 - `atomos-cryptography` depends on nothing of this project but
   `atomos-error`, a leaf whose one form it says OpenSSL's errors in (§5d
-  rule 39), and on OpenSSL. Every crate but
+  rule 39), and `atomos-openssl`, OpenSSL's binding, which depends on
+  nothing of this project and which no other crate may depend on (decision
+  0261). Every crate but
   `atomos-init` may reach it -- PID 1 stays free of OpenSSL -- and it
   reaches into none: the policy cannot inherit what it governs. The TLS
-  checker's handshake (Q-249), which offers what the policy refuses, is not
-  in it but in `atomos-testd`'s program, which no crate can link.
+  checker's handshake (Q-249), which offers what the policy refuses, is its
+  `tls::audit`, behind its feature `audit`, which `atomos-testd` alone
+  enables (§4).
 - `atomos-pppoe` depends on nothing of this project. It is the protocol
   both ends of a provider's line speak, written once: the product's client
   and the test's provider are each built on it, so that neither drifts
@@ -2133,7 +2173,11 @@ table names `atomos-testkit` for no crate but `atomos-desktop-testkit`, and
 else but under `[dev-dependencies]`; the `deps` stage's manifest check
 fails a table of dependencies out of the order of their names.
 These are the deps stage's rules §5d.1 and §5d.2 (`atomos-conformance`,
-over the files the index holds).
+over the files the index holds). Beside them, the deps stage's job
+`deps/binding` (`atomos-ci`'s `binding`) holds adopted code's one
+generated file, `atomos-openssl`'s `src/raw/ffi.rs`, to its generator
+byte for byte wherever its inputs or the `libssl-dev` installed changed
+(decision 0261).
 
 ### A crate
 
@@ -2273,7 +2317,7 @@ the compiler alone knows, and review holds it.
     type outside `atomos-cli` and test code. There is no `type Result` alias.
 23. **A lint is suppressed with `#[expect(lint, reason = "…")]`.** `#[allow]`
     only where the lint fires in some configurations and not in others, with
-    its reason; §3's five `allow(unsafe_code)` stay as §3 words them.
+    its reason; §3's seven `allow(unsafe_code)` stay as §3 words them.
 24. **A derive lists** `Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord,
     Hash, Default` as needed, in that order, then `Serialize, Deserialize`,
     then every other crate's derive -- clap's `Parser`, `Args`, `Subcommand`,
@@ -4843,7 +4887,7 @@ The pipeline runs at least:
 A suppressed warning says why in the attribute itself:
 **`#[expect(lint, reason = "...")]`, and an `allow` or an `expect` without its
 reason is an error** (§5d rule 23). The reason says why this specific case is
-sound, not that the lint is annoying. §3's five `allow(unsafe_code)` keep their
+sound, not that the lint is annoying. §3's seven `allow(unsafe_code)` keep their
 justification as a comment on the same line.
 
 ### One driver
@@ -7328,13 +7372,14 @@ built and leaves with atomos Setup (M8.24), and the fifth narrowed to dpkg
 when apt left:
 
 1. **The `raw` modules of `atomos-syscall`, `atomos-graphics`,
-   `atomos-textdomain`, `atomos-multiprecision` and `atomos-giac` may use
-   `unsafe`** (§3; the first the owner's
+   `atomos-textdomain`, `atomos-multiprecision`, `atomos-giac` and
+   `atomos-openssl` may use `unsafe`** (§3; SC the owner's
    decision A-2 of 2026-12-18, decision 0125, in place of atomos-init's own
    syscall module, part of it moved beneath it into `atomos-syscall-process`
-   by decision 0200 with nothing added but the calls named there; the
-   second the owner's of 2026-12-18, decision 0113; the third, the fourth
-   and the fifth the owner's of 2026-12-20, decisions 0120, 0131 and 0204).
+   by decision 0200 with nothing added but the calls named there; GR the
+   owner's of 2026-12-18, decision 0113; TD, MP and GI the owner's of
+   2026-12-20, decisions 0120, 0131 and 0204; OS the owner's of 2026-12-22,
+   decision 0261).
 2. **Withdrawn 2026-12-20** with the live installer image (reconciliation
    R-39). The live installer system logged in automatically without a
    password and ran the TUI as the payload of PID 1, because the live system

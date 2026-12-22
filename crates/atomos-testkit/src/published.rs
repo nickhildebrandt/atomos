@@ -64,8 +64,10 @@ pub struct Heard {
     /// The status it was answered with.
     pub status: u16,
     /// Whether its connection resumed a session the publisher gave an
-    /// earlier one -- which it offers every client, as a server of the
-    /// policy's does -- rather than agreeing a key anew.
+    /// earlier one rather than agreeing a key anew. A server of the
+    /// policy's issues no session ticket (decision 0261), so it never
+    /// does; that a client of atomos's offers none either is held against
+    /// OpenSSL's own server in `atomos-cryptography`'s `tls::server`.
     pub resumed: bool,
 }
 

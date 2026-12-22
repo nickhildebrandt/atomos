@@ -53,7 +53,6 @@ mod dns;
 mod evidence;
 mod fixtures;
 mod full;
-mod handshake;
 mod hardware;
 mod horizon;
 mod ingress;

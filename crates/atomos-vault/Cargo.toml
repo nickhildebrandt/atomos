@@ -10,8 +10,10 @@ description = "Secrets, keys and TPM sealing"
 
 [dependencies]
 # The seal, the passphrase's derivation and its cost, the derivation of the
-# runtime vault's and the pools' keys, randomness and base64: the policy's
-# (decision 0074).
+# runtime vault's and the pools' keys, randomness and base64; the
+# administrators' keys, their key files and signatures, the vault's key
+# wrapped to them, and the internal CA's keys and certificates: the
+# policy's (decision 0074).
 atomos-cryptography = { workspace = true }
 # An error made text, said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
@@ -21,10 +23,6 @@ atomos-secret = { workspace = true }
 # Bytes written as hexadecimal -- a digest, a key, an id: the `hex` crate
 # (decision 0053).
 hex = { workspace = true }
-# The administrators' keys and signatures and the internal CA, until the
-# standard's phase 2 moves them into atomos-cryptography (items 2 to 5 and
-# 18; `ci/cryptography-dependents.tsv`).
-openssl = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]

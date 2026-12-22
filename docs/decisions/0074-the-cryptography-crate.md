@@ -11,7 +11,9 @@ Q-237, Q-249; [0001](0001-argon2-parameters.md),
 [0066](0066-post-quantum-key-exchange.md) · **Supersedes in part:**
 [0066](0066-post-quantum-key-exchange.md) (its signature half) · **Amended by:**
 archreview-r1 (2026-12-22, the coordinator's call: the wiping box and its
-aliases moved to the leaf crate `atomos-secret`; `secret::equal` stays)
+aliases moved to the leaf crate `atomos-secret`; `secret::equal` stays),
+[0261](0261-atomos-openssl-the-one-openssl-boundary.md) (the checker's
+handshake, and who may link OpenSSL)
 
 The standard's section 3.0 cites "decision 0067" for the one-policy rule;
 its section 3 says that number stands for the next free one. This is that
@@ -59,6 +61,7 @@ key, before any passphrase is tried
 | `base64` | OpenSSL's encoder (Q-205), and `decode_secret` into `atomos_secret::Bytes`: an encoding, here because this crate links OpenSSL | dyndns, engine, image, vault |
 | `tls` | the client's groups (`GROUPS`), TLS 1.2 suites and floor, the one `Client` and its `Stream`; the machine's trust store (`trust`); the hello reader (`hello`); and (2026-12-14) `Server`, a TLS server of `TLS_SERVER` under a certificate of its own, which a test stands up for atomos's clients to ask -- the testkit's HTTPS publisher takes it, so that no test fixture chooses TLS itself | `atomos-https`; `Server` new |
 | `Refused` | what OpenSSL said, as words: the one form an error of the library's leaves the crate in | new |
+| `key`, `certificate`, `kem`, `tls::audit` | *added 2026-12-22 by [0261](0261-atomos-openssl-the-one-openssl-boundary.md):* keys of the policy's kinds, each signing in its one scheme; certificates read, said, issued and verified; ML-KEM-1024; the TLS checker's handshake | engine, vault, testd, modules, oci, keyring and cli |
 
 **Moved, not rewritten.** Each function keeps its calls and their order, so
 every byte is what it was. A vault, a runtime vault and an early key written
@@ -103,6 +106,17 @@ crate every crate depends on is the opposite. It lives in `atomos-testd`'s
 program (`src/handshake.rs`), which has no library a crate could link but
 the HTTP head reader its fuzz target reads (`atomos_testd::head`), so that
 nothing that ships for a connection can reach it.
+
+*Amended 2026-12-22 by [0261](0261-atomos-openssl-the-one-openssl-boundary.md):*
+only this crate may link OpenSSL now -- through `atomos-openssl`, the
+adopted binding -- so the handshake moved here, as `tls::audit`, compiled
+only with the crate's feature `audit`. The fence this paragraph wanted
+stays, held by the `contract` stage instead of by the crate graph: a
+member but `atomos-testd` that enables the feature or names the module
+fails. The fence is that check, not a compile-time one: Cargo unifies
+features, so a build of the whole workspace compiles `tls::audit` into
+`atomos-cryptography` -- but only a crate that names it links it, and none
+but `atomos-testd` may.
 
 **What still names cryptography elsewhere is a list, and the list only
 shrinks.** The `contract` stage's `check_cryptography_dependents`

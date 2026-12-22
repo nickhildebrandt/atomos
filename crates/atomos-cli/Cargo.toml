@@ -239,9 +239,6 @@ atomos-wayland = { workspace = true }
 # The YAML blocks of the TAP report `atomos test` writes, read back by the
 # workspace's own YAML reader, which holds them to YAML 1.2.
 atomos-yaml = { workspace = true }
-# A db key and its certificate, made for the test of the firmware that
-# enrols it, as an operator makes them (Q-163).
-openssl = { workspace = true }
 # Every order a directory may be listed in, handed to what is decided from
 # a listing (CONTRIBUTING.md §5d rule 41); and the arithmetic of I/O past
 # the page cache held for every alignment a kernel may name, not only those

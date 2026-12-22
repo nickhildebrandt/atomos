@@ -93,28 +93,35 @@ fn with_dpkg_holding(installed: &[(&str, &str, &str)]) -> Rootfs {
     tree
 }
 
-/// A db key and its self-signed certificate, both PEM, the key PKCS #8.
+/// A db key and its self-signed certificate, both PEM, the key PKCS #8:
+/// RSA-3072, for a month.
 fn db_key() -> (String, String) {
-    let rsa = openssl::rsa::Rsa::generate(3072).expect("a key");
-    let key = openssl::pkey::PKey::from_rsa(rsa).expect("a key");
-    let mut name = openssl::x509::X509NameBuilder::new().expect("a name");
-    name.append_entry_by_text("CN", "db").expect("a name");
-    let name = name.build();
-    let mut certificate = openssl::x509::X509Builder::new().expect("a certificate");
-    certificate.set_subject_name(&name).expect("named");
-    certificate.set_issuer_name(&name).expect("named");
-    certificate.set_pubkey(&key).expect("its key");
-    let days = |days| openssl::asn1::Asn1Time::days_from_now(days).expect("a time");
-    certificate
-        .set_not_before(&days(0))
-        .expect("valid from now");
-    certificate.set_not_after(&days(30)).expect("for a month");
-    certificate
-        .sign(&key, openssl::hash::MessageDigest::sha256())
-        .expect("signed");
+    use atomos_cryptography::certificate::{self, Issuer, Request, Role, Serial};
+    use atomos_cryptography::key::{Kind, PrivateKey, RsaBits};
+    let key = PrivateKey::generate(Kind::Rsa(RsaBits::B3072)).expect("a key");
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .expect("after 1970")
+        .as_secs();
+    let now = i64::try_from(now).expect("in range");
+    let certificate = certificate::issue(
+        &Request {
+            subject: "db",
+            serial: Serial::Random,
+            from: now,
+            until: now + 30 * 86_400,
+            role: Role::Leaf,
+            purpose: None,
+            names: &[],
+            permitted: None,
+        },
+        &key.public().expect("its public half"),
+        Issuer::Itself(&key),
+    )
+    .expect("signed");
     (
-        String::from_utf8(key.private_key_to_pem_pkcs8().expect("PKCS #8")).expect("PEM"),
-        String::from_utf8(certificate.build().to_pem().expect("PEM")).expect("PEM"),
+        key.pem().expect("PKCS #8").expose_secret().to_owned(),
+        certificate.pem().expect("PEM"),
     )
 }
 
@@ -424,8 +431,8 @@ fn a_build_signs_its_modules_with_its_db_key() {
     assert_eq!(
         keyed.signed_by(),
         atomos_cryptography::digest::sha256(
-            &openssl::x509::X509::from_pem(certificate.as_bytes())
-                .and_then(|certificate| certificate.to_der())
+            &atomos_cryptography::certificate::Certificate::read_pem(certificate.as_bytes())
+                .and_then(|certificate| certificate.der())
                 .expect("DER")
         )
     );

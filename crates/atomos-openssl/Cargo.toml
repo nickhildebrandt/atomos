@@ -1,0 +1,39 @@
+[package]
+name = "atomos-openssl"
+version.workspace = true
+edition.workspace = true
+license = "Apache-2.0"
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "OpenSSL's binding, libssl and libcrypto of OpenSSL 3.5 (the LTS series): rust-openssl adopted, trimmed to what atomos calls and to OpenSSL 3.5, its bindings generated once from OpenSSL's headers -- the one crate whose `unsafe` touches OpenSSL, which `atomos-cryptography` alone depends on (decision 0261)"
+
+[dependencies]
+# The flag sets OpenSSL takes and answers -- a context's options and
+# modes, a verification's flags -- as rust-openssl declares them.
+bitflags = { workspace = true }
+# The C types of OpenSSL's declarations (`c_int`, `c_long`, `size_t`, ...),
+# and the C library's `strlen` and `free` the safe layer reads strings with.
+libc = { workspace = true }
+# The error types, derived (CONTRIBUTING section 5d rule 22): OpenSSL's
+# error stack and a connection's errors.
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# An error said whole, its causes with it, in a test's report (CONTRIBUTING
+# section 5d rule 39).
+atomos-error = { workspace = true }
+# The one way a test starts a program, atomos_testkit::run::command: no
+# bus of the machine's reaches it (CONTRIBUTING.md §7) -- the test program
+# run again for a constructor's first call and for an aborting reference
+# count.
+atomos-testkit = { workspace = true }
+# The known answers of rust-openssl's own tests, written in hexadecimal.
+hex = { workspace = true }
+# Property tests over the decoders and conversions the binding wraps --
+# DER and PEM read from arbitrary bytes, numbers and encodings round-tripped
+# (§7: every parser boundary).
+proptest = { workspace = true }
+
+[lints]
+workspace = true
