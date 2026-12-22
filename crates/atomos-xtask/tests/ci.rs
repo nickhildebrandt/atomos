@@ -11,15 +11,18 @@
 //! `ATOMOS_BLESS=1 cargo test -p atomos-xtask --test ci` writes the golden
 //! plan under `tests/golden/plan/` again.
 
+mod common;
+
 use std::fmt::Write as _;
 use std::os::unix::net::UnixListener;
 use std::os::unix::process::CommandExt as _;
 use std::path::PathBuf;
-use std::process::Output;
 use std::time::{Duration, Instant};
 
 use atomos_testkit::run::Run;
 use atomos_testkit::timeout::Timeout;
+
+use common::Said;
 
 /// `SIGTERM`'s number, as signal(7) gives it on Linux.
 const SIGTERM: u32 = 15;
@@ -125,6 +128,7 @@ impl Fixture {
             ("ci/revision.py", REVISION),
             ("ci/tools.tsv", tools),
             ("crates/atomos-xtask/src/main.rs", "fn main() {}\n"),
+            ("docs/QUESTIONS.md", "| Q-1 | a question |\n"),
         ] {
             fixture.write(path, text);
         }
@@ -194,31 +198,6 @@ impl Fixture {
                 )
             })
             .collect()
-    }
-}
-
-/// What a run of the driver came to.
-#[derive(Debug)]
-struct Said {
-    code: Option<i32>,
-    output: String,
-    errors: String,
-}
-
-impl From<Output> for Said {
-    fn from(output: Output) -> Self {
-        Self {
-            code: output.status.code(),
-            output: String::from_utf8_lossy(&output.stdout).into_owned(),
-            errors: String::from_utf8_lossy(&output.stderr).into_owned(),
-        }
-    }
-}
-
-impl Said {
-    /// Everything it said, both streams.
-    fn all(&self) -> String {
-        format!("{}{}", self.output, self.errors)
     }
 }
 
@@ -397,7 +376,7 @@ fn a_whole_tier_sweeps_first_runs_the_rules_and_keeps_its_own_time() {
     let all = said.all();
     assert!(all.contains("swept the build directories"), "{all}");
     assert!(
-        all.contains("rule(s) over 1 file(s) of the index: 0 finding(s)"),
+        all.contains("rule(s) over 6 file(s) of the index: 0 finding(s)"),
         "{all}"
     );
     let kept = fixture.kept();
@@ -429,7 +408,11 @@ fn the_repository_s_rules_fail_a_staged_file_that_breaks_them_and_an_index_with_
     fixture.git(&["rm", "-q", "--cached", "-r", "crates"]);
     let said = fixture.xtask(&["ci", "lint"], &[]);
     assert_eq!(said.code, Some(1), "{said:?}");
-    assert!(said.all().contains("the rules read no file"), "{said:?}");
+    assert!(
+        said.all()
+            .contains("the rule of §15.15 read no file: none of crates/atomos-ci/, "),
+        "{said:?}"
+    );
 }
 
 #[test]

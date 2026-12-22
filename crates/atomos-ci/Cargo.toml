@@ -12,6 +12,9 @@ description = "The CI's driver, run as `cargo xtask ci`: the stages planned as j
 # The repository's rules, read from the index the run gates (decision
 # 0200).
 atomos-conformance = { workspace = true }
+# The workspace's one reader of a Cargo lock, the build scripts' (decision
+# 0252): each side of a lock a fold merges is read with it.
+atomos-epoch = { workspace = true }
 # An error said with every cause under it, as every program says its last
 # word (§5d rule 39).
 atomos-error = { workspace = true }

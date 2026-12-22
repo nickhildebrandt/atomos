@@ -1,0 +1,572 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! `cargo xtask fold`: the tools a batch of blocks is folded with, each a
+//! cherry-pick onto the batch's stack (decision 0252).
+//!
+//! - `fold rows <path>...` -- an index whose rows both sides changed,
+//!   merged row by row ([`rows`]);
+//! - `fold locks <path>...` -- a Cargo lock, merged package by package
+//!   ([`locks`]);
+//! - `fold numbers <path>...` -- a file of counts, merged number by number
+//!   ([`numbers`]);
+//! - `fold check --onto <stack> <commit>` -- the stack with a block's
+//!   commit picked onto it, checked before it goes on ([`check`]).
+//!
+//! The three merges are one way: three-way, from the base, ours and
+//! theirs, each read whole from Git's index -- the stages 1, 2 and 3 a
+//! conflicted path holds while a pick stops -- never from the conflict's
+//! hunks, which are only what Git could not place, and say nothing of a
+//! row Git placed wrongly beside them. A path whose two sides cannot both
+//! be read -- one side deleted it, or nothing is in conflict there -- is
+//! refused. A merge that resolves everything writes the file and stages
+//! it; one that leaves a conflict writes it with Git's markers around each
+//! place, names why, and leaves it unstaged.
+
+pub mod check;
+mod diff;
+pub mod locks;
+pub mod merge;
+pub mod numbers;
+pub mod rows;
+
+use std::path::{Path, PathBuf};
+use std::process::ExitCode;
+
+use atomos_output::{Outcome, Output};
+
+use crate::repository;
+use merge::{Lines, Piece};
+
+/// How a file is merged.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Merge {
+    /// Row by row ([`rows`]).
+    Rows,
+    /// Package by package ([`locks`]).
+    Locks,
+    /// Number by number ([`numbers`]).
+    Numbers,
+}
+
+impl Merge {
+    /// The word the command line writes it with.
+    #[must_use]
+    pub fn word(self) -> &'static str {
+        match self {
+            Self::Rows => "rows",
+            Self::Locks => "locks",
+            Self::Numbers => "numbers",
+        }
+    }
+}
+
+/// A command line of `fold`, read.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Command {
+    /// Merge these paths so.
+    Merge(Merge, Vec<String>),
+    /// Check the index: `commit` picked onto `onto`.
+    Check {
+        /// The stack before the pick.
+        onto: String,
+        /// The block's commit, as it was made.
+        commit: String,
+    },
+}
+
+/// What is wrong with a command line of `fold`.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum Misused {
+    /// No tool named.
+    #[error("fold names no tool: rows, locks, numbers or check")]
+    Untooled,
+    /// A tool no one knows.
+    #[error("fold has no tool {0}: rows, locks, numbers or check")]
+    Unknown(String),
+    /// A merge given no path.
+    #[error("fold {0} names no path to merge")]
+    Unpathed(&'static str),
+    /// A check without what it checks.
+    #[error("fold check takes --onto <stack> and the block's commit")]
+    Unchecked,
+}
+
+/// A command line of `fold`, read: `rows|locks|numbers <path>...` or
+/// `check --onto <stack> <commit>`.
+///
+/// # Errors
+///
+/// What is wrong with it.
+pub fn read_command(arguments: &[String]) -> Result<Command, Misused> {
+    let Some((tool, rest)) = arguments.split_first() else {
+        return Err(Misused::Untooled);
+    };
+    let merge = match tool.as_str() {
+        "rows" => Merge::Rows,
+        "locks" => Merge::Locks,
+        "numbers" => Merge::Numbers,
+        "check" => {
+            return match rest {
+                [flag, onto, commit] if flag == "--onto" => Ok(Command::Check {
+                    onto: onto.clone(),
+                    commit: commit.clone(),
+                }),
+                [commit, flag, onto] if flag == "--onto" => Ok(Command::Check {
+                    onto: onto.clone(),
+                    commit: commit.clone(),
+                }),
+                _ => Err(Misused::Unchecked),
+            };
+        }
+        other => return Err(Misused::Unknown(other.to_owned())),
+    };
+    if rest.is_empty() {
+        return Err(Misused::Unpathed(merge.word()));
+    }
+    Ok(Command::Merge(merge, rest.to_vec()))
+}
+
+/// Why a fold could not be made or checked.
+#[derive(Debug, thiserror::Error)]
+pub enum Error {
+    /// Git could not be asked, or refused.
+    #[error(transparent)]
+    Repository(#[from] repository::Error),
+    /// The path holds no conflict, or one side's version is not there.
+    #[error(
+        "{path}: both sides cannot be read from the index ({held}): a fold merges a path a pick left in conflict, changed on both sides"
+    )]
+    Sideless {
+        /// The path.
+        path: String,
+        /// Which stages the index holds of it.
+        held: String,
+    },
+    /// A version that is no text.
+    #[error("{path}: {side}'s version is not UTF-8")]
+    Unreadable {
+        /// The path.
+        path: String,
+        /// Whose.
+        side: &'static str,
+    },
+    /// A version of a lock that is none.
+    #[error("{path}: {side}'s version is no lock")]
+    Unlocked {
+        /// The path.
+        path: String,
+        /// Whose.
+        side: &'static str,
+        /// Why.
+        #[source]
+        source: locks::Error,
+    },
+    /// The work tree is not the index, which the check reads.
+    #[error(
+        "the work tree is not the index: {paths}; stage or remove each, so that the compile sees the tree the checks read"
+    )]
+    Unsettled {
+        /// Each path, as `git status` says it.
+        paths: String,
+    },
+    /// A commit that is no pick's: a merge, or a root.
+    #[error("{commit} has {parents} parent(s): a pick's commit has one, its base")]
+    Unpicked {
+        /// The commit, as named.
+        commit: String,
+        /// How many parents it has.
+        parents: usize,
+    },
+    /// The merged file could not be written.
+    #[error("{} could not be written", path.display())]
+    Unwritten {
+        /// It.
+        path: PathBuf,
+        /// Why.
+        #[source]
+        source: std::io::Error,
+    },
+    /// A merged lock Cargo refuses.
+    #[error("cargo metadata --locked refuses the merged {path}, written and not staged: {said}")]
+    Refused {
+        /// The lock's path.
+        path: String,
+        /// What Cargo said.
+        said: String,
+    },
+}
+
+/// The three versions, as a person names them.
+const SIDES: [&str; 3] = ["the base", "ours", "theirs"];
+
+/// What a merge of one path came to.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Merged {
+    /// Why each place is still in conflict; none where the file is staged.
+    pub conflicts: Vec<String>,
+    /// What the merge decided that a person is to read: each line merged
+    /// by arithmetic.
+    pub notes: Vec<String>,
+}
+
+/// The three versions of a conflicted `path` the index holds: the base,
+/// empty where both sides added the path, ours and theirs.
+///
+/// # Errors
+///
+/// Git could not be asked; ours or theirs is not there.
+pub fn sides(root: &Path, path: &str) -> Result<[Vec<u8>; 3], Error> {
+    // A path is a file's name, never a pattern of Git's: `docs/*.md`
+    // would gather the stages of every file it matches.
+    let listed = repository::asked(
+        root,
+        &[
+            "--literal-pathspecs",
+            "ls-files",
+            "--unmerged",
+            "-z",
+            "--",
+            path,
+        ],
+        None,
+    )?;
+    let mut objects: [Option<String>; 3] = [None, None, None];
+    for entry in listed
+        .split(|byte| *byte == 0)
+        .filter(|entry| !entry.is_empty())
+    {
+        let text = String::from_utf8_lossy(entry);
+        let fields: Vec<&str> = text
+            .split_once('\t')
+            .filter(|(_, named)| *named == path)
+            .map_or_else(Vec::new, |(head, _)| head.split(' ').collect());
+        if let [_, object, stage] = fields.as_slice()
+            && let Some(slot) = stage
+                .parse::<usize>()
+                .ok()
+                .and_then(|stage| stage.checked_sub(1))
+                .and_then(|at| objects.get_mut(at))
+        {
+            *slot = Some((*object).to_owned());
+        }
+    }
+    let [base, Some(ours), Some(theirs)] = objects.clone() else {
+        let held: Vec<&str> = ["base", "ours", "theirs"]
+            .iter()
+            .zip(&objects)
+            .filter(|(_, object)| object.is_some())
+            .map(|(side, _)| *side)
+            .collect();
+        return Err(Error::Sideless {
+            path: path.to_owned(),
+            held: if held.is_empty() {
+                "no stage".to_owned()
+            } else {
+                held.join(", ")
+            },
+        });
+    };
+    let asked: Vec<String> = base.iter().cloned().chain([ours, theirs]).collect();
+    let mut read = repository::objects(root, &asked)?.into_iter();
+    let base = if base.is_some() {
+        read.next().unwrap_or_default()
+    } else {
+        Vec::new()
+    };
+    Ok([
+        base,
+        read.next().unwrap_or_default(),
+        read.next().unwrap_or_default(),
+    ])
+}
+
+/// The merge of three versions of `path` as `merge` merges them: the file's
+/// new text, and what came of it.
+///
+/// # Errors
+///
+/// A version that is no text, or no lock where a lock is merged.
+pub fn merged(
+    merge: Merge,
+    path: &str,
+    versions: &[Vec<u8>; 3],
+) -> Result<(String, Merged), Error> {
+    let mut texts: [&str; 3] = [""; 3];
+    for ((text, version), side) in texts.iter_mut().zip(versions).zip(SIDES) {
+        *text = std::str::from_utf8(version).map_err(|_| Error::Unreadable {
+            path: path.to_owned(),
+            side,
+        })?;
+    }
+    let lines = texts.map(Lines::of);
+    let [base, ours, theirs] = [&lines[0].lines, &lines[1].lines, &lines[2].lines];
+    let pieces = match merge {
+        Merge::Locks => return lock_merged(path, texts),
+        Merge::Rows => {
+            let kind = rows::Kind::of(path);
+            let [b, o, t] = rows::elements(kind, [base, ours, theirs]);
+            let pieces = merge::merged(&b, &o, &t, &rows::Rows { kind });
+            rows::twice_placed(kind, [base, ours, theirs], pieces)
+        }
+        Merge::Numbers => {
+            let [b, o, t] = numbers::elements([base, ours, theirs]);
+            merge::merged(&b, &o, &t, &numbers::Numbers)
+        }
+    };
+    let notes = if merge == Merge::Numbers {
+        counted(&pieces, ours, theirs)
+    } else {
+        Vec::new()
+    };
+    let conflicts = merge::conflicts(&pieces)
+        .into_iter()
+        .map(str::to_owned)
+        .collect();
+    let terminated = lines[1].terminated || lines[2].terminated;
+    Ok((
+        merge::written(&pieces, terminated),
+        Merged { conflicts, notes },
+    ))
+}
+
+/// The merge of three versions of the lock at `path`: its text, or ours's
+/// as it was and every conflict -- nothing is written of a lock that does
+/// not merge, which Cargo makes again from the manifests the fold settled.
+fn lock_merged(path: &str, texts: [&str; 3]) -> Result<(String, Merged), Error> {
+    let mut read = Vec::with_capacity(3);
+    for (text, side) in texts.iter().zip(SIDES) {
+        read.push(locks::read(text).map_err(|source| Error::Unlocked {
+            path: path.to_owned(),
+            side,
+            source,
+        })?);
+    }
+    let [base, ours, theirs] = [&read[0], &read[1], &read[2]];
+    Ok(match locks::merged(base, ours, theirs) {
+        Ok(lock) => (
+            locks::written(&lock),
+            Merged {
+                conflicts: Vec::new(),
+                notes: Vec::new(),
+            },
+        ),
+        Err(conflicts) => (
+            texts[1].to_owned(),
+            Merged {
+                conflicts,
+                notes: Vec::new(),
+            },
+        ),
+    })
+}
+
+/// Each line of `pieces` neither side wrote: made by arithmetic.
+fn counted(pieces: &[Piece], ours: &[String], theirs: &[String]) -> Vec<String> {
+    pieces
+        .iter()
+        .filter_map(|piece| match piece {
+            Piece::Taken(texts) => Some(texts),
+            Piece::Conflict(_) => None,
+        })
+        .flatten()
+        .filter(|line| !ours.contains(line) && !theirs.contains(line))
+        .map(|line| format!("counted: {line}"))
+        .collect()
+}
+
+/// `path`, conflicted in the repository at `root`, merged as `merge` merges
+/// it: written, and staged where nothing is left in conflict.
+///
+/// # Errors
+///
+/// Its sides cannot be read or merged, or the file written or staged.
+pub fn resolve(root: &Path, merge: Merge, path: &str) -> Result<Merged, Error> {
+    let versions = sides(root, path)?;
+    let (text, merged) = merged(merge, path, &versions)?;
+    if merge == Merge::Locks && !merged.conflicts.is_empty() {
+        return Ok(merged);
+    }
+    let file = root.join(path);
+    std::fs::write(&file, text).map_err(|source| Error::Unwritten { path: file, source })?;
+    if merge == Merge::Locks {
+        // A lock merged is proven as Cargo reads it: a package's block
+        // that lost what the workspace needs is refused here, not by the
+        // gate.
+        let refused = check::unlocked(root, &Path::new(path).with_file_name("Cargo.toml"));
+        if !refused.is_empty() {
+            return Err(Error::Refused {
+                path: path.to_owned(),
+                said: refused.join("; "),
+            });
+        }
+    }
+    if merged.conflicts.is_empty() {
+        repository::asked(root, &["--literal-pathspecs", "add", "--", path], None)?;
+    }
+    Ok(merged)
+}
+
+/// `cargo xtask fold ...`.
+pub fn task(arguments: &[String]) -> ExitCode {
+    let output = Output::new(false);
+    let command = match read_command(arguments) {
+        Ok(command) => command,
+        Err(error) => {
+            output.error(&atomos_error::said(&error));
+            return ExitCode::from(crate::task::USAGE);
+        }
+    };
+    let here = std::env::current_dir().unwrap_or_default();
+    let root = match repository::root(&here) {
+        Ok(root) => root,
+        Err(error) => {
+            output.error(&atomos_error::said(&error));
+            return ExitCode::FAILURE;
+        }
+    };
+    let held = match command {
+        Command::Merge(merge, paths) => resolved(&root, merge, &paths, &output),
+        Command::Check { onto, commit } => match check::check(&root, &onto, &commit, &output) {
+            Ok(findings) => findings == 0,
+            Err(error) => {
+                output.error(&atomos_error::said(&error));
+                false
+            }
+        },
+    };
+    if held {
+        ExitCode::SUCCESS
+    } else {
+        ExitCode::FAILURE
+    }
+}
+
+/// Each of `paths` merged and said: whether every one is resolved.
+fn resolved(root: &Path, merge: Merge, paths: &[String], output: &Output) -> bool {
+    let mut held = true;
+    for path in paths {
+        match resolve(root, merge, path) {
+            Ok(merged) => {
+                for note in &merged.notes {
+                    output.note(&format!("{path}: {note}"));
+                }
+                if merged.conflicts.is_empty() {
+                    output.outcome(Outcome::Held, path, "merged and staged");
+                } else {
+                    held = false;
+                    let left = if merge == Merge::Locks {
+                        "left as it was: make it again with cargo once the manifests are settled"
+                    } else {
+                        "written with Git's markers at each, and not staged"
+                    };
+                    output.outcome(
+                        Outcome::Failed,
+                        path,
+                        &format!("{} conflict(s), {left}", merged.conflicts.len()),
+                    );
+                    for conflict in &merged.conflicts {
+                        output.relayed(&format!("        {conflict}"));
+                    }
+                }
+            }
+            Err(error) => {
+                held = false;
+                output.outcome(Outcome::Failed, path, &atomos_error::said(&error));
+            }
+        }
+    }
+    held
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Command, Merge, Misused, counted, merged, read_command};
+    use crate::fold::merge::Piece;
+
+    fn words(line: &str) -> Vec<String> {
+        line.split_whitespace().map(str::to_owned).collect()
+    }
+
+    #[test]
+    fn the_command_line_names_a_tool_and_what_it_works_on() {
+        assert_eq!(
+            read_command(&words("rows docs/QUESTIONS.md ci/a.tsv")),
+            Ok(Command::Merge(
+                Merge::Rows,
+                vec!["docs/QUESTIONS.md".to_owned(), "ci/a.tsv".to_owned()]
+            ))
+        );
+        assert_eq!(
+            read_command(&words("locks Cargo.lock")),
+            Ok(Command::Merge(Merge::Locks, vec!["Cargo.lock".to_owned()]))
+        );
+        assert_eq!(
+            read_command(&words("numbers a")),
+            Ok(Command::Merge(Merge::Numbers, vec!["a".to_owned()]))
+        );
+        let check = Ok(Command::Check {
+            onto: "HEAD~1".to_owned(),
+            commit: "abc".to_owned(),
+        });
+        assert_eq!(read_command(&words("check --onto HEAD~1 abc")), check);
+        assert_eq!(read_command(&words("check abc --onto HEAD~1")), check);
+        assert_eq!(read_command(&[]), Err(Misused::Untooled));
+        assert_eq!(
+            read_command(&words("glue a")),
+            Err(Misused::Unknown("glue".to_owned()))
+        );
+        assert_eq!(read_command(&words("rows")), Err(Misused::Unpathed("rows")));
+        assert_eq!(
+            read_command(&words("locks")),
+            Err(Misused::Unpathed("locks"))
+        );
+        assert_eq!(read_command(&words("check abc")), Err(Misused::Unchecked));
+        assert_eq!(
+            read_command(&words("check --onto a b c")),
+            Err(Misused::Unchecked)
+        );
+        assert_eq!(Merge::Numbers.word(), "numbers");
+    }
+
+    #[test]
+    fn a_version_that_is_no_text_or_no_lock_is_refused_by_its_side() {
+        let said = |merge, versions: &[Vec<u8>; 3]| {
+            merged(merge, "Cargo.lock", versions)
+                .map_err(|error| atomos_error::said(&error))
+                .map(|_| ())
+        };
+        assert_eq!(
+            said(Merge::Rows, &[Vec::new(), vec![0xff], Vec::new()]),
+            Err("Cargo.lock: ours's version is not UTF-8".to_owned())
+        );
+        let said = said(
+            Merge::Locks,
+            &[Vec::new(), Vec::new(), b"name = \"x\"\n".to_vec()],
+        );
+        assert!(
+            said.as_ref()
+                .is_err_and(|said| said.starts_with("Cargo.lock: theirs's version is no lock: ")),
+            "{said:?}"
+        );
+    }
+
+    #[test]
+    fn a_line_neither_side_wrote_is_said_as_counted() {
+        let pieces = [
+            Piece::Taken(vec!["a 3".to_owned(), "b".to_owned()]),
+            Piece::Conflict(crate::fold::merge::Conflict {
+                ours: Vec::new(),
+                theirs: Vec::new(),
+                why: String::new(),
+            }),
+        ];
+        assert_eq!(
+            counted(
+                &pieces,
+                &["a 2".to_owned(), "b".to_owned()],
+                &["a 1".to_owned()]
+            ),
+            ["counted: a 3"]
+        );
+    }
+}

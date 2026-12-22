@@ -40,7 +40,15 @@ pub enum Error {
 }
 
 /// Git's answer, asked in `directory`, as bytes.
-fn asked(directory: &Path, arguments: &[&str], input: Option<Vec<u8>>) -> Result<Vec<u8>, Error> {
+///
+/// # Errors
+///
+/// Git could not be asked, or refused.
+pub(crate) fn asked(
+    directory: &Path,
+    arguments: &[&str],
+    input: Option<Vec<u8>>,
+) -> Result<Vec<u8>, Error> {
     let mut program = Program::new("git").args(arguments).current_dir(directory);
     if let Some(input) = input {
         program = program.input(input);
@@ -69,18 +77,97 @@ pub fn root(directory: &Path) -> Result<PathBuf, Error> {
 }
 
 /// The files of the index under `places`, each with what the index holds of
-/// it: the tree the next commit would be.
+/// it: the tree the next commit would be. The empty place is every file.
 ///
 /// # Errors
 ///
 /// Git could not be asked, refused, or answered out of its form.
 pub fn index(root: &Path, places: &[&str]) -> Result<Tree, Error> {
     let mut arguments = vec!["ls-files", "--stage", "-z", "--"];
-    arguments.extend(places);
+    // The empty place is the whole tree, which Git is asked for by naming
+    // no place: it takes an empty one for no path at all.
+    if !places.contains(&"") {
+        arguments.extend(places);
+    }
     let listed = asked(root, &arguments, None)?;
     tree_of(&listed, &|objects| {
         asked(root, &["cat-file", "--batch"], Some(objects.into_bytes()))
     })
+}
+
+/// The regular files of the tree `revision` names, or of the index where
+/// it names none: each file's object and path, in the order of their paths.
+///
+/// # Errors
+///
+/// Git could not be asked, refused, or answered out of its form.
+pub fn files(root: &Path, revision: Option<&str>) -> Result<Vec<(String, String)>, Error> {
+    let arguments: Vec<&str> = match revision {
+        // The index's form, so that one reading serves both.
+        Some(revision) => vec![
+            "ls-tree",
+            "-r",
+            "-z",
+            "--full-tree",
+            "--format=%(objectmode) %(objectname) 0%x09%(path)",
+            revision,
+        ],
+        None => vec!["ls-files", "--stage", "-z"],
+    };
+    listing(&asked(root, &arguments, None)?, &arguments)
+}
+
+/// `listed`, Git's answer to `arguments` in the form of `ls-files --stage
+/// -z`, read: each regular file's object and path.
+///
+/// # Errors
+///
+/// An answer out of that form.
+fn listing(listed: &[u8], arguments: &[&str]) -> Result<Vec<(String, String)>, Error> {
+    staged(listed).map_err(|source| Error::Malformed {
+        asked: format!("git {}", arguments.join(" ")),
+        source,
+    })
+}
+
+/// The bytes of each of `objects`, in order.
+///
+/// # Errors
+///
+/// Git could not be asked, refused, or answered out of its form.
+pub fn objects(root: &Path, objects: &[String]) -> Result<Vec<Vec<u8>>, Error> {
+    if objects.is_empty() {
+        return Ok(Vec::new());
+    }
+    let mut asked_for = String::new();
+    for object in objects {
+        asked_for.push_str(object);
+        asked_for.push('\n');
+    }
+    let answered = asked(root, &["cat-file", "--batch"], Some(asked_for.into_bytes()))?;
+    blobs(&answered, objects.len())
+}
+
+/// The bytes of each of the `asked` objects `answered`, Git's answer to
+/// `cat-file --batch`.
+///
+/// # Errors
+///
+/// An answer out of its form, or of another number of objects.
+fn blobs(answered: &[u8], asked: usize) -> Result<Vec<Vec<u8>>, Error> {
+    let malformed = |source| Error::Malformed {
+        asked: "git cat-file --batch".to_owned(),
+        source,
+    };
+    let blobs = batch(answered).map_err(malformed)?;
+    if blobs.len() == asked {
+        Ok(blobs)
+    } else {
+        Err(malformed(Malformed::Count {
+            asked,
+            answered: blobs.len(),
+        }))
+    }
 }
 
 /// The tree of the entries `listed` -- `git ls-files --stage -z`'s answer --
@@ -111,20 +198,7 @@ pub fn tree_of(
         objects.push_str(object);
         objects.push('\n');
     }
-    let answered = contents(objects)?;
-    let blobs = batch(&answered).map_err(|source| Error::Malformed {
-        asked: "git cat-file --batch".to_owned(),
-        source,
-    })?;
-    if blobs.len() != entries.len() {
-        return Err(Error::Malformed {
-            asked: "git cat-file --batch".to_owned(),
-            source: Malformed::Count {
-                asked: entries.len(),
-                answered: blobs.len(),
-            },
-        });
-    }
+    let blobs = blobs(&contents(objects)?, entries.len())?;
     for ((_, path), bytes) in entries.into_iter().zip(blobs) {
         tree.insert(path, bytes);
     }
@@ -360,6 +434,37 @@ mod tests {
     }
 
     #[test]
+    fn a_listing_or_a_batch_out_of_its_form_is_refused_with_what_was_asked() {
+        let listed = super::listing(b"100644 aaaa 0\tx\0", &["ls-files"]).expect("read");
+        assert_eq!(listed, [("aaaa".to_owned(), "x".to_owned())]);
+        let refused =
+            super::listing(b"garbage\0", &["ls-tree", "-r", "HEAD"]).expect_err("refused");
+        assert_eq!(
+            refused.to_string(),
+            "Git's answer to git ls-tree -r HEAD is not in its form"
+        );
+        let answer = b"aaaa blob 1\nx\n";
+        assert_eq!(super::blobs(answer, 1).expect("read"), [b"x".to_vec()]);
+        assert!(matches!(
+            super::blobs(answer, 2),
+            Err(Error::Malformed {
+                source: Malformed::Count {
+                    asked: 2,
+                    answered: 1
+                },
+                ..
+            })
+        ));
+        assert!(matches!(
+            super::blobs(b"aaaa blob", 1),
+            Err(Error::Malformed {
+                source: Malformed::Header(_),
+                ..
+            })
+        ));
+    }
+
+    #[test]
     fn the_index_is_what_is_staged_not_what_is_written() {
         let directory = tempfile::tempdir().expect("a directory of the test's own");
         let root = directory.path();
@@ -378,6 +483,19 @@ mod tests {
         let (path, bytes) = tree.under(&["crates/"]).next().expect("one");
         assert_eq!((path, bytes), ("crates/x/src/lib.rs", &b"staged"[..]));
         assert!(super::index(root, &["nothing/"]).expect("read").is_empty());
+        // Files and objects, as a fold reads them; nothing asked, nothing
+        // answered.
+        let files = super::files(root, None).expect("listed");
+        assert_eq!(files.len(), 2);
+        let asked: Vec<String> = files.into_iter().map(|(object, _)| object).collect();
+        assert_eq!(
+            super::objects(root, &asked).expect("read"),
+            [b"staged".to_vec(), b"elsewhere".to_vec()]
+        );
+        assert_eq!(
+            super::objects(root, &[]).expect("none"),
+            Vec::<Vec<u8>>::new()
+        );
         let found = super::root(&root.join("crates/x")).expect("a root");
         assert_eq!(
             found.canonicalize().expect("there"),

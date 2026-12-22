@@ -1,15 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The command lines of `cargo xtask ci`, `cargo xtask setup` and `cargo
-//! xtask frametrace`, as the CI's driver reads them (decisions 0200 and
-//! 0225): the words a person, a hook, a script or a QEMU suite hands it, a
+//! The command lines of `cargo xtask ci`, `setup`, `frametrace`, `fold`
+//! and `bless`, as the CI's driver reads them (decisions 0200, 0225 and
+//! 0252): the words a person, a hook, a script or a QEMU suite hands it, a
 //! line each. Whatever they are, `ci`'s is a run, a plan or the list, its
 //! arguments the commit stage's alone, or a usage error; `setup`'s is
 //! whether to look and the stages to set up for, never none, or a usage
-//! error; a scope of `--for` names stages or is refused; and `frametrace`'s
-//! is a command of the harness whose judges are given a trace at least and
-//! whose trigger has a name a mark can carry, or a usage error.
+//! error; a scope of `--for` names stages or is refused; `frametrace`'s is
+//! a command of the harness whose judges are given a trace at least and
+//! whose trigger has a name a mark can carry, or a usage error; `fold`'s
+//! merges some path or checks a commit onto a stack; and `bless`'s names a
+//! package and a test, no option among them, or a list.
 
+use atomos_ci::bless;
+use atomos_ci::fold;
 use atomos_ci::frametrace::{self, Asked, Task};
 use atomos_ci::model::Stage;
 use atomos_ci::task::{Command, read_command, read_setup};
@@ -59,6 +63,23 @@ fn exercise(data: &[u8]) {
             );
         }
         Ok(_) | Err(_) => {}
+    }
+    if let Ok(fold::Command::Merge(_, paths)) = fold::read_command(&words) {
+        assert!(!paths.is_empty(), "a merge merges some path");
+    }
+    if let Ok(bless::Command::Bless {
+        package,
+        test,
+        filters,
+    }) = bless::read_command(&words)
+    {
+        assert!(
+            [&package, &test]
+                .into_iter()
+                .chain(&filters)
+                .all(|word| !word.starts_with('-')),
+            "no option is a name"
+        );
     }
 }
 

@@ -1296,9 +1296,13 @@ inherited from the workspace, each by the crate it is:
   and `atomos-compositor` on it: the loop waits on the kernel through
   `atomos-syscall`'s epoll, timerfd and signalfd, and knows nothing of
   Wayland ([decision 0149](docs/decisions/0149-the-event-loop-adopted-from-calloop.md)).
-- `atomos-epoch` depends on nothing of this project, and is only ever a
-  build dependency: what `atomos-engine`'s and `atomos-modules`' build scripts
-  share to work out their cache epochs (§5d rule 8).
+- `atomos-epoch` depends on nothing of this project, and is never linked
+  into anything shipped: it is what `atomos-engine`'s and `atomos-modules`'
+  build scripts share to work out their cache epochs (§5d rule 8), which
+  take it as a build dependency, and the workspace's one reader of a
+  `Cargo.lock` (§5d rule 28), which the CI's driver, shipping nothing,
+  reads a fold's locks with (`cargo xtask fold locks`, [decision
+  0252](docs/decisions/0252-folding-a-batch-three-way.md)).
 - `atomos-version` depends on nothing of this project a build links: every
   program says its version through it, PID 1 among them, so it carries
   nothing a program could not. Its build script reads the revision the
@@ -1310,15 +1314,17 @@ inherited from the workspace, each by the crate it is:
   build dependency: it reads the statement and checks its form, and no
   crate reads a Git repository -- the tooling computes the revision with
   Git itself (`ci/revision.py`), where running a program is allowed. The
-  `contract` stage holds both build-only crates, it and `atomos-epoch`, to
-  `[build-dependencies]`.
+  `contract` stage holds it to `[build-dependencies]`, and holds
+  `atomos-epoch` to its purpose: no program a release ships links it,
+  through whatever crate between (`check_epoch_unshipped`).
 - `atomos-xtask` depends on `atomos-ci` alone, and `atomos-ci` on
   `atomos-conformance`, whose rules it runs over the index, on
   `atomos-output` and `atomos-error`, as every tool shows what it does
   and says its last word, on `atomos-syscall-process`, whose signals
-  it notes and sends and whose children it reaps, and on
-  `atomos-frametrace`, the desktop's fluidity harness, whose commands its
-  `frametrace` task gives their grammar (decision 0225);
+  it notes and sends and whose children it reaps, on `atomos-frametrace`,
+  the desktop's fluidity harness, whose commands its `frametrace` task
+  gives their grammar (decision 0225), and on `atomos-epoch`, whose reader
+  of a lock a fold's merge of one reads each side with;
   `atomos-conformance` is a leaf. None of them links the product, so that
   the driver compiles in seconds after a change of it and builds while a
   product crate does not, as the commit-msg hook needs (decisions 0059 and
@@ -3378,6 +3384,12 @@ the brain; §8a binds the manual.
   example that no longer validates breaks the build.
 - Full API documentation as well: every public item carries a doc comment.
   `#![warn(missing_docs)]` is an error in CI.
+- **An index's id names one row**: a question's `Q-<n>`, a decision's and
+  a measurement's number in its index, a roadmap row's `M<n>.<m>` -- each
+  the first cell of its row, and the roadmap read up to its table of what
+  was dropped or changed, which names ids again on purpose. Two rows with
+  one id are two things under one name, and a fold that keeps both sides'
+  rows makes them (§9).
 - **Dead links break the build** — internal links, anchors, and referenced file
   paths alike, reference links (`[text][label]` and `[label]: target`) too; a
   reference no line defines is a dead link, and a page that is not UTF-8 is a
@@ -3405,7 +3417,8 @@ the brain; §8a binds the manual.
 
 **Enforcement:** `cargo doc` with warnings as errors.
 The `docs` stage verifies module-page coverage and link integrity, the
-README's links among them; the
+README's links among them; the `lint` stage's rule of §8
+(`atomos-conformance`) an index's ids; the
 `contract` stage, that every schema field appears in `docs/schema/`, and
 the README (`check_readme`): its paths, its steps, its clone, the programs
 it builds and its status table by `ci/readme.py`, which asks itself its
@@ -3818,6 +3831,18 @@ as authors, a checkable format is the only way to keep the history legible.
   answer of 2026-12-09, the rhythm of 2026-12-12 with the build VMs, the
   lane count of 2026-12-20 and the public mirror of 2026-12-18 superseded
   each.)*
+- **A batch is folded three ways** ([decision
+  0252](docs/decisions/0252-folding-a-batch-three-way.md)). QA picks each
+  block's commit onto the batch's stack; a conflicted index, lock or file
+  of counts is merged with `cargo xtask fold rows|locks|numbers`, which
+  read the base, ours and theirs whole from Git's index, never the
+  conflict's hunks, and refuse a path whose two sides are not both there;
+  and after every pick, whether Git stopped or not, `cargo xtask fold
+  check` holds the stack: no line the block deleted kept, no line both
+  added standing twice, the rules, both locks current, the whole
+  workspace compiled. **No commit holds a conflict's marker**: a line that
+  begins `<<<<<<<`, `|||||||` or `>>>>>>>`, or the old row merge's
+  `<<<CONFLICT`, is a conflict nobody resolved.
 - The repository starts empty. Nothing is imported from v1. v1 remains readable
   as a reference and is cited where a solution is carried over, but no file,
   no history, and no commit crosses over.
@@ -3840,7 +3865,9 @@ translate it, unless `po/untranslated.tsv` lists it (the desktop's
 rulebook, R9.5); three apps once stopped shipping any language that way,
 their commit silent about it.
 
-**Enforcement:** the `commit` stage validates the Conventional Commits format,
+**Enforcement:** the `lint` stage's rule of §9 (`atomos-conformance`)
+fails a conflict's marker in any file of the index. The `commit` stage
+validates the Conventional Commits format,
 fails on any AI-authorship trailer or mention, and fails a commit that
 drops languages its message does not name (`check_dropped_languages`, with
 its breakers). A trailer that names no crate fails, and so does a change
@@ -3915,6 +3942,9 @@ them side by side as the machine has room, and says one outcome:
 | `cargo xtask ci --plan [...]` | the jobs a run would start, in order, each with what it needs of the machine and why it runs, and the stages it leaves out and why -- nothing started |
 | `cargo xtask judge` | the judge of times below, on a run's results; `--replay` over a history |
 | `cargo xtask setup [--check]` | what this machine lacks of `ci/tools.tsv`, installed (§2) |
+| `cargo xtask fold rows\|locks\|numbers <path>...` | a path a pick left in conflict, merged three ways from the versions the index holds (§9, decision 0252) |
+| `cargo xtask fold check --onto <stack> <commit>` | the index after a block's commit was picked onto the stack, checked (§9) |
+| `cargo xtask bless <package> <test> [<filter>...]` | a test's golden files written again, and every file it wrote listed with its object; `bless --verify <list>` holds them where they arrived |
 
 `ci/run-all.sh` is a shim that hands its arguments to `cargo xtask ci`
 until the hook and the gates call it themselves (decision 0200's slice
