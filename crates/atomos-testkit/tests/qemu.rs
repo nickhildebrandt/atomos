@@ -2731,6 +2731,8 @@ fn placed(described: &machine::Machine) -> BTreeMap<u8, (u16, u16)> {
     placed.extend(slots.ports.map(|slot| (slot, (VIRTIO, 0x1003))));
     placed.extend(slots.watchdog.map(|slot| (slot, (0x8086, 0x25ab))));
     placed.extend(slots.display.map(|slot| (slot, (0x1234, 0x1111))));
+    // The sound card: ICH9's HD Audio controller, its codec on its own bus.
+    placed.extend(slots.sound.map(|slot| (slot, (0x8086, 0x293e))));
     placed
 }
 

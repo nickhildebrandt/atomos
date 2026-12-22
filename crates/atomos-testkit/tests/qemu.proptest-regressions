@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 6eaf8d58535e91d7d32c840cd03e7a7e57b6e3df12e3e4eae92ae34d06a0028b # shrinks to (accelerator, processors, bench, reboot) = (Kvm, 1, false, Restarts), disks = [(0, false, false, false)], bound = {}, unbound = [], clock = None, (listens, ports, display, sound) = (false, 0, None, Hda)
