@@ -23,7 +23,13 @@
 //!
 //! - **§5d.48**, no secret printed: outside the tests, no type that derives
 //!   `Debug` has a field named as a secret that holds it as plain text or
-//!   bytes ([`secrets`](self)).
+//!   bytes ([`secrets`](self));
+//! - **§8**, an index's id names one row: no two rows of the questions,
+//!   the decisions' and the measurements' indices or the roadmap's
+//!   milestones begin with one id ([`ids`](self));
+//! - **§9**, no commit holds a conflict's marker: no line of any file is
+//!   one Git or a fold leaves where it could not resolve
+//!   ([`markers`](self));
 //! - **§15.15**, one place starts a program: in the workspace's own tasks --
 //!   `atomos-xtask`, `atomos-ci`, `atomos-conformance` and
 //!   `atomos-manual-build` -- no code outside the tests names a way to start
@@ -33,6 +39,8 @@
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
 
+mod ids;
+mod markers;
 mod programs;
 mod secrets;
 pub mod syntax;
@@ -158,7 +166,8 @@ pub struct Rule {
     /// What it holds, as a sentence.
     pub holds: &'static str,
     /// The places it reads, as [`Tree::under`] takes them: the driver
-    /// reads these from the index, and no more.
+    /// reads these from the index, and no more. The empty place is every
+    /// file of the tree.
     pub places: &'static [&'static str],
     /// The rule itself: every place in the tree that breaks it.
     pub check: fn(&Tree) -> Vec<Finding>,
@@ -169,7 +178,7 @@ pub struct Rule {
 }
 
 /// Every rule, in the order of their paragraphs.
-pub const RULES: &[Rule] = &[secrets::PRINTED, programs::RULE];
+pub const RULES: &[Rule] = &[secrets::PRINTED, ids::RULE, markers::RULE, programs::RULE];
 
 /// Every place in `tree` that breaks a rule of `rules`, in the order of
 /// their paths and places. The rules run on a thread of their own, whose

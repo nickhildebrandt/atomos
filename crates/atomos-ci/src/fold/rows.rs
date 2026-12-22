@@ -1,0 +1,908 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! An index merged row by row: the tables of the repository's indices --
+//! the roadmap, the questions, the decisions and the measurements, the
+//! lists under `ci/` -- whose rows two blocks add, change and delete at
+//! once.
+//!
+//! A row is a line of a Markdown table (`| key | ... |`, its delimiter row
+//! excepted), or of a tab-separated list (`ci/*.tsv`, its comments
+//! excepted), keyed by its first cell where that cell names one row in each
+//! version of the file. Every other line, and a row whose first cell names
+//! two, is a plain line, keyed by its whole text.
+//!
+//! What the three-way merge ([`super::merge`]) leaves to this module:
+//!
+//! - a row both sides changed apart: merged cell by cell, a cell both
+//!   changed apart word by word, against the base; overlapping changes
+//!   conflict;
+//! - a chunk both sides changed apart, all of it rows: merged by key. A row
+//!   deleted on one side and left as the base had it on the other is
+//!   deleted; deleted on one side and changed on the other, a conflict; a
+//!   row the base never had, an addition, placed after the row it follows
+//!   on its side; added on both sides, once if alike and a conflict if
+//!   not. A table whose rows are in the order of their keys on every side
+//!   stays so;
+//! - a chunk both sides inserted at one place, the base holding nothing
+//!   there: both kept, ours first, a row both added alike once;
+//! - any other chunk both changed apart: a conflict.
+//!
+//! A row the merge leaves in two places -- each side added it, at places
+//! of its own -- is a conflict too.
+
+use std::cmp::Ordering;
+use std::collections::{BTreeMap, HashMap};
+
+use super::merge::{self, Conflict, Element, Piece, Resolver, Unresolved};
+
+/// The kind of file whose rows are merged.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Kind {
+    /// Markdown: a row is a line of a table.
+    Markdown,
+    /// A tab-separated list: a row is a line that is no comment.
+    Tabulated,
+}
+
+impl Kind {
+    /// The kind of the file at `path`: tab-separated where it ends with
+    /// `.tsv`, Markdown otherwise.
+    #[must_use]
+    pub fn of(path: &str) -> Self {
+        if std::path::Path::new(path)
+            .extension()
+            .is_some_and(|extension| extension.eq_ignore_ascii_case("tsv"))
+        {
+            Self::Tabulated
+        } else {
+            Self::Markdown
+        }
+    }
+
+    /// The cells of `line`, where it is a row: as written, each with the
+    /// spaces around it.
+    fn cells(self, line: &str) -> Option<Vec<&str>> {
+        match self {
+            Self::Markdown => {
+                if !line.starts_with('|') {
+                    return None;
+                }
+                let cells = split_unescaped(line);
+                // The delimiter row, `| --- | :-: |`, is no row of data.
+                let delimiter = cells.iter().all(|cell| {
+                    let cell = cell.trim();
+                    cell.is_empty()
+                        || (cell.contains('-') && cell.chars().all(|c| c == '-' || c == ':'))
+                });
+                (!delimiter).then_some(cells)
+            }
+            Self::Tabulated => {
+                (!line.is_empty() && !line.starts_with('#')).then(|| line.split('\t').collect())
+            }
+        }
+    }
+
+    /// The key of `line`, where it is a row: its first cell, trimmed.
+    fn key(self, line: &str) -> Option<String> {
+        let cells = self.cells(line)?;
+        // A Markdown row's first cell follows the `|` it begins with.
+        let at = match self {
+            Self::Markdown => 1,
+            Self::Tabulated => 0,
+        };
+        let first = cells.get(at).map_or("", |cell| cell.trim());
+        (!first.is_empty()).then(|| first.to_owned())
+    }
+
+    /// What separates cells.
+    fn separator(self) -> &'static str {
+        match self {
+            Self::Markdown => "|",
+            Self::Tabulated => "\t",
+        }
+    }
+}
+
+/// `line` split at every `|` that no backslash escapes.
+fn split_unescaped(line: &str) -> Vec<&str> {
+    let mut cells = Vec::new();
+    let mut start = 0;
+    let mut escaped = false;
+    for (at, character) in line.char_indices() {
+        match character {
+            '\\' => escaped = !escaped,
+            '|' if !escaped => {
+                cells.push(&line[start..at]);
+                start = at + 1;
+            }
+            _ => escaped = false,
+        }
+    }
+    cells.push(&line[start..]);
+    cells
+}
+
+/// What a row's key is prefixed with, so that no plain line's key is one.
+const ROW: char = '\u{1}';
+/// What a plain line's key is prefixed with.
+const PLAIN: char = '\u{2}';
+
+/// The elements of three versions of a file of `kind`, each a line: a row
+/// keyed by its first cell where that cell names no other row in any
+/// version, every other line by its text.
+#[must_use]
+pub fn elements(kind: Kind, versions: [&[String]; 3]) -> [Vec<Element>; 3] {
+    let mut shared: HashMap<String, bool> = HashMap::new();
+    for version in versions {
+        let mut counted: HashMap<String, usize> = HashMap::new();
+        for key in version.iter().filter_map(|line| kind.key(line)) {
+            *counted.entry(key).or_default() += 1;
+        }
+        for (key, count) in counted {
+            *shared.entry(key).or_default() |= count > 1;
+        }
+    }
+    versions.map(|version| {
+        version
+            .iter()
+            .map(|line| match kind.key(line) {
+                Some(key) if shared.get(&key) == Some(&false) => Element {
+                    key: format!("{ROW}{key}"),
+                    text: line.clone(),
+                },
+                _ => Element {
+                    key: format!("{PLAIN}{line}"),
+                    text: line.clone(),
+                },
+            })
+            .collect()
+    })
+}
+
+/// The row key of an element, where it is a row.
+fn row_key(element: &Element) -> Option<&str> {
+    element.key.strip_prefix(ROW)
+}
+
+/// The resolver of a file of rows.
+#[derive(Debug, Clone, Copy)]
+pub struct Rows {
+    /// The kind of file.
+    pub kind: Kind,
+}
+
+impl Resolver for Rows {
+    fn element(&self, base: &str, ours: &str, theirs: &str) -> Result<String, Unresolved> {
+        let key = self.kind.key(base).unwrap_or_default();
+        let separator = self.kind.separator();
+        let split = |line: &'_ str| -> Vec<String> {
+            match self.kind {
+                Kind::Markdown => split_unescaped(line)
+                    .into_iter()
+                    .map(str::to_owned)
+                    .collect(),
+                Kind::Tabulated => line.split('\t').map(str::to_owned).collect(),
+            }
+        };
+        let (base_cells, our_cells, their_cells) = (split(base), split(ours), split(theirs));
+        if base_cells.len() != our_cells.len() || base_cells.len() != their_cells.len() {
+            return Err(Unresolved::Cells { key: key.clone() });
+        }
+        let mut cells = Vec::with_capacity(base_cells.len());
+        for ((base, ours), theirs) in base_cells.iter().zip(&our_cells).zip(&their_cells) {
+            let cell = match merge::settled(base, ours, theirs) {
+                Some(cell) => cell.clone(),
+                None => words(base, ours, theirs).ok_or_else(|| Unresolved::Words {
+                    key: key.clone(),
+                    ours: ours.trim().to_owned(),
+                    theirs: theirs.trim().to_owned(),
+                })?,
+            };
+            cells.push(cell);
+        }
+        Ok(cells.join(separator))
+    }
+
+    fn chunk(&self, base: &[Element], ours: &[Element], theirs: &[Element]) -> Vec<Piece> {
+        if base.is_empty() {
+            return inserted(ours, theirs);
+        }
+        if [base, ours, theirs]
+            .iter()
+            .any(|side| side.iter().any(|element| row_key(element).is_none()))
+        {
+            let texts =
+                |side: &[Element]| side.iter().map(|element| element.text.clone()).collect();
+            return vec![Piece::Conflict(Conflict {
+                ours: texts(ours),
+                theirs: texts(theirs),
+                why: format!(
+                    "both sides changed the lines from \"{}\", which are not all rows of a table",
+                    base.first().map_or("", |element| element.text.as_str())
+                ),
+            })];
+        }
+        by_key(*self, base, ours, theirs)
+    }
+}
+
+/// What both sides inserted at one place the base held nothing at: ours,
+/// then theirs, a row both inserted alike once, and differently a
+/// conflict.
+fn inserted(ours: &[Element], theirs: &[Element]) -> Vec<Piece> {
+    let our_rows: HashMap<&str, &str> = ours
+        .iter()
+        .filter_map(|element| row_key(element).map(|key| (key, element.text.as_str())))
+        .collect();
+    let mut placed: Vec<(Option<String>, Piece)> = ours
+        .iter()
+        .map(|element| {
+            (
+                row_key(element).map(str::to_owned),
+                Piece::Taken(vec![element.text.clone()]),
+            )
+        })
+        .collect();
+    for element in theirs {
+        match row_key(element).map(|key| (key, our_rows.get(key))) {
+            Some((_, Some(text))) if *text == element.text => {}
+            Some((key, Some(text))) => {
+                let at = placed
+                    .iter()
+                    .position(|(placed_key, _)| placed_key.as_deref() == Some(key))
+                    .unwrap_or_default();
+                placed[at].1 = Piece::Conflict(Conflict {
+                    ours: vec![(*text).to_owned()],
+                    theirs: vec![element.text.clone()],
+                    why: format!("the row {key}: both sides added it, differently"),
+                });
+            }
+            _ => placed.push((
+                row_key(element).map(str::to_owned),
+                Piece::Taken(vec![element.text.clone()]),
+            )),
+        }
+    }
+    let sides = [ours, theirs];
+    sorted_if_ordered(placed, &sides)
+}
+
+/// A chunk of rows both sides changed apart, merged by key.
+fn by_key(rows: Rows, base: &[Element], ours: &[Element], theirs: &[Element]) -> Vec<Piece> {
+    let map = |side: &'_ [Element]| -> HashMap<String, String> {
+        side.iter()
+            .filter_map(|element| {
+                row_key(element).map(|key| (key.to_owned(), element.text.clone()))
+            })
+            .collect()
+    };
+    let (base_rows, our_rows, their_rows) = (map(base), map(ours), map(theirs));
+    let mut placed: Vec<(Option<String>, Piece)> = Vec::new();
+    for element in ours {
+        let key = row_key(element).unwrap_or_default();
+        let ours = &element.text;
+        let piece = match (base_rows.get(key), their_rows.get(key)) {
+            (Some(base), Some(theirs)) => Some(match merge::settled(base, ours, theirs) {
+                Some(text) => Piece::Taken(vec![text.clone()]),
+                None => rows.element(base, ours, theirs).map_or_else(
+                    |why| {
+                        Piece::Conflict(Conflict {
+                            ours: vec![ours.clone()],
+                            theirs: vec![theirs.clone()],
+                            why: why.to_string(),
+                        })
+                    },
+                    |text| Piece::Taken(vec![text]),
+                ),
+            }),
+            // Theirs deleted it: deleted, where ours left it as it was.
+            (Some(base), None) if base == ours => None,
+            (Some(_), None) => Some(Piece::Conflict(Conflict {
+                ours: vec![ours.clone()],
+                theirs: Vec::new(),
+                why: format!("the row {key}: ours changed it, and theirs deleted it"),
+            })),
+            (None, Some(theirs)) if theirs == ours => Some(Piece::Taken(vec![ours.clone()])),
+            (None, Some(theirs)) => Some(Piece::Conflict(Conflict {
+                ours: vec![ours.clone()],
+                theirs: vec![theirs.clone()],
+                why: format!("the row {key}: both sides added it, differently"),
+            })),
+            (None, None) => Some(Piece::Taken(vec![ours.clone()])),
+        };
+        if let Some(piece) = piece {
+            placed.push((Some(key.to_owned()), piece));
+        }
+    }
+    for (at, element) in theirs.iter().enumerate() {
+        let key = row_key(element).unwrap_or_default();
+        if our_rows.contains_key(key) {
+            continue;
+        }
+        let piece = match base_rows.get(key) {
+            // Ours deleted it: deleted, where theirs left it as it was.
+            Some(base) if *base == element.text => continue,
+            Some(_) => Piece::Conflict(Conflict {
+                ours: Vec::new(),
+                theirs: vec![element.text.clone()],
+                why: format!("the row {key}: ours deleted it, and theirs changed it"),
+            }),
+            None => Piece::Taken(vec![element.text.clone()]),
+        };
+        // After the row it follows on its side, where that row is placed.
+        let after = theirs[..at].iter().rev().find_map(|before| {
+            let before = row_key(before)?;
+            placed
+                .iter()
+                .position(|(placed_key, _)| placed_key.as_deref() == Some(before))
+        });
+        placed.insert(
+            after.map_or(0, |after| after + 1),
+            (Some(key.to_owned()), piece),
+        );
+    }
+    sorted_if_ordered(placed, &[base, ours, theirs])
+}
+
+/// `placed`, sorted by key where every one is a resolved row and every
+/// side's rows of the chunk are in the order of their keys.
+fn sorted_if_ordered(mut placed: Vec<(Option<String>, Piece)>, sides: &[&[Element]]) -> Vec<Piece> {
+    let ordered = |side: &&[Element]| {
+        side.iter()
+            .map(row_key)
+            .collect::<Option<Vec<&str>>>()
+            .is_some_and(|keys| {
+                keys.windows(2)
+                    .all(|pair| natural(pair[0], pair[1]).is_le())
+            })
+    };
+    let resolved = placed
+        .iter()
+        .all(|(key, piece)| key.is_some() && matches!(piece, Piece::Taken(_)));
+    if resolved && sides.iter().all(ordered) {
+        placed.sort_by(|(a, _), (b, _)| {
+            natural(
+                a.as_deref().unwrap_or_default(),
+                b.as_deref().unwrap_or_default(),
+            )
+        });
+    }
+    placed.into_iter().map(|(_, piece)| piece).collect()
+}
+
+/// `a` and `b` compared as a person orders numbered names: a run of digits
+/// by its number, anything else by its characters -- `M0.99` before
+/// `M0.117`.
+#[must_use]
+pub fn natural(a: &str, b: &str) -> Ordering {
+    let runs = |text: &'_ str| -> Vec<(bool, String)> {
+        let mut runs: Vec<(bool, String)> = Vec::new();
+        for character in text.chars() {
+            let digit = character.is_ascii_digit();
+            match runs.last_mut() {
+                Some((was_digit, run)) if *was_digit == digit => run.push(character),
+                _ => runs.push((digit, character.to_string())),
+            }
+        }
+        runs
+    };
+    let (a_runs, b_runs) = (runs(a), runs(b));
+    for ((a_digit, a_run), (b_digit, b_run)) in a_runs.iter().zip(&b_runs) {
+        let order = if *a_digit && *b_digit {
+            let (a_number, b_number) =
+                (a_run.trim_start_matches('0'), b_run.trim_start_matches('0'));
+            a_number
+                .len()
+                .cmp(&b_number.len())
+                .then_with(|| a_number.cmp(b_number))
+        } else {
+            a_run.cmp(b_run)
+        };
+        if order.is_ne() {
+            return order;
+        }
+    }
+    a_runs.len().cmp(&b_runs.len()).then_with(|| a.cmp(b))
+}
+
+/// A cell both sides changed apart, merged word by word against the base;
+/// `None` where they changed the same words.
+fn words(base: &str, ours: &str, theirs: &str) -> Option<String> {
+    let tokens =
+        |text: &str| -> Vec<Element> { tokens(text).into_iter().map(Element::plain).collect() };
+    let pieces = merge::merged(&tokens(base), &tokens(ours), &tokens(theirs), &Words);
+    let mut cell = String::new();
+    for piece in pieces {
+        match piece {
+            Piece::Taken(texts) => cell.extend(texts),
+            Piece::Conflict(_) => return None,
+        }
+    }
+    Some(cell)
+}
+
+/// `text` as its words and the runs of white space between them.
+fn tokens(text: &str) -> Vec<&str> {
+    let mut tokens = Vec::new();
+    let mut start = 0;
+    let mut space = None;
+    for (at, character) in text.char_indices() {
+        let is_space = character.is_whitespace();
+        if space.is_some_and(|was| was != is_space) {
+            tokens.push(&text[start..at]);
+            start = at;
+        }
+        space = Some(is_space);
+    }
+    if start < text.len() {
+        tokens.push(&text[start..]);
+    }
+    tokens
+}
+
+/// Words both sides changed apart: never resolved.
+struct Words;
+
+impl Resolver for Words {
+    fn element(&self, _: &str, _: &str, _: &str) -> Result<String, Unresolved> {
+        Err(Unresolved::Word)
+    }
+
+    fn chunk(&self, _: &[Element], _: &[Element], _: &[Element]) -> Vec<Piece> {
+        vec![Piece::Conflict(Conflict {
+            ours: Vec::new(),
+            theirs: Vec::new(),
+            why: String::new(),
+        })]
+    }
+}
+
+/// `pieces` with every row of `kind` the merge placed twice -- once
+/// standing in at most one place of each version -- made a conflict at its
+/// second place.
+#[must_use]
+pub fn twice_placed(kind: Kind, versions: [&[String]; 3], pieces: Vec<Piece>) -> Vec<Piece> {
+    let [base, ours, theirs] = elements(kind, versions);
+    let keyed: std::collections::HashSet<&str> = base
+        .iter()
+        .chain(&ours)
+        .chain(&theirs)
+        .filter_map(row_key)
+        .collect();
+    let mut seen: BTreeMap<String, usize> = BTreeMap::new();
+    let mut out = Vec::with_capacity(pieces.len());
+    for piece in pieces {
+        let Piece::Taken(texts) = piece else {
+            out.push(piece);
+            continue;
+        };
+        let mut run = Vec::new();
+        for text in texts {
+            let key = kind.key(&text).filter(|key| keyed.contains(key.as_str()));
+            let again = key.as_ref().is_some_and(|key| {
+                let count = seen.entry(key.clone()).or_default();
+                *count += 1;
+                *count > 1
+            });
+            if again {
+                if !run.is_empty() {
+                    out.push(Piece::Taken(std::mem::take(&mut run)));
+                }
+                out.push(Piece::Conflict(Conflict {
+                    ours: Vec::new(),
+                    theirs: vec![text],
+                    why: format!(
+                        "the row {}: both sides added it, each at a place of its own",
+                        key.unwrap_or_default()
+                    ),
+                }));
+            } else {
+                run.push(text);
+            }
+        }
+        if !run.is_empty() {
+            out.push(Piece::Taken(run));
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use std::cmp::Ordering;
+
+    use proptest::prelude::*;
+
+    use super::{Kind, Rows, Words, elements, natural, tokens, twice_placed, words};
+    use crate::fold::merge::{self, Piece, Resolver as _};
+
+    fn lines(text: &str) -> Vec<String> {
+        merge::Lines::of(text).lines
+    }
+
+    /// The merge of three versions of a Markdown index, as written.
+    fn merged(kind: Kind, base: &str, ours: &str, theirs: &str) -> (String, Vec<String>) {
+        let (base, ours, theirs) = (lines(base), lines(ours), lines(theirs));
+        let [b, o, t] = elements(kind, [&base, &ours, &theirs]);
+        let pieces = merge::merged(&b, &o, &t, &Rows { kind });
+        let pieces = twice_placed(kind, [&base, &ours, &theirs], pieces);
+        let why = merge::conflicts(&pieces)
+            .into_iter()
+            .map(str::to_owned)
+            .collect();
+        (merge::written(&pieces, true), why)
+    }
+
+    const HEAD: &str = "| Id | Text |\n| --- | --- |\n";
+
+    fn table(rows: &[(&str, &str)]) -> String {
+        let mut text = HEAD.to_owned();
+        for (key, value) in rows {
+            text.push_str(&["| ", key, " | ", value, " |\n"].concat());
+        }
+        text
+    }
+
+    #[test]
+    fn rows_added_on_both_sides_are_both_kept() {
+        let (got, why) = merged(
+            Kind::Markdown,
+            &table(&[("1", "a")]),
+            &table(&[("1", "a"), ("2", "b")]),
+            &table(&[("1", "a"), ("3", "c")]),
+        );
+        assert_eq!(got, table(&[("1", "a"), ("2", "b"), ("3", "c")]));
+        assert_eq!(why, Vec::<String>::new());
+    }
+
+    #[test]
+    fn a_row_deleted_on_one_side_and_left_on_the_other_is_deleted() {
+        let base = table(&[("1", "a"), ("2", "b")]);
+        let (got, why) = merged(
+            Kind::Markdown,
+            &base,
+            &table(&[("1", "a"), ("4", "d")]),
+            &table(&[("1", "a"), ("2", "b"), ("3", "c")]),
+        );
+        assert_eq!(got, table(&[("1", "a"), ("3", "c"), ("4", "d")]));
+        assert_eq!(why, Vec::<String>::new());
+        let (got, _) = merged(
+            Kind::Markdown,
+            &base,
+            &table(&[("1", "a"), ("2", "b"), ("4", "d")]),
+            &table(&[("1", "a"), ("3", "c")]),
+        );
+        assert_eq!(got, table(&[("1", "a"), ("3", "c"), ("4", "d")]));
+    }
+
+    #[test]
+    fn a_row_deleted_on_one_side_and_changed_on_the_other_is_a_conflict() {
+        let base = table(&[("1", "a"), ("2", "b")]);
+        let (got, why) = merged(
+            Kind::Markdown,
+            &base,
+            &table(&[("1", "a"), ("4", "d")]),
+            &table(&[("1", "a"), ("2", "B changed"), ("3", "c")]),
+        );
+        assert_eq!(why, ["the row 2: ours deleted it, and theirs changed it"]);
+        assert!(
+            got.contains("<<<<<<< ours\n=======\n| 2 | B changed |\n>>>>>>> theirs\n"),
+            "{got}"
+        );
+        let (_, why) = merged(
+            Kind::Markdown,
+            &base,
+            &table(&[("1", "a"), ("2", "B changed"), ("3", "c")]),
+            &table(&[("1", "a"), ("4", "d")]),
+        );
+        assert_eq!(why, ["the row 2: ours changed it, and theirs deleted it"]);
+    }
+
+    #[test]
+    fn a_row_both_changed_is_merged_cell_by_cell_and_word_by_word() {
+        let base = "| M1 | the first text | open |\n";
+        let (got, why) = merged(
+            Kind::Markdown,
+            base,
+            "| M1 | the first text, longer | open |\n",
+            "| M1 | the first text | done |\n",
+        );
+        assert_eq!(got, "| M1 | the first text, longer | done |\n");
+        assert_eq!(why, Vec::<String>::new());
+        let (got, _) = merged(
+            Kind::Markdown,
+            base,
+            "| M1 | a first text | open |\n",
+            "| M1 | the first words | open |\n",
+        );
+        assert_eq!(got, "| M1 | a first words | open |\n");
+        let (_, why) = merged(
+            Kind::Markdown,
+            base,
+            "| M1 | one | open |\n",
+            "| M1 | two | open |\n",
+        );
+        assert_eq!(
+            why,
+            ["the row M1: both sides changed the same words of a cell: one and two"]
+        );
+        let (_, why) = merged(
+            Kind::Markdown,
+            base,
+            "| M1 | the first text | open | more |\n",
+            "| M1 | the first text | done |\n",
+        );
+        assert_eq!(
+            why,
+            ["the row M1: both sides changed it, and its cells differ in number"]
+        );
+        let rows = Rows {
+            kind: Kind::Tabulated,
+        };
+        assert_eq!(
+            rows.element("a\tb c\td", "a\tB c\td", "a\tb c\tD"),
+            Ok("a\tB c\tD".to_owned())
+        );
+    }
+
+    #[test]
+    fn an_ordered_table_stays_ordered_and_a_row_added_follows_its_neighbour() {
+        let (got, _) = merged(
+            Kind::Markdown,
+            &table(&[("0233", "a"), ("0234", "b")]),
+            &table(&[("0233", "a"), ("0236", "d")]),
+            &table(&[("0233", "a"), ("0234", "b"), ("0235", "c")]),
+        );
+        assert_eq!(got, table(&[("0233", "a"), ("0235", "c"), ("0236", "d")]));
+        // Out of order on a side: ours's order, theirs's row after the one
+        // it follows there.
+        let (got, _) = merged(
+            Kind::Markdown,
+            &table(&[("b", "1"), ("a", "1"), ("z", "1")]),
+            &table(&[("b", "2"), ("a", "1"), ("z", "1")]),
+            &table(&[("b", "1"), ("a", "1"), ("c", "1"), ("z", "2")]),
+        );
+        assert_eq!(
+            got,
+            table(&[("b", "2"), ("a", "1"), ("c", "1"), ("z", "2")])
+        );
+    }
+
+    #[test]
+    fn lines_both_inserted_at_one_place_are_kept_ours_first() {
+        let base = "[[bin]]\nname = \"a\"\n";
+        let (got, why) = merged(
+            Kind::Markdown,
+            base,
+            "[[bin]]\nname = \"a\"\n\n[[bin]]\nname = \"b\"\n",
+            "[[bin]]\nname = \"a\"\n\n[[bin]]\nname = \"c\"\n",
+        );
+        assert_eq!(why, Vec::<String>::new());
+        assert_eq!(
+            got,
+            "[[bin]]\nname = \"a\"\n\n[[bin]]\nname = \"b\"\n\n[[bin]]\nname = \"c\"\n"
+        );
+        // A row both inserted alike is kept once; differently, a conflict.
+        let (got, _) = merged(
+            Kind::Tabulated,
+            "x\t1\n",
+            "x\t1\ny\t2\nz\t3\n",
+            "x\t1\nz\t3\nw\t4\n",
+        );
+        assert_eq!(got, "x\t1\ny\t2\nz\t3\nw\t4\n");
+        let (_, why) = merged(Kind::Tabulated, "x\t1\n", "x\t1\ny\t2\n", "x\t1\ny\t3\n");
+        assert_eq!(why, ["the row y: both sides added it, differently"]);
+    }
+
+    #[test]
+    fn lines_that_are_no_rows_both_changed_are_a_conflict() {
+        let (got, why) = merged(
+            Kind::Markdown,
+            "# Title\n\nprose\n",
+            "# Title\n\nours\n",
+            "# Title\n\ntheirs\n",
+        );
+        assert_eq!(
+            why,
+            ["both sides changed the lines from \"prose\", which are not all rows of a table"]
+        );
+        assert_eq!(
+            got,
+            "# Title\n\n<<<<<<< ours\nours\n=======\ntheirs\n>>>>>>> theirs\n"
+        );
+    }
+
+    #[test]
+    fn a_row_added_by_both_at_places_of_their_own_is_a_conflict() {
+        let base = table(&[("1", "a"), ("2", "b"), ("3", "c"), ("4", "d")]);
+        let ours = table(&[("9", "x"), ("1", "a"), ("2", "b"), ("3", "c"), ("4", "d")]);
+        let theirs = table(&[("1", "a"), ("2", "b"), ("3", "c"), ("4", "d"), ("9", "x")]);
+        let (got, why) = merged(Kind::Markdown, &base, &ours, &theirs);
+        assert_eq!(
+            why,
+            ["the row 9: both sides added it, each at a place of its own"]
+        );
+        assert!(got.ends_with("| 4 | d |\n<<<<<<< ours\n=======\n| 9 | x |\n>>>>>>> theirs\n"));
+    }
+
+    #[test]
+    fn rows_both_changed_alike_or_both_added_alike_are_kept_once() {
+        let base = table(&[("1", "a"), ("2", "b")]);
+        let ours = table(&[("1", "A"), ("3", "c"), ("5", "e")]);
+        let theirs = table(&[("1", "A"), ("3", "c"), ("4", "d")]);
+        let (got, why) = merged(Kind::Markdown, &base, &ours, &theirs);
+        assert!(why.is_empty(), "{why:?}");
+        assert_eq!(
+            got,
+            table(&[("1", "A"), ("3", "c"), ("4", "d"), ("5", "e")])
+        );
+        let (_, why) = merged(
+            Kind::Markdown,
+            &table(&[("1", "a"), ("2", "b")]),
+            &table(&[("1", "a"), ("3", "x")]),
+            &table(&[("1", "a"), ("3", "y")]),
+        );
+        assert_eq!(why, ["the row 3: both sides added it, differently"]);
+        let (got, _) = merged(
+            Kind::Markdown,
+            &table(&[("1", "a"), ("2", "b"), ("3", "c")]),
+            &table(&[("1", "a"), ("3", "c")]),
+            &table(&[("1", "a"), ("2", "b"), ("3", "C")]),
+        );
+        assert_eq!(got, table(&[("1", "a"), ("3", "C")]));
+    }
+
+    #[test]
+    fn a_row_is_known_by_a_first_cell_that_names_one_row() {
+        let rows = |text: &str| lines(text);
+        let one = rows("| a | 1 |\n| b | 2 |\n| --- |\nprose\n");
+        let two = rows("| a | 1 |\n| a | 3 |\n");
+        let [first, second, _] = elements(Kind::Markdown, [&one, &two, &one]);
+        let keys: Vec<&str> = first.iter().map(|element| element.key.as_str()).collect();
+        assert_eq!(
+            keys,
+            ["\u{2}| a | 1 |", "\u{1}b", "\u{2}| --- |", "\u{2}prose"]
+        );
+        assert!(
+            second
+                .iter()
+                .all(|element| element.key.starts_with('\u{2}'))
+        );
+        let tsv = rows("# comment\nx\ty\n\n");
+        let [listed, _, _] = elements(Kind::Tabulated, [&tsv, &tsv, &tsv]);
+        let keys: Vec<&str> = listed.iter().map(|element| element.key.as_str()).collect();
+        assert_eq!(keys, ["\u{2}# comment", "\u{1}x", "\u{2}"]);
+        assert_eq!(Kind::of("ci/test-durations.tsv"), Kind::Tabulated);
+        assert_eq!(Kind::of("docs/QUESTIONS.md"), Kind::Markdown);
+        // A pipe a backslash escapes is in its cell; an empty first cell
+        // keys nothing.
+        let escaped = rows("| a \\| b | 1 |\n|  | 2 |\n");
+        let [cells, _, _] = elements(Kind::Markdown, [&escaped, &escaped, &escaped]);
+        assert_eq!(cells[0].key, "\u{1}a \\| b");
+        assert_eq!(cells[1].key, "\u{2}|  | 2 |");
+    }
+
+    #[test]
+    fn names_are_ordered_by_their_numbers() {
+        assert_eq!(natural("M0.99", "M0.117"), Ordering::Less);
+        assert_eq!(natural("0233", "0234"), Ordering::Less);
+        assert_eq!(natural("Q-10", "Q-9"), Ordering::Greater);
+        assert_eq!(natural("a", "a1"), Ordering::Less);
+        assert_eq!(natural("007", "7"), Ordering::Less);
+        assert_eq!(natural("b", "a"), Ordering::Greater);
+        assert_eq!(natural("", ""), Ordering::Equal);
+    }
+
+    #[test]
+    fn words_and_the_space_between_are_tokens() {
+        assert_eq!(tokens(" a  bc d"), [" ", "a", "  ", "bc", " ", "d"]);
+        assert_eq!(tokens(""), Vec::<&str>::new());
+        assert_eq!(
+            Words.element("a", "b", "c").map_err(|why| why.to_string()),
+            Err("both sides changed the same word".to_owned())
+        );
+        assert_eq!(words("a b c", "x b c", "a b y"), Some("x b y".to_owned()));
+        assert_eq!(words("a b c", "x b c", "y b c"), None);
+    }
+
+    #[test]
+    fn a_row_placed_again_at_the_start_of_a_piece_is_a_conflict_there() {
+        let (ours, theirs) = ("| A | 1 |".to_owned(), "| A | 2 |".to_owned());
+        let pieces = vec![
+            Piece::Taken(vec![ours.clone()]),
+            Piece::Taken(vec![theirs.clone()]),
+        ];
+        assert_eq!(
+            twice_placed(
+                Kind::Markdown,
+                [
+                    &[],
+                    std::slice::from_ref(&ours),
+                    std::slice::from_ref(&theirs)
+                ],
+                pieces
+            ),
+            [
+                Piece::Taken(vec![ours]),
+                Piece::Conflict(merge::Conflict {
+                    ours: Vec::new(),
+                    theirs: vec![theirs],
+                    why: "the row A: both sides added it, each at a place of its own".to_owned(),
+                })
+            ]
+        );
+    }
+
+    #[test]
+    fn a_row_every_side_holds_in_a_chunk_that_moved_is_merged_by_its_key() {
+        // Ours moved K before the rows theirs deleted; no row stands where
+        // both sides left it, so the whole is one chunk, and K is in it on
+        // every side.
+        let row = |key: &str, text: &str| format!("| {key} | {text} |\n");
+        let base = |k: &str| [row("M", "m"), row("N", "n"), k.to_owned()].concat();
+        let ours = |k: &str| [k.to_owned(), row("M", "m"), row("N", "n")].concat();
+        let (got, why) = merged(
+            Kind::Markdown,
+            &base(&row("K", "k")),
+            &ours(&row("K", "k")),
+            &row("K", "k"),
+        );
+        assert_eq!((got, why), (row("K", "k"), Vec::new()));
+        let (got, why) = merged(
+            Kind::Markdown,
+            &base("| K | a | b |\n"),
+            &ours("| K | A | b |\n"),
+            "| K | a | B |\n",
+        );
+        assert_eq!((got, why), ("| K | A | B |\n".to_owned(), Vec::new()));
+        let (_, why) = merged(
+            Kind::Markdown,
+            &base(&row("K", "k")),
+            &ours(&row("K", "x")),
+            &row("K", "y"),
+        );
+        assert_eq!(
+            why,
+            ["the row K: both sides changed the same words of a cell: x and y"]
+        );
+    }
+
+    #[test]
+    fn a_merged_file_without_rows_has_nothing_placed_twice() {
+        let pieces = vec![Piece::Taken(vec!["a".to_owned(), "a".to_owned()])];
+        let none: Vec<String> = Vec::new();
+        assert_eq!(
+            twice_placed(Kind::Markdown, [&none, &none, &none], pieces.clone()),
+            pieces
+        );
+    }
+
+    proptest! {
+        #[test]
+        fn rows_of_unique_keys_merge_as_sets_of_their_keys(
+            base in proptest::collection::btree_set(0_u8..12, 0..10),
+            ours_deleted in proptest::collection::btree_set(0_u8..12, 0..4),
+            theirs_deleted in proptest::collection::btree_set(0_u8..12, 0..4),
+            ours_added in proptest::collection::btree_set(12_u8..18, 0..4),
+            theirs_added in proptest::collection::btree_set(18_u8..24, 0..4),
+        ) {
+            let text = |keys: &std::collections::BTreeSet<u8>| {
+                let rows: Vec<(String, String)> = keys.iter().map(|key| (format!("{key:02}"), "v".to_owned())).collect();
+                let rows: Vec<(&str, &str)> = rows.iter().map(|(key, value)| (key.as_str(), value.as_str())).collect();
+                table(&rows)
+            };
+            let ours: std::collections::BTreeSet<u8> = base.difference(&ours_deleted).copied().chain(ours_added.iter().copied()).collect();
+            let theirs: std::collections::BTreeSet<u8> = base.difference(&theirs_deleted).copied().chain(theirs_added.iter().copied()).collect();
+            let (got, why) = merged(Kind::Markdown, &text(&base), &text(&ours), &text(&theirs));
+            prop_assert!(why.is_empty(), "{:?}", why);
+            let want: std::collections::BTreeSet<u8> = base
+                .iter()
+                .filter(|key| !ours_deleted.contains(key) && !theirs_deleted.contains(key))
+                .chain(&ours_added)
+                .chain(&theirs_added)
+                .copied()
+                .collect();
+            prop_assert_eq!(got, text(&want));
+        }
+    }
+}

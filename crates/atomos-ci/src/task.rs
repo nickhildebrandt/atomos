@@ -17,6 +17,11 @@
 //! - `cargo xtask setup [--check] [--for <stage>[,...]]` -- the host's
 //!   tools, from `ci/tools.tsv`, of the stages named or of every stage
 //!   ([`crate::tools`]);
+//! - `cargo xtask fold rows|locks|numbers <path>...` and `fold check
+//!   --onto <stack> <commit>` -- a batch folded ([`crate::fold`]);
+//! - `cargo xtask bless <package> <test> [<filter>...]` and `bless --verify
+//!   <list>` -- golden files written by a test's own run, and listed
+//!   ([`crate::bless`]);
 //! - `cargo xtask frametrace <command> ...` -- the desktop's fluidity
 //!   harness ([`crate::frametrace`]), with the harness's own exit codes;
 //! - `cargo xtask manual ...`, `desktop ...`, `site ...`, `oracles ...`
@@ -78,6 +83,8 @@ pub fn main(arguments: Vec<OsString>) -> ExitCode {
         "judge" => judge(rest),
         "gating" => gating(rest),
         "setup" => setup(rest),
+        "fold" => crate::fold::task(rest),
+        "bless" => crate::bless::task(rest),
         "frametrace" => crate::frametrace::main(rest),
         "manual" | "desktop" | "site" | "oracles" | "wayland" => manual(&arguments),
         "help" | "--help" | "-h" => {
@@ -107,6 +114,12 @@ fn usage() -> String {
          \x20 setup [--check] [--for <stage>[,...]]\n\
          \x20                    the host's tools, as ci/tools.tsv lists them: those of the stages\n\
          \x20                    or groups named (all, compile, workspace, tests), or of every stage\n\
+         \x20 fold rows|locks|numbers <path>..., fold check --onto <stack> <commit>\n\
+         \x20                    a batch folded: a conflicted index, lock or file of counts merged\n\
+         \x20                    three ways, and the stack checked after a block's commit is picked\n\
+         \x20 bless <package> <test> [<filter>...], bless --verify <list>\n\
+         \x20                    golden files written by a test's own run, each listed with its\n\
+         \x20                    object; and a list's files checked against it where they arrived\n\
          \x20 frametrace <command> ...\n\
          \x20                    the desktop's fluidity harness: a trace recorded and judged\n\
          \x20                    (cargo xtask frametrace help; its exit codes are its own)\n\
@@ -910,8 +923,7 @@ fn setup(arguments: &[String]) -> ExitCode {
 /// `wayland ...`, handed to their program in the product's own debug
 /// profile, beside the crates it links.
 fn manual(arguments: &[String]) -> ExitCode {
-    let cargo = std::env::var_os("CARGO").unwrap_or_else(|| OsString::from("cargo"));
-    let ran = Program::new(cargo)
+    let ran = Program::cargo()
         .args(["run", "--quiet", "--package", "atomos-manual-build", "--"])
         .args(arguments)
         .run_in_place();

@@ -425,6 +425,7 @@ BREAKERS=(
     "check_language|breaker_language_corpus_letter|LC_ALL=C|fuzz/corpus/read_x/seed.txt contains non-ASCII letters"
     "check_dependency_direction|breaker_direction_renamed|-|atomos-gettext depends on atomos-textdomain, which §5 does not permit"
     "check_dependency_direction|breaker_direction_target|-|atomos-gettext depends on atomos-textdomain, which §5 does not permit"
+    "check_epoch_unshipped|breaker_epoch_shipped|-|atomos-cli, a program a release ships, links atomos-epoch (atomos-cli -> atomos-tool -> atomos-epoch)"
     "check_crate_table|breaker_crate_table_unlisted|-|atomos-beta, a member of the workspace (crates/atomos-beta), has no row in the table of §5"
     "check_crate_table|breaker_crate_table_stale|-|the table of §5 has a row for atomos-gamma, which is no member of the workspace"
     "check_crate_table|breaker_crate_table_twice|-|the table of §5 has 2 rows for atomos-alpha"
@@ -623,7 +624,7 @@ AWAITING_BREAKERS=(
     check_string_errors check_test_durations check_test_gates
     check_test_helpers check_test_kinds check_test_modules check_test_names
     check_text_methods check_toolchain check_uninterrupted_streams
-    check_unique_ids check_version_identity check_warnings_catalogue
+    check_version_identity check_warnings_catalogue
 )
 
 # The breaker list against the functions: every row's check and breaker is
@@ -1862,7 +1863,7 @@ check_dependency_direction() {
     # waits by atomos-testkit's timeouts (§5d rule 35); a harness may be
     # built on the harness.
     ask_breakers check_dependency_direction || return
-    local crates_seen=0 edges_seen=0 build_only="atomos-epoch atomos-revision"
+    local crates_seen=0 edges_seen=0 build_only="atomos-revision"
     local allowed_table=(
         # atomos-vault is on this line because the vault is *edited* through
         # the command-line tool (master prompt section 20) and because the
@@ -2130,7 +2131,7 @@ check_dependency_direction() {
         # (decision 0225). No crate of the product: the commit-msg hook
         # builds it from a tree whose product may not build (decision
         # 0059). Nothing depends on it but cargo xtask.
-        "atomos-ci: atomos-conformance atomos-error atomos-output atomos-syscall-process atomos-frametrace"
+        "atomos-ci: atomos-conformance atomos-epoch atomos-error atomos-output atomos-syscall-process atomos-frametrace"
         # The repository's rules as pure functions over a tree (decision
         # 0200): a leaf, read by the driver and by nothing shipped.
         "atomos-conformance:"
@@ -2542,8 +2543,9 @@ for package in sorted(metadata["packages"], key=lambda package: package["name"])
             [ -z "$dep" ] && continue
             edges_seen=$((edges_seen + 1))
             # What a build script alone may use is never linked into what is
-            # built: atomos-epoch (§5d rule 8) and atomos-revision (decision
-            # 0068) only ever under [build-dependencies].
+            # built: atomos-revision (decision 0068) only ever under
+            # [build-dependencies]. atomos-epoch's rule is its purpose, held
+            # by check_epoch_unshipped (decision 0252).
             case " $build_only " in
                 *" $dep "*)
                     if [ "$kind" != "build" ]; then
@@ -2597,6 +2599,86 @@ breaker_direction_target() {
     printf '\n[target.%s.dependencies]\natomos-textdomain = { path = "../atomos-textdomain" }\n' "'cfg(unix)'" \
         >>"$1/crates/atomos-gettext/Cargo.toml"
     check_dependency_direction
+}
+
+# §5, decision 0252: atomos-epoch is never linked into anything shipped --
+# what the build scripts share to work out a cache epoch, and the
+# workspace's one reader of a lock, which the CI's driver, shipping
+# nothing, reads a fold's locks with. The programs a release ships, the
+# Debian package's and the atomos Desktop's (ci/release-flags.sh), and
+# every crate of the workspace they link, following normal dependencies
+# alone: none is atomos-epoch. A build script's dependencies are linked
+# into the build script, never into the program.
+check_epoch_unshipped() {
+    ask_breakers check_epoch_unshipped || return
+    have_python "the crates a release links" || return
+    # shellcheck source=ci/release-flags.sh
+    . "$PIPELINE_ROOT/ci/release-flags.sh"
+    local shipped metadata said
+    if ! shipped="$(release_programs "$REPO_ROOT")"; then
+        fail "the crates a release links: the programs a release ships could not be read from crates/atomos-cli/Cargo.toml"
+        return
+    fi
+    shipped+=$'\n'"$(release_desktop_programs)"
+    if ! metadata="$(cd "$REPO_ROOT" && cargo metadata --format-version 1 --no-deps --offline 2>&1)"; then
+        fail "the crates a release links: cargo metadata could not read the workspace: ${metadata:0:400}"
+        return
+    fi
+    if ! said="$(SHIPPED="$shipped" python3 -I -c '
+import json, os, sys
+
+metadata = json.load(sys.stdin)
+members = {package["name"]: package for package in metadata["packages"]}
+roots = sorted({line.split()[0] for line in os.environ["SHIPPED"].splitlines()
+                if line.split() and line.split()[0] in members})
+print("NOTE", len(roots))
+for root in roots:
+    # The first way to each crate the program links, breadth first.
+    way = {root: [root]}
+    queue = [root]
+    while queue:
+        crate = queue.pop(0)
+        for dependency in members[crate]["dependencies"]:
+            name = dependency["name"]
+            if name in members and dependency["kind"] is None and name not in way:
+                way[name] = way[crate] + [name]
+                queue.append(name)
+    if "atomos-epoch" in way:
+        print("FAIL", root, " -> ".join(way["atomos-epoch"]), sep="\t")
+' <<<"$metadata")"; then
+        fail "the crates a release links: Cargo's metadata could not be read; python's error is above"
+        return
+    fi
+    local record root way roots=0
+    while IFS=$'\t' read -r record root way; do
+        case "$record" in
+            NOTE*) roots="${record#NOTE }" ;;
+            FAIL)
+                fail "$root, a program a release ships, links atomos-epoch ($way)"
+                action "atomos-epoch is never linked into anything shipped (decision 0252): take it as a build dependency, for the build script that reads it" ;;
+        esac
+    done <<<"$said"
+    note "$roots program(s) a release ships, none linking atomos-epoch"
+}
+
+# Its breaker: a workspace whose command line, a program the Debian package
+# ships, links atomos-epoch through a crate between.
+breaker_epoch_shipped() {
+    cp "$PIPELINE_ROOT/rust-toolchain.toml" "$1/"
+    printf '[workspace]\nmembers = ["crates/*"]\nresolver = "3"\n' >"$1/Cargo.toml"
+    local crate
+    for crate in atomos-cli atomos-tool atomos-epoch; do
+        mkdir -p "$1/crates/$crate/src"
+        printf '[package]\nname = "%s"\nversion = "0.0.0"\nedition = "2024"\n' "$crate" \
+            >"$1/crates/$crate/Cargo.toml"
+    done
+    : >"$1/crates/atomos-tool/src/lib.rs"
+    : >"$1/crates/atomos-epoch/src/lib.rs"
+    printf 'fn main() {}\n' >"$1/crates/atomos-cli/src/main.rs"
+    printf '\n[dependencies]\natomos-tool = { path = "../atomos-tool" }\n\n[package.metadata.deb]\nassets = [["target/release/atomos-cli", "usr/lib/atomos/", "755"]]\n' \
+        >>"$1/crates/atomos-cli/Cargo.toml"
+    printf '\n[dependencies]\natomos-epoch = { path = "../atomos-epoch" }\n' >>"$1/crates/atomos-tool/Cargo.toml"
+    check_epoch_unshipped
 }
 
 # §4 ("The one cryptography crate"), decision 0074: atomos-cryptography is
@@ -7544,6 +7626,7 @@ stage_contract() {
         check_kit_inhibitor \
         check_allow_comments \
         check_dependency_direction \
+        check_epoch_unshipped \
         check_cryptography_dependents \
         check_build_sweep \
         check_test_programs \
@@ -9095,54 +9178,6 @@ check_warnings_catalogue() {
     note "$entries warning(s) in the catalogue, each with its page and raised by code"
 }
 
-# A row's id is what the dashboard and every message name it by: a roadmap
-# row's `M<n>.<m>` and an answer's `Q-<n>`, each the first cell of its table
-# row. Two rows with one id are two things under one name; one of them goes
-# missing on the dashboard and in every reference to it. The roadmap's table
-# of what was dropped or changed names an id again on purpose, so the
-# milestones' tables are read up to its heading.
-check_unique_ids() {
-    have_python "unique ids" || return
-    local said
-    if ! said="$(python3 -I - "$REPO_ROOT" <<'PYEOF'
-import collections, re, sys
-
-root = sys.argv[1]
-for path, pattern, stop in (
-    ("docs/planning/roadmap.md", r"\|\s*(M\d+\.\d+)\s*\|", "## Dropped or changed"),
-    ("docs/QUESTIONS.md", r"\|\s*(Q-\d+)\s*\|", None),
-):
-    try:
-        lines = open(f"{root}/{path}", encoding="utf-8").read().splitlines()
-    except OSError:
-        continue
-    seen = collections.defaultdict(list)
-    for number, line in enumerate(lines, 1):
-        if stop and line.startswith(stop):
-            break
-        row = re.match(pattern, line)
-        if row:
-            seen[row.group(1)].append(number)
-    for name, where in sorted(seen.items()):
-        if len(where) > 1:
-            print(f"FAIL\t{path}: {name} is the id of {len(where)} rows, lines {', '.join(map(str, where))}")
-    shared = sum(len(where) > 1 for where in seen.values())
-    print(f"NOTE\t{path}: {len(seen)} id(s), {shared} of them on more than one row")
-PYEOF
-)"; then
-        fail "unique ids: the documents could not be read"
-        return
-    fi
-    local line wrong=0
-    while IFS= read -r line; do
-        case "$line" in
-            FAIL$'\t'*) fail "${line#FAIL$'\t'}"; wrong=1 ;;
-            NOTE$'\t'*) note "${line#NOTE$'\t'}" ;;
-        esac
-    done <<<"$said"
-    [ "$wrong" -eq 0 ] || action "give the newer row the next free id of its milestone, and name it so wherever it is referred to"
-}
-
 # A standard of atomos's -- the API Standard (Q-355), the database standards
 # (Q-581, decision 0230) -- is a table of rules that its checks will read by
 # their ids. Until they are built, its form is held here: every rule row is an
@@ -9251,7 +9286,6 @@ check_database_standards() {
 
 stage_docs() {
     check_warnings_catalogue
-    check_unique_ids
     check_api_standard
     check_database_standards
 

@@ -106,6 +106,7 @@ name = "atomos-ci"
 version = "0.1.0"
 dependencies = [
  "atomos-conformance",
+ "atomos-epoch",
  "atomos-error",
  "atomos-frametrace",
  "atomos-output",

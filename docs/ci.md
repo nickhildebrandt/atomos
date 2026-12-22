@@ -22,6 +22,9 @@ cargo xtask ci clippy docbuild   # those stages alone
 cargo xtask ci --plan --tier feature   # what a run would do, nothing started
 cargo xtask ci --list            # the stages and the tiers that run each
 cargo xtask judge --replay <history> <tier>   # the judge of times over a history
+cargo xtask fold rows docs/QUESTIONS.md        # a conflicted index merged row by row
+cargo xtask fold check --onto HEAD~1 <commit>  # the stack after a block's commit was picked
+cargo xtask bless atomos-calculator translations   # a test's goldens written, and listed
 ```
 
 `--strict` makes a skipped stage a failure. The exit code says the outcome:
@@ -179,7 +182,8 @@ been judged then.
   the index holds; a run after `git add -p` judges what will be committed.
   (Stages still in the script read the working tree until they are
   ported.)
-- **Nothing to inspect is a failure.** A rule that reads no file fails.
+- **Nothing to inspect is a failure.** A rule that reads no file fails,
+  each rule on its own.
 - **Every rule can fail.** Each conformance rule carries breakers -- trees
   that break it -- and passers; a registry test fails a rule with none, a
   breaker that passes, or a passer that fails.
@@ -192,8 +196,106 @@ been judged then.
   `std::`, a `process` module or a system-call crate, and every exec,
   fork, spawn and raw `syscall` of `libc`, `nix` and atomos's own
   system-call crates.
-- **Every parser is fuzzed.** The history, the tool list, git's answers
-  and the rules' reading of Rust each have a fuzz target.
+- **Every parser is fuzzed.** The history, the tool list, git's answers,
+  the rules' reading of Rust, the command lines, a fold's sides and locks,
+  and a bless's list each have a fuzz target.
+
+## Folding a batch
+
+QA lands finished blocks a batch at a time (CONTRIBUTING §9): each
+block's commit is cherry-picked onto the batch's stack, and the stack is
+gated once. Every tool of a fold is `cargo xtask fold` ([decision
+0252](decisions/0252-folding-a-batch-three-way.md)); nothing of it lives
+outside the repository.
+
+```text
+        base ----------> theirs          the block's commit, on its base
+          \                 :
+           \                :  cherry-pick
+            v               v
+          ours  ----------> result       the stack, and the index after the pick
+```
+
+**One block, step by step.**
+
+1. `git cherry-pick <commit>` onto the stack.
+2. Where it stops on a conflict: each conflicted index, lock or file of
+   counts merged by its tool, `cargo xtask fold rows|locks|numbers <path>...`;
+   whatever is left resolved by hand and staged. A lock that does not
+   merge is made again by Cargo, from the manifests once they are settled.
+3. `cargo xtask fold check --onto <the stack before the pick> <commit>` --
+   after every pick, whether Git stopped or not -- and the pick committed
+   or amended only once it passes.
+
+**The merges are three-way, from whole files.** While a pick stops, Git's
+index holds the three versions of each conflicted path whole -- the base,
+ours and theirs, its stages 1, 2 and 3. Each tool reads those, never the
+conflict's hunks: a hunk is only what Git could not place, and a row Git
+placed wrongly beside it is in none. A path whose ours or theirs is
+missing -- one side deleted it, or Git merged it clean and it holds no
+stages -- is refused and left as it stands, never written empty. The
+three are aligned by what each line is keyed by, a longest common
+subsequence of the keys (Myers' algorithm in linear space), and walked
+together as diff3 does: what one side left as it was takes the other
+side's, what both changed alike is taken once, and what both changed
+apart is the tool's to resolve, or a conflict between Git's markers, the
+file left unstaged and the reason said.
+
+| Tool | A line is keyed by | Both changed apart |
+| --- | --- | --- |
+| `rows` | a table row's first cell, or a `.tsv` line's, where it names one row in every version; any other line by its text | a row deleted on one side and left on the other is deleted, deleted and changed is a conflict, a row the base never had is added after the row it follows; a row both changed is merged cell by cell and a cell word by word; a table ordered by its keys stays ordered; lines both inserted where the base held nothing are both kept, ours first |
+| `numbers` | its skeleton, its digits one placeholder, where no version holds that skeleton twice; any other line by its text | a line both changed only in its numbers is `ours + (theirs - base)` for each -- a count both raised alike raised twice -- and is said |
+| `locks` | -- (a package is its name, version and source) | every version of a name kept; a package merged field by field, its dependencies as a set of the packages they name, so a dependency each side added is kept; a version one side moved kept and the base's it left dropped; a name both sides moved apart, and a dependency on a package the merge took out, a conflict; the merged lock is staged only once `cargo metadata --locked` takes it for its workspace |
+
+**The check after every pick.** Git applies a pick hunk by hunk, by the
+lines around each. Where the stack moved a line the block deletes -- a
+dependency a rename re-sorted -- both sides deleted it where it stood, the
+stack added it further down, and Git keeps it without a word (2026-12-21).
+`fold check` takes each line a file loses in the commit -- deleted, or
+moved to another file -- and counts it across the whole tree, by its text
+without the space around it: a merge that applied both sides
+holds it
+
+```text
+expected = ours + theirs - base + both
+```
+
+times, where `both` is a deletion both sides made in one file, which Git
+makes once -- unless the stack wrote the line into another file between
+the neighbours it had there, which is a move. The result holding it more
+often is a deletion lost, named with each place it stands. The check also
+names a line of more than twelve characters each side added once to a
+file whose base lacked it and that the result holds twice -- Rust is the
+compiler's -- the repository's rules over the index, conflict markers
+among them, the fuzz targets' lock read `--locked`, and the whole
+workspace compiled, `cargo check --workspace --all-targets --all-features
+--locked`. Every check runs; the whole-workspace compile last. The
+compile reads the work tree, so a work tree that is not the index is
+refused. Over the 112 picks that landed from 2026-12-18 to 2026-12-22 the
+check flagged six, one of them a change lost when it landed, fixed by QA
+in `01e568b97` ([measurement
+0177](measurements/0177-the-fold-check-over-landed-picks.md)).
+
+**What every commit holds anyway.** Stage 1's `lint` refuses a conflict's
+marker in any file -- a line that begins with seven of `<`, `|` or `>` --
+and an id two rows of an index share: the questions, the decisions' and
+measurements' indices, the roadmap's milestones. The crate count is
+derived, the locks are read `--locked` and dead links refused in stage 1
+as before.
+
+## Blessing on a build VM
+
+A golden file is written again by its test, `ATOMOS_BLESS=1`
+(CONTRIBUTING §5d rule 32). `cargo xtask bless <package> <test>
+[<filter>...]` runs `cargo test` of that test target -- `lib` for the unit
+tests -- with every feature, and lists each file of the work tree the run
+changed, made or took away: a line each, its Git object and its path, or
+`deleted`, in `target/bless/written.tsv`, said on standard output. A file
+changed before the run and left as it was is not the run's. Where a test
+needs what this machine lacks, the bless runs on a build VM, and exactly
+the listed files come back; `cargo xtask bless --verify
+target/bless/written.tsv` then holds each where it arrived to its object,
+and a file the list took away to being gone.
 
 ## Scheduled jobs
 

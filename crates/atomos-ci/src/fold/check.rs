@@ -1,0 +1,942 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! `cargo xtask fold check --onto <stack> <commit>`: the index, the stack
+//! with a block's commit picked onto it, checked before it goes on --
+//! after every pick, whether Git stopped on a conflict or not.
+//!
+//! Four trees are involved: the block's base (the commit's parent), theirs
+//! (the commit), ours (the stack before the pick) and the result (the
+//! index). What is checked:
+//!
+//! - **No deletion is lost.** Git applies a pick hunk by hunk, by the lines
+//!   around each, and a line the commit deletes that the stack moved -- a
+//!   dependency a rename re-sorted -- is a hunk Git places nowhere, silently
+//!   (2026-12-21: a deleted `atomos-wake` dependency survived so). Each line
+//!   the commit deletes is counted across the whole tree, a line by its
+//!   text without the space around it: a merge that applied both sides
+//!   holds it `ours + theirs - base` times. Where both sides deleted it from
+//!   one file, Git deletes it once, so such a deletion is counted once --
+//!   unless the stack added it to another file between the neighbours it
+//!   had there, which is the stack moving it, not deleting it. The result
+//!   holding a deleted line more often than that is a deletion lost. A
+//!   Cargo lock is left to Cargo, which writes it and which `--locked`
+//!   holds.
+//! - **No line both sides added stands twice.** A line of some substance
+//!   the base's file did not hold, that each side added to it once, and
+//!   that the result holds twice: a row both blocks added, or a function of
+//!   a script both wrote, each at a place of its own. Rust is left to the
+//!   compiler, which refuses an item defined twice; a statement written
+//!   twice in two functions is no fault.
+//! - **The repository's rules** over the index, conflict markers among
+//!   them (`atomos-conformance`).
+//! - **Both locks are current**: the fuzz targets' resolved with
+//!   `--locked`, the workspace's by the compile.
+//! - **The whole workspace compiles** (`cargo check --workspace
+//!   --all-targets --all-features --locked`): a fold that crosses an API
+//!   change compiles the crates it touched and breaks one it did not
+//!   (2026-12-21, twice).
+//!
+//! The compile reads the work tree, so the check refuses a work tree that
+//! is not the index: a path in conflict, a change not staged, a file not
+//! tracked.
+
+use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::fmt;
+use std::path::Path;
+use std::time::Duration;
+
+use atomos_output::{Outcome, Output};
+
+use super::Error;
+use crate::process::Program;
+use crate::repository;
+
+/// How long cargo may take to resolve the fuzz targets' lock.
+const RESOLVING: Duration = Duration::from_secs(600);
+
+/// How long the whole workspace may take to compile.
+const COMPILING: Duration = Duration::from_secs(3600);
+
+/// The most characters a line both sides added may have and stand twice
+/// by right: a brace, `Ok(())`, `#[test]` and `msgstr[0] \"\"` do.
+const SUBSTANCE: usize = 12;
+
+/// The four trees of a pick.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Revisions {
+    /// The commit's parent.
+    pub base: String,
+    /// The stack before the pick.
+    pub ours: String,
+    /// The block's commit.
+    pub theirs: String,
+}
+
+/// Each version of a file in the four trees: the base, ours, theirs and
+/// the result, `None` where the tree has no such text file.
+pub type Versions = [Option<String>; 4];
+
+/// The places of the four versions.
+const BASE: usize = 0;
+/// Ours's place.
+const OURS: usize = 1;
+/// Theirs's place.
+const THEIRS: usize = 2;
+/// The result's place.
+const RESULT: usize = 3;
+
+/// The lines of `text` that count, in order, each by its text without
+/// the space around it and with its number: a line with no letter or
+/// digit is left out.
+fn significant(text: Option<&str>) -> Vec<(usize, &str)> {
+    text.unwrap_or_default()
+        .lines()
+        .enumerate()
+        .map(|(number, line)| (number + 1, line.trim()))
+        .filter(|(_, line)| line.chars().any(char::is_alphanumeric))
+        .collect()
+}
+
+/// The lines of `text` that count, each with where it stands.
+fn counted(text: Option<&str>) -> HashMap<&str, Vec<usize>> {
+    let mut counted: HashMap<&str, Vec<usize>> = HashMap::new();
+    for (number, line) in significant(text) {
+        counted.entry(line).or_default().push(number);
+    }
+    counted
+}
+
+/// The line that counts before and the one after each place `line` stands
+/// at among `lines`.
+fn neighbours<'a>(
+    lines: &[(usize, &'a str)],
+    line: &str,
+) -> Vec<(Option<&'a str>, Option<&'a str>)> {
+    (0..lines.len())
+        .filter(|at| lines[*at].1 == line)
+        .map(|at| {
+            let before = at.checked_sub(1).map(|before| lines[before].1);
+            let after = lines.get(at + 1).map(|after| after.1);
+            (before, after)
+        })
+        .collect()
+}
+
+/// The lines theirs deleted: each a file of `files` -- every file the four
+/// trees do not hold alike -- holds fewer times in theirs than in the
+/// base. A line theirs moved to another file is one of them: whether the
+/// pick kept it is [`kept`]'s count across the whole tree.
+#[must_use]
+pub fn deleted(files: &BTreeMap<String, Versions>) -> BTreeSet<String> {
+    let mut deleted = BTreeSet::new();
+    for versions in files.values() {
+        let theirs = counted(versions[THEIRS].as_deref());
+        for (line, places) in counted(versions[BASE].as_deref()) {
+            if places.len() > theirs.get(line).map_or(0, Vec::len) {
+                deleted.insert(line.to_owned());
+            }
+        }
+    }
+    deleted
+}
+
+/// A count as the arithmetic of the counts takes it.
+fn signed(count: usize) -> isize {
+    isize::try_from(count).unwrap_or(isize::MAX)
+}
+
+/// A deleted line the result still holds more often than a merge of both
+/// sides would: the line, and where the result holds it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Kept {
+    /// The line, without the space around it.
+    pub line: String,
+    /// How often a merge of both sides holds it.
+    pub expected: usize,
+    /// How often the result holds it.
+    pub held: usize,
+    /// Where the result holds it, in the files the trees do not hold
+    /// alike: each a path and a line's number.
+    pub places: Vec<(String, usize)>,
+}
+
+impl fmt::Display for Kept {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let places = if self.places.is_empty() {
+            "in files the pick did not touch".to_owned()
+        } else {
+            let places: Vec<String> = self
+                .places
+                .iter()
+                .take(5)
+                .map(|(path, number)| format!("{path}:{number}"))
+                .collect();
+            places.join(", ")
+        };
+        write!(
+            formatter,
+            "\"{}\": a merge of both sides holds it {} time(s), the result {}: {places}",
+            self.line, self.expected, self.held
+        )
+    }
+}
+
+/// Every line of `deleted` the result holds more often than `ours +
+/// theirs - base` across the whole tree -- `elsewhere` how often each
+/// stands in the files all four hold alike -- where a deletion both sides
+/// made in one file counts once, but for each place ours added the line to
+/// between the neighbours it had where both deleted it: moved there.
+#[must_use]
+pub fn kept(
+    files: &BTreeMap<String, Versions>,
+    deleted: &BTreeSet<String>,
+    elsewhere: &BTreeMap<String, usize>,
+) -> Vec<Kept> {
+    /// The neighbours of a line: the lines that count before and after it.
+    type Neighbours<'a> = (Option<&'a str>, Option<&'a str>);
+    #[derive(Default)]
+    struct Count<'a> {
+        totals: [isize; 4],
+        both: isize,
+        left: Vec<Neighbours<'a>>,
+        arrived: Vec<Neighbours<'a>>,
+        places: Vec<(String, usize)>,
+    }
+    let mut counts: BTreeMap<&str, Count<'_>> = BTreeMap::new();
+    for (path, versions) in files {
+        let lines: Vec<Vec<(usize, &str)>> = versions
+            .iter()
+            .map(|text| significant(text.as_deref()))
+            .collect();
+        let counted: Vec<HashMap<&str, Vec<usize>>> = lines
+            .iter()
+            .map(|lines| {
+                let mut counted: HashMap<&str, Vec<usize>> = HashMap::new();
+                for (number, line) in lines {
+                    counted.entry(*line).or_default().push(*number);
+                }
+                counted
+            })
+            .collect();
+        for line in deleted {
+            let in_file: Vec<isize> = counted
+                .iter()
+                .map(|lines| signed(lines.get(line.as_str()).map_or(0, Vec::len)))
+                .collect();
+            if in_file.iter().all(|count| *count == 0) {
+                continue;
+            }
+            let count = counts.entry(line).or_default();
+            for (total, in_file) in count.totals.iter_mut().zip(&in_file) {
+                *total += in_file;
+            }
+            let both = (in_file[BASE] - in_file[OURS])
+                .max(0)
+                .min((in_file[BASE] - in_file[THEIRS]).max(0));
+            if both > 0 {
+                count.both += both;
+                count.left.extend(neighbours(&lines[BASE], line));
+            }
+            if in_file[OURS] > in_file[BASE] {
+                count.arrived.extend(neighbours(&lines[OURS], line));
+            }
+            if let Some(numbers) = counted[RESULT].get(line.as_str()) {
+                count
+                    .places
+                    .extend(numbers.iter().map(|number| (path.clone(), *number)));
+            }
+        }
+    }
+    let mut kept = Vec::new();
+    for (line, mut count) in counts {
+        // Each place ours added the line to between neighbours it had where
+        // both deleted it is the line moved, and no deletion of ours.
+        let mut moved = 0;
+        for arrived in &count.arrived {
+            if let Some(at) = count.left.iter().position(|left| left == arrived) {
+                count.left.swap_remove(at);
+                moved += 1;
+            }
+        }
+        let credit = (count.both - moved).max(0);
+        let shared = signed(elsewhere.get(line).copied().unwrap_or_default());
+        let [base, ours, theirs, result] = count.totals.map(|total| total + shared);
+        let expected = (ours + theirs - base + credit).max(0);
+        if result > expected {
+            kept.push(Kept {
+                line: line.to_owned(),
+                expected: usize::try_from(expected).unwrap_or_default(),
+                held: usize::try_from(result).unwrap_or_default(),
+                places: count.places,
+            });
+        }
+    }
+    kept
+}
+
+/// A line each side added once to a file whose base did not hold it, that
+/// the result's file holds twice or more.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Doubled {
+    /// The file.
+    pub path: String,
+    /// The line, without the space around it.
+    pub line: String,
+    /// Where the result holds it.
+    pub numbers: Vec<usize>,
+}
+
+impl fmt::Display for Doubled {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let numbers: Vec<String> = self.numbers.iter().map(ToString::to_string).collect();
+        write!(
+            formatter,
+            "{}: lines {}: \"{}\", added once by each side",
+            self.path,
+            numbers.join(", "),
+            self.line
+        )
+    }
+}
+
+/// Every line of more than `SUBSTANCE` characters that each side added
+/// once to a file of `files` -- Rust's but -- whose base did not hold it,
+/// and that the result holds twice or more there.
+#[must_use]
+pub fn doubled(files: &BTreeMap<String, Versions>) -> Vec<Doubled> {
+    let mut doubled = Vec::new();
+    for (path, versions) in files {
+        if Path::new(path)
+            .extension()
+            .is_some_and(|extension| extension.eq_ignore_ascii_case("rs"))
+        {
+            continue;
+        }
+        let counted: Vec<HashMap<&str, Vec<usize>>> = versions
+            .iter()
+            .map(|text| counted(text.as_deref()))
+            .collect();
+        let mut found: Vec<Doubled> = counted[RESULT]
+            .iter()
+            .filter(|(line, numbers)| {
+                let count = |at: usize| counted[at].get(*line).map_or(0, Vec::len);
+                line.len() > SUBSTANCE
+                    && numbers.len() >= 2
+                    && count(BASE) == 0
+                    && count(OURS) == 1
+                    && count(THEIRS) == 1
+            })
+            .map(|(line, numbers)| Doubled {
+                path: path.clone(),
+                line: (*line).to_owned(),
+                numbers: numbers.clone(),
+            })
+            .collect();
+        found.sort_by_key(|doubled| doubled.numbers.first().copied());
+        doubled.extend(found);
+    }
+    doubled
+}
+
+/// The commits of a pick, as Git names them: `commit`'s one parent, `onto`
+/// and `commit`.
+///
+/// # Errors
+///
+/// A name that is no commit, or a commit with no parent or more than one.
+pub fn revisions(root: &Path, onto: &str, commit: &str) -> Result<Revisions, Error> {
+    let named = |revision: &str| -> Result<String, Error> {
+        let said = repository::asked(
+            root,
+            &[
+                "rev-parse",
+                "--verify",
+                "--end-of-options",
+                &format!("{revision}^{{commit}}"),
+            ],
+            None,
+        )?;
+        Ok(String::from_utf8_lossy(&said).trim().to_owned())
+    };
+    let theirs = named(commit)?;
+    let parents = repository::asked(root, &["rev-list", "--parents", "-n", "1", &theirs], None)?;
+    let parents: Vec<String> = String::from_utf8_lossy(&parents)
+        .split_whitespace()
+        .skip(1)
+        .map(str::to_owned)
+        .collect();
+    let [base] = parents.as_slice() else {
+        return Err(Error::Unpicked {
+            commit: commit.to_owned(),
+            parents: parents.len(),
+        });
+    };
+    Ok(Revisions {
+        base: base.clone(),
+        ours: named(onto)?,
+        theirs,
+    })
+}
+
+/// What keeps the work tree from being the index: each path in conflict,
+/// changed and not staged, or not tracked, as `git status` says it.
+///
+/// # Errors
+///
+/// Git could not be asked.
+pub fn unsettled(root: &Path) -> Result<Vec<String>, Error> {
+    let said = repository::asked(
+        root,
+        // A rename is two paths, each its own entry, as Git counts them.
+        &[
+            "status",
+            "--porcelain=v1",
+            "-z",
+            "--untracked-files=all",
+            "--no-renames",
+        ],
+        None,
+    )?;
+    let mut unsettled = Vec::new();
+    for entry in said
+        .split(|byte| *byte == 0)
+        .filter(|entry| !entry.is_empty())
+    {
+        let entry = String::from_utf8_lossy(entry);
+        let (state, path) = entry.split_at(entry.len().min(3));
+        let (staged, written) = (
+            state.chars().next().unwrap_or(' '),
+            state.chars().nth(1).unwrap_or(' '),
+        );
+        if written != ' ' || staged == 'U' {
+            unsettled.push(format!("{state}{path}"));
+        }
+    }
+    Ok(unsettled)
+}
+
+/// What a pick did, as the four trees of its [`Revisions`] hold it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Picked {
+    /// The text files the four trees do not hold alike, each with its
+    /// versions.
+    pub files: BTreeMap<String, Versions>,
+    /// Every line theirs deleted, as [`deleted`] finds them.
+    pub deleted: BTreeSet<String>,
+    /// How often each line of `deleted` stands in the files all four hold
+    /// alike.
+    pub elsewhere: BTreeMap<String, usize>,
+}
+
+/// What the pick of `revisions` did.
+///
+/// # Errors
+///
+/// Git could not be asked, or answered out of its form.
+pub fn read(root: &Path, revisions: &Revisions) -> Result<Picked, Error> {
+    let listings = [
+        repository::files(root, Some(&revisions.base))?,
+        repository::files(root, Some(&revisions.ours))?,
+        repository::files(root, Some(&revisions.theirs))?,
+        repository::files(root, None)?,
+    ];
+    let mut objects: BTreeMap<String, [Option<String>; 4]> = BTreeMap::new();
+    for (at, listing) in listings.into_iter().enumerate() {
+        // A lock is Cargo's to write, and `--locked` holds it.
+        for (object, path) in listing.into_iter().filter(|(_, path)| !is_lock(path)) {
+            objects.entry(path).or_default()[at] = Some(object);
+        }
+    }
+    let (touched, alike): (Vec<_>, Vec<_>) = objects
+        .into_iter()
+        .partition(|(_, versions)| versions.iter().any(|object| *object != versions[RESULT]));
+    let read = touched
+        .iter()
+        .flat_map(|(_, versions)| versions.iter().flatten());
+    let texts = texts(root, read)?;
+    let files: BTreeMap<String, Versions> = touched
+        .into_iter()
+        .map(|(path, versions)| {
+            let versions =
+                versions.map(|object| object.and_then(|object| texts.get(&object).cloned()));
+            (path, versions)
+        })
+        .collect();
+    let deleted = deleted(&files);
+    let mut elsewhere: BTreeMap<String, usize> = BTreeMap::new();
+    if !deleted.is_empty() {
+        let alike: Vec<String> = alike
+            .into_iter()
+            .filter_map(|(_, versions)| versions[RESULT].clone())
+            .collect();
+        for text in texts_of(root, &alike)?.into_iter().flatten() {
+            for (line, places) in counted(Some(&text)) {
+                if deleted.contains(line) {
+                    *elsewhere.entry(line.to_owned()).or_default() += places.len();
+                }
+            }
+        }
+    }
+    Ok(Picked {
+        files,
+        deleted,
+        elsewhere,
+    })
+}
+
+/// Whether `path` is a Cargo lock.
+fn is_lock(path: &str) -> bool {
+    path == "Cargo.lock" || path.ends_with("/Cargo.lock")
+}
+
+/// The text of each of `objects`, by object; one that is no text -- a
+/// NUL in it, or not UTF-8 -- is left out.
+fn texts<'a>(
+    root: &Path,
+    objects: impl Iterator<Item = &'a String>,
+) -> Result<HashMap<String, String>, Error> {
+    let asked: Vec<String> = objects
+        .cloned()
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .collect();
+    let read = texts_of(root, &asked)?;
+    Ok(asked
+        .into_iter()
+        .zip(read)
+        .filter_map(|(object, text)| text.map(|text| (object, text)))
+        .collect())
+}
+
+/// The text of each of `objects`, in order; `None` for one that is no text.
+fn texts_of(root: &Path, objects: &[String]) -> Result<Vec<Option<String>>, Error> {
+    Ok(repository::objects(root, objects)?
+        .into_iter()
+        .map(|bytes| {
+            (!bytes.contains(&0))
+                .then(|| String::from_utf8(bytes).ok())
+                .flatten()
+        })
+        .collect())
+}
+
+/// The check, said on `output`: how many of its parts failed.
+///
+/// # Errors
+///
+/// The work tree is not the index, or the trees could not be read.
+pub fn check(root: &Path, onto: &str, commit: &str, output: &Output) -> Result<usize, Error> {
+    let unsettled = unsettled(root)?;
+    if !unsettled.is_empty() {
+        return Err(Error::Unsettled {
+            paths: unsettled.join(", "),
+        });
+    }
+    let revisions = revisions(root, onto, commit)?;
+    let short = |object: &str| object.chars().take(12).collect::<String>();
+    output.note(&format!(
+        "{} picked onto {}, its base {}; the result is the index",
+        short(&revisions.theirs),
+        short(&revisions.ours),
+        short(&revisions.base)
+    ));
+    let mut failed = 0;
+    let mut said = |what: &str, found: Vec<String>| {
+        if found.is_empty() {
+            output.outcome(Outcome::Held, what, "");
+        } else {
+            failed += 1;
+            output.outcome(
+                Outcome::Failed,
+                what,
+                &format!("{} finding(s)", found.len()),
+            );
+            for finding in found {
+                output.relayed(&format!("        {finding}"));
+            }
+        }
+    };
+    let picked = read(root, &revisions)?;
+    said(
+        &format!(
+            "no line {} deleted is kept ({} deleted, across {} file(s) the trees differ in)",
+            short(&revisions.theirs),
+            picked.deleted.len(),
+            picked.files.len()
+        ),
+        kept(&picked.files, &picked.deleted, &picked.elsewhere)
+            .iter()
+            .map(ToString::to_string)
+            .collect(),
+    );
+    said(
+        "no line both sides added stands twice",
+        doubled(&picked.files)
+            .iter()
+            .map(ToString::to_string)
+            .collect(),
+    );
+    let rules = atomos_conformance::RULES;
+    let tree = repository::index(root, &atomos_conformance::places(rules))?;
+    said(
+        "the repository's rules hold over the index",
+        atomos_conformance::check(rules, &tree)
+            .iter()
+            .map(ToString::to_string)
+            .collect(),
+    );
+    if root.join("fuzz/Cargo.toml").is_file() {
+        said(
+            "the fuzz targets' lock is current",
+            unlocked(root, Path::new("fuzz/Cargo.toml")),
+        );
+    }
+    said(
+        "the whole workspace compiles, its lock current",
+        ran(
+            &Program::cargo()
+                .args(["check", "--workspace", "--all-targets", "--all-features"])
+                .args(["--locked", "--message-format", "short"])
+                .current_dir(root),
+            COMPILING,
+        ),
+    );
+    Ok(failed)
+}
+
+/// What Cargo says refusing the lock of the workspace of `manifest`, a
+/// path from `root`, as it stands: nothing where `cargo metadata --locked`
+/// takes it.
+pub(super) fn unlocked(root: &Path, manifest: &Path) -> Vec<String> {
+    ran(
+        &Program::cargo()
+            .args(["metadata", "--locked", "--format-version", "1"])
+            .arg("--manifest-path")
+            .arg(manifest)
+            .current_dir(root),
+        RESOLVING,
+    )
+}
+
+/// `program` run to its end within `within`: nothing where it succeeded,
+/// and otherwise what it said of its errors -- each line that begins with
+/// `error`, or its last lines where none does.
+fn ran(program: &Program, within: Duration) -> Vec<String> {
+    match program.output(within) {
+        Ok(said) if said.exit.success() => Vec::new(),
+        Ok(said) => {
+            let errors = String::from_utf8_lossy(&said.errors);
+            let mut lines: Vec<String> = errors
+                .lines()
+                .filter(|line| line.contains("error"))
+                .map(str::to_owned)
+                .collect();
+            if lines.is_empty() {
+                lines = errors.lines().rev().take(10).map(str::to_owned).collect();
+                lines.reverse();
+            }
+            lines.insert(
+                0,
+                format!(
+                    "{} ended with status {}",
+                    program.said(),
+                    said.exit.status()
+                ),
+            );
+            lines
+        }
+        Err(error) => vec![atomos_error::said(&error)],
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::{BTreeMap, BTreeSet};
+
+    use super::{Doubled, Kept, Versions, deleted, doubled, kept};
+
+    /// Files of four versions each, as written.
+    fn files(of: &[(&str, [Option<&str>; 4])]) -> BTreeMap<String, Versions> {
+        of.iter()
+            .map(|(path, versions)| {
+                (
+                    (*path).to_owned(),
+                    versions.map(|text| text.map(str::to_owned)),
+                )
+            })
+            .collect()
+    }
+
+    fn lines(lines: &[&str]) -> BTreeSet<String> {
+        lines.iter().map(|line| (*line).to_owned()).collect()
+    }
+
+    const WAKE: &str = "atomos-wake = { workspace = true }";
+
+    #[test]
+    fn a_deletion_git_placed_nowhere_is_found_where_the_result_keeps_it() {
+        // The block deleted the dependency; the stack re-sorted the list,
+        // and the pick kept it.
+        let manifest = files(&[(
+            "crates/a/Cargo.toml",
+            [
+                Some("[dependencies]\natomos-wake = { workspace = true }\nzeta = 1\n"),
+                Some("[dependencies]\nalpha = 1\natomos-wake = { workspace = true }\nzeta = 1\n"),
+                Some("[dependencies]\nzeta = 1\n"),
+                Some("[dependencies]\nalpha = 1\natomos-wake = { workspace = true }\nzeta = 1\n"),
+            ],
+        )]);
+        let deleted = deleted(&manifest);
+        assert_eq!(deleted, lines(&[WAKE]));
+        assert_eq!(
+            kept(&manifest, &deleted, &BTreeMap::new()),
+            [Kept {
+                line: WAKE.to_owned(),
+                expected: 0,
+                held: 1,
+                places: vec![("crates/a/Cargo.toml".to_owned(), 3)],
+            }]
+        );
+        let said = |places: Vec<(String, usize)>| {
+            Kept {
+                line: WAKE.to_owned(),
+                expected: 0,
+                held: places.len().max(1),
+                places,
+            }
+            .to_string()
+        };
+        assert_eq!(
+            said(Vec::new()),
+            format!(
+                "\"{WAKE}\": a merge of both sides holds it 0 time(s), the result 1: in files the pick did not touch"
+            )
+        );
+        let six = (1..=6)
+            .map(|number| ("a.toml".to_owned(), number))
+            .collect();
+        assert!(
+            said(six).ends_with("the result 6: a.toml:1, a.toml:2, a.toml:3, a.toml:4, a.toml:5"),
+            "five places at most"
+        );
+        // Applied, it is not.
+        let mut applied = manifest.clone();
+        for versions in applied.values_mut() {
+            versions[3] = Some("[dependencies]\nalpha = 1\nzeta = 1\n".to_owned());
+        }
+        assert_eq!(kept(&applied, &deleted, &BTreeMap::new()), []);
+    }
+
+    #[test]
+    fn a_deletion_both_sides_made_counts_once() {
+        let both = files(&[
+            (
+                "a.rs",
+                [
+                    Some("use x;\nfn a() {}\n"),
+                    Some("fn a() {}\n"),
+                    Some("fn a() {}\n"),
+                    Some("fn a() {}\n"),
+                ],
+            ),
+            (
+                "b.rs",
+                [Some("use x;\n"), Some("use x;\n"), Some(""), Some("")],
+            ),
+        ]);
+        let deleted = deleted(&both);
+        assert_eq!(deleted, lines(&["use x;"]));
+        // Three files hold it alike in all four trees.
+        let elsewhere = BTreeMap::from([("use x;".to_owned(), 3)]);
+        assert_eq!(kept(&both, &deleted, &elsewhere), []);
+        // Theirs's deletion in b.rs lost: found, though a.rs's was both
+        // sides'.
+        let mut lost = both.clone();
+        lost.get_mut("b.rs").expect("there")[3] = Some("use x;\n".to_owned());
+        let found = kept(&lost, &deleted, &elsewhere);
+        assert_eq!(found.len(), 1);
+        assert_eq!((found[0].expected, found[0].held), (3, 4));
+        assert_eq!(found[0].places, [("b.rs".to_owned(), 1)]);
+    }
+
+    #[test]
+    fn a_line_the_block_moved_to_another_file_is_found_where_the_pick_kept_it_too() {
+        // The block moved the dependency from x to y; the stack re-sorted
+        // x's list, and the pick kept it there as well as adding it in y.
+        let moved = files(&[
+            (
+                "crates/x/Cargo.toml",
+                [
+                    Some("[dependencies]\natomos-wake = { workspace = true }\nzeta = 1\n"),
+                    Some(
+                        "[dependencies]\nalpha = 1\natomos-wake = { workspace = true }\nzeta = 1\n",
+                    ),
+                    Some("[dependencies]\nzeta = 1\n"),
+                    Some(
+                        "[dependencies]\nalpha = 1\natomos-wake = { workspace = true }\nzeta = 1\n",
+                    ),
+                ],
+            ),
+            (
+                "crates/y/Cargo.toml",
+                [
+                    Some("[dependencies]\nbeta = 1\n"),
+                    Some("[dependencies]\nbeta = 1\n"),
+                    Some("[dependencies]\natomos-wake = { workspace = true }\nbeta = 1\n"),
+                    Some("[dependencies]\natomos-wake = { workspace = true }\nbeta = 1\n"),
+                ],
+            ),
+        ]);
+        // Across the whole tree the block's side holds the line as often as
+        // the base; x lost it, so it is one theirs deleted.
+        let deleted = deleted(&moved);
+        assert_eq!(deleted, lines(&[WAKE]));
+        assert_eq!(
+            kept(&moved, &deleted, &BTreeMap::new()),
+            [Kept {
+                line: WAKE.to_owned(),
+                expected: 1,
+                held: 2,
+                places: vec![
+                    ("crates/x/Cargo.toml".to_owned(), 3),
+                    ("crates/y/Cargo.toml".to_owned(), 2)
+                ],
+            }]
+        );
+        // Applied as the block meant it, the move is no deletion lost.
+        let mut applied = moved.clone();
+        applied.get_mut("crates/x/Cargo.toml").expect("x")[3] =
+            Some("[dependencies]\nalpha = 1\nzeta = 1\n".to_owned());
+        assert_eq!(kept(&applied, &deleted, &BTreeMap::new()), []);
+    }
+
+    #[test]
+    fn a_line_the_stack_moved_to_another_file_and_the_block_deleted_is_kept_if_it_survives() {
+        let moved = files(&[
+            ("old.rs", [Some("fn helper() {}\n"), None, Some(""), None]),
+            (
+                "new.rs",
+                [
+                    None,
+                    Some("fn helper() {}\n"),
+                    None,
+                    Some("fn helper() {}\n"),
+                ],
+            ),
+        ]);
+        let gone = deleted(&moved);
+        let found = kept(&moved, &gone, &BTreeMap::new());
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].places, [("new.rs".to_owned(), 1)]);
+        // The stack adding a line of the same text elsewhere, by itself,
+        // is its own.
+        let added = files(&[
+            (
+                "a.rs",
+                [Some("use x;\n"), Some("use x;\n"), Some(""), Some("")],
+            ),
+            ("n.rs", [None, Some("use x;\n"), None, Some("use x;\n")]),
+        ]);
+        let gone = deleted(&added);
+        assert_eq!(kept(&added, &gone, &BTreeMap::new()), []);
+    }
+
+    #[test]
+    fn a_line_without_a_letter_or_digit_counts_for_nothing() {
+        let braces = files(&[(
+            "a.rs",
+            [Some("}\n}\n"), Some("}\n}\n"), Some("}\n"), Some("}\n}\n")],
+        )]);
+        assert!(deleted(&braces).is_empty());
+    }
+
+    #[test]
+    fn a_line_both_deleted_in_one_file_and_ours_wrote_anew_elsewhere_counts_once() {
+        // Both deleted the call from a.rs; ours wrote two of its own in
+        // b.rs, between other lines than it had: no move.
+        let call = "atomos_testkit::executable::write(";
+        let both = files(&[
+            (
+                "a.rs",
+                [
+                    Some("fn old() {\n    atomos_testkit::executable::write(\n}\n"),
+                    Some(""),
+                    Some(""),
+                    Some(""),
+                ],
+            ),
+            (
+                "b.rs",
+                [
+                    Some("fn b() {}\n"),
+                    Some(
+                        "fn b() {\n    atomos_testkit::executable::write(\n    one,\n    atomos_testkit::executable::write(\n    two,\n}\n",
+                    ),
+                    Some("fn b() {}\n"),
+                    Some(
+                        "fn b() {\n    atomos_testkit::executable::write(\n    one,\n    atomos_testkit::executable::write(\n    two,\n}\n",
+                    ),
+                ],
+            ),
+        ]);
+        let gone = deleted(&both);
+        assert!(gone.contains(call));
+        assert_eq!(kept(&both, &gone, &BTreeMap::new()), []);
+    }
+
+    #[test]
+    fn a_line_each_side_added_once_and_the_result_holds_twice_is_doubled() {
+        let helper = "check_shared_helper() {";
+        let twice = files(&[(
+            "ci/checks.sh",
+            [
+                Some("check_a() { :; }\n"),
+                Some("check_shared_helper() {\n}\ncheck_a() { :; }\n"),
+                Some("check_a() { :; }\ncheck_shared_helper() {\n}\n"),
+                Some("check_shared_helper() {\n}\ncheck_a() { :; }\ncheck_shared_helper() {\n}\n"),
+            ],
+        )]);
+        assert_eq!(
+            doubled(&twice),
+            [Doubled {
+                path: "ci/checks.sh".to_owned(),
+                line: helper.to_owned(),
+                numbers: vec![1, 4],
+            }]
+        );
+        // Rust is the compiler's.
+        let rust: BTreeMap<String, Versions> = twice
+            .into_values()
+            .map(|versions| ("src/lib.rs".to_owned(), versions))
+            .collect();
+        assert_eq!(doubled(&rust), []);
+        // Short lines stand in many places by right; a line the base held
+        // already is no addition.
+        let short = files(&[(
+            "a.po",
+            [
+                Some(""),
+                Some("msgstr[0] \"\"\n"),
+                Some("msgstr[0] \"\"\n"),
+                Some("msgstr[0] \"\"\nmsgstr[0] \"\"\n"),
+            ],
+        )]);
+        assert_eq!(doubled(&short), []);
+        let held = files(&[(
+            "a.md",
+            [
+                Some("| a row of the base |\n"),
+                Some("| a row of the base |\n| a row of the base |\n"),
+                Some("| a row of the base |\n| a row of the base |\n"),
+                Some("| a row of the base |\n| a row of the base |\n| a row of the base |\n"),
+            ],
+        )]);
+        assert_eq!(doubled(&held), []);
+    }
+
+    #[test]
+    fn a_lock_is_cargo_s() {
+        assert!(super::is_lock("Cargo.lock") && super::is_lock("fuzz/Cargo.lock"));
+        assert!(!super::is_lock("docs/Cargo.lock.md") && !super::is_lock("NotCargo.lock"));
+    }
+}

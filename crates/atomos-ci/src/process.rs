@@ -233,6 +233,13 @@ impl Program {
         }
     }
 
+    /// Cargo: the one that runs the driver, as it names itself to what it
+    /// runs (`CARGO`), or the path's.
+    #[must_use]
+    pub fn cargo() -> Self {
+        Self::new(std::env::var_os("CARGO").unwrap_or_else(|| OsString::from("cargo")))
+    }
+
     /// What [`Program::output`] hands it on its standard input, which is
     /// closed otherwise.
     #[must_use]
