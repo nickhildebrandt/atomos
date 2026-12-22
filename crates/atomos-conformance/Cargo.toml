@@ -24,6 +24,9 @@ regex = { workspace = true }
 # that reads Rust (decision 0200), in place of the regular expressions over
 # its text that each check of the shell script wrote for itself.
 syn = { workspace = true, features = ["full", "parsing", "visit"] }
+# The manifests, the locks and cargo-deny's configuration, read as Cargo
+# reads them (§4, §5, §5d rules 1 and 2, §11; decision 0200).
+toml = { workspace = true }
 # A heading's anchor as the shell's checker made GitHub's: its text in
 # compatibility decomposition, before its accents are dropped (§8).
 unicode-normalization = { workspace = true }

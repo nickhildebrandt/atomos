@@ -175,3 +175,13 @@ tests and every line covered, rather than a wakeup of the compositor's own:
 - **The timer descriptor armed lazily**, only when the end of a wait
   moves earlier, a later end left to a spurious wake: 0.4 µs a dispatch
   for one more state to get wrong.
+
+## Amendment of 2026-12-22: the checks in the CI's driver
+
+`check_published_or_adopted` is the `deps` stage's graph job since roadmap
+M0.83 (decision 0200), reading the graph from the locks as they are. A
+path package outside `crates/` is judged against the workspace's graph;
+where that graph cannot be read, its failure is the one finding.
+`check_tracing_without_log` is a construction: `deny.toml` bans tracing's
+`log` feature (`[[bans.features]]`), and `cargo deny` holds both locks to
+it.

@@ -82,7 +82,7 @@ use std::process::{Command, Stdio};
 
 use atomos_error::said;
 use atomos_modulekit::rootfs::{Mark, Rootfs};
-use atomos_syscall::fs::Locked;
+use atomos_syscall_process::locked::Locked;
 use atomos_syscall_process::process::{WaitId, WaitIdOptions};
 
 use tree::empty;

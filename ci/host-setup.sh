@@ -90,24 +90,29 @@ if [ "$daemon_before" = no ] && [ -e "$session_daemon" ]; then
     systemctl --global mask pipewire.socket pipewire.service
 fi
 
-# The local advisory snapshot the deps stage judges against, refreshed now
-# and by its timer from here on, at least daily (CONTRIBUTING §10, "The
-# advisory snapshot, a portable job"): stages 1 and 2 never fetch it. The
-# timer is the person's user manager's, reached through its runtime
-# directory: a login shell inside the session sudo was run from is given
-# none (pam_systemd sets it for a new session alone).
-# Its refresh needs the person's cargo-deny and cargo-audit, which `cargo
-# xtask setup` installs after this script: where they are not there yet,
-# the timer is installed and refreshes it once they are.
+# The local snapshots stages 1 and 2 judge against -- the advisories, with
+# the index entries of the crates adopted code follows, and Rust's stable
+# release -- refreshed now and by their timers from here on, every six hours
+# (docs/ci.md, "Scheduled jobs"): stages 1 and 2 never fetch them. The jobs
+# are the CI's own, defined once (atomos_ci::schedule); the advisories'
+# refresh is given this checkout, whose adopted crates and Rust release it
+# records for its timer. The timers are the person's user manager's,
+# reached through its runtime directory: a login shell inside the session
+# sudo was run from is given none (pam_systemd sets it for a new session
+# alone). The advisories' refresh needs the person's cargo-deny and
+# cargo-audit, which `cargo xtask setup` installs after this script: where
+# they are not there yet, the timers are installed and refresh it once they
+# are.
 runuser -l "$who" -c \
     "export XDG_RUNTIME_DIR=/run/user/$(id -u "$who") \
      && cd $(printf '%q' "$checkout") \
      && if command -v cargo-deny >/dev/null && command -v cargo-audit >/dev/null; then \
-            ci/advisory-snapshot.py refresh .; \
+            cargo xtask schedule run advisory-snapshot .; \
         else \
             echo 'host-setup: the advisory snapshot is not refreshed now: cargo-deny or cargo-audit is not installed yet (cargo xtask setup installs them); its timer refreshes it'; \
         fi \
-     && ci/advisory-snapshot.py install"
+     && cargo xtask schedule run toolchain-snapshot \
+     && cargo xtask schedule install"
 
 # Vale, which Debian does not package, at the version and hash the manual's
 # style check is pinned to (decision 0073).
@@ -189,7 +194,7 @@ fi
 #  - judges against the person's advisory snapshot, read-only: each entry of
 #    the person's ~/.cargo/advisory-dbs -- the database's copy, its stamp and
 #    the index entries the yanked check reads, all refreshed together
-#    (ci/advisory-snapshot.py) -- is linked into the slot's own, where cargo
+#    (`cargo xtask schedule run advisory-snapshot`) -- is linked into the slot's own, where cargo
 #    deny and cargo audit take their locks, so that the one refresh serves
 #    every slot;
 #  - fuzzes with the person's AFL++, built by cargo afl, linked read-only.
