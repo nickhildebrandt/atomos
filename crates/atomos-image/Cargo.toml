@@ -20,9 +20,6 @@ atomos-cryptography = { workspace = true }
 # the installer writes another system's with (§5, as atomos-pools reads a
 # partition table by PID 1's reader).
 atomos-init = { workspace = true }
-# Deflate, for a VMDK's grains: the crate the base image's layers are already
-# unpacked with (Q-085), on Debian's zlib, linked dynamically (decision 0039).
-flate2 = { workspace = true }
 # Bytes written as hexadecimal (decision 0053): a partition's GUID as the
 # kernel says it, in the list of a pool's members on the ESP (Q-370), and a
 # verity partition's root hash and salt, as the kernel command line writes

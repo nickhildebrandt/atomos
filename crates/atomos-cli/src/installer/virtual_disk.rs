@@ -13,17 +13,23 @@
 //! `atomos install` draws an installed machine's (Q-543) -- listed on the
 //! ESP, which the machine takes its members by (Q-370) -- laid out in the
 //! logical sectors `--sector-size` says the hypervisor presents the disk
-//! in, 512 bytes where it says none, and written in the format the file's
-//! ending names ([`atomos_image::format`]), sparse wherever the format
-//! keeps holes. What was written is read back through what it was written
-//! through.
+//! in, 512 bytes where it says none.
+//!
+//! It is written as the one image every hypervisor imports (Q-427, decision
+//! 0141 as amended): a sparse raw file, `.img` or `.raw`
+//! ([`atomos_image::raw`]), which QEMU, libvirt and Proxmox import as it is,
+//! and beside it, under the same name ending `.vmdk`, the flat VMDK
+//! descriptor VMware reads that same file through ([`atomos_image::vmdk`]).
+//! No format of any one hypervisor's is written. What was written is read
+//! back through what it was written through.
 //!
 //! [decision 0141]: ../../../../docs/decisions/0141-a-virtual-machine-s-disk-is-the-installer-s.md
 
+use std::io::{Read as _, Seek as _, Write as _};
+use std::os::unix::fs::MetadataExt as _;
 use std::path::{Path, PathBuf};
 
-use anyhow::{Context as _, Result, anyhow};
-use atomos_image::format::Format;
+use anyhow::{Context as _, Result};
 use atomos_image::sector;
 use atomos_output::{Output, Summary};
 
@@ -31,37 +37,49 @@ use super::{Asked, Installed, asked, not_the_build};
 use crate::device::Onto;
 use crate::install::{finished, proof_beside};
 
-/// The format the file `destination` of the virtual machine `machine`'s
-/// disk is to be in, by its ending.
+/// The file `destination` of the virtual machine `machine`'s disk, held to
+/// its name: a raw disk's, `.img` or `.raw` ([`atomos_image::raw::named`]).
 ///
 /// # Errors
 ///
-/// A file of no format's ending, said before anything is opened.
-pub(super) fn format_of(destination: &Path, machine: &str) -> Result<Format> {
-    Format::of(destination).ok_or_else(|| {
-        anyhow!(
-            "{} ends in no ending of a disk image's format, and the ending says the format the \
-             virtual machine {machine}'s disk is written in, its hypervisor's: name the file \
-             with one of {} -- nothing has been written",
-            destination.display(),
-            Format::every_ending()
-        )
-    })
+/// A file named otherwise -- for a format of one hypervisor's, or for none
+/// -- said before anything is opened, with the name to write instead.
+pub(super) fn named(destination: &Path, machine: &str) -> Result<()> {
+    if atomos_image::raw::named(destination) {
+        return Ok(());
+    }
+    let stem = destination
+        .file_stem()
+        .map_or_else(|| machine.into(), |stem| stem.to_string_lossy());
+    anyhow::bail!(
+        "{} is no raw disk's file, and the virtual machine {machine}'s disk is one sparse raw \
+         image for every hypervisor (decision 0141 as amended, Q-427): name it {stem}.img or \
+         {stem}.raw -- QEMU, libvirt and Proxmox import it as it is, and VMware reads it \
+         through the descriptor {stem}.vmdk written beside it -- nothing has been written",
+        destination.display()
+    )
+}
+
+/// Where the descriptor VMware reads the raw disk at `destination` through
+/// goes: beside it, under its name ending `.vmdk`.
+fn descriptor_of(destination: &Path) -> PathBuf {
+    destination.with_extension("vmdk")
 }
 
 /// The disk of the virtual machine `machine`, from its finished build in
 /// `images` -- held to its record, and its UKI to the db certificate in
 /// `keys` or its own -- written into the file `destination`, `onto` as it
-/// was found, in `format`, which its ending names ([`format_of`]).
+/// was found, as a sparse raw disk, and its descriptor beside it.
 ///
 /// # Errors
 ///
 /// Why it was not written, said before anything was: a device, a name
-/// `--yes` was given, a build its record or the db certificate does not
-/// hold, no randomness to draw its members' GUIDs from, a disk larger than
-/// its format describes -- or what went wrong writing it.
+/// `--yes` was given, a name the descriptor cannot call the file by, a
+/// descriptor's place that is the disk's own file or a link, a build its
+/// record or the db certificate does not hold, no randomness to draw its
+/// members' GUIDs from -- or what went wrong writing either file.
 pub(super) fn write(
-    (onto, destination, format): (Onto, &Path, Format),
+    (onto, destination): (Onto, &Path),
     machine: &Installed,
     (images, keys): (&Path, Option<&PathBuf>),
     yes: (bool, Option<&str>),
@@ -69,11 +87,44 @@ pub(super) fn write(
 ) -> Result<()> {
     let image = images.join(format!("{}.efi", machine.name));
     not_the_build(&onto, destination, &image)?;
+    let Some(named) = destination
+        .file_name()
+        .and_then(std::ffi::OsStr::to_str)
+        .filter(|named| atomos_image::vmdk::names(named))
+    else {
+        anyhow::bail!(
+            "{} is no name the descriptor VMware reads the disk through can call it by -- it is \
+             no text, or a quote or a control character is in it: name the file otherwise -- \
+             nothing has been written",
+            destination.display()
+        );
+    };
+    let descriptor = descriptor_of(destination);
+    let beside = Onto::opened(&descriptor, None)?;
+    not_the_build(&beside, &descriptor, &image)?;
+    if let (Some(disk), Some(described)) = (onto.identity()?, beside.identity()?)
+        && disk == described
+    {
+        anyhow::bail!(
+            "{} is the file {} names too, and the descriptor goes beside the disk, never into \
+             it: name the file otherwise -- nothing has been written",
+            descriptor.display(),
+            destination.display()
+        );
+    }
     let sector = onto.sector();
     let into = onto.into_file(
         destination,
         &format!("the virtual machine {}'s disk", machine.name),
     )?;
+    let beside = beside.into_file(
+        &descriptor,
+        &format!(
+            "the descriptor of the virtual machine {}'s disk",
+            machine.name
+        ),
+    )?;
+    no_other_file(&beside, &descriptor, named)?;
     asked((None, destination), Asked::BeforeReading, yes, output)?;
     let built = finished::Build::of(&machine.place, &image, keys, output)?;
     let described = crate::slot::described(&image, built)?;
@@ -97,7 +148,7 @@ pub(super) fn write(
     } else {
         atomos_engine::disks::listed(&data, atomos_image::disk::Transport::Internal).into_bytes()
     };
-    let beside: Vec<atomos_image::fat::File<'_>> = (!list.is_empty())
+    let on_the_esp: Vec<atomos_image::fat::File<'_>> = (!list.is_empty())
         .then_some(atomos_image::fat::File {
             path: atomos_image::disk::MEMBERS_FILE,
             contents: &list,
@@ -106,32 +157,12 @@ pub(super) fn write(
         .collect();
     let layout = atomos_engine::disks::around_the_uki(
         &machine.config.name.value,
-        (&described.uki, &beside),
+        (&described.uki, &on_the_esp),
         system,
         data,
         sector,
     );
     let laid = atomos_image::disk::lay_out(&layout).context("laying the disk out")?;
-    if let Some(largest) = format.largest().filter(|&largest| laid.bytes() > largest) {
-        anyhow::bail!(
-            "the virtual machine {}'s disk is {}, larger than the {} a {format} describes: name \
-             a file of another format's ending, or give its pools less -- nothing has been \
-             written",
-            machine.name,
-            atomos_output::size(laid.bytes()),
-            atomos_output::size(largest)
-        );
-    }
-    let named = destination
-        .file_name()
-        .map_or_default(|name| name.to_string_lossy().into_owned());
-    if format == Format::Vmdk && !atomos_image::vmdk::names(&named) {
-        anyhow::bail!(
-            "{} is no name a VMDK's description can call its file by -- a quote or a control \
-             character is in it: name the file otherwise -- nothing has been written",
-            destination.display()
-        );
-    }
     let started = std::time::Instant::now();
     let mut file = into.emptied(destination)?;
     let extents = laid.extents();
@@ -139,65 +170,120 @@ pub(super) fn write(
         sectors: laid.bytes() / atomos_image::sparse::SECTOR,
         extents: &extents,
     };
-    let bytes = laid_into(
-        (&mut file, destination),
-        (
-            format,
-            &disk,
-            &atomos_engine::disks::identity(&machine.name, &named),
-        ),
-        (&described.uki, &list),
+    let stored = laid_into((&mut file, destination), &disk, (&described.uki, &list))?;
+    let text = atomos_image::vmdk::descriptor(
+        &disk,
+        named,
+        atomos_engine::disks::vmdk_content_id(&machine.name),
     )?;
+    described_into((&mut beside.emptied(&descriptor)?, &descriptor), &text)?;
     output.summary(&written(
         (&machine.name, &described.version),
-        (destination, format, sector),
-        (laid.bytes(), bytes, &layout.data),
+        (destination, &descriptor, sector),
+        (laid.bytes(), stored, &layout.data),
         started.elapsed(),
     ));
     Ok(())
 }
 
-/// `disk` written into `file`, the file at `at`, in `format` with the
-/// identifiers `identity` gives it, synced, and read back through it
-/// ([`read_back`]) as holding the UKI `uki` and the list `list`: how large
-/// the file is.
+/// The largest file read as a descriptor at the descriptor's place: a
+/// descriptor is lines of text, a few hundred bytes as VMware and this
+/// writer make one, and a file larger than this is a disk, whatever it
+/// begins with.
+const DESCRIPTOR_BOUND: usize = 64 << 10;
+
+/// The file `beside` at `at`, where the descriptor of the raw disk `named`
+/// goes, held to holding nothing a descriptor would destroy: nothing,
+/// nothing yet, or the descriptor of that disk itself -- one an earlier
+/// write left there, whose extents name `named` and no other file, written
+/// over as the disk beside it is. A descriptor of another disk -- a VMware
+/// machine's own, whose `<machine>.vmdk` names its `<machine>-flat.vmdk`, or
+/// the one `runner.img` left where `runner.raw` would put its own -- is that
+/// disk's way in, and a file of anything else -- a disk of VMware's own,
+/// say -- is what it is: neither is written over by a name nobody gave.
 ///
 /// # Errors
 ///
-/// What the format's writer or the file said, or a disk that does not read
-/// back as it was written -- after which what the file holds is no disk to
-/// start.
+/// A file there that is no descriptor of `named`, or one that cannot be
+/// read.
+fn no_other_file(beside: &crate::device::IntoFile, at: &Path, named: &str) -> Result<()> {
+    let crate::device::IntoFile::There(file) = beside else {
+        return Ok(());
+    };
+    let held = file
+        .metadata()
+        .and_then(|metadata| {
+            let length = usize::try_from(metadata.len())
+                .unwrap_or(usize::MAX)
+                .min(DESCRIPTOR_BOUND + 1);
+            let mut held = vec![0; length];
+            std::os::unix::fs::FileExt::read_exact_at(file, &mut held, 0).map(|()| held)
+        })
+        .with_context(|| format!("cannot read {}", at.display()))?;
+    let described = std::str::from_utf8(&held)
+        .ok()
+        .filter(|text| {
+            held.len() <= DESCRIPTOR_BOUND && text.starts_with(atomos_image::vmdk::FIRST_LINE)
+        })
+        .map(atomos_image::vmdk::extent_files);
+    match described {
+        _ if held.is_empty() => Ok(()),
+        Some(files) if files == [named] => Ok(()),
+        Some(files) => anyhow::bail!(
+            "{} is the descriptor of another disk -- its extents name {}, not {named} -- and \
+             VMware's way into that disk: move it, or name the disk otherwise -- nothing has \
+             been written",
+            at.display(),
+            if files.is_empty() {
+                "no file".to_owned()
+            } else {
+                files
+                    .iter()
+                    .map(|file| format!("{file:?}"))
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            }
+        ),
+        None => anyhow::bail!(
+            "{} is there, and is no VMDK descriptor -- where the descriptor of the disk goes, \
+             beside it: move it, or name the disk otherwise -- nothing has been written",
+            at.display()
+        ),
+    }
+}
+
+/// `disk` written into `file`, the file at `at`, as a sparse raw disk,
+/// synced, and read back through it ([`read_back`]) as holding the UKI
+/// `uki` and the list `list`: how much of the file system the file takes,
+/// its holes left out -- measured, as the file system allocated it.
+///
+/// # Errors
+///
+/// What the writer or the file said, or a disk that does not read back as
+/// it was written -- after which what the file holds is no disk to start.
 fn laid_into(
     (file, at): (&mut std::fs::File, &Path),
-    (format, disk, identity): (
-        Format,
-        &atomos_image::sparse::Disk<'_>,
-        &atomos_image::format::Identity,
-    ),
+    disk: &atomos_image::sparse::Disk<'_>,
     (uki, list): (&[u8], &[u8]),
 ) -> Result<u64> {
-    format
-        .write(disk, identity, file)
-        .map_err(|error| anyhow!(error))
-        .and_then(|bytes| {
+    atomos_image::raw::write(disk, file)
+        .map_err(anyhow::Error::from)
+        .and_then(|_| {
             file.sync_all()?;
-            Ok(bytes)
-        })
-        .and_then(|bytes| {
             read_back(file, at, (uki, list))?;
-            Ok(bytes)
+            Ok(file.metadata()?.blocks() * 512)
         })
         .with_context(|| {
             format!(
-                "writing the {format} {} -- what it holds is no disk to start: write it again",
+                "writing the raw disk {} -- what it holds is no disk to start: write it again",
                 at.display()
             )
         })
 }
 
 /// The disk at `at` read back (§7) through `written`, what it was written
-/// through, in its format: the UKI `uki` the firmware starts its version by,
-/// and the list of members `list` beside it -- none where it is empty.
+/// through: the UKI `uki` the firmware starts its version by, and the list
+/// of members `list` beside it -- none where it is empty.
 fn read_back(written: &std::fs::File, at: &Path, (uki, list): (&[u8], &[u8])) -> Result<()> {
     let length = std::io::Seek::seek(&mut &*written, std::io::SeekFrom::End(0))
         .and_then(|length| {
@@ -223,20 +309,65 @@ fn read_back(written: &std::fs::File, at: &Path, (uki, list): (&[u8], &[u8])) ->
     Ok(())
 }
 
+/// The descriptor `text` written into `file`, the file at `at`, synced, and
+/// read back through it (§7): the text as it was written.
+///
+/// # Errors
+///
+/// What the file said, or a descriptor that does not read back as written.
+fn described_into((file, at): (&mut std::fs::File, &Path), text: &str) -> Result<()> {
+    file.write_all(text.as_bytes())
+        .and_then(|()| file.sync_all())
+        .and_then(|()| file.rewind())
+        .and_then(|()| {
+            let mut read = String::new();
+            file.read_to_string(&mut read)?;
+            Ok(read)
+        })
+        .map_err(anyhow::Error::from)
+        .and_then(|read| {
+            if read == text {
+                Ok(())
+            } else {
+                Err(anyhow::anyhow!(
+                    "it reads back as other text than was written"
+                ))
+            }
+        })
+        .with_context(|| {
+            format!(
+                "writing the descriptor {} -- VMware reads no disk through it: write it again",
+                at.display()
+            )
+        })
+}
+
 /// What `atomos installer write` says of a virtual machine's disk: the
-/// machine and its version, where the disk went, in which format and
-/// sectors, how large it is to the machine and in the file, its pools'
-/// partitions, and how long it took.
+/// machine and its version, where the disk went and the descriptor beside
+/// it, the sectors it is laid out in, how large it is to the machine and
+/// what its file takes, its pools' partitions, and how long it took.
 fn written(
     (machine, version): (&str, &str),
-    (at, format, sector): (&Path, Format, sector::Size),
-    (disk, file, pools): (u64, u64, &[atomos_image::disk::Data]),
+    (at, descriptor, sector): (&Path, &Path, sector::Size),
+    (disk, stored, pools): (u64, u64, &[atomos_image::disk::Data]),
     took: std::time::Duration,
 ) -> Summary {
     let mut summary = Summary::new("Virtual machine's disk written");
     summary.row(["Machine".to_owned(), format!("{machine} {version}")]);
-    summary.row(["Written to".to_owned(), at.display().to_string()]);
-    summary.row(["Format".to_owned(), format.to_string()]);
+    summary.row([
+        "Written to".to_owned(),
+        format!(
+            "{}, a sparse raw disk every hypervisor imports",
+            at.display()
+        ),
+    ]);
+    summary.row([
+        "For VMware".to_owned(),
+        format!(
+            "{}, the flat VMDK descriptor it reads the same file through",
+            descriptor.display()
+        ),
+    ]);
     summary.row([
         "Laid out in".to_owned(),
         match sector {
@@ -252,9 +383,9 @@ fn written(
     summary.row([
         "Size".to_owned(),
         format!(
-            "{} to the machine, {} in the file",
+            "{} to the machine, of which the file takes {}, the rest holes",
             atomos_output::size(disk),
-            atomos_output::size(file)
+            atomos_output::size(stored)
         ),
     ]);
     summary.row([
@@ -275,10 +406,10 @@ fn written(
 
 #[cfg(test)]
 mod tests {
+    use std::os::unix::fs::MetadataExt as _;
     use std::path::Path;
 
     use atomos_cli::arguments::Medium;
-    use atomos_image::format::Format;
     use atomos_image::sector::Size;
     use atomos_output::Output;
 
@@ -405,63 +536,117 @@ mod tests {
         atomos_error::said(result.expect_err("refused").as_ref())
     }
 
+    /// The extents the descriptor at `at` describes, as a reader of the
+    /// format reads its extent description: each one's size in sectors of
+    /// 512 bytes and the file it names, every one flat from that file's
+    /// start.
+    fn described(at: &Path) -> Vec<(u64, String)> {
+        std::fs::read_to_string(at)
+            .expect("a descriptor")
+            .lines()
+            .filter_map(|line| line.strip_prefix("RW "))
+            .map(|extent| {
+                let (size, flat) = extent.split_once(" FLAT \"").expect("a flat extent");
+                let name = flat.strip_suffix("\" 0").expect("from the file's start");
+                (size.parse().expect("sectors"), name.to_owned())
+            })
+            .collect()
+    }
+
     #[test]
-    fn a_virtual_machine_s_disk_is_written_in_each_format_and_each_sector_size() {
-        // Decision 0141: told by the file's ending, laid out in the sectors
-        // said of it; read back as a hypervisor reads the format: the UKI
-        // its systemd-boot starts, and the pool's partition by the GUID the
-        // list beside it names -- drawn at every write, as `atomos install`
-        // draws an installed machine's (Q-543).
+    fn a_virtual_machine_s_disk_is_one_sparse_raw_file_and_its_descriptor_in_each_sector_size() {
+        // Decision 0141 as amended (Q-427): one raw image, laid out in the
+        // sectors said of it, the descriptor VMware reads it through beside
+        // it; read back as a hypervisor reads it: the UKI its systemd-boot
+        // starts, and the pool's partition by the GUID the list beside it
+        // names -- drawn at every write, as `atomos install` draws an
+        // installed machine's (Q-543).
         let directory = tempfile::tempdir().expect("a directory");
         let at = directory.path();
         lab(at, ONE_POOL);
         let uki = built(at);
         let mut drawn = std::collections::BTreeSet::new();
-        for format in Format::ALL {
-            for sector in [Size::Bytes512, Size::Bytes4096] {
-                let file = at.join(format!("runner-{}.{}", sector.bytes(), format.endings()[0]));
-                written(at, &file, Some(sector), (true, None)).expect("written");
-                let read = atomos_image::read::image(&file).expect("read back");
-                assert_eq!(read.uki, uki, "{format} {sector}");
-                assert!(read.started.is_some(), "{format} {sector}");
-                let listed = atomos_pools::members::read(
-                    &String::from_utf8(read.members.expect("listed")).expect("text"),
-                )
-                .expect("a list");
-                let [member] = &listed[..] else {
-                    panic!("{format} {sector}: not one member listed");
-                };
-                assert_eq!((member.pool.as_str(), member.number), ("data", 1));
-                assert_eq!(member.transport, atomos_pools::members::Transport::Internal);
-                assert!(
-                    read.partitions.contains(&member.partition),
-                    "{format} {sector}: {:?}",
-                    read.partitions
-                );
-                assert!(
-                    drawn.insert(member.partition),
-                    "{format} {sector}: drawn twice"
-                );
-                assert_eq!(
-                    atomos_image::read::sector(&file).expect("its table"),
-                    sector,
-                    "{format}"
-                );
-            }
+        for (ending, sector) in [("img", Size::Bytes512), ("raw", Size::Bytes4096)] {
+            let file = at.join(format!("runner-{}.{ending}", sector.bytes()));
+            written(at, &file, Some(sector), (true, None)).expect("written");
+            let read = atomos_image::read::image(&file).expect("read back");
+            assert_eq!(read.format, atomos_image::read::Format::Raw);
+            assert_eq!(read.uki, uki, "{sector}");
+            assert!(read.started.is_some(), "{sector}");
+            let listed = atomos_pools::members::read(
+                &String::from_utf8(read.members.expect("listed")).expect("text"),
+            )
+            .expect("a list");
+            let [member] = &listed[..] else {
+                panic!("{sector}: not one member listed");
+            };
+            assert_eq!((member.pool.as_str(), member.number), ("data", 1));
+            assert_eq!(member.transport, atomos_pools::members::Transport::Internal);
+            assert!(
+                read.partitions.contains(&member.partition),
+                "{sector}: {:?}",
+                read.partitions
+            );
+            assert!(drawn.insert(member.partition), "{sector}: drawn twice");
+            assert_eq!(
+                atomos_image::read::sector(&file).expect("its table"),
+                sector
+            );
+            // The descriptor beside it names it, by its name alone, and its
+            // exact size.
+            let length = std::fs::metadata(&file).expect("there").len();
+            assert_eq!(
+                described(&file.with_extension("vmdk")),
+                [(
+                    length / 512,
+                    file.file_name()
+                        .expect("named")
+                        .to_string_lossy()
+                        .into_owned()
+                )],
+                "{sector}"
+            );
+            // Sparse, measured: of a disk of more than eighteen gibibytes, the
+            // file takes what its tables, its ESP's and its slots' hold -- a
+            // few mebibytes -- the rest holes.
+            let stored = std::fs::metadata(&file).expect("there").blocks() * 512;
+            assert!(
+                stored < 64 << 20 && stored * 100 < length,
+                "{sector}: {stored} bytes stored of {length}"
+            );
         }
-        // Over a file there already: what it held is gone.
-        let again = at.join("again.qcow2");
+        // Over a file there already, and the descriptor an earlier write
+        // left beside it -- one of this disk, whose extent names it: what
+        // each held is gone.
+        let again = at.join("again.img");
         std::fs::write(&again, vec![0xAA; 64 << 20]).expect("written");
+        std::fs::write(
+            at.join("again.vmdk"),
+            "# Disk DescriptorFile\nCID=00000001\nRW 8 FLAT \"again.img\" 0\n",
+        )
+        .expect("written");
         written(at, &again, None, (true, None)).expect("written over");
-        assert!(std::fs::read(&again).expect("read").starts_with(b"QFI\xfb"));
         assert_eq!(
             atomos_image::read::image(&again).expect("read back").uki,
             uki
         );
+        assert_eq!(
+            described(&at.join("again.vmdk")),
+            [(
+                std::fs::metadata(&again).expect("there").len() / 512,
+                "again.img".to_owned()
+            )]
+        );
+        // An empty file where the descriptor goes holds nothing it would
+        // destroy: it is written into.
+        let empty = at.join("empty.vmdk");
+        std::fs::write(&empty, b"").expect("written");
+        let there = crate::device::IntoFile::There(std::fs::File::open(&empty).expect("opened"));
+        super::no_other_file(&there, &empty, "empty.img").expect("taken");
     }
 
     #[test]
-    fn a_virtual_machine_without_pools_lists_none_and_its_disk_is_its_esp_and_slots() {
+    fn a_virtual_machine_without_pools_lists_none_and_is_the_same_disk_written_twice() {
         let directory = tempfile::tempdir().expect("a directory");
         let at = directory.path();
         lab(at, "");
@@ -476,22 +661,26 @@ mod tests {
         // a hole but for what it holds.
         assert_eq!(std::fs::metadata(&file).expect("there").len(), 19_074 << 20);
         // Nothing on it is drawn -- its identifiers are the machine's -- so
-        // written again, in every format and either sector size, by the
-        // same name in another directory (a VMDK's descriptor names its
-        // file), it is the same file, byte for byte.
+        // written again, in either sector size, by the same name in another
+        // directory, it is the same file, byte for byte, and the same
+        // descriptor: it names the disk beside it by its name alone.
         let elsewhere = at.join("elsewhere");
         std::fs::create_dir(&elsewhere).expect("a directory");
-        for format in Format::ALL {
-            for sector in [Size::Bytes512, Size::Bytes4096] {
-                let name = format!("runner-{}.{}", sector.bytes(), format.endings()[0]);
-                for into in [at, elsewhere.as_path()] {
-                    written(at, &into.join(&name), Some(sector), (true, None)).expect("written");
-                }
-                assert!(
-                    same_file(&elsewhere.join(&name), &at.join(&name)),
-                    "{name} written twice is two files"
-                );
+        for sector in [Size::Bytes512, Size::Bytes4096] {
+            let name = format!("runner-{}.img", sector.bytes());
+            for into in [at, elsewhere.as_path()] {
+                written(at, &into.join(&name), Some(sector), (true, None)).expect("written");
             }
+            assert!(
+                same_file(&elsewhere.join(&name), &at.join(&name)),
+                "{name} written twice is two files"
+            );
+            let descriptor = format!("runner-{}.vmdk", sector.bytes());
+            assert_eq!(
+                std::fs::read(elsewhere.join(&descriptor)).expect("read"),
+                std::fs::read(at.join(&descriptor)).expect("read"),
+                "{descriptor} written twice is two descriptors"
+            );
         }
         // And the comparison sees a byte that differs, in a raw disk's data.
         let changed = elsewhere.join("runner-512.img");
@@ -513,38 +702,61 @@ mod tests {
         let at = directory.path();
         lab(at, ONE_POOL);
         built(at);
-        // An ending of no format.
-        let said = refused(written(at, &at.join("runner.vhdx"), None, (true, None)));
-        assert!(
-            said.contains("ends in no ending of a disk image's format")
-                && said.contains(".qcow2, .vmdk, .vhd, .img, .raw"),
-            "{said}"
-        );
-        assert!(!at.join("runner.vhdx").exists());
-        // A name a VMDK's description cannot quote.
-        let quoted = at.join("run\"ner.vmdk");
-        let said = refused(written(at, &quoted, None, (true, None)));
-        assert!(
-            said.contains("no name a VMDK's description can call its file by"),
-            "{said}"
-        );
-        assert!(!quoted.exists());
-        // A device's name, which ends in none: refused as no file of a disk
-        // image before it is opened -- never asked root for.
+        // A name of a format of one hypervisor's, or of none: refused with
+        // the one image's name to write instead (Q-427).
+        for name in [
+            "runner.qcow2",
+            "runner.vmdk",
+            "runner.vhd",
+            "runner.vhdx",
+            "runner",
+        ] {
+            let said = refused(written(at, &at.join(name), None, (true, None)));
+            assert!(
+                said.contains("is no raw disk's file")
+                    && said.contains("one sparse raw image for every hypervisor")
+                    && said.contains("decision 0141 as amended, Q-427")
+                    && said.contains("name it runner.img or runner.raw")
+                    && said.contains("the descriptor runner.vmdk written beside it")
+                    && said.contains("nothing has been written"),
+                "{name}: {said}"
+            );
+            assert!(!at.join(name).exists(), "{name}");
+        }
+        // A name the descriptor cannot quote, or that is no text, which it
+        // could name only as another file.
+        let unquotable = at.join("run\"ner.img");
+        let untextual = at
+            .join(<std::ffi::OsStr as std::os::unix::ffi::OsStrExt>::from_bytes(b"run\xffner.img"));
+        for name in [&unquotable, &untextual] {
+            let said = refused(written(at, name, None, (true, None)));
+            assert!(
+                said.contains(
+                    "no name the descriptor VMware reads the disk through can call it by"
+                ) && said.contains("nothing has been written"),
+                "{said}"
+            );
+            assert!(!name.exists());
+        }
+        // A device's name, which is no raw disk's file: refused before it is
+        // opened -- never asked root for.
         let said = refused(written(at, Path::new("/dev/sdb"), None, (true, None)));
         assert!(
-            said.contains("/dev/sdb ends in no ending") && !said.contains("root"),
+            said.contains("/dev/sdb is no raw disk's file")
+                && said.contains("name it sdb.img")
+                && !said.contains("root"),
             "{said}"
         );
         // A device's name given to --yes, for a file.
         let said = refused(written(
             at,
-            &at.join("runner.qcow2"),
+            &at.join("runner.img"),
             None,
             (true, Some("sdb")),
         ));
         assert!(said.contains("--yes=sdb names a device"), "{said}");
-        assert!(!at.join("runner.qcow2").exists());
+        assert!(!at.join("runner.img").exists());
+        assert!(!at.join("runner.vmdk").exists());
         // A file of the build it is written from.
         let said = refused(written(at, &at.join("runner.root.raw"), None, (true, None)));
         assert!(said.contains("of a build it is written from"), "{said}");
@@ -552,7 +764,7 @@ mod tests {
         let elsewhere = tempfile::tempdir().expect("a directory");
         let said = refused(super::super::command(
             &Medium::Write {
-                destination: at.join("runner.qcow2"),
+                destination: at.join("runner.img"),
                 config: Some(at.join("runner.atomos.yaml")),
                 images: Some(elsewhere.path().to_owned()),
                 keys: None,
@@ -563,32 +775,152 @@ mod tests {
             &Output::new(false),
         ));
         assert!(said.contains("runner.manifest.json"), "{said}");
-        assert!(!at.join("runner.qcow2").exists());
+        assert!(!at.join("runner.img").exists());
+        assert!(!at.join("runner.vmdk").exists());
     }
 
     #[test]
-    fn a_disk_larger_than_its_format_describes_is_refused_before_anything_is_written() {
-        // Decision 0141: a VHD describes 2040 GiB at most, and a pool of
-        // three tebibytes is more; the same disk as a qcow2 is written.
+    fn a_descriptor_s_place_that_holds_anything_else_is_never_written_over() {
         let directory = tempfile::tempdir().expect("a directory");
         let at = directory.path();
-        lab(at, &ONE_POOL.replace("1GiB", "3TiB"));
+        lab(at, "");
         built(at);
-        let said = refused(written(at, &at.join("runner.vhd"), None, (true, None)));
+        // A descriptor's place that is a link, or the disk's own file under
+        // a second name: nothing is written through either.
+        std::os::unix::fs::symlink(at.join("elsewhere.vmdk"), at.join("linked.vmdk"))
+            .expect("a link");
+        let said = refused(written(at, &at.join("linked.img"), None, (true, None)));
+        assert!(said.contains("linked.vmdk is a link"), "{said}");
+        assert!(!at.join("linked.img").exists());
+        std::fs::write(at.join("twice.img"), b"held").expect("written");
+        std::fs::hard_link(at.join("twice.img"), at.join("twice.vmdk")).expect("a link");
+        let said = refused(written(at, &at.join("twice.img"), None, (true, None)));
         assert!(
-            said.contains("larger than the 2.0 TiB a VHD disk image describes")
-                && said.contains("nothing has been written"),
+            said.contains("twice.vmdk is the file")
+                && said.contains("the descriptor goes beside the disk, never into it"),
             "{said}"
         );
-        assert!(!at.join("runner.vhd").exists());
-        written(at, &at.join("runner.qcow2"), None, (true, None)).expect("written");
-        assert!(at.join("runner.qcow2").is_file());
+        assert_eq!(std::fs::read(at.join("twice.img")).expect("read"), b"held");
+        // A file of anything but a descriptor where the descriptor goes --
+        // a disk of VMware's own, say: never written over by a name nobody
+        // gave, and the disk beside it not written either.
+        std::fs::write(at.join("theirs.vmdk"), b"KDMV, a disk of VMware's own").expect("written");
+        let said = refused(written(at, &at.join("theirs.img"), None, (true, None)));
+        assert!(
+            said.contains("theirs.vmdk is there, and is no VMDK descriptor")
+                && said.contains("move it, or name the disk otherwise"),
+            "{said}"
+        );
+        assert_eq!(
+            std::fs::read(at.join("theirs.vmdk")).expect("read"),
+            b"KDMV, a disk of VMware's own"
+        );
+        assert!(!at.join("theirs.img").exists());
+        // A file larger than any descriptor is a disk, whatever its first
+        // line says; and so is one that is no text.
+        for (name, bytes) in [
+            (
+                "large",
+                [
+                    atomos_image::vmdk::FIRST_LINE.as_bytes(),
+                    b"\nRW 8 FLAT \"large.img\" 0\n",
+                    &vec![b'#'; 64 << 10],
+                ]
+                .concat(),
+            ),
+            (
+                "binary",
+                [atomos_image::vmdk::FIRST_LINE.as_bytes(), b"\n\xff\xfe"].concat(),
+            ),
+        ] {
+            let descriptor = at.join(format!("{name}.vmdk"));
+            std::fs::write(&descriptor, &bytes).expect("written");
+            let said = refused(written(
+                at,
+                &at.join(format!("{name}.img")),
+                None,
+                (true, None),
+            ));
+            assert!(
+                said.contains(&format!("{name}.vmdk is there, and is no VMDK descriptor")),
+                "{said}"
+            );
+            assert_eq!(std::fs::read(&descriptor).expect("read"), bytes);
+        }
+        // One that cannot be read is said so.
+        let unreadable = at.join("locked.vmdk");
+        std::fs::write(&unreadable, b"# Disk DescriptorFile\n").expect("written");
+        let write_only = crate::device::IntoFile::There(
+            std::fs::OpenOptions::new()
+                .write(true)
+                .open(&unreadable)
+                .expect("opened"),
+        );
+        let said = refused(super::no_other_file(&write_only, &unreadable, "locked.img"));
+        assert!(
+            said.contains(&format!("cannot read {}", unreadable.display())),
+            "{said}"
+        );
+    }
+
+    #[test]
+    fn a_descriptor_of_another_disk_is_never_written_over() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let at = directory.path();
+        lab(at, "");
+        built(at);
+        // A descriptor of another disk is that disk's way in: a VMware
+        // machine's own, naming its flat file; the one `pair.img` left,
+        // where `pair.raw` would put its own; one naming this disk and
+        // another; one whose extents name no file at all. None is written
+        // over, nor the disk beside it.
+        for (disk, descriptor, text, names) in [
+            (
+                "vm.img",
+                "vm.vmdk",
+                "# Disk DescriptorFile\nCID=fffffffe\nRW 41943040 FLAT \"vm-flat.vmdk\" 0\n\
+                 ddb.uuid = \"60 00 C2 9b\"\n",
+                "\"vm-flat.vmdk\", not vm.img",
+            ),
+            (
+                "pair.raw",
+                "pair.vmdk",
+                "# Disk DescriptorFile\nRW 8 FLAT \"pair.img\" 0\n",
+                "\"pair.img\", not pair.raw",
+            ),
+            (
+                "split.img",
+                "split.vmdk",
+                "# Disk DescriptorFile\nRW 8 FLAT \"split.img\" 0\nRW 8 FLAT \"more.img\" 0\n",
+                "\"split.img\", \"more.img\", not split.img",
+            ),
+            (
+                "zero.img",
+                "zero.vmdk",
+                "# Disk DescriptorFile\nRW 8 ZERO\n",
+                "no file, not zero.img",
+            ),
+        ] {
+            std::fs::write(at.join(descriptor), text).expect("written");
+            let said = refused(written(at, &at.join(disk), None, (true, None)));
+            assert!(
+                said.contains(&format!(
+                    "{descriptor} is the descriptor of another disk -- its extents name {names} --"
+                )) && said.contains("move it, or name the disk otherwise"),
+                "{said}"
+            );
+            assert_eq!(
+                std::fs::read_to_string(at.join(descriptor)).expect("read"),
+                text
+            );
+            assert!(!at.join(disk).exists(), "{disk}");
+        }
     }
 
     #[test]
     fn a_file_that_takes_no_disk_or_reads_none_back_is_said_to_hold_none() {
         let directory = tempfile::tempdir().expect("a directory");
-        let at = directory.path().join("runner.qcow2");
+        let at = directory.path().join("runner.img");
         std::fs::write(&at, b"").expect("written");
         let front = [7u8; 512];
         let extents = [atomos_image::sparse::Extent {
@@ -599,18 +931,13 @@ mod tests {
             sectors: 8,
             extents: &extents,
         };
-        let identity = atomos_engine::disks::identity("runner", "runner.qcow2");
         // A file opened for reading alone takes nothing written.
         let mut file = std::fs::File::open(&at).expect("opened");
-        let refused = super::laid_into(
-            (&mut file, &at),
-            (Format::Qcow2, &disk, &identity),
-            (b"a uki", b""),
-        )
-        .expect_err("refused");
+        let refused =
+            super::laid_into((&mut file, &at), &disk, (b"a uki", b"")).expect_err("refused");
         let said = atomos_error::said(refused.as_ref());
         assert!(
-            said.contains("writing the qcow2 disk image")
+            said.contains(&format!("writing the raw disk {}", at.display()))
                 && said.contains("what it holds is no disk to start"),
             "{said}"
         );
@@ -620,6 +947,52 @@ mod tests {
         let refused = super::read_back(&pipe, &at, (b"a uki", b"")).expect_err("refused");
         let said = atomos_error::said(refused.as_ref());
         assert!(said.contains("back"), "{said}");
+    }
+
+    #[test]
+    fn a_descriptor_that_is_not_written_or_reads_back_otherwise_is_said() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let at = directory.path().join("runner.vmdk");
+        // Written and read back as written.
+        let mut file = std::fs::File::options()
+            .read(true)
+            .write(true)
+            .create_new(true)
+            .open(&at)
+            .expect("made");
+        super::described_into((&mut file, &at), "# Disk DescriptorFile\n").expect("written");
+        assert_eq!(
+            std::fs::read_to_string(&at).expect("read"),
+            "# Disk DescriptorFile\n"
+        );
+        // A file opened for reading alone takes nothing written.
+        let mut read_only = std::fs::File::open(&at).expect("opened");
+        let said = atomos_error::said(
+            super::described_into((&mut read_only, &at), "text")
+                .expect_err("refused")
+                .as_ref(),
+        );
+        assert!(
+            said.contains(&format!("writing the descriptor {}", at.display()))
+                && said.contains("VMware reads no disk through it"),
+            "{said}"
+        );
+        // One not emptied first, holding more than is written, reads back
+        // as other text.
+        let mut longer = std::fs::File::options()
+            .read(true)
+            .write(true)
+            .open(&at)
+            .expect("opened");
+        let said = atomos_error::said(
+            super::described_into((&mut longer, &at), "# Disk")
+                .expect_err("refused")
+                .as_ref(),
+        );
+        assert!(
+            said.contains("reads back as other text than was written"),
+            "{said}"
+        );
     }
 
     #[test]
@@ -639,10 +1012,10 @@ mod tests {
             name: "runner".to_owned(),
             config,
         };
-        let stick = at.join("stick.qcow2");
+        let stick = at.join("stick.img");
         let device = crate::device::tests::stood_in(&stick, 1 << 20, Size::Bytes512);
         let said = refused(super::write(
-            (crate::device::Onto::Device(device), &stick, Format::Qcow2),
+            (crate::device::Onto::Device(device), &stick),
             &machine,
             (at, None),
             (true, None),
@@ -661,7 +1034,7 @@ mod tests {
         let at = directory.path();
         lab(at, ONE_POOL);
         let uki = built(at);
-        let file = at.join("runner.qcow2");
+        let file = at.join("runner.img");
         written(at, &file, None, (true, None)).expect("written");
         // The list as it was drawn, on the disk.
         let list = atomos_image::read::image(&file)
@@ -709,7 +1082,7 @@ mod tests {
     }
 
     #[test]
-    fn the_summary_says_the_machine_its_format_its_sectors_and_its_pools() {
+    fn the_summary_says_the_machine_its_files_its_sectors_and_its_pools() {
         let pools = [atomos_image::disk::Data {
             name: "data:1".to_owned(),
             bytes: 1 << 30,
@@ -718,7 +1091,7 @@ mod tests {
         let said = |sector, pools: &[atomos_image::disk::Data]| {
             super::written(
                 ("runner", "20261220T1200Z"),
-                (Path::new("runner.qcow2"), Format::Qcow2, sector),
+                (Path::new("runner.img"), Path::new("runner.vmdk"), sector),
                 (21 << 30, 300 << 20, pools),
                 std::time::Duration::ZERO,
             )
@@ -726,13 +1099,19 @@ mod tests {
         let expected = |laid: &str, pools: &str| {
             let mut summary = atomos_output::Summary::new("Virtual machine's disk written");
             summary.row(["Machine", "runner 20261220T1200Z"]);
-            summary.row(["Written to", "runner.qcow2"]);
-            summary.row(["Format", "qcow2 disk image"]);
+            summary.row([
+                "Written to",
+                "runner.img, a sparse raw disk every hypervisor imports",
+            ]);
+            summary.row([
+                "For VMware",
+                "runner.vmdk, the flat VMDK descriptor it reads the same file through",
+            ]);
             summary.row(["Laid out in", laid]);
             summary.row([
                 "Size".to_owned(),
                 format!(
-                    "{} to the machine, {} in the file",
+                    "{} to the machine, of which the file takes {}, the rest holes",
                     atomos_output::size(21 << 30),
                     atomos_output::size(300 << 20)
                 ),

@@ -411,7 +411,7 @@ fn machine_file(name: &str) -> String {
          # the blocks are in docs/schema/README.md.\n\
          \n\
          # How the image reaches its machine: installed on its own disks, or vm for a\n\
-         # virtual machine, whose disk the installer writes in its hypervisor's format.\n\
+         # virtual machine, whose disk the installer writes as one raw image.\n\
          target: installation\n\
          \n\
          # The console's keyboard, and the language of messages and formats.\n\

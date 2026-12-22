@@ -83,11 +83,19 @@ atomos's is held to (decision 0099), the pool's partition within it.
   laying the disk out in memory; the format's writer is a tenth of a
   second, the VMDK's three, as it deflates its grains.
 - A fixed VHD and a raw disk are their full size by length, and their
-  holes are kept: on the host they take what was written, 325 MB here --
-  more than the qcow2's 230 MB, as the qcow2 writer allocates no cluster
-  that is all zeroes (`atomos_image::qcow2`), where the raw writer writes
-  every extent the layout holds whole. A file system
-  that keeps no holes, or a copy that does not, takes the 19.5 GiB.
+  holes are kept: on the host they take 325 MB here, against the qcow2's
+  230 MB. A file system that keeps no holes, or a copy that does not, takes
+  the 19.5 GiB.
+
+  **Superseded 2026-12-22 by
+  [measurement 0205](0205-a-raw-disk-takes-what-it-holds.md):** the
+  explanation given here -- that the raw writer writes every extent whole
+  where the qcow2 writer skips all-zero clusters -- was wrong. The raw file
+  held 231,882,752 bytes of data, the same as the qcow2. The other 92.7 MB
+  was space XFS reserved past the file's end while the extents were
+  written, left inside the file when the writer lengthened it afterwards.
+  The writer now sets the length first, and the raw disk takes what it
+  holds: 231,882,752 bytes.
 - The sector size is a parameter of the layout alone (decision 0133): the
   same bytes in other places, the same cost.
 

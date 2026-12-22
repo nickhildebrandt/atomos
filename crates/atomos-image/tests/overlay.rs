@@ -17,7 +17,7 @@ use atomos_image::overlay::{self, Started};
 use atomos_image::read::{self, Format};
 use atomos_image::sector::Size;
 use atomos_image::sparse::Disk;
-use atomos_image::{qcow2, raw, vhd, vmdk};
+use atomos_image::{qcow2, raw};
 
 use common::{guid, qemu_img};
 
@@ -99,8 +99,6 @@ fn a_machine_s_disk_in(at: &Path, format: Format, sector: Size) -> PathBuf {
     match format {
         Format::Qcow2 => drop(qcow2::write(&disk, &mut file).expect("written")),
         Format::Raw => drop(raw::write(&disk, &mut file).expect("written")),
-        Format::Vhd => drop(vhd::write(&disk, [5; 16], &mut file).expect("written")),
-        Format::Vmdk => drop(vmdk::write(&disk, "machine.vmdk", 7, &mut file).expect("written")),
         Format::Uki => unreachable!("a UKI is not a disk"),
     }
     path
@@ -162,10 +160,11 @@ fn every_file_on_an_esp_is_read_with_its_path_and_where_it_lies() {
 
 #[test]
 fn a_disk_started_again_holds_the_image_s_own_but_the_test_s_uki() {
-    // Every format a build writes, each the backing file under the name and
-    // format the overlay gives it, which QEMU reads it by.
+    // The raw disk the installer writes, and the qcow2 a test lays out
+    // itself, each the backing file under the name and format the overlay
+    // gives it, which QEMU reads it by.
     let uki = test_uki();
-    for format in [Format::Qcow2, Format::Raw, Format::Vhd, Format::Vmdk] {
+    for format in [Format::Qcow2, Format::Raw] {
         let place = of_its_own("started");
         let image = a_machine_s_disk(place.path(), format);
         // A raw disk is gibibytes, holes and all: what it was is its

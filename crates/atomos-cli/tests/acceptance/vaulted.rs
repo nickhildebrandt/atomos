@@ -191,11 +191,12 @@ pub(crate) fn vaulted(at: &Path, changed: impl FnOnce(String) -> String) -> Path
     configuration
 }
 
-/// A build of the vaulted machine's project in `at`: the project's vault's
-/// passphrase typed, from which the build makes the machine's own vault --
-/// and the machine's own passphrase, which its hypervisor is handed.
-pub(crate) fn vaulted_built(at: &Path, configuration: &Path) -> (Vec<u8>, String) {
-    let disk = built_answering(
+/// A build of the vaulted machine's project in `at`, its disk written by
+/// the installer ([`super::building::its_raw_disk`]): the project's vault's
+/// passphrase typed, from which the build makes the machine's own vault.
+/// The machine's own passphrase, which its hypervisor is handed.
+pub(crate) fn vaulted_built(at: &Path, configuration: &Path) -> String {
+    built_answering(
         at,
         &configuration.display().to_string(),
         (true, None),
@@ -203,7 +204,7 @@ pub(crate) fn vaulted_built(at: &Path, configuration: &Path) -> (Vec<u8>, String
     );
     let own = vault_secret(at, "passphrase_vaulted");
     assert_ne!(own, PASSPHRASE, "the machine's passphrase is its own");
-    (disk, own)
+    own
 }
 
 /// What the vaulted machine answers of what its vault opens, each by its

@@ -16,8 +16,8 @@ boot path.
 
 Storage is ZFS, Ceph or neither, as the machine's configuration needs
 ([decision 0054](decisions/0054-zfs-the-one-filesystem.md)). A virtual
-machine is the same PC, delivered as a disk image the installer writes in
-its hypervisor's format (the `vm` target); the installer medium is a boot disk like any
+machine is the same PC, delivered as the one raw disk image the installer
+writes for every hypervisor (the `vm` target, Q-427); the installer medium is a boot disk like any
 other, and so 20 GB at least as well.
 
 ## What one machine's image needs

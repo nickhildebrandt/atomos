@@ -62,7 +62,7 @@ fn guarding_gateway(at: &Path) -> (PathBuf, String) {
 /// stands at an address no country holds.
 pub(crate) fn refused_and_let_through(at: &Path) {
     let (_, own) = guarding_gateway(at);
-    let image = output(at, "qcow2");
+    let image = output(at, "img");
     let (vault, keys) = (
         at.join("keys").join("vault").display().to_string(),
         at.join("atomos.project.keys").display().to_string(),

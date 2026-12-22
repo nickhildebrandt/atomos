@@ -174,8 +174,8 @@ pub fn around_the_uki<'a>(
 /// where nobody's disk decides it -- a virtual machine's, a test's: what is
 /// laid out on it, and never less than a disk of atomos's is held to be
 /// (decision 0099), so that the machine started from it carries its image;
-/// in whole mebibytes, as Azure takes a VHD of no other size. The rest is a
-/// hole in the file, as every format keeps it.
+/// in whole mebibytes, the unit every partition on it is aligned to. The
+/// rest is a hole in the file.
 #[must_use]
 pub fn held_whole(data: &[disk::Data], sector: atomos_image::sector::Size) -> u64 {
     disk::place(data, sector)
@@ -197,19 +197,14 @@ pub fn listed(data: &[disk::Data], transport: disk::Transport) -> String {
     disk::members_list(&members)
 }
 
-/// The identifiers the file of the virtual machine `machine`'s disk carries
-/// beside its table, where its format carries any, the file named `file`:
-/// derived from the machine, never drawn, so that one disk written twice is
-/// one file (§13).
+/// The content identifier the descriptor VMware reads the virtual machine
+/// `machine`'s raw disk through gives the disk ([`atomos_image::vmdk`]):
+/// derived from the machine, never drawn, so that one disk written twice has
+/// one descriptor (§13).
 #[must_use]
-pub fn identity(machine: &str, file: &str) -> atomos_image::format::Identity {
-    let named = Named(machine.to_owned());
-    let vmdk = named.derived("vmdk");
-    atomos_image::format::Identity {
-        vmdk_name: file.to_owned(),
-        vmdk: u32::from_le_bytes([vmdk[0], vmdk[1], vmdk[2], vmdk[3]]),
-        vhd: named.derived("vhd"),
-    }
+pub fn vmdk_content_id(machine: &str) -> u32 {
+    let [one, two, three, four, ..] = Named(machine.to_owned()).derived("vmdk");
+    u32::from_le_bytes([one, two, three, four])
 }
 
 /// What a disk's identifiers are derived from: a virtual machine's name, or
@@ -251,7 +246,7 @@ mod tests {
 
     use atomos_image::sector::Size;
 
-    use super::{Error, Named, around_the_uki, identity, installed_disk, virtual_data};
+    use super::{Error, Named, around_the_uki, installed_disk, virtual_data, vmdk_content_id};
 
     /// The machine `name`, from its file's text: the one machine of its
     /// project.
@@ -481,7 +476,7 @@ pools:
             assert!(layout.data.is_empty());
             // As large as a disk of atomos's is held to be (decision 0099):
             // 20 GB, its slots and its ESP a part of it, the rest a hole --
-            // in whole mebibytes, 19,074 of them, as Azure takes a VHD.
+            // in whole mebibytes, 19,074 of them.
             assert_eq!(layout.whole, Some(19_074 * (1 << 20) / sector.bytes()));
             let laid = atomos_image::disk::lay_out(&layout).expect("laid out");
             assert_eq!(laid.bytes(), 20_000_538_624);
@@ -583,15 +578,16 @@ pools:
         assert_ne!(once.guid, other.guid);
         assert_ne!(once.esp, other.esp);
         assert_ne!(once.guid, once.esp);
-        // And the file's: a VMDK's content identifier and its name, a VHD's
-        // identifier -- the machine's, the file's name as it is written.
-        let file = identity("runner", "runner.vmdk");
-        assert_eq!(file, identity("runner", "runner.vmdk"));
-        assert_eq!(file.vmdk_name, "runner.vmdk");
-        assert_eq!(identity("runner", "elsewhere.vmdk").vmdk, file.vmdk);
-        let other = identity("other", "runner.vmdk");
-        assert_ne!((other.vmdk, other.vhd), (file.vmdk, file.vhd));
-        assert_eq!(file.vhd, Named("runner".to_owned()).derived("vhd"));
+        // And the descriptor's: the content identifier VMware reads the raw
+        // disk by, the first four bytes derived from the machine's name for
+        // it, little-endian.
+        let derived = Named("runner".to_owned()).derived("vmdk");
+        assert_eq!(
+            vmdk_content_id("runner"),
+            u32::from_le_bytes([derived[0], derived[1], derived[2], derived[3]])
+        );
+        assert_eq!(vmdk_content_id("runner"), vmdk_content_id("runner"));
+        assert_ne!(vmdk_content_id("other"), vmdk_content_id("runner"));
     }
 
     #[test]

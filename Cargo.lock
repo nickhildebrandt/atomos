@@ -1071,7 +1071,6 @@ dependencies = [
  "atomos-init",
  "atomos-pools",
  "atomos-testkit",
- "flate2",
  "hex",
  "proptest",
  "tempfile",
