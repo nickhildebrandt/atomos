@@ -1,28 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The resolved features, as `atomos-epoch` reads what cargo resolves into
+//! The resolved features, as `atomos-cargo` reads what cargo resolves into
 //! the cache epochs (decision 0159's amendment of 2026-12-22;
 //! CONTRIBUTING.md 7: every parser boundary -- a file the driver writes and
 //! a person may edit by hand). What is checked, and nothing more:
 //!
 //! - the text, read as UTF-8 with what is not replaced, is read or refused
 //!   without a panic, and the same each time;
-//! - what is read, written again as `cargo xtask features` writes it, reads
-//!   as the same: no root, no row and no inputs are lost or made up;
+//! - what is read, written again by the one writer, which `cargo xtask
+//!   features` writes the file with, reads as the same: no root, no row
+//!   and no inputs are lost or made up;
 //! - each root is said once, with a row at least, and no field is empty.
 
-use atomos_epoch::resolved::{self, Resolved};
-
-/// The file written again as the driver writes it.
-fn written(read: &Resolved) -> String {
-    let mut text = format!("# written again\ninputs\t{:016x}\n", read.inputs);
-    for (root, rows) in &read.roots {
-        for (package, features) in rows {
-            text.push_str(&format!("{root}\t{package}\t{features}\n"));
-        }
-    }
-    text
-}
+use atomos_cargo::resolved;
 
 /// One run.
 fn exercise(data: &[u8]) {
@@ -35,7 +25,7 @@ fn exercise(data: &[u8]) {
         Ok(read.clone()),
         "read twice, the same"
     );
-    let again = written(&read);
+    let again = read.written();
     assert_eq!(
         resolved::read(&again),
         Ok(read.clone()),

@@ -81,7 +81,7 @@ test, `fold.py`, `lockmerge.py`, `nummerge.py` and `stackcheck.sh`. On
      package depended on that the merge took out, are conflicts. The
      merged lock is written, and staged only once `cargo metadata
      --locked` takes it for the workspace of the manifest beside it;
-     refused, the fold fails. Each side is read with `atomos_epoch::lock`,
+     refused, the fold fails. Each side is read with `atomos_cargo::lock`,
      the workspace's one reader of a lock, which the driver, shipping
      nothing, links (§5; amended below).
 4. **`fold check` after every pick, not only after a conflict.** The
@@ -195,3 +195,15 @@ the pick did. The check now runs the rules over the stack before the pick
 as well, and fails on each finding the stack did not have: a pick that
 takes a catalogue out, or leaves a conflict's marker, is still found; a
 rule the stack already broke is the stack's, which its own gate judges.
+
+## Amended 2026-12-22: the reader of a lock is in a leaf
+
+The architecture review's R9-4. Since M15.76, `atomos-epoch` builds its
+closures on `atomos-graph`, a crate of the product, so the driver could no
+longer link it and still build while the product does not (decision
+0200). The workspace's one reader of a lock, with the reader of a manifest,
+the resolved features' form and FNV-1a, moved into `atomos-cargo`, a leaf
+that `atomos-epoch` and the driver both link; a fold reads each side of a
+lock with `atomos_cargo::lock`. The rule of the amendment above stands as
+it is: no program a release ships links `atomos-epoch`
+(`check_epoch_unshipped`), and now nothing but the build scripts does.

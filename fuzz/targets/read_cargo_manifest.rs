@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! A Cargo manifest, as `atomos-epoch` reads what it links for the modules'
+//! A Cargo manifest, as `atomos-cargo` reads what it links for the modules'
 //! cache epochs (decision 0159; CONTRIBUTING.md 7: every parser boundary --
 //! the workspace's own manifests, which every change may touch). What is
 //! checked, and nothing more:
@@ -13,7 +13,7 @@
 //! - a name a crate links under resolves to a package that is non-empty
 //!   wherever the name is.
 
-use atomos_epoch::manifest::{self, Manifest};
+use atomos_cargo::manifest::{self, Manifest};
 
 /// A string as TOML's basic strings write it.
 fn quoted(text: &str) -> String {

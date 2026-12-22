@@ -84,11 +84,8 @@ fn main() {
             let _ = writeln!(generated, "/// {line}");
         }
         // And the constant's own name last, as the modules' epochs take
-        // the module's: two kinds whose code reaches the same closure would
-        // otherwise have one number -- not wrong, since each kind's key
-        // has a domain of its own, but a table of equal rows reads like a
-        // mistake.
-        let epoch = atomos_epoch::field(constant.as_bytes(), derived.epoch);
+        // the module's.
+        let epoch = derived.with_name(constant);
         let _ = writeln!(
             generated,
             "pub(crate) const {constant}: u64 = {};",
