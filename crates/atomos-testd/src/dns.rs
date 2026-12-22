@@ -1299,6 +1299,7 @@ mod tests {
                 refuse_rebinding: true,
                 validate: true,
                 protected: true,
+                project: Vec::new(),
             }),
         )
         .expect("a writable temporary directory");

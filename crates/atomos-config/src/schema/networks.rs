@@ -17,6 +17,7 @@ use atomos_yaml::Spanned;
 use serde::Deserialize;
 
 use super::at;
+use super::dns::Told;
 use super::firewall::{Connections, Rated};
 use super::units::Rate;
 use super::vault_ref::VaultRef;
@@ -33,9 +34,11 @@ pub struct Network {
     /// What this machine is on this network.
     pub role: Spanned<Role>,
 
-    /// An address with its prefix length; `dhcp` where the network hands it
-    /// one; `pppoe` where the machine's `pppoe` block dials a session for it.
-    pub address: Spanned<String>,
+    /// How the machine comes by its address here, read once as the
+    /// project's machines are assembled: handed by the network's DHCP,
+    /// given by the session its `pppoe` block dials, or written, with its
+    /// prefix length.
+    pub address: Spanned<Addressing>,
 
     /// The VLAN id this network is carried under.
     ///
@@ -193,6 +196,154 @@ pub const RULE_MARKED: u32 = 34_000;
 /// default while its link is up, the next's when it is not.
 pub const RULE_IN_ITS_PLACE: u32 = 35_000;
 
+/// How a machine comes by its address on a network: one of three ways, told
+/// apart by their variant and never by their text. A file writes `dhcp` or
+/// an address in `networks.address`, and a session by its `pppoe` block
+/// alone; the image's files say it as [`Addressing`]'s `Display` writes it,
+/// which [`FromStr`](std::str::FromStr) reads back.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Addressing {
+    /// The network's DHCP server hands it one, and with it a router and a
+    /// resolver.
+    Dhcp,
+    /// The session the machine dials hands it one, and with it a resolver
+    /// (Q-112).
+    Pppoe,
+    /// It is written here: the machine's address, with the network's
+    /// prefix length.
+    Fixed(Fixed),
+}
+
+impl Addressing {
+    /// What its text is: what `networks.address` may say.
+    pub const EXPECTED: &str =
+        "dhcp, pppoe, or an IPv4 address with a prefix length such as 192.168.10.1/24";
+
+    /// The address written here, where it is one.
+    #[must_use]
+    pub fn fixed(self) -> Option<Fixed> {
+        match self {
+            Self::Fixed(fixed) => Some(fixed),
+            Self::Dhcp | Self::Pppoe => None,
+        }
+    }
+}
+
+impl std::fmt::Display for Addressing {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Dhcp => formatter.write_str("dhcp"),
+            Self::Pppoe => formatter.write_str("pppoe"),
+            Self::Fixed(fixed) => fixed.fmt(formatter),
+        }
+    }
+}
+
+impl std::str::FromStr for Addressing {
+    type Err = super::units::Malformed;
+
+    /// Read one back from the text its `Display` writes.
+    fn from_str(text: &str) -> Result<Self, Self::Err> {
+        match text {
+            "dhcp" => Ok(Self::Dhcp),
+            "pppoe" => Ok(Self::Pppoe),
+            _ => text
+                .parse()
+                .map(Self::Fixed)
+                .map_err(|_| super::units::Malformed {
+                    expected: Self::EXPECTED,
+                }),
+        }
+    }
+}
+
+/// An IPv4 address with a prefix length, `192.168.10.1/24`: a host's on a
+/// network, as written. A prefix length is never longer than the address's
+/// thirty-two bits, so that the network's mask is one.
+///
+/// The address arithmetic's own type until the project's one vocabulary
+/// of prefixes and scopes is built (roadmap M3, 21-addressscope), which
+/// takes its place.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Fixed {
+    /// The address.
+    address: std::net::Ipv4Addr,
+    /// Its prefix length, thirty-two at the most.
+    prefix: u8,
+}
+
+impl Fixed {
+    /// What its text is.
+    pub const EXPECTED: &str = "an IPv4 address with a prefix length such as 192.168.10.1/24";
+
+    /// The address alone.
+    #[must_use]
+    pub fn host(self) -> std::net::Ipv4Addr {
+        self.address
+    }
+
+    /// The address's octets and the prefix length, as [`parse_cidr`] reads
+    /// them from text.
+    #[must_use]
+    pub fn cidr(self) -> ([u8; 4], u8) {
+        (self.address.octets(), self.prefix)
+    }
+
+    /// The prefix length.
+    #[must_use]
+    pub fn prefix(self) -> u8 {
+        self.prefix
+    }
+
+    /// Another host of the same network: `host` with this prefix length.
+    #[must_use]
+    pub fn with_host(self, host: std::net::Ipv4Addr) -> Self {
+        Self {
+            address: host,
+            prefix: self.prefix,
+        }
+    }
+
+    /// The host alone, a network of its own address: `192.168.10.1/24` is
+    /// `192.168.10.1/32`.
+    #[must_use]
+    pub fn alone(self) -> Self {
+        Self {
+            address: self.address,
+            prefix: 32,
+        }
+    }
+
+    /// The network it is on, as configuration files write one:
+    /// `192.168.10.1/24` is on `192.168.10.0/24`.
+    #[must_use]
+    pub fn subnet(self) -> String {
+        let network = std::net::Ipv4Addr::from(u32::from(self.address) & mask(self.prefix));
+        format!("{network}/{}", self.prefix)
+    }
+}
+
+impl std::fmt::Display for Fixed {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(formatter, "{}/{}", self.address, self.prefix)
+    }
+}
+
+impl std::str::FromStr for Fixed {
+    type Err = super::units::Malformed;
+
+    /// Read one from its text, as [`parse_cidr`] admits it.
+    fn from_str(text: &str) -> Result<Self, Self::Err> {
+        let (octets, prefix) = parse_cidr(text).ok_or(super::units::Malformed {
+            expected: Self::EXPECTED,
+        })?;
+        Ok(Self {
+            address: std::net::Ipv4Addr::from(octets),
+            prefix,
+        })
+    }
+}
+
 /// What the internet is to a network (Q-330).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -291,7 +442,7 @@ impl Network {
     /// session's and runs over a port of a derived name (Q-112).
     #[must_use]
     pub fn dials(&self) -> bool {
-        self.address.value == "pppoe"
+        self.address.value == Addressing::Pppoe
     }
 
     /// The hardware address its socket is named by, where `socket` names it
@@ -309,7 +460,26 @@ impl Network {
     /// or a `PPPoE` session.
     #[must_use]
     pub fn written_address(&self) -> bool {
-        !matches!(self.address.value.as_str(), "dhcp" | "pppoe")
+        self.address.value.fixed().is_some()
+    }
+
+    /// What it tells this machine of a resolver to ask (Q-053): none where
+    /// the machine provides it, as it asks its own; one with the address
+    /// where a DHCP server or a session hands that; its provider's address,
+    /// where the project's machine that runs it tells it, beside a fixed
+    /// address; and none beside a fixed address on a network nobody here
+    /// runs. A `WireGuard` network of the machine's own is one it provides:
+    /// a tunnel's end is its provider (Q-132).
+    #[must_use]
+    pub fn told(&self) -> Told<'_> {
+        if self.role.value == Role::Provider {
+            return Told::Provided;
+        }
+        match (self.address.value, &self.named_by) {
+            (Addressing::Dhcp | Addressing::Pppoe, _) => Told::Handed,
+            (Addressing::Fixed(_), Some(runs)) => Told::ByItsProvider(&runs.resolver),
+            (Addressing::Fixed(_), None) => Told::Nothing,
+        }
     }
 
     /// What the internet is to it, written or defaulted (Q-330).
@@ -378,7 +548,7 @@ impl Network {
     pub fn inward_subnet(&self) -> Option<String> {
         match &self.range {
             Some(range) => subnet(&range.value),
-            None => subnet(&self.address.value),
+            None => self.address.value.fixed().map(Fixed::subnet),
         }
     }
 }
@@ -721,39 +891,48 @@ fn validate_socket(
     }
 }
 
-/// `dhcp`, `pppoe`, or an address with a prefix length -- and one a host can
-/// hold, whatever the role: which addresses those are is a fact about the
-/// address alone.
+/// An address written here is one a host can hold, whatever the role: which
+/// addresses those are is a fact about the address alone. That it is an
+/// address at all, `dhcp` or a session is said as the machine is assembled,
+/// where its text is read ([`unreadable_address`]).
 fn validate_address(path: &str, network: &Network) -> Result<(), Error> {
-    if !network.written_address() {
+    let Some(fixed) = network.address.value.fixed() else {
         return Ok(());
-    }
-    let value = &network.address.value;
-    let (problem, remedy) = match parse_cidr(value) {
-        None => (
-            "not an address or a way of getting one".to_owned(),
-            "an address without a prefix length does not say how large the network is",
-        ),
-        Some((octets, prefix)) => match not_a_host(octets, prefix) {
-            None => return Ok(()),
-            Some(why) => (
-                format!("not an address an interface can hold: {why}"),
-                "write the address this machine has on the network, conventionally the first \
-                 one inside it, with the network's prefix length",
-            ),
-        },
+    };
+    let (octets, prefix) = fixed.cidr();
+    let Some(why) = not_a_host(octets, prefix) else {
+        return Ok(());
     };
     Err(crate::error::Invalid {
         path: path.to_owned(),
         location: at(&network.address),
         field: "networks.address".to_owned(),
-        problem,
-        expected: "dhcp, pppoe, or an IPv4 address with a prefix length such as 192.168.10.1/24"
+        problem: format!("not an address an interface can hold: {why}"),
+        expected: Addressing::EXPECTED.to_owned(),
+        found: format!("{:?}", fixed.to_string()),
+        remedy: "write the address this machine has on the network, conventionally the first \
+                 one inside it, with the network's prefix length"
             .to_owned(),
-        found: format!("{value:?}"),
-        remedy: remedy.to_owned(),
     }
     .at())
+}
+
+/// The refusal of a machine's `networks.address` whose text, as assembled
+/// with the network's prefix length where the project gives it, is not an
+/// address or a way of getting one.
+#[must_use]
+pub(crate) fn unreadable_address(path: &str, written: &Spanned<String>, text: &str) -> Error {
+    crate::error::Invalid {
+        path: path.to_owned(),
+        location: at(written),
+        field: "networks.address".to_owned(),
+        problem: "not an address or a way of getting one".to_owned(),
+        expected: Addressing::EXPECTED.to_owned(),
+        found: format!("{text:?}"),
+        remedy: "an address without a prefix length does not say how large the network is"
+            .to_owned(),
+    }
+    .at()
 }
 
 /// A gateway beside a fixed address on a way out -- a network the internet
@@ -764,10 +943,11 @@ fn validate_address(path: &str, network: &Network) -> Result<(), Error> {
 fn validate_gateway(path: &str, network: &Network) -> Result<(), Error> {
     // A consumer's: a network this machine runs is never its way out, which
     // coherence refuses with its own reason.
-    let fixed = network.reaches_internet().is_some()
-        && network.role.value == Role::Consumer
-        && network.written_address()
-        && parse_cidr(&network.address.value).is_some();
+    let written =
+        network.address.value.fixed().filter(|_| {
+            network.reaches_internet().is_some() && network.role.value == Role::Consumer
+        });
+    let fixed = written.is_some();
     let refused = |location, problem: String, expected: &str, found: String, remedy: &str| {
         Err(crate::error::Invalid {
             path: path.to_owned(),
@@ -807,7 +987,7 @@ fn validate_gateway(path: &str, network: &Network) -> Result<(), Error> {
              router, and a network that is not the way out has none",
         );
     }
-    let (own, prefix) = parse_cidr(&network.address.value).unwrap_or_default();
+    let (own, prefix) = written.map_or_default(Fixed::cidr);
     let fits = parse_octets(&gateway.value).is_some_and(|octets| {
         let (address, mine) = (u32::from_be_bytes(octets), u32::from_be_bytes(own));
         address != mine
@@ -1077,4 +1257,96 @@ pub fn parse_range(value: &str) -> Option<(u32, u32)> {
     let first = u32::from_be_bytes(parse_octets(first)?);
     let last = u32::from_be_bytes(parse_octets(last)?);
     (first <= last).then_some((first, last))
+}
+
+#[cfg(test)]
+mod tests {
+    use std::net::Ipv4Addr;
+
+    use proptest::prelude::*;
+
+    use super::{Addressing, Fixed, mask};
+
+    #[test]
+    fn each_way_of_having_an_address_is_read_back_from_the_text_it_is_written_as() {
+        // Equivalence partitioning over the three variants, the oracle the
+        // words `networks.address` takes and the address as the kernel writes
+        // it with its prefix length.
+        for (text, addressing) in [
+            ("dhcp", Addressing::Dhcp),
+            ("pppoe", Addressing::Pppoe),
+            (
+                "192.168.10.1/24",
+                Addressing::Fixed("192.168.10.1/24".parse().expect("an address")),
+            ),
+        ] {
+            assert_eq!(text.parse::<Addressing>(), Ok(addressing), "{text}");
+            assert_eq!(addressing.to_string(), text);
+        }
+        let fixed: Fixed = "192.168.10.1/24".parse().expect("an address");
+        assert_eq!(fixed.host(), Ipv4Addr::new(192, 168, 10, 1));
+        assert_eq!(fixed.prefix(), 24);
+        assert_eq!(fixed.cidr(), ([192, 168, 10, 1], 24));
+        assert_eq!(Addressing::Fixed(fixed).fixed(), Some(fixed));
+        assert_eq!(Addressing::Dhcp.fixed(), None);
+        assert_eq!(Addressing::Pppoe.fixed(), None);
+    }
+
+    #[test]
+    fn what_is_no_address_with_a_prefix_length_is_refused_with_what_one_is() {
+        // Boundary values of the text: no prefix length, one too long, a
+        // leading zero, an octet out of range, a word that is no way of
+        // getting one.
+        for text in [
+            "192.168.10.1",
+            "192.168.10.1/33",
+            "192.168.10.1/024",
+            "192.168.10.256/24",
+            "static",
+        ] {
+            let refused = text.parse::<Addressing>().expect_err(text);
+            assert_eq!(refused.expected, super::Addressing::EXPECTED, "{text}");
+            assert_eq!(
+                text.parse::<Fixed>().expect_err(text).expected,
+                Fixed::EXPECTED,
+                "{text}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_host_of_a_network_keeps_its_prefix_length_and_names_the_network_it_is_on() {
+        let range: Fixed = "10.20.0.0/16".parse().expect("a range");
+        let host = range.with_host(Ipv4Addr::new(10, 20, 3, 4));
+        assert_eq!(host.to_string(), "10.20.3.4/16");
+        assert_eq!(host.subnet(), "10.20.0.0/16");
+        assert_eq!(host.alone().to_string(), "10.20.3.4/32");
+        assert_eq!(host.alone().subnet(), "10.20.3.4/32");
+        assert_eq!(
+            "0.0.0.0/0"
+                .parse::<Fixed>()
+                .expect("every address")
+                .subnet(),
+            "0.0.0.0/0"
+        );
+    }
+
+    proptest! {
+        #[test]
+        fn a_fixed_address_is_read_back_as_written_and_is_on_the_network_its_mask_says(
+            octets in any::<[u8; 4]>(),
+            prefix in 0u8..=32,
+        ) {
+            // A property over every address and prefix length: the text its
+            // `Display` writes reads back as the same value (round trip),
+            // and the network it is on is the address with its host bits
+            // cleared (the oracle: integer mask arithmetic).
+            let written = format!("{}/{prefix}", Ipv4Addr::from(octets));
+            let fixed: Fixed = written.parse().expect("an address");
+            prop_assert_eq!(fixed.to_string(), written.clone());
+            prop_assert_eq!(written.parse::<Addressing>(), Ok(Addressing::Fixed(fixed)));
+            let network = Ipv4Addr::from(u32::from_be_bytes(octets) & mask(prefix));
+            prop_assert_eq!(fixed.subnet(), format!("{network}/{prefix}"));
+        }
+    }
 }

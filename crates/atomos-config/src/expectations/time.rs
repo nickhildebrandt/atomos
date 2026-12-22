@@ -31,7 +31,7 @@ use super::{
     dropped_in_sections,
 };
 use crate::schema::Config;
-use crate::schema::networks::{Role, parse_cidr};
+use crate::schema::networks::{Fixed, Role};
 use crate::schema::time::{HYPERVISOR_CLOCK, HYPERVISOR_CLOCK_REFID, HYPERVISOR_CLOCK_UNIT};
 
 /// What chrony says it may select from, a source a line, comma-separated:
@@ -67,19 +67,24 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         .iter()
         .filter(|network| network.role.value == Role::Provider)
         .filter_map(|network| {
-            parse_cidr(&network.address.value).map(|(octets, _)| Expectation {
-                // Every client refused, and the configuration read again.
-                breaker: Breaker::Commands {
-                    breaks: "chronyc deny all".to_owned(),
-                    mends: "systemctl restart chrony.service".to_owned(),
-                },
-                id: format!("time:answers/{}", network.name.value),
-                level: Level::Three,
-                origin: Origin::declared("networks.role", network.role.defined.line()),
-                check: Check::ClockAnswers {
-                    address: std::net::Ipv4Addr::from(octets).to_string(),
-                },
-            })
+            network
+                .address
+                .value
+                .fixed()
+                .map(Fixed::host)
+                .map(|address| Expectation {
+                    // Every client refused, and the configuration read again.
+                    breaker: Breaker::Commands {
+                        breaks: "chronyc deny all".to_owned(),
+                        mends: "systemctl restart chrony.service".to_owned(),
+                    },
+                    id: format!("time:answers/{}", network.name.value),
+                    level: Level::Three,
+                    origin: Origin::declared("networks.role", network.role.defined.line()),
+                    check: Check::ClockAnswers {
+                        address: address.to_string(),
+                    },
+                })
         });
     // UDP 323, as the kernel lists every socket bound to it -- in hex, after
     // the address -- for IPv4 and IPv6: there is none.

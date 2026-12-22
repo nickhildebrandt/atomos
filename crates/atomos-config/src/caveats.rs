@@ -424,7 +424,9 @@ fn proprietary_left_out(config: &Config) -> Option<Warning> {
 /// the applications a person allows show it on any -- said at the project's
 /// `location.lookup`, on every machine of it with a desktop session.
 fn location_on_google_maps_only(config: &Config) -> Option<Warning> {
-    config.desktop.as_ref()?;
+    if !config.has_a_desktop() {
+        return None;
+    }
     let lookup = config.location.as_ref()?.value.lookup.as_ref()?;
     (lookup.value == crate::schema::location::Lookup::Google).then(|| {
         Warning::new(

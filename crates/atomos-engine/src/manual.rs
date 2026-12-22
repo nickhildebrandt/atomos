@@ -92,7 +92,7 @@ pub(crate) fn written(
     rootfs: &mut Rootfs,
     manual: Option<&Manual>,
 ) -> Result<(), Error> {
-    let manual = match (config.desktop.is_some(), manual) {
+    let manual = match (config.has_a_desktop(), manual) {
         (true, Some(manual)) => manual,
         (false, None) => return Ok(()),
         (desktop, _) => return Err(Error::Manual(desktop)),

@@ -349,8 +349,9 @@ fn wired(members: &[(Config, Rootfs); 2]) -> String {
                  nsenter -t ${letter} -n ip address add {address} dev {network} && \
                  nsenter -t ${letter} -n ip link set {network} up"
             );
-            assert!(
-                address.starts_with(&format!("{}/", shared.own)),
+            assert_eq!(
+                address.fixed().map(|fixed| fixed.host().to_string()),
+                Some(shared.own.clone()),
                 "{address}"
             );
         }

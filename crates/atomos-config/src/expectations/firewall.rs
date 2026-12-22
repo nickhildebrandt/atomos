@@ -33,7 +33,7 @@ use crate::schema::firewall::{
     Connections, Port, Protocol, Rated, Route, Way, network_concurrent_set, network_limit,
     network_new_set, nft_named_limit, parse_port, peer_attempts_set, route_limit,
 };
-use crate::schema::networks::{Isolation, Network, Role};
+use crate::schema::networks::{Fixed, Isolation, Network, Role};
 
 /// The services atomos runs on a network it provides.
 ///
@@ -172,10 +172,8 @@ fn flood_and_forgery(config: &Config) -> Vec<Expectation> {
         let reachable = network
             .address
             .value
-            .split('/')
-            .next()
-            .and_then(crate::schema::networks::parse_octets)
-            .is_some_and(|octets| crate::filtering::globally_reachable(octets.into()));
+            .fixed()
+            .is_some_and(|fixed| crate::filtering::globally_reachable(fixed.host()));
         let first = proxied.iter().find(|opening| opening.network == *name);
         let (true, Some(opening)) = (reachable, first) else {
             continue;
@@ -1029,8 +1027,7 @@ const BROKEN_DHCP: &str = "atomos-broken-dhcp.service";
 /// stopped for the moment, as the daemon's server takes port 67 on the
 /// network's device, which a Kea's own socket would share. A network served is one with an
 /// address, which the check step saw to.
-fn pooled(target: &str, address: &str, kea: &[String]) -> Breaker {
-    let (octets, prefix) = crate::schema::networks::parse_cidr(address).unwrap_or_default();
+fn pooled(target: &str, (octets, prefix): ([u8; 4], u8), kea: &[String]) -> Breaker {
     let own = Ipv4Addr::from(octets);
     let network = u32::from(own) & crate::schema::networks::mask(prefix);
     let broadcast = network | !crate::schema::networks::mask(prefix);
@@ -1163,7 +1160,11 @@ fn core_services(config: &Config) -> Vec<Expectation> {
                 },
             },
             None => Expectation {
-                breaker: pooled(target, &served.address.value, &kea),
+                breaker: pooled(
+                    target,
+                    served.address.value.fixed().map_or_default(Fixed::cidr),
+                    &kea,
+                ),
                 id: format!("services:dhcp_closed/{target}"),
                 level: Level::Four,
                 origin: Origin::defaulted("networks.dhcp"),

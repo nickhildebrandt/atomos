@@ -30,7 +30,9 @@ use atomos_yaml::Spanned;
 
 use super::{Attachment, Entry, Instances, MachineFile, Member, Project, ProjectNetwork};
 use crate::error::{Anchor, Contradiction, Error, Location};
-use crate::schema::networks::{Role, mask, parse_cidr, parse_octets, parse_range};
+use crate::schema::networks::{
+    Addressing, Fixed, Role, mask, parse_cidr, parse_octets, parse_range,
+};
 use crate::schema::{Config, NameInUse, at};
 
 /// Two of the project's networks whose ranges share an address: one holds
@@ -211,7 +213,7 @@ pub(super) fn subdomains_hide_no_name(
                 .any(|attached| {
                     attached.name.value == on
                         && (attached.role.value == Role::Provider
-                            || attached.address.value == "dhcp")
+                            || attached.address.value == Addressing::Dhcp)
                 })
                 .then(|| format!("{}.{zone}", config.host_name()));
             let Some(hidden) = config
@@ -326,7 +328,7 @@ pub(super) struct FromAName {
     pub(super) attachment: usize,
     /// The address with the range's prefix length, said at the machine's
     /// entry in the project file, whose name it is derived from.
-    pub(super) address: Spanned<String>,
+    pub(super) address: Spanned<Addressing>,
     /// What the machine's decisions say of it.
     pub(super) told: AddressFromName,
 }
@@ -405,10 +407,10 @@ pub(super) fn addresses_from_names(
     let mut derived: Vec<Vec<FromAName>> = machines.iter().map(|_| Vec::new()).collect();
     for network in &project.networks {
         let on = network.name.value.as_str();
-        let Some((range, cidr)) = network
+        let Some((range, fixed)) = network
             .range
             .as_ref()
-            .and_then(|range| Some((range, parse_cidr(&range.value)?)))
+            .and_then(|range| Some((range, range.value.parse::<Fixed>().ok()?)))
         else {
             continue;
         };
@@ -420,7 +422,7 @@ pub(super) fn addresses_from_names(
             continue;
         };
         let hosts = Hosts::of(
-            cidr,
+            fixed.cidr(),
             network
                 .dhcp
                 .as_ref()
@@ -477,7 +479,7 @@ pub(super) fn addresses_from_names(
             derived[index].push(FromAName {
                 attachment: there,
                 address: Spanned::new(
-                    format!("{}/{}", Ipv4Addr::from(host), cidr.1),
+                    Addressing::Fixed(fixed.with_host(Ipv4Addr::from(host))),
                     entry.name.defined,
                 ),
                 told: AddressFromName {
@@ -724,7 +726,7 @@ fn held<'a>(project_path: &'a str, machines: &'a [(&Entry, String, Config)]) -> 
     for (_, path, config) in machines {
         let name = config.name.value.as_str();
         for network in &config.networks {
-            let Some((octets, _)) = parse_cidr(&network.address.value) else {
+            let Some((octets, _)) = network.address.value.fixed().map(Fixed::cidr) else {
                 continue;
             };
             // An address its file does not write is the project file's: a

@@ -591,6 +591,45 @@ fn a_neighbour_without_its_card_s_field_is_refused_rather_than_named_for_anybody
 }
 
 #[test]
+fn a_served_network_without_a_fixed_address_is_refused_rather_than_served_at_none() {
+    use atomos_modulekit::build::Build;
+    use atomos_modulekit::module::Module as _;
+    use atomos_modulekit::step::Step;
+
+    let mut image = common::image();
+    let mut build = Build {
+        image: &mut image,
+        sources: &Sources::new("/nonexistent"),
+        sandbox: &common::sandboxes::Nothing,
+        written: &atomos_modulekit::written::Written::default(),
+    };
+    // A network the machine serves is at the address its configuration
+    // fixes; one handed out is no address a resolver or a pool is on.
+    let Err(error) = atomos_modules::networks::Networks.run(
+        &Step::new(
+            "networks",
+            "serve something",
+            atomos_modulekit::limit::Limit::minutes(1),
+        )
+        .with("network", "lan")
+        .with("address", "dhcp")
+        .with("host", "gw")
+        .with("instance", "office.example.com")
+        .with("full_name", "gw.office.example.com"),
+        &mut build,
+    ) else {
+        panic!("a served network handed its address should be refused");
+    };
+    assert!(
+        error
+            .to_string()
+            .contains("\"dhcp\" is no served network's address with its prefix length"),
+        "{}",
+        atomos_error::said(&error)
+    );
+}
+
+#[test]
 fn a_step_without_what_it_needs_is_refused_rather_than_guessed_at() {
     use atomos_modulekit::build::Build;
     use atomos_modulekit::module::Module as _;
@@ -936,6 +975,7 @@ fn every_answer_is_checked_unless_the_configuration_says_not() {
         refuse_rebinding: false,
         validate: false,
         protected: false,
+        project: Vec::new(),
     });
     assert!(
         alone.contains("unchecked.\n    module-config: \"iterator\"\n"),
@@ -1080,6 +1120,7 @@ fn a_resolver_that_cannot_be_installed_is_not_a_resolver() {
             refuse_rebinding: true,
             validate: true,
             protected: true,
+            project: Vec::new(),
         },
         atomos_modules::systemd::Failed::Said,
     ) else {
@@ -1125,6 +1166,7 @@ fn a_tree_that_will_not_take_what_the_resolver_reads_says_which_file() {
                 refuse_rebinding: true,
                 validate: true,
                 protected: true,
+                project: Vec::new(),
             },
             atomos_modules::systemd::Failed::Said,
         ) else {
@@ -1213,58 +1255,288 @@ fn a_server_asked_for_what_the_check_step_refuses_says_so_and_writes_nothing() {
 
 // --- the machine's own name resolution ---------------------------------
 
-#[test]
-fn a_machine_that_serves_a_network_asks_its_own_resolver() {
-    // Q-053, and it is the one machine that should not have to ask somebody
-    // else's: its Unbound knows the names of the networks it serves and the
-    // upstream knows none of them.
-    let image = common::build_on(PROJECT, GATEWAY, &Nothing);
+/// Where a machine asks about names, as Q-053 decides it for each kind of
+/// machine ([`atomos_config::schema::Config::resolution`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Asks {
+    /// Its own resolver, on the loopback.
+    Itself,
+    /// What its networks name: a server's, a session's or -- the resolver its
+    /// profile is told -- its network's provider's.
+    Told(Option<&'static str>),
+    /// Nobody: nothing names it a resolver.
+    Nobody,
+}
 
-    let resolver = text(&image, "/etc/resolv.conf");
-    assert!(resolver.contains("nameserver 127.0.0.1"), "{resolver}");
+/// A machine of the test, assembled, and its image built.
+type Case = fn() -> (atomos_config::schema::Config, Rootfs);
 
-    let loopback = text(&image, RESOLVER);
+/// `source`, `gw`'s file in the project whose blocks are `blocks`,
+/// assembled, and its image built.
+fn assembled_and_built(blocks: &str, source: &str) -> (atomos_config::schema::Config, Rootfs) {
+    let config = common::on(blocks, source);
+    let image = common::build_config(&config, &Nothing);
+    (config, image)
+}
+
+/// A server behind somebody else's router: its address written on a network
+/// the internet is behind, its resolvers in its `dns` block.
+fn behind_a_router_with_resolvers() -> (atomos_config::schema::Config, Rootfs) {
+    assembled_and_built(
+        "networks:\n  - name: office\n    range: 192.168.40.0/24\n    internet: outbound\n",
+        "dns:\n  upstream: [9.9.9.9, 149.112.112.112]\nnetworks:\n  - network: office\n    \
+         address: 192.168.40.10\n    gateway: 192.168.40.1\n",
+    )
+}
+
+/// A machine handed its address, a router and a resolver by somebody
+/// else's DHCP server, its resolvers in its `dns` block.
+fn handed_and_with_resolvers() -> (atomos_config::schema::Config, Rootfs) {
+    assembled_and_built(
+        "networks:\n  - name: office\n    internet: outbound\n",
+        "dns:\n  upstream: [9.9.9.9, 149.112.112.112]\nnetworks:\n  - network: office\n",
+    )
+}
+
+/// A machine with a fixed address on a network nobody here runs, none its
+/// way out, and no `dns` block.
+fn fixed_and_told_nothing() -> (atomos_config::schema::Config, Rootfs) {
+    assembled_and_built(
+        "networks:\n  - name: office\n    range: 192.168.40.0/24\n    internet: none\n",
+        "networks:\n  - network: office\n    address: 192.168.40.10\n",
+    )
+}
+
+/// A machine that dials its way out.
+fn dials_its_uplink() -> (atomos_config::schema::Config, Rootfs) {
+    assembled_and_built(
+        "networks:\n  - name: uplink\n    internet: exposed\n",
+        "networks:\n  - network: uplink\n    pppoe:\n      username: someone\n      \
+         password: vault:pppoe\nvault:\n  unlock: passphrase\n",
+    )
+}
+
+/// What each place that decides where a machine asks about names says of
+/// it, read from its image and its configuration.
+struct Said {
+    /// `/etc/resolv.conf`, where it is a file of the machine's own.
+    file: Option<String>,
+    /// Whether `/etc/resolv.conf` is a link to what NetworkManager writes.
+    linked: bool,
+    /// Unbound's configuration, where the machine has one.
+    unbound: Option<String>,
+    /// NetworkManager's own settings.
+    backend: String,
+    /// The resolver each network's profile names.
+    profiles: Vec<String>,
+    /// The decision `atomos validate` prints about the resolver.
+    resolver: String,
+    /// The claims the image carries, by their ids.
+    claims: Vec<String>,
+}
+
+impl Said {
+    /// What `config`'s places say, `image` its image.
+    fn of(config: &atomos_config::schema::Config, image: &Rootfs) -> Self {
+        let read = |path: &str| {
+            image
+                .read(path)
+                .map(|text| String::from_utf8_lossy(text).into_owned())
+        };
+        Self {
+            file: read("/etc/resolv.conf"),
+            linked: matches!(
+                image.entry("/etc/resolv.conf").map(|entry| &entry.content),
+                Some(atomos_modulekit::rootfs::Content::Symlink(target))
+                    if target == "../run/NetworkManager/resolv.conf"
+            ),
+            unbound: read(RESOLVER),
+            backend: text(image, "/etc/NetworkManager/conf.d/90-atomos.conf"),
+            profiles: config
+                .networks
+                .iter()
+                .filter_map(|network| config.profile_resolver(network))
+                .map(str::to_owned)
+                .collect(),
+            resolver: atomos_config::decisions::derive(config)
+                .into_iter()
+                .find(|decision| decision.about == "resolver")
+                .map_or_default(|decision| decision.decided),
+            claims: atomos_config::expectations::derive(config)
+                .into_iter()
+                .map(|claim| claim.id)
+                .collect(),
+        }
+    }
+
+    /// Whether the image carries the claim `id`.
+    fn claims(&self, id: &str) -> bool {
+        self.claims.iter().any(|claim| claim == id)
+    }
+}
+
+/// The kinds of machine Q-053 tells apart, as the owner's answer of
+/// 2026-12-22 (item 11.8) amends it, each with where it asks: one that
+/// provides a network, a tunnel's end among them; one with resolvers of its
+/// own, at a fixed address and at one handed out; and one that only joins,
+/// by DHCP, by a session, at a fixed address its project's router answers,
+/// and at one with none.
+fn kinds_of_machine() -> [(&'static str, Case, Asks); 8] {
+    [
+        (
+            "a provider",
+            || assembled_and_built(PROJECT, GATEWAY),
+            Asks::Itself,
+        ),
+        // A tunnel is only ever its provider's: the project gives each
+        // WireGuard network to the machine that runs it. The studio's router
+        // runs one, beside its other networks.
+        (
+            "a tunnel's end",
+            || common::example("studio/router.atomos.yaml"),
+            Asks::Itself,
+        ),
+        (
+            "a fixed address and a dns block",
+            behind_a_router_with_resolvers,
+            Asks::Itself,
+        ),
+        (
+            "an address handed out and a dns block",
+            handed_and_with_resolvers,
+            Asks::Itself,
+        ),
+        (
+            "dhcp",
+            || {
+                assembled_and_built(
+                    "networks:\n  - name: office\n    internet: none\n",
+                    "networks:\n  - network: office\n",
+                )
+            },
+            Asks::Told(None),
+        ),
+        ("pppoe", dials_its_uplink, Asks::Told(None)),
+        // The studio's file server holds the address derived from its name
+        // on the servers' network, which the router runs.
+        (
+            "a fixed address on a network the project runs",
+            || common::example("studio/files.atomos.yaml"),
+            Asks::Told(Some("192.168.20.1")),
+        ),
+        (
+            "a fixed address alone",
+            fixed_and_told_nothing,
+            Asks::Nobody,
+        ),
+    ]
+}
+
+/// That every place says `case` asks its own resolver.
+fn says_it_asks_itself(case: &str, said: &Said, image: &Rootfs) {
+    let Some(file) = &said.file else {
+        panic!(
+            "{case}: /etc/resolv.conf is no file of the machine's own: {:?}",
+            image.entry("/etc/resolv.conf")
+        );
+    };
+    assert!(file.contains("\nnameserver 127.0.0.1\n"), "{case}: {file}");
+    let unbound = said.unbound.as_deref().unwrap_or_default();
     assert!(
-        loopback.contains("\n    interface: 127.0.0.1\n"),
-        "{loopback}"
+        unbound.contains("\n    interface: 127.0.0.1\n"),
+        "{case}: {unbound}"
     );
+    assert!(
+        said.backend.contains("\ndns=none\n"),
+        "{case}: {}",
+        said.backend
+    );
+    assert_eq!(said.profiles, Vec::<String>::new(), "{case}");
+    assert_eq!(said.resolver, "this machine, on the loopback", "{case}");
+    for id in [
+        "dns:the_machine_asks_itself",
+        "dns:resolves_through_itself",
+        "hardening:confined/unbound.service",
+        "hardening:running/unbound.service",
+    ] {
+        assert!(said.claims(id), "{case}: {id} in {:?}", said.claims);
+    }
+}
+
+/// That every place says `case` runs no resolver: the file is what
+/// NetworkManager writes, and no Unbound runs that nobody would ask.
+fn says_it_runs_none(case: &str, said: &Said, image: &Rootfs) {
+    assert!(said.linked, "{case}: {:?}", image.entry("/etc/resolv.conf"));
+    assert_eq!(said.unbound, None, "{case}: a resolver nobody asks");
+    assert!(
+        said.backend.contains("\ndns=default\n"),
+        "{case}: {}",
+        said.backend
+    );
+    assert!(
+        !said.claims("hardening:running/unbound.service"),
+        "{case}: {:?}",
+        said.claims
+    );
+}
+
+#[test]
+fn every_place_that_decides_where_a_machine_asks_gives_its_one_answer() {
+    // Equivalence partitioning over the kinds of machine Q-053 tells apart
+    // ([`kinds_of_machine`]). The oracle is Q-053 as the owner's answer of
+    // 2026-12-22 (item 11.8) amends it -- a machine whose `dns` block names
+    // its resolvers asks them through its own, whatever it provides -- and
+    // never what the code says: the resolver file, the resolver
+    // installed or not, the network backend's settings and the profile of
+    // each network, the decision printed and the claims all say the one
+    // answer.
+    for (case, built, asks) in kinds_of_machine() {
+        let (config, image) = built();
+        let said = Said::of(&config, &image);
+        match asks {
+            Asks::Itself => says_it_asks_itself(case, &said, &image),
+            Asks::Told(told) => {
+                says_it_runs_none(case, &said, &image);
+                assert_eq!(
+                    said.profiles,
+                    Vec::from_iter(told.map(str::to_owned)),
+                    "{case}"
+                );
+                assert_eq!(said.resolver, "whatever the network hands out", "{case}");
+                assert!(
+                    said.claims("dns:the_machine_is_told_where_to_ask"),
+                    "{case}"
+                );
+            }
+            Asks::Nobody => {
+                says_it_runs_none(case, &said, &image);
+                assert_eq!(said.profiles, Vec::<String>::new(), "{case}");
+                assert!(
+                    said.resolver.starts_with("none"),
+                    "{case}: {}",
+                    said.resolver
+                );
+                assert!(said.claims("dns:the_machine_asks_nobody"), "{case}");
+            }
+        }
+    }
+}
+
+#[test]
+fn a_machine_that_serves_a_network_asks_its_own_resolver_and_serves_no_dhcp_on_the_loopback() {
+    // Its resolver listens on the loopback as well as on the networks it
+    // serves; its DHCP server only on those.
+    let image = common::build_on(PROJECT, GATEWAY, &Nothing);
     let kea = text(&image, "/etc/kea/kea-dhcp4-private.conf");
     assert!(
         !kea.contains("\"lo\""),
         "and no DHCP there, which would be a server nobody can use:\n{kea}"
     );
-
     let backend = text(&image, "/etc/NetworkManager/conf.d/90-atomos.conf");
-    assert!(
-        backend.contains("dns=none"),
-        "NetworkManager does not write the file on this machine:\n{backend}"
-    );
     assert!(backend.contains("rc-manager=unmanaged"), "{backend}");
-}
-
-#[test]
-fn a_machine_that_only_joins_networks_takes_what_it_is_offered() {
-    // The other right answer. There is no resolver of its own to point at, and
-    // the one DHCP names is something the machine learns at runtime: written
-    // by NetworkManager under /run, where its confinement lets it write, and
-    // the machine's resolver file is a link to it (Q-091).
-    let image = joining();
-    assert!(
-        matches!(
-            image.entry("/etc/resolv.conf").map(|entry| &entry.content),
-            Some(atomos_modulekit::rootfs::Content::Symlink(target))
-                if target == "../run/NetworkManager/resolv.conf"
-        ),
-        "{:?}",
-        image.entry("/etc/resolv.conf")
-    );
-    let backend = text(&image, "/etc/NetworkManager/conf.d/90-atomos.conf");
-    assert!(backend.contains("dns=default"), "{backend}");
+    let joining = joining();
+    let backend = text(&joining, "/etc/NetworkManager/conf.d/90-atomos.conf");
     assert!(backend.contains("rc-manager=symlink"), "{backend}");
-    assert!(
-        !image.exists(RESOLVER),
-        "and there is no resolver here to listen on the loopback"
-    );
 }
 
 // --- the names of the leases --------------------------------------------
@@ -2609,4 +2881,102 @@ fn a_binding_step_the_planner_did_not_make_is_refused_naming_the_file() {
     // Beneath a file is nowhere a file can go.
     let why = run("profile:etc/passwd/x.link", "644\nbody").expect_err("not a directory");
     assert!(why.contains("/etc/passwd/x.link"), "{why}");
+}
+
+/// The lab's machine `name`: its router runs `lan` with no way out
+/// (Q-268); `gw2` runs `bench` and joins `lan`; `files` is on `lan` and goes
+/// out by somebody else's router, its resolvers in its `dns` block.
+fn of_the_lab(name: &str) -> atomos_config::schema::Config {
+    atomos_config::recommended::by_name(
+        "name: lab\ndomain: lab.example.com\nsites:\n  - name: berlin\n    timezone: \
+         Europe/Berlin\nnetworks:\n  - name: lan\n    range: 192.168.10.0/24\n    vlan: 10\n  \
+         - name: bench\n    range: 192.168.30.0/24\n    vlan: 30\n  - name: isp\n    internet: outbound\n    \
+         range: 203.0.113.0/24\nmachines:\n  - name: gw\n    instances: one\n  - name: \
+         gw2\n    instances: one\n  - name: files\n    instances: one\n",
+        &[
+            (
+                "gw",
+                "networks:\n  - network: lan\n    role: provider\nvault:\n  unlock: passphrase\n",
+            ),
+            (
+                "gw2",
+                "networks:\n  - network: bench\n    role: provider\n  - network: lan\n    \
+                 role: consumer\n    address: 192.168.10.2\nvault:\n  unlock: passphrase\n",
+            ),
+            (
+                "files",
+                "networks:\n  - network: lan\n    role: consumer\n    address: 192.168.10.5\n  \
+                 - network: isp\n    role: consumer\n    address: 203.0.113.5\n    \
+                 gateway: 203.0.113.1\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n",
+            ),
+        ],
+    )
+    .unwrap_or_else(|error| panic!("the lab: {}", atomos_error::said(&error)))
+    .into_iter()
+    .find(|config| config.name.value == name)
+    .unwrap_or_else(|| panic!("the lab has {name}"))
+}
+
+#[test]
+fn a_machine_s_own_resolver_is_told_the_project_s_zones_and_whom_to_ask_them_of() {
+    // The owner's answer of 2026-12-22 (item 11.8): a machine that runs its
+    // own resolver and is on a network a machine of its project runs asks
+    // that one's resolver for the project's names. Partitioned by what else
+    // it asks: Quad9, refusing private addresses in the internet's answers
+    // -- the project's let through -- or nobody (Q-268), every other name
+    // refused at once. Oracle: each claim the build derives of the zones
+    // holds on the image, and Unbound holds each zone apart from what it
+    // answers itself.
+    for (name, refusing) in [("files", true), ("gw2", false)] {
+        let config = of_the_lab(name);
+        let image = common::build_config(&config, &Nothing);
+        let unbound = text(&image, RESOLVER);
+        let claims: Vec<_> = atomos_config::expectations::derive(&config)
+            .into_iter()
+            .filter(|claim| claim.id.starts_with("dns:asks_the_project/"))
+            .collect();
+        assert_eq!(
+            claims
+                .iter()
+                .map(|claim| claim.id.as_str())
+                .collect::<Vec<_>>(),
+            [
+                "dns:asks_the_project/lab.example.com",
+                "dns:asks_the_project/10.168.192.in-addr.arpa"
+            ],
+            "{name}"
+        );
+        for claim in &claims {
+            let atomos_config::expectations::Check::FileContains { path, needle } = &claim.check
+            else {
+                panic!("{name}: {:?}", claim.check);
+            };
+            assert_eq!(path, RESOLVER, "{name}");
+            assert!(
+                unbound.contains(needle.as_str()),
+                "{name}: {needle}\n{unbound}"
+            );
+        }
+        for zone in ["lab.example.com", "10.168.192.in-addr.arpa"] {
+            assert!(
+                unbound.contains(&format!(
+                    "    local-zone: \"{zone}.\" transparent\n    domain-insecure: \"{zone}.\"\n"
+                )),
+                "{name}: {unbound}"
+            );
+            assert_eq!(
+                unbound.contains(&format!("    private-domain: \"{zone}.\"\n")),
+                refusing,
+                "{name}: {unbound}"
+            );
+        }
+        assert_eq!(
+            unbound.contains("local-zone: \".\" refuse"),
+            !refusing,
+            "{name}: {unbound}"
+        );
+    }
+    // The router that runs `lan` asks itself for its names: nothing apart.
+    let router = common::build_config(&of_the_lab("gw"), &Nothing);
+    assert!(!text(&router, RESOLVER).contains("transparent"));
 }

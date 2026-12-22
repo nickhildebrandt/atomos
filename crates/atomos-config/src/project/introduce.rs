@@ -171,10 +171,21 @@ pub(super) fn introduce(machines: &mut [(&Entry, String, Config)]) -> Result<(),
     // Each machine told who names it, at the attachment it is named on.
     let mut named: Vec<(usize, usize, NamedBy)> = Vec::new();
     for (index, (runs, _, provider)) in machines.iter().enumerate() {
-        for (attached, network) in provider.networks.iter().enumerate() {
-            if network.role.value != Role::Provider {
-                continue;
-            }
+        // Each network it runs, at the address its resolver answers there:
+        // every one has a fixed address by now, as each machine alone was
+        // admitted only so (`providers_have_a_fixed_address`).
+        for (attached, network, resolver) in
+            provider
+                .networks
+                .iter()
+                .enumerate()
+                .filter_map(|(attached, network)| {
+                    (network.role.value == Role::Provider)
+                        .then(|| provider.served_address(network))
+                        .flatten()
+                        .map(|resolver| (attached, network, resolver))
+                })
+        {
             let on = network.name.value.as_str();
             // Every other machine on it, and whether it is a single one --
             // which the router answers by name; a class's devices it
@@ -192,7 +203,6 @@ pub(super) fn introduce(machines: &mut [(&Entry, String, Config)]) -> Result<(),
             // Each told in turn who answers its name there -- and keeps its
             // clock, where it serves NTS and has a clock of its own to serve:
             // one that follows nothing is one no client selects.
-            let resolver = provider.served_address(network);
             let domain = provider
                 .domain
                 .as_ref()
@@ -221,7 +231,7 @@ pub(super) fn introduce(machines: &mut [(&Entry, String, Config)]) -> Result<(),
                         *other,
                         *there,
                         NamedBy {
-                            resolver: resolver.to_owned(),
+                            resolver: resolver.clone(),
                             entered: at(&runs.name),
                             also: Vec::new(),
                             domain: domain.clone(),
@@ -361,7 +371,8 @@ fn provider_s_address(machines: &[(&Entry, String, Config)], network: &str) -> O
             .networks
             .iter()
             .find(|own| own.name.value == network && own.role.value == Role::Provider)
-            .and_then(|own| own.address.value.split('/').next().map(str::to_owned))
+            .and_then(|own| own.address.value.fixed())
+            .map(|fixed| fixed.host().to_string())
     })
 }
 
@@ -467,10 +478,11 @@ fn neighbour(entry: &Entry, machine: &Config, network: &str) -> Option<(usize, N
 /// A machine's own address on a network it is on, without its prefix
 /// length: none where it takes one by DHCP or from a session.
 fn own_address(attachment: &crate::schema::networks::Network) -> Option<String> {
-    match attachment.address.value.as_str() {
-        "dhcp" | "pppoe" => None,
-        written => Some(written.split('/').next().unwrap_or(written).to_owned()),
-    }
+    attachment
+        .address
+        .value
+        .fixed()
+        .map(|fixed| fixed.host().to_string())
 }
 
 /// What `machine` answers on from `network`: its openings there, each with

@@ -721,10 +721,8 @@ fn served_addresses(config: &Config) -> Vec<Ipv4Addr> {
         .networks
         .iter()
         .filter(|network| network.role.value == Role::Provider)
-        .filter_map(|network| {
-            let (address, _) = network.address.value.split_once('/')?;
-            address.parse().ok()
-        })
+        .filter_map(|network| network.address.value.fixed())
+        .map(atomos_config::schema::networks::Fixed::host)
         .collect()
 }
 

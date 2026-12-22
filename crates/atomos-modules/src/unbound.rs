@@ -165,6 +165,19 @@ pub struct Upstream {
     /// feeds' and the names never refused ([`protect`], decision 0089):
     /// wherever the machine asks upstream.
     pub protected: bool,
+    /// The zones of the project's names, asked of the project's resolvers
+    /// rather than upstream (`atomos_config::schema::Config::project_zones`).
+    pub project: Vec<Zone>,
+}
+
+/// A zone asked of resolvers of its own, rather than upstream.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Zone {
+    /// Its name, without the final dot.
+    pub name: String,
+    /// The resolvers that answer it, on port 53, in the clear: the project's
+    /// own, on its own networks.
+    pub resolvers: Vec<String>,
 }
 
 /// The networks of somebody's own (RFC 1918, RFC 6598, link-local): what the
@@ -364,6 +377,7 @@ pub fn configuration(upstream: &Upstream) -> String {
              \x20   # addresses, so answers naming a private address are not refused.\n",
         );
     }
+    project_held(&mut out, upstream);
     if upstream.tls.is_some() {
         let _ = writeln!(
             out,
@@ -404,6 +418,7 @@ pub fn configuration(upstream: &Upstream) -> String {
             }
         }
     }
+    project_asked(&mut out, upstream);
     // Nothing anybody but root writes: the names of DHCP's leases are told
     // over the control socket, by a service that reads them (decision 0076).
     let _ = writeln!(
@@ -414,6 +429,49 @@ pub fn configuration(upstream: &Upstream) -> String {
          include-toplevel: \"{FRAGMENTS}/*.conf\""
     );
     out
+}
+
+/// What the resolver holds of the project's zones: answered by no local
+/// data and no default zone of its own -- a private network's reverse zone
+/// among them -- checked against no key, and let name private addresses.
+fn project_held(out: &mut String, upstream: &Upstream) {
+    if !upstream.project.is_empty() {
+        out.push_str(
+            "    # The project's names are its own machines': asked of the machines that\n\
+             \x20   # run the networks this machine is on, never of the internet, unsigned, and\n\
+             \x20   # with the project's own addresses in their answers.\n",
+        );
+    }
+    for zone in &upstream.project {
+        let name = &zone.name;
+        let _ = writeln!(
+            out,
+            "    local-zone: \"{name}.\" transparent\n\
+             \x20   domain-insecure: \"{name}.\""
+        );
+        if upstream.refuse_rebinding {
+            let _ = writeln!(out, "    private-domain: \"{name}.\"");
+        }
+    }
+}
+
+/// Where the project's zones are asked: of the project's resolvers, on its
+/// own networks, in the clear, as their clients ask them.
+fn project_asked(out: &mut String, upstream: &Upstream) {
+    for zone in &upstream.project {
+        let _ = writeln!(
+            out,
+            "\n\
+             # The project's names under {name}, of its machines that run them.\n\
+             forward-zone:\n\
+             \x20   name: \"{name}.\"\n\
+             \x20   forward-first: no",
+            name = zone.name
+        );
+        for resolver in &zone.resolvers {
+            let _ = writeln!(out, "    forward-addr: {resolver}");
+        }
+    }
 }
 
 /// What [`TLS_POLICY`] holds: TLS 1.3, its 256-bit suites and the groups

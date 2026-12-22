@@ -35,8 +35,8 @@ mod wireguard;
 use std::collections::BTreeMap;
 
 use crate::error::{Anchor, Contradiction, Error, Location};
-use crate::schema::dns::RESILIENT;
-use crate::schema::networks::{Role, mask, parse_cidr, parse_octets};
+use crate::schema::dns::{RESILIENT, Resolution, Told};
+use crate::schema::networks::{Fixed, Role, mask, parse_octets};
 use crate::schema::storage::{Mounted, hides_the_system};
 use crate::schema::{Config, Target, at as location};
 
@@ -95,7 +95,6 @@ pub(crate) fn validate(path: &str, config: &Config) -> Result<(), Error> {
     // about it holds: a configuration whose networks contradict each other has
     // a more useful thing to be told first.
     a_machine_that_serves_dns_says_where_it_asks(path, config)?;
-    nothing_asks_upstream_when_nothing_serves_dns(path, config)?;
     every_resolver_is_reached(path, config)?;
     dns::validate(path, config)?;
     resolvers_are_two_different_machines(path, config)?;
@@ -156,54 +155,10 @@ fn a_machine_that_serves_dns_says_where_it_asks(path: &str, config: &Config) -> 
     .at())
 }
 
-/// And a machine that serves nothing has nothing to forward -- unless it
-/// holds a fixed address, which no DHCP server tells a resolver to: then
-/// the resolvers are the ones it asks itself, where nobody in the project
-/// runs the network (a server behind somebody else's router).
-///
-/// §11b: a field that does nothing is a field somebody will believe in.
-fn nothing_asks_upstream_when_nothing_serves_dns(path: &str, config: &Config) -> Result<(), Error> {
-    let Some(block) = &config.dns else {
-        return Ok(());
-    };
-    if config
-        .networks
-        .iter()
-        .any(|network| network.role.value == Role::Provider || fixed(config, network))
-    {
-        return Ok(());
-    }
-
-    // The first resolver -- level one refuses a block with fewer than two --
-    // and the block itself should that ever change, rather than a panic.
-    let at = block
-        .value
-        .upstream
-        .first()
-        .map_or_else(|| location(block), location);
-    Err(Contradiction {
-        path: path.to_owned(),
-        problem: "resolvers are declared and nothing on this machine serves DNS".to_owned(),
-        primary: Anchor {
-            location: at,
-            field: "dns.upstream".to_owned(),
-            note: "these are asked by a resolver this machine does not run".to_owned(),
-        },
-        related: Vec::new(),
-        remedy: "a machine that only joins networks is told where to ask by whoever runs them. \
-                 Give a network `role: provider`, or take the block out; a fixed address on a \
-                 network nobody here runs is where its own resolvers are written"
-            .to_owned(),
-    }
-    .at())
-}
-
 /// Whether the machine holds a fixed address on `network` and joins it:
 /// what no DHCP server tells a resolver to.
-fn fixed(config: &Config, network: &crate::schema::networks::Network) -> bool {
-    network.role.value == Role::Consumer
-        && !matches!(network.address.value.as_str(), "dhcp" | "pppoe")
-        && !config.is_tunnel(network)
+fn fixed(network: &crate::schema::networks::Network) -> bool {
+    matches!(network.told(), Told::ByItsProvider(_) | Told::Nothing)
 }
 
 /// A machine that runs no network asks a resolver somebody tells it of: a
@@ -222,11 +177,11 @@ pub(crate) fn told_a_resolver(path: &str, config: &Config) -> Result<(), Error> 
     let Some(first) = config
         .networks
         .iter()
-        .find(|network| fixed(config, network) && network.reaches_internet().is_some())
+        .find(|network| fixed(network) && network.reaches_internet().is_some())
     else {
         return Ok(());
     };
-    if config.is_told_a_resolver() {
+    if !matches!(config.resolution(), Resolution::Absent) {
         return Ok(());
     }
     Err(Contradiction {
@@ -243,8 +198,10 @@ pub(crate) fn told_a_resolver(path: &str, config: &Config) -> Result<(), Error> 
         related: Vec::new(),
         remedy: format!(
             "a fixed address is told no resolver: write {RESILIENT} resolvers for it to ask in \
-             `dns.upstream` -- the router of the network's own, and one beyond it -- or let the \
-             project's machine that runs the network provide it, which tells its address"
+             `dns.upstream` -- asked by a resolver of its own that checks every answer's \
+             signatures, so resolvers that pass them on, as public validating ones do and many \
+             a router's forwarder does not -- or let the project's machine that runs the \
+             network provide it, which tells its address"
         ),
     }
     .at())
@@ -339,7 +296,7 @@ fn a_resolver_is_not_this_machine(path: &str, config: &Config) -> Result<(), Err
         return Ok(());
     };
     let own = config.networks.iter().filter_map(|network| {
-        let (octets, prefix) = parse_cidr(&network.address.value)?;
+        let (octets, prefix) = network.address.value.fixed().map(Fixed::cidr)?;
         let address = u32::from_be_bytes(octets);
         let broadcast = (prefix <= 30).then(|| address | !mask(prefix));
         Some((network, address, broadcast))

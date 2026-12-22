@@ -137,11 +137,12 @@ RESOLVCONF=false
 # Changes here are replaced on the next build; change the configuration instead.
 options bonding max_bonds=0
 == /etc/resolv.conf  file, 0644, 0:0
-# Written by atomos: this machine provides a network, so it runs the resolver (Q-053).
+# Written by atomos: this machine runs its own resolver, and asks it (Q-053).
 # Changes here are replaced on the next build; change the configuration instead.
-# This machine provides a network, so it runs the resolver -- and it asks it.
-# Where the resolver forwards to is the `dns` block of the configuration, and
-# the names of the networks it serves are known here and nowhere upstream.
+# This machine runs its own resolver, and asks it. Where that resolver
+# forwards to, and how, is the `dns` block of the configuration; the names
+# of the networks this machine serves, where it serves any, are known there
+# and nowhere upstream.
 nameserver 127.0.0.1
 == /etc/systemd/system/NetworkManager.service.d/10-atomos-boot-check.conf  file, 0644, 0:0
 # Written by atomos: NetworkManager.service, a check boot-complete.target is ordered after.

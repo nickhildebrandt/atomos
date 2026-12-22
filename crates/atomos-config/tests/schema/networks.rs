@@ -82,6 +82,21 @@ fn addresses_that_are_not_addresses_are_rejected() {
         );
         assert_eq!(invalid.field, "networks.address", "for {bad:?}");
     }
+    // Where the project gives the network its range, an address is written
+    // without its prefix length and read with the range's: one that is no
+    // address is refused all the same, as the two read together.
+    for bad in ["192.168.10.256", "192.168.010.1", "static"] {
+        let invalid = expect_invalid_on(
+            &theirs("lan", "    range: 192.168.10.0/24\n"),
+            &joins("lan", &format!("    address: {bad:?}\n")),
+        );
+        assert_eq!(
+            (invalid.field.as_str(), invalid.problem.as_str()),
+            ("networks.address", "not an address or a way of getting one"),
+            "for {bad:?}"
+        );
+        assert_eq!(invalid.found, format!("{:?}", format!("{bad}/24")));
+    }
 }
 
 #[test]
@@ -100,7 +115,7 @@ fn the_three_ways_of_having_an_address_are_accepted() {
     ] {
         let config = on(&theirs("lan", ""), &joins("lan", written))
             .unwrap_or_else(|error| panic!("{good} should parse: {}", atomos_error::said(&error)));
-        assert_eq!(config.networks[0].address.value, good);
+        assert_eq!(config.networks[0].address.value.to_string(), good);
     }
 }
 
