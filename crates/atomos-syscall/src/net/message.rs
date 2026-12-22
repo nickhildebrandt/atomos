@@ -54,6 +54,11 @@ pub struct Received {
     /// Whether descriptors came that the control data could not hold, and
     /// the kernel closed (`MSG_CTRUNC`).
     pub descriptors_cut: bool,
+    /// Who sent it, where the socket asked to be told
+    /// ([`super::sockopt::set_socket_passcred`]): the `SCM_CREDENTIALS` the
+    /// kernel added, which a sender cannot make say another user than its
+    /// own without `CAP_SETUID`.
+    pub credentials: Option<super::sockopt::UCred>,
 }
 
 /// The size of a `size_t`, which every control message's header and data
@@ -101,11 +106,44 @@ pub(crate) fn rights(numbers: &[RawFd]) -> Vec<u8> {
 }
 
 /// The descriptor numbers of every `SCM_RIGHTS` message in `control`, in
-/// order, each once; every other message passed over. A message whose
-/// header says a length the control data does not hold ends the reading,
-/// as `CMSG_NXTHDR` ends it.
+/// order, each once; every other message passed over.
 pub(crate) fn rights_in(control: &[u8]) -> Vec<RawFd> {
     let mut numbers = Vec::new();
+    each_message(control, |level, kind, data| {
+        if level == libc::SOL_SOCKET && kind == libc::SCM_RIGHTS {
+            let (each, _) = data.as_chunks::<NUMBER>();
+            numbers.extend(each.iter().copied().map(RawFd::from_ne_bytes));
+        }
+    });
+    numbers
+}
+
+/// The sender an `SCM_CREDENTIALS` message in `control` names, the last
+/// where there are several; none where there is none, or one too short for
+/// a `struct ucred` or of a user the reader's namespace cannot name.
+pub(crate) fn credentials_in(control: &[u8]) -> Option<super::sockopt::UCred> {
+    let mut found = None;
+    each_message(control, |level, kind, data| {
+        if level == libc::SOL_SOCKET
+            && kind == libc::SCM_CREDENTIALS
+            && let Some(ucred) = data.first_chunk::<12>()
+        {
+            let word = |at: usize| [ucred[at], ucred[at + 1], ucred[at + 2], ucred[at + 3]];
+            found = super::sockopt::credentials(libc::ucred {
+                pid: libc::pid_t::from_ne_bytes(word(0)),
+                uid: libc::uid_t::from_ne_bytes(word(4)),
+                gid: libc::gid_t::from_ne_bytes(word(8)),
+            })
+            .ok();
+        }
+    });
+    found
+}
+
+/// Hands `visit` each message of `control` -- its level, its type and its
+/// data --, in order. A message whose header says a length the control
+/// data does not hold ends the reading, as `CMSG_NXTHDR` ends it.
+fn each_message(control: &[u8], mut visit: impl FnMut(libc::c_int, libc::c_int, &[u8])) {
     let mut at = 0;
     while let Some(header) = control.get(at..at + HEADER) {
         let mut word = [0_u8; ALIGNMENT];
@@ -125,13 +163,9 @@ pub(crate) fn rights_in(control: &[u8]) -> Vec<RawFd> {
             bytes.copy_from_slice(&header[from..from + 4]);
             libc::c_int::from_ne_bytes(bytes)
         };
-        if integer(ALIGNMENT) == libc::SOL_SOCKET && integer(ALIGNMENT + 4) == libc::SCM_RIGHTS {
-            let (each, _) = data.as_chunks::<NUMBER>();
-            numbers.extend(each.iter().copied().map(RawFd::from_ne_bytes));
-        }
+        visit(integer(ALIGNMENT), integer(ALIGNMENT + 4), data);
         at += aligned(length);
     }
-    numbers
 }
 
 /// The descriptors a send hands over, held to [`MAX_DESCRIPTORS`].
@@ -198,12 +232,13 @@ pub fn sendmsg_to(
 /// What the kernel answered: [`Errno::AGAIN`] where nothing came and the
 /// receive does not wait.
 pub fn recvmsg(socket: impl AsFd, buffer: &mut [u8], flags: RecvFlags) -> Result<Received, Errno> {
-    let (length, descriptors, answered) =
+    let (length, descriptors, answered, credentials) =
         raw::net::recvmsg(socket.as_fd(), buffer, flags.bits().cast_signed())?;
     Ok(Received {
         length,
         descriptors,
         descriptors_cut: answered & libc::MSG_CTRUNC != 0,
+        credentials,
     })
 }
 
@@ -217,8 +252,8 @@ mod tests {
 
     use super::super::{AddressFamily, RecvFlags, SocketAddrUnix, SocketType};
     use super::{
-        CONTROL, HEADER, MAX_DESCRIPTORS, NUMBER, SendFlags, rights, rights_in, sendmsg,
-        sendmsg_to, space,
+        CONTROL, HEADER, MAX_DESCRIPTORS, NUMBER, SendFlags, credentials_in, rights, rights_in,
+        sendmsg, sendmsg_to, space,
     };
 
     /// A connected pair of Unix sockets of `kind`.
@@ -425,6 +460,23 @@ mod tests {
         runaway[..8].copy_from_slice(&1000_usize.to_ne_bytes());
         control.extend(runaway);
         assert_eq!(rights_in(&control), [7]);
+        // Its twelve noughts read as root, of a process the reader cannot
+        // see.
+        let noughts = credentials_in(&control).expect("credentials");
+        assert_eq!((noughts.uid.as_raw(), noughts.pid), (0, None));
+        // A sender's credentials: process 7, root.
+        let mut said = vec![0_u8; 16 + 16];
+        said[..8].copy_from_slice(&(16_usize + 12).to_ne_bytes());
+        said[8..12].copy_from_slice(&libc::SOL_SOCKET.to_ne_bytes());
+        said[12..16].copy_from_slice(&libc::SCM_CREDENTIALS.to_ne_bytes());
+        said[16..20].copy_from_slice(&7_i32.to_ne_bytes());
+        said.extend(rights(&[8]));
+        let sender = credentials_in(&said).expect("a sender");
+        assert_eq!(sender.uid.as_raw(), 0);
+        assert_eq!(sender.pid.map(|pid| pid.as_raw_nonzero().get()), Some(7));
+        // One the reader cannot name, the overflow of `cred_to_ucred`.
+        said[20..24].copy_from_slice(&u32::MAX.to_ne_bytes());
+        assert_eq!(credentials_in(&said), None);
         let mut short = rights(&[5]);
         short[..8].copy_from_slice(&3_usize.to_ne_bytes());
         assert_eq!(rights_in(&short), Vec::<i32>::new());

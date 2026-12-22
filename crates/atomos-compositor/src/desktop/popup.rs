@@ -139,17 +139,30 @@ impl Desktop {
         Some(parent)
     }
 
-    /// Sends `popup` its place: its positioner's, kept on the output.
+    /// Sends `popup` its place: its positioner's, kept on the output its
+    /// parent is on.
     pub(super) fn configure_popup(&self, popup: &PopupSurface) {
         let positioner = popup.positioner().unwrap_or_default();
-        let corner = popup
-            .parent()
-            .and_then(|parent| self.corner_of(&parent))
+        let parent = popup.parent();
+        let corner = parent
+            .as_ref()
+            .and_then(|parent| self.corner_of(parent))
             .unwrap_or_default();
-        let size = self.output.state().mode.size;
+        // The output the parent's middle is on, or is nearest -- a window
+        // larger than its output reaches past it --, in the parent's space.
+        let size = parent
+            .as_ref()
+            .map_or_default(|parent| self.geometry(parent).size);
+        let area = self.area_at((
+            f64::from(corner.x) + f64::from(size.width) / 2.0,
+            f64::from(corner.y) + f64::from(size.height) / 2.0,
+        ));
         let bounds = Rectangle::new(
-            Point::new(corner.x.saturating_neg(), corner.y.saturating_neg()),
-            Size::new(size.width, size.height),
+            Point::new(
+                area.location.x.saturating_sub(corner.x),
+                area.location.y.saturating_sub(corner.y),
+            ),
+            area.size,
         );
         let geometry = unconstrained(&positioner, bounds);
         popup.with_pending(|pending| pending.geometry = geometry);

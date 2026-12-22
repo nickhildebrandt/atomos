@@ -20,6 +20,11 @@ fn length(bytes: &[u8]) -> Result<libc::socklen_t, Errno> {
     libc::socklen_t::try_from(bytes.len()).map_err(|_| Errno::INVAL)
 }
 
+/// The length of an option's value of type `T`, as the calls take it.
+fn length_of<T>() -> Result<libc::socklen_t, Errno> {
+    libc::socklen_t::try_from(std::mem::size_of::<T>()).map_err(|_| Errno::INVAL)
+}
+
 /// `socket(2)`.
 pub(crate) fn socket(family: i32, kind: i32, protocol: i32) -> Result<OwnedFd, Errno> {
     // SAFETY: integers only; SC-5 for what it returns.
@@ -175,7 +180,7 @@ pub(crate) fn recvmsg(
     socket: BorrowedFd<'_>,
     buffer: &mut [u8],
     flags: i32,
-) -> Result<(usize, Vec<OwnedFd>, i32), Errno> {
+) -> Result<(usize, Vec<OwnedFd>, i32, Option<crate::net::sockopt::UCred>), Errno> {
     let mut control = vec![0_u8; crate::net::message::CONTROL];
     let mut vector = libc::iovec {
         iov_base: buffer.as_mut_ptr().cast(),
@@ -209,7 +214,39 @@ pub(crate) fn recvmsg(
             unsafe { OwnedFd::from_raw_fd(number) }
         })
         .collect();
-    Ok((received.min(buffer.len()), descriptors, message.msg_flags))
+    let credentials = crate::net::message::credentials_in(&control[..written]);
+    Ok((
+        received.min(buffer.len()),
+        descriptors,
+        message.msg_flags,
+        credentials,
+    ))
+}
+
+/// `setsockopt(SO_ATTACH_FILTER)` of `program`, a classic BPF program.
+pub(crate) fn attach_filter(
+    socket: BorrowedFd<'_>,
+    program: &[libc::sock_filter],
+) -> Result<(), Errno> {
+    let fprog = libc::sock_fprog {
+        len: u16::try_from(program.len()).map_err(|_| Errno::INVAL)?,
+        filter: program.as_ptr().cast_mut(),
+    };
+    let length = length_of::<libc::sock_fprog>()?;
+    // SAFETY: SC-2; SC-4 -- a `struct sock_fprog`, borrowed for the call,
+    // and its size; SC-7's rule for an address beside its count -- its
+    // filter is `program`'s address and its length `program`'s, borrowed
+    // for the call, which the kernel only reads and copies.
+    checked(unsafe {
+        libc::setsockopt(
+            socket.as_raw_fd(),
+            libc::SOL_SOCKET,
+            libc::SO_ATTACH_FILTER,
+            (&raw const fprog).cast(),
+            length,
+        )
+    })
+    .map(drop)
 }
 
 /// A value an option of `setsockopt(2)` and `getsockopt(2)` is.
@@ -249,7 +286,7 @@ pub(crate) fn setsockopt<T: OptionValue>(
     name: i32,
     value: &T,
 ) -> Result<(), Errno> {
-    let length = libc::socklen_t::try_from(std::mem::size_of::<T>()).map_err(|_| Errno::INVAL)?;
+    let length = length_of::<T>()?;
     // SAFETY: SC-2; SC-4 -- the option's value is the C type `net::sockopt`
     // pairs with this level and name (an `int`, a `timeval`, a `linger`,
     // an `ip_mreqn`), borrowed for the call, and its size.
@@ -313,8 +350,7 @@ pub(crate) fn getsockopt<T: OptionValue>(
     name: i32,
 ) -> Result<T, Errno> {
     let mut value: T = zeroed();
-    let mut length =
-        libc::socklen_t::try_from(std::mem::size_of::<T>()).map_err(|_| Errno::INVAL)?;
+    let mut length = length_of::<T>()?;
     // SAFETY: SC-2; SC-4 -- a value of the option's C type, which the
     // kernel writes no more of than the length says, read only after the
     // call succeeded.

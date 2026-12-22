@@ -10,7 +10,9 @@
 [0114](0114-the-archive-manager-reads-archives-in-rust.md), and atomos-init's
 own syscall module, whose `execv` [0009](0009-exec-is-not-an-invocation.md)
 grants · **Amended:** by [decision
-0157](0157-kernel-mode-setting-through-atomos-syscall.md), the `drm` module
+0157](0157-kernel-mode-setting-through-atomos-syscall.md), the `drm` module,
+and by its amendment of 2026-12-21, atomic alone, with a socket's filter
+and its sender's credentials
 
 ## Context
 
@@ -203,6 +205,19 @@ that makes a system call depends on it, PID 1 among them.
   the `kms` feature. Its structures are the kernel's, declared by hand
   (SC-4 says so now) and held to `drm/drm_mode.h`; its parser of DRM
   events is the fuzz target `read_drm_events`.
+- *Amended by decision 0157's amendment of 2026-12-21* (roadmap M22.9):
+  `drm` is atomic alone. `SETCRTC` and `PAGE_FLIP` leave it, and nine
+  requests of the atomic interface come -- 51 public functions and methods
+  over sixteen raw calls and sixteen `unsafe` blocks, the tests' two
+  unchanged. `net::sockopt` gains `set_socket_passcred` and
+  `attach_socket_filter`, whose program is of `SocketFilter`s -- a classic
+  BPF instruction made only by its three constructors, load a word, jump
+  if equal and return, so that no other instruction can be asked for --
+  one raw call and one `unsafe` block more; and a message received carries
+  its sender's `SCM_CREDENTIALS` (`Received::credentials`), read from the
+  control data as a descriptor passed is. The compositor hears hot plugs
+  through them on udev's group of `net::netlink::KOBJECT_UEVENT` (decision
+  0112's amendment of that day).
 - `bitflags` 2 becomes a direct dependency: the flag sets the calls take,
   as rustix declares them, already in the build under rustix and gtk-rs.
 - `linux-raw-sys` 0.12.1 becomes a development dependency: the kernel's
