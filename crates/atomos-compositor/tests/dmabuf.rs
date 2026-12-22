@@ -165,7 +165,7 @@ fn served() -> (World, EventQueue<Shared>, Shared, ZwpLinuxDmabufV1) {
         now_us().expect("the clock"),
     )
     .expect("a headless screen");
-    let mut session = Session::new(screen, "HEADLESS-1", us(), None).expect("a session");
+    let mut session = Session::new(screen, us(), None).expect("a session");
     let (priority, line) = session.serve_dmabuf();
     assert_eq!(priority, Priority::Info, "{line}");
     assert!(

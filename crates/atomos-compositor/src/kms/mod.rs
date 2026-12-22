@@ -1,0 +1,1208 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! The monitors of a DRM device, driven by atomic commits: every connected
+//! monitor a head of its own -- a CRTC, its primary plane, a GBM surface
+//! drawn on the GPU and scanned out -- in its preferred mode, laid side by
+//! side, the built-in panel first; page flips whose completion is each
+//! head's frame clock's presentation; and hot plug, as udev says it
+//! ([`udev`]) -- the part of Mutter's `MetaKms` and `MetaMonitorManager`
+//! that talks to the device.
+//!
+//! The decisions are [`plan`]'s and [`crate::monitor`]'s, pure and tested
+//! there; this module reads the device into an [`plan::Inventory`] and turns
+//! the plan's assignments into atomic commits. A configuration is first
+//! tested (`TEST_ONLY`), then set in one blocking commit, each new head
+//! showing the background until its first frame; nothing is set that the
+//! kernel did not first say it would take. Where it refuses the whole --
+//! a dock or a link that cannot drive every monitor at once -- the heads
+//! are given up from the last, the primary never, until it takes the
+//! rest, and the session lays out what is left. A frame is then one
+//! non-blocking commit of its head's primary plane, numbered, its
+//! completion an event that carries the number back: an event is its own
+//! commit's, never a head's that took the CRTC since. What a frame draws
+//! is each head's own [`Composer`]'s to find: only what changed since the
+//! frame its back buffer holds, by the buffer's age as EGL says it, and a
+//! frame that changed nothing on the head is neither drawn nor committed.
+//!
+//! udev's word of the card's hot plug arms a timer of [`COALESCING`]; when it
+//! fires, the device is read again, and only where the plan changed are
+//! the heads set anew (desktop-quality ST-17: a storm of hot plugs is at
+//! most five mode sets a second). A head whose monitor stayed keeps its
+//! surface and its picture through the new commit.
+//!
+//! The device is the session's, opened by logind, which takes DRM's master
+//! from it while another session is in front ([`Screen::set_active`]).
+//! It is the one open of the card the compositor holds, and it only sets
+//! modes and flips: the frames are drawn on the GPU's render node -- the
+//! interface for drawing, which can set no mode -- and each buffer drawn
+//! is shared with the card's open as a DMA-BUF and scanned out from there
+//! (`DRM_IOCTL_PRIME_FD_TO_HANDLE`). Mesa names the GPU's driver by the
+//! node of the descriptor it is given, which libdrm looks for in
+//! `/dev/dri` (measured, the inputlag block's report): the render node is
+//! there, bound into the compositor's `/dev`; the card is not, and never
+//! needs to be. A GPU with no render node, or none the compositor can
+//! open, draws on the card's own open -- with the GPU's driver where Mesa
+//! has one for the card, in software otherwise --, and says which.
+//!
+//! Not here yet (roadmap M22.9): the pointer on the cursor plane -- the
+//! plane is found and turned off, the pointer drawn in the scene -- the
+//! scale applied to the scene, a KMS thread, overlay planes, direct
+//! scanout and the secondary-GPU copy. The module only runs on a machine
+//! with a display, which no build machine has: the release tier measures
+//! it in the desktop machine's (`ci/coverage-machines.tsv`, roadmap
+//! M0.101), and it holds the device's requests alone -- every decision it
+//! acts on, which head is kept, which given up, which flip is whose, what
+//! a value of a commit is, what a head is called, is [`plan`]'s,
+//! [`udev`]'s and [`crate::monitor`]'s, tested there.
+
+pub mod plan;
+pub mod udev;
+
+use std::collections::HashMap;
+use std::fs::File;
+use std::io;
+use std::os::fd::{AsFd as _, OwnedFd};
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+
+use atomos_event_loop::{Generic, LoopHandle, PostAction, TimeoutAction, Timer};
+use atomos_graphics::{Display, Frame, GbmTarget, Renderer, ScanoutBuffer, Size};
+use atomos_journal::Priority;
+use atomos_syscall::drm::{
+    self, AtomicRequest, BlobId, Buffer, ClientCapability, Commit, ConnectorId, CrtcId, Flip,
+    FramebufferId, Mode, PlaneId, PropertyId,
+};
+use atomos_syscall_process::Errno;
+use atomos_wayland::geometry::{Logical, Rectangle};
+
+use crate::compose::{self, Check, Composer};
+use crate::desktop::Desktop;
+use crate::logind::DeviceNumber;
+use crate::monitor::Candidate;
+use crate::monitor::edid;
+use crate::paint::BACKGROUND;
+use crate::scene::Painted;
+use crate::session::{self, Head, Rendered, Screen, Session};
+use crate::time::now_us;
+use crate::timing::Timing;
+use plan::{Assignment, Carried, Inventory, Object, PlaneKind};
+
+/// How long after udev's word of a hot plug the device is read again: the
+/// words of one plugging, and of a storm, are read as one (R22.41).
+pub const COALESCING: Duration = Duration::from_millis(200);
+
+/// `DRM_FORMAT_XRGB8888`, the format the renderer's surfaces scan out.
+const XRGB8888: u32 = u32::from_le_bytes(*b"XR24");
+
+/// Why the screen could not be set up or drawn.
+#[derive(Debug, thiserror::Error)]
+pub enum Error {
+    /// The device said no.
+    #[error("the DRM device refused to {what}")]
+    Device {
+        /// What it was asked.
+        what: &'static str,
+        /// Why.
+        #[source]
+        source: io::Error,
+    },
+    /// No connector has a display that can be shown.
+    #[error("no connected display with a mode, a free CRTC and a primary plane")]
+    NoDisplay,
+    /// An object lacks a property every atomic driver has.
+    #[error("the DRM device's {object} has no property {property}")]
+    NoProperty {
+        /// The object, as the plan names it.
+        object: String,
+        /// The property.
+        property: &'static str,
+    },
+    /// The renderer failed.
+    #[error(transparent)]
+    Graphics(#[from] atomos_graphics::Error),
+}
+
+/// What the device refused, said with the request.
+fn refused(what: &'static str) -> impl Fn(Errno) -> Error {
+    move |source| Error::Device {
+        what,
+        source: source.into(),
+    }
+}
+
+/// What the device answered of an object it listed: none where the
+/// object is gone since -- a connector of a `DisplayPort` hub unplugged
+/// between the list and the question answers `ENOENT` --, whose hot plug
+/// is read next; any other refusal is `what` refused.
+fn still_there<T>(answer: Result<T, Errno>, what: &'static str) -> Result<Option<T>, Error> {
+    match answer {
+        Ok(found) => Ok(Some(found)),
+        Err(Errno::NOENT) => Ok(None),
+        Err(source) => Err(refused(what)(source)),
+    }
+}
+
+/// What `make` makes of each of `items`, all or none: where one fails,
+/// those made before are undone by `undo`, and the failure returned.
+fn all_or_none<I, T, E>(
+    items: impl IntoIterator<Item = I>,
+    mut make: impl FnMut(I) -> Result<T, E>,
+    mut undo: impl FnMut(T),
+) -> Result<Vec<T>, E> {
+    let mut kept = Vec::new();
+    for item in items {
+        match make(item) {
+            Ok(one) => kept.push(one),
+            Err(error) => {
+                kept.into_iter().for_each(&mut undo);
+                return Err(error);
+            }
+        }
+    }
+    Ok(kept)
+}
+
+/// A frame scanned out, or waiting for its flip.
+#[derive(Debug)]
+struct Scanout {
+    _buffer: ScanoutBuffer,
+    framebuffer: FramebufferId,
+}
+
+/// One head as the device shows it.
+///
+/// The fields drop in their order: the buffers on the screen before the
+/// GBM surface they came from.
+#[derive(Debug)]
+struct Running {
+    shown: Option<Scanout>,
+    /// The frame committed and not yet shown, and the number of its commit,
+    /// which its event carries back.
+    flipping: Option<(u64, Scanout)>,
+    target: GbmTarget,
+    /// What its frames draw: only what changed since its back buffer's.
+    composer: Composer,
+    plan: plan::Head,
+    mode: Mode,
+    head: Head,
+}
+
+/// The device's objects, by the places the plan names them by, and their
+/// properties by name.
+#[derive(Debug, Default)]
+struct Objects {
+    crtcs: Vec<CrtcId>,
+    connectors: Vec<ConnectorId>,
+    planes: Vec<PlaneId>,
+    modes: Vec<Vec<Mode>>,
+    properties: HashMap<Object, HashMap<String, PropertyId>>,
+}
+
+/// A device being read into an [`Inventory`].
+struct Reader<'a> {
+    card: &'a File,
+    resources: drm::Resources,
+    /// Every property's name by its ID: objects of one kind share them.
+    names: HashMap<PropertyId, String>,
+    inventory: Inventory,
+    objects: Objects,
+    notes: Vec<String>,
+}
+
+impl Reader<'_> {
+    /// `object`'s properties, each its ID and value by its name.
+    fn properties(
+        &mut self,
+        object: drm::Object,
+    ) -> Result<HashMap<String, (PropertyId, u64)>, Error> {
+        let mut found = HashMap::new();
+        for (property, value) in drm::get_properties(self.card, object)
+            .map_err(refused("list an object's properties"))?
+        {
+            let name = if let Some(name) = self.names.get(&property) {
+                name.clone()
+            } else {
+                let described = drm::get_property(self.card, property)
+                    .map_err(refused("describe a property"))?;
+                self.names.insert(property, described.name().to_owned());
+                described.name().to_owned()
+            };
+            found.insert(name, (property, value));
+        }
+        Ok(found)
+    }
+
+    /// Keeps the IDs of `object`'s `properties`, for the commits.
+    fn keep(&mut self, object: Object, properties: HashMap<String, (PropertyId, u64)>) {
+        let ids = properties
+            .into_iter()
+            .map(|(name, (id, _))| (name, id))
+            .collect();
+        self.objects.properties.insert(object, ids);
+    }
+
+    /// The place of `crtc` in the device's list.
+    fn place_of(&self, crtc: CrtcId) -> Option<usize> {
+        self.resources.crtcs().iter().position(|each| *each == crtc)
+    }
+
+    /// The mask, by the places of the device's list, of the CRTCs of
+    /// `possible`.
+    fn mask_of(&self, possible: drm::CrtcMask) -> u32 {
+        self.resources
+            .crtcs_in(possible)
+            .filter_map(|crtc| self.place_of(crtc))
+            .filter_map(|place| {
+                u32::try_from(place)
+                    .ok()
+                    .and_then(|bit| 1_u32.checked_shl(bit))
+            })
+            .fold(0, |mask, bit| mask | bit)
+    }
+
+    /// The connector `connector`, next in the list, its EDID read where it
+    /// has one -- one that does not read is said. One gone since the
+    /// device's list was read is passed over ([`still_there`]).
+    fn connector(&mut self, connector: ConnectorId) -> Result<(), Error> {
+        let index = self.objects.connectors.len();
+        let Some(found) = still_there(
+            drm::get_connector(self.card, connector),
+            "describe a connector",
+        )?
+        else {
+            return Ok(());
+        };
+        let properties = self.properties(connector.into())?;
+        let bytes = properties
+            .get("EDID")
+            .and_then(|&(_, value)| BlobId::of(value))
+            .and_then(|blob| drm::get_blob(self.card, blob).ok());
+        let edid = bytes.and_then(|bytes| {
+            edid::read(&bytes)
+                .map_err(|error| {
+                    self.notes.push(format!(
+                        "{}'s EDID is not read: {}",
+                        found.name(),
+                        atomos_error::said(&error)
+                    ));
+                })
+                .ok()
+        });
+        let mut crtcs = 0;
+        for &encoder in found.encoders() {
+            if let Ok(encoder) = drm::get_encoder(self.card, encoder) {
+                crtcs |= self.mask_of(encoder.possible_crtcs());
+            }
+        }
+        let current = properties.get("CRTC_ID").and_then(|&(_, value)| {
+            self.resources
+                .crtcs()
+                .iter()
+                .position(|crtc| value != 0 && crtc.value() == value)
+        });
+        self.inventory.connectors.push(plan::Connector {
+            name: found.name(),
+            built_in: found.kind().is_built_in(),
+            // A writeback connector shows no monitor.
+            connected: found.is_connected() && found.kind() != drm::ConnectorKind::Writeback,
+            size_millimetres: found.size_millimetres(),
+            edid,
+            modes: found.modes().iter().map(candidate).collect(),
+            crtcs,
+            current,
+            // DRM_MODE_LINK_STATUS_BAD is 1.
+            link_status: properties.get("link-status").map(|&(_, value)| value == 1),
+        });
+        self.objects.connectors.push(connector);
+        self.objects.modes.push(found.modes().to_vec());
+        self.keep(Object::Connector(index), properties);
+        Ok(())
+    }
+
+    /// The plane at `index`, `plane`, its kind read from its `type`
+    /// enumeration by the names of its values.
+    fn plane(&mut self, index: usize, plane: PlaneId) -> Result<(), Error> {
+        let found = drm::get_plane(self.card, plane).map_err(refused("describe a plane"))?;
+        let properties = self.properties(plane.into())?;
+        let kind = match properties.get("type") {
+            Some(&(property, value)) => {
+                let described = drm::get_property(self.card, property)
+                    .map_err(refused("describe a plane's type"))?;
+                if described.value_named("Primary") == Some(value) {
+                    PlaneKind::Primary
+                } else if described.value_named("Cursor") == Some(value) {
+                    PlaneKind::Cursor
+                } else {
+                    PlaneKind::Overlay
+                }
+            }
+            None => PlaneKind::Overlay,
+        };
+        self.inventory.planes.push(plan::Plane {
+            kind,
+            crtcs: self.mask_of(found.possible_crtcs()),
+            scans_renderer_format: found.formats().contains(&XRGB8888),
+            current: found.crtc().and_then(|crtc| self.place_of(crtc)),
+        });
+        self.objects.planes.push(plane);
+        self.keep(Object::Plane(index), properties);
+        Ok(())
+    }
+}
+
+/// Where the heads' configuration stands on the device.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Standing {
+    /// Not on it -- at the start, after a hot plug, or back in front: the
+    /// next frame sets it.
+    Unset,
+    /// On it.
+    Set,
+    /// The session is not in front: logind took DRM's master from it, and
+    /// nothing is drawn until it is back, when the configuration is set
+    /// again.
+    Away,
+}
+
+/// A DRM device's monitors.
+///
+/// The fields drop in their order: the heads -- their buffers and
+/// surfaces -- before the renderer, and the device last.
+#[derive(Debug)]
+pub struct Kms {
+    heads: Vec<Running>,
+    /// The heads gone, dropped once the configuration without them is set.
+    retired: Vec<Running>,
+    renderer: Renderer,
+    inventory: Inventory,
+    objects: Objects,
+    /// Whether the heads' configuration is on the device, or the session
+    /// away from the front.
+    standing: Standing,
+    /// Whether every frame drawn is checked against it drawn whole
+    /// ([`compose`]): a head set anew is checked too.
+    checking: bool,
+    /// Whether heads were given up since the session last asked: a
+    /// configuration the device refused, shown without them.
+    heads_changed: bool,
+    /// The last number given, to a head or to a flip's commit: each is
+    /// new, so a flip's event names its own commit and a head's serial
+    /// says it was kept.
+    numbered: u64,
+    said: Vec<(Priority, String)>,
+    number: DeviceNumber,
+    uevents: OwnedFd,
+    card: File,
+}
+
+impl Kms {
+    /// The monitors of the DRM device `device`, the card node `path` of
+    /// device number `number`, which logind opened for the session
+    /// ([`crate::logind::Logind::take_device`]).
+    ///
+    /// # Errors
+    ///
+    /// When the device cannot be asked or speaks no atomic KMS, has no
+    /// display that can be shown, or the renderer cannot be made on it.
+    pub fn new(device: OwnedFd, path: &Path, number: DeviceNumber) -> Result<Self, Error> {
+        let card = File::from(device);
+        drm::set_client_capability(&card, ClientCapability::UniversalPlanes)
+            .map_err(refused("list every plane"))?;
+        drm::set_client_capability(&card, ClientCapability::Atomic)
+            .map_err(refused("speak atomic mode setting"))?;
+        let uevents = udev::open(udev::DRM).map_err(refused("be watched for hot plugs"))?;
+        let mut said = Vec::new();
+        let renderer = match render_node(path) {
+            Some((path, node)) => match renderer_on(node) {
+                Ok(renderer) => {
+                    said.push((
+                        Priority::Info,
+                        format!("draws with {} on {}", renderer.name(), path.display()),
+                    ));
+                    renderer
+                }
+                Err(error) => {
+                    said.push((
+                        Priority::Warning,
+                        format!(
+                            "cannot draw on {}, so draws on the card's own open: {}",
+                            path.display(),
+                            atomos_error::said(&error)
+                        ),
+                    ));
+                    on_the_card(&card)?
+                }
+            },
+            None => on_the_card(&card)?,
+        };
+        if renderer.is_software() {
+            said.push((
+                Priority::Warning,
+                format!(
+                    "draws in software, with {}: every frame costs the processor",
+                    renderer.name()
+                ),
+            ));
+        }
+        let mut kms = Self {
+            heads: Vec::new(),
+            retired: Vec::new(),
+            renderer,
+            inventory: Inventory::default(),
+            objects: Objects::default(),
+            standing: Standing::Unset,
+            checking: false,
+            heads_changed: false,
+            numbered: 0,
+            said,
+            number,
+            uevents,
+            card,
+        };
+        if !kms.read_and_plan()? {
+            return Err(Error::NoDisplay);
+        }
+        Ok(kms)
+    }
+
+    /// Reads the device and plans its heads; where the plan differs from
+    /// the heads shown, makes the new heads' surfaces and marks the
+    /// configuration to be set. Whether anything changed; false where no
+    /// monitor can be shown, which keeps the heads as they are.
+    fn read_and_plan(&mut self) -> Result<bool, Error> {
+        let (inventory, objects, notes) = self.read()?;
+        for note in notes {
+            self.said.push((Priority::Warning, note));
+        }
+        let (heads, unshown) = plan::plan(&inventory);
+        for why in unshown {
+            self.said.push((Priority::Warning, why.to_string()));
+        }
+        if heads.is_empty() {
+            self.said.push((
+                Priority::Warning,
+                String::from("no monitor can be shown; the last ones are kept"),
+            ));
+            return Ok(false);
+        }
+        let modes: Vec<Mode> = heads
+            .iter()
+            .map(|planned| objects.modes[planned.connector][planned.mode])
+            .collect();
+        let planned: Vec<(&plan::Head, &Mode)> = heads.iter().zip(&modes).collect();
+        let shown: Vec<(&plan::Head, &Mode)> = self
+            .heads
+            .iter()
+            .map(|running| (&running.plan, &running.mode))
+            .collect();
+        if plan::unchanged(&shown, &planned) && !plan::link_failed(&inventory, &heads) {
+            self.inventory = inventory;
+            self.objects = objects;
+            return Ok(false);
+        }
+        let (carried, last) = plan::carry(&shown, &planned, self.numbered);
+        // What can fail is done before a head is touched: the surfaces of
+        // the heads that are new. A failure leaves the heads as they were.
+        let mut surfaces = Vec::new();
+        for (carried, mode) in carried.iter().zip(&modes) {
+            surfaces.push(match carried {
+                Carried::Kept(_) => None,
+                Carried::New(_) => {
+                    let (width, height) = mode.size();
+                    Some(GbmTarget::new(
+                        &self.renderer,
+                        Size {
+                            width: u32::from(width),
+                            height: u32::from(height),
+                        },
+                    )?)
+                }
+            });
+        }
+        self.numbered = last;
+        let mut old: Vec<Option<Running>> = std::mem::take(&mut self.heads)
+            .into_iter()
+            .map(Some)
+            .collect();
+        let mut running = Vec::new();
+        for ((planned, mode), (carried, target)) in heads
+            .into_iter()
+            .zip(modes)
+            .zip(carried.into_iter().zip(surfaces))
+        {
+            let connector = &inventory.connectors[planned.connector];
+            let described =
+                |serial| plan::describe(connector, &planned, mode.size(), &timing(&mode), serial);
+            match (carried, target) {
+                (Carried::Kept(index), _) => {
+                    if let Some(mut was) = old[index].take() {
+                        was.head = described(was.head.serial);
+                        was.plan = planned;
+                        running.push(was);
+                    }
+                }
+                (Carried::New(serial), Some(target)) => {
+                    let head = described(serial);
+                    self.said.push((
+                        Priority::Info,
+                        plan::introduction(&head, connector.built_in),
+                    ));
+                    let mut composer = Composer::new(target.size());
+                    composer.set_checking(self.checking);
+                    running.push(Running {
+                        shown: None,
+                        flipping: None,
+                        target,
+                        composer,
+                        plan: planned,
+                        mode,
+                        head,
+                    });
+                }
+                (Carried::New(_), None) => {}
+            }
+        }
+        self.inventory = inventory;
+        self.objects = objects;
+        self.heads = running;
+        if self.standing == Standing::Set {
+            self.standing = Standing::Unset;
+        }
+        // The heads gone are dropped once the new configuration is set:
+        // their framebuffers, removed while shown, would turn their CRTCs
+        // off before the commit does.
+        self.retired.extend(old.into_iter().flatten());
+        Ok(true)
+    }
+
+    /// The device read: its CRTCs, connectors with their EDIDs and modes,
+    /// and planes, with every property's ID by its name; and what was found
+    /// wanting, to be said.
+    fn read(&self) -> Result<(Inventory, Objects, Vec<String>), Error> {
+        let mut reader = Reader {
+            card: &self.card,
+            resources: drm::get_resources(&self.card).map_err(refused("list its resources"))?,
+            names: HashMap::new(),
+            inventory: Inventory::default(),
+            objects: Objects::default(),
+            notes: Vec::new(),
+        };
+        reader.objects.crtcs = reader.resources.crtcs().to_vec();
+        for (index, crtc) in reader.resources.crtcs().to_vec().into_iter().enumerate() {
+            let properties = reader.properties(crtc.into())?;
+            reader.inventory.crtcs.push(plan::Crtc {
+                variable_refresh: properties.contains_key("VRR_ENABLED"),
+            });
+            reader.keep(Object::Crtc(index), properties);
+        }
+        for connector in reader.resources.connectors().to_vec() {
+            reader.connector(connector)?;
+        }
+        let planes = drm::get_plane_resources(&self.card).map_err(refused("list its planes"))?;
+        for (index, plane) in planes.into_iter().enumerate() {
+            reader.plane(index, plane)?;
+        }
+        Ok((reader.inventory, reader.objects, reader.notes))
+    }
+
+    /// The atomic request of `assignments`, each value resolved: a CRTC's
+    /// ID, a head's mode blob of `blobs`, a head's newest framebuffer.
+    fn request(
+        &self,
+        assignments: &[Assignment],
+        blobs: &[BlobId],
+    ) -> Result<AtomicRequest, Error> {
+        let crtcs: Vec<u64> = self.objects.crtcs.iter().map(|crtc| crtc.value()).collect();
+        let blobs: Vec<u64> = blobs.iter().map(|blob| blob.value()).collect();
+        let number = |scanout: &Scanout| scanout.framebuffer.value();
+        let framebuffers: Vec<_> = self
+            .heads
+            .iter()
+            .map(|running| {
+                (
+                    running
+                        .flipping
+                        .as_ref()
+                        .map(|(_, scanout)| number(scanout)),
+                    running.shown.as_ref().map(number),
+                )
+            })
+            .collect();
+        let mut request = AtomicRequest::new();
+        for assignment in assignments {
+            let property = self
+                .objects
+                .properties
+                .get(&assignment.object)
+                .and_then(|named| named.get(assignment.property))
+                .copied()
+                .ok_or_else(|| Error::NoProperty {
+                    object: format!("{:?}", assignment.object),
+                    property: assignment.property,
+                })?;
+            let value = plan::resolve(assignment.value, &crtcs, &blobs, &framebuffers);
+            match assignment.object {
+                Object::Connector(index) => {
+                    request.set(self.objects.connectors[index], property, value);
+                }
+                Object::Crtc(index) => request.set(self.objects.crtcs[index], property, value),
+                Object::Plane(index) => request.set(self.objects.planes[index], property, value),
+            }
+        }
+        Ok(request)
+    }
+
+    /// Sets the heads' configuration: each head without a picture yet
+    /// given one of the background, the whole tested, then made in one
+    /// blocking commit; the heads gone dropped after it. Where the device
+    /// refuses the whole -- a dock or a link that cannot drive every
+    /// monitor at once -- the heads are given up from the last, the
+    /// primary never, until it takes what is left; each given up is said,
+    /// and read again at the next hot plug.
+    fn configure(&mut self) -> Result<(), session::Error> {
+        for index in 0..self.heads.len() {
+            if self.heads[index].shown.is_none() && self.heads[index].flipping.is_none() {
+                let scanout = self.background(index)?;
+                self.heads[index].shown = Some(scanout);
+            }
+        }
+        let blobs = all_or_none(
+            &self.heads,
+            |running| drm::create_mode_blob(&self.card, &running.mode),
+            |blob| {
+                let _destroyed = drm::destroy_blob(&self.card, blob);
+            },
+        )
+        .map_err(refused("hold a mode"))?;
+        let committed = plan::fit(
+            self.heads.len(),
+            |count| self.commit_first(count, &blobs, Commit::TestModeset),
+            |error| matches!(error, session::Error::Away),
+        )
+        .and_then(|(count, given_up)| {
+            self.commit_first(count, &blobs, Commit::Modeset)
+                .map(|()| (count, given_up))
+        });
+        for blob in blobs {
+            // The CRTCs hold the blobs they show; one never shown is freed.
+            let _destroyed = drm::destroy_blob(&self.card, blob);
+        }
+        let (count, given_up) = committed?;
+        for (index, error) in given_up {
+            self.said.push((
+                Priority::Warning,
+                format!(
+                    "{} is not shown: {}",
+                    self.heads[index].head.name,
+                    atomos_error::said(&error)
+                ),
+            ));
+        }
+        if count < self.heads.len() {
+            self.retired.extend(self.heads.drain(count..));
+            self.heads_changed = true;
+        }
+        self.standing = Standing::Set;
+        for retired in std::mem::take(&mut self.retired) {
+            self.drop_head(retired);
+        }
+        Ok(())
+    }
+
+    /// Makes the configuration of the first `count` heads as `commit`
+    /// says, with their mode blobs `blobs`: every other CRTC and plane off.
+    fn commit_first(
+        &self,
+        count: usize,
+        blobs: &[BlobId],
+        commit: Commit,
+    ) -> Result<(), session::Error> {
+        let shown = &self.heads[..count];
+        let plans: Vec<plan::Head> = shown.iter().map(|running| running.plan.clone()).collect();
+        let sizes: Vec<(u16, u16)> = shown.iter().map(|running| running.mode.size()).collect();
+        let assignments = plan::modeset(&self.inventory, &plans, &sizes);
+        let request = self.request(&assignments, blobs)?;
+        drm::atomic_commit(&self.card, &request, commit).map_err(|source| {
+            refusal(
+                if commit == Commit::TestModeset {
+                    "take the monitors' configuration"
+                } else {
+                    "set the monitors' modes"
+                },
+                source,
+            )
+        })
+    }
+
+    /// A frame of the background alone for the head at `index`: what a new
+    /// head shows from its mode set to its first frame.
+    fn background(&mut self, index: usize) -> Result<Scanout, session::Error> {
+        let running = &mut self.heads[index];
+        let size = running.target.size();
+        let mut frame = running.target.frame(&mut self.renderer)?;
+        frame.clear(BACKGROUND, &[atomos_graphics::Rect::of(size)]);
+        frame.finish()?;
+        let buffer = running.target.present()?;
+        let framebuffer = framebuffer_of(&self.card, &running.target, &buffer)?;
+        Ok(Scanout {
+            _buffer: buffer,
+            framebuffer,
+        })
+    }
+
+    /// A head no longer shown: its framebuffers freed.
+    fn drop_head(&self, running: Running) {
+        let flipping = running.flipping.map(|(_, scanout)| scanout);
+        for scanout in [running.shown, flipping].into_iter().flatten() {
+            let _freed = drm::remove_framebuffer(&self.card, scanout.framebuffer);
+        }
+    }
+
+    /// `scanout` is on the head at `index` now: the one before it is freed.
+    fn retire(&mut self, index: usize, scanout: Option<Scanout>) {
+        if let Some(old) = std::mem::replace(&mut self.heads[index].shown, scanout) {
+            // A framebuffer the device no longer shows; failing to free it
+            // leaks one handle until the device is closed.
+            let _freed = drm::remove_framebuffer(&self.card, old.framebuffer);
+        }
+    }
+}
+
+/// A GBM surface's back buffers, as the frames draw into them: aged as
+/// EGL says, drawn by [`compose`] like the headless screen's framebuffer.
+impl compose::Target for GbmTarget {
+    fn age(&mut self, renderer: &mut Renderer) -> Result<u32, atomos_graphics::Error> {
+        self.buffer_age(renderer)
+    }
+
+    fn begin<'r>(
+        &mut self,
+        renderer: &'r mut Renderer,
+    ) -> Result<Frame<'r>, atomos_graphics::Error> {
+        self.frame(renderer)
+    }
+}
+
+impl Screen for Kms {
+    fn heads(&self) -> Vec<Head> {
+        self.heads
+            .iter()
+            .map(|running| running.head.clone())
+            .collect()
+    }
+
+    fn renderer(&mut self) -> &mut Renderer {
+        &mut self.renderer
+    }
+
+    /// Draws what of `area` of `desktop` changed on the head at `head`
+    /// since the frame its back buffer holds -- its age, as EGL says it --
+    /// and commits it for the next vertical blank, whose flip event says
+    /// when it was shown; sets the configuration first where it is not on
+    /// the device. A frame that changed nothing on the head is neither
+    /// drawn nor committed.
+    fn render(
+        &mut self,
+        head: usize,
+        desktop: &mut Desktop,
+        area: Rectangle<Logical>,
+        _interval_us: i64,
+    ) -> Result<Rendered, session::Error> {
+        if self.standing != Standing::Set {
+            self.configure()?;
+        }
+        let Some(running) = self.heads.get_mut(head) else {
+            // Given up by the configuration just set: nothing to show.
+            return Ok(Rendered::Shown(now_us()?));
+        };
+        if !running
+            .composer
+            .compose(&mut self.renderer, &mut running.target, desktop, area)?
+        {
+            return Ok(Rendered::Unchanged);
+        }
+        let buffer = running.target.present()?;
+        let framebuffer = framebuffer_of(&self.card, &running.target, &buffer)?;
+        self.numbered += 1;
+        let number = self.numbered;
+        self.heads[head].flipping = Some((
+            number,
+            Scanout {
+                _buffer: buffer,
+                framebuffer,
+            },
+        ));
+        let primary = self.heads[head].plan.primary;
+        let committed = self
+            .request(&plan::flip(head, primary), &[])
+            .map_err(session::Error::from)
+            .and_then(|request| {
+                drm::atomic_commit(&self.card, &request, Commit::Flip(number))
+                    .map_err(|source| refusal("flip a page", source))
+            });
+        if let Err(error) = committed {
+            if let Some((_, dropped)) = self.heads[head].flipping.take() {
+                let _freed = drm::remove_framebuffer(&self.card, dropped.framebuffer);
+            }
+            // The frame was never shown: the next is drawn whole.
+            self.heads[head].composer.invalidate();
+            return Err(error);
+        }
+        Ok(Rendered::Flipping)
+    }
+
+    fn painted(&self, head: usize) -> Painted {
+        self.heads
+            .get(head)
+            .map_or_else(Painted::default, |running| running.composer.painted())
+    }
+
+    fn invalidate(&mut self) {
+        for running in &mut self.heads {
+            running.composer.invalidate();
+        }
+    }
+
+    fn set_checking(&mut self, on: bool) {
+        self.checking = on;
+        for running in &mut self.heads {
+            running.composer.set_checking(on);
+        }
+    }
+
+    fn check(&self, head: usize) -> Check {
+        self.heads
+            .get(head)
+            .map_or(Check::Off, |running| running.composer.check())
+    }
+
+    fn is_busy(&self, head: usize) -> bool {
+        self.standing == Standing::Away
+            || self
+                .heads
+                .get(head)
+                .is_none_or(|running| running.flipping.is_some())
+    }
+
+    /// The session left the front, or came back to it: while it is away
+    /// nothing is drawn; back, the next frame sets the configuration
+    /// again, which the session in front may have changed, and that it is
+    /// drawn whole the session asks ([`Screen::invalidate`]). A flip queued
+    /// before it left still completes, and its event is read as any other:
+    /// the kernel finishes a commit it took before another master's mode
+    /// set, and sends its event to the open that made it.
+    fn set_active(&mut self, active: bool) {
+        self.standing = if active {
+            Standing::Unset
+        } else {
+            Standing::Away
+        };
+    }
+
+    /// The page flips completed since the last call, each by its head: in
+    /// microseconds of `CLOCK_MONOTONIC`, as the kernel stamped them, and
+    /// its CRTC's retrace counter.
+    fn flips(&mut self) -> Result<Vec<(usize, session::Flip)>, session::Error> {
+        let events = Flip::read_from(&self.card).map_err(refused("say what happened"))?;
+        let mut flips = Vec::new();
+        for flip in events {
+            // Known by its commit's number: an event of a head given up,
+            // or of one before a mode set, names no head shown now.
+            let waiting: Vec<Option<u64>> = self
+                .heads
+                .iter()
+                .map(|running| running.flipping.as_ref().map(|&(number, _)| number))
+                .collect();
+            let Some(index) = plan::flipped(&waiting, flip.number()) else {
+                continue;
+            };
+            flips.push((
+                index,
+                session::Flip {
+                    time_us: flip.time_us(),
+                    sequence: u64::from(flip.sequence()),
+                },
+            ));
+            let done = self.heads[index]
+                .flipping
+                .take()
+                .map(|(_, scanout)| scanout);
+            self.retire(index, done);
+        }
+        Ok(flips)
+    }
+
+    /// Reads the device again; where the plan changed, the new heads are
+    /// set with the next frame.
+    fn rescan(&mut self) -> Result<bool, session::Error> {
+        Ok(self.read_and_plan()?)
+    }
+
+    fn take_said(&mut self) -> Vec<(Priority, String)> {
+        std::mem::take(&mut self.said)
+    }
+
+    fn take_heads_changed(&mut self) -> bool {
+        std::mem::take(&mut self.heads_changed)
+    }
+
+    fn read_hot_plugs(&mut self) -> bool {
+        udev::hot_plugged(&self.uevents, self.number.major, self.number.minor)
+    }
+
+    /// The device, whose readiness says a page flip completed, and the
+    /// kernel's uevents, a hot plug among which arms a timer of
+    /// [`COALESCING`] that reads the device again.
+    fn register<T: Screen + 'static>(
+        &self,
+        handle: &LoopHandle<Session<T>>,
+    ) -> Result<(), session::Error> {
+        let device = self.card.as_fd().try_clone_to_owned()?;
+        handle.insert_source(Generic::new(device), |(), session: &mut Session<T>| {
+            session.flipped(now_us()?).map_err(io::Error::other)?;
+            Ok(PostAction::Continue)
+        })?;
+        let uevents = self.uevents.try_clone()?;
+        let armed = std::rc::Rc::new(std::cell::Cell::new(false));
+        let timers = handle.clone();
+        handle.insert_source(
+            Generic::new(uevents),
+            move |(), session: &mut Session<T>| {
+                if !session.read_hot_plugs() || armed.get() {
+                    return Ok(PostAction::Continue);
+                }
+                armed.set(true);
+                let disarm = std::rc::Rc::clone(&armed);
+                timers
+                    .insert_source(
+                        Timer::from_duration(COALESCING),
+                        move |_, session: &mut Session<T>| {
+                            disarm.set(false);
+                            if let Err(error) = now_us()
+                                .map_err(session::Error::from)
+                                .and_then(|now| session.hotplugged(now))
+                            {
+                                session.say_failure("the monitors could not be read again", &error);
+                            }
+                            TimeoutAction::Drop
+                        },
+                    )
+                    .map_err(io::Error::other)?;
+                Ok(PostAction::Continue)
+            },
+        )?;
+        Ok(())
+    }
+}
+
+/// A kernel mode as the plan weighs it.
+fn candidate(mode: &Mode) -> Candidate {
+    Candidate {
+        size: mode.size(),
+        refresh_millihertz: timing(mode).refresh_millihertz(),
+        preferred: mode.is_preferred(),
+        interlaced: mode.is_interlaced(),
+    }
+}
+
+/// A KMS framebuffer of `buffer`, drawn on `target`, in its own format and
+/// layout, as Mutter's is (`drmModeAddFB2`).
+///
+/// A buffer drawn on the render node is first shared with the card's open,
+/// and the handle it has there given back once the framebuffer holds the
+/// buffer: the framebuffer keeps it alive until it is removed. One drawn on
+/// the card's own open is made a framebuffer of the handle GBM holds for
+/// it, which stays GBM's and is never closed here.
+fn framebuffer_of(
+    card: &File,
+    target: &GbmTarget,
+    buffer: &ScanoutBuffer,
+) -> Result<FramebufferId, Error> {
+    let imported = if target.is_on_render_node() {
+        let shared = buffer.share()?;
+        Some(drm::import_buffer(card, &shared).map_err(refused("import a buffer"))?)
+    } else {
+        None
+    };
+    let scanned = Buffer {
+        handle: imported.unwrap_or_else(|| buffer.handle()),
+        width: buffer.width(),
+        height: buffer.height(),
+        format: buffer.format() as u32,
+        pitch: buffer.stride(),
+    };
+    let made = drm::add_framebuffer(card, &scanned).map_err(refused("make a framebuffer"));
+    if let Some(handle) = imported {
+        // The framebuffer holds the buffer now, or was not made; either way
+        // the handle is not needed again, and the kernel counts no
+        // references to it, so it is given back exactly once, here.
+        let _given_back = drm::close_buffer(card, handle);
+    }
+    made
+}
+
+/// The render node of the GPU whose card node is `card` (`/dev/dri/card0`),
+/// from `/sys` -- the node itself is never looked at, and is not in the
+/// compositor's `/dev`: its path in `/dev/dri` and an open of it, or none
+/// where the GPU has none or it cannot be opened.
+fn render_node(card: &Path) -> Option<(PathBuf, OwnedFd)> {
+    let nodes = Path::new("/sys/class/drm")
+        .join(card.file_name()?)
+        .join("device/drm");
+    let name = render_name(std::fs::read_dir(nodes).ok()?.filter_map(|entry| {
+        entry
+            .ok()
+            .and_then(|entry| entry.file_name().into_string().ok())
+    }))?;
+    let path = Path::new("/dev/dri").join(name);
+    let node = File::options().read(true).write(true).open(&path).ok()?;
+    Some((path, node.into()))
+}
+
+/// The render node's name among a GPU's DRM nodes, `renderD` and its
+/// number: the first, by name, if a GPU listed several.
+fn render_name(names: impl Iterator<Item = String>) -> Option<String> {
+    names
+        .filter(|name| {
+            name.strip_prefix("renderD").is_some_and(|number| {
+                !number.is_empty() && number.bytes().all(|b| b.is_ascii_digit())
+            })
+        })
+        .min()
+}
+
+/// A renderer on the DRM node `node`, whose surfaces each head draws into.
+fn renderer_on(node: OwnedFd) -> Result<Renderer, Error> {
+    let display = Display::gbm(node)?;
+    Ok(Renderer::new(&display)?)
+}
+
+/// A renderer on the card's own open: for a GPU with no render node the
+/// compositor can draw on, which Mesa's software rasteriser draws for into
+/// dumb buffers, which only a card has.
+fn on_the_card(card: &File) -> Result<Renderer, Error> {
+    let node: OwnedFd = card
+        .try_clone()
+        .map_err(|source| Error::Device {
+            what: "be opened twice",
+            source,
+        })?
+        .into();
+    renderer_on(node)
+}
+
+/// What the device's refusal `source` of what it was asked, `what`, is to
+/// the session: [`session::Error::Away`] where it refused for want of DRM's
+/// master -- `EACCES`, as the kernel's `drm_ioctl_permit` answers an open
+/// that is not the master (atomos-syscall's `kms` tests show it on vkms),
+/// or `EPERM` -- which logind took for another session before it said the
+/// session left the front; a failure of the device otherwise. A frame
+/// refused so is dropped, as Smithay's `DeviceInactive` and `KWin`'s
+/// inactive session drop it, rather than ending the session.
+fn refusal(what: &'static str, source: Errno) -> session::Error {
+    if source == Errno::ACCESS || source == Errno::PERM {
+        session::Error::Away
+    } else {
+        Error::Device {
+            what,
+            source: source.into(),
+        }
+        .into()
+    }
+}
+
+/// A mode's timing.
+fn timing(mode: &Mode) -> Timing {
+    Timing {
+        clock_khz: mode.clock_khz(),
+        htotal: mode.htotal(),
+        vdisplay: mode.size().1,
+        vtotal: mode.vtotal(),
+        double_scan: mode.is_double_scan(),
+        interlace: mode.is_interlaced(),
+        vscan: mode.vscan(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use atomos_syscall_process::Errno;
+
+    use super::{all_or_none, refusal, render_name, still_there};
+    use crate::session;
+
+    #[test]
+    fn the_render_node_is_told_from_a_gpu_s_other_nodes() {
+        let named = |names: &[&str]| render_name(names.iter().map(|&name| name.to_owned()));
+        assert_eq!(
+            named(&["card0", "renderD128", "controlD64"]),
+            Some("renderD128".to_owned())
+        );
+        assert_eq!(named(&["card1"]), None, "a GPU with no render node");
+        assert_eq!(named(&[]), None);
+        assert_eq!(named(&["renderD", "renderDx", "render128"]), None);
+        assert_eq!(
+            named(&["renderD129", "renderD128"]),
+            Some("renderD128".to_owned()),
+            "the first by name"
+        );
+    }
+
+    #[test]
+    fn what_is_made_for_every_head_is_made_for_all_or_undone() {
+        // Made of 1, 2 and 3, failing at `fails_at`: what was made, and
+        // what was undone.
+        let made = |fails_at: Option<i32>| {
+            let mut undone = Vec::new();
+            let made = all_or_none(
+                [1, 2, 3],
+                |item| {
+                    if Some(item) == fails_at {
+                        Err(Errno::NOMEM)
+                    } else {
+                        Ok(item * 10)
+                    }
+                },
+                |one| undone.push(one),
+            );
+            (made, undone)
+        };
+        assert_eq!(made(None), (Ok(vec![10, 20, 30]), vec![]));
+        assert_eq!(made(Some(3)), (Err(Errno::NOMEM), vec![10, 20]));
+        assert_eq!(made(Some(1)), (Err(Errno::NOMEM), vec![]));
+    }
+
+    #[test]
+    fn a_connector_gone_since_the_list_was_read_is_passed_over() {
+        assert_eq!(
+            still_there(Ok(7), "describe a connector").ok(),
+            Some(Some(7))
+        );
+        assert_eq!(
+            still_there::<u8>(Err(Errno::NOENT), "describe a connector").ok(),
+            Some(None)
+        );
+        let refused = still_there::<u8>(Err(Errno::ACCESS), "describe a connector")
+            .expect_err("another refusal");
+        assert_eq!(
+            refused.to_string(),
+            "the DRM device refused to describe a connector"
+        );
+    }
+
+    #[test]
+    fn a_refusal_for_want_of_drm_s_master_is_the_session_s_being_away() {
+        for errno in [Errno::ACCESS, Errno::PERM] {
+            assert!(matches!(
+                refusal("flip a page", errno),
+                session::Error::Away
+            ));
+        }
+        let failed = refusal("flip a page", Errno::BUSY);
+        assert_eq!(failed.to_string(), "the DRM device refused to flip a page");
+        assert!(matches!(
+            failed,
+            session::Error::Kms(super::Error::Device { .. })
+        ));
+    }
+}

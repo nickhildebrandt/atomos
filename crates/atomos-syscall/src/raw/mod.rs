@@ -109,6 +109,13 @@
 //!   wrote, and copied out while the list lives; and the list is freed
 //!   once, by the function the library names for it (`if_freenameindex`),
 //!   after its last read and before the call returns.
+//! - **SC-15** No value handed to the kernel is an address of the
+//!   process's memory for it to write, unless a slice of SC-3 or SC-7
+//!   borrowed for the call gives it: an atomic commit of DRM, whose values
+//!   are numbers but for a property named `*_PTR` -- `OUT_FENCE_PTR`, which
+//!   the kernel writes through at once, and `WRITEBACK_OUT_FENCE_PTR` --,
+//!   first asks each property's name on the same descriptor and refuses
+//!   such a property with `EPERM`, the commit not made.
 
 // The one place the crate lifts the lint, and the reason §3 names this
 // module.

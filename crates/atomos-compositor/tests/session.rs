@@ -261,7 +261,7 @@ fn a_commit_that_changes_nothing_shown_is_answered_and_not_drawn() {
     world.until(|told| told.done.len() == 2, "the second frame");
     assert_eq!(world.session.statistics().drawn(), drawn);
     assert!(world.session.statistics().unchanged() >= 1);
-    assert_eq!(world.session.screen().painted(), Painted::default());
+    assert_eq!(world.session.screen().painted(0), Painted::default());
 }
 
 #[test]
@@ -285,7 +285,7 @@ fn one_pixel_changed_on_a_full_hd_screen_repaints_that_pixel_alone() {
     let _frame = window.surface.frame(&handle, ());
     window.surface.commit();
     world.until(|told| told.done.len() == 2, "the second frame");
-    let painted = world.session.screen().painted();
+    let painted = world.session.screen().painted(0);
     assert_eq!(painted.damaged, 1, "{painted:?}");
     assert!(painted.damaged * 100 <= 1920 * 1080);
     // The window, translucent by its format, over the background; the
@@ -328,7 +328,7 @@ fn a_headless_screen_told_to_draw_whole_repaints_every_pixel() {
     world.session.screen().invalidate();
     world.until(|told| told.done.len() == 2, "the second frame");
     assert_eq!(
-        world.session.screen().painted().damaged,
+        world.session.screen().painted(0).damaged,
         u64::from(WIDTH * HEIGHT)
     );
     // Drawn whole, it shows what it showed, and the pixel changed.
@@ -373,7 +373,7 @@ fn checked_frame_by_frame_a_headless_session_draws_what_it_draws_whole() {
     assert!(statistics.checked() >= 4, "{}", statistics.said());
     assert_eq!(statistics.differing(), 0, "{}", statistics.said());
     assert_eq!(
-        world.session.screen().check(),
+        world.session.screen().check(0),
         atomos_compositor::compose::Check::Same
     );
 }
@@ -1020,7 +1020,7 @@ fn frame_times_of_small_changes_on_the_headless_renderer() {
             world.until(|told| told.done.len() >= done, "a frame");
             if frame >= WARM_UP {
                 times.push(world.session.render_us().expect("a frame drawn"));
-                drawn += world.session.screen().painted().drawn;
+                drawn += world.session.screen().painted(0).drawn;
             }
         }
         times.sort_unstable();
