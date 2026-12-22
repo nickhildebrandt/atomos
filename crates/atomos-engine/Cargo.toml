@@ -33,10 +33,6 @@ name = "sandbox"
 # A package's data.tar, read one member at a time: atomos's own reader of
 # ustar, pax and GNU's tar (decision 0135).
 atomos-archive = { workspace = true }
-# Where the updater's writer finds the boot and the TPM's clock its velocity
-# brake counts by, and the commands its unit reads them with outside the
-# sandbox (decision 0097).
-atomos-brake = { workspace = true }
 atomos-cache = { workspace = true }
 atomos-config = { workspace = true }
 # Every cache key, every package and output digest, a member's GUID,
@@ -94,6 +90,9 @@ thiserror = { workspace = true }
 tracing = { workspace = true }
 
 [dev-dependencies]
+# The velocity brake's limits a test's published machine carries (decision
+# 0097); its units are the updates module's.
+atomos-brake = { workspace = true }
 # Every choice a test leaves out written as recommended (decision 0100).
 atomos-config = { workspace = true, features = ["recommended"] }
 # The bill of materials held to CycloneDX's own JSON Schema, as published and

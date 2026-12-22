@@ -339,13 +339,16 @@ fn hardware_claims(origin: &Origin) -> Vec<Expectation> {
 
 /// What the hardware's unit is confined by, as `systemctl show` says it:
 /// no capability and none to gain, its own processes alone of `/proc` --
-/// the processor's capabilities read with CPUID -- Unix sockets alone, in a
-/// PID namespace of its own, no device.
+/// the processor's capabilities read with CPUID -- no socket of any family
+/// (`RestrictAddressFamilies=none`, which `systemctl show --all` says as an
+/// empty list of the families allowed, where a unit that restricts none is
+/// shown `~`: systemd 257, read on a booted image and a build machine on
+/// 2026-12-22), in a PID namespace of its own, no device.
 const HARDWARE_CONFINED: &[&str] = &[
     "CapabilityBoundingSet=",
     "NoNewPrivileges=yes",
     "ProcSubset=pid",
-    "RestrictAddressFamilies=AF_UNIX",
+    "RestrictAddressFamilies=",
     "PrivatePIDs=yes",
     "DevicePolicy=closed",
 ];

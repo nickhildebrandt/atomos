@@ -42,6 +42,7 @@ Environment=XDG_SESSION_TYPE=wayland
 RuntimeDirectory=atomos-desktop
 
 # Decided by atomos, not by the service (§12).
+IPAddressDeny=any
 RestrictAddressFamilies=AF_NETLINK AF_UNIX
 CapabilityBoundingSet=
 DeviceAllow=/dev/tty1 rw
@@ -98,6 +99,7 @@ TasksMax=2
 
 # Decided by atomos, not by the service (§12).
 PrivateNetwork=yes
+IPAddressDeny=any
 RestrictAddressFamilies=AF_UNIX
 CapabilityBoundingSet=CAP_WAKE_ALARM
 AmbientCapabilities=CAP_WAKE_ALARM

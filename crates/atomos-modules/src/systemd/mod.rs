@@ -33,11 +33,16 @@
 //! [§5b]: ../../../../CONTRIBUTING.md
 //! [§12]: ../../../../CONTRIBUTING.md
 
+mod accepting;
+mod commands;
+mod drop_ins;
 mod mounts;
 pub mod person;
+mod record;
 mod sealing;
 mod session;
 mod targets;
+mod timers;
 mod user;
 
 mod escaping;
@@ -48,8 +53,7 @@ mod user_daemon;
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
 
-use atomos_config::accounts::LEAVES_NOTHING;
-use atomos_config::expectations::HARDENING_DROP_IN;
+use atomos_config::accounts::{LEAVES_NOTHING, MACHINE_PIDS};
 use atomos_config::schema::Config;
 use atomos_modulekit::build::Build;
 use atomos_modulekit::effects::Place;
@@ -59,15 +63,25 @@ use atomos_modulekit::rootfs::Rootfs;
 use atomos_modulekit::step::Step;
 
 use crate::systemfile::{self, SystemFile};
+use drop_ins::unloadable;
 use escaping::{command_line, listed, quoted};
-use sayable::{is_condition, left_behind, sayable_value, unsayable};
+use sayable::{left_behind, unsayable};
 use session::session_confined;
 
+pub use accepting::{Accepting, Address, Answers};
+pub use commands::{Command, Outside};
+pub use drop_ins::{
+    Amount, BOOT_CHECK, Bounded, CHECK_RESTARTS, Carried, Changed, Conditions, Daemon, Failed,
+    Protection, UPHOLDS, alias, boot_critical, boot_verdict, bound, carried, change, condition,
+    disable, enable, harden, made_a_boot_check, take_back, upheld, upholding,
+};
 pub(crate) use mounts::written_at_boot;
 pub use mounts::{Dataset, Held, Mount, bpf, dataset, held, in_memory, mount};
+pub use record::placed_by_the_builder;
 pub use sealing::{TPM_GROUP, TPM_STACK, hold_the_pcr_barrier};
 pub use session::{PersonBus, RENDER_NODES, Screen, Session};
 pub use targets::{Target, target};
+pub use timers::{Deadline, Timer, Watch, deadline, timer, watch, written_by_deadline};
 pub use user::run_as;
 pub use user_daemon::{UserDaemon, harden_user};
 
@@ -242,6 +256,56 @@ pub struct Service {
     /// one process as its standard input (`StandardInput=socket`,
     /// `Accept=no`) -- so that no descriptor's number is taken on trust.
     pub listening: Option<Listening>,
+    /// The connections systemd accepts for it, an instance of the service
+    /// -- written as the template `<name>@.service` -- for each, beside a
+    /// `.socket` unit of its name enabled for `sockets.target`
+    /// ([`Accepting`]). Never beside [`Service::listening`].
+    pub accepting: Option<Accepting>,
+    /// The steps of a oneshot that runs several, in order, each run to its
+    /// end before the next (`ExecStart=`, a line each): for a start one of
+    /// whose steps runs outside the sandbox, or may fail without failing
+    /// the start ([`Command`]). With them [`Service::start`] is empty: one
+    /// way to say a start.
+    pub commands: Vec<Command>,
+    /// What decides whether it runs at all, in order (`ExecCondition=`):
+    /// one that ends 1 to 254 skips the start, which is no failure; one that
+    /// ends 255 fails it.
+    pub run_if: Vec<Command>,
+    /// Credentials systemd imports for it from what the machine was handed
+    /// at boot -- a hypervisor's SMBIOS among it -- by name
+    /// (`ImportCredential=`): in memory, the service's alone.
+    pub imported_credentials: Vec<String>,
+    /// The environment variable its processes find the boot's identifier
+    /// in, as systemd says it (`%b`): where the kernel says it, `/proc/sys`,
+    /// is hidden from a unit by `ProcSubset=pid`.
+    pub boot_in: Option<String>,
+    /// Of `/run`, an empty one of its own (`TemporaryFileSystem=/run`), and
+    /// in it these alone, read-only ([`Shown`]): no socket of systemd's or
+    /// of another daemon's is there for it to reach, and none a later
+    /// systemd adds. `None` leaves it the machine's.
+    pub own_run: Option<Vec<Shown>>,
+    /// How it sees `/dev` ([`DevSeen`]).
+    pub dev: DevSeen,
+    /// Whose PID namespace a service account's processes run in
+    /// ([`Pids`]). Root's is its case's (`Root::shares_processes`).
+    pub pids: Pids,
+    /// The exit status a run ends with that refused what it was handed and
+    /// said so: no failure of the unit (`SuccessExitStatus=`).
+    pub refused_status: Option<u8>,
+    /// How long its start may take, for one whose start is not its run --
+    /// a oneshot's is its [`Limits::time`] (`TimeoutStartSec=`).
+    pub start_patience: Option<Patience>,
+    /// Units it stops for, and that are started only once it has stopped
+    /// (`Conflicts=`): for one with no default dependencies, which would say
+    /// `shutdown.target`.
+    pub conflicts: Vec<String>,
+    /// How often it may be started ([`Starts`]).
+    pub starts: Starts,
+    /// The template, by its name without `@.service`, whose instance
+    /// named for this unit and its own instance (`%p-%i`) systemd starts
+    /// once it succeeded (`OnSuccess=`): a step that has to run where this
+    /// one cannot reach, told how this one ended.
+    pub then_starts: Option<String>,
     /// What pulls it in. Empty means nothing starts it, which is right for a
     /// service a timer or a socket activates.
     pub wanted_by: Vec<String>,
@@ -256,6 +320,71 @@ pub struct Service {
     pub succeeding: Succeeding,
     /// Whether it mounts a filesystem ([`Mounting`]).
     pub mounting: Mounting,
+}
+
+/// A path of the machine's `/run` a service with a `/run` of its own is
+/// shown, read-only ([`Service::own_run`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Shown {
+    /// The path, under `/run`.
+    pub path: String,
+    /// Whether the service cannot start without it: a path another service
+    /// makes, which may not be there yet, is left out where it is not
+    /// (systemd's `-`).
+    pub needed: bool,
+}
+
+/// How a service sees `/dev` ([`Service::dev`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DevSeen {
+    /// As its devices allow: the machine's, or a private one
+    /// ([`Service::private_devices`]), each node opened as the device
+    /// policy allows.
+    AsItsDevicesAllow,
+    /// Read-only, bound so (`BindReadOnlyPaths=/dev`): no link udev made is
+    /// replaced, and a device node opens as the device policy allows. Not
+    /// `ReadOnlyPaths=/dev`, which the API filesystems' own mounts leave
+    /// writable (measured on systemd 257, 2026-12-14).
+    ReadOnly,
+}
+
+/// Whose PID namespace a service account's processes run in
+/// ([`Service::pids`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Pids {
+    /// The machine's.
+    Machine,
+    /// Each process the first of one of its own (`PrivatePIDs=yes`), for a
+    /// service of an account whose instances -- one for each connection --
+    /// must not signal one another: one taken over cannot signal another's
+    /// away. It keeps running only where it handles `SIGTERM`, which no
+    /// other signal than `SIGKILL` reaches it as the first of one.
+    Own,
+}
+
+/// How often a service may be started ([`Service::starts`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Starts {
+    /// Within systemd's limit of five starts in ten seconds.
+    Limited,
+    /// However often it is asked (`StartLimitIntervalSec=0`): for a oneshot
+    /// each of several others starts again before it runs.
+    Unlimited,
+}
+
+/// How long a service's start may take ([`Service::start_patience`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Patience {
+    /// As systemd writes a span: `1min`.
+    Span(&'static str),
+    /// As long as a person at the console takes to type: no limit.
+    APerson,
+    /// Until the program says it is ready, whatever it waits for first: no
+    /// limit, for a unit that stops the machine where it fails and whose
+    /// wait no span bounds -- the keyring handed its passphrase by the
+    /// hypervisor, which waits for the runtime vault's pool beside the
+    /// derivation of its key.
+    ItsReadiness,
 }
 
 /// Whether a service mounts a filesystem.
@@ -365,9 +494,9 @@ pub enum Kind {
 /// that makes every other hardening decision smaller, so it is a **closed
 /// list of cases** ([`Root`]), each argued once in this file, as
 /// [`Exception`] is ([§12b]: never as `root` unless there is no other way) --
-/// and only ever with no socket at all ([`install`] refuses one that has a
-/// network): systemd and D-Bus take any process of root's for an
-/// administrator, whatever its capabilities.
+/// and never with the network, and with a local socket only where its case
+/// says why ([`install`] refuses any other): systemd and D-Bus take any
+/// process of root's for an administrator, whatever its capabilities.
 ///
 /// A user of the moment, [`User::Dynamic`], **leaves nothing behind**: its
 /// uid is handed to the next service that starts once it stops, so anything
@@ -401,7 +530,9 @@ pub enum User {
 /// root's. Its powers stay the capabilities it is granted -- the bounding
 /// set is the grant, as for every other unit -- `ProtectSystem=strict` still
 /// makes everything but its own paths read-only, and it opens no socket of
-/// any family: root reaching `/run/systemd/private` or D-Bus is root.
+/// any family -- root reaching `/run/systemd/private` or D-Bus is root --
+/// but a local one where its case answers or asks over one, and never the
+/// network (`Root::local_sockets`).
 ///
 /// And it signals nobody: each process it runs is the first of a PID
 /// namespace of its own (`PrivatePIDs=yes`, systemd 257). `kill(2)` lets a
@@ -412,7 +543,12 @@ pub enum User {
 /// the moment and a service account of its own share their uid with nobody,
 /// so the namespace is root's alone: as the first of one, a program is given
 /// no signal it has no handler for, which would change how a service that
-/// keeps running is stopped -- so root runs only what runs to its end.
+/// keeps running is stopped -- so root runs only what runs to its end. The
+/// cases that tell who asks them by the asking process's number -- the
+/// keyring and systemd's password agent -- cannot see the machine's
+/// processes from a namespace of their own: they run among them, keep
+/// running, and say why in their unit (`Root::shares_processes`), which
+/// the build's audit reads.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Root {
     /// What makes a pool or a dataset (decision 0054, Q-370). ZFS gives the
@@ -431,12 +567,89 @@ pub enum Root {
     /// its directory made, the key opened and sealed (decision 0065): the key
     /// and its sealed copy are root's; `systemd-creds` works as root alone.
     HostKey,
+    /// The keyring, which opens the vault at boot and holds it (Q-115,
+    /// decision 0031): the vault's keys are root's, and NetworkManager,
+    /// which asks it for two of them, is root (Q-120). It keeps running, and
+    /// it tells who asks it by the unit the asking process runs in, read
+    /// from `/proc/<pid>`, the process the kernel names by its pidfd (decision
+    /// 0216): so it runs among
+    /// the machine's processes, said in its unit, and opens local sockets
+    /// alone -- the one it answers on, and the system bus.
+    Vault,
+    /// The keyring's early half, which opens the key of the first pool's
+    /// encrypted datasets before the local filesystems are mounted (Q-399):
+    /// as [`Root::Vault`], it holds a key and tells who asks it by
+    /// `/proc/<pid>`.
+    EarlyKey,
+    /// systemd's own agent that asks for a passphrase on the serial line
+    /// beside the console (Q-115): it answers the question of a unit of
+    /// root's -- the keyring's -- on the socket the question names, and asks
+    /// whether the process behind a question is still there by the number
+    /// the question gives.
+    PasswordAgent,
+    /// The updater's units of root's (decisions 0067, 0078, 0097, 0098):
+    /// what writes a pushed version into the free slot's partitions and the
+    /// ESP, which are root's, says the machine's report from them, keeps the
+    /// minimum version and the velocity brake's anchor in the TPM, reads the
+    /// firmware's variables, and starts the machine again. Each runs to its
+    /// end and opens no socket: what it asks systemd, chrony or the boot
+    /// loader it asks by a command outside the sandbox, and a connection
+    /// systemd accepted for it is handed in. Of `/run` the writer and the
+    /// reporter see an empty one of their own.
+    Update,
 }
 
 impl Root {
+    /// Why it needs the machine's process numbers -- no PID namespace of its
+    /// own -- said in its unit as [`atomos_config::accounts::MACHINE_PIDS`],
+    /// which the build's audit reads; `None` for a case that runs each
+    /// process the first of a namespace of its own.
+    pub(super) fn shares_processes(self) -> Option<&'static str> {
+        match self {
+            Self::Vault => Some(
+                "it reads which unit asks it from /proc/<pid>, the process the kernel names by \
+                 its pidfd",
+            ),
+            Self::EarlyKey => Some(
+                "it reads which unit asks it for the early key from /proc/<pid>, the process \
+                 the kernel names by its pidfd",
+            ),
+            Self::PasswordAgent => Some(
+                "it asks whether the process behind a question is still there, by the number \
+                 the question gives",
+            ),
+            Self::Storage | Self::JournalSealing | Self::HostKey | Self::Update => None,
+        }
+    }
+
+    /// Whether it may open local sockets (`AF_UNIX`) and no other: a case
+    /// that answers or asks over one, argued above. Never the network.
+    pub(super) fn local_sockets(self) -> bool {
+        match self {
+            Self::Vault | Self::EarlyKey | Self::PasswordAgent => true,
+            Self::Storage | Self::JournalSealing | Self::HostKey | Self::Update => false,
+        }
+    }
+
     /// Why, in the unit, for whoever reads it there.
     fn because(self) -> &'static str {
         match self {
+            Self::Vault => {
+                "opens the machine's vault and holds its keys, which are root's, and answers \
+                 NetworkManager, which is root"
+            }
+            Self::EarlyKey => {
+                "opens the early key of the first pool's encrypted datasets, which is root's, \
+                 before the local filesystems are mounted"
+            }
+            Self::PasswordAgent => {
+                "answers a question for a passphrase of a unit of root's, on the socket the \
+                 question names"
+            }
+            Self::Update => {
+                "keeps the machine's versions: the slots' partitions, the ESP, the TPM and the \
+                 firmware's variables are root's"
+            }
             Self::Storage => {
                 "makes pools and datasets, whose root directories ZFS gives to the user that \
                  makes them: they are root's, never a user's of the moment, whose uid the next \
@@ -591,6 +804,12 @@ pub enum Stopped {
     /// its socket away and exiting with status 2 -- the end of a stop that was
     /// asked for, said as one (`SuccessExitStatus=2`), never a failure.
     AsAnSshAgent,
+    /// At once, by `SIGKILL` (`KillSignal=SIGKILL`): for the first process
+    /// of a PID namespace of its own, which takes no signal it has no
+    /// handler for but that one -- what a stop cuts short, a power cut
+    /// could, and its next run tidies -- rather than after a minute and a
+    /// half.
+    AtOnce,
 }
 
 /// What happens when a service stops.
@@ -774,34 +993,59 @@ pub enum Device {
     /// write as it imports one, which the kernel holds to the device policy
     /// of the process that asks.
     Disks,
+    /// One update slot of the disk the machine started from, by the name
+    /// udev links it under ([`atomos_config::schema::update::SLOT_LINKS`]):
+    /// its root's partition and its verity's, and nothing else of the disk
+    /// -- not the other slot, nor the disk's table, which no update writes
+    /// (decision 0098).
+    Slot(&'static str),
+    /// `/dev/ttyS0`: the first serial line, which a passphrase is asked on
+    /// beside the console.
+    SerialLine,
 }
 
 impl Device {
     /// What the unit says, path and access: a line of `DeviceAllow=` each.
-    fn directives(self) -> &'static [&'static str] {
-        match self {
+    fn directives(self) -> Vec<String> {
+        let fixed: &[&str] = match self {
             Self::Tunnel => &["/dev/net/tun rw"],
             Self::Virtualisation => &["/dev/kvm rw"],
             Self::Tpm => &["/dev/tpmrm0 rw"],
             Self::GraphicsCompute => &["/dev/dri/renderD128 rw"],
             Self::Zfs => &["/dev/zfs rw"],
             Self::Disks => &["block-sd rw", "block-virtblk rw", "block-blkext rw"],
-        }
+            Self::SerialLine => &["/dev/ttyS0 rw"],
+            Self::Slot(slot) => {
+                let links = atomos_config::schema::update::SLOT_LINKS;
+                return vec![
+                    format!("{links}/{slot} rw"),
+                    format!("{links}/{slot}-verity rw"),
+                ];
+            }
+        };
+        fixed.iter().map(|line| (*line).to_owned()).collect()
     }
 }
 
 /// A group of system calls a service is refused by name.
 ///
-/// The baseline's `@system-service` is a list of what a service may make,
-/// and none of these is on it: refusing one by name says so in the unit, a
-/// line a drop-in that grants it has to come after. A closed list, as
-/// devices are (§12).
+/// The baseline's `@system-service` is a list of what a service may make;
+/// refusing a group by name says so in the unit -- one beyond the list, as
+/// `@mount` is, beyond doubt, and one in it taken out -- a line a drop-in
+/// that grants it has to come after. A closed list, as devices are (§12).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum SystemCalls {
     /// `@mount`: mounting a filesystem and taking it away again. Refused to
     /// the backup's units that reach the network, though a receive takes
     /// ZFS's delegated power to mount (Q-454).
     Mount,
+    /// `@privileged`: what needs a capability -- changing users, the
+    /// clock, the swap, loading a module -- refused to a service of root's
+    /// that holds keys and was granted none: the keyring's.
+    Privileged,
+    /// `@resources`: changing what the kernel grants a process -- its
+    /// limits, its priority, its memory's placement -- refused likewise.
+    Resources,
 }
 
 impl SystemCalls {
@@ -809,6 +1053,8 @@ impl SystemCalls {
     fn group(self) -> &'static str {
         match self {
             Self::Mount => "@mount",
+            Self::Privileged => "@privileged",
+            Self::Resources => "@resources",
         }
     }
 }
@@ -844,6 +1090,11 @@ pub struct Directories {
     /// firewall's sets' metrics. Never for a user of the moment, whose
     /// files would be left to whoever is given its uid next (§12b).
     pub runtime_preserved: bool,
+    /// Whether what is under `/run` is its own alone to enter
+    /// (`RuntimeDirectoryMode=0700`) rather than everybody's: where it
+    /// keeps what nobody else may list. Never beside a [`GroupAccess`] other
+    /// than none.
+    pub private_runtime: bool,
     /// Under `/etc`, read-only to the service.
     pub configuration: Vec<String>,
     /// What the members of its group may do with what it keeps and leaves
@@ -891,10 +1142,12 @@ pub struct Limits {
     /// A ceiling on open files, soft and hard alike (`LimitNOFILE=`), where
     /// systemd's 1024 is too few: one for each client a daemon holds open.
     pub files: Option<u32>,
-    /// Whether none of its memory may leave it for swap -- neither a swap
-    /// device nor the kernel's compressed cache of one (`MemorySwapMax=0`,
-    /// `MemoryZSwapMax=0`): for a service whose memory holds a secret, which
-    /// a page swapped out would leave on a device root reads.
+    /// Whether none of its memory may leave it -- neither for a swap device
+    /// nor the kernel's compressed cache of one (`MemorySwapMax=0`,
+    /// `MemoryZSwapMax=0`), nor as a core dump when it crashes
+    /// (`LimitCORE=0`): for a service whose memory holds a secret, which a
+    /// page swapped out or a dump written would leave on a device root
+    /// reads.
     pub unswapped: bool,
 }
 
@@ -952,6 +1205,19 @@ impl Service {
             exception: None,
             session: None,
             listening: None,
+            accepting: None,
+            commands: Vec::new(),
+            run_if: Vec::new(),
+            imported_credentials: Vec::new(),
+            boot_in: None,
+            own_run: None,
+            dev: DevSeen::AsItsDevicesAllow,
+            pids: Pids::Machine,
+            refused_status: None,
+            start_patience: None,
+            conflicts: Vec::new(),
+            starts: Starts::Limited,
+            then_starts: None,
             early: false,
             failing: Failing::Said,
             succeeding: Succeeding::Said,
@@ -1107,6 +1373,11 @@ impl Restart {
 }
 
 impl Network {
+    /// Whether it reaches anything over IP.
+    fn reaches_ip(self) -> bool {
+        matches!(self, Self::Internet | Self::Link)
+    }
+
     /// The address families a service may open a socket in.
     fn families(self) -> &'static str {
         match self {
@@ -1159,11 +1430,17 @@ fn what_it_is(out: &mut String, service: &Service) {
     if service.kind == Kind::Held {
         let _ = writeln!(out, "StopWhenUnneeded=yes");
     }
-    if matches!(service.restart, Restart::Recovering(_)) {
+    if service.starts == Starts::Unlimited || matches!(service.restart, Restart::Recovering(_)) {
         let _ = writeln!(out, "StartLimitIntervalSec=0");
+    }
+    if let Some(template) = &service.then_starts {
+        // The instance is named for this unit and its own instance, which
+        // systemd puts in as it loads it.
+        let _ = writeln!(out, "OnSuccess={template}@%p-%i.service");
     }
     for (directive, units) in [
         ("Requires", &service.requires),
+        ("Conflicts", &service.conflicts),
         ("BindsTo", &service.bound_to),
         ("PartOf", &service.part_of),
         ("ReloadPropagatedFrom", &service.reloaded_with),
@@ -1208,6 +1485,9 @@ fn directories(out: &mut String, service: &Service) {
     if service.directories.runtime_preserved {
         let _ = writeln!(out, "RuntimeDirectoryPreserve=yes");
     }
+    if service.directories.private_runtime {
+        let _ = writeln!(out, "RuntimeDirectoryMode=0700");
+    }
     match service.directories.group_access {
         GroupAccess::None => {}
         GroupAccess::Read => {
@@ -1246,17 +1526,26 @@ fn streams(out: &mut String, service: &Service) {
             let _ = writeln!(out, "StandardError=journal");
         }
     }
+    if let Some(accepting) = &service.accepting {
+        accepting.streams(out, to_console);
+    }
 }
 
 /// The commands of `[Service]`, in the order systemd runs them: before
 /// the start, the start, after it, after the stop -- and the one a reload
 /// runs.
 fn commands(out: &mut String, service: &Service) {
+    for condition in &service.run_if {
+        out.push_str(&condition.said("ExecCondition"));
+    }
     for before in &service.start_before {
         let _ = writeln!(out, "ExecStartPre={}", command_line(before));
     }
     if !service.start.is_empty() {
         let _ = writeln!(out, "ExecStart={}", command_line(&service.start));
+    }
+    for step in &service.commands {
+        out.push_str(&step.said("ExecStart"));
     }
     for after in &service.start_after {
         let _ = writeln!(out, "ExecStartPost={}", command_line(after));
@@ -1298,32 +1587,23 @@ fn what_it_does(out: &mut String, service: &Service) {
     let stopping: &[&str] = match service.stopped {
         Stopped::AsAnything => &[],
         Stopped::AsAnSshAgent => &["SuccessExitStatus=2"],
+        Stopped::AtOnce => &["KillSignal=SIGKILL"],
     };
     for line in stopping {
         let _ = writeln!(out, "{line}");
     }
-
-    match &service.user {
-        User::Dynamic => {
-            let _ = writeln!(out, "DynamicUser=yes");
-            if let Some(why) = &service.leaves_nothing {
-                let _ = writeln!(out, "{LEAVES_NOTHING}={why}");
-            }
-        }
-        User::Fixed(name) => {
-            let _ = writeln!(out, "User={name}");
-            let _ = writeln!(out, "Group={name}");
-        }
-        User::Root(case) => {
-            let _ = writeln!(out, "# As root (§12b): this unit {}.", case.because());
-            let _ = writeln!(out, "User=root");
-            let _ = writeln!(out, "Group=root");
-            // Each process it runs the first of a PID namespace of its own
-            // (§12b): `kill(-1)` from root reaches every process of root's,
-            // the keyring and PID 1 among them.
-            let _ = writeln!(out, "PrivatePIDs=yes");
-        }
+    if let Some(status) = service.refused_status {
+        let _ = writeln!(out, "SuccessExitStatus={status}");
     }
+    if let Some(patience) = service.start_patience {
+        let span = match patience {
+            Patience::Span(span) => span,
+            Patience::APerson | Patience::ItsReadiness => "infinity",
+        };
+        let _ = writeln!(out, "TimeoutStartSec={span}");
+    }
+
+    who(out, service);
     if !service.groups.is_empty() {
         let _ = writeln!(out, "SupplementaryGroups={}", service.groups.join(" "));
     }
@@ -1349,8 +1629,16 @@ fn what_it_does(out: &mut String, service: &Service) {
     for name in &service.optional_credentials {
         let _ = writeln!(out, "SetCredential={name}:");
     }
+    for name in &service.imported_credentials {
+        let _ = writeln!(out, "ImportCredential={name}");
+    }
+    if let Some(name) = &service.boot_in {
+        // The boot's identifier, which systemd puts in as it loads the unit.
+        let _ = writeln!(out, "Environment={name}=%b");
+    }
 
     directories(out, service);
+    what_it_sees(out, service);
     if !service.writable.is_empty() {
         let _ = writeln!(out, "ReadWritePaths={}", listed(&service.writable));
     }
@@ -1370,6 +1658,62 @@ fn what_it_does(out: &mut String, service: &Service) {
     }
 
     limited(out, &service.limits, service.kind);
+}
+
+/// Who `service` runs as, as its unit says it.
+fn who(out: &mut String, service: &Service) {
+    match &service.user {
+        User::Dynamic => {
+            let _ = writeln!(out, "DynamicUser=yes");
+            if let Some(why) = &service.leaves_nothing {
+                let _ = writeln!(out, "{LEAVES_NOTHING}={why}");
+            }
+        }
+        User::Fixed(name) => {
+            let _ = writeln!(out, "User={name}");
+            let _ = writeln!(out, "Group={name}");
+            if service.pids == Pids::Own {
+                let _ = writeln!(out, "PrivatePIDs=yes");
+            }
+        }
+        User::Root(case) => {
+            let _ = writeln!(out, "# As root (§12b): this unit {}.", case.because());
+            let _ = writeln!(out, "User=root");
+            let _ = writeln!(out, "Group=root");
+            match case.shares_processes() {
+                // Among the machine's processes, and why, where the build's
+                // audit reads it.
+                Some(why) => {
+                    let _ = writeln!(out, "{MACHINE_PIDS}={why}");
+                }
+                // Each process it runs the first of a PID namespace of its
+                // own (§12b): `kill(-1)` from root reaches every process of
+                // root's, the keyring and PID 1 among them.
+                None => {
+                    let _ = writeln!(out, "PrivatePIDs=yes");
+                }
+            }
+        }
+    }
+}
+
+/// What of the machine's `/run` and `/dev` `service` sees, where it sees
+/// less than the baseline leaves it.
+fn what_it_sees(out: &mut String, service: &Service) {
+    if let Some(shown) = &service.own_run {
+        let _ = writeln!(out, "TemporaryFileSystem=/run");
+        for path in shown {
+            let _ = writeln!(
+                out,
+                "BindReadOnlyPaths={}{}",
+                if path.needed { "" } else { "-" },
+                path.path
+            );
+        }
+    }
+    if service.dev == DevSeen::ReadOnly {
+        let _ = writeln!(out, "BindReadOnlyPaths=/dev");
+    }
 }
 
 /// How much of the machine a service of `kind` may use, as its unit says it.
@@ -1398,7 +1742,7 @@ fn limited(out: &mut String, limits: &Limits, kind: Kind) {
         let _ = writeln!(out, "LimitNOFILE={files}");
     }
     if limits.unswapped {
-        let _ = writeln!(out, "MemorySwapMax=0\nMemoryZSwapMax=0");
+        let _ = writeln!(out, "MemorySwapMax=0\nMemoryZSwapMax=0\nLimitCORE=0");
     }
 }
 
@@ -1466,6 +1810,13 @@ fn what_was_decided(out: &mut String, service: &Service) {
     if matches!(service.network, Network::None | Network::Unix) {
         let _ = writeln!(out, "PrivateNetwork=yes");
     }
+    // And no address at all, for one that opens no socket of IP's: said
+    // where systemd scores it, and held by the kernel for every socket the
+    // service opens itself. Not for one socket activation hands it, which
+    // the socket unit's own list governs (systemd.resource-control(5)).
+    if !service.network.reaches_ip() {
+        let _ = writeln!(out, "IPAddressDeny=any");
+    }
     let _ = writeln!(out, "RestrictAddressFamilies={}", families(service));
 
     // Sorted and deduplicated: a granted capability is reviewed, and the same
@@ -1500,6 +1851,19 @@ fn what_was_decided(out: &mut String, service: &Service) {
             .exception
             .is_some_and(|exception| exception.lifts(directive))
         {
+            continue;
+        }
+        if *directive == "ProtectProc" && sees_the_machine_s_processes(service) {
+            // hidepid= hides from a process every one whose capabilities it
+            // does not hold (ptrace's access check, proc(5)); a root case
+            // with none that reads the machine's processes by number would
+            // be shown none of the units that ask it. Its /proc is still
+            // the processes alone (ProcSubset=pid).
+            let _ = writeln!(
+                out,
+                "# ProtectProc= left out: it reads the machine's processes by number, \
+                 which hidepid= would hide from it."
+            );
             continue;
         }
         if *directive == "ProtectClock" && service.capabilities.contains(&Capability::WakeAlarm) {
@@ -1575,7 +1939,7 @@ fn what_was_decided(out: &mut String, service: &Service) {
 /// target that wants it -- what a step that runs no program says it writes
 /// (Q-106).
 pub(crate) fn written_by(service: &Service) -> Vec<Place> {
-    let file = format!("{}.service", service.name);
+    let file = file_of(service);
     std::iter::once(Place::path(format!("{DIRECTORY}/{file}")))
         .chain(
             service
@@ -1583,14 +1947,29 @@ pub(crate) fn written_by(service: &Service) -> Vec<Place> {
                 .iter()
                 .map(|target| Place::path(format!("{DIRECTORY}/{target}.wants/{file}"))),
         )
-        .chain(service.listening.iter().flat_map(|_| {
-            let socket = format!("{}.socket", service.name);
-            [
-                Place::path(format!("{DIRECTORY}/{socket}")),
-                Place::path(format!("{DIRECTORY}/sockets.target.wants/{socket}")),
-            ]
-        }))
+        .chain(
+            (service.listening.is_some() || service.accepting.is_some())
+                .then(|| {
+                    let socket = format!("{}.socket", service.name);
+                    [
+                        Place::path(format!("{DIRECTORY}/{socket}")),
+                        Place::path(format!("{DIRECTORY}/sockets.target.wants/{socket}")),
+                    ]
+                })
+                .into_iter()
+                .flatten(),
+        )
         .collect()
+}
+
+/// The file `service` is written in: a template's, `<name>@.service`, for
+/// one an instance of which serves each connection its socket accepts.
+fn file_of(service: &Service) -> String {
+    if service.accepting.is_some() {
+        format!("{}@.service", service.name)
+    } else {
+        format!("{}.service", service.name)
+    }
 }
 
 /// Where a package's own units live.
@@ -1609,978 +1988,40 @@ pub const OWN: &[&str] = &[
     "systemd-pstore.service",
 ];
 
-/// A daemon a package ships, and what it can live with (Q-091).
-///
-/// Every unit this project **writes** carries the baseline. One a package
-/// ships is the package's, and stays as it is (§12a) -- so the baseline is laid
-/// over it in a drop-in of this project's, which changes not what the daemon
-/// does but what it may do once something has talked it into doing something
-/// else. What it is granted on top -- the capabilities it keeps, where it
-/// writes, the devices it opens -- is a positive grant like a service's, and a
-/// baseline directive it cannot live under is lifted by name with the reason,
-/// like §15.6's exceptions: all of it written into the drop-in, a line each.
-#[derive(Debug, Clone, Copy)]
-pub struct Daemon<'a> {
-    /// The unit, as its package named it: `unbound.service`.
-    pub unit: &'a str,
-    /// Why it runs, and why each grant below: a line each, in the drop-in.
-    pub because: &'a [&'a str],
-    /// The socket families it opens: `AF_UNIX`, `AF_INET`, `AF_NETLINK` …
-    pub families: &'a [&'a str],
-    /// What it keeps of root's power, and nothing else.
-    pub capabilities: &'a [Capability],
-    /// Where it writes, beside what systemd makes for it.
-    pub writes: &'a [&'a str],
-    /// The directory under `/run` systemd makes for it, if it has one: kept
-    /// when the daemon stops, as the directory it made itself would be, so
-    /// that a restart finds what it left there.
-    pub runtime: Option<&'a str>,
-    /// The directory under `/var/lib` systemd makes for it and gives its
-    /// account, if it has one: where it keeps what outlives a restart -- and,
-    /// where a pool's dataset is mounted there, a boot.
-    pub state: Option<&'a str>,
-    /// The mode its package gives the directory its unit names in
-    /// `ConfigurationDirectory=`, where that is not systemd's 0755: told to
-    /// systemd, which otherwise says at every start that the two differ, and
-    /// leaves the package's as it is.
-    pub configuration_mode: Option<u32>,
-    /// The devices it opens, as `DeviceAllow=` takes them; none at all is
-    /// `PrivateDevices`, which is the usual answer.
-    pub devices: &'a [&'a str],
-    /// System calls beyond `@system-service` it makes, by group: `@clock`.
-    pub system_calls: &'a [&'a str],
-    /// Baseline directives it cannot live under, each with why.
-    pub lifted: &'a [(&'a str, &'a str)],
-}
-
-/// What in a daemon's description a drop-in cannot say as it was given, if
-/// anything: [`unsayable`]'s counterpart for [`harden`].
-fn unsayable_daemon(daemon: &Daemon<'_>) -> Option<String> {
-    if !daemon.unit.ends_with(".service")
-        || !daemon
-            .unit
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || b"-_.@".contains(&b))
-    {
-        return Some("not a service's name".to_owned());
-    }
-    if let Some(line) = daemon
-        .because
-        .iter()
-        .chain(daemon.lifted.iter().map(|(_, why)| why))
-        .find(|line| line.chars().any(char::is_control))
-    {
-        return Some(format!("{line:?} is not one line"));
-    }
-    // A list of paths is split at whitespace and resolves no escapes.
-    if let Some(path) = daemon.writes.iter().find(|path| {
-        !path.starts_with('/') || path.chars().any(|c| c.is_whitespace() || c.is_control())
-    }) {
-        return Some(format!("{path:?} is not a path a unit can list"));
-    }
-    if let Some(device) = daemon
-        .devices
-        .iter()
-        .find(|device| device.chars().any(char::is_control) || device.split(' ').count() != 2)
-    {
-        return Some(format!("{device:?} is not a device and its access"));
-    }
-    if let Some((directive, _)) = daemon
-        .lifted
-        .iter()
-        .find(|(directive, _)| !BASELINE.iter().any(|(baseline, _)| baseline == directive))
-    {
-        return Some(format!("{directive} is not the baseline's to lift"));
-    }
-    // A directory systemd makes is one name under its parent.
-    if let Some(name) = daemon.runtime.iter().chain(&daemon.state).find(|name| {
-        name.is_empty()
-            || !name
-                .bytes()
-                .all(|b| b.is_ascii_alphanumeric() || b"-_.".contains(&b))
-    }) {
-        return Some(format!("{name:?} is not a directory's name"));
-    }
-    if let Some(mode) = daemon.configuration_mode.filter(|mode| *mode > 0o7777) {
-        return Some(format!("{mode:o} is not a directory's mode"));
-    }
-    None
-}
-
-/// Lay the baseline over a daemon a package ships, in a drop-in.
-///
-/// Every list it writes starts with an empty assignment: systemd merges a
-/// drop-in's list with the unit's -- the capability sets by union -- so
-/// without the reset a package's wider grant would survive under this one.
-///
-/// # Errors
-///
-/// [`Error::Unsupported`] for a unit name that is not one, a reason that is
-/// not one line, a path or a device a unit cannot list, a mode no directory
-/// has, a mask no mode has or one `UMask` also lifted, or a lift of a
-/// directive the baseline does not have; [`Error::Tree`],
-/// naming the drop-in.
-pub fn harden(rootfs: &mut Rootfs, daemon: &Daemon<'_>) -> Result<(), Error> {
-    if let Some(problem) = unsayable_daemon(daemon) {
-        return Err(Error::Unsupported {
-            module: ID,
-            problem: format!("the hardening of {}: {problem}", daemon.unit),
-        });
-    }
-
-    let mut out = String::from("[Service]\n");
-    for line in daemon.because {
-        let _ = writeln!(out, "# {line}");
-    }
-    let _ = writeln!(
-        out,
-        "#\n# The unit is not atomos's -- a package's, or a generator's; this is the baseline\n\
-         # every unit of atomos's carries (§12), and what this daemon is granted on top of it."
-    );
-    for (directive, value) in BASELINE {
-        if daemon.lifted.iter().any(|(lifted, _)| lifted == directive) {
-            continue;
-        }
-        // The baseline's lists, reset like every other: the first system
-        // call filter systemd reads decides whether the list allows or denies,
-        // and a package's deny list read first would turn the baseline's
-        // allow list into calls taken back out of it.
-        if matches!(*directive, "SystemCallFilter" | "SystemCallArchitectures") {
-            let _ = writeln!(out, "{directive}=");
-        }
-        let _ = writeln!(out, "{directive}={value}");
-    }
-    for group in daemon.system_calls {
-        let _ = writeln!(out, "SystemCallFilter={group}");
-    }
-    let _ = writeln!(out, "RestrictAddressFamilies=");
-    let _ = writeln!(out, "RestrictAddressFamilies={}", daemon.families.join(" "));
-    let mut capabilities = daemon.capabilities.to_vec();
-    capabilities.sort_unstable();
-    capabilities.dedup();
-    let kept: Vec<&str> = capabilities.iter().map(|c| c.directive()).collect();
-    let _ = writeln!(out, "CapabilityBoundingSet=");
-    let _ = writeln!(out, "CapabilityBoundingSet={}", kept.join(" "));
-    let _ = writeln!(out, "ReadWritePaths=");
-    if !daemon.writes.is_empty() {
-        let _ = writeln!(out, "ReadWritePaths={}", daemon.writes.join(" "));
-    }
-    // Under the baseline's closed policy.
-    let _ = writeln!(out, "DeviceAllow=");
-    if daemon.devices.is_empty() {
-        // Nothing a daemon of a package's touches is a device of the machine's.
-        let _ = writeln!(out, "PrivateDevices=yes");
-    }
-    for device in daemon.devices {
-        let _ = writeln!(out, "DeviceAllow={device}");
-    }
-    if let Some(runtime) = daemon.runtime {
-        let _ = writeln!(out, "RuntimeDirectory={runtime}");
-        let _ = writeln!(out, "RuntimeDirectoryPreserve=yes");
-    }
-    if let Some(state) = daemon.state {
-        let _ = writeln!(out, "StateDirectory={state}");
-    }
-    if let Some(mode) = daemon.configuration_mode {
-        let _ = writeln!(out, "ConfigurationDirectoryMode={mode:04o}");
-    }
-    for (directive, why) in daemon.lifted {
-        let _ = writeln!(
-            out,
-            "# Lifted from the baseline: {directive}, because {why}."
-        );
-    }
-
-    systemfile::install(
-        rootfs,
-        &SystemFile {
-            path: format!("{DIRECTORY}/{}.d/{HARDENING_DROP_IN}", daemon.unit),
-            contents: out,
-            because: format!("the hardening of {} (Q-091)", daemon.unit),
-        },
-    )
-}
-
 /// A refusal from the tree, as this module says it: with what it was doing,
 /// which names the unit.
 fn doing(what: String) -> impl FnOnce(atomos_modulekit::rootfs::Error) -> Error {
     move |source| Error::tree(ID, what, source)
 }
 
-/// Enable a unit the image already has.
-///
-/// For the services that come with a package: the unit is the package's and
-/// nothing here writes it, but whether it starts is this project's business.
-/// Debian leaves that to a preset that runs when the package is installed;
-/// an image built rather than installed decides it here, where it is visible.
-///
-/// # Errors
-///
-/// [`Error::Tree`] naming the link.
-pub fn enable(rootfs: &mut Rootfs, unit: &str, target: &str) -> Result<(), Error> {
-    // Absolute, unlike the link to a unit we wrote ourselves: this one points
-    // out of `/etc` into what the package installed, and the two halves are
-    // not in the same directory to be relative about.
-    let link = format!("{DIRECTORY}/{target}.wants/{unit}");
-    rootfs
-        .link(&link, &format!("{PACKAGED}/{unit}"))
-        .map_err(doing(format!("enabling {unit} for {target}")))
-}
-
-/// Make a unit the image already has a check of the boot's assessment
-/// (Q-383, decision 0078): `boot-complete.target` requires it, as
-/// `systemctl add-requires boot-complete.target <unit>` makes it, and is
-/// ordered after it by a drop-in of the unit's own,
-/// [`BOOT_CHECK`]. A target is ordered after what it requires by the
-/// unit's default dependencies alone, which a unit of
-/// `DefaultDependencies=no` -- `nftables.service` -- does not have: the
-/// target, and with it the version marked good, would otherwise be reached
-/// before the check finished, or failed. The same drop-in restarts the unit
-/// without passing through the failed state (`RestartMode=direct`): a
-/// failure a restart mends fails neither the target's start nor the unit,
-/// and the unit fails -- the version on trial falling back at once, as the
-/// updater has a failed check do -- only once it restarts no more. Where
-/// the package's unit restarts by itself, its own `Restart=` and limits
-/// hold; where it does not -- `nftables.service`, chrony's -- the drop-in
-/// gives it [`CHECK_RESTARTS`]: a check is a unit a passing fault -- a link
-/// down a moment, the TPM silent -- must not fail for good on the first
-/// try, as that costs a version its trial.
-///
-/// For the units a machine's role cannot do without, each said by the module
-/// that runs it, where it enables it -- the updates module's page lists them.
-/// A version on trial whose such unit fails to start does not reach the
-/// target, is never marked good by `systemd-bless-boot`, and falls back. On
-/// an ordinary start of a version marked good, nothing pulls the target in,
-/// and the unit failing is a unit failed: an alert, never a fallback.
-///
-/// # Errors
-///
-/// [`Error::Tree`] naming the link or the drop-in.
-pub fn boot_critical(rootfs: &mut Rootfs, unit: &str) -> Result<(), Error> {
-    // The unit where it is: one of this project's, installed before, or the
-    // package's.
-    let own = format!("{DIRECTORY}/{unit}");
-    let file = if rootfs.exists(&own) {
-        own
-    } else {
-        format!("{PACKAGED}/{unit}")
-    };
-    rootfs
-        .link(
-            &format!("{DIRECTORY}/boot-complete.target.requires/{unit}"),
-            &file,
-        )
-        .map_err(doing(format!(
-            "making {unit} a check boot-complete.target waits for"
-        )))?;
-    let restarts = rootfs
-        .read(&file)
-        .is_some_and(|text| restarts_by_itself(&String::from_utf8_lossy(text)));
-    let [limits, restart] = if restarts { ["", ""] } else { CHECK_RESTARTS };
-    systemfile::install(
-        rootfs,
-        &SystemFile {
-            path: format!("{DIRECTORY}/{unit}.d/{BOOT_CHECK}"),
-            contents: format!(
-                "[Unit]\nBefore=boot-complete.target\n{limits}\n[Service]\n{restart}\
-                 RestartMode=direct\n"
-            ),
-            because: format!("{unit}, a check boot-complete.target is ordered after"),
-        },
-    )
-}
-
-/// What [`boot_critical`] writes for `unit`: the link that makes
-/// `boot-complete.target` require it, and its drop-in -- what a step that
-/// makes a check says it writes.
-#[must_use]
-pub fn made_a_boot_check(unit: &str) -> Vec<Place> {
-    vec![
-        Place::path(format!("{DIRECTORY}/boot-complete.target.requires/{unit}")),
-        Place::path(format!("{DIRECTORY}/{unit}.d/{BOOT_CHECK}")),
-    ]
-}
-
-/// The drop-in [`boot_critical`] orders a check before `boot-complete.target`
-/// by.
-pub const BOOT_CHECK: &str = "10-atomos-boot-check.conf";
-
-/// What [`BOOT_CHECK`] gives a check whose package's unit does not restart
-/// by itself, under `[Unit]` and under `[Service]`: three starts a minute,
-/// five seconds apart -- a fault that passes within ten seconds passes the
-/// check, and one that does not fails it within a quarter of a minute, the
-/// version on trial falling back at once. `on-failure` is what a oneshot
-/// unit -- `nftables.service` -- may restart on.
-pub const CHECK_RESTARTS: [&str; 2] = [
-    "StartLimitIntervalSec=1min\nStartLimitBurst=3\n",
-    "Restart=on-failure\nRestartSec=5s\n",
-];
-
-/// Whether the unit file `text` restarts the unit by itself: its last
-/// `Restart=` one other than `no` -- systemd's default where it says none.
-fn restarts_by_itself(text: &str) -> bool {
-    text.lines()
-        .rev()
-        .find_map(|line| line.trim().strip_prefix("Restart="))
-        .is_some_and(|restart| !matches!(restart.trim(), "" | "no"))
-}
-
-/// Give a unit the image already has another name it is started by: an
-/// alias, as a unit's `Alias=` asks `systemctl enable` for -- above all the
-/// name the bus starts a service by, `dbus-org.freedesktop.nm-dispatcher.service`.
-///
-/// For the services that come with a package, like [`enable`]: the package
-/// facility takes back the alias a package's script made, and a module that
-/// runs the service makes it itself (Q-398).
-///
-/// # Errors
-///
-/// [`Error::Tree`] naming the alias.
-pub fn alias(rootfs: &mut Rootfs, unit: &str, alias: &str) -> Result<(), Error> {
-    rootfs
-        .link(
-            &format!("{DIRECTORY}/{alias}"),
-            &format!("{PACKAGED}/{unit}"),
-        )
-        .map_err(doing(format!("naming {unit} {alias}")))
-}
-
-/// Stop a unit the image already has from starting.
-///
-/// The other half of [`enable`], and for the same reason: Debian's own presets
-/// enable a great deal that a machine built rather than installed has no use
-/// for, and an image should start what its configuration asks for and nothing
-/// else. What `systemctl disable` does is remove the link, and so does this.
-///
-/// Answers whether there was one, because a caller that undoes somebody else's
-/// decision is usually worth a word in the build log — and because a unit that
-/// was never enabled is not an error.
-///
-/// # Errors
-///
-/// [`Error::Tree`] naming the link.
-pub fn disable(rootfs: &mut Rootfs, unit: &str, target: &str) -> Result<bool, Error> {
-    let link = format!("{DIRECTORY}/{target}.wants/{unit}");
-    if !rootfs.exists(&link) {
-        return Ok(false);
-    }
-    take_back(rootfs, &link, format!("disabling {unit} for {target}")).map(|()| true)
-}
-
-/// Take back one link that enables a unit, in whichever target's directory
-/// it is: what `systemctl disable` removes, for a caller that found the link
-/// itself -- one an install made, say. `doing_what` says what for.
-///
-/// # Errors
-///
-/// [`Error::Tree`] saying what it was doing.
-pub fn take_back(rootfs: &mut Rootfs, link: &str, doing_what: String) -> Result<(), Error> {
-    rootfs.remove(link).map(|_| ()).map_err(doing(doing_what))
-}
-
-/// What a unit the image already has asks before it starts, said over again
-/// by this image.
-///
-/// A drop-in can add a condition but cannot take one away, except by
-/// resetting the lot: an empty `Condition…=` line clears every condition the
-/// unit had, of every kind. So a caller states the whole set the unit is to
-/// ask from then on, and the reset is written for it -- a condition the package
-/// had and the caller did not repeat is gone because the caller left it out,
-/// never because of which kind happened to be reset.
+/// What writing into a directory systemd reads units from takes
+/// ([`systemfile::install_unit`]), and what only this module can make: its
+/// one field is private here. A unit in an image is a record of this module's
+/// rendered, or it is not written at all.
 #[derive(Debug, Clone, Copy)]
-pub struct Conditions<'a> {
-    /// The unit, as its package named it: `sshd-keygen.service`.
-    pub unit: &'a str,
-    /// Why, written into the drop-in above the conditions, a line each.
-    pub because: &'a [&'a str],
-    /// Every condition the unit asks once the drop-in is read:
-    /// `("ConditionPathExists", "!/etc/ssh/ssh_host_ed25519_key")`.
-    pub asked: &'a [(&'a str, &'a str)],
+pub(crate) struct Builder(());
+
+/// Write `file` -- a unit, or a drop-in, rendered here -- with the header that
+/// says why: the one way any unit text reaches the image, and noted as the
+/// builder's ([`placed_by_the_builder`]).
+fn write_unit(rootfs: &mut Rootfs, file: &SystemFile) -> Result<(), Error> {
+    systemfile::install_unit(rootfs, file, Builder(()))?;
+    record::note(rootfs, &file.path);
+    Ok(())
 }
 
-/// Lay [`Conditions`] over a unit the image already has, in a drop-in of this
-/// project's own.
-///
-/// # Errors
-///
-/// [`Error::Unsupported`] for a unit name that is not one, a directive that
-/// is not a condition, and a value or a reason a unit file cannot hold as it
-/// was given; [`Error::Tree`], naming the drop-in.
-pub fn condition(rootfs: &mut Rootfs, conditions: &Conditions<'_>) -> Result<(), Error> {
-    let Conditions {
-        unit,
-        because,
-        asked,
-    } = *conditions;
-    let refused = |problem: String| Error::Unsupported {
-        module: ID,
-        problem: format!("the conditions of {unit}: {problem}"),
-    };
-    // The name becomes a directory: a unit's characters and its type, nothing
-    // that leaves the directory it is put in.
-    if !unit.contains('.')
-        || unit.starts_with('.')
-        || !unit
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || b":-_.@\\".contains(&b))
-    {
-        return Err(refused("not a unit's name".to_owned()));
-    }
-    if let Some(line) = because
-        .iter()
-        .find(|line| line.chars().any(char::is_control))
-    {
-        return Err(refused(format!("{line:?} is not one line")));
-    }
-
-    let mut out = String::from("[Unit]\n");
-    for line in because {
-        let _ = writeln!(out, "#{}{line}", if line.is_empty() { "" } else { " " });
-    }
-    out.push_str(
-        "#\n\
-         # An empty condition resets every condition the unit had, of every kind;\n\
-         # each one it is to ask is written again after it.\n\
-         ConditionPathExists=\n",
-    );
-    for (directive, value) in asked {
-        if !is_condition(directive) {
-            return Err(refused(format!("{directive} is not a condition")));
-        }
-        if !sayable_value(value) {
-            return Err(refused(format!(
-                "{directive}={value:?} cannot be written as it is"
-            )));
-        }
-        let _ = writeln!(out, "{directive}={}", value.replace('%', "%%"));
-    }
-
-    systemfile::install(
-        rootfs,
-        &SystemFile {
-            path: format!("{DIRECTORY}/{unit}.d/10-atomos.conf"),
-            contents: out,
-            because: format!("the conditions of {unit}"),
-        },
-    )
-}
-
-/// What this image changes of a unit a package ships, beside its conditions
-/// ([`Conditions`]): what systemd calls it, what it needs, is bound to and
-/// starts after, what runs before its command, the command it runs, what
-/// runs once that has or once it reloaded, and the credentials
-/// systemd gives it as it starts — in a drop-in of this project's own, the package's unit as it
-/// was shipped (§12a).
-///
-/// A closed set of directives rather than lines a caller writes: the words of
-/// a command are escaped as a service's are, and nothing here can lift the
-/// unit's confinement — that is [`harden`]'s, which only adds to it.
-#[derive(Debug, Clone, Copy)]
-pub struct Changed<'a> {
-    /// The unit, as its package named it: `sshd-keygen.service`.
-    pub unit: &'a str,
-    /// The drop-in, without `.conf`: `20-atomos-ed25519`. Read after the
-    /// conditions' `10-atomos` and before the hardening's `90-atomos-hardening`.
-    pub name: &'a str,
-    /// Why, written into the drop-in, a line each.
-    pub because: &'a [&'a str],
-    /// What systemd says the unit is, on the console and in the journal, in
-    /// place of the package's words.
-    pub description: Option<&'a str>,
-    /// Units it cannot run without: started with it, and when one of them
-    /// fails to start or is stopped, it is not started or is stopped too --
-    /// which takes `after` naming them as well, or the two start side by side.
-    pub requires: &'a [&'a str],
-    /// Units it starts after, beside the package's.
-    pub after: &'a [&'a str],
-    /// Units it runs while they run, and no longer (`BindsTo=`): stopped
-    /// when one stops for whatever reason -- a crash among them -- where
-    /// [`Changed::requires`] follows a stop that was asked for alone; with
-    /// `after` naming them, it does not start until they have.
-    pub bound_to: &'a [&'a str],
-    /// Units it would like started with it, and does not need (`Wants=`).
-    pub wants: &'a [&'a str],
-    /// Units whose stop and restart it follows (`PartOf=`): stopped when one
-    /// is stopped, started again when one is -- and nothing else of theirs.
-    pub part_of: &'a [&'a str],
-    /// What runs before the command, in order, each word by word
-    /// (`ExecStartPre=`): each runs to completion, and one that fails fails
-    /// the start -- the command never runs.
-    pub start_before: &'a [&'a [&'a str]],
-    /// The command that replaces the package's, word by word: the program by
-    /// its absolute path. Empty keeps the package's.
-    pub start: &'a [&'a str],
-    /// What runs once the command has, in order, each word by word.
-    pub then: &'a [&'a [&'a str]],
-    /// What systemd reads into the unit's own credential directory as it
-    /// starts it: the credential's name, and where it is read from — a file,
-    /// or a socket that answers with it.
-    pub credentials: &'a [(&'a str, &'a str)],
-    /// What its processes find in their environment beside what systemd sets
-    /// for them: a variable's name, and its value -- one word, never a
-    /// secret, which a credential is for.
-    pub environment: &'a [(&'a str, &'a str)],
-    /// The groups its processes are in beside their account's own, by name:
-    /// a socket another daemon opens to its group alone, which this one
-    /// speaks to -- Kea's names to Unbound's control socket.
-    pub groups: &'a [&'a str],
-    /// What runs once its reload has, in order, each word by word, after
-    /// the package's own: a reload of nftables' ruleset, which empties the
-    /// firewall's sets, has them filled again.
-    pub reloaded: &'a [&'a [&'a str]],
-}
-
-/// Whether `unit` is a unit's name as systemd spells one.
-fn unit_name(unit: &str) -> bool {
-    unit.contains('.')
-        && !unit.starts_with('.')
-        && unit
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || b":-_.@\\".contains(&b))
-}
-
-/// What a drop-in of this project's over `unit` cannot say as it was given:
-/// the unit's name, the drop-in's, and the lines said about it, each one
-/// line.
-fn unsayable_drop_in<'a>(
-    unit: &str,
-    name: &str,
-    lines: impl IntoIterator<Item = &'a &'a str>,
-) -> Option<String> {
-    if !unit_name(unit) {
-        return Some("not a unit's name".to_owned());
-    }
-    if name.is_empty()
-        || !name
-            .bytes()
-            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
-    {
-        return Some(format!(
-            "{name:?} is not a drop-in's name: lower-case letters, digits and `-`"
-        ));
-    }
-    lines
-        .into_iter()
-        .find(|line| line.chars().any(char::is_control) || line.ends_with('\\'))
-        .map(|line| format!("{line:?} is not one line"))
-}
-
-/// What a [`Changed`] cannot say as it was given, if anything.
-fn unsayable_change(changed: &Changed<'_>) -> Option<String> {
-    if let Some(problem) = unsayable_drop_in(
-        changed.unit,
-        changed.name,
-        changed.because.iter().chain(changed.description.iter()),
-    ) {
-        return Some(problem);
-    }
-    if let Some(unit) = changed
-        .requires
-        .iter()
-        .chain(changed.after)
-        .chain(changed.bound_to)
-        .chain(changed.wants)
-        .chain(changed.part_of)
-        .find(|unit| !unit_name(unit))
-    {
-        return Some(format!("{unit:?} is not a unit's name"));
-    }
-    let commands = std::iter::once(changed.start)
-        .filter(|start| !start.is_empty())
-        .chain(changed.start_before.iter().copied())
-        .chain(changed.then.iter().copied())
-        .chain(changed.reloaded.iter().copied());
-    for command in commands {
-        match command.first() {
-            Some(program) if program.starts_with('/') => {}
-            _ => return Some(format!("{command:?} does not name its program by its path")),
-        }
-        if let Some(word) = command.iter().find(|word| word.contains('\0')) {
-            return Some(format!(
-                "the command word {word:?} holds a NUL byte, where a program's argument ends"
-            ));
-        }
-    }
-    if let Some((name, value)) = changed.environment.iter().find(|(name, value)| {
-        !variable_name(name)
-            || value.is_empty()
-            || value
-                .chars()
-                .any(|c| c.is_whitespace() || c.is_control() || "\"'\\$%".contains(c))
-    }) {
-        return Some(format!(
-            "the environment's {name:?}={value:?} cannot be written: a name of letters, digits \
-             and underscores, and a value of one word without quotes, a backslash, `$` or `%`"
-        ));
-    }
-    if let Some(group) = changed.groups.iter().find(|group| !group_name(group)) {
-        return Some(format!(
-            "the group {group:?} is not a group's name: a lower-case letter or `_` first, then \
-             lower-case letters, digits, `_` and `-`"
-        ));
-    }
-    unloadable(changed.credentials.iter().copied())
-}
-
-/// Whether `name` is a group's name as Debian's `adduser` makes one.
-fn group_name(name: &str) -> bool {
-    name.chars()
-        .next()
-        .is_some_and(|first| first.is_ascii_lowercase() || first == '_')
-        && name
-            .chars()
-            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_' || c == '-')
-}
-
-/// Whether `name` is a variable's name a unit's `Environment=` can set.
-fn variable_name(name: &str) -> bool {
-    name.chars()
-        .next()
-        .is_some_and(|first| first.is_ascii_alphabetic() || first == '_')
-        && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
-}
-
-/// What a `LoadCredential=` line cannot say, of the credentials given: a
-/// credential's name is printable without a slash or a colon, and it is read
-/// from an absolute path.
-fn unloadable<'a>(mut credentials: impl Iterator<Item = (&'a str, &'a str)>) -> Option<String> {
-    let (name, source) = credentials.find(|(name, source)| {
-        name.is_empty()
-            || *name == "."
-            || *name == ".."
-            || !name
-                .bytes()
-                .all(|b| b.is_ascii_graphic() && b != b'/' && b != b':')
-            || !source.starts_with('/')
-            || source.chars().any(|c| c.is_whitespace() || c.is_control())
-    })?;
-    Some(format!(
-        "the credential {name:?} from {source:?} cannot be written: a credential's name is \
-         printable without a slash or a colon, and it is read from an absolute path"
-    ))
-}
-
-/// The drop-in [`upheld`] writes.
-pub const UPHOLDS: &str = "10-atomos-upholds.conf";
-
-/// What [`upheld`] writes for the unit `by`: what a step that has a unit
-/// upheld says it writes.
-#[must_use]
-pub fn upholding(by: &str) -> Place {
-    Place::path(format!("{DIRECTORY}/{by}.d/{UPHOLDS}"))
-}
-
-/// The drop-in by which the unit `by` upholds `unit` (`Upholds=`): while
-/// `by` is active, systemd starts `unit` whenever it finds it inactive or
-/// failed, with no job queued for it -- for a device's unit, at every
-/// appearance of the device, and again once a stop its going queued has
-/// run, should it have come back before. Its own drop-in, [`UPHOLDS`], so
-/// that nothing else of `by` is touched.
-///
-/// # Errors
-///
-/// [`Error::Unsupported`] for a name that is no unit's or a reason that is
-/// not one line; [`Error::Tree`], naming the drop-in.
-pub fn upheld(rootfs: &mut Rootfs, by: &str, unit: &str, because: &str) -> Result<(), Error> {
-    if !unit_name(by) || !unit_name(unit) || because.contains(['\n', '\r']) {
-        return Err(Error::Unsupported {
-            module: ID,
-            problem: format!(
-                "the upholding of {unit:?} by {by:?}: each a unit's name as systemd spells one, \
-                 and why on one line"
-            ),
-        });
-    }
-    systemfile::install(
-        rootfs,
-        &SystemFile {
-            path: format!("{DIRECTORY}/{by}.d/{UPHOLDS}"),
-            contents: format!("[Unit]\nUpholds={unit}\n"),
-            because: because.to_owned(),
-        },
-    )
-}
-
-/// Lay a [`Changed`] over a unit the image already has, in a drop-in of this
-/// project's own.
-///
-/// A command is replaced by resetting the package's first: an empty
-/// `ExecStart=` and then this one, since a drop-in's commands are otherwise
-/// added to the unit's.
-///
-/// # Errors
-///
-/// [`Error::Unsupported`] for a unit or drop-in name that is not one, a line
-/// that is not one line, a program not named by its path, a word holding a
-/// NUL byte, or a credential that cannot be written; [`Error::Tree`], naming
-/// the drop-in.
-pub fn change(rootfs: &mut Rootfs, changed: &Changed<'_>) -> Result<(), Error> {
-    if let Some(problem) = unsayable_change(changed) {
-        return Err(Error::Unsupported {
-            module: ID,
-            problem: format!("the change of {}: {problem}", changed.unit),
-        });
-    }
-    let command = |argv: &[&str]| {
-        command_line(
-            &argv
-                .iter()
-                .map(|word| (*word).to_owned())
-                .collect::<Vec<_>>(),
-        )
-    };
-
-    let mut out = String::new();
-    for line in changed.because {
-        let _ = writeln!(out, "#{}{line}", if line.is_empty() { "" } else { " " });
-    }
-    if changed.description.is_some()
-        || !changed.requires.is_empty()
-        || !changed.after.is_empty()
-        || !changed.bound_to.is_empty()
-        || !changed.wants.is_empty()
-        || !changed.part_of.is_empty()
-    {
-        out.push_str("[Unit]\n");
-        if let Some(description) = changed.description {
-            let _ = writeln!(out, "Description={}", description.replace('%', "%%"));
-        }
-        if !changed.requires.is_empty() {
-            let _ = writeln!(out, "Requires={}", changed.requires.join(" "));
-        }
-        if !changed.bound_to.is_empty() {
-            let _ = writeln!(out, "BindsTo={}", changed.bound_to.join(" "));
-        }
-        if !changed.part_of.is_empty() {
-            let _ = writeln!(out, "PartOf={}", changed.part_of.join(" "));
-        }
-        if !changed.wants.is_empty() {
-            let _ = writeln!(out, "Wants={}", changed.wants.join(" "));
-        }
-        if !changed.after.is_empty() {
-            let _ = writeln!(out, "After={}", changed.after.join(" "));
-        }
-    }
-    if !changed.start.is_empty()
-        || !changed.start_before.is_empty()
-        || !changed.then.is_empty()
-        || !changed.credentials.is_empty()
-        || !changed.environment.is_empty()
-        || !changed.groups.is_empty()
-        || !changed.reloaded.is_empty()
-    {
-        out.push_str("[Service]\n");
-        for before in changed.start_before {
-            let _ = writeln!(out, "ExecStartPre={}", command(before));
-        }
-        if !changed.start.is_empty() {
-            out.push_str("ExecStart=\n");
-            let _ = writeln!(out, "ExecStart={}", command(changed.start));
-        }
-        for then in changed.then {
-            let _ = writeln!(out, "ExecStartPost={}", command(then));
-        }
-        for (name, source) in changed.credentials {
-            let _ = writeln!(out, "LoadCredential={name}:{}", source.replace('%', "%%"));
-        }
-        for (name, value) in changed.environment {
-            let _ = writeln!(out, "Environment={name}={value}");
-        }
-        if !changed.groups.is_empty() {
-            let _ = writeln!(out, "SupplementaryGroups={}", changed.groups.join(" "));
-        }
-        for reloaded in changed.reloaded {
-            let _ = writeln!(out, "ExecReload={}", command(reloaded));
-        }
-    }
-
-    systemfile::install(
-        rootfs,
-        &SystemFile {
-            path: format!("{DIRECTORY}/{}.d/{}.conf", changed.unit, changed.name),
-            contents: out,
-            because: format!("what this image changes of {}", changed.unit),
-        },
-    )
-}
-
-/// What everything in a slice, a scope or a service may hold of the
-/// machine's memory together, and what of it is kept for it, laid over it
-/// in a drop-in of this project's own (Q-229).
-///
-/// Shares of the memory the machine has, as systemd reads `25%`: an image is
-/// built before anybody knows the machine it will run on. What is kept for
-/// one service may be a size instead: what it runs in does not grow with
-/// the machine.
-#[derive(Debug, Clone, Copy)]
-pub struct Bounded<'a> {
-    /// The slice, `user.slice`, the scope or the service -- by its name's
-    /// start for every unit that starts so, `session-.scope`,
-    /// `user-.slice`, or a template's for each of its instances,
-    /// `getty@.service`.
-    pub unit: &'a str,
-    /// The drop-in, without `.conf`: `20-atomos-logins`.
-    pub name: &'a str,
-    /// Why, written into the drop-in, a line each.
-    pub because: &'a [&'a str],
-    /// The most of the machine's memory everything in it may hold, a whole
-    /// percentage of it (`MemoryMax=`): what its processes have, and what
-    /// they wrote to a file in memory. `None` for no bound of its own.
-    pub limit: Option<u8>,
-    /// The most of it that may be in swap, a whole percentage of the
-    /// memory (`MemorySwapMax=`), `0` for none: swap in memory is memory
-    /// too -- compressed, but no smaller when what was written does not
-    /// compress -- and the kernel counts it apart from the unit's memory.
-    /// `None` for no bound of its own.
-    pub swap_limit: Option<u8>,
-    /// What of its memory is kept for it, `None` for nothing.
-    pub protection: Option<Protection>,
-}
-
-/// What of a unit's memory the kernel keeps for it when the machine is
-/// short of memory: as the kernel's own documentation names the two
-/// (`Documentation/admin-guide/cgroup-v2.rst`), and both only up to what the
-/// unit holds.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Protection {
-    /// Not reclaimed from it while it holds no more, `MemoryMin=`
-    /// (`memory.min`): what must not be taken even if nothing else is left.
-    Hard(Amount),
-    /// Reclaimed from it only once nothing unprotected is left elsewhere,
-    /// `MemoryLow=` (`memory.low`).
-    BestEffort(Amount),
-}
-
-/// How much of the memory a [`Protection`] keeps.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Amount {
-    /// A whole percentage of the machine's memory: `30%`.
-    Share(u8),
-    /// A size, in mebibytes: `16M`, for what does not grow with the
-    /// machine.
-    Mebibytes(u32),
-}
-
-impl Protection {
-    /// The setting and how much it keeps.
-    fn written(self) -> (&'static str, Amount) {
-        match self {
-            Self::Hard(amount) => ("MemoryMin", amount),
-            Self::BestEffort(amount) => ("MemoryLow", amount),
-        }
-    }
-}
-
-impl std::fmt::Display for Amount {
-    fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            Self::Share(share) => write!(out, "{share}%"),
-            Self::Mebibytes(size) => write!(out, "{size}M"),
-        }
-    }
-}
-
-/// Lay a [`Bounded`] over a slice, a scope or a service.
-///
-/// # Errors
-///
-/// [`Error::Unsupported`] for a unit or drop-in name that is not one, a unit
-/// that is no slice, scope or service, a line that is not one line, a bound
-/// that says nothing, a limit or protection that is none or more than all of
-/// the memory, a swap limit of more than all of it, or a share kept above
-/// the limit; [`Error::Tree`], naming the drop-in.
-pub fn bound(rootfs: &mut Rootfs, bounded: &Bounded<'_>) -> Result<(), Error> {
-    // The unit's kind as systemd reads it, after its last dot, which is
-    // spelled one way only; its section is named for it.
-    let section = match bounded.unit.rsplit_once('.').map(|(_, kind)| kind) {
-        Some("slice") => Some("Slice"),
-        Some("scope") => Some("Scope"),
-        Some("service") => Some("Service"),
-        _ => None,
-    };
-    let protected = bounded.protection.map(Protection::written);
-    let problem = unsayable_drop_in(bounded.unit, bounded.name, bounded.because)
-        .or_else(|| {
-            section
-                .is_none()
-                .then(|| "no slice, scope or service".to_owned())
-        })
-        .or_else(|| unbounded(bounded, protected));
-    let (Some(section), None) = (section, problem.as_ref()) else {
-        return Err(Error::Unsupported {
-            module: ID,
-            problem: format!(
-                "the bounds of {}: {}",
-                bounded.unit,
-                problem.unwrap_or_default()
-            ),
-        });
-    };
-    let mut out = String::new();
-    for line in bounded.because {
-        let _ = writeln!(out, "#{}{line}", if line.is_empty() { "" } else { " " });
-    }
-    let _ = writeln!(out, "[{section}]");
-    if let Some(limit) = bounded.limit {
-        let _ = writeln!(out, "MemoryMax={limit}%");
-    }
-    match bounded.swap_limit {
-        Some(0) => out.push_str("MemorySwapMax=0\n"),
-        Some(share) => {
-            let _ = writeln!(out, "MemorySwapMax={share}%");
-        }
-        None => {}
-    }
-    if let Some((setting, amount)) = protected {
-        let _ = writeln!(out, "{setting}={amount}");
-    }
-    systemfile::install(
-        rootfs,
-        &SystemFile {
-            path: format!("{DIRECTORY}/{}.d/{}.conf", bounded.unit, bounded.name),
-            contents: out,
-            because: if bounded.limit.is_none() && bounded.swap_limit.is_none() {
-                format!(
-                    "what of the memory is kept for everything in {}",
-                    bounded.unit
-                )
-            } else {
-                format!("what everything in {} holds of the memory", bounded.unit)
-            },
-        },
-    )
-}
-
-/// What makes a [`Bounded`] one no drop-in can say: nothing bounded or kept,
-/// a share outside what memory is, or more kept than may be held.
-fn unbounded(bounded: &Bounded<'_>, protected: Option<(&str, Amount)>) -> Option<String> {
-    let none_of_it = |setting: &str, share: u8| {
-        (!(1..=100).contains(&share))
-            .then(|| format!("{setting}={share}% is not a share of memory anything can run in"))
-    };
-    if bounded.limit.is_none() && bounded.swap_limit.is_none() && protected.is_none() {
-        return Some("a bound that bounds nothing and keeps nothing".to_owned());
-    }
-    bounded
-        .limit
-        .and_then(|limit| none_of_it("MemoryMax", limit))
-        .or_else(|| {
-            bounded
-                .swap_limit
-                .filter(|share| *share > 100)
-                .map(|share| format!("MemorySwapMax={share}% is more than all of the memory"))
-        })
-        .or_else(|| match protected {
-            Some((setting, Amount::Share(share))) => none_of_it(setting, share),
-            Some((setting, Amount::Mebibytes(0))) => Some(format!("{setting}=0M keeps nothing")),
-            _ => None,
-        })
-        .or_else(|| match (protected, bounded.limit) {
-            (Some((setting, Amount::Share(kept))), Some(limit)) if kept > limit => Some(format!(
-                "{setting}={kept}% keeps more than MemoryMax={limit}% lets it hold"
-            )),
-            _ => None,
-        })
+/// Make the link `link` to `target` in a directory systemd reads units
+/// from -- one that enables a unit, or names a check's -- and note it as
+/// the builder's ([`placed_by_the_builder`]): the one way this module links
+/// a unit.
+fn link_unit(
+    rootfs: &mut Rootfs,
+    link: &str,
+    target: &str,
+) -> Result<(), atomos_modulekit::rootfs::Error> {
+    rootfs.link(link, target)?;
+    record::note(rootfs, link);
+    Ok(())
 }
 
 /// Write a service's unit and enable it.
@@ -2604,9 +2045,9 @@ pub fn install(rootfs: &mut Rootfs, service: &Service) -> Result<(), Error> {
             problem: format!("the {} service: {problem}", service.name),
         });
     }
-    let file = format!("{}.service", service.name);
+    let file = file_of(service);
 
-    systemfile::install(
+    write_unit(
         rootfs,
         &SystemFile {
             path: format!("{DIRECTORY}/{file}"),
@@ -2619,28 +2060,38 @@ pub fn install(rootfs: &mut Rootfs, service: &Service) -> Result<(), Error> {
         // A relative link, so it still points at the unit when the tree is
         // mounted somewhere other than `/`, which during a build it always is.
         let link = format!("{DIRECTORY}/{target}.wants/{file}");
-        rootfs
-            .link(&link, &format!("../{file}"))
+        link_unit(rootfs, &link, &format!("../{file}"))
             .map_err(doing(format!("enabling {file} for {target}")))?;
     }
-    if let Some(listening) = &service.listening {
+    let socket_unit = match (&service.listening, &service.accepting) {
+        (Some(listening), _) => Some(socket_unit(service, listening)),
+        (None, Some(accepting)) => Some(accepting.unit(&service.description)),
+        (None, None) => None,
+    };
+    if let Some(contents) = socket_unit {
         let socket = format!("{}.socket", service.name);
-        systemfile::install(
+        write_unit(
             rootfs,
             &SystemFile {
                 path: format!("{DIRECTORY}/{socket}"),
-                contents: socket_unit(service, listening),
+                contents,
                 because: format!("the socket of the {} service", service.name),
             },
         )?;
-        rootfs
-            .link(
-                &format!("{DIRECTORY}/sockets.target.wants/{socket}"),
-                &format!("../{socket}"),
-            )
-            .map_err(doing(format!("enabling {socket} for sockets.target")))?;
+        link_unit(
+            rootfs,
+            &format!("{DIRECTORY}/sockets.target.wants/{socket}"),
+            &format!("../{socket}"),
+        )
+        .map_err(doing(format!("enabling {socket} for sockets.target")))?;
     }
     Ok(())
+}
+
+/// Whether `service` is one of root's cases that runs among the machine's
+/// processes and reads them by number ([`Root::shares_processes`]).
+fn sees_the_machine_s_processes(service: &Service) -> bool {
+    matches!(service.user, User::Root(case) if case.shares_processes().is_some())
 }
 
 /// The `.socket` unit of a service [`Service::listening`] on `listening`:
@@ -2663,156 +2114,6 @@ fn socket_unit(service: &Service, listening: &Listening) -> String {
         listening.path,
         listening.mode
     )
-}
-
-/// A timer that starts a service of atomos's own now and then: a `.timer`
-/// unit beside the service's, enabled for `timers.target`.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Timer<'a> {
-    /// The service it starts, without `.service`; the timer has its name.
-    pub service: &'a str,
-    /// What it is for, one line.
-    pub description: &'a str,
-    /// When, as `OnCalendar=` says it: `monthly`, `daily`.
-    pub calendar: &'a str,
-    /// How far each start is put off at random, as systemd says a time span:
-    /// so that a fleet started at once does not do it at once.
-    pub spread: &'a str,
-}
-
-/// Write a timer for a service, and enable it for `timers.target`.
-///
-/// Persistent, so that a start missed while the machine was off is made up
-/// as it boots -- where systemd's record of the last one outlives a boot,
-/// which on atomos it does not yet (Q-293); with no record, a timer waits
-/// for its date.
-///
-/// # Errors
-///
-/// [`Error::Unsupported`] for a part that is not one line, or nothing;
-/// [`Error::Tree`], naming the unit.
-pub fn timer(rootfs: &mut Rootfs, timer: &Timer<'_>) -> Result<(), Error> {
-    if let Some(part) = [
-        timer.service,
-        timer.description,
-        timer.calendar,
-        timer.spread,
-    ]
-    .into_iter()
-    .find(|part| part.trim().is_empty() || part.contains(char::is_control) || part.contains('%'))
-    {
-        return Err(Error::Unsupported {
-            module: ID,
-            problem: format!(
-                "the timer of {}: {part:?} is not one line a unit says as it is",
-                timer.service
-            ),
-        });
-    }
-    let name = format!("{}.timer", timer.service);
-    systemfile::install(
-        rootfs,
-        &SystemFile {
-            path: format!("{DIRECTORY}/{name}"),
-            contents: format!(
-                "[Unit]\n\
-                 Description={}\n\
-                 \n\
-                 [Timer]\n\
-                 OnCalendar={}\n\
-                 RandomizedDelaySec={}\n\
-                 Persistent=yes\n\
-                 Unit={}.service\n\
-                 \n\
-                 [Install]\n\
-                 WantedBy=timers.target\n",
-                timer.description, timer.calendar, timer.spread, timer.service
-            ),
-            because: format!("when {} runs", timer.service),
-        },
-    )?;
-    rootfs
-        .link(
-            &format!("{DIRECTORY}/timers.target.wants/{name}"),
-            &format!("../{name}"),
-        )
-        .map_err(doing(format!("enabling {name}")))
-}
-
-/// A path unit: a service started for as long as a request of another's
-/// is there, which the service takes away before it reads anything.
-///
-/// Level-triggered (`PathExists=`), never edge-triggered (`PathChanged=`):
-/// systemd watches no path of a path unit while the unit it starts runs,
-/// and checks its paths again as that unit ends. A request made while the
-/// service runs is still there then, and the service is started again; a
-/// file written while it ran would be missed until the next write
-/// (systemd.path(5), stage 3 at d03b39fa).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Watch<'a> {
-    /// The service it starts, without `.service`; the path unit has its name.
-    pub service: &'a str,
-    /// What it is for, one line.
-    pub description: &'a str,
-    /// The request, a file whose being there starts the service
-    /// (`PathExists=`): at once where it is there as the path unit starts,
-    /// once it is made, and again as the service ends where it was made
-    /// again. The service's first step removes it, or it is started again
-    /// and again until systemd's start limit fails it.
-    pub file: &'a str,
-}
-
-/// Write a path unit for a service, started by a request
-/// ([`Watch::file`]), and enable it for `paths.target`.
-///
-/// # Errors
-///
-/// [`Error::Unsupported`] for a part that is not one line, or nothing, or a
-/// file that is not an absolute path; [`Error::Tree`], naming the unit.
-pub fn watch(rootfs: &mut Rootfs, watch: &Watch<'_>) -> Result<(), Error> {
-    if let Some(part) = [watch.service, watch.description, watch.file]
-        .into_iter()
-        .find(|part| {
-            part.trim().is_empty() || part.contains(char::is_control) || part.contains('%')
-        })
-        .or_else(|| {
-            (!watch.file.starts_with('/') || watch.file.contains(' ')).then_some(watch.file)
-        })
-    {
-        return Err(Error::Unsupported {
-            module: ID,
-            problem: format!(
-                "the path unit of {}: {part:?} is not one line a unit says as it is",
-                watch.service
-            ),
-        });
-    }
-    let name = format!("{}.path", watch.service);
-    systemfile::install(
-        rootfs,
-        &SystemFile {
-            path: format!("{DIRECTORY}/{name}"),
-            contents: format!(
-                "[Unit]\n\
-                 Description={}\n\
-                 \n\
-                 [Path]\n\
-                 PathExists={}\n\
-                 Unit={}.service\n\
-                 \n\
-                 [Install]\n\
-                 WantedBy=paths.target\n",
-                watch.description, watch.file, watch.service
-            ),
-            because: format!("what starts {}", watch.service),
-        },
-    )?;
-    rootfs
-        .link(
-            &format!("{DIRECTORY}/paths.target.wants/{name}"),
-            &format!("../{name}"),
-        )
-        .map_err(doing(format!("enabling {name}")))
 }
 
 /// The module, for the registry.
@@ -2889,7 +2190,7 @@ mod tests {
                 .expect("written");
         }
         let given = |rootfs: &mut atomos_modulekit::rootfs::Rootfs, unit: &str| {
-            super::boot_critical(rootfs, unit).expect("made a check");
+            super::boot_critical(rootfs, unit, super::Failed::Said).expect("made a check");
             let path = format!("{}/{unit}.d/{}", super::DIRECTORY, super::BOOT_CHECK);
             let text = String::from_utf8(rootfs.read(&path).expect("the drop-in").to_vec());
             let text = text.expect("text");
@@ -2929,12 +2230,12 @@ mod tests {
                 super::DIRECTORY
             ))
             .map(|entry| entry.content.clone());
+        // Linked relatively, as `install` links what it enables.
         assert_eq!(
             required,
-            Some(atomos_modulekit::rootfs::Content::Symlink(format!(
-                "{}/atomos-own.service",
-                super::DIRECTORY
-            )))
+            Some(atomos_modulekit::rootfs::Content::Symlink(
+                "../atomos-own.service".to_owned()
+            ))
         );
         assert_eq!(
             super::made_a_boot_check("atomos-own.service"),
@@ -2976,20 +2277,5 @@ mod tests {
         claimed.sort_unstable();
         written_sorted.sort_unstable();
         assert_eq!(claimed, written_sorted);
-    }
-
-    #[test]
-    fn the_updater_s_root_services_are_confined_by_this_baseline_and_no_capability() {
-        // The build writes the updater's units itself -- the writer is
-        // root's, which this module offers none of -- with this baseline in
-        // its own words: held to it here, line by line, so that a directive
-        // added to one is added to both.
-        let mut baseline: Vec<String> = BASELINE
-            .iter()
-            .map(|(directive, value)| format!("{directive}={value}"))
-            .collect();
-        baseline.insert(0, "CapabilityBoundingSet=".to_owned());
-        let confined: Vec<&str> = atomos_engine::build::UPDATE_CONFINED.lines().collect();
-        assert_eq!(confined, baseline);
     }
 }

@@ -242,7 +242,8 @@ format and its reader are `atomos_vault::sealing`.
 
 ## Its unit
 
-`/etc/systemd/system/atomos-keyring.service`, written by the build: root — what
+`/etc/systemd/system/atomos-keyring.service`, written by the keyring module
+([keyring](../modules/keyring.md)) through the unit builder: root — what
 it reads and writes is root's, the vault, the runtime vault and the
 credentials systemd keeps — with nothing a root process could otherwise do.
 
@@ -269,12 +270,14 @@ offline.
 | For | Decision | Why |
 | --- | --- | --- |
 | Security | `IPAddressDeny=any`, `ProcSubset=pid` added | It has no network to deny and reads no `/proc` file but a caller's: both cost nothing, and say so where systemd measures |
-| Security | Not `ProtectProc=` | `systemd.exec(5)`: "the root user is unaffected by this option" — it would raise the score and protect nothing |
+| Security | Not `ProtectProc=` | `hidepid=` hides from a process every one whose capabilities it does not hold (ptrace's access check, proc(5)), root's included: the keyring, which has none, would be shown none of the units that ask it, and read which unit asks from `/proc/<pid>`. The unit builder leaves it out for every root case that reads the machine's processes by number (2026-12-22); `ProcSubset=pid` stays |
+| Security | `PrivateTmp=disconnected`, `RemoveIPC=yes`, `SystemCallErrorNumber=EPERM`, `TemporaryFileSystem=/dev/shm`, `DevicePolicy=closed`, `MemorySwapMax=0`, `MemoryZSwapMax=0` | The baseline and the unswapped secret every unit of atomos's that holds a key carries, written by the unit builder since 2026-12-22: no `/tmp` shared with anything, a refused call an error rather than the end of the process, no device beyond the private `/dev`, no key in swap |
 | Security | Not `PrivateUsers=` | Every caller but root would read as `nobody` inside its namespace, and who asks is what it checks |
 | Security | Root, not a user of its own | What it reads and writes is root's; another user would be a change to the vault's design ([decision 0031](../decisions/0031-the-vault-opened-at-boot.md)), not to its unit |
 | Speed | Nothing to change | It waits on its sockets and answers a handful of requests at boot |
 
-`systemd-analyze security` scores it **0.9** ("SAFE"): 1.1 before the two
+`systemd-analyze security` scores it **0.9** ("SAFE"), as the unit builder
+writes it (2026-12-22) as the build wrote it before: 1.1 before the two
 additions. The ceiling is **1.2**, `KEYRING_EXPOSURE`, the room a systemd update
 moving a weight needs, as the other daemons' ceilings have. An oracle scores
 the unit as each way of opening writes it, offline, in the mechanism stage.

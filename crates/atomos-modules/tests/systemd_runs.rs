@@ -1,0 +1,875 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! What a unit runs, as whom, and what of the machine it sees: the steps of
+//! a oneshot and what decides whether it runs, root's cases that keep
+//! running or open a local socket, a PID namespace of a service account's,
+//! the `/run` and `/dev` a unit is shown, and what it says of its start,
+//! its stop and what follows it -- each held to systemd's manuals, and what
+//! a unit cannot say refused with nothing written (sections 12 and 12b).
+
+mod common;
+
+use atomos_modulekit::rootfs::Rootfs;
+use atomos_modules::systemd::{
+    self, Accepting, Address, Answers, Command, Deadline, DevSeen, Device, Directories,
+    GroupAccess, Kind, Limits, Network, Outside, Patience, Pids, Recovery, Restart, Root, Service,
+    Shown, Starts, Stopped, SystemCalls, User,
+};
+
+use common::units::{plain, unit_of};
+
+/// The lines of `unit` that set `directive`, each value as written.
+fn values_of<'a>(unit: &'a str, directive: &str) -> Vec<&'a str> {
+    let prefix = format!("{directive}=");
+    unit.lines()
+        .filter_map(|line| line.strip_prefix(prefix.as_str()))
+        .collect()
+}
+
+/// What `install` says as it refuses `service`, once it is clear that
+/// nothing was written.
+fn refused(service: &Service) -> String {
+    let mut rootfs = Rootfs::new();
+    let error = systemd::install(&mut rootfs, service).expect_err("it cannot be said");
+    assert!(!rootfs.exists(&format!("/etc/systemd/system/{}.service", service.name)));
+    error.to_string()
+}
+
+/// [`plain`], a oneshot of root's for the updater that runs `commands`
+/// and no program of its own.
+fn update_steps(commands: Vec<Command>) -> Service {
+    Service {
+        start: Vec::new(),
+        kind: Kind::Oneshot,
+        restart: Restart::Never,
+        user: User::Root(Root::Update),
+        commands,
+        ..plain()
+    }
+}
+
+// --- the steps of a oneshot, and what decides whether it runs -----------
+
+/// Requirement: section 12b -- a oneshot runs its steps in order, what
+/// decides whether it runs first, and a step outside the sandbox says why.
+/// Technique: one representative of every command a unit has, the order
+/// of their lines compared. Oracle: systemd.service(5) -- `ExecCondition=`
+/// runs before `ExecStartPre=`, several `ExecStart=` of a oneshot run one
+/// after another, `-` ignores a failure and `+` runs with full privileges,
+/// and the two combine.
+#[test]
+fn a_oneshot_runs_its_steps_in_order_after_what_decides_whether_it_runs() {
+    let service = Service {
+        run_if: vec![
+            Command::of(&["/usr/bin/test", "-e", "/run/x"]).outside(Outside::AsksTheClock),
+        ],
+        start_before: vec![vec!["/usr/bin/pre".to_owned()]],
+        start_after: vec![vec!["/usr/bin/post".to_owned()]],
+        ..update_steps(vec![
+            Command::of(&["/usr/bin/first"]),
+            Command::of(&["/usr/bin/second", "a b"])
+                .may_fail()
+                .outside(Outside::AsksTheManager),
+        ])
+    };
+    let unit = unit_of(&service);
+    let commands: Vec<&str> = unit
+        .lines()
+        .filter(|line| line.starts_with("Exec"))
+        .collect();
+    assert_eq!(
+        commands,
+        [
+            "ExecCondition=+/usr/bin/test -e /run/x",
+            "ExecStartPre=/usr/bin/pre",
+            "ExecStart=/usr/bin/first",
+            "ExecStart=-+/usr/bin/second \"a b\"",
+            "ExecStartPost=/usr/bin/post",
+        ],
+        "{unit}"
+    );
+    // Each command outside the sandbox says why, on the line before it.
+    let outside: Vec<&str> = unit
+        .lines()
+        .filter(|line| line.starts_with("# Outside the sandbox (+): "))
+        .collect();
+    assert_eq!(outside.len(), 2, "{unit}");
+    assert!(
+        unit.contains(".\nExecCondition=+") && unit.contains(".\nExecStart=-+"),
+        "{unit}"
+    );
+}
+
+/// Requirement: section 12b -- a step is a oneshot's alone, outside the
+/// sandbox only for a unit of root's, and named by its path. Technique:
+/// equivalence partitioning of each rule, a case each way it is broken.
+/// Oracle: systemd.service(5) -- several `ExecStart=` only for
+/// `Type=oneshot`; `+` runs a command "with full privileges", as root
+/// whatever `User=`; a command is an absolute path (or one systemd looks
+/// up, which a unit of atomos's does not rely on).
+#[test]
+fn a_step_a_unit_cannot_run_as_it_was_described_is_refused() {
+    let at = |argv: &[&str]| Command::of(argv);
+    for (service, named) in [
+        (
+            Service {
+                start: vec!["/usr/bin/thing".to_owned()],
+                ..update_steps(vec![at(&["/usr/bin/a"])])
+            },
+            "steps beside its program",
+        ),
+        (
+            // A user of the moment's, as root's that keeps running is
+            // refused before its steps are read.
+            Service {
+                kind: Kind::Simple,
+                user: User::Dynamic,
+                ..update_steps(vec![at(&["/usr/bin/a"])])
+            },
+            "steps beside its program",
+        ),
+        (
+            Service {
+                user: User::Dynamic,
+                ..update_steps(vec![at(&["/usr/bin/a"]).outside(Outside::AsksTheManager)])
+            },
+            "outside the sandbox",
+        ),
+        (
+            Service {
+                user: User::Fixed("thing".to_owned()),
+                run_if: vec![at(&["/usr/bin/a"]).outside(Outside::ReadsTheBootLoader)],
+                ..plain()
+            },
+            "outside the sandbox",
+        ),
+        (
+            update_steps(vec![at(&["bin/a"])]),
+            "[\"bin/a\"] does not name its program by its path",
+        ),
+        (
+            Service {
+                run_if: vec![at(&[])],
+                ..plain()
+            },
+            "[] does not name its program by its path",
+        ),
+        (update_steps(vec![at(&["/usr/bin/a", "\0"])]), "NUL"),
+        (
+            Service {
+                run_if: vec![at(&["/usr/bin/a", "b\0"])],
+                ..plain()
+            },
+            "NUL",
+        ),
+    ] {
+        let said = refused(&service);
+        assert!(
+            said.contains("the thing service: ") && said.contains(named),
+            "{named}: {said}"
+        );
+    }
+}
+
+/// Requirement: section 12b -- a user of the moment makes no pool or
+/// dataset, in a step or in what decides whether it runs. Technique: error
+/// guessing at the two command lists the second guard has to read.
+/// Oracle: zfs-create(8) and zpool-create(8) -- what they make belongs to
+/// the user that makes it.
+#[test]
+fn a_step_of_a_user_of_the_moment_that_makes_a_dataset_is_refused() {
+    let dynamic = |service: Service| Service {
+        user: User::Dynamic,
+        ..service
+    };
+    for (service, named) in [
+        (
+            dynamic(update_steps(vec![Command::of(&[
+                "/usr/sbin/zfs",
+                "create",
+                "tank/x",
+            ])])),
+            "zfs create",
+        ),
+        (
+            dynamic(Service {
+                run_if: vec![Command::of(&["/usr/sbin/zpool", "create", "tank"])],
+                ..plain()
+            }),
+            "zpool create",
+        ),
+    ] {
+        let said = refused(&service);
+        assert!(
+            said.contains(named) && said.contains("user of the moment"),
+            "{said}"
+        );
+    }
+}
+
+// --- root's cases ---------------------------------------------------------
+
+/// Requirement: section 12b -- each case of root's says why in its unit,
+/// runs as root by name, and either among the machine's processes, saying
+/// why where the build's audit reads it, or each process the first of a
+/// PID namespace of its own. Technique: equivalence partitioning over the
+/// four cases, each its whole account compared. Oracle: systemd.exec(5) --
+/// `User=`, `Group=`, `PrivatePIDs=` (systemd 257) -- and systemd.unit(5),
+/// which reads past a key starting with `X-`.
+#[test]
+fn each_case_of_root_s_says_why_and_whose_processes_it_runs_among() {
+    for (case, kind, why, network) in [
+        (Root::Vault, Kind::Notify, "vault", Network::Unix),
+        (Root::EarlyKey, Kind::Simple, "early key", Network::Unix),
+        (
+            Root::PasswordAgent,
+            Kind::Simple,
+            "passphrase",
+            Network::Unix,
+        ),
+        (Root::Update, Kind::Oneshot, "versions", Network::None),
+    ] {
+        let service = Service {
+            user: User::Root(case),
+            kind,
+            restart: Restart::Never,
+            ..plain().reaching(network)
+        };
+        let unit = unit_of(&service);
+        let because = unit
+            .lines()
+            .find_map(|line| line.strip_prefix("# As root (\u{a7}12b): this unit "))
+            .unwrap_or_else(|| panic!("{case:?} says why: {unit}"));
+        assert!(because.contains(why) && because.ends_with('.'), "{because}");
+        assert!(unit.contains("\nUser=root\nGroup=root\n"), "{unit}");
+        let machine = values_of(&unit, atomos_config::accounts::MACHINE_PIDS);
+        if case == Root::Update {
+            assert!(machine.is_empty(), "{unit}");
+            assert_eq!(values_of(&unit, "PrivatePIDs"), ["yes"], "{unit}");
+        } else {
+            assert_eq!(machine.len(), 1, "{unit}");
+            // How it names the process it judges: the keyring's two by the
+            // pidfd the kernel gives (decision 0216), the agent by the number
+            // the question it answers carries.
+            let names = if case == Root::PasswordAgent {
+                "by the number the question gives"
+            } else {
+                "the process the kernel names by its pidfd"
+            };
+            assert!(machine[0].contains(names), "{unit}");
+            assert!(values_of(&unit, "PrivatePIDs").is_empty(), "{unit}");
+        }
+        assert_eq!(
+            values_of(&unit, "RestrictAddressFamilies"),
+            [if network == Network::Unix {
+                "AF_UNIX"
+            } else {
+                "none"
+            }],
+            "{unit}"
+        );
+    }
+}
+
+/// Requirement: section 12b -- root opens a local socket only where its
+/// case says why, never the network, and keeps running only among the
+/// machine's processes. Technique: equivalence partitioning -- a case of
+/// no socket with a local one, a case of local sockets with the network
+/// and with netlink beside, and a case of its own namespace that keeps
+/// running -- with the sayable boundary beside each. Oracle:
+/// `pid_namespaces(7)` -- the first process of a namespace is given no
+/// signal it has no handler for -- and systemd.exec(5)'s
+/// `RestrictAddressFamilies=`.
+#[test]
+fn root_with_a_socket_its_case_does_not_argue_or_running_on_in_a_namespace_is_refused() {
+    let root = |case: Root, kind: Kind, network: Network| Service {
+        user: User::Root(case),
+        kind,
+        restart: Restart::Never,
+        ..plain().reaching(network)
+    };
+    for (service, named) in [
+        (
+            root(Root::Storage, Kind::Oneshot, Network::Unix),
+            "may open sockets (AF_UNIX)",
+        ),
+        // The updater's units ask systemd and chrony outside their sandbox
+        // and are handed their connections: no case for a socket.
+        (
+            root(Root::Update, Kind::Oneshot, Network::Unix),
+            "may open sockets (AF_UNIX)",
+        ),
+        (
+            root(Root::Vault, Kind::Simple, Network::Internet),
+            "may open sockets (AF_UNIX AF_INET AF_INET6)",
+        ),
+        (
+            Service {
+                netlink: true,
+                ..root(Root::Vault, Kind::Simple, Network::Unix)
+            },
+            "may open sockets (AF_UNIX AF_NETLINK)",
+        ),
+        (
+            root(Root::Update, Kind::Simple, Network::None),
+            "runs as root and keeps running",
+        ),
+        (
+            root(Root::HostKey, Kind::Notify, Network::None),
+            "runs as root and keeps running",
+        ),
+    ] {
+        let said = refused(&service);
+        assert!(said.contains(named), "{named}: {said}");
+    }
+    for sayable in [
+        root(Root::Update, Kind::Standing, Network::None),
+        root(Root::PasswordAgent, Kind::Notify, Network::None),
+        root(Root::PasswordAgent, Kind::Notify, Network::Unix),
+    ] {
+        let mut rootfs = Rootfs::new();
+        systemd::install(&mut rootfs, &sayable)
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    }
+}
+
+/// Requirement: section 12b -- a PID namespace of its own is a service
+/// account's to ask for. Technique: equivalence partitioning over the
+/// three kinds of user. Oracle: systemd.exec(5)'s `PrivatePIDs=`, and
+/// section 12b's argument: a user of the moment shares its uid with
+/// nobody, and root's namespace is its case's.
+#[test]
+fn a_service_account_may_run_in_a_pid_namespace_of_its_own_and_nobody_else_asks() {
+    let account = |pids: Pids| Service {
+        user: User::Fixed("thing".to_owned()),
+        pids,
+        ..plain()
+    };
+    assert!(
+        unit_of(&account(Pids::Own)).contains("\nUser=thing\nGroup=thing\nPrivatePIDs=yes\n"),
+        "{}",
+        unit_of(&account(Pids::Own))
+    );
+    assert_eq!(
+        values_of(&unit_of(&account(Pids::Machine)), "PrivatePIDs"),
+        Vec::<&str>::new()
+    );
+    for user in [User::Dynamic, User::Root(Root::Update)] {
+        let said = refused(&Service {
+            user,
+            pids: Pids::Own,
+            kind: Kind::Oneshot,
+            ..plain()
+        });
+        assert!(
+            said.contains("a PID namespace of its own is a service account's"),
+            "{said}"
+        );
+    }
+}
+
+// --- what it sees -------------------------------------------------------
+
+/// Requirement: section 12 -- a unit sees of `/run` only what it is shown,
+/// each path required or not, and `/dev` read-only where it asks for it.
+/// Technique: equivalence partitioning -- shown paths of both kinds, none
+/// at all, and `/run` left as the baseline leaves it. Oracle:
+/// systemd.exec(5) -- `TemporaryFileSystem=` mounts an empty tmpfs,
+/// `BindReadOnlyPaths=` binds a path read-only into it, and a source
+/// prefixed `-` is ignored where it does not exist.
+#[test]
+fn a_unit_sees_of_run_what_it_is_shown_and_of_dev_nothing_it_may_write() {
+    let shown = |path: &str, needed: bool| Shown {
+        path: path.to_owned(),
+        needed,
+    };
+    let service = Service {
+        own_run: Some(vec![
+            shown("/run/systemd/journal/socket", true),
+            shown("/run/dbus/system_bus_socket", false),
+        ]),
+        dev: DevSeen::ReadOnly,
+        ..plain()
+    };
+    let unit = unit_of(&service);
+    assert!(
+        unit.contains(
+            "TemporaryFileSystem=/run\nBindReadOnlyPaths=/run/systemd/journal/socket\n\
+             BindReadOnlyPaths=-/run/dbus/system_bus_socket\nBindReadOnlyPaths=/dev\n"
+        ),
+        "{unit}"
+    );
+    let empty = unit_of(&Service {
+        own_run: Some(Vec::new()),
+        ..plain()
+    });
+    // Before the baseline's own `/dev/shm`, which the list adds to.
+    assert_eq!(
+        values_of(&empty, "TemporaryFileSystem"),
+        ["/run", "/dev/shm:mode=1777"],
+        "{empty}"
+    );
+    assert!(values_of(&empty, "BindReadOnlyPaths").is_empty(), "{empty}");
+    let left = unit_of(&plain());
+    assert_eq!(
+        values_of(&left, "TemporaryFileSystem"),
+        ["/dev/shm:mode=1777"],
+        "{left}"
+    );
+    assert!(values_of(&left, "BindReadOnlyPaths").is_empty(), "{left}");
+}
+
+/// Requirement: section 12 -- a path is shown as it is or not at all.
+/// Technique: equivalence partitioning of a path: outside `/run`, relative,
+/// and each character a unit's list of paths reads otherwise. Oracle:
+/// systemd.exec(5) -- `BindReadOnlyPaths=` is a space-separated list, a
+/// `%` starts a specifier and a `\` an escape (systemd.unit(5)).
+#[test]
+fn a_path_of_run_a_unit_cannot_show_as_it_is_is_refused() {
+    for path in [
+        "/var/run/x",
+        "run/x",
+        "/run/a b",
+        "/run/a\nb",
+        "/run/a%b",
+        "/run/a\\b",
+    ] {
+        let said = refused(&Service {
+            own_run: Some(vec![Shown {
+                path: path.to_owned(),
+                needed: true,
+            }]),
+            ..plain()
+        });
+        assert!(
+            said.contains(&format!("{path:?} is not a path of /run a unit can show")),
+            "{said}"
+        );
+    }
+}
+
+/// Requirement: section 12 -- a runtime directory of a service's own alone,
+/// and never one its group reaches as well. Technique: equivalence
+/// partitioning over the three group accesses. Oracle: systemd.exec(5) --
+/// `RuntimeDirectoryMode=` is one mode for the directory; a later line
+/// replaces an earlier one, so two would say one of them.
+#[test]
+fn a_runtime_directory_of_its_own_alone_is_its_own_and_no_group_s() {
+    let private = |group_access: GroupAccess| Service {
+        user: User::Fixed("thing".to_owned()),
+        directories: Directories {
+            runtime: vec!["thing".to_owned()],
+            runtime_preserved: true,
+            private_runtime: true,
+            group_access,
+            ..Directories::default()
+        },
+        ..plain()
+    };
+    let unit = unit_of(&private(GroupAccess::None));
+    assert!(
+        unit.contains("RuntimeDirectoryPreserve=yes\nRuntimeDirectoryMode=0700\n"),
+        "{unit}"
+    );
+    assert_eq!(values_of(&unit, "RuntimeDirectoryMode"), ["0700"], "{unit}");
+    for group_access in [GroupAccess::Read, GroupAccess::RuntimeRequests] {
+        let said = refused(&private(group_access));
+        assert!(said.contains("its own alone, and its group's"), "{said}");
+    }
+}
+
+/// Requirement: section 12 -- a credential is imported by its name, and
+/// the boot's identifier handed in by the variable a program reads.
+/// Technique: equivalence partitioning of a credential's name and of a
+/// variable's, each way a name is broken. Oracle: systemd.exec(5) --
+/// `ImportCredential=` takes a name or a glob of names, which are file
+/// names; `Environment=` a variable's name of letters, digits and `_` --
+/// and systemd.unit(5)'s `%b`, the boot's identifier.
+#[test]
+fn credentials_are_imported_by_name_and_the_boot_handed_in_by_its_variable() {
+    let service = Service {
+        imported_credentials: vec!["atomos.key".to_owned(), "atomos.*".to_owned()],
+        boot_in: Some("ATOMOS_BOOT".to_owned()),
+        ..plain()
+    };
+    let unit = unit_of(&service);
+    assert_eq!(
+        values_of(&unit, "ImportCredential"),
+        ["atomos.key", "atomos.*"],
+        "{unit}"
+    );
+    assert_eq!(
+        values_of(&unit, "Environment"),
+        ["ATOMOS_BOOT=%b"],
+        "{unit}"
+    );
+    for name in ["", "a/b", "a b", "a\u{e4}"] {
+        let said = refused(&Service {
+            imported_credentials: vec![name.to_owned()],
+            ..plain()
+        });
+        assert!(
+            said.contains(&format!("{name:?} is not a credential's name")),
+            "{said}"
+        );
+    }
+    for name in ["", "1ST", "A-B"] {
+        let said = refused(&Service {
+            boot_in: Some(name.to_owned()),
+            ..plain()
+        });
+        assert!(
+            said.contains(&format!("the environment variable {name:?} is not a name")),
+            "{said}"
+        );
+    }
+}
+
+/// Requirement: section 12 -- a device is granted by name, and a slot is
+/// its root's partition and its verity's, nothing else of the disk
+/// (decision 0098). Technique: one case of each new device, the lines in
+/// the order devices are sorted. Oracle: systemd.resource-control(5) --
+/// `DeviceAllow=` takes a node's path and its access, `rw`.
+#[test]
+fn a_slot_and_the_serial_line_are_granted_as_the_nodes_they_are() {
+    let service = Service {
+        devices: vec![Device::SerialLine, Device::Slot("b"), Device::SerialLine],
+        ..plain()
+    };
+    let unit = unit_of(&service);
+    assert_eq!(
+        values_of(&unit, "DeviceAllow"),
+        [
+            "/dev/disk/atomos/b rw",
+            "/dev/disk/atomos/b-verity rw",
+            "/dev/ttyS0 rw",
+        ],
+        "{unit}"
+    );
+}
+
+/// Requirement: section 12 -- a group of system calls refused by name,
+/// once each. Technique: every group, duplicated and out of order. Oracle:
+/// systemd.exec(5) -- `SystemCallFilter=~` refuses the group it names,
+/// `@privileged` and `@resources` among systemd's groups.
+#[test]
+fn each_group_of_calls_refused_is_said_once_in_order() {
+    let service = Service {
+        refused_calls: vec![
+            SystemCalls::Resources,
+            SystemCalls::Privileged,
+            SystemCalls::Mount,
+            SystemCalls::Resources,
+        ],
+        ..plain()
+    };
+    let unit = unit_of(&service);
+    let refused: Vec<&str> = values_of(&unit, "SystemCallFilter")
+        .into_iter()
+        .filter(|value| value.starts_with('~'))
+        .collect();
+    assert_eq!(
+        refused,
+        ["~@mount", "~@privileged", "~@resources"],
+        "{unit}"
+    );
+}
+
+/// Requirement: section 12 -- a service whose memory holds a secret leaves
+/// none of it in swap, in the compressed cache or in a core dump; and one
+/// that reaches no IP says so where the kernel holds it. Technique:
+/// equivalence partitioning over every network. Oracle:
+/// systemd.resource-control(5) -- `MemorySwapMax=`, `MemoryZSwapMax=`,
+/// `IPAddressDeny=any` -- and systemd.exec(5)'s `LimitCORE=`.
+#[test]
+fn a_secret_s_memory_leaves_it_nowhere_and_a_unit_without_ip_reaches_no_address() {
+    let unswapped = unit_of(&Service {
+        limits: Limits {
+            unswapped: true,
+            ..Limits::default()
+        },
+        ..plain()
+    });
+    assert!(
+        unswapped.contains("MemorySwapMax=0\nMemoryZSwapMax=0\nLimitCORE=0\n"),
+        "{unswapped}"
+    );
+    for (network, denied) in [
+        (Network::None, true),
+        (Network::Unix, true),
+        (Network::Interfaces, true),
+        (Network::Kernel, true),
+        (Network::Internet, false),
+        (Network::Link, false),
+    ] {
+        let unit = unit_of(&plain().reaching(network));
+        let expected: &[&str] = if denied { &["any"] } else { &[] };
+        assert_eq!(
+            values_of(&unit, "IPAddressDeny"),
+            expected,
+            "{network:?}: {unit}"
+        );
+    }
+    assert!(
+        unit_of(&plain())
+            .contains("PrivateNetwork=yes\nIPAddressDeny=any\nRestrictAddressFamilies="),
+        "said beside the namespace"
+    );
+}
+
+// --- its start, its stop, and what follows -------------------------------
+
+/// Requirement: what a unit says of its start, its stop and its end is
+/// what it was given. Technique: equivalence partitioning with boundary
+/// values -- a status of nought and of 255, a span of nought and without
+/// its unit, a person's patience. Oracle: systemd.service(5) --
+/// `SuccessExitStatus=` adds statuses, `TimeoutStartSec=` takes a span or
+/// `infinity` and bounds a oneshot's run already -- and systemd.kill(5)'s
+/// `KillSignal=`.
+#[test]
+fn a_unit_says_how_it_is_stopped_what_ends_it_well_and_how_long_its_start_takes() {
+    let unit = unit_of(&Service {
+        kind: Kind::Notify,
+        stopped: Stopped::AtOnce,
+        refused_status: Some(255),
+        start_patience: Some(Patience::Span("90s")),
+        ..plain()
+    });
+    assert_eq!(values_of(&unit, "KillSignal"), ["SIGKILL"], "{unit}");
+    assert_eq!(values_of(&unit, "SuccessExitStatus"), ["255"], "{unit}");
+    assert_eq!(values_of(&unit, "TimeoutStartSec"), ["90s"], "{unit}");
+    // Beside an agent's own status, both: the list adds up.
+    let unit = unit_of(&Service {
+        stopped: Stopped::AsAnSshAgent,
+        refused_status: Some(3),
+        start_patience: Some(Patience::APerson),
+        ..plain()
+    });
+    assert_eq!(values_of(&unit, "SuccessExitStatus"), ["2", "3"], "{unit}");
+    assert_eq!(values_of(&unit, "TimeoutStartSec"), ["infinity"], "{unit}");
+    for (service, named) in [
+        (
+            Service {
+                refused_status: Some(0),
+                ..plain()
+            },
+            "status 0 is a success already",
+        ),
+        (
+            Service {
+                kind: Kind::Oneshot,
+                start_patience: Some(Patience::APerson),
+                ..plain()
+            },
+            "its start is its run",
+        ),
+        (
+            Service {
+                start_patience: Some(Patience::Span("0s")),
+                ..plain()
+            },
+            "\"0s\" is not a span",
+        ),
+        (
+            Service {
+                start_patience: Some(Patience::Span("90")),
+                ..plain()
+            },
+            "\"90\" is not a span",
+        ),
+    ] {
+        let said = refused(&service);
+        assert!(said.contains(named), "{named}: {said}");
+    }
+}
+
+/// Requirement: a unit started again without end where it asks so, or
+/// recovers, says so once; what it conflicts with is said in its place.
+/// Technique: equivalence partitioning over the two reasons, alone and
+/// together, and neither. Oracle: systemd.unit(5) -- `StartLimitIntervalSec=0`
+/// turns the start limit off; `Conflicts=` is a dependency among the
+/// others.
+#[test]
+fn a_unit_without_a_start_limit_says_so_once_and_its_conflicts_among_its_dependencies() {
+    let recovering = Restart::Recovering(Recovery {
+        first: "1s",
+        steps: 3,
+        last: "1min",
+    });
+    for (starts, restart, lines) in [
+        (Starts::Unlimited, Restart::OnFailure, 1),
+        (Starts::Limited, recovering, 1),
+        (Starts::Unlimited, recovering, 1),
+        (Starts::Limited, Restart::OnFailure, 0),
+    ] {
+        let unit = unit_of(&Service {
+            starts,
+            restart,
+            ..plain()
+        });
+        assert_eq!(
+            values_of(&unit, "StartLimitIntervalSec").len(),
+            lines,
+            "{unit}"
+        );
+    }
+    let unit = unit_of(&Service {
+        requires: vec!["r.service".to_owned()],
+        conflicts: vec!["a.service".to_owned(), "b.target".to_owned()],
+        bound_to: vec!["x.service".to_owned()],
+        ..plain()
+    });
+    assert!(
+        unit.contains("\nRequires=r.service\nConflicts=a.service b.target\nBindsTo=x.service\n"),
+        "{unit}"
+    );
+}
+
+/// Requirement: what follows a unit's success is an instance of a
+/// template, named for the unit that succeeded. Technique: equivalence
+/// partitioning of a template's name -- one that is, empty, a space, an
+/// `@`, a `/`. Oracle: systemd.unit(5) -- `OnSuccess=`, the specifiers
+/// `%p` and `%i`, and a unit name's characters.
+#[test]
+fn what_follows_a_success_is_an_instance_named_for_the_unit_that_succeeded() {
+    let unit = unit_of(&Service {
+        then_starts: Some("atomos-after_1.x".to_owned()),
+        ..plain()
+    });
+    assert_eq!(
+        values_of(&unit, "OnSuccess"),
+        ["atomos-after_1.x@%p-%i.service"],
+        "{unit}"
+    );
+    for template in ["", "a b", "a@b", "a/b"] {
+        let said = refused(&Service {
+            then_starts: Some(template.to_owned()),
+            ..plain()
+        });
+        assert!(
+            said.contains(&format!("{template:?} is not a template's name")),
+            "{said}"
+        );
+    }
+}
+
+// --- the oracle -----------------------------------------------------------
+
+/// What the oracle below verifies: a service that accepts connections at a
+/// port, one at a path, and a oneshot of root's update case with steps,
+/// what decides whether it runs, and every new directive of what it sees.
+fn verified_shapes() -> [Service; 3] {
+    let program = |name: &str| Service::new(name, "One shape").running(&["/usr/bin/true"]);
+    let at_a_port = Service {
+        accepting: Some(Accepting {
+            at: Address::Port {
+                port: 9999,
+                per_source: 2,
+            },
+            connections: 4,
+            answers: Answers::OverTheConnection,
+        }),
+        ..program("port-thing")
+    };
+    let at_a_path = Service {
+        user: User::Fixed("path-thing".to_owned()),
+        accepting: Some(Accepting {
+            at: Address::Path {
+                path: "/run/path-thing/socket".to_owned(),
+                account: "path-thing".to_owned(),
+            },
+            connections: 2,
+            answers: Answers::InTheJournal,
+        }),
+        ..program("path-thing")
+    };
+    let update = Service {
+        name: "steps".to_owned(),
+        network: Network::None,
+        run_if: vec![Command::of(&["/usr/bin/true", "if"]).outside(Outside::ReadsTheBootLoader)],
+        own_run: Some(vec![
+            Shown {
+                path: "/run/systemd/journal".to_owned(),
+                needed: true,
+            },
+            Shown {
+                path: "/run/atomos-nothing-here".to_owned(),
+                needed: false,
+            },
+        ]),
+        dev: DevSeen::ReadOnly,
+        imported_credentials: vec!["atomos.key".to_owned()],
+        boot_in: Some("ATOMOS_BOOT".to_owned()),
+        refused_calls: vec![SystemCalls::Privileged, SystemCalls::Resources],
+        refused_status: Some(3),
+        starts: Starts::Unlimited,
+        stopped: Stopped::AtOnce,
+        limits: Limits {
+            unswapped: true,
+            ..Limits::default()
+        },
+        ..update_steps(vec![
+            Command::of(&["/usr/bin/true", "first"]).outside(Outside::AsksTheManager),
+            Command::of(&["/usr/bin/true", "second"]).may_fail(),
+        ])
+    };
+    [at_a_port, at_a_path, update]
+}
+
+#[test]
+#[ignore = "an oracle: needs systemd-analyze, and the mechanism stage runs it"]
+fn systemd_verifies_sockets_that_accept_steps_outside_the_sandbox_and_a_deadline() {
+    // Requirement: sections 12 and 12b, every new directive read as written.
+    // Technique: one unit of each shape the steps, root's update case and
+    // the accepting sockets give. Oracle: `systemd-analyze verify`, which
+    // loads each unit as the manager would and says what it cannot read.
+    let temporary = tempfile::Builder::new()
+        .prefix("atomos-runs-")
+        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+        .expect("a directory of the test's own");
+    let directory = temporary.path();
+    let mut rootfs = Rootfs::new();
+    for service in &verified_shapes() {
+        systemd::install(&mut rootfs, service)
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    }
+    systemd::deadline(
+        &mut rootfs,
+        &Deadline {
+            service: "steps",
+            description: "Run the steps by now",
+            after: &["port-thing.socket"],
+            span: "15min",
+        },
+    )
+    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let names = [
+        "port-thing@.service",
+        "port-thing.socket",
+        "path-thing@.service",
+        "path-thing.socket",
+        "steps.service",
+        "steps.timer",
+    ];
+    for name in names {
+        let unit = rootfs
+            .read(&format!("/etc/systemd/system/{name}"))
+            .unwrap_or_else(|| panic!("{name} is written"));
+        std::fs::write(directory.join(name), unit).expect("the unit is written");
+    }
+    let files: Vec<_> = names.iter().map(|name| directory.join(name)).collect();
+    let argv = atomos_testkit::systemd::verify(&files);
+    let out = std::process::Command::new(&argv[0])
+        .args(&argv[1..])
+        .output()
+        .expect("systemd-analyze runs");
+    let said = format!(
+        "{}{}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert!(
+        out.status.success() && said.trim().is_empty(),
+        "systemd-analyze verify:\n{said}"
+    );
+}

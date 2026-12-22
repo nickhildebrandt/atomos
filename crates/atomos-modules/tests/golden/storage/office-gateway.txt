@@ -28,6 +28,7 @@ X-AtomosLeavesNothing=it scrubs, trims or reads the state of a pool, and makes n
 
 # Decided by atomos, not by the service (§12).
 PrivateNetwork=yes
+IPAddressDeny=any
 RestrictAddressFamilies=none
 CapabilityBoundingSet=
 DeviceAllow=/dev/zfs rw
@@ -91,6 +92,7 @@ TimeoutStartSec=3min
 
 # Decided by atomos, not by the service (§12).
 PrivateNetwork=yes
+IPAddressDeny=any
 RestrictAddressFamilies=none
 CapabilityBoundingSet=CAP_SYS_ADMIN
 AmbientCapabilities=CAP_SYS_ADMIN
@@ -147,6 +149,7 @@ TimeoutStartSec=3min
 
 # Decided by atomos, not by the service (§12).
 PrivateNetwork=yes
+IPAddressDeny=any
 RestrictAddressFamilies=none
 CapabilityBoundingSet=CAP_SYS_ADMIN
 AmbientCapabilities=CAP_SYS_ADMIN
@@ -200,6 +203,7 @@ TimeoutStartSec=1min
 
 # Decided by atomos, not by the service (§12).
 PrivateNetwork=yes
+IPAddressDeny=any
 RestrictAddressFamilies=none
 CapabilityBoundingSet=CAP_SYS_ADMIN
 AmbientCapabilities=CAP_SYS_ADMIN
@@ -247,6 +251,7 @@ X-AtomosLeavesNothing=it scrubs, trims or reads the state of a pool, and makes n
 
 # Decided by atomos, not by the service (§12).
 PrivateNetwork=yes
+IPAddressDeny=any
 RestrictAddressFamilies=none
 CapabilityBoundingSet=
 DeviceAllow=/dev/zfs rw
@@ -304,6 +309,7 @@ X-AtomosLeavesNothing=it scrubs, trims or reads the state of a pool, and makes n
 
 # Decided by atomos, not by the service (§12).
 PrivateNetwork=yes
+IPAddressDeny=any
 RestrictAddressFamilies=none
 CapabilityBoundingSet=CAP_SYS_ADMIN
 AmbientCapabilities=CAP_SYS_ADMIN
@@ -362,6 +368,7 @@ X-AtomosLeavesNothing=it scrubs, trims or reads the state of a pool, and makes n
 
 # Decided by atomos, not by the service (§12).
 PrivateNetwork=yes
+IPAddressDeny=any
 RestrictAddressFamilies=none
 CapabilityBoundingSet=CAP_SYS_ADMIN
 AmbientCapabilities=CAP_SYS_ADMIN

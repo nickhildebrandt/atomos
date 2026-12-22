@@ -1236,6 +1236,8 @@ dependencies = [
  "atomos-error",
  "atomos-feeds",
  "atomos-graph",
+ "atomos-hardware",
+ "atomos-image",
  "atomos-ingress",
  "atomos-init",
  "atomos-journal",

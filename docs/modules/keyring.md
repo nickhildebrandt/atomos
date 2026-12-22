@@ -27,22 +27,47 @@ kept, in the machine's runtime vault, so that a vault that no longer holds
 the pair's authority, or does not issue, gives the member the one issued
 last, said as critical, rather than nothing.
 
-The program, the vault file, the runtime vault and the keyring's unit are not
-written here: the build puts them into the image with the vault the
-configuration names, and refuses an image that lacks a library the program
-asks for, before the machine could fail at boot. This module makes sure the
-image has it by asking for the package — rather than counting on a package
-somebody else asked for to bring it along, which is what nothing in the
-shadow rules out (CONTRIBUTING §6a).
+The program and the vault file are not written here: the build puts them
+into the image with the vault the configuration names, and refuses an image
+that lacks a library the program asks for, before the machine could fail at
+boot. This module makes sure the image has it by asking for the package —
+rather than counting on a package somebody else asked for to bring it along,
+which is what nothing in the shadow rules out (CONTRIBUTING §6a).
+
+**The units that run it are this module's** (Q-115, Q-399), for a vault that
+opens at boot -- by a passphrase or the hypervisor; a TPM opens what the
+installer seals, and nothing of it is built yet. Each is written through the
+[unit module](systemd-unit.md), under the baseline every unit of atomos's
+carries, as one of its closed cases of root ([§12b](../../CONTRIBUTING.md)),
+and the engine holds no unit text of them:
+
+| Unit | What it is |
+| --- | --- |
+| `atomos-keyring.service` | `atomos-keyring <way>` -- and the runtime vault's mount point where the machine keeps one. Root's (`Root::Vault`): the vault's keys are root's, and NetworkManager, which asks it for two of them, is root (Q-120). `Type=notify`, never restarted, halting the machine where it fails, its reason on the console (decision 0031). No capability, local sockets alone (`AF_UNIX`, `PrivateNetwork=yes`, `IPAddressDeny=any`), `@privileged` and `@resources` refused beside the baseline's call set, `PrivateDevices=yes`, its runtime directory its own (`RuntimeDirectoryMode=0700`), nothing of its memory swapped or dumped (`MemorySwapMax=0`, `MemoryZSwapMax=0`, `LimitCORE=0`). It reads which unit asks it from `/proc/<pid>`, so it runs among the machine's processes and says so (`X-AtomosMachinePIDs=`), and keeps running. Before `network-pre.target`, wanted by `multi-user.target`; where the machine keeps a runtime vault, after its mount and wanting it -- never requiring it -- and `-/var/lib/atomos-keyring/vault` writable |
+| `atomos-early-unlock.service` | Where the first pool is encrypted (Q-399): `atomos-keyring early <way>`, confined as the keyring is (`Root::EarlyKey`), before the local filesystems (`DefaultDependencies=no`), requiring and after the pool's import, before `atomos-early-key.service`; first `zfs get` reads the early key the pool keeps sealed into its runtime directory, through `/dev/zfs`, its one device |
+| `atomos-ask-password-serial.service` | Where a person types the passphrase: systemd's `systemd-tty-ask-password-agent --watch --console=/dev/ttyS0`, wanted by the keyring, where `/dev/ttyS0` is there and the kernel's console is not it (`ConditionKernelCommandLine=!console=ttyS0`). Root's (`Root::PasswordAgent`), the serial line its one device, local sockets alone, among the machine's processes as it asks whether the process behind a question is still there |
+
+A passphrase the hypervisor hands over is imported by systemd from its
+SMBIOS credentials and handed to the keyring alone (`ImportCredential=atomos.vault`),
+the early unit given a minute; a person at the console is given as long as
+they take (`TimeoutStartSec=infinity`), and the keyring writes the question
+into `/run/systemd/ask-password`, the one path beside the runtime vault it
+may write. What asks the keyring orders itself after it:
+[networkmanager](networkmanager.md)'s drop-in, not a `Before=` of the
+keyring's that names NetworkManager.
 
 ## Parameters
 
-None of its own. It acts on the `vault` block: with one, its step runs; without
-one there is no keyring, and nothing of it.
+None of its own. It acts on the `vault` block: with one, the libraries'
+step runs, and where the vault opens at boot, the step "Write the units that
+run atomos-keyring", carrying the inputs `unlock` (the way), `runtime vault`
+(`kept` or `none`) and, where the first pool is encrypted, `early key of`
+(that pool); without one there is no keyring, and nothing of it.
 
 ## Prerequisites
 
-- **Declares** [`apt`](apt.md), which installs the packages.
+- **Declares** [`apt`](apt.md), which installs the packages, and the
+  [unit module](systemd-unit.md), which writes its units.
 - **Needs** a `vault` block, which the check refuses unless something
   references a secret in it.
 
@@ -53,9 +78,12 @@ network (its unit: [`atomos-keyring`](../boot/atomos-keyring.md#its-unit)).
 
 ## Hardening
 
-Nothing here runs: a package is installed. The program's own confinement is
-its unit's, written by the build and described on
-[its page](../boot/atomos-keyring.md#its-unit).
+Nothing here runs at build: a package is installed and three units are
+written. The program's confinement is its unit's, written by this module
+through the unit module ([above](#summary)) and described on
+[its page](../boot/atomos-keyring.md#its-unit); `systemd-analyze security`
+scores the keyring's and the early unit's under
+`atomos_config::expectations::KEYRING_EXPOSURE`.
 
 ## Tests
 
@@ -64,6 +92,13 @@ its unit's, written by the build and described on
 | Every package `keyring::LINKS` names is asked of apt with a vault | The library the program is linked against is in the image because this module asked for it |
 | A machine without a vault has no step of this module | Nothing without the block |
 | The build refuses an image without a library the keyring's binary needs (`deliver::loadable`) | What the module asks for is checked against what the program asks for, at every build |
+| `the_keyring_opens_the_vault_the_one_way_its_unit_names` | The keyring's unit for each way: `Before=network-pre.target` alone, nothing swapped or dumped, `@privileged` and `@resources` refused, its runtime directory 0700, private devices, one `X-AtomosMachinePIDs=` line and no `PrivatePIDs=`; the hypervisor's credential imported, or the question's directory writable and no time limit for a person |
+| `where_the_machine_keeps_a_runtime_vault_the_keyring_is_told_where_and_waits_for_it` | The runtime vault's mount wanted and waited for, never required; one `ReadWritePaths=` line |
+| `the_early_key_opens_the_way_the_vault_does_before_the_local_filesystems` | The early unit's `zfs get` before its start, `/dev/zfs` its one device, a minute for the hypervisor and none for a person, no `[Install]` |
+| `a_passphrase_is_asked_on_the_serial_line_where_the_console_is_not_it` | The serial agent's two conditions, `/dev/ttyS0` its device, wanted by the keyring; none where the hypervisor hands the passphrase over |
+| `the_early_unit_is_written_where_the_first_pool_is_encrypted_alone` | The step's inputs for every way against no pool, a plain one and an encrypted one; the early unit written in the last case alone |
+| `the_units_step_writes_exactly_the_places_it_declares` | What the step declares it writes is what it writes, both ways round |
+| `systemd_analyze_scores_the_keyring_under_its_ceiling` (oracle) | The keyring's and the early unit's exposure under `KEYRING_EXPOSURE`, for both ways, with and without the runtime vault |
 
 **Derived claims**: none of its own. That the keyring started and opened the
 vault is what every claim of a secret from the vault shows on the booted
@@ -105,5 +140,6 @@ vault:
 ## See also
 
 - [atomos-keyring](../boot/atomos-keyring.md) — the program, and its unit
+- [systemd-unit](systemd-unit.md) — the unit module its units are written through, and the cases of root
 - [decision 0039](../decisions/0039-linked-against-debian.md) — why it links Debian's libraries
 - [dyndns](dyndns.md) — the other program atomos ships for a machine, which does the same for its own

@@ -55,6 +55,10 @@ mod desktop_session;
 #[path = "qemu/certified.rs"]
 mod certified;
 
+// The serial line's password agent, asked under its confinement (Q-115).
+#[path = "qemu/asked.rs"]
+mod asked;
+
 // The flagship built twice, one file byte for byte (§13).
 #[path = "qemu/reproduced.rs"]
 mod reproduced;

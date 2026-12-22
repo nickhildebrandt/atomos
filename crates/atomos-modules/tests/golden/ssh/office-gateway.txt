@@ -71,9 +71,11 @@ TasksMax=8
 LimitNOFILE=65536
 MemorySwapMax=0
 MemoryZSwapMax=0
+LimitCORE=0
 
 # Decided by atomos, not by the service (§12).
 PrivateNetwork=yes
+IPAddressDeny=any
 RestrictAddressFamilies=AF_UNIX
 CapabilityBoundingSet=
 PrivateDevices=yes
@@ -123,6 +125,7 @@ TimeoutStartSec=1min
 
 # Decided by atomos, not by the service (§12).
 PrivateNetwork=yes
+IPAddressDeny=any
 RestrictAddressFamilies=none
 CapabilityBoundingSet=
 NoNewPrivileges=yes
@@ -177,6 +180,7 @@ TimeoutStartSec=1min
 
 # Decided by atomos, not by the service (§12).
 PrivateNetwork=yes
+IPAddressDeny=any
 RestrictAddressFamilies=none
 CapabilityBoundingSet=
 DeviceAllow=/dev/tpmrm0 rw
@@ -239,6 +243,7 @@ TimeoutStartSec=1min
 
 # Decided by atomos, not by the service (§12).
 PrivateNetwork=yes
+IPAddressDeny=any
 RestrictAddressFamilies=none
 CapabilityBoundingSet=
 DeviceAllow=/dev/tpmrm0 rw

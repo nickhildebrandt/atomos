@@ -68,6 +68,10 @@ required-features = ["network"]
 # The two tars of a package atomos builds itself, written as ustar
 # (decision 0056) by atomos's own writer (decision 0135).
 atomos-archive = { workspace = true }
+# The velocity brake's clock the updater's units read for its writer: where
+# it is kept, and the commands that read it (decision 0097) -- one format
+# between the units and the program.
+atomos-brake = { workspace = true }
 atomos-config = { workspace = true }
 # The key a recipe's result is kept under: the policy's (decision 0074).
 atomos-cryptography = { workspace = true }
@@ -78,6 +82,14 @@ atomos-error = { workspace = true }
 # The response policy zones and the fetcher's settings the threats module
 # writes, each by the writer its program reads them with (decision 0089).
 atomos-feeds = { workspace = true }
+# Where the updater's units record the hardware the machine has, which its
+# writer holds a version to (decision 0099).
+atomos-hardware = { workspace = true }
+# The commands the updater's units keep the minimum version and the
+# ledger's anchor in the TPM with, and the partition types its udev rules
+# link the slots by (decisions 0078, 0097): one description between the
+# units and the program.
+atomos-image = { workspace = true }
 # The XDP program's sources, compiled by the ingress module, and the
 # names its units and its program share (decision 0086).
 atomos-ingress = { workspace = true }
@@ -115,9 +127,6 @@ thiserror = { workspace = true }
 tracing = { workspace = true }
 
 [dev-dependencies]
-# The velocity brake's limits the updates module writes, read back by the
-# reader the writer reads them with (decision 0097).
-atomos-brake = { workspace = true }
 # Every choice a test leaves out written as recommended (decision 0100).
 atomos-config = { workspace = true, features = ["recommended"] }
 # The program the dyndns module writes for, whose own reader reads what the

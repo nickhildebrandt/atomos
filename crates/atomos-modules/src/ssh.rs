@@ -412,9 +412,12 @@ impl Module for Ssh {
         // else in does not install the server again (Q-106). A third where
         // an administrator reaches the machine as its diagnostics principal.
         let mut steps = vec![
-            apt::installing(
-                Step::new(ID, "Install OpenSSH server", crate::limits::INSTALLS),
-                packages(config),
+            systemd::Failed::carried(
+                apt::installing(
+                    Step::new(ID, "Install OpenSSH server", crate::limits::INSTALLS),
+                    packages(config),
+                ),
+                config,
             )
             .with("host_key", host_key(config))
             .declared("ssh.users", Some(at(&ssh.users))),
@@ -763,7 +766,7 @@ fn install_the_server(build: &mut Build<'_>, step: &Step, kept: bool) -> Result<
     systemd::enable(build.image, UNIT, "multi-user.target")?;
     // The way its administrators reach the machine: a version without it is
     // one nobody mends from afar (Q-383).
-    systemd::boot_critical(build.image, UNIT)
+    systemd::boot_critical(build.image, UNIT, systemd::Failed::declared(step)?)
 }
 
 /// Debian's unit that makes the host key, as this image runs it: on a boot

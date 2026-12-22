@@ -222,13 +222,17 @@ const SUITES: &str = "TLS_AES_256_GCM_SHA384:TLS_CHACHA20_POLY1305_SHA256";
 /// [`Error::Tree`] naming the file, and what [`apt::install`] says when the
 /// packages cannot be installed -- in which case nothing is written: a
 /// configuration for a program that is not there is a file nothing reads.
-pub fn resolve(build: &mut Build<'_>, upstream: &Upstream) -> Result<(), Error> {
+pub fn resolve(
+    build: &mut Build<'_>,
+    upstream: &Upstream,
+    failed: systemd::Failed,
+) -> Result<(), Error> {
     // The resolver itself, which is in nobody's packages list: a machine that
     // serves a network needs one whether or not anybody wrote it down.
     apt::install(build, &Request::of(PACKAGES)?)?;
     systemd::enable(build.image, UNIT, "multi-user.target")?;
     // Every name the machine and its networks resolve (Q-383).
-    systemd::boot_critical(build.image, UNIT)?;
+    systemd::boot_critical(build.image, UNIT, failed)?;
     systemd::harden(build.image, &HARDENED)?;
 
     // Debian's helper runs before Unbound starts: it copies the root's keys

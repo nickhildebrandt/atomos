@@ -305,6 +305,79 @@ fn the_base_module_says_so_if_a_step_ever_reaches_it() {
     );
 }
 
+/// Requirement: a unit in an image is the unit builder's typed record
+/// rendered, so the system-file writer refuses every directory systemd reads
+/// units from (archreview-r3). Technique: equivalence partitioning over the
+/// directories of the system's manager and of a person's, a directory itself
+/// and a path below it, written with its leading slash and without, with a
+/// path beside one -- `/etc/systemd/system.conf.d`
+/// -- that is no unit directory and is written, through each of the
+/// writer's ways: a file, a value, a link and a link in another's place --
+/// a link there enables a file kept elsewhere as a unit. Oracle:
+/// systemd.unit(5)'s unit search path, as
+/// `atomos_config::schema::UNIT_DIRECTORIES` lists it, and its "Unit File
+/// Load Path": a link in it is loaded as the unit it points at.
+#[test]
+fn the_system_file_writer_refuses_the_directories_systemd_reads_units_from() {
+    use atomos_modules::systemfile::{
+        SystemFile, SystemLink, install, install_value, link, replace,
+    };
+    let file = |path: &str| SystemFile {
+        path: path.to_owned(),
+        contents: "[Service]\nExecStart=/bin/true\n".to_owned(),
+        because: "a test".to_owned(),
+    };
+    let linked = |path: &str| SystemLink {
+        path: path.to_owned(),
+        target: "/usr/lib/atomos/thing.service".to_owned(),
+        because: "a test".to_owned(),
+    };
+    for directory in atomos_config::schema::UNIT_DIRECTORIES {
+        for path in [
+            (*directory).to_owned(),
+            format!("{directory}/thing.service"),
+            format!("{directory}/thing.service.d/10-thing.conf"),
+            format!("{}/thing.service", directory.trim_start_matches('/')),
+        ] {
+            for way in [install, install_value] {
+                let mut rootfs = atomos_modulekit::rootfs::Rootfs::new();
+                let said = way(&mut rootfs, &file(&path))
+                    .expect_err("refused")
+                    .to_string();
+                assert!(
+                    said.contains(&path) && said.contains("written by the unit builder alone"),
+                    "{said}"
+                );
+                assert!(rootfs.changes().is_empty(), "{path}");
+            }
+            for way in [link, replace] {
+                let mut rootfs = atomos_modulekit::rootfs::Rootfs::new();
+                let said = way(&mut rootfs, &linked(&path))
+                    .expect_err("refused")
+                    .to_string();
+                assert!(
+                    said.contains(&path) && said.contains("written by the unit builder alone"),
+                    "{said}"
+                );
+                assert!(rootfs.changes().is_empty(), "{path}");
+            }
+        }
+    }
+    for path in [
+        "/etc/systemd/system.conf.d/90-thing.conf",
+        "/etc/systemd/systemx/thing.service",
+    ] {
+        let mut rootfs = atomos_modulekit::rootfs::Rootfs::new();
+        install(&mut rootfs, &file(path)).expect("written");
+        assert!(rootfs.exists(path), "{path}");
+        for way in [link, replace] {
+            let mut rootfs = atomos_modulekit::rootfs::Rootfs::new();
+            way(&mut rootfs, &linked(path)).expect("linked");
+            assert!(rootfs.exists(path), "{path}");
+        }
+    }
+}
+
 #[test]
 fn a_link_the_tree_refuses_says_which_link() {
     // `/etc` as a file, where the link would go below it: refused, named.

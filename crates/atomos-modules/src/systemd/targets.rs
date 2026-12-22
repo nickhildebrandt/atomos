@@ -7,9 +7,10 @@
 use atomos_modulekit::module::Error;
 use atomos_modulekit::rootfs::Rootfs;
 
+use super::drop_ins::unit_name;
 use super::sayable::sayable_value;
-use super::{DIRECTORY, ID, unit_name};
-use crate::systemfile::{self, SystemFile};
+use super::{DIRECTORY, ID};
+use crate::systemfile::SystemFile;
 
 /// A target a boot starts into, as systemd's own `rescue.target` is one:
 /// the units it requires, each ordered before it, and those it stops,
@@ -79,7 +80,9 @@ pub fn target(rootfs: &mut Rootfs, target: &Target<'_>) -> Result<(), Error> {
         target.requires.join(" "),
         after.join(" ")
     );
-    systemfile::install(
+    // A unit like any other this module writes: through the one way that
+    // places units and notes them (CONTRIBUTING section 12b).
+    super::write_unit(
         rootfs,
         &SystemFile {
             path: format!("{DIRECTORY}/{}", target.name),
@@ -136,6 +139,14 @@ mod tests {
             ]
         );
         assert!(text.starts_with("# Written by atomos: a test.\n"), "{text}");
+        // Placed by the unit builder, as every unit of the image is.
+        let entry = rootfs
+            .entry("/etc/systemd/system/atomos-x.target")
+            .expect("written");
+        assert!(crate::systemd::placed_by_the_builder(
+            "/etc/systemd/system/atomos-x.target",
+            entry
+        ));
         // One that stops nothing says nothing of it.
         let mut rootfs = Rootfs::new();
         target(

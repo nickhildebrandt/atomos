@@ -77,7 +77,8 @@ use atomos_config::schema::storage::{
     key_unit, reserve_unit,
 };
 use atomos_config::schema::vault::{
-    CREDENTIAL_TABLES, EARLY_GIVE, EARLY_UNIT, GIVE, RUNTIME_DATASET,
+    CREDENTIAL_TABLES, EARLY_GIVE, EARLY_UNIT, GIVE, RUNTIME_DATASET, RUNTIME_DIRECTORY,
+    RUNTIME_MOUNT,
 };
 use atomos_config::schema::{Config, at};
 use atomos_modulekit::build::Build;
@@ -126,6 +127,67 @@ pub const OWNERS: &str = "/etc/tmpfiles.d/atomos-state.conf";
 /// The input the early key is under (Q-399), where the state pool is
 /// encrypted: `early:<pool>`, saying the datasets it opens, apart by spaces.
 const EARLY: &str = "early:";
+
+/// The input the runtime vault's mount is under (Q-128): the pool it is
+/// kept on, and `early` where its dataset is opened by the early key
+/// (Q-399) or `plain`, apart by a space.
+const RUNTIME_VAULT: &str = "runtime vault";
+
+/// What the runtime vault's dataset is opened by where the first pool is
+/// encrypted: the early key (Q-399).
+const EARLY_KEYED: &str = "early";
+
+/// `step`, carrying where the machine keeps its runtime vault (Q-128), if
+/// it keeps one, and writing its place and its mount.
+fn with_the_runtime_vault(step: Step, config: &Config) -> Step {
+    let Some(pool) = config.runtime_vault_pool() else {
+        return step;
+    };
+    let unit = |name: &str| Place::path(format!("{}/{name}", systemd::DIRECTORY));
+    let mount = format!("{}.mount", escaped_path(RUNTIME_MOUNT));
+    let keyed = if config.early_key_pool().is_some() {
+        EARLY_KEYED
+    } else {
+        PLAIN
+    };
+    step.with(RUNTIME_VAULT, format!("{} {keyed}", pool.name.value))
+        .writes(Place::path(RUNTIME_DIRECTORY))
+        .writes(Place::path(RUNTIME_MOUNT))
+        .writes(unit(&mount))
+        .writes(unit(&format!("local-fs.target.wants/{mount}")))
+}
+
+/// The runtime vault's place (Q-128), `kept` as [`RUNTIME_VAULT`] says it: a
+/// directory root's alone, and in it the mount of its dataset, at boot, once
+/// the pool is imported -- by its unit, which has a time limit of its own
+/// (decision 0054) -- and, where it is opened by the early key, once that is
+/// loaded (Q-399): never a key the vault derives, which the keyring the
+/// mount is for gives. Among the local filesystems, and nothing on it run.
+fn runtime_vault_mounted(image: &mut Rootfs, kept: &str) -> Result<(), Error> {
+    let Some((pool, keyed)) = kept.split_once(' ') else {
+        return Err(unplanned("a runtime vault said without its pool"));
+    };
+    for directory in [RUNTIME_DIRECTORY, RUNTIME_MOUNT] {
+        image
+            .directory(directory, 0o700, atomos_modulekit::rootfs::Owner::ROOT)
+            .map_err(|error| Error::tree(ID, format!("making {directory}"), error))?;
+    }
+    let mut needs = vec![import_unit(pool)];
+    if keyed == EARLY_KEYED {
+        needs.push(EARLY_KEY_UNIT.to_owned());
+    }
+    systemd::dataset(
+        image,
+        &systemd::Dataset {
+            name: dataset(pool, RUNTIME_DATASET),
+            path: RUNTIME_MOUNT.to_owned(),
+            options: vec!["noexec".to_owned()],
+            needs,
+            keyed: false,
+            because: "This machine's runtime vault, on its first pool (Q-128)".to_owned(),
+        },
+    )
+}
 
 /// What a dataset of a pool that is not encrypted is keyed with.
 const PLAIN: &str = "plain";
@@ -290,6 +352,7 @@ fn pools(config: &Config) -> Option<Step> {
             dataset(&pool.name.value, RUNTIME_DATASET),
         );
     }
+    step = with_the_runtime_vault(step, config);
     if let Some(pool) = config.early_key_pool() {
         step = step
             .with(
@@ -594,6 +657,37 @@ fn declared(step: &Step) -> Result<Vec<Declared<'_>>, Error> {
         .collect()
 }
 
+/// Each of `datasets` mounted at boot, once its pool is imported and its key
+/// loaded -- the pool's, or the early key (Q-399).
+fn each_mounted(image: &mut Rootfs, datasets: &[Mounted<'_>]) -> Result<(), Error> {
+    for one in datasets {
+        let mut needs = vec![import_unit(one.pool)];
+        match one.encrypted {
+            Some(Key::Pool) => needs.push(key_unit(one.pool)),
+            Some(Key::Early) => needs.push(EARLY_KEY_UNIT.to_owned()),
+            None => {}
+        }
+        systemd::dataset(
+            image,
+            &systemd::Dataset {
+                name: dataset(one.pool, one.name),
+                path: one.path.to_owned(),
+                options: if one.noexec {
+                    vec!["noexec".to_owned()]
+                } else {
+                    Vec::new()
+                },
+                needs,
+                // The early key's are among the local filesystems: what
+                // gives it waits for nothing that waits for them.
+                keyed: one.encrypted == Some(Key::Pool),
+                because: one.because.to_owned(),
+            },
+        )?;
+    }
+    Ok(())
+}
+
 /// Load ZFS at boot with the ARC's share, and set up each pool: created at
 /// the machine's first start, imported, its key loaded where it has one,
 /// its datasets made where they are not and mounted, and looked after --
@@ -659,31 +753,10 @@ fn set_up_the_pools(step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
             reserving(build.image, pool, &room_of(pool, value)?, early)?;
         }
     }
-    for one in &datasets {
-        let mut needs = vec![import_unit(one.pool)];
-        match one.encrypted {
-            Some(Key::Pool) => needs.push(key_unit(one.pool)),
-            Some(Key::Early) => needs.push(EARLY_KEY_UNIT.to_owned()),
-            None => {}
-        }
-        systemd::dataset(
-            build.image,
-            &systemd::Dataset {
-                name: dataset(one.pool, one.name),
-                path: one.path.to_owned(),
-                options: if one.noexec {
-                    vec!["noexec".to_owned()]
-                } else {
-                    Vec::new()
-                },
-                needs,
-                // The early key's are among the local filesystems: what
-                // gives it waits for nothing that waits for them.
-                keyed: one.encrypted == Some(Key::Pool),
-                because: one.because.to_owned(),
-            },
-        )?;
-    }
+    each_mounted(build.image, &datasets)?;
+    step.inputs
+        .get(RUNTIME_VAULT)
+        .map_or(Ok(()), |kept| runtime_vault_mounted(build.image, kept))?;
     owned(
         step,
         build.image,
@@ -1129,6 +1202,9 @@ fn key_loaded(image: &mut Rootfs, loading: &Loading<'_>) -> Result<(), Error> {
     service.requires = vec![import.clone(), giver.to_owned()];
     service.after = vec![import, giver.to_owned()];
     service.early = loading.early;
+    // A key that does not open stops the machine, the reason on its console,
+    // as the keyring does (decision 0031); interim, until the image runs
+    // without secrets instead (Q-499, roadmap M7.34).
     if loading.early {
         service.failing = systemd::Failing::Halts;
     }
@@ -2042,5 +2118,116 @@ esac
             said.contains("<3>the pool data is not created: nothing kept"),
             "{said}"
         );
+    }
+
+    /// Where the runtime vault's mount unit is written, as systemd names a
+    /// mount by its path.
+    const RUNTIME_VAULT_MOUNT: &str = "/etc/systemd/system/var-lib-atomos\\x2dkeyring-vault.mount";
+
+    /// The runtime vault of the pool `data`, keyed as `keyed` says, mounted
+    /// in an empty image: the image, and the mount unit as text.
+    fn runtime_vault(keyed: &str) -> (atomos_modulekit::rootfs::Rootfs, String) {
+        let mut image = atomos_modulekit::rootfs::Rootfs::new();
+        super::runtime_vault_mounted(&mut image, &format!("data {keyed}"))
+            .unwrap_or_else(|error| panic!("mounted: {}", atomos_error::said(&error)));
+        let mount = String::from_utf8(
+            image
+                .read(RUNTIME_VAULT_MOUNT)
+                .expect("the mount unit is written")
+                .to_vec(),
+        )
+        .expect("a unit is text");
+        (image, mount)
+    }
+
+    /// Requirement: Q-128 -- the runtime vault is the dataset
+    /// `<pool>/atomos-keyring`, mounted once its pool is imported, with the
+    /// local filesystems, executing nothing, and never waiting for a key the
+    /// vault itself derives: the keyring it is for gives those. Technique:
+    /// equivalence partitioning -- a plain pool. Oracle: systemd.mount(5) and
+    /// systemd.unit(5): `What=`, `Where=`, `Type=`, `Options=`, the
+    /// dependencies, and the `local-fs.target.wants/` link `[Install]` makes.
+    #[test]
+    fn the_runtime_vault_is_mounted_from_its_dataset_once_the_pool_is_imported() {
+        use atomos_modulekit::rootfs::{Content, Owner};
+        let (image, mount) = runtime_vault(super::PLAIN);
+        for line in [
+            "Requires=atomos-pool-import-data.service",
+            "After=atomos-pool-import-data.service",
+            "What=data/atomos-keyring",
+            "Where=/var/lib/atomos-keyring/vault",
+            "Type=zfs",
+            "Options=nodev,nosuid,noexec",
+            "TimeoutSec=10s",
+            "WantedBy=local-fs.target",
+        ] {
+            assert!(
+                mount.lines().any(|written| written == line),
+                "{line} in:\n{mount}"
+            );
+        }
+        assert!(!mount.contains("pool-key"), "{mount}");
+        assert!(!mount.contains("early"), "{mount}");
+        assert_eq!(
+            image
+                .entry(
+                    "/etc/systemd/system/local-fs.target.wants/\
+                     var-lib-atomos\\x2dkeyring-vault.mount"
+                )
+                .map(|entry| &entry.content),
+            Some(&Content::Symlink(
+                "../var-lib-atomos\\x2dkeyring-vault.mount".to_owned()
+            ))
+        );
+        // Its directory and the mount point, root's and nobody else's: what
+        // is there before the dataset is mounted is no less secret.
+        for directory in ["/var/lib/atomos-keyring", "/var/lib/atomos-keyring/vault"] {
+            let entry = image
+                .entry(directory)
+                .unwrap_or_else(|| panic!("{directory} is made"));
+            assert_eq!(entry.content, Content::Directory, "{directory}");
+            assert_eq!(entry.mode & 0o7777, 0o700, "{directory}");
+            assert_eq!(entry.owner, Owner::ROOT, "{directory}");
+        }
+    }
+
+    /// Requirement: Q-399 -- on an encrypted pool the runtime vault's dataset
+    /// is opened with the early key, so its mount waits for the unit that
+    /// loads it as well as the import. Technique: equivalence partitioning --
+    /// an encrypted pool -- and error guessing: a runtime vault said without
+    /// its pool, and a file where its directory belongs. Oracle:
+    /// systemd.unit(5) -- `Requires=` and `After=` list every unit,
+    /// space-separated -- and Q-399 as decided.
+    #[test]
+    fn on_an_encrypted_pool_the_runtime_vault_waits_for_the_early_key_too() {
+        let (_, mount) = runtime_vault(super::EARLY_KEYED);
+        for line in [
+            "Requires=atomos-pool-import-data.service atomos-early-key.service",
+            "After=atomos-pool-import-data.service atomos-early-key.service",
+            "What=data/atomos-keyring",
+        ] {
+            assert!(
+                mount.lines().any(|written| written == line),
+                "{line} in:\n{mount}"
+            );
+        }
+        let mut image = atomos_modulekit::rootfs::Rootfs::new();
+        assert!(super::runtime_vault_mounted(&mut image, "data").is_err());
+        assert!(!image.exists(RUNTIME_VAULT_MOUNT));
+        // A file where the vault's directory belongs: refused by its path,
+        // and no mount is written that would mount over it.
+        let mut image = atomos_modulekit::rootfs::Rootfs::new();
+        image
+            .write(super::RUNTIME_DIRECTORY, b"", 0o600)
+            .expect("written");
+        let said = atomos_error::said(
+            &super::runtime_vault_mounted(&mut image, "data plain")
+                .expect_err("a file in the directory's place is refused"),
+        );
+        assert!(
+            said.contains(&format!("making {}", super::RUNTIME_DIRECTORY)),
+            "{said}"
+        );
+        assert!(!image.exists(RUNTIME_VAULT_MOUNT));
     }
 }

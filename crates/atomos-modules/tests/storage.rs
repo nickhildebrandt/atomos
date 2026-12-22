@@ -1024,7 +1024,7 @@ fn of_roots(image: &atomos_modulekit::rootfs::Rootfs) -> Vec<String> {
 }
 
 #[test]
-fn every_unit_of_roots_runs_in_a_pid_namespace_of_its_own_which_the_audit_holds() {
+fn every_unit_of_roots_runs_in_a_pid_namespace_of_its_own_or_says_why_not_which_the_audit_holds() {
     use atomos_config::schema::storage::{create_unit, import_unit, key_unit};
     // kill(-1) from root reaches every process of root's -- the keyring,
     // and PID 1 -- whatever its capabilities: zfs, zpool and atomos-pools
@@ -1043,9 +1043,27 @@ fn every_unit_of_roots_runs_in_a_pid_namespace_of_its_own_which_the_audit_holds(
             "{unit} among {rooted:?}"
         );
     }
+    // Each in a PID namespace of its own, or saying why it runs among the
+    // machine's processes: the keyring's three, which read which unit asks
+    // them by the process number a question gives (M19.5, 2026-12-14).
+    let machine_s = format!("\n{}=", atomos_config::accounts::MACHINE_PIDS);
     for path in &rooted {
         let unit = text(&image, path);
-        assert!(unit.contains("\nPrivatePIDs=yes\n"), "{path}:\n{unit}");
+        let own = unit.contains("\nPrivatePIDs=yes\n");
+        let said = unit.contains(&machine_s);
+        assert!(own != said, "{path}:\n{unit}");
+        if said {
+            assert!(
+                [
+                    "atomos-keyring.service",
+                    "atomos-early-unlock.service",
+                    "atomos-ask-password-serial.service"
+                ]
+                .iter()
+                .any(|unit| path.ends_with(&format!("/{unit}"))),
+                "{path} runs among the machine's processes"
+            );
+        }
     }
     atomos_engine::audit::who_the_services_run_as(&image)
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));

@@ -38,9 +38,10 @@ module that needs it -- [dyndns](dyndns.md), [services](services.md), the
 
 | Function | What it does |
 | --- | --- |
-| `install(rootfs, &Service)` | Writes the unit through [system-file](system-file.md), in a fixed order so the same description is the same bytes ([§13](../../CONTRIBUTING.md#13-reproducibility-and-cache)), and links it into each target in `wanted_by` |
+| `install(rootfs, &Service)` | Writes the unit through [system-file](system-file.md)'s `install_unit`, in a fixed order so the same description is the same bytes ([§13](../../CONTRIBUTING.md#13-reproducibility-and-cache)), and links it into each target in `wanted_by`; for a service that accepts connections, the template `<name>@.service` and its `.socket` unit, linked into `sockets.target.wants` |
 | `enable(rootfs, unit, target)` | Links a unit a package shipped, under `/usr/lib/systemd/system`, into `<target>.wants` |
-| `boot_critical(rootfs, unit)` | Links a unit -- one of this project's, where `install` wrote it, or else one a package shipped -- into `boot-complete.target.requires`, as `systemctl add-requires` does, and orders it before the target by a drop-in of its own, `10-atomos-boot-check.conf` -- which a unit of `DefaultDependencies=no`, `nftables.service`, needs: a check of the boot's assessment (Q-383, [decision 0078](../decisions/0078-the-tpm-anchored-minimum-version.md)) -- a version on trial whose such unit does not start is never marked good, and falls back. The same drop-in sets `RestartMode=direct`: a unit that restarts goes straight into its next start, so a failure a restart mends fails neither it nor the target, and it fails -- the fallback started at once where the machine takes updates -- only once it restarts no more. Where the package's unit does not restart by itself, the drop-in gives it `Restart=on-failure`, `RestartSec=5s` and three starts a minute (`CHECK_RESTARTS`); one that does keeps its own. Called by the module that runs a unit its machine's role cannot do without, where it enables it: [updates](updates.md#the-boot-assessment-by-role) lists them |
+| `boot_critical(rootfs, unit, failed)` | Links a unit -- one of this project's, where `install` wrote it, or else one a package shipped -- into `boot-complete.target.requires`, as `systemctl add-requires` does, and orders it before the target by a drop-in of its own, `10-atomos-boot-check.conf` -- which a unit of `DefaultDependencies=no`, `nftables.service`, needs: a check of the boot's assessment (Q-383, [decision 0078](../decisions/0078-the-tpm-anchored-minimum-version.md)) -- a version on trial whose such unit does not start is never marked good, and falls back. The same drop-in sets `RestartMode=direct`: a unit that restarts goes straight into its next start, so a failure a restart mends fails neither it nor the target, and it fails only once it restarts no more. What then follows is `failed`, a `Failed`: `Said`, the unit failed and nothing more, or `FallsBack`, `OnFailure=atomos-update-fallback.service` in the same drop-in -- a version on trial started again at once, a try counted off. `Failed::of(config)` is `FallsBack` where an administrator signs versions for the machine; a step that makes a check carries it as the input `a check that fails for good` (`Failed::carried`), and its run reads it back (`Failed::declared`), so that a check from the cache is the check the configuration asks for. Where the package's unit does not restart by itself, the drop-in gives it `Restart=on-failure`, `RestartSec=5s` and three starts a minute (`CHECK_RESTARTS`); one that does keeps its own. Called by the module that runs a unit its machine's role cannot do without, where it enables it: [updates](updates.md#the-boot-assessment-by-role) lists them |
+| `boot_verdict(rootfs, unit, failed)` | `boot_critical` for a check whose first verdict stands: the same link and drop-in, and no restarts whatever its unit says -- for a check no restart mends and whose run outlasts any start limit, the minimum's read ([updates](updates.md)). A unit of this project's own is required by a relative link (`../<unit>`), as `install` links what it enables; a package's by its absolute path, as `systemctl add-requires` links it -- for either function |
 | `upheld(rootfs, by, unit, because)` | A drop-in of `by`'s own, `10-atomos-upholds.conf`, saying `Upholds=unit`: while `by` is active, systemd starts `unit` whenever it finds it inactive or failed. For a device's unit, the unit started at every appearance of the device -- and again once a stop its going queued has run, though it came back before: a start the device wants (`SYSTEMD_WANTS`) is dropped against that stop, and a `systemctl restart` run from a udev rule runs before systemd has the device. A name no unit has, or a reason of more than one line, is refused. Called by [ingress](ingress.md) for each network's device |
 | `alias(rootfs, unit, alias)` | Links a unit a package shipped under another name beside the units, as its `Alias=` asks `systemctl enable` for: the name the bus starts it by. [networkmanager](networkmanager.md) for the dispatcher, [drivers](drivers.md) for the supplicant |
 | `disable(rootfs, unit, target)` | Removes that link, and says whether there was one — a unit nothing enabled is not an error |
@@ -52,6 +53,9 @@ module that needs it -- [dyndns](dyndns.md), [services](services.md), the
 | `dataset(rootfs, &Dataset)` | A ZFS dataset's mount unit (decision 0054): `What=<pool>/<name>`, `Type=zfs`, `nodev,nosuid` and the options given, `Requires=` and `After=` the units it needs — the pool's import, and its key's — and `TimeoutSec=10s` from when it starts, the import before it having waited for the disks; enabled for the local file systems. One that waits for a key is not among them (`DefaultDependencies=no`, stopped at `umount.target`): the keyring that gives the key waits for them. The [storage](storage.md) module's |
 | `target(rootfs, &Target)` | A target a boot starts into, named on the kernel's line (`systemd.unit=`): `Requires=` and `After=` the units it requires, `Conflicts=` and `After=` those it stops, and `AllowIsolate=yes`, as systemd isolates the unit a boot starts into. A name that is not a target's, a target that requires nothing, a unit that is not a unit's name, or a description or reason of more than one line is refused. The [setup](setup.md) module's |
 | `bound(rootfs, &Bounded)` | Bounds what everything in a slice, a scope or a service may hold of the memory together, and keeps what of it is kept for it, in a drop-in `<unit>.d/<name>.conf` — `session-.scope.d` or `user-.slice.d` for every unit whose name starts so, `getty@.service.d` for every instance of a template. The bounds each as a whole share of the machine's memory, which systemd works out on the machine — a build does not know how much it will have: `MemoryMax=`; `MemorySwapMax=` — `0` for one that may not swap, a share of the memory for one that may (systemd 257 takes it of the memory, not of the swap as its manual says; the claims hold it on the running machine); and a `Protection`, `Hard` as `MemoryMin=` or `BestEffort` as `MemoryLow=`, as the kernel's documentation names the two, of an `Amount`: a share, or a size in mebibytes for what a service runs in, which does not grow with the machine. One that bounds and keeps nothing, a unit that is no slice, scope or service, a share outside what memory is, a size of none, or a share kept above the share held is refused (Q-229, measurement 0193) |
+| `made_a_boot_check(unit)` | The places `boot_critical` writes for `unit` -- the link and the drop-in -- for a step to declare |
+| `carried(rootfs, &Carried)` | A drop-in the image carries **outside** the units' directories, for `atomos-init` to lay over units at boot where it decides to ([decision 0067](../decisions/0067-atomos-writes-its-own-updates.md)): the reasons a line each, `SuccessAction=reboot` and `FailureAction=reboot` where asked, and `RuntimeMaxSec=` where a span is given. A path that is not absolute or lies in the units' directories, and a line that is not one, refused. The [updates](updates.md) module's `on-trial.conf` and `rescued-on-trial.conf` |
+| `deadline(rootfs, &Deadline)` | A `.timer` of the service's name that starts it once, a span after the timer started (`OnActiveSec=`, `AccuracySec=1min`), after the units given and `sysinit.target`, with no default dependencies, stopped at `shutdown.target` (`Conflicts=`, `Before=`), enabled for `multi-user.target` -- a deadline a boot has to meet, which holds the boot back for nothing; `written_by_deadline` names its places. A part that is empty, not one line or holds a `%`, and a unit waited for that is no unit's name, refused. The updater's fallback, fifteen minutes after the keyring |
 
 `Service::new(name, description)` starts at the closed end of everything: it
 runs as a dynamic user, reaches no network, writes nowhere, is granted nothing
@@ -66,24 +70,37 @@ and is pulled in by nothing. A caller then says what the service needs:
 | `leaves_nothing` | Why a user of the moment that reaches ZFS, or may write a path beside its own directories, makes nothing that outlasts it: one line, written as `X-AtomosLeavesNothing=`, a key systemd reads past -- every key that starts `X-` is the unit's author's own (systemd.unit(5)) -- and the build's audit of the finished image reads. Refused from anybody else |
 | `restart` | `Never`, `Always`, `OnFailure`, `Backing(Backoff)` (started again only on the status that asks for it, after waits that double), or `Recovering(Recovery)`: after every failure, after waits that grow from `first` to `last` in `steps` (`RestartSec=`, `RestartSteps=`, `RestartMaxDelaySec=`), and with no start limit (`StartLimitIntervalSec=0`) -- for a daemon a passing fault must not leave stopped for good, a network's Kea and the ingress program's clients' teller. A span that is not one is refused |
 | `watchdog` | `WatchdogSec=`: how long a `Notify` service may go without saying it is alive before systemd takes it for hung and restarts it as `restart` says. Refused for any other kind, which says nothing to systemd |
-| `stopped` | How it is told to stop, a closed list: `AsAnything` (`SIGTERM`) or `AsAnSshAgent` (`SIGTERM`, which `ssh-agent` answers with status 2 once its socket is gone: `SuccessExitStatus=2`, so a stop asked for is never a failure) |
+| `stopped` | How it is told to stop, a closed list: `AsAnything` (`SIGTERM`), `AsAnSshAgent` (`SIGTERM`, which `ssh-agent` answers with status 2 once its socket is gone: `SuccessExitStatus=2`, so a stop asked for is never a failure), or `AtOnce` (`KillSignal=SIGKILL`: the first process of a PID namespace of its own takes no signal it has no handler for but that one -- what a stop cuts short a power cut could, and its next run tidies) |
 | `working_directory`, `environment` | `WorkingDirectory=`, one `Environment=` per variable |
 | `network` | `None` (a namespace of its own, and no socket at all), `Unix` (a namespace of its own, and the sockets bound to paths, which are reached across it), `Internet`, `Interfaces` (the machine's own namespace, whose interfaces a packet filter is attached to, and no socket at all: decision 0086), `Kernel` (the machine's namespace and netlink alone), or `Link` (the machine's namespace, local sockets, IPv4's and packet sockets: a DHCP server, which answers a client with no address yet on the interface it asked on) |
 | `netlink` | Whether it asks the kernel over netlink — an interface's addresses, and each change of them — which adds `AF_NETLINK` to whatever the network allows |
 | `credentials` | One `LoadCredential=` each: a name, and the file or socket systemd reads it from into the unit's own credential directory as it starts it — the keyring's socket for a secret the vault holds ([decision 0033](../decisions/0033-the-runtime-vault.md)) |
 | `environment` | One `Environment=` each: a variable's name, and a value of one word with no quote, backslash, `$` or `%` in it — never a secret, which a credential is for |
 | `capabilities` | A closed list: `BindPrivilegedPort`, `ManageNetwork`, `RawSocket`, `ChangeOwner`, `SwitchUser`, `SetClock`, `OverridePermissions`, `SignalOthers`, `WriteAudit`, `Administer`, `ReachHardware`, `ReadEverything`, `LoadPrograms` — `CAP_NET_BIND_SERVICE`, `CAP_NET_ADMIN`, `CAP_NET_RAW`, `CAP_CHOWN`, `CAP_SETUID` with `CAP_SETGID`, `CAP_SYS_TIME`, `CAP_DAC_OVERRIDE`, `CAP_KILL`, `CAP_AUDIT_WRITE`, `CAP_SYS_ADMIN`, `CAP_SYS_RAWIO`, `CAP_DAC_READ_SEARCH`, `CAP_BPF` |
-| `devices` | A closed list: `Tunnel` (`/dev/net/tun`), `Virtualisation` (`/dev/kvm`), `Tpm` (`/dev/tpmrm0`), `GraphicsCompute` (`/dev/dri/renderD128`), `Zfs` (`/dev/zfs`), `Disks` (`block-sd`, `block-virtblk` and `block-blkext`, read and written: what a ZFS import opens) |
-| `refused_calls` | A closed list of the groups of system calls a service is refused by name, beside the baseline's `@system-service`, which allows none of them: `Mount` (`@mount`), for what reaches the network and reads what a remote sends -- the [backup](backup.md)'s endpoint, pull and fetch. Sorted and deduplicated, a `SystemCallFilter=~` line each right after the baseline's, and none unless asked for |
-| `directories` | `state`, `cache`, `logs`, `runtime`, `configuration` — systemd makes them with the right owner; and `group_access`, what the members of its group may do, one of a closed list: `None` (the baseline), `Read` -- what the service writes is its group's to read as well, its state and runtime directories 0750, its files under `UMask=0027` in place of the baseline's `0077`, for a service another reads as a member of its group: Kea's leases -- or `RuntimeRequests` -- its runtime directory 0770, where services of other accounts in its group take away the requests it leaves: the threat feeds' fetcher; refused for a user of the moment, whose group is its own |
+| `devices` | A closed list: `Tunnel` (`/dev/net/tun`), `Virtualisation` (`/dev/kvm`), `Tpm` (`/dev/tpmrm0`), `GraphicsCompute` (`/dev/dri/renderD128`), `Zfs` (`/dev/zfs`), `Disks` (`block-sd`, `block-virtblk` and `block-blkext`, read and written: what a ZFS import opens), `Slot(slot)` (one update slot's root and verity partitions, by the names udev links them under, `/dev/disk/atomos/<slot>` and `<slot>-verity`: not the other slot, nor the disk, whose table no update writes -- [decision 0098](../decisions/0098-versions-pushed-without-a-management-server.md)), `SerialLine` (`/dev/ttyS0`, where a passphrase is asked beside the console) |
+| `refused_calls` | A closed list of the groups of system calls a service is refused by name, beside the baseline's `@system-service`: `Mount` (`@mount`), beyond the baseline's list, for what reaches the network and reads what a remote sends -- the [backup](backup.md)'s endpoint, pull and fetch; `Privileged` (`@privileged`) and `Resources` (`@resources`), taken out of it, for a service of root's that holds keys and was granted no capability -- the [keyring](keyring.md)'s. Sorted and deduplicated, a `SystemCallFilter=~` line each right after the baseline's, and none unless asked for |
+| `directories` | `state`, `cache`, `logs`, `runtime`, `configuration` — systemd makes them with the right owner; and `group_access`, what the members of its group may do, one of a closed list: `None` (the baseline), `Read` -- what the service writes is its group's to read as well, its state and runtime directories 0750, its files under `UMask=0027` in place of the baseline's `0077`, for a service another reads as a member of its group: Kea's leases -- or `RuntimeRequests` -- its runtime directory 0770, where services of other accounts in its group take away the requests it leaves: the threat feeds' fetcher; refused for a user of the moment, whose group is its own; and `private_runtime`, its runtime directory its own alone to enter (`RuntimeDirectoryMode=0700`) where it keeps what nobody else may list -- the keyring's -- refused beside any group access but none |
 | `hidden` | Paths it may not reach at all (`InaccessiblePaths=`, each prefixed `-`: one not there yet, as another service's runtime directory before its start, is nothing to hide, where systemd would refuse to start the unit), though the baseline would let it read them: another service's configuration and runtime it has no business with |
 | `writable` | Further paths it may write: the escape from `ProtectSystem=strict`, as a list of exceptions visible in the unit |
-| `limits` | `MemoryMax=`, `TasksMax=`, `CPUQuota=`, and `TimeoutStartSec=` — a number not nought and `s`, `min`, `h` or `d`, for a oneshot, which systemd otherwise waits for without end; `files`, `LimitNOFILE=` soft and hard alike, refused at or below systemd's own 1024, which it would raise nothing above -- the [ssh](ssh.md) host key agent's, a connection for each of `sshd`'s; and `unswapped`, `MemorySwapMax=0` and `MemoryZSwapMax=0`, for a service whose memory holds a secret a swapped page would leave on a device root reads -- the same agent's key |
+| `limits` | `MemoryMax=`, `TasksMax=`, `CPUQuota=`, and `TimeoutStartSec=` — a number not nought and `s`, `min`, `h` or `d`, for a oneshot, which systemd otherwise waits for without end; `files`, `LimitNOFILE=` soft and hard alike, refused at or below systemd's own 1024, which it would raise nothing above -- the [ssh](ssh.md) host key agent's, a connection for each of `sshd`'s; and `unswapped`, `MemorySwapMax=0`, `MemoryZSwapMax=0` and `LimitCORE=0`, for a service whose memory holds a secret a swapped page or a core dump would leave on a device root reads -- the same agent's key, the keyring's vault |
 | `after`, `wants`, `requires`, `wanted_by` | Ordering and what pulls it in; nothing in `wanted_by` means nothing starts it, which is right for a unit a timer or socket activates |
 | `early` | `DefaultDependencies=no`: a unit that runs before the local file systems are mounted, as what they are mounted from has to — a pool's import — ordered by `after` and `before` alone |
 | `conditions` | What systemd asks before it starts it, each a condition's directive and what it checks (`Checked`): `Literal(value)`, said as it is, a `%` doubled so that no specifier is read; or `AroundMachineId(before, after)`, a path with the machine's ID between the two, said with systemd's `%m` -- the [journal](journal.md)'s sealing unit asks for no escrow in `/var/log/journal/%m/`. A directive that is no condition, or a value systemd would read otherwise, is refused |
 | `standard_error` | `Journal`, or `JournalAndConsole`: what it says on standard error goes to the console as well (`StandardError=journal+console`): a word that has to leave the machine as it is said -- the SHA-256 of the [journal](journal.md)'s escrow. A unit that halts the machine says its reason there in any case |
 | `exception` | The one named case that cannot run under the baseline — see below |
+| `accepting` | The connections systemd accepts for it (`Accepting`): it is written as the template `<name>@.service`, an instance for each connection, beside a `.socket` unit of its name with `Accept=yes`, `MaxConnections=` its `connections`, enabled for `sockets.target`. Where it listens (`Address`): `Port { port, per_source }`, a TCP port on every address of the machine's -- the [firewall](firewall.md) says from where -- `MaxConnectionsPerSource=`, `NoDelay=yes`, `KeepAlive=yes`; or `Path { path, account }`, a socket under `/run`, `SocketUser=` and `SocketGroup=` the account, `SocketMode=0600`, `DirectoryMode=0755`. Where what it says goes (`Answers`): `OverTheConnection`, its standard output back to whoever connected and its errors to the journal, or `InTheJournal`, both to the journal, for one that speaks over the connection itself; its input is the connection (`StandardInput=socket`). Refused beside `listening` -- one socket, one way -- and for no connection at all, port 0, a limit per source of none or above the whole, a path outside `/run` or one a unit would read otherwise, and an account that is no account's name |
+| `commands` | The steps of a oneshot that runs several, in order, a `Command` each: `ExecStart=` a line each, each run to its end before the next; with them `start` is empty. A `Command` is its words, `may_fail` (`-`: its failing fails nothing, and the next step runs) and `outside` -- run outside the unit's confinement (`+`), for one of the closed list of reasons `Outside` names, said in the unit on the line above it: `AsksTheManager` (`systemctl` reaching systemd's private socket), `AsksTheClock` (`chronyc`, which `ProtectClock=` and a confined `/run` keep from chrony), `ReadsTheBootLoader` (the firmware's variables and the ESP). `+` runs a command as root whatever the unit's user, so `outside` is refused but for a unit of root's; never a way to lift one directive. A program not named by its path refused |
+| `run_if` | `ExecCondition=` lines, `Command`s as above, in order: one that ends 1 to 254 skips the start, no failure; 255 fails it |
+| `imported_credentials` | `ImportCredential=` each: a credential systemd imports from what the machine was handed at boot -- a hypervisor's SMBIOS among it -- in memory, the service's alone. A name that is empty or holds a slash or a control character refused |
+| `boot_in` | The environment variable its processes find the boot's identifier in, `Environment=<name>=%b`, as systemd says it: `/proc/sys`, where the kernel says it, is hidden from a unit by `ProcSubset=pid`. A name systemd does not set refused |
+| `own_run` | Of `/run`, an empty one of its own (`TemporaryFileSystem=/run`), and in it the paths given alone, read-only (`BindReadOnlyPaths=`, a `Shown` each: `needed`, or prefixed `-` for a path another service makes, which may not be there yet): no socket of systemd's or of another daemon's is there to reach. A path outside `/run`, or one a unit would read otherwise, refused |
+| `read_only_dev` | `BindReadOnlyPaths=/dev`: no link udev made replaced, and a device node opened as the device policy allows -- not `ReadOnlyPaths=/dev`, which the API file systems' own mounts leave writable (measured on systemd 257, 2026-12-14) |
+| `own_pids` | `PrivatePIDs=yes` for a service account whose instances must not signal one another -- one taken over cannot signal another's away. Refused but for a named account: root's is its case's, and a user of the moment shares its uid with nobody |
+| `refused_status` | `SuccessExitStatus=`: the status a run ends with that refused what it was handed and said so, no failure of the unit. Status 0 refused, as a success already |
+| `start_patience` | `TimeoutStartSec=` for a unit whose start is not its run (`Patience`): `Span`, as systemd writes one, or `APerson`, `infinity`, for a person at the console. Refused for a oneshot, whose start is its run and its `limits.time` |
+| `conflicts` | `Conflicts=`: units it stops for, and that start only once it has stopped -- `shutdown.target`, for one with no default dependencies |
+| `unlimited_starts` | `StartLimitIntervalSec=0`: started however often it is asked, for a oneshot each of several others starts again before it runs |
+| `then_starts` | `OnSuccess=<template>@%p-%i.service`: an instance of the template, named for this unit and its own instance, started once it succeeded -- a step that has to reach what this one cannot, told how this one ended. A name that is no template's refused |
 
 Every value a caller gives is written so that systemd reads it back as it was
 given, and each directive reads its value its own way: a command's words and an
@@ -176,6 +193,12 @@ under a comment in the unit that says atomos decided them:
   everything — and `PrivateNetwork=yes` with it; `AF_UNIX` for one that
   reaches local sockets alone, with `PrivateNetwork=yes` too, as a socket bound
   to a path is reached across a network namespace.
+- `IPAddressDeny=any` for every service that opens no socket of IP's --
+  every network answer but `Internet` and `Link`: said where
+  `systemd-analyze security` scores it, and held by the kernel for every
+  socket the service opens itself -- not for one socket activation hands
+  it, which its socket unit's own list governs
+  (systemd.resource-control(5)).
 - `CapabilityBoundingSet` is always written, and empty unless something was
   granted; `AmbientCapabilities` appears only for what was. Grants are sorted
   and deduplicated, so one set is never written two ways.
@@ -251,12 +274,19 @@ What is **deliberately absent** ([§12](../../CONTRIBUTING.md#two-directives-dec
   the exceptions are, and said in the unit -- §12b's "never as root unless
   there is no other way". Root adds ownership and nothing else: the bounding
   set is still the grant, the baseline is whole, and **root opens no socket
-  of any family** -- `install` refuses root with a network, netlink or a
-  session. systemd takes any process of root's that reaches
+  but a local one its case argues for** -- `install` refuses root with a
+  network, netlink or a session, and with local sockets (`AF_UNIX`) for every
+  case but the three that answer or ask over one (`Root::local_sockets`): the
+  keyring, its early half and the serial line's password agent. The
+  updater's units open none: what they ask systemd, chrony or the boot
+  loader they ask outside the sandbox, and a connection is handed in. systemd takes any process of root's that reaches
   `/run/systemd/private` or D-Bus for an administrator, whatever its
   capabilities, and starts what it asks for outside every confinement; and
   the keyring takes a process of root's in a unit for systemd setting that
-  unit's credentials up. And **root signals nobody**: each process a root
+  unit's credentials up -- so a case that may open a local socket is one
+  whose program is this project's own and is argued here, and the updater's
+  writer and reporter see an empty `/run` of their own besides. And **root
+  signals nobody**: each process a root
   unit runs is the first of a PID namespace of its own (`PrivatePIDs=yes`,
   systemd 257), written by the module for every case and no field. `kill(2)`
   lets a process signal every one whose real or saved uid is its own,
@@ -269,13 +299,47 @@ What is **deliberately absent** ([§12](../../CONTRIBUTING.md#two-directives-dec
   The first process of a PID namespace is given no signal it has no handler
   for, which would change how a service that keeps running is stopped: so
   `install` refuses root of a kind that keeps running (`Simple`, `Exec`,
-  `Notify`, `Forking`) -- root runs what runs to its end. A user of the moment and a
-  service account of its own share their uid with nobody, so the namespace
-  would protect nothing there and is root's alone. One case today:
+  `Notify`, `Forking`) -- root runs what runs to its end. The one exception
+  is a case that cannot see the machine's processes from a namespace of its
+  own because it tells who asks it by the asking process's number
+  (`Root::shares_processes`): it runs among the machine's processes, keeps
+  running, and says why in its unit, as `X-AtomosMachinePIDs=` in place of
+  `PrivatePIDs=yes` -- the rule of 2026-12-14 (roadmap M19.5) that root runs
+  to its end in a namespace of its own, and the keyring, its early half and
+  the serial agent declare the machine's. Such a case is written without
+  `ProtectProc=`: `hidepid=` hides from a process every one whose
+  capabilities it does not hold, root's included, and a case with none
+  would be shown none of the processes it reads by number; its `/proc` is
+  still the processes alone (`ProcSubset=pid`). A user of the moment shares its uid
+  with nobody, so the namespace would protect nothing there; a service
+  account asks for one where its own instances must not signal one another
+  (`own_pids`). The cases:
   - `Root::Storage` -- what makes a pool or a dataset ([storage](storage.md),
     the [backup](backup.md)'s check): ZFS gives a new filesystem's root to
     the uid that makes it, which must be root's, never a uid the next
     service is given.
+  - `Root::JournalSealing` -- what makes the journal's sealing key at the
+    machine's first start ([journal](journal.md), Q-439): journald, which is
+    root, reads it, and nobody else may.
+  - `Root::HostKey` -- what keeps the SSH host key sealed to the TPM on the
+    ESP ([ssh](ssh.md), decision 0065): the key and its sealed copy are
+    root's, and `systemd-creds` works as root alone.
+  - `Root::Vault` -- the [keyring](keyring.md), which opens the vault at
+    boot and holds it (Q-115, decision 0031): the vault's keys are root's,
+    and NetworkManager, which asks it for two of them, is root (Q-120).
+    Keeps running among the machine's processes, local sockets alone.
+  - `Root::EarlyKey` -- the keyring's early half, which opens the key of the
+    first pool's encrypted datasets before the local filesystems (Q-399);
+    as the keyring.
+  - `Root::PasswordAgent` -- systemd's password agent on the serial line
+    (Q-115): it answers a question of the keyring's on the socket the
+    question names, and asks whether the process behind it is still there
+    by its number. Keeps running among the machine's processes, local
+    sockets alone.
+  - `Root::Update` -- the updater's units of root's ([updates](updates.md),
+    decisions 0067, 0078, 0097, 0098): the slots' partitions, the ESP, the
+    TPM and the firmware's variables are root's. Each runs to its end in a
+    namespace of its own, with no socket of any family.
 
   A service that must own what it leaves and reach a network -- the
   [backup](backup.md)'s restore -- runs as a service account of its own,
@@ -304,10 +368,53 @@ What is **deliberately absent** ([§12](../../CONTRIBUTING.md#two-directives-dec
     group may write and writes it -- the clients that hold a lease -- and
     nothing lifted; a case of its own so that its reason says what it does.
 
+### Only this module writes a unit
+
+A unit in an image is a record of this module's, rendered, or it is not
+there; the property is held by construction rather than by searching the
+code for unit text. [system-file](system-file.md)'s `install`,
+`install_value`, `link` and `replace` refuse any path in a directory systemd
+reads units from (`atomos_config::schema::UNIT_DIRECTORIES`, the list the
+configuration's own rule against a file copied into those directories reads
+too) -- a link there as well, which systemd loads as the unit it points at.
+What writes
+there is `systemfile::install_unit`, which takes a `Builder`: a value whose
+one field is private to this module, so that nothing outside it can make
+one. Every unit and drop-in this module renders -- services and their
+sockets, mounts, timers, deadlines, targets, a person's units, the drop-ins of
+`condition`, `change`, `harden`, `harden_user`, `run_as`, `bound`,
+`boot_critical` and the
+rest -- reaches the image through its one private function `write_unit`,
+and every link it
+makes there -- a unit enabled, an alias, a check named -- through
+`link_unit`; each notes what it placed, the path and a digest of the
+file's bytes or the link's target, in a record private to the module
+(`systemd::placed_by_the_builder` reads it). No other module, and
+not the engine, holds a constructor of raw unit text: the keyring's units,
+the updater's and every other module's are `Service` records handed to
+`install`. `carried` drop-ins lie outside the units' directories by its own
+refusal, and are rendered here all the same.
+
+The positive oracle is the golden suite's: every golden case's build
+(`Built::units_are_the_builders`, in `crates/atomos-modules/tests/common/mod.rs`)
+holds every file and link the build left in the unit directories -- those
+the stand-in image did not hold -- to the builder's own record, byte for
+byte, which no other code adds to; the set of them equal, unit by unit, to
+the set a module's step wrote itself through the tree; and each file to
+the header this module writes. A unit a program in the sandbox wrote, or
+one written or linked past the builder, header and all, breaks it.
+
+What the construction leaves open: the tree's own writers
+(`Rootfs::write`, `link`, `put`, the module kit's, public to every
+module) are not closed to the unit directories at compile time. A module
+that wrote a unit through them would pass the compiler and fail the
+oracle -- in the golden cases alone, which are the builds the oracle sees.
+
 ### What the build asks of every unit
 
-The module refuses what it is asked to write; a unit the engine writes by
-hand, a package's, and a drop-in over either never pass through it. So the
+The module refuses what it is asked to write; a package's unit, a drop-in
+over one that is not this module's, and the units the engine adds to an
+image built for a test never pass through it. So the
 build's audit of the finished image (`atomos_engine::audit`, §12b) reads
 every service unit of the tree -- the one in `/etc/systemd/system` before a
 package's of the same name, a masked one or an alias not read, and every
@@ -327,12 +434,12 @@ drop-in over it from both directories (the unit's, its prefixes', and
 - a unit of root's written for the machine -- its file in
   `/etc/systemd/system` -- in the machine's PID namespace: not
   `PrivatePIDs=yes`, and no line saying why it needs the machine's process
-  numbers (`X-AtomosMachinePIDs=`). The engine's three say so: the keyring
-  and its early unit read which unit asks them from `/proc/<pid>/cgroup`, by
-  the number the kernel gives the asker, and the serial line's password
-  agent asks whether the process behind a question is still there; the
-  updater's three of root's -- the writer, its starter and the fallback --
-  have a namespace of their own. A package's units are the
+  numbers (`X-AtomosMachinePIDs=`). The [keyring](keyring.md) module's three
+  say so, as their cases write it: the keyring and its early unit read which
+  unit asks them from `/proc/<pid>/cgroup`, the process the kernel names
+  by its pidfd, and the serial line's password agent asks whether the process
+  behind a question is still there; the updater's units of root's have a
+  namespace of their own. A package's units are the
   package's: Debian runs its own as root by the dozen.
 
 The test layer's unit, `atomos-testd`, is outside the image's tree; it is
@@ -347,7 +454,7 @@ written there without either breaks it.
 | `the_hardening_baseline_is_there_whatever_the_caller_asked_for` | L1 | A plain service, one reaching the network, and one with a capability, a writable path and a named user all carry the baseline |
 | `nothing_a_caller_can_say_turns_a_baseline_directive_off` | L1 | Granting paths, capabilities and the network leaves `ProtectSystem=strict` in place |
 | `a_service_runs_as_a_user_of_its_own`, `a_named_account_is_rendered_for_a_service_that_owns_files` | L1 | `DynamicUser=yes` by default; `User=` and `Group=` when named, and never both |
-| `root_is_one_of_the_cases_argued_here_said_in_the_unit_and_never_a_name` | L1 | Each case writes `User=root` and `Group=root` with its reason above them and `PrivatePIDs=yes`, keeps its bounding set, the baseline and `RestrictAddressFamilies=none`; root with local sockets, the network or netlink refused; root of a kind that keeps running refused; `root`, `0` and `00` as a name refused; a user of the moment given no PID namespace |
+| `root_is_one_of_the_cases_argued_here_said_in_the_unit_and_never_a_name`, `root_runs_only_what_runs_to_its_end` | L1 | A case of root's that runs in a namespace of its own (`Root::Storage`) writes `User=root` and `Group=root` with its reason above them and `PrivatePIDs=yes`, keeps its bounding set, the baseline and `RestrictAddressFamilies=none`; root with local sockets where its case gives no reason for them, the network or netlink refused; root of a kind that keeps running refused where its case does not share the machine's processes; `root`, `0` and `00` as a name refused; a user of the moment given no PID namespace. The cases that keep running among the machine's processes are the [keyring](keyring.md)'s, held by its tests |
 | `a_unit_of_roots_written_for_the_machine_runs_in_a_pid_namespace_of_its_own` (engine, `tests/audit.rs`) | L1 | The audit's third rule: a unit of root's in `/etc/systemd/system` without `PrivatePIDs=yes` -- none, `no`, taken back by a later line or a drop-in, or written outside `[Service]` -- or with an empty declaration refused; every way systemd reads yes, the declaration, a drop-in that gives it, a user of the moment, an account and a package's unit let through |
 | `a_user_of_the_moment_says_why_it_leaves_nothing_behind` | L1 | A dynamic user that may write a path, or reaches ZFS, refused without `leaves_nothing` and let through with it, the unit saying `X-AtomosLeavesNothing=`; one that makes a dataset refused whatever it says; a declaration from a named account or root, or one that is not a line, refused |
 | `a_user_of_the_moment_that_may_leave_something_behind_is_refused`, `a_user_of_the_moment_that_leaves_nothing_behind_is_let_through`, `a_unit_of_roots_that_may_reach_the_keyring_it_is_given_by_is_refused`, `the_finished_image_is_asked_who_its_services_run_as` (engine, `tests/audit.rs`) | L1 | The audit of every unit: a path beside its own directories however it is said -- quoted, continued, bound -- and `/dev/zfs` by path or class refused, from a package's unit and through every kind of drop-in; its own directories, the declaration, a value taken back, a named account, `/etc` over a package's, and a masked unit let through. Root given the keyring's credential refused wherever `AF_UNIX` is left open, as systemd reads every way to say the list, and let through with none of it, or as another user |
@@ -393,9 +500,22 @@ written there without either breaks it.
 | `a_bpf_file_system_of_its_own_is_its_owner_s_and_runs_nothing` | L1 | `bpf` writes the mount at the path, `Type=bpf`, `nodev,nosuid,noexec,mode=0750` and the owner given, enabled for the local file systems; a relative path and a reason a unit cannot hold are refused, and nothing is written |
 | `systemd_reads_a_bpf_file_system_as_its_owner_s` | oracle | systemd, in test mode, reads it as a BPF file system where it was asked, with its options, and complains about no line |
 | `systemd_reads_a_slice_s_bounds_as_a_share_of_this_machine_s_memory` | oracle | systemd, in test mode, reads each drop-in as shares of the memory of the machine it runs on, to the page, and complains about no line: a quarter and no swap; three fifths, three twentieths in swap -- of the memory, not of the swap -- and three tenths kept (`MemoryLow`); `system.slice`'s 8 % guaranteed (`MemoryMin`) with no bound of its own; every account's quarter over `user-.slice`, the person's own drop-in over `user-1000.slice` after it; and a template's 4 MiB over its instance, in bytes |
+| `a_socket_a_unit_cannot_say_as_it_was_given_is_named_and_one_it_can_is_not`, `the_socket_unit_says_where_it_listens_whose_it_is_and_how_many_it_serves`, `an_instance_reads_its_connection_and_answers_where_it_was_described_to`, `an_instance_whose_errors_reach_the_console_keeps_them_there` | L1 | A socket that accepts connections: each part refused where a socket unit cannot say it, at nought and one past the limit; `Accept=yes` and its limits, its owner and mode or its port's options, the description's `%` doubled; the instance's streams where `Answers` puts them, one `StandardError=` alone |
+| `a_service_that_accepts_connections_is_a_template_beside_its_enabled_socket`, `a_service_that_listens_and_accepts_at_once_or_at_no_port_is_refused` | L1 | The template `<name>@.service`, its socket and the `sockets.target.wants` link, the places a step declares the ones written; one socket, one way |
+| `each_way_a_command_runs_is_said_by_the_prefix_systemd_reads_it_by`, `a_script_s_dollars_and_percents_reach_the_shell_as_they_were_written` | L1 | `-`, `+` and `-+`, the reason above a `+` line; a shell script's `$` and `%` reach the shell as written |
+| `a_deadline_starts_its_service_once_a_span_after_it_and_is_enabled_for_the_boot`, `a_deadline_that_cannot_be_said_as_it_is_is_refused_with_nothing_written` | L1 | A deadline's timer, its ordering and its link; a part that cannot be said refused, nothing written |
+| `a_failed_check_falls_back_only_where_versions_are_signed_and_the_step_says_which`, `a_step_that_carries_no_word_or_another_is_refused` | L1 | `Failed::of` and the step's input, `OnFailure=` the fallback in the check's drop-in where it falls back and nowhere else; a step carrying no word, or another, refused |
+| `a_carried_drop_in_says_each_action_and_the_limit_where_systemd_reads_them`, `a_carried_drop_in_inside_the_units_directories_or_of_broken_lines_is_refused` | L1 | A carried drop-in's actions and run limit, its reasons; one in the units' directories, relative, or of a broken line refused |
+| `a_check_that_does_not_restart_by_itself_is_given_restarts_and_one_that_does_keeps_its_own` | L1 | `boot_critical`'s drop-in: `CHECK_RESTARTS` where the unit does not restart by itself, its own `Restart=` kept where it does |
+| `a_check_whose_first_verdict_stands_is_never_restarted_and_its_own_unit_linked_relatively` | L1 | `boot_verdict`'s drop-in without restarts, `OnFailure=` where it falls back; an own unit's link relative, a package's absolute |
+| `a_target_requires_conflicts_and_is_isolated_to_after_both`, `what_a_target_cannot_say_is_refused_naming_it`, `a_tree_that_refuses_the_target_is_said_naming_it` | L1 | A target's requirements, conflicts and ordering, isolatable, placed by the builder; a name, a unit or a line it cannot say refused with nothing written; a tree that refuses it said naming it |
+| `Built::units_are_the_builders` (in every golden case, `tests/golden.rs`) | L1 | The unit files a build leaves in the image are, unit by unit, the ones a module's step wrote through this module, each with its header |
 
-They are in `crates/atomos-modules/tests/systemd.rs`, those of the memory's
-bounds in `crates/atomos-modules/tests/systemd_bounds.rs`, those of who a
+They are in `crates/atomos-modules/tests/systemd.rs`, those of the
+accepting socket, the commands, the deadlines, the targets and the drop-ins
+in the unit module's own sources (`src/systemd/accepting.rs`, `commands.rs`,
+`timers.rs`, `targets.rs`, `drop_ins.rs`, `mod.rs`), those of the memory's bounds in
+`crates/atomos-modules/tests/systemd_bounds.rs`, those of who a
 service runs as in `crates/atomos-modules/tests/systemd_users.rs`, and those
 of a dataset's and a held mount in
 `crates/atomos-modules/tests/systemd_datasets.rs`, those of the closed list

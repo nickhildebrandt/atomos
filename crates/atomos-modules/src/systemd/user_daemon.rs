@@ -45,7 +45,7 @@ use atomos_modulekit::rootfs::Rootfs;
 
 use super::ID;
 use super::person;
-use crate::systemfile::{self, SystemFile};
+use crate::systemfile::SystemFile;
 
 /// What every confined user daemon carries, in this order.
 const USER_DAEMON_BASELINE: &[(&str, &str)] = &[
@@ -242,7 +242,7 @@ pub fn harden_user(rootfs: &mut Rootfs, daemon: &UserDaemon<'_>) -> Result<(), E
             problem: format!("the hardening of the user unit {}: {problem}", daemon.unit),
         });
     }
-    systemfile::install(
+    super::write_unit(
         rootfs,
         &SystemFile {
             path: daemon.drop_in(),
@@ -251,7 +251,7 @@ pub fn harden_user(rootfs: &mut Rootfs, daemon: &UserDaemon<'_>) -> Result<(), E
         },
     )?;
     match daemon.socket_unit() {
-        Some(socket) => systemfile::install(
+        Some(socket) => super::write_unit(
             rootfs,
             &SystemFile {
                 path: drop_in_of(&socket),

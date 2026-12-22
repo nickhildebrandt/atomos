@@ -693,13 +693,14 @@ fn the_server_is_a_step_of_its_own_and_lets_nobody_in_by_itself() {
         .run(
             // What the plan gives the step of a machine whose vault keeps
             // no host key: the server, and the stack its key is sealed with.
-            &Step::new(
-                "ssh",
-                "install the ssh server",
-                atomos_modulekit::limit::Limit::minutes(1),
-            )
-            .installs(["openssh-server"])
-            .installs(atomos_modules::systemd::TPM_STACK.iter().copied()),
+            &atomos_modules::systemd::Failed::Said
+                .carry(Step::new(
+                    "ssh",
+                    "install the ssh server",
+                    atomos_modulekit::limit::Limit::minutes(1),
+                ))
+                .installs(["openssh-server"])
+                .installs(atomos_modules::systemd::TPM_STACK.iter().copied()),
             &mut Build {
                 image: &mut image,
                 sources: &common::nothing_to_read(),

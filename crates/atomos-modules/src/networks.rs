@@ -30,7 +30,7 @@ use atomos_modulekit::step::Step;
 use crate::kea::{self, Member, Pooled};
 use crate::systemfile::{self, SystemFile, SystemLink};
 use crate::unbound::{self, Neighbour, Served, Upstream};
-use crate::{apt, networkmanager};
+use crate::{apt, networkmanager, systemd};
 
 /// The name the configuration and the build log use.
 pub const ID: &str = "networks";
@@ -700,7 +700,7 @@ impl Module for Networks {
         // rather than one per network, since a second network does not install
         // it again.
         if !config.networks.is_empty() {
-            steps.push(backend(config));
+            steps.push(systemd::Failed::carried(backend(config), config));
         }
 
         // Where this machine asks is one fact about the machine, so it is one
@@ -708,9 +708,9 @@ impl Module for Networks {
         // has nowhere to forward to is a network that answers only for the
         // names it already knows.
         if let Some(block) = &config.dns {
-            steps.push(forwarding(block));
+            steps.push(systemd::Failed::carried(forwarding(block), config));
         } else if serves_a_network(config) {
-            steps.push(alone());
+            steps.push(systemd::Failed::carried(alone(), config));
         }
 
         // Every network it serves is under the instance's domain, which a
@@ -782,7 +782,7 @@ impl Module for Networks {
         if step.inputs.contains_key("backend") {
             let backend = backend_of(step)?;
             let resolution = backend.resolution;
-            networkmanager::own_the_interfaces(build, &backend)?;
+            networkmanager::own_the_interfaces(build, &backend, systemd::Failed::declared(step)?)?;
 
             // And the other half of the same decision. A machine that runs the
             // resolver asks it on the loopback, where Unbound answers, and the
@@ -825,7 +825,11 @@ impl Module for Networks {
 
         // The step that says where to ask, which names no network.
         if let Some(resolvers) = step.inputs.get("upstream") {
-            return unbound::resolve(build, &upstream(step, resolvers));
+            return unbound::resolve(
+                build,
+                &upstream(step, resolvers),
+                systemd::Failed::declared(step)?,
+            );
         }
 
         // The step that hands addresses out, on every network with a pool.

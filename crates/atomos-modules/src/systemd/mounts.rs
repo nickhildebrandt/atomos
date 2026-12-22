@@ -13,7 +13,7 @@ use atomos_modulekit::module::Error;
 use atomos_modulekit::rootfs::Rootfs;
 
 use super::{DIRECTORY, ID, doing};
-use crate::systemfile::{self, SystemFile};
+use crate::systemfile::SystemFile;
 
 /// A filesystem mounted at boot: a mount unit, which is how this project says
 /// where something is mounted -- there is no `/etc/fstab` (master prompt D-30).
@@ -99,7 +99,7 @@ pub fn mount(rootfs: &mut Rootfs, mount: &Mount) -> Result<(), Error> {
     // The device's wait, from udev's coldplug: the mount waits for nothing
     // else, so it is the mount's too.
     let device = format!("{}.device", escaped_path(&mount.what));
-    systemfile::install(
+    super::write_unit(
         rootfs,
         &SystemFile {
             path: format!("{DIRECTORY}/{device}.d/10-atomos-patience.conf"),
@@ -426,7 +426,7 @@ fn mount_unit(
     waits: Waits<'_>,
 ) -> Result<String, Error> {
     let (canonical, name) = mount_named(path);
-    systemfile::install(
+    super::write_unit(
         rootfs,
         &SystemFile {
             path: format!("{DIRECTORY}/{name}"),
@@ -492,12 +492,12 @@ fn mount_unit(
         },
     )?;
     if !matches!(waits, Waits::While(_)) {
-        rootfs
-            .link(
-                &format!("{DIRECTORY}/local-fs.target.wants/{name}"),
-                &format!("../{name}"),
-            )
-            .map_err(doing(format!("enabling {name}")))?;
+        super::link_unit(
+            rootfs,
+            &format!("{DIRECTORY}/local-fs.target.wants/{name}"),
+            &format!("../{name}"),
+        )
+        .map_err(doing(format!("enabling {name}")))?;
     }
     Ok(name)
 }

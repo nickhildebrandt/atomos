@@ -200,13 +200,16 @@ impl Module for Ingress {
             return Ok(Vec::new());
         }
         let said: Vec<String> = attachments.iter().map(ToString::to_string).collect();
-        let step = Step::new(
-            ID,
-            format!(
-                "Compile the XDP ingress program and attach it: {}",
-                said.join(" ")
+        let step = systemd::Failed::carried(
+            Step::new(
+                ID,
+                format!(
+                    "Compile the XDP ingress program and attach it: {}",
+                    said.join(" ")
+                ),
+                LIMIT,
             ),
-            LIMIT,
+            config,
         );
         // The four account files it reads to choose the account's ids and
         // writes its lines into.
@@ -309,8 +312,9 @@ impl Ingress {
         }
         // The program loaded, and the boot's assessment passed: what a
         // version on trial falls back without.
+        let failed = systemd::Failed::declared(step)?;
         for check in [UNIT, ASSESSMENT] {
-            systemd::boot_critical(build.image, check)?;
+            systemd::boot_critical(build.image, check, failed)?;
         }
         systemfile::install(
             build.image,
@@ -880,7 +884,13 @@ mod tests {
 
     /// A step that attaches as `attachments` says.
     fn step(attachments: Option<&str>) -> Step {
-        let step = Step::new(ID, "Compile the XDP ingress program", LIMIT);
+        // As the planner carries it: what a check of the boot's that fails
+        // for good does.
+        let step = crate::systemd::Failed::Said.carry(Step::new(
+            ID,
+            "Compile the XDP ingress program",
+            LIMIT,
+        ));
         match attachments {
             Some(attachments) => step.with("attachments", attachments),
             None => step,

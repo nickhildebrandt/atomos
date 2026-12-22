@@ -437,6 +437,7 @@ BREAKERS=(
     "check_crate_table|breaker_crate_table_moved|-|CONTRIBUTING.md has no §5, whose table lists every crate"
     "check_hardening|breaker_hardening_lone_section|-|writes a unit's section itself"
     "check_hardening|breaker_hardening_socket|-|writes a unit's section itself"
+    "check_hardening|breaker_hardening_unreadable|-|could not be read as the build compiles it, so it is held a unit writer"
     "check_hardening|breaker_hardening_switch|-|a switch to relax hardening exists"
     "check_hardening|breaker_hardening_moved|-|crates/atomos-modules is not there"
     "check_no_external_commands|breaker_commands_alias|-|crates/atomos-alpha/src/lib.rs:1 invokes an external command"
@@ -1945,7 +1946,7 @@ check_dependency_direction() {
         # And a package's two tar archives, written by the one tar writer in
         # ustar, which dpkg reads (decision 0135). And where the wake
         # broker's socket is, which the desktop's units name (decision 0138).
-        "atomos-modules: atomos-config atomos-modulekit atomos-oci atomos-template atomos-epoch atomos-cryptography atomos-journal atomos-feeds atomos-vault atomos-ingress atomos-yaml atomos-node atomos-archive atomos-wake atomos-graph atomos-error"
+        "atomos-modules: atomos-config atomos-modulekit atomos-oci atomos-template atomos-epoch atomos-cryptography atomos-journal atomos-feeds atomos-vault atomos-ingress atomos-yaml atomos-node atomos-archive atomos-wake atomos-graph atomos-error atomos-brake atomos-hardware atomos-image"
         "atomos-cache: atomos-cryptography atomos-syscall"
         # And an error made text, said with every cause under it (§5d rule
         # 39): the fetch scheduler's stop names what stopped it whole. And
@@ -2988,22 +2989,33 @@ check_hardening() {
     # The unit module is a directory: its mod.rs holds the baseline, and each
     # file of it writes units.
     local writer="crates/atomos-modules/src/systemd/mod.rs" writers="crates/atomos-modules/src/systemd/"
-    # The others: the keyring's units and the updater's, which the build
-    # writes -- the updater's in a file of their own -- because each is
-    # root's and the unit module offers no root service (§12);
-    # the test daemon's, in a test image's own layer, which the baseline would
-    # stop from answering what it is asked; and the claims' breakers, which
-    # lay a drop-in over a unit on a machine under test for a moment and take
-    # it away again (Q-230), all of them written in one place -- no image
-    # carries one.
-    local excepted=("crates/atomos-engine/src/build/mod.rs" "crates/atomos-engine/src/build/updater_units.rs" "crates/atomos-engine/src/deliver.rs" "crates/atomos-config/src/expectations/mod.rs")
+    # The others: the test daemon's, in a test image's own layer, which the
+    # baseline would stop from answering what it is asked; and the claims'
+    # breakers, which lay a drop-in over a unit on a machine under test for a
+    # moment and take it away again (Q-230), all of them written in one place
+    # -- no image carries one. The keyring's units and the updater's are the
+    # unit module's since 2026-12-22 (roadmap M4.103), and the build writes
+    # none.
+    local excepted=("crates/atomos-engine/src/deliver.rs" "crates/atomos-config/src/expectations/mod.rs")
     # What the baseline is, as a reader is told: the table on the unit module's
     # page. The code is held to it and it to the code, so a directive leaves
     # the baseline only in a diff that says so on the page as well.
     local page="docs/modules/systemd-unit.md"
 
-    local file relpath
-    while IFS= read -r file; do
+    local file relpath line
+    while IFS= read -r line; do
+        # What could not be read fails here, where a finding counts: the
+        # reader runs in a process of its own, whose findings are lost.
+        case "$line" in
+            unread-grep\ *)
+                fail "the unit writers could not be read: grep answered ${line#unread-grep } (§12)"
+                continue ;;
+            unread\ *)
+                fail "$(rel "${line#unread }") could not be read as the build compiles it, so it is held a unit writer (§12)"
+                action "a file the check cannot read is no file it may pass"
+                continue ;;
+        esac
+        file="${line#writes }"
         relpath="$(rel "$file")"
         if [[ "$relpath" == "$writers"* ]] || [[ " ${excepted[*]} " == *" $relpath "* ]]; then
             continue
@@ -3070,16 +3082,31 @@ check_hardening() {
         note "one unit writer, and its baseline is the $(wc -l <<<"$written") directives its page lists"
 }
 
-# The sources outside the unit module that write a unit file's section, one
-# path a line; a failure where grep could not read them.
+# The sources that write a unit file's section, a line each: `writes
+# <path>`; `unread <path>` for a file that could not be read as the build
+# compiles it, and `unread-grep <status>` where grep could not read them --
+# both said to the caller, which fails them: this runs in a process of its
+# own, where a finding of its own would be lost (fail closed).
 unit_writers() {
     local header='\[(Unit|Service|Socket|Timer|Path|Mount|Automount|Swap|Slice|Scope|Install)\]'
     local pattern="(\"|\\\\n)${header}|${header}\\\\n|^[[:space:]]*${header}[[:space:]]*\$"
-    local files status=0
+    local files candidates file status=0
     mapfile -t files < <(tracked_files 'crates/*/src/*.rs')
     [ "${#files[@]}" -gt 0 ] || return 0
-    grep -lE "$pattern" -- "${files[@]}" || status=$?
-    [ "$status" -le 1 ] || fail "the unit writers could not be read: grep answered $status (§12)"
+    candidates="$(grep -lE "$pattern" -- "${files[@]}")" || status=$?
+    [ "$status" -le 1 ] || printf 'unread-grep %s\n' "$status"
+    # Read as the build compiles it: a test's text that reads a unit back
+    # puts nothing in an image.
+    local code
+    while IFS= read -r file; do
+        [ -z "$file" ] && continue
+        if ! code="$(production_code "$file")"; then
+            printf 'unread %s\n' "$file"
+            continue
+        fi
+        grep -qE "$pattern" <<<"$code" && printf 'writes %s\n' "$file"
+    done <<<"$candidates"
+    return 0
 }
 
 # The hardening check's breakers: a section alone on a line of a raw string,
@@ -3088,6 +3115,14 @@ breaker_hardening_lone_section() {
     mkdir -p "$1/crates/atomos-modules/src" "$1/crates/atomos-alpha/src"
     printf 'pub const UNIT: &str = r"\n' >"$1/crates/atomos-alpha/src/lib.rs"
     printf '[Unit]\nDescription=x\n";\n' >>"$1/crates/atomos-alpha/src/lib.rs"
+    check_hardening
+}
+breaker_hardening_unreadable() {
+    mkdir -p "$1/crates/atomos-modules/src" "$1/crates/atomos-alpha/src"
+    printf 'pub const UNIT: &str = "[Service]\\nExecStart=/bin/true\\n";\n' \
+        >"$1/crates/atomos-alpha/src/lib.rs"
+    # The build's reading of a file failing, as an unreadable file makes it.
+    production_code() { return 2; }
     check_hardening
 }
 breaker_hardening_socket() {
@@ -11001,12 +11036,6 @@ oracle_groups() {
         # And systemd's own measure of what a daemon of Debian's may do once
         # atomos's drop-in is laid over it, held under its ceiling (Q-091).
         "atomos-modules:systemd-analyze:systemd_analyze_scores"
-        # And the keyring, whose unit the build writes confined.
-        "atomos-engine:systemd-analyze:systemd_analyze_scores"
-        # And what PID 1 lays over emergency and rescue mode on trial, read
-        # by systemd over Debian's own units.
-        "atomos-engine:systemd-analyze:systemd_verifies_what_is_laid_over_"
-        "atomos-engine:systemd-analyze:systemd_verifies_every_line_of_the_units_that_ask_the_clock"
         # The programs that read the other files a build writes, each asked
         # about its own (§7). sshd also wants a host key to start from, which
         # ssh-keygen makes for the occasion.
@@ -11311,7 +11340,7 @@ oracle_groups() {
         # And what the writer's sandbox is asked where nothing can set the
         # clock: the clock's unit's answer there, and no clock set in it.
         "atomos-config:bash:the_writer_sees_no_clock_set_where_the_clock_s_unit_answered_none"
-        "atomos-config:sh:the_minimum_is_raised_marked_good"
+        "atomos-modules:sh:the_minimum_is_raised_marked_good"
         "atomos-config:bash sed:the_root_s_claims_are_bash"
         "atomos-init:unshare mount hostid:the_c_library_reads_back_the_host_id"
         "atomos-testd:unshare nsenter ip /usr/sbin/nft busybox:a_forged_handshake_is_answered"
