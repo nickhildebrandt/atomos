@@ -75,7 +75,7 @@ impl Patience {
 ///
 /// As [`published`].
 pub(crate) fn command(
-    arguments: &atomos_cli::arguments::PublishArguments,
+    arguments: &crate::command_line::arguments::PublishArguments,
     yes: bool,
     output: &Output,
 ) -> Result<()> {
@@ -102,7 +102,7 @@ pub(crate) fn command(
         pin: &pin,
     };
     let into = install::written_beside(arguments.cache.as_ref())?.join(name);
-    let building = crate::Where {
+    let building = crate::program::Where {
         output: Some(&into),
         init: arguments.init.as_ref(),
         keyring: arguments.keyring.as_ref(),
@@ -118,7 +118,7 @@ pub(crate) fn command(
         cache: arguments.cache.as_ref(),
         keys: arguments.keys.as_ref(),
         settings: arguments.settings.as_ref(),
-        ..crate::Where::default()
+        ..crate::program::Where::default()
     };
     let asked = Asked {
         place,
@@ -145,7 +145,7 @@ pub(crate) enum Image<'a> {
     /// person where `yes` says so.
     Built {
         /// Where and from what.
-        building: &'a crate::Where<'a>,
+        building: &'a crate::program::Where<'a>,
         /// Whether nobody is asked.
         yes: bool,
     },
@@ -1525,12 +1525,12 @@ mod tests {
         header[0x12] = 62;
         header[0x36] = 56;
         std::fs::write(&keyring, header).expect("written");
-        let building = crate::Where {
+        let building = crate::program::Where {
             output: Some(&into),
             settings: Some(&settings),
             keys: Some(&keys),
             keyring: Some(&keyring),
-            ..crate::Where::default()
+            ..crate::program::Where::default()
         };
         let refused = published(
             &Asked {
