@@ -3,26 +3,28 @@
 //! What the service keeps of its own beside the forecasts, in its cache
 //! directory, so that a start -- it ends after a minute with nothing to do,
 //! and socket activation starts it again -- does not lift it (decision
-//! 0206, point 4): MET's last request to wait, the cells asked of MET in
-//! the last hour, the cells each user was given in the last hour, the
-//! cells not to be asked again before a moment, when a deprecated
-//! product was last said, and until when no cell is given, after a start
-//! found no state that reads.
+//! 0206, point 4): MET's last request to wait, the cells asked of MET for
+//! each user in the last hour, each user's cells not to be asked again
+//! before a moment, when a deprecated product was last said, and until
+//! when MET is asked nothing, after a start found no state that reads.
 //!
 //! Written as JSON by [`State::json`] and read back by [`read`], bounded:
-//! at most [`crate::cache::CELLS`] entries in each list, each a cell's
-//! centre, every moment a whole number of seconds since 1970; a field it
-//! does not know is refused.
+//! at most [`ENTRIES`] entries in each list, each a cell's centre, every
+//! moment a whole number of seconds since 1970; a field it does not know
+//! is refused.
 
 use serde_json::{Map, Value, json};
 
-use crate::cache::CELLS;
 use crate::cell::Cell;
 use crate::forecast::{Error, field, invalid, number, object};
 use crate::interface::Cause;
 
 /// The longest state read: a few hundred bytes an entry.
 pub const LARGEST: usize = 256 * 1024;
+
+/// The most entries in each of the state's lists: more than the waits
+/// seven hours of the service's requests can leave (`crate::service`).
+pub const ENTRIES: usize = 512;
 
 /// What MET asked the machine for, and until when.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -33,23 +35,26 @@ pub struct Backoff {
     pub until: i64,
 }
 
-/// A cell given to a user: the user whose program called, by its number.
+/// A cell asked of MET for a user: the user whose program called, by its
+/// number.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Asked {
     /// The cell.
     pub cell: Cell,
     /// The user.
     pub uid: u32,
-    /// When it was last given it, in seconds since 1970.
+    /// When it was last asked for the user, in seconds since 1970.
     pub at: i64,
 }
 
-/// A cell not asked of MET again before a moment, after a request for it
-/// failed.
+/// A user's cell not asked of MET again before a moment, after a request
+/// for it failed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Wait {
     /// The cell.
     pub cell: Cell,
+    /// The user it was asked for.
+    pub uid: u32,
     /// Until when it is not asked, in seconds since 1970.
     pub until: i64,
     /// How many requests for it failed in a row on the network.
@@ -63,17 +68,16 @@ pub struct Wait {
 pub struct State {
     /// What MET last asked the machine to wait for, where it did.
     pub backoff: Option<Backoff>,
-    /// Each cell asked of MET, and when it was last, in the order asked.
-    pub fetched: Vec<(Cell, i64)>,
-    /// Each cell given to a user, in the order given.
-    pub asked: Vec<Asked>,
-    /// The cells not asked of MET before a moment.
+    /// Each cell asked of MET for a user, and when it last was, in the
+    /// order asked.
+    pub fetched: Vec<Asked>,
+    /// The users' cells not asked of MET before a moment.
     pub waits: Vec<Wait>,
     /// When the journal was last told that MET deprecated the product.
     pub deprecation_said: Option<i64>,
-    /// Until when no cell is given and MET is asked nothing: the hour after
-    /// a start found the state kept unreadable, whose lists and waits it
-    /// cannot know (decision 0206, point 4).
+    /// Until when MET is asked nothing: the hour after a start found the
+    /// state kept unreadable, whose lists and waits it cannot know
+    /// (decision 0206, point 4).
     pub closed_until: Option<i64>,
 }
 
@@ -102,12 +106,6 @@ impl State {
         let fetched = self
             .fetched
             .iter()
-            .map(|(cell, at)| written(cell, [("at", Value::from(*at))]))
-            .collect();
-        object.insert("fetched".to_owned(), Value::Array(fetched));
-        let asked = self
-            .asked
-            .iter()
             .map(|asked| {
                 written(
                     &asked.cell,
@@ -118,7 +116,7 @@ impl State {
                 )
             })
             .collect();
-        object.insert("asked".to_owned(), Value::Array(asked));
+        object.insert("fetched".to_owned(), Value::Array(fetched));
         let waits = self
             .waits
             .iter()
@@ -126,6 +124,7 @@ impl State {
                 written(
                     &wait.cell,
                     [
+                        ("uid", Value::from(wait.uid)),
                         ("until", Value::from(wait.until)),
                         ("failures", Value::from(wait.failures)),
                         ("cause", Value::from(wait.cause.word())),
@@ -185,7 +184,7 @@ fn count_in(entry: &Map<String, Value>, name: &str, at: &str) -> Result<u32, Err
         .ok_or_else(|| invalid(&format!("{at}.{name}"), "is no whole number of 32 bits"))
 }
 
-/// The list `name` of `root`, at most [`CELLS`] entries, each read by
+/// The list `name` of `root`, at most [`ENTRIES`] entries, each read by
 /// `each`.
 fn list<T>(
     root: &Map<String, Value>,
@@ -196,8 +195,8 @@ fn list<T>(
     let Value::Array(listed) = field(root, name, "state")? else {
         return Err(invalid(&at, "is no list"));
     };
-    if listed.len() > CELLS {
-        return Err(invalid(&at, "holds more than 256 entries"));
+    if listed.len() > ENTRIES {
+        return Err(invalid(&at, "holds more than 512 entries"));
     }
     listed
         .iter()
@@ -206,13 +205,7 @@ fn list<T>(
         .collect()
 }
 
-/// The cell `value` at `at` was asked of MET at.
-fn fetched(value: &Value, at: &str) -> Result<(Cell, i64), Error> {
-    let (cell, entry) = entry(value, at, &["at"])?;
-    Ok((cell, moment_in(entry, "at", at)?))
-}
-
-/// The cell `value` at `at` was given to a user at.
+/// The cell `value` at `at` was asked of MET for a user at.
 fn asked(value: &Value, at: &str) -> Result<Asked, Error> {
     let (cell, entry) = entry(value, at, &["uid", "at"])?;
     Ok(Asked {
@@ -222,9 +215,9 @@ fn asked(value: &Value, at: &str) -> Result<Asked, Error> {
     })
 }
 
-/// The cell `value` at `at` is not asked before a moment.
+/// The user's cell `value` at `at` is not asked before a moment.
 fn wait(value: &Value, at: &str) -> Result<Wait, Error> {
-    let (cell, entry) = entry(value, at, &["until", "failures", "cause"])?;
+    let (cell, entry) = entry(value, at, &["uid", "until", "failures", "cause"])?;
     let cause = match field(entry, "cause", at)?.as_str() {
         Some("network") => Cause::Network,
         Some("malformed") => Cause::Malformed,
@@ -237,6 +230,7 @@ fn wait(value: &Value, at: &str) -> Result<Wait, Error> {
     };
     Ok(Wait {
         cell,
+        uid: count_in(entry, "uid", at)?,
         until: moment_in(entry, "until", at)?,
         failures: count_in(entry, "failures", at)?,
         cause,
@@ -270,7 +264,6 @@ pub fn read(input: &[u8]) -> Result<State, Error> {
         ![
             "backoff",
             "fetched",
-            "asked",
             "waits",
             "deprecation_said",
             "closed_until",
@@ -281,8 +274,7 @@ pub fn read(input: &[u8]) -> Result<State, Error> {
     }
     Ok(State {
         backoff: root.get("backoff").map(backoff).transpose()?,
-        fetched: list(root, "fetched", fetched)?,
-        asked: list(root, "asked", asked)?,
+        fetched: list(root, "fetched", asked)?,
         waits: list(root, "waits", wait)?,
         deprecation_said: root
             .get("deprecation_said")
@@ -300,7 +292,7 @@ mod tests {
     use proptest::prelude::*;
     use serde_json::{Value, json};
 
-    use super::{Asked, Backoff, LARGEST, State, Wait, read};
+    use super::{Asked, Backoff, ENTRIES, LARGEST, State, Wait, read};
     use crate::cell::Cell;
     use crate::forecast::Error;
     use crate::forecast::tests::changed;
@@ -314,21 +306,29 @@ mod tests {
                 status: 429,
                 until: 1_797_817_633,
             }),
-            fetched: vec![(oslo, 1_797_817_000), (sydney, 1_797_817_010)],
-            asked: vec![Asked {
-                cell: oslo,
-                uid: 1_000,
-                at: 1_797_817_000,
-            }],
+            fetched: vec![
+                Asked {
+                    cell: oslo,
+                    uid: 1_000,
+                    at: 1_797_817_000,
+                },
+                Asked {
+                    cell: sydney,
+                    uid: 2_000,
+                    at: 1_797_817_010,
+                },
+            ],
             waits: vec![
                 Wait {
                     cell: sydney,
+                    uid: 2_000,
                     until: 1_797_817_130,
                     failures: 2,
                     cause: Cause::Network,
                 },
                 Wait {
                     cell: oslo,
+                    uid: 1_000,
                     until: 1_797_818_800,
                     failures: 0,
                     cause: Cause::Malformed,
@@ -343,7 +343,7 @@ mod tests {
     fn the_state_written_reads_back_as_itself() {
         assert_eq!(read(&state().json()).expect("read back"), state());
         let empty = State::default();
-        assert_eq!(empty.json(), br#"{"asked":[],"fetched":[],"waits":[]}"#);
+        assert_eq!(empty.json(), br#"{"fetched":[],"waits":[]}"#);
         assert_eq!(read(&empty.json()).expect("read back"), empty);
     }
 
@@ -354,7 +354,7 @@ mod tests {
     #[test]
     fn a_value_that_breaks_a_bound_is_refused_by_where_it_is() {
         let base = || -> Value { serde_json::from_slice(&state().json()).expect("JSON") };
-        let cases: [(&str, Option<Value>, &str); 19] = [
+        let cases: [(&str, Option<Value>, &str); 22] = [
             ("", Some(json!(1)), "state is no object"),
             (
                 "/extra",
@@ -391,16 +391,27 @@ mod tests {
             ),
             ("/fetched/1/at", None, "state.fetched[1].at is missing"),
             (
-                "/asked/0/uid",
+                "/fetched/0/uid",
                 Some(json!(-1)),
-                "state.asked[0].uid is no whole number of 32 bits",
+                "state.fetched[0].uid is no whole number of 32 bits",
             ),
             (
-                "/asked/0/uid",
+                "/fetched/0/uid",
                 Some(json!(4_294_967_296_u64)),
-                "state.asked[0].uid is no whole number of 32 bits",
+                "state.fetched[0].uid is no whole number of 32 bits",
             ),
-            ("/asked/0", Some(json!([])), "state.asked[0] is no object"),
+            ("/fetched/0/uid", None, "state.fetched[0].uid is missing"),
+            (
+                "/fetched/0",
+                Some(json!([])),
+                "state.fetched[0] is no object",
+            ),
+            (
+                "/asked",
+                Some(json!([])),
+                "state.asked is no field of the state",
+            ),
+            ("/waits/0/uid", None, "state.waits[0].uid is missing"),
             (
                 "/waits/0/cause",
                 Some(json!("throttled")),
@@ -426,21 +437,25 @@ mod tests {
         for (pointer, to, said) in cases {
             assert_eq!(refused(&changed(base(), pointer, to)), said, "{pointer}");
         }
+    }
+
+    #[test]
+    fn a_list_past_its_entries_and_a_state_past_its_bytes_are_refused() {
         let cell = Cell::of(0.0, 0.0).expect("a cell");
         let many = State {
-            asked: vec![
+            fetched: vec![
                 Asked {
                     cell,
                     uid: 0,
                     at: 0
                 };
-                257
+                ENTRIES + 1
             ],
             ..State::default()
         };
         assert_eq!(
             refused(&serde_json::from_slice(&many.json()).expect("JSON")),
-            "state.asked holds more than 256 entries"
+            format!("state.fetched holds more than {ENTRIES} entries")
         );
         assert!(matches!(
             read(&vec![b' '; LARGEST + 1]),
@@ -457,23 +472,23 @@ mod tests {
                 status: 403,
                 until: i64::MAX,
             }),
-            fetched: vec![(cell, i64::MAX); 256],
-            asked: vec![
+            fetched: vec![
                 Asked {
                     cell,
                     uid: u32::MAX,
                     at: i64::MAX
                 };
-                256
+                ENTRIES
             ],
             waits: vec![
                 Wait {
                     cell,
+                    uid: u32::MAX,
                     until: i64::MAX,
                     failures: u32::MAX,
                     cause: Cause::Malformed,
                 };
-                256
+                ENTRIES
             ],
             deprecation_said: Some(i64::MAX),
             closed_until: Some(i64::MAX),
@@ -487,9 +502,8 @@ mod tests {
         #[test]
         fn any_state_written_reads_back_as_itself(
             backoff in proptest::option::of((prop_oneof![Just(403_u16), Just(429_u16)], 0_i64..4_000_000_000)),
-            fetched in proptest::collection::vec((-90.0_f64..=90.0, -180.0_f64..=180.0, 0_i64..4_000_000_000), 0..60),
-            asked in proptest::collection::vec((-90.0_f64..=90.0, -180.0_f64..=180.0, any::<u32>(), 0_i64..4_000_000_000), 0..60),
-            waits in proptest::collection::vec((-90.0_f64..=90.0, -180.0_f64..=180.0, 0_i64..4_000_000_000, any::<u32>(), any::<bool>()), 0..60),
+            fetched in proptest::collection::vec((-90.0_f64..=90.0, -180.0_f64..=180.0, any::<u32>(), 0_i64..4_000_000_000), 0..60),
+            waits in proptest::collection::vec((-90.0_f64..=90.0, -180.0_f64..=180.0, any::<u32>(), 0_i64..4_000_000_000, any::<u32>(), any::<bool>()), 0..60),
             said in proptest::option::of(0_i64..4_000_000_000),
             closed in proptest::option::of(0_i64..4_000_000_000),
         ) {
@@ -498,16 +512,13 @@ mod tests {
                 backoff: backoff.map(|(status, until)| Backoff { status, until }),
                 fetched: fetched
                     .into_iter()
-                    .map(|(latitude, longitude, at)| (cell(latitude, longitude), at))
-                    .collect(),
-                asked: asked
-                    .into_iter()
                     .map(|(latitude, longitude, uid, at)| Asked { cell: cell(latitude, longitude), uid, at })
                     .collect(),
                 waits: waits
                     .into_iter()
-                    .map(|(latitude, longitude, until, failures, network)| Wait {
+                    .map(|(latitude, longitude, uid, until, failures, network)| Wait {
                         cell: cell(latitude, longitude),
+                        uid,
                         until,
                         failures,
                         cause: if network { Cause::Network } else { Cause::Malformed },

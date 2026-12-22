@@ -2,58 +2,81 @@
 
 //! The forecasts the service holds, in its cache directory -- systemd's
 //! `CacheDirectory=atomos-forecasts`, which it names in `CACHE_DIRECTORY`
-//! -- one file a cell, and the service's own [`crate::state`] beside them.
+//! -- each person's apart, and the service's own [`crate::state`] beside
+//! them (decision 0206, point 2, as amended on 2026-12-22).
 //!
-//! **A cell's file** (`59.92,10.76.json`) holds its forecast as the
-//! interface writes it, the `Last-Modified` MET gave it, and the users
-//! whose programs asked for it ([`Kept`]), each with the moment it last
-//! did -- at most [`ASKERS`], the longest since asking forgotten first; it
-//! is told to them alone. A user is named for [`ASKED_FOR`] after it last
-//! asked, and forgotten then: never told the forecast again, and taken out
-//! of the file at its next write or at the service's next start
-//! ([`Cache::forget`]). [`read`] is its reader, held to the forecast's
-//! bounds and to its name: the forecast's position is its cell's centre.
-//! One that does not read is taken away, so that it is fetched again.
+//! **Each person's own.** A forecast is held for the user whose program
+//! asked for it, in a directory of that user's alone, named by its number
+//! and its account's name (`1000-alice/59.92,10.76.json`,
+//! [`crate::accounts`]), and is never read for another: a call reads and
+//! writes the directory of its caller's account and no other, so that
+//! neither a forecast's content, nor its `fetched`, nor whether a call is
+//! answered from what is held -- and so how long it takes -- says anything
+//! of what another person asked for. Two people asking for one cell cost
+//! MET two requests; that is the price of it.
+//!
+//! **A cell's file** holds its forecast as the interface writes it and the
+//! `Last-Modified` MET gave it ([`Kept`]). [`read`] is its reader, held to
+//! the forecast's bounds and to its name: the forecast's position is its
+//! cell's centre. One that does not read is taken away by the call that
+//! may write it, so that it is fetched again. When the person last asked
+//! for the cell is the file's time of modification: set when MET's answer
+//! is written, and when a `Forecast` is answered from it while it is
+//! current ([`Cache::asked`]) -- never by a `Forecast` answered from it
+//! because MET could not be asked, nor by `Held`, which writes nothing.
+//!
+//! **Kept a day.** A file is kept for [`HELD_FOR`] after its person last
+//! asked for its cell -- long enough for a search to describe the places
+//! a person looked at today -- and taken away then, at the next write to
+//! the person's directory or the service's next start, which the hourly
+//! timer makes. A person's directory left empty is taken away by the
+//! start's sweep, so that a person who stopped asking leaves nothing; and
+//! so is, whole, the directory of an account the machine no longer has --
+//! or whose number another account has now -- so that nobody is ever
+//! answered from it. A caller of no account has nothing held, and so is
+//! fetched nothing ([`crate::service`]).
+//! No forecast answered is older than a day and six hours: one is marked
+//! asked only while it is current, at most six hours after its request.
 //!
 //! **Written whole or not at all**: into a temporary file beside it,
 //! synchronised, renamed over the cell's, and the directory synchronised;
 //! a temporary file a stop left behind is taken away by the next start's
 //! sweep, before any call writes, never by a write, which could take away
-//! another call's file between its write and its rename. A
-//! reader therefore reads a whole file, the one before or the one after,
-//! and needs no lock against the writer ([`Cache::peek`]).
+//! another call's file between its write and its rename. A reader
+//! therefore reads a whole file, the one before or the one after, and
+//! needs no lock against the writer ([`Cache::held`]).
 //!
-//! **Bounded**: at most [`CELLS`] cells, the least recently asked taken
-//! away first, and none older than [`OLDEST`] -- a forecast fetched longer
-//! ago is not answered, and a file not asked for as long is taken away.
-//! When a cell was last asked is its file's time of modification, set to
-//! the moment each call for it is answered from it.
+//! **Bounded**: at most [`CELLS`] cells a person, the least recently asked
+//! taken away first. Across persons the bound is the requests to MET each
+//! file needs: a file is written by a request, marked asked only while
+//! its forecast is current -- at most six hours after the request -- and
+//! kept a day after that, so that it lives at most a day and six hours
+//! after its last request; and the service asks MET for at most
+//! [`crate::service::CELLS_AN_HOUR`] cells of persons in an hour. At most
+//! 60 x 30 = 1,800 files are held, at most a mebibyte each. No person's
+//! files are ever taken away for another's, which would tell the one how
+//! much the other asked.
 
-use std::collections::BTreeMap;
-use std::fs::{File, OpenOptions};
+use std::fs::{DirBuilder, File, OpenOptions};
 use std::io::{Read as _, Write as _};
-use std::os::unix::fs::OpenOptionsExt as _;
+use std::os::unix::fs::{DirBuilderExt as _, OpenOptionsExt as _};
 use std::path::{Path, PathBuf};
 
 use serde_json::{Map, Value};
 
+use crate::accounts::Accounts;
 use crate::cell::Cell;
 use crate::forecast::{self, Forecast, LARGEST, invalid, object};
 use crate::state::{self, State};
 
-/// The most cells held.
-pub const CELLS: usize = 256;
+/// The most cells held for one person: as many places as the Weather
+/// keeps (`atomos_weather_model::kept::LIMIT`).
+pub const CELLS: usize = 64;
 
-/// The longest a forecast is held, in seconds: seven days.
-pub const OLDEST: i64 = 7 * 86_400;
-
-/// The most users a cell's file names as having asked for it.
-pub const ASKERS: usize = 16;
-
-/// How long a user is named as having asked for a cell after it last did,
-/// in seconds: a day -- long enough for a search to describe the places a
-/// person looked at today, and no longer.
-pub const ASKED_FOR: i64 = 86_400;
+/// How long a person's forecast of a cell is kept after the person last
+/// asked for it, in seconds: a day -- long enough for a search to describe
+/// the places a person looked at today, and no longer.
+pub const HELD_FOR: i64 = 86_400;
 
 /// The name of the service's own state, in the cache directory.
 pub const STATE: &str = "state.json";
@@ -64,75 +87,16 @@ const SUFFIX: &str = ".json";
 /// What ends the name of a temporary file, before it is renamed.
 const PARTIAL: &str = ".partial";
 
-/// A user whose program asked for a cell, and when it last did.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Asker {
-    /// The user, by number.
-    pub uid: u32,
-    /// When it last asked, in seconds since 1970.
-    pub at: i64,
-}
-
-impl Asker {
-    /// Whether it is still named at `now`: it asked less than
-    /// [`ASKED_FOR`] before -- or after, for a clock set back by less --
-    /// so that a clock set back a year does not keep it a year.
-    #[must_use]
-    pub fn named(&self, now: i64) -> bool {
-        now.saturating_sub(self.at).saturating_abs() < ASKED_FOR
-    }
-}
-
-/// A forecast held, with what MET is asked whether it changed with, and
-/// whom it may be told to.
+/// A forecast held, with what MET is asked whether it changed with.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Kept {
     /// The forecast.
     pub forecast: Forecast,
     /// The `Last-Modified` MET gave it, where it gave one.
     pub modified: Option<String>,
-    /// The users whose programs asked for it, the longest since asking
-    /// first: at most [`ASKERS`].
-    pub askers: Vec<Asker>,
 }
 
 impl Kept {
-    /// Whether the user `uid` asked for it within [`ASKED_FOR`] of `now`.
-    #[must_use]
-    pub fn asked_by(&self, uid: u32, now: i64) -> bool {
-        self.askers
-            .iter()
-            .any(|asker| asker.uid == uid && asker.named(now))
-    }
-
-    /// Whether the user `uid` asked for it less than `span` seconds before
-    /// `now`.
-    #[must_use]
-    pub fn asked_within(&self, uid: u32, now: i64, span: i64) -> bool {
-        self.askers
-            .iter()
-            .any(|asker| asker.uid == uid && (0..span).contains(&now.saturating_sub(asker.at)))
-    }
-
-    /// The user `uid` named as having asked for it at `now`, last: those
-    /// no longer named forgotten, and the one that asked longest ago past
-    /// [`ASKERS`].
-    pub fn ask(&mut self, uid: u32, now: i64) {
-        self.forget(now);
-        self.askers.retain(|asker| asker.uid != uid);
-        self.askers.push(Asker { uid, at: now });
-        if self.askers.len() > ASKERS {
-            self.askers.remove(0);
-        }
-    }
-
-    /// The users no longer named at `now` forgotten: whether any was.
-    pub fn forget(&mut self, now: i64) -> bool {
-        let before = self.askers.len();
-        self.askers.retain(|asker| asker.named(now));
-        self.askers.len() != before
-    }
-
     /// The cell its forecast is of: its position is a cell's centre.
     #[must_use]
     pub fn cell(&self) -> Option<Cell> {
@@ -146,25 +110,14 @@ impl Kept {
         if let Some(modified) = &self.modified {
             object.insert("modified".to_owned(), Value::from(modified.as_str()));
         }
-        let askers = self
-            .askers
-            .iter()
-            .map(|asker| {
-                let mut entry = Map::new();
-                entry.insert("uid".to_owned(), Value::from(asker.uid));
-                entry.insert("at".to_owned(), Value::from(asker.at));
-                Value::Object(entry)
-            })
-            .collect();
-        object.insert("askers".to_owned(), Value::Array(askers));
         object.insert("forecast".to_owned(), self.forecast.json());
         Value::Object(object).to_string().into_bytes()
     }
 }
 
 /// A cell's file, at most [`LARGEST`] bytes: its forecast, whose position
-/// is a cell's centre, the `Last-Modified` it was given, an HTTP date read
-/// at the moment it was fetched, and its askers.
+/// is a cell's centre, and the `Last-Modified` it was given, an HTTP date
+/// read at the moment it was fetched.
 ///
 /// # Errors
 ///
@@ -178,7 +131,7 @@ pub fn read(input: &[u8]) -> Result<Kept, forecast::Error> {
     let root = object(&value, "kept")?;
     if let Some(key) = root
         .keys()
-        .find(|key| !["modified", "askers", "forecast"].contains(&key.as_str()))
+        .find(|key| !["modified", "forecast"].contains(&key.as_str()))
     {
         return Err(invalid(
             &format!("kept.{key}"),
@@ -197,86 +150,114 @@ pub fn read(input: &[u8]) -> Result<Kept, forecast::Error> {
                 .to_owned(),
         ),
     };
-    let Value::Array(listed) = forecast::field(root, "askers", "kept")? else {
-        return Err(invalid("kept.askers", "is no list"));
-    };
-    if listed.len() > ASKERS {
-        return Err(invalid("kept.askers", "names more than 16 users"));
-    }
-    let askers = listed
-        .iter()
-        .enumerate()
-        .map(|(index, entry)| asker(entry, &format!("kept.askers[{index}]")))
-        .collect::<Result<Vec<_>, _>>()?;
-    let kept = Kept {
-        forecast,
-        modified,
-        askers,
-    };
+    let kept = Kept { forecast, modified };
     if kept.cell().is_none() {
         return Err(invalid("kept.forecast", "is of no cell's centre"));
     }
     Ok(kept)
 }
 
-/// An asker of a cell's file, at `path`: an object of a user's number and
-/// a moment, and nothing else.
-fn asker(entry: &Value, path: &str) -> Result<Asker, forecast::Error> {
-    let fields = object(entry, path)?;
-    if let Some(key) = fields
-        .keys()
-        .find(|key| !["uid", "at"].contains(&key.as_str()))
-    {
-        return Err(invalid(&format!("{path}.{key}"), "is no field of an asker"));
-    }
-    let uid = forecast::field(fields, "uid", path)?
-        .as_u64()
-        .and_then(|uid| u32::try_from(uid).ok())
-        .ok_or_else(|| invalid(&format!("{path}.uid"), "is no user's number"))?;
-    let at = forecast::field(fields, "at", path)?
-        .as_i64()
-        .filter(|at| *at >= 0)
-        .ok_or_else(|| invalid(&format!("{path}.at"), "is no moment"))?;
-    Ok(Asker { uid, at })
+/// What of the cache an [`Error`] is of: its role, and never its name --
+/// which would name a person by the user's number and a place by its
+/// cell -- so that no line said of the cache names either.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+pub enum Part {
+    /// The cache directory itself.
+    #[error("the cache directory")]
+    Directory,
+    /// A person's directory in it.
+    #[error("a person's directory")]
+    Person,
+    /// A person's file of a cell.
+    #[error("a person's forecast")]
+    Forecast,
+    /// A temporary file, before it is renamed over its own.
+    #[error("a file being written")]
+    Partial,
+    /// The service's own state.
+    #[error("the state")]
+    State,
 }
 
-/// Why the cache could not be read or written.
-#[derive(Debug, thiserror::Error)]
+/// Why a file holds nothing that reads, as it is said: what kind of fault
+/// it is, and no value of the file's.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+pub enum Unread {
+    /// It is longer than any file the service writes.
+    #[error("it is longer than any the service writes")]
+    TooLarge,
+    /// It is no JSON.
+    #[error("it is no JSON")]
+    Json,
+    /// A value is not as it must be: what is wrong with it.
+    #[error("a value {0}")]
+    Invalid(&'static str),
+}
+
+impl From<&forecast::Error> for Unread {
+    fn from(error: &forecast::Error) -> Self {
+        match error {
+            forecast::Error::TooLarge => Self::TooLarge,
+            forecast::Error::Json(_) => Self::Json,
+            forecast::Error::Invalid { why, .. } => Self::Invalid(why),
+        }
+    }
+}
+
+/// Why the cache could not be read or written, as the journal is told it:
+/// the [`Part`] of the cache, and the kind of the fault. It has no field
+/// for a file's name, a user or a cell, so that nothing said of the cache
+/// can name a person or a place (decision 0206, as amended on 2026-12-22).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 pub enum Error {
-    /// A file could not be read, written or taken away.
-    #[error("{} could not be read or written", path.display())]
+    /// A file or directory could not be read, written or taken away.
+    #[error("{part} could not be read or written: {kind}")]
     File {
-        /// The file.
-        path: PathBuf,
-        /// Why.
-        #[source]
-        why: std::io::Error,
+        /// What of the cache.
+        part: Part,
+        /// The kind of the system's error.
+        kind: std::io::ErrorKind,
     },
     /// A file holds no forecast of its cell, or no state: taken away, but
-    /// by [`Cache::peek`] and the state by [`Cache::state`].
-    #[error("{} holds nothing that reads", path.display())]
+    /// by [`Cache::held`] and the state by [`Cache::state`].
+    #[error("{part} holds nothing that reads: {why}")]
     Unreadable {
-        /// The file.
-        path: PathBuf,
+        /// What of the cache.
+        part: Part,
         /// Why.
-        #[source]
-        why: forecast::Error,
+        why: Unread,
     },
 }
 
-/// The cells to take away of those `held` -- each a file's name and when it
-/// was last asked -- at `now`: those not asked for [`OLDEST`], and of the
-/// rest the least recently asked beyond [`CELLS`], two asked at one moment
-/// in the order of their names. A pure function of the entries, in
-/// whatever order the directory lists them (§5d rule 41).
+/// Whether a person who last asked for a cell `asked` is still held to
+/// have at `now`: less than [`HELD_FOR`] before -- or after, for a clock
+/// set back by less -- so that a clock set back a year does not keep a
+/// file a year.
+#[must_use]
+pub fn within_the_day(asked: i64, now: i64) -> bool {
+    now.saturating_sub(asked).saturating_abs() < HELD_FOR
+}
+
+/// The cells to take away of a person's `held` -- each a file's name and
+/// when the person last asked for it -- at `now`: those not asked within
+/// the day ([`within_the_day`]), and of the rest the least recently asked
+/// beyond [`CELLS`] -- the furthest from `now` either way, so that one a
+/// clock since set back marks ahead of `now` does not outrank the one
+/// asked now -- two as far in the order of their names. A pure function
+/// of the entries, in whatever order the directory lists them (§5d rule
+/// 41).
 #[must_use]
 pub fn evicted(held: &[(String, i64)], now: i64) -> Vec<String> {
     let mut held = held.to_vec();
-    held.sort_by(|one, other| other.1.cmp(&one.1).then_with(|| one.0.cmp(&other.0)));
+    held.sort_by(|one, other| {
+        now.abs_diff(one.1)
+            .cmp(&now.abs_diff(other.1))
+            .then_with(|| one.0.cmp(&other.0))
+    });
     let mut taken: Vec<String> = Vec::new();
     let mut kept = 0;
     for (name, asked) in held {
-        if now.saturating_sub(asked) > OLDEST || kept >= CELLS {
+        if !within_the_day(asked, now) || kept >= CELLS {
             taken.push(name);
         } else {
             kept += 1;
@@ -286,49 +267,63 @@ pub fn evicted(held: &[(String, i64)], now: i64) -> Vec<String> {
     taken
 }
 
-/// What a sweep of the cache did: how many cells' files it wrote again,
-/// why each file it could not sweep was not, and the users each cell's
-/// file it left names.
+/// What a sweep of the cache did: how many cells' files it took away, how
+/// many directories of no account's, and why each entry it could not sweep
+/// was not.
 #[derive(Debug, Default)]
 pub struct Swept {
-    /// The files written again, rid of users no longer named.
-    pub forgotten: usize,
-    /// Why each file that could not be swept was not.
+    /// The cells' files taken away: asked a day ago or longer, or past a
+    /// person's bound.
+    pub taken: usize,
+    /// The directories taken away whole, as no account of the machine has
+    /// them: an account removed, or a number another account has now.
+    pub gone: usize,
+    /// Why each entry that could not be swept was not.
     pub failed: Vec<Error>,
-    /// The users each cell's file left names, as the file names them.
-    pub askers: BTreeMap<Cell, Vec<Asker>>,
 }
 
 /// Where the service keeps what it holds: [`Cache`] on a machine, and what
-/// a test puts in its place to see which files a call touches.
+/// a test puts in its place to see which files a call touches. Every call
+/// of a cell names the user whose program asked, whose files alone it
+/// reads and writes.
 pub trait Store: std::fmt::Debug + Send + Sync {
-    /// [`Cache::forget`].
-    ///
-    /// # Errors
-    ///
-    /// As [`Cache::forget`].
-    fn forget(&self, now: i64) -> Result<Swept, Error>;
+    /// [`Cache::holds`].
+    fn holds(&self, uid: u32) -> bool;
 
-    /// [`Cache::peek`].
+    /// [`Cache::sweep`].
     ///
     /// # Errors
     ///
-    /// As [`Cache::peek`].
-    fn peek(&self, cell: &Cell, now: i64) -> Result<Option<Kept>, Error>;
+    /// As [`Cache::sweep`].
+    fn sweep(&self, now: i64) -> Result<Swept, Error>;
 
     /// [`Cache::held`].
     ///
     /// # Errors
     ///
     /// As [`Cache::held`].
-    fn held(&self, cell: &Cell, now: i64) -> Result<Option<Kept>, Error>;
+    fn held(&self, uid: u32, cell: &Cell, now: i64) -> Result<Option<Kept>, Error>;
+
+    /// [`Cache::forecast`].
+    ///
+    /// # Errors
+    ///
+    /// As [`Cache::forecast`].
+    fn forecast(&self, uid: u32, cell: &Cell, now: i64) -> Result<Option<(Kept, i64)>, Error>;
+
+    /// [`Cache::asked`].
+    ///
+    /// # Errors
+    ///
+    /// As [`Cache::asked`].
+    fn asked(&self, uid: u32, cell: &Cell, now: i64) -> Result<(), Error>;
 
     /// [`Cache::keep`].
     ///
     /// # Errors
     ///
     /// As [`Cache::keep`].
-    fn keep(&self, cell: &Cell, kept: &Kept, now: i64) -> Result<(), Error>;
+    fn keep(&self, uid: u32, cell: &Cell, kept: &Kept, now: i64) -> Result<(), Error>;
 
     /// [`Cache::state`].
     ///
@@ -346,20 +341,28 @@ pub trait Store: std::fmt::Debug + Send + Sync {
 }
 
 impl Store for Cache {
-    fn forget(&self, now: i64) -> Result<Swept, Error> {
-        Cache::forget(self, now)
+    fn holds(&self, uid: u32) -> bool {
+        Cache::holds(self, uid)
     }
 
-    fn peek(&self, cell: &Cell, now: i64) -> Result<Option<Kept>, Error> {
-        Cache::peek(self, cell, now)
+    fn sweep(&self, now: i64) -> Result<Swept, Error> {
+        Cache::sweep(self, now)
     }
 
-    fn held(&self, cell: &Cell, now: i64) -> Result<Option<Kept>, Error> {
-        Cache::held(self, cell, now)
+    fn held(&self, uid: u32, cell: &Cell, now: i64) -> Result<Option<Kept>, Error> {
+        Cache::held(self, uid, cell, now)
     }
 
-    fn keep(&self, cell: &Cell, kept: &Kept, now: i64) -> Result<(), Error> {
-        Cache::keep(self, cell, kept, now)
+    fn forecast(&self, uid: u32, cell: &Cell, now: i64) -> Result<Option<(Kept, i64)>, Error> {
+        Cache::forecast(self, uid, cell, now)
+    }
+
+    fn asked(&self, uid: u32, cell: &Cell, now: i64) -> Result<(), Error> {
+        Cache::asked(self, uid, cell, now)
+    }
+
+    fn keep(&self, uid: u32, cell: &Cell, kept: &Kept, now: i64) -> Result<(), Error> {
+        Cache::keep(self, uid, cell, kept, now)
     }
 
     fn state(&self) -> Result<State, Error> {
@@ -381,17 +384,28 @@ fn present<T>(result: std::io::Result<T>) -> std::io::Result<Option<T>> {
     }
 }
 
-/// The cache directory.
+/// What a cell's file read whole is: its bytes, and when its person last
+/// asked for it.
+struct Read {
+    bytes: Vec<u8>,
+    asked: i64,
+}
+
+/// The cache directory, and the accounts whose persons it holds for.
 #[derive(Debug, Clone)]
 pub struct Cache {
     directory: PathBuf,
+    accounts: Accounts,
 }
 
 impl Cache {
-    /// The cache in `directory`.
+    /// The cache in `directory`, of the persons of `accounts`.
     #[must_use]
-    pub fn new(directory: PathBuf) -> Self {
-        Self { directory }
+    pub fn new(directory: PathBuf, accounts: Accounts) -> Self {
+        Self {
+            directory,
+            accounts,
+        }
     }
 
     /// The directory.
@@ -400,255 +414,303 @@ impl Cache {
         &self.directory
     }
 
-    /// The error of `path` for `why`.
-    fn failed(path: &Path) -> impl FnOnce(std::io::Error) -> Error + '_ {
+    /// The directory of the user `uid`'s forecasts: none where no account
+    /// has the number.
+    #[must_use]
+    pub fn person(&self, uid: u32) -> Option<PathBuf> {
+        self.accounts
+            .directory(uid)
+            .map(|name| self.directory.join(name))
+    }
+
+    /// Whether forecasts are held for `uid`: whether an account of the
+    /// machine has the number.
+    #[must_use]
+    pub fn holds(&self, uid: u32) -> bool {
+        self.accounts.directory(uid).is_some()
+    }
+
+    /// The file of `uid`'s forecast of `cell`: none where no account has
+    /// the number.
+    fn file(&self, uid: u32, cell: &Cell) -> Option<PathBuf> {
+        self.person(uid).map(|person| person.join(cell.file_name()))
+    }
+
+    /// The error of `part` for `why`: its kind alone.
+    fn failed(part: Part) -> impl FnOnce(std::io::Error) -> Error {
         move |why| Error::File {
-            path: path.to_owned(),
-            why,
+            part,
+            kind: why.kind(),
         }
     }
 
-    /// The bytes of `path`, at most `most` and one more; none where it is
-    /// not there.
-    fn bytes(path: &Path, most: usize) -> Result<Option<Vec<u8>>, Error> {
+    /// The bytes of `path`, `part` of the cache, at most `most` and one
+    /// more, and its time of modification, read from the one file opened;
+    /// none where it is not there.
+    fn bytes(path: &Path, part: Part, most: usize) -> Result<Option<Read>, Error> {
         let file = match File::open(path) {
             Ok(file) => file,
             Err(why) if why.kind() == std::io::ErrorKind::NotFound => return Ok(None),
-            Err(why) => return Err(Self::failed(path)(why)),
+            Err(why) => return Err(Self::failed(part)(why)),
         };
+        let asked = file
+            .metadata()
+            .and_then(|metadata| metadata.modified())
+            .map_err(Self::failed(part))?;
         let mut bytes = Vec::new();
         file.take(u64::try_from(most).unwrap_or(u64::MAX) + 1)
             .read_to_end(&mut bytes)
-            .map_err(Self::failed(path))?;
-        Ok(Some(bytes))
+            .map_err(Self::failed(part))?;
+        Ok(Some(Read {
+            bytes,
+            asked: crate::time::since_1970(asked),
+        }))
     }
 
-    /// `path` taken away, and the error that says why.
-    fn unreadable(path: PathBuf, why: forecast::Error) -> Error {
-        match std::fs::remove_file(&path) {
-            Ok(()) => Error::Unreadable { path, why },
-            Err(removing) => Error::File {
-                path,
-                why: removing,
+    /// A person's forecast at `path` taken away, as `why` does not read,
+    /// and the error that says why.
+    fn unreadable(path: &Path, why: Unread) -> Error {
+        match std::fs::remove_file(path) {
+            Ok(()) => Error::Unreadable {
+                part: Part::Forecast,
+                why,
             },
+            Err(removing) => Self::failed(Part::Forecast)(removing),
         }
     }
 
-    /// The forecast in `cell`'s file, read whole: none where there is no
-    /// file.
-    fn loaded(&self, cell: &Cell) -> Result<Option<(PathBuf, Kept)>, Error> {
-        let path = self.directory.join(cell.file_name());
-        let Some(bytes) = Self::bytes(&path, LARGEST)? else {
+    /// The forecast in `path`, the file of `cell`, read whole, and when its
+    /// person last asked for it: none where there is no file.
+    fn loaded(path: &Path, cell: &Cell) -> Result<Option<(Kept, i64)>, Error> {
+        let Some(Read { bytes, asked }) = Self::bytes(path, Part::Forecast, LARGEST)? else {
             return Ok(None);
+        };
+        let unreadable = |why| Error::Unreadable {
+            part: Part::Forecast,
+            why,
         };
         match read(&bytes) {
-            Ok(kept) if kept.cell() == Some(*cell) => Ok(Some((path, kept))),
-            Ok(_) => Err(Error::Unreadable {
-                path,
-                why: invalid("kept.forecast", "is of another cell than its file's name"),
-            }),
-            Err(why) => Err(Error::Unreadable { path, why }),
+            Ok(kept) if kept.cell() == Some(*cell) => Ok(Some((kept, asked))),
+            Ok(_) => Err(unreadable(Unread::Invalid(
+                "is of another cell than its file's name",
+            ))),
+            Err(why) => Err(unreadable(Unread::from(&why))),
         }
     }
 
-    /// `path` marked asked at `now`.
-    fn marked(path: &Path, now: i64) -> Result<(), Error> {
-        File::options()
-            .write(true)
-            .open(path)
-            .and_then(|file| file.set_modified(crate::time::at(now)))
-            .map_err(Self::failed(path))
-    }
-
-    /// The forecast held for `cell` at `now`, its file marked asked, and
-    /// nothing else written: none where none is, or the one held was
-    /// fetched longer than [`OLDEST`] ago. The reader of a call that never
-    /// fetches, which runs beside a request for the same cell: what it
-    /// reads is the file before that request's or the one after, whole.
-    ///
-    /// # Errors
-    ///
-    /// [`Error::Unreadable`] where the file holds no forecast of `cell`;
-    /// [`Error::File`] where it could not be read or marked.
-    pub fn peek(&self, cell: &Cell, now: i64) -> Result<Option<Kept>, Error> {
-        let Some((path, kept)) = self.loaded(cell)? else {
-            return Ok(None);
-        };
-        if now.saturating_sub(kept.forecast.fetched) > OLDEST {
-            return Ok(None);
-        }
-        Self::marked(&path, now)?;
-        Ok(Some(kept))
-    }
-
-    /// The forecast held for `cell` at `now`, its file marked asked: none
-    /// where none is, or the one held was fetched longer than [`OLDEST`]
-    /// ago, which is taken away. The reader of the one call that may
-    /// write `cell`'s file.
+    /// The forecast held for `uid` of `cell` at `now`, and nothing written
+    /// or marked: none where none is, or `uid` last asked for it a day ago
+    /// or longer ([`within_the_day`]). What `Held`
+    /// reads, which runs beside a request for the same cell: what it reads
+    /// is the file before that request's or the one after, whole.
     ///
     /// # Errors
     ///
     /// [`Error::Unreadable`] where the file holds no forecast of `cell`,
-    /// taken away; [`Error::File`] where it could not be read.
-    pub fn held(&self, cell: &Cell, now: i64) -> Result<Option<Kept>, Error> {
-        let (path, kept) = match self.loaded(cell) {
-            Ok(Some(loaded)) => loaded,
-            Ok(None) => return Ok(None),
-            Err(Error::Unreadable { path, why }) => return Err(Self::unreadable(path, why)),
-            Err(error) => return Err(error),
-        };
-        if now.saturating_sub(kept.forecast.fetched) > OLDEST {
-            std::fs::remove_file(&path).map_err(Self::failed(&path))?;
+    /// which is left for the call that writes; [`Error::File`] where it
+    /// could not be read.
+    pub fn held(&self, uid: u32, cell: &Cell, now: i64) -> Result<Option<Kept>, Error> {
+        let Some(path) = self.file(uid, cell) else {
             return Ok(None);
-        }
-        Self::marked(&path, now)?;
-        Ok(Some(kept))
+        };
+        Ok(Self::loaded(&path, cell)?
+            .filter(|(_, asked)| within_the_day(*asked, now))
+            .map(|(kept, _)| kept))
     }
 
-    /// `bytes` written to `name` in the directory whole or not at all,
-    /// marked asked at `now`.
-    fn written(&self, name: &str, bytes: &[u8], now: i64) -> Result<(), Error> {
-        let path = self.directory.join(name);
-        let partial = self.directory.join(format!(".{name}{PARTIAL}"));
+    /// The forecast held for `uid` of `cell` at `now`, and when `uid` last
+    /// asked for it, nothing marked: none where none is, or it is not
+    /// answered ([`Cache::held`]), which is taken away. The reader of the
+    /// one call that may write the file, `Forecast`'s, which marks it asked
+    /// ([`Cache::asked`]) where it answers with it as current and it was
+    /// last marked long enough ago.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Unreadable`] where the file holds no forecast of `cell`,
+    /// taken away; [`Error::File`] where it could not be read or taken
+    /// away.
+    pub fn forecast(&self, uid: u32, cell: &Cell, now: i64) -> Result<Option<(Kept, i64)>, Error> {
+        let Some(path) = self.file(uid, cell) else {
+            return Ok(None);
+        };
+        let (kept, asked) = match Self::loaded(&path, cell) {
+            Ok(Some(loaded)) => loaded,
+            Ok(None) => return Ok(None),
+            Err(Error::Unreadable { why, .. }) => return Err(Self::unreadable(&path, why)),
+            Err(error) => return Err(error),
+        };
+        if !within_the_day(asked, now) {
+            std::fs::remove_file(&path).map_err(Self::failed(Part::Forecast))?;
+            return Ok(None);
+        }
+        Ok(Some((kept, asked)))
+    }
+
+    /// `uid`'s file of `cell` marked asked at `now`: its day begins anew.
+    /// A caller of no account has none to mark.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::File`] where it could not be marked, or is gone.
+    pub fn asked(&self, uid: u32, cell: &Cell, now: i64) -> Result<(), Error> {
+        let Some(path) = self.file(uid, cell) else {
+            return Ok(());
+        };
+        File::options()
+            .write(true)
+            .open(&path)
+            .and_then(|file| file.set_modified(crate::time::at(now)))
+            .map_err(Self::failed(Part::Forecast))
+    }
+
+    /// `bytes` written to `name` -- `part` of the cache -- in `directory`,
+    /// itself `holding`, whole or not at all, marked asked at `now`.
+    fn written(
+        (directory, holding): (&Path, Part),
+        (name, part): (&str, Part),
+        bytes: &[u8],
+        now: i64,
+    ) -> Result<(), Error> {
+        let path = directory.join(name);
+        let partial = directory.join(format!(".{name}{PARTIAL}"));
         let mut file = OpenOptions::new()
             .write(true)
             .create(true)
             .truncate(true)
             .mode(0o600)
             .open(&partial)
-            .map_err(Self::failed(&partial))?;
+            .map_err(Self::failed(Part::Partial))?;
         file.write_all(bytes)
             .and_then(|()| file.set_modified(crate::time::at(now)))
             .and_then(|()| file.sync_all())
-            .map_err(Self::failed(&partial))?;
-        std::fs::rename(&partial, &path).map_err(Self::failed(&path))?;
-        File::open(&self.directory)
-            .and_then(|directory| directory.sync_all())
-            .map_err(Self::failed(&self.directory))
+            .map_err(Self::failed(Part::Partial))?;
+        std::fs::rename(&partial, &path).map_err(Self::failed(part))?;
+        Self::synchronised(directory, holding)
     }
 
-    /// `kept` held for its cell at `now`, and the cells past the bounds
-    /// taken away.
+    /// `directory` -- `part` of the cache -- synchronised, so that what was
+    /// renamed or made in it stays across a loss of power.
+    fn synchronised(directory: &Path, part: Part) -> Result<(), Error> {
+        File::open(directory)
+            .and_then(|directory| directory.sync_all())
+            .map_err(Self::failed(part))
+    }
+
+    /// `kept` held for `uid` of `cell` at `now`, in `uid`'s directory --
+    /// made, the service's alone, where it is not yet -- and the cells of
+    /// `uid`'s past the bounds taken away; no other person's. Nothing is
+    /// held for a caller of no account.
     ///
     /// # Errors
     ///
     /// [`Error::File`], where it could not be written or the directory not
-    /// be listed.
-    pub fn keep(&self, cell: &Cell, kept: &Kept, now: i64) -> Result<(), Error> {
-        self.written(&cell.file_name(), &kept.json(), now)?;
-        self.pruned(now).map(drop)
+    /// be made or listed.
+    pub fn keep(&self, uid: u32, cell: &Cell, kept: &Kept, now: i64) -> Result<(), Error> {
+        let Some(person) = self.person(uid) else {
+            return Ok(());
+        };
+        match DirBuilder::new().mode(0o700).create(&person) {
+            Ok(()) => Self::synchronised(&self.directory, Part::Directory)?,
+            Err(why) if why.kind() == std::io::ErrorKind::AlreadyExists => {}
+            Err(why) => return Err(Self::failed(Part::Person)(why)),
+        }
+        Self::written(
+            (&person, Part::Person),
+            (&cell.file_name(), Part::Forecast),
+            &kept.json(),
+            now,
+        )?;
+        Self::pruned(&person, now).map(drop)
     }
 
-    /// The cells past the bounds at `now` taken away, by their files'
-    /// names: cells' files alone. A temporary file is another call's
-    /// write, still being written, and is left to it; a file another call
-    /// took away since the directory was listed is gone already, which is
-    /// no failure.
-    fn pruned(&self, now: i64) -> Result<Vec<String>, Error> {
+    /// The cells in a person's `directory` past the bounds at `now` taken
+    /// away, by their files' names: cells' files alone. A temporary file
+    /// is another call's write, still being written, and is left to it; a
+    /// file another call took away since the directory was listed is gone
+    /// already, which is no failure.
+    fn pruned(directory: &Path, now: i64) -> Result<usize, Error> {
         let mut held = Vec::new();
-        for entry in std::fs::read_dir(&self.directory).map_err(Self::failed(&self.directory))? {
-            let entry = entry.map_err(Self::failed(&self.directory))?;
+        for entry in std::fs::read_dir(directory).map_err(Self::failed(Part::Person))? {
+            let entry = entry.map_err(Self::failed(Part::Person))?;
             let name = entry.file_name().to_string_lossy().into_owned();
-            if name.starts_with('.') || !name.ends_with(SUFFIX) || name == STATE {
+            if name.starts_with('.') || !name.ends_with(SUFFIX) {
                 continue;
             }
-            let path = entry.path();
             let asked = present(entry.metadata().and_then(|metadata| metadata.modified()))
-                .map_err(Self::failed(&path))?;
+                .map_err(Self::failed(Part::Forecast))?;
             held.extend(asked.map(|asked| (name, crate::time::since_1970(asked))));
         }
         let taken = evicted(&held, now);
         for name in &taken {
-            let path = self.directory.join(name);
-            present(std::fs::remove_file(&path)).map_err(Self::failed(&path))?;
+            present(std::fs::remove_file(directory.join(name)))
+                .map_err(Self::failed(Part::Forecast))?;
         }
-        Ok(taken)
+        Ok(taken.len())
     }
 
     /// The sweep each start of the service makes before it serves, so that
-    /// no call writes beside it: every cell's file rid of the users no
-    /// longer named at `now` ([`Kept::forget`]), each such file written
-    /// again whole with the moment it was last asked kept; a file that does
-    /// not read, and a temporary file a stop left behind, taken away; and
-    /// then the cells past the bounds. A file that could not be swept is
-    /// one of [`Swept::failed`], and the others are swept all the same. So
-    /// no file names a user longer than [`ASKED_FOR`], and no cell is held
-    /// longer than [`OLDEST`] after it was last asked, by more than the
-    /// time until the service next starts. The users each cell's file left
-    /// names are [`Swept::askers`]: what the service knows of who asked,
-    /// before it reads any cell's file for a call.
+    /// no call writes beside it: in each person's directory, a temporary
+    /// file a stop left behind taken away, and the cells past the bounds
+    /// -- asked a day ago or longer, or past [`CELLS`] -- and then the
+    /// directory itself where it is left empty; every other directory --
+    /// an account's the machine no longer has, or whose number another
+    /// account has now -- taken away whole; a temporary file of the
+    /// state's taken away. It reads no forecast: a file that does not read
+    /// is taken away by the call that reads it, or a day on. An entry that
+    /// could not be swept is one of [`Swept::failed`], and the others are
+    /// swept all the same; a file or link that is not the state's is left
+    /// as it is. So no forecast of a person is kept longer than
+    /// [`HELD_FOR`] after the person last asked for it, nor after the
+    /// person's account is gone, by more than the time until the service
+    /// next starts.
     ///
     /// # Errors
     ///
     /// [`Error::File`], where the directory could not be listed.
-    pub fn forget(&self, now: i64) -> Result<Swept, Error> {
+    pub fn sweep(&self, now: i64) -> Result<Swept, Error> {
         let mut swept = Swept::default();
-        let mut left = BTreeMap::new();
-        for entry in std::fs::read_dir(&self.directory).map_err(Self::failed(&self.directory))? {
-            let entry = entry.map_err(Self::failed(&self.directory))?;
+        for entry in std::fs::read_dir(&self.directory).map_err(Self::failed(Part::Directory))? {
+            let entry = entry.map_err(Self::failed(Part::Directory))?;
             let name = entry.file_name().to_string_lossy().into_owned();
-            match self.swept(&entry, &name, now) {
-                Ok(Some((written, cell, askers))) => {
-                    swept.forgotten += usize::from(written);
-                    left.insert(name, (cell, askers));
-                }
-                Ok(None) => {}
-                Err(error) => swept.failed.push(error),
+            let path = entry.path();
+            let result = if name.starts_with('.') && name.ends_with(PARTIAL) {
+                present(std::fs::remove_file(&path))
+                    .map(drop)
+                    .map_err(Self::failed(Part::Partial))
+            } else if !entry.file_type().is_ok_and(|kind| kind.is_dir()) {
+                Ok(())
+            } else if self.accounts.holds(&name) {
+                Self::swept(&path, now).map(|taken| swept.taken += taken)
+            } else {
+                std::fs::remove_dir_all(&path)
+                    .map(|()| swept.gone += 1)
+                    .map_err(Self::failed(Part::Person))
+            };
+            if let Err(error) = result {
+                swept.failed.push(error);
             }
         }
-        match self.pruned(now) {
-            Ok(taken) => {
-                for name in taken {
-                    left.remove(&name);
-                }
-            }
-            Err(error) => swept.failed.push(error),
-        }
-        swept.askers = left.into_values().collect();
         Ok(swept)
     }
 
-    /// `entry` of the directory, `name`, swept at `now`: where it is a
-    /// cell's file left, whether it was written again, its cell, and the
-    /// users it names. One that does not read, or holds another cell than
-    /// its name, is taken away.
-    fn swept(
-        &self,
-        entry: &std::fs::DirEntry,
-        name: &str,
-        now: i64,
-    ) -> Result<Option<(bool, Cell, Vec<Asker>)>, Error> {
-        let path = entry.path();
-        if name.starts_with('.') && name.ends_with(PARTIAL) {
-            return present(std::fs::remove_file(&path))
-                .map(|_| None)
-                .map_err(Self::failed(&path));
+    /// A person's `directory` swept at `now`: how many cells' files were
+    /// taken away.
+    fn swept(directory: &Path, now: i64) -> Result<usize, Error> {
+        for entry in std::fs::read_dir(directory).map_err(Self::failed(Part::Person))? {
+            let entry = entry.map_err(Self::failed(Part::Person))?;
+            let name = entry.file_name().to_string_lossy().into_owned();
+            if name.starts_with('.') && name.ends_with(PARTIAL) {
+                present(std::fs::remove_file(entry.path())).map_err(Self::failed(Part::Partial))?;
+            }
         }
-        if name.starts_with('.') || !name.ends_with(SUFFIX) || name == STATE {
-            return Ok(None);
+        let taken = Self::pruned(directory, now)?;
+        match std::fs::remove_dir(directory) {
+            Err(why) if why.kind() != std::io::ErrorKind::DirectoryNotEmpty => {
+                Err(Self::failed(Part::Person)(why))
+            }
+            _ => Ok(taken),
         }
-        let asked = entry
-            .metadata()
-            .and_then(|metadata| metadata.modified())
-            .map_err(Self::failed(&path))?;
-        let Some(bytes) = Self::bytes(&path, LARGEST)? else {
-            return Ok(None);
-        };
-        let read = read(&bytes).ok().and_then(|kept| {
-            kept.cell()
-                .filter(|cell| cell.file_name() == name)
-                .map(|cell| (cell, kept))
-        });
-        let Some((cell, mut kept)) = read else {
-            return std::fs::remove_file(&path)
-                .map(|()| None)
-                .map_err(Self::failed(&path));
-        };
-        let forgotten = kept.forget(now);
-        if forgotten {
-            self.written(name, &kept.json(), crate::time::since_1970(asked))?;
-        }
-        Ok(Some((forgotten, cell, kept.askers)))
     }
 
     /// The service's own state: none kept is a state of nothing.
@@ -661,9 +723,12 @@ impl Cache {
     /// [`Error::File`] where it could not be read.
     pub fn state(&self) -> Result<State, Error> {
         let path = self.directory.join(STATE);
-        match Self::bytes(&path, state::LARGEST)? {
+        match Self::bytes(&path, Part::State, state::LARGEST)? {
             None => Ok(State::default()),
-            Some(bytes) => state::read(&bytes).map_err(|why| Error::Unreadable { path, why }),
+            Some(Read { bytes, .. }) => state::read(&bytes).map_err(|why| Error::Unreadable {
+                part: Part::State,
+                why: Unread::from(&why),
+            }),
         }
     }
 
@@ -673,29 +738,45 @@ impl Cache {
     ///
     /// [`Error::File`], where it could not be written.
     pub fn keep_state(&self, state: &State, now: i64) -> Result<(), Error> {
-        self.written(STATE, &state.json(), now)
+        Self::written(
+            (&self.directory, Part::Directory),
+            (STATE, Part::State),
+            &state.json(),
+            now,
+        )
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use std::collections::BTreeMap;
     use std::os::unix::fs::PermissionsExt as _;
 
     use proptest::prelude::*;
 
     use super::{
-        ASKED_FOR, ASKERS, Asker, CELLS, Cache, Error, Kept, OLDEST, STATE, evicted, read,
+        CELLS, Cache, Error, HELD_FOR, Kept, LARGEST, Part, STATE, Unread, evicted, read,
+        within_the_day,
     };
+    use crate::accounts::Accounts;
     use crate::cell::Cell;
     use crate::forecast::{self, Forecast, Step};
-    use crate::state::{Backoff, State};
+    use crate::state::{Asked, Backoff, State};
 
     /// A moment of the tests', in seconds since 1970.
     const NOW: i64 = 1_797_816_664;
 
+    /// The person whose program asks.
+    const USER: u32 = 1_000;
+
+    /// Another person of the machine.
+    const OTHER: u32 = 2_000;
+
     fn oslo() -> Cell {
         Cell::of(59.91, 10.75).expect("a cell")
+    }
+
+    fn berlin() -> Cell {
+        Cell::of(52.52, 13.405).expect("a cell")
     }
 
     /// A forecast of `cell` fetched at `fetched`.
@@ -715,15 +796,21 @@ mod tests {
                 }],
             },
             modified: Some("Mon, 21 Dec 2026 01:07:01 GMT".to_owned()),
-            askers: vec![Asker {
-                uid: 1_000,
-                at: fetched,
-            }],
         }
     }
 
     fn directory() -> tempfile::TempDir {
         tempfile::tempdir().expect("a directory")
+    }
+
+    /// The accounts of the tests' machine: [`USER`]'s and [`OTHER`]'s.
+    fn people() -> Accounts {
+        Accounts::read("user:x:1000:1000::/home/user:/bin/bash\nother:x:2000:2000::/:/bin/bash\n")
+    }
+
+    /// The directory of `uid`'s forecasts, an account's.
+    fn own(cache: &Cache, uid: u32) -> std::path::PathBuf {
+        cache.person(uid).expect("an account's")
     }
 
     /// The names in `directory`, in order.
@@ -742,203 +829,565 @@ mod tests {
         names
     }
 
+    /// When `path` was last asked: its time of modification.
+    fn asked(path: &std::path::Path) -> i64 {
+        crate::time::since_1970(
+            std::fs::metadata(path)
+                .and_then(|metadata| metadata.modified())
+                .expect("its time"),
+        )
+    }
+
+    /// The mode of `path`, set.
+    fn mode(path: &std::path::Path, mode: u32) {
+        std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode)).expect("its mode");
+    }
+
     #[test]
-    fn a_forecast_kept_is_held_for_its_cell_and_no_other() {
+    fn a_forecast_kept_is_held_for_its_person_and_cell_alone() {
         let directory = directory();
-        let cache = Cache::new(directory.path().to_owned());
+        let cache = Cache::new(directory.path().to_owned(), people());
         assert_eq!(cache.directory(), directory.path());
-        assert_eq!(cache.held(&oslo(), NOW).expect("read"), None);
-        cache.keep(&oslo(), &kept(&oslo(), NOW), NOW).expect("kept");
-        assert_eq!(names(directory.path()), ["59.92,10.76.json"]);
+        assert_eq!(cache.forecast(USER, &oslo(), NOW).expect("read"), None);
+        cache
+            .keep(USER, &oslo(), &kept(&oslo(), NOW), NOW)
+            .expect("kept");
+        assert_eq!(names(directory.path()), ["1000-user"]);
+        assert_eq!(names(&own(&cache, USER)), ["59.92,10.76.json"]);
         assert_eq!(
-            cache.held(&oslo(), NOW + 60).expect("read"),
+            cache.forecast(USER, &oslo(), NOW + 60).expect("read"),
+            Some((kept(&oslo(), NOW), NOW))
+        );
+        assert_eq!(cache.forecast(USER, &berlin(), NOW).expect("read"), None);
+        // Another person holds nothing of it, and reading looks only in
+        // that person's directory, which is not made by reading.
+        assert_eq!(cache.forecast(OTHER, &oslo(), NOW).expect("read"), None);
+        assert_eq!(cache.held(OTHER, &oslo(), NOW).expect("read"), None);
+        assert_eq!(names(directory.path()), ["1000-user"]);
+        // The directory and the file are the service's alone.
+        let permissions = |path: &std::path::Path| {
+            std::fs::metadata(path)
+                .expect("its metadata")
+                .permissions()
+                .mode()
+                & 0o777
+        };
+        assert_eq!(permissions(&own(&cache, USER)), 0o700);
+        assert_eq!(
+            permissions(&own(&cache, USER).join("59.92,10.76.json")),
+            0o600
+        );
+        // Each person's is apart: the other's own write is its own file.
+        cache
+            .keep(OTHER, &oslo(), &kept(&oslo(), NOW + 5), NOW + 5)
+            .expect("kept");
+        assert_eq!(names(directory.path()), ["1000-user", "2000-other"]);
+        assert_eq!(
+            cache.forecast(USER, &oslo(), NOW + 60).expect("read"),
+            Some((kept(&oslo(), NOW), NOW))
+        );
+        assert_eq!(
+            cache.forecast(OTHER, &oslo(), NOW + 60).expect("read"),
+            Some((kept(&oslo(), NOW + 5), NOW + 5))
+        );
+    }
+
+    #[test]
+    fn a_number_another_account_has_now_finds_nothing_of_the_one_before() {
+        let directory = directory();
+        let before = Cache::new(
+            directory.path().to_owned(),
+            Accounts::read("alice:x:1000:1000::/home/alice:/bin/bash\n"),
+        );
+        before
+            .keep(USER, &oslo(), &kept(&oslo(), NOW), NOW)
+            .expect("kept");
+        // A version later, alice is removed and bob has her number: bob is
+        // answered nothing of hers, and nothing of hers is marked for him.
+        let after = Cache::new(
+            directory.path().to_owned(),
+            Accounts::read("bob:x:1000:1000::/home/bob:/bin/bash\n"),
+        );
+        assert_eq!(after.held(USER, &oslo(), NOW + 60).expect("read"), None);
+        assert_eq!(after.forecast(USER, &oslo(), NOW + 60).expect("read"), None);
+        assert_eq!(names(directory.path()), ["1000-alice"]);
+        assert_eq!(asked(&own(&before, USER).join(oslo().file_name())), NOW);
+        // And the start's sweep takes her directory away whole.
+        let swept = after.sweep(NOW + 60).expect("swept");
+        assert_eq!((swept.taken, swept.gone), (0, 1), "{swept:?}");
+        assert_eq!(names(directory.path()), Vec::<String>::new());
+    }
+
+    #[test]
+    fn nothing_is_held_for_a_caller_of_no_account() {
+        let directory = directory();
+        let cache = Cache::new(directory.path().to_owned(), people());
+        // A user of the moment's number, which systemd hands the next
+        // service within the same run.
+        let momentary = 61_184;
+        assert_eq!(cache.person(momentary), None);
+        cache
+            .keep(momentary, &oslo(), &kept(&oslo(), NOW), NOW)
+            .expect("nothing to keep");
+        cache
+            .asked(momentary, &oslo(), NOW)
+            .expect("nothing to mark");
+        assert_eq!(cache.held(momentary, &oslo(), NOW).expect("read"), None);
+        assert_eq!(cache.forecast(momentary, &oslo(), NOW).expect("read"), None);
+        assert_eq!(names(directory.path()), Vec::<String>::new());
+    }
+
+    #[test]
+    fn a_person_is_held_to_have_asked_for_a_day_either_way_of_the_clock() {
+        assert!(within_the_day(NOW, NOW));
+        assert!(within_the_day(NOW, NOW + HELD_FOR - 1));
+        assert!(!within_the_day(NOW, NOW + HELD_FOR));
+        // A clock set back by a day or more holds it no longer either.
+        assert!(within_the_day(NOW, NOW - HELD_FOR + 1));
+        assert!(!within_the_day(NOW, NOW - HELD_FOR));
+        assert!(!within_the_day(i64::MIN, i64::MAX));
+    }
+
+    #[test]
+    fn held_reads_and_neither_marks_nor_takes_away() {
+        let directory = directory();
+        let cache = Cache::new(directory.path().to_owned(), people());
+        assert_eq!(cache.held(USER, &oslo(), NOW).expect("read"), None);
+        cache
+            .keep(USER, &oslo(), &kept(&oslo(), NOW), NOW)
+            .expect("kept");
+        let path = own(&cache, USER).join(oslo().file_name());
+        assert_eq!(
+            cache.held(USER, &oslo(), NOW + 5).expect("read"),
             Some(kept(&oslo(), NOW))
         );
-        let other = Cell::of(52.52, 13.405).expect("a cell");
-        assert_eq!(cache.held(&other, NOW).expect("read"), None);
-        // The file is the service's alone.
-        let mode = std::fs::metadata(directory.path().join("59.92,10.76.json"))
-            .expect("its metadata")
-            .permissions()
-            .mode();
-        assert_eq!(mode & 0o777, 0o600);
-    }
-
-    #[test]
-    fn a_forecast_s_askers_are_the_latest_sixteen_each_once() {
-        let mut held = kept(&oslo(), NOW);
-        assert!(held.asked_by(1_000, NOW));
-        assert!(!held.asked_by(1_001, NOW));
-        held.ask(1_000, NOW + 1);
+        assert_eq!(asked(&path), NOW);
+        // A day after it was asked: not answered, and left for the call
+        // that writes.
         assert_eq!(
-            held.askers,
-            [Asker {
-                uid: 1_000,
-                at: NOW + 1
-            }]
+            cache.held(USER, &oslo(), NOW + HELD_FOR - 1).expect("read"),
+            Some(kept(&oslo(), NOW))
         );
-        for uid in 2_000..2_000 + u32::try_from(ASKERS).expect("sixteen") {
-            held.ask(uid, NOW + 2);
-        }
-        // The first asked longest ago, and is forgotten.
-        assert_eq!(held.askers.len(), ASKERS);
-        assert!(!held.asked_by(1_000, NOW + 2));
-        // One asking again is the latest.
-        held.ask(2_000, NOW + 3);
-        assert_eq!(held.askers.last().map(|asker| asker.uid), Some(2_000));
-        assert_eq!(held.askers.len(), ASKERS);
-    }
-
-    #[test]
-    fn an_asker_is_named_for_a_day_and_then_forgotten() {
-        let mut held = kept(&oslo(), NOW);
-        // A day less a second after it asked, it is named; a day after, it
-        // is not, and forgetting takes it out.
-        assert!(held.asked_by(1_000, NOW + ASKED_FOR - 1));
-        assert!(!held.asked_by(1_000, NOW + ASKED_FOR));
-        assert!(!held.forget(NOW + ASKED_FOR - 1));
-        assert!(held.forget(NOW + ASKED_FOR));
-        assert_eq!(held.askers, []);
-        // A clock set back by a day or more names it no longer either.
-        let mut back = kept(&oslo(), NOW);
-        assert!(back.asked_by(1_000, NOW - ASKED_FOR + 1));
-        assert!(!back.asked_by(1_000, NOW - ASKED_FOR));
-        // Asking forgets those no longer named, and names the one asking.
-        let mut asked = kept(&oslo(), NOW);
-        asked.ask(2_000, NOW + ASKED_FOR);
         assert_eq!(
-            asked.askers,
-            [Asker {
-                uid: 2_000,
-                at: NOW + ASKED_FOR
-            }]
+            cache.held(USER, &oslo(), NOW + HELD_FOR).expect("read"),
+            None
         );
-        back.askers.clear();
-        assert!(!back.forget(NOW));
+        assert!(path.exists());
+        // Not read: said, and left.
+        std::fs::write(&path, b"[]").expect("written");
+        assert!(matches!(
+            cache.held(USER, &oslo(), NOW),
+            Err(Error::Unreadable { .. })
+        ));
+        assert!(path.exists());
+        std::fs::write(&path, kept(&berlin(), NOW).json()).expect("written");
+        assert!(matches!(
+            cache.held(USER, &oslo(), NOW),
+            Err(Error::Unreadable { .. })
+        ));
+        assert!(path.exists());
+        // A file it may only read is read all the same: nothing is marked.
+        std::fs::write(&path, kept(&oslo(), NOW).json()).expect("written");
+        std::fs::File::options()
+            .write(true)
+            .open(&path)
+            .and_then(|file| file.set_modified(crate::time::at(NOW)))
+            .expect("its time");
+        mode(&path, 0o400);
+        assert!(cache.held(USER, &oslo(), NOW).expect("read").is_some());
+        mode(&path, 0o600);
     }
 
     #[test]
-    fn a_start_s_sweep_takes_the_forgotten_out_of_every_file_and_keeps_when_asked() {
+    fn a_file_marked_asked_begins_its_day_anew_and_one_a_day_unasked_is_taken_away() {
         let directory = directory();
-        let cache = Cache::new(directory.path().to_owned());
-        let berlin = Cell::of(52.52, 13.405).expect("a cell");
-        let mut both = kept(&berlin, NOW);
-        both.ask(2_000, NOW + 10);
+        let cache = Cache::new(directory.path().to_owned(), people());
         cache
-            .keep(&oslo(), &kept(&oslo(), NOW), NOW + 10)
+            .keep(USER, &oslo(), &kept(&oslo(), NOW), NOW)
             .expect("kept");
-        cache.keep(&berlin, &both, NOW + 20).expect("kept");
+        let path = own(&cache, USER).join(oslo().file_name());
+        // Read for a Forecast, it is not marked: that is the call's to do
+        // where it answers with it as current.
+        assert!(
+            cache
+                .forecast(USER, &oslo(), NOW + HELD_FOR - 1)
+                .expect("read")
+                .is_some()
+        );
+        assert_eq!(asked(&path), NOW);
+        cache
+            .asked(USER, &oslo(), NOW + HELD_FOR - 1)
+            .expect("marked");
+        assert_eq!(asked(&path), NOW + HELD_FOR - 1);
+        // Asked a day ago now: taken away, unanswered; and gone, it cannot
+        // be marked.
+        assert_eq!(
+            cache
+                .forecast(USER, &oslo(), NOW + 2 * HELD_FOR - 1)
+                .expect("read"),
+            None
+        );
+        assert!(!path.exists());
+        assert!(matches!(
+            cache.asked(USER, &oslo(), NOW),
+            Err(Error::File { .. })
+        ));
+    }
+
+    #[test]
+    fn an_error_is_said_by_the_role_of_what_failed_and_the_kind_of_the_fault_alone() {
+        for (part, role) in [
+            (Part::Directory, "the cache directory"),
+            (Part::Person, "a person's directory"),
+            (Part::Forecast, "a person's forecast"),
+            (Part::Partial, "a file being written"),
+            (Part::State, "the state"),
+        ] {
+            let failed = Error::File {
+                part,
+                kind: std::io::ErrorKind::PermissionDenied,
+            };
+            assert_eq!(
+                atomos_error::said(&failed),
+                format!("{role} could not be read or written: permission denied")
+            );
+        }
+        // A state that does not read: what is wrong with it, and no value.
+        let directory = directory();
+        let cache = Cache::new(directory.path().to_owned(), people());
+        std::fs::write(directory.path().join(STATE), b"[]").expect("written");
+        let error = cache.state().expect_err("unreadable");
+        assert_eq!(
+            error,
+            Error::Unreadable {
+                part: Part::State,
+                why: Unread::Invalid("is no object"),
+            }
+        );
+        assert_eq!(
+            atomos_error::said(&error),
+            "the state holds nothing that reads: a value is no object"
+        );
+        assert_eq!(
+            Unread::TooLarge.to_string(),
+            "it is longer than any the service writes"
+        );
+    }
+
+    #[test]
+    fn a_file_that_does_not_read_or_is_another_cell_s_is_taken_away() {
+        let directory = directory();
+        let cache = Cache::new(directory.path().to_owned(), people());
+        std::fs::create_dir(own(&cache, USER)).expect("made");
+        let path = own(&cache, USER).join(oslo().file_name());
+        std::fs::write(&path, b"{\"forecast\":").expect("written");
+        let error = cache.forecast(USER, &oslo(), NOW).expect_err("unreadable");
+        assert_eq!(
+            error,
+            Error::Unreadable {
+                part: Part::Forecast,
+                why: Unread::Json,
+            }
+        );
+        assert_eq!(
+            atomos_error::said(&error),
+            "a person's forecast holds nothing that reads: it is no JSON"
+        );
+        assert!(!path.exists());
+        std::fs::write(&path, kept(&berlin(), NOW).json()).expect("written");
+        let error = cache
+            .forecast(USER, &oslo(), NOW)
+            .expect_err("another cell's");
+        assert_eq!(
+            atomos_error::said(&error),
+            "a person's forecast holds nothing that reads: a value is of another cell than \
+             its file's name"
+        );
+        assert!(!path.exists());
+        // Longer than any forecast written.
+        std::fs::write(&path, vec![b' '; LARGEST + 1]).expect("written");
+        assert_eq!(
+            cache.forecast(USER, &oslo(), NOW),
+            Err(Error::Unreadable {
+                part: Part::Forecast,
+                why: Unread::TooLarge,
+            })
+        );
+    }
+
+    #[test]
+    fn a_file_that_cannot_be_read_marked_or_taken_away_is_said() {
+        let directory = directory();
+        let cache = Cache::new(directory.path().to_owned(), people());
+        // A directory where a cell's file would be: no file to read.
+        std::fs::create_dir_all(own(&cache, USER).join(oslo().file_name())).expect("made");
+        let error = cache.forecast(USER, &oslo(), NOW).expect_err("unread");
+        assert_eq!(
+            error,
+            Error::File {
+                part: Part::Forecast,
+                kind: std::io::ErrorKind::IsADirectory,
+            }
+        );
+        // Said by its role and the kind of the fault: neither the user nor
+        // the cell its name holds.
+        assert_eq!(
+            atomos_error::said(&error),
+            "a person's forecast could not be read or written: is a directory"
+        );
+        std::fs::remove_dir(own(&cache, USER).join(oslo().file_name())).expect("removed");
+        // A cache whose directory is a file: nothing in it can be opened,
+        // made or written.
+        let file = directory.path().join("file");
+        std::fs::write(&file, b"").expect("written");
+        let within = Cache::new(file, people());
+        assert!(matches!(
+            within.forecast(USER, &oslo(), NOW),
+            Err(Error::File { .. })
+        ));
+        assert!(matches!(within.state(), Err(Error::File { .. })));
+        assert!(matches!(
+            within.keep(USER, &oslo(), &kept(&oslo(), NOW), NOW),
+            Err(Error::File { .. })
+        ));
+        assert!(matches!(
+            within.keep_state(&State::default(), NOW),
+            Err(Error::File { .. })
+        ));
+        // A state that is a directory.
+        std::fs::create_dir(directory.path().join(STATE)).expect("made");
+        assert!(matches!(cache.state(), Err(Error::File { .. })));
+        // A file it may not write: it cannot be marked asked.
+        cache
+            .keep(USER, &oslo(), &kept(&oslo(), NOW), NOW)
+            .expect("kept");
+        let held = own(&cache, USER).join(oslo().file_name());
+        mode(&held, 0o400);
+        assert!(matches!(
+            cache.asked(USER, &oslo(), NOW),
+            Err(Error::File { .. })
+        ));
+        mode(&held, 0o600);
+        // A directory it may not write: nothing is taken away, and nothing
+        // written into it.
+        let bad = Cell::of(1.0, 1.0).expect("a cell");
+        std::fs::write(own(&cache, USER).join(bad.file_name()), b"[]").expect("written");
+        mode(&own(&cache, USER), 0o500);
+        let unremoved = cache.forecast(USER, &bad, NOW);
+        let old = cache.forecast(USER, &oslo(), NOW + HELD_FOR);
+        let unwritten = cache.keep(USER, &berlin(), &kept(&berlin(), NOW), NOW);
+        mode(&own(&cache, USER), 0o700);
+        assert!(matches!(unremoved, Err(Error::File { .. })));
+        assert!(matches!(old, Err(Error::File { .. })));
+        assert!(matches!(unwritten, Err(Error::File { .. })));
+        // A directory it may not list: written, but neither synchronised
+        // nor pruned.
+        mode(&own(&cache, USER), 0o300);
+        let unlisted = cache.keep(USER, &berlin(), &kept(&berlin(), NOW), NOW);
+        mode(&own(&cache, USER), 0o700);
+        assert!(matches!(unlisted, Err(Error::File { .. })));
+        // A person's directory that cannot be made: the cache's own
+        // directory may not be written.
+        mode(directory.path(), 0o500);
+        let unmade = cache.keep(OTHER, &oslo(), &kept(&oslo(), NOW), NOW);
+        mode(directory.path(), 0o700);
+        assert!(matches!(unmade, Err(Error::File { .. })));
+    }
+
+    #[test]
+    fn the_least_recently_asked_of_a_person_s_cells_is_taken_away_past_the_bound_and_no_other_s() {
+        let directory = directory();
+        let cache = Cache::new(directory.path().to_owned(), people());
+        cache
+            .keep(OTHER, &oslo(), &kept(&oslo(), NOW), NOW - 10)
+            .expect("kept");
+        let cells: Vec<Cell> = (0..=CELLS)
+            .map(|index| {
+                Cell::of(f64::from(u32::try_from(index).expect("a count")) * 0.1, 0.0)
+                    .expect("a cell")
+            })
+            .collect();
+        for (cell, at) in cells.iter().zip(NOW..) {
+            cache.keep(USER, cell, &kept(cell, NOW), at).expect("kept");
+            if at == NOW + 1 {
+                // The first asked again, after the second was kept.
+                cache.asked(USER, &cells[0], NOW + 2).expect("marked");
+            }
+        }
+        // The second, asked least recently, is gone; the first stays.
+        assert!(
+            cache
+                .forecast(USER, &cells[1], NOW + 300)
+                .expect("read")
+                .is_none()
+        );
+        assert!(
+            cache
+                .forecast(USER, &cells[0], NOW + 300)
+                .expect("read")
+                .is_some()
+        );
+        assert_eq!(names(&own(&cache, USER)).len(), CELLS);
+        // The other person's cell, asked before all of them, stays.
+        assert!(
+            cache
+                .forecast(OTHER, &oslo(), NOW + 300)
+                .expect("read")
+                .is_some()
+        );
+    }
+
+    #[test]
+    fn a_start_s_sweep_takes_away_what_a_day_has_passed_and_the_persons_left_empty() {
+        let directory = directory();
+        let cache = Cache::new(directory.path().to_owned(), people());
+        cache
+            .keep(USER, &oslo(), &kept(&oslo(), NOW), NOW)
+            .expect("kept");
+        cache
+            .keep(USER, &berlin(), &kept(&berlin(), NOW), NOW + 10)
+            .expect("kept");
+        cache
+            .keep(OTHER, &oslo(), &kept(&oslo(), NOW), NOW + 20)
+            .expect("kept");
         cache.keep_state(&State::default(), NOW).expect("kept");
         let path = |name: &str| directory.path().join(name);
-        std::fs::write(path("0.00,0.00.json"), b"[]").expect("written");
-        // A stop's leftover write, a dot file of no write, a link to
-        // nothing and a directory named as a cell's file.
-        std::fs::write(path(".0.10,0.00.json.partial"), b"[").expect("written");
-        std::fs::write(path(".hidden.json"), b"[]").expect("written");
-        std::os::unix::fs::symlink(path("nowhere"), path("0.20,0.00.json")).expect("linked");
-        std::fs::create_dir(path("0.30,0.00.json")).expect("a directory");
-        // A cell's file under another cell's name.
-        std::fs::write(path("0.40,0.00.json"), kept(&oslo(), NOW).json()).expect("written");
-        // Within the day, nothing is written again; what does not read, what
-        // is of another cell than its name and what a stop left is taken
-        // away; the directory is said and the rest swept all the same. Who
-        // asked is told as each file left names it.
-        let swept = cache.forget(NOW + ASKED_FOR - 1).expect("swept");
-        assert_eq!(swept.forgotten, 0);
-        assert!(!path("0.40,0.00.json").exists());
+        // A stop's leftover writes, of the state and of a cell's; a dot
+        // file of no write; files and a link, which are left as they are.
+        std::fs::write(path(".state.json.partial"), b"{").expect("written");
+        std::fs::write(own(&cache, USER).join(".0.10,0.00.json.partial"), b"[").expect("written");
+        std::fs::write(own(&cache, USER).join(".hidden.json"), b"[]").expect("written");
+        std::fs::write(path("3000-file"), b"").expect("written");
+        std::os::unix::fs::symlink(own(&cache, USER), path("4000-link")).expect("linked");
+        // Directories no account of the machine has: of a number alone, of
+        // USER's number under another name -- the account that had it
+        // before -- of an account removed, and named otherwise. Each is
+        // taken away whole, within the day as after it.
+        for gone in [
+            "1000",
+            "1000-before",
+            "3000-removed",
+            "01000-user",
+            "lost+found",
+        ] {
+            std::fs::create_dir(path(gone)).expect("made");
+            std::fs::write(path(gone).join(oslo().file_name()), b"{}").expect("written");
+        }
+        // Within the day, nothing of a person's is taken away but what a
+        // stop left.
+        let swept = cache.sweep(NOW + HELD_FOR - 1).expect("swept");
         assert_eq!(
-            swept.askers,
-            BTreeMap::from([
-                (oslo(), kept(&oslo(), NOW).askers),
-                (berlin, both.askers.clone())
-            ])
-        );
-        assert_eq!(swept.failed.len(), 1, "{swept:?}");
-        assert!(
-            atomos_error::said(&swept.failed[0]).contains("0.30,0.00.json"),
+            (swept.taken, swept.gone, swept.failed.len()),
+            (0, 5, 0),
             "{swept:?}"
         );
-        assert!(!path("0.00,0.00.json").exists());
-        assert!(!path(".0.10,0.00.json.partial").exists());
-        assert!(path(".hidden.json").exists());
-        std::fs::remove_dir(path("0.30,0.00.json")).expect("removed");
-        // A day on, Oslo's one asker and Berlin's first are taken out;
-        // Berlin's second stays; when each was asked stays as it was.
-        let swept = cache.forget(NOW + ASKED_FOR).expect("swept");
-        assert_eq!(swept.forgotten, 2);
-        let berlin_s = [Asker {
-            uid: 2_000,
-            at: NOW + 10,
-        }];
+        assert!(!path(".state.json.partial").exists());
         assert_eq!(
-            swept.askers,
-            BTreeMap::from([(oslo(), Vec::new()), (berlin, berlin_s.to_vec())])
+            names(directory.path()),
+            ["1000-user", "2000-other", "3000-file", "4000-link", STATE]
         );
-        let read_back = |cell: &Cell| {
-            read(&std::fs::read(directory.path().join(cell.file_name())).expect("read"))
-                .expect("a kept forecast")
-                .askers
-        };
-        assert_eq!(read_back(&oslo()), []);
-        assert_eq!(read_back(&berlin), berlin_s);
-        let asked = |cell: &Cell| {
-            crate::time::since_1970(
-                std::fs::metadata(directory.path().join(cell.file_name()))
-                    .and_then(|metadata| metadata.modified())
-                    .expect("its time"),
-            )
-        };
-        assert_eq!((asked(&oslo()), asked(&berlin)), (NOW + 10, NOW + 20));
-        // Seven days after Oslo was last asked, the sweep takes it away, and
-        // tells no asker of it; Berlin, asked later, stays a little longer.
-        let swept = cache.forget(NOW + 10 + OLDEST + 1).expect("swept");
-        assert_eq!(swept.forgotten, 1);
-        assert_eq!(swept.askers, BTreeMap::from([(berlin, Vec::new())]));
-        assert!(!directory.path().join(oslo().file_name()).exists());
-        assert!(directory.path().join(berlin.file_name()).exists());
+        assert_eq!(
+            names(&own(&cache, USER)),
+            [".hidden.json", "52.52,13.4.json", "59.92,10.76.json"]
+        );
+        // A day after each was asked, each is taken away: the other
+        // person's directory, empty, with it; the user's, which holds a
+        // file of no cell, stays.
+        let swept = cache.sweep(NOW + 20 + HELD_FOR).expect("swept");
+        assert_eq!(
+            (swept.taken, swept.gone, swept.failed.len()),
+            (3, 0, 0),
+            "{swept:?}"
+        );
+        assert_eq!(names(&own(&cache, USER)), [".hidden.json"]);
+        assert_eq!(
+            names(directory.path()),
+            ["1000-user", "3000-file", "4000-link", STATE]
+        );
+        std::fs::remove_file(own(&cache, USER).join(".hidden.json")).expect("removed");
+        let swept = cache.sweep(NOW + 20 + HELD_FOR).expect("swept");
+        assert_eq!((swept.taken, swept.failed.len()), (0, 0), "{swept:?}");
+        assert_eq!(names(directory.path()), ["3000-file", "4000-link", STATE]);
         // A directory that cannot be listed is said.
-        let gone = Cache::new(directory.path().join("gone"));
-        assert!(matches!(gone.forget(NOW), Err(Error::File { .. })));
+        let gone = Cache::new(directory.path().join("gone"), people());
+        assert!(matches!(gone.sweep(NOW), Err(Error::File { .. })));
     }
 
     #[test]
-    fn a_sweep_says_a_cell_past_its_bounds_it_could_not_take_away_and_sweeps_on() {
+    fn a_sweep_says_what_it_could_not_sweep_and_sweeps_on() {
         let directory = directory();
-        let cache = Cache::new(directory.path().to_owned());
-        cache.keep(&oslo(), &kept(&oslo(), NOW), NOW).expect("kept");
-        // A directory named as a cell's file, last changed longer than the
-        // bound ago: it neither reads nor is taken away as a file is.
-        let stuck = directory.path().join("0.30,0.00.json");
-        std::fs::create_dir(&stuck).expect("a directory");
-        std::fs::File::open(&stuck)
-            .and_then(|file| file.set_modified(crate::time::at(NOW - OLDEST - 1)))
-            .expect("its time");
-        // A day on, Oslo's asker is taken out all the same; the directory is
-        // said twice, once as a file that does not read and once as a cell
-        // past the bound that could not be taken away.
-        let swept = cache.forget(NOW + ASKED_FOR).expect("swept");
-        assert_eq!(swept.forgotten, 1, "{swept:?}");
+        let cache = Cache::new(directory.path().to_owned(), people());
+        cache
+            .keep(USER, &oslo(), &kept(&oslo(), NOW), NOW)
+            .expect("kept");
+        cache
+            .keep(OTHER, &oslo(), &kept(&oslo(), NOW), NOW)
+            .expect("kept");
+        // A person's directory it may not list, and a leftover write of the
+        // state's that is a directory.
+        mode(&own(&cache, USER), 0o300);
+        let stuck = directory.path().join(".state.json.partial");
+        std::fs::create_dir(&stuck).expect("made");
+        let swept = cache.sweep(NOW + HELD_FOR);
+        mode(&own(&cache, USER), 0o700);
+        let swept = swept.expect("swept");
+        assert_eq!(swept.taken, 1, "{swept:?}");
         assert_eq!(swept.failed.len(), 2, "{swept:?}");
-        assert!(
-            swept
-                .failed
-                .iter()
-                .all(|error| atomos_error::said(error).contains("0.30,0.00.json")),
-            "{swept:?}"
+        let mut said: Vec<String> = swept
+            .failed
+            .iter()
+            .map(|error| atomos_error::said(error))
+            .collect();
+        said.sort();
+        assert_eq!(
+            said,
+            [
+                "a file being written could not be read or written: is a directory",
+                "a person's directory could not be read or written: permission denied",
+            ]
         );
-        assert!(stuck.exists());
+        assert!(!own(&cache, OTHER).exists());
         std::fs::remove_dir(&stuck).expect("removed");
+        // A person's leftover write that is a directory, and a person's
+        // directory whose files may not be taken away: each said.
+        let leftover = own(&cache, USER).join(".x.json.partial");
+        std::fs::create_dir(&leftover).expect("made");
+        let swept = cache.sweep(NOW + HELD_FOR).expect("swept");
+        assert_eq!(swept.failed.len(), 1, "{swept:?}");
+        std::fs::remove_dir(&leftover).expect("removed");
+        mode(&own(&cache, USER), 0o500);
+        let swept = cache.sweep(NOW + HELD_FOR);
+        mode(&own(&cache, USER), 0o700);
+        let swept = swept.expect("swept");
+        assert_eq!(swept.failed.len(), 1, "{swept:?}");
+        // The cache's own directory may not be written: neither an empty
+        // person's directory nor one of no account's can be taken away.
+        let swept = cache.sweep(NOW + HELD_FOR).expect("swept");
+        assert_eq!((swept.taken, swept.failed.len()), (1, 0), "{swept:?}");
+        std::fs::create_dir(own(&cache, OTHER)).expect("made");
+        let removed = directory.path().join("3000-removed");
+        std::fs::create_dir(&removed).expect("made");
+        mode(directory.path(), 0o500);
+        let swept = cache.sweep(NOW);
+        mode(directory.path(), 0o700);
+        let swept = swept.expect("swept");
+        assert_eq!((swept.gone, swept.failed.len()), (0, 2), "{swept:?}");
+        assert!(own(&cache, OTHER).exists());
+        assert!(removed.exists());
     }
 
     #[test]
     fn a_write_leaves_another_write_s_temporary_file_and_a_file_gone_is_no_failure() {
         let directory = directory();
-        let cache = Cache::new(directory.path().to_owned());
-        // Another call's write of the state, between its write and its
-        // rename: a cell's write beside it leaves it be.
-        let writing = directory.path().join(".state.json.partial");
+        let cache = Cache::new(directory.path().to_owned(), people());
+        std::fs::create_dir(own(&cache, USER)).expect("made");
+        // Another call's write of a cell, between its write and its rename:
+        // a cell's write beside it leaves it be.
+        let writing = own(&cache, USER).join(".0.10,0.00.json.partial");
         std::fs::write(&writing, b"{").expect("written");
-        cache.keep(&oslo(), &kept(&oslo(), NOW), NOW).expect("kept");
+        cache
+            .keep(USER, &oslo(), &kept(&oslo(), NOW), NOW)
+            .expect("kept");
         assert!(writing.exists());
         // A file another call took away is gone, and nothing failed.
         let missing = directory.path().join("gone.json");
@@ -950,209 +1399,50 @@ mod tests {
     }
 
     #[test]
-    fn a_peek_reads_and_marks_and_never_takes_away() {
-        let directory = directory();
-        let cache = Cache::new(directory.path().to_owned());
-        assert_eq!(cache.peek(&oslo(), NOW).expect("read"), None);
-        cache.keep(&oslo(), &kept(&oslo(), NOW), NOW).expect("kept");
-        assert_eq!(
-            cache.peek(&oslo(), NOW + 5).expect("read"),
-            Some(kept(&oslo(), NOW))
-        );
-        let path = directory.path().join(oslo().file_name());
-        let asked = std::fs::metadata(&path)
-            .and_then(|metadata| metadata.modified())
-            .expect("its time");
-        assert_eq!(crate::time::since_1970(asked), NOW + 5);
-        // Too old: not answered, and left for the call that writes.
-        assert_eq!(cache.peek(&oslo(), NOW + OLDEST + 1).expect("read"), None);
-        assert!(path.exists());
-        // Not read: said, and left.
-        std::fs::write(&path, b"[]").expect("written");
-        assert!(matches!(
-            cache.peek(&oslo(), NOW),
-            Err(Error::Unreadable { .. })
-        ));
-        assert!(path.exists());
-        let berlin = Cell::of(52.52, 13.405).expect("a cell");
-        std::fs::write(&path, kept(&berlin, NOW).json()).expect("written");
-        assert!(matches!(
-            cache.peek(&oslo(), NOW),
-            Err(Error::Unreadable { .. })
-        ));
-        assert!(path.exists());
-        // Not markable: said.
-        std::fs::write(&path, kept(&oslo(), NOW).json()).expect("written");
-        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o400)).expect("its mode");
-        assert!(matches!(cache.peek(&oslo(), NOW), Err(Error::File { .. })));
-    }
-
-    #[test]
-    fn a_forecast_older_than_seven_days_is_taken_away_unanswered() {
-        let directory = directory();
-        let cache = Cache::new(directory.path().to_owned());
-        cache.keep(&oslo(), &kept(&oslo(), NOW), NOW).expect("kept");
-        assert!(cache.held(&oslo(), NOW + OLDEST).expect("read").is_some());
-        assert_eq!(cache.held(&oslo(), NOW + OLDEST + 1).expect("read"), None);
-        assert_eq!(names(directory.path()), Vec::<String>::new());
-    }
-
-    #[test]
-    fn a_file_that_does_not_read_or_is_another_cell_s_is_taken_away() {
-        let directory = directory();
-        let cache = Cache::new(directory.path().to_owned());
-        let path = directory.path().join(oslo().file_name());
-        std::fs::write(&path, b"{\"forecast\":").expect("written");
-        let error = cache.held(&oslo(), NOW).expect_err("unreadable");
-        assert!(matches!(error, Error::Unreadable { .. }));
-        assert!(
-            atomos_error::said(&error).ends_with(
-                "59.92,10.76.json holds nothing that reads: it is no JSON: \
-                 EOF while parsing a value at line 1 column 12"
-            ),
-            "{}",
-            atomos_error::said(&error)
-        );
-        assert!(!path.exists());
-        let berlin = Cell::of(52.52, 13.405).expect("a cell");
-        std::fs::write(&path, kept(&berlin, NOW).json()).expect("written");
-        let error = cache.held(&oslo(), NOW).expect_err("another cell's");
-        assert!(
-            atomos_error::said(&error)
-                .ends_with("kept.forecast is of another cell than its file's name"),
-            "{}",
-            atomos_error::said(&error)
-        );
-        assert!(!path.exists());
-    }
-
-    #[test]
-    fn a_file_that_cannot_be_read_or_taken_away_is_said() {
-        let directory = directory();
-        let cache = Cache::new(directory.path().to_owned());
-        // A directory where a cell's file would be: no file to read.
-        std::fs::create_dir(directory.path().join(oslo().file_name())).expect("made");
-        let error = cache.held(&oslo(), NOW).expect_err("unread");
-        assert!(
-            matches!(error, Error::File { .. }),
-            "{}",
-            atomos_error::said(&error)
-        );
-        assert!(
-            atomos_error::said(&error).contains("59.92,10.76.json could not be read or written"),
-            "{}",
-            atomos_error::said(&error)
-        );
-        // Nowhere to write.
-        let gone = Cache::new(directory.path().join("gone"));
-        assert!(matches!(
-            gone.keep(&oslo(), &kept(&oslo(), NOW), NOW),
-            Err(Error::File { .. })
-        ));
-        assert!(matches!(
-            gone.keep_state(&State::default(), NOW),
-            Err(Error::File { .. })
-        ));
-        // A state that is a directory.
-        std::fs::create_dir(directory.path().join(STATE)).expect("made");
-        assert!(matches!(cache.state(), Err(Error::File { .. })));
-    }
-
-    #[test]
-    fn a_file_that_cannot_be_opened_taken_away_or_marked_is_said() {
-        let directory = directory();
-        // A cache whose directory is a file: nothing in it can be opened.
-        let file = directory.path().join("file");
-        std::fs::write(&file, b"").expect("written");
-        let within = Cache::new(file);
-        assert!(matches!(within.held(&oslo(), NOW), Err(Error::File { .. })));
-        assert!(matches!(within.state(), Err(Error::File { .. })));
-        let cache = Cache::new(directory.path().to_owned());
-        let mode = |path: &std::path::Path, mode: u32| {
-            std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode))
-                .expect("its mode");
-        };
-        // A file it may not write: it cannot be marked asked.
-        cache.keep(&oslo(), &kept(&oslo(), NOW), NOW).expect("kept");
-        let held = directory.path().join(oslo().file_name());
-        mode(&held, 0o400);
-        assert!(matches!(cache.held(&oslo(), NOW), Err(Error::File { .. })));
-        mode(&held, 0o600);
-        // A directory it may not write: nothing is taken away.
-        let bad = Cell::of(1.0, 1.0).expect("a cell");
-        std::fs::write(directory.path().join(bad.file_name()), b"[]").expect("written");
-        mode(directory.path(), 0o500);
-        let unremoved = cache.held(&bad, NOW);
-        let old = cache.held(&oslo(), NOW + OLDEST + 1);
-        mode(directory.path(), 0o700);
-        assert!(matches!(unremoved, Err(Error::File { .. })));
-        assert!(matches!(old, Err(Error::File { .. })));
-    }
-
-    #[test]
     fn a_file_left_half_written_is_never_read_and_taken_away_by_the_next_start() {
         let directory = directory();
-        let cache = Cache::new(directory.path().to_owned());
-        cache.keep(&oslo(), &kept(&oslo(), NOW), NOW).expect("kept");
+        let cache = Cache::new(directory.path().to_owned(), people());
+        cache
+            .keep(USER, &oslo(), &kept(&oslo(), NOW), NOW)
+            .expect("kept");
         // A stop halfway through the next write: its temporary file alone.
-        let partial = directory.path().join(".59.92,10.76.json.partial");
+        let partial = own(&cache, USER).join(".59.92,10.76.json.partial");
         std::fs::write(&partial, b"{\"forec").expect("written");
         assert_eq!(
-            cache.held(&oslo(), NOW).expect("read"),
-            Some(kept(&oslo(), NOW))
+            cache.forecast(USER, &oslo(), NOW).expect("read"),
+            Some((kept(&oslo(), NOW), NOW))
         );
-        let berlin = Cell::of(52.52, 13.405).expect("a cell");
-        cache.keep(&berlin, &kept(&berlin, NOW), NOW).expect("kept");
-        cache.forget(NOW).expect("swept");
+        cache
+            .keep(USER, &berlin(), &kept(&berlin(), NOW), NOW)
+            .expect("kept");
+        cache.sweep(NOW).expect("swept");
         assert_eq!(
-            names(directory.path()),
+            names(&own(&cache, USER)),
             ["52.52,13.4.json", "59.92,10.76.json"]
         );
     }
 
     #[test]
-    fn the_least_recently_asked_cell_is_taken_away_past_the_bound() {
-        let directory = directory();
-        let cache = Cache::new(directory.path().to_owned());
-        let cells: Vec<Cell> = (0..=CELLS)
-            .map(|index| {
-                Cell::of(f64::from(u32::try_from(index).expect("a count")) * 0.1, 0.0)
-                    .expect("a cell")
-            })
-            .collect();
-        for (cell, at) in cells.iter().zip(NOW..) {
-            cache.keep(cell, &kept(cell, NOW), at).expect("kept");
-            if at == NOW + 1 {
-                // The first asked again, after the second was kept.
-                assert!(cache.held(&cells[0], NOW + 2).expect("read").is_some());
-            }
-        }
-        // The second, asked least recently, is gone; the first stays.
-        assert!(cache.held(&cells[1], NOW + 300).expect("read").is_none());
-        assert!(cache.held(&cells[0], NOW + 300).expect("read").is_some());
-        assert_eq!(names(directory.path()).len(), CELLS);
-    }
-
-    #[test]
     fn the_state_is_kept_whole_and_one_that_does_not_read_left_until_kept_over() {
         let directory = directory();
-        let cache = Cache::new(directory.path().to_owned());
+        let cache = Cache::new(directory.path().to_owned(), people());
         assert_eq!(cache.state().expect("none kept"), State::default());
         let state = State {
             backoff: Some(Backoff {
                 status: 403,
                 until: NOW + 3_600,
             }),
-            fetched: vec![(oslo(), NOW)],
+            fetched: vec![Asked {
+                cell: oslo(),
+                uid: USER,
+                at: NOW,
+            }],
             ..State::default()
         };
         cache.keep_state(&state, NOW).expect("kept");
         assert_eq!(cache.state().expect("read"), state);
-        // The state is no cell, and never taken away as one.
-        let cell = Cell::of(1.0, 1.0).expect("a cell");
-        cache
-            .keep(&cell, &kept(&cell, NOW), NOW + OLDEST + 10)
-            .expect("kept");
+        // The state is no person's, and never swept as one.
+        cache.sweep(NOW + 2 * HELD_FOR).expect("swept");
         assert_eq!(cache.state().expect("read"), state);
         std::fs::write(directory.path().join(STATE), b"[]").expect("written");
         // One that does not read stays, so that every start until one is
@@ -1174,9 +1464,11 @@ mod tests {
         assert_eq!(read(&without.json()).expect("read back"), without);
         let said = |bytes: &[u8]| atomos_error::said(&read(bytes).expect_err("refused"));
         assert_eq!(said(b"[]"), "kept is no object");
+        // A file that names who asked is refused: a forecast is its
+        // person's alone, by where it is kept.
         assert_eq!(
-            said(br#"{"extra":1}"#),
-            "kept.extra is no field of a kept forecast"
+            said(br#"{"askers":[]}"#),
+            "kept.askers is no field of a kept forecast"
         );
         let mut undated: serde_json::Value = serde_json::from_slice(&held.json()).expect("JSON");
         undated["modified"] = serde_json::json!("soon");
@@ -1185,51 +1477,6 @@ mod tests {
             "kept.modified is no HTTP date"
         );
         assert_eq!(said(br"{}"), "kept.forecast is missing");
-        let mut listed: serde_json::Value = serde_json::from_slice(&held.json()).expect("JSON");
-        for (askers, why) in [
-            (serde_json::json!(null), "kept.askers is missing"),
-            (serde_json::json!({}), "kept.askers is no list"),
-            (serde_json::json!([1]), "kept.askers[0] is no object"),
-            (
-                serde_json::json!([{"uid": 1, "at": 0}, {"uid": -1, "at": 0}]),
-                "kept.askers[1].uid is no user's number",
-            ),
-            (
-                serde_json::json!([{"uid": 4_294_967_296_u64, "at": 0}]),
-                "kept.askers[0].uid is no user's number",
-            ),
-            (
-                serde_json::json!([{"at": 0}]),
-                "kept.askers[0].uid is missing",
-            ),
-            (
-                serde_json::json!([{"uid": 1}]),
-                "kept.askers[0].at is missing",
-            ),
-            (
-                serde_json::json!([{"uid": 1, "at": -1}]),
-                "kept.askers[0].at is no moment",
-            ),
-            (
-                serde_json::json!([{"uid": 1, "at": "noon"}]),
-                "kept.askers[0].at is no moment",
-            ),
-            (
-                serde_json::json!([{"uid": 1, "at": 0, "name": "x"}]),
-                "kept.askers[0].name is no field of an asker",
-            ),
-            (
-                serde_json::json!(vec![serde_json::json!({"uid": 1, "at": 0}); ASKERS + 1]),
-                "kept.askers names more than 16 users",
-            ),
-        ] {
-            if askers.is_null() {
-                listed.as_object_mut().expect("an object").remove("askers");
-            } else {
-                listed["askers"] = askers;
-            }
-            assert_eq!(said(listed.to_string().as_bytes()), why);
-        }
         // A Last-Modified is read at the moment its forecast was fetched:
         // RFC 850's `26` is 2026 then.
         let mut rfc_850 = held.clone();
@@ -1246,19 +1493,30 @@ mod tests {
     }
 
     #[test]
-    fn eviction_takes_the_old_and_the_least_recently_asked_by_name_on_a_tie() {
+    fn eviction_takes_the_unasked_and_the_least_recently_asked_by_name_on_a_tie() {
         let held: Vec<(String, i64)> = vec![
             ("b".to_owned(), NOW),
             ("a".to_owned(), NOW),
-            ("old".to_owned(), NOW - OLDEST - 1),
-            ("edge".to_owned(), NOW - OLDEST),
+            ("old".to_owned(), NOW - HELD_FOR),
+            ("edge".to_owned(), NOW - HELD_FOR + 1),
+            ("ahead".to_owned(), NOW + HELD_FOR),
         ];
-        assert_eq!(evicted(&held, NOW), ["old"]);
+        assert_eq!(evicted(&held, NOW), ["ahead", "old"]);
+        // Past the bound, marked ahead of now by a clock since set back:
+        // the furthest from now goes, never the one asked now.
+        let mut ahead: Vec<(String, i64)> = (0..CELLS)
+            .map(|index| {
+                let index = i64::try_from(index).expect("a count");
+                (format!("{index:03}"), NOW + 3_600 + index)
+            })
+            .collect();
+        ahead.push(("now".to_owned(), NOW));
+        assert_eq!(evicted(&ahead, NOW), ["063"]);
         let many: Vec<(String, i64)> = (0..CELLS + 2)
             .map(|index| (format!("{index:03}"), NOW))
             .collect();
         // All asked at one moment: the names last in order go.
-        assert_eq!(evicted(&many, NOW), ["256", "257"]);
+        assert_eq!(evicted(&many, NOW), ["064", "065"]);
     }
 
     proptest! {
@@ -1267,7 +1525,7 @@ mod tests {
             (held, shuffled) in proptest::collection::vec((0_u16..400, 0_i64..20), 0..300)
                 .prop_map(|entries| entries
                     .into_iter()
-                    .map(|(name, age)| (format!("{name}.json"), NOW - age * 40_000))
+                    .map(|(name, age)| (format!("{name}.json"), NOW - age * 6_000))
                     .collect::<Vec<_>>())
                 .prop_flat_map(|held| (Just(held.clone()), Just(held).prop_shuffle())),
         ) {

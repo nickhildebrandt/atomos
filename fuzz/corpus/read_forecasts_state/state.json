@@ -1,1 +1,1 @@
-{"backoff":{"status":429,"until":1797817633},"fetched":[{"latitude":59.92,"longitude":10.76,"at":1797817000}],"asked":[{"latitude":59.92,"longitude":10.76,"uid":1000,"at":1797817000}],"waits":[{"latitude":59.92,"longitude":10.76,"until":1797817060,"failures":1,"cause":"network"}],"deprecation_said":1797800000}
+{"backoff":{"status":429,"until":1797817633},"fetched":[{"latitude":59.92,"longitude":10.76,"uid":1000,"at":1797817000}],"waits":[{"latitude":59.92,"longitude":10.76,"uid":1000,"until":1797817060,"failures":1,"cause":"network"}],"deprecation_said":1797800000}

@@ -59,18 +59,20 @@ type CellForecast (
 
 # Why no forecast could be had: the network failed, MET throttled or
 # refused the machine, its answer was no forecast, or the service could not
-# read or keep its own state, which its limits are kept in -- it then gives
-# no cell and asks MET nothing until it can.
+# read or keep its own state, which its limits are kept in -- it then asks
+# MET nothing until it can.
 type Cause (network, throttled, refused, malformed, state)
 
 # The forecast of the cell the position falls in, fetched when the one
-# held has expired, and the one held where the fetch fails -- held for the
-# caller's user, who is then told it by Held.
+# held for the caller's user has expired, and the one held where the fetch
+# fails. What is held is each user's own: a cell another user asked for is
+# fetched for the caller as if nobody had.
 method Forecast(latitude: float, longitude: float) -> (forecast: CellForecast)
 
 # The forecast held for the cell the position falls in, never fetched: what
 # a search asks, so that nothing leaves the machine while a person types.
-# Told only to a user whose program asked for it with Forecast.
+# What the caller's user asked for with Forecast within the last day, and
+# never another user's.
 method Held(latitude: float, longitude: float) -> (forecast: CellForecast)
 
 # No forecast is held for the cell that the caller's user asked for.
@@ -80,6 +82,6 @@ error NotHeld ()
 error Unavailable (cause: Cause)
 
 # The service serves as many connections at once, of all users and of the
-# caller's, and fetches or gives as many cells an hour, of all and to the
+# caller's, and asks MET for as many cells an hour, of all and for the
 # caller's user, as it holds.
 error TooMany ()

@@ -13,6 +13,8 @@
 //! - [`answer`]: MET's answer, read.
 //! - [`interface`]: `org.atomos.Forecasts`, its calls read and its replies
 //!   written.
+//! - [`accounts`]: the machine's accounts, whose persons forecasts are held
+//!   for.
 //! - [`cache`]: the forecasts held, one file a cell.
 //! - [`state`]: what the service keeps of its own beside them.
 //! - [`fetch`]: MET asked over HTTPS.
@@ -24,6 +26,7 @@
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
 
+pub mod accounts;
 pub mod answer;
 pub mod cache;
 pub mod cell;
