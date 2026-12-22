@@ -41,6 +41,17 @@ pub enum Error {
         #[source]
         source: io::Error,
     },
+    /// The archive's reader failed: it could not be started, said nothing
+    /// for its deadline, ended before its answer -- its limits or its
+    /// filter ended it -- or answered out of turn. It was ended.
+    #[error("{} could not be read by its reader", path.display())]
+    Reader {
+        /// The archive.
+        path: PathBuf,
+        /// How the reader failed.
+        #[source]
+        source: crate::reading::Failure,
+    },
     /// An entry is encrypted, which this release does not read.
     #[error("{entry} is encrypted")]
     Encrypted {

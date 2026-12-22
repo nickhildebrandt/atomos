@@ -50,7 +50,7 @@ use std::io::{self, Read, Seek, SeekFrom};
 use crate::limits::{DEFLATE_RATIO, Limits};
 
 pub use data::Checked;
-pub use write::{Header, Writer};
+pub use write::{Header, Stored, Writer};
 
 /// The end of central directory record's signature.
 const END: u32 = 0x0605_4b50;
@@ -270,7 +270,8 @@ pub enum Method {
 
 impl Method {
     /// The method of `code`.
-    fn of(code: u16) -> Self {
+    #[must_use]
+    pub fn of(code: u16) -> Self {
         match code {
             0 => Self::Stored,
             8 => Self::Deflated,
@@ -283,7 +284,8 @@ impl Method {
     }
 
     /// Its code.
-    fn code(self) -> u16 {
+    #[must_use]
+    pub fn code(self) -> u16 {
         match self {
             Self::Stored => 0,
             Self::Deflated => 8,
@@ -357,7 +359,8 @@ pub enum System {
 
 impl System {
     /// The system of `code`.
-    fn of(code: u8) -> Self {
+    #[must_use]
+    pub fn of(code: u8) -> Self {
         match code {
             0 => Self::Dos,
             3 => Self::Unix,
@@ -509,6 +512,25 @@ impl Entry {
     #[must_use]
     pub fn civil(&self) -> Option<Civil> {
         Civil::of_dos(self.dos.0, self.dos.1)
+    }
+
+    /// The record a [`Writer`] copies it by, as it is stored.
+    #[must_use]
+    pub fn stored(&self) -> Stored {
+        Stored {
+            kind: self.kind,
+            method: self.method,
+            encryption: self.encryption,
+            system: self.system,
+            attributes: self.attributes,
+            flags: self.flags,
+            dos: self.dos,
+            mtime: self.mtime,
+            crc32: self.crc32,
+            size: self.size,
+            compressed: self.compressed,
+            at: self.at,
+        }
     }
 }
 
@@ -712,7 +734,9 @@ pub fn read(input: &mut (impl Read + Seek), limits: &Limits) -> Result<Archive, 
     apart(&entries)?;
     // By the name a reader goes by: the text, its Unicode Path field's where
     // it has one, and a backslash a slash where the system parts names so.
-    let mut names = std::collections::HashSet::new();
+    // An ordered set: no hash a crafted directory could flood, and no seed
+    // drawn from the kernel, a call the confined reader does not make.
+    let mut names = std::collections::BTreeSet::new();
     if let Some(repeated) = entries.iter().find(|entry| {
         let name = if entry.system.parts_with_backslashes() {
             entry.name.replace('\\', "/")

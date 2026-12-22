@@ -14,6 +14,11 @@
 //! handler of every type a test opens is made a program only the session
 //! bus could start, and this bus cannot -- each launch fails, as it is
 //! meant to be seen failing.
+//!
+//! The archives are read by the archive reader itself: this program,
+//! linked under the reader's name, is the reader (`main`), confined as the
+//! installed one confines itself; linked under the program's name, it is
+//! the Archive Manager as a person starts it, reading by that reader.
 
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
@@ -36,7 +41,7 @@ use atomos_archive_manager_model::codec::Level;
 use atomos_archive_manager_model::control::{Control, Limits};
 use atomos_archive_manager_model::format;
 use atomos_archive_manager_model::path::EntryPath;
-use atomos_archive_manager_model::reading::Archive;
+use atomos_archive_manager_model::reading::Reader;
 use atomos_archive_manager_model::sources;
 use atomos_archive_manager_model::writing;
 use atomos_desktop_kit::program;
@@ -55,7 +60,27 @@ mod navigation;
 #[path = "window/operations.rs"]
 mod operations;
 
+/// The reader's name: this program, started under it, is the archive
+/// reader.
+const READER: &str = "atomos-archive-reader";
+
+/// The program's name: this program, started under it, is the Archive
+/// Manager, reading its archives by the reader linked from it.
+const PROGRAM: &str = "atomos-archive-manager";
+
 fn main() -> ExitCode {
+    let named = std::env::current_exe().ok().and_then(|path| {
+        path.file_name()
+            .map(|name| name.to_string_lossy().into_owned())
+    });
+    match named.as_deref() {
+        Some(READER) => reader(),
+        Some(PROGRAM) => {
+            let code = application::run_with(&linked_reader());
+            std::process::exit(i32::from(code));
+        }
+        _ => {}
+    }
     let mut tests = vec![
         Test::new("an_empty_window_is_drawn_and_named", empty),
         Test::new("an_opened_archive_is_drawn_and_named", opened_archive),
@@ -92,6 +117,50 @@ fn main() -> ExitCode {
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
 }
 
+/// The reader's `main`, as `atomos-archive-reader` runs it.
+fn reader() -> ! {
+    let given = atomos_archive_reader::given();
+    atomos_archive_reader::confine();
+    atomos_archive_reader::work(&given);
+    std::process::exit(0);
+}
+
+/// This program linked under the reader's name, in the target directory:
+/// the reader the tests' windows start.
+fn reader_path() -> PathBuf {
+    linked_as(READER)
+}
+
+/// This program linked under the program's name: the Archive Manager, as
+/// a person starts it, its archives read by the reader linked from it.
+fn program_path() -> PathBuf {
+    linked_as(PROGRAM)
+}
+
+/// This program linked under `name`, in the target directory.
+fn linked_as(name: &str) -> PathBuf {
+    let path = Path::new(env!("CARGO_TARGET_TMPDIR"))
+        .join(format!("linked-{}", std::process::id()))
+        .join(name);
+    if !path.exists() {
+        let program = std::env::current_exe().unwrap_or_else(|error| panic!("{}", said(&error)));
+        if let Some(folder) = path.parent() {
+            std::fs::create_dir_all(folder).unwrap_or_else(|error| panic!("{}", said(&error)));
+        }
+        // A hard link, never a copy: a copy written by this process could
+        // be held open for writing by a fork on another thread when it is
+        // started (§5d rule 36). The target directory is one file system.
+        std::fs::hard_link(&program, &path).unwrap_or_else(|error| panic!("{}", said(&error)));
+    }
+    path
+}
+
+/// The reader the tests' windows read their archives by: the one linked
+/// from this program.
+fn linked_reader() -> Reader {
+    Reader::at(reader_path())
+}
+
 /// A fixture directory of this target's.
 fn fixture(topic: &str) -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -115,7 +184,7 @@ fn said(error: &dyn std::error::Error) -> String {
 thread_local! {
     /// The Archive Manager: one per process, as `GApplication` exports one
     /// object per identifier on the bus.
-    static APPLICATION: adw::Application = application::application();
+    static APPLICATION: adw::Application = application::application(&linked_reader());
 }
 
 /// The Archive Manager, registered: its startup has run. The icons the
@@ -188,7 +257,7 @@ fn window_with(prepared: impl FnOnce(&gio::Settings)) -> Window {
     let application = registered();
     let settings = fresh_settings();
     prepared(&settings);
-    let window = Window::new(&application, &settings);
+    let window = Window::new(&application, &settings, &linked_reader());
     picture::presented(&window).unwrap_or_else(|error| panic!("{}", said(&error)));
     settled();
     window
@@ -451,17 +520,45 @@ fn made(root: &Path, name: &str) -> PathBuf {
     made_of(root, name, &paths)
 }
 
-/// Opens the archive at `path` in `window`, and waits until it shows it.
+/// Opens the archive at `path` in `window`, waits for that open's own end
+/// -- the session said busy, then idle again -- and asserts it shows what
+/// that open read.
+///
+/// A state is no sign of the open's end: with `path` shown already and
+/// nothing running, it held before the open began, so the wait ended at
+/// once and the open ran on beside the next one, which it could outlast.
+/// For the same reason the archive shown must be a new one: the one shown
+/// before has the same path where an open of it again failed.
 #[track_caller]
 fn opened(window: &Window, path: &Path) {
-    window.open(path);
-    until("the archive opens", || {
-        let session = window.session();
-        session
-            .archive()
-            .is_some_and(|archive| archive.path == path)
-            && !session.busy()
+    let session = window.session();
+    let before = session.archive();
+    let (began, ended) = (
+        std::rc::Rc::new(std::cell::Cell::new(false)),
+        std::rc::Rc::new(std::cell::Cell::new(false)),
+    );
+    let handler = session.connect_busy_notify({
+        let (began, ended) = (began.clone(), ended.clone());
+        move |session| {
+            if session.busy() {
+                began.set(true);
+            } else if began.get() {
+                ended.set(true);
+            }
+        }
     });
+    window.open(path);
+    until("the archive opens", || ended.get());
+    session.disconnect(handler);
+    let shown = session
+        .archive()
+        .unwrap_or_else(|| panic!("no archive shown after opening {}", path.display()));
+    assert_eq!(shown.path, path, "the archive shown");
+    assert!(
+        before.is_none_or(|before| !std::sync::Arc::ptr_eq(&before, &shown)),
+        "{} shown as before: its open failed",
+        path.display()
+    );
 }
 
 /// The names the list shows, in its order.
@@ -756,11 +853,7 @@ fn dialogs_drawn() {
             .session()
             .archive()
             .unwrap_or_else(|| panic!("no archive"));
-        let shown = Archive {
-            path: folder.join("project.tar.gz"),
-            modified: None,
-            ..(*archive).clone()
-        };
+        let shown = Properties::new(&archive);
         let dialogs: [(&str, adw::Dialog); 4] = [
             (
                 "extract",
@@ -771,10 +864,19 @@ fn dialogs_drawn() {
                 "new-archive",
                 NewArchive::new(folder, "Archive", ".tar.gz").upcast(),
             ),
-            ("properties", Properties::new(&shown).upcast()),
+            ("properties", shown.upcast()),
         ];
         for (topic, dialog) in dialogs {
             dialog.present(Some(&window));
+            // The archive's properties as they would read of it in a
+            // folder of the same name on every machine, and of no date: an
+            // archive owns its reader, and is not copied to be described
+            // elsewhere.
+            if let Some(properties) = dialog.downcast_ref::<Properties>() {
+                part::<adw::ActionRow>(properties, "location_row")
+                    .set_subtitle(&folder.display().to_string());
+                part::<adw::ActionRow>(properties, "date_row").set_subtitle("");
+            }
             drawn(&window, topic, picture);
             dialog.force_close();
             settled();

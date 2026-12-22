@@ -27,7 +27,7 @@ use atomos_archive_manager_model::format::Format;
 use atomos_archive_manager_model::listing::Listing;
 use atomos_archive_manager_model::naming;
 use atomos_archive_manager_model::path::{EntryPath, Refusal};
-use atomos_archive_manager_model::reading::{self, Archive};
+use atomos_archive_manager_model::reading::{self, Archive, Reader};
 use atomos_desktop_kit::operations::{Operation, Operations, Scope};
 use gio::prelude::*;
 
@@ -103,6 +103,31 @@ impl Session {
                     .as_ref()
                     .map(|(path, _)| path.clone())
             })
+    }
+
+    /// Whether the session shows the archive at `path`, opens it or starts
+    /// it: the same file, however its path is written.
+    #[must_use]
+    pub fn holds(&self, path: &Path) -> bool {
+        let canonical =
+            |path: &Path| std::fs::canonicalize(path).unwrap_or_else(|_| path.to_owned());
+        let wanted = canonical(path);
+        let opening = self.imp().opening.borrow().clone();
+        self.path()
+            .into_iter()
+            .chain(opening)
+            .any(|held| canonical(&held) == wanted)
+    }
+
+    /// The reader the session's archives are opened by.
+    #[must_use]
+    pub fn reader(&self) -> Reader {
+        self.imp().reader.borrow().clone()
+    }
+
+    /// Opens the session's archives by `reader` from now on.
+    pub fn read_by(&self, reader: &Reader) {
+        self.imp().reader.replace(reader.clone());
     }
 
     /// A new archive's file and format, while it waits for its files.
@@ -219,8 +244,9 @@ impl Session {
         self.imp().closed.get()
     }
 
-    /// Opens the archive at `path`, saying `message` while it reads it, and
-    /// shows `folder` of it where it has one.
+    /// Opens the archive at `path` by the session's reader, saying
+    /// `message` while it reads it, and shows `folder` of it where it has
+    /// one.
     ///
     /// # Errors
     ///
@@ -232,12 +258,15 @@ impl Session {
         folder: &EntryPath,
     ) -> Result<Arc<Archive>, Failure> {
         let path = path.to_owned();
-        let archive = self
+        let reader = self.reader();
+        self.imp().opening.replace(Some(path.clone()));
+        let opened = self
             .run(Scope::View, message, move |control| {
-                reading::open(&path, &Limits::default(), control)
+                reading::open(&reader, &path, &Limits::default(), control)
             })
-            .await?;
-        let archive = Arc::new(archive);
+            .await;
+        self.imp().opening.replace(None);
+        let archive = Arc::new(opened?);
         self.show(archive.clone(), folder);
         Ok(archive)
     }

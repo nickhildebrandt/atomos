@@ -423,7 +423,7 @@ fn write_file(
     destination: &Destination,
     entry: &Entry,
     target: &EntryPath,
-    data: &mut dyn io::Read,
+    data: &mut dyn io::BufRead,
     replace: bool,
     room: u64,
     clock: &dyn Clock,

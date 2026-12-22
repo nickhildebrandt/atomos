@@ -151,6 +151,32 @@ Debian 13 is what every image is made of, and its versions are the ceiling:
   that service (the Weather's forecasts, decision 0206: the system layer
   speaks Varlink); no app
   depends on another app.
+  An app that reads what it must not trust -- an archive, an image, a
+  document -- reads it in a **helper**, a third crate (decision 0139;
+  decision 0114 as amended 2026-12-20): `atomos-<app>-<what it does>`,
+  Files' `atomos-files-thumbnailer`, the Archive Manager's
+  `atomos-archive-reader`. The helper is a program of the image's own,
+  under `/usr/libexec/atomos`: a program another program starts, never a
+  person or a unit, has that one place -- Files' thumbnailer
+  (`/usr/libexec/atomos/atomos-files-thumbnailer`), the picture loader
+  (`/usr/libexec/atomos/atomos-picture-loader`, decision 0247) and the
+  archive reader (`/usr/libexec/atomos/atomos-archive-reader`) -- as the
+  Filesystem Hierarchy Standard has `/usr/libexec`'s, while a program a
+  unit starts stays under `/usr/lib/atomos`. It has a library beside its
+  `main` that its tests run as their probe: it takes its descriptors,
+  confines itself by
+  `atomos-confinement`'s layers with its limits and its traced list of
+  system calls before it reads a byte, and answers its parent in a
+  protocol of fixed, bounded messages. It depends on the app's model,
+  whose protocol it answers in, on `atomos-confinement`, on
+  `atomos-error`, on `atomos-syscall` for its channel, and on the code it
+  reads with, and on nothing of the desktop's else. The model holds the
+  protocol and the client -- the helper started through the launcher, its
+  deadlines, ending it by `SIGKILL`, and every answer checked again before
+  it is believed -- and may depend on `atomos-confinement`,
+  `atomos-syscall` and `atomos-syscall-process` for it; the program
+  reaches the helper only through its model, and its window tests run the
+  helper as their own binary linked under its name.
   The direction table in `ci/legacy.sh` and CONTRIBUTING §5 say it, and
   the `contract` stage holds it.
 - **R3.2** A model crate is a library tested like every atomos library:
