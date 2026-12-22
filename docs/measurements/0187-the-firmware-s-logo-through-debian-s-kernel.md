@@ -147,7 +147,13 @@ kernel's start, the last run of each card:
 | the compositor's proportional set size once revealed | 98,696 KiB | 107,350 KiB |
 
 The reveal's row is the first passage's, 500 ms on `EASE_OUT_QUAD`; the
-passage is the desktop's one fade since (decision 0257), 200 ms.
+passage is the desktop's one fade since (decision 0257), 200 ms. With it
+(2026-12-23, the block's last runs, on loaded build machines) the reveal
+took 576 ms in 2 frames on the standard VGA and 209 to 269 ms in 3 or 4
+frames on virtio-vga over four runs; a compositor asked to stop while in
+front concealed over 694 and 1,015 ms in 2 frames -- the software
+rasteriser drawing one frame of the whole screen, with the session's apps
+open, in 0.69 to 1.02 s (decision 0294's stop bound).
 
 
 Over the four runs that measured it, the compositor's first frame

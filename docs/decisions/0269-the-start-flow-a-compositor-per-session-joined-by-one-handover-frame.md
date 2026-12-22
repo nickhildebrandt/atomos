@@ -4,7 +4,11 @@
 2026-12-22, about 07:10 to 07:20, by voice: the whole flow from power-on
 to the desktop and back without one glitch or black frame, every
 transition animated, nothing initialised twice; the system compositor to
-be examined by evidence, security first; built as roadmap M22.166) ·
+be examined by evidence, security first; built as roadmap M22.166;
+its topology confirmed by the owner, 2026-12-22 22:16, with the
+corrections of the examination he ordered, and the hand-over between two
+compositors made exact in
+[decision 0294](0294-the-hand-over-between-sessions-compositors.md)) ·
 **Measurement:**
 [0187](../measurements/0187-the-firmware-s-logo-through-debian-s-kernel.md)
 
@@ -40,7 +44,7 @@ best by default; no compatibility before 1.0 (decision 0082).
 | --- | --- | --- | --- |
 | Who | GDM 48, SDDM, cosmic-greeter, Windows (a DWM per session) | ChromeOS (Chrome/ash as `chronos`), macOS (WindowServer) | Canonical's unity-system-compositor (Mir, 2013 to 2017) |
 | A compositor bug a client exploits | gains the rights of the person who ran the client: nothing new | gains every person's screen, keys and clipboard, and the greeter's password field | gains what the system compositor holds: every session's frames and all input |
-| Device access | logind hands each session's compositor its own devices and revokes them (`EVIOCREVOKE`, DRM master dropped) when another session is in front | the one process holds every device for everyone; logind's `TakeControl` is "limited to ... the user of the session or root", so it runs as root or bypasses logind's switching | runs as root (LightDM starts it so) and forwards input |
+| Device access | logind hands each session's compositor its own devices and revokes them (`EVIOCREVOKE`, DRM master dropped) when another session is in front | the one process holds every device for everyone: as its own account in a logind session of its own, as ChromeOS's Chrome runs as `chronos`, every person's session loses logind's seat semantics (`Active`, uaccess, `allow_active`, `PauseDevice`) -- or logind changes | runs as root (LightDM starts it so) and forwards input |
 | A crash | ends one session | ends every session and the greeter | ends every session |
 | Memory | one compositor per open session; the greeter's ends after login | one process | one process plus one per session |
 | Frames | the same frame on both sides of a handover gives a seamless switch (this decision) | one scene graph: a crossfade by construction | one scene graph over the sessions' buffers |
@@ -51,9 +55,13 @@ The facts under the table, each from its source:
 - **logind** (`org.freedesktop.login1`, systemd's `src/login`):
   `TakeControl` is "limited to D-Bus users with the effective UID set to
   the user of the session or root", one controller per session; on a
-  session switch logind drops DRM master, revokes every evdev device
-  (`EVIOCREVOKE`) and hidraw device. Isolation between persons'
-  sessions is the kernel's and logind's work, not the compositor's.
+  session switch logind drops DRM master and revokes the evdev and
+  hidraw devices it handed out (`TakeDevice`, `EVIOCREVOKE`) -- not the
+  card's descriptor, which stays open and authenticated, nor a device a
+  program opened itself (hidraw through uaccess, evdev through the group
+  `input`). Isolation between persons' sessions is the kernel's and
+  logind's work, and DRM's master is the one reach across it that is the
+  compositor's own (decision 0294).
 - **ChromeOS** (`platform2/login_manager`, `ash_strings.grd`): one
   browser process as `chronos` shows the login screen, every signed-in
   person's session and the lock. Its own text for multiple signed-in
@@ -66,16 +74,21 @@ The facts under the table, each from its source:
   is our security boundary"). And it does initialise twice: at logout
   session_manager ends Chrome and a fresh Chrome shows the login screen.
 - **macOS WindowServer**, one process for every person with fast user
-  switching: 40 CVEs in Apple's security notes from 2014 to 2026, among
-  them privilege escalation to root (CVE-2016-4709, CVE-2025-43472),
-  escapes from Safari's sandbox (CVE-2018-4193 at Pwn2Own 2018,
-  CVE-2024-44250) and keyboard capture from the lock screen
-  (CVE-2024-54539).
+  switching: dozens of CVEs in Apple's security notes from 2014 to 2026, among
+  them privilege escalation to root (CVE-2016-4709), an escape from
+  Safari's sandbox with system privileges (CVE-2018-4193 at Pwn2Own
+  2018), keyboard capture from the lock screen (CVE-2024-54539), access to
+  a person's data (CVE-2024-44257) and memory corruption
+  (CVE-2025-43402). (CVE-2024-44250, an XPC bug, and CVE-2025-43472, a
+  zsh bug, stood here first: Apple's notes of those releases list them,
+  but not as WindowServer's.)
 - **Windows** isolates by session: services in session 0, each
   interactive session its own Desktop Window Manager, the logon UI on the
   Winlogon desktop. A DWM bug is still exploited (CISA's catalogue lists
-  CVE-2021-33739, CVE-2023-36033, CVE-2024-30051, CVE-2025-30400), but it
-  gains one session's rights.
+  CVE-2021-33739, CVE-2023-36033, CVE-2024-30051, CVE-2025-30400), and
+  each reached SYSTEM: DWM holds more than the person's rights. A
+  compositor per session contains a break-in only where it holds no more
+  than the person's.
 - **unity-system-compositor** switched sessions with no VT switch, for
   smooth transitions; it ran as root. It ended with Unity 8 (2017), a
   business decision.
@@ -93,14 +106,18 @@ The facts under the table, each from its source:
 and security decides it. In (B) one process parses every person's client
 traffic and holds the greeter's and the lock screen's password fields: a
 compositor bug that one person's program exploits becomes a keylogger of
-the next person's password and a view into every other session. logind
-would have to be bypassed or the process run as root to hold several
-persons' devices. ChromeOS buys (B) with a platform where no person's
+the next person's password and a view into every other session. Holding
+every person's devices, as an account of its own in a logind session of
+its own -- ChromeOS runs Chrome as `chronos`, not as root --, it leaves
+the persons' sessions without logind's seat semantics, or logind has to
+change. ChromeOS buys (B) with a platform where no person's
 native code reaches the compositor except through a VM, and it still
 calls its multi-person mode safe only among people who trust each other.
-In (A) the same bug gains nothing: the compositor runs as the person
-whose client attacked it, and logind takes its devices away whenever
-another session is in front. (C) keeps (A)'s isolation only by putting a
+In (A) the same bug gains the person's own rights alone: the compositor
+runs as the person whose client attacked it, and logind takes its devices
+away whenever another session is in front. Its one reach beyond them is
+DRM's master, which may read any framebuffer on the card
+(`DRM_IOCTL_MODE_GETFB2`); the rules of decision 0294 close it. (C) keeps (A)'s isolation only by putting a
 root process in every frame's path and forwarding input, and still
 starts a compositor per session.
 
@@ -112,14 +129,16 @@ compositor's own start (this compositor serves its socket and draws its
 first frame without a script engine: measurement 0187 gives the time
 from its process's start to its first frame, and its memory, on the
 reference VM -- its EGL display's and context's creation within that
-time, not told apart), and it is hidden: it runs while the greeter fades out,
-not after. GDM's flicker is a choice of its own: it switches VT before
+time, not told apart), and it is hidden: it runs under the greeter's last
+frame, not after. GDM's flicker is a choice of its own: it switches VT before
 the session's compositor exists, and keeps the greeter alive 10 s after
 "to avoid flicker" (GDM `gdm-local-display-factory.c`).
 
 ## Decision
 
-1. **A compositor per session, joined by one handover frame.** The
+1. **A compositor per session, joined by one handover frame** -- the
+   owner's decision of 2026-12-22, 22:16, after the examination he
+   ordered (decision 0294). The
    greeter's compositor runs as the greeter's account; each person's runs
    as the person, the controller of that person's logind session; the
    lock screen is the person's own compositor's (M22.11). No process ever
@@ -142,8 +161,9 @@ the session's compositor exists, and keeps the greeter alive 10 s after
      it supervises -- has nobody to wait for: it reveals from its first
      frame, and the 3 s are the guard of a supervised client alone.
    - **Giving the screen up**, a compositor conceals its content behind
-     the handover frame first, bounded at the passage and a slow frame's
-     250 ms, then ends: the last frame it leaves is the handover frame.
+     the handover frame first, bounded at the passage and two slow
+     frames' 1.5 s each, then ends: the last frame it leaves is the
+     handover frame, which it leaves on the screen (decision 0294).
    - The passages are the desktop's one motion (decision 0257,
      `atomos-motion`): a fade, the reveal and the conceal alike over its
      one duration, 200 ms, on libadwaita's `ease` -- not gnome-shell's
@@ -225,13 +245,17 @@ the session's compositor exists, and keeps the greeter alive 10 s after
      ends after the person's session is in front -- never the
      `Conflicts=` order that ends the greeter first, which
      [the login](../desktop/login.md) had.
-   - The greeter **conceals on the login daemon's yes**, while the
-     person's session starts: the person's compositor's start runs under
-     the greeter's fade, not after it.
+   - The greeter **hands over its last frame on the login daemon's
+     yes** -- a calm frame of its own, the baton --, while the person's
+     session starts: the person's compositor's start runs under the
+     baton, not after it, and its first frame is a copy of it, cross-faded
+     into the desktop once the shell has drawn (decision 0294, which
+     replaces the dip through the handover frame first decided here; the
+     handover frame stays the fallback where the baton cannot be taken).
    - The login daemon **asks logind to activate** the person's session
-     once the greeter concealed; the person's compositor, coming to the
-     front, draws the handover frame first and reveals its content
-     (decision point 2).
+     once the greeter handed over; the outgoing compositor leaves its
+     last frame on the screen (`DRM_IOCTL_MODE_CLOSEFB`), and the
+     incoming one's first commit sets every plane (decision 0294).
    - **Log out and switch person** run the same steps the other way: the
      greeter's session starts and takes its device away from the front,
      the person's compositor conceals (lock first when switching), logind
@@ -239,13 +263,18 @@ the session's compositor exists, and keeps the greeter alive 10 s after
      ends.
    - A session that comes to the front again shows its content at once
      until the login's wiring makes every holder conceal before it is
-     switched away: a holder switched away by a key -- a text console,
-     another session -- learns of it only when it can no longer draw, so
-     the next one cannot know the handover frame is on the screen, and
-     drawing it unasked would put a frame of black between two pictures.
-     Once every switch runs through the login daemon, the session coming
-     to the front takes the screen through the handover frame as it did
-     first.
+     switched away. A switch by key reaches the compositor first: under
+     logind the keyboard is in `K_OFF`, so Ctrl+Alt+F*n* is the
+     compositor's to read, and it conceals before it asks logind to
+     switch -- which holds because atomos sets `kernel.sysrq=0`; with
+     SysRq, Alt+SysRq+R takes the keyboard out of `K_OFF` and the kernel
+     switches on its own. A switch nobody announced comes from root, or,
+     until the rules of decision 0294 refuse it, from an inactive session
+     bringing itself to the front: the next holder cannot know the
+     handover frame is on the screen then, and drawing it unasked would
+     put a frame of black between two pictures. Once every switch runs
+     through the login daemon, the session coming to the front takes the
+     screen through the handover frame as it did first.
 
 6. **Shutdown and restart** conceal on systemd's SIGTERM before the
    compositor ends. The last close of the device then restores the
@@ -306,10 +335,11 @@ the session's compositor exists, and keeps the greeter alive 10 s after
 ## Departures named
 
 - From the owner's leaning (B): refused on security, with the evidence
-  above; its gains are had in (A).
+  above; its gains are had in (A). The owner agreed after the
+  examination he ordered (decision 0294).
 - From [the login](../desktop/login.md)'s `Conflicts=` order (greeter
   ends first): it causes the black frame; the order is reversed.
 - From M22.17's wording "the compositor hands over to the session without
   a second start": there is a second start, hidden under the greeter's
-  fade, because a compositor serving the greeter runs as the greeter's
+  last frame, because a compositor serving the greeter runs as the greeter's
   account and cannot be the controller of a person's session.

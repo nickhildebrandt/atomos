@@ -20,8 +20,9 @@ use atomos_testkit::timeout::Timeout;
 use crate::acceptance::booted::{reported, tail};
 use crate::acceptance::desktop::{
     a_desktop_machine, a_desktop_machine_showing,
-    a_session_that_cannot_start_gives_the_screen_to_the_consoles, from_power_on,
-    handed_over_from_the_firmware, the_compositor_s_cost,
+    a_session_that_cannot_start_gives_the_screen_to_the_consoles,
+    a_stopped_session_leaves_its_handover_frame, from_power_on, handed_over_from_the_firmware,
+    the_compositor_s_cost,
 };
 use crate::acceptance::frames::frames_of_a_session;
 
@@ -53,7 +54,8 @@ fn a_desktop_machine_keeps_the_firmware_s_logo_until_its_session_fades_in_throug
 fn on_a_gpu_that_keeps_its_buffer_the_handover_shows_no_black_picture_at_all() {
     // The same from power-on on a virtio GPU (`virtio-vga`), whose mode
     // set scans out the compositor's own buffer and clears nothing: not one
-    // picture between the firmware's logo and the session is black. The
+    // picture between the firmware's logo and the session is black; and
+    // stopped, the session leaves its handover frame on the screen. The
     // laptop's i915, a real GPU's mode set, is stage 3's (decision 0269).
     let at = workspace();
     let (mut machine, port, key) = a_desktop_machine_showing(&at, Display::VirtioVga);
@@ -61,6 +63,7 @@ fn on_a_gpu_that_keeps_its_buffer_the_handover_shows_no_black_picture_at_all() {
     handed_over_from_the_firmware(&watched, Display::VirtioVga);
     the_screen_s_console_claimed(&machine);
     the_compositor_s_cost(&watched, port, &key);
+    a_stopped_session_leaves_its_handover_frame(&machine, port, &key);
     machine
         .power_off(Timeout::Boot.duration())
         .unwrap_or_else(|why| panic!("{why}"));

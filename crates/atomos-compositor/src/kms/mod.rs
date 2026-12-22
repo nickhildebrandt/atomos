@@ -934,6 +934,25 @@ impl Screen for Kms {
                 .is_none_or(|running| running.flipping.is_some())
     }
 
+    /// Every head's framebuffer shown closed rather than removed
+    /// (`DRM_IOCTL_MODE_CLOSEFB`): each CRTC goes on showing it after the
+    /// device is closed, where the screen's next holder has the device open
+    /// already, instead of being turned off until that holder's first
+    /// commit. Where the kernel refuses one, that head's frame goes with
+    /// the device, and the first refusal is said.
+    fn leave_shown(&mut self) -> Result<(), session::Error> {
+        let mut refused = Ok(());
+        for running in &mut self.heads {
+            let Some(shown) = running.shown.take() else {
+                continue;
+            };
+            if let Err(source) = drm::close_framebuffer(&self.card, shown.framebuffer) {
+                refused = refused.and(Err(refusal("leave a frame on the screen", source)));
+            }
+        }
+        refused
+    }
+
     /// The session left the front, or came back to it: while it is away
     /// nothing is drawn; back, the next frame sets the configuration
     /// again, which the session in front may have changed, and that it is

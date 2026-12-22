@@ -59,13 +59,17 @@ What is built and what still waits is said at the end, plainly.
 ## The handover
 
 The screen changes hands between the greeter's compositor and a person's
-without a black frame (decision 0269). Every compositor takes the screen
+without a black frame (decisions 0269 and 0294). Every compositor takes the screen
 with the **handover frame** -- black, with the firmware's logo where the
 firmware drew it -- and reveals its content through it once a client
 draws, or from its first frame where it starts no client of its own to
 wait for; it conceals its content behind the same frame before it gives the
-screen up. Both sides draw the same picture, so the switch itself changes
-no pixel.
+screen up, and leaves that frame on the screen as it ends
+(`DRM_IOCTL_MODE_CLOSEFB`). Both sides draw the same picture, so the
+switch itself changes no pixel. At login the picture is the greeter's own
+last frame instead, the **baton**: calm, the person's picture on the
+background, with no entry field; the person's compositor starts with a
+copy of it and cross-fades into the desktop.
 
 The order is one protocol for logging in, logging out and switching
 person:
@@ -74,13 +78,16 @@ person:
    from the front and its compositor takes the DRM device through logind.
    The device must never be closed by its last holder in between: the
    kernel then restores its own black framebuffer.
-2. **The current holder conceals**: the greeter on the login daemon's
-   yes, while the person's session starts; a person's compositor on log
-   out, or after locking when switching person.
+2. **The current holder hands over**: the greeter on the login daemon's
+   yes, while the person's session starts, by drawing its baton and
+   handing it to the daemon for the person's session alone; a person's
+   compositor conceals on log out, or after locking when switching
+   person. The frame it ends with stays on the screen.
 3. **logind switches** the session in front, at the login daemon's
    request.
-4. **The next holder reveals**: its first frame is the handover frame,
-   then its content fades in.
+4. **The next holder reveals**: its first frame is the copy of the baton
+   after a login and the handover frame otherwise, set with every plane
+   in one commit; then its content fades in.
 5. **The former holder ends**: the greeter after a login, the person's
    session after a log out; a person's session stays, locked, when
    switching.
@@ -91,8 +98,11 @@ before the next holder opens it.
 Step 4 for a session that was in front before -- switching back to a
 person -- waits for the wiring: until every switch runs through these
 steps, a compositor cannot know the handover frame is on the screen when
-it comes to the front (a key switches without a concealing), and shows
-its content at once rather than a frame of black first.
+it comes to the front (a switch nobody announced -- root's, or a
+background session's -- conceals nothing), and shows its content at once
+rather than a frame of black first. A switch by key is announced: the
+compositor reads Ctrl+Alt+F*n* itself and conceals before it asks for
+it.
 
 ## The daemon's interface
 

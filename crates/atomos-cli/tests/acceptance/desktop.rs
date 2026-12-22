@@ -797,6 +797,57 @@ pub(crate) fn the_compositor_s_cost(watched: &FromPowerOn, port: u16, key: &Path
     );
 }
 
+/// What the compositor says once its content was concealed, before how
+/// long it took and in how many frames.
+const CONCEALED: &str = "the content was concealed over ";
+
+/// What the compositor says once it left the handover frame on the screen
+/// as it stopped (decision 0269).
+const LEFT: &str = "the handover frame is left on the screen for its next holder";
+
+/// What it says where the kernel refused to leave it there.
+const NOT_LEFT: &str = "cannot leave the handover frame on the screen";
+
+/// A session's compositor stopped while its session is in front -- `ada`,
+/// whose process it is, sends it `SIGTERM` -- gives the screen up through
+/// the handover frame (decision 0294): it conceals its content, then leaves
+/// the handover frame on the screen by the kernel's
+/// `DRM_IOCTL_MODE_CLOSEFB`, which the GPU's driver takes -- the frame the
+/// screen's next holder takes over where it has the device open already,
+/// as the login's wiring (M22.16, M22.17) has it -- and ends; systemd
+/// starts the session again.
+pub(crate) fn a_stopped_session_leaves_its_handover_frame(
+    machine: &Machine,
+    port: u16,
+    key: &Path,
+) {
+    as_ada(
+        port,
+        key,
+        "kill -TERM \"$(systemctl show -p MainPID --value atomos-desktop.service)\"",
+        "the compositor asked to stop",
+    );
+    let said = plain(&machine.waiting_for(Timeout::Boot.duration(), |said| {
+        let said = plain(said);
+        said.contains(LEFT) || said.contains(NOT_LEFT)
+    }));
+    let lines = the_session_s_lines(&said);
+    for (line, what) in [(CONCEALED, "concealed"), (LEFT, "left the handover frame")] {
+        assert!(
+            said.contains(line),
+            "the session never {what} as it stopped:\n{lines}\n{}",
+            tail(&said)
+        );
+    }
+    assert!(!said.contains(NOT_LEFT), "{lines}");
+    println!(
+        "stopped: {}",
+        said.lines()
+            .find_map(|line| Some(line.split_once(CONCEALED)?.1.trim()))
+            .unwrap_or_default()
+    );
+}
+
 /// What `ada` reads of a session that cannot start, and of the unit its
 /// failure starts: the session's unit's state and its result, the consoles'
 /// unit's result, and the framebuffer console's name and whether it is

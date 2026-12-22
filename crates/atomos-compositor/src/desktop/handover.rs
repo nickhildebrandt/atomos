@@ -313,6 +313,16 @@ impl Desktop {
         !self.handover.handed || self.handover.handover.is_concealed()
     }
 
+    /// Whether the frame being drawn is the handover frame alone, covering
+    /// the whole of the content: a screen handed over, concealed, with no
+    /// passage running. Only that frame may be left on the screen past the
+    /// compositor's end, as the next master can read what is left there
+    /// (decision 0294).
+    #[must_use]
+    pub fn leaves_the_screen(&self) -> bool {
+        self.handover.handed && self.handover.handover.is_concealed()
+    }
+
     /// When the handover frame stops waiting for content, in microseconds,
     /// while it waits ([`REVEAL_DEADLINE_US`]).
     #[must_use]
@@ -326,10 +336,7 @@ impl Desktop {
     /// primary one -- the screen the firmware drew on.
     #[must_use]
     pub fn handover_frame(&self) -> Option<Cover<'_>> {
-        let coverage = self
-            .handover
-            .handover
-            .coverage_at(self.management.frame_us);
+        let coverage = self.handover.handover.coverage_at(self.management.frame_us);
         if coverage <= 0.0 {
             return None;
         }
@@ -384,7 +391,11 @@ impl Desktop {
     /// whether it did, and the screen is to be drawn anew.
     pub fn reveal_past_deadline(&mut self, now_us: i64, shown: bool) -> bool {
         let duration_us = self.animated(PASSAGE_US);
-        if !self.handover.handover.pass_deadline(now_us, shown, duration_us) {
+        if !self
+            .handover
+            .handover
+            .pass_deadline(now_us, shown, duration_us)
+        {
             return false;
         }
         self.damaged = true;
@@ -462,6 +473,11 @@ mod tests {
         (left - right).abs() < 1e-9
     }
 
+    /// The share of its way a fade has gone halfway through its time.
+    fn halfway_along() -> f64 {
+        atomos_motion::Curve::Fade.at(0.5)
+    }
+
     #[test]
     fn a_screen_never_handed_over_shows_its_content_and_waits_for_nothing() {
         let mut shown = Handover::default();
@@ -474,11 +490,6 @@ mod tests {
         assert_eq!(shown.deadline(), None);
     }
 
-    /// The share of its way a fade has gone halfway through its time.
-    fn halfway_along() -> f64 {
-        atomos_motion::Curve::Fade.at(0.5)
-    }
-
     #[test]
     fn a_screen_just_taken_is_covered_until_its_content_is_revealed() {
         let mut taken = Handover::covering();
@@ -486,7 +497,10 @@ mod tests {
         assert!(taken.is_concealed(), "covered, the screen may change hands");
         assert!(!taken.is_moving());
         assert_eq!(taken.deadline(), None, "no frame drawn yet");
-        assert!(!taken.pass_deadline(i64::MAX, true, PASSAGE_US), "no frame drawn yet");
+        assert!(
+            !taken.pass_deadline(i64::MAX, true, PASSAGE_US),
+            "no frame drawn yet"
+        );
         taken.set_frame_time(1_000);
         assert_eq!(taken.deadline(), Some(1_000 + REVEAL_DEADLINE_US));
         taken.set_frame_time(2_000);
@@ -534,7 +548,10 @@ mod tests {
         assert!(taken.pass_deadline(5_000 + REVEAL_DEADLINE_US, true, PASSAGE_US));
         assert!(!taken.is_waiting());
         assert_eq!(taken.deadline(), None, "past, it waits for nothing");
-        assert!(!taken.pass_deadline(i64::MAX, true, PASSAGE_US), "revealed once");
+        assert!(
+            !taken.pass_deadline(i64::MAX, true, PASSAGE_US),
+            "revealed once"
+        );
         taken.set_frame_time(5_000 + REVEAL_DEADLINE_US + 10);
         assert!(
             close(taken.coverage(), 1.0),

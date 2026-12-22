@@ -21,10 +21,10 @@ use atomos_compositor::firmware_logo::{Image, Logo};
 use atomos_compositor::headless::Headless;
 use atomos_compositor::scene::Painted;
 use atomos_compositor::session::{Error, Head, Rendered, STOP_BOUND_US, Screen, Seat, Session};
-use atomos_wayland::geometry::{Logical, Rectangle};
 use atomos_compositor::time::now_us;
 use atomos_journal::Priority;
 use atomos_testkit::timeout::Timeout;
+use atomos_wayland::geometry::{Logical, Rectangle};
 
 use common::keyboard::us;
 use common::logind::{Bus, FakeLogind, Keeping, Say, seat};
@@ -40,6 +40,8 @@ struct Recording {
     inner: Headless,
     frames: Frames,
     busy: Rc<Cell<bool>>,
+    /// Whether the device refuses to leave the frame on the screen.
+    refusing: Rc<Cell<bool>>,
 }
 
 impl Recording {
@@ -60,6 +62,7 @@ impl Recording {
             .expect("a headless screen"),
             frames: Rc::clone(&frames),
             busy: Rc::clone(&busy),
+            refusing: Rc::new(Cell::new(false)),
         };
         (screen, frames, busy)
     }
@@ -103,6 +106,15 @@ impl Screen for Recording {
 
     fn invalidate(&mut self) {
         self.inner.invalidate();
+    }
+
+    /// A headless screen's frames are nobody's to take over: it leaves
+    /// nothing, unless the test has the device refuse.
+    fn leave_shown(&mut self) -> Result<(), Error> {
+        if self.refusing.get() {
+            return Err(Error::Away);
+        }
+        self.inner.leave_shown()
     }
 }
 
@@ -387,6 +399,48 @@ fn a_compositor_that_awaits_no_client_reveals_from_its_first_frame() {
 }
 
 #[test]
+fn a_handover_frame_the_device_will_not_leave_on_the_screen_is_said() {
+    let (screen, frames, _busy) = Recording::new();
+    screen.refusing.set(true);
+    let mut session = Session::new(screen, us(), None).expect("a session");
+    session.take_screen(Some(logo()), true, now_us().expect("the clock"));
+    let mut world = World::serving(session);
+    turn_until(
+        &mut world,
+        |_| !frames.borrow().is_empty(),
+        "the first frame",
+    );
+    // Covered from its first frame, it is concealed as soon as it is asked;
+    // the screen is given up once that frame is shown.
+    world.session.ask_to_stop("the test");
+    assert!(world.session.may_stop(now_us().expect("the clock")));
+    let started = Instant::now();
+    let said = loop {
+        world.pump();
+        world.session.give_up_screen();
+        let said = world.session.take_said();
+        if said.iter().any(|(_, line)| line.contains("handover frame")) {
+            break said;
+        }
+        assert!(
+            started.elapsed() < Timeout::Answer.duration(),
+            "the screen never given up"
+        );
+    };
+    assert!(
+        said.iter().any(|(priority, line)| *priority == Priority::Warning
+            && line == "cannot leave the handover frame on the screen: the screen is another session's now"),
+        "{said:?}"
+    );
+    assert!(
+        !said
+            .iter()
+            .any(|(_, line)| line == "the handover frame is left on the screen for its next holder"),
+        "{said:?}"
+    );
+}
+
+#[test]
 fn asked_to_stop_the_session_conceals_its_content_and_leaves_the_firmware_s_frame() {
     let logo = logo();
     let (mut world, frames) = handed_over(Some(logo.clone()));
@@ -413,6 +467,20 @@ fn asked_to_stop_the_session_conceals_its_content_and_leaves_the_firmware_s_fram
     assert!(stopped < STOP_BOUND_US, "{stopped} us to conceal");
     let concealed = passage_frames(&world.session.take_said(), "concealed");
     assert!(concealed.is_some_and(|frames| frames >= 3), "{concealed:?}");
+    // Concealed, it draws no more: a frame a client asks for now would be
+    // the same picture, and drawing it would hold the screen it gives up.
+    let drawn = frames.borrow().len();
+    let _late = world.shown(50, 50, 0xff00_ff00);
+    world
+        .session
+        .advance(now_us().expect("the clock") + STOP_BOUND_US)
+        .expect("the frame due");
+    assert_eq!(frames.borrow().len(), drawn, "a frame drawn once concealed");
+    assert!(world.session.may_stop(now_us().expect("the clock")));
+    // The handover frame alone on the screen: it is left there for the
+    // next holder.
+    world.session.give_up_screen();
+    assert_eq!(left_on_the_screen(&mut world), 1);
     let frames = frames.borrow();
     let concealing = &frames[revealed..];
     let centres = centres(concealing);
@@ -513,6 +581,9 @@ fn a_screen_never_handed_over_is_given_up_at_once() {
     world.session.ask_to_stop("the test");
     assert!(world.session.may_stop(now_us().expect("the clock")));
     assert!(world.session.desktop().is_concealed(), "nothing to conceal");
+    // Its content is on the screen: nothing is left there.
+    world.session.give_up_screen();
+    assert_eq!(left_on_the_screen(&mut world), 0);
 }
 
 #[test]
@@ -548,6 +619,9 @@ fn a_session_back_in_front_shows_its_content_at_once_and_away_it_stops_at_once()
     in_front(&mut world, &fake, false);
     world.session.ask_to_stop("the test");
     assert!(world.session.may_stop(now_us().expect("the clock")));
+    // The screen is another holder's: nothing of this one is left on it.
+    world.session.give_up_screen();
+    assert_eq!(left_on_the_screen(&mut world), 0);
 }
 
 #[test]
@@ -638,6 +712,20 @@ fn a_screen_that_cannot_show_the_concealing_is_given_up_at_the_stop_bound() {
     assert!(world.session.may_stop(asked + STOP_BOUND_US));
     assert_eq!(frames.borrow().len(), drawn, "nothing drawn meanwhile");
     assert!(!world.session.desktop().is_concealed());
+    // The content is on the screen still: nothing is left there.
+    world.session.give_up_screen();
+    assert_eq!(left_on_the_screen(&mut world), 0);
+}
+
+/// How often the session said it left the handover frame on the screen
+/// since the last lines were taken.
+fn left_on_the_screen<S: Screen>(world: &mut World<S>) -> usize {
+    world
+        .session
+        .take_said()
+        .iter()
+        .filter(|(_, line)| line == "the handover frame is left on the screen for its next holder")
+        .count()
 }
 
 /// A Windows bitmap of 2x2 pixels, 24 bits each, rows from the bottom:
