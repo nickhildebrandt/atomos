@@ -339,7 +339,7 @@ fn the_list_reads_every_way_cargo_deb_writes_an_asset_and_refuses_an_empty_or_un
 fn each_command_s_programs_are_the_ones_its_grammar_takes_and_names() {
     use clap::CommandFactory as _;
 
-    let grammar = atomos_cli::arguments::Cli::command();
+    let grammar = atomos_cli::command_line::arguments::Cli::command();
     for taking in COMMANDS {
         let command = taking.command;
         let taken = options(command);

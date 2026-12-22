@@ -38,12 +38,12 @@
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context as _, Result};
-use atomos_cli::arguments::Medium;
 use atomos_config::schema::Target;
 use atomos_image::installer::{Carried, Menu};
 use atomos_image::sector;
 use atomos_output::{Output, Summary};
 
+use crate::command_line::arguments::Medium;
 use crate::device::{Laid, Onto};
 use crate::install::{finished, proof_beside};
 use crate::reading::{self, Place};
@@ -526,11 +526,11 @@ fn drawn() -> Result<[u8; 16]> {
 mod tests {
     use std::path::{Path, PathBuf};
 
-    use atomos_cli::arguments::Medium;
     use atomos_image::sector;
     use atomos_output::Output;
 
     use super::{Asked, asked, command, one_db_certificate, read_back, written};
+    use crate::command_line::arguments::Medium;
     use crate::install::finished::tests::a_build;
     use crate::testing::enrolling::tests::{a_db_key, a_system, an_image};
 

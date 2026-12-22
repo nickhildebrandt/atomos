@@ -286,8 +286,8 @@ mod tests {
         );
         let file = run.path().join("events.jsonl");
         let recording = crate::testing::record::Recording::new(
-            &[atomos_cli::arguments::Report {
-                format: atomos_cli::arguments::ReportFormat::Events,
+            &[crate::command_line::arguments::Report {
+                format: crate::command_line::arguments::ReportFormat::Events,
                 file: file.clone(),
             }],
             std::time::SystemTime::now(),

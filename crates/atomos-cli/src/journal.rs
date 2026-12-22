@@ -43,10 +43,10 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use anyhow::{Context as _, Result};
-use atomos_cli::arguments::Journals;
 use atomos_output::{Ended, Outcome, Output, Summary};
 use atomos_vault::sealing::{self, Entries, Proof, Unverified, Verdict, VerificationKey, Verifier};
 
+use crate::command_line::arguments::Journals;
 use crate::reading::{self, Place};
 use crate::vault::Asking;
 
@@ -682,7 +682,6 @@ mod tests {
     use std::process::ExitCode;
     use std::time::{Duration, SystemTime};
 
-    use atomos_cli::arguments::{JournalVerifyArguments, Journals};
     use atomos_output::Output;
     use atomos_testkit::sealed::{ACTIVE, ARCHIVED, RESTARTED, VERIFICATION_KEY, final_seal_cut};
     use atomos_vault::administrator::PrivateKey;
@@ -692,6 +691,7 @@ mod tests {
         Asked, Conclusion, Copy, FAILED, INCOMPLETE, Judgement, MOST_OF_A_FILE, Machine, command,
         concluded, read_regular, spanned, summary, verified,
     };
+    use crate::command_line::arguments::{JournalVerifyArguments, Journals};
     use crate::vault::Asking;
 
     /// A directory of the test's own.

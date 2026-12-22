@@ -2,8 +2,8 @@
 
 //! The command reference: a page for `atomos` and for every command and
 //! command of a command, rendered from the grammar the program parses with
-//! (`atomos_cli::command`, its commands for people as
-//! `atomos_cli::documented` lists them) -- its synopsis, what it does, its arguments and
+//! (`atomos_cli::command_line::command`, its commands for people as
+//! `atomos_cli::command_line::documented` lists them) -- its synopsis, what it does, its arguments and
 //! options with their values and defaults, its commands, and where to read
 //! on. The commands that are not for people, hidden from `--help`, have
 //! none.
@@ -17,7 +17,7 @@
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
 
-use atomos_cli::{documented, page_name};
+use atomos_cli::command_line::{documented, page_name};
 use clap::{Arg, Command};
 
 /// A page generated, its title and its Markdown, and where the sidebar
@@ -413,7 +413,7 @@ mod tests {
 
     #[test]
     fn the_reference_of_the_real_grammar_misses_no_command_and_no_option() {
-        let grammar = atomos_cli::command();
+        let grammar = atomos_cli::command_line::command();
         let found = missing(
             &grammar,
             &pages(&grammar),

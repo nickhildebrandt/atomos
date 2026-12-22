@@ -18,7 +18,7 @@ use super::enrolling::Enrolled;
 use super::fixtures::Daemon;
 use super::{Asked, PROBER};
 use crate::build::Afterwards;
-use crate::{Wanted, Where};
+use crate::program::{Wanted, Where};
 
 /// The logical sector of every disk a test lays out itself -- around a UKI,
 /// a pool's stand-in -- and that QEMU presents it in: 512 bytes, as QEMU
@@ -95,7 +95,7 @@ pub(super) fn prober(
     let made = crate::build::build(
         &crate::reading::Place::File(config.clone()),
         &prober_where(&asked.building, &named, &cache, &keys),
-        crate::Inputs::NOW,
+        crate::program::Inputs::NOW,
         Wanted::WhatShips,
         (output, asked.asking),
         Afterwards::Untold,
@@ -1336,7 +1336,7 @@ mod tests {
         // would see its UKI signed with the project's db key.
         use std::path::PathBuf;
 
-        use crate::Where;
+        use crate::program::Where;
 
         let (project, named, cache, keys, init, other) = (
             PathBuf::from("/project/keys"),

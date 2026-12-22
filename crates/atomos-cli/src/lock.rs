@@ -21,14 +21,14 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use anyhow::{Context as _, Result};
-use atomos_cli::arguments::Pins;
 use atomos_engine::lock::{Changes, DownloadChanges, Lock, Locking, Mode};
 use atomos_modulekit::download::Pin;
 use atomos_output::{Output, Route, Summary};
 
 use crate::build::{Afterwards, Made};
+use crate::command_line::arguments::Pins;
+use crate::program::{Inputs, Wanted, Where};
 use crate::reading::Place;
-use crate::{Inputs, Wanted, Where};
 
 /// What `atomos lock update` exits with when the lock list is as it was:
 /// distinct from a success, which says it changed and there is something to
@@ -87,7 +87,7 @@ pub(crate) fn locking(taking: Option<&Taking>, image: &str) -> Option<Locking> {
 /// Where a project keeps its lock list: beside its file, by its name,
 /// `atomos.project.lock`.
 pub(crate) fn kept_beside(project: &Path) -> PathBuf {
-    crate::beside(project, "lock")
+    crate::program::beside(project, "lock")
 }
 
 /// The lock list at `path`, read; none where there is no file.
@@ -423,7 +423,7 @@ fn raise(
     if places.len() > 1 {
         crate::derived::for_the_project(&places, &asking, output)?;
     }
-    let root = crate::cache_root(cache.as_ref())?;
+    let root = crate::program::cache_root(cache.as_ref())?;
     let images = images_of(&root, &project, &places)?;
     let raised = raised(&places, |place, lock| {
         // The images into the cache, a directory each machine's file names:
@@ -1092,8 +1092,8 @@ mod tests {
         let leaving = |left: Option<Lock>| {
             let seen = &seen;
             move |place: &Place,
-                  asked: &crate::Where<'_>,
-                  inputs: crate::Inputs<'_>,
+                  asked: &crate::program::Where<'_>,
+                  inputs: crate::program::Inputs<'_>,
                   _: &crate::vault::Asking| {
                 seen.borrow_mut().push((
                     place.file().to_path_buf(),

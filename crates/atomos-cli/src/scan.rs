@@ -28,7 +28,6 @@ use atomos_cache::collection::Policy;
 use atomos_cache::lease::Lease;
 use atomos_cache::roots::{Anchor, Registration};
 use atomos_cache::usage::Usage;
-use atomos_cli::arguments::ScanArguments;
 use atomos_config::warnings::{self, Warning};
 use atomos_output::{Output, Summary};
 use atomos_scan::feeds::{Addresses, Kept};
@@ -37,6 +36,8 @@ use atomos_scan::finding::{Affected, Maintenance, Status, Vulnerability};
 use atomos_scan::report::{self, Image, Report};
 use atomos_scan::scanning::{self, Scanned};
 use atomos_scan::verdict::{self, Verdict};
+
+use crate::command_line::arguments::ScanArguments;
 
 /// What `atomos scan` exits with when a finding holds an image back: what
 /// is wrong with the subject -- the code roadmap M3.42 gives every command
@@ -58,7 +59,7 @@ pub(crate) const INCOMPLETE: u8 = 3;
 /// cannot be fetched, is not kept or does not read.
 pub(crate) fn command(arguments: &ScanArguments, output: &Output) -> Result<ExitCode> {
     let taking = taking(arguments.feeds.as_deref())?;
-    let root = crate::cache_root(arguments.cache.as_ref())?;
+    let root = crate::program::cache_root(arguments.cache.as_ref())?;
     let cap = crate::cache::operator_cap(arguments.cache_size)?;
     // Held while the feeds are taken, as a build holds what it uses.
     let anchor = anchored(arguments.feeds.as_deref());

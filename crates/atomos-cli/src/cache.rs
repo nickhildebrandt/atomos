@@ -14,9 +14,10 @@ use anyhow::{Context, Result, bail};
 use atomos_cache::collection::{Amount, Bound, Collected, Policy, RootStanding, Survey};
 use atomos_cache::roots::{Anchor, Identity, Registration, Root, Roots};
 use atomos_cache::usage::Reference;
-use atomos_cli::arguments::{Kept, a_cache_size};
 use atomos_engine::store::Cache;
 use atomos_output::{Output, Summary, size};
+
+use crate::command_line::arguments::{Kept, a_cache_size};
 
 /// The variable a build machine's operator caps the cache with, where the
 /// flag does not (Q-213).
@@ -59,7 +60,7 @@ pub(crate) fn command(what: &Kept, output: &Output) -> Result<()> {
 
 /// The cache `--cache` names, or the user's, where a build may use it.
 fn suited(cache: Option<&PathBuf>) -> Result<PathBuf> {
-    let root = crate::cache_root(cache)?;
+    let root = crate::program::cache_root(cache)?;
     std::fs::create_dir_all(&root).with_context(|| format!("creating {}", root.display()))?;
     atomos_cache::suited(&root)?;
     Ok(root)
