@@ -306,7 +306,10 @@ pub(crate) fn nothing_of_it_is_an_x_server(at: &Path) {
         .iter()
         .filter_map(|package| package["name"].as_str())
         .collect();
-    assert!(installed.contains(&"weston"), "the kiosk is in it");
+    assert!(
+        installed.contains(&"libinput10") && !installed.contains(&"weston"),
+        "the kiosk's compositor's, and no Weston (M22.15): {installed:?}"
+    );
     let servers: Vec<&&str> = installed
         .iter()
         .filter(|name| X_SERVERS.contains(name))

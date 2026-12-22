@@ -6,17 +6,60 @@ One thing on the machine's screen, as one account, and nothing else
 ([Q-109, Q-113](../QUESTIONS.md#settled)) — in three dimensions that combine
 freely:
 
-- **A page**: **Weston**, in its kiosk shell, runs from a unit of atomos's as the
-  account, in a login session on the first console; in it **Chromium**, in kiosk
-  mode, shows the page — and goes nowhere but the page's origin and what
-  `allow` lists, and not to what `deny` lists. **Or an application**: Weston again, with the command in it
+- **A page**: **the atomos Desktop's compositor**, in its kiosk profile, runs
+  from a unit of atomos's as a service account of its own, in a login session
+  on the first console; beside it, in a unit of its own and as the account,
+  **Chromium**, in kiosk mode, shows the page — and goes nowhere but the
+  page's origin and what `allow` lists, and not to what `deny` lists. **Or an
+  application**: the compositor again, with the command in the second unit
   instead of the browser; or, on `display: text`, the command alone on the
-  first console, drawing in text. Weston starts what it shows itself and stops
-  when it does, so a program that exits is a unit systemd starts again rather
-  than an empty screen.
-- **As a declared service account**, and never as root (Q-226): what a kiosk
-  shows, and whoever gets at it through the screen, would have the whole
-  machine.
+  first console, drawing in text, in the one unit.
+- **The compositor alone, and one program in it** (M22.15; the owner,
+  2026-12-22): no shell, no dock, top bar, notification or overview, and no
+  app of the desktop's. The image carries the compositor and what it runs
+  on, the program and what it runs on, and nothing else of the desktop. The
+  compositor serves **one socket and one client**: `wayland-0` in the
+  kiosk's runtime directory, which only the compositor's account and its
+  group -- the program's unit -- reach, and a second client is refused
+  while the program is connected -- nothing else on the machine can put a
+  window on the screen. Its windows are **full screen on
+  the output and undecorated**, and stay so.
+- **The program in a unit of its own**, `atomos-kiosk-program.service`,
+  bound to the compositor's and started by it once it serves: the
+  compositor starts no program ([CONTRIBUTING §3](../../CONTRIBUTING.md)),
+  and the program holds none of the compositor's devices -- no console, no
+  card's primary node, no input; the render node alone, with a graphics
+  driver.
+- **Each program its own account** (least privilege per program, §12b; the
+  coordinator, 2026-12-22): the compositor runs as `atomos-kiosk-screen`,
+  a service account the module makes and no configuration declares; the
+  program as the block's account, a member of the compositor's account's
+  group -- its one way to the socket -- and the first of a PID namespace of
+  its own (`PrivatePIDs=yes`): it sees no process but its own, and has
+  neither a number nor the right to signal the compositor. The login
+  session is the compositor's, which logind lets its own account alone end:
+  the program cannot end it either.
+- **Started again whatever ended it**: the program's unit starts it again a
+  second after it ends, each wait longer up to ten seconds, never given up
+  (`Restart=always`, `RestartSteps=`, `StartLimitIntervalSec=0`), and systemd
+  says so in the journal. Ten seconds at the longest, because systemd counts a
+  unit's restarts for as long as it is not stopped, never from its last stable
+  run (measured 2026-12-22 on systemd 257.13): a kiosk that has ended four
+  times in its life waits the longest at every later end. Meanwhile the
+  compositor keeps the screen, says that the program left and that it
+  connected again, and the screen is not set up anew. The compositor's unit is
+  started again the same way, and the program's with it -- and by **systemd's
+  watchdog** too: the compositor's loop says it is alive every five seconds
+  (`WATCHDOG=1`), and one silent for ten (`WatchdogSec=10s`), stopped by a
+  signal or caught in a loop, is killed and started again. A program on the
+  console is started again by its unit the same way.
+- **No way out by keys**: every key reaches the program — no switch of the
+  console, no window switcher, no overview, no closing shortcut, no logout —
+  but the administrator's chord, where `administrator_key` names one, which
+  switches to the second console and its login prompt.
+- **The program as a declared service account**, and never as root
+  (Q-226): what a kiosk shows, and whoever gets at it through the screen,
+  would have the whole machine.
 - **Waiting for what it shows**: the network, and the service on the machine
   that serves the page, when the block names one.
 
@@ -26,11 +69,23 @@ not written into the block a second time
 ([a block may require what another declares](../../CONTRIBUTING.md#a-block-may-require-what-another-declares)).
 Which graphics stack draws it is `hardware`'s to say. On Wayland, always: nothing
 atomos ships brings an X server
-([§12c](../../CONTRIBUTING.md#the-display-server-is-not-ours-to-decide)), which
-is the reason it is Weston rather than `cage` (Q-109); an application shown in
-it speaks Wayland. No unit Debian ships is changed, and no shipped file touched:
-the unit, the PAM service, Weston's configuration and Chromium's policy are
-atomos's own (§12a).
+([§12c](../../CONTRIBUTING.md#the-display-server-is-not-ours-to-decide)); an
+application shown in it speaks Wayland. Weston, the kiosk's compositor until
+M22.15, left every image with it: the kiosk is the atomos Desktop's
+compositor in its kiosk profile, as the desktop's session is in its desktop
+one. No unit Debian ships is changed, and no shipped file touched: the unit,
+the PAM service and Chromium's policy are atomos's own (§12a).
+
+**Its own unit, and never a desktop's** (the owner, 2026-12-22). The kiosk
+logs its account in at boot with no password, from a unit of its own,
+strictly apart from the desktop's session, the login daemon and the
+greeter ([login](../desktop/login.md#recovery-and-the-kiosk)): no PAM
+conversation and nothing a passer-by could type into. A machine with a
+session for people never carries it, held three times: the check of the
+file refuses a `kiosk` beside a `desktop`; the build's audit refuses an image
+whose kiosk unit stands beside any other unit that opens a login session on
+a console (`the_kiosk_logs_in_alone`); and a desktop's machine claims that
+systemd knows no kiosk unit (`desktop:no-kiosk`).
 
 ## Parameters
 
@@ -40,7 +95,9 @@ atomos's own (§12a).
 | `kiosk.allow` | list of entries | none | no | Where the page may go besides its own origin. An entry is a scheme, a host — with `*.` before it for the host and every name under it — a port if not the scheme's, and the start of a path: `https://cdn.example.com`, `https://*.example.com`, `https://example.com/docs/`. Only with `url` |
 | `kiosk.deny` | list of entries | none | no | Where it may not go, though `allow` or its own origin would let it: the same form, `https://intranet.example.com/admin/`. The entry that says the most about an address decides it ([below](#where-the-page-may-go)). Only with `url` |
 | `kiosk.command` | list of words | — | this or `url` | An application: its program by its absolute path, then its arguments, run as written — no shell, no `PATH` lookup. Installed with `packages`, put there with `files`. A word with a control character is refused, and so is a program whose path ends in a backslash: the unit's description names it, and systemd would join the next line onto that one |
-| `kiosk.display` | `graphical` or `text` | `graphical` | no | What it is shown on: a graphical screen, Weston's kiosk shell, or text alone on the first console with no display server, for a command that draws in text. A page needs a graphical screen. A graphical one is refused where the project takes nothing proprietary (`proprietary: false`, Q-521): Debian links Weston's library with FFmpeg through its VNC backend, and builds Chromium with H.264 and AAC |
+| `kiosk.display` | `graphical` or `text` | `graphical` | no | What it is shown on: a graphical screen, the atomos Desktop's compositor in its kiosk profile, or text alone on the first console with no display server, for a command that draws in text. A page needs a graphical screen, and is refused where the project takes nothing proprietary (`proprietary: false`, Q-521): Debian builds Chromium with H.264 and AAC. An application on a graphical screen is not: the compositor links no codec |
+| `kiosk.administrator_key` | key chord | — | no | The one chord that leads out of a graphical kiosk: it switches to the second console, where the machine's login prompt is, for an administrator. Two or more of `Ctrl`, `Alt`, `Shift` and `Super`, in that order, and a function key from `F1` to `F12`, joined by `+`: `Ctrl+Alt+F12`. A function key because it is the same key on every layout, and two modifiers so that nothing typed into the program is the chord by accident. Absent, no key leads out. Refused on `display: text` |
+| `kiosk.blank_after` | duration | — | no | How long the screen stays lit with nobody touching the machine, from `1s` to `24h`: `10min`. Then the compositor turns the output off; the first key, button or motion turns it on again and reaches nothing, so a touch that wakes the screen presses nothing on it. Absent, the screen never blanks. Refused on `display: text`. Whether the machine itself sleeps is [`sleep`](sleep.md)'s |
 | `kiosk.user` | account name | — | always | The account the kiosk runs as. **A requirement**: it has to be declared under `users`, and as a service account (`service: true`) — the kiosk is shown to whoever walks past, so the account it runs as has no password, shell, home or key that would let somebody in as it. Refused otherwise, at this field, naming the service accounts there are |
 
 Absent, the machine shows nothing of its own accord.
@@ -49,21 +106,29 @@ What it takes from elsewhere, and what it decides from that:
 
 | Read from | What it decides |
 | --- | --- |
-| `keyboard` | Weston's layout (`keymap_layout`), on a `pc105` |
+| `keyboard` | The compositor's keymap, read from `/etc/default/keyboard`, where the keyboard module writes it |
 | `locale` | The language Chromium speaks, which every service starts with. Chromium's other languages, `chromium-l10n`, are installed with it whatever the locale (the owner, 2026-12-20): a page may ask for its own |
-| `hardware` | Whether the unit may open the graphics card's render node: only when a graphics category is named, and only on Weston. Without one, Weston and Chromium draw with Mesa's software renderer |
+| `hardware` | Whether the program may open the graphics card's render node, bound into its `/dev`: only when a graphics category is named, and only on a graphical display. The compositor draws on the card logind hands it either way. Without a category, Mesa draws in software: an application's kiosk, under `MemoryDenyWriteExecute`, with softpipe (`GALLIUM_DRIVER=softpipe`), as the desktop's session does; a page's, whose browser is excepted from it, with Mesa's own choice |
 
 ## Prerequisites
 
-[`apt`](apt.md) installs `weston` for a kiosk on Weston, and `chromium` — always with `chromium-l10n` — for a
-page, all without their recommendations, which is what keeps `xwayland` out.
+[`apt`](apt.md) installs what the compositor runs on for a graphical kiosk —
+`libinput10`, GBM, EGL, GLES, `libxkbcommon0`, Mesa's drivers and
+`xkb-data` (`atomos_modules::desktop::COMPOSITOR_PACKAGES`), and nothing else
+of the desktop's — and `chromium`, always with `chromium-l10n`, for a page,
+all without their recommendations, which is what keeps `xwayland` out. The
+compositor itself, `/usr/lib/atomos/atomos-compositor`, is laid by the build
+from the atomos Desktop's bundle, the one part of it a kiosk's image carries
+(`atomos_config::schema::desktop::carried`): a working copy hands it with
+`--desktop`, a release finds it beside `atomos`.
 What opens its session in logind, `libpam-systemd`, every image has: the
 [`memory`](memory.md) module installs it for every login, and the kiosk runs
 after it.
-The application a `command` runs is the configuration's to install. [`system-file`](system-file.md) writes Weston's
-configuration, the PAM service and Chromium's policy;
-[`systemd-unit`](systemd-unit.md) writes the unit. The account is
-[`users`](users.md)'.
+The application a `command` runs is the configuration's to install.
+[`system-file`](system-file.md) writes the PAM service and Chromium's
+policy; [`systemd-unit`](systemd-unit.md) writes the units. The program's
+account is [`users`](users.md)'; the compositor's, `atomos-kiosk-screen`,
+the kiosk module makes with [`account`](account.md)'s helper.
 
 ## Declared ports
 
@@ -94,20 +159,27 @@ The session:
 - **On the first console**, whose getty makes way. logind hands a session the
   screen only while its console is the one in front, and nothing would switch
   to another.
-- **The screen and the input are logind's to hand over.** The unit's device
-  policy is closed: the console is the one device it opens itself, and the
-  graphics card's render node the one more when `hardware` names a card. **On
-  the unit, and not on the session:** logind moves the session's processes
-  into a scope of its own, which the unit's cgroup — and with it the device
-  policy — does not reach, while everything systemd sets when it starts a
-  process (namespaces, the system call filter, capabilities) goes with them
+- **The screen and the input are logind's to hand over.** The session's unit
+  — the compositor's — has a closed device policy, and the console is the
+  one device it opens itself. **On the unit, and not on the session:**
+  logind moves the session's processes into a scope of its own, which the
+  unit's cgroup — and with it the device policy — does not reach, while
+  everything systemd sets when it starts a process (namespaces, the system
+  call filter, capabilities) goes with them
   ([measurement 0042](../measurements/0042-kiosk.md), Q-154).
 - **So a `/dev` of its own** holds what it may open, in the mount namespace
   the session's processes keep (Q-154): `PrivateDevices=yes` — the pseudo
-  devices and nothing else — with the console bound in, and for a kiosk that
-  draws `/dev/dri` and `/dev/input`, whose nodes Weston names to logind by
-  their numbers to be handed them. Not the machine's disks, its memory, its
-  kernel log or anything else plugged in.
+  devices and nothing else — with the console bound in. No keyboard, mouse or
+  graphics card: the
+  compositor reads each device's numbers from `/sys` and takes the device
+  from logind by them, so the one descriptor it holds is the one logind
+  hands over and takes back. Not the machine's disks, its memory, its kernel
+  log or anything else plugged in.
+- **The program's unit keeps its control group**, no session taking its
+  processes to logind's scope, so its closed device policy holds them: no
+  device at all, and the card's render node where `hardware` names a card —
+  what the program draws with on the card — never the card's primary node,
+  the console or the input.
 - **What it keeps is in memory of its own**: its state directory,
   `/var/lib/atomos-kiosk` — the browser's profile and cache, its `HOME` — is a
   tmpfs of a tenth of the memory, mounted at boot before the kiosk starts
@@ -120,14 +192,19 @@ The session:
   passer-by left in the browser — a session, a cookie, what a form
   remembered — outlives it. What the page needs, it fetches from its origin
   again.
-- **Its own runtime directory**, `/run/atomos-kiosk`, mode 0700, made by systemd
-  before the confinement exists. The one logind makes under `/run/user` comes
-  after it and is not there inside it.
-- **Local and netlink sockets** whatever else it reaches: Weston's clients talk
-  to it locally, and udev says over netlink that a screen or a keyboard came or
-  went.
-- **No password.** The PAM service checks the account as `login` does and
-  registers the session with logind; systemd opens it, and nobody types into it.
+- **Its own runtime directory**, `/run/atomos-kiosk`, mode 0750, its
+  group's to enter, made by systemd before the confinement exists; in it
+  the socket, mode 0660, which the compositor opens to its group --
+  `connect(2)` asks write permission on it -- while everything else it
+  makes stays its own (`UMask=0077`). The one logind makes under
+  `/run/user` comes after it and is not there inside it.
+- **The compositor reaches no network**: local and netlink sockets in the
+  machine's network namespace alone -- the program talks to it over its
+  socket, and udev says over netlink that a screen or a keyboard came or
+  went. The program's unit reaches the network, which a page is shown from.
+- **No password.** The PAM service checks the compositor's account as
+  `login` does and registers the session with logind; systemd opens it, and
+  nobody types into it.
 - **The account's service manager runs beside it**, because logind starts one
   for every session that can hold the screen; nothing is installed to run in
   it, and it is named among the services that run as shipped
@@ -156,8 +233,19 @@ its command line:
 - **No questions**: no first-run page, no default-browser check, no error
   dialogs, and no keyring.
 
-Weston: its kiosk shell, **its X support off** (`xwayland=false`), a screen
-that never blanks or locks, and no requirement that a keyboard be plugged in.
+The compositor, in its kiosk profile (`atomos-compositor --kiosk`, [the
+port's notes](../desktop/ports/compositor.md)): no X support at all, no shell
+and no program started, one socket served, `wayland-0` in the kiosk's runtime
+directory, to one client at a time, a screen that never locks and blanks only
+after `blank_after`, no keyboard required, and `READY=1` told to systemd once
+it serves the screen and its socket (`Type=notify`), which starts the
+program's unit. It says `the kiosk's program connected`, `the kiosk's program
+left; waiting for it to connect again`, `refused a second client of the
+kiosk, while one is connected`, and `the kiosk's program showed its first
+frame, N ms after it connected` the first time each connection shows on the
+screen: what the time from power-on to the program is measured by. From its
+loop it tells systemd it is alive every half of `WATCHDOG_USEC`, so that a
+loop that stands still falls silent and is started again.
 
 ### Where the page may go
 
@@ -292,34 +380,57 @@ in-memory image with a stand-in for the sandbox:
 | Assertion | Why it is there |
 | --- | --- |
 | A machine without a `kiosk` block has none of the kiosk's files and installs none of its packages | Absent means nothing |
-| `weston`, `chromium`, `chromium-l10n` and — the memory module's — `libpam-systemd` are installed, for `de_DE`, `en_GB`, `en_US` and the default alike, and nothing that is an X server | Chromium's languages on every kiosk (the owner, 2026-12-20) |
-| Weston's configuration is the kiosk shell, without X, never idle, not waiting for input, telling systemd when it is up, on the machine's keyboard — `us` when none is written | The keyboard is the machine's |
+| What the compositor runs on, `chromium`, `chromium-l10n` and — the memory module's — `libpam-systemd` are installed, for `de_DE`, `en_GB`, `en_US` and the default alike, and nothing that is an X server or Weston | Chromium's languages on every kiosk (the owner, 2026-12-20); Weston left (M22.15) |
+| An application's kiosk installs every package the compositor runs on and none of the desktop's own — no toolkit, theme, sound or app library | The compositor alone, no shell, no app (the owner, 2026-12-22) |
 | The PAM service registers the session with logind and asks for no password | Nobody types into it |
 | The policy is JSON, with no comment on top, and takes away developer tools, downloads, the password manager, extensions, safe-browsing lookups, metrics, the camera, every device chooser, Cast, the way past a certificate warning and component updates | What a kiosk has no use for |
-| The unit starts Weston through its own runtime directory and the browser in it — not Debian's wrapper, and without the time from Google — as the account, in a session on the first console, with the browser's case, a closed device policy, the page last; the render node only with a graphics driver; never `--no-sandbox` | The unit is the kiosk |
+| The kiosk's unit starts the compositor through its own runtime directory with `--kiosk` and nothing after it, as `atomos-kiosk-screen` and never the program's account, in a session on the first console, `notify`, watched for ten seconds, started again whatever ended it with a backoff and no start limit, its runtime directory its group's to enter and its umask the baseline's, Mesa's interpreting renderer, wanting the program's unit; no input device, card or render node bound in, even with a graphics driver, no network, nothing of the browser's or of the program's state, no PID namespace of its own, no administrator's key and no blanking unless written | The compositor has the screen and starts nothing |
+| A graphical kiosk makes the compositor's account, a service account with no home and no shell, and its group; the program's unit runs as the block's account in that group. A kiosk on the console makes none | Least privilege per program (§12b) |
+| The program's unit starts the browser — not Debian's wrapper, and without the time from Google — as the account, in the compositor's account's group, the first of a PID namespace of its own, bound to the compositor's unit and after it, told the compositor's socket, `simple`, started again with the same backoff and no start limit, with the browser's case, the page last; no session, console, input or card, no runtime directory of its own, the render node granted under the closed device policy only with a graphics driver, never the card's primary node, no `/dev` of its own taken away and handed back; never `--no-sandbox`, no `GALLIUM_DRIVER` | The program apart from the compositor |
+| The administrator's key and the blanking reach the compositor's command line as written, the duration in seconds, and each is an input of the step, so that a change of either is a change of the plan | What leads out, and how long the screen is lit |
 | A step without its inputs is refused | Nothing is guessed |
 | The policy refuses every address but the page's origin, as this host and not its subdomains, and the allowed ones, lowered | Where a page may go (Q-113) |
-| An application on Weston runs in it as the account, with none of a browser's exceptions, no policy, no `chromium` installed | Any application |
-| An application on the console is the command alone, `simple`, its output the console's, a `tty` session, no `weston` installed | With or without a display |
+| An application in the compositor runs in the program's unit as the account, told the compositor's socket, with none of a browser's exceptions, Mesa's software renderer the interpreting one, no policy, no `chromium` installed | Any application |
+| An application on the console is the command alone, `simple`, its output the console's, a `tty` session, started again with the same backoff, no compositor installed and no unit beside it | With or without a display |
 | An application on the console whose program `packages` brings hands the package facility no name of its own, none empty, and its step says each file it writes; and, planned and run whatever the locale, the display, the page and the configuration's own packages, every dpkg hand-over is exactly one step's declaration, the kiosk's among them (a property test) | The step runs no dpkg where it installs nothing (stage 3, 2026-12-13); a run installs what its step declared (`apt::Request::declared`) |
 
 The unit writer's own tests (`crates/atomos-modules/tests/systemd.rs`) hold the
 browser's case to its three differences and one system call, with every other
-directive where it was, and the session to its console, its device and its
-socket families; a session that cannot be said — a dynamic user, a PAM name
-that is not one, a console that is not one — is refused.
+directive where it was, the session to its console, its device and its
+socket families, and a restart that persists to its waits and no start
+limit; a session that cannot be said — a dynamic user, a PAM name that is not
+one, a console that is not one — is refused. A session whose group connects to
+its socket says `RuntimeDirectoryMode=0750` once, and never for a user of the
+moment; a unit asked for its own processes says `PrivatePIDs=yes`, once for
+root, and nothing where it is not asked. The engine's audit test
+(`crates/atomos-engine/tests/audit.rs`) refuses the kiosk's unit beside a
+desktop's session or any other unit that opens a session on a console, and
+passes it beside the account's service manager and a getty. The compositor's
+own tests (`crates/atomos-compositor/tests`) hold the kiosk profile itself: one
+socket, one client at a time and a second refused, full screen, the keys, the
+administrator's chord, the blanking, the program leaving and connecting again,
+the socket opened to its group alone (mode 0660), and `WATCHDOG=1` every half
+of the watchdog's time, never as late as the whole. The chord's grammar and
+the blanking's longest time are `atomos-kiosk-options`'s alone, read by the
+configuration and by the compositor's command line alike; its tests and its
+fuzz target, `read_key_chord`, hold that a chord written reads back as itself
+and nothing else is read.
 
 **Derived claims**, asked on the running machine:
 
 | Claim | Level | What is asked |
 | --- | --- | --- |
-| `kiosk:running` | L3 | `systemctl show --property=ActiveState atomos-kiosk.service` says `ActiveState=active`: with Weston telling systemd itself, the compositor has the screen |
+| `kiosk:running` | L3 | `systemctl show --property=ActiveState atomos-kiosk.service` says `ActiveState=active`: with the compositor telling systemd itself, it has the screen |
 | `kiosk:shows` | L3 | A process of the account's, started as `chromium` with the page's address among its words — or as the command's program — the process, not the unit file. Split at spaces as well as at NULs, because Chromium writes its command line back as one string; not matched by the process's name, which Chromium changes to its main thread's |
-| `kiosk:as` | L3 | `systemctl show --property=User` names the account |
-| `kiosk:display` | L3 | On Weston: a `weston` of the account's runs. On the console: the program's process has `/dev/tty1` as its standard input |
+| `kiosk:as` | L3 | `systemctl show --property=User` names each unit's account: on a graphical display `atomos-kiosk-screen` for the kiosk's unit, the compositor's, and the block's account for the program's; on the console the block's account for the one unit |
+| `kiosk:display` | L3 | On a graphical display: an `atomos-compositor` of `atomos-kiosk-screen`'s runs, with `--kiosk` among its words. On the console: the program's process, the account's, has `/dev/tty1` as its standard input |
+| `kiosk:apart` | L3 | On a graphical display: the program's unit's main process is the account's, its parent is the service manager, not the compositor, which starts nothing; it is in a PID namespace other than PID 1's, number 1 there; and `atomos-kiosk-screen`'s group is among its groups. Broken by stopping the program's unit |
+| `kiosk:watched` | L3 | On a graphical display: `systemctl show --property=WatchdogUSec atomos-kiosk.service` says `10s`, so a compositor whose loop falls silent is killed and started again. Broken by a drop-in with `WatchdogSec=0` |
+| `kiosk:administrator-key` | L3 | Where `administrator_key` is written: the compositor, `atomos-kiosk-screen`'s, has the chord right after `--administrator-key` on its command line. Broken by stopping the kiosk |
+| `kiosk:blank-after` | L3 | Where `blank_after` is written: the compositor has the seconds right after `--blank-after`. Broken by stopping the kiosk |
 | `kiosk:kept` | L3 | `/var/lib/atomos-kiosk` is on a tmpfs of nine or ten percent of `MemTotal`, as the kernel answers for the file system the directory is on | What the kiosk keeps is bounded, and its own. Broken by remounting it at the size of the writable layer, 80 %, and mended at 10 % |
-| `kiosk:devices` | L3 | Inside the kiosk's own mount namespace, by `nsenter`: no block device, no `/dev/mem`, no `/dev/kmsg`; the console there, and for one that draws `/dev/input` | What its processes can open, as they see it. Broken by a drop-in with `PrivateDevices=no` and a restart |
-| `kiosk:hardened` | L2 | `systemctl show` for every property of the baseline, compared whole: for a page the browser's three differences, for an application none, and nothing else moved |
+| `kiosk:devices` | L3 | Inside the session's own mount namespace, by `nsenter`: no block device, no `/dev/mem`, no `/dev/kmsg`; the console there, and for one that draws no `/dev/input` and no `/dev/dri/card0` either, which logind hands the compositor; and the program's unit beside it under a closed device policy whose grants, as systemd shows them, are exactly the clock's read-only one the baseline implies (`char-rtc r`, for `ProtectClock=`) and the render node of a card the hardware names, nothing else | What its processes can open, as they see it. Broken by a drop-in with `PrivateDevices=no` and a restart |
+| `kiosk:hardened` | L2 | `systemctl show` for every property of the baseline, compared whole, for each unit: the compositor's as the baseline is, the program's with a browser's three differences for a page and none for an application, and nothing else moved |
 
 The `kiosk:shows` script is run in the config crate's tests against a real
 process called `chromium` of the test's own account, with an address that holds
@@ -352,23 +463,145 @@ a TPM (`swtpm`), a screen -- and reads the screen with QEMU's `screendump`:
   the test types `thisisunsafe` at it; `Alt`+`Left` goes back.
 
 The same test reads the build's record of every installed package and finds no
-X server in it.
+X server and no Weston in it, and the compositor's packages.
+
+`a_kiosk_shows_its_one_program_full_screen_and_lets_nobody_out` builds the
+minimal image — a kiosk of `foot`, a terminal that speaks Wayland alone, told
+a background colour nothing else on the screen has, running a command that
+prints nothing, with `administrator_key: Ctrl+Alt+F12` and `blank_after:
+1min` — starts it from its disk the same way, and holds:
+
+- **the program, full screen, alone**: the screen is the program's colour at
+  every corner but the cursor's and over 99 % of it; the compositor runs with
+  `--kiosk` last and no `--shell` and no program, no process of the shell's
+  or the notifications' runs, the one Wayland socket is the compositor's,
+  `/run/atomos-kiosk/wayland-0`, and a second client on it -- root's `foot`
+  -- is refused and the compositor says so, the program unchanged; the
+  program is the main process of its own unit and the service manager's
+  child; every claim the machine makes held, `kiosk:apart`,
+  `kiosk:watched`, `kiosk:administrator-key` and `kiosk:blank-after` among
+  them;
+- **no key leads out**: `Ctrl+Alt+F2`, `Ctrl+Alt+F3`, `Alt+Tab`,
+  `Alt+Escape`, `Super`, `Alt+F4`, `Ctrl+Alt+Backspace` and
+  `Ctrl+Alt+Delete`, each pressed: the first console still in front, the same
+  compositor and program, the program still filling the screen;
+- **the administrator's key does**: `Ctrl+Alt+F12` puts the second console in
+  front; `Ctrl+Alt+F1` there puts the kiosk back, the same compositor and
+  program, filling the screen again;
+- **a program killed comes back**: `kill -KILL` of the program, and a new one
+  runs beside the same compositor; the program's unit says `Scheduled
+  restart job` and the compositor `the kiosk's program left` in the journal,
+  and the program fills the screen again;
+- **the program cannot reach the compositor**: the compositor's process is
+  `atomos-kiosk-screen`'s, the program's the account's and number 1 in its
+  own PID namespace; with the program's credentials -- its account, its
+  group and the compositor's -- `kill -STOP` of the compositor is refused
+  from the program's own namespaces (`No such process`) and from the
+  machine's (`Operation not permitted`), and so is logind's
+  `TerminateSession` of the compositor's session; the compositor still runs,
+  its session is not closing, and the kiosk is the same;
+- **a compositor killed comes back**: `kill -KILL` of the compositor, and a
+  new compositor and a new program run within the backoff's longest wait
+  and fill the screen; the kiosk's unit says `Scheduled restart job`;
+- **a compositor stopped comes back**: `kill -STOP` of the compositor, by
+  root, and systemd says `Watchdog timeout`, kills it and starts it again
+  with a new program, filling the screen;
+- **the screen blanks, and wakes**: left alone, the screen goes dark no
+  sooner than its minute; `Shift` lights it again with the same compositor
+  and program on it. Every check before it presses `Shift` first, which the
+  compositor swallows when it wakes the screen, so that no chord of the
+  test is spent waking it;
+- **how long it took**: the time from the kernel's start to the compositor's
+  line that the program showed its first frame, and from power-on -- the
+  moment QEMU was started, as the desktop's test counts it -- printed;
+  and the size of every file the build wrote and how many packages its
+  record lists, printed for the comparison with the desktop's image
+  ([measurement](#measured)).
+
+## Measured
+
+Measured 2026-12-22 (block desktopkiosk, and its first fix round) by the
+two acceptance tests, each image built and booted in QEMU on an Azure build
+VM with emulated VGA and Mesa's software renderer. The times of the last
+three rows were taken on one VM, atomos-build3, one test after the other,
+power-on counted alike in both: from the moment QEMU was started. A time is
+an order of magnitude, not a benchmark.
+
+| | Kiosk of one program (`foot`) | Desktop machine (`ada`'s session) |
+| --- | --- | --- |
+| Packages installed (the image's record) | 262 | 431 |
+| Root file system, `image.root.raw` | 303,280,128 bytes (289 MiB) | 499,580,928 bytes (476 MiB) |
+| Its verity tree | 4,816,896 bytes | 7,925,760 bytes |
+| Kernel start to the compositor serving (its journal line's stamp) | — | 8.5 s and 6.8 s (two boots) |
+| Kernel start to the first app's frame (the kiosk compositor's journal line's stamp) | 8.2 s, 8.8 s and 10.2 s (three boots) | — |
+| Power-on to the first app's frame | 11.5 s, 12.0 s and 13.6 s (the same boots; the compositor's line read off the console) | 16.6 s and 13.2 s (the same boots; the first app's window read off the screen) |
+
+The kiosk carries two fifths fewer packages and a root two fifths smaller
+than the desktop: no shell, no app, no toolkit, theme, sound or app library
+— the compositor, what it runs on, and the program. From power-on to the
+first app on the screen it was up to five seconds sooner on the same VM,
+and with the desktop's quicker boot as good as level: one VM's boots spread
+as widely as the two images differ.
+The two are read differently, as each test can: the kiosk's compositor says
+when the program's first frame was shown, a line the desktop's has no
+counterpart of, so the desktop's first app is read from the screen, every
+quarter of a second from when the compositor says it serves (so that no
+picture slows the start before), once the compositor's background shows and
+a window covers part of it. Earlier single boots on other VMs (atomos-build5,
+atomos-build8, atomos-build12) put the same lines from 8 s to 25 s after
+the kernel's start: the times are the VMs' more than the images'. The UKIs
+are not compared: the kiosk's is an installer's (`target: installation`),
+the desktop's a disk's.
 
 ## Pitfalls
 
 **The first console is the kiosk's.** Its login prompt makes way; a machine
-with a keyboard has the other consoles, which nothing switches to.
+with a keyboard has the other consoles, which nothing switches to but the
+administrator's chord, where one is written.
+
+**One client at a time.** The compositor serves one connection while it
+lasts: a program that connects once and stays connected -- GTK, Qt,
+Chromium, `foot` -- is shown; one that starts a second program wanting a
+display of its own while it is connected itself, finds that one refused.
+That is the point: nothing but the program reaches the screen. A program
+that probes the display, disconnects and connects again is served again.
+
+**The pointer is the program's.** The compositor of a kiosk carries no
+cursor theme of its own (no icon theme is installed): where the program sets
+no cursor, none is shown, which a touch screen wants anyway. GTK, Qt and
+Chromium set their own.
 
 **A page that needs a camera, a microphone, a download, a USB device, a serial
 port, a HID or Bluetooth device, or a Cast screen does not get one.** The
 policy takes them away and there is no field to give them back.
 
 **What was there at boot is what it has** (Q-231). A keyboard, a mouse or a
-screen plugged in later is there — its node appears in `/dev/input` or
-`/dev/dri`, which the kiosk's own `/dev` holds whole — but a kind of device
-that was not there when the kiosk started is not, and nothing restarts the
-kiosk to look again: changed hardware is a reboot. A kiosk that restarted
-whenever something was plugged in would be one a passer-by can make blink.
+screen plugged in later is what logind says it is — the compositor takes
+each device from logind, and its own `/dev` holds none — but a kind of
+device that was not there when the kiosk started is not, and nothing
+restarts the kiosk to look again: changed hardware is a reboot. A kiosk
+that restarted whenever something was plugged in would be one a passer-by
+can make blink.
+
+**The program fills the primary monitor; every other one shows the
+background.** As gnome-kiosk lays its program out, the program's windows
+are full screen on the primary monitor -- the built-in panel, else the
+first connected -- and stay there wherever the monitors go: a monitor
+plugged in later is laid out beside it and shows the background, one
+unplugged takes nothing of the program with it, and the primary replaced
+or gone has the program configured anew to the next primary's size. No
+monitor at all at the compositor's start is a start refused, which the
+unit's backoff repeats until one is plugged. Blanking turns every monitor
+off, and a monitor plugged while they are off stays off with them until
+input wakes them all.
+
+**The program is the first of its own PID namespace**, and so is given no
+signal it has no handler for: its unit's stop reaches it as `SIGTERM` where
+it handles that -- Chromium and `foot` do -- and as `SIGKILL` five seconds
+into the stop where it does not (`TimeoutStopSec=5s`, in place of systemd's
+ninety): the stop stands between the screen and the next program, after a
+compositor that ended. A program that leaves processes of its own
+behind when they end has them reaped by nobody but itself.
 
 **A sound nobody started is not played.** Chromium's rule: no sound until
 somebody has touched the page. A muted video plays.

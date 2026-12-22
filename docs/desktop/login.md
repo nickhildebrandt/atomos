@@ -90,7 +90,7 @@ of which class, opened through which PAM service, and which process opened
 it. A unit with `PAMName=` does not keep its processes: `pam_systemd`
 moves its main process into the session's scope, `session-<id>.scope`,
 and everything it starts is born there. The DQ-3 spike proved it on a
-booted kiosk: weston, the unit's main process, is the session's leader,
+booted kiosk: its compositor, the unit's main process, is the session's leader,
 its whole tree is in the scope and none is in the unit's own group. The
 scope is not delegated, so no process of the session can make a group of
 its own below it, and roles cannot be told apart by their groups.
@@ -296,8 +296,14 @@ greeter's unit is ordered after it.
   Whether recovery keeps another way in is the owner's call, open; until
   then an administrator reaches such a machine over SSH by key (Q-178).
 - **The kiosk** logs in automatically, with no password: its session unit
-  starts at boot. Whether that start goes through the daemon (M22.15's
-  wording) or stays the kiosk's own unit, as today, is open (below).
+  starts at boot, its own unit, and never through the daemon or the
+  greeter (the owner, 2026-12-22; M22.15's wording, "logged into by the
+  login daemon's kiosk autologin", amended so): no PAM conversation, no
+  greeter, nothing a passer-by can type into. The session is its
+  compositor's, which runs as an account of its own, `atomos-kiosk-screen`;
+  the program it shows runs beside it as the configuration's account and
+  cannot end it. A machine with a session for people never carries it
+  ([`kiosk`](../modules/kiosk.md)).
 
 ## What is built, and what waits
 

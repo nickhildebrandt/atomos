@@ -29,7 +29,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use atomos_config::schema::Config;
-use atomos_config::schema::desktop::{APPS, App, INTERNAL_PROGRAMS, SCHEMAS};
+use atomos_config::schema::desktop::{APPS, App, COMPOSITOR, Carried, INTERNAL_PROGRAMS, SCHEMAS};
 use atomos_modulekit::rootfs::Rootfs;
 
 use crate::build::Error;
@@ -213,22 +213,31 @@ impl Desktop {
     }
 }
 
-/// The desktop written into the image, for a machine with a desktop
-/// session: each program everyone's to run, held to the image's libraries
-/// first (decision 0039), and every other file everyone's to read, all
-/// root's. Nothing for a machine without one; a desktop handed for the one
-/// and missing for the other is the caller's mistake, said.
+/// The desktop written into the image, as much of it as the machine's
+/// screen shows ([`atomos_config::schema::desktop::carried`]): all of it
+/// for a desktop session, the compositor alone for a graphical kiosk --
+/// each program everyone's to run, held to the image's libraries first
+/// (decision 0039), and every other file everyone's to read, all root's;
+/// and for a desktop session the index of its apps' types ([`MIME_CACHE`]).
+/// Nothing for a machine that shows none; a desktop handed for the one and
+/// missing for the other is the caller's mistake, said.
 pub(crate) fn written(
     config: &Config,
     rootfs: &mut Rootfs,
     desktop: Option<&Desktop>,
 ) -> Result<(), Error> {
-    let desktop = match (config.desktop.is_some(), desktop) {
-        (true, Some(desktop)) => desktop,
-        (false, None) => return Ok(()),
-        (session, _) => return Err(Error::Desktop(session)),
+    let carried = atomos_config::schema::desktop::carried(config);
+    let (carried, desktop) = match (carried, desktop) {
+        (Some(carried), Some(desktop)) => (carried, desktop),
+        (None, None) => return Ok(()),
+        (carried, _) => return Err(Error::Desktop(carried.is_some())),
     };
-    for (file, contents) in &desktop.files {
+    let compositor = under(COMPOSITOR);
+    for (file, contents) in desktop
+        .files
+        .iter()
+        .filter(|(file, _)| carried == Carried::Whole || file.as_str() == compositor)
+    {
         let mode = match placed(file) {
             Some(Placed::Program(name)) => {
                 crate::deliver::loadable(rootfs, contents, name)?;
@@ -240,6 +249,12 @@ pub(crate) fn written(
         rootfs
             .write(&format!("/{file}"), contents, mode)
             .map_err(|error| Error::DesktopLaid(Box::new(error)))?;
+    }
+    // The index of the apps' types, for a desktop session's apps: a kiosk
+    // carries no app of the desktop's, and its one program opens nothing
+    // GIO is asked for.
+    if carried != Carried::Whole {
+        return Ok(());
     }
     let cache = mime_cache(rootfs);
     rootfs
@@ -565,15 +580,15 @@ pub(crate) mod tests {
         assert!(matches!(handed, Error::Desktop(false)), "{handed:?}");
         assert_eq!(
             handed.to_string(),
-            "the configuration has no desktop session, and the build was handed the atomos \
+            "the configuration shows no atomos Desktop, and the build was handed the atomos \
              Desktop for it"
         );
         let missing = written(&config, &mut Rootfs::new(), None).expect_err("none handed");
         assert!(matches!(missing, Error::Desktop(true)), "{missing:?}");
         assert_eq!(
             missing.to_string(),
-            "the configuration has a desktop session, and the build was handed no atomos \
-             Desktop for it"
+            "the configuration shows the atomos Desktop, a session or a kiosk in its \
+             compositor, and the build was handed no atomos Desktop for it"
         );
 
         // Where it goes is held by something else: said.
@@ -669,5 +684,57 @@ pub(crate) mod tests {
         ] {
             assert_eq!(entry(refused), Vec::<String>::new(), "{refused}");
         }
+    }
+
+    #[test]
+    fn a_graphical_kiosk_s_image_carries_the_compositor_alone_and_one_on_the_console_nothing() {
+        // The owner, 2026-12-22: a kiosk ships without the apps and without
+        // the shell -- of the desktop, the compositor and nothing else.
+        let directory = tempfile::tempdir().expect("a directory");
+        let program = program();
+        laid(directory.path(), &program);
+        let desktop = Desktop::read(directory.path()).expect("read");
+        let kiosk = |display: &str| {
+            atomos_config::recommended::alone(
+                "lobby.atomos.yaml",
+                "lobby",
+                &format!(
+                    "users:\n  - name: kiosk\n    service: true\nkiosk:\n  user: kiosk\n  \
+                     command: [/usr/bin/foot]\n  display: {display}\n"
+                ),
+            )
+            .expect("assembles")
+        };
+        let mut rootfs = Rootfs::new();
+        written(&kiosk("graphical"), &mut rootfs, Some(&desktop)).expect("written");
+        let laid: Vec<&String> = rootfs
+            .entries()
+            .iter()
+            .filter(|(_, entry)| {
+                matches!(entry.content, atomos_modulekit::rootfs::Content::File(_))
+            })
+            .map(|(path, _)| path)
+            .collect();
+        assert_eq!(laid, [&COMPOSITOR[1..]], "{laid:?}");
+        assert_eq!(rootfs.read(COMPOSITOR), Some(program.as_slice()));
+        assert_eq!(
+            rootfs
+                .entries()
+                .get(&COMPOSITOR[1..])
+                .map(|entry| entry.mode),
+            Some(0o755)
+        );
+        // Without the desktop handed, a graphical kiosk is refused as a
+        // desktop session is; on the console it needs none, and is handed
+        // none.
+        let missing =
+            written(&kiosk("graphical"), &mut Rootfs::new(), None).expect_err("none handed");
+        assert!(matches!(missing, Error::Desktop(true)), "{missing:?}");
+        let mut rootfs = Rootfs::new();
+        written(&kiosk("text"), &mut rootfs, None).expect("nothing");
+        assert!(rootfs.entries().is_empty());
+        let handed =
+            written(&kiosk("text"), &mut Rootfs::new(), Some(&desktop)).expect_err("handed");
+        assert!(matches!(handed, Error::Desktop(false)), "{handed:?}");
     }
 }

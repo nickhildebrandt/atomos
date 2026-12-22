@@ -83,6 +83,16 @@ fn a_kiosk_shows_one_thing_on_what_it_can_be_shown_on() {
             "  url: https://example.com/\n  display: text\n",
             "a web page on a console",
         ),
+        // The administrator's key and the blanking are the compositor's: a
+        // console has none.
+        (
+            "  command: [/usr/bin/htop]\n  display: text\n  administrator_key: Ctrl+Alt+F12\n",
+            "a graphical screen's setting, for a kiosk on the console",
+        ),
+        (
+            "  command: [/usr/bin/htop]\n  display: text\n  blank_after: 10min\n",
+            "a graphical screen's setting, for a kiosk on the console",
+        ),
     ] {
         let refused = expect_contradiction(&kiosk(body));
         assert!(
@@ -92,6 +102,13 @@ fn a_kiosk_shows_one_thing_on_what_it_can_be_shown_on() {
         );
     }
     accepts(&kiosk("  command: [/usr/bin/htop]\n  display: text\n"));
+    accepts(&kiosk(
+        "  command: [/usr/bin/foot]\n  display: graphical\n  administrator_key: \
+         Ctrl+Alt+F12\n  blank_after: 10min\n",
+    ));
+    accepts(&kiosk(
+        "  url: https://example.com/\n  administrator_key: Ctrl+Super+F1\n  blank_after: 1s\n",
+    ));
     accepts(&kiosk(
         "  url: https://example.com/\n  allow: [https://cdn.example.com]\n",
     ));

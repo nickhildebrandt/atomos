@@ -78,7 +78,6 @@ pub(crate) const NULL: DeviceNumber = DeviceNumber { major: 1, minor: 3 };
 #[derive(Debug, Clone)]
 pub(crate) struct Keeping {
     pub(crate) seat: (&'static str, &'static str),
-    pub(crate) terminal: u32,
     pub(crate) refuses_control: bool,
     /// Whether the session is in front when the compositor starts.
     pub(crate) active: bool,
@@ -120,7 +119,6 @@ impl Default for Keeping {
     fn default() -> Self {
         Self {
             seat: ("seat0", SEAT),
-            terminal: 2,
             refuses_control: false,
             active: true,
             floods_before: None,
@@ -594,7 +592,6 @@ fn answer(call: &Message, keeping: &Keeping, active: bool, logged: &Logged) -> M
         (SESSION, "Get") => {
             let value = match arguments[1].as_str() {
                 "Seat" => Value::Struct(vec![keeping.seat.0.into(), path_of(keeping.seat.1)]),
-                "VTNr" => keeping.terminal.into(),
                 _ => active.into(),
             };
             reply(call, vec![Value::Variant(Box::new(value))])
@@ -631,11 +628,6 @@ fn answer(call: &Message, keeping: &Keeping, active: bool, logged: &Logged) -> M
                 .push(far);
             reply(call, vec![Value::UnixFd(0)]).with_fds(vec![OwnedFd::from(near)])
         }
-        (SEAT, "SwitchTo") if arguments != ["3"] => error(
-            call,
-            "org.freedesktop.DBus.Error.InvalidArgs",
-            "Invalid virtual terminal",
-        ),
         _ => reply(call, Vec::new()),
     }
 }

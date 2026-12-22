@@ -71,3 +71,38 @@ fn a_machine_without_a_desktop_session_claims_neither() {
             .any(|expectation| expectation.id.starts_with("desktop:"))
     );
 }
+
+#[test]
+fn a_desktop_s_machine_claims_it_has_no_kiosk_login_and_breaks_it_by_laying_one() {
+    // The owner, 2026-12-22: a machine with a session for people never
+    // carries the kiosk's autologin. systemd knows no such unit there.
+    let claim = claims(&a_desktop_with(""))
+        .into_iter()
+        .find(|expectation| expectation.id == "desktop:no-kiosk")
+        .unwrap_or_else(|| panic!("no claim that the kiosk's login is not there"));
+    let Check::CommandOutputContains { argv, needle } = claim.check else {
+        panic!("a command's output: {:?}", claim.check);
+    };
+    assert_eq!(
+        argv,
+        [
+            "systemctl",
+            "show",
+            "--property=LoadState",
+            "atomos-kiosk.service"
+        ]
+    );
+    assert_eq!(needle, "LoadState=not-found");
+    let Breaker::Commands { breaks, mends } = claim.breaker else {
+        panic!("a breaker of commands: {:?}", claim.breaker);
+    };
+    assert_eq!(
+        breaks,
+        "printf '[Service]\\nExecStart=/bin/true\\n' > \
+         /run/systemd/system/atomos-kiosk.service && systemctl daemon-reload"
+    );
+    assert_eq!(
+        mends,
+        "rm /run/systemd/system/atomos-kiosk.service && systemctl daemon-reload"
+    );
+}

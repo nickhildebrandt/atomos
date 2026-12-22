@@ -96,11 +96,11 @@ for a package, a module or the machine's own `packages`. The build refuses:
 - any package whose origin it cannot tell.
 
 It refuses before the first step runs, naming each package, why, and what
-asks for it, and checks the finished image once more. A kiosk on a
-graphical display is refused by `atomos validate` already: Debian links
-Weston, which draws it, with FFmpeg, and builds Chromium, which shows a
-page, with H.264 and AAC. A kiosk that runs a program on `display: text` is
-not refused.
+asks for it, and checks the finished image once more. A kiosk's page is
+refused by `atomos validate` already: Debian builds Chromium, which shows
+it, with H.264 and AAC. A kiosk that runs a program is not refused, on a
+graphical display or on the console: the atomos compositor, which draws the
+graphical one, links no codec.
 
 ## What `false` cannot take out
 

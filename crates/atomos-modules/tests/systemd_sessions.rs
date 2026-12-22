@@ -2,14 +2,14 @@
 
 //! A unit's login session on one of the machine's consoles (Q-109, Q-154,
 //! M12.1): the console's and logind's, a `/dev` of its own, and what of the
-//! seat's devices it holds -- none, but where its program names them by
-//! their nodes.
+//! seat's devices it holds -- none: logind hands them over.
 
 mod common;
 
 use atomos_modulekit::rootfs::Rootfs;
 use atomos_modules::systemd::{
-    self, Device, Network, PersonBus, RENDER_NODES, Screen, Service, Session, User,
+    self, Device, Network, PersonBus, RENDER_NODES, Recovery, Restart, Screen, Service, Session,
+    User,
 };
 
 use common::units::{directives, plain, unit_of};
@@ -21,7 +21,7 @@ fn on_the_screen() -> Service {
         session: Some(Session {
             pam: "atomos-kiosk".to_owned(),
             console: 1,
-            screen: Screen::NodesBound,
+            screen: Screen::NodesFromLogind,
             bus: None,
         }),
         ..plain()
@@ -79,16 +79,10 @@ fn a_session_on_a_console_is_the_console_s_and_logind_s() {
     }));
     assert_eq!(text["StandardOutput"], "tty");
     assert_eq!(text["StandardError"], "journal");
-    // A compositor that names its devices by their nodes has the seat's
-    // directories bound into its /dev; one that takes them from logind by
-    // their numbers alone has the GPUs' render nodes, which it draws on,
-    // and no card and no input device; a program that draws in text has
-    // none of them.
-    let bound = unit_of(&on_the_screen());
-    assert!(
-        bound.contains("BindPaths=/dev/tty1\nBindPaths=-/dev/dri -/dev/input\n"),
-        "{bound}"
-    );
+    // A compositor takes the seat's devices from logind by their numbers:
+    // no card and no input device is in its /dev, but the GPUs' render
+    // nodes, which it draws on; a program that draws in text has none of
+    // them.
     let session = |screen| {
         unit_of(&Service {
             session: Some(Session {
@@ -148,7 +142,7 @@ fn a_session_that_cannot_be_said_is_refused() {
                 session: Some(Session {
                     pam: "../login".to_owned(),
                     console: 1,
-                    screen: Screen::NodesBound,
+                    screen: Screen::NodesFromLogind,
                     bus: None,
                 }),
                 ..on_the_screen()
@@ -160,7 +154,7 @@ fn a_session_that_cannot_be_said_is_refused() {
                 session: Some(Session {
                     pam: String::new(),
                     console: 1,
-                    screen: Screen::NodesBound,
+                    screen: Screen::NodesFromLogind,
                     bus: None,
                 }),
                 ..on_the_screen()
@@ -172,7 +166,7 @@ fn a_session_that_cannot_be_said_is_refused() {
                 session: Some(Session {
                     pam: "kiosk".to_owned(),
                     console: 0,
-                    screen: Screen::NodesBound,
+                    screen: Screen::NodesFromLogind,
                     bus: None,
                 }),
                 ..on_the_screen()
@@ -184,7 +178,7 @@ fn a_session_that_cannot_be_said_is_refused() {
                 session: Some(Session {
                     pam: "kiosk".to_owned(),
                     console: 64,
-                    screen: Screen::NodesBound,
+                    screen: Screen::NodesFromLogind,
                     bus: None,
                 }),
                 ..on_the_screen()
@@ -224,4 +218,124 @@ fn a_session_with_the_person_s_bus_has_its_socket_alone_of_the_runtime_directory
     // A session with no bus binds none.
     let without = unit_of(&on_the_screen());
     assert!(!without.contains("BindReadOnlyPaths="), "{without}");
+}
+
+#[test]
+fn what_is_on_the_screen_is_started_again_whatever_ended_it_and_never_given_up() {
+    // A kiosk's units (M22.15): started again after any end, each wait
+    // longer than the last up to its longest, with no start limit -- unlike
+    // a service that recovers after a failure alone.
+    let recovery = Recovery {
+        first: "1s",
+        steps: 6,
+        last: "1min",
+    };
+    for (restart, expected) in [
+        (Restart::Recovering(recovery), "on-failure"),
+        (Restart::Persisting(recovery), "always"),
+    ] {
+        let unit = unit_of(&Service {
+            restart,
+            ..on_the_screen()
+        });
+        let rendered = directives(&unit);
+        assert_eq!(rendered["Restart"], expected);
+        assert_eq!(rendered["RestartSec"], "1s");
+        assert_eq!(rendered["RestartSteps"], "6");
+        assert_eq!(rendered["RestartMaxDelaySec"], "1min");
+        assert!(unit.contains("StartLimitIntervalSec=0\n"), "{unit}");
+        assert!(!rendered.contains_key("RestartForceExitStatus"));
+    }
+    // A wait that is no span of time is refused, as a recovering one's.
+    let said = systemd::install(
+        &mut Rootfs::new(),
+        &Service {
+            restart: Restart::Persisting(Recovery {
+                first: "now",
+                ..recovery
+            }),
+            ..on_the_screen()
+        },
+    )
+    .expect_err("no span of time")
+    .to_string();
+    assert!(
+        said.contains("\"now\" is not a span of time a unit waits"),
+        "{said}"
+    );
+}
+
+#[test]
+fn a_session_whose_group_connects_to_its_socket_opens_its_runtime_directory_to_the_group() {
+    // A kiosk's compositor (M22.15): its program, another account in its
+    // group, connects to the socket it serves under /run. The directory is
+    // the group's to enter, once said; what the compositor makes stays its
+    // own, but the socket it opens to the group itself.
+    let connecting = Service {
+        directories: systemd::Directories {
+            runtime: vec!["atomos-kiosk".to_owned()],
+            group_access: systemd::GroupAccess::Connect,
+            ..systemd::Directories::default()
+        },
+        ..on_the_screen()
+    };
+    let unit = unit_of(&connecting);
+    assert_eq!(
+        unit.matches("RuntimeDirectoryMode=").count(),
+        1,
+        "said once: {unit}"
+    );
+    let rendered = directives(&unit);
+    assert_eq!(rendered["RuntimeDirectoryMode"], "0750");
+    assert_eq!(rendered["UMask"], "0077");
+    // Never a user of the moment's, whose group is its own.
+    let said = systemd::install(
+        &mut Rootfs::new(),
+        &Service {
+            user: User::Dynamic,
+            session: None,
+            ..connecting
+        },
+    )
+    .expect_err("a user of the moment")
+    .to_string();
+    assert!(
+        said.contains("a user of the moment shares its runtime directory with its group"),
+        "{said}"
+    );
+}
+
+#[test]
+fn a_program_in_front_of_a_person_sees_no_process_but_its_own() {
+    // A kiosk's program (M22.15): the first of a PID namespace of its own,
+    // and in the group whose socket it connects to; said once for root,
+    // whose units always are, and never where it is not asked.
+    let program = Service {
+        pids: systemd::Pids::Own,
+        stopped: systemd::Stopped::WithinSeconds,
+        groups: vec!["atomos-kiosk-screen".to_owned()],
+        user: User::Fixed("kiosk".to_owned()),
+        ..plain()
+    };
+    let unit = unit_of(&program);
+    let rendered = directives(&unit);
+    assert_eq!(rendered["PrivatePIDs"], "yes");
+    // Killed five seconds into its stop, not ninety.
+    assert_eq!(rendered["TimeoutStopSec"], "5s");
+    assert_eq!(rendered["SupplementaryGroups"], "atomos-kiosk-screen");
+    // Root runs what runs to its end, in a namespace its case decides on,
+    // whatever the unit asks.
+    let root = unit_of(&Service {
+        user: User::Root(systemd::Root::Storage),
+        kind: systemd::Kind::Oneshot,
+        groups: Vec::new(),
+        pids: systemd::Pids::Machine,
+        ..program.clone()
+    });
+    assert_eq!(root.matches("PrivatePIDs=yes").count(), 1, "{root}");
+    let shared = unit_of(&Service {
+        pids: systemd::Pids::Machine,
+        ..program
+    });
+    assert!(!shared.contains("PrivatePIDs"), "{shared}");
 }

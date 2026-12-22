@@ -110,6 +110,16 @@
 //! held to on a running machine, and which was read from Debian's unit: a
 //! package that changes it is caught here, not on a machine.
 //!
+//! **The kiosk's login beside a session for people** (the owner,
+//! 2026-12-22). The kiosk's unit logs its account in at boot, on the first
+//! console, with no password: whoever walks past is given what it shows. A
+//! machine with a session for people -- a desktop's, a greeter's -- must
+//! never carry it, so an image whose kiosk unit is there carries no other
+//! unit that opens a login session on a console (`PAMName=` with
+//! `TTYPath=`), whoever wrote it. The check of the file refuses a kiosk
+//! beside a desktop session first; this is where an image is held to it,
+//! whatever wrote its units.
+//!
 //! **It refuses rather than warns.** §12: an image that carries a secret is not
 //! an image to ship with a note attached.
 
@@ -369,6 +379,22 @@ pub enum Carries {
         written: String,
     },
 
+    /// The kiosk's unit, which logs its account in with no password,
+    /// beside another unit that opens a login session on a console.
+    #[error(
+        "{kiosk:?} in the finished image logs the kiosk's account in at boot with no password, \
+         and {other:?} opens a login session on a console too: a machine with a session for \
+         people never carries the kiosk's. A machine's screen is a kiosk's or a desktop's -- \
+         keep `kiosk` for a machine that shows one thing to whoever walks past, `desktop` for \
+         one people log in to"
+    )]
+    KioskBeside {
+        /// The kiosk's unit, as the image keys its file.
+        kiosk: String,
+        /// The other session's unit.
+        other: String,
+    },
+
     /// An identity the build machine or its sandbox decided.
     #[error(
         "{path:?} in the finished image says who this machine is, and it was written where the \
@@ -438,7 +464,42 @@ pub fn fit_to_ship(image: &Rootfs) -> Result<(), Carries> {
     no_log_of_its_own(image)?;
     every_service_starts_what_the_image_has(image)?;
     who_the_services_run_as(image)?;
+    the_kiosk_logs_in_alone(image)?;
     every_state_is_classified(image)
+}
+
+/// The kiosk's unit, where the image has it, is the one unit of the image
+/// that opens a login session on a console: no desktop's session and no
+/// greeter's beside it (the owner, 2026-12-22).
+///
+/// # Errors
+///
+/// [`Carries::KioskBeside`], naming the first other such unit in the
+/// order of their names.
+pub fn the_kiosk_logs_in_alone(image: &Rootfs) -> Result<(), Carries> {
+    let kiosk = format!("/{WRITTEN}{}.service", atomos_config::schema::kiosk::UNIT);
+    let services = services(image);
+    if !services.iter().any(|unit| unit.path == kiosk) {
+        return Ok(());
+    }
+    let on_a_console = |unit: &&Loaded| {
+        unit.path != kiosk
+            && unit
+                .service
+                .last("PAMName")
+                .is_some_and(|name| !name.is_empty())
+            && unit
+                .service
+                .last("TTYPath")
+                .is_some_and(|path| !path.is_empty())
+    };
+    match services.iter().find(on_a_console) {
+        None => Ok(()),
+        Some(other) => Err(Carries::KioskBeside {
+            kiosk,
+            other: other.path.clone(),
+        }),
+    }
 }
 
 /// The eleventh rule, alone: every state directory a service unit of `image`

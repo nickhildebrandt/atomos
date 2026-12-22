@@ -135,7 +135,9 @@ row of each.
 | `journal.size` | removed | none: refused wherever it is written: a tenth of the pool, at most 4 GiB, is the standard's bound (Q-518, decision 0100) |
 | `keyboard` | choice | choice-not-written: on every machine; us is recommended |
 | `kiosk` | feature | nothing |
+| `kiosk.administrator_key` | opening | none: no key leads out of the kiosk; refused on `display: text`, which has no compositor to read it |
 | `kiosk.allow` | opening | none |
+| `kiosk.blank_after` | tuning | none: the screen never blanks; written for a kiosk on `display: text`, which has no compositor to blank it, an error |
 | `kiosk.command` | fact | none; one of `url` and `command` is written |
 | `kiosk.deny` | narrowing | none |
 | `kiosk.display` | fact | graphical beside `url`, which a page is shown on, and written there refused; refused where not written beside `command`, as what a program draws on is a fact of the program (D4) |

@@ -18,6 +18,7 @@ use atomos_compositor::session::{Seat, Session, watch_seat};
 use atomos_compositor::time::now_us;
 use atomos_event_loop::EventLoop;
 use atomos_journal::Priority;
+use atomos_syscall_process::Errno;
 use atomos_testkit::timeout::Timeout;
 use atomos_wayland::geometry::Point;
 use atomos_wayland::seat::{AxisFrame, AxisValue};
@@ -29,6 +30,7 @@ use wayland_client::Proxy as _;
 use wayland_client::protocol::wl_compositor;
 use wayland_client::protocol::wl_surface::WlSurface;
 
+use common::console::Recording;
 use common::desktop::active;
 use common::devices::{FakeDevices, Queued};
 use common::keyboard::de;
@@ -832,14 +834,14 @@ fn control_alt_delete_is_no_binding_and_reaches_the_client() {
 }
 
 #[test]
-fn control_alt_f2_without_a_seat_says_so() {
+fn control_alt_f2_without_a_console_says_so() {
     let (mut world, _seated) = seated();
     world.key(KEY_LEFTCTRL, true);
     world.key(KEY_LEFTALT, true);
     world.tap(KEY_F2);
     assert!(world.session.take_said().contains(&(
         Priority::Info,
-        "no switch to virtual terminal 2: the session has no seat".to_owned()
+        "no switch to virtual terminal 2: the session has no console".to_owned()
     )));
     assert!(!world.session.is_stopping());
 }
@@ -1604,6 +1606,8 @@ fn the_session_leaving_the_front_cancels_the_switch_and_switches_terminals_on_it
     let bus = system_bus();
     let fake = FakeLogind::start(&bus, Keeping::default());
     let (mut world, _seated) = seated_on(seat(&bus));
+    let console = Recording::switching_to(3);
+    world.session.set_console(Some(console.clone()));
     let [_, _, small] = three(&mut world);
     world.key(KEY_LEFTALT, true);
     world.tap(KEY_TAB);
@@ -1648,24 +1652,31 @@ fn the_session_leaving_the_front_cancels_the_switch_and_switches_terminals_on_it
         "Alt forgotten, no key held"
     );
     drawn(&mut world, &small.surface);
-    // Control+Alt+F3 switches to the third virtual terminal; the test's
-    // logind refuses any other.
+    // Control+Alt+F3 switches to the third virtual terminal, on the
+    // session's console; the test's console refuses any other, as the
+    // kernel refuses one, and the refusal is said with its cause.
     world.key(KEY_LEFTCTRL, true);
     world.key(KEY_LEFTALT, true);
     world.tap(KEY_F3);
-    assert!(
-        fake.calls().contains(&"SwitchTo 3".to_owned()),
-        "{:?}",
-        fake.calls()
-    );
+    assert_eq!(console.asked(), [3]);
     assert_eq!(world.session.take_said(), []);
     world.tap(KEY_F2);
-    let said = world.session.take_said();
-    assert_eq!(said.len(), 1, "{said:?}");
-    assert_eq!(said[0].0, Priority::Warning);
+    assert_eq!(console.asked(), [3, 2]);
+    assert_eq!(
+        world.session.take_said(),
+        [(
+            Priority::Warning,
+            format!(
+                "no switch to virtual terminal 2: {}",
+                atomos_error::said(&Errno::PERM)
+            )
+        )]
+    );
+    // logind is asked for no switch.
     assert!(
-        said[0].1.starts_with("no switch to virtual terminal 2: "),
-        "{said:?}"
+        !fake.calls().iter().any(|call| call.starts_with("SwitchTo")),
+        "{:?}",
+        fake.calls()
     );
     world.key(KEY_LEFTALT, false);
     world.key(KEY_LEFTCTRL, false);

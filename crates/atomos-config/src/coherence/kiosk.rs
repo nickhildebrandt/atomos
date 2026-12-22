@@ -14,10 +14,6 @@ use crate::schema::{Config, at as location};
 /// `kiosk` module's, which installs it by the same name.
 const BROWSER: &str = "chromium";
 
-/// The source package of the codecs Weston's library is linked with,
-/// through its VNC backend.
-const LINKED: &str = "ffmpeg";
-
 /// Every check about the kiosk.
 pub(super) fn validate(path: &str, config: &Config) -> Result<(), Error> {
     let Some(kiosk) = &config.kiosk else {
@@ -28,57 +24,40 @@ pub(super) fn validate(path: &str, config: &Config) -> Result<(), Error> {
     it_shows_one_thing(path, kiosk, block)?;
     what_it_shows_goes_with_what_it_is_shown_on(path, kiosk)?;
     its_own_page_is_allowed(path, kiosk)?;
-    it_is_drawn_with_what_the_project_takes(path, config, (kiosk, block))?;
+    it_is_drawn_with_what_the_project_takes(path, config, kiosk)?;
     it_runs_as_a_service_user(path, config, &kiosk.user)?;
     Ok(())
 }
 
-/// A graphical kiosk is drawn by Weston, whose library Debian links with
-/// `ffmpeg`'s through its VNC backend (`libneatvnc0`), and a page is shown in
-/// Chromium, which Debian builds with `proprietary_codecs`: each carries
-/// codecs under patent pools, so a project that takes nothing proprietary
-/// shows an application on the console alone (Q-521) -- said here, at the
-/// kiosk, rather than by the build once it has resolved what it installs.
+/// A page is shown in Chromium, which Debian builds with
+/// `proprietary_codecs`: H.264 and AAC, codecs under patent pools, so a
+/// project that takes nothing proprietary shows no page (Q-521) -- said
+/// here, at the page, rather than by the build once it has resolved what it
+/// installs. An application on a graphical display is drawn by the atomos
+/// Desktop's compositor, which links no codec, and is the build's to hold
+/// to what it installs.
 fn it_is_drawn_with_what_the_project_takes(
     path: &str,
     config: &Config,
-    (kiosk, block): (&Kiosk, Location),
+    kiosk: &Kiosk,
 ) -> Result<(), Error> {
-    if crate::proprietary::taken(config) || kiosk.shown_on() == Display::Text {
-        return Ok(());
-    }
-    let carries = |source| crate::proprietary::patent_pool(source, source).unwrap_or_default();
-    let page = kiosk.url.as_ref().map_or_else(String::new, |_| {
-        format!(
-            "; and its page is shown in Chromium -- {}",
-            carries(BROWSER)
-        )
-    });
-    let drawn = format!(
-        "a graphical kiosk is drawn by Weston, whose library Debian links with FFmpeg through its \
-         VNC backend -- {}{page}",
-        carries(LINKED)
-    );
-    let (at, field) = kiosk
+    let Some(url) = kiosk
         .url
         .as_ref()
-        .map(|url| (location(url), "kiosk.url"))
-        .or_else(|| {
-            kiosk
-                .display
-                .as_ref()
-                .map(|display| (location(display), "kiosk.display"))
-        })
-        .unwrap_or((block, "kiosk"));
+        .filter(|_| !crate::proprietary::taken(config))
+    else {
+        return Ok(());
+    };
+    let carries = crate::proprietary::patent_pool(BROWSER, BROWSER).unwrap_or_default();
     Err(refused(
         path,
         &format!(
-            "{drawn} -- and the project takes nothing proprietary (proprietary: false, line {} of \
-             its file)",
+            "a kiosk's page is shown in Chromium -- {carries} -- and the project takes nothing \
+             proprietary (proprietary: false, line {} of its file)",
             config.proprietary.defined.line()
         ),
-        (at, field, "shown on a graphical display"),
-        "show an application on `display: text`, or let the project consent with \
+        (location(url), "kiosk.url", "a page, shown in Chromium"),
+        "show an application with `command`, or let the project consent with \
          `proprietary: true`",
     ))
 }
@@ -159,20 +138,48 @@ fn what_it_shows_goes_with_what_it_is_shown_on(path: &str, kiosk: &Kiosk) -> Res
             ));
         }
     }
+    if kiosk.shown_on() == Display::Text {
+        let screen = [
+            kiosk.administrator_key.as_ref().map(|key| {
+                (
+                    location(key),
+                    "kiosk.administrator_key",
+                    "a key of the screen's",
+                )
+            }),
+            kiosk.blank_after.as_ref().map(|lit| {
+                (
+                    location(lit),
+                    "kiosk.blank_after",
+                    "how long the screen is lit",
+                )
+            }),
+        ];
+        if let Some(anchor) = screen.into_iter().flatten().next() {
+            return Err(refused(
+                path,
+                "a graphical screen's setting, for a kiosk on the console",
+                anchor,
+                "the administrator's key and the blanking are the compositor's, and a kiosk \
+                 on `display: text` has none. Leave the field out, or show the application on \
+                 `display: graphical`",
+            ));
+        }
+    }
     match (&kiosk.url, &kiosk.command, &kiosk.display) {
         (Some(_), _, Some(display)) if display.value == Display::Text => Err(refused(
             path,
             "a web page on a console with no display server",
             (location(display), "kiosk.display", "text only"),
-            "a browser needs Weston: leave `display` out, or show an application that draws in \
-             text with `command`",
+            "a browser needs a compositor: leave `display` out, or show an application that \
+             draws in text with `command`",
         )),
         (Some(_), _, Some(display)) => Err(refused(
             path,
             "what a web page is shown on, written",
             (location(display), "kiosk.display", "graphical"),
-            "a page is shown by a browser, on Weston: that follows from `url`, and a line that \
-             says it states nothing (decision 0100). Leave `display` out",
+            "a page is shown by a browser, on the atomos Desktop's compositor: that follows from \
+             `url`, and a line that says it states nothing (decision 0100). Leave `display` out",
         )),
         (None, Some(command), None) => Err(refused(
             path,

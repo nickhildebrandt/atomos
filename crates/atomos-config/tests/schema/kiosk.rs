@@ -206,3 +206,96 @@ fn a_command_is_a_list_its_program_handed_each_word_as_written() {
         assert!(message.contains(said), "{command}: {message}");
     }
 }
+
+#[test]
+fn an_administrator_s_key_is_two_modifiers_or_more_and_a_function_key_written_one_way() {
+    use atomos_config::schema::kiosk::AdministratorKey;
+    let kiosk = |key: &str| {
+        format!(
+            "users:\n  - name: kiosk\n    service: true\nkiosk:\n  user: kiosk\n  command: \
+             [/usr/bin/foot]\n  display: graphical\n  administrator_key: {key}\n"
+        )
+    };
+    for (written, modifiers, function) in [
+        ("Ctrl+Alt+F12", &["Ctrl", "Alt"][..], 12),
+        (
+            "Ctrl+Alt+Shift+Super+F1",
+            &["Ctrl", "Alt", "Shift", "Super"][..],
+            1,
+        ),
+        ("Alt+Super+F7", &["Alt", "Super"][..], 7),
+    ] {
+        let config = alone(&kiosk(written))
+            .unwrap_or_else(|error| panic!("{written}: {}", atomos_error::said(&error)));
+        let AdministratorKey(chord) = config
+            .kiosk
+            .expect("a kiosk")
+            .value
+            .administrator_key
+            .expect("a key")
+            .value;
+        assert_eq!(chord.to_string(), written);
+        assert_eq!(chord.modifiers().collect::<Vec<_>>(), modifiers);
+        assert!(
+            chord.to_string().ends_with(&format!("+F{function}")),
+            "{written}"
+        );
+    }
+    // One modifier, none, a letter, a key past F12, another order, a
+    // modifier twice, a name of another spelling, a leading zero.
+    for written in [
+        "Ctrl+F12",
+        "F12",
+        "Ctrl+Alt+K",
+        "Ctrl+Alt+F13",
+        "Ctrl+Alt+F0",
+        "Ctrl+Alt+F012",
+        "Alt+Ctrl+F12",
+        "Ctrl+Ctrl+F12",
+        "Control+Alt+F12",
+        "ctrl+alt+f12",
+        "Ctrl+Alt+",
+        "Ctrl++F12",
+    ] {
+        let said = expect_unreadable(&kiosk(&format!("'{written}'")));
+        assert!(
+            said.contains("expected a key chord: two or more of Ctrl, Alt, Shift and Super"),
+            "{written}: {said}"
+        );
+    }
+}
+
+#[test]
+fn a_screen_is_lit_for_a_second_to_a_day_before_it_blanks() {
+    let kiosk = |lit: &str| {
+        format!(
+            "users:\n  - name: kiosk\n    service: true\nkiosk:\n  user: kiosk\n  command: \
+             [/usr/bin/foot]\n  display: graphical\n  blank_after: {lit}\n"
+        )
+    };
+    for (lit, seconds) in [("1s", 1), ("10min", 600), ("24h", 86_400), ("1500ms", 2)] {
+        let config = alone(&kiosk(lit))
+            .unwrap_or_else(|error| panic!("{lit}: {}", atomos_error::said(&error)));
+        let blank = config
+            .kiosk
+            .expect("a kiosk")
+            .value
+            .blank_after
+            .expect("lit");
+        assert_eq!(blank.value.seconds(), seconds, "{lit}");
+    }
+    // No time at all is no duration: the reader refuses it before the bounds.
+    let said = expect_unreadable(&kiosk("0s"));
+    assert!(said.contains("expected a duration"), "{said}");
+    for lit in ["999ms", "25h", "2d"] {
+        let invalid = expect_invalid(&kiosk(lit));
+        assert_eq!(invalid.field, "kiosk.blank_after");
+        assert!(
+            invalid
+                .problem
+                .contains("less than a second or for more than a day"),
+            "{lit}: {}",
+            invalid.problem
+        );
+    }
+}

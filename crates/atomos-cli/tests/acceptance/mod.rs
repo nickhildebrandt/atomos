@@ -16,6 +16,7 @@ pub(crate) mod frames;
 pub(crate) mod help;
 pub(crate) mod kept;
 pub(crate) mod kiosk;
+pub(crate) mod kiosk_session;
 pub(crate) mod login;
 pub(crate) mod manual;
 pub(crate) mod media;

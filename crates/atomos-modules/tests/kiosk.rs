@@ -27,7 +27,7 @@ fn kiosk(rest: &str) -> String {
 }
 
 const UNIT: &str = "/etc/systemd/system/atomos-kiosk.service";
-const WESTON: &str = "/etc/xdg/weston/weston.ini";
+const PROGRAM: &str = "/etc/systemd/system/atomos-kiosk-program.service";
 const POLICY: &str = "/etc/chromium/policies/managed/atomos-kiosk.json";
 const PAM: &str = "/etc/pam.d/atomos-kiosk";
 
@@ -35,11 +35,11 @@ const PAM: &str = "/etc/pam.d/atomos-kiosk";
 fn a_machine_without_a_kiosk_shows_nothing() {
     let sandbox = Recording::default();
     let image = build("", &sandbox);
-    for path in [UNIT, WESTON, POLICY, PAM] {
+    for path in [UNIT, PROGRAM, POLICY, PAM] {
         assert!(!image.exists(path), "{path}");
     }
     let asked = sandbox.installed();
-    assert!(!asked.iter().any(|word| word == "weston"), "{asked:?}");
+    assert!(!asked.iter().any(|word| word == "libinput10"), "{asked:?}");
 }
 
 #[test]
@@ -48,7 +48,7 @@ fn what_the_kiosk_keeps_is_in_memory_of_its_own_mounted_before_it_starts() {
     // where on the writable layer it would be bounded by the layer (Q-229):
     // and the kiosk not started on the layer underneath.
     let image = build(&kiosk(""), &Recording::default());
-    let unit = text(&image, UNIT);
+    let unit = text(&image, PROGRAM);
     assert!(
         unit.contains("RequiresMountsFor=/var/lib/atomos-kiosk\n"),
         "{unit}"
@@ -76,7 +76,7 @@ fn the_kiosk_installs_what_shows_it_and_its_languages_whatever_the_locale() {
         let sandbox = Recording::default();
         let _ = build(&kiosk(system), &sandbox);
         let asked = sandbox.installed();
-        for package in ["weston", "chromium", "libpam-systemd"] {
+        for package in ["libinput10", "chromium", "libpam-systemd"] {
             assert!(
                 asked.iter().any(|word| word == package),
                 "{package}: {asked:?}"
@@ -92,28 +92,33 @@ fn the_kiosk_installs_what_shows_it_and_its_languages_whatever_the_locale() {
                 .any(|word| word.contains("xserver") || word == "xwayland"),
             "no X server, ever: {asked:?}"
         );
+        assert!(
+            !asked.iter().any(|word| word == "weston"),
+            "no Weston, ever (M22.15): {asked:?}"
+        );
     }
 }
 
 #[test]
-fn the_compositor_is_the_kiosk_shell_on_the_machine_s_keyboard_without_x() {
-    let weston = text(
-        &build(&kiosk("keyboard: de\n"), &Recording::default()),
-        WESTON,
-    );
-    for line in [
-        "shell=kiosk\n",
-        "xwayland=false\n",
-        "idle-time=0\n",
-        "require-input=false\n",
-        "modules=systemd-notify.so\n",
-        "keymap_model=pc105\n",
-        "keymap_layout=de\n",
-    ] {
-        assert!(weston.contains(line), "{line:?} in:\n{weston}");
+fn the_compositor_is_the_desktop_s_alone_with_nothing_of_the_desktop_beside_it() {
+    // The owner, 2026-12-22: a kiosk ships without the apps and without the
+    // shell -- the atomos Desktop's compositor and one program. What the
+    // compositor runs on is installed; nothing of the desktop's own is.
+    let sandbox = Recording::default();
+    let _ = build(&application(""), &sandbox);
+    let asked = sandbox.installed();
+    for package in atomos_modules::desktop::COMPOSITOR_PACKAGES {
+        assert!(
+            asked.iter().any(|word| word == package),
+            "{package}: {asked:?}"
+        );
     }
-    let default = text(&build(&kiosk(""), &Recording::default()), WESTON);
-    assert!(default.contains("keymap_layout=us\n"), "{default}");
+    for package in atomos_modules::desktop::PACKAGES {
+        assert!(
+            !asked.iter().any(|word| word == package),
+            "{package} is the desktop's, not the kiosk's: {asked:?}"
+        );
+    }
 }
 
 #[test]
@@ -152,45 +157,47 @@ fn the_browser_s_policy_is_json_and_takes_away_what_a_kiosk_has_no_use_for() {
 }
 
 #[test]
-fn the_unit_runs_the_compositor_as_the_account_and_the_browser_in_it() {
+fn the_compositor_has_the_screen_in_the_kiosk_s_session_and_starts_nothing() {
     let unit = text(&build(&kiosk(""), &Recording::default()), UNIT);
     for line in [
-        "ExecStart=/usr/bin/env XDG_RUNTIME_DIR=/run/atomos-kiosk /usr/bin/weston \
-         --config=/etc/xdg/weston/weston.ini -- /usr/lib/chromium/chromium --kiosk \
-         --ozone-platform=wayland",
-        " --disable-features=NetworkTimeServiceQuerying ",
-        " https://intranet.example.com/lobby\n",
+        "ExecStart=/usr/bin/env XDG_RUNTIME_DIR=/run/atomos-kiosk \
+         /usr/lib/atomos/atomos-compositor --kiosk\n",
+        "Description=The kiosk's screen, in its own session\n",
         "Type=notify\n",
+        // Started again whatever ended it, with a backoff, never given up.
         "Restart=always\n",
-        "User=kiosk\n",
+        "RestartSec=1s\n",
+        "RestartSteps=4\n",
+        "RestartMaxDelaySec=10s\n",
+        "StartLimitIntervalSec=0\n",
+        // Killed and started again when its loop falls silent.
+        "WatchdogSec=10s\n",
+        // Its own account, never the program's.
+        "User=atomos-kiosk-screen\n",
+        "Group=atomos-kiosk-screen\n",
         "PAMName=atomos-kiosk\n",
         "TTYPath=/dev/tty1\n",
-        "Environment=HOME=/var/lib/atomos-kiosk\n",
         "Environment=XDG_SESSION_CLASS=user\n",
         "Environment=XDG_SESSION_TYPE=wayland\n",
-        "StateDirectory=atomos-kiosk\n",
+        // Under MemoryDenyWriteExecute, Mesa interprets its shaders.
+        "Environment=GALLIUM_DRIVER=softpipe\n",
+        "MemoryDenyWriteExecute=yes\n",
         "RuntimeDirectory=atomos-kiosk\n",
-        "Wants=network-online.target\n",
-        "RestrictNamespaces=user pid net\n",
-        "SystemCallFilter=chroot\n",
+        // Its group's to enter, to connect to its socket.
+        "RuntimeDirectoryMode=0750\n",
+        "UMask=0077\n",
+        "Wants=atomos-kiosk-program.service\n",
         "DeviceAllow=/dev/tty1 rw\n",
+        "BindPaths=/dev/tty1\n",
         "WantedBy=multi-user.target\n",
     ] {
         assert!(unit.contains(line), "{line:?} in:\n{unit}");
     }
-    assert!(
-        !unit.contains("/usr/bin/chromium"),
-        "not Debian's wrapper, which turns background networking back on: {unit}"
-    );
-    assert!(
-        !unit.contains("renderD128"),
-        "no graphics card named: {unit}"
-    );
-    assert!(
-        !unit.contains("--no-sandbox"),
-        "Chromium keeps its own sandbox: {unit}"
-    );
-
+    // The seat is logind's to hand over: neither a card's primary node nor
+    // the input bound in, not even with a card to draw on -- the GPUs'
+    // render nodes alone, which it draws on and which set no mode; no
+    // network, no browser's exceptions, nothing of the program's; no
+    // administrator's key and no blanking unless written.
     let drawn = text(
         &build(
             &kiosk("hardware: [intel_graphics]\n"),
@@ -198,10 +205,191 @@ fn the_unit_runs_the_compositor_as_the_account_and_the_browser_in_it() {
         ),
         UNIT,
     );
+    for compositor in [&unit, &drawn] {
+        assert!(
+            compositor.contains("\nBindPaths=-/dev/dri/renderD128 -/dev/dri/renderD129 "),
+            "{compositor}"
+        );
+    }
+    for absent in [
+        "/dev/dri/card",
+        "-/dev/dri ",
+        "-/dev/dri\n",
+        "DeviceAllow=/dev/dri",
+        "/dev/input",
+        "AF_INET",
+        "chromium",
+        "SystemCallFilter=chroot",
+        "StateDirectory",
+        "network-online",
+        "--administrator-key",
+        "--blank-after",
+        "weston",
+        "User=kiosk",
+        "RuntimeDirectoryMode=0700",
+        "PrivatePIDs",
+    ] {
+        assert!(!unit.contains(absent), "{absent} in:\n{unit}");
+        assert!(!drawn.contains(absent), "{absent} in:\n{drawn}");
+    }
+}
+
+#[test]
+fn a_graphical_kiosk_s_compositor_runs_as_an_account_of_its_own_the_program_in_its_group() {
+    // Least privilege per program (CONTRIBUTING §12b): the compositor's
+    // account is made beside the machine's own, a service account with no
+    // shell and no home, and its group is the program's way to the socket.
+    let image = build(&kiosk(""), &Recording::default());
+    let passwd = text(&image, "/etc/passwd");
+    let line = passwd
+        .lines()
+        .find(|line| line.starts_with("atomos-kiosk-screen:"))
+        .unwrap_or_else(|| panic!("no account of the compositor's:\n{passwd}"));
+    assert!(line.ends_with(":/nonexistent:/usr/sbin/nologin"), "{line}");
     assert!(
-        drawn.contains("DeviceAllow=/dev/dri/renderD128 rw\n"),
+        text(&image, "/etc/group")
+            .lines()
+            .any(|line| line.starts_with("atomos-kiosk-screen:")),
+        "its group"
+    );
+    assert!(text(&image, UNIT).contains("User=atomos-kiosk-screen\n"));
+    let program = text(&image, PROGRAM);
+    assert!(
+        program.contains("User=kiosk\n")
+            && program.contains("SupplementaryGroups=atomos-kiosk-screen\n"),
+        "{program}"
+    );
+}
+
+#[test]
+fn the_browser_runs_in_a_unit_of_its_own_bound_to_the_compositor_and_started_again() {
+    let unit = text(&build(&kiosk(""), &Recording::default()), PROGRAM);
+    for line in [
+        "ExecStart=/usr/lib/chromium/chromium --kiosk --ozone-platform=wayland",
+        " --disable-features=NetworkTimeServiceQuerying ",
+        " https://intranet.example.com/lobby\n",
+        "Description=The kiosk, showing https://intranet.example.com/lobby\n",
+        "Type=simple\n",
+        "Restart=always\n",
+        "RestartSec=1s\n",
+        "RestartSteps=4\n",
+        "RestartMaxDelaySec=10s\n",
+        "StartLimitIntervalSec=0\n",
+        "User=kiosk\n",
+        // In the compositor's group, whose socket it connects to; and the
+        // first of a PID namespace of its own.
+        "SupplementaryGroups=atomos-kiosk-screen\n",
+        "PrivatePIDs=yes\n",
+        // Killed five seconds into its stop where SIGTERM does not end it.
+        "TimeoutStopSec=5s\n",
+        "BindsTo=atomos-kiosk.service\n",
+        "Environment=HOME=/var/lib/atomos-kiosk\n",
+        "Environment=XDG_RUNTIME_DIR=/run/atomos-kiosk\n",
+        "Environment=WAYLAND_DISPLAY=wayland-0\n",
+        "StateDirectory=atomos-kiosk\n",
+        "Wants=network-online.target\n",
+        "RestrictNamespaces=user pid net\n",
+        "SystemCallFilter=chroot\n",
+    ] {
+        assert!(unit.contains(line), "{line:?} in:\n{unit}");
+    }
+    assert!(
+        unit.contains("After=atomos-kiosk.service"),
+        "started once the compositor serves: {unit}"
+    );
+    assert!(
+        !unit.contains("/usr/bin/chromium"),
+        "not Debian's wrapper, which turns background networking back on: {unit}"
+    );
+    // No session of its own, no console, no seat, and the runtime directory
+    // the compositor's -- neither made nor removed with the program; and
+    // the browser, which is excepted from MemoryDenyWriteExecute, left to
+    // Mesa's own choice of renderer.
+    for absent in [
+        "PAMName",
+        "TTYPath",
+        "/dev/tty1",
+        "/dev/input",
+        "BindPaths=-/dev/dri",
+        "renderD128",
+        "RuntimeDirectory=",
+        "XDG_SESSION",
+        "--no-sandbox",
+        "GALLIUM_DRIVER",
+        "WantedBy=",
+        "atomos-compositor",
+    ] {
+        assert!(!unit.contains(absent), "{absent} in:\n{unit}");
+    }
+
+    let drawn = text(
+        &build(
+            &kiosk("hardware: [intel_graphics]\n"),
+            &Recording::default(),
+        ),
+        PROGRAM,
+    );
+    // A card to draw on: its render node, and never its primary node, under
+    // the closed policy of the unit's own control group, which the program
+    // never leaves -- no `/dev` of its own taken away and handed back.
+    assert!(
+        drawn.contains("DeviceAllow=/dev/dri/renderD128 rw\n")
+            && drawn.contains("DevicePolicy=closed\n"),
         "{drawn}"
     );
+    for absent in ["/dev/dri/card", "PrivateDevices", "BindPaths"] {
+        assert!(!drawn.contains(absent), "{absent} in:\n{drawn}");
+    }
+}
+
+#[test]
+fn the_administrator_s_key_and_the_blanking_are_handed_to_the_compositor_as_written() {
+    let image = build(
+        &application("  administrator_key: Ctrl+Alt+Shift+F12\n  blank_after: 10min\n"),
+        &Recording::default(),
+    );
+    let unit = text(&image, UNIT);
+    assert!(
+        unit.contains(
+            "ExecStart=/usr/bin/env XDG_RUNTIME_DIR=/run/atomos-kiosk \
+             /usr/lib/atomos/atomos-compositor --administrator-key Ctrl+Alt+Shift+F12 \
+             --blank-after 600 --kiosk\n"
+        ),
+        "{unit}"
+    );
+    let program = text(&image, PROGRAM);
+    assert!(
+        program.contains("ExecStart=/usr/bin/foot --fullscreen\n"),
+        "{program}"
+    );
+}
+
+#[test]
+fn a_change_of_the_key_or_the_blanking_is_a_change_of_the_plan() {
+    let registry = atomos_modules::registry().expect("it registers");
+    let inputs = |rest: &str| {
+        let plan = atomos_engine::plan::derive(
+            &common::alone(&application(rest)),
+            &registry,
+            &atomos_engine::plan::Auxiliary::new(),
+        )
+        .expect("a plan");
+        plan.steps
+            .iter()
+            .find(|planned| planned.step.module == "kiosk")
+            .map(|planned| planned.step.inputs.clone())
+            .expect("the kiosk's step")
+    };
+    let plain = inputs("");
+    let keyed = inputs("  administrator_key: Ctrl+Alt+F12\n");
+    let blanked = inputs("  blank_after: 30s\n");
+    assert_eq!(plain.get("administrator_key").map(String::as_str), Some(""));
+    assert_eq!(plain.get("blank_after").map(String::as_str), Some(""));
+    assert_eq!(
+        keyed.get("administrator_key").map(String::as_str),
+        Some("Ctrl+Alt+F12")
+    );
+    assert_eq!(blanked.get("blank_after").map(String::as_str), Some("30"));
 }
 
 #[test]
@@ -276,16 +464,17 @@ fn application(rest: &str) -> String {
 }
 
 #[test]
-fn an_application_runs_in_weston_as_the_account_with_no_browser_anywhere() {
+fn an_application_runs_in_the_compositor_as_the_account_with_no_browser_anywhere() {
     let sandbox = Recording::default();
     let image = build(&application(""), &sandbox);
-    let unit = text(&image, UNIT);
+    let unit = text(&image, PROGRAM);
     for line in [
-        "ExecStart=/usr/bin/env XDG_RUNTIME_DIR=/run/atomos-kiosk /usr/bin/weston \
-         --config=/etc/xdg/weston/weston.ini -- /usr/bin/foot --fullscreen\n",
-        "Type=notify\n",
+        "ExecStart=/usr/bin/foot --fullscreen\n",
+        "Environment=WAYLAND_DISPLAY=wayland-0\n",
         "User=kiosk\n",
         "Description=The kiosk, showing /usr/bin/foot\n",
+        // Under MemoryDenyWriteExecute, Mesa interprets its shaders.
+        "Environment=GALLIUM_DRIVER=softpipe\n",
     ] {
         assert!(unit.contains(line), "{line:?} in:\n{unit}");
     }
@@ -295,7 +484,7 @@ fn an_application_runs_in_weston_as_the_account_with_no_browser_anywhere() {
     );
     assert!(!image.exists(POLICY), "and no browser policy");
     let asked = sandbox.installed();
-    assert!(asked.iter().any(|word| word == "weston"), "{asked:?}");
+    assert!(asked.iter().any(|word| word == "libinput10"), "{asked:?}");
     assert!(!asked.iter().any(|word| word == "chromium"), "{asked:?}");
 }
 
@@ -315,12 +504,23 @@ fn an_application_on_the_console_draws_in_text_with_no_compositor() {
         "TTYPath=/dev/tty1\n",
         "StandardOutput=tty\n",
         "Environment=XDG_SESSION_TYPE=tty\n",
+        "Restart=always\n",
+        "RestartSec=1s\n",
+        "StartLimitIntervalSec=0\n",
     ] {
         assert!(unit.contains(line), "{line:?} in:\n{unit}");
     }
-    assert!(!image.exists(WESTON), "no compositor's configuration");
+    assert!(!unit.contains("atomos-compositor"), "no compositor: {unit}");
+    assert!(!image.exists(PROGRAM), "and no unit beside it");
+    // The program in its own session as the account, and no account of a
+    // compositor's made.
+    assert!(unit.contains("User=kiosk\n"), "{unit}");
+    assert!(
+        !text(&image, "/etc/passwd").contains("atomos-kiosk-screen:"),
+        "no compositor's account"
+    );
     let asked = sandbox.installed();
-    assert!(!asked.iter().any(|word| word == "weston"), "{asked:?}");
+    assert!(!asked.iter().any(|word| word == "libinput10"), "{asked:?}");
     assert!(
         asked.iter().any(|word| word == "libpam-systemd"),
         "{asked:?}"
@@ -329,8 +529,8 @@ fn an_application_on_the_console_draws_in_text_with_no_compositor() {
 
 #[test]
 fn a_kiosk_that_installs_nothing_of_its_own_asks_for_no_package() {
-    // The stage-3 failure of 2026-12-13: a text kiosk needs neither Weston
-    // nor a browser, and its step handed the package facility one package
+    // The stage-3 failure of 2026-12-13: a text kiosk needs neither a
+    // compositor nor a browser, and its step handed the package facility one package
     // named "" -- the empty list's one word. Its program is the `packages`
     // the configuration lists (Q-113), installed by their own step.
     let sandbox = Recording::default();
@@ -385,7 +585,8 @@ proptest::proptest! {
             format!("locale: {locale}\n")
         };
         let packages = if listed { "packages: [procps]\n" } else { "" };
-        // A page is shown in Weston alone: a console has nothing to draw it.
+        // A page is shown in the compositor alone: a console has nothing to
+        // draw it.
         let shows = if page && !console {
             "url: https://intranet.example.com/lobby"
         } else {

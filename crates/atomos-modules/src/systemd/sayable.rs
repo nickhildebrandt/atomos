@@ -290,7 +290,7 @@ fn unsayable_listening(service: &Service) -> Option<String> {
 /// own that decides; backing off, by a unit whose start is its run; and a
 /// watchdog, by a unit that says nothing to systemd.
 fn unsayable_effects(service: &Service) -> Option<String> {
-    if let Restart::Recovering(recovery) = service.restart
+    if let Restart::Recovering(recovery) | Restart::Persisting(recovery) = service.restart
         && let Some(span) = [recovery.first, recovery.last]
             .into_iter()
             .find(|span| !is_span(span))
@@ -471,7 +471,10 @@ pub(super) fn left_behind(rootfs: &Rootfs, service: &Service) -> Option<String> 
                 .to_owned(),
         );
     }
-    if service.directories.group_access == super::GroupAccess::RuntimeRequests {
+    if matches!(
+        service.directories.group_access,
+        super::GroupAccess::RuntimeRequests | super::GroupAccess::Connect
+    ) {
         return Some(
             "a user of the moment shares its runtime directory with its group, which is its own \
              and no other service's: it runs as an account whose group the services it leaves \

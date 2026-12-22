@@ -31,6 +31,16 @@
 //! taken again, the focus is given again where it belongs, and the whole
 //! screen is drawn anew. A logind that left the bus ends the session: it can follow its
 //! seat no more.
+//!
+//! A kiosk's session ([`Session::set_kiosk`]) serves one client at a time,
+//! the program it shows, which its own unit starts and starts again: a
+//! connection made while that client is connected is closed at once, and
+//! once it left the next is served. It says when the program connects,
+//! when it leaves, and when its first frame is shown after each
+//! connection; and it blanks every monitor after a time without input
+//! where it is told to, the input that wakes them reaching nobody
+//! ([`crate::kiosk::Blanking`]). A monitor plugged while they are blank
+//! stays blank until input wakes them all.
 
 use std::cell::RefCell;
 use std::collections::VecDeque;
@@ -62,16 +72,20 @@ use atomos_wayland_protocols::presentation_time::server::wp_presentation_feedbac
 };
 use atomos_wayland_protocols::role::ShellRole;
 use atomos_wayland_protocols::wayland::server::wl_callback::WlCallback;
-use wayland_server::Display;
+use wayland_server::backend::ClientId;
+use wayland_server::{Display, Resource as _};
 
 use crate::capture::{self, Asked, Flash, Picture};
 use crate::compose::Check;
+use crate::console::Console;
 use crate::cursor;
 use crate::desktop::Desktop;
 use crate::frame_clock::{FrameClock, Presentation, Target};
+use crate::input::bindings::Keys;
 use crate::input::keyboard::{Keyboard, Leds};
 use crate::input::libinput::Context;
 use crate::input::{self, Devices, Event, Input, Request, milliseconds};
+use crate::kiosk::{Blanking, Heard, Kiosk};
 use crate::kms;
 use crate::logind::{self, Change, DeviceNumber, Logind, Pausing};
 use crate::monitor::Scale;
@@ -159,7 +173,7 @@ pub trait Screen: Debug {
     }
 
     /// Whether the head at `head` cannot take a frame now: one waits for
-    /// its flip, or the screen is away.
+    /// its flip, or the screen is away or off ([`Screen::blank`]).
     fn is_busy(&self, head: usize) -> bool {
         let _ = head;
         false
@@ -219,6 +233,19 @@ pub trait Screen: Debug {
     fn take_said(&mut self) -> Vec<(Priority, String)> {
         Vec::new()
     }
+
+    /// Every monitor turned off for want of input: until
+    /// [`Screen::unblank`] nothing is drawn, and [`Screen::is_busy`] says
+    /// so of every head.
+    ///
+    /// # Errors
+    ///
+    /// When the device refuses to turn them off; [`Error::Away`] when it is
+    /// another session's now.
+    fn blank(&mut self) -> Result<(), Error>;
+
+    /// Every monitor turned on again: the next frames draw them whole.
+    fn unblank(&mut self);
 
     /// Whether the screen gave up heads of its own since the last call --
     /// a configuration the device refused, shown without them -- and the
@@ -311,6 +338,20 @@ struct Waiting {
     drew: bool,
     /// Whether a lock waited for this frame to be shown.
     locking: bool,
+    /// When the kiosk's program connected, where this frame is the first
+    /// that shows it since.
+    first_frame: Option<i64>,
+}
+
+/// The kiosk's program's connection: its client, what the display holds
+/// of it -- which says once it left -- when it connected, and whether its
+/// first frame was shown since.
+#[derive(Debug)]
+struct Connected {
+    client: ClientId,
+    access: Arc<ClientAccess>,
+    since_us: i64,
+    shown: bool,
 }
 
 /// The seat a session on a screen has: its session in logind, and the
@@ -412,6 +453,13 @@ pub struct Session<S> {
     flash: Option<Flash>,
     /// When the last capture was taken.
     captured_us: Option<i64>,
+    /// A kiosk's blanking of the screen, where it blanks.
+    blanking: Option<Blanking>,
+    /// The kiosk's program's connection, while it is connected.
+    kiosk_client: Option<Connected>,
+    /// The session's console, where it has one: what a switch of the
+    /// virtual terminal is asked on.
+    console: Option<Box<dyn Console>>,
 }
 
 impl<S: Screen> Session<S> {
@@ -451,6 +499,9 @@ impl<S: Screen> Session<S> {
             flashing: None,
             flash: None,
             captured_us: None,
+            blanking: None,
+            kiosk_client: None,
+            console: None,
         };
         session.take_seat(now_us()?)?;
         Ok(session)
@@ -558,6 +609,32 @@ impl<S: Screen> Session<S> {
         said
     }
 
+    /// Gives the session its console, where it has one
+    /// ([`crate::console::VirtualTerminal::standard_input`]): a switch of
+    /// the virtual terminal is asked on it.
+    pub fn set_console(&mut self, console: Option<impl Console + 'static>) {
+        self.console = console.map(|console| Box::new(console) as Box<dyn Console>);
+    }
+
+    /// Makes the session a kiosk's, at `now_us`: its windows laid out full
+    /// screen on the primary monitor ([`Desktop::set_kiosk`]), no key kept
+    /// but `kiosk`'s administrator's chord, one client served at a time,
+    /// and every monitor blanked after `kiosk`'s time without input, where
+    /// it names one.
+    pub fn set_kiosk(&mut self, kiosk: Kiosk, now_us: i64) {
+        self.desktop.set_kiosk();
+        self.input.set_keys(Keys::Kiosk(kiosk.administrator_key));
+        self.blanking = kiosk
+            .blank_after_us
+            .map(|after_us| Blanking::new(after_us, now_us));
+    }
+
+    /// Whether the screen is blank for want of input.
+    #[must_use]
+    pub fn is_blanked(&self) -> bool {
+        self.blanking.as_ref().is_some_and(Blanking::is_blanked)
+    }
+
     /// Starts the shell's components ([`shell::COMPONENTS`]) from
     /// `program`, at `now_us`, and keeps them running from here on: the
     /// near end of each socket a component is handed is served as a client
@@ -625,7 +702,13 @@ impl<S: Screen> Session<S> {
     /// Takes what the listening socket brought: a client to serve, or a
     /// line about accepting to say.
     pub fn accept(&mut self, accepted: Accepted) {
-        self.accept_as(accepted, ClientAccess::public);
+        match accepted {
+            // A kiosk serves its program alone, one connection at a time.
+            Accepted::Client(stream) if self.desktop.is_kiosk() => {
+                self.connect_kiosk_client(stream);
+            }
+            accepted => self.accept_as(accepted, ClientAccess::public),
+        }
     }
 
     /// Hands each socket a sandbox made since the last turn to `listen`,
@@ -668,13 +751,7 @@ impl<S: Screen> Session<S> {
         match accepted {
             Accepted::Client(stream) => {
                 if let Err(error) = self.insert(stream, access()) {
-                    self.said.push((
-                        Priority::Warning,
-                        format!(
-                            "a client could not be served: {}",
-                            atomos_error::said(&error)
-                        ),
-                    ));
+                    self.client_refused(&error);
                 }
             }
             Accepted::Resumed(said)
@@ -691,6 +768,70 @@ impl<S: Screen> Session<S> {
     #[must_use]
     pub fn machine(&self) -> &Machine {
         self.clients.machine()
+    }
+
+    /// Says why a client could not be served.
+    fn client_refused(&mut self, error: &io::Error) {
+        self.said.push((
+            Priority::Warning,
+            format!(
+                "a client could not be served: {}",
+                atomos_error::said(error)
+            ),
+        ));
+    }
+
+    /// Serves `stream` as the kiosk's program's client, where no client is
+    /// connected; closes it at once where one is.
+    fn connect_kiosk_client(&mut self, stream: UnixStream) {
+        self.kiosk_client_left();
+        if self.kiosk_client.is_some() {
+            drop(stream);
+            self.said.push((
+                Priority::Warning,
+                "refused a second client of the kiosk, while one is connected".to_owned(),
+            ));
+            return;
+        }
+        // The time its first frame is counted from. The monotonic clock
+        // reads wherever the session runs; were it not to, the clients'
+        // last reading stands in.
+        let connected_us = now_us().unwrap_or(self.desktop.dispatched_us);
+        // A client of the public socket, as every client of the kiosk's
+        // is; what the display holds of it says once it left.
+        let access = Arc::new(ClientAccess::public());
+        match self.clients.insert(
+            &mut self.display.handle(),
+            stream,
+            Arc::<ClientAccess>::clone(&access),
+        ) {
+            Ok(client) => {
+                self.kiosk_client = Some(Connected {
+                    client: client.id(),
+                    access,
+                    since_us: connected_us,
+                    shown: false,
+                });
+                self.said
+                    .push((Priority::Info, "the kiosk's program connected".to_owned()));
+            }
+            Err(error) => self.client_refused(&error),
+        }
+    }
+
+    /// Forgets the kiosk's program's connection where it ended, and says
+    /// so.
+    fn kiosk_client_left(&mut self) {
+        if self
+            .kiosk_client
+            .take_if(|connected| connected.access.is_disconnected())
+            .is_some()
+        {
+            self.said.push((
+                Priority::Info,
+                "the kiosk's program left; waiting for it to connect again".to_owned(),
+            ));
+        }
     }
 
     /// Reads every client's requests and acts on them, each client on its
@@ -711,6 +852,7 @@ impl<S: Screen> Session<S> {
         for dropped in self.clients.take_dropped() {
             self.said.push((Priority::Warning, dropped.to_string()));
         }
+        self.kiosk_client_left();
         self.desktop.repick_if_stale(milliseconds(now_us));
         self.want_frames(now_us);
         self.flush();
@@ -721,6 +863,19 @@ impl<S: Screen> Session<S> {
     /// asks of the session; lights the keyboards as the locks are, and
     /// schedules a frame where something changed.
     pub fn input(&mut self, event: Event, now_us: i64) {
+        if let Some(blanking) = &mut self.blanking {
+            match blanking.heard(&event, now_us) {
+                Heard::Passed => {}
+                Heard::Swallowed => return,
+                Heard::Woke => {
+                    self.unblank(now_us, "the screen is on again: input woke it");
+                    return;
+                }
+                Heard::WokeLettingGo => {
+                    self.unblank(now_us, "the screen is on again: input woke it");
+                }
+            }
+        }
         if let Some(request) = self.input.handle(event, &mut self.desktop) {
             self.request(request);
         }
@@ -808,6 +963,13 @@ impl<S: Screen> Session<S> {
     /// was never shown answered, and the whole screen drawn anew.
     fn come_to_front(&mut self, now_us: i64) -> Result<(), Error> {
         self.in_front = true;
+        if self
+            .blanking
+            .as_mut()
+            .is_some_and(|blanking| blanking.show(now_us))
+        {
+            self.unblank(now_us, "the screen is on again: the session is in front");
+        }
         self.screen.set_active(true);
         self.screen.invalidate();
         // Away, the device was not the session's to probe: a monitor
@@ -894,26 +1056,19 @@ impl<S: Screen> Session<S> {
     fn request(&mut self, request: Request) {
         match request {
             Request::SwitchToTerminal(terminal) => {
-                let switched = self
-                    .seat
-                    .as_ref()
-                    .map(|seat| seat.logind.borrow_mut().switch_to(terminal));
-                match switched {
-                    Some(Ok(())) => {}
-                    Some(Err(error)) => self.said.push((
-                        Priority::Warning,
-                        format!(
-                            "no switch to virtual terminal {terminal}: {}",
-                            atomos_error::said(&error)
-                        ),
-                    )),
-                    None => self.said.push((
-                        Priority::Info,
-                        format!(
-                            "no switch to virtual terminal {terminal}: the session has no seat"
-                        ),
-                    )),
-                }
+                let (priority, why) = match self
+                    .console
+                    .as_mut()
+                    .map(|console| console.switch_to(terminal))
+                {
+                    Some(Ok(())) => return,
+                    Some(Err(error)) => (Priority::Warning, atomos_error::said(&error)),
+                    None => (Priority::Info, "the session has no console".to_owned()),
+                };
+                self.said.push((
+                    priority,
+                    format!("no switch to virtual terminal {terminal}: {why}"),
+                ));
             }
         }
     }
@@ -989,7 +1144,70 @@ impl<S: Screen> Session<S> {
             .chain(self.desktop.retired_deadline())
             .chain(self.desktop.deadline())
             .chain(restart)
+            .chain(self.blank_deadline())
             .min()
+    }
+
+    /// When every monitor is to be blanked, where they blank and are on:
+    /// not while a frame is on its way to one -- they blank once idle, and
+    /// the flip's event wakes the loop for it.
+    fn blank_deadline(&self) -> Option<i64> {
+        self.blanking
+            .as_ref()
+            .filter(|_| self.in_front && !self.any_head_busy())
+            .and_then(Blanking::deadline)
+    }
+
+    /// Whether a head cannot take a frame now.
+    fn any_head_busy(&self) -> bool {
+        (0..self.heads.len()).any(|index| self.screen.is_busy(index))
+    }
+
+    /// Every monitor turned on again at `now_us`, `said` said of it: drawn
+    /// whole from the next frames.
+    fn unblank(&mut self, now_us: i64, said: &str) {
+        self.screen.unblank();
+        self.screen.invalidate();
+        self.desktop.redraw();
+        self.want_frames(now_us);
+        self.said.push((Priority::Info, said.to_owned()));
+    }
+
+    /// Every monitor turned off at `now_us`, once their time without input
+    /// has passed: while the session is in front and no frame is on its
+    /// way to one.
+    fn blank_when_due(&mut self, now_us: i64) {
+        if !self.in_front || self.any_head_busy() {
+            return;
+        }
+        let Some(blanking) = self
+            .blanking
+            .as_mut()
+            .filter(|blanking| blanking.deadline().is_some_and(|at| at <= now_us))
+        else {
+            return;
+        };
+        let seconds = blanking.after_s();
+        match self.screen.blank() {
+            Ok(()) => {
+                blanking.blank();
+                self.said.push((
+                    Priority::Info,
+                    format!("the screen is off: {seconds} s without input"),
+                ));
+            }
+            Err(error) => {
+                // Tried again after another such time.
+                blanking.show(now_us);
+                self.said.push((
+                    Priority::Warning,
+                    format!(
+                        "the screen could not be turned off: {}",
+                        atomos_error::said(&error)
+                    ),
+                ));
+            }
+        }
     }
 
     /// Does what is due at `now_us`: the desktop's own -- the switcher's
@@ -1049,6 +1267,7 @@ impl<S: Screen> Session<S> {
             shell.advance(now_us, &mut |component| started.push(component));
             self.serve_components(started);
         }
+        self.blank_when_due(now_us);
         self.flush();
         Ok(())
     }
@@ -1213,6 +1432,7 @@ impl<S: Screen> Session<S> {
                     ready_us: 0,
                     drew: false,
                     locking: false,
+                    first_frame: None,
                 });
                 self.said.push((
                     Priority::Notice,
@@ -1236,6 +1456,7 @@ impl<S: Screen> Session<S> {
             painted.drawn,
         );
         self.checked(index);
+        let first_frame = self.first_frame_drawn(index);
         self.heads[index].waiting.push_back(Waiting {
             callbacks,
             feedback,
@@ -1245,6 +1466,7 @@ impl<S: Screen> Session<S> {
             ready_us: done_us,
             drew: true,
             locking,
+            first_frame,
         });
         self.follow_motion(index, now_us);
         self.said.append(&mut self.screen.take_said());
@@ -1354,11 +1576,41 @@ impl<S: Screen> Session<S> {
             ready_us: 0,
             drew: false,
             locking,
+            first_frame: None,
         });
+    }
+
+    /// When the kiosk's program connected, where the frame just drawn on
+    /// the head at `head` is the first since to show a window of its: a
+    /// frame of the primary, which the program fills, and not of another
+    /// head, which shows only the background.
+    fn first_frame_drawn(&mut self, head: usize) -> Option<i64> {
+        let connected = self
+            .kiosk_client
+            .as_mut()
+            .filter(|connected| head == 0 && !connected.shown)?;
+        connected.shown = self.desktop.windows().iter().any(|window| {
+            window.location.is_some()
+                && window
+                    .toplevel
+                    .wl_surface()
+                    .client()
+                    .is_some_and(|of| of.id() == connected.client)
+        });
+        connected.shown.then_some(connected.since_us)
     }
 
     fn present(&mut self, index: usize, waiting: Waiting, now_us: i64) {
         let at_us = waiting.at_us.unwrap_or(now_us);
+        if let Some(connected_us) = waiting.first_frame {
+            self.said.push((
+                Priority::Info,
+                format!(
+                    "the kiosk's program showed its first frame, {} ms after it connected",
+                    (at_us - connected_us) / 1000
+                ),
+            ));
+        }
         let time = callback_time(at_us);
         for callback in waiting.callbacks {
             callback.done(time);
@@ -1648,16 +1900,29 @@ pub fn turn<S: Screen + 'static>(
 /// Serves Wayland on `event_loop` -- [`event_loop`]'s, whose sources
 /// include SIGTERM and SIGINT from the moment it is made -- until either
 /// asks the session to stop, saying each line with `say`, and last the
-/// frame statistics. The socket is removed when the loop goes.
+/// frame statistics; and telling `systemd` that it is alive (`WATCHDOG=1`)
+/// every half of the time it watches for, where it watches: from the loop
+/// itself, so that a loop that stands still -- the process stopped by a
+/// signal, or caught in a turn -- falls silent, and systemd kills it and
+/// starts it again. The socket is removed when the loop goes.
 ///
 /// # Errors
 ///
-/// When the loop cannot be turned, or a frame fails.
+/// When the loop cannot be turned, the clock not read, or a frame fails.
 pub fn serve<S: Screen + 'static>(
     session: &mut Session<S>,
     event_loop: &mut EventLoop<Session<S>>,
     mut say: impl FnMut(Priority, &str),
+    systemd: &mut impl atomos_journal::notify::Supervisor,
 ) -> Result<(), Error> {
+    // Half the time watched, a millisecond at the least, so that a watchdog
+    // of a microsecond is no loop that never waits.
+    let every_us = systemd.watchdog().map(|watched| {
+        i64::try_from(watched.as_micros() / 2)
+            .unwrap_or(i64::MAX)
+            .max(1_000)
+    });
+    let mut alive_at = now_us()?;
     // What was said before the first turn -- the shell's components
     // started -- is said before the loop first waits.
     loop {
@@ -1667,7 +1932,19 @@ pub fn serve<S: Screen + 'static>(
         if session.is_stopping() {
             break;
         }
-        turn(event_loop, session, LONGEST_WAIT)?;
+        let longest = match every_us {
+            Some(every) => {
+                let now = now_us()?;
+                if now - alive_at >= every {
+                    systemd.tell("WATCHDOG=1");
+                    alive_at = now;
+                }
+                let until = u64::try_from(alive_at.saturating_add(every) - now).unwrap_or(0);
+                Duration::from_micros(until).min(LONGEST_WAIT)
+            }
+            None => LONGEST_WAIT,
+        };
+        turn(event_loop, session, longest)?;
     }
     session.stop_shell();
     say(Priority::Info, &session.statistics().said());

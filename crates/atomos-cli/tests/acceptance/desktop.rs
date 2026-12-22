@@ -205,6 +205,48 @@ pub(crate) fn served(machine: &Machine) -> Duration {
     }
 }
 
+/// Waits, once the compositor serves -- `served`, by the kernel's clock
+/// ([`served`]) -- until the first app's window is on the screen, and
+/// answers how long after power-on, `powered_on`, that was: the
+/// compositor's background shown -- so the compositor draws, and the
+/// firmware's and the kernel's consoles are gone -- and something other
+/// than it over a twentieth of the screen at least, an app's window, as the
+/// session starts every app of the kit once the compositor serves. Read
+/// from the screen every quarter of a second, and only from then, so that
+/// no picture taken slows the start the time it served by measures; as the
+/// kiosk's program's first frame is read from its journal line. The
+/// comparison of the two images' power-on times in the kiosk module's page.
+///
+/// The wait is a timed boot's, held to a boot's time by the kernel's clock
+/// as the compositor's start is ([`atomos_testkit::timed::within`]): the
+/// kernel's time at the compositor's line and the host's since.
+pub(crate) fn first_app_frame(
+    machine: &Machine,
+    powered_on: Instant,
+    served: Duration,
+) -> Duration {
+    let since = Instant::now();
+    loop {
+        let picture = machine
+            .screen()
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let background = picture.share_of(BACKGROUND, 2);
+        if (0.05..0.95).contains(&background) {
+            return powered_on.elapsed();
+        }
+        atomos_testkit::timed::within(
+            &format!(
+                "no app's window was shown, the screen mostly {:?},",
+                picture.commonest()
+            ),
+            &machine.said(),
+            served.saturating_add(since.elapsed()),
+            Timeout::Boot.duration(),
+        );
+        std::thread::sleep(Duration::from_millis(250));
+    }
+}
+
 /// Runs `script` as `ada`, in a login of hers, and fails saying `what`
 /// where it fails.
 pub(crate) fn as_ada(port: u16, key: &Path, script: &str, what: &str) -> String {

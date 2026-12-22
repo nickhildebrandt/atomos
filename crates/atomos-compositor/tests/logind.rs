@@ -64,7 +64,6 @@ fn the_session_named_is_controlled_and_its_seat_and_state_read() {
         [
             "GetSession 31",
             "Get org.freedesktop.login1.Session Seat",
-            "Get org.freedesktop.login1.Session VTNr",
             "Get org.freedesktop.login1.Session Active",
             "TakeControl 0",
         ]
@@ -191,7 +190,7 @@ fn a_device_is_taken_by_its_numbers_and_given_back() {
     assert!(atomos_error::said(&refused).contains("not on the session's seat"));
     let calls = fake.calls();
     assert_eq!(
-        calls[4..],
+        calls[3..],
         [
             "TakeControl 0",
             "TakeDevice 1 3",
@@ -392,30 +391,6 @@ fn a_logind_started_while_the_last_one_holds_its_name_takes_it_once_let_go() {
 }
 
 #[test]
-fn the_terminal_is_switched_through_the_seat_where_the_session_has_one() {
-    let bus = system_bus();
-    let fake = FakeLogind::start(&bus, Keeping::default());
-    let mut logind = session(&bus);
-    logind.switch_to(3).expect("switched");
-    assert_eq!(fake.calls().last().map(String::as_str), Some("SwitchTo 3"));
-    let refused = logind.switch_to(64).expect_err("no such terminal");
-    assert!(atomos_error::said(&refused).contains("Invalid virtual terminal"));
-    drop(logind);
-    drop(fake);
-    let fake = FakeLogind::start(
-        &bus,
-        Keeping {
-            terminal: 0,
-            ..Keeping::default()
-        },
-    );
-    let mut logind = session(&bus);
-    let refused = logind.switch_to(3).expect_err("no terminal");
-    assert!(matches!(refused, Error::NoTerminal), "{refused:?}");
-    assert!(!fake.calls().iter().any(|call| call.starts_with("SwitchTo")));
-}
-
-#[test]
 fn the_watched_descriptor_is_readable_when_logind_said_something() {
     let bus = system_bus();
     let fake = FakeLogind::start(&bus, Keeping::default());
@@ -438,7 +413,7 @@ fn the_watched_descriptor_is_readable_when_logind_said_something() {
     assert!(matches!(read[0], Change::Paused { .. }));
     drop(watched);
     // The connection goes on without the duplicate.
-    logind.switch_to(3).expect("still connected");
+    logind.release_device(NULL).expect("still connected");
 }
 
 #[test]
@@ -447,17 +422,17 @@ fn a_stranger_s_flood_is_discarded_and_logind_s_word_after_it_kept() {
     let fake = FakeLogind::start(
         &bus,
         Keeping {
-            floods_before: Some(("SwitchTo", Flooder::Stranger)),
+            floods_before: Some(("ReleaseDevice", Flooder::Stranger)),
             ..Keeping::default()
         },
     );
     let mut logind = session(&bus);
     assert!(logind.is_active());
-    // While the switch waits for its answer, more than the connection
+    // While the release waits for its answer, more than the connection
     // keeps comes from a stranger, and then logind's word: /dev/null given
     // back, and the session leaving the front. The stranger's is discarded
     // as it comes; logind's is kept whole, the descriptor with it.
-    logind.switch_to(3).expect("switched");
+    logind.release_device(NULL).expect("released");
     let read = changes(&mut logind, 2);
     assert!(
         matches!(
@@ -484,7 +459,7 @@ fn logind_s_own_word_past_the_connection_s_bound_ends_the_session_said() {
     let _fake = FakeLogind::start(
         &bus,
         Keeping {
-            floods_before: Some(("SwitchTo", Flooder::Logind)),
+            floods_before: Some(("ReleaseDevice", Flooder::Logind)),
             ..Keeping::default()
         },
     );
@@ -492,7 +467,9 @@ fn logind_s_own_word_past_the_connection_s_bound_ends_the_session_said() {
     // logind's own flood, then its word: what was let go cannot be asked
     // for again -- a device given back, a pause waiting for its answer --
     // so the session's devices are no longer known, and it ends, said.
-    let error = logind.switch_to(3).expect_err("logind's word let go");
+    let error = logind
+        .release_device(NULL)
+        .expect_err("logind's word let go");
     let said = atomos_error::said(&error);
     assert!(matches!(error, Error::Overrun(lost) if lost >= 2), "{said}");
     assert!(
@@ -515,11 +492,6 @@ fn an_answer_of_another_shape_than_its_method_s_is_refused() {
         (
             ("Get Seat", Misanswer::WrongType),
             "name the session's seat",
-            "Get",
-        ),
-        (
-            ("Get VTNr", Misanswer::WrongType),
-            "name the session's virtual terminal",
             "Get",
         ),
         (

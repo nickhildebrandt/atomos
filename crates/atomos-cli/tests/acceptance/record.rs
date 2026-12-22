@@ -459,9 +459,12 @@ fn what_atomos_laid_is_in_the_bill_as_the_image_holds_it(
             .map(|[path, sha256]| (path, sha256))
             .collect();
         if laid["kind"] == "tree" {
+            // A tree laid with none of its files -- a graphical kiosk's
+            // desktop, the compositor alone -- lists none: CycloneDX leaves
+            // an empty list out.
             let within: Vec<(String, String)> = component["components"]
                 .as_array()
-                .expect("its files")
+                .map_or(&[][..], Vec::as_slice)
                 .iter()
                 .map(|file| {
                     (

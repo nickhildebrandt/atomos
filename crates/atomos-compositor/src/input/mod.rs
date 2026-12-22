@@ -17,6 +17,9 @@
 //! modifier. While the overview shows with no component of the shell's to
 //! take the keyboard, Escape leaves it, the arrows and Tab move the
 //! highlight among its windows, and Return chooses the one highlighted.
+//! A kiosk's input keeps no key but its administrator's chord
+//! ([`Keys::Kiosk`]): no overview, no switcher, and no window moved with
+//! Super held.
 
 pub mod bindings;
 pub mod capabilities;
@@ -36,7 +39,7 @@ use wayland_server::backend::ObjectId;
 use xkbcommon::xkb;
 
 use crate::desktop::{Desktop, Direction, Mode, SwitcherView, Workspaces};
-use bindings::{ABOVE_TAB, Action, WindowAction, WorkspaceTarget, binding};
+use bindings::{ABOVE_TAB, Action, Keys, WindowAction, WorkspaceTarget, binding, kiosk_binding};
 use keyboard::{Keyboard, Leds};
 use switcher::{Start, Switcher};
 
@@ -241,11 +244,12 @@ fn overview_key(raw: u32, shift: bool) -> Option<OverviewKey> {
 /// `KEY_RIGHTMETA`): GNOME's `overlay-key`.
 pub const SUPER_KEYS: [u32; 2] = [125, 126];
 
-/// The state of input: the keyboard as XKB reads it, the switch going on,
-/// the keys whose presses the compositor took, and whether a Super key is
-/// held with nothing pressed since.
+/// The state of input: the keys the compositor keeps, the keyboard as XKB
+/// reads it, the switch going on, the keys whose presses the compositor
+/// took, and whether a Super key is held with nothing pressed since.
 #[derive(Debug)]
 pub struct Input {
+    keys: Keys,
     keyboard: Keyboard,
     switching: bool,
     taken: Vec<u32>,
@@ -260,15 +264,21 @@ pub fn milliseconds(time_us: i64) -> u32 {
 }
 
 impl Input {
-    /// Input read with `keyboard`.
+    /// Input read with `keyboard`, keeping the desktop's keys.
     #[must_use]
     pub const fn new(keyboard: Keyboard) -> Self {
         Self {
+            keys: Keys::Desktop,
             keyboard,
             switching: false,
             taken: Vec::new(),
             overlay: false,
         }
+    }
+
+    /// Keeps `keys` from here on.
+    pub const fn set_keys(&mut self, keys: Keys) {
+        self.keys = keys;
     }
 
     /// The keyboard.
@@ -306,7 +316,8 @@ impl Input {
                 pressed,
             } => {
                 self.overlay = false;
-                let logo = self.keyboard.held().logo;
+                // Super held moves a window on the desktop alone.
+                let logo = self.keyboard.held().logo && self.keys == Keys::Desktop;
                 desktop.press(milliseconds(time_us), button, pressed, logo);
             }
             Event::Scroll { time_us, axes } => desktop.scroll(milliseconds(time_us), &axes),
@@ -369,6 +380,7 @@ impl Input {
             // Super pressed with no modifier held, and no key the
             // compositor took; any other press makes it a chord.
             self.overlay = overlay
+                && self.keys == Keys::Desktop
                 && !held.logo
                 && !held.alt
                 && !held.control
@@ -396,10 +408,13 @@ impl Input {
                     OverviewKey::Move(direction) => desktop.overview_navigate(direction),
                 }
                 true
-            } else if let Some(action) = binding(code, symbol, held)
-                // Locked, only the virtual terminals are switched, as
-                // GNOME's lock screen action mode allows.
-                .filter(|action| !locked || matches!(action, Action::SwitchToTerminal(_)))
+            } else if let Some(action) = match self.keys {
+                Keys::Desktop => binding(code, symbol, held),
+                Keys::Kiosk(administrator) => kiosk_binding(administrator, symbol, held),
+            }
+            // Locked, only the virtual terminals are switched, as GNOME's
+            // lock screen action mode allows.
+            .filter(|action| !locked || matches!(action, Action::SwitchToTerminal(_)))
             {
                 request = self.act(action, desktop, time_us);
                 true

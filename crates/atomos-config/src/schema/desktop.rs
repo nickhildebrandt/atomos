@@ -97,6 +97,33 @@ pub const FILES_THUMBNAILER: &str = "/usr/libexec/atomos/atomos-files-thumbnaile
 /// the desktop and laid into every image with a desktop session.
 pub const INTERNAL_PROGRAMS: [&str; 5] = [COMPOSITOR, WAKE, ALARMS, SECRETS, FILES_THUMBNAILER];
 
+/// What of the atomos Desktop an image carries, by what its screen shows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Carried {
+    /// All of it: a desktop session's.
+    Whole,
+    /// The compositor alone, at [`COMPOSITOR`]: a graphical kiosk's, which
+    /// shows one program in it and has no shell, no app and no service of
+    /// a person's session (the owner, 2026-12-22).
+    Compositor,
+}
+
+/// What of the atomos Desktop `config`'s image carries: all of it for a
+/// desktop session, the compositor alone for a kiosk on a graphical
+/// display, and nothing else -- a kiosk on the console, or no screen of the
+/// machine's own.
+#[must_use]
+pub fn carried(config: &crate::schema::Config) -> Option<Carried> {
+    if config.desktop.is_some() {
+        return Some(Carried::Whole);
+    }
+    config
+        .kiosk
+        .as_ref()
+        .filter(|kiosk| kiosk.value.shown_on() == crate::schema::kiosk::Display::Graphical)
+        .map(|_| Carried::Compositor)
+}
+
 /// Where the kit's compiled settings schemas are, with the schema files
 /// they are compiled from: a directory of the atomos Desktop's own, named
 /// to GLib by `GSETTINGS_SCHEMA_DIR`, so that Debian's

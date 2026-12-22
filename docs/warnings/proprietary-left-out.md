@@ -70,9 +70,10 @@ package, why, and what asks for it:
 
 It refuses before any step runs, of what the steps would install as the
 resolver chooses it, and once more of what the finished image holds. A
-kiosk on a graphical display is refused by `validate` already: Weston,
-which draws it, needs FFmpeg through its VNC backend, and a page is
-Chromium's besides. A kiosk of an application on `display: text` is not.
+kiosk's page is refused by `validate` already: it is shown in Chromium,
+whose codecs are under patent pools. A kiosk of an application is not, on a
+graphical display or on the console: the atomos compositor, which draws the
+graphical one, links no codec.
 
 ## Why it is held
 

@@ -155,6 +155,7 @@ dependencies = [
  "atomos-event-loop",
  "atomos-graphics",
  "atomos-journal",
+ "atomos-kiosk-options",
  "atomos-motion",
  "atomos-peer",
  "atomos-syscall",
@@ -179,6 +180,7 @@ dependencies = [
  "atomos-feeds",
  "atomos-hardware",
  "atomos-ingress",
+ "atomos-kiosk-options",
  "atomos-password-policy",
  "atomos-secret",
  "atomos-syscall",
@@ -500,6 +502,7 @@ dependencies = [
  "atomos-jinja",
  "atomos-journal",
  "atomos-keyring",
+ "atomos-kiosk-options",
  "atomos-location",
  "atomos-login",
  "atomos-matching",
@@ -706,6 +709,13 @@ dependencies = [
  "atomos-syscall",
  "atomos-vault",
  "atomos-version",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-kiosk-options"
+version = "0.1.0"
+dependencies = [
  "thiserror",
 ]
 

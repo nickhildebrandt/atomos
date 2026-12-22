@@ -43,53 +43,81 @@
   "URLAllowlist": ["https://.intranet.example.com:443"],
   "HttpAllowlist": []
 }
+== /etc/group  file, 0644, 0:0
+root:x:0:
+adm:x:4:
+sudo:x:27:
+audio:x:29:
+shadow:x:42:
+video:x:44:
+nogroup:x:65534:
+atomos-kiosk-screen:x:298:
+atomos-ingress:x:487:
+kiosk:x:763:
+== /etc/gshadow  file, 0640, 0:42
+root:*::
+adm:*::
+sudo:*::
+audio:*::
+shadow:*::
+video:*::
+nogroup:*::
+atomos-kiosk-screen:!::
+atomos-ingress:!::
+kiosk:!::
 == /etc/pam.d/atomos-kiosk  file, 0644, 0:0
 # Written by atomos: the session the kiosk runs in (kiosk.user).
 # Changes here are replaced on the next build; change the configuration instead.
 account  required  pam_unix.so
 session  required  pam_unix.so
 session  required  pam_systemd.so
-== /etc/systemd/system/atomos-kiosk.service  file, 0644, 0:0
-# Written by atomos: the atomos-kiosk service.
+== /etc/passwd  file, 0644, 0:0
+root:x:0:0:root:/root:/bin/bash
+daemon:x:1:1:daemon:/usr/sbin:/usr/sbin/nologin
+_apt:x:42:65534::/nonexistent:/usr/sbin/nologin
+nobody:x:65534:65534:nobody:/nonexistent:/usr/sbin/nologin
+atomos-kiosk-screen:x:298:298:atomos-kiosk-screen:/nonexistent:/usr/sbin/nologin
+atomos-ingress:x:487:487:atomos-ingress:/nonexistent:/usr/sbin/nologin
+kiosk:x:763:763:kiosk:/nonexistent:/usr/sbin/nologin
+== /etc/shadow  file, 0640, 0:42
+root:*:20714:0:99999:7:::
+daemon:*:20714:0:99999:7:::
+_apt:*:20714:0:99999:7:::
+nobody:*:20714:0:99999:7:::
+atomos-kiosk-screen:!:::::::
+atomos-ingress:!:::::::
+kiosk:!:::::::
+== /etc/systemd/system/atomos-kiosk-program.service  file, 0644, 0:0
+# Written by atomos: the atomos-kiosk-program service.
 # Changes here are replaced on the next build; change the configuration instead.
 [Unit]
 Description=The kiosk, showing https://intranet.example.com/lobby
+StartLimitIntervalSec=0
+BindsTo=atomos-kiosk.service
 Wants=network-online.target
-After=network-online.target
+After=atomos-kiosk.service network-online.target
 RequiresMountsFor=/var/lib/atomos-kiosk
-Conflicts=getty@tty1.service
-After=getty@tty1.service systemd-user-sessions.service
 
 [Service]
-Type=notify
-ExecStart=/usr/bin/env XDG_RUNTIME_DIR=/run/atomos-kiosk /usr/bin/weston --config=/etc/xdg/weston/weston.ini -- /usr/lib/chromium/chromium --kiosk --ozone-platform=wayland --no-first-run --no-default-browser-check --noerrdialogs --disable-background-networking --disable-component-update --disable-features=NetworkTimeServiceQuerying --password-store=basic https://intranet.example.com/lobby
+Type=simple
+ExecStart=/usr/lib/chromium/chromium --kiosk --ozone-platform=wayland --no-first-run --no-default-browser-check --noerrdialogs --disable-background-networking --disable-component-update --disable-features=NetworkTimeServiceQuerying --password-store=basic https://intranet.example.com/lobby
 Restart=always
+RestartSec=1s
+RestartSteps=4
+RestartMaxDelaySec=10s
+TimeoutStopSec=5s
 User=kiosk
 Group=kiosk
-PAMName=atomos-kiosk
-TTYPath=/dev/tty1
-TTYReset=yes
-TTYVHangup=yes
-TTYVTDisallocate=yes
-StandardInput=tty-fail
-RuntimeDirectoryMode=0700
-StandardOutput=journal
-StandardError=journal
-UtmpIdentifier=tty1
-UtmpMode=user
+PrivatePIDs=yes
+SupplementaryGroups=atomos-kiosk-screen
 Environment=HOME=/var/lib/atomos-kiosk
-Environment=XDG_SESSION_CLASS=user
-Environment=XDG_SESSION_TYPE=wayland
+Environment=WAYLAND_DISPLAY=wayland-0
+Environment=XDG_RUNTIME_DIR=/run/atomos-kiosk
 StateDirectory=atomos-kiosk
-RuntimeDirectory=atomos-kiosk
 
 # Decided by atomos, not by the service (§12).
-RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
 CapabilityBoundingSet=
-DeviceAllow=/dev/tty1 rw
-PrivateDevices=yes
-BindPaths=/dev/tty1
-BindPaths=-/dev/dri -/dev/input
 NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes
@@ -116,6 +144,74 @@ DevicePolicy=closed
 
 # Excepted from the baseline (§12, §5a): this unit runs a web browser and therefore has MemoryDenyWriteExecute lifted, because it compiles the scripts of the pages it shows; ProcSubset lifted, because it reads the processor and the memory the machine has from /proc; RestrictNamespaces narrowed to user, pid and net, which its sandbox confines each page in; and chroot allowed, which it shuts each page out of the file system with.
 X-AtomosWholeProc=a granted exception of CONTRIBUTING §15
+== /etc/systemd/system/atomos-kiosk.service  file, 0644, 0:0
+# Written by atomos: the atomos-kiosk service.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=The kiosk's screen, in its own session
+StartLimitIntervalSec=0
+Wants=atomos-kiosk-program.service
+Conflicts=getty@tty1.service
+After=getty@tty1.service systemd-user-sessions.service
+
+[Service]
+Type=notify
+ExecStart=/usr/bin/env XDG_RUNTIME_DIR=/run/atomos-kiosk /usr/lib/atomos/atomos-compositor --kiosk
+Restart=always
+RestartSec=1s
+RestartSteps=4
+RestartMaxDelaySec=10s
+WatchdogSec=10s
+User=atomos-kiosk-screen
+Group=atomos-kiosk-screen
+PAMName=atomos-kiosk
+TTYPath=/dev/tty1
+TTYReset=yes
+TTYVHangup=yes
+TTYVTDisallocate=yes
+StandardInput=tty-fail
+StandardOutput=journal
+StandardError=journal
+UtmpIdentifier=tty1
+UtmpMode=user
+Environment=GALLIUM_DRIVER=softpipe
+Environment=XDG_SESSION_CLASS=user
+Environment=XDG_SESSION_TYPE=wayland
+RuntimeDirectory=atomos-kiosk
+RuntimeDirectoryMode=0750
+
+# Decided by atomos, not by the service (§12).
+IPAddressDeny=any
+RestrictAddressFamilies=AF_NETLINK AF_UNIX
+CapabilityBoundingSet=
+DeviceAllow=/dev/tty1 rw
+PrivateDevices=yes
+BindPaths=/dev/tty1
+BindPaths=-/dev/dri/renderD128 -/dev/dri/renderD129 -/dev/dri/renderD130 -/dev/dri/renderD131 -/dev/dri/renderD132 -/dev/dri/renderD133 -/dev/dri/renderD134 -/dev/dri/renderD135 -/dev/dri/renderD136 -/dev/dri/renderD137 -/dev/dri/renderD138 -/dev/dri/renderD139 -/dev/dri/renderD140 -/dev/dri/renderD141 -/dev/dri/renderD142 -/dev/dri/renderD143 -/dev/dri/renderD144 -/dev/dri/renderD145 -/dev/dri/renderD146 -/dev/dri/renderD147 -/dev/dri/renderD148 -/dev/dri/renderD149 -/dev/dri/renderD150 -/dev/dri/renderD151 -/dev/dri/renderD152 -/dev/dri/renderD153 -/dev/dri/renderD154 -/dev/dri/renderD155 -/dev/dri/renderD156 -/dev/dri/renderD157 -/dev/dri/renderD158 -/dev/dri/renderD159 -/dev/dri/renderD160 -/dev/dri/renderD161 -/dev/dri/renderD162 -/dev/dri/renderD163 -/dev/dri/renderD164 -/dev/dri/renderD165 -/dev/dri/renderD166 -/dev/dri/renderD167 -/dev/dri/renderD168 -/dev/dri/renderD169 -/dev/dri/renderD170 -/dev/dri/renderD171 -/dev/dri/renderD172 -/dev/dri/renderD173 -/dev/dri/renderD174 -/dev/dri/renderD175 -/dev/dri/renderD176 -/dev/dri/renderD177 -/dev/dri/renderD178 -/dev/dri/renderD179 -/dev/dri/renderD180 -/dev/dri/renderD181 -/dev/dri/renderD182 -/dev/dri/renderD183 -/dev/dri/renderD184 -/dev/dri/renderD185 -/dev/dri/renderD186 -/dev/dri/renderD187 -/dev/dri/renderD188 -/dev/dri/renderD189 -/dev/dri/renderD190 -/dev/dri/renderD191
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=disconnected
+TemporaryFileSystem=/dev/shm:mode=1777
+ProtectProc=invisible
+ProcSubset=pid
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RemoveIPC=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+MemoryDenyWriteExecute=yes
+UMask=0077
+DevicePolicy=closed
 
 [Install]
 WantedBy=multi-user.target
@@ -136,16 +232,3 @@ Options=nodev,nosuid,size=10%%,mode=0700
 
 [Install]
 WantedBy=local-fs.target
-== /etc/xdg/weston/weston.ini  file, 0644, 0:0
-# Written by atomos: the kiosk's compositor, on the machine's keyboard (keyboard).
-# Changes here are replaced on the next build; change the configuration instead.
-[core]
-shell=kiosk
-xwayland=false
-idle-time=0
-require-input=false
-modules=systemd-notify.so
-
-[keyboard]
-keymap_model=pc105
-keymap_layout=de

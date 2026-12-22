@@ -11,12 +11,19 @@
 //!   mode, which goes nowhere but the page's own origin and what `allow`
 //!   lists, and not to what `deny` lists (Q-153, Q-194). Or **any application**, `command`, installed as `packages` and
 //!   `files` put it there.
-//! - **On what.** A page on Weston's kiosk shell, on Wayland -- nothing atomos
-//!   ships brings an X server (§12c) -- which follows from `url` and is not
-//!   written. An application says which it needs, a fact of the program
-//!   (decision 0100): `display: graphical`, the same, or `display: text`, no
-//!   display server at all, a command that draws in text on the first
-//!   console.
+//! - **On what.** A page on the atomos Desktop's compositor in its kiosk
+//!   profile, on Wayland -- nothing atomos ships brings an X server (§12c) --
+//!   which follows from `url` and is not written. An application says which
+//!   it needs, a fact of the program (decision 0100): `display: graphical`,
+//!   the same, or `display: text`, no display server at all, a command that
+//!   draws in text on the first console.
+//! - **Whether anything leaves it.** Nothing does, by default: no key
+//!   switches the console, shows another window or closes the one shown.
+//!   `administrator_key` names the one chord that takes an administrator
+//!   to the machine's login prompt on the second console; `blank_after`, how
+//!   long the screen stays lit with nobody touching the machine. Both are
+//!   of a graphical display, and absent, neither happens (decision 0100's
+//!   class *nothing*).
 //! - **As whom.** A declared service account, `user`, and never root (Q-226):
 //!   what a kiosk shows, and whoever gets at it through the screen, would have
 //!   the whole machine.
@@ -26,16 +33,39 @@
 //! keyboard is the machine's keyboard. Which graphics stack draws it is the
 //! machine's `drivers`.
 
+use atomos_kiosk_options::Chord;
 use atomos_yaml::Spanned;
 use serde::Deserialize;
 
 use super::at;
-use super::units::Program;
+use super::units::{Duration, Program};
 use crate::error::Error;
 
 /// The unit the kiosk runs in, without `.service`: named once, for the module
-/// that writes it and the claims that ask the machine about it.
+/// that writes it and the claims that ask the machine about it. On a
+/// graphical display it is the compositor's, in the kiosk's login session;
+/// on the console it is the program's.
 pub const UNIT: &str = "atomos-kiosk";
+
+/// The unit a graphical kiosk's program runs in, without `.service`: a unit
+/// of its own beside the compositor's, bound to it, which starts the
+/// program again when it ends, and connects to the compositor by its socket.
+/// The compositor starts no program (CONTRIBUTING §3).
+pub const PROGRAM_UNIT: &str = "atomos-kiosk-program";
+
+/// The service account a graphical kiosk's compositor runs as, which the
+/// kiosk module makes and no configuration declares: never the program's,
+/// so that the program a person stands in front of can neither signal the
+/// compositor nor end its login session -- logind lets a session's own
+/// account alone end it -- and reaches it by its socket alone, as a member
+/// of this account's group (least privilege per program, CONTRIBUTING §12b).
+pub const SCREEN_ACCOUNT: &str = "atomos-kiosk-screen";
+
+/// How long a graphical kiosk's compositor may go without telling systemd
+/// it is alive (`WatchdogSec=`): past it, systemd takes it for hung --
+/// stopped by a signal, or caught in a loop -- kills it and starts it
+/// again. Its loop tells systemd every half of it.
+pub const WATCHDOG: &str = "10s";
 
 /// The kiosk's state directory under `/var/lib`, its unit's `StateDirectory=`
 /// and the browser's `HOME`: named once, for the module that writes the unit,
@@ -47,8 +77,10 @@ pub const STATE: &str = "atomos-kiosk";
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Kiosk {
-    /// The account it runs as, which must be declared under `users`: a
-    /// requirement, never filled in with an account nobody declared.
+    /// The account it runs as -- on a graphical display, its program, the
+    /// compositor running as [`SCREEN_ACCOUNT`] -- which must be declared
+    /// under `users`: a requirement, never filled in with an account nobody
+    /// declared.
     pub user: Spanned<String>,
 
     /// The page it shows: an absolute `http` or `https` address. This or
@@ -77,14 +109,59 @@ pub struct Kiosk {
     /// never beside `url`, whose page is shown on a graphical display.
     #[serde(default)]
     pub display: Option<Spanned<Display>>,
+
+    /// The chord that takes an administrator from a graphical kiosk to the
+    /// machine's second console, where its login prompt is:
+    /// `Ctrl+Alt+F12`. Absent, no key leaves the kiosk.
+    #[serde(default)]
+    pub administrator_key: Option<Spanned<AdministratorKey>>,
+
+    /// How long a graphical kiosk's screen stays lit with nobody touching
+    /// the machine, `10min`; the first touch after lights it again and
+    /// presses nothing. Absent, it never blanks.
+    #[serde(default)]
+    pub blank_after: Option<Spanned<Duration>>,
+}
+
+/// The longest `blank_after` may be, in seconds: a day, the bound the
+/// compositor it is handed to holds `--blank-after` to
+/// (`atomos_kiosk_options`).
+pub const LONGEST_LIT: u64 = atomos_kiosk_options::LONGEST_BLANK_AFTER_S;
+
+/// The chord that takes an administrator from a graphical kiosk to the
+/// machine's second console: a [`Chord`], read by the one grammar the
+/// compositor it is handed to reads it by (`atomos_kiosk_options`), so that
+/// what the configuration accepts is what the compositor takes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct AdministratorKey(pub Chord);
+
+impl std::fmt::Display for AdministratorKey {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        self.0.fmt(formatter)
+    }
+}
+
+impl std::str::FromStr for AdministratorKey {
+    type Err = atomos_kiosk_options::Malformed;
+
+    /// Read by the chord's one grammar, [`Chord::read`].
+    fn from_str(written: &str) -> Result<Self, Self::Err> {
+        Chord::read(written).map(Self)
+    }
+}
+
+impl<'de> Deserialize<'de> for AdministratorKey {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        super::units::read(deserializer, Chord::EXPECTED)
+    }
 }
 
 /// What a kiosk is shown on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Display {
-    /// A graphical screen: Weston's kiosk shell, on Wayland. What a page is
-    /// shown on.
+    /// A graphical screen: the atomos Desktop's compositor in its kiosk
+    /// profile, on Wayland. What a page is shown on.
     Graphical,
     /// Text alone, with no display server: the first console.
     Text,
@@ -334,9 +411,26 @@ const URL_CHARACTERS: &str = "-._~:/?#[]@!$&'()*+,;=%";
 ///
 /// [`Error::Invalid`] for an address that is not an absolute `http` or
 /// `https` one written as RFC 3986 writes it, an origin to allow that has a
-/// path, or a command that is not an absolute path and its arguments, each
-/// one line.
+/// path, a command that is not an absolute path and its arguments, each
+/// one line, or a screen lit for less than a second or more than a day.
 pub(super) fn validate(path: &str, kiosk: &Kiosk) -> Result<(), Error> {
+    if let Some(lit) = kiosk.blank_after.as_ref().filter(|lit| {
+        let milliseconds = lit.value.milliseconds();
+        !(1_000..=LONGEST_LIT * 1_000).contains(&milliseconds)
+    }) {
+        return Err(crate::error::Invalid {
+            path: path.to_owned(),
+            location: at(lit),
+            field: "kiosk.blank_after".to_owned(),
+            problem: "a screen lit for less than a second or for more than a day".to_owned(),
+            expected: "a duration from 1s to 24h: 10min".to_owned(),
+            found: lit.value.to_string(),
+            remedy: "say how long the screen stays lit with nobody touching the machine; \
+                     leave the field out for a screen that never blanks"
+                .to_owned(),
+        }
+        .at());
+    }
     if let Some(url) = &kiosk.url {
         address(path, url, "kiosk.url")?;
     }

@@ -33,8 +33,10 @@ app's Help opens, and **the browser** it opens in, offline.
   GBM, EGL and Mesa's drivers (the software rasteriser among them), the
   keymaps, Cantarell and DejaVu, the Adwaita and hicolor icon themes, the
   MIME database, the SVG loader, dconf, and the person's own bus
-  (`dbus-user-session`) (`atomos_modules::desktop::PACKAGES`). No X server,
-  Xwayland, Mutter, gnome-shell, GDM or Weston. GStreamer's plugins and
+  (`dbus-user-session`) (`atomos_modules::desktop::PACKAGES`, and the
+  compositor's own, `COMPOSITOR_PACKAGES`, which a [kiosk](kiosk.md)
+  installs alone). No X server, Xwayland, Mutter, gnome-shell, GDM or
+  Weston. GStreamer's plugins and
   PipeWire with WirePlumber and its PulseAudio server are the
   [`media`](media.md) module's, which a desktop session brings.
 - **The session**, `atomos-desktop.service`: a unit of atomos's that opens a
@@ -337,6 +339,7 @@ the browser itself is confined in a session is the desktop's milestone's
 | Claim | Level | What is asked | What it proves |
 | --- | --- | --- | --- |
 | `desktop:manual/<page>` | L2 | `manual-page`: the page, every file it loads or links to on the disk, and the search index it names (`path_to_searchindex_js`) are there | One claim for each page of the manual's part The atomos Desktop -- `desktop/index.html` and every app's page, `desktop/calculator.html` among them -- read from the manual's own table of contents, never a second list (`atomos_config::schema::desktop::pages`). Help's page shows, with its style and its search, offline. The breaker moves the page aside |
+| `desktop:no-kiosk` | L2 | `systemctl show --property=LoadState atomos-kiosk.service` says `LoadState=not-found` | A machine with a session for people carries no kiosk's login, which logs its account in at boot with no password (the owner, 2026-12-22); the check of the file refuses a `kiosk` beside a `desktop`, and the build's audit an image with both units. The breaker lays a kiosk unit that does nothing in `/run/systemd/system` and reloads |
 | `desktop:opens/text/html` | L3 | `default-application text/html chromium.desktop`: the type resolved as GIO resolves it for a person with no choice of their own -- the `mimeapps.list` files of `XDG_CONFIG_DIRS` (`/etc/xdg`), then of `XDG_DATA_DIRS`' `applications` (`/usr/local/share`, `/usr/share`), in that order, their defaults, added and removed associations, then the entries that declare the type, each skipped where it is hidden or its program is not there to run | A page handed to the desktop opens in the browser -- with the project's own `mimeapps.list`, `default-application text/html -`: in whichever installed application it names. The breaker mounts an empty tmpfs over `/usr/share/applications`, every entry hidden, and the type opens in nothing |
 
 Both are answered by `atomos-testd` ([its protocol](../boot/testd.md)).
@@ -344,12 +347,15 @@ Both are answered by `atomos-testd` ([its protocol](../boot/testd.md)).
 `a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws`
 builds a desktop machine's image with the desktop and the manual, starts it
 under Secure Boot with a screen, and holds that the compositor serves on the
-screen within a bound from power-on (`SERVED_WITHIN`), that the session
-started every app, and that each app, started alone in the person's service
-manager, draws its window: the screen, once still, held to the app's
-reference picture (`tests/golden/desktop/<app>.ppm.gz`, blessed with
-`ATOMOS_BLESS=1`). It reads every claim back, holds that no unit failed and
-no generator failed, and breaks each claim on a second boot. The module's
+screen within a bound from power-on (`SERVED_WITHIN`), that the session started
+every app -- printing how long after power-on the first app's window was on the
+screen, read off it every quarter of a second once the compositor serves, what
+the kiosk's image is compared with ([kiosk](kiosk.md#measured)) -- and that each
+app, started alone in the person's service manager, draws its window: the
+screen, once still, held to the app's reference picture
+(`tests/golden/desktop/<app>.ppm.gz`, blessed with `ATOMOS_BLESS=1`). It reads
+every claim back, holds that no unit failed and no generator failed, and breaks
+each claim on a second boot. The module's
 own tests (`crates/atomos-modules/tests/desktop.rs`) hold what it plans:
 nothing without the block; the session's unit under the whole baseline with
 no device directory bound; the person's units and environment; the packages,

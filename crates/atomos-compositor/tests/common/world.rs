@@ -14,11 +14,13 @@ use std::time::{Duration, Instant};
 
 use atomos_compositor::headless::Headless;
 use atomos_compositor::input::Event;
+use atomos_compositor::kiosk::Kiosk;
 use atomos_compositor::paint::BACKGROUND;
 use atomos_compositor::session::{Screen, Seat, Session};
 use atomos_compositor::time::now_us;
 use atomos_testkit::timeout::Timeout;
 use atomos_wayland::compositor::COMPOSITOR_VERSION;
+use atomos_wayland::socket::Accepted;
 use atomos_wayland_protocols::input_method::client::{
     zwp_input_method_keyboard_grab_v2, zwp_input_method_manager_v2, zwp_input_method_v2,
 };
@@ -226,6 +228,22 @@ impl<S: Screen> World<S> {
     /// `session`, and a client as [`World::new`] makes it.
     pub(crate) fn serving(mut session: Session<S>) -> Self {
         let (connection, queue) = connect(&mut session, None);
+        Self::of_client(session, connection, queue)
+    }
+
+    /// `session` made a kiosk's as `kiosk` says, and a client connected to
+    /// it as the kiosk's program connects.
+    pub(crate) fn kiosk(mut session: Session<S>, kiosk: Kiosk) -> Self {
+        session.set_kiosk(kiosk, now_us().expect("the clock"));
+        let (client, server) = UnixStream::pair().expect("a socket pair");
+        session.accept(Accepted::Client(server));
+        let connection = Connection::from_socket(client).expect("a connection");
+        let queue = connection.new_event_queue();
+        Self::of_client(session, connection, queue)
+    }
+
+    /// `session` and its client on `connection`, introduced.
+    fn of_client(session: Session<S>, connection: Connection, queue: EventQueue<Told>) -> Self {
         let mut world = Self {
             session,
             connection,
@@ -705,6 +723,25 @@ pub(crate) fn heard_by<S: Screen>(world: &mut World<S>, guest: &mut Guest) -> Ve
         world.pump();
         world.told.take_heard()
     })
+}
+
+/// `xdg_toplevel.state.fullscreen`.
+pub(crate) const FULLSCREEN: u32 = 2;
+
+/// The states of a toplevel configure, as numbers.
+pub(crate) fn states_of(bytes: &[u8]) -> Vec<u32> {
+    bytes
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .map(|state| u32::from_ne_bytes(*state))
+        .collect()
+}
+
+/// The last toplevel configure's size, and whether it says full screen.
+pub(crate) fn last_configure<S: Screen>(world: &World<S>) -> (i32, i32, bool) {
+    let (width, height, said) = world.told.toplevel.last().expect("a configure");
+    (*width, *height, states_of(said).contains(&FULLSCREEN))
 }
 
 /// A surface's protocol id, as the lines heard name it.

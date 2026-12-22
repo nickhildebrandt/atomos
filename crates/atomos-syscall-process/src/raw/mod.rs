@@ -222,6 +222,10 @@ mod tests {
             // udev's monitor group heard through a socket filter (decision
             // 0112's amendment on hot plug).
             "attach_filter",
+            // a virtual terminal switched to, on the session's console, where
+            // logind's switch asks polkit, which no image ships until polkit
+            // 128 ships (roadmap M22.15, decision 0244).
+            "vt_activate",
         ];
         // And gone since the move: the legacy mode set and page flip, which
         // the atomic commit replaced (decision 0157's amendment).

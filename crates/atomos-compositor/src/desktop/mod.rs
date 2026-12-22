@@ -336,6 +336,19 @@ pub struct Desktop {
     imported: HashMap<u64, Rc<Texture>>,
     /// The close button's pictures on the GPU ([`chrome`]).
     close_button: chrome::CloseButton,
+    /// Whose windows these are: a desktop's, or a kiosk's -- every one
+    /// without a parent full screen, and none moved, resized or floated by
+    /// its client.
+    profile: Profile,
+}
+
+/// Whose windows a desktop lays out.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Profile {
+    /// A desktop's, as Mutter lays them out.
+    Desktop,
+    /// A kiosk's: full screen.
+    Kiosk,
 }
 
 /// Something a frame shows, bottom to top: a surface's tree, or a colour.
@@ -500,6 +513,7 @@ impl Desktop {
             dmabuf: None,
             imported: HashMap::new(),
             close_button: chrome::CloseButton::default(),
+            profile: Profile::Desktop,
         }
     }
 
@@ -555,6 +569,18 @@ impl Desktop {
         let version = state.version();
         self.dmabuf = Some((state, importer));
         Ok((version, rows, device))
+    }
+
+    /// Lays the windows out as a kiosk's from here on: each without a
+    /// parent full screen from its first configure, and kept so.
+    pub const fn set_kiosk(&mut self) {
+        self.profile = Profile::Kiosk;
+    }
+
+    /// Whether the windows are laid out as a kiosk's.
+    #[must_use]
+    pub fn is_kiosk(&self) -> bool {
+        self.profile == Profile::Kiosk
     }
 
     /// The windows, bottom to top.
@@ -1700,7 +1726,8 @@ impl XdgShellHandler for Desktop {
     fn window_request(&mut self, toplevel: ToplevelSurface, request: WindowRequest) {
         let id = toplevel.wl_surface().id();
         let mode = self.index_of(&id).map(|index| self.windows[index].mode);
-        let laid_out = match Answer::to(&request) {
+        let laid_out = match Answer::to(&request, self.profile) {
+            Answer::Kept => false,
             Answer::Move(serial) => {
                 self.start_move(toplevel.wl_surface(), serial);
                 return;
@@ -1729,7 +1756,10 @@ impl XdgShellHandler for Desktop {
     }
 
     fn acts_on(&self, request: &WindowRequest) -> bool {
-        Answer::to(request) != Answer::Ignored
+        !matches!(
+            Answer::to(request, self.profile),
+            Answer::Ignored | Answer::Kept
+        )
     }
 
     fn toplevel_destroyed(&mut self, toplevel: ToplevelSurface) {
@@ -1765,13 +1795,20 @@ enum Answer {
     Fullscreen(bool),
     /// Nothing.
     Ignored,
+    /// Nothing changes, and the window is told its state as it is: a
+    /// kiosk's, which stays as it is laid out -- full screen, unmoved --
+    /// and is told it may ask for nothing.
+    Kept,
 }
 
 impl Answer {
-    /// The answer to `request`: the one place that decides what the
-    /// desktop does when a window asks, and so what a window is told it
-    /// may ask ([`XdgShellHandler::acts_on`]).
-    fn to(request: &WindowRequest) -> Self {
+    /// The answer to `request` of a window of `profile`: the one place
+    /// that decides what the desktop does when a window asks, and so what a
+    /// window is told it may ask ([`XdgShellHandler::acts_on`]).
+    fn to(request: &WindowRequest, profile: Profile) -> Self {
+        if profile == Profile::Kiosk {
+            return Self::Kept;
+        }
         match *request {
             WindowRequest::Move(serial) => Self::Move(serial),
             WindowRequest::Resize(serial, edges) => Self::Resize(serial, edges),

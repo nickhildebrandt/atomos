@@ -33,7 +33,8 @@ pub(crate) struct Process {
     pub(crate) pid: u32,
     /// Whether it holds a right to the `bpf` call -- `CAP_BPF`, or
     /// `CAP_SYS_ADMIN`, which permits it too -- in its permitted or its
-    /// effective set.
+    /// effective set, in the machine's user namespace, where the call asks
+    /// for it.
     pub(crate) bpf: bool,
 }
 

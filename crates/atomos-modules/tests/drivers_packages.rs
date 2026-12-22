@@ -172,16 +172,19 @@ fn what_a_project_without_consent_takes_is_free_by_debian_s_own_sections() {
     );
 }
 
-/// What `validate` says of a graphical kiosk in a project that takes
-/// nothing proprietary (Q-521) is Debian's own: Weston, which draws every
-/// graphical kiosk, needs a package built from `ffmpeg` -- through
-/// `libneatvnc0`, its VNC backend's -- and Chromium is its own source; both
-/// sources are ones the build refuses without consent.
+/// What `validate` says of a kiosk in a project that takes nothing
+/// proprietary (Q-521) is Debian's own: a page is Chromium's, a source the
+/// build refuses without consent; and what the atomos Desktop's compositor
+/// runs on -- all a graphical kiosk installs of the desktop -- carries
+/// nothing under a patent pool, by the records of every package it needs,
+/// so that an application on a graphical display is allowed without it
+/// (Weston, which needed `libavcodec` through its VNC backend, left every
+/// image with M22.15).
 #[test]
 #[ignore = "an oracle: needs apt and the network, and the mechanism stage runs it"]
-fn a_graphical_kiosk_carries_codecs_under_patent_pools_by_debian_s_own_records() {
+fn a_kiosk_carries_codecs_under_patent_pools_only_for_its_page_by_debian_s_own_records() {
     let index = Index::fetched(ARCHIVE, atomos_config::debian::RELEASE);
-    let needed = index.ask(&[
+    let mut asked = vec![
         "depends",
         "--recurse",
         "--no-recommends",
@@ -190,33 +193,40 @@ fn a_graphical_kiosk_carries_codecs_under_patent_pools_by_debian_s_own_records()
         "--no-breaks",
         "--no-replaces",
         "--no-enhances",
-        "weston",
-    ]);
+    ];
+    asked.extend(atomos_modules::desktop::COMPOSITOR_PACKAGES);
+    let needed = index.ask(&asked);
     let needed = String::from_utf8_lossy(&needed.stdout);
-    let linked: Vec<&str> = needed
+    let names: Vec<&str> = needed
         .lines()
-        .filter(|line| !line.starts_with(' '))
-        .filter(|name| name.starts_with("libavcodec"))
+        .filter(|line| !line.starts_with(' ') && !line.starts_with('<'))
         .collect();
     assert!(
-        !linked.is_empty(),
-        "weston no longer needs FFmpeg: coherence/kiosk.rs refuses it for nothing"
+        names.contains(&"libgl1-mesa-dri"),
+        "the compositor's closure, as apt answers it: {names:?}"
     );
-    for (name, source) in linked
-        .iter()
-        .map(|name| (*name, "ffmpeg"))
-        .chain([("chromium", "chromium")])
-    {
+    let built_from = |name: &str| {
         let record = index.ask(&["show", "--no-all-versions", name]);
-        let record = String::from_utf8_lossy(&record.stdout);
-        let built_from = record
+        let record = String::from_utf8_lossy(&record.stdout).into_owned();
+        record
             .lines()
             .find_map(|line| line.strip_prefix("Source: "))
             .and_then(|source| source.split(' ').next())
-            .unwrap_or(name);
-        assert_eq!(built_from, source, "{name}");
-        assert!(patent_pool(name, built_from).is_some(), "{name}");
-    }
+            .unwrap_or(name)
+            .to_owned()
+    };
+    let pooled: Vec<&str> = names
+        .iter()
+        .copied()
+        .filter(|name| patent_pool(name, &built_from(name)).is_some())
+        .collect();
+    assert!(
+        pooled.is_empty(),
+        "the compositor needs what carries a codec under a patent pool, and \
+         coherence/kiosk.rs lets an application's kiosk take it without consent: {pooled:?}"
+    );
+    assert_eq!(built_from("chromium"), "chromium");
+    assert!(patent_pool("chromium", "chromium").is_some());
 }
 
 /// An index apt could not fetch whole fails as one it could not fetch, with

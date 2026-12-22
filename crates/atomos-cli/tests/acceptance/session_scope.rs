@@ -3,10 +3,12 @@
 //! Where a system service's session lives (DQ-3): a unit with `User=` and
 //! `PAMName=`, the kiosk, whose `pam_systemd` opens a logind session for it.
 //! The kiosk example, with root reachable over SSH by the key its build
-//! makes, booted until Weston and Chromium run; then read, as root, what
-//! systemd and logind say of the unit and its session, which cgroup holds
-//! which of its processes, and whether the session's own user may make a
-//! cgroup below its scope.
+//! makes, booted until the compositor and Chromium run -- the compositor in
+//! the session, Chromium in a unit of its own beside it; then read, as root,
+//! what systemd and logind say of the session's unit and its session, which
+//! cgroup holds which of its processes -- the compositor, its leader, and
+//! what else runs in its scope, read rather than assumed -- and whether the
+//! session's own user may make a cgroup below its scope.
 //!
 //! What it reads is printed, each part under a line that starts with
 //! [`READ`], and logind's records and the scope's `cgroup.procs` are copied
@@ -22,7 +24,7 @@ use atomos_testkit::served::Served;
 use atomos_testkit::timeout::Timeout;
 
 use super::booted::{it_handed_over, tail};
-use super::building::{Starting, around, build_for, enrolled_firmware, output};
+use super::building::{Starting, around, build_for_with_its_compositor, enrolled_firmware, output};
 use super::kept::with_ssh_forwarded;
 use super::kiosk::{KIOSK_CONFIGURATION, KIOSK_PAGE, PAGE};
 use super::login::logged_in_as;
@@ -34,13 +36,15 @@ pub(crate) const READ: &str = "READ DQ-3";
 /// The kiosk's unit.
 const UNIT: &str = "atomos-kiosk.service";
 
-/// The account the kiosk example runs it as.
-const ACCOUNT: &str = "kiosk";
+/// The account the kiosk's unit -- its compositor, which holds the session
+/// -- runs as: the compositor's own, which the kiosk module makes; the
+/// example's account runs the program beside it.
+const ACCOUNT: &str = "atomos-kiosk-screen";
 
 /// The office's range as QEMU's user network hands it out, which SSH is
 /// accepted from: a network the internet is behind names the subnet an
 /// inward service is accepted from.
-const OFFICE_RANGE: &str = "10.0.2.0/24";
+pub(crate) const OFFICE_RANGE: &str = "10.0.2.0/24";
 
 /// The kiosk example booted, root logged in over SSH by the key its build
 /// made: what root runs there.
@@ -103,7 +107,7 @@ pub(crate) fn a_kiosk_to_log_in_to(at: &Path) -> Kiosk {
     )
     .expect("the configuration");
 
-    let image = build_for(
+    let image = build_for_with_its_compositor(
         at,
         configuration.to_str().expect("a path that is text"),
         &format!(

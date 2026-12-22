@@ -39,35 +39,64 @@ fn a_kiosk_is_claimed_running_showing_its_page_and_confined_as_a_browser() {
             "kiosk:shows",
             "kiosk:as",
             "kiosk:display",
+            "kiosk:apart",
+            "kiosk:watched",
             "kiosk:hardened",
             "kiosk:kept",
             "kiosk:devices"
         ]
     );
-    // What it can open, asked inside its own mount namespace: no block
-    // device, and -- drawing -- the input it is handed.
-    let Check::CommandSucceeds { argv } = &shown[6].check else {
-        panic!("a script: {:?}", shown[6].check);
+    // What it is shown on: the atomos Desktop's compositor, in its kiosk
+    // profile, as an account of its own.
+    let Check::CommandSucceeds { argv } = &shown[3].check else {
+        panic!("a script: {:?}", shown[3].check);
     };
     assert!(
-        argv[2].contains("nsenter") && argv[2].contains("find /dev -type b"),
+        argv[2].contains("*/atomos-compositor")
+            && argv[2].contains("--kiosk")
+            && argv[2].contains("= 'atomos-kiosk-screen' ]"),
         "{}",
         argv[2]
     );
-    assert!(argv[2].contains("[ -d /dev/input ]"), "{}", argv[2]);
+    // Each unit as its own account: the compositor's, and the program's
+    // the block's.
+    let Check::CommandSucceeds { argv } = &shown[2].check else {
+        panic!("a script: {:?}", shown[2].check);
+    };
+    assert_eq!(
+        argv[2],
+        "[ \"$(systemctl show --property=User --value atomos-kiosk.service)\" = \
+         'atomos-kiosk-screen' ] && [ \"$(systemctl show --property=User --value \
+         atomos-kiosk-program.service)\" = 'kiosk' ]"
+    );
+    assert!(!argv[2].contains("weston"), "{}", argv[2]);
     // What it keeps, in a file system of its own, a tenth of the memory.
-    let Check::CommandSucceeds { argv } = &shown[5].check else {
-        panic!("a script: {:?}", shown[5].check);
+    let Check::CommandSucceeds { argv } = &shown[7].check else {
+        panic!("a script: {:?}", shown[7].check);
     };
     assert!(
         argv[2].contains("stat -f -c %T /var/lib/atomos-kiosk"),
         "{}",
         argv[2]
     );
-    let hardened = &shown[4];
+    let hardened = &shown[6];
     let Check::CommandSucceeds { argv } = &hardened.check else {
         panic!("a script: {:?}", hardened.check);
     };
+    // The compositor's unit as the baseline is, the browser's as a browser
+    // is.
+    let (compositor, program) = argv[2]
+        .split_once(" && ")
+        .unwrap_or_else(|| panic!("two units: {}", argv[2]));
+    assert!(
+        compositor.contains(" atomos-kiosk.service | sort)")
+            && compositor.contains("'MemoryDenyWriteExecute=yes'"),
+        "{compositor}"
+    );
+    assert!(
+        program.contains(" atomos-kiosk-program.service | sort)"),
+        "{program}"
+    );
     for property in [
         "'MemoryDenyWriteExecute=no'",
         "'ProcSubset=all'",
@@ -75,9 +104,108 @@ fn a_kiosk_is_claimed_running_showing_its_page_and_confined_as_a_browser() {
         "'NoNewPrivileges=yes'",
         "'ProtectSystem=strict'",
     ] {
-        assert!(argv[2].contains(property), "{property} in {}", argv[2]);
+        assert!(program.contains(property), "{property} in {program}");
     }
     assert_eq!(hardened.level, Level::Two);
+}
+
+#[test]
+fn a_graphical_kiosk_s_program_is_claimed_apart_from_the_compositor_and_its_devices() {
+    let shown = claims(&a_kiosk_of("kiosk", "https://example.com/lobby"));
+    let said = |id: &str| {
+        shown
+            .iter()
+            .find(|expectation| expectation.id == id)
+            .unwrap_or_else(|| panic!("no {id}"))
+    };
+    // What it can open, asked inside the session's own mount namespace: no
+    // block device, and -- drawing -- neither the input nor the graphics
+    // card, which logind hands the compositor; and the program's unit
+    // granted no device under its closed policy, as the machine names no
+    // card.
+    let devices = said("kiosk:devices");
+    let Check::CommandSucceeds { argv } = &devices.check else {
+        panic!("a script: {:?}", devices.check);
+    };
+    assert!(
+        argv[2].contains("nsenter") && argv[2].contains("find /dev -type b"),
+        "{}",
+        argv[2]
+    );
+    assert!(
+        argv[2].contains(
+            "--value atomos-kiosk.service) && [ \"$pid\" -gt 0 ] && nsenter --target \"$pid\" \
+             --mount sh -c '[ -z \"$(find /dev -type b)\" ] && [ ! -e /dev/mem ] && [ ! -e \
+             /dev/kmsg ] && [ -c /dev/tty1 ] && [ ! -e /dev/input ] && [ ! -e /dev/dri/card0 ]'"
+        ),
+        "{}",
+        argv[2]
+    );
+    // Exactly the clock's grant the baseline implies, each grant a line,
+    // sorted by bytes: nothing else.
+    assert!(
+        argv[2].ends_with(
+            "[ \"$(systemctl show --property=DevicePolicy --value \
+             atomos-kiosk-program.service)\" = closed ] && [ \"$(systemctl show \
+             --property=DeviceAllow --value atomos-kiosk-program.service | awk '{ for (i = 1; \
+             i < NF; i += 2) print $i \" \" $(i + 1) }' | LC_ALL=C sort | paste -sd ';')\" = \
+             'char-rtc r' ]"
+        ),
+        "{}",
+        argv[2]
+    );
+    // With a card the hardware names, its render node alone.
+    let drawn = claims(&format!(
+        "hardware: [intel_graphics]\n{}",
+        a_kiosk_of("kiosk", "https://example.com/lobby")
+    ))
+    .into_iter()
+    .find(|expectation| expectation.id == "kiosk:devices")
+    .expect("claimed");
+    let Check::CommandSucceeds { argv } = &drawn.check else {
+        panic!("a script: {:?}", drawn.check);
+    };
+    assert!(
+        argv[2].ends_with("paste -sd ';')\" = '/dev/dri/renderD128 rw;char-rtc r' ]"),
+        "{}",
+        argv[2]
+    );
+    // The program apart from the compositor: its own unit's main process,
+    // the account's, the service manager's child, the first of a PID
+    // namespace of its own, in the compositor's account's group.
+    let apart = said("kiosk:apart");
+    let Check::CommandSucceeds { argv } = &apart.check else {
+        panic!("a script: {:?}", apart.check);
+    };
+    for part in [
+        "--value atomos-kiosk-program.service)",
+        "= 'kiosk' ]",
+        "/proc/$pid/status)\" = 1 ]",
+        "[ \"$(readlink /proc/$pid/ns/pid)\" != \"$(readlink /proc/1/ns/pid)\" ]",
+        "awk '/^NSpid:/ { print $NF }' /proc/$pid/status)\" = 1 ]",
+        "-v name='atomos-kiosk-screen' '$1 == name { print $3 }' /etc/group",
+        "if ($i == gid) found = 1",
+    ] {
+        assert!(argv[2].contains(part), "{part} in {}", argv[2]);
+    }
+    assert_eq!(apart.level, Level::Three);
+    // The compositor watched: killed and started again when its loop falls
+    // silent.
+    let watched = said("kiosk:watched");
+    let Check::CommandOutputContains { argv, needle } = &watched.check else {
+        panic!("systemd asked: {:?}", watched.check);
+    };
+    assert_eq!(
+        argv,
+        &[
+            "systemctl",
+            "show",
+            "--property=WatchdogUSec",
+            "atomos-kiosk.service"
+        ]
+    );
+    assert_eq!(needle, "WatchdogUSec=10s");
+    assert_eq!(watched.level, Level::Three);
 }
 
 #[test]
@@ -110,10 +238,19 @@ fn an_application_is_claimed_shown_on_what_it_is_shown_on_and_confined_as_any_se
     );
     assert!(said("kiosk:shows").ends_with(" kiosk.command"));
     assert!(
-        said("kiosk:as").contains("User=kiosk\\n"),
+        said("kiosk:as").contains(
+            "[ \\\"$(systemctl show --property=User --value atomos-kiosk.service)\\\" = \
+             'kiosk' ]"
+        ) && !said("kiosk:as").contains("atomos-kiosk-screen"),
         "{}",
         said("kiosk:as")
     );
+    for graphical in ["kiosk:apart", "kiosk:watched"] {
+        assert!(
+            !console.iter().any(|(claim, _)| claim == graphical),
+            "one unit on the console: {console:?}"
+        );
+    }
     assert!(said("kiosk:as").ends_with(" kiosk.user"));
     assert!(
         said("kiosk:display").contains("/dev/tty1"),
@@ -238,4 +375,56 @@ fn an_application_is_found_by_its_program_behind_an_interpreter_and_with_a_space
         "the script, behind its interpreter, with a space in its path"
     );
     assert!(!elsewhere, "and not another program");
+}
+
+#[test]
+fn what_the_compositor_is_handed_of_its_screen_is_claimed_where_it_is_written() {
+    let handed = |rest: &str| -> Vec<(String, String, String)> {
+        claims(&format!(
+            "users:\n  - name: kiosk\n    service: true\nkiosk:\n  user: kiosk\n  command: \
+             [/usr/bin/foot]\n  display: graphical\n{rest}"
+        ))
+        .into_iter()
+        .filter(|expectation| {
+            ["kiosk:administrator-key", "kiosk:blank-after"].contains(&expectation.id.as_str())
+        })
+        .map(|expectation| {
+            let Check::CommandSucceeds { argv } = &expectation.check else {
+                panic!("a script: {:?}", expectation.check);
+            };
+            assert_eq!(expectation.level, Level::Three);
+            (
+                expectation.id.clone(),
+                argv[2].clone(),
+                expectation.origin.field.clone(),
+            )
+        })
+        .collect()
+    };
+    assert!(handed("").is_empty(), "nothing written, nothing claimed");
+    let both = handed("  administrator_key: Ctrl+Alt+F12\n  blank_after: 10min\n");
+    let [(key, keyed, key_field), (blank, blanked, blank_field)] = &both[..] else {
+        panic!("{both:?}");
+    };
+    assert_eq!(
+        (key.as_str(), key_field.as_str()),
+        ("kiosk:administrator-key", "kiosk.administrator_key")
+    );
+    assert_eq!(
+        (blank.as_str(), blank_field.as_str()),
+        ("kiosk:blank-after", "kiosk.blank_after")
+    );
+    for (script, option, value) in [
+        (keyed, "'--administrator-key'", "'Ctrl+Alt+F12'"),
+        (blanked, "'--blank-after'", "'600'"),
+    ] {
+        assert!(
+            script.contains("*/atomos-compositor)")
+                && script.contains(&format!(
+                    "grep -A1 -xF -- {option} | sed -n 2p)\" = {value}"
+                ))
+                && script.contains("= 'atomos-kiosk-screen' ]"),
+            "{script}"
+        );
+    }
 }
