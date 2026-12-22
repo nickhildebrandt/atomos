@@ -16,6 +16,16 @@ example of `write-image`, [the requirements](../requirements.md)' boot disk
 of 512-byte sectors · **Paragraphs:** §6a, §6b, §7 · roadmap M8.27, M8.11,
 M3.44, M8.28 · [the CLI](../cli.md#atomos-installer-write-destination-config)
 
+> **Amended 2026-12-22** (the coordinator, R12-3, with the acceptance of
+> [decision 0285](0285-the-command-line-standard.md); CLI-056): `atomos
+> install` is a T2 act as writing a medium is -- what it writes over is
+> lost -- and confirms the same way: by the machine's name typed, and under
+> `--yes` by that name as `--yes`'s value, `--yes=<machine>`; given for
+> another machine, or not given, nothing is written. The two commands that
+> write over a disk are the ones that read `--yes`'s name; every other
+> refuses it. The code follows with M3.45 (26-clicontract's tiers); until
+> then `install` keeps the typed name and a plain `--yes`.
+
 ## Context
 
 A disk answers the kernel in a logical sector size: 512 bytes for nearly
@@ -187,7 +197,8 @@ other command refuses `--yes` given a name, which it would not read. The
 serial is looked for on the disk, then upwards, and no further than the USB
 device, so that a hub's serial is never said as the stick's. `atomos
 install` confirms as before, by typing the name of the machine it
-installs after every disk it writes over is said: it writes one machine
+installs after every disk it writes over is said (*amended 2026-12-22*,
+above: and under `--yes` by `--yes=<machine>`): it writes one machine
 onto the disks that machine's configuration names, where the medium is
 written onto whatever stick is named.
 
