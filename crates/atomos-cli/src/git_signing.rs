@@ -12,7 +12,7 @@
 
 use std::path::{Path, PathBuf};
 
-use anyhow::{Context as _, Result};
+use anyhow::{Context as _, Error};
 
 /// The line the section starts with, by which it is found again.
 const MARK: &str = "# Signed with the administrator's key: `atomos admin init --sign-commits`.";
@@ -24,7 +24,7 @@ const MARK: &str = "# Signed with the administrator's key: `atomos admin init --
 /// # Errors
 ///
 /// No repository there, or a `.git` file that names none.
-pub(crate) fn config_of(from: &Path) -> Result<PathBuf> {
+pub(crate) fn config_of(from: &Path) -> Result<PathBuf, Error> {
     let absolute =
         std::path::absolute(from).with_context(|| format!("finding {}", from.display()))?;
     for directory in absolute.ancestors() {
@@ -70,7 +70,7 @@ fn section(key: &Path) -> String {
 /// # Errors
 ///
 /// As [`config_of`].
-pub(crate) fn config_of_project(project: &Path) -> Result<PathBuf> {
+pub(crate) fn config_of_project(project: &Path) -> Result<PathBuf, Error> {
     let directory = project.parent().unwrap_or_else(|| Path::new("."));
     config_of(if directory.as_os_str().is_empty() {
         Path::new(".")
@@ -99,7 +99,7 @@ pub(crate) fn configured_key(config: &Path) -> Option<PathBuf> {
 /// # Errors
 ///
 /// A configuration that cannot be read or written.
-pub(crate) fn configure(config: &Path, key: &Path) -> Result<()> {
+pub(crate) fn configure(config: &Path, key: &Path) -> Result<(), Error> {
     let key = std::path::absolute(key).with_context(|| format!("finding {}", key.display()))?;
     let said = match std::fs::read_to_string(config) {
         Ok(said) => said,

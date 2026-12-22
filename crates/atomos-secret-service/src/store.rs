@@ -508,7 +508,7 @@ pub fn keep(bytes: &[u8], directory: &Path, key: &Key) -> Result<(), Error> {
 /// # Errors
 ///
 /// What the kernel said where it could not be made.
-pub fn directory(directory: &Path) -> std::io::Result<()> {
+pub fn directory(directory: &Path) -> Result<(), std::io::Error> {
     std::fs::DirBuilder::new()
         .recursive(true)
         .mode(0o700)

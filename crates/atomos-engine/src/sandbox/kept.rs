@@ -56,7 +56,7 @@ impl Staged {
     ///
     /// [`io::Error`] for bytes that are not this: the two halves of one build
     /// disagreeing about their own format.
-    pub fn decode(bytes: &[u8]) -> io::Result<Self> {
+    pub fn decode(bytes: &[u8]) -> Result<Self, io::Error> {
         let mut reading = Reading { bytes, at: 0 };
         let mut staged = Self::default();
         for _ in 0..reading.count()? {
@@ -85,20 +85,20 @@ struct Reading<'a> {
 }
 
 impl Reading<'_> {
-    fn take(&mut self, count: usize) -> io::Result<&[u8]> {
+    fn take(&mut self, count: usize) -> Result<&[u8], io::Error> {
         let end = self.at.checked_add(count).ok_or_else(unreadable)?;
         let slice = self.bytes.get(self.at..end).ok_or_else(unreadable)?;
         self.at = end;
         Ok(slice)
     }
 
-    fn count(&mut self) -> io::Result<usize> {
+    fn count(&mut self) -> Result<usize, io::Error> {
         let raw = self.take(8)?;
         let value = u64::from_le_bytes(raw.try_into().map_err(|_| unreadable())?);
         usize::try_from(value).map_err(|_| unreadable())
     }
 
-    fn text(&mut self) -> io::Result<String> {
+    fn text(&mut self) -> Result<String, io::Error> {
         let count = self.count()?;
         String::from_utf8(self.take(count)?.to_vec()).map_err(|_| unreadable())
     }
@@ -126,7 +126,7 @@ pub fn stage(
     image: &Rootfs,
     changed: &BTreeSet<String>,
     staged: &Path,
-) -> io::Result<(Manifest, Staged)> {
+) -> Result<(Manifest, Staged), io::Error> {
     fs::create_dir_all(staged)?;
     let entries = image.entries();
     let mut manifest = Manifest::default();
@@ -188,7 +188,12 @@ pub fn stage(
 ///
 /// [`io::Error`], naming the path -- every one was staged moments earlier, so
 /// a failure is the tree on disk not being what the image was.
-pub fn sync(base: &Path, staged: &Path, manifest: &Manifest, record: &Staged) -> io::Result<()> {
+pub fn sync(
+    base: &Path,
+    staged: &Path,
+    manifest: &Manifest,
+    record: &Staged,
+) -> Result<(), io::Error> {
     for path in &record.gone {
         remove(base, path).map_err(at(path))?;
     }
@@ -223,7 +228,7 @@ pub fn sync(base: &Path, staged: &Path, manifest: &Manifest, record: &Staged) ->
 /// # Errors
 ///
 /// [`io::Error`], naming the path.
-pub fn fold(base: &Path, upper: &Path, changes: &Changes) -> io::Result<()> {
+pub fn fold(base: &Path, upper: &Path, changes: &Changes) -> Result<(), io::Error> {
     for path in &changes.gone {
         remove(base, path).map_err(at(path))?;
     }
@@ -275,7 +280,7 @@ pub fn fold(base: &Path, upper: &Path, changes: &Changes) -> io::Result<()> {
 /// files. Nothing else runs while the tree is changed -- before the programs
 /// start, or once their PID namespace has ended -- so the answer stays true
 /// while it is used.
-fn on_directories(root: &Path, relative: &str) -> io::Result<bool> {
+fn on_directories(root: &Path, relative: &str) -> Result<bool, io::Error> {
     let mut at = root.to_path_buf();
     let mut parts: Vec<&str> = relative.split('/').collect();
     parts.pop();
@@ -293,7 +298,7 @@ fn on_directories(root: &Path, relative: &str) -> io::Result<bool> {
 
 /// A path into the kept tree, every directory on the way a directory: where
 /// one is not, the tree on disk is not the image, and nothing is done there.
-fn within(root: &Path, relative: &str) -> io::Result<PathBuf> {
+fn within(root: &Path, relative: &str) -> Result<PathBuf, io::Error> {
     if on_directories(root, relative)? {
         Ok(root.join(relative))
     } else {
@@ -307,7 +312,7 @@ fn within(root: &Path, relative: &str) -> io::Result<PathBuf> {
 /// Take away whatever is at a path in the kept tree, a directory with what is
 /// in it; nothing there -- nor below a link, where the tree has nothing --
 /// is nothing to do.
-fn remove(root: &Path, relative: &str) -> io::Result<()> {
+fn remove(root: &Path, relative: &str) -> Result<(), io::Error> {
     if !on_directories(root, relative)? {
         return Ok(());
     }
@@ -322,7 +327,7 @@ fn remove(root: &Path, relative: &str) -> io::Result<()> {
 
 /// A directory at a path: the one there, or a new one where there was none or
 /// something else.
-fn directory(path: &Path) -> io::Result<()> {
+fn directory(path: &Path) -> Result<(), io::Error> {
     match path.symlink_metadata() {
         Ok(found) if found.is_dir() => Ok(()),
         Ok(_) => fs::remove_file(path).and_then(|()| fs::create_dir(path)),
@@ -333,7 +338,7 @@ fn directory(path: &Path) -> io::Result<()> {
 
 /// Move something to where it belongs, over a file there and in place of a
 /// directory there.
-fn replace(from: &Path, to: &Path) -> io::Result<()> {
+fn replace(from: &Path, to: &Path) -> Result<(), io::Error> {
     if to.symlink_metadata().is_ok_and(|found| found.is_dir()) {
         fs::remove_dir_all(to)?;
     }
@@ -342,7 +347,7 @@ fn replace(from: &Path, to: &Path) -> io::Result<()> {
 
 /// Of the attributes an image carries, a directory keeps those it should have
 /// and loses the others -- which setting them alone would leave.
-fn only(path: &Path, wanted: &BTreeMap<String, Vec<u8>>) -> io::Result<()> {
+fn only(path: &Path, wanted: &BTreeMap<String, Vec<u8>>) -> Result<(), io::Error> {
     for name in names(path)? {
         if carried(&name) && !wanted.contains_key(&name) {
             atomos_syscall::fs::lremovexattr(path, name.as_str())?;
@@ -352,7 +357,7 @@ fn only(path: &Path, wanted: &BTreeMap<String, Vec<u8>>) -> io::Result<()> {
 }
 
 /// Take overlayfs's marks off a file, and any access control list.
-fn unmarked(path: &Path) -> io::Result<()> {
+fn unmarked(path: &Path) -> Result<(), io::Error> {
     for name in names(path)? {
         if name.starts_with("user.overlay.")
             || name.starts_with("trusted.overlay.")
@@ -365,7 +370,7 @@ fn unmarked(path: &Path) -> io::Result<()> {
 }
 
 /// The names of the extended attributes on a path, not following a link.
-fn names(path: &Path) -> io::Result<Vec<String>> {
+fn names(path: &Path) -> Result<Vec<String>, io::Error> {
     Ok(atomos_syscall::fs::llistxattr(path)?
         .into_iter()
         .map(|name| String::from_utf8_lossy(&name).into_owned())
@@ -407,7 +412,7 @@ impl Fingerprint {
     /// # Errors
     ///
     /// What the kernel said where a name could not be read.
-    pub fn of(tree: &Path) -> io::Result<Self> {
+    pub fn of(tree: &Path) -> Result<Self, io::Error> {
         use std::os::unix::fs::MetadataExt as _;
         let stamp = |metadata: &fs::Metadata| Stamp {
             inode: metadata.ino(),

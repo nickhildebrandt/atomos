@@ -62,7 +62,7 @@ impl EventSource for Timer {
     type Event = Instant;
     type Ret = TimeoutAction;
 
-    fn process_events<F>(&mut self, token: Token, mut callback: F) -> io::Result<PostAction>
+    fn process_events<F>(&mut self, token: Token, mut callback: F) -> Result<PostAction, io::Error>
     where
         F: FnMut(Instant) -> TimeoutAction,
     {

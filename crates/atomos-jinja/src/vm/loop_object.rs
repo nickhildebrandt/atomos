@@ -235,7 +235,7 @@ impl Object for Loop {
         }
     }
 
-    fn render(self: &Arc<Self>, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+    fn render(self: &Arc<Self>, f: &mut fmt::Formatter<'_>) -> Result<(), fmt::Error> {
         // As Jinja2 shows its loop: the index from one, and the length.
         let index = self.index.load(Ordering::Relaxed).wrapping_add(1);
         write!(f, "<LoopContext {index}/{}>", self.len)

@@ -1072,7 +1072,7 @@ impl Machine {
 }
 
 /// `path` taken away, where it is there.
-fn removed(path: &Path) -> std::io::Result<()> {
+fn removed(path: &Path) -> Result<(), std::io::Error> {
     match std::fs::remove_file(path) {
         Err(source) if source.kind() != std::io::ErrorKind::NotFound => Err(source),
         _ => Ok(()),

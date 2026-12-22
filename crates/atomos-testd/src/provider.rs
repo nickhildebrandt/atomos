@@ -196,7 +196,7 @@ pub(crate) fn record(directory: &Path) -> Vec<Ipv4Addr> {
 
 /// Keep `addresses` as the domain's, whole or not at all: a claim that reads
 /// the record while it is written reads the last one.
-fn keep(directory: &Path, addresses: &[Ipv4Addr]) -> std::io::Result<()> {
+fn keep(directory: &Path, addresses: &[Ipv4Addr]) -> Result<(), std::io::Error> {
     let written = addresses.iter().fold(String::new(), |mut out, address| {
         let _ = writeln!(out, "{address}");
         out
@@ -245,7 +245,7 @@ pub(crate) fn https(
     peer: Option<Ipv4Addr>,
     mut input: impl Read,
     mut output: impl Write,
-) -> std::io::Result<()> {
+) -> Result<(), std::io::Error> {
     let mut head = Vec::new();
     let mut byte = [0u8; 1];
     while !head.ends_with(b"\r\n\r\n") && head.len() < HEAD {
@@ -276,7 +276,7 @@ fn answered(
     address: bool,
     peer: Option<Ipv4Addr>,
     directory: &Path,
-) -> std::io::Result<(&'static str, String)> {
+) -> Result<(&'static str, String), std::io::Error> {
     let mut lines = head.split("\r\n");
     let target = lines
         .next()
@@ -357,7 +357,7 @@ pub(crate) fn serve(at: &str, directory: &Path) -> Result<(), String> {
 /// has it -- never asked again at once, which spins at a whole core while the
 /// process is out of descriptors.
 fn conversing(
-    connections: impl IntoIterator<Item = std::io::Result<TcpStream>>,
+    connections: impl IntoIterator<Item = Result<TcpStream, std::io::Error>>,
     socket: &str,
     terms: &Terms,
     directory: &Path,
@@ -384,7 +384,7 @@ fn conversation(
     terms: &Terms,
     directory: &Path,
     kept: &Mutex<()>,
-) -> std::io::Result<()> {
+) -> Result<(), std::io::Error> {
     let mut stream = Uninterrupted::new(stream, PATIENCE);
     while let Some(message) = atomos_testd::framed::read(&mut stream)? {
         let now = std::time::SystemTime::now()

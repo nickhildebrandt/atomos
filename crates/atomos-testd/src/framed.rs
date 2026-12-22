@@ -29,7 +29,7 @@ pub const LONGEST: usize = u16::MAX as usize;
 ///
 /// [`ErrorKind::UnexpectedEof`] where the stream ended within a length or a
 /// message, and whatever reading `stream` failed with.
-pub fn read<R: Read>(stream: &mut R) -> std::io::Result<Option<Vec<u8>>> {
+pub fn read<R: Read>(stream: &mut R) -> Result<Option<Vec<u8>>, std::io::Error> {
     let mut length = [0_u8; 2];
     let mut had = 0;
     while had < length.len() {
@@ -70,7 +70,7 @@ pub fn read<R: Read>(stream: &mut R) -> std::io::Result<Option<Vec<u8>>> {
 ///
 /// [`ErrorKind::InvalidInput`] for a message longer than [`LONGEST`],
 /// nothing of which is written; and whatever writing `stream` failed with.
-pub fn write<W: Write>(stream: &mut W, message: &[u8]) -> std::io::Result<()> {
+pub fn write<W: Write>(stream: &mut W, message: &[u8]) -> Result<(), std::io::Error> {
     let length = u16::try_from(message.len()).map_err(|_| {
         std::io::Error::new(
             ErrorKind::InvalidInput,

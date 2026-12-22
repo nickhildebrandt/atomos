@@ -136,7 +136,7 @@ impl Diagnostics {
     ///
     /// What the kernel said: a sandbox that refuses the socket, or
     /// [`Undiagnosed::Unproven`] where the listener is not found.
-    pub fn new(listener: SocketAddr) -> std::io::Result<Self> {
+    pub fn new(listener: SocketAddr) -> Result<Self, std::io::Error> {
         let socket = atomos_syscall::net::netlink::socket(
             atomos_syscall::net::netlink::SOCK_DIAG,
             Waiting::Blocks,
@@ -161,7 +161,11 @@ impl Diagnostics {
     /// # Errors
     ///
     /// What the kernel said, or [`Undiagnosed`] for an answer that is none.
-    pub fn open(&mut self, local: SocketAddr, remote: SocketAddr) -> std::io::Result<Option<u32>> {
+    pub fn open(
+        &mut self,
+        local: SocketAddr,
+        remote: SocketAddr,
+    ) -> Result<Option<u32>, std::io::Error> {
         Ok(self.found(local, remote)?.and_then(open))
     }
 
@@ -172,7 +176,7 @@ impl Diagnostics {
         &mut self,
         local: SocketAddr,
         remote: SocketAddr,
-    ) -> std::io::Result<Option<(u8, u32)>> {
+    ) -> Result<Option<(u8, u32)>, std::io::Error> {
         self.sequence = self.sequence.wrapping_add(1);
         let sequence = self.sequence;
         atomos_syscall::net::sendto(
@@ -206,7 +210,7 @@ impl Diagnostics {
 /// # Errors
 ///
 /// What the kernel said where `/proc/self/fd` cannot be listed.
-pub fn descriptors() -> std::io::Result<BTreeSet<u64>> {
+pub fn descriptors() -> Result<BTreeSet<u64>, std::io::Error> {
     crate::listening::sockets(std::path::Path::new("/proc/self"))
 }
 

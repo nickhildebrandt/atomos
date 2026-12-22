@@ -23,7 +23,7 @@
 
 use std::path::{Path, PathBuf};
 
-use anyhow::{Context as _, Result};
+use anyhow::{Context as _, Error};
 use atomos_config::project::LinkEnd;
 use atomos_config::schema::Config;
 use atomos_config::schema::backup;
@@ -203,7 +203,7 @@ impl Key {
         &self,
         project: &Path,
         vault: &atomos_vault::project::Vault,
-    ) -> Result<(SecretBox<Vec<u8>>, String)> {
+    ) -> Result<(SecretBox<Vec<u8>>, String), Error> {
         match self.form {
             Form::Root => {
                 let (instance, domain) = instance(project)?;
@@ -400,7 +400,7 @@ fn for_the_build(config: &Config) -> Vec<Key> {
 /// A vault that cannot be read, or a public file there for an entry the vault
 /// does not hold: the public half of a key nothing holds any more, which a
 /// new one would silently take the place of.
-fn missing(vault: &Path, keys: &Path, needed: Vec<Key>) -> Result<Vec<Key>> {
+fn missing(vault: &Path, keys: &Path, needed: Vec<Key>) -> Result<Vec<Key>, Error> {
     if !vault.exists() {
         return Ok(Vec::new());
     }
@@ -436,7 +436,7 @@ fn missing(vault: &Path, keys: &Path, needed: Vec<Key>) -> Result<Vec<Key>> {
 
 /// Whether the certificate in `file` ends within [`RENEWED_WITHIN`] days,
 /// or is not there to say when it ends.
-fn lapsing(file: &Path) -> Result<bool> {
+fn lapsing(file: &Path) -> Result<bool, Error> {
     let Ok(pem) = std::fs::read(file) else {
         return Ok(true);
     };
@@ -452,7 +452,7 @@ fn lapsing(file: &Path) -> Result<bool> {
 
 /// The instance's name and domain, from the project's file `project`: what
 /// the internal CA's root is made for.
-fn instance(project: &Path) -> Result<(String, String)> {
+fn instance(project: &Path) -> Result<(String, String), Error> {
     let display = project.display().to_string();
     let source = crate::reading::hand_written(project)?;
     let (_, rendered) = crate::reading::resolved(project, &display, &source)?;
@@ -479,7 +479,7 @@ pub(crate) fn renewed(
     project: &Path,
     keys: &[Key],
     asking: &crate::vault::Asking,
-) -> Result<Vec<PathBuf>> {
+) -> Result<Vec<PathBuf>, Error> {
     let path = crate::vault::beside(project);
     let directory = crate::material::beside(project);
     let entries = keys
@@ -533,7 +533,7 @@ fn made_under_lock(
     keys: &Path,
     wanted: Vec<Key>,
     asking: &crate::vault::Asking,
-) -> Result<Vec<(Key, PathBuf)>> {
+) -> Result<Vec<(Key, PathBuf)>, Error> {
     let vault = crate::vault::beside(project);
     let _lock = crate::vault::locked(&vault, crate::vault::LOCK_WAIT)?;
     let still = missing(&vault, keys, wanted)?;
@@ -557,7 +557,7 @@ fn made(
     keys: &Path,
     wanted: Vec<Key>,
     (route, asking): (&Route, &crate::vault::Asking),
-) -> Result<Vec<Made>> {
+) -> Result<Vec<Made>, Error> {
     let vault = crate::vault::beside(project);
     let lacking = missing(&vault, keys, wanted)?;
     if lacking.is_empty() {
@@ -596,7 +596,7 @@ pub(crate) fn by_the_build(
     place: &Place,
     config: &Config,
     (route, asking): (&Route, &crate::vault::Asking),
-) -> Result<Vec<Made>> {
+) -> Result<Vec<Made>, Error> {
     made(
         place.home(),
         &place.shared_keys(),
@@ -619,7 +619,7 @@ pub(crate) fn for_the_project(
     places: &[Place],
     asking: &crate::vault::Asking,
     output: &atomos_output::Output,
-) -> Result<()> {
+) -> Result<(), Error> {
     let names: Vec<&str> = places
         .iter()
         .filter_map(|place| match place {

@@ -234,7 +234,7 @@ impl Tpm {
     /// # Errors
     ///
     /// Where either cannot be made.
-    pub fn readied(&self) -> std::io::Result<()> {
+    pub fn readied(&self) -> Result<(), std::io::Error> {
         use std::os::unix::fs::DirBuilderExt as _;
         std::fs::DirBuilder::new()
             .recursive(true)
@@ -250,7 +250,7 @@ impl Tpm {
     /// # Errors
     ///
     /// Where it cannot be bound, or its directory not opened.
-    pub fn listening(&self) -> std::io::Result<UnixListener> {
+    pub fn listening(&self) -> Result<UnixListener, std::io::Error> {
         absent(std::fs::remove_file(self.socket()))?;
         let directory = Directory::open(&self.directory)?;
         UnixListener::bind(directory.address(&self.socket())?)
@@ -262,7 +262,7 @@ impl Tpm {
     /// # Errors
     ///
     /// Where either is there and cannot be removed.
-    pub fn removed(&self) -> std::io::Result<()> {
+    pub fn removed(&self) -> Result<(), std::io::Error> {
         absent(std::fs::remove_dir_all(self.state()))?;
         absent(std::fs::remove_file(self.socket()))
     }
@@ -366,7 +366,7 @@ impl Manufacturer {
     /// # Errors
     ///
     /// Where either cannot be done.
-    pub fn readied(&self) -> std::io::Result<()> {
+    pub fn readied(&self) -> Result<(), std::io::Error> {
         use std::io::Write as _;
         use std::os::unix::fs::{DirBuilderExt as _, OpenOptionsExt as _};
         std::fs::DirBuilder::new()
@@ -387,7 +387,7 @@ impl Manufacturer {
 }
 
 /// `removing`, where what it removes was not there to begin with: done.
-fn absent(removing: std::io::Result<()>) -> std::io::Result<()> {
+fn absent(removing: Result<(), std::io::Error>) -> Result<(), std::io::Error> {
     match removing {
         Err(error) if error.kind() != std::io::ErrorKind::NotFound => Err(error),
         _ => Ok(()),

@@ -23,7 +23,7 @@ use std::time::Duration;
 /// # Errors
 ///
 /// Where the socket is not one, or the datagram was not sent.
-pub fn notify(socket: Option<&str>, state: &str) -> io::Result<()> {
+pub fn notify(socket: Option<&str>, state: &str) -> Result<(), io::Error> {
     let Some(socket) = socket.filter(|socket| !socket.is_empty()) else {
         return Ok(());
     };

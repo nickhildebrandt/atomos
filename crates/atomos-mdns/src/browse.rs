@@ -469,7 +469,7 @@ struct Sockets {
 
 impl Sockets {
     /// The sockets, each on an ephemeral port of its own.
-    fn made() -> std::io::Result<Self> {
+    fn made() -> Result<Self, std::io::Error> {
         Ok(Self {
             four: bound(AddressFamily::INET)?,
             six: bound(AddressFamily::INET6),
@@ -478,7 +478,7 @@ impl Sockets {
 
     /// `query` sent to `destination`, from the socket of its family and
     /// out of its card where it names one.
-    fn sent(&self, query: &[u8], destination: Destination) -> std::io::Result<()> {
+    fn sent(&self, query: &[u8], destination: Destination) -> Result<(), std::io::Error> {
         let socket = match destination.address {
             SocketAddr::V4(_) => &self.four,
             SocketAddr::V6(_) => self
@@ -504,7 +504,7 @@ impl Sockets {
 
     /// The sockets waited for until a datagram is on one, or `until` has
     /// passed, a signal never ending the wait sooner.
-    fn waited(&self, until: Instant) -> std::io::Result<()> {
+    fn waited(&self, until: Instant) -> Result<(), std::io::Error> {
         let sockets = self.listening();
         let mut waited: Vec<PollFd<'_>> = sockets
             .iter()
@@ -583,7 +583,7 @@ fn timespec(length: Duration) -> Timespec {
 fn received(
     socket: &UdpSocket,
     datagram: &mut [u8],
-) -> std::io::Result<Option<(usize, SocketAddr)>> {
+) -> Result<Option<(usize, SocketAddr)>, std::io::Error> {
     match socket.recv_from(datagram) {
         Err(error) if error.kind() == ErrorKind::WouldBlock => Ok(None),
         received => received.map(Some),

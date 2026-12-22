@@ -54,7 +54,7 @@ impl<'m> Pretend<'m> {
     }
 
     /// The page at `number`, as written here or as `under` holds it.
-    fn page(&self, number: u64) -> std::io::Result<Vec<u8>> {
+    fn page(&self, number: u64) -> Result<Vec<u8>, std::io::Error> {
         if let Some(page) = self.pages.borrow().get(&number) {
             return Ok(page.clone());
         }
@@ -83,7 +83,7 @@ impl<'m> Pretend<'m> {
 }
 
 impl Medium for Pretend<'_> {
-    fn load(&self, bytes: &mut [u8], at: u64) -> std::io::Result<()> {
+    fn load(&self, bytes: &mut [u8], at: u64) -> Result<(), std::io::Error> {
         for (number, within, length, offset) in Self::spans(at, bytes.len()) {
             let page = self.page(number)?;
             bytes[offset..offset + length].copy_from_slice(&page[within..within + length]);
@@ -91,7 +91,7 @@ impl Medium for Pretend<'_> {
         Ok(())
     }
 
-    fn store(&self, bytes: &[u8], at: u64) -> std::io::Result<()> {
+    fn store(&self, bytes: &[u8], at: u64) -> Result<(), std::io::Error> {
         for (number, within, length, offset) in Self::spans(at, bytes.len()) {
             let mut page = self.page(number)?;
             page[within..within + length].copy_from_slice(&bytes[offset..offset + length]);
@@ -101,7 +101,7 @@ impl Medium for Pretend<'_> {
     }
 
     /// Nothing to settle: nothing reaches the disk.
-    fn settled(&self) -> std::io::Result<()> {
+    fn settled(&self) -> Result<(), std::io::Error> {
         Ok(())
     }
 }
@@ -161,7 +161,7 @@ impl<'m> Journal<'m> {
     ///
     /// What the disk or the spool said; the writes not undone yet stay to
     /// be undone.
-    pub fn undo(&self) -> std::io::Result<()> {
+    pub fn undo(&self) -> Result<(), std::io::Error> {
         loop {
             let Some(last) = self.written.borrow().last().copied() else {
                 return Ok(());
@@ -186,11 +186,11 @@ fn stretches(length: u64) -> impl Iterator<Item = (u64, u64)> {
 }
 
 impl Medium for Journal<'_> {
-    fn load(&self, bytes: &mut [u8], at: u64) -> std::io::Result<()> {
+    fn load(&self, bytes: &mut [u8], at: u64) -> Result<(), std::io::Error> {
         self.under.load(bytes, at)
     }
 
-    fn store(&self, bytes: &[u8], at: u64) -> std::io::Result<()> {
+    fn store(&self, bytes: &[u8], at: u64) -> Result<(), std::io::Error> {
         let length = bytes.len() as u64;
         let kept_at = self
             .written
@@ -210,7 +210,7 @@ impl Medium for Journal<'_> {
         self.under.store(bytes, at)
     }
 
-    fn settled(&self) -> std::io::Result<()> {
+    fn settled(&self) -> Result<(), std::io::Error> {
         self.under.settled()
     }
 }

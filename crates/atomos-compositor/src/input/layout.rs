@@ -237,7 +237,7 @@ pub fn read(text: &str) -> Result<Layout, Error> {
 /// `keyboard` field's default where the file could not be read or names
 /// no layout, with the line that says why.
 #[must_use]
-pub fn chosen(read: std::io::Result<String>) -> (Layout, Option<String>) {
+pub fn chosen(read: Result<String, std::io::Error>) -> (Layout, Option<String>) {
     let why = match read {
         Ok(text) => match self::read(&text) {
             Ok(layout) => return (layout, None),

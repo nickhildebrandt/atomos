@@ -256,7 +256,7 @@ fn exchanged(
     port: &mut Lines<impl Read + Write + AsFd>,
     number: u64,
     until: Instant,
-) -> std::io::Result<String> {
+) -> Result<String, std::io::Error> {
     use std::io::ErrorKind::{TimedOut, UnexpectedEof};
 
     let ready = |port: std::os::fd::BorrowedFd<'_>, flags, left: Duration| {
@@ -388,7 +388,10 @@ fn answering<P: Read + Write + AsFd + Send + 'static>(
 
 /// Each question `stream` asks answered with `keeper`'s time, until it
 /// closes.
-fn answered<P: Read + Write + AsFd>(stream: UnixStream, keeper: &Keeper<P>) -> std::io::Result<()> {
+fn answered<P: Read + Write + AsFd>(
+    stream: UnixStream,
+    keeper: &Keeper<P>,
+) -> Result<(), std::io::Error> {
     serve(BufReader::new(stream.try_clone()?), stream, || keeper.now())
 }
 
@@ -559,7 +562,7 @@ fn answered_by(request: &[u8], to: SocketAddr) -> Option<Vec<u8>> {
 ///
 /// The server cannot be reached, or either stream not shared between the
 /// two directions.
-fn piped(client: TcpStream, to: SocketAddr) -> std::io::Result<()> {
+fn piped(client: TcpStream, to: SocketAddr) -> Result<(), std::io::Error> {
     let server = TcpStream::connect(to)?;
     let (mut from_client, mut to_server) = (client.try_clone()?, server.try_clone()?);
     let (mut to_client, mut from_server) = (client, server);

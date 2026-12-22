@@ -311,7 +311,7 @@ fn refused(error: Untunnelled) -> ureq::Error {
 /// `stream` sending each write at once, Nagle's algorithm off, where
 /// `config` says so -- `ureq`'s default -- and left as the kernel made it
 /// otherwise.
-fn nagled_as(stream: &TcpStream, config: &ureq::config::Config) -> std::io::Result<()> {
+fn nagled_as(stream: &TcpStream, config: &ureq::config::Config) -> Result<(), std::io::Error> {
     if config.no_delay() {
         stream.set_nodelay(true)?;
     }
@@ -386,8 +386,8 @@ fn share(left: Duration, untried: usize) -> Duration {
 fn connected(
     addresses: &[SocketAddr],
     within: Option<Duration>,
-    mut connect: impl FnMut(&SocketAddr, Option<Duration>) -> std::io::Result<TcpStream>,
-) -> std::io::Result<TcpStream> {
+    mut connect: impl FnMut(&SocketAddr, Option<Duration>) -> Result<TcpStream, std::io::Error>,
+) -> Result<TcpStream, std::io::Error> {
     let deadline = within.map(|within| Instant::now() + within);
     let mut failed = std::io::Error::new(ErrorKind::AddrNotAvailable, "no address to connect to");
     for (tried, address) in addresses.iter().enumerate() {

@@ -3,7 +3,7 @@
 //! `atomos validate`: whether a configuration would build, here and now,
 //! without building anything.
 
-use anyhow::{Context as _, Result};
+use anyhow::{Context as _, Error};
 use atomos_config::{advisories, expectations};
 use atomos_output::{Output, Summary};
 
@@ -41,7 +41,7 @@ pub(crate) fn every(
     show_expectations: bool,
     show_plan: bool,
     output: &Output,
-) -> Result<()> {
+) -> Result<(), Error> {
     let crate::reading::Located {
         places,
         reminders,
@@ -130,7 +130,7 @@ pub(crate) fn validate(
     show_expectations: bool,
     show_plan: bool,
     output: &Output,
-) -> Result<Validated> {
+) -> Result<Validated, Error> {
     let route = output.route(format!("Validate {}", place.file().display()));
     let reading = Reading::on(&route);
     let gathering = route.add("Gather the files and values the build reads");

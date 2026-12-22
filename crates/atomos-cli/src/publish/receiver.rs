@@ -18,7 +18,7 @@ use std::io::{Read as _, Write as _};
 use std::net::{TcpStream, ToSocketAddrs as _};
 use std::time::{Duration, Instant};
 
-use anyhow::{Context as _, Result};
+use anyhow::{Context as _, Error};
 use atomos_cryptography::tls::admission::Asked;
 use atomos_cryptography::tls::{Pin, Pinned, Stream, Uninterrupted};
 use atomos_update::push::{self, Conversation, Files, Verdict};
@@ -72,7 +72,7 @@ impl Receiver<'_> {
     /// A connection for `principal`, made: the administrator's certificate
     /// for it issued, the machine reached and taken by its key. Each read
     /// and write after waits as long as the machine's writer may be silent.
-    fn connected(&self, principal: &str) -> Result<Stream<Uninterrupted<TcpStream>>> {
+    fn connected(&self, principal: &str) -> Result<Stream<Uninterrupted<TcpStream>>, Error> {
         let (host, port) = self.at;
         let now = now();
         let credential = atomos_vault::administrator::admission::issued(
@@ -121,7 +121,7 @@ impl Receiver<'_> {
 }
 
 impl Link for Receiver<'_> {
-    fn report(&self) -> Result<Vec<u8>> {
+    fn report(&self) -> Result<Vec<u8>, Error> {
         let principal = push::report_principal(self.machine);
         let mut tls = self.connected(&principal)?;
         let mut said = Vec::new();
@@ -134,7 +134,7 @@ impl Link for Receiver<'_> {
         Ok(said)
     }
 
-    fn push(&self, files: &dyn Files) -> Result<Verdict> {
+    fn push(&self, files: &dyn Files) -> Result<Verdict, Error> {
         let principal = push::update_principal(self.machine);
         let tls = self.connected(&principal)?;
         let mut conversation = Conversation::new(tls);

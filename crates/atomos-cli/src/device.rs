@@ -36,7 +36,7 @@ use std::os::fd::OwnedFd;
 use std::os::unix::fs::MetadataExt as _;
 use std::path::{Path, PathBuf};
 
-use anyhow::{Context as _, Result};
+use anyhow::{Context as _, Error};
 use atomos_image::sector;
 use atomos_image::sparse::Extent;
 use atomos_mounts::Mount;
@@ -109,7 +109,7 @@ impl<'a> Laid<'a> {
     /// # Errors
     ///
     /// What [`atomos_image::disk::lay_out`] refuses.
-    pub(crate) fn disk(layout: &atomos_image::disk::Layout<'a>) -> Result<Self> {
+    pub(crate) fn disk(layout: &atomos_image::disk::Layout<'a>) -> Result<Self, Error> {
         Ok(Self {
             reach: atomos_image::disk::place(&layout.data, layout.sector).bytes(),
             of: Of::Disk(Box::new(
@@ -130,7 +130,7 @@ impl<'a> Laid<'a> {
     pub(crate) fn medium(
         medium: &atomos_image::installer::Medium<'a>,
         files: &[[&'a Held; 2]],
-    ) -> Result<Self> {
+    ) -> Result<Self, Error> {
         let laid = atomos_image::installer::lay_out(medium).context("laying the medium out")?;
         let one = medium.sector.bytes();
         let streams = laid
@@ -218,7 +218,7 @@ impl Onto {
     /// A name under `/dev` the kernel made nothing of, a directory that is
     /// not there, or what [`crate::admission::Found::of`] refuses under
     /// [`WholeDiskExclusive`].
-    pub(crate) fn opened(at: &Path, files: Option<sector::Size>) -> Result<Self> {
+    pub(crate) fn opened(at: &Path, files: Option<sector::Size>) -> Result<Self, Error> {
         // Opened and asked what it is in one step, never through a link:
         // what is asked is what was opened.
         let Some(found) = crate::admission::Found::opened(at, OFlags::NOFOLLOW)? else {
@@ -294,7 +294,7 @@ impl Onto {
     /// # Errors
     ///
     /// Where it cannot be looked at.
-    pub(crate) fn identity(&self) -> Result<Option<(u64, u64)>> {
+    pub(crate) fn identity(&self) -> Result<Option<(u64, u64)>, Error> {
         match self {
             Self::File { file, .. } => {
                 let there = file.metadata().context("cannot look at the file")?;
@@ -319,7 +319,7 @@ impl Onto {
         (named, laid): (&str, &Laid<'_>),
         cache: Option<&PathBuf>,
         output: &Output,
-    ) -> Result<(String, std::fs::File)> {
+    ) -> Result<(String, std::fs::File), Error> {
         match self {
             Self::Device(device) => {
                 let said = format!("{} ({device})", at.display());
@@ -350,7 +350,7 @@ impl Onto {
     /// # Errors
     ///
     /// A device.
-    pub(crate) fn into_file(self, at: &Path, what: &str) -> Result<IntoFile> {
+    pub(crate) fn into_file(self, at: &Path, what: &str) -> Result<IntoFile, Error> {
         match self {
             Self::Device(device) => anyhow::bail!(
                 "{} is the disk {}, and {what} goes into a file its hypervisor imports: name a \
@@ -389,7 +389,7 @@ impl IntoFile {
     /// # Errors
     ///
     /// A file that cannot be emptied, or made.
-    pub(crate) fn emptied(self, at: &Path) -> Result<std::fs::File> {
+    pub(crate) fn emptied(self, at: &Path) -> Result<std::fs::File, Error> {
         match self {
             Self::There(file) => {
                 file.set_len(0)
@@ -403,7 +403,7 @@ impl IntoFile {
 
 /// The file `name` made in `directory`, opened as a path, for `at`: never
 /// one there already, nor through a link.
-fn made_in(directory: &OwnedFd, name: &std::ffi::OsStr, at: &Path) -> Result<std::fs::File> {
+fn made_in(directory: &OwnedFd, name: &std::ffi::OsStr, at: &Path) -> Result<std::fs::File, Error> {
     atomos_syscall::fs::openat(
         directory,
         name,
@@ -420,7 +420,7 @@ fn made_in(directory: &OwnedFd, name: &std::ffi::OsStr, at: &Path) -> Result<std
 /// # Errors
 ///
 /// What went wrong writing it, naming `at`.
-pub(crate) fn raw_into(file: &mut std::fs::File, at: &Path, laid: &Laid<'_>) -> Result<()> {
+pub(crate) fn raw_into(file: &mut std::fs::File, at: &Path, laid: &Laid<'_>) -> Result<(), Error> {
     let extents = laid.extents();
     let disk = atomos_image::sparse::Disk {
         sectors: laid.bytes() / atomos_image::sparse::SECTOR,
@@ -447,7 +447,7 @@ pub(crate) fn raw_into(file: &mut std::fs::File, at: &Path, laid: &Laid<'_>) -> 
 /// was opened when it was verified and hashed as they are written: every
 /// one of them, as many as it held then, and the bytes it was verified by
 /// -- a file shorter now, or written to since, is refused.
-fn streamed(file: &mut std::fs::File, stream: &Stream<'_>) -> Result<()> {
+fn streamed(file: &mut std::fs::File, stream: &Stream<'_>) -> Result<(), Error> {
     let held = stream.from;
     std::io::Seek::rewind(&mut &held.file)?;
     file.seek(SeekFrom::Start(stream.at))?;
@@ -498,7 +498,7 @@ impl Device {
         at: &Path,
         found: &OwnedFd,
         numbers: (u32, u32),
-    ) -> Result<Admitted<Self>> {
+    ) -> Result<Admitted<Self>, Error> {
         let sys = whole(at, numbers)?;
         let used = in_use(&sys, &atomos_mounts::table().unwrap_or_default());
         if !used.is_empty() {
@@ -548,7 +548,7 @@ impl Device {
         &self,
         (yes, named): (bool, Option<&str>),
         output: &Output,
-    ) -> Result<()> {
+    ) -> Result<(), Error> {
         let name = &self.name;
         if yes {
             return match named {
@@ -601,7 +601,7 @@ impl Device {
         (named, laid): (&str, &Laid<'_>),
         beside: &Path,
         output: &Output,
-    ) -> Result<std::fs::File> {
+    ) -> Result<std::fs::File, Error> {
         std::fs::create_dir_all(beside).with_context(|| format!("making {}", beside.display()))?;
         let image = beside.join(format!("install-{named}.raw"));
         // Passed over: from the end of what the layout places to the last
@@ -636,7 +636,7 @@ impl Device {
         (image, mut source): (&Path, std::fs::File),
         passed: std::ops::Range<u64>,
         output: &Output,
-    ) -> Result<std::fs::File> {
+    ) -> Result<std::fs::File, Error> {
         let route = output.route(format!(
             "Write {} to {}",
             image.display(),
@@ -716,7 +716,7 @@ pub(crate) fn shared(
     at: &Path,
     found: &OwnedFd,
     numbers: (u32, u32),
-) -> Result<Admitted<std::fs::File>> {
+) -> Result<Admitted<std::fs::File>, Error> {
     whole(at, numbers)?;
     let file =
         reopened(found, OFlags::RDWR).map_err(|error| unopened(std::io::Error::from(error), at))?;
@@ -741,7 +741,7 @@ pub(crate) fn esp_alone(
     at: &Path,
     found: &OwnedFd,
     numbers: (u32, u32),
-) -> Result<Admitted<std::fs::File>> {
+) -> Result<Admitted<std::fs::File>, Error> {
     let disk = esp.disk.display();
     let (major, minor) = numbers;
     if numbers != esp.numbers {
@@ -768,7 +768,7 @@ pub(crate) fn esp_alone(
 /// # Errors
 ///
 /// The ESP mounted.
-pub(crate) fn esp_unmounted(esp: &EspExclusive<'_>) -> Result<()> {
+pub(crate) fn esp_unmounted(esp: &EspExclusive<'_>) -> Result<(), Error> {
     let (major, minor) = esp.numbers;
     let mounted = mounted(&[format!("{major}:{minor}")], esp.mounts);
     if !mounted.is_empty() {
@@ -807,7 +807,7 @@ fn measured(
     file: std::fs::File,
     at: &Path,
     numbers: (u32, u32),
-) -> Result<Admitted<std::fs::File>> {
+) -> Result<Admitted<std::fs::File>, Error> {
     let sector = sector_of(&file, at)?;
     let bytes = (&file)
         .seek(SeekFrom::End(0))
@@ -828,7 +828,7 @@ fn measured(
 /// # Errors
 ///
 /// Not root, or a partition.
-fn whole(at: &Path, (major, minor): (u32, u32)) -> Result<PathBuf> {
+fn whole(at: &Path, (major, minor): (u32, u32)) -> Result<PathBuf, Error> {
     if !atomos_syscall::process::geteuid().is_root() {
         anyhow::bail!(
             "writing onto {} needs root, and nothing has been written: run it again as root, \
@@ -850,7 +850,7 @@ fn whole(at: &Path, (major, minor): (u32, u32)) -> Result<PathBuf> {
 /// # Errors
 ///
 /// A partition.
-fn whole_disk(at: &Path, sys: &Path) -> Result<()> {
+fn whole_disk(at: &Path, sys: &Path) -> Result<(), Error> {
     if sys.join("partition").exists() {
         anyhow::bail!(
             "{} is a partition, and a disk is written whole, its table and all: name the disk \
@@ -865,7 +865,7 @@ fn whole_disk(at: &Path, sys: &Path) -> Result<()> {
 /// -- by this program alone (`O_EXCL`) through its descriptor: the kernel
 /// refuses one
 /// something else holds (`EBUSY`).
-fn alone(found: &OwnedFd, device: &Path) -> Result<std::fs::File> {
+fn alone(found: &OwnedFd, device: &Path) -> Result<std::fs::File, Error> {
     reopened(found, OFlags::RDWR | OFlags::EXCL)
         .map_err(|error| unopened(std::io::Error::from(error), device))
 }
@@ -901,7 +901,7 @@ fn unopened(error: std::io::Error, device: &Path) -> anyhow::Error {
 ///
 /// Where the kernel does not say it, or says a size no disk atomos lays out
 /// has.
-pub(crate) fn sector_of(file: &std::fs::File, at: &Path) -> Result<sector::Size> {
+pub(crate) fn sector_of(file: &std::fs::File, at: &Path) -> Result<sector::Size, Error> {
     let block = atomos_syscall::fs::ioctl_blksszget(file).with_context(|| {
         format!(
             "cannot ask the kernel how large the sectors of {} are (ioctl, BLKSSZGET), and \
@@ -914,7 +914,7 @@ pub(crate) fn sector_of(file: &std::fs::File, at: &Path) -> Result<sector::Size>
 
 /// Sectors of `block` bytes, the device's at `at`, as a size the disk is
 /// laid out in.
-fn sector_said(at: &Path, block: u32) -> Result<sector::Size> {
+fn sector_said(at: &Path, block: u32) -> Result<sector::Size, Error> {
     sector::Size::try_from(u64::from(block)).with_context(|| {
         format!(
             "the kernel says {} has sectors of {block} bytes, and nothing has been written",
@@ -1029,7 +1029,7 @@ fn copy(
     out: &mut Out,
     (size, passed): (u64, &std::ops::Range<u64>),
     progress: &Moved<'_>,
-) -> Result<()> {
+) -> Result<(), Error> {
     // A buffer the kernel can move straight to the device: aligned in memory
     // as it says, which a vector of bytes is not of its own accord.
     let (mut storage, start) = direct::aligned(CHUNK, out.alignment.memory());
@@ -1114,7 +1114,7 @@ impl Out {
     }
 
     /// From here on through the page cache.
-    fn through_the_cache(&mut self) -> std::io::Result<()> {
+    fn through_the_cache(&mut self) -> Result<(), std::io::Error> {
         let flags = atomos_syscall::fs::fcntl_getfl(&self.file)?;
         atomos_syscall::fs::fcntl_setfl(&self.file, flags - atomos_syscall::fs::OFlags::DIRECT)?;
         self.alignment = Alignment::CACHED;
@@ -1122,7 +1122,7 @@ impl Out {
     }
 
     /// These bytes, here.
-    fn write(&mut self, bytes: &[u8]) -> std::io::Result<()> {
+    fn write(&mut self, bytes: &[u8]) -> Result<(), std::io::Error> {
         if !self.alignment.admits(bytes, self.at) {
             self.through_the_cache()?;
         }
@@ -1132,7 +1132,7 @@ impl Out {
     }
 
     /// Past this many bytes, which the device was told to zero.
-    fn skip(&mut self, length: u64) -> std::io::Result<()> {
+    fn skip(&mut self, length: u64) -> Result<(), std::io::Error> {
         self.at += length;
         self.file.seek(SeekFrom::Start(self.at)).map(drop)
     }
@@ -1144,7 +1144,7 @@ impl Out {
     /// zeroes crossing the bus, and the kernel does for one that cannot.
     /// Written by hand only where the kernel refuses the call: a device older
     /// than it, or a range it will not take.
-    fn zero(&mut self, length: u64, buffer: &mut [u8]) -> std::io::Result<()> {
+    fn zero(&mut self, length: u64, buffer: &mut [u8]) -> Result<(), std::io::Error> {
         if atomos_syscall::fs::fallocate(
             &self.file,
             atomos_syscall::fs::FallocateFlags::ZERO_RANGE

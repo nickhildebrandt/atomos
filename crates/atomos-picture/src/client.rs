@@ -219,7 +219,7 @@ impl Frame {
     /// # Errors
     ///
     /// What reading the memory answered.
-    pub fn pixels(&self) -> io::Result<Vec<u8>> {
+    pub fn pixels(&self) -> Result<Vec<u8>, io::Error> {
         let length = usize::try_from(self.header.length()).map_err(io::Error::other)?;
         let mut pixels = vec![0; length];
         self.memory.read_exact_at(&mut pixels, 0)?;
@@ -440,7 +440,7 @@ impl Exchange<'_> {
 
     /// Whether the channel has a message, and whether the helper ended,
     /// once either is so or the deadline has passed -- neither, then.
-    fn ready(&self) -> io::Result<(bool, bool)> {
+    fn ready(&self) -> Result<(bool, bool), io::Error> {
         let mut waited = [
             PollFd::new(&self.channel, PollFlags::IN),
             PollFd::new(&self.ended, PollFlags::IN),

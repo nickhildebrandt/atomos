@@ -25,7 +25,7 @@ impl From<Box<dyn Any + Send>> for Panicked {
 }
 
 /// What a task on another thread came to: its value, or its panic.
-pub(crate) fn joined<T>(result: std::thread::Result<T>) -> Result<T, Panicked> {
+pub(crate) fn joined<T>(result: Result<T, Box<dyn std::any::Any + Send>>) -> Result<T, Panicked> {
     result.map_err(Panicked::from)
 }
 

@@ -14,14 +14,14 @@ use std::collections::BTreeMap;
 use std::fmt::Write as _;
 use std::time::Duration;
 
-use anyhow::{Result, bail};
+use anyhow::{Error, bail};
 use atomos_config::filtering::FLOOD_SHARE;
 
 /// What tells a daemon a line and waits, as long as it is patient, for the
 /// first line it says after that the third recognises -- that line, or why
 /// none came.
 pub(crate) type Told<'a> =
-    &'a mut dyn FnMut(&str, Duration, &dyn Fn(&str) -> bool) -> Result<String>;
+    &'a mut dyn FnMut(&str, Duration, &dyn Fn(&str) -> bool) -> Result<String, Error>;
 
 /// How long the machine's daemon has to say how full its table is.
 pub(crate) const COUNTING: Duration = Duration::from_secs(15);
@@ -47,7 +47,7 @@ pub(crate) fn flooded(claims: &str) -> Vec<String> {
 
 /// How full the table was and how large, read from the daemon's `tracked`
 /// line -- or why it is none.
-fn tracked(line: &str) -> Result<(u64, u64)> {
+fn tracked(line: &str) -> Result<(u64, u64), Error> {
     let said = line
         .find("TESTD tracked ")
         .map(|at| line[at + "TESTD tracked ".len()..].trim_end_matches('\r'))
@@ -75,7 +75,7 @@ pub(crate) fn counted(
     (image, prober): (Told<'_>, Told<'_>),
     ids: &[String],
     held: &BTreeMap<String, String>,
-) -> Result<String> {
+) -> Result<String, Error> {
     let mut out = String::new();
     for id in ids {
         let Some(origin) = held.get(id) else {
@@ -124,7 +124,7 @@ mod tests {
     use std::collections::{BTreeMap, VecDeque};
     use std::time::Duration;
 
-    use anyhow::Result;
+    use anyhow::Error;
 
     use super::{COUNTING, FLOODING, counted, flooded, overfilled, tracked};
 
@@ -151,7 +151,7 @@ mod tests {
             line: &str,
             patience: Duration,
             answered: &dyn Fn(&str) -> bool,
-        ) -> Result<String> {
+        ) -> Result<String, Error> {
             let wanted = if line == "tracked" {
                 COUNTING
             } else {
@@ -188,7 +188,7 @@ mod tests {
         image: &Scripted,
         prober: &Scripted,
         held: &BTreeMap<String, String>,
-    ) -> Result<String> {
+    ) -> Result<String, Error> {
         counted(
             (
                 &mut |line, patience, answered| image.told(line, patience, answered),

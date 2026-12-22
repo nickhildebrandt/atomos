@@ -157,7 +157,7 @@ pub fn read(bytes: &[u8]) -> Result<Names, Error> {
 /// # Errors
 ///
 /// What the file system answered.
-pub fn keep(names: &Names, path: &Path) -> std::io::Result<()> {
+pub fn keep(names: &Names, path: &Path) -> Result<(), std::io::Error> {
     let directory = path.parent().unwrap_or_else(|| Path::new("."));
     let mut partial = path.as_os_str().to_owned();
     partial.push(".partial");

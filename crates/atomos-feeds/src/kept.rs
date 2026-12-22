@@ -431,7 +431,7 @@ pub fn resized(set: &str, before: u64, addresses: u64) -> Result<(), Refusal> {
 ///
 /// What the system says, or one of the kind `InvalidData` where it is
 /// heavier or no UTF-8.
-pub fn read_within(place: &Path, most: u64) -> std::io::Result<String> {
+pub fn read_within(place: &Path, most: u64) -> Result<String, std::io::Error> {
     use std::io::Read as _;
     let mut text = String::new();
     std::fs::File::open(place)?
@@ -491,7 +491,7 @@ pub fn waiting_file(directory: &Path, feed: Feed) -> PathBuf {
 /// What the system says where the file cannot be read, and [`Error`] where
 /// it says something else than [`Kept`] writes, as an [`std::io::Error`] of
 /// the kind `InvalidData`.
-pub fn known(directory: &Path, feed: Feed) -> std::io::Result<Option<Kept>> {
+pub fn known(directory: &Path, feed: Feed) -> Result<Option<Kept>, std::io::Error> {
     match read_within(&kept_file(directory, feed), KNOWN_MOST) {
         Ok(text) => read(&text)
             .map(Some)
@@ -516,7 +516,7 @@ pub fn waiting(directory: &Path, feed: Feed) -> Option<u64> {
 /// # Errors
 ///
 /// What the system says.
-pub fn wait(directory: &Path, feed: Feed, until: u64) -> std::io::Result<()> {
+pub fn wait(directory: &Path, feed: Feed, until: u64) -> Result<(), std::io::Error> {
     replaced(
         &waiting_file(directory, feed),
         format!("{until}\n").as_bytes(),
@@ -546,7 +546,7 @@ pub fn unreached(directory: &Path, feed: Feed) -> u32 {
 /// # Errors
 ///
 /// What the system says.
-pub fn unreachable(directory: &Path, feed: Feed, runs: u32) -> std::io::Result<()> {
+pub fn unreachable(directory: &Path, feed: Feed, runs: u32) -> Result<(), std::io::Error> {
     replaced(
         &unreached_file(directory, feed),
         format!("{runs}\n").as_bytes(),
@@ -558,7 +558,7 @@ pub fn unreachable(directory: &Path, feed: Feed, runs: u32) -> std::io::Result<(
 /// # Errors
 ///
 /// What the system says, where the count was kept and cannot be taken away.
-pub fn reached(directory: &Path, feed: Feed) -> std::io::Result<()> {
+pub fn reached(directory: &Path, feed: Feed) -> Result<(), std::io::Error> {
     match std::fs::remove_file(unreached_file(directory, feed)) {
         Err(error) if error.kind() != std::io::ErrorKind::NotFound => Err(error),
         _ => Ok(()),
@@ -613,7 +613,7 @@ pub fn keep(
     feed: Feed,
     version: &Version,
     before: Option<&Kept>,
-) -> std::io::Result<Changes> {
+) -> Result<Changes, std::io::Error> {
     let mut changes = Changes {
         zone: written(
             &published_file(directory, feed),
@@ -632,7 +632,7 @@ pub fn keep(
 
 /// `text` kept at `place` where it differs from what is there, and `place`
 /// removed where there is no text: whether it changed.
-fn written(place: &Path, text: Option<&str>) -> std::io::Result<bool> {
+fn written(place: &Path, text: Option<&str>) -> Result<bool, std::io::Error> {
     match text {
         Some(text) if std::fs::read(place).map_or(true, |was| was != text.as_bytes()) => {
             replaced(place, text.as_bytes())?;
@@ -649,7 +649,7 @@ fn written(place: &Path, text: Option<&str>) -> std::io::Result<bool> {
 /// # Errors
 ///
 /// What the system says where a file cannot be written, renamed or removed.
-pub fn confirm(directory: &Path, feed: Feed, kept: &Kept) -> std::io::Result<()> {
+pub fn confirm(directory: &Path, feed: Feed, kept: &Kept) -> Result<(), std::io::Error> {
     replaced(&kept_file(directory, feed), kept.to_string().as_bytes())?;
     removed(&waiting_file(directory, feed))?;
     Ok(())
@@ -680,7 +680,7 @@ pub fn withdrawn(before: &Kept, zone: Option<String>, now: u64) -> Version {
 }
 
 /// Remove `place` where it is there: whether it was.
-fn removed(place: &Path) -> std::io::Result<bool> {
+fn removed(place: &Path) -> Result<bool, std::io::Error> {
     match std::fs::remove_file(place) {
         Ok(()) => Ok(true),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(false),
@@ -701,7 +701,7 @@ fn removed(place: &Path) -> std::io::Result<bool> {
 ///
 /// What the system says, and `AlreadyExists` when something is planted
 /// beside `place` between the unlink and the creation.
-pub fn replaced(place: &Path, bytes: &[u8]) -> std::io::Result<()> {
+pub fn replaced(place: &Path, bytes: &[u8]) -> Result<(), std::io::Error> {
     let mut beside = place.as_os_str().to_owned();
     beside.push(".new");
     let beside = PathBuf::from(beside);

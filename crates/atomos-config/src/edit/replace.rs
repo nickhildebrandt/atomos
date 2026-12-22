@@ -130,20 +130,30 @@ pub(super) trait Disk {
     /// `contents` written to `path`, a new file, at `access`, synced, and
     /// locked for as long as the answer is held, let go by name as it is
     /// dropped (§5d rule 42).
-    fn written(&self, path: &Path, contents: &[u8], access: Access) -> std::io::Result<Locked>;
+    fn written(
+        &self,
+        path: &Path,
+        contents: &[u8],
+        access: Access,
+    ) -> Result<Locked, std::io::Error>;
     /// `from` renamed to `to`.
-    fn rename(&self, from: &Path, to: &Path) -> std::io::Result<()>;
+    fn rename(&self, from: &Path, to: &Path) -> Result<(), std::io::Error>;
     /// `path` taken away; nothing where it is not there.
-    fn remove(&self, path: &Path) -> std::io::Result<()>;
+    fn remove(&self, path: &Path) -> Result<(), std::io::Error>;
     /// The directory `path` synced.
-    fn sync(&self, path: &Path) -> std::io::Result<()>;
+    fn sync(&self, path: &Path) -> Result<(), std::io::Error>;
 }
 
 /// The file system itself.
 pub(super) struct System;
 
 impl Disk for System {
-    fn written(&self, path: &Path, contents: &[u8], access: Access) -> std::io::Result<Locked> {
+    fn written(
+        &self,
+        path: &Path,
+        contents: &[u8],
+        access: Access,
+    ) -> Result<Locked, std::io::Error> {
         // Made new, never opened where something is: a link there would be
         // followed. Its owner alone may read it until it has its mode.
         let file = std::fs::OpenOptions::new()
@@ -187,18 +197,18 @@ impl Disk for System {
         }
     }
 
-    fn rename(&self, from: &Path, to: &Path) -> std::io::Result<()> {
+    fn rename(&self, from: &Path, to: &Path) -> Result<(), std::io::Error> {
         std::fs::rename(from, to)
     }
 
-    fn remove(&self, path: &Path) -> std::io::Result<()> {
+    fn remove(&self, path: &Path) -> Result<(), std::io::Error> {
         match std::fs::remove_file(path) {
             Err(error) if error.kind() != std::io::ErrorKind::NotFound => Err(error),
             _ => Ok(()),
         }
     }
 
-    fn sync(&self, path: &Path) -> std::io::Result<()> {
+    fn sync(&self, path: &Path) -> Result<(), std::io::Error> {
         File::open(path)?.sync_all()
     }
 }

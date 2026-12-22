@@ -168,7 +168,7 @@ pub(crate) fn reread_zone(clock: &super::WallClock) -> glib::JoinHandle<()> {
 /// Hands `clock` the zone read: matched three ways (R12.2).
 pub(crate) fn zone_read(
     clock: &super::WallClock,
-    read: std::thread::Result<Result<jiff::tz::TimeZone, jiff::Error>>,
+    read: Result<Result<jiff::tz::TimeZone, jiff::Error>, Box<dyn std::any::Any + Send>>,
 ) {
     match read {
         Ok(Ok(zone)) => clock.set_zone(zone),

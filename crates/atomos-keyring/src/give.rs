@@ -96,7 +96,7 @@ pub fn serve(listener: &UnixListener, giver: &Giver) {
 /// [`serve`]: each of `connections` answered by `answer`, and one that could
 /// not be accepted waited out by `pause` and said.
 fn serve_from<S>(
-    connections: impl IntoIterator<Item = std::io::Result<S>>,
+    connections: impl IntoIterator<Item = Result<S, std::io::Error>>,
     answer: impl FnMut(S),
     pause: impl FnMut(std::time::Duration),
 ) {

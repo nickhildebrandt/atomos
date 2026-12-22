@@ -309,7 +309,7 @@ fn reported(socket: &Path) -> Result<Vec<u8>, Error> {
 /// # Errors
 ///
 /// What the system said where it is no socket it can hold.
-pub fn connection() -> std::io::Result<(Uninterrupted<TcpStream>, String)> {
+pub fn connection() -> Result<(Uninterrupted<TcpStream>, String), std::io::Error> {
     use std::os::fd::AsFd as _;
     let stream: TcpStream = std::io::stdin().as_fd().try_clone_to_owned()?.into();
     let peer = stream

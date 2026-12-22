@@ -10,7 +10,7 @@
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use anyhow::{Context, Result};
+use anyhow::{Context, Error};
 use atomos_cli::arguments::{
     Administrators, Cli, Command, InitArguments, Machine, Refusals, Secrets, ShellName, SshHosts,
     TestArguments,
@@ -82,7 +82,7 @@ fn one_machine_where_asked(
     machines: usize,
     named: bool,
     (recorded, new_policy_key): (bool, bool),
-) -> Result<()> {
+) -> Result<(), Error> {
     if machines > 1 && named {
         anyhow::bail!(
             "--output names one machine's files, and this builds {machines} of them: name the \
@@ -107,7 +107,7 @@ fn one_machine_where_asked(
 /// The command `cli` names, run: what the program exits with -- a success
 /// but for `atomos lock update`, whose exit says whether anything changed,
 /// and `atomos scan`, whose exit says whether a finding holds an image back.
-fn run(cli: &Cli, output: &Output) -> Result<ExitCode> {
+fn run(cli: &Cli, output: &Output) -> Result<ExitCode, Error> {
     // The processor first, before anything is read or written. A processor
     // that lacks the baseline never gets here -- this program's own start,
     // compiled for it, ends at an illegal instruction first -- but one a
@@ -169,7 +169,7 @@ fn run(cli: &Cli, output: &Output) -> Result<ExitCode> {
 /// Refused where `--yes` is given a name and the command writes over no
 /// device it would confirm by one: a name nothing reads is a confirmation
 /// nobody checked.
-fn named_only_where_a_device_is_written(cli: &Cli) -> Result<()> {
+fn named_only_where_a_device_is_written(cli: &Cli) -> Result<(), Error> {
     match (cli.yes_to(), &cli.command) {
         (Some(name), command) if !matches!(command, Command::Installer { .. }) => anyhow::bail!(
             "--yes={name} names a device to write over, and this command writes over none: \
@@ -181,7 +181,7 @@ fn named_only_where_a_device_is_written(cli: &Cli) -> Result<()> {
 
 /// `atomos ssh <verb>`: each verb, with the project it names or the one in
 /// the working directory.
-fn ssh_hosts(what: &SshHosts, output: &Output) -> Result<()> {
+fn ssh_hosts(what: &SshHosts, output: &Output) -> Result<(), Error> {
     match what {
         SshHosts::Admit {
             words,
@@ -211,7 +211,7 @@ fn ssh_hosts(what: &SshHosts, output: &Output) -> Result<()> {
 
 /// `atomos admin <verb>`: each verb, with the project it names or the one in
 /// the working directory.
-fn administrators(what: &Administrators, yes: bool, output: &Output) -> Result<()> {
+fn administrators(what: &Administrators, yes: bool, output: &Output) -> Result<(), Error> {
     let asking = vault::Asking::new(yes);
     match what {
         Administrators::Init {
@@ -315,7 +315,7 @@ fn administrators(what: &Administrators, yes: bool, output: &Output) -> Result<(
 /// `atomos vault <verb>`: each verb, with the project it names -- by its
 /// file, its directory or one of its machines' -- or the one in the working
 /// directory.
-fn secrets(what: &Secrets, yes: bool, output: &Output) -> Result<()> {
+fn secrets(what: &Secrets, yes: bool, output: &Output) -> Result<(), Error> {
     let asking = vault::Asking::new(yes);
     let found = |config: &Option<PathBuf>| reading::found(config.as_deref());
     match what {
@@ -366,7 +366,7 @@ fn build_and_test(
     ),
     asking: &vault::Asking,
     output: &Output,
-) -> Result<()> {
+) -> Result<(), Error> {
     let made = build::build(
         place,
         asked,
@@ -423,7 +423,7 @@ fn build_and_test(
 
 /// `atomos test <file>`: an image, or a configuration whose image is built
 /// first, booted beside the prober and asked every claim it carries.
-fn test(arguments: &TestArguments, yes: bool, output: &Output) -> Result<()> {
+fn test(arguments: &TestArguments, yes: bool, output: &Output) -> Result<(), Error> {
     let TestArguments {
         file,
         leave_out,
@@ -454,7 +454,7 @@ fn tested(
     arguments: &TestArguments,
     asking: &vault::Asking,
     output: &Output,
-) -> Result<()> {
+) -> Result<(), Error> {
     let TestArguments {
         memory,
         cache,
@@ -553,7 +553,7 @@ fn tested(
 }
 
 /// Print the rendered configuration, and nothing else, so it can be piped.
-fn render(path: &Path) -> Result<()> {
+fn render(path: &Path) -> Result<(), Error> {
     let display = path.display().to_string();
     let source = reading::hand_written(path)?;
     let (_, rendered) = reading::resolved(path, &display, &source)?;
@@ -567,7 +567,7 @@ fn render(path: &Path) -> Result<()> {
 /// this program's version and dated by the day of the commit it was built
 /// from, so that the pages of one build are the same bytes wherever and
 /// whenever they are written (decision 0071).
-fn manual(directory: &Path) -> Result<()> {
+fn manual(directory: &Path) -> Result<(), Error> {
     let date = atomos_version::DAY.context(
         "this program does not know the commit it was built from, and its manual pages are \
          dated by that commit's day: build it with ATOMOS_COMMIT and ATOMOS_COMMIT_DATE stated, \
@@ -631,7 +631,7 @@ fn completions(shell: ShellName) {
 /// When neither says where the user's cache is. Not the temporary directory
 /// instead: a name there that every user can predict is one another user can
 /// make first, and fill with results this build would then serve.
-pub(crate) fn default_cache() -> Result<PathBuf> {
+pub(crate) fn default_cache() -> Result<PathBuf, Error> {
     cache_under(std::env::var_os("XDG_CACHE_HOME"), std::env::var_os("HOME"))
 }
 
@@ -639,7 +639,7 @@ pub(crate) fn default_cache() -> Result<PathBuf> {
 ///
 /// As an absolute path: the sandbox binds the package cache in from inside a
 /// tree it has moved into, where a relative path names nothing.
-fn cache_root(named: Option<&PathBuf>) -> Result<PathBuf> {
+fn cache_root(named: Option<&PathBuf>) -> Result<PathBuf, Error> {
     match named {
         Some(named) => std::path::absolute(named)
             .with_context(|| format!("finding where the cache {} is", named.display())),
@@ -651,7 +651,7 @@ fn cache_root(named: Option<&PathBuf>) -> Result<PathBuf> {
 fn cache_under(
     cache_home: Option<std::ffi::OsString>,
     home: Option<std::ffi::OsString>,
-) -> Result<PathBuf> {
+) -> Result<PathBuf, Error> {
     let absolute = |value: Option<std::ffi::OsString>| {
         value.map(PathBuf::from).filter(|path| path.is_absolute())
     };
@@ -695,7 +695,7 @@ fn beside(configuration: &Path, ending: &str) -> PathBuf {
 }
 
 /// `atomos init`, with what it is told.
-fn founded(arguments: &InitArguments, yes: bool, output: &Output) -> Result<()> {
+fn founded(arguments: &InitArguments, yes: bool, output: &Output) -> Result<(), Error> {
     init::init(
         arguments.directory.as_deref(),
         (
@@ -712,7 +712,7 @@ fn founded(arguments: &InitArguments, yes: bool, output: &Output) -> Result<()> 
 /// `atomos build`: every machine `asked` names built, one after the other,
 /// and each tested where it asks for that -- with the reminders reading the
 /// configuration gave said either way.
-fn built(asked: &Command, yes: bool, output: &Output) -> Result<()> {
+fn built(asked: &Command, yes: bool, output: &Output) -> Result<(), Error> {
     let Command::Build {
         config,
         output: named,
@@ -876,7 +876,7 @@ enum Wanted<'a> {
 }
 
 /// What becomes PID 1 inside the image.
-fn init_binary(named: Option<&PathBuf>) -> Result<Vec<u8>> {
+fn init_binary(named: Option<&PathBuf>) -> Result<Vec<u8>, Error> {
     shipped_program(named, INIT)
 }
 
@@ -891,7 +891,7 @@ fn init_binary(named: Option<&PathBuf>) -> Result<Vec<u8>> {
 /// for another machine, or not a program at all, is refused here. What it
 /// needs to start -- the loader and the libraries it is linked against,
 /// Debian's (decision 0039) -- the build finds in the image.
-pub(crate) fn shipped_program(named: Option<&PathBuf>, program: &str) -> Result<Vec<u8>> {
+pub(crate) fn shipped_program(named: Option<&PathBuf>, program: &str) -> Result<Vec<u8>, Error> {
     let path = shipped_at(named, program)?;
     let binary = std::fs::read(&path).with_context(|| {
         format!(
@@ -917,7 +917,7 @@ pub(crate) fn shipped_program(named: Option<&PathBuf>, program: &str) -> Result<
 
 /// Where the program `program` is: where `named` says, or beside this
 /// program, where a release puts it.
-fn shipped_at(named: Option<&PathBuf>, program: &str) -> Result<PathBuf> {
+fn shipped_at(named: Option<&PathBuf>, program: &str) -> Result<PathBuf, Error> {
     match named {
         Some(named) => Ok(named.clone()),
         None => std::env::current_exe()
@@ -934,7 +934,7 @@ fn shipped_at(named: Option<&PathBuf>, program: &str) -> Result<PathBuf> {
 pub(crate) fn shipped_crates(
     named: Option<&PathBuf>,
     program: &str,
-) -> Result<Option<Vec<atomos_engine::manifest::Crate>>> {
+) -> Result<Option<Vec<atomos_engine::manifest::Crate>>, Error> {
     let path = shipped_at(named, program)?;
     let name = path
         .file_name()
@@ -952,7 +952,7 @@ pub(crate) fn shipped_crates(
 pub(crate) fn desktop_crates<'a>(
     named: Option<&PathBuf>,
     programs: impl Iterator<Item = &'a str>,
-) -> Result<atomos_engine::sbom::crates::Lists> {
+) -> Result<atomos_engine::sbom::crates::Lists, Error> {
     let path = shipped_at(named, DESKTOP)?;
     let directory = path.parent().unwrap_or_else(|| Path::new(""));
     let mut lists = atomos_engine::sbom::crates::Lists::new();
@@ -968,7 +968,7 @@ pub(crate) fn desktop_crates<'a>(
 /// copy's `cargo build` writes none, and the bill of materials then says
 /// the program's crates are not known -- and a refusal where what is there
 /// is no list a release writes.
-fn listed(path: &Path) -> Result<Option<Vec<atomos_engine::manifest::Crate>>> {
+fn listed(path: &Path) -> Result<Option<Vec<atomos_engine::manifest::Crate>>, Error> {
     let text = match std::fs::read_to_string(path) {
         Ok(text) => text,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
@@ -1049,7 +1049,9 @@ const MANUAL: &str = "manual";
 /// ships for the target are, where a release puts it, and an option says
 /// otherwise. Read whole before anything is built, and refused where it is
 /// not this atomos's -- where a page every app's Help opens is missing.
-pub(crate) fn shipped_manual(named: Option<&PathBuf>) -> Result<atomos_engine::manual::Manual> {
+pub(crate) fn shipped_manual(
+    named: Option<&PathBuf>,
+) -> Result<atomos_engine::manual::Manual, Error> {
     let path = match named {
         Some(named) => named.clone(),
         None => std::env::current_exe()
@@ -1076,7 +1078,9 @@ const DESKTOP: &str = "desktop";
 /// built, and refused where it is not this atomos's -- where a program, an
 /// app's desktop entry or its settings schema is missing, or a file lies
 /// where no part of the desktop goes.
-pub(crate) fn shipped_desktop(named: Option<&PathBuf>) -> Result<atomos_engine::desktop::Desktop> {
+pub(crate) fn shipped_desktop(
+    named: Option<&PathBuf>,
+) -> Result<atomos_engine::desktop::Desktop, Error> {
     let path = match named {
         Some(named) => named.clone(),
         None => std::env::current_exe()

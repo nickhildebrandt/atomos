@@ -22,7 +22,7 @@ use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant, SystemTime};
 
-use anyhow::{Context as _, Result};
+use anyhow::{Context as _, Error};
 use atomos_error::said;
 use atomos_qemu::directory::Directory;
 use atomos_qemu::monitor;
@@ -42,7 +42,7 @@ const LISTENING: Duration = Duration::from_secs(30);
 /// # Errors
 ///
 /// The run's directory cannot be opened.
-pub(super) fn answering(directory: &Path, port: PathBuf, machine: PathBuf) -> Result<()> {
+pub(super) fn answering(directory: &Path, port: PathBuf, machine: PathBuf) -> Result<(), Error> {
     let opened =
         Directory::open(directory).with_context(|| format!("opening {}", directory.display()))?;
     std::thread::spawn(move || {
@@ -103,7 +103,11 @@ fn world(host: SystemTime, behind: Option<i64>) -> Result<u128, String> {
 
 /// The prober's port at `socket` in `directory`, connected to once its QEMU
 /// listens -- tried until `until`.
-fn listened(directory: &Directory, socket: &Path, until: Instant) -> std::io::Result<UnixStream> {
+fn listened(
+    directory: &Directory,
+    socket: &Path,
+    until: Instant,
+) -> Result<UnixStream, std::io::Error> {
     let address = directory.address(socket).map_err(std::io::Error::from)?;
     loop {
         match UnixStream::connect(&address) {

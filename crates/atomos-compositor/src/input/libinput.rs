@@ -296,7 +296,7 @@ impl Devices for Context {
         }
     }
 
-    fn descriptor(&self) -> io::Result<OwnedFd> {
+    fn descriptor(&self) -> Result<OwnedFd, io::Error> {
         self.libinput.as_fd().try_clone_to_owned()
     }
 

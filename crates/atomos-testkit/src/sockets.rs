@@ -162,7 +162,7 @@ pub enum Unread {
 /// What the kernel said -- a sandbox that refuses the netlink socket -- or
 /// [`Unread`], made an I/O error: a refusal of the dump, or an answer that
 /// is none.
-pub fn bound(transport: Transport, port: u16) -> std::io::Result<Vec<Socket>> {
+pub fn bound(transport: Transport, port: u16) -> Result<Vec<Socket>, std::io::Error> {
     let socket = atomos_syscall::net::netlink::socket(
         atomos_syscall::net::netlink::SOCK_DIAG,
         Waiting::Blocks,
@@ -188,7 +188,7 @@ fn dumped(
     asked: &[u8],
     buffer: &mut [u8],
     found: &mut Vec<Socket>,
-) -> std::io::Result<()> {
+) -> Result<(), std::io::Error> {
     atomos_syscall::net::sendto(socket, asked, &SocketAddrNetlink::new(0, 0))?;
     let sequence = u32::from_ne_bytes([asked[8], asked[9], asked[10], asked[11]]);
     loop {
@@ -213,7 +213,7 @@ fn dumped(
 fn received(
     taken: Result<usize, atomos_syscall_process::Errno>,
     sequence: u32,
-) -> std::io::Result<usize> {
+) -> Result<usize, std::io::Error> {
     match taken {
         Ok(length) => Ok(length),
         Err(atomos_syscall_process::Errno::AGAIN) => {

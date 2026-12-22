@@ -54,18 +54,18 @@ pub(crate) trait Listener: AsFd + std::fmt::Debug {
     /// # Errors
     ///
     /// What `accept(2)` answered other than that nothing waits.
-    fn accept_stream(&self) -> io::Result<Option<UnixStream>>;
+    fn accept_stream(&self) -> Result<Option<UnixStream>, io::Error>;
 }
 
 impl Listener for ListeningSocket {
-    fn accept_stream(&self) -> io::Result<Option<UnixStream>> {
+    fn accept_stream(&self) -> Result<Option<UnixStream>, io::Error> {
         self.accept()
     }
 }
 
 impl Listener for UnixListener {
     // The listener does not wait: its owner made it so (`set_nonblocking`).
-    fn accept_stream(&self) -> io::Result<Option<UnixStream>> {
+    fn accept_stream(&self) -> Result<Option<UnixStream>, io::Error> {
         match self.accept() {
             Ok((stream, _address)) => Ok(Some(stream)),
             Err(error) if error.kind() == io::ErrorKind::WouldBlock => Ok(None),
@@ -122,7 +122,7 @@ impl<L: Listener> Accepting<L> {
     /// socket has none or fails.
     fn accepted(
         &mut self,
-        result: io::Result<Option<UnixStream>>,
+        result: Result<Option<UnixStream>, io::Error>,
         callback: &mut impl FnMut(Accepted),
     ) -> Option<PostAction> {
         match result {
@@ -151,7 +151,7 @@ impl<L: Listener> Accepting<L> {
         &mut self,
         token: Token,
         mut callback: impl FnMut(Accepted),
-    ) -> io::Result<PostAction> {
+    ) -> Result<PostAction, io::Error> {
         if let Some(pause) = self.pause.as_mut() {
             let mut elapsed = false;
             pause.process_events(token, |_| {
@@ -273,7 +273,7 @@ impl EventSource for ListeningSocketSource {
     type Event = Accepted;
     type Ret = ();
 
-    fn process_events<F>(&mut self, token: Token, callback: F) -> io::Result<PostAction>
+    fn process_events<F>(&mut self, token: Token, callback: F) -> Result<PostAction, io::Error>
     where
         F: FnMut(Accepted),
     {

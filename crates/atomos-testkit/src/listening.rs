@@ -236,7 +236,7 @@ enum Holding {
 /// Where no candidate can be drawn ([`candidate`]).
 pub fn started<T>(
     transport: Transport,
-    start: impl FnMut(u16) -> std::io::Result<T>,
+    start: impl FnMut(u16) -> Result<T, std::io::Error>,
     pid: impl Fn(&T) -> u32,
 ) -> Result<(T, u16), NotListening> {
     started_by(
@@ -309,8 +309,11 @@ const DISCARD: u16 = 9;
 /// Every attempt that fails is said with its cause.
 fn started_by<T>(
     candidates: impl Iterator<Item = u16>,
-    (mut start, pid): (impl FnMut(u16) -> std::io::Result<T>, impl Fn(&T) -> u32),
-    observe: impl Fn(u32, u16) -> std::io::Result<Holding>,
+    (mut start, pid): (
+        impl FnMut(u16) -> Result<T, std::io::Error>,
+        impl Fn(&T) -> u32,
+    ),
+    observe: impl Fn(u32, u16) -> Result<Holding, std::io::Error>,
     patience: Duration,
 ) -> Result<(T, u16), NotListening> {
     let mut attempts = Vec::new();
@@ -469,8 +472,8 @@ fn holding(
     proc: &Path,
     process: u32,
     port: u16,
-    bound: impl FnOnce() -> std::io::Result<Vec<Socket>>,
-) -> std::io::Result<Holding> {
+    bound: impl FnOnce() -> Result<Vec<Socket>, std::io::Error>,
+) -> Result<Holding, std::io::Error> {
     let own = proc.join(process.to_string());
     match std::fs::read_to_string(own.join("stat")) {
         Err(error) if error.kind() == ErrorKind::NotFound => return Ok(Holding::Ended(None)),
@@ -501,7 +504,7 @@ fn holding(
 /// The inodes of the sockets among a process's descriptors (`fd/`, each a
 /// link to `socket:[inode]` where it is one). A descriptor closed while it
 /// is read is none of its.
-pub(crate) fn sockets(own: &Path) -> std::io::Result<BTreeSet<u64>> {
+pub(crate) fn sockets(own: &Path) -> Result<BTreeSet<u64>, std::io::Error> {
     let mut inodes = BTreeSet::new();
     for entry in std::fs::read_dir(own.join("fd"))? {
         let Ok(target) = std::fs::read_link(entry?.path()) else {

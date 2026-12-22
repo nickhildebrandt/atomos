@@ -38,7 +38,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
-use anyhow::{Context as _, Result, anyhow, bail};
+use anyhow::{Context as _, Error, anyhow, bail};
 use atomos_error::said;
 use atomos_qemu::directory::Directory;
 use atomos_qemu::machine::{
@@ -344,7 +344,7 @@ impl Machine<'_> {
     /// # Errors
     ///
     /// `directory`, the run's, cannot be opened.
-    fn timekept(&self, directory: &Path, described: &machine::Machine) -> Result<()> {
+    fn timekept(&self, directory: &Path, described: &machine::Machine) -> Result<(), Error> {
         match (described.port(CLOCK_PORT), &self.lines.timekeeping) {
             (Some(port), Some(machine)) => {
                 super::timekeeping::answering(directory, port.socket.clone(), machine.clone())
@@ -362,7 +362,7 @@ impl Machine<'_> {
     ///
     /// The firmware's variables could not be written, or its TPM or QEMU
     /// not started.
-    pub(crate) fn start(&self, directory: &Path, at: &Path) -> Result<Running> {
+    pub(crate) fn start(&self, directory: &Path, at: &Path) -> Result<Running, Error> {
         let opened = Directory::open(directory)
             .with_context(|| format!("opening {}", directory.display()))?;
         let readied = self.readied(at)?;
@@ -403,7 +403,7 @@ impl Machine<'_> {
     /// # Errors
     ///
     /// The variables could not be written, or the TPM not started.
-    fn readied(&self, at: &Path) -> Result<Readied> {
+    fn readied(&self, at: &Path) -> Result<Readied, Error> {
         let variables = at.join(format!("{}.vars.fd", self.name));
         std::fs::write(&variables, &self.firmware.variables)
             .with_context(|| format!("writing the firmware's variables to {}", at.display()))?;
@@ -515,7 +515,7 @@ impl Machine<'_> {
 impl Running {
     /// Type the passphrase where `said` -- everything it said -- asks for it
     /// and it was not typed yet.
-    fn answer(&mut self, said: &str) -> std::io::Result<()> {
+    fn answer(&mut self, said: &str) -> Result<(), std::io::Error> {
         let Self {
             typing: Some(typing),
             directory,
@@ -558,7 +558,7 @@ impl Running {
     /// # Errors
     ///
     /// When its hypervisor cannot be asked.
-    pub(crate) fn cable(&self, index: usize, plugged: bool) -> Result<()> {
+    pub(crate) fn cable(&self, index: usize, plugged: bool) -> Result<(), Error> {
         self.hypervisor(|qmp| monitor::cable(qmp, &format!("card{index}"), plugged))
     }
 
@@ -567,7 +567,7 @@ impl Running {
     /// # Errors
     ///
     /// When its hypervisor cannot be asked.
-    pub(crate) fn reset(&self) -> Result<()> {
+    pub(crate) fn reset(&self) -> Result<(), Error> {
         self.hypervisor(monitor::reset)
     }
 
@@ -577,7 +577,7 @@ impl Running {
     /// # Errors
     ///
     /// When its hypervisor cannot be asked.
-    pub(crate) fn reboots_in_place(&self, in_place: bool) -> Result<()> {
+    pub(crate) fn reboots_in_place(&self, in_place: bool) -> Result<(), Error> {
         self.hypervisor(|qmp| monitor::reboots_in_place(qmp, in_place))
     }
 
@@ -590,7 +590,10 @@ impl Running {
     /// Its socket is not below the directory QEMU was started in, its
     /// address is longer than a socket's holds, or its hypervisor could not
     /// be asked.
-    fn hypervisor(&self, asking: impl FnOnce(&Path) -> Result<(), monitor::Error>) -> Result<()> {
+    fn hypervisor(
+        &self,
+        asking: impl FnOnce(&Path) -> Result<(), monitor::Error>,
+    ) -> Result<(), Error> {
         let address = self
             .directory
             .address(&self.qmp)
@@ -617,7 +620,7 @@ impl Running {
         line: &str,
         patience: Duration,
         answered: impl Fn(&str) -> bool,
-    ) -> Result<String> {
+    ) -> Result<String, Error> {
         let from = self.said().len();
         self.tell(line)?;
         let found = |said: &str| -> Option<String> {
@@ -636,7 +639,7 @@ impl Running {
     /// # Errors
     ///
     /// It has no line to its daemon, or the line cannot be written.
-    pub(crate) fn tell(&mut self, line: &str) -> Result<()> {
+    pub(crate) fn tell(&mut self, line: &str) -> Result<(), Error> {
         let Some((socket, stream)) = &mut self.asked else {
             bail!("{} has no line to its daemon", self.name);
         };
@@ -677,7 +680,7 @@ impl Running {
         waiting_for: &str,
         patience: Duration,
         mut enough: impl FnMut(&str) -> bool,
-    ) -> Result<String> {
+    ) -> Result<String, Error> {
         let patience = patience * self.clock.slower();
         let deadline = Instant::now() + patience;
         loop {
@@ -731,7 +734,7 @@ pub(crate) trait Asked {
     /// # Errors
     ///
     /// When it cannot be said.
-    fn tell(&mut self, line: &str) -> Result<()>;
+    fn tell(&mut self, line: &str) -> Result<(), Error>;
 
     /// Wait, within `patience`, until `enough` is true of what it said, and
     /// what it said.
@@ -744,7 +747,7 @@ pub(crate) trait Asked {
         waiting_for: &str,
         patience: Duration,
         enough: &dyn Fn(&str) -> bool,
-    ) -> Result<String>;
+    ) -> Result<String, Error>;
 
     /// Say `line` to its daemon, and the first line it says after that
     /// `answered` recognises, within `patience`.
@@ -757,7 +760,7 @@ pub(crate) trait Asked {
         line: &str,
         patience: Duration,
         answered: &dyn Fn(&str) -> bool,
-    ) -> Result<String>;
+    ) -> Result<String, Error>;
 }
 
 /// A machine under QEMU, as a round asks it.
@@ -766,7 +769,7 @@ impl Asked for Running {
         Running::said(self)
     }
 
-    fn tell(&mut self, line: &str) -> Result<()> {
+    fn tell(&mut self, line: &str) -> Result<(), Error> {
         Running::tell(self, line)
     }
 
@@ -775,7 +778,7 @@ impl Asked for Running {
         waiting_for: &str,
         patience: Duration,
         enough: &dyn Fn(&str) -> bool,
-    ) -> Result<String> {
+    ) -> Result<String, Error> {
         Running::until(self, waiting_for, patience, enough)
     }
 
@@ -784,7 +787,7 @@ impl Asked for Running {
         line: &str,
         patience: Duration,
         answered: &dyn Fn(&str) -> bool,
-    ) -> Result<String> {
+    ) -> Result<String, Error> {
         Running::told(self, line, patience, answered)
     }
 }
@@ -798,7 +801,7 @@ impl Running {
     /// # Errors
     ///
     /// When its hypervisor cannot be asked.
-    fn past_the_staged_start(&mut self, said: &str) -> Result<()> {
+    fn past_the_staged_start(&mut self, said: &str) -> Result<(), Error> {
         if self.staged && started_again_after_staging(said) {
             self.reboots_in_place(false)?;
             self.staged = false;
@@ -819,7 +822,7 @@ const STAGED_START: Duration = Duration::from_mins(5);
 /// # Errors
 ///
 /// One stopped, halted or did not start again in [`STAGED_START`].
-pub(crate) fn past_their_staged_starts(mut running: Vec<Running>) -> Result<Vec<Running>> {
+pub(crate) fn past_their_staged_starts(mut running: Vec<Running>) -> Result<Vec<Running>, Error> {
     for machine in running.iter_mut().filter(|machine| machine.staged) {
         machine.until(
             "its start after the stand-in for atomos Setup",
@@ -898,7 +901,7 @@ fn qemu(described: &machine::Machine, errors: File) -> Result<Command, machine::
     clippy::disallowed_methods,
     reason = "atomos test's machine -- QEMU and the TPM's emulator -- started by the tester itself, a product's program and no test's (§3's clause for the testing programs)"
 )]
-fn emulated(tpm: Tpm) -> Result<Emulator> {
+fn emulated(tpm: Tpm) -> Result<Emulator, Error> {
     tpm.removed()
         .and_then(|()| tpm.readied())
         .with_context(|| format!("making its state in {}", tpm.state().display()))?;
@@ -932,7 +935,7 @@ fn emulated(tpm: Tpm) -> Result<Emulator> {
     clippy::disallowed_methods,
     reason = "atomos test's machine -- QEMU and the TPM's emulator -- started by the tester itself, a product's program and no test's (§3's clause for the testing programs)"
 )]
-fn manufactured(tpm: &Tpm, patience: Duration) -> Result<()> {
+fn manufactured(tpm: &Tpm, patience: Duration) -> Result<(), Error> {
     let setup = Command::new(SWTPM_SETUP)
         .args(tpm.manufacture())
         .current_dir(tpm.directory())
@@ -951,7 +954,7 @@ fn manufactured(tpm: &Tpm, patience: Duration) -> Result<()> {
 /// # Errors
 ///
 /// Where it cannot be opened.
-fn logged(tpm: &Tpm) -> Result<File> {
+fn logged(tpm: &Tpm) -> Result<File, Error> {
     File::options()
         .create(true)
         .append(true)
@@ -966,7 +969,11 @@ fn logged(tpm: &Tpm) -> Result<File> {
 ///
 /// It did not start, it ended otherwise, or `patience` ran out: with what it
 /// said in `log`.
-fn ended(started: std::io::Result<Child>, log: &Path, patience: Duration) -> Result<()> {
+fn ended(
+    started: Result<Child, std::io::Error>,
+    log: &Path,
+    patience: Duration,
+) -> Result<(), Error> {
     let mut program = started.context("starting it")?;
     let deadline = Instant::now() + patience;
     let said = || said_last(&std::fs::read_to_string(log).unwrap_or_default(), "it said");

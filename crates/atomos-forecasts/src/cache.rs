@@ -376,7 +376,7 @@ impl Store for Cache {
 
 /// `result`, of a file's call: none where the file is gone, which a call
 /// that takes it away beside another finds.
-fn present<T>(result: std::io::Result<T>) -> std::io::Result<Option<T>> {
+fn present<T>(result: Result<T, std::io::Error>) -> Result<Option<T>, std::io::Error> {
     match result {
         Ok(value) => Ok(Some(value)),
         Err(why) if why.kind() == std::io::ErrorKind::NotFound => Ok(None),

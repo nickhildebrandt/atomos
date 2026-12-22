@@ -36,7 +36,7 @@
 
 use std::path::{Path, PathBuf};
 
-use anyhow::{Context as _, Result};
+use anyhow::{Context as _, Error};
 use atomos_config::warnings::{self, Warning};
 use atomos_hardware::requirements::Requirements;
 use atomos_update::manifest::{Held, Manifest, Part};
@@ -123,7 +123,7 @@ impl Store {
     ///
     /// The directory cannot be made, or made its owner's, or its lock
     /// cannot be taken or is held past `wait`.
-    pub(crate) fn at(at: PathBuf, wait: std::time::Duration) -> Result<Self> {
+    pub(crate) fn at(at: PathBuf, wait: std::time::Duration) -> Result<Self, Error> {
         use std::os::unix::fs::PermissionsExt as _;
         std::fs::create_dir_all(&at).with_context(|| format!("making {}", at.display()))?;
         std::fs::set_permissions(&at, std::fs::Permissions::from_mode(0o700))
@@ -155,7 +155,7 @@ impl Store {
     /// # Errors
     ///
     /// The directory cannot be listed.
-    fn listing(&self) -> Result<atomos_removal::Listing<String>> {
+    fn listing(&self) -> Result<atomos_removal::Listing<String>, Error> {
         let listing = || format!("listing {}", self.at.display());
         let names = std::fs::read_dir(&self.at)
             .with_context(listing)?
@@ -183,7 +183,7 @@ impl Store {
     /// # Errors
     ///
     /// The directory cannot be listed.
-    pub(crate) fn kept(&self) -> Result<Vec<Kept>> {
+    pub(crate) fn kept(&self) -> Result<Vec<Kept>, Error> {
         Ok(self
             .listing()?
             .rest
@@ -201,7 +201,7 @@ impl Store {
     ///
     /// The build's record names no version or no release, or a file cannot
     /// be copied or put in place.
-    pub(crate) fn keep(&self, uki: &Path) -> Result<Kept> {
+    pub(crate) fn keep(&self, uki: &Path) -> Result<Kept, Error> {
         let record_at = uki.with_extension("manifest.json");
         let record = std::fs::read_to_string(&record_at)
             .with_context(|| format!("reading {}", record_at.display()))?;
@@ -299,7 +299,7 @@ impl Store {
         (project, machine): (&str, &str),
         hop: &Hop,
         expires: Day,
-    ) -> Result<Manifest> {
+    ) -> Result<Manifest, Error> {
         let [system_at, verity_at, uki] = Part::ALL.map(|part| self.part(&hop.version, part));
         let image = std::fs::read(&uki).with_context(|| format!("reading {}", uki.display()))?;
         let verity = std::fs::read(&verity_at)
@@ -347,7 +347,7 @@ impl Store {
     /// # Errors
     ///
     /// A record that cannot be read, or says nothing of the requirements.
-    fn required(&self, version: &str) -> Result<Requirements> {
+    fn required(&self, version: &str) -> Result<Requirements, Error> {
         let at = self.at.join(version).join(RECORD);
         let record =
             std::fs::read_to_string(&at).with_context(|| format!("reading {}", at.display()))?;
@@ -367,7 +367,7 @@ impl Store {
     /// # Errors
     ///
     /// The manifest is not there, does not read, or is of another version.
-    fn declared(&self, version: &str) -> Result<atomos_update::manifest::Declared> {
+    fn declared(&self, version: &str) -> Result<atomos_update::manifest::Declared, Error> {
         let path = self.at.join(version).join(PROOF);
         let bytes = std::fs::read(&path).with_context(|| {
             format!(
@@ -410,7 +410,7 @@ pub(crate) fn unpruned(machine: &str, version: &str, refused: &dyn std::error::E
 /// # Errors
 ///
 /// What the file system said.
-pub(crate) fn kept_before(directory: &Path) -> Result<()> {
+pub(crate) fn kept_before(directory: &Path) -> Result<(), Error> {
     let published = directory.join(MANIFEST);
     if !published.is_file() {
         return Ok(());
@@ -431,7 +431,7 @@ pub(crate) fn kept_before(directory: &Path) -> Result<()> {
 /// # Errors
 ///
 /// What the file system said.
-pub(crate) fn put(directory: &Path, signed: &str, planned: bool) -> Result<()> {
+pub(crate) fn put(directory: &Path, signed: &str, planned: bool) -> Result<(), Error> {
     if !planned {
         kept_before(directory)?;
     }
@@ -445,7 +445,7 @@ pub(crate) fn put(directory: &Path, signed: &str, planned: bool) -> Result<()> {
 }
 
 /// The size and SHA-256 of the file at `path`.
-fn held(path: &Path) -> Result<Held> {
+fn held(path: &Path) -> Result<Held, Error> {
     let reading = || format!("reading {}", path.display());
     let bytes = std::fs::metadata(path).with_context(reading)?.len();
     let digest = std::fs::File::open(path)
@@ -498,7 +498,7 @@ fn pruning(kept: &[Kept], newest: &str) -> Vec<String> {
 /// # Errors
 ///
 /// `target` is not kept, or is not newer than what the machine runs.
-pub(crate) fn chain(kept: &[Kept], running: &str, target: &str) -> Result<Vec<Hop>> {
+pub(crate) fn chain(kept: &[Kept], running: &str, target: &str) -> Result<Vec<Hop>, Error> {
     let barriers = barriers(kept);
     anyhow::ensure!(
         kept.iter().any(|one| one.version == target),

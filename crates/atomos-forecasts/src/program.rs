@@ -290,7 +290,7 @@ fn next(
     listener: &UnixListener,
     open: &Opened,
     serving: Serving,
-) -> Option<std::io::Result<UnixStream>> {
+) -> Option<Result<UnixStream, std::io::Error>> {
     loop {
         let left = serving.longest.saturating_sub(open.began.elapsed());
         if left.is_zero() {
@@ -318,7 +318,7 @@ fn next(
 type Work = Box<dyn FnOnce() + Send>;
 
 /// The thread starter of the program: a thread of its own for `work`.
-fn thread(work: Work) -> std::io::Result<()> {
+fn thread(work: Work) -> Result<(), std::io::Error> {
     std::thread::Builder::new()
         .name("connection".to_owned())
         .spawn(work)
@@ -356,7 +356,7 @@ fn admit(
     service: &Arc<Service>,
     open: &Arc<Opened>,
     journal: &Journal,
-    start: impl FnOnce(Work) -> std::io::Result<()>,
+    start: impl FnOnce(Work) -> Result<(), std::io::Error>,
 ) {
     // Who connected, as the kernel says (`atomos-peer`, decision 0216): the
     // user its calls are answered for, which is all this service judges.

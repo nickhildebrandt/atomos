@@ -45,7 +45,7 @@ const SEALS: SealFlags = SealFlags::WRITE
 /// What the kernel answered where the memory could not be made, written or
 /// sealed, or a message not sent; a record the writer refuses, which a
 /// record the reader read never is.
-pub fn sent(channel: &UnixDatagram, answer: &Answer) -> io::Result<()> {
+pub fn sent(channel: &UnixDatagram, answer: &Answer) -> Result<(), io::Error> {
     let block = answer.metadata().map_err(io::Error::other)?;
     let memory = sealed(&answer.pixels)?;
     channel.send(&Message::Metadata(block).bytes())?;
@@ -63,7 +63,7 @@ pub fn sent(channel: &UnixDatagram, answer: &Answer) -> io::Result<()> {
 /// # Errors
 ///
 /// What the kernel answered.
-pub fn sealed(pixels: &[u8]) -> io::Result<File> {
+pub fn sealed(pixels: &[u8]) -> Result<File, io::Error> {
     let mut memory = File::from(memfd_create(
         NAME,
         MemfdFlags::CLOEXEC | MemfdFlags::ALLOW_SEALING,

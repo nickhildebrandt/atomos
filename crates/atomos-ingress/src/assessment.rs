@@ -169,7 +169,7 @@ pub fn assessed(attachment: &Attachment, context: &Context, tables: &Tables) -> 
 ///
 /// What reading Kea's state directory or the list of sockets fails with;
 /// an interface not there is served by nobody.
-pub fn kea_serves(context: &Context, interface: &str) -> std::io::Result<bool> {
+pub fn kea_serves(context: &Context, interface: &str) -> Result<bool, std::io::Error> {
     let Some(index) = ports::index(&context.interfaces, interface) else {
         return Ok(false);
     };

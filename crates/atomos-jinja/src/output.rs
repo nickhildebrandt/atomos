@@ -77,7 +77,7 @@ impl<'a> Output<'a> {
     ///
     /// The writer's own, where it refused the text; and a refusal where the
     /// text would pass 16 MiB.
-    pub fn write_str(&mut self, s: &str) -> fmt::Result {
+    pub fn write_str(&mut self, s: &str) -> Result<(), fmt::Error> {
         let held = self.capture_stack.last().map_or(self.written, String::len);
         if held.saturating_add(s.len()) > MAX_TEXT {
             self.too_long = true;
@@ -94,7 +94,7 @@ impl<'a> Output<'a> {
     }
 
     /// Writes some formatted information into this instance.
-    pub(crate) fn write_fmt(&mut self, args: fmt::Arguments<'_>) -> fmt::Result {
+    pub(crate) fn write_fmt(&mut self, args: fmt::Arguments<'_>) -> Result<(), fmt::Error> {
         fmt::write(self, args)
     }
 

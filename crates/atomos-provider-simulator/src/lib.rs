@@ -187,7 +187,7 @@ impl Concentrator {
     ///
     /// Where `at` cannot be opened, or a socket not be made or has no
     /// address: a provider a machine cannot reach.
-    pub fn start(at: &Path, terms: Terms) -> std::io::Result<Self> {
+    pub fn start(at: &Path, terms: Terms) -> Result<Self, std::io::Error> {
         let Terms {
             account,
             password,
@@ -386,7 +386,7 @@ impl Drop for Concentrator {
 
 /// The concentrator's ends in `at`, a directory held open: the machine's
 /// wire's, and the world's where there is a world `beyond`.
-fn ends(at: &Path, beyond: bool) -> std::io::Result<(Directory, Pair, Option<Pair>)> {
+fn ends(at: &Path, beyond: bool) -> Result<(Directory, Pair, Option<Pair>), std::io::Error> {
     let directory = Directory::open(at)?;
     let machine = Pair::bound(&directory, "provider.sock", "card.sock")?;
     let world = beyond
@@ -412,7 +412,7 @@ impl Pair {
     /// Its end bound as `ours` in `directory`, through its descriptor, for
     /// a card whose end QEMU binds as `theirs` -- neither left over from an
     /// earlier run.
-    fn bound(directory: &Directory, ours: &str, theirs: &str) -> std::io::Result<Self> {
+    fn bound(directory: &Directory, ours: &str, theirs: &str) -> Result<Self, std::io::Error> {
         let (ours, theirs) = (directory.path().join(ours), directory.path().join(theirs));
         let _ = std::fs::remove_file(&ours);
         let _ = std::fs::remove_file(&theirs);

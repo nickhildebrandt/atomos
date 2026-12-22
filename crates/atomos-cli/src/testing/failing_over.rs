@@ -12,7 +12,7 @@ use std::collections::BTreeMap;
 use std::net::Ipv4Addr;
 use std::time::{Duration, Instant};
 
-use anyhow::Result;
+use anyhow::Error;
 
 use super::plan::Failover;
 use super::qemu::Asked;
@@ -59,7 +59,7 @@ pub(crate) trait Wire: Asked {
     /// # Errors
     ///
     /// When it cannot be.
-    fn cable(&mut self, card: usize, plugged: bool) -> Result<()>;
+    fn cable(&mut self, card: usize, plugged: bool) -> Result<(), Error>;
 
     /// The time now, by which what it takes is measured.
     fn now(&self) -> Instant;
@@ -74,7 +74,7 @@ pub(crate) trait Wire: Asked {
 /// # Errors
 ///
 /// A cable that could not be pulled or plugged, or the asking not said.
-pub(crate) fn unplugged(wire: &mut impl Wire, cards: usize) -> Result<()> {
+pub(crate) fn unplugged(wire: &mut impl Wire, cards: usize) -> Result<(), Error> {
     for card in 0..cards {
         wire.cable(card, false)?;
     }
@@ -98,7 +98,7 @@ pub(crate) fn failed_over(
     wire: &mut impl Wire,
     failover: Option<&Failover>,
     held: &BTreeMap<String, String>,
-) -> Result<String> {
+) -> Result<String, Error> {
     let failover = failover.ok_or_else(|| anyhow::anyhow!("no ways out to fail one of"))?;
     wire.cable(failover.card, false)?;
     let over = gone_by(wire, &failover.next, failover.world, FAILING_OVER)
@@ -137,7 +137,7 @@ fn took(failover: &Failover, over: Duration, linked: Option<Duration>, back: Dur
 fn carried_again(
     wire: &mut impl Wire,
     held: &BTreeMap<String, String>,
-) -> Result<Option<Duration>> {
+) -> Result<Option<Duration>, Error> {
     let links: Vec<&String> = held.keys().filter(|id| id.starts_with(CARRIES)).collect();
     if links.is_empty() {
         return Ok(None);
@@ -179,7 +179,7 @@ fn gone_by(
     expected: &str,
     world: Ipv4Addr,
     bound: Duration,
-) -> Result<Duration> {
+) -> Result<Duration, Error> {
     let started = wire.now();
     let mut last = String::new();
     while wire.now() - started < bound {
@@ -214,7 +214,7 @@ mod tests {
     use std::net::Ipv4Addr;
     use std::time::{Duration, Instant};
 
-    use anyhow::Result;
+    use anyhow::Error;
 
     use super::{
         ASKED_AGAIN, FAILING_BACK, FAILING_OVER, LINKED_AGAIN, PULLED, SAYING, Wire, failed_over,
@@ -244,7 +244,7 @@ mod tests {
     }
 
     impl Wire for Scripted {
-        fn cable(&mut self, card: usize, plugged: bool) -> Result<()> {
+        fn cable(&mut self, card: usize, plugged: bool) -> Result<(), Error> {
             self.done
                 .push(format!("card{card} {}", if plugged { "in" } else { "out" }));
             Ok(())
@@ -264,7 +264,7 @@ mod tests {
             self.done.join("\n")
         }
 
-        fn tell(&mut self, line: &str) -> Result<()> {
+        fn tell(&mut self, line: &str) -> Result<(), Error> {
             self.done.push(line.to_owned());
             Ok(())
         }
@@ -274,7 +274,7 @@ mod tests {
             waiting_for: &str,
             _: Duration,
             _: &dyn Fn(&str) -> bool,
-        ) -> Result<String> {
+        ) -> Result<String, Error> {
             anyhow::bail!("{waiting_for}: a machine's ways out wait for no console")
         }
 
@@ -283,7 +283,7 @@ mod tests {
             line: &str,
             patience: Duration,
             answered: &dyn Fn(&str) -> bool,
-        ) -> Result<String> {
+        ) -> Result<String, Error> {
             assert_eq!(patience, SAYING, "{line}");
             self.done.push(line.to_owned());
             let answer = self

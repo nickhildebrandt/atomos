@@ -83,7 +83,7 @@ pub fn say(journal: &mut dyn Write, priority: Priority, text: impl std::fmt::Dis
 /// # Errors
 ///
 /// What the kernel said of `socket`, or that it is no Unix socket.
-pub fn listener(socket: OwnedFd) -> std::io::Result<UnixListener> {
+pub fn listener(socket: OwnedFd) -> Result<UnixListener, std::io::Error> {
     let family = atomos_syscall::net::sockopt::socket_domain(&socket)?;
     if family != atomos_syscall::net::AddressFamily::UNIX {
         return Err(std::io::Error::new(
@@ -319,7 +319,7 @@ struct Conversation {
 }
 
 impl Answering for Conversation {
-    fn send(&mut self, reply: &Reply, descriptors: Vec<OwnedFd>) -> std::io::Result<()> {
+    fn send(&mut self, reply: &Reply, descriptors: Vec<OwnedFd>) -> Result<(), std::io::Error> {
         self.connection.send(&reply.json(), descriptors);
         let deadline = Instant::now() + self.patience;
         while !self.connection.flush().map_err(std::io::Error::other)? {

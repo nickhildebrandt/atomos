@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 use std::path::Path;
 use std::time::Duration;
 
-use anyhow::Result;
+use anyhow::Error;
 use atomos_output::{Output, Summary};
 
 use super::booting::{refusals, starting_the_prober};
@@ -31,7 +31,7 @@ pub(super) fn broken_by(
     run: &Path,
     image: &qemu::Machine<'_>,
     prober: Option<&qemu::Machine<'_>>,
-) -> Result<String> {
+) -> Result<String, Error> {
     let route = output.route(format!("Break what {display} claims"));
     let standing = prober.map(|_| route.add(starting_the_prober(carried.wires.len())));
     let starting = route.add(format!("Start {display} again"));
@@ -139,7 +139,7 @@ pub(super) fn broken_by(
 /// # Errors
 ///
 /// The answer says the claim failed.
-fn none_refused(denied: &str, display: &str) -> Result<()> {
+fn none_refused(denied: &str, display: &str) -> Result<(), Error> {
     if denied.contains("TESTD failed ") {
         anyhow::bail!(
             "AppArmor refused something on {display} while its claims were broken and mended: {}",
@@ -157,7 +157,7 @@ fn each_from_a_network(
     (asked, unbroken): (&BTreeMap<String, String>, &BTreeMap<String, String>),
     image: &mut qemu::Running,
     prober: &mut qemu::Running,
-) -> Result<String> {
+) -> Result<String, Error> {
     let mut lines = String::new();
     for (id, origin) in asked {
         let came = unless_unbroken(unbroken, id, || broken_from_a_network(image, prober, id))?;
@@ -212,7 +212,7 @@ fn broken_from_a_network(
     image: &mut qemu::Running,
     prober: &mut qemu::Running,
     id: &str,
-) -> Result<Broken> {
+) -> Result<Broken, Error> {
     let broke = image.told(&format!("break {id}"), ONE, |line| {
         report::done(line, "broke", id).is_some()
     })?;
@@ -243,8 +243,8 @@ fn broken_from_a_network(
 fn unless_unbroken(
     unbroken: &BTreeMap<String, String>,
     id: &str,
-    broken: impl FnOnce() -> Result<Broken>,
-) -> Result<Broken> {
+    broken: impl FnOnce() -> Result<Broken, Error>,
+) -> Result<Broken, Error> {
     match unbroken.get(id) {
         Some(selector) => Ok(Broken::None(format!(
             "answered, and not broken in this run: --unbroken {selector}"
@@ -264,7 +264,7 @@ fn asked_until(
     id: &str,
     patience: Duration,
     holding: bool,
-) -> Result<Option<String>> {
+) -> Result<Option<String>, Error> {
     let started = std::time::Instant::now();
     // One of the operator's tests is given as long as one may take: a scan
     // of every port, an audit.

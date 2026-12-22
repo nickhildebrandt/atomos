@@ -133,7 +133,7 @@ pub enum Unanswerable {
 
 /// A memory file that holds `bytes`, read from its start, sealed against
 /// any change and any further seal.
-fn sealed(bytes: &[u8]) -> io::Result<OwnedFd> {
+fn sealed(bytes: &[u8]) -> Result<OwnedFd, io::Error> {
     let mut file = File::from(atomos_syscall::fs::memfd_create(
         "atomos-compositor-picture",
         MemfdFlags::CLOEXEC | MemfdFlags::ALLOW_SEALING,

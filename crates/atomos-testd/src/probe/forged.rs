@@ -697,7 +697,7 @@ type HeldSource<'a> = (Ipv4Addr, &'a dyn Fn(&Side) -> bool, &'a str);
 /// A raw socket that sends an IPv4 packet whole, as it was made: its
 /// source is whatever the packet says. Closed on `exec`, as `watch-segments`
 /// starts a command. Needs `CAP_NET_RAW`.
-pub(crate) fn raw_sender() -> std::io::Result<OwnedFd> {
+pub(crate) fn raw_sender() -> Result<OwnedFd, std::io::Error> {
     Ok(atomos_syscall::net::socket(
         AddressFamily::INET,
         SocketType::RAW,
@@ -712,7 +712,7 @@ pub(crate) fn raw_sender() -> std::io::Result<OwnedFd> {
 /// address of its own -- what the machine sent, as it reached the wire.
 /// Closed on `exec`, as `watch-segments` starts a command. Needs
 /// `CAP_NET_RAW`.
-pub(crate) fn packet_receiver() -> std::io::Result<OwnedFd> {
+pub(crate) fn packet_receiver() -> Result<OwnedFd, std::io::Error> {
     Ok(atomos_syscall::net::socket(
         AddressFamily::PACKET,
         SocketType::DGRAM,
@@ -730,7 +730,7 @@ fn endpoint(address: &str, port: &str) -> Option<SocketAddrV4> {
 /// gives -- [`raw_sender`]'s.
 pub(crate) fn send_syn(
     arguments: &[String],
-    open: impl FnOnce() -> std::io::Result<OwnedFd>,
+    open: impl FnOnce() -> Result<OwnedFd, std::io::Error>,
 ) -> ExitCode {
     let [source, from, address, port] = arguments else {
         eprintln!("send-syn <source> <source port> <address> <port>");
@@ -752,7 +752,7 @@ pub(crate) fn send_syn(
 
 /// `packet` sent on `socket` to `to`: a raw socket's goes to the address
 /// alone, as the packet says the port.
-fn sent(socket: impl AsFd, packet: &[u8], to: SocketAddrV4) -> std::io::Result<()> {
+fn sent(socket: impl AsFd, packet: &[u8], to: SocketAddrV4) -> Result<(), std::io::Error> {
     atomos_syscall::net::sendto(socket, packet, &to)?;
     Ok(())
 }
@@ -764,7 +764,7 @@ fn sent(socket: impl AsFd, packet: &[u8], to: SocketAddrV4) -> std::io::Result<(
 /// after the command without one.
 pub(crate) fn watch_segments(
     arguments: &[String],
-    open: impl FnOnce() -> std::io::Result<OwnedFd>,
+    open: impl FnOnce() -> Result<OwnedFd, std::io::Error>,
     within: Duration,
 ) -> ExitCode {
     let Some(([address, port], command)) = arguments.split_first_chunk::<2>() else {
@@ -797,7 +797,7 @@ pub(crate) fn watch_segments(
 
 /// What `poll` came to, an interruption by a signal taken for a wake with
 /// nothing ready: the wait is made again with what is left of it.
-fn woken(polled: Result<usize, atomos_syscall_process::Errno>) -> std::io::Result<usize> {
+fn woken(polled: Result<usize, atomos_syscall_process::Errno>) -> Result<usize, std::io::Error> {
     match polled {
         Err(atomos_syscall_process::Errno::INTR) => Ok(0),
         polled => Ok(polled?),
@@ -811,7 +811,7 @@ pub(super) fn handed_until(
     socket: impl AsFd,
     until: Instant,
     mut each: impl FnMut(&[u8]) -> bool,
-) -> std::io::Result<bool> {
+) -> Result<bool, std::io::Error> {
     let mut packet = vec![0_u8; usize::from(u16::MAX)];
     loop {
         let left = until.saturating_duration_since(Instant::now());
@@ -866,8 +866,8 @@ fn first_for(
 pub(crate) fn flood_syns(
     arguments: &[String],
     (sending, receiving): (
-        impl FnOnce() -> std::io::Result<OwnedFd>,
-        impl FnOnce() -> std::io::Result<OwnedFd>,
+        impl FnOnce() -> Result<OwnedFd, std::io::Error>,
+        impl FnOnce() -> Result<OwnedFd, std::io::Error>,
     ),
     flood: &Flood,
 ) -> ExitCode {
@@ -907,7 +907,7 @@ fn flooded_from(
     (own, machine): (Ipv4Addr, SocketAddrV4),
     mut randomness: impl Read + Send,
     flood: &Flood,
-) -> std::io::Result<Flooded> {
+) -> Result<Flooded, std::io::Error> {
     let until = Instant::now() + flood.lasting + flood.answered_within;
     std::thread::scope(|scope| {
         let pace = (flood.lasting, flood.rate);
@@ -933,7 +933,11 @@ fn flooded_from(
 /// counted. A packet socket is handed what the prober sends as well as
 /// what it receives: its own SYNs, which are from another source, are
 /// passed over.
-fn syn_acks(socket: impl AsFd, machine: SocketAddrV4, until: Instant) -> std::io::Result<SynAcks> {
+fn syn_acks(
+    socket: impl AsFd,
+    machine: SocketAddrV4,
+    until: Instant,
+) -> Result<SynAcks, std::io::Error> {
     let mut counted = SynAcks::default();
     handed_until(socket, until, |packet| {
         if let Ok(answer) = segment::read(packet) {
@@ -954,7 +958,7 @@ fn forged(
     (own, machine): (Ipv4Addr, SocketAddrV4),
     randomness: &mut impl Read,
     (lasting, rate): (Duration, u64),
-) -> std::io::Result<(u64, Duration)> {
+) -> Result<(u64, Duration), std::io::Error> {
     let started = Instant::now();
     let mut drawn = vec![0_u8; DRAWN * DRAWN_AT_ONCE];
     let (mut sent, mut rounds) = (0_u64, 0_u64);

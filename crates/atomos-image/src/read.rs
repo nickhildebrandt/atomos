@@ -715,7 +715,7 @@ const FIXED_VHD: u32 = 2;
 
 /// The type of VHD the file is, where it is one: a footer of 512 bytes at its
 /// end, saying `conectix`, and the type at byte 60.
-fn vhd<R: Read + Seek>(file: &mut R, length: u64) -> std::io::Result<Option<u32>> {
+fn vhd<R: Read + Seek>(file: &mut R, length: u64) -> Result<Option<u32>, std::io::Error> {
     if length < SECTOR {
         return Ok(None);
     }

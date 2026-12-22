@@ -81,7 +81,7 @@ pub trait Watch {
     /// # Errors
     ///
     /// Where the waiting itself failed.
-    fn wait(&mut self, longest: Option<Duration>) -> std::io::Result<()>;
+    fn wait(&mut self, longest: Option<Duration>) -> Result<(), std::io::Error>;
 }
 
 /// The clients that hold a lease on the networks of `served`, as each
@@ -313,7 +313,7 @@ impl Inotify {
     /// # Errors
     ///
     /// Where the kernel watches neither it nor the directory above it.
-    pub fn on(directory: &Path) -> std::io::Result<Self> {
+    pub fn on(directory: &Path) -> Result<Self, std::io::Error> {
         use atomos_syscall::fs::inotify::{self, CreateFlags, WatchFlags};
         let descriptor = inotify::init(CreateFlags::CLOEXEC | CreateFlags::NONBLOCK)?;
         let mut watch = Self {
@@ -334,7 +334,7 @@ impl Inotify {
 
     /// The directory watched, where it is there now and the writer may read
     /// it: whether it is.
-    fn watched(&mut self) -> std::io::Result<bool> {
+    fn watched(&mut self) -> Result<bool, std::io::Error> {
         use atomos_syscall::fs::inotify::{self, WatchFlags};
         if self.watching {
             return Ok(true);
@@ -362,7 +362,7 @@ impl Inotify {
 }
 
 impl Watch for Inotify {
-    fn wait(&mut self, longest: Option<Duration>) -> std::io::Result<()> {
+    fn wait(&mut self, longest: Option<Duration>) -> Result<(), std::io::Error> {
         use atomos_syscall::event::{PollFd, PollFlags, poll};
         use atomos_syscall::time::Timespec;
         let timeout = longest.map(Timespec::from);

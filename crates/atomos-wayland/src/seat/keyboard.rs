@@ -43,7 +43,7 @@ impl KeymapFile {
     ///
     /// When the memfd cannot be made, written or sealed, or the text is
     /// longer than [`quota::KEYMAP_BYTES`].
-    pub fn new(text: &str) -> io::Result<Self> {
+    pub fn new(text: &str) -> Result<Self, io::Error> {
         if text.len() >= quota::KEYMAP_BYTES {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidInput,

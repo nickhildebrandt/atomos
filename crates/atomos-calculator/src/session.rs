@@ -67,7 +67,9 @@ fn aside_names() -> impl Iterator<Item = String> {
 
 /// What a write came to, as its thread ended: none where it wrote the
 /// file, else what went wrong.
-fn failure(written: std::thread::Result<Result<(), worksheet::Error>>) -> Option<String> {
+fn failure(
+    written: Result<Result<(), worksheet::Error>, Box<dyn std::any::Any + Send>>,
+) -> Option<String> {
     match joined(written) {
         Ok(Ok(())) => None,
         Ok(Err(error)) => Some(atomos_error::said(&error)),

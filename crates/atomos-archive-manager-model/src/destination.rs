@@ -328,7 +328,7 @@ impl Batch<'_> {
     /// Whether the file system `folder` is on is FUSE: told, and a
     /// descriptor of `folder` kept to sync it, the first time a file of the
     /// batch is on it.
-    fn device(&mut self, folder: &OwnedFd) -> io::Result<bool> {
+    fn device(&mut self, folder: &OwnedFd) -> Result<bool, io::Error> {
         let id = atomos_syscall::fs::fstat(folder)?.st_dev;
         if let Some(device) = self.devices.iter().find(|device| device.id == id) {
             return Ok(device.fuse);
@@ -458,7 +458,7 @@ impl Destination {
     /// The folder `path` lies in, open: each component reached beneath the
     /// destination and through no link, and made where it is missing and
     /// `make` says so.
-    fn folder_of(&self, path: &EntryPath, make: bool) -> io::Result<OwnedFd> {
+    fn folder_of(&self, path: &EntryPath, make: bool) -> Result<OwnedFd, io::Error> {
         let mut folder = atomos_syscall::io::dup(&self.root)?;
         let parent = path.parent();
         for component in parent.components() {
@@ -486,7 +486,7 @@ impl Destination {
     /// # Errors
     ///
     /// What the system says where it cannot look.
-    pub fn existing(&self, path: &EntryPath) -> io::Result<Option<Existing>> {
+    pub fn existing(&self, path: &EntryPath) -> Result<Option<Existing>, io::Error> {
         let folder = match self.folder_of(path, false) {
             Ok(folder) => folder,
             Err(error) if missing(&error) => return Ok(None),
@@ -510,7 +510,7 @@ impl Destination {
     ///
     /// What the system says, `NotADirectory` among it where a file or a
     /// link is in the way.
-    pub fn folder(&self, path: &EntryPath) -> io::Result<()> {
+    pub fn folder(&self, path: &EntryPath) -> Result<(), io::Error> {
         let folder = self.folder_of(path, true)?;
         let mode = Mode::from_raw_mode(PERMISSIONS);
         match atomos_syscall::fs::mkdirat(&folder, path.last(), mode) {
@@ -550,7 +550,7 @@ impl Destination {
         mode: u32,
         replace: bool,
         ledger: Option<&'a Ledger>,
-    ) -> io::Result<Staged<'a>> {
+    ) -> Result<Staged<'a>, io::Error> {
         let folder = self.folder_of(path, true)?;
         let token = self.token(path, ledger);
         let mode = Mode::from_raw_mode((mode & PERMISSIONS) | OWNER_FILE);
@@ -594,7 +594,7 @@ impl Destination {
     ///
     /// What the system says: `NotFound` where nothing is at `path`, a
     /// folder on the way missing, a link or no folder among them.
-    pub fn kind(&self, path: &EntryPath) -> io::Result<Kind> {
+    pub fn kind(&self, path: &EntryPath) -> Result<Kind, io::Error> {
         let folder = self.folder_of(path, false)?;
         let opened = atomos_syscall::fs::openat2(
             &folder,
@@ -617,7 +617,7 @@ impl Destination {
     /// # Errors
     ///
     /// What the system says.
-    pub fn touch(&self, path: &EntryPath, modified: i64) -> io::Result<()> {
+    pub fn touch(&self, path: &EntryPath, modified: i64) -> Result<(), io::Error> {
         let folder = self.folder_of(path, false)?;
         let time = Timespec {
             tv_sec: modified,
@@ -648,7 +648,7 @@ fn open_folder(folder: &OwnedFd, name: &[u8]) -> Result<OwnedFd, atomos_syscall_
 fn hidden<T>(
     token: &str,
     make: impl Fn(&[u8]) -> Result<T, atomos_syscall_process::Errno>,
-) -> io::Result<(Vec<u8>, T)> {
+) -> Result<(Vec<u8>, T), io::Error> {
     static COUNT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
     let mut tries = 0;
     loop {
@@ -669,7 +669,7 @@ fn hidden<T>(
 
 /// Renames `hidden` to `name` in `folder`: over what is there where
 /// `replace`, and otherwise never over what appeared there meanwhile.
-fn named(folder: &OwnedFd, hidden: &[u8], name: &[u8], replace: bool) -> io::Result<()> {
+fn named(folder: &OwnedFd, hidden: &[u8], name: &[u8], replace: bool) -> Result<(), io::Error> {
     let rename = |flags| atomos_syscall::fs::renameat_with(folder, hidden, folder, name, flags);
     let link = || atomos_syscall::fs::linkat(folder, hidden, folder, name, AtFlags::empty());
     named_by(rename, link, folder, hidden, name, replace)
@@ -696,7 +696,7 @@ fn named_by(
     hidden: &[u8],
     name: &[u8],
     replace: bool,
-) -> io::Result<()> {
+) -> Result<(), io::Error> {
     if replace {
         rename(RenameFlags::empty())?;
         return removed(folder, hidden);
@@ -722,13 +722,13 @@ fn named_by(
 
 /// Has `folder` write its entries to the disk: what a rename in it
 /// changed.
-fn synced(folder: &OwnedFd) -> io::Result<()> {
+fn synced(folder: &OwnedFd) -> Result<(), io::Error> {
     File::from(atomos_syscall::io::dup(folder)?).sync_all()
 }
 
 /// Removes what is at `name` in `folder` unless it is a folder; nothing
 /// where nothing is.
-fn removed(folder: &OwnedFd, name: &[u8]) -> io::Result<()> {
+fn removed(folder: &OwnedFd, name: &[u8]) -> Result<(), io::Error> {
     match atomos_syscall::fs::unlinkat(folder, name, AtFlags::empty()) {
         Ok(()) | Err(atomos_syscall_process::Errno::NOENT) => Ok(()),
         Err(error) => Err(error.into()),

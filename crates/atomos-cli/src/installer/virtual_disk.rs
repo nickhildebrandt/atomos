@@ -22,7 +22,7 @@
 
 use std::path::{Path, PathBuf};
 
-use anyhow::{Context as _, Result, anyhow};
+use anyhow::{Context as _, Error, anyhow};
 use atomos_image::format::Format;
 use atomos_image::sector;
 use atomos_output::{Output, Summary};
@@ -37,7 +37,7 @@ use crate::install::{finished, proof_beside};
 /// # Errors
 ///
 /// A file of no format's ending, said before anything is opened.
-pub(super) fn format_of(destination: &Path, machine: &str) -> Result<Format> {
+pub(super) fn format_of(destination: &Path, machine: &str) -> Result<Format, Error> {
     Format::of(destination).ok_or_else(|| {
         anyhow!(
             "{} ends in no ending of a disk image's format, and the ending says the format the \
@@ -66,7 +66,7 @@ pub(super) fn write(
     (images, keys): (&Path, Option<&PathBuf>),
     yes: (bool, Option<&str>),
     output: &Output,
-) -> Result<()> {
+) -> Result<(), Error> {
     let image = images.join(format!("{}.efi", machine.name));
     not_the_build(&onto, destination, &image)?;
     let sector = onto.sector();
@@ -175,7 +175,7 @@ fn laid_into(
         &atomos_image::format::Identity,
     ),
     (uki, list): (&[u8], &[u8]),
-) -> Result<u64> {
+) -> Result<u64, Error> {
     format
         .write(disk, identity, file)
         .map_err(|error| anyhow!(error))
@@ -198,7 +198,7 @@ fn laid_into(
 /// The disk at `at` read back (§7) through `written`, what it was written
 /// through, in its format: the UKI `uki` the firmware starts its version by,
 /// and the list of members `list` beside it -- none where it is empty.
-fn read_back(written: &std::fs::File, at: &Path, (uki, list): (&[u8], &[u8])) -> Result<()> {
+fn read_back(written: &std::fs::File, at: &Path, (uki, list): (&[u8], &[u8])) -> Result<(), Error> {
     let length = std::io::Seek::seek(&mut &*written, std::io::SeekFrom::End(0))
         .and_then(|length| {
             std::io::Seek::rewind(&mut &*written)?;
@@ -343,7 +343,7 @@ mod tests {
         destination: &Path,
         sector: Option<Size>,
         yes: (bool, Option<&str>),
-    ) -> anyhow::Result<()> {
+    ) -> Result<(), anyhow::Error> {
         super::super::command(
             &Medium::Write {
                 destination: destination.to_owned(),
@@ -401,7 +401,7 @@ mod tests {
     }
 
     /// `result`'s error, said with its causes.
-    fn refused(result: anyhow::Result<()>) -> String {
+    fn refused(result: Result<(), anyhow::Error>) -> String {
         atomos_error::said(result.expect_err("refused").as_ref())
     }
 

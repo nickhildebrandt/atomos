@@ -330,7 +330,7 @@ impl Run {
     /// The program started in a process group of its own, a thread typing
     /// its input, one reading each of its streams and one waiting for its
     /// end, each telling `to`: the program, and how many streams are read.
-    fn started(self, to: &Sender<Heard>) -> std::io::Result<(Child, usize)> {
+    fn started(self, to: &Sender<Heard>) -> Result<(Child, usize), std::io::Error> {
         let Self {
             mut command,
             input,
@@ -459,7 +459,7 @@ impl Following {
 /// write fails only where nobody can read it any more -- and what the
 /// program did instead its status and its output say, so it is no failure
 /// here.
-fn typed(mut typing: PipeWriter, input: Vec<u8>) -> std::io::Result<()> {
+fn typed(mut typing: PipeWriter, input: Vec<u8>) -> Result<(), std::io::Error> {
     std::thread::Builder::new()
         .spawn(move || {
             let _ = typing.write_all(&input);
@@ -469,7 +469,11 @@ fn typed(mut typing: PipeWriter, input: Vec<u8>) -> std::io::Result<()> {
 
 /// Every byte of `pipe`, told to `to` as `stream` by a thread of its own as
 /// it is read, and then that the pipe is at its end.
-fn forwarded(stream: Stream, mut pipe: PipeReader, to: Sender<Heard>) -> std::io::Result<()> {
+fn forwarded(
+    stream: Stream,
+    mut pipe: PipeReader,
+    to: Sender<Heard>,
+) -> Result<(), std::io::Error> {
     std::thread::Builder::new()
         .spawn(move || {
             let mut forwarding = Forwarding { stream, to };
@@ -485,7 +489,7 @@ fn forwarded(stream: Stream, mut pipe: PipeReader, to: Sender<Heard>) -> std::io
 /// other process's until [`Following::followed`] reaps it, so that a
 /// `SIGKILL` to the group reaches the group and nothing else. A program that
 /// never started is no end to tell.
-fn waited(pid: Receiver<Option<Pid>>, to: Sender<Heard>) -> std::io::Result<()> {
+fn waited(pid: Receiver<Option<Pid>>, to: Sender<Heard>) -> Result<(), std::io::Error> {
     std::thread::Builder::new()
         .spawn(move || {
             if let Ok(Some(pid)) = pid.recv() {
@@ -611,7 +615,7 @@ impl Kept {
     pub fn started(
         program: impl AsRef<OsStr>,
         arguments: impl IntoIterator<Item = impl AsRef<OsStr>>,
-    ) -> std::io::Result<Self> {
+    ) -> Result<Self, std::io::Error> {
         orphanless(program)
             .args(arguments)
             .stdin(Stdio::null())
@@ -669,7 +673,7 @@ pub fn ceiling(bound: Duration) -> Duration {
 ///
 /// What the kernel said where the wait itself failed; the program is killed
 /// then too.
-pub fn ended(child: &Child, within: Timeout) -> std::io::Result<bool> {
+pub fn ended(child: &Child, within: Timeout) -> Result<bool, std::io::Error> {
     ended_within(child, within.duration()).map(|ended| ended.is_ok())
 }
 
@@ -686,7 +690,7 @@ pub fn test_started(
     test: &str,
     variable: &str,
     value: impl AsRef<OsStr>,
-) -> std::io::Result<Child> {
+) -> Result<Child, std::io::Error> {
     command(std::env::current_exe()?)
         .args(["--exact", test, "--test-threads=1"])
         .env(variable, value)
@@ -697,7 +701,10 @@ pub fn test_started(
 
 /// [`ended`] within `bound` of its own time, saying how a program that did
 /// not end overran.
-pub(crate) fn ended_within(child: &Child, bound: Duration) -> std::io::Result<Result<(), Overrun>> {
+pub(crate) fn ended_within(
+    child: &Child,
+    bound: Duration,
+) -> Result<Result<(), Overrun>, std::io::Error> {
     let ended = waited_for(child, bound);
     if !matches!(ended, Ok(Ok(()))) {
         killed(child);
@@ -708,7 +715,7 @@ pub(crate) fn ended_within(child: &Child, bound: Duration) -> std::io::Result<Re
 /// Whether `child` ended within `bound` of its own time from now: waited
 /// for on a descriptor of its process, readable once it ended, for as long
 /// as the bound may still be met.
-fn waited_for(child: &Child, bound: Duration) -> std::io::Result<Result<(), Overrun>> {
+fn waited_for(child: &Child, bound: Duration) -> Result<Result<(), Overrun>, std::io::Error> {
     let pid = Pid::from_child(child.id()).ok_or_else(|| std::io::Error::other("no process"))?;
     let process = atomos_syscall::process::pidfd_open(pid, PidfdFlags::empty())?;
     let bound = Bound::new(child.id(), bound);

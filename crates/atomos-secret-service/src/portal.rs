@@ -188,7 +188,7 @@ pub fn hand_out(retrieved: Retrieved, outcome: &mut Outcome) -> Vec<Value> {
 
 /// `secret` written whole into `descriptor` within [`PATIENCE`], and the
 /// descriptor closed: the app reads it from its end.
-fn hand(descriptor: OwnedFd, secret: &[u8]) -> std::io::Result<()> {
+fn hand(descriptor: OwnedFd, secret: &[u8]) -> Result<(), std::io::Error> {
     atomos_syscall::fs::fcntl_setfl(&descriptor, OFlags::NONBLOCK)?;
     let deadline = Instant::now() + PATIENCE;
     let mut file = std::fs::File::from(descriptor);

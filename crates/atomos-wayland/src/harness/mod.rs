@@ -118,7 +118,7 @@ impl Harness {
     ///
     /// Where the seat's keymap cannot be put in a sealed file: memory the
     /// kernel refuses, which no input changes.
-    pub fn new(handle: &DisplayHandle) -> std::io::Result<Self> {
+    pub fn new(handle: &DisplayHandle) -> Result<Self, std::io::Error> {
         let serials = Arc::new(SerialCounter::new());
         let output = Output::new(
             Identity {

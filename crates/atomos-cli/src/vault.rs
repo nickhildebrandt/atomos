@@ -29,7 +29,7 @@ use std::collections::BTreeMap;
 use std::io::IsTerminal as _;
 use std::path::{Path, PathBuf};
 
-use anyhow::{Context as _, Result};
+use anyhow::{Context as _, Error};
 use atomos_config::edit::Replacement;
 use atomos_cryptography::password::Cost;
 use atomos_output::{Output, Summary};
@@ -79,7 +79,7 @@ impl Asking {
     /// Before the first step: whether every answer the command needs can be
     /// had. Under `--yes` nobody is asked, so they come from standard input --
     /// which, when it is the terminal, is a person after all.
-    pub(crate) fn ready(&self, answers: &[&str]) -> Result<()> {
+    pub(crate) fn ready(&self, answers: &[&str]) -> Result<(), Error> {
         if self.yes && std::io::stdin().is_terminal() {
             anyhow::bail!(
                 "--yes says nobody is there to ask, so {} come(s) from standard input, a line \
@@ -91,7 +91,7 @@ impl Asking {
     }
 
     /// One answer, nobody watching it being typed.
-    pub(crate) fn secret(what: &str) -> Result<SecretBox<str>> {
+    pub(crate) fn secret(what: &str) -> Result<SecretBox<str>, Error> {
         atomos_tui::secret(what).with_context(|| format!("asking for {what}"))
     }
 
@@ -110,12 +110,15 @@ impl Asking {
     /// # Errors
     ///
     /// Nobody there to ask and nothing on standard input, or nothing typed.
-    pub(crate) fn key_passphrase(&self) -> Result<SecretBox<str>> {
+    pub(crate) fn key_passphrase(&self) -> Result<SecretBox<str>, Error> {
         Self::kept(&self.key, KEY_PASSPHRASE)
     }
 
     /// `slot`'s answer, asked as `what` the first time and kept.
-    fn kept(slot: &std::sync::Mutex<Option<SecretBox<str>>>, what: &str) -> Result<SecretBox<str>> {
+    fn kept(
+        slot: &std::sync::Mutex<Option<SecretBox<str>>>,
+        what: &str,
+    ) -> Result<SecretBox<str>, Error> {
         let mut kept = slot
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
@@ -135,7 +138,7 @@ impl Asking {
 /// # Errors
 ///
 /// Neither `ATOMOS_ADMIN_KEY` nor `HOME` says where.
-pub(crate) fn key_file() -> Result<PathBuf> {
+pub(crate) fn key_file() -> Result<PathBuf, Error> {
     key_file_from(
         std::env::var_os("ATOMOS_ADMIN_KEY"),
         std::env::var_os("HOME"),
@@ -146,7 +149,7 @@ pub(crate) fn key_file() -> Result<PathBuf> {
 fn key_file_from(
     named: Option<std::ffi::OsString>,
     home: Option<std::ffi::OsString>,
-) -> Result<PathBuf> {
+) -> Result<PathBuf, Error> {
     let given = |value: Option<std::ffi::OsString>| value.filter(|value| !value.is_empty());
     if let Some(named) = given(named) {
         return Ok(PathBuf::from(named));
@@ -172,7 +175,7 @@ pub(crate) fn opening_asks(_project: &Path) -> Vec<&'static str> {
 /// # Errors
 ///
 /// Nobody there to ask and nothing on standard input, or nothing typed.
-pub(crate) fn asked_for_opening(project: &Path, asking: &Asking) -> Result<()> {
+pub(crate) fn asked_for_opening(project: &Path, asking: &Asking) -> Result<(), Error> {
     asking.ready(&opening_asks(project))?;
     Asking::kept(&asking.key, KEY_PASSPHRASE)?;
     Ok(())
@@ -185,7 +188,7 @@ pub(crate) fn asked_for_opening(project: &Path, asking: &Asking) -> Result<()> {
 ///
 /// No key where it is looked for, one that is not an administrator's, or a
 /// passphrase that does not open it.
-pub(crate) fn administrator_key(asking: &Asking) -> Result<PrivateKey> {
+pub(crate) fn administrator_key(asking: &Asking) -> Result<PrivateKey, Error> {
     let mut opened = asking
         .opened
         .lock()
@@ -220,7 +223,7 @@ const OPENING: &str = "Open the vault with your administrator key";
 /// # Errors
 ///
 /// It cannot be sealed, or the file cannot be written.
-pub(crate) fn write_project(path: &Path, vault: &project::Vault) -> Result<()> {
+pub(crate) fn write_project(path: &Path, vault: &project::Vault) -> Result<(), Error> {
     write_text(path, &vault.written().context("sealing the vault")?)
 }
 
@@ -230,7 +233,7 @@ pub(crate) fn write_project(path: &Path, vault: &project::Vault) -> Result<()> {
 /// # Errors
 ///
 /// No vault, or a key that does not open it.
-pub(crate) fn opened(project: &Path, asking: &Asking) -> Result<project::Vault> {
+pub(crate) fn opened(project: &Path, asking: &Asking) -> Result<project::Vault, Error> {
     opened_with(project, &administrator_key(asking)?)
 }
 
@@ -244,7 +247,7 @@ pub(crate) fn opened(project: &Path, asking: &Asking) -> Result<project::Vault> 
 ///
 /// As [`opened`], a vault that keeps no administrators, and a file that
 /// says other administrators than the vault keeps, each difference named.
-pub(crate) fn opened_with(project: &Path, key: &PrivateKey) -> Result<project::Vault> {
+pub(crate) fn opened_with(project: &Path, key: &PrivateKey) -> Result<project::Vault, Error> {
     let mut vault = opened_unanchored(project, key)?;
     held_to(project, &mut vault, &anchor_now(project)?)?;
     Ok(vault)
@@ -257,7 +260,7 @@ pub(crate) fn opened_with(project: &Path, key: &PrivateKey) -> Result<project::V
 /// # Errors
 ///
 /// As [`opened`].
-pub(crate) fn opened_unanchored(project: &Path, key: &PrivateKey) -> Result<project::Vault> {
+pub(crate) fn opened_unanchored(project: &Path, key: &PrivateKey) -> Result<project::Vault, Error> {
     let path = beside(project);
     let written = read_vault(&path)?;
     project::Vault::open(&written, key).with_context(|| format!("opening {}", path.display()))
@@ -277,7 +280,7 @@ pub(crate) fn held_to(
     project: &Path,
     vault: &mut project::Vault,
     said: &project::Anchor,
-) -> Result<()> {
+) -> Result<(), Error> {
     let path = beside(project);
     let kept = vault
         .anchor()
@@ -315,7 +318,7 @@ pub(crate) fn held_to(
 /// # Errors
 ///
 /// A file that does not read.
-pub(crate) fn anchor_for(project: &Path, source: &str) -> Result<project::Anchor> {
+pub(crate) fn anchor_for(project: &Path, source: &str) -> Result<project::Anchor, Error> {
     let display = project.display().to_string();
     let (_, rendered) = crate::reading::resolved(project, &display, source)?;
     let read = atomos_config::project::read(&display, &rendered)?;
@@ -334,7 +337,7 @@ pub(crate) fn anchor_for(project: &Path, source: &str) -> Result<project::Anchor
 /// # Errors
 ///
 /// A file that cannot be read, or does not read.
-pub(crate) fn anchor_now(project: &Path) -> Result<project::Anchor> {
+pub(crate) fn anchor_now(project: &Path) -> Result<project::Anchor, Error> {
     anchor_for(project, &crate::reading::hand_written(project)?)
 }
 
@@ -353,7 +356,7 @@ pub(crate) fn shadow(
     path: &Path,
     opened: Option<&SecretBox<str>>,
     asking: &Asking,
-) -> Result<(String, SecretBox<str>, Vault)> {
+) -> Result<(String, SecretBox<str>, Vault), Error> {
     let vault = if let Some(passphrase) = opened {
         open(path, passphrase)?
     } else {
@@ -386,7 +389,7 @@ pub(crate) fn beside(configuration: &Path) -> PathBuf {
 ///
 /// If there is none -- an image whose machine opens a vault it does not
 /// carry is a machine that stops at boot -- or it is not a vault.
-pub(crate) fn carried(configuration: &Path, way: &str) -> Result<String> {
+pub(crate) fn carried(configuration: &Path, way: &str) -> Result<String, Error> {
     let path = beside(configuration);
     let written = std::fs::read_to_string(&path).with_context(|| {
         format!(
@@ -490,7 +493,7 @@ pub(crate) fn of_the_machine(
     name: &str,
     wanted: &BTreeMap<String, Vec<Reason>>,
     keys: &Path,
-) -> Result<MachineVault> {
+) -> Result<MachineVault, Error> {
     let vault_path = beside(project);
     let mut theirs = opened(project, asking)?;
     let entry = passphrase_of(name);
@@ -611,7 +614,7 @@ pub(crate) fn create(
     fingerprints: &[String],
     asking: &Asking,
     output: &Output,
-) -> Result<()> {
+) -> Result<(), Error> {
     if !config.is_file() {
         anyhow::bail!(
             "there is no configuration at {}. A vault goes beside the configuration whose \
@@ -685,7 +688,7 @@ pub(crate) fn set(
     file: Option<&Path>,
     asking: &Asking,
     output: &Output,
-) -> Result<()> {
+) -> Result<(), Error> {
     let path = &existing(config)?;
     ours(entry)?;
     // From a file, as it is -- read before anything is asked, so that a file
@@ -747,7 +750,7 @@ pub(crate) fn set(
 /// nothing checked. Asked before anything is typed: a name refused after the
 /// passphrase, the key derived from it and the secret is a person asked for
 /// all three for nothing.
-fn ours(entry: &str) -> Result<()> {
+fn ours(entry: &str) -> Result<(), Error> {
     use atomos_config::schema::units;
     if units::is_name(entry, units::NAME) {
         return Ok(());
@@ -773,7 +776,7 @@ pub(crate) fn generate(
     length: usize,
     asking: &Asking,
     output: &Output,
-) -> Result<()> {
+) -> Result<(), Error> {
     let path = &existing(config)?;
     ours(entry)?;
     if !atomos_vault::SECRET_LENGTHS.contains(&length) {
@@ -819,7 +822,7 @@ pub(crate) fn rename(
     (from, to): (&str, &str),
     asking: &Asking,
     output: &Output,
-) -> Result<()> {
+) -> Result<(), Error> {
     let path = &existing(config)?;
     ours(from)?;
     ours(to)?;
@@ -899,7 +902,7 @@ pub(crate) fn rename(
 /// # Errors
 ///
 /// If the vault cannot be opened, or an entry does not open.
-pub(crate) fn check(config: &Path, asking: &Asking, output: &Output) -> Result<()> {
+pub(crate) fn check(config: &Path, asking: &Asking, output: &Output) -> Result<(), Error> {
     let path = &existing(config)?;
     asked_for_opening(config, asking)?;
     let held = names(path)?;
@@ -942,7 +945,7 @@ pub(crate) fn show(
     reveal: bool,
     asking: &Asking,
     output: &Output,
-) -> Result<()> {
+) -> Result<(), Error> {
     existing(config)?;
     if !reveal {
         anyhow::bail!(
@@ -980,7 +983,7 @@ pub(crate) fn show(
 /// its normal form already: OpenSSH, which reads the key too, takes the
 /// bytes typed and normalises nothing, so a passphrase that changes under
 /// normalisation would open the key in one and not the other.
-pub(crate) fn strong(passphrase: &SecretBox<str>) -> Result<()> {
+pub(crate) fn strong(passphrase: &SecretBox<str>) -> Result<(), Error> {
     let typed = passphrase.expose_secret();
     anyhow::ensure!(
         !typed.is_empty(),
@@ -1027,7 +1030,7 @@ pub(crate) fn rotate(
     (named, at_once): (&str, bool),
     asking: &Asking,
     output: &Output,
-) -> Result<()> {
+) -> Result<(), Error> {
     let path = &existing(project)?;
     // Each key the project derives, with the machines that need it.
     let mut derived: BTreeMap<crate::derived::Key, Vec<String>> = BTreeMap::new();
@@ -1118,7 +1121,12 @@ pub(crate) fn rotate(
 /// # Errors
 ///
 /// If the vault cannot be opened or written, or there is no such entry.
-pub(crate) fn remove(config: &Path, entry: &str, asking: &Asking, output: &Output) -> Result<()> {
+pub(crate) fn remove(
+    config: &Path,
+    entry: &str,
+    asking: &Asking,
+    output: &Output,
+) -> Result<(), Error> {
     let path = &existing(config)?;
     asked_for_opening(config, asking)?;
 
@@ -1158,7 +1166,7 @@ pub(crate) fn remove(config: &Path, entry: &str, asking: &Asking, output: &Outpu
 /// # Errors
 ///
 /// If the file cannot be read or is not a vault.
-pub(crate) fn list(config: &Path, output: &Output) -> Result<()> {
+pub(crate) fn list(config: &Path, output: &Output) -> Result<(), Error> {
     let path = &existing(config)?;
     let route = output.route(format!("List {}", path.display()));
     let reading = route.add("Read the entry names, which are in the clear");
@@ -1182,14 +1190,14 @@ pub(crate) fn list(config: &Path, output: &Output) -> Result<()> {
 /// # Errors
 ///
 /// If the file cannot be read or is not a vault.
-pub(crate) fn names(path: &Path) -> Result<Vec<String>> {
+pub(crate) fn names(path: &Path) -> Result<Vec<String>, Error> {
     let written = read_vault(path)?;
     let sealed = project::read(&written).context(format!("reading {}", path.display()))?;
     Ok(sealed.names().map(str::to_owned).collect())
 }
 
 /// The text of the vault at `path`.
-fn read_vault(path: &Path) -> Result<String> {
+fn read_vault(path: &Path) -> Result<String, Error> {
     std::fs::read_to_string(path).context(format!("cannot read the vault at {}", path.display()))
 }
 
@@ -1197,7 +1205,7 @@ fn read_vault(path: &Path) -> Result<String> {
 ///
 /// Asked before anything else — before a passphrase is typed for a vault that
 /// is not there — and answered with what makes one.
-fn existing(config: &Path) -> Result<PathBuf> {
+fn existing(config: &Path) -> Result<PathBuf, Error> {
     let path = beside(config);
     if !path.exists() {
         anyhow::bail!(
@@ -1232,7 +1240,7 @@ pub(crate) const LOCK_WAIT: std::time::Duration = std::time::Duration::from_secs
 pub(crate) fn locked(
     path: &Path,
     wait: std::time::Duration,
-) -> Result<atomos_syscall_process::locked::Locked> {
+) -> Result<atomos_syscall_process::locked::Locked, Error> {
     let keys = crate::material::beside(path);
     crate::material::make(&keys)?;
     crate::material::locked(
@@ -1243,14 +1251,14 @@ pub(crate) fn locked(
 }
 
 /// Open a vault, with the passphrase already asked for.
-pub(crate) fn open(path: &Path, passphrase: &SecretBox<str>) -> Result<Vault> {
+pub(crate) fn open(path: &Path, passphrase: &SecretBox<str>) -> Result<Vault, Error> {
     let written = std::fs::read_to_string(path)
         .with_context(|| format!("cannot read the vault at {}", path.display()))?;
     Vault::open(&written, passphrase).with_context(|| format!("opening {}", path.display()))
 }
 
 /// Write a vault out, with the mode a file full of secrets has.
-pub(crate) fn write(path: &Path, vault: &Vault) -> Result<()> {
+pub(crate) fn write(path: &Path, vault: &Vault) -> Result<(), Error> {
     write_text(path, &vault.written().context("sealing the vault")?)
 }
 
@@ -1264,7 +1272,7 @@ pub(crate) fn write(path: &Path, vault: &Vault) -> Result<()> {
 /// # Errors
 ///
 /// The vault cannot be read or written, or is a link.
-pub(crate) fn write_text(path: &Path, written: &str) -> Result<()> {
+pub(crate) fn write_text(path: &Path, written: &str) -> Result<(), Error> {
     let writing = || format!("writing the vault at {}", path.display());
     let replacement =
         Replacement::of(path, Some(written.to_owned()), 0o600).with_context(writing)?;

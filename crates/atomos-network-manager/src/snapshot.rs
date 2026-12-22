@@ -227,7 +227,7 @@ pub fn layers(model: &Model) -> Result<Layers, Error> {
 /// # Errors
 ///
 /// Where it cannot be made, written or sealed.
-pub fn sealed(bytes: &[u8]) -> io::Result<OwnedFd> {
+pub fn sealed(bytes: &[u8]) -> Result<OwnedFd, io::Error> {
     let memfd = atomos_syscall::fs::memfd_create(
         c"atomos-network-manager-model",
         MemfdFlags::CLOEXEC | MemfdFlags::ALLOW_SEALING,
@@ -362,7 +362,7 @@ impl Store {
     /// # Errors
     ///
     /// Where the memfd cannot be made or the socket reached.
-    pub fn store(&mut self, bytes: &[u8]) -> io::Result<()> {
+    pub fn store(&mut self, bytes: &[u8]) -> Result<(), io::Error> {
         let Some(socket) = self.socket.as_deref().filter(|socket| !socket.is_empty()) else {
             return Ok(());
         };
@@ -405,7 +405,7 @@ impl Store {
 /// # Errors
 ///
 /// Where the kernel gives none.
-pub fn lineage() -> io::Result<String> {
+pub fn lineage() -> Result<String, io::Error> {
     let mut bytes = [0; LINEAGE_DIGITS / 2];
     atomos_syscall::random::fill(&mut bytes)?;
     Ok(lineage_of(bytes))

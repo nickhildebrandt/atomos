@@ -133,7 +133,7 @@ pub(crate) fn answer(
     pages: &[Stood],
     mut input: impl Read,
     mut output: impl Write,
-) -> std::io::Result<()> {
+) -> Result<(), std::io::Error> {
     let mut head = Vec::new();
     let mut byte = [0u8; 1];
     while !head.ends_with(b"\r\n\r\n") && head.len() < HEAD {

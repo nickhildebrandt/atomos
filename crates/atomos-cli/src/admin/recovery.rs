@@ -21,7 +21,7 @@
 
 use std::path::Path;
 
-use anyhow::{Context as _, Result};
+use anyhow::{Context as _, Error};
 use atomos_config::edit::{Operation, Path as At, Replacement, Scalar, Value};
 use atomos_output::{Output, Summary};
 use atomos_secret::SecretString;
@@ -65,7 +65,7 @@ pub(crate) fn made(
     file: Option<&Path>,
     asking: &Asking,
     output: &Output,
-) -> Result<()> {
+) -> Result<(), Error> {
     asking.ready(&vault::opening_asks(project))?;
     vault::asked_for_opening(project, asking)?;
     let own = vault::administrator_key(asking)?;
@@ -83,7 +83,7 @@ pub(crate) fn made_with(
     own: &PrivateKey,
     file: Option<&Path>,
     output: &Output,
-) -> Result<()> {
+) -> Result<(), Error> {
     let display = project.display().to_string();
     let before = read(project)?;
     if let Some(recovery) = &before.recovery {
@@ -144,7 +144,7 @@ pub(crate) fn rotated(
     file: Option<&Path>,
     asking: &Asking,
     output: &Output,
-) -> Result<()> {
+) -> Result<(), Error> {
     replaceable(project, file)?;
     asking.ready(&vault::opening_asks(project))?;
     vault::asked_for_opening(project, asking)?;
@@ -162,10 +162,13 @@ pub(crate) fn rotated(
 pub(crate) fn replaceable(
     project: &Path,
     file: Option<&Path>,
-) -> Result<(
-    atomos_config::project::Project,
-    atomos_config::schema::recovery::Recovery,
-)> {
+) -> Result<
+    (
+        atomos_config::project::Project,
+        atomos_config::schema::recovery::Recovery,
+    ),
+    Error,
+> {
     let before = read(project)?;
     let recovery = before.recovery.clone().with_context(|| {
         format!(
@@ -188,7 +191,7 @@ pub(crate) fn rotated_with(
     own: &PrivateKey,
     file: Option<&Path>,
     output: &Output,
-) -> Result<()> {
+) -> Result<(), Error> {
     let display = project.display().to_string();
     let (before, recovery) = replaceable(project, file)?;
     let recovery = &recovery;
@@ -297,7 +300,7 @@ pub(crate) fn admitted(
     (granting, file): (super::Granting<'_>, Option<&Path>),
     asking: &Asking,
     output: &Output,
-) -> Result<()> {
+) -> Result<(), Error> {
     let rights = granting.grants()?;
     let display = project.display().to_string();
     let before = read(project)?;
@@ -389,7 +392,7 @@ pub(crate) fn admitted(
 /// The recovery key, read from `file` where one is named, and typed on the
 /// terminal -- or, where nobody is there, read from standard input --
 /// otherwise.
-pub(crate) fn typed(file: Option<&Path>, asking: &Asking) -> Result<RecoveryKey> {
+pub(crate) fn typed(file: Option<&Path>, asking: &Asking) -> Result<RecoveryKey, Error> {
     let written = if let Some(file) = file {
         SecretString::from(
             std::fs::read_to_string(file)
@@ -408,7 +411,7 @@ pub(crate) fn typed(file: Option<&Path>, asking: &Asking) -> Result<RecoveryKey>
 /// # Errors
 ///
 /// The file is there.
-pub(crate) fn free(file: Option<&Path>) -> Result<()> {
+pub(crate) fn free(file: Option<&Path>) -> Result<(), Error> {
     if let Some(file) = file {
         anyhow::ensure!(
             !file.exists(),
@@ -436,7 +439,7 @@ fn put_in_place(
     (original, changed): (&str, String),
     (path, sealed): (&Path, String),
     (file, key): (Option<&Path>, &RecoveryKey),
-) -> Result<Option<String>> {
+) -> Result<Option<String>, Error> {
     let files = [
         Replacement {
             path: project.to_owned(),
@@ -472,7 +475,7 @@ fn put_in_place(
 /// # Errors
 ///
 /// What failed, saying whether the file was taken away.
-fn taken_back(done: Result<()>, file: &Path) -> Result<()> {
+fn taken_back(done: Result<(), Error>, file: &Path) -> Result<(), Error> {
     let Err(error) = done else {
         return Ok(());
     };
@@ -492,7 +495,7 @@ fn taken_back(done: Result<()>, file: &Path) -> Result<()> {
 
 /// The key in `summary`: where it was written, or -- where nowhere -- the
 /// printed form, a row a line.
-fn printed(summary: &mut Summary, key: &RecoveryKey, file: Option<&str>) -> Result<()> {
+fn printed(summary: &mut Summary, key: &RecoveryKey, file: Option<&str>) -> Result<(), Error> {
     if let Some(file) = file {
         summary.row(["Written to".to_owned(), format!("{file}, for you alone")]);
         return Ok(());
@@ -541,7 +544,7 @@ const USE: [&str; 6] = [
 ];
 
 /// The recovery key's block, said where `document` has none.
-fn block(document: &atomos_config::edit::Document) -> Result<At> {
+fn block(document: &atomos_config::edit::Document) -> Result<At, Error> {
     let block = At::root().key("recovery");
     anyhow::ensure!(
         document.contains(&block),
@@ -564,7 +567,7 @@ fn vouching(by: &str, signature: &str) -> Value {
 /// # Errors
 ///
 /// A file the editor does not edit, or one with a recovery key.
-fn with_block(source: &str, record: &Recovery, by: &str, signature: &str) -> Result<String> {
+fn with_block(source: &str, record: &Recovery, by: &str, signature: &str) -> Result<String, Error> {
     let mut document = document(source)?;
     document.apply(&Operation::Insert {
         path: At::root(),
@@ -593,7 +596,7 @@ pub(crate) fn vouched_again(
     (project, read): (&Path, &atomos_config::project::Project),
     whose: &str,
     (by, key): (&str, &PrivateKey),
-) -> Result<String> {
+) -> Result<String, Error> {
     use atomos_config::schema::recovery as schema;
 
     let Some(recovery) = &read.recovery else {
@@ -654,7 +657,7 @@ fn acknowledged_in(
     index: usize,
     (by, because): (&str, &str),
     signature: &str,
-) -> Result<String> {
+) -> Result<String, Error> {
     let mut document = document(source)?;
     let used = block(&document)?.key("used").index(index);
     anyhow::ensure!(document.contains(&used), "no such use of the recovery key");
@@ -690,7 +693,7 @@ pub(crate) fn acknowledged(
     (name, because): (&str, &str),
     asking: &Asking,
     output: &Output,
-) -> Result<()> {
+) -> Result<(), Error> {
     let display = project.display().to_string();
     let before = read(project)?;
     let Some(recovery) = &before.recovery else {
@@ -773,7 +776,7 @@ fn vouched_in(
     document: &mut atomos_config::edit::Document,
     by: &str,
     signature: &str,
-) -> Result<()> {
+) -> Result<(), Error> {
     let block = block(document)?;
     put(document, &block, ("made", vouching(by, signature)), &BLOCK)
 }
@@ -784,7 +787,7 @@ fn vouched_in(
 /// # Errors
 ///
 /// A file with no recovery key.
-fn used_in(source: &str, used: &RecoveryUse, signature: &str) -> Result<String> {
+fn used_in(source: &str, used: &RecoveryUse, signature: &str) -> Result<String, Error> {
     let mut document = document(source)?;
     let block = block(&document)?;
     let item = Value::mapping(vec![
@@ -811,7 +814,7 @@ fn rotated_in(
     old: &Recovery,
     (by, new): (&str, &Recovery),
     (signature, uses, linked): (&str, usize, &str),
-) -> Result<String> {
+) -> Result<String, Error> {
     let mut document = document(source)?;
     let block = block(&document)?;
     let whose = (&block, "the project's recovery key");
@@ -860,7 +863,7 @@ mod tests {
     }
 
     /// `source` with its recovery key vouched for by `by` with `signature`.
-    fn made_in(source: &str, by: &str, signature: &str) -> anyhow::Result<String> {
+    fn made_in(source: &str, by: &str, signature: &str) -> Result<String, anyhow::Error> {
         let mut document = super::document(source)?;
         vouched_in(&mut document, by, signature)?;
         Ok(document.into_text())

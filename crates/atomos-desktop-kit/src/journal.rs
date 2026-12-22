@@ -17,7 +17,7 @@ pub fn say(priority: Priority, text: &str) {
 }
 
 /// Writes `text` to `out` as the journal's lines at `priority`.
-fn written(out: &mut impl Write, priority: Priority, text: &str) -> std::io::Result<()> {
+fn written(out: &mut impl Write, priority: Priority, text: &str) -> Result<(), std::io::Error> {
     out.write_all(lines(priority, text).as_bytes())
 }
 

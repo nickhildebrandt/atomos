@@ -281,8 +281,8 @@ impl Held {
     fn looked(
         &self,
         accepted: Option<SocketAddr>,
-        mut inode: impl FnMut(SocketAddr) -> std::io::Result<Option<u32>>,
-    ) -> std::io::Result<Vec<(SocketAddr, u32)>> {
+        mut inode: impl FnMut(SocketAddr) -> Result<Option<u32>, std::io::Error>,
+    ) -> Result<Vec<(SocketAddr, u32)>, std::io::Error> {
         let mut still = Vec::new();
         for &(peer, was) in &self.peers {
             if inode(peer)? == Some(was) {
@@ -301,7 +301,7 @@ impl Held {
     /// What a look found kept: an end whose socket was found closed is not
     /// asked again. How many sockets were open; none where the kernel could
     /// not be asked, which is kept for [`Hosted::most_open`] to say.
-    fn counted(&mut self, looked: std::io::Result<Vec<(SocketAddr, u32)>>) -> Option<usize> {
+    fn counted(&mut self, looked: Result<Vec<(SocketAddr, u32)>, std::io::Error>) -> Option<usize> {
         let counted = looked.map(|still| {
             self.peers = still;
             self.peers.len()
@@ -315,7 +315,7 @@ impl Held {
     /// not be read, which is kept for [`Hosted::most_open`] to say.
     fn held_of(
         &mut self,
-        descriptors: std::io::Result<std::collections::BTreeSet<u64>>,
+        descriptors: Result<std::collections::BTreeSet<u64>, std::io::Error>,
     ) -> Option<usize> {
         let counted = descriptors.map(|ours| {
             self.peers
@@ -327,7 +327,7 @@ impl Held {
     }
 
     /// `counted`, or why it could not be: the first such reason kept.
-    fn kept(&mut self, counted: std::io::Result<usize>) -> Option<usize> {
+    fn kept(&mut self, counted: Result<usize, std::io::Error>) -> Option<usize> {
         counted
             .map_err(|error| {
                 self.failed
@@ -365,7 +365,7 @@ impl Serving {
     /// that could not be accepted waited for by `pause`.
     fn accepting(
         &self,
-        connections: impl IntoIterator<Item = std::io::Result<TcpStream>>,
+        connections: impl IntoIterator<Item = Result<TcpStream, std::io::Error>>,
         (accepted, kept): (&AtomicUsize, &Arc<Mutex<Vec<TcpStream>>>),
         pause: impl FnMut(Duration),
     ) {
@@ -447,7 +447,7 @@ impl Serving {
         }
     }
 
-    fn requests(&self, mut connection: TcpStream) -> std::io::Result<Ending> {
+    fn requests(&self, mut connection: TcpStream) -> Result<Ending, std::io::Error> {
         let mut reader = BufReader::new(Uninterrupted::new(
             connection.try_clone()?,
             Timeout::Scenario.duration(),
@@ -574,7 +574,7 @@ impl Serving {
     }
 
     /// `answer` sent: how the connection goes on.
-    fn send(connection: &mut TcpStream, answer: Answer) -> std::io::Result<Ending> {
+    fn send(connection: &mut TcpStream, answer: Answer) -> Result<Ending, std::io::Error> {
         let Answer {
             status,
             mut body,

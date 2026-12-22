@@ -148,7 +148,7 @@ impl Pushed {
     /// # Errors
     ///
     /// What the connection said.
-    pub fn told(&self, verdict: &Verdict) -> std::io::Result<()> {
+    pub fn told(&self, verdict: &Verdict) -> Result<(), std::io::Error> {
         let mut stream = Uninterrupted::new(self.stream.try_clone()?, self.idle);
         stream.write_all(verdict.line().as_bytes())?;
         stream.flush()
@@ -156,7 +156,7 @@ impl Pushed {
 }
 
 impl Source for Pushed {
-    fn open(&self, request: &Request) -> std::io::Result<Box<dyn Read>> {
+    fn open(&self, request: &Request) -> Result<Box<dyn Read>, std::io::Error> {
         let mut stream = Uninterrupted::new(self.stream.try_clone()?, self.idle);
         writeln!(stream, "{}", request.file())?;
         stream.flush()?;
@@ -179,7 +179,7 @@ pub trait Files {
     /// # Errors
     ///
     /// What reading it said.
-    fn part(&self, part: Part) -> std::io::Result<Box<dyn Read>>;
+    fn part(&self, part: Part) -> Result<Box<dyn Read>, std::io::Error>;
 
     /// The approval of the velocity brake's naming the manifest whose
     /// SHA-256 is `statement`, where one is held (decision 0097): what the

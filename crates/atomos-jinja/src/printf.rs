@@ -555,7 +555,7 @@ fn split_exponent(text: &str) -> (&str, i32) {
 /// back as the same float, fixed for a decimal exponent from -4 to 15 with at
 /// least one digit after the point, and in the exponent form past that.
 /// Written as it is worked out, with nothing allocated but for a tie.
-pub(crate) fn float_repr(x: f64, out: &mut impl fmt::Write) -> fmt::Result {
+pub(crate) fn float_repr(x: f64, out: &mut impl fmt::Write) -> Result<(), fmt::Error> {
     if x.is_nan() {
         return out.write_str("nan");
     }

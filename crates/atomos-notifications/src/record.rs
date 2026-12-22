@@ -283,7 +283,7 @@ fn unescaped(text: &str) -> Option<String> {
 }
 
 /// `result`, its error said as the step `action` on `path`.
-fn step<T>(result: io::Result<T>, path: &Path, action: &'static str) -> Result<T, Error> {
+fn step<T>(result: Result<T, io::Error>, path: &Path, action: &'static str) -> Result<T, Error> {
     result.map_err(|source| Error::Io {
         path: path.to_owned(),
         action,

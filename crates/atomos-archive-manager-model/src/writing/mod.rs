@@ -495,7 +495,7 @@ fn put_addition(
 /// The file to add at `path`, opened without following a link and without
 /// waiting on a pipe put there since it was gathered, and still a regular
 /// file of `size` bytes.
-pub(crate) fn source_file(path: &Path, size: u64) -> std::io::Result<File> {
+pub(crate) fn source_file(path: &Path, size: u64) -> Result<File, std::io::Error> {
     use atomos_syscall::fs::{Mode, OFlags};
     let file = File::from(atomos_syscall::fs::open(
         path,
@@ -621,7 +621,7 @@ fn settle(
 
 /// Has the folder `path` is in write its entries to the disk: what a rename
 /// in it changed.
-fn synced_folder(path: &Path) -> io::Result<()> {
+fn synced_folder(path: &Path) -> Result<(), io::Error> {
     let folder = match path.parent() {
         Some(folder) if !folder.as_os_str().is_empty() => folder,
         _ => Path::new("."),

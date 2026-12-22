@@ -38,7 +38,7 @@
 
 use std::path::{Path, PathBuf};
 
-use anyhow::{Context as _, Result, anyhow};
+use anyhow::{Context as _, Error, anyhow};
 use atomos_engine::pcr_policy::PolicyKey;
 use atomos_engine::secure_boot::{Signer, Vouching};
 use atomos_image::load_option::LoadOption;
@@ -70,7 +70,7 @@ impl Enrolled {
 
     /// It, its firmware carrying `entry` where there is one: the boot entry
     /// a disk installed beside another system starts by ([`with_entry`]).
-    fn starting(mut self, entry: Option<&LoadOption>) -> Result<Self> {
+    fn starting(mut self, entry: Option<&LoadOption>) -> Result<Self, Error> {
         if let Some(entry) = entry {
             self.firmware.variables = with_entry(&self.firmware.variables, entry)?;
         }
@@ -83,7 +83,7 @@ impl Enrolled {
     /// # Errors
     ///
     /// An image the policy or the signature cannot be put in.
-    pub(crate) fn signed(&self, uki: &[u8]) -> Result<Vec<u8>> {
+    pub(crate) fn signed(&self, uki: &[u8]) -> Result<Vec<u8>, Error> {
         let given = atomos_engine::deliver::with_policy(uki, &self.policy)
             .context("giving the image the test made the run's own PCR policy")?;
         (self.signer.sign(given)).context("signing the image the test made with the run's own key")
@@ -99,7 +99,7 @@ impl Enrolled {
 ///
 /// A store that cannot be read, has a boot order that is no list of
 /// numbers, every number taken, or no room.
-pub(super) fn with_entry(variables: &[u8], entry: &LoadOption) -> Result<Vec<u8>> {
+pub(super) fn with_entry(variables: &[u8], entry: &LoadOption) -> Result<Vec<u8>, Error> {
     use atomos_image::boot_order;
     use atomos_qemu::variables::{BOOT, GLOBAL_VARIABLE, State};
     let mut store =
@@ -138,7 +138,7 @@ pub(super) fn with_entry(variables: &[u8], entry: &LoadOption) -> Result<Vec<u8>
 /// No keys directory named, or no db certificate in it; one that is no
 /// certificate of a key firmware verifies; a run's key OpenSSL could not
 /// make; or Debian's empty store that cannot be read or enrolled.
-pub(crate) fn enrolled(keys: Option<&Path>, display: &str) -> Result<Enrolled> {
+pub(crate) fn enrolled(keys: Option<&Path>, display: &str) -> Result<Enrolled, Error> {
     use crate::material::SECURE_BOOT_CERTIFICATE;
     let keys = keys.ok_or_else(|| {
         anyhow!(
@@ -193,7 +193,7 @@ pub(super) fn told(
     keys: Option<&PathBuf>,
     (display, carried): (&str, &Carried),
     output: &Output,
-) -> Result<Enrolled> {
+) -> Result<Enrolled, Error> {
     let enrolled = enrolled(keys.map(PathBuf::as_path), display)?
         .starting(carried.image.entry.as_ref())
         .context(format!("{display}: the firmware it starts in"))?;

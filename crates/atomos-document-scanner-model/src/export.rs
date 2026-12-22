@@ -103,7 +103,7 @@ pub trait JpegEncoder {
     /// # Errors
     ///
     /// Where the encoder fails.
-    fn encode(&self, pixels: &Pixels, quality: u8, resolution: u32) -> io::Result<Vec<u8>>;
+    fn encode(&self, pixels: &Pixels, quality: u8, resolution: u32) -> Result<Vec<u8>, io::Error>;
 }
 
 /// When a document was made, as its PDF says it.
@@ -248,7 +248,7 @@ fn encoding(number: usize) -> impl Fn(io::Error) -> Error + Copy {
 }
 
 /// `pixels` as a PNG that says `resolution`.
-fn png(pixels: &Pixels, resolution: u32) -> io::Result<Vec<u8>> {
+fn png(pixels: &Pixels, resolution: u32) -> Result<Vec<u8>, io::Error> {
     let mut bytes = Vec::new();
     let mut encoder = png::Encoder::new(&mut bytes, pixels.width, pixels.height);
     encoder.set_color(match pixels.colour {

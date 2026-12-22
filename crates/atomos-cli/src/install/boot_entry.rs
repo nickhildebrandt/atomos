@@ -32,7 +32,7 @@
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 
-use anyhow::{Context as _, Result};
+use anyhow::{Context as _, Error};
 use atomos_image::boot_order;
 use atomos_image::gpt::Guid;
 use atomos_image::load_option::{self, LoadOption};
@@ -66,7 +66,11 @@ impl<'a> Efivars<'a> {
     /// # Errors
     ///
     /// As [`Self::all_first`].
-    pub(super) fn first(&self, option: &LoadOption, (esp, loader): (Guid, &str)) -> Result<u16> {
+    pub(super) fn first(
+        &self,
+        option: &LoadOption,
+        (esp, loader): (Guid, &str),
+    ) -> Result<u16, Error> {
         let number = self.entry(option, (esp, loader))?;
         self.ordered(&[number])?;
         Ok(number)
@@ -89,18 +93,18 @@ impl<'a> Efivars<'a> {
         &self,
         options: &[(LoadOption, Guid)],
         loader: &str,
-    ) -> Result<Vec<u16>> {
+    ) -> Result<Vec<u16>, Error> {
         let numbers = options
             .iter()
             .map(|(option, esp)| self.entry(option, (*esp, loader)))
-            .collect::<Result<Vec<u16>>>()?;
+            .collect::<Result<Vec<u16>, Error>>()?;
         self.ordered(&numbers)?;
         Ok(numbers)
     }
 
     /// `option` written as atomos's entry of `loader` on `esp`, where it
     /// differs: its number.
-    fn entry(&self, option: &LoadOption, (esp, loader): (Guid, &str)) -> Result<u16> {
+    fn entry(&self, option: &LoadOption, (esp, loader): (Guid, &str)) -> Result<u16, Error> {
         let entries = self.entries()?;
         let taken: Vec<u16> = entries.iter().map(|(number, _)| *number).collect();
         let number = entries
@@ -132,7 +136,7 @@ impl<'a> Efivars<'a> {
 
     /// The boot order with `numbers` first, in their order, written where
     /// it changes.
-    fn ordered(&self, numbers: &[u16]) -> Result<()> {
+    fn ordered(&self, numbers: &[u16]) -> Result<(), Error> {
         let order = match self.global(boot_order::VARIABLE)? {
             Some(held) => boot_order::read(&held).with_context(|| {
                 format!(
@@ -178,7 +182,7 @@ impl<'a> Efivars<'a> {
     }
 
     /// Every boot entry, by its number, with its value, the lowest first.
-    pub(super) fn entries(&self) -> Result<Vec<(u16, Vec<u8>)>> {
+    pub(super) fn entries(&self) -> Result<Vec<(u16, Vec<u8>)>, Error> {
         let suffix = format!("-{}", boot_order::VENDOR);
         let mut entries = Vec::new();
         let listed: Vec<std::fs::DirEntry> = std::fs::read_dir(self.at)
@@ -212,7 +216,10 @@ impl<'a> Efivars<'a> {
     /// # Errors
     ///
     /// The firmware's variables that cannot be read.
-    pub(super) fn named_by_the_firmware(&self, disk: &[load_option::Node]) -> Result<Option<u16>> {
+    pub(super) fn named_by_the_firmware(
+        &self,
+        disk: &[load_option::Node],
+    ) -> Result<Option<u16>, Error> {
         Ok(self.entries()?.into_iter().find_map(|(number, value)| {
             load_option::read(&value)
                 .is_ok_and(|entry| {
@@ -234,20 +241,20 @@ impl<'a> Efivars<'a> {
 
     /// The value of the variable `name` of `vendor`, past its attributes:
     /// nothing where there is no such variable.
-    pub(super) fn value(&self, name: &str, vendor: &str) -> Result<Option<Vec<u8>>> {
+    pub(super) fn value(&self, name: &str, vendor: &str) -> Result<Option<Vec<u8>>, Error> {
         Ok(held(&self.file(name, vendor))?
             .map(|mut held| held.split_off(ATTRIBUTES.min(held.len()))))
     }
 
     /// The value of `EFI_GLOBAL_VARIABLE`'s variable `name`, as
     /// [`Self::value`].
-    pub(super) fn global(&self, name: &str) -> Result<Option<Vec<u8>>> {
+    pub(super) fn global(&self, name: &str) -> Result<Option<Vec<u8>>, Error> {
         self.value(name, boot_order::VENDOR)
     }
 
     /// `value` written as the variable `name`, under the attributes of a
     /// boot entry and the boot order, what it held before kept.
-    fn stored(&self, name: &str, value: &[u8]) -> Result<()> {
+    fn stored(&self, name: &str, value: &[u8]) -> Result<(), Error> {
         let file = self.file(name, boot_order::VENDOR);
         let before = held(&file)?;
         self.kept.borrow_mut().push((file.clone(), before));
@@ -259,7 +266,7 @@ impl<'a> Efivars<'a> {
 
 /// What the variable's file at `file` holds, its attributes and value:
 /// nothing where there is no such file.
-fn held(file: &Path) -> Result<Option<Vec<u8>>> {
+fn held(file: &Path) -> Result<Option<Vec<u8>>, Error> {
     match std::fs::read(file) {
         Ok(held) => Ok(Some(held)),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
@@ -270,7 +277,7 @@ fn held(file: &Path) -> Result<Option<Vec<u8>>> {
 /// `whole`, a variable's attributes and value, written to its file at
 /// `file`: at once, as efivarfs hands what one write gives it to the
 /// firmware whole, and takes all of it or nothing.
-fn written(file: &Path, whole: &[u8]) -> Result<()> {
+fn written(file: &Path, whole: &[u8]) -> Result<(), Error> {
     use std::io::Write as _;
     use std::os::unix::fs::OpenOptionsExt as _;
     std::fs::OpenOptions::new()

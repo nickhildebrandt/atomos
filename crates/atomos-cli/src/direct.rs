@@ -39,7 +39,7 @@ use std::fs::File;
 use std::os::unix::fs::FileExt;
 use std::path::Path;
 
-use anyhow::{Context as _, Result};
+use anyhow::{Context as _, Error};
 use atomos_init::esp::medium::Medium;
 use atomos_syscall::fs::{AtFlags, OFlags, StatxFlags};
 
@@ -66,7 +66,7 @@ impl Alignment {
     /// `statx` says with `STATX_DIOALIGN`, and for a block device of a
     /// kernel that does not say it -- before Linux 6.1 -- the block
     /// layer's own rule ([`Self::of_a_block_device`]).
-    fn said_for(file: &File) -> Result<Option<Self>> {
+    fn said_for(file: &File) -> Result<Option<Self>, Error> {
         let found = atomos_syscall::fs::statx(
             file,
             "",
@@ -96,7 +96,7 @@ impl Alignment {
     fn of_a_block_device(
         mode: u16,
         block: impl FnOnce() -> Result<u32, atomos_syscall_process::Errno>,
-    ) -> Result<Option<Self>> {
+    ) -> Result<Option<Self>, Error> {
         if atomos_syscall::fs::FileType::from_raw_mode(u32::from(mode))
             != atomos_syscall::fs::FileType::BlockDevice
         {
@@ -145,7 +145,7 @@ impl Alignment {
 }
 
 /// How `file` is opened, as the kernel says.
-fn opened_as(file: &File) -> Result<OFlags> {
+fn opened_as(file: &File) -> Result<OFlags, Error> {
     atomos_syscall::fs::fcntl_getfl(file)
         .context("asking the kernel how the file is opened (fcntl, F_GETFL)")
 }
@@ -159,7 +159,7 @@ fn opened_as(file: &File) -> Result<OFlags> {
 ///
 /// Where the kernel refuses to say how `file` is opened or aligned, or to
 /// change how it is opened: each named by its call.
-pub(crate) fn past_the_cache(file: &File) -> Result<Option<Alignment>> {
+pub(crate) fn past_the_cache(file: &File) -> Result<Option<Alignment>, Error> {
     let flags = opened_as(file)?;
     match atomos_syscall::fs::fcntl_setfl(file, flags | OFlags::DIRECT) {
         Err(atomos_syscall_process::Errno::INVAL) => return Ok(None),
@@ -187,7 +187,11 @@ pub(crate) fn past_the_cache(file: &File) -> Result<Option<Alignment>> {
 /// Where the kernel refuses to say how the device is opened or aligned, or
 /// takes no I/O past its cache on it -- refused rather than read or written
 /// through it.
-pub(crate) fn device_past_the_cache(file: &File, device: bool, at: &Path) -> Result<Alignment> {
+pub(crate) fn device_past_the_cache(
+    file: &File,
+    device: bool,
+    at: &Path,
+) -> Result<Alignment, Error> {
     if !device {
         return Ok(Alignment::CACHED);
     }
@@ -223,33 +227,33 @@ pub(crate) trait Positioned {
     /// # Errors
     ///
     /// Where the read fails or ends short.
-    fn read_exact_at(&self, bytes: &mut [u8], at: u64) -> std::io::Result<()>;
+    fn read_exact_at(&self, bytes: &mut [u8], at: u64) -> Result<(), std::io::Error>;
 
     /// `bytes` written whole at `at`.
     ///
     /// # Errors
     ///
     /// Where the write fails.
-    fn write_all_at(&self, bytes: &[u8], at: u64) -> std::io::Result<()>;
+    fn write_all_at(&self, bytes: &[u8], at: u64) -> Result<(), std::io::Error>;
 
     /// What was written, on the disk.
     ///
     /// # Errors
     ///
     /// Where the disk does not take it.
-    fn sync_data(&self) -> std::io::Result<()>;
+    fn sync_data(&self) -> Result<(), std::io::Error>;
 }
 
 impl Positioned for File {
-    fn read_exact_at(&self, bytes: &mut [u8], at: u64) -> std::io::Result<()> {
+    fn read_exact_at(&self, bytes: &mut [u8], at: u64) -> Result<(), std::io::Error> {
         FileExt::read_exact_at(self, bytes, at)
     }
 
-    fn write_all_at(&self, bytes: &[u8], at: u64) -> std::io::Result<()> {
+    fn write_all_at(&self, bytes: &[u8], at: u64) -> Result<(), std::io::Error> {
         FileExt::write_all_at(self, bytes, at)
     }
 
-    fn sync_data(&self) -> std::io::Result<()> {
+    fn sync_data(&self) -> Result<(), std::io::Error> {
         File::sync_data(self)
     }
 }
@@ -298,7 +302,7 @@ fn overlap(at: u64, length: usize, (from, stretch): (u64, u64)) -> (usize, usize
 }
 
 impl<F: Positioned> Medium for Direct<'_, F> {
-    fn load(&self, bytes: &mut [u8], at: u64) -> std::io::Result<()> {
+    fn load(&self, bytes: &mut [u8], at: u64) -> Result<(), std::io::Error> {
         for span in spans(at, bytes.len(), self.alignment.offset) {
             let length = usize::try_from(span.1).unwrap_or(usize::MAX);
             let (mut storage, start) = aligned(length, self.alignment.memory);
@@ -310,7 +314,7 @@ impl<F: Positioned> Medium for Direct<'_, F> {
         Ok(())
     }
 
-    fn store(&self, bytes: &[u8], at: u64) -> std::io::Result<()> {
+    fn store(&self, bytes: &[u8], at: u64) -> Result<(), std::io::Error> {
         for span in spans(at, bytes.len(), self.alignment.offset) {
             let length = usize::try_from(span.1).unwrap_or(usize::MAX);
             let (mut storage, start) = aligned(length, self.alignment.memory);
@@ -326,7 +330,7 @@ impl<F: Positioned> Medium for Direct<'_, F> {
         Ok(())
     }
 
-    fn settled(&self) -> std::io::Result<()> {
+    fn settled(&self) -> Result<(), std::io::Error> {
         self.file.sync_data()
     }
 }

@@ -257,7 +257,7 @@ impl Found {
     ///
     /// One look, failing as one: whatever about a source cannot be looked at,
     /// it is not there for the build either.
-    fn at(base: &Path, resolved: &Path) -> std::io::Result<Self> {
+    fn at(base: &Path, resolved: &Path) -> Result<Self, std::io::Error> {
         let metadata = std::fs::metadata(resolved)?;
         let (copied, place) = if metadata.is_dir() {
             (metadata.clone(), std::fs::canonicalize(resolved)?)

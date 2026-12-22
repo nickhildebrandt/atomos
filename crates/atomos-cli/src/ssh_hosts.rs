@@ -33,7 +33,7 @@
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
-use anyhow::{Context as _, Result};
+use anyhow::{Context as _, Error};
 use atomos_config::edit::{Operation, Path as At, Replacement, Value};
 use atomos_config::schema::Config;
 use atomos_config::warnings::Warning;
@@ -62,7 +62,7 @@ const DAY: u64 = 24 * 60 * 60;
 /// # Errors
 ///
 /// A file there that cannot be read, or that is no Ed25519 key.
-fn public_in(keys: &[&Path], file: &str) -> Result<Option<PublicKey>> {
+fn public_in(keys: &[&Path], file: &str) -> Result<Option<PublicKey>, Error> {
     for keys in keys {
         let path = keys.join(file);
         match std::fs::read_to_string(&path) {
@@ -124,7 +124,7 @@ fn due(certificate: &HostCertificate, config: &Config, now: u64) -> bool {
 /// # Errors
 ///
 /// A file there that cannot be read.
-fn kept(config: &Config, machine_keys: &Path, now: u64) -> Result<Option<HostCertificate>> {
+fn kept(config: &Config, machine_keys: &Path, now: u64) -> Result<Option<HostCertificate>, Error> {
     if config.ssh_hosts.authority.is_none() {
         return Ok(None);
     }
@@ -168,7 +168,7 @@ pub(crate) fn bound(
     config: &mut Config,
     keys: &[&Path],
     machine_keys: &Path,
-) -> Result<Vec<Warning>> {
+) -> Result<Vec<Warning>, Error> {
     let named = !config.ssh_hosts.patterns.is_empty();
     let authority = public_in(keys, SSH_HOST_AUTHORITY_FILE)?.filter(|_| named);
     let previous = match &authority {
@@ -213,7 +213,7 @@ fn wanted(
 fn authority_of(
     vault: &atomos_vault::project::Vault,
     trusted: Option<&PublicKey>,
-) -> Result<HostAuthority> {
+) -> Result<HostAuthority, Error> {
     let entry = vault.get(atomos_vault::ssh::ENTRY).with_context(|| {
         format!(
             "the project's vault holds no {}, which its build makes: build a machine SSH \
@@ -272,7 +272,7 @@ pub(crate) fn issued(
     config: &mut Config,
     machine_keys: &Path,
     (route, asking): (&Route, &crate::vault::Asking),
-) -> Result<Vec<Warning>> {
+) -> Result<Vec<Warning>, Error> {
     let at = now();
     let kept = kept(config, machine_keys, at)?;
     let Some((key, principals, id)) = wanted(config, kept.as_ref(), at) else {
@@ -317,7 +317,7 @@ pub(crate) fn issued(
 /// # Errors
 ///
 /// A file that cannot be read, or what is given no Ed25519 host key.
-fn given_key(key: &str) -> Result<PublicKey> {
+fn given_key(key: &str) -> Result<PublicKey, Error> {
     let path = Path::new(key);
     let line = if !key.starts_with("ssh-") && path.is_file() {
         std::fs::read_to_string(path).with_context(|| format!("reading {key}"))?
@@ -333,7 +333,7 @@ fn given_key(key: &str) -> Result<PublicKey> {
 /// # Errors
 ///
 /// A changed file that does not read, or that cannot be written.
-fn written(project: &Path, source: &str, changed: &str) -> Result<()> {
+fn written(project: &Path, source: &str, changed: &str) -> Result<(), Error> {
     let display = project.display().to_string();
     let (_, rendered) = crate::reading::resolved(project, &display, changed)?;
     atomos_config::project::read(&display, &rendered)?;
@@ -348,7 +348,7 @@ fn written(project: &Path, source: &str, changed: &str) -> Result<()> {
 
 /// The entry of `machine` in `host_keys` taken out of `document`, and the
 /// list with it where it was the last.
-fn without_entry(document: &mut atomos_config::edit::Document, machine: &str) -> Result<()> {
+fn without_entry(document: &mut atomos_config::edit::Document, machine: &str) -> Result<(), Error> {
     let list = At::root().key("host_keys");
     let entry = list.clone().item("machine", machine);
     if !document.contains(&entry) {
@@ -378,7 +378,7 @@ pub(crate) fn admit(
     machine: &str,
     (key, fingerprint): (&str, &str),
     output: &Output,
-) -> Result<()> {
+) -> Result<(), Error> {
     let key = given_key(key)?;
     anyhow::ensure!(
         key.fingerprint() == fingerprint,
@@ -454,7 +454,7 @@ pub(crate) fn admit(
 /// # Errors
 ///
 /// A machine with no key recorded, or a file that cannot be written.
-pub(crate) fn revoke(project: &Path, machine: &str, output: &Output) -> Result<()> {
+pub(crate) fn revoke(project: &Path, machine: &str, output: &Output) -> Result<(), Error> {
     let read = crate::admin::read(project)?;
     let key = read.recorded_ssh_host_key(machine).with_context(|| {
         format!(
@@ -563,7 +563,7 @@ fn overlapping(before: &str, name: &str, patterns: &[String]) -> Option<(String,
 /// # Errors
 ///
 /// That project, its patterns and the name, named.
-fn alone(known: &Path, before: &str, name: &str, patterns: &[String]) -> Result<()> {
+fn alone(known: &Path, before: &str, name: &str, patterns: &[String]) -> Result<(), Error> {
     if let Some((other, theirs, taken)) = overlapping(before, name, patterns) {
         anyhow::bail!(
             "{} trusts the SSH host authority of the project {other} for {theirs}, and {name}'s \
@@ -613,7 +613,7 @@ fn included(before: &str, name: &str, settings: &Path) -> String {
 /// # Errors
 ///
 /// A file there that cannot be read.
-fn read_if_there(path: &Path) -> Result<Option<String>> {
+fn read_if_there(path: &Path) -> Result<Option<String>, Error> {
     match std::fs::read_to_string(path) {
         Ok(text) => Ok(Some(text)),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
@@ -633,7 +633,11 @@ fn read_if_there(path: &Path) -> Result<Option<String>> {
 /// A project whose authority no build has made yet, a directory whose path
 /// a client's settings cannot name, no home to find `~/.ssh` in, or a file
 /// that cannot be read or written.
-pub(crate) fn trust(project: &Path, directory: Option<&Path>, output: &Output) -> Result<()> {
+pub(crate) fn trust(
+    project: &Path,
+    directory: Option<&Path>,
+    output: &Output,
+) -> Result<(), Error> {
     let read = crate::admin::read(project)?;
     let keys = crate::material::beside(project);
     let authority = public_in(&[&keys], SSH_HOST_AUTHORITY_FILE)?.with_context(|| {
@@ -739,7 +743,7 @@ pub(crate) fn trust(project: &Path, directory: Option<&Path>, output: &Output) -
 ///
 /// An empty name; no home, or one that is not absolute, where none is
 /// named; a directory that cannot be made.
-fn ssh_directory(named: Option<&Path>, home: Option<std::ffi::OsString>) -> Result<PathBuf> {
+fn ssh_directory(named: Option<&Path>, home: Option<std::ffi::OsString>) -> Result<PathBuf, Error> {
     let directory = match named {
         Some(named) => std::path::absolute(named).context("an SSH directory named by nothing")?,
         None => home
@@ -761,7 +765,7 @@ fn ssh_directory(named: Option<&Path>, home: Option<std::ffi::OsString>) -> Resu
 /// # Errors
 ///
 /// A file that cannot be read, written or taken out.
-pub(crate) fn replacing(project: &Path, at_once: bool) -> Result<()> {
+pub(crate) fn replacing(project: &Path, at_once: bool) -> Result<(), Error> {
     let keys = crate::material::beside(project);
     let previous = keys.join(SSH_HOST_AUTHORITY_PREVIOUS_FILE);
     let current = read_if_there(&keys.join(SSH_HOST_AUTHORITY_FILE))?.filter(|_| !at_once);
@@ -779,7 +783,7 @@ pub(crate) fn replacing(project: &Path, at_once: bool) -> Result<()> {
 ///
 /// No transition, a machine that still carries a certificate of the
 /// authority replaced, or a file that cannot be read or taken out.
-pub(crate) fn retire(project: &Path, output: &Output) -> Result<()> {
+pub(crate) fn retire(project: &Path, output: &Output) -> Result<(), Error> {
     let read = crate::admin::read(project)?;
     let keys = crate::material::beside(project);
     let previous = public_in(&[&keys], SSH_HOST_AUTHORITY_PREVIOUS_FILE)?.with_context(|| {

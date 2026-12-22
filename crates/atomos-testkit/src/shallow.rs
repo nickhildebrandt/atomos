@@ -68,12 +68,12 @@ pub const ROOM: usize = 32;
     reason = "the shallow directory is the system's temporary directory's, by the rule that \
               names it (§5d rule 31)"
 )]
-pub fn directory(topic: &str) -> std::io::Result<tempfile::TempDir> {
+pub fn directory(topic: &str) -> Result<tempfile::TempDir, std::io::Error> {
     directory_in(&tempfile::env::temp_dir(), topic)
 }
 
 /// [`directory`], in `base`.
-fn directory_in(base: &Path, topic: &str) -> std::io::Result<tempfile::TempDir> {
+fn directory_in(base: &Path, topic: &str) -> Result<tempfile::TempDir, std::io::Error> {
     assert!(
         !topic.is_empty() && !topic.contains('/'),
         "a shallow directory's topic is a word of a file's name, and {topic:?} is not"

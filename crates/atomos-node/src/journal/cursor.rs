@@ -112,7 +112,7 @@ impl Cursor {
     /// # Errors
     ///
     /// Where it cannot be written, synced or renamed.
-    pub fn keep(&self, path: &Path) -> std::io::Result<()> {
+    pub fn keep(&self, path: &Path) -> Result<(), std::io::Error> {
         let beside = path.with_extension("new");
         let mut file = std::fs::File::create(&beside)?;
         file.write_all(self.written().as_bytes())?;

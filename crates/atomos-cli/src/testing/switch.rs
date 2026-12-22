@@ -231,7 +231,7 @@ impl Switch {
         name: &str,
         ports: &[Port],
         conditions: Arc<Conditions>,
-    ) -> std::io::Result<Self> {
+    ) -> Result<Self, std::io::Error> {
         let directory = Directory::open(at)?;
         let address = |socket: &Path| directory.address(socket).map_err(std::io::Error::from);
         let mut sockets = Vec::with_capacity(ports.len());

@@ -608,7 +608,7 @@ fn durable(
     name: &str,
     contents: &[u8],
     directories: &[&Path],
-) -> std::io::Result<()> {
+) -> Result<(), std::io::Error> {
     let path = directory.join(name);
     let mut file = std::fs::OpenOptions::new()
         .write(true)
@@ -623,14 +623,14 @@ fn durable(
 /// where it was not written whole and put on the medium with its
 /// directories, so that no entry is left that the record says was not
 /// armed.
-fn whole_or_none(path: &Path, wrote: std::io::Result<()>) -> std::io::Result<()> {
+fn whole_or_none(path: &Path, wrote: Result<(), std::io::Error>) -> Result<(), std::io::Error> {
     wrote.inspect_err(|_| {
         let _taken_away = std::fs::remove_file(path);
     })
 }
 
 /// Each of `directories` put on the medium.
-fn synced(directories: &[&Path]) -> std::io::Result<()> {
+fn synced(directories: &[&Path]) -> Result<(), std::io::Error> {
     directories
         .iter()
         .try_for_each(|directory| std::fs::File::open(directory)?.sync_all())
@@ -638,7 +638,7 @@ fn synced(directories: &[&Path]) -> std::io::Result<()> {
 
 /// The file `name` of `directory` taken away, and the directory put on the
 /// medium.
-fn taken_away(directory: &Path, name: &str) -> std::io::Result<()> {
+fn taken_away(directory: &Path, name: &str) -> Result<(), std::io::Error> {
     std::fs::remove_file(directory.join(name))?;
     synced(&[directory])
 }

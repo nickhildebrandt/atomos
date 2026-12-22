@@ -36,7 +36,7 @@ impl<R: Read> Hashing<R> {
     }
 
     /// The digest and the size of everything it reads, read to its end.
-    fn finished(mut self) -> std::io::Result<(String, u64)> {
+    fn finished(mut self) -> Result<(String, u64), std::io::Error> {
         std::io::copy(&mut self, &mut std::io::sink())?;
         Ok(self.digest.finish())
     }
@@ -65,7 +65,7 @@ fn unkept(kept: &Kept) -> Error {
 }
 
 /// Whether what was read is `kept`'s document: its digest and its size.
-fn held(read: std::io::Result<(String, u64)>, kept: &Kept) -> bool {
+fn held(read: Result<(String, u64), std::io::Error>, kept: &Kept) -> bool {
     read.is_ok_and(|(sha256, size)| sha256 == kept.sha256 && size == kept.size)
 }
 

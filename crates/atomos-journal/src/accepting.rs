@@ -93,7 +93,7 @@ impl Backoff {
 /// come: one that could not be accepted waited for by `pause`, as
 /// [`Backoff`] has it, and said by `say`.
 pub fn serve<S>(
-    connections: impl IntoIterator<Item = std::io::Result<S>>,
+    connections: impl IntoIterator<Item = Result<S, std::io::Error>>,
     socket: &str,
     mut answer: impl FnMut(S),
     mut pause: impl FnMut(Duration),

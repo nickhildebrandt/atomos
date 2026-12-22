@@ -36,7 +36,7 @@ pub trait Source {
     /// # Errors
     ///
     /// What the way to it said.
-    fn open(&self, request: &Request) -> std::io::Result<Box<dyn Read>>;
+    fn open(&self, request: &Request) -> Result<Box<dyn Read>, std::io::Error>;
 }
 
 /// The fetcher, behind the socket at a path.
@@ -61,7 +61,7 @@ impl Fetcher {
 }
 
 impl Source for Fetcher {
-    fn open(&self, request: &Request) -> std::io::Result<Box<dyn Read>> {
+    fn open(&self, request: &Request) -> Result<Box<dyn Read>, std::io::Error> {
         let mut stream = Uninterrupted::new(UnixStream::connect(&self.socket)?, self.idle);
         writeln!(stream, "{}", request.file())?;
         stream.get_ref().shutdown(std::net::Shutdown::Write)?;
@@ -92,7 +92,7 @@ impl<W: Write> Handing<W> {
     /// # Errors
     ///
     /// What `out` said.
-    pub fn finished(mut self) -> std::io::Result<()> {
+    pub fn finished(mut self) -> Result<(), std::io::Error> {
         self.out.write_all(&0u32.to_be_bytes())?;
         self.out.flush()
     }
@@ -181,7 +181,11 @@ impl<R: Read> Read for Handed<R> {
 ///
 /// What the source said, and [`std::io::ErrorKind::InvalidData`] for more
 /// than `largest`.
-pub fn bounded(source: &dyn Source, request: &Request, largest: u64) -> std::io::Result<Vec<u8>> {
+pub fn bounded(
+    source: &dyn Source,
+    request: &Request,
+    largest: u64,
+) -> Result<Vec<u8>, std::io::Error> {
     let mut read = Vec::new();
     source
         .open(request)?

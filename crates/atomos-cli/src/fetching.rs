@@ -21,7 +21,7 @@
 use std::ffi::OsString;
 use std::sync::OnceLock;
 
-use anyhow::{Result, anyhow};
+use anyhow::{Error, anyhow};
 use atomos_https::Proxy;
 use atomos_oci::fetch::{Fetcher, Scheduler, Settings, Totals};
 
@@ -35,7 +35,7 @@ static SHARED: OnceLock<Scheduler> = OnceLock::new();
 ///
 /// A proxy variable that names no proxy, or a `no_proxy` entry that names
 /// no host, address or network, naming the variable.
-pub(crate) fn shared() -> Result<Fetcher> {
+pub(crate) fn shared() -> Result<Fetcher, Error> {
     if let Some(scheduler) = SHARED.get() {
         return Ok(scheduler.fetcher());
     }
@@ -45,9 +45,9 @@ pub(crate) fn shared() -> Result<Fetcher> {
 
 /// What a build fetches with, with the proxies the variables `variable`
 /// reads name, each sparing the hosts `no_proxy` names.
-fn settings_from(variable: impl Fn(&str) -> Option<OsString>) -> Result<Settings> {
+fn settings_from(variable: impl Fn(&str) -> Option<OsString>) -> Result<Settings, Error> {
     let exempt = first_named(&variable, &["no_proxy", "NO_PROXY"]);
-    let proxy = |names: &[&str]| -> Result<Option<Proxy>> {
+    let proxy = |names: &[&str]| -> Result<Option<Proxy>, Error> {
         let Some((name, text)) = first_named(&variable, names) else {
             return Ok(None);
         };

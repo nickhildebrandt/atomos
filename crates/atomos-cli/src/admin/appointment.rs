@@ -13,7 +13,7 @@
 
 use std::path::Path;
 
-use anyhow::{Context as _, Result};
+use anyhow::{Context as _, Error};
 use atomos_config::edit::Value;
 use atomos_output::{Output, Summary};
 use atomos_vault::administrator::rights::{Grant, Grants, Right, Scope};
@@ -36,7 +36,7 @@ const APPOINTING: Undoing = Undoing {
 ///
 /// A right the catalogue lacks, a scope of another kind, or one naming
 /// nothing.
-pub(crate) fn granted(spec: &str) -> Result<Grant> {
+pub(crate) fn granted(spec: &str) -> Result<Grant, Error> {
     let (word, scope) = spec.split_once(':').unwrap_or((spec, ""));
     let right = Right::read(word).with_context(|| {
         format!(
@@ -72,7 +72,7 @@ pub(crate) fn granted(spec: &str) -> Result<Grant> {
 /// # Errors
 ///
 /// None given, one that names nothing, or grants the catalogue refuses.
-pub(crate) fn grants(specs: &[String]) -> Result<Grants> {
+pub(crate) fn grants(specs: &[String]) -> Result<Grants, Error> {
     anyhow::ensure!(
         !specs.is_empty(),
         "an administrator holds a right or more: name each with --right -- `--right full` for \
@@ -81,7 +81,7 @@ pub(crate) fn grants(specs: &[String]) -> Result<Grants> {
     let grants = specs
         .iter()
         .map(|spec| granted(spec))
-        .collect::<Result<Vec<_>>>()?;
+        .collect::<Result<Vec<_>, Error>>()?;
     Ok(Grants::new(grants)?)
 }
 
@@ -159,7 +159,7 @@ pub(crate) fn rights(
     (specs, external): (&[String], Option<bool>),
     asking: &Asking,
     output: &Output,
-) -> Result<()> {
+) -> Result<(), Error> {
     let display = project.display().to_string();
     let before = read(project)?;
     let entry = before
@@ -252,7 +252,7 @@ pub(crate) fn rights(
 /// # Errors
 ///
 /// Every administrator they admitted, themselves included, said.
-fn losing_full(read: &atomos_config::project::Project, name: &str) -> Result<()> {
+fn losing_full(read: &atomos_config::project::Project, name: &str) -> Result<(), Error> {
     let admitted: Vec<&str> = read
         .administrators
         .iter()

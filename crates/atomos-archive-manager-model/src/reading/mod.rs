@@ -316,7 +316,7 @@ fn identified(path: &Path, file: &mut File) -> Result<Format, Error> {
 }
 
 /// The first block of a stream, or all of it where it is shorter.
-fn first_block(mut reader: impl Read) -> io::Result<Vec<u8>> {
+fn first_block(mut reader: impl Read) -> Result<Vec<u8>, io::Error> {
     let mut block = Vec::with_capacity(BLOCK);
     reader
         .by_ref()

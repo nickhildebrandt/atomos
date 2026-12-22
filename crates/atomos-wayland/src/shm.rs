@@ -487,7 +487,7 @@ where
 
 /// How long `file` is now, as its metadata says: asked only of a file
 /// [`memory`] took, which answers from memory.
-fn length(file: &File) -> std::io::Result<u64> {
+fn length(file: &File) -> Result<u64, std::io::Error> {
     file.metadata().map(|metadata| metadata.len())
 }
 
@@ -521,7 +521,7 @@ pub(crate) enum Unheld {
 
 /// Whether a file of `length`, as its metadata answered, holds a pool of
 /// `size` bytes; where not, why not.
-fn holds(length: std::io::Result<u64>, size: u64) -> Result<(), Unheld> {
+fn holds(length: Result<u64, std::io::Error>, size: u64) -> Result<(), Unheld> {
     match length {
         Ok(length) if length >= size => Ok(()),
         Ok(length) => Err(Unheld::Short { size, length }),

@@ -499,7 +499,9 @@ impl PageSettings {
 /// journal whole (R13.2); or, where the files could not be matched or the
 /// worker panicked, none -- the page keeps its other settings -- the
 /// journal saying why.
-fn editorconfig_answered(answer: std::thread::Result<std::io::Result<EditorconfigRead>>) -> Layer {
+fn editorconfig_answered(
+    answer: Result<Result<EditorconfigRead, std::io::Error>, Box<dyn std::any::Any + Send>>,
+) -> Layer {
     match crate::worker::joined(answer) {
         Ok(read) => {
             for unread in &read.passed_over {
@@ -622,7 +624,7 @@ pub fn preferences(preferences: &gio::Settings) -> Settings {
 ///
 /// Where the file is there but cannot be opened, asked about, or read as
 /// UTF-8.
-fn editorconfig_text(path: &std::path::Path) -> std::io::Result<Option<String>> {
+fn editorconfig_text(path: &std::path::Path) -> Result<Option<String>, std::io::Error> {
     use std::io::Read as _;
 
     use atomos_syscall::fs::{Mode, OFlags};
@@ -652,7 +654,7 @@ fn editorconfig_text(path: &std::path::Path) -> std::io::Result<Option<String>> 
 ///
 /// Where the document's path cannot be matched against its files at all
 /// (not absolute, or longer than the model takes).
-fn editorconfig_read(document: &std::path::Path) -> std::io::Result<EditorconfigRead> {
+fn editorconfig_read(document: &std::path::Path) -> Result<EditorconfigRead, std::io::Error> {
     let candidates = editorconfig::candidates(document).map_err(std::io::Error::other)?;
     let mut files: Vec<(PathBuf, editorconfig::File)> = Vec::new();
     let mut passed_over = Vec::new();

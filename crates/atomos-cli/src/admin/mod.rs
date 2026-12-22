@@ -32,7 +32,7 @@ pub(crate) mod renew;
 
 use std::path::{Path, PathBuf};
 
-use anyhow::{Context as _, Result};
+use anyhow::{Context as _, Error};
 use atomos_config::edit::{
     self, Document, Operation, Path as At, Placement, Replacement, Scalar, Value,
 };
@@ -49,7 +49,7 @@ use crate::vault::{self, Asking};
 /// # Errors
 ///
 /// A file that does not read, or a project that is not one.
-pub(crate) fn read(project: &Path) -> Result<atomos_config::project::Project> {
+pub(crate) fn read(project: &Path) -> Result<atomos_config::project::Project, Error> {
     let display = project.display().to_string();
     let source = crate::reading::hand_written(project)?;
     let (_, rendered) = crate::reading::resolved(project, &display, &source)?;
@@ -63,7 +63,7 @@ pub(crate) fn read(project: &Path) -> Result<atomos_config::project::Project> {
 /// # Errors
 ///
 /// As [`read`].
-pub(crate) fn owners(project: &Path) -> Result<Vec<Administrator>> {
+pub(crate) fn owners(project: &Path) -> Result<Vec<Administrator>, Error> {
     let read = read(project)?;
     Ok(atomos_config::schema::administrators::owners(
         &project.display().to_string(),
@@ -83,7 +83,7 @@ pub(crate) fn signing<'a>(
     administrators: &'a [Administrator],
     today: Day,
     unadmitted: impl FnOnce() -> String,
-) -> Result<(PrivateKey, &'a Administrator)> {
+) -> Result<(PrivateKey, &'a Administrator), Error> {
     let key = vault::administrator_key(asking)?;
     let public = key
         .public()
@@ -128,7 +128,10 @@ pub(crate) const RECOVERY: &str = "the recovery key";
 /// # Errors
 ///
 /// A recovery key that does not read.
-fn recipients_of(project: &Path, read: &atomos_config::project::Project) -> Result<Vec<Recipient>> {
+fn recipients_of(
+    project: &Path,
+    read: &atomos_config::project::Project,
+) -> Result<Vec<Recipient>, Error> {
     let display = project.display().to_string();
     let mut recipients: Vec<Recipient> =
         atomos_config::schema::administrators::owners(&display, &read.administrators)
@@ -150,7 +153,7 @@ fn recipients_of(project: &Path, read: &atomos_config::project::Project) -> Resu
 /// # Errors
 ///
 /// As [`read`].
-pub(crate) fn recipients(project: &Path) -> Result<Vec<Recipient>> {
+pub(crate) fn recipients(project: &Path) -> Result<Vec<Recipient>, Error> {
     recipients_of(project, &read(project)?)
 }
 
@@ -162,7 +165,7 @@ fn today() -> Day {
 /// The administrator's key, made where there is none yet -- under a
 /// passphrase asked twice -- and opened where there is one: one key for the
 /// person, whatever project they administer. Answers whether it was made.
-fn own_key(asking: &Asking) -> Result<(PrivateKey, PathBuf, bool)> {
+fn own_key(asking: &Asking) -> Result<(PrivateKey, PathBuf, bool), Error> {
     let file = vault::key_file()?;
     if file.exists() {
         return Ok((vault::administrator_key(asking)?, file, false));
@@ -194,7 +197,7 @@ fn own_key(asking: &Asking) -> Result<(PrivateKey, PathBuf, bool)> {
 /// only once the private one is there: whoever finds `<file>.pub` finds the
 /// pair, never half of one, and never the public half of a key that lost the
 /// race to another's.
-fn keep_key(file: &Path, written: &str, public: &PublicKey) -> Result<bool> {
+fn keep_key(file: &Path, written: &str, public: &PublicKey) -> Result<bool, Error> {
     use std::io::Write as _;
     use std::os::unix::fs::{DirBuilderExt as _, OpenOptionsExt as _};
 
@@ -256,7 +259,7 @@ fn init_asks(key: &Path) -> Vec<&'static str> {
 /// # Errors
 ///
 /// None given, or one that is no mail address of the plain form.
-pub(crate) fn mail_of(mail: Option<&str>) -> Result<&str> {
+pub(crate) fn mail_of(mail: Option<&str>) -> Result<&str, Error> {
     let mail = mail.context(
         "an administrator is listed with their mail address: --mail <address>, as \
          `nick@example.org` (decision 0096)",
@@ -286,7 +289,7 @@ pub(crate) fn init(
     sign_commits: bool,
     asking: &Asking,
     output: &Output,
-) -> Result<()> {
+) -> Result<(), Error> {
     let display = project.display().to_string();
     let before = read(project)?;
     anyhow::ensure!(
@@ -389,7 +392,7 @@ pub(crate) fn init(
 /// # Errors
 ///
 /// A project that does not read.
-pub(crate) fn list(project: &Path, output: &Output) -> Result<()> {
+pub(crate) fn list(project: &Path, output: &Output) -> Result<(), Error> {
     let display = project.display().to_string();
     let read = read(project)?;
     let today = today();
@@ -491,7 +494,7 @@ fn listing_written(
     project: &Path,
     (source, changed): (String, String),
     founder: Option<(&PublicKey, &PrivateKey)>,
-) -> Result<()> {
+) -> Result<(), Error> {
     readable(project, &changed)?;
     let mut files = Vec::new();
     if let Some(founder) = founder {
@@ -514,7 +517,7 @@ fn founded_vault(
     project: &Path,
     changed: &str,
     (public, key): (&PublicKey, &PrivateKey),
-) -> Result<Replacement> {
+) -> Result<Replacement, Error> {
     let path = vault::beside(project);
     let anchor = vault::anchor_for(project, changed)?;
     let mut made =
@@ -554,7 +557,7 @@ impl Granting<'_> {
     /// # Errors
     ///
     /// None named, or grants the catalogue refuses.
-    pub(crate) fn grants(&self) -> Result<Grants> {
+    pub(crate) fn grants(&self) -> Result<Grants, Error> {
         appointment::grants(self.rights)
     }
 
@@ -588,7 +591,7 @@ pub(crate) fn add(
     granting: Granting<'_>,
     asking: &Asking,
     output: &Output,
-) -> Result<()> {
+) -> Result<(), Error> {
     let rights = granting.grants()?;
     let before = read(project)?;
     let original = crate::reading::hand_written(project)?;
@@ -662,7 +665,7 @@ pub(crate) fn admittee(
     (key, fingerprints, mail): (Option<&str>, &[String], Option<&str>),
     asking: &Asking,
     output: &Output,
-) -> Result<(Administrator, String, String)> {
+) -> Result<(Administrator, String, String), Error> {
     let display = project.display().to_string();
     let listed_entry = before
         .administrators
@@ -729,7 +732,7 @@ pub(crate) fn vouched(
     fingerprints: &[String],
     asking: &Asking,
     output: &Output,
-) -> Result<()> {
+) -> Result<(), Error> {
     let said: Vec<String> = listed
         .iter()
         .map(|each| format!("{} ({})", each.name, each.key.fingerprint()))
@@ -773,7 +776,7 @@ pub(crate) fn vouched(
 pub(crate) fn confirmation(
     asked: Result<bool, atomos_tui::Error>,
     unattended: String,
-) -> Result<()> {
+) -> Result<(), Error> {
     let confirmed = asked.context(unattended)?;
     anyhow::ensure!(confirmed, "not confirmed, and nothing was changed");
     Ok(())
@@ -785,7 +788,11 @@ pub(crate) fn confirmation(
 /// vault's recipients are changed by a holder of its key alone, the file by
 /// anyone who can write to the repository -- a difference is a file changed
 /// behind the vault's back, or a vault behind the file's, and each is said.
-fn same_recipients(project: &Path, vault: &project::Vault, listed: &[Recipient]) -> Result<()> {
+fn same_recipients(
+    project: &Path,
+    vault: &project::Vault,
+    listed: &[Recipient],
+) -> Result<(), Error> {
     let recipients: Vec<&str> = vault.recipients().collect();
     let unencrypted: Vec<String> = listed
         .iter()
@@ -826,7 +833,7 @@ fn same_recipients(project: &Path, vault: &project::Vault, listed: &[Recipient])
 /// The owner whose key `own` is, of the project whose file is `project`:
 /// admitted, holding `full` -- what managing the administrators and the
 /// vault takes (decision 0096) -- and their key good today.
-pub(crate) fn acting(project: &Path, own: &PrivateKey) -> Result<Administrator> {
+pub(crate) fn acting(project: &Path, own: &PrivateKey) -> Result<Administrator, Error> {
     let public = own.public()?;
     let display = project.display().to_string();
     let read = read(project)?;
@@ -877,7 +884,7 @@ pub(crate) fn remove(
     (rotate_recovery, recovery_key_file): (bool, Option<&Path>),
     asking: &Asking,
     output: &Output,
-) -> Result<()> {
+) -> Result<(), Error> {
     let display = project.display().to_string();
     let read_before = read(project)?;
     let entries: Vec<Listing> = read_before
@@ -1017,7 +1024,7 @@ fn themselves_alone(
     entries: &[Listing],
     name: &str,
     recovery: Option<&atomos_config::schema::recovery::Recovery>,
-) -> Result<()> {
+) -> Result<(), Error> {
     let admitted = entries
         .iter()
         .any(|(_, _, by, _)| by.as_deref() == Some(name));
@@ -1046,7 +1053,7 @@ fn removed_by_themselves(
     held_the_vault: bool,
     asking: &Asking,
     output: &Output,
-) -> Result<()> {
+) -> Result<(), Error> {
     let before = read(project)?;
     let original = crate::reading::hand_written(project)?;
     let source = removed_from(&original, name)?;
@@ -1240,7 +1247,7 @@ const REMOVING: Undoing = Undoing {
 ///
 /// A file changed since it was read, or one that could not be written --
 /// each with every file as it was, or said where one could not be put back.
-pub(crate) fn applied(replacements: &[Replacement], undoing: Undoing) -> Result<()> {
+pub(crate) fn applied(replacements: &[Replacement], undoing: Undoing) -> Result<(), Error> {
     edit::replaced(replacements).map_err(|error| undone(error, undoing))
 }
 
@@ -1270,7 +1277,7 @@ pub(crate) fn together(
     (original, changed): (&str, String),
     (path, vault): (&Path, &project::Vault),
     undoing: Undoing,
-) -> Result<()> {
+) -> Result<(), Error> {
     readable(project, &changed)?;
     let sealed = vault.written().context("sealing the vault")?;
     applied(
@@ -1292,7 +1299,7 @@ pub(crate) fn together(
 /// # Errors
 ///
 /// One that is there and cannot be taken away.
-pub(crate) fn taken_away(path: &Path) -> Result<()> {
+pub(crate) fn taken_away(path: &Path) -> Result<(), Error> {
     match std::fs::remove_file(path) {
         Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
             Err(error).with_context(|| format!("taking {} away", path.display()))
@@ -1305,7 +1312,7 @@ pub(crate) fn taken_away(path: &Path) -> Result<()> {
 /// `source` -- only where it reads as a project, so that a change that would
 /// make the file one atomos refuses is never written, and only where the
 /// file says `source` still.
-fn checked_write(project: &Path, source: &str, changed: &str) -> Result<()> {
+fn checked_write(project: &Path, source: &str, changed: &str) -> Result<(), Error> {
     readable(project, changed)?;
     edit::replaced(&[Replacement {
         path: project.to_owned(),
@@ -1318,7 +1325,7 @@ fn checked_write(project: &Path, source: &str, changed: &str) -> Result<()> {
 
 /// Refused where `changed`, the project's file at `project` as it would be,
 /// does not read as a project.
-fn readable(project: &Path, changed: &str) -> Result<()> {
+fn readable(project: &Path, changed: &str) -> Result<(), Error> {
     let display = project.display().to_string();
     let (_, rendered) = crate::reading::resolved(project, &display, changed)?;
     let would_be = format!("the administrators' list as it would be; {display} was left as it was");
@@ -1343,7 +1350,7 @@ pub(crate) fn ordered(order: &[&str]) -> Placement {
 /// # Errors
 ///
 /// A file the editor does not edit.
-pub(crate) fn document(source: &str) -> Result<Document> {
+pub(crate) fn document(source: &str) -> Result<Document, Error> {
     edit::read(source).context("reading the project's file to change it")
 }
 
@@ -1352,7 +1359,7 @@ pub(crate) fn document(source: &str) -> Result<Document> {
 /// # Errors
 ///
 /// Nobody of that name listed.
-fn entry_in(document: &Document, name: &str) -> Result<At> {
+fn entry_in(document: &Document, name: &str) -> Result<At, Error> {
     let entry = At::root().key("administrators").item("name", name);
     anyhow::ensure!(
         document.contains(&entry),
@@ -1372,7 +1379,7 @@ pub(crate) fn put(
     at: &At,
     (key, value): (&str, Value),
     order: &[&str],
-) -> Result<()> {
+) -> Result<(), Error> {
     let there = at.clone().key(key);
     if document.contains(&there) {
         document.apply(&Operation::Remove { path: there })?;
@@ -1398,7 +1405,7 @@ pub(crate) fn appended(
     at: &At,
     (key, value): (&str, Value),
     order: &[&str],
-) -> Result<()> {
+) -> Result<(), Error> {
     let list = at.clone().key(key);
     if document.contains(&list) {
         document.apply(&Operation::Append { path: list, value })?;
@@ -1424,7 +1431,7 @@ pub(crate) fn set(
     (at, whose): (&At, &str),
     key: &str,
     value: Scalar,
-) -> Result<()> {
+) -> Result<(), Error> {
     let path = at.clone().key(key);
     anyhow::ensure!(document.contains(&path), "{whose} has no {key}");
     match document.apply(&Operation::Set {
@@ -1477,7 +1484,7 @@ fn listed(
     source: &str,
     (entry, mail): (&Administrator, &str),
     admitted: Option<(&str, String, &Appointment)>,
-) -> Result<String> {
+) -> Result<String, Error> {
     let mut fields = vec![
         ("name", Value::text(&entry.name)),
         ("mail", Value::text(mail)),
@@ -1511,7 +1518,7 @@ pub(crate) fn admitted_in(
     name: &str,
     (by, signature): (&str, &str),
     appointment: Option<&Appointment>,
-) -> Result<String> {
+) -> Result<String, Error> {
     let mut document = document(source)?;
     let entry = entry_in(&document, name)?;
     if let Some(appointment) = appointment {
@@ -1534,7 +1541,7 @@ pub(crate) fn admitted_in(
 }
 
 /// `source` without the entry `name`.
-fn removed_from(source: &str, name: &str) -> Result<String> {
+fn removed_from(source: &str, name: &str) -> Result<String, Error> {
     let mut document = document(source)?;
     let entry = entry_in(&document, name)?;
     document.apply(&Operation::Remove { path: entry })?;
@@ -1550,7 +1557,7 @@ fn renewed_in(
     previous: &Administrator,
     signature: &str,
     next: &Administrator,
-) -> Result<String> {
+) -> Result<String, Error> {
     let mut document = document(source)?;
     let entry = entry_in(&document, name)?;
     let whose = (&entry, format!("the entry of {name:?}"));
@@ -1585,7 +1592,7 @@ fn renewed_in(
 
 /// `source` without the `renewed` of the entry `name`: what an admission of
 /// the entry as it is now makes of the chain before it.
-fn without_renewals(source: &str, name: &str) -> Result<String> {
+fn without_renewals(source: &str, name: &str) -> Result<String, Error> {
     let mut document = document(source)?;
     let renewed = entry_in(&document, name)?.key("renewed");
     if document.contains(&renewed) {

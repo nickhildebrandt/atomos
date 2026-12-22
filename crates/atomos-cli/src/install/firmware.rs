@@ -22,7 +22,7 @@
 
 use std::path::{Path, PathBuf};
 
-use anyhow::{Context as _, Result};
+use anyhow::{Context as _, Error};
 use atomos_image::gpt::Guid;
 use atomos_image::{boot_order, load_option, signature_list};
 
@@ -83,7 +83,7 @@ pub(super) fn starts_from(
     efivars: &Efivars<'_>,
     (esp, numbers): (Guid, (u32, u32)),
     (root, devices): (Option<(u32, u32)>, &Path),
-) -> Result<Option<&'static str>> {
+) -> Result<Option<&'static str>, Error> {
     let entries = efivars.entries()?;
     let on = |value: &[u8]| load_option::read(value).is_ok_and(|option| option.on(esp));
     let current = efivars
@@ -182,7 +182,7 @@ pub(super) enum SecureBoot {
 /// in `db` -- the firmware would refuse atomos's boot loader, and start the
 /// next entry -- with the remedy; or a `db` that is no signature database,
 /// or a variable that cannot be read.
-pub(super) fn secure_boot(efivars: &Efivars<'_>, certificate: &Path) -> Result<SecureBoot> {
+pub(super) fn secure_boot(efivars: &Efivars<'_>, certificate: &Path) -> Result<SecureBoot, Error> {
     let on = efivars
         .global(SECURE_BOOT)?
         .is_some_and(|value| value.first().is_some_and(|byte| *byte != 0));

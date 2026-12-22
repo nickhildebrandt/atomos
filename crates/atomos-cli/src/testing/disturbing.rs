@@ -16,7 +16,7 @@
 use std::collections::BTreeMap;
 use std::time::Duration;
 
-use anyhow::Result;
+use anyhow::Error;
 use atomos_cli::arguments::LeftOut;
 use atomos_output::{Output, Summary};
 use atomos_provider_simulator::Concentrator;
@@ -320,7 +320,7 @@ pub(crate) fn disturbed(
     machines: &mut Machines<'_>,
     held: &Held,
     chosen: &[Disturbance],
-) -> Result<Vec<Disturbed>> {
+) -> Result<Vec<Disturbed>, Error> {
     let route = output.route(format!("Disturb {display}"));
     let steps: Vec<usize> = chosen.iter().map(|what| route.add(what.step())).collect();
     route.plan();
@@ -334,13 +334,13 @@ pub(crate) fn disturbed(
 /// The long run: `image` left to itself for [`LIVED`], and then asked every
 /// claim again -- the world keeping its clock all along, as the prober
 /// keeps the machine's time on the virtual clock (decision 0132).
-fn lived(image: &mut Running) -> Result<()> {
+fn lived(image: &mut Running) -> Result<(), Error> {
     std::thread::sleep(LIVED);
     image.tell("ask")
 }
 
 /// One disturbance, and the rounds after it.
-fn once(what: Disturbance, machines: &mut Machines<'_>, held: &Held) -> Result<Disturbed> {
+fn once(what: Disturbance, machines: &mut Machines<'_>, held: &Held) -> Result<Disturbed, Error> {
     let image = &mut *machines.image;
     let from = image.said().len();
     // Where each session is now, which one dialled again after the
@@ -469,7 +469,7 @@ fn asked_again(
     round: &str,
     prober: Option<&mut dyn Asked>,
     dialled: &[(&str, &Concentrator)],
-) -> Result<BTreeMap<String, String>> {
+) -> Result<BTreeMap<String, String>, Error> {
     let mut again = report::held(round, "TESTD ");
     again.extend(asked_across(
         prober,
@@ -490,7 +490,7 @@ fn asked_across(
     dialled: &[(&str, &Concentrator)],
     tests: &[String],
     when: &str,
-) -> Result<BTreeMap<String, String>> {
+) -> Result<BTreeMap<String, String>, Error> {
     let Some(prober) = prober else {
         return Ok(BTreeMap::new());
     };
@@ -536,7 +536,7 @@ fn degraded(
     dialled: &[(&str, &Concentrator)],
     (links, claims): (&Conditions, &str),
     held: &Held,
-) -> Result<Degraded> {
+) -> Result<Degraded, Error> {
     let (image, mut prober) = machines;
     links.impose(impairment);
     let meanwhile = asked_beside(
@@ -571,7 +571,7 @@ fn asked_beside(
     prober: Option<&mut dyn Asked>,
     (dialled, tests): (&[(&str, &Concentrator)], &[String]),
     when: &str,
-) -> Result<BTreeMap<String, String>> {
+) -> Result<BTreeMap<String, String>, Error> {
     let from = image.said().len();
     image.tell("ask")?;
     let mut held = asked_across(prober, dialled, tests, when)?;
@@ -611,7 +611,7 @@ fn judged(
 
 /// Each place the machine writes to filled and emptied by its daemon
 /// (Q-265) -- what it said since `from` saying each was, or why not.
-fn filled(image: &mut Running, from: usize) -> Result<()> {
+fn filled(image: &mut Running, from: usize) -> Result<(), Error> {
     let line = image.told("full", FILLED, |line| line.contains("TESTD full done"))?;
     let said = image.said();
     unfilled(said.get(from..).unwrap_or(&line))
@@ -619,7 +619,7 @@ fn filled(image: &mut Running, from: usize) -> Result<()> {
 
 /// Whether every place the daemon said of in `since` was filled: each it
 /// could not fill says so after a tab, which is why.
-fn unfilled(since: &str) -> Result<()> {
+fn unfilled(since: &str) -> Result<(), Error> {
     let unfilled: Vec<&str> = since
         .lines()
         .filter_map(|line| line.split_once("TESTD full ").map(|(_, after)| after))
@@ -636,7 +636,7 @@ fn unfilled(since: &str) -> Result<()> {
 
 /// What the prober serves of the world taken away, or given back: `word`
 /// is `gone` or `back`, `service` `dhcp` or `dns`.
-fn served(prober: &mut Running, word: &str, service: &str) -> Result<()> {
+fn served(prober: &mut Running, word: &str, service: &str) -> Result<(), Error> {
     let told = format!("TESTD probed {word} {service}");
     let line = prober.told(&format!("{word} {service}"), A_TEST, |line| {
         line.contains(&told)
@@ -649,7 +649,7 @@ fn served(prober: &mut Running, word: &str, service: &str) -> Result<()> {
 
 /// The access points the machine's own daemon stands for taken off the air,
 /// or put back on it.
-fn aired(image: &mut Running, on: bool) -> Result<()> {
+fn aired(image: &mut Running, on: bool) -> Result<(), Error> {
     let word = if on { "on" } else { "off" };
     let told = format!("TESTD air {word}");
     // Where the console has it, after the journal's stamp: the whole of it,
@@ -705,7 +705,7 @@ fn told_early(
     prober: Option<&mut Running>,
     dialled: &[(&str, &Concentrator)],
     before: &[Option<std::net::Ipv4Addr>],
-) -> Result<()> {
+) -> Result<(), Error> {
     let Some(prober) = prober else {
         return Ok(());
     };
@@ -734,7 +734,7 @@ fn told_early(
 /// provider's are, and the world asks the machine there. A session that is
 /// not up is waited for; one that does not come up is left as it was, and
 /// what the world asks of the machine there fails.
-fn told_where(prober: &mut dyn Asked, dialled: &[(&str, &Concentrator)]) -> Result<()> {
+fn told_where(prober: &mut dyn Asked, dialled: &[(&str, &Concentrator)]) -> Result<(), Error> {
     for (network, provider) in dialled {
         let started = std::time::Instant::now();
         let at = loop {
@@ -822,7 +822,7 @@ pub(crate) fn summary(display: &str, disturbed: &[Disturbed]) -> Summary {
 
 /// A machine under QEMU, as a disturbance of its ways out asks it.
 impl failing_over::Wire for Running {
-    fn cable(&mut self, card: usize, plugged: bool) -> Result<()> {
+    fn cable(&mut self, card: usize, plugged: bool) -> Result<(), Error> {
         Running::cable(self, card, plugged)
     }
 
@@ -1268,7 +1268,7 @@ mod tests {
             self.said.clone()
         }
 
-        fn tell(&mut self, line: &str) -> anyhow::Result<()> {
+        fn tell(&mut self, line: &str) -> Result<(), anyhow::Error> {
             self.told.push(line.to_owned());
             self.said
                 .push_str(self.answers.pop_front().unwrap_or_default());
@@ -1280,7 +1280,7 @@ mod tests {
             waiting_for: &str,
             _: std::time::Duration,
             enough: &dyn Fn(&str) -> bool,
-        ) -> anyhow::Result<String> {
+        ) -> Result<String, anyhow::Error> {
             if enough(&self.said) {
                 Ok(self.said.clone())
             } else {
@@ -1293,7 +1293,7 @@ mod tests {
             line: &str,
             _: std::time::Duration,
             answered: &dyn Fn(&str) -> bool,
-        ) -> anyhow::Result<String> {
+        ) -> Result<String, anyhow::Error> {
             let from = self.said.len();
             self.tell(line)?;
             self.said[from..]

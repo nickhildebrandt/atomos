@@ -137,7 +137,7 @@ pub fn events(bytes: &[u8]) -> Vec<Event> {
 /// # Errors
 ///
 /// When the socket cannot be made non-blocking and back.
-pub fn read_events(client: &mut UnixStream) -> io::Result<Vec<Event>> {
+pub fn read_events(client: &mut UnixStream) -> Result<Vec<Event>, io::Error> {
     client.set_nonblocking(true)?;
     let mut bytes = Vec::new();
     let mut buffer = [0_u8; 4096];

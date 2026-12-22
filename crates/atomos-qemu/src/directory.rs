@@ -131,7 +131,7 @@ impl Directory {
     /// # Errors
     ///
     /// Where it cannot be opened, or is no directory.
-    pub fn open(path: &Path) -> std::io::Result<Self> {
+    pub fn open(path: &Path) -> Result<Self, std::io::Error> {
         let open = File::open(path)?;
         if !open.metadata()?.is_dir() {
             return Err(std::io::Error::from(std::io::ErrorKind::NotADirectory));

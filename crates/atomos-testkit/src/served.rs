@@ -116,7 +116,7 @@ impl Drop for Served {
 /// connection that went wrong after is the guest's to retry, and what it made
 /// of that is in what it says.
 fn serving(
-    connections: impl IntoIterator<Item = std::io::Result<TcpStream>>,
+    connections: impl IntoIterator<Item = Result<TcpStream, std::io::Error>>,
     directory: &Path,
     fetched: &Mutex<Vec<String>>,
     pause: impl FnMut(Duration),
@@ -160,7 +160,7 @@ fn content_type(name: &str) -> &'static str {
 
 /// Answer one request, its head read within [`Timeout::Answer`]. The name
 /// of the file, for a `GET` of one answered to the end.
-fn answer(mut connection: TcpStream, directory: &Path) -> std::io::Result<Option<String>> {
+fn answer(mut connection: TcpStream, directory: &Path) -> Result<Option<String>, std::io::Error> {
     let mut reader = BufReader::new(Uninterrupted::new(
         connection.try_clone()?,
         Timeout::Answer.duration(),

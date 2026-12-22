@@ -31,7 +31,10 @@ pub fn read(
 
 /// Hands `then` the zones read; where their reader panicked, the journal
 /// is told, and `then` is not called.
-fn read_back(read: std::thread::Result<Vec<Located>>, then: impl FnOnce(Vec<Located>)) {
+fn read_back(
+    read: Result<Vec<Located>, Box<dyn std::any::Any + Send>>,
+    then: impl FnOnce(Vec<Located>),
+) {
     match read {
         Ok(located) => then(located),
         Err(_) => journal::say(

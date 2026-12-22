@@ -14,7 +14,7 @@
 //! rules -- the socket rule, a socket in one bond -- rather than to a second copy
 //! of it. A network is bound in one place: the configuration or the file.
 
-use anyhow::{Context as _, Result};
+use anyhow::Context as _;
 use atomos_config::error::{Anchor, Contradiction, Error, Location};
 use atomos_config::machine::{Bonded, Machine, Profile};
 use atomos_config::schema::networks::Role;
@@ -290,7 +290,11 @@ pub(crate) fn every_network_is_bound(
 /// With a settings file every network is bound, or the machine comes up
 /// without one; without a file the configuration binds what it can name, and
 /// the networks it leaves are the installer's.
-pub(crate) fn bind(config: &mut Config, settings: &Settings, every: bool) -> Result<()> {
+pub(crate) fn bind(
+    config: &mut Config,
+    settings: &Settings,
+    every: bool,
+) -> Result<(), anyhow::Error> {
     // A WireGuard network of its own is on no socket, so it is bound
     // whichever networks the settings put where (Q-132).
     let declared: Vec<Declared> = declared(config)
@@ -367,7 +371,10 @@ pub(crate) fn bind(config: &mut Config, settings: &Settings, every: bool) -> Res
 /// # Errors
 ///
 /// A settings file that cannot be read, or that contradicts itself.
-pub(crate) fn installed(path: &std::path::Path, entry: &str) -> Result<(Settings, String)> {
+pub(crate) fn installed(
+    path: &std::path::Path,
+    entry: &str,
+) -> Result<(Settings, String), anyhow::Error> {
     let settings = crate::reading::settings_read(path, None)?;
     let called = settings
         .hostname
@@ -396,7 +403,11 @@ pub(crate) fn naming(config: &Config) -> atomos_settings::Naming {
 /// # Errors
 ///
 /// What the file's bindings do not satisfy, naming the file.
-pub(crate) fn file_fits(path: &std::path::Path, config: &Config, file: &Settings) -> Result<()> {
+pub(crate) fn file_fits(
+    path: &std::path::Path,
+    config: &Config,
+    file: &Settings,
+) -> Result<(), anyhow::Error> {
     file.check_with(&declared(config))
         .with_context(|| format!("{}, for this configuration", path.display()))
 }
@@ -578,7 +589,10 @@ fn access(
 /// What it says is the shape of the machine rather than the file's own text:
 /// somebody checking a file they wrote by hand wants to know what it *means*,
 /// and the file is right there to read.
-pub(crate) fn check(path: &std::path::Path, output: &atomos_output::Output) -> Result<()> {
+pub(crate) fn check(
+    path: &std::path::Path,
+    output: &atomos_output::Output,
+) -> Result<(), anyhow::Error> {
     let route = output.route(format!("Check {}", path.display()));
     let reading = route.add("Read settings and check them for contradictions");
     route.plan();
@@ -1083,7 +1097,10 @@ mod tests {
 
     /// A settings file of `text`, in a directory of the test's own, read as
     /// the build reads it for `config`.
-    fn read_for(text: &str, config: &atomos_config::schema::Config) -> anyhow::Result<Settings> {
+    fn read_for(
+        text: &str,
+        config: &atomos_config::schema::Config,
+    ) -> Result<Settings, anyhow::Error> {
         let temporary = tempfile::Builder::new()
             .prefix("atomos-settings-")
             .tempdir()

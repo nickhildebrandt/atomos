@@ -203,7 +203,9 @@ pub async fn asked(service: Service, method: Method, at: Coordinates) -> Result<
 /// # Errors
 ///
 /// The call's [`Error`], and [`Error::Panicked`] where it panicked.
-pub fn answered(result: std::thread::Result<Result<Forecast, Error>>) -> Result<Forecast, Error> {
+pub fn answered(
+    result: Result<Result<Forecast, Error>, Box<dyn std::any::Any + Send>>,
+) -> Result<Forecast, Error> {
     match result {
         Ok(Ok(forecast)) => Ok(forecast),
         Ok(Err(error)) => Err(error),

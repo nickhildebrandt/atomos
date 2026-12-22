@@ -187,7 +187,7 @@ pub fn write(
     image: &Rootfs,
     changed: &BTreeSet<String>,
     by_module: &BTreeSet<String>,
-) -> std::io::Result<()> {
+) -> Result<(), std::io::Error> {
     let mut out = Writing {
         to: std::io::BufWriter::with_capacity(BUFFERED, to),
         failed: None,

@@ -518,7 +518,7 @@ impl Program {
 /// A stream read to its end on a thread of its own.
 fn drained(
     mut stream: impl std::io::Read + Send + 'static,
-) -> std::thread::JoinHandle<std::io::Result<Vec<u8>>> {
+) -> std::thread::JoinHandle<Result<Vec<u8>, std::io::Error>> {
     std::thread::spawn(move || {
         let mut bytes = Vec::new();
         stream.read_to_end(&mut bytes).map(|_| bytes)
@@ -578,7 +578,7 @@ impl Started {
     /// # Errors
     ///
     /// What the kernel answered the wait with.
-    pub fn ended(&mut self) -> std::io::Result<bool> {
+    pub fn ended(&mut self) -> Result<bool, std::io::Error> {
         if !self.exited {
             self.exited = match self.group {
                 Some(pid) => waitid(
@@ -599,7 +599,7 @@ impl Started {
     /// # Errors
     ///
     /// What the kernel answered the wait with.
-    pub fn waited(&mut self) -> std::io::Result<Exit> {
+    pub fn waited(&mut self) -> Result<Exit, std::io::Error> {
         let exit = self.child.wait().map(Exit::of)?;
         self.exited = true;
         self.reaped = true;
@@ -631,7 +631,7 @@ impl Started {
     /// # Errors
     ///
     /// What the kernel answered the wait with.
-    pub fn hold_to(&mut self, within: Duration) -> std::io::Result<()> {
+    pub fn hold_to(&mut self, within: Duration) -> Result<(), std::io::Error> {
         match self.overran {
             None => {
                 if !self.asked && self.began.elapsed() >= within && !self.ended()? {
@@ -678,7 +678,11 @@ impl Started {
     /// # Errors
     ///
     /// What the kernel answered a wait with.
-    pub fn wait(&mut self, within: Duration, stop: Option<&AtomicBool>) -> std::io::Result<Waited> {
+    pub fn wait(
+        &mut self,
+        within: Duration,
+        stop: Option<&AtomicBool>,
+    ) -> Result<Waited, std::io::Error> {
         let mut pause = FIRST_LOOK;
         loop {
             if self.ended()? {
@@ -711,7 +715,7 @@ impl Started {
     /// # Errors
     ///
     /// What the kernel answered a wait with.
-    pub fn stop(&mut self) -> std::io::Result<Exit> {
+    pub fn stop(&mut self) -> Result<Exit, std::io::Error> {
         self.end();
         let asked = Instant::now();
         loop {
@@ -748,7 +752,7 @@ impl Started {
 /// # Errors
 ///
 /// What the file system answered.
-pub fn grown(path: &Path, offset: u64) -> std::io::Result<(Vec<u8>, u64)> {
+pub fn grown(path: &Path, offset: u64) -> Result<(Vec<u8>, u64), std::io::Error> {
     use std::io::Seek as _;
     let mut file = File::open(path)?;
     file.seek(std::io::SeekFrom::Start(offset))?;

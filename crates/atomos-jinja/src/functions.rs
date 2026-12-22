@@ -397,7 +397,7 @@ impl Object for Cycler {
         Ok(current)
     }
 
-    fn render(self: &Arc<Self>, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+    fn render(self: &Arc<Self>, f: &mut fmt::Formatter<'_>) -> Result<(), fmt::Error> {
         f.write_str("<Cycler object>")
     }
 }
@@ -446,7 +446,7 @@ impl Object for Joiner {
         )
     }
 
-    fn render(self: &Arc<Self>, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+    fn render(self: &Arc<Self>, f: &mut fmt::Formatter<'_>) -> Result<(), fmt::Error> {
         f.write_str("<Joiner object>")
     }
 }

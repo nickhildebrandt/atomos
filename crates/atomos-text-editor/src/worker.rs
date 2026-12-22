@@ -10,7 +10,9 @@
 /// # Errors
 ///
 /// The work's own error, or one saying that the worker panicked.
-pub fn joined<T>(answer: std::thread::Result<std::io::Result<T>>) -> std::io::Result<T> {
+pub fn joined<T>(
+    answer: Result<Result<T, std::io::Error>, Box<dyn std::any::Any + Send>>,
+) -> Result<T, std::io::Error> {
     answer.unwrap_or_else(|_| Err(std::io::Error::other("the worker panicked")))
 }
 

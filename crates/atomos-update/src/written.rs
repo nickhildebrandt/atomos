@@ -545,14 +545,14 @@ pub trait Device {
     /// # Errors
     ///
     /// What the device said.
-    fn store(&self, bytes: &[u8], at: u64) -> std::io::Result<()>;
+    fn store(&self, bytes: &[u8], at: u64) -> Result<(), std::io::Error>;
 
     /// `bytes` filled from byte `at`.
     ///
     /// # Errors
     ///
     /// What the device said.
-    fn load(&self, bytes: &mut [u8], at: u64) -> std::io::Result<()>;
+    fn load(&self, bytes: &mut [u8], at: u64) -> Result<(), std::io::Error>;
 
     /// What was written on the disk, and what the kernel keeps of it in its
     /// cache dropped, so that what is read next is the disk's.
@@ -560,32 +560,32 @@ pub trait Device {
     /// # Errors
     ///
     /// What the device said.
-    fn settled(&self) -> std::io::Result<()>;
+    fn settled(&self) -> Result<(), std::io::Error>;
 
     /// How many bytes it holds.
     ///
     /// # Errors
     ///
     /// What the device said.
-    fn length(&self) -> std::io::Result<u64>;
+    fn length(&self) -> Result<u64, std::io::Error>;
 }
 
 impl Device for std::fs::File {
-    fn store(&self, bytes: &[u8], at: u64) -> std::io::Result<()> {
+    fn store(&self, bytes: &[u8], at: u64) -> Result<(), std::io::Error> {
         self.write_all_at(bytes, at)
     }
 
-    fn load(&self, bytes: &mut [u8], at: u64) -> std::io::Result<()> {
+    fn load(&self, bytes: &mut [u8], at: u64) -> Result<(), std::io::Error> {
         self.read_exact_at(bytes, at)
     }
 
-    fn settled(&self) -> std::io::Result<()> {
+    fn settled(&self) -> Result<(), std::io::Error> {
         self.sync_all()?;
         atomos_syscall::fs::fadvise(self, 0, None, atomos_syscall::fs::Advice::DontNeed)
             .map_err(Into::into)
     }
 
-    fn length(&self) -> std::io::Result<u64> {
+    fn length(&self) -> Result<u64, std::io::Error> {
         // A block device's metadata says no length; its end does.
         let mut file = self;
         file.seek(std::io::SeekFrom::End(0))
@@ -897,7 +897,7 @@ fn device_failed(what: &'static str, path: &Path) -> impl Fn(std::io::Error) -> 
 /// # Errors
 ///
 /// What the device said.
-pub fn cleared(device: &dyn Device) -> std::io::Result<()> {
+pub fn cleared(device: &dyn Device) -> Result<(), std::io::Error> {
     let length = device.length()?;
     let zeros = vec![0u8; usize::try_from(CLEARED.min(length)).unwrap_or(0)];
     device.store(&zeros, 0)?;
