@@ -36,6 +36,9 @@ pub enum Error {
     /// No frame drew the widget in time.
     #[error("no frame drew the widget within {0:?}")]
     Unpainted(Duration),
+    /// The dialog did not open in time: it never took the focus.
+    #[error("the dialog did not open within {0:?}: it never took the focus")]
+    Unopened(Duration),
     /// The widget drew nothing: it is hidden, has no size, or is drawn as
     /// part of another -- a dialog, by its window.
     #[error(
@@ -164,6 +167,46 @@ fn painted(window: &gtk::Window, clock: &gdk::FrameClock, deadline: Instant) -> 
     ran_until(deadline, || done.get());
     clock.disconnect(handler);
     done.get()
+}
+
+/// Returns once `dialog`, presented, has opened: once it holds the focus of
+/// its window. An `AdwDialog` opens its sheet and takes the focus on the
+/// second frame after it is mapped (libadwaita 1.7, `adw-dialog.c`, the
+/// tick callback its map installs), and is only then laid out as a person
+/// meets it; frames are nothing the main loop falling quiet waits for. A
+/// change in between meets a dialog not yet open: the System Monitor's
+/// preferences, put into the smallest window in that gap, opened as a
+/// bottom sheet that passed the focus through a spin row's text, which
+/// selects itself on focus, and were drawn so in 10 of 36 runs
+/// (measurement 0201).
+///
+/// # Errors
+///
+/// When the dialog has not taken the focus within [`Timeout::Answer`].
+pub fn dialog_opened(dialog: &impl IsA<adw::Dialog>) -> Result<(), Error> {
+    dialog_opened_within(dialog, Timeout::Answer.duration())
+}
+
+/// [`dialog_opened`], within `bound`.
+///
+/// # Errors
+///
+/// When the dialog has not taken the focus within `bound`.
+pub fn dialog_opened_within(dialog: &impl IsA<adw::Dialog>, bound: Duration) -> Result<(), Error> {
+    let dialog: &gtk::Widget = dialog.as_ref().upcast_ref();
+    let holds = || {
+        dialog
+            .root()
+            .and_downcast::<gtk::Window>()
+            .and_then(|window| GtkWindowExt::focus(&window))
+            .is_some_and(|focus| focus == *dialog || focus.is_ancestor(dialog))
+    };
+    ran_until(Instant::now() + bound, holds);
+    if holds() {
+        Ok(())
+    } else {
+        Err(Error::Unopened(bound))
+    }
 }
 
 /// Runs the main loop until `done`, or the deadline has passed.
