@@ -70,8 +70,8 @@ msgstr "Pervadi_nti…"
 msgid "Mo_ve to Trash"
 msgstr "Perke_lti į šiukšlinę"
 
-msgid "Restore From Tras_h"
-msgstr ""
+msgid "_Restore From Trash"
+msgstr "_Atstatyti iš šiukšlinės"
 
 msgid "_Delete Permanently…"
 msgstr "_Ištrinti negrįžtamai…"
@@ -676,17 +676,17 @@ msgctxt "Noun"
 msgid "Copy %zu"
 msgstr "Kopijuoti %zu"
 
-msgid "Failed to Copy Files"
-msgstr ""
+msgid "Error while copying."
+msgstr "Klaida kopijuojant."
 
-msgid "Failed to Move Files"
-msgstr ""
+msgid "Error while moving."
+msgstr "Klaida perkeliant."
 
-msgid "Folder Cannot Be Copied Into Itself"
-msgstr ""
+msgid "You cannot copy a folder into itself."
+msgstr "Negalima nukopijuoti aplanko į jį patį."
 
-msgid "Folder Cannot Be Moved Into Itself"
-msgstr ""
+msgid "You cannot move a folder into itself."
+msgstr "Negalima perkelti aplanko į jį patį."
 
 msgid "The destination folder is inside the source folder."
 msgstr "Šis paskirties aplankas yra šaltinio aplanke."
@@ -697,8 +697,8 @@ msgstr "Klaida kopijuojant failą į %s."
 msgid "There was an error moving the file into %s."
 msgstr "Klaida perkeliant failą į %s."
 
-msgid "Failed to Delete Files"
-msgstr ""
+msgid "Error while deleting."
+msgstr "Klaida trinant."
 
 msgid "%s"
 msgstr ""
@@ -727,14 +727,14 @@ msgstr "Nepavyko pervadinti „%s“, nes jį naudoja kitas procesas. Jei jis at
 msgid "Sorry, could not rename “%s” to “%s”: %s"
 msgstr "Nepavyko pervadinti „%s“ į „%s“: %s"
 
-msgid "Failed to Create Directory “%s”"
-msgstr ""
+msgid "Error while creating directory “%s”."
+msgstr "Klaida kuriant aplanką „%s“."
 
 msgid "There was an error creating the directory in %s."
 msgstr "Klaida kuriant aplanką vietoje %s."
 
-msgid "Failed to Move Files to Trash"
-msgstr ""
+msgid "Error while moving files to trash."
+msgstr "Klaida perkeliant failus į šiukšlinę."
 
 msgid "The item cannot be restored from trash"
 msgstr "Šio elemento negalima atstatyti iš šiukšlinės"
@@ -827,8 +827,8 @@ msgstr ""
 msgid "Default folder viewer"
 msgstr "Numatytoji aplankų peržiūros programa"
 
-msgid "When a folder is visited this viewer is used."
-msgstr ""
+msgid "When a folder is visited this viewer is used. Possible values are “list-view”, and “icon-view”."
+msgstr "Aplankai bus rodomi šiuo rodiniu. Galimos reikšmės: „list-view“ ir „icon-view“."
 
 msgid "Default sort order"
 msgstr "Numatytoji rikiavimo tvarka"

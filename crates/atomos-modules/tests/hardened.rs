@@ -310,7 +310,7 @@ fn systemd_analyze_scores_the_sound_stack_s_services_under_their_ceilings() {
         .expect("Debian's unit");
         let drop_in = text(
             &image,
-            &format!("/etc/systemd/user/{unit}.d/90-atomos-hardening.conf"),
+            &format!("/usr/lib/systemd/user/{unit}.d/90-atomos-hardening.conf"),
         );
         let scored = |text: &str| {
             let directory = tempfile::Builder::new()

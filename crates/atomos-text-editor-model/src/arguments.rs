@@ -90,42 +90,12 @@ fn target(argument: &OsStr) -> Option<Target> {
     position::read(text).ok().map(Target::At)
 }
 
-/// Whether the command line asks for a process of its own (`--standalone`,
-/// `-s`, or `s` among grouped short options), which must be known before
-/// the application is made: it decides whether the process is unique.
-/// Nothing after `--` is an option.
-#[must_use]
-pub fn standalone<I>(arguments: I) -> bool
-where
-    I: IntoIterator,
-    I::Item: AsRef<OsStr>,
-{
-    for argument in arguments {
-        let Some(argument) = argument.as_ref().to_str() else {
-            continue;
-        };
-        if argument == "--" {
-            return false;
-        }
-        if argument == "--standalone" {
-            return true;
-        }
-        if let Some(group) = argument.strip_prefix('-')
-            && !group.starts_with('-')
-            && group.contains('s')
-        {
-            return true;
-        }
-    }
-    false
-}
-
 #[cfg(test)]
 mod tests {
     use std::ffi::OsString;
     use std::os::unix::ffi::OsStringExt as _;
 
-    use super::{Arguments, Opened, Target, standalone};
+    use super::{Arguments, Opened, Target};
     use crate::position::Position;
 
     fn of(arguments: &[&str]) -> Arguments {
@@ -192,17 +162,5 @@ mod tests {
                 target: None
             }]
         );
-    }
-
-    #[test]
-    fn standalone_is_read_before_the_options_are() {
-        assert!(standalone(["--standalone"]));
-        assert!(standalone(["-s"]));
-        assert!(standalone(["a", "-is"]));
-        assert!(!standalone(["-i", "a.txt"]));
-        assert!(!standalone(["--", "-s"]));
-        assert!(!standalone(["--session"]));
-        assert!(!standalone(Vec::<OsString>::new()));
-        assert!(!standalone([OsString::from_vec(vec![0xff])]));
     }
 }

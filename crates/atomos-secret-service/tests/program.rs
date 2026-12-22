@@ -137,7 +137,7 @@ fn machine() -> PathBuf {
 
 /// A tree of processes under `directory` where the test's own process --
 /// every caller of a test is -- runs in `unit` of the person's manager
-/// (as `app.slice/app-atomos-org.example.App@1.service`): its root.
+/// (as `app.slice/app-org.example.App.service`): its root.
 fn placed_in(directory: &Path, unit: &str) -> PathBuf {
     let processes = directory.join("processes");
     let own = processes.join(std::process::id().to_string());
@@ -307,7 +307,7 @@ fn a_secret_stored_on_the_socket_and_read_on_the_bus_never_crosses_the_bus_unenc
         places(directory.path(), &bus),
         placed_in(
             directory.path(),
-            "app.slice/app-atomos-org.example.Breaker@1.service",
+            "app.slice/app-org.example.Breaker.service",
         ),
         &bus,
         &mut monitor,
@@ -391,14 +391,14 @@ fn a_secret_stored_on_the_socket_and_read_on_the_bus_never_crosses_the_bus_unenc
     assert!(
         said.contains(&format!(
             "gave the secret of \"Breaker\" in login to \
-             app.slice/app-atomos-org.example.Breaker@1.service as {unique} on the session bus"
+             app.slice/app-org.example.Breaker.service as {unique} on the session bus"
         )),
         "{said}"
     );
     assert!(
         said.contains(
             "kept the secret of \"Breaker\" in login for \
-             app.slice/app-atomos-org.example.Breaker@1.service as connection 1 to the \
+             app.slice/app-org.example.Breaker.service as connection 1 to the \
              provider's socket"
         ),
         "{said}"
@@ -478,10 +478,7 @@ fn the_secret_portal_s_back_end_answers_its_front_end_alone() {
 
     // The control: a caller in an app's unit -- a connection of its own,
     // as a sender is told once.
-    placed_in(
-        directory.path(),
-        "app.slice/app-atomos-org.example.App@1.service",
-    );
+    placed_in(directory.path(), "app.slice/app-org.example.App.service");
     let mut app = connected(&bus);
     assert_eq!(
         retrieve(&mut app),
@@ -490,7 +487,7 @@ fn the_secret_portal_s_back_end_answers_its_front_end_alone() {
     let said = provider.lines.text();
     assert!(
         said.contains(&format!(
-            "refused app.slice/app-atomos-org.example.App@1.service as {} on the session bus \
+            "refused app.slice/app-org.example.App.service as {} on the session bus \
              the Secret portal's back end: it is not its front end",
             app.unique_name()
         )),
@@ -915,13 +912,10 @@ fn a_caller_is_told_by_the_unit_its_process_runs_in_and_never_by_its_word() {
             .with_fds(fds);
         told(identified(&mut answer, uid, processes))
     };
-    let app = placed_in(
-        directory.path(),
-        "app.slice/app-atomos-org.example.App@1.service",
-    );
+    let app = placed_in(directory.path(), "app.slice/app-org.example.App.service");
     let in_app = Program::Unit(Placement {
         slices: vec!["app.slice".to_owned()],
-        unit: "app-atomos-org.example.App@1.service".to_owned(),
+        unit: "app-org.example.App.service".to_owned(),
     });
     let named = |fds: Vec<OwnedFd>| {
         (

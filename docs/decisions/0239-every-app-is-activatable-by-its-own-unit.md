@@ -1,0 +1,200 @@
+# 0239 -- Every app is D-Bus activatable, by its own unit under `/usr`, and launched by one launcher
+
+**Date:** 2026-12-21 · **Status:** proposed (lane dbusactivate, row M22.134)
+· **Paragraphs:** §3, §5 · rulebook R22.35, R23 · roadmap M22.134, M22.3,
+M22.24, M22.23 · **Amends:**
+[0238](0238-apps-are-launched-by-d-bus-activation.md) (its refusal of a
+unit per app before M22.3, and where the launcher's call lives) ·
+**Builds on:** 0238 (a file opened by
+`org.freedesktop.Application.Open`),
+[0216](0216-a-peer-s-identity-by-its-pidfd.md) (a peer's unit, not
+transient, its fragment under `/usr`),
+[0138](0138-alarms-ring-in-a-service-of-the-person-s-and-the-machine-wakes-by-a-broker.md)
+(the Clocks started for their name by their unit)
+
+## Context
+
+Decision 0238 made D-Bus activation the one way the desktop launches an
+app, and left every atomos app unreachable by it: no desktop entry said
+`DBusActivatable=true`, the Calculator and the Archive Manager ran
+`NON_UNIQUE` -- registering no name on the bus, so no launcher could reach
+them -- and only the Clocks had a file of the session bus, written for the
+alarm service's stand-in for the notification daemon. The apps' units
+(`app-<identifier>.service`, started by the session) were written under
+`/etc/systemd/user`, which R22.35 does not take for the image's, and the
+Console's host service admitted only instances of a template,
+`app-atomos-de.ts13.atomos.Console@.service`, that M22.3's launcher was to
+make -- a launcher decision 0238 no longer has.
+
+The Desktop Entry Specification ("D-Bus Activation") asks of an
+activatable app that its desktop file ID be its well-known name, that it
+serve `org.freedesktop.Application` at the object path made of that name,
+and that a D-Bus service file start it; systemd's conventions for desktop
+environments name an app's unit `app-[<launcher>-]<ApplicationID>[@<RANDOM>].service`
+and ask a D-Bus-activated app to name its unit by `SystemdService=`.
+GIO serves the interface for every `GApplication` registered under its
+identifier, and GTK hands the activation token in a call's platform data
+to the next window the app presents (`xdg-activation-v1`).
+
+## Decision
+
+1. **One launcher, a crate of its own** (`atomos-activation`, Apache-2.0,
+   on GLib and GIO alone): the bus name and object path a desktop file ID
+   makes, whether an installed entry says it is activatable, and
+   `Activate`, `Open` and `ActivateAction` with the activation token under
+   `activation-token` and `desktop-startup-id`, on the session bus or on a
+   connection handed to it. Files calls it, the Clocks' alarm service
+   calls it for a ringing alarm, the shell's dock and search call it, and
+   the test kit calls an app by it; no GTK, so that a service without a
+   display asks an app as an app does. Files's model no longer holds the
+   name and path, and its program no longer holds the call (amending
+   0238's consequences): one implementation for every launcher.
+2. **The app's side is GIO's**, reached by every app through the kit's
+   `program::application`: an app registers under its identifier, its
+   `Open` opens what it is handed where its entry names types of files (or,
+   as the Console, folders), its `Activate` presents a window, and each
+   action its entry names is an action of the app. A launch whose command
+   line asks work of its own -- the Archive Manager's batch, the
+   Calculator's `--mode` or `--equation`, the Text Editor's `--standalone`
+   -- runs apart (`program::separate`, `G_APPLICATION_NON_UNIQUE`, set
+   before the application registers), as upstream runs it in a process of
+   its own; every other launch, and every start by the bus, is the one
+   instance. The Archive Manager's activation presents the window it has,
+   as upstream's `fr_application_activate` does, rather than opening an
+   empty one each time.
+3. **The test kit holds every app to it** (`activation::violations`, in
+   `conformance::violations`): the entry `data/<identifier>.desktop.in`
+   says `DBusActivatable=true`; the application is registered under its
+   identifier, not apart, at the object path the identifier makes; asked
+   `Activate` with a token over the bus it shows a window, and an app that
+   opens no files refuses `Open` as unsupported; each action the entry
+   names is the app's; an entry that names types belongs to an app that
+   opens files.
+4. **One unit per app, written from one list.** The desktop module writes,
+   for each app of `atomos_config::schema::desktop::APPS`, its unit
+   `app-<identifier>.service` -- `Type=dbus`, `BusName=<identifier>`, in
+   `app.slice`, the person's alone (`ConditionUser=`), under the
+   unprivileged baseline an app lays on itself (no new privileges, no other
+   personality, no realtime scheduling, no set-user programs, native system
+   calls, and the dynamic loader's variables unset, so that the manager's
+   environment has the loader load no library into a unit a service trusts
+   by its name; the module paths GLib, GTK, GStreamer and Mesa read stay
+   M22.3's, whose sandbox builds the environment) --
+   and its file of the session bus,
+   `/usr/share/dbus-1/services/<identifier>.service`, whose
+   `SystemdService=` names that unit and whose `Exec=` nothing runs. No
+   transient unit, no template, no generic launcher. The Clocks' file is
+   one of them.
+5. **The person's units are under `/usr/lib/systemd/user`**, systemd's
+   directory of a distribution's user units, which only the image writes:
+   a service judging an app by its unit (R22.35) takes the unit's file for
+   the image's. The Console's host service admits the Console's app unit,
+   `app-de.ts13.atomos.Console.service`, by its name.
+
+## Provenance
+
+`atomos-activation` and its tests (`tests/bus_names.rs`) were written
+from the Desktop Entry Specification's "D-Bus Activation" and the D-Bus
+Specification's rules for valid names alone, by a writer given only those
+specifications and the interface the crate must have -- not Files's
+model, from which the first version of this call came, nor any GNOME
+source (`nautilus-mime-actions.c`, GIO's `gdesktopappinfo.c` and
+`gapplication*.c`). The coordinator ruled so on 2026-12-22, as the
+repository is public within minutes of a landing: no relicensing of GPL
+code on assertion. One function came out as the replaced Files model's
+did, line for line: `object_path`, the specification's sentence -- a `/`,
+then the name with every `.` a `/` and every `-` a `_` -- put as the
+shortest Rust says it, one `match` over the characters. The rule leaves
+its expression no room, and that function of the Files model was itself
+the specification's, not GNOME's: GIO builds the path in C, by a loop over
+a copied string. Changed since by this lane's own review, from nothing
+but the specifications: a request holding a NUL character is refused
+before any call, rather than sent with that string empty. What remains of GNOME code in Files -- the choice of
+the app a type opens in, from `nautilus-mime-actions.c` -- stays GPL and
+is recorded in Files's `ATTRIBUTION.md`.
+
+The shell's block (shell1, decision 0238's amendment) had meanwhile moved
+Files's model launch into the kit as `atomos-desktop-kit::launch`,
+Apache-2.0 on assertion -- the relicensing the coordinator's ruling
+refuses. That module is removed with this decision, not adopted: the
+shell launches through `atomos-activation` as Files does. The one thing
+the shell needed beyond the crate above, whether an installed entry is
+activatable (`activatable`: the entry's `DBusActivatable` key and the
+name its ID makes), was written by a fresh writer given only the Desktop
+Entry Specification and that signature, with two tests of an entry built
+in memory; the test of an entry installed under `XDG_DATA_HOME`, which
+GIO finds by its ID, is this lane's own.
+
+## Consequences
+
+- The session's stand-in for the dock -- every app started with the
+  session, and again two seconds after it ends -- starts the same unit the
+  bus starts, so a launcher's call reaches the app that runs, and starts
+  it where it does not. The unit runs the program without
+  `--gapplication-service`: started by the bus for `Open`, an app also
+  shows its first window: the Text Editor replaces its empty new
+  document with the file handed, and Files's home window, gone nowhere
+  yet, goes to the folder handed within a launcher's wait of its start
+  -- one window, as upstream's service shows. The Archive Manager and
+  the Console show their first window beside the one asked: an empty
+  Archive Manager, a Console in the unit's working directory. When the dock lands and the session no
+  longer starts every app, the unit gains `--gapplication-service`.
+- Until the compositor speaks `xdg-activation-v1` (M22.5) the token a
+  launcher hands reaches GTK and goes no further.
+- Files, the Console, the Camera and the System Monitor are in `APPS`
+  and the release's desktop list (M22.124's first step), with Files's
+  thumbnailer under `/usr/libexec/atomos`: every app of the kit in the
+  image has its unit and its file of the session bus, and its entry's
+  `DBusActivatable=true` holds there. The image carries the index GIO
+  finds an app for a type by, `/usr/share/applications/mimeinfo.cache`,
+  which the build writes over every entry there, the kit's and the
+  packages', as `update-desktop-database` does: without it Files found no
+  app for a text file in the image -- the window tests name their apps in
+  a `mimeapps.list` instead. The QEMU acceptance opens a text
+  file from Files -- selected and opened in its window -- and the Text
+  Editor, started by the bus by its own unit, shows it. The Console's
+  host service is not yet in the image (M22.24): the Console there says
+  its shell failed to start. The Camera reaches a camera through the
+  Camera portal alone (R22.22), which the image does not serve before
+  M22.92: started with the session, it opens no device, and no camera's
+  light comes on at login. M22.92 needs the stand-in's end first -- a
+  Camera started at every login, and again two seconds after it is
+  closed, would keep a camera the person once allowed it on for good.
+- The Text Editor's window tests run their application apart, so that the
+  program the shell tests launch is the instance on the private bus; the
+  conformance check says so, and the shell test asks that program
+  `Activate`, `Open` and `ActivateAction` by the launcher.
+- 0238 refused a unit per app before M22.3, as the transient unit's
+  weakness under another name. That weakness was the transient unit's
+  origin: made at run time from a command line, it says nothing a service
+  could trust (R22.35). The unit here is the image's -- a fragment under
+  `/usr`, written from one list, the same unit the session already started
+  each app by -- so a service judging a peer by its unit can trust it;
+  what it lacks until M22.3 is the sandbox, which M22.3 lays on this very
+  unit, not on a second one. Waiting for M22.3 would have kept every app
+  unreachable by the one launch 0238 chose.
+- The Clocks' alarm service (decision 0138) asks the Clocks' `Activate`
+  by the launcher, on its own connection, with no token: no person's
+  input started it. The Clocks' object path is the launcher's, not a
+  constant of their interface.
+- M22.3's `app-atomos-<id>@` template and M22.24's
+  `app-atomos-de.ts13.atomos.Console@.service` are superseded: an
+  activated app is the one instance of its one unit. Every service that
+  tells an app by its unit reads that name: the portal through
+  `atomos_peer::unit` (decision 0227), the Console's host service through
+  `atomos_console_model::unit`.
+
+## Alternatives
+
+- **`--gapplication-service` in the unit now.** The apps would start with
+  no window, so the session's stand-in for the dock would show nothing;
+  it is the unit's line once the dock exists.
+- **A template unit per app with an instance per launch.** D-Bus
+  activation starts a named unit, and a `GApplication` is one instance;
+  a template would be a second name for the same thing.
+- **The units under `/etc/systemd/user`, as before.** R22.35 judges a
+  unit by a fragment under `/usr`; a unit the image writes elsewhere could
+  not be told from one written later.
+- **An app's `NON_UNIQUE` kept, with a second, activatable process for
+  the bus.** Two processes of one app would race for its files and
+  settings; upstream's apps are unique for the same reason.

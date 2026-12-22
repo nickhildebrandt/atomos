@@ -70,7 +70,7 @@ msgstr "Kene _adlandır…"
 msgid "Mo_ve to Trash"
 msgstr "Çöpke _Avuştır"
 
-msgid "Restore From Tras_h"
+msgid "_Restore From Trash"
 msgstr ""
 
 msgid "_Delete Permanently…"
@@ -230,7 +230,7 @@ msgid_plural "_Cancel Operations"
 msgstr[0] ""
 
 msgid "_Back"
-msgstr ""
+msgstr "_Keri"
 
 msgid "Search"
 msgstr "Qıdıruv"
@@ -646,17 +646,17 @@ msgctxt "Noun"
 msgid "Copy %zu"
 msgstr ""
 
-msgid "Failed to Copy Files"
-msgstr ""
+msgid "Error while copying."
+msgstr "Kopiyalarken hata oluştu."
 
-msgid "Failed to Move Files"
-msgstr ""
+msgid "Error while moving."
+msgstr "Taşınırken hata oluştu."
 
-msgid "Folder Cannot Be Copied Into Itself"
-msgstr ""
+msgid "You cannot copy a folder into itself."
+msgstr "Bir klasörü kendi üzerine kopiyalayamazsınız."
 
-msgid "Folder Cannot Be Moved Into Itself"
-msgstr ""
+msgid "You cannot move a folder into itself."
+msgstr "Bir klasörü kendi üzerine taşıyamazsınız."
 
 msgid "The destination folder is inside the source folder."
 msgstr "Hedef klasör kaynak klasörünün içerisinde."
@@ -667,8 +667,8 @@ msgstr ""
 msgid "There was an error moving the file into %s."
 msgstr ""
 
-msgid "Failed to Delete Files"
-msgstr ""
+msgid "Error while deleting."
+msgstr "Silinirken hata oluştu."
 
 msgid "%s"
 msgstr ""
@@ -697,14 +697,14 @@ msgstr ""
 msgid "Sorry, could not rename “%s” to “%s”: %s"
 msgstr "Afu etiñiz, “%s” ismi “%s” olaraq deñiştirilamadı: %s"
 
-msgid "Failed to Create Directory “%s”"
+msgid "Error while creating directory “%s”."
 msgstr ""
 
 msgid "There was an error creating the directory in %s."
 msgstr ""
 
-msgid "Failed to Move Files to Trash"
-msgstr ""
+msgid "Error while moving files to trash."
+msgstr "Dosyalar çöpe taşınırken hata."
 
 msgid "The item cannot be restored from trash"
 msgstr "Öğe çöpten geri getirilemedi"
@@ -785,7 +785,7 @@ msgstr ""
 msgid "Default folder viewer"
 msgstr "Öntanımlı klasör görüntüleyici"
 
-msgid "When a folder is visited this viewer is used."
+msgid "When a folder is visited this viewer is used. Possible values are “list-view”, and “icon-view”."
 msgstr ""
 
 msgid "Default sort order"

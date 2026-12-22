@@ -70,8 +70,8 @@ msgstr "He_rnoem…"
 msgid "Mo_ve to Trash"
 msgstr "Skui_f na asblik"
 
-msgid "Restore From Tras_h"
-msgstr ""
+msgid "_Restore From Trash"
+msgstr "He_rstel vanuit asblik"
 
 msgid "_Delete Permanently…"
 msgstr ""
@@ -660,17 +660,17 @@ msgctxt "Noun"
 msgid "Copy %zu"
 msgstr ""
 
-msgid "Failed to Copy Files"
-msgstr ""
+msgid "Error while copying."
+msgstr "Fout tydens kopiëring."
 
-msgid "Failed to Move Files"
-msgstr ""
+msgid "Error while moving."
+msgstr "Fout tydens verskuiwing."
 
-msgid "Folder Cannot Be Copied Into Itself"
-msgstr ""
+msgid "You cannot copy a folder into itself."
+msgstr "'n Gids kan nie na homself gekopieer word nie."
 
-msgid "Folder Cannot Be Moved Into Itself"
-msgstr ""
+msgid "You cannot move a folder into itself."
+msgstr "'n Gids kan nie na homself geskuif word nie."
 
 msgid "The destination folder is inside the source folder."
 msgstr "Die bestemde gids is binne-in die brongids."
@@ -681,8 +681,8 @@ msgstr "Daar was 'n fout met die kopiëring van die lêer in “%s” in."
 msgid "There was an error moving the file into %s."
 msgstr "Daar was 'n fout met die skuif van die lêer in “%s” in."
 
-msgid "Failed to Delete Files"
-msgstr ""
+msgid "Error while deleting."
+msgstr "Fout tydens skrapping."
 
 msgid "%s"
 msgstr ""
@@ -711,14 +711,14 @@ msgstr ""
 msgid "Sorry, could not rename “%s” to “%s”: %s"
 msgstr "Jammer, “%s” kon nie na “%s” hernoem word nie: %s"
 
-msgid "Failed to Create Directory “%s”"
+msgid "Error while creating directory “%s”."
 msgstr ""
 
 msgid "There was an error creating the directory in %s."
 msgstr "Daar was 'n fout met die skep van die gids in %s."
 
-msgid "Failed to Move Files to Trash"
-msgstr ""
+msgid "Error while moving files to trash."
+msgstr "Fout tydens die skuif van items na die asblik."
 
 msgid "The item cannot be restored from trash"
 msgstr "Die item kan nie uit die asblik herstel word nie"
@@ -805,7 +805,7 @@ msgstr ""
 msgid "Default folder viewer"
 msgstr "Verstek gidskyker"
 
-msgid "When a folder is visited this viewer is used."
+msgid "When a folder is visited this viewer is used. Possible values are “list-view”, and “icon-view”."
 msgstr ""
 
 msgid "Default sort order"

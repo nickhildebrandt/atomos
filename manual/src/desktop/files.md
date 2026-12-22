@@ -195,7 +195,8 @@ calls D-Bus activation:
   front.
 - If the app is not running, the bus starts it first, as the service its
   own D-Bus service file names: a service installed with the app, under
-  `/usr`, which confines it as every app is confined.
+  `/usr`, the app's own unit (`app-<name>.service`), which runs it with no
+  new privileges, as every app runs.
 
 {{#diagram files-opens-a-file}}
 
@@ -214,9 +215,9 @@ Files offers only apps that can be reached this way. When the default app
 of a type cannot, Files takes the first of the type's other apps that
 can; when none can, Files says that it could not open the file.
 
-Caveat: no atomos app can be reached this way yet. Making every app
-reachable is planned (roadmap M22.134), and until then Files opens files
-only in apps from elsewhere that can, such as many GNOME apps.
+Every app of the atomos Desktop can be reached this way, as can many GNOME
+apps. Caveats: the token that brings the app's window to the front has
+no effect yet, as the desktop's compositor does not yet take it.
 
 A file is never run, whatever its permissions: a program or a script is
 opened with the app its type has, such as an editor for a script,

@@ -57,6 +57,10 @@ pub(crate) fn browsing_tests() -> Vec<Test> {
             "browsing_searches_in_batches_and_says_when_cut_short",
             search,
         ),
+        Test::new(
+            "browsing_gives_the_view_the_keyboard_but_not_from_a_search",
+            view_given_the_keyboard,
+        ),
         Test::new("browsing_reads_recent_starred_and_the_trash", views_of_many),
         Test::new("browsing_says_why_a_place_shows_nothing", emptiness),
         Test::new("browsing_reads_a_folder_again_once_it_changed", watched),
@@ -277,6 +281,64 @@ fn path_bar() {
     act(&window, "win.search", None);
     assert_eq!(path_bar.mode(), Mode::Search);
     path_bar.leave();
+    window.destroy();
+}
+
+/// A place's items, once there, have the keyboard -- the view's keys work
+/// at once, as upstream's -- but for a search typed in its entry, which
+/// keeps it while the hits come, a place read again, which leaves it
+/// where the person moved it, and a new place shown while an entry has
+/// it, where the person is typing.
+fn view_given_the_keyboard() {
+    let project = AtHome::project();
+    let window = window_in(project.path());
+    let browser = window.browser();
+    until("the items there", || browser.state() == State::Items);
+    let focused = || GtkWindowExt::focus(&window);
+    let pages: adw::ViewStack = part(&window, "pages");
+    let view = pages
+        .visible_child()
+        .unwrap_or_else(|| panic!("no view shown"));
+    assert!(
+        focused().is_some_and(|focus| focus == view || focus.is_ancestor(&view)),
+        "{:?} has the keyboard",
+        focused()
+    );
+    // The place read again -- a reload, a file changed in it -- leaves the
+    // keyboard where the person moved it.
+    let menu: gtk::MenuButton = part(&window, "menu_button");
+    assert!(menu.grab_focus(), "the menu takes no keyboard");
+    let on_menu = || focused().is_some_and(|focus| focus.is_ancestor(&menu));
+    assert!(on_menu(), "{:?} has the keyboard", focused());
+    act(&window, "win.reload", None);
+    until("the items read again", || browser.state() == State::Items);
+    settled();
+    assert!(on_menu(), "a reload took the keyboard: {:?}", focused());
+    act(&window, "win.search", None);
+    let entry = focused().unwrap_or_else(|| panic!("the search has no keyboard"));
+    assert!(
+        entry.dynamic_cast_ref::<gtk::Editable>().is_some(),
+        "{entry:?}"
+    );
+    browser.set_query("notes");
+    until("the hits there", || browser.state() == State::Items);
+    assert_eq!(focused(), Some(entry), "the search lost the keyboard");
+    bar(&window).leave();
+    // Another place shown while the location entry has the keyboard: the
+    // entry keeps it.
+    bar(&window).edit_location();
+    let docs = project.path().join("docs");
+    browser.go(Location::Folder(docs.clone()));
+    until("the folder's items there", || {
+        browser.state() == State::Items && names(&window).contains(&"guide".to_owned())
+    });
+    settled();
+    assert!(
+        focused().is_some_and(|focus| focus.dynamic_cast_ref::<gtk::Editable>().is_some()),
+        "a new place took the keyboard from the entry: {:?}",
+        focused()
+    );
+    bar(&window).leave();
     window.destroy();
 }
 

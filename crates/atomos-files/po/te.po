@@ -70,7 +70,7 @@ msgstr "పేరుమార్చు... (_m)"
 msgid "Mo_ve to Trash"
 msgstr "చెత్తబుట్టకి తరలించు (_v)"
 
-msgid "Restore From Tras_h"
+msgid "_Restore From Trash"
 msgstr ""
 
 msgid "_Delete Permanently…"
@@ -239,7 +239,7 @@ msgstr[0] ""
 msgstr[1] ""
 
 msgid "_Back"
-msgstr ""
+msgstr "వెనకకు (_B)"
 
 msgid "Search"
 msgstr "వెతుకు"
@@ -663,17 +663,17 @@ msgctxt "Noun"
 msgid "Copy %zu"
 msgstr ""
 
-msgid "Failed to Copy Files"
-msgstr ""
+msgid "Error while copying."
+msgstr "నకలుచేయునపుడు దోషం."
 
-msgid "Failed to Move Files"
-msgstr ""
+msgid "Error while moving."
+msgstr "కదుపునపుడు దోషం."
 
-msgid "Folder Cannot Be Copied Into Itself"
-msgstr ""
+msgid "You cannot copy a folder into itself."
+msgstr "ఒక సంచయమును దానిలోపలికే నకలుతీయలేరు."
 
-msgid "Folder Cannot Be Moved Into Itself"
-msgstr ""
+msgid "You cannot move a folder into itself."
+msgstr "ఒక సంచయమును దానిలోపలికే తరలించలేరు."
 
 msgid "The destination folder is inside the source folder."
 msgstr "గమ్య సంచయము మూల సంచయం లోపలవుంది."
@@ -684,8 +684,8 @@ msgstr ""
 msgid "There was an error moving the file into %s."
 msgstr ""
 
-msgid "Failed to Delete Files"
-msgstr ""
+msgid "Error while deleting."
+msgstr "తొలగించునపుడు దోషం."
 
 msgid "%s"
 msgstr ""
@@ -714,14 +714,14 @@ msgstr ""
 msgid "Sorry, could not rename “%s” to “%s”: %s"
 msgstr "క్షమించండి, “%s”ను “%s”కు పేరు మార్చలేము: %s"
 
-msgid "Failed to Create Directory “%s”"
+msgid "Error while creating directory “%s”."
 msgstr ""
 
 msgid "There was an error creating the directory in %s."
 msgstr ""
 
-msgid "Failed to Move Files to Trash"
-msgstr ""
+msgid "Error while moving files to trash."
+msgstr "దస్త్రాన్ని చెత్తబుట్టకు తరలించుటలో దోషం."
 
 msgid "The item cannot be restored from trash"
 msgstr "అంశము చెత్తబుట్ట నుండి యధాస్థానములో వుంచబడదు"
@@ -808,7 +808,7 @@ msgstr ""
 msgid "Default folder viewer"
 msgstr "అప్రమేయ సంచయ వీక్షకం"
 
-msgid "When a folder is visited this viewer is used."
+msgid "When a folder is visited this viewer is used. Possible values are “list-view”, and “icon-view”."
 msgstr ""
 
 msgid "Default sort order"

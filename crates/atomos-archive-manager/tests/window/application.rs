@@ -10,6 +10,7 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use adw::prelude::*;
+use atomos_activation::Request;
 use atomos_archive_manager::application;
 use atomos_archive_manager::batch::{self, Batch};
 use atomos_archive_manager::extract_dialog::ExtractDialog;
@@ -18,6 +19,7 @@ use atomos_archive_manager::settings::keys as setting;
 use atomos_archive_manager::window::Window;
 use atomos_archive_manager_model::ledger::{Partial, SUFFIX};
 use atomos_desktop_kit::window_state;
+use atomos_desktop_testkit::activation;
 use atomos_desktop_testkit::harness::Test;
 use atomos_testkit::timeout::Timeout;
 
@@ -115,11 +117,15 @@ fn before_the_command_line() {
 
 /// The one run of the application this process may make (`GApplication`
 /// parses a command line once): each archive given opens in a window of
-/// its own, and an activation then opens an empty one.
+/// its own; an archive a launcher hands over the bus (`Open`, decision
+/// 0239) opens in a window of its own too; and an activation then
+/// presents the window shown last, and opens none.
 fn archives_given() {
     let root = scratch("given-");
     let first = made(root.path(), "first.tar.gz");
     let second = made(root.path(), "second.zip");
+    let launched = made(root.path(), "launched.tar.gz");
+    let uri = gio::File::for_path(&launched).uri().to_string();
     let seen = Rc::new(RefCell::new(Vec::new()));
     let held = seen.clone();
     let code = run(
@@ -131,15 +137,42 @@ fn archives_given() {
                 held.borrow_mut()
                     .push(shown.title().unwrap_or_default().to_string());
             }
+            activation::ask(
+                application::PROGRAM.identifier,
+                Request::Open(std::slice::from_ref(&uri)),
+                Some(activation::TOKEN),
+            )
+            .unwrap_or_else(|error| panic!("{}", said(&error)));
+            until("the launcher's archive's window", || {
+                windows(application).len() == 3
+            });
+            for shown in windows(application) {
+                until("the archive opens", || shown.session().archive().is_some());
+            }
             application.activate();
-            until("an empty window", || windows(application).len() == 3);
+            settled();
             held.borrow_mut().push(format!(
-                "{} empty",
+                "{} windows, {} empty",
+                windows(application).len(),
                 windows(application)
                     .iter()
                     .filter(|shown| !shown.session().loaded())
                     .count()
             ));
+            // With no window left, an activation opens an empty one.
+            let kept = application.hold();
+            closed_all(application);
+            application.activate();
+            settled();
+            held.borrow_mut().push(format!(
+                "after closing: {} windows, {} empty",
+                windows(application).len(),
+                windows(application)
+                    .iter()
+                    .filter(|shown| !shown.session().loaded())
+                    .count()
+            ));
+            drop(kept);
             closed_all(application);
         },
     );
@@ -148,7 +181,13 @@ fn archives_given() {
     seen.sort();
     assert_eq!(
         seen,
-        ["1 empty", "first.tar.gz", "second.zip"].map(String::from)
+        [
+            "3 windows, 0 empty",
+            "after closing: 1 windows, 1 empty",
+            "first.tar.gz",
+            "second.zip"
+        ]
+        .map(String::from)
     );
 }
 

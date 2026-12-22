@@ -70,8 +70,8 @@ msgstr "_Umbenennen …"
 msgid "Mo_ve to Trash"
 msgstr "In den _Papierkorb verschieben"
 
-msgid "Restore From Tras_h"
-msgstr ""
+msgid "_Restore From Trash"
+msgstr "Aus dem Papierkorb _wiederherstellen"
 
 msgid "_Delete Permanently…"
 msgstr "_Dauerhaft löschen …"
@@ -672,17 +672,17 @@ msgctxt "Noun"
 msgid "Copy %zu"
 msgstr "Kopie %zu"
 
-msgid "Failed to Copy Files"
-msgstr ""
+msgid "Error while copying."
+msgstr "Fehler beim Kopieren."
 
-msgid "Failed to Move Files"
-msgstr ""
+msgid "Error while moving."
+msgstr "Fehler beim Verschieben."
 
-msgid "Folder Cannot Be Copied Into Itself"
-msgstr ""
+msgid "You cannot copy a folder into itself."
+msgstr "Sie können einen Ordner nicht in sich selbst kopieren."
 
-msgid "Folder Cannot Be Moved Into Itself"
-msgstr ""
+msgid "You cannot move a folder into itself."
+msgstr "Sie können einen Ordner nicht in sich selbst verschieben."
 
 msgid "The destination folder is inside the source folder."
 msgstr "Der Zielordner befindet sich im Quellordner."
@@ -693,8 +693,8 @@ msgstr "Beim Kopieren der Datei nach %s ist ein Fehler aufgetreten."
 msgid "There was an error moving the file into %s."
 msgstr "Beim Verschieben der Datei nach %s ist ein Fehler aufgetreten."
 
-msgid "Failed to Delete Files"
-msgstr ""
+msgid "Error while deleting."
+msgstr "Fehler beim Löschen."
 
 msgid "%s"
 msgstr ""
@@ -723,14 +723,14 @@ msgstr "»%s« konnte nicht umbenannt werden, da die Datei gerade von einem Proz
 msgid "Sorry, could not rename “%s” to “%s”: %s"
 msgstr "Leider konnte »%s« nicht in »%s« umbenannt werden: %s"
 
-msgid "Failed to Create Directory “%s”"
-msgstr ""
+msgid "Error while creating directory “%s”."
+msgstr "Fehler beim Erstellen des Ordners »%s«."
 
 msgid "There was an error creating the directory in %s."
 msgstr "Beim Erstellen des Ordners in »%s« ist ein Fehler aufgetreten."
 
-msgid "Failed to Move Files to Trash"
-msgstr ""
+msgid "Error while moving files to trash."
+msgstr "Fehler beim Verschieben von Objekten in den Papierkorb."
 
 msgid "The item cannot be restored from trash"
 msgstr "Das Objekt kann aus dem Papierkorb nicht wiederhergestellt werden"
@@ -817,8 +817,8 @@ msgstr ""
 msgid "Default folder viewer"
 msgstr "Voreingestellte Ordneransicht"
 
-msgid "When a folder is visited this viewer is used."
-msgstr ""
+msgid "When a folder is visited this viewer is used. Possible values are “list-view”, and “icon-view”."
+msgstr "Diese Ansicht wird für das Anzeigen von Ordnern verwendet. Zulässige Werte sind: »list_view« (Listenansicht) und »icon_view« (Symbolansicht)."
 
 msgid "Default sort order"
 msgstr "Voreingestellte Sortierreihenfolge"

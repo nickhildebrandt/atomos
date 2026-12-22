@@ -18,7 +18,7 @@ atomos Desktop.
 - The application icon: the GNOME Design Team, as the metadata of
   `org.gnome.Nautilus.svg` names it.
 - The translations: the translators named in the header of each upstream
-  `po/*.po`.
+  `po/*.po`, of 52.alpha and of 51.2.
 
 ## Licence
 
@@ -112,7 +112,24 @@ origin.
   (`data/org.gnome.Nautilus.desktop.in.in`) and the AppStream metainfo
   (`data/org.gnome.Nautilus.metainfo.xml.in.in`), in `data/`.
 - **Translations**: upstream's `po/*.po`, imported into this crate's `po/`,
-  whose messages it keeps by (context, msgid).
+  whose messages it keeps by (context, msgid). Where a catalogue of
+  52.alpha leaves a message untranslated, the translation of the same
+  message -- the same context and msgid, and plural msgid -- is taken from
+  the latest stable release, **GNOME Files 51.2** (`nautilus-51.2.tar.xz`
+  of <https://download.gnome.org/sources/nautilus/51/>, SHA-256
+  `11e3784441cd59a4696b47ed458dddaacf5b1b616f71686d6738fdbaa4809db1`),
+  whose `po/*.po` are distributed under GNOME Files' licence,
+  GPL-3.0-or-later (its `LICENSE`); a fuzzy or partial translation is not
+  taken, nor one that gives a label (of 40 characters at most) without an
+  access key one (2026-12-22). Of the ten messages GNOME 52's development
+  added, which no stable catalogue has, nine are written with 51.2's own
+  identifier of the same place, its translations with it (R9.5): the
+  headings of a failed copy, move, deletion, move to the trash and new
+  folder, and of a folder copied or moved into itself ("Error while
+  copying." and its kin), "_Restore From Trash", and the description of
+  the key `default-folder-viewer`; the tenth, the description of
+  `default-sort-order`, whose 51.2 text names other values, is listed in
+  `po/untranslated.tsv`.
 
 ## What was left out
 

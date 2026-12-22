@@ -26,13 +26,13 @@ use super::systemd::{State, Systemd, Unit};
 /// How long an answer is waited for.
 pub(crate) const PATIENCE: Duration = Timeout::Answer.duration();
 
-/// An instance of the Console's app unit.
-pub(crate) const CONSOLE: &str = "app-atomos-de.ts13.atomos.Console@1.service";
+/// The Console's app unit.
+pub(crate) const CONSOLE: &str = "app-de.ts13.atomos.Console.service";
 
 /// The Console's app unit as the image installs it.
 pub(crate) fn console() -> Unit {
     Unit {
-        fragment: "/usr/lib/systemd/user/app-atomos-de.ts13.atomos.Console@.service".to_owned(),
+        fragment: "/usr/lib/systemd/user/app-de.ts13.atomos.Console.service".to_owned(),
         ..Unit::default()
     }
 }

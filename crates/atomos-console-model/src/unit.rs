@@ -7,8 +7,8 @@
 //! by the person's service manager's answer for it (`GetUnitByPIDFD`) --,
 //! not transient, its unit file and every drop-in under `/usr`.
 //!
-//! Both directions are checked. The service starts a shell only for an
-//! instance of the Console's app unit ([`console`]); the Console hands the
+//! Both directions are checked. The service starts a shell only for the
+//! Console's app unit ([`console`]); the Console hands the
 //! keys a person types only to the process that owns the service's name
 //! and runs in the service's own unit ([`host`]) -- a name alone is no
 //! identity: the service ends when idle, and whatever takes its name then
@@ -21,10 +21,10 @@
 /// The host service's unit, which the image installs.
 pub const HOST: &str = "atomos-console-host.service";
 
-/// The template whose instances are the Console's app units, as the
-/// atomos sandbox starts every app (roadmap M22.3: `app-atomos-<id>@`),
-/// named up to and with its `@`.
-pub const CONSOLE_INSTANCES: &str = "app-atomos-de.ts13.atomos.Console@";
+/// The Console's app unit, which the image installs and the session bus
+/// starts the Console by, as it starts every app for a launcher (decision
+/// 0239): `app-<identifier>.service`.
+pub const CONSOLE: &str = "app-de.ts13.atomos.Console.service";
 
 /// Where a unit's file and its drop-ins must be: the image's, which only
 /// root writes.
@@ -61,22 +61,16 @@ pub enum Refusal {
     NotInstalled(String),
 }
 
-/// Whether `unit` is an instance of the Console's app unit, as the image
-/// installed it.
+/// Whether `unit` is the Console's app unit, as the image installed it.
 ///
 /// # Errors
 ///
 /// [`Refusal`] where it is another unit, or not the image's.
 pub fn console(unit: &Unit) -> Result<(), Refusal> {
-    let instance = unit
-        .id
-        .strip_prefix(CONSOLE_INSTANCES)
-        .and_then(|rest| rest.strip_suffix(".service"))
-        .is_some_and(|instance| !instance.is_empty());
-    if !instance {
+    if unit.id != CONSOLE {
         return Err(Refusal::Other {
             found: unit.id.clone(),
-            expected: "an instance of the Console's app unit",
+            expected: "the Console's app unit",
         });
     }
     installed(unit)

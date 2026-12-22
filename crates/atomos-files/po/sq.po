@@ -70,7 +70,7 @@ msgstr ""
 msgid "Mo_ve to Trash"
 msgstr "Lë_viz në kosh"
 
-msgid "Restore From Tras_h"
+msgid "_Restore From Trash"
 msgstr ""
 
 msgid "_Delete Permanently…"
@@ -234,7 +234,7 @@ msgstr[0] ""
 msgstr[1] ""
 
 msgid "_Back"
-msgstr ""
+msgstr "_Mbrapa"
 
 msgid "Search"
 msgstr "Kërko"
@@ -658,17 +658,17 @@ msgctxt "Noun"
 msgid "Copy %zu"
 msgstr ""
 
-msgid "Failed to Copy Files"
-msgstr ""
+msgid "Error while copying."
+msgstr "Gabim gjatë kopjimit."
 
-msgid "Failed to Move Files"
-msgstr ""
+msgid "Error while moving."
+msgstr "Gabim gjatë lëvizjes."
 
-msgid "Folder Cannot Be Copied Into Itself"
-msgstr ""
+msgid "You cannot copy a folder into itself."
+msgstr "Nuk mund të kopjoni një kartelë në vetvete."
 
-msgid "Folder Cannot Be Moved Into Itself"
-msgstr ""
+msgid "You cannot move a folder into itself."
+msgstr "Nuk mund të lëvizet një kartelë në vetvete."
 
 msgid "The destination folder is inside the source folder."
 msgstr "Kartela e destinuar ndodhet në brendësi të kartelës buruese."
@@ -679,8 +679,8 @@ msgstr ""
 msgid "There was an error moving the file into %s."
 msgstr ""
 
-msgid "Failed to Delete Files"
-msgstr ""
+msgid "Error while deleting."
+msgstr "Gabim gjatë eleminimit."
 
 msgid "%s"
 msgstr ""
@@ -709,14 +709,14 @@ msgstr ""
 msgid "Sorry, could not rename “%s” to “%s”: %s"
 msgstr ""
 
-msgid "Failed to Create Directory “%s”"
+msgid "Error while creating directory “%s”."
 msgstr ""
 
 msgid "There was an error creating the directory in %s."
 msgstr ""
 
-msgid "Failed to Move Files to Trash"
-msgstr ""
+msgid "Error while moving files to trash."
+msgstr "Gabim gjatë lëvizjes së file në kosh."
 
 msgid "The item cannot be restored from trash"
 msgstr "I pamundur restaurimi i elementit nga koshi"
@@ -803,7 +803,7 @@ msgstr ""
 msgid "Default folder viewer"
 msgstr "Shfaqësi i kartelave i paracaktuar"
 
-msgid "When a folder is visited this viewer is used."
+msgid "When a folder is visited this viewer is used. Possible values are “list-view”, and “icon-view”."
 msgstr ""
 
 msgid "Default sort order"

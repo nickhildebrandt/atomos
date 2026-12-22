@@ -37,7 +37,7 @@ switcher's state -- and carries the shell's requests back.
 | `js/ui/remoteSearch.js`, `search.js` `ListSearchResults` | `providers`: the image's entries that declare a provider by `Implements=` (decision 0262), asked over GDBus; `atomos-shell-model::provided`: every answer read within its bounds or refused whole; `provided`: the ViewModel of the live items, the date menu's entries and the search's sections, `provided_item`, `search_section` |
 | (none: upstream's world clocks and weather are fixed sections of the date menu, read from the Clocks' and Weather's settings) | `provided`'s date entries, asked as the date menu opens (`de.ts13.atomos.Shell.DateMenu1`), each zone's time drawn by the shell |
 | (none: gnome-shell shows no app's running timer) | `provided`'s live items in the top bar (`de.ts13.atomos.Shell.LiveItems1`), each a menu of its app's buttons |
-| `Shell.App.launch` (`js/misc/util.js`, GIO's `g_app_info_launch`) | `launch` over `atomos-desktop-kit::launch`, the desktop's one launcher, which Files opens files by too: D-Bus activation, nothing forked and no unit made (section 3a) |
+| `Shell.App.launch` (`js/misc/util.js`, GIO's `g_app_info_launch`) | `launch` over `atomos-activation` (decision 0239), the desktop's one launcher, which Files opens files by too: D-Bus activation, nothing forked and no unit made (section 3a) |
 | `js/ui/workspaceThumbnail.js` `ThumbnailsBox._updateShouldShow` (lines 703-707, `NUM_WORKSPACES_THRESHOLD` at line 16) | `atomos-shell-model::workspaces::strip_shown`: the strip shows for more than two workspaces, as upstream's with dynamic workspaces; hidden, it is told to the compositor as an area of no size, which draws no strip |
 | `js/ui/dash.js`, `appFavorites.js` | `atomos-shell-model::dock`: favourites, then every app by name (the atomos Desktop has no app grid), then running windows without an entry; the Unity launcher API's progress, count and urgency (`launcher`, `launcher_entry`) |
 | `js/ui/switcherPopup.js`, `altTab.js` | `switcher` (template `switcher.ui`): the entries and the choice are the compositor's, which owns the keyboard; the window never takes the focus |
@@ -93,7 +93,8 @@ properties; the templates bind to them with `<binding>` and `<lookup>`
 The shell never forks an app and makes no unit for one: an app is
 launched by D-Bus activation (decision 0238; the Desktop Entry
 Specification, "D-Bus Activation"), by the desktop's one launcher,
-`atomos-desktop-kit::launch`, which Files opens a file in its app by too.
+`atomos-activation` (decision 0239), which Files opens a file in its app
+by too.
 A launch is `org.freedesktop.Application.Activate(platform_data)` on the
 session bus, at the app's well-known name -- its desktop file ID without
 `.desktop` -- and the object path made of it (`.` a `/`, `-` a `_`),

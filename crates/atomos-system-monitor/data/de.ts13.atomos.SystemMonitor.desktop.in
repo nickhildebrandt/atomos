@@ -7,6 +7,7 @@ Exec=atomos-system-monitor
 Icon=de.ts13.atomos.SystemMonitor
 Terminal=false
 Type=Application
+DBusActivatable=true
 StartupNotify=true
 Categories=GTK;System;Monitor;
 # Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!

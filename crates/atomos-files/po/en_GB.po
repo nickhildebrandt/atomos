@@ -70,8 +70,8 @@ msgstr "Rena_me…"
 msgid "Mo_ve to Trash"
 msgstr "Mo_ve to the Wastebasket"
 
-msgid "Restore From Tras_h"
-msgstr ""
+msgid "_Restore From Trash"
+msgstr "_Restore From Wastebasket"
 
 msgid "_Delete Permanently…"
 msgstr "_Delete Permanently…"
@@ -669,17 +669,17 @@ msgctxt "Noun"
 msgid "Copy %zu"
 msgstr "Copy %zu"
 
-msgid "Failed to Copy Files"
-msgstr ""
+msgid "Error while copying."
+msgstr "Error while copying."
 
-msgid "Failed to Move Files"
-msgstr ""
+msgid "Error while moving."
+msgstr "Error while moving."
 
-msgid "Folder Cannot Be Copied Into Itself"
-msgstr ""
+msgid "You cannot copy a folder into itself."
+msgstr "You cannot copy a folder into itself."
 
-msgid "Folder Cannot Be Moved Into Itself"
-msgstr ""
+msgid "You cannot move a folder into itself."
+msgstr "You cannot move a folder into itself."
 
 msgid "The destination folder is inside the source folder."
 msgstr "The destination folder is inside the source folder."
@@ -690,8 +690,8 @@ msgstr "There was an error copying the file into %s."
 msgid "There was an error moving the file into %s."
 msgstr "There was an error moving the file into %s."
 
-msgid "Failed to Delete Files"
-msgstr ""
+msgid "Error while deleting."
+msgstr "Error while deleting."
 
 msgid "%s"
 msgstr ""
@@ -720,14 +720,14 @@ msgstr "Could not rename “%s” because a process is using it. If it's open in
 msgid "Sorry, could not rename “%s” to “%s”: %s"
 msgstr "Sorry, could not rename “%s” to “%s”: %s"
 
-msgid "Failed to Create Directory “%s”"
-msgstr ""
+msgid "Error while creating directory “%s”."
+msgstr "Error while creating directory “%s”."
 
 msgid "There was an error creating the directory in %s."
 msgstr "There was an error creating the directory in %s."
 
-msgid "Failed to Move Files to Trash"
-msgstr ""
+msgid "Error while moving files to trash."
+msgstr "Error while moving files to the wastebasket."
 
 msgid "The item cannot be restored from trash"
 msgstr "The item cannot be restored from the wastebasket"
@@ -814,8 +814,8 @@ msgstr ""
 msgid "Default folder viewer"
 msgstr "Default folder viewer"
 
-msgid "When a folder is visited this viewer is used."
-msgstr ""
+msgid "When a folder is visited this viewer is used. Possible values are “list-view”, and “icon-view”."
+msgstr "When a folder is visited this viewer is used. Possible values are “list-view”, and “icon-view”."
 
 msgid "Default sort order"
 msgstr "Default sort order"

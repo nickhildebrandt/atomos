@@ -7,7 +7,12 @@
 //!
 //! One process serves every window, as upstream's: a second start hands
 //! its folders to the first over the session bus. A folder named on the
-//! command line opens in a window of its own. The
+//! command line opens in a window of its own. Started by the bus for a
+//! launcher's `Open`, Files activates first, as every start does (decision
+//! 0239), and the home window that makes takes the first folder asked
+//! while it has gone nowhere: one window, at the folder, as upstream's
+//! service shows -- an Open within a launcher's wait of the start alone,
+//! so that a window the person has before them later is never taken. The
 //! settings are opened before anything else, so that a missing schema is
 //! said on the command line and the program ends, rather than GLib
 //! aborting it.
@@ -16,6 +21,7 @@ use std::cell::RefCell;
 use std::ops::ControlFlow;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
+use std::time::{Duration, Instant};
 
 use adw::prelude::*;
 use atomos_desktop_kit::program::{self, Keyboard, Licence, Origin, Program};
@@ -29,6 +35,15 @@ use crate::messages::{self, DOMAIN, translated};
 use crate::search_provider;
 use crate::settings::SCHEMA;
 use crate::window::Window;
+
+/// The home window an activation made where Files showed none, and when.
+type Started = (glib::WeakRef<Window>, Instant);
+
+/// How long a launcher waits for an app it asked to answer, GDBus's
+/// default for a call: an Open later than this after Files started is no
+/// launcher's that started it, and never goes to the window the start made
+/// -- one the person may have before them.
+pub const LAUNCHER_WAIT: Duration = Duration::from_secs(25);
 
 /// Where the thumbnailer is installed (decision 0139: a helper is a
 /// program of the image's own, started by its absolute path).
@@ -133,25 +148,19 @@ pub fn application(machine: &Machine) -> adw::Application {
         move |application: &adw::Application, places: Vec<Location>| {
             let launch = launch.borrow();
             let Some(settings) = launch.settings.as_ref() else {
-                return;
+                return Vec::new();
             };
-            for place in places {
-                Window::new(application, settings, &history, &machine, place).present();
-            }
+            places
+                .into_iter()
+                .map(|place| {
+                    let window = Window::new(application, settings, &history, &machine, place);
+                    window.present();
+                    window
+                })
+                .collect::<Vec<_>>()
         }
     };
-    let activated = opened.clone();
-    application.connect_activate(move |application| {
-        activated(application, vec![Location::Folder(glib::home_dir())]);
-    });
-    application.connect_open(move |application, files, _| {
-        let places = files
-            .iter()
-            .filter_map(gio::File::path)
-            .map(Location::Folder)
-            .collect();
-        opened(application, places);
-    });
+    starts(&application, opened);
     let new_window = gio::ActionEntry::builder("new-window")
         .activate(glib::clone!(
             #[strong]
@@ -218,6 +227,47 @@ pub fn application(machine: &Machine) -> adw::Application {
     });
     application.connect_shutdown(|_| gio::Settings::sync());
     application
+}
+
+/// Serves Files's starts on `application`: an activation opens the home
+/// folder, an Open each folder it asks, by `opened`; the home window an
+/// activation made where none was shown, and when, takes the first folder
+/// an Open asks within a launcher's wait while it has gone nowhere.
+fn starts(
+    application: &adw::Application,
+    opened: impl Fn(&adw::Application, Vec<Location>) -> Vec<Window> + Clone + 'static,
+) {
+    let started: Rc<RefCell<Option<Started>>> = Rc::default();
+    let activated = opened.clone();
+    application.connect_activate(glib::clone!(
+        #[strong]
+        started,
+        move |application| {
+            let first = application.windows().is_empty();
+            let made = activated(application, vec![Location::Folder(glib::home_dir())]);
+            if let (true, Some(window)) = (first, made.first()) {
+                started.replace(Some((window.downgrade(), Instant::now())));
+            }
+        }
+    ));
+    application.connect_open(move |application, files, _| {
+        let mut places: Vec<Location> = files
+            .iter()
+            .filter_map(gio::File::path)
+            .map(Location::Folder)
+            .collect();
+        let fresh = started
+            .take()
+            .filter(|(_, at)| at.elapsed() < LAUNCHER_WAIT)
+            .and_then(|(window, _)| window.upgrade());
+        if let Some(window) = fresh.filter(|window| window.browser().untouched())
+            && !places.is_empty()
+        {
+            window.browser().go(places.remove(0));
+            window.present();
+        }
+        let _ = opened(application, places);
+    });
 }
 
 /// The command line's options, described in the user's language.

@@ -70,8 +70,8 @@ msgstr "تغییر _نام…"
 msgid "Mo_ve to Trash"
 msgstr "ا_نداختن در زباله‌دان"
 
-msgid "Restore From Tras_h"
-msgstr ""
+msgid "_Restore From Trash"
+msgstr "_بازگردانی از زباله‌دان"
 
 msgid "_Delete Permanently…"
 msgstr "_حذف همیشگی…"
@@ -668,17 +668,17 @@ msgctxt "Noun"
 msgid "Copy %zu"
 msgstr "رونوشت %Izu"
 
-msgid "Failed to Copy Files"
-msgstr ""
+msgid "Error while copying."
+msgstr "خطا هنگام رونوشت."
 
-msgid "Failed to Move Files"
-msgstr ""
+msgid "Error while moving."
+msgstr "خطا هنگام جابه‌جایی."
 
-msgid "Folder Cannot Be Copied Into Itself"
-msgstr ""
+msgid "You cannot copy a folder into itself."
+msgstr "نمی‌توانید یک شاخه را به درون خودش رونوشت کنید."
 
-msgid "Folder Cannot Be Moved Into Itself"
-msgstr ""
+msgid "You cannot move a folder into itself."
+msgstr "نمی‌توانید یک شاخه را به درون خودش جابه‌جا کنید."
 
 msgid "The destination folder is inside the source folder."
 msgstr "شاخهٔ مقصد داخل شاخهٔ مبدأ است."
@@ -689,8 +689,8 @@ msgstr "خطایی هنگام رونوشت پرونده به ⁨%s⁩ رخ دا�
 msgid "There was an error moving the file into %s."
 msgstr "خطایی هنگام جابه‌جایی پرونده به %s رخ داد."
 
-msgid "Failed to Delete Files"
-msgstr ""
+msgid "Error while deleting."
+msgstr "خطا هنگام حذف."
 
 msgid "%s"
 msgstr ""
@@ -719,14 +719,14 @@ msgstr "نمی‌توان نام «‎%s» را تغییر داد؛ چون فر�
 msgid "Sorry, could not rename “%s” to “%s”: %s"
 msgstr "متأسفانه تغییر نام از «⁨%s⁩» به «⁨%s⁩» ممکن نیست: %s"
 
-msgid "Failed to Create Directory “%s”"
-msgstr ""
+msgid "Error while creating directory “%s”."
+msgstr "خطا هنگام ایجاد شاخهٔ «⁨%s⁩»."
 
 msgid "There was an error creating the directory in %s."
 msgstr "خطایی هنگام ساخت شاخه در ⁨%s⁩ رخ داد."
 
-msgid "Failed to Move Files to Trash"
-msgstr ""
+msgid "Error while moving files to trash."
+msgstr "خطا هنگام انتقال پرونده‌ها به زباله‌دان."
 
 msgid "The item cannot be restored from trash"
 msgstr "این مورد را نمی‌توان از زباله‌دان بازگردانی کرد"
@@ -813,8 +813,8 @@ msgstr ""
 msgid "Default folder viewer"
 msgstr "نمایشگر پیش‌گزیدهٔ شاخه"
 
-msgid "When a folder is visited this viewer is used."
-msgstr ""
+msgid "When a folder is visited this viewer is used. Possible values are “list-view”, and “icon-view”."
+msgstr "این نما هنگام بازدید از شاخه‌ها استفاده می‌شود. مقدارهای ممکن عبارتند از «list_view» و «icon_view»."
 
 msgid "Default sort order"
 msgstr "ترتیب پیش‌گزیدهٔ چینش"

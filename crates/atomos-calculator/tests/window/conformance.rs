@@ -80,7 +80,11 @@ pub(crate) fn two_columns() {
 /// The Calculator keeps every rule the test kit checks, in the basic view
 /// it opens in: its key table lists every common key with the kit's key,
 /// Preferences' among them, and F10; its templates break only at the
-/// kit's widths; F1 opens a page the manual has.
+/// kit's widths; F1 opens a page the manual has. One departure, of the
+/// tests' own making: the application of the window tests runs apart
+/// (`application::prepared`); the program, the one instance a launcher
+/// reaches on the bus, answers a launcher as every app does
+/// (`application_run::answers_a_launcher`, decision 0239).
 pub(crate) fn conforms() {
     let application = registered();
     let window = window(View::Basic);
@@ -91,7 +95,10 @@ pub(crate) fn conforms() {
             &window,
             Path::new(env!("CARGO_MANIFEST_DIR"))
         ),
-        Vec::<String>::new()
+        [
+            "the application runs apart: it registers no name on the bus, and no launcher \
+             reaches it"
+        ]
     );
     assert!(
         keys::TABLE

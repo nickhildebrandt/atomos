@@ -294,8 +294,8 @@ fn a_caller_the_manager_places_in_another_unit_is_refused() {
     assert_eq!(name, interface::ACCESS_DENIED);
     assert_eq!(
         text,
-        "the caller may not start a shell: the unit \"lane.service\" is not an instance of the \
-         Console's app unit"
+        "the caller may not start a shell: the unit \"lane.service\" is not the Console's app \
+         unit"
     );
     assert!(world.started().is_empty(), "nothing was started");
     // Inspect asks who calls as well.
@@ -318,7 +318,7 @@ fn a_caller_whose_unit_the_image_did_not_install_is_refused() {
             ..installed.clone()
         },
         common::systemd::Unit {
-            fragment: format!("{home}/app-atomos-de.ts13.atomos.Console@.service"),
+            fragment: format!("{home}/app-de.ts13.atomos.Console.service"),
             ..installed.clone()
         },
         common::systemd::Unit {
@@ -329,7 +329,7 @@ fn a_caller_whose_unit_the_image_did_not_install_is_refused() {
         // ExecStart=.
         common::systemd::Unit {
             drop_ins: vec![format!(
-                "{home}/app-atomos-de.ts13.atomos.Console@.service.d/override.conf"
+                "{home}/app-de.ts13.atomos.Console.service.d/override.conf"
             )],
             ..installed.clone()
         },
@@ -382,16 +382,17 @@ fn a_caller_in_no_unit_of_the_person_s_manager_is_refused() {
     world.end().expect("the service ends with its bus");
 }
 
-// Requirement: as above. Technique: a group named as the Console's
-// instance that the manager has no unit of (one the caller made in its
-// own subtree); oracle: refused, said, and nothing started.
+// Requirement: as above. Technique: a group named as an instance of a
+// template of the Console's name, which the manager has no unit of (one
+// the caller made in its own subtree); oracle: refused, said, and nothing
+// started.
 #[test]
 fn a_caller_in_a_group_the_manager_has_no_unit_of_is_refused() {
     let mut world = World::new("console-unloaded", Making::default());
     atomos_testkit::peers::placed(
         &world.kernel.path().join("proc"),
         std::process::id(),
-        &in_the_manager("app-atomos-de.ts13.atomos.Console@9.service"),
+        &in_the_manager("app-de.ts13.atomos.Console@9.service"),
     );
     let refused = world.open(Vec::new()).expect_err("refused");
     let connection::Error::Refused { name, text } = refused else {
@@ -400,7 +401,7 @@ fn a_caller_in_a_group_the_manager_has_no_unit_of_is_refused() {
     assert_eq!(name, interface::ACCESS_DENIED);
     assert_eq!(
         text,
-        "the service manager has no unit \"app-atomos-de.ts13.atomos.Console@9.service\" loaded"
+        "the service manager has no unit \"app-de.ts13.atomos.Console@9.service\" loaded"
     );
     assert_eq!(world.started().len(), 0, "no shell started");
     world.end().expect("the service ends with its bus");

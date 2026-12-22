@@ -70,8 +70,8 @@ msgstr "_Hernoemen…"
 msgid "Mo_ve to Trash"
 msgstr "Verplaatsen naar _prullenbak"
 
-msgid "Restore From Tras_h"
-msgstr ""
+msgid "_Restore From Trash"
+msgstr "Terughalen uit _prullenbak"
 
 msgid "_Delete Permanently…"
 msgstr "_Definitief verwijderen…"
@@ -674,17 +674,17 @@ msgctxt "Noun"
 msgid "Copy %zu"
 msgstr "kopie %zu"
 
-msgid "Failed to Copy Files"
-msgstr ""
+msgid "Error while copying."
+msgstr "Fout tijdens het kopiëren."
 
-msgid "Failed to Move Files"
-msgstr ""
+msgid "Error while moving."
+msgstr "Fout tijdens het verplaatsen."
 
-msgid "Folder Cannot Be Copied Into Itself"
-msgstr ""
+msgid "You cannot copy a folder into itself."
+msgstr "Een map kan niet naar zichzelf gekopieerd worden."
 
-msgid "Folder Cannot Be Moved Into Itself"
-msgstr ""
+msgid "You cannot move a folder into itself."
+msgstr "Een map kan niet naar zichzelf verplaatst worden."
 
 msgid "The destination folder is inside the source folder."
 msgstr "De doelmap bevindt zich binnenin de bronmap."
@@ -695,8 +695,8 @@ msgstr "Er is een fout opgetreden tijdens het kopiëren van het bestand naar %s.
 msgid "There was an error moving the file into %s."
 msgstr "Er is een fout opgetreden tijdens het verplaatsten van het bestand naar %s."
 
-msgid "Failed to Delete Files"
-msgstr ""
+msgid "Error while deleting."
+msgstr "Fout tijdens het verwijderen."
 
 msgid "%s"
 msgstr ""
@@ -725,14 +725,14 @@ msgstr "Kon ‘%s’ niet hernoemen omdat een proces het gebruikt. Als het in ee
 msgid "Sorry, could not rename “%s” to “%s”: %s"
 msgstr "Kon ‘%s’ niet hernoemen naar ‘%s’: %s"
 
-msgid "Failed to Create Directory “%s”"
-msgstr ""
+msgid "Error while creating directory “%s”."
+msgstr "Fout bij aanmaken van map ‘%s’."
 
 msgid "There was an error creating the directory in %s."
 msgstr "Er is een fout opgetreden bij het aanmaken van de map %s."
 
-msgid "Failed to Move Files to Trash"
-msgstr ""
+msgid "Error while moving files to trash."
+msgstr "Er is een fout opgetreden bij het verplaatsen van bestanden naar de prullenbak."
 
 msgid "The item cannot be restored from trash"
 msgstr "Het bestand kan niet uit de prullenbak teruggehaald worden"
@@ -819,8 +819,8 @@ msgstr ""
 msgid "Default folder viewer"
 msgstr "Standaard mapweergave"
 
-msgid "When a folder is visited this viewer is used."
-msgstr ""
+msgid "When a folder is visited this viewer is used. Possible values are “list-view”, and “icon-view”."
+msgstr "Wanneer een map bezocht wordt, wordt deze weergave gebruikt. Mogelijke waarden zijn ‘list-view’ (lijstweergave) en ‘icon-view’ (pictogramweergave)."
 
 msgid "Default sort order"
 msgstr "Standaard sorteervolgorde"

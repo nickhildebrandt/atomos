@@ -23,8 +23,8 @@ use std::sync::atomic::AtomicBool;
 use atomos_files_model::messages::{self, Text};
 use atomos_files_model::operation;
 use atomos_files_model::trash::{
-    CANNOT_BE_RESTORED, COULD_NOT_DETERMINE_ORIGINAL, Error, FAILED_TO_MOVE_TO_TRASH, Info,
-    Malformed, Step, Trash, TrashEntry,
+    CANNOT_BE_RESTORED, COULD_NOT_DETERMINE_ORIGINAL, ERROR_WHILE_TRASHING, Error, Info, Malformed,
+    Step, Trash, TrashEntry,
 };
 use jiff::civil::DateTime;
 use proptest::prelude::*;
@@ -233,7 +233,7 @@ fn a_file_on_another_file_system_is_refused_with_its_own_error() {
         panic!("refused")
     };
     assert!(matches!(&error, Error::OtherFileSystem { path: refused } if *refused == path));
-    assert_eq!(error.text(), Text::of(FAILED_TO_MOVE_TO_TRASH));
+    assert_eq!(error.text(), Text::of(ERROR_WHILE_TRASHING));
     assert!(path.exists());
 }
 
@@ -581,7 +581,7 @@ fn emptying_the_trash_deletes_everything_and_says_how_much() {
         panic!("cancelled")
     };
     assert!(matches!(error, Error::Cancelled));
-    assert_eq!(error.text(), Text::of(operation::FAILED_TO_DELETE_FILES));
+    assert_eq!(error.text(), Text::of(operation::ERROR_WHILE_DELETING));
     assert_eq!(sure(trash.empty(&AtomicBool::new(false))), 2);
     assert_eq!(
         fs::read_dir(trash.files()).map(Iterator::count).ok(),
@@ -820,22 +820,16 @@ fn every_error_says_itself_and_its_sentence() {
     let path = PathBuf::from("/x");
     let io = || std::io::Error::from_raw_os_error(5);
     let cases = [
-        (Error::Cancelled, operation::FAILED_TO_DELETE_FILES),
-        (
-            Error::Relative { path: path.clone() },
-            FAILED_TO_MOVE_TO_TRASH,
-        ),
-        (
-            Error::Unnamed { path: path.clone() },
-            FAILED_TO_MOVE_TO_TRASH,
-        ),
+        (Error::Cancelled, operation::ERROR_WHILE_DELETING),
+        (Error::Relative { path: path.clone() }, ERROR_WHILE_TRASHING),
+        (Error::Unnamed { path: path.clone() }, ERROR_WHILE_TRASHING),
         (
             Error::OtherFileSystem { path: path.clone() },
-            FAILED_TO_MOVE_TO_TRASH,
+            ERROR_WHILE_TRASHING,
         ),
         (
             Error::NoFreeName { path: path.clone() },
-            FAILED_TO_MOVE_TO_TRASH,
+            ERROR_WHILE_TRASHING,
         ),
         (Error::Occupied { path: path.clone() }, CANNOT_BE_RESTORED),
         (Error::NotInTrash { path: path.clone() }, CANNOT_BE_RESTORED),
@@ -846,7 +840,7 @@ fn every_error_says_itself_and_its_sentence() {
                 path: path.clone(),
                 source: io(),
             },
-            FAILED_TO_MOVE_TO_TRASH,
+            ERROR_WHILE_TRASHING,
         ),
         (
             Error::Io {
@@ -870,7 +864,7 @@ fn every_error_says_itself_and_its_sentence() {
                 path: path.clone(),
                 source: operation::Error::Cancelled,
             },
-            operation::FAILED_TO_DELETE_FILES,
+            operation::ERROR_WHILE_DELETING,
         ),
     ];
     for (error, sentence) in cases {

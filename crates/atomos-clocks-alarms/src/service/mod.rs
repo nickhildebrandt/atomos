@@ -331,24 +331,21 @@ fn clocks_opened(connection: &gio::DBusConnection) {
              the ringing alarm"
         ),
     );
-    // `Activate(a{sv} platform_data)`, with no platform data.
-    let nothing = glib::VariantDict::new(None).end();
-    connection.call(
-        Some(interface::CLOCKS),
-        interface::CLOCKS_PATH,
-        "org.freedesktop.Application",
-        "Activate",
-        Some(&glib::Variant::tuple_from_iter([nothing])),
-        None,
-        gio::DBusCallFlags::NONE,
-        -1,
-        gio::Cancellable::NONE,
-        |answer| {
-            journal::failed_if(
-                answer.map(drop),
-                Priority::Warning,
-                "the Clocks could not be opened for the ringing alarm",
-            );
-        },
-    );
+    // As every launcher asks an app (decision 0239), with no token: no
+    // person's input started it.
+    let connection = connection.clone();
+    glib::spawn_future_local(async move {
+        let answer = atomos_activation::ask_on(
+            &connection,
+            interface::CLOCKS,
+            atomos_activation::Request::Activate,
+            None,
+        )
+        .await;
+        journal::failed_if(
+            answer,
+            Priority::Warning,
+            "the Clocks could not be opened for the ringing alarm",
+        );
+    });
 }

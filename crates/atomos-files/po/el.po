@@ -70,8 +70,8 @@ msgstr "Μετονο_μασία…"
 msgid "Mo_ve to Trash"
 msgstr "Μετακίνηση στα απο_ρρίμματα"
 
-msgid "Restore From Tras_h"
-msgstr ""
+msgid "_Restore From Trash"
+msgstr "_Επαναφορά από τα απορρίμματα"
 
 msgid "_Delete Permanently…"
 msgstr "Οριστική _διαγραφή…"
@@ -673,17 +673,17 @@ msgctxt "Noun"
 msgid "Copy %zu"
 msgstr "Αντιγραφή %zu"
 
-msgid "Failed to Copy Files"
-msgstr ""
+msgid "Error while copying."
+msgstr "Σφάλμα κατά την αντιγραφή."
 
-msgid "Failed to Move Files"
-msgstr ""
+msgid "Error while moving."
+msgstr "Σφάλμα κατά τη μετακίνηση."
 
-msgid "Folder Cannot Be Copied Into Itself"
-msgstr ""
+msgid "You cannot copy a folder into itself."
+msgstr "Αδύνατη η αντιγραφή ενός φακέλου στον εαυτό του."
 
-msgid "Folder Cannot Be Moved Into Itself"
-msgstr ""
+msgid "You cannot move a folder into itself."
+msgstr "Αδύνατη η μετακίνηση ενός φακέλου στον εαυτό του."
 
 msgid "The destination folder is inside the source folder."
 msgstr "Ο φάκελος προορισμού βρίσκεται μέσα στο φάκελο προέλευσης."
@@ -694,8 +694,8 @@ msgstr "Παρουσιάστηκε σφάλμα κατά την αντιγραφ
 msgid "There was an error moving the file into %s."
 msgstr "Παρουσιάστηκε σφάλμα κατά τη μετακίνηση του αρχείου στο %s."
 
-msgid "Failed to Delete Files"
-msgstr ""
+msgid "Error while deleting."
+msgstr "Σφάλμα κατά τη διαγραφή."
 
 msgid "%s"
 msgstr ""
@@ -724,14 +724,14 @@ msgstr "Δεν ήταν δυνατή η μετονομασία του «%s» ε�
 msgid "Sorry, could not rename “%s” to “%s”: %s"
 msgstr "Συγγνώμη, αδυναμία μετονομασίας του «%s» σε «%s»: %s"
 
-msgid "Failed to Create Directory “%s”"
-msgstr ""
+msgid "Error while creating directory “%s”."
+msgstr "Σφάλμα κατά τη δημιουργία του φακέλου “%s”."
 
 msgid "There was an error creating the directory in %s."
 msgstr "Παρουσιάστηκε σφάλμα κατά τη δημιουργία του καταλόγου στο %s."
 
-msgid "Failed to Move Files to Trash"
-msgstr ""
+msgid "Error while moving files to trash."
+msgstr "Σφάλμα κατά τη μετακίνηση αρχείων στα απορρίμματα."
 
 msgid "The item cannot be restored from trash"
 msgstr "Αδύνατη η αποκατάσταση του αντικειμένου από τα απορρίμματα"
@@ -818,8 +818,8 @@ msgstr ""
 msgid "Default folder viewer"
 msgstr "Προεπιλεγμένη προβολή φακέλων"
 
-msgid "When a folder is visited this viewer is used."
-msgstr ""
+msgid "When a folder is visited this viewer is used. Possible values are “list-view”, and “icon-view”."
+msgstr "Όταν ανοίγει ένας φάκελος, χρησιμοποιείται αυτή η προβολή. Οι επιτρεπτές τιμές είναι «προβολή λίστας», και «προβολή εικονιδίου»."
 
 msgid "Default sort order"
 msgstr "Προεπιλεγμένη σειρά ταξινόμησης"

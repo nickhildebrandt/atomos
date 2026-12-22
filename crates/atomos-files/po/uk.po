@@ -70,7 +70,7 @@ msgstr "Пере_йменувати…"
 msgid "Mo_ve to Trash"
 msgstr "Пере_містити у смітник"
 
-msgid "Restore From Tras_h"
+msgid "_Restore From Trash"
 msgstr "Від_новити зі смітника"
 
 msgid "_Delete Permanently…"
@@ -685,17 +685,17 @@ msgctxt "Noun"
 msgid "Copy %zu"
 msgstr "Копія %zu"
 
-msgid "Failed to Copy Files"
-msgstr "Не вдалося скопіювати файли"
+msgid "Error while copying."
+msgstr "Помилка при копіюванні."
 
-msgid "Failed to Move Files"
-msgstr "Не вдалося пересунути файли"
+msgid "Error while moving."
+msgstr "Помилка при перенесенні."
 
-msgid "Folder Cannot Be Copied Into Itself"
-msgstr "Теку не можна копіювати на саму себе"
+msgid "You cannot copy a folder into itself."
+msgstr "Неможливо скопіювати теку у саму себе."
 
-msgid "Folder Cannot Be Moved Into Itself"
-msgstr "Теку не можна пересунути на саму себе"
+msgid "You cannot move a folder into itself."
+msgstr "Неможливо перемістити теку в саму себе."
 
 msgid "The destination folder is inside the source folder."
 msgstr "Призначена тека є в середині первинної теки."
@@ -706,8 +706,8 @@ msgstr "Помилка при копіюванні файла в %s."
 msgid "There was an error moving the file into %s."
 msgstr "Помилка при переміщенні файла в %s."
 
-msgid "Failed to Delete Files"
-msgstr "Не вдалося вилучити файли"
+msgid "Error while deleting."
+msgstr "Помилка при вилученні."
 
 msgid "%s"
 msgstr ""
@@ -736,14 +736,14 @@ msgstr "Не вдалося перейменувати «%s», оскільки 
 msgid "Sorry, could not rename “%s” to “%s”: %s"
 msgstr "Вибачте, не вдалося перейменувати «%s» на «%s»: %s"
 
-msgid "Failed to Create Directory “%s”"
-msgstr "Не вдалося створити каталог «%s»"
+msgid "Error while creating directory “%s”."
+msgstr "Помилка створення каталогу «%s»."
 
 msgid "There was an error creating the directory in %s."
 msgstr "Помилка створення каталогу в %s."
 
-msgid "Failed to Move Files to Trash"
-msgstr "Не вдалося пересунути файли до «Смітника»"
+msgid "Error while moving files to trash."
+msgstr "Помилка при переміщенні файлів до смітника."
 
 msgid "The item cannot be restored from trash"
 msgstr "Обʼєкт неможливо відновити зі смітника"
@@ -842,8 +842,8 @@ msgstr ""
 msgid "Default folder viewer"
 msgstr "Типовий переглядач тек"
 
-msgid "When a folder is visited this viewer is used."
-msgstr "Коли відвідується нова тека, буде використано цей режим перегляду."
+msgid "When a folder is visited this viewer is used. Possible values are “list-view”, and “icon-view”."
+msgstr "Коли відвідується нова тека, буде використано цей режим перегляду. Можливі варіанти — «list-view» і «icon-view»."
 
 msgid "Default sort order"
 msgstr "Типове впорядкування"

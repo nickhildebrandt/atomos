@@ -70,8 +70,8 @@ msgstr "नाम बदलें (_m)…"
 msgid "Mo_ve to Trash"
 msgstr "रद्दी में भेजें (_v)"
 
-msgid "Restore From Tras_h"
-msgstr ""
+msgid "_Restore From Trash"
+msgstr "रद्दी से पुनर्स्थापित करें (_R)"
 
 msgid "_Delete Permanently…"
 msgstr "स्थाई रूप से मिटायें (_D)…"
@@ -661,17 +661,17 @@ msgctxt "Noun"
 msgid "Copy %zu"
 msgstr "%zu कॉपी करें"
 
-msgid "Failed to Copy Files"
-msgstr ""
+msgid "Error while copying."
+msgstr "कॉपी करते समय त्रुटि।"
 
-msgid "Failed to Move Files"
-msgstr ""
+msgid "Error while moving."
+msgstr "स्थानांतरण करते समय त्रुटि।"
 
-msgid "Folder Cannot Be Copied Into Itself"
-msgstr ""
+msgid "You cannot copy a folder into itself."
+msgstr "आप किसी फोल्डर को स्वयं में कॉपी नहीं कर सकते।"
 
-msgid "Folder Cannot Be Moved Into Itself"
-msgstr ""
+msgid "You cannot move a folder into itself."
+msgstr "आप किसी फोल्डर को स्वयं में स्थानांतरित नहीं कर सकते।"
 
 msgid "The destination folder is inside the source folder."
 msgstr "गंतव्य फोल्डर स्त्रोत फोल्डर के भीतर है।"
@@ -682,8 +682,8 @@ msgstr "फाइल को %s में कॉपी करते समय त
 msgid "There was an error moving the file into %s."
 msgstr "फाइल को %s में स्थानांतरण करते समय त्रुटि हुई।"
 
-msgid "Failed to Delete Files"
-msgstr ""
+msgid "Error while deleting."
+msgstr "मिटाने समय त्रुटि हुई।"
 
 msgid "%s"
 msgstr ""
@@ -712,14 +712,14 @@ msgstr "“%s” का नाम नहीं बदला जा सका क
 msgid "Sorry, could not rename “%s” to “%s”: %s"
 msgstr "क्षमा करें, “%1$s” का नाम बदलकर “%2$s” नहीं किया जा सका: %3$s"
 
-msgid "Failed to Create Directory “%s”"
-msgstr ""
+msgid "Error while creating directory “%s”."
+msgstr "निर्देशिका “%s” बनाते समय त्रुटि हुई।"
 
 msgid "There was an error creating the directory in %s."
 msgstr "%s में निर्देशिका बनाते समय त्रुटि हुई।"
 
-msgid "Failed to Move Files to Trash"
-msgstr ""
+msgid "Error while moving files to trash."
+msgstr "फाइलों को रद्दी में ले जाते समय त्रुटि।"
 
 msgid "The item cannot be restored from trash"
 msgstr "वस्तु को रद्दी से पुनर्स्थापित नहीं किया जा सकता"
@@ -806,8 +806,8 @@ msgstr ""
 msgid "Default folder viewer"
 msgstr "तयशुदा फोल्डर दर्शक"
 
-msgid "When a folder is visited this viewer is used."
-msgstr ""
+msgid "When a folder is visited this viewer is used. Possible values are “list-view”, and “icon-view”."
+msgstr "जब कोई फोल्डर देखा जाता है तो इस दर्शक का उपयोग किया जाता है। संभावित मान “सूची-दृश्य” और “चिह्न-दृश्य” हैं।"
 
 msgid "Default sort order"
 msgstr "तयशुदा छंटाई क्रम"

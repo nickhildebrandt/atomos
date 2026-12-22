@@ -70,8 +70,8 @@ msgstr "_ᱧᱩᱛᱩᱢ ᱵᱚᱫᱚᱞ..."
 msgid "Mo_ve to Trash"
 msgstr "ᱡᱚᱵᱽᱨᱟ ᱨᱮ ᱥᱟᱦᱟᱣ ᱢᱮ"
 
-msgid "Restore From Tras_h"
-msgstr ""
+msgid "_Restore From Trash"
+msgstr "ᱡᱚᱵᱽᱨᱟ ᱠᱷᱚᱱ ᱫᱚᱦᱚᱭ ᱢᱮ"
 
 msgid "_Delete Permanently…"
 msgstr "_ᱥᱟᱹᱢᱟᱹᱭ ᱞᱟᱹᱜᱤᱫ ᱰᱤᱞᱤᱴ ᱢᱮ..."
@@ -670,17 +670,17 @@ msgctxt "Noun"
 msgid "Copy %zu"
 msgstr "%zu ᱱᱚᱠᱚᱞ ᱢᱮ"
 
-msgid "Failed to Copy Files"
-msgstr ""
+msgid "Error while copying."
+msgstr "ᱱᱚᱠᱚᱞ ᱚᱠᱛᱚ ᱨᱮ ᱦᱩᱰᱟᱹᱜ ᱾"
 
-msgid "Failed to Move Files"
-msgstr ""
+msgid "Error while moving."
+msgstr "ᱞᱟᱦᱟ ᱥᱮᱱᱚᱜ ᱚᱠᱛᱚ ᱨᱮ ᱦᱩᱰᱟᱹᱜ ᱾"
 
-msgid "Folder Cannot Be Copied Into Itself"
-msgstr ""
+msgid "You cannot copy a folder into itself."
+msgstr "ᱟᱢ ᱢᱤᱫ ᱨᱮᱫᱽ ᱟᱡ ᱛᱮ ᱵᱟᱝ ᱠᱚᱯᱤ ᱫᱟᱲᱮᱭᱟᱜᱼᱟᱢ ᱾"
 
-msgid "Folder Cannot Be Moved Into Itself"
-msgstr ""
+msgid "You cannot move a folder into itself."
+msgstr "ᱟᱢ ᱢᱤᱫ ᱨᱮᱫᱽ ᱟᱡ ᱛᱮ ᱵᱟᱢ ᱚᱪᱚᱜ ᱫᱟᱲᱮᱭᱟᱜᱼᱟ᱾"
 
 msgid "The destination folder is inside the source folder."
 msgstr "ᱴᱷᱟᱶ ᱯᱚᱴᱚᱢ ᱫᱚ ᱥᱚᱨᱥ ᱯᱚᱴᱚᱢ ᱵᱷᱤᱛᱨᱭ ᱨᱮ ᱢᱮᱱᱟᱜᱼᱟ ᱾"
@@ -691,8 +691,8 @@ msgstr "ᱨᱮᱫᱽ %s ᱨᱮ ᱱᱚᱠᱚᱞ ᱨᱮ ᱦᱩᱰᱟᱹᱜ ᱛᱟ�
 msgid "There was an error moving the file into %s."
 msgstr "ᱨᱮᱫᱽ %s ᱨᱮ ᱚᱪᱚᱜ ᱨᱮ ᱦᱩᱰᱟᱹᱜ ᱛᱟᱦᱮᱸ ᱠᱟᱱᱟ ᱾"
 
-msgid "Failed to Delete Files"
-msgstr ""
+msgid "Error while deleting."
+msgstr "ᱢᱮᱴᱟᱣ ᱚᱠᱛᱚ ᱨᱮ ᱦᱩᱰᱟᱹᱜ ᱾"
 
 msgid "%s"
 msgstr ""
@@ -721,14 +721,14 @@ msgstr "“%s” ᱧᱩᱛᱩᱢ ᱵᱟᱝ ᱵᱚᱫᱚᱞ ᱫᱟᱲᱮᱭᱟᱜ
 msgid "Sorry, could not rename “%s” to “%s”: %s"
 msgstr "ᱤᱠᱟᱹ ᱠᱟᱹᱧ ᱢᱮ, ᱧᱩᱛᱩᱢ ᱵᱟᱝ ᱵᱚᱫᱚᱞ ᱫᱟᱲᱮᱭᱟᱜᱼᱟ “%s” ᱠᱷᱚᱱ “%s”: %s"
 
-msgid "Failed to Create Directory “%s”"
-msgstr ""
+msgid "Error while creating directory “%s”."
+msgstr "ᱰᱟᱭᱨᱮᱠᱴᱚᱨᱤ “%s” ᱵᱮᱱᱟᱣ ᱚᱠᱛᱚ ᱨᱮ ᱦᱩᱰᱟᱹᱜ ᱦᱩᱭᱮᱱᱟ᱾"
 
 msgid "There was an error creating the directory in %s."
 msgstr "%s ᱨᱮ ᱰᱟᱭᱨᱮᱠᱴᱚᱨᱤ ᱵᱮᱱᱟᱣ ᱨᱮ ᱦᱩᱰᱟᱹᱜ ᱛᱟᱦᱮᱸ ᱠᱟᱱᱟ ᱾"
 
-msgid "Failed to Move Files to Trash"
-msgstr ""
+msgid "Error while moving files to trash."
+msgstr "ᱨᱮᱫᱽ ᱠᱚ ᱡᱚᱵᱽᱨᱟ ᱨᱮ ᱚᱪᱚᱜ ᱚᱠᱛᱚ ᱨᱮ ᱦᱩᱰᱟᱹᱜ ᱦᱩᱭᱮᱱᱟ ᱾"
 
 msgid "The item cannot be restored from trash"
 msgstr "ᱡᱤᱱᱤᱥ ᱫᱚ ᱡᱚᱵᱽᱨᱟ ᱠᱷᱚᱱ ᱵᱟᱝ ᱫᱚᱦᱚ ᱫᱟᱲᱮᱭᱟᱜᱼᱟ"
@@ -821,8 +821,8 @@ msgstr ""
 msgid "Default folder viewer"
 msgstr "ᱢᱩᱞ ᱯᱷᱮᱰᱟᱛ ᱨᱮᱫᱽ ᱧᱮᱞᱤᱭᱟᱹ"
 
-msgid "When a folder is visited this viewer is used."
-msgstr ""
+msgid "When a folder is visited this viewer is used. Possible values are “list-view”, and “icon-view”."
+msgstr "ᱡᱚᱠᱷᱚᱱ ᱢᱤᱫ ᱯᱷᱚᱞᱰᱟᱨ ᱧᱮᱞᱚᱜᱼᱟ ᱱᱚᱣᱟ ᱧᱮᱧᱮᱞᱤᱭᱟᱹ ᱵᱮᱵᱷᱟᱨᱚᱜᱼᱟ ᱾ ᱥᱚᱢᱵᱷᱚᱵ ᱜᱚᱱᱚᱝ ᱠᱚ ᱫᱚ “ᱛᱟᱞᱠᱟ-ᱧᱮᱞᱚᱢ”, ᱟᱨ “ᱪᱤᱱᱦᱟᱹ-ᱧᱮᱞᱚᱢ” ᱠᱟᱱᱟ᱾"
 
 msgid "Default sort order"
 msgstr "ᱢᱩᱞ ᱯᱷᱮᱰᱟᱛ ᱥᱚᱨᱴ ᱚᱰᱟᱨ"

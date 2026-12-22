@@ -19,8 +19,8 @@ use atomos_desktop_kit::shortcuts::Shortcut;
 use atomos_desktop_kit::sidebar::{Sidebar, SidebarMode};
 use atomos_desktop_testkit::harness::{Harness, Test};
 use atomos_desktop_testkit::{
-    conformance, keys, layout, location, manual, menu, motion, operations, picture, sidebar,
-    warnings,
+    activation, conformance, keys, layout, location, main_loop, manual, menu, motion, operations,
+    picture, sidebar, warnings,
 };
 use atomos_gettext::Message;
 use atomos_testkit::timeout::Timeout;
@@ -85,6 +85,22 @@ fn main() -> ExitCode {
         Test::new("an_app_that_keeps_every_rule_is_passed", conforming),
         Test::new("an_app_is_held_to_every_rule_at_once", departing),
         Test::new("the_system_bus_is_none_of_the_machine_s", no_system_bus),
+        Test::new(
+            "an_app_no_launcher_can_reach_on_the_bus_is_said",
+            unreachable,
+        ),
+        Test::new(
+            "an_app_shows_a_window_when_activated_and_refuses_files_it_cannot_open",
+            answering,
+        ),
+        Test::new(
+            "an_app_that_opens_no_files_and_takes_open_is_said",
+            open_taken,
+        ),
+        Test::new(
+            "a_main_loop_that_never_idles_is_drained_until_the_deadline",
+            never_idle,
+        ),
     ];
     Harness::new(tests)
         .run()
@@ -711,7 +727,13 @@ fn app_window(
     program: &'static Program,
     content: &gtk::Widget,
 ) -> (adw::Application, adw::ApplicationWindow) {
-    let application = program::application(program, gtk::gio::ApplicationFlags::NON_UNIQUE);
+    // Registered under its identifier, as a launcher reaches it.
+    let application = program::application(program, gtk::gio::ApplicationFlags::empty());
+    application.connect_activate(|application| {
+        if let Some(window) = application.active_window() {
+            window.present();
+        }
+    });
     application
         .register(gtk::gio::Cancellable::NONE)
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
@@ -758,17 +780,25 @@ fn departing() {
     let (application, window) = app_window(&DEPARTING, content.upcast_ref());
     assert_eq!(
         conformance::violations(&DEPARTING, &application, &window, &app_crate()),
-        [
-            "the table does not list app.quit with its key <Control>q",
-            "the table does not list window.close with its key <Control>w",
-            "the table does not list app.shortcuts with its key <Control>question",
-            "the table does not list app.help with its key F1",
-            "the manual has no page desktop/departing.md",
-            "the manual's SUMMARY.md does not list desktop/departing.md",
+        vec![
+            "the table does not list app.quit with its key <Control>q".to_owned(),
+            "the table does not list window.close with its key <Control>w".to_owned(),
+            "the table does not list app.shortcuts with its key <Control>question".to_owned(),
+            "the table does not list app.help with its key F1".to_owned(),
+            "the manual has no page desktop/departing.md".to_owned(),
+            "the manual's SUMMARY.md does not list desktop/departing.md".to_owned(),
             "GtkStack pages moves in no way of the kit's (None, 200 ms); a view's content is an \
              AdwViewStack given motion::content, a popover's steps motion::steps, a control's \
-             face motion::instant",
-            "the window is drawn 420 by 294, larger than 360 by 294: its content asks for more",
+             face motion::instant"
+                .to_owned(),
+            format!(
+                "the app has no desktop entry {}: No such file or directory (os error 2)",
+                app_crate()
+                    .join("data/de.ts13.atomos.TestkitDeparting.desktop.in")
+                    .display()
+            ),
+            "the window is drawn 420 by 294, larger than 360 by 294: its content asks for more"
+                .to_owned(),
         ]
     );
     window.destroy();
@@ -1256,4 +1286,302 @@ fn no_system_bus() {
         "{}",
         atomos_error::said(&refused)
     );
+}
+
+/// A program held to D-Bus activation: one whose desktop entry is written
+/// by each case.
+static ACTIVATED: Program = Program {
+    identifier: "de.ts13.atomos.TestkitActivated",
+    ..CONFORMING
+};
+
+/// Another program, registered under its own identifier.
+static OTHER: Program = Program {
+    identifier: "de.ts13.atomos.TestkitOther",
+    ..CONFORMING
+};
+
+/// A program whose identifier is no well-known name.
+static NAMELESS: Program = Program {
+    identifier: "atomos",
+    ..CONFORMING
+};
+
+/// A crate of `ACTIVATED`'s with `entry` as its desktop entry, or none.
+fn crate_with(entry: Option<&str>) -> tempfile::TempDir {
+    let directory = tempfile::Builder::new()
+        .prefix("activated-")
+        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let data = directory.path().join("data");
+    std::fs::create_dir(&data).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    if let Some(entry) = entry {
+        std::fs::write(
+            data.join(format!("{}.desktop.in", ACTIVATED.identifier)),
+            entry,
+        )
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    }
+    directory
+}
+
+fn unreachable() {
+    // Registered, activatable, its actions its own, opening the types it
+    // names: nothing is said. A key of another group, a comment and spaces
+    // around `=` are read as the specification reads them.
+    let application = program::application(&ACTIVATED, gtk::gio::ApplicationFlags::HANDLES_OPEN);
+    let action = gtk::gio::SimpleAction::new("new-window", None);
+    application.add_action(&action);
+    application.connect_activate(|application| {
+        gtk::Window::builder()
+            .application(application)
+            .build()
+            .present();
+    });
+    application.connect_open(|_, _, _| {});
+    application
+        .register(gtk::gio::Cancellable::NONE)
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let kept = crate_with(Some(
+        "[Desktop Entry]\n# DBusActivatable=false\nDBusActivatable = true\n\
+         Actions=new-window;\nMimeType=text/plain;\n\n\
+         [Desktop Action new-window]\nDBusActivatable=false\nActions=other;\n",
+    ));
+    assert_eq!(
+        activation::violations(&ACTIVATED, &application, kept.path()),
+        Vec::<String>::new()
+    );
+    // Not activatable, an action that is none of the app's, types it does
+    // not open: each said.
+    let plain = program::application(&OTHER, gtk::gio::ApplicationFlags::empty());
+    plain
+        .register(gtk::gio::Cancellable::NONE)
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let broken = crate_with(Some(
+        "[Desktop Entry]\nDBusActivatable=false\nActions=new-tab;\nMimeType=text/plain;\n",
+    ));
+    assert_eq!(
+        activation::violations(&ACTIVATED, &plain, broken.path()),
+        [
+            "the application is Some(\"de.ts13.atomos.TestkitOther\"), and is \
+             de.ts13.atomos.TestkitActivated: a launcher reaches it by its desktop file ID",
+            "the application is at Some(\"/de/ts13/atomos/TestkitOther\") on the bus, and \
+             is at /de/ts13/atomos/TestkitActivated",
+            "its desktop entry does not say DBusActivatable=true: no launcher starts it",
+            "its desktop entry's action new-tab is no action of the app's (app.new-tab), which \
+             ActivateAction runs",
+            "its desktop entry names types of files, and the application opens no files, which \
+             Open asks",
+        ]
+    );
+    // An application apart, one not registered, an identifier no launcher
+    // reaches, and no desktop entry.
+    let apart = gtk::gio::Application::new(
+        Some(ACTIVATED.identifier),
+        gtk::gio::ApplicationFlags::NON_UNIQUE,
+    );
+    let missing = crate_with(None);
+    assert_eq!(
+        activation::violations(&ACTIVATED, &apart, missing.path()),
+        [
+            "the application runs apart: it registers no name on the bus, and no launcher \
+             reaches it"
+                .to_owned(),
+            format!(
+                "the app has no desktop entry {}: No such file or directory (os error 2)",
+                missing
+                    .path()
+                    .join("data/de.ts13.atomos.TestkitActivated.desktop.in")
+                    .display()
+            ),
+        ]
+    );
+    let unregistered = gtk::gio::Application::new(
+        Some(ACTIVATED.identifier),
+        gtk::gio::ApplicationFlags::empty(),
+    );
+    assert_eq!(
+        activation::violations(&ACTIVATED, &unregistered, kept.path()),
+        [
+            "the application is not registered on the bus",
+            "its desktop entry's action new-window is no action of the app's (app.new-window), \
+             which ActivateAction runs",
+            "its desktop entry names types of files, and the application opens no files, which \
+             Open asks",
+        ]
+    );
+    assert_eq!(
+        activation::violations(&NAMELESS, &unregistered, kept.path())[..2],
+        [
+            "the identifier atomos is no well-known name a launcher reaches on the bus",
+            "the application is Some(\"de.ts13.atomos.TestkitActivated\"), and is atomos: a \
+             launcher reaches it by its desktop file ID",
+        ]
+    );
+}
+
+/// An app whose `activate` shows a window of its own, registered as
+/// `identifier`, with `flags`.
+fn showing_app(identifier: &str, flags: gtk::gio::ApplicationFlags) -> gtk::Application {
+    let application = gtk::Application::new(Some(identifier), flags);
+    application.connect_activate(|application| {
+        gtk::Window::builder()
+            .application(application)
+            .build()
+            .present();
+    });
+    if flags.contains(gtk::gio::ApplicationFlags::HANDLES_OPEN) {
+        application.connect_open(|_, _, _| {});
+    }
+    application
+        .register(gtk::gio::Cancellable::NONE)
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    application
+}
+
+/// The interface an activatable app serves, as a fake serves it.
+const APPLICATION_XML: &str = r#"<node>
+  <interface name="org.freedesktop.Application">
+    <method name="Activate"><arg type="a{sv}" direction="in"/></method>
+    <method name="Open">
+      <arg type="as" direction="in"/><arg type="a{sv}" direction="in"/>
+    </method>
+  </interface>
+</node>"#;
+
+/// An app answers a launcher as asked, and each way it does not is said.
+fn answering() {
+    // Shown, the window it made destroyed again; an app that opens files
+    // is not asked to open one.
+    let shows = showing_app(
+        "de.ts13.atomos.TestkitShows",
+        gtk::gio::ApplicationFlags::empty(),
+    );
+    assert_eq!(activation::answered(&shows), Vec::<String>::new());
+    assert_eq!(shows.windows(), [] as [gtk::Window; 0]);
+    let kept = gtk::Window::builder().application(&shows).build();
+    kept.present();
+    assert_eq!(activation::answered(&shows), Vec::<String>::new());
+    assert_eq!(shows.windows(), std::slice::from_ref(&kept));
+    kept.destroy();
+    let opens = showing_app(
+        "de.ts13.atomos.TestkitOpens",
+        gtk::gio::ApplicationFlags::HANDLES_OPEN,
+    );
+    assert_eq!(activation::answered(&opens), Vec::<String>::new());
+    // Nothing shown: the window already open does not count, and is shown
+    // again afterwards.
+    let blank = gtk::Application::new(
+        Some("de.ts13.atomos.TestkitBlank"),
+        gtk::gio::ApplicationFlags::empty(),
+    );
+    blank.connect_activate(|_| {});
+    blank
+        .register(gtk::gio::Cancellable::NONE)
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let lingering = gtk::Window::builder().application(&blank).build();
+    lingering.present();
+    assert_eq!(activation::answered(&blank), ["Activate showed no window"]);
+    assert!(lingering.is_visible());
+    lingering.destroy();
+    // No identifier; and one nobody owns on the bus.
+    assert_eq!(
+        activation::answered(&gtk::Application::new(
+            None::<&str>,
+            gtk::gio::ApplicationFlags::empty()
+        )),
+        ["the application has no identifier a launcher reaches it by"]
+    );
+    let nobody = gtk::Application::new(
+        Some("de.ts13.atomos.TestkitNobody"),
+        gtk::gio::ApplicationFlags::empty(),
+    );
+    let said = activation::answered(&nobody);
+    assert_eq!(said.len(), 3, "{said:?}");
+    assert!(said[0].starts_with("Activate was refused: "), "{said:?}");
+    assert_eq!(said[1], "Activate showed no window");
+    assert!(
+        said[2].starts_with("an app that opens no files refused Open other than as unsupported: "),
+        "{said:?}"
+    );
+}
+
+/// A main loop that never idles -- a source that runs on, as an
+/// animation's does -- is drained until the deadline, not for ever: one
+/// already passed ends the drain at once.
+fn never_idle() {
+    let running = gtk::glib::idle_add_local(|| gtk::glib::ControlFlow::Continue);
+    let asked = std::time::Instant::now();
+    main_loop::drained(asked);
+    let took = asked.elapsed();
+    running.remove();
+    assert!(
+        took < atomos_testkit::timeout::Timeout::Answer.duration(),
+        "drained for {took:?}"
+    );
+}
+
+/// A fake under an app's identifier that answers every call, `Open` too:
+/// on a connection of its own, as the app's is the process's shared one.
+fn open_taken() {
+    let address = gtk::gio::dbus_address_get_for_bus_sync(
+        gtk::gio::BusType::Session,
+        gtk::gio::Cancellable::NONE,
+    )
+    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let connection = gtk::gio::DBusConnection::for_address_sync(
+        &address,
+        gtk::gio::DBusConnectionFlags::AUTHENTICATION_CLIENT
+            | gtk::gio::DBusConnectionFlags::MESSAGE_BUS_CONNECTION,
+        None,
+        gtk::gio::Cancellable::NONE,
+    )
+    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let node = gtk::gio::DBusNodeInfo::for_xml(APPLICATION_XML)
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let info = node
+        .lookup_interface("org.freedesktop.Application")
+        .unwrap_or_else(|| panic!("the interface"));
+    let fake = "de.ts13.atomos.TestkitFake";
+    // An app of that identifier apart, which the fake shows a window of
+    // where it is asked to Activate.
+    let apart = gtk::Application::new(Some(fake), gtk::gio::ApplicationFlags::NON_UNIQUE);
+    apart
+        .register(gtk::gio::Cancellable::NONE)
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let activated = apart.clone();
+    let registration = connection
+        .register_object("/de/ts13/atomos/TestkitFake", &info)
+        .method_call(move |_, _, _, _, method, _, invocation| {
+            if method == "Activate" {
+                gtk::Window::builder()
+                    .application(&activated)
+                    .build()
+                    .present();
+            }
+            invocation.return_value(None);
+        })
+        .build()
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let owned = connection
+        .call_sync(
+            Some("org.freedesktop.DBus"),
+            "/org/freedesktop/DBus",
+            "org.freedesktop.DBus",
+            "RequestName",
+            Some(&(fake, 0_u32).to_variant()),
+            None,
+            gtk::gio::DBusCallFlags::NONE,
+            -1,
+            gtk::gio::Cancellable::NONE,
+        )
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    assert_eq!(owned.get::<(u32,)>(), Some((1,)));
+    assert_eq!(
+        activation::answered(&apart),
+        ["an app that opens no files took Open, and refuses it as unsupported"]
+    );
+    assert_eq!(apart.windows(), [] as [gtk::Window; 0]);
+    let _ = connection.unregister_object(registration);
+    let _ = connection.close_sync(gtk::gio::Cancellable::NONE);
 }

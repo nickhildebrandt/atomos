@@ -366,8 +366,8 @@ manager's environment, `/bin/sh` where it names none), or the command the
 Console was asked to run, and the service starts neither itself. The clause
 is as narrow as the call: one file asks for it, the service's `shell.rs`,
 by the method's one constant there; the service asks only for a caller the
-person's service manager places in an instance of the Console's app unit,
-which the image installed -- not transient, its unit file and every drop-in
+person's service manager places in the Console's app unit,
+`app-de.ts13.atomos.Console.service` (decision 0239), which the image installed -- not transient, its unit file and every drop-in
 under `/usr` (R22.35) -- and the Console hands its terminal only to the
 service the manager places in the service's own unit, installed alike. It
 is not a way for any other code to have the manager start a transient
@@ -880,7 +880,8 @@ can test.
 | `atomos-pgwire` | PostgreSQL's frontend and backend protocol as the atomos pooler speaks it (decision 0158): the messages of protocols 3.0 and 3.2 read and written without any input or output, the startup packets and cancel keys, and the SQL a client sends lexed and classified by what it leaves behind in a session |
 | `atomos-pooler` | The atomos pooler for PostgreSQL (decision 0158): sessions lent a server connection a transaction at a time, their settings and prepared statements carried to the next, state that cannot be carried pinned by what the classifier and the database's catalogue say, and the fence that resolves a commit in flight when its primary failed |
 | `atomos-gettext` | GNU gettext's message catalogues: a PO file read and held complete, and the MO file the C library looks a translation up in, written |
-| `atomos-desktop-kit` | What every app of the atomos Desktop is built on: the application's skeleton, its primary menu, help, about dialog, keyboard shortcuts, layout widths, window state, translations and settings, and the one launcher of apps by D-Bus activation, on GTK 4 and libadwaita |
+| `atomos-activation` | An app reached by D-Bus activation, as the Desktop Entry Specification has it: the bus name and object path a desktop file ID makes, and a launcher's `Activate`, `Open` and `ActivateAction` with the activation token, on GIO alone (decision 0239) |
+| `atomos-desktop-kit` | What every app of the atomos Desktop is built on: the application's skeleton, its primary menu, help, about dialog, keyboard shortcuts, layout widths, window state, translations and settings, on GTK 4 and libadwaita |
 | `atomos-motion` | The desktop's one motion (decision 0257): the one duration, the pulse and the two curves -- what fades and what moves -- a leaf on nothing, which the kit gives libadwaita's animations and the compositor computes its frames by |
 | `atomos-desktop-testkit` | The atomos Desktop's test harness: a headless display a GTK test draws on, a widget's rendering held to its reference image, its accessibility tree asserted, an app's translations compiled for a test, fakes of the session's services -- the session manager's inhibitions, notifications, an app reached by D-Bus activation -- read back, and an app held to the rulebook's interaction patterns |
 | `atomos-multiprecision` | GNU GMP, MPFR and MPC, Debian's, behind a safe interface: exact integers and fractions, and floating-point and complex numbers of any precision, correctly rounded, as the Calculator counts with them (adopted from rug) |
@@ -1530,8 +1531,10 @@ inherited from the workspace, each by the crate it is:
   `atomos-desktop-kit`, on `atomos-version`, whose identity its
   about dialog shows, on `atomos-journal`, whose priorities its lines
   carry, and on `atomos-error`, whose one form it says an error in (§5d
-  rule 39); an app whose data a system service of the lower layer holds,
-  on `atomos-varlink`, over which it asks it -- the Weather its forecasts
+  rule 39); where it launches an app, on `atomos-activation`, the one
+  launcher of D-Bus activation, on GLib and GIO alone (decision 0239); an
+  app whose data a system service of the lower layer holds, on
+  `atomos-varlink`, over which it asks it -- the Weather its forecasts
   (decision 0206) -- and the Clocks and the Weather on `atomos-places`,
   whose places they keep by identifier; no app depends on another app.
   `atomos-places` depends on `atomos-matching` alone of this project, by
@@ -1545,7 +1548,8 @@ inherited from the workspace, each by the crate it is:
   An app whose work goes on while its window is closed has a service of
   its own beside it (decision 0138): the Clocks' alarm service,
   `atomos-clocks-alarms`, a program on GLib, GIO and GStreamer without
-  GTK, which depends on the app's model, on `atomos-gettext`,
+  GTK, which depends on the app's model, on `atomos-activation`, which it
+  opens the Clocks by, on `atomos-gettext`,
   `atomos-textdomain`, `atomos-journal`, `atomos-error`, `atomos-version`,
   and `atomos-syscall` and `atomos-syscall-process`, whose clocks it
   watches. What the app and its service
@@ -1598,16 +1602,25 @@ inherited from the workspace, each by the crate it is:
   person's (§5d rule 4). `atomos-desktop-testkit` is a harness, as `atomos-testkit`
   is, and is only ever a development dependency (§5d rule 3); it depends on
   `atomos-desktop-kit`, whose program, common keys, widths and smallest
-  size its conformance check holds an app to, on `atomos-gettext`, whose MO
+  size its conformance check holds an app to, on `atomos-activation`, by
+  which it asks an app as a launcher does, on `atomos-gettext`, whose MO
   files it hands a test, on `atomos-error`, which says the errors its
   checks find, and on `atomos-testkit`, whose timeouts it waits by. Every
   app's tests make its conformance check, which the `contract` stage
-  enforces. `atomos-multiprecision` depends on nothing of this project and
+  enforces. The check holds each app to D-Bus activation, the one way the
+  desktop launches an app (decisions 0238 and 0239): its entry says
+  `DBusActivatable=true`, it registers under its identifier and answers
+  there, and every launcher -- Files, the dock, the shell's search, the
+  alarm service, a test -- reaches it by `atomos-activation`, never by a
+  copy of its own; a launch whose command line asks work of its own runs
+  apart (`program::separate`). `atomos-activation` depends on GLib and GIO
+  alone, no GTK, so that a service without a display asks an app as an app
+  does. `atomos-multiprecision` depends on nothing of this project and
   links GMP, MPFR and MPC alone; the Calculator's model is the one crate
   that depends on it. `atomos-giac` depends on nothing of this project and
   links Giac alone; nothing depends on it but the Calculator's helper
-  process and, for its tests, the model (decision 0204). The GPL crates among them (§11) are depended on by
-  GPL crates alone.
+  process and, for its tests, the model (decision 0204). The GPL crates
+  among them (§11) are depended on by GPL crates alone.
 - Each on-target service reaches the vault for **its own secret and no other**.
   `atomos-dyndns` gets the credential for the service it updates; it cannot
   enumerate the vault and cannot read anything else in it. That is the first

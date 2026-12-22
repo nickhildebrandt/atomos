@@ -70,8 +70,8 @@ msgstr "重命名(_M)…"
 msgid "Mo_ve to Trash"
 msgstr "移动到回收站(_V)"
 
-msgid "Restore From Tras_h"
-msgstr ""
+msgid "_Restore From Trash"
+msgstr "从回收站中恢复(_R)"
 
 msgid "_Delete Permanently…"
 msgstr "永久删除(_D)…"
@@ -669,17 +669,17 @@ msgctxt "Noun"
 msgid "Copy %zu"
 msgstr "副本 %zu"
 
-msgid "Failed to Copy Files"
-msgstr ""
+msgid "Error while copying."
+msgstr "复制时出错。"
 
-msgid "Failed to Move Files"
-msgstr ""
+msgid "Error while moving."
+msgstr "移动时出错。"
 
-msgid "Folder Cannot Be Copied Into Itself"
-msgstr ""
+msgid "You cannot copy a folder into itself."
+msgstr "无法将文件夹复制到自身。"
 
-msgid "Folder Cannot Be Moved Into Itself"
-msgstr ""
+msgid "You cannot move a folder into itself."
+msgstr "无法将文件夹移入自身。"
 
 msgid "The destination folder is inside the source folder."
 msgstr "目标文件夹位于源文件夹内。"
@@ -690,8 +690,8 @@ msgstr "将文件复制到 %s 时出错。"
 msgid "There was an error moving the file into %s."
 msgstr "将文件移动到 %s 时出错。"
 
-msgid "Failed to Delete Files"
-msgstr ""
+msgid "Error while deleting."
+msgstr "删除时发生错误。"
 
 msgid "%s"
 msgstr ""
@@ -720,14 +720,14 @@ msgstr "无法重命名“%s”，因为有进程正在使用它。如果它被�
 msgid "Sorry, could not rename “%s” to “%s”: %s"
 msgstr "抱歉，无法将“%s”重命名为“%s”：%s"
 
-msgid "Failed to Create Directory “%s”"
-msgstr ""
+msgid "Error while creating directory “%s”."
+msgstr "新建目录“%s”时出错。"
 
 msgid "There was an error creating the directory in %s."
 msgstr "在 %s 中新建目录时出错。"
 
-msgid "Failed to Move Files to Trash"
-msgstr ""
+msgid "Error while moving files to trash."
+msgstr "移动文件至回收站时出错。"
 
 msgid "The item cannot be restored from trash"
 msgstr "该项目无法从回收站中恢复"
@@ -808,8 +808,8 @@ msgstr ""
 msgid "Default folder viewer"
 msgstr "默认文件夹视图"
 
-msgid "When a folder is visited this viewer is used."
-msgstr ""
+msgid "When a folder is visited this viewer is used. Possible values are “list-view”, and “icon-view”."
+msgstr "访问文件夹时将使用此视图。可供选择的值有“list-view”（列表视图）和“icon-view”（图标视图）。"
 
 msgid "Default sort order"
 msgstr "默认排序方式"

@@ -70,8 +70,8 @@ msgstr "_Nýnevn …"
 msgid "Mo_ve to Trash"
 msgstr "Fly_t í ruskílatið"
 
-msgid "Restore From Tras_h"
-msgstr ""
+msgid "_Restore From Trash"
+msgstr "Endurstovna úr _ruskílatinum"
 
 msgid "_Delete Permanently…"
 msgstr "Strika ævin_liga…"
@@ -666,17 +666,17 @@ msgctxt "Noun"
 msgid "Copy %zu"
 msgstr ""
 
-msgid "Failed to Copy Files"
-msgstr ""
+msgid "Error while copying."
+msgstr "Villa íkom undir avriting."
 
-msgid "Failed to Move Files"
-msgstr ""
+msgid "Error while moving."
+msgstr "Villa íkom undir flyting."
 
-msgid "Folder Cannot Be Copied Into Itself"
-msgstr ""
+msgid "You cannot copy a folder into itself."
+msgstr "Tú kanst ikki avrita eina skjáttu í seg sjálva."
 
-msgid "Folder Cannot Be Moved Into Itself"
-msgstr ""
+msgid "You cannot move a folder into itself."
+msgstr "Tú kanst ikki flyta eina skjáttu í seg sjálva."
 
 msgid "The destination folder is inside the source folder."
 msgstr "Málsskjáttan er inni í kelduskjáttuni."
@@ -687,8 +687,8 @@ msgstr "Ein villa íkom undir avriting av fíluni inn í %s."
 msgid "There was an error moving the file into %s."
 msgstr "Ein villa íkom, undir flyting av fíluni, inn í %s."
 
-msgid "Failed to Delete Files"
-msgstr ""
+msgid "Error while deleting."
+msgstr "Villa íkom undir strikan."
 
 msgid "%s"
 msgstr ""
@@ -717,14 +717,14 @@ msgstr ""
 msgid "Sorry, could not rename “%s” to “%s”: %s"
 msgstr "Tíverri, bar ikki til at nýnevna “%s” til “%s”: %s"
 
-msgid "Failed to Create Directory “%s”"
+msgid "Error while creating directory “%s”."
 msgstr ""
 
 msgid "There was an error creating the directory in %s."
 msgstr "Ein villa íkom undir stovning av skjáttuni í %s."
 
-msgid "Failed to Move Files to Trash"
-msgstr ""
+msgid "Error while moving files to trash."
+msgstr "Villa íkom undir flyting av fílur til ruskílatið."
 
 msgid "The item cannot be restored from trash"
 msgstr "Luturin kundi ikki endurstovnast úr ruskílatinum"
@@ -811,8 +811,8 @@ msgstr ""
 msgid "Default folder viewer"
 msgstr "Undanvaldi skjáttusýnari"
 
-msgid "When a folder is visited this viewer is used."
-msgstr ""
+msgid "When a folder is visited this viewer is used. Possible values are “list-view”, and “icon-view”."
+msgstr "Tá ið ein skjátta verur vitja, verður hesin vísarin nýttur. Møgulig virði eru “list-view” og “icon-view”."
 
 msgid "Default sort order"
 msgstr "Forsett raðfylgja"

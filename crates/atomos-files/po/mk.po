@@ -70,7 +70,7 @@ msgstr ""
 msgid "Mo_ve to Trash"
 msgstr "Пр_емести во ѓубрето"
 
-msgid "Restore From Tras_h"
+msgid "_Restore From Trash"
 msgstr ""
 
 msgid "_Delete Permanently…"
@@ -241,7 +241,7 @@ msgstr[0] ""
 msgstr[1] ""
 
 msgid "_Back"
-msgstr ""
+msgstr "_Назад"
 
 msgid "Search"
 msgstr "Пребарување"
@@ -665,17 +665,17 @@ msgctxt "Noun"
 msgid "Copy %zu"
 msgstr ""
 
-msgid "Failed to Copy Files"
-msgstr ""
+msgid "Error while copying."
+msgstr "Грешка при копирањето."
 
-msgid "Failed to Move Files"
-msgstr ""
+msgid "Error while moving."
+msgstr "Грешка при поместувањето."
 
-msgid "Folder Cannot Be Copied Into Itself"
-msgstr ""
+msgid "You cannot copy a folder into itself."
+msgstr "Не можете да ја копирате папката во самата себе си."
 
-msgid "Folder Cannot Be Moved Into Itself"
-msgstr ""
+msgid "You cannot move a folder into itself."
+msgstr "Не можете да ја преместите папката во самата себе си."
 
 msgid "The destination folder is inside the source folder."
 msgstr "Целната папка е во изворниот директориум."
@@ -686,8 +686,8 @@ msgstr ""
 msgid "There was an error moving the file into %s."
 msgstr ""
 
-msgid "Failed to Delete Files"
-msgstr ""
+msgid "Error while deleting."
+msgstr "Грешка при отстранувањето."
 
 msgid "%s"
 msgstr ""
@@ -716,14 +716,14 @@ msgstr ""
 msgid "Sorry, could not rename “%s” to “%s”: %s"
 msgstr ""
 
-msgid "Failed to Create Directory “%s”"
+msgid "Error while creating directory “%s”."
 msgstr ""
 
 msgid "There was an error creating the directory in %s."
 msgstr ""
 
-msgid "Failed to Move Files to Trash"
-msgstr ""
+msgid "Error while moving files to trash."
+msgstr "Грешка при преместување на предметите во ѓубрето."
 
 msgid "The item cannot be restored from trash"
 msgstr "Предметот не може да биде вратен од ѓубрето"
@@ -810,7 +810,7 @@ msgstr ""
 msgid "Default folder viewer"
 msgstr "Стандарден преглед"
 
-msgid "When a folder is visited this viewer is used."
+msgid "When a folder is visited this viewer is used. Possible values are “list-view”, and “icon-view”."
 msgstr ""
 
 msgid "Default sort order"

@@ -70,8 +70,8 @@ msgstr "Преи_менуване…"
 msgid "Mo_ve to Trash"
 msgstr "Преместване в ко_шчето"
 
-msgid "Restore From Tras_h"
-msgstr ""
+msgid "_Restore From Trash"
+msgstr "_Възстановяване от кошчето"
 
 msgid "_Delete Permanently…"
 msgstr "_Окончателно изтриване…"
@@ -670,17 +670,17 @@ msgctxt "Noun"
 msgid "Copy %zu"
 msgstr "Копие %zu"
 
-msgid "Failed to Copy Files"
-msgstr ""
+msgid "Error while copying."
+msgstr "Грешка при копирането."
 
-msgid "Failed to Move Files"
-msgstr ""
+msgid "Error while moving."
+msgstr "Грешка при преместването."
 
-msgid "Folder Cannot Be Copied Into Itself"
-msgstr ""
+msgid "You cannot copy a folder into itself."
+msgstr "Не може да копирате папката в самата нея."
 
-msgid "Folder Cannot Be Moved Into Itself"
-msgstr ""
+msgid "You cannot move a folder into itself."
+msgstr "Не може да преместите папката в самата нея."
 
 msgid "The destination folder is inside the source folder."
 msgstr "Целевата папка е вътре в изходната папка."
@@ -691,8 +691,8 @@ msgstr "Грешка при копирането на файла в „%s“."
 msgid "There was an error moving the file into %s."
 msgstr "Грешка при преместването на файла в „%s“."
 
-msgid "Failed to Delete Files"
-msgstr ""
+msgid "Error while deleting."
+msgstr "Грешка при изтриването."
 
 msgid "%s"
 msgstr ""
@@ -721,14 +721,14 @@ msgstr "„%s“ се ползва от процес и не може да се 
 msgid "Sorry, could not rename “%s” to “%s”: %s"
 msgstr "Името на „%s“ не може да се промени на „%s“: %s"
 
-msgid "Failed to Create Directory “%s”"
-msgstr ""
+msgid "Error while creating directory “%s”."
+msgstr "Грешка при създаване на папката „%s“."
 
 msgid "There was an error creating the directory in %s."
 msgstr "Грешка при създаване на папката в „%s“."
 
-msgid "Failed to Move Files to Trash"
-msgstr ""
+msgid "Error while moving files to trash."
+msgstr "Грешка при преместването на файлове в кошчето."
 
 msgid "The item cannot be restored from trash"
 msgstr "Обектът може да се извади от кошчето"
@@ -815,8 +815,8 @@ msgstr ""
 msgid "Default folder viewer"
 msgstr "Стандартен режим за преглед на папки"
 
-msgid "When a folder is visited this viewer is used."
-msgstr ""
+msgid "When a folder is visited this viewer is used. Possible values are “list-view”, and “icon-view”."
+msgstr "Когато отворите папка, се използва този изглед. Възможните стойности са „list-view“ (изглед като списък) и „icon-view“ (изглед като икони)."
 
 msgid "Default sort order"
 msgstr "Стандартно подреждане"

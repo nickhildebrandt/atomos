@@ -70,8 +70,8 @@ msgstr "Prei_menuj …"
 msgid "Mo_ve to Trash"
 msgstr "Premakni v _smeti"
 
-msgid "Restore From Tras_h"
-msgstr "Obnovi iz s_meti"
+msgid "_Restore From Trash"
+msgstr "Obnovi iz _smeti"
 
 msgid "_Delete Permanently…"
 msgstr "_Trajno izbriši …"
@@ -686,17 +686,17 @@ msgctxt "Noun"
 msgid "Copy %zu"
 msgstr "kopija %zu"
 
-msgid "Failed to Copy Files"
-msgstr "Kopiranje datotek je spodletelo"
+msgid "Error while copying."
+msgstr "Prišlo je do napake med kopiranjem."
 
-msgid "Failed to Move Files"
-msgstr "Premikanje datotek je spodletelo"
+msgid "Error while moving."
+msgstr "Prišlo je do napake med premikanjem."
 
-msgid "Folder Cannot Be Copied Into Itself"
-msgstr "Mape ni mogoče kopirati same vase"
+msgid "You cannot copy a folder into itself."
+msgstr "Mape ni mogoče kopirati same vase."
 
-msgid "Folder Cannot Be Moved Into Itself"
-msgstr "Mape ni mogoče premakniti same vase"
+msgid "You cannot move a folder into itself."
+msgstr "Mape ni mogoče premakniti same vase."
 
 msgid "The destination folder is inside the source folder."
 msgstr "Ciljna mapa je znotraj izvorne mape."
@@ -707,8 +707,8 @@ msgstr "Prišlo je do napake med kopiranjem datoteke v %s."
 msgid "There was an error moving the file into %s."
 msgstr "Prišlo je do napake med premikanjem datoteke v %s."
 
-msgid "Failed to Delete Files"
-msgstr "Brisanje datotek je spodletelo"
+msgid "Error while deleting."
+msgstr "Prišlo je do napake med brisanjem."
 
 msgid "%s"
 msgstr ""
@@ -737,14 +737,14 @@ msgstr "Predmeta »%s« ni mogoče preimenovati, ker je v uporabi. Če je odprt 
 msgid "Sorry, could not rename “%s” to “%s”: %s"
 msgstr "Predmeta »%s« ni mogoče preimenovati v »%s«: %s"
 
-msgid "Failed to Create Directory “%s”"
-msgstr "Prišlo je do napake pri ustvarjanju mape »%s«."
+msgid "Error while creating directory “%s”."
+msgstr "Prišlo je do napake med ustvarjanjem mape »%s«."
 
 msgid "There was an error creating the directory in %s."
 msgstr "Prišlo je do napake med ustvarjanjem mape v %s."
 
-msgid "Failed to Move Files to Trash"
-msgstr "Datotek ni mogoče vreči v Koš"
+msgid "Error while moving files to trash."
+msgstr "Prišlo je do napake med premikanjem datotek v smeti."
 
 msgid "The item cannot be restored from trash"
 msgstr "Predmeta ni mogoče obnoviti iz smeti."
@@ -843,8 +843,8 @@ msgstr ""
 msgid "Default folder viewer"
 msgstr "Privzet pregledovalnik mape"
 
-msgid "When a folder is visited this viewer is used."
-msgstr "Ta prikazovalnik je uporabljen ob obisku mape."
+msgid "When a folder is visited this viewer is used. Possible values are “list-view”, and “icon-view”."
+msgstr "Za prikaz vsebine mape je mogoče izbrati prikazovalnik. Na voljo je »seznamski« in »ikonski pogled«."
 
 msgid "Default sort order"
 msgstr "Privzet vrstni red razvrščanja"

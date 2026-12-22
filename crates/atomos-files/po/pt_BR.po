@@ -70,8 +70,8 @@ msgstr "Reno_mear…"
 msgid "Mo_ve to Trash"
 msgstr "_Mover para a lixeira"
 
-msgid "Restore From Tras_h"
-msgstr ""
+msgid "_Restore From Trash"
+msgstr "_Restaurar da lixeira"
 
 msgid "_Delete Permanently…"
 msgstr "E_xcluir permanentemente…"
@@ -685,17 +685,17 @@ msgctxt "Noun"
 msgid "Copy %zu"
 msgstr "Cópia %zu"
 
-msgid "Failed to Copy Files"
-msgstr ""
+msgid "Error while copying."
+msgstr "Erro ao copiar."
 
-msgid "Failed to Move Files"
-msgstr ""
+msgid "Error while moving."
+msgstr "Erro ao mover."
 
-msgid "Folder Cannot Be Copied Into Itself"
-msgstr ""
+msgid "You cannot copy a folder into itself."
+msgstr "Você não pode copiar uma pasta para dentro de si mesma."
 
-msgid "Folder Cannot Be Moved Into Itself"
-msgstr ""
+msgid "You cannot move a folder into itself."
+msgstr "Você não pode mover uma pasta para dentro de si mesma."
 
 msgid "The destination folder is inside the source folder."
 msgstr "A pasta de destino está dentro da pasta de origem."
@@ -706,8 +706,8 @@ msgstr "Houve um erro ao copiar o arquivo para %s."
 msgid "There was an error moving the file into %s."
 msgstr "Houve um erro ao mover o arquivo para %s."
 
-msgid "Failed to Delete Files"
-msgstr ""
+msgid "Error while deleting."
+msgstr "Erro ao excluir."
 
 msgid "%s"
 msgstr ""
@@ -736,14 +736,14 @@ msgstr "Não foi possível renomear “%s”, pois um processo está usando-o. S
 msgid "Sorry, could not rename “%s” to “%s”: %s"
 msgstr "Desculpe, não foi possível renomear “%s” para “%s”: %s"
 
-msgid "Failed to Create Directory “%s”"
-msgstr ""
+msgid "Error while creating directory “%s”."
+msgstr "Erro ao criar o diretório %s."
 
 msgid "There was an error creating the directory in %s."
 msgstr "Houve um erro ao criar o diretório em %s."
 
-msgid "Failed to Move Files to Trash"
-msgstr ""
+msgid "Error while moving files to trash."
+msgstr "Erro ao mover arquivos para a lixeira."
 
 msgid "The item cannot be restored from trash"
 msgstr "O item não pode ser restaurado da lixeira"
@@ -830,8 +830,8 @@ msgstr ""
 msgid "Default folder viewer"
 msgstr "Visualizador padrão de pastas"
 
-msgid "When a folder is visited this viewer is used."
-msgstr ""
+msgid "When a folder is visited this viewer is used. Possible values are “list-view”, and “icon-view”."
+msgstr "Quando uma pasta é visitada este visualizador é usado. Valores possíveis são “list-view” (lista) e “icon-view” (ícones)."
 
 msgid "Default sort order"
 msgstr "Modo de ordenação padrão"

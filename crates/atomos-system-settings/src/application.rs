@@ -128,9 +128,25 @@ pub fn application(sources: Sources) -> adw::Application {
         resources::registered(resources::register());
         resources::icons();
     });
+    application.connect_activate({
+        let sources = sources.clone();
+        move |application| shown(window(application, &sources))
+    });
     application
         .connect_command_line(move |application, line| commanded(application, line, &sources));
     application
+}
+
+/// What an activation -- a launcher's `Activate` on the bus, the dock's
+/// (decision 0239) -- shows: the `window`, made where none was open,
+/// presented, as upstream's activation presents it; where the settings a
+/// window needs are not installed, which of them is missing, said to the
+/// journal.
+pub fn shown(window: Result<Window, settings::Error>) {
+    match window {
+        Ok(window) => window.present(),
+        Err(error) => journal::failed(Priority::Error, "the Settings could not be shown", &error),
+    }
 }
 
 /// What the options ask before the application starts: the version, or

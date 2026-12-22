@@ -70,8 +70,8 @@ msgstr "ئاتىنى ئۆزگەرت(_M)…"
 msgid "Mo_ve to Trash"
 msgstr "ئەخلەتخانىغا يۆتكە(_V)"
 
-msgid "Restore From Tras_h"
-msgstr ""
+msgid "_Restore From Trash"
+msgstr "ئەخلەتخانىدىن ئەسلىگە كەلتۈر(_R)"
 
 msgid "_Delete Permanently…"
 msgstr "مەڭگۈلۈك ئۆچۈر(_D)…"
@@ -648,17 +648,17 @@ msgctxt "Noun"
 msgid "Copy %zu"
 msgstr "%zu نى كۆچۈر"
 
-msgid "Failed to Copy Files"
-msgstr ""
+msgid "Error while copying."
+msgstr "كۆچۈرۈۋاتقاندا خاتالىق كۆرۈلدى."
 
-msgid "Failed to Move Files"
-msgstr ""
+msgid "Error while moving."
+msgstr "يۆتكەۋاتقاندا خاتالىق كۆرۈلدى."
 
-msgid "Folder Cannot Be Copied Into Itself"
-msgstr ""
+msgid "You cannot copy a folder into itself."
+msgstr "قىسقۇچنى ئۆزىگە كۆچۈرەلمەيسىز."
 
-msgid "Folder Cannot Be Moved Into Itself"
-msgstr ""
+msgid "You cannot move a folder into itself."
+msgstr "قىسقۇچنى ئۆزىگە يۆتكىيەلمەيسىز."
 
 msgid "The destination folder is inside the source folder."
 msgstr "نىشان قىسقۇچ مەنبە قىسقۇچتا."
@@ -669,8 +669,8 @@ msgstr "ھۆججەتنى %s غا كۆچۈرۈۋاتقاندا خاتالىق ك�
 msgid "There was an error moving the file into %s."
 msgstr "ھۆججەتنى %s غا يۆتكەۋاتقاندا خاتالىق كۆرۈلگەن."
 
-msgid "Failed to Delete Files"
-msgstr ""
+msgid "Error while deleting."
+msgstr "ئۆچۈرۈۋاتقاندا خاتالىق كۆرۈلدى."
 
 msgid "%s"
 msgstr ""
@@ -699,14 +699,14 @@ msgstr "«%s» نىڭ ئاتىنى ئۆزگەرتەلمەيدۇ چۈنكى بى�
 msgid "Sorry, could not rename “%s” to “%s”: %s"
 msgstr "كەچۈرۈڭ، «%s» نىڭ ئاتىنى «%s» غا ئۆزگەرتەلمىدى: %s"
 
-msgid "Failed to Create Directory “%s”"
-msgstr ""
+msgid "Error while creating directory “%s”."
+msgstr "«%s» مۇندەرىجە قۇرۇۋاتقاندا خاتالىق كۆرۈلدى."
 
 msgid "There was an error creating the directory in %s."
 msgstr "«%s» دا مۇندەرىجە قۇرۇۋاتقاندا خاتالىق كۆرۈلگەن."
 
-msgid "Failed to Move Files to Trash"
-msgstr ""
+msgid "Error while moving files to trash."
+msgstr "ھۆججەتنى ئەخلەتخانىغا يۆتكەۋاتقاندا خاتالىق كۆرۈلدى."
 
 msgid "The item cannot be restored from trash"
 msgstr "تۈرنى ئەخلەتخانىدىن ئەسلىگە كەلتۈرەلمىدى"
@@ -787,8 +787,8 @@ msgstr ""
 msgid "Default folder viewer"
 msgstr "كۆڭۈلدىكى قىسقۇچ كۆرگۈچ"
 
-msgid "When a folder is visited this viewer is used."
-msgstr ""
+msgid "When a folder is visited this viewer is used. Possible values are “list-view”, and “icon-view”."
+msgstr "قىسقۇچنى زىيارەت قىلغاندا بۇ كۆرۈنۈشنى ئىشلىتىدۇ. تاللىغىلى بولىدىغان قىممىتى «list-view» (تىزىم كۆرۈنۈشى) ۋە «icon-view» (سىنبەلگە كۆرۈنۈشى)."
 
 msgid "Default sort order"
 msgstr "كۆڭۈلدىكى تەرتىپلەش تەرتىپى"

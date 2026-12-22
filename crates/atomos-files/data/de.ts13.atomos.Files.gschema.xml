@@ -17,7 +17,7 @@
     <key name="default-folder-viewer" enum="de.ts13.atomos.Files.View">
       <default>'icon-view'</default>
       <summary>Default folder viewer</summary>
-      <description>When a folder is visited this viewer is used.</description>
+      <description>When a folder is visited this viewer is used. Possible values are “list-view”, and “icon-view”.</description>
     </key>
     <key name="default-sort-order" enum="de.ts13.atomos.Files.SortColumn">
       <default>'name'</default>

@@ -57,6 +57,10 @@ pub(super) fn restoring_tests() -> Vec<Test> {
         ),
         Test::new("a_second_start_waits_for_the_first", started_twice),
         Test::new("a_session_not_kept_neither_restores_nor_writes", not_kept),
+        Test::new(
+            "an_activation_presents_the_window_the_session_has",
+            activation_presents,
+        ),
         Test::new("the_command_line_opens_files_and_standard_input", command),
         Test::new(
             "a_file_opens_with_its_draft_cursor_language_and_encoding",
@@ -753,6 +757,26 @@ fn started_twice() {
     settled();
     assert_eq!(windows.list().len(), 1, "the session was started twice");
     assert_eq!(pages(&windows).len(), 1);
+    session_ended(&windows);
+}
+
+/// An activation -- a launcher's `Activate`, which GIO hands the
+/// application's handler (decision 0239) -- presents the window the
+/// session has, hidden or shown, and opens no other.
+fn activation_presents() {
+    let scratch = scratch();
+    let windows = own(scratch.path(), false, false);
+    windows.activate();
+    until("the session started", || windows.list().len() == 1);
+    let window = newest(&windows);
+    window.set_visible(false);
+    windows.activate();
+    until("the window presented", || window.is_visible());
+    assert_eq!(
+        windows.list().len(),
+        1,
+        "an activation opened another window"
+    );
     session_ended(&windows);
 }
 

@@ -146,6 +146,15 @@ pub(crate) fn settled(machine: &Machine, what: &str) -> Picture {
     }
 }
 
+/// The part of a picture that shows a measure of the machine, which no
+/// reference holds: its left, top, right and bottom edge, in the screen's
+/// pixels, painted black in the picture and in its reference alike. The
+/// System Monitor's file systems show their sizes, what is free and what is
+/// used, with its bar, and these follow what the image holds -- the EFI
+/// partition's use changes with every kernel -- so its columns Total,
+/// Available and Used are left out, and the rest of the window is held.
+const MEASURED: &[(&str, [usize; 4])] = &[("atomos-system-monitor", [750, 114, 1040, 160])];
+
 /// What the compositor says once it serves, on the machine's screen.
 const SERVING: &str = "serving wayland-1 on DISPLAY-1, 1280x800";
 
@@ -627,7 +636,7 @@ impl Setting {
 /// by its dconf path and its value: what makes an app draw one picture, the
 /// same at any moment, where it would draw another by a timer or by the
 /// time of day.
-const FOR_THE_PICTURES: [(&str, Setting); 2] = [
+const FOR_THE_PICTURES: [(&str, Setting); 3] = [
     // `org.gnome.desktop.interface`'s `cursor-blink`, off: GTK reads it
     // through GSettings, the schema being on the machine, and draws the
     // caret of a text it has the focus in shown, never hidden -- as every
@@ -646,6 +655,16 @@ const FOR_THE_PICTURES: [(&str, Setting); 2] = [
     // seconds (856 pixels about "Add Alarm..."), which a picture taken
     // after three still seconds held; set, the page is drawn as it opens.
     ("/de/ts13/atomos/Clocks/panel", Setting::String("alarm")),
+    // The System Monitor's page, `current-tab`, its File Systems, which it
+    // opens on: the Resources page's graphs and the Processes page's table
+    // move every second, so that a screen it is on never stays the same --
+    // the session's ten apps after the hostile clients, the System Monitor
+    // above them on the Resources page, never settled (2026-12-22, two runs
+    // of four). Its sizes are left out of its picture ([`MEASURED`]).
+    (
+        "/de/ts13/atomos/SystemMonitor/current-tab",
+        Setting::String("disks"),
+    ),
 ];
 
 /// Sets `ada`'s [`FOR_THE_PICTURES`]: her own settings, written as a
@@ -726,7 +745,7 @@ pub(crate) fn the_session_s_apps_run(machine: &Machine, port: u16, key: &Path) -
         .map(|app| format!("app-{}.service", app.identifier))
         .collect();
     // The session started every one: each is running, once it has come
-    // up -- a unit still starting says `activating`, and six apps starting
+    // up -- a unit still starting says `activating`, and ten apps starting
     // beside the compositor on a busy machine take their time.
     let up_by = Instant::now() + Timeout::Start.duration();
     loop {
@@ -790,6 +809,7 @@ pub(crate) fn every_app_draws(machine: &Machine, port: u16, key: &Path) {
             std::thread::sleep(Duration::from_secs(1));
         };
         let reference = references.join(format!("{}.ppm.gz", app.program));
+        let drawn = unmeasured(drawn, app.program);
         let differing = atomos_testkit::screen::held_to(&drawn, &reference, SLACK)
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         // How long it took to be still, for the record: a caret blinking
@@ -906,6 +926,252 @@ pub(crate) fn an_alarm_opens_the_clocks(machine: &Machine, port: u16, key: &Path
         ),
         "the alarm could not be stopped",
     );
+}
+
+/// A file opened from Files in its app by D-Bus activation (decisions 0238
+/// and 0239): with Files and the Text Editor closed, and a loader variable
+/// set in `ada`'s service manager's environment, Files is asked by its own
+/// name to show a folder that holds a text file alone, and started by the
+/// bus; in its window -- its view given the keyboard as the folder loads --
+/// the file is selected and opened, `Ctrl+A` and `Ctrl+O`, as a person
+/// opens it, each step held to its reference picture. Files calls the Text
+/// Editor's `org.freedesktop.Application.Open`; the bus starts the Text
+/// Editor by its own unit, as its file of the session bus names it -- the
+/// name's owner runs in that unit, without the loader's variable -- within
+/// the 25 s a launcher waits, and the Text Editor shows the file: its
+/// session names it, and its window is held to its reference picture.
+pub(crate) fn a_file_opened_in_files_opens_in_its_app(machine: &Machine, port: u16, key: &Path) {
+    const EDITOR: &str = "de.ts13.atomos.TextEditor";
+    const FILES: &str = "de.ts13.atomos.Files";
+    let editor = format!("app-{EDITOR}.service");
+    let files = format!("app-{FILES}.service");
+    let uri = "file:///home/ada/Opened/note.txt";
+    // Every app stopped, so that the screen shows Files and the Text
+    // Editor alone. A library no unit of an app may be made to load: the
+    // loader's variables are unset in every app's unit (decision 0239).
+    let every: Vec<String> = atomos_config::schema::desktop::APPS
+        .iter()
+        .map(|app| format!("app-{}.service", app.identifier))
+        .collect();
+    as_ada(
+        port,
+        key,
+        &format!(
+            "systemctl --user stop {} && mkdir -p ~/Opened && \
+             printf 'Opened from Files\\n' > ~/Opened/note.txt && \
+             systemctl --user set-environment LD_PRELOAD=/nonexistent/preloaded.so",
+            every.join(" ")
+        ),
+        "the note could not be written",
+    );
+    let state = as_ada(
+        port,
+        key,
+        &format!("systemctl --user is-active {editor} {files} || true"),
+        "the apps' state",
+    );
+    assert_eq!(
+        state.lines().collect::<Vec<_>>(),
+        ["inactive", "inactive"],
+        "Files and the Text Editor are not closed"
+    );
+    let _ = settled(machine, "the screen before");
+    // Files, asked by its name to show the folder, started by the bus.
+    as_ada(
+        port,
+        key,
+        &format!(
+            "busctl --user --timeout={} call {FILES} {} org.freedesktop.Application Open \
+             'asa{{sv}}' 1 file:///home/ada/Opened 0",
+            Timeout::Start.duration().as_secs(),
+            atomos_activation::object_path(FILES)
+        ),
+        "Files was not asked to show the folder",
+    );
+    held_to_reference(machine, "files-folder", &[]);
+    // The file selected and opened in Files's window, as a person does.
+    held_to_reference(machine, "files-selected", &["ctrl", "a"]);
+    let asked = Instant::now();
+    machine
+        .press_together(&["ctrl", "o"])
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    as_ada_until(
+        port,
+        key,
+        &format!("systemctl --user is-active {editor} || true"),
+        "Files started no Text Editor",
+        |state| state.trim() == "active",
+    );
+    let answered = asked.elapsed();
+    println!(
+        "Files opened the note in the Text Editor in {:.1} s, the bus starting it",
+        answered.as_secs_f64()
+    );
+    // A launcher waits GDBus's default 25 s for the answer (decision 0239).
+    assert!(
+        answered < Duration::from_secs(25),
+        "Files would have given up on the Text Editor"
+    );
+    ran_in_its_unit(port, key, EDITOR, &editor);
+    let session = format!("~/.local/share/{EDITOR}/session.json");
+    as_ada_until(
+        port,
+        key,
+        &format!("cat {session} 2>/dev/null || true"),
+        "the Text Editor's session does not name the note",
+        |kept| kept.contains(uri),
+    );
+    held_to_reference(machine, "text-editor-opened", &[]);
+    as_ada(
+        port,
+        key,
+        &format!(
+            "systemctl --user unset-environment LD_PRELOAD && \
+             systemctl --user stop {editor} {files}"
+        ),
+        "the apps could not be stopped",
+    );
+    let _ = settled(machine, "the apps gone");
+}
+
+/// That the name `name` is owned from the app's own unit `unit`, as its
+/// file of the session bus has the bus start it, and that the loader's
+/// variable the step set in the service manager's environment is not in
+/// the app's (decision 0239's baseline).
+fn ran_in_its_unit(port: u16, key: &Path, name: &str, unit: &str) {
+    let owner = as_ada(
+        port,
+        key,
+        &format!("busctl --user status {name}"),
+        "the owner of the name",
+    );
+    assert!(
+        owner.lines().any(|line| line == format!("UserUnit={unit}")),
+        "the name is not owned from its unit:\n{owner}"
+    );
+    // The manager's environment holds the variable, and the app's, read
+    // from its process, does not.
+    let environment = as_ada(
+        port,
+        key,
+        &format!(
+            "pid=$(systemctl --user show -P MainPID {unit}) && [ \"$pid\" -gt 0 ] && \
+             systemctl --user show-environment | grep -c '^LD_PRELOAD=' && \
+             {{ tr '\\0' '\\n' < /proc/$pid/environ | grep -c '^LD_PRELOAD=' || true; }}"
+        ),
+        "the app's environment",
+    );
+    assert_eq!(
+        environment.lines().collect::<Vec<_>>(),
+        ["1", "0"],
+        "the manager's LD_PRELOAD reached the app"
+    );
+    told_by_its_unit(port, key, name, unit);
+}
+
+/// The app's process is the app `name` where a service tells an app by
+/// its unit -- the portal, through `atomos-peer` (decision 0227): the
+/// image's unit `unit`, read from the process's control group, has the
+/// form `atomos_peer::unit` reads as that app's own (decision 0239).
+fn told_by_its_unit(port: u16, key: &Path, name: &str, unit: &str) {
+    let group = as_ada(
+        port,
+        key,
+        &format!("id -u && cat /proc/$(systemctl --user show -P MainPID {unit})/cgroup"),
+        "the app's control group",
+    );
+    let (uid, text) = group
+        .split_once('\n')
+        .unwrap_or_else(|| panic!("no control group:\n{group}"));
+    let uid: u32 = uid
+        .trim()
+        .parse()
+        .unwrap_or_else(|error| panic!("{uid}: {}", atomos_error::said(&error)));
+    let placement = atomos_peer::unit::read(text, uid);
+    assert!(
+        matches!(&placement, Ok(Some(placed)) if placed.app() == Ok(Some(name))),
+        "{placement:?} of {text}"
+    );
+}
+
+/// What `script`, run as `ada` once a second, says once `done` holds of
+/// it, within an answer's bound; the test failed as `what`, with the
+/// journal's end, where it does not.
+fn as_ada_until(
+    port: u16,
+    key: &Path,
+    script: &str,
+    what: &str,
+    done: impl Fn(&str) -> bool,
+) -> String {
+    let deadline = Instant::now() + Timeout::Answer.duration();
+    loop {
+        let said = as_ada(port, key, script, what);
+        if done(&said) {
+            return said;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "{what}: {said}\n{}",
+            as_ada(
+                port,
+                key,
+                "journalctl --user -b -q --no-pager -n 40 || true",
+                "the journal"
+            )
+        );
+        std::thread::sleep(Duration::from_secs(1));
+    }
+}
+
+/// The screen, once still, held to the reference picture `name` of the
+/// desktop's goldens; `keys`, where there are any, pressed together first.
+/// Taken again, the keys pressed again, until the screen is held, within
+/// the start of a program: a window takes the keyboard a moment after it
+/// draws, and a key pressed before is lost; and a terminal's cursor
+/// blinks until its blinking times out, so four still pictures a second
+/// apart may all have caught it hidden. So `keys` are ones a second press
+/// leaves as the first did: a page shown, everything selected.
+fn held_to_reference(machine: &Machine, name: &str, keys: &[&str]) {
+    let reference = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/golden/desktop")
+        .join(format!("{name}.ppm.gz"));
+    let deadline = Instant::now() + Timeout::Start.duration();
+    loop {
+        if !keys.is_empty() {
+            machine
+                .press_together(keys)
+                .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        }
+        let shown = unmeasured(settled(machine, name), name);
+        let differing = atomos_testkit::screen::held_to(&shown, &reference, SLACK)
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        println!("{name}: {differing:?} pixel(s) differ from the reference");
+        if differing == Some(0) {
+            return;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "{name} is drawn other than {}: look at the screen with ATOMOS_BLESS=1, and keep \
+             it where it is meant",
+            reference.display()
+        );
+    }
+}
+
+/// `shown`, the picture `name`, with the part [`MEASURED`] names for it
+/// painted black.
+fn unmeasured(mut shown: Picture, name: &str) -> Picture {
+    if let Some((_, [left, top, right, bottom])) =
+        MEASURED.iter().find(|(measured, _)| *measured == name)
+    {
+        for row in *top..(*bottom).min(shown.height) {
+            for column in *left..(*right).min(shown.width) {
+                shown.pixels[row * shown.width + column] = [0, 0, 0];
+            }
+        }
+    }
+    shown
 }
 
 /// The screen's size, as the compositor serves it ([`SERVING`]).
@@ -1027,9 +1293,16 @@ fn a_change_of_a_setting_is_serialised_as_glib_serialises_it() {
     let mut alarms = panel.as_bytes().to_vec();
     alarms.extend_from_slice(&[0, 0, 0, 0, 97, 108, 97, 114, 109, 0, 0, 115, 0, 29, 42]);
     assert_eq!(changeset(panel, Setting::String("alarm")), alarms);
-    // What the test sends is those bytes: the caret off, the Alarms page.
+    let page = "/de/ts13/atomos/SystemMonitor/current-tab";
+    let mut disks = page.as_bytes().to_vec();
+    disks.extend_from_slice(&[
+        0, 0, 0, 0, 0, 0, 0, 100, 105, 115, 107, 115, 0, 0, 115, 0, 42, 58,
+    ]);
+    assert_eq!(changeset(page, Setting::String("disks")), disks);
+    // What the test sends is those bytes: the caret off, the Alarms page,
+    // the File Systems.
     assert_eq!(
         FOR_THE_PICTURES.map(|(key, value)| changeset(key, value)),
-        [caret_off, alarms]
+        [caret_off, alarms, disks]
     );
 }

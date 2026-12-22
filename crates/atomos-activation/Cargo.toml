@@ -1,0 +1,29 @@
+[package]
+name = "atomos-activation"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "An app reached by D-Bus activation, as the Desktop Entry Specification has it: the bus name and object path a desktop file ID makes, and a launcher's `Activate`, `Open` and `ActivateAction` with the activation token, on GIO alone (decision 0239)"
+
+[dependencies]
+gio = { workspace = true }
+# A desktop entry's keys, read through GIO's desktop app info.
+gio-unix = { workspace = true }
+glib = { workspace = true }
+
+[dev-dependencies]
+# An error said whole, with the causes under it (§5d rule 39).
+atomos-error = { workspace = true }
+# The run with installed entries, started and waited for within its
+# bound (§5d rule 35).
+atomos-testkit = { workspace = true }
+# Any desktop file ID, name and token a launcher may be handed.
+proptest = { workspace = true }
+# The directory of installed entries the run reads.
+tempfile = { workspace = true }
+
+[lints]
+workspace = true

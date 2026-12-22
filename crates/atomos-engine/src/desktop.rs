@@ -2,10 +2,13 @@
 
 //! The atomos Desktop, laid into the image of a machine with a desktop
 //! session (Q-465, roadmap M12.1): its internal programs -- the compositor,
-//! and the Clocks' alarm service and the broker that wakes the machine for
-//! it (decision 0138) -- every app of the kit, and what each app needs
-//! beside its program -- its desktop entry, its icons, its message
-//! catalogues and its compiled settings schema.
+//! the Clocks' alarm service and the broker that wakes the machine for it
+//! (decision 0138), and Files's thumbnailer (decision 0139) -- every app of
+//! the kit, and what each app needs beside its program -- its desktop
+//! entry, its icons, its message catalogues and its compiled settings
+//! schema -- and the index GIO finds an app for a type by,
+//! `/usr/share/applications/mimeinfo.cache`, written over every entry the
+//! image has once the desktop is laid.
 //!
 //! The desktop is atomos's own, as its programs and its manual are, and
 //! reaches an image as they do: the release step builds it into a directory
@@ -97,10 +100,11 @@ pub(crate) fn named(path: &'static str) -> &'static str {
 
 /// What `file` -- a path under the image's root, without the leading `/` --
 /// is of the desktop, or `None` where no part of it goes there: an internal
-/// program -- the compositor, the broker that wakes the machine and the
-/// alarm service; an app's program, desktop entry, metadata, compiled schema
-/// and its source; an icon named by an app's identifier in the `hicolor`
-/// theme; and a message catalogue of an app's domain, its program's name.
+/// program -- the compositor, the broker that wakes the machine, the alarm
+/// service and Files's thumbnailer; an app's program, desktop entry,
+/// metadata, compiled schema and its source; an icon named by an app's
+/// identifier in the `hicolor` theme; and a message catalogue of an app's
+/// domain, its program's name.
 fn placed(file: &str) -> Option<Placed> {
     if let Some(program) = INTERNAL_PROGRAMS
         .into_iter()
@@ -237,7 +241,101 @@ pub(crate) fn written(
             .write(&format!("/{file}"), contents, mode)
             .map_err(|error| Error::DesktopLaid(Box::new(error)))?;
     }
-    Ok(())
+    let cache = mime_cache(rootfs);
+    rootfs
+        .write(&format!("/{MIME_CACHE}"), &cache, 0o644)
+        .map_err(|error| Error::DesktopLaid(Box::new(error)))
+}
+
+/// Where GIO looks up which apps open a type: the index of the entries'
+/// `MimeType` keys that `update-desktop-database` writes beside them
+/// (shared-mime-info's "Association between MIME types and applications").
+/// GIO lists an app for a type by it alone, so without it Files finds no
+/// app for a file: Debian's trigger writes it only where
+/// `desktop-file-utils` is installed, and the image has none.
+pub(crate) const MIME_CACHE: &str = "usr/share/applications/mimeinfo.cache";
+
+/// Where the application entries are, the kit's and the packages'.
+const APPLICATIONS: &str = "usr/share/applications";
+
+/// The index of every application entry under `usr/share/applications`
+/// -- the kit's and the packages' alike, in its subdirectories too -- as
+/// `update-desktop-database` writes it: `[MIME Cache]`, then each type its
+/// entries name, in order, with their desktop file IDs in order -- an
+/// entry's path below the directory, each `/` a `-` (the Desktop Entry
+/// Specification's "Desktop File ID") -- each ended by `;`. An entry that
+/// is hidden, or no application, names none.
+fn mime_cache(rootfs: &Rootfs) -> Vec<u8> {
+    let mut types: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    let entries: Vec<(String, String)> = rootfs
+        .entries()
+        .keys()
+        .filter_map(|key| {
+            let id = key.strip_prefix(APPLICATIONS)?.strip_prefix('/')?;
+            id.ends_with(".desktop")
+                .then(|| (key.clone(), id.replace('/', "-")))
+        })
+        .collect();
+    for (key, id) in entries {
+        let named = rootfs
+            .read(&format!("/{key}"))
+            .map_or_default(|contents| mime_types(&String::from_utf8_lossy(contents)));
+        for mime_type in named {
+            types.entry(mime_type).or_default().push(id.clone());
+        }
+    }
+    let mut cache = String::from("[MIME Cache]\n");
+    for (mime_type, ids) in types {
+        cache.push_str(&mime_type);
+        cache.push('=');
+        for id in ids {
+            cache.push_str(&id);
+            cache.push(';');
+        }
+        cache.push('\n');
+    }
+    cache.into_bytes()
+}
+
+/// The types an entry's `[Desktop Entry]` group names in `MimeType`: none
+/// where it is no application, or hidden (the Desktop Entry
+/// Specification's `Type` and `Hidden`).
+fn mime_types(entry: &str) -> Vec<String> {
+    let mut group = "";
+    let (mut named, mut application, mut hidden) = (Vec::new(), false, false);
+    for line in entry.lines().map(str::trim) {
+        if let Some(name) = line
+            .strip_prefix('[')
+            .and_then(|rest| rest.strip_suffix(']'))
+        {
+            group = name;
+            continue;
+        }
+        let Some((key, value)) = line.split_once('=') else {
+            continue;
+        };
+        if group != "Desktop Entry" {
+            continue;
+        }
+        match key.trim() {
+            "Type" => application = value.trim() == "Application",
+            "Hidden" => hidden = value.trim() == "true",
+            "MimeType" => {
+                named = value
+                    .split(';')
+                    .map(str::trim)
+                    .filter(|mime_type| !mime_type.is_empty())
+                    .map(str::to_owned)
+                    .collect();
+            }
+            _ => {}
+        }
+    }
+    if application && !hidden {
+        named
+    } else {
+        Vec::new()
+    }
 }
 
 #[cfg(test)]
@@ -247,10 +345,12 @@ pub(crate) mod tests {
 
     use std::path::Path;
 
-    use atomos_config::schema::desktop::{ALARMS, APPS, COMPOSITOR, SCHEMAS, SECRETS, WAKE};
+    use atomos_config::schema::desktop::{
+        ALARMS, APPS, COMPOSITOR, FILES_THUMBNAILER, SCHEMAS, SECRETS, WAKE,
+    };
     use atomos_modulekit::rootfs::Rootfs;
 
-    use super::{Desktop, Placed, Unread, needed, placed, written};
+    use super::{Desktop, MIME_CACHE, Placed, Unread, mime_types, needed, placed, written};
     use crate::build::Error;
 
     /// A person, and a desktop session for her.
@@ -296,6 +396,7 @@ pub(crate) mod tests {
             (WAKE, "atomos-wake"),
             (ALARMS, "atomos-clocks-alarms"),
             (SECRETS, "atomos-secret-service"),
+            (FILES_THUMBNAILER, "atomos-files-thumbnailer"),
         ] {
             assert_eq!(placed(&program[1..]), Some(Placed::Program(name)));
         }
@@ -406,7 +507,7 @@ pub(crate) mod tests {
         let desktop = Desktop::read(directory.path()).expect("read");
         let mut programs: Vec<&str> = desktop.programs().collect();
         programs.sort_unstable();
-        let mut expected: Vec<&str> = [COMPOSITOR, WAKE, ALARMS, SECRETS]
+        let mut expected: Vec<&str> = [COMPOSITOR, WAKE, ALARMS, SECRETS, FILES_THUMBNAILER]
             .into_iter()
             .map(super::named)
             .chain(APPS.iter().map(|app| app.program))
@@ -431,7 +532,7 @@ pub(crate) mod tests {
         let mut rootfs = Rootfs::new();
         written(&config, &mut rootfs, Some(&desktop)).expect("written");
         let entry = |path: &str| rootfs.entries().get(&path[1..]).cloned().expect(path);
-        for internal in [COMPOSITOR, WAKE, ALARMS, SECRETS] {
+        for internal in [COMPOSITOR, WAKE, ALARMS, SECRETS, FILES_THUMBNAILER] {
             assert_eq!(entry(internal).mode, 0o755, "{internal}");
             assert_eq!(rootfs.read(internal), Some(program.as_slice()));
         }
@@ -491,5 +592,82 @@ pub(crate) mod tests {
             "{}",
             atomos_error::said(&refused)
         );
+    }
+
+    #[test]
+    fn the_image_s_applications_are_indexed_by_the_types_they_open() {
+        let directory = tempfile::tempdir().expect("a directory");
+        laid(directory.path(), &program());
+        let desktop = Desktop::read(directory.path()).expect("read");
+        let config =
+            atomos_config::recommended::alone("gw.atomos.yaml", "gw", DESKTOP).expect("assembles");
+        // A package's entry, one in a directory below, by its desktop file
+        // ID, and a file that is no entry: the entries are indexed with the
+        // kit's.
+        let mut rootfs = Rootfs::new();
+        for (path, contents) in [
+            (
+                "/usr/share/applications/chromium.desktop",
+                "[Desktop Entry]\nType=Application\nMimeType=text/html;x-scheme-handler/https;\n",
+            ),
+            (
+                "/usr/share/applications/kde/below.desktop",
+                "[Desktop Entry]\nType=Application\nMimeType=text/plain;\n",
+            ),
+            (
+                "/usr/share/applications/mimeapps.list",
+                "[Default Applications]\ntext/html=chromium.desktop\n",
+            ),
+        ] {
+            rootfs
+                .write(path, contents.as_bytes(), 0o644)
+                .expect("written");
+        }
+        written(&config, &mut rootfs, Some(&desktop)).expect("written");
+        assert_eq!(
+            rootfs.entries().get(MIME_CACHE).map(|entry| entry.mode),
+            Some(0o644)
+        );
+        assert_eq!(
+            rootfs.read(&format!("/{MIME_CACHE}")),
+            Some(
+                &b"[MIME Cache]\ntext/html=chromium.desktop;\n\
+                   text/plain=kde-below.desktop;\n\
+                   x-scheme-handler/https=chromium.desktop;\n"[..]
+            )
+        );
+
+        // Where the index goes is held by something else: said.
+        let mut rootfs = Rootfs::new();
+        rootfs
+            .directory(
+                &format!("/{MIME_CACHE}"),
+                0o755,
+                atomos_modulekit::rootfs::Owner::ROOT,
+            )
+            .expect("a directory");
+        let refused = written(&config, &mut rootfs, Some(&desktop)).expect_err("occupied");
+        assert!(matches!(refused, Error::DesktopLaid(_)), "{refused:?}");
+    }
+
+    #[test]
+    fn an_entry_names_the_types_of_its_desktop_entry_group_where_it_is_a_shown_application() {
+        let entry = |text: &str| mime_types(text);
+        assert_eq!(
+            entry(
+                "# a comment\n[Desktop Entry]\nName=Editor\nType = Application\n\
+                 MimeType= text/plain ; ;application/x-zerosize;\n\
+                 [Desktop Action new]\nMimeType=image/png;\n"
+            ),
+            ["text/plain", "application/x-zerosize"]
+        );
+        for refused in [
+            "[Desktop Entry]\nType=Application\nHidden=true\nMimeType=text/plain;\n",
+            "[Desktop Entry]\nType=Link\nMimeType=text/plain;\n",
+            "[Desktop Entry]\nMimeType=text/plain;\n",
+            "[Desktop Action new]\nType=Application\nMimeType=text/plain;\n",
+        ] {
+            assert_eq!(entry(refused), Vec::<String>::new(), "{refused}");
+        }
     }
 }

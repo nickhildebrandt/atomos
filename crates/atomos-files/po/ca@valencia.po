@@ -70,8 +70,8 @@ msgstr "_Canvia el nom…"
 msgid "Mo_ve to Trash"
 msgstr "Mo_u a la paperera"
 
-msgid "Restore From Tras_h"
-msgstr ""
+msgid "_Restore From Trash"
+msgstr "_Restaura des de la paperera"
 
 msgid "_Delete Permanently…"
 msgstr "_Suprimeix definitivament…"
@@ -131,7 +131,7 @@ msgid "Size"
 msgstr "Mida"
 
 msgid "Location"
-msgstr ""
+msgstr "Ubicació"
 
 msgid "Modified"
 msgstr "Modificat"
@@ -665,17 +665,17 @@ msgctxt "Noun"
 msgid "Copy %zu"
 msgstr "Còpia %zu"
 
-msgid "Failed to Copy Files"
-msgstr ""
+msgid "Error while copying."
+msgstr "S'ha produït un error en copiar."
 
-msgid "Failed to Move Files"
-msgstr ""
+msgid "Error while moving."
+msgstr "S'ha produït un error en moure."
 
-msgid "Folder Cannot Be Copied Into Itself"
-msgstr ""
+msgid "You cannot copy a folder into itself."
+msgstr "No podeu copiar una carpeta dins d'ella mateixa."
 
-msgid "Folder Cannot Be Moved Into Itself"
-msgstr ""
+msgid "You cannot move a folder into itself."
+msgstr "No podeu moure una carpeta dins d'ella mateixa."
 
 msgid "The destination folder is inside the source folder."
 msgstr "La carpeta destí és dins la carpeta origen."
@@ -686,8 +686,8 @@ msgstr "S'ha produït un error en copiar el fitxer a %s."
 msgid "There was an error moving the file into %s."
 msgstr "S'ha produït un error en moure el fitxer a %s."
 
-msgid "Failed to Delete Files"
-msgstr ""
+msgid "Error while deleting."
+msgstr "S'ha produït un error en suprimir."
 
 msgid "%s"
 msgstr ""
@@ -716,14 +716,14 @@ msgstr "No s'ha pogut canviar el nom de «%s» perquè un procés l'està utilit
 msgid "Sorry, could not rename “%s” to “%s”: %s"
 msgstr "No s'ha pogut canviar el nom de «%s» a «%s»: %s"
 
-msgid "Failed to Create Directory “%s”"
+msgid "Error while creating directory “%s”."
 msgstr ""
 
 msgid "There was an error creating the directory in %s."
 msgstr "S'ha produït un error en crear el directori a %s."
 
-msgid "Failed to Move Files to Trash"
-msgstr ""
+msgid "Error while moving files to trash."
+msgstr "S'ha produït un error en moure els fitxers a la paperera."
 
 msgid "The item cannot be restored from trash"
 msgstr "No es pot restaurar l'element des de la paperera"
@@ -799,7 +799,7 @@ msgstr "_Refés la creació d'una carpeta"
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "folder;manager;explore;disk;filesystem;"
-msgstr ""
+msgstr "carpeta;gestor;explora;disc;sistema de fitxers;"
 
 msgid "New Window"
 msgstr "Finestra nova"
@@ -810,7 +810,7 @@ msgstr ""
 msgid "Default folder viewer"
 msgstr "Visualitzador de carpetes per defecte"
 
-msgid "When a folder is visited this viewer is used."
+msgid "When a folder is visited this viewer is used. Possible values are “list-view”, and “icon-view”."
 msgstr ""
 
 msgid "Default sort order"

@@ -66,7 +66,10 @@ MACHINE_WITHIN=1200
 # machine's cores (2026-12-13); a slower machine may take ten times as long.
 # The atomos Desktop's programs, six of them then, with atomos-manual-build,
 # compiled from nothing in 100 seconds on 32 cores of atomos-build3
-# (2026-12-21), well within it.
+# (2026-12-21), well within it; the fifteen of release_desktop_programs
+# since M22.124's first step -- Files and its thumbnailer, the Console, the
+# Camera and the System Monitor added -- in 65 seconds on 32 cores of
+# atomos-build5 at a load of 50 (2026-12-22).
 WITNESS_WITHIN=1800
 
 # What the command line links, by the trixie packages that hold it: what
@@ -290,8 +293,8 @@ for program in "${PROGRAMS[@]}"; do
 done
 # The desktop's programs, where an image takes them from: the effect
 # stage's, each in the directory release_desktop_programs places it in --
-# an internal program in usr/lib/atomos, an app in usr/bin -- and nowhere
-# else.
+# an internal program in usr/lib/atomos, Files's thumbnailer in
+# usr/libexec/atomos, an app in usr/bin -- and nowhere else.
 desktop="$WORK/unpacked/usr/lib/atomos/desktop"
 for program in "${DESKTOP[@]}"; do
     at="$desktop/${placed[$program]}/$program"

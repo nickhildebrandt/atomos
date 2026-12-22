@@ -1509,8 +1509,9 @@ GPL_CRATES+=(atomos-document-scanner atomos-document-scanner-model atomos-scanne
 GPL_CRATES+=(atomos-shell-interface)
 
 # The crates of the atomos Desktop that run on GLib's main loop (§14,
-# decision 0103): the apps, their kit and their harness, which alone may be
-# async on it: every GPL crate but the compositor, which runs its own
+# decision 0103): the apps, their kit, their harness and the launcher of
+# D-Bus activation (decision 0239), which alone may be async on it: every
+# GPL crate but the compositor, which runs its own
 # event loop, synchronous (decisions 0112 and 0149), and the numbers the
 # Calculator counts with, which run on no loop at all (decision 0131), and
 # Giac's binding, which runs in a helper process of its own (decision 0204),
@@ -1518,7 +1519,7 @@ GPL_CRATES+=(atomos-shell-interface)
 # (decision 0150), and the settings daemon, which waits in poll(2) without
 # GLib (decision 0215), and so are not exempt -- so that an app added to
 # GPL_CRATES is one here as well.
-DESKTOP_CRATES=(atomos-desktop-kit atomos-desktop-testkit)
+DESKTOP_CRATES=(atomos-activation atomos-desktop-kit atomos-desktop-testkit)
 for crate in "${GPL_CRATES[@]}"; do
     case "$crate" in
         atomos-compositor | atomos-multiprecision | atomos-giac | atomos-console-host | atomos-settingsd) ;;
@@ -2357,8 +2358,12 @@ check_dependency_direction() {
         # The desktop's one motion, its duration and curves, which the kit
         # and the compositor both move by (decision 0257): a leaf.
         "atomos-motion:"
+        # The one launcher of D-Bus activation (decision 0239): GLib and GIO
+        # alone, so that the GTK-free alarm service asks the Clocks by it as
+        # Files and the test kit ask an app.
+        "atomos-activation:"
         "atomos-desktop-kit: atomos-gettext atomos-journal atomos-motion atomos-textdomain atomos-version atomos-error"
-        "atomos-desktop-testkit: atomos-desktop-kit atomos-gettext atomos-testkit atomos-error"
+        "atomos-desktop-testkit: atomos-activation atomos-desktop-kit atomos-gettext atomos-testkit atomos-error"
         # The Calculator's numbers: GMP, MPFR and MPC behind the fourth
         # unsafe exception crate (§3, decision 0131), a leaf, which the
         # Calculator's model alone depends on.
@@ -2378,7 +2383,7 @@ check_dependency_direction() {
         "atomos-places: atomos-matching"
         "atomos-clocks-model: atomos-gettext atomos-places"
         "atomos-clocks-interface: atomos-clocks-model atomos-gettext"
-        "atomos-clocks-alarms: atomos-clocks-interface atomos-clocks-model atomos-gettext atomos-journal atomos-syscall atomos-textdomain atomos-version atomos-error atomos-syscall-process atomos-shell-interface atomos-shell-model"
+        "atomos-clocks-alarms: atomos-activation atomos-clocks-interface atomos-clocks-model atomos-gettext atomos-journal atomos-syscall atomos-textdomain atomos-version atomos-error atomos-syscall-process atomos-shell-interface atomos-shell-model"
         "atomos-clocks: atomos-clocks-interface atomos-clocks-model atomos-desktop-kit atomos-gettext atomos-journal atomos-places atomos-version atomos-syscall atomos-error atomos-syscall-process atomos-shell-interface atomos-shell-model"
         # The Weather (decision 0206): its model reads the forecast
         # service's answer and the places; the program asks the service
@@ -2448,7 +2453,7 @@ check_dependency_direction() {
         # (roadmap M22.74).
         "atomos-shell-model: atomos-gettext"
         "atomos-shell-interface: atomos-shell-model"
-        "atomos-shell: atomos-shell-model atomos-shell-interface atomos-desktop-kit atomos-gettext atomos-error atomos-journal atomos-syscall atomos-syscall-process atomos-version atomos-wayland-protocols"
+        "atomos-shell: atomos-activation atomos-shell-model atomos-shell-interface atomos-desktop-kit atomos-gettext atomos-error atomos-journal atomos-syscall atomos-syscall-process atomos-version atomos-wayland-protocols"
         "atomos-notifications: atomos-dbus atomos-event-loop atomos-error atomos-journal atomos-syscall-process atomos-version"
         # A bill of materials held to CycloneDX's own JSON Schema (decision
         # 0119): on no line's right-hand side, so that it is only ever a
@@ -2513,7 +2518,7 @@ check_dependency_direction() {
         # GPL as it ports GNOME Files, on the desktop kit.
         "atomos-files-model: atomos-confinement atomos-gettext atomos-matching atomos-mounts atomos-syscall atomos-syscall-process"
         "atomos-files-thumbnailer: atomos-confinement atomos-files-model"
-        "atomos-files: atomos-error atomos-files-model atomos-desktop-kit atomos-gettext atomos-journal atomos-version"
+        "atomos-files: atomos-activation atomos-error atomos-files-model atomos-desktop-kit atomos-gettext atomos-journal atomos-version"
         # The Console (roadmap M22.24): the model on nothing of this
         # project; the host's service, which starts the person's shell
         # outside the app's sandbox, on the model, the D-Bus client of the

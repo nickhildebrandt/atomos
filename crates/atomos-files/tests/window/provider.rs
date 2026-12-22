@@ -399,7 +399,7 @@ fn calls() {
 /// declares it; a second registration is refused, and said; an
 /// application without a connection serves none.
 fn served() {
-    assert_eq!(OBJECT, atomos_desktop_kit::launch::object_path(SCHEMA));
+    assert_eq!(OBJECT, atomos_activation::object_path(SCHEMA));
     let entry = std::fs::read_to_string(concat!(
         env!("CARGO_MANIFEST_DIR"),
         "/data/de.ts13.atomos.Files.desktop.in"

@@ -70,7 +70,7 @@ msgstr "Redenu_mește…"
 msgid "Mo_ve to Trash"
 msgstr "Mută în coșul de _gunoi"
 
-msgid "Restore From Tras_h"
+msgid "_Restore From Trash"
 msgstr "_Recuperează din coș"
 
 msgid "_Delete Permanently…"
@@ -677,17 +677,17 @@ msgctxt "Noun"
 msgid "Copy %zu"
 msgstr "Copia %zu"
 
-msgid "Failed to Copy Files"
-msgstr "Nu s-au putut copia fișierele"
+msgid "Error while copying."
+msgstr "Eroare la copiere."
 
-msgid "Failed to Move Files"
-msgstr "Nu s-au putut muta fișierele"
+msgid "Error while moving."
+msgstr "Eroare la mutare."
 
-msgid "Folder Cannot Be Copied Into Itself"
-msgstr "Nu se poate copia un dosar în el însuși"
+msgid "You cannot copy a folder into itself."
+msgstr "Nu se poate copia un dosar în el însuși."
 
-msgid "Folder Cannot Be Moved Into Itself"
-msgstr "Nu se poate muta un dosar în el însuși"
+msgid "You cannot move a folder into itself."
+msgstr "Nu se poate muta un dosar în el însuși."
 
 msgid "The destination folder is inside the source folder."
 msgstr "Dosarul destinație este în interiorul dosarului sursă."
@@ -698,8 +698,8 @@ msgstr "A apărut o eroare la copierea fișierului în %s."
 msgid "There was an error moving the file into %s."
 msgstr "A apărut o eroare la mutarea fișierului în %s."
 
-msgid "Failed to Delete Files"
-msgstr "Nu s-au putut șterge fișierele"
+msgid "Error while deleting."
+msgstr "Eroare la ștergere."
 
 msgid "%s"
 msgstr ""
@@ -728,14 +728,14 @@ msgstr "Nu s-a putut redenumi „%s” deoarece este utilizat de un proces. Dac�
 msgid "Sorry, could not rename “%s” to “%s”: %s"
 msgstr "Nu se poate redenumi „%s” în „%s”: %s"
 
-msgid "Failed to Create Directory “%s”"
-msgstr "Nu s-a putut crea dosarul „%s”"
+msgid "Error while creating directory “%s”."
+msgstr "Eroare la crearea dosarului „%s”."
 
 msgid "There was an error creating the directory in %s."
 msgstr "S-a produs o eroare la crearea dosarului în %s."
 
-msgid "Failed to Move Files to Trash"
-msgstr "Fișierele nu s-au putut muta în Coșul de gunoi"
+msgid "Error while moving files to trash."
+msgstr "Eroare la mutarea fișierelor în coșul de gunoi."
 
 msgid "The item cannot be restored from trash"
 msgstr "Elementul nu a putut fi recuperat din coșul de gunoi"
@@ -828,8 +828,8 @@ msgstr ""
 msgid "Default folder viewer"
 msgstr "Afișarea prestabilită a dosarelor"
 
-msgid "When a folder is visited this viewer is used."
-msgstr "Când se deschide un dosar, se folosește acest mod de afișare."
+msgid "When a folder is visited this viewer is used. Possible values are “list-view”, and “icon-view”."
+msgstr "Când se deschide un dosar, se folosește acest mod de afișare. Valorile posibile sunt „list-view” (afișare tip listă) și „icon-view” (afișare cu simboluri)."
 
 msgid "Default sort order"
 msgstr "Aranjare prestabilită"

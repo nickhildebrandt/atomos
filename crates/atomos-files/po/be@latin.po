@@ -69,7 +69,7 @@ msgstr ""
 msgid "Mo_ve to Trash"
 msgstr "V_ykiń u śmietnicu"
 
-msgid "Restore From Tras_h"
+msgid "_Restore From Trash"
 msgstr ""
 
 msgid "_Delete Permanently…"
@@ -237,7 +237,7 @@ msgstr[1] ""
 msgstr[2] ""
 
 msgid "_Back"
-msgstr ""
+msgstr "_Nazad"
 
 msgid "Search"
 msgstr "Pošuk"
@@ -669,17 +669,17 @@ msgctxt "Noun"
 msgid "Copy %zu"
 msgstr ""
 
-msgid "Failed to Copy Files"
-msgstr ""
+msgid "Error while copying."
+msgstr "Pamyłka padčas kapijavańnia."
 
-msgid "Failed to Move Files"
-msgstr ""
+msgid "Error while moving."
+msgstr "Pamyłka padčas pieranosu."
 
-msgid "Folder Cannot Be Copied Into Itself"
-msgstr ""
+msgid "You cannot copy a folder into itself."
+msgstr "Niemahčyma skapijavać kataloh u jaho samoha."
 
-msgid "Folder Cannot Be Moved Into Itself"
-msgstr ""
+msgid "You cannot move a folder into itself."
+msgstr "Niemahčyma pieranieści kataloh u jaho samoha."
 
 msgid "The destination folder is inside the source folder."
 msgstr "Metavy kataloh znachodzicca ŭnutry katalohu-krynicy."
@@ -690,8 +690,8 @@ msgstr ""
 msgid "There was an error moving the file into %s."
 msgstr ""
 
-msgid "Failed to Delete Files"
-msgstr ""
+msgid "Error while deleting."
+msgstr "Pamyłka padčas vydaleńnia."
 
 msgid "%s"
 msgstr ""
@@ -720,14 +720,14 @@ msgstr ""
 msgid "Sorry, could not rename “%s” to “%s”: %s"
 msgstr ""
 
-msgid "Failed to Create Directory “%s”"
+msgid "Error while creating directory “%s”."
 msgstr ""
 
 msgid "There was an error creating the directory in %s."
 msgstr ""
 
-msgid "Failed to Move Files to Trash"
-msgstr ""
+msgid "Error while moving files to trash."
+msgstr "Pamyłka padčas pieranosu fajłaŭ u śmietnicu."
 
 msgid "The item cannot be restored from trash"
 msgstr "Nie ŭdałosia ŭznavić element sa śmietnicy"
@@ -820,7 +820,7 @@ msgstr ""
 msgid "Default folder viewer"
 msgstr "Zmoŭčany hartač katalohaŭ"
 
-msgid "When a folder is visited this viewer is used."
+msgid "When a folder is visited this viewer is used. Possible values are “list-view”, and “icon-view”."
 msgstr ""
 
 msgid "Default sort order"

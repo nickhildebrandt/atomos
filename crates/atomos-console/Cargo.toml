@@ -45,6 +45,9 @@ thiserror = { workspace = true }
 vte4 = { workspace = true }
 
 [dev-dependencies]
+# The one launcher of D-Bus activation, which the tests ask the app by
+# as Files and the dock ask it (decision 0239).
+atomos-activation = { workspace = true }
 # The service's own reading of `Open`'s options, which the tests' host
 # service on the harness's bus answers with: what the app sends is read as
 # the real service reads it.

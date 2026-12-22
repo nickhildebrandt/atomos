@@ -24,7 +24,8 @@
 //!
 //! - **the atomos Desktop**: the person's session at boot -- the compositor,
 //!   at [`COMPOSITOR`], and every app of the kit, [`APPS`], with their
-//!   settings schemas at [`SCHEMAS`] (roadmap M12.1).
+//!   settings schemas at [`SCHEMAS`] (roadmap M12.1), and Files's
+//!   thumbnailer at [`FILES_THUMBNAILER`].
 //!
 //! Until the login screen exists (M22.17) the session opens at boot, for
 //! the block's **one** person.
@@ -80,13 +81,21 @@ pub const SECRETS: &str = "/usr/lib/atomos/atomos-secret-service";
 /// person starts by name, so under `/usr/lib/atomos` with the others.
 pub const COMPOSITOR: &str = "/usr/lib/atomos/atomos-compositor";
 
+/// Files's thumbnailer, as the image carries it: the confined helper Files
+/// starts to decode a picture (decisions 0139 and 0235), which no person
+/// starts by name. The GPL crate's `application::THUMBNAILER`, written here
+/// again because an Apache crate depends on none of the GPL's (CONTRIBUTING
+/// §11), and held equal to it by Files's test.
+pub const FILES_THUMBNAILER: &str = "/usr/libexec/atomos/atomos-files-thumbnailer";
+
 /// The atomos Desktop's internal programs, as the Filesystem Hierarchy
-/// Standard has `/usr/lib`'s: those a unit runs and no person starts by
-/// name -- the compositor, the broker that wakes the machine, the alarm
-/// service and the Secret Service -- under `/usr/lib/atomos` with atomos's
-/// others, each delivered with the desktop and laid into every image with a
-/// desktop session.
-pub const INTERNAL_PROGRAMS: [&str; 4] = [COMPOSITOR, WAKE, ALARMS, SECRETS];
+/// Standard has `/usr/lib`'s and `/usr/libexec`'s: those a unit runs and no
+/// person starts by name -- the compositor, the broker that wakes the
+/// machine, the alarm service and the Secret Service, under
+/// `/usr/lib/atomos` with atomos's others -- and the helper an app runs,
+/// Files's thumbnailer, under `/usr/libexec/atomos`; each delivered with
+/// the desktop and laid into every image with a desktop session.
+pub const INTERNAL_PROGRAMS: [&str; 5] = [COMPOSITOR, WAKE, ALARMS, SECRETS, FILES_THUMBNAILER];
 
 /// Where the kit's compiled settings schemas are, with the schema files
 /// they are compiled from: a directory of the atomos Desktop's own, named
@@ -108,7 +117,7 @@ pub struct App {
 /// Every app of the kit on this atomos, in the order the session starts
 /// them: what a machine with a desktop session carries, each with its
 /// desktop entry, icons, settings schema and message catalogues.
-pub const APPS: [App; 6] = [
+pub const APPS: [App; 10] = [
     App {
         program: "atomos-text-editor",
         identifier: "de.ts13.atomos.TextEditor",
@@ -132,6 +141,22 @@ pub const APPS: [App; 6] = [
     App {
         program: "atomos-system-settings",
         identifier: "de.ts13.atomos.SystemSettings",
+    },
+    App {
+        program: "atomos-files",
+        identifier: "de.ts13.atomos.Files",
+    },
+    App {
+        program: "atomos-console",
+        identifier: "de.ts13.atomos.Console",
+    },
+    App {
+        program: "atomos-camera",
+        identifier: "de.ts13.atomos.Camera",
+    },
+    App {
+        program: "atomos-system-monitor",
+        identifier: "de.ts13.atomos.SystemMonitor",
     },
 ];
 

@@ -68,7 +68,7 @@ per rules §4):
 
 | Upstream file (lines) | Content | Rust target | Notes |
 |---|---|---|---|
-| main.c (109), editor-application.c (1027), editor-application-actions.c (394) | options, `--standalone` pre-scan, app actions, style following, portal font | `main`, `application` (`mod`) | ported; `--version` is printed with `g_print` before the application registers; the font is libadwaita's (`style`, section 10) |
+| main.c (109), editor-application.c (1027), editor-application-actions.c (394) | options, `--standalone`, app actions, style following, portal font | `main`, `application` (`mod`) | ported; `--version` is printed with `g_print` before the application registers; the font is libadwaita's (`style`, section 10) |
 | shortcuts-dialog.ui (363), accels in editor-application.c and editor-window.c | keys and the shortcuts dialog | `keys` (one table, R7.3) | ported; section 5 |
 | gettext calls throughout | messages | `messages` | ported; upstream's exact msgids with their contexts |
 | data/org.gnome.TextEditor.gschema.xml | settings | `settings`, `data/de.ts13.atomos.TextEditor.gschema.xml` | ported; section 4 |
@@ -323,11 +323,12 @@ outside Vim mode and while the view is editable.
 ## 6. Command line
 
 Upstream's options, through GApplication: `-i`/`--ignore-session`,
-`-n`/`--new-window`, `-s`/`--standalone` (also pre-scanned before
-registration so that the instance is `NON_UNIQUE`), `--version`; files and
-URIs, `-` for standard input, and `+N`, `+N:M` and `+` (the end) before or
-after a file (`arguments::Arguments::of`, items 95, 96). A process started
-with `--standalone` or `--ignore-session` neither restores nor writes the
+`-n`/`--new-window`, `-s`/`--standalone` (read with the local options,
+before registration, where the kit's `program::separate` makes the
+instance `NON_UNIQUE` -- upstream pre-scans `argv` for it), `--version`;
+files and URIs, `-` for standard input, and `+N`, `+N:M` and `+` (the
+end) before or after a file (`arguments::Arguments::of`, items 95, 96).
+A process started with `--standalone` or `--ignore-session` neither restores nor writes the
 session (item 38). `--new-window` without files opens a new window with a
 new document, as upstream's `new-window` action (the desktop entry's New
 Window, `Windows::command`). Upstream's hidden `--exit-after-startup` is not ported;

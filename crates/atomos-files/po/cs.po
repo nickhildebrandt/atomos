@@ -70,7 +70,7 @@ msgstr "Přej_menovat…"
 msgid "Mo_ve to Trash"
 msgstr "Pře_sunout do koše"
 
-msgid "Restore From Tras_h"
+msgid "_Restore From Trash"
 msgstr "O_bnovit z koše"
 
 msgid "_Delete Permanently…"
@@ -685,17 +685,17 @@ msgctxt "Noun"
 msgid "Copy %zu"
 msgstr "Kopie %zu"
 
-msgid "Failed to Copy Files"
-msgstr "Selhalo kopírování souborů"
+msgid "Error while copying."
+msgstr "Chyba při kopírování."
 
-msgid "Failed to Move Files"
-msgstr "Selhalo přesunutí souborů"
+msgid "Error while moving."
+msgstr "Chyba při přesunu."
 
-msgid "Folder Cannot Be Copied Into Itself"
-msgstr "Nelze zkopírovat složku samu do sebe"
+msgid "You cannot copy a folder into itself."
+msgstr "Nelze kopírovat složku samu do sebe."
 
-msgid "Folder Cannot Be Moved Into Itself"
-msgstr "Nelze přesunout složku samu do sebe"
+msgid "You cannot move a folder into itself."
+msgstr "Nelze přesunout složku samu do sebe."
 
 msgid "The destination folder is inside the source folder."
 msgstr "Cílové umístění je uvnitř zdrojové složky."
@@ -706,8 +706,8 @@ msgstr "Při kopírování souboru do %s došlo k chybě."
 msgid "There was an error moving the file into %s."
 msgstr "Při přesunu souboru do %s došlo k chybě."
 
-msgid "Failed to Delete Files"
-msgstr "Selhalo smazání souborů"
+msgid "Error while deleting."
+msgstr "Chyba při odstraňování."
 
 msgid "%s"
 msgstr ""
@@ -736,14 +736,14 @@ msgstr "Nezdařilo se přejmenovat „%s“, protože jej používá nějaký pr
 msgid "Sorry, could not rename “%s” to “%s”: %s"
 msgstr "Promiňte, nelze přejmenovat „%s“ na „%s“: %s"
 
-msgid "Failed to Create Directory “%s”"
-msgstr "Selhalo vytváření složky „%s“"
+msgid "Error while creating directory “%s”."
+msgstr "Chyba při vytváření složky „%s“."
 
 msgid "There was an error creating the directory in %s."
 msgstr "Při vytváření složky v %s došlo k chybě."
 
-msgid "Failed to Move Files to Trash"
-msgstr "Selhalo přesunutí souborů do koše"
+msgid "Error while moving files to trash."
+msgstr "Chyba při přesunu souborů do koše."
 
 msgid "The item cannot be restored from trash"
 msgstr "Soubor nelze z koše obnovit"
@@ -836,8 +836,8 @@ msgstr ""
 msgid "Default folder viewer"
 msgstr "Výchozí zobrazení složek"
 
-msgid "When a folder is visited this viewer is used."
-msgstr "Při návštěvě složky se používá toto zobrazení."
+msgid "When a folder is visited this viewer is used. Possible values are “list-view”, and “icon-view”."
+msgstr "Při návštěvě složky se používá toto zobrazení. Možné hodnoty jsou „list-view“ (seznamové zobrazení) a „icon-view“ (ikonové zobrazení)."
 
 msgid "Default sort order"
 msgstr "Výchozí pořadí řazení"

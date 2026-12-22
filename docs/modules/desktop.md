@@ -63,11 +63,24 @@ app's Help opens, and **the browser** it opens in, offline.
   app's unit), wanted by `atomos-desktop.target`, which binds
   `graphical-session.target`. A path unit, `atomos-desktop.path`, starts the
   target once the compositor's socket, `/run/atomos-desktop/wayland-1`, is
-  there. Every service manager on the machine reads `/etc/systemd/user`
-  (root's at an SSH login, `nobody`'s for a probe), so each of these units
-  carries `ConditionUser=` with the person's name: no other manager starts
-  the person's apps. The service manager's environment
-  (`/etc/environment.d/60-atomos-desktop.conf`) names the socket
+  there. Each app's unit is a D-Bus service of the app's identifier
+  (`Type=dbus`, `BusName=`), and each app has a file of the session bus,
+  `/usr/share/dbus-1/services/<identifier>.service`, whose `SystemdService=`
+  names that unit: a launcher -- Files, and the dock and the shell when
+  they come -- asks an app to show itself or to open files by D-Bus
+  activation (`org.freedesktop.Application`), and the bus starts the app by
+  its own unit where it does not run, with no unit, command line or
+  environment of the launcher's
+  ([decision 0238](../decisions/0238-apps-are-launched-by-d-bus-activation.md),
+  [decision 0239](../decisions/0239-every-app-is-activatable-by-its-own-unit.md)).
+  The units are under `/usr/lib/systemd/user`, which only the image
+  writes, so that a service judging an app by its unit takes the unit's
+  file for the image's (rulebook R22.35). Every service manager on the
+  machine reads that directory (root's at an SSH login, `nobody`'s for a
+  probe), so each of these units carries `ConditionUser=` with the
+  person's name: no other manager starts the person's apps. The service
+  manager's environment (`/etc/environment.d/60-atomos-desktop.conf`)
+  names the socket
   (`WAYLAND_DISPLAY`) and the kit's schemas (`GSETTINGS_SCHEMA_DIR`).
 - **The manual**, built as HTML by mdBook with its own offline search, at
   `/usr/share/doc/atomos/html`: directories 0755, files 0644, owned by root.
@@ -87,11 +100,18 @@ app's Help opens, and **the browser** it opens in, offline.
   every person of the machine; a person's own choice, in their
   `~/.config/mimeapps.list`, comes before it, as the specification has it,
   and so does an administrator's in `/etc/xdg/mimeapps.list`.
+- **Which apps open a type**: the index beside the entries,
+  `/usr/share/applications/mimeinfo.cache`, of every entry's `MimeType`
+  -- the kit's apps' and the packages' -- which GIO lists an app for a
+  type by. The build writes it once the desktop is laid, as Debian's
+  `update-desktop-database` trigger would where `desktop-file-utils` is
+  installed; the image has none. So Files opens a text file in the Text
+  Editor, and offers the app of any type the kit's entries name.
 - **The Clocks' alarms** ([decision 0138](../decisions/0138-alarms-ring-in-a-service-of-the-person-s-and-the-machine-wakes-by-a-broker.md)):
   an alarm rings, and a timer ends, while the Clocks are closed and while
   the machine is suspended.
   - *The alarm service*, `atomos-clocks-alarms`, one per person: a user
-    unit, `/etc/systemd/user/atomos-clocks-alarms.service`, of the session's
+    unit, `/usr/lib/systemd/user/atomos-clocks-alarms.service`, of the session's
     infrastructure (`Slice=session.slice`), `Type=dbus` with the bus name
     `de.ts13.atomos.Clocks.Alarms`, started with the graphical session
     (`WantedBy=graphical-session.target`) and by its name -- the session
@@ -126,7 +146,8 @@ app's Help opens, and **the browser** it opens in, offline.
     for every program of the desktop's own.
 - **The person's secrets** ([decision 0242](../decisions/0242-atomos-s-own-secret-service.md)):
   atomos's own Secret Service, `atomos-secret-service`, in place of GNOME
-  Keyring -- a user unit, `/etc/systemd/user/atomos-secret-service.service`,
+  Keyring -- a user unit,
+  `/usr/lib/systemd/user/atomos-secret-service.service`,
   of the session's infrastructure (`session.slice`), owning
   `org.freedesktop.secrets` on the person's session bus, started with the
   graphical session and by that name (`Type=dbus`, its bus file
@@ -158,16 +179,24 @@ app's Help opens, and **the browser** it opens in, offline.
   alarm, which asks the person to Stop or Snooze it, the alarm service
   opens the Clocks instead: where no notification server owns that name,
   it calls `Activate` of the Clocks' `org.freedesktop.Application` at
-  `de.ts13.atomos.Clocks`, which the session bus's file
-  `/usr/share/dbus-1/services/de.ts13.atomos.Clocks.service` starts by
-  their unit, `app-de.ts13.atomos.Clocks.service`, where they do not run;
+  `de.ts13.atomos.Clocks`, which their file of the session bus,
+  `/usr/share/dbus-1/services/de.ts13.atomos.Clocks.service`, starts by
+  their unit, `app-de.ts13.atomos.Clocks.service`, where they do not run,
+  as it starts every app for a launcher;
   their ringing page has Stop and Snooze. A timer asks nothing of the
   person and opens nothing. The stand-in goes when M22.12 lands. Whether
   the bell is heard -- GStreamer's `autoaudiosink` reaching a sound card --
   is not yet measured in QEMU.
 - **The apps' own confinement** (M22.3, the sandbox helper): an app runs as
-  the person in the person's service manager, unconfined, as a GNOME app
-  does today.
+  the person in the person's service manager, under no more than an
+  unprivileged process lays on itself -- no new privileges, no other
+  personality, no realtime scheduling, no set-user programs, native system
+  calls alone, and the dynamic loader's variables (`LD_PRELOAD`,
+  `LD_LIBRARY_PATH`, `LD_AUDIT`) unset from the person's manager's
+  environment. The module paths GLib, GTK, GStreamer and Mesa read from
+  that environment still reach an app until the sandbox M22.3 brings,
+  which builds the app's environment itself and is laid on the same unit.
+  A GNOME app started by its shell lays none of it on itself.
 
 ## Parameters
 
@@ -289,10 +318,14 @@ hands the session's key over -- is decision 0242's.
 
 **The alarm service** runs as the person, as their session's other
 services do, with no new privileges, no realtime scheduling, no set-user
-programs and native system calls alone. It asks the broker for no more
+programs, native system calls alone and the loader's variables unset. It
+asks the broker for no more
 than the person may ask: a wake, of theirs, at most eight days ahead.
 
-The apps run as the person, unconfined, until the sandbox helper (M22.3).
+The apps run as the person, with no new privileges, no realtime
+scheduling, no set-user programs, native system calls alone and the
+loader's variables unset, and otherwise unconfined until the sandbox
+helper (M22.3).
 The manual is static pages and scripts that run in the browser, loaded from
 the disk; it makes no request to a third party (decision 0070), so a page
 opens on a machine with no network as it does on one with a network. How

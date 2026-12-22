@@ -24,8 +24,8 @@ fn host() -> Unit {
 
 fn console() -> Unit {
     installed(
-        "app-atomos-de.ts13.atomos.Console@1.service",
-        "/usr/lib/systemd/user/app-atomos-de.ts13.atomos.Console@.service",
+        "app-de.ts13.atomos.Console.service",
+        "/usr/lib/systemd/user/app-de.ts13.atomos.Console.service",
     )
 }
 
@@ -36,15 +36,19 @@ fn the_image_s_units_are_admitted_each_by_its_name() {
     assert_eq!(
         unit::host(&console()),
         Err(Refusal::Other {
-            found: "app-atomos-de.ts13.atomos.Console@1.service".to_owned(),
+            found: "app-de.ts13.atomos.Console.service".to_owned(),
             expected: "the Console's host service",
         })
     );
     for id in [
         "atomos-console-host.service.d",
-        "app-atomos-de.ts13.atomos.Console@.service",
-        "app-atomos-de.ts13.atomos.Console@1.scope",
-        "app-atomos-de.ts13.atomos.Calculator@1.service",
+        // An instance of a template named so, which a person's own unit
+        // file could make, and a scope of the same name.
+        "app-de.ts13.atomos.Console@1.service",
+        "app-atomos-de.ts13.atomos.Console@1.service",
+        "app-de.ts13.atomos.Console.scope",
+        "app-de.ts13.atomos.Console.service.d",
+        "app-de.ts13.atomos.Calculator.service",
         "x.service",
     ] {
         let mut other = console();
@@ -97,6 +101,6 @@ fn a_unit_the_person_could_have_made_or_changed_is_refused() {
     );
     assert_eq!(
         unit::console(&Unit::default()).map_err(|refusal| refusal.to_string()),
-        Err("the unit \"\" is not an instance of the Console's app unit".to_owned())
+        Err("the unit \"\" is not the Console's app unit".to_owned())
     );
 }

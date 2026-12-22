@@ -70,8 +70,8 @@ msgstr "Преи_менуј…"
 msgid "Mo_ve to Trash"
 msgstr "Премести у _смеће"
 
-msgid "Restore From Tras_h"
-msgstr ""
+msgid "_Restore From Trash"
+msgstr "_Поврати из смећа"
 
 msgid "_Delete Permanently…"
 msgstr "_Трајно обриши…"
@@ -688,17 +688,17 @@ msgctxt "Noun"
 msgid "Copy %zu"
 msgstr "копија %zu"
 
-msgid "Failed to Copy Files"
-msgstr ""
+msgid "Error while copying."
+msgstr "Грешка приликом копирања."
 
-msgid "Failed to Move Files"
-msgstr ""
+msgid "Error while moving."
+msgstr "Грешка приликом померања."
 
-msgid "Folder Cannot Be Copied Into Itself"
-msgstr ""
+msgid "You cannot copy a folder into itself."
+msgstr "Не можете копирати фасциклу у саму себе."
 
-msgid "Folder Cannot Be Moved Into Itself"
-msgstr ""
+msgid "You cannot move a folder into itself."
+msgstr "Не можете преместити фасциклу у саму себе."
 
 msgid "The destination folder is inside the source folder."
 msgstr "Одредишна фасцикла је унутар полазне фасцикле."
@@ -709,8 +709,8 @@ msgstr "Дошло је до грешке при умножавању датот
 msgid "There was an error moving the file into %s."
 msgstr "Дошло је до грешке при премештању датотеке у %s."
 
-msgid "Failed to Delete Files"
-msgstr ""
+msgid "Error while deleting."
+msgstr "Грешка приликом брисања."
 
 msgid "%s"
 msgstr ""
@@ -739,14 +739,14 @@ msgstr "Не могу да преименујем „%s“ јер је кори�
 msgid "Sorry, could not rename “%s” to “%s”: %s"
 msgstr "Нажалост, не могу да преименујем „%s“ у „%s“: %s"
 
-msgid "Failed to Create Directory “%s”"
-msgstr ""
+msgid "Error while creating directory “%s”."
+msgstr "Грешка при прављењу фасцикле „%s“."
 
 msgid "There was an error creating the directory in %s."
 msgstr "Дошло је до грешке при прављењу фасцикле у „%s“."
 
-msgid "Failed to Move Files to Trash"
-msgstr ""
+msgid "Error while moving files to trash."
+msgstr "Грешка приликом премештања датотека у смеће."
 
 msgid "The item cannot be restored from trash"
 msgstr "Ставка не може да се врати из смећа"
@@ -845,8 +845,8 @@ msgstr ""
 msgid "Default folder viewer"
 msgstr "Подразумевани прегледач фасцикли"
 
-msgid "When a folder is visited this viewer is used."
-msgstr ""
+msgid "When a folder is visited this viewer is used. Possible values are “list-view”, and “icon-view”."
+msgstr "Овај прегледач се користи када посетите фасциклу. Могуће вредности су „list-view“ и „icon-view“."
 
 msgid "Default sort order"
 msgstr "Подразумевани редослед ређања"

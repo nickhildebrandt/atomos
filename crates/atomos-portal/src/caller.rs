@@ -10,7 +10,7 @@
 //! number. `atomos-peer` reads the unit the process runs in of the person's
 //! own manager, and checks the process is still there
 //! ([`atomos_peer::unit::placed`]). A process of an app runs in the app's
-//! own service, `app-atomos-<id>@<n>.service` below `app.slice` (roadmap
+//! own service, `app-<id>.service` in `app.slice` (decision 0239, roadmap
 //! M22.3): that is [`App::Confined`], the app `<id>`. Anything else in
 //! the apps' slice, and an app's unit anywhere else, is refused
 //! ([`Error::Unrecognised`]): it fails closed, never the host. Every
@@ -218,7 +218,7 @@ mod tests {
         assert_eq!(
             App::of(Some(&placed(
                 &["app.slice"],
-                "app-atomos-org.gnome.Calculator@1.service"
+                "app-org.gnome.Calculator.service"
             ))),
             Ok(App::Confined("org.gnome.Calculator".to_owned()))
         );
@@ -244,7 +244,8 @@ mod tests {
         for placement in [
             placed(&["app.slice"], "app-gnome-org.x-12.scope"),
             placed(&["app.slice", "app-org.x.slice"], "run-u7.scope"),
-            placed(&["session.slice"], "app-atomos-org.x@1.service"),
+            placed(&["app.slice"], "app-org.x@1.service"),
+            placed(&["session.slice"], "app-org.x.service"),
         ] {
             assert!(
                 matches!(App::of(Some(&placement)), Err(unit::Error::NoApp(_))),

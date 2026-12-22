@@ -70,7 +70,7 @@ msgstr ""
 msgid "Mo_ve to Trash"
 msgstr "Bavêje _çopê"
 
-msgid "Restore From Tras_h"
+msgid "_Restore From Trash"
 msgstr ""
 
 msgid "_Delete Permanently…"
@@ -234,7 +234,7 @@ msgstr[0] ""
 msgstr[1] ""
 
 msgid "_Back"
-msgstr ""
+msgstr "P_aş"
 
 msgid "Search"
 msgstr "Lêgerîn"
@@ -658,17 +658,17 @@ msgctxt "Noun"
 msgid "Copy %zu"
 msgstr ""
 
-msgid "Failed to Copy Files"
-msgstr ""
+msgid "Error while copying."
+msgstr "Di kopîkirinê de çewtî."
 
-msgid "Failed to Move Files"
-msgstr ""
+msgid "Error while moving."
+msgstr "Dema dihate guheztin çewtî çêbû."
 
-msgid "Folder Cannot Be Copied Into Itself"
-msgstr ""
+msgid "You cannot copy a folder into itself."
+msgstr "Tu nikarî peldankekê di hundirê de ji ber bigire."
 
-msgid "Folder Cannot Be Moved Into Itself"
-msgstr ""
+msgid "You cannot move a folder into itself."
+msgstr "Tu nikarî peldankekê di hundirê wê de bikşîne."
 
 msgid "The destination folder is inside the source folder."
 msgstr "Peldanka hedef di hundirê peldanka çavkanî de ye."
@@ -679,8 +679,8 @@ msgstr ""
 msgid "There was an error moving the file into %s."
 msgstr ""
 
-msgid "Failed to Delete Files"
-msgstr ""
+msgid "Error while deleting."
+msgstr "Di jêbirinê de çewtî."
 
 msgid "%s"
 msgstr ""
@@ -709,14 +709,14 @@ msgstr ""
 msgid "Sorry, could not rename “%s” to “%s”: %s"
 msgstr ""
 
-msgid "Failed to Create Directory “%s”"
+msgid "Error while creating directory “%s”."
 msgstr ""
 
 msgid "There was an error creating the directory in %s."
 msgstr ""
 
-msgid "Failed to Move Files to Trash"
-msgstr ""
+msgid "Error while moving files to trash."
+msgstr "Dema pel hatin avêtin copê çewtî çêbû."
 
 msgid "The item cannot be restored from trash"
 msgstr ""
@@ -803,7 +803,7 @@ msgstr ""
 msgid "Default folder viewer"
 msgstr "Nîşanderê peldankên standard"
 
-msgid "When a folder is visited this viewer is used."
+msgid "When a folder is visited this viewer is used. Possible values are “list-view”, and “icon-view”."
 msgstr ""
 
 msgid "Default sort order"

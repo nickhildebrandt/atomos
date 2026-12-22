@@ -70,7 +70,7 @@ msgstr "পুনৰ নামকৰণ কৰক (_m)…"
 msgid "Mo_ve to Trash"
 msgstr "আবৰ্জনাত স্থানান্তৰণ (_v)"
 
-msgid "Restore From Tras_h"
+msgid "_Restore From Trash"
 msgstr ""
 
 msgid "_Delete Permanently…"
@@ -234,7 +234,7 @@ msgstr[0] ""
 msgstr[1] ""
 
 msgid "_Back"
-msgstr ""
+msgstr "পিছলৈ (_B)"
 
 msgid "Search"
 msgstr "সন্ধান"
@@ -658,17 +658,17 @@ msgctxt "Noun"
 msgid "Copy %zu"
 msgstr ""
 
-msgid "Failed to Copy Files"
-msgstr ""
+msgid "Error while copying."
+msgstr "কপি কৰোতে ত্ৰুটি।"
 
-msgid "Failed to Move Files"
-msgstr ""
+msgid "Error while moving."
+msgstr "স্থানান্তৰ কৰোতে ত্ৰুটি।"
 
-msgid "Folder Cannot Be Copied Into Itself"
-msgstr ""
+msgid "You cannot copy a folder into itself."
+msgstr "কোনো ফোল্ডাৰক তাৰ ভিতৰতে কপি কৰা নাযাব।"
 
-msgid "Folder Cannot Be Moved Into Itself"
-msgstr ""
+msgid "You cannot move a folder into itself."
+msgstr "কোনো ফোল্ডাৰক তাৰ ভিতৰতে স্থানান্তৰ কৰা নাযাব।"
 
 msgid "The destination folder is inside the source folder."
 msgstr "গন্তব্য ফোল্ডাৰৰ অৱস্থান উৎস ফোল্ডাৰত উপস্থিত আছে।"
@@ -679,8 +679,8 @@ msgstr ""
 msgid "There was an error moving the file into %s."
 msgstr ""
 
-msgid "Failed to Delete Files"
-msgstr ""
+msgid "Error while deleting."
+msgstr "মচি পেলোৱাত ত্ৰুটি।"
 
 msgid "%s"
 msgstr ""
@@ -709,14 +709,14 @@ msgstr ""
 msgid "Sorry, could not rename “%s” to “%s”: %s"
 msgstr "ক্ষমা কৰিব, “%s” ক “%s” লৈ পুনৰ নামকৰণ কৰিব নোৱাৰি: %s"
 
-msgid "Failed to Create Directory “%s”"
+msgid "Error while creating directory “%s”."
 msgstr ""
 
 msgid "There was an error creating the directory in %s."
 msgstr ""
 
-msgid "Failed to Move Files to Trash"
-msgstr ""
+msgid "Error while moving files to trash."
+msgstr "আবৰ্জনাত ফাইল স্থানান্তৰ কৰোতে ত্ৰুটি।"
 
 msgid "The item cannot be restored from trash"
 msgstr "বস্তুটো আবৰ্জনাৰ বাকচৰ পৰা উদ্ধাৰ কৰা সম্ভৱ নহয়"
@@ -803,7 +803,7 @@ msgstr ""
 msgid "Default folder viewer"
 msgstr "অবিকল্পিত ফোল্ডাৰ দৰ্শক"
 
-msgid "When a folder is visited this viewer is used."
+msgid "When a folder is visited this viewer is used. Possible values are “list-view”, and “icon-view”."
 msgstr ""
 
 msgid "Default sort order"

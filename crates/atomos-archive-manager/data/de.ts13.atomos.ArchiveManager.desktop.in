@@ -9,6 +9,7 @@ Exec=atomos-archive-manager %F
 Icon=de.ts13.atomos.ArchiveManager
 Terminal=false
 Type=Application
+DBusActivatable=true
 StartupNotify=true
 Categories=GTK;Utility;Archiving;Compression;
 MimeType=application/epub+zip;application/vnd.android.package-archive;application/x-bzip;application/x-bzip-compressed-tar;application/x-cbz;application/x-compressed-tar;application/x-ear;application/x-gzip;application/x-java-archive;application/x-lzma;application/x-lzma-compressed-tar;application/x-tar;application/x-war;application/x-xz;application/x-xz-compressed-tar;application/x-zstd-compressed-tar;application/zip;application/zstd;

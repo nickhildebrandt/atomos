@@ -69,7 +69,7 @@ msgstr "Тағйир додани _ном…"
 msgid "Mo_ve to Trash"
 msgstr "Интиқол додан ба _сабад"
 
-msgid "Restore From Tras_h"
+msgid "_Restore From Trash"
 msgstr ""
 
 msgid "_Delete Permanently…"
@@ -233,7 +233,7 @@ msgstr[0] ""
 msgstr[1] ""
 
 msgid "_Back"
-msgstr ""
+msgstr "_Бозгашт"
 
 msgid "Search"
 msgstr "Ҷустуҷӯ"
@@ -657,17 +657,17 @@ msgctxt "Noun"
 msgid "Copy %zu"
 msgstr ""
 
-msgid "Failed to Copy Files"
-msgstr ""
+msgid "Error while copying."
+msgstr "Ҳангоми нусхабардорӣ хатогӣ ба вуҷуд омад."
 
-msgid "Failed to Move Files"
-msgstr ""
+msgid "Error while moving."
+msgstr "Ҳангоми интиқолдиҳӣ хатогӣ ба вуҷуд омад."
 
-msgid "Folder Cannot Be Copied Into Itself"
-msgstr ""
+msgid "You cannot copy a folder into itself."
+msgstr "Шумо ҷузвдонро ба худаш нусхабардорӣ карда наметавонед."
 
-msgid "Folder Cannot Be Moved Into Itself"
-msgstr ""
+msgid "You cannot move a folder into itself."
+msgstr "Шумо ҷузвдонро ба худаш интиқол дода наметавонед."
 
 msgid "The destination folder is inside the source folder."
 msgstr "Ҷузвдони ҷои таъинот дар дохили ҷузвдони манбаъ мебошад."
@@ -678,8 +678,8 @@ msgstr ""
 msgid "There was an error moving the file into %s."
 msgstr ""
 
-msgid "Failed to Delete Files"
-msgstr ""
+msgid "Error while deleting."
+msgstr "Ҳангоми несткунӣ хатогӣ ба вуҷуд омад."
 
 msgid "%s"
 msgstr ""
@@ -708,14 +708,14 @@ msgstr ""
 msgid "Sorry, could not rename “%s” to “%s”: %s"
 msgstr "Мутаассифона, номи “%s” ба “%s” иваз карда нашуд: %s"
 
-msgid "Failed to Create Directory “%s”"
+msgid "Error while creating directory “%s”."
 msgstr ""
 
 msgid "There was an error creating the directory in %s."
 msgstr ""
 
-msgid "Failed to Move Files to Trash"
-msgstr ""
+msgid "Error while moving files to trash."
+msgstr "Ҳангоми интиқолдиҳии файлҳо ба сабад хатогӣ ба вуҷуд омад."
 
 msgid "The item cannot be restored from trash"
 msgstr "Объект аз сабад барқарор карда намешавад"
@@ -802,7 +802,7 @@ msgstr ""
 msgid "Default folder viewer"
 msgstr "Тамошобини ҷузвдонҳои пешфарз"
 
-msgid "When a folder is visited this viewer is used."
+msgid "When a folder is visited this viewer is used. Possible values are “list-view”, and “icon-view”."
 msgstr ""
 
 msgid "Default sort order"

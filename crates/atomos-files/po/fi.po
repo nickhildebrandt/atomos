@@ -70,8 +70,8 @@ msgstr "Nime_ä uudelleen…"
 msgid "Mo_ve to Trash"
 msgstr "Siirrä _roskakoriin"
 
-msgid "Restore From Tras_h"
-msgstr ""
+msgid "_Restore From Trash"
+msgstr "_Palauta roskakorista"
 
 msgid "_Delete Permanently…"
 msgstr "_Poista pysyvästi…"
@@ -675,17 +675,17 @@ msgctxt "Noun"
 msgid "Copy %zu"
 msgstr "Kopio %zu"
 
-msgid "Failed to Copy Files"
-msgstr ""
+msgid "Error while copying."
+msgstr "Kopiointi epäonnistui."
 
-msgid "Failed to Move Files"
-msgstr ""
+msgid "Error while moving."
+msgstr "Siirto epäonnistui."
 
-msgid "Folder Cannot Be Copied Into Itself"
-msgstr ""
+msgid "You cannot copy a folder into itself."
+msgstr "Et voi kopioida kansiota itseensä."
 
-msgid "Folder Cannot Be Moved Into Itself"
-msgstr ""
+msgid "You cannot move a folder into itself."
+msgstr "Et voi siirtää kansiota itseensä."
 
 msgid "The destination folder is inside the source folder."
 msgstr "Kohdekansio on lähdekansion sisällä."
@@ -696,8 +696,8 @@ msgstr "Virhe kopioitaessa tiedostoa sijaintiin %s."
 msgid "There was an error moving the file into %s."
 msgstr "Tapahtui virhe siirrettäessä tiedostoa sijaintiin %s."
 
-msgid "Failed to Delete Files"
-msgstr ""
+msgid "Error while deleting."
+msgstr "Virhe poistaessa."
 
 msgid "%s"
 msgstr ""
@@ -726,14 +726,14 @@ msgstr "Tiedostoa “%s” ei voitu nimetä uudelleen, koska prosessi käyttää
 msgid "Sorry, could not rename “%s” to “%s”: %s"
 msgstr "Kohdetta ”%s” ei voitu nimetä muotoon ”%s”: %s"
 
-msgid "Failed to Create Directory “%s”"
-msgstr ""
+msgid "Error while creating directory “%s”."
+msgstr "Virhe luotaessa kansiota “%s”."
 
 msgid "There was an error creating the directory in %s."
 msgstr "Virhe luotaessa kansiota sijainnissa %s."
 
-msgid "Failed to Move Files to Trash"
-msgstr ""
+msgid "Error while moving files to trash."
+msgstr "Siirto roskakoriin epäonnistui."
 
 msgid "The item cannot be restored from trash"
 msgstr "Kohdetta ei voi palauttaa roskakorista"
@@ -820,8 +820,8 @@ msgstr ""
 msgid "Default folder viewer"
 msgstr "Oletusarvoinen kansion näkymä"
 
-msgid "When a folder is visited this viewer is used."
-msgstr ""
+msgid "When a folder is visited this viewer is used. Possible values are “list-view”, and “icon-view”."
+msgstr "Kun kansio näytetään, tätä näkymää käytetään. Mahdollisia arvoja ovat ”list-view” ja ”icon-view”."
 
 msgid "Default sort order"
 msgstr "Oletusarvoinen järjestys"

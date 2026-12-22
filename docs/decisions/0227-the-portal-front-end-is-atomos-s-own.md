@@ -20,7 +20,8 @@ xdg-desktop-portal does this for Flatpak. It tells an app by the
 `/proc/<pid>/root`, and lets an unconfined program name itself through
 `org.freedesktop.host.portal.Registry`. atomos's sandbox (roadmap M22.3) is
 not Flatpak's, and an app is an `app-atomos-<id>@<n>.service` unit of the
-person's own service manager. The front end also links GLib, and its Trash
+person's own service manager (since decision 0239 its one unit
+`app-<id>.service`). The front end also links GLib, and its Trash
 portal has had faults of the class this decision closes (CVE-2026-40354:
 a trash record written through a link).
 
@@ -57,20 +58,27 @@ the process behind the pidfd is still there
   is the confined app `<id>`, also where the unit sits in slices of its
   own there, as systemd places a template's instance with no `Slice=`
   (`app.slice/app-app\x2datomos\x2d<id>.slice/...`, the slice of the
-  template's prefix, escaped).
+  template's prefix, escaped). *Amended by decision 0239 (2026-12-22):*
+  an app runs in its one unit, `app-<id>.service` directly in
+  `app.slice`, `<id>` its desktop file ID without `.desktop`, a D-Bus
+  well-known name (`atomos_peer::unit::names_a_bus`); that unit is the
+  confined app `<id>`, and an app's unit in a slice of its own is refused
+  below. The form alone is read: a unit of the person's own named so is
+  the app it names, which restricts and grants nothing.
 - **It fails closed.** Anything else whose first slice is `app.slice` --
-  a scope `systemd-run --scope` started there, another launcher's app; a
-  terminal's shell alone excepted, below -- and an `app-atomos-` unit
-  anywhere else is refused (`AccessDenied`), never
-  taken for the host: it is no placement the launcher of M22.3 makes, so
-  the portal cannot say whose it is. A process of the manager in no unit
+  a scope `systemd-run --scope` started there, another launcher's
+  instance or scope of an app; a terminal's shell alone excepted, below --
+  and an app's unit anywhere else is refused (`AccessDenied`), never
+  taken for the host: it is no placement of the form the image's units
+  have (decision 0239), so the portal cannot say whose it is. A process of the manager in no unit
   is refused too. Two consequences are meant. `systemd-run --user` with no
   `--slice` places its unit in `app.slice`, so a tool started so is
   refused; the host's own tools run in a terminal's shell, the login
-  session's scope or `session.slice`. And the units today's desktop image starts its apps in
-  -- `app-<id>.service` with `Slice=app.slice`, written by
-  `atomos-modules` -- are refused until they are the launcher's: so the
-  portal is laid into the image (M22.107) only once they are.
+  session's scope or `session.slice`. *Amended by decision 0239:* the
+  units the desktop image starts its apps in -- `app-<id>.service` in
+  `app.slice`, written by `atomos-modules` -- are the apps' own units the
+  portal tells; the portal is still laid into the image (M22.107) only
+  once M22.3 confines them.
 - A terminal's shell is the host, though the Console's host service starts
   it in `app.slice`, as GNOME Terminal does: its unit
   `app-atomos-console-shell-<32 hexadecimal digits>.service`, whose name
@@ -86,9 +94,11 @@ the process behind the pidfd is still there
   outside it that way. So the portal must run in the person's own
   namespace, never with `ProtectControlGroups=private`, which M22.107's unit
   holds to.
-- The unit's name is the launcher's: `atomos_peer::unit::APP_SLICE` and
-  `APP_PREFIX` are where the launcher of M22.3 and every service that tells
-  an app read it, one definition.
+- The unit's name is the image's: `atomos_peer::unit::APP_SLICE`,
+  `APP_PREFIX` and `APP_SUFFIX` are where every service that tells an app
+  reads it, one reading (decision 0239: `app-<id>.service`); the units
+  `atomos-modules` writes are held to it in the image, where the desktop
+  acceptance reads the Text Editor's process as that app.
 
 Within one user, the group is a hurdle and not a boundary
 ([decision 0216](0216-a-peer-s-identity-by-its-pidfd.md)).
@@ -241,8 +251,8 @@ tests pass on a build machine.
   lines, but brings GLib into a program that otherwise needs none. The
   dconf and GVDB formats are small, stable and fuzzed here.
 - **The identity from the broker alone.** The broker of M22.37 could say
-  which app a connection is. The unit is what the launcher of M22.3 starts
-  each app in, and the bus's pidfd names it today, under `dbus-daemon` as
+  which app a connection is. The unit is what the image starts each app in
+  (decision 0239), and the bus's pidfd names it today, under `dbus-daemon` as
   under the broker. When the broker comes, it hands over the same pidfd.
 
 ## Tests

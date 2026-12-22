@@ -70,8 +70,8 @@ msgstr "Pārdē_vēt…"
 msgid "Mo_ve to Trash"
 msgstr "Iz_mest miskastē"
 
-msgid "Restore From Tras_h"
-msgstr ""
+msgid "_Restore From Trash"
+msgstr "_Atjaunot no miskastes"
 
 msgid "_Delete Permanently…"
 msgstr "_Dzēst pavisam…"
@@ -676,17 +676,17 @@ msgctxt "Noun"
 msgid "Copy %zu"
 msgstr "Kopēt %zu"
 
-msgid "Failed to Copy Files"
-msgstr ""
+msgid "Error while copying."
+msgstr "Kļūda kopējot."
 
-msgid "Failed to Move Files"
-msgstr ""
+msgid "Error while moving."
+msgstr "Kļūda pārvietojot."
 
-msgid "Folder Cannot Be Copied Into Itself"
-msgstr ""
+msgid "You cannot copy a folder into itself."
+msgstr "Jūs nevarat kopēt mapi pašā mapē."
 
-msgid "Folder Cannot Be Moved Into Itself"
-msgstr ""
+msgid "You cannot move a folder into itself."
+msgstr "Jūs nevarat pārvietot mapi pašā mapē."
 
 msgid "The destination folder is inside the source folder."
 msgstr "Mērķa mape atrodas sākotnējajā mapē."
@@ -697,8 +697,8 @@ msgstr "Gadījās kļūda, kopējot datni %s."
 msgid "There was an error moving the file into %s."
 msgstr "Gadījās kļūda, pārvietojot datni uz %s."
 
-msgid "Failed to Delete Files"
-msgstr ""
+msgid "Error while deleting."
+msgstr "Kļūda dzēšot."
 
 msgid "%s"
 msgstr ""
@@ -727,14 +727,14 @@ msgstr "Nevarēja pārdēvēt “%s”, jo to šobrīd izmanto kāds process. Ja
 msgid "Sorry, could not rename “%s” to “%s”: %s"
 msgstr "Piedodiet, neizdevās pārdēvēt “%s” par “%s”: %s"
 
-msgid "Failed to Create Directory “%s”"
-msgstr ""
+msgid "Error while creating directory “%s”."
+msgstr "Kļūda, veidojot direktoriju “%s”."
 
 msgid "There was an error creating the directory in %s."
 msgstr "Gadījās kļūda, veidojot direktoriju %s."
 
-msgid "Failed to Move Files to Trash"
-msgstr ""
+msgid "Error while moving files to trash."
+msgstr "Kļūda, izmetot datnes miskastē."
 
 msgid "The item cannot be restored from trash"
 msgstr "Vienumu nevar atjaunot no miskastes"
@@ -827,8 +827,8 @@ msgstr ""
 msgid "Default folder viewer"
 msgstr "Noklusējuma skatītājs mapēm"
 
-msgid "When a folder is visited this viewer is used."
-msgstr ""
+msgid "When a folder is visited this viewer is used. Possible values are “list-view”, and “icon-view”."
+msgstr "Kad tiek skatīta mape, tiek lietots šis skatītājs. Iespējamās vērtības ir “list-view” un “icon-view”."
 
 msgid "Default sort order"
 msgstr "Noklusējuma secība kārtošanai"

@@ -45,9 +45,11 @@ The terminal itself stays unconfined (R18.4, `rules.md:704-715`).
   the status bits and the commands beside the shell. It admits only a
   caller of the same user whose process -- named by the pidfd the bus
   hands of the caller, its control group read by `atomos-peer` (decision
-  0216) -- runs in an instance of
-  `app-atomos-de.ts13.atomos.Console@.service`, as the person's service
-  manager describes that unit by its name -- run in the caller's own group (`ControlGroup`), not transient, its unit file and every drop-in under `/usr`, the process
+  0216) -- runs in the Console's app unit,
+  `app-de.ts13.atomos.Console.service`, which the session bus starts the
+  Console by (decision 0239), as the person's service manager describes
+  that unit by its name -- run in the caller's own group (`ControlGroup`),
+  not transient, its unit file and every drop-in under `/usr`, the process
   alive after the check (R22.35). It runs nothing itself; it watches each
   shell's main process (`PropertiesChanged` of `MainPID`, `ExecMainCode`,
   `ExecMainStatus`) and says its end, `Exited(s unit, i code, i status)`,
@@ -60,9 +62,12 @@ The terminal itself stays unconfined (R18.4, `rules.md:704-715`).
   `LD_AUDIT`) unset from the manager's environment:
   `systemd-analyze security` scores it 5.7, which an oracle holds; no
   namespace option, which would put a user unit in a user namespace of its
-  own, where root's processes read as the overflow user. No image installs
-  the Console's app unit before M22.3's launcher: until then every `Open`
-  is refused on a real machine.
+  own, where root's processes read as the overflow user. The image
+  installs the Console's app unit, under `/usr/lib/systemd/user`, with the
+  Console itself (the desktop module, decision 0239), and the Console is
+  in the desktop image since M22.124's first step; the host service is
+  not yet (this row), so the Console there says its shell failed to
+  start, and its confinement is M22.3's.
 - **The Console checks the service.** Before each `Open` the app asks the
   bus who owns `de.ts13.atomos.ConsoleHost`, has the service manager name
   that owner's unit by its pidfd and holds it to
@@ -79,6 +84,15 @@ The terminal itself stays unconfined (R18.4, `rules.md:704-715`).
   runs through `/bin/sh -c`; a word without is run as a program, found by
   the shell's `exec` on the person's own `PATH` in the session the shell
   runs in, rather than looked up by the app in its sandbox.
+- **Opened by a launcher.** The Console is D-Bus activatable, as
+  upstream's entry is (decision 0239): a launcher's `Open` -- Files's
+  "Open in Console" when it comes -- opens a tab in each folder handed, the
+  first in a new window and the rest beside it (upstream's
+  `kgx_application_open`), and a URI without a path opens none; its
+  `ActivateAction` runs the entry's `new-window` and `new-tab`. Started
+  by the bus for an `Open`, it shows a window in its unit's working
+  directory beside the one asked, while the unit runs it without
+  `--gapplication-service` (decision 0239).
 - **Exit banner.** The tab ends as the service says its shell ended, not
   only at the terminal's end, which a job left behind can hold off; where
   the status is not 0 the banner is upstream's "Command exited with code
@@ -216,7 +230,7 @@ Data files:
 |---|---|
 | data/org.gnome.Console.desktop.in.in (28) | `data/de.ts13.atomos.Console.desktop` (actions `new-window`, `new-tab`) |
 | data/org.gnome.Console.metainfo.xml.in.in (695) | metainfo with atomos's id |
-| data/org.gnome.Console.service.in (3) | D-Bus activation file (`--gapplication-service`) |
+| data/org.gnome.Console.service.in (3) | D-Bus activation file naming the Console's own unit (`SystemdService=`, decision 0239) |
 | data/*.svg, src/icons/scalable/status/*.svg | icons: `status-privileged`, `status-remote`, `status-playbox`, `status-regular`, `bell-outline`, `external-link`, `emblem-ok`, `theme-check` (the last dropped with the switcher) |
 
 ## 2. Behaviour encoded in code (model)

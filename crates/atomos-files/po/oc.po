@@ -70,8 +70,8 @@ msgstr "Reno_menar…"
 msgid "Mo_ve to Trash"
 msgstr "Me_tre dins l'escobilhièr"
 
-msgid "Restore From Tras_h"
-msgstr ""
+msgid "_Restore From Trash"
+msgstr "_Restablir dempuèi l'escobilhièr"
 
 msgid "_Delete Permanently…"
 msgstr "Suprimir _definitivament…"
@@ -665,17 +665,17 @@ msgctxt "Noun"
 msgid "Copy %zu"
 msgstr "Còpia %zu"
 
-msgid "Failed to Copy Files"
-msgstr ""
+msgid "Error while copying."
+msgstr "Error al moment de copiar."
 
-msgid "Failed to Move Files"
-msgstr ""
+msgid "Error while moving."
+msgstr "Error pendent lo desplaçament."
 
-msgid "Folder Cannot Be Copied Into Itself"
-msgstr ""
+msgid "You cannot copy a folder into itself."
+msgstr "Podètz pas copiar un dorsièr dins el meteis."
 
-msgid "Folder Cannot Be Moved Into Itself"
-msgstr ""
+msgid "You cannot move a folder into itself."
+msgstr "Podètz pas desplaçar un dorsièr dins el meteis."
 
 msgid "The destination folder is inside the source folder."
 msgstr "Lo dorsièr de destinacion se tròba a l'interior del dorsièr font."
@@ -686,8 +686,8 @@ msgstr "Error al moment de la còpia del fichièr dins %s."
 msgid "There was an error moving the file into %s."
 msgstr "Error al moment del desplaçament del fichièr dins %s."
 
-msgid "Failed to Delete Files"
-msgstr ""
+msgid "Error while deleting."
+msgstr "Error pendent la supression."
 
 msgid "%s"
 msgstr ""
@@ -716,14 +716,14 @@ msgstr "Impossible de renomenar « %s » per un processús es a l’utilizar
 msgid "Sorry, could not rename “%s” to “%s”: %s"
 msgstr "O planhèm, impossible de renomenar « %s » en « %s » : %s"
 
-msgid "Failed to Create Directory “%s”"
-msgstr ""
+msgid "Error while creating directory “%s”."
+msgstr "Error en creant lo repertòri « %s » ."
 
 msgid "There was an error creating the directory in %s."
 msgstr "Error al moment de la creacion del repertòri dins %s."
 
-msgid "Failed to Move Files to Trash"
-msgstr ""
+msgid "Error while moving files to trash."
+msgstr "Error al moment de desplaçar de fichièrs dins l'escobilhièr."
 
 msgid "The item cannot be restored from trash"
 msgstr "Impossible de restablir l'element dempuèi l'escobilhièr"
@@ -810,8 +810,8 @@ msgstr ""
 msgid "Default folder viewer"
 msgstr "Afichador de dorsièrs per defaut"
 
-msgid "When a folder is visited this viewer is used."
-msgstr ""
+msgid "When a folder is visited this viewer is used. Possible values are “list-view”, and “icon-view”."
+msgstr "Quand un dorsièr es explorat, un afichador es utilizat. Las valors possiblas son « list-view » e « icon-view »."
 
 msgid "Default sort order"
 msgstr "Òrdre de triada per defaut"

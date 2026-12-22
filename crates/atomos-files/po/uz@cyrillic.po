@@ -70,7 +70,7 @@ msgstr ""
 msgid "Mo_ve to Trash"
 msgstr "Чиқиндилар қутисига олиб _ташлаш"
 
-msgid "Restore From Tras_h"
+msgid "_Restore From Trash"
 msgstr ""
 
 msgid "_Delete Permanently…"
@@ -230,7 +230,7 @@ msgid_plural "_Cancel Operations"
 msgstr[0] ""
 
 msgid "_Back"
-msgstr ""
+msgstr "_Орқага"
 
 msgid "Search"
 msgstr "Қидириш"
@@ -646,17 +646,17 @@ msgctxt "Noun"
 msgid "Copy %zu"
 msgstr ""
 
-msgid "Failed to Copy Files"
-msgstr ""
+msgid "Error while copying."
+msgstr "Нусха олинаётганда хатолик рўй берди."
 
-msgid "Failed to Move Files"
-msgstr ""
+msgid "Error while moving."
+msgstr "Кўчирилаётганда хатолик рўй берди."
 
-msgid "Folder Cannot Be Copied Into Itself"
-msgstr ""
+msgid "You cannot copy a folder into itself."
+msgstr "Жилдни ўзидан ўзига нусха ола олмайсиз."
 
-msgid "Folder Cannot Be Moved Into Itself"
-msgstr ""
+msgid "You cannot move a folder into itself."
+msgstr "Жилдни ўзидан ўзига кўчира олмайсиз."
 
 msgid "The destination folder is inside the source folder."
 msgstr ""
@@ -667,8 +667,8 @@ msgstr ""
 msgid "There was an error moving the file into %s."
 msgstr ""
 
-msgid "Failed to Delete Files"
-msgstr ""
+msgid "Error while deleting."
+msgstr "Олиб ташлашда хатолик рўй берди."
 
 msgid "%s"
 msgstr ""
@@ -697,14 +697,14 @@ msgstr ""
 msgid "Sorry, could not rename “%s” to “%s”: %s"
 msgstr ""
 
-msgid "Failed to Create Directory “%s”"
+msgid "Error while creating directory “%s”."
 msgstr ""
 
 msgid "There was an error creating the directory in %s."
 msgstr ""
 
-msgid "Failed to Move Files to Trash"
-msgstr ""
+msgid "Error while moving files to trash."
+msgstr "Файлларни чиқиндилар қутисига жўнатаётганда хатолик рўй берди."
 
 msgid "The item cannot be restored from trash"
 msgstr "Элементни чиқиндилар қутисидан тиклаб бўлмайди"
@@ -785,7 +785,7 @@ msgstr ""
 msgid "Default folder viewer"
 msgstr "Андоза жилд кўрувчи"
 
-msgid "When a folder is visited this viewer is used."
+msgid "When a folder is visited this viewer is used. Possible values are “list-view”, and “icon-view”."
 msgstr ""
 
 msgid "Default sort order"

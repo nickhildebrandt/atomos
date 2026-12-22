@@ -70,7 +70,7 @@ msgstr ""
 msgid "Mo_ve to Trash"
 msgstr "خځلنۍ ته ل_ېږل"
 
-msgid "Restore From Tras_h"
+msgid "_Restore From Trash"
 msgstr ""
 
 msgid "_Delete Permanently…"
@@ -236,7 +236,7 @@ msgstr[0] ""
 msgstr[1] ""
 
 msgid "_Back"
-msgstr ""
+msgstr "وروسته_"
 
 msgid "Search"
 msgstr "لټون"
@@ -660,16 +660,16 @@ msgctxt "Noun"
 msgid "Copy %zu"
 msgstr ""
 
-msgid "Failed to Copy Files"
+msgid "Error while copying."
+msgstr "د لمېسلو پر مهال ستونزه رامنځته شوه."
+
+msgid "Error while moving."
+msgstr "د خوځولو پر مهال ستونزه رامنځته شوه."
+
+msgid "You cannot copy a folder into itself."
 msgstr ""
 
-msgid "Failed to Move Files"
-msgstr ""
-
-msgid "Folder Cannot Be Copied Into Itself"
-msgstr ""
-
-msgid "Folder Cannot Be Moved Into Itself"
+msgid "You cannot move a folder into itself."
 msgstr ""
 
 msgid "The destination folder is inside the source folder."
@@ -681,8 +681,8 @@ msgstr ""
 msgid "There was an error moving the file into %s."
 msgstr ""
 
-msgid "Failed to Delete Files"
-msgstr ""
+msgid "Error while deleting."
+msgstr "د ړنګولو پر مهال تېروتنه رامنځته شوه."
 
 msgid "%s"
 msgstr ""
@@ -711,13 +711,13 @@ msgstr ""
 msgid "Sorry, could not rename “%s” to “%s”: %s"
 msgstr ""
 
-msgid "Failed to Create Directory “%s”"
+msgid "Error while creating directory “%s”."
 msgstr ""
 
 msgid "There was an error creating the directory in %s."
 msgstr ""
 
-msgid "Failed to Move Files to Trash"
+msgid "Error while moving files to trash."
 msgstr ""
 
 msgid "The item cannot be restored from trash"
@@ -805,7 +805,7 @@ msgstr ""
 msgid "Default folder viewer"
 msgstr ""
 
-msgid "When a folder is visited this viewer is used."
+msgid "When a folder is visited this viewer is used. Possible values are “list-view”, and “icon-view”."
 msgstr ""
 
 msgid "Default sort order"

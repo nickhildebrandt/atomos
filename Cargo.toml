@@ -59,6 +59,7 @@ members = [
     "crates/atomos-pgwire",
     "crates/atomos-pooler",
     "crates/atomos-gettext",
+    "crates/atomos-activation",
     "crates/atomos-desktop-kit",
     "crates/atomos-desktop-testkit",
     "crates/atomos-multiprecision",
@@ -344,6 +345,7 @@ zune-jpeg = "0.5.17"
 # warns of a workspace dependency nobody uses. atomos-cli is, for the grammar
 # of its command line, which atomos-manual-build renders the manual's
 # reference from.
+atomos-activation = { path = "crates/atomos-activation", version = "0.1.0" }
 atomos-archive = { path = "crates/atomos-archive", version = "0.1.0" }
 atomos-brake = { path = "crates/atomos-brake", version = "0.1.0" }
 atomos-bus = { path = "crates/atomos-bus", version = "0.1.0" }

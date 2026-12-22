@@ -70,8 +70,8 @@ msgstr "Om_døb …"
 msgid "Mo_ve to Trash"
 msgstr "Smi_d i papirkurven"
 
-msgid "Restore From Tras_h"
-msgstr ""
+msgid "_Restore From Trash"
+msgstr "_Gendan fra papirkurv"
 
 msgid "_Delete Permanently…"
 msgstr "Sl_et permanent …"
@@ -672,17 +672,17 @@ msgctxt "Noun"
 msgid "Copy %zu"
 msgstr "Kopi %zu"
 
-msgid "Failed to Copy Files"
-msgstr ""
+msgid "Error while copying."
+msgstr "Fejl ved kopiering."
 
-msgid "Failed to Move Files"
-msgstr ""
+msgid "Error while moving."
+msgstr "Fejl ved flytning."
 
-msgid "Folder Cannot Be Copied Into Itself"
-msgstr ""
+msgid "You cannot copy a folder into itself."
+msgstr "Du kan ikke kopiere en mappe til den selv."
 
-msgid "Folder Cannot Be Moved Into Itself"
-msgstr ""
+msgid "You cannot move a folder into itself."
+msgstr "Du kan ikke flytte en mappe til den selv."
 
 msgid "The destination folder is inside the source folder."
 msgstr "Destinationsmappen er inden i kildemappen."
@@ -693,8 +693,8 @@ msgstr "Der opstod en fejl under kopiering af filen ind i %s."
 msgid "There was an error moving the file into %s."
 msgstr "Der opstod en fejl under flytning af filen ind i %s."
 
-msgid "Failed to Delete Files"
-msgstr ""
+msgid "Error while deleting."
+msgstr "Fejl ved sletning."
 
 msgid "%s"
 msgstr ""
@@ -723,14 +723,14 @@ msgstr "Kunne ikke omdøbe “%s”, fordi den bruges af en proces. Er den åben
 msgid "Sorry, could not rename “%s” to “%s”: %s"
 msgstr "Desværre, kunne ikke omdøbe “%s” til “%s”: %s"
 
-msgid "Failed to Create Directory “%s”"
-msgstr ""
+msgid "Error while creating directory “%s”."
+msgstr "Fejl ved oprettelse af mappen “%s”."
 
 msgid "There was an error creating the directory in %s."
 msgstr "Der opstod en fejl under oprettelse af mappen i %s."
 
-msgid "Failed to Move Files to Trash"
-msgstr ""
+msgid "Error while moving files to trash."
+msgstr "Fejl ved flytning af objekter til papirkurven."
 
 msgid "The item cannot be restored from trash"
 msgstr "Objektet kan ikke genskabes fra papirkurven"
@@ -817,8 +817,8 @@ msgstr ""
 msgid "Default folder viewer"
 msgstr "Forvalgt mappefremviser"
 
-msgid "When a folder is visited this viewer is used."
-msgstr ""
+msgid "When a folder is visited this viewer is used. Possible values are “list-view”, and “icon-view”."
+msgstr "Når en mappe besøges, benyttes denne fremviser. Mulige værdier er “list-view” og “icon-view”."
 
 msgid "Default sort order"
 msgstr "Forvalgt sorteringsorden"

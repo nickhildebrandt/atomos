@@ -70,8 +70,8 @@ msgstr "Reno_mear…"
 msgid "Mo_ve to Trash"
 msgstr "Mo_ver ao lixo"
 
-msgid "Restore From Tras_h"
-msgstr ""
+msgid "_Restore From Trash"
+msgstr "_Restaurar desde o lixo"
 
 msgid "_Delete Permanently…"
 msgstr "_Eliminar permanentemente…"
@@ -666,17 +666,17 @@ msgctxt "Noun"
 msgid "Copy %zu"
 msgstr "Copiar %zu"
 
-msgid "Failed to Copy Files"
-msgstr ""
+msgid "Error while copying."
+msgstr "Produciuse un erro ao copiar."
 
-msgid "Failed to Move Files"
-msgstr ""
+msgid "Error while moving."
+msgstr "Produciuse un erro ao mover."
 
-msgid "Folder Cannot Be Copied Into Itself"
-msgstr ""
+msgid "You cannot copy a folder into itself."
+msgstr "Non pode copiar un cartafol sobre si mesmo."
 
-msgid "Folder Cannot Be Moved Into Itself"
-msgstr ""
+msgid "You cannot move a folder into itself."
+msgstr "Non pode mover un cartafol sobre si mesmo."
 
 msgid "The destination folder is inside the source folder."
 msgstr "O cartafol de destino está dentro do cartafol de orixe."
@@ -687,8 +687,8 @@ msgstr "Produciuse un erro ao copiar o ficheiro en %s."
 msgid "There was an error moving the file into %s."
 msgstr "Produciuse un erro ao mover o ficheiro a %s."
 
-msgid "Failed to Delete Files"
-msgstr ""
+msgid "Error while deleting."
+msgstr "Produciuse un erro ao eliminar."
 
 msgid "%s"
 msgstr ""
@@ -717,14 +717,14 @@ msgstr "Non foi posíbel renomear «%s» porque hai un proceso usándoo. Se est�
 msgid "Sorry, could not rename “%s” to “%s”: %s"
 msgstr "Non foi posíbel renomear «%s» a «%s»: %s"
 
-msgid "Failed to Create Directory “%s”"
-msgstr ""
+msgid "Error while creating directory “%s”."
+msgstr "Produciuse un erro ao crear o directorio «%s»."
 
 msgid "There was an error creating the directory in %s."
 msgstr "Produciuse un erro ao crear o directorio en %s."
 
-msgid "Failed to Move Files to Trash"
-msgstr ""
+msgid "Error while moving files to trash."
+msgstr "Produciuse un erro ao mover os ficheiros ao lixo."
 
 msgid "The item cannot be restored from trash"
 msgstr "Non é posíbel restaurar o elemento desde o lixo"
@@ -811,8 +811,8 @@ msgstr ""
 msgid "Default folder viewer"
 msgstr "Visualizador de cartafoles predeterminado"
 
-msgid "When a folder is visited this viewer is used."
-msgstr ""
+msgid "When a folder is visited this viewer is used. Possible values are “list-view”, and “icon-view”."
+msgstr "Cando se visita un cartafol úsase este visualizador. Os valores posíbeis son «list-view» e «icon-view»."
 
 msgid "Default sort order"
 msgstr "Ordenación predeterminada"

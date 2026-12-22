@@ -281,7 +281,7 @@ fn a_move_undone_halfway_can_be_redone_as_far_as_it_went_and_drops_the_rest() {
     };
     assert_eq!(
         failure(&stopped).text(),
-        Text::of(operation::FAILED_TO_MOVE_FILES)
+        Text::of(operation::ERROR_WHILE_MOVING)
     );
     // The first, moved back, is redone by moving it there again.
     let first = Record::Moved(outcome.placed[..1].to_vec());
@@ -339,7 +339,7 @@ fn a_copy_undone_halfway_can_be_redone_as_far_as_it_went_and_drops_the_rest() {
     };
     assert_eq!(
         failure(&stopped).text(),
-        Text::of(operation::FAILED_TO_DELETE_FILES)
+        Text::of(operation::ERROR_WHILE_DELETING)
     );
     let last = Record::Copied(copies[1..].to_vec());
     assert_eq!(stopped.done, Some(last.clone()));
@@ -394,13 +394,13 @@ fn a_copy_or_move_redone_halfway_can_be_undone_as_far_as_it_went_and_drops_the_r
             (
                 Record::Moved(all.clone()),
                 Record::Moved(all[..ahead].to_vec()),
-                operation::FAILED_TO_MOVE_FILES,
+                operation::ERROR_WHILE_MOVING,
             )
         } else {
             (
                 Record::Copied(all.clone()),
                 Record::Copied(all[..ahead].to_vec()),
-                operation::FAILED_TO_COPY_FILES,
+                operation::ERROR_WHILE_COPYING,
             )
         };
         // The last's destination closed: those before it are placed, it
@@ -573,7 +573,7 @@ fn a_new_folder_is_undone_by_deleting_it_and_redone_by_making_it_again() {
     assert_eq!(stopped.done, None);
     assert_eq!(
         failure(&stopped).text(),
-        Text::with(operation::FAILED_TO_CREATE_DIRECTORY, &["New Folder"])
+        Text::with(operation::ERROR_WHILE_CREATING_DIRECTORY, &["New Folder"])
     );
     sure(fs::remove_dir(&made));
     let Err(stopped) = undone(&record, &trash) else {
@@ -582,7 +582,7 @@ fn a_new_folder_is_undone_by_deleting_it_and_redone_by_making_it_again() {
     assert_eq!(stopped.done, None);
     assert_eq!(
         failure(&stopped).text(),
-        Text::of(operation::FAILED_TO_DELETE_FILES)
+        Text::of(operation::ERROR_WHILE_DELETING)
     );
     assert_eq!(record.moves(false), Vec::new());
 }
@@ -621,7 +621,7 @@ fn a_new_folder_holding_a_file_saved_since_is_deleted_only_once_agreed() {
     };
     assert_eq!(
         failure(&stopped).text(),
-        Text::of(operation::FAILED_TO_DELETE_FILES)
+        Text::of(operation::ERROR_WHILE_DELETING)
     );
     let lost = Record::CreatedFolder(root.path().join("gone/New Folder"));
     let Err(stopped) = undone(&lost, &trash) else {
@@ -903,7 +903,7 @@ fn a_failed_undo_drops_what_it_did_not_reach_and_leaves_the_older_reachable() {
     assert_eq!(kept, Kept::default());
     assert_eq!(
         error.map(|error| error.text()),
-        Some(Text::of(operation::FAILED_TO_DELETE_FILES))
+        Some(Text::of(operation::ERROR_WHILE_DELETING))
     );
     history.stopped(kept);
     assert_eq!(history.redoable(), None);

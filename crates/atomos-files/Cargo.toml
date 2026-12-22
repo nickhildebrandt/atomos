@@ -14,6 +14,9 @@ harness = false
 
 [dependencies]
 adw = { workspace = true }
+# The one launcher of D-Bus activation, by which a file opens in its app
+# (decisions 0238 and 0239).
+atomos-activation = { workspace = true }
 # The application's skeleton, its sidebar, path bar, view options and
 # operations indicator, translations, settings, about and shortcuts dialogs
 # every app of the atomos Desktop is built on.
@@ -42,6 +45,10 @@ gtk = { workspace = true }
 jiff = { workspace = true }
 
 [dev-dependencies]
+# The names the Apache side of the image writes Files under -- its program,
+# its identifier, its thumbnailer's path -- held to Files's own (§11: the
+# Apache crates depend on none of the GPL's, so they write them again).
+atomos-config = { workspace = true }
 # The headless display the window tests draw on (decision 0104).
 atomos-desktop-testkit = { workspace = true }
 # The thumbnailer's work, which the window tests' own program does when

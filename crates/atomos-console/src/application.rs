@@ -139,7 +139,10 @@ pub fn started(registered: Result<(), glib::Error>) {
 /// in place.
 #[must_use]
 pub fn application(settings: &gio::Settings) -> adw::Application {
-    let application = program::application(&PROGRAM, gio::ApplicationFlags::HANDLES_COMMAND_LINE);
+    let application = program::application(
+        &PROGRAM,
+        gio::ApplicationFlags::HANDLES_COMMAND_LINE | gio::ApplicationFlags::HANDLES_OPEN,
+    );
     options(&application);
     application.connect_handle_local_options(|_, options| local_options(options));
     application.connect_startup(|_| started(resources::register()));
@@ -149,6 +152,10 @@ pub fn application(settings: &gio::Settings) -> adw::Application {
             opened(application, command_line, &settings);
             glib::ExitCode::SUCCESS
         }
+    });
+    application.connect_open({
+        let settings = settings.clone();
+        move |application, folders, _| opened_in(application, &settings, folders)
     });
     application.connect_activate({
         let settings = settings.clone();
@@ -271,6 +278,21 @@ fn opened(
         command,
         title.as_deref(),
     );
+}
+
+/// Folders a launcher hands over (`Open`, decision 0239): a tab in each,
+/// the first in a new window and the rest beside it, as upstream's
+/// `kgx_application_open` (`src/kgx-application.c:208-228`) opens them. A
+/// file outside the file system, which has no path, opens none.
+fn opened_in(application: &adw::Application, settings: &gio::Settings, folders: &[gio::File]) {
+    let mut opened: Option<Window> = None;
+    for folder in folders.iter().filter_map(gio::File::path) {
+        let window = opened.get_or_insert_with(|| Window::new(application, settings));
+        window.add_tab(Some(folder), None, None);
+    }
+    if let Some(window) = opened {
+        window.present();
+    }
 }
 
 /// A tab in the window last used where `tab` asks and one is open, else

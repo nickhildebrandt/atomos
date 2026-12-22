@@ -70,8 +70,8 @@ msgstr "Ubah Na_ma…"
 msgid "Mo_ve to Trash"
 msgstr "Pindahkan ke Tempat _Sampah"
 
-msgid "Restore From Tras_h"
-msgstr ""
+msgid "_Restore From Trash"
+msgstr "Pulihkan Da_ri Tempat Sampah"
 
 msgid "_Delete Permanently…"
 msgstr "_Hapus Permanen…"
@@ -663,17 +663,17 @@ msgctxt "Noun"
 msgid "Copy %zu"
 msgstr "Salin %zu"
 
-msgid "Failed to Copy Files"
-msgstr ""
+msgid "Error while copying."
+msgstr "Galat sewaktu menyalin."
 
-msgid "Failed to Move Files"
-msgstr ""
+msgid "Error while moving."
+msgstr "Galat ketika memindahkan."
 
-msgid "Folder Cannot Be Copied Into Itself"
-msgstr ""
+msgid "You cannot copy a folder into itself."
+msgstr "Anda tidak dapat menyalin folder ke dalam folder itu sendiri."
 
-msgid "Folder Cannot Be Moved Into Itself"
-msgstr ""
+msgid "You cannot move a folder into itself."
+msgstr "Anda tidak dapat memindahkan folder ke dalam folder itu sendiri."
 
 msgid "The destination folder is inside the source folder."
 msgstr "Folder tujuan berada di dalam folder asal."
@@ -684,8 +684,8 @@ msgstr "Galat sewaktu menyalin berkas ke %s."
 msgid "There was an error moving the file into %s."
 msgstr "Galat sewaktu memindahkan berkas ke %s."
 
-msgid "Failed to Delete Files"
-msgstr ""
+msgid "Error while deleting."
+msgstr "Galat sewaktu menghapus."
 
 msgid "%s"
 msgstr ""
@@ -714,14 +714,14 @@ msgstr "Tidak dapat mengganti nama \"%s\" karena suatu proses menggunakannya. Ji
 msgid "Sorry, could not rename “%s” to “%s”: %s"
 msgstr "Maaf, tidak dapat mengubah nama \"%s\" menjadi \"%s\": %s"
 
-msgid "Failed to Create Directory “%s”"
-msgstr ""
+msgid "Error while creating directory “%s”."
+msgstr "Galat saat membuat direktori \"%s\"."
 
 msgid "There was an error creating the directory in %s."
 msgstr "Galat sewaktu membuat direktori di %s."
 
-msgid "Failed to Move Files to Trash"
-msgstr ""
+msgid "Error while moving files to trash."
+msgstr "Galat sewaktu memindahkan berkas ke tempat sampah."
 
 msgid "The item cannot be restored from trash"
 msgstr "Butir tidak dapat dikeluarkan dari tempat sampah"
@@ -802,8 +802,8 @@ msgstr ""
 msgid "Default folder viewer"
 msgstr "Penampil folder utama"
 
-msgid "When a folder is visited this viewer is used."
-msgstr ""
+msgid "When a folder is visited this viewer is used. Possible values are “list-view”, and “icon-view”."
+msgstr "Ketika folder dikunjungi, penampil ini digunakan. Nilai yang mungkin adalah \"list-view\", dan \"icon-view\"."
 
 msgid "Default sort order"
 msgstr "Urutan bawaan"

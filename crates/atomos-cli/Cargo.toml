@@ -189,6 +189,9 @@ serde_json = { workspace = true }
 ureq = { workspace = true }
 
 [dev-dependencies]
+# The object path an app's name makes, which the QEMU desktop test asks
+# Files at as a launcher does (decision 0239).
+atomos-activation = { workspace = true }
 # Every choice a test leaves out written as recommended (decision 0100).
 atomos-config = { workspace = true, features = ["recommended"] }
 # Every bill of materials an acceptance test's build writes held to

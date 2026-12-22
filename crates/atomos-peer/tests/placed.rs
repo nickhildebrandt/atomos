@@ -28,8 +28,7 @@ const CHILD: &str = "ATOMOS_PEER_PLACED_CHILD";
 const TOLD: &str = "a_process_in_an_app_s_unit_is_placed_in_it";
 
 /// What an app's process's group file says, user 1000's.
-const APP: &str =
-    "0::/user.slice/user-1000.slice/user@1000.service/app.slice/app-atomos-org.x@1.service\n";
+const APP: &str = "0::/user.slice/user-1000.slice/user@1000.service/app.slice/app-org.x.service\n";
 
 /// A pidfd of this test's own process.
 fn own_pidfd() -> OwnedFd {
@@ -53,7 +52,7 @@ fn a_process_in_an_app_s_unit_is_placed_in_it() {
         placed(&own_pidfd(), 1000, processes.path()).map_err(|refusal| said(&refusal)),
         Ok(Some(Placement {
             slices: vec!["app.slice".to_owned()],
-            unit: "app-atomos-org.x@1.service".to_owned(),
+            unit: "app-org.x.service".to_owned(),
         }))
     );
     // Of another user's manager, it runs outside this one's.
@@ -180,12 +179,11 @@ fn a_caller_is_placed_in_its_own_user_s_manager() {
                 )
             })
     };
-    let app = format!(
-        "0::/user.slice/user-{uid}.slice/user@{uid}.service/app.slice/app-atomos-org.x@1.service\n"
-    );
+    let app =
+        format!("0::/user.slice/user-{uid}.slice/user@{uid}.service/app.slice/app-org.x.service\n");
     assert_eq!(
         placed_by(&app).map_err(|refusal| said(&refusal)),
-        Ok((pid, Some("app-atomos-org.x@1.service".to_owned())))
+        Ok((pid, Some("app-org.x.service".to_owned())))
     );
     assert!(matches!(
         placed_by("0::/system.slice/cron.service\n"),

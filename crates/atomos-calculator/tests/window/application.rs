@@ -7,13 +7,15 @@
 use std::cell::{Cell, RefCell};
 use std::path::Path;
 use std::rc::Rc;
+use std::time::Instant;
 
 use adw::prelude::*;
-use atomos_calculator::application;
+use atomos_activation::Request;
+use atomos_calculator::application::{self, PROGRAM};
 use atomos_calculator::session::Session;
 use atomos_calculator::settings::View;
 use atomos_calculator::window::Window;
-use atomos_desktop_testkit::picture;
+use atomos_desktop_testkit::{activation, main_loop, picture};
 use atomos_testkit::timeout::Timeout;
 
 use super::{golden, on, registered, said, settled, window};
@@ -286,6 +288,84 @@ pub(crate) fn high_contrast() {
     drawn_in("high-contrast");
     settings.reset("high-contrast");
     settled();
+}
+
+/// The program run as the bus starts it, without arguments -- started as
+/// the testkit starts a program, given the test's own buses -- is the one
+/// instance a launcher reaches by the Calculator's name: `Activate` with a
+/// token is answered, `Open` refused as unsupported -- the Calculator
+/// opens no files -- and `ActivateAction` of `quit` ends it (decision
+/// 0239).
+pub(crate) fn answers_a_launcher() {
+    let child = RefCell::new(Started(
+        atomos_testkit::run::command(env!("CARGO_BIN_EXE_atomos-calculator"))
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .spawn()
+            .unwrap_or_else(|error| panic!("{}", said(&error))),
+    ));
+    let running = || matches!(child.borrow_mut().0.try_wait(), Ok(None));
+    let bus = gio::bus_get_sync(gio::BusType::Session, gio::Cancellable::NONE)
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    let owned = || {
+        bus.call_sync(
+            Some("org.freedesktop.DBus"),
+            "/org/freedesktop/DBus",
+            "org.freedesktop.DBus",
+            "NameHasOwner",
+            Some(&(PROGRAM.identifier,).to_variant()),
+            None,
+            gio::DBusCallFlags::NONE,
+            -1,
+            gio::Cancellable::NONE,
+        )
+        .is_ok_and(|answer| answer.get::<(bool,)>() == Some((true,)))
+    };
+    main_loop::ran_until(Instant::now() + Timeout::Start.duration(), || {
+        owned() || !running()
+    });
+    assert!(owned(), "the program took no name; running: {}", running());
+    let asked = |request, token| {
+        activation::ask(PROGRAM.identifier, request, token).map_err(|error| said(&error))
+    };
+    assert_eq!(asked(Request::Activate, Some(activation::TOKEN)), Ok(()));
+    let uris = ["file:///nothing".to_owned()];
+    let refused = activation::ask(PROGRAM.identifier, Request::Open(&uris), None);
+    assert!(
+        refused
+            .as_ref()
+            .is_err_and(|error| error.matches(gio::DBusError::NotSupported)),
+        "{refused:?}"
+    );
+    let quit = Request::Action {
+        name: "quit",
+        parameter: None,
+    };
+    assert_eq!(asked(quit, None), Ok(()));
+    assert!(
+        atomos_testkit::run::ended(&child.borrow().0, Timeout::Answer)
+            .unwrap_or_else(|error| panic!("{}", said(&error))),
+        "the program did not quit"
+    );
+    let status = child
+        .borrow_mut()
+        .0
+        .wait()
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    assert_eq!(status.code(), Some(0), "{status:?}");
+}
+
+/// A program the test started, killed and reaped where the test ends
+/// before it does -- a failed assertion -- so that no window of it is left.
+struct Started(std::process::Child);
+
+impl Drop for Started {
+    fn drop(&mut self) {
+        if matches!(self.0.try_wait(), Ok(None)) {
+            let _ = self.0.kill();
+            let _ = self.0.wait();
+        }
+    }
 }
 
 /// The program without its schema says so and fails, before any window.

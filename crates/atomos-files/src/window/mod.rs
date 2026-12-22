@@ -238,7 +238,10 @@ impl Window {
                 );
                 imp.loading.replace(Some(source));
             }
-            State::Items => imp.pages.set_visible_child_name(view_page(view)),
+            State::Items => {
+                imp.pages.set_visible_child_name(view_page(view));
+                self.view_focused();
+            }
             State::Empty | State::NoResults | State::Failed => {
                 let (icon, title, description) = self.emptiness(browser.state());
                 imp.empty_page.set_icon_name(Some(icon));
@@ -546,6 +549,25 @@ impl Window {
         let _ = GtkWindowExt::focus(self)
             .and_then(|focus| focus.dynamic_cast::<gtk::Editable>().ok())
             .inspect(|editable| editable.set_position(-1));
+    }
+
+    /// Gives the view shown the keyboard once its items are there, as
+    /// upstream's slot gives its view the focus when a place loads, so that
+    /// the view's keys -- `Ctrl+A`, `Ctrl+O`, the arrows -- work at once;
+    /// unless a text entry, the location's or the search's, has it, where
+    /// the person is typing. Once for each place shown: a place read again
+    /// -- a file changed in it, a reload -- leaves the keyboard where the
+    /// person moved it.
+    fn view_focused(&self) {
+        let place = self.browser().place();
+        if self.imp().focused_for.replace(Some(place.clone())).as_ref() == Some(&place) {
+            return;
+        }
+        let typing = GtkWindowExt::focus(self)
+            .is_some_and(|focus| focus.dynamic_cast::<gtk::Editable>().is_ok());
+        if !typing {
+            self.view_widget().grab_focus();
+        }
     }
 
     /// The view shown: the grid or the list.

@@ -4,11 +4,13 @@
 //! actions beyond the kit's, and its windows (File Roller 44.8's
 //! `src/fr-application.c` and `src/fr-application-menu.c`).
 //!
-//! Every launch is a process of its own (`NON_UNIQUE`); the archives on the
-//! command line open each in a window, or are what a batch option -- add,
-//! extract -- works on, after which the program ends. The settings are
-//! opened before anything else, so that a missing schema is said on the
-//! command line and the program ends, rather than GLib aborting it.
+//! One process serves every launch, reached by its name on the session bus
+//! as every app is (decision 0239): the archives on the command line or a
+//! launcher's `Open` open each in a window. A batch option -- add, extract
+//! -- runs a process apart (`program::separate`), which works on them and
+//! then ends. The settings are opened before anything else, so that a
+//! missing schema is said on the command line and the program ends, rather
+//! than GLib aborting it.
 
 use std::cell::RefCell;
 use std::ops::ControlFlow;
@@ -108,19 +110,19 @@ pub fn translate_from(directory: &Path) {
     }
 }
 
-/// The Archive Manager's application, its options and actions in place.
+/// The Archive Manager's application, its options and actions in place:
+/// the one instance a launcher reaches on the bus, and asks to open
+/// archives (decision 0239), or a process apart for a batch, which ends
+/// with its work.
 #[must_use]
 pub fn application() -> adw::Application {
-    let application = program::application(
-        &PROGRAM,
-        gio::ApplicationFlags::NON_UNIQUE | gio::ApplicationFlags::HANDLES_OPEN,
-    );
+    let application = program::application(&PROGRAM, gio::ApplicationFlags::HANDLES_OPEN);
     let launch = Rc::new(RefCell::new(Launch::default()));
     options(&application);
     application.connect_handle_local_options(glib::clone!(
         #[strong]
         launch,
-        move |_, options| local_options(options, &mut launch.borrow_mut())
+        move |application, options| local_options(application, options, &mut launch.borrow_mut())
     ));
     application.connect_activate(glib::clone!(
         #[strong]
@@ -231,7 +233,11 @@ fn options(application: &adw::Application) {
 
 /// What the options ask before the application starts: the version, or a
 /// window or a batch operation, for which the settings are opened now.
-fn local_options(options: &glib::VariantDict, launch: &mut Launch) -> ControlFlow<glib::ExitCode> {
+fn local_options(
+    application: &adw::Application,
+    options: &glib::VariantDict,
+    launch: &mut Launch,
+) -> ControlFlow<glib::ExitCode> {
     if options.contains("version") {
         glib::g_print!("atomos-archive-manager {}\n", atomos_version::STATED);
         return ControlFlow::Break(glib::ExitCode::SUCCESS);
@@ -244,13 +250,20 @@ fn local_options(options: &glib::VariantDict, launch: &mut Launch) -> ControlFlo
         }
     };
     launch.batch = batch::from_options(options);
+    // A batch is this launch's own work, which ends the process with it:
+    // it runs apart from the instance a launcher reaches.
+    if launch.batch.is_some() {
+        program::separate(application);
+    }
     launch.settings = Some(opened);
     ControlFlow::Continue(())
 }
 
-/// A window for what the command line asked: the batch operation on
-/// `paths`, or each archive of `paths` in a window of its own, or an
-/// empty window.
+/// A window for what the command line or a launcher asked: the batch
+/// operation on `paths`, or each archive of `paths` in a window of its own,
+/// or, asked for none, the window shown last presented again -- as
+/// upstream's `fr_application_activate` presents a window it has -- or an
+/// empty one.
 fn activated(application: &adw::Application, launch: &Launch, paths: &[PathBuf]) {
     let Some(settings) = &launch.settings else {
         return;
@@ -260,7 +273,10 @@ fn activated(application: &adw::Application, launch: &Launch, paths: &[PathBuf])
         return;
     }
     if paths.is_empty() {
-        Window::new(application, settings).present();
+        match application.active_window() {
+            Some(window) => window.present(),
+            None => Window::new(application, settings).present(),
+        }
         return;
     }
     for path in paths {

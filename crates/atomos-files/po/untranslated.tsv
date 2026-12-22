@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# The messages new in the port, which GNOME Files 52.alpha's sources do not say: context, identifier, why.
+# The messages new in the port: which GNOME Files 52.alpha's sources do not say, or which come from GNOME 52's development and no stable catalogue (51.2) has -- context, identifier, why.
 # The rows follow the template's order; the list only shrinks (the rulebook, R9.5).
 	_List View	new in the port: the View Options' item of the list view where the window is too narrow for the view button (the rulebook, R23.4), with an access key; upstream's "List View" is the button's tooltip alone
 	_Grid View	new in the port: the View Options' item of the grid view where the window is too narrow for the view button (the rulebook, R23.4), with an access key; upstream's "Grid View" is the button's tooltip alone
@@ -37,6 +37,7 @@ shortcuts dialog	Main Menu	new in the port: the shortcuts dialog's row for F10, 
 	%s	new in the port: the model's message for a failure in the system's own words, which upstream shows as they are, untranslated; its translation is itself
 	folder;manager;explore;disk;filesystem;	new in the port: the desktop entry's keywords without upstream's last, "nautilus;", the program's name upstream (the rulebook, §17); only catalogues of upstream versions before 52.alpha translate the list without it
 	Files is the file manager of the atomos Desktop. It provides a simple and integrated way of managing your files and browsing your file system.	new in the port: the metainfo's description, which names the atomos Desktop where upstream's names GNOME and Nautilus
+	The default sort-order for viewed items.	GNOME 52 development string, untranslated in every stable catalogue; shrinks with GNOME 52's stable catalogues (51.2's description of the key names other values and the icon view alone, and does not fit)
 	Show hidden files	new in the port: the summary of the key show-hidden, which upstream kept in GTK's file chooser settings
 	Whether files and folders whose names start with a dot, or that a folder's “.hidden” file names, are shown.	new in the port: the description of the key show-hidden, which upstream kept in GTK's file chooser settings
 	Show thumbnails	new in the port: the summary of the key show-image-thumbnails, a boolean where upstream's was a speed trade-off of three values

@@ -9,6 +9,7 @@ Exec=atomos-sound-recorder
 Icon=de.ts13.atomos.SoundRecorder
 Terminal=false
 Type=Application
+DBusActivatable=true
 StartupNotify=true
 Categories=GTK;Audio;AudioVideo;Recorder;
 X-Purism-FormFactor=Workstation;Mobile;

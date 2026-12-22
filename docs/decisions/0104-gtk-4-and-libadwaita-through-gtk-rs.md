@@ -26,8 +26,9 @@ including what a person sees and what a screen reader reads.
    - `glib` and `gio` 0.22 with `v2_84`;
    - `gio-unix` 0.22 with `v2_84` (*named here 2026-12-21, block
      shell1*): `GDesktopAppInfo`, through which the shell reads the apps'
-     desktop entries for its dock and search and the kit's launcher reads
-     whether an entry is D-Bus activatable -- reading alone: an app is
+     desktop entries for its dock and search and the one launcher,
+     `atomos-activation` (decision 0239), reads whether an entry is D-Bus
+     activatable -- reading alone: an app is
      started by D-Bus activation on its well-known name (decision 0238),
      never by GIO -- and Files' mount monitor;
    - `sourceview5` 0.11 with `v5_16`;

@@ -70,7 +70,7 @@ msgstr "重新命名(_M)…"
 msgid "Mo_ve to Trash"
 msgstr "丟進回收筒(_V)"
 
-msgid "Restore From Tras_h"
+msgid "_Restore From Trash"
 msgstr ""
 
 msgid "_Delete Permanently…"
@@ -237,7 +237,7 @@ msgid_plural "_Cancel Operations"
 msgstr[0] ""
 
 msgid "_Back"
-msgstr ""
+msgstr "上一頁(_B)"
 
 msgid "Search"
 msgstr "搜尋"
@@ -653,17 +653,17 @@ msgctxt "Noun"
 msgid "Copy %zu"
 msgstr ""
 
-msgid "Failed to Copy Files"
-msgstr ""
+msgid "Error while copying."
+msgstr "複製時發生錯誤。"
 
-msgid "Failed to Move Files"
-msgstr ""
+msgid "Error while moving."
+msgstr "移動時發生錯誤。"
 
-msgid "Folder Cannot Be Copied Into Itself"
-msgstr ""
+msgid "You cannot copy a folder into itself."
+msgstr "不可將資料夾複製至資料夾本身之內。"
 
-msgid "Folder Cannot Be Moved Into Itself"
-msgstr ""
+msgid "You cannot move a folder into itself."
+msgstr "不可將資料夾移至資料夾本身之內。"
 
 msgid "The destination folder is inside the source folder."
 msgstr "目的地資料夾在原始資料夾內。"
@@ -674,8 +674,8 @@ msgstr ""
 msgid "There was an error moving the file into %s."
 msgstr ""
 
-msgid "Failed to Delete Files"
-msgstr ""
+msgid "Error while deleting."
+msgstr "刪除時發生錯誤。"
 
 msgid "%s"
 msgstr ""
@@ -704,14 +704,14 @@ msgstr ""
 msgid "Sorry, could not rename “%s” to “%s”: %s"
 msgstr "抱歉，無法將“%s”重新命名為“%s”：%s"
 
-msgid "Failed to Create Directory “%s”"
+msgid "Error while creating directory “%s”."
 msgstr ""
 
 msgid "There was an error creating the directory in %s."
 msgstr ""
 
-msgid "Failed to Move Files to Trash"
-msgstr ""
+msgid "Error while moving files to trash."
+msgstr "移動檔案至回收筒時發生錯誤。"
 
 msgid "The item cannot be restored from trash"
 msgstr "此項目不能自回收筒還原。"
@@ -792,7 +792,7 @@ msgstr ""
 msgid "Default folder viewer"
 msgstr "預設的資料夾顯示模式"
 
-msgid "When a folder is visited this viewer is used."
+msgid "When a folder is visited this viewer is used. Possible values are “list-view”, and “icon-view”."
 msgstr ""
 
 msgid "Default sort order"

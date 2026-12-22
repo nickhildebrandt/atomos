@@ -486,6 +486,10 @@ fn application_run_tests() -> Vec<Test> {
             application_run::without_settings,
         ),
         Test::new(
+            "the_program_answers_a_launcher_as_the_one_instance",
+            application_run::answers_a_launcher,
+        ),
+        Test::new(
             "control_q_over_the_preferences_closes_them_and_the_only_window",
             application_run::quit_over_preferences,
         ),

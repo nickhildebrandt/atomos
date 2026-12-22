@@ -4,12 +4,15 @@
 //! starts beside every session of the person's (roadmap M12.1): what a
 //! desktop session's apps run in.
 //!
-//! They are written where the administrator's units for every person's
-//! service manager are, [`DIRECTORY`], and, like every unit of atomos's,
-//! by this module alone (§5a). Each is the one person's it is written for:
-//! every service manager reads that directory -- root's at an SSH login,
-//! `nobody`'s for a probe -- and each unit holds itself to its person with
-//! `ConditionUser=`, so that no other manager starts the person's apps.
+//! They are written where the image's units for every person's service
+//! manager are, [`DIRECTORY`] under `/usr`, which only the image writes --
+//! so that a service judging a caller by its unit may take the unit's file
+//! for the image's (rulebook R22.35; decisions 0216 and 0239) -- and, like
+//! every unit of atomos's, by this module alone (§5a). Each is the one
+//! person's it is written for: every service manager reads that directory
+//! -- root's at an SSH login, `nobody`'s for a probe -- and each unit holds
+//! itself to its person with `ConditionUser=`, so that no other manager
+//! starts the person's apps.
 //!
 //! The baseline of §12 is not theirs: a person's service manager runs as
 //! the person, holds no right the person does not, and confines its units
@@ -17,7 +20,10 @@
 //! is the sandbox helper's (M22.3). What they are is a closed list of
 //! four, each said by what it is for, never by directive:
 //!
-//! - [`Unit::App`]: an app of the person's graphical session;
+//! - [`Unit::App`]: an app of the person's graphical session, a D-Bus
+//!   service of its identifier, which the session bus starts for a
+//!   launcher by D-Bus activation (decision 0239), and which lays on itself
+//!   all an unprivileged process may lay on itself;
 //! - [`Unit::Infrastructure`]: a service of the session's infrastructure,
 //!   a D-Bus service started with the graphical session and by its name --
 //!   the Clocks' alarm service (decision 0138) -- which lays on itself all
@@ -35,8 +41,9 @@ use atomos_modulekit::rootfs::Rootfs;
 
 use crate::systemfile::SystemFile;
 
-/// Where the administrator's units of every person's service manager are.
-pub const DIRECTORY: &str = "/etc/systemd/user";
+/// Where the image's units of every person's service manager are:
+/// systemd's directory for a distribution's user units.
+pub const DIRECTORY: &str = "/usr/lib/systemd/user";
 
 /// The target a person's service manager starts with.
 const DEFAULT: &str = "default.target";
@@ -44,28 +51,40 @@ const DEFAULT: &str = "default.target";
 /// The target every graphical session of the person's binds.
 const GRAPHICAL: &str = "graphical-session.target";
 
-/// What a service of the session's infrastructure lays on itself: all an
-/// unprivileged process may -- no new privileges, which every filter after
-/// it needs, then no other personality, no realtime scheduling, no
-/// set-user programs and the native system calls alone. The rest is the
-/// person's account: what runs as the person reaches what the person may.
+/// What an app and a service of the session's infrastructure lay on
+/// themselves: all an unprivileged process may -- no new privileges, which
+/// every filter after it needs, then no other personality, no realtime
+/// scheduling, no set-user programs and the native system calls alone; and
+/// the dynamic loader's variables unset, so that the manager's environment,
+/// which any program of the person's sets (`systemctl --user
+/// set-environment`), has the loader load no library into a unit a service
+/// trusts by its name -- as the Console's host service trusts the Console's
+/// (R22.35, M22.24). The module paths GLib, GTK, GStreamer and Mesa read
+/// from the environment still reach it: M22.3's sandbox, which builds the
+/// app's environment itself, ends those. The rest is the person's account:
+/// what runs as the person reaches what the person may, until an app's own
+/// confinement (M22.3).
 const UNPRIVILEGED_BASELINE: &[(&str, &str)] = &[
     ("NoNewPrivileges", "yes"),
     ("LockPersonality", "yes"),
     ("RestrictRealtime", "yes"),
     ("RestrictSUIDSGID", "yes"),
     ("SystemCallArchitectures", "native"),
+    ("UnsetEnvironment", "LD_PRELOAD LD_LIBRARY_PATH LD_AUDIT"),
 ];
 
 /// A unit of a person's service manager.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Unit {
     /// An app of the person's graphical session, `app-<identifier>.service`
-    /// in `app.slice`, as the freedesktop naming has an app's unit: stopped
-    /// with the graphical session, and started again `restarted_after` once
-    /// it ended, however it ended.
+    /// in `app.slice`, as the freedesktop naming has an app's unit: a D-Bus
+    /// service that owns its identifier on the session bus (`Type=dbus`),
+    /// which the bus starts by the unit for a launcher's call (decision
+    /// 0239); stopped with the graphical session, and started again
+    /// `restarted_after` once it ended, however it ended.
     App {
-        /// The app's identifier, its unit's name's.
+        /// The app's identifier: its unit's name's, and its name on the
+        /// session bus.
         identifier: String,
         /// What it is, for whoever lists the units.
         description: String,
@@ -149,19 +168,24 @@ impl Unit {
         let mut out = String::from("[Unit]\n");
         match self {
             Self::App {
+                identifier,
                 description,
                 program,
                 restarted_after,
-                ..
             } => {
                 let _ = writeln!(out, "Description={}", description.replace('%', "%%"));
                 let _ = writeln!(out, "ConditionUser={person}");
                 let _ = writeln!(out, "PartOf={GRAPHICAL}");
                 let _ = writeln!(out, "\n[Service]");
-                let _ = writeln!(out, "Slice=app.slice");
+                let _ = writeln!(out, "Type=dbus");
+                let _ = writeln!(out, "BusName={identifier}");
                 let _ = writeln!(out, "ExecStart={program}");
+                let _ = writeln!(out, "Slice=app.slice");
                 let _ = writeln!(out, "Restart=always");
                 let _ = writeln!(out, "RestartSec={restarted_after}");
+                for (directive, value) in UNPRIVILEGED_BASELINE {
+                    let _ = writeln!(out, "{directive}={value}");
+                }
             }
             Self::Infrastructure {
                 description,
@@ -278,8 +302,11 @@ mod tests {
         assert_eq!(
             app.render("ada"),
             "[Unit]\nDescription=Clocks, 100%%\nConditionUser=ada\nPartOf=graphical-session.target\n\n\
-             [Service]\n\
-             Slice=app.slice\nExecStart=/usr/bin/atomos-clocks\nRestart=always\nRestartSec=2s\n"
+             [Service]\nType=dbus\nBusName=de.ts13.atomos.Clocks\n\
+             ExecStart=/usr/bin/atomos-clocks\nSlice=app.slice\nRestart=always\nRestartSec=2s\n\
+             NoNewPrivileges=yes\nLockPersonality=yes\nRestrictRealtime=yes\n\
+             RestrictSUIDSGID=yes\nSystemCallArchitectures=native\n\
+             UnsetEnvironment=LD_PRELOAD LD_LIBRARY_PATH LD_AUDIT\n"
         );
         assert_eq!(written_by(&app).len(), 1);
         let infrastructure = Unit::Infrastructure {
@@ -297,14 +324,15 @@ mod tests {
              [Service]\nType=dbus\nBusName=de.ts13.Alarms\nExecStart=/usr/lib/atomos/alarms\n\
              # Where the broker looks.\nSlice=session.slice\nRestart=on-failure\n\
              NoNewPrivileges=yes\nLockPersonality=yes\nRestrictRealtime=yes\n\
-             RestrictSUIDSGID=yes\nSystemCallArchitectures=native\n\n\
+             RestrictSUIDSGID=yes\nSystemCallArchitectures=native\n\
+             UnsetEnvironment=LD_PRELOAD LD_LIBRARY_PATH LD_AUDIT\n\n\
              [Install]\nWantedBy=graphical-session.target\n"
         );
         assert_eq!(
             written_by(&infrastructure),
             [
-                Place::path("/etc/systemd/user/alarms.service"),
-                Place::path("/etc/systemd/user/graphical-session.target.wants/alarms.service"),
+                Place::path("/usr/lib/systemd/user/alarms.service"),
+                Place::path("/usr/lib/systemd/user/graphical-session.target.wants/alarms.service"),
             ]
         );
         let session = Unit::Session {

@@ -70,7 +70,7 @@ msgstr ""
 msgid "Mo_ve to Trash"
 msgstr "Symud i'r _Sbwriel"
 
-msgid "Restore From Tras_h"
+msgid "_Restore From Trash"
 msgstr ""
 
 msgid "_Delete Permanently…"
@@ -247,7 +247,7 @@ msgstr[2] ""
 msgstr[3] ""
 
 msgid "_Back"
-msgstr ""
+msgstr "Yn _ôl"
 
 msgid "Search"
 msgstr "Chwilio"
@@ -687,17 +687,17 @@ msgctxt "Noun"
 msgid "Copy %zu"
 msgstr ""
 
-msgid "Failed to Copy Files"
-msgstr ""
+msgid "Error while copying."
+msgstr "Gwall wrth gopïo"
 
-msgid "Failed to Move Files"
-msgstr ""
+msgid "Error while moving."
+msgstr "Gwall wrth symud."
 
-msgid "Folder Cannot Be Copied Into Itself"
-msgstr ""
+msgid "You cannot copy a folder into itself."
+msgstr "Ni chewch gopïo plygell i mewn i'w hun."
 
-msgid "Folder Cannot Be Moved Into Itself"
-msgstr ""
+msgid "You cannot move a folder into itself."
+msgstr "Ni chewch symud plygell i mewn i'w hun."
 
 msgid "The destination folder is inside the source folder."
 msgstr "Mae'r blygell cyrchfan o fewn y blygell gwraidd."
@@ -708,8 +708,8 @@ msgstr ""
 msgid "There was an error moving the file into %s."
 msgstr ""
 
-msgid "Failed to Delete Files"
-msgstr ""
+msgid "Error while deleting."
+msgstr "Gwall wrth ddileu."
 
 msgid "%s"
 msgstr ""
@@ -738,13 +738,13 @@ msgstr ""
 msgid "Sorry, could not rename “%s” to “%s”: %s"
 msgstr ""
 
-msgid "Failed to Create Directory “%s”"
+msgid "Error while creating directory “%s”."
 msgstr ""
 
 msgid "There was an error creating the directory in %s."
 msgstr ""
 
-msgid "Failed to Move Files to Trash"
+msgid "Error while moving files to trash."
 msgstr ""
 
 msgid "The item cannot be restored from trash"
@@ -844,7 +844,7 @@ msgstr ""
 msgid "Default folder viewer"
 msgstr "Gwyliwr plygell rhagosodedig"
 
-msgid "When a folder is visited this viewer is used."
+msgid "When a folder is visited this viewer is used. Possible values are “list-view”, and “icon-view”."
 msgstr ""
 
 msgid "Default sort order"

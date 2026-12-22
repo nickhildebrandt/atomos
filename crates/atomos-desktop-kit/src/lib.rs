@@ -38,8 +38,6 @@
 //!   shape, drawn of libadwaita 1.7's widgets;
 //! - [`location`]: an app of locations' path bar, which becomes its search,
 //!   and its view options;
-//! - [`launch`]: an app launched by D-Bus activation, the one way every
-//!   launcher of the desktop starts an app;
 //! - [`empty_state`]: the one empty state of every view -- an icon, what
 //!   is not there and the button that adds the first;
 //! - [`colour`]: the colour a person may give an item they name, from
@@ -74,7 +72,6 @@ pub mod empty_state;
 pub mod help;
 pub mod inhibit;
 pub mod journal;
-pub mod launch;
 pub mod layout;
 pub mod location;
 pub mod menu;

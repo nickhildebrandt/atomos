@@ -70,8 +70,8 @@ msgstr "Pre_menovať…"
 msgid "Mo_ve to Trash"
 msgstr "Presunúť do _koša"
 
-msgid "Restore From Tras_h"
-msgstr ""
+msgid "_Restore From Trash"
+msgstr "O_bnoviť z koša"
 
 msgid "_Delete Permanently…"
 msgstr "Trvale o_dstrániť…"
@@ -680,17 +680,17 @@ msgctxt "Noun"
 msgid "Copy %zu"
 msgstr "Kópia %zu"
 
-msgid "Failed to Copy Files"
-msgstr ""
+msgid "Error while copying."
+msgstr "Chyba pri kopírovaní."
 
-msgid "Failed to Move Files"
-msgstr ""
+msgid "Error while moving."
+msgstr "Chyba pri presune."
 
-msgid "Folder Cannot Be Copied Into Itself"
-msgstr ""
+msgid "You cannot copy a folder into itself."
+msgstr "Nie je možné kopírovať priečinok do seba samého."
 
-msgid "Folder Cannot Be Moved Into Itself"
-msgstr ""
+msgid "You cannot move a folder into itself."
+msgstr "Nie je možné presunúť priečinok do seba samého."
 
 msgid "The destination folder is inside the source folder."
 msgstr "Cieľový priečinok je vo vnútri zdrojového priečinka."
@@ -701,8 +701,8 @@ msgstr "Nastala chyba pri kopírovaní súboru do %s."
 msgid "There was an error moving the file into %s."
 msgstr "Nastala chyba pri presúvaní súboru do %s."
 
-msgid "Failed to Delete Files"
-msgstr ""
+msgid "Error while deleting."
+msgstr "Chyba pri odstraňovaní."
 
 msgid "%s"
 msgstr ""
@@ -731,14 +731,14 @@ msgstr "Nepodarilo sa premenovať súbor „%s“, pretože je využívaný proc
 msgid "Sorry, could not rename “%s” to “%s”: %s"
 msgstr "Prepáčte, nepodarilo sa premenovať „%s“ na „%s“: %s"
 
-msgid "Failed to Create Directory “%s”"
-msgstr ""
+msgid "Error while creating directory “%s”."
+msgstr "Chyba pri vytváraní adresára „%s“."
 
 msgid "There was an error creating the directory in %s."
 msgstr "Nastala chyba pri vytváraní adresára v „%s“."
 
-msgid "Failed to Move Files to Trash"
-msgstr ""
+msgid "Error while moving files to trash."
+msgstr "Chyba pri presune položiek do koša."
 
 msgid "The item cannot be restored from trash"
 msgstr "Položku nie je možné obnoviť z koša"
@@ -831,8 +831,8 @@ msgstr ""
 msgid "Default folder viewer"
 msgstr "Predvolený prehliadač priečinkov"
 
-msgid "When a folder is visited this viewer is used."
-msgstr ""
+msgid "When a folder is visited this viewer is used. Possible values are “list-view”, and “icon-view”."
+msgstr "Pri navštívení priečinka sa použije tento prehliadač. Možné hodnoty sú „list-view“ (zobrazenie zoznamu) a „icon-view“ (zobrazenie ikon)."
 
 msgid "Default sort order"
 msgstr "Predvolené zoradenie"

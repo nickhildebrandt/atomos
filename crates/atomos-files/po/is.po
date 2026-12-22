@@ -70,8 +70,8 @@ msgstr "Endur_nefna…"
 msgid "Mo_ve to Trash"
 msgstr "Fl_ytja í ruslið"
 
-msgid "Restore From Tras_h"
-msgstr ""
+msgid "_Restore From Trash"
+msgstr "_Endurheimta úr rusli"
 
 msgid "_Delete Permanently…"
 msgstr "_Eyða endanlega…"
@@ -661,17 +661,17 @@ msgctxt "Noun"
 msgid "Copy %zu"
 msgstr "Afrita %zu"
 
-msgid "Failed to Copy Files"
-msgstr ""
+msgid "Error while copying."
+msgstr "Villa kom upp við afritun."
 
-msgid "Failed to Move Files"
-msgstr ""
+msgid "Error while moving."
+msgstr "Villa kom upp við flutning."
 
-msgid "Folder Cannot Be Copied Into Itself"
-msgstr ""
+msgid "You cannot copy a folder into itself."
+msgstr "Þú getur ekki afritað möppuna inn í sjálfa sig."
 
-msgid "Folder Cannot Be Moved Into Itself"
-msgstr ""
+msgid "You cannot move a folder into itself."
+msgstr "Þú getur ekki flutt möppuna inn í sjálfa sig."
 
 msgid "The destination folder is inside the source folder."
 msgstr "Viðtökumappan er inn í upprunalegu möppunni."
@@ -682,8 +682,8 @@ msgstr "Villa átti sér stað við að afrita skrána inn í %s."
 msgid "There was an error moving the file into %s."
 msgstr "Villa átti sér stað við að færa skrána inn í %s."
 
-msgid "Failed to Delete Files"
-msgstr ""
+msgid "Error while deleting."
+msgstr "Villa kom upp við eyðingu."
 
 msgid "%s"
 msgstr ""
@@ -712,14 +712,14 @@ msgstr "Ekki var hægt að endurnefna “%s” vegna þess að annað ferli var 
 msgid "Sorry, could not rename “%s” to “%s”: %s"
 msgstr "Því miður, gat ekki endurnefnt „%s“ sem „%s“: %s"
 
-msgid "Failed to Create Directory “%s”"
-msgstr ""
+msgid "Error while creating directory “%s”."
+msgstr "Villa kom upp við að búa til möppuna \"%s\"."
 
 msgid "There was an error creating the directory in %s."
 msgstr "Villa kom upp við að búa til möppuna í %s."
 
-msgid "Failed to Move Files to Trash"
-msgstr ""
+msgid "Error while moving files to trash."
+msgstr "Villa kom upp á meðan reynt var að færa skrár í ruslið."
 
 msgid "The item cannot be restored from trash"
 msgstr "Ekki var hægt að endurheimta hlutinn úr ruslinu"
@@ -806,8 +806,8 @@ msgstr ""
 msgid "Default folder viewer"
 msgstr "Sjálfgefin rýnir fyrir möppur"
 
-msgid "When a folder is visited this viewer is used."
-msgstr ""
+msgid "When a folder is visited this viewer is used. Possible values are “list-view”, and “icon-view”."
+msgstr "Notast er við þennan skoðara þegar mappa er opnuð. Möguleg gildi eru \"listasýn\" og \"táknmyndasýn\"."
 
 msgid "Default sort order"
 msgstr "Sjálfgefin flokkunaruppröðun"

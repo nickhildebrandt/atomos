@@ -405,12 +405,12 @@ mod tests {
     fn it_is_laid_beside_the_package_s_unit_for_every_person() {
         let mut image = Rootfs::new();
         harden_user(&mut image, &PLAIN).expect("laid");
-        let path = "/etc/systemd/user/pipewire.service.d/90-atomos-hardening.conf";
+        let path = "/usr/lib/systemd/user/pipewire.service.d/90-atomos-hardening.conf";
         assert_eq!(PLAIN.drop_in(), path);
         let laid = String::from_utf8(image.read(path).expect("there").to_vec()).expect("text");
         assert!(laid.ends_with(&rendered(&PLAIN)), "{laid}");
         // No socket unit, nothing beside one.
-        let socket = "/etc/systemd/user/pipewire.socket.d/90-atomos-hardening.conf";
+        let socket = "/usr/lib/systemd/user/pipewire.socket.d/90-atomos-hardening.conf";
         assert_eq!(PLAIN.socket_drop_in(), None);
         assert!(!image.exists(socket));
         // A socket unit that starts it, held as its service is.
@@ -439,7 +439,7 @@ mod tests {
         };
         let mut image = Rootfs::new();
         harden_user(&mut image, &locking).expect("laid");
-        let socket = "/etc/systemd/user/pipewire.socket.d/90-atomos-hardening.conf";
+        let socket = "/usr/lib/systemd/user/pipewire.socket.d/90-atomos-hardening.conf";
         assert_eq!(locking.socket_drop_in().as_deref(), Some(socket));
         let laid = String::from_utf8(image.read(socket).expect("there").to_vec()).expect("text");
         let said = rendered_socket(&locking, "pipewire.socket");
