@@ -885,18 +885,14 @@ mod tests {
         // may fail alone, the ledger's anchor: read where the TPM holds it,
         // then begun or raised as the program says the ledger asks -- the
         // commands atomos_image::floor writes, held to swtpm by its oracle.
-        let commands: Vec<String> = clock
+        let commands: Vec<&str> = clock
             .lines()
             .filter_map(|line| line.strip_prefix("ExecStart="))
-            .map(|line| line.replace("$$", "$"))
             .collect();
         assert_eq!(commands.len(), 2, "{clock}");
         assert_eq!(
-            commands[0],
-            format!(
-                "/bin/sh -c '{}'",
-                atomos_brake::clock::sense_commands(directory, "%b")
-            )
+            shell_s(commands[0]),
+            atomos_brake::clock::sense_commands(directory, "%b")
         );
         let anchor = atomos_brake::clock::ANCHOR;
         let (peek, read, raise) = {
@@ -910,20 +906,25 @@ mod tests {
                 counter_raise_commands(LEDGER_ANCHOR, anchor, "echo \"$what\"", ANCHOR_PATIENCE),
             )
         };
-        let anchored = &commands[1];
+        // Its failure ignored, and its script handed `sh` whole: the
+        // raise says "the velocity brake's ledger anchor", whose quote once
+        // ended the word systemd read (`sh: ledger: 3: Syntax error`).
+        assert!(commands[1].starts_with("-/bin/sh -c '"), "{}", commands[1]);
+        let anchored = shell_s(commands[1]);
         assert!(
             anchored.starts_with(&format!(
-                "-/bin/sh -c 'mkdir -p {anchor}; if [ ! -e /dev/tpmrm0 ]; then "
+                "mkdir -p {anchor}; if [ ! -e /dev/tpmrm0 ]; then "
             )),
             "{anchored}"
         );
         assert!(
-            anchored.contains(&format!(
+            anchored.ends_with(&format!(
                 "exit 0; fi; {peek}; what=$({PROGRAM} brake anchor) || what=none; case \"$what\" \
-                 in none) ;; begin) {read} ;; *) {read}; {raise} ;; esac'"
+                 in none) ;; begin) {read} ;; *) {read}; {raise} ;; esac"
             )),
             "{anchored}"
         );
+        assert!(raise.contains("brake's ledger anchor"), "{raise}");
         // Started again by every writer: not active once it ran.
         assert!(clock.contains("\nType=oneshot\n"), "{clock}");
         assert!(!clock.contains("RemainAfterExit"), "{clock}");
@@ -960,13 +961,24 @@ mod tests {
         (unit(FLOOR), unit(RAISE))
     }
 
-    /// The scripts a unit's `text` runs by `sh`, as written before systemd
-    /// doubled their dollars.
+    /// The scripts a unit's `text` runs by `sh` with no prefix, as systemd
+    /// hands them to it, their dollars as written before they were doubled.
     fn scripts(text: &str) -> Vec<String> {
         text.lines()
-            .filter_map(|line| line.strip_prefix("ExecStart=/bin/sh -c '"))
-            .map(|line| line.trim_end_matches('\'').replace("$$", "$"))
+            .filter_map(|line| line.strip_prefix("ExecStart=/bin/sh "))
+            .map(|line| shell_s(&format!("/bin/sh {line}")))
             .collect()
+    }
+
+    /// The script the `ExecStart=` `value` hands `sh -c`, as systemd reads
+    /// the line, its dollars as written before they were doubled.
+    fn shell_s(value: &str) -> String {
+        let words = crate::build::command_words(value);
+        assert!(
+            words.len() == 3 && words[0] == "/bin/sh" && words[1] == "-c",
+            "{value}: {words:?}"
+        );
+        words[2].replace("$$", "$")
     }
 
     #[test]
@@ -1048,13 +1060,23 @@ mod tests {
         // Whether chrony set the clock, asked outside the sandbox between
         // the read and the program -- two minutes, every five seconds --
         // and in the raise not at all, which waits for the clock itself.
-        let clock = format!(
-            "\nExecStart=/bin/sh -c '{}'\nExecStart=+/bin/sh -c '{}'\nExecStart=\
-             /usr/lib/atomos/atomos-update floor held\n",
-            atomos_image::floor::read_commands(directory, 60).replace('$', "$$"),
+        // Each script as systemd hands it to `sh`, never as the unit spells
+        // it: a quote or a backslash in one is escaped there.
+        let started: Vec<&str> = floor
+            .lines()
+            .filter_map(|line| line.strip_prefix("ExecStart="))
+            .collect();
+        assert_eq!(started.len(), 3, "{floor}");
+        assert_eq!(
+            shell_s(started[0]),
+            atomos_image::floor::read_commands(directory, 60)
+        );
+        assert!(started[1].starts_with("+/bin/sh -c "), "{floor}");
+        assert_eq!(
+            shell_s(started[1]),
             atomos_image::floor::clock_commands(directory, 120, 5)
         );
-        assert!(floor.contains(&clock), "{floor}");
+        assert_eq!(started[2], "/usr/lib/atomos/atomos-update floor held");
         assert!(!raise.contains("waitsync 24"), "{raise}");
         // Wanted by multi-user.target and after boot-complete.target: with
         // its default dependencies the target would be ordered after it, a

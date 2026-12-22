@@ -50,6 +50,14 @@ mod crashed;
 #[path = "qemu/reproduced.rs"]
 mod reproduced;
 
+// A router that serves its network in a world the test serves.
+#[path = "qemu/routed.rs"]
+mod routed;
+// The same router measured in the real world (measurement 0176), behind the
+// `real-world` feature.
+#[path = "qemu/real_world.rs"]
+mod real_world;
+
 use std::path::Path;
 use std::process::Command;
 use std::time::Duration;
@@ -57,8 +65,8 @@ use std::time::Duration;
 use atomos_provider_simulator::Proof;
 use atomos_qemu::machine::{self, Bus, Card, Display, Handed, Network};
 use atomos_testkit::qemu::{
-    self, Machine, NETWORK_CARD, asked, bench, booted_from, card, credential, described, enclosing,
-    plain, user_network, workspace,
+    self, Machine, NETWORK_CARD, bench, booted_from, card, credential, described, enclosing, plain,
+    user_network, workspace,
 };
 use atomos_testkit::served::Served;
 use atomos_testkit::timeout::Timeout;
@@ -108,10 +116,6 @@ use acceptance::projects::{
 };
 use acceptance::record::every_file_is_the_one_the_record_names;
 use acceptance::rights::{DIAGNOSTICS, PRINCIPAL_CLAIMS, admitted_to_diagnose, refused_by_key};
-use acceptance::router::{
-    CLIENT_CARDS, CLIENT_SLOTS, IN_THE_REAL_WORLD, PRIVATE_CARDS, ROUTER_NOT_BUILT_YET,
-    UPLINK_CARD, cables_pulled_and_reset, router_and_client_built,
-};
 use acceptance::slots::{
     Laying, Started, Update, fell_back_after_three_tries, on_the_esp,
     pushed_started_and_marked_good, until_said, updated, with_its_system_spoiled,
@@ -635,103 +639,6 @@ fn a_session_s_processes_live_in_logind_s_scope() {
         atomos_peer::judged_session_process(uid, leader, &roots, &atomos_login::caller::SESSIONS),
         Err(atomos_peer::Refusal::Sessionless { .. })
     ));
-}
-
-// --- a machine that runs a network -------------------------------------------
-
-#[test]
-fn a_router_serves_its_network_to_a_machine_on_it() {
-    // Q-052, Q-091, Q-116 and Q-119 end to end: a machine that runs two
-    // networks, bound to its cards by its settings, and a second one on two
-    // wires to it, which binds its own networks in its configuration, to the
-    // PCI slots of its cards. Each bundles its two cards into a bond and the
-    // two bonds agree on LACP over the wires, which carry both networks --
-    // one untagged, one in VLAN 20. The router's Kea and Unbound start under
-    // the drop-ins that confine them and answer on each: the client is handed
-    // an address on both by Kea, and its way out on the one it says the
-    // internet reaches in by, and the router resolves through itself.
-    let router_at = workspace("built-router");
-    let client_at = workspace("built-client");
-    // What its hypervisor hands the router to open its vault by.
-    let own = router_and_client_built(&router_at, &client_at);
-
-    // Its two claims about the real world fail every round: not waited for.
-    // The bond's agreement, which fails only before the client is up, is --
-    // though its first round waits out the settling time for it: what the
-    // daemon is told fails holds for the whole boot, and the round after the
-    // cables come back has to wait for the bond to agree again, which is
-    // what proves it does: told it failed, that round failed in a merge tier.
-    let in_the_real_world = named(IN_THE_REAL_WORLD);
-    let mut router = Machine::start(
-        &enrolled_firmware(&router_at.join("keys"), &router_at),
-        &router_at,
-        &machine::Machine {
-            memory: atomos_qemu::machine::mebibytes(2048),
-            disks: vec![booted_from(&started_from(&router_at))],
-            cards: vec![
-                card(UPLINK_CARD, None, user_network()),
-                card(PRIVATE_CARDS[0], None, wire(&router_at, 0, true)),
-                card(PRIVATE_CARDS[1], None, wire(&router_at, 1, true)),
-            ],
-            credentials: std::iter::once(credential("atomos.vault", &own))
-                .chain(qemu::failing(&in_the_real_world))
-                .collect(),
-            ports: vec![asked(&router_at)],
-            ..described(&router_at)
-        },
-    );
-    let router_said = plain(&router.until(
-        &["TESTD summary", "Reached target multi-user.target"],
-        Timeout::Boot.duration(),
-    ));
-    // The client once the router answers, so that what it is handed is the
-    // router's and not a timeout's.
-    let client = Machine::start(
-        &enrolled_firmware(&client_at.join("keys"), &client_at),
-        &client_at,
-        &machine::Machine {
-            memory: atomos_qemu::machine::mebibytes(2048),
-            disks: vec![booted_from(&started_from(&client_at))],
-            cards: vec![
-                card(
-                    CLIENT_CARDS[0],
-                    Some(CLIENT_SLOTS[0]),
-                    wire(&router_at, 0, false),
-                ),
-                card(
-                    CLIENT_CARDS[1],
-                    Some(CLIENT_SLOTS[1]),
-                    wire(&router_at, 1, false),
-                ),
-            ],
-            // On the router's wires: started where both workspaces are.
-            directory: enclosing(&[&router_at, &client_at]),
-            ..described(&client_at)
-        },
-    );
-    let client_said = plain(&client.until(
-        &["TESTD summary", "Reached target multi-user.target"],
-        Timeout::Boot.duration(),
-    ));
-
-    for said in [&router_said, &client_said] {
-        it_handed_over(said);
-        let failures: Vec<&str> = said
-            .lines()
-            .filter(|line| line.contains("Failed to start") && !line.contains("atomos-testd"))
-            .collect();
-        assert!(
-            failures.is_empty(),
-            "something failed to start: {failures:?}"
-        );
-    }
-    every_claim_it_makes_about_itself(
-        &router_said,
-        &[ROUTER_NOT_BUILT_YET, IN_THE_REAL_WORLD].concat(),
-        30,
-    );
-    every_claim_it_makes_about_itself(&client_said, &[], 20);
-    cables_pulled_and_reset(&mut router);
 }
 
 #[test]

@@ -11,6 +11,7 @@ flakes: flakes_rounds skip
 format: skip
 fuzz: fuzz_seeds skip
 lint: check_derive_order check_import_groups skip
+measurements: skip
 mechanism: skip
 mutation: skip
 outstanding: skip

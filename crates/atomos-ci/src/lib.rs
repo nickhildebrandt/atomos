@@ -17,7 +17,8 @@
 //! process `cargo xtask ci` is reaps what the driver leaves, so that no job
 //! outlives the run however the driver ends ([`reaper`]). Every
 //! stage's time is kept outside the build directory and judged against the
-//! machine's own history ([`history`], [`judge`]).
+//! machine's own history ([`history`], [`judge`]). A stage runs a test
+//! program's tests by their names, its ignored ones left out ([`listing`]).
 //!
 //! Stages not yet ported run as the shell script always ran them, a job
 //! each: `bash ci/legacy.sh <stage>`. A stage moves into Rust whole, its
@@ -40,6 +41,7 @@ pub mod frametrace;
 pub mod history;
 pub mod judge;
 pub mod ledger;
+pub mod listing;
 pub mod machine;
 pub mod model;
 pub mod plan;

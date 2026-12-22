@@ -108,11 +108,6 @@ pub(crate) fn handed_to_the_prober(
     use atomos_config::expectations::{derive, wire};
     let config = assembled(gateway);
     let claims = derive(&config);
-    let handed = |name: &str, text: String| {
-        let file = at.join(name);
-        std::fs::write(&file, text).expect("written");
-        file
-    };
     let wires: Vec<String> = GATEWAY_WIRES
         .iter()
         .map(|(network, _, _, prober)| format!("{network}\t{prober}\tuntagged\n"))
@@ -127,14 +122,52 @@ pub(crate) fn handed_to_the_prober(
         .iter()
         .map(|(id, check)| format!("{id}\t4\tthe test:-\t{check}\n"))
         .collect();
-    // The world's names, signed for the run as `atomos test` signs them, and
-    // its clock, certified for the gateway's time servers -- and each DNS
-    // threat feed's host, named and certified as they are, its list served
-    // as a page of the world's (decision 0089), so that the feed is fetched,
-    // checked, kept and refused by as on a machine on the internet; and the
-    // names its resolvers prove over TLS (RFC 7858), certified as
-    // `atomos test` certifies them, so that the gateway's upstream answers.
-    let read = wire::world_read(&wire::world(&config)).expect("the gateway's world");
+    let ([world, zone, clock], read) = the_world_handed(at, &config);
+    assert!(
+        read.resolvers
+            .iter()
+            .any(|resolver| resolver.proven.is_some()),
+        "the gateway asks no resolver over TLS, and this round asks it to"
+    );
+    assert!(
+        !read.feeds.is_empty(),
+        "the gateway fetches no DNS threat feed, and this round asks for one"
+    );
+    let files = [
+        handed(at, "claims", wire::write(&claims) + &untrue.concat()),
+        handed(at, "networks", wire::networks(&config)),
+        world,
+        handed(at, "wires", wires.concat()),
+        zone,
+        clock,
+    ];
+    (claims, files)
+}
+
+/// The world beyond the way out of the machine `config` assembles, as the
+/// prober serves it, written into `at` as `atomos test` writes it: the
+/// world the machine expects -- its resolvers, its time servers, its DNS
+/// threat feeds, each feed's list served as a page of the world's with no
+/// entry in it (decision 0089), so that the feed is fetched, checked and
+/// kept as on a machine on the internet -- and the world's names,
+/// signed for the run as `atomos test` signs them, with its certificate,
+/// for every time server, every feed's host and every name a resolver
+/// proves over TLS (RFC 7858), so that the machine's upstream answers as
+/// the resolver it pins. The files `world`, `zone` and `clock`, and the
+/// world as the prober reads it.
+///
+/// # Panics
+///
+/// Where the machine fetches a feed with a key, as no vault is read here;
+/// where the world it expects does not read back, or cannot be signed; and
+/// where `at` cannot be written.
+pub(crate) fn the_world_handed(
+    at: &Path,
+    config: &atomos_config::schema::Config,
+) -> ([PathBuf; 3], atomos_config::expectations::wire::World) {
+    use atomos_config::expectations::wire;
+    let expected = wire::world(config);
+    let read = wire::world_read(&expected).expect("the machine's world");
     let served: Vec<String> = read
         .clocks
         .iter()
@@ -146,12 +179,7 @@ pub(crate) fn handed_to_the_prober(
         .iter()
         .filter_map(|resolver| resolver.proven.clone())
         .collect();
-    assert_ne!(
-        proven,
-        Vec::<String>::new(),
-        "the gateway asks no resolver over TLS, and this round asks it to"
-    );
-    let world =
+    let signed =
         atomos_engine::world::signed_naming(std::time::SystemTime::now(), &served, &[], &proven)
             .expect("the world, signed");
     let feeds: String = read
@@ -161,25 +189,27 @@ pub(crate) fn handed_to_the_prober(
             assert_eq!(
                 fed.entry,
                 None,
-                "the gateway fetches {} with abuse.ch's key, which this round has no vault to read",
+                "the machine fetches {} with abuse.ch's key, which this round has no vault to read",
                 fed.feed.word()
             );
             fed.page("")
         })
         .collect();
-    assert!(
-        !feeds.is_empty(),
-        "the gateway fetches no DNS threat feed, and this round asks for one"
-    );
-    let files = [
-        handed("claims", wire::write(&claims) + &untrue.concat()),
-        handed("networks", wire::networks(&config)),
-        handed("world", wire::world(&config) + &feeds),
-        handed("wires", wires.concat()),
-        handed("zone", world.zone),
-        handed("clock", world.clock),
-    ];
-    (claims, files)
+    (
+        [
+            handed(at, "world", expected + &feeds),
+            handed(at, "zone", signed.zone),
+            handed(at, "clock", signed.clock),
+        ],
+        read,
+    )
+}
+
+/// `text` written into `at` as the file `name` the prober is handed.
+pub(crate) fn handed(at: &Path, name: &str, text: String) -> PathBuf {
+    let file = at.join(name);
+    std::fs::write(&file, text).expect("written");
+    file
 }
 
 /// Every claim of the gateway's that is asked from a network was asked by the

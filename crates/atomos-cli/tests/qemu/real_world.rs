@@ -1,0 +1,129 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The router of `acceptance::router` on QEMU's user network, its way out
+//! the real world: the one place atomos asks the real Quad9 over TLS, by the
+//! name the product pins and the trust store the image ships (measurement
+//! 0176). Whether it holds depends on how Quad9 judges the address the host
+//! goes out by -- on 2026-12-21 Quad9 refused every query from one build
+//! machine's, plain and over TLS -- which no gate may: measured, never
+//! gating, behind the `real-world` feature no gating stage runs; stage 3's
+//! `measurements` stage runs it and records what it said.
+
+#![cfg(feature = "real-world")]
+
+use atomos_testkit::qemu::{Machine, plain, user_network, workspace};
+use atomos_testkit::timeout::Timeout;
+
+use crate::acceptance::booted::{it_handed_over, reported, tail};
+use crate::acceptance::building::enrolled_firmware;
+use crate::acceptance::kept::vault_secret;
+use crate::acceptance::router::{router_building, the_router, the_router_s_project};
+use crate::acceptance::vaulted::named;
+
+/// What the router cannot make true where its way out is the real world:
+/// its resolver asks the real world rather than the one the prober signs.
+const IN_THE_REAL_WORLD: &[(&str, &str)] = &[
+    (
+        "dns:validates",
+        "the real world's a.root-servers.net is in a zone nobody signed, so no answer for it \
+         is marked checked",
+    ),
+    (
+        "dns:refuses_forgeries",
+        "and the real world has no bogus.example to refuse, only a name that is not there",
+    ),
+];
+
+/// The claims of the router's that ask the real world over TLS, which the
+/// measurement requires: each upstream reached on port 853, its certificate
+/// checked for the name it proves against the trust store the image ships,
+/// and a name nobody here serves answered through it.
+const OVER_TLS: [&str; 2] = ["dns:reaches/", "dns:answers_for_the_world"];
+
+/// The claims of the router's that ask the world beyond its way out, said
+/// as they were answered, the measurement's record: its resolver's, the
+/// threat feed it fetches for its zones, its clock's, and the sets its
+/// firewall fills from the feeds it fetches.
+const OF_THE_WORLD: [&str; 10] = [
+    "dns:reaches/",
+    "dns:over_tls",
+    "dns:tls_protocol",
+    "dns:answers_for_the_world",
+    "dns:refuses_rebinding",
+    "dns:validates",
+    "dns:refuses_forgeries",
+    "dns:threats/fetched/",
+    "time:synchronised",
+    "firewall:blocked/",
+];
+
+#[test]
+#[ignore = "a measurement: run it with --ignored when DoT to the real Quad9 from the host is in question; stage 3's measurements stage runs it (measurement 0176)"]
+fn a_router_asks_the_real_quad9_over_tls() {
+    // Measurement 0176: the router of the gate test, alone, its way out
+    // QEMU's user network, its two private cards on wires nobody connects
+    // to. Each claim it makes of the world is said as answered; its
+    // resolver's over TLS must hold, and those IN_THE_REAL_WORLD names must
+    // fail, so that the list stays the true one.
+    let at = workspace("router-real-world");
+    let (project, settings) = the_router_s_project(&at);
+    router_building(&at, &project, &settings);
+    let own = vault_secret(&project, "passphrase_router");
+    let in_the_real_world = named(IN_THE_REAL_WORLD);
+    let router = Machine::start(
+        &enrolled_firmware(&at.join("keys"), &at),
+        &at,
+        &the_router(&at, &own, user_network(), &in_the_real_world),
+    );
+    let said = plain(&router.until(&["TESTD summary"], Timeout::Boot.duration()));
+    assert!(
+        said.contains("TESTD summary"),
+        "the router did not answer for itself:\n{}",
+        tail(&said)
+    );
+    it_handed_over(&said);
+    the_real_world_answered(&said);
+}
+
+/// What the router said of the real world: every claim of [`OF_THE_WORLD`]
+/// printed as it was answered -- the record -- those of [`OVER_TLS`] held,
+/// and those [`IN_THE_REAL_WORLD`] names failed.
+fn the_real_world_answered(said: &str) {
+    let reported = reported(said);
+    let mut answered: Vec<(&str, &str)> = Vec::new();
+    for line in &reported {
+        let Some((verdict, rest)) = line
+            .strip_prefix("TESTD ")
+            .and_then(|rest| rest.split_once(' '))
+        else {
+            continue;
+        };
+        let id = rest.split([' ', '\t']).next().unwrap_or_default();
+        if matches!(verdict, "ok" | "failed")
+            && OF_THE_WORLD.iter().any(|prefix| id.starts_with(prefix))
+        {
+            println!("{line}");
+            answered.push((verdict, id));
+        }
+    }
+    for prefix in OVER_TLS {
+        let asked: Vec<&str> = answered
+            .iter()
+            .filter(|(_, id)| id.starts_with(prefix))
+            .map(|(verdict, _)| *verdict)
+            .collect();
+        assert!(
+            !asked.is_empty() && asked.iter().all(|verdict| *verdict == "ok"),
+            "{prefix} did not hold in the real world -- a resolver outside may refuse the \
+             address this host goes out by:\n{}",
+            reported.join("\n")
+        );
+    }
+    for (claim, _) in IN_THE_REAL_WORLD {
+        assert!(
+            answered.contains(&("failed", claim)),
+            "{claim} held in the real world, and IN_THE_REAL_WORLD says it cannot:\n{}",
+            reported.join("\n")
+        );
+    }
+}

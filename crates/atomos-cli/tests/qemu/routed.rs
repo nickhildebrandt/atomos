@@ -1,0 +1,145 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! A router that serves its network to a machine on it, in a world the test
+//! serves: the machines of `acceptance::router`, the prober as the world on
+//! the router's way out. The same router in the real world is measurement
+//! 0176's (`real_world`).
+
+use atomos_qemu::machine;
+use atomos_testkit::qemu::{Machine, booted_from, card, described, enclosing, plain, workspace};
+use atomos_testkit::timeout::Timeout;
+
+use crate::acceptance::booted::{every_claim_it_makes_about_itself, it_handed_over, tail};
+use crate::acceptance::building::{enrolled_firmware, started_from, wire};
+use crate::acceptance::router::{
+    CLIENT_CARDS, CLIENT_SLOTS, ROUTER_NOT_BUILT_YET, cables_pulled_and_reset, on_wires_alone,
+    router_client_and_world_built, the_router, the_world, the_world_s_wire,
+};
+
+#[test]
+fn a_router_serves_its_network_to_a_machine_on_it() {
+    // Q-052, Q-091, Q-116 and Q-119 end to end: a machine that runs two
+    // networks, bound to its cards by its settings, and a second one on two
+    // wires to it, which binds its own networks in its configuration, to the
+    // PCI slots of its cards. Each bundles its two cards into a bond and the
+    // two bonds agree on LACP over the wires, which carry both networks --
+    // one untagged, one in VLAN 20. The router's Kea and Unbound start under
+    // the drop-ins that confine them and answer on each: the client is handed
+    // an address on both by Kea, and its way out on the one it says the
+    // internet reaches in by, and the router resolves through itself.
+    //
+    // The router's way out is a wire to the prober, which stands as the
+    // world there as `atomos test` stands it (Q-144): the router's resolver
+    // asks Quad9 at its addresses over TLS for the name the product pins,
+    // and the world answers with a certificate for that name, of an
+    // authority only a test image trusts -- and its clocks and its threat
+    // feeds the same. No machine of the test is on QEMU's user network, so
+    // nothing of it leaves this host: every DNS claim the router makes --
+    // over TLS, resolved, rebinding refused, answers validated and a
+    // forgery refused, the threat zones from fetched feeds -- is judged
+    // against a world the test serves, never by how a resolver outside
+    // judges the address this host goes out by. The real Quad9 is
+    // measurement 0176's (`real_world::a_router_asks_the_real_quad9_over_tls`).
+    let router_at = workspace("built-router");
+    let client_at = workspace("built-client");
+    let world_at = workspace("built-router-world");
+    // What its hypervisor hands the router to open its vault by.
+    let (router_file, own) = router_client_and_world_built(&router_at, &client_at, &world_at);
+
+    let world_described = the_world(&world_at, &router_file);
+    // The bond's agreement, which fails only before the client is up, is
+    // waited for -- though its first round waits out the settling time for
+    // it: what the daemon is told fails holds for the whole boot, and the
+    // round after the cables come back has to wait for the bond to agree
+    // again, which is what proves it does: told it failed, that round failed
+    // in a merge tier.
+    let router_described = machine::Machine {
+        // On the prober's wire: started where both workspaces are.
+        directory: enclosing(&[&router_at, &world_at]),
+        ..the_router(&router_at, &own, the_world_s_wire(&world_at), &[])
+    };
+    let client_described = machine::Machine {
+        memory: atomos_qemu::machine::mebibytes(2048),
+        disks: vec![booted_from(&started_from(&client_at))],
+        cards: vec![
+            card(
+                CLIENT_CARDS[0],
+                Some(CLIENT_SLOTS[0]),
+                wire(&router_at, 0, false),
+            ),
+            card(
+                CLIENT_CARDS[1],
+                Some(CLIENT_SLOTS[1]),
+                wire(&router_at, 1, false),
+            ),
+        ],
+        // On the router's wires: started where both workspaces are.
+        directory: enclosing(&[&router_at, &client_at]),
+        ..described(&client_at)
+    };
+    on_wires_alone(&[&world_described, &router_described, &client_described]);
+
+    // The world first, standing on its wire before the router asks it: a
+    // machine that finds no world as it comes online backs off past the
+    // time its claims are given to settle.
+    let world = Machine::start(
+        &enrolled_firmware(&world_at.join("keys"), &world_at),
+        &world_at,
+        &world_described,
+    );
+    let standing = world.until(&["TESTD probing"], Timeout::Boot.duration());
+    assert!(
+        standing.contains("TESTD probing"),
+        "the prober did not stand as the router's world:\n{}",
+        tail(&standing)
+    );
+    let mut router = Machine::start(
+        &enrolled_firmware(&router_at.join("keys"), &router_at),
+        &router_at,
+        &router_described,
+    );
+    let router_said = plain(&router.until(
+        &["TESTD summary", "Reached target multi-user.target"],
+        Timeout::Boot.duration(),
+    ));
+    // The client once the router answers, so that what it is handed is the
+    // router's and not a timeout's.
+    let client = Machine::start(
+        &enrolled_firmware(&client_at.join("keys"), &client_at),
+        &client_at,
+        &client_described,
+    );
+    let client_said = plain(&client.until(
+        &["TESTD summary", "Reached target multi-user.target"],
+        Timeout::Boot.duration(),
+    ));
+
+    for said in [&router_said, &client_said] {
+        it_handed_over(said);
+        let failures: Vec<&str> = said
+            .lines()
+            .filter(|line| line.contains("Failed to start") && !line.contains("atomos-testd"))
+            .collect();
+        assert!(
+            failures.is_empty(),
+            "something failed to start: {failures:?}"
+        );
+    }
+    every_claim_it_makes_about_itself(&router_said, ROUTER_NOT_BUILT_YET, 30);
+    every_claim_it_makes_about_itself(&client_said, &[], 20);
+    // The world stood up whole: past its first line, the prober waits for
+    // the router on its wire -- three minutes at most, then it goes on
+    // without it -- and lays its routes, and says its round, empty, as it
+    // was handed nothing to ask; where any of that failed, it says so and
+    // stands no more.
+    let stood = world.until(
+        &["TESTD probed summary", "TESTD probed nothing"],
+        Timeout::Scenario.duration(),
+    );
+    assert!(
+        stood.contains("TESTD probed summary 0 answered, 0 failed"),
+        "the prober did not stand as the router's world:\n{}",
+        tail(&stood)
+    );
+    cables_pulled_and_reset(&mut router);
+}

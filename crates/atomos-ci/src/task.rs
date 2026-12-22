@@ -10,6 +10,10 @@
 //!   3 a usage error;
 //! - `cargo xtask judge <history> <tier>` and `judge --replay <history>
 //!   <tier>` -- the judge of times ([`crate::judge`]);
+//! - `cargo xtask gating [--ignored] <ignored>` -- the tests a stage runs
+//!   of a test program, from its listing on standard input and its
+//!   `--ignored` listing in the file `ignored`: those not ignored, or with
+//!   `--ignored` the ignored alone ([`crate::listing`]);
 //! - `cargo xtask setup [--check] [--for <stage>[,...]]` -- the host's
 //!   tools, from `ci/tools.tsv`, of the stages named or of every stage
 //!   ([`crate::tools`]);
@@ -71,6 +75,7 @@ pub fn main(arguments: Vec<OsString>) -> ExitCode {
     match task.as_str() {
         "ci" => ci(rest),
         "judge" => judge(rest),
+        "gating" => gating(rest),
         "setup" => setup(rest),
         "frametrace" => crate::frametrace::main(rest),
         "manual" | "desktop" | "site" | "oracles" => manual(&arguments),
@@ -94,6 +99,10 @@ fn usage() -> String {
          \x20                    the pipeline (CONTRIBUTING.md \u{a7}10)\n\
          \x20 judge <history> <tier>, judge --replay <history> <tier>\n\
          \x20                    a run's times judged against a machine's history\n\
+         \x20 gating [--ignored] <ignored>\n\
+         \x20                    the tests a stage runs of a test program: its listing, read\n\
+         \x20                    from standard input, less the --ignored listing in <ignored>;\n\
+         \x20                    with --ignored, those of the --ignored listing alone\n\
          \x20 setup [--check] [--for <stage>[,...]]\n\
          \x20                    the host's tools, as ci/tools.tsv lists them: those of the stages\n\
          \x20                    or groups named (all, compile, workspace, tests), or of every stage\n\
@@ -783,6 +792,60 @@ fn judge(arguments: &[String]) -> ExitCode {
     match crate::judge::judge(&history, tier, &results) {
         Ok(answer) => {
             atomos_output::answer(&answer);
+            ExitCode::SUCCESS
+        }
+        Err(error) => failed(&output, &atomos_error::said(&error)),
+    }
+}
+
+/// `cargo xtask gating [--ignored] <ignored>`: the names of the tests a
+/// stage runs, a line each, from a test program's `--list --format terse`
+/// on standard input and its `--list --ignored --format terse` in the file
+/// `ignored` -- those not ignored, or with `--ignored` the ignored alone.
+fn gating(arguments: &[String]) -> ExitCode {
+    let output = Output::new(false);
+    let (asked, ignored) = match arguments {
+        // A file, never a flag: `gating --ignored` names none.
+        [ignored] if !ignored.starts_with('-') => (crate::listing::Asked::Gating, ignored),
+        [flag, ignored] if flag == "--ignored" => (crate::listing::Asked::Ignored, ignored),
+        _ => {
+            usage_error(
+                "gating takes the file of a program's ignored tests: gating [--ignored] <ignored>",
+            );
+            return ExitCode::from(USAGE);
+        }
+    };
+    let ignored = match std::fs::read_to_string(ignored) {
+        Ok(ignored) => ignored,
+        Err(error) => {
+            return failed(
+                &output,
+                &format!(
+                    "the ignored tests could not be read from {ignored}: {}",
+                    atomos_error::said(&error)
+                ),
+            );
+        }
+    };
+    let mut listed = String::new();
+    if let Err(error) = std::io::Read::read_to_string(&mut std::io::stdin(), &mut listed) {
+        return failed(
+            &output,
+            &format!(
+                "the program's tests could not be read: {}",
+                atomos_error::said(&error)
+            ),
+        );
+    }
+    match crate::listing::asked(asked, &listed, &ignored) {
+        Ok(tests) => {
+            // A line each, none where no test runs.
+            let names = tests.iter().fold(String::new(), |mut names, test| {
+                names.push_str(test);
+                names.push('\n');
+                names
+            });
+            atomos_output::answer(&names);
             ExitCode::SUCCESS
         }
         Err(error) => failed(&output, &atomos_error::said(&error)),

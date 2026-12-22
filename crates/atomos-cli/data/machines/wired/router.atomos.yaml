@@ -1,7 +1,8 @@
 # A virtual machine that runs two networks: the acceptance test of what a
-# machine serves on one (Q-052, Q-091). It joins the host's network on one
-# card, which is its way out, and runs `private` and `guests` on a bond of the
-# other two, two wires to the client next to it -- `guests` tagged (Q-116).
+# machine serves on one (Q-052, Q-091). It joins its way out on one card --
+# the prober's wire in its test, QEMU's user network in measurement 0176 --
+# and runs `private` and `guests` on a bond of the other two, two wires to
+# the client next to it -- `guests` tagged (Q-116).
 # Its addresses on them are the ranges' first hosts.
 
 target: vm
