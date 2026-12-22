@@ -13,32 +13,50 @@ variables:
     file: contacts.yaml
     parse: yaml
 domain: reference.example.com
-use: not_for_profit
+threats:
+  - feed: feodo  # abuse.ch Feodo Tracker, CC0: the addresses of botnets' command-and-control servers
+  - feed: drop  # Spamhaus DROP, free of charge, credit to Spamhaus: the netblocks hijacked or leased by spam and cybercrime operations
+  - feed: urlhaus  # abuse.ch URLhaus, not-for-profit use, or Spamhaus's licence: the hosts that serve malware
+    key: vault:feeds-key
+  - feed: threatfox  # abuse.ch ThreatFox, not-for-profit use, or Spamhaus's licence: the domains of malware's command and control and delivery
+    key: vault:feeds-key
+time:
+  servers: [ptbtime1.ptb.de, ptbtime4.ptb.de, sth1.nts.netnod.se, sth2.nts.netnod.se]
 dns:
   allowances:
     - name: calendar.partner.example.net
       because: the partner's shared calendar, which a feed listed by mistake
       networks: [lan]
-  threat_protection: true
-firewall:
-  threat_protection: true
 sites:
   - name: berlin
     timezone: Europe/Berlin
+    country: DE
+    people: 10
+    position: { latitude: 52.5200, longitude: 13.4050, radius: 200m }
+    rooms:
+      - name: server-room
+        position: { latitude: 52.5203, longitude: 13.4049, radius: 20m }
+      - name: office
   - name: vaduz
     timezone: Europe/Zurich
     country: LI
+    people: 10
 networks:
   - name: lan
     range: 192.168.10.0/24
     vlan: 10
     subdomain: lan
     dhcp: 192.168.10.100-192.168.10.200
+    rate: 50MiB/s
   - name: guests
     range: 192.168.20.0/24
     vlan: 20
-    isolation: clients
     dhcp: 192.168.20.100-192.168.20.250
+    upload: 10MiB/s
+    download: 50MiB/s
+    connections:
+      concurrent: 1024
+      new: 64/s
   - name: fibre
     internet: exposed
     vlan: 7
@@ -61,13 +79,19 @@ networks:
   - name: vaduz-lan
     range: 192.168.30.0/24
     vlan: 30
+    isolation: none
     dhcp: 192.168.30.100-192.168.30.200
   - name: vaduz-uplink
     internet: exposed
+proprietary: true  # microcode, non-free firmware, patent-pool codecs; false: proprietary-left-out
+location:
+  lookup: google
+  key: vault:google-geolocation
 machines:
   - name: gateway
     file: reference.atomos.yaml
     site: berlin
+    room: server-room
     instances: one
   - name: branch
     site: vaduz
@@ -82,10 +106,42 @@ links:
 backup:
   every: 1d
   keep: 180d
-update:
-  from: https://images.reference.example.com/
+passwords:
+  minimum_length: 20
+brake:
+  administrator_grants: [2/h, 4/d]
+  administrator_removals: [3/h]
+  publications: [5/h, 20/d]
+  device_admissions: [40/h, 80/d]
+  device_locks: [50/h, 100/d]
+  certificate_revocations: [20/h, 50/d]
+  shell_access: [10/h, 30/d]
+  secret_reads: [50/h, 200/d]
+  secret_changes: [20/h, 50/d]
+  deletions: [10/h, 20/d]
+  backup_reductions: [1/d]
+  weakenings: [5/h, 10/d]
+  identity_changes: [50/h, 100/d]
+  containment: [5/h, 10/d]
+  project:
+    administrator_grants: [4/h, 6/d]
+    administrator_removals: [6/h]
+    publications: [10/h, 40/d]
+    device_admissions: [80/h, 160/d]
+    device_locks: [100/h, 200/d]
+    certificate_revocations: [40/h, 100/d]
+    shell_access: [20/h, 60/d]
+    secret_reads: [100/h, 400/d]
+    secret_changes: [40/h, 100/d]
+    deletions: [15/h, 30/d]
+    backup_reductions: [2/d]
+    weakenings: [10/h, 20/d]
+    identity_changes: [100/h, 200/d]
+    containment: [10/h, 20/d]
 cache:
   size: 80GiB
+telemetry:
+  to: https://telemetry.reference.example.com:4318
 tests:
   - name: gateway-closes-telnet
     on: gateway
@@ -97,12 +153,21 @@ tests:
     port: tcp/22
     by: desk
 acknowledge:
-  - warning: clients-isolated-on-a-wire
-    subject: guests
-    because: the switch keeps every port of the guests' VLAN apart
+  - warning: clients-not-isolated
+    subject: vaduz-lan
+    because: the branch's desks print on the printer beside them, until it has a network of its own
   - warning: external-administrator
     subject: dora
     because: dora's firm runs the night helpdesk under contract, with diagnostics and lock alone
+  - warning: location-on-google-maps-only
+    because: the desks show positions in Google Maps alone, under the project's agreement
+  - warning: unbuilt-password-policy
+    because: the minimum is held once the login daemon is in the images (M6.29)
+host_keys:
+  - machine: gateway
+    key: ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOdiMRjTDPBWOZAP+b8PFBlwCcI94ghGc7M9oiBsTLKp
+revoked_host_keys:
+  - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAILE4dtw96ltaO7nn+jhuuqRrzOYjYN6Ubyt7acsDA+l0
 administrators:
   - name: ada
     mail: ada@example.org
