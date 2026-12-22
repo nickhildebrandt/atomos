@@ -1,0 +1,393 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! What the machine took of the dispatching thread's processor time: the
+//! part of a thread's clock that no client's requests used, and that no
+//! client is charged for.
+//!
+//! The kernel's clock of a thread (`CLOCK_THREAD_CPUTIME_ID`) counts the
+//! time the thread was the one on its processor. Two things count there
+//! that are not the thread's work for a client, each measured where it
+//! showed (porting record F-14):
+//!
+//! - **Memory stalls.** A thread that faults on a page the kernel reclaimed
+//!   reads it back and, where its control group is at its bound, reclaims
+//!   others first: the kernel's work, on the thread's clock. In the
+//!   desktop's QEMU test a client's dispatch of two small requests read
+//!   286 ms on the clock, 250 ms of it in the kernel, with 331 major faults,
+//!   while the compositor's control group stalled on memory for 599 ms. The
+//!   kernel's pressure stall information says how long the control group's
+//!   tasks stalled (`memory.pressure`, the line `some`); that is time in
+//!   which some task waited, asleep for a page read back as well as
+//!   reclaiming, so what is left out of a thread's clock is the stall no
+//!   longer than the time the thread itself spent in the kernel meanwhile
+//!   (its `stat`): a client's own work, its requests parsed and handled, is
+//!   the thread's time outside the kernel, and stays charged however much
+//!   the machine stalls.
+//! - **The hypervisor's time.** A virtual processor the host does not run
+//!   stops, and the guest's clock goes on; without
+//!   `CONFIG_PARAVIRT_TIME_ACCOUNTING`, which Debian's kernels leave unset,
+//!   the time it was stopped counts on the clock of the thread that was on
+//!   it. The guest's kernel counts that time, the processor's *steal*, in
+//!   `/proc/stat`, in ticks of 10 ms. Interrupts count on the thread's clock
+//!   as well -- `CONFIG_IRQ_TIME_ACCOUNTING` is unset there too -- but the
+//!   kernel then only samples them at its ticks, which is no measure; they
+//!   are a small part, and stay charged.
+//!
+//! A [`Sample`] is both at one moment, for one thread: the stall of the
+//! process's control group, the thread's time in the kernel and the
+//! processor it was last on, and the steal of each processor. What two
+//! samples of a thread differ by is what the machine took between them:
+//! the steal of each processor the thread was seen on -- at a sample, a
+//! caller keeps them -- and never of the others, whose time was never on
+//! its clock; and the stall, no longer than the thread's time in the kernel.
+//! A processor's steal while the thread was elsewhere counts too, so a
+//! client may be charged less than it used, never for the steal of a
+//! processor it was seen on; the steal of a processor the thread ran on
+//! only between two samples is missed, and the samples of a judged
+//! dispatch are a sixteenth of the budget apart at most.
+//!
+//! A source the machine does not have -- a kernel without pressure stall
+//! information, a `/proc` the process does not see -- counts nothing:
+//! [`Machine::said`] says which are measured. On an image the compositor
+//! runs under the services' hardening baseline, whose `ProcSubset=pid`
+//! hides `/proc/stat`: there the stalls are measured, and the steal is not,
+//! until the compositor is granted `/proc/stat` (the porting record's F-14,
+//! a question of the owner's). Reading `/proc/stat` takes some
+//! microseconds a processor, so a sample is taken only where a client is
+//! near its budget (`super::deadline`), never for every dispatch.
+
+pub mod group;
+pub mod processors;
+pub mod stall;
+pub mod task;
+
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+
+use atomos_syscall_process::process::Pid;
+
+/// A file of the machine's times that does not say them as the kernel
+/// writes it.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum Error {
+    /// The file is not as the kernel writes it.
+    #[error("{file} is not as the kernel writes it: {why}")]
+    Malformed {
+        /// The file.
+        file: &'static str,
+        /// What is wrong with it.
+        why: &'static str,
+    },
+}
+
+/// Where the machine's times are read.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Machine {
+    /// `/proc/stat`, or the file a test writes in its stead.
+    processors: Option<PathBuf>,
+    /// The directory of the process's threads, `/proc/self/task`.
+    tasks: PathBuf,
+    /// The control group's `memory.pressure`.
+    stall: Option<PathBuf>,
+}
+
+/// The machine's times at one moment, as one thread sees them.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Sample {
+    /// The time the hypervisor kept each processor stopped, by its number;
+    /// empty where `/proc/stat` was not read.
+    stolen: Vec<Duration>,
+    /// The thread's time in the kernel and its processor, where its `stat`
+    /// was read.
+    thread: Option<task::Thread>,
+    /// The time the control group's tasks stalled on memory, where it was
+    /// read.
+    stalled: Option<Duration>,
+}
+
+/// The process's own `/proc/stat`.
+const PROCESSORS: &str = "/proc/stat";
+
+/// The directory of the process's threads.
+const TASKS: &str = "/proc/self/task";
+
+/// The control group of the process, as the kernel says it.
+const GROUP: &str = "/proc/self/cgroup";
+
+/// Where the control groups are.
+const GROUPS: &str = "/sys/fs/cgroup";
+
+impl Machine {
+    /// The machine this process runs on: each source kept where it could
+    /// be read once.
+    #[must_use]
+    pub fn of_this_process() -> Self {
+        let stall = std::fs::read(GROUP)
+            .ok()
+            .and_then(|written| group::read(&written).ok())
+            .map(|group| Path::new(GROUPS).join(group).join("memory.pressure"));
+        Self::at(PathBuf::from(PROCESSORS), PathBuf::from(TASKS), stall)
+    }
+
+    /// The machine whose processors' steal `processors` says as
+    /// `/proc/stat` does, whose threads' directories are in `tasks`, and
+    /// whose control group's stalls `stall` says: each source kept where it
+    /// could be read once.
+    #[must_use]
+    pub fn at(processors: PathBuf, tasks: PathBuf, stall: Option<PathBuf>) -> Self {
+        let readable = |path: PathBuf, read: fn(&[u8]) -> bool| {
+            std::fs::read(&path)
+                .ok()
+                .filter(|written| read(written))
+                .map(|_| path)
+        };
+        Self {
+            processors: readable(processors, |written| processors::read(written).is_ok()),
+            tasks,
+            stall: stall.and_then(|path| readable(path, |written| stall::read(written).is_ok())),
+        }
+    }
+
+    /// The machine's times now, as `thread` of this process sees them.
+    /// What cannot be read counts nothing.
+    #[must_use]
+    pub fn sample(&self, thread: Pid) -> Sample {
+        let stolen = self
+            .processors
+            .as_deref()
+            .and_then(|path| std::fs::read(path).ok())
+            .and_then(|written| processors::read(&written).ok())
+            .unwrap_or_default();
+        let task = self
+            .tasks
+            .join(thread.as_raw_nonzero().to_string())
+            .join("stat");
+        let thread = std::fs::read(task)
+            .ok()
+            .and_then(|written| task::read(&written).ok());
+        let stalled = self
+            .stall
+            .as_deref()
+            .and_then(|path| std::fs::read(path).ok())
+            .and_then(|written| stall::read(&written).ok());
+        Sample {
+            stolen,
+            thread,
+            stalled,
+        }
+    }
+
+    /// What the dispatch budget leaves out, as the compositor says it at
+    /// its start.
+    #[must_use]
+    pub fn said(&self) -> String {
+        let measured = |source: &Option<PathBuf>, what: &str| {
+            source.as_deref().map_or_else(
+                || format!("{what} not measured here"),
+                |path| format!("{what} from {}", path.display()),
+            )
+        };
+        format!(
+            "a client is charged only the processor time its requests used: the hypervisor's time \
+             left out, {}; memory stalls left out as far as the thread spent them in the kernel, \
+             {}",
+            measured(&self.processors, "the processors' steal"),
+            measured(&self.stall, "the control group's stalls")
+        )
+    }
+}
+
+impl Sample {
+    /// The processor the thread was last on, where that was read: one a
+    /// caller keeps among those the thread was seen on.
+    #[must_use]
+    pub fn on(&self) -> Option<usize> {
+        self.thread.map(|thread| thread.processor)
+    }
+
+    /// What the machine took of the thread's clock since `earlier`, a
+    /// sample of the same thread: the steal of the processors in `seen`,
+    /// those the thread was seen on, and the control group's stall no
+    /// longer than the thread's time in the kernel meanwhile.
+    #[must_use]
+    pub fn taken_since(&self, earlier: &Self, seen: &[usize]) -> Duration {
+        let stalled = match (self.stalled, earlier.stalled, self.thread, earlier.thread) {
+            (Some(now), Some(then), Some(thread), Some(before)) => now
+                .saturating_sub(then)
+                .min(thread.system.saturating_sub(before.system)),
+            _ => Duration::ZERO,
+        };
+        seen.iter()
+            .enumerate()
+            // Each processor once, however often it is named.
+            .filter(|(at, processor)| !seen[..*at].contains(processor))
+            .filter_map(|(_, processor)| {
+                let now = self.stolen.get(*processor)?;
+                let then = earlier.stolen.get(*processor)?;
+                Some(now.saturating_sub(*then))
+            })
+            .fold(stalled, Duration::saturating_add)
+    }
+}
+
+/// A count as the kernel writes one: decimal digits alone.
+fn count(word: &[u8]) -> Option<u64> {
+    if word.is_empty() || !word.iter().all(u8::is_ascii_digit) {
+        return None;
+    }
+    std::str::from_utf8(word).ok()?.parse().ok()
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::PathBuf;
+    use std::time::Duration;
+
+    use atomos_syscall_process::process::Pid;
+
+    use super::task::Thread;
+    use super::{Machine, Sample};
+
+    /// The calling thread.
+    fn own() -> Pid {
+        atomos_syscall::thread::gettid().expect("own")
+    }
+
+    /// A sample of steal and stall in milliseconds, of a thread with
+    /// `system` milliseconds in the kernel on `processor`.
+    fn sample(stolen: &[u64], thread: Option<(u64, usize)>, stalled: Option<u64>) -> Sample {
+        Sample {
+            stolen: stolen.iter().copied().map(Duration::from_millis).collect(),
+            thread: thread.map(|(system, processor)| Thread {
+                system: Duration::from_millis(system),
+                processor,
+            }),
+            stalled: stalled.map(Duration::from_millis),
+        }
+    }
+
+    #[test]
+    fn a_machine_s_times_are_read_from_its_files_and_said_where_from() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let at = directory.path();
+        let thread = own();
+        let task = at.join("task").join(thread.as_raw_nonzero().to_string());
+        std::fs::create_dir_all(&task).expect("made");
+        // The state, eleven fields, 3 ticks in the kernel, 23 fields, and
+        // the processor, the 39th.
+        let fields = |count: usize| vec!["0"; count].join(" ");
+        std::fs::write(
+            task.join("stat"),
+            format!("7 (x) S {} 3 {} 1 0 0\n", fields(11), fields(23)),
+        )
+        .expect("written");
+        std::fs::write(
+            at.join("stat"),
+            "cpu0 0 0 0 0 0 0 0 1\ncpu1 0 0 0 0 0 2 1 4\n",
+        )
+        .expect("written");
+        std::fs::write(at.join("memory.pressure"), "some avg10=0 total=1500\n").expect("written");
+        let machine = Machine::at(
+            at.join("stat"),
+            at.join("task"),
+            Some(at.join("memory.pressure")),
+        );
+        let read = machine.sample(thread);
+        assert_eq!(
+            read,
+            Sample {
+                stolen: vec![Duration::from_millis(10), Duration::from_millis(40)],
+                thread: Some(Thread {
+                    system: Duration::from_millis(30),
+                    processor: 1
+                }),
+                stalled: Some(Duration::from_micros(1500)),
+            }
+        );
+        assert_eq!(read.on(), Some(1));
+        assert_eq!(
+            machine.said(),
+            format!(
+                "a client is charged only the processor time its requests used: the \
+                 hypervisor's time left out, the processors' steal from {}; memory stalls left \
+                 out as far as the thread spent them in the kernel, the control group's stalls \
+                 from {}",
+                at.join("stat").display(),
+                at.join("memory.pressure").display()
+            )
+        );
+    }
+
+    #[test]
+    fn a_machine_without_its_files_counts_nothing_and_says_so() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let at = directory.path();
+        // A file that is not as the kernel writes it is no source either.
+        std::fs::write(at.join("stat"), "cpu0 1\n").expect("written");
+        for machine in [
+            Machine::at(at.join("stat"), at.join("task"), Some(at.join("none"))),
+            Machine::at(at.join("none"), at.join("task"), None),
+        ] {
+            let read = machine.sample(own());
+            assert_eq!(read, Sample::default());
+            assert_eq!(read.on(), None);
+            assert_eq!(
+                machine.said(),
+                "a client is charged only the processor time its requests used: the \
+                 hypervisor's time left out, the processors' steal not measured here; memory \
+                 stalls left out as far as the thread spent them in the kernel, the control \
+                 group's stalls not measured here"
+            );
+        }
+    }
+
+    #[test]
+    fn this_process_s_machine_says_its_processors_and_where_its_thread_is() {
+        let machine = Machine::of_this_process();
+        assert_eq!(machine.processors, Some(PathBuf::from("/proc/stat")));
+        let read = machine.sample(own());
+        let on = read.on().expect("the thread's processor");
+        assert!(on < read.stolen.len(), "{read:?}");
+    }
+
+    #[test]
+    fn what_was_taken_is_the_steal_of_the_processors_seen_and_the_stall_in_the_kernel() {
+        let earlier = sample(&[100, 200, 300], Some((0, 1)), Some(50));
+        // Stalled 20 ms, of which the thread spent 15 in the kernel; the
+        // steal of the processors it was seen on, each once, and not of the
+        // one it was never on.
+        assert_eq!(
+            sample(&[110, 230, 900], Some((15, 0)), Some(70)).taken_since(&earlier, &[1, 0, 1]),
+            Duration::from_millis(15 + 30 + 10)
+        );
+        // A stall longer than the thread's time in the kernel is the
+        // kernel's time no longer.
+        assert_eq!(
+            sample(&[100, 200, 300], Some((500, 1)), Some(60)).taken_since(&earlier, &[1]),
+            Duration::from_millis(10)
+        );
+    }
+
+    #[test]
+    fn what_could_not_be_read_counts_nothing() {
+        let earlier = sample(&[100], None, Some(10));
+        // Without the thread's time in the kernel, no stall is its.
+        assert_eq!(
+            sample(&[200], Some((5, 0)), Some(15)).taken_since(&earlier, &[0]),
+            Duration::from_millis(100)
+        );
+        // Without the stall, only the steal; without the steal, nothing of
+        // a processor.
+        assert_eq!(
+            sample(&[], Some((5, 0)), None).taken_since(&sample(&[], Some((0, 0)), None), &[0]),
+            Duration::ZERO
+        );
+        // Counts that went back -- a processor taken offline and its line
+        // gone -- take nothing.
+        assert_eq!(
+            sample(&[50], Some((0, 0)), Some(5))
+                .taken_since(&sample(&[100], Some((0, 0)), Some(10)), &[0, 7]),
+            Duration::ZERO
+        );
+    }
+}

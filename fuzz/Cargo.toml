@@ -1343,3 +1343,7 @@ path = "targets/read_bless_list.rs"
 [[bin]]
 name = "merge_fold_sides"
 path = "targets/merge_fold_sides.rs"
+
+[[bin]]
+name = "read_machine_times"
+path = "targets/read_machine_times.rs"
