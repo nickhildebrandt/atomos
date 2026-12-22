@@ -2171,6 +2171,10 @@ check_dependency_direction() {
         # both sides of the workspace, with nothing it could reach a
         # process, a file or the network through.
         "atomos-yaml:"
+        # atomos's one XML reader (decision 0248): a scanner's documents and
+        # a project file's, read under the caller's bounds -- a leaf, with
+        # nothing it could reach a process, a file or the network through.
+        "atomos-xml:"
         # How every tool shows what it does, and how every tool asks (§6b):
         # leaves but for the kernel's interface (a terminal's size, its echo)
         # and, for the asking, the box a typed secret is kept in (decision
@@ -2211,11 +2215,12 @@ check_dependency_direction() {
         "atomos-confinement: atomos-journal atomos-syscall atomos-error atomos-syscall-process"
         # Scanning (decision 0224): DNS-SD asked once, its one datagram socket
         # read through the cryptography crate's Uninterrupted; eSCL, handed
-        # the agent the one HTTPS client made and reaching nothing else of
-        # this project; and the scan service over both, its key judged, its
-        # interface Varlink, its waits the kernel's.
+        # the agent the one HTTPS client made, its documents read by the one
+        # XML reader, and reaching nothing else of this project; and the
+        # scan service over both, its key judged, its interface Varlink, its
+        # waits the kernel's.
         "atomos-mdns: atomos-cryptography atomos-syscall atomos-syscall-process"
-        "atomos-escl:"
+        "atomos-escl: atomos-xml"
         "atomos-scand: atomos-cryptography atomos-error atomos-escl atomos-https atomos-journal atomos-mdns atomos-syscall atomos-syscall-process atomos-varlink atomos-version"
         # What both sides of §5 need and no crate both may reach holds (§5d
         # rule 28): an error said as one line (§5d rule 39), in a leaf every
@@ -2328,6 +2333,14 @@ check_dependency_direction() {
         # GTK-free, as every model is; a PNG's chunks walked by the one
         # reader of its framing.
         "atomos-image-viewer-model: atomos-png"
+        # The image editor's project file, OpenRaster (roadmap M22.119):
+        # its ZIP the one ZIP's (decision 0135), its PNG chunks walked by
+        # the one reader of a PNG's framing (decision 0251) and a layer's
+        # rendered pixels summed by the one cryptography's SHA-256 (decision
+        # 0074), its documents read by the one XML reader. Apache-2.0 and
+        # GTK-free, so that the Image Viewer's model and its sandboxed
+        # reader both may depend on it.
+        "atomos-openraster: atomos-archive atomos-cryptography atomos-png atomos-xml"
         # The tar and ZIP formats, read and written by atomos itself
         # (decision 0135): a leaf, depending on nothing of this project, so
         # that every reader of an archive -- the Archive Manager's model,

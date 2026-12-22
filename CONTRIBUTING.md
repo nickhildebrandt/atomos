@@ -878,6 +878,8 @@ can test.
 | `atomos-files-thumbnailer` | The helper that makes Files's thumbnails: an image it must not trust decoded and scaled in a confinement it lays before it reads a byte |
 | `atomos-crc` | The one CRC-32 of atomos: the reflected IEEE polynomial a GPT, a PNG and a ZIP check with, and Castagnoli's btrfs does, from tables made at compile time and read eight bytes a step |
 | `atomos-png` | The one reader of a PNG's framing: its signature and its chunks, each held to its length bound, its four letters and its CRC-32, up to its end and what follows it, and a chunk framed for writing |
+| `atomos-openraster` | OpenRaster, the image editor's project file: the layer stack, the layers' PNG framing and the SVG subset of its editable drawings, read strictly under stated limits and written byte for byte the same from the same project, through atomos's own ZIP |
+| `atomos-xml` | The one XML reader of atomos: a document from anyone read into a tree of elements, names resolved by their namespace's URI into the caller's own, under bounds the caller states, with no document type and no entity of its own; and the escaping it is written with |
 | `atomos-camera-model` | The Camera's model, without a screen: GNOME Camera's choice of a camera and its mode, the pictures' and videos' names and profiles, their orientation and the states of capture ported |
 | `atomos-camera` | The Camera of the atomos Desktop: GNOME Camera ported to Rust on GTK 4, libadwaita and GStreamer, reaching the camera through the Camera portal and PipeWire |
 | `atomos-matching` | How every list, filter and search of the atomos Desktop matches what a person types: one folding of case, accents and compatibility forms, the words of a text, and one score for a fuzzy or a contained match, the same for every source |
@@ -1273,9 +1275,10 @@ inherited from the workspace, each by the crate it is:
   and each named to its socket (`IP_MULTICAST_IF`, `IPV6_MULTICAST_IF`)
   and the wait on both its sockets at once, and on
   `atomos-syscall-process`, the error number those calls fail with; it is a leaf the scan service browses by and `atomos-reflect` (roadmap
-  M5.68) will read the same messages by. `atomos-escl` depends on nothing
-  of this project: it is handed an agent of `atomos-https`, the one HTTPS
-  client its requests go over, and knows no socket of its own. `atomos-scand` depends on both, on `atomos-https` and
+  M5.68) will read the same messages by. `atomos-escl` depends on
+  `atomos-xml` alone, the one XML reader its documents are read by: it is
+  handed an agent of `atomos-https`, the one HTTPS client its requests go
+  over, and knows no socket of its own. `atomos-scand` depends on both, on `atomos-https` and
   `atomos-cryptography` for the agent and the key a scanner is taken by, on
   `atomos-varlink` for its interface, `atomos-syscall` and
   `atomos-syscall-process` for the waits on a connection and a page's pipe

@@ -406,7 +406,10 @@ fn what_a_document_must_hold_and_does_not_is_refused_and_named() {
         refused("<ScannerCapabilities/>"),
         Malformed::Unexpected { .. }
     ));
-    assert!(matches!(refused("<!DOCTYPE a><a/>"), Malformed::Declared));
+    assert!(matches!(
+        refused("<!DOCTYPE a><a/>"),
+        Malformed::Document(atomos_xml::Error::Declared)
+    ));
 }
 
 #[test]
@@ -433,20 +436,10 @@ fn a_colour_mode_is_its_word_and_back() {
 fn every_refusal_says_what_it_refuses() {
     let syntax = refused("<a></b>");
     let said = [
-        (Malformed::Oversized, "a document longer than 1 MiB"),
-        (Malformed::Deep, "elements nested more than 32 deep"),
-        (Malformed::Crowded, "more than 10,000 elements"),
-        (Malformed::Long, "an element's text longer than 4 KiB"),
-        (Malformed::Declared, "a document type declaration"),
         (
-            Malformed::Entity,
-            "a reference to an entity other than XML's five and a character's",
+            Malformed::Document(atomos_xml::Error::Roots),
+            "a document the XML reader refuses",
         ),
-        (
-            Malformed::Unended,
-            "the document ends before its root element does, or has none",
-        ),
-        (Malformed::Roots, "a second root element"),
         (
             Malformed::Unexpected { expected: "x:Y" },
             "the document is no x:Y",
@@ -471,15 +464,11 @@ fn every_refusal_says_what_it_refuses() {
     for (error, expected) in said {
         assert_eq!(error.to_string(), expected);
     }
-    assert!(
-        syntax
-            .to_string()
-            .starts_with("no well-formed XML at byte "),
-        "{syntax}"
-    );
     let whole = atomos_error::said(&syntax);
     assert!(
-        whole.len() > syntax.to_string().len(),
+        whole.starts_with(
+            "a document the XML reader refuses: the document is no well-formed XML at byte "
+        ),
         "its cause said: {whole}"
     );
 }

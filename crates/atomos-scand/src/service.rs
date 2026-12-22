@@ -1189,7 +1189,7 @@ mod tests {
         assert_eq!(journal.said(), "", "none is the device's failure");
         for error in [
             Error::Answered { status: 500 },
-            Error::Malformed(atomos_escl::Malformed::Deep),
+            Error::Malformed(atomos_escl::Malformed::Location),
             Error::Oversized,
         ] {
             assert_eq!(

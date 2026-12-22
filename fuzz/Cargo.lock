@@ -325,7 +325,7 @@ version = "0.1.0"
 name = "atomos-escl"
 version = "0.1.0"
 dependencies = [
- "quick-xml",
+ "atomos-xml",
  "thiserror",
  "ureq",
 ]
@@ -469,6 +469,7 @@ dependencies = [
  "atomos-node",
  "atomos-notifications",
  "atomos-oci",
+ "atomos-openraster",
  "atomos-peer",
  "atomos-pgwire",
  "atomos-places",
@@ -507,6 +508,7 @@ dependencies = [
  "atomos-wayland",
  "atomos-wayland-scanner",
  "atomos-weather-model",
+ "atomos-xml",
  "atomos-yaml",
  "flate2",
  "serde",
@@ -808,6 +810,18 @@ dependencies = [
  "thiserror",
  "tracing",
  "ureq",
+]
+
+[[package]]
+name = "atomos-openraster"
+version = "0.1.0"
+dependencies = [
+ "atomos-archive",
+ "atomos-cryptography",
+ "atomos-png",
+ "atomos-xml",
+ "hex",
+ "thiserror",
 ]
 
 [[package]]
@@ -1305,6 +1319,14 @@ dependencies = [
  "atomos-places",
  "jiff",
  "serde_json",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-xml"
+version = "0.1.0"
+dependencies = [
+ "quick-xml",
  "thiserror",
 ]
 

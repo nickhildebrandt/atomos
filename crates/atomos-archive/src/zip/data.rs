@@ -3,6 +3,7 @@
 //! An entry's data: its stored bytes, and what they decode to, held to the
 //! size and the CRC-32 its directory names.
 
+use std::borrow::Cow;
 use std::io::{self, Read, Seek, SeekFrom};
 
 use super::{Entry, Error, Method};
@@ -129,6 +130,33 @@ impl Entry {
             .read_to_end(&mut out)
             .map_err(|error| self.failed(error))?;
         Ok(out)
+    }
+
+    /// Its data within `archive`, the bytes it was read from, as
+    /// [`Entry::contents`] reads it -- but borrowed, without a copy, where it
+    /// is stored: an archive of pictures held in memory, whose entries are
+    /// stored because a picture is compressed already, is then held once,
+    /// not twice. The borrowed bytes are held to the size and the CRC-32 as
+    /// [`Checked`] holds them.
+    ///
+    /// # Errors
+    ///
+    /// What [`Entry::contents`] says; [`Error::Short`] where the stored
+    /// bytes lie beyond `archive`, and [`Error::Contents`] where they are not
+    /// the size or do not sum to the CRC-32 the directory names.
+    pub fn bytes<'a>(&self, archive: &'a [u8]) -> Result<Cow<'a, [u8]>, Error> {
+        if self.method != Method::Stored || self.encryption.is_some() {
+            return self.contents(&mut io::Cursor::new(archive)).map(Cow::Owned);
+        }
+        let stored = usize::try_from(self.at)
+            .ok()
+            .zip(usize::try_from(self.compressed).ok())
+            .and_then(|(at, length)| archive.get(at..at.checked_add(length)?))
+            .ok_or(Error::Short("entry"))?;
+        // Held by the one check every entry's data is held by, read through
+        // and passed over: what it hands back is the bytes it was handed.
+        io::copy(&mut self.checked(stored), &mut io::sink()).map_err(|error| self.failed(error))?;
+        Ok(Cow::Borrowed(stored))
     }
 
     /// What a failure to read this entry's data is: the archive's file

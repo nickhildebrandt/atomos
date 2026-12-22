@@ -250,6 +250,14 @@ atomos-image-viewer-model = { path = "../crates/atomos-image-viewer-model" }
 # A PNG's framing, its chunks walked and framed again by the one reader of
 # it (`read_png`).
 atomos-png = { path = "../crates/atomos-png" }
+# The image editor's project file: an OpenRaster file whole, its layer
+# stack, a layer's PNG framing and a drawing's subset of SVG
+# (`read_openraster`, `read_openraster_stack`, `read_openraster_png`,
+# `read_openraster_svg`).
+atomos-openraster = { path = "../crates/atomos-openraster" }
+# atomos's one XML reader, under every document a scanner or a project file
+# holds (`read_xml`).
+atomos-xml = { path = "../crates/atomos-xml" }
 # The cameras PipeWire lists, as the Camera describes and chooses them
 # (`describe_camera`).
 atomos-camera-model = { path = "../crates/atomos-camera-model" }
@@ -1153,3 +1161,23 @@ path = "targets/read_secret_store.rs"
 [[bin]]
 name = "drive_secret_service"
 path = "targets/drive_secret_service.rs"
+
+[[bin]]
+name = "read_openraster"
+path = "targets/read_openraster.rs"
+
+[[bin]]
+name = "read_openraster_stack"
+path = "targets/read_openraster_stack.rs"
+
+[[bin]]
+name = "read_openraster_png"
+path = "targets/read_openraster_png.rs"
+
+[[bin]]
+name = "read_openraster_svg"
+path = "targets/read_openraster_svg.rs"
+
+[[bin]]
+name = "read_xml"
+path = "targets/read_xml.rs"

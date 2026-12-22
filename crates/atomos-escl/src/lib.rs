@@ -24,9 +24,10 @@
 //! Written from devices' observed behaviour and from what sane-airscan and
 //! ipp-usb document of it, never from the Mopria specification, whose
 //! licence permits no derivative. Every document a scanner sends is
-//! untrusted: it is read by one bounded reader of the crate's own over
-//! `quick-xml` -- a megabyte at most, 32 levels, 10,000 elements, 4 KiB of
-//! text in one, no document type and no entity but XML's own -- and each
+//! untrusted: it is read by atomos's one XML reader, `atomos-xml`, under
+//! the crate's bounds -- a megabyte at most, 32 levels, 10,000 elements,
+//! 4 KiB of text in one, 64 attributes, 32 namespace declarations in
+//! scope, no document type and no entity but XML's own -- and each
 //! reader of one has a fuzz target (`fuzz/targets/read_escl_*.rs`, SC-6).
 
 #![forbid(unsafe_code)]
@@ -47,41 +48,10 @@ mod xml;
 /// and its bounds.
 #[derive(Debug, thiserror::Error)]
 pub enum Malformed {
-    /// Longer than a document may be.
-    #[error("a document longer than 1 MiB")]
-    Oversized,
-    /// Elements nested deeper than a document may nest them.
-    #[error("elements nested more than 32 deep")]
-    Deep,
-    /// More elements than a document may hold.
-    #[error("more than 10,000 elements")]
-    Crowded,
-    /// A text longer than an element's may be.
-    #[error("an element's text longer than 4 KiB")]
-    Long,
-    /// A document type declaration, which no scanner's document needs and
-    /// which is how entities of a document's own are declared.
-    #[error("a document type declaration")]
-    Declared,
-    /// A reference to an entity that is neither one of XML's five nor a
-    /// character's.
-    #[error("a reference to an entity other than XML's five and a character's")]
-    Entity,
-    /// No well-formed XML, where the reader stopped.
-    #[error("no well-formed XML at byte {at}")]
-    Syntax {
-        /// How far into the document the reader was.
-        at: u64,
-        /// What the reader found wrong.
-        #[source]
-        source: quick_xml::Error,
-    },
-    /// The document ended before its root element did, or had none.
-    #[error("the document ends before its root element does, or has none")]
-    Unended,
-    /// A second root element after the first.
-    #[error("a second root element")]
-    Roots,
+    /// A document the one XML reader refuses: beyond its bounds, or no
+    /// XML it takes.
+    #[error("a document the XML reader refuses")]
+    Document(#[from] atomos_xml::Error),
     /// The root element is not the document's kind.
     #[error("the document is no {expected}")]
     Unexpected {

@@ -59,6 +59,10 @@ and sane-airscan checks no TLS certificate at all.
   file: `crates/atomos-escl/src/xml.rs` alone reads with it, into the
   crate's own element tree, which every other module, test and fuzz target
   reads -- a reader of our own replaces that file and nothing else.
+  (Amended by [0248](0248-the-project-file-is-openraster-with-atomos-s-namespace.md):
+  that file now reads through `atomos-xml`, the one XML reader the project
+  file shares, on which `atomos-escl` depends; its item 8 lists what it
+  refuses beyond the reader before.)
   Written from
   devices' observed behaviour, sane-airscan's and ipp-usb's, and the
   owner's LiDE 400's recorded capabilities -- not from the Mopria text,

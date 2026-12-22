@@ -10,8 +10,10 @@
 
 use std::fmt::Write as _;
 
+use atomos_xml::escaped;
+
 use crate::capabilities::{Input, Mode};
-use crate::xml::{PWG, SCAN, escaped};
+use crate::xml::{PWG, SCAN};
 
 /// A region of the page, in three-hundredths of an inch from its top left
 /// corner.

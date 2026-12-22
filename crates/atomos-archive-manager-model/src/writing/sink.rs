@@ -397,7 +397,7 @@ impl Zip<'_> {
             name,
             kind,
             mode: meta.mode & 0o7777,
-            mtime: meta.modified,
+            mtime: Some(meta.modified),
             civil: self.clock.civil(meta.modified).map(|civil| zip::Civil {
                 year: civil.year,
                 month: civil.month,

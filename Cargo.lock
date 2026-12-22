@@ -764,8 +764,8 @@ dependencies = [
  "atomos-error",
  "atomos-https",
  "atomos-testkit",
+ "atomos-xml",
  "proptest",
- "quick-xml",
  "thiserror",
  "ureq",
 ]
@@ -1337,6 +1337,21 @@ dependencies = [
  "thiserror",
  "tracing",
  "ureq",
+]
+
+[[package]]
+name = "atomos-openraster"
+version = "0.1.0"
+dependencies = [
+ "atomos-archive",
+ "atomos-cryptography",
+ "atomos-error",
+ "atomos-png",
+ "atomos-xml",
+ "hex",
+ "png",
+ "proptest",
+ "thiserror",
 ]
 
 [[package]]
@@ -2164,6 +2179,16 @@ dependencies = [
  "jiff",
  "proptest",
  "serde_json",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-xml"
+version = "0.1.0"
+dependencies = [
+ "atomos-error",
+ "proptest",
+ "quick-xml",
  "thiserror",
 ]
 

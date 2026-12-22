@@ -33,8 +33,13 @@ pub struct Header<'a> {
     /// Its permission bits.
     pub mode: u32,
     /// When it was last modified, in seconds since the epoch: Info-ZIP's
-    /// extended timestamp, where it is within its thirty-two bits.
-    pub mtime: i64,
+    /// extended timestamp, where it is within its thirty-two bits. None
+    /// for no timestamp: an entry that needs no ZIP64 field either -- one
+    /// of less than 4 GiB, at an offset below it -- then has no extra
+    /// field at all, as a format that fixes where its first entry's bytes
+    /// lie needs: OpenRaster's and EPUB's `mimetype`, read by its offset
+    /// (30 for the name, 38 for the data).
+    pub mtime: Option<i64>,
     /// The same time on the wall clock of the time zone it is written in,
     /// for MS-DOS's fields; none for MS-DOS's first day.
     pub civil: Option<Civil>,
@@ -53,7 +58,7 @@ impl<'a> Header<'a> {
             name,
             kind: Kind::File,
             mode: 0o644,
-            mtime: 0,
+            mtime: Some(0),
             civil: None,
             method: Method::Deflated,
             level: 6,
@@ -365,7 +370,7 @@ impl<W: Write + Seek> Writer<W> {
             code: if deflated { 8 } else { 0 },
             aes: None,
             dos: header.civil.and_then(Civil::dos).unwrap_or(EPOCH_DOS),
-            mtime: u32::try_from(header.mtime).ok(),
+            mtime: header.mtime.and_then(|mtime| u32::try_from(mtime).ok()),
             attributes: ((kind_bits | (header.mode & 0o7777)) << 16) | directory_bit,
             wide: size >= u64::from(MAXED) || (deflated && deflate_bound(size) >= u64::from(MAXED)),
             crc32: 0,

@@ -1,0 +1,25 @@
+[package]
+name = "atomos-xml"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The one XML reader of atomos: a document from anyone read into a tree of elements, names resolved by their namespace's URI into the caller's own, under bounds the caller states, with no document type and no entity of its own; and the escaping it is written with"
+
+[dependencies]
+# The tokeniser and the namespace resolver under the reader: no DTD
+# expanded, no entity resolved but those the reader allows.
+quick-xml = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# An error said with every cause under it (§5d rule 39).
+atomos-error = { workspace = true }
+# The reader held to any input, and escaping to reading back (§7); the
+# afl target is fuzz/targets/read_xml.rs.
+proptest = { workspace = true }
+
+[lints]
+workspace = true

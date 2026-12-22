@@ -133,6 +133,8 @@ members = [
     "crates/atomos-document-scanner-model",
     "crates/atomos-scanner-interface",
     "crates/atomos-document-scanner",
+    "crates/atomos-openraster",
+    "crates/atomos-xml",
 ]
 # The fuzz targets build with AFL's instrumentation, which the rest of the tree
 # must not inherit. They are a project of their own, built by the fuzz stage.
@@ -251,9 +253,9 @@ prettyplease = "0.3.0"
 proc-macro2 = { version = "1.0.107", default-features = false, features = ["span-locations"] }
 proptest = { version = "1.12.0", default-features = false, features = ["std"] }
 pulldown-cmark = { version = "0.13.6", default-features = false }
-# An eSCL scanner's documents, read by atomos-escl (roadmap M22.22): the
-# namespaces resolved, no DTD and no entity of its own; and a Wayland
-# protocol's XML, read by atomos-wayland-scanner (roadmap M22.74).
+# The tokeniser under atomos-xml, the one XML reader: the namespaces
+# resolved, no DTD and no entity of its own; and a Wayland protocol's
+# XML, read by atomos-wayland-scanner (roadmap M22.74).
 quick-xml = "0.41.0"
 quote = "1.0.47"
 roff = "1.1.1"
@@ -348,6 +350,7 @@ atomos-gettext = { path = "crates/atomos-gettext", version = "0.1.0" }
 atomos-graph = { path = "crates/atomos-graph", version = "0.1.0" }
 atomos-crc = { path = "crates/atomos-crc", version = "0.1.0" }
 atomos-png = { path = "crates/atomos-png", version = "0.1.0" }
+atomos-xml = { path = "crates/atomos-xml", version = "0.1.0" }
 atomos-graphics = { path = "crates/atomos-graphics", version = "0.1.0" }
 atomos-hardware = { path = "crates/atomos-hardware", version = "0.1.0" }
 atomos-https = { path = "crates/atomos-https", version = "0.1.0" }

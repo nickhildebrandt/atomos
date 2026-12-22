@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<image xmlns:atomos="https://atomos.ts13.de/ns/openraster" version="0.0.6" w="64" h="48" xres="300" yres="300">
+  <stack>
+    <layer name="Caption" opacity="1" visibility="visible" composite-op="svg:src-over" selected="true" x="4" y="6" src="data/1.png" atomos:rendered-sha256="1d6d97e965cfc54e55a36f86193fda7c3803c36dc44c3f854fc6e0f9ccb814e1" atomos:drawing="data/1.svg"/>
+    <stack name="Caf&#233; group" opacity="0.75" visibility="visible" composite-op="svg:src-over" isolation="isolate">
+      <layer name="Photo" opacity="0.5" visibility="visible" composite-op="svg:multiply" x="0" y="0" src="data/2.png" atomos:rendered-sha256="c01d357ced1731228ff0c3ede89c7b19db0dd80ec036bfa46cd8215da6c0d5d4" atomos:original="data/2.original.jpg" atomos:mask="data/2.mask.png" atomos:exposure="0.7" atomos:temperature="5600"/>
+      <layer name="Hidden" opacity="1" visibility="hidden" composite-op="svg:src-over" x="-4" y="40" src="data/3.png"/>
+    </stack>
+    <layer name="Background" opacity="1" visibility="visible" composite-op="svg:src-over" edit-locked="true" x="0" y="0" src="data/4.png"/>
+  </stack>
+</image>

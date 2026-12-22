@@ -311,7 +311,7 @@ impl Put {
             name: &self.name,
             kind: self.kind,
             mode: self.mode,
-            mtime: self.mtime,
+            mtime: Some(self.mtime),
             civil: self.civil,
             method: self.method,
             level: self.level,
@@ -637,6 +637,99 @@ fn an_entry_past_four_gibibytes_is_written_read_and_copied_in_zip64() {
         again.entries[2].contents(&mut copied).expect("its data"),
         b"after"
     );
+}
+
+#[test]
+fn an_entry_written_without_a_time_has_no_extra_field_and_its_data_at_thirty_eight() {
+    let mut writer = Writer::new(Cursor::new(Vec::new())).expect("a writer");
+    let mimetype = Header {
+        method: Method::Stored,
+        mtime: None,
+        ..Header::file("mimetype")
+    };
+    writer
+        .put(&mimetype, &mut &b"image/openraster"[..], 16)
+        .expect("written");
+    let bytes = writer.finish().expect("finished").into_inner();
+    // shared-mime-info's magic for OpenRaster and EPUB: the name at 30,
+    // the data at 38 -- an extra field of length 0 between them.
+    assert_eq!(&bytes[26..30], &[8, 0, 0, 0]);
+    assert_eq!(&bytes[30..38], b"mimetype");
+    assert_eq!(&bytes[38..54], b"image/openraster");
+    let entry = &listed(&bytes).entries[0];
+    assert_eq!(entry.mtime, None);
+    assert_eq!(entry.dos, (0x21, 0));
+}
+
+#[test]
+fn a_stored_entry_is_borrowed_from_the_archive_and_held_to_its_sum() {
+    let mut writer = Writer::new(Cursor::new(Vec::new())).expect("a writer");
+    let stored = Header {
+        method: Method::Stored,
+        ..Header::file("stored")
+    };
+    writer
+        .put(&stored, &mut &b"stored bytes"[..], 12)
+        .expect("written");
+    writer
+        .put(
+            &Header::file("deflated"),
+            &mut &lines()[..],
+            lines().len() as u64,
+        )
+        .expect("written");
+    let bytes = writer.finish().expect("finished").into_inner();
+    let archive = listed(&bytes);
+    let borrowed = archive.entries[0].bytes(&bytes).expect("its bytes");
+    assert!(matches!(
+        borrowed,
+        std::borrow::Cow::Borrowed(b"stored bytes")
+    ));
+    let owned = archive.entries[1].bytes(&bytes).expect("its bytes");
+    assert!(matches!(&owned, std::borrow::Cow::Owned(data) if *data == lines()));
+    // Beyond the bytes handed in, and summing to another CRC-32.
+    let short = archive.entries[0].bytes(&bytes[..40]).expect_err("short");
+    assert!(
+        matches!(short, Error::Short("entry")),
+        "{}",
+        atomos_error::said(&short)
+    );
+    let at = usize::try_from(archive.entries[0].at).expect("an offset");
+    let changed = patched(&bytes, at, b"S");
+    let error = archive.entries[0].bytes(&changed).expect_err("changed");
+    assert_eq!(
+        error.to_string(),
+        "the ZIP archive's entry `stored` is not the CRC-32 its directory names"
+    );
+    // Entries made, not read, that say they store another size than they
+    // do: refused as their data is refused when read, by the one check.
+    for (change, why) in [
+        (1, "ends before the size its directory names"),
+        (-1, "goes on past the size its directory names"),
+    ] {
+        let mut made = archive.entries[0].clone();
+        made.size = made.size.checked_add_signed(change).expect("a size");
+        let held = made.bytes(&bytes).expect_err("held");
+        assert_eq!(
+            held.to_string(),
+            format!("the ZIP archive's entry `stored` {why}")
+        );
+        let read = made.contents(&mut Cursor::new(&bytes)).expect_err("held");
+        assert_eq!(held.to_string(), read.to_string());
+    }
+    let changed_read = archive.entries[0]
+        .contents(&mut Cursor::new(&changed))
+        .expect_err("changed");
+    assert_eq!(error.to_string(), changed_read.to_string());
+    // A deflated entry is read as `contents` reads it: cut short, its
+    // inflation runs out of bytes to read.
+    let cut = archive.entries[1].bytes(&bytes[..60]).expect_err("cut");
+    assert!(
+        matches!(cut, Error::Read(_)),
+        "{}",
+        atomos_error::said(&cut)
+    );
+    assert_eq!(cut.to_string(), "the ZIP archive could not be read");
 }
 
 #[test]

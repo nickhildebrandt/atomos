@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<r xmlns="urn:atomos:fuzz" xmlns:o="urn:other" o:a="x&amp;y&#65;" b="1">
+  <e>t&lt;e&gt;xt<![CDATA[<c>]]></e><o:e xml:space="preserve"/><!-- c --><?p d?>
+</r>
