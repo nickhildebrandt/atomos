@@ -5,7 +5,7 @@
 
 use proc_macro2::{Span, TokenStream, TokenTree};
 
-use crate::Finding;
+use crate::{Finding, Tree};
 
 /// The deepest the groups of a file a rule reads nest: `(`, `[` and `{`.
 pub const DEEPEST: usize = 64;
@@ -69,6 +69,28 @@ pub(crate) fn is_rust(path: &str) -> bool {
 /// Whether `token` is the punctuation `character`.
 pub(crate) fn is_punct(token: Option<&TokenTree>, character: char) -> bool {
     matches!(token, Some(TokenTree::Punct(punct)) if punct.as_char() == character)
+}
+
+/// Every file of `tree` under `places` that `reads` takes as Rust, read,
+/// in the order of their paths: each a syntax tree, or a finding of `rule`
+/// in `found` where it is no Rust the rule can read ([`read`]).
+pub(crate) fn parsed<'t>(
+    tree: &'t Tree,
+    places: &'t [&'t str],
+    reads: fn(&Tree, &str) -> bool,
+    rule: &'static str,
+    found: &mut Vec<Finding>,
+) -> Vec<(&'t str, syn::File)> {
+    tree.under(places)
+        .filter(|(path, _)| reads(tree, path))
+        .filter_map(|(path, bytes)| match read(path, bytes, rule) {
+            Ok(file) => Some((path, file)),
+            Err(unread) => {
+                found.push(unread);
+                None
+            }
+        })
+        .collect()
 }
 
 /// The file at `path`, read: its syntax tree, or the finding that it is no

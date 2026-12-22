@@ -341,6 +341,15 @@ been judged then.
   fail but by the owner's grant, a settled question naming the list. Their
   cases are pairs of trees, each breaker with what its finding says, held
   by the same registry test.
+- **A rule says what the thing is.** Beside §15.15's, the conformance
+  rules of stage 1 compute the form a file must have and compare (decision
+  0286): `C-FORM-1` a member manifest's keys in the Rust Style Guide's
+  order, `C-FORM-2` a crate root's attributes, `C-ERROR-1` a `Result` of
+  both parameters in every signature, `C-UNSAFE-2` every `SAFETY:`
+  comment's preconditions defined and each held by a running test that
+  says `Verifies:` its id, or a row of `ci/unpinned-preconditions.tsv`.
+  A finding names the form the rule computed. Each Rust file a rule reads
+  is parsed once for all of them, so a file none can read is one finding.
 - **Every parser is fuzzed.** The history, the tool list, git's answers,
   the rules' reading of Rust and of the lists of `ci/`, the command lines, a
   fold's sides and locks, and a bless's list each have a fuzz target; so do
