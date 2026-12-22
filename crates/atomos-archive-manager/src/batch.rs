@@ -14,7 +14,7 @@ use std::path::{Path, PathBuf};
 use adw::prelude::*;
 use atomos_archive_manager_model::format;
 use atomos_archive_manager_model::path::EntryPath;
-use atomos_archive_manager_model::reading;
+use atomos_archive_manager_model::reading::{self, Reader};
 use atomos_desktop_kit::operations::Scope;
 
 use crate::extract_dialog::{ExtractChoice, ExtractDialog, Selection};
@@ -75,15 +75,17 @@ pub fn from_options(options: &glib::VariantDict) -> Option<Batch> {
     asked.then_some(batch)
 }
 
-/// Runs `batch` on `paths` in a new window, which closes when it is done;
-/// with no paths, the window is shown as it is, as upstream.
+/// Runs `batch` on `paths` in a new window, which reads archives by
+/// `reader` and closes when it is done; with no paths, the window is shown
+/// as it is, as upstream.
 pub fn run(
     application: &adw::Application,
     settings: &gio::Settings,
+    reader: &Reader,
     batch: &Batch,
     paths: &[PathBuf],
 ) {
-    let window = Window::new(application, settings);
+    let window = Window::new(application, settings, reader);
     window.present();
     if paths.is_empty() {
         return;
