@@ -1,0 +1,9 @@
+#[link(name = "ssl")]
+#[link(name = "crypto")]
+// SAFETY: OS-1. Declaring a foreign function is unsafe because the compiler
+// cannot check it against the library; these declarations are bindgen's
+// translation of OpenSSL 3.5's own headers, which libssl.so.3 and
+// libcrypto.so.3 of 3.5 and newer are built from and keep compatible
+// (OpenSSL's ABI promise within a major version), and the version is held
+// at load and at `init` (`raw::VERSION_GATE`, `raw::init`). Each call made
+// through them is an `unsafe` block of its own, with its own comment.

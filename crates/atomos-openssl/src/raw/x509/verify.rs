@@ -1,0 +1,165 @@
+// SPDX-License-Identifier: Apache-2.0
+//
+// From rust-openssl 0.10.83 (the `openssl` crate) by Steven Fackler and the
+// rust-openssl contributors, under the Apache License 2.0; the notice is in
+// this crate's ATTRIBUTION.md; changed for atomos as that file records.
+
+//! The parameters of a certificate's verification: the name or address
+//! the peer's certificate must carry, how a wildcard in it may match, and
+//! the time the chain is verified at.
+
+use std::fmt;
+use std::net::IpAddr;
+
+use bitflags::bitflags;
+use libc::{c_int, c_uint, time_t};
+
+use crate::error::ErrorStack;
+use crate::raw::foreign::{ForeignTypeRef, foreign_type_and_impl_send_sync};
+use crate::raw::sys as ffi;
+use crate::{cvt, cvt_p};
+
+bitflags! {
+    /// How a host name is matched against a certificate's names
+    /// (`X509_VERIFY_PARAM_set_hostflags`).
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+    #[repr(transparent)]
+    pub struct X509CheckFlags: c_uint {
+        /// A wildcard matches a whole label only: `*.example.org`, never
+        /// `w*.example.org`.
+        const NO_PARTIAL_WILDCARDS = ffi::X509_CHECK_FLAG_NO_PARTIAL_WILDCARDS.cast_unsigned();
+    }
+}
+
+foreign_type_and_impl_send_sync! {
+    type CType = ffi::X509_VERIFY_PARAM;
+    fn drop = ffi::X509_VERIFY_PARAM_free;
+
+    /// The parameters of a verification, owned: a store takes a copy of
+    /// them ([`X509StoreBuilderRef::set_param`](crate::x509::store::X509StoreBuilderRef::set_param)).
+    pub struct X509VerifyParam;
+    /// Borrowed parameters of a verification: ours, or a TLS connection's.
+    pub struct X509VerifyParamRef;
+}
+
+impl X509VerifyParam {
+    /// Parameters that ask for nothing beyond the chain itself
+    /// (`X509_VERIFY_PARAM_new`).
+    ///
+    /// # Errors
+    ///
+    /// OpenSSL's error where it cannot allocate them.
+    pub fn new() -> Result<X509VerifyParam, ErrorStack> {
+        ffi::init();
+        // SAFETY: OS-2, OS-4: OpenSSL is initialised; the parameters are
+        // checked for null before they are owned.
+        let parameters = cvt_p(unsafe { ffi::X509_VERIFY_PARAM_new() })?;
+        Ok(X509VerifyParam(parameters))
+    }
+}
+
+impl fmt::Debug for X509VerifyParamRef {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("X509VerifyParam").finish_non_exhaustive()
+    }
+}
+
+impl fmt::Debug for X509VerifyParam {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        fmt::Debug::fmt(&**self, f)
+    }
+}
+
+impl X509VerifyParamRef {
+    /// How the host name is matched (`X509_VERIFY_PARAM_set_hostflags`).
+    pub fn set_hostflags(&mut self, hostflags: X509CheckFlags) {
+        // SAFETY: OS-3: the parameters are ours through `&mut`.
+        unsafe { ffi::X509_VERIFY_PARAM_set_hostflags(self.as_ptr(), hostflags.bits()) }
+    }
+
+    /// The DNS name the certificate must carry; the empty name asks for
+    /// none (`X509_VERIFY_PARAM_set1_host`).
+    ///
+    /// # Errors
+    ///
+    /// OpenSSL's error where `host` holds a NUL, or it cannot copy it.
+    pub fn set_host(&mut self, host: &str) -> Result<(), ErrorStack> {
+        // A length of 0 makes OpenSSL measure the name with `strlen`: the
+        // empty name is handed over as a string of its NUL alone.
+        let name = if host.is_empty() { "\0" } else { host };
+        // SAFETY: OS-3, OS-6: the parameters are ours through `&mut`; `name`
+        // holds at least `host.len()` bytes, which OpenSSL copies, and for
+        // the empty name the NUL `strlen` stops at.
+        cvt(unsafe {
+            ffi::X509_VERIFY_PARAM_set1_host(self.as_ptr(), name.as_ptr().cast(), host.len())
+        })?;
+        Ok(())
+    }
+
+    /// The IPv4 or IPv6 address the certificate must carry
+    /// (`X509_VERIFY_PARAM_set1_ip`).
+    ///
+    /// # Errors
+    ///
+    /// OpenSSL's error where it cannot copy the address.
+    pub fn set_ip(&mut self, ip: IpAddr) -> Result<(), ErrorStack> {
+        let octets = match ip {
+            IpAddr::V4(address) => address.octets().to_vec(),
+            IpAddr::V6(address) => address.octets().to_vec(),
+        };
+        // SAFETY: OS-3, OS-6: the parameters are ours through `&mut`;
+        // `octets` is the address's 4 or 16 bytes, which OpenSSL copies.
+        cvt(unsafe {
+            ffi::X509_VERIFY_PARAM_set1_ip(self.as_ptr(), octets.as_ptr(), octets.len())
+        })?;
+        Ok(())
+    }
+
+    /// The security level a chain is held to outside TLS, as OpenSSL's
+    /// security levels count it (`X509_VERIFY_PARAM_set_auth_level`): from
+    /// 1, no signature over SHA-1 or MD5; from 2, no key weaker than 112
+    /// bits (RSA of 2048 bits). Where none is set, a chain is held to none.
+    pub fn set_auth_level(&mut self, level: c_int) {
+        // SAFETY: OS-3: the parameters are ours through `&mut`.
+        unsafe { ffi::X509_VERIFY_PARAM_set_auth_level(self.as_ptr(), level) }
+    }
+
+    /// The time the chain is verified at, in seconds after the Unix epoch,
+    /// in place of the present (`X509_VERIFY_PARAM_set_time`).
+    pub fn set_time(&mut self, time: time_t) {
+        // SAFETY: OS-3: the parameters are ours through `&mut`.
+        unsafe { ffi::X509_VERIFY_PARAM_set_time(self.as_ptr(), time) }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::net::IpAddr;
+
+    use super::{X509CheckFlags, X509VerifyParam};
+
+    #[test]
+    fn parameters_take_a_host_an_address_a_time_a_level_and_flags() {
+        let mut parameters = X509VerifyParam::new().expect("parameters");
+        parameters.set_host("example.org").expect("a host");
+        parameters.set_host("").expect("no host");
+        parameters
+            .set_ip("192.0.2.1".parse::<IpAddr>().expect("an IPv4 address"))
+            .expect("an IPv4 address");
+        parameters
+            .set_ip("2001:db8::1".parse::<IpAddr>().expect("an IPv6 address"))
+            .expect("an IPv6 address");
+        parameters.set_hostflags(X509CheckFlags::NO_PARTIAL_WILDCARDS);
+        parameters.set_time(0);
+        parameters.set_auth_level(2);
+        assert_eq!(format!("{parameters:?}"), "X509VerifyParam { .. }");
+    }
+
+    /// Pins OS-6 for `X509_VERIFY_PARAM_set1_host`: a name with a NUL inside
+    /// is refused, never cut at the NUL.
+    #[test]
+    fn a_host_with_a_nul_inside_is_refused() {
+        let mut parameters = X509VerifyParam::new().expect("parameters");
+        assert!(parameters.set_host("example.org\0evil.example").is_err());
+    }
+}

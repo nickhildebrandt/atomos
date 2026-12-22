@@ -1000,11 +1000,11 @@ pub(crate) fn enrolled_firmware(keys: &Path, workspace: &Path) -> Firmware {
 /// The db certificate in `keys` -- [`signing_keys`]'s -- in DER, as the
 /// firmware's store enrols it.
 pub(crate) fn db_certificate(keys: &Path) -> Vec<u8> {
-    openssl::x509::X509::from_pem(
+    atomos_cryptography::certificate::Certificate::read_pem(
         &std::fs::read(keys.join("secure-boot-db.crt")).expect("the db certificate"),
     )
     .expect("a certificate in PEM")
-    .to_der()
+    .der()
     .expect("DER")
 }
 

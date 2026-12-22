@@ -101,8 +101,8 @@ impl Key {
         // 9580, 5.5.4.2): a name, not a signature. What atomos trusts a key
         // by is SHA-256 of the same bytes, which no collision reaches (the
         // cryptography standard of 2026-12-13).
-        let fingerprint = openssl::sha::sha1(&framed);
-        let pin = openssl::sha::sha256(&framed);
+        let fingerprint = atomos_cryptography::digest::sha1_fingerprint(&framed);
+        let pin = atomos_cryptography::digest::sha256(&framed);
         Ok(Self {
             created,
             public,

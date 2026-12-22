@@ -17,8 +17,9 @@
 //! What is decided here:
 //!
 //! - **ECDSA over P-384 with SHA-384** (Q-202), which every TLS client
-//!   verifies; an Ed25519 certificate is one browsers do not. Made by OpenSSL,
-//!   the one cryptography library (decision 0040).
+//!   verifies; an Ed25519 certificate is one browsers do not. Issued by
+//!   `atomos-cryptography`'s one way of making a certificate (decision 0074),
+//!   OpenSSL's beneath it (decision 0040).
 //! - **The instance's domain, and nothing else** (name constraints): the root
 //!   and the servers' intermediate may vouch for names under it alone, so that
 //!   trusting the root is trusting it for this instance's names, and a key
@@ -30,19 +31,10 @@
 
 use std::time::SystemTime;
 
+use atomos_cryptography::Refused;
+use atomos_cryptography::certificate::{self, Certificate, Issuer, Request, Role, Serial};
+use atomos_cryptography::key::{Kind, PrivateKey};
 use atomos_secret::{SecretBox, SecretString};
-use openssl::asn1::{Asn1Integer, Asn1Object, Asn1OctetString, Asn1Time};
-use openssl::bn::{BigNum, MsbOption};
-use openssl::ec::{EcGroup, EcKey};
-use openssl::error::ErrorStack;
-use openssl::hash::MessageDigest;
-use openssl::nid::Nid;
-use openssl::pkey::{PKey, Private};
-use openssl::x509::extension::{
-    AuthorityKeyIdentifier, BasicConstraints, ExtendedKeyUsage, KeyUsage, SubjectAlternativeName,
-    SubjectKeyIdentifier,
-};
-use openssl::x509::{X509, X509Builder, X509Extension, X509NameBuilder};
 
 /// The vault entry the root is: its domain, its certificate and its key.
 pub const ENTRY: &str = "ca_root";
@@ -87,8 +79,8 @@ pub struct Error {
 /// The root: the domain it vouches for, its certificate and its key.
 pub struct Root {
     domain: String,
-    certificate: X509,
-    key: PKey<Private>,
+    certificate: Certificate,
+    key: PrivateKey,
 }
 
 impl std::fmt::Debug for Root {
@@ -200,37 +192,30 @@ impl Issued {
                 why: "it names no server".to_owned(),
             });
         };
-        let issuer = X509::from_pem(self.certificate.as_bytes()).map_err(failed(reading))?;
-        let issuing = PKey::private_key_from_pem(self.key.expose_secret().as_bytes())
+        let issuer = Certificate::read_pem(self.certificate.as_bytes()).map_err(failed(reading))?;
+        let issuing = PrivateKey::read_pem(self.key.expose_secret().as_bytes())
             .map_err(failed(reading_key))?;
         let from = seconds(now)? - SKEW;
         let key = key()?;
-        let certificate = signed(
-            first,
-            (from, self.ends),
-            &key,
-            Some((&issuer, &issuing)),
-            Usage::Leaf,
-            |builder| {
-                builder.append_extension(BasicConstraints::new().critical().build()?)?;
-                builder.append_extension(purpose.extended()?)?;
-                let mut alternative = SubjectAlternativeName::new();
-                for name in names {
-                    alternative.dns(name);
-                }
-                let alternative =
-                    alternative.build(&builder.x509v3_context(Some(&issuer), None))?;
-                builder.append_extension(alternative)
-            },
-        )
-        .map_err(failed(doing))?;
+        let request = Request {
+            subject: first,
+            serial: Serial::Random,
+            from,
+            until: self.ends,
+            role: Role::Leaf,
+            purpose: Some(purpose.extended()),
+            names,
+            permitted: None,
+        };
+        let certificate =
+            issued(&request, &key, Issuer::Authority(&issuer, &issuing)).map_err(failed(doing))?;
         Ok(Self {
             certificate: format!(
                 "{}{}",
-                pem(&certificate).map_err(failed("writing a certificate"))?,
+                certificate.pem().map_err(failed("writing a certificate"))?,
                 self.certificate
             ),
-            key: secret_pem(&key, "writing a certificate's key")?,
+            key: key.pem().map_err(failed("writing a certificate's key"))?,
             begins: from,
             ends: self.ends,
         })
@@ -284,35 +269,13 @@ impl Purpose {
     }
 
     /// The extended key usage it is.
-    fn extended(self) -> Result<X509Extension, ErrorStack> {
-        let mut usage = ExtendedKeyUsage::new();
-        if matches!(self, Self::Serving | Self::Peering) {
-            usage.server_auth();
+    fn extended(self) -> certificate::Purpose {
+        match self {
+            Self::Serving => certificate::Purpose::Server,
+            Self::Peering => certificate::Purpose::ServerAndClient,
+            Self::Client => certificate::Purpose::Client,
         }
-        if matches!(self, Self::Peering | Self::Client) {
-            usage.client_auth();
-        }
-        usage.build()
     }
-}
-
-/// `key`, as PKCS #8 in PEM, held as a secret.
-fn secret_pem(key: &PKey<Private>, what: &'static str) -> Result<SecretString, Error> {
-    let written = key.private_key_to_pem_pkcs8().map_err(failed(what))?;
-    String::from_utf8(written)
-        .map(SecretString::from)
-        .map_err(|_| Error {
-            what,
-            why: "it is not text".to_owned(),
-        })
-}
-
-/// What a certificate's key may be used for: signing certificates, or
-/// proving a handshake -- a server's, a client's, or both.
-#[derive(Clone, Copy)]
-enum Usage {
-    Authority,
-    Leaf,
 }
 
 impl Root {
@@ -327,19 +290,18 @@ impl Root {
     pub fn made(instance: &str, domain: &str, now: SystemTime) -> Result<Self, Error> {
         let from = seconds(now)? - SKEW;
         let key = key()?;
-        let certificate = signed(
-            &format!("atomos {instance} root"),
-            (from, from + ROOT_DAYS * DAY),
-            &key,
-            None,
-            Usage::Authority,
-            |builder| {
-                within(builder, domain)?;
-                builder
-                    .append_extension(BasicConstraints::new().critical().ca().pathlen(1).build()?)
-            },
-        )
-        .map_err(failed("signing the root"))?;
+        let request = Request {
+            subject: &format!("atomos {instance} root"),
+            serial: Serial::Random,
+            from,
+            until: from + ROOT_DAYS * DAY,
+            role: Role::Authority { path_length: 1 },
+            purpose: None,
+            names: &[],
+            permitted: Some(domain),
+        };
+        let certificate =
+            issued(&request, &key, Issuer::Itself(&key)).map_err(failed("signing the root"))?;
         Ok(Self {
             domain: domain.to_owned(),
             certificate,
@@ -367,13 +329,9 @@ impl Root {
             .filter(|domain| !domain.is_empty())
             .ok_or_else(|| unreadable("its first line names no domain"))?;
         let certificate =
-            X509::from_pem(entry).map_err(failed("reading the root's certificate"))?;
-        let key = PKey::private_key_from_pem(entry).map_err(failed("reading the root's key"))?;
-        let ours = certificate
-            .public_key()
-            .map(|public| public.public_eq(&key))
-            .map_err(failed("reading the root's public key"))?;
-        if !ours {
+            Certificate::read_pem(entry).map_err(failed("reading the root's certificate"))?;
+        let key = PrivateKey::read_pem(entry).map_err(failed("reading the root's key"))?;
+        if !certificate.certifies(&key) {
             return Err(unreadable("its key is not its certificate's"));
         }
         Ok(Self {
@@ -392,12 +350,8 @@ impl Root {
     pub fn entry(&self) -> Result<SecretBox<Vec<u8>>, Error> {
         let mut out = format!("domain {}\n", self.domain).into_bytes();
         out.extend(self.certificate()?.into_bytes());
-        let key = SecretBox::new(Box::new(
-            self.key
-                .private_key_to_pem_pkcs8()
-                .map_err(failed("writing the root's key"))?,
-        ));
-        out.extend_from_slice(key.expose_secret());
+        let key = self.key.pem().map_err(failed("writing the root's key"))?;
+        out.extend_from_slice(key.expose_secret().as_bytes());
         Ok(SecretBox::new(Box::new(out)))
     }
 
@@ -413,7 +367,9 @@ impl Root {
     ///
     /// [`Error`] where OpenSSL cannot write it.
     pub fn certificate(&self) -> Result<String, Error> {
-        pem(&self.certificate).map_err(failed("writing the root's certificate"))
+        self.certificate
+            .pem()
+            .map_err(failed("writing the root's certificate"))
     }
 
     /// The servers' intermediate, issued now: for names under the domain,
@@ -473,24 +429,27 @@ impl Root {
         let name = self.named();
         let key = key()?;
         let until = (from + lasts).min(ends);
-        let certificate = signed(
-            &format!("{name} {}", purpose.group()),
-            (from, until),
+        let request = Request {
+            subject: &format!("{name} {}", purpose.group()),
+            serial: Serial::Random,
+            from,
+            until,
+            role: Role::Authority { path_length: 0 },
+            purpose: Some(purpose.extended()),
+            names: &[],
+            permitted: Some(&self.domain),
+        };
+        let certificate = issued(
+            &request,
             &key,
-            Some((&self.certificate, &self.key)),
-            Usage::Authority,
-            |builder| {
-                builder.append_extension(
-                    BasicConstraints::new().critical().ca().pathlen(0).build()?,
-                )?;
-                builder.append_extension(purpose.extended()?)?;
-                within(builder, &self.domain)
-            },
+            Issuer::Authority(&self.certificate, &self.key),
         )
         .map_err(failed("signing an intermediate"))?;
         Ok(Issued {
-            certificate: pem(&certificate).map_err(failed("writing an intermediate"))?,
-            key: secret_pem(&key, "writing an intermediate's key")?,
+            certificate: certificate
+                .pem()
+                .map_err(failed("writing an intermediate"))?,
+            key: key.pem().map_err(failed("writing an intermediate's key"))?,
             begins: from,
             ends: until,
         })
@@ -498,13 +457,7 @@ impl Root {
 
     /// The instance's name, as the root's own carries it.
     fn named(&self) -> String {
-        let name = self
-            .certificate
-            .subject_name()
-            .entries_by_nid(Nid::COMMONNAME)
-            .next()
-            .and_then(|entry| entry.data().to_string().ok())
-            .unwrap_or_default();
+        let name = self.certificate.subject_common_name().unwrap_or_default();
         name.strip_suffix(" root").unwrap_or(&name).to_owned()
     }
 
@@ -515,7 +468,9 @@ impl Root {
     ///
     /// [`Error`] where OpenSSL cannot read the certificate's end.
     pub fn ends(&self) -> Result<i64, Error> {
-        ending(&self.certificate).map_err(failed("reading the root's lifetime"))
+        self.certificate
+            .not_after()
+            .map_err(failed("reading the root's lifetime"))
     }
 }
 
@@ -527,24 +482,17 @@ impl Root {
 ///
 /// [`Error`] where `pem` holds no certificate OpenSSL reads.
 pub fn ends_of(pem: &[u8]) -> Result<i64, Error> {
-    let certificate = X509::from_pem(pem).map_err(failed("reading a certificate"))?;
-    ending(&certificate).map_err(failed("reading a certificate's lifetime"))
-}
-
-/// When `certificate` ends, in seconds since 1970.
-fn ending(certificate: &X509) -> Result<i64, ErrorStack> {
-    let difference = Asn1Time::from_unix(0)?.diff(certificate.not_after())?;
-    Ok(i64::from(difference.days) * DAY + i64::from(difference.secs))
+    Certificate::read_pem(pem)
+        .map_err(failed("reading a certificate"))?
+        .not_after()
+        .map_err(failed("reading a certificate's lifetime"))
 }
 
 /// A moment in seconds since 1970 as a certificate's times are written --
 /// `Dec 19 10:00:00 2036 GMT` -- for a person to read.
 #[must_use]
 pub fn written(at: i64) -> String {
-    Asn1Time::from_unix(at).map_or_else(
-        |_| format!("{at} seconds after 1970"),
-        |time| time.to_string(),
-    )
+    certificate::written(at).unwrap_or_else(|_| format!("{at} seconds after 1970"))
 }
 
 /// `now`, in the seconds certificates count in.
@@ -558,111 +506,23 @@ fn seconds(now: SystemTime) -> Result<i64, Error> {
         })
 }
 
-/// A certificate for `name`, valid between the two times, for the public
-/// half of `key`, its key used as `usage` says: signed by `issuer` and its
-/// key, or by `key` itself where there is none. `extended` adds what is
-/// particular to it.
-fn signed(
-    name: &str,
-    (from, until): (i64, i64),
-    key: &PKey<Private>,
-    issuer: Option<(&X509, &PKey<Private>)>,
-    usage: Usage,
-    extended: impl FnOnce(&mut X509Builder) -> Result<(), ErrorStack>,
-) -> Result<X509, ErrorStack> {
-    let mut subject = X509NameBuilder::new()?;
-    subject.append_entry_by_nid(Nid::COMMONNAME, name)?;
-    let subject = subject.build();
-
-    let mut builder = X509Builder::new()?;
-    builder.set_version(2)?;
-    // A serial nobody can guess, positive and below 2^159, as RFC 5280 asks.
-    let mut serial = BigNum::new()?;
-    serial.rand(159, MsbOption::MAYBE_ZERO, false)?;
-    let serial: Asn1Integer = Asn1Integer::from_bn(&serial)?;
-    builder.set_serial_number(&serial)?;
-    builder.set_subject_name(&subject)?;
-    builder
-        .set_issuer_name(issuer.map_or(&subject, |(certificate, _)| certificate.subject_name()))?;
-    builder.set_pubkey(key)?;
-    let (before, after) = (Asn1Time::from_unix(from)?, Asn1Time::from_unix(until)?);
-    builder.set_not_before(&before)?;
-    builder.set_not_after(&after)?;
-    builder.append_extension(match usage {
-        Usage::Authority => KeyUsage::new()
-            .critical()
-            .key_cert_sign()
-            .crl_sign()
-            .build()?,
-        Usage::Leaf => KeyUsage::new().critical().digital_signature().build()?,
-    })?;
-    let identifier = SubjectKeyIdentifier::new().build(
-        &builder.x509v3_context(issuer.map(|(certificate, _)| certificate.as_ref()), None),
-    )?;
-    builder.append_extension(identifier)?;
-    if let Some((certificate, _)) = issuer {
-        let authority = AuthorityKeyIdentifier::new()
-            .keyid(true)
-            .build(&builder.x509v3_context(Some(certificate), None))?;
-        builder.append_extension(authority)?;
-    }
-    extended(&mut builder)?;
-    let signing = issuer.map_or(key, |(_, issuing)| issuing);
-    builder.sign(signing, MessageDigest::sha384())?;
-    Ok(builder.build())
-}
-
-/// Names under `domain`, and no others: the name constraints extension,
-/// critical, permitting the one DNS subtree. Its DER is written here -- a
-/// structure, not cryptography -- since OpenSSL's builders have none for it,
-/// and the build side's DER writer is the build's.
-fn within(builder: &mut X509Builder, domain: &str) -> Result<(), ErrorStack> {
-    // permittedSubtrees [0], one GeneralSubtree, a dNSName [2] IMPLICIT.
-    let name = tagged(0x82, domain.as_bytes());
-    let constraints = tagged(0x30, &tagged(0xa0, &tagged(0x30, &name)));
-    let name: Asn1Object = Asn1Object::from_str("2.5.29.30")?;
-    let value: Asn1OctetString = Asn1OctetString::new_from_bytes(&constraints)?;
-    let extension = X509Extension::new_from_der(&name, true, &value)?;
-    builder.append_extension(extension)
-}
-
-/// A DER value: its tag, its length -- short below 128 bytes, long from there
-/// -- and its contents.
-fn tagged(tag: u8, contents: &[u8]) -> Vec<u8> {
-    let mut out = vec![tag];
-    let length = contents.len();
-    if length < 0x80 {
-        out.push(u8::try_from(length).unwrap_or(0));
-    } else {
-        let bytes: Vec<u8> = length
-            .to_be_bytes()
-            .into_iter()
-            .skip_while(|byte| *byte == 0)
-            .collect();
-        out.push(0x80 | u8::try_from(bytes.len()).unwrap_or(0));
-        out.extend(bytes);
-    }
-    out.extend_from_slice(contents);
-    out
+/// A certificate for the public half of `key`, as `request` says, signed by
+/// `issuer`: ECDSA over P-384 with SHA-384, the issuing key's scheme.
+fn issued(
+    request: &Request<'_>,
+    key: &PrivateKey,
+    issuer: Issuer<'_>,
+) -> Result<Certificate, Refused> {
+    certificate::issue(request, &key.public()?, issuer)
 }
 
 /// A P-384 key from the machine's randomness.
-fn key() -> Result<PKey<Private>, Error> {
-    EcGroup::from_curve_name(Nid::SECP384R1)
-        .and_then(|group| EcKey::generate(&group))
-        .and_then(PKey::from_ec_key)
-        .map_err(failed("making a key"))
+fn key() -> Result<PrivateKey, Error> {
+    PrivateKey::generate(Kind::EcdsaP384).map_err(failed("making a key"))
 }
 
-/// A certificate, in PEM.
-fn pem(certificate: &X509) -> Result<String, ErrorStack> {
-    certificate
-        .to_pem()
-        .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
-}
-
-/// What OpenSSL could not do, while doing `what`.
-fn failed(what: &'static str) -> impl Fn(ErrorStack) -> Error {
+/// What the cryptography could not do, while doing `what`.
+fn failed(what: &'static str) -> impl Fn(Refused) -> Error {
     move |error| Error {
         what,
         why: error.to_string(),

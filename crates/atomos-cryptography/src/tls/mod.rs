@@ -26,10 +26,13 @@
 //!
 //! Moved here from `atomos-https` (decision 0074), call for call: every
 //! handshake offers what it offered. `atomos-https` keeps HTTP. The
-//! checker's own handshake, which offers what the policy refuses, is the
-//! test daemon's alone and is not here.
+//! checker's own handshake, which offers what the policy refuses, is
+//! `tls::audit`, compiled only with the feature `audit`, which the test daemon
+//! alone enables (decision 0074, amended by 0261).
 
 pub mod admission;
+#[cfg(feature = "audit")]
+pub mod audit;
 mod certified;
 mod device;
 pub mod hello;
@@ -43,9 +46,9 @@ use std::io::{Read, Write};
 use std::path::Path;
 
 use atomos_error::said;
-use openssl::ssl::{SslConnector, SslConnectorBuilder, SslMethod, SslStream, SslVersion};
-use openssl::x509::X509;
-use openssl::x509::store::{X509Store, X509StoreBuilder};
+use atomos_openssl::ssl::{SslConnector, SslConnectorBuilder, SslMethod, SslStream, SslVersion};
+use atomos_openssl::x509::X509;
+use atomos_openssl::x509::store::{X509Store, X509StoreBuilder};
 
 use crate::policy::{self, TlsVersion};
 
@@ -228,7 +231,7 @@ impl Client {
                 .context()
                 .cert_store()
                 .all_certificates()
-                .is_empty()
+                .map_or(true, |all| all.is_empty())
         {
             return Err(Error::Untrusted(trust::Error::Unread {
                 store,
@@ -290,17 +293,6 @@ impl Client {
                 why: unmet(error),
             })
     }
-
-    /// How many roots the client holds whole -- a directory's are looked up
-    /// when needed, and are not among them.
-    #[cfg(test)]
-    fn held(&self) -> usize {
-        self.connector
-            .context()
-            .cert_store()
-            .all_certificates()
-            .len()
-    }
 }
 
 /// OpenSSL's client, TLS 1.2 at the least with [`TLS12_SUITES`], the key
@@ -342,7 +334,7 @@ fn roots(pem: &[u8]) -> Result<X509Store, Error> {
 }
 
 /// What OpenSSL said where it would not make or configure a client.
-fn unmade(why: openssl::error::ErrorStack) -> Error {
+fn unmade(why: atomos_openssl::error::ErrorStack) -> Error {
     Error::Unmade { why: why.into() }
 }
 
@@ -371,14 +363,14 @@ fn loaded(builder: &mut SslConnectorBuilder, store: &trust::Store) -> Result<(),
 
 /// Why a handshake did not come to a connection: the certificate's verdict
 /// where that refused it, else OpenSSL's.
-fn unmet<S>(error: openssl::ssl::HandshakeError<S>) -> String {
-    use openssl::ssl::HandshakeError;
-    use openssl::x509::X509VerifyResult;
+fn unmet<S>(error: atomos_openssl::ssl::Unfinished<S>) -> String {
+    use atomos_openssl::ssl::Unfinished;
+    use atomos_openssl::x509::X509VerifyResult;
     match error {
-        HandshakeError::SetupFailure(stack) => stack.to_string(),
-        HandshakeError::Failure(midway) | HandshakeError::WouldBlock(midway) => {
+        Unfinished::SetupFailure(stack) => stack.to_string(),
+        Unfinished::Failure(midway) | Unfinished::WouldBlock(midway) => {
             match midway.ssl().verify_result() {
-                X509VerifyResult::OK => midway.error().to_string(),
+                X509VerifyResult::OK => said(midway.error()),
                 verdict => format!("certificate verify failed: {}", verdict.error_string()),
             }
         }
@@ -446,6 +438,18 @@ pub(crate) mod tests {
     use atomos_testkit::timeout::Timeout;
 
     use super::{Client, Error, Uninterrupted, trust};
+
+    /// How many roots `client` holds whole -- a directory's are looked up
+    /// when needed, and are not among them.
+    fn held(client: &Client) -> usize {
+        client
+            .connector
+            .context()
+            .cert_store()
+            .all_certificates()
+            .expect("the store's certificates")
+            .len()
+    }
 
     // A TLS server for a test to ask, from OpenSSL's own command: a root and
     // a server certificate it signs, made by `openssl req` and `openssl
@@ -853,14 +857,14 @@ pub(crate) mod tests {
         let temporary = directory("only");
         let mut store = rooted(temporary.path());
         let client = Client::trusting(|| Ok(store.clone()), None).expect("a client");
-        assert_eq!(client.held(), 1);
+        assert_eq!(held(&client), 1);
         // A directory beside it is looked in, not read.
         store.directories.push(trust::Place {
             path: temporary.path().to_path_buf(),
             named_by: None,
         });
         let client = Client::trusting(|| Ok(store), None).expect("a client");
-        assert_eq!(client.held(), 1);
+        assert_eq!(held(&client), 1);
     }
 
     #[test]
@@ -988,7 +992,7 @@ pub(crate) mod tests {
             let pem = std::fs::read_to_string(&bundle.path).expect("the bundle");
             let client = Client::machine().expect("a client");
             assert_eq!(
-                client.held(),
+                held(&client),
                 pem.matches("-----BEGIN CERTIFICATE-----").count()
             );
             return;
@@ -1007,7 +1011,7 @@ pub(crate) mod tests {
         // it certifies answered.
         if let Some(port) = std::env::var_os(AGAIN) {
             let client = Client::machine().expect("a client");
-            assert_eq!(client.held(), 1);
+            assert_eq!(held(&client), 1);
             let port = port.to_string_lossy().parse().expect("a port");
             assert!(answered(None, "registry.test", port).is_ok());
             return;

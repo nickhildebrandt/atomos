@@ -1,0 +1,647 @@
+// SPDX-License-Identifier: Apache-2.0
+//
+// From rust-openssl 0.10.83 (the `openssl` crate) by Steven Fackler and the
+// rust-openssl contributors, under the Apache License 2.0; the notice is in
+// this crate's ATTRIBUTION.md; changed for atomos as that file records.
+
+//! The symmetric cipher context (`EVP_CIPHER_CTX`): a cipher, its key and
+//! IV, and the state of one encryption or decryption through it.
+//!
+//! Every buffer OpenSSL writes is checked against what the cipher may write
+//! before it is handed over, and a refusal is an error, never a panic.
+
+use std::ffi::{c_int, c_uchar, c_ulong};
+use std::{fmt, ptr};
+
+use crate::cipher::CipherRef;
+use crate::error::ErrorStack;
+use crate::raw::foreign::{ForeignType, ForeignTypeRef, foreign_type_and_impl_send_sync};
+use crate::raw::sys as ffi;
+use crate::{cvt, cvt_p};
+
+foreign_type_and_impl_send_sync! {
+    type CType = ffi::EVP_CIPHER_CTX;
+    fn drop = ffi::EVP_CIPHER_CTX_free;
+
+    /// A symmetric cipher context, freed when it is dropped.
+    pub struct CipherCtx;
+    /// A symmetric cipher context, borrowed.
+    pub struct CipherCtxRef;
+}
+
+impl fmt::Debug for CipherCtx {
+    /// By its name alone: its state is a key's.
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str("CipherCtx")
+    }
+}
+
+impl fmt::Debug for CipherCtxRef {
+    /// By its name alone: its state is a key's.
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str("CipherCtxRef")
+    }
+}
+
+/// The type of `EVP_EncryptInit_ex` and `EVP_DecryptInit_ex`.
+// SAFETY: OS-1: the type their header declares them by; each call through
+// it is an `unsafe` block of its own, with its own comment.
+type Initialise = unsafe extern "C" fn(
+    *mut ffi::EVP_CIPHER_CTX,
+    *const ffi::EVP_CIPHER,
+    *mut ffi::ENGINE,
+    *const c_uchar,
+    *const c_uchar,
+) -> c_int;
+
+/// A length handed to OpenSSL as a C `int`; refused where it does not fit
+/// (OS-6).
+fn c_length(length: usize, what: &'static str) -> Result<c_int, ErrorStack> {
+    c_int::try_from(length).map_err(|_| ErrorStack::internal_error(what))
+}
+
+/// A length OpenSSL answered as a C `int`, never negative; were it, none.
+fn answered(length: c_int) -> usize {
+    usize::try_from(length).unwrap_or(0)
+}
+
+impl CipherCtx {
+    /// A new context, of no cipher yet (`EVP_CIPHER_CTX_new`).
+    ///
+    /// # Errors
+    ///
+    /// Where OpenSSL cannot make the context.
+    pub fn new() -> Result<Self, ErrorStack> {
+        ffi::init();
+        // SAFETY: OS-2: initialised above. OS-4: a null answer is refused by
+        // `cvt_p` before the owner takes the new context.
+        unsafe {
+            let context = cvt_p(ffi::EVP_CIPHER_CTX_new())?;
+            Ok(CipherCtx::from_ptr(context))
+        }
+    }
+}
+
+impl CipherCtxRef {
+    /// Readies the context to encrypt (`EVP_EncryptInit_ex`): with the
+    /// cipher, the key and the IV given, each of which may come in a later
+    /// call (a cipher first, then a key and IV of lengths set between).
+    ///
+    /// # Errors
+    ///
+    /// Where a key or an IV is given before any cipher, either is shorter
+    /// than the cipher's, or OpenSSL refuses.
+    pub fn encrypt_init(
+        &mut self,
+        cipher: Option<&CipherRef>,
+        key: Option<&[u8]>,
+        iv: Option<&[u8]>,
+    ) -> Result<(), ErrorStack> {
+        self.cipher_init(cipher, key, iv, ffi::EVP_EncryptInit_ex)
+    }
+
+    /// Readies the context to decrypt (`EVP_DecryptInit_ex`), as
+    /// [`encrypt_init`](Self::encrypt_init) readies it to encrypt.
+    ///
+    /// # Errors
+    ///
+    /// As [`encrypt_init`](Self::encrypt_init)'s.
+    pub fn decrypt_init(
+        &mut self,
+        cipher: Option<&CipherRef>,
+        key: Option<&[u8]>,
+        iv: Option<&[u8]>,
+    ) -> Result<(), ErrorStack> {
+        self.cipher_init(cipher, key, iv, ffi::EVP_DecryptInit_ex)
+    }
+
+    /// The two of them, by their function.
+    fn cipher_init(
+        &mut self,
+        cipher: Option<&CipherRef>,
+        key: Option<&[u8]>,
+        iv: Option<&[u8]>,
+        initialise: Initialise,
+    ) -> Result<(), ErrorStack> {
+        if key.is_some() || iv.is_some() {
+            // The lengths OpenSSL reads the key and the IV by: the new
+            // cipher's, or the context's own.
+            let (key_length, iv_length) = match cipher {
+                Some(cipher) => (cipher.key_length(), cipher.iv_length()),
+                None => (self.key_length()?, self.iv_length()?),
+            };
+            if key.is_some_and(|key| key.len() < key_length) {
+                return Err(ErrorStack::internal_error(
+                    "a key shorter than the cipher's",
+                ));
+            }
+            if iv.is_some_and(|iv| iv.len() < iv_length) {
+                return Err(ErrorStack::internal_error(
+                    "an IV shorter than the cipher's",
+                ));
+            }
+        }
+        // SAFETY: OS-3: the context is borrowed mutably, and the cipher,
+        // where given, is live, for the call. OS-6: OpenSSL reads the key
+        // and the IV, where given, as the cipher's lengths, which they hold
+        // (checked above); null leaves each as it is. No engine (null).
+        unsafe {
+            cvt(initialise(
+                self.as_ptr(),
+                cipher.map_or(ptr::null(), |cipher| cipher.as_ptr().cast_const()),
+                ptr::null_mut(),
+                key.map_or(ptr::null(), <[u8]>::as_ptr),
+                iv.map_or(ptr::null(), <[u8]>::as_ptr),
+            ))?;
+        }
+        Ok(())
+    }
+
+    /// The context's cipher; refused where none was set.
+    fn cipher(&self) -> Result<*const ffi::EVP_CIPHER, ErrorStack> {
+        // SAFETY: OS-3: the context is live for the call; OpenSSL answers
+        // its cipher, borrowed, or null where it has none.
+        let cipher = unsafe { ffi::EVP_CIPHER_CTX_get0_cipher(self.as_ptr()) };
+        if cipher.is_null() {
+            return Err(ErrorStack::internal_error(
+                "a cipher context of no cipher yet: give it one first",
+            ));
+        }
+        Ok(cipher)
+    }
+
+    /// The flags of the context's cipher (`EVP_CIPHER_get_flags`).
+    fn flags(&self) -> Result<c_ulong, ErrorStack> {
+        let cipher = self.cipher()?;
+        // SAFETY: OS-3: the cipher is the context's, live while it is.
+        Ok(unsafe { ffi::EVP_CIPHER_flags(cipher) })
+    }
+
+    /// The most bytes the cipher may write for `input` in one update: the
+    /// input and a block, or, for a key wrap, which writes its whole output
+    /// in the one update, the length OpenSSL answers when asked without an
+    /// output (8 bytes more for AES's key wraps).
+    fn output_size(&self, input: &[u8], input_length: c_int) -> Result<usize, ErrorStack> {
+        if self.flags()? & ffi::EVP_CIPH_MODE as c_ulong == ffi::EVP_CIPH_WRAP_MODE as c_ulong {
+            let mut length = 0;
+            // SAFETY: OS-3: the context is live for the call. OS-6: a null
+            // output asks a wrap only for its output's length; the input is
+            // read as `input_length`, its own.
+            unsafe {
+                cvt(ffi::EVP_CipherUpdate(
+                    self.as_ptr(),
+                    ptr::null_mut(),
+                    &raw mut length,
+                    input.as_ptr(),
+                    input_length,
+                ))?;
+            }
+            return Ok(answered(length));
+        }
+        let block_size = self.block_size()?;
+        Ok(input
+            .len()
+            .saturating_add(if block_size == 1 { 0 } else { block_size }))
+    }
+
+    /// The block size of the context's cipher, 1 for a stream cipher
+    /// (`EVP_CIPHER_CTX_get_block_size`).
+    ///
+    /// # Errors
+    ///
+    /// Where the context has no cipher yet.
+    pub fn block_size(&self) -> Result<usize, ErrorStack> {
+        self.cipher()?;
+        // SAFETY: OS-3: the context is live for the call.
+        Ok(answered(unsafe {
+            ffi::EVP_CIPHER_CTX_block_size(self.as_ptr())
+        }))
+    }
+
+    /// The length of the key the context takes
+    /// (`EVP_CIPHER_CTX_get_key_length`).
+    ///
+    /// # Errors
+    ///
+    /// Where the context has no cipher yet.
+    pub fn key_length(&self) -> Result<usize, ErrorStack> {
+        self.cipher()?;
+        // SAFETY: OS-3: the context is live for the call.
+        Ok(answered(unsafe {
+            ffi::EVP_CIPHER_CTX_key_length(self.as_ptr())
+        }))
+    }
+
+    /// The length of the IV the context takes, 0 for none
+    /// (`EVP_CIPHER_CTX_get_iv_length`).
+    ///
+    /// # Errors
+    ///
+    /// Where the context has no cipher yet.
+    pub fn iv_length(&self) -> Result<usize, ErrorStack> {
+        self.cipher()?;
+        // SAFETY: OS-3: the context is live for the call.
+        Ok(answered(unsafe {
+            ffi::EVP_CIPHER_CTX_iv_length(self.as_ptr())
+        }))
+    }
+
+    /// Writes the authentication tag of an AEAD cipher's encryption into
+    /// `tag`, as many bytes as it holds (`EVP_CTRL_AEAD_GET_TAG`); called
+    /// after the encryption was finished.
+    ///
+    /// # Errors
+    ///
+    /// Where the cipher has no tag of that length, or is no AEAD cipher.
+    pub fn tag(&self, tag: &mut [u8]) -> Result<(), ErrorStack> {
+        let length = c_length(tag.len(), "a tag longer than OpenSSL counts in a C int")?;
+        // SAFETY: OS-3: the context is live for the call. OS-6: OpenSSL
+        // writes `length` bytes, the buffer's own, or refuses a length its
+        // cipher has no tag of.
+        unsafe {
+            cvt(ffi::EVP_CIPHER_CTX_ctrl(
+                self.as_ptr(),
+                ffi::EVP_CTRL_GCM_GET_TAG,
+                length,
+                tag.as_mut_ptr().cast(),
+            ))?;
+        }
+        Ok(())
+    }
+
+    /// Sets the authentication tag an AEAD cipher's decryption is checked
+    /// against (`EVP_CTRL_AEAD_SET_TAG`).
+    ///
+    /// # Errors
+    ///
+    /// Where the cipher has no tag of that length, or is no AEAD cipher.
+    pub fn set_tag(&mut self, tag: &[u8]) -> Result<(), ErrorStack> {
+        let length = c_length(tag.len(), "a tag longer than OpenSSL counts in a C int")?;
+        // SAFETY: OS-3: the context is borrowed mutably for the call. OS-6:
+        // OpenSSL copies `length` bytes, the slice's own, and writes none
+        // (the header's pointer is not `const` for the controls that do).
+        unsafe {
+            cvt(ffi::EVP_CIPHER_CTX_ctrl(
+                self.as_ptr(),
+                ffi::EVP_CTRL_GCM_SET_TAG,
+                length,
+                tag.as_ptr().cast_mut().cast(),
+            ))?;
+        }
+        Ok(())
+    }
+
+    /// Runs `input` through the cipher (`EVP_CipherUpdate`), writing into
+    /// `output` and answering how many bytes it wrote; without an output,
+    /// an AEAD cipher takes `input` as additional authenticated data.
+    ///
+    /// # Errors
+    ///
+    /// Where `output` is shorter than the cipher may write for `input` (the
+    /// input and a block), no output is given to a cipher that is no AEAD
+    /// one, the context has no cipher yet, or OpenSSL refuses.
+    pub fn cipher_update(
+        &mut self,
+        input: &[u8],
+        output: Option<&mut [u8]>,
+    ) -> Result<usize, ErrorStack> {
+        let input_length = c_length(
+            input.len(),
+            "an input longer than OpenSSL counts in a C int",
+        )?;
+        match &output {
+            Some(output) => {
+                if output.len() < self.output_size(input, input_length)? {
+                    return Err(ErrorStack::internal_error(
+                        "an output shorter than the cipher may write",
+                    ));
+                }
+            }
+            None => {
+                if self.flags()? & ffi::EVP_CIPH_FLAG_AEAD_CIPHER as c_ulong == 0 {
+                    return Err(ErrorStack::internal_error(
+                        "no output for a cipher that takes no authenticated data",
+                    ));
+                }
+            }
+        }
+        let mut written = 0;
+        // SAFETY: OS-3: the context is borrowed mutably for the call. OS-6:
+        // OpenSSL reads the input as its length, and writes into the output,
+        // where one is given, at most the input and a block, or a wrap's
+        // whole output, which it holds (checked above); without one, the
+        // cipher is an AEAD one (checked above), which takes the input as
+        // authenticated data and writes nothing.
+        unsafe {
+            cvt(ffi::EVP_CipherUpdate(
+                self.as_ptr(),
+                output.map_or(ptr::null_mut(), <[u8]>::as_mut_ptr),
+                &raw mut written,
+                input.as_ptr(),
+                input_length,
+            ))?;
+        }
+        Ok(answered(written))
+    }
+
+    /// [`cipher_update`](Self::cipher_update) into the end of `output`,
+    /// which grows by what the cipher wrote.
+    ///
+    /// # Errors
+    ///
+    /// As [`cipher_update`](Self::cipher_update)'s; `output` is then as it
+    /// was.
+    pub fn cipher_update_vec(
+        &mut self,
+        input: &[u8],
+        output: &mut Vec<u8>,
+    ) -> Result<usize, ErrorStack> {
+        let input_length = c_length(
+            input.len(),
+            "an input longer than OpenSSL counts in a C int",
+        )?;
+        let base = output.len();
+        output.resize(base + self.output_size(input, input_length)?, 0);
+        let updated = self.cipher_update(input, Some(&mut output[base..]));
+        output.truncate(base + updated.as_ref().map_or(0, |&written| written));
+        updated
+    }
+
+    /// Finishes the encryption or decryption (`EVP_CipherFinal`), writing
+    /// what remains -- a padded last block -- into the end of `output`,
+    /// which grows by it; a decryption with an AEAD cipher is checked
+    /// against its tag here.
+    ///
+    /// # Errors
+    ///
+    /// Where the padding or the tag does not check, or the context has no
+    /// cipher yet; `output` is then as it was.
+    pub fn cipher_final_vec(&mut self, output: &mut Vec<u8>) -> Result<usize, ErrorStack> {
+        let block_size = self.block_size()?;
+        let base = output.len();
+        output.resize(base + block_size, 0);
+        let mut written = 0;
+        // SAFETY: OS-3: the context is borrowed mutably for the call. OS-6:
+        // OpenSSL writes at most a block, which the output holds from `base`
+        // (resized above).
+        let finished = unsafe {
+            cvt(ffi::EVP_CipherFinal(
+                self.as_ptr(),
+                output[base..].as_mut_ptr(),
+                &raw mut written,
+            ))
+        };
+        let written = if finished.is_ok() {
+            answered(written).min(block_size)
+        } else {
+            0
+        };
+        output.truncate(base + written);
+        finished.map(|_| written)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::ffi::c_int;
+
+    use super::{CipherCtx, c_length};
+    use crate::cipher::Cipher;
+
+    /// SP 800-38A's F.2.1, CBC-AES128.Encrypt: its key, IV, two blocks of
+    /// plaintext and their ciphertext, in hexadecimal.
+    const CBC: [&str; 4] = [
+        "2b7e151628aed2a6abf7158809cf4f3c",
+        "000102030405060708090a0b0c0d0e0f",
+        "6bc1bee22e409f96e93d7e117393172aae2d8a571e03ac9c9eb76fac45af8e51",
+        "7649abac8119b246cee98e9b12e9197d5086cb9b507219ee95db113a917678b2",
+    ];
+
+    fn bytes(text: &str) -> Vec<u8> {
+        hex::decode(text).expect("hexadecimal")
+    }
+
+    #[test]
+    fn aes_128_cbc_encrypts_sp_800_38a_s_blocks_and_decrypts_them_back() {
+        let cipher = Cipher::fetch(c"AES-128-CBC").expect("AES-128-CBC");
+        let [key, iv, plain, sealed] = CBC.map(bytes);
+        let mut context = CipherCtx::new().expect("a context");
+        context
+            .encrypt_init(Some(&cipher), Some(&key), Some(&iv))
+            .expect("ready to encrypt");
+        let mut out = vec![];
+        assert_eq!(
+            context
+                .cipher_update_vec(&plain, &mut out)
+                .expect("updated"),
+            32
+        );
+        // PKCS#7 padding: two whole blocks gain a third, of padding.
+        assert_eq!(context.cipher_final_vec(&mut out).expect("finished"), 16);
+        assert_eq!(&out[..32], &sealed[..]);
+        context
+            .decrypt_init(Some(&cipher), Some(&key), Some(&iv))
+            .expect("ready to decrypt");
+        let mut opened = vec![];
+        context
+            .cipher_update_vec(&out, &mut opened)
+            .expect("updated");
+        context.cipher_final_vec(&mut opened).expect("finished");
+        assert_eq!(opened, plain);
+        assert_eq!(context.block_size().expect("a block size"), 16);
+    }
+
+    #[test]
+    fn bad_padding_is_refused_and_the_output_left_as_it_was() {
+        let cipher = Cipher::fetch(c"AES-128-CBC").expect("AES-128-CBC");
+        let [key, iv, _, sealed] = CBC.map(bytes);
+        let mut context = CipherCtx::new().expect("a context");
+        context
+            .decrypt_init(Some(&cipher), Some(&key), Some(&iv))
+            .expect("ready to decrypt");
+        let mut opened = vec![];
+        context
+            .cipher_update_vec(&sealed, &mut opened)
+            .expect("updated");
+        let before = opened.clone();
+        assert!(
+            context.cipher_final_vec(&mut opened).is_err(),
+            "no padding at the end"
+        );
+        assert_eq!(opened, before);
+    }
+
+    #[test]
+    fn an_output_shorter_than_the_cipher_may_write_is_refused_before_openssl_writes() {
+        let cipher = Cipher::fetch(c"AES-256-CBC").expect("AES-256-CBC");
+        let mut context = CipherCtx::new().expect("a context");
+        context
+            .encrypt_init(Some(&cipher), Some(&[7; 32]), Some(&[9; 16]))
+            .expect("ready to encrypt");
+        let mut output = [0_u8; 32];
+        let refused = context
+            .cipher_update(&[0; 17], Some(&mut output))
+            .expect_err("refused: 17 bytes and a block need 33");
+        assert!(
+            refused.to_string().contains("an output shorter"),
+            "{}",
+            atomos_error::said(&refused)
+        );
+        assert_eq!(output, [0; 32], "nothing written");
+        assert_eq!(
+            context.cipher_update(&[0; 16], Some(&mut output)).ok(),
+            Some(16)
+        );
+    }
+
+    #[test]
+    fn no_output_is_refused_for_a_cipher_that_takes_no_authenticated_data() {
+        let cipher = Cipher::fetch(c"AES-256-CBC").expect("AES-256-CBC");
+        let mut context = CipherCtx::new().expect("a context");
+        context
+            .encrypt_init(Some(&cipher), Some(&[7; 32]), Some(&[9; 16]))
+            .expect("ready to encrypt");
+        let refused = context.cipher_update(&[0; 32], None).expect_err("refused");
+        assert!(
+            refused.to_string().contains("no output for a cipher"),
+            "{}",
+            atomos_error::said(&refused)
+        );
+    }
+
+    #[test]
+    fn aes_256_gcm_binds_its_authenticated_data_and_tag() {
+        let cipher = Cipher::fetch(c"AES-256-GCM").expect("AES-256-GCM");
+        let (key, nonce) = ([1_u8; 32], [2_u8; 12]);
+        let mut context = CipherCtx::new().expect("a context");
+        context
+            .encrypt_init(Some(&cipher), Some(&key), Some(&nonce))
+            .expect("ready to encrypt");
+        assert_eq!(context.cipher_update(b"bound", None).ok(), Some(5));
+        let mut sealed = vec![];
+        context
+            .cipher_update_vec(b"plain", &mut sealed)
+            .expect("updated");
+        context.cipher_final_vec(&mut sealed).expect("finished");
+        let mut tag = [0_u8; 16];
+        context.tag(&mut tag).expect("the tag");
+        let open = |about: &[u8], tag: &[u8]| {
+            let mut context = CipherCtx::new().expect("a context");
+            context
+                .decrypt_init(Some(&cipher), Some(&key), Some(&nonce))
+                .expect("ready to decrypt");
+            context.set_tag(tag).expect("the tag set");
+            context.cipher_update(about, None).expect("bound");
+            let mut opened = vec![];
+            context
+                .cipher_update_vec(&sealed, &mut opened)
+                .expect("updated");
+            context.cipher_final_vec(&mut opened).map(|_| opened)
+        };
+        assert_eq!(open(b"bound", &tag).expect("opened"), b"plain");
+        assert!(open(b"other", &tag).is_err(), "other authenticated data");
+        let mut changed = tag;
+        changed[0] ^= 1;
+        assert!(open(b"bound", &changed).is_err(), "another tag");
+        assert!(context.tag(&mut [0; 17]).is_err(), "no tag of 17 bytes");
+    }
+
+    #[test]
+    fn a_key_or_iv_shorter_than_the_cipher_s_is_refused() {
+        let cipher = Cipher::fetch(c"AES-256-GCM").expect("AES-256-GCM");
+        let mut context = CipherCtx::new().expect("a context");
+        let refused = context
+            .encrypt_init(Some(&cipher), Some(&[1; 31]), None)
+            .expect_err("a short key refused");
+        assert!(
+            refused.to_string().contains("a key shorter"),
+            "{}",
+            atomos_error::said(&refused)
+        );
+        let refused = context
+            .encrypt_init(Some(&cipher), None, Some(&[1; 11]))
+            .expect_err("a short IV refused");
+        assert!(
+            refused.to_string().contains("an IV shorter"),
+            "{}",
+            atomos_error::said(&refused)
+        );
+        context
+            .encrypt_init(Some(&cipher), None, None)
+            .expect("a cipher");
+        assert!(
+            context.encrypt_init(None, Some(&[1; 31]), None).is_err(),
+            "its own length"
+        );
+    }
+
+    #[test]
+    fn openssl_refuses_to_ready_a_context_given_no_cipher_at_all() {
+        let mut context = CipherCtx::new().expect("a context");
+        let refused = context
+            .encrypt_init(None, None, None)
+            .expect_err("no cipher set");
+        assert_eq!(
+            refused.errors()[0].reason(),
+            Some("no cipher set"),
+            "{}",
+            atomos_error::said(&refused)
+        );
+        assert!(context.decrypt_init(None, None, None).is_err());
+    }
+
+    #[test]
+    fn a_context_of_no_cipher_refuses_what_needs_one() {
+        let mut context = CipherCtx::new().expect("a context");
+        for refused in [
+            context.block_size().err(),
+            context.key_length().err(),
+            context.iv_length().err(),
+            context.encrypt_init(None, Some(&[0; 32]), None).err(),
+            context.cipher_update(b"data", None).err(),
+            context.cipher_final_vec(&mut vec![]).err(),
+        ] {
+            let refused = refused.expect("refused");
+            assert!(
+                refused.to_string().contains("of no cipher yet"),
+                "{}",
+                atomos_error::said(&refused)
+            );
+        }
+        assert_eq!(format!("{context:?}"), "CipherCtx");
+        assert_eq!(format!("{:?}", *context), "CipherCtxRef");
+    }
+
+    #[test]
+    fn aes_256_wrap_answers_rfc_3394_s_known_answer() {
+        // RFC 3394, 4.3: 128 bits of key data wrapped with a 256-bit key.
+        let cipher = Cipher::fetch(c"AES-256-WRAP").expect("AES-256-WRAP");
+        let key = bytes("000102030405060708090A0B0C0D0E0F101112131415161718191A1B1C1D1E1F");
+        let data = bytes("00112233445566778899AABBCCDDEEFF");
+        let mut context = CipherCtx::new().expect("a context");
+        context
+            .encrypt_init(Some(&cipher), Some(&key), None)
+            .expect("ready to wrap");
+        let mut wrapped = vec![];
+        context
+            .cipher_update_vec(&data, &mut wrapped)
+            .expect("wrapped");
+        assert_eq!(
+            hex::encode_upper(&wrapped),
+            "64E8C3F9CE0F5BA263E9777905818A2A93C8191E7D6E8AE7"
+        );
+    }
+
+    #[test]
+    fn a_length_beyond_a_c_int_is_refused() {
+        assert_eq!(c_length(16, "unused").ok(), Some(16));
+        let too_long = usize::try_from(c_int::MAX).expect("a C int") + 1;
+        assert!(c_length(too_long, "too long").is_err());
+        let mut context = CipherCtx::new().expect("a context");
+        // Zeroed, so the pages are mapped and never written.
+        let input = vec![0_u8; too_long];
+        assert!(context.cipher_update(&input, None).is_err());
+        assert!(context.cipher_update_vec(&input, &mut vec![]).is_err());
+        assert!(context.tag(&mut []).is_err(), "no cipher yet");
+    }
+}

@@ -36,16 +36,15 @@ use std::fmt;
 use std::io::{Read, Write};
 use std::sync::{Arc, Mutex, PoisonError};
 
-use atomos_secret::SecretString;
-use openssl::ec::{EcGroup, EcKey};
-use openssl::nid::Nid;
-use openssl::pkey::{PKey, Private};
-use openssl::ssl::{
-    Ssl, SslAcceptor, SslConnector, SslMethod, SslOptions, SslSessionCacheMode, SslVerifyMode,
-    SslVersion,
+use atomos_openssl::ec::{EcGroup, EcKey};
+use atomos_openssl::nid::Nid;
+use atomos_openssl::pkey::{PKey, Private};
+use atomos_openssl::ssl::{
+    Ssl, SslAcceptor, SslConnector, SslMethod, SslSessionCacheMode, SslVerifyMode, SslVersion,
 };
-use openssl::x509::X509StoreContextRef;
-use openssl::x509::store::X509StoreBuilder;
+use atomos_openssl::x509::X509StoreContextRef;
+use atomos_openssl::x509::store::X509StoreBuilder;
+use atomos_secret::SecretString;
 
 use super::admission::{self, Admission, Admitted, Credential, Refusal};
 use super::{Error, Stream, unmade, unmet};
@@ -108,7 +107,7 @@ impl Pin {
     }
 
     /// The pin of `key`, which has to be a P-384 key.
-    fn of<T: openssl::pkey::HasPublic>(key: &PKey<T>) -> Result<Self, Error> {
+    fn of<T: atomos_openssl::pkey::HasPublic>(key: &PKey<T>) -> Result<Self, Error> {
         let curve = key.ec_key().ok().and_then(|key| key.group().curve_name());
         if curve != Some(Nid::SECP384R1) {
             return Err(Error::Unkeyed);
@@ -187,11 +186,9 @@ impl Receiver {
         let pin = Pin::of(&key)?;
         let made = (|| {
             let certificate = super::server::certified(name, &key)?;
+            // No session resumed, as every server of the policy's: one
+            // shows no certificate again.
             let mut acceptor = super::server::acceptor(&certificate, &key)?;
-            // No session resumed: one shows no certificate again.
-            acceptor.set_session_cache_mode(SslSessionCacheMode::OFF);
-            acceptor.set_num_tickets(0)?;
-            acceptor.set_options(SslOptions::NO_TICKET);
             // No authority is trusted: what a client shows is judged by
             // the administrators' keys alone.
             acceptor.set_cert_store(X509StoreBuilder::new()?.build());
@@ -374,9 +371,9 @@ mod tests {
     use std::net::{TcpListener, TcpStream};
     use std::thread::JoinHandle;
 
+    use atomos_openssl::ssl::{SslConnector, SslMethod, SslVerifyMode, SslVersion};
     use atomos_secret::{SecretBox, SecretString};
     use atomos_testkit::timeout::Timeout;
-    use openssl::ssl::{SslConnector, SslMethod, SslVerifyMode, SslVersion};
 
     use super::super::admission::{self, Admission, Admitted, Asked, Credential, Refusal};
     use super::super::{Error, Uninterrupted, hello};
@@ -384,9 +381,9 @@ mod tests {
 
     /// The administrator `seed`'s key, as a seed, and its public half.
     fn administrator(seed: u8) -> (SecretBox<[u8; 32]>, [u8; 32]) {
-        let key = openssl::pkey::PKey::private_key_from_raw_bytes(
+        let key = atomos_openssl::pkey::PKey::private_key_from_raw_bytes(
             &[seed; 32],
-            openssl::pkey::Id::ED25519,
+            atomos_openssl::pkey::Id::ED25519,
         )
         .expect("a key");
         let public = key
@@ -608,24 +605,26 @@ mod tests {
         // The administrator's key issues an authority of the client's own,
         // which issues the certificate it shows, the authority beside it:
         // an admission is one certificate, and nothing above it is taken.
-        use openssl::asn1::Asn1Time;
-        use openssl::hash::MessageDigest;
-        use openssl::pkey::PKey;
-        use openssl::x509::extension::{BasicConstraints, SubjectAlternativeName};
-        use openssl::x509::{X509, X509NameBuilder};
-        let administrator =
-            openssl::pkey::PKey::private_key_from_raw_bytes(&[1; 32], openssl::pkey::Id::ED25519)
-                .expect("a key");
+        use atomos_openssl::asn1::Asn1Time;
+        use atomos_openssl::hash::MessageDigest;
+        use atomos_openssl::pkey::PKey;
+        use atomos_openssl::x509::extension::{BasicConstraints, SubjectAlternativeName};
+        use atomos_openssl::x509::{X509, X509NameBuilder};
+        let administrator = atomos_openssl::pkey::PKey::private_key_from_raw_bytes(
+            &[1; 32],
+            atomos_openssl::pkey::Id::ED25519,
+        )
+        .expect("a key");
         let name = |common: &str| {
             let mut name = X509NameBuilder::new().expect("a name");
-            name.append_entry_by_nid(openssl::nid::Nid::COMMONNAME, common)
+            name.append_entry_by_nid(atomos_openssl::nid::Nid::COMMONNAME, common)
                 .expect("named");
-            name.build()
+            name.build().expect("the name")
         };
         let certified = |subject: &str,
                          issuer: &str,
-                         key: &PKey<openssl::pkey::Private>,
-                         signer: &PKey<openssl::pkey::Private>,
+                         key: &PKey<atomos_openssl::pkey::Private>,
+                         signer: &PKey<atomos_openssl::pkey::Private>,
                          authority: bool| {
             let mut builder = X509::builder().expect("a builder");
             builder.set_version(2).expect("v3");
@@ -646,11 +645,11 @@ mod tests {
             } else {
                 let principal = SubjectAlternativeName::new()
                     .uri("update:gw")
-                    .build(&builder.x509v3_context(None, None))
+                    .build()
                     .expect("san");
                 builder.append_extension(principal).expect("san");
             }
-            let digest = if signer.id() == openssl::pkey::Id::ED25519 {
+            let digest = if signer.id() == atomos_openssl::pkey::Id::ED25519 {
                 MessageDigest::null()
             } else {
                 MessageDigest::sha384()
@@ -659,11 +658,12 @@ mod tests {
             builder.build()
         };
         let curve =
-            openssl::ec::EcGroup::from_curve_name(openssl::nid::Nid::SECP384R1).expect("P-384");
-        let middle =
-            PKey::from_ec_key(openssl::ec::EcKey::generate(&curve).expect("k")).expect("a key");
-        let leaf =
-            PKey::from_ec_key(openssl::ec::EcKey::generate(&curve).expect("k")).expect("a key");
+            atomos_openssl::ec::EcGroup::from_curve_name(atomos_openssl::nid::Nid::SECP384R1)
+                .expect("P-384");
+        let middle = PKey::from_ec_key(atomos_openssl::ec::EcKey::generate(&curve).expect("k"))
+            .expect("a key");
+        let leaf = PKey::from_ec_key(atomos_openssl::ec::EcKey::generate(&curve).expect("k"))
+            .expect("a key");
         let authority = certified("middle", "ada", &middle, &administrator, true);
         let shown = certified("leaf", "middle", &leaf, &middle, false);
         let (receiver, _, _) = receiver();
@@ -752,7 +752,7 @@ mod tests {
 
     #[test]
     fn only_a_p_384_key_makes_a_receiver_or_a_pin_and_nothing_says_a_secret() {
-        let ed25519 = openssl::pkey::PKey::generate_ed25519().expect("a key");
+        let ed25519 = atomos_openssl::pkey::PKey::generate_ed25519().expect("a key");
         let private = SecretString::from(
             String::from_utf8(ed25519.private_key_to_pem_pkcs8().expect("pem")).expect("text"),
         );

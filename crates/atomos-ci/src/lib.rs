@@ -29,8 +29,9 @@
 //! them -- the commit messages ([`commits`]), rustfmt, the repository's
 //! rules, a stage's set each, their skips judged by the list
 //! ([`rules`], [`skips`]), the secrets scan ([`secrets`]), the manual's
-//! style by Vale ([`style`]), the doc tests, and the fuzz targets' corpora
-//! replayed ([`replay`]). The `deps` stage is the driver's own whole
+//! style by Vale ([`style`]), the doc tests, the fuzz targets' corpora
+//! replayed ([`replay`]), and atomos-openssl's binding held to its
+//! generator ([`binding`]). The `deps` stage is the driver's own whole
 //! ([`deps`]), judged against the local snapshots of the advisories and of
 //! the toolchain ([`snapshot`]), which the CI's scheduled jobs refresh
 //! ([`schedule`]). A stage moves into Rust whole, its
@@ -71,6 +72,7 @@
 #![warn(missing_docs)]
 
 pub mod adopted;
+pub mod binding;
 pub mod bless;
 pub mod commits;
 pub mod continuous;

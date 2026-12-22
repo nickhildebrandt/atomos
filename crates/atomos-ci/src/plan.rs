@@ -92,6 +92,10 @@ pub enum Work {
     /// A job of the deps stage's own: the graph, cargo-deny, cargo-audit or
     /// cargo-machete, started by the driver ([`crate::deps`]).
     Deps(crate::deps::Job),
+    /// atomos-openssl's binding written again by its generator and held to
+    /// the one committed, byte for byte, by the driver itself
+    /// ([`crate::binding`]).
+    Binding,
 }
 
 /// What a job needs of the machine while it runs.
@@ -177,6 +181,9 @@ impl Job {
                              of its corpus, in the driver"
                 .to_owned(),
             Work::Deps(job) => job.does().to_owned(),
+            Work::Binding => "atomos-openssl's binding generated again and compared byte for \
+                              byte, in the driver"
+                .to_owned(),
         }
     }
 }
@@ -354,7 +361,10 @@ fn jobs_of(
         Stage::Secrets => vec![job("scan", Work::Secrets, OWN)],
         // Adopted code's checks are asked by the script (its record and
         // advisories, the driver's own `adopted` job, decision 0125 §6);
-        // the rest is the driver's, its tools started by it (CI-4).
+        // the rest is the driver's, its tools started by it (CI-4), and with
+        // them the generated binding held to its generator (decision 0261),
+        // which runs bindgen over the headers in seconds where its inputs or
+        // the OpenSSL installed moved, and reads two files elsewhere.
         Stage::Deps => vec![
             job(
                 "legacy",
@@ -369,6 +379,7 @@ fn jobs_of(
             job("audit", Work::Deps(deps::Job::Audit), OWN),
             job("machete", Work::Deps(deps::Job::Machete), OWN),
             job("features", Work::Deps(deps::Job::Features), OWN),
+            job("binding", Work::Binding, OWN),
         ],
         Stage::Docs => vec![
             job("rules", Work::Rules(Set::Docs), OWN),
@@ -604,6 +615,7 @@ mod tests {
                 "deps/audit",
                 "deps/machete",
                 "deps/features",
+                "deps/binding",
                 "secrets/scan",
                 "docs/rules",
                 "docs/style"
@@ -751,6 +763,7 @@ mod tests {
             job(Stage::Deps, Work::Deps(deps::Job::Audit)),
             job(Stage::Deps, Work::Deps(deps::Job::Machete)),
             job(Stage::Deps, Work::Deps(deps::Job::Features)),
+            job(Stage::Deps, Work::Binding),
         ]
         .map(|job| job.does());
         assert_eq!(
@@ -772,6 +785,7 @@ mod tests {
                 "cargo machete over the crates and the fuzz targets",
                 "what Cargo resolves in each build root, held to the file the cache epochs \
                  read, in the driver",
+                "atomos-openssl's binding generated again and compared byte for byte, in the driver",
             ]
         );
         // A stage of the shell is handed its arguments.
@@ -804,8 +818,9 @@ mod tests {
             assert_eq!(runs, [stage], "{set:?}");
             assert!(of(stage).iter().any(|job| job.name == "rules"));
         }
-        // Stage 1's jobs of the driver's own need little; a cargo, the
-        // replay and the shell's stages need what their stage needs.
+        // The driver's own jobs over the tree need little -- stage 1's, the
+        // deps stage's and the generated binding's; a cargo, the replay and
+        // the shell's stages need what their stage needs.
         let asked = Asked {
             tier: Some(Tier::Release),
             ..Asked::default()
@@ -819,6 +834,7 @@ mod tests {
                     | Work::Secrets
                     | Work::Style
                     | Work::Deps(_)
+                    | Work::Binding
             );
             assert_eq!(light, job.need == OWN, "{}", job.id());
         }

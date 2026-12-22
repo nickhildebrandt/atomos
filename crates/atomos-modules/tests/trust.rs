@@ -422,27 +422,20 @@ fn closing_before_the_handshake(
 }
 
 /// A TLS server that completes the handshake with each of `clients`, with
-/// the certificate and key [`issued`] in `at`, and drops the connection at once: no ticket
-/// after it and no `close_notify`, as chrony's key exchange ends a
-/// connection with a client that offers no `ntske/1`. Its port; each
-/// connection said on `served`, as `name`.
+/// the certificate and key [`issued`] in `at`, as the policy says a server
+/// speaks ([`atomos_cryptography::tls::Server`]), and drops the connection at
+/// once: no ticket after it and no `close_notify`, as chrony's key exchange
+/// ends a connection with a client that offers no `ntske/1`. Its port; each connection said on
+/// `served`, as `name`.
 fn closing_after_the_handshake(
     name: &'static str,
     at: &std::path::Path,
     clients: usize,
     served: std::sync::mpsc::Sender<&'static str>,
 ) -> u16 {
-    use openssl::ssl::{SslAcceptor, SslFiletype, SslMethod};
-    let mut acceptor =
-        SslAcceptor::mozilla_modern_v5(SslMethod::tls_server()).expect("a TLS 1.3 server");
-    acceptor
-        .set_certificate_chain_file(at.join("site.crt"))
-        .expect("its certificate");
-    acceptor
-        .set_private_key_file(at.join("site.key"), SslFiletype::PEM)
-        .expect("its key");
-    acceptor.set_num_tickets(0).expect("no tickets");
-    let acceptor = acceptor.build();
+    let read = |file: &str| std::fs::read(at.join(file)).expect("issued");
+    let tls = atomos_cryptography::tls::Server::presenting(&read("site.crt"), &read("site.key"))
+        .expect("a TLS 1.3 server");
     let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("a port");
     let port = listener.local_addr().expect("its address").port();
     std::thread::spawn(move || {
@@ -451,7 +444,7 @@ fn closing_after_the_handshake(
             // Dropped as soon as the client's Finished is read -- or its
             // alert, refusing the certificate: the stream is freed, never
             // shut down.
-            drop(acceptor.accept(stream));
+            drop(tls.accept(stream));
             served.send(name).expect("said");
         }
     });
