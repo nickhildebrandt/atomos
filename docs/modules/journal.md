@@ -300,9 +300,9 @@ What was decided:
 | Security | Nothing forwarded to syslog | There is no syslog daemon and none may be installed (§12d); CIS 6.1.1.1.4 |
 | Security | The pool's dataset `noexec`, `nodev`, `nosuid`, its mount point atomos's | Nothing in the journal is run, and nobody mounts over it |
 | Security | The journal's files as systemd's own rules make them: readable by `root`, `adm` and `systemd-journal` | CIS 6.1.1.1.2 asks for exactly that, and atomos changes nothing of it |
-| Security | Ninety days unless `keep` says otherwise | Long enough to look back at an attack found weeks later; what the journal knows about people is not kept longer by default |
+| Security | `keep` a choice written on every machine, ninety days the recommendation (decision 0100) | Long enough to look back at an attack found weeks later; what the journal knows about people is not kept longer than the file says |
 | Stability | At most 64 MiB in memory; on a pool journald's share, 15 % always free | A machine never runs out of memory or of its pool for its own log; CIS 6.1.1.1.3 leaves the numbers to the site, and these are atomos's |
-| Stability | The journal's dataset keeps room of its own, a ZFS `reservation` of `size` or a tenth of the pool at most 4 GiB ([storage](storage.md), Q-287) | A pool another writer filled once left journald unable to make a new file, and the rest of the boot unkept; now the journal's share is the journal's |
+| Stability | The journal's dataset keeps room of its own, a ZFS `reservation` of a tenth of the pool at most 4 GiB ([storage](storage.md), Q-287) | A pool another writer filled once left journald unable to make a new file, and the rest of the boot unkept; now the journal's share is the journal's |
 | Stability | Kept on the first pool where there is one, in memory where not | CIS 6.1.1.1.5 asks for persistent storage; a machine without a pool has nowhere persistent, and says so in its summary |
 | Speed | `ForwardToSyslog=no` | journald does half the work for a short line: 250 ms against 540 for 100,000 |
 | Speed | `Compress=yes`, written rather than inherited | A sixth more processor time on long lines for a journal a third of the size; CIS 6.1.1.1.6 |
@@ -350,10 +350,10 @@ nothing they would have written reaches the image ([`apt`](apt.md)).
 | --- | --- |
 | Without a pool: `Storage=volatile`, `RuntimeMaxUse=64M`, `Compress=yes`, `MaxRetentionSec=90d`, and no mount | Memory, bounded, ninety days |
 | With a pool: `Storage=persistent`, the mount of `atomos-journal` from the first pool's label at `/var/log/journal`, `nodev,nosuid,noexec` | The first pool, and nothing run from it |
-| `size` and `keep` are written as journald reads them | `2GiB` is `2G` to journald |
+| `keep` and the bound in memory are written as journald reads them | `64MiB` is `64M` to journald |
 | `/etc/systemd/journald.conf.d/syslog.conf` says `ForwardToSyslog=no` | Debian's file of that name is taken the place of, not changed |
 | The first pool holds the dataset, the second does not | Made where the pool is made |
-| `keep` that is not days, `size` without a unit or under 64 MiB, `size` without a pool, a mount over `/var/log/journal` are refused | Each says what it would have taken |
+| `keep` that is not days, `size` (removed: journald's share is the standard's bound, decision 0100), a mount over `/var/log/journal` are refused | Each says what it would have taken |
 | An installed log daemon or `logrotate` stops the build, naming what depends on it; one removed, recommended or suggested does not | The rule, and nothing a package merely mentions |
 | After a real install, `dpkg.log` and `alternatives.log` are links to `/dev/null`, `wtmp`, `btmp` and `lastlog` are gone, and nothing under `/var/log` is a file no package ships | The package step keeps to the rule |
 | A pool, a vault opened at boot and keys to escrow to: `Seal=yes`, the recipients listed, and the sealing unit early, root, no socket, before the flush | Sealed from the first file on the pool |
@@ -398,8 +398,8 @@ journald has no way to check a file but to start with it, so
 `journald_reads_the_drop_ins_this_build_writes_without_a_word_about_them`
 starts it — in a namespace of its own, with `/etc/systemd`, `/run` and
 `/var/log` its own too — with a machine's drop-ins, and stops it two seconds
-later. Of a machine without a pool and of one with a pool and a size it says
-nothing about the files; of a line it does not know, it names the file and the
+later. Of a machine without a pool and of one with a pool it says nothing
+about the files; of a line it does not know, it names the file and the
 line. The `mechanism` stage runs it.
 
 ## Pitfalls
@@ -414,8 +414,8 @@ the boot before.
 ([Q-130](../planning/decided.md#q-130--the-machine-id-beside-the-pool-on-the-esp)),
 so a machine that keeps its journal on a pool writes one directory, boot after
 boot. One booted from no disk has an ID for the boot, and a directory each;
-`journalctl` reads them all, and the size and the days hold for all of them
-together.
+`journalctl` reads them all, and journald's share and the days hold for all
+of them together.
 
 **`journalctl` needs a member of `systemd-journal` or `adm`, or root.** That is
 systemd's rule, and the reason a person's account is not given either by

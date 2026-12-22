@@ -185,8 +185,8 @@ key is loaded, and nothing of the pool is mounted yet.
 | --- | --- |
 | `pools[].holds: backups`, a machine's | Its machine is the site's hub, and that pool holds the backups |
 | `pools[].encrypted`, of a machine pulled | Must be `true`: refused otherwise, at the field |
-| `backup.every`, the project's | Each pool's snapshot timer, spread over an hour: `1d`, the default, `OnCalendar=daily`; `7d`, `weekly`; any other whole number of days up to `30d`, `*-*-1/<days>`. The hub's pulls two hours after: `02:00` daily, `Mon 02:00` weekly, `*-*-1/<days> 02:00` |
-| `backup.keep`, the project's | How long the hub keeps a backup, by the time it received it: `90d` by default, from `every` to `3650d` |
+| `backup.every`, the project's | A choice (decision 0100). Each pool's snapshot timer, spread over an hour: `1d`, the recommendation, `OnCalendar=daily`; `7d`, `weekly`; any other whole number of days up to `30d`, `*-*-1/<days>`. The hub's pulls two hours after: `02:00` daily, `Mon 02:00` weekly, `*-*-1/<days> 02:00` |
+| `backup.keep`, the project's | A choice (decision 0100): how long the hub keeps a backup, by the time it received it, from `every` to `3650d`; `90d` is recommended |
 
 A restore is no field: `atomos restore` writes its order, which the build
 reads beside the machine's keys.

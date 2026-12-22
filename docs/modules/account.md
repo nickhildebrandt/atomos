@@ -27,8 +27,8 @@ what the module makes of each:
 | --- | --- | --- | --- | --- |
 | `users.name` | login name: a lowercase letter or `_`, then lowercase letters, digits, `_` or `-`, at most 32 | — | yes | The login name, the comment field, a group of the same name, and `/home/<name>` for a person |
 | `users.groups` | list of group names | empty | no | Membership of each, beside its own group. Each group has to be in the image already |
-| `users.shell` | absolute path | `/bin/bash` | no | The login shell |
-| `users.service` | boolean | `false` | no | `true`: a service user — see below |
+| `users.shell` | absolute path | none: a choice | on a person's account | The login shell; `/bin/bash` is recommended. Refused on a service user, which has none |
+| `users.service` | boolean | — | yes | `true`: a service user, `false`: a person's account — see below. A fact atomos does not guess ([decision 0100](../decisions/0100-no-implicit-choices.md)) |
 
 A service user ([§12b](../../CONTRIBUTING.md#12b-a-service-user-is-a-service-user))
 is one call, `Account::service`, and the same six things every time: an id from

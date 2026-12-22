@@ -85,13 +85,15 @@ files:
 users:
   # The account's name. Required.
   - name: ada
+    # A person's account, false, or a service's, true: a fact. Required.
     service: false
     # Its supplementary groups. Default: none.
     groups: [sudo]
-    # Its login shell, an absolute path. Default: /bin/bash.
+    # Its login shell, an absolute path. A choice, written on a person's
+    # account; /bin/bash is recommended.
     shell: /bin/sh
   - name: reports
-    # A service's account: no shell, no password, no way in. Default: false.
+    # A service's account: no shell, no password, no way in.
     service: true
 
 # The project's networks this machine is on, and what it is there.
@@ -146,8 +148,8 @@ networks:
 bonds:
   # The bond's name. Required.
   - name: trunk
-    # lacp, active-backup, balance-rr, balance-xor, balance-tlb or
-    # balance-alb. Default: lacp.
+    # What the switch it is plugged into is set to: lacp, active-backup,
+    # balance-rr, balance-xor, balance-tlb or balance-alb. Required.
     mode: active-backup
     # The sockets it bundles, by PCI slot or hardware address. Required.
     sockets: [pci-0000:03:00.0, pci-0000:03:00.1]

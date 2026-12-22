@@ -194,11 +194,15 @@ project admits, each for the days its key is good. A project that admits
 none takes no update, as nobody could sign one, and refuses `updates`,
 which would say nothing.
 
-Left out, `updates.reachable_from` is derived ([decision
-0098](../decisions/0098-versions-pushed-without-a-management-server.md#how-versions-reach-a-machine-updates)):
-each network the project runs that the machine is on -- one it provides,
-or one another machine of the project provides -- but one the internet
-reaches into, and one whose clients its provider keeps apart
+`updates.reachable_from` is a choice, written on every single machine on
+a network of a project that admits an administrator, and refused missing
+as `choice-not-written` ([decision
+0100](../decisions/0100-no-implicit-choices.md)). What [decision
+0098](../decisions/0098-versions-pushed-without-a-management-server.md#how-versions-reach-a-machine-updates)
+derived is its recommendation, which the refusal proposes: each network
+the project runs that the machine is on -- one it provides, or one
+another machine of the project provides -- but one the internet reaches
+into, and one whose clients its provider keeps apart
 (`isolation: clients`). Never, so, a network somebody else runs, behind
 which the internet is: a provider's uplink, a cafe's Wi-Fi. A network
 named there that the internet reaches into makes the receiver public, and
@@ -211,9 +215,10 @@ writer started for one, no clock unit, no report, no account, no opening
 -- and a version reaches it by its installer stick alone. That weakens it,
 every fix waiting for somebody at it: the warning
 [`updates-by-stick-alone`](../warnings/updates-by-stick-alone.md), until
-the configuration acknowledges it with why -- raised too where nothing is
-written and nothing derived, a machine on networks of somebody else's
-alone.
+the configuration acknowledges it with why. Where nothing could be
+recommended -- a machine on networks of somebody else's alone -- the
+refusal recommends nothing, and says to name such a network or write
+`[]`.
 
 A class (`instances: many`) runs no receiver: its devices would answer with
 one key between them, which a stolen one would give away for every other

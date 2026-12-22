@@ -49,13 +49,13 @@ domain: reference.example.com
 # is recommended, and one left out is acknowledged as threat-feed-left-out.
 threats:
   # The feed, by its word in the catalogue. Required.
-  - feed: feodo     # abuse.ch Feodo Tracker, CC0: botnets' controllers
-  - feed: drop      # Spamhaus DROP, free of charge: hijacked netblocks
-  - feed: urlhaus   # abuse.ch URLhaus: not-for-profit use, or Spamhaus's licence
+  - feed: feodo  # abuse.ch Feodo Tracker, CC0: the addresses of botnets' command-and-control servers
+  - feed: drop  # Spamhaus DROP, free of charge, credit to Spamhaus: the netblocks hijacked or leased by spam and cybercrime operations
+  - feed: urlhaus  # abuse.ch URLhaus, not-for-profit use, or Spamhaus's licence: the hosts that serve malware
     # The vault entry of the key an account at abuse.ch is given, beside a
     # feed published under one. Required there, refused beside a free feed.
     key: vault:feeds-key
-  - feed: threatfox # abuse.ch ThreatFox: the same terms and key
+  - feed: threatfox  # abuse.ch ThreatFox, not-for-profit use, or Spamhaus's licence: the domains of malware's command and control and delivery
     key: vault:feeds-key
 
 # Where the machines keep time from, each asked over NTS alone. A choice,
@@ -187,7 +187,7 @@ networks:
           # Its public key as `wg pubkey` prints it, or `generate`. Required.
           key: generate
           # `split`, the network alone through the tunnel, or `full`,
-          # everything. Default: split.
+          # everything. A choice, written on every peer; split is recommended.
           tunnel: full
   - name: vaduz-lan
     range: 192.168.30.0/24
@@ -242,12 +242,13 @@ links:
 
 # How the machines are backed up: each site's hub, the machine whose pool
 # `holds: backups`, pulls every single machine of its site with a pool.
-# Written only where a pool holds the backups. Default: its fields'.
+# Written where a pool holds the backups.
 backup:
-  # How often, in whole days, 1d to 30d. Default: 1d.
+  # How often, in whole days, 1d to 30d. A choice, written where a pool
+  # holds the backups; 1d is recommended.
   every: 1d
   # How long the hub keeps a backup, in whole days, from `every` to 3650d.
-  # Default: 90d.
+  # A choice, written where a pool holds the backups; 90d is recommended.
   keep: 180d
 
 # The velocity brake (decision 0097): for each class of security-critical
