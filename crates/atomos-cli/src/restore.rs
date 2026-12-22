@@ -19,11 +19,11 @@ use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
 use anyhow::{Context as _, Result};
-use atomos_cli::arguments::RestoreArguments as Arguments;
 use atomos_config::schema::Config;
 use atomos_config::schema::backup::{ORDER_FILE, Order, REPLACED};
 use atomos_output::Output;
 
+use crate::command_line::arguments::RestoreArguments as Arguments;
 use crate::reading;
 
 /// `atomos restore`, as the command line asks it.

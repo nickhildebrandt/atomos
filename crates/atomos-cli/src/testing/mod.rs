@@ -36,7 +36,6 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use anyhow::{Context as _, Result, anyhow, bail};
-use atomos_cli::arguments::{Borrowed, LeftOut, Report, Unbroken};
 use atomos_config::expectations::wire::Provider;
 use atomos_config::schema::vault::Unlock;
 use atomos_config::warnings::{self, Warning};
@@ -52,7 +51,8 @@ use self::disturbing::Disturbance;
 use self::report::{Answer, Claim};
 use self::running::tested;
 use crate::build::Afterwards;
-use crate::{Wanted, Where};
+use crate::command_line::arguments::{Borrowed, LeftOut, Report, Unbroken};
+use crate::program::{Inputs, Wanted, Where, cache_root};
 
 /// The kept runs of failed tests that expired, taken away at the end of a
 /// build ([`building::expired`]).
@@ -357,7 +357,7 @@ pub(crate) fn test(
         return built_then_tested(place, asked, output);
     }
     let carried = carried(path)?;
-    let run = workspace(&crate::cache_root(asked.building.cache)?, path)?;
+    let run = workspace(&cache_root(asked.building.cache)?, path)?;
     tested(
         (path, &path.display().to_string()),
         &carried,
@@ -419,7 +419,7 @@ fn built_for_a_test(
     let vault = crate::vault::beside(path);
     let keys = asked.building.keys.cloned().unwrap_or_else(|| place.keys());
     let root = place.root_in(asked.building.keys);
-    let run = workspace(&crate::cache_root(asked.building.cache)?, place.file())?;
+    let run = workspace(&cache_root(asked.building.cache)?, place.file())?;
     let named = run.join("image");
     let made = crate::build::build(
         place,
@@ -428,7 +428,7 @@ fn built_for_a_test(
             keys: Some(&keys),
             ..asked.building
         },
-        crate::Inputs::NOW,
+        Inputs::NOW,
         Wanted::ATest(asked.testd),
         (output, asked.asking),
         Afterwards::Told,
@@ -626,7 +626,7 @@ pub(crate) fn project(
             .and_then(|(_, other)| other.made.vault.as_ref())
             .map(|(vault, passphrase)| crate::vault::open(vault, passphrase))
             .transpose()?;
-        let run = workspace(&crate::cache_root(asked.building.cache)?, &machine.file)?;
+        let run = workspace(&cache_root(asked.building.cache)?, &machine.file)?;
         let hubbed = (&neighbours[..], Some(*name), hub_vault.as_ref());
         if let Err(error) = machine.tested(&run, hubbed, asked, output) {
             output.note(&format!("{name}: {}", atomos_error::said(error.as_ref())));
@@ -654,7 +654,7 @@ pub(crate) fn after_a_build(placed: &Path, asked: &Asked<'_>, output: &Output) -
         Ok(path) => tested(
             (path, &path.display().to_string()),
             &carried(path)?,
-            &workspace(&crate::cache_root(asked.building.cache)?, path)?,
+            &workspace(&cache_root(asked.building.cache)?, path)?,
             asked,
             output,
         ),

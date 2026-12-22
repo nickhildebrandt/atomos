@@ -30,11 +30,11 @@ use atomos_brake::clock::Reading;
 use atomos_brake::decision::{Act, Consent, Decided, Judgement, Stage, judged};
 use atomos_brake::ledger::Ledger;
 use atomos_brake::limits::Limits;
-use atomos_cli::arguments::Brakes;
 use atomos_output::Output;
 use atomos_update::braked::Publish;
 use atomos_update::manifest::{Declared, Manifest, Signed};
 
+use crate::command_line::arguments::Brakes;
 use crate::publish::store::{self, BEFORE, MANIFEST, PLANNED};
 use crate::reading;
 
@@ -65,7 +65,7 @@ pub(crate) fn store_of(project: &Path, machine: &str, keys: Option<&Path>) -> Pa
 /// Where the project whose file is `project` keeps its record: a ledger a
 /// machine, in a directory beside its file.
 pub(crate) fn records(project: &Path) -> PathBuf {
-    crate::beside(project, "brake")
+    crate::program::beside(project, "brake")
 }
 
 /// Where the record of `machine` is.

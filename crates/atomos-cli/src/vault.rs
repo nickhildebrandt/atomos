@@ -376,7 +376,7 @@ pub(crate) fn shadow(
 /// path.
 #[must_use]
 pub(crate) fn beside(configuration: &Path) -> PathBuf {
-    crate::beside(configuration, "vault")
+    crate::program::beside(configuration, "vault")
 }
 
 /// The vault an image carries, read from beside its configuration: for one

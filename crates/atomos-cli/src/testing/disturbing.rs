@@ -14,7 +14,6 @@ use std::collections::BTreeMap;
 use std::time::Duration;
 
 use anyhow::Result;
-use atomos_cli::arguments::LeftOut;
 use atomos_output::{Output, Summary};
 use atomos_provider_simulator::Concentrator;
 
@@ -22,6 +21,7 @@ use super::failing_over;
 use super::plan::World;
 use super::qemu::{self, Running};
 use super::report;
+use crate::command_line::arguments::LeftOut;
 
 /// One thing done to a machine, in the order they are done.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

@@ -20,7 +20,8 @@ use anyhow::{Context as _, Result};
 use atomos_output::{Output, Summary};
 use atomos_pools::Machine;
 
-use crate::{Wanted, Where, build, reading, vault};
+use crate::program::{Wanted, Where};
+use crate::{build, reading, vault};
 
 mod beside;
 mod boot_entry;
@@ -67,8 +68,12 @@ struct Target {
 /// # Errors
 ///
 /// As [`install`], or a configuration that names more than one machine.
-pub(crate) fn command(asked: &crate::Command, yes: bool, output: &Output) -> Result<()> {
-    let atomos_cli::arguments::Command::Install {
+pub(crate) fn command(
+    asked: &crate::command_line::arguments::Command,
+    yes: bool,
+    output: &Output,
+) -> Result<()> {
+    let crate::command_line::arguments::Command::Install {
         config,
         settings,
         disks,
@@ -173,7 +178,7 @@ pub(crate) fn image(
     let made = build::build(
         place,
         asked,
-        crate::Inputs::NOW,
+        crate::program::Inputs::NOW,
         Wanted::WhatShips,
         (output, &vault::Asking::new(yes)),
         build::Afterwards::Told,
@@ -864,7 +869,7 @@ pub(crate) fn written_beside(cache: Option<&PathBuf>) -> Result<PathBuf> {
     use std::os::unix::fs::PermissionsExt as _;
     let under = match cache {
         Some(cache) => cache.clone(),
-        None => crate::default_cache()?,
+        None => crate::program::default_cache()?,
     };
     let beside = under.join("atomos-install");
     std::fs::create_dir_all(&beside).with_context(|| format!("making {}", beside.display()))?;
@@ -1857,7 +1862,7 @@ mod tests {
         .expect("a project");
         let image = at.join("image.qcow2");
         std::fs::write(&image, b"QFI\xfb\0\0\0\x03").expect("an image");
-        let mut asked = atomos_cli::arguments::Command::Install {
+        let mut asked = crate::command_line::arguments::Command::Install {
             config: Some(image.clone()),
             settings: at.join("machine.yaml"),
             disks: Vec::new(),
@@ -1892,7 +1897,7 @@ mod tests {
         // write into a file, and nothing is built (decision 0141).
         std::fs::write(at.join("gw.atomos.yaml"), "target: vm\n").expect("a machine");
         atomos_config::recommended::write(at).expect("its choices written");
-        let atomos_cli::arguments::Command::Install { config, .. } = &mut asked else {
+        let crate::command_line::arguments::Command::Install { config, .. } = &mut asked else {
             unreachable!("an installation asked");
         };
         *config = Some(at.join("gw.atomos.yaml"));
@@ -1909,8 +1914,8 @@ mod tests {
         );
         assert!(!at.join("gw.efi").exists(), "nothing built");
         // Asked for another command, it says so.
-        let other = atomos_cli::arguments::Command::Completions {
-            shell: atomos_cli::arguments::ShellName::Bash,
+        let other = crate::command_line::arguments::Command::Completions {
+            shell: crate::command_line::arguments::ShellName::Bash,
         };
         assert!(super::command(&other, true, &atomos_output::Output::new(false)).is_err());
     }
@@ -1973,7 +1978,7 @@ mod tests {
         .expect("a machine");
         atomos_config::recommended::write(at).expect("its choices written");
         std::fs::write(at.join("gw.settings.yaml"), "hostname: gw\n").expect("settings");
-        let asked = atomos_cli::arguments::Command::Install {
+        let asked = crate::command_line::arguments::Command::Install {
             config: Some(at.join("gw.atomos.yaml")),
             settings: at.join("gw.settings.yaml"),
             disks: Vec::new(),
@@ -2058,7 +2063,7 @@ mod tests {
             |name: &str,
              image: std::path::PathBuf,
              (disks, beside): (Vec<String>, Option<std::path::PathBuf>)| {
-                atomos_cli::arguments::Command::Install {
+                crate::command_line::arguments::Command::Install {
                     config: Some(at.join(format!("{name}.atomos.yaml"))),
                     settings: at.join(format!("{name}.settings.yaml")),
                     disks,

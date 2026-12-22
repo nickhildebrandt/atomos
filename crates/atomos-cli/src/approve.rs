@@ -38,13 +38,13 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context as _, Result};
 use atomos_brake::approval::{self, Approval, Named, Refusal, Statement};
 use atomos_brake::decision::Decided;
-use atomos_cli::arguments::ApproveArguments;
 use atomos_output::{Output, Summary};
 use atomos_update::manifest::{Declared, Signed};
 use atomos_update::verifier::Verifier as _;
 use atomos_vault::administrator::{Day, PrivateKey, PublicKey};
 
 use crate::brake::{self, Forecast};
+use crate::command_line::arguments::ApproveArguments;
 use crate::publish::store::{self, BEFORE, MANIFEST, PLANNED};
 use crate::{reading, vault};
 

@@ -86,7 +86,8 @@ use super::boot_entry::Efivars;
 use super::device_path;
 use super::firmware::{self, Firmware, SecureBoot};
 use crate::direct::{self, Alignment, Direct};
-use crate::{Where, reading};
+use crate::program::Where;
+use crate::reading;
 use kernel::{esp_device, unmounted, whole_disk};
 use starting::{Entry, Starting};
 
@@ -988,8 +989,9 @@ pub(crate) mod tests {
         slots_read_back, table_read_back, told, written,
     };
     use crate::direct::Alignment;
+    use crate::program::Where;
+    use crate::reading;
     use crate::slot::tests::{a_uki_of, stub};
-    use crate::{Where, reading};
 
     /// The ESP's first sector and size: a gibibyte, a mebibyte in.
     pub(crate) const ESP: (u64, u64) = (2048, 2_097_152);

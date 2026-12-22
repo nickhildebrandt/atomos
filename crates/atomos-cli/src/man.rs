@@ -17,7 +17,7 @@ use std::collections::BTreeMap;
 use clap::Command;
 use roff::{Roff, bold, roman};
 
-use crate::{documented, page_name};
+use crate::command_line::{documented, page_name};
 
 /// What the pages say they are part of, in their footer.
 const MANUAL: &str = "atomos Manual";
@@ -151,7 +151,7 @@ fn render(
 #[cfg(test)]
 mod tests {
     use super::pages;
-    use crate::command;
+    use crate::command_line::command;
 
     #[test]
     fn a_command_with_no_options_and_no_commands_has_neither_section_and_reads_on_in_the_manual() {

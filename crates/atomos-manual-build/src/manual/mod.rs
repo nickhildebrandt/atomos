@@ -161,7 +161,7 @@ pub(crate) fn check(
     let (first, second) = (scratch.join("first"), scratch.join("second"));
     let copy = scratch.join("sources");
     let generated = scratch.join(GENERATED);
-    let grammar = atomos_cli::command();
+    let grammar = atomos_cli::command_line::command();
 
     let route = output.route("Check the manual");
     let vocabulary = route.add("Check that Vale's vocabulary is the terminology's");

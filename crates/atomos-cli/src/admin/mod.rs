@@ -538,8 +538,8 @@ pub(crate) struct Granting<'a> {
     pub(crate) external: bool,
 }
 
-impl<'a> From<&'a atomos_cli::arguments::AppointingArguments> for Granting<'a> {
-    fn from(appointing: &'a atomos_cli::arguments::AppointingArguments) -> Self {
+impl<'a> From<&'a crate::command_line::arguments::AppointingArguments> for Granting<'a> {
+    fn from(appointing: &'a crate::command_line::arguments::AppointingArguments) -> Self {
         Self {
             rights: &appointing.right,
             mail: appointing.mail.as_deref(),

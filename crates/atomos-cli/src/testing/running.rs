@@ -8,7 +8,6 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 use anyhow::{Context as _, Result, anyhow, bail};
-use atomos_cli::arguments::{LeftOut, Report};
 use atomos_config::warnings::{self, Warning};
 use atomos_output::Output;
 
@@ -22,6 +21,7 @@ use super::{
     Asked, Beside, Boot, Carried, disturbing, enrolling, leaving, plan, prober_doubts_itself,
     report, stand_in, summary, traffic,
 };
+use crate::command_line::arguments::{LeftOut, Report};
 
 /// Whether the image is booted again to break what it claims (Q-239): as
 /// asked -- unless it is an image made for a test already, which is booted
@@ -72,8 +72,8 @@ pub(super) fn tested(
     can_be_tested(&display, carried, asked.neighbours.is_empty())?;
     let breaking = breaks(asked, carried, &display, output);
     let enrolled = enrolling::told(asked.building.keys, (&display, carried), output)?;
-    let root = crate::cache_root(asked.building.cache)?;
-    let testd = crate::shipped_program(asked.testd, crate::TESTD)?;
+    let root = crate::program::cache_root(asked.building.cache)?;
+    let testd = crate::program::shipped_program(asked.testd, crate::program::TESTD)?;
     let disturbing = Disturbance::chosen(asked.left_out, carried.world_beside(asked.neighbours));
     let ((left, left_ids), (unbroken, unbroken_ids)) = chosen(asked, carried, &display)?;
     let capture = capturing(carried, &left);
