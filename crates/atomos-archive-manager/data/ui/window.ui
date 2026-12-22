@@ -204,13 +204,13 @@
     <property name="content">
       <object class="AdwToastOverlay" id="toasts">
         <property name="child">
-          <object class="GtkStack" id="pages">
+          <object class="AdwViewStack" id="pages">
             <!-- Each page asks for its own size: the empty page is not as -->
             <!-- wide as the archive's. -->
             <property name="hhomogeneous">false</property>
             <property name="vhomogeneous">false</property>
             <child>
-              <object class="GtkStackPage">
+              <object class="AdwViewStackPage">
                 <property name="name">empty</property>
                 <property name="child">
                   <object class="AdwToolbarView">
@@ -273,7 +273,7 @@
               </object>
             </child>
             <child>
-              <object class="GtkStackPage">
+              <object class="AdwViewStackPage">
                 <property name="name">archive</property>
                 <property name="child">
                   <object class="AdwOverlaySplitView" id="split_view">
@@ -422,9 +422,9 @@
                         <property name="content">
                           <!-- The list, or what a search that finds nothing says -->
                           <!-- (the rulebook, R23.6). -->
-                          <object class="GtkStack" id="found">
+                          <object class="AdwViewStack" id="found">
                             <child>
-                              <object class="GtkStackPage">
+                              <object class="AdwViewStackPage">
                                 <property name="name">list</property>
                                 <property name="child">
                                   <object class="GtkScrolledWindow">
@@ -626,7 +626,7 @@
                               </object>
                             </child>
                             <child>
-                              <object class="GtkStackPage">
+                              <object class="AdwViewStackPage">
                                 <property name="name">none</property>
                                 <property name="child">
                                   <object class="AdwStatusPage">

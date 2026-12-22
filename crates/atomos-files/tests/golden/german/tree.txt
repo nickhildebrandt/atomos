@@ -6,9 +6,9 @@ Window AtomosFilesWindow [named]
           Group AdwOverlaySplitView
             Generic AdwBin
               Group AdwToolbarView
-                Group GtkStack
-                  TabPanel GtkStackPage
-                  TabPanel GtkStackPage
+                Group AdwViewStack
+                  TabPanel AdwViewStackPage
+                  TabPanel AdwViewStackPage
                     Generic GtkScrolledWindow
                       TreeGrid GtkColumnView [named]
                         Row GtkColumnViewRowWidget
@@ -88,8 +88,8 @@ Window AtomosFilesWindow [named]
                               Label GtkLabel "41 bytes" [named]
                             GridCell GtkColumnViewCellWidget
                               Label GtkLabel "1 Mar 2024" [named]
-                  TabPanel GtkStackPage
-                  TabPanel GtkStackPage
+                  TabPanel AdwViewStackPage
+                  TabPanel AdwViewStackPage
                 Group GtkRevealer
                   Generic GtkWindowHandle
                     Generic GtkBox

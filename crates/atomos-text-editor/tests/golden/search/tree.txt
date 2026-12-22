@@ -10,8 +10,8 @@ Window AtomosTextEditorWindow [named]
                   Group AdwOverlaySplitView
                     Generic AdwBin
                       Group AdwLayoutSlot
-                        Group GtkStack
-                          TabPanel GtkStackPage
+                        Group AdwViewStack
+                          TabPanel AdwViewStackPage
                             Generic GtkBox
                               Group AdwTabView
                                 TabPanel AdwTabPage [named]
@@ -56,7 +56,7 @@ Window AtomosTextEditorWindow [named]
                                                                 Presentation GtkImage
                                                           Button GtkButton [named]
                                                             Presentation GtkImage
-                          TabPanel GtkStackPage
+                          TabPanel AdwViewStackPage
                   Group GtkRevealer
                     Generic GtkWindowHandle
                       Generic GtkBox

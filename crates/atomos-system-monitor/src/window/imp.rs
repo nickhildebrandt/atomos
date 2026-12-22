@@ -41,7 +41,7 @@ pub struct Window {
     /// The File Systems page's view options.
     #[template_child]
     pub(super) file_systems_menu: TemplateChild<gio::Menu>,
-    /// The pages.
+    /// The pages, crossfading as the switcher's choice changes.
     #[template_child]
     pub(super) stack: TemplateChild<adw::ViewStack>,
     /// The Resources page.
@@ -199,6 +199,7 @@ impl Window {
 impl ObjectImpl for Window {
     fn constructed(&self) {
         self.parent_constructed();
+        atomos_desktop_kit::motion::content(&self.stack);
         self.obj().build();
     }
 

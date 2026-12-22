@@ -10,11 +10,14 @@ mod actions;
 mod imp;
 mod work;
 
+use std::cell::Cell;
 use std::path::PathBuf;
+use std::rc::Rc;
 
 use adw::prelude::*;
 use adw::subclass::prelude::*;
 use atomos_desktop_kit::location::Mode;
+use atomos_desktop_kit::motion::{self, Reload};
 use atomos_desktop_kit::operations::DELAY;
 use atomos_files_model::location::{self, Location};
 
@@ -62,12 +65,15 @@ impl Window {
         window
     }
 
-    /// Builds what the template cannot: the views over the browser's
-    /// items, the bindings, the sidebar and the keys.
+    /// Builds what the template cannot: the pages' motion, the views over
+    /// the browser's items, the bindings, the sidebar and the keys.
     fn made(&self) {
         let imp = self.imp();
         let browser = self.browser();
         let settings = self.settings();
+        // The grid, the list and the pages that say why there are no items
+        // are states of one view: they crossfade.
+        motion::content(&imp.pages);
         imp.selection.0.set_model(Some(&browser.items()));
         imp.grid.set_model(Some(&imp.selection.0));
         imp.list.set_model(Some(&imp.selection.0));
@@ -138,6 +144,23 @@ impl Window {
             self,
             move |_| window.placed()
         ));
+        // Another place's items are the same view with new data: they fade
+        // in as they arrive, the place left staying whole while the new one
+        // is read. Every change of place names the place anew -- going to
+        // it, back, forward or up -- and a read of the same place again or
+        // a search does not.
+        let moved = Rc::new(Cell::new(false));
+        browser.connect_title_notify({
+            let moved = Rc::clone(&moved);
+            move |_| moved.set(true)
+        });
+        let reload = Reload::new(&*imp.pages);
+        browser.connect_state_notify(move |browser| {
+            if moved.get() && browser.state() != State::Loading {
+                moved.set(false);
+                reload.play();
+            }
+        });
         bar.connect_navigate(glib::clone!(
             #[weak(rename_to = window)]
             self,

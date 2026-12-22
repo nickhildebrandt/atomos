@@ -58,7 +58,7 @@
                     <!-- A spinner on the button while a forecast is fetched
                          (the rulebook's long work, decision 0206). -->
                     <property name="child">
-                      <object class="GtkStack">
+                      <object class="GtkStack" id="refresh_stack">
                         <binding name="visible-child-name">
                           <lookup name="refresh-face">AtomosWeatherWindow</lookup>
                         </binding>
@@ -119,10 +119,9 @@
               </object>
             </child>
             <property name="content">
-              <object class="GtkStack" id="pages">
-                <property name="transition-type">crossfade</property>
+              <object class="AdwViewStack" id="pages">
                 <child>
-                  <object class="GtkStackPage">
+                  <object class="AdwViewStackPage">
                     <property name="name">welcome</property>
                     <property name="child">
                       <object class="AdwStatusPage" id="welcome">
@@ -173,7 +172,7 @@
                   </object>
                 </child>
                 <child>
-                  <object class="GtkStackPage">
+                  <object class="AdwViewStackPage">
                     <property name="name">loading</property>
                     <property name="child">
                       <object class="AdwSpinner" id="spinner">
@@ -186,7 +185,7 @@
                   </object>
                 </child>
                 <child>
-                  <object class="GtkStackPage">
+                  <object class="AdwViewStackPage">
                     <property name="name">place</property>
                     <property name="child">
                       <object class="GtkScrolledWindow" id="place_scroller">

@@ -7,6 +7,7 @@ use std::sync::LazyLock;
 
 use adw::subclass::prelude::*;
 use atomos_desktop_kit::empty_state::EmptyState;
+use atomos_desktop_kit::motion;
 use glib::prelude::*;
 use glib::subclass::Signal;
 use gtk::prelude::*;
@@ -98,6 +99,7 @@ impl ObjectImpl for StopwatchFace {
 
     fn constructed(&self) {
         self.parent_constructed();
+        motion::content(&self.stack);
         self.obj().wire();
     }
 

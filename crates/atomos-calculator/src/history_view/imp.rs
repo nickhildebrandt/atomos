@@ -19,7 +19,7 @@ pub struct HistoryView {
     pub(super) search_entry: TemplateChild<gtk::SearchEntry>,
     /// The list, the empty history, or no results.
     #[template_child]
-    pub(super) pages: TemplateChild<gtk::Stack>,
+    pub(super) pages: TemplateChild<adw::ViewStack>,
     /// The rows.
     #[template_child]
     pub(super) list: TemplateChild<gtk::ListView>,
@@ -44,6 +44,9 @@ impl ObjectSubclass for HistoryView {
 impl ObjectImpl for HistoryView {
     fn constructed(&self) {
         self.parent_constructed();
+        // The list, the empty history and no results are states of one
+        // view: one crossfades into another.
+        atomos_desktop_kit::motion::content(&self.pages);
         let view = self.obj();
         let factory = gtk::SignalListItemFactory::new();
         factory.connect_setup(|_, list_item| super::set_up(list_item));

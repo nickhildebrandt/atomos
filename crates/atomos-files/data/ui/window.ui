@@ -346,9 +346,9 @@
                 <property name="content">
                   <!-- The items, in the grid or the list, or the page that says why -->
                   <!-- there are none (the rulebook, R23.6). -->
-                  <object class="GtkStack" id="pages">
+                  <object class="AdwViewStack" id="pages">
                     <child>
-                      <object class="GtkStackPage">
+                      <object class="AdwViewStackPage">
                         <property name="name">grid</property>
                         <property name="child">
                           <object class="GtkScrolledWindow">
@@ -410,7 +410,7 @@
                       </object>
                     </child>
                     <child>
-                      <object class="GtkStackPage">
+                      <object class="AdwViewStackPage">
                         <property name="name">list</property>
                         <property name="child">
                           <object class="GtkScrolledWindow">
@@ -590,7 +590,7 @@
                       </object>
                     </child>
                     <child>
-                      <object class="GtkStackPage">
+                      <object class="AdwViewStackPage">
                         <property name="name">empty</property>
                         <property name="child">
                           <object class="AdwStatusPage" id="empty_page">
@@ -600,7 +600,7 @@
                       </object>
                     </child>
                     <child>
-                      <object class="GtkStackPage">
+                      <object class="AdwViewStackPage">
                         <property name="name">loading</property>
                         <property name="child">
                           <object class="AdwStatusPage" id="loading_page">

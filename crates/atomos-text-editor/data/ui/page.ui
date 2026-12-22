@@ -20,12 +20,11 @@
           <object class="GtkRevealer" id="info_revealer">
             <property name="transition-type">slide-down</property>
             <property name="child">
-              <object class="GtkStack" id="info_stack">
+              <object class="AdwViewStack" id="info_stack">
                 <property name="vhomogeneous">false</property>
                 <property name="hhomogeneous">true</property>
-                <property name="transition-type">crossfade</property>
                 <child>
-                  <object class="GtkStackPage">
+                  <object class="AdwViewStackPage">
                     <property name="name">failed</property>
                     <property name="child">
                       <object class="GtkBox">
@@ -87,7 +86,7 @@
                   </object>
                 </child>
                 <child>
-                  <object class="GtkStackPage">
+                  <object class="AdwViewStackPage">
                     <property name="name">encoding</property>
                     <property name="child">
                       <object class="GtkBox">
@@ -138,7 +137,7 @@
                   </object>
                 </child>
                 <child>
-                  <object class="GtkStackPage">
+                  <object class="AdwViewStackPage">
                     <property name="name">changed</property>
                     <property name="child">
                       <object class="GtkBox">
@@ -189,7 +188,7 @@
                   </object>
                 </child>
                 <child>
-                  <object class="GtkStackPage">
+                  <object class="AdwViewStackPage">
                     <property name="name">restored-draft</property>
                     <property name="child">
                       <object class="GtkBox">
@@ -254,7 +253,7 @@
                   </object>
                 </child>
                 <child>
-                  <object class="GtkStackPage">
+                  <object class="AdwViewStackPage">
                     <property name="name">restored-file</property>
                     <property name="child">
                       <object class="GtkBox">

@@ -3,14 +3,16 @@
 //! The three pages as a person and a screen reader meet them: drawn at
 //! the window's own size and at the smallest, in English, in German and in
 //! the dark and high-contrast styles; each named for a screen reader and
-//! reached by keyboard; and the window held to the rulebook's interaction
-//! patterns (§23).
+//! reached by keyboard; the pages crossfading as the switcher's choice
+//! changes; and the window held to the rulebook's interaction patterns
+//! (§23).
 
 use std::cell::Cell;
 use std::path::Path;
 use std::rc::Rc;
 
 use adw::prelude::*;
+use atomos_desktop_kit::motion::Transition;
 use atomos_desktop_kit::{help, program};
 use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::{accessibility, conformance, layout, picture, translations};
@@ -19,13 +21,16 @@ use atomos_system_monitor::keys;
 use atomos_system_monitor::settings::keys::CURRENT_TAB;
 use atomos_system_monitor::window::Window;
 
-use super::{golden, registered, said, scripted_half_minute, settled, window};
+use super::{
+    descendants, golden, registered, said, scripted, scripted_half_minute, settled, window,
+};
 
 /// The tests of this module.
 pub(crate) fn pages_tests() -> Vec<Test> {
     vec![
         Test::new("every_page_is_drawn_and_named", every_page),
         Test::new("every_page_fits_the_smallest_window", smallest),
+        Test::new("switching_pages_crossfades", crossfaded),
         Test::new("the_window_speaks_german", german),
         Test::new("the_dark_style_is_drawn", dark),
         Test::new("the_high_contrast_style_is_drawn", high_contrast),
@@ -90,6 +95,30 @@ fn smallest() {
         window.processes_page().narrow(),
         "the narrow window hides the disk columns"
     );
+    window.destroy();
+}
+
+/// Switching pages crossfades: the pages' stack is the kit's content
+/// stack, and each page chosen is the one it shows.
+fn crossfaded() {
+    let window = scripted();
+    let stack = descendants(window.upcast_ref())
+        .into_iter()
+        .filter(|widget| widget.buildable_id().as_deref() == Some("stack"))
+        // A view switcher's buttons have stacks of that name of their own.
+        .find_map(|widget| widget.downcast::<adw::ViewStack>().ok())
+        .unwrap_or_else(|| panic!("no stack of the pages"));
+    assert_eq!(
+        Transition::of(stack.upcast_ref()),
+        Some(Transition::Content)
+    );
+    for page in PAGES.into_iter().rev() {
+        WidgetExt::activate_action(&window, "win.show-page", Some(&page.to_variant()))
+            .unwrap_or_else(|error| panic!("{}", said(&error)));
+        settled();
+        assert_eq!(stack.visible_child_name().as_deref(), Some(page));
+        assert_eq!(window.page(), page);
+    }
     window.destroy();
 }
 

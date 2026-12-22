@@ -69,6 +69,8 @@ impl ObjectSubclass for Indicator {
 impl ObjectImpl for Indicator {
     fn constructed(&self) {
         self.parent_constructed();
+        // The face is the button's: it changes at once.
+        crate::motion::instant(&self.face);
         self.obj().placed();
         self.obj().labelled();
     }

@@ -27,9 +27,9 @@
           </object>
         </child>
         <property name="content">
-          <object class="GtkStack" id="pages">
+          <object class="AdwViewStack" id="pages">
             <child>
-              <object class="GtkStackPage">
+              <object class="AdwViewStackPage">
                 <property name="name">list</property>
                 <property name="child">
                   <object class="GtkScrolledWindow">
@@ -52,7 +52,7 @@
               </object>
             </child>
             <child>
-              <object class="GtkStackPage">
+              <object class="AdwViewStackPage">
                 <property name="name">empty</property>
                 <property name="child">
                   <object class="AdwStatusPage">
@@ -67,7 +67,7 @@
               </object>
             </child>
             <child>
-              <object class="GtkStackPage">
+              <object class="AdwViewStackPage">
                 <property name="name">no-results</property>
                 <property name="child">
                   <object class="AdwStatusPage">

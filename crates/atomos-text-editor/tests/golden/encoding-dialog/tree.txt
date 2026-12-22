@@ -5,8 +5,8 @@ Dialog AtomosTextEditorEncodingDialog [named]
       Generic AdwGizmo
         Generic AdwBreakpointBin
           Group AdwToolbarView
-            Group GtkStack
-              TabPanel GtkStackPage
+            Group AdwViewStack
+              TabPanel AdwViewStackPage
                 Group AdwPreferencesPage [described]
                   Generic GtkScrolledWindow
                     Generic GtkViewport
@@ -331,7 +331,7 @@ Dialog AtomosTextEditorEncodingDialog [named]
                       Generic GtkRange
                         None GtkGizmo
                           Generic GtkGizmo
-              TabPanel GtkStackPage
+              TabPanel AdwViewStackPage
             Group GtkRevealer
               Generic GtkWindowHandle
                 Generic GtkBox

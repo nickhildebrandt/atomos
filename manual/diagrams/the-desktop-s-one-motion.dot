@@ -1,0 +1,27 @@
+// SPDX-License-Identifier: Apache-2.0
+//
+// The desktop's one motion (manual/src/desktop/index.md, decision 0257):
+// each kind of change and how it moves.
+
+digraph "Each kind of change and how it moves" {
+    change [label="What a window shows\nchanges"];
+    content [label="Another view, or\na view's state", class="check"];
+    hierarchy [label="A page and the\npage it opens", class="check"];
+    reload [label="The same view,\nnew contents", class="check"];
+    face [label="A button's face", class="check"];
+    fade [label="Cross-fade\n200 ms", class="good accent"];
+    slide [label="Slide in from the side\nand back out", class="good"];
+    fadein [label="Fade in\n200 ms", class="good"];
+    now [label="At once", class="good"];
+    off [label="Animations off", class="refused"];
+
+    change -> content;
+    change -> hierarchy;
+    change -> reload;
+    change -> face;
+    content -> fade;
+    hierarchy -> slide;
+    reload -> fadein;
+    face -> now;
+    off -> now [label="every change"];
+}

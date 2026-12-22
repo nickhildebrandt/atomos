@@ -82,85 +82,87 @@ Window AtomosSystemSettingsWindow
                       Generic GtkBox
             Generic AdwBin
               Group AdwNavigationPage [named]
-                Group AdwNavigationView
-                  Group AtomosSystemSettingsPage [named]
-                    Group AdwToolbarView
-                      Group GtkStack
-                        TabPanel GtkStackPage
-                          Group AdwPreferencesPage [described]
-                            Generic GtkScrolledWindow
-                              Generic GtkViewport
-                                Group AdwClamp
-                                  Generic GtkBox
-                                    Group AdwPreferencesGroup
+                Group AdwViewStack
+                  TabPanel AdwViewStackPage
+                    Group AdwNavigationView
+                      Group AtomosSystemSettingsPage [named]
+                        Group AdwToolbarView
+                          Group AdwViewStack
+                            TabPanel AdwViewStackPage
+                              Group AdwPreferencesPage [described]
+                                Generic GtkScrolledWindow
+                                  Generic GtkViewport
+                                    Group AdwClamp
                                       Generic GtkBox
-                                        Generic GtkBox
+                                        Group AdwPreferencesGroup
                                           Generic GtkBox
-                                            Label GtkLabel "Output" [named]
-                                        Generic GtkBox
-                                          List GtkListBox
-                                            ComboBox AdwComboRow [named] [described]
+                                            Generic GtkBox
                                               Generic GtkBox
-                                                Generic GtkBox
-                                                  Label GtkLabel "_Output Device" [named]
-                                                Generic GtkBox
-                                                  List GtkListView
-                                                    ListItem GtkListItemWidget
-                                                      Generic GtkBox
-                                                        Label GtkLabel "Test Speakers" [named]
-                                            ListItem AdwPreferencesRow
-                                              Generic GtkBox
-                                                Label GtkLabel "O_utput Volume" [named]
-                                                Button GtkButton [named]
-                                                  Presentation GtkImage
-                                                Slider GtkScale [named]
-                                                  None GtkGizmo
-                                                    Generic GtkGizmo
-                                                    Generic GtkGizmo
-                                    Group AdwPreferencesGroup
-                                      Generic GtkBox
-                                        Generic GtkBox
+                                                Label GtkLabel "Output" [named]
+                                            Generic GtkBox
+                                              List GtkListBox
+                                                ComboBox AdwComboRow [named] [described]
+                                                  Generic GtkBox
+                                                    Generic GtkBox
+                                                      Label GtkLabel "_Output Device" [named]
+                                                    Generic GtkBox
+                                                      List GtkListView
+                                                        ListItem GtkListItemWidget
+                                                          Generic GtkBox
+                                                            Label GtkLabel "Test Speakers" [named]
+                                                ListItem AdwPreferencesRow
+                                                  Generic GtkBox
+                                                    Label GtkLabel "O_utput Volume" [named]
+                                                    Button GtkButton [named]
+                                                      Presentation GtkImage
+                                                    Slider GtkScale [named]
+                                                      None GtkGizmo
+                                                        Generic GtkGizmo
+                                                        Generic GtkGizmo
+                                        Group AdwPreferencesGroup
                                           Generic GtkBox
-                                            Label GtkLabel "Input" [named]
+                                            Generic GtkBox
+                                              Generic GtkBox
+                                                Label GtkLabel "Input" [named]
+                                            Generic GtkBox
+                                              List GtkListBox
+                                                ComboBox AdwComboRow [named] [described]
+                                                  Generic GtkBox
+                                                    Generic GtkBox
+                                                      Label GtkLabel "_Input Device" [named]
+                                                    Generic GtkBox
+                                                      List GtkListView
+                                                        ListItem GtkListItemWidget
+                                                          Generic GtkBox
+                                                            Label GtkLabel "Test Microphone" [named]
+                                                ListItem AdwPreferencesRow
+                                                  Generic GtkBox
+                                                    Label GtkLabel "I_nput Volume" [named]
+                                                    Button GtkButton [named]
+                                                      Presentation GtkImage
+                                                    Slider GtkScale [named]
+                                                      None GtkGizmo
+                                                        Generic GtkGizmo
+                                                        Generic GtkGizmo
+                            TabPanel AdwViewStackPage
+                          Group GtkRevealer
+                            Generic GtkWindowHandle
+                              Generic GtkBox
+                                Group AdwHeaderBar
+                                  Generic GtkWindowHandle
+                                    Generic GtkCenterBox
+                                      Generic AdwGizmo
+                                      Generic AdwBin
+                                        Label GtkLabel "Sound" [named]
+                                      Generic AdwGizmo
                                         Generic GtkBox
-                                          List GtkListBox
-                                            ComboBox AdwComboRow [named] [described]
-                                              Generic GtkBox
-                                                Generic GtkBox
-                                                  Label GtkLabel "_Input Device" [named]
-                                                Generic GtkBox
-                                                  List GtkListView
-                                                    ListItem GtkListItemWidget
-                                                      Generic GtkBox
-                                                        Label GtkLabel "Test Microphone" [named]
-                                            ListItem AdwPreferencesRow
-                                              Generic GtkBox
-                                                Label GtkLabel "I_nput Volume" [named]
-                                                Button GtkButton [named]
-                                                  Presentation GtkImage
-                                                Slider GtkScale [named]
-                                                  None GtkGizmo
-                                                    Generic GtkGizmo
-                                                    Generic GtkGizmo
-                        TabPanel GtkStackPage
-                      Group GtkRevealer
-                        Generic GtkWindowHandle
-                          Generic GtkBox
-                            Group AdwHeaderBar
-                              Generic GtkWindowHandle
-                                Generic GtkCenterBox
-                                  Generic AdwGizmo
-                                  Generic AdwBin
-                                    Label GtkLabel "Sound" [named]
-                                  Generic AdwGizmo
-                                    Generic GtkBox
-                                      Group GtkWindowControls
-                                        Button GtkButton [named] [described]
-                                          Presentation GtkImage
-                                        Button GtkButton [named] [described]
-                                          Presentation GtkImage
-                                        Button GtkButton [named] [described]
-                                          Presentation GtkImage
-                      Group GtkRevealer
-                        Generic GtkWindowHandle
-                          Generic GtkBox
+                                          Group GtkWindowControls
+                                            Button GtkButton [named] [described]
+                                              Presentation GtkImage
+                                            Button GtkButton [named] [described]
+                                              Presentation GtkImage
+                                            Button GtkButton [named] [described]
+                                              Presentation GtkImage
+                          Group GtkRevealer
+                            Generic GtkWindowHandle
+                              Generic GtkBox

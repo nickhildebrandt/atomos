@@ -77,6 +77,7 @@ impl OpenPopover {
     /// Joins the list to its documents and the search to the list.
     fn set_up(&self) {
         let imp = self.imp();
+        atomos_desktop_kit::motion::content(&imp.stack);
         let factory = gtk::SignalListItemFactory::new();
         factory.connect_setup(glib::clone!(
             #[weak(rename_to = popover)]

@@ -56,6 +56,7 @@ impl ObjectSubclass for RecorderPage {
 impl ObjectImpl for RecorderPage {
     fn constructed(&self) {
         self.parent_constructed();
+        atomos_desktop_kit::motion::instant(&self.playback_stack);
         let blink = adw::TimedAnimation::builder()
             .widget(&*self.time)
             .target(&adw::PropertyAnimationTarget::new(&*self.time, "opacity"))

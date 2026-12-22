@@ -76,6 +76,29 @@ Every window works down to 360 by 294 pixels, the size of a phone's
 screen, and rearranges its contents at three widths, so that the same app
 fits a phone, a narrow window beside another and a whole screen.
 
+## One way of moving
+
+Every app moves the same way when what it shows changes, so that the
+desktop reads as one piece:
+
+| What changes | How it moves |
+| --- | --- |
+| A view for another of its kind: a page of a view switcher, a panel of Settings chosen in the sidebar, a mode of the Calculator | The two cross-fade, in 200 ms |
+| A view's state: empty, loading, its content, nothing found | The two cross-fade, in 200 ms |
+| A page and the page it opens: a subpage of System in Settings | The new page slides in from the side, and back out again |
+| The next step in a small window that pops up: a list, then the form that adds to it | It slides, as the steps of a menu do |
+| A bar or a row's details shown | It slides out from its edge, or fades in where it is |
+| The same view with new contents: another folder in Files | The new contents fade in as they arrive, in 200 ms |
+| A button's face, such as Start becoming Pause | At once |
+| A tab for another | At once |
+
+A change never waits for its movement: what you click during a
+cross-fade is the new view, never the one that is fading away. When the
+system's animations are turned off, the desktop's "reduce animation"
+setting, every change happens at once.
+
+{{#diagram the-desktop-s-one-motion}}
+
 ## The look comes from the system
 
 The colour scheme, light or dark, the high-contrast style and the accent

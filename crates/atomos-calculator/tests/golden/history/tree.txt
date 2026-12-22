@@ -1,7 +1,7 @@
 Generic AtomosCalculatorHistoryView
   Group AdwToolbarView
-    Group GtkStack
-      TabPanel GtkStackPage
+    Group AdwViewStack
+      TabPanel AdwViewStackPage
         Generic GtkScrolledWindow
           List GtkListView [named]
             ListItem GtkListItemWidget [named]
@@ -16,8 +16,8 @@ Generic AtomosCalculatorHistoryView
               Generic AtomosCalculatorHistoryEntry
                 Label GtkLabel "2" [named]
                 Label GtkLabel "1+1" [named]
-      TabPanel GtkStackPage
-      TabPanel GtkStackPage
+      TabPanel AdwViewStackPage
+      TabPanel AdwViewStackPage
     Group GtkRevealer
       Generic GtkWindowHandle
         Generic GtkBox

@@ -7,6 +7,7 @@ use std::sync::LazyLock;
 
 use adw::prelude::*;
 use adw::subclass::prelude::*;
+use atomos_desktop_kit::motion;
 use glib::subclass::Signal;
 
 use crate::clock::Clock;
@@ -22,7 +23,7 @@ pub struct LocationDialog {
     pub(super) location_entry: TemplateChild<gtk::SearchEntry>,
     /// The empty, no-results and results pages.
     #[template_child]
-    pub(super) stack: TemplateChild<gtk::Stack>,
+    pub(super) stack: TemplateChild<adw::ViewStack>,
     /// The results.
     #[template_child]
     pub(super) listbox: TemplateChild<gtk::ListBox>,
@@ -70,6 +71,7 @@ impl ObjectImpl for LocationDialog {
 
     fn constructed(&self) {
         self.parent_constructed();
+        motion::content(&self.stack);
         self.obj().wire();
     }
 

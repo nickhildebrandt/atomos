@@ -52,9 +52,9 @@ Window AtomosCalculatorWindow [named]
                                           Presentation GtkBuiltinIcon
                                 Generic GtkScrolledWindow
                                   Generic GtkViewport
-                                    Group GtkStack
-                                      TabPanel GtkStackPage
-                                      TabPanel GtkStackPage
+                                    Group AdwViewStack
+                                      TabPanel AdwViewStackPage
+                                      TabPanel AdwViewStackPage
                                         Generic AtomosCalculatorConversionPanel
                                           Generic GtkGrid
                                             Button GtkButton "C" [named]

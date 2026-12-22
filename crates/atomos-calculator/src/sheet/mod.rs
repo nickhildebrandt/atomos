@@ -260,7 +260,7 @@ impl Sheet {
                 bin.upcast()
             }
         };
-        imp.panel_stack.add_child(&panel);
+        imp.panel_stack.add_named(&panel, Some(view.word()));
         imp.panels.borrow_mut().push((view, panel.clone()));
         panel
     }

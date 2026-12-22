@@ -9,8 +9,6 @@
     </style>
     <child>
       <object class="GtkStack" id="stack">
-        <property name="transition-type">slide-left-right</property>
-        <property name="interpolate-size">true</property>
         <property name="vhomogeneous">false</property>
         <child>
           <object class="GtkBox" id="content">

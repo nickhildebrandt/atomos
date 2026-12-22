@@ -58,7 +58,14 @@ impl ObjectSubclass for VariablePopover {
 }
 
 #[glib::derived_properties]
-impl ObjectImpl for VariablePopover {}
+impl ObjectImpl for VariablePopover {
+    fn constructed(&self) {
+        self.parent_constructed();
+        // A list's page and the pages it opens are steps forward and
+        // back inside the popover: they slide.
+        atomos_desktop_kit::motion::steps(&self.stack);
+    }
+}
 
 impl WidgetImpl for VariablePopover {}
 

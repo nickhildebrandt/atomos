@@ -82,82 +82,84 @@ Window AtomosSystemSettingsWindow
                       Generic GtkBox
             Generic AdwBin
               Group AdwNavigationPage [named]
-                Group AdwNavigationView
-                  Group AtomosSystemSettingsPage [named]
-                    Group AdwToolbarView
-                      Group GtkStack
-                        TabPanel GtkStackPage
-                          Group AdwPreferencesPage [described]
-                            Generic GtkScrolledWindow
-                              Generic GtkViewport
-                                Group AdwClamp
-                                  Generic GtkBox
-                                    Group AdwPreferencesGroup
+                Group AdwViewStack
+                  TabPanel AdwViewStackPage
+                    Group AdwNavigationView
+                      Group AtomosSystemSettingsPage [named]
+                        Group AdwToolbarView
+                          Group AdwViewStack
+                            TabPanel AdwViewStackPage
+                              Group AdwPreferencesPage [described]
+                                Generic GtkScrolledWindow
+                                  Generic GtkViewport
+                                    Group AdwClamp
                                       Generic GtkBox
+                                        Group AdwPreferencesGroup
+                                          Generic GtkBox
+                                            Generic GtkBox
+                                              List GtkListBox
+                                                ListItem AdwActionRow [named] [described]
+                                                  Generic GtkBox
+                                                    Generic GtkBox
+                                                    Generic GtkBox
+                                                      Label GtkLabel "Automatic _Date &amp; Time" [named]
+                                                      Label GtkLabel "Kept by the time service, from time servers over NTS" [named]
+                                                    Generic GtkBox
+                                                      Label GtkLabel "Synchronised" [named]
+                                                ListItem AdwActionRow [named] [described]
+                                                  Generic GtkBox
+                                                    Generic GtkBox
+                                                    Generic GtkBox
+                                                      Label GtkLabel "Date &amp; _Time" [named]
+                                                    Generic GtkBox
+                                                      Label GtkLabel "21 December 2026, 09:30" [named]
+                                                ListItem AdwActionRow [named] [described]
+                                                  Generic GtkBox
+                                                    Generic GtkBox
+                                                    Generic GtkBox
+                                                      Label GtkLabel "Time Z_one" [named]
+                                                      Label GtkLabel "Set by the system configuration" [named]
+                                                    Generic GtkBox
+                                                      Label GtkLabel "Europe/Berlin" [named]
+                                        Group AdwPreferencesGroup
+                                          Generic GtkBox
+                                            Generic GtkBox
+                                              List GtkListBox
+                                                ListItem AdwActionRow [named] [described]
+                                                  Generic GtkBox
+                                                    Generic GtkBox
+                                                    Generic GtkBox
+                                                      Label GtkLabel "Time _Format" [named]
+                                                    Generic GtkBox
+                                                      RadioGroup AdwToggleGroup
+                                                        Radio GtkToggleButton "_24-hour" [named]
+                                                          Label GtkLabel "_24-hour" [named]
+                                                        Separator GtkSeparator
+                                                        Radio GtkToggleButton "AM / _PM" [named]
+                                                          Label GtkLabel "AM / _PM" [named]
+                            TabPanel AdwViewStackPage
+                          Group GtkRevealer
+                            Generic GtkWindowHandle
+                              Generic GtkBox
+                                Group AdwHeaderBar
+                                  Generic GtkWindowHandle
+                                    Generic GtkCenterBox
+                                      Generic AdwGizmo
                                         Generic GtkBox
-                                          List GtkListBox
-                                            ListItem AdwActionRow [named] [described]
-                                              Generic GtkBox
-                                                Generic GtkBox
-                                                Generic GtkBox
-                                                  Label GtkLabel "Automatic _Date &amp; Time" [named]
-                                                  Label GtkLabel "Kept by the time service, from time servers over NTS" [named]
-                                                Generic GtkBox
-                                                  Label GtkLabel "Synchronised" [named]
-                                            ListItem AdwActionRow [named] [described]
-                                              Generic GtkBox
-                                                Generic GtkBox
-                                                Generic GtkBox
-                                                  Label GtkLabel "Date &amp; _Time" [named]
-                                                Generic GtkBox
-                                                  Label GtkLabel "21 December 2026, 09:30" [named]
-                                            ListItem AdwActionRow [named] [described]
-                                              Generic GtkBox
-                                                Generic GtkBox
-                                                Generic GtkBox
-                                                  Label GtkLabel "Time Z_one" [named]
-                                                  Label GtkLabel "Set by the system configuration" [named]
-                                                Generic GtkBox
-                                                  Label GtkLabel "Europe/Berlin" [named]
-                                    Group AdwPreferencesGroup
-                                      Generic GtkBox
+                                          Generic AdwBackButton
+                                            Button GtkButton [named]
+                                              Presentation GtkImage
+                                      Generic AdwBin
+                                        Label GtkLabel "Date & Time" [named]
+                                      Generic AdwGizmo
                                         Generic GtkBox
-                                          List GtkListBox
-                                            ListItem AdwActionRow [named] [described]
-                                              Generic GtkBox
-                                                Generic GtkBox
-                                                Generic GtkBox
-                                                  Label GtkLabel "Time _Format" [named]
-                                                Generic GtkBox
-                                                  RadioGroup AdwToggleGroup
-                                                    Radio GtkToggleButton "_24-hour" [named]
-                                                      Label GtkLabel "_24-hour" [named]
-                                                    Separator GtkSeparator
-                                                    Radio GtkToggleButton "AM / _PM" [named]
-                                                      Label GtkLabel "AM / _PM" [named]
-                        TabPanel GtkStackPage
-                      Group GtkRevealer
-                        Generic GtkWindowHandle
-                          Generic GtkBox
-                            Group AdwHeaderBar
-                              Generic GtkWindowHandle
-                                Generic GtkCenterBox
-                                  Generic AdwGizmo
-                                    Generic GtkBox
-                                      Generic AdwBackButton
-                                        Button GtkButton [named]
-                                          Presentation GtkImage
-                                  Generic AdwBin
-                                    Label GtkLabel "Date & Time" [named]
-                                  Generic AdwGizmo
-                                    Generic GtkBox
-                                      Group GtkWindowControls
-                                        Button GtkButton [named] [described]
-                                          Presentation GtkImage
-                                        Button GtkButton [named] [described]
-                                          Presentation GtkImage
-                                        Button GtkButton [named] [described]
-                                          Presentation GtkImage
-                      Group GtkRevealer
-                        Generic GtkWindowHandle
-                          Generic GtkBox
+                                          Group GtkWindowControls
+                                            Button GtkButton [named] [described]
+                                              Presentation GtkImage
+                                            Button GtkButton [named] [described]
+                                              Presentation GtkImage
+                                            Button GtkButton [named] [described]
+                                              Presentation GtkImage
+                          Group GtkRevealer
+                            Generic GtkWindowHandle
+                              Generic GtkBox

@@ -12,6 +12,7 @@ use adw::prelude::*;
 use atomos_archive_manager::settings::{self, ListMode, SortMethod, SortType, keys as setting};
 use atomos_archive_manager::window::Window;
 use atomos_desktop_kit::location::{Mode, PathBar};
+use atomos_desktop_kit::motion::Transition;
 use atomos_desktop_kit::sidebar::{Sidebar, SidebarItem};
 use atomos_desktop_kit::window_state;
 use atomos_desktop_testkit::harness::Test;
@@ -36,6 +37,7 @@ pub(crate) fn navigation_tests() -> Vec<Test> {
             "the_path_bar_s_search_finds_files_below_the_folder",
             searched,
         ),
+        Test::new("the_views_and_the_search_s_states_crossfade", crossfaded),
         Test::new("the_view_options_sort_the_list", view_options_sort),
         Test::new("hidden_files_are_listed_only_when_asked", hidden_files),
         Test::new(
@@ -356,7 +358,7 @@ fn searched() {
         ["intro.txt", "readme.txt"].map(String::from)
     );
     // A search that finds nothing says so.
-    let found: gtk::Stack = part(&window, "found");
+    let found: adw::ViewStack = part(&window, "found");
     assert_eq!(found.visible_child_name().as_deref(), Some("list"));
     searched_for("nothing of the kind");
     assert_eq!(names(&window), Vec::<String>::new());
@@ -369,6 +371,43 @@ fn searched() {
     bar.leave();
     settled();
     assert_eq!(names(&window).len(), 5);
+    window.destroy();
+}
+
+/// The empty page and the archive's are the window's two views, and the
+/// list and a search's nothing found two states of one: each stack
+/// crossfades, and each change shows the page asked for.
+fn crossfaded() {
+    let root = scratch("crossfaded-");
+    let path = made(root.path(), "project.tar.gz");
+    let window = window();
+    let pages: adw::ViewStack = part(&window, "pages");
+    let found: adw::ViewStack = part(&window, "found");
+    for stack in [&pages, &found] {
+        assert_eq!(
+            Transition::of(stack.upcast_ref()),
+            Some(Transition::Content)
+        );
+    }
+    assert_eq!(pages.visible_child_name().as_deref(), Some("empty"));
+    opened(&window, &path);
+    assert_eq!(pages.visible_child_name().as_deref(), Some("archive"));
+    assert_eq!(found.visible_child_name().as_deref(), Some("list"));
+    act(&window, "win.find", None);
+    let entry: gtk::SearchEntry = part(&window, "search_entry");
+    entry.set_text("nothing of the kind");
+    entry.emit_by_name::<()>("search-changed", &[]);
+    settled();
+    assert_eq!(found.visible_child_name().as_deref(), Some("none"));
+    part::<PathBar>(&window, "path_bar").leave();
+    settled();
+    assert_eq!(found.visible_child_name().as_deref(), Some("list"));
+    for stack in [&pages, &found] {
+        assert_eq!(
+            Transition::of(stack.upcast_ref()),
+            Some(Transition::Content)
+        );
+    }
     window.destroy();
 }
 
@@ -536,7 +575,7 @@ fn hidden_files() {
     // A search in an empty folder that finds nothing says so, and the
     // folder is an empty list again once the search ends, though the list
     // changes neither time.
-    let found: gtk::Stack = part(&window, "found");
+    let found: adw::ViewStack = part(&window, "found");
     assert!(window.session().go_to_location("/empty"));
     assert_eq!(found.visible_child_name().as_deref(), Some("list"));
     act(&window, "win.find", None);

@@ -41,9 +41,11 @@ pub struct Window {
     /// The panels.
     #[template_child]
     pub(super) sidebar: TemplateChild<Sidebar>,
-    /// The pages shown, a subpage over its panel.
+    /// The panels of the sidebar, each a navigation view named by its
+    /// panel's word, made as the panel is first shown: crossfading from one
+    /// to another, each sliding its subpages over its page.
     #[template_child]
-    pub(super) navigation: TemplateChild<adw::NavigationView>,
+    pub(super) panels: TemplateChild<adw::ViewStack>,
     /// The power profile in force, as the power service last said it; a
     /// person's choice is asked of the service.
     #[property(get, set = Self::set_power_profile, explicit_notify)]
@@ -112,6 +114,11 @@ impl ObjectSubclass for Window {
 
 #[glib::derived_properties]
 impl ObjectImpl for Window {
+    fn constructed(&self) {
+        self.parent_constructed();
+        atomos_desktop_kit::motion::content(&self.panels);
+    }
+
     /// Stops the pages, so that no stream of a service outlives the
     /// window, and takes the clock format's action out of the window's
     /// group. GTK's application window forwards its group's signals to

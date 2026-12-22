@@ -4,8 +4,8 @@ Window AtomosDocumentScannerWindow [named]
       Generic AdwBreakpointBin
         Group AdwToolbarView
           Group AdwToastOverlay
-            Group GtkStack
-              TabPanel GtkStackPage
+            Group AdwViewStack
+              TabPanel AdwViewStackPage
                 Group AdwStatusPage [named] [described]
                   Generic GtkScrolledWindow
                     Generic GtkViewport
@@ -16,7 +16,7 @@ Window AtomosDocumentScannerWindow [named]
                             Label GtkLabel "No Scanners Detected" [named]
                         Generic GtkBox
                           Label GtkLabel "Please check your scanner is connected and powered on" [named]
-              TabPanel GtkStackPage
+              TabPanel AdwViewStackPage
           Group GtkRevealer
             Generic GtkWindowHandle
               Generic GtkBox

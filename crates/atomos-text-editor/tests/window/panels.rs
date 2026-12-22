@@ -365,7 +365,7 @@ fn draft_folder() {
 /// matches none; its Up does nothing outside a window.
 fn popover_alone() {
     let popover = OpenPopover::default();
-    let stack: gtk::Stack = first_of(&popover);
+    let stack: adw::ViewStack = first_of(&popover);
     let entry: gtk::SearchEntry = first_of(&popover);
     assert_eq!(popover.model(), None);
     assert_eq!(stack.visible_child_name().as_deref(), Some("empty"));
@@ -524,7 +524,7 @@ fn popover_searches() {
     );
     let popover = shown_popover(&window);
     let entry: gtk::SearchEntry = first_of(&popover);
-    let stack: gtk::Stack = first_of(&popover);
+    let stack: adw::ViewStack = first_of(&popover);
     assert_eq!(stack.visible_child_name().as_deref(), Some("recent"));
     let chosen: Rc<RefCell<Vec<String>>> = Rc::default();
     let heard = Rc::clone(&chosen);

@@ -6,10 +6,10 @@ Window AtomosFilesWindow [named]
           Group AdwOverlaySplitView
             Generic AdwBin
               Group AdwToolbarView
-                Group GtkStack
-                  TabPanel GtkStackPage
-                  TabPanel GtkStackPage
-                  TabPanel GtkStackPage
+                Group AdwViewStack
+                  TabPanel AdwViewStackPage
+                  TabPanel AdwViewStackPage
+                  TabPanel AdwViewStackPage
                     Group AdwStatusPage [named] [described]
                       Generic GtkScrolledWindow
                         Generic GtkViewport
@@ -18,7 +18,7 @@ Window AtomosFilesWindow [named]
                               Generic GtkBox
                                 Presentation GtkImage
                                 Label GtkLabel "Folder is Empty" [named]
-                  TabPanel GtkStackPage
+                  TabPanel AdwViewStackPage
                 Group GtkRevealer
                   Generic GtkWindowHandle
                     Generic GtkBox

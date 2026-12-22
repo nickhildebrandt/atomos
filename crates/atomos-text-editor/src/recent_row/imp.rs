@@ -14,6 +14,9 @@ use crate::recent::Recent;
 #[properties(wrapper_type = super::RecentRow)]
 #[template(file = "../../data/ui/recent_row.ui")]
 pub struct RecentRow {
+    /// The mark of unsaved changes, or nothing.
+    #[template_child]
+    pub(super) stack: TemplateChild<gtk::Stack>,
     /// The document's title.
     #[template_child]
     pub(super) title: TemplateChild<gtk::Inscription>,
@@ -52,6 +55,11 @@ impl ObjectSubclass for RecentRow {
 
 #[glib::derived_properties]
 impl ObjectImpl for RecentRow {
+    fn constructed(&self) {
+        self.parent_constructed();
+        atomos_desktop_kit::motion::instant(&self.stack);
+    }
+
     fn dispose(&self) {
         self.disconnect_item();
     }

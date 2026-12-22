@@ -13,9 +13,9 @@
           <object class="AdwHeaderBar"/>
         </child>
         <property name="content">
-          <object class="GtkStack" id="stack">
+          <object class="AdwViewStack" id="stack">
             <child>
-              <object class="GtkStackPage">
+              <object class="AdwViewStackPage">
                 <property name="name">groups</property>
                 <property name="child">
                   <object class="AdwPreferencesPage" id="groups"/>
@@ -23,7 +23,7 @@
               </object>
             </child>
             <child>
-              <object class="GtkStackPage">
+              <object class="AdwViewStackPage">
                 <property name="name">status</property>
                 <property name="child">
                   <object class="AdwStatusPage" id="status"/>

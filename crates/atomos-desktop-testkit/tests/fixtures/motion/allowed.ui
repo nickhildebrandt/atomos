@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Stacks the kit gives their motion, and a revealer that says from which -->
+<!-- edge it slides at GTK's own duration (R20.6 to R20.12). -->
+<interface>
+  <template class="AtomosTestkitAllowed" parent="GtkBox">
+    <child>
+      <object class="AdwViewStack" id="content"/>
+    </child>
+    <child>
+      <object class="GtkRevealer">
+        <property name="transition-type">slide-down</property>
+        <property name="child">
+          <object class="GtkStack" id="face">
+            <property name="hhomogeneous">false</property>
+          </object>
+        </property>
+      </object>
+    </child>
+  </template>
+</interface>

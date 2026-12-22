@@ -1,11 +1,11 @@
 Group AtomosTextEditorPage
   Generic GtkBox
     Group GtkRevealer
-      Group GtkStack
-        TabPanel GtkStackPage
-        TabPanel GtkStackPage
-        TabPanel GtkStackPage
-        TabPanel GtkStackPage
+      Group AdwViewStack
+        TabPanel AdwViewStackPage
+        TabPanel AdwViewStackPage
+        TabPanel AdwViewStackPage
+        TabPanel AdwViewStackPage
           Generic GtkBox [named]
             Generic GtkBox
               Label GtkLabel "Document Restored" [named]
@@ -14,7 +14,7 @@ Group AtomosTextEditorPage
               Label GtkLabel "Save _As\u{2026}" [named]
             Button GtkButton [named]
               Presentation GtkImage
-        TabPanel GtkStackPage
+        TabPanel AdwViewStackPage
     Group AdwToolbarView
       Generic GtkOverlay
         Generic GtkBox

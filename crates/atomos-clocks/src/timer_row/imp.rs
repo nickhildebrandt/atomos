@@ -4,6 +4,7 @@
 
 use std::cell::OnceCell;
 
+use atomos_desktop_kit::motion;
 use glib::prelude::*;
 use gtk::subclass::prelude::*;
 
@@ -71,6 +72,10 @@ impl ObjectSubclass for TimerRow {
 impl ObjectImpl for TimerRow {
     fn constructed(&self) {
         self.parent_constructed();
+        motion::instant(&self.name_stack);
+        motion::instant(&self.start_stack);
+        motion::instant(&self.reset_stack);
+        motion::instant(&self.delete_stack);
         self.obj().bind();
     }
 }

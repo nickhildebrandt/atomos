@@ -4,8 +4,8 @@ Window AtomosSoundRecorderWindow [named]
       Generic AdwBreakpointBin
         Group AdwToolbarView
           Group AdwToastOverlay
-            Group GtkStack
-              TabPanel GtkStackPage
+            Group AdwViewStack
+              TabPanel AdwViewStackPage
                 Group AdwStatusPage [named] [described]
                   Generic GtkScrolledWindow
                     Generic GtkViewport
@@ -15,9 +15,9 @@ Window AtomosSoundRecorderWindow [named]
                             Presentation GtkImage
                             Label GtkLabel "Add Recordings" [named]
                             Label GtkLabel "Use the <b>Record</b> button to make sound recordings" [named]
-              TabPanel GtkStackPage
-              TabPanel GtkStackPage
-              TabPanel GtkStackPage
+              TabPanel AdwViewStackPage
+              TabPanel AdwViewStackPage
+              TabPanel AdwViewStackPage
           Group GtkRevealer
             Generic GtkWindowHandle
               Generic GtkBox

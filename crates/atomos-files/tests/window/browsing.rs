@@ -16,9 +16,10 @@ use std::time::Duration;
 
 use adw::prelude::*;
 use atomos_desktop_kit::location::{Mode, PathBar};
+use atomos_desktop_kit::motion::Transition;
 use atomos_desktop_kit::sidebar::Sidebar;
 use atomos_desktop_testkit::harness::Test;
-use atomos_desktop_testkit::layout;
+use atomos_desktop_testkit::{layout, motion};
 use atomos_files::application::Machine;
 use atomos_files::browser::{self, State};
 use atomos_files::format;
@@ -63,6 +64,11 @@ pub(crate) fn browsing_tests() -> Vec<Test> {
             hidden_and_sorted,
         ),
         Test::new("browsing_switches_views_and_folds_the_columns", views),
+        Test::new(
+            "browsing_crossfades_between_the_views_and_their_pages",
+            crossfaded,
+        ),
+        Test::new("browsing_fades_in_another_place_alone", faded_in),
         Test::new("browsing_lists_the_places_and_the_drives", sidebar_places),
         Test::new("browsing_keeps_whether_the_sidebar_shows", sidebar_shown),
         Test::new(
@@ -93,7 +99,7 @@ fn place(window: &Window) -> Location {
 
 /// The page the window's stack shows.
 fn page(window: &Window) -> String {
-    part::<gtk::Stack>(window, "pages")
+    part::<adw::ViewStack>(window, "pages")
         .visible_child_name()
         .map_or_default(String::from)
 }
@@ -278,7 +284,7 @@ fn path_bar() {
 fn typed_keys() {
     let project = AtHome::project();
     let window = window_in(project.path());
-    let pages: gtk::Stack = part(&window, "pages");
+    let pages: adw::ViewStack = part(&window, "pages");
     let keys = pages
         .observe_controllers()
         .iter::<glib::Object>()
@@ -721,6 +727,68 @@ fn views() {
     window.destroy();
 }
 
+/// The grid, the list and the page of a place without items are states
+/// of one view: the window's pages crossfade between them, and each
+/// change shows the page asked for.
+fn crossfaded() {
+    let project = AtHome::project();
+    let root = project.path().to_path_buf();
+    let window = window_in(&root);
+    let pages: adw::ViewStack = part(&window, "pages");
+    assert_eq!(
+        Transition::of(pages.upcast_ref()),
+        Some(Transition::Content)
+    );
+    assert_eq!(page(&window), "grid");
+    act(&window, "win.toggle-view", None);
+    assert_eq!(page(&window), "list");
+    let empty = scratch("crossfaded-");
+    went(&window, Location::Folder(empty.path().to_path_buf()));
+    assert_eq!(page(&window), "empty");
+    went(&window, Location::Folder(root));
+    assert_eq!(page(&window), "list");
+    assert_eq!(
+        Transition::of(pages.upcast_ref()),
+        Some(Transition::Content)
+    );
+    window.destroy();
+}
+
+/// Another place is the same view with new data: as a folder is gone to,
+/// or the place before gone back to, the place left stays whole while the
+/// new one is read, and the new place's items fade in from nothing as they
+/// arrive; a read of the same place again and a search leave the view
+/// whole. With GTK's animations off, as the harness has them, another
+/// place is shown whole at once.
+fn faded_in() {
+    let project = AtHome::project();
+    let root = project.path().to_path_buf();
+    let window = window_in(&root);
+    let pages: adw::ViewStack = part(&window, "pages");
+    let browser = window.browser();
+    browser.go(Location::Folder(root.join("docs")));
+    loaded(&window);
+    assert!(pages.opacity() >= 1.0, "{}", pages.opacity());
+    motion::animated(|| {
+        browser.go(Location::Folder(root.join("src")));
+        assert!(pages.opacity() >= 1.0, "{}", pages.opacity());
+        loaded(&window);
+        assert!(pages.opacity() < 1.0, "{}", pages.opacity());
+        until("the folder fades in", || pages.opacity() >= 1.0);
+        browser.back();
+        loaded(&window);
+        assert!(pages.opacity() < 1.0, "{}", pages.opacity());
+        until("the folder before fades in", || pages.opacity() >= 1.0);
+        browser.reload();
+        loaded(&window);
+        assert!(pages.opacity() >= 1.0, "{}", pages.opacity());
+        browser.set_query("readme");
+        loaded(&window);
+        assert!(pages.opacity() >= 1.0, "{}", pages.opacity());
+    });
+    window.destroy();
+}
+
 /// Writes the person's folders as `xdg-user-dirs` keeps them, `pairs` of
 /// key and folder below home, and has GLib read them again.
 fn user_dirs(pairs: &[(&str, &str)]) {
@@ -975,7 +1043,7 @@ fn context_menus() {
 /// Records the pages the window's stack shows, in order.
 fn pages_shown(window: &Window) -> Rc<RefCell<Vec<String>>> {
     let shown = Rc::new(RefCell::new(Vec::new()));
-    let pages: gtk::Stack = part(window, "pages");
+    let pages: adw::ViewStack = part(window, "pages");
     let loading: adw::StatusPage = part(window, "loading_page");
     pages.connect_visible_child_name_notify(glib::clone!(
         #[strong]

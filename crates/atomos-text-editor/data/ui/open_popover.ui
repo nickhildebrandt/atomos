@@ -48,11 +48,11 @@
           </object>
         </child>
         <child>
-          <object class="GtkStack" id="stack">
+          <object class="AdwViewStack" id="stack">
             <property name="vhomogeneous">false</property>
             <property name="hhomogeneous">false</property>
             <child>
-              <object class="GtkStackPage">
+              <object class="AdwViewStackPage">
                 <property name="name">empty</property>
                 <property name="child">
                   <object class="GtkBox">
@@ -89,7 +89,7 @@
               </object>
             </child>
             <child>
-              <object class="GtkStackPage">
+              <object class="AdwViewStackPage">
                 <property name="name">no-results</property>
                 <property name="child">
                   <object class="GtkBox">
@@ -126,7 +126,7 @@
               </object>
             </child>
             <child>
-              <object class="GtkStackPage">
+              <object class="AdwViewStackPage">
                 <property name="name">recent</property>
                 <property name="child">
                   <object class="GtkScrolledWindow" id="recent">

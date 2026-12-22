@@ -509,6 +509,18 @@ fn new_unchanged() {
         Vec::<atomos_document_scanner::page_item::PageItem>::new()
     );
     assert_eq!(window.stack_page(), "startup");
+    // The status page and the document are states of one view, which
+    // crossfade.
+    let stack = super::descendants(window.upcast_ref())
+        .into_iter()
+        .find(|widget| {
+            widget.is::<adw::ViewStack>() && widget.buildable_id().as_deref() == Some("stack")
+        })
+        .unwrap_or_else(|| panic!("the window has no stack"));
+    assert_eq!(
+        atomos_desktop_kit::motion::Transition::of(&stack),
+        Some(atomos_desktop_kit::motion::Transition::Content)
+    );
     window.destroy();
 }
 

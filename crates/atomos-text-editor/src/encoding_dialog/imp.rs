@@ -34,7 +34,7 @@ pub struct EncodingDialog {
     pub(super) search_entry: TemplateChild<gtk::SearchEntry>,
     /// The list, or the page that says nothing was found.
     #[template_child]
-    pub(super) stack: TemplateChild<gtk::Stack>,
+    pub(super) stack: TemplateChild<adw::ViewStack>,
 }
 
 #[glib::object_subclass]
@@ -66,6 +66,7 @@ impl ObjectSubclass for EncodingDialog {
 impl ObjectImpl for EncodingDialog {
     fn constructed(&self) {
         self.parent_constructed();
+        atomos_desktop_kit::motion::content(&self.stack);
         self.obj().fill();
     }
 }

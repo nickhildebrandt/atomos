@@ -44,6 +44,9 @@
 //!   is not there and the button that adds the first;
 //! - [`colour`]: the colour a person may give an item they name, from
 //!   libadwaita's accent palette, with its contrast held in both styles;
+//! - [`motion`]: the one motion of the desktop -- a view's content
+//!   crossfaded, a popover's steps slid, a control's face changed at once,
+//!   new data faded in -- at one duration, on one curve;
 //! - [`toast`]: a toast in the window's own overlay;
 //! - [`journal`]: a line for the journal, as every atomos program says one.
 //!
@@ -71,6 +74,7 @@ pub mod launch;
 pub mod layout;
 pub mod location;
 pub mod menu;
+pub mod motion;
 pub mod numbers;
 pub mod operations;
 pub mod program;

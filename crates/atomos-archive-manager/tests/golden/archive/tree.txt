@@ -3,14 +3,14 @@ Window AtomosArchiveManagerWindow [named]
     Generic AdwBin
       Generic AdwBreakpointBin
         Group AdwToastOverlay
-          Group GtkStack
-            TabPanel GtkStackPage
-            TabPanel GtkStackPage
+          Group AdwViewStack
+            TabPanel AdwViewStackPage
+            TabPanel AdwViewStackPage
               Group AdwOverlaySplitView
                 Generic AdwBin
                   Group AdwToolbarView
-                    Group GtkStack
-                      TabPanel GtkStackPage
+                    Group AdwViewStack
+                      TabPanel AdwViewStackPage
                         Generic GtkScrolledWindow
                           TreeGrid GtkColumnView [named]
                             Row GtkColumnViewRowWidget
@@ -67,7 +67,7 @@ Window AtomosArchiveManagerWindow [named]
                                   Label GtkLabel "7 bytes" [named]
                                 GridCell GtkColumnViewCellWidget
                                   Label GtkLabel "Plain text document" [named]
-                      TabPanel GtkStackPage
+                      TabPanel AdwViewStackPage
                     Group GtkRevealer
                       Generic GtkWindowHandle
                         Generic GtkBox

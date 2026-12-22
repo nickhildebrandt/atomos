@@ -42,7 +42,7 @@ pub struct Window {
     pub(super) lossy_banner: TemplateChild<adw::Banner>,
     /// The status page and the document.
     #[template_child]
-    pub(super) stack: TemplateChild<gtk::Stack>,
+    pub(super) stack: TemplateChild<adw::ViewStack>,
     /// The status page.
     #[template_child]
     pub(super) status_page: TemplateChild<adw::StatusPage>,
@@ -200,6 +200,9 @@ impl ObjectSubclass for Window {
 impl ObjectImpl for Window {
     fn constructed(&self) {
         self.parent_constructed();
+        // The status page and the document are states of one view: one
+        // crossfades into the other.
+        atomos_desktop_kit::motion::content(&self.stack);
         self.obj().build();
     }
 

@@ -54,7 +54,7 @@
                     <property name="scroll-to-focus">true</property>
                     <property name="vscroll-policy">natural</property>
                     <property name="child">
-                      <object class="GtkStack" id="panel_stack">
+                      <object class="AdwViewStack" id="panel_stack">
                         <property name="hhomogeneous">false</property>
                         <property name="vhomogeneous">false</property>
                       </object>

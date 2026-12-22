@@ -4,9 +4,9 @@ Window AtomosDocumentScannerWindow [named]
       Generic AdwBreakpointBin
         Group AdwToolbarView
           Group AdwToastOverlay
-            Group GtkStack
-              TabPanel GtkStackPage
-              TabPanel GtkStackPage
+            Group AdwViewStack
+              TabPanel AdwViewStackPage
+              TabPanel AdwViewStackPage
                 Generic GtkBox
                   Generic GtkScrolledWindow
                     List GtkListView [named]

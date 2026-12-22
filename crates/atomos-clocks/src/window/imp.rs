@@ -5,6 +5,7 @@
 use std::cell::OnceCell;
 
 use adw::subclass::prelude::*;
+use atomos_desktop_kit::motion;
 use glib::prelude::*;
 
 use crate::alarm_face::AlarmFace;
@@ -153,6 +154,7 @@ impl ObjectSubclass for Window {
 impl ObjectImpl for Window {
     fn constructed(&self) {
         self.parent_constructed();
+        motion::content(&self.stack);
         self.obj().wire();
     }
 }

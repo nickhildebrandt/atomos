@@ -121,14 +121,14 @@
         <property name="content">
           <object class="AdwToastOverlay" id="toasts">
             <property name="child">
-              <object class="GtkStack" id="main_stack">
+              <object class="AdwViewStack" id="main_stack">
                 <property name="hexpand">True</property>
                 <property name="vexpand">True</property>
                 <binding name="visible-child-name">
                   <lookup name="page">AtomosSoundRecorderWindow</lookup>
                 </binding>
                 <child>
-                  <object class="GtkStackPage">
+                  <object class="AdwViewStackPage">
                     <property name="name">empty</property>
                     <property name="child">
                       <object class="AdwStatusPage" id="empty_page">
@@ -140,7 +140,7 @@
                   </object>
                 </child>
                 <child>
-                  <object class="GtkStackPage">
+                  <object class="AdwViewStackPage">
                     <property name="name">recordings</property>
                     <property name="child">
                       <object class="GtkScrolledWindow">
@@ -176,7 +176,7 @@
                   </object>
                 </child>
                 <child>
-                  <object class="GtkStackPage">
+                  <object class="AdwViewStackPage">
                     <property name="name">no-results</property>
                     <property name="child">
                       <object class="AdwStatusPage">
@@ -188,7 +188,7 @@
                   </object>
                 </child>
                 <child>
-                  <object class="GtkStackPage">
+                  <object class="AdwViewStackPage">
                     <property name="name">recorder</property>
                     <property name="child">
                       <object class="AtomosSoundRecorderRecorderPage" id="recorder_page"/>

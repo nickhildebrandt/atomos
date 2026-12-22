@@ -21,6 +21,7 @@ use std::sync::mpsc::Sender;
 use std::sync::{Arc, Mutex};
 
 use adw::prelude::*;
+use atomos_desktop_kit::motion::Transition;
 use atomos_desktop_kit::program;
 use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::{accessibility, picture};
@@ -50,6 +51,10 @@ use super::{
 pub(super) fn shell_tests() -> Vec<Test> {
     vec![
         Test::new("pages_close_one_by_one_and_then_the_window", close_in_turn),
+        Test::new(
+            "the_last_page_closed_crossfades_to_the_empty_page",
+            empty_crossfaded,
+        ),
         Test::new("the_other_pages_close_and_the_visible_stays", close_others),
         Test::new(
             "the_page_actions_of_a_window_without_pages_do_nothing",
@@ -335,6 +340,31 @@ fn close_in_turn() {
     activate(&window, "win.close-page-or-window");
     until("the window closing", || !windows().list().contains(&window));
     assert!(!window.is_visible());
+}
+
+/// The window's content is the kit's crossfade between its pages and the
+/// empty page: closing the last page shows the empty page, and a new
+/// draft the pages again.
+fn empty_crossfaded() {
+    let window = window();
+    let stack = all::<adw::ViewStack>(&window)
+        .into_iter()
+        .find(|stack| {
+            stack.child_by_name("pages").is_some() && stack.child_by_name("empty").is_some()
+        })
+        .unwrap_or_else(|| panic!("the window has no stack of its pages"));
+    assert_eq!(
+        Transition::of(stack.upcast_ref()),
+        Some(Transition::Content)
+    );
+    assert_eq!(stack.visible_child_name().as_deref(), Some("pages"));
+    activate(&window, "win.close-current-page");
+    until("the last page closing", || window.pages().is_empty());
+    assert_eq!(stack.visible_child_name().as_deref(), Some("empty"));
+    windows().new_draft(&window);
+    settled();
+    assert_eq!(stack.visible_child_name().as_deref(), Some("pages"));
+    window.destroy();
 }
 
 /// A window whose last page closed acts on no page: its tab actions,
@@ -2550,7 +2580,7 @@ fn restored_page(window: &Window, drafts: &Path, text: &str, file: Option<&gio::
         .find(|revealer| {
             revealer
                 .child()
-                .and_downcast::<gtk::Stack>()
+                .and_downcast::<adw::ViewStack>()
                 .is_some_and(|stack| stack.child_by_name("failed").is_some())
         })
         .unwrap_or_else(|| panic!("the page has no info bar"));

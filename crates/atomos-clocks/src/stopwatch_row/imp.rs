@@ -4,6 +4,7 @@
 
 use std::cell::{OnceCell, RefCell};
 
+use atomos_desktop_kit::motion;
 use glib::prelude::*;
 use gtk::subclass::prelude::*;
 
@@ -69,6 +70,7 @@ impl ObjectSubclass for StopwatchRow {
 impl ObjectImpl for StopwatchRow {
     fn constructed(&self) {
         self.parent_constructed();
+        motion::instant(&self.start_stack);
         self.obj().bind();
     }
 }

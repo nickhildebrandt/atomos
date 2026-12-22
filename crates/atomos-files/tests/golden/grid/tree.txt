@@ -6,8 +6,8 @@ Window AtomosFilesWindow [named]
           Group AdwOverlaySplitView
             Generic AdwBin
               Group AdwToolbarView
-                Group GtkStack
-                  TabPanel GtkStackPage
+                Group AdwViewStack
+                  TabPanel AdwViewStackPage
                     Generic GtkScrolledWindow
                       Grid GtkGridView [named]
                         GridCell GtkListItemWidget
@@ -40,9 +40,9 @@ Window AtomosFilesWindow [named]
                             Generic AtomosFilesIcon
                               Presentation GtkImage
                             Label GtkLabel "Zebra.txt" [named]
-                  TabPanel GtkStackPage
-                  TabPanel GtkStackPage
-                  TabPanel GtkStackPage
+                  TabPanel AdwViewStackPage
+                  TabPanel AdwViewStackPage
+                  TabPanel AdwViewStackPage
                 Group GtkRevealer
                   Generic GtkWindowHandle
                     Generic GtkBox

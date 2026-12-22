@@ -29,9 +29,9 @@
           </object>
         </child>
         <child>
-          <object class="GtkStack" id="stack">
+          <object class="AdwViewStack" id="stack">
             <child>
-              <object class="GtkStackPage">
+              <object class="AdwViewStackPage">
                 <property name="name">empty</property>
                 <property name="child">
                   <object class="AdwStatusPage">
@@ -43,7 +43,7 @@
               </object>
             </child>
             <child>
-              <object class="GtkStackPage">
+              <object class="AdwViewStackPage">
                 <property name="name">none</property>
                 <property name="child">
                   <object class="AdwStatusPage">
@@ -55,7 +55,7 @@
               </object>
             </child>
             <child>
-              <object class="GtkStackPage">
+              <object class="AdwViewStackPage">
                 <property name="name">results</property>
                 <property name="child">
                   <object class="AdwPreferencesPage">

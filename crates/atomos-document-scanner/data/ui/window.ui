@@ -199,10 +199,10 @@
         <property name="content">
           <object class="AdwToastOverlay" id="toasts">
             <property name="child">
-              <object class="GtkStack" id="stack">
+              <object class="AdwViewStack" id="stack">
                 <property name="vexpand">True</property>
                 <child>
-                  <object class="GtkStackPage">
+                  <object class="AdwViewStackPage">
                     <property name="name">startup</property>
                     <property name="child">
                       <object class="AdwStatusPage" id="status_page">
@@ -255,7 +255,7 @@
                   </object>
                 </child>
                 <child>
-                  <object class="GtkStackPage">
+                  <object class="AdwViewStackPage">
                     <property name="name">document</property>
                     <property name="child">
                       <object class="GtkBox">

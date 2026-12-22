@@ -28,7 +28,7 @@ pub struct Window {
     pub(super) properties_box: TemplateChild<gtk::Box>,
     /// The pages, or the empty state.
     #[template_child]
-    pub(super) stack: TemplateChild<gtk::Stack>,
+    pub(super) stack: TemplateChild<adw::ViewStack>,
     /// The tab view and the status bar.
     #[template_child]
     pub(super) pages_box: TemplateChild<gtk::Box>,
@@ -56,6 +56,10 @@ pub struct Window {
     /// The button of the open popover.
     #[template_child]
     pub(super) open_button: TemplateChild<gtk::MenuButton>,
+    /// The open button's face: its label, or its icon alone where the
+    /// window is narrow.
+    #[template_child]
+    pub(super) open_button_stack: TemplateChild<gtk::Stack>,
     /// The button that leaves fullscreen.
     #[template_child]
     pub(super) restore_button: TemplateChild<gtk::Button>,

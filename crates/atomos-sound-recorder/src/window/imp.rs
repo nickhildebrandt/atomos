@@ -53,6 +53,9 @@ pub struct Window {
     /// What is searched.
     #[template_child]
     pub(super) search_entry: TemplateChild<gtk::SearchEntry>,
+    /// The pages: empty, the recordings, nothing found, or the recorder.
+    #[template_child]
+    pub(super) main_stack: TemplateChild<adw::ViewStack>,
     /// The list of recordings.
     #[template_child]
     pub(super) list: TemplateChild<gtk::ListBox>,
@@ -161,6 +164,7 @@ impl ObjectImpl for Window {
     fn constructed(&self) {
         self.parent_constructed();
         let window = self.obj();
+        atomos_desktop_kit::motion::content(&self.main_stack);
         crate::accessible::name_toggle(&self.menu_button);
         self.search_bar.connect_entry(&*self.search_entry);
         window.add_controller(keyed());

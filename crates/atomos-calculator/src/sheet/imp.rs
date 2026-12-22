@@ -34,9 +34,10 @@ pub struct Sheet {
     /// The scrolled view of the panels of keys, below the display.
     #[template_child]
     pub(super) keys: TemplateChild<gtk::ScrolledWindow>,
-    /// The panels of keys, one per view, each made when first shown.
+    /// The panels of keys, one per view and named by the view's word,
+    /// each made when first shown.
     #[template_child]
-    pub(super) panel_stack: TemplateChild<gtk::Stack>,
+    pub(super) panel_stack: TemplateChild<adw::ViewStack>,
     /// The view.
     #[property(get, set = Self::set_view, explicit_notify, builder(View::Basic))]
     pub(super) view: Cell<View>,
@@ -122,6 +123,12 @@ impl Sheet {
 
 #[glib::derived_properties]
 impl ObjectImpl for Sheet {
+    fn constructed(&self) {
+        self.parent_constructed();
+        // The views' panels are peer views: one crossfades into another.
+        atomos_desktop_kit::motion::content(&self.panel_stack);
+    }
+
     fn signals() -> &'static [Signal] {
         static SIGNALS: OnceLock<Vec<Signal>> = OnceLock::new();
         // `changed`: what the workspace keeps changed -- its names, its

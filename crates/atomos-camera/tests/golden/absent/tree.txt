@@ -4,10 +4,10 @@ Window AtomosCameraWindow [named]
       Generic AdwBreakpointBin
         Group AdwToastOverlay
           Group AdwToolbarView
-            Group GtkStack
-              TabPanel GtkStackPage
-              TabPanel GtkStackPage
-              TabPanel GtkStackPage
+            Group AdwViewStack
+              TabPanel AdwViewStackPage
+              TabPanel AdwViewStackPage
+              TabPanel AdwViewStackPage
                 Group AdwStatusPage [named] [described]
                   Generic GtkScrolledWindow
                     Generic GtkViewport
@@ -17,8 +17,8 @@ Window AtomosCameraWindow [named]
                             Presentation GtkImage
                             Label GtkLabel "No Camera Found" [named]
                             Label GtkLabel "Connect a camera device" [named]
-              TabPanel GtkStackPage
-              TabPanel GtkStackPage
+              TabPanel AdwViewStackPage
+              TabPanel AdwViewStackPage
             Group GtkRevealer
               Generic GtkWindowHandle
                 Generic GtkBox
