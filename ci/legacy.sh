@@ -12892,15 +12892,9 @@ stage_fuzz() {
     local fuzz_dir="$REPO_ROOT/fuzz"
     if [ ! -d "$fuzz_dir" ]; then skip "fuzz: no targets yet"; return; fi
 
-    # Build first, always. Every target has a stdin entry point that works
-    # without AFL, so a target that no longer compiles is caught here even on a
-    # machine that cannot fuzz -- otherwise the stage skips and the rot is
-    # invisible until somebody installs the tool.
-    if ! cargo_step "fuzz targets build" cargo \
-         cargo build --manifest-path "$fuzz_dir/Cargo.toml"; then
-        return
-    fi
-
+    # That every target builds, has a committed corpus and passes every
+    # input of it is the replay stage's, in stages 2 and 3 (the driver's
+    # crate::replay); this stage fuzzes.
     local targets=()
     while IFS= read -r target; do
         targets+=("$(basename "$target" .rs)")
@@ -12911,14 +12905,6 @@ stage_fuzz() {
         action "add one under fuzz/targets/, or remove the directory"
         return
     fi
-
-    for name in "${targets[@]}"; do
-        local corpus="$fuzz_dir/corpus/$name"
-        if [ ! -d "$corpus" ] || [ -z "$(ls -A "$corpus" 2>/dev/null)" ]; then
-            fail "fuzz target \"$name\" has no committed corpus (§7)"
-            action "commit seed inputs under fuzz/corpus/$name; a corpus that starts empty every time never gets deep"
-        fi
-    done
 
     if ! command -v cargo-afl >/dev/null 2>&1; then
         skip "fuzz smoke run: cargo-afl is not installed"
@@ -12958,8 +12944,9 @@ stage_fuzz() {
 
     # A short run, where nothing names a longer one: enough to prove each target
     # still runs under AFL and that nothing in the corpus has started crashing
-    # it. The release tier's regression run is the seed check above: every
-    # input kept, and every crash found once, is a seed of its corpus for good.
+    # it. The gates' regression run is the replay stage (atomos-ci's replay
+    # job, stages 2 and 3): every input kept, and every crash found once, is a
+    # seed of its corpus for good, and the replay runs each in every gate.
     #
     # All of them at once rather than one after another: each is a few minutes
     # of one core, they do not depend on each other, and a merge run that waits

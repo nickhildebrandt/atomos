@@ -91,6 +91,24 @@ crate that depends on what it changed.
 No virtual machines, no fuzzing, no mutation. Commits on a feature branch
 may be unfinished; `develop` receives only what passed stage 2.
 
+**Amended 2026-12-22 -- the builder's deviation** (block stage2kinds,
+archreview-r6 R-2; accepted by the coordinator as the review's option (a)):
+two items of the list run over more than the block's scope. Every crate's
+doc tests (`cargo test --locked --doc --workspace`, the `docbuild` stage's
+`doctests` job) and the replay of every fuzz target over every input its
+committed corpus holds -- the seeds as well as the inputs that once crashed
+it (the `replay` stage) -- cover the whole workspace in every stage-2 gate,
+not only the changed crates and their dependents: a stricter superset,
+which finds no less than the scope and needs no second answer to which
+crates a change touches beside the affected stage's. Measured on the gate
+VMs on 2026-12-22, the doc tests took 2 min 20 s of the clock on a build
+directory the block had not built before -- 1 min 46 s of it the test
+profile's build of the workspace's libraries, which the affected tests
+after it then find built -- and the replay 3 min 18 s from nothing, 34 s
+built, both beside coverage's twelve minutes. Should either come to cost
+the gate more than two minutes of its own, it is scoped by the reverse
+dependencies of what the block changed, as this section first said.
+
 **Proposed, not decided:** where a block changes behaviour in the image --
 a module, init, the network, the installer -- the acceptance tests of
 exactly those parts run one by one on the test laptop before the block goes

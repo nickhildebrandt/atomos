@@ -10,8 +10,9 @@
 # version pinned or -, the stages that need it -- stage names, `all`,
 # `compile` for every stage that compiles, `workspace` for those that
 # compile every crate, the Desktop's apps among them (clippy, docbuild,
-# affected, mechanism, coverage, fuzz, mutation), `tests` for affected,
-# mechanism and coverage -- comma-separated, and why. Tab-separated.
+# replay, affected, mechanism, coverage, flakes, fuzz, mutation), `tests`
+# for affected, mechanism, coverage and flakes -- comma-separated, and why.
+# Tab-separated.
 #
 # The base: what reads the tree and runs the script's stages. Before the list,
 # a machine has Git, a C compiler and linker and rustup, which `cargo xtask`
@@ -102,6 +103,7 @@ package	qemu-system-x86	-	effect,measurements,readme	the hypervisor every accept
 package	dbus-user-session	-	effect,measurements	the person's own bus, over which a run of acceptance tests asks the person's service manager for the scope its control groups are laid in (atomos_ci::control_groups)
 # What a stage of its own needs.
 package	graphviz	-	docbuild,package	dot, which draws the manual's diagrams, in docbuild and in the manual the package carries (decision 0087)
+package	util-linux	-	replay	prlimit, which ends each fuzz target the replay runs past its bound of the processor (CONTRIBUTING section 7)
 package	dpkg-dev	-	package	dpkg-shlibdeps, which reads the release package's dependencies from the command line's ELF (decision 0069)
 package	mmdebstrap	-	package	the new Debian 13 the release package is installed on and lintian runs in (decision 0069)
 package	xz-utils	-	package	xz, which ci/package-check.sh reads the package's members with (decision 0069)

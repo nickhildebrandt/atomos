@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The checks each stage runs, now that the driver runs the stages (decision
-//! 0200). Every stage the driver plans is a job of `ci/legacy.sh`, which
-//! runs the stage's function, `stage_<name>`; the checks that function
+//! 0200). Every stage the driver plans a job of `ci/legacy.sh` for runs the
+//! stage's function, `stage_<name>`; the checks that function
 //! reaches -- called, or handed to `checks_side_by_side` -- are held to
 //! `tests/golden/checks/stages.txt`. A check is a function named `check_*`,
 //! or one the breakers' list names as the check its breakers break
@@ -14,13 +14,17 @@
 //! `ATOMOS_BLESS=1 cargo test -p atomos-ci --test checks`. So a check the
 //! shell ran and the driver's jobs do not is a failure here, and so is one
 //! added without its line. The driver's own additions, which the shell
-//! never ran, are named below with why.
+//! never ran, are named below with why. A stage whose jobs are the
+//! driver's alone -- the replay of the fuzz targets' corpora -- has no
+//! function of the shell's, and its own tests (`tests/replay.rs`).
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 use std::path::PathBuf;
 
+use atomos_ci::machine::Machine;
 use atomos_ci::model::Stage;
+use atomos_ci::plan::{self, Asked, GIB, Work};
 
 /// The checks the driver's jobs run that the shell at f5c315f82 did not,
 /// each with its stage: the rules added with the driver (decision 0200).
@@ -93,11 +97,34 @@ fn broken(script: &str) -> BTreeSet<String> {
         .collect()
 }
 
-/// The checks each stage of `script` reaches from its `stage_<name>`.
+/// The stages the driver plans a job of `ci/legacy.sh` for.
+fn of_the_shell() -> Vec<Stage> {
+    let machine = Machine {
+        cores: 8,
+        memory: 16 * GIB,
+        key: "builder".to_owned(),
+    };
+    Stage::ALL
+        .into_iter()
+        .filter(|stage| {
+            let asked = Asked {
+                stages: vec![*stage],
+                ..Asked::default()
+            };
+            plan::plan(&asked, &machine)
+                .jobs
+                .iter()
+                .any(|job| matches!(job.work, Work::Legacy { .. }))
+        })
+        .collect()
+}
+
+/// The checks each stage of the shell in `script` reaches from its
+/// `stage_<name>`.
 fn checks(script: &str) -> BTreeMap<String, BTreeSet<String>> {
     let defined = functions(script);
     let broken = broken(script);
-    Stage::ALL
+    of_the_shell()
         .iter()
         .map(|stage| {
             let mut seen = BTreeSet::new();
@@ -138,9 +165,17 @@ fn written(sets: &BTreeMap<String, BTreeSet<String>>) -> String {
 fn the_driver_s_jobs_run_every_check_the_shell_ran() {
     let script = std::fs::read_to_string(LEGACY).expect("ci/legacy.sh read");
     let mut sets = checks(&script);
-    // Every stage the driver plans has its function.
+    // Every stage the driver plans a job of the shell for has its
+    // function; the replay alone is the driver's.
     let defined = functions(&script);
-    for stage in Stage::ALL {
+    assert_eq!(
+        Stage::ALL
+            .into_iter()
+            .filter(|stage| !of_the_shell().contains(stage))
+            .collect::<Vec<_>>(),
+        [Stage::Replay]
+    );
+    for stage in of_the_shell() {
         assert!(
             defined.contains_key(&format!("stage_{}", stage.word())),
             "ci/legacy.sh defines no stage_{}",
@@ -237,7 +272,7 @@ checks_side_by_side() {
     );
     // A stage with no function reaches nothing.
     assert!(sets["format"].is_empty());
-    assert_eq!(written(&sets).lines().count(), Stage::ALL.len());
+    assert_eq!(written(&sets).lines().count(), of_the_shell().len());
 }
 
 /// Whether `line` runs a test program, named by a variable, for its

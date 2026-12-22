@@ -459,3 +459,4 @@ crates/atomos-cli/src/testing/switch.rs	Duration::from_micros(500)	the spacing o
 crates/atomos-cli/src/testing/impairment.rs	Duration::from_millis(500)	a delay handed to the derivation, longer than a page's second takes there and back
 crates/atomos-cli/src/testing/impairment.rs	Duration::from_millis(300)	a delay handed to the derivation, between a plain and a TLS page's round trips in a second
 crates/atomos-cli/src/testing/impairment.rs	Duration::from_millis(1)	the spacing of a stream of frames handed to the delay's course
+crates/atomos-ci/tests/replay.rs	Duration::from_secs(2)	the clock's bound a waiting fuzz target is to run past, handed to the replay: the subject of the test

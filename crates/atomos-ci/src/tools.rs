@@ -187,6 +187,15 @@ pub struct Malformed {
     pub why: String,
 }
 
+/// `stages` by their words, as a sentence lists them: `a, b and c`.
+fn words(stages: &[Stage]) -> String {
+    let words: Vec<&str> = stages.iter().map(|stage| stage.word()).collect();
+    match words.split_last() {
+        Some((last, rest)) if !rest.is_empty() => format!("{} and {last}", rest.join(", ")),
+        _ => words.concat(),
+    }
+}
+
 /// The stages of a group the list names.
 fn group(word: &str) -> Option<Vec<Stage>> {
     match word {
@@ -203,6 +212,7 @@ fn group(word: &str) -> Option<Vec<Stage>> {
         "workspace" => Some(vec![
             Stage::Clippy,
             Stage::Docbuild,
+            Stage::Replay,
             Stage::Affected,
             Stage::Mechanism,
             Stage::Coverage,
@@ -740,12 +750,17 @@ pub fn page(tools: &[Tool]) -> String {
          every stage. Every run of `cargo xtask ci` looks first at what its stages need, \
          and starts no job on a machine that lacks any of it. A device only the \
          machine can offer is said by the setup, and the stages that need it do not \
-         start without it.\n\n\
-         The stages are named as `cargo xtask ci --list` names them, or by a group: \
+         start without it.\n\n",
+    );
+    let named = |word| words(&group(word).unwrap_or_default());
+    let _ = writeln!(
+        page,
+        "The stages are named as `cargo xtask ci --list` names them, or by a group: \
          `all`, every stage; `compile`, every stage that compiles; `workspace`, those \
-         that compile every crate, the atomos Desktop's among them -- clippy, \
-         docbuild, affected, mechanism, coverage, fuzz and mutation; `tests`, those \
-         that run the crates' tests -- affected, mechanism and coverage.\n",
+         that compile every crate, the atomos Desktop's among them -- {}; `tests`, \
+         those that run the crates' tests -- {}.",
+        named("workspace"),
+        named("tests"),
     );
     for kind in Kind::ALL {
         let rows: Vec<&Tool> = tools.iter().filter(|tool| tool.kind == kind).collect();
@@ -830,6 +845,13 @@ mod tests {
             tools[3].install(),
             "the machine has to offer it: no setup can"
         );
+        // A group said as a sentence lists it.
+        assert_eq!(
+            super::words(&[Stage::Clippy, Stage::Replay, Stage::Fuzz]),
+            "clippy, replay and fuzz"
+        );
+        assert_eq!(super::words(&[Stage::Replay]), "replay");
+        assert_eq!(super::words(&[]), "");
         let workspace = super::group("workspace").expect("a group");
         assert!(
             workspace.contains(&Stage::Clippy) && !workspace.contains(&Stage::Contract),
