@@ -138,7 +138,7 @@ Stated openly: systemd compiles the catalogue when `/usr` is newer than
 the time of its Debian suite (`SOURCE_DATE_EPOCH`); an update that changes
 the catalogue but not that time keeps the older compilation until the
 suite moves. The readers atomos builds -- the checks, `atomos doctor`, the
-seat's view -- read the catalogue from `atomos-journal` itself; `journalctl
+seat's findings -- read the catalogue from `atomos-journal` itself; `journalctl
 -x` is an administrator's convenience. A claim on a booted machine
 (`journalctl -x` explains `entries-left-out`) comes with the checks' step.
 
@@ -172,21 +172,25 @@ default. A switch per component in the project file is not built: see
 - **One query model** over journald's files, read by
   `atomos_journal::file`: entries selected by priority, `MESSAGE_ID`,
   unit, boot and a cursor -- the shipper's selection (decision 0122)
-  generalised. The checks, `atomos doctor`, the seat's view and the fleet
-  read through it; the fleet's receiver gets `MESSAGE_ID` as an attribute
+  generalised. The checks, `atomos doctor` and the fleet read through it; the fleet's receiver gets `MESSAGE_ID` as an attribute
   of every shipped record already (decision 0122, §4).
-- **The person at the seat reads without root, and without a group.** A
-  group would give every person all of the journal, other people's lines
-  among them, which decision 0122 keeps on the machine. Instead a
-  read-only Varlink service of `atomos-node` (one agent per device,
-  Q-366; one protocol per layer, the owner 2026-12-20; the "read-only
-  status socket" of M17.14 and M17.40): its own account in
-  `systemd-journal`, the journal's directory read-only, no network,
-  started by its socket. It answers the person of the active seat session
-  (by the peer's pidfd, decision 0216, and logind) with the findings, the
-  system's entries from notice up and the person's own; every other
-  person's, never; an administrator's `atomos doctor` on the machine with
-  everything.
+- **The journal is the administrators' to read.** The sealed journal is
+  one set of files for the whole machine (`SplitMode=none`, journald's own
+  setting: a person's file of its own breaks the seals), and only root and
+  the members of `systemd-journal` and `adm` read it; a person is given
+  neither group (the owner, voice, 2026-12-22 ~13:05, the journalseal
+  block). There is no read path for a person's entries: no wrapper and no
+  service that filters by `_UID` (the owner, ~10:55: no home-made read
+  path). An administrator reads everything, through `atomos doctor` or
+  `journalctl`.
+- **The person at the seat is told findings, not entries.** A read-only
+  Varlink service of `atomos-node` (one agent per device, Q-366; one
+  protocol per layer, the owner 2026-12-20; the "read-only status socket"
+  of M17.14 and M17.40), started by its socket and without network,
+  answers the person of the active seat session (by the peer's pidfd,
+  decision 0216, and logind) with the open findings of §6 -- the subject,
+  what it means and what to do, from the catalogue -- and never with a
+  journal entry.
 
 ### 6. Checks that say what is wrong (the next steps)
 
@@ -223,6 +227,9 @@ finding already shown is not shown again.
 - **A group for the person at the seat**: all of the journal, every
   person's lines among them; refused (the journal module's rule, decision
   0122's).
+- **A person's own entries, served filtered by `_UID`**: a read path of
+  atomos's own beside journald's, which the owner refused (2026-12-22): the
+  sealed journal is read by administrators alone.
 - **A log daemon of atomos's own**: rejected before (master prompt); the
   journal is the store.
 
