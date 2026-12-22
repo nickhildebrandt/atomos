@@ -30,6 +30,7 @@ cargo xtask deadlines --replay <history>...  # stage histories replayed against 
 cargo xtask release build main <builds>       # a release built anew, listed and attested
 cargo xtask release compare <first> <second>  # two builders' releases compared byte for byte
 cargo xtask adopted check .      # adopted code's record, as the deps stage judges it
+cargo xtask conservation <run> <lcov> <tools> # a coverage run's profiles evaluated alone
 ```
 
 `--strict` makes a skipped stage a failure. The exit code says the outcome:

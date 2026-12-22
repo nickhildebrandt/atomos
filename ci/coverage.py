@@ -2,7 +2,10 @@
 """Every line covered, but for three lists (CONTRIBUTING.md 7).
 
 Read from an lcov export of the fixed tests' run -- and in the release tier
-of the machines' run beside it, which only adds the lines it reached: each
+of the machines' run beside it, which only adds the lines it reached, and of
+each run's processes that ended inside a call, set apart and exported alone,
+which add the lines they counted (`cargo xtask conservation`,
+atomos_ci::conservation): each
 crate's own source
 file -- crates/<crate>/src/... -- its lines inside an item marked
 #[cfg(test)] aside, which are what measures the code rather than the code.
@@ -45,9 +48,14 @@ argument writes the gaps as measured, keeping what varies and what is open -- fr
 the host's tests alone, which the list is held to.
 """
 
+import contextlib
+import io
 import os
 import sys
 import tempfile
+
+# A count at or above this is one below zero, as LLVM's lcov export prints it.
+BELOW_ZERO_THRESHOLD = 1 << 63
 
 
 def blanked(text):
@@ -224,6 +232,9 @@ HOST = "SF:{root}crates/a/src/x.rs\nDA:1,1\nDA:2,0\nDA:3,1\nend_of_record\n" \
 REACHED = "SF:{root}crates/a/src/x.rs\nDA:2,4\nDA:9,1\nend_of_record\n" \
     "SF:{root}crates/a/src/z.rs\nDA:1,1\nend_of_record\n"
 UNREACHED = "SF:{root}crates/a/src/x.rs\nDA:2,0\nend_of_record\n"
+# A summed count below zero, which no export holds once the processes that
+# ended inside a call are set apart: one that does is said.
+SUMMED_BELOW_ZERO = "SF:{root}crates/a/src/x.rs\nDA:1,1\nDA:2,18446744073709551615\nend_of_record\n"
 X = "crates/a/src/x.rs"
 LISTED = f"{X}\ta/qemu::t\t1\twhy\n"
 JUDGED = [
@@ -290,7 +301,8 @@ def joined(lcov_paths, root):
     each of its lines outside a test item was reached -- by the lcov exports
     `lcov_paths`, a `:` between: the first, the host's, says which lines are
     measured, and each other only marks those of them it reached (the
-    machines', ci/run-all.sh's coverage_machines)."""
+    machines', ci/legacy.sh's coverage_machines, and the processes each run
+    set apart, its coverage_set_apart)."""
     first, *others = lcov_paths.split(":")
     files = lines_of(first, root, True)
     for other in others:
@@ -321,6 +333,12 @@ def checked():
         got = joined(":".join(reports), root)
         if got != {X: {1: True, 2: True, 3: True}, "crates/a/src/y.rs": {1: True}}:
             wrong.append(f"FAIL\tthe machines' export is joined wrong: {got}")
+        with open(f"{root}below.info", "w", encoding="utf-8") as out:
+            out.write(SUMMED_BELOW_ZERO.format(root=root))
+        with contextlib.redirect_stdout(io.StringIO()) as printed:
+            got = joined(f"{root}below.info", root)
+        if got != {X: {1: True, 2: False}} or f"FAIL\t{X}:2 reads below zero" not in printed.getvalue():
+            wrong.append(f"FAIL\ta summed count below zero is read wrong: {got}, said {printed.getvalue()!r}")
         for number, (exports, gaps, exceptions, machines, ran, write, want) in enumerate(JUDGED):
             paths = []
             for kind, export in enumerate(exports):
@@ -434,6 +452,13 @@ def lines_of(lcov_path, root, marking):
                     print(f"FAIL\ta test item in {current} at line {line} ends at no brace, `;` or `,`")
         elif line.startswith("DA:") and current:
             number, count = line[3:].strip().split(",")[:2]
+            if int(count) >= BELOW_ZERO_THRESHOLD:
+                # As LLVM prints minus one: a profile of a process that ended
+                # inside a call summed, which `cargo xtask conservation`
+                # sets apart. The line is not read as reached.
+                print(f"FAIL\t{current}:{number} reads below zero in {os.path.basename(lcov_path)}: a process "
+                      "that ended inside a call was summed, not set apart (cargo xtask conservation)")
+                count = "0"
             if int(number) not in marked:
                 files[current][int(number)] = files[current].get(int(number), False) or count != "0"
     return files
