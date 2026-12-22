@@ -1,0 +1,1220 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The run of the atomos command line: what `atomos` does with the command
+//! line clap has parsed, from the first word it says to the status it
+//! exits with. `src/main.rs` parses and hands over (M3.40); everything
+//! after that is here, where a test reaches it.
+//!
+//! The only crate where `anyhow` may appear: it is the boundary where a
+//! typed error becomes a message a person reads (§6).
+
+use std::path::{Path, PathBuf};
+use std::process::ExitCode;
+
+use anyhow::{Context, Result};
+use atomos_modulekit::sources::Sources;
+use atomos_output::{Output, say};
+
+use crate::command_line::arguments::{
+    Administrators, Cli, Command, InitArguments, Machine, Refusals, Secrets, ShellName, SshHosts,
+    TestArguments,
+};
+use crate::{
+    admin, approve, brake, build, cache, derived, dns, doctor, init, install, installer, journal,
+    lock, machine, publish, reading, restore, scan, ssh_hosts, testing, validate, vault,
+};
+
+/// The command `cli` names, run, every word said through `output`: the
+/// status `atomos` exits with.
+pub fn run(cli: &Cli, output: &Output) -> ExitCode {
+    // The inside of a sandbox is this program too, and logs nothing: its
+    // standard error is how it speaks to the build that started it -- a
+    // notice, or why it failed -- and that build logs it.
+    if !matches!(cli.command, Command::Sandbox { .. }) {
+        output.listen();
+    }
+    match dispatched(cli, output) {
+        Ok(code) => code,
+        Err(error) => {
+            // The chain is the message. Each layer added the context it had,
+            // and saying only the outermost would throw away the line number
+            // the parser worked to keep. Each cause is said once, by the layer
+            // that returns it (§6), and said as every program says its last
+            // word (§5d rule 39).
+            output.error(&atomos_error::said(error.as_ref()));
+            ExitCode::FAILURE
+        }
+    }
+}
+
+/// What names one machine's -- `--output`, its files, `--from-record`, its
+/// record, and `--new-pcr-policy-key`, its key -- refused where `machines`
+/// are built.
+fn one_machine_where_asked(
+    machines: usize,
+    named: bool,
+    (recorded, new_policy_key): (bool, bool),
+) -> Result<()> {
+    if machines > 1 && named {
+        anyhow::bail!(
+            "--output names one machine's files, and this builds {machines} of them: name the \
+             machine, or leave --output out and each is named after itself"
+        );
+    }
+    if machines > 1 && recorded {
+        anyhow::bail!(
+            "--from-record names one machine's record, and this builds {machines} of them: name \
+             the machine the record is of"
+        );
+    }
+    if machines > 1 && new_policy_key {
+        anyhow::bail!(
+            "--new-pcr-policy-key makes one machine's PCR policy key, and this builds {machines} \
+             of them: name the machine that is to have a new one"
+        );
+    }
+    Ok(())
+}
+
+/// The command `cli` names, run: what the program exits with -- a success
+/// but for `atomos lock update`, whose exit says whether anything changed,
+/// and `atomos scan`, whose exit says whether a finding holds an image back.
+fn dispatched(cli: &Cli, output: &Output) -> Result<ExitCode> {
+    // The processor first, before anything is read or written: below the
+    // baseline every program of atomos stops without a word, so this one
+    // says why while it still can (decision 0301).
+    atomos_hardware::level::held(&atomos_hardware::cpuid::Features::detected())?;
+    // The velocity brake's alerts, before anything a command says (decision
+    // 0097) -- but for what only a build, the shell or a reader runs.
+    if !matches!(
+        cli.command,
+        Command::Sandbox { .. } | Command::Completions { .. } | Command::Manual { .. }
+    ) {
+        brake::alerts_first(output);
+    }
+    named_only_where_a_device_is_written(cli)?;
+    let yes = cli.unattended();
+    let ran = match &cli.command {
+        Command::Validate {
+            config,
+            expectations,
+            plan,
+        } => validate::every(config.as_deref(), *expectations, *plan, output),
+        Command::Render { config } => render(&reading::found(config.as_deref())?),
+        Command::Installer { what } => installer::command(what, (yes, cli.yes_to()), output),
+        asked @ Command::Install { .. } => install::command(asked, yes, output),
+        asked @ Command::Build { .. } => built(asked, yes, output),
+        Command::Test(arguments) => test(arguments, yes, output),
+        Command::Completions { shell } => {
+            completions(*shell);
+            Ok(())
+        }
+        Command::Manual { directory } => manual(directory),
+        Command::Vault { what } => secrets(what, yes, output),
+        Command::Admin { what } => administrators(what, yes, output),
+        Command::Ssh { what } => ssh_hosts(what, output),
+        Command::Init(arguments) => founded(arguments, yes, output),
+        Command::Settings { what } => match what {
+            Machine::Check { settings } => machine::check(settings, output),
+        },
+        Command::Dns { what } => match what {
+            Refusals::Why { name, config } => dns::why(name, config.as_deref(), output),
+        },
+        Command::Sandbox { work, command } => {
+            atomos_engine::sandbox::inside(work, command).context("inside the build sandbox")
+        }
+        Command::Cache { what } => cache::command(what, output),
+        Command::Journal { what } => return journal::command(what, output),
+        Command::Lock { what } => return lock::command(what, yes, output),
+        Command::Scan(arguments) => return scan::command(arguments, output),
+        Command::Doctor(arguments) => return doctor::command(arguments, output),
+        Command::Publish(arguments) => publish::command(arguments, yes, output),
+        Command::Approve(arguments) => approve::command(arguments, yes, output),
+        Command::Brake { what } => brake::command(what),
+        Command::Restore(arguments) => restore::command(arguments, output),
+    };
+    ran.map(|()| ExitCode::SUCCESS)
+}
+
+/// Refused where `--yes` is given a name and the command writes over no
+/// device it would confirm by one: a name nothing reads is a confirmation
+/// nobody checked.
+fn named_only_where_a_device_is_written(cli: &Cli) -> Result<()> {
+    match (cli.yes_to(), &cli.command) {
+        (Some(name), command) if !matches!(command, Command::Installer { .. }) => anyhow::bail!(
+            "--yes={name} names a device to write over, and this command writes over none: \
+             --yes alone says nobody is there"
+        ),
+        _ => Ok(()),
+    }
+}
+
+/// `atomos ssh <verb>`: each verb, with the project it names or the one in
+/// the working directory.
+fn ssh_hosts(what: &SshHosts, output: &Output) -> Result<()> {
+    match what {
+        SshHosts::Admit {
+            words,
+            key,
+            fingerprint,
+        } => {
+            let (config, words) = reading::with_words(words, 1)?;
+            ssh_hosts::admit(&config, &words[0], (key, fingerprint), output)
+        }
+        SshHosts::Revoke { words } => {
+            let (config, words) = reading::with_words(words, 1)?;
+            ssh_hosts::revoke(&config, &words[0], output)
+        }
+        SshHosts::Trust {
+            config,
+            ssh_directory,
+        } => ssh_hosts::trust(
+            &reading::found(config.as_deref())?,
+            ssh_directory.as_deref(),
+            output,
+        ),
+        SshHosts::Retire { config } => {
+            ssh_hosts::retire(&reading::found(config.as_deref())?, output)
+        }
+    }
+}
+
+/// `atomos admin <verb>`: each verb, with the project it names or the one in
+/// the working directory.
+fn administrators(what: &Administrators, yes: bool, output: &Output) -> Result<()> {
+    let asking = vault::Asking::new(yes);
+    match what {
+        Administrators::Init {
+            words,
+            mail,
+            sign_commits,
+        } => {
+            let (config, words) = reading::with_words(words, 1)?;
+            admin::init(
+                &config,
+                (&words[0], mail.as_deref()),
+                *sign_commits,
+                &asking,
+                output,
+            )
+        }
+        Administrators::Add {
+            words,
+            appointing,
+            key,
+            fingerprint,
+            recovery,
+            recovery_key_file,
+        } => {
+            let (config, words) = reading::with_words(words, 1)?;
+            let granting = admin::Granting::from(appointing);
+            if *recovery {
+                return admin::recovery::admitted(
+                    &config,
+                    &words[0],
+                    (key.as_deref(), fingerprint),
+                    (granting, recovery_key_file.as_deref()),
+                    &asking,
+                    output,
+                );
+            }
+            admin::add(
+                &config,
+                &words[0],
+                (key.as_deref(), fingerprint),
+                granting,
+                &asking,
+                output,
+            )
+        }
+        Administrators::Rights {
+            words,
+            right,
+            external,
+            staff,
+        } => {
+            let (config, words) = reading::with_words(words, 1)?;
+            let external = (*external || *staff).then_some(*external);
+            admin::appointment::rights(&config, &words[0], (right, external), &asking, output)
+        }
+        Administrators::RecoveryKey {
+            config,
+            rotate,
+            recovery_key_file,
+            acknowledge,
+            because,
+        } => {
+            let config = reading::found(config.as_deref())?;
+            match (acknowledge, because) {
+                (Some(name), Some(because)) => {
+                    admin::recovery::acknowledged(&config, (name, because), &asking, output)
+                }
+                _ if *rotate => {
+                    admin::recovery::rotated(&config, recovery_key_file.as_deref(), &asking, output)
+                }
+                _ => admin::recovery::made(&config, recovery_key_file.as_deref(), &asking, output),
+            }
+        }
+        Administrators::Remove {
+            words,
+            rotate_recovery,
+            recovery_key_file,
+        } => {
+            let (config, words) = reading::with_words(words, 1)?;
+            admin::remove(
+                &config,
+                &words[0],
+                (*rotate_recovery, recovery_key_file.as_deref()),
+                &asking,
+                output,
+            )
+        }
+        Administrators::Renew {
+            config,
+            forget_previous,
+        } => admin::renew::renew(
+            &reading::found(config.as_deref())?,
+            *forget_previous,
+            &asking,
+            output,
+        ),
+        Administrators::List { config } => admin::list(&reading::found(config.as_deref())?, output),
+    }
+}
+
+/// `atomos vault <verb>`: each verb, with the project it names -- by its
+/// file, its directory or one of its machines' -- or the one in the working
+/// directory.
+fn secrets(what: &Secrets, yes: bool, output: &Output) -> Result<()> {
+    let asking = vault::Asking::new(yes);
+    let found = |config: &Option<PathBuf>| reading::found(config.as_deref());
+    match what {
+        Secrets::Init {
+            config,
+            fingerprint,
+        } => vault::create(&found(config)?, fingerprint, &asking, output),
+        Secrets::Set { words, file } => {
+            let (config, words) = reading::with_words(words, 1)?;
+            vault::set(&config, &words[0], file.as_deref(), &asking, output)
+        }
+        Secrets::Generate { words, length } => {
+            let (config, words) = reading::with_words(words, 1)?;
+            vault::generate(&config, &words[0], *length, &asking, output)
+        }
+        Secrets::Rename { words } => {
+            let (config, words) = reading::with_words(words, 2)?;
+            vault::rename(&config, (&words[0], &words[1]), &asking, output)
+        }
+        Secrets::Check { config } => vault::check(&found(config)?, &asking, output),
+        Secrets::Show { words, reveal } => {
+            let (config, words) = reading::with_words(words, 1)?;
+            vault::show(&config, &words[0], *reveal, &asking, output)
+        }
+        Secrets::Remove { words } => {
+            let (config, words) = reading::with_words(words, 1)?;
+            vault::remove(&config, &words[0], &asking, output)
+        }
+        Secrets::List { config } => vault::list(&found(config)?, output),
+        Secrets::Rotate { words, at_once } => {
+            let (config, words) = reading::with_words(words, 1)?;
+            vault::rotate(&config, (&words[0], *at_once), &asking, output)
+        }
+    }
+}
+
+/// `atomos build`: the image -- and, for `--test`, its test (Q-185). Every
+/// warning of the build at the end of everything the command says, after the
+/// test, whether it passed or not.
+fn build_and_test(
+    place: &reading::Place,
+    (asked, command): (&Where<'_>, &cache::Commanding),
+    inputs: Inputs<'_>,
+    wanted: Wanted<'_>,
+    (recording, left_out): (
+        Option<&testing::record::Recording>,
+        &[crate::command_line::arguments::LeftOut],
+    ),
+    asking: &vault::Asking,
+    output: &Output,
+) -> Result<()> {
+    let made = build::build(
+        place,
+        (asked, command),
+        inputs,
+        wanted,
+        (output, asking),
+        build::Afterwards::Told,
+    )?;
+    // The keys directory the build kept its material in, beside the
+    // configuration where nothing names another: the instance's root there is
+    // what the test asks the sites of the internal CA's by (Q-198).
+    let keys = asked.keys.cloned().unwrap_or_else(|| place.keys());
+    let root = place.root_in(asked.keys);
+    // The vault the build carried: beside the configuration, or the
+    // machine's own of a project, opened by the passphrase the build had.
+    let beside = vault::beside(place.home());
+    let (carried, opened) = match &made.vault {
+        Some((own, passphrase)) => (own.as_path(), Some(passphrase)),
+        None => (beside.as_path(), None),
+    };
+    let tested = match wanted {
+        Wanted::ATest(testd) => testing::after_a_build(
+            &made.uki,
+            (place.file(), place.home()),
+            &testing::Asked {
+                memory: None,
+                testd,
+                recording,
+                declared: testing::Declared::at(place),
+                vault: Some(carried),
+                opened,
+                root: Some(&root),
+                asking,
+                breaking: !left_out.contains(&crate::command_line::arguments::LeftOut::Breaking),
+                left_out,
+                unbroken: &[],
+                // `build --test` borrows no device: its devices are the
+                // build's own and the test's.
+                borrowed: &[],
+                building: Where {
+                    keys: Some(&keys),
+                    ..*asked
+                },
+                neighbours: &[],
+                found: testing::Found::default(),
+                sources: Some(&made.sources),
+            },
+            output,
+        ),
+        Wanted::WhatShips => Ok(()),
+    };
+    reading::warned(output, &made.warnings);
+    tested
+}
+
+/// `atomos test <file>`: an image, or a configuration whose image is built
+/// first, booted beside the prober and asked every claim it carries.
+fn test(arguments: &TestArguments, yes: bool, output: &Output) -> Result<()> {
+    let TestArguments {
+        file,
+        leave_out,
+        unbroken,
+        ..
+    } = arguments;
+    // One asker for the command: the project's vault's passphrase, asked
+    // once for every machine it builds.
+    let asking = vault::Asking::new(yes);
+    let breaking = !leave_out.contains(&crate::command_line::arguments::LeftOut::Breaking);
+    if !breaking && !unbroken.is_empty() {
+        anyhow::bail!(
+            "--unbroken names claims the breaking run does not break, and --leave-out breaking \
+             leaves the run out: give one or the other"
+        );
+    }
+    let reading::Located {
+        places, reminders, ..
+    } = reading::located(file.as_deref())?;
+    let tested = tested(&places, arguments, &asking, output);
+    reading::remind(output, &reminders);
+    tested
+}
+
+/// [`test()`] of the machines `places` are, as `arguments` ask.
+fn tested(
+    places: &[reading::Place],
+    arguments: &TestArguments,
+    asking: &vault::Asking,
+    output: &Output,
+) -> Result<()> {
+    let TestArguments {
+        memory,
+        cache,
+        cache_size,
+        init,
+        testd,
+        report,
+        leave_out,
+        unbroken,
+        vault,
+        keyring,
+        dyndns,
+        node,
+        pools,
+        update,
+        threats,
+        ingress,
+        reflect,
+        manual,
+        desktop,
+        keys,
+        settings,
+        peer,
+        ..
+    } = arguments;
+    let breaking = !leave_out.contains(&crate::command_line::arguments::LeftOut::Breaking);
+    let recording = testing::recording(report)?;
+    let asked = testing::Asked {
+        memory: *memory,
+        testd: testd.as_ref(),
+        recording: recording.as_ref(),
+        declared: testing::Declared::default(),
+        vault: vault.as_deref(),
+        opened: None,
+        root: keys.as_deref(),
+        asking,
+        breaking,
+        left_out: leave_out,
+        unbroken,
+        borrowed: peer,
+        building: Where {
+            output: None,
+            init: init.as_ref(),
+            keyring: keyring.as_ref(),
+            dyndns: dyndns.as_ref(),
+            node: node.as_ref(),
+            pools: pools.as_ref(),
+            update: update.as_ref(),
+            threats: threats.as_ref(),
+            ingress: ingress.as_ref(),
+            reflect: reflect.as_ref(),
+            manual: manual.as_ref(),
+            desktop: desktop.as_ref(),
+            cache: cache.as_ref(),
+            cache_size: *cache_size,
+            keys: keys.as_ref(),
+            settings: settings.as_ref(),
+            new_policy_key: false,
+        },
+        neighbours: &[],
+        found: testing::Found::default(),
+        // A configuration's own, where its image is built for the test; an
+        // image tested as it is has none.
+        sources: None,
+    };
+    let tested = tested_as_asked(places, &asked, asking, output);
+    testing::recorded(recording.as_ref(), (tested, places))
+}
+
+/// [`tested()`] of the machines `places` are, as `asked`: a project's
+/// together, each beside the others; one machine of a project beside the
+/// rest of it; and each other alone.
+fn tested_as_asked(
+    places: &[reading::Place],
+    asked: &testing::Asked<'_>,
+    asking: &vault::Asking,
+    output: &Output,
+) -> Result<()> {
+    // Several machines of a project: booted together, each beside the
+    // others -- what the project derives made before the first is built,
+    // so that none is built before the root it trusts is there.
+    if places.len() > 1
+        && places
+            .iter()
+            .all(|place| matches!(place, reading::Place::Machine { .. }))
+    {
+        derived::for_the_project(places, asking, output)?;
+        return testing::project(places, None, asked, output);
+    }
+    // One machine of a project of several: tested as the project's test
+    // tests it, with the others booted beside it -- what it is to reach of
+    // them is there to be reached.
+    if let [reading::Place::Machine { project, name, .. }] = places {
+        let every = reading::places(Some(project))?;
+        if every.len() > 1 {
+            derived::for_the_project(&every, asking, output)?;
+            return testing::project(&every, Some(name), asked, output);
+        }
+    }
+    for place in places {
+        let named = match place {
+            reading::Place::Machine { name, .. } => Some(name.as_str()),
+            reading::Place::File(_) => None,
+        };
+        let found = testing::Found {
+            named,
+            class: false,
+        };
+        testing::test(place, &testing::Asked { found, ..*asked }, output)?;
+    }
+    Ok(())
+}
+
+/// Print the rendered configuration, and nothing else, so it can be piped.
+fn render(path: &Path) -> Result<()> {
+    let display = path.display().to_string();
+    let source = reading::hand_written(path)?;
+    let (_, rendered) = reading::resolved(path, &display, &source)?;
+    atomos_output::answer(&rendered);
+    Ok(())
+}
+
+/// The manual pages, `atomos.1` and `atomos-<command>.1` for every command
+/// and every command of a command people run, written into `directory`:
+/// made from the parser itself, as the completion scripts are, footed with
+/// this program's version and dated by the day of the commit it was built
+/// from, so that the pages of one build are the same bytes wherever and
+/// whenever they are written (decision 0071).
+fn manual(directory: &Path) -> Result<()> {
+    let date = atomos_version::DAY.context(
+        "this program does not know the commit it was built from, and its manual pages are \
+         dated by that commit's day: build it with ATOMOS_COMMIT and ATOMOS_COMMIT_DATE stated, \
+         as ci/revision.py computes them (decision 0068)",
+    )?;
+    anyhow::ensure!(
+        directory.is_dir(),
+        "writing the manual pages into {}: it is no directory",
+        directory.display()
+    );
+    let pages = crate::man::pages(
+        &crate::command_line::command(),
+        env!("CARGO_PKG_VERSION"),
+        date,
+    );
+    for (name, page) in &pages {
+        let path = directory.join(name);
+        std::fs::write(&path, page)
+            .with_context(|| format!("writing the manual page {}", path.display()))?;
+    }
+    Ok(())
+}
+
+/// The completion script for a shell, on standard output -- made from the
+/// parser itself, so that it can never offer what the parser does not take.
+fn completions(shell: ShellName) {
+    // clap's description of a command line, which starts no process.
+    use clap::Command as Parser;
+    use clap_complete::{Shell, generate};
+
+    // Without the commands that are not for people: a generator offers a
+    // hidden command like any other, and `__sandbox` at a prompt is an
+    // invitation nobody should get.
+    let full = crate::command_line::command();
+    let mut command = Parser::new("atomos")
+        .version(atomos_version::STATED)
+        .args(full.get_arguments().cloned())
+        .subcommands(
+            full.get_subcommands()
+                .filter(|subcommand| !subcommand.is_hide_set())
+                .cloned(),
+        );
+    let mut script = Vec::new();
+    let name = "atomos";
+    match shell {
+        ShellName::Bash => generate(Shell::Bash, &mut command, name, &mut script),
+        ShellName::Zsh => generate(Shell::Zsh, &mut command, name, &mut script),
+        ShellName::Fish => generate(Shell::Fish, &mut command, name, &mut script),
+        ShellName::Elvish => generate(Shell::Elvish, &mut command, name, &mut script),
+        ShellName::Powershell => generate(Shell::PowerShell, &mut command, name, &mut script),
+    }
+    say!("{}", String::from_utf8_lossy(&script).trim_end());
+}
+
+/// Where results are kept between builds when nothing says otherwise.
+///
+/// The user's cache directory, by the convention every other tool on the
+/// machine follows: a cache is something the operating system may clear, and
+/// putting it where the operating system expects is what makes that true. A
+/// variable that is empty or not an absolute path says nothing, which is what
+/// that convention says too.
+///
+/// # Errors
+///
+/// When neither says where the user's cache is. Not the temporary directory
+/// instead: a name there that every user can predict is one another user can
+/// make first, and fill with results this build would then serve.
+pub(crate) fn default_cache() -> Result<PathBuf> {
+    cache_under(std::env::var_os("XDG_CACHE_HOME"), std::env::var_os("HOME"))
+}
+
+/// Where results are kept: where `--cache` says, or [`default_cache`].
+///
+/// As an absolute path: the sandbox binds the package cache in from inside a
+/// tree it has moved into, where a relative path names nothing.
+pub(crate) fn cache_root(named: Option<&PathBuf>) -> Result<PathBuf> {
+    match named {
+        Some(named) => std::path::absolute(named)
+            .with_context(|| format!("finding where the cache {} is", named.display())),
+        None => default_cache(),
+    }
+}
+
+/// [`default_cache`], from what the two variables say.
+fn cache_under(
+    cache_home: Option<std::ffi::OsString>,
+    home: Option<std::ffi::OsString>,
+) -> Result<PathBuf> {
+    let absolute = |value: Option<std::ffi::OsString>| {
+        value.map(PathBuf::from).filter(|path| path.is_absolute())
+    };
+    let base = absolute(cache_home)
+        .or_else(|| absolute(home).map(|home| home.join(".cache")))
+        .context(
+            "neither XDG_CACHE_HOME nor HOME says where this user's cache is; --cache names a \
+             directory for it",
+        )?;
+    // The root of all four -- `steps`, `blobs`, `packages`, `sandbox` -- which
+    // the cache and the sandbox name for themselves.
+    Ok(base.join("atomos"))
+}
+
+/// The directory the configuration lives in, which is where the files it
+/// refers to are.
+///
+/// A configuration and the files it ships travel together, so this is a
+/// property of the path the command was given rather than anything
+/// configurable.
+pub(crate) fn sources_beside(config: &Path) -> Sources {
+    Sources::new(directory_of(config))
+}
+
+/// The directory a configuration is in: `.` for one named without a
+/// directory, whose parent is the empty path rather than none -- and a command
+/// asked to run in the empty path does not run at all.
+pub(crate) fn directory_of(config: &Path) -> &Path {
+    match config.parent() {
+        Some(parent) if !parent.as_os_str().is_empty() => parent,
+        _ => Path::new("."),
+    }
+}
+
+/// What a configuration keeps beside itself, by its own name with another
+/// ending: `atomos.project.yaml` keeps `atomos.project.vault` and
+/// `atomos.project.keys` -- and the configuration the prober is built from,
+/// its own.
+pub(crate) fn beside(configuration: &Path, ending: &str) -> PathBuf {
+    configuration.with_extension(ending)
+}
+
+/// `atomos init`, with what it is told.
+fn founded(arguments: &InitArguments, yes: bool, output: &Output) -> Result<()> {
+    init::init(
+        arguments.directory.as_deref(),
+        (
+            arguments.administrator.as_deref(),
+            arguments.mail.as_deref(),
+            arguments.recovery_key_file.as_deref(),
+        ),
+        (arguments.proprietary, arguments.people),
+        yes,
+        output,
+    )
+}
+
+/// `atomos build`: every machine `asked` names built, one after the other,
+/// and each tested where it asks for that -- with the reminders reading the
+/// configuration gave said either way.
+fn built(asked: &Command, yes: bool, output: &Output) -> Result<()> {
+    let Command::Build {
+        config,
+        output: named,
+        init,
+        cache,
+        cache_size,
+        keys,
+        settings,
+        fresh,
+        for_a_test,
+        testd,
+        report,
+        leave_out,
+        keyring,
+        dyndns,
+        node,
+        pools,
+        update,
+        threats,
+        ingress,
+        reflect,
+        manual,
+        desktop,
+        from_record,
+        locked,
+        new_pcr_policy_key,
+    } = asked
+    else {
+        anyhow::bail!("atomos build was not asked for");
+    };
+    let reading::Located {
+        places, reminders, ..
+    } = reading::located(config.as_deref())?;
+    one_machine_where_asked(
+        places.len(),
+        named.is_some(),
+        (from_record.is_some(), *new_pcr_policy_key),
+    )?;
+    // One asker for the command: the project's vault's passphrase,
+    // asked once for every machine it builds.
+    let asking = vault::Asking::new(yes);
+    // What the project derives, made before the first machine is
+    // built: none is built before the root it trusts is there.
+    if places.len() > 1 {
+        derived::for_the_project(&places, &asking, output)?;
+    }
+    let recording = testing::recording(report)?;
+    // One hold on the cache for the command, its project's machines' alike,
+    // and one collection once it ends ([`cache::Commanding`]): said whether
+    // the builds went through or not, and never in place of what stopped
+    // them.
+    let built = cache::Commanding::holding(
+        cache.as_ref(),
+        (&places, *cache_size),
+        Some(output),
+        |command| {
+            places.iter().try_for_each(|place| {
+                build_and_test(
+                    place,
+                    (
+                        &Where {
+                            output: named.as_ref(),
+                            init: init.as_ref(),
+                            keyring: keyring.as_ref(),
+                            dyndns: dyndns.as_ref(),
+                            node: node.as_ref(),
+                            pools: pools.as_ref(),
+                            update: update.as_ref(),
+                            threats: threats.as_ref(),
+                            ingress: ingress.as_ref(),
+                            reflect: reflect.as_ref(),
+                            manual: manual.as_ref(),
+                            desktop: desktop.as_ref(),
+                            cache: cache.as_ref(),
+                            cache_size: *cache_size,
+                            keys: keys.as_ref(),
+                            settings: settings.as_ref(),
+                            new_policy_key: *new_pcr_policy_key,
+                        },
+                        command,
+                    ),
+                    Inputs {
+                        fresh: *fresh,
+                        record: from_record.as_ref(),
+                        lock: lock::Taken::of(*locked),
+                    },
+                    if *for_a_test {
+                        Wanted::ATest(testd.as_ref())
+                    } else {
+                        Wanted::WhatShips
+                    },
+                    (recording.as_ref(), leave_out),
+                    &asking,
+                    output,
+                )
+            })
+        },
+    );
+    let built = testing::recorded(recording.as_ref(), (built, &places));
+    reading::remind(output, &reminders);
+    built
+}
+
+/// Where a build reads from and writes to, where the command line said so:
+/// each one absent is the default the build works out.
+#[derive(Clone, Copy, Default)]
+pub(crate) struct Where<'a> {
+    /// The image.
+    pub(crate) output: Option<&'a PathBuf>,
+    /// The init that becomes PID 1.
+    pub(crate) init: Option<&'a PathBuf>,
+    /// The keyring that opens the vault at boot.
+    pub(crate) keyring: Option<&'a PathBuf>,
+    /// The program that keeps the domain.
+    pub(crate) dyndns: Option<&'a PathBuf>,
+    /// The program that ships the journal.
+    pub(crate) node: Option<&'a PathBuf>,
+    /// The program that looks at a pool's disks.
+    pub(crate) pools: Option<&'a PathBuf>,
+    /// The program that writes a newer version into the free slot.
+    pub(crate) update: Option<&'a PathBuf>,
+    /// The program that fetches the DNS threat feeds.
+    pub(crate) threats: Option<&'a PathBuf>,
+    /// The program that loads the XDP program.
+    pub(crate) ingress: Option<&'a PathBuf>,
+    /// The program that reflects mDNS and SSDP.
+    pub(crate) reflect: Option<&'a PathBuf>,
+    /// The atomos Manual's HTML.
+    pub(crate) manual: Option<&'a PathBuf>,
+
+    /// The atomos Desktop's programs and data.
+    pub(crate) desktop: Option<&'a PathBuf>,
+    /// The cache.
+    pub(crate) cache: Option<&'a PathBuf>,
+    /// How much it may keep, where `--cache-size` said.
+    pub(crate) cache_size: Option<u64>,
+    /// The cryptographic material kept between builds.
+    pub(crate) keys: Option<&'a PathBuf>,
+    /// The settings of the one machine the image is for.
+    pub(crate) settings: Option<&'a PathBuf>,
+    /// A PCR policy key made where the keys hold none
+    /// (`--new-pcr-policy-key`): never otherwise, since a machine sealed to
+    /// the one that was there opens nothing under another (decision 0065).
+    pub(crate) new_policy_key: bool,
+}
+
+/// How a build takes its inputs: from the cache where it keeps them or
+/// fetched again, and as they are now or as an earlier build's record names
+/// them (Q-328).
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Inputs<'a> {
+    /// Every step done again and everything fetched again (`--fresh`).
+    pub(crate) fresh: bool,
+    /// The record of an earlier build whose inputs this build takes.
+    pub(crate) record: Option<&'a PathBuf>,
+    /// How it takes the project's lock list.
+    pub(crate) lock: lock::Taken<'a>,
+}
+
+impl Inputs<'_> {
+    /// As they are now, from the cache where it keeps them -- and from the
+    /// project's lock list, which the build adds to.
+    pub(crate) const NOW: Inputs<'static> = Inputs {
+        fresh: false,
+        record: None,
+        lock: lock::Taken::Kept,
+    };
+}
+
+/// What a build is asked for: always the image that ships, and no other
+/// (Q-185) -- and, for `--test`, its test once it is built.
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum Wanted<'a> {
+    /// The image.
+    WhatShips,
+    /// The image, then its test -- with the daemon a test lays over it, when
+    /// it is not beside this program.
+    ATest(Option<&'a PathBuf>),
+}
+
+/// What becomes PID 1 inside the image.
+pub(crate) fn init_binary(named: Option<&PathBuf>) -> Result<Vec<u8>> {
+    shipped_program(named, INIT)
+}
+
+/// One of the programs this tool ships for the target, by name.
+///
+/// They are this project's own, so they cannot come out of the image the way
+/// the kernel and the stub do. They are looked for **beside this program**,
+/// which is where a release puts them, and a flag says otherwise.
+///
+/// Each is checked before it is used, because the failure it would otherwise
+/// cause happens on somebody else's machine, at boot, with no shell: a program
+/// for another machine, or not a program at all, is refused here. What it
+/// needs to start -- the loader and the libraries it is linked against,
+/// Debian's (decision 0039) -- the build finds in the image.
+pub(crate) fn shipped_program(named: Option<&PathBuf>, program: &str) -> Result<Vec<u8>> {
+    let path = shipped_at(named, program)?;
+    let binary = std::fs::read(&path).with_context(|| {
+        format!(
+            "cannot read {program} at {}: a release puts it beside this program; a working copy \
+             builds it with `cargo build -p {program} --release`{}",
+            path.display(),
+            option_of(program).map_or_else(String::new, |option| format!(
+                ", or --{option} says where it is"
+            ))
+        )
+    })?;
+
+    if let Err(error) = atomos_image::elf::read(&binary) {
+        anyhow::bail!(
+            "{} is not usable: {}. It runs on the machine the image is for -- build it with \
+             `cargo build -p {program} --release`",
+            path.display(),
+            atomos_error::said(&error)
+        );
+    }
+    Ok(binary)
+}
+
+/// Where the program `program` is: where `named` says, or beside this
+/// program, where a release puts it.
+fn shipped_at(named: Option<&PathBuf>, program: &str) -> Result<PathBuf> {
+    match named {
+        Some(named) => Ok(named.clone()),
+        None => std::env::current_exe()
+            .with_context(|| format!("finding this program, to look for {program} beside it"))?
+            .parent()
+            .map(|beside| beside.join(program))
+            .ok_or_else(|| anyhow::anyhow!("this program is not in a directory")),
+    }
+}
+
+/// What the program `program` -- where `named` says, or beside this
+/// program -- is built from: the list the release that built it wrote
+/// beside it, named as its file is ([`atomos_engine::sbom::crates`]).
+pub(crate) fn shipped_crates(
+    named: Option<&PathBuf>,
+    program: &str,
+) -> Result<Option<Vec<atomos_engine::manifest::Crate>>> {
+    let path = shipped_at(named, program)?;
+    let name = path
+        .file_name()
+        .with_context(|| format!("{} names no file", path.display()))?;
+    let directory = path.parent().unwrap_or_else(|| Path::new(""));
+    listed(&atomos_engine::sbom::crates::list(
+        directory,
+        &name.to_string_lossy(),
+    ))
+}
+
+/// What each of the atomos Desktop's `programs` -- the desktop where
+/// `named` says, or beside this program -- is built from: the lists the
+/// release wrote beside the desktop's directory, by each program's name.
+pub(crate) fn desktop_crates<'a>(
+    named: Option<&PathBuf>,
+    programs: impl Iterator<Item = &'a str>,
+) -> Result<atomos_engine::sbom::crates::Lists> {
+    let path = shipped_at(named, DESKTOP)?;
+    let directory = path.parent().unwrap_or_else(|| Path::new(""));
+    let mut lists = atomos_engine::sbom::crates::Lists::new();
+    for program in programs {
+        if let Some(list) = listed(&atomos_engine::sbom::crates::list(directory, program))? {
+            lists.insert(program.to_owned(), list);
+        }
+    }
+    Ok(lists)
+}
+
+/// The list of crates at `path`: none where nothing is there -- a working
+/// copy's `cargo build` writes none, and the bill of materials then says
+/// the program's crates are not known -- and a refusal where what is there
+/// is no list a release writes.
+fn listed(path: &Path) -> Result<Option<Vec<atomos_engine::manifest::Crate>>> {
+    let text = match std::fs::read_to_string(path) {
+        Ok(text) => text,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(error) => {
+            return Err(error).with_context(|| format!("cannot read {}", path.display()));
+        }
+    };
+    atomos_engine::sbom::crates::read(&text)
+        .map(Some)
+        .with_context(|| {
+            format!(
+                "{} is no list of the crates a program is built from as a release writes one \
+                 (ci/release-flags.sh's release_crates)",
+                path.display()
+            )
+        })
+}
+
+/// The option a command is told where `program` is with: the one whose help
+/// says it defaults to `program` beside this program -- the grammar's own
+/// word, which `tests/released.rs` holds every such option to -- or none,
+/// where no command takes one.
+fn option_of(program: &str) -> Option<String> {
+    use clap::CommandFactory as _;
+
+    let named = format!("`{program}` beside this program");
+    let grammar = crate::command_line::arguments::Cli::command();
+    grammar
+        .get_subcommands()
+        .flat_map(clap::Command::get_arguments)
+        .find(|argument| {
+            argument
+                .get_long_help()
+                .or_else(|| argument.get_help())
+                .is_some_and(|help| help.to_string().contains(&named))
+        })
+        .and_then(clap::Arg::get_long)
+        .map(str::to_owned)
+}
+
+/// What a release calls the program that becomes PID 1.
+pub(crate) const INIT: &str = "atomos-init";
+
+/// And the one that answers a test image's claims.
+pub(crate) const TESTD: &str = "atomos-testd";
+
+/// And the one that opens a machine's vault at boot and holds it.
+pub(crate) const KEYRING: &str = "atomos-keyring";
+
+/// And the one that keeps the instance's domain pointing at the machine.
+pub(crate) const DYNDNS: &str = "atomos-dyndns";
+
+/// And the one that ships the machine's journal to the project's telemetry
+/// receiver (roadmap M7.5).
+pub(crate) const NODE: &str = "atomos-node";
+
+/// What a release calls the program that looks at a pool's disks before the
+/// machine creates it (Q-370).
+pub(crate) const POOLS: &str = "atomos-pools";
+
+/// And the one that writes a newer version into the machine's free slot
+/// (decision 0067).
+pub(crate) const UPDATE: &str = "atomos-update";
+
+/// And the one that fetches the machine's DNS threat feeds (decision 0089).
+pub(crate) const THREATS: &str = "atomos-feeds";
+
+/// And the one that loads, pins and attaches the XDP ingress program
+/// (decision 0086).
+pub(crate) const INGRESS: &str = "atomos-ingress";
+
+/// And the one that reflects multicast DNS and SSDP between the networks a
+/// router provides, one way along its routes (roadmap M5.68).
+pub(crate) const REFLECT: &str = "atomos-reflect";
+
+/// Where a release puts the atomos Manual's HTML beside this program: a
+/// link, in the Debian package, to the directory it is installed in.
+const MANUAL: &str = "manual";
+
+/// The atomos Manual's HTML a machine with a desktop session carries
+/// (M12.16): looked for **beside this program**, as the programs this tool
+/// ships for the target are, where a release puts it, and an option says
+/// otherwise. Read whole before anything is built, and refused where it is
+/// not this atomos's -- where a page every app's Help opens is missing.
+pub(crate) fn shipped_manual(named: Option<&PathBuf>) -> Result<atomos_engine::manual::Manual> {
+    let path = match named {
+        Some(named) => named.clone(),
+        None => std::env::current_exe()
+            .context("finding this program, to look for the manual beside it")?
+            .with_file_name(MANUAL),
+    };
+    atomos_engine::manual::Manual::read(&path).with_context(|| {
+        format!(
+            "cannot read the atomos Manual at {}: a release puts it beside this program; a \
+             working copy builds it with `ci/manual-diagrams.sh` and `cargo xtask manual build \
+             --into <directory>`, and --manual says where it is",
+            path.display()
+        )
+    })
+}
+
+/// Where a release puts the atomos Desktop beside this program: a link,
+/// in the Debian package, to the directory it is installed in.
+pub(crate) const DESKTOP: &str = "desktop";
+
+/// The atomos Desktop a machine with a desktop session carries (M12.1):
+/// looked for **beside this program**, where a release puts it, as the
+/// manual is, and an option says otherwise. Read whole before anything is
+/// built, and refused where it is not this atomos's -- where a program, an
+/// app's desktop entry or its settings schema is missing, or a file lies
+/// where no part of the desktop goes.
+pub(crate) fn shipped_desktop(named: Option<&PathBuf>) -> Result<atomos_engine::desktop::Desktop> {
+    let path = match named {
+        Some(named) => named.clone(),
+        None => std::env::current_exe()
+            .context("finding this program, to look for the atomos Desktop beside it")?
+            .with_file_name(DESKTOP),
+    };
+    atomos_engine::desktop::Desktop::read(&path).with_context(|| {
+        format!(
+            "cannot read the atomos Desktop at {}: a release puts it beside this program; a \
+             working copy builds it with `cargo build --release` and `. ci/release-flags.sh; \
+             release_desktop target`, and --desktop says where it is",
+            path.display()
+        )
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    //! What this program reads and refuses itself: the init it puts inside
+    //! an image, a configuration it renders, and the commands and caches it
+    //! is handed.
+
+    use super::{built, cache_root, cache_under, render, shipped_program};
+    use crate::command_line::arguments::a_cache_size;
+
+    #[test]
+    fn a_configuration_that_cannot_be_read_is_rendered_as_nothing_and_named() {
+        // Technique: an error guessing case -- a file that is not there.
+        // Oracle: `docs/cli.md`'s `atomos render`, which prints the
+        // rendered configuration and nothing else, so a failure prints none.
+        let directory = tempfile::Builder::new()
+            .prefix("atomos-render-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let missing = directory.path().join("gw.atomos.yaml");
+        let said = format!("{:#}", render(&missing).expect_err("refused"));
+        assert!(
+            said.starts_with(&format!("cannot read {}", missing.display())),
+            "{said}"
+        );
+    }
+
+    /// Requirement: a shipped program is checked before it goes into an
+    /// image, as `shipped_program`'s documentation says, since it would
+    /// otherwise fail at boot on another machine with no shell. Equivalence
+    /// partition: a file that is not a program at all -- a script -- is
+    /// refused, naming the file, why, and how the program is built.
+    #[test]
+    fn a_shipped_program_that_is_no_binary_is_refused_saying_how_to_build_it() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let script = directory.path().join("atomos-testd");
+        std::fs::write(&script, "#!/bin/sh\necho testd\n").expect("a script");
+        let said = format!(
+            "{:#}",
+            shipped_program(Some(&script), "atomos-testd").expect_err("refused")
+        );
+        assert_eq!(
+            said,
+            format!(
+                "{} is not usable: it is not an ELF binary. It runs on the machine the image is \
+                 for -- build it with `cargo build -p atomos-testd --release`",
+                script.display()
+            )
+        );
+    }
+
+    #[test]
+    fn a_build_handed_another_command_is_refused_rather_than_guessed_at() {
+        let said = format!(
+            "{:#}",
+            built(
+                &crate::command_line::arguments::Command::Manual {
+                    directory: std::path::PathBuf::from("manual"),
+                },
+                false,
+                &atomos_output::Output::new(false),
+            )
+            .expect_err("refused")
+        );
+        assert_eq!(said, "atomos build was not asked for");
+    }
+
+    #[test]
+    fn a_cache_named_from_here_is_named_from_anywhere() {
+        let named = std::path::PathBuf::from("target/cache");
+        let root = cache_root(Some(&named)).expect("found");
+        assert!(root.is_absolute(), "{}", root.display());
+        assert!(root.ends_with("target/cache"));
+        let absolute = std::path::PathBuf::from("/var/cache/atomos");
+        assert_eq!(cache_root(Some(&absolute)).expect("found"), absolute);
+        // Named nowhere: the user's cache.
+        assert_eq!(
+            cache_root(None).map_err(|error| atomos_error::said(error.as_ref())),
+            super::default_cache().map_err(|error| atomos_error::said(error.as_ref()))
+        );
+    }
+
+    #[test]
+    fn the_cache_goes_where_the_user_s_cache_is_and_nowhere_anybody_could_guess() {
+        let given = |value: &str| Some(std::ffi::OsString::from(value));
+        assert_eq!(
+            cache_under(given("/var/cache/me"), given("/home/me")).expect("said"),
+            std::path::Path::new("/var/cache/me/atomos")
+        );
+        // Empty, or not an absolute path, says nothing: not the directory
+        // the command was run in.
+        for unsaid in ["", "relative/cache"] {
+            assert_eq!(
+                cache_under(given(unsaid), given("/home/me")).expect("from HOME"),
+                std::path::Path::new("/home/me/.cache/atomos")
+            );
+        }
+        // And with neither, a refusal: a name in the temporary directory is
+        // one another user can make first.
+        let said = format!("{:#}", cache_under(None, given("")).expect_err("refused"));
+        assert!(said.contains("--cache"), "{said}");
+    }
+
+    #[test]
+    fn a_cache_size_is_a_size_as_a_configuration_writes_one() {
+        assert_eq!(a_cache_size("80GiB"), Ok(80 << 30));
+        for refused in ["80GB", "80", "lots"] {
+            let why = a_cache_size(refused).expect_err("not a size");
+            assert!(why.contains("binary unit"), "{refused}: {why}");
+        }
+        assert!(a_cache_size("0GiB").is_err(), "nothing is no size");
+    }
+}

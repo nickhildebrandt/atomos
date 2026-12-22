@@ -8,10 +8,10 @@ crates/atomos-cli/src/device.rs	72
 crates/atomos-cli/src/init.rs	3
 crates/atomos-cli/src/install/mod.rs	79
 crates/atomos-cli/src/machine.rs	15
-crates/atomos-cli/src/main.rs	51
 crates/atomos-cli/src/material.rs	7
 crates/atomos-cli/src/peers.rs	1
 crates/atomos-cli/src/placing.rs	1
+crates/atomos-cli/src/program.rs	55
 crates/atomos-cli/src/reading.rs	9
 crates/atomos-cli/src/testing/booting.rs	400
 crates/atomos-cli/src/testing/breaking.rs	177

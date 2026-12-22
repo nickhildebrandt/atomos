@@ -31,11 +31,11 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::SystemTime;
 
 use anyhow::{Context as _, Result, bail};
-use atomos_cli::arguments::{Report, ReportFormat};
 use atomos_test_world::answer::{Answer as Line, Speaker, Verdict};
 use serde::Serialize;
 
 use super::report::{self, Answer, Broken, BrokenClaim, Claim};
+use crate::command_line::arguments::{Report, ReportFormat};
 
 /// How a claim came out in a phase: a closed set, each mapped to every
 /// report format's own words explicitly.
@@ -1844,11 +1844,11 @@ mod tests {
         use std::path::{Path, PathBuf};
         use std::time::SystemTime;
 
-        use atomos_cli::arguments::{Report, ReportFormat};
         use serde_json::Value;
 
         use super::super::{Listening, Outcome, Phase, Recording, entry_of, kinds, run_id};
         use super::{CLAIMS, IMAGE, answered, kept_run, subject};
+        use crate::command_line::arguments::{Report, ReportFormat};
 
         /// Every report, in `directory`, by its format.
         fn every_report(directory: &Path) -> Vec<Report> {
