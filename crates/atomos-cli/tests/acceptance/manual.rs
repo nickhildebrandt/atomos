@@ -42,9 +42,9 @@ struct Followed {
 }
 
 /// Every page of the manual with a transcript stage 3 runs, followed, each
-/// in a workspace of its own; and of *Your first image*, the three files
-/// its build names beside the project and a test that passed with its
-/// breakers.
+/// in the test's workspace emptied for it; and of *Your first image*, the
+/// three files its build names beside the project and a test that passed
+/// with its breakers.
 pub(crate) fn every_page_followed() {
     let pages = pages_for_stage_3();
     assert!(
@@ -52,10 +52,9 @@ pub(crate) fn every_page_followed() {
         "no page of the manual has a step for stage 3"
     );
     for page in pages {
-        let name = page
-            .file_stem()
-            .map_or_else(String::new, |stem| stem.to_string_lossy().into_owned());
-        let at = workspace(&format!("manual-{name}"));
+        // The test's workspace, taken again for each page: emptied as it is
+        // taken, and kept where a page failed.
+        let at = workspace();
         let followed = followed(&page, &at);
         assert!(
             followed.wrong.is_empty(),

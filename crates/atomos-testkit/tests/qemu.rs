@@ -878,7 +878,7 @@ fn reported(said: &str) -> std::collections::BTreeMap<&str, &str> {
 #[test]
 fn an_image_built_here_boots_on_real_firmware_and_a_real_kernel() {
     let parts = Parts::fetched();
-    let at = workspace("boot");
+    let at = workspace();
     let big = noise(900_000);
     let disk = build_image(&parts, &at, &root_filesystem(&big), &big);
 
@@ -1162,7 +1162,7 @@ fn add_the_line(fs: &mut Initramfs, line: &str) {
 #[test]
 fn atomos_init_brings_up_the_overlay_and_hands_over() {
     let parts = Parts::fetched();
-    let at = workspace("init");
+    let at = workspace();
 
     let disk = image_with_the_shipped_init(&parts, &at);
 
@@ -1237,7 +1237,7 @@ fn a_boot_that_cannot_continue_says_so_and_stops() {
     // The command line names no verified root, so PID 1 gets as far as
     // looking for the system and finds nothing to start.
     let parts = Parts::fetched();
-    let at = workspace("failure");
+    let at = workspace();
     build_initless_image(&parts, &at, "console=ttyS0 panic=1");
 
     // Waited for the machine to stop, not for the last line of the message: a
@@ -1276,7 +1276,7 @@ fn the_rescue_shell_appears_only_when_it_was_asked_for() {
     // has to be visible, because "there is no shell on purpose" is only true
     // if the parameter that opens one does something.
     let parts = Parts::fetched();
-    let at = workspace("rescue");
+    let at = workspace();
     build_initless_image(&parts, &at, "console=ttyS0 panic=1 atomos.rescue");
 
     // Waited for the shell itself, not for init saying it is starting one:
@@ -1414,7 +1414,7 @@ fn a_firmware_s_load_options_end_at_systemd_boot_and_the_image_s_line_holds() {
     // systemd-boot hands the UKI it starts no options of its own
     // (`image_start`, systemd 257), so the kernel gets the image's line.
     let parts = Parts::fetched();
-    let at = workspace("entry-loader");
+    let at = workspace();
     let (disk, line) = the_shipped_init_s_disk(&parts, &at);
     let firmware = firmware_with_an_entry(&at, false, r"\EFI\BOOT\BOOTX64.EFI", &VENDOR_DATA);
     let mut machine = Machine::start(
@@ -1443,7 +1443,7 @@ fn a_uki_started_with_a_firmware_s_load_options_stops_and_says_why() {
     // and atomos-init's last words -- where the test can read them, which a
     // line of the data alone leaves on a screen this machine does not have.
     let parts = Parts::fetched();
-    let at = workspace("entry-uki");
+    let at = workspace();
     let (disk, _) = the_shipped_init_s_disk(&parts, &at);
     let handed = [&VENDOR_DATA[..], &utf_16(" console=ttyS0")].concat();
     let firmware = firmware_with_an_entry(&at, false, &the_uki_s_path(), &handed);
@@ -1480,7 +1480,7 @@ fn under_secure_boot_the_image_s_line_holds_whatever_an_entry_hands_the_uki() {
     // line of the entry's -- a shell for an init, the lockdown lifted, the
     // rescue shell: the stub drops it for the line the signature covers.
     let parts = Parts::fetched();
-    let at = workspace("entry-secure");
+    let at = workspace();
     let (disk, line) = the_shipped_init_s_disk(&parts, &at);
     let handed = utf_16("init=/bin/sh lockdown=none atomos.rescue");
     let firmware = firmware_with_an_entry(&at, true, &the_uki_s_path(), &handed);
@@ -1511,7 +1511,9 @@ fn build_initless_image(parts: &Parts, at: &Path, cmdline: &str) {
     let cmdline = measured(parts, &mut fs, cmdline);
     add_the_line(&mut fs, &cmdline);
     let image = uki_of(parts, &fs, b"ID=atomos\n", cmdline.as_bytes());
-    std::fs::write(at.join("esp/EFI/BOOT/BOOTX64.EFI"), image).expect("a writable ESP");
+    let boot = at.join("esp/EFI/BOOT");
+    std::fs::create_dir_all(&boot).expect("a writable workspace");
+    std::fs::write(boot.join("BOOTX64.EFI"), image).expect("a writable ESP");
 }
 
 /// Boot something that is meant to fail, and return what it said.
@@ -1567,7 +1569,7 @@ fn a_vm_disk_boots_through_its_own_partition_table() {
     // what a hypervisor would run it with. And a data partition behind the ESP,
     // which the kernel has to find where the table put it.
     let parts = Parts::fetched();
-    let at = workspace("vm-disk");
+    let at = workspace();
 
     let mut fs = disk_guest(&parts, DISK_GUEST);
     fs.add("bin/busybox", 0o755, Entry::File(parts.busybox.clone()))
@@ -1890,7 +1892,7 @@ fn atomos_installer_write_lays_a_medium_out_in_each_disk_s_sectors_and_it_starts
     // 512 one the laptop, the first, which starts when nobody chooses; the
     // 4096 one the desk, chosen.
     let parts = Parts::fetched();
-    let at = workspace("installer-write");
+    let at = workspace();
     let uki = medium_guest_image(&parts);
     let disk = vm_disk(&at, &uki, Vec::new());
     let (small, large) = (at.join("small.raw"), at.join("large.raw"));
@@ -2467,7 +2469,7 @@ fn atomos_install_beside_as_root_sees_what_a_mount_of_the_esp_wrote_and_leaves_i
     // by the path OVMF's own entry for it names it by (decision 0102), and
     // starting atomos from the disk when the guest starts again.
     let parts = Parts::fetched();
-    let at = workspace("install-beside-as-root");
+    let at = workspace();
     let uki = beside_guest_image(&parts);
     let booted = vm_disk(&at, &uki, Vec::new());
     let disk = at.join("disk.raw");
@@ -2570,7 +2572,7 @@ fn a_port_qemu_forwards_is_proven_its_own_by_its_own_listening_socket() {
     // process, listening at the address it is told -- which
     // `listening::started` proves, as `kept::with_ssh_forwarded` has it --
     // and a client then reaches QEMU there.
-    let at = workspace("forwarded");
+    let at = workspace();
     let firmware = firmware(&at);
     let (machine, port) = atomos_testkit::listening::started(
         atomos_testkit::listening::Transport::Tcp,
@@ -2828,7 +2830,7 @@ proptest::proptest! {
         // holds, as a run's under a deep cache, and its sockets named as a
         // machine of the longest name a machine has, a label's 63 bytes,
         // names its own.
-        let workspace = workspace("accepted");
+        let workspace = workspace();
         let at = atomos_testkit::qemu::deeper_than_an_address(&workspace).join("a,b=c d:e");
         std::fs::create_dir_all(&at).expect("a directory");
         let longest = "m".repeat(63);

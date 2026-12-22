@@ -292,26 +292,29 @@ pub fn deeper_than_an_address(under: &Path) -> PathBuf {
     deep
 }
 
-/// The deepest directory `workspaces` are all below: the directory a
+/// The deepest directory `directories` are all below: the directory a
 /// machine on a wire of another's is started in, as every socket it is
 /// told is below the directory it is started in -- its own, in its
-/// workspace, and the wire, in the other's (`atomos_qemu::directory`).
+/// directory, and the wire, in the other's (`atomos_qemu::directory`). For
+/// two machines of one test, each in a [`Workspace::directory`], the
+/// test's workspace.
 ///
 /// # Panics
 ///
-/// Where `workspaces` is empty or holds a relative path: a test's own list.
+/// Where `directories` is empty or holds a relative path: a test's own
+/// list.
 #[must_use]
-pub fn enclosing(workspaces: &[&Path]) -> PathBuf {
+pub fn enclosing(directories: &[&Path]) -> PathBuf {
     assert!(
-        workspaces.iter().all(|workspace| workspace.is_absolute()),
-        "workspaces are absolute: {workspaces:?}"
+        directories.iter().all(|directory| directory.is_absolute()),
+        "the machines' directories are absolute: {directories:?}"
     );
-    let (first, rest) = workspaces
+    let (first, rest) = directories
         .split_first()
-        .expect("a directory of one workspace at least");
+        .expect("a directory of one machine at least");
     first
         .ancestors()
-        .find(|ancestor| rest.iter().all(|workspace| workspace.starts_with(ancestor)))
+        .find(|ancestor| rest.iter().all(|directory| directory.starts_with(ancestor)))
         .expect("the last ancestor, the root, is every absolute path's")
         .to_owned()
 }
@@ -965,7 +968,7 @@ pub fn plain(said: &str) -> String {
     out
 }
 
-/// A directory of this test's own, emptied first.
+/// The directory of the test that calls it, emptied first.
 ///
 /// Under `/var/tmp` rather than beside the repository: an image is hundreds
 /// of megabytes and a pool a test fills is gigabytes, and both belong where
@@ -974,19 +977,37 @@ pub fn plain(said: &str) -> String {
 /// the machines under test boot in, and the release tier's variants filled it.
 /// The system's temporary directory where there is no `/var/tmp`.
 ///
-/// Named for the checkout too (round 16): two checkouts of one machine --
-/// the gate's and one where a single test is run -- each empty a test's
-/// directory as it starts, and one name for both took a running test's
-/// directory from under it.
+/// Named by the test itself, never by its author, and held by it alone. Two
+/// tests that named their directories alike (2026-12-22, "built-sealed"
+/// twice) built side by side in one, and one build found the other's
+/// machines beside its project; two checkouts of one machine, each emptying
+/// one test's directory as it started, took it from under each other (round
+/// 16). So the name is made of what tells tests apart (`named_for`): the
+/// checkout, and the source file that asks, the test program and the test's
+/// own name within it -- the test harness's, which names the thread it runs
+/// each test on so. And the directory is locked (`flock(2)`, exclusive) for
+/// as long as the test holds it: a second claim of it while it is held --
+/// the same test run twice at once, or a test that takes its workspace
+/// twice -- is refused, never shared. A test with several machines gives
+/// each a [`Workspace::directory`] of it. Called directly, never through a
+/// function value: the file that asks is the caller's line's.
+///
+/// Its name is digits; the file beside it, `<directory>.test`, says whose
+/// it is -- the file that asked and the test -- and is taken away with it
+/// when the test passes, so that the files left are those of the failed
+/// tests' workspaces, each found by its test's name.
 ///
 /// # Panics
 ///
-/// If it cannot be emptied or created.
+/// If it is called on a thread that is no test's own, if another holds the
+/// directory or another user owns it, or if it cannot be made, locked or
+/// emptied.
 #[must_use]
-pub fn workspace(name: &str) -> Workspace {
+#[track_caller]
+pub fn workspace() -> Workspace {
     let under = Path::new(WORKSPACES);
-    let under = if under.is_dir() {
-        under.to_path_buf()
+    if under.is_dir() {
+        workspace_in(under)
     } else {
         #[expect(
             clippy::disallowed_methods,
@@ -994,12 +1015,141 @@ pub fn workspace(name: &str) -> Workspace {
                       lies under /var/tmp, and where there is none under the system's \
                       temporary directory, never in Cargo's target directory (§10)"
         )]
-        std::env::temp_dir()
+        workspace_in(&std::env::temp_dir())
+    }
+}
+
+/// [`workspace`] in the directory `under`.
+///
+/// # Panics
+///
+/// As [`workspace`].
+#[track_caller]
+fn workspace_in(under: &Path) -> Workspace {
+    let caller = std::panic::Location::caller().file();
+    let thread = std::thread::current();
+    let test = match thread.name() {
+        Some(name) if name != "main" => name,
+        _ => panic!(
+            "a workspace is taken on its test's own thread, which the test harness names for \
+             the test; this one is {:?} -- a thread the test started has no name, and `main` \
+             is where the harness runs a test when it could start no thread for it",
+            thread.name()
+        ),
     };
-    let path = under.join(named_for(CHECKOUT, name));
-    emptied(&path);
-    std::fs::create_dir_all(path.join("esp/EFI/BOOT")).expect("a writable temporary directory");
-    Workspace(path)
+    let program = std::env::current_exe().expect("the test's own program");
+    let program = program
+        .file_name()
+        .expect("a program's file has a name")
+        .to_string_lossy();
+    // Cargo names a test program `<crate>-<its own digits>`, and a crate's
+    // name holds no `-`: the crate's name, which no change of a dependency
+    // or of the compiler renames.
+    let program = program.split('-').next().unwrap_or_default();
+    // The prefix is written here, never by `named_for`: whatever name a
+    // changed `named_for` made, the path is a directory of `under`'s own,
+    // never `under` itself, which the emptying would take away.
+    let path = under.join(format!(
+        "atomos-qemu-{}",
+        named_for(CHECKOUT, caller, program, test)
+    ));
+    if let Err(error) = std::fs::create_dir_all(&path) {
+        panic!(
+            "{} could not be made for the test: {}",
+            path.display(),
+            atomos_error::said(&error)
+        );
+    }
+    let held = held(&path);
+    emptied_within(&path);
+    let mut named = path.clone().into_os_string();
+    named.push(".test");
+    let named = PathBuf::from(named);
+    written_anew(&named, &format!("{caller}: {test}\n"));
+    Workspace {
+        path,
+        named,
+        _held: held,
+    }
+}
+
+/// `said` written into a file made for it at `path`, whatever an earlier
+/// run left there taken away first. Made, never opened: the name is
+/// predictable in a directory every user may write to, where a link left
+/// in its place would lead the write into a file of another's choosing, and
+/// a file made here is this user's own, as the workspace beside it is.
+///
+/// # Panics
+///
+/// If what is there cannot be taken away -- another user's, in a directory
+/// that keeps each user's own -- or the file cannot be made, naming it.
+fn written_anew(path: &Path, said: &str) {
+    use std::io::Write as _;
+    let written = match std::fs::remove_file(path) {
+        Err(error) if error.kind() != std::io::ErrorKind::NotFound => Err(error),
+        _ => std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(path)
+            .and_then(|mut file| file.write_all(said.as_bytes())),
+    };
+    if let Err(error) = written {
+        panic!(
+            "{} could not be written for the test: {}",
+            path.display(),
+            atomos_error::said(&error)
+        );
+    }
+}
+
+/// The lock on the directory `path`, taken for this holder alone.
+///
+/// # Panics
+///
+/// If another holds it -- another run of the test, or this test already --
+/// if the directory was taken away between its opening and its lock, which
+/// leaves a lock on a directory no path names, or if another user owns it.
+fn held(path: &Path) -> atomos_syscall::fs::Locked {
+    use std::os::unix::fs::MetadataExt as _;
+    let directory = std::fs::File::open(path).expect("an opened workspace");
+    let held = match atomos_syscall::fs::Locked::try_exclusive(directory) {
+        Ok(held) => held,
+        Err(untaken) => panic!(
+            "{} could not be locked for the test -- another run of the test holds it, or this \
+             test does already: a test takes one workspace, and a directory of it for each of \
+             its machines (`Workspace::directory`): {}",
+            path.display(),
+            atomos_error::said(&std::io::Error::from(untaken))
+        ),
+    };
+    let locked = held.file().metadata().expect("the locked directory");
+    let named = std::fs::symlink_metadata(path).ok();
+    assert!(
+        named.is_some_and(|named| (named.dev(), named.ino()) == (locked.dev(), locked.ino())),
+        "{} was taken away by another run as this one locked it",
+        path.display()
+    );
+    // In a directory every user may write to, a name anyone may take first:
+    // never a test's files in another's directory.
+    assert_eq!(
+        locked.uid(),
+        atomos_syscall::process::geteuid().as_raw(),
+        "{} is another user's",
+        path.display()
+    );
+    held
+}
+
+/// Everything in the directory `path` taken away, the directory kept.
+///
+/// # Panics
+///
+/// As [`emptied`].
+fn emptied_within(path: &Path) {
+    let entries = std::fs::read_dir(path).expect("a readable workspace");
+    for entry in entries {
+        emptied(&entry.expect("an entry of the workspace").path());
+    }
 }
 
 /// `path` taken away whole, whatever an earlier run left in it: the build's
@@ -1055,17 +1205,35 @@ const WORKSPACES: &str = "/var/tmp";
 /// apart.
 const CHECKOUT: &str = env!("CARGO_MANIFEST_DIR");
 
-/// A test's directory's name: `atomos-qemu-`, six hexadecimal digits of the
-/// checkout's path -- a name, where the path is a tree of directories --
-/// and the test's own name.
-fn named_for(checkout: &str, name: &str) -> String {
-    // FNV-1a, enough to tell a handful of checkouts apart.
-    let hash = checkout
-        .bytes()
+/// A test's directory's name after `atomos-qemu-`: six hexadecimal digits
+/// of the checkout's path, which every directory of one checkout begins
+/// with, and twelve of the test's identity -- the source file that asks,
+/// which tells two packages' test programs of one name apart, the test
+/// program's crate and the test's name within it. Digits rather than the
+/// names: a test's name is up to a hundred characters, and a path that
+/// long is wider than the frame a command's summary sets a file's path in
+/// (`atomos-cli`'s `tests/common/summary.rs`). Forty-eight bits: three
+/// hundred tests of a checkout are 44,850 pairs, so two of them share a
+/// name with a chance of 44,850 / 2^48, about 1.6e-10 -- once in some six
+/// billion checkouts -- and where they did, the lock refuses the second
+/// rather than sharing it.
+fn named_for(checkout: &str, caller: &str, program: &str, test: &str) -> String {
+    format!(
+        "{:06x}-{:012x}",
+        fnv1a([checkout]) & 0xff_ffff,
+        fnv1a([caller, program, test]) & 0xffff_ffff_ffff
+    )
+}
+
+/// FNV-1a over `parts`, a NUL after each, which none holds: an identity
+/// told apart by its parts, never by where one ends.
+fn fnv1a<const N: usize>(parts: [&str; N]) -> u64 {
+    parts
+        .iter()
+        .flat_map(|part| part.bytes().chain([0]))
         .fold(0xcbf2_9ce4_8422_2325_u64, |carried, byte| {
             (carried ^ u64::from(byte)).wrapping_mul(0x0000_0100_0000_01b3)
-        });
-    format!("atomos-qemu-{:06x}-{name}", hash & 0xff_ffff)
+        })
 }
 
 /// A test's directory, taken away when the test passes and kept when it
@@ -1073,20 +1241,50 @@ fn named_for(checkout: &str, name: &str) -> String {
 /// left behind on every passing run filled a temporary directory that is
 /// memory.
 #[derive(Debug)]
-pub struct Workspace(PathBuf);
+pub struct Workspace {
+    path: PathBuf,
+    /// The file beside it that says whose it is: `<directory>.test`.
+    named: PathBuf,
+    /// The directory's lock, let go after the directory is taken away.
+    _held: atomos_syscall::fs::Locked,
+}
 
 impl std::ops::Deref for Workspace {
     type Target = Path;
 
     fn deref(&self) -> &Path {
-        &self.0
+        &self.path
+    }
+}
+
+impl Workspace {
+    /// A directory of the workspace's own for one of the test's machines,
+    /// or for one of several runs of a tool -- each where the others' files
+    /// are not, and all of them taken away, or kept, with the workspace.
+    ///
+    /// # Panics
+    ///
+    /// If the workspace has one of that name already: two parts of a test
+    /// in one directory are the sharing the workspace's name rules out.
+    #[must_use]
+    pub fn directory(&self, name: &str) -> PathBuf {
+        let path = self.path.join(name);
+        if let Err(error) = std::fs::create_dir(&path) {
+            panic!(
+                "{} could not be made for the test: {}",
+                path.display(),
+                atomos_error::said(&error)
+            );
+        }
+        path
     }
 }
 
 impl Drop for Workspace {
     fn drop(&mut self) {
         if !std::thread::panicking() {
-            let _ = std::fs::remove_dir_all(&self.0);
+            let _ = std::fs::remove_dir_all(&self.path);
+            let _ = std::fs::remove_file(&self.named);
         }
     }
 }
@@ -1207,6 +1405,16 @@ mod tests {
         named_for, plain, prepared, socket_opened, stopped, user_network, waited, whole_lines,
     };
 
+    /// A caller in a source file of its own, beside this one: the name of a
+    /// workspace is made of its caller's file (`#[track_caller]`), which a
+    /// call from this file could not tell from the line inside it. Included
+    /// rather than a module file, which, declared inside this inline module,
+    /// would lie in a directory named for it -- a name only the test
+    /// module's own file may carry.
+    mod called {
+        include!("called.rs");
+    }
+
     #[test]
     fn a_machine_is_prepared_with_each_socket_it_reaches_at_its_address_and_none_left_over() {
         let temporary = tempfile::tempdir().expect("a directory of the test's own");
@@ -1302,10 +1510,13 @@ mod tests {
     }
 
     #[test]
-    fn machines_on_one_wire_are_started_in_the_deepest_directory_around_their_workspaces() {
-        let router = Path::new("/var/tmp/atomos-qemu-0a1b2c-router");
-        let client = Path::new("/var/tmp/atomos-qemu-0a1b2c-client");
-        assert_eq!(enclosing(&[router, client]), Path::new("/var/tmp"));
+    fn machines_on_one_wire_are_started_in_the_deepest_directory_around_their_own() {
+        // Each machine in a directory of the test's workspace: the wire in
+        // the workspace, the test's own.
+        let workspace = Path::new("/var/tmp/atomos-qemu-0a1b2c-0123456789ab");
+        let (router, client) = (workspace.join("router"), workspace.join("client"));
+        let (router, client) = (router.as_path(), client.as_path());
+        assert_eq!(enclosing(&[router, client]), workspace);
         assert_eq!(enclosing(&[router]), router);
         assert_eq!(
             enclosing(&[router, &router.join("beside")]),
@@ -1601,8 +1812,8 @@ mod tests {
     #[test]
     fn the_harness_s_machines_are_told_to_qemu_as_their_golden_copies_say() {
         // Each as the acceptance tests compose one of the harness's parts,
-        // in a workspace named as the harness names one.
-        let at = |name: &str| Path::new("/var/tmp").join(format!("atomos-qemu-0a1b2c-{name}"));
+        // in a directory of a workspace named as the harness names one.
+        let at = |name: &str| Path::new("/var/tmp/atomos-qemu-0a1b2c-0123456789ab").join(name);
         // A router on its wires: a way out through this host with ssh
         // forwarded, a wire bound to a slot, credentials by their values --
         // one with a comma -- and a line to its daemon.
@@ -1878,32 +2089,315 @@ mod tests {
         super::opened(parent);
     }
 
+    /// Whether `name` is six hexadecimal digits, a `-` and twelve.
+    fn shaped(name: &str) -> bool {
+        name.split_once('-').is_some_and(|(checkout, test)| {
+            [(checkout, 6), (test, 12)].iter().all(|(digits, length)| {
+                digits.len() == *length
+                    && digits
+                        .bytes()
+                        .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
+            })
+        })
+    }
+
     #[test]
-    fn a_test_s_directory_is_named_for_its_checkout_and_its_test() {
-        let gate = named_for(
-            "/home/someone/atomos-gate/crates/atomos-testkit",
-            "built-image",
-        );
-        let block = named_for("/home/someone/atomos/crates/atomos-testkit", "built-image");
-        assert_ne!(gate, block, "two checkouts, two directories");
+    fn a_test_s_directory_is_named_for_its_checkout_its_file_its_program_and_its_test() {
+        const GATE: &str = "/home/someone/atomos-gate/crates/atomos-testkit";
+        const BLOCK: &str = "/home/someone/atomos/crates/atomos-testkit";
+        const FILE: &str = "crates/atomos-cli/tests/qemu.rs";
+        const JOURNAL: &str =
+            "a_machine_with_a_pool_seals_its_journal_and_a_changed_file_fails_its_verification";
+        let gate = named_for(GATE, FILE, "qemu", JOURNAL);
+        assert!(shaped(&gate), "{gate}");
+        assert!(!shaped("0a1b2c"), "no identity");
+        assert!(!shaped("0a1b2C-0123456789ab"), "upper case");
         assert_eq!(
             gate,
-            named_for(
-                "/home/someone/atomos-gate/crates/atomos-testkit",
-                "built-image"
-            ),
+            named_for(GATE, FILE, "qemu", JOURNAL),
             "one checkout, one name, run after run"
         );
-        for named in [&gate, &block] {
-            let digits = named
-                .strip_prefix("atomos-qemu-")
-                .and_then(|rest| rest.strip_suffix("-built-image"))
-                .unwrap_or_else(|| panic!("{named}"));
-            assert!(
-                digits.len() == 6 && digits.bytes().all(|byte| byte.is_ascii_hexdigit()),
-                "{named}"
-            );
+        let block = named_for(BLOCK, FILE, "qemu", JOURNAL);
+        assert_ne!(gate[..6], block[..6], "two checkouts, two prefixes");
+        assert_eq!(gate[6..], block[6..], "and one test, one identity");
+        // The case of 2026-12-22: the journal's sealing test and the host
+        // key's, in a module of the same program, once both "built-sealed".
+        let key = named_for(
+            GATE,
+            "crates/atomos-cli/tests/qemu/sealed.rs",
+            "qemu",
+            "sealed::a_machine_whose_vault_keeps_no_key_keeps_it_sealed_to_its_tpm_across_reboots",
+        );
+        assert_eq!(gate[..6], key[..6], "one checkout's");
+        assert_ne!(gate, key);
+        // Two packages' test programs of one name -- atomos-cli's and the
+        // test kit's `tests/qemu.rs` -- each with a test of one name: told
+        // apart by the file that asks.
+        assert_ne!(
+            gate,
+            named_for(GATE, "crates/atomos-testkit/tests/qemu.rs", "qemu", JOURNAL)
+        );
+        // One file in two programs, as a module of each.
+        assert_ne!(gate, named_for(GATE, FILE, "acceptance", JOURNAL));
+        // Told apart by its parts, never by where one ends.
+        assert_ne!(
+            named_for(GATE, FILE, "qemu", "x_test"),
+            named_for(GATE, FILE, "qemux", "_test")
+        );
+    }
+
+    proptest::proptest! {
+        // Property: a name's first six digits are the checkout's alone, and
+        // its last twelve differ wherever the file, the program or the test
+        // does -- two tests of a checkout share no directory. Programs as
+        // Cargo names a test program's crate, tests as the harness names
+        // them (paths of identifiers).
+        #[test]
+        fn a_test_s_directory_s_name_is_its_checkout_s_and_its_test_s_alone(
+            checkout in "/[a-z/-]{1,40}",
+            callers in proptest::collection::btree_set("[a-z/-]{1,20}\\.rs", 2),
+            programs in proptest::collection::btree_set("[a-z_][a-z0-9_]{0,12}", 2),
+            tests in proptest::collection::btree_set(
+                "[a-z_][a-z0-9_]{0,20}(::[a-z_][a-z0-9_]{0,20}){0,3}",
+                2,
+            ),
+        ) {
+            let mut names = std::collections::BTreeSet::new();
+            for caller in &callers {
+                for program in &programs {
+                    for test in &tests {
+                        let name = named_for(&checkout, caller, program, test);
+                        proptest::prop_assert!(shaped(&name), "{}", name);
+                        proptest::prop_assert_eq!(
+                            &name[..6],
+                            &named_for(&checkout, "", "", "")[..6],
+                            "{}",
+                            name
+                        );
+                        names.insert(name);
+                    }
+                }
+            }
+            proptest::prop_assert_eq!(names.len(), 8, "{:?}", names);
         }
+    }
+
+    #[test]
+    fn a_test_s_workspace_lies_under_var_tmp_named_for_the_file_that_asks() {
+        // Every machine the tests run on has one (FHS 3.0, 5.15). Asked from
+        // another file than this one: its name is that file's, as the line
+        // that asked is a test's own.
+        let at = called::under_var_tmp();
+        assert_eq!(
+            *at,
+            *Path::new("/var/tmp").join(format!(
+                "atomos-qemu-{}",
+                named_for(
+                    super::CHECKOUT,
+                    called::FILE,
+                    "atomos_testkit",
+                    "qemu::tests::a_test_s_workspace_lies_under_var_tmp_named_for_the_file_that_asks"
+                )
+            ))
+        );
+        let path = at.to_path_buf();
+        drop(at);
+        assert!(!path.exists(), "taken away once the test passed");
+    }
+
+    #[test]
+    fn a_workspace_is_named_for_the_file_that_asks_for_it() {
+        let under = tempfile::tempdir().expect("a directory of the test's own");
+        let at = called::in_directory(under.path());
+        assert_ne!(called::FILE, file!());
+        assert_eq!(
+            std::fs::read_to_string(at.with_extension("test")).ok(),
+            Some(format!(
+                "{}: qemu::tests::a_workspace_is_named_for_the_file_that_asks_for_it\n",
+                called::FILE
+            ))
+        );
+        assert_eq!(
+            at.strip_prefix(under.path()).ok(),
+            Some(Path::new(&format!(
+                "atomos-qemu-{}",
+                named_for(
+                    super::CHECKOUT,
+                    called::FILE,
+                    "atomos_testkit",
+                    "qemu::tests::a_workspace_is_named_for_the_file_that_asks_for_it"
+                )
+            )))
+        );
+    }
+
+    #[test]
+    fn the_file_beside_a_workspace_is_made_anew_never_written_through_a_link() {
+        let test =
+            "qemu::tests::the_file_beside_a_workspace_is_made_anew_never_written_through_a_link";
+        let under = tempfile::tempdir().expect("a directory of the test's own");
+        let name = format!(
+            "atomos-qemu-{}",
+            named_for(super::CHECKOUT, file!(), "atomos_testkit", test)
+        );
+        let beside = under.path().join(format!("{name}.test"));
+        // A link another left at the predictable name, to a file of the
+        // tester's: never written through.
+        let theirs = under.path().join("theirs");
+        std::fs::write(&theirs, "theirs").expect("written");
+        std::os::unix::fs::symlink(&theirs, &beside).expect("a link");
+        let at = super::workspace_in(under.path());
+        assert_eq!(
+            std::fs::read_to_string(&theirs).ok().as_deref(),
+            Some("theirs")
+        );
+        assert!(
+            std::fs::symlink_metadata(&beside).is_ok_and(|beside| beside.is_file()),
+            "a file of its own"
+        );
+        assert_eq!(
+            std::fs::read_to_string(&beside).ok(),
+            Some(format!("{}: {test}\n", file!()))
+        );
+        drop(at);
+        // What cannot be taken away is said, naming it.
+        std::fs::create_dir(&beside).expect("a directory in its place");
+        let refused =
+            std::panic::catch_unwind(|| super::workspace_in(under.path())).expect_err("refused");
+        let said = refused
+            .downcast_ref::<String>()
+            .map_or_default(String::clone);
+        assert!(said.contains("could not be written for the test"), "{said}");
+        assert!(said.contains(&format!("{name}.test")), "{said}");
+    }
+
+    #[test]
+    fn a_test_s_workspace_is_named_for_it_and_held_by_it_alone() {
+        // The harness's contract the name rests on: a test runs on a thread
+        // named for it, its modules' path within its program.
+        let test = "qemu::tests::a_test_s_workspace_is_named_for_it_and_held_by_it_alone";
+        assert_eq!(std::thread::current().name(), Some(test));
+        let under = tempfile::tempdir().expect("a directory of the test's own");
+
+        let at = super::workspace_in(under.path());
+        assert_eq!(
+            at.strip_prefix(under.path()).ok(),
+            Some(Path::new(&format!(
+                "atomos-qemu-{}",
+                named_for(super::CHECKOUT, file!(), "atomos_testkit", test)
+            ))),
+            "named for the checkout, this file, the test program's crate and this test"
+        );
+        // Beside it, whose it is, which its digits do not say.
+        let named = at.with_extension("test");
+        assert_eq!(
+            std::fs::read_to_string(&named).ok(),
+            Some(format!("{}: {test}\n", file!()))
+        );
+        assert!(
+            std::fs::read_dir(&*at)
+                .expect("a directory")
+                .next()
+                .is_none(),
+            "made empty"
+        );
+        std::fs::write(at.join("kept"), "the first claim's").expect("a writable workspace");
+
+        // Taken again while it is held: refused by its lock, and the first
+        // left whole.
+        let again =
+            std::panic::catch_unwind(|| super::workspace_in(under.path())).expect_err("refused");
+        let said = again.downcast_ref::<String>().map_or_default(String::clone);
+        assert!(said.contains("could not be locked for the test"), "{said}");
+        assert!(at.join("kept").is_file(), "never emptied under its holder");
+
+        // A directory for each machine; one name twice is refused.
+        let router = at.directory("router");
+        assert!(router.is_dir() && router.starts_with(&*at));
+        let twice = std::panic::catch_unwind(|| at.directory("router")).expect_err("refused");
+        let said = twice.downcast_ref::<String>().map_or_default(String::clone);
+        assert!(said.contains("could not be made for the test"), "{said}");
+
+        // Passed: taken away, and free for the test's next run.
+        let path = at.to_path_buf();
+        drop(at);
+        assert!(!path.exists(), "taken away once the test passed");
+        assert!(!named.exists(), "and the file that says whose it was");
+        let next = super::workspace_in(under.path());
+        assert_eq!(*next, *path);
+    }
+
+    #[test]
+    fn a_failed_test_s_workspace_is_kept_and_emptied_by_its_next_run() {
+        use std::os::unix::fs::PermissionsExt as _;
+        let under = tempfile::tempdir().expect("a directory of the test's own");
+        let failed = std::panic::catch_unwind(|| {
+            let at = super::workspace_in(under.path());
+            // What a sandbox leaves: a directory nobody may enter.
+            let closed = at.join("work");
+            std::fs::create_dir_all(closed.join("inside")).expect("made");
+            std::fs::set_permissions(&closed, std::fs::Permissions::from_mode(0o000))
+                .expect("closed");
+            panic!("the test failed at {}", at.display());
+        })
+        .expect_err("failed");
+        let said = failed
+            .downcast_ref::<String>()
+            .map_or_default(String::clone);
+        let path = std::path::PathBuf::from(
+            said.strip_prefix("the test failed at ")
+                .expect("the panic's"),
+        );
+        assert!(path.join("work").is_dir(), "kept where it failed");
+        let named = std::fs::read_to_string(path.with_extension("test")).expect("whose it is");
+        assert!(
+            named.ends_with(
+                ": qemu::tests::a_failed_test_s_workspace_is_kept_and_emptied_by_its_next_run\n"
+            ),
+            "{named}"
+        );
+        // Its lock went with the failed run: the next one takes it, opens
+        // what the sandbox closed and empties it.
+        let next = super::workspace_in(under.path());
+        assert_eq!(*next, *path);
+        assert!(
+            std::fs::read_dir(&*next)
+                .expect("a directory")
+                .next()
+                .is_none(),
+            "emptied for the next run"
+        );
+    }
+
+    #[test]
+    fn a_workspace_is_taken_on_its_test_s_own_thread_in_a_directory_alone() {
+        let under = tempfile::tempdir().expect("a directory of the test's own");
+        // A thread the test started has no name; one named as a program's
+        // first is no test's either.
+        for thread in [
+            std::thread::Builder::new(),
+            std::thread::Builder::new().name("main".to_owned()),
+        ] {
+            let under = under.path().to_owned();
+            let refused = thread
+                .spawn(move || super::workspace_in(&under))
+                .expect("a thread")
+                .join()
+                .expect_err("refused");
+            let said = refused
+                .downcast_ref::<String>()
+                .map_or_default(String::clone);
+            assert!(said.contains("on its test's own thread"), "{said}");
+        }
+        // Where no directory can be made: said, naming it.
+        let file = under.path().join("a-file");
+        std::fs::write(&file, "").expect("a file");
+        let refused = std::panic::catch_unwind(|| super::workspace_in(&file)).expect_err("refused");
+        let said = refused
+            .downcast_ref::<String>()
+            .map_or_default(String::clone);
+        assert!(said.contains("could not be made for the test"), "{said}");
+        assert!(said.contains("a-file/atomos-qemu-"), "{said}");
     }
 
     #[test]

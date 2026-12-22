@@ -43,7 +43,7 @@ const ANSWER: &str = "typed-on-the-serial-line";
 /// process.
 #[test]
 fn the_serial_line_s_agent_answers_a_question_under_its_confinement() {
-    let at = workspace("built-serial-agent");
+    let at = workspace();
     let configuration = kept_in_its_project(&at, |fixture| {
         edited(&fixture, "unlock: hypervisor", "unlock: passphrase")
     });

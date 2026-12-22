@@ -40,9 +40,12 @@ fn a_router_serves_its_network_to_a_machine_on_it() {
     // against a world the test serves, never by how a resolver outside
     // judges the address this host goes out by. The real Quad9 is
     // measurement 0176's (`real_world::a_router_asks_the_real_quad9_over_tls`).
-    let router_at = workspace("built-router");
-    let client_at = workspace("built-client");
-    let world_at = workspace("built-router-world");
+    let at = workspace();
+    let (router_at, client_at, world_at) = (
+        at.directory("router"),
+        at.directory("client"),
+        at.directory("world"),
+    );
     // What its hypervisor hands the router to open its vault by.
     let (router_file, own) = router_client_and_world_built(&router_at, &client_at, &world_at);
 
@@ -54,7 +57,8 @@ fn a_router_serves_its_network_to_a_machine_on_it() {
     // again, which is what proves it does: told it failed, that round failed
     // in a merge tier.
     let router_described = machine::Machine {
-        // On the prober's wire: started where both workspaces are.
+        // On the prober's wire: started in the test's workspace, which
+        // holds both machines' directories.
         directory: enclosing(&[&router_at, &world_at]),
         ..the_router(&router_at, &own, the_world_s_wire(&world_at), &[])
     };
@@ -73,7 +77,8 @@ fn a_router_serves_its_network_to_a_machine_on_it() {
                 wire(&router_at, 1, false),
             ),
         ],
-        // On the router's wires: started where both workspaces are.
+        // On the router's wires: started in the test's workspace, which
+        // holds both machines' directories.
         directory: enclosing(&[&router_at, &client_at]),
         ..described(&client_at)
     };

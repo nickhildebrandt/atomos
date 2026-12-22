@@ -27,7 +27,7 @@ fn a_virtual_machine_boots_from_the_disk_the_installer_wrote() {
     // virtio disk starts it -- firmware, partition table, ESP, UKI, kernel,
     // systemd -- and the machine answers its own claims, including its
     // console.
-    let at = workspace("built-vm");
+    let at = workspace();
     // The runner as it ships, and two filesystems somebody else made for it,
     // mounted by what they are (Q-114): one by its UUID, and a subvolume of a
     // btrfs one by its label. And a kiosk on its console, in text, with no
@@ -147,10 +147,7 @@ fn a_virtual_machine_s_disk_the_installer_wrote_in_each_format_boots() {
     // raw -- told by the file's ending, in the 512-byte sectors a hypervisor
     // presents a disk in unless told otherwise; each read back by QEMU, and
     // a machine started from each.
-    written_in_each_format_and_booted(
-        &workspace("vm-disk-formats"),
-        atomos_image::sector::Size::Bytes512,
-    );
+    written_in_each_format_and_booted(&workspace(), atomos_image::sector::Size::Bytes512);
 }
 
 #[test]
@@ -158,8 +155,5 @@ fn a_virtual_machine_s_disk_of_4096_byte_sectors_in_each_format_boots() {
     // Decisions 0133 and 0141: the same, laid out in 4096-byte sectors
     // (`--sector-size 4096`) for a hypervisor told to present the disk in
     // them, and presented so.
-    written_in_each_format_and_booted(
-        &workspace("vm-disk-formats-4kn"),
-        atomos_image::sector::Size::Bytes4096,
-    );
+    written_in_each_format_and_booted(&workspace(), atomos_image::sector::Size::Bytes4096);
 }

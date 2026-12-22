@@ -28,8 +28,8 @@ fn the_same_configuration_built_twice_is_the_same_image() {
     // Each its own version (Q-325): no version is in the image's bytes.
     // Both from one copy of the project, outside the source tree: the lock
     // list the first build writes beside it is the one the second takes.
-    let first = workspace("reproducible-first");
-    let second = workspace("reproducible-second");
+    let at = workspace();
+    let (first, second) = (at.directory("first"), at.directory("second"));
     let flagship = flagship_in(&first).display().to_string();
     let mut one = built(&first, &flagship, false, None);
     the_keys_of(&first, &second);

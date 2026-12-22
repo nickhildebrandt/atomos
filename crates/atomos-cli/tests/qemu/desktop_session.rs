@@ -22,7 +22,7 @@ fn a_desktop_session_s_timer_wakes_the_suspended_machine_at_its_end() {
         a_desktop_to_log_in_to, a_timer_wakes_the_machine, hardware_said, only_the_service_asks,
     };
 
-    let at = workspace("built-alarms");
+    let at = workspace();
     let desktop = a_desktop_to_log_in_to(&at);
     hardware_said(&desktop);
     a_timer_wakes_the_machine(&desktop);
@@ -51,7 +51,7 @@ fn a_desktop_session_plays_and_records_sound_through_its_card() {
         the_idle_graph_suspends, the_sound_services_run_confined,
     };
 
-    let at = workspace("built-media");
+    let at = workspace();
     let desktop = a_desktop_with_a_sound_card(&at);
     the_card_is_hers_by_her_seat(&desktop);
     the_card_is_the_default(&desktop);

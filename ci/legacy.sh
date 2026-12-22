@@ -3116,7 +3116,7 @@ check_no_external_commands() {
     # tests could share one driver instead of two copies (§11c), and the
     # exemption moved with it -- one path, so widening it is a visible diff
     # here.
-    local harness_path="crates/atomos-testkit/src/qemu.rs"
+    local harness_path="crates/atomos-testkit/src/qemu/mod.rs"
 
     # The harness's writer of executables (§5d rule 36), for the same reason:
     # a test's program is written by a process of its own, `install`, so that

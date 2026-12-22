@@ -26,7 +26,7 @@ fn atomos_install_writes_a_machine_onto_its_disk_and_the_disk_boots() {
     // standing for it, named by its serial -- written as a disk of its own,
     // the system in slot A, and booted as `atomos test` boots a disk image:
     // every claim holds on what was installed.
-    installed_and_booted("atomos-install", atomos_image::sector::Size::Bytes512);
+    installed_and_booted(atomos_image::sector::Size::Bytes512);
 }
 
 #[test]
@@ -36,7 +36,7 @@ fn atomos_install_lays_a_disk_of_4096_byte_sectors_out_in_its_own_and_the_disk_b
     // disk of 4096-byte sectors as one of 512, by the one path; and the
     // firmware, the kernel and every claim on it read it in them, the disk
     // presented to the machine in 4096-byte sectors.
-    installed_and_booted("atomos-install-4kn", atomos_image::sector::Size::Bytes4096);
+    installed_and_booted(atomos_image::sector::Size::Bytes4096);
 }
 
 /// `atomos install` of the installed fixture onto a disk that is a file,
@@ -44,8 +44,8 @@ fn atomos_install_lays_a_disk_of_4096_byte_sectors_out_in_its_own_and_the_disk_b
 /// not 512, the default), its build-PC warning
 /// said, and the disk booted in those sectors by `atomos test`: every
 /// claim holds.
-fn installed_and_booted(name: &str, sector: atomos_image::sector::Size) {
-    let at = workspace(name);
+fn installed_and_booted(sector: atomos_image::sector::Size) {
+    let at = workspace();
     let project = at.join("box");
     std::fs::create_dir_all(&project).expect("a directory for the project");
     for file in ["atomos.project.yaml", "box.atomos.yaml", "settings.yaml"] {
@@ -133,7 +133,7 @@ fn atomos_install_beside_another_system_leaves_its_partition_as_it_was_and_start
     // own filesystem -- and atomos installed beside it, a machine without a
     // pool: the other system's partition is the same bytes after, and the
     // disk starts atomos, every claim holding.
-    let at = workspace("atomos-install-beside");
+    let at = workspace();
     let (disk, keys, theirs, theirs_at) = installed_beside_another_system(&at);
     assert!(
         read_at(&disk, theirs_at, &theirs) == theirs,

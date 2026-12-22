@@ -34,7 +34,7 @@ fn a_machine_whose_vault_keeps_no_key_keeps_it_sealed_to_its_tpm_across_reboots(
     // with it again. Then a credential planted on the ESP in the key's
     // place, sealed some weaker way: refused by PID 1 before anything opens
     // it, and a new key sealed in its place.
-    let at = workspace("built-sealed-key");
+    let at = workspace();
     let configuration =
         changed_in_its_project(&at, acceptance::login::BOUNDED_CONFIGURATION, |fixture| {
             fixture

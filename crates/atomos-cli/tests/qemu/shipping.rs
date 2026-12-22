@@ -36,7 +36,7 @@ fn a_machine_ships_its_journal_and_loses_no_line_while_its_receiver_is_away() {
     // machine writes on meanwhile, and back on the same port: every entry
     // arrives, journald's numbers one run from the first to the last in
     // every sequence.
-    let at = workspace("built-shipped");
+    let at = workspace();
     let (certificate, key) = presented();
     let mut received = Received::start(
         certificate.as_bytes(),

@@ -209,7 +209,7 @@ fn atomos_install_admits_every_disk_before_it_writes_any_and_a_refusal_writes_no
     // first, the first disk was overwritten and only then was the second
     // refused, its message saying nothing had been written.
     let parts = Parts::fetched();
-    let at = workspace("install-admission");
+    let at = workspace();
     let (uki, built) = admitted_guest_image(&parts);
     let disk = vm_disk(&at, &uki, Vec::new());
     let (first, mounted, held) = (
