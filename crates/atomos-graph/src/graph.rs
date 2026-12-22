@@ -303,17 +303,20 @@ fn offsets(nodes: usize, sorted: impl Iterator<Item = usize>) -> Vec<usize> {
 /// The graph: its nodes, groups and edges, held for reading.
 #[derive(Debug, Clone)]
 pub struct Graph<N, E = &'static str> {
+    /// The nodes in their own order.
     nodes: Vec<N>,
     /// What each node needs of its members: 0 for a node that is no group.
     needed: Vec<usize>,
-    /// Sorted by start, end, relation and reason.
+    /// Sorted by start, end and relation, one edge for each.
     edges: Vec<Edge>,
+    /// Each edge's reason, at the edge's place.
     reasons: Vec<E>,
     /// Each node's edges are `edges[outgoing[v]..outgoing[v + 1]]`.
     outgoing: Vec<usize>,
     /// The edges' places sorted by end, start and relation; each node's are
     /// `incoming[incoming_offsets[v]..incoming_offsets[v + 1]]`.
     incoming: Vec<usize>,
+    /// Where each node's run of `incoming` starts.
     incoming_offsets: Vec<usize>,
 }
 
@@ -356,6 +359,17 @@ impl<N, E> Graph<N, E> {
         Some(self.needed[node.0]).filter(|&count| count > 0)
     }
 
+    /// A node's edges out, in order: what it depends on, each edge as an
+    /// explanation reads it.
+    pub fn dependencies(&self, node: Node) -> impl Iterator<Item = Step<'_, N, E>> {
+        self.outgoing(node.0).map(|(at, _)| self.step(at))
+    }
+
+    /// A node's edges in, in order: what depends on it.
+    pub fn dependents(&self, node: Node) -> impl Iterator<Item = Step<'_, N, E>> {
+        self.incoming(node.0).map(|(at, _)| self.step(at))
+    }
+
     /// Where a node's edges out are among [`Graph::edges`].
     pub(crate) fn out_range(&self, node: usize) -> std::ops::Range<usize> {
         self.outgoing[node]..self.outgoing[node + 1]
@@ -382,6 +396,16 @@ impl<N, E> Graph<N, E> {
             to: &self.nodes[edge.to],
             reason: &self.reasons[at],
         }
+    }
+
+    /// Every node's value, in order.
+    pub(crate) fn values(&self) -> &[N] {
+        &self.nodes
+    }
+
+    /// Every edge's reason, at the edge's place.
+    pub(crate) fn reasons(&self) -> &[E] {
+        &self.reasons
     }
 
     /// Every edge's place, in order.
@@ -445,6 +469,23 @@ mod tests {
         assert_eq!(steps, ["b requires a", "c comes after a (first)"]);
         let incoming: Vec<usize> = graph.incoming(0).map(|(at, _)| at).collect();
         assert_eq!(incoming, [0, 1], "a is depended on by b, then by c");
+    }
+
+    #[test]
+    fn a_node_s_edges_are_read_either_way_with_their_reasons() {
+        let graph = small();
+        let at = |name: &str| graph.node(&name).expect("a node of the graph");
+        let out: Vec<String> = graph
+            .dependencies(at("c"))
+            .map(|step| step.to_string())
+            .collect();
+        assert_eq!(out, ["c comes after a (first)"]);
+        let into: Vec<String> = graph
+            .dependents(at("a"))
+            .map(|step| step.to_string())
+            .collect();
+        assert_eq!(into, ["b requires a", "c comes after a (first)"]);
+        assert_eq!(graph.dependents(at("c")).count(), 0);
     }
 
     #[test]

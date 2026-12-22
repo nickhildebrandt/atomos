@@ -1,0 +1,13 @@
+atomos-graph 1
+nodes 4
+0	a\tb\\c\nd
+0	gnutls
+0	openssl
+1	tls
+reasons 2
+
+Provides
+edges 3
+0	requires	3	0
+3	has-member	1	1
+3	has-member	2	1

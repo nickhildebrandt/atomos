@@ -21,6 +21,9 @@
 //!   shortest why.
 //! - [`Graph::structure`]: the structure function -- what is down when
 //!   some things fail -- and the minimal cut sets of order one and two.
+//! - [`Graph::canonical`] and [`Graph::read`]: the graph in one stable
+//!   text, the same bytes for the same graph, and read back from exactly
+//!   that text (roadmap M3.108); a caller digests the bytes.
 //!
 //! **Deterministic to the byte.** A node's handle is its rank in the nodes'
 //! own order and every walk visits neighbours in the edges' order, so the
@@ -38,12 +41,14 @@
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
 
+mod canonical;
 mod closure;
 mod graph;
 mod order;
 mod relation;
 mod structure;
 
+pub use canonical::{Canonical, Malformed, NoRelation};
 pub use closure::Direction;
 pub use graph::{Builder, Error, Graph, Node, Step};
 pub use order::{Cycle, Cyclic, Order};
