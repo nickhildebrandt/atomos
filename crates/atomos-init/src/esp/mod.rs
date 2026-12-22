@@ -23,6 +23,7 @@
 //! both sides reach, as a partition table's reader is for `atomos-pools`
 //! (§5).
 
+pub mod boot_count;
 pub mod long_names;
 pub mod medium;
 pub mod shared;
@@ -450,17 +451,13 @@ fn named(name: &str) -> Option<Named> {
     if alias_of_a_uki(name) {
         return Some(Named::Alias);
     }
-    if let Some(named) = lower
-        .strip_prefix("atomos_")
-        .and_then(|rest| rest.strip_suffix(".efi"))
+    if lower.starts_with("atomos_")
+        && let Ok(named) = boot_count::read(&lower)
     {
-        return match named.split_once('+') {
-            None => Some(Named::Uki(u64::MAX)),
-            Some((_, counts)) => counts
-                .split('-')
-                .next()
-                .and_then(|left| left.parse().ok())
-                .map(Named::Uki),
+        // A `+` systemd-boot reads no count after is no version's name.
+        return match named.count() {
+            Some(count) => Some(Named::Uki(u64::from(count.left()))),
+            None => (!named.stem().contains('+')).then_some(Named::Uki(u64::MAX)),
         };
     }
     match extension(name).as_deref() {

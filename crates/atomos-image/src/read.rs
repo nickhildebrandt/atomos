@@ -1523,24 +1523,14 @@ struct Entry {
 impl Entry {
     /// The version a UKI named `name` is; nothing for a name of anybody
     /// else's. A counter that is no number is no counter, as systemd-boot
-    /// reads one: the name is then no version's.
+    /// reads one ([`atomos_init::esp::boot_count::read`]): the name is then
+    /// no version's.
     fn named(name: &str) -> Option<Self> {
-        let at = name.len().checked_sub(4)?;
-        let stem = name
-            .get(at..)
-            .filter(|ending| ending.eq_ignore_ascii_case(".efi"))
-            .and(name.get(..at))?;
-        let (named, counted) = match stem.split_once('+') {
-            Some((named, counter)) => {
-                let (left, done) = counter.split_once('-').unwrap_or((counter, "0"));
-                (named, Some((left.parse().ok()?, done.parse().ok()?)))
-            }
-            None => (stem, None),
-        };
+        let named = atomos_init::esp::boot_count::read(name).ok()?;
         Some(Self {
-            version: crate::disk::version_of(named)?.to_owned(),
+            version: crate::disk::version_of(named.stem())?.to_owned(),
             name: name.to_owned(),
-            counted,
+            counted: named.count().map(|count| (count.left(), count.done())),
         })
     }
 

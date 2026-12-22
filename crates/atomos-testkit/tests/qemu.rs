@@ -66,6 +66,11 @@ mod drivers;
 #[path = "qemu/setup.rs"]
 mod setup;
 
+// atomos Setup started while a version is on trial, its boot-counting try
+// given back (roadmap M8.32): a seam of its own.
+#[path = "qemu/setup_try.rs"]
+mod setup_try;
+
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::Cursor;
 use std::path::{Path, PathBuf};

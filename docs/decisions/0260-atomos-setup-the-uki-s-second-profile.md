@@ -134,7 +134,9 @@ none, and was wrong: the measurement says nothing where it succeeds.)
   gives its try back only with roadmap M8.32, which the coordinator queues
   with priority directly behind this block (2026-12-22); until then the
   hazard is a person choosing Setup from the menu during the trial, never
-  anything the system does by itself.
+  anything the system does by itself. **Closed 2026-12-22** by [decision
+  0283](0283-atomos-setup-gives-back-its-boot-counting-try.md): `atomos-init`
+  gives the try back at Setup's start.
 - **Setup's entry is ordered by its release, not its name.** systemd-boot
   257 (Debian 13's 257.13, and 258.1 too) takes the boot counts out of a
   counted file's entry IDs and, with them, Setup's `@setup`; it then

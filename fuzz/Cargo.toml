@@ -480,6 +480,10 @@ name = "check_boot_entry"
 path = "targets/check_boot_entry.rs"
 
 [[bin]]
+name = "read_boot_count"
+path = "targets/read_boot_count.rs"
+
+[[bin]]
 name = "read_mountinfo"
 path = "targets/read_mountinfo.rs"
 
