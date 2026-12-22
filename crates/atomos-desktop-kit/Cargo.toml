@@ -68,6 +68,9 @@ atomos-motion = { workspace = true }
 atomos-textdomain = { workspace = true }
 # The version and commit the about dialog shows (decision 0068).
 atomos-version = { workspace = true }
+# The channel a worker sends what it finds to the main thread through
+# (the worker module, decision 0104, amended 2026-12-22).
+futures-channel = { workspace = true }
 gio = { workspace = true }
 # GIO's desktop entries: whether an app's says it is D-Bus activatable
 # (the launch module, decision 0238).

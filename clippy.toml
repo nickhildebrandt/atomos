@@ -33,3 +33,12 @@ disallowed-methods = [
     { path = "std::fs::File::try_lock_shared", reason = "a lock is taken through atomos_syscall::fs::Locked, let go by name on drop (§5d rule 42)" },
     { path = "std::fs::File::unlock", reason = "a lock is let go by atomos_syscall::fs::Locked's drop (§5d rule 42)" },
 ]
+
+# A worker thread never holds a GObject, strong or weak: a SendWeakRef's
+# clone upgrades it for a moment, and where the object's other references
+# go meanwhile, its dispose runs on the worker, which GLib's thread guard
+# aborts (Files, 2026-12-22). What a worker finds reaches the main thread
+# through atomos_desktop_kit::worker (the desktop's rulebook, R12.5).
+disallowed-types = [
+    { path = "glib::object::SendWeakRef", reason = "a worker holds no GObject: it sends to the main thread through atomos_desktop_kit::worker (rulebook R12.5)", allow-invalid = true },
+]

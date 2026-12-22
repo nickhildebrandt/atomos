@@ -106,6 +106,30 @@ including what a person sees and what a screen reader reads.
    amendment): `glib::spawn_future_local` for what waits, and
    `gio::spawn_blocking` for what computes, with a panic it returns mapped
    to an error.
+   - *Amended 2026-12-22* (block filessearchref, after QA's finding
+     that Files aborted as a window closed during a search): **a worker
+     holds no GObject, strong or weak**, and what it finds reaches the main
+     thread through the kit's `worker` module ([the rulebook's
+     R12.5](../desktop/rules.md)). Its channel is `futures-channel` 0.3's
+     unbounded `mpsc`, a direct dependency of the kit: the channel of the
+     futures project, which GLib's own futures support already builds on
+     (`glib` and `gio` depend on it at the same version), so it adds no
+     code to any program. Its receiver is a future, which the main
+     context's executor polls; its sender is `Send` and holds no object.
+     Receiving that stops sets the work's cancel flag, the one way the
+     work hears that nobody reads it any more.
+     The alternatives:
+     - `glib::SendWeakRef` with `MainContext::invoke`, as Files had it, is
+       the defect itself: its clone upgrades the reference on the worker;
+     - glib-rs's own `MainContext::channel` is gone (0.22 has none),
+       deprecated in favour of an async channel;
+     - `async-channel` would be a second channel crate beside the one
+       already built;
+     - a queue of our own under a mutex, with a waker, would redo what
+       `futures-channel` does.
+
+     Dropping it would cost that queue of our own, about fifty lines in
+     the kit, its callers untouched.
 
 ## Consequences
 
