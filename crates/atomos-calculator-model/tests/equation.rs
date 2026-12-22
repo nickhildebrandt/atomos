@@ -213,3 +213,44 @@ fn every_row_carried_over_from_the_gcalc_tests_comes_out_as_expected() {
         failures.join("\n")
     );
 }
+
+/// A failure is spanned over its operands as they are written: a postfix
+/// operator's operand stands before it. The fuzz target
+/// `evaluate_expression` found `71/0%%` failing over 5..4, its seed
+/// `postfix_operand` (fuzz/corpus).
+#[test]
+fn a_failure_is_spanned_over_its_operands_as_written() {
+    let units = Units::english();
+    let functions = Functions::new();
+    let variables = Variables::new();
+    let decimal = Settings {
+        precision: TEST_PRECISION,
+        ..Settings::default()
+    };
+    let octal = Settings {
+        base: 8,
+        word_size: 8,
+        ..decimal
+    };
+    for (settings, expression, expected) in [
+        (decimal, "1/0%", 2..4),
+        (decimal, "71/0%%", 3..6),
+        // An implicit multiplication is a node of no token of its own.
+        (decimal, "1/(2\u{3c0}\u{2212}2\u{3c0})", 3..8),
+        (octal, "71/0%%\u{2212}210\u{d7}7", 3..6),
+    ] {
+        let environment = Environment {
+            settings,
+            variables: &variables,
+            functions: &functions,
+            units: &units,
+            answer: None,
+            keywords: ENGLISH_KEYWORDS,
+        };
+        let mut budget = Budget::new(Limits::interactive());
+        let span = equation::evaluate(expression, &environment, None, &mut budget)
+            .err()
+            .and_then(|error| error.span);
+        assert_eq!(span, Some(expected), "{expression}");
+    }
+}

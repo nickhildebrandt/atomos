@@ -71,7 +71,7 @@ x(y	10	64	degrees	Malformed expression	INVALID	an unclosed bracket after a name
 [)	10	64	degrees	Malformed expression	INVALID	a square bracket around nothing
 2(	10	64	degrees	Malformed expression	INVALID	an implied product with nothing
 2(3	10	64	degrees	Malformed expression	INVALID	an implied product unclosed
-5+not 1%	10	8	degrees	Bitwise NOT is only defined for non-negative integers	MP at 7..7	a percentage of a bitwise not, reported over the not's operand as upstream does
+5+not 1%	10	8	degrees	Bitwise NOT is only defined for non-negative integers	MP at 6..8	a percentage of a bitwise not, reported over the not's operand, 1%, as it is written; upstream's walk down the tree spans it 7..7
 1*	10	64	degrees	Malformed expression	INVALID	an operator without its right operand
 5+10%*	10	64	degrees	Malformed expression	INVALID	a percentage followed by an operator without operand
 ₂5	10	64	degrees	Malformed expression	INVALID	a subscript without a root
