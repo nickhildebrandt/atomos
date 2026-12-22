@@ -29,6 +29,7 @@ cargo xtask deadlines <history> <tier> <floor> <unmeasured> <counted>  # the dea
 cargo xtask deadlines --replay <history>...  # stage histories replayed against the deadlines of the jobs
 cargo xtask release build main <builds>       # a release built anew, listed and attested
 cargo xtask release compare <first> <second>  # two builders' releases compared byte for byte
+cargo xtask conservation <run> <lcov> <tools> # a coverage run's profiles evaluated alone
 ```
 
 `--strict` makes a skipped stage a failure. The exit code says the outcome:

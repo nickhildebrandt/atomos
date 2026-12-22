@@ -318,6 +318,22 @@ its profile before `main` and counts into the mapping, so `confine`'s lines
 and its failure path are counted like any other. There is no coverage
 exception for this crate.
 
+*(Amended 2026-12-22, measurement 0180, M0.126.)* A process ended inside a
+call -- by `SIGKILL`, or by `exit` in a callee -- keeps its counters, but
+rustc states most regions' counts as expressions that hold only for calls
+that returned, and such a process counts a region below zero. The coverage
+stage therefore evaluates each profile alone first and sets apart one with
+a region below zero, which joins the report by the lines it counted.
+
+Every profile of a coverage run must name, by its binary ID, a program the
+run's build linked: only such a profile can be evaluated alone, and one that
+names none fails the stage. The machines' profiles, copied off their
+shares, name the release programs the images were built from. A test that
+builds and runs an instrumented program of its own -- a cargo build inside a
+test -- therefore gives that program a `LLVM_PROFILE_FILE` outside the
+run's directory: the measurement counts what the run's build linked, and
+not what a test compiles.
+
 ## Measured
 
 [Measurement 0128](../measurements/0128-the-start-of-a-helper.md): the four

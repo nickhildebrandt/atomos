@@ -45,6 +45,11 @@
 //! byte for byte, and the release key's signer, which signs only what both
 //! agree on ([`release`], `cargo xtask release`).
 //!
+//! A check a stage not yet ported needs is written here, in Rust, and the
+//! script starts it as a task of the driver's (decision 0200: new checks
+//! only in Rust): the coverage stage's evaluation of each profile alone
+//! ([`conservation`], `cargo xtask conservation`).
+//!
 //! Beside the pipeline, the program gives the desktop's fluidity harness,
 //! `atomos-frametrace`, its grammar ([`frametrace`], decision 0225): every
 //! tool of the project lives in the CI folder. The harness is no crate of
@@ -58,6 +63,7 @@
 
 pub mod bless;
 pub mod commits;
+pub mod conservation;
 pub mod control_groups;
 pub mod deadline;
 pub mod deps;
