@@ -190,16 +190,6 @@ impl Desktop {
         self.repick(time);
     }
 
-    /// Shows the window of the surface `window` above every other while
-    /// the switcher chooses it; `None` puts it back.
-    pub fn set_preview(&mut self, window: Option<ObjectId>) {
-        if self.preview != window {
-            self.preview = window;
-            self.damaged = true;
-            self.pointer.stale = true;
-        }
-    }
-
     /// The key `code` pressed or released at `time`, told to the input
     /// method where it takes keys, else to the client with the keyboard's
     /// focus.
@@ -249,9 +239,6 @@ impl Desktop {
         let window = &gone.window;
         self.dismiss_orphans();
         self.recent.retain(|id| id != window);
-        if self.preview.as_ref() == Some(window) {
-            self.preview = None;
-        }
         self.pointer.stale = true;
         self.end_grabs_of(window);
         if gone.told {
@@ -260,11 +247,8 @@ impl Desktop {
         self.follow_work_area();
         self.settle_workspaces();
         self.lay_out_overview();
-        if self.management.switcher.is_some() {
-            // The switcher's entries without it, the choice kept.
-            let change = self.told_switcher();
-            self.record(change);
-        }
+        // The switcher goes on without it.
+        self.keep_switchable();
         if self.active.as_ref() != Some(window) {
             self.focus_keyboard();
             return;

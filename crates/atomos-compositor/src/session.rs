@@ -966,8 +966,8 @@ impl<S: Screen> Session<S> {
 
     /// The time the session next has something to do without being woken
     /// by a client or the device -- a frame, the removal of a monitor's
-    /// global gone, or a shell's component started again --, in
-    /// microseconds.
+    /// global gone, the switcher's popup shown, or a shell's component
+    /// started again --, in microseconds.
     #[must_use]
     pub fn deadline(&self) -> Option<i64> {
         let restart = self.shell.as_ref().and_then(Supervisor::deadline);
@@ -984,21 +984,27 @@ impl<S: Screen> Session<S> {
             })
             .flatten()
             .chain(self.desktop.retired_deadline())
+            .chain(self.desktop.deadline())
             .chain(restart)
             .min()
     }
 
-    /// Does what is due at `now_us`: presents the frames whose time has
-    /// come, dispatches the frames the clocks ask for, head by head, reaps
-    /// the shell's components that ended and starts again those whose time
-    /// has come.
+    /// Does what is due at `now_us`: the desktop's own -- the switcher's
+    /// popup shown --, then presents the frames whose time has come,
+    /// dispatches the frames the clocks ask for, head by head, reaps the
+    /// shell's components that ended and starts again those whose time has
+    /// come.
     ///
     /// # Errors
     ///
     /// When the screen fails to draw.
     pub fn advance(&mut self, now_us: i64) -> Result<(), Error> {
+        self.desktop.advance(now_us);
         self.desktop
             .remove_retired_globals(&self.display.handle(), now_us);
+        // What the desktop's own changed -- the switcher's popup shown --
+        // is drawn in this turn.
+        self.want_frames(now_us);
         loop {
             let mut progressed = false;
             // A frame may lay the heads out anew: their number is read at
@@ -1151,7 +1157,8 @@ impl<S: Screen> Session<S> {
         // Animations and a capture's flash are drawn as they show when this
         // frame is presented.
         let presented_us = target.presentation_time_us.unwrap_or(now_us + interval_us);
-        self.desktop.set_frame_time(presented_us);
+        self.desktop
+            .set_frame_time(presented_us, self.heads[index].area);
         // A capture's flash starts in the first frame that draws it.
         if let Some(area) = self.flashing.take() {
             self.flash = Some(Flash::new(area, presented_us));
@@ -1236,6 +1243,7 @@ impl<S: Screen> Session<S> {
             drew: true,
             locking,
         });
+        self.follow_motion(index, now_us);
         self.said.append(&mut self.screen.take_said());
         if self.screen.take_heads_changed() {
             self.lay_out(now_us);
@@ -1244,8 +1252,8 @@ impl<S: Screen> Session<S> {
         Ok(())
     }
 
-    /// What a frame drawn left changing -- the overview on its way, a
-    /// frame to draw whole -- is every head's: one damage, read and cleared
+    /// What a frame drawn left changing -- a frame to draw whole, a
+    /// change made while it was drawn -- is every head's: one damage, read and cleared
     /// by whichever head draws first, asks each for its next frame. A frame
     /// that changed nothing asks for none: its answer may be due at once,
     /// and the heads would ask each other for frames of the same time
@@ -1253,6 +1261,27 @@ impl<S: Screen> Session<S> {
     fn follow_damage(&mut self, now_us: i64) {
         if self.desktop.is_damaged() {
             self.want_frames(now_us);
+        }
+    }
+
+    /// What moves on the head of `index` at its last frame -- the
+    /// overview on its way, a window lifting, the switcher's popup fading
+    /// ([`Desktop::moving_areas`]) -- asks that head alone for its next
+    /// frame, drawn anew: an animation asks for frames only where it is
+    /// shown, as a Clutter timeline ticks its own stage's clock. A frame
+    /// drawn asks as it is drawn, and its clock holds the next until it is
+    /// shown; a frame that changed nothing asks once its time has come
+    /// ([`Session::present`]), so that the next is one for the refresh
+    /// after it, never a second frame for the same time.
+    fn follow_motion(&mut self, index: usize, now_us: i64) {
+        let moving = self.desktop.moving_areas();
+        let head = &mut self.heads[index];
+        if moving
+            .iter()
+            .any(|area| head.area.intersection(*area).is_some())
+        {
+            head.dirty = true;
+            head.clock.schedule_update(now_us);
         }
     }
 
@@ -1381,6 +1410,11 @@ impl<S: Screen> Session<S> {
                 },
                 now_us,
             );
+        }
+        // A frame that changed nothing asks, now that its time has come,
+        // for what still moves ([`Session::follow_motion`]).
+        if !waiting.drew {
+            self.follow_motion(index, now_us);
         }
         // A flash that shows asks for the frames that ease it out.
         if self.flash.is_some() {
