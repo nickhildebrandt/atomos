@@ -3,8 +3,8 @@ Generic GtkBox
     Presentation GtkImage
     None GtkText ""
       Label GtkLabel "Search for a city" [named]
-  Group GtkStack
-    TabPanel GtkStackPage
+  Group AdwViewStack
+    TabPanel AdwViewStackPage
       Generic GtkScrolledWindow
         Generic GtkViewport
           List GtkListBox [named]
@@ -26,5 +26,5 @@ Generic GtkBox
                 Presentation GtkImage
                 Button GtkButton [named]
                   Presentation GtkImage
-    TabPanel GtkStackPage
-    TabPanel GtkStackPage
+    TabPanel AdwViewStackPage
+    TabPanel AdwViewStackPage

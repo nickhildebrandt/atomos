@@ -30,7 +30,7 @@ pub struct Page {
     pub(super) info_revealer: TemplateChild<gtk::Revealer>,
     /// The info bar's states, one page each.
     #[template_child]
-    pub(super) info_stack: TemplateChild<gtk::Stack>,
+    pub(super) info_stack: TemplateChild<adw::ViewStack>,
     /// Why the document could not be read.
     #[template_child]
     pub(super) failure_label: TemplateChild<gtk::Label>,
@@ -131,6 +131,7 @@ impl ObjectSubclass for Page {
 impl ObjectImpl for Page {
     fn constructed(&self) {
         self.parent_constructed();
+        atomos_desktop_kit::motion::content(&self.info_stack);
         self.obj().set_up();
     }
 

@@ -45,6 +45,13 @@ harness = false
 name = "patterns"
 harness = false
 
+# The one motion: each kind of change given and read back, a crossfade's
+# input, a reload's fade, and the frames each transition draws, on its own
+# display.
+[[test]]
+name = "motion"
+harness = false
+
 [dependencies]
 adw = { workspace = true }
 atomos-error = { workspace = true }

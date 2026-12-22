@@ -4,10 +4,10 @@ Window AtomosSoundRecorderWindow [named]
       Generic AdwBreakpointBin
         Group AdwToolbarView
           Group AdwToastOverlay
-            Group GtkStack
-              TabPanel GtkStackPage
-              TabPanel GtkStackPage
-              TabPanel GtkStackPage
+            Group AdwViewStack
+              TabPanel AdwViewStackPage
+              TabPanel AdwViewStackPage
+              TabPanel AdwViewStackPage
                 Group AdwStatusPage [named] [described]
                   Generic GtkScrolledWindow
                     Generic GtkViewport
@@ -17,7 +17,7 @@ Window AtomosSoundRecorderWindow [named]
                             Presentation GtkImage
                             Label GtkLabel "No Results Found" [named]
                             Label GtkLabel "Try a different search" [named]
-              TabPanel GtkStackPage
+              TabPanel AdwViewStackPage
           Group GtkRevealer
             Generic GtkWindowHandle
               Generic GtkBox

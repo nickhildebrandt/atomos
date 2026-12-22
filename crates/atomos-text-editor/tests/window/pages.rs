@@ -257,8 +257,8 @@ fn added(window: &Window, document: &Document) -> Page {
 }
 
 /// The info bar's stack of states.
-fn info_stack(page: &Page) -> gtk::Stack {
-    of_type::<gtk::Stack>(page)
+fn info_stack(page: &Page) -> adw::ViewStack {
+    of_type::<adw::ViewStack>(page)
         .into_iter()
         .find(|stack| stack.child_by_name("failed").is_some())
         .unwrap_or_else(|| panic!("the page has no info bar"))

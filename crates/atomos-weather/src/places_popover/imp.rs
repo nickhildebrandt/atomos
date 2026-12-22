@@ -17,9 +17,10 @@ pub struct PlacesPopover {
     /// The search.
     #[template_child]
     pub(super) search_entry: TemplateChild<gtk::SearchEntry>,
-    /// The places list, the results and "No Results".
+    /// The places list, the results and "No Results": states of one view,
+    /// which crossfade.
     #[template_child]
-    pub(super) stack: TemplateChild<gtk::Stack>,
+    pub(super) stack: TemplateChild<adw::ViewStack>,
     /// The current location and the places kept.
     #[template_child]
     pub(super) places_list: TemplateChild<gtk::ListBox>,
@@ -73,6 +74,7 @@ impl ObjectSubclass for PlacesPopover {
 impl ObjectImpl for PlacesPopover {
     fn constructed(&self) {
         self.parent_constructed();
+        atomos_desktop_kit::motion::content(&self.stack);
         self.obj().wire();
     }
 }

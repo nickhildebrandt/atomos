@@ -25,9 +25,9 @@ Window AtomosCalculatorWindow [named]
                                       Status GtkTextView
                                 Generic GtkScrolledWindow
                                   Generic GtkViewport
-                                    Group GtkStack
-                                      TabPanel GtkStackPage
-                                      TabPanel GtkStackPage
+                                    Group AdwViewStack
+                                      TabPanel AdwViewStackPage
+                                      TabPanel AdwViewStackPage
                                         Generic AtomosCalculatorAdvancedPanel
                                           Group AdwMultiLayoutView
                                             Generic GtkBox
@@ -144,9 +144,9 @@ Window AtomosCalculatorWindow [named]
                       TabPanel GtkStackPage
                         Generic AtomosCalculatorHistoryView
                           Group AdwToolbarView
-                            Group GtkStack
-                              TabPanel GtkStackPage
-                              TabPanel GtkStackPage
+                            Group AdwViewStack
+                              TabPanel AdwViewStackPage
+                              TabPanel AdwViewStackPage
                                 Group AdwStatusPage [named] [described]
                                   Generic GtkScrolledWindow
                                     Generic GtkViewport
@@ -156,7 +156,7 @@ Window AtomosCalculatorWindow [named]
                                             Presentation GtkImage
                                             Label GtkLabel "No History" [named]
                                             Label GtkLabel "Solved calculations appear here" [named]
-                              TabPanel GtkStackPage
+                              TabPanel AdwViewStackPage
                             Group GtkRevealer
                               Generic GtkWindowHandle
                                 Generic GtkBox

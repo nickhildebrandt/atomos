@@ -3,9 +3,9 @@ Generic GtkBox
     Presentation GtkImage
     None GtkText "Berl"
     Presentation GtkImage
-  Group GtkStack
-    TabPanel GtkStackPage
-    TabPanel GtkStackPage
+  Group AdwViewStack
+    TabPanel AdwViewStackPage
+    TabPanel AdwViewStackPage
       Generic GtkScrolledWindow
         Generic GtkViewport
           List GtkListBox [named]
@@ -39,4 +39,4 @@ Generic GtkBox
                 Generic GtkBox
                   Label GtkLabel "Chamberlain" [named]
                   Label GtkLabel "South Dakota, United States" [named]
-    TabPanel GtkStackPage
+    TabPanel AdwViewStackPage

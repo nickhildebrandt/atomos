@@ -21,6 +21,7 @@ use atomos_calculator::settings::{self, AngleUnits, NumberFormat, View, keys as 
 use atomos_calculator::sheet::Sheet;
 use atomos_calculator::window::Window;
 use atomos_calculator_model::history::Calculation;
+use atomos_desktop_kit::motion::Transition;
 use atomos_desktop_kit::program;
 use atomos_desktop_testkit::harness::{Harness, Test};
 use atomos_desktop_testkit::{accessibility, picture, translations};
@@ -52,6 +53,10 @@ mod tabs;
 fn main() -> ExitCode {
     let mut tests = vec![
         Test::new("every_view_is_drawn_and_named", every_view),
+        Test::new(
+            "a_view_s_panel_crossfades_and_the_history_follows_the_tab",
+            views_move,
+        ),
         Test::new(
             "the_keyboard_reaches_every_control_of_every_view",
             keyboard_walk,
@@ -811,6 +816,45 @@ fn every_view() {
         );
         window.destroy();
     }
+}
+
+/// The panels of keys are peer views: the sheet's stack of them has the
+/// content's crossfade, and a view chosen shows its own panel, named by
+/// the view's word. The history pane follows the selected tab, which
+/// changes at once, so its stack is instant.
+fn views_move() {
+    let window = window(View::Basic);
+    let sheet = on(&window);
+    let stack: adw::ViewStack = part(&sheet, "panel_stack");
+    assert_eq!(
+        Transition::of(stack.upcast_ref()),
+        Some(Transition::Content)
+    );
+    assert_eq!(stack.visible_child_name().as_deref(), Some("basic"));
+    for view in [
+        View::Scientific,
+        View::Financial,
+        View::Programming,
+        View::Conversion,
+        View::Basic,
+    ] {
+        window.set_view(view);
+        settled();
+        assert_eq!(
+            stack.visible_child_name().as_deref(),
+            Some(view.word()),
+            "{}",
+            view.word()
+        );
+        assert_eq!(stack.visible_child(), sheet.visible_panel());
+    }
+    let panes: gtk::Stack = part(&window, "history_stack");
+    assert_eq!(
+        Transition::of(panes.upcast_ref()),
+        Some(Transition::Instant)
+    );
+    assert_eq!(panes.visible_child(), Some(sheet.history_view().upcast()));
+    window.destroy();
 }
 
 /// Whether a widget is a control a person acts on, shown and enabled.

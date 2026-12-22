@@ -6,6 +6,7 @@ use std::cell::{Cell, OnceCell};
 
 use adw::subclass::prelude::*;
 use atomos_desktop_kit::empty_state::EmptyState;
+use atomos_desktop_kit::motion;
 use glib::prelude::*;
 use gtk::prelude::*;
 
@@ -70,6 +71,7 @@ impl ObjectSubclass for TimerFace {
 impl ObjectImpl for TimerFace {
     fn constructed(&self) {
         self.parent_constructed();
+        motion::content(&self.stack);
         self.obj().wire();
     }
 }

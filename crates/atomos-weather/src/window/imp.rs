@@ -51,9 +51,14 @@ pub struct Window {
     /// The toasts.
     #[template_child]
     pub(super) toast_overlay: TemplateChild<adw::ToastOverlay>,
-    /// The welcome page, the spinner and the place's page.
+    /// The welcome page, the spinner and the place's page: states of one
+    /// view, which crossfade.
     #[template_child]
-    pub(super) pages: TemplateChild<gtk::Stack>,
+    pub(super) pages: TemplateChild<adw::ViewStack>,
+    /// The refresh button's face: its icon, or a spinner while a forecast
+    /// is fetched.
+    #[template_child]
+    pub(super) refresh_stack: TemplateChild<gtk::Stack>,
     /// The welcome page's search button.
     #[template_child]
     pub(super) search_button: TemplateChild<gtk::MenuButton>,
@@ -168,6 +173,7 @@ impl Default for Window {
         Self {
             toast_overlay: TemplateChild::default(),
             pages: TemplateChild::default(),
+            refresh_stack: TemplateChild::default(),
             search_button: TemplateChild::default(),
             welcome_popover: TemplateChild::default(),
             places_button: TemplateChild::default(),
@@ -260,6 +266,12 @@ impl ObjectSubclass for Window {
 impl ObjectImpl for Window {
     fn constructed(&self) {
         self.parent_constructed();
+        // The welcome, the spinner and the place, and the hourly and daily
+        // forecasts, are views and states of views; the refresh button's
+        // icon and spinner are a control's face.
+        atomos_desktop_kit::motion::content(&self.pages);
+        atomos_desktop_kit::motion::content(&self.forecast_stack);
+        atomos_desktop_kit::motion::instant(&self.refresh_stack);
         self.obj().wire();
     }
 

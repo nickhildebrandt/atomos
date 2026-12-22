@@ -3,9 +3,15 @@
 //! The sidebar and its search: a section per category, System's subpages
 //! listed only while a search finds them, a panel found by a keyword's
 //! start and by its name, a choice shown and its page fed, Ctrl+F's
-//! action, and the window at the narrow width, its sidebar a page.
+//! action, the window at the narrow width, its sidebar a page, and how the
+//! panels move: another panel crossfaded to, a subpage of System pushed
+//! over System's page and popped again.
+
+use std::cell::Cell;
+use std::rc::Rc;
 
 use adw::prelude::*;
+use atomos_desktop_kit::motion::Transition;
 use atomos_desktop_kit::sidebar::{Sidebar, SidebarItem};
 use atomos_desktop_testkit::harness::Test;
 use atomos_system_settings_model::panel::Panel;
@@ -19,6 +25,14 @@ pub(crate) fn search_tests() -> Vec<Test> {
         Test::new("a_search_lists_the_panels_it_finds", searched),
         Test::new("an_item_activated_shows_its_panel", activated),
         Test::new("the_narrow_window_shows_the_sidebar_as_a_page", narrow),
+        Test::new(
+            "another_panel_crossfades_to_its_own_navigation_view",
+            crossfaded,
+        ),
+        Test::new(
+            "a_subpage_opened_from_system_is_pushed_over_system_s_page",
+            pushed,
+        ),
     ]
 }
 
@@ -124,5 +138,111 @@ fn narrow() {
     settled();
     assert!(split.shows_content());
     drawn_and_named(&window, "narrow-page");
+    window.destroy();
+}
+
+/// The navigation view of `panel`, a panel of the sidebar, in `panels`.
+fn view_of(panels: &adw::ViewStack, panel: Panel) -> adw::NavigationView {
+    panels
+        .child_by_name(panel.word())
+        .and_downcast::<adw::NavigationView>()
+        .unwrap_or_else(|| panic!("no navigation view of {panel:?}"))
+}
+
+/// The tags of the pages on `view`'s navigation stack, its root first.
+fn stacked(view: &adw::NavigationView) -> Vec<String> {
+    let pages = view.navigation_stack();
+    (0..pages.n_items())
+        .filter_map(|index| pages.item(index).and_downcast::<adw::NavigationPage>())
+        .filter_map(|page| page.tag().map(String::from))
+        .collect()
+}
+
+/// Another panel of the sidebar chosen crossfades: the panels' stack is
+/// the kit's content stack, and it shows the panel's own navigation view,
+/// the panel's page its one page; the panel before keeps its own view.
+fn crossfaded() {
+    let directory = scratch("sources-");
+    let window = window_on(nowhere(directory.path()));
+    let panels: adw::ViewStack = part(&window, "panels");
+    assert_eq!(
+        Transition::of(panels.upcast_ref()),
+        Some(Transition::Content)
+    );
+    window.show_panel(Panel::Network);
+    window.show_panel(Panel::Power);
+    settled();
+    assert_eq!(panels.visible_child_name().as_deref(), Some("power"));
+    let power = view_of(&panels, Panel::Power);
+    assert_eq!(
+        panels.visible_child().as_ref(),
+        Some(power.upcast_ref::<gtk::Widget>())
+    );
+    assert_eq!(stacked(&power), ["power"]);
+    // Chosen again, the panel shown stays as it is.
+    window.show_panel(Panel::Power);
+    settled();
+    assert_eq!(stacked(&power), ["power"]);
+    assert_eq!(
+        power.visible_page(),
+        window
+            .page(Panel::Power)
+            .map(Cast::upcast::<adw::NavigationPage>)
+    );
+    assert_eq!(stacked(&view_of(&panels, Panel::Network)), ["network"]);
+    window.destroy();
+}
+
+/// A subpage of System opened from System's page, as its row opens it, is
+/// pushed onto System's navigation view over System's page; System chosen
+/// again pops it; a subpage reached from another panel is put over
+/// System's page without a push, and one reached from a sibling subpage is
+/// pushed over System's page in its place.
+fn pushed() {
+    let directory = scratch("sources-");
+    let window = window_on(nowhere(directory.path()));
+    let panels: adw::ViewStack = part(&window, "panels");
+    window.show_panel(Panel::System);
+    settled();
+    let system = view_of(&panels, Panel::System);
+    assert_eq!(stacked(&system), ["system"]);
+    // A push slides; a page put in place does not.
+    let pushes = Rc::new(Cell::new(0));
+    system.connect_pushed({
+        let pushes = Rc::clone(&pushes);
+        move |_| pushes.set(pushes.get() + 1)
+    });
+    act(&window, "win.show-panel", Some(&"about".to_variant()));
+    assert_eq!(pushes.get(), 1);
+    assert_eq!(panels.visible_child_name().as_deref(), Some("system"));
+    assert_eq!(stacked(&system), ["system", "about"]);
+    assert_eq!(
+        system.visible_page(),
+        window
+            .page(Panel::About)
+            .map(Cast::upcast::<adw::NavigationPage>)
+    );
+    assert_eq!(window.shown(), Some(Panel::About));
+    window.show_panel(Panel::System);
+    settled();
+    assert_eq!(stacked(&system), ["system"]);
+    assert_eq!(system.visible_page_tag().as_deref(), Some("system"));
+    window.show_panel(Panel::Power);
+    window.show_panel(Panel::Users);
+    settled();
+    assert_eq!(panels.visible_child_name().as_deref(), Some("system"));
+    assert_eq!(stacked(&system), ["system", "users"]);
+    assert_eq!(pushes.get(), 1, "from another panel, the crossfade alone");
+    // From a sibling subpage: one push over System's page.
+    window.show_panel(Panel::DateTime);
+    settled();
+    assert_eq!(stacked(&system), ["system", "datetime"]);
+    assert_eq!(pushes.get(), 2);
+    assert_eq!(window.shown(), Some(Panel::DateTime));
+    // The subpage shown chosen again stays as it is.
+    window.show_panel(Panel::DateTime);
+    settled();
+    assert_eq!(stacked(&system), ["system", "datetime"]);
+    assert_eq!(pushes.get(), 2);
     window.destroy();
 }

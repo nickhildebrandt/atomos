@@ -135,7 +135,7 @@ fn search_of(dialog: &impl IsA<gtk::Widget>) -> gtk::SearchEntry {
 /// The page a dialog's stack shows, the stack being the one with a page
 /// named `one`.
 fn page_shown(dialog: &impl IsA<gtk::Widget>, one: &str) -> Option<String> {
-    of_type::<gtk::Stack>(dialog)
+    of_type::<adw::ViewStack>(dialog)
         .into_iter()
         .find(|stack| stack.child_by_name(one).is_some())
         .and_then(|stack| stack.visible_child_name())
@@ -366,6 +366,10 @@ fn encoding_found() {
     let window = window();
     let document = page(&window).document();
     let dialog = opened_encoding_dialog(&window);
+    assert_eq!(
+        atomos_desktop_testkit::motion::violations(&dialog),
+        Vec::<String>::new()
+    );
     assert_eq!(dialog.document(), document);
     let rows = of_type::<EncodingRow>(&dialog);
     assert!(rows.len() > 10, "{} encodings", rows.len());
@@ -544,6 +548,10 @@ fn language_chosen_is_offered() {
     let document = page(&window).document();
     assert!(document.language().is_none());
     let dialog = opened_language_dialog(&window);
+    assert_eq!(
+        atomos_desktop_testkit::motion::violations(&dialog),
+        Vec::<String>::new()
+    );
     let rows = of_type::<LanguageRow>(&dialog);
     let (recent, other, _) = lists(&dialog);
     assert_eq!(recent, Vec::<LanguageRow>::new());

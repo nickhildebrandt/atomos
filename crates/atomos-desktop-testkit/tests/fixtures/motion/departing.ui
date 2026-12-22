@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Motions of their own, which the kit alone gives -- as properties, by a -->
+<!-- breakpoint's setter and by a binding -- and a stack it cannot be given -->
+<!-- by name (R20.6 to R20.12). -->
+<interface>
+  <object class="GtkRevealer">
+    <property name="transition-type">crossfade</property>
+    <property name="transition-duration">300</property>
+    <property name="child">
+      <object class="GtkStack" id="pages">
+        <property name="transition-type">slide-left-right</property>
+      </object>
+    </property>
+  </object>
+  <template class="AtomosTestkitDeparting" parent="GtkBox">
+    <child>
+      <object class="AdwViewStack" id="views">
+        <binding name="enable-transitions">
+          <constant type="gboolean">true</constant>
+        </binding>
+      </object>
+    </child>
+    <child>
+      <object class="GtkStack"/>
+    </child>
+  </template>
+  <object class="AdwBreakpoint">
+    <condition>max-width: 400sp</condition>
+    <setter object="views" property="transition-duration">0</setter>
+    <setter object="views" property="visible-child-name">views</setter>
+  </object>
+  <object class="GtkBox">
+    <property name="name"/>
+  </object>
+</interface>

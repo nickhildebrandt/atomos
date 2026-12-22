@@ -48,7 +48,7 @@ pub struct Window {
     pub(super) refused_banner: TemplateChild<adw::Banner>,
     /// The empty page and the archive's.
     #[template_child]
-    pub(super) pages: TemplateChild<gtk::Stack>,
+    pub(super) pages: TemplateChild<adw::ViewStack>,
     /// The sidebar and the list.
     #[template_child]
     pub(super) split_view: TemplateChild<adw::OverlaySplitView>,
@@ -57,7 +57,7 @@ pub struct Window {
     pub(super) sidebar: TemplateChild<Sidebar>,
     /// The list, or what a search that finds nothing says.
     #[template_child]
-    pub(super) found: TemplateChild<gtk::Stack>,
+    pub(super) found: TemplateChild<adw::ViewStack>,
     /// The list.
     #[template_child]
     pub(super) list: TemplateChild<gtk::ColumnView>,

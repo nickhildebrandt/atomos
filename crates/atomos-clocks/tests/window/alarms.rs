@@ -38,7 +38,7 @@ use atomos_clocks_model::timer::Timer;
 use atomos_clocks_model::weekdays::Weekdays;
 use atomos_clocks_model::{TimeZone, Timestamp, Weekday};
 use atomos_desktop_testkit::harness::Test;
-use atomos_desktop_testkit::picture;
+use atomos_desktop_testkit::{motion, picture};
 
 use crate::{
     MINUTE, SECOND, START, act, advance, clock, dialog, engine, fresh_settings, looks, narrowest,
@@ -393,6 +393,7 @@ fn twelve_hour() {
     assert!(part::<gtk::Button>(&setup, "period_button").is_visible());
     let stack = part::<gtk::Stack>(&setup, "period_stack");
     assert_eq!(stack.visible_child_name().as_deref(), Some("am"));
+    assert_eq!(motion::violations(&setup), Vec::<String>::new());
     assert_eq!(part::<gtk::Label>(&setup, "am_label").label(), "AM");
     assert_eq!(part::<gtk::Label>(&setup, "pm_label").label(), "PM");
     looks_with_dialog(&window, "alarm-setup-12h");

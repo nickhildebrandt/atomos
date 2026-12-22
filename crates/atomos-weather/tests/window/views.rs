@@ -9,6 +9,7 @@
 use std::path::Path;
 
 use adw::prelude::*;
+use atomos_desktop_kit::motion::Transition;
 use atomos_desktop_kit::program;
 use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::{accessibility, conformance, picture, translations};
@@ -16,6 +17,7 @@ use atomos_weather::application::{self, PROGRAM};
 use atomos_weather::day_row::DayRow;
 use atomos_weather::hourly_graph::HourlyGraph;
 use atomos_weather::place_row::{PlaceRow, remove_name};
+use atomos_weather::places_popover::PlacesPopover;
 use atomos_weather::range_bar::RangeBar;
 use atomos_weather::report::{Reading, Report};
 use atomos_weather::window::Window;
@@ -55,6 +57,7 @@ fn daily() -> Window {
 pub(crate) fn view_tests() -> Vec<Test> {
     vec![
         test("every_template_is_built_and_conforms", conforms),
+        test("each_view_and_state_moves_as_the_kit_has_it", moves),
         test("the_welcome_page_offers_the_city_of_the_zone", welcome_page),
         test("the_hourly_view_draws_the_next_hours", hourly_view),
         test("the_daily_view_lists_ten_days", daily_view),
@@ -87,6 +90,35 @@ pub(crate) fn last_tests() -> Vec<Test> {
         "large_text_is_neither_cut_off_nor_outside",
         large_text,
     )]
+}
+
+/// The welcome, loading and place pages, the hourly and daily forecasts and
+/// each places popover's places, results and "No Results" are views and
+/// states of views, which crossfade; the refresh button's icon and spinner
+/// are a control's face, which changes at once.
+fn moves() {
+    let window = hourly();
+    let kind = |widget: &gtk::Widget| Transition::of(widget);
+    let pages: adw::ViewStack = part(&window, "pages");
+    assert_eq!(kind(pages.upcast_ref()), Some(Transition::Content));
+    assert_eq!(pages.visible_child_name().as_deref(), Some("place"));
+    let forecasts: adw::ViewStack = part(&window, "forecast_stack");
+    assert_eq!(kind(forecasts.upcast_ref()), Some(Transition::Content));
+    let refresh: gtk::Stack = part(&window, "refresh_stack");
+    assert_eq!(kind(refresh.upcast_ref()), Some(Transition::Instant));
+    let popovers = of_type::<PlacesPopover>(&window);
+    assert_eq!(popovers.len(), 2, "the welcome page's and the header's");
+    for popover in popovers {
+        let stack: adw::ViewStack = part(&popover, "stack");
+        assert_eq!(kind(stack.upcast_ref()), Some(Transition::Content));
+        popover.search("Berl");
+        assert_eq!(stack.visible_child_name().as_deref(), Some("results"));
+        popover.search("Qqqqzzz");
+        assert_eq!(stack.visible_child_name().as_deref(), Some("none"));
+        popover.search("");
+        assert_eq!(stack.visible_child_name().as_deref(), Some("places"));
+    }
+    window.destroy();
 }
 
 /// Every template is built -- the window's, the popovers', the rows' --

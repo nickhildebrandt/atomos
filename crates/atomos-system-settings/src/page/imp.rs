@@ -12,9 +12,10 @@ use atomos_system_settings_model::view::View;
 #[derive(Debug, Default, gtk::CompositeTemplate)]
 #[template(file = "../../data/ui/page.ui")]
 pub struct Page {
-    /// Its groups' page or its status.
+    /// Its groups' page or its status, crossfading as the view changes
+    /// from one to the other.
     #[template_child]
-    pub(super) stack: TemplateChild<gtk::Stack>,
+    pub(super) stack: TemplateChild<adw::ViewStack>,
     /// Where its groups are.
     #[template_child]
     pub(super) groups: TemplateChild<adw::PreferencesPage>,
@@ -56,6 +57,11 @@ impl ObjectImpl for Page {
         static SIGNALS: std::sync::OnceLock<Vec<glib::subclass::Signal>> =
             std::sync::OnceLock::new();
         SIGNALS.get_or_init(|| vec![glib::subclass::Signal::builder("view-shown").build()])
+    }
+
+    fn constructed(&self) {
+        self.parent_constructed();
+        atomos_desktop_kit::motion::content(&self.stack);
     }
 
     fn dispose(&self) {

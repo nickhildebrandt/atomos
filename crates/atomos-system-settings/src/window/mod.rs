@@ -2,8 +2,21 @@
 
 //! The Settings' window (upstream's `CcWindow` and `CcPanelList`): the
 //! panels in the kit's sidebar, one section per category, the search above
-//! them, and the page of the panel chosen beside them -- a subpage of System
-//! pushed over System's page, as upstream pushes it.
+//! them, and the page of the panel chosen beside them.
+//!
+//! The panels move by the desktop's one motion
+//! ([`atomos_desktop_kit::motion`]). Each panel of the sidebar has a
+//! navigation view of its own, made the first time the panel is shown and
+//! held in a view stack; choosing another panel crossfades from its view to
+//! the other's, as peer views change. A subpage of System is hierarchy:
+//! opened from System's page, it slides in over that page by libadwaita's
+//! push, as upstream pushes it, and going back to System -- by the sidebar
+//! or by the back button -- slides it out again by libadwaita's pop. A
+//! subpage reached from another subpage of System -- by the search, say --
+//! is pushed over System's page in one motion. A subpage reached from
+//! another panel, or as the window opens, is put over System's page
+//! without a motion of its own: the crossfade to System's view alone is
+//! seen.
 //!
 //! A page is made the first time its panel is shown, and fed from then on
 //! by its service ([`crate::feeds`]). The search filters the sidebar by
@@ -154,18 +167,62 @@ impl Window {
     }
 
     /// Shows `panel`'s page and selects its item, or its parent's.
+    ///
+    /// A panel of the sidebar is shown in its own navigation view, its page
+    /// the view's root, and the panels' stack crossfades to that view; where
+    /// the view is in view already with a subpage over the page, the
+    /// subpage is popped. A subpage is pushed over its parent's page where
+    /// that page or a sibling subpage is in view; reached from another
+    /// panel, its parent's view is given both pages at once, without a
+    /// motion of its own, and the stack crossfades to that view.
     fn navigated(&self, panel: Panel) {
         let imp = self.imp();
-        let mut stack: Vec<adw::NavigationPage> = Vec::with_capacity(2);
-        if let Some(parent) = panel.parent() {
-            stack.push(self.page_of(parent).upcast());
-        }
-        stack.push(self.page_of(panel).upcast());
-        imp.navigation.replace(&stack);
-        imp.shown.set(Some(panel));
         let listed = panel.parent().unwrap_or(panel);
+        let parent: Option<adw::NavigationPage> =
+            panel.parent().map(|parent| self.page_of(parent).upcast());
+        let page: adw::NavigationPage = self.page_of(panel).upcast();
+        let view = self.view_of(listed);
+        let visible = imp
+            .panels
+            .visible_child()
+            .filter(|child| child == view.upcast_ref::<gtk::Widget>())
+            .and_then(|_| view.visible_page());
+        match (parent, visible) {
+            (None, None) => view.replace(&[page]),
+            (None, Some(shown)) if shown != page => {
+                view.pop_to_page(&page);
+            }
+            (Some(parent), Some(shown)) if shown == parent => view.push(&page),
+            (Some(parent), Some(shown)) if shown != page => {
+                // From a sibling subpage: up and down at once, one push
+                // over the parent's page.
+                view.pop_to_page(&parent);
+                view.push(&page);
+            }
+            (Some(parent), None) => view.replace(&[parent, page]),
+            // The page asked for is the one shown.
+            (_, Some(_)) => {}
+        }
+        imp.panels.set_visible_child(&view);
+        imp.shown.set(Some(panel));
         imp.sidebar
             .set_selected(u32::try_from(listed.index()).unwrap_or(gtk::INVALID_LIST_POSITION));
+    }
+
+    /// The navigation view of `panel`, a panel of the sidebar, named by its
+    /// word in the panels' stack: made and added the first time it is asked
+    /// for, empty.
+    fn view_of(&self, panel: Panel) -> adw::NavigationView {
+        let panels = &self.imp().panels;
+        if let Some(view) = panels
+            .child_by_name(panel.word())
+            .and_downcast::<adw::NavigationView>()
+        {
+            return view;
+        }
+        let view = adw::NavigationView::new();
+        panels.add_named(&view, Some(panel.word()));
+        view
     }
 
     /// The page of `panel`, made and fed the first time it is asked for.

@@ -60,7 +60,7 @@ pub struct Window {
     pub(super) trash_banner: TemplateChild<adw::Banner>,
     /// The grid, the list, or the page that says why there are no items.
     #[template_child]
-    pub(super) pages: TemplateChild<gtk::Stack>,
+    pub(super) pages: TemplateChild<adw::ViewStack>,
     /// The grid.
     #[template_child]
     pub(super) grid: TemplateChild<gtk::GridView>,

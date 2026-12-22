@@ -66,6 +66,8 @@ impl ObjectSubclass for OperationRow {
 impl ObjectImpl for OperationRow {
     fn constructed(&self) {
         self.parent_constructed();
+        // The mark is a status icon's face: it changes at once.
+        crate::motion::instant(&self.mark);
         self.obj().bound();
     }
 

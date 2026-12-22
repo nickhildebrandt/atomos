@@ -923,6 +923,95 @@ everywhere. The numbers are desktop-quality FL-3, FL-4, FL-13 and FL-17.)*
   (`adw::TimedAnimation`, `adw::SpringAnimation`) with the HIG's curves;
   an app writes no easing of its own.
 
+### The one motion (decision 0257)
+
+*(the owner, 2026-12-22, on the test laptop: "the apps are butter-smooth";
+every change of an app's main content is to move, and all of it as from
+one mould -- unlike GNOME's apps, made by different people in different
+years.)* The kit's `motion` module is the one implementation, and the
+test kit's conformance check holds every app to it.
+
+- **R20.6 Kinds of change.** Every change of what a window shows is one of
+  these, and moves only as its row says:
+
+  | Change | Motion | Duration and curve | Made by |
+  |---|---|---|---|
+  | **Content**: a view for its peer (a view switcher's page, a sidebar's item, a mode), or a view's state for another (empty, loading, the content, an error, nothing found) | crossfade | 200 ms, libadwaita's `ease` | `adw::ViewStack` given `motion::content` |
+  | **Hierarchy**: a page and its subpage | slide, the new page from the end | libadwaita's spring (damping ratio 1, mass 1, stiffness 1000) | `adw::NavigationView`'s push and pop |
+  | **Steps** in a popover: a list, then the form that adds to it | slide, the size following | 200 ms, GTK's ease-out cubic | `gtk::Stack` given `motion::steps`, as GTK's popover menus slide to a submenu |
+  | **Disclosure**: a bar or a row's detail shown | slide from its edge, or a crossfade in place | 250 ms, GTK's ease-out cubic | `gtk::Revealer`, its duration never changed |
+  | **Dialog** | libadwaita's | libadwaita's | `adw::Dialog` |
+  | **Tabs**: a tab for another, and the pane that follows the selected tab | at once, as libadwaita has it | none | `adw::TabView`; the following pane's `gtk::Stack` given `motion::instant` |
+  | **Reload**: the same view with new data (another folder), as the data arrives | fade in from nothing | 200 ms, libadwaita's `ease` | `motion::Reload` |
+  | **A control's face** (Start becomes Pause, a status icon), or a size a breakpoint chooses | none | none | `gtk::Stack` given `motion::instant` |
+
+  - Peer views crossfade, never slide: a slide says where the next view
+    lies, and peers -- a sidebar's items, a view switcher's pages -- lie
+    nowhere relative to each other. Material 3's "fade through" and
+    libadwaita's view stack say the same; a slide is hierarchy's alone.
+  - A panel of Settings and its subpanel are hierarchy: choosing another
+    panel crossfades, opening a subpanel from its panel pushes.
+  - A control's face changes at once: a crossfade of a button's label
+    shows both labels over each other for its duration. So does a layout a
+    breakpoint chooses as the window is resized: it follows the hand.
+  - Choosing a subpanel from a sibling subpanel pushes it over the panel's
+    page in one motion; one reached from another panel arrives with the
+    crossfade to its panel.
+- **R20.7 One duration, two curves.** Every transition the kit gives lasts
+  `motion::DURATION`, 200 ms -- the default of GTK's stack and of
+  libadwaita's view stack, Material 3's `short4` -- and a disclosure
+  GTK's revealer's 250 ms. The kit's fades take libadwaita's `ease`, its
+  slides GTK's ease-out cubic; a revealer is GTK's ease-out cubic whether
+  it slides or fades; hierarchy is libadwaita's spring. No app sets a
+  transition's type, duration or curve: no template sets
+  `transition-type` (but a revealer's edge), `transition-duration` or
+  `enable-transitions`, as a property, by a breakpoint's setter or by a
+  binding, and no app's code calls their setters or makes a stack
+  (`atomos_desktop_testkit::motion::templates`, `::coded`).
+- **R20.8 Every stack declares its kind.** Every `GtkStack` and
+  `AdwViewStack` of an app is made in a template, with an identifier, and
+  given its motion by the kit, by name, in the code of the widget the
+  template makes, when that widget is constructed
+  (`atomos_desktop_testkit::motion::declared`, which holds the stacks of
+  rows and dialogs no test shows); a view's content is always an
+  `AdwViewStack`, never a `GtkStack` (whose crossfade is linear), and a
+  popover's steps lie in a popover. A stack the kit was not given, steps
+  outside a popover, or a navigation view whose transitions are off is a
+  violation of the app's conformance check
+  (`atomos_desktop_testkit::motion::violations`, on the main window, and
+  on the dialogs its tests open). The stacks GTK and libadwaita make
+  inside their own widgets are theirs and move as their library has them.
+  Whether a stack is a view's content or a control's face is the
+  reviewer's to judge; the check cannot.
+- **R20.9 Input never waits.** A change takes input from its first frame:
+  the view coming in is the one shown, and the view fading out takes none
+  -- GTK draws and picks among both while they cross, the later child
+  first, so without this a click could reach the view going away. A
+  reload's view takes input at every opacity. Focus moves with the view,
+  as GTK's and libadwaita's stacks move it.
+- **R20.10 Reduced motion.** Every transition follows the person's "reduce
+  animation" setting (`gtk-enable-animations`): off, every change is at
+  once, libadwaita's animations and GTK's stack and revealer ending on
+  the change's frame. The finer preference that keeps crossfades and
+  turns slides into them (`org.freedesktop.appearance` `reduced-motion`,
+  which atomos's portal already serves) needs GTK's
+  `gtk-interface-reduced-motion`, which GTK 4.18 does not have; until the
+  toolkit has it, "reduce" means "off" (decision 0257).
+- **R20.11 Frames.** A transition draws every frame of its duration at
+  60 Hz on the laptop class within R20.2's budget. The kit's tests record
+  each kind's frames and the app's work for each from GDK's frame clock
+  (`atomos_desktop_testkit::motion::recorded`) on the headless display,
+  and say them; they gate that the transition is drawn, not its budget,
+  which a headless display under a shared build machine's load cannot
+  judge. The budget's gate, judged by the kernel on hardware, is
+  M22.103's, through M22.31's harness.
+- **R20.12 Nothing else moves content.** A view's content never changes
+  by replacing a widget in place (`set_child`, `set_content` on a shown
+  container, or a sibling's visibility) where one of R20.6's kinds
+  applies: new data in the same view is a reload. The checks cannot see
+  such a change; the review holds it. A new kind of change is a new row
+  of R20.6, made in the kit with its test; no app invents one.
+
 ## 21. Acceptance criteria for the shell and Settings
 
 *(the owner, 2026-12-18: these must work well. Each criterion is a test of
@@ -1719,6 +1808,7 @@ own test.
 | R18.1-R18.8 | §6, §15 | no root, bounded input, no network unless the app's function is one; the terminal unconfined; which layer confines what; trusted prompts without a secure attention key; PipeWire the one sound stack; an app's network declared |
 | R19.1-R19.3 | §8 | the upstream version recorded; fixes and departures recorded; upstream's releases read |
 | R20.1-R20.5 | §7, §14 | GSK's GPU renderers, no renderer variables; frame-time budgets; zero dropped frames at 60/120/144 Hz; tick callbacks and libadwaita's animations |
+| R20.6-R20.12 | §6b, decision 0257 | the one motion: kinds of change and their motion, one duration and two curves, every stack's kind declared through the kit, input never waiting, reduced motion, frames recorded; the test kit's checks that hold them |
 | R21.1-R21.6 | §7 | the shell's and Settings' acceptance criteria: top bar, notifications, Do Not Disturb, power, screenshots and recording, the apps' providers |
 | R22.1-R22.60 | §3, §6, §7, §14, §15 | desktop-quality §15's rules, those pending an owner question marked with its DQ number |
 | R23.1-R23.16 | §6b, §8 | the interaction patterns: header bars, the primary menu and its kit-made standard group, tabs, search in the kit's path bar and the View Options, long work as the kit's operations and its one indicator (decision 0140), the question at closing while work writes, the dock's progress and the one inhibitor through the session (decision 0209), states and the kit's one empty state with the label style (decision 0267), label colours from libadwaita's accent palette, the three widths and 360×294, dialogs, keys, preferences without look settings, help through the local manual, the about dialog, window state, the interaction review; the test kit's checks that hold them |

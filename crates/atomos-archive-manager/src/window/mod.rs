@@ -20,6 +20,7 @@ pub mod operations;
 use adw::prelude::*;
 use adw::subclass::prelude::*;
 use atomos_archive_manager_model::path::EntryPath;
+use atomos_desktop_kit::motion;
 use atomos_desktop_kit::sidebar::{Sidebar, SidebarItem, SidebarSection};
 use atomos_desktop_kit::window_state;
 use gtk::gdk::{Key, ModifierType};
@@ -81,11 +82,17 @@ impl Window {
         window
     }
 
-    /// Joins the template's parts to the session and the settings.
+    /// Joins the template's parts to the session and the settings, and
+    /// gives the pages their motion.
     fn made(&self) {
         let imp = self.imp();
         let session = self.session();
         let settings = self.settings();
+        // The empty page and the archive's are the window's two views, and
+        // the list and a search's nothing found two states of one: each
+        // crossfades.
+        motion::content(&imp.pages);
+        motion::content(&imp.found);
         // Folders first whichever way a column sorts, as upstream: they are
         // the list's sections, which a column's order does not turn round.
         let sorted = gtk::SortListModel::new(Some(session.items()), imp.list.sorter());

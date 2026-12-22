@@ -82,39 +82,41 @@ Window AtomosSystemSettingsWindow
                       Generic GtkBox
             Generic AdwBin
               Group AdwNavigationPage [named]
-                Group AdwNavigationView
-                  Group AtomosSystemSettingsPage [named]
-                    Group AdwToolbarView
-                      Group GtkStack
-                        TabPanel GtkStackPage
-                        TabPanel GtkStackPage
-                          Group AdwStatusPage [named] [described]
-                            Generic GtkScrolledWindow
-                              Generic GtkViewport
-                                Generic GtkBox
-                                  Group AdwClamp
+                Group AdwViewStack
+                  TabPanel AdwViewStackPage
+                    Group AdwNavigationView
+                      Group AtomosSystemSettingsPage [named]
+                        Group AdwToolbarView
+                          Group AdwViewStack
+                            TabPanel AdwViewStackPage
+                            TabPanel AdwViewStackPage
+                              Group AdwStatusPage [named] [described]
+                                Generic GtkScrolledWindow
+                                  Generic GtkViewport
                                     Generic GtkBox
-                                      Presentation GtkImage
-                                      Label GtkLabel "Power" [named]
-                                      Label GtkLabel "The service that owns this setting does not answer." [named]
-                      Group GtkRevealer
-                        Generic GtkWindowHandle
-                          Generic GtkBox
-                            Group AdwHeaderBar
-                              Generic GtkWindowHandle
-                                Generic GtkCenterBox
-                                  Generic AdwGizmo
-                                  Generic AdwBin
-                                    Label GtkLabel "Power" [named]
-                                  Generic AdwGizmo
-                                    Generic GtkBox
-                                      Group GtkWindowControls
-                                        Button GtkButton [named] [described]
+                                      Group AdwClamp
+                                        Generic GtkBox
                                           Presentation GtkImage
-                                        Button GtkButton [named] [described]
-                                          Presentation GtkImage
-                                        Button GtkButton [named] [described]
-                                          Presentation GtkImage
-                      Group GtkRevealer
-                        Generic GtkWindowHandle
-                          Generic GtkBox
+                                          Label GtkLabel "Power" [named]
+                                          Label GtkLabel "The service that owns this setting does not answer." [named]
+                          Group GtkRevealer
+                            Generic GtkWindowHandle
+                              Generic GtkBox
+                                Group AdwHeaderBar
+                                  Generic GtkWindowHandle
+                                    Generic GtkCenterBox
+                                      Generic AdwGizmo
+                                      Generic AdwBin
+                                        Label GtkLabel "Power" [named]
+                                      Generic AdwGizmo
+                                        Generic GtkBox
+                                          Group GtkWindowControls
+                                            Button GtkButton [named] [described]
+                                              Presentation GtkImage
+                                            Button GtkButton [named] [described]
+                                              Presentation GtkImage
+                                            Button GtkButton [named] [described]
+                                              Presentation GtkImage
+                          Group GtkRevealer
+                            Generic GtkWindowHandle
+                              Generic GtkBox

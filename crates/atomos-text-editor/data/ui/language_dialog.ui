@@ -40,9 +40,9 @@
           </object>
         </child>
         <property name="content">
-          <object class="GtkStack" id="stack">
+          <object class="AdwViewStack" id="stack">
             <child>
-              <object class="GtkStackPage">
+              <object class="AdwViewStackPage">
                 <property name="name">document-languages-page</property>
                 <property name="child">
                   <object class="AdwPreferencesPage">
@@ -78,7 +78,7 @@
               </object>
             </child>
             <child>
-              <object class="GtkStackPage">
+              <object class="AdwViewStackPage">
                 <property name="name">no-search-results-page</property>
                 <property name="child">
                   <object class="AdwStatusPage">

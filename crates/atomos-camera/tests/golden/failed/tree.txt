@@ -4,11 +4,11 @@ Window AtomosCameraWindow [named]
       Generic AdwBreakpointBin
         Group AdwToastOverlay
           Group AdwToolbarView
-            Group GtkStack
-              TabPanel GtkStackPage
-              TabPanel GtkStackPage
-              TabPanel GtkStackPage
-              TabPanel GtkStackPage
+            Group AdwViewStack
+              TabPanel AdwViewStackPage
+              TabPanel AdwViewStackPage
+              TabPanel AdwViewStackPage
+              TabPanel AdwViewStackPage
                 Group AdwStatusPage [named] [described]
                   Generic GtkScrolledWindow
                     Generic GtkViewport
@@ -17,7 +17,7 @@ Window AtomosCameraWindow [named]
                           Generic GtkBox
                             Presentation GtkImage
                             Label GtkLabel "Could not play camera stream" [named]
-              TabPanel GtkStackPage
+              TabPanel AdwViewStackPage
             Group GtkRevealer
               Generic GtkWindowHandle
                 Generic GtkBox

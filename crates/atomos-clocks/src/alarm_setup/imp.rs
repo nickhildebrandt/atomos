@@ -9,6 +9,7 @@ use adw::prelude::*;
 use adw::subclass::prelude::*;
 use atomos_clocks_model::alarm::Alarm;
 use atomos_clocks_model::clock_face::Period;
+use atomos_desktop_kit::motion;
 use glib::subclass::Signal;
 
 use crate::clock::Clock;
@@ -156,6 +157,11 @@ impl ObjectImpl for AlarmSetup {
             ]
         });
         SIGNALS.as_ref()
+    }
+
+    fn constructed(&self) {
+        self.parent_constructed();
+        motion::instant(&self.period_stack);
     }
 }
 

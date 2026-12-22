@@ -42,7 +42,7 @@ pub struct LanguageDialog {
     pub(super) search_entry: TemplateChild<gtk::SearchEntry>,
     /// The lists, or the page that says nothing was found.
     #[template_child]
-    pub(super) stack: TemplateChild<gtk::Stack>,
+    pub(super) stack: TemplateChild<adw::ViewStack>,
 }
 
 #[glib::object_subclass]
@@ -62,7 +62,12 @@ impl ObjectSubclass for LanguageDialog {
 }
 
 #[glib::derived_properties]
-impl ObjectImpl for LanguageDialog {}
+impl ObjectImpl for LanguageDialog {
+    fn constructed(&self) {
+        self.parent_constructed();
+        atomos_desktop_kit::motion::content(&self.stack);
+    }
+}
 
 impl WidgetImpl for LanguageDialog {}
 

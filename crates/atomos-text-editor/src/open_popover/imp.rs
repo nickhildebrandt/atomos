@@ -22,7 +22,7 @@ pub struct OpenPopover {
     pub(super) search_entry: TemplateChild<gtk::SearchEntry>,
     /// The empty states and the list.
     #[template_child]
-    pub(super) stack: TemplateChild<gtk::Stack>,
+    pub(super) stack: TemplateChild<adw::ViewStack>,
     /// Scrolls the list.
     #[template_child]
     pub(super) recent: TemplateChild<gtk::ScrolledWindow>,

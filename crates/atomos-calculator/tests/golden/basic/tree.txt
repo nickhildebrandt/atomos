@@ -25,8 +25,8 @@ Window AtomosCalculatorWindow [named]
                                       Status GtkTextView
                                 Generic GtkScrolledWindow
                                   Generic GtkViewport
-                                    Group GtkStack
-                                      TabPanel GtkStackPage
+                                    Group AdwViewStack
+                                      TabPanel AdwViewStackPage
                                         Generic AdwBin
                                           Generic AtomosCalculatorKeypad
                                             Button GtkButton "C" [named]

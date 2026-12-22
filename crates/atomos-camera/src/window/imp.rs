@@ -31,7 +31,7 @@ pub struct Window {
     pub(super) menu_button: TemplateChild<gtk::MenuButton>,
     /// The pages: `asking`, `refused`, `absent`, `failed` and `camera`.
     #[template_child]
-    pub(super) stack: TemplateChild<gtk::Stack>,
+    pub(super) stack: TemplateChild<adw::ViewStack>,
     /// The failure's page, whose description says why.
     #[template_child]
     pub(super) failed_page: TemplateChild<adw::StatusPage>,
@@ -124,7 +124,14 @@ impl ObjectSubclass for Window {
 }
 
 #[glib::derived_properties]
-impl ObjectImpl for Window {}
+impl ObjectImpl for Window {
+    fn constructed(&self) {
+        self.parent_constructed();
+        // Asking, refused, absent, failed and the camera are states of
+        // one view: one crossfades into another.
+        atomos_desktop_kit::motion::content(&self.stack);
+    }
+}
 
 impl WidgetImpl for Window {}
 

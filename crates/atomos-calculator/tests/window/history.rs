@@ -86,7 +86,7 @@ fn label(entry: &HistoryEntry, identifier: &str) -> gtk::Label {
 
 /// The page the pane shows.
 fn shown_page(window: &Window) -> String {
-    part::<gtk::Stack>(&on(window).history_view(), "pages")
+    part::<adw::ViewStack>(&on(window).history_view(), "pages")
         .visible_child_name()
         .map_or_else(String::new, String::from)
 }

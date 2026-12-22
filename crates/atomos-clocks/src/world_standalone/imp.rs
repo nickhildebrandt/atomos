@@ -5,6 +5,7 @@
 use std::cell::RefCell;
 
 use adw::subclass::prelude::*;
+use atomos_desktop_kit::motion;
 use glib::prelude::*;
 
 use crate::world_item::WorldItem;
@@ -39,7 +40,14 @@ impl ObjectSubclass for WorldStandalone {
 }
 
 #[glib::derived_properties]
-impl ObjectImpl for WorldStandalone {}
+impl ObjectImpl for WorldStandalone {
+    fn constructed(&self) {
+        self.parent_constructed();
+        // The large time and the small are one clock's two sizes, which a
+        // breakpoint chooses as the window is resized: they change at once.
+        motion::instant(&self.stack);
+    }
+}
 
 impl WidgetImpl for WorldStandalone {}
 impl BreakpointBinImpl for WorldStandalone {}

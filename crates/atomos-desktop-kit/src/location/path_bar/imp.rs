@@ -127,6 +127,9 @@ impl ObjectImpl for PathBar {
 
     fn constructed(&self) {
         self.parent_constructed();
+        // The crumbs and the entry are one control's two faces, the focus
+        // moving into the entry with it: they change at once.
+        crate::motion::instant(&self.stack);
         let bar = self.obj();
         // The toggle follows the mode; toggled by a person, it searches or
         // leaves the search.

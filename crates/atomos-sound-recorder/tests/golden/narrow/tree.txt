@@ -4,9 +4,9 @@ Window AtomosSoundRecorderWindow [named]
       Generic AdwBreakpointBin
         Group AdwToolbarView
           Group AdwToastOverlay
-            Group GtkStack
-              TabPanel GtkStackPage
-              TabPanel GtkStackPage
+            Group AdwViewStack
+              TabPanel AdwViewStackPage
+              TabPanel AdwViewStackPage
                 Generic GtkScrolledWindow
                   Generic GtkViewport
                     Group AdwClamp
@@ -24,9 +24,9 @@ Window AtomosSoundRecorderWindow [named]
                               TabPanel GtkStackPage
                             Group GtkRevealer
                               Generic GtkBox
-                                Group GtkStack
-                                  TabPanel GtkStackPage
-                                  TabPanel GtkStackPage
+                                Group AdwViewStack
+                                  TabPanel AdwViewStackPage
+                                  TabPanel AdwViewStackPage
                                     Slider AtomosSoundRecorderWaveform [named]
                                       Generic GtkBox
                                 Generic GtkBox
@@ -77,8 +77,8 @@ Window AtomosSoundRecorderWindow [named]
                                     Label GtkLabel "00 \u{2236} 00 \u{2236} 01 . <small>0</small>" [named]
                               TabPanel GtkStackPage
                             Group GtkRevealer
-              TabPanel GtkStackPage
-              TabPanel GtkStackPage
+              TabPanel AdwViewStackPage
+              TabPanel AdwViewStackPage
           Group GtkRevealer
             Generic GtkWindowHandle
               Generic GtkBox

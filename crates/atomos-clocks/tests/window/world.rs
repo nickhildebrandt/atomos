@@ -22,7 +22,7 @@ use atomos_clocks_model::TimeZone;
 use atomos_desktop_kit::empty_state::EmptyState;
 use atomos_desktop_kit::window_state;
 use atomos_desktop_testkit::harness::Test;
-use atomos_desktop_testkit::picture;
+use atomos_desktop_testkit::{motion, picture};
 use atomos_places::{Kind, Name, Place};
 
 use crate::{
@@ -303,6 +303,7 @@ fn searched() {
     let window = world_window(&clock(), &[BERLIN]);
     let dialog = opened(&window);
     assert_eq!(dialog.page().as_deref(), Some("empty"));
+    assert_eq!(motion::violations(&dialog), Vec::<String>::new());
     // A search typed over is dropped: only the last one's results show.
     dialog.search("Qxzqxz");
     found_for(&dialog, "Lon");

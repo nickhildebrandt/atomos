@@ -4,8 +4,8 @@ Window AtomosWeatherWindow [named]
       Generic AdwBreakpointBin
         Group AdwToastOverlay
           Group AdwToolbarView
-            Group GtkStack
-              TabPanel GtkStackPage
+            Group AdwViewStack
+              TabPanel AdwViewStackPage
                 Group AdwStatusPage [named] [described]
                   Generic GtkScrolledWindow
                     Generic GtkViewport
@@ -23,8 +23,8 @@ Window AtomosWeatherWindow [named]
                                 Generic GtkBuiltinIcon
                           Button GtkButton "Show Weather for Oslo, Norway" [named]
                             Label GtkLabel "Show Weather for Oslo, Norway" [named]
-              TabPanel GtkStackPage
-              TabPanel GtkStackPage
+              TabPanel AdwViewStackPage
+              TabPanel AdwViewStackPage
             Group GtkRevealer
               Generic GtkWindowHandle
                 Generic GtkBox

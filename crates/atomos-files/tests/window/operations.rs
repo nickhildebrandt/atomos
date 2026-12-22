@@ -712,6 +712,10 @@ fn judged() {
     let (shown, entry, button) = name_dialog(&window);
     let feedback: gtk::Label = part(&shown, "feedback");
     let revealer: gtk::Revealer = part(&shown, "feedback_revealer");
+    assert_eq!(
+        atomos_desktop_testkit::motion::violations(&shown),
+        Vec::<String>::new()
+    );
     for (typed, said_text, acceptable, wrong) in [
         (
             "a/b",

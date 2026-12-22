@@ -1,8 +1,10 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 <!-- GNOME Settings' window (shell/cc-window.blp, 52.alpha): the panels in a sidebar -->
-<!-- with the search above them and the primary menu in its header, and each panel's -->
-<!-- page in a navigation view beside it, its subpages pushed over it. The sidebar is -->
+<!-- with the search above them and the primary menu in its header, and beside it a view -->
+<!-- stack of one navigation view per panel of the sidebar, made as the panel is first -->
+<!-- shown: the stack crossfades from panel to panel, and a panel's navigation view -->
+<!-- slides its subpages over its page, as upstream pushes them. The sidebar is -->
 <!-- the kit's (the rulebook, R2.3) in place of upstream's CcPanelList; it collapses at -->
 <!-- the desktop's narrow width, 600sp (R23.12), where upstream's breakpoint is 550sp, -->
 <!-- and becomes a page of boxed lists there. -->
@@ -84,7 +86,7 @@
               <object class="AdwNavigationPage">
                 <property name="title" translatable="yes">Settings</property>
                 <property name="child">
-                  <object class="AdwNavigationView" id="navigation"/>
+                  <object class="AdwViewStack" id="panels"/>
                 </property>
               </object>
             </property>

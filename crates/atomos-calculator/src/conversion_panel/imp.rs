@@ -44,7 +44,13 @@ impl ObjectSubclass for ConversionPanel {
     }
 }
 
-impl ObjectImpl for ConversionPanel {}
+impl ObjectImpl for ConversionPanel {
+    fn constructed(&self) {
+        self.parent_constructed();
+        // The mutable key is one key's face: it changes at once.
+        atomos_desktop_kit::motion::instant(&self.calc_mutable_button);
+    }
+}
 
 impl WidgetImpl for ConversionPanel {}
 

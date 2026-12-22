@@ -90,9 +90,39 @@ const BREAKPOINT_WORDS: [&str; 3] = ["Breakpoint::new", "BreakpointCondition::",
 /// under `directory` and the line; empty where nothing does.
 #[must_use]
 pub fn coded(directory: &Path) -> Vec<String> {
-    let mut found = Vec::new();
+    let sources = sources(directory);
+    let mut found = sources.unread;
+    for (name, text) in &sources.read {
+        found.extend(
+            text.lines()
+                .enumerate()
+                .filter(|(_, line)| BREAKPOINT_WORDS.iter().any(|word| line.contains(word)))
+                .map(|(number, _)| {
+                    format!(
+                        "{name}:{} makes a breakpoint in code; the rulebook's are written in the templates",
+                        number + 1
+                    )
+                }),
+        );
+    }
+    found
+}
+
+/// The Rust sources under a directory, read.
+pub(crate) struct Sources {
+    /// Each source's path under the directory and its text, in the order
+    /// of their paths.
+    pub(crate) read: Vec<(String, String)>,
+    /// What could not be read -- a directory or a source -- one sentence
+    /// each.
+    pub(crate) unread: Vec<String>,
+}
+
+/// Every Rust source under `directory`, read.
+pub(crate) fn sources(directory: &Path) -> Sources {
+    let mut unread = Vec::new();
     let mut pending = vec![directory.to_path_buf()];
-    let mut sources = Vec::new();
+    let mut paths = Vec::new();
     while let Some(next) = pending.pop() {
         match std::fs::read_dir(&next) {
             Ok(entries) => {
@@ -100,43 +130,36 @@ pub fn coded(directory: &Path) -> Vec<String> {
                     if path.is_dir() {
                         pending.push(path);
                     } else if path.extension().is_some_and(|extension| extension == "rs") {
-                        sources.push(path);
+                        paths.push(path);
                     }
                 }
             }
-            Err(error) => found.push(format!(
+            Err(error) => unread.push(format!(
                 "{} could not be read: {}",
                 next.display(),
                 atomos_error::said(&error)
             )),
         }
     }
-    sources.sort();
-    for path in sources {
+    paths.sort();
+    let mut read = Vec::new();
+    for path in paths {
         let name = path
             .strip_prefix(directory)
             .unwrap_or(&path)
             .display()
             .to_string();
         match std::fs::read_to_string(&path) {
-            Ok(text) => found.extend(
-                text.lines()
-                    .enumerate()
-                    .filter(|(_, line)| BREAKPOINT_WORDS.iter().any(|word| line.contains(word)))
-                    .map(|(number, _)| {
-                        format!(
-                            "{name}:{} makes a breakpoint in code; the rulebook's are written in the templates",
-                            number + 1
-                        )
-                    }),
-            ),
-            Err(error) => found.push(format!(
-                "{name} could not be read: {}",
-                atomos_error::said(&error)
-            )),
+            Ok(text) => read.push((name, text)),
+            Err(error) => {
+                unread.push(format!(
+                    "{name} could not be read: {}",
+                    atomos_error::said(&error)
+                ));
+            }
         }
     }
-    found
+    Sources { read, unread }
 }
 
 /// What breaks the rulebook when `window` is given `width` by `height`

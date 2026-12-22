@@ -60,7 +60,8 @@ pub struct Window {
     /// narrower than the two-column width.
     #[template_child]
     pub(super) split_view: TemplateChild<adw::OverlaySplitView>,
-    /// The history panes of the tabs, the selected tab's shown.
+    /// The history panes of the tabs, the selected tab's shown: it follows
+    /// the tab, which changes at once.
     #[template_child]
     pub(super) history_stack: TemplateChild<gtk::Stack>,
     /// The selected tab's view, which the picker and the window's view keys
@@ -137,7 +138,14 @@ impl Window {
 }
 
 #[glib::derived_properties]
-impl ObjectImpl for Window {}
+impl ObjectImpl for Window {
+    fn constructed(&self) {
+        self.parent_constructed();
+        // The history pane follows the selected tab, and a tab changes at
+        // once (R20.6's tabs).
+        atomos_desktop_kit::motion::instant(&self.history_stack);
+    }
+}
 
 impl WidgetImpl for Window {
     // Once mapped: laid out before, unmapped, its breakpoint's change

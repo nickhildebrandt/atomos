@@ -6,6 +6,7 @@ use std::cell::{Cell, RefCell};
 use std::sync::LazyLock;
 
 use adw::subclass::prelude::*;
+use atomos_desktop_kit::motion;
 use glib::prelude::*;
 use glib::subclass::Signal;
 use gtk::prelude::*;
@@ -127,6 +128,8 @@ impl ObjectImpl for StopwatchPage {
 
     fn constructed(&self) {
         self.parent_constructed();
+        motion::instant(&self.secondary_stack);
+        motion::instant(&self.start_stack);
         self.obj().wire();
     }
 

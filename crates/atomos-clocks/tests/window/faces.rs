@@ -13,6 +13,7 @@ use atomos_clocks::messages::DOMAIN;
 use atomos_clocks::panel::Panel;
 use atomos_clocks::settings::keys as setting;
 use atomos_clocks::window::Window;
+use atomos_desktop_kit::motion::Transition;
 use atomos_desktop_kit::{program, shortcuts, window_state};
 use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::{accessibility, picture, translations};
@@ -34,6 +35,7 @@ pub(crate) fn face_tests() -> Vec<Test> {
             keyboard_walk,
         ),
         test("the_faces_are_switched_and_the_face_kept", faces_switched),
+        test("the_faces_crossfade_as_peer_views", faces_crossfade),
         test("the_header_offers_what_the_face_adds", header),
         test(
             "escape_is_the_face_s_and_leaves_only_the_standalone_page",
@@ -231,6 +233,33 @@ fn faces_switched() {
     let next = window_with(&clock(), &settings);
     assert_eq!(next.panel(), Panel::Timer);
     next.destroy();
+}
+
+/// The faces are peer views: the window's stack crossfades between them,
+/// and each switch, World to Alarms to Stopwatch to Timer, shows the face
+/// asked for.
+fn faces_crossfade() {
+    let window = window(Panel::World.word());
+    let stack = window
+        .world()
+        .ancestor(adw::ViewStack::static_type())
+        .and_downcast::<adw::ViewStack>()
+        .unwrap_or_else(|| panic!("no stack of the faces"));
+    assert_eq!(
+        Transition::of(stack.upcast_ref()),
+        Some(Transition::Content)
+    );
+    assert_eq!(stack.visible_child_name().as_deref(), Some("world"));
+    for face in [Panel::Alarm, Panel::Stopwatch, Panel::Timer] {
+        act(&window, "win.set-page", Some(&face.word().to_variant()));
+        assert_eq!(stack.visible_child_name().as_deref(), Some(face.word()));
+        assert_eq!(window.panel(), face);
+        assert_eq!(
+            Transition::of(stack.upcast_ref()),
+            Some(Transition::Content)
+        );
+    }
+    window.destroy();
 }
 
 /// The header's "+", on every face, named by what it adds -- the same

@@ -11,15 +11,18 @@ use std::time::Duration;
 
 use adw::prelude::*;
 use atomos_desktop_kit::location::PathBar;
+use atomos_desktop_kit::motion::{self as kit_motion, DURATION};
 use atomos_desktop_kit::operations::{Indicator, Placement};
 use atomos_desktop_kit::program::{self, Keyboard, Licence, Origin, Program};
 use atomos_desktop_kit::shortcuts::Shortcut;
 use atomos_desktop_kit::sidebar::{Sidebar, SidebarMode};
 use atomos_desktop_testkit::harness::{Harness, Test};
 use atomos_desktop_testkit::{
-    conformance, keys, layout, location, manual, menu, operations, picture, sidebar, warnings,
+    conformance, keys, layout, location, manual, menu, motion, operations, picture, sidebar,
+    warnings,
 };
 use atomos_gettext::Message;
+use atomos_testkit::timeout::Timeout;
 
 fn main() -> ExitCode {
     let tests = vec![
@@ -59,6 +62,25 @@ fn main() -> ExitCode {
             sidebars,
         ),
         Test::new("a_path_bar_beside_a_search_of_its_own_is_said", path_bars),
+        Test::new(
+            "stacks_the_kit_moves_pass_and_every_other_motion_is_said",
+            motions,
+        ),
+        Test::new("motions_given_in_templates_are_said", motion_templates),
+        Test::new("motions_given_in_code_are_said", motion_coded),
+        Test::new(
+            "a_template_s_stack_without_the_kit_s_call_is_said",
+            motion_declared,
+        ),
+        Test::new("work_is_read_at_its_nearest_rank", motion_ranks),
+        Test::new(
+            "a_crossfade_s_frames_are_recorded_until_it_ends",
+            motion_recorded,
+        ),
+        Test::new(
+            "a_recording_without_a_frame_clock_or_an_end_is_none",
+            motion_unrecorded,
+        ),
         Test::new("an_app_that_keeps_every_rule_is_passed", conforming),
         Test::new("an_app_is_held_to_every_rule_at_once", departing),
     ];
@@ -728,10 +750,10 @@ fn conforming() {
 }
 
 fn departing() {
-    let (application, window) = app_window(
-        &DEPARTING,
-        gtk::Box::builder().width_request(420).build().upcast_ref(),
-    );
+    let content = gtk::Box::builder().width_request(420).build();
+    // A stack of the app's the kit gave no motion.
+    content.append(&identified::<gtk::Stack>("GtkStack", "pages"));
+    let (application, window) = app_window(&DEPARTING, content.upcast_ref());
     assert_eq!(
         conformance::violations(&DEPARTING, &application, &window, &app_crate()),
         [
@@ -741,6 +763,9 @@ fn departing() {
             "the table does not list app.help with its key F1",
             "the manual has no page desktop/departing.md",
             "the manual's SUMMARY.md does not list desktop/departing.md",
+            "GtkStack pages moves in no way of the kit's (None, 200 ms); a view's content is an \
+             AdwViewStack given motion::content, a popover's steps motion::steps, a control's \
+             face motion::instant",
             "the window is drawn 420 by 294, larger than 360 by 294: its content asks for more",
         ]
     );
@@ -938,5 +963,276 @@ fn path_bars() {
             "no action has the path bar's key <Control>l",
         ]
     );
+    window.destroy();
+}
+
+fn motions() {
+    let content = identified::<adw::ViewStack>("AdwViewStack", "content");
+    kit_motion::content(&content);
+    let steps = identified::<gtk::Stack>("GtkStack", "steps");
+    kit_motion::steps(&steps);
+    let menu = gtk::MenuButton::builder()
+        .popover(&gtk::Popover::builder().child(&steps).build())
+        .build();
+    let face = identified::<gtk::Stack>("GtkStack", "face");
+    kit_motion::instant(&face);
+    // The libraries' own stacks: one made in code, without an identifier,
+    // and those of a drop-down's template and of a view switcher's buttons.
+    let pages = identified::<adw::ViewStack>("AdwViewStack", "pages");
+    kit_motion::content(&pages);
+    pages.add_titled(&gtk::Label::new(None), Some("one"), "One");
+    let switcher = adw::ViewSwitcher::builder().stack(&pages).build();
+    let root = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    for widget in [
+        content.upcast_ref::<gtk::Widget>(),
+        menu.upcast_ref(),
+        face.upcast_ref(),
+        gtk::Stack::new().upcast_ref(),
+        gtk::DropDown::from_strings(&["one", "two"]).upcast_ref(),
+        pages.upcast_ref(),
+        switcher.upcast_ref(),
+        adw::NavigationView::new().upcast_ref(),
+        gtk::Revealer::new().upcast_ref(),
+    ] {
+        root.append(widget);
+    }
+    assert_eq!(motion::violations(&root), Vec::<String>::new());
+    let unmoved = identified::<adw::ViewStack>("AdwViewStack", "unmoved");
+    let slid = identified::<gtk::Stack>("GtkStack", "slid");
+    slid.set_transition_type(gtk::StackTransitionType::SlideUp);
+    // A stack named as a library's, but the app's: no library's widget
+    // holds it.
+    let named = identified::<gtk::Stack>("GtkStack", "button_stack");
+    let astray = identified::<gtk::Stack>("GtkStack", "astray");
+    kit_motion::steps(&astray);
+    let still = identified::<adw::NavigationView>("AdwNavigationView", "still");
+    still.set_animate_transitions(false);
+    let nested = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    for widget in [
+        unmoved.upcast_ref::<gtk::Widget>(),
+        slid.upcast_ref(),
+        named.upcast_ref(),
+        astray.upcast_ref(),
+        still.upcast_ref(),
+    ] {
+        nested.append(widget);
+    }
+    root.append(&nested);
+    assert_eq!(
+        motion::violations(&root),
+        [
+            "AdwViewStack unmoved crossfades in no way of the kit's (transitions off, 200 ms); \
+             give it atomos_desktop_kit::motion::content",
+            "GtkStack slid moves in no way of the kit's (SlideUp, 200 ms); a view's content is \
+             an AdwViewStack given motion::content, a popover's steps motion::steps, a \
+             control's face motion::instant",
+            "GtkStack button_stack moves in no way of the kit's (None, 200 ms); a view's \
+             content is an AdwViewStack given motion::content, a popover's steps \
+             motion::steps, a control's face motion::instant",
+            "GtkStack astray slides as a popover's steps outside a popover; a view's content \
+             is an AdwViewStack given motion::content",
+            "AdwNavigationView still pushes and pops without libadwaita's slide; hierarchy \
+             always slides",
+        ]
+    );
+    // The root is held to the standard too; a content stack changed since
+    // the kit gave it its motion is no longer the kit's.
+    content.set_transition_duration(DURATION * 2);
+    assert_eq!(
+        motion::violations(&content),
+        [
+            "AdwViewStack content crossfades in no way of the kit's (transitions on, 400 ms); \
+          give it atomos_desktop_kit::motion::content"
+        ]
+    );
+}
+
+fn motion_templates() {
+    assert_eq!(
+        motion::templates(&fixture("motion")),
+        [
+            "departing.ui: GtkRevealer sets transition-duration; the kit gives the desktop's \
+             motion",
+            "departing.ui: GtkStack sets transition-type; the kit gives the desktop's motion",
+            "departing.ui: a binding sets enable-transitions; the kit gives the desktop's motion",
+            "departing.ui: GtkStack has no id; the kit gives the desktop's motion",
+            "departing.ui: a breakpoint's setter sets transition-duration; the kit gives the \
+             desktop's motion",
+            "directory.ui could not be read: Is a directory (os error 21)",
+        ]
+    );
+    let absent = fixture("absent");
+    assert_eq!(
+        motion::templates(&absent),
+        [format!(
+            "{} could not be read: No such file or directory (os error 2)",
+            absent.display()
+        )]
+    );
+}
+
+/// A directory for a test's sources, which it writes: a Rust source among
+/// the fixtures would be held to the project's own rules for sources.
+fn sources_written(prefix: &str, written: &[(&str, &[u8])]) -> tempfile::TempDir {
+    let directory = tempfile::Builder::new()
+        .prefix(prefix)
+        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    for (name, text) in written {
+        let path = directory.path().join("src").join(name);
+        if let Some(parent) = path.parent() {
+            std::fs::create_dir_all(parent)
+                .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        }
+        std::fs::write(&path, text)
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    }
+    directory
+}
+
+fn motion_coded() {
+    let directory = sources_written(
+        "motion-coded-",
+        &[
+            (
+                "lib.rs",
+                b"//! A crate.\nmotion::content(&stack);\nlet s = adw::ViewStack::new();\n",
+            ),
+            (
+                "window.rs",
+                b"stack.set_transition_type(t);\nstack.set_property(\"transition-duration\", 9);\n",
+            ),
+            ("unreadable.rs", &[0xff, 0xfe]),
+        ],
+    );
+    let src = directory.path().join("src");
+    assert_eq!(
+        motion::coded(&src),
+        [
+            "unreadable.rs could not be read: stream did not contain valid UTF-8",
+            "lib.rs:3 gives a motion or makes a stack in code; the kit gives the desktop's \
+             motion to a template's stacks",
+            "window.rs:1 gives a motion or makes a stack in code; the kit gives the desktop's \
+             motion to a template's stacks",
+            "window.rs:2 gives a motion or makes a stack in code; the kit gives the desktop's \
+             motion to a template's stacks",
+        ]
+    );
+    let nowhere = directory.path().join("nowhere");
+    assert_eq!(
+        motion::coded(&nowhere),
+        [format!(
+            "{} could not be read: No such file or directory (os error 2)",
+            nowhere.display()
+        )]
+    );
+}
+
+fn motion_declared() {
+    // allowed.ui's stacks are given their kinds in its widget's module;
+    // departing.ui has none of its own, so all of the code is read, which
+    // gives `views` its kind and `pages` none.
+    let directory = sources_written(
+        "motion-declared-",
+        &[
+            (
+                "allowed/imp.rs",
+                b"motion::content(&self.content);\natomos_desktop_kit::motion::instant(&self.face);\n",
+            ),
+            ("lib.rs", b"motion::content(&imp.views);\npages.show();\n"),
+            ("unreadable.rs", &[0xff]),
+        ],
+    );
+    let src = directory.path().join("src");
+    let unreadable = "unreadable.rs could not be read: stream did not contain valid UTF-8";
+    assert_eq!(
+        motion::declared(&fixture("motion"), &src),
+        [
+            unreadable,
+            "departing.ui: GtkStack pages is given no motion of the kit's in the code of its \
+             widget; give it motion::content, motion::steps or motion::instant",
+        ]
+    );
+    let absent = fixture("absent");
+    assert_eq!(
+        motion::declared(&absent, &src),
+        [
+            unreadable.to_owned(),
+            format!(
+                "{} could not be read: No such file or directory (os error 2)",
+                absent.display()
+            )
+        ]
+    );
+}
+
+fn motion_ranks() {
+    let [one, two, three, four] = [1, 2, 3, 4].map(Duration::from_millis);
+    let frames = motion::Frames {
+        work: vec![four, one, three, two],
+        span: Duration::ZERO,
+    };
+    assert_eq!(frames.work_at(50), two);
+    assert_eq!(frames.work_at(99), four);
+    assert_eq!(frames.work_at(100), four);
+    assert_eq!(frames.work_at(0), one);
+    assert_eq!(frames.work_at(200), four);
+    assert_eq!(motion::Frames::default().work_at(99), Duration::ZERO);
+}
+
+/// A shown content stack of two pages, the first shown.
+fn crossfading() -> (adw::ApplicationWindow, adw::ViewStack) {
+    let stack = adw::ViewStack::new();
+    stack.add_named(
+        &adw::StatusPage::builder().title("One").build(),
+        Some("one"),
+    );
+    stack.add_named(
+        &adw::StatusPage::builder().title("Two").build(),
+        Some("two"),
+    );
+    kit_motion::content(&stack);
+    (showing(&stack, 600), stack)
+}
+
+fn motion_recorded() {
+    let (window, stack) = crossfading();
+    let frames = motion::animated(|| {
+        motion::recorded(
+            &stack,
+            || stack.set_visible_child_name("two"),
+            || stack.is_transition_running(),
+            Timeout::Answer.duration(),
+        )
+    })
+    .unwrap_or_else(|| panic!("the crossfade did not end"));
+    // A crossfade of 200 ms draws a frame a refresh or more; a few are
+    // enough to say it was drawn, not cut.
+    assert!(frames.work.len() >= 3, "{frames:?}");
+    // The animation counts from the frame before the change, so its span
+    // may be short of the duration by a refresh or two.
+    assert!(
+        frames.span >= Duration::from_millis((DURATION / 2).into()),
+        "{frames:?}"
+    );
+    // The animations are off again, as the harness has them: nothing runs,
+    // and the change is recorded at once.
+    let instant = motion::recorded(
+        &stack,
+        || stack.set_visible_child_name("one"),
+        || stack.is_transition_running(),
+        Timeout::Answer.duration(),
+    )
+    .unwrap_or_else(|| panic!("an instant change did not end"));
+    assert!(instant.work.is_empty(), "{instant:?}");
+    window.destroy();
+}
+
+fn motion_unrecorded() {
+    let unrealised = adw::ViewStack::new();
+    assert!(motion::recorded(&unrealised, || (), || false, Duration::ZERO).is_none());
+    let (window, stack) = crossfading();
+    // A transition that never ends, given no time.
+    assert!(motion::recorded(&stack, || (), || true, Duration::ZERO).is_none());
     window.destroy();
 }

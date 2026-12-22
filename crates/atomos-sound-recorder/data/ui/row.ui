@@ -95,16 +95,14 @@
         </child>
         <child>
           <object class="GtkRevealer" id="revealer">
-            <property name="transition-duration">250</property>
             <property name="transition-type">slide-down</property>
             <child>
               <object class="GtkBox">
                 <property name="orientation">vertical</property>
                 <child>
-                  <object class="GtkStack" id="waveform_stack">
-                    <property name="transition-type">crossfade</property>
+                  <object class="AdwViewStack" id="waveform_stack">
                     <child>
-                      <object class="GtkStackPage">
+                      <object class="AdwViewStackPage">
                         <property name="name">loading</property>
                         <property name="child">
                           <object class="AdwSpinner">
@@ -115,7 +113,7 @@
                       </object>
                     </child>
                     <child>
-                      <object class="GtkStackPage">
+                      <object class="AdwViewStackPage">
                         <property name="name">wave</property>
                         <property name="child">
                           <object class="AtomosSoundRecorderWaveform" id="waveform">

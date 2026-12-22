@@ -4,12 +4,12 @@ Window AtomosCameraWindow [named]
       Generic AdwBreakpointBin
         Group AdwToastOverlay
           Group AdwToolbarView
-            Group GtkStack
-              TabPanel GtkStackPage
-              TabPanel GtkStackPage
-              TabPanel GtkStackPage
-              TabPanel GtkStackPage
-              TabPanel GtkStackPage
+            Group AdwViewStack
+              TabPanel AdwViewStackPage
+              TabPanel AdwViewStackPage
+              TabPanel AdwViewStackPage
+              TabPanel AdwViewStackPage
+              TabPanel AdwViewStackPage
                 Generic GtkOverlay
                   Generic GtkGraphicsOffload
                     Img GtkPicture [named]

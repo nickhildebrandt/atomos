@@ -4,10 +4,10 @@ Window AtomosWeatherWindow [named]
       Generic AdwBreakpointBin
         Group AdwToastOverlay
           Group AdwToolbarView
-            Group GtkStack
-              TabPanel GtkStackPage
-              TabPanel GtkStackPage
-              TabPanel GtkStackPage
+            Group AdwViewStack
+              TabPanel AdwViewStackPage
+              TabPanel AdwViewStackPage
+              TabPanel AdwViewStackPage
                 Generic GtkScrolledWindow
                   Generic GtkViewport
                     Group AdwClamp

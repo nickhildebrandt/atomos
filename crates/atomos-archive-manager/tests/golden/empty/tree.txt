@@ -3,8 +3,8 @@ Window AtomosArchiveManagerWindow [named]
     Generic AdwBin
       Generic AdwBreakpointBin
         Group AdwToastOverlay
-          Group GtkStack
-            TabPanel GtkStackPage
+          Group AdwViewStack
+            TabPanel AdwViewStackPage
               Group AdwToolbarView
                 Group AdwStatusPage [named] [described]
                   Generic GtkScrolledWindow
@@ -45,4 +45,4 @@ Window AtomosArchiveManagerWindow [named]
                 Group GtkRevealer
                   Generic GtkWindowHandle
                     Generic GtkBox
-            TabPanel GtkStackPage
+            TabPanel AdwViewStackPage

@@ -6,6 +6,7 @@
 
 use adw::prelude::*;
 use atomos_desktop_kit::inhibit::Reason;
+use atomos_desktop_kit::motion::Transition;
 use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::session::{self, Services};
 use atomos_desktop_testkit::{accessibility, picture};
@@ -30,6 +31,10 @@ pub(crate) fn recording_tests() -> Vec<Test> {
         Test::new(
             "a_recording_is_paused_resumed_kept_and_named",
             paused_kept_named,
+        ),
+        Test::new(
+            "the_first_recording_crossfades_from_the_empty_page",
+            first_crossfaded,
         ),
         Test::new("a_cancelled_recording_is_deleted_unless_undone", cancelled),
         Test::new(
@@ -115,6 +120,8 @@ fn paused_kept_named() {
     let root = scratch("recorded-");
     let places = places(root.path());
     let window = window(&places);
+    // The window's pages, found while no row has a stack of the name.
+    let pages = part::<adw::ViewStack>(&window, "main_stack");
     assert_eq!(enabled(&window), ["start"]);
     let page = started(&window);
     assert_eq!(window.page(), "recorder");
@@ -133,7 +140,8 @@ fn paused_kept_named() {
     assert!(page.blinking());
     assert_eq!(enabled(&window), ["resume", "stop", "cancel"]);
     window.set_page("recordings");
-    settled();
+    // The page fades out first, and is hidden when the crossfade ends.
+    until("the crossfade ends", || !pages.is_transition_running());
     assert!(!page.blinking(), "a hidden page does not blink");
     window.set_page("recorder");
     settled();
@@ -178,6 +186,27 @@ fn paused_kept_named() {
     finished(&window);
     until("the second is listed", || names(&window).len() == 2);
     assert_eq!(names(&window)[0], "Recording 1");
+    window.destroy();
+}
+
+/// The window's pages are the kit's crossfade: the first recording leaves
+/// the empty page for the recorder's, and, kept, for the list.
+fn first_crossfaded() {
+    let root = scratch("first-");
+    let places = places(root.path());
+    let window = window(&places);
+    let stack = part::<adw::ViewStack>(&window, "main_stack");
+    assert_eq!(
+        Transition::of(stack.upcast_ref()),
+        Some(Transition::Content)
+    );
+    assert_eq!(stack.visible_child_name().as_deref(), Some("empty"));
+    started(&window);
+    assert_eq!(stack.visible_child_name().as_deref(), Some("recorder"));
+    act(&window, "recorder.stop", None);
+    finished(&window);
+    kept(&window);
+    assert_eq!(stack.visible_child_name().as_deref(), Some("recordings"));
     window.destroy();
 }
 

@@ -166,6 +166,8 @@ impl Window {
     /// Builds the parts the template leaves to code.
     fn set_up(&self) {
         let imp = self.imp();
+        atomos_desktop_kit::motion::content(&imp.stack);
+        atomos_desktop_kit::motion::instant(&imp.open_button_stack);
         let popover = imp.open_popover();
         popover.connect_local(
             "recent-activated",

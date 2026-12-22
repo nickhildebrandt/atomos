@@ -43,7 +43,7 @@ pub struct Row {
     pub(super) revealer: TemplateChild<gtk::Revealer>,
     /// The spinner, or the waveform once read.
     #[template_child]
-    pub(super) waveform_stack: TemplateChild<gtk::Stack>,
+    pub(super) waveform_stack: TemplateChild<adw::ViewStack>,
     /// The waveform.
     #[template_child]
     pub(super) waveform: TemplateChild<Waveform>,
@@ -158,6 +158,14 @@ impl ObjectImpl for Row {
     fn constructed(&self) {
         self.parent_constructed();
         let row = self.obj();
+        // The waveform's loading and the waveform are states of one view;
+        // the title and its entry, the playback's and the options' buttons
+        // are controls' faces.
+        atomos_desktop_kit::motion::content(&self.waveform_stack);
+        atomos_desktop_kit::motion::instant(&self.main_stack);
+        atomos_desktop_kit::motion::instant(&self.playback_stack);
+        atomos_desktop_kit::motion::instant(&self.right_stack);
+        atomos_desktop_kit::motion::instant(&self.options_stack);
         // Upstream's: forward, play and back stay in that order, and the
         // clocks read left to right, in every language.
         self.playback_stack

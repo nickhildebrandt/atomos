@@ -36,9 +36,9 @@
           </object>
         </child>
         <property name="content">
-          <object class="GtkStack" id="stack">
+          <object class="AdwViewStack" id="stack">
             <child>
-              <object class="GtkStackPage">
+              <object class="AdwViewStackPage">
                 <property name="name">encodings</property>
                 <property name="child">
                   <object class="AdwPreferencesPage">
@@ -59,7 +59,7 @@
               </object>
             </child>
             <child>
-              <object class="GtkStackPage">
+              <object class="AdwViewStackPage">
                 <property name="name">empty</property>
                 <property name="child">
                   <object class="AdwStatusPage">
