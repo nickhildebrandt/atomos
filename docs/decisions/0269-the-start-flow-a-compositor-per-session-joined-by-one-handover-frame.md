@@ -1,0 +1,305 @@
+# 0269 -- The start flow: a compositor per session, joined by one handover frame
+
+**Date:** 2026-12-22 · **Status:** accepted (the owner's order of
+2026-12-22, about 07:10 to 07:20, by voice: the whole flow from power-on
+to the desktop and back without one glitch or black frame, every
+transition animated, nothing initialised twice; the system compositor to
+be examined by evidence, security first; built as roadmap M22.166) ·
+**Measurement:**
+[0187](../measurements/0187-the-firmware-s-logo-through-debian-s-kernel.md)
+
+## Context
+
+A machine's screen has several holders in turn: the firmware from
+power-on, the kernel's console, the compositor of the greeter, the
+compositor of each person's session, and the firmware again at the next
+start. Each change of holder is a place where the screen can go black,
+show text, or jump. The owner wants none of that: one smooth flow, every
+transition a fade, no time wasted, nothing done twice. He also asked
+whether GNOME's split (the greeter its own gnome-shell, then a second
+gnome-shell for the session) is right at all, and leaned towards one
+system compositor that holds the greeter and the lock itself and serves
+every person's session as clients, as ChromeOS does: no handover and no
+second initialisation. He asked for that to be decided by evidence,
+security first, then performance.
+
+Recorded decisions this one stands on: one compositor program for the
+greeter, the desktop and the kiosk (the owner, 2026-12-18); the login
+daemon and an unprivileged GTK 4 greeter (DQ-3, DQ-12, DQ-18, roadmap
+M22.16, M22.17, [the login](../desktop/login.md)); the shell a process
+per session (the owner, 2026-12-21); systemd and logind stay (the owner,
+2026-12-22); Debian's kernel (decision 0044); VT switching kept as the
+recovery path while locked (DQ-9); no getty in normal operation (DQ-18);
+best by default; no compatibility before 1.0 (decision 0082).
+
+## What the evidence says
+
+**The architectures.** Three were weighed:
+
+| | (A) A compositor per session | (B) One system compositor | (C) A system compositor over nested ones |
+| --- | --- | --- | --- |
+| Who | GDM 48, SDDM, cosmic-greeter, Windows (a DWM per session) | ChromeOS (Chrome/ash as `chronos`), macOS (WindowServer) | Canonical's unity-system-compositor (Mir, 2013 to 2017) |
+| A compositor bug a client exploits | gains the rights of the person who ran the client: nothing new | gains every person's screen, keys and clipboard, and the greeter's password field | gains what the system compositor holds: every session's frames and all input |
+| Device access | logind hands each session's compositor its own devices and revokes them (`EVIOCREVOKE`, DRM master dropped) when another session is in front | the one process holds every device for everyone; logind's `TakeControl` is "limited to ... the user of the session or root", so it runs as root or bypasses logind's switching | runs as root (LightDM starts it so) and forwards input |
+| A crash | ends one session | ends every session and the greeter | ends every session |
+| Memory | one compositor per open session; the greeter's ends after login | one process | one process plus one per session |
+| Frames | the same frame on both sides of a handover gives a seamless switch (this decision) | one scene graph: a crossfade by construction | one scene graph over the sessions' buffers |
+| Time | a second compositor start per login (GNOME: 0.33 s exec to ready, JS included) | none | a nested start per session anyway |
+
+The facts under the table, each from its source:
+
+- **logind** (`org.freedesktop.login1`, systemd's `src/login`):
+  `TakeControl` is "limited to D-Bus users with the effective UID set to
+  the user of the session or root", one controller per session; on a
+  session switch logind drops DRM master, revokes every evdev device
+  (`EVIOCREVOKE`) and hidraw device. Isolation between persons'
+  sessions is the kernel's and logind's work, not the compositor's.
+- **ChromeOS** (`platform2/login_manager`, `ash_strings.grd`): one
+  browser process as `chronos` shows the login screen, every signed-in
+  person's session and the lock. Its own text for multiple signed-in
+  people: "allows you to quickly access any signed-in user without
+  requiring a password. Only use this feature with accounts you trust."
+  A crash of Chrome while locked signs every person out
+  (`ShouldEndSession`). ChromeOS can afford one process because no native
+  program of a person runs on the host: web content runs in sandboxed
+  renderers, Android in ARCVM, Linux programs in Crostini's VM ("the VM
+  is our security boundary"). And it does initialise twice: at logout
+  session_manager ends Chrome and a fresh Chrome shows the login screen.
+- **macOS WindowServer**, one process for every person with fast user
+  switching: 40 CVEs in Apple's security notes from 2014 to 2026, among
+  them privilege escalation to root (CVE-2016-4709, CVE-2025-43472),
+  escapes from Safari's sandbox (CVE-2018-4193 at Pwn2Own 2018,
+  CVE-2024-44250) and keyboard capture from the lock screen
+  (CVE-2024-54539).
+- **Windows** isolates by session: services in session 0, each
+  interactive session its own Desktop Window Manager, the logon UI on the
+  Winlogon desktop. A DWM bug is still exploited (CISA's catalogue lists
+  CVE-2021-33739, CVE-2023-36033, CVE-2024-30051, CVE-2025-30400), but it
+  gains one session's rights.
+- **unity-system-compositor** switched sessions with no VT switch, for
+  smooth transitions; it ran as root. It ended with Unity 8 (2017), a
+  business decision.
+- **Wayland compositors are attacked through their clients:** mutter
+  CVE-2026-108094 (a use-after-free from a malicious client, "arbitrary
+  code execution within the compositor"), Hyprland CVE-2026-129782, and
+  42 Xwayland CVEs in 2025 and 2026. The compositor is the most exposed
+  parser of what every client sends.
+- **On atomos a person's programs are native and trusted with the
+  person's rights**: a program started from a terminal may do all the
+  person may (the owner, 2026-12-20, Q-575). Each such program is a
+  Wayland client that can speak raw protocol to the compositor.
+
+**The verdict on (B).** The owner's hypothesis does not hold for atomos,
+and security decides it. In (B) one process parses every person's client
+traffic and holds the greeter's and the lock screen's password fields: a
+compositor bug that one person's program exploits becomes a keylogger of
+the next person's password and a view into every other session. logind
+would have to be bypassed or the process run as root to hold several
+persons' devices. ChromeOS buys (B) with a platform where no person's
+native code reaches the compositor except through a VM, and it still
+calls its multi-person mode safe only among people who trust each other.
+In (A) the same bug gains nothing: the compositor runs as the person
+whose client attacked it, and logind takes its devices away whenever
+another session is in front. (C) keeps (A)'s isolation only by putting a
+root process in every frame's path and forwarding input, and still
+starts a compositor per session.
+
+**What (B) would have bought, and how (A) gets it.** Its two real gains
+are a seamless picture and no second start. The picture is had in (A) by
+the handover frame below: both sides of every switch draw the same frame,
+so the switch changes no pixel. The second start costs the person's
+compositor's own start (this compositor serves its socket and draws its
+first frame without a script engine: measurement 0187 gives the time
+from its process's start to its first frame, and its memory, on the
+reference VM -- its EGL display's and context's creation within that
+time, not told apart), and it is hidden: it runs while the greeter fades out,
+not after. GDM's flicker is a choice of its own: it switches VT before
+the session's compositor exists, and keeps the greeter alive 10 s after
+"to avoid flicker" (GDM `gdm-local-display-factory.c`).
+
+## Decision
+
+1. **A compositor per session, joined by one handover frame.** The
+   greeter's compositor runs as the greeter's account; each person's runs
+   as the person, the controller of that person's logind session; the
+   lock screen is the person's own compositor's (M22.11). No process ever
+   serves two persons' clients.
+
+2. **The handover frame.** Whenever the screen changes holder, it shows
+   one picture: black, with the firmware's logo where the firmware drew
+   it (ACPI's BGRT, read by every compositor from
+   `/sys/firmware/acpi/bgrt`, which is readable by everyone; mode 0444,
+   measurement 0187), placed to the pixel where the screen is the
+   firmware's, centred across with its centre at 38.2 % of the height
+   otherwise (Microsoft's guidance, plymouth's rule). It is nobody's
+   session: every holder can draw it, and none shows another's content.
+   - **Taking the screen**, a compositor's first frame is the handover
+     frame, at once; the content is revealed through it once a client's
+     surface is drawn -- the top bar, the greeter, a kiosk's application
+     -- or 3 s after the first frame, whichever is first, so that a
+     client that never draws keeps no screen covered. A compositor
+     that starts no client of its own -- no shell, no greeter, nothing
+     it supervises -- has nobody to wait for: it reveals from its first
+     frame, and the 3 s are the guard of a supervised client alone.
+   - **Giving the screen up**, a compositor conceals its content behind
+     the handover frame first, in 250 ms, bounded at 500 ms, then ends:
+     the last frame it leaves is the handover frame.
+   - The passages are GNOME's start-up animation's: `EASE_OUT_QUAD`, the
+     reveal over 500 ms (gnome-shell's `STARTUP_ANIMATION_TIME`), the
+     conceal over 250 ms; each starts at the frame after it was asked,
+     at that frame's presentation time, and a passage asked while the
+     other runs starts where that one got to. Black and the logo are
+     each drawn at the share they cover, the logo with nothing beneath
+     it, so that every pixel is the content and the frame mixed once: a
+     true cross-fade.
+
+3. **Firmware to kernel: the logo stays.** Debian's kernel has no
+   deferred takeover of the framebuffer console
+   (`CONFIG_FRAMEBUFFER_CONSOLE_DEFERRED_TAKEOVER` is not set) and no
+   simpledrm: `efifb` registers at once, the console takes it over and
+   wipes the logo about 0.46 s after the kernel starts (measurement
+   0187). A machine with a desktop session boots with **`fbcon=map:9`**:
+   every virtual console mapped to framebuffer 9, which no driver
+   registers, so the console takes over none -- neither `efifb` nor the
+   GPU driver's -- and the firmware's picture stays on the screen,
+   untouched, through the kernel and the GPU driver's load, until the
+   compositor takes the screen with the same picture. Nothing is printed
+   on the way; the serial line and the journal keep every
+   line. **No failure leaves the logo standing**: every way a start can
+   fail puts the consoles back on the screen, by one call in one program
+   -- `atomos-init` maps them to the first framebuffer
+   (`FBIOPUT_CON2FBMAP`), and the framebuffer console draws them, with
+   what was written to them while none was drawn:
+   - a boot that ends in the initramfs: `atomos-init`, PID 1, before it
+     says why -- the message and the rescue shell on the screen;
+   - systemd's emergency and rescue mode: a drop-in over each starts
+     `atomos-consoles.service` before the shell, which runs
+     `atomos-init consoles-onto-the-screen` -- the program, carried in
+     the root of a machine with a screen for it, as root without a
+     capability;
+   - a session that cannot start -- its compositor's restarts past
+     systemd's start limit: the session's unit starts the same unit
+     (`OnFailure=`), and systemd's word of the failure is on the screen;
+     a crash its restart answers starts nothing, as the session restarts
+     without passing the failed state (`RestartMode=direct`);
+   - a kernel panic: its text is drawn on a mapped console, as on any
+     machine, so after any of the above; while the compositor holds the
+     screen, a panic is drawn on neither path -- the console is in
+     graphics mode, and Debian's kernel has no `DRM_PANIC` -- and the
+     machine starts again ten seconds later (Q-296). The claim
+   `desktop:screen/console` asks the running kernel that the framebuffer
+   console draws no virtual console. A machine with no session on a
+   screen keeps its consoles.
+
+4. **Kernel to compositor: no modeset where none is needed.** The
+   compositor takes over the mode the monitor prefers. On a laptop's
+   panel the firmware set that mode already, and a commit of the same
+   mode is no full modeset (i915 makes it a fastset); the screen does
+   not blank. Taking the firmware's exact timings where they match the
+   preferred mode's size and refresh is the KMS rows' (M22.9, kms2's
+   monitor module): an atomic commit of the inherited mode, `TEST_ONLY`
+   first. On QEMU's standard VGA every first commit enables the display
+   anew: `bochs-drm` sets the mode by turning the VBE display off and on,
+   and QEMU clears the first screen of video memory when it is turned on
+   (`hw/display/vga.c`, no `VBE_DISPI_NOCLEARMEM`), the frame that set
+   the mode with it where it lies there (measurement 0187). The
+   compositor therefore draws the frame that set the mode again at once
+   and flips to it; what remains is black until that flip, two frames of
+   the software rasteriser on the reference VM (0.2 to 0.4 s). Only the kernel can end it --
+   `bochs-drm` passing `VBE_DISPI_NOCLEARMEM`, since a mode set has no
+   business changing a buffer's contents --, which is upstream's, not
+   atomos's (decision 0044).
+
+5. **Greeter to session, session out, switching person: one protocol.**
+   The next holder opens the screen first; the current holder conceals;
+   logind switches; the next holder reveals; the former ends.
+   - The **next holder opens the DRM device before the current one
+     closes it.** The last close of the device makes the kernel restore
+     its fbdev framebuffer, which is black (measurement 0187:
+     `drm_lastclose`, `drm_client_dev_restore`, with no check whether a
+     console is bound). So the person's session unit starts while the
+     greeter's compositor still holds the screen, its compositor taking
+     its device through logind away from the front; the greeter's unit
+     ends after the person's session is in front -- never the
+     `Conflicts=` order that ends the greeter first, which
+     [the login](../desktop/login.md) had.
+   - The greeter **conceals on the login daemon's yes**, while the
+     person's session starts: the person's compositor's start runs under
+     the greeter's fade, not after it.
+   - The login daemon **asks logind to activate** the person's session
+     once the greeter concealed; the person's compositor, coming to the
+     front, draws the handover frame first and reveals its content
+     (decision point 2).
+   - **Log out and switch person** run the same steps the other way: the
+     greeter's session starts and takes its device away from the front,
+     the person's compositor conceals (lock first when switching), logind
+     switches, the greeter reveals; at log out the person's session then
+     ends.
+   - A session that comes to the front again shows its content at once
+     until the login's wiring makes every holder conceal before it is
+     switched away: a holder switched away by a key -- a text console,
+     another session -- learns of it only when it can no longer draw, so
+     the next one cannot know the handover frame is on the screen, and
+     drawing it unasked would put a frame of black between two pictures.
+     Once every switch runs through the login daemon, the session coming
+     to the front takes the screen through the handover frame as it did
+     first.
+
+6. **Shutdown and restart** conceal on systemd's SIGTERM before the
+   compositor ends. The last close of the device then restores the
+   kernel's black framebuffer for the last moment before the machine
+   powers off; keeping the device open until then (systemd's file
+   descriptor store, which ST-12 brings for the Wayland socket) is the
+   KMS rows' follow-up, named in M22.166.
+
+7. **Nothing initialised twice.** Fonts: fontconfig's cache is made once,
+   at the image's build, by the package's own trigger, and read by every
+   process of every account from the read-only image. Icons and GLib's
+   schemas likewise. The GPU's driver is initialised once per boot by
+   the kernel; each compositor makes its own EGL context, which is what
+   (A) costs and (B) would save: within the start-to-first-frame time
+   measurement 0187 gives, not told apart from the rest of the start. Mesa's shader cache is
+   each account's own, by design: a cache shared between accounts would
+   be one person's file another's GPU code is read from.
+
+## Consequences
+
+- **No text console on the screen** on a desktop machine, until a
+  failure maps the consoles to the framebuffer again (decision point 3):
+  a boot that ends in the initramfs, emergency and rescue mode, a session
+  that cannot start, and with them a kernel panic's text. In normal
+  operation no getty runs (DQ-18), so nothing is lost; the getty after
+  three greeter failures, when M22.16 builds it, starts
+  `atomos-consoles.service` before it as emergency mode does -- and
+  switching to a text console (DQ-9) shows it once mapped. Both are
+  named in M22.16 and M22.166 as waiting.
+- **The greeter's and the session's units change order**: the login's
+  wiring (M22.16, M22.17) builds decision point 5, not the
+  greeter-first `Conflicts=` order.
+- **Each passage is a frame-by-frame claim:** the compositor's tests read
+  every frame back from the GPU and judge it (`tests/handover.rs`); the
+  QEMU tests read the screen from power-on and judge every picture, on
+  QEMU's standard VGA, whose mode set clears its memory
+  (`a_desktop_machine_keeps_the_firmware_s_logo_until_its_session_fades_in_through_it`,
+  which then makes the session fail for good and holds the consoles to
+  the screen), and on a virtio GPU, which clears nothing, with no black
+  picture at all
+  (`on_a_gpu_that_keeps_its_buffer_the_handover_shows_no_black_picture_at_all`);
+  a real GPU's mode set, the laptop's i915, is stage 3's. The kernel's
+  own trace of every flip, held to the compositor's record of each
+  frame, waits for the recorder in test images (M22.101) and the
+  compositor's frame records (M22.6).
+- **Revisit (B)** only if persons' native programs stop being Wayland
+  clients of the host's compositor -- every program in a VM, as ChromeOS
+  has it -- which no decision foresees.
+
+## Departures named
+
+- From the owner's leaning (B): refused on security, with the evidence
+  above; its gains are had in (A).
+- From [the login](../desktop/login.md)'s `Conflicts=` order (greeter
+  ends first): it causes the black frame; the order is reversed.
+- From M22.17's wording "the compositor hands over to the session without
+  a second start": there is a second start, hidden under the greeter's
+  fade, because a compositor serving the greeter runs as the greeter's
+  account and cannot be the controller of a person's session.

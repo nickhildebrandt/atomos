@@ -53,7 +53,7 @@
 use std::collections::BTreeMap;
 
 use atomos_config::accounts::MACHINE_PIDS;
-use atomos_config::expectations::KERNEL_COMMAND_LINE;
+use atomos_config::expectations::{KERNEL_COMMAND_LINE, SCREEN_COMMAND_LINE};
 use atomos_image::initramfs::{self, Content, Initramfs};
 use atomos_image::uki::{self, Payload, Section};
 use atomos_modulekit::rootfs::Rootfs;
@@ -266,26 +266,46 @@ impl std::fmt::Debug for Vaulted<'_> {
 /// ([`atomos_image::verity::Verity::cmdline`]) -- signed with the UKI, so
 /// that Secure Boot covers every byte of the system.
 ///
+/// A machine with a screen a session draws on keeps the firmware's logo on
+/// it until the compositor takes it ([`SCREEN_COMMAND_LINE`], decision
+/// 0269).
+///
 /// A measured image's ([`crate::measured`]) starts its first program before
 /// `atomos-init` ([`crate::measured::PARAMETER`]): before the parameters a
 /// test's line takes away ([`VM_CONSOLE`]) and adds, so that its test image
 /// carries it too.
-fn cmdline(virtual_machine: bool, verity: &str, measured: bool) -> String {
+fn cmdline(booted: Booted<'_>, measured: bool) -> String {
     let mut line = UPPER_SIZE.to_owned();
-    for word in KERNEL_COMMAND_LINE {
+    let screen = SCREEN_COMMAND_LINE.iter().filter(|_| booted.screen);
+    for word in KERNEL_COMMAND_LINE.iter().chain(screen) {
         line.push(' ');
         line.push_str(word);
     }
     line.push(' ');
-    line.push_str(verity);
+    line.push_str(booted.verity);
     if measured {
         line.push_str(crate::measured::PARAMETER);
     }
     line.push_str(NO_AUTOMATIC_MOUNTS);
-    if virtual_machine {
+    if booted.virtual_machine {
         line.push_str(VM_CONSOLE);
     }
     line
+}
+
+/// What a machine's command line says of the machine beyond the words
+/// every image's has.
+#[derive(Debug, Clone, Copy)]
+pub struct Booted<'a> {
+    /// Whether it is a virtual machine, whose console is the screen and
+    /// the serial line (`VM_CONSOLE`).
+    pub virtual_machine: bool,
+    /// Whether a session draws on its screen: a desktop's
+    /// ([`SCREEN_COMMAND_LINE`]).
+    pub screen: bool,
+    /// Its system in its slot, by its verity
+    /// ([`atomos_image::verity::Verity::cmdline`]).
+    pub verity: &'a str,
 }
 
 /// The drivers this system cannot start without, and what the kernel calls
@@ -1039,12 +1059,12 @@ pub fn bootable(
     kernel: &Kernel,
     init: &[u8],
     rescue: Option<&[u8]>,
-    (virtual_machine, verity): (bool, &str),
+    booted: Booted<'_>,
     testable: Testable<'_>,
     policy: &crate::pcr_policy::PolicyKey,
 ) -> Result<Vec<u8>, Error> {
     let measured = !parts.measurement.is_empty();
-    let cmdline = cmdline(virtual_machine, verity, measured);
+    let cmdline = cmdline(booted, measured);
 
     let mut archive = Initramfs::new();
     // First, because the early loader reads the start of the initrd.

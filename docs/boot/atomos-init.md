@@ -457,8 +457,28 @@ holding a credential.
 What happens instead is a message on the console — once: the console is also
 the init's standard error — saying what was being attempted and what went
 wrong, in words. Then the machine halts: the processor stops and the screen
-keeps the message. It does not switch itself off, which would take the message
+keeps the message. Where no console was drawn on the screen -- a desktop
+machine's kernel line maps them to no framebuffer, so that the firmware's
+logo stays (`fbcon=map:9`, decision 0269) -- the init first maps them to
+the first framebuffer (`FBIOPUT_CON2FBMAP` on `/dev/fb0`), and the
+framebuffer console takes the screen and draws them: the message, and the
+rescue shell after it. A machine without a framebuffer has nothing to map,
+and its consoles are its serial line. It does not switch itself off, which would take the message
 with it a moment after it appeared.
+
+The same call serves the started system, so that no failure after the
+initramfs leaves the logo standing either (decision 0269 point 3). A
+machine with a desktop session carries the init in its root as well, at
+`/usr/lib/atomos/atomos-init`, root's alone to run. Run with its one
+word -- the first process of a PID namespace of a unit's own, as its
+unit runs it -- or as any process but the machine's first, it does one
+thing --
+`atomos-init consoles-onto-the-screen` maps the consoles as above and
+says so, `0`; a mapping the kernel refuses is said, `1`; any other line
+is refused, `2` -- and the unit `atomos-consoles.service` runs it, as
+root with no capability. The unit is started by a drop-in over
+`emergency.service` and `rescue.service`, before their shell, and by the
+desktop's session once it failed for good (`OnFailure=`).
 
 ```
 atomos-init: cannot start this system.

@@ -1,0 +1,728 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! The handover frame (decision 0269), judged on every frame the session
+//! draws: read back from the GPU as each is drawn, from the first, which
+//! must be the firmware's picture to the pixel -- black, the logo where the
+//! firmware drew it --, through the content's reveal, which must pass
+//! through frames between the two and none black, to the concealing before
+//! the session stops, whose last frame must be the first again. That a
+//! frame drawn is a frame on the screen is the frame clock's and the
+//! screen's (`screen.rs`); what is on it is judged here.
+
+mod common;
+
+use std::cell::{Cell, RefCell};
+use std::rc::Rc;
+use std::time::Instant;
+
+use atomos_compositor::desktop::Desktop;
+use atomos_compositor::desktop::handover::REVEAL_DEADLINE_US;
+use atomos_compositor::firmware_logo::{Image, Logo};
+use atomos_compositor::headless::Headless;
+use atomos_compositor::session::{Error, STOP_BOUND_US, Screen, Seat, Session};
+use atomos_compositor::time::now_us;
+use atomos_journal::Priority;
+use atomos_testkit::timeout::Timeout;
+
+use common::keyboard::us;
+use common::logind::{Bus, FakeLogind, Keeping, Say, seat};
+use common::world::{HEIGHT, WIDTH, World};
+
+/// The frames a screen drew, each as RGBA rows from the top.
+type Frames = Rc<RefCell<Vec<Vec<u8>>>>;
+
+/// A headless screen that keeps every frame it drew, and takes none while
+/// it is busy: away from the front, as a monitor is, or held so by a test.
+#[derive(Debug)]
+struct Recording {
+    inner: Headless,
+    frames: Frames,
+    busy: Rc<Cell<bool>>,
+}
+
+impl Recording {
+    /// A recording screen of the tests' size, the frames it draws, and
+    /// the switch that makes it busy.
+    fn new() -> (Self, Frames, Rc<Cell<bool>>) {
+        let frames = Rc::new(RefCell::new(Vec::new()));
+        let busy = Rc::new(Cell::new(false));
+        let screen = Self {
+            inner: Headless::new(
+                atomos_graphics::Size {
+                    width: WIDTH,
+                    height: HEIGHT,
+                },
+                60_000,
+                now_us().expect("the clock"),
+            )
+            .expect("a headless screen"),
+            frames: Rc::clone(&frames),
+            busy: Rc::clone(&busy),
+        };
+        (screen, frames, busy)
+    }
+}
+
+impl Screen for Recording {
+    fn size(&self) -> atomos_graphics::Size {
+        self.inner.size()
+    }
+
+    fn refresh_millihertz(&self) -> u32 {
+        self.inner.refresh_millihertz()
+    }
+
+    fn render(&mut self, desktop: &mut Desktop, interval_us: i64) -> Result<Option<i64>, Error> {
+        assert!(!self.busy.get(), "a frame drawn on a busy screen");
+        let at = self.inner.render(desktop, interval_us)?;
+        self.frames.borrow_mut().push(self.inner.read()?);
+        Ok(at)
+    }
+
+    fn is_busy(&self) -> bool {
+        self.busy.get()
+    }
+
+    fn set_active(&mut self, active: bool) {
+        self.busy.set(!active);
+    }
+}
+
+/// The firmware's logo of the tests: 40 by 20 pixels of a gradient, drawn
+/// centred across the tests' screen, low on it, clear of the first
+/// window's place.
+fn logo() -> Logo {
+    let (width, height) = (40_u32, 20_u32);
+    let mut pixels = Vec::new();
+    for row in 0..height {
+        for column in 0..width {
+            let byte = |value: u32| u8::try_from(value).expect("a byte");
+            // Blue, green, red, as the firmware's bitmap decodes.
+            pixels.extend_from_slice(&[byte(column * 6), byte(row * 12), 200, 0xff]);
+        }
+    }
+    Logo {
+        image: Image {
+            width,
+            height,
+            pixels,
+        },
+        x: (WIDTH - width) / 2,
+        y: 200,
+    }
+}
+
+/// The frame the firmware left on the screen, as RGBA rows from the top:
+/// black, and the logo where it drew it.
+fn firmware_s_frame(logo: &Logo) -> Vec<u8> {
+    let mut frame = vec![0_u8; usize::try_from(WIDTH * HEIGHT * 4).expect("a size")];
+    for pixel in frame.as_chunks_mut::<4>().0 {
+        pixel[3] = 0xff;
+    }
+    let image = &logo.image;
+    for row in 0..image.height {
+        for column in 0..image.width {
+            let from = usize::try_from((row * image.width + column) * 4).expect("an index");
+            let to =
+                usize::try_from(((logo.y + row) * WIDTH + logo.x + column) * 4).expect("an index");
+            let [blue, green, red, _] = image.pixels[from..from + 4] else {
+                unreachable!("four bytes");
+            };
+            frame[to..to + 4].copy_from_slice(&[red, green, blue, 0xff]);
+        }
+    }
+    frame
+}
+
+/// The pixel at `x`, `y` of `frame`, as RGBA.
+fn at(frame: &[u8], x: u32, y: u32) -> [u8; 4] {
+    let from = usize::try_from((y * WIDTH + x) * 4).expect("an index");
+    frame[from..from + 4].try_into().expect("four bytes")
+}
+
+/// Whether every pixel of `frame` is black.
+fn all_black(frame: &[u8]) -> bool {
+    frame
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .all(|pixel| pixel[..3] == [0, 0, 0])
+}
+
+/// A recording session that took its screen from the firmware, and a
+/// client of it; the frames it draws.
+fn handed_over(logo: Option<Logo>) -> (World<Recording>, Frames) {
+    let (world, frames, _busy) = taken_on(logo, None);
+    (world, frames)
+}
+
+/// A recording session on `seat`, where there is one, that took its
+/// screen from the firmware, and a client of it; the frames it draws, and
+/// the switch that makes its screen busy.
+fn taken_on(logo: Option<Logo>, seat: Option<Seat>) -> (World<Recording>, Frames, Rc<Cell<bool>>) {
+    let (screen, frames, busy) = Recording::new();
+    let mut session = Session::new(screen, "RECORDING-1", us(), seat).expect("a session");
+    session.take_screen(logo, true, now_us().expect("the clock"));
+    (World::serving(session), frames, busy)
+}
+
+/// Says the session is (`true`) or is not in front, as logind does, and
+/// waits until the session followed.
+fn in_front(world: &mut World<Recording>, fake: &FakeLogind, active: bool) {
+    let said = if active {
+        "the session is in front again"
+    } else {
+        "the session left the front"
+    };
+    fake.say(Say::Active(active, !active));
+    let started = Instant::now();
+    loop {
+        world
+            .session
+            .read_logind(now_us().expect("the clock"))
+            .expect("logind read");
+        if world
+            .session
+            .take_said()
+            .iter()
+            .any(|(_, line)| line == said)
+        {
+            return;
+        }
+        assert!(started.elapsed() < Timeout::Answer.duration(), "{said}");
+    }
+}
+
+/// Turns the session until `done` holds of it, its frames' clock running.
+fn turn_until(
+    world: &mut World<Recording>,
+    done: impl Fn(&mut Session<Recording>) -> bool,
+    what: &str,
+) {
+    let started = Instant::now();
+    while !done(&mut world.session) {
+        world.pump();
+        assert!(started.elapsed() < Timeout::Answer.duration(), "{what}");
+    }
+}
+
+/// The frames a passage the session said it ended -- `revealed` or
+/// `concealed` -- was drawn in, from its line "the content was revealed
+/// over 500 ms in 31 frames"; none where it said none.
+fn passage_frames(said: &[(Priority, String)], way: &str) -> Option<u32> {
+    let opening = format!("the content was {way} over ");
+    said.iter().find_map(|(priority, line)| {
+        let rest = line.strip_prefix(&opening)?;
+        assert_eq!(*priority, Priority::Info, "{line}");
+        rest.split_once(" ms in ")?
+            .1
+            .strip_suffix(" frames")?
+            .parse()
+            .ok()
+    })
+}
+
+/// What the white window shows at the screen's centre, a frame at a
+/// time: its red channel, 0 while the handover frame covers it, 255 once
+/// it is revealed.
+fn centres(frames: &[Vec<u8>]) -> Vec<u8> {
+    frames
+        .iter()
+        .map(|frame| at(frame, WIDTH / 2, HEIGHT / 2)[0])
+        .collect()
+}
+
+#[test]
+fn the_first_frame_is_the_firmware_s_and_the_content_fades_in_through_it_without_a_black_frame() {
+    let logo = logo();
+    let (mut world, frames) = handed_over(Some(logo.clone()));
+    let boot = firmware_s_frame(&logo);
+    turn_until(
+        &mut world,
+        |_| !frames.borrow().is_empty(),
+        "the first frame",
+    );
+    assert!(
+        frames.borrow()[0] == boot,
+        "the first frame is not the firmware's to the pixel"
+    );
+    // A client draws a white window over the screen's centre: from the
+    // next frame on, the content is revealed.
+    let _window = world.shown(100, 80, 0xffff_ffff);
+    let said = world.session.take_said();
+    assert!(
+        said.contains(&(
+            Priority::Info,
+            "a client's surface is drawn: the screen is revealed".to_owned()
+        )),
+        "{said:?}"
+    );
+    turn_until(
+        &mut world,
+        |session| session.desktop().handover_frame().is_none(),
+        "the content revealed",
+    );
+    // The session says how the fade went on its screen: a frame at least
+    // between the first, covered, and the last, shown.
+    let revealed = passage_frames(&world.session.take_said(), "revealed");
+    assert!(revealed.is_some_and(|frames| frames >= 3), "{revealed:?}");
+    let frames = frames.borrow();
+    // The logo fades out as the content fades in, a frame at a time: its
+    // pixel goes from the logo's red, 200, to the background's, 36, and
+    // never back -- a cross-fade, never a cut through black.
+    let reds: Vec<u8> = frames
+        .iter()
+        .map(|frame| at(frame, logo.x + 1, logo.y + 1)[0])
+        .collect();
+    println!("the logo's pixel, frame by frame: {reds:?}");
+    assert_eq!(reds.first(), Some(&200));
+    assert!(
+        reds.windows(2).all(|pair| pair[1] <= pair[0]),
+        "the logo came back: {reds:?}"
+    );
+    assert!(
+        reds.iter().any(|red| (37..200).contains(red)),
+        "no frame between the logo and the background: {reds:?}"
+    );
+    let centres = centres(&frames);
+    println!("the window's centre, frame by frame: {centres:?}");
+    assert!(
+        centres.windows(2).all(|pair| pair[1] >= pair[0]),
+        "the reveal went back: {centres:?}"
+    );
+    let between = centres
+        .iter()
+        .filter(|value| (8..=247).contains(*value))
+        .count();
+    // 500 ms at 60 Hz is 30 frames; a loaded machine drops some, never
+    // all: a jump from covered to shown is no animation.
+    assert!(
+        between >= 3,
+        "{between} frames between covered and shown: {centres:?}"
+    );
+    let last = frames.last().expect("frames");
+    assert_eq!(at(last, WIDTH / 2, HEIGHT / 2), [255, 255, 255, 255]);
+    assert_eq!(
+        at(last, logo.x + 1, logo.y + 1),
+        [36, 31, 49, 255],
+        "the logo is gone, the background under it"
+    );
+}
+
+#[test]
+fn a_compositor_that_awaits_no_client_reveals_from_its_first_frame() {
+    // No shell, no greeter: nothing of the compositor's own is coming, and
+    // the screen is not held covered for the deadline. The first frame is
+    // still the firmware's, and the content fades in from it.
+    let logo = logo();
+    let (screen, frames, _busy) = Recording::new();
+    let mut session = Session::new(screen, "RECORDING-1", us(), None).expect("a session");
+    session.take_screen(Some(logo.clone()), false, now_us().expect("the clock"));
+    let mut world = World::serving(session);
+    let started = Instant::now();
+    turn_until(
+        &mut world,
+        |session| session.desktop().handover_frame().is_none(),
+        "the content revealed",
+    );
+    assert!(
+        started.elapsed().as_micros() < u128::try_from(REVEAL_DEADLINE_US).expect("a span"),
+        "waited {:?} for nothing",
+        started.elapsed()
+    );
+    let said = world.session.take_said();
+    assert!(
+        said.contains(&(
+            Priority::Info,
+            "no client of the compositor's own to wait for: the screen is revealed from its \
+             first frame"
+                .to_owned()
+        )),
+        "{said:?}"
+    );
+    assert!(
+        !said
+            .iter()
+            .any(|(priority, _)| *priority == Priority::Warning),
+        "{said:?}"
+    );
+    let revealed = passage_frames(&said, "revealed");
+    assert!(revealed.is_some_and(|frames| frames >= 3), "{revealed:?}");
+    let frames = frames.borrow();
+    assert!(
+        frames.first().expect("a frame") == &firmware_s_frame(&logo),
+        "the first frame is not the firmware's to the pixel"
+    );
+    let reds: Vec<u8> = frames
+        .iter()
+        .map(|frame| at(frame, logo.x + 1, logo.y + 1)[0])
+        .collect();
+    assert!(
+        reds.windows(2).all(|pair| pair[1] <= pair[0]),
+        "the logo came back: {reds:?}"
+    );
+    assert!(
+        reds.iter().any(|red| (37..200).contains(red)),
+        "no frame between the logo and the background: {reds:?}"
+    );
+    assert_eq!(at(frames.last().expect("frames"), 1, 1), [36, 31, 49, 255]);
+}
+
+#[test]
+fn asked_to_stop_the_session_conceals_its_content_and_leaves_the_firmware_s_frame() {
+    let logo = logo();
+    let (mut world, frames) = handed_over(Some(logo.clone()));
+    let _window = world.shown(100, 80, 0xffff_ffff);
+    turn_until(
+        &mut world,
+        |session| session.desktop().handover_frame().is_none(),
+        "the content revealed",
+    );
+    assert!(
+        !world.session.may_stop(now_us().expect("the clock")),
+        "not asked"
+    );
+    let revealed = frames.borrow().len();
+    world.session.ask_to_stop("the test");
+    let asked = now_us().expect("the clock");
+    assert!(!world.session.may_stop(asked), "concealed at once");
+    turn_until(
+        &mut world,
+        |session| session.may_stop(now_us().expect("the clock")),
+        "the content concealed",
+    );
+    let stopped = now_us().expect("the clock") - asked;
+    assert!(stopped < STOP_BOUND_US, "{stopped} us to conceal");
+    let concealed = passage_frames(&world.session.take_said(), "concealed");
+    assert!(concealed.is_some_and(|frames| frames >= 3), "{concealed:?}");
+    let frames = frames.borrow();
+    let concealing = &frames[revealed..];
+    let centres = centres(concealing);
+    println!("the window's centre while it is concealed: {centres:?}");
+    assert!(
+        centres.windows(2).all(|pair| pair[1] <= pair[0]),
+        "the concealing went back: {centres:?}"
+    );
+    assert!(
+        centres.iter().any(|value| (8..=247).contains(value)),
+        "no frame between shown and concealed: {centres:?}"
+    );
+    assert!(
+        concealing.last().expect("frames") == &firmware_s_frame(&logo),
+        "the last frame is not the firmware's to the pixel"
+    );
+}
+
+#[test]
+fn without_a_logo_the_handover_frame_is_black_and_a_screen_nobody_draws_on_is_revealed_at_its_deadline()
+ {
+    let (mut world, frames) = handed_over(None);
+    turn_until(
+        &mut world,
+        |_| !frames.borrow().is_empty(),
+        "the first frame",
+    );
+    assert!(all_black(&frames.borrow()[0]), "the first frame is black");
+    let started = now_us().expect("the clock");
+    turn_until(
+        &mut world,
+        |session| session.desktop().handover_frame().is_none(),
+        "the screen revealed at the deadline",
+    );
+    let waited = now_us().expect("the clock") - started;
+    assert!(
+        waited >= REVEAL_DEADLINE_US - 100_000,
+        "revealed after {waited} us"
+    );
+    let said = world.session.take_said();
+    assert!(
+        said.contains(&(
+            Priority::Warning,
+            "no client drew within 3000 ms of the first frame: the screen is revealed as it is"
+                .to_owned()
+        )),
+        "{said:?}"
+    );
+    let last = frames.borrow().last().cloned().expect("frames");
+    assert_eq!(at(&last, 1, 1), [36, 31, 49, 255], "the background shown");
+}
+
+#[test]
+fn the_compositor_s_own_colours_reveal_nothing_while_no_client_drew() {
+    // Only a client's surface reveals the session: the overview's fills --
+    // its backdrop, the workspace's card -- are the compositor's own, and
+    // the handover frame keeps covering them.
+    let (mut world, frames) = handed_over(Some(logo()));
+    turn_until(
+        &mut world,
+        |_| !frames.borrow().is_empty(),
+        "the first frame",
+    );
+    world.session.desktop_mut().toggle_overview();
+    let opened = frames.borrow().len();
+    turn_until(
+        &mut world,
+        |_| frames.borrow().len() > opened + 1,
+        "frames of the overview opening",
+    );
+    assert!(world.session.desktop().overview_progress() > 0.0);
+    let coverage = world
+        .session
+        .desktop()
+        .handover_frame()
+        .map(|cover| cover.coverage);
+    assert_eq!(coverage, Some(1.0), "still covered");
+    let said = world.session.take_said();
+    assert!(
+        !said
+            .iter()
+            .any(|(_, line)| line == "a client's surface is drawn: the screen is revealed"),
+        "{said:?}"
+    );
+    assert!(
+        frames.borrow()[opened..]
+            .iter()
+            .all(|frame| frame == &firmware_s_frame(&logo())),
+        "a frame of the overview showed through"
+    );
+}
+
+#[test]
+fn a_screen_never_handed_over_is_given_up_at_once() {
+    let mut world = World::new(60_000);
+    let _window = world.shown(10, 10, 0xffff_ffff);
+    assert!(world.session.desktop().handover_frame().is_none());
+    world.session.ask_to_stop("the test");
+    assert!(world.session.may_stop(now_us().expect("the clock")));
+    assert!(world.session.desktop().is_concealed(), "nothing to conceal");
+}
+
+#[test]
+fn a_session_back_in_front_shows_its_content_at_once_and_away_it_stops_at_once() {
+    let bus = Bus::start("compositor-handover");
+    let fake = FakeLogind::start(&bus, Keeping::default());
+    let (mut world, frames, _busy) = taken_on(Some(logo()), Some(seat(&bus)));
+    let _window = world.shown(100, 80, 0xffff_ffff);
+    turn_until(
+        &mut world,
+        |session| session.desktop().handover_frame().is_none(),
+        "the content revealed",
+    );
+    in_front(&mut world, &fake, false);
+    in_front(&mut world, &fake, true);
+    // Until the login's handover says the other holder left the
+    // handover frame (decision 0269), the screen is whatever it left: the
+    // content is drawn at once, never a frame of black first.
+    let back = frames.borrow().len();
+    turn_until(
+        &mut world,
+        |_| frames.borrow().len() > back,
+        "a frame back in front",
+    );
+    assert!(world.session.desktop().handover_frame().is_none());
+    assert_eq!(
+        at(&frames.borrow()[back], WIDTH / 2, HEIGHT / 2),
+        [255, 255, 255, 255],
+        "the first frame back shows the window"
+    );
+    // Away again and asked to stop, it stops at once: nothing it draws
+    // reaches the screen, so nothing is concealed.
+    in_front(&mut world, &fake, false);
+    world.session.ask_to_stop("the test");
+    assert!(world.session.may_stop(now_us().expect("the clock")));
+}
+
+#[test]
+fn a_deadline_passed_away_from_the_front_reveals_the_screen_without_a_frame_and_wakes_nobody() {
+    let bus = Bus::start("compositor-handover-away");
+    let fake = FakeLogind::start(&bus, Keeping::default());
+    let (mut world, frames, _busy) = taken_on(None, Some(seat(&bus)));
+    turn_until(
+        &mut world,
+        |_| !frames.borrow().is_empty(),
+        "the first frame",
+    );
+    in_front(&mut world, &fake, false);
+    let drawn = frames.borrow().len();
+    // Counted from the first frame's presentation, which may lie a
+    // refresh ahead of the clock when it was drawn.
+    let deadline = world
+        .session
+        .desktop()
+        .handover_deadline()
+        .expect("the handover frame waits");
+    world.session.advance(deadline - 1).expect("advanced");
+    assert_eq!(
+        world.session.desktop().handover_deadline(),
+        Some(deadline),
+        "not yet"
+    );
+    let past = deadline + 1;
+    world.session.advance(past).expect("advanced");
+    assert_eq!(world.session.desktop().handover_deadline(), None);
+    assert!(
+        world.session.deadline().is_none_or(|at| at > past),
+        "the session is woken at once again: {:?}",
+        world.session.deadline()
+    );
+    assert_eq!(frames.borrow().len(), drawn, "no frame drawn away");
+    let said = world.session.take_said();
+    assert!(
+        said.contains(&(
+            Priority::Warning,
+            "no client drew within 3000 ms of the first frame: the screen is revealed as it is"
+                .to_owned()
+        )),
+        "{said:?}"
+    );
+    // Back in front, nobody saw a passage: the content is shown at once.
+    in_front(&mut world, &fake, true);
+    turn_until(
+        &mut world,
+        |_| frames.borrow().len() > drawn,
+        "a frame back in front",
+    );
+    assert!(world.session.desktop().handover_frame().is_none());
+    assert_eq!(
+        at(&frames.borrow()[drawn], 1, 1),
+        [36, 31, 49, 255],
+        "the first frame back shows the background"
+    );
+}
+
+#[test]
+fn a_screen_that_cannot_show_the_concealing_is_given_up_at_the_stop_bound() {
+    let (mut world, frames, busy) = taken_on(Some(logo()), None);
+    let _window = world.shown(100, 80, 0xffff_ffff);
+    turn_until(
+        &mut world,
+        |session| session.desktop().handover_frame().is_none(),
+        "the content revealed",
+    );
+    // The screen takes no more frames -- a flip that never completes --,
+    // and what was drawn is presented.
+    busy.set(true);
+    turn_until(
+        &mut world,
+        |session| session.deadline().is_none(),
+        "the frames drawn presented",
+    );
+    let drawn = frames.borrow().len();
+    world.session.ask_to_stop("the test");
+    let asked = now_us().expect("the clock");
+    assert!(!world.session.may_stop(asked));
+    assert_eq!(
+        world.session.deadline(),
+        Some(asked + STOP_BOUND_US),
+        "woken at the bound"
+    );
+    assert!(!world.session.may_stop(asked + STOP_BOUND_US - 1));
+    assert!(world.session.may_stop(asked + STOP_BOUND_US));
+    assert_eq!(frames.borrow().len(), drawn, "nothing drawn meanwhile");
+    assert!(!world.session.desktop().is_concealed());
+}
+
+/// A Windows bitmap of 2x2 pixels, 24 bits each, rows from the bottom:
+/// what a firmware's BGRT holds, small.
+fn bitmap() -> Vec<u8> {
+    let mut file = vec![0_u8; 54 + 16];
+    file[..2].copy_from_slice(b"BM");
+    file[2..6].copy_from_slice(&70_u32.to_le_bytes());
+    file[10..14].copy_from_slice(&54_u32.to_le_bytes());
+    file[14..18].copy_from_slice(&40_u32.to_le_bytes());
+    file[18..22].copy_from_slice(&2_i32.to_le_bytes());
+    file[22..26].copy_from_slice(&2_i32.to_le_bytes());
+    file[26..28].copy_from_slice(&1_u16.to_le_bytes());
+    file[28..30].copy_from_slice(&24_u16.to_le_bytes());
+    for pixel in file[54..].chunks_mut(8) {
+        pixel[..6].copy_from_slice(&[10, 20, 30, 40, 50, 60]);
+    }
+    file
+}
+
+/// The lines a session that took its screen from the BGRT at `firmware`
+/// said, and whether the handover frame covers its screen.
+fn taken_from(firmware: Option<&std::path::Path>) -> (Vec<(Priority, String)>, bool) {
+    let (mut world, _frames) = handed_over(None);
+    // Taken once more, from the table: the last word is the table's.
+    world.session.take_said();
+    world
+        .session
+        .take_screen_from(firmware, true, now_us().expect("the clock"));
+    let said = world.session.take_said();
+    (said, world.session.desktop().handover_frame().is_some())
+}
+
+#[test]
+fn the_screen_is_taken_with_the_logo_the_firmware_s_table_describes_and_what_was_read_is_said() {
+    let table = tempfile::tempdir().expect("a directory");
+    for (file, held) in [
+        ("status", "1"),
+        ("type", "0"),
+        ("xoffset", "7"),
+        ("yoffset", "9"),
+    ] {
+        std::fs::write(table.path().join(file), format!("{held}\n")).expect("written");
+    }
+    std::fs::write(table.path().join("image"), bitmap()).expect("written");
+    let (said, covered) = taken_from(Some(table.path()));
+    assert_eq!(
+        said,
+        [(
+            Priority::Info,
+            "the firmware's logo, 2x2 at 7,9, is the handover frame's".to_owned()
+        )]
+    );
+    assert!(covered);
+    let (said, covered) = taken_from(Some(&table.path().join("absent")));
+    assert_eq!(
+        said,
+        [(
+            Priority::Info,
+            "the firmware describes no logo: the handover frame is black".to_owned()
+        )]
+    );
+    assert!(covered);
+    std::fs::write(table.path().join("type"), "1\n").expect("written");
+    let (said, covered) = taken_from(Some(table.path()));
+    assert_eq!(
+        said,
+        [(
+            Priority::Warning,
+            "the firmware's logo is not drawn: the BGRT's image is of type 1, and ACPI defines \
+             only 0, a bitmap"
+                .to_owned()
+        )]
+    );
+    assert!(covered, "taken all the same, black");
+}
+
+#[test]
+fn a_screen_nobody_handed_over_is_not_taken() {
+    let mut world = World::new(60_000);
+    world
+        .session
+        .take_screen_from(None, true, now_us().expect("the clock"));
+    assert_eq!(world.session.take_said(), []);
+    assert!(world.session.desktop().handover_frame().is_none());
+}
+
+#[test]
+fn a_logo_the_renderer_refuses_is_said_and_the_handover_frame_is_black() {
+    let mut torn = logo();
+    torn.image.pixels.truncate(4);
+    let (mut world, frames) = handed_over(Some(torn));
+    turn_until(
+        &mut world,
+        |_| !frames.borrow().is_empty(),
+        "the first frame",
+    );
+    assert!(all_black(&frames.borrow()[0]), "the first frame is black");
+    let said = world.session.take_said();
+    assert!(
+        said.iter()
+            .any(|(priority, line)| *priority == Priority::Warning
+                && line.starts_with("the firmware's logo could not be uploaded: ")),
+        "{said:?}"
+    );
+}

@@ -345,6 +345,42 @@ pub(crate) fn ioctl_ficlone(to: BorrowedFd<'_>, from: BorrowedFd<'_>) -> Result<
     checked(unsafe { libc::ioctl(to.as_raw_fd(), libc::FICLONE, from.as_raw_fd()) }).map(drop)
 }
 
+/// The kernel's `struct fb_con2fbmap` (`include/uapi/linux/fb.h`), which
+/// `libc` does not declare: a virtual console, numbered from 1, and the
+/// framebuffer it is to be drawn on (SC-4).
+#[repr(C)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct ConsoleMap {
+    /// The virtual console, 1 to 63.
+    pub(crate) console: u32,
+    /// The framebuffer's number, `fb<n>`.
+    pub(crate) framebuffer: u32,
+}
+
+/// `FBIOPUT_CON2FBMAP`, `include/uapi/linux/fb.h`: an old request number
+/// of its own, not one `_IOW` makes.
+const FBIOPUT_CON2FBMAP: libc::Ioctl = 0x4610;
+
+/// `ioctl(FBIOPUT_CON2FBMAP)`: a virtual console drawn on a framebuffer,
+/// asked of a framebuffer device.
+pub(crate) fn ioctl_fbioput_con2fbmap(
+    device: BorrowedFd<'_>,
+    map: &ConsoleMap,
+) -> Result<(), Errno> {
+    // SAFETY: SC-2; SC-4 -- the kernel's structure, declared above and held
+    // to its size by `fs`'s tests, borrowed for the call, which reads it
+    // and writes nothing; SC-7 -- `FBIOPUT_CON2FBMAP` is defined with a
+    // pointer to `struct fb_con2fbmap`, which it is handed.
+    checked(unsafe {
+        libc::ioctl(
+            device.as_raw_fd(),
+            FBIOPUT_CON2FBMAP,
+            std::ptr::from_ref(map),
+        )
+    })
+    .map(drop)
+}
+
 /// The `ioctl` requests defined with a pointer to an `int` the kernel
 /// writes, the only ones [`ioctl_int`] makes (SC-7).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

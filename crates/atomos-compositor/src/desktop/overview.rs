@@ -259,6 +259,7 @@ impl Desktop {
     /// last frame starts at it.
     pub fn set_frame_time(&mut self, at_us: i64) {
         self.management.frame_us = at_us;
+        self.set_handover_time(at_us);
         let overview = &mut self.management.overview;
         if overview.starting {
             overview.starting = false;

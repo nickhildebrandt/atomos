@@ -42,6 +42,17 @@ fn uki_of(
     virtual_machine: bool,
     world: &str,
 ) -> Result<Vec<u8>, deliver::Error> {
+    uki_seen(image, squashfs, (virtual_machine, false), world)
+}
+
+/// The same, for a machine with a screen a session draws on where `screen`
+/// says so.
+fn uki_seen(
+    image: &Rootfs,
+    squashfs: &[u8],
+    (virtual_machine, screen): (bool, bool),
+    world: &str,
+) -> Result<Vec<u8>, deliver::Error> {
     let named = held(squashfs).verity.cmdline();
     let ingredients = deliver::ingredients(image, &kernel(), &common::init(), true)?;
     deliver::bootable(
@@ -49,7 +60,11 @@ fn uki_of(
         &kernel(),
         &common::init(),
         Some(b"a rescue shell"),
-        (virtual_machine, named.as_str()),
+        deliver::Booted {
+            virtual_machine,
+            screen,
+            verity: named.as_str(),
+        },
         deliver::Testable {
             claims: "the claims\n",
             networks: "the networks\n",
@@ -256,6 +271,38 @@ fn a_test_image_is_the_shipped_image_with_a_serial_line() {
                 .expect("a test image")
         ),
         tested
+    );
+}
+
+#[test]
+fn a_machine_with_a_screen_keeps_the_firmware_s_logo_by_its_command_line() {
+    // Decision 0269: a desktop's line maps no virtual console to a
+    // framebuffer, so that the firmware's logo stays on the screen until the
+    // compositor takes it; a machine with no session on a screen keeps its
+    // consoles, as a rack's or a router's must for its operator.
+    let image = bootable(CAPABLE);
+    let words = |screen: bool| {
+        let uki = uki_seen(&image, b"x", (false, screen), "the world\n").expect("an image");
+        let line = String::from_utf8(
+            carried(&uki, Section::Cmdline)
+                .expect("a command line")
+                .to_vec(),
+        )
+        .expect("text");
+        line.split(' ').map(str::to_owned).collect::<Vec<_>>()
+    };
+    let (seen, unseen) = (words(true), words(false));
+    for word in atomos_config::expectations::SCREEN_COMMAND_LINE {
+        assert!(seen.iter().any(|said| said == word), "{word}: {seen:?}");
+        assert!(
+            !unseen.iter().any(|said| said == word),
+            "{word}: {unseen:?}"
+        );
+    }
+    assert_eq!(
+        seen.len(),
+        unseen.len() + atomos_config::expectations::SCREEN_COMMAND_LINE.len(),
+        "nothing else differs"
     );
 }
 
@@ -1615,7 +1662,11 @@ fn a_machine_that_takes_no_microcode_has_none_in_its_initrd_and_needs_none() {
         &kernel(),
         &common::init(),
         None,
-        (true, named.as_str()),
+        deliver::Booted {
+            virtual_machine: true,
+            screen: false,
+            verity: named.as_str(),
+        },
         deliver::Testable {
             claims: "",
             networks: "",
@@ -1713,7 +1764,11 @@ fn a_dynamic_init_takes_its_loader_and_its_libraries_out_of_the_image() {
         &kernel(),
         &program,
         Some(b"a rescue shell".as_slice()),
-        (false, verity.as_str()),
+        deliver::Booted {
+            virtual_machine: false,
+            screen: false,
+            verity: verity.as_str(),
+        },
         deliver::Testable {
             claims: "",
             networks: "",
@@ -2260,7 +2315,11 @@ fn uki_around(image: &Rootfs, init: &[u8], rescued: bool) -> Result<Vec<u8>, del
         &kernel(),
         init,
         rescued.then_some(b"a rescue shell".as_slice()),
-        (true, named.as_str()),
+        deliver::Booted {
+            virtual_machine: true,
+            screen: false,
+            verity: named.as_str(),
+        },
         deliver::Testable {
             claims: "the claims\n",
             networks: "the networks\n",

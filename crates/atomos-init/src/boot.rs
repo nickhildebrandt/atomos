@@ -420,6 +420,34 @@ pub const DISK_DRIVERS: &str = "/modules/disks";
 /// ships (Q-184). The build's `deliver::TEST_LAYER`.
 pub const TEST_LAYER: &str = "/atomos/test";
 
+/// What `atomos-init` is asked, as a program of the started system rather
+/// than its first process, to put every console back on the screen
+/// (decision 0269): by the unit that a failure of a machine with a screen
+/// starts -- emergency and rescue mode, a desktop session that cannot
+/// start -- so that a failure never leaves the firmware's logo standing.
+pub const CONSOLES_ONTO_THE_SCREEN: &str = "consoles-onto-the-screen";
+
+/// Whether `atomos-init` runs as a program of the started system rather
+/// than as the machine's first process, being the `first` process of its
+/// PID namespace and given `arguments`: as any other process, and as the
+/// first given [`CONSOLES_ONTO_THE_SCREEN`] alone -- the unit that runs it
+/// does so in a PID namespace of its own, whose first process it is. The
+/// kernel hands the machine's init only words of the image's own line it
+/// does not know itself (decision 0102), which never hold that one.
+#[must_use]
+pub fn as_a_program(first: bool, arguments: &[std::ffi::OsString]) -> bool {
+    !first || matches!(arguments, [word] if *word == CONSOLES_ONTO_THE_SCREEN)
+}
+
+/// Where a machine with a screen carries `atomos-init` in its root, for
+/// [`CONSOLES_ONTO_THE_SCREEN`]: the initramfs it starts from lies out of
+/// reach once the root is entered.
+pub const IN_THE_ROOT: &str = "/usr/lib/atomos/atomos-init";
+
+/// The unit that runs [`IN_THE_ROOT`] [`CONSOLES_ONTO_THE_SCREEN`], as
+/// root, where a failure of a machine with a screen starts it.
+pub const CONSOLES_UNIT: &str = "atomos-consoles.service";
+
 /// The candidates for the real init, in the order they are tried.
 ///
 /// A list rather than one path because the name differs between distributions
@@ -433,6 +461,23 @@ pub const INIT_CANDIDATES: &[&str] = &[
 #[cfg(test)]
 mod tests {
     use super::{DEFAULT_UPPER_SHARE, Departure, Error, Options, UpperSize, read};
+
+    #[test]
+    fn it_runs_as_a_program_by_its_word_or_as_any_process_but_the_first() {
+        use std::ffi::OsString;
+        let word = || OsString::from(super::CONSOLES_ONTO_THE_SCREEN);
+        // The first process boots, whatever else the kernel handed it.
+        assert!(!super::as_a_program(true, &[]));
+        assert!(!super::as_a_program(true, &[OsString::from("splash")]));
+        assert!(!super::as_a_program(true, &[word(), word()]));
+        // Given its word alone, the first process of a unit's own PID
+        // namespace is the program.
+        assert!(super::as_a_program(true, &[word()]));
+        // Any other process is, whatever it is given: it refuses a wrong
+        // line rather than boot.
+        assert!(super::as_a_program(false, &[]));
+        assert!(super::as_a_program(false, &[word()]));
+    }
 
     /// The options of `line`, as an image's own line that the kernel was
     /// given as it is.

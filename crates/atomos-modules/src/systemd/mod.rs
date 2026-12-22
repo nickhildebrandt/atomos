@@ -205,6 +205,11 @@ pub struct Service {
     /// Units whose reload it follows (`ReloadPropagatedFrom=`): reloaded,
     /// by [`Service::reload`], each time one of them is, while it runs.
     pub reloaded_with: Vec<String>,
+    /// Units started when it fails for good (`OnFailure=`): once it is
+    /// `failed` -- a restart's start limit reached among the ways --, not
+    /// at each crash a restart answers, which a service that restarts
+    /// passes without the failed state (`RestartMode=direct`).
+    pub on_failure: Vec<String>,
     /// Paths whose filesystems it cannot run without: it starts once what is
     /// mounted there is, and not on the layer underneath. A state directory
     /// kept on a dataset is the case (Q-093).
@@ -978,6 +983,7 @@ impl Service {
             bound_to: Vec::new(),
             part_of: Vec::new(),
             reloaded_with: Vec::new(),
+            on_failure: Vec::new(),
             mounts: Vec::new(),
             conditions: Vec::new(),
             standard_error: Output::Journal,
@@ -1204,6 +1210,7 @@ fn what_it_is(out: &mut String, service: &Service) {
         ("After", &service.after),
         ("Before", &service.before),
         ("RequiresMountsFor", &service.mounts),
+        ("OnFailure", &service.on_failure),
     ] {
         if !units.is_empty() {
             let _ = writeln!(out, "{directive}={}", units.join(" "));
@@ -1312,6 +1319,12 @@ fn what_it_does(out: &mut String, service: &Service) {
     }
     commands(out, service);
     let _ = writeln!(out, "Restart={}", service.restart.directive());
+    // What fails for good alone starts [`Service::on_failure`]: a crash a
+    // restart answers passes no failed state (`RestartMode=direct`), and
+    // so starts none of them.
+    if !service.on_failure.is_empty() && !matches!(service.restart, Restart::Never) {
+        let _ = writeln!(out, "RestartMode=direct");
+    }
     let waits = match service.restart {
         Restart::Backing(backoff) => {
             let _ = writeln!(out, "RestartForceExitStatus={}", backoff.status);

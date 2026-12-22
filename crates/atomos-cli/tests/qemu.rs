@@ -77,8 +77,10 @@ use acceptance::building::{
     signed_as_built, signing_keys, started_from, wire,
 };
 use acceptance::desktop::{
-    SERVED_WITHIN, a_desktop_machine, an_alarm_opens_the_clocks, every_app_draws, its_hardware,
-    served, two_apps_arranged,
+    SERVED_WITHIN, a_desktop_machine, a_desktop_machine_showing,
+    a_session_that_cannot_start_gives_the_screen_to_the_consoles, an_alarm_opens_the_clocks,
+    every_app_draws, from_power_on, handed_over_from_the_firmware, its_hardware, served,
+    the_compositor_s_cost, two_apps_arranged,
 };
 use acceptance::kept::{
     KEPT_CLAIMS, agent_and_sshd_after, host_keys_at, kept_in_its_project, machine_id, said_times,
@@ -444,6 +446,58 @@ fn a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws() {
         its_hardware(&at, Network::User { forwards: vec![] }),
         &at,
     );
+}
+
+#[test]
+fn a_desktop_machine_keeps_the_firmware_s_logo_until_its_session_fades_in_through_it() {
+    // Decision 0269, from power-on, on QEMU's standard VGA: the firmware's
+    // logo stays on the screen through the kernel -- no virtual console
+    // takes it, the claim `desktop:screen/console` says so on the machine
+    // -- until the compositor takes the screen with the same picture, its
+    // handover frame, and reveals the session through it; no picture
+    // between is black but at the mode set, which this card clears. The
+    // screen is read as fast as QEMU answers, and the times and the
+    // compositor's cost are said for measurement 0187. Then the session is
+    // made to fail for good, and the consoles take the screen: no failure
+    // leaves the logo standing.
+    let at = workspace("built-desktop-handover");
+    let (mut machine, port, key) = a_desktop_machine(&at);
+    let watched = from_power_on(&machine, std::time::Instant::now(), &at);
+    handed_over_from_the_firmware(&watched, Display::Vga);
+    the_screen_s_console_claimed(&machine);
+    the_compositor_s_cost(&watched, port, &key);
+    a_session_that_cannot_start_gives_the_screen_to_the_consoles(&machine, port, &key);
+    machine
+        .power_off(Timeout::Boot.duration())
+        .unwrap_or_else(|why| panic!("{why}"));
+}
+
+#[test]
+fn on_a_gpu_that_keeps_its_buffer_the_handover_shows_no_black_picture_at_all() {
+    // The same from power-on on a virtio GPU (`virtio-vga`), whose mode
+    // set scans out the compositor's own buffer and clears nothing: not one
+    // picture between the firmware's logo and the session is black. The
+    // laptop's i915, a real GPU's mode set, is stage 3's (decision 0269).
+    let at = workspace("built-desktop-virtio-handover");
+    let (mut machine, port, key) = a_desktop_machine_showing(&at, Display::VirtioVga);
+    let watched = from_power_on(&machine, std::time::Instant::now(), &at);
+    handed_over_from_the_firmware(&watched, Display::VirtioVga);
+    the_screen_s_console_claimed(&machine);
+    the_compositor_s_cost(&watched, port, &key);
+    machine
+        .power_off(Timeout::Boot.duration())
+        .unwrap_or_else(|why| panic!("{why}"));
+}
+
+/// That `machine` claimed no virtual console on its screen
+/// (`desktop:screen/console`), read from its claims' summary.
+fn the_screen_s_console_claimed(machine: &Machine) {
+    let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
+    let console = reported(&said)
+        .into_iter()
+        .find(|line| line.starts_with("TESTD ok desktop:screen/console"))
+        .unwrap_or_else(|| panic!("the screen's console was not claimed:\n{}", tail(&said)));
+    println!("{console}");
 }
 
 // --- a kiosk ------------------------------------------------------------------

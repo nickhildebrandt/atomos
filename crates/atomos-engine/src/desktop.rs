@@ -26,7 +26,9 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use atomos_config::schema::Config;
-use atomos_config::schema::desktop::{APPS, App, INTERNAL_PROGRAMS, SCHEMAS};
+use atomos_config::schema::desktop::{
+    APPS, App, CONSOLES_PROGRAM, CONSOLES_UNIT, INTERNAL_PROGRAMS, SCHEMAS,
+};
 use atomos_modulekit::rootfs::Rootfs;
 
 use crate::build::Error;
@@ -223,6 +225,59 @@ pub(crate) fn written(
     Ok(())
 }
 
+/// The units systemd's emergency and rescue modes run their shell in:
+/// `atomos_init::slot::RESCUE_UNITS`, held equal to it by the test.
+const RESCUE_UNITS: [&str; 2] = ["emergency.service", "rescue.service"];
+
+/// The name the consoles' drop-in is laid over each of [`RESCUE_UNITS`]
+/// under.
+const CONSOLES_DROP_IN: &str = "atomos-consoles.conf";
+
+/// What puts every console back on the screen, for a machine with a desktop
+/// session, whose kernel line keeps them off it until the compositor shows
+/// the session (decision 0269): `atomos-init`, the program that does it at
+/// a failed boot, in the root at [`CONSOLES_PROGRAM`], root's alone to run
+/// and held to the image's libraries first (decision 0039); the unit that
+/// runs it, [`CONSOLES_UNIT`]; and over emergency and rescue mode a drop-in
+/// that starts the unit before their shell, so that the shell's prompt and
+/// every word before it are read on the screen. The desktop's session
+/// starts the unit where it fails for good (the `desktop` module). Nothing
+/// for a machine without one.
+///
+/// # Errors
+///
+/// [`Error::Deliver`] where the image cannot run `init`;
+/// [`Error::DesktopLaid`] where a place is held by something else.
+pub(crate) fn consoles_written(
+    config: &Config,
+    rootfs: &mut Rootfs,
+    init: &[u8],
+) -> Result<(), Error> {
+    if config.desktop.is_none() {
+        return Ok(());
+    }
+    crate::deliver::loadable(rootfs, init, "atomos-init")?;
+    let laid = |error| Error::DesktopLaid(Box::new(error));
+    rootfs.write(CONSOLES_PROGRAM, init, 0o700).map_err(laid)?;
+    rootfs
+        .write(
+            &format!("{}/{CONSOLES_UNIT}", crate::build::UNITS),
+            crate::build::consoles_unit().as_bytes(),
+            0o644,
+        )
+        .map_err(laid)?;
+    for unit in RESCUE_UNITS {
+        rootfs
+            .write(
+                &format!("{}/{unit}.d/{CONSOLES_DROP_IN}", crate::build::UNITS),
+                crate::build::consoles_drop_in().as_bytes(),
+                0o644,
+            )
+            .map_err(laid)?;
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     //! The desktop, read as the release step lays it out, and laid into the
@@ -233,7 +288,10 @@ mod tests {
     use atomos_config::schema::desktop::{ALARMS, APPS, COMPOSITOR, SCHEMAS, WAKE};
     use atomos_modulekit::rootfs::Rootfs;
 
-    use super::{Desktop, Placed, Unread, needed, placed, written};
+    use super::{
+        CONSOLES_DROP_IN, Desktop, Placed, RESCUE_UNITS, Unread, consoles_written, needed, placed,
+        written,
+    };
     use crate::build::Error;
 
     /// A person, and a desktop session for her.
@@ -451,6 +509,157 @@ mod tests {
             refused.to_string().contains("the atomos Desktop"),
             "{}",
             atomos_error::said(&refused)
+        );
+    }
+    #[test]
+    fn a_desktop_session_s_image_puts_the_consoles_back_on_the_screen_where_it_fails() {
+        use atomos_config::schema::desktop::{CONSOLES_PROGRAM, CONSOLES_UNIT, CONSOLES_WORD};
+        // The build's names are the program's own.
+        assert_eq!(CONSOLES_PROGRAM, atomos_init::boot::IN_THE_ROOT);
+        assert_eq!(CONSOLES_WORD, atomos_init::boot::CONSOLES_ONTO_THE_SCREEN);
+        assert_eq!(CONSOLES_UNIT, atomos_init::boot::CONSOLES_UNIT);
+        assert_eq!(RESCUE_UNITS, atomos_init::slot::RESCUE_UNITS);
+        let init = program();
+        let config =
+            atomos_config::recommended::alone("gw.atomos.yaml", "gw", DESKTOP).expect("assembles");
+        let mut rootfs = Rootfs::new();
+        consoles_written(&config, &mut rootfs, &init).expect("written");
+        // atomos-init in the root, root's alone to run.
+        let entry = rootfs
+            .entries()
+            .get(&CONSOLES_PROGRAM[1..])
+            .cloned()
+            .expect("laid");
+        assert_eq!(entry.mode, 0o700);
+        assert_eq!(rootfs.read(CONSOLES_PROGRAM), Some(init.as_slice()));
+        // Its unit: the program's one word, once, as root with no
+        // capability, and started where the boot's own units failed.
+        let text =
+            |path: &str| String::from_utf8(rootfs.read(path).expect(path).to_vec()).expect("text");
+        let unit = text(&format!("/etc/systemd/system/{CONSOLES_UNIT}"));
+        for line in [
+            "ExecStart=/usr/lib/atomos/atomos-init consoles-onto-the-screen",
+            "Type=oneshot",
+            "DefaultDependencies=no",
+            "StandardError=journal+console",
+            "CapabilityBoundingSet=",
+            "NoNewPrivileges=yes",
+            "DevicePolicy=closed",
+            "DeviceAllow=/dev/fb0 w",
+            "PrivateNetwork=yes",
+            "ProtectSystem=strict",
+            "PrivatePIDs=yes",
+            "ProcSubset=pid",
+        ] {
+            assert!(
+                unit.lines().any(|written| written == line),
+                "{line} in {unit}"
+            );
+        }
+        assert!(!unit.contains("User="), "{unit}");
+        // A unit of root's the shipping audit passes: in a PID namespace of
+        // its own, and of /proc the processes alone.
+        crate::audit::fit_to_ship(&rootfs).unwrap_or_else(|why| panic!("{why}"));
+        // Emergency and rescue mode each start it before their shell.
+        for rescue in RESCUE_UNITS {
+            let drop_in = text(&format!(
+                "/etc/systemd/system/{rescue}.d/{CONSOLES_DROP_IN}"
+            ));
+            assert_eq!(drop_in, crate::build::consoles_drop_in());
+            assert!(
+                drop_in
+                    .ends_with("\nWants=atomos-consoles.service\nAfter=atomos-consoles.service\n"),
+                "{drop_in}"
+            );
+        }
+        assert_eq!(
+            rootfs
+                .entries()
+                .values()
+                .filter(|entry| entry.mode == 0o644)
+                .count(),
+            3
+        );
+
+        // A machine without a desktop session carries none of it.
+        let bare =
+            atomos_config::recommended::alone("gw.atomos.yaml", "gw", "").expect("assembles");
+        let mut rootfs = Rootfs::new();
+        consoles_written(&bare, &mut rootfs, &init).expect("nothing");
+        assert!(rootfs.entries().is_empty());
+        // An init the image cannot run is refused before the machine starts.
+        let refused =
+            consoles_written(&config, &mut Rootfs::new(), b"no program").expect_err("unrunnable");
+        assert!(matches!(refused, Error::Deliver(_)), "{refused:?}");
+        // Each place held by something else is said.
+        for held in [
+            CONSOLES_PROGRAM.to_owned(),
+            format!("/etc/systemd/system/{CONSOLES_UNIT}"),
+            format!("/etc/systemd/system/emergency.service.d/{CONSOLES_DROP_IN}"),
+        ] {
+            let mut rootfs = Rootfs::new();
+            rootfs
+                .directory(&held, 0o755, atomos_modulekit::rootfs::Owner::ROOT)
+                .expect("a directory");
+            let refused = consoles_written(&config, &mut rootfs, &init).expect_err("occupied");
+            assert!(
+                matches!(refused, Error::DesktopLaid(_)),
+                "{held}: {refused:?}"
+            );
+        }
+    }
+    #[test]
+    #[ignore = "an oracle: needs systemd-analyze, and the mechanism stage runs it"]
+    fn systemd_verifies_what_is_laid_over_the_rescue_modes_for_the_consoles() {
+        use atomos_config::schema::desktop::CONSOLES_UNIT;
+        // The unit, and the drop-in over the units Debian's systemd ships:
+        // every word of them read.
+        let verified = |unit: &str| {
+            let temporary = tempfile::tempdir().expect("a directory");
+            let directory = temporary.path();
+            let mut paths = vec![directory.join(CONSOLES_UNIT)];
+            std::fs::write(&paths[0], unit).expect("written");
+            for name in RESCUE_UNITS {
+                let path = directory.join(name);
+                std::fs::copy(Path::new("/usr/lib/systemd/system").join(name), &path)
+                    .expect("Debian's unit");
+                let drop_ins = directory.join(format!("{name}.d"));
+                std::fs::create_dir_all(&drop_ins).expect("made");
+                std::fs::write(
+                    drop_ins.join(CONSOLES_DROP_IN),
+                    crate::build::consoles_drop_in(),
+                )
+                .expect("written");
+                paths.push(path);
+            }
+            let argv = atomos_testkit::systemd::verify(&paths);
+            let out = std::process::Command::new(&argv[0])
+                .args(&argv[1..])
+                .output()
+                .expect("systemd-analyze runs");
+            format!(
+                "{}{}",
+                String::from_utf8_lossy(&out.stdout),
+                String::from_utf8_lossy(&out.stderr)
+            )
+            .lines()
+            .filter(|line| {
+                ["ignoring", "bad unit file setting", "fatal error"]
+                    .iter()
+                    .any(|said| line.contains(said))
+            })
+            .map(str::to_owned)
+            .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            verified(&crate::build::consoles_unit()),
+            Vec::<String>::new()
+        );
+        // A word systemd does not know is said: the unit is read.
+        let said = verified(&crate::build::consoles_unit().replace("DevicePolicy", "DevicePolcy"));
+        assert!(
+            said.iter().any(|line| line.contains("DevicePolcy")),
+            "{said:?}"
         );
     }
 }

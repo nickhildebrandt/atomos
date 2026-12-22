@@ -64,6 +64,92 @@ fn a_page_opens_in_chromium_unless_the_project_lays_its_own_defaults() {
 }
 
 #[test]
+fn a_desktop_machine_claims_no_console_on_its_screen_by_the_kernel_s_own_word() {
+    // Decision 0269: no virtual console's driver is the framebuffer
+    // console's, read where the kernel says it, and only another boot
+    // changes it.
+    let claim = claims(&a_desktop_with(""))
+        .into_iter()
+        .find(|expectation| expectation.id == "desktop:screen/console")
+        .unwrap_or_else(|| panic!("no claim of the screen's console"));
+    let Check::CommandSucceeds { argv } = &claim.check else {
+        panic!("a command: {:?}", claim.check);
+    };
+    assert_eq!(argv[..2], ["sh", "-c"]);
+    assert_eq!(argv[3], "sh", "no root: the machine's own tree");
+    assert!(argv[2].contains("/sys/class/vtconsole/vtcon*"), "{argv:?}");
+    assert!(argv[2].contains("1:*'frame buffer'*"), "{argv:?}");
+    assert!(
+        matches!(claim.breaker, Breaker::Unbreakable(..)),
+        "{:?}",
+        claim.breaker
+    );
+    assert_eq!(
+        atomos_config::expectations::SCREEN_COMMAND_LINE,
+        ["fbcon=map:9"]
+    );
+}
+
+#[test]
+#[ignore = "an oracle: needs sh, and the mechanism stage runs it"]
+fn the_console_claim_fails_only_where_the_framebuffer_console_draws_a_console() {
+    // Asked of a tree of the test's own, laid out as the kernel's
+    // `/sys/class/vtconsole`: held with the dummy console alone, as
+    // `fbcon=map:9` leaves it (measurement 0187), and with the
+    // framebuffer console registered but bound to none; failed, naming
+    // it, once it is bound; and not answered where there is no tree.
+    let claim = claims(&a_desktop_with(""))
+        .into_iter()
+        .find(|expectation| expectation.id == "desktop:screen/console")
+        .unwrap_or_else(|| panic!("no claim of the screen's console"));
+    let Check::CommandSucceeds { argv } = &claim.check else {
+        panic!("a command: {:?}", claim.check);
+    };
+    let directory = tempfile::Builder::new()
+        .prefix("atomos-vtconsole-")
+        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+        .expect("a directory of the test's own");
+    let root = directory.path();
+    let asked = || {
+        let out = std::process::Command::new(&argv[0])
+            .args(&argv[1..4])
+            .arg(root)
+            .output()
+            .expect("sh runs");
+        (
+            out.status.code(),
+            String::from_utf8_lossy(&out.stdout).into_owned(),
+        )
+    };
+    assert_eq!(asked().0, Some(2), "no tree, no answer");
+    let console = |number: u32, name: &str, bound: &str| {
+        let at = root.join(format!("sys/class/vtconsole/vtcon{number}"));
+        std::fs::create_dir_all(&at).expect("a directory");
+        std::fs::write(at.join("name"), format!("{name}\n")).expect("written");
+        std::fs::write(at.join("bind"), format!("{bound}\n")).expect("written");
+    };
+    console(0, "(S) dummy device", "1");
+    assert_eq!(asked(), (Some(0), String::new()), "the dummy console alone");
+    console(1, "(M) frame buffer device", "0");
+    assert_eq!(
+        asked(),
+        (Some(0), String::new()),
+        "registered, bound to none"
+    );
+    console(0, "(S) dummy device", "0");
+    console(1, "(M) frame buffer device", "1");
+    let (code, said) = asked();
+    assert_eq!(code, Some(1), "{said}");
+    assert!(
+        said.ends_with(
+            "/sys/class/vtconsole/vtcon1: (M) frame buffer device draws the virtual consoles on \
+             the screen\n"
+        ),
+        "{said}"
+    );
+}
+
+#[test]
 fn a_machine_without_a_desktop_session_claims_neither() {
     assert!(
         !claims("")

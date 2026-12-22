@@ -241,8 +241,9 @@ atomos-graphics = { path = "../crates/atomos-graphics" }
 # A client's shared-memory buffer, checked against its pool before the
 # compositor reads it (`check_shm_buffer`).
 atomos-wayland = { path = "../crates/atomos-wayland" }
-# The machine's keyboard layout and the theme's pointer image, as the
-# compositor reads them (`read_keyboard_layout`, `read_cursor`).
+# The machine's keyboard layout, the theme's pointer image and the
+# firmware's logo, as the compositor reads them (`read_keyboard_layout`,
+# `read_cursor`, `decode_firmware_logo`).
 atomos-compositor = { path = "../crates/atomos-compositor" }
 # A document's modelines and EditorConfig files, and the Text Editor's
 # session file, and the places a person names (`scan_modeline`,
@@ -794,6 +795,10 @@ path = "targets/read_keyboard_layout.rs"
 [[bin]]
 name = "read_cursor"
 path = "targets/read_cursor.rs"
+
+[[bin]]
+name = "decode_firmware_logo"
+path = "targets/decode_firmware_logo.rs"
 
 [[bin]]
 name = "read_modinfo"

@@ -86,7 +86,8 @@
 
 use atomos_config::error::Location;
 use atomos_config::schema::desktop::{
-    ALARMS, ALARMS_BUS_NAME, ALARMS_UNIT, APPS, BROWSER, CLOCKS, COMPOSITOR, SCHEMAS, WAKE,
+    ALARMS, ALARMS_BUS_NAME, ALARMS_UNIT, APPS, BROWSER, CLOCKS, COMPOSITOR, CONSOLES_UNIT,
+    SCHEMAS, WAKE,
 };
 use atomos_config::schema::{Config, at};
 use atomos_modulekit::build::Build;
@@ -598,6 +599,11 @@ fn unit(person: &str) -> Service {
     service.kind = Kind::Simple;
     service.user = User::Fixed(person.to_owned());
     service.restart = Restart::Always;
+    // A session that cannot start -- its restarts past systemd's start
+    // limit -- leaves no picture of its own: the consoles are put back on
+    // the screen, with systemd's word of the failure on them, rather than
+    // the firmware's logo left standing (decision 0269).
+    service.on_failure = vec![CONSOLES_UNIT.to_owned()];
     service.session = Some(Session {
         pam: PAM.to_owned(),
         console: CONSOLE,

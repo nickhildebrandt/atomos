@@ -2739,9 +2739,10 @@ check_hardening() {
     # The unit module is a directory: its mod.rs holds the baseline, and each
     # file of it writes units.
     local writer="crates/atomos-modules/src/systemd/mod.rs" writers="crates/atomos-modules/src/systemd/"
-    # The others: the keyring's units and the updater's, which the build
-    # writes -- the updater's in a file of their own -- because each is
-    # root's and the unit module offers no root service (§12);
+    # The others: the keyring's units, the consoles' unit of a machine with a
+    # screen (decision 0269) and the updater's, which the build writes -- the
+    # updater's in a file of their own -- because each is root's and the
+    # unit module offers no root service (§12);
     # the test daemon's, in a test image's own layer, which the baseline would
     # stop from answering what it is asked; and the claims' breakers, which
     # lay a drop-in over a unit on a machine under test for a moment and take
@@ -10492,6 +10493,9 @@ oracle_groups() {
         # the line, asked as the claim asks it, of a line of the test's own
         # (decision 0102).
         "atomos-config:tr:the_command_line_claim_fails"
+        # That no virtual console is drawn on the screen, asked as the claim
+        # asks it, of a vtconsole tree of the test's own (decision 0269).
+        "atomos-config:sh:the_console_claim_fails_only_where"
         # The package tooling an image carries, asked as the claim asks it, of
         # a tree of the test's own, and broken and mended as its breaker does.
         "atomos-config:grep sed:the_tooling_claim_holds"

@@ -200,6 +200,12 @@ fn a_desktop_session_opens_at_boot_for_its_person_with_the_compositor_under_the_
         "RuntimeDirectory=atomos-desktop\n",
         "RuntimeDirectoryMode=0700\n",
         "Restart=always\n",
+        // A session that cannot start puts the consoles back on the screen
+        // rather than leave the firmware's logo standing (decision 0269).
+        "OnFailure=atomos-consoles.service\n",
+        // ... once it failed for good: a crash its restart answers passes
+        // no failed state, and starts nothing.
+        "RestartMode=direct\n",
         "Environment=XDG_SESSION_CLASS=user\n",
         "Environment=XDG_SESSION_DESKTOP=atomos\n",
         "Environment=XDG_SESSION_TYPE=wayland\n",

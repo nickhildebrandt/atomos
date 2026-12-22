@@ -45,15 +45,53 @@ What is built and what still waits is said at the end, plainly.
 - **The session**: a system unit per person, `atomos-desktop@<account>`,
   with `User=` and `PAMName=`, which opens the logind session -- class,
   seat, the devices the compositor takes -- and runs the person's
-  compositor under the unit baseline. Its start ends the greeter
-  (`Conflicts=`, ordered `After=` both ways so that the greeter's
-  compositor has released the screen first); its end starts the greeter
-  again (`OnSuccess=`, `OnFailure=`).
+  compositor under the unit baseline. It starts while the greeter still
+  holds the screen, and the greeter ends only once the person's session
+  is in front; at log out the greeter starts before the session ends
+  ([the handover](#the-handover), decision 0269).
 - **The lock screen**: a role the person's compositor starts on a
   pre-connected socket (desktop-quality SE-17), which takes the lock by
   `ext-session-lock-v1` and asks the same daemon whether its own person's
   password is right. Only the lock role unlocks, and only after the daemon
   said yes (SE-24).
+
+## The handover
+
+The screen changes hands between the greeter's compositor and a person's
+without a black frame (decision 0269). Every compositor takes the screen
+with the **handover frame** -- black, with the firmware's logo where the
+firmware drew it -- and reveals its content through it once a client
+draws, or from its first frame where it starts no client of its own to
+wait for; it conceals its content behind the same frame before it gives the
+screen up. Both sides draw the same picture, so the switch itself changes
+no pixel.
+
+The order is one protocol for logging in, logging out and switching
+person:
+
+1. **The next holder opens the screen first.** Its session starts away
+   from the front and its compositor takes the DRM device through logind.
+   The device must never be closed by its last holder in between: the
+   kernel then restores its own black framebuffer.
+2. **The current holder conceals**: the greeter on the login daemon's
+   yes, while the person's session starts; a person's compositor on log
+   out, or after locking when switching person.
+3. **logind switches** the session in front, at the login daemon's
+   request.
+4. **The next holder reveals**: its first frame is the handover frame,
+   then its content fades in.
+5. **The former holder ends**: the greeter after a login, the person's
+   session after a log out; a person's session stays, locked, when
+   switching.
+
+Not `Conflicts=` with the greeter ended first: that closes the device
+before the next holder opens it.
+
+Step 4 for a session that was in front before -- switching back to a
+person -- waits for the wiring: until every switch runs through these
+steps, a compositor cannot know the handover frame is on the screen when
+it comes to the front (a key switches without a concealing), and shows
+its content at once rather than a frame of black first.
 
 ## The daemon's interface
 
@@ -250,7 +288,10 @@ Waiting, each its own block:
 3. **The compositor's greeter mode**: no public listener, one supervised
    greeter client, the compositor ending when the greeter ends; and in both
    modes the compositor connecting to the daemon and handing the
-   connection to the greeter or the lock role.
+   connection to the greeter or the lock role. The handover frame each
+   compositor takes and gives the screen up through is built (decision
+   0269, M22.166); the order of [the handover](#the-handover) is the
+   wiring's.
 4. **The lock screen's client** (M22.11): GTK 4 cannot hold an
    `ext_session_lock_surface` on Debian 13 (gtk4-layer-shell's session lock
    arrives in 1.1, trixie has 1.0.4); the lock role's toplevel is placed by

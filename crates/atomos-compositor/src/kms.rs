@@ -141,6 +141,33 @@ impl Kms {
         })
     }
 
+    /// `desktop` drawn on the GPU into the next buffer, and a framebuffer
+    /// made of it.
+    fn draw(&mut self, desktop: &mut Desktop) -> Result<Scanout, session::Error> {
+        desktop.upload(&mut self.renderer);
+        let size = self.target.size();
+        let mut frame = self.target.frame(&mut self.renderer)?;
+        paint(desktop, &mut frame, size);
+        frame.finish()?;
+        let buffer = self.target.present()?;
+        let framebuffer = self.framebuffer(&buffer)?;
+        Ok(Scanout {
+            _buffer: buffer,
+            framebuffer,
+        })
+    }
+
+    /// `scanout` queued for the next vertical blank: when it is shown, its
+    /// flip event says.
+    fn flip(&mut self, scanout: Scanout) -> Result<Option<i64>, session::Error> {
+        if let Err(source) = drm::page_flip(&self.card, self.crtc, scanout.framebuffer) {
+            let _freed = drm::remove_framebuffer(&self.card, scanout.framebuffer);
+            return Err(refusal("flip a page", source));
+        }
+        self.flipping = Some(scanout);
+        Ok(None)
+    }
+
     /// `scanout` is on the screen now: the one before it is freed.
     fn retire(&mut self, scanout: Option<Scanout>) {
         if let Some(old) = std::mem::replace(&mut self.shown, scanout) {
@@ -168,44 +195,36 @@ impl Screen for Kms {
 
     /// Draws `desktop` and queues it for the next vertical blank, whose
     /// flip event says when it was shown. The first frame sets the mode,
-    /// and is shown from then on.
+    /// and is drawn again at once and flipped to: setting a mode may take
+    /// what the frame drew from under it -- QEMU's standard VGA clears the
+    /// first screen of its video memory whenever `bochs-drm` enables the
+    /// display (`hw/display/vga.c`, `VBE_DISPI_INDEX_ENABLE` without
+    /// `VBE_DISPI_NOCLEARMEM`), which is black on the screen until the next
+    /// frame (measurement 0187) -- and the frame after it is whole. What is
+    /// black until its flip is the kernel's to end.
     fn render(
         &mut self,
         desktop: &mut Desktop,
         _interval_us: i64,
     ) -> Result<Option<i64>, session::Error> {
-        desktop.upload(&mut self.renderer);
-        let size = self.target.size();
-        let mut frame = self.target.frame(&mut self.renderer)?;
-        paint(desktop, &mut frame, size);
-        frame.finish()?;
-        let buffer = self.target.present()?;
-        let framebuffer = self.framebuffer(&buffer)?;
-        let scanout = Scanout {
-            _buffer: buffer,
-            framebuffer,
-        };
-        if self.set {
-            if let Err(source) = drm::page_flip(&self.card, self.crtc, framebuffer) {
-                let _freed = drm::remove_framebuffer(&self.card, framebuffer);
-                return Err(refusal("flip a page", source));
+        let scanout = self.draw(desktop)?;
+        if !self.set {
+            if let Err(source) = drm::set_crtc(
+                &self.card,
+                self.crtc,
+                scanout.framebuffer,
+                &[self.connector],
+                &self.mode,
+            ) {
+                let _freed = drm::remove_framebuffer(&self.card, scanout.framebuffer);
+                return Err(refusal("set the mode", source));
             }
-            self.flipping = Some(scanout);
-            return Ok(None);
+            self.set = true;
+            self.retire(Some(scanout));
+            let again = self.draw(desktop)?;
+            return self.flip(again);
         }
-        if let Err(source) = drm::set_crtc(
-            &self.card,
-            self.crtc,
-            framebuffer,
-            &[self.connector],
-            &self.mode,
-        ) {
-            let _freed = drm::remove_framebuffer(&self.card, framebuffer);
-            return Err(refusal("set the mode", source));
-        }
-        self.set = true;
-        self.retire(Some(scanout));
-        Ok(Some(crate::time::now_us()?))
+        self.flip(scanout)
     }
 
     fn is_busy(&self) -> bool {

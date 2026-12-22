@@ -15,6 +15,7 @@ session  required  pam_systemd.so
 # Changes here are replaced on the next build; change the configuration instead.
 [Unit]
 Description=The atomos Desktop, ada's session
+OnFailure=atomos-consoles.service
 Conflicts=getty@tty1.service
 After=getty@tty1.service systemd-user-sessions.service
 
@@ -22,6 +23,7 @@ After=getty@tty1.service systemd-user-sessions.service
 Type=simple
 ExecStart=/usr/bin/env XDG_RUNTIME_DIR=/run/atomos-desktop /usr/lib/atomos/atomos-compositor
 Restart=always
+RestartMode=direct
 User=ada
 Group=ada
 PAMName=atomos-desktop

@@ -937,7 +937,11 @@ fn bootable(
             .rescue
             .as_ref()
             .map(|shell| shell.program.as_slice()),
-        (config.target.value == Target::Vm, &named),
+        deliver::Booted {
+            virtual_machine: config.target.value == Target::Vm,
+            screen: config.desktop.is_some(),
+            verity: &named,
+        },
         deliver::Testable {
             claims: &claims,
             networks: &networks,
@@ -1239,6 +1243,7 @@ fn fit_out(
     crate::ingress::written(config, rootfs, delivery.ingress)?;
     crate::manual::written(config, rootfs, delivery.manual)?;
     crate::desktop::written(config, rootfs, delivery.desktop)?;
+    crate::desktop::consoles_written(config, rootfs, delivery.init)?;
     match (delivery.vault, at.vault) {
         (Some(vaulted), Some(stage)) => progress::stage(delivery.progress, stage, || {
             fit_the_vault(config, rootfs, vaulted)
@@ -1614,6 +1619,72 @@ fn unchecked(plan: &plan::Plan, report: &run::Report, upstream: &Asked) -> Optio
              packages are as of the build that kept the step; `--fresh` installs today's",
         )
     })
+}
+
+/// The unit that puts every console back on the screen: once, as root --
+/// the framebuffer's device is root's and the video group's -- and nothing
+/// else a root process could do, for the call asks no capability. Without
+/// the default dependencies, so that emergency mode, which runs where the
+/// boot's own units failed, starts it all the same.
+pub(crate) fn consoles_unit() -> String {
+    use atomos_config::schema::desktop::{CONSOLES_PROGRAM, CONSOLES_WORD};
+    format!(
+        "[Unit]\n\
+         Description=Put every console back on the screen\n\
+         # Started by a failure of a machine whose kernel line keeps the consoles\n\
+         # off the screen (decision 0269): emergency and rescue mode, and the\n\
+         # desktop's session once it failed for good.\n\
+         DefaultDependencies=no\n\
+         \n\
+         [Service]\n\
+         Type=oneshot\n\
+         ExecStart={CONSOLES_PROGRAM} {CONSOLES_WORD}\n\
+         StandardError=journal+console\n\
+         UMask=0077\n\
+         LimitCORE=0\n\
+         DevicePolicy=closed\n\
+         DeviceAllow=/dev/fb0 w\n\
+         ProtectSystem=strict\n\
+         ProtectHome=yes\n\
+         PrivateTmp=yes\n\
+         PrivateNetwork=yes\n\
+         IPAddressDeny=any\n\
+         # The first process of a PID namespace of its own, and of /proc the\n\
+         # processes alone: it reads nothing of another's (section 12b).\n\
+         PrivatePIDs=yes\n\
+         ProcSubset=pid\n\
+         ProtectKernelTunables=yes\n\
+         ProtectKernelModules=yes\n\
+         ProtectKernelLogs=yes\n\
+         ProtectControlGroups=yes\n\
+         ProtectClock=yes\n\
+         ProtectHostname=yes\n\
+         RestrictAddressFamilies=AF_UNIX\n\
+         RestrictNamespaces=yes\n\
+         RestrictRealtime=yes\n\
+         RestrictSUIDSGID=yes\n\
+         LockPersonality=yes\n\
+         MemoryDenyWriteExecute=yes\n\
+         NoNewPrivileges=yes\n\
+         CapabilityBoundingSet=\n\
+         SystemCallArchitectures=native\n\
+         SystemCallFilter=@system-service\n\
+         SystemCallFilter=~@privileged @resources\n"
+    )
+}
+
+/// What is laid over emergency and rescue mode's units
+/// (`crate::desktop::consoles_written`): the consoles' unit,
+/// `atomos-consoles.service`, started before the shell.
+pub(crate) fn consoles_drop_in() -> String {
+    use atomos_config::schema::desktop::CONSOLES_UNIT;
+    format!(
+        "[Unit]\n\
+         # The consoles on the screen first (decision 0269): the shell's prompt,\n\
+         # and every word before it, are read there.\n\
+         Wants={CONSOLES_UNIT}\n\
+         After={CONSOLES_UNIT}\n"
+    )
 }
 
 /// Where the image carries the keyring that opens the vault and holds it.

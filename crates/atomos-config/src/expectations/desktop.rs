@@ -17,13 +17,49 @@
 //! then that the type opens in an application installed on the machine,
 //! whichever the project's list names.
 //!
+//! **No virtual console is drawn on the screen** (decision 0269): the
+//! firmware's logo stays on it from power-on until the compositor takes it,
+//! which Debian's kernel -- its framebuffer console takes the screen at
+//! once, with no deferred takeover -- allows only where no virtual console
+//! is mapped to a framebuffer ([`SCREEN_COMMAND_LINE`]). The claim reads
+//! the kernel's own word for it: no virtual console's driver is the
+//! framebuffer console's.
+//!
 //! A machine without a desktop session is claimed to have neither by having
 //! no claim of either: what it does not carry is the image's business, and
 //! the image tree's test holds it.
 
-use super::{Breaker, Check, Expectation, Level, Origin};
+use super::{Breaker, Check, Expectation, Level, Origin, Why};
 use crate::schema::desktop::{BROWSER, MANUAL, pages};
 use crate::schema::{Config, FileCopy};
+
+/// What the kernel's command line of a machine with a desktop session says
+/// beyond every image's (decision 0269, measurement 0187): every virtual
+/// console mapped to framebuffer 9, which no driver registers, so that the
+/// framebuffer console takes over none -- neither the firmware's `efifb`
+/// as the kernel starts nor the GPU driver's as it loads -- and the
+/// firmware's logo stays on the screen, untouched, until the compositor
+/// takes it (`fbcon=map:`, `drivers/video/fbdev/core/fbcon.c`). Debian's
+/// kernel is built without the framebuffer console's deferred takeover,
+/// which would leave the screen alone until text is written to it; this is
+/// the one switch it has for the same. No text reaches the screen from the
+/// kernel or from systemd either way: the serial line and the journal keep
+/// every line.
+pub const SCREEN_COMMAND_LINE: &[&str] = &["fbcon=map:9"];
+
+/// Whether a virtual console is drawn on the screen: the framebuffer
+/// console is the driver of one of them and bound to it, as
+/// `/sys/class/vtconsole` says -- `name` is the driver's, `(M) frame buffer
+/// device` for fbcon (the mark is `vt.c`'s for a driver registered after
+/// the kernel's first, built in or not), and `bind` 1 where it draws the
+/// consoles. Each that does is said. Its one argument is the root the
+/// tree is read under, none on the machine, a directory of a test's own in
+/// its oracle.
+const CONSOLE_ON_THE_SCREEN: &str = "set -- \"${1-}\"/sys/class/vtconsole/vtcon*; \
+     [ -r \"$1/name\" ] || exit 2; drawn=0; for console; do \
+     read -r driver < \"$console/name\" || exit 2; read -r bound < \"$console/bind\" || exit 2; \
+     case $bound:$driver in 1:*'frame buffer'*) echo \"$console: $driver draws the virtual \
+     consoles on the screen\"; drawn=1;; esac; done; exit $drawn";
 
 /// The directories GIO reads a `mimeapps.list` from on a machine, as the
 /// MIME applications associations specification gives them: the
@@ -98,6 +134,22 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         check: Check::DefaultApplication {
             media_type: "text/html".to_owned(),
             entry: (!lays_its_own_defaults(&config.files)).then(|| BROWSER.to_owned()),
+        },
+    });
+    out.push(Expectation {
+        breaker: Breaker::Unbreakable(
+            Why::SetAtStart,
+            "a word of the kernel's command line, read once as it boots: only another boot \
+             changes it",
+        ),
+        id: "desktop:screen/console".to_owned(),
+        level: Level::Two,
+        origin: origin(),
+        check: Check::CommandSucceeds {
+            argv: ["sh", "-c", CONSOLE_ON_THE_SCREEN, "sh"]
+                .into_iter()
+                .map(str::to_owned)
+                .collect(),
         },
     });
     out

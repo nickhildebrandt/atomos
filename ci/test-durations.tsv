@@ -16,6 +16,8 @@ crates/atomos-cli/src/testing/report.rs	Duration::from_secs(3)	how long a run to
 crates/atomos-cli/src/testing/switch.rs	Duration::from_millis(300)	a window: no frame is to arrive within it
 crates/atomos-cli/tests/acceptance/desktop.rs	Duration::from_secs(30)	the claim: the compositor serves on the screen within it of the kernel's start
 crates/atomos-cli/tests/acceptance/desktop.rs	Duration::from_secs_f64(7.075_637)	a moment, the kernel's time a console line is stamped with
+crates/atomos-cli/tests/acceptance/desktop.rs	Duration::from_secs(3)	a window: the screen is watched for it after the compositor said it reveals the session, the reveal's half second and the pictures after it
+crates/atomos-cli/tests/acceptance/desktop.rs	Duration::from_millis(600)	the claim: the screen is black at the compositor's mode set on QEMU's standard VGA for less, from the first black picture to the next that is not
 crates/atomos-cli/tests/acceptance/kiosk.rs	Duration::from_secs(10)	a window: the screen is never to show the colour within it
 crates/atomos-cli/tests/acceptance/reproducible.rs	Duration::from_mins(1)	the claim: a build whose every step is kept takes less
 crates/atomos-cli/tests/acceptance/shipped.rs	Duration::from_secs(10)	the outage's first part: how long the receiver is away before the machine's cable is pulled

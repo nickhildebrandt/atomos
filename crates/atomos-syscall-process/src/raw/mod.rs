@@ -178,8 +178,12 @@ mod tests {
             "fanotify_init",
             "fanotify_mark",
             "name_to_handle_at",
-            // the wall clock set (decision 0132).
+            // the wall clock set (decision 0132);
             "clock_settime",
+            // the virtual consoles put on the screen again where a boot
+            // ends, on a machine whose kernel line keeps them off it
+            // (decision 0269).
+            "ioctl_fbioput_con2fbmap",
         ];
         assert_eq!(unsafe_sites(), 211 + added.len() + since.len());
     }

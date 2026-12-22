@@ -37,6 +37,7 @@
 
 mod expose;
 mod focus;
+pub mod handover;
 mod overview;
 pub mod place;
 mod pointer;
@@ -232,6 +233,9 @@ pub struct Desktop {
     /// What the window manager holds beyond the windows: the workspaces,
     /// the overview, and what the shell is told.
     management: window::Management,
+    /// The handover frame over the content (decision 0269), and what it
+    /// shows of the firmware's logo.
+    handover: handover::Screen,
     /// When the clients' requests now read were read, in microseconds of
     /// `CLOCK_MONOTONIC`: the time a frame callback answered at once says.
     pub(crate) dispatched_us: i64,
@@ -333,6 +337,7 @@ impl Desktop {
                 image,
             ),
             management: window::Management::default(),
+            handover: handover::Screen::default(),
             dispatched_us: 0,
         }
     }
@@ -427,8 +432,10 @@ impl Desktop {
         rows.clear();
         rows.shrink_to(KEPT_ROWS);
         self.rows = rows;
-        // While the overview opens or leaves, every frame is a new one.
-        self.damaged = self.overview_moving();
+        self.upload_handover(renderer);
+        // While the overview opens or leaves, or the handover frame
+        // reveals or conceals the content, every frame is a new one.
+        self.damaged = self.overview_moving() || self.handover_moving();
     }
 
     /// Everything a frame shows, bottom to top.
