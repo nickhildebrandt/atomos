@@ -83,8 +83,8 @@ use atomos_testkit::timeout::Timeout;
 use acceptance::atomos_test::{
     DIALLING_CONFIGURATION, FIREWALL_ANSWERS, KEPT_TESTS, LOSES_ITS_POWER, TESTED_CONFIGURATION,
     atomos_test_run, atomos_test_told, broke_as_it_should, broken_and_mended, declined_for,
-    held_when_first_told, hung_up, its_mounts_held, names_in, provider_saw, release_tier,
-    tested_elsewhere_it_places_nothing, the_prober_held_its_own_claims,
+    held_through_a_degraded_link, held_when_first_told, hung_up, its_mounts_held, names_in,
+    provider_saw, release_tier, tested_elsewhere_it_places_nothing, the_prober_held_its_own_claims,
     zfs_loaded_under_secure_boot,
 };
 use acceptance::booted::{
@@ -123,7 +123,7 @@ use acceptance::prober::{
 };
 use acceptance::projects::{
     BACKED_UP, BEHIND, LINKED, LINKED_UPLINKS, NEIGHBOURS, SAMPLED, UPLINKS, UPLINKS_CLAIMS,
-    with_its_vault, with_its_vault_one_named_again,
+    with_a_test_of_its_own, with_its_vault, with_its_vault_one_named_again,
 };
 use acceptance::record::every_file_is_the_one_the_record_names;
 use acceptance::rights::{DIAGNOSTICS, PRINCIPAL_CLAIMS, admitted_to_diagnose, refused_by_key};
@@ -709,7 +709,7 @@ fn a_machine_joins_its_wlan_through_an_access_point_the_test_stands_for() {
     );
     // The world's resolvers gone are the gateway's to disturb: the same to
     // every machine. Its cables, its DHCP, a reset and a reboot
-    // are the WLAN's own here.
+    // are the WLAN's own here; a delayed and a lossy link the neighbours'.
     let (said, passed) = atomos_test_told(
         &configuration,
         &at,
@@ -719,6 +719,10 @@ fn a_machine_joins_its_wlan_through_an_access_point_the_test_stands_for() {
             "disk",
             "--leave-out",
             "dns",
+            "--leave-out",
+            "delay",
+            "--leave-out",
+            "loss",
             "--unbroken",
             FIREWALL_ANSWERS,
         ],
@@ -2468,6 +2472,15 @@ fn atomos_test_boots_a_project_s_machines_beside_each_other() {
     // resolver answers. Every claim holds on both, the prober's from the
     // network among them, and every disturbance passes.
     //
+    // Among them the degraded link (M3.175): each machine's segment delayed
+    // by ITU-T Y.1541 class 0's bounds and then lossy at 3GPP QCI 1's, every
+    // claim of both machines and the project's own tests asked while the
+    // link is degraded and again once it is clear. The project gains one
+    // test of its own, a connection to the router's resolver within 100 ms:
+    // it holds on a clear link, and the delay alone takes 150 to 250 ms
+    // there and back, so it cannot hold meanwhile and is said so, never
+    // failed.
+    //
     // The desk is named as long as a machine may be, a DNS label's 63
     // bytes, and the cache lies deeper than a socket's address holds: every
     // socket of the run -- the desk's beside the router among them, in the
@@ -2486,6 +2499,11 @@ fn atomos_test_boots_a_project_s_machines_beside_each_other() {
         ],
         &at.join("neighbours"),
         ("desk", desk),
+    );
+    with_a_test_of_its_own(
+        &project,
+        "  - name: resolver-answers-soon\n    on: router\n    latency: tcp/53\n    within: \
+         100ms\n    from: lan\n",
     );
     let deep = at.join("a-cache-that-lies-deeper-than-a-socket-s-address-holds".repeat(2));
     assert!(deep.join("cache").as_os_str().len() > atomos_qemu::directory::ADDRESS_LENGTH);
@@ -2529,6 +2547,14 @@ fn atomos_test_boots_a_project_s_machines_beside_each_other() {
             "{claim}:\n{said}"
         );
     }
+    // Each machine's segment delayed, then lossy, every claim held
+    // meanwhile and again, the router's quick test said apart.
+    held_through_a_degraded_link(&said, "a connection made within 100 ms");
+    // And it held on the clear link, first and after.
+    assert!(
+        said.contains("\u{2713} tests:resolver-answers-soon ["),
+        "{said}"
+    );
 }
 
 #[test]
@@ -2639,7 +2665,9 @@ fn a_router_lives_some_eight_hours_on_the_virtual_clock_and_every_claim_holds() 
     // Time alone: every other disturbance and the breaking run are the
     // other tests', on the real clock.
     let mut arguments = vec!["--yes", "--leave-out", "breaking"];
-    for left in ["cables", "dhcp", "dns", "disk", "reset", "reboot"] {
+    for left in [
+        "delay", "loss", "cables", "dhcp", "dns", "disk", "reset", "reboot",
+    ] {
         arguments.extend(["--leave-out", left]);
     }
     let (said, passed) = atomos_test_run(
@@ -2736,6 +2764,10 @@ fn a_router_goes_out_by_its_next_way_when_the_first_fails_and_by_the_first_again
             "--leave-out",
             "time",
             "--leave-out",
+            "delay",
+            "--leave-out",
+            "loss",
+            "--leave-out",
             "cables",
             "--leave-out",
             "dhcp",
@@ -2794,6 +2826,10 @@ fn a_link_follows_the_dialling_end_to_its_next_way_out_and_back() {
             "breaking",
             "--leave-out",
             "time",
+            "--leave-out",
+            "delay",
+            "--leave-out",
+            "loss",
             "--leave-out",
             "cables",
             "--leave-out",

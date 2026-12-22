@@ -446,3 +446,16 @@ crates/atomos-testkit/src/timed.rs	Duration::from_secs(30)	the bound under test,
 crates/atomos-testkit/src/timed.rs	Duration::from_secs(41)	a moment, the seconds of a console line's kernel stamp
 crates/atomos-testkit/src/timed.rs	Duration::from_micros(804_832)	a moment, the microseconds of a console line's kernel stamp
 crates/atomos-testkit/src/timed.rs	Duration::from_millis(500)	a moment, the kernel stamp of a console line read
+crates/atomos-cli/src/testing/impairment.rs	Duration::from_millis(100)	the claim: ITU-T Y.1541 class 0's mean transfer delay, which the delay profile's mean is
+crates/atomos-cli/src/testing/impairment.rs	Duration::from_millis(50)	the claim: ITU-T Y.1541 class 0's delay variation, which the delay profile's spread is
+crates/atomos-cli/src/testing/impairment.rs	Duration::from_millis(125)	the claim: the longest the delay profile holds a frame, which a latency bound is weighed against
+crates/atomos-cli/src/testing/impairment.rs	Duration::from_micros(75_020)	how long a link held its frames, which its summary says
+crates/atomos-cli/src/testing/impairment.rs	Duration::from_micros(124_990)	how long a link held its frames, which its summary says
+crates/atomos-cli/src/testing/impairment.rs	Duration::from_millis(4_763 * 100)	how long a link held its frames, which its summary says
+crates/atomos-cli/src/testing/switch.rs	Duration::from_millis(400)	a delay handed to the switch, which no frame is to arrive before
+crates/atomos-cli/src/testing/switch.rs	Duration::from_millis(30)	a delay's spread handed to the switch
+crates/atomos-cli/src/testing/switch.rs	Duration::from_secs(2)	a window: a measurement's stream of frames has ended when none arrives within it
+crates/atomos-cli/src/testing/switch.rs	Duration::from_micros(500)	the spacing of a measurement's stream of frames
+crates/atomos-cli/src/testing/impairment.rs	Duration::from_millis(500)	a delay handed to the derivation, longer than a page's second takes there and back
+crates/atomos-cli/src/testing/impairment.rs	Duration::from_millis(300)	a delay handed to the derivation, between a plain and a TLS page's round trips in a second
+crates/atomos-cli/src/testing/impairment.rs	Duration::from_millis(1)	the spacing of a stream of frames handed to the delay's course
