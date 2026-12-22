@@ -414,7 +414,6 @@ dependencies = [
  "clap_complete",
  "clap_mangen",
  "hex",
- "openssl",
  "proptest",
  "pulldown-cmark",
  "roff",
@@ -676,10 +675,10 @@ name = "atomos-cryptography"
 version = "0.1.0"
 dependencies = [
  "atomos-error",
+ "atomos-openssl",
  "atomos-secret",
  "atomos-testkit",
  "hex",
- "openssl",
  "proptest",
  "tempfile",
  "thiserror",
@@ -875,7 +874,6 @@ dependencies = [
  "flate2",
  "hex",
  "liblzma",
- "openssl",
  "proptest",
  "serde",
  "serde_json",
@@ -1285,7 +1283,6 @@ dependencies = [
  "atomos-testkit",
  "atomos-vault",
  "atomos-version",
- "openssl",
  "proptest",
  "tempfile",
  "thiserror",
@@ -1485,7 +1482,6 @@ dependencies = [
  "atomos-yaml",
  "hex",
  "liblzma",
- "openssl",
  "proptest",
  "serde_json",
  "syn 3.0.10",
@@ -1626,7 +1622,6 @@ dependencies = [
  "atomos-testkit",
  "flate2",
  "hex",
- "openssl",
  "proptest",
  "serde",
  "serde_json",
@@ -1647,6 +1642,19 @@ dependencies = [
  "atomos-xml",
  "hex",
  "png",
+ "proptest",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-openssl"
+version = "0.1.0"
+dependencies = [
+ "atomos-error",
+ "atomos-testkit",
+ "bitflags",
+ "hex",
+ "libc",
  "proptest",
  "thiserror",
 ]
@@ -2398,7 +2406,6 @@ dependencies = [
  "atomos-testkit",
  "atomos-version",
  "hex",
- "openssl",
  "proptest",
  "serde_json",
  "socket2",
@@ -2544,7 +2551,6 @@ dependencies = [
  "atomos-secret",
  "atomos-testkit",
  "hex",
- "openssl",
  "proptest",
  "tempfile",
  "thiserror",
@@ -3164,21 +3170,6 @@ name = "font-awesome-as-a-crate"
 version = "0.3.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b40fbe89eb7639971503bf5f17bd31c41338e8f92e03c5744d07f2e03d43f679"
-
-[[package]]
-name = "foreign-types"
-version = "0.3.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f6f339eb8adc052cd2ca78910fda869aefa38d22d5cb648e6485e4d3fc06f3b1"
-dependencies = [
- "foreign-types-shared",
-]
-
-[[package]]
-name = "foreign-types-shared"
-version = "0.1.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "00b0228411908ca8685dba7fc2cdd70ec9990a6e753e89b6ac91a84c40fbaf4b"
 
 [[package]]
 name = "futures-channel"
@@ -4339,43 +4330,6 @@ name = "once_cell_polyfill"
 version = "1.70.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "384b8ab6d37215f3c5301a95a4accb5d64aa607f1fcb26a11b5303878451b4fe"
-
-[[package]]
-name = "openssl"
-version = "0.10.81"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "77823a27f0babb03091cb9ed9ef80af3b39dbc82f97e8fa530374b7dafd87a45"
-dependencies = [
- "bitflags",
- "cfg-if",
- "foreign-types",
- "libc",
- "openssl-macros",
- "openssl-sys",
-]
-
-[[package]]
-name = "openssl-macros"
-version = "0.1.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a948666b637a0f465e8564c73e89d4dde00d72d4d473cc972f390fc3dcee7d9c"
-dependencies = [
- "proc-macro2",
- "quote",
- "syn 2.0.119",
-]
-
-[[package]]
-name = "openssl-sys"
-version = "0.9.117"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b47e7e6bb2c38cd930d25a23b40fa52e068c10e85f3e03a7f5ba5aaca5713695"
-dependencies = [
- "cc",
- "libc",
- "pkg-config",
- "vcpkg",
-]
 
 [[package]]
 name = "option-operations"

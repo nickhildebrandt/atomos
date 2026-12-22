@@ -14,7 +14,7 @@
 /// length is no secret.
 #[must_use]
 pub fn equal(one: &[u8], other: &[u8]) -> bool {
-    one.len() == other.len() && openssl::memcmp::eq(one, other)
+    one.len() == other.len() && atomos_openssl::memcmp::eq(one, other)
 }
 
 #[cfg(test)]

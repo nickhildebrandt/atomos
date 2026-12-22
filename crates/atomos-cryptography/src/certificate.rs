@@ -1,0 +1,1079 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! X.509 certificates: read, said, issued and verified.
+//!
+//! A [`Certificate`] is read from PEM or DER and says what a caller asks of
+//! it -- its names, its times, its key, its serial, as the formats around
+//! it take them (Authenticode's `IssuerAndSerialNumber`, `c_rehash`'s file
+//! name). [`issue`] is the one way atomos makes a certificate: version 3,
+//! a subject named by its common name alone, its key's use said by a
+//! [`Role`] -- an authority's `keyCertSign` and `cRLSign` under a critical
+//! `basicConstraints` with a path length, or a leaf's `digitalSignature`
+//! under a critical one that is no authority -- its handshakes by a
+//! [`Purpose`], its names, a permitted DNS subtree where one is given, a
+//! `subjectKeyIdentifier` always and an `authorityKeyIdentifier` where an
+//! authority signs. It is signed in the scheme of the issuing key's
+//! [`Kind`]: Ed25519 pure, ECDSA P-384 over SHA-384, RSA PKCS #1 v1.5 over
+//! SHA-256. [`verify`] asks whether a leaf chains to anchors a caller names
+//! and to nothing else -- never the system's store.
+//!
+//! [`Kind`]: crate::key::Kind
+
+use std::net::IpAddr;
+
+use atomos_openssl::asn1::{Asn1Integer, Asn1Object, Asn1OctetString, Asn1Time};
+use atomos_openssl::bn::{BigNum, MsbOption};
+use atomos_openssl::nid::Nid;
+use atomos_openssl::stack::Stack;
+use atomos_openssl::x509::extension::{
+    AuthorityKeyIdentifier, BasicConstraints, ExtendedKeyUsage, KeyUsage, SubjectAlternativeName,
+    SubjectKeyIdentifier,
+};
+use atomos_openssl::x509::store::X509StoreBuilder;
+use atomos_openssl::x509::verify::X509VerifyParam;
+use atomos_openssl::x509::{
+    X509, X509Builder, X509Extension, X509NameBuilder, X509NameRef, X509StoreContext,
+};
+
+use crate::Refused;
+use crate::key::{PrivateKey, PublicKey, certificate_digest};
+
+/// How many seconds a day has: what OpenSSL counts a time's distance in,
+/// with the seconds over.
+const DAY: i64 = 86_400;
+
+/// An X.509 certificate.
+#[derive(Clone)]
+pub struct Certificate {
+    pub(crate) x509: X509,
+}
+
+impl std::fmt::Debug for Certificate {
+    /// By its subject's common name.
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_tuple("Certificate")
+            .field(&self.subject_common_name())
+            .finish()
+    }
+}
+
+/// The common name of `name`, where it has one that is text.
+fn common_name(name: &X509NameRef) -> Option<String> {
+    name.entries_by_nid(Nid::COMMONNAME)
+        .next()
+        .and_then(|entry| entry.data().to_string().ok())
+}
+
+/// `time` in seconds since 1970.
+fn seconds(time: &atomos_openssl::asn1::Asn1TimeRef) -> Result<i64, Refused> {
+    let difference = Asn1Time::from_unix(0)?.diff(time)?;
+    Ok(i64::from(difference.days) * DAY + i64::from(difference.secs))
+}
+
+impl Certificate {
+    /// The first certificate of `pem`.
+    ///
+    /// # Errors
+    ///
+    /// [`Refused`] where `pem` holds no certificate OpenSSL reads.
+    pub fn read_pem(pem: &[u8]) -> Result<Self, Refused> {
+        Ok(Self {
+            x509: X509::from_pem(pem)?,
+        })
+    }
+
+    /// Every certificate of `pem`, in its order: a chain as a server hands
+    /// it, the leaf first. None where `pem` holds none.
+    ///
+    /// # Errors
+    ///
+    /// [`Refused`] for a certificate OpenSSL cannot read.
+    pub fn read_pem_chain(pem: &[u8]) -> Result<Vec<Self>, Refused> {
+        Ok(X509::stack_from_pem(pem)?
+            .into_iter()
+            .map(|x509| Self { x509 })
+            .collect())
+    }
+
+    /// The certificate `der` is.
+    ///
+    /// # Errors
+    ///
+    /// [`Refused`] where `der` is no certificate OpenSSL reads.
+    pub fn read_der(der: &[u8]) -> Result<Self, Refused> {
+        Ok(Self {
+            x509: X509::from_der(der)?,
+        })
+    }
+
+    /// The certificate in PEM.
+    ///
+    /// # Errors
+    ///
+    /// [`Refused`] where OpenSSL would not write it.
+    pub fn pem(&self) -> Result<String, Refused> {
+        Ok(String::from_utf8_lossy(&self.x509.to_pem()?).into_owned())
+    }
+
+    /// The certificate in DER.
+    ///
+    /// # Errors
+    ///
+    /// [`Refused`] where OpenSSL would not write it.
+    pub fn der(&self) -> Result<Vec<u8>, Refused> {
+        Ok(self.x509.to_der()?)
+    }
+
+    /// The common name of its subject, where it has one.
+    #[must_use]
+    pub fn subject_common_name(&self) -> Option<String> {
+        common_name(self.x509.subject_name())
+    }
+
+    /// The common name of its issuer, where it has one.
+    #[must_use]
+    pub fn issuer_common_name(&self) -> Option<String> {
+        common_name(self.x509.issuer_name())
+    }
+
+    /// The issuer's `Name`, DER: half of what Authenticode and the
+    /// kernel's module signatures name their signer by
+    /// (`IssuerAndSerialNumber`).
+    ///
+    /// # Errors
+    ///
+    /// [`Refused`] where OpenSSL would not write it.
+    pub fn issuer_der(&self) -> Result<Vec<u8>, Refused> {
+        Ok(self.x509.issuer_name().to_der()?)
+    }
+
+    /// The serial number's content octets, big-endian, two's complement as
+    /// DER has them: a leading zero where the first bit of a positive
+    /// number is set, zero as one byte -- the other half of
+    /// `IssuerAndSerialNumber`, with an `INTEGER`'s tag and length before
+    /// it.
+    ///
+    /// # Errors
+    ///
+    /// [`Refused`] where OpenSSL would not read it.
+    pub fn serial(&self) -> Result<Vec<u8>, Refused> {
+        let number = self.x509.serial_number().to_bn()?;
+        let magnitude = number.to_vec();
+        if !number.is_negative() {
+            let mut contents = Vec::with_capacity(magnitude.len() + 1);
+            if magnitude.first().is_none_or(|first| *first & 0x80 != 0) {
+                contents.push(0);
+            }
+            contents.extend_from_slice(&magnitude);
+            return Ok(contents);
+        }
+        // The two's complement of the magnitude in as many bytes, then a
+        // byte of ones before it where its first bit would read positive.
+        let mut contents: Vec<u8> = magnitude.iter().map(|byte| !byte).collect();
+        for byte in contents.iter_mut().rev() {
+            let (sum, carried) = byte.overflowing_add(1);
+            *byte = sum;
+            if !carried {
+                break;
+            }
+        }
+        if contents.first().is_some_and(|first| *first & 0x80 == 0) {
+            contents.insert(0, 0xff);
+        }
+        Ok(contents)
+    }
+
+    /// OpenSSL's hash of the subject name, as `c_rehash` names a file of a
+    /// directory of certificates `<hash>.0`: what a program that reads
+    /// `SSL_CERT_DIR` through OpenSSL finds it as.
+    #[must_use]
+    pub fn subject_name_hash(&self) -> u32 {
+        self.x509.subject_name_hash()
+    }
+
+    /// Its `notBefore`, in seconds since 1970.
+    ///
+    /// # Errors
+    ///
+    /// [`Refused`] where OpenSSL would not count it.
+    pub fn not_before(&self) -> Result<i64, Refused> {
+        seconds(self.x509.not_before())
+    }
+
+    /// Its `notAfter`, in seconds since 1970.
+    ///
+    /// # Errors
+    ///
+    /// [`Refused`] where OpenSSL would not count it.
+    pub fn not_after(&self) -> Result<i64, Refused> {
+        seconds(self.x509.not_after())
+    }
+
+    /// The key it certifies.
+    ///
+    /// # Errors
+    ///
+    /// [`Refused`] where OpenSSL would not read it.
+    pub fn public_key(&self) -> Result<PublicKey, Refused> {
+        Ok(PublicKey {
+            key: self.x509.public_key()?,
+        })
+    }
+
+    /// Whether `key` is the private half of the key this certifies.
+    #[must_use]
+    pub fn certifies(&self, key: &PrivateKey) -> bool {
+        self.x509
+            .public_key()
+            .is_ok_and(|public| public.public_eq(&key.key))
+    }
+
+    /// The SHA-256 of its DER: what a browser and a device's page call its
+    /// fingerprint.
+    ///
+    /// # Errors
+    ///
+    /// [`Refused`] where OpenSSL would not write it.
+    pub fn fingerprint(&self) -> Result<[u8; 32], Refused> {
+        Ok(crate::digest::sha256(&self.der()?))
+    }
+
+    /// The DNS names of its `subjectAltName`, in its order; none where it
+    /// has none.
+    #[must_use]
+    pub fn dns_names(&self) -> Vec<String> {
+        self.x509
+            .subject_alt_names()
+            .map_or_else(Vec::new, |names| {
+                names
+                    .iter()
+                    .filter_map(|name| name.dnsname().map(str::to_owned))
+                    .collect()
+            })
+    }
+}
+
+/// A moment, in seconds since 1970, as certificates write it for a person
+/// to read: `Dec 19 10:00:00 2036 GMT`.
+///
+/// # Errors
+///
+/// [`Refused`] for a moment OpenSSL cannot write as a certificate's time.
+pub fn written(at: i64) -> Result<String, Refused> {
+    Ok(Asn1Time::from_unix(at)?.to_string())
+}
+
+/// What the certified key may do.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Role {
+    /// Signs certificates (`keyCertSign`, `cRLSign`; `basicConstraints` an
+    /// authority, critical) with at most `path_length` authorities below
+    /// it.
+    Authority {
+        /// How many authorities may stand between it and a leaf.
+        path_length: u32,
+    },
+    /// Signs handshakes (`digitalSignature`; `basicConstraints` no
+    /// authority, critical).
+    Leaf,
+}
+
+/// The handshakes a certificate's extended key usage admits.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Purpose {
+    /// A TLS server's: `serverAuth`.
+    Server,
+    /// A TLS client's: `clientAuth`.
+    Client,
+    /// Both ends' of a connection: `serverAuth` and `clientAuth`.
+    ServerAndClient,
+}
+
+/// The serial: random, positive, below 2^159 (RFC 5280, 4.1.2.2), or a
+/// fixed number -- a certificate made from a seed, the same at every run.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Serial {
+    /// Drawn from the machine's randomness, so that nobody can guess it.
+    Random,
+    /// This number.
+    Fixed(u32),
+}
+
+/// What a certificate is to say of its subject.
+#[derive(Debug, Clone, Copy)]
+pub struct Request<'a> {
+    /// The subject's common name, the one entry of its name.
+    pub subject: &'a str,
+    /// Its serial number.
+    pub serial: Serial,
+    /// Its `notBefore`, in seconds since 1970.
+    pub from: i64,
+    /// Its `notAfter`, in seconds since 1970.
+    pub until: i64,
+    /// What its key may do.
+    pub role: Role,
+    /// Its `extendedKeyUsage`, where it has one.
+    pub purpose: Option<Purpose>,
+    /// Its `subjectAltName`: an IPv4 or IPv6 literal as an `iPAddress`,
+    /// anything else a `dNSName`. None where it is empty.
+    pub names: &'a [&'a str],
+    /// Its `nameConstraints`, critical, where it has them: this DNS subtree
+    /// alone is permitted below it.
+    pub permitted: Option<&'a str>,
+}
+
+/// Who signs a certificate.
+#[derive(Debug, Clone, Copy)]
+pub enum Issuer<'a> {
+    /// The subject's own key: a root, signed by itself.
+    Itself(&'a PrivateKey),
+    /// An authority, by its certificate and its key.
+    Authority(&'a Certificate, &'a PrivateKey),
+}
+
+/// A certificate, version 3, for `subject_key` as `request` says, signed
+/// by `issuer` in the scheme of the issuing key's kind (Ed25519 pure,
+/// ECDSA P-384 with SHA-384, RSA PKCS #1 v1.5 with SHA-256). Its
+/// extensions, in this order: `keyUsage` and `basicConstraints` as the
+/// [`Role`] says, `subjectKeyIdentifier` always, `authorityKeyIdentifier`
+/// (`keyid`) where an authority signs, `extendedKeyUsage` where a
+/// [`Purpose`] is given, `subjectAltName` where names are, and
+/// `nameConstraints` where a subtree is permitted.
+///
+/// # Errors
+///
+/// [`Refused`] for a signing key of no [`Kind`], a root whose subject key
+/// is not its own key's public half, an authority whose certificate is not
+/// its key's, and where OpenSSL would not make or sign it.
+///
+/// [`Kind`]: crate::key::Kind
+pub fn issue(
+    request: &Request<'_>,
+    subject_key: &PublicKey,
+    issuer: Issuer<'_>,
+) -> Result<Certificate, Refused> {
+    let (authority, signing) = match issuer {
+        Issuer::Itself(key) => {
+            if !subject_key.is_public_half_of(key) {
+                return Err(Refused::policy(
+                    "a root is signed by its own key, and the subject's key is another",
+                ));
+            }
+            (None, key)
+        }
+        Issuer::Authority(certificate, key) => {
+            if !certificate.certifies(key) {
+                return Err(Refused::policy(
+                    "the authority's key is not the key its certificate certifies",
+                ));
+            }
+            (Some(certificate.x509.as_ref()), key)
+        }
+    };
+    let kind = signing.kind().ok_or_else(|| {
+        Refused::policy("a key of a kind the policy does not name signs no certificate")
+    })?;
+
+    let mut subject = X509NameBuilder::new()?;
+    subject.append_entry_by_nid(Nid::COMMONNAME, request.subject)?;
+    let subject = subject.build()?;
+    let mut builder = X509Builder::new()?;
+    builder.set_version(2)?;
+    let serial = match request.serial {
+        Serial::Random => {
+            // A serial nobody can guess, positive and below 2^159, as RFC
+            // 5280 asks.
+            let mut serial = BigNum::new()?;
+            serial.rand(159, MsbOption::MAYBE_ZERO, false)?;
+            serial
+        }
+        Serial::Fixed(number) => BigNum::from_u32(number)?,
+    };
+    builder.set_serial_number(&*Asn1Integer::from_bn(&serial)?)?;
+    builder.set_subject_name(&subject)?;
+    builder
+        .set_issuer_name(authority.map_or(&subject, |certificate| certificate.subject_name()))?;
+    builder.set_pubkey(&subject_key.key)?;
+    builder.set_not_before(&*Asn1Time::from_unix(request.from)?)?;
+    builder.set_not_after(&*Asn1Time::from_unix(request.until)?)?;
+    let (usage, constraints) = match request.role {
+        Role::Authority { path_length } => (
+            KeyUsage::new()
+                .critical()
+                .key_cert_sign()
+                .crl_sign()
+                .build()?,
+            BasicConstraints::new()
+                .critical()
+                .ca()
+                .pathlen(path_length)
+                .build()?,
+        ),
+        Role::Leaf => (
+            KeyUsage::new().critical().digital_signature().build()?,
+            BasicConstraints::new().critical().build()?,
+        ),
+    };
+    builder.append_extension(usage)?;
+    builder.append_extension(constraints)?;
+    let identifier = SubjectKeyIdentifier::new().build(&builder.x509v3_context(authority))?;
+    builder.append_extension(identifier)?;
+    if let Some(certificate) = authority {
+        let identifier = AuthorityKeyIdentifier::new()
+            .keyid(true)
+            .build(&builder.x509v3_context(Some(certificate)))?;
+        builder.append_extension(identifier)?;
+    }
+    if let Some(purpose) = request.purpose {
+        let mut usage = ExtendedKeyUsage::new();
+        if matches!(purpose, Purpose::Server | Purpose::ServerAndClient) {
+            usage.server_auth();
+        }
+        if matches!(purpose, Purpose::Client | Purpose::ServerAndClient) {
+            usage.client_auth();
+        }
+        builder.append_extension(usage.build()?)?;
+    }
+    if !request.names.is_empty() {
+        let mut names = SubjectAlternativeName::new();
+        for name in request.names {
+            if name.parse::<IpAddr>().is_ok() {
+                names.ip(name);
+            } else {
+                names.dns(name);
+            }
+        }
+        let names = names.build()?;
+        builder.append_extension(names)?;
+    }
+    if let Some(domain) = request.permitted {
+        builder.append_extension(within(domain)?)?;
+    }
+    builder.sign(&signing.key, certificate_digest(kind))?;
+    Ok(Certificate {
+        x509: builder.build(),
+    })
+}
+
+/// Names under `domain`, and no others: the name constraints extension,
+/// critical, permitting the one DNS subtree. Its DER is written here -- a
+/// structure, not cryptography -- since OpenSSL's builders have none for it.
+fn within(domain: &str) -> Result<X509Extension, Refused> {
+    // permittedSubtrees [0], one GeneralSubtree, a dNSName [2] IMPLICIT.
+    let name = tagged(0x82, domain.as_bytes());
+    let constraints = tagged(0x30, &tagged(0xa0, &tagged(0x30, &name)));
+    let name = Asn1Object::from_str("2.5.29.30")?;
+    let value = Asn1OctetString::new_from_bytes(&constraints)?;
+    Ok(X509Extension::new_from_der(&name, true, &value)?)
+}
+
+/// A DER value: its tag, its length -- short below 128 bytes, long from
+/// there -- and its contents.
+fn tagged(tag: u8, contents: &[u8]) -> Vec<u8> {
+    let mut out = vec![tag];
+    let length = contents.len();
+    if length < 0x80 {
+        out.push(u8::try_from(length).unwrap_or(0));
+    } else {
+        let bytes: Vec<u8> = length
+            .to_be_bytes()
+            .into_iter()
+            .skip_while(|byte| *byte == 0)
+            .collect();
+        out.push(0x80 | u8::try_from(bytes.len()).unwrap_or(0));
+        out.extend(bytes);
+    }
+    out.extend_from_slice(contents);
+    out
+}
+
+/// Why a chain does not verify, in OpenSSL's words.
+#[derive(Debug, thiserror::Error)]
+#[error("{0}")]
+pub struct Unverified(String);
+
+impl From<atomos_openssl::error::ErrorStack> for Unverified {
+    fn from(stack: atomos_openssl::error::ErrorStack) -> Self {
+        Self(stack.to_string())
+    }
+}
+
+/// The security level a chain is verified at: OpenSSL's level 2, the one
+/// Debian's OpenSSL holds TLS to -- no signature over SHA-1 or MD5, and no
+/// key weaker than 112 bits (RSA under 2048 bits). Outside TLS, OpenSSL
+/// holds a chain to no level unless it is asked.
+const AUTH_LEVEL: i32 = 2;
+
+/// Whether `leaf`, with `intermediates` above it, chains to one of
+/// `anchors` -- and to nothing else: no system store -- at the time `at`,
+/// in seconds since 1970, or now where it is `None`. The chain's
+/// signatures, times, `basicConstraints`, path lengths and name
+/// constraints are OpenSSL's to check, at OpenSSL's security level 2 --
+/// no signature over SHA-1 or MD5, no key under 112 bits; no purpose is
+/// asked of the leaf.
+///
+/// # Errors
+///
+/// [`Unverified`], with what OpenSSL found and at which depth of the
+/// chain, or what it would not do.
+pub fn verify(
+    leaf: &Certificate,
+    intermediates: &[Certificate],
+    anchors: &[Certificate],
+    at: Option<i64>,
+) -> Result<(), Unverified> {
+    let mut store = X509StoreBuilder::new()?;
+    for anchor in anchors {
+        store.add_cert(anchor.x509.clone())?;
+    }
+    let mut parameters = X509VerifyParam::new()?;
+    parameters.set_auth_level(AUTH_LEVEL);
+    if let Some(at) = at {
+        parameters.set_time(at);
+    }
+    store.set_param(&parameters)?;
+    let store = store.build();
+    let mut chain = Stack::new()?;
+    for intermediate in intermediates {
+        chain.push(intermediate.x509.clone())?;
+    }
+    let mut context = X509StoreContext::new()?;
+    let found = context.init(&store, &leaf.x509, &chain, |context| {
+        let verified = context.verify_cert()?;
+        Ok((verified, context.error(), context.error_depth()))
+    })?;
+    match found {
+        (true, _, _) => Ok(()),
+        (false, error, depth) => Err(Unverified(format!(
+            "{} (at depth {depth} of the chain)",
+            error.error_string()
+        ))),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::Path;
+
+    use super::{
+        Certificate, Issuer, Purpose, Request, Role, Serial, issue, tagged, verify, written,
+    };
+    use crate::key::tests::{foreign, openssl};
+    use crate::key::{Kind, PrivateKey, RsaBits};
+
+    /// 2026-12-22 00:00:00 UTC, and a year after.
+    const FROM: i64 = 1_797_897_600;
+    const UNTIL: i64 = FROM + 365 * 86_400;
+
+    /// A request for `subject` in `role`, from [`FROM`] until [`UNTIL`], a
+    /// random serial, no purpose, no names, no constraints.
+    fn request(subject: &str, role: Role) -> Request<'_> {
+        Request {
+            subject,
+            serial: Serial::Random,
+            from: FROM,
+            until: UNTIL,
+            role,
+            purpose: None,
+            names: &[],
+            permitted: None,
+        }
+    }
+
+    /// A root of `kind`, signed by itself, permitting `example.test` below
+    /// it, and its key.
+    fn rooted(kind: Kind) -> (Certificate, PrivateKey) {
+        let key = PrivateKey::generate(kind).expect("a key");
+        let certificate = issue(
+            &Request {
+                serial: Serial::Fixed(1),
+                permitted: Some("example.test"),
+                ..request("a root", Role::Authority { path_length: 1 })
+            },
+            &key.public().expect("public"),
+            Issuer::Itself(&key),
+        )
+        .expect("issued");
+        (certificate, key)
+    }
+
+    /// `certificate` written into `path`'s `name`.
+    fn kept(path: &Path, name: &str, certificate: &Certificate) {
+        std::fs::write(path.join(name), certificate.pem().expect("PEM")).expect("written");
+    }
+
+    /// A chain of every kind: a P-384 root, an RSA intermediate, an
+    /// Ed25519 server; with the intermediate's key.
+    fn chain() -> (Certificate, Certificate, PrivateKey, Certificate) {
+        let (root, root_key) = rooted(Kind::EcdsaP384);
+        let middle_key = PrivateKey::generate(Kind::Rsa(RsaBits::B2048)).expect("a key");
+        let middle = issue(
+            &Request {
+                purpose: Some(Purpose::ServerAndClient),
+                ..request("an intermediate", Role::Authority { path_length: 0 })
+            },
+            &middle_key.public().expect("public"),
+            Issuer::Authority(&root, &root_key),
+        )
+        .expect("issued");
+        let leaf_key = PrivateKey::generate(Kind::Ed25519).expect("a key");
+        let leaf = issue(
+            &Request {
+                purpose: Some(Purpose::Server),
+                names: &["a.example.test", "192.0.2.1", "2001:db8::1"],
+                ..request("a.example.test", Role::Leaf)
+            },
+            &leaf_key.public().expect("public"),
+            Issuer::Authority(&middle, &middle_key),
+        )
+        .expect("issued");
+        (root, middle, middle_key, leaf)
+    }
+
+    #[test]
+    fn a_chain_issued_here_is_one_the_openssl_command_verifies_with_the_extensions_meant() {
+        let (root, middle, _, leaf) = chain();
+        let directory = tempfile::tempdir().expect("a directory");
+        let path = directory.path();
+        kept(path, "root.pem", &root);
+        kept(path, "middle.pem", &middle);
+        kept(path, "leaf.pem", &leaf);
+        let at = (FROM + 86_400).to_string();
+        let said = openssl(
+            path,
+            &[
+                "verify",
+                "-attime",
+                &at,
+                "-CAfile",
+                "root.pem",
+                "-untrusted",
+                "middle.pem",
+                "-purpose",
+                "sslserver",
+                "leaf.pem",
+            ],
+        );
+        assert!(said.contains("leaf.pem: OK"), "{said}");
+        let text = |name: &str| openssl(path, &["x509", "-noout", "-text", "-in", name]);
+        let root_text = text("root.pem");
+        for meant in [
+            "Signature Algorithm: ecdsa-with-SHA384",
+            "X509v3 Key Usage: critical\n                Certificate Sign, CRL Sign",
+            "X509v3 Basic Constraints: critical\n                CA:TRUE, pathlen:1",
+            "X509v3 Subject Key Identifier",
+            "X509v3 Name Constraints: critical",
+            "Permitted:\n                  DNS:example.test",
+            "Serial Number: 1 (0x1)",
+            "Issuer: CN=a root",
+        ] {
+            assert!(root_text.contains(meant), "{meant}: {root_text}");
+        }
+        assert!(
+            !root_text.contains("Authority Key Identifier"),
+            "{root_text}"
+        );
+        let middle_text = text("middle.pem");
+        for meant in [
+            "Signature Algorithm: ecdsa-with-SHA384",
+            "CA:TRUE, pathlen:0",
+            "TLS Web Server Authentication, TLS Web Client Authentication",
+            "X509v3 Authority Key Identifier",
+        ] {
+            assert!(middle_text.contains(meant), "{meant}: {middle_text}");
+        }
+        let leaf_text = text("leaf.pem");
+        for meant in [
+            "Signature Algorithm: sha256WithRSAEncryption",
+            "Public Key Algorithm: ED25519",
+            "X509v3 Key Usage: critical\n                Digital Signature",
+            "X509v3 Basic Constraints: critical\n                CA:FALSE",
+            "X509v3 Extended Key Usage: \n                TLS Web Server Authentication\n",
+            "DNS:a.example.test, IP Address:192.0.2.1, IP Address:2001:DB8:0:0:0:0:0:1",
+            "X509v3 Subject Key Identifier",
+            "X509v3 Authority Key Identifier",
+        ] {
+            assert!(leaf_text.contains(meant), "{meant}: {leaf_text}");
+        }
+        assert!(!leaf_text.contains("Name Constraints"), "{leaf_text}");
+        // A root of Ed25519 signs as Ed25519 does, hashing nothing first.
+        let (ed25519, _) = rooted(Kind::Ed25519);
+        kept(path, "ed25519.pem", &ed25519);
+        assert!(text("ed25519.pem").contains("Signature Algorithm: ED25519"));
+    }
+
+    #[test]
+    fn a_chain_verifies_to_its_anchor_alone_within_its_time_and_its_constraints() {
+        let (root, middle, middle_key, leaf) = chain();
+        let at = Some(FROM + 86_400);
+        verify(
+            &leaf,
+            std::slice::from_ref(&middle),
+            std::slice::from_ref(&root),
+            at,
+        )
+        .expect("verified");
+        // Now is within the year from 2026-12-22 only for a while: the
+        // time given is the one checked, and none given means now.
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .expect("after 1970")
+            .as_secs();
+        let now = i64::try_from(now).expect("in range");
+        let today = verify(
+            &leaf,
+            std::slice::from_ref(&middle),
+            std::slice::from_ref(&root),
+            None,
+        );
+        assert_eq!(today.is_ok(), (FROM..UNTIL).contains(&now));
+        let unverified =
+            |found: Result<(), super::Unverified>| found.expect_err("unverified").to_string();
+        let (other, _) = rooted(Kind::EcdsaP384);
+        let said = unverified(verify(&leaf, std::slice::from_ref(&middle), &[other], at));
+        assert!(
+            said.contains("unable to get local issuer certificate"),
+            "{said}"
+        );
+        let said = unverified(verify(&leaf, &[], std::slice::from_ref(&root), at));
+        assert!(
+            said.contains("unable to get local issuer certificate"),
+            "{said}"
+        );
+        let said = unverified(verify(
+            &leaf,
+            std::slice::from_ref(&middle),
+            std::slice::from_ref(&root),
+            Some(FROM - 86_400),
+        ));
+        assert!(
+            said.contains("not yet valid") && said.contains("depth"),
+            "{said}"
+        );
+        // A name outside the subtree the root permits.
+        let key = PrivateKey::generate(Kind::Ed25519).expect("a key");
+        let outside = issue(
+            &Request {
+                names: &["b.elsewhere.test"],
+                ..request("b.elsewhere.test", Role::Leaf)
+            },
+            &key.public().expect("public"),
+            Issuer::Authority(&middle, &middle_key),
+        )
+        .expect("issued");
+        let said = unverified(verify(
+            &outside,
+            std::slice::from_ref(&middle),
+            std::slice::from_ref(&root),
+            at,
+        ));
+        assert!(said.contains("permitted subtree"), "{said}");
+        // What a leaf issued is no certificate: a leaf is no authority.
+        let below = issue(
+            &request("below a leaf", Role::Leaf),
+            &key.public().expect("public"),
+            Issuer::Authority(&outside, &key),
+        )
+        .expect("issued");
+        let said = unverified(verify(
+            &below,
+            &[outside, middle],
+            std::slice::from_ref(&root),
+            at,
+        ));
+        assert!(said.contains("invalid CA certificate"), "{said}");
+    }
+
+    /// A chain the `openssl` command issued: a leaf signed over SHA-1, and
+    /// one of an RSA key of 1024 bits, are refused for it; the same leaf
+    /// signed over SHA-256 verifies, so the refusal is the digest's and the
+    /// key's alone.
+    #[test]
+    fn a_signature_over_sha_1_or_a_key_weaker_than_112_bits_is_refused() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let path = directory.path();
+        openssl(
+            path,
+            &[
+                "req",
+                "-x509",
+                "-newkey",
+                "ec",
+                "-pkeyopt",
+                "ec_paramgen_curve:P-384",
+                "-nodes",
+                "-keyout",
+                "root.key",
+                "-subj",
+                "/CN=root",
+                "-days",
+                "2",
+                "-out",
+                "root.pem",
+            ],
+        );
+        let issued = |key: &[&str], digest: &str, name: &str| {
+            let mut request = vec!["req", "-new", "-newkey"];
+            request.extend_from_slice(key);
+            request.extend_from_slice(&[
+                "-nodes", "-keyout", "leaf.key", "-subj", "/CN=leaf", "-out", "leaf.csr",
+            ]);
+            openssl(path, &request);
+            openssl(
+                path,
+                &[
+                    "x509", "-req", "-in", "leaf.csr", "-CA", "root.pem", "-CAkey", "root.key",
+                    digest, "-days", "2", "-out", name,
+                ],
+            );
+            let pem = std::fs::read(path.join(name)).expect("written");
+            Certificate::read_pem(&pem).expect("read")
+        };
+        let root = Certificate::read_pem(&std::fs::read(path.join("root.pem")).expect("root"))
+            .expect("read");
+        let anchors = std::slice::from_ref(&root);
+        let p384 = ["ec", "-pkeyopt", "ec_paramgen_curve:P-384"];
+        let sha256 = issued(&p384, "-sha256", "sha256.pem");
+        verify(&sha256, &[], anchors, None).expect("verified");
+        let sha1 = issued(&p384, "-sha1", "sha1.pem");
+        let said = verify(&sha1, &[], anchors, None)
+            .expect_err("refused")
+            .to_string();
+        assert!(said.contains("digest algorithm too weak"), "{said}");
+        let small = issued(&["rsa:1024"], "-sha256", "small.pem");
+        let said = verify(&small, &[], anchors, None)
+            .expect_err("refused")
+            .to_string();
+        assert!(said.contains("key too weak"), "{said}");
+    }
+
+    #[test]
+    fn a_certificate_says_its_names_times_key_serial_and_digest() {
+        let (root, middle, middle_key, leaf) = chain();
+        assert_eq!(
+            leaf.subject_common_name().as_deref(),
+            Some("a.example.test")
+        );
+        assert_eq!(
+            leaf.issuer_common_name().as_deref(),
+            Some("an intermediate")
+        );
+        assert_eq!(format!("{root:?}"), "Certificate(Some(\"a root\"))");
+        assert_eq!(leaf.dns_names(), ["a.example.test"]);
+        assert_eq!(root.dns_names(), Vec::<String>::new());
+        // Both name the root as their issuer, in the same bytes.
+        assert_eq!(
+            root.issuer_der().expect("DER"),
+            middle.issuer_der().expect("DER")
+        );
+        assert_eq!(root.serial().expect("the serial"), [1]);
+        assert_eq!(
+            (
+                leaf.not_before().expect("from"),
+                leaf.not_after().expect("until")
+            ),
+            (FROM, UNTIL)
+        );
+        assert_eq!(written(0).expect("written"), "Jan  1 00:00:00 1970 GMT");
+        assert_eq!(written(UNTIL).expect("written"), "Dec 22 00:00:00 2027 GMT");
+        assert_ne!(written(i64::MAX).expect_err("no such time").to_string(), "");
+        assert!(middle.certifies(&middle_key));
+        assert!(!leaf.certifies(&middle_key));
+        assert!(
+            middle
+                .public_key()
+                .expect("its key")
+                .is_public_half_of(&middle_key)
+        );
+        let der = leaf.der().expect("DER");
+        assert_eq!(
+            leaf.fingerprint().expect("digest"),
+            crate::digest::sha256(&der)
+        );
+        assert_eq!(
+            Certificate::read_der(&der)
+                .expect("read")
+                .der()
+                .expect("DER"),
+            der
+        );
+        let pem = leaf.pem().expect("PEM");
+        assert_eq!(
+            Certificate::read_pem(pem.as_bytes())
+                .expect("read")
+                .der()
+                .expect("DER"),
+            der
+        );
+        let both = format!("{pem}{}", middle.pem().expect("PEM"));
+        let read = Certificate::read_pem_chain(both.as_bytes()).expect("read");
+        assert_eq!(
+            read.iter()
+                .map(|one| one.der().expect("DER"))
+                .collect::<Vec<_>>(),
+            [der, middle.der().expect("DER")]
+        );
+        assert_eq!(Certificate::read_pem_chain(b"").expect("read").len(), 0);
+        for refused in [
+            Certificate::read_pem(b"not PEM").map(|_| ()),
+            Certificate::read_der(b"not DER").map(|_| ()),
+            Certificate::read_pem_chain(
+                b"-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----\n",
+            )
+            .map(|_| ()),
+        ] {
+            assert_ne!(refused.expect_err("refused").to_string(), "");
+        }
+        // The hash `c_rehash` names the file by, as the command says it.
+        let directory = tempfile::tempdir().expect("a directory");
+        kept(directory.path(), "root.pem", &root);
+        let said = openssl(
+            directory.path(),
+            &["x509", "-noout", "-subject_hash", "-in", "root.pem"],
+        );
+        assert_eq!(said.trim(), format!("{:08x}", root.subject_name_hash()));
+    }
+
+    #[test]
+    fn a_serial_is_written_as_der_writes_an_integer_and_a_random_one_is_positive() {
+        let key = PrivateKey::generate(Kind::Ed25519).expect("a key");
+        let public = key.public().expect("public");
+        for (number, contents) in [
+            (0, vec![0]),
+            (0x7f, vec![0x7f]),
+            (0x80, vec![0, 0x80]),
+            (0x0100, vec![1, 0]),
+        ] {
+            let issued = issue(
+                &Request {
+                    serial: Serial::Fixed(number),
+                    ..request("fixed", Role::Leaf)
+                },
+                &public,
+                Issuer::Itself(&key),
+            )
+            .expect("issued");
+            assert_eq!(issued.serial().expect("the serial"), contents, "{number}");
+        }
+        // A negative serial, which RFC 5280 forbids and a certificate
+        // made elsewhere may still carry: two's complement, minimal.
+        for (number, contents) in [
+            ("-1", vec![0xff]),
+            ("-128", vec![0x80]),
+            ("-129", vec![0xff, 0x7f]),
+            ("-256", vec![0xff, 0x00]),
+            ("-255", vec![0xff, 0x01]),
+        ] {
+            let mut builder = atomos_openssl::x509::X509Builder::new().expect("a builder");
+            let serial = atomos_openssl::bn::BigNum::from_dec_str(number).expect("a number");
+            builder
+                .set_serial_number(&serial.to_asn1_integer().expect("an INTEGER"))
+                .expect("set");
+            let made = Certificate {
+                x509: builder.build(),
+            };
+            assert_eq!(made.serial().expect("the serial"), contents, "{number}");
+        }
+        let random = |_| {
+            issue(
+                &request("random", Role::Leaf),
+                &public,
+                Issuer::Itself(&key),
+            )
+            .expect("issued")
+            .serial()
+            .expect("the serial")
+        };
+        let serials: Vec<Vec<u8>> = (0..8).map(random).collect();
+        for serial in &serials {
+            // Positive and below 2^159: twenty bytes at the most, the
+            // first bit clear.
+            assert!(serial.len() <= 20 && serial[0] & 0x80 == 0, "{serial:?}");
+        }
+        assert_ne!(serials[0], serials[1]);
+    }
+
+    #[test]
+    fn a_certificate_is_refused_for_a_key_that_is_not_the_issuer_s_or_of_no_kind() {
+        let key = PrivateKey::generate(Kind::Ed25519).expect("a key");
+        let other = PrivateKey::generate(Kind::Ed25519).expect("a key");
+        let refused = issue(
+            &request("mismatched", Role::Leaf),
+            &other.public().expect("public"),
+            Issuer::Itself(&key),
+        )
+        .map(|_| ())
+        .expect_err("refused");
+        assert_eq!(
+            refused.to_string(),
+            "a root is signed by its own key, and the subject's key is another"
+        );
+        let (root, _) = rooted(Kind::Ed25519);
+        let refused = issue(
+            &request("mismatched", Role::Leaf),
+            &key.public().expect("public"),
+            Issuer::Authority(&root, &other),
+        )
+        .map(|_| ())
+        .expect_err("refused");
+        assert_eq!(
+            refused.to_string(),
+            "the authority's key is not the key its certificate certifies"
+        );
+        let directory = tempfile::tempdir().expect("a directory");
+        let p256 = foreign(
+            directory.path(),
+            &["-algorithm", "EC", "-pkeyopt", "ec_paramgen_curve:P-256"],
+        );
+        let refused = issue(
+            &request("P-256", Role::Leaf),
+            &p256.public().expect("public"),
+            Issuer::Itself(&p256),
+        )
+        .map(|_| ())
+        .expect_err("refused");
+        assert_eq!(
+            refused.to_string(),
+            "a key of a kind the policy does not name signs no certificate"
+        );
+    }
+
+    #[test]
+    fn a_client_s_purpose_is_client_authentication_alone() {
+        let key = PrivateKey::generate(Kind::Ed25519).expect("a key");
+        let issued = issue(
+            &Request {
+                purpose: Some(Purpose::Client),
+                ..request("a client", Role::Leaf)
+            },
+            &key.public().expect("public"),
+            Issuer::Itself(&key),
+        )
+        .expect("issued");
+        let directory = tempfile::tempdir().expect("a directory");
+        kept(directory.path(), "client.pem", &issued);
+        let text = openssl(
+            directory.path(),
+            &["x509", "-noout", "-text", "-in", "client.pem"],
+        );
+        assert!(text.contains("TLS Web Client Authentication"), "{text}");
+        assert!(!text.contains("TLS Web Server Authentication"), "{text}");
+    }
+
+    #[test]
+    fn what_openssl_would_not_do_while_verifying_is_said_in_its_words() {
+        let stack =
+            atomos_openssl::bn::BigNum::from_hex_str("not hexadecimal").expect_err("refused");
+        let words = stack.to_string();
+        assert_ne!(words, "");
+        assert_eq!(super::Unverified::from(stack).to_string(), words);
+    }
+
+    #[test]
+    fn a_der_length_is_short_below_128_bytes_and_long_from_there() {
+        assert_eq!(tagged(0x04, &[7; 3]), [&[0x04, 3][..], &[7; 3]].concat());
+        assert_eq!(tagged(0x04, &[7; 128])[..3], [0x04, 0x81, 128]);
+        assert_eq!(tagged(0x04, &[7; 256])[..4], [0x04, 0x82, 1, 0]);
+    }
+}

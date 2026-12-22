@@ -15,7 +15,7 @@
 //!
 //! [`policy::Purpose::PppAuthentication`]: crate::policy::Purpose::PppAuthentication
 
-use openssl::hash::{MessageDigest, hash};
+use atomos_openssl::hash::{MessageDigest, hash};
 
 use crate::secret;
 

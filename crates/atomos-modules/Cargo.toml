@@ -126,9 +126,6 @@ hex = { workspace = true }
 # A signed kernel module compressed as Debian's are, by Debian's liblzma
 # (decision 0008): the zfs module.
 liblzma = { workspace = true }
-# The MD5 a package lists of each file, until the standard's phase 2 drops
-# the list (item 24, `ci/cryptography-dependents.tsv`).
-openssl = { workspace = true }
 # The errors of a package atomos writes (src/deb.rs), as every library's
 # are (CONTRIBUTING §5d rule 22).
 thiserror = { workspace = true }

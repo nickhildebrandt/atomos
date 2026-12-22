@@ -22,17 +22,18 @@
 use std::fmt;
 use std::io::{Read, Write};
 
-use openssl::asn1::Asn1Time;
-use openssl::bn::BigNum;
-use openssl::ec::{EcGroup, EcKey};
-use openssl::hash::MessageDigest;
-use openssl::nid::Nid;
-use openssl::pkey::{PKey, PKeyRef, Private};
-use openssl::ssl::{
-    SslAcceptor, SslAcceptorBuilder, SslMethod, SslOptions, SslVerifyMode, SslVersion,
+use atomos_openssl::asn1::Asn1Time;
+use atomos_openssl::bn::BigNum;
+use atomos_openssl::ec::{EcGroup, EcKey};
+use atomos_openssl::hash::MessageDigest;
+use atomos_openssl::nid::Nid;
+use atomos_openssl::pkey::{PKey, PKeyRef, Private};
+use atomos_openssl::ssl::{
+    SslAcceptor, SslAcceptorBuilder, SslMethod, SslOptions, SslSessionCacheMode, SslVerifyMode,
+    SslVersion,
 };
-use openssl::x509::extension::SubjectAlternativeName;
-use openssl::x509::{X509, X509NameBuilder, X509Ref};
+use atomos_openssl::x509::extension::SubjectAlternativeName;
+use atomos_openssl::x509::{X509, X509NameBuilder, X509Ref};
 
 use super::{Error, Fingerprint, Stream, roots, unmade};
 use crate::policy;
@@ -179,15 +180,23 @@ impl Server {
 /// showing `certificate` under `key`: Mozilla's modern profile only for
 /// what the policy does not say, and every choice the policy makes said
 /// over it. A [`Server`]'s, and a [`super::Receiver`]'s.
+///
+/// No session is resumed: no ticket is issued and none is cached. No
+/// client of atomos's resumes one, a resumed session shows no certificate
+/// again (which a [`super::Receiver`] admits by), and a ticket is sealed
+/// under a key of the server's whose loss would open every session
+/// resumed under it.
 pub(super) fn acceptor(
     certificate: &X509Ref,
     key: &PKeyRef<Private>,
-) -> Result<SslAcceptorBuilder, openssl::error::ErrorStack> {
+) -> Result<SslAcceptorBuilder, atomos_openssl::error::ErrorStack> {
     let mut acceptor = SslAcceptor::mozilla_modern_v5(SslMethod::tls_server())?;
     acceptor.set_min_proto_version(Some(SslVersion::TLS1_3))?;
     acceptor.set_ciphersuites(policy::TLS_SERVER.tls13_suites)?;
     acceptor.set_groups_list(policy::TLS_SERVER.groups)?;
-    acceptor.set_options(SslOptions::CIPHER_SERVER_PREFERENCE);
+    acceptor.set_options(SslOptions::CIPHER_SERVER_PREFERENCE | SslOptions::NO_TICKET);
+    acceptor.set_session_cache_mode(SslSessionCacheMode::OFF);
+    acceptor.set_num_tickets(0)?;
     acceptor.set_certificate(certificate)?;
     acceptor.set_private_key(key)?;
     acceptor.check_private_key()?;
@@ -200,10 +209,10 @@ pub(super) fn acceptor(
 pub(super) fn certified(
     name: &str,
     key: &PKeyRef<Private>,
-) -> Result<X509, openssl::error::ErrorStack> {
+) -> Result<X509, atomos_openssl::error::ErrorStack> {
     let mut subject = X509NameBuilder::new()?;
     subject.append_entry_by_nid(Nid::COMMONNAME, name)?;
-    let subject = subject.build();
+    let subject = subject.build()?;
     let mut builder = X509::builder()?;
     builder.set_version(2)?;
     builder.set_serial_number(BigNum::from_u32(1)?.to_asn1_integer()?.as_ref())?;
@@ -212,9 +221,7 @@ pub(super) fn certified(
     builder.set_pubkey(key)?;
     builder.set_not_before(Asn1Time::days_from_now(0)?.as_ref())?;
     builder.set_not_after(Asn1Time::days_from_now(VALID_DAYS)?.as_ref())?;
-    let alternative = SubjectAlternativeName::new()
-        .dns(name)
-        .build(&builder.x509v3_context(None, None))?;
+    let alternative = SubjectAlternativeName::new().dns(name).build()?;
     builder.append_extension(alternative)?;
     builder.sign(key, MessageDigest::sha384())?;
     Ok(builder.build())
@@ -226,8 +233,10 @@ mod tests {
     use std::net::{TcpListener, TcpStream};
     use std::thread::JoinHandle;
 
+    use atomos_openssl::ssl::{
+        SslConnector, SslConnectorBuilder, SslMethod, SslVerifyMode, SslVersion,
+    };
     use atomos_testkit::timeout::Timeout;
-    use openssl::ssl::{SslConnector, SslConnectorBuilder, SslMethod, SslVerifyMode, SslVersion};
 
     use super::super::{Certified, Client, Error, Uninterrupted, hello, unmet};
     use super::Server;
@@ -308,57 +317,124 @@ mod tests {
         (port, serving)
     }
 
-    /// A server of the policy's issues session tickets, and resumes the
-    /// session of a client that hands one back -- OpenSSL's own client,
-    /// told to keep the session and to offer it again: the control. A
-    /// [`Client`] connecting twice to it agrees a key anew each time, so
-    /// that the server cannot link its second connection to its first.
+    /// OpenSSL's own client to `port`, `keeping` its session in `session`
+    /// (`-sess_out` keeps the one it is given, `-sess_in` offers the one
+    /// kept): whether the connection was resumed, as it says (`Reused` or
+    /// `New`).
+    fn s_client(port: u16, keeping: &str, session: &std::path::Path) -> bool {
+        let mut client = atomos_testkit::run::command("openssl")
+            .args(["s_client", "-connect", &format!("127.0.0.1:{port}")])
+            .args(["-servername", "localhost", "-ign_eof", keeping])
+            .arg(session)
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::piped())
+            .spawn()
+            .expect("openssl s_client");
+        client
+            .stdin
+            .take()
+            .expect("its input")
+            .write_all(b"GET / HTTP/1.0\r\n\r\n")
+            .expect("asked");
+        let done = client.wait_with_output().expect("s_client ends");
+        assert!(
+            done.status.success(),
+            "{keeping}: {}",
+            String::from_utf8_lossy(&done.stderr)
+        );
+        let said = String::from_utf8_lossy(&done.stdout);
+        assert!(
+            said.contains("\nNew, TLSv1.3") ^ said.contains("\nReused, TLSv1.3"),
+            "{said}"
+        );
+        said.contains("\nReused, TLSv1.3")
+    }
+
+    /// OpenSSL's own client to `port`, told to keep the session it is given
+    /// and, where it was given one, to offer it on a second connection:
+    /// whether it was given one, and whether the second connection was
+    /// resumed.
+    fn offered_again(port: u16, session: &std::path::Path) -> (bool, bool) {
+        assert!(!s_client(port, "-sess_out", session), "a first connection");
+        let kept = session.exists();
+        (kept, kept && s_client(port, "-sess_in", session))
+    }
+
+    /// Neither side of atomos's resumes a TLS session, so that a server
+    /// cannot link a connection to an earlier one by the ticket it issued:
+    /// a server of the policy's issues none, so that OpenSSL's own client,
+    /// told to keep its session, is given none to offer again; and a [`Client`]
+    /// offers none, even to a server that issues tickets and resumes the
+    /// session a client offers -- OpenSSL's own `s_server`, which resumes
+    /// `s_client`'s: the control.
     #[test]
-    fn a_client_of_atomos_s_never_resumes_the_session_a_server_gave_it() {
+    fn neither_a_server_nor_a_client_of_atomos_s_resumes_a_session() {
         let directory = super::super::tests::directory("resumed");
-        let session = directory.path().join("session.pem");
+        let at = directory.path();
         let (port, serving) =
-            serving_resumed(Server::self_certified("localhost").expect("a server"), 2);
-        for keeping in ["-sess_out", "-sess_in"] {
-            let mut client = atomos_testkit::run::command("openssl")
-                .args(["s_client", "-connect", &format!("127.0.0.1:{port}")])
-                .args(["-servername", "localhost", "-ign_eof", keeping])
-                .arg(&session)
-                .stdin(std::process::Stdio::piped())
-                .stdout(std::process::Stdio::null())
-                .stderr(std::process::Stdio::null())
-                .spawn()
-                .expect("openssl s_client");
-            client
-                .stdin
-                .take()
-                .expect("its input")
-                .write_all(b"asked\n")
-                .expect("asked");
-            assert!(client.wait().expect("s_client ends").success(), "{keeping}");
-        }
-        assert_eq!(serving.join().expect("the server's thread"), [false, true]);
-        let server = Server::self_certified("localhost").expect("a server");
-        let pem = server.certificate().to_owned();
-        let (port, serving) = serving_resumed(server, 2);
-        let client = Client::trusting_only(pem.as_bytes()).expect("a client");
+            serving_resumed(Server::self_certified("localhost").expect("a server"), 1);
+        assert_eq!(offered_again(port, &at.join("policy.pem")), (false, false));
+        assert_eq!(serving.join().expect("the server's thread"), [false]);
+        super::super::tests::certificates(at, "localhost");
+        let control = super::super::tests::Server::start(at, &[]);
+        assert_eq!(
+            offered_again(control.port(), &at.join("control.pem")),
+            (true, true)
+        );
+        let client =
+            Client::trusting_only(&std::fs::read(at.join("root.crt")).expect("the control's root"))
+                .expect("a client");
         for _ in 0..2 {
             let mut stream = client
-                .connect("localhost", connected(port))
+                .connect("localhost", connected(control.port()))
                 .expect("a connection");
-            stream.write_all(b"asked\n").expect("asked");
+            stream.write_all(b"GET / HTTP/1.0\r\n\r\n").expect("asked");
             let mut answer = Vec::new();
             stream.read_to_end(&mut answer).expect("answered");
-            assert_eq!(answer, b"answered");
+            assert!(answer.starts_with(b"HTTP/1.0 200 ok"));
             assert!(!stream.resumed());
         }
-        assert_eq!(serving.join().expect("the server's thread"), [false, false]);
     }
 
     /// A connection to the loopback's `port`, given its time a step.
     fn connected(port: u16) -> Uninterrupted<TcpStream> {
         let stream = TcpStream::connect(("127.0.0.1", port)).expect("a connection");
         Uninterrupted::new(stream, Timeout::Answer.duration())
+    }
+
+    /// No session ticket is issued: OpenSSL's command-line client, told to
+    /// say every message it reads, reads the connection to the server's
+    /// close and finds the handshake finished, the answer, and no
+    /// `NewSessionTicket` (which, issued, comes right after the handshake).
+    #[test]
+    fn a_server_issues_no_session_ticket() {
+        let (port, serving) = serving_once(
+            Server::self_certified("localhost").expect("a server"),
+            b"ok",
+        );
+        let connect = format!("127.0.0.1:{port}");
+        let ran = atomos_testkit::run::Run::new("openssl")
+            .args([
+                "s_client",
+                "-connect",
+                &connect,
+                "-servername",
+                "localhost",
+                "-msg",
+            ])
+            .args(["-ign_eof"])
+            .stdin(b"?\n".to_vec())
+            .timeout(Timeout::Answer)
+            .output()
+            .expect("openssl's client ran");
+        serving
+            .join()
+            .expect("the server's thread")
+            .expect("served");
+        let said = String::from_utf8_lossy(&ran.stdout);
+        assert!(said.contains("Finished") && said.contains("ok"), "{said}");
+        assert!(!said.contains("NewSessionTicket"), "{said}");
     }
 
     /// OpenSSL's own client, `configure`d, asking a [`Server`]: the group
@@ -465,10 +541,10 @@ mod tests {
         assert_eq!(format!("{server:?}"), "Server { .. }");
         let pem = server.certificate().to_owned();
         assert!(pem.starts_with("-----BEGIN CERTIFICATE-----\n"), "{pem}");
-        let certificate = openssl::x509::X509::from_pem(pem.as_bytes()).expect("PEM");
+        let certificate = atomos_openssl::x509::X509::from_pem(pem.as_bytes()).expect("PEM");
         assert_eq!(
             certificate.signature_algorithm().object().nid(),
-            openssl::nid::Nid::ECDSA_WITH_SHA384
+            atomos_openssl::nid::Nid::ECDSA_WITH_SHA384
         );
         let (port, serving) = serving_once(server, b"answered");
         let client = Client::trusting_only(pem.as_bytes()).expect("a client");
@@ -515,22 +591,22 @@ mod tests {
     fn ed25519_certified(
         name: &str,
         issuer: Option<(
-            &openssl::x509::X509,
-            &openssl::pkey::PKey<openssl::pkey::Private>,
+            &atomos_openssl::x509::X509,
+            &atomos_openssl::pkey::PKey<atomos_openssl::pkey::Private>,
         )>,
         authority: bool,
     ) -> (
-        openssl::x509::X509,
-        openssl::pkey::PKey<openssl::pkey::Private>,
+        atomos_openssl::x509::X509,
+        atomos_openssl::pkey::PKey<atomos_openssl::pkey::Private>,
     ) {
-        use openssl::x509::extension::{BasicConstraints, SubjectAlternativeName};
-        let key = openssl::pkey::PKey::generate_ed25519().expect("a key");
-        let mut subject = openssl::x509::X509NameBuilder::new().expect("a name");
+        use atomos_openssl::x509::extension::{BasicConstraints, SubjectAlternativeName};
+        let key = atomos_openssl::pkey::PKey::generate_ed25519().expect("a key");
+        let mut subject = atomos_openssl::x509::X509NameBuilder::new().expect("a name");
         subject
-            .append_entry_by_nid(openssl::nid::Nid::COMMONNAME, name)
+            .append_entry_by_nid(atomos_openssl::nid::Nid::COMMONNAME, name)
             .expect("its name");
-        let subject = subject.build();
-        let mut builder = openssl::x509::X509::builder().expect("a certificate");
+        let subject = subject.build().expect("the name");
+        let mut builder = atomos_openssl::x509::X509::builder().expect("a certificate");
         builder.set_version(2).expect("version 3");
         builder.set_subject_name(&subject).expect("subject");
         builder
@@ -538,10 +614,10 @@ mod tests {
             .expect("issuer");
         builder.set_pubkey(&key).expect("its key");
         builder
-            .set_not_before(&openssl::asn1::Asn1Time::days_from_now(0).expect("now"))
+            .set_not_before(&atomos_openssl::asn1::Asn1Time::days_from_now(0).expect("now"))
             .expect("from");
         builder
-            .set_not_after(&openssl::asn1::Asn1Time::days_from_now(1).expect("a day"))
+            .set_not_after(&atomos_openssl::asn1::Asn1Time::days_from_now(1).expect("a day"))
             .expect("to");
         if authority {
             builder
@@ -550,13 +626,13 @@ mod tests {
         } else {
             let names = SubjectAlternativeName::new()
                 .dns(name)
-                .build(&builder.x509v3_context(issuer.map(|(above, _)| above.as_ref()), None))
+                .build()
                 .expect("its name");
             builder.append_extension(names).expect("named");
         }
         let signer = issuer.map_or(&key, |(_, signer)| signer);
         builder
-            .sign(signer, openssl::hash::MessageDigest::null())
+            .sign(signer, atomos_openssl::hash::MessageDigest::null())
             .expect("signed");
         (builder.build(), key)
     }
@@ -635,14 +711,14 @@ mod tests {
     fn authority(
         name: &str,
     ) -> (
-        openssl::x509::X509,
-        openssl::pkey::PKey<openssl::pkey::Private>,
+        atomos_openssl::x509::X509,
+        atomos_openssl::pkey::PKey<atomos_openssl::pkey::Private>,
     ) {
         ed25519_certified(name, None, true)
     }
 
     /// PEM of each of `certificates`, one after the other.
-    fn pem(certificates: &[&openssl::x509::X509]) -> Vec<u8> {
+    fn pem(certificates: &[&atomos_openssl::x509::X509]) -> Vec<u8> {
         certificates
             .iter()
             .flat_map(|certificate| certificate.to_pem().expect("PEM"))
@@ -692,10 +768,10 @@ mod tests {
     fn presented(
         name: &str,
         issuer: (
-            &openssl::x509::X509,
-            &openssl::pkey::PKey<openssl::pkey::Private>,
+            &atomos_openssl::x509::X509,
+            &atomos_openssl::pkey::PKey<atomos_openssl::pkey::Private>,
         ),
-        above: &[&openssl::x509::X509],
+        above: &[&atomos_openssl::x509::X509],
     ) -> Certified {
         let (own, key) = ed25519_certified(name, Some(issuer), false);
         let chain = [pem(&[&own]), pem(above)].concat();

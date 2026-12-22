@@ -88,3 +88,12 @@ crates/atomos-desktop-kit/tests/patterns.rs:color	libadwaita's adw::AccentColor 
 crates/atomos-clocks/src/colour.rs:color	libadwaita's adw::AccentColor, the palette a label colour is drawn from (decision 0267)
 crates/atomos-password-policy/src/normalisation.rs:unicode_normalization	the unicode-normalization crate, named unicode_normalization in Rust, and its trait UnicodeNormalization
 normalized	RFC 9535, section 2.7, which names a node's one path its Normalized Path
+crates/atomos-openssl/src/raw/ffi.rs:ERR	OpenSSL's err.h, whose functions and constants begin ERR_ (bindgen's translation of the headers, decision 0261)
+crates/atomos-openssl/src/raw/ffi.rs:buf	OpenSSL's headers: BIO_new_mem_buf and the parameters they name buf and buf_len (bindgen's translation, decision 0261)
+crates/atomos-openssl/src/raw/ffi.rs:idx	OpenSSL's ssl.h: SSL_get_ex_data_X509_STORE_CTX_idx and the parameters it names idx (bindgen's translation, decision 0261)
+crates/atomos-openssl/src/raw/header_macros.rs:ERR	OpenSSL's err.h macros ERR_GET_LIB, ERR_GET_REASON, ERR_LIB_SYS, ERR_SYSTEM_FLAG and their masks, written from the header (decision 0261)
+crates/atomos-openssl/src/raw/error.rs:ERR	OpenSSL's err.h functions it calls: ERR_get_error_all, ERR_lib_error_string, ERR_reason_error_string, ERR_TXT_STRING (decision 0261)
+crates/atomos-openssl/src/raw/bio.rs:buf	OpenSSL's bio.h function BIO_new_mem_buf (decision 0261)
+crates/atomos-openssl/src/raw/x509/mod.rs:ERR	OpenSSL's err.h library code ERR_LIB_PEM (decision 0261)
+crates/atomos-openssl/src/raw/x509/mod.rs:idx	OpenSSL's ssl.h function SSL_get_ex_data_X509_STORE_CTX_idx (decision 0261)
+crates/atomos-cryptography/src/tls/audit.rs:err	std's Result::err, passed as a function

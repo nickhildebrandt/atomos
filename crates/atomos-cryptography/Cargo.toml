@@ -11,6 +11,11 @@ description = "The one place atomos's own code chooses cryptography (decision 00
 [dependencies]
 # An error made text, said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
+# Every algorithm the policy names, OpenSSL 3.5's libcrypto and libssl (Q-204,
+# decision 0040), through their binding, rust-openssl adopted: the only
+# crate that may depend on it (decision 0261), which the contract stage's
+# cryptography audit holds.
+atomos-openssl = { workspace = true }
 # The box every secret this crate makes, takes or hands back is held in,
 # wiped and never printed (decision 0156): its API names these types, and
 # re-exports none of them (§5d rule 11).
@@ -19,11 +24,6 @@ atomos-secret = { workspace = true }
 # write their digests (decision 0224); and the tests' known answers, written
 # as their documents write them (decision 0053).
 hex = { workspace = true }
-# Every algorithm the policy names, Debian's libcrypto and libssl (Q-204,
-# decision 0040): the only crate of the product's that depends on it, but
-# for those `ci/cryptography-dependents.tsv` names with the row of the
-# phase-2 plan that moves them here.
-openssl = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
@@ -37,6 +37,13 @@ proptest = { workspace = true }
 # A test's directory, removed when the test ends (§5d rule 31, decision
 # 0052).
 tempfile = { workspace = true }
+
+[features]
+# The TLS checker's handshake (`tls::audit`), which offers what the
+# policy refuses, to ask a server whether it still takes it (Q-249,
+# decision 0074): the test daemon's alone, which the `contract` stage holds
+# (no other member enables it or names the module).
+audit = []
 
 [lints]
 workspace = true

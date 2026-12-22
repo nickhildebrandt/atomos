@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! §3: `unsafe` only in the five exceptions' `raw` modules, each use under
+//! §3: `unsafe` only in the six exceptions' `raw` modules, each use under
 //! a `// SAFETY:` comment, the lint lifted exactly once on each, and every
 //! other crate forbidding it.
 //!
 //! Every crate root -- a `src/lib.rs` or `src/main.rs` -- carries
-//! `#![forbid(unsafe_code)]`, but the roots of the five exceptions' crates
+//! `#![forbid(unsafe_code)]`, but the roots of the six exceptions' crates
 //! (§15.1), which carry `#![deny(unsafe_code)]`: `forbid` cannot be lifted
 //! from inside the crate, and each holds one module that must lift it
 //! (Q-004). `deny` can be lifted anywhere, so the strength `forbid` would
@@ -60,8 +60,11 @@ const PLACES: &[&str] = &["crates/", "fuzz/targets/"];
 /// atomos-textdomain's of foreign calls into the C library's gettext (the
 /// owner's of 2026-12-20, decision 0120); atomos-multiprecision's of
 /// foreign calls into GMP, MPFR and MPC (the owner's of 2026-12-20,
-/// decision 0131); and atomos-giac's one foreign call into Giac (the
-/// owner's of 2026-12-20, Q-601, decision 0204). atomos-syscall's exception
+/// decision 0131); atomos-giac's one foreign call into Giac (the owner's of
+/// 2026-12-20, Q-601, decision 0204); and atomos-openssl's module of calls
+/// into OpenSSL, the adopted rust-openssl's safe layer and its generated
+/// declarations together, a directory as atomos-syscall's is (the owner's
+/// of 2026-12-22, decision 0261; exception OS). atomos-syscall's exception
 /// covers the crate beneath it, atomos-syscall-process, whose `raw/` is
 /// part of atomos-syscall's moved there with its SAFETY comments unchanged
 /// (decision 0200): the same calls and the same `unsafe` in one more place,
@@ -73,6 +76,7 @@ const ALLOWLIST: &[&str] = &[
     "crates/atomos-multiprecision/src/raw.rs",
     "crates/atomos-syscall-process/src/raw/",
     "crates/atomos-giac/src/raw.rs",
+    "crates/atomos-openssl/src/raw/",
 ];
 
 /// The crate roots that carry `deny` in place of `forbid`: a crate that
@@ -86,6 +90,7 @@ const DENY_ROOTS: &[&str] = &[
     "crates/atomos-multiprecision/src/lib.rs",
     "crates/atomos-syscall-process/src/lib.rs",
     "crates/atomos-giac/src/lib.rs",
+    "crates/atomos-openssl/src/lib.rs",
 ];
 
 /// The levels that lift a lint.
@@ -98,26 +103,28 @@ const SPACE: [char; 5] = [' ', '\t', '\u{b}', '\u{c}', '\r'];
 /// What a root without `forbid` is told.
 const UNFORBIDDEN: &str = "must carry #![forbid(unsafe_code)]: add it at the crate root; only \
                            atomos-syscall (and atomos-syscall-process beneath it), \
-                           atomos-graphics, atomos-textdomain, atomos-multiprecision and \
-                           atomos-giac are exempt, and they use deny";
+                           atomos-graphics, atomos-textdomain, atomos-multiprecision, \
+                           atomos-giac and atomos-openssl are exempt, and they use deny";
 
 /// What an exception's root without `deny` is told.
 const UNDENIED: &str = "must carry #![deny(unsafe_code)] (Q-004)";
 
 /// What a file that lifts the lint off the allowed sites is told.
-const LIFTED_ELSEWHERE: &str = "lifts the unsafe lint (\u{a7}3 permits that only in the five \
-                                exceptions' allowlisted modules, on atomos-syscall's and \
-                                atomos-syscall-process's raw/mod.rs, atomos-graphics' raw.rs, \
-                                atomos-textdomain's raw.rs, atomos-multiprecision's raw.rs and \
-                                atomos-giac's raw.rs): a system call belongs in atomos-syscall's \
+const LIFTED_ELSEWHERE: &str = "lifts the unsafe lint (\u{a7}3 permits that only in the six \
+                                exceptions' allowlisted modules, on atomos-syscall's, \
+                                atomos-syscall-process's and atomos-openssl's raw/mod.rs, \
+                                atomos-graphics' raw.rs, atomos-textdomain's raw.rs, \
+                                atomos-multiprecision's raw.rs and atomos-giac's raw.rs): a \
+                                system call belongs in atomos-syscall's \
                                 raw module (or atomos-syscall-process's, beneath it), a call \
                                 into Mesa in atomos-graphics' raw module, a call into the C \
                                 library's gettext in atomos-textdomain's, one into GMP, MPFR or \
                                 MPC in atomos-multiprecision's, the call into Giac in \
-                                atomos-giac's, not here";
+                                atomos-giac's, a call into OpenSSL in atomos-openssl's, not \
+                                here";
 
 /// What an `unsafe` outside the exceptions' modules is told.
-const OUTSIDE: &str = "uses unsafe outside the five exceptions' allowlisted modules (\u{a7}15)";
+const OUTSIDE: &str = "uses unsafe outside the six exceptions' allowlisted modules (\u{a7}15)";
 
 /// What an `unsafe` without a `// SAFETY:` comment above it is told.
 const UNJUSTIFIED: &str = "unsafe without a preceding // SAFETY: comment: state the precondition, \
@@ -138,7 +145,7 @@ const LINKED: &str = "is a symbolic link, which the compiler follows and the rul
 /// The rule.
 pub(crate) const RULE: Rule = Rule {
     paragraph: PARAGRAPH,
-    holds: "unsafe only in the five exceptions' raw modules, each use under a // SAFETY: \
+    holds: "unsafe only in the six exceptions' raw modules, each use under a // SAFETY: \
             comment, the lint lifted exactly once on each, every other crate root forbidding it \
             and the exceptions' denying it",
     // A security invariant (measurement 0182): no unaudited unsafe code,

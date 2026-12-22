@@ -1181,16 +1181,12 @@ mod tests {
         atomos_engine::secure_boot::Signer::new(key.expose_secret(), &certificate)
             .expect("one a build signs with");
         // Named for what it is, the word atomos once.
-        let named = openssl::x509::X509::from_pem(certificate.as_bytes()).expect("a certificate");
-        let common_name = named
-            .subject_name()
-            .entries_by_nid(openssl::nid::Nid::COMMONNAME)
-            .next()
-            .expect("a common name")
-            .data()
-            .to_string()
-            .expect("UTF-8");
-        assert_eq!(common_name, "atomos test prober db");
+        let named = atomos_cryptography::certificate::Certificate::read_pem(certificate.as_bytes())
+            .expect("a certificate");
+        assert_eq!(
+            named.subject_common_name().as_deref(),
+            Some("atomos test prober db")
+        );
         crate::material::pcr_policy_key(&keys).expect("a PCR policy key");
         // Made once: a second test on the cache builds with the same keys,
         // and so finds the prober's build kept.
@@ -1282,10 +1278,9 @@ mod tests {
         assert_eq!(prober.system.loader(), b"MZ, systemd-boot");
         assert!(prober.uki.len() > image.len(), "a signature hangs from it");
         let (_, certificate) = crate::material::secure_boot(&keys).expect("a db key");
-        let own = openssl::x509::X509::from_pem(certificate.as_bytes())
-            .expect("a certificate")
-            .to_der()
-            .expect("DER");
+        let own = atomos_cryptography::certificate::Certificate::read_pem(certificate.as_bytes())
+            .and_then(|certificate| certificate.der())
+            .expect("a certificate in DER");
         let store =
             atomos_qemu::variables::read(&prober.enrolled.firmware().variables).expect("a store");
         let db = &store

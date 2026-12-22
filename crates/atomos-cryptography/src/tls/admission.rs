@@ -29,16 +29,16 @@
 
 use std::fmt;
 
-use openssl::asn1::{Asn1Integer, Asn1Time, Asn1TimeRef};
-use openssl::bn::BigNum;
-use openssl::ec::{EcGroup, EcKey};
-use openssl::hash::MessageDigest;
-use openssl::nid::Nid;
-use openssl::pkey::{Id, PKey, Private};
-use openssl::x509::extension::{
+use atomos_openssl::asn1::{Asn1Integer, Asn1Time, Asn1TimeRef};
+use atomos_openssl::bn::BigNum;
+use atomos_openssl::ec::{EcGroup, EcKey};
+use atomos_openssl::hash::MessageDigest;
+use atomos_openssl::nid::Nid;
+use atomos_openssl::pkey::{Id, PKey, Private};
+use atomos_openssl::x509::extension::{
     BasicConstraints, ExtendedKeyUsage, KeyUsage, SubjectAlternativeName,
 };
-use openssl::x509::{X509, X509NameBuilder, X509Ref};
+use atomos_openssl::x509::{X509, X509NameBuilder, X509Ref};
 
 /// The longest a certificate may be valid for, from its first second to
 /// its last, in seconds: an hour. `atomos publish` issues one valid five
@@ -57,8 +57,8 @@ pub struct Unissued {
     why: String,
 }
 
-impl From<openssl::error::ErrorStack> for Unissued {
-    fn from(stack: openssl::error::ErrorStack) -> Self {
+impl From<atomos_openssl::error::ErrorStack> for Unissued {
+    fn from(stack: atomos_openssl::error::ErrorStack) -> Self {
         Self {
             why: stack.to_string(),
         }
@@ -133,8 +133,10 @@ pub fn issued(issuer: &atomos_secret::Key, asked: &Asked<'_>) -> Result<Credenti
     builder.set_serial_number(serial()?.as_ref())?;
     let mut issuer = X509NameBuilder::new()?;
     issuer.append_entry_by_nid(Nid::COMMONNAME, asked.administrator)?;
-    builder.set_issuer_name(&issuer.build())?;
-    builder.set_subject_name(&X509NameBuilder::new()?.build())?;
+    let issuer = issuer.build()?;
+    builder.set_issuer_name(&issuer)?;
+    let subject = X509NameBuilder::new()?.build()?;
+    builder.set_subject_name(&subject)?;
     builder.set_pubkey(&key)?;
     builder.set_not_before(Asn1Time::from_unix(asked.from)?.as_ref())?;
     builder.set_not_after(Asn1Time::from_unix(asked.until)?.as_ref())?;
@@ -144,7 +146,7 @@ pub fn issued(issuer: &atomos_secret::Key, asked: &Asked<'_>) -> Result<Credenti
     let principal = SubjectAlternativeName::new()
         .critical()
         .uri(asked.principal)
-        .build(&builder.x509v3_context(None, None))?;
+        .build()?;
     builder.append_extension(principal)?;
     // Ed25519 signs the message itself: no digest is named (RFC 8410).
     builder.sign(&authority, MessageDigest::null())?;
@@ -292,7 +294,7 @@ pub(super) fn judged_certificate(
     if !principals.contains(&principal) {
         return Err(Refusal::Elsewhere { named: principal });
     }
-    let unread = |why: openssl::error::ErrorStack| Refusal::Unread {
+    let unread = |why: atomos_openssl::error::ErrorStack| Refusal::Unread {
         why: why.to_string(),
     };
     let at = Asn1Time::from_unix(now).map_err(unread)?;
@@ -323,7 +325,10 @@ pub(super) fn judged_certificate(
 }
 
 /// Whether `one` is later than `other`.
-fn after(one: &Asn1TimeRef, other: &Asn1TimeRef) -> Result<bool, openssl::error::ErrorStack> {
+fn after(
+    one: &Asn1TimeRef,
+    other: &Asn1TimeRef,
+) -> Result<bool, atomos_openssl::error::ErrorStack> {
     Ok(one.compare(other)? == std::cmp::Ordering::Greater)
 }
 
@@ -336,9 +341,9 @@ mod tests {
     /// An administrator's key, its seed `seed` repeated, and its public
     /// half.
     fn administrator(seed: u8) -> (SecretBox<[u8; 32]>, [u8; 32]) {
-        let private = openssl::pkey::PKey::private_key_from_raw_bytes(
+        let private = atomos_openssl::pkey::PKey::private_key_from_raw_bytes(
             &[seed; 32],
-            openssl::pkey::Id::ED25519,
+            atomos_openssl::pkey::Id::ED25519,
         )
         .expect("a key");
         let public: [u8; 32] = private
@@ -405,7 +410,7 @@ mod tests {
         );
         // OpenSSL reads it back as what it is said to be: the issuer's and
         // the subject's names, a client's certificate of no authority.
-        let read = openssl::x509::X509::from_der(&shown).expect("read");
+        let read = atomos_openssl::x509::X509::from_der(&shown).expect("read");
         let text = String::from_utf8(read.to_text().expect("text")).expect("text");
         for said in [
             "Issuer: CN=ada",
@@ -503,26 +508,26 @@ mod tests {
     /// A certificate that names no principal: no name at all, or the hosts
     /// `hosts`.
     fn nameless(hosts: &[&str]) -> Vec<u8> {
-        let key =
-            openssl::pkey::PKey::private_key_from_raw_bytes(&[1; 32], openssl::pkey::Id::ED25519)
-                .expect("a key");
-        let mut builder = openssl::x509::X509::builder().expect("a builder");
+        let key = atomos_openssl::pkey::PKey::private_key_from_raw_bytes(
+            &[1; 32],
+            atomos_openssl::pkey::Id::ED25519,
+        )
+        .expect("a key");
+        let mut builder = atomos_openssl::x509::X509::builder().expect("a builder");
         builder.set_pubkey(&key).expect("its key");
         if !hosts.is_empty() {
-            let mut named = openssl::x509::extension::SubjectAlternativeName::new();
+            let mut named = atomos_openssl::x509::extension::SubjectAlternativeName::new();
             for host in hosts {
                 named.dns(host);
             }
-            let named = named
-                .build(&builder.x509v3_context(None, None))
-                .expect("a name");
+            let named = named.build().expect("a name");
             builder.append_extension(named).expect("named");
         }
-        let now = openssl::asn1::Asn1Time::days_from_now(0).expect("now");
+        let now = atomos_openssl::asn1::Asn1Time::days_from_now(0).expect("now");
         builder.set_not_before(&now).expect("from");
         builder.set_not_after(&now).expect("until");
         builder
-            .sign(&key, openssl::hash::MessageDigest::null())
+            .sign(&key, atomos_openssl::hash::MessageDigest::null())
             .expect("signed");
         builder.build().to_der().expect("encoded")
     }
@@ -530,7 +535,7 @@ mod tests {
     #[test]
     fn a_machine_without_randomness_issues_nothing_and_says_why() {
         let unissued = super::Unissued::from(crate::random::Unavailable {
-            why: openssl::error::ErrorStack::get().into(),
+            why: atomos_openssl::error::ErrorStack::get().into(),
         });
         assert!(
             atomos_error::said(&unissued).contains("no serial could be drawn: "),

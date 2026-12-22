@@ -1,0 +1,133 @@
+// SPDX-License-Identifier: Apache-2.0
+//
+// From rust-openssl 0.10.83 (the `openssl` crate) by Steven Fackler and the
+// rust-openssl contributors, under the Apache License 2.0; the notice is in
+// this crate's ATTRIBUTION.md; changed for atomos as that file records.
+
+//! Symmetric ciphers as OpenSSL 3 fetches them from its providers
+//! (`EVP_CIPHER_fetch`): an owned [`Cipher`], borrowed as a [`CipherRef`]
+//! by a cipher context.
+//!
+//! One cipher is fetched, AES-256-GCM-SIV, by a function of its own name.
+//! A cipher of a name the caller chooses is not: ECB or a bare CBC, which
+//! authenticate nothing, would be one argument away (decision 0261).
+//!
+//! ```compile_fail,E0624
+//! let ecb = atomos_openssl::cipher::Cipher::fetch(c"AES-256-ECB");
+//! ```
+
+use std::ffi::CStr;
+use std::{fmt, ptr};
+
+use crate::cvt_p;
+use crate::error::ErrorStack;
+use crate::raw::foreign::{ForeignType, ForeignTypeRef, foreign_type_and_impl_send_sync};
+use crate::raw::sys as ffi;
+
+foreign_type_and_impl_send_sync! {
+    type CType = ffi::EVP_CIPHER;
+    fn drop = ffi::EVP_CIPHER_free;
+
+    /// A symmetric cipher fetched from a provider, freed when it is
+    /// dropped.
+    pub struct Cipher;
+    /// A symmetric cipher, borrowed.
+    pub struct CipherRef;
+}
+
+impl Cipher {
+    /// AES-256-GCM-SIV (RFC 8452), the nonce-misuse-resistant AEAD, from
+    /// the providers of OpenSSL's default library context, under no
+    /// property query (`EVP_CIPHER_fetch`): the one cipher offered by name.
+    /// No name of a caller's own is fetched, so that no unauthenticated
+    /// mode (ECB, bare CBC) is one argument away.
+    ///
+    /// # Errors
+    ///
+    /// Where no provider has the cipher: OpenSSL before 3.2.
+    pub fn aes_256_gcm_siv() -> Result<Self, ErrorStack> {
+        Self::fetch(c"AES-256-GCM-SIV")
+    }
+
+    /// The cipher of the name `algorithm`, as [`Self::aes_256_gcm_siv`]
+    /// says: the crate's own, for its tests of other ciphers' contexts,
+    /// and no caller's.
+    pub(crate) fn fetch(algorithm: &CStr) -> Result<Self, ErrorStack> {
+        ffi::init();
+        // SAFETY: OS-2: initialised above. OS-3: no library context (null):
+        // OpenSSL's default one. OS-7: the name is a `CStr` that lives to
+        // the end of the call; no property query (null). OS-4: a null
+        // answer is refused by `cvt_p` before the owner takes the reference
+        // the fetch hands over.
+        unsafe {
+            let cipher = cvt_p(ffi::EVP_CIPHER_fetch(
+                ptr::null_mut(),
+                algorithm.as_ptr(),
+                ptr::null(),
+            ))?;
+            Ok(Cipher::from_ptr(cipher))
+        }
+    }
+}
+
+impl CipherRef {
+    /// The length of the cipher's keys in bytes
+    /// (`EVP_CIPHER_get_key_length`).
+    #[must_use]
+    pub fn key_length(&self) -> usize {
+        // SAFETY: OS-3: the borrowed cipher is live for the call.
+        let length = unsafe { ffi::EVP_CIPHER_key_length(self.as_ptr()) };
+        // A key's length is never negative; were it, it is none.
+        usize::try_from(length).unwrap_or(0)
+    }
+
+    /// The length of the cipher's IV in bytes, 0 where it takes none
+    /// (`EVP_CIPHER_get_iv_length`).
+    #[must_use]
+    pub fn iv_length(&self) -> usize {
+        // SAFETY: OS-3: the borrowed cipher is live for the call.
+        let length = unsafe { ffi::EVP_CIPHER_iv_length(self.as_ptr()) };
+        // An IV's length is never negative; were it, it is none.
+        usize::try_from(length).unwrap_or(0)
+    }
+}
+
+impl fmt::Debug for CipherRef {
+    /// By the lengths of its key and IV.
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("CipherRef")
+            .field("key_length", &self.key_length())
+            .field("iv_length", &self.iv_length())
+            .finish()
+    }
+}
+
+impl fmt::Debug for Cipher {
+    /// As its borrowed form.
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        fmt::Debug::fmt(&**self, formatter)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Cipher;
+
+    #[test]
+    fn aes_256_gcm_siv_has_its_key_and_nonce_lengths() {
+        let cipher = Cipher::aes_256_gcm_siv().expect("AES-256-GCM-SIV");
+        assert_eq!(cipher.key_length(), 32);
+        assert_eq!(cipher.iv_length(), 12);
+        assert_eq!(
+            format!("{cipher:?}"),
+            "CipherRef { key_length: 32, iv_length: 12 }"
+        );
+    }
+
+    #[test]
+    fn a_cipher_no_provider_has_is_refused() {
+        let refused = Cipher::fetch(c"no such cipher").expect_err("refused");
+        assert_eq!(refused.errors()[0].reason(), Some("unsupported"));
+    }
+}

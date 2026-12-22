@@ -812,9 +812,8 @@ mod tests {
         use std::sync::{Arc, Mutex};
         use std::thread::JoinHandle;
 
-        use atomos_cryptography::tls::Uninterrupted;
+        use atomos_cryptography::tls::{Server, Uninterrupted};
         use atomos_testkit::timeout::Timeout;
-        use openssl::ssl::{SslAcceptor, SslMethod};
 
         use crate::client::{Client, Error, render};
         use crate::digest::Digest;
@@ -847,14 +846,11 @@ mod tests {
         impl Registry {
             /// Answering every request as `answer` says, one connection at a time.
             fn start(answer: Box<Answering>) -> Self {
-                let (certificate, key) = self_certified();
-                let mut acceptor =
-                    SslAcceptor::mozilla_modern_v5(SslMethod::tls_server()).expect("an acceptor");
-                acceptor
-                    .set_certificate(&certificate)
-                    .expect("its certificate");
-                acceptor.set_private_key(&key).expect("its key");
-                let acceptor = acceptor.build();
+                // A server as the policy says one speaks, under a
+                // certificate of its own for `localhost`: the one root the
+                // client trusts.
+                let server = Server::self_certified("localhost").expect("a server");
+                let pem = server.certificate().to_owned();
                 let listener = TcpListener::bind("127.0.0.1:0").expect("a port");
                 let port = listener.local_addr().expect("its address").port();
                 let heard = Arc::new(Mutex::new(Vec::new()));
@@ -871,7 +867,7 @@ mod tests {
                                 .take_while(|_| !stop.load(Ordering::SeqCst)),
                             "the registry",
                             |stream| {
-                                let Ok(mut tls) = acceptor
+                                let Ok(mut tls) = server
                                     .accept(Uninterrupted::new(stream, Timeout::Answer.duration()))
                                 else {
                                     return;
@@ -882,7 +878,7 @@ mod tests {
                                 heard.lock().expect("the log").push(request.clone());
                                 let (status, headers, body) = answer(&request, port);
                                 let _ = tls.write_all(&response(&request, status, &headers, &body));
-                                let _ = tls.shutdown();
+                                tls.close();
                             },
                             std::thread::sleep,
                             |_, line| eprintln!("{line}"),
@@ -891,7 +887,7 @@ mod tests {
                 });
                 Self {
                     port,
-                    pem: String::from_utf8(certificate.to_pem().expect("PEM")).expect("text"),
+                    pem,
                     heard,
                     stop,
                     serving: Some(serving),
@@ -934,42 +930,6 @@ mod tests {
                     let _ = serving.join();
                 }
             }
-        }
-
-        /// A key and a certificate for `localhost`, the certificate its own issuer:
-        /// the one root the client trusts.
-        fn self_certified() -> (
-            openssl::x509::X509,
-            openssl::pkey::PKey<openssl::pkey::Private>,
-        ) {
-            use openssl::x509::extension::SubjectAlternativeName;
-            let key = openssl::pkey::PKey::generate_ed25519().expect("a key");
-            let mut name = openssl::x509::X509NameBuilder::new().expect("a name");
-            name.append_entry_by_nid(openssl::nid::Nid::COMMONNAME, "localhost")
-                .expect("named");
-            let name = name.build();
-            let mut builder = openssl::x509::X509Builder::new().expect("a builder");
-            builder.set_version(2).expect("version 3");
-            let serial = openssl::bn::BigNum::from_u32(1)
-                .and_then(|number| number.to_asn1_integer())
-                .expect("a serial");
-            builder.set_serial_number(&serial).expect("its serial");
-            builder.set_subject_name(&name).expect("its subject");
-            builder.set_issuer_name(&name).expect("its issuer");
-            builder.set_pubkey(&key).expect("its key");
-            let from = openssl::asn1::Asn1Time::days_from_now(0).expect("now");
-            let to = openssl::asn1::Asn1Time::days_from_now(1).expect("tomorrow");
-            builder.set_not_before(&from).expect("from");
-            builder.set_not_after(&to).expect("to");
-            let alternative = SubjectAlternativeName::new()
-                .dns("localhost")
-                .build(&builder.x509v3_context(None, None))
-                .expect("its name");
-            builder.append_extension(alternative).expect("named");
-            builder
-                .sign(&key, openssl::hash::MessageDigest::null())
-                .expect("signed");
-            (builder.build(), key)
         }
 
         /// The request line and the authorization of one request, the rest of its

@@ -1,0 +1,1098 @@
+// SPDX-License-Identifier: Apache-2.0
+//
+// From rust-openssl 0.10.83 (the `openssl` crate) by Steven Fackler and the
+// rust-openssl contributors, under the Apache License 2.0; the notice is in
+// this crate's ATTRIBUTION.md; changed for atomos as that file records.
+
+//! The tests of TLS: a context's settings, each refused where OpenSSL
+//! refuses it; handshakes between a client and a server of this crate over
+//! a pair of connected sockets, the peer's certificate and name verified or
+//! refused; and the BIO over a scripted stream, whose every failure --
+//! an error, a stall, an end, a count beyond its buffer, a panic -- comes
+//! back to the caller as what it was.
+
+#![cfg(test)]
+
+use std::io::{self, Read, Write};
+use std::os::unix::net::UnixStream;
+use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::path::Path;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::thread::{self, JoinHandle};
+
+use crate::error::ErrorStack;
+use crate::ex_data::Index;
+use crate::pkey::{PKey, Private};
+use crate::raw::foreign::ForeignType;
+use crate::raw::sys as ffi;
+use crate::ssl::{
+    Error, MidHandshakeSslStream, ShutdownResult, Ssl, SslAcceptor, SslAcceptorBuilder,
+    SslConnector, SslContext, SslContextBuilder, SslMethod, SslOptions, SslSessionCacheMode,
+    SslStream, SslVerifyMode, SslVersion, Unfinished, callbacks, new_ex_index,
+};
+use crate::x509::X509;
+use crate::x509::store::X509StoreBuilder;
+
+/// The certificate a server presents: `foobar.com`'s, by the root below.
+const CERTIFICATE: &[u8] = include_bytes!("../../../tests/fixtures/tls/cert.pem");
+/// The certificate's private key, RSA of 2048 bits.
+const KEY: &[u8] = include_bytes!("../../../tests/fixtures/tls/key.pem");
+/// The root that issued the certificate.
+const ROOT: &[u8] = include_bytes!("../../../tests/fixtures/tls/root-ca.pem");
+/// The root's file, as a context loads it.
+const ROOT_FILE: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/tests/fixtures/tls/root-ca.pem"
+);
+
+fn certificate() -> X509 {
+    X509::from_pem(CERTIFICATE).expect("the fixture certificate")
+}
+
+fn key() -> PKey<Private> {
+    PKey::private_key_from_pem(KEY).expect("the fixture key")
+}
+
+fn root() -> X509 {
+    X509::from_pem(ROOT).expect("the fixture root")
+}
+
+/// A server's context presenting the fixture certificate.
+fn presenting() -> SslContextBuilder {
+    let mut context = SslContextBuilder::new(SslMethod::tls_server()).expect("a server's context");
+    context
+        .set_certificate(&certificate())
+        .expect("its certificate");
+    context.set_private_key(&key()).expect("its key");
+    context
+}
+
+/// A client's context that trusts the fixture root and verifies the peer.
+fn trusting() -> SslContextBuilder {
+    let mut context = SslContextBuilder::new(SslMethod::tls_client()).expect("a client's context");
+    context.set_ca_file(ROOT_FILE).expect("the root");
+    context.set_verify(SslVerifyMode::PEER);
+    context
+}
+
+/// A pair of connected sockets.
+fn pair() -> (UnixStream, UnixStream) {
+    UnixStream::pair().expect("a pair of sockets")
+}
+
+/// The session a handshake left and whether it waits for its stream; or,
+/// where the session was never set up, OpenSSL's errors.
+fn midway<S>(unfinished: Unfinished<S>) -> Result<(bool, MidHandshakeSslStream<S>), ErrorStack> {
+    match unfinished {
+        Unfinished::WouldBlock(midway) => Ok((true, midway)),
+        Unfinished::Failure(midway) => Ok((false, midway)),
+        Unfinished::SetupFailure(stack) => Err(stack),
+    }
+}
+
+/// The kind of the I/O error under `error`, if one is.
+fn kind(error: &Error) -> Option<io::ErrorKind> {
+    use std::error::Error as _;
+    error
+        .source()
+        .and_then(|source| source.downcast_ref::<io::Error>())
+        .map(io::Error::kind)
+}
+
+/// What the serving thread answers: what `serve` answered, or the
+/// handshake that did not finish.
+type Served<T> = JoinHandle<Result<T, Unfinished<UnixStream>>>;
+
+/// The client's end of a pair of connected sockets; the other end served
+/// on a thread by a session of `context`, its handshake and then `serve`.
+/// Either side that fails drops its end, so the other sees the end of the
+/// stream rather than waiting.
+fn serving<T: Send + 'static>(
+    context: SslContext,
+    serve: impl FnOnce(&mut SslStream<UnixStream>) -> T + Send + 'static,
+) -> (UnixStream, Served<T>) {
+    let (client, server) = pair();
+    let handle = thread::spawn(move || {
+        Ssl::new(&context)
+            .expect("a server's session")
+            .accept(server)
+            .map(|mut stream| serve(&mut stream))
+    });
+    (client, handle)
+}
+
+/// What a greeting server answers: whether the greeting was written, and
+/// its two shutdowns.
+type Greeted = (
+    io::Result<()>,
+    Result<ShutdownResult, Error>,
+    Result<ShutdownResult, Error>,
+);
+
+/// A server that says `hello`, closes, and waits for the client's close:
+/// it answers its two shutdowns.
+fn greeting(context: SslContext) -> (UnixStream, Served<Greeted>) {
+    serving(context, |stream| {
+        let written = stream.write_all(b"hello");
+        (written, stream.shutdown(), stream.shutdown())
+    })
+}
+
+mod context {
+    use super::{
+        ErrorStack, Path, ROOT_FILE, SslContextBuilder, SslMethod, SslOptions, SslSessionCacheMode,
+        SslVersion, certificate, key,
+    };
+    use crate::ec::{EcGroup, EcKey};
+    use crate::nid::Nid;
+    use crate::pkey::PKey;
+
+    fn client() -> SslContextBuilder {
+        SslContextBuilder::new(SslMethod::tls_client()).expect("a client's context")
+    }
+
+    /// The error OpenSSL queued, its text.
+    fn said(stack: &ErrorStack) -> String {
+        stack.to_string()
+    }
+
+    #[test]
+    fn an_option_is_added_and_the_options_now_set_are_answered() {
+        let mut context = client();
+        let set = context.set_options(SslOptions::NO_TICKET);
+        assert!(set.contains(SslOptions::NO_TICKET));
+        let set = context.set_options(SslOptions::NO_COMPRESSION);
+        assert!(
+            set.contains(SslOptions::NO_TICKET | SslOptions::NO_COMPRESSION),
+            "none is cleared"
+        );
+    }
+
+    #[test]
+    fn a_list_naming_nothing_openssl_has_is_refused() {
+        let mut context = client();
+        assert!(context.set_cipher_list("NO-SUCH-CIPHER").is_err());
+        assert!(context.set_ciphersuites("TLS_NO_SUCH_SUITE").is_err());
+        assert!(context.set_groups_list("no-such-group").is_err());
+        assert!(
+            context
+                .set_cipher_list("ECDHE-RSA-AES128-GCM-SHA256")
+                .is_ok()
+        );
+        assert!(context.set_ciphersuites("TLS_AES_128_GCM_SHA256").is_ok());
+        assert!(context.set_groups_list("X25519:P-256").is_ok());
+    }
+
+    #[test]
+    fn a_string_holding_a_nul_is_refused_before_openssl_reads_it() {
+        let mut context = client();
+        let nul = "a string given to OpenSSL holds a NUL byte";
+        let refused = context
+            .set_cipher_list("DEFAULT\0:eNULL")
+            .expect_err("a NUL");
+        assert!(said(&refused).contains(nul), "{}", said(&refused));
+        assert!(
+            context
+                .set_ciphersuites("TLS_AES_128_GCM_SHA256\0")
+                .is_err()
+        );
+        assert!(context.set_groups_list("X25519\0").is_err());
+        assert!(context.set_ca_file("root\0.pem").is_err());
+        assert!(
+            context
+                .load_verify_locations(None, Some(Path::new("certs\0")))
+                .is_err()
+        );
+    }
+
+    #[test]
+    fn trusted_certificates_are_loaded_from_a_file_or_a_directory() {
+        let mut context = client();
+        assert!(context.set_ca_file(ROOT_FILE).is_ok());
+        let missing = context.set_ca_file("/nonexistent/root.pem");
+        assert!(missing.is_err(), "a file that is not there is refused");
+        let directory = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/tls");
+        assert!(
+            context
+                .load_verify_locations(None, Some(&directory))
+                .is_ok()
+        );
+        assert!(
+            context
+                .load_verify_locations(Some(Path::new(ROOT_FILE)), Some(&directory))
+                .is_ok()
+        );
+    }
+
+    #[test]
+    fn a_key_that_is_not_the_certificate_s_fails_the_check() {
+        let mut context = SslContextBuilder::new(SslMethod::tls_server()).expect("a context");
+        context
+            .set_certificate(&certificate())
+            .expect("the certificate");
+        let group = EcGroup::from_curve_name(Nid::X9_62_PRIME256V1).expect("P-256");
+        let other = PKey::from_ec_key(EcKey::generate(&group).expect("a key")).expect("a key");
+        context.set_private_key(&other).expect("a key, whichever");
+        assert!(context.check_private_key().is_err(), "another key");
+        context
+            .set_private_key(&key())
+            .expect("the certificate's key");
+        assert!(context.check_private_key().is_ok(), "the certificate's key");
+    }
+
+    #[test]
+    fn a_version_bound_takes_a_version_or_none_and_refuses_a_number_that_is_none() {
+        let mut context = client();
+        assert!(
+            context
+                .set_min_proto_version(Some(SslVersion::TLS1_2))
+                .is_ok()
+        );
+        assert!(
+            context
+                .set_max_proto_version(Some(SslVersion::TLS1_3))
+                .is_ok()
+        );
+        assert!(context.set_min_proto_version(None).is_ok());
+        assert!(context.set_max_proto_version(None).is_ok());
+        assert!(context.set_min_proto_version(Some(SslVersion(1))).is_err());
+        assert!(context.set_max_proto_version(Some(SslVersion(1))).is_err());
+    }
+
+    #[test]
+    fn the_session_cache_mode_set_answers_the_one_before() {
+        let mut context = SslContextBuilder::new(SslMethod::tls_server()).expect("a context");
+        let before = context.set_session_cache_mode(SslSessionCacheMode::OFF);
+        assert_eq!(before.bits(), 2, "OpenSSL's default, SSL_SESS_CACHE_SERVER");
+        let before = context.set_session_cache_mode(SslSessionCacheMode::OFF);
+        assert_eq!(before, SslSessionCacheMode::OFF);
+    }
+
+    #[test]
+    fn the_security_level_decides_whether_a_key_is_strong_enough() {
+        let mut context = SslContextBuilder::new(SslMethod::tls_server()).expect("a context");
+        context.set_security_level(5);
+        assert!(
+            context.set_certificate(&certificate()).is_err(),
+            "RSA of 2048 bits is below level 5's 256 bits of security"
+        );
+        context.set_security_level(0);
+        assert!(context.set_certificate(&certificate()).is_ok());
+        assert!(context.set_num_tickets(0).is_ok());
+    }
+
+    #[test]
+    fn a_context_and_a_method_show_what_they_are() {
+        let context = client().build();
+        assert_eq!(format!("{context:?}"), "SslContext { .. }");
+        let borrowed: &crate::ssl::SslContextRef = &context;
+        assert_eq!(format!("{borrowed:?}"), "SslContextRef { .. }");
+        assert!(format!("{:?}", SslMethod::tls_server()).starts_with("SslMethod("));
+        assert!(format!("{:?}", client()).starts_with("SslContextBuilder("));
+    }
+}
+
+mod handshake {
+    use std::error::Error as _;
+
+    use super::{
+        Arc, AssertUnwindSafe, AtomicBool, Error, ErrorStack, ForeignType, Ordering, ROOT_FILE,
+        Read, ShutdownResult, Ssl, SslAcceptor, SslAcceptorBuilder, SslConnector,
+        SslContextBuilder, SslMethod, SslVerifyMode, SslVersion, Unfinished, Write,
+        X509StoreBuilder, callbacks, catch_unwind, certificate, ffi, greeting, key, midway, pair,
+        presenting, root, serving, trusting,
+    };
+    use crate::ssl::SslMode;
+    use crate::x509::X509VerifyResult;
+
+    fn connector() -> SslConnector {
+        let mut builder = SslConnector::builder(SslMethod::tls_client()).expect("a connector");
+        builder.set_ca_file(ROOT_FILE).expect("the root");
+        builder.build()
+    }
+
+    #[test]
+    fn a_client_trusting_the_root_connects_and_reads_until_the_server_closes() {
+        let (socket, server) = greeting(presenting().build());
+        let mut stream = connector()
+            .connect("foobar.com", socket)
+            .expect("a session");
+        let mut said = String::new();
+        stream
+            .read_to_string(&mut said)
+            .expect("the greeting, to the close");
+        assert_eq!(said, "hello");
+        let ssl = stream.ssl();
+        assert_eq!(ssl.verify_result(), X509VerifyResult::OK);
+        assert_eq!(ssl.version2(), Some(SslVersion::TLS1_3));
+        assert_eq!(ssl.version_str(), "TLSv1.3");
+        assert!(!ssl.session_reused(), "a first connection resumes nothing");
+        let cipher = ssl.current_cipher().expect("a cipher");
+        assert!(cipher.name().starts_with("TLS_AES_"), "{}", cipher.name());
+        assert_eq!(format!("{cipher:?}"), cipher.name());
+        let peer = ssl.peer_certificate().expect("the server's certificate");
+        assert_eq!(
+            peer.to_der().expect("DER"),
+            certificate().to_der().expect("DER")
+        );
+        let chain = ssl.peer_cert_chain().expect("the server's chain");
+        assert_eq!(chain.len(), 1, "the leaf alone");
+        assert!(format!("{stream:?}").contains("verify_result"));
+        assert_eq!(
+            stream.shutdown().expect("the client's close"),
+            ShutdownResult::Received
+        );
+        let (written, first, second) = server.join().expect("the server").expect("its handshake");
+        assert!(written.is_ok(), "the greeting was written");
+        assert_eq!(first.expect("the server's close"), ShutdownResult::Sent);
+        assert_eq!(
+            second.expect("the client's close, come"),
+            ShutdownResult::Received
+        );
+    }
+
+    /// An error another call left on the thread's queue is not the next
+    /// session call's: the server's close is read as the close, not as a
+    /// refusal the stale error would make of it -- and a refusal of the
+    /// peer is read as one, never as the stream's end.
+    #[test]
+    fn an_error_left_on_the_queue_is_not_taken_for_a_session_s() {
+        let (socket, server) = greeting(presenting().build());
+        let mut stream = connector()
+            .connect("foobar.com", socket)
+            .expect("a session");
+        let junk = b"no certificate";
+        let mut at = junk.as_ptr();
+        // SAFETY: OS-3, OS-6: `at` points to the 14 bytes of `junk`, which
+        // `d2i_X509` reads no further than the length given; it answers
+        // null for them, and queues its errors, which are left there.
+        let read = unsafe { ffi::d2i_X509(std::ptr::null_mut(), &raw mut at, 14) };
+        assert!(read.is_null(), "junk is no certificate");
+        let mut said = String::new();
+        stream
+            .read_to_string(&mut said)
+            .expect("the greeting, to the close");
+        assert_eq!(said, "hello");
+        assert_eq!(
+            stream.shutdown().expect("the client's close"),
+            ShutdownResult::Received
+        );
+        drop(server.join().expect("the server"));
+    }
+
+    #[test]
+    fn a_stream_that_ends_without_the_peer_s_close_reads_as_its_end() {
+        let (socket, server) = serving(presenting().build(), |stream| {
+            // The session dropped unshut: the socket closes with no
+            // close_notify, as many servers over HTTPS close.
+            stream.write_all(b"hello").is_ok()
+        });
+        let mut stream = connector()
+            .connect("foobar.com", socket)
+            .expect("a session");
+        let mut said = String::new();
+        stream
+            .read_to_string(&mut said)
+            .expect("the end without a close, read as the end");
+        assert_eq!(said, "hello");
+        assert!(server.join().expect("the server").expect("its handshake"));
+    }
+
+    #[test]
+    fn a_read_without_automatic_retry_goes_on_past_the_session_tickets() {
+        let (socket, server) = greeting(presenting().build());
+        let context = trusting();
+        // SAFETY: OS-3: the context is live and ours; the control reads no
+        // pointer.
+        unsafe {
+            ffi::SSL_CTX_ctrl(
+                context.as_ptr(),
+                ffi::SSL_CTRL_CLEAR_MODE,
+                SslMode::AUTO_RETRY.bits(),
+                std::ptr::null_mut(),
+            );
+        }
+        let mut session = Ssl::new(&context.build()).expect("a session");
+        session.set_hostname("foobar.com").expect("the name");
+        let mut stream = session.connect(socket).expect("a session");
+        let mut said = String::new();
+        stream
+            .read_to_string(&mut said)
+            .expect("the greeting, past the tickets");
+        assert_eq!(said, "hello");
+        stream.write_all(b"bye").expect("written past the tickets");
+        drop(stream);
+        let _ = server.join().expect("the server");
+    }
+
+    #[test]
+    fn a_server_presents_its_chain_after_its_certificate() {
+        let mut context = presenting();
+        context
+            .add_extra_chain_cert(root())
+            .expect("the root in the chain");
+        let (socket, server) = greeting(context.build());
+        let stream = connector()
+            .connect("foobar.com", socket)
+            .expect("a session");
+        let chain = stream.ssl().peer_cert_chain().expect("the chain");
+        assert_eq!(chain.len(), 2, "the leaf and the root");
+        drop(stream);
+        let _ = server.join().expect("the server");
+    }
+
+    #[test]
+    fn a_client_that_does_not_trust_the_server_fails_with_the_verdict() {
+        let (socket, server) = greeting(presenting().build());
+        let mut context = SslContextBuilder::new(SslMethod::tls_client()).expect("a context");
+        context.set_verify(SslVerifyMode::PEER);
+        let session = Ssl::new(&context.build()).expect("a session");
+        let unfinished = session.connect(socket).expect_err("an untrusted server");
+        assert_eq!(unfinished.to_string(), "the TLS handshake failed");
+        let (waits, midway) = midway(unfinished).expect("the session, failed");
+        assert!(!waits);
+        assert_ne!(midway.ssl().verify_result(), X509VerifyResult::OK);
+        let stopped = midway.to_string();
+        assert!(stopped.starts_with("the TLS handshake stopped in the state \""));
+        assert!(
+            stopped.ends_with(": unable to get local issuer certificate"),
+            "the verdict follows: {stopped}"
+        );
+        assert!(matches!(midway.error(), Error::Refused(_)));
+        assert!(midway.source().is_some(), "OpenSSL's refusal is the cause");
+        assert!(matches!(midway.into_error(), Error::Refused(_)));
+        assert!(
+            server.join().expect("the server").is_err(),
+            "the server's handshake fails too"
+        );
+    }
+
+    #[test]
+    fn a_name_the_certificate_does_not_have_is_refused_unless_unchecked() {
+        let (socket, server) = greeting(presenting().build());
+        assert!(
+            connector().connect("bogus.com", socket).is_err(),
+            "another name"
+        );
+        assert!(server.join().expect("the server").is_err());
+        let (socket, server) = greeting(presenting().build());
+        let mut configured = connector().configure().expect("a session");
+        configured.set_verify_hostname(false);
+        configured.set_use_server_name_indication(false);
+        assert_eq!(
+            configured.verify_result(),
+            X509VerifyResult::OK,
+            "read through it"
+        );
+        let accepted = Arc::new(AtomicBool::new(false));
+        let seen = Arc::clone(&accepted);
+        configured.set_verify_callback(SslVerifyMode::PEER, move |preverified, _| {
+            seen.store(preverified, Ordering::SeqCst);
+            preverified
+        });
+        assert!(
+            configured.connect("bogus.com", socket).is_ok(),
+            "the name unchecked"
+        );
+        assert!(
+            accepted.load(Ordering::SeqCst),
+            "the callback, set through it, ran"
+        );
+        drop(server);
+    }
+
+    #[test]
+    fn an_address_is_checked_against_the_certificate_and_never_sent_as_a_name() {
+        let (socket, server) = greeting(presenting().build());
+        let refused = connector()
+            .connect("127.0.0.1", socket)
+            .expect_err("no address in it");
+        let (_, midway) = midway(refused).expect("the session, failed");
+        let verdict = midway.ssl().verify_result().error_string();
+        assert_eq!(verdict, "IP address mismatch");
+        assert!(server.join().expect("the server").is_err());
+        let (socket, server) = greeting(presenting().build());
+        let mut configured = connector().configure().expect("a session");
+        configured.set_verify_hostname(false);
+        assert!(
+            configured.connect("127.0.0.1", socket).is_ok(),
+            "the address unchecked"
+        );
+        drop(server);
+    }
+
+    #[test]
+    fn a_name_that_cannot_be_set_fails_the_setup() {
+        let (socket, _server) = greeting(presenting().build());
+        let unfinished = connector().connect("foo\0bar", socket).expect_err("a NUL");
+        assert!(matches!(unfinished, Unfinished::SetupFailure(_)));
+        assert_eq!(
+            unfinished.to_string(),
+            "the TLS session could not be set up"
+        );
+        let stack = unfinished
+            .source()
+            .and_then(|source| source.downcast_ref::<ErrorStack>());
+        assert!(stack.is_some(), "OpenSSL's errors are the cause");
+        assert!(midway(unfinished).is_err(), "no session was left");
+        let long = "a".repeat(300);
+        let (socket, _server) = greeting(presenting().build());
+        let mut configured = connector().configure().expect("a session");
+        configured.set_verify_hostname(false);
+        let refused = configured
+            .connect(&long, socket)
+            .expect_err("a name over 255 bytes");
+        assert!(matches!(refused, Unfinished::SetupFailure(_)));
+    }
+
+    /// A server of Mozilla's configuration `of`, and whether a client that
+    /// speaks TLS 1.2 at the most connects to it, by which cipher.
+    fn twelve(of: fn(SslMethod) -> Result<SslAcceptorBuilder, ErrorStack>) -> Option<String> {
+        let mut acceptor = of(SslMethod::tls_server()).expect("an acceptor");
+        acceptor.set_private_key(&key()).expect("its key");
+        acceptor
+            .set_certificate(&certificate())
+            .expect("its certificate");
+        let acceptor = acceptor.build();
+        let (socket, server) = pair();
+        let serving = std::thread::spawn(move || acceptor.accept(server).map(drop).is_ok());
+        let mut builder = SslConnector::builder(SslMethod::tls_client()).expect("a connector");
+        builder.set_ca_file(ROOT_FILE).expect("the root");
+        builder
+            .set_max_proto_version(Some(SslVersion::TLS1_2))
+            .expect("TLS 1.2");
+        let connected = builder.build().connect("foobar.com", socket).ok();
+        let cipher = connected
+            .as_ref()
+            .and_then(|stream| stream.ssl().current_cipher())
+            .map(|cipher| cipher.name().to_owned());
+        drop(connected);
+        let _ = serving.join().expect("the server");
+        cipher
+    }
+
+    /// The modern acceptor narrowed to TLS 1.2 and a key agreed by ECDHE:
+    /// how a server that must speak TLS 1.2 is made, with no group of
+    /// finite-field Diffie-Hellman to load.
+    fn narrowed(method: SslMethod) -> Result<SslAcceptorBuilder, ErrorStack> {
+        let mut acceptor = SslAcceptor::mozilla_modern_v5(method)?;
+        acceptor.set_min_proto_version(Some(SslVersion::TLS1_2))?;
+        acceptor.set_cipher_list("ECDHE+AESGCM")?;
+        Ok(acceptor)
+    }
+
+    #[test]
+    fn a_modern_server_narrowed_to_tls_1_2_speaks_it_with_ecdhe() {
+        let cipher = twelve(narrowed).expect("TLS 1.2 is spoken");
+        assert!(cipher.starts_with("ECDHE-RSA-"), "{cipher}");
+    }
+
+    #[test]
+    fn the_modern_server_refuses_a_client_of_tls_1_2() {
+        assert_eq!(twelve(SslAcceptor::mozilla_modern_v5), None);
+    }
+
+    #[test]
+    fn an_acceptor_accepts_a_client_and_names_its_context() {
+        let mut acceptor =
+            SslAcceptor::mozilla_modern_v5(SslMethod::tls_server()).expect("an acceptor");
+        acceptor.set_private_key(&key()).expect("its key");
+        acceptor
+            .set_certificate(&certificate())
+            .expect("its certificate");
+        assert!(
+            acceptor.check_private_key().is_ok(),
+            "read through the builder"
+        );
+        let acceptor = acceptor.build();
+        let session = Ssl::new(acceptor.context());
+        assert!(session.is_ok(), "a session of the acceptor's context");
+        let (socket, server) = pair();
+        let serving = std::thread::spawn(move || {
+            acceptor
+                .accept(server)
+                .is_ok_and(|mut stream| stream.write_all(b"hi").is_ok())
+        });
+        let unpresenting = SslConnector::builder(SslMethod::tls_client()).expect("a connector");
+        assert!(
+            unpresenting.check_private_key().is_err(),
+            "no key, no certificate"
+        );
+        let connector = connector();
+        assert!(Ssl::new(connector.context()).is_ok());
+        let mut stream = connector.connect("foobar.com", socket).expect("a session");
+        let mut said = [0; 2];
+        stream.read_exact(&mut said).expect("its word");
+        assert_eq!(&said, b"hi");
+        assert!(serving.join().expect("the server"));
+    }
+
+    #[test]
+    fn a_verification_callback_decides_over_openssl_s_checks() {
+        let doubted = Arc::new(AtomicBool::new(false));
+        let (socket, server) = greeting(presenting().build());
+        let mut session = Ssl::new(
+            &SslContextBuilder::new(SslMethod::tls_client())
+                .expect("a context")
+                .build(),
+        )
+        .expect("a session");
+        let seen = Arc::clone(&doubted);
+        session.set_verify_callback(SslVerifyMode::PEER, move |preverified, context| {
+            seen.fetch_or(!preverified, Ordering::SeqCst);
+            context.current_cert().is_some()
+        });
+        assert!(
+            session.connect(socket).is_ok(),
+            "the callback accepts the untrusted"
+        );
+        assert!(
+            doubted.load(Ordering::SeqCst),
+            "OpenSSL's own checks failed the untrusted root"
+        );
+        drop(server);
+        let (socket, server) = greeting(presenting().build());
+        let mut session = Ssl::new(&trusting().build()).expect("a session");
+        session.set_verify_callback(SslVerifyMode::PEER, |preverified, _| !preverified);
+        session.set_verify_callback(SslVerifyMode::PEER, |_, _| false);
+        assert!(
+            session.connect(socket).is_err(),
+            "the callback refuses the trusted"
+        );
+        assert!(server.join().expect("the server").is_err());
+    }
+
+    #[test]
+    fn a_session_whose_callback_was_not_kept_refuses_every_certificate() {
+        let (socket, server) = greeting(presenting().build());
+        let session = Ssl::new(&trusting().build()).expect("a session");
+        // SAFETY: OS-3, OS-8: the session is live and ours, and the callback
+        // the crate's; no closure is kept for it, which is what is tested.
+        unsafe {
+            ffi::SSL_set_verify(
+                session.as_ptr(),
+                SslVerifyMode::PEER.bits(),
+                Some(callbacks::verify),
+            );
+        }
+        assert!(
+            session.connect(socket).is_err(),
+            "refused though the root is trusted"
+        );
+        assert!(server.join().expect("the server").is_err());
+    }
+
+    #[test]
+    fn a_verification_callback_s_panic_refuses_and_resumes_in_the_caller() {
+        let (socket, server) = greeting(presenting().build());
+        let mut session = Ssl::new(&trusting().build()).expect("a session");
+        session.set_verify_callback(SslVerifyMode::PEER, |_, _| panic!("the callback panics"));
+        let caught = catch_unwind(AssertUnwindSafe(move || session.connect(socket).is_ok()));
+        let panic = caught.expect_err("the panic resumed");
+        assert_eq!(panic.downcast_ref::<&str>(), Some(&"the callback panics"));
+        assert!(
+            server.join().expect("the server").is_err(),
+            "the certificate was refused"
+        );
+    }
+
+    #[test]
+    fn a_verify_store_and_a_certificate_store_decide_what_is_trusted() {
+        let mut roots = X509StoreBuilder::new().expect("a store");
+        roots.add_cert(root()).expect("the root");
+        let mut context = SslContextBuilder::new(SslMethod::tls_client()).expect("a context");
+        context.set_verify(SslVerifyMode::PEER);
+        context
+            .set_verify_cert_store(roots.build())
+            .expect("the verify store");
+        let (socket, server) = greeting(presenting().build());
+        assert!(
+            Ssl::new(&context.build())
+                .expect("a session")
+                .connect(socket)
+                .is_ok()
+        );
+        drop(server);
+        let mut roots = X509StoreBuilder::new().expect("a store");
+        roots.add_cert(root()).expect("the root");
+        let mut context = SslContextBuilder::new(SslMethod::tls_client()).expect("a context");
+        context.set_verify(SslVerifyMode::PEER);
+        context.set_cert_store(roots.build());
+        let context = context.build();
+        let trusted = context
+            .cert_store()
+            .all_certificates()
+            .expect("the store's certificates");
+        assert_eq!(trusted.len(), 1, "the store set is the context's");
+        let (socket, server) = greeting(presenting().build());
+        assert!(
+            Ssl::new(&context)
+                .expect("a session")
+                .connect(socket)
+                .is_ok()
+        );
+        drop(server);
+    }
+}
+
+mod session {
+    use super::{
+        Arc, AtomicUsize, Index, Ordering, Ssl, SslContextBuilder, SslMethod, new_ex_index,
+        trusting,
+    };
+
+    /// A value that counts its drops.
+    struct Counted(Arc<AtomicUsize>);
+
+    impl Drop for Counted {
+        fn drop(&mut self) {
+            self.0.fetch_add(1, Ordering::SeqCst);
+        }
+    }
+
+    #[test]
+    fn a_slot_s_value_is_replaced_in_place_and_freed_with_its_session() {
+        let drops = Arc::new(AtomicUsize::new(0));
+        let index = new_ex_index::<Counted>().expect("an index");
+        let mut session = Ssl::new(&trusting().build()).expect("a session");
+        assert!(session.ex_data(index).is_none(), "empty at first");
+        session
+            .set_ex_data(index, Counted(Arc::clone(&drops)))
+            .expect("kept");
+        session
+            .set_ex_data(index, Counted(Arc::clone(&drops)))
+            .expect("replaced");
+        assert_eq!(
+            drops.load(Ordering::SeqCst),
+            1,
+            "the first is dropped when replaced"
+        );
+        assert!(session.ex_data(index).is_some());
+        drop(session);
+        assert_eq!(
+            drops.load(Ordering::SeqCst),
+            2,
+            "the second is freed with the session"
+        );
+    }
+
+    #[test]
+    fn a_value_for_a_slot_no_session_has_is_refused_and_dropped_once() {
+        let drops = Arc::new(AtomicUsize::new(0));
+        // SAFETY: OS-1: no slot has the index; it is given only to be refused.
+        let nowhere = unsafe { Index::<Ssl, Counted>::from_raw(-1) };
+        let mut session = Ssl::new(&trusting().build()).expect("a session");
+        assert!(session.ex_data(nowhere).is_none());
+        assert!(
+            session
+                .set_ex_data(nowhere, Counted(Arc::clone(&drops)))
+                .is_err()
+        );
+        assert_eq!(drops.load(Ordering::SeqCst), 1, "dropped by the refusal");
+        drop(session);
+        assert_eq!(drops.load(Ordering::SeqCst), 1, "and never again");
+    }
+
+    #[test]
+    fn a_session_shows_its_state_and_verdict() {
+        let session = Ssl::new(
+            &SslContextBuilder::new(SslMethod::tls_client())
+                .expect("a context")
+                .build(),
+        )
+        .expect("a session");
+        let shown = format!("{session:?}");
+        assert!(
+            shown.starts_with("Ssl { state: \"before SSL initialization\""),
+            "{shown}"
+        );
+        assert!(shown.contains("verify_result"), "{shown}");
+        assert!(
+            session.current_cipher().is_none(),
+            "no cipher before a handshake"
+        );
+        assert!(session.peer_certificate().is_none());
+        assert!(session.peer_cert_chain().is_none());
+    }
+}
+
+mod stream {
+    use std::error::Error as _;
+
+    use super::{
+        AssertUnwindSafe, Error, Read, Ssl, SslContextBuilder, SslMethod, SslStream, UnixStream,
+        Write, catch_unwind, greeting, io, kind, midway, presenting, trusting,
+    };
+
+    /// What a call of the scripted stream does.
+    #[derive(Debug, Clone, Copy)]
+    enum Act {
+        /// Moves the whole buffer.
+        Whole,
+        /// Moves nothing: the end of a read, a write that took nothing.
+        Nothing,
+        /// Fails with this kind of error.
+        Fail(io::ErrorKind),
+        /// Reports one byte more than the buffer holds.
+        Beyond,
+        /// Panics.
+        Panic,
+    }
+
+    /// What `act` answers for a buffer of `length` bytes.
+    fn perform(act: Act, length: usize) -> io::Result<usize> {
+        match act {
+            Act::Whole => Ok(length),
+            Act::Nothing => Ok(0),
+            Act::Fail(kind) => Err(kind.into()),
+            Act::Beyond => Ok(length + 1),
+            Act::Panic => panic!("the stream panics"),
+        }
+    }
+
+    /// A stream that does what it is told, and counts its flushes.
+    #[derive(Debug)]
+    struct Scripted {
+        reading: Act,
+        writing: Act,
+        flushing: Act,
+        flushed: usize,
+    }
+
+    impl Scripted {
+        /// A stream that takes every write and flush, and reads as `reading`.
+        fn reading(reading: Act) -> Scripted {
+            Scripted {
+                reading,
+                writing: Act::Whole,
+                flushing: Act::Whole,
+                flushed: 0,
+            }
+        }
+    }
+
+    impl Read for Scripted {
+        fn read(&mut self, bytes: &mut [u8]) -> io::Result<usize> {
+            perform(self.reading, bytes.len())
+        }
+    }
+
+    impl Write for Scripted {
+        fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+            perform(self.writing, bytes.len())
+        }
+
+        fn flush(&mut self) -> io::Result<()> {
+            self.flushed += 1;
+            perform(self.flushing, 0).map(drop)
+        }
+    }
+
+    fn session() -> Ssl {
+        let context = SslContextBuilder::new(SslMethod::tls_client()).expect("a context");
+        Ssl::new(&context.build()).expect("a session")
+    }
+
+    /// The client's handshake over `stream`, unfinished, and its error.
+    fn stopped(stream: Scripted) -> (bool, Error) {
+        let unfinished = session().connect(stream).expect_err("the handshake stops");
+        let (waits, midway) = midway(unfinished).expect("the session was made");
+        (waits, midway.into_error())
+    }
+
+    #[test]
+    fn a_write_that_fails_fails_the_handshake_with_the_stream_s_error() {
+        let mut stream = Scripted::reading(Act::Nothing);
+        stream.writing = Act::Fail(io::ErrorKind::BrokenPipe);
+        let (waits, error) = stopped(stream);
+        assert!(!waits);
+        assert!(matches!(error, Error::Stream(_)));
+        assert_eq!(kind(&error), Some(io::ErrorKind::BrokenPipe));
+    }
+
+    #[test]
+    fn a_handshake_stopped_with_no_verdict_names_only_its_state() {
+        let stream = Scripted {
+            writing: Act::Fail(io::ErrorKind::BrokenPipe),
+            ..Scripted::reading(Act::Nothing)
+        };
+        let unfinished = session().connect(stream).expect_err("the write fails");
+        let (_, midway) = midway(unfinished).expect("the session was made");
+        assert_eq!(
+            midway.to_string(),
+            "the TLS handshake stopped in the state \"SSLv3/TLS write client hello\""
+        );
+    }
+
+    #[test]
+    fn a_write_that_would_block_interrupts_the_handshake_to_be_resumed() {
+        for blocked in [io::ErrorKind::WouldBlock, io::ErrorKind::NotConnected] {
+            let mut stream = Scripted::reading(Act::Nothing);
+            stream.writing = Act::Fail(blocked);
+            let unfinished = session().connect(stream).expect_err("blocked");
+            assert_eq!(unfinished.to_string(), "the TLS handshake was interrupted");
+            let (waits, error) = stopped(Scripted {
+                writing: Act::Fail(blocked),
+                ..Scripted::reading(Act::Nothing)
+            });
+            assert!(waits);
+            assert!(matches!(error, Error::WantWrite(_)));
+            assert_eq!(kind(&error), Some(blocked));
+        }
+    }
+
+    #[test]
+    fn a_read_that_would_block_interrupts_the_handshake_waiting_to_read() {
+        let (waits, error) = stopped(Scripted::reading(Act::Fail(io::ErrorKind::WouldBlock)));
+        assert!(waits);
+        assert!(matches!(error, Error::WantRead(_)));
+        assert_eq!(kind(&error), Some(io::ErrorKind::WouldBlock));
+    }
+
+    #[test]
+    fn a_stream_that_ends_midway_fails_the_handshake_without_a_cause() {
+        let (waits, error) = stopped(Scripted::reading(Act::Nothing));
+        assert!(!waits);
+        assert!(matches!(error, Error::Stream(None)));
+        assert!(error.source().is_none());
+    }
+
+    #[test]
+    fn a_count_beyond_the_buffer_is_refused_rather_than_read_or_sent() {
+        let (_, read) = stopped(Scripted::reading(Act::Beyond));
+        assert_eq!(kind(&read), Some(io::ErrorKind::InvalidData));
+        let (_, written) = stopped(Scripted {
+            writing: Act::Beyond,
+            ..Scripted::reading(Act::Nothing)
+        });
+        assert_eq!(kind(&written), Some(io::ErrorKind::InvalidData));
+    }
+
+    #[test]
+    fn a_write_that_takes_nothing_fails_without_a_cause() {
+        let (waits, error) = stopped(Scripted {
+            writing: Act::Nothing,
+            ..Scripted::reading(Act::Nothing)
+        });
+        assert!(!waits);
+        assert!(matches!(error, Error::Stream(None)));
+    }
+
+    #[test]
+    fn a_flush_that_fails_fails_the_handshake_with_its_error() {
+        let (waits, error) = stopped(Scripted {
+            flushing: Act::Fail(io::ErrorKind::TimedOut),
+            ..Scripted::reading(Act::Nothing)
+        });
+        assert!(!waits);
+        assert_eq!(kind(&error), Some(io::ErrorKind::TimedOut));
+    }
+
+    #[test]
+    fn a_panic_of_the_stream_resumes_in_the_caller_never_in_openssl() {
+        let scripts = [
+            Scripted::reading(Act::Panic),
+            Scripted {
+                writing: Act::Panic,
+                ..Scripted::reading(Act::Nothing)
+            },
+            Scripted {
+                flushing: Act::Panic,
+                ..Scripted::reading(Act::Nothing)
+            },
+        ];
+        for script in scripts {
+            let caught = catch_unwind(AssertUnwindSafe(|| session().connect(script).is_ok()));
+            let panic = caught.expect_err("the panic resumed");
+            assert_eq!(panic.downcast_ref::<&str>(), Some(&"the stream panics"));
+        }
+    }
+
+    #[test]
+    fn a_session_before_its_handshake_refuses_to_shut_down() {
+        let mut stream =
+            SslStream::new(session(), Scripted::reading(Act::Nothing)).expect("a stream");
+        let refused = stream.shutdown().expect_err("no handshake yet");
+        assert!(matches!(refused, Error::Refused(_)));
+    }
+
+    #[test]
+    fn an_empty_buffer_is_read_and_written_without_openssl() {
+        let mut stream =
+            SslStream::new(session(), Scripted::reading(Act::Panic)).expect("a stream");
+        assert_eq!(stream.write(&[]).expect("nothing written"), 0);
+        assert_eq!(stream.read(&mut []).expect("nothing read"), 0);
+    }
+
+    #[test]
+    fn a_session_before_its_handshake_refuses_to_read_or_write() {
+        let mut stream =
+            SslStream::new(session(), Scripted::reading(Act::Nothing)).expect("a stream");
+        let read = stream.read(&mut [0; 4]).expect_err("no handshake yet");
+        assert_eq!(read.kind(), io::ErrorKind::Other);
+        assert_eq!(read.to_string(), "OpenSSL refused the TLS session");
+        let written = stream.write(b"data").expect_err("no handshake yet");
+        assert_eq!(written.kind(), io::ErrorKind::Other);
+    }
+
+    #[test]
+    fn a_session_s_stream_failures_come_back_as_its_io_errors() {
+        let (socket, server) = greeting(presenting().build());
+        let mut session = Ssl::new(&trusting().build()).expect("a session");
+        session.set_hostname("foobar.com").expect("the name");
+        let mut stream = session
+            .connect(Switched {
+                socket,
+                failing: None,
+                flushed: 0,
+            })
+            .expect("a session");
+        stream.get_mut().failing = Some(io::ErrorKind::ConnectionReset);
+        let read = stream.read(&mut [0; 4]).expect_err("the stream fails");
+        assert_eq!(read.kind(), io::ErrorKind::ConnectionReset);
+        stream.get_mut().failing = Some(io::ErrorKind::BrokenPipe);
+        let written = stream.write(b"data").expect_err("the stream fails");
+        assert_eq!(written.kind(), io::ErrorKind::BrokenPipe);
+        let before = stream.get_ref().flushed;
+        stream.flush().expect("the stream's flush");
+        assert_eq!(
+            stream.get_ref().flushed,
+            before + 1,
+            "one flush, the stream's"
+        );
+        drop(stream);
+        let _ = server.join().expect("the server");
+    }
+
+    /// A socket that fails every read and write with `failing`, once set.
+    #[derive(Debug)]
+    struct Switched {
+        socket: UnixStream,
+        failing: Option<io::ErrorKind>,
+        flushed: usize,
+    }
+
+    impl Read for Switched {
+        fn read(&mut self, bytes: &mut [u8]) -> io::Result<usize> {
+            match self.failing {
+                Some(kind) => Err(kind.into()),
+                None => self.socket.read(bytes),
+            }
+        }
+    }
+
+    impl Write for Switched {
+        fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+            match self.failing {
+                Some(kind) => Err(kind.into()),
+                None => self.socket.write(bytes),
+            }
+        }
+
+        fn flush(&mut self) -> io::Result<()> {
+            self.flushed += 1;
+            self.socket.flush()
+        }
+    }
+}

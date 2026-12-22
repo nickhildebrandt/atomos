@@ -46,37 +46,35 @@ const POOLED: &str = "target: vm\npools:\n  - name: data\n    \
 /// The kernel's trailer on a signed module.
 const MAGIC: &[u8] = b"~Module signature appended~\n";
 
-/// A db key and its self-signed certificate, made by OpenSSL, in PEM: the
-/// key as PKCS #8, as the build reads it.
+/// A db key and its self-signed certificate, in PEM: the key as PKCS #8,
+/// as the build reads it; RSA-3072, its serial 1, for a month.
 fn db_key() -> (String, String) {
-    let rsa = openssl::rsa::Rsa::generate(3072).expect("an RSA key");
-    let key = openssl::pkey::PKey::from_rsa(rsa).expect("a key");
-    let mut name = openssl::x509::X509NameBuilder::new().expect("a name");
-    name.append_entry_by_text("CN", "atomos test db")
-        .expect("a common name");
-    let name = name.build();
-    let mut certificate = openssl::x509::X509Builder::new().expect("a certificate");
-    certificate.set_version(2).expect("version 3");
-    let serial = openssl::bn::BigNum::from_u32(1)
-        .and_then(|serial| serial.to_asn1_integer())
-        .expect("a serial");
-    certificate.set_serial_number(&serial).expect("its serial");
-    certificate.set_subject_name(&name).expect("its subject");
-    certificate.set_issuer_name(&name).expect("its issuer");
-    certificate.set_pubkey(&key).expect("its key");
-    certificate
-        .set_not_before(&openssl::asn1::Asn1Time::days_from_now(0).expect("now"))
-        .expect("from now");
-    certificate
-        .set_not_after(&openssl::asn1::Asn1Time::days_from_now(30).expect("then"))
-        .expect("for a month");
-    certificate
-        .sign(&key, openssl::hash::MessageDigest::sha256())
-        .expect("self-signed");
-    let pem = |bytes: Vec<u8>| String::from_utf8(bytes).expect("PEM is text");
+    use atomos_cryptography::certificate::{self, Issuer, Request, Role, Serial};
+    use atomos_cryptography::key::{Kind, PrivateKey, RsaBits};
+    let key = PrivateKey::generate(Kind::Rsa(RsaBits::B3072)).expect("an RSA key");
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .expect("after 1970")
+        .as_secs();
+    let now = i64::try_from(now).expect("in range");
+    let certificate = certificate::issue(
+        &Request {
+            subject: "atomos test db",
+            serial: Serial::Fixed(1),
+            from: now,
+            until: now + 30 * 86_400,
+            role: Role::Leaf,
+            purpose: None,
+            names: &[],
+            permitted: None,
+        },
+        &key.public().expect("its public half"),
+        Issuer::Itself(&key),
+    )
+    .expect("self-signed");
     (
-        pem(key.private_key_to_pem_pkcs8().expect("PKCS #8")),
-        pem(certificate.build().to_pem().expect("PEM")),
+        key.pem().expect("PKCS #8").expose_secret().to_owned(),
+        certificate.pem().expect("PEM"),
     )
 }
 

@@ -255,20 +255,20 @@ impl Digest {
     }
 
     /// OpenSSL's for it.
-    pub(crate) fn md(self) -> &'static openssl::md::MdRef {
+    pub(crate) fn md(self) -> &'static atomos_openssl::md::MdRef {
         match self {
-            Self::Sha256 => openssl::md::Md::sha256(),
-            Self::Sha384 => openssl::md::Md::sha384(),
-            Self::Sha512 => openssl::md::Md::sha512(),
+            Self::Sha256 => atomos_openssl::md::Md::sha256(),
+            Self::Sha384 => atomos_openssl::md::Md::sha384(),
+            Self::Sha512 => atomos_openssl::md::Md::sha512(),
         }
     }
 
     /// OpenSSL's for it, as its signing interface takes it.
-    pub(crate) fn message_digest(self) -> openssl::hash::MessageDigest {
+    pub(crate) fn message_digest(self) -> atomos_openssl::hash::MessageDigest {
         match self {
-            Self::Sha256 => openssl::hash::MessageDigest::sha256(),
-            Self::Sha384 => openssl::hash::MessageDigest::sha384(),
-            Self::Sha512 => openssl::hash::MessageDigest::sha512(),
+            Self::Sha256 => atomos_openssl::hash::MessageDigest::sha256(),
+            Self::Sha384 => atomos_openssl::hash::MessageDigest::sha384(),
+            Self::Sha512 => atomos_openssl::hash::MessageDigest::sha512(),
         }
     }
 }

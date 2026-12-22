@@ -1780,13 +1780,10 @@ fn an_image_carries_its_pcr_policy_signed_for_what_the_stub_will_measure_of_it()
     assert_eq!(entry["pol"], hex::encode(policy), "{entry}");
     let signature = atomos_cryptography::base64::decode(entry["sig"].as_str().expect("base64"))
         .expect("base64");
-    let public = openssl::pkey::PKey::public_key_from_pem(&key.public_pem().expect("public"))
+    // RSA PKCS #1 v1.5 over SHA-256, the scheme of the key's kind.
+    let public = atomos_cryptography::key::PublicKey::read_pem(&key.public_pem().expect("public"))
         .expect("a key");
-    let mut verifier =
-        openssl::sign::Verifier::new(openssl::hash::MessageDigest::sha256(), &public)
-            .expect("a verifier");
-    verifier.update(&policy).expect("fed");
-    assert!(verifier.verify(&signature).expect("checked"), "{entry}");
+    assert!(public.verify(&policy, &signature), "{entry}");
     // Another image is another policy.
     let other = uki(&bootable(CAPABLE), b"another root", false).expect("an image");
     assert_ne!(

@@ -189,9 +189,9 @@ pub enum Error {
     },
 }
 
-/// What OpenSSL could not do, said as what it was asked: `map_err`'s
-/// argument wherever a call into it fails only with the machine.
-pub(crate) fn unusable(what: &'static str) -> impl FnOnce(openssl::error::ErrorStack) -> Error {
+/// What the cryptography could not do, said as what it was asked:
+/// `map_err`'s argument wherever a call into it fails only with the machine.
+pub(crate) fn unusable(what: &'static str) -> impl FnOnce(atomos_cryptography::Refused) -> Error {
     move |error| Error::Unusable {
         what: format!("{what}: {}", atomos_error::said(&error)),
     }
@@ -475,8 +475,10 @@ mod tests {
     }
 
     #[test]
-    fn what_openssl_could_not_do_is_said_with_what_it_was_asked() {
-        let said = unusable("the key could not be made")(openssl::error::ErrorStack::get());
+    fn what_the_cryptography_could_not_do_is_said_with_what_it_was_asked() {
+        let refused =
+            atomos_cryptography::key::PublicKey::read_pem(b"no key").expect_err("refused");
+        let said = unusable("the key could not be made")(refused);
         assert!(
             matches!(&said, Error::Unusable { what } if what.starts_with("the key could not be made: ")),
             "{said}"

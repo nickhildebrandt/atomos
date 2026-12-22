@@ -558,7 +558,7 @@ mod tests {
             matches!(&unsalted, Error::Damaged { what } if what == "the salt is shorter than a salt"),
             "{unsalted:?}"
         );
-        let why = || openssl::error::ErrorStack::get().into();
+        let why = || atomos_cryptography::key::PublicKey::read_pem(b"no key").expect_err("refused");
         for (error, said) in [
             (
                 Error::from(password::Error::Underived { why: why() }),

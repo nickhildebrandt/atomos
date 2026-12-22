@@ -26,7 +26,7 @@ pub struct Unavailable {
 ///
 /// [`Unavailable`], where the machine produced none.
 pub fn private(bytes: &mut [u8]) -> Result<(), Unavailable> {
-    openssl::rand::rand_priv_bytes(bytes).map_err(|why| Unavailable { why: why.into() })
+    atomos_openssl::rand::rand_priv_bytes(bytes).map_err(|why| Unavailable { why: why.into() })
 }
 
 /// `bytes` filled with randomness for what is seen: a salt, a nonce, an
@@ -36,7 +36,7 @@ pub fn private(bytes: &mut [u8]) -> Result<(), Unavailable> {
 ///
 /// [`Unavailable`], where the machine produced none.
 pub fn public(bytes: &mut [u8]) -> Result<(), Unavailable> {
-    openssl::rand::rand_bytes(bytes).map_err(|why| Unavailable { why: why.into() })
+    atomos_openssl::rand::rand_bytes(bytes).map_err(|why| Unavailable { why: why.into() })
 }
 
 /// `N` bytes of [`public`] randomness.
@@ -73,7 +73,7 @@ mod tests {
     #[test]
     fn a_machine_without_randomness_is_said_with_what_openssl_said() {
         let said = Unavailable {
-            why: openssl::error::ErrorStack::get().into(),
+            why: atomos_openssl::error::ErrorStack::get().into(),
         }
         .to_string();
         assert!(

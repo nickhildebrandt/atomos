@@ -30,9 +30,10 @@
 use std::collections::BTreeMap;
 
 use atomos_config::schema::Config;
+use atomos_cryptography::key::{self, PrivateKey, x25519_public};
 use atomos_cryptography::random;
 use atomos_modulekit::material::Generated;
-use atomos_secret::{SecretBox, SecretString};
+use atomos_secret::SecretString;
 
 /// What the material of one thing is called.
 ///
@@ -265,20 +266,16 @@ pub fn made(comment: &str) -> Result<Pair, Error> {
             errno: error.to_string(),
         }
     }
-    let key = openssl::pkey::PKey::generate_ed25519().map_err(unusable("making an ed25519 key"))?;
-    let raw = SecretBox::new(Box::new(
-        key.raw_private_key()
-            .map_err(unusable("reading an ed25519 key's seed"))?,
-    ));
+    let key =
+        PrivateKey::generate(key::Kind::Ed25519).map_err(unusable("making an ed25519 key"))?;
+    let seed = key
+        .ed25519_seed()
+        .map_err(unusable("reading an ed25519 key's seed"))?;
     let public = key
-        .raw_public_key()
+        .public()
+        .and_then(|public| public.raw())
         .map_err(unusable("reading an ed25519 key's public half"))?;
-    // The seed read where OpenSSL's copy is, never copied out of the buffer
-    // that is wiped.
-    let (Ok(seed), Ok(public)) = (
-        <&[u8; 32]>::try_from(raw.expose_secret().as_slice()),
-        <[u8; 32]>::try_from(public.as_slice()),
-    ) else {
+    let Ok(public) = <[u8; 32]>::try_from(public.as_slice()) else {
         return Err(Error::Unusable {
             what: "an ed25519 key that is not 32 bytes",
             errno: String::new(),
@@ -289,7 +286,7 @@ pub fn made(comment: &str) -> Result<Pair, Error> {
     filled.map_err(unusable("randomness for a key file"))?;
     Ok(Pair {
         public: openssh::public(&public, comment),
-        private: openssh::private(seed, &public, comment, check),
+        private: openssh::private(seed.expose_secret(), &public, comment, check),
     })
 }
 
@@ -559,7 +556,7 @@ impl WireGuardPair {
             errno: error.why.to_string(),
         })?;
         clamped(secret.expose_secret_mut());
-        let public = public_of(secret.expose_secret()).map_err(|error| Error::Unusable {
+        let public = x25519_public(secret.expose_secret()).map_err(|error| Error::Unusable {
             what: "the public half of a WireGuard key",
             errno: atomos_error::said(&error),
         })?;
@@ -586,7 +583,7 @@ impl WireGuardPair {
             &[network.as_bytes()],
         )));
         clamped(secret.expose_secret_mut());
-        let public = public_of(secret.expose_secret()).map_err(|error| Error::Unusable {
+        let public = x25519_public(secret.expose_secret()).map_err(|error| Error::Unusable {
             what: "the public half of the test's own WireGuard key",
             errno: atomos_error::said(&error),
         })?;
@@ -627,7 +624,7 @@ impl WireGuardPair {
             .map_err(|_| not_a_key("not base64, as `wg genkey` writes a key"))?;
         let secret = <&[u8; 32]>::try_from(decoded.expose_secret())
             .map_err(|_| not_a_key("not 32 bytes, as a WireGuard key is"))?;
-        let public = public_of(secret).map_err(|error| Error::Unusable {
+        let public = x25519_public(secret).map_err(|error| Error::Unusable {
             what: "the public half of a WireGuard key",
             errno: atomos_error::said(&error),
         })?;
@@ -657,20 +654,11 @@ fn clamped(key: &mut [u8; 32]) {
     key[31] |= 0b0100_0000;
 }
 
-/// The public half of a private key: the base point multiplied by it.
-fn public_of(private: &[u8; 32]) -> Result<[u8; 32], openssl::error::ErrorStack> {
-    let key = openssl::pkey::PKey::private_key_from_raw_bytes(private, openssl::pkey::Id::X25519)?;
-    let public = key.raw_public_key()?;
-    let mut out = [0u8; 32];
-    if public.len() == 32 {
-        out.copy_from_slice(&public);
-    }
-    Ok(out)
-}
-
 #[cfg(test)]
 mod tests {
-    use super::{WireGuardPair, clamped, openssh, public_half, public_of};
+    use atomos_cryptography::key::x25519_public;
+
+    use super::{WireGuardPair, clamped, openssh, public_half};
 
     #[test]
     fn the_public_half_of_a_key_file_is_the_one_made_with_it() {
@@ -701,7 +689,10 @@ mod tests {
                 "de9edb7d7b7dc1b4d35b61c2ece435373f8343c85b78674dadfc7e146f882b4f",
             ),
         ] {
-            assert_eq!(public_of(&bytes(private)).expect("derived"), bytes(public));
+            assert_eq!(
+                x25519_public(&bytes(private)).expect("derived"),
+                bytes(public)
+            );
         }
     }
 
@@ -734,7 +725,7 @@ mod tests {
         clamped(&mut again);
         assert_eq!(private, again, "clamped as wg genkey clamps");
         assert_eq!(
-            atomos_cryptography::base64::encode(&public_of(&private).expect("derived")),
+            atomos_cryptography::base64::encode(&x25519_public(&private).expect("derived")),
             pair.public()
         );
         assert!(

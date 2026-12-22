@@ -222,7 +222,7 @@ fn signed_data(namespace: &str, hash: &str, message: &[u8]) -> Vec<u8> {
     let digest = if hash == "sha256" {
         atomos_cryptography::digest::sha256(message).to_vec()
     } else {
-        openssl::sha::sha512(message).to_vec()
+        atomos_cryptography::digest::sha512(message).to_vec()
     };
     let mut out = MAGIC.to_vec();
     put_string(&mut out, namespace.as_bytes());

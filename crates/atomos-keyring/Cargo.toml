@@ -42,9 +42,6 @@ atomos-config = { workspace = true }
 atomos-syscall-process = { workspace = true }
 # What the program is linked against (tests/linked.rs, decision 0039).
 atomos-testkit = { workspace = true }
-# The intermediate the keyring issues, held to its root by OpenSSL itself,
-# which the program reaches through the vault crate.
-openssl = { workspace = true }
 # Its readers held to any input (M0.17).
 proptest = { workspace = true }
 # A test's directory, removed when the test ends (§5d rule 31, decision

@@ -90,12 +90,6 @@ hex = { workspace = true }
 # offers no other form (decision 0025): unpacked by Debian's liblzma, linked
 # dynamically (decision 0039).
 liblzma = { workspace = true }
-# Debian's and OpenZFS's OpenPGP signatures verified (EX-5), Secure Boot's
-# signature, the PCR policy's, SSH and WireGuard keys and the test world's
-# certificates, until the standard's phase 2 moves them into
-# atomos-cryptography (`ci/cryptography-dependents.tsv`). The structures
-# around them -- DER, OpenSSH's key file -- are written here.
-openssl = { workspace = true }
 serde = { workspace = true, features = ["derive"] }
 serde_json = { workspace = true }
 thiserror = { workspace = true }

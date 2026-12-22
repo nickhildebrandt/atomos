@@ -1,0 +1,307 @@
+# 0261 -- `atomos-openssl`: rust-openssl adopted, the one boundary to OpenSSL, and `atomos-cryptography` its only dependent
+
+**Date:** 2026-12-22 · **Status:** accepted (the owner's, by voice,
+2026-12-22 ~05:20: rust-openssl is taken into the repository, in place of
+an `unsafe` exception for ML-KEM alone and of a pull request upstream; its
+shape the coordinator's; **granted** by the owner, by voice, on the
+evening of 2026-12-22, relayed by the coordinator at 20:34, with
+requirements beyond it -- "The grant" below) · **Paragraphs:** §3, §4, §5, §7, §11, §15 ·
+**Amends:** [0040](0040-openssl-everywhere.md) (the `openssl` crate),
+[0074](0074-the-cryptography-crate.md) (the checker's handshake, and who
+may link OpenSSL), roadmap M4.17 · **Exception:** OS (CONTRIBUTING §3,
+§15.1)
+
+## Context
+
+Every cryptographic operation of atomos is Debian's OpenSSL
+([0040](0040-openssl-everywhere.md), Q-204), reached through the
+`openssl` crate (rust-openssl 0.10) and its `openssl-sys`. Three things
+made that boundary wrong for the standard atomos holds itself to:
+
+- **What the vault's recipients need was not there.** The cryptography
+  standard's HPKE suite, ML-KEM-1024 with P-384 (roadmap M4.18), needs
+  OpenSSL 3.5's `EVP_PKEY_encapsulate` and `EVP_PKEY_decapsulate`;
+  rust-openssl has no safe binding of either, and its ML-KEM work has
+  waited for review since June 2026. The alternatives were an `unsafe`
+  exception in `atomos-cryptography` for two functions, a reviewed
+  `[patch]` (roadmap M4.17, which decision 0149 had already ruled out for
+  forks), or waiting.
+- **The binding is security code nobody here held.** rust-openssl is
+  about 1,240 `unsafe` sites and openssl-sys about 9,100 lines of
+  declarations, written for every OpenSSL since 1.0.1, LibreSSL, BoringSSL
+  and AWS-LC; its own advisories (a short signing buffer written past its
+  end, fixed after 0.10.83) were in code every one of atomos's signatures
+  went through. CONTRIBUTING §3 holds atomos's `unsafe` to named modules
+  with named preconditions, and none of that applied there.
+- **Eight crates linked OpenSSL directly.** Decision 0074 made
+  `atomos-cryptography` the one place that chooses cryptography, but left
+  the engine, the vault, the test daemon, the modules, the OCI client, the
+  keyring's tests and the command's tests on rows of
+  `ci/cryptography-dependents.tsv`, each naming OpenSSL's types and
+  choosing digests and paddings itself.
+
+## Decision
+
+**`atomos-openssl` is rust-openssl adopted: the one crate whose code calls
+OpenSSL, and `atomos-cryptography` is the only crate allowed to depend on
+it.** Every other crate asks `atomos-cryptography`, whose API chooses the
+algorithm, the digest and the padding and hands no OpenSSL type on.
+
+1. **The binding, generated once and checked in.** `src/raw/ffi.rs` is
+   bindgen's output against Debian 13's OpenSSL 3.5 headers
+   (`libssl-dev` 3.5.10), for an explicit list of symbols
+   (`crates/atomos-openssl/bindings.list`, 544 symbols: what the safe
+   layer calls and the types their declarations name) and nothing else, with the
+   bindgen version, the `libssl-dev` version and the command line in its
+   header, and `generate/generate.sh` beside it makes it again byte for
+   byte (bindgen, then `generate/ffi.py`'s fixed changes: a `///` per item
+   naming its C declaration and header, the layout assertions' lint,
+   parameter names, the `SAFETY:` comments). The `deps` stage holds that
+   claim (the coordinator, 2026-12-22): bindgen-cli 0.73.2 is a row of
+   `ci/tools.tsv`, which `cargo xtask setup` installs with
+   `cargo install --locked`, and where a change touches `generate/`,
+   `bindings.list`, `bindings.h` or `ffi.rs`, or the `libssl-dev` installed
+   is not the one the file names, the stage's job `deps/binding`
+   (`atomos-ci`'s `binding`, the driver's own, as CONTRIBUTING's "new checks
+   are written only in Rust" asks) runs the
+   generator into a scratch path and compares the two byte for byte -- a
+   file edited by hand, or one older than its inputs, fails it. A symbol
+   is added by the generator, never by hand. No build script, no detection of other versions:
+   OpenSSL 3.5 or newer only, refused otherwise -- by the dynamic loader,
+   which refuses a program whose binding needs a symbol of version
+   `OPENSSL_3.5.0` against an older library, and by the crate's
+   initialisation, which checks `OpenSSL_version_num`. The C macros the
+   binding cannot express are written from OpenSSL's own headers; nothing
+   of `openssl-sys` (MIT) is taken.
+2. **The safe layer, trimmed.** rust-openssl 0.10.83's modules, with every
+   branch for another library or an older OpenSSL removed and every
+   function no crate of atomos calls removed; the public paths stay
+   rust-openssl's (`atomos_openssl::x509::X509`), so that the code above it
+   reads as it did. `openssl-macros`, `cfg-if` and `once_cell` are gone
+   with it, and `foreign-types`' two traits are `raw::foreign`. Upstream's
+   fix for the short signing buffer (9c5f077) is taken over. Left out
+   whole, as nothing of atomos reaches them: `aes`, `cms`, `conf`, `dsa`,
+   `ecdsa`, `encrypt`, `envelope`, `fips`, `lib_ctx`, `md_ctx`, `ocsp`,
+   `pkcs12`, `pkcs7`, `provider`, `srtp` and the build script. What stays
+   is about 16,500 lines beside the 2,300 generated ones, with about 550
+   `unsafe` blocks, functions and implementations, where rust-openssl had
+   1,240 `unsafe` sites.
+3. **ML-KEM.** `PkeyCtxRef::{encapsulate, decapsulate}` over
+   `EVP_PKEY_encapsulate` and `EVP_PKEY_decapsulate`, their two output
+   buffers taken as a pair so that no call hands OpenSSL one buffer and a
+   null; held to draft-ietf-hpke-pq-05's appendix A.3 known answer.
+   `atomos-cryptography` offers ML-KEM-1024's encapsulation and
+   decapsulation (`kem`) for the vault's HPKE (roadmap M4.18), with no
+   exception beyond this one.
+4. **One `unsafe` module, exception OS.** The crate root says
+   `#![deny(unsafe_code)]`; `src/raw/mod.rs` lifts it once, and every
+   `unsafe` of the crate is under it, each block after a `// SAFETY:`
+   comment naming the preconditions OS-1 to OS-11 defined in
+   `raw/mod.rs`, and every line of it run by the crate's tests (the
+   coverage stage holds the files whole).
+   The `unsafe` stage holds the path, as it holds atomos-syscall's.
+5. **`atomos-cryptography` the only dependent, and a misuse-resistant
+   API.** Each kind of key signs with its one scheme (`key`: Ed25519 pure,
+   ECDSA P-384 with SHA-384, RSA with PKCS #1 v1.5 over SHA-256 where
+   EX-1 or EX-3b dictates RSA); a certificate is issued by one function
+   from a request that says its role, purpose, names and name constraint
+   (`certificate`), the digest following the issuing key; SHA-1 and MD5
+   are digests of formats under names that say so
+   (`digest::sha1_fingerprint` for an OpenPGP v4 key, EX-5;
+   `digest::md5_listed` for dpkg's md5sums, item 24), never a signature's.
+   **Not offered at all,** by `atomos-cryptography` and by the binding
+   beneath it: a block-cipher mode without a MAC as a cipher of its own --
+   the binding fetches one cipher by name, `Cipher::aes_256_gcm_siv`, for
+   the seal, and no name of a caller's own, so ECB or a bare CBC is no
+   argument away, and AES-256-CBC is reached only by
+   `symm::encrypt_pbes2`, PBES2's encryption inside an encrypted PKCS #8
+   key, one operation; RSA PKCS #1 v1.5 encryption; MD5 or SHA-1 in a
+   signature; custom Diffie-Hellman groups -- the binding has no `dh`
+   module, no reader of DH parameters and no `SSL_CTX_set_tmp_dh`, and
+   Mozilla's "intermediate" acceptor, which loaded `ffdhe2048`, is left
+   out with them: a server that must speak TLS 1.2 narrows the modern one
+   to it and to ECDHE; and the TLS knobs of renegotiation and compression.
+   The one Diffie-Hellman group the binding knows is the Secret Service's
+   (decision 0242, EX-5), RFC 2409's 1024-bit group, with AES-128-CBC:
+   both are reached only through `atomos_openssl::secret_service`, whose
+   functions take no group, no cipher and no mode, so that no other
+   caller can ask for either.
+   A cipher fetched by any name, a bare encryption under a cipher of the
+   caller's choice, the `dh` module and the intermediate acceptor are each
+   a `compile_fail` doctest of the binding, which fails where one comes
+   back.
+6. **The TLS checker's handshake moves, its fence stays.** Decision 0074
+   kept the handshake that offers what the policy refuses (OpenSSL's
+   security level nought, Q-249) in `atomos-testd`'s program so that
+   production code could not name it. It is now `atomos-cryptography`'s
+   `tls::audit`, compiled only with the crate's feature `audit`, and the
+   `contract` stage's cryptography audit fails any member but
+   `atomos-testd` that enables the feature (by a dependency or a feature
+   of its own) or names the module (or imports `tls` under another name
+   or by a glob, which would hide it from that reading). The fence is
+   that check, no longer the program boundary decision 0074 drew: Cargo
+   unifies features, so a build of the whole workspace compiles the module
+   into `atomos-cryptography` -- but only a crate that names it links it,
+   and none but `atomos-testd` may.
+7. **Held by the contract stage.** `ci/cryptography.py` takes
+   `atomos-openssl` for a cryptography crate by its name and fails every
+   edge into it from a member but `atomos-cryptography`, whatever a row
+   of the list says: no row can admit it.
+8. **Adopted, and watched.** `ATTRIBUTION.md` names rust-openssl 0.10.83
+   (Apache-2.0, as the crate is), foreign-types 0.3.2 and
+   foreign-types-shared 0.1.1 (MIT or Apache-2.0, taken under the latter)
+   and, module by module, the upstream files the code follows;
+   `ci/adopted.tsv` and `ci/adopted/<upstream>.sha256` record them (the
+   foreign-types pair followed to 0.5.0 and 0.3.1, read on 2026-12-22),
+   and the `deps` stage's `ci/adopted.py` fails on a newer release that
+   changes one of them until it is read. Its parsers are fuzzed through
+   `atomos-cryptography`, the only crate that may name it: X.509 in DER and
+   PEM (`decode_certificate`), PKCS #8, a traditional private key and SPKI
+   in PEM (`decode_key`), and encrypted PKCS #8 in PEM, its PBES2
+   parameters among them, under a fixed passphrase
+   (`decode_encrypted_key`).
+
+## The grant
+
+On the evening of 2026-12-22 the owner granted the block by voice; the
+coordinator relayed it at 20:34 in these words: "OpenSSL's C library
+through our own connecting layer, not rust-openssl", with four
+requirements beyond what was built. `atomos-openssl` is that layer:
+rust-openssl's code taken in and made atomos's own (no `openssl` or
+`openssl-sys` in either lock, the declarations generated from OpenSSL's
+headers), not a dependency on rust-openssl. Requirement by requirement:
+
+1. **"The hand-over at the boundary is absolutely safe, and fast."**
+   Met. Every `unsafe` of the crate is in `raw`, after a `SAFETY:`
+   comment naming the preconditions OS-1 to OS-11 it rests on; each
+   OpenSSL object has one owner that frees it once (OS-5) and borrowed
+   forms whose lifetimes cover their calls (OS-3); every buffer is passed
+   with its length (OS-6), every string as a `CStr` (OS-7), every
+   callback catches a panic before it reaches C (OS-8); the error queue
+   is drained into `ErrorStack` at each failed call; every line of the
+   crate is run by its tests. Nothing is copied at the boundary that the
+   C interface does not copy itself: the calls are the C functions,
+   linked dynamically against libcrypto and libssl -- Debian 13's
+   today, atomos's own build of the official release after the exit
+   from Debian (the owner, 2026-12-23 02:06) -- with no layer of
+   dispatch between.
+2. **"It exposes what makes sense, not only what we need today, modern
+   OpenSSL features included."** Not met: the binding is trimmed to what
+   atomos calls. Roadmap M4.121 adds, through the generator, ML-DSA and
+   SLH-DSA, OpenSSL's own HPKE, the hybrid ML-KEM groups of TLS 1.3 by
+   name, opaque symmetric keys and QUIC where a component asks for it.
+3. **"What is insecure is impossible at that very place: no old cipher,
+   digest, curve or mode is reachable through it, by construction (they
+   are not in the generated binding), with a positive test of what is
+   offered."** Partly met. The positive test is built:
+   `raw::tests::the_algorithms_the_binding_offers_are_these_and_no_more`
+   holds every algorithm-bearing symbol of `bindings.list` -- a cipher's
+   or a digest's constructor, a fetch by name, a kind of key, an object
+   identifier, a one-shot digest, a padding, a protocol's version, a
+   fixed group -- to a table that says of each what it is for:
+   `Standard`, `Recognised` (an identifier compared with, so that a
+   peer's algorithm is named and refused) or `Exception`; a symbol added
+   to the list fails the test until it is a row. Every fetch by name is
+   of the crate's own names (AES-256-GCM-SIV; HKDF, Argon2id; ML-KEM-1024,
+   Ed25519 from a seed, DH), none of a caller's. What is not met: twelve
+   rows are `Exception`, below the standard and in the binding because a
+   protocol or format atomos speaks dictates them -- the Secret Service's
+   1024-bit group and AES-128-CBC (EX-5, decision 0242), MD5 (CHAP's
+   response, dpkg's md5sums), SHA-1 and SHA-224 (OpenPGP v4 fingerprints
+   and revocations), RSA and its PKCS #1 v1.5 padding (EX-1, EX-3b),
+   AES-256-CBC (PBES2 in an encrypted PKCS #8 key), TLS 1.0 and 1.1 (the
+   TLS checker's handshake, which offers them to find a server that takes
+   them). Taking them out of this binding is roadmap M4.122; whether the
+   dictated ones then live in a second, purpose-bound crate or stay here,
+   named and tested, is the owner's question, as the requirement and the
+   standing exceptions EX-1 to EX-5 meet at it.
+4. **"Check whether atomos-openssl should stay a crate of its own beside
+   atomos-cryptography, and write the reason into 0261."** It stays a
+   crate of its own:
+   - **The `unsafe` exception is scoped by crate.** CONTRIBUTING §3 names
+     the module that may say `unsafe` and the crate that holds it; with
+     the binding in its own crate, `atomos-cryptography` stays
+     `forbid(unsafe_code)` whole, and the 550 `unsafe` sites are in one
+     crate whose root denies them but for `raw`. Merged, the policy crate
+     would carry the exception, and every change to its API would be a
+     change to a crate that may say `unsafe`.
+   - **The fence is an edge.** The contract stage refuses every
+     dependency on `atomos-openssl` but `atomos-cryptography`'s; that is
+     a check of Cargo's graph, which a module inside
+     `atomos-cryptography` could not have -- a module's visibility is
+     Rust's, and `pub(crate)` would not keep the policy's own modules from
+     the raw calls.
+   - **Adoption is watched by crate.** `ATTRIBUTION.md`, `ci/adopted.tsv`
+     and the generator check belong to the crate that holds the adopted
+     and the generated code; the policy above it is atomos's from the
+     start and is reviewed as such.
+   - **Two layers, two reviews.** A change of the binding (a symbol, a
+     `SAFETY:` comment) is reviewed for memory safety; a change of the
+     policy (which algorithm a purpose gets) for cryptography. One crate
+     each keeps the two apart in every diff, and lets Cargo build the
+     binding once while the policy crate is rebuilt.
+
+The generator check, the job `deps/binding`, is in the `deps` stage, beside, not inside, the
+`contract` stage's `check_protocol_code_generated` (M22.74): both hold
+checked-in generated code to its generator byte for byte, but the Wayland
+generator reads XML pinned in the tree and needs no tool of the host,
+while this one reads the host's `libssl-dev` headers through bindgen and
+clang -- a dependency of the host, which is what `deps` judges, and which
+would make every machine of the `contract` stage install them.
+
+## Alternatives
+
+| Alternative | Why not |
+| --- | --- |
+| **An `unsafe` exception in `atomos-cryptography` for ML-KEM alone** | Two functions in a second place that calls OpenSSL beside rust-openssl, and the rest of the binding still nobody's; the owner chose adoption |
+| **A pull request upstream, carried as a `[patch]` meanwhile** | Decision 0149 ended patched forks; upstream's ML-KEM stack had no review in six months; the owner withdrew it |
+| **rust-openssl kept as a dependency, the dependents moved alone** | Leaves 1,240 `unsafe` sites for four libraries under every signature, and ML-KEM still missing |
+| **A binding written anew** | The safe layer's ownership rules (`ForeignType`, the reference counts) are a decade of fixed bugs; adoption keeps them and cuts what atomos does not call |
+| **`libcrux` or RustCrypto for ML-KEM** | A second cryptography library, against Q-204 and Q-363 |
+| **The binding as a module of `atomos-cryptography`** | The crate that chooses cryptography would carry the `unsafe` exception, and the fence that only it reaches OpenSSL would be a module's visibility rather than a dependency edge the contract stage checks ("The grant", 4) |
+
+## Consequences
+
+- `openssl`, `openssl-sys`, `openssl-macros`, `foreign-types` and
+  `foreign-types-shared` leave both locks; `ci/cryptography-crates.tsv`
+  lists `atomos-openssl` instead, and every `openssl` row of
+  `ci/cryptography-dependents.tsv` is struck.
+- The world's authority and the internal CA issue through one function, so
+  small differences between them are gone (the world's root gains
+  `cRLSign`, every leaf a subject key identifier). A Secure Boot `db`
+  certificate is now a version 3 leaf like every other: a critical
+  `keyUsage` of `digitalSignature`, a critical `basicConstraints` of
+  `CA:FALSE` and a subject key identifier, where it had no extension;
+  `sbverify` accepts it, and the Secure Boot tests on QEMU hold the
+  firmware's. Its signing key is RSA of 2048, 3072 or 4096 bits under the
+  exponent 65537 alone.
+- A chain `certificate::verify` checks is held to OpenSSL's security
+  level 2 (no signature over SHA-1 or MD5, no key under 112 bits), which
+  OpenSSL applies outside TLS only when asked.
+- Every server of the policy's issues no session ticket and resumes no
+  session, as the receiver of pushes already did: no client of atomos's
+  resumes one. A test holds both sides: OpenSSL's own client is given no
+  session by a server of the policy's, and a client of atomos's resumes
+  none of OpenSSL's `s_server`, which resumes its own client's (the
+  control).
+- A function of OpenSSL's atomos needs later is added here, with its
+  symbol in `bindings.list`, its `SAFETY:` comment and its tests -- never
+  by a crate's own `unsafe` and never by a second binding.
+- Every machine that runs the `deps` stage has bindgen-cli 0.73.2, clang
+  19's `clang`, `c-index-test` and libclang, and `libssl-dev`: the
+  preflight starts no `deps` run without them.
+
+## Left
+
+This block is the binding and the KEM (the coordinator, 2026-12-22). The
+vault's recipients (roadmap M4.18, block vaulthpke) add, through the
+generator and `atomos-cryptography`:
+
+- HPKE (RFC 9180), the hybrid suite ML-KEM-1024 with P-384 among its
+  suites, over this block's `kem`;
+- SHAKE256 and SHA3-256, which the hybrid's combiner and key schedule
+  use;
+- P-384 point encoding (`EC_POINT_point2oct` and its reader), for the
+  hybrid's classical half;
+- `DeriveKeyPair`, a key pair derived from a seed as RFC 9180 section 7.1.3
+  says it.

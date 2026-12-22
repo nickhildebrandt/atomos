@@ -1,6 +1,6 @@
 # 0040 — OpenSSL is the one cryptography library
 
-**Date:** 2026-10-19 · **Status:** accepted, being built — SHA-256, the
+**Date:** 2026-10-19 · **Status:** amended; accepted, being built — SHA-256, the
 internal CA, Secure Boot's signature, SSH and WireGuard keys, the OpenPGP
 verifier, TSIG and the vault's derivation, base64 and randomness are
 OpenSSL's; HTTPS waits for [Q-237](../QUESTIONS.md#settled) — `ureq`'s
@@ -12,7 +12,9 @@ for [Q-236](../QUESTIONS.md#settled); the rest moves with
 part:** the cryptography of [0012](0012-the-vault-format.md),
 [0013](0013-generated-key-material.md),
 [0024](0024-a-verifier-of-our-own.md), [0033](0033-the-runtime-vault.md),
-[0037](0037-authenticode.md) and [0038](0038-the-dyndns-program.md)
+[0037](0037-authenticode.md) and [0038](0038-the-dyndns-program.md) ·
+**Amended by:** [0261](0261-atomos-openssl-the-one-openssl-boundary.md)
+(the `openssl` crate: atomos-openssl the one boundary to OpenSSL)
 
 ## Context
 
@@ -68,6 +70,12 @@ does not have, XChaCha20-Poly1305's 192-bit nonce: the owner's answer to
 under the owner's rule of 2026-12-14 -- no compatibility before 1.0. A vault
 sealed before Q-236 is refused as any vault that does not open; OpenSSL is
 the one cipher implementation in atomos's own code.
+
+*Amended 2026-12-22 by [0261](0261-atomos-openssl-the-one-openssl-boundary.md):*
+the `openssl` crate is adopted as atomos's own `atomos-openssl`, trimmed
+to what atomos calls and to OpenSSL 3.5, and `atomos-cryptography` is the
+only crate that links it; every row of the table above reaches OpenSSL
+through `atomos-cryptography` now.
 
 ## The alternatives
 

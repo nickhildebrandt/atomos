@@ -8,6 +8,8 @@
 
 use std::path::{Path, PathBuf};
 
+use atomos_cryptography::certificate::{self, Certificate, Issuer, Request, Role, Serial};
+use atomos_cryptography::key::{Kind, PrivateKey, RsaBits};
 use atomos_engine::secure_boot::{Error, Signer, Vouching};
 
 /// A small PE32+ image, as a linker lays one out: headers, then two sections
@@ -86,46 +88,57 @@ fn a_test_run_s_own_key_signs_and_is_every_run_s_anew() {
     let first = Signer::of_a_test_run().expect("a key of the run's own");
     let second = Signer::of_a_test_run().expect("another");
     assert_ne!(first.certificate(), second.certificate());
-    let certificate = openssl::x509::X509::from_der(first.certificate()).expect("X.509 in DER");
-    let subject = certificate
-        .subject_name()
-        .entries()
-        .map(|entry| entry.data().to_string().expect("text"))
-        .collect::<Vec<_>>();
-    assert_eq!(subject, ["atomos test run"]);
+    let certificate = Certificate::read_der(first.certificate()).expect("X.509 in DER");
+    assert_eq!(
+        certificate.subject_common_name().as_deref(),
+        Some("atomos test run")
+    );
     let image = pe32_plus();
     let signed = first.sign(image.clone()).expect("signed");
     assert!(signed.len() > image.len(), "a signature hangs from it");
 }
 
 /// A db key and its self-signed certificate, made here, both in PEM: the
-/// key PKCS #8, of `bits`.
-fn a_key_and_its_certificate(bits: u32) -> (String, String) {
-    let key = openssl::pkey::PKey::from_rsa(openssl::rsa::Rsa::generate(bits).expect("a key"))
-        .expect("a key");
-    let mut name = openssl::x509::X509NameBuilder::new().expect("a name");
-    name.append_entry_by_text("CN", "atomos db").expect("named");
-    let name = name.build();
-    let mut certificate = openssl::x509::X509Builder::new().expect("a certificate");
-    certificate.set_subject_name(&name).expect("named");
-    certificate.set_issuer_name(&name).expect("named");
-    certificate.set_pubkey(&key).expect("its key");
-    let days = |days| openssl::asn1::Asn1Time::days_from_now(days).expect("a time");
-    certificate.set_not_before(&days(0)).expect("from now");
-    certificate.set_not_after(&days(1)).expect("for a day");
-    certificate
-        .sign(&key, openssl::hash::MessageDigest::sha256())
-        .expect("signed");
+/// key PKCS #8, of `bits`, the certificate for a day.
+fn a_key_and_its_certificate(bits: RsaBits) -> (String, String) {
+    let key = PrivateKey::generate(Kind::Rsa(bits)).expect("a key");
+    let certificate = self_signed(&key, "atomos db");
     (
-        String::from_utf8(key.private_key_to_pem_pkcs8().expect("PKCS #8")).expect("PEM"),
-        String::from_utf8(certificate.build().to_pem().expect("PEM")).expect("PEM"),
+        key.pem().expect("PKCS #8").expose_secret().to_owned(),
+        certificate,
     )
+}
+
+/// A certificate of `key`'s own, `name` its subject, for a day from now,
+/// in PEM.
+fn self_signed(key: &PrivateKey, name: &str) -> String {
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .expect("after 1970")
+        .as_secs();
+    let now = i64::try_from(now).expect("in range");
+    certificate::issue(
+        &Request {
+            subject: name,
+            serial: Serial::Random,
+            from: now,
+            until: now + 86_400,
+            role: Role::Leaf,
+            purpose: None,
+            names: &[],
+            permitted: None,
+        },
+        &key.public().expect("its public half"),
+        Issuer::Itself(key),
+    )
+    .and_then(|certificate| certificate.pem())
+    .expect("signed")
 }
 
 #[test]
 fn an_image_the_db_key_signed_is_vouched_for_and_no_other() {
     // What `atomos install --image` holds a finished build's UKI to.
-    let (key, certificate) = a_key_and_its_certificate(2048);
+    let (key, certificate) = a_key_and_its_certificate(RsaBits::B2048);
     let vouching = Vouching::new(&certificate).expect("a certificate");
     assert!(format!("{vouching:?}").starts_with("Vouching"));
     let db = Signer::new(&key, &certificate).expect("a key and its certificate");
@@ -146,13 +159,16 @@ fn an_image_the_db_key_signed_is_vouched_for_and_no_other() {
     changed[0x400] ^= 1;
     assert!(unvouched(&changed).contains("vouches for another image"));
     // Signed by another key, of another size too.
-    for bits in [2048, 4096] {
+    for bits in [RsaBits::B2048, RsaBits::B4096] {
         let (other_key, other_certificate) = a_key_and_its_certificate(bits);
         let other = Signer::new(&other_key, &other_certificate)
             .expect("another")
             .sign(pe32_plus())
             .expect("signed");
-        assert!(unvouched(&other).contains("names another signer"), "{bits}");
+        assert!(
+            unvouched(&other).contains("names another signer"),
+            "{bits:?}"
+        );
     }
     // The signature's last byte changed: no signature of the key's.
     let (_, found) = atomos_image::authenticode::signed(&signed).expect("signed");
@@ -183,25 +199,11 @@ fn an_image_the_db_key_signed_is_vouched_for_and_no_other() {
             ..
         })
     ));
-    let ec = openssl::ec::EcKey::generate(
-        &openssl::ec::EcGroup::from_curve_name(openssl::nid::Nid::X9_62_PRIME256V1).expect("P-256"),
-    )
-    .and_then(openssl::pkey::PKey::from_ec_key)
-    .expect("an EC key");
-    let mut name = openssl::x509::X509NameBuilder::new().expect("a name");
-    name.append_entry_by_text("CN", "not RSA").expect("named");
-    let name = name.build();
-    let mut builder = openssl::x509::X509Builder::new().expect("a certificate");
-    builder.set_subject_name(&name).expect("named");
-    builder.set_issuer_name(&name).expect("named");
-    builder.set_pubkey(&ec).expect("its key");
-    let days = |days| openssl::asn1::Asn1Time::days_from_now(days).expect("a time");
-    builder.set_not_before(&days(0)).expect("from now");
-    builder.set_not_after(&days(1)).expect("for a day");
-    builder
-        .sign(&ec, openssl::hash::MessageDigest::sha256())
-        .expect("signed");
-    let ec = String::from_utf8(builder.build().to_pem().expect("PEM")).expect("PEM");
+    // A P-384 key, which signs its own certificate as ECDSA does.
+    let ec = self_signed(
+        &PrivateKey::generate(Kind::EcdsaP384).expect("an EC key"),
+        "not RSA",
+    );
     let Err(Error::Unusable { why, .. }) = Vouching::new(&ec) else {
         panic!("an EC certificate");
     };
@@ -219,24 +221,25 @@ fn a_project_s_db_key_is_rsa_2048_named_for_it_never_expires_and_signs() {
             .starts_with("-----BEGIN PRIVATE KEY-----\n"),
         "PKCS #8"
     );
-    let read = openssl::x509::X509::from_pem(certificate.as_bytes()).expect("X.509 in PEM");
-    let subject = read
-        .subject_name()
-        .entries()
-        .map(|entry| entry.data().to_string().expect("text"))
-        .collect::<Vec<_>>();
-    assert_eq!(subject, ["atomos lobby db"]);
+    let read = Certificate::read_pem(certificate.as_bytes()).expect("X.509 in PEM");
     assert_eq!(
-        read.public_key()
-            .and_then(|public| public.rsa())
-            .expect("RSA")
-            .size()
-            * 8,
-        2048
+        read.subject_common_name().as_deref(),
+        Some("atomos lobby db")
     );
-    assert_eq!(read.not_after().to_string(), "Dec 31 23:59:59 9999 GMT");
+    assert_eq!(
+        read.issuer_common_name().as_deref(),
+        Some("atomos lobby db")
+    );
+    assert_eq!(
+        read.public_key().expect("its key").kind(),
+        Some(Kind::Rsa(RsaBits::B2048))
+    );
+    assert_eq!(
+        certificate::written(read.not_after().expect("its end")).expect("written"),
+        "Dec 31 23:59:59 9999 GMT"
+    );
     let signer = Signer::new(key.expose_secret(), &certificate).expect("the build's signer");
-    assert_eq!(signer.certificate(), read.to_der().expect("DER"));
+    assert_eq!(signer.certificate(), read.der().expect("DER"));
     assert!(signer.sign(pe32_plus()).is_ok());
     let (_, another) = atomos_engine::secure_boot::made_for_a_project("lobby").expect("again");
     assert_ne!(another, certificate, "every project's its own");
@@ -336,6 +339,30 @@ fn sbverify_believes_what_the_db_key_signs_and_nothing_else() {
 
     // And the same image signed twice is the same bytes (§13).
     assert_eq!(db.sign(pe32_plus()).expect("signed"), signed);
+}
+
+#[test]
+#[ignore = "an oracle: needs sbverify, and the mechanism stage runs it"]
+fn sbverify_believes_what_a_project_s_own_db_key_signs() {
+    // The certificate `atomos init` makes (a leaf of its key's own, its
+    // key's use a digital signature), as firmware's verifier takes it.
+    let scratch = Scratch::new("project");
+    let (key, certificate) =
+        atomos_engine::secure_boot::made_for_a_project("lobby").expect("a project's key");
+    std::fs::write(scratch.at("db.crt"), &certificate).expect("written");
+    let signed = Signer::new(key.expose_secret(), &certificate)
+        .expect("the build's signer")
+        .sign(pe32_plus())
+        .expect("signed");
+    let (believed, said) = sbverify(&scratch, &signed, &scratch.at("db.crt"));
+    assert!(believed, "{said}");
+    // A test run's certificate is made the same way.
+    let run = Signer::of_a_test_run().expect("a key of the run's own");
+    let run_certificate = Certificate::read_der(run.certificate()).expect("DER");
+    std::fs::write(scratch.at("run.crt"), run_certificate.pem().expect("PEM")).expect("written");
+    let signed = run.sign(pe32_plus()).expect("signed");
+    let (believed, said) = sbverify(&scratch, &signed, &scratch.at("run.crt"));
+    assert!(believed, "{said}");
 }
 
 #[test]
