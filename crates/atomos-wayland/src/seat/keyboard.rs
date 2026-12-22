@@ -82,6 +82,25 @@ impl KeymapFile {
     pub const fn file(&self) -> &File {
         &self.file
     }
+
+    /// Whether `file`, said to hold a keymap of `size` bytes, holds this
+    /// one, byte for byte: what a virtual keyboard's keymap is held to
+    /// ([`crate::virtual_keyboard`]). The file is asked first whether it is
+    /// memory -- by the one order that cannot wait (`crate::shm`) -- and
+    /// only then read, never mapped; a file that is no memory, of another
+    /// size, or shorter than it says, holds no keymap of the seat's. No
+    /// keymap of a client's is ever compiled here.
+    #[must_use]
+    pub fn is_held_by(&self, file: &File, size: u32) -> bool {
+        if size != self.size || crate::shm::memory(file).is_err() {
+            return false;
+        }
+        let mut theirs = vec![0; self.size as usize];
+        let mut ours = vec![0; self.size as usize];
+        file.read_exact_at(&mut theirs, 0).is_ok()
+            && self.file.read_exact_at(&mut ours, 0).is_ok()
+            && theirs == ours
+    }
 }
 
 /// How a held key repeats: the client repeats it itself, as the protocol
@@ -228,6 +247,12 @@ impl SeatState {
                 modifiers.group,
             );
         }
+    }
+
+    /// Whether the key `key` is held down, as the seat told it.
+    #[must_use]
+    pub fn is_held(&self, key: u32) -> bool {
+        locked(&self.inner).keyboard.pressed.contains(&key)
     }
 
     /// Forgets the keys held: what the seat does once the keyboard's devices

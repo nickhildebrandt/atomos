@@ -32,7 +32,7 @@ use wayland_server::Resource as _;
 
 use common::desktop::active;
 use common::devices::{FakeDevices, Queued};
-use common::keyboard::{de, us};
+use common::keyboard::de;
 use common::logind::{
     Bus, FakeLogind, Keeping, Say, libinput_seat, said_by_logind, seat, seat_with,
 };
@@ -183,9 +183,10 @@ fn a_session_with_the_german_layout_tells_its_keymap() {
     )
     .expect("a headless screen");
     let session = Session::new(screen, "HEADLESS-1", de(), None).expect("a session");
+    // The desktop's compose key joins the machine's options.
     assert_eq!(
         session.input_state().keyboard().layout().to_string(),
-        "de on pc105"
+        "de on pc105, options compose:menu"
     );
     let (mut world, _seated) = seated_with(World::serving(session));
     let keymap = world.told.keymap.take().expect("the keymap");
@@ -1116,17 +1117,7 @@ fn while_a_client_s_menu_grabs_another_client_has_no_pointer_and_no_grab() {
 /// A headless session of the tests' size on `seat`, and a client with
 /// the seat bound.
 fn seated_on(seat: Seat) -> (World, Seated) {
-    let screen = Headless::new(
-        atomos_graphics::Size {
-            width: 320,
-            height: 240,
-        },
-        60_000,
-        now_us().expect("the clock"),
-    )
-    .expect("a headless screen");
-    let session = Session::new(screen, "HEADLESS-1", us(), Some(seat)).expect("a session");
-    seated_with(World::serving(session))
+    seated_with(World::on_seat(seat))
 }
 
 /// What the session said once it read that it left the front

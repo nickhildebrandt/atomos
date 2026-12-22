@@ -12,13 +12,21 @@ use std::os::unix::net::UnixStream;
 use std::thread;
 use std::time::{Duration, Instant};
 
+use atomos_compositor::desktop::ClientRole;
 use atomos_compositor::headless::Headless;
 use atomos_compositor::input::Event;
 use atomos_compositor::paint::BACKGROUND;
-use atomos_compositor::session::{Screen, Session};
+use atomos_compositor::session::{Screen, Seat, Session};
 use atomos_compositor::time::now_us;
 use atomos_testkit::timeout::Timeout;
 use atomos_wayland::compositor::COMPOSITOR_VERSION;
+use atomos_wayland_protocols::input_method::client::{
+    zwp_input_method_keyboard_grab_v2, zwp_input_method_manager_v2, zwp_input_method_v2,
+};
+use atomos_wayland_protocols::text_input::client::{zwp_text_input_manager_v3, zwp_text_input_v3};
+use atomos_wayland_protocols::virtual_keyboard::client::{
+    zwp_virtual_keyboard_manager_v1, zwp_virtual_keyboard_v1,
+};
 use atomos_wayland_protocols::xdg_shell::client::{
     xdg_popup, xdg_positioner, xdg_surface, xdg_toplevel, xdg_wm_base,
 };
@@ -142,13 +150,25 @@ impl World {
     /// A headless session of `width` x `height` at `refresh_millihertz`,
     /// and a client as [`World::new`] makes it.
     pub(crate) fn sized(width: u32, height: u32, refresh_millihertz: u32) -> Self {
+        Self::headless(width, height, refresh_millihertz, None)
+    }
+
+    /// A headless session of the tests' size at 60 Hz on `seat`, logind's,
+    /// and a client as [`World::new`] makes it.
+    pub(crate) fn on_seat(seat: Seat) -> Self {
+        Self::headless(WIDTH, HEIGHT, 60_000, Some(seat))
+    }
+
+    /// A headless session of `width` x `height` at `refresh_millihertz`, on
+    /// `seat` where it is logind's, and a client.
+    fn headless(width: u32, height: u32, refresh_millihertz: u32, seat: Option<Seat>) -> Self {
         let screen = Headless::new(
             atomos_graphics::Size { width, height },
             refresh_millihertz,
             now_us().expect("the clock"),
         )
         .expect("a headless screen");
-        let session = Session::new(screen, "HEADLESS-1", us(), None).expect("a session");
+        let session = Session::new(screen, "HEADLESS-1", us(), seat).expect("a session");
         Self::serving(session)
     }
 
@@ -163,7 +183,7 @@ impl World {
 impl<S: Screen> World<S> {
     /// `session`, and a client as [`World::new`] makes it.
     pub(crate) fn serving(mut session: Session<S>) -> Self {
-        let (connection, queue) = connect(&mut session);
+        let (connection, queue) = connect(&mut session, None);
         let mut world = Self {
             session,
             connection,
@@ -187,7 +207,13 @@ impl<S: Screen> World<S> {
 
     /// A second client, connected and introduced.
     pub(crate) fn guest(&mut self) -> Guest {
-        let (connection, queue) = connect(&mut self.session);
+        self.guest_in(None)
+    }
+
+    /// A second client, served in `role`, connected and introduced: in the
+    /// input-method role it sees the input method's globals.
+    pub(crate) fn guest_in(&mut self, role: Option<ClientRole>) -> Guest {
+        let (connection, queue) = connect(&mut self.session, role);
         let mut guest = Guest {
             connection,
             queue,
@@ -535,9 +561,14 @@ impl<S: Screen> World<S> {
 }
 
 /// A client of `session`: its connection and queue.
-fn connect<S: Screen>(session: &mut Session<S>) -> (Connection, EventQueue<Told>) {
+fn connect<S: Screen>(
+    session: &mut Session<S>,
+    role: Option<ClientRole>,
+) -> (Connection, EventQueue<Told>) {
     let (client, server) = UnixStream::pair().expect("a socket pair");
-    session.insert_client(server).expect("the client served");
+    session
+        .insert_client(server, role)
+        .expect("the client served");
     let connection = Connection::from_socket(client).expect("a connection");
     let queue = connection.new_event_queue();
     (connection, queue)
@@ -871,4 +902,82 @@ pub(crate) fn background() -> [u8; 4] {
 /// Whether two pixels differ by at most one in every channel.
 pub(crate) fn near(one: [u8; 4], other: [u8; 4]) -> bool {
     one.iter().zip(other).all(|(a, b)| a.abs_diff(b) <= 1)
+}
+
+delegate_noop!(Told: zwp_text_input_manager_v3::ZwpTextInputManagerV3);
+delegate_noop!(Told: zwp_virtual_keyboard_manager_v1::ZwpVirtualKeyboardManagerV1);
+delegate_noop!(Told: zwp_virtual_keyboard_v1::ZwpVirtualKeyboardV1);
+delegate_noop!(Told: zwp_input_method_manager_v2::ZwpInputMethodManagerV2);
+
+impl Dispatch<zwp_input_method_v2::ZwpInputMethodV2, ()> for Told {
+    fn event(
+        told: &mut Self,
+        _method: &zwp_input_method_v2::ZwpInputMethodV2,
+        event: zwp_input_method_v2::Event,
+        (): &(),
+        _connection: &Connection,
+        _handle: &QueueHandle<Self>,
+    ) {
+        let line = match event {
+            zwp_input_method_v2::Event::Activate => "method activate",
+            zwp_input_method_v2::Event::Deactivate => "method deactivate",
+            zwp_input_method_v2::Event::Done => "method done",
+            _ => return,
+        };
+        told.heard.push(line.to_owned());
+    }
+}
+
+impl Dispatch<zwp_input_method_keyboard_grab_v2::ZwpInputMethodKeyboardGrabV2, ()> for Told {
+    fn event(
+        told: &mut Self,
+        _grab: &zwp_input_method_keyboard_grab_v2::ZwpInputMethodKeyboardGrabV2,
+        event: zwp_input_method_keyboard_grab_v2::Event,
+        (): &(),
+        _connection: &Connection,
+        _handle: &QueueHandle<Self>,
+    ) {
+        let line = match event {
+            zwp_input_method_keyboard_grab_v2::Event::Key { key, state, .. } => {
+                let pressed = state == WEnum::Value(wl_keyboard::KeyState::Pressed);
+                format!(
+                    "grab key {key} {}",
+                    if pressed { "pressed" } else { "released" }
+                )
+            }
+            zwp_input_method_keyboard_grab_v2::Event::RepeatInfo { rate, delay } => {
+                format!("grab repeat {rate} {delay}")
+            }
+            _ => return,
+        };
+        told.heard.push(line);
+    }
+}
+
+impl Dispatch<zwp_text_input_v3::ZwpTextInputV3, ()> for Told {
+    fn event(
+        told: &mut Self,
+        _input: &zwp_text_input_v3::ZwpTextInputV3,
+        event: zwp_text_input_v3::Event,
+        (): &(),
+        _connection: &Connection,
+        _handle: &QueueHandle<Self>,
+    ) {
+        let line = match event {
+            zwp_text_input_v3::Event::Enter { surface } => format!("text enter {}", id(&surface)),
+            zwp_text_input_v3::Event::Leave { surface } => format!("text leave {}", id(&surface)),
+            zwp_text_input_v3::Event::PreeditString { text, .. } => {
+                format!("preedit {}", text.unwrap_or_default())
+            }
+            zwp_text_input_v3::Event::CommitString { text } => {
+                format!("commit {}", text.unwrap_or_default())
+            }
+            zwp_text_input_v3::Event::DeleteSurroundingText {
+                before_length,
+                after_length,
+            } => format!("delete {before_length} {after_length}"),
+            zwp_text_input_v3::Event::Done { serial } => format!("text done {serial}"),
+        };
+        told.heard.push(line);
+    }
 }

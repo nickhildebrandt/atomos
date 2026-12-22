@@ -15,6 +15,11 @@ releases:
       - 47b23c9d10ad701ea1a811c5d8bf36d07448d17b90431db545db5e17d23a8d7a
       - 6c79f6563848a0e7aa8344762883f810b5fc8f669650c608660f6e9e36fc2531
       - cbdf1492a1d77ade229c836fc830757f2320a6592157345aaa7ca0f8fd9602d5
+  - project: wlroots
+    version: 0.20.3
+    sha256: 461111b1642392c274d09b661147ed53e71e557c096ff63c9ff1ee1831b9fb62
+    signers:
+      - 6c79f6563848a0e7aa8344762883f810b5fc8f669650c608660f6e9e36fc2531
 protocols:
   - module: wayland
     sides: [server]
@@ -35,3 +40,19 @@ protocols:
     sides: [server, client]
     path: atomos-shell-v1.xml
     sha256: b442786fc7fc7cd9fa5aa675e9e61badb9a7a1fac5e175747fcb2a97f3f02962
+  - module: text_input
+    sides: [server, client]
+    upstream: wayland-protocols
+    path: unstable/text-input/text-input-unstable-v3.xml
+    sha256: ea0548232f12abea2160955205b8537368485fa84955b00fddbada44c5fdd404
+    version: 1
+  - module: input_method
+    sides: [server, client]
+    upstream: wlroots
+    path: protocol/input-method-unstable-v2.xml
+    sha256: aaf68b2aec481f507a4b915ab7c624bf676495ebb2030eaf207a9c8bcac7630d
+  - module: virtual_keyboard
+    sides: [server, client]
+    upstream: wlroots
+    path: protocol/virtual-keyboard-unstable-v1.xml
+    sha256: 7ad7870003ecd592cae47dc19d277a609b7f18fd7b7be012623cf3225a7294f5

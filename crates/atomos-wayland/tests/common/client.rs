@@ -3,6 +3,18 @@
 //! The client's side of a test: what it heard from the compositor, each
 //! event kept in the order it came.
 
+use atomos_wayland_protocols::input_method::client::zwp_input_method_keyboard_grab_v2::{
+    self, ZwpInputMethodKeyboardGrabV2,
+};
+use atomos_wayland_protocols::input_method::client::zwp_input_method_manager_v2::ZwpInputMethodManagerV2;
+use atomos_wayland_protocols::input_method::client::zwp_input_method_v2::{self, ZwpInputMethodV2};
+use atomos_wayland_protocols::input_method::client::zwp_input_popup_surface_v2::{
+    self, ZwpInputPopupSurfaceV2,
+};
+use atomos_wayland_protocols::text_input::client::zwp_text_input_manager_v3::ZwpTextInputManagerV3;
+use atomos_wayland_protocols::text_input::client::zwp_text_input_v3::{self, ZwpTextInputV3};
+use atomos_wayland_protocols::virtual_keyboard::client::zwp_virtual_keyboard_manager_v1::ZwpVirtualKeyboardManagerV1;
+use atomos_wayland_protocols::virtual_keyboard::client::zwp_virtual_keyboard_v1::ZwpVirtualKeyboardV1;
 use atomos_wayland_protocols::xdg_shell::client::xdg_popup::{self, XdgPopup};
 use atomos_wayland_protocols::xdg_shell::client::xdg_positioner::XdgPositioner;
 use atomos_wayland_protocols::xdg_shell::client::xdg_surface::{self, XdgSurface};
@@ -62,6 +74,14 @@ pub(crate) enum Event {
     Keyboard(ObjectId, wl_keyboard::Event),
     /// Any of `wl_pointer`'s.
     Pointer(ObjectId, wl_pointer::Event),
+    /// Any of `zwp_text_input_v3`'s.
+    TextInput(ObjectId, zwp_text_input_v3::Event),
+    /// Any of `zwp_input_method_v2`'s.
+    InputMethod(ObjectId, zwp_input_method_v2::Event),
+    /// Any of `zwp_input_method_keyboard_grab_v2`'s.
+    Grab(ObjectId, zwp_input_method_keyboard_grab_v2::Event),
+    /// Any of `zwp_input_popup_surface_v2`'s.
+    InputPopup(ObjectId, zwp_input_popup_surface_v2::Event),
 }
 
 /// The client's state: the globals it was told of and the events it heard.
@@ -257,3 +277,60 @@ impl Dispatch<WlPointer, ()> for Heard {
 wayland_client::delegate_noop!(Heard: WlDataDeviceManager);
 wayland_client::delegate_noop!(Heard: ignore WlDataSource);
 wayland_client::delegate_noop!(Heard: ignore WlDataDevice);
+
+wayland_client::delegate_noop!(Heard: ZwpTextInputManagerV3);
+wayland_client::delegate_noop!(Heard: ZwpInputMethodManagerV2);
+wayland_client::delegate_noop!(Heard: ZwpVirtualKeyboardManagerV1);
+wayland_client::delegate_noop!(Heard: ZwpVirtualKeyboardV1);
+
+impl Dispatch<ZwpTextInputV3, ()> for Heard {
+    fn event(
+        state: &mut Self,
+        input: &ZwpTextInputV3,
+        event: zwp_text_input_v3::Event,
+        _data: &(),
+        _connection: &Connection,
+        _queue: &QueueHandle<Self>,
+    ) {
+        state.events.push(Event::TextInput(input.id(), event));
+    }
+}
+
+impl Dispatch<ZwpInputMethodV2, ()> for Heard {
+    fn event(
+        state: &mut Self,
+        method: &ZwpInputMethodV2,
+        event: zwp_input_method_v2::Event,
+        _data: &(),
+        _connection: &Connection,
+        _queue: &QueueHandle<Self>,
+    ) {
+        state.events.push(Event::InputMethod(method.id(), event));
+    }
+}
+
+impl Dispatch<ZwpInputMethodKeyboardGrabV2, ()> for Heard {
+    fn event(
+        state: &mut Self,
+        grab: &ZwpInputMethodKeyboardGrabV2,
+        event: zwp_input_method_keyboard_grab_v2::Event,
+        _data: &(),
+        _connection: &Connection,
+        _queue: &QueueHandle<Self>,
+    ) {
+        state.events.push(Event::Grab(grab.id(), event));
+    }
+}
+
+impl Dispatch<ZwpInputPopupSurfaceV2, ()> for Heard {
+    fn event(
+        state: &mut Self,
+        popup: &ZwpInputPopupSurfaceV2,
+        event: zwp_input_popup_surface_v2::Event,
+        _data: &(),
+        _connection: &Connection,
+        _queue: &QueueHandle<Self>,
+    ) {
+        state.events.push(Event::InputPopup(popup.id(), event));
+    }
+}

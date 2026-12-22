@@ -276,10 +276,12 @@ served!(Server);
 served!(Quiet);
 
 /// What the display knows of the test's client: why it was disconnected,
-/// once it was.
+/// once it was, and whether it is served as the input method -- what a
+/// compositor decides by how it connected the client.
 #[derive(Debug, Default)]
 pub(crate) struct Kept {
     pub(crate) reason: Mutex<Option<DisconnectReason>>,
+    pub(crate) input_method: std::sync::atomic::AtomicBool,
 }
 
 impl ClientData for Kept {

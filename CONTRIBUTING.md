@@ -300,10 +300,12 @@ other, an environment the caller writes whole, no `PATH` -- and two modules
 call it: `atomos-confinement`'s launcher (`launch.rs`), and, the second
 caller, `atomos-compositor`'s `shell::supervisor`, which starts the shell's
 components under §15.16 with their two sockets at 3 and 4 and nothing else
-of the compositor's; in both, `Command` and the `exec` family stay refused.
-It is not a way to run a program of the machine's, a shell or another's
-binary, and a third caller is a change to this paragraph and to the check
-that holds it. Which crates may start a
+of the compositor's, and, as §15.16 was widened, the input method's front
+end, `/usr/bin/fcitx5`, with its one socket at 3 and no network; in both,
+`Command` and the `exec` family stay refused. Past that one front end it is
+not a way to run a program of the machine's, a shell or another's binary,
+and a third caller is a change to this paragraph and to the check that
+holds it. Which crates may start a
 helper at all is the direction table's (§5): a crate reaches the launcher
 only by a row that names `atomos-confinement`, and each such row is reviewed as
 the start of programs it allows. A helper confines itself before its work, and
@@ -6283,6 +6285,25 @@ narrowed to dpkg when apt left:
     compositor and the others running (desktop-quality ST-1), and only the
     compositor can hand a process a socket it connected itself; a systemd
     service per component, the alternative put to the owner, cannot.
+    **Widened 2026-12-22** ([Q-551](docs/QUESTIONS.md); the owner, voice,
+    about 05:45, "as for the shell: the session supervisor starts the
+    input-method frontend"; [decision 0222](docs/decisions/0222-input-methods.md),
+    roadmap M22.90):
+    the same module may start a second program, the input method's front
+    end -- only `/usr/bin/fcitx5`, Debian's, by that absolute path, with a
+    fixed argument list the supervisor writes (the Wayland front ends and
+    the engines the desktop module enables, nothing else loaded), no `PATH`
+    lookup and no shell, by the same `pidfd_spawn` with the same map of
+    descriptors, but one socket: the one the compositor connected itself
+    and serves in the input-method role, at 3, every other descriptor
+    closed. Its environment is written whole, as a component's, with
+    `WAYLAND_SOCKET=3` the only route to the input method's globals. It
+    reaches no network: it is started in a network namespace of its own
+    with loopback alone, laid before the program runs. It is restarted and
+    given up as a component is. Why: an input method reads every key typed
+    into a field and types into it, so only a client the compositor
+    connected itself may be one (SE-16, SE-17), which only the compositor
+    starting it can give.
 
 15. **The CI's driver may start programs, from one module**
     (`atomos_ci::process`; the owner's decision of 2026-12-20, [decision

@@ -28,10 +28,16 @@ fn exercise(data: &[u8]) {
         .collect();
     for name in &names {
         let bytes = name.as_bytes();
-        assert!(!bytes.is_empty() && bytes.len() <= 255, "a name an entry can have");
+        assert!(
+            !bytes.is_empty() && bytes.len() <= 255,
+            "a name an entry can have"
+        );
         assert!(!bytes.contains(&b'/'), "no slash in a name");
         assert!(lines.contains(bytes), "a name is a line read");
-        assert!(is_hidden(OsStr::from_bytes(bytes), &names), "a name taken hides");
+        assert!(
+            is_hidden(OsStr::from_bytes(bytes), &names),
+            "a name taken hides"
+        );
     }
 }
 

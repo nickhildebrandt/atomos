@@ -55,7 +55,11 @@ fn exercise_answer(data: &[u8]) {
     let expression = match read(answer, symbols) {
         Ok(expression) => expression,
         Err(Error::Grammar { position }) => {
-            assert!(position <= answer.len(), "{position} beyond {}", answer.len());
+            assert!(
+                position <= answer.len(),
+                "{position} beyond {}",
+                answer.len()
+            );
             return;
         }
         Err(_) => return,
@@ -63,7 +67,10 @@ fn exercise_answer(data: &[u8]) {
     let giac = written(&expression, Dialect::Giac);
     let again = read(&giac, symbols).unwrap_or_else(|error| panic!("{giac}: {error}"));
     assert_eq!(written(&again, Dialect::Giac), giac, "{answer}");
-    let names: Vec<String> = NAMES[..symbols].iter().map(|name| (*name).to_owned()).collect();
+    let names: Vec<String> = NAMES[..symbols]
+        .iter()
+        .map(|name| (*name).to_owned())
+        .collect();
     assert!(!written(&expression, Dialect::Calculator(&names)).is_empty());
     let itself = Command::Simplify {
         expression: expression.clone(),

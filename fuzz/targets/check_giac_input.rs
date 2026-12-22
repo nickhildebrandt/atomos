@@ -34,7 +34,10 @@ fn exercise(data: &[u8]) {
             return;
         }
         Err(Refusal::Name { name }) => {
-            assert!(text.contains(&name) && !WORDS.contains(&name.as_str()), "{name}");
+            assert!(
+                text.contains(&name) && !WORDS.contains(&name.as_str()),
+                "{name}"
+            );
             return;
         }
         Err(Refusal::TooLong { .. }) => return,
@@ -71,9 +74,14 @@ fn held_to_the_grammar(text: &str) {
             ')' => assert!(open.pop().is_some(), "{text:?} closes what it never opened"),
             '=' => {
                 assert!(open.last() == Some(&(true, false)), "{text:?} assigns");
-                open.last_mut().into_iter().for_each(|bracket| bracket.1 = true);
+                open.last_mut()
+                    .into_iter()
+                    .for_each(|bracket| bracket.1 = true);
             }
-            ',' => open.last_mut().into_iter().for_each(|bracket| bracket.1 = false),
+            ',' => open
+                .last_mut()
+                .into_iter()
+                .for_each(|bracket| bracket.1 = false),
             ' ' => {}
             other => assert!(
                 other.is_ascii_digit() || "+-*/^!.".contains(other),

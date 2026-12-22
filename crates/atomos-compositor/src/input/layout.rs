@@ -16,8 +16,89 @@
 
 use std::fmt;
 
+use super::capabilities::{KEY_COMPOSE, Keys};
+
 /// Where the machine's layout is written.
 pub const PATH: &str = "/etc/default/keyboard";
+
+/// The key the desktop makes its compose key (decision 0222), with which
+/// `Menu a e` types the ligature ae: the Menu key where a keyboard has one,
+/// right Ctrl where none does. Right Alt, GNOME's first offer, is the key a
+/// German keyboard types `@`, `{` and the euro with; Caps Lock and the
+/// Windows keys each have a use of their own.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ComposeKey {
+    /// The Menu key, `compose:menu`: a key of nearly every desktop
+    /// keyboard that no layout types with and GTK opens a context menu
+    /// with, which Shift+F10 opens as well.
+    Menu,
+    /// Right Ctrl, `compose:rctrl`: for a keyboard without a Menu key, as
+    /// most laptops' are, where left Ctrl is Control still.
+    RightControl,
+}
+
+impl ComposeKey {
+    /// The compose key for the machine's input devices `devices`: Menu,
+    /// unless keyboards are among them and none has a Menu key. A device
+    /// that is no keyboard decides nothing, nor does a machine without a
+    /// keyboard, which may have one plugged in later.
+    #[must_use]
+    pub fn for_keyboards(devices: &[Keys]) -> Self {
+        let mut keyboards = devices.iter().filter(|keys| keys.is_keyboard()).peekable();
+        if keyboards.peek().is_some() && !keyboards.any(|keys| keys.has(KEY_COMPOSE)) {
+            Self::RightControl
+        } else {
+            Self::Menu
+        }
+    }
+
+    /// XKB's option that makes it the compose key.
+    #[must_use]
+    pub const fn option(self) -> &'static str {
+        match self {
+            Self::Menu => "compose:menu",
+            Self::RightControl => "compose:rctrl",
+        }
+    }
+
+    /// The XKB options that give the key another use, each by its name: a
+    /// layout switch, a level, Control or Super on Menu; a layout switch, a
+    /// level, Alt, the Windows key or a Korean key on right Ctrl. An option
+    /// that only adds the key's function to another key -- `caps:menu`,
+    /// `ctrl:ralt_rctrl` -- leaves it free.
+    const fn taken_by(self) -> &'static [&'static str] {
+        match self {
+            Self::Menu => &[
+                "grp:menu_switch",
+                "grp:win_menu_select",
+                "grp:menu_toggle",
+                "grp:lctrl_lwin_rctrl_menu",
+                "lv3:menu_switch",
+                "lv5:menu_switch",
+                "ctrl:menu_rctrl",
+                "altwin:menu",
+                "altwin:menu_win",
+            ],
+            Self::RightControl => &[
+                "grp:rctrl_switch",
+                "grp:ctrl_select",
+                "grp:rctrl_rshift_toggle",
+                "grp:ctrl_shift_toggle_bidir",
+                "grp:rctrl_ralt_toggle",
+                "grp:ctrl_alt_toggle_bidir",
+                "grp:rctrl_toggle",
+                "grp:lctrl_lwin_rctrl_menu",
+                "lv3:switch",
+                "lv5:rctrl_switch",
+                "ctrl:rctrl_ralt",
+                "ctrl:swap_ralt_rctl",
+                "ctrl:swap_rwin_rctl",
+                "korean:rctrl_hangul",
+                "korean:rctrl_hanja",
+            ],
+        }
+    }
+}
 
 /// A keyboard layout as XKB names it: its rules' model, layout, variant and
 /// options.
@@ -42,6 +123,28 @@ impl Default for Layout {
             variant: String::new(),
             options: String::new(),
         }
+    }
+}
+
+impl Layout {
+    /// The layout with the desktop's compose key `key` among its options,
+    /// unless they name a compose key already -- the machine's own choice,
+    /// which comes first -- or give `key` another use (an option that moves
+    /// that key elsewhere): what the machine's owner chose wins. The console
+    /// has no compose key; the file the console reads is not changed.
+    #[must_use]
+    pub fn with_compose_key(mut self, key: ComposeKey) -> Self {
+        let named = self
+            .options
+            .split(',')
+            .any(|option| option.starts_with("compose:") || key.taken_by().contains(&option));
+        if !named {
+            if !self.options.is_empty() {
+                self.options.push(',');
+            }
+            self.options.push_str(key.option());
+        }
+        self
     }
 }
 
@@ -177,7 +280,8 @@ fn is_xkb(character: char) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{Error, Layout, chosen, read};
+    use super::{ComposeKey, Error, Layout, chosen, read};
+    use crate::input::capabilities;
 
     #[test]
     fn the_file_the_keyboard_module_writes_is_read_whole() {
@@ -256,6 +360,134 @@ mod tests {
         );
         let (_, line) = chosen(Ok("XKBLAYOUT=\"\"\n".to_owned()));
         assert!(line.is_some_and(|line| line.ends_with("no XKBLAYOUT is set")));
+    }
+
+    /// The default layout with `options`.
+    fn with_options(options: &str) -> Layout {
+        Layout {
+            options: options.to_owned(),
+            ..Layout::default()
+        }
+    }
+
+    #[test]
+    fn the_desktop_s_compose_key_joins_the_options_unless_one_is_named() {
+        for key in [ComposeKey::Menu, ComposeKey::RightControl] {
+            let plain = Layout::default().with_compose_key(key);
+            assert_eq!(plain.options, key.option());
+            let switching = with_options("grp:alt_shift_toggle").with_compose_key(key);
+            assert_eq!(
+                switching.options,
+                format!("grp:alt_shift_toggle,{}", key.option())
+            );
+            // The machine's own compose key comes first.
+            let own = with_options("ctrl:nocaps,compose:ralt");
+            assert_eq!(own.clone().with_compose_key(key), own);
+        }
+        assert_eq!(ComposeKey::Menu.option(), "compose:menu");
+        assert_eq!(ComposeKey::RightControl.option(), "compose:rctrl");
+    }
+
+    #[test]
+    fn an_option_that_gives_the_key_another_use_keeps_it_and_one_that_adds_to_it_does_not() {
+        // A layout switch, a level, Control or Super on the Menu key is the
+        // owner's choice, and keeps the key.
+        for taken in [
+            "grp:menu_toggle",
+            "lv3:menu_switch",
+            "ctrl:menu_rctrl",
+            "altwin:menu",
+            "grp:lctrl_lwin_rctrl_menu",
+        ] {
+            let layout = with_options(taken);
+            assert_eq!(layout.clone().with_compose_key(ComposeKey::Menu), layout);
+        }
+        // So is a layout switch, a level, Alt, the Windows key or a Korean
+        // key on right Ctrl.
+        for taken in [
+            "grp:rctrl_toggle",
+            "lv3:switch",
+            "ctrl:swap_rwin_rctl",
+            "ctrl:rctrl_ralt",
+            "korean:rctrl_hangul",
+            "grp:lctrl_lwin_rctrl_menu",
+        ] {
+            let layout = with_options(taken);
+            assert_eq!(
+                layout.clone().with_compose_key(ComposeKey::RightControl),
+                layout
+            );
+        }
+        // Caps Lock as another Menu key leaves Menu free, and right Alt as
+        // another Control leaves right Ctrl free; neither takes the other
+        // key.
+        assert_eq!(
+            with_options("caps:menu")
+                .with_compose_key(ComposeKey::Menu)
+                .options,
+            "caps:menu,compose:menu"
+        );
+        assert_eq!(
+            with_options("ctrl:ralt_rctrl")
+                .with_compose_key(ComposeKey::RightControl)
+                .options,
+            "ctrl:ralt_rctrl,compose:rctrl"
+        );
+        assert_eq!(
+            with_options("lv3:switch")
+                .with_compose_key(ComposeKey::Menu)
+                .options,
+            "lv3:switch,compose:menu"
+        );
+    }
+
+    #[test]
+    fn every_option_named_as_taking_a_key_is_one_xkb_knows() {
+        let rules = std::fs::read_to_string("/usr/share/X11/xkb/rules/evdev.lst")
+            .expect("XKB's list of options");
+        let known: Vec<&str> = rules
+            .lines()
+            .skip_while(|line| *line != "! option")
+            .filter_map(|line| line.split_whitespace().next())
+            .collect();
+        for key in [ComposeKey::Menu, ComposeKey::RightControl] {
+            for option in key.taken_by() {
+                assert!(known.contains(option), "{option}");
+            }
+            assert!(known.contains(&key.option()), "{key:?}");
+        }
+    }
+
+    #[test]
+    fn the_compose_key_is_menu_unless_the_machine_s_keyboards_have_none() {
+        let keys = |bitmap: &str| capabilities::read(bitmap).expect("a bitmap");
+        // Every key from Escape to D, with Menu and without.
+        let menu = keys("8000000000000000 fffffffe");
+        let without = keys("0 fffffffe");
+        let power = keys("8000 10000000000000 0");
+        assert_eq!(ComposeKey::for_keyboards(&[]), ComposeKey::Menu);
+        assert_eq!(
+            ComposeKey::for_keyboards(std::slice::from_ref(&power)),
+            ComposeKey::Menu,
+            "no keyboard, which may be plugged in later"
+        );
+        assert_eq!(
+            ComposeKey::for_keyboards(&[power.clone(), menu.clone()]),
+            ComposeKey::Menu
+        );
+        assert_eq!(
+            ComposeKey::for_keyboards(&[power, without.clone()]),
+            ComposeKey::RightControl
+        );
+        assert_eq!(
+            ComposeKey::for_keyboards(&[without.clone(), menu]),
+            ComposeKey::Menu,
+            "a keyboard plugged in with a Menu key"
+        );
+        assert_eq!(
+            ComposeKey::for_keyboards(&[without.clone(), without]),
+            ComposeKey::RightControl
+        );
     }
 
     #[test]

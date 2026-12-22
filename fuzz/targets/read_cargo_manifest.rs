@@ -57,7 +57,11 @@ fn exercise(data: &[u8]) {
     let Ok(read) = manifest::read(&text) else {
         return;
     };
-    assert_eq!(manifest::read(&text), Ok(read.clone()), "read twice, the same");
+    assert_eq!(
+        manifest::read(&text),
+        Ok(read.clone()),
+        "read twice, the same"
+    );
     let again = written(&read);
     assert_eq!(
         manifest::read(&again),

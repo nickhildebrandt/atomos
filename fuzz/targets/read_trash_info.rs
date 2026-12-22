@@ -23,9 +23,17 @@ fn exercise(data: &[u8]) {
             let path = info.path.as_os_str().as_encoded_bytes();
             assert_ne!(path, b"", "a path is never empty");
             assert!(!path.contains(&0), "a path holds no nought");
-            assert_eq!(info.deleted.subsec_nanosecond(), 0, "a date is to the second");
+            assert_eq!(
+                info.deleted.subsec_nanosecond(),
+                0,
+                "a date is to the second"
+            );
             let written = info.text();
-            assert_eq!(Info::read(&written).ok(), Some(info), "what is written reads back");
+            assert_eq!(
+                Info::read(&written).ok(),
+                Some(info),
+                "what is written reads back"
+            );
         }
         Err(error) => assert_ne!(error.to_string(), "", "an error says itself"),
     }

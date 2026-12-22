@@ -66,7 +66,10 @@ fn graph(data: &[u8]) -> Option<Graph<u8>> {
     }
     match builder.build() {
         Ok(graph) => Some(graph),
-        Err(error) => panic!("a graph the builder refuses: {}", atomos_error::said(&error)),
+        Err(error) => panic!(
+            "a graph the builder refuses: {}",
+            atomos_error::said(&error)
+        ),
     }
 }
 
@@ -83,9 +86,13 @@ fn exercise(data: &[u8]) {
                     level[node.index()] = at;
                 }
             }
-            assert!(level.iter().all(|&at| at != usize::MAX), "an order leaves a node out");
+            assert!(
+                level.iter().all(|&at| at != usize::MAX),
+                "an order leaves a node out"
+            );
             for &node in &every {
-                for dependency in graph.closure(&[node], Direction::Dependencies, Relation::orders) {
+                for dependency in graph.closure(&[node], Direction::Dependencies, Relation::orders)
+                {
                     assert!(
                         dependency == node || level[dependency.index()] < level[node.index()],
                         "a node before what it depends on"
@@ -118,7 +125,10 @@ fn exercise(data: &[u8]) {
         assert!(structure.down(&cut.causes).contains(&cut.target));
         if cut.causes.len() == 2 {
             for cause in &cut.causes {
-                assert!(!structure.down(&[*cause]).contains(&cut.target), "a pair that is not minimal");
+                assert!(
+                    !structure.down(&[*cause]).contains(&cut.target),
+                    "a pair that is not minimal"
+                );
             }
         }
     }

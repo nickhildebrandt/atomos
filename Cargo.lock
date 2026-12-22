@@ -2041,6 +2041,7 @@ dependencies = [
  "thiserror",
  "wayland-client",
  "wayland-server",
+ "xkbcommon",
 ]
 
 [[package]]

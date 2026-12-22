@@ -69,7 +69,10 @@ fn exercise(data: &[u8]) {
             let shown = keyboard::view(layouts, variants, &registry);
             keyed(&shown);
             let rows: usize = shown.groups.iter().map(|group| group.rows.len()).sum();
-            assert!(rows <= layouts.split(',').count(), "one row a layout at most");
+            assert!(
+                rows <= layouts.split(',').count(),
+                "one row a layout at most"
+            );
         }
         _ => {
             let query = String::from_utf8_lossy(rest);

@@ -260,10 +260,12 @@ atomos-archive-manager-model = { path = "../crates/atomos-archive-manager-model"
 # (`check_texture_upload`): the graphics crate's one pure check.
 atomos-graphics = { path = "../crates/atomos-graphics" }
 # A client's shared-memory buffer, checked against its pool before the
-# compositor reads it (`check_shm_buffer`).
+# compositor reads it (`check_shm_buffer`), and a client's and an input
+# method's text, checked before it is kept (`check_text_input`).
 atomos-wayland = { path = "../crates/atomos-wayland" }
-# The machine's keyboard layout and the theme's pointer image, as the
-# compositor reads them (`read_keyboard_layout`, `read_cursor`).
+# The machine's keyboard layout, its input devices' keys and the theme's
+# pointer image, as the compositor reads them (`read_keyboard_layout`,
+# `read_key_capabilities`, `read_cursor`).
 atomos-compositor = { path = "../crates/atomos-compositor" }
 # A Wayland protocol's XML, read and generated as the protocols' checked-in
 # code is (`read_wayland_protocol`, roadmap M22.74).
@@ -831,6 +833,10 @@ name = "check_shm_buffer"
 path = "targets/check_shm_buffer.rs"
 
 [[bin]]
+name = "check_text_input"
+path = "targets/check_text_input.rs"
+
+[[bin]]
 name = "read_keyboard_layout"
 path = "targets/read_keyboard_layout.rs"
 
@@ -841,6 +847,10 @@ path = "targets/read_cursor.rs"
 [[bin]]
 name = "read_wayland_protocol"
 path = "targets/read_wayland_protocol.rs"
+
+[[bin]]
+name = "read_key_capabilities"
+path = "targets/read_key_capabilities.rs"
 
 [[bin]]
 name = "read_modinfo"

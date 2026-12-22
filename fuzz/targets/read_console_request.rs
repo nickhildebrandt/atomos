@@ -44,14 +44,21 @@ fn options(request: &Request) -> Value {
         entries.push((interface::DIRECTORY.into(), variant(directory.into())));
     }
     if !request.command.is_empty() {
-        let arguments = request.command.iter().map(|argument| argument.as_str().into()).collect();
+        let arguments = request
+            .command
+            .iter()
+            .map(|argument| argument.as_str().into())
+            .collect();
         let command = Array::new(Type::String, arguments).expect("as");
         entries.push((interface::COMMAND.into(), variant(Value::Array(command))));
     }
     if let Some(version) = request.terminal_version {
         entries.push((interface::TERMINAL_VERSION.into(), variant(version.into())));
     }
-    entries.push((interface::FLOW_CONTROL.into(), variant(request.flow_control.into())));
+    entries.push((
+        interface::FLOW_CONTROL.into(),
+        variant(request.flow_control.into()),
+    ));
     Value::Array(Array::dictionary(Type::String, Type::Variant, entries).expect("a{sv}"))
 }
 

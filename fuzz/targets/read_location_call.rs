@@ -9,9 +9,7 @@
 //! no longer than its limit, a distance within the Earth's half
 //! circumference, an interval within a day.
 
-use atomos_location::interface::{
-    APPLICATION, LONGEST_DISTANCE, LONGEST_INTERVAL, Request, read,
-};
+use atomos_location::interface::{APPLICATION, LONGEST_DISTANCE, LONGEST_INTERVAL, Request, read};
 
 /// One run: read the input as one message.
 fn exercise(data: &[u8]) {
@@ -19,7 +17,12 @@ fn exercise(data: &[u8]) {
         return;
     };
     assert!(!watch.application.is_empty() && watch.application.len() <= APPLICATION);
-    assert!(watch.application.bytes().all(|byte| byte.is_ascii_graphic()));
+    assert!(
+        watch
+            .application
+            .bytes()
+            .all(|byte| byte.is_ascii_graphic())
+    );
     assert!(watch.distance <= LONGEST_DISTANCE);
     assert!(watch.interval <= LONGEST_INTERVAL);
 }

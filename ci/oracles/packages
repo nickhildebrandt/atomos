@@ -47,3 +47,7 @@ zip
 # namespace of its own, and asked what a session holds, what a catalogue
 # says and how a transaction ended.
 postgresql-17
+# fcitx5, the desktop's input method (DQ-16, decision 0222): its Wayland
+# front end bound to atomos-wayland's input method and virtual keyboard,
+# and its keyboard engine composing dead keys and compose sequences there.
+fcitx5

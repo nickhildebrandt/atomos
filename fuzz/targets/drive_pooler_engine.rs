@@ -46,10 +46,21 @@ fn exercise(data: &[u8]) {
             0 => {
                 // A setting, or the client encoding, which the engine takes
                 // where a UTF-8 database reads it as UTF-8.
-                let name = if which % 3 == 2 { "client_encoding" } else { "application_name" };
+                let name = if which % 3 == 2 {
+                    "client_encoding"
+                } else {
+                    "application_name"
+                };
                 let startup = Startup {
-                    version: if which % 2 == 0 { Version::V3_0 } else { Version::V3_2 },
-                    parameters: vec![(name.to_owned(), String::from_utf8_lossy(bytes).into_owned())],
+                    version: if which % 2 == 0 {
+                        Version::V3_0
+                    } else {
+                        Version::V3_2
+                    },
+                    parameters: vec![(
+                        name.to_owned(),
+                        String::from_utf8_lossy(bytes).into_owned(),
+                    )],
                 };
                 engine.client_started(session, pool(), &startup, 1, &key);
                 clients.insert(session);

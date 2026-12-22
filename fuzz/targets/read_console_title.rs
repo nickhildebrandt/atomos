@@ -30,7 +30,11 @@ fn exercise(data: &[u8]) {
         "{shown:?}"
     );
     if !shown.ends_with(title::ELLIPSIS) {
-        assert_eq!(title::read(&shown).as_deref(), Some(shown.as_str()), "reading it again changes it");
+        assert_eq!(
+            title::read(&shown).as_deref(),
+            Some(shown.as_str()),
+            "reading it again changes it"
+        );
     }
 }
 

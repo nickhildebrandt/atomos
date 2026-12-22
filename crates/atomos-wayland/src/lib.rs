@@ -13,9 +13,11 @@
 //! state machines: [`compositor`] the surfaces and their subsurface trees,
 //! [`shm`] buffers in shared memory, [`output`] the screens, [`xdg`]
 //! windows and popups, [`seat`] the keyboard and the pointer,
-//! [`data_device`] the bookkeeping of copy and paste, [`shell`] atomos's
-//! private protocol with its own shell's components, [`socket`] the
-//! listening socket. The compositor's
+//! [`data_device`] the bookkeeping of copy and paste, [`text_input`] a
+//! client's text field and [`input_method`] the input method that writes
+//! into it, with the [`virtual_keyboard`] it types keys it did not take
+//! with, [`shell`] atomos's private protocol with its own shell's
+//! components, [`socket`] the listening socket. The compositor's
 //! state type implements each module's handler trait and delegates the
 //! protocol's dispatch to the module with its `delegate_*` macro, as Smithay
 //! does.
@@ -36,6 +38,7 @@
 pub mod compositor;
 pub mod data_device;
 pub mod geometry;
+pub mod input_method;
 mod locking;
 pub mod output;
 pub mod quota;
@@ -44,4 +47,6 @@ pub mod serial;
 pub mod shell;
 pub mod shm;
 pub mod socket;
+pub mod text_input;
+pub mod virtual_keyboard;
 pub mod xdg;

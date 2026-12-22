@@ -5,7 +5,8 @@ This crate's code under `src/generated/` is generated from the XML in
 wayland-scanner 0.31.11 (see that crate's ATTRIBUTION.md); each generated
 file carries the protocols' documentation as their XML writes it. The XML
 is upstream's, byte for byte as each release pinned in
-`protocols/pins.yaml` publishes it, and keeps its own notices.
+`protocols/pins.yaml` publishes it, and keeps its own notices -- but for
+atomos's own `atomos-shell-v1.xml`.
 
 ## wayland-scanner
 
@@ -47,8 +48,26 @@ one `protocols/pins.yaml` names, and an update whose XML changes a
   Co., Ltd, © 2015-2017 Red Hat Inc.
 - `protocols/ext-idle-notify-v1.xml`, from wayland-protocols: Copyright ©
   2015 Martin Gräßlin, © 2022 Simon Ser.
+- `protocols/text-input-unstable-v3.xml`, from wayland-protocols:
+  Copyright © 2012, 2013 Intel Corporation, © 2015, 2016 Jan Arne
+  Petersen, © 2017, 2018 Red Hat, Inc., © 2018 Purism SPC; under its own
+  permission, below.
+- `protocols/input-method-unstable-v2.xml`: Copyright © 2008-2011
+  Kristian Høgsberg, © 2010-2011 Intel Corporation, © 2012-2013 Collabora,
+  Ltd., © 2012, 2013 Intel Corporation, © 2015, 2016 Jan Arne Petersen,
+  © 2017, 2018 Red Hat, Inc., © 2018 Purism SPC.
+- `protocols/virtual-keyboard-unstable-v1.xml`: Copyright © 2008-2011
+  Kristian Høgsberg, © 2010-2013 Intel Corporation, © 2012-2013 Collabora,
+  Ltd., © 2018 Purism SPC.
 
-All under the same permission, word for word from wayland.xml:
+The input method's two protocols come from wlroots, whose `protocol/`
+directory carries them and no release of wayland or wayland-protocols does
+(decision 0222): each file byte for byte the one in the wlroots release
+`protocols/pins.yaml` names, its tarball signed by a key
+`protocols/keys/wlroots.pgp` holds.
+
+All but text-input-v3 under the same permission, word for word from
+wayland.xml:
 
     Permission is hereby granted, free of charge, to any person
     obtaining a copy of this software and associated documentation files
@@ -71,6 +90,29 @@ All under the same permission, word for word from wayland.xml:
     CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
     SOFTWARE.
 
+text-input-v3 under its own, word for word from its XML:
+
+    Permission to use, copy, modify, distribute, and sell this
+    software and its documentation for any purpose is hereby granted
+    without fee, provided that the above copyright notice appear in
+    all copies and that both that copyright notice and this permission
+    notice appear in supporting documentation, and that the name of
+    the copyright holders not be used in advertising or publicity
+    pertaining to distribution of the software without specific,
+    written prior permission.  The copyright holders make no
+    representations about the suitability of this software for any
+    purpose.  It is provided "as is" without express or implied
+    warranty.
+
+    THE COPYRIGHT HOLDERS DISCLAIM ALL WARRANTIES WITH REGARD TO THIS
+    SOFTWARE, INCLUDING ALL IMPLIED WARRANTIES OF MERCHANTABILITY AND
+    FITNESS, IN NO EVENT SHALL THE COPYRIGHT HOLDERS BE LIABLE FOR ANY
+    SPECIAL, INDIRECT OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
+    WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN
+    AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION,
+    ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF
+    THIS SOFTWARE.
+
 ## The signing keys
 
 `protocols/keys/<project>.pgp` holds the primary key of each person who
@@ -79,4 +121,9 @@ alone, taken from the keyrings Debian's maintainers keep of each project
 (`debian/upstream/signing-key.asc` of Debian's wayland and
 wayland-protocols packages) and limited to the keys that signed a release
 of the two years before 2026-12-21. `protocols/pins.yaml` pins each by the
-SHA-256 of its key packet.
+SHA-256 of its key packet. wlroots' releases are signed by Simon Ser's key,
+34FF9526CFEF0E97A340E2E40FDE7BE0E88F5E48, which signs wayland's and
+wayland-protocols' releases too: `keys/wlroots.pgp` is that key's packet,
+byte for byte as `keys/wayland-protocols.pgp` holds it, and wlroots 0.20.3's
+signature was verified by it as the update verifies every release
+(2026-12-22).

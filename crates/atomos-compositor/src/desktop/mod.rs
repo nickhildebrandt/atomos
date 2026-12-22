@@ -37,6 +37,7 @@
 
 mod expose;
 mod focus;
+mod input_method;
 mod overview;
 pub mod place;
 mod pointer;
@@ -57,23 +58,28 @@ use atomos_wayland::compositor::{
 };
 use atomos_wayland::data_device::{DataDeviceHandler, DataDeviceState};
 use atomos_wayland::geometry::{Buffer, Logical, Point, Rectangle, Size};
+use atomos_wayland::input_method::InputMethodState;
 use atomos_wayland::output::Output;
-use atomos_wayland::seat::{CursorImage, KeymapFile, Repeat, SeatHandler, SeatState};
+use atomos_wayland::seat::{CursorImage, KeymapFile, Modifiers, Repeat, SeatHandler, SeatState};
 use atomos_wayland::serial::{Serial, SerialCounter};
 use atomos_wayland::shm::{self, ShmState};
+use atomos_wayland::text_input::TextInputState;
+use atomos_wayland::virtual_keyboard::VirtualKeyboardManagerState;
 use atomos_wayland::xdg::{
     PopupSurface, ToplevelSurface, WindowRequest, XdgShellHandler, XdgShellState,
 };
 use atomos_wayland::{
-    delegate_compositor, delegate_data_device, delegate_output, delegate_seat, delegate_shm,
+    delegate_compositor, delegate_data_device, delegate_input_method, delegate_output,
+    delegate_seat, delegate_shm, delegate_text_input, delegate_virtual_keyboard,
     delegate_xdg_shell,
 };
+use atomos_wayland_protocols::text_input::server::zwp_text_input_v3::ZwpTextInputV3;
 use atomos_wayland_protocols::wayland::server::wl_buffer::WlBuffer;
 use atomos_wayland_protocols::wayland::server::wl_callback::WlCallback;
 use atomos_wayland_protocols::wayland::server::wl_surface::WlSurface;
 use atomos_wayland_protocols::xdg_shell::server::xdg_toplevel;
-use wayland_server::backend::{ClientId, ObjectId};
-use wayland_server::{DisplayHandle, Resource};
+use wayland_server::backend::{ClientData, ClientId, ObjectId};
+use wayland_server::{Client, DisplayHandle, Resource};
 
 use crate::cursor;
 use crate::time::callback_time;
@@ -127,6 +133,36 @@ pub const SHADOW: i32 = 32;
 /// frames: a 1920x1080 frame of four bytes a pixel. A larger read is given
 /// back once it is uploaded.
 const KEPT_ROWS: usize = 1920 * 1080 * 4;
+
+/// The role a client was served in, where the compositor connected it for
+/// a program it started in one: what it may bind beyond the public globals
+/// (desktop-quality SE-17, the rulebook's R22.34).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ClientRole {
+    /// A component of the shell ([`crate::shell::COMPONENTS`]): it is to see the
+    /// shell's own global, `atomos_shell_v1`.
+    ShellComponent,
+    /// The input method: it sees the input method's and the virtual
+    /// keyboard's globals.
+    InputMethod,
+}
+
+/// What the compositor knows of a client: the role it was served in, where
+/// it was started for one.
+#[derive(Debug, Default)]
+pub struct ClientState {
+    /// Its role.
+    pub role: Option<ClientRole>,
+}
+
+impl ClientData for ClientState {}
+
+/// Whether `client` was served in the role `role`.
+fn is_in_role(client: &Client, role: ClientRole) -> bool {
+    client
+        .get_data::<ClientState>()
+        .is_some_and(|state| state.role == Some(role))
+}
 
 /// A surface's pixels: the buffer committed last and not read yet, the
 /// damage since the last read, and the texture the frame draws.
@@ -238,6 +274,15 @@ pub struct Desktop {
     /// A capture's flash over the scene, its area and its colour in the
     /// frame to draw ([`crate::capture::Flash`]).
     flash: Option<(Rect, Colour)>,
+    text_input: TextInputState,
+    input_method: InputMethodState,
+    /// The text input the input method is active for.
+    serving: Option<ZwpTextInputV3>,
+    /// The keys whose presses went to the input method: their releases go
+    /// there too.
+    input_method_keys: Vec<u32>,
+    /// The modifiers the keyboard holds, as XKB read them last.
+    modifiers: Modifiers,
     /// When the clients' requests now read were read, in microseconds of
     /// `CLOCK_MONOTONIC`: the time a frame callback answered at once says.
     pub(crate) dispatched_us: i64,
@@ -315,9 +360,29 @@ impl Desktop {
             })
             .ok();
         let size = output.state().mode.size;
+        let seat = SeatState::new::<Self>(display, SEAT, keymap, REPEAT, Arc::clone(&serials));
+        // The input method's globals are seen by the client served as the
+        // input method alone (desktop-quality SE-16, SE-17).
+        let input_method = InputMethodState::new::<Self>(
+            display,
+            seat.keymap(),
+            seat.repeat(),
+            Arc::clone(&serials),
+            Box::new(|client| is_in_role(client, ClientRole::InputMethod)),
+        );
+        let _virtual_keyboard = VirtualKeyboardManagerState::new::<Self>(
+            display,
+            seat.keymap(),
+            Box::new(|client| is_in_role(client, ClientRole::InputMethod)),
+        );
         Self {
             xdg: XdgShellState::new::<Self>(display, Arc::clone(&serials)),
-            seat: SeatState::new::<Self>(display, SEAT, keymap, REPEAT, serials),
+            seat,
+            text_input: TextInputState::new::<Self>(display),
+            input_method,
+            serving: None,
+            input_method_keys: Vec::new(),
+            modifiers: Modifiers::default(),
             output,
             windows: Vec::new(),
             popups: Vec::new(),
@@ -1211,6 +1276,9 @@ delegate_output!(Desktop);
 delegate_xdg_shell!(Desktop);
 delegate_data_device!(Desktop);
 delegate_seat!(Desktop);
+delegate_text_input!(Desktop);
+delegate_input_method!(Desktop);
+delegate_virtual_keyboard!(Desktop);
 
 #[cfg(test)]
 mod tests {

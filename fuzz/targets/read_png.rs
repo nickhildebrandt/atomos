@@ -25,9 +25,16 @@ fn exercise(data: &[u8]) {
         again.extend_from_slice(chunk.framed);
         last = Some(chunk.kind);
     }
-    assert_eq!(last.as_ref(), Some(b"IEND"), "a walk that ends well ends at IEND");
+    assert_eq!(
+        last.as_ref(),
+        Some(b"IEND"),
+        "a walk that ends well ends at IEND"
+    );
     again.extend_from_slice(chunks.after_end().expect("the end was read"));
-    assert_eq!(again, data, "the chunks and what follows them are the bytes read");
+    assert_eq!(
+        again, data,
+        "the chunks and what follows them are the bytes read"
+    );
 }
 
 /// Under AFL -- `cargo afl build` sets this -- the loop is AFL's.

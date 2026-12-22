@@ -18,7 +18,11 @@ fn exercise(data: &[u8]) {
     };
     let written = match &packet {
         Packet::Startup(read) => {
-            assert!(read.version.negotiated().is_none_or(|version| version <= read.version));
+            assert!(
+                read.version
+                    .negotiated()
+                    .is_none_or(|version| version <= read.version)
+            );
             startup::write(read)
         }
         Packet::Cancel(cancel) => startup::write_cancel(cancel),

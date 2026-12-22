@@ -47,6 +47,18 @@ file systemd is pointed at.
 `/etc/vconsole.conf` is a relative link, `default/keyboard` — byte for byte what
 Debian's own `tmpfiles` rule writes, so the two agree and nothing has to win.
 
+The desktop reads the same file and adds one option of its own, a compose key:
+`compose:menu`, the Menu key, so that `Menu a e` types the ligature ae next to
+the layout's own dead keys — or `compose:rctrl`, right Ctrl, where the
+machine's keyboards say they have no Menu key, as most laptops' do not. A
+German keyboard has no other key to spare — Right Alt is AltGr, Caps Lock
+locks capitals, Super is the shell's — and Shift+F10 still opens a context
+menu. The compositor reads which keys each keyboard has from the kernel
+(`/sys/class/input`) as it starts; a compose key the file's options name
+already, or an option that gives the key another use, wins. The file stays as
+written, as the console has no compose
+([decision 0222](../decisions/0222-input-methods.md)).
+
 ## Prerequisites
 
 [`system-file`](system-file.md), [`systemd-unit`](systemd-unit.md),

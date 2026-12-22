@@ -72,13 +72,19 @@ fn exercise(data: &[u8]) {
     keys.sort_unstable();
     keys.dedup();
     assert_eq!(keys.len(), list.len(), "a camera is listed once");
-    assert!(list.iter().all(|camera| !camera.infrared), "no infrared camera is listed");
+    assert!(
+        list.iter().all(|camera| !camera.infrared),
+        "no infrared camera is listed"
+    );
     let last = list.first().map_or("", |camera| camera.key.as_str());
     let failed = list.last().map_or("", |camera| camera.key.as_str());
     let chosen = camera::chosen(&list, last, failed);
     assert_eq!(chosen.is_some(), !list.is_empty());
     if let Some(chosen) = chosen {
-        assert!(chosen.key != failed || list.len() == 1, "the failed camera only alone");
+        assert!(
+            chosen.key != failed || list.len() == 1,
+            "the failed camera only alone"
+        );
         let _ = camera::following(&list, &chosen.key);
         let _ = orientation::saved(chosen);
         let _ = orientation::viewfinder_mirrored(chosen);
@@ -87,7 +93,11 @@ fn exercise(data: &[u8]) {
         let Some(choice) = mode::chosen(modes) else {
             continue;
         };
-        assert!(choice.rate <= MAXIMUM_RATE, "{} is above the highest rate", choice.rate);
+        assert!(
+            choice.rate <= MAXIMUM_RATE,
+            "{} is above the highest rate",
+            choice.rate
+        );
         assert!(
             modes.iter().any(|offer| offer.encoding == choice.encoding
                 && offer.format == choice.format

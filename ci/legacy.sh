@@ -11240,6 +11240,11 @@ oracle_groups() {
         # The Files' settings schema, compiled by GLib's compiler, held to
         # the committed fixture its window tests open settings from.
         "atomos-files:/usr/bin/glib-compile-schemas"
+        # fcitx5, the desktop's input method, pinned: its Wayland front end
+        # bound to atomos-wayland's input method and virtual keyboard, and
+        # its keyboard engine composing dead keys and a compose sequence
+        # there (decision 0222).
+        "atomos-wayland:pinned /usr/bin/fcitx5 unshare timeout"
     )
 }
 
